@@ -19,20 +19,30 @@ namespace moho
 
   namespace batch_texture_stats
   {
-    /** True when the stats are kept (SCFA_GPU_PROFILE is set). */
+    /**
+     * True when the stats are kept (SCFA_GPU_PROFILE is set).
+     */
     [[nodiscard]] bool Enabled() noexcept;
 
-    /** An image file was read and decoded for `owner` (a new file texture), taking `ticks` of the profiler's clock. */
+    /**
+     * An image file was read and decoded for `owner` (a new file texture), taking `ticks` of the profiler's clock.
+     */
     void OnLoaded(const void* owner, std::string_view path, const SBatchTextureData& data, std::int64_t ticks);
 
-    /** The file texture `owner` was deleted. */
+    /**
+     * The file texture `owner` was deleted.
+     */
     void OnDeleted(const void* owner) noexcept;
 
-    /** An image atlas of `bytes` bytes was made, or deleted (`bytes` negative). */
+    /**
+     * An image atlas of `bytes` bytes was made, or deleted (`bytes` negative).
+     */
     void OnAtlas(std::int64_t bytes) noexcept;
 
-    /** A picture the UI drew on the CPU in `ticks` (`late`: when its texels were first read), or one it left undrawn
-     *  for the GPU (`ticks` < 0). Added in our engine implementation. */
+    /**
+     * A picture the UI drew on the CPU in `ticks` (`late`: when its texels were first read), or one it left undrawn
+     * for the GPU (`ticks` < 0). Added in our engine implementation.
+     */
     void OnPicture(std::int64_t ticks, bool late) noexcept;
   } // namespace batch_texture_stats
 } // namespace moho

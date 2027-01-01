@@ -53,8 +53,10 @@ namespace
     return needed;
   }
 
-  /// Whether the place is inside the circle as it is drawn at this moment: 45 corners, the first at angle 0. `grow`
-  /// makes the circle larger, for places that rounding could put on either side.
+  /**
+   * Whether the place is inside the circle as it is drawn at this moment: 45 corners, the first at angle 0. `grow`
+   * makes the circle larger, for places that rounding could put on either side.
+   */
   [[nodiscard]] bool Sees(
     const Emitter& emitter,
     const float moment,
@@ -89,7 +91,9 @@ namespace
     return false;
   }
 
-  /// Places all over the emitters' area, most of them near a circle's edge, where a circle too few would show.
+  /**
+   * Places all over the emitters' area, most of them near a circle's edge, where a circle too few would show.
+   */
   void ExpectSameSight(
     const std::vector<Emitter>& emitters,
     const std::vector<Emitter>& needed,
@@ -113,7 +117,9 @@ namespace
     }
   }
 
-  /// The part of the map the camera's box holds, and whether the emitter's circle meets it, as the shader asks.
+  /**
+   * The part of the map the camera's box holds, and whether the emitter's circle meets it, as the shader asks.
+   */
   struct Box
   {
     Place center;
@@ -184,8 +190,10 @@ namespace
     }
   }
 
-  // A tall unit's top at the screen's edge is outside the box of the ground in view. What a circle that meets the box
-  // showed there, one of those left has to show, and it has to meet the box that `BoxMargin` widens.
+  /**
+   * A tall unit's top at the screen's edge is outside the box of the ground in view. What a circle that meets the box
+   * showed there, one of those left has to show, and it has to meet the box that `BoxMargin` widens.
+   */
   TEST(
     VisionCover,
     WhatIsLeftIsDrawnAtTheEdgeOfTheView
@@ -228,7 +236,9 @@ namespace
     EXPECT_GT(withoutMargin, 0) << "the places don't try the margin";
   }
 
-  // Nothing is left out, so nothing more is drawn.
+  /**
+   * Nothing is left out, so nothing more is drawn.
+   */
   TEST(
     VisionCover,
     TheViewStaysAsItIsWhereAllCirclesAreKept
@@ -263,7 +273,9 @@ namespace
     EXPECT_GE(Needed({Still(100.0f, 100.0f, 20.0f), Still(100.0f, 100.0f, 20.0f)}).size(), 1U);
   }
 
-  // Two that change places cover a third at both ticks, and both are elsewhere between them.
+  /**
+   * Two that change places cover a third at both ticks, and both are elsewhere between them.
+   */
   TEST(
     VisionCover,
     AMomentBetweenTheTicksCounts
@@ -286,5 +298,96 @@ namespace
     EXPECT_EQ(Needed({Still(5.0f, 5.0f, 20.0f)}).size(), 1U);
     const float none = std::numeric_limits<float>::quiet_NaN();
     EXPECT_EQ(Needed({Still(5.0f, 5.0f, 20.0f), Still(5.0f, 5.0f, 10.0f), Still(none, 5.0f, 20.0f)}).size(), 3U);
+  }
+
+  TEST(
+    VisionCover,
+    StackedAndIdenticallyMovingCirclesCollapseToOne
+  )
+  {
+    std::vector<Emitter> stacked(1000U, Still(512.0f, 512.0f, 26.0f));
+    EXPECT_EQ(Needed(stacked).size(), 1U);
+
+    const Emitter moving{{{512.0f, 512.0f}, 26.0f}, {{514.0f, 512.0f}, 26.0f}};
+    std::vector<Emitter> swarm(1000U, moving);
+    EXPECT_EQ(Needed(swarm).size(), 1U);
+
+    const Emitter larger{{{512.0f, 512.0f}, 27.0f}, {{514.0f, 512.0f}, 27.0f}};
+    const Emitter shifted{{{512.5f, 512.0f}, 26.0f}, {{514.5f, 512.0f}, 26.0f}};
+    EXPECT_EQ(Needed({larger, shifted}).size(), 1U);
+
+    // Equal-radius circles offset by 0.5 units cannot cover each other: both must remain.
+    EXPECT_EQ(Needed({moving, shifted}).size(), 2U);
+  }
+
+  TEST(
+    VisionCover,
+    ClusterMergeCollapsesJitteredMovingSwarmWithoutHidingSight
+  )
+  {
+    std::mt19937 random(42U);
+    std::uniform_real_distribution<float> jitter(-0.5f, 0.5f);
+    std::vector<Emitter> swarm;
+    swarm.reserve(500U);
+    for (int i = 0; i < 500; ++i) {
+      const float x = 512.0f + jitter(random);
+      const float z = 512.0f + jitter(random);
+      swarm.push_back({{{x, z}, 26.0f}, {{x + 2.0f, z + jitter(random) * 0.2f}, 26.0f}});
+    }
+    moho::VisionCover cover;
+    std::vector<Emitter> merged;
+    cover.Reduce(swarm, merged, 1.5f);
+    EXPECT_LE(merged.size(), 4U);
+
+    // Every original 45-gon's inscribed rim must still be covered at t=0, t=0.5, and t=1.
+    constexpr int kRimSamples = 16;
+    const float kInscribed = std::cos(3.14159265f / 45.0f);
+    for (const Emitter& orig : swarm) {
+      for (const float t : {0.0f, 0.5f, 1.0f}) {
+        const auto interp = [&](const float c0, const float c1) {
+          return c0 + (c1 - c0) * t;
+        };
+        const float cx = interp(orig.mPrevious.Center.x, orig.mCurrent.Center.x);
+        const float cz = interp(orig.mPrevious.Center.y, orig.mCurrent.Center.y);
+        const float r = interp(orig.mPrevious.Radius, orig.mCurrent.Radius) * kInscribed;
+        for (int s = 0; s < kRimSamples; ++s) {
+          const float angle = (2.0f * 3.14159265f * static_cast<float>(s)) / static_cast<float>(kRimSamples);
+          const Place rim{cx + std::cos(angle) * r, cz + std::sin(angle) * r};
+          ASSERT_TRUE(AnySees(merged, t, rim, 0.002f));
+        }
+      }
+    }
+    for (const Emitter& out : merged) {
+      EXPECT_LE(out.mPrevious.Radius, 27.31f);
+      EXPECT_LE(out.mCurrent.Radius, 27.31f);
+    }
+
+    // Small-vision units must be capped at 5% growth (6.0 * 1.05 = 6.30), not full mergeEps (1.5).
+    std::vector<Emitter> smallMerged;
+    cover.Reduce({Still(100.0f, 100.0f, 6.0f), Still(100.6f, 100.0f, 6.0f)}, smallMerged, 1.5f);
+    EXPECT_EQ(smallMerged.size(), 2U);
+    EXPECT_LE(smallMerged[0].mPrevious.Radius, 6.301f);
+
+    // Diverging trajectories (close at t=0, far at t=1) must not merge.
+    std::vector<Emitter> diverging;
+    cover.Reduce(
+      {{{{100.0f, 100.0f}, 26.0f}, {{100.0f, 100.0f}, 26.0f}}, {{{100.1f, 100.0f}, 26.0f}, {{106.0f, 100.0f}, 26.0f}}},
+      diverging,
+      1.5f
+    );
+    EXPECT_EQ(diverging.size(), 2U);
+
+    // 45-gon edge normal: offset by 1.0 with dr=1.0 protrudes past the flat edge and must not be dropped at eps=0.
+    std::vector<Emitter> polygonEdge;
+    cover.Reduce({Still(100.0f, 100.0f, 27.0f), Still(101.0f, 100.0f, 26.0f)}, polygonEdge, 0.0f);
+    EXPECT_EQ(polygonEdge.size(), 2U);
+
+    // Negative, NaN, and +Inf mergeEps must fall back safely to exact mode (0.0).
+    for (const float badEps :
+         {-1.0f, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+      std::vector<Emitter> safe;
+      cover.Reduce({Still(100.0f, 100.0f, 26.0f), Still(100.5f, 100.0f, 26.0f)}, safe, badEps);
+      EXPECT_EQ(safe.size(), 2U);
+    }
   }
 } // namespace

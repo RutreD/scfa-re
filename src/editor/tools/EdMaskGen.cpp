@@ -15,7 +15,9 @@ namespace scfa::editor
   {
     using Field = std::shared_ptr<field::Grid>;
 
-    /** An op that failed: its message ends the evaluation. */
+    /**
+     * An op that failed: its message ends the evaluation.
+     */
     struct OpFailed : std::runtime_error
     {
       using std::runtime_error::runtime_error;
@@ -114,7 +116,9 @@ namespace scfa::editor
         return Op("clamp", {{"a", f}}, {{"lo", 0}, {"hi", 1}});
       }
 
-      /** A paint layer (1..8) as a 0..1 field on the heights' grid; nothing where the layer isn't given. */
+      /**
+       * A paint layer (1..8) as a 0..1 field on the heights' grid; nothing where the layer isn't given.
+       */
       Field Layer(
         const int layer
       )
@@ -138,7 +142,9 @@ namespace scfa::editor
         });
       }
 
-      /** `f` moved by up to +-amount of fractal noise (the noise has mean 0.5 and spread 0.155): limits that wobble. */
+      /**
+       * `f` moved by up to +-amount of fractal noise (the noise has mean 0.5 and spread 0.155): limits that wobble.
+       */
       Field Wobbled(
         const Field& f,
         const float amount,

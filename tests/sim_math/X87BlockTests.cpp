@@ -103,7 +103,9 @@ namespace
     second = block(distance * held - divisor);
   }
 
-  /// Runs `block` in that shape, and again with nothing held: each block then stands alone in a function.
+  /**
+   * Runs `block` in that shape, and again with nothing held: each block then stands alone in a function.
+   */
   template <typename Block>
   int WrongOnes(
     const Block& block
@@ -167,7 +169,9 @@ TEST(
   ) << "fptan";
 }
 
-/// The engine's own helpers, which ThinLTO inlines here.
+/**
+ * The engine's own helpers, which ThinLTO inlines here.
+ */
 TEST(
   X87Block,
   AValueHeldOutlivesTheHelpers

@@ -17,6 +17,18 @@
 #include <execinfo.h>
 #endif
 
+/**
+ * GUARDED(platform): the functions that led to a place, for a report about a fault.
+ * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/threads-and-programs.md#call-stack
+ * - **Differs:** Windows walks the stack by its debug library, with other registers on each processor, Linux and macOS
+ * by backtrace, Android by its unwinder.
+ * - **Right:** the innermost function first.
+ * - **Use:** moho::PLAT_GetCallStack in the engine.
+ * - **Never:** anything of the game by it: the addresses differ in every build.
+ * - **Test:** CrashReport.EndsWhileAnotherThreadHoldsTheHeapLock,
+ *   CrashReportDeathTest.ACrashInTheReportLeavesTheReasonAndTheStack,
+ *   CrashReportDeathTest.ABrokenHeapEndsTheProgramBeforeItsHooks
+ */
 namespace platform::posix
 {
 #if SCFA_PLATFORM_ANDROID // the unwinder's walk, in Backtrace.cpp
@@ -32,7 +44,9 @@ namespace platform::posix
    */
   void BacktraceSymbolsFd(void* const* frames, int count, int fd) noexcept;
 #else
-  // Inlined, so that frame 0 stays in the caller, as with backtrace(3) itself.
+  /**
+   * Inlined, so that frame 0 stays in the caller, as with backtrace(3) itself.
+   */
   [[nodiscard, gnu::always_inline]] inline int Backtrace(
     void** const frames,
     const int maxFrames

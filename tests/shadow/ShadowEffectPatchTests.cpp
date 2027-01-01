@@ -6,11 +6,12 @@
 // consistently, and chain with the dynamic light patch in either order.
 
 #include <cstdio>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <cstdlib>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <utility>
 
 #include "moho/render/lights/LightEffectPatch.h"
@@ -32,34 +33,14 @@ namespace
     }                                                                                                                  \
   } while (0)
 
-  bool ReadFile(
-    const std::string& path,
-    std::string& out
-  )
-  {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-      return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    // the shipped files are LF; a checkout with autocrlf has CRLF
-    std::string lf;
-    for (const char c : out) {
-      if (c != 0x0D) {
-        lf.push_back(c);
-      }
-    }
-    out = std::move(lf);
-    return true;
-  }
-
   std::size_t Count(
     const std::string& s,
-    const std::string& needle
+    const std::string& needle,
+    const std::size_t from = 0
   )
   {
     std::size_t n = 0;
-    for (std::size_t p = s.find(needle); p != std::string::npos; p = s.find(needle, p + needle.size())) {
+    for (std::size_t p = s.find(needle, from); p != std::string::npos; p = s.find(needle, p + needle.size())) {
       ++n;
     }
     return n;
@@ -76,6 +57,28 @@ namespace
     return depth;
   }
 
+  /**
+   * A terrain effect whose vertex shaders make their shadow coordinates another way keeps the filter and gets no
+   * stored sun term: the engine's matrix would take such coordinates to another point.
+   */
+  void TestGroundSunNeedsKnownCoordinates(
+    const std::string& stock
+  )
+  {
+    std::string other = stock;
+    const std::string epsilon = ".z -= 0.01f;";
+    const std::size_t at = other.find(epsilon);
+    CHECK(at != std::string::npos);
+    if (at == std::string::npos) {
+      return;
+    }
+    other.replace(at, epsilon.size(), ".z -= 0.02f;");
+    const PatchResult result = PatchTerrainEffect(other, true);
+    CHECK(result.patched);
+    CHECK(!result.groundSun);
+    CHECK(other.find("ScfaGroundSun") == std::string::npos);
+  }
+
   void TestRefusesUnknownText()
   {
     for (const std::string& original : {std::string(), std::string("float4 main() : COLOR { return 0; }\n")}) {
@@ -88,8 +91,10 @@ namespace
     CHECK(HandlesEffect("mesh") && HandlesEffect("terrain") && !HandlesEffect("water2"));
   }
 
-  // The lookup of the patched text: through the effect layer's tile helpers (Direct3D 12, Vulkan) or on the map
-  // directly (Direct3D 11).
+  /**
+   * The lookup of the patched text: through the effect layer's tile helpers (Direct3D 12, Vulkan) or on the map
+   * directly (Direct3D 11).
+   */
   void CheckLookupForm(
     const std::string& text,
     const bool tileAware,
@@ -153,7 +158,33 @@ namespace
     CHECK(Count(text, "saturate(1.0 - dot(ShadowFilter3, float4(uv, z, 1.0)))") == 1);
     // the only direct lookup of the blurred mask left is the fallback inside ShadowLookup
     CHECK(Count(text, "tex2D( ShadowSampler, coords.xy ).g") == 1);
-    CHECK(Count(text, "ShadowLookup(") == static_cast<std::size_t>(result.lookups) + 1);
+    // the definition, and with the ground's stored sun term (ren_GroundSunOnce) the pass that stores it
+    CHECK(Count(text, "ShadowLookup(") == static_cast<std::size_t>(result.lookups) + 1 + (result.groundSun ? 1 : 0));
+    // the stored term is for the effect layer of Direct3D 12 and Vulkan, and the shipped file takes it
+    CHECK(result.groundSun == tileAware);
+    CHECK(Count(text, "technique TScfaGroundSun") == (tileAware ? 1U : 0U));
+    CHECK(Count(text, "float4 ScfaGroundSun;") == (tileAware ? 1U : 0U));
+    CHECK(Count(text, "float4x4 ScfaGroundSunMatrix;") == (tileAware ? 1U : 0U));
+    CHECK(Count(text, "if (ScfaGroundSun.x > 0.5)") == (tileAware ? 1U : 0U));
+    if (tileAware) {
+      // the parameters and the lookup stand ahead of every shader that calls it; the pass after the vertex shader
+      CHECK(text.find("float4 ScfaGroundSun;") < text.find("float ShadowLookup(float4 coords)"));
+      CHECK(text.find("float ShadowLookup(float4 coords)") < text.find("float ComputeShadow( float4 vShadowCoord )"));
+      CHECK(text.find("VS_OUTPUT TerrainVS(") < text.find("float4 ScfaGroundSunPS("));
+      // the lights patch multiplies `ShadowLookup(X.mShadow)` by its own sun term: the stored term must not carry it
+      CHECK(text.find("ShadowLookup(coords));") != std::string::npos);
+      std::string lit = text;
+      CHECK(moho::lights::PatchTerrainEffect(lit).patched);
+      const std::size_t pass = lit.find("float4 ScfaGroundSunPS(");
+      const std::size_t technique = lit.find("technique TScfaGroundSun");
+      CHECK(pass != std::string::npos && technique != std::string::npos && pass < technique);
+      if (pass != std::string::npos && technique != std::string::npos && pass < technique) {
+        CHECK(lit.substr(pass, technique - pass).find("DynFieldSunTerrain") == std::string::npos);
+        // one pass, as written: the lights patch adds its light pass to the ground's colour techniques only
+        const std::size_t end = lit.find("\n}\n", technique);
+        CHECK(end != std::string::npos && Count(lit.substr(technique, end - technique), "pass ") == 1U);
+      }
+    }
     CHECK(text.find("tex2D(ShadowSampler") == std::string::npos);
     CHECK(text.find("ShadowLookup(inV.mShadow)") != std::string::npos);
     // the terrain depth in the map is the depth, not 1/128 of it
@@ -190,24 +221,27 @@ namespace
   }
 } // namespace
 
-int main()
+// With --stock only the checks on the game's own effect files, a test of its own in ctest.
+int main(
+  const int argc,
+  const char* const* const argv
+)
 {
-  TestRefusesUnknownText();
-
-  const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-  std::string mesh;
-  std::string terrain;
-  if (
-    dir != nullptr && ReadFile(std::string(dir) + "/mesh.fx", mesh) &&
-    ReadFile(std::string(dir) + "/terrain.fx", terrain)
-  ) {
+  if (argc > 1 && std::string_view(argv[1]) == "--stock") {
+    const std::string mesh = stock_effects::Read("mesh.fx");
+    if (mesh.empty()) {
+      std::printf("skipped: %s\n", stock_effects::kNoFolder);
+      return stock_effects::kSkipped;
+    }
+    const std::string terrain = stock_effects::Read("terrain.fx");
     for (const bool tileAware : {false, true}) {
       TestMesh(mesh, tileAware);
       TestTerrain(terrain, tileAware);
     }
     TestChainsWithLights(mesh, terrain);
+    TestGroundSunNeedsKnownCoordinates(terrain);
   } else {
-    std::printf("SCFA_STOCK_FX_DIR not set: the stock effect checks were skipped\n");
+    TestRefusesUnknownText();
   }
 
   std::printf("%d checks, %d failures\n", gChecks, gFailures);

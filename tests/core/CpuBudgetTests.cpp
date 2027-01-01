@@ -20,12 +20,18 @@
 #include "moho/core/CpuBudget.h"
 #include "moho/core/ThreadPlacement.h"
 
+#if SCFA_PLATFORM_LINUX // /proc/self/task, the limit on open files
+#include <sys/resource.h>
+#endif
+
 namespace
 {
   int gReads = 0;
   unsigned int gCpus = 0;
   std::int64_t gNow = 0;
-  // Runs once, inside the next clock read: what another thread does at that moment.
+  /**
+   * Runs once, inside the next clock read: what another thread does at that moment.
+   */
   void (*gAtNextClockRead)() = nullptr;
   moho::CCpuBudget* gBudget = nullptr;
 
@@ -43,14 +49,18 @@ namespace
     return gNow;
   }
 
-  // A clock without the hook, for tests that read it from two threads.
+  /**
+   * A clock without the hook, for tests that read it from two threads.
+   */
   [[nodiscard]] std::int64_t PlainClock() noexcept
   {
     return gNow;
   }
 
-  // A read of the OS that, once asked to, waits inside until the test lets it finish. A correct run lets
-  // it go at once; the bound only turns a caller that waits for it into a failure rather than a hang.
+  /**
+   * A read of the OS that, once asked to, waits inside until the test lets it finish. A correct run lets
+   * it go at once; the bound only turns a caller that waits for it into a failure rather than a hang.
+   */
   constexpr std::chrono::seconds kRendezvousBound{30};
   std::atomic<bool> gHoldNextRead{false};
   std::atomic<bool> gReadHeld{false};
@@ -252,7 +262,9 @@ TEST_F(
 
 namespace
 {
-  // Narrows the process to one of its own CPUs, once the budget has read them all, and puts them back.
+  /**
+   * Narrows the process to one of its own CPUs, once the budget has read them all, and puts them back.
+   */
   class ProcessCpusTest : public testing::Test
   {
   protected:
@@ -303,7 +315,9 @@ namespace
       return mOriginal & (~mOriginal + 1u);
     }
 
-    /// The budget's count, or nothing once the refresh period has passed: its own expiry could explain it then.
+    /**
+     * The budget's count, or nothing once the refresh period has passed: its own expiry could explain it then.
+     */
     [[nodiscard]] std::optional<unsigned int> CountWithinRefreshPeriod() const
     {
       const unsigned int count = moho::ProcessCpuBudget().UsableCpus();
@@ -334,6 +348,25 @@ TEST_F(
   ASSERT_TRUE(moho::SetProcessCpus(mOriginal));
   EXPECT_EQ(moho::ProcessCpuBudget().UsableCpus(), static_cast<unsigned int>(std::popcount(mOriginal)));
 }
+
+#if SCFA_PLATFORM_LINUX // no file can be opened, so the list of threads cannot be read whole
+TEST_F(
+  ProcessCpusTest,
+  CpusWithoutAReadableThreadListSaySo
+)
+{
+  const std::string lowest = std::to_string(std::countr_zero(mOriginal));
+  rlimit before{};
+  ASSERT_EQ(::getrlimit(RLIMIT_NOFILE, &before), 0);
+  const rlimit none{0, before.rlim_max};
+  ASSERT_EQ(::setrlimit(RLIMIT_NOFILE, &none), 0);
+  const auto assigned = moho::AssignProcessCpus(lowest.c_str());
+  ASSERT_EQ(::setrlimit(RLIMIT_NOFILE, &before), 0);
+
+  ASSERT_FALSE(assigned.has_value());
+  EXPECT_NE(assigned.error().find("incomplete"), std::string::npos) << assigned.error();
+}
+#endif
 
 TEST_F(
   ProcessCpusTest,

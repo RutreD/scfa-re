@@ -9,19 +9,29 @@ namespace scfa::editor
 {
   class EdDocument;
 
-  /** What one map's save round trip found. */
+  /**
+   * What one map's save round trip found.
+   */
   struct RoundTripResult
   {
     bool ok = false;
-    /** Saving the map a second time gave the same bytes. */
+    /**
+     * Saving the map a second time gave the same bytes.
+     */
     bool stable = false;
-    /** The map has a file of its own on disk, and the first save has its exact bytes. */
+    /**
+     * The map has a file of its own on disk, and the first save has its exact bytes.
+     */
     bool hasDiskFile = false;
     bool sameAsOriginal = false;
-    /** What differed, or why it failed; empty when nothing did. */
+    /**
+     * What differed, or why it failed; empty when nothing did.
+     */
     std::string differences;
   };
 
-  /** The save check of board task WPE.5 for the open map: writes its `.scmap` into `folder`. */
+  /**
+   * The save check of board task WPE.5 for the open map: writes its `.scmap` into `folder`.
+   */
   RoundTripResult RoundTripMap(EdDocument& document, const std::filesystem::path& folder);
 } // namespace scfa::editor

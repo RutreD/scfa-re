@@ -9,9 +9,11 @@
 #include "moho/entity/CTextureScroller.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// SScroller registration runs from the earliest C++ initializer segment (binary
-// __xc_a) so the descriptor is preregistered before default-segment bootstrap
-// objects query SScroller RTTI during static initialization.
+/**
+ * SScroller registration runs from the earliest C++ initializer segment (binary
+ * __xc_a) so the descriptor is preregistered before default-segment bootstrap
+ * objects query SScroller RTTI during static initialization.
+ */
 namespace
 {
   [[nodiscard]] moho::SScrollerTypeInfo* AcquireSScrollerTypeInfo()

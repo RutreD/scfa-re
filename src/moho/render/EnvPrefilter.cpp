@@ -50,7 +50,9 @@ namespace moho
       return length > 1.0e-12f ? Vec3{v.x / length, v.y / length, v.z / length} : Vec3{0.0f, 0.0f, 1.0f};
     }
 
-    /** Direction through texel centre (u, v in -1..1) of D3D cube face 0..5 (+X, -X, +Y, -Y, +Z, -Z). */
+    /**
+     * Direction through texel centre (u, v in -1..1) of D3D cube face 0..5 (+X, -X, +Y, -Y, +Z, -Z).
+     */
     Vec3 FaceDirection(
       const int face,
       const float u,
@@ -73,7 +75,9 @@ namespace moho
       }
     }
 
-    /** The face and texel coordinates (0..1) a direction falls on. */
+    /**
+     * The face and texel coordinates (0..1) a direction falls on.
+     */
     void DirectionToFace(
       const Vec3 d,
       int& face,
@@ -107,7 +111,9 @@ namespace moho
       t = (v / m) * 0.5f + 0.5f;
     }
 
-    /** One level of the linear-light pyramid: six faces of size x size RGB. */
+    /**
+     * One level of the linear-light pyramid: six faces of size x size RGB.
+     */
     struct Level
     {
       int size = 0;
@@ -157,7 +163,9 @@ namespace moho
       return static_cast<float>(bits) * 2.3283064365386963e-10f;
     }
 
-    /** A tangent frame round n. */
+    /**
+     * A tangent frame round n.
+     */
     void Frame(
       const Vec3 n,
       Vec3& tx,
@@ -225,7 +233,9 @@ namespace moho
       }
     }
 
-    /** Cosine-weighted irradiance round n, read from a small level of the pyramid. */
+    /**
+     * Cosine-weighted irradiance round n, read from a small level of the pyramid.
+     */
     void Irradiance(
       const Level& level,
       const Vec3 n,

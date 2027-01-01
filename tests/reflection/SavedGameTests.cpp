@@ -64,7 +64,9 @@ namespace
     return header;
   }
 
-  /** The bytes of MakeHeader(). */
+  /**
+   * The bytes of MakeHeader().
+   */
   std::string ExpectedHeaderBytes(
     const std::int32_t headerVersion = 3
   )
@@ -555,8 +557,10 @@ namespace
       }
     });
   }
-  // A single-player save carries the session's launch info: the header's copies share it (the
-  // destructor releases), and the archive writes it as a shared pointer and reads one owner back.
+  /**
+   * A single-player save carries the session's launch info: the header's copies share it (the
+   * destructor releases), and the archive writes it as a shared pointer and reads one owner back.
+   */
   TEST_F(
     SavedGameSerialization,
     HeaderCopiesShareTheLaunchInfo

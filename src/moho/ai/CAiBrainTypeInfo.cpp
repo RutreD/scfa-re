@@ -73,8 +73,10 @@ void moho::register_CAiBrainTypeInfoStartup()
   (void)AcquireCAiBrainTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CAiBrainTypeInfoStartup_776a4f,
   moho::register_CAiBrainTypeInfoStartup

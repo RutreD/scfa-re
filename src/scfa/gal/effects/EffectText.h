@@ -19,21 +19,36 @@ namespace scfa::gal::effects::text
   [[nodiscard]] std::string Lower(std::string_view text);
   [[nodiscard]] std::string Trim(std::string_view text);
 
-  /** Collapses runs of whitespace to one space and trims both ends. */
+  /**
+   * Collapses runs of whitespace to one space and trims both ends.
+   */
   [[nodiscard]] std::string Squeeze(std::string_view text);
+
+  /**
+   * `source` with its comments taken out: a line's break stays, a block becomes a space.
+   */
+  [[nodiscard]] std::string WithoutComments(std::string_view source);
 
   [[nodiscard]] bool IsIdentifierChar(char c) noexcept;
 
-  /** True when `text` starts with the identifier `word` (not a longer identifier). */
+  /**
+   * True when `text` starts with the identifier `word` (not a longer identifier).
+   */
   [[nodiscard]] bool StartsWithWord(std::string_view text, std::string_view word) noexcept;
 
-  /** Index of the closer matching the opener at `open` ('{', '(', '[', '<'), or npos. Skips string literals. */
+  /**
+   * Index of the closer matching the opener at `open` ('{', '(', '[', '<'), or npos. Skips string literals.
+   */
   [[nodiscard]] std::size_t Matching(std::string_view text, std::size_t open);
 
-  /** Splits on `separator` outside (), {}, [] and string literals. */
+  /**
+   * Splits on `separator` outside (), {}, [] and string literals.
+   */
   [[nodiscard]] std::vector<std::string> SplitTopLevel(std::string_view text, char separator);
 
-  /** Every number in `text` ("float4 ( 1 , 0.5 , - 2 , 1 )", "{ 1 , 2 }", "true"). */
+  /**
+   * Every number in `text` ("float4 ( 1 , 0.5 , - 2 , 1 )", "{ 1 , 2 }", "true").
+   */
   [[nodiscard]] std::vector<float> ParseNumbers(std::string_view text);
 
   /**
@@ -42,17 +57,25 @@ namespace scfa::gal::effects::text
    */
   [[nodiscard]] bool EvaluateConstant(std::string_view text, double& value);
 
-  /** Replaces every whole-identifier occurrence of `name`, skipping member accesses (`x.name`). */
+  /**
+   * Replaces every whole-identifier occurrence of `name`, skipping member accesses (`x.name`).
+   */
   [[nodiscard]] std::string
   ReplaceIdentifier(std::string_view text, std::string_view name, std::string_view replacement);
 
-  /** True when `text` contains the identifier `name` as a whole word. */
+  /**
+   * True when `text` contains the identifier `name` as a whole word.
+   */
   [[nodiscard]] bool ContainsIdentifier(std::string_view text, std::string_view name);
 
-  /** True when `text` has an assignment '=' outside brackets and annotation blocks. */
+  /**
+   * True when `text` has an assignment '=' outside brackets and annotation blocks.
+   */
   [[nodiscard]] bool HasTopLevelAssignment(std::string_view text);
 
-  /** One top-level declaration or definition of the effect source. */
+  /**
+   * One top-level declaration or definition of the effect source.
+   */
   struct Item
   {
     std::size_t begin = 0; // first character of the item in the source

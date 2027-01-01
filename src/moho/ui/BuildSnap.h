@@ -29,14 +29,18 @@ namespace moho
 
 namespace moho::build_snap
 {
-  /// A structure, or one that is queued, near the cursor.
+  /**
+   * A structure, or one that is queued, near the cursor.
+   */
   struct Neighbour
   {
     scfa::Rect2f skirt;
     bool gains = false; // it and the new building would gain adjacency from each other, one way or both
   };
 
-  /// How far to move the building, in cells.
+  /**
+   * How far to move the building, in cells.
+   */
   struct Shift
   {
     float x = 0.0f;
@@ -45,11 +49,15 @@ namespace moho::build_snap
     [[nodiscard]] bool operator==(const Shift& other) const = default;
   };
 
-  /// The engine's rule for adjacency (`Unit::OverlapsWith`): the skirts touch, and one edge lies within the other.
+  /**
+   * The engine's rule for adjacency (`Unit::OverlapsWith`): the skirts touch, and one edge lies within the other.
+   */
   [[nodiscard]] bool Adjacent(const scfa::Rect2f& a, const scfa::Rect2f& b) noexcept;
 
-  /// How far a building whose skirt would be `wanted` may be moved: past the edge of the largest neighbour in its way.
-  /// 0 where none is.
+  /**
+   * How far a building whose skirt would be `wanted` may be moved: past the edge of the largest neighbour in its way.
+   * 0 where none is.
+   */
   [[nodiscard]] float Reach(const scfa::Rect2f& wanted, std::span<const Neighbour> neighbours) noexcept;
 
   /**

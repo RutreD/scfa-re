@@ -163,7 +163,7 @@ func (a *Agent) localize(cfg seat.Config, runDir string) (seat.Config, error) {
 			cfg.Dir = ""
 		}
 	}
-	if cfg.Prefs != seat.PrefsShared {
+	if cfg.Prefs != seat.PrefsNone {
 		cfg.Prefs = filepath.Join(seat.PrefsDir(), "Game.prefs") // this user's own preferences
 	}
 	if cfg.ICE != nil {

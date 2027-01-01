@@ -12,7 +12,9 @@
 
 namespace scfa::editor
 {
-  /** One thing the Check found, at a place on the map. */
+  /**
+   * One thing the Check found, at a place on the map.
+   */
   struct CheckIssue
   {
     enum class Level
@@ -22,12 +24,16 @@ namespace scfa::editor
       Note,    // worth a look
     };
     Level level = Level::Warning;
-    /** The marker it is about (or ""). */
+    /**
+     * The marker it is about (or "").
+     */
     std::string marker;
     std::string text;
     float x = 0.0f;
     float z = 0.0f;
-    /** For a script finding: the file (`_script.lua`...) and the line (0 when none). */
+    /**
+     * For a script finding: the file (`_script.lua`...) and the line (0 when none).
+     */
     std::string file;
     int line = 0;
     /**
@@ -45,7 +51,9 @@ namespace scfa::editor
     float fixX = 0.0f;
     float fixZ = 0.0f;
   };
-  /** A fix's name for its button. */
+  /**
+   * A fix's name for its button.
+   */
   const char* CheckFixName(CheckIssue::Fix fix);
 
   /**
@@ -54,21 +62,31 @@ namespace scfa::editor
    */
   bool ParseLuaError(const std::string& error, int& line, std::string& message);
 
-  /** What the marker checks look at. */
+  /**
+   * What the marker checks look at.
+   */
   struct MarkerCheckInput
   {
     const std::vector<SaveEntry>* markers = nullptr;
-    /** The playable area (x0, z0, x1, z1), when the map has one. */
+    /**
+     * The playable area (x0, z0, x1, z1), when the map has one.
+     */
     std::optional<std::array<int, 4>> playable;
     bool water = false;
     float waterLevel = 0.0f;
-    /** The height of the ground at (x, z), for the under-water check. */
+    /**
+     * The height of the ground at (x, z), for the under-water check.
+     */
     float (*groundAt)(const void* context, float x, float z) = nullptr;
     const void* groundContext = nullptr;
-    /** The map's symmetry, for the partner check (None skips it). */
+    /**
+     * The map's symmetry, for the partner check (None skips it).
+     */
     Symmetry symmetry = Symmetry::None;
     int turns = 0;
-    /** The height field's size in samples. */
+    /**
+     * The height field's size in samples.
+     */
     int width = 0;
     int height = 0;
   };
@@ -79,16 +97,22 @@ namespace scfa::editor
    */
   std::vector<CheckIssue> CheckMarkers(const MarkerCheckInput& input);
 
-  /** What the map-wide checks look at (FAF Studio's validate.lua): markers, the scenario's armies, chains, names. */
+  /**
+   * What the map-wide checks look at (FAF Studio's validate.lua): markers, the scenario's armies, chains, names.
+   */
   struct MapBasicsInput
   {
     const std::vector<SaveEntry>* markers = nullptr;
-    /** The scenario's team list (its extra armies, like ARMY_9 and NEUTRAL_CIVILIAN, have no start). */
+    /**
+     * The scenario's team list (its extra armies, like ARMY_9 and NEUTRAL_CIVILIAN, have no start).
+     */
     std::vector<std::string> armies;
     const std::vector<MarkerChain>* chains = nullptr;
     std::string name;
     std::string description;
-    /** Prop blueprints the game hasn't got (each with one prop's place): the caller asks the rules. */
+    /**
+     * Prop blueprints the game hasn't got (each with one prop's place): the caller asks the rules.
+     */
     std::vector<std::pair<std::string, std::array<float, 2>>> missingProps;
   };
 
@@ -98,7 +122,9 @@ namespace scfa::editor
    */
   std::vector<CheckIssue> CheckMapBasics(const MapBasicsInput& input);
 
-  /** One prop for the symmetry check: its blueprint, place and reclaim mass. */
+  /**
+   * One prop for the symmetry check: its blueprint, place and reclaim mass.
+   */
   struct PropPoint
   {
     std::string blueprint;

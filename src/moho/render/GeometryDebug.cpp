@@ -43,18 +43,24 @@ namespace moho::geomdebug
 
   namespace
   {
-    // The ground's mesh is made again only when the view moves, so its numbers outlive the frame's counts.
+    /**
+     * The ground's mesh is made again only when the view moves, so its numbers outlive the frame's counts.
+     */
     std::uint32_t sGroundVertices = 0;
     bool sGroundMadeCoarser = false;
 
-    /// The cells of the ground's mesh one camera's terrain last made.
+    /**
+     * The cells of the ground's mesh one camera's terrain last made.
+     */
     struct GroundView
     {
       const GeomCamera3* camera = nullptr;
       std::vector<GroundCell> cells;
       std::array<std::uint32_t, kLevelColors> byLevel{};
     };
-    /// A session has a main view, perhaps a second one, and the minimap's.
+    /**
+     * A session has a main view, perhaps a second one, and the minimap's.
+     */
     constexpr std::size_t kGroundViews = 4;
     std::vector<GroundView> sGroundViews;
     std::size_t sGroundFilling = 0;
@@ -63,7 +69,9 @@ namespace moho::geomdebug
     bool sIconsHidden = false;
     bool sIconsBefore = true;
 
-    // Light, so the models on the ground keep the colours of their own key.
+    /**
+     * Light, so the models on the ground keep the colours of their own key.
+     */
     constexpr std::uint32_t kGroundFill = 0x20000000u;
     constexpr std::uint32_t kGroundEdge = 0xB0000000u;
     constexpr std::uint32_t kBackdrop = 0xD0000000u;

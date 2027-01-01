@@ -208,7 +208,9 @@ namespace scfa::editor
       bool b = false;
       double n = 0.0;
       std::string s;
-      /** An unknown value can still be known to be true or false (`x or true`). */
+      /**
+       * An unknown value can still be known to be true or false (`x or true`).
+       */
       Tri truth = Tri::Maybe;
 
       static Val Unknown(
@@ -279,20 +281,32 @@ namespace scfa::editor
       return text;
     }
 
-    /** What the script's names hold while one lobby setting is evaluated. */
+    /**
+     * What the script's names hold while one lobby setting is evaluated.
+     */
     struct Env
     {
-      /** Script variables (`local optional_wreckage = ScenarioInfo.Options.optional_wreckage or 1`). */
+      /**
+       * Script variables (`local optional_wreckage = ScenarioInfo.Options.optional_wreckage or 1`).
+       */
       std::map<std::string, Val> vars;
-      /** `ScenarioInfo.Options.<key>` read directly. */
+      /**
+       * `ScenarioInfo.Options.<key>` read directly.
+       */
       std::map<std::string, Val> options;
-      /** Each script variable's option key. */
+      /**
+       * Each script variable's option key.
+       */
       const std::map<std::string, std::string>* varKeys = nullptr;
-      /** The options read while evaluating (to learn which ones decide). */
+      /**
+       * The options read while evaluating (to learn which ones decide).
+       */
       std::set<std::string>* touched = nullptr;
     };
 
-    /** A Lua expression over tokens [p, e), evaluated with what the editor knows. */
+    /**
+     * A Lua expression over tokens [p, e), evaluated with what the editor knows.
+     */
     class Eval
     {
     public:
@@ -331,7 +345,9 @@ namespace scfa::editor
       {
         return IsOp(Peek(), s);
       }
-      /** Skips a bracketed run starting at an opener. */
+      /**
+       * Skips a bracketed run starting at an opener.
+       */
       void SkipBalanced()
       {
         int depth = 0;
@@ -596,7 +612,9 @@ namespace scfa::editor
       Range to;
       Range step;
     };
-    /** Where something is: the blocks around it inside its function, and that function's name. */
+    /**
+     * Where something is: the blocks around it inside its function, and that function's name.
+     */
     struct Site
     {
       std::vector<Frame> frames;
@@ -636,7 +654,9 @@ namespace scfa::editor
       return site;
     }
 
-    /** Ranges split at the commas outside brackets in [b, e). */
+    /**
+     * Ranges split at the commas outside brackets in [b, e).
+     */
     std::vector<Range> SplitCommas(
       const std::vector<Tok>& t,
       const std::size_t b,
@@ -660,7 +680,9 @@ namespace scfa::editor
       return parts;
     }
 
-    /** The index of the next `word` keyword from `i` (or the last token). */
+    /**
+     * The index of the next `word` keyword from `i` (or the last token).
+     */
     std::size_t FindWord(
       const std::vector<Tok>& t,
       std::size_t i,
@@ -802,7 +824,9 @@ namespace scfa::editor
       return s;
     }
 
-    /** Whether the code at `site` runs, lifted through the calls of its function (a few levels). */
+    /**
+     * Whether the code at `site` runs, lifted through the calls of its function (a few levels).
+     */
     Tri SiteRuns(
       const Script& s,
       const Site& site,
@@ -900,7 +924,9 @@ namespace scfa::editor
       return And(runs, called);
     }
 
-    /** Whether creation `c` makes the group named `group` under `env`, and as what. */
+    /**
+     * Whether creation `c` makes the group named `group` under `env`, and as what.
+     */
     struct Made
     {
       Tri made = Tri::No;
@@ -1397,7 +1423,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** "Optional naval wreckage" from optional_naval_wreckage. */
+    /**
+     * "Optional naval wreckage" from optional_naval_wreckage.
+     */
     std::string LabelOfKey(
       const std::string& key
     )
@@ -1410,7 +1438,9 @@ namespace scfa::editor
       return label;
     }
 
-    /** An option's values have the keys 1, 2, ... in order (so values can be added after them). */
+    /**
+     * An option's values have the keys 1, 2, ... in order (so values can be added after them).
+     */
     bool CountedKeys(
       const LobbyOptionInfo& option
     )

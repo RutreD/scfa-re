@@ -27,8 +27,10 @@ namespace scfa::editor
       return std::make_shared<field::Grid>(grid);
     }
 
-    /** A grid's value at the sample nearest (x, z), or the first value `accept` takes within `radius` samples, nearest
-     * first; false when none. */
+    /**
+     * A grid's value at the sample nearest (x, z), or the first value `accept` takes within `radius` samples, nearest
+     * first; false when none.
+     */
     template <typename Accept>
     bool Nearest(
       const field::Grid& g,

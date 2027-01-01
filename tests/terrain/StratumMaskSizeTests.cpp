@@ -14,7 +14,9 @@ namespace
 {
   using moho::StratumMaskExtent;
 
-  // Map sizes in cells: 5, 10, 20, 40 and 81 km.
+  /**
+   * Map sizes in cells: 5, 10, 20, 40 and 81 km.
+   */
   constexpr int kCells[] = {256, 512, 1024, 2048, 4096};
 
   TEST(

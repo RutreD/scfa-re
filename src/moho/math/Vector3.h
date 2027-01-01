@@ -107,14 +107,19 @@ namespace moho::math
     }
 
     // -------------------------------------------------------- comparison
-    /** Bitwise, as memcmp: +0 != -0, and a NaN equals the same NaN. */
+
+    /**
+     * Bitwise, as memcmp: +0 != -0, and a NaN equals the same NaN.
+     */
     [[nodiscard]] bool operator==(
       const Vector3& v
     ) const noexcept
     {
       return std::memcmp(this, &v, sizeof(Vector3)) == 0;
     }
-    /** memcmp's byte order: an arbitrary but fixed total order, for sorted containers. */
+    /**
+     * memcmp's byte order: an arbitrary but fixed total order, for sorted containers.
+     */
     [[nodiscard]] std::strong_ordering operator<=>(
       const Vector3& v
     ) const noexcept
@@ -145,7 +150,9 @@ namespace moho::math
       }
       return Vector3(x - v.x, y - v.y, z - v.z);
     }
-    /** `s * component`, the scalar first. */
+    /**
+     * `s * component`, the scalar first.
+     */
     [[nodiscard]] constexpr Vector3 operator*(
       const Real s
     ) const noexcept
@@ -164,7 +171,9 @@ namespace moho::math
     {
       return v * s;
     }
-    /** Multiplies by `1 / s`; all components FLT_MAX when `s` is zero. */
+    /**
+     * Multiplies by `1 / s`; all components FLT_MAX when `s` is zero.
+     */
     [[nodiscard]] constexpr Vector3 operator/(
       const Real s
     ) const noexcept
@@ -181,7 +190,7 @@ namespace moho::math
           return FromLanes(simd::Neg(Lanes()));
         }
       }
-      return Vector3(-x, -y, -z);
+      return Vector3(platform::Minus(x), platform::Minus(y), platform::Minus(z));
     }
 
     constexpr Vector3& operator+=(
@@ -196,7 +205,9 @@ namespace moho::math
     {
       return *this = *this - v;
     }
-    /** `component * s`, the component first. */
+    /**
+     * `component * s`, the component first.
+     */
     constexpr Vector3& operator*=(
       const Real s
     ) noexcept
@@ -237,7 +248,9 @@ namespace moho::math
     {
       return x * v.x + y * v.y + z * v.z;
     }
-    /** Scales to unit length and returns the old length; above the zero tolerance only, else zeroes. */
+    /**
+     * Scales to unit length and returns the old length; above the zero tolerance only, else zeroes.
+     */
     Real Normalize() noexcept
     {
       Real length = Length();
@@ -249,7 +262,9 @@ namespace moho::math
       }
       return length;
     }
-    /** Right-handed cross product. */
+    /**
+     * Right-handed cross product.
+     */
     [[nodiscard]] constexpr Vector3 Cross(
       const Vector3& v
     ) const noexcept
@@ -265,8 +280,10 @@ namespace moho::math
       return c;
     }
 
-    // Static forms the engine's code calls. Their square roots are float sqrt (std::sqrt(float)), unlike Length()
-    // above.
+    /**
+     * Static forms the engine's code calls. Their square roots are float sqrt (std::sqrt(float)), unlike Length()
+     * above.
+     */
     [[nodiscard]] static constexpr Vector3 Zero() noexcept
     {
       return Vector3();
@@ -290,7 +307,9 @@ namespace moho::math
     {
       return a - b;
     }
-    /** `component * s`. */
+    /**
+     * `component * s`.
+     */
     [[nodiscard]] static constexpr Vector3 Scale(
       const Vector3& v,
       const Real s
@@ -324,7 +343,9 @@ namespace moho::math
     {
       return std::sqrt(LengthSq(v));
     }
-    /** Unit length when longer than `eps`, else zero; returns the old length (0 when zeroed). */
+    /**
+     * Unit length when longer than `eps`, else zero; returns the old length (0 when zeroed).
+     */
     static Real Normalize(
       Vector3& v,
       const Real eps = Real(1e-6)
@@ -397,7 +418,9 @@ namespace moho::math
       const Real dx = a.x - b.x, dz = a.z - b.z;
       return dx * dx + dz * dz;
     }
-    /** Scales down to `maxLen` when longer; vectors within `eps` of zero are left alone. */
+    /**
+     * Scales down to `maxLen` when longer; vectors within `eps` of zero are left alone.
+     */
     static void LimitLengthTo(
       Vector3& v,
       const Real maxLen,
@@ -442,7 +465,9 @@ namespace moho::math
     {
       return !IsntNaN(v);
     }
-    /** True when the vectors differ by more than `eps` in any component (or exactly one is null). */
+    /**
+     * True when the vectors differ by more than `eps` in any component (or exactly one is null).
+     */
     [[nodiscard]] static bool Compare(
       const Vector3* const lhs,
       const Vector3* const rhs,
@@ -458,7 +483,9 @@ namespace moho::math
 
     static const Vector3 ZERO;
 
-    // Reflection (moho/math/MathReflection.cpp).
+    /**
+     * Reflection (moho/math/MathReflection.cpp).
+     */
     void MemberDeserialize(scfa::ReadArchive* archive);
     void MemberSerialize(scfa::WriteArchive* archive) const;
 
@@ -494,7 +521,9 @@ namespace moho::math
     return Vector3f::IsntNaN(value);
   }
 
-  /** Float sqrt (std::sqrt(float)). */
+  /**
+   * Float sqrt (std::sqrt(float)).
+   */
   [[nodiscard]] inline float SqrtfBinary(
     const float value
   ) noexcept

@@ -10,7 +10,9 @@
 
 namespace scfa::editor
 {
-  /** Same-size cards across a width: how many a row and how wide each (the row filled, none under `minWidth`). */
+  /**
+   * Same-size cards across a width: how many a row and how wide each (the row filled, none under `minWidth`).
+   */
   struct EdCardGrid
   {
     int columns = 1;
@@ -29,15 +31,21 @@ namespace scfa::editor
     std::size_t max
   );
 
-  /** The vault searches the start screen runs: your uploads (newest first), the most played, a typed search. */
+  /**
+   * The vault searches the start screen runs: your uploads (newest first), the most played, a typed search.
+   */
   [[nodiscard]] VaultQuery UploadsQuery(const std::string& user);
   [[nodiscard]] VaultQuery MostPlayedQuery();
   [[nodiscard]] VaultQuery TypedQuery(const std::string& text);
 
-  /** How long since a file changed, as a card says it: "today", "yesterday", "3 days ago", "2 weeks ago", ... */
+  /**
+   * How long since a file changed, as a card says it: "today", "yesterday", "3 days ago", "2 weeks ago", ...
+   */
   [[nodiscard]] std::string WhenText(double secondsAgo);
 
-  /** What New makes (design §8: map, mission, mod, effect, material) and the command each runs. */
+  /**
+   * What New makes (design §8: map, mission, mod, effect, material) and the command each runs.
+   */
   struct EdNewKind
   {
     const char* command;

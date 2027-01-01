@@ -83,7 +83,9 @@ namespace scfa::editor::field::erosion
                               // so a stroke is repeatable)
   };
 
-  /** The state of the grid solver on a rectangle. Arrays are row major w * h; empty optional arrays mean 1. */
+  /**
+   * The state of the grid solver on a rectangle. Arrays are row major w * h; empty optional arrays mean 1.
+   */
   struct HydroState
   {
     int w = 0;
@@ -105,11 +107,15 @@ namespace scfa::editor::field::erosion
     void Allocate(int width, int height, float cellSize);
   };
 
-  /** Runs `iterations` steps. Deterministic for any thread count. */
+  /**
+   * Runs `iterations` steps. Deterministic for any thread count.
+   */
   void RunHydro(HydroState& st, const HydroParams& p, int iterations);
 
-  /** One thermal slide step on t (see the `thermal` op); `rate` per cell optional (empty = scalar), the border ring is
-   * left alone when pinBorder. */
+  /**
+   * One thermal slide step on t (see the `thermal` op); `rate` per cell optional (empty = scalar), the border ring is
+   * left alone when pinBorder.
+   */
   void ThermalStep(
     std::vector<float>& t,
     int w,
@@ -124,8 +130,10 @@ namespace scfa::editor::field::erosion
   // ---- the shared parts of the ops, for the GPU versions (EdGpuErosion.cpp)
   // -------------------------------------------------------------------
 
-  /** The droplet parameters of op erode_droplet (the same defaults and clamps as the CPU op; `demand` / `accept` are
-   * left null: the caller points them at its own copies). */
+  /**
+   * The droplet parameters of op erode_droplet (the same defaults and clamps as the CPU op; `demand` / `accept` are
+   * left null: the caller points them at its own copies).
+   */
   struct DropletParams
   {
     float density = 0.5f; // droplets per cell
@@ -165,8 +173,10 @@ namespace scfa::editor::field::erosion
   [[nodiscard]] DropletParams DropletParamsOf(const OpArgs& a);
   [[nodiscard]] HydroParams HydroParamsOf(const OpArgs& a);
 
-  /** The per cell factors of the settings every erosion op takes (vary, protect, rain_vary, the mask input); an empty
-   * array = no such factor (1 everywhere). */
+  /**
+   * The per cell factors of the settings every erosion op takes (vary, protect, rain_vary, the mask input); an empty
+   * array = no such factor (1 everywhere).
+   */
   struct OpFactors
   {
     std::vector<float> rock;    // erodibility (mask input x hardness variation x protect)
@@ -183,8 +193,10 @@ namespace scfa::editor::field::erosion
    */
   [[nodiscard]] std::expected<void, std::string>
   FinishHydroOp(const OpArgs& a, const Grid& src, const HydroParams& p, HydroState& st, Grid& out);
-  /** erode_droplet after the solve and the filters: PostProcess and the outputs. `height` is the new height (src
-   * shape); the other arrays may be empty (zeros). */
+  /**
+   * erode_droplet after the solve and the filters: PostProcess and the outputs. `height` is the new height (src
+   * shape); the other arrays may be empty (zeros).
+   */
   [[nodiscard]] std::expected<void, std::string> FinishDropletOp(
     const OpArgs& a,
     const Grid& src,
@@ -194,7 +206,9 @@ namespace scfa::editor::field::erosion
     std::vector<float>& flow,
     Grid& out
   );
-  /** The pit filled steering surface (priority flood, Barnes 2014) the droplets steer on. */
+  /**
+   * The pit filled steering surface (priority flood, Barnes 2014) the droplets steer on.
+   */
   void FillSteeringSurface(const std::vector<float>& t, int w, int h, float eps, std::vector<float>& fill);
 
   // ---- the local erosion brush
@@ -219,21 +233,29 @@ namespace scfa::editor::field::erosion
   class ErodeSession
   {
   public:
-    /** Starts a stroke on a map of w x h samples; `words` are the height words (1/128 world unit). */
+    /**
+     * Starts a stroke on a map of w x h samples; `words` are the height words (1/128 world unit).
+     */
     void Begin(int w, int h, const std::uint16_t* words, const HydroParams& params);
     [[nodiscard]] bool Active() const
     {
       return active_;
     }
-    /** One dab. On success `x0..z1` is the inclusive window and `words` its new height words (row major); returns false
-     * when nothing was done. */
+    /**
+     * One dab. On success `x0..z1` is the inclusive window and `words` its new height words (row major); returns false
+     * when nothing was done.
+     */
     bool Dab(const BrushDab& dab, int& x0, int& z0, int& x1, int& z1, std::vector<std::uint16_t>& words);
-    /** Nothing is held back between dabs any more (a droplet settles its own load), so this always returns false; kept
-     * for the callers that settled the water state of the old brush. */
+    /**
+     * Nothing is held back between dabs any more (a droplet settles its own load), so this always returns false; kept
+     * for the callers that settled the water state of the old brush.
+     */
     bool Finish(int& x0, int& z0, int& x1, int& z1, std::vector<std::uint16_t>& words);
     void End();
-    /** A height word written to the map by someone else during the stroke (a symmetric copy of a dab's sample, or a
-     * change the caller turned down): the session's float copy takes it, so the next dab starts from the map. */
+    /**
+     * A height word written to the map by someone else during the stroke (a symmetric copy of a dab's sample, or a
+     * change the caller turned down): the session's float copy takes it, so the next dab starts from the map.
+     */
     void Store(int x, int z, std::uint16_t word);
     [[nodiscard]] HydroParams& Params()
     {
@@ -249,9 +271,13 @@ namespace scfa::editor::field::erosion
     std::uint32_t seed_ = 0;
   };
 
-  /** The inclusive window ErodeSession::Dab works on (and that `weights` must be sized for): the brush plus its margin,
-   * one sample more, clamped to the map. */
+  /**
+   * The inclusive window ErodeSession::Dab works on (and that `weights` must be sized for): the brush plus its margin,
+   * one sample more, clamped to the map.
+   */
   void BrushWindow(const BrushDab& dab, int w, int h, int& x0, int& z0, int& x1, int& z1);
-  /** The margin a dab with margin < 0 uses: 0 for erode and deposit, 0.8 * radius + 3 for rain. */
+  /**
+   * The margin a dab with margin < 0 uses: 0 for erode and deposit, 0.8 * radius + 3 for rain.
+   */
   double BrushDefaultMargin(int mode, double radius);
 } // namespace scfa::editor::field::erosion

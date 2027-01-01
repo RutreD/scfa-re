@@ -57,9 +57,11 @@ namespace
     std::uint8_t isFloat;
   };
 
-  // Sets mode: the distinct per-call hashes of one function. Past kMaxSetSize
-  // it keeps only hashes whose top `level` bits are zero, so two runs compare
-  // on the same sample whatever each one saw.
+  /**
+   * Sets mode: the distinct per-call hashes of one function. Past kMaxSetSize
+   * it keeps only hashes whose top `level` bits are zero, so two runs compare
+   * on the same sample whatever each one saw.
+   */
   constexpr u32 kFirstSetCapacity = 16u;
   constexpr u32 kMaxSetSize = 1u << 14;
   struct HashSet
@@ -84,11 +86,15 @@ namespace
     const char* lineName = nullptr; // values mode: the difffuzz row name
     u32 recordAll = 0;
     u32 thenEvery = 1;
-    // Spec mode: the spec's writes flag (1 = the function stores outside its
-    // result and frame; its probe calls would change the game, so none run).
+    /**
+     * Spec mode: the spec's writes flag (1 = the function stores outside its
+     * result and frame; its probe calls would change the game, so none run).
+     */
     std::uint8_t writes = 0;
-    // Probe state: how many real calls still get extra edge-value calls, and
-    // whether probing is disabled for this hook (the journal's skip list).
+    /**
+     * Probe state: how many real calls still get extra edge-value calls, and
+     * whether probing is disabled for this hook (the journal's skip list).
+     */
     u32 probeBudget = 0;
     volatile LONG probesDone = 0;
     LONG64 nextProbeCall = 0; // rounds spread over the game: each waits for 4x the calls
@@ -100,8 +106,10 @@ namespace
     volatile LONG64 sum = 0;
   };
 
-  // Values mode. atan2f 0x004E9DF0: push ebp; mov ebp, esp; and esp, -8 (6
-  // bytes), cdecl [y x], fpatan, result in st0. Row "atan2f".
+  /**
+   * Values mode. atan2f 0x004E9DF0: push ebp; mov ebp, esp; and esp, -8 (6
+   * bytes), cdecl [y x], fpatan, result in st0. Row "atan2f".
+   */
   struct ValueHookSpec
   {
     u32 va;
@@ -119,24 +127,32 @@ namespace
   std::vector<Hook> gHooks;
   bool gSpecMode = false;
   bool gSetsMode = false;
-  // Sets mode: only the sim thread records, known as the thread that first
-  // enters this function (Sim::AdvanceBeat). The original game's other threads
-  // draw, and their calls depend on frame timing; our headless has no such calls.
+  /**
+   * Sets mode: only the sim thread records, known as the thread that first
+   * enters this function (Sim::AdvanceBeat). The original game's other threads
+   * draw, and their calls depend on frame timing; our headless has no such calls.
+   */
   u32 gSimEntryId = 0;
-  // Sets mode: what a hash hides. Two runs' files line up call by call.
+  /**
+   * Sets mode: what a hash hides. Two runs' files line up call by call.
+   */
   std::FILE* gWatchOut = nullptr;
   int gWatchTextArg = -1;
   int gWatchWordArg = -1;
   volatile LONG gSimThreadId = 0;
-  // Sets mode: recording stops once this many beats ran (0: never), so both games
-  // record the same beats whichever plays further at the end of a replay.
+  /**
+   * Sets mode: recording stops once this many beats ran (0: never), so both games
+   * record the same beats whichever plays further at the end of a replay.
+   */
   u64 gSimBeats = 0;
   bool gEndAtSimBeats = false;
   HANDLE gLastWriteWanted = nullptr;
   HANDLE gLastWriteDone = nullptr;
   volatile LONG gSetsFinal = 0;
 
-  // pushad image, then the stack the stubs see above it.
+  /**
+   * pushad image, then the stack the stubs see above it.
+   */
   struct EntryFrame
   {
     u32 edi, esi, ebp, espAtPushad, ebx, edx, ecx, eax;
@@ -154,9 +170,11 @@ namespace
 
   constexpr int kMaxValueWords = 16;
   constexpr int kProbeStackWords = 16;
-  // What a real call entered with, copied in OnEntry for the probes: the stub's
-  // frame is gone by the exit (the registers lie below esp once the function
-  // runs, and a `ret N` hands its arguments to PostEntry's pushes).
+  /**
+   * What a real call entered with, copied in OnEntry for the probes: the stub's
+   * frame is gone by the exit (the registers lie below esp once the function
+   * runs, and a `ret N` hands its arguments to PostEntry's pushes).
+   */
   struct CapturedCall
   {
     u32 regs[7]; // eax ecx edx ebx esi edi ebp (RegisterValue order)
@@ -249,8 +267,10 @@ namespace
   volatile LONG64 gLeaderCalls = 0;
   __declspec(thread) u64 tThreadCalls = 0;
 
-  // The edge values one plain argument word is replaced with, one per extra
-  // call: every word goes through its whole list, picked by the spec's isFloat.
+  /**
+   * The edge values one plain argument word is replaced with, one per extra
+   * call: every word goes through its whole list, picked by the spec's isFloat.
+   */
   constexpr u32 kEdgeFloats[] = {
     0x00000000u, // +0.0
     0x80000000u, // -0.0
@@ -336,9 +356,11 @@ namespace
     LeaveCriticalSection(&gWriterLock);
   }
 
-  // A pointer argument's snapshot: the first kSnapshotWords dwords behind
-  // the pointer, best effort (an unreadable page yields FFFFFFFF words, the
-  // same marker the x87 empty-st0 path uses).
+  /**
+   * A pointer argument's snapshot: the first kSnapshotWords dwords behind
+   * the pointer, best effort (an unreadable page yields FFFFFFFF words, the
+   * same marker the x87 empty-st0 path uses).
+   */
   void SnapshotPointer(
     const u32 pointer,
     u32* words
@@ -360,9 +382,11 @@ namespace
     }
   }
 
-  // The frame one probe calls through: the real call's registers and stack
-  // arguments with one argument replaced by an edge value. Lives on the probing
-  // thread's stack. The offsets are the invoker's.
+  /**
+   * The frame one probe calls through: the real call's registers and stack
+   * arguments with one argument replaced by an edge value. Lives on the probing
+   * thread's stack. The offsets are the invoker's.
+   */
   struct ProbeFrame
   {
     u32 regs[7];                     // +0: eax ecx edx ebx esi edi ebp (RegisterValue order)
@@ -383,17 +407,23 @@ namespace
   using ProbeFn = void(__cdecl*)(ProbeFrame*);
   ProbeFn gProbeInvoke = nullptr;
 
-  // The frame of the probe running on this thread. No register survives the
-  // callee for certain (retail's register conventions are its own, and every
-  // register but esp is an input), so the invoker reads this after the call.
+  /**
+   * The frame of the probe running on this thread. No register survives the
+   * callee for certain (retail's register conventions are its own, and every
+   * register but esp is an input), so the invoker reads this after the call.
+   */
   __declspec(thread) ProbeFrame* tCurrentProbeFrame = nullptr;
-  // Set while a probe runs: hooked callees it reaches are the probe's, not the
-  // game's, so they leave the call table alone and start no probes themselves.
+  /**
+   * Set while a probe runs: hooked callees it reaches are the probe's, not the
+   * game's, so they leave the call table alone and start no probes themselves.
+   */
   __declspec(thread) bool tInProbe = false;
 
-  // Journal: "<va> <probesDone> <state> <writes>" per line. State 1 = skip:
-  // its probes were running when this was written (still 1 on disk means the
-  // process died inside them), or re-calling it with its own arguments faulted.
+  /**
+   * Journal: "<va> <probesDone> <state> <writes>" per line. State 1 = skip:
+   * its probes were running when this was written (still 1 on disk means the
+   * process died inside them), or re-calling it with its own arguments faulted.
+   */
   void JournalWrite()
   {
     if (gJournalPath[0] == '\0') {
@@ -414,8 +444,12 @@ namespace
       const int state = h.probeEnabled ? 0 : 1;
       std::fprintf(f, "0x%08X %ld %d %d\n", h.va, h.probesDone, state, static_cast<int>(h.writes));
     }
-    std::fclose(f);
-    MoveFileExA(tmp, gJournalPath, MOVEFILE_REPLACE_EXISTING);
+    const bool written = std::ferror(f) == 0;
+    if (std::fclose(f) == 0 && written) { // the close writes the last bytes
+      MoveFileExA(tmp, gJournalPath, MOVEFILE_REPLACE_EXISTING);
+    } else {
+      DeleteFileA(tmp);
+    }
     LeaveCriticalSection(&gWriterLock);
   }
 
@@ -466,7 +500,9 @@ namespace
     }
   }
 
-  // One re-call under the guard. Returns the exception code, 0 when it returned.
+  /**
+   * One re-call under the guard. Returns the exception code, 0 when it returned.
+   */
   DWORD ProbeOnce(
     ProbeFrame* const pf
   )
@@ -486,7 +522,9 @@ namespace
     return faultCode;
   }
 
-  // Appends the result of the frame's last call to a line.
+  /**
+   * Appends the result of the frame's last call to a line.
+   */
   int AppendResult(
     char* out,
     const std::size_t size,
@@ -559,13 +597,15 @@ namespace
     return (a.location & 0x80u) != 0u ? &pf.stackArgs[(a.location & 0x7Fu) + word] : &pf.regs[a.location];
   }
 
-  // Runs on the sim thread inside OnExit, after the real call completed and
-  // its result was recorded. The game's state is exactly what the real call
-  // left, and the probes re-enter the function through its trampoline: once
-  // with its own arguments (variant -1, which must return the real result, or
-  // the re-call itself is wrong), then with each edge value in place of one
-  // plain argument. Guarded per probe: a fault is recorded as the variant's
-  // result instead of killing the run.
+  /**
+   * Runs on the sim thread inside OnExit, after the real call completed and
+   * its result was recorded. The game's state is exactly what the real call
+   * left, and the probes re-enter the function through its trampoline: once
+   * with its own arguments (variant -1, which must return the real result, or
+   * the re-call itself is wrong), then with each edge value in place of one
+   * plain argument. Guarded per probe: a fault is recorded as the variant's
+   * result instead of killing the run.
+   */
   void RunProbes(
     Hook& hook,
     const CapturedCall& captured,
@@ -689,12 +729,14 @@ namespace
     return tCurrentProbeFrame;
   }
 
-  // ProbeInvoke(ProbeFrame* f), cdecl: save the caller's registers and FPU/SSE
-  // state, run the callee under the game's control word and MXCSR with the x87
-  // stack empty, load every register the real call entered with, call f->target,
-  // read eax/edx/st0 into the frame, and put everything back. The callee may
-  // leave any register changed and pop anything (`ret N`), so after it returns
-  // the frame comes back from TLS, and the exit esp from the frame.
+  /**
+   * ProbeInvoke(ProbeFrame* f), cdecl: save the caller's registers and FPU/SSE
+   * state, run the callee under the game's control word and MXCSR with the x87
+   * stack empty, load every register the real call entered with, call f->target,
+   * read eax/edx/st0 into the frame, and put everything back. The callee may
+   * leave any register changed and pop anything (`ret N`), so after it returns
+   * the frame comes back from TLS, and the exit esp from the frame.
+   */
   extern "C" __declspec(naked) void ProbeInvoke()
   {
     __asm {
@@ -821,7 +863,9 @@ load_and_enter:
     return level == 0u || (hash >> (64u - level)) == 0u;
   }
 
-  // Rebuilds the table with `capacity` slots, keeping what `level` keeps.
+  /**
+   * Rebuilds the table with `capacity` slots, keeping what `level` keeps.
+   */
   void SetRebuild(
     HashSet& set,
     const u32 capacity,
@@ -882,8 +926,10 @@ load_and_enter:
     SetUnlock(set);
   }
 
-  // "RSET", then for each function with calls: id, level, count, calls, recorded
-  // calls, and its hashes. Written whole and renamed into place.
+  /**
+   * "RSET", then for each function with calls: id, level, count, calls, recorded
+   * calls, and its hashes. Written whole and renamed into place.
+   */
   void WriteSets()
   {
     if (gSetsFinal != 0) {
@@ -918,8 +964,12 @@ load_and_enter:
         std::fwrite(hashes.data(), sizeof(u64), hashes.size(), f);
       }
     }
-    std::fclose(f);
-    MoveFileExA(tmp, gSetsPath, MOVEFILE_REPLACE_EXISTING);
+    const bool written = std::ferror(f) == 0;
+    if (std::fclose(f) == 0 && written) { // the close writes the last bytes
+      MoveFileExA(tmp, gSetsPath, MOVEFILE_REPLACE_EXISTING);
+    } else {
+      DeleteFileA(tmp);
+    }
   }
 
   void ReadWatchText(
@@ -1226,7 +1276,9 @@ load_and_enter:
     LeaveCriticalSection(&gWriterLock);
   }
 
-  // [esp] = hook index (pushed by the entry stub), [esp+4] = caller's return.
+  /**
+   * [esp] = hook index (pushed by the entry stub), [esp+4] = caller's return.
+   */
   extern "C" __declspec(naked) void CommonEntry()
   {
     __asm {
@@ -1247,7 +1299,9 @@ load_and_enter:
     }
   }
 
-  // Reached by the hooked function's own `ret`, with its results in place.
+  /**
+   * Reached by the hooked function's own `ret`, with its results in place.
+   */
   extern "C" __declspec(naked) void PostEntry()
   {
     __asm {
@@ -1370,9 +1424,11 @@ load_and_enter:
     }
   }
 
-  // Every other thread stops while the entries are rewritten, so none runs a
-  // half-written jump. Nothing here may take a lock a stopped thread could hold
-  // (no heap): the code buffer is allocated before.
+  /**
+   * Every other thread stops while the entries are rewritten, so none runs a
+   * half-written jump. Nothing here may take a lock a stopped thread could hold
+   * (no heap): the code buffer is allocated before.
+   */
   std::vector<HANDLE> SuspendOtherThreads()
   {
     std::vector<HANDLE> stopped;
@@ -1472,8 +1528,12 @@ load_and_enter:
         std::fprintf(f, "0x%08X %lld %016llX\n", h.va, calls, static_cast<unsigned long long>(h.sum));
       }
     }
-    std::fclose(f);
-    MoveFileExA(tmp, gOutPath, MOVEFILE_REPLACE_EXISTING);
+    const bool written = std::ferror(f) == 0;
+    if (std::fclose(f) == 0 && written) { // the close writes the last bytes
+      MoveFileExA(tmp, gOutPath, MOVEFILE_REPLACE_EXISTING);
+    } else {
+      DeleteFileA(tmp);
+    }
   }
 
   DWORD WINAPI TableWriter(
@@ -1486,9 +1546,11 @@ load_and_enter:
     }
   }
 
-  // Our headless ends in TerminateProcess, which skips DLL_PROCESS_DETACH, so the
-  // exe's import of it writes the sets first. Without this a run loses whatever
-  // it did after the writer thread's last pass.
+  /**
+   * Our headless ends in TerminateProcess, which skips DLL_PROCESS_DETACH, so the
+   * exe's import of it writes the sets first. Without this a run loses whatever
+   * it did after the writer thread's last pass.
+   */
   using TerminateProcessFn = BOOL(WINAPI*)(HANDLE, UINT);
   TerminateProcessFn gRealTerminateProcess = nullptr;
 
@@ -1532,8 +1594,10 @@ load_and_enter:
     }
   }
 
-  // The launcher ends the game from outside 12 s after the replay is over, which
-  // HookTerminateProcess cannot see, so a longer period loses the replay's last calls.
+  /**
+   * The launcher ends the game from outside 12 s after the replay is over, which
+   * HookTerminateProcess cannot see, so a longer period loses the replay's last calls.
+   */
   DWORD WINAPI SetsWriter(
     void*
   )
@@ -1565,7 +1629,9 @@ load_and_enter:
     }
   }
 
-  // Probe-mode startup, after LoadSpec succeeded.
+  /**
+   * Probe-mode startup, after LoadSpec succeeded.
+   */
   void ProbeStartup()
   {
     gLoadTick = GetTickCount64();

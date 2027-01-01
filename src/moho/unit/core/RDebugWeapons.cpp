@@ -44,8 +44,10 @@ namespace
     return (raw & kWeaponDepthMask) | kWeaponDepthAlpha;
   }
 
-  // It then rotates via `moho::MultQuadVec`, not
-  // `moho::math::MultiplyQuaternionVector`.
+  /**
+   * It then rotates via `moho::MultQuadVec`, not
+   * `moho::math::MultiplyQuaternionVector`.
+   */
   [[nodiscard]] moho::math::Vector3f BuildWeaponLabelOffset(
     const float angle,
     const float radius

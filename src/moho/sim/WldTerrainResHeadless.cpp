@@ -24,10 +24,10 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
-#include <new>
 #include <vector>
 
 #include "scfa/core/containers/String.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/Stream.h"
 #include "scfa/core/utils/Global.h"
@@ -80,7 +80,9 @@ namespace
     reader.ReadExact(scratch);
   }
 
-  /// One `payloadSize` + payload sheet, as the utility-mask and water-map loops read it.
+  /**
+   * One `payloadSize` + payload sheet, as the utility-mask and water-map loops read it.
+   */
   void SkipSizedPayload(
     scfa::BinaryReader& reader
   )
@@ -90,8 +92,10 @@ namespace
     SkipBytes(reader, payloadSize);
   }
 
-  /// CWaterShaderProperties::Load: 20 floats, the cubemap and ramp paths, 4
-  /// floats, then 4 x { 2 floats, wave texture path }.
+  /**
+   * CWaterShaderProperties::Load: 20 floats, the cubemap and ramp paths, 4
+   * floats, then 4 x { 2 floats, wave texture path }.
+   */
   void SkipWaterShaderProperties(
     scfa::BinaryReader& reader
   )
@@ -106,8 +110,10 @@ namespace
     }
   }
 
-  /// WaveSystem::Load: a generator count, then per generator WaveGenerator::LoadSerializedState: two texture paths, 13
-  /// floats (position, angle, direction, lifetime, update interval and size ranges) and, after format 51.
+  /**
+   * WaveSystem::Load: a generator count, then per generator WaveGenerator::LoadSerializedState: two texture paths, 13
+   * floats (position, angle, direction, lifetime, update interval and size ranges) and, after format 51.
+   */
   void SkipWaveSystem(
     scfa::BinaryReader& reader,
     const std::uint32_t version
@@ -125,7 +131,9 @@ namespace
     }
   }
 
-  /// CWldTerrainRes::LoadLayer: a texture path and its size.
+  /**
+   * CWldTerrainRes::LoadLayer: a texture path and its size.
+   */
   void SkipStratumLayer(
     scfa::BinaryReader& reader
   )
@@ -134,8 +142,10 @@ namespace
     SkipValue<float>(reader);
   }
 
-  /// CDecalManager::Load: two counters, the decals (CWldTerrainDecal::DecalLoad), then the decal groups
-  /// (CDecalGroup::ReadFromStream).
+  /**
+   * CDecalManager::Load: two counters, the decals (CWldTerrainDecal::DecalLoad), then the decal groups
+   * (CDecalGroup::ReadFromStream).
+   */
   void SkipTerrainDecals(
     scfa::BinaryReader& reader
   )
@@ -177,8 +187,10 @@ namespace
     }
   }
 
-  /// CWldTerrainRes::LoadTexturing: the strata layers (a flat layout before
-  /// version 54, 19 LoadLayer records since), then the terrain decals.
+  /**
+   * CWldTerrainRes::LoadTexturing: the strata layers (a flat layout before
+   * version 54, 19 LoadLayer records since), then the terrain decals.
+   */
   void SkipTexturing(
     scfa::BinaryReader& reader,
     const std::uint32_t version
@@ -206,8 +218,10 @@ namespace
     SkipTerrainDecals(reader);
   }
 
-  /// SkyDome::Load (read from version 0x3A): dome origin and shape, size, horizon and sky colours and blend (64 bytes),
-  /// the two atmosphere paths, the decal-upload records, three cloud paths.
+  /**
+   * SkyDome::Load (read from version 0x3A): dome origin and shape, size, horizon and sky colours and blend (64 bytes),
+   * the two atmosphere paths, the decal-upload records, three cloud paths.
+   */
   void SkipSkyDome(
     scfa::BinaryReader& reader
   )
@@ -229,8 +243,10 @@ namespace
     SkipBytes(reader, 4u * 20u);
   }
 
-  /// Cartographic::ReadDecals: a batch count, then per batch (CartographicDecalBatch::Read) the technique name (from
-  /// 0x3C), the texture path, a decal count and 36 bytes per decal.
+  /**
+   * Cartographic::ReadDecals: a batch count, then per batch (CartographicDecalBatch::Read) the technique name (from
+   * 0x3C), the texture path, a decal count and 36 bytes per decal.
+   */
   void SkipCartographicDecals(
     scfa::BinaryReader& reader,
     const std::uint32_t version
@@ -535,7 +551,9 @@ namespace
       mMap->mWaterElevationAbyss = elevation;
     }
 
-    /// CWldTerrainRes::SetPlayableMapRect.
+    /**
+     * CWldTerrainRes::SetPlayableMapRect.
+     */
     bool SetPlayableMapRect(
       const scfa::Rect2i& rect
     ) override
@@ -551,7 +569,9 @@ namespace
       return true;
     }
 
-    /// CWldTerrainRes::GetPlayableMapRect.
+    /**
+     * CWldTerrainRes::GetPlayableMapRect.
+     */
     const scfa::Rect2i* GetPlayableMapRect(
       scfa::Rect2i& outRect
     ) const override
@@ -560,7 +580,9 @@ namespace
       return &outRect;
     }
 
-    /// CWldTerrainRes::IsInPlayableRect.
+    /**
+     * CWldTerrainRes::IsInPlayableRect.
+     */
     bool IsInPlayableRect(
       const moho::math::Vector3f& worldPos
     ) override
@@ -637,6 +659,10 @@ namespace
     CBackgroundTaskControl& loadControl
   )
   {
+    // Added in our engine implementation (issue #1415): every size is held against the file before it is asked for, so
+    // a refusal is no fault of the map.
+    const scfa::RefusalEndsGame refusals;
+
     std::uint32_t version = 0;
     reader.ReadExact(version);
     if (version < 0x33u) {
@@ -813,5 +839,5 @@ namespace
 
 moho::IWldTerrainRes* moho::WLD_CreateHeadlessTerrainRes()
 {
-  return new (std::nothrow) CWldTerrainResHeadless();
+  return new CWldTerrainResHeadless();
 }

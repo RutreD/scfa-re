@@ -9,7 +9,9 @@
 
 namespace moho
 {
-  /** Processors the search looks at: one 64-bit node mask covers no more. */
+  /**
+   * Processors the search looks at: one 64-bit node mask covers no more.
+   */
   inline constexpr std::uint32_t kNumaSearchMaxProcessors = 64;
 
   /**

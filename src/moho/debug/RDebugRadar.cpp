@@ -23,15 +23,21 @@
 
 namespace
 {
-  // Scale applied to stored 16-bit intel/height samples when converting to
-  // world-space elevation.
+  /**
+   * Scale applied to stored 16-bit intel/height samples when converting to
+   * world-space elevation.
+   */
   constexpr float kHeightSampleScale = 1.0f / 128.0f;
 
-  // Below this world-cell span the recursive radar walker stops subdividing and
-  // rasterizes the recon-coverage decals.
+  /**
+   * Below this world-cell span the recursive radar walker stops subdividing and
+   * rasterizes the recon-coverage decals.
+   */
   constexpr int kRadarCellSubdivideLimit = 32;
 
-  // ARGB coverage colors for each recon-grid lane.
+  /**
+   * ARGB coverage colors for each recon-grid lane.
+   */
   constexpr std::uint32_t kVisionGridColor = 0x800000FFu; // blue
   constexpr std::uint32_t kWaterGridColor = 0x800000FFu;  // blue
   constexpr std::uint32_t kRadarGridColor = 0x8000FF00u;  // green
@@ -251,7 +257,9 @@ namespace moho
 
   RDebugRadar::~RDebugRadar() = default;
 
-  /** Drives the recon-coverage debug overlay for the active sim map. If a debug canvas is active. */
+  /**
+   * Drives the recon-coverage debug overlay for the active sim map. If a debug canvas is active.
+   */
   void RDebugRadar::Tick(
     Sim* const sim
   )

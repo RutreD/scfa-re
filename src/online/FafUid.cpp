@@ -84,7 +84,9 @@ namespace scfa::online
       out += buffer;
     }
 
-    /** `text` as jsoncpp 1.9 quotes it with its default settings (no raw UTF-8, '/' left as it is). */
+    /**
+     * `text` as jsoncpp 1.9 quotes it with its default settings (no raw UTF-8, '/' left as it is).
+     */
     std::string Quoted(
       const std::string_view text
     )
@@ -134,7 +136,9 @@ namespace scfa::online
       return out;
     }
 
-    /** One member of an object: a string, or an object of its own. */
+    /**
+     * One member of an object: a string, or an object of its own.
+     */
     struct Member
     {
       std::string_view name;
@@ -142,7 +146,9 @@ namespace scfa::online
       std::vector<Member> members = {}; // empty for a text
     };
 
-    /** jsoncpp 1.9's styled writer (tab indentation): `members` must already be in byte order. */
+    /**
+     * jsoncpp 1.9's styled writer (tab indentation): `members` must already be in byte order.
+     */
     void WriteObject(
       std::string& out,
       const std::vector<Member>& members,
@@ -188,7 +194,9 @@ namespace scfa::online
       return out;
     }
 
-    /** mbedtls' random generator, seeded from the system's, for one unique_id. */
+    /**
+     * mbedtls' random generator, seeded from the system's, for one unique_id.
+     */
     class Random
     {
     public:

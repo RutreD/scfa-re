@@ -5,11 +5,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
+#include "moho/lua/CScrLuaObjectFactory.h"
+#include "moho/lua/SCR_String.h"
 #include "platform/NanSign.h"
 
 // Added in our engine implementation: see CarryMatch.h.
@@ -168,5 +171,38 @@ namespace moho
     }
     out += "}\n";
     return out;
+  }
+
+  LuaPlus::LuaObject WithLonePlayersId(
+    const LuaPlus::LuaObject& config,
+    SCarryPlan& plan
+  )
+  {
+    constexpr std::int32_t kId = 1;
+    for (SCarryPlanHost& host : plan.simulating) {
+      host.uid = host.uid == 0 ? kId : host.uid;
+    }
+    if (auto token = plan.tokens.extract(0); !token.empty()) {
+      token.key() = kId;
+      plan.tokens.insert(std::move(token));
+    }
+    LuaPlus::LuaObject copy;
+    SCR_FromString(&copy, SCR_ToString(config), config.m_state);
+    LuaPlus::LuaObject players = copy.IsTable() ? copy["PlayerOptions"] : LuaPlus::LuaObject{};
+    if (players.IsTable()) {
+      for (LuaPlus::LuaTableIterator it(&players, 1); !it.m_isDone; it.Next()) {
+        LuaPlus::LuaObject options = it.GetValue();
+        if (options.IsTable()) {
+          const LuaPlus::LuaObject owner = options["OwnerID"]; // computer players have their host's
+          if (
+            (owner.IsString() && std::string_view(owner.GetString()) == "0") ||
+            (owner.IsNumber() && owner.GetNumber() == 0)
+          ) {
+            options.SetString("OwnerID", std::to_string(kId).c_str());
+          }
+        }
+      }
+    }
+    return copy;
   }
 } // namespace moho

@@ -83,7 +83,9 @@ namespace scfa::remote
       return result;
     }
 
-    /** Units and blips: a `UserUnit` on the client, which never tests the grid. */
+    /**
+     * Units and blips: a `UserUnit` on the client, which never tests the grid.
+     */
     [[nodiscard]] bool IsClientUnit(
       const SEntityFacts& facts
     ) noexcept
@@ -95,7 +97,9 @@ namespace scfa::remote
     constexpr std::uint32_t kReconSeenEver = 0x10u;
     constexpr std::uint32_t kUnitReconFlags = 28u;  // `Unit::SyncInterface`: every unit update
 
-    /** The recon flags the client's `UserUnit` holds: the unit's fixed word, or the blip's record. */
+    /**
+     * The recon flags the client's `UserUnit` holds: the unit's fixed word, or the blip's record.
+     */
     [[nodiscard]] std::uint32_t ClientReconFlags(
       const std::int32_t viewArmy,
       moho::Entity& entity

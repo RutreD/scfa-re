@@ -20,20 +20,30 @@ export interface ServiceState {
   api: ControlApi | null;
   me: Me | null;
   hosts: ServiceHost[];
-  /** "" for every host; else the overview and the lobby list show this one. */
+  /**
+   * "" for every host; else the overview and the lobby list show this one.
+   */
   hostFilter: string;
-  /** The host a lobby form reads its maps, settings and plan from. */
+  /**
+   * The host a lobby form reads its maps, settings and plan from.
+   */
   formHost: string;
-  /** The event stream is open. */
+  /**
+   * The event stream is open.
+   */
   live: boolean;
-  /** What changed while the page watched, newest first. */
+  /**
+   * What changed while the page watched, newest first.
+   */
   changes: ServiceChange[];
 }
 
 export const service: ServiceState = { api: null, me: null, hosts: [], hostFilter: "", formHost: "", live: false, changes: [] };
 
 export interface ServiceCallbacks {
-  /** The stream opened (null) or broke (why); `signedOut` when the session is gone. */
+  /**
+   * The stream opened (null) or broke (why); `signedOut` when the session is gone.
+   */
   onHealth(error: string | null, signedOut: boolean): void;
 }
 
@@ -42,12 +52,16 @@ let meTimer: number | undefined;
 let callbacks: ServiceCallbacks | null = null;
 const views = new Map<string, ServiceLobby>();
 
-/** The service's last view of a lobby, by key. */
+/**
+ * The service's last view of a lobby, by key.
+ */
 export function serviceLobby(key: string): ServiceLobby | undefined {
   return views.get(key);
 }
 
-/** Why a host doesn't answer, without the service's own "host <name> didn't answer:" before it. */
+/**
+ * Why a host doesn't answer, without the service's own "host <name> didn't answer:" before it.
+ */
 export function hostError(host: ServiceHost): string {
   const text = (host.error ?? "").replace(new RegExp(`^host ${host.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} didn't answer: `), "");
   return text.trim();
@@ -57,7 +71,9 @@ export function hostByName(name: string): ServiceHost | undefined {
   return service.hosts.find((host) => host.name === name);
 }
 
-/** The reachable hosts, least loaded first (players' views carry no load: then by name). */
+/**
+ * The reachable hosts, least loaded first (players' views carry no load: then by name).
+ */
 export function reachableHosts(): ServiceHost[] {
   return service.hosts.filter((host) => host.reachable).sort((a, b) => (a.load ?? 0) - (b.load ?? 0) || a.name.localeCompare(b.name));
 }
@@ -182,7 +198,9 @@ function follow(api: ControlApi): void {
   }
 }
 
-/** Reads the lobbies again now (after a change this page made, before its event comes). */
+/**
+ * Reads the lobbies again now (after a change this page made, before its event comes).
+ */
 async function refresh(): Promise<void> {
   const api = service.api;
   if (api === null) return;
@@ -198,7 +216,9 @@ async function refresh(): Promise<void> {
   }
 }
 
-/** Shows the service as `me`: the store's api becomes the service's, then the event stream keeps it live. */
+/**
+ * Shows the service as `me`: the store's api becomes the service's, then the event stream keeps it live.
+ */
 export function startService(api: ControlApi, me: Me, events: ServiceCallbacks): void {
   stopService();
   service.api = api;
@@ -253,12 +273,16 @@ export function stopService(): void {
   store.mode = "host";
 }
 
-/** Running lobbies on a host, as the viewer sees them. */
+/**
+ * Running lobbies on a host, as the viewer sees them.
+ */
 export function runningOn(host: string): ServiceLobby[] {
   return [...views.values()].filter((lobby) => lobby.host === host && RUNNING.has(lobby.state));
 }
 
-/** For a toast: a lobby's name. */
+/**
+ * For a toast: a lobby's name.
+ */
 export function lobbyName(key: string): string {
   const view = views.get(key);
   return view === undefined ? key : displayName({ id: key, name: view.name });

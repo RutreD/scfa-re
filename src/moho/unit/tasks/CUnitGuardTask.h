@@ -68,7 +68,7 @@ namespace moho
      * Allocates one guard-task object and forwards the dispatch/target arguments
      * into in-place construction.
      */
-    [[nodiscard]] static CUnitGuardTask* Create(IAiCommandDispatchImpl* dispatch, CAiTarget* target);
+    static void Create(IAiCommandDispatchImpl* dispatch, CAiTarget* target);
 
     /**
      * Clears owner unit guard/guard-busy state bits, drops the guarded-unit association, zeros the unit's
@@ -222,7 +222,9 @@ namespace moho
     bool mDisableReactionState;
     bool mPreferTransportRefuel;
     bool mAllowFerryBeaconRedirect;
-    // The guarded unit is being built or upgraded and is not a factory, shield, silo or mobile unit.
+    /**
+     * The guarded unit is being built or upgraded and is not a factory, shield, silo or mobile unit.
+     */
     bool mGuardingConstruction;
     WeakPtr<Unit> mSecondaryUnit;
     CCommandTask* mCommandTask;

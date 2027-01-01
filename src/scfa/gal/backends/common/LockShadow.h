@@ -36,13 +36,19 @@ namespace scfa::gal::backend
     LockShadow(const LockShadow&) = delete;
     LockShadow& operator=(const LockShadow&) = delete;
 
-    /** Bytes held by every LockShadow in the process (memory diagnostics). */
+    /**
+     * Bytes held by every LockShadow in the process (memory diagnostics).
+     */
     [[nodiscard]] static std::uint64_t TotalBytes() noexcept;
 
-    /** Sizes the copy for `byteWidth` bytes, zeroed, and arms the guard. */
+    /**
+     * Sizes the copy for `byteWidth` bytes, zeroed, and arms the guard.
+     */
     void Reset(std::uint32_t byteWidth);
 
-    /** Frees the copy. `Released` stays true until the next `Reset`. */
+    /**
+     * Frees the copy. `Released` stays true until the next `Reset`.
+     */
     void Release() noexcept;
     [[nodiscard]] bool Released() const noexcept
     {
@@ -55,7 +61,9 @@ namespace scfa::gal::backend
      */
     [[nodiscard]] std::uint8_t* Map(std::uint32_t offset, std::uint32_t size, const char* kind);
 
-    /** Checks the guard band after the range the last `Map` returned. */
+    /**
+     * Checks the guard band after the range the last `Map` returned.
+     */
     void CheckGuard(const char* kind);
 
     [[nodiscard]] std::uint8_t* data() noexcept

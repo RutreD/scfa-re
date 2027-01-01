@@ -177,6 +177,103 @@ namespace
 
   TEST_F(
     LuaLoadingScreen,
+    APlaceHasItsLobbyNumberUnlessItIsSecret
+  )
+  {
+    Run(R"(
+      -- the map's own list gives the numbers: its armies can have any name and order
+      local function Numbers(spawn, armies)
+        local model = Screen.Model({ player = 'Bob', scenario = { name = 'Map', Options = { TeamSpawn = spawn },
+          Configurations = armies and { standard = { teams = { { name = 'Other', armies = { 'ARMY_Bob' } },
+            { name = 'FFA', armies = armies } } } } }, armies = { Army('Zoe', 2, true), Army('Bob', 3, true) } }, {})
+        local text = {}
+        for _, row in model.rows do
+          table.insert(text, row.name .. tostring(row.number))
+        end
+        return table.concat(text, ' ')
+      end
+      local armies = { 'ARMY_Bob', 'ARMY_None', 'ARMY_Zoe' }
+      assert(Numbers('fixed', armies) == 'Zoe3 Bob1', Numbers('fixed', armies))
+      assert(Numbers('random_reveal', armies) == 'Zoe3 Bob1')
+      -- the number would tell the place
+      assert(Numbers('random', armies) == 'Zoenil Bob1', Numbers('random', armies))
+      assert(Numbers('fixed', nil) == 'Zoenil Bobnil')
+    )");
+  }
+
+  TEST_F(
+    LuaLoadingScreen,
+    OnlyAPlayerKnownToLoadIsNamed
+  )
+  {
+    Run(R"(
+      local function Client(name, ready, more)
+        local client = { name = name, connected = true, ready = ready }
+        for key, value in more or {} do client[key] = value end
+        return client
+      end
+      local function Seen(clients)
+        local ready, missing = Screen.Ready(clients)
+        local text = {}
+        for _, client in clients do
+          table.insert(text, client.name .. ' ' .. tostring(ready[client.name]))
+        end
+        return table.concat(text, ', ') .. '; ' .. table.concat(missing, ' ')
+      end
+      local me = Client('Me', false, { ['local'] = true })
+      -- a P2P game knows each
+      assert(Seen({ me, Client('Ann', true), Client('Bob', false) }) == 'Me true, Ann true, Bob false; Bob')
+      -- one played from views knows none of the others
+      assert(Seen({ me, Client('Ann'), Client('Bob') }) == 'Me true, Ann nil, Bob nil; ', Seen({ me, Client('Ann') }))
+      assert(Seen({ me, Client('Ann'), Client('Bob', false), Client('Cat', nil, { connected = false }) }) ==
+        'Me true, Ann nil, Bob false, Cat true; Bob')
+      assert(Seen({}) == '; ')
+    )");
+  }
+
+  TEST_F(
+    LuaLoadingScreen,
+    TheWordsOnAMarkReadOnEveryColour
+  )
+  {
+    Run(R"(
+      local dark, light = 'ff020507', 'ffffffff'
+      for color, ink in { fffafa00 = dark, ffffffff = dark, ff66ffcc = dark, FFFF873E = dark, ff901427 = light,
+          FF2929e1 = light, FF2F4F4F = light, FFe80a0a = light } do
+        assert(Screen.Ink(color) == ink, color)
+      end
+    )");
+  }
+
+  TEST_F(
+    LuaLoadingScreen,
+    MarksStayInThePictureAndDoNotCoverEachOther
+  )
+  {
+    Run(R"(
+      local function Row(name, number, known)
+        return { army = name, number = number, faction = 1, known = known ~= false }
+      end
+      local model = { scenario = { size = { 1000, 1000 } }, rows = { Row('A', 1), Row('B', 12),
+        Row('C', 3, false), Row('D', 4) } }
+      -- far apart: at full size, the ones at the edge moved in, no mark for a secret place or one the map doesn't have
+      local marks, scale = Screen.Marks(model, { A = { 0, 0 }, B = { 1000, 1000 }, C = { 500, 500 } }, 400)
+      assert(table.getn(marks) == 2 and scale == 1)
+      assert(marks[1].x == marks[1].w / 2 and marks[1].y == 11)
+      assert(marks[2].x == 400 - marks[2].w / 2 and marks[2].y == 389)
+      assert(marks[2].w > marks[1].w)
+      -- close together: smaller, and then clear of each other
+      marks, scale = Screen.Marks(model, { A = { 500, 500 }, B = { 575, 510 }, D = { 500, 700 } }, 400)
+      assert(scale < 1 and scale > 0.6, scale)
+      assert(marks[2].x - marks[1].x > (marks[1].w + marks[2].w) / 2 * scale)
+      -- one place on another: still large enough to read
+      marks, scale = Screen.Marks(model, { A = { 500, 500 }, B = { 500, 500 } }, 400)
+      assert(scale == 0.6)
+    )");
+  }
+
+  TEST_F(
+    LuaLoadingScreen,
     TheHookFallsBackToTheOriginalScreen
   )
   {
@@ -225,6 +322,175 @@ namespace
       available, broken = true, 'no picture'
       assert(Provider() == faf)
       assert(table.getn(warned) == 2 and warned[1] == 'LOADING: no picture', warned[1])
+    )");
+  }
+
+  /**
+   * FAF's own sequence tries from the HUD's first showing to tick 50, while the commander can't be selected from tick
+   * 30 to 51.
+   */
+  TEST_F(
+    LuaLoadingScreen,
+    TheCommanderIsSelectedHoweverLateTheStartIs
+  )
+  {
+    Give("hook", LuaFile(SCFA_HOOK_LUA_DIR "/ui/game/gamemain.lua"));
+    Run(R"(
+      local from = string.find(hook, 'local fafStartupSequence', 1, true)
+      local to = string.find(hook, 'local battleOnFirstUpdate', 1, true)
+      tick, held, chosen, tries, clicked = 0, 0, {}, 0, false
+      gameUIHidden = false
+      function GameTick() return math.floor(tick) end
+      function WaitSeconds(seconds)
+        if held > 0 then held = held - seconds else tick = tick + 11 * seconds end
+        if clicked and GameTick() >= clicked then chosen, clicked = {}, false end
+      end
+      function GetSelectedUnits() return table.getn(chosen) > 0 and chosen or nil end
+      function table.empty(t) return next(t) == nil end
+      function SelectUnits(units)
+        tries = tries + 1
+        chosen = (GameTick() < 30 or GameTick() >= 52) and units or {}
+      end
+      function StartupSequence(units)
+        local selected = false
+        repeat
+          WaitSeconds(0.1)
+          if not gameUIHidden then SelectUnits(units) selected = GetSelectedUnits() end
+        until not table.empty(selected or {}) or GameTick() > 50
+      end
+      Faf = StartupSequence
+      assert(loadstring(string.sub(hook, from, to - 1)))()
+      function Start(at, wait)
+        tick, held, chosen, tries = at, wait or 0, {}, 0
+        StartupSequence({ 'commander' })
+        return table.getn(chosen)
+      end
+      tick = 31.4
+      Faf({ 'commander' })
+      assert(table.getn(chosen) == 0 and GameTick() == 51, 'the sequence alone misses it')
+      for at = 20, 60, 0.3 do
+        assert(Start(at) == 1, 'a start at tick ' .. at)
+      end
+      -- selected while others load, dropped by a click, and selected again once the game runs
+      held, clicked = 3, 1
+      assert(Start(0, 3) == 1)
+      -- a commander that is gone is not waited for
+      SelectUnits = function() chosen = {} end
+      assert(Start(0) == 0 and GameTick() < 110)
+    )");
+  }
+
+  TEST_F(
+    LuaLoadingScreen,
+    FittedHoloFrameKeepsScaleForGpuShapesAndSvgFallback
+  )
+  {
+    Give("frameSource", LuaFile(SCFA_GAME_UI_LUA_DIR "/../remaster/frame.lua"));
+    Run(R"(
+      local function Var(value)
+        local v = { value = value }
+        function v:Set(next) self.value = next end
+        return setmetatable(v, { __call = function(self)
+          if type(self.value) == 'function' then return self.value() end
+          return self.value
+        end })
+      end
+
+      local function MakeControl(left, top, width, height)
+        local c = { Left = Var(left or 0), Top = Var(top or 0), Width = Var(width or 0),
+          Height = Var(height or 0), Depth = Var(0) }
+        function c:DisableHitTest() end
+        function c:SetTexture(path) self.texture = path end
+        function c:SetNeedsFrameUpdate(on) self.needsFrame = on end
+        function c:SetShapes(layers, scale)
+          self.shapes = layers
+          self.shapeScale = scale
+          table.insert(shapeCalls, { layers = layers, scale = scale })
+        end
+        function c:Destroy() self.destroyed = true end
+        function c:Show() end
+        function c:Hide() end
+        return c
+      end
+
+      local function Near(a, b)
+        assert(math.abs(a - b) < 0.0001, tostring(a) .. ' ~= ' .. tostring(b))
+      end
+
+      local layoutScale, shapeGlobal = 2.0, 2.0
+      local hasShapes, followWidth = true, true
+      shapeCalls, shapesOfCalls, drawCalls, lastCell = {}, {}, {}, nil
+
+      function ScfaUi_ShapeScale() return shapeGlobal end
+      local modules = {
+        ['/lua/maui/bitmap.lua'] = { Bitmap = function() lastCell = MakeControl() return lastCell end },
+        ['/lua/maui/layouthelpers.lua'] = { GetPixelScaleFactor = function() return layoutScale end },
+        ['/scfa/modules/lua/ui/remaster/backdrop.lua'] = { Add = function() end },
+        ['/scfa/modules/lua/ui/remaster/glasslevel.lua'] = { Watch = function() end },
+        ['/scfa/modules/lua/ui/remaster/vector.lua'] = {
+          Has = function(name) return name == 'holo' or name == 'card' end,
+          HasShapes = function() return hasShapes end,
+          ShapesFollowWidth = function() return followWidth end,
+          Pad = function() return 30, 30, 30, 30 end,
+          GlassOf = function() return nil end,
+          ShapesOf = function(name, skin, w, h)
+            table.insert(shapesOfCalls, { name = name, w = w, h = h })
+            return { { kind = 'box', w = w, h = h } }
+          end,
+          Draw = function(name, skin, w, h, px)
+            table.insert(drawCalls, { name = name, w = w, h = h, px = px })
+            return 'svg:' .. name .. ':' .. tostring(px)
+          end,
+        },
+      }
+      local prevImport = import
+      function import(path) return modules[path] or prevImport(path) end
+      local Frame = Load(frameSource)
+
+      -- Case 1: GPU shapes on a fitted panel (built at fit=1.0 while global scale is 2.0).
+      layoutScale, shapeGlobal = 1.0, 2.0
+      hasShapes, followWidth = true, true
+      local panel = MakeControl(100, 50, 1000 * 0.8 * 1.0, 700 * 0.8 * 1.0)
+      Frame.Attach(panel, 'holo', 'uef', 0)
+      local cell1 = lastCell
+      panel.KeptScale = 1.0
+      layoutScale = 2.0
+      assert(table.getn(shapesOfCalls) == 1)
+      Near(shapesOfCalls[1].w, 1000)
+      Near(shapesOfCalls[1].h, 700)
+      Near(cell1.shapeScale, 0.8 * (1.0 / 2.0))
+      Near(cell1.shapeScale * ScfaUi_ShapeScale(), 0.8)
+      assert(cell1.needsFrame == true)
+
+      -- Global ScfaUi_ShapeScale changes while the fitted dialog stays open -> shapeScale compensates.
+      shapeGlobal = 2.5
+      cell1:OnFrame(0.016)
+      Near(cell1.shapeScale, 0.8 * (1.0 / 2.5))
+      Near(cell1.shapeScale * ScfaUi_ShapeScale(), 0.8)
+      Near(shapesOfCalls[2].w, 1000)
+
+      -- Case 2: SVG fallback on a fitted panel keeps KeptScale in OnFrame (no redraw at global px=1.6).
+      drawCalls = {}
+      layoutScale, shapeGlobal = 1.0, 2.0
+      hasShapes, followWidth = false, true
+      local svgPanel = MakeControl(100, 50, 1000 * 0.8 * 1.0, 700 * 0.8 * 1.0)
+      Frame.Attach(svgPanel, 'holo', 'uef', 0)
+      local cell2 = lastCell
+      svgPanel.KeptScale = 1.0
+      layoutScale = 2.0
+      assert(table.getn(drawCalls) == 1)
+      Near(drawCalls[1].px, 0.8)
+      cell2:OnFrame(0.2)
+      assert(table.getn(drawCalls) == 1)
+
+      -- Case 3: Normal non-fitted panel uses plain kUnits=0.8 and does not poll OnFrame.
+      layoutScale, shapeGlobal = 2.0, 2.0
+      hasShapes, followWidth = true, false
+      local normalPanel = MakeControl(0, 0, 200, 100)
+      Frame.Attach(normalPanel, 'card', 'uef', 0)
+      local cell3 = lastCell
+      Near(cell3.shapeScale, 0.8)
+      assert(cell3.needsFrame == false)
     )");
   }
 } // namespace

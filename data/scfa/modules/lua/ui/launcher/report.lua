@@ -9,6 +9,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -257,7 +258,7 @@ function Open(launcher, subject)
         local id, why = FafLibrary_Api('/data/moderationReport', { filter = 'reporter.id==' .. me, sort = '-createTime',
             ['page[size]'] = '100', include = 'reportedUsers,lastModerator,game' })
         if not id then
-            self.historyFailure = tostring(why)
+            self.historyFailure = EngineSays(why)
             return
         end
         self.historyFailure = nil
@@ -317,7 +318,7 @@ function Open(launcher, subject)
                         WARN('LAUNCHER: report: ' .. tostring(err))
                     end
                 else
-                    local message = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
+                    local message = (state and state.message ~= '' and EngineSays(state.message)) or T("FAF's API didn't answer.")
                     if key == 'me' then
                         -- Who is signed in stays unknown: Send says so.
                     elseif key == 'history' then

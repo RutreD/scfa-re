@@ -53,7 +53,7 @@ if(NOT SCFA_COMPILER_CACHE OR CMAKE_C_COMPILER_LAUNCHER OR CMAKE_CXX_COMPILER_LA
 endif()
 
 # What decides an object beside the program of the compiler: the libraries that hold most of a clang from a package of
-# LLVM, what its sanitizers leave out, its configuration files, and the SDK, whose version is in every object.
+# LLVM, what its sanitizers leave out, and the SDK, whose version is in every object.
 file(REAL_PATH "${CMAKE_CXX_COMPILER}" _scfa_compiler)
 cmake_path(GET _scfa_compiler PARENT_PATH _scfa_compiler_folder)
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
@@ -67,12 +67,26 @@ foreach(_scfa_file IN LISTS _scfa_found)
   list(APPEND _scfa_compiler_files "${_scfa_file}")
 endforeach()
 list(REMOVE_DUPLICATES _scfa_compiler_files)
+# Where clang looks for its configuration files. ScfaCompile.sh and ScfaCompile.h read them at each compile, as one can
+# come, change or go between two configures: https://github.com/Draiget/scfa-re/issues/1030
+set(_scfa_configurations "${_scfa_compiler_folder}")
 foreach(_scfa_program IN LISTS CMAKE_C_COMPILER CMAKE_CXX_COMPILER)
-  execute_process(COMMAND "${_scfa_program}" --version OUTPUT_VARIABLE _scfa_found ERROR_QUIET)
-  string(REGEX MATCHALL "Configuration file: [^\n]+" _scfa_found "${_scfa_found}")
-  list(TRANSFORM _scfa_found REPLACE "^Configuration file: " "")
-  list(APPEND _scfa_compiler_files ${_scfa_found})
+  # It names the folders only when a file is not there, and the file that it reads only with --version alone.
+  foreach(_scfa_words "--config=scfa-no-such-file.cfg;--version" --version)
+    execute_process(COMMAND "${_scfa_program}" ${_scfa_words} OUTPUT_VARIABLE _scfa_found ERROR_VARIABLE _scfa_found)
+    string(REGEX MATCHALL "(searched for in the directory|Configuration file): [^\r\n;]+" _scfa_found "${_scfa_found}")
+    foreach(_scfa_folder IN LISTS _scfa_found)
+      string(REGEX REPLACE "^[^:]+: " "" _scfa_folder "${_scfa_folder}")
+      if(_scfa_folder MATCHES "[.]cfg$")
+        cmake_path(GET _scfa_folder PARENT_PATH _scfa_folder)
+      endif()
+      file(TO_CMAKE_PATH "${_scfa_folder}" _scfa_folder)
+      list(APPEND _scfa_configurations "${_scfa_folder}")
+    endforeach()
+  endforeach()
 endforeach()
+list(REMOVE_DUPLICATES _scfa_configurations)
+list(JOIN _scfa_configurations "|" _scfa_configurations)
 if(EXISTS "${CMAKE_OSX_SYSROOT}/SDKSettings.json")
   list(APPEND _scfa_compiler_files "${CMAKE_OSX_SYSROOT}/SDKSettings.json")
 endif()
@@ -106,8 +120,9 @@ list(JOIN _scfa_compared_files ":" _scfa_compared_files)
 #       above, also with the same size and time: Homebrew gives every build of a package the same times. And an object
 #       that the options in this file made before they were changed
 #     ignore_options, ignore_headers_in_manifest  an option or a header that would not count
-#     ScfaCompile.sh  any other text than the one that names the object, a file that a source embeds, and options that
-#       clang takes from the environment, where ccache does not look
+#     ScfaCompile.sh  any other text than the one that names the object, a file that a source embeds, a value of
+#       __COUNTER__ that the text does not have, options that clang takes from the environment and from its configuration
+#       files, where ccache does not look, and an object that another build in the same folder has written meanwhile
 #     ScfaPreprocess.sh  another text: ccache compares the digest that this prints
 #     -fpch-preprocess (below)  another definition on the command line
 #     -frewrite-includes (below)  code that has moved, with its old columns in the debug information
@@ -152,8 +167,10 @@ if(NOT SCFA_CCACHE OR SCFA_NO_CCACHE)
 endif()
 message(STATUS "Compiler cache: ${SCFA_CCACHE}")
 
-# No precompiled header: the digest is of the whole text of a source (ScfaCompile.sh, ScfaCompile.h), and with one the
-# compiler would read that in the place of the headers. The objects are the same.
+# No precompiled header: the digest is of the whole text of a source (ScfaCompile.sh), and with one the compiler would
+# read that in the place of the headers. The objects are the same. On Windows ScfaCompile.h proves that such a header was
+# made of what the text has, so the engine keeps its own there (cmake/ScfaPrecompiledHeaders.cmake). The one of SDL names
+# the folder of the checkout, so it stays off.
 # https://github.com/Draiget/scfa-re/blob/master/docs/reference/SWITCHES.md#a-file-that-is-saved-during-a-compile
 set(CMAKE_DISABLE_PRECOMPILE_HEADERS ON)
 
@@ -170,7 +187,7 @@ if(MSVC)
 
   foreach(_scfa_language C CXX)
     set(CMAKE_${_scfa_language}_COMPILER_LAUNCHER "${_scfa_program}" "${PROJECT_SOURCE_DIR}"
-      "${_scfa_from_build}" "${SCFA_CCACHE}" ${_scfa_ccache_settings})
+      "${_scfa_from_build}" "${SCFA_CCACHE}" "${_scfa_configurations}" ${_scfa_ccache_settings})
   endforeach()
   return()
 endif()
@@ -185,7 +202,7 @@ set(_scfa_files "${CMAKE_BINARY_DIR}/CMakeFiles/ScfaCompileFiles.json")
 scfa_write_compile_files("${_scfa_files}" "${SCFA_PGO_PROFILE_USED}" "${CMAKE_BINARY_DIR}/${SCFA_PGO_NAMES_USED}")
 foreach(_scfa_language C CXX OBJC OBJCXX)
   set(CMAKE_${_scfa_language}_COMPILER_LAUNCHER "${CMAKE_CURRENT_LIST_DIR}/ScfaCompile.sh"
-    "${CMAKE_BINARY_DIR}" "${_scfa_files}" "${SCFA_CCACHE}" ${_scfa_ccache_settings})
+    "${CMAKE_BINARY_DIR}" "${_scfa_files}" "${SCFA_CCACHE}" "${_scfa_configurations}" ${_scfa_ccache_settings})
 endforeach()
 
 # ccache compares the text of a source with all that it includes, as the compiler prints it. With the first option that

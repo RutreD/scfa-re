@@ -73,8 +73,10 @@ void moho::register_EUIActionTypeTypeInfoStartup()
   (void)Acquire();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_EUIActionTypeTypeInfoStartup_4d556a,
   moho::register_EUIActionTypeTypeInfoStartup

@@ -982,7 +982,6 @@ local function OverchargeInit(control, unitList)
     end
 
     control._isAutoMode = IsAutoOCMode(unitList)
-    control._overchargeTick = nil -- its next frame looks at the button again
 
     control._curHelpText = control._data.helpText
     if control._isAutoMode then
@@ -1034,13 +1033,11 @@ end
 local function OverchargeFrame(self, deltaTime)
     local unit = currentSelection[1]
     if not unit or IsDestroyed(unit) then return end
-    -- The stored energy and the unit's overcharge pause change only with a game tick: the button is looked at once a
-    -- tick, at once for another unit or when another army is watched (the economy is the focus army's), rather
-    -- than reading the whole economy table every frame
+    -- once a tick is enough: the stored energy and the unit's overcharge pause hardly change in between. The
+    -- economy is the focus army's, which can change while the game is paused. Another selection makes a new button
     local tick, army = GameTick(), GetFocusArmy()
-    if self._overchargeTick == tick and self._overchargeUnit == unit and self._overchargeArmy == army then return end
+    if self._overchargeTick == tick and self._overchargeArmy == army then return end
     self._overchargeTick = tick
-    self._overchargeUnit = unit
     self._overchargeArmy = army
     local weapon = FindOCWeapon(unit:GetBlueprint())
     if not weapon then
@@ -1333,6 +1330,12 @@ end
 --- would make. Only orders whose button holds no state of its own beyond what `ResetKeptOrder` resets are kept.
 local keptCommonOrders = {}
 
+--- The buttons `TakeKeptCommonOrders` took out of the grid for the selection change under way, `key -> checkbox`.
+--- `CreateCommonOrders` takes from here what it uses, and `DropUnusedOrders` destroys the rest. Not an argument of
+--- `CreateCommonOrders`: a mod that replaces that function passes on only the arguments FAF's has, and every button
+--- would be left alive outside the grid at every selection change (Draiget/scfa-re#1394).
+local reusableOrders = {}
+
 --- Whether a button made for `orderInfo` can be kept for the next selection change.
 ---@param orderInfo table
 ---@return boolean
@@ -1379,10 +1382,8 @@ local function SlotPosition(slot)
 end
 
 --- Takes the kept common order buttons that the new orders table can use out of the grid, so that clearing the grid
---- leaves them, and forgets the others. Returns `key -> checkbox` for the ones taken.
----@return table<string, Checkbox>
+--- leaves them, puts them into `reusableOrders`, and forgets the others.
 local function TakeKeptCommonOrders()
-    local taken = {}
     for key, kept in keptCommonOrders do
         local orderInfo = standardOrdersTable[key]
         local checkbox = kept.checkbox
@@ -1391,14 +1392,25 @@ local function TakeKeptCommonOrders()
             local col, row = SlotPosition(orderInfo.preferredSlot)
             if controls.orderButtonGrid:GetItem(col, row) == checkbox then
                 controls.orderButtonGrid:RemoveItem(col, row, true)
-                taken[key] = checkbox
+                reusableOrders[key] = checkbox
             end
         end
-        if not taken[key] then
+        if not reusableOrders[key] then
             keptCommonOrders[key] = nil
         end
     end
-    return taken
+end
+
+--- Destroys the buttons taken out of the grid that nothing put back: a mod's `CreateCommonOrders` may make its own, or
+--- raise an error half way.
+local function DropUnusedOrders()
+    for key, checkbox in reusableOrders do
+        if not IsDestroyed(checkbox) then
+            checkbox:Destroy()
+        end
+        keptCommonOrders[key] = nil
+    end
+    reusableOrders = {}
 end
 
 --- Removes the tooltip and hover glow of a kept button the new selection disabled. A disabled control isn't hit
@@ -1440,20 +1452,24 @@ local function ResetKeptOrder(checkbox, orderInfo)
     if checkbox.mixedModeIcon then
         checkbox.mixedModeIcon:SetAlpha(0)
     end
+    -- two orders of a mod may share a slot; the later one takes it, as in `AddOrder`
     local col, row = SlotPosition(orderInfo.preferredSlot)
+    controls.orderButtonGrid:DestroyItem(col, row, true)
     controls.orderButtonGrid:SetItem(checkbox, col, row, true)
 end
 
 -- Creates the buttons for the common orders, and then disables them if they aren't in the order set
 ---@param availableOrders string[]
 ---@param init? boolean
----@param kept? table<string, Checkbox> buttons from `TakeKeptCommonOrders` to use instead of new ones
-local function CreateCommonOrders(availableOrders, init, kept)
+local function CreateCommonOrders(availableOrders, init)
+    local reused = {}
     for key in commonOrders do
         local orderInfo = standardOrdersTable[key]
 
-        local orderCheckbox = kept and kept[key]
+        local orderCheckbox = reusableOrders[key]
         if orderCheckbox then
+            reusableOrders[key] = nil
+            table.insert(reused, orderCheckbox)
             ResetKeptOrder(orderCheckbox, orderInfo)
         else
             orderCheckbox = AddOrder(orderInfo, orderInfo.preferredSlot, true)
@@ -1483,8 +1499,10 @@ local function CreateCommonOrders(availableOrders, init, kept)
             ck:Enable()
         end
     end
-    for _, checkbox in kept or {} do
-        DropHoverOfDisabled(checkbox)
+    for _, checkbox in reused do
+        if not IsDestroyed(checkbox) then
+            DropHoverOfDisabled(checkbox)
+        end
     end
 
     local units = {}
@@ -1842,10 +1860,12 @@ function SetAvailableOrders(availableOrders, availableToggles, newSelection)
     end
 
     -- Clear existing orders, except the common order buttons the new orders can use as they are
-    local kept = TakeKeptCommonOrders()
+    DropUnusedOrders()
+    TakeKeptCommonOrders()
     controls.orderButtonGrid:DestroyAllItems(true)
 
-    CreateCommonOrders(availableOrders, nil, kept)
+    CreateCommonOrders(availableOrders)
+    DropUnusedOrders()
 
     local numValidOrders = 0
     for i, v in availableOrders do
@@ -1908,6 +1928,7 @@ function SetLayout(layout)
     -- Clear existing orders
     orderCheckboxMap = {}
     keptCommonOrders = {}
+    DropUnusedOrders()
     if controls and controls.orderButtonGrid then
         controls.orderButtonGrid:DeleteAndDestroyAll(true)
     end

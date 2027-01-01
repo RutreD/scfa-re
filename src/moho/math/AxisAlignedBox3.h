@@ -45,7 +45,9 @@ namespace moho::math
       , Max(max)
     {}
 
-    /** Overlap along one axis, touching included. */
+    /**
+     * Overlap along one axis, touching included.
+     */
     [[nodiscard]] constexpr bool HasXOverlap(
       const AxisAlignedBox3& box
     ) const noexcept
@@ -65,7 +67,9 @@ namespace moho::math
       return Max.z >= box.Min.z && Min.z <= box.Max.z;
     }
 
-    /** False when the boxes are apart along some axis (`Max < box.Min` or `Min > box.Max`); touching overlaps. */
+    /**
+     * False when the boxes are apart along some axis (`Max < box.Min` or `Min > box.Max`); touching overlaps.
+     */
     [[nodiscard]] constexpr bool TestIntersection(
       const AxisAlignedBox3& box
     ) const noexcept
@@ -120,7 +124,9 @@ namespace moho::math
       return true;
     }
 
-    // Reflection (moho/math/MathReflection.cpp).
+    /**
+     * Reflection (moho/math/MathReflection.cpp).
+     */
     void MemberDeserialize(scfa::ReadArchive* archive);
     void MemberSerialize(scfa::WriteArchive* archive) const;
   };

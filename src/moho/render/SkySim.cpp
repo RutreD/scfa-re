@@ -7,6 +7,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <iterator>
+#include <limits>
+#include <span>
+#include <string>
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
@@ -20,9 +24,11 @@
 #include "moho/render/GroundLight.h"
 #include "moho/render/HdrRenderer.h"
 #include "moho/render/ID3DRenderTarget.h"
+#include "moho/render/QuadShare.h"
 #include "moho/render/Shadow.h"
 #include "moho/render/SkyDome.h"
 #include "moho/render/SkySimShader.h"
+#include "moho/render/SunDisc.h"
 #include "moho/render/camera/EyeRelative.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/d3d/CD3DDevice.h"
@@ -48,6 +54,8 @@ namespace moho
   float ren_CloudsDensity = 12.0f;
   int ren_CloudsSteps = 48;
   int ren_CloudsHalf = 1;
+  int ren_CloudsQuads = 1;
+  int ren_CloudsSkipEmpty = 1;
   float ren_CloudShadows = 0.0f;
 
   namespace
@@ -105,6 +113,25 @@ namespace moho
       "0 marches every pixel.",
       &ren_CloudsHalf
     );
+    int ren_SkySimHorizonEvery = 50;
+    TConVar<int> gTConVar_ren_SkySimHorizonEvery(
+      "ren_SkySimHorizonEvery",
+      "ren_SkySim: the colours of the horizon for the distance haze are worked out again every this many milliseconds "
+      "while clouds move over it (50 the default, 0 every frame), and at once when the light or the place changes.",
+      &ren_SkySimHorizonEvery
+    );
+    TConVar<int> gTConVar_ren_CloudsQuads(
+      "ren_CloudsQuads",
+      "ren_CloudsHalf: 1 (the default) shares the samples of the blend up between the four pixels of a 2x2 block, "
+      "0 reads all sixteen at every pixel.",
+      &ren_CloudsQuads
+    );
+    TConVar<int> gTConVar_ren_CloudsSkipEmpty(
+      "ren_CloudsSkipEmpty",
+      "ren_Clouds, ren_CloudShadows: 1 (the default) leaves out the places where the noise can't make a cloud, "
+      "0 works the cloud out at every place.",
+      &ren_CloudsSkipEmpty
+    );
     TConVar<float> gTConVar_ren_CloudShadows(
       "ren_CloudShadows",
       "ren_Clouds: how dark the clouds' shadows on the ground are, 0 (none, the default) to 1, where the thickest "
@@ -143,10 +170,14 @@ namespace moho
       float shadowParams[4];
       float shadowCascades[scfa::gal::effects::kShadowCascadeVectors][4];
       float eye[4];
+      float disc[4];
+      float discLook[4];
     };
-    static_assert(sizeof(SkySimConstants) == 432, "SkySimConstants matches the shader's cbuffer");
+    static_assert(sizeof(SkySimConstants) == 464, "SkySimConstants matches the shader's cbuffer");
 
-    // Table sizes, as in SkySimShader.h.
+    /**
+     * Table sizes, as in SkySimShader.h.
+     */
     constexpr std::uint32_t kTransmittanceWidth = 256U;
     constexpr std::uint32_t kTransmittanceHeight = 64U;
     constexpr std::uint32_t kMultiScatterWidth = 32U;
@@ -156,12 +187,16 @@ namespace moho
     constexpr std::uint32_t kNoiseSize = 64U;
     constexpr std::uint32_t kHorizonBins = 32U;
 
-    /** The cloud layer, km over the ground. */
+    /**
+     * The cloud layer, km over the ground.
+     */
     constexpr float kCloudBottom = 1.5f;
     constexpr float kCloudTop = 3.2f;
     constexpr float kKilometresPerUnit = 0.02f;
 
-    /** The sun's angular radius at ren_SkySimSunSize 1, radians (about 1 degree, larger than the real 0.27). */
+    /**
+     * The sun's angular radius at ren_SkySimSunSize 1, radians (about 1 degree, larger than the real 0.27).
+     */
     constexpr float kSunRadius = 0.0175f;
   } // namespace
 
@@ -170,11 +205,15 @@ namespace moho
 
   namespace
   {
-    // The most a cloud takes of the sun's light: it spreads the rest over the sky, so ground under it is never dark.
+    /**
+     * The most a cloud takes of the sun's light: it spreads the rest over the sky, so ground under it is never dark.
+     */
     constexpr float kDarkestCloud = 0.3f;
 
-    // The share of open level ground's light that the sun gives (the rest is the sky's): what a cloud in front of the
-    // sun takes away.
+    /**
+     * The share of open level ground's light that the sun gives (the rest is the sky's): what a cloud in front of the
+     * sun takes away.
+     */
     float SunShareOnOpenGround()
     {
       const IWldTerrainRes* const terrain = REN_GetTerrainRes();
@@ -185,7 +224,9 @@ namespace moho
       return 1.0f - (0.3f * left[0] + 0.59f * left[1] + 0.11f * left[2]);
     }
 
-    // The clouds' noise as SkySimShader.h's LatticeHash, ValueNoise and Fbm make it.
+    /**
+     * The clouds' noise as SkySimShader.h's LatticeHash, ValueNoise and Fbm make it.
+     */
     float LatticeHash(
       const std::uint32_t x,
       const std::uint32_t y,
@@ -235,27 +276,34 @@ namespace moho
       return sum / total;
     }
 
-    // The cloud between the sun and the ground at `x`, `z` (km), as CloudShadowCS sums it: its optical depth.
-    float CloudAlongSun(
+    constexpr float kEye = 0.5f; // the shader's kCameraHeight
+
+    /**
+     * The cloud along `towards` from the ground at `x`, `z` (km), its optical depth over at most `longest` km: as
+     * CloudShadowCS sums it towards the sun, in `steps` samples.
+     */
+    float CloudAlong(
       const float x,
       const float z,
+      const float* const towards,
+      const int steps,
+      const float longest,
       const SkySimConstants& sky
     )
     {
-      constexpr float kEye = 0.5f; // kCameraHeight
-      const float enter = (sky.clouds[2] - kEye) / sky.sun[1];
-      const float step = ((sky.clouds[3] - kEye) / sky.sun[1] - enter) / 4.0f;
+      const float enter = (sky.clouds[2] - kEye) / towards[1];
+      const float step = std::min((sky.clouds[3] - kEye) / towards[1] - enter, longest) / static_cast<float>(steps);
       const float coverage = std::clamp(sky.output[3], 0.0f, 1.0f);
       float optical = 0.0f;
-      for (int i = 0; i < 4; ++i) {
+      for (int i = 0; i < steps; ++i) {
         const float t = enter + (static_cast<float>(i) + 0.5f) * step;
-        const float y = kEye + sky.sun[1] * t;
+        const float y = kEye + towards[1] * t;
         const float share =
           std::clamp((y - sky.clouds[2]) / std::max(sky.clouds[3] - sky.clouds[2], 0.01f), 0.0f, 1.0f);
         const float profile = std::clamp(share * 5.0f, 0.0f, 1.0f) * std::clamp((1.0f - share) * 2.5f, 0.0f, 1.0f);
-        const float px = x + sky.sun[0] * t + 0.012f * sky.output[2];
+        const float px = x + towards[0] * t + 0.012f * sky.output[2];
         const float py = y * 2.0f;
-        const float pz = z + sky.sun[2] * t + 0.006f * sky.output[2];
+        const float pz = z + towards[2] * t + 0.006f * sky.output[2];
         const auto wrap = [](const float v) {
           return v - std::floor(v);
         };
@@ -271,6 +319,18 @@ namespace moho
           std::clamp((n * profile - (1.0f - coverage)) / std::max(coverage, 0.05f), 0.0f, 1.0f) * sky.clouds[1] * step;
       }
       return optical;
+    }
+
+    /**
+     * The same between the sun and the ground.
+     */
+    float CloudAlongSun(
+      const float x,
+      const float z,
+      const SkySimConstants& sky
+    )
+    {
+      return CloudAlong(x, z, sky.sun, 4, std::numeric_limits<float>::infinity(), sky);
     }
   } // namespace
 
@@ -310,6 +370,9 @@ namespace moho
         compute.name = "SkySimNoise";
         compute.computeEntry = "NoiseCS";
         mNoiseProgram = device->CreateGpuProgram(compute);
+        compute.name = "SkySimNoiseCells";
+        compute.computeEntry = "NoiseCellsCS";
+        mNoiseCellsProgram = device->CreateGpuProgram(compute);
         compute.name = "SkySimHorizon";
         compute.computeEntry = "HorizonCS";
         mHorizonProgram = device->CreateGpuProgram(compute);
@@ -337,6 +400,13 @@ namespace moho
         draw.name = "SkySimCloudsUp";
         draw.pixelEntry = "CloudsUpPS";
         mCloudsUpProgram = device->CreateGpuProgram(draw);
+        const std::string quads = std::string(kQuadShareShaderHelpers) + kSkySimShaderSource + kSkySimQuadsShaderSource;
+        scfa::gal::GpuProgramDesc shared = draw;
+        shared.name = "SkySimCloudsUpInQuads";
+        shared.source = quads.c_str();
+        shared.sourceBytes = quads.size();
+        shared.pixelEntry = "CloudsUpInQuadsPS";
+        mCloudsUpInQuads = device->CreateGpuProgram(shared);
         compute.name = "SkySimCloudShadow";
         compute.computeEntry = "CloudShadowCS";
         mShadowProgram = device->CreateGpuProgram(compute);
@@ -362,6 +432,7 @@ namespace moho
         mSkyView = table("SkySimSkyView", kSkyViewWidth * kSkyViewHeight);
         mNoise = table("SkySimNoise", kNoiseSize * kNoiseSize * kNoiseSize);
         mHorizon = table("SkySimHorizon", kHorizonBins);
+        mHorizonFor.clear();
       }
       mSupported = mTransmittanceProgram != nullptr && mMultiScatterProgram != nullptr && mSkyViewProgram != nullptr &&
         mSkyProgram != nullptr && mNoiseProgram != nullptr && mCloudsProgram != nullptr && mTransmittance != nullptr &&
@@ -469,6 +540,17 @@ namespace moho
     constants.clouds[1] = std::clamp(ren_CloudsDensity, 1.0f, 100.0f);
     constants.clouds[2] = kCloudBottom;
     constants.clouds[3] = kCloudTop;
+    std::copy(sun, sun + 3, constants.disc);
+    constants.disc[3] = 1.0f;
+    // ren_SunDisc: its own disc in this one's place, so the clouds drawn next cover it
+    if (const SunDisc::Placed* const placed = SunDisc::Get().Now(); placed != nullptr) {
+      std::ranges::copy(placed->direction, constants.disc);
+      constants.disc[3] = placed->shown;
+      constants.sun[3] = placed->radius;
+      constants.discLook[0] = placed->slope;
+      constants.discLook[1] = placed->moon ? 2.0f : 1.0f;
+      constants.discLook[2] = SunDisc::CloudGap() * placed->shown;
+    }
     // A world unit is about 20 m (a 5 km map is 256 units across).
     constants.world[0] = camera.inverseView.r[3].x * kKilometresPerUnit;
     constants.world[1] = camera.inverseView.r[3].z * kKilometresPerUnit;
@@ -479,6 +561,7 @@ namespace moho
     constants.sunTint[0] = std::max(sunColor.X(), 0.0f) / brightest;
     constants.sunTint[1] = std::max(sunColor.Y(), 0.0f) / brightest;
     constants.sunTint[2] = std::max(sunColor.Z(), 0.0f) / brightest;
+    constants.sunTint[3] = ren_CloudsSkipEmpty != 0 && mNoiseCellsProgram != nullptr ? 1.0f : 0.0f;
 
     if (!mTablesBuilt) {
       scfa::gal::GpuDispatch transmittance{};
@@ -509,6 +592,10 @@ namespace moho
       noise.groupsY = kNoiseSize / 4U;
       noise.groupsZ = kNoiseSize / 4U;
       mDevice->DispatchGpuProgram(noise);
+      if (mNoiseCellsProgram != nullptr) {
+        noise.program = mNoiseCellsProgram.get();
+        mDevice->DispatchGpuProgram(noise);
+      }
       mTablesBuilt = true;
       scfa::Logf("SkySim: transmittance, multiple-scattering and cloud noise tables built (ren_SkySim)");
     }
@@ -542,9 +629,27 @@ namespace moho
     const auto* const bytes = reinterpret_cast<const std::uint8_t*>(&constants);
     mLastConstants.assign(bytes, bytes + sizeof(constants));
 
-    // The horizon all round, for the atmosphere's distance haze: one small dispatch with the same constants.
-    mHorizonValid = false;
-    if (mHorizonProgram != nullptr && mHorizon != nullptr) {
+    // The horizon all round, for the atmosphere's distance haze: one small dispatch with the same constants. Without
+    // clouds it stays as it is until the light changes; clouds drift slowly over it, and look different from elsewhere.
+    mHorizonValid = mHorizonProgram != nullptr && mHorizon != nullptr;
+    SkySimConstants look = constants;
+    look.inverseViewProjection = {};
+    std::fill(std::begin(look.viewRect), std::end(look.viewRect), 0.0f);
+    look.output[2] = 0.0f;
+    look.sun[3] = 0.0f; // the horizon is the sky's without the disc
+    std::fill(std::begin(look.disc), std::end(look.disc), 0.0f);
+    std::fill(std::begin(look.discLook), std::end(look.discLook), 0.0f);
+    std::fill_n(look.world, 3, 0.0f);
+    const auto* const lookBytes = reinterpret_cast<const std::uint8_t*>(&look);
+    const bool sameLook = std::ranges::equal(mHorizonFor, std::span(lookBytes, sizeof(look)));
+    const float moved = std::hypot(constants.world[0] - mHorizonPlace[0], constants.world[1] - mHorizonPlace[1]);
+    const float since = std::fabs(constants.output[2] - mHorizonSeconds) * 1000.0f;
+    const bool sameClouds = moved < kKilometresPerUnit && since < static_cast<float>(ren_SkySimHorizonEvery);
+    const bool kept = sameLook && (ren_Clouds == 0 || (ren_SkySimHorizonEvery > 0 && sameClouds));
+    if (mHorizonValid && !kept) {
+      mHorizonFor.assign(lookBytes, lookBytes + sizeof(look));
+      std::copy_n(constants.world, 2, mHorizonPlace);
+      mHorizonSeconds = constants.output[2];
       scfa::gal::GpuDispatch horizon{};
       horizon.program = mHorizonProgram.get();
       horizon.bindings.constants = &constants;
@@ -556,7 +661,6 @@ namespace moho
       horizon.groupsX = 1U;
       horizon.groupsY = 1U;
       mDevice->DispatchGpuProgram(horizon);
-      mHorizonValid = true;
     }
 
     mHidden = ren_SkySimHidden == 0 && ren_Terrain && ren_TerrainSurface && terrain->mMap != nullptr &&
@@ -669,7 +773,85 @@ namespace moho
     return cover;
   }
 
+  float SkySim::LightThroughClouds(
+    const std::array<float, 3>& direction
+  ) const
+  {
+    // as the clouds are marched (MarchClouds): none under this slope or past this distance, and no more than 15 km
+    constexpr float kFarthest = 60.0f;
+    if (ren_Clouds == 0 || !mSupported || mLastConstants.size() != sizeof(SkySimConstants) || direction[1] < 0.02f) {
+      return 1.0f;
+    }
+    SkySimConstants last{};
+    std::memcpy(static_cast<void*>(&last), mLastConstants.data(), sizeof(last));
+    const float enter = (last.clouds[2] - kEye) / direction[1];
+    if (enter > kFarthest) {
+      return 1.0f;
+    }
+    const float longest = std::min(15.0f, kFarthest - enter);
+    const float through = std::exp(-CloudAlong(last.world[0], last.world[1], direction.data(), 8, longest, last));
+    // the disc is what this is asked for, and the clouds open round it (ren_SunDiscGap)
+    return 1.0f + (through - 1.0f) * std::exp(-enter / 35.0f) * (1.0f - std::min(1.3f * last.discLook[2], 1.0f));
+  }
+
+  void SkySim::PrepareCloudShadows(
+    const GeomCamera3& camera,
+    const Shadow* const shadow,
+    const bool keepSun
+  )
+  {
+    const bool any = WriteShadowTerms(camera, shadow, keepSun);
+    mShadowPass.Write(any, true);
+  }
+
+  scfa::gal::GpuBuffer* SkySim::TakeCloudShadows(
+    const int x,
+    const int y,
+    const int width,
+    const int height
+  ) noexcept
+  {
+    if (!mShadowPass.CanTake()) {
+      return nullptr;
+    }
+    // the terms lie over the view the sky was drawn for
+    SkySimConstants last{};
+    std::memcpy(static_cast<void*>(&last), mLastConstants.data(), sizeof(last));
+    const float view[4] = {
+      static_cast<float>(x), static_cast<float>(y), static_cast<float>(width), static_cast<float>(height)
+    };
+    if (!std::ranges::equal(view, last.viewRect)) {
+      return nullptr;
+    }
+    mShadowPass.Take();
+    return mShadowTerms.get();
+  }
+
   void SkySim::RenderCloudShadows(
+    const GeomCamera3& camera,
+    const Shadow* const shadow,
+    const bool keepSun
+  )
+  {
+    if (!mShadowPass.WrittenAhead()) {
+      const bool any = WriteShadowTerms(camera, shadow, keepSun);
+      mShadowPass.Write(any, false);
+    }
+    if (!mShadowPass.Finish()) {
+      return;
+    }
+    const scfa::gal::RenderProfileScope profile("SkySimCloudShadows"); // FAF instrumentation
+    scfa::gal::GpuDrawCall draw{};
+    draw.program = mShadowBlendProgram.get();
+    draw.bindings.constants = mLastConstants.data(); // it reads the view's place alone
+    draw.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());
+    draw.bindings.readBuffers[1] = mShadowTerms.get();
+    draw.vertexCountPerInstance = 3U;
+    draw.instanceCount = 1U;
+    mDevice->DrawGpuProgram(draw);
+  }
+
+  bool SkySim::WriteShadowTerms(
     const GeomCamera3& camera,
     const Shadow* const shadow,
     const bool keepSun
@@ -682,7 +864,7 @@ namespace moho
       (!keepSun || ren_SkySim == 0 || !mSupported || mShadowProgram == nullptr ||
        mLastConstants.size() != sizeof(SkySimConstants))
     ) {
-      return;
+      return false;
     }
     SkySimConstants constants{};
     std::memcpy(static_cast<void*>(&constants), mLastConstants.data(), sizeof(constants));
@@ -711,7 +893,7 @@ namespace moho
     const auto halfWidth = static_cast<std::uint32_t>(std::ceil(constants.viewRect[2] * 0.5f));
     const auto halfHeight = static_cast<std::uint32_t>(std::ceil(constants.viewRect[3] * 0.5f));
     if (halfWidth == 0U || halfHeight == 0U) {
-      return;
+      return false;
     }
     const std::uint32_t needed = halfWidth * halfHeight;
     if (mShadowTerms == nullptr || needed > mShadowTermsCapacity) {
@@ -723,7 +905,7 @@ namespace moho
       mShadowTerms = mDevice->CreateGpuBuffer(desc);
       mShadowTermsCapacity = mShadowTerms != nullptr ? needed : 0U;
       if (mShadowTerms == nullptr) {
-        return;
+        return false;
       }
     }
     const scfa::gal::RenderProfileScope profile("SkySimCloudShadows"); // FAF instrumentation
@@ -742,17 +924,7 @@ namespace moho
     mDevice->DispatchGpuProgram(dispatch);
 
     mSunOnGround = true;
-    if (!shadows) {
-      return;
-    }
-    scfa::gal::GpuDrawCall draw{};
-    draw.program = mShadowBlendProgram.get();
-    draw.bindings.constants = &constants;
-    draw.bindings.constantBytes = sizeof(constants);
-    draw.bindings.readBuffers[1] = mShadowTerms.get();
-    draw.vertexCountPerInstance = 3U;
-    draw.instanceCount = 1U;
-    mDevice->DrawGpuProgram(draw);
+    return shadows;
   }
 
   bool SkySim::RenderClouds()
@@ -796,7 +968,9 @@ namespace moho
         mDevice->DispatchGpuProgram(march);
 
         scfa::gal::GpuDrawCall up{};
-        up.program = mCloudsUpProgram.get();
+        const bool inQuads = ren_CloudsQuads != 0 && mCloudsUpInQuads != nullptr &&
+          QuadsShareSamples(static_cast<int>(constants.viewRect[0]), static_cast<int>(constants.viewRect[1]), 2, 0, 0);
+        up.program = (inQuads ? mCloudsUpInQuads : mCloudsUpProgram).get();
         up.bindings.constants = mLastConstants.data();
         up.bindings.constantBytes = static_cast<std::uint32_t>(mLastConstants.size());
         up.bindings.readBuffers[0] = mTransmittance.get();

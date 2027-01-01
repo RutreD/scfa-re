@@ -7,21 +7,25 @@
 #include <cstddef>
 #include <cstdint>
 
-// The volume of a body that the water has to make room for: for every cell of a grid over the model (x, z) the lowest
-// and the highest height of the mesh in that cell (the column of material the cell holds). Pure functions on plain
-// numbers (no engine types).
-//
-// The water simulation lets a body push the water like a body does: at every frame the volume of the part of each
-// column that is under the surface is worked out in the world, and what changed since the last frame is handed to the
-// simulation (HullDisplacement.h). A bow that moves into water raises it, a stern that leaves a place lowers it and
-// throws foam, a turn, a drift, a hull that heaves or an aircraft that drops into the sea all do the same and the V of
-// a wake is what the simulation makes of it: nothing in the shape of a wake is written down.
+/**
+ * The volume of a body that the water has to make room for: for every cell of a grid over the model (x, z) the lowest
+ * and the highest height of the mesh in that cell (the column of material the cell holds). Pure functions on plain
+ * numbers (no engine types).
+ *
+ * The water simulation lets a body push the water like a body does: at every frame the volume of the part of each
+ * column that is under the surface is worked out in the world, and what changed since the last frame is handed to the
+ * simulation (HullDisplacement.h). A bow that moves into water raises it, a stern that leaves a place lowers it and
+ * throws foam, a turn, a drift, a hull that heaves or an aircraft that drops into the sea all do the same and the V of
+ * a wake is what the simulation makes of it: nothing in the shape of a wake is written down.
+ */
 namespace moho::water
 {
   constexpr int kFootMax = 24;
 
-  // A distant model can be cut off at the local waterline (y = 0). Allow roundoff in the exported mesh,
-  // but keep the drawn model if it has a draft of its own or if the other model does not cross that plane.
+  /**
+   * A distant model can be cut off at the local waterline (y = 0). Allow roundoff in the exported mesh,
+   * but keep the drawn model if it has a draft of its own or if the other model does not cross that plane.
+   */
   inline bool MissingHullDraft(
     const float drawnBottom,
     const float detailedBottom,
@@ -46,7 +50,9 @@ namespace moho::water
     bool has[kFootMax * kFootMax]{};
   };
 
-  // `vertex(i, x, y, z)` fills the position of vertex i, `triangle(t, a, b, c)` the three vertex indices of triangle t.
+  /**
+   * `vertex(i, x, y, z)` fills the position of vertex i, `triangle(t, a, b, c)` the three vertex indices of triangle t.
+   */
   template <class Vertex, class Triangle>
   HullFoot ComputeHullFoot(
     const std::size_t vertexCount,

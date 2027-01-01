@@ -32,3 +32,19 @@ function ForgetLobby()
         Forget(modules, name)
     end
 end
+
+--- Closes the lobby that is open: the matchmaker's, else FAF's custom one (each file's ReturnToMenu).
+function LeaveLobby()
+    local modules = rawget(_G, '__modules') or {}
+    for _, name in { '/lua/ui/lobby/autolobby.lua', '/lua/ui/lobby/lobby.lua' } do
+        local leave = modules[name] and rawget(modules[name], 'ReturnToMenu')
+        if leave then
+            local left, closed = pcall(leave, false)
+            if not left then
+                WARN('LOBBY: leaving ' .. name .. ': ' .. tostring(closed))
+            elseif closed then
+                return
+            end
+        end
+    end
+end

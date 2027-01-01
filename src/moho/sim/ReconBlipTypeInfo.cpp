@@ -70,7 +70,9 @@ namespace
       return this;
     }
 
-    /** Records the element byte-size (16 = `sizeof(fa::vector< moho::SPerArmyReconInfo>)`), version 1. */
+    /**
+     * Records the element byte-size (16 = `sizeof(fa::vector< moho::SPerArmyReconInfo>)`), version 1.
+     */
     void Init() override
     {
       size_ = sizeof(fa::vector<moho::SPerArmyReconInfo>);

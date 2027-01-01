@@ -1,6 +1,6 @@
 # base: 41f2df8cd5d0579c4037d556485ca7c98f50a50a
 diff --git a/lua/ui/game/construction.lua b/lua/ui/game/construction.lua
-index c798b512e..b82bb31eb 100644
+index c798b512e..ef563beec 100644
 --- a/lua/ui/game/construction.lua
 +++ b/lua/ui/game/construction.lua
 @@ -64,6 +64,36 @@ local dragLock = false -- To disable quick successive drags, which doubles the u
@@ -53,7 +53,18 @@ index c798b512e..b82bb31eb 100644
      btn.Depth:Set(function() return parent.Depth() + 10 end)
  
      btn.disabledGroup = Group(parent)
-@@ -339,15 +373,22 @@ function CreateUI()
+@@ -227,6 +261,10 @@ function CreateTab(parent, id, onCheckFunc)
+     -- Happens when people double click super fast to select units
+     btn.OnDestroy = function(self)
+         btn.disabledGroup.Depth:Set(1)
++        -- it is a child of the tab's parent, so it doesn't go with the tab, and it keeps the tab in memory
++        if not IsDestroyed(btn.disabledGroup) then
++            btn.disabledGroup:Destroy()
++        end
+     end
+     if onCheckFunc then
+         btn.OnCheck = onCheckFunc
+@@ -339,15 +377,22 @@ function CreateUI()
      Tooltip.AddCheckboxTooltip(controls.enhancementTab, 'construction_tab_enhancement')
  
      -- We need this section so that Hotkey labels are kept properly in line with the elements they are attached to, which are reused rather than recreated
@@ -80,7 +91,7 @@ index c798b512e..b82bb31eb 100644
      end
  end
  
-@@ -476,7 +517,17 @@ function CreateTabs(type)
+@@ -476,7 +521,17 @@ function CreateTabs(type)
          controls.tabs[table.getsize(controls.tabs)] = nil
      end
  
@@ -99,7 +110,7 @@ index c798b512e..b82bb31eb 100644
      local defaultTab = false
      local numActive = 0
      for _, tab in controls.tabs do
-@@ -784,6 +835,7 @@ function CommonLogic()
+@@ -784,6 +839,7 @@ function CommonLogic()
          end
  
          if type == 'arrow' then
@@ -107,7 +118,7 @@ index c798b512e..b82bb31eb 100644
              control.Count:SetText('')
              control:Disable()
              control:SetSolidColor('00000000')
-@@ -809,6 +861,7 @@ function CommonLogic()
+@@ -809,6 +865,7 @@ function CommonLogic()
              control.LowFuel:SetNeedsFrameUpdate(false)
              control.BuildKey = nil
          elseif type == 'spacer' then
@@ -115,7 +126,7 @@ index c798b512e..b82bb31eb 100644
              if controls.choices._vertical then
                  control.Icon:SetTexture(UIUtil.UIFile('/game/c-q-e-panel/divider_horizontal_bmp.dds'))
                  LayoutHelpers.SetDimensions(control, 48, 20)
-@@ -832,6 +885,7 @@ function CommonLogic()
+@@ -832,6 +889,7 @@ function CommonLogic()
              control.BuildKey = nil
          elseif type == 'enhancement' then
              control.Icon:SetSolidColor('00000000')
@@ -123,7 +134,7 @@ index c798b512e..b82bb31eb 100644
              local up, down, over, _, selected = GetEnhancementTextures(control.Data.unitID, control.Data.icon)
              control:SetNewTextures(up, down, over, up)
              control:SetOverrideTexture(selected)
-@@ -861,6 +915,7 @@ function CommonLogic()
+@@ -861,6 +919,7 @@ function CommonLogic()
              end
          elseif type == 'templates' then
              control:DisableOverride()
@@ -131,7 +142,7 @@ index c798b512e..b82bb31eb 100644
              SetIconTextures(control, control.Data.template.icon)
              control:SetNewTextures(GetBackgroundTextures(control.Data.template.icon))
              LayoutHelpers.SetDimensions(control, 48, 48)
-@@ -890,19 +945,25 @@ function CommonLogic()
+@@ -890,19 +949,25 @@ function CommonLogic()
              control.LowFuel:SetNeedsFrameUpdate(false)
          elseif type == 'item' then
              local id = control.Data.id
@@ -169,7 +180,7 @@ index c798b512e..b82bb31eb 100644
              -- buttons are reused, and an arrow hides the strategic icon
              if control.StratIcon:IsHidden() then
                  control.StratIcon:Show()
-@@ -921,15 +982,16 @@ function CommonLogic()
+@@ -921,15 +986,16 @@ function CommonLogic()
              control.LowFuel:SetNeedsFrameUpdate(false)
  
              if id == upgradesTo and upgradeKey then
@@ -188,7 +199,7 @@ index c798b512e..b82bb31eb 100644
              control:SetNewTextures(GetBackgroundTextures(control.Data.id))
              control.tooltipID = LOC(__blueprints[control.Data.id].Description) or 'no description'
              control:DisableOverride()
-@@ -2871,6 +2933,7 @@ function SetLayout(layout)
+@@ -2871,6 +2937,7 @@ function SetLayout(layout)
              end
          end
      end

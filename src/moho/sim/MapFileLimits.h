@@ -13,10 +13,14 @@
 
 namespace moho
 {
-  /** The longest side of a map, in cells: four times the largest one the game has (81 km, 4096). */
+  /**
+   * The longest side of a map, in cells: four times the largest one the game has (81 km, 4096).
+   */
   constexpr std::uint32_t kMaxMapSide = 16384u;
 
-  /** The bytes from the reader's place to the stream's end. */
+  /**
+   * The bytes from the reader's place to the stream's end.
+   */
   [[nodiscard]] inline std::uint64_t MAP_BytesLeft(
     const scfa::BinaryReader& reader
   )
@@ -28,7 +32,9 @@ namespace moho
     return end > at ? end - at : 0u;
   }
 
-  /** Throws unless `count` things of at least `each` bytes can still follow. */
+  /**
+   * Throws unless `count` things of at least `each` bytes can still follow.
+   */
   inline void MAP_RequireBytes(
     const scfa::BinaryReader& reader,
     const std::uint64_t count,
@@ -45,10 +51,14 @@ namespace moho
     }
   }
 
-  /** The most clouds a map's sky draws: what their buffer holds. */
+  /**
+   * The most clouds a map's sky draws: what their buffer holds.
+   */
   constexpr std::size_t kMaxSkyClouds = 1024u;
 
-  /** Whether a sky dome of `width` by `height` parts can be drawn: its indices are 16 bits. */
+  /**
+   * Whether a sky dome of `width` by `height` parts can be drawn: its indices are 16 bits.
+   */
   [[nodiscard]] constexpr bool MAP_IsSkyMesh(
     const std::int32_t width,
     const std::int32_t height
@@ -57,7 +67,9 @@ namespace moho
     return width > 0 && height > 0 && std::int64_t{height} * (std::int64_t{width} + 1) + 1 <= 0x10000;
   }
 
-  /** Throws unless a map of `width` by `height` cells is possible and its height samples can follow. */
+  /**
+   * Throws unless a map of `width` by `height` cells is possible and its height samples can follow.
+   */
   inline void MAP_RequireSize(
     const scfa::BinaryReader& reader,
     const std::uint32_t width,

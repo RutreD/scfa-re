@@ -20,7 +20,9 @@ namespace
     bool invisible = false;
   };
 
-  /** A flat stand-in for the control tree: the walk's order is the order of `order`. */
+  /**
+   * A flat stand-in for the control tree: the walk's order is the order of `order`.
+   */
   struct Tree
   {
     std::vector<Node*> order;
@@ -68,7 +70,9 @@ namespace
       tree.order = {&a, &b, &c, &d, &e, &f};
     }
 
-    /** One frame's calls through the kept list, and through the plain walk on a copy of the same state. */
+    /**
+     * One frame's calls through the kept list, and through the plain walk on a copy of the same state.
+     */
     std::string Frame(
       moho::UiFrameListCounts* const counts = nullptr,
       const bool verify = false

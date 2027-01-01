@@ -19,8 +19,12 @@
 
 namespace scfa::remote::client
 {
-  /** Whether a unit's footprint may stand with its origin at cell (x, z). */
+  /**
+   * Whether a unit's footprint may stand with its origin at cell (x, z).
+   */
   using CellPassable = std::function<bool(std::int32_t x, std::int32_t z)>;
+
+  inline constexpr std::size_t kMostExpanded = 4000;
 
   struct SRouteRequest
   {
@@ -30,7 +34,8 @@ namespace scfa::remote::client
     float toZ = 0.0f;
     std::int32_t sizeX = 1; // the unit's footprint in cells
     std::int32_t sizeZ = 1;
-    std::size_t mostExpanded = 4000; // the search gives up past this many cells and goes to the nearest it reached
+    std::size_t mostExpanded = kMostExpanded; // it gives up past this many cells and goes to the nearest it reached
+    std::size_t* expanded = nullptr;          // gets how many cells it took
   };
 
   enum class ERouteResult : std::uint8_t
@@ -51,7 +56,15 @@ namespace scfa::remote::client
   ERouteResult
   PlanRoute(const SRouteRequest& request, const CellPassable& passable, std::vector<std::array<float, 2>>& corners);
 
-  /** A blueprint's occupy rect: its centre's offset from the unit and its half sizes, in world units. */
+  /**
+   * Whether a footprint of `sizeX` x `sizeZ` cells has the same origin cell standing at (ax, az) and at (bx, bz).
+   */
+  [[nodiscard]] bool
+  SameOriginCell(std::int32_t sizeX, std::int32_t sizeZ, float ax, float az, float bx, float bz) noexcept;
+
+  /**
+   * A blueprint's occupy rect: its centre's offset from the unit and its half sizes, in world units.
+   */
   struct SOccupyRect
   {
     float centerX = 0.0f;
@@ -60,7 +73,9 @@ namespace scfa::remote::client
     float halfZ = 0.0f;
   };
 
-  /** Cells x0 .. x1 - 1 by z0 .. z1 - 1. */
+  /**
+   * Cells x0 .. x1 - 1 by z0 .. z1 - 1.
+   */
   struct SCellRect
   {
     std::int32_t x0 = 0;
@@ -82,10 +97,30 @@ namespace scfa::remote::client
     std::vector<SCellRect>& out
   );
 
+  /**
+   * Whether any of the cells x0 .. x1 - 1 by z0 .. z1 - 1 is a structure's.
+   */
+  using CellsTaken = std::function<bool(const SCellRect& cells)>;
+
+  /**
+   * Whether a unit of `sizeX` x `sizeZ` cells going from (fromX, fromZ) by the points of `way` comes within two cells
+   * of a structure. Between buildings the server may take another gap, or the unit bumps into one.
+   */
+  [[nodiscard]] bool PassesStructures(
+    std::int32_t sizeX,
+    std::int32_t sizeZ,
+    float fromX,
+    float fromZ,
+    const std::vector<std::array<float, 2>>& way,
+    const CellsTaken& taken
+  );
+
   inline constexpr std::uint8_t kTakenTerrain = 1u; // a structure takes the cell's ground (land, seabed, sub caps)
   inline constexpr std::uint8_t kTakenWater = 2u;   // a structure takes the cell's water surface
 
-  /** The layers (kTakenTerrain, kTakenWater) a structure with these occupancy caps takes. */
+  /**
+   * The layers (kTakenTerrain, kTakenWater) a structure with these occupancy caps takes.
+   */
   [[nodiscard]] std::uint8_t TakenLayers(std::uint8_t structureCaps) noexcept;
 
   /**

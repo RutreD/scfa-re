@@ -29,10 +29,4 @@ namespace moho
      */
     ~XFileError() noexcept override;
   };
-
-#if defined(_MSC_VER) && _ITERATOR_DEBUG_LEVEL == 0
-#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT
-#else
-#endif
-#endif
 } // namespace moho

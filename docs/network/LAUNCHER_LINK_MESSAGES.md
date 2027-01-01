@@ -1324,4 +1324,4 @@ The engine dispatches these in [`CLauncherLink::PullTask`](../../src/moho/net/La
 
 ## 6. Not covered
 
-scfa-re's own additions are not in the schema, and the stock FAF client, adapter and server don't use them: `RejoinOffer` (issue #275, off unless the game starts with `/rejoinoffer`; see [SWITCHES.md](../reference/SWITCHES.md) and [LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md)) and the native-network messages (issue #274, [LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md)).
+scfa-re's own additions are not in the schema, and the stock FAF client, adapter and server don't use them: `RejoinOffer` (issue #275, off unless the game starts with `/rejoinoffer`; see [SWITCHES.md](../reference/SWITCHES.md) and [LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md)), `RejoinFailed <1 or 0> <reason>` from a game started with `/rejoin` that didn't get into the match (1: another try can't help) and the native-network messages (issue #274, [LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md)).

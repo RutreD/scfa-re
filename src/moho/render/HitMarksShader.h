@@ -2,6 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <cstdint>
+#include <string>
+
+#include "moho/render/GroundPatchShader.h"
+#include "moho/render/SnowBlocks.h"
+
 // HLSL for HitMarks, after GroundPatchShader.h's helpers: a crater with its thrown-up rim and the soot round it, laid
 // on the ground. Everything comes from the mark's place, size and seed, so it never moves.
 //
@@ -9,6 +15,10 @@
 // heightfield and its relief sinks it further, so a mesh laid on the heightfield would dip under it in places.
 // `MarkDepthCS` copies the view's depth into a buffer, `MarkVS` draws the far sides of a box round the mark (they
 // cover it once from anywhere, also with the eye inside), and `MarkPS` finds the ground at each pixel from that depth.
+// With MARK_DEPTH_DIRECT `MarkPS` reads the depth itself and `MarkGroundCS` copies only the ground's colours; with
+// MARK_OWNER_FIRST it gives up the pixels of a deeper crater before it works out any noise (ren_HitMarksLean).
+// With MARK_BLOCKS (ren_HitMarksRate) a colour may be for a block of 2x2 pixels of lying snow: it is that of the pixel
+// whose snow the block shows (SnowBlocks.h), and the block's pixels that show a unit are left out one by one.
 
 namespace moho
 {
@@ -21,7 +31,8 @@ cbuffer HitMarksConstants : register(b0)
     row_major float4x4 InverseViewProjection; // without the camera's position: world - eye = p.xyz / p.w
     float4 ViewRect; // origin and size of the view, in target pixels
     float4 Eye;      // camera position, then pixels per world unit at distance 1
-    float4 Field;    // the heightfield copy's samples across and down, world units between them
+    float4 Field;    // the heightfield copy's samples across and down, world units between them; MARK_BLOCKS: which
+                     // pixel of a block its colour is of (snowblocks::Packed)
     float4 Sun;      // towards the sun; 1 when SunOnGround is there
     float4 Late;     // 1 when units are drawn already (marks on snow), how high lying snow stands, how deep a bowl
                      // looks (0 plain), 1 when the ground's colours follow the depths
@@ -43,21 +54,46 @@ struct Mark
 };
 
 // MarkPS: MarkDepthCS's copy of the view's depth (a float's bits), row by row, and after those the ground's colour
-// per GROUND_BLOCK pixels each way (GroundBlock)
+// per GROUND_BLOCK pixels each way (GroundBlock); with MARK_DEPTH_DIRECT the colours alone
 StructuredBuffer<uint> Depth : register(t0);
 StructuredBuffer<Mark> Marks : register(t2);
 RWStructuredBuffer<uint> DepthOut : register(u0);
-Texture2D<float4> SceneColour : register(t4); // MarkDepthCS: the frame the marks are drawn into
+Texture2D<float4> SceneColour : register(t4); // MarkDepthCS, MarkGroundCS: the frame the marks are drawn into
 #ifdef __spirv__
 [[vk::binding(10, 0)]]
 #endif
-Texture2D<float> SceneDepth : register(t6); // MarkDepthCS: the bound depth target
+Texture2D<float> SceneDepth : register(t6); // MarkDepthCS, or MarkPS with MARK_DEPTH_DIRECT: the bound depth target
 
 #define MARK_REACH 2.0
 
 #define GROUND_BLOCK 8
 #define GROUND_MOST 4.0 // the brightest colour a block keeps
 
+// The ground's colour over the block of the view that begins at `corner`: 10 bits a channel of its square root.
+uint GroundKept(int2 corner, int2 size)
+{
+    float3 sum = 0.0;
+    [unroll]
+    for (int tap = 0; tap < 16; ++tap) {
+        const int2 at = min(corner + 2 * int2(tap & 3, tap >> 2) + 1, size - 1);
+        sum += SceneColour.Load(int3(int2(ViewRect.xy) + at, 0)).rgb;
+    }
+    const uint3 kept = uint3(sqrt(saturate(sum / (16.0 * GROUND_MOST))) * 1023.0 + 0.5);
+    return kept.x | (kept.y << 10) | (kept.z << 20);
+}
+
+#ifdef MARK_DEPTH_DIRECT
+// A thread per block of the view.
+[numthreads(8, 8, 1)]
+void MarkGroundCS(uint3 id : SV_DispatchThreadID)
+{
+    const uint2 size = (uint2)ViewRect.zw;
+    const uint2 blocks = (size + GROUND_BLOCK - 1) / GROUND_BLOCK;
+    if (all(id.xy < blocks)) {
+        DepthOut[id.y * blocks.x + id.x] = GroundKept(int2(id.xy) * GROUND_BLOCK, int2(size));
+    }
+}
+#else
 [numthreads(8, 8, 1)]
 void MarkDepthCS(uint3 id : SV_DispatchThreadID)
 {
@@ -65,22 +101,15 @@ void MarkDepthCS(uint3 id : SV_DispatchThreadID)
     if (any(id.xy >= size)) {
         return;
     }
-    const int2 first = int2(ViewRect.xy);
-    DepthOut[id.y * size.x + id.x] = asuint(SceneDepth.Load(int3(first + int2(id.xy), 0)));
-    // a block's first thread also takes the ground's colour over the block: 10 bits a channel of its square root
+    DepthOut[id.y * size.x + id.x] = asuint(SceneDepth.Load(int3(int2(ViewRect.xy) + int2(id.xy), 0)));
+    // a block's first thread also takes the ground's colour over the block
     if (Late.w > 0.5 && all((id.xy & (GROUND_BLOCK - 1)) == 0)) {
-        float3 sum = 0.0;
-        [unroll]
-        for (int tap = 0; tap < 16; ++tap) {
-            const int2 at = min(int2(id.xy) + 2 * int2(tap & 3, tap >> 2) + 1, int2(size) - 1);
-            sum += SceneColour.Load(int3(first + at, 0)).rgb;
-        }
-        const uint3 kept = uint3(sqrt(saturate(sum / (16.0 * GROUND_MOST))) * 1023.0 + 0.5);
+        const uint kept = GroundKept(int2(id.xy), int2(size));
         const uint2 blocks = (size + GROUND_BLOCK - 1) / GROUND_BLOCK;
-        DepthOut[size.x * size.y + (id.y / GROUND_BLOCK) * blocks.x + id.x / GROUND_BLOCK] =
-            kept.x | (kept.y << 10) | (kept.z << 20);
+        DepthOut[size.x * size.y + (id.y / GROUND_BLOCK) * blocks.x + id.x / GROUND_BLOCK] = kept;
     }
 }
+#endif
 
 float3 GroundBlock(int index)
 {
@@ -100,7 +129,11 @@ float3 GroundWas(int2 inView)
     const float2 part = at - first;
     const int2 low = clamp(first, int2(0, 0), blocks - 1);
     const int2 high = clamp(first + 1, int2(0, 0), blocks - 1);
+#ifdef MARK_DEPTH_DIRECT
+    const int base = 0;
+#else
     const int base = size.x * size.y;
+#endif
     return lerp(
         lerp(GroundBlock(base + low.y * blocks.x + low.x), GroundBlock(base + low.y * blocks.x + high.x), part.x),
         lerp(GroundBlock(base + high.y * blocks.x + low.x), GroundBlock(base + high.y * blocks.x + high.x), part.x),
@@ -117,6 +150,15 @@ float3 Burnt(float3 was, float kept, float3 hue)
     const float light = max(dot(was, float3(0.3, 0.55, 0.15)), 1e-4);
     const float keep = clamp(kept * sqrt(BURNT_MIDDLE / light), 0.55 * kept, 1.0);
     return min(light * keep * hue / max(was, 0.05 * light), 2.0);
+}
+
+// A single multiplier keeps the ground's hue. Choose one that leaves as much light as the tint would have
+// left on this patch, so giving the ground its colour back does not flatten the lit rim or the shadow inside it.
+float3 GroundHue(float3 was, float3 tint, float amount)
+{
+    const float3 light = max(was, 1e-4) * float3(0.3, 0.55, 0.15);
+    const float neutral = dot(light, tint) / (light.x + light.y + light.z);
+    return lerp(tint, neutral.xxx, amount);
 }
 
 struct MarkVertex
@@ -293,39 +335,160 @@ float DeepIn(float away, float wobble, float strength)
     return away * wobble + MARK_REACH * (1.0 - strength);
 }
 
+#define RIM_LEAST 0.81 // no rim's wobble (Wobble) is less, and none more than RIM_MOST
+#define RIM_MOST 1.19
+
 #define SEAM 0.1 // of a radius: over this much two marks that meet pass the ground from one to the other
 #define JOIN 0.6 // of a radius: a mark that lies this much shallower at a point than the deepest takes no part there
 #define JOIN_FALL 3.5 // how fast a mark's part in a common hollow falls with how much shallower it lies
 
+// Whether another mark lies deeper at a point than this one by more than the seam, whatever both rims' wobble: then this
+// one has no share of the point. `deepLeast`: how deep this mark lies there at least, `apart`: DeepIn's `away`.
+bool SurelyTheirs(float deepLeast, float apart, float strength)
+{
+    return DeepIn(apart, RIM_MOST, strength) < deepLeast - SEAM;
+}
+
+// Wide scorches share a single coat. The middle has more say than the fringe. A fading patch gives up its share.
+float ScorchWeight(float2 local, float strength)
+{
+    const float w = saturate(1.0 - dot(local, local) / (MARK_REACH * MARK_REACH));
+    const float cube = w * w * w;
+    return strength * cube * cube;
+}
+
+// The way from the eye to what the frame shows at a pixel of the target.
+float3 SeenFromEye(int2 pixel)
+{
+    const int2 inView = clamp(pixel - int2(ViewRect.xy), int2(0, 0), int2(ViewRect.zw) - 1);
+#ifdef MARK_DEPTH_DIRECT
+    const float depth = SceneDepth.Load(int3(int2(ViewRect.xy) + inView, 0));
+#else
+    const float depth = asfloat(Depth[inView.y * (int)ViewRect.z + inView.x]);
+#endif
+    const float2 screen = (float2(pixel) + 0.5 - ViewRect.xy) / ViewRect.zw;
+    const float4 seen = mul(float4(screen.x * 2.0 - 1.0, 1.0 - screen.y * 2.0, depth, 1.0), InverseViewProjection);
+    return seen.xyz / seen.w;
+}
+
+// A unit or a building keeps its own look: it stands over the ground a mark on snow lies on.
+bool StandsOver(float3 fromEye)
+{
+    const float3 at = fromEye + Eye.xyz;
+    return at.y > FieldHeightAt(at.xz, Field) + Late.y + 0.35 + 0.012 * length(fromEye);
+}
+
+#ifdef MARK_BLOCKS
+// The pixel of a block whose colour it takes: the snow's, or where that one shows a unit the first that shows none.
+int2 BlockPixel(int2 corner, out float3 fromEye)
+{
+    const int2 first = int2(ViewRect.xy);
+    const int2 last = first + int2(ViewRect.zw) - 1;
+    const uint2 own = PlaceInBlock(Field.w);
+    int2 pixel = clamp(corner + int2(own), first, last);
+    fromEye = SeenFromEye(pixel);
+    [branch]
+    if (Late.x > 0.5 && StandsOver(fromEye)) {
+        bool found = false;
+        [loop]
+        for (uint next = 1u; next < 4u && !found; ++next) {
+            pixel = clamp(corner + int2(own ^ uint2(next & 1u, next >> 1u)), first, last);
+            fromEye = SeenFromEye(pixel);
+            found = !StandsOver(fromEye);
+        }
+        if (!found) {
+            discard;
+        }
+    }
+    return pixel;
+}
+
+// The pixels of the block that show no unit, as SV_Coverage has them; `known` is one of them.
+uint BlockCovers(int2 corner, int2 known)
+{
+    uint covers = 15u;
+    [branch]
+    if (Late.x > 0.5) {
+        [loop]
+        for (uint each = 0u; each < 4u; ++each) {
+            const uint2 place = uint2(each & 1u, each >> 1u);
+            const int2 at = corner + int2(place);
+            if (any(at != known) && StandsOver(SeenFromEye(at))) {
+                covers &= ~CoverOfBlock(place);
+            }
+        }
+    }
+    return covers;
+}
+#endif
+
 // Half of what the lit ground under the mark is multiplied with (GpuBlend::MultiplyDouble).
+#ifdef MARK_BLOCKS
+float4 MarkPS(MarkVertex input, out uint covers : SV_Coverage) : SV_Target
+{
+    covers = 15u;
+    const bool block = OfABlock(input.position);
+    const int2 corner = int2(input.position.xy) - 1; // of a block: its upper left pixel
+    int2 pixel = int2(input.position.xy);
+    float3 fromEye;
+    [branch]
+    if (block) {
+        pixel = BlockPixel(corner, fromEye);
+    } else {
+        fromEye = SeenFromEye(pixel);
+    }
+#else
 float4 MarkPS(MarkVertex input) : SV_Target
 {
     const int2 pixel = int2(input.position.xy);
+    const float3 fromEye = SeenFromEye(pixel);
+#endif
     const int2 inView = clamp(pixel - int2(ViewRect.xy), int2(0, 0), int2(ViewRect.zw) - 1);
-    const float depth = asfloat(Depth[inView.y * (int)ViewRect.z + inView.x]);
-    const float2 screen = (float2(pixel) + 0.5 - ViewRect.xy) / ViewRect.zw;
-    const float4 seen = mul(float4(screen.x * 2.0 - 1.0, 1.0 - screen.y * 2.0, depth, 1.0), InverseViewProjection);
-    const float3 fromEye = seen.xyz / seen.w;
     const float3 ground = fromEye + Eye.xyz;
     const float radius = input.place.z;
     const float2 plain = (ground.xz - input.place.xy) / radius;
     const float reached = length(plain);
     clip(MARK_REACH - reached);
     const float far = length(fromEye);
-    // a unit or a building keeps its own look: it stands over the ground the mark lies on
-    if (Late.x > 0.5 && ground.y > FieldHeightAt(ground.xz, Field) + Late.y + 0.35 + 0.012 * far) {
+#ifdef MARK_BLOCKS
+    if (!block && Late.x > 0.5 && StandsOver(fromEye)) {
         discard;
     }
+#else
+    if (Late.x > 0.5 && StandsOver(fromEye)) {
+        discard;
+    }
+#endif
     const float pit = input.mark.x;
     const float seed = input.mark.w;
     const float pixels = Eye.w / max(far, 0.001);
     const float2 heading = plain / max(reached, 0.05);
+    const uint listed = min((uint)input.listed.x, 12u);
 
     // Burnt ground with no crater (a nuke's, a commander's: their crater is a mark of its own in its middle): soot
     // and ash on the ground as it lies, blackest in the middle where the blast stood. It covers much of a close
     // view, so it takes none of a crater's work.
     [branch]
     if (pit <= 0.0) {
+        float share = 1.0;
+        if (listed > 0u) {
+            const float own = ScorchWeight(plain, input.mark.z);
+            float total = own;
+            const Mark neighbours = Marks[(uint)input.place.w];
+            [loop]
+            for (uint place = 0u; place < listed; ++place) {
+                const Mark other = Marks[Listed(neighbours, place)];
+                total += ScorchWeight((ground.xz - other.at) / other.radius, other.strength);
+            }
+            share = own / max(total, 1e-7);
+            clip(share - 0.004);
+        }
+#ifdef MARK_BLOCKS
+        [branch]
+        if (block) {
+            covers = BlockCovers(corner, pixel);
+        }
+#endif
         const float2 lying = plain * radius;
         const float4 grain = Earth(lying, 1.0, pixels, seed * 83.0, 4);
         const float2 burnt = Soot(lying, reached, heading, input.mark.y, seed, grain, min(1.0, 2.5 / radius));
@@ -339,11 +502,42 @@ float4 MarkPS(MarkVertex input) : SV_Target
             (0.92 + 0.2 * rays) * (1.0 - 0.2 * smoothstep(0.9, 0.0, reached));
         float3 ash = light * float3(1.22, 1.14, 1.06);
         if (Late.w > 0.5) {
-            ash = Burnt(GroundWas(inView), light, float3(1.07, 1.0, 0.9));
+            // Keep some of the original contrast across a slope. Only the wide soot is limited here: it must not
+            // amplify a weak channel (blue on grass). The crater still throws lighter earth over its rim.
+            const float3 was = GroundWas(inView);
+            ash = lerp(light.xxx, min(Burnt(was, light, float3(1.07, 1.0, 0.9)), 1.0), 0.7);
+            ash = GroundHue(was, ash, 0.65 * smoothstep(0.35, 1.5, reached));
         }
-        const float within = smoothstep(MARK_REACH, MARK_REACH - 0.4, reached);
-        return float4(0.5 * lerp(1.0, lerp(1.0, ash, 0.9 * burnt.x), within * input.mark.z), 1.0);
+        // Like the support commander's scorch, leave gaps in a broad feathered edge while the crater keeps its relief.
+        const float fringe = reached + (stretches - 0.5) * 0.7 + 0.18 * grain.x;
+        const float cover = smoothstep(1.9, 0.35, fringe) * burnt.x;
+        // The draws multiply. Two equal shares must each contribute the square root of the colour factor.
+        const float3 coat = lerp(1.0, ash, cover * input.mark.z);
+        return float4(0.5 * pow(max(coat, 1e-3), share), 1.0);
     }
+
+#ifdef MARK_OWNER_FIRST
+    // Most pixels another crater owns are far inside it: the distances alone tell, without any rim's noise.
+    const Mark neighbours = Marks[(uint)input.place.w];
+    const float deepLeast = DeepIn(reached, RIM_LEAST, input.mark.z);
+    bool theirs = false;
+    [loop]
+    for (uint first = 0u; first < listed && !theirs; ++first) {
+        const Mark other = Marks[Listed(neighbours, first)];
+        theirs = SurelyTheirs(deepLeast, length((ground.xz - other.at) / other.radius), other.strength);
+    }
+    [branch]
+    if (theirs) {
+        discard;
+        return 0.0;
+    }
+#endif
+#ifdef MARK_BLOCKS
+    [branch]
+    if (block) {
+        covers = BlockCovers(corner, pixel);
+    }
+#endif
 
     const float wobble = Wobble(heading, radius, seed, pixels);
 
@@ -355,10 +549,13 @@ float4 MarkPS(MarkVertex input) : SV_Target
     float parts = 1.0;
     float2 theirWays = 0.0;
     const float deep = DeepIn(reached, wobble, input.mark.z);
-    const uint listed = min((uint)input.listed.x, 12u);
     [loop]
     for (uint place = 0u; place < listed; ++place) {
+#ifdef MARK_OWNER_FIRST
+        const Mark other = Marks[Listed(neighbours, place)];
+#else
         const Mark other = Marks[Listed(Marks[(uint)input.place.w], place)];
+#endif
         const float2 from = (ground.xz - other.at) / other.radius;
         const float apart = length(from);
         // the rim wobbles between 0.81 and 1.19 of the radius
@@ -480,8 +677,9 @@ float4 MarkPS(MarkVertex input) : SV_Target
     float3 burntGround = float3(0.74, 0.6, 0.5);
     float3 sooted = sootLight * float3(1.22, 1.14, 1.06);
     float3 earthen = float3(1.22, 1.06, 0.9);
+    float3 was = 1.0;
     if (Late.w > 0.5) {
-        const float3 was = GroundWas(inView);
+        was = GroundWas(inView);
         burntGround = Burnt(was, 0.66, float3(1.26, 0.95, 0.6));
         sooted = Burnt(was, sootLight, float3(1.07, 1.0, 0.9));
         // dug-up earth is brown whatever grew on it, and a little lighter than the ground it lies on
@@ -501,10 +699,56 @@ float4 MarkPS(MarkVertex input) : SV_Target
         // dug out of burnt ground, the bowl shows the earth under the soot: lighter than the ground round it
         lerp(1.0, 1.5, input.listed.y * smoothstep(1.2, 0.5, bent));
     // where two marks meet each does its part of the seam
-    const float3 factor = pow(max(whole, 1e-3), mine);
+    float3 factor = pow(max(whole, 1e-3), mine);
+    // Where both coats meet, the thrown soil picks up the local colour towards the rim.
+    if (input.listed.y > 0.0 && Late.w > 0.5) {
+        factor = GroundHue(was, factor, 0.78 * input.listed.y * smoothstep(0.5, 1.2, bent));
+    }
 
     const float edge = smoothstep(MARK_REACH, MARK_REACH - 0.4, reached);
     return float4(0.5 * lerp(1.0, factor, edge * input.mark.z), 1.0);
 }
 )hlsl";
+
+  /**
+   * Added in our engine implementation (`ren_HitMarksLean`, `ren_HitMarksRate`): the ways the shaders are built.
+   */
+  enum class HitMarkShaders : std::uint8_t
+  {
+    Plain,          // as without the switch
+    OwnerFirst,     // another crater's pixels are given up before any noise
+    DepthInTheDraw, // that, and MarkPS reads the depth target the draw has bound: MarkGroundCS in place of MarkDepthCS
+    InBlocks,       // that, and a colour may be for a block of 2x2 pixels of lying snow
+  };
+
+  /**
+   * The whole HLSL of one of them.
+   */
+  [[nodiscard]] inline std::string HitMarksSource(
+    const HitMarkShaders shaders
+  )
+  {
+    std::string source;
+    if (shaders != HitMarkShaders::Plain) {
+      source += "#define MARK_OWNER_FIRST 1\n";
+    }
+    if (shaders == HitMarkShaders::DepthInTheDraw || shaders == HitMarkShaders::InBlocks) {
+      source += "#define MARK_DEPTH_DIRECT 1\n";
+    }
+    if (shaders == HitMarkShaders::InBlocks) {
+      source += "#define MARK_BLOCKS 1\n";
+    }
+    return source + SCFA_SNOW_BLOCKS_HLSL + kGroundPatchShaderSource + kHitMarksShaderSource;
+  }
+
+  /**
+   * The compute entry that fills the buffer `MarkPS` reads: per pixel of the view, or per block of 8x8 pixels.
+   */
+  [[nodiscard]] inline const char* HitMarksFillEntry(
+    const HitMarkShaders shaders
+  )
+  {
+    return shaders == HitMarkShaders::DepthInTheDraw || shaders == HitMarkShaders::InBlocks ? "MarkGroundCS"
+                                                                                            : "MarkDepthCS";
+  }
 } // namespace moho

@@ -16,6 +16,15 @@ namespace scfa::gal
 
 namespace moho
 {
+  /**
+   * Added in our engine implementation: what each particle is drawn as.
+   */
+  enum class ParticleMesh : std::uint8_t
+  {
+    Square,
+    Polygon, // of eight corners, which the vertex shader places (`ren_ParticleTrim`, ParticleTrim.h)
+  };
+
   class ParticleBuffer
   {
   public:
@@ -51,6 +60,11 @@ namespace moho
     [[nodiscard]] int Size() const;
 
     /**
+     * Another buffer of the same capacity. Only the immutable quad geometry and format are shared.
+     */
+    [[nodiscard]] std::unique_ptr<ParticleBuffer> MakeSibling() const;
+
+    /**
      * Ensures particle GPU resources exist, then returns the memory of `count` instances from the start: a new fill.
      */
     [[nodiscard]] Instanced* Lock(int count);
@@ -74,7 +88,12 @@ namespace moho
      * Added in our engine implementation (`ren_ParticleBatch`): `Render`, but with the instance data read from
      * `instances` (the same layout) instead of this buffer's own.
      */
-    void RenderInstances(const std::shared_ptr<scfa::gal::VertexBuffer>& instances, int count, int startIndex);
+    void RenderInstances(
+      const std::shared_ptr<scfa::gal::VertexBuffer>& instances,
+      int count,
+      int startIndex,
+      ParticleMesh mesh = ParticleMesh::Square
+    );
 
     /**
      * Added in our engine implementation: the instances as written, `Size()` of them, or nullptr before the first lock.
@@ -98,8 +117,10 @@ namespace moho
      */
     [[nodiscard]] bool SendToCard(int end);
 
-    // Added in our engine implementation: every lock writes here, once per particle. The card's own buffer takes the
-    // instances only for a draw of this buffer alone; a gathered draw copies them from here.
+    /**
+     * Added in our engine implementation: every lock writes here, once per particle. The card's own buffer takes the
+     * instances only for a draw of this buffer alone; a gathered draw copies them from here.
+     */
     std::unique_ptr<Instanced[]> mInstances;
     int mOnCard = 0; // how many leading instances the card's buffer holds
 
@@ -109,7 +130,9 @@ namespace moho
     [[nodiscard]] bool Initialize();
   };
 
-  /** Added in our engine implementation: the gal vertex format of `ParticleVertices`. */
+  /**
+   * Added in our engine implementation: the gal vertex format of `ParticleVertices`.
+   */
   inline constexpr std::uint32_t kParticleVerticesFormat = 25U;
 
   /**
@@ -127,7 +150,9 @@ namespace moho
     static constexpr std::uint32_t kReach = 168U;            // bytes that a vertex reads from its own place on
     static constexpr std::uint32_t kLead = kReach - kRecord; // bytes before the first record: the first vertex's reach
 
-    /** The vertices, in strides, of a buffer for `particles`: the last one reads past the last record. */
+    /**
+     * The vertices, in strides, of a buffer for `particles`: the last one reads past the last record.
+     */
     [[nodiscard]] static constexpr std::uint32_t VertexCount(
       const std::uint32_t particles
     ) noexcept
@@ -135,7 +160,9 @@ namespace moho
       return particles * 4U + (kReach - kStride) / kStride;
     }
 
-    /** Draws `count` particles from `first` on. False without the quads. */
+    /**
+     * Draws `count` particles from `first` on. False without the quads.
+     */
     [[nodiscard]] bool
     Render(const std::shared_ptr<scfa::gal::VertexBuffer>& particles, std::uint32_t first, std::uint32_t count);
 
@@ -145,4 +172,9 @@ namespace moho
     std::shared_ptr<scfa::gal::VertexFormat> mVertexFormat;
     std::shared_ptr<scfa::gal::IndexBuffer> mIndices; // last to be made: there when both are
   };
+
+  /**
+   * Added in our engine implementation: lets go of the polygon's mesh, which all particle buffers share.
+   */
+  void ReleaseParticlePolygon();
 } // namespace moho

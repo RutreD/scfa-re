@@ -33,7 +33,9 @@
 
 namespace scfa_core_tests
 {
-  /** A reflected value type with a member payload: an int, a float and a string. */
+  /**
+   * A reflected value type with a member payload: an int, a float and a string.
+   */
   struct ArchivePoint
   {
     int x = 0;
@@ -41,7 +43,9 @@ namespace scfa_core_tests
     fa::string name;
   };
 
-  /** A reflected type built by its construct hook from a key, like CSndParams: no member payload. */
+  /**
+   * A reflected type built by its construct hook from a key, like CSndParams: no member payload.
+   */
   struct ArchiveKeyed
   {
     int key = 0;
@@ -183,7 +187,9 @@ namespace
   ArchivePointTypeInfo gArchivePointTypeInfo;
   ArchiveKeyedTypeInfo gArchiveKeyedTypeInfo;
 
-  /** Expected archive bytes, built by hand from the documented format. */
+  /**
+   * Expected archive bytes, built by hand from the documented format.
+   */
   class Bytes
   {
   public:
@@ -291,7 +297,9 @@ namespace
     std::string mBytes;
   };
 
-  /** A type that is only a name, for the number an archive gives it. */
+  /**
+   * A type that is only a name, for the number an archive gives it.
+   */
   class NamedTypeInfo final : public scfa::RType
   {
   public:
@@ -328,7 +336,9 @@ namespace
       gPointsDeleted = 0;
     }
 
-    /** Runs `body` on a fresh write archive, closes it and returns the bytes it produced. */
+    /**
+     * Runs `body` on a fresh write archive, closes it and returns the bytes it produced.
+     */
     std::string Write(
       const std::function<void(scfa::WriteArchive&)>& body,
       const WriterKind kind = WriterKind::Binary
@@ -349,7 +359,9 @@ namespace
       return kind == WriterKind::FastSink ? sink.mBytes : scfa_core_tests::ReadWholeFile(path);
     }
 
-    /** Runs `body` on a read archive over `bytes`. */
+    /**
+     * Runs `body` on a read archive over `bytes`.
+     */
     void Read(
       const std::string& bytes,
       const std::function<void(scfa::ReadArchive&)>& body
@@ -437,7 +449,9 @@ namespace
     EXPECT_EQ(Write(&WritePrimitives, WriterKind::FastSink), ExpectedPrimitives());
   }
 
-  // A list's length is the file's word: more items than it has bytes left are refused before memory is taken for them.
+  /**
+   * A list's length is the file's word: more items than it has bytes left are refused before memory is taken for them.
+   */
   TEST_F(
     ScfaBinaryArchive,
     AListLongerThanTheFileIsRefused
@@ -637,8 +651,10 @@ namespace
     EXPECT_EQ(bytes, once + once);
   }
 
-  // The archive keeps the numbers of the types it met last in fewer places than there are types here: each keeps its
-  // own number, whichever came before it.
+  /**
+   * The archive keeps the numbers of the types it met last in fewer places than there are types here: each keeps its
+   * own number, whichever came before it.
+   */
   TEST_F(
     ScfaBinaryArchive,
     EveryTypeKeepsItsNumber
@@ -1012,6 +1028,39 @@ namespace
 
   TEST(
     ScfaTextArchive,
+    NumbersThatEachLibraryReadsInItsOwnWay
+  )
+  {
+    ReadText("5000000000 7", [](scfa::ReadArchive& archive) {
+      long value = 0;
+      archive.ReadLong(&value);
+      EXPECT_EQ(value, (std::numeric_limits<std::int32_t>::max)()); // a long has 32 bits here (issue #1087)
+    });
+    ReadText("5000000000", [](scfa::ReadArchive& archive) {
+      unsigned long value = 0;
+      archive.ReadULong(&value);
+      EXPECT_EQ(value, (std::numeric_limits<std::uint32_t>::max)());
+    });
+    ReadText("1.#INF inf -inf nothing 2.5", [](scfa::ReadArchive& archive) {
+      const float infinity = std::numeric_limits<float>::infinity();
+      for (const float right : {infinity, infinity, -infinity, 0.0f, 2.5f, 2.5f}) { // the last: the archive has ended
+        static float value = 0.0f;
+        archive.ReadFloat(&value);
+        EXPECT_EQ(value, right);
+      }
+    });
+    EXPECT_EQ(
+      WriteText([](scfa::WriteArchive& archive) {
+      archive.WriteFloat(-std::numeric_limits<float>::infinity());
+      archive.WriteFloat(1234567.0f);
+      archive.WriteFloat(-0.0f);
+    }),
+      "-inf 1.23457e+06 -0 "
+    );
+  }
+
+  TEST(
+    ScfaTextArchive,
     StringsAreQuotedAndEscaped
   )
   {
@@ -1227,7 +1276,9 @@ namespace
     EXPECT_EQ(less(scfa::RRef{high, intType}, scfa::RRef{low, floatType}), intFirst);
     EXPECT_EQ(less(scfa::RRef{low, floatType}, scfa::RRef{high, intType}), !intFirst);
   }
-  // At the end of the text nothing is read, and the old value stays as it is, a NaN with its sign too.
+  /**
+   * At the end of the text nothing is read, and the old value stays as it is, a NaN with its sign too.
+   */
   TEST(
     ScfaTextArchive,
     AFloatThatIsNotThereLeavesTheOldOne

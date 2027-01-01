@@ -38,39 +38,63 @@
 #include <sys/socket.h>
 #endif
 
+/**
+ * GUARDED(platform): a socket sends, receives and tells that it can.
+ * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/network.md#sockets
+ * - **Differs:** Windows has Winsock with numbers of its own for errors, elsewhere there are the sockets of BSD.
+ * - **Right:** the numbers and the order of events of Winsock.
+ * - **Use:** platform::net.
+ * - **Never:** a socket of the system in the code of the engine.
+ * - **Test:** PlatformNet.UdpReadEventSignalsWhenADatagramArrives,
+ * PlatformNet.UdpWriteEventSignalsOnceUntilASendWouldBlock
+ */
 namespace platform::net
 {
 #if SCFA_PLATFORM_WINDOWS
-  /// A socket: Winsock's SOCKET.
+  /**
+   * A socket: Winsock's SOCKET.
+   */
   using Socket = SOCKET;
   inline constexpr Socket kInvalidSocket = INVALID_SOCKET;
 #else
-  /// A socket: a file descriptor.
+  /**
+   * A socket: a file descriptor.
+   */
   using Socket = int;
   inline constexpr Socket kInvalidSocket = -1;
 #endif
 
-  /// What a failed call returns (Winsock's SOCKET_ERROR).
+  /**
+   * What a failed call returns (Winsock's SOCKET_ERROR).
+   */
   inline constexpr int kSocketError = -1;
 
-  /// A socket event: a Win32 event HANDLE (see the file comment).
+  /**
+   * A socket event: a Win32 event HANDLE (see the file comment).
+   */
   using EventHandle = void*;
 
-  /// The conditions a socket event waits for: Winsock's FD_* bits, with their values.
+  /**
+   * The conditions a socket event waits for: Winsock's FD_* bits, with their values.
+   */
   inline constexpr long kEventRead = 0x01;
   inline constexpr long kEventWrite = 0x02;
   inline constexpr long kEventAccept = 0x08;
   inline constexpr long kEventConnect = 0x10;
   inline constexpr long kEventClose = 0x20;
 
-  /// Shutdown directions (Winsock's SD_RECEIVE and SD_SEND).
+  /**
+   * Shutdown directions (Winsock's SD_RECEIVE and SD_SEND).
+   */
   enum class ShutdownHow
   {
     kReceive,
     kSend,
   };
 
-  /// What PollConnect saw on a socket whose non-blocking connect is under way.
+  /**
+   * What PollConnect saw on a socket whose non-blocking connect is under way.
+   */
   enum class ConnectPoll
   {
     kPending,   ///< select() reported nothing (or no socket at all).
@@ -140,40 +164,101 @@ namespace platform::net
     inline constexpr int kNoData = 11004;                 // WSANO_DATA
   } // namespace error
 
-  /// Starts the socket library: WSAStartup(MAKEWORD(1, 1)) on Windows. 0 on success.
+  /**
+   * Starts the socket library: WSAStartup(MAKEWORD(1, 1)) on Windows. 0 on success.
+   */
   [[nodiscard]] int Startup() noexcept;
 
-  /// The calling thread's last socket error (WSAGetLastError), in Winsock's numbers.
+  /**
+   * The calling thread's last socket error (WSAGetLastError), in Winsock's numbers.
+   */
   [[nodiscard]] int LastError() noexcept;
 
   [[nodiscard]] Socket OpenSocket(int family, int type, int protocol) noexcept;
-  /// Closes `socket`; on POSIX this also ends its socket-event registration.
+  /**
+   * Closes `socket`; on POSIX this also ends its socket-event registration.
+   */
   int CloseSocket(Socket socket) noexcept;
-  /// Makes `socket` non-blocking: ioctlsocket(FIONBIO, 1) on Windows.
+
+  /**
+   * Holds an open socket until an object has taken it over, and closes it when none did.
+   */
+  class SocketOwner
+  {
+  public:
+    explicit SocketOwner(
+      const Socket socket
+    ) noexcept
+      : mSocket(socket)
+    {}
+    SocketOwner(const SocketOwner&) = delete;
+    SocketOwner& operator=(const SocketOwner&) = delete;
+    ~SocketOwner()
+    {
+      if (mSocket != kInvalidSocket) {
+        CloseSocket(mSocket);
+      }
+    }
+
+    /**
+     * @brief Makes the object that takes the socket over, from the socket and what else its constructor needs.
+     *
+     * @return The object. When the system gives no memory for it, MemoryRefused leaves the function and the socket is
+     * closed.
+     */
+    template <class Taker, class... Before>
+    [[nodiscard]] Taker* GiveTo(
+      Before&&... before
+    )
+    {
+      auto* const taker = new Taker(static_cast<Before&&>(before)..., mSocket);
+      mSocket = kInvalidSocket;
+      return taker;
+    }
+
+  private:
+    Socket mSocket;
+  };
+
+  /**
+   * Makes `socket` non-blocking: ioctlsocket(FIONBIO, 1) on Windows.
+   */
   int SetNonBlocking(Socket socket) noexcept;
   int SetOption(Socket socket, int level, int name, const void* value, int length) noexcept;
   int Bind(Socket socket, const sockaddr_in& address) noexcept;
   int Listen(Socket socket, int backlog) noexcept;
-  /// A non-blocking connect that is under way fails with error::kWouldBlock, as in Winsock.
+  /**
+   * A non-blocking connect that is under way fails with error::kWouldBlock, as in Winsock.
+   */
   int Connect(Socket socket, const sockaddr_in& address) noexcept;
-  /// `address` may be null. The new socket inherits the listener's non-blocking mode and its
-  /// socket-event selection, as in Winsock.
+  /**
+   * `address` may be null. The new socket inherits the listener's non-blocking mode and its
+   * socket-event selection, as in Winsock.
+   */
   [[nodiscard]] Socket Accept(Socket listener, sockaddr_in* address) noexcept;
   int Send(Socket socket, const char* data, int length) noexcept;
   int Recv(Socket socket, char* buffer, int length) noexcept;
   int SendTo(Socket socket, const char* data, int length, const sockaddr_in& to) noexcept;
   int RecvFrom(Socket socket, char* buffer, int length, sockaddr_in* from) noexcept;
   int Shutdown(Socket socket, ShutdownHow how) noexcept;
-  /// getsockname / getpeername into an IPv4 address.
+  /**
+   * getsockname / getpeername into an IPv4 address.
+   */
   int GetLocalAddress(Socket socket, sockaddr_in* address) noexcept;
   int GetPeerAddress(Socket socket, sockaddr_in* address) noexcept;
 
-  /// select() on `socket` for readability with a zero timeout: select's result.
+  /**
+   * select() on `socket` for readability with a zero timeout: select's result.
+   */
   [[nodiscard]] int PollReadable(Socket socket) noexcept;
-  /// select() on `socket` for writability and exceptions with a zero timeout.
+  /**
+   * select() on `socket` for writability and exceptions with a zero timeout.
+   */
   [[nodiscard]] ConnectPoll PollConnect(Socket socket) noexcept;
 
-  /// A manual-reset, non-signalled socket event (WSACreateEvent); null on failure.
+  /**
+   * A manual-reset, non-signalled socket event (WSACreateEvent); null on failure.
+   */
   [[nodiscard]] EventHandle CreateSocketEvent() noexcept;
   bool CloseSocketEvent(EventHandle event) noexcept;
   bool SignalSocketEvent(EventHandle event) noexcept;
@@ -183,7 +268,9 @@ namespace platform::net
    * socket non-blocking. The same event may serve many sockets.
    */
   int SelectSocketEvents(Socket socket, EventHandle event, long interest) noexcept;
-  /// Waits for `event` (WSAWaitForMultipleEvents with one event, alertable); 0xFFFFFFFF waits
-  /// without a timeout.
+  /**
+   * Waits for `event` (WSAWaitForMultipleEvents with one event, alertable); 0xFFFFFFFF waits
+   * without a timeout.
+   */
   void WaitSocketEvent(EventHandle event, std::uint32_t timeoutMs) noexcept;
 } // namespace platform::net

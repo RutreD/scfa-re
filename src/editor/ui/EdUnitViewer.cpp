@@ -61,7 +61,9 @@ namespace scfa::editor
       return unit != nullptr && rules != nullptr ? rules->GetMeshBlueprint(unit->Display.MeshBlueprint) : nullptr;
     }
 
-    /** Copies a sheet's pixels (32-bit), false when it can't be locked. */
+    /**
+     * Copies a sheet's pixels (32-bit), false when it can't be locked.
+     */
     bool ReadSheet(
       moho::CD3DDynamicTextureSheet& sheet,
       const int side,

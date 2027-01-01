@@ -101,15 +101,19 @@ namespace scfa::gal::vulkan
 
 namespace scfa::gal::vulkan
 {
-  // The window's surface is the activity's (SDL's ANativeWindow, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER). It goes
-  // when the activity goes to the back and another comes when it is in front again, and the same one can change its
-  // size. DeviceVulkan::TestCooperativeLevel lets go of a surface that is no longer current and takes the next once
-  // there is one; in between, Android's swap chain answers VK_ERROR_SURFACE_LOST_KHR and draws nothing. The surface
-  // taken keeps a reference of this file's, so that its size can be read while the activity changes it: SDL lets go
-  // of its own when the activity's surface goes.
+  /**
+   * The window's surface is the activity's (SDL's ANativeWindow, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER). It goes
+   * when the activity goes to the back and another comes when it is in front again, and the same one can change its
+   * size. DeviceVulkan::TestCooperativeLevel lets go of a surface that is no longer current and takes the next once
+   * there is one; in between, Android's swap chain answers VK_ERROR_SURFACE_LOST_KHR and draws nothing. The surface
+   * taken keeps a reference of this file's, so that its size can be read while the activity changes it: SDL lets go
+   * of its own when the activity's surface goes.
+   */
   namespace
   {
-    /// The surface a VkSurfaceKHR was made from, and its size then.
+    /**
+     * The surface a VkSurfaceKHR was made from, and its size then.
+     */
     struct TakenSurface
     {
       SDL_Window* window = nullptr;
@@ -121,7 +125,9 @@ namespace scfa::gal::vulkan
     std::mutex gTakenLock;
     TakenSurface gTaken; // under gTakenLock
 
-    /// The activity's surface `window` is on now, or null while the activity has none.
+    /**
+     * The activity's surface `window` is on now, or null while the activity has none.
+     */
     [[nodiscard]] ANativeWindow* SurfaceOf(
       SDL_Window* const window
     ) noexcept
@@ -214,13 +220,17 @@ namespace scfa::gal::vulkan
 #else
 namespace scfa::gal::vulkan
 {
-  // A desktop window's surface stays while the program runs: nothing to wait for or to let go of, unless the
-  // diagnostic below lets it go.
+  /**
+   * A desktop window's surface stays while the program runs: nothing to wait for or to let go of, unless the
+   * diagnostic below lets it go.
+   */
   namespace
   {
     using Clock = std::chrono::steady_clock;
 
-    /** Diagnostics: SCFA_GAL_SURFACE_LOSS=<seconds> lets each surface go after that many seconds. */
+    /**
+     * Diagnostics: SCFA_GAL_SURFACE_LOSS=<seconds> lets each surface go after that many seconds.
+     */
     [[nodiscard]] Clock::duration SurfaceLifetime() noexcept
     {
       static const Clock::duration lifetime = [] {
@@ -232,7 +242,9 @@ namespace scfa::gal::vulkan
     }
 
     constexpr std::chrono::seconds kSurfaceGap{1};
-    // Only the device's thread makes and destroys surfaces (DeviceVulkan, under its lock).
+    /**
+     * Only the device's thread makes and destroys surfaces (DeviceVulkan, under its lock).
+     */
     Clock::time_point gSurfaceMade{};
     Clock::time_point gSurfaceDestroyed{};
 

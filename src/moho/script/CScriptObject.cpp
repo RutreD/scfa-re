@@ -27,6 +27,7 @@
 #include "moho/sim/SimThreadRole.h"
 #include "moho/entity/Prop.h"
 #include "moho/unit/core/Unit.h"
+#include "moho/unit/UnitTickStamps.h"
 #include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
@@ -99,7 +100,9 @@ namespace
     return static_cast<bool>(value);
   }
 
-  /** A weak link that no longer resolves becomes Lua `nil` -- never an unbound `LuaObject`. */
+  /**
+   * A weak link that no longer resolves becomes Lua `nil` -- never an unbound `LuaObject`.
+   */
   [[nodiscard]] LuaPlus::LuaObject MakeNilLuaObject(
     const LuaPlus::LuaObject& stateOwner
   )
@@ -154,29 +157,6 @@ namespace
     return scriptObject->mLuaObj;
   }
 
-  // Restore the entry top after normal return or the VM's supported exception unwind.
-  // Use the raw state: a running coroutine need not own a LuaState wrapper.
-  struct CallbackLuaStackScope
-  {
-    explicit CallbackLuaStackScope(
-      lua_State* const stateIn
-    )
-      : state(stateIn)
-      , top(lua_gettop(stateIn))
-    {}
-
-    ~CallbackLuaStackScope()
-    {
-      lua_settop(state, top);
-    }
-
-    CallbackLuaStackScope(const CallbackLuaStackScope&) = delete;
-    CallbackLuaStackScope& operator=(const CallbackLuaStackScope&) = delete;
-
-    lua_State* state;
-    int top;
-  };
-
   struct WeakEntityUnlinkScope
   {
     explicit WeakEntityUnlinkScope(
@@ -208,7 +188,7 @@ namespace
     WeakEntityUnlinkScope unlinkScope(weakSource);
 
     lua_State* const activeState = function.GetActiveCState();
-    const CallbackLuaStackScope stackScope(activeState);
+    const LuaPlus::LuaStackTopGuard restoreTop(activeState);
 
     function.PushStack(activeState);
     selfObject.PushStack(activeState);
@@ -248,7 +228,7 @@ namespace
     WeakEntityUnlinkScope unlinkScope(weakSource);
 
     lua_State* const activeState = function.GetActiveCState();
-    const CallbackLuaStackScope stackScope(activeState);
+    const LuaPlus::LuaStackTopGuard restoreTop(activeState);
 
     function.PushStack(activeState);
     selfObject.PushStack(activeState);
@@ -496,6 +476,8 @@ void CScriptObject::CreateLuaObject(
 
   lua_State* lstate = state->GetCState();
   const int stackTop = lua_gettop(lstate);
+  // Added in our engine implementation: the class's own script can delete this object, as one that ends an order does.
+  const WeakPtr<CScriptObject> weakGuard(this);
 
   // Fixed in our engine implementation (#533): running out of Lua memory here is fatal. Every
   // VM shares one heap, so nothing else could continue either. The base description, because
@@ -547,6 +529,9 @@ void CScriptObject::CreateLuaObject(
 
       created = LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, -1));
       lua_settop(lstate, stackTop);
+      if (weakGuard.GetObjectPtr() == nullptr) {
+        return;
+      }
     }
 
     SetLuaObject(created);
@@ -599,7 +584,9 @@ void CScriptObject::LogScriptWarning(
   }
 }
 
-/** See the declaration. */
+/**
+ * See the declaration.
+ */
 bool CScriptObject::RunScriptBool(
   const char* const name,
   const LuaPlus::LuaObject& arg
@@ -731,7 +718,7 @@ int CScriptObject::TaskTick()
   LuaPlus::LuaObject taskTickCallback;
   FindScript(&taskTickCallback, "TaskTick");
   if (!taskTickCallback) {
-    return 0;
+    return -1; // the task ends: 0 would run it again at once, without end
   }
 
   LuaPlus::LuaFunction<int> taskTick{taskTickCallback};
@@ -1473,7 +1460,7 @@ namespace
   )
   {
     lua_State* const state = fn.GetActiveCState();
-    const int restoreTop = lua_gettop(state);
+    const LuaPlus::LuaStackTopGuard restoreTop(state);
 
     fn.PushStack(state);
     self.PushStack(state);
@@ -1485,7 +1472,6 @@ namespace
     }
 
     lua_call(state, 3, 1);
-    lua_settop(state, restoreTop);
   }
 } // namespace
 
@@ -2456,6 +2442,21 @@ namespace moho
   const LuaFastEnumNamesLink gLuaFastEnumNamesLink;
 } // namespace moho
 
+namespace
+{
+  /**
+   * Every engine call from a script gets its units, props, weapons, navigators and attackers here, so one call covers
+   * them (sim_UnitTicksAhead). What has a lookup of its own (economy events, categories, sounds) changes no such tick.
+   */
+  [[nodiscard]] moho::CScriptObject** HandedToScript(
+    moho::CScriptObject** const slot
+  ) noexcept
+  {
+    moho::UNIT_NoteScriptObject(slot);
+    return slot;
+  }
+} // namespace
+
 moho::CScriptObject** moho::SCR_ScriptObjectSlot(
   const LuaPlus::LuaObject& object
 )
@@ -2483,7 +2484,7 @@ moho::CScriptObject** moho::SCR_ScriptObjectSlot(
         return nullptr;
       }
       const scfa::RRef upcast = scfa::REF_UpcastPtr(userDataRef, CScriptObject::GetPointerType());
-      return static_cast<CScriptObject**>(upcast.mObj);
+      return HandedToScript(static_cast<CScriptObject**>(upcast.mObj));
     }
     if (payloadValue->tt != LUA_TLIGHTUSERDATA && payloadValue->tt != LUA_TUSERDATA) {
       return nullptr;
@@ -2505,5 +2506,5 @@ moho::CScriptObject** moho::SCR_ScriptObjectSlot(
   }
 
   const scfa::RRef upcast = scfa::REF_UpcastPtr(userDataRef, CScriptObject::GetPointerType());
-  return static_cast<CScriptObject**>(upcast.mObj);
+  return HandedToScript(static_cast<CScriptObject**>(upcast.mObj));
 }

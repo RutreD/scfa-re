@@ -104,7 +104,7 @@ endfunction()
 
 # Sets <out> to what the name of <package> for <processor> ends with: nothing for the one that runs on every player's
 # computer. FAF, the installer and the game's updates take that one by its name. With "-unproved" nobody has played the
-# recorded games with it, and tools/release/release_manifest.py publishes no such package. The program does not say so
+# recorded games with it, and tools/release/Release.cmake lets no such package out. The program does not say so
 # itself: it has to stay the one that is played.
 function(scfa_release_suffix out package processor)
   scfa_release_system("${package}" system arch)
@@ -160,8 +160,8 @@ function(scfa_release_has folder)
   endforeach()
 endfunction()
 
-# Ends the script when the package in <folder> lacks <archive>, the interface's textures, or that lacks a file of the
-# typeface: the interface then shows another one and says nothing.
+# Ends the script when the package in <folder> lacks <archive>, what the interface takes as files, or that lacks a file
+# of the typeface: the interface then shows another one and says nothing.
 function(scfa_release_has_typeface folder archive)
   scfa_release_has("${folder}" "${archive}")
   if(SCFA_DRY_RUN)
@@ -178,6 +178,49 @@ function(scfa_release_has_typeface folder archive)
       scfa_exit(1)
     endif()
   endforeach()
+endfunction()
+
+# Ends the script when <folder> of a package for <system> lacks a licence of the engine or of a library inside it.
+function(scfa_release_has_licences folder system)
+  include("${SCFA_ROOT}/cmake/ScfaLicences.cmake")
+  scfa_licences_of(files "${system}")
+  list(TRANSFORM files REPLACE "[|].*$" "")
+  scfa_release_has("${folder}" README.txt ${files})
+endfunction()
+
+# Takes every setting from the build folder <folder>, so that none of an earlier call stays in a package. Sets <out> to
+# --fresh, which deletes the object files too, or to "" when the compiler and the SDK of now have made them: Ninja then
+# compiles what has changed. A package with the version of a release always starts over. Sets <key> to what
+# scfa_note_objects keeps after the configure. https://github.com/Draiget/scfa-re/issues/848
+function(scfa_release_anew out key folder preset)
+  set(${out} --fresh PARENT_SCOPE)
+  set(${key} "" PARENT_SCOPE)
+  if(SCFA_DRY_RUN)
+    return()
+  endif()
+  set(now "")
+  if(NOT "${ARGN}" MATCHES "-DSCFA_EXPECT_VERSION=")
+    scfa_objects_key(now "${preset}" ${ARGN})
+  endif()
+  set(note "${SCFA_ROOT}/${folder}/scfa-objects.txt")
+  set(was "")
+  if(EXISTS "${note}")
+    file(READ "${note}" was)
+  endif()
+  if(NOT now STREQUAL "" AND now STREQUAL was)
+    scfa_remove("${folder}/CMakeCache.txt")
+    set(${out} "" PARENT_SCOPE)
+  elseif(EXISTS "${note}")
+    file(WRITE "${note}" "") # emptied, as only `clean` deletes. A configure that fails leaves none
+  endif()
+  set(${key} "${now}" PARENT_SCOPE)
+endfunction()
+
+# Keeps <key> of scfa_release_anew in the build folder <folder>, once it is configured.
+function(scfa_note_objects folder key)
+  if(NOT key STREQUAL "")
+    file(WRITE "${SCFA_ROOT}/${folder}/scfa-objects.txt" "${key}")
+  endif()
 endfunction()
 
 # Makes <package> for <processor> as <version>. The rest goes to configure.
@@ -198,10 +241,12 @@ function(scfa_release_package package processor version)
   endif()
   scfa_lock("${build}")
   scfa_lock(dependencies) # configure fills it
-  # Anew, so that no setting of an earlier call, and no compiler that has been replaced since, stays in a release.
+  scfa_release_anew(anew key "${build}" "${preset}" ${ARGN})
   scfa_run_logged("What this machine lacks: ${SCFA_COMMAND_ALONE} health" "${preset}-configure"
-    cmake --fresh --preset "${preset}" ${refuse} ${ARGN})
+    cmake ${anew} --preset "${preset}" ${refuse} ${ARGN})
+  scfa_note_objects("${build}" "${key}")
   scfa_unlock(dependencies)
+  scfa_run_logged("" "${preset}-plan" cmake "-DBUILD=${build}" -P cmake/ScfaCheckPlanPaths.cmake)
   scfa_profile_of_release("${build}")
   scfa_build_command(command "${preset}")
   scfa_run_logged("" "${preset}-build" ${command})
@@ -317,7 +362,7 @@ function(scfa_package)
     # What the program itself reports: one with a commit or "-dirty" in its version never updates itself.
     set(programs ${results})
     list(FILTER programs INCLUDE REGEX "/scfa-engine-")
-    scfa_run("" python3 tools/release/check_version.py --tag "${tag}" ${programs})
+    scfa_run("" cmake -P tools/release/Release.cmake version "${tag}" ${programs})
   elseif(NOT version MATCHES "^[0-9]+[.][0-9]+[.][0-9]+(-nightly)?$")
     scfa_print("${version} is no release: the game never updates itself, and says so. --version <tag> makes one.")
   endif()

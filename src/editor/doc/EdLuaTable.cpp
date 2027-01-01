@@ -48,7 +48,9 @@ namespace scfa::editor
         }
       }
 
-      /** At `[=*[`: steps over it and gives its level. */
+      /**
+       * At `[=*[`: steps over it and gives its level.
+       */
       bool LongBracket(
         std::size_t& level
       )

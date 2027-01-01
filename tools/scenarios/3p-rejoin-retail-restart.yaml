@@ -46,4 +46,4 @@ expect:
     - { uids: [3], pattern: 'proved its seat' }
     - { uids: [3], pattern: 'came back on a new link' }
     - { uids: [3], pattern: 'REJOIN: sending client' }
-    - { uids: [3], pattern: 'checksum does not match|mismatched' }
+    - { uids: [3], pattern: 'checksum does not match|[1-9][0-9]* mismatched' }

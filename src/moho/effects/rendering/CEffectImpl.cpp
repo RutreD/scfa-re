@@ -10,6 +10,7 @@
 #include <typeinfo>
 
 #include "scfa/core/utils/Global.h"
+#include "moho/console/CConCommand.h"
 #include "moho/entity/Entity.h"
 #include "moho/resource/CParticleTexture.h"
 
@@ -76,6 +77,14 @@ namespace moho
 {
   scfa::RType* CEffectImpl::sType = nullptr;
 
+  bool sim_EffectInputsOnDemand = true;
+  TConVar<bool> gTConVar_sim_EffectInputsOnDemand(
+    "sim_EffectInputsOnDemand",
+    "An emitter or trail makes its textures and curves when it is first drawn, read by a script or saved, instead of "
+    "when it is created (same effects).",
+    &sim_EffectInputsOnDemand
+  );
+
   /**
    * Initializes effect parameter inline vectors, detached entity attachment
    * state, and identity matrix defaults.
@@ -118,11 +127,25 @@ namespace moho
     mParams.ResetStorageToInline();
   }
 
+  void CEffectImpl::MakeInputs()
+  {
+    mInputs = EInputs::Made;
+  }
+
+  void CEffectImpl::LeaveInputs()
+  {
+    mInputs = EFFECT_LifetimeOnly(mManager) ? EInputs::NoCurves : EInputs::All;
+    if (!sim_EffectInputsOnDemand) {
+      NeedInputs();
+    }
+  }
+
   void CEffectImpl::OnInit(
     const std::int32_t paramIndex,
     const char* const paramName
   )
   {
+    NeedInputs();
     if (paramName != nullptr && *paramName != '\0') {
       mStrings.start_[paramIndex].assign_owned(paramName);
 
@@ -136,7 +159,7 @@ namespace moho
       // `ReleaseCountedTexturePointerRangeAndClear`.
       //
       // No release lane is called on this path, which is the `else` below.
-      CParticleTexture* const texture = new (std::nothrow) CParticleTexture(paramName);
+      CParticleTexture* const texture = new CParticleTexture(paramName);
       AssignParticleTextureRef(mParticleTextures.start_[paramIndex], texture);
       return;
     }
@@ -148,6 +171,7 @@ namespace moho
     const std::int32_t paramIndex
   )
   {
+    NeedInputs();
     return &mStrings.start_[paramIndex];
   }
 
@@ -156,6 +180,7 @@ namespace moho
     const std::int32_t paramIndex
   )
   {
+    NeedInputs();
     CParticleTexture* const texture = mParticleTextures.start_[paramIndex];
     *outTexture = texture;
     RetainParticleTextureRef(texture);
@@ -249,7 +274,7 @@ namespace moho
     EFFECT_StepTouched(this); // sim_EffectSteps: the record is written back first
     mNewAttachment = 1;
     mEntityInfo.mAttachTargetWeak.ResetFromObject(entity);
-    if (!EFFECT_LifetimeOnly()) { // nothing else reads the history
+    if (!EFFECT_LifetimeOnly(mManager)) { // nothing else reads the history
       entity->InitPositionHistory();
     }
     Interpolate();
@@ -264,7 +289,7 @@ namespace moho
     mNewAttachment = 1;
     mEntityInfo.mParentBoneIndex = boneIndex < 0 ? 0 : boneIndex;
     mEntityInfo.mAttachTargetWeak.ResetFromObject(entity);
-    if (!EFFECT_LifetimeOnly()) { // nothing else reads the history
+    if (!EFFECT_LifetimeOnly(mManager)) { // nothing else reads the history
       entity->InitPositionHistory();
     }
     Interpolate();

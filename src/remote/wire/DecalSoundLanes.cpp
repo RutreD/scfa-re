@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/wire/DecalSoundLanes.h"
+#include "remote/wire/SessionTables.h"
 #include "remote/wire/WireFloat.h"
 
 #include <cstring>
@@ -11,7 +12,9 @@ namespace scfa::remote::wire
 {
   namespace
   {
-    // Past these a lane is damaged: a beat makes no more decals or sounds than this.
+    /**
+     * Past these a lane is damaged: a beat makes no more decals or sounds than this.
+     */
     constexpr std::uint32_t kMaxCount = 1u << 20;
     constexpr std::uint32_t kWhole = 1u;
 
@@ -138,12 +141,16 @@ namespace scfa::remote::wire
 
   void EncodeDecalLane(
     const SDecalLane& lane,
-    std::vector<std::uint8_t>& out
+    std::vector<std::uint8_t>& out,
+    CClientTables* const tables
   )
   {
     if (lane.Empty()) {
       return;
     }
+    const auto name = [tables](const std::uint32_t id) {
+      return tables != nullptr ? tables->Name(id) : id;
+    };
     CWriter writer(out);
     writer.Varint(lane.whole ? kWhole : 0u);
     writer.Varint(static_cast<std::uint32_t>(lane.removed.size()));
@@ -156,9 +163,9 @@ namespace scfa::remote::wire
       writer.Floats(decal.position);
       writer.Floats(decal.size);
       writer.Floats(decal.rotation);
-      writer.Varint(decal.texture1);
-      writer.Varint(decal.texture2);
-      writer.Varint(decal.type);
+      writer.Varint(name(decal.texture1));
+      writer.Varint(name(decal.texture2));
+      writer.Varint(name(decal.type));
       writer.Byte(decal.splat ? 1u : 0u);
       writer.Float(decal.lod);
       writer.Varint(decal.startTick);
@@ -213,24 +220,28 @@ namespace scfa::remote::wire
 
   void EncodeSoundLane(
     const SSoundLane& lane,
-    std::vector<std::uint8_t>& out
+    std::vector<std::uint8_t>& out,
+    CClientTables* const tables
   )
   {
     if (lane.Empty()) {
       return;
     }
+    const auto soundId = [tables](const std::uint32_t id) {
+      return tables != nullptr ? tables->Sound(id) : id;
+    };
     CWriter writer(out);
     writer.Varint(lane.whole ? kWhole : 0u);
     writer.Varint(static_cast<std::uint32_t>(lane.oneShots.size()));
     for (const SOneShotSound& sound : lane.oneShots) {
-      writer.Varint(sound.sound);
+      writer.Varint(soundId(sound.sound));
       writer.Floats(sound.position);
       writer.Varint(sound.layer);
     }
     writer.Varint(static_cast<std::uint32_t>(lane.loopStarts.size()));
     for (const SLoopStart& start : lane.loopStarts) {
       writer.Varint(start.loop);
-      writer.Varint(start.sound);
+      writer.Varint(soundId(start.sound));
     }
     writer.Varint(static_cast<std::uint32_t>(lane.loopStops.size()));
     for (const std::uint32_t loop : lane.loopStops) {
@@ -287,15 +298,17 @@ namespace scfa::remote::wire
       SDecalLane& lane = lanes[army];
       lane = SDecalLane{};
       const std::uint32_t bit = std::uint32_t{1} << army;
-      std::vector<std::pair<std::uint32_t, std::uint32_t>>& sent = mSent[army];
+      std::vector<SSent>& sent = mSent[army];
       if ((armies & bit) == 0u) {
         sent.clear();
         continue;
       }
-      if ((wholeArmies & bit) != 0u) {
-        lane.whole = true;
-        sent.clear();
-      }
+      // A whole lane lists what the client is to hold, under the numbers it has already where it was sent some.
+      lane.whole = (wholeArmies & bit) != 0u;
+      const auto add = [&lane](const SLiveDecal& decal, const std::uint32_t number) {
+        lane.added.push_back(*decal.record);
+        lane.added.back().object = number;
+      };
       mScratch.clear();
       std::size_t held = 0;
       std::size_t now = 0;
@@ -304,22 +317,29 @@ namespace scfa::remote::wire
           ++now; // not this army's: if held, it goes when the walk passes its id below
           continue;
         }
-        if (now == live.size() || (held < sent.size() && sent[held].first < live[now].object)) {
-          lane.removed.push_back(sent[held].first);
+        if (now == live.size() || (held < sent.size() && sent[held].object < live[now].object)) {
+          lane.removed.push_back(sent[held].number);
           ++held;
-        } else if (held == sent.size() || live[now].object < sent[held].first) {
-          lane.added.push_back(*live[now].record);
-          mScratch.emplace_back(live[now].object, live[now].created);
+        } else if (held == sent.size() || live[now].object < sent[held].object) {
+          const std::uint32_t number = ++mLastNumber[army];
+          add(live[now], number);
+          mScratch.push_back({live[now].object, live[now].created, number});
           ++now;
         } else {
-          if (sent[held].second == live[now].created) {
+          if (sent[held].created == live[now].created) {
             mScratch.push_back(sent[held]);
+            if (lane.whole) {
+              add(live[now], sent[held].number);
+            }
           } else {
-            lane.removed.push_back(sent[held].first); // another decal under that id: added next beat
+            lane.removed.push_back(sent[held].number); // another decal under that id: added next beat
           }
           ++held;
           ++now;
         }
+      }
+      if (lane.whole) {
+        lane.removed.clear(); // what isn't listed goes
       }
       sent.swap(mScratch);
     }

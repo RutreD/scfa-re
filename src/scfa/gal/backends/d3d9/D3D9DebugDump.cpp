@@ -5,8 +5,10 @@
 namespace scfa::gal
 {
 
-  // Debug surface dump used by the committed [NORMALSDUMP] diagnostic in AppWindows.cpp, which reaches it only when
-  // SCFA_TOGGLE_DIR names a directory holding dumpnormals.on.
+  /**
+   * Debug surface dump used by the committed [NORMALSDUMP] diagnostic in AppWindows.cpp, which reaches it only when
+   * SCFA_TOGGLE_DIR names a directory holding dumpnormals.on.
+   */
   long DebugSaveSurfaceToFileA(const char* filePath, unsigned int fileFormat, void* sourceSurface);
 } // namespace scfa::gal
 

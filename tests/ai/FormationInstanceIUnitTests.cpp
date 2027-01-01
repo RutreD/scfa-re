@@ -20,8 +20,10 @@
 
 namespace
 {
-  // Sits in front of the stub's IUnit part, as UserUnit's own members do, so the IUnit part is not at
-  // offset 0 and the stub is not a Unit. The words are no valid pointer, so reading one as Unit's fails.
+  /**
+   * Sits in front of the stub's IUnit part, as UserUnit's own members do, so the IUnit part is not at
+   * offset 0 and the stub is not a Unit. The words are no valid pointer, so reading one as Unit's fails.
+   */
   struct PrimaryPadBase
   {
     virtual ~PrimaryPadBase() = default;
@@ -253,8 +255,10 @@ TEST(
   EXPECT_EQ(formation->UnitCount(), 0);
 }
 
-// Dragging to turn a formation preview calls SetOrientation every frame (CFormation::UpdateOrientation),
-// and the next GetFormationPosition from the preview drawing rebuilds the plan from the UI's units.
+/**
+ * Dragging to turn a formation preview calls SetOrientation every frame (CFormation::UpdateOrientation),
+ * and the next GetFormationPosition from the preview drawing rebuilds the plan from the UI's units.
+ */
 TEST(
   FormationInstanceIUnitTests,
   RebuildsAfterTurnAndScaleWhenNotUnit
@@ -311,7 +315,9 @@ TEST(
 }
 
 #if SCFA_ARCH_64BIT
-// sim_FormationIndex: the flat table answers every key it holds and none it does not, across growth.
+/**
+ * sim_FormationIndex: the flat table answers every key it holds and none it does not, across growth.
+ */
 TEST(
   FormationInstanceIUnitTests,
   FlatIndexFindsWhatItHolds
@@ -335,8 +341,10 @@ TEST(
   EXPECT_FALSE(inserted);
 }
 
-// sim_FormationIndex: with the unit-list index (40 units) Contains answers what the scan of mUnits answers, through
-// removals, a re-add, a dead unit pruned by AddUnit, a destroyed unit and a unit outside the formation.
+/**
+ * sim_FormationIndex: with the unit-list index (40 units, and a few) Contains answers what the scan of mUnits answers,
+ * through removals, a re-add, a dead unit pruned by AddUnit, a destroyed unit and a unit outside the formation.
+ */
 TEST(
   FormationInstanceIUnitTests,
   LinkIndexAnswersAsTheScan
@@ -350,12 +358,12 @@ TEST(
   groundBp.mFootprint.mSizeX = 1;
   groundBp.mFootprint.mSizeZ = 1;
 
-  const auto run = [&](const bool indexed) {
+  const auto run = [&](const bool indexed, const int count) {
     const bool saved = moho::sim_FormationIndex;
     moho::sim_FormationIndex = indexed;
     std::vector<std::unique_ptr<NonZeroOffsetIUnitStub>> stubs;
     scfa::fastvector_n<moho::WeakPtr<moho::IUnit>, 4> units{};
-    for (int i = 0; i < 41; ++i) {
+    for (int i = 0; i <= count; ++i) {
       stubs.push_back(
         std::make_unique<NonZeroOffsetIUnitStub>(
           static_cast<moho::EntId>(0x3000 + i),
@@ -365,7 +373,7 @@ TEST(
           true
         )
       );
-      if (i < 40) {
+      if (i < count) {
         units.push_back(moho::WeakPtr<moho::IUnit>(stubs.back().get()));
       }
     }
@@ -388,19 +396,21 @@ TEST(
     };
     ask();
     formation->RemoveUnit(stubs[5].get());
-    formation->RemoveUnit(stubs[39].get());
+    formation->RemoveUnit(stubs[count - 1].get());
     ask();
     formation->AddUnit(stubs[5].get());
-    formation->AddUnit(stubs[40].get());
+    formation->AddUnit(stubs[count].get());
     ask();
     stubs[7]->mDead = true;
-    formation->AddUnit(stubs[39].get()); // prunes the dead unit first
+    formation->AddUnit(stubs[count - 1].get()); // prunes the dead unit first
     ask();
     stubs[8].reset(); // its weak link drops to null
     ask();
     moho::sim_FormationIndex = saved;
     return answers;
   };
-  EXPECT_EQ(run(true), run(false));
+  for (const int count : {40, 15, 10}) {
+    EXPECT_EQ(run(true, count), run(false, count)) << count << " units";
+  }
 }
 #endif

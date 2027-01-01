@@ -74,8 +74,10 @@ void moho::register_CMauiCursorTypeInfoStartup()
   (void)AcquireCMauiCursorTypeInfo();
 }
 
-// Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run this descriptor registration ahead of every
+ * consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CMauiCursorTypeInfoStartup_078ca00,
   moho::register_CMauiCursorTypeInfoStartup

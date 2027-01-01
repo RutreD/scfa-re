@@ -32,7 +32,9 @@ namespace moho
      */
     void Send(CMessage* msg, u_long address, u_short port) override;
 
-    /** void () Drains non-blocking UDP receive queue and dispatches each datagram to `INetDatagramHandler`. */
+    /**
+     * void () Drains non-blocking UDP receive queue and dispatches each datagram to `INetDatagramHandler`.
+     */
     void Pull() override;
 
     /**

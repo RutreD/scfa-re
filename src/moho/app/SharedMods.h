@@ -13,7 +13,9 @@
 
 namespace moho::shared_mods
 {
-  /** The list beside the mods' folders: a profile file's text (moho/app/ProfileFile.h) with the UI mods alone. */
+  /**
+   * The list beside the mods' folders: a profile file's text (moho/app/ProfileFile.h) with the UI mods alone.
+   */
   inline constexpr const char* kListName = "list.json";
   /**
    * What the folder beside `from` is called more, where the player's own folders wait while a new one takes their
@@ -23,13 +25,21 @@ namespace moho::shared_mods
 
   struct Taken
   {
-    /** The list's text; empty when nothing waited. */
+    /**
+     * The list's text; empty when nothing waited.
+     */
     std::string list;
-    /** The mods' folders where they are now. */
+    /**
+     * The mods' folders where they are now.
+     */
     std::vector<std::filesystem::path> folders;
-    /** The player's own folders that came back from aside and are theirs still: the game hasn't mounted them yet. */
+    /**
+     * The player's own folders that came back from aside and are theirs still: the game hasn't mounted them yet.
+     */
     std::vector<std::filesystem::path> back;
-    /** What couldn't be moved, and why. */
+    /**
+     * What couldn't be moved, and why.
+     */
     std::vector<std::string> problems;
   };
 

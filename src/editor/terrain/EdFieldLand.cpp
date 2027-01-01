@@ -65,8 +65,10 @@ namespace scfa::editor::field
     using fractal::kRidged;
     using FractalSetup = Setup;
 
-    /** Octave o of the gradient noise at the point (wx, wz) (world), with the gradient per lattice unit in the world
-     * frame. */
+    /**
+     * Octave o of the gradient noise at the point (wx, wz) (world), with the gradient per lattice unit in the world
+     * frame.
+     */
     inline float Octave(
       const FractalSetup& s,
       const int o,
@@ -92,7 +94,9 @@ namespace scfa::editor::field
       return std::max(-1.0f, std::min(1.0f, n));
     }
 
-    /** Three octave noise in about -1..1 (the warp field), its own seeds. */
+    /**
+     * Three octave noise in about -1..1 (the warp field), its own seeds.
+     */
     inline float WarpNoise(
       const FractalSetup& s,
       const std::uint32_t salt,
@@ -337,7 +341,9 @@ namespace scfa::editor::field
     // ---- keep_side
     // -------------------------------------------------------------------------------------------------------------------------------
 
-    /** A maximum that never goes below max(a, b) and exceeds it by at most k / 4 (polynomial smooth maximum). */
+    /**
+     * A maximum that never goes below max(a, b) and exceeds it by at most k / 4 (polynomial smooth maximum).
+     */
     inline float SoftMax(
       const float a,
       const float b,

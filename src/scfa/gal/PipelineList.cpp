@@ -11,13 +11,17 @@
 #include <iterator>
 #include <utility>
 
+#include "scfa/core/memory/MemoryRefusal.h"
+
 namespace scfa::gal
 {
   namespace
   {
     constexpr std::string_view kNoShader = "-";
 
-    /** Cuts the text before the next `separator` off `text`. */
+    /**
+     * Cuts the text before the next `separator` off `text`.
+     */
     std::string_view CutBefore(
       std::string_view& text,
       const char separator
@@ -115,6 +119,17 @@ namespace scfa::gal
     if (mOwnPath.empty()) {
       return;
     }
+    // Without memory for the player's list its pipelines are built when they are drawn, and it stays as it is (#1415).
+    const auto read = AskForRefusable(RefusableRequest::CacheFile, [this] {
+      ReadOwn();
+    });
+    if (!read.has_value()) {
+      mOwnPath.clear();
+    }
+  }
+
+  void PipelineList::ReadOwn()
+  {
     std::string own;
     if (std::ifstream file(mOwnPath, std::ios::binary); file) {
       own.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());

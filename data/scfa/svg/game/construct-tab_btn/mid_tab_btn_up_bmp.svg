@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="500 971 92 67" preserveAspectRatio="none">
+<defs>
+<linearGradient id="gloss" x2="0" y2="1">
+<stop offset="0" stop-color="#fff" stop-opacity="0.22"/>
+<stop offset="1" stop-color="#fff" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g data-group="tab" fill="#000000" stroke="none">
+<path d="M517 985L581 985L581 985L581 1025L581 1025L517 1025L517 1025L517 985L517 985Z" stroke-width="1.2" fill="url(#btnFace)" stroke="$dim"/>
+<path d="M530 987H579V1000H519V996Z" fill="url(#gloss)" stroke="none" opacity="0.7"/>
+<g transform="translate(528 984) scale(0.875)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<g transform="translate(-1 0)">
+<rect x="5" y="13" width="12" height="13" fill="$glow" stroke="none"/>
+<path d="M25 12L32 26H18Z" fill="$glow" stroke="none"/>
+<path d="M33 26A6.5 6.5 0 0 1 46 26Z" fill="$glow" stroke="none"/>
+<path d="M4 30V36H46V30" stroke-width="2.2" fill="none" stroke="$glow"/>
+</g>
+</g>
+<g transform="translate(-1 0)">
+<rect x="5" y="13" width="12" height="13" fill="$glow" stroke="none"/>
+<path d="M25 12L32 26H18Z" fill="$glow" stroke="none"/>
+<path d="M33 26A6.5 6.5 0 0 1 46 26Z" fill="$glow" stroke="none"/>
+<path d="M4 30V36H46V30" stroke-width="2.2" fill="none" stroke="$glow"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

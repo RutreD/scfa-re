@@ -6,7 +6,7 @@ AB_PRESETS = {
     far = { 200, 1.0, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'own_sun', { 'ren_DayNight 0', 'ren_DayNightHour -1', 'ren_Weather 2', 'ren_WeatherRampSeconds 0',
+    { 'own_sun', { 'ren_DayNight 0', 'ren_DayNightHour -1', 'ren_Weather 2', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0',
         'ren_HdrAutoExposure 0' }, 'close' },
     { 'noon', { 'ren_DayNight 2', 'ren_DayNightHour 12' }, 'close' },
     { 'sunrise', { 'ren_DayNightHour 4.7' }, 'close' },

@@ -5,18 +5,20 @@
 
 add_library(scfa_setup_core STATIC
   Checks.cpp
+  FafClient.cpp
+  FafWrap.cpp
   GameFiles.cpp
   Install.cpp
   PlatformPosix.cpp
   PlatformWindows.cpp
   Release.cpp
   Run.cpp
-  "${PROJECT_SOURCE_DIR}/src/scfa/core/diagnostics/BuildInfo.cpp")
+  SteamFiles.cpp)
 scfa_ours(scfa_setup_core)
 target_include_directories(scfa_setup_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(scfa_setup_core PUBLIC scfa_update PRIVATE zlib123 scfa_codegen)
-# The release's version for --help and fa_path.lua's ClientVersion (scfa::diag::BuildVersion). Included here too: the
-# generated header's folder is a variable of the scope that includes it (src/ on Windows).
+target_link_libraries(scfa_setup_core PUBLIC scfa_update scfa_steampipe PRIVATE scfa_zlib scfa_codegen)
+# The release's version for --help and fa_path.lua's ClientVersion (scfa::diag::BuildVersion), which scfa_re_setup below
+# has. Included here too: the generated headers' folder is a variable of the scope that includes it (src/ on Windows).
 include("${PROJECT_SOURCE_DIR}/cmake/ScfaBuildInfo.cmake")
 scfa_build_info(scfa_setup_core ${SCFA_TARGET_ARCH})
 include("${PROJECT_SOURCE_DIR}/cmake/ScfaTools.cmake")
@@ -35,6 +37,7 @@ set_target_properties(scfa_setup_core PROPERTIES FOLDER "tools")
 add_executable(scfa_re_setup SetupMain.cpp)
 scfa_ours(scfa_re_setup)
 target_link_libraries(scfa_re_setup PRIVATE scfa_setup_core scfa_codegen)
+scfa_carry_commit(scfa_re_setup ${SCFA_TARGET_ARCH})
 set_target_properties(scfa_re_setup PROPERTIES OUTPUT_NAME "scfa-re-setup" FOLDER "tools")
 if(SCFA_PLATFORM_LINUX)
   # The installer runs on glibc 2.34 as the client does: the same hypot and hypotf.
@@ -44,4 +47,13 @@ endif()
 if(SCFA_PLATFORM_WINDOWS)
   # The game's icon.
   target_sources(scfa_re_setup PRIVATE "${PROJECT_SOURCE_DIR}/src/moho/app/MohoResources.rc")
+endif()
+
+if(SCFA_PLATFORM_WINDOWS)
+  # What FAF's Java client starts in place of its game (FafWrap.h, docs/network/LEGACY_GPGNET.md): the engine beside it
+  # or FAF's exe. In the x64 package.
+  add_executable(scfa_faf_wrap WIN32 FafWrapMain.cpp)
+  scfa_ours(scfa_faf_wrap)
+  target_link_libraries(scfa_faf_wrap PRIVATE scfa_setup_core scfa_codegen version user32)
+  set_target_properties(scfa_faf_wrap PROPERTIES OUTPUT_NAME "scfa-faf-wrap" FOLDER "tools")
 endif()

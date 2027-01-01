@@ -27,13 +27,19 @@ namespace scfa::editor
    * heights the outputs make, and Studio's graph files (a Lua table) read into a NodeGraph with their ids.
    */
 
-  /** The registry of the terrain node types (built once). */
+  /**
+   * The registry of the terrain node types (built once).
+   */
   [[nodiscard]] const NodeTypeRegistry& TerrainNodeTypes();
 
-  /** A palette group's title by the category id the node types carry ("gen" -> "Generators"), in palette order. */
+  /**
+   * A palette group's title by the category id the node types carry ("gen" -> "Generators"), in palette order.
+   */
   [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& TerrainCategories();
 
-  /** A path made by the Path nodes: control points in map units with their width, falloff and height. */
+  /**
+   * A path made by the Path nodes: control points in map units with their width, falloff and height.
+   */
   struct TerrainPath
   {
     struct Point
@@ -50,37 +56,50 @@ namespace scfa::editor
     std::string profile = "u";
   };
 
-  /** What flows along a link: a field (height or mask), a number or a path. */
+  /**
+   * What flows along a link: a field (height or mask), a number or a path.
+   */
   struct TerrainValue
   {
     field::GridPtr grid;
     double number = 0.0;
     bool isNumber = false;
     std::shared_ptr<const TerrainPath> path;
-    /** A colour: four 0..1 fields, red, green, blue and alpha (the colour ramp's rgba). */
+    /**
+     * A colour: four 0..1 fields, red, green, blue and alpha (the colour ramp's rgba).
+     */
     std::shared_ptr<const std::array<field::GridPtr, 4>> color;
   };
 
-  /** The map a run works on: its heights (map units, (width) x (height) samples a unit apart) and what nodes read. */
+  /**
+   * The map a run works on: its heights (map units, (width) x (height) samples a unit apart) and what nodes read.
+   */
   struct TerrainGround
   {
     int width = 0; // samples (the map's size in units + 1)
     int height = 0;
     std::shared_ptr<const std::vector<float>> heights;
-    /** Changes whenever the heights do (a node reading the map caches against it). */
+    /**
+     * Changes whenever the heights do (a node reading the map caches against it).
+     */
     std::uint64_t revision = 0;
     float water = 0.0f;
-    /** The markers' pads (x, z, half, skirt, height, group per pad), as the SC tools collect them. */
+    /**
+     * The markers' pads (x, z, half, skirt, height, group per pad), as the SC tools collect them.
+     */
     std::vector<double> pads;
     std::string padSignature;
     bool waterOn = false;
-    /** The map's paint: which layer holds which kind of ground (the stratum recipes' plan), the layers with a texture.
+    /**
+     * The map's paint: which layer holds which kind of ground (the stratum recipes' plan), the layers with a texture.
      */
     RecipePlan plan;
     std::array<bool, 9> textured{};
     bool hasPaint = false; // the masks can be written (a map is open)
-    /** The terrain shader: the layers it paints, PBR, height splatting, side-mapped layers 3 and 4, the map-wide
-     * pictures it reads, a roughness multiplier in layer 8. */
+    /**
+     * The terrain shader: the layers it paints, PBR, height splatting, side-mapped layers 3 and 4, the map-wide
+     * pictures it reads, a roughness multiplier in layer 8.
+     */
     int painted = 8;
     bool pbr = false;
     bool splat = false;
@@ -88,8 +107,10 @@ namespace scfa::editor
     bool macro = false;
     bool specular = false;
     bool roughness = false;
-    /** The map's sun (degrees towards it: azimuth 0 = +x, 90 = +z; altitude above the horizon), its brightness, the
-     * sun, ambient and shadow fill colours. */
+    /**
+     * The map's sun (degrees towards it: azimuth 0 = +x, 90 = +z; altitude above the horizon), its brightness, the
+     * sun, ambient and shadow fill colours.
+     */
     float sunAzimuth = 315.0f;
     float sunAltitude = 40.0f;
     float lightMultiplier = 1.0f;
@@ -114,7 +135,9 @@ namespace scfa::editor
      */
     std::function<std::expected<void, std::string>(int layer, field::Grid& out)> layerMask;
     std::string paintKey;
-    /** A 16 bit grey image over the whole map, 0..1 (FAF Studio's Image source); or the error. */
+    /**
+     * A 16 bit grey image over the whole map, 0..1 (FAF Studio's Image source); or the error.
+     */
     std::function<std::expected<void, std::string>(const std::string& file, field::Grid& out)> loadImage;
     /**
      * The Layout workspace's drawing (null: none) for the Map layout nodes, a key that changes with it and the editor's
@@ -132,17 +155,22 @@ namespace scfa::editor
     std::string graphSymmetry = "off";
   };
 
-  /** FAF Studio's gensym choices: the setting's id and its label. */
+  /**
+   * FAF Studio's gensym choices: the setting's id and its label.
+   */
   struct GraphSymmetryChoice
   {
     const char* id;
     const char* label;
   };
   [[nodiscard]] const std::vector<GraphSymmetryChoice>& GraphSymmetryChoices();
-  /** The symmetrize op's mode and turns a setting gives on `ground` (false: none). */
+  /**
+   * The symmetrize op's mode and turns a setting gives on `ground` (false: none).
+   */
   bool ResolveGraphSymmetry(const std::string& setting, const TerrainGround& ground, std::string& mode, int& turns);
 
-  /** The eight kinds of ground by the names graph files use, bottom to top, with their roughness (0 shiny .. 1 rough).
+  /**
+   * The eight kinds of ground by the names graph files use, bottom to top, with their roughness (0 shiny .. 1 rough).
    */
   struct TerrainKind
   {
@@ -151,7 +179,9 @@ namespace scfa::editor
     float roughness;
   };
   [[nodiscard]] const std::vector<TerrainKind>& TerrainKinds();
-  /** The bands that split a kind between its layers (`rock2` is rock's second layer). */
+  /**
+   * The bands that split a kind between its layers (`rock2` is rock's second layer).
+   */
   struct TerrainKindVariant
   {
     const char* id;
@@ -189,17 +219,27 @@ namespace scfa::editor
     }
     void SetStep(int step);
 
-    /** Every node (or the ones `only` names) in order; `seed` is the graph's. */
+    /**
+     * Every node (or the ones `only` names) in order; `seed` is the graph's.
+     */
     TerrainReport
     Evaluate(const NodeGraph& graph, int seed, const TerrainGround& ground, const std::set<int>* only = nullptr);
 
-    /** A node's output by its pin name (nullptr: none, or the node failed). */
+    /**
+     * A node's output by its pin name (nullptr: none, or the node failed).
+     */
     [[nodiscard]] const TerrainValue* Value(int node, const std::string& pin) const;
-    /** A node's error (its own or one upstream), empty when it ran. */
+    /**
+     * A node's error (its own or one upstream), empty when it ran.
+     */
     [[nodiscard]] std::string Error(int node) const;
-    /** How long a node took the last time it ran (ms). */
+    /**
+     * How long a node took the last time it ran (ms).
+     */
     [[nodiscard]] double NodeMs(int node) const;
-    /** The value an input of a node gets now (through its link), nullptr when nothing is linked or it has no value. */
+    /**
+     * The value an input of a node gets now (through its link), nullptr when nothing is linked or it has no value.
+     */
     [[nodiscard]] const TerrainValue* Input(const NodeGraph& graph, int node, const std::string& pin) const;
 
     /**
@@ -208,18 +248,20 @@ namespace scfa::editor
      */
     bool FinalHeight(const NodeGraph& graph, const TerrainGround& ground, field::Grid& out, bool* plain = nullptr);
     /**
-     * What the graph's Output: ground kinds node paints, as the recipes resolve it: the visible weight of every layer
-     * (layer -> field on this run's grid, `heights` its shape), overlaps settled by the kinds' priority, the base layer
-     * what is left, the layers of a kind with no link cleared. False (and `error` empty) when the graph has none.
+     * Everything a Build writes besides the heights (`heights`: the run's grid, for the kinds' resolution). The error
+     * when the ground kinds can't be resolved.
      */
-    /** Everything a Build writes besides the heights (`heights`: the run's grid, for the kinds' resolution). The error
-     * when the ground kinds can't be resolved. */
     [[nodiscard]] std::expected<void, std::string> BuildWrites(
       const NodeGraph& graph,
       const TerrainGround& ground,
       const field::Grid& heights,
       TerrainBuildWrites& writes
     ) const;
+    /**
+     * What the graph's Output: ground kinds node paints, as the recipes resolve it: the visible weight of every layer
+     * (layer -> field on this run's grid, `heights` its shape), overlaps settled by the kinds' priority, the base layer
+     * what is left, the layers of a kind with no link cleared. False (and `error` empty) when the graph has none.
+     */
     bool KindsPaint(
       const NodeGraph& graph,
       const TerrainGround& ground,
@@ -253,16 +295,24 @@ namespace scfa::editor
     std::uint64_t mBaseRevision = ~0ULL;
   };
 
-  /** What a Build writes besides the heights, from the graph's paint and terrain type outputs. */
+  /**
+   * What a Build writes besides the heights, from the graph's paint and terrain type outputs.
+   */
   struct TerrainBuildWrites
   {
-    /** Output: ground kinds as the recipes resolve it (layer -> visible weight on the run's grid). */
+    /**
+     * Output: ground kinds as the recipes resolve it (layer -> visible weight on the run's grid).
+     */
     std::map<int, field::Grid> kinds;
-    /** Output: ground kinds' "Set the terrain types too": the types follow what the paint shows most. */
+    /**
+     * Output: ground kinds' "Set the terrain types too": the types follow what the paint shows most.
+     */
     bool kindsTypes = false;
     std::array<bool, 9> textured{};
     int cap = 8;
-    /** Output: texture layer and Output: ground kind, in node order: a mask into one layer (1..8). */
+    /**
+     * Output: texture layer and Output: ground kind, in node order: a mask into one layer (1..8).
+     */
     struct Layer
     {
       field::Grid mask;
@@ -272,7 +322,9 @@ namespace scfa::editor
       bool takeAway = false;
     };
     std::vector<Layer> layers;
-    /** Output: terrain type: the code where the mask is above the threshold. */
+    /**
+     * Output: terrain type: the code where the mask is above the threshold.
+     */
     struct Types
     {
       field::Grid mask;
@@ -280,7 +332,9 @@ namespace scfa::editor
       float threshold = 0.5f;
     };
     std::vector<Types> types;
-    /** Output: scatter props: points no nearer than the spacing where the density mask (none: everywhere) allows. */
+    /**
+     * Output: scatter props: points no nearer than the spacing where the density mask (none: everywhere) allows.
+     */
     struct Scatter
     {
       field::Grid density;                              // no samples: 1 everywhere
@@ -290,35 +344,46 @@ namespace scfa::editor
       float fill = 1.0f;
       float slopeMax = 35.0f; // degrees
       float slopeMin = 0.0f;  // degrees: flatter ground is left (the detail pass's cliff classes)
-      /** Decals: their size in units at scale 1 (0: the Decals tool's size). */
+      /**
+       * Decals: their size in units at scale 1 (0: the Decals tool's size).
+       */
       float decalSize = 0.0f;
       float scaleMin = 0.8f;
       float scaleMax = 1.2f;
       float margin = 4.0f;
       bool underWater = false;
       std::uint32_t seed = 1;
-      /** Decals instead of props: `entries` are decal textures (none: the Decals tool's), the scale a share of the
-       * Decals tool's size. */
+      /**
+       * Decals instead of props: `entries` are decal textures (none: the Decals tool's), the scale a share of the
+       * Decals tool's size.
+       */
       bool decals = false;
     };
     std::vector<Scatter> scatters;
-    /** The map-wide textures to make from the built map: 0 normals, 1 lighting, 2 specular, 3 macro (MapTextureKind).
+    /**
+     * The map-wide textures to make from the built map: 0 normals, 1 lighting, 2 specular, 3 macro (MapTextureKind).
      */
     std::vector<int> mapTextures;
-    /** Output: roughness / height atlas: made from the layers' textures and kinds into the Upper layer (Terrain1xx /
-     * 2xx), with the Terrain2xx splat softness / contrast (0: leave the map's). */
+    /**
+     * Output: roughness / height atlas: made from the layers' textures and kinds into the Upper layer (Terrain1xx /
+     * 2xx), with the Terrain2xx splat softness / contrast (0: leave the map's).
+     */
     bool atlas = false;
     AtlasSettings atlasSettings;
     int atlasSize = 1024;
     float splatSoft = 0.0f;
     float splatContrast = 0.0f;
-    /** Output: texture alpha: the layers' albedo alpha as their shader reads it (copies of the textures). */
+    /**
+     * Output: texture alpha: the layers' albedo alpha as their shader reads it (copies of the textures).
+     */
     bool texAlpha = false;
     TextureAlphaMode texAlphaMode = TextureAlphaMode::Generate;
     float texAlphaDetail = 0.35f;
     float texAlphaAmount = 0.6f;
     float baseOpacity = 0.0f;
-    /** Outputs left out, with why ("Output: ground kind (snow): no layer holds snow"). */
+    /**
+     * Outputs left out, with why ("Output: ground kind (snow): no layer holds snow").
+     */
     std::vector<std::string> notes;
     [[nodiscard]] bool Empty() const noexcept
     {
@@ -327,8 +392,10 @@ namespace scfa::editor
     }
   };
 
-  /** A graph file of FAF Studio (a `.lua` file in `graphpresets`, `Graph = { ... }`) read into `graph` with its node
-   * ids. */
+  /**
+   * A graph file of FAF Studio (a `.lua` file in `graphpresets`, `Graph = { ... }`) read into `graph` with its node
+   * ids.
+   */
   struct StudioGraphFacts
   {
     std::string name;
@@ -339,7 +406,9 @@ namespace scfa::editor
   };
   [[nodiscard]] std::expected<StudioGraphFacts, std::string> ReadStudioGraph(const std::string& text, NodeGraph& graph);
 
-  /** The graphs the editor ships (Studio's graphpresets with their index): id, title, what it makes, the file. */
+  /**
+   * The graphs the editor ships (Studio's graphpresets with their index): id, title, what it makes, the file.
+   */
   struct ShippedGraph
   {
     std::string id;
@@ -349,13 +418,19 @@ namespace scfa::editor
     std::string text;     // the graph file
   };
   [[nodiscard]] const std::vector<ShippedGraph>& ShippedTerrainGraphs();
-  /** The files built into the editor (a generated source): file name and text. */
+  /**
+   * The files built into the editor (a generated source): file name and text.
+   */
   [[nodiscard]] const std::vector<std::pair<std::string, std::string>>& EmbeddedTerrainGraphFiles();
 
-  /** The editor's own graph file (`.fafgraph.json`): the node graph with the graph's seed and name. */
+  /**
+   * The editor's own graph file (`.fafgraph.json`): the node graph with the graph's seed and name.
+   */
   [[nodiscard]] std::string
   SaveTerrainGraph(const NodeGraph& graph, int seed, const std::string& name, const std::string& symmetry = "map");
-  /** `symmetry` (when given) gets the saved setting, "map" for a file without one. */
+  /**
+   * `symmetry` (when given) gets the saved setting, "map" for a file without one.
+   */
   [[nodiscard]] std::expected<void, std::string> LoadTerrainGraph(
     const std::string& text,
     NodeGraph& graph,
@@ -364,7 +439,9 @@ namespace scfa::editor
     std::string* symmetry = nullptr
   );
 
-  /** A node's parameter by name as the evaluations read it (numbers, a choice's id, text). */
+  /**
+   * A node's parameter by name as the evaluations read it (numbers, a choice's id, text).
+   */
   [[nodiscard]] double TerrainParamNumber(const GraphNode& node, const std::string& name, double fallback);
   [[nodiscard]] std::string TerrainParamText(const GraphNode& node, const std::string& name);
 } // namespace scfa::editor

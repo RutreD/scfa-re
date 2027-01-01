@@ -15,6 +15,7 @@
 #include "moho/net/CarryPlan.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/IMessageReceiver.h"
+#include "platform/PlatformDefines.h"
 
 using moho::ECarryReason;
 using moho::SCarryLobbyPlayer;
@@ -131,6 +132,181 @@ TEST(
   EXPECT_EQ(plain.reason, ECarryReason::TooFewCanSimulate);
 }
 
+namespace
+{
+  /**
+   * Two PCs, each fast enough, whose games know a plan that carries nobody.
+   */
+  std::vector<SCarryLobbyPlayer> TwoWithPrograms()
+  {
+    std::vector<SCarryLobbyPlayer> players{Player(11, 1400, 27351), Player(12, 1200, 27352)};
+    for (SCarryLobbyPlayer& player : players) {
+      player.offer.ownPrograms = true;
+    }
+    return players;
+  }
+
+  SCarryRules OwnPrograms()
+  {
+    SCarryRules rules;
+    rules.enabled = false;
+    rules.ownPrograms = true;
+    return rules;
+  }
+} // namespace
+
+TEST(
+  CarryPlan,
+  AGameThatCarriesNobodyCanRunInAProgramOnEveryPc
+)
+{
+  const SCarryPlan plan = moho::MakeCarryPlan(TwoWithPrograms(), OwnPrograms(), 3, &CountedToken);
+  ASSERT_TRUE(plan.Active());
+  EXPECT_FALSE(plan.Carries());
+  EXPECT_EQ(plan.reason, ECarryReason::OwnPrograms);
+  EXPECT_FALSE(plan.tunnel);
+  EXPECT_EQ(plan.simulating, (std::vector<moho::SCarryPlanHost>{{11, 27351}, {12, 27352}}));
+  EXPECT_EQ(plan.HostOf(12), 12);
+  EXPECT_EQ(plan.SecondHostOf(12), 11); // its window goes on there when its own program ends
+  // Every PC simulates, so each is told every token, and reads the plan as the host made it.
+  const std::vector<char> bytes = moho::WriteCarryPlan(plan, 12);
+  SCarryPlan read;
+  ASSERT_TRUE(moho::ReadCarryPlan(bytes.data(), bytes.size(), read));
+  EXPECT_EQ(read, plan);
+
+  // One player's older game keeps it off, and the host is told that player.
+  std::vector<SCarryLobbyPlayer> older = TwoWithPrograms();
+  EXPECT_TRUE(moho::WithoutOwnProgram(older, OwnPrograms()).empty());
+  older[1].offer.ownPrograms = false;
+  EXPECT_EQ(moho::WithoutOwnProgram(older, OwnPrograms()), std::vector<std::int32_t>{12});
+
+  // Alone against the computer.
+  std::vector<SCarryLobbyPlayer> alone = TwoWithPrograms();
+  alone.pop_back();
+  const SCarryPlan solo = moho::MakeCarryPlan(alone, OwnPrograms(), 4, &CountedToken);
+  ASSERT_TRUE(solo.Active());
+  EXPECT_EQ(solo.simulating.size(), 1u);
+  EXPECT_EQ(solo.SecondHostOf(11), 0);
+
+  // Only when it is asked for.
+  EXPECT_FALSE(moho::MakeCarryPlan(TwoWithPrograms(), SCarryRules{}, 5, &CountedToken).Active());
+}
+
+TEST(
+  CarryPlan,
+  AProgramOnEveryPcNeedsEveryPcToHaveOne
+)
+{
+  const auto reason = [](void (*const change)(SCarryLobbyPlayer&)) {
+    std::vector<SCarryLobbyPlayer> players = TwoWithPrograms();
+    change(players[1]);
+    const SCarryPlan plan = moho::MakeCarryPlan(players, OwnPrograms(), 1, &CountedToken);
+    EXPECT_TRUE(plan.tokens.empty());
+    // The host is told whose game it is.
+    EXPECT_EQ(moho::WithoutOwnProgram(players, OwnPrograms()).empty(), plan.Active());
+    return plan.Active() ? ECarryReason::OwnPrograms : plan.reason;
+  };
+  EXPECT_EQ(
+    reason([](SCarryLobbyPlayer& p) {
+    p.announced = false;
+  }),
+    ECarryReason::ModeOff
+  );
+  // An older game of ours would refuse the plan and start a game of its own.
+  EXPECT_EQ(
+    reason([](SCarryLobbyPlayer& p) {
+    p.offer.ownPrograms = false;
+  }),
+    ECarryReason::ModeOff
+  );
+  EXPECT_EQ(
+    reason([](SCarryLobbyPlayer& p) {
+    p.offer.canSimulate = false;
+  }),
+    ECarryReason::ModeOff
+  );
+  EXPECT_EQ(
+    reason([](SCarryLobbyPlayer& p) {
+    p.offer.port = 0;
+  }),
+    ECarryReason::ModeOff
+  );
+  EXPECT_EQ(
+    reason([](SCarryLobbyPlayer& p) {
+    p.offer.relayed = true;
+  }),
+    ECarryReason::ModeOff
+  );
+}
+
+TEST(
+  CarryPlan,
+  OverTheLobbysLinksEveryProgramNeedsLinksOfItsOwn
+)
+{
+  std::vector<SCarryLobbyPlayer> players = TwoWithPrograms();
+  players[0].offer.relayed = true;
+  SCarryRules rules = OwnPrograms();
+  rules.tunnel = 1;
+  EXPECT_FALSE(moho::MakeCarryPlan(players, rules, 1, &CountedToken).Active());
+  for (SCarryLobbyPlayer& player : players) {
+    player.offer.overLinks = true;
+  }
+  players[1].offer.programLinks = true;
+  EXPECT_FALSE(moho::MakeCarryPlan(players, rules, 1, &CountedToken).Active());
+  players[0].offer.programLinks = true;
+  const SCarryPlan plan = moho::MakeCarryPlan(players, rules, 1, &CountedToken);
+  EXPECT_EQ(plan.reason, ECarryReason::OwnPrograms);
+  EXPECT_TRUE(plan.tunnel);
+  SCarryPlan read;
+  const std::vector<char> bytes = moho::WriteCarryPlan(plan, 12);
+  ASSERT_TRUE(moho::ReadCarryPlan(bytes.data(), bytes.size(), read));
+  EXPECT_EQ(read, plan);
+
+  rules.tunnel = 0; // the host wants no game over the lobby's links
+  EXPECT_FALSE(moho::MakeCarryPlan(players, rules, 1, &CountedToken).Active());
+  rules.tunnel = 2; // or every one
+  players[0].offer.relayed = false;
+  EXPECT_TRUE(moho::MakeCarryPlan(players, rules, 1, &CountedToken).tunnel);
+  players.pop_back(); // alone there is nobody to link to
+  players[0].offer.programLinks = false;
+  const SCarryPlan alone = moho::MakeCarryPlan(players, rules, 1, &CountedToken);
+  EXPECT_TRUE(alone.Active());
+  EXPECT_FALSE(alone.tunnel);
+}
+
+TEST(
+  CarryPlan,
+  SlowPcsAreCarriedAlsoWhereEveryPcMayHaveAProgram
+)
+{
+  std::vector<SCarryLobbyPlayer> players = TwoWithPrograms();
+  players.push_back(Player(13, 600, 27353));
+  players.back().offer.ownPrograms = true;
+  SCarryRules rules = OwnPrograms();
+  rules.enabled = true;
+  const SCarryPlan plan = moho::MakeCarryPlan(players, rules, 1, &CountedToken);
+  EXPECT_TRUE(plan.Carries());
+  EXPECT_EQ(plan.reason, ECarryReason::Split);
+}
+
+TEST(
+  CarryPlan,
+  APlanSaysWhetherItCarriesSomebody
+)
+{
+  // With programs and nobody carried, but a reason that promises it, and the other way round.
+  SCarryPlan nobody = moho::MakeCarryPlan(TwoWithPrograms(), OwnPrograms(), 3, &CountedToken);
+  nobody.reason = ECarryReason::Split;
+  SCarryPlan somebody = FourPlayerPlan();
+  somebody.reason = ECarryReason::OwnPrograms;
+  for (const SCarryPlan& plan : {nobody, somebody}) {
+    const std::vector<char> bytes = moho::WriteCarryPlan(plan, 11);
+    SCarryPlan read;
+    EXPECT_FALSE(moho::ReadCarryPlan(bytes.data(), bytes.size(), read));
+  }
+}
+
 TEST(
   CarryPlan,
   AnOfferComesBackAsItWasSent
@@ -143,7 +319,13 @@ TEST(
   EXPECT_EQ(read, offer);
   EXPECT_FALSE(moho::ReadCarryOffer(bytes.data(), bytes.size() - 1u, read));
 
-  // Each of the three flags travels by itself.
+  SCarryOffer links = offer;
+  links.programLinks = true;
+  const std::vector<char> withLinks = moho::WriteCarryOffer(links);
+  ASSERT_TRUE(moho::ReadCarryOffer(withLinks.data(), withLinks.size(), read));
+  EXPECT_EQ(read, links);
+
+  // Each of these three flags travels by itself.
   for (const bool canSimulate : {false, true}) {
     for (const bool relayed : {false, true}) {
       for (const bool overLinks : {false, true}) {
@@ -157,6 +339,27 @@ TEST(
       }
     }
   }
+}
+
+/**
+ * Issue #720: a game is among those that simulate for others by its own exe only where that was played.
+ */
+TEST(
+  CarryPlan,
+  OwnExeIsOfferedOnlyWhereItWasPlayed
+)
+{
+#if SCFA_PLATFORM_WINDOWS
+  EXPECT_EQ(moho::kCarrySimulateOwnExeDefault, sizeof(void*) == 8 ? 1 : 0);
+#else
+  EXPECT_EQ(moho::kCarrySimulateOwnExeDefault, 0);
+#endif
+  EXPECT_TRUE(moho::CarryOffersToSimulate(true, true, 1));
+  EXPECT_FALSE(moho::CarryOffersToSimulate(true, true, 0));
+  // A program named or found beside the game doesn't ask the setting, and without a program there is no offer.
+  EXPECT_TRUE(moho::CarryOffersToSimulate(true, false, 0));
+  EXPECT_FALSE(moho::CarryOffersToSimulate(false, false, 1));
+  EXPECT_FALSE(moho::CarryOffersToSimulate(false, true, 1));
 }
 
 TEST(
@@ -396,6 +599,38 @@ TEST(
   ) << text;
   EXPECT_NE(text.find("MatchCarried = {[13]=11,[14]=12,}\n"), std::string::npos) << text;
   EXPECT_NE(text.find("MatchTokens = {['11']='aa',['13']='cc',}\n"), std::string::npos) << text;
+}
+
+/**
+ * The only player of a skirmish lobby has the id 0, which a simulating program takes for nobody.
+ */
+TEST(
+  CarryMatch,
+  ASkirmishsOnlyPlayerHasAnIdInItsMatchFile
+)
+{
+  LuaPlus::LuaObject config = NewTable();
+  LuaPlus::LuaObject players = NewTable();
+  for (int slot = 1; slot <= 2; ++slot) {
+    LuaPlus::LuaObject player = NewTable();
+    player.SetString("OwnerID", "0"); // the computer player has its host's
+    player.SetBoolean("Human", slot == 1);
+    players.SetObject(slot, player);
+  }
+  config.SetObject("PlayerOptions", players);
+  SCarryPlan plan;
+  plan.simulating = {{0, 27351}};
+  plan.tokens = {{0, "aa"}};
+
+  const LuaPlus::LuaObject match = moho::WithLonePlayersId(config, plan);
+  EXPECT_EQ(plan.HostOf(1), 1);
+  EXPECT_EQ(plan.PortOf(1), 27351);
+  EXPECT_EQ(
+    moho::LuaSourceText(match),
+    "{['PlayerOptions']={[1]={['Human']=true,['OwnerID']='1',},[2]={['Human']=false,['OwnerID']='1',},},}"
+  );
+  EXPECT_NE(moho::CarryMatchText(match, 1, plan).find("MatchTokens = {['1']='aa',}\n"), std::string::npos);
+  EXPECT_NE(moho::LuaSourceText(config).find("['OwnerID']='0'"), std::string::npos) << "the lobby's own stays";
 }
 
 namespace

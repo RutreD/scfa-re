@@ -150,14 +150,18 @@ namespace moho
     static fa::string sTypeDesc[10];
 
   public:
-    // Is the `WeakObject` base's `weakLinkHead_`.
+    /**
+     * Is the `WeakObject` base's `weakLinkHead_`.
+     */
     IWldTerrainRes* mTerrainRes;
     SpatialDBEntry<CWldTerrainDecal> mEntry;
     std::uint32_t mVecIndex;
     std::int32_t mIndex;
     EWldTerrainDecalType mType;
-    /// Graphics-fidelity band this decal belongs to. A full dword, whose
-    /// default is likewise 1.
+    /**
+     * Graphics-fidelity band this decal belongs to. A full dword, whose
+     * default is likewise 1.
+     */
     std::int32_t mFidelity;
     fa::string mNames[2];
     moho::math::Vector3f mScale;
@@ -169,9 +173,11 @@ namespace moho
     float mCurrentAlpha;
     float mFadeDistance;
     std::int32_t mDecalHandle;
-    /// Owning army, or -1 for a decal that came off the map rather than out of
-    /// the sim. `CDecalManager::AddDecals` copies `SDecalInfo::mArmy` here, and
-    /// the constructor seeds -1.
+    /**
+     * Owning army, or -1 for a decal that came off the map rather than out of
+     * the sim. `CDecalManager::AddDecals` copies `SDecalInfo::mArmy` here, and
+     * the constructor seeds -1.
+     */
     std::int32_t mArmy;
     CountedPtr<CountedObject> mResourceRefs[2];
     VMatrix4 mTexMatrix;

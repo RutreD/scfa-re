@@ -45,7 +45,9 @@ namespace
     return {(a.y * b.z) - (a.z * b.y), (a.z * b.x) - (a.x * b.z), (a.x * b.y) - (a.y * b.x)};
   }
 
-  // Rodrigues' rotation of `v` by `angle` about the unit `axis` (right-handed).
+  /**
+   * Rodrigues' rotation of `v` by `angle` about the unit `axis` (right-handed).
+   */
   moho::math::Vector3f Rotate(
     const moho::math::Vector3f& v,
     const moho::math::Vector3f& axis,
@@ -95,7 +97,9 @@ namespace
     EXPECT_NEAR(actual.z, expected.z, tolerance);
   }
 
-  // q and -q are the same rotation.
+  /**
+   * q and -q are the same rotation.
+   */
   void ExpectSameRotation(
     const moho::math::Quaternionf& a,
     const moho::math::Quaternionf& b,

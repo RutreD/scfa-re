@@ -13,7 +13,9 @@ namespace
 {
   constexpr float kPixelsPerLine = 40;
 
-  /// A list of `lines` lines that shows `shown`, as FAF's Grid answers.
+  /**
+   * A list of `lines` lines that shows `shown`, as FAF's Grid answers.
+   */
   struct List
   {
     int lines;

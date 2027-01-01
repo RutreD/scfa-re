@@ -65,7 +65,9 @@ namespace scfa::remote::net
       return ioctlsocket(handle, FIONBIO, &enabled) == 0;
     }
 
-    /** An ICMP reply to something sent earlier shows up on the next receive here; the datagrams behind it are fine. */
+    /**
+     * An ICMP reply to something sent earlier shows up on the next receive here; the datagrams behind it are fine.
+     */
     [[nodiscard]] bool WorthRetry(
       const int error
     ) noexcept
@@ -157,7 +159,9 @@ namespace scfa::remote::net
       return false;
     }
 
-    /** One group of IPv6 text: 1 to 4 hex digits. */
+    /**
+     * One group of IPv6 text: 1 to 4 hex digits.
+     */
     [[nodiscard]] bool ParseGroup(
       const std::string_view text,
       std::uint16_t& out
@@ -175,7 +179,9 @@ namespace scfa::remote::net
       return true;
     }
 
-    /** a.b.c.d exactly, host order. */
+    /**
+     * a.b.c.d exactly, host order.
+     */
     [[nodiscard]] bool ParseIpv4(
       const std::string_view text,
       std::uint32_t& out
@@ -479,7 +485,9 @@ namespace scfa::remote::net
 
   namespace
   {
-    /** "name:port" split at its one colon, the name a DNS host name and the port 1-65535; false otherwise. */
+    /**
+     * "name:port" split at its one colon, the name a DNS host name and the port 1-65535; false otherwise.
+     */
     [[nodiscard]] bool SplitNamedEndpoint(
       const std::string_view text,
       std::string_view& name,
@@ -528,13 +536,13 @@ namespace scfa::remote::net
     return ParseEndpoint(text, parsed) || SplitNamedEndpoint(text, name, port);
   }
 
-  std::expected<SEndpoint, std::string> ResolveEndpoint(
+  std::expected<std::vector<SEndpoint>, std::string> ResolveEndpoints(
     const std::string_view text
   )
   {
     SEndpoint out;
     if (ParseEndpoint(text, out)) {
-      return out;
+      return std::vector<SEndpoint>{out};
     }
     std::string_view name;
     std::uint16_t port = 0;
@@ -555,7 +563,7 @@ namespace scfa::remote::net
     bool haveV6 = false;
     SEndpoint v6;
     bool haveV4 = false;
-    for (const addrinfo* entry = found; entry != nullptr && !haveV4; entry = entry->ai_next) {
+    for (const addrinfo* entry = found; entry != nullptr && !(haveV4 && haveV6); entry = entry->ai_next) {
       if (
         entry->ai_addr == nullptr ||
         entry->ai_addrlen > static_cast<decltype(entry->ai_addrlen)>(sizeof(sockaddr_storage))
@@ -570,21 +578,68 @@ namespace scfa::remote::net
       }
       candidate.port = port;
       if (candidate.IsIpv4()) {
-        out = candidate;
-        haveV4 = true;
+        if (!haveV4) {
+          out = candidate;
+          haveV4 = true;
+        }
       } else if (!haveV6) {
         v6 = candidate;
         haveV6 = true;
       }
     }
     ::freeaddrinfo(found);
+    std::vector<SEndpoint> all;
     if (haveV4) {
-      return out;
+      all.push_back(out);
     }
     if (haveV6) {
-      return v6;
+      all.push_back(v6);
     }
-    return std::unexpected("the name " + host + " has no IPv4 or IPv6 address");
+    if (all.empty()) {
+      return std::unexpected("the name " + host + " has no IPv4 or IPv6 address");
+    }
+    return all;
+  }
+
+  std::expected<SEndpoint, std::string> ResolveEndpoint(
+    const std::string_view text
+  )
+  {
+    const auto all = ResolveEndpoints(text);
+    if (!all) {
+      return std::unexpected(all.error());
+    }
+    return all->front();
+  }
+
+  std::optional<IpAddress> LocalAddressTowards(
+    const SEndpoint& to
+  )
+  {
+    if (!StartSockets()) {
+      return std::nullopt;
+    }
+    const SocketHandle handle = socket(to.IsIpv4() ? AF_INET : AF_INET6, SOCK_DGRAM, IPPROTO_UDP);
+    if (handle == INVALID_SOCKET) {
+      return std::nullopt;
+    }
+    std::optional<IpAddress> found;
+    sockaddr_storage address{};
+    AddressLength size = 0;
+    sockaddr_storage bound{};
+    AddressLength boundSize = sizeof(bound);
+    SEndpoint local;
+    // Connecting a UDP socket sends nothing: the system only picks the route, and with it the address.
+    if (
+      ToAddress(to, !to.IsIpv4(), address, size) &&
+      connect(handle, reinterpret_cast<const sockaddr*>(&address), size) == 0 &&
+      getsockname(handle, reinterpret_cast<sockaddr*>(&bound), &boundSize) == 0 && FromAddress(bound, local) &&
+      !IsAnyAddress(local.address)
+    ) {
+      found = local.address;
+    }
+    CloseSocket(handle);
+    return found;
   }
 
   CUdpSocket::~CUdpSocket()

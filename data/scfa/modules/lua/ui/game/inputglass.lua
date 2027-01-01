@@ -93,7 +93,7 @@ function Open(title, text, onOk, onCancel)
     title = LOC(title or '')
     canvas.Text(parts, W / 2, 34, title, 21, 'fff4fbfc', 'title', 'middle')
     canvas.Picture(parts, 18, 20, W - 36, 16, 5, 'ititle', function()
-        return P.HoloTitle(T, W / 2, 34 - 21 * 0.34, W - 60, string.len(title) * 21 * 0.3 + 30)
+        return P.HoloTitle(T, W / 2, 34 - 21 * 0.34, W - 60, Glass.WidthChars(title) * 21 * 0.3 + 30)
     end)
     canvas.Text(parts, W / 2, 122, LOC('<LOC scfa_input_0001>Enter keeps it, Esc leaves it'), 13, Argb(T.soft), false,
         'middle')

@@ -222,7 +222,9 @@ namespace moho
      */
     void CollectInVolumeFromData(scfa::fastvector<T*>& destination, EEntityType type, CGeomSolid3* volume);
 
-    /** Recursively collects selected entities that intersect one bounding sphere — walks the 4x4 child shard array. */
+    /**
+     * Recursively collects selected entities that intersect one bounding sphere — walks the 4x4 child shard array.
+     */
     [[nodiscard]] static bool CollectInSphere(
       SpatialShard<T>* shard,
       EEntityType type,

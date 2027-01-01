@@ -5,14 +5,16 @@
 #include <cstdint>
 #include <vector>
 
-// Added in our engine implementation (ui_NativeLayout, F3): the layout of the declarative interface layer
-// (/scfa/modules/lua/ui/core/ui.lua) solved in one pass instead of a chain of Lua closures.
-//
-// Each node's horizontal and vertical axis has at most one rule for its near edge (left or top), one for its far edge
-// (right or bottom) and a size; ui.lua picks them in the order Place does. The arithmetic is LayoutHelpers': an offset
-// in layout units becomes floor(units * scale), and a node's missing edge or size follows Maui's defaults
-// (near = far - size, far = near + size, size = far - near). Numbers are floats, as the game's Lua numbers are, and
-// every step rounds as Lua's would. Pure: no engine headers, unit-tested in tests/ui/UiLayoutSolverTests.cpp.
+/**
+ * Added in our engine implementation (ui_NativeLayout, F3): the layout of the declarative interface layer
+ * (/scfa/modules/lua/ui/core/ui.lua) solved in one pass instead of a chain of Lua closures.
+ *
+ * Each node's horizontal and vertical axis has at most one rule for its near edge (left or top), one for its far edge
+ * (right or bottom) and a size; ui.lua picks them in the order Place does. The arithmetic is LayoutHelpers': an offset
+ * in layout units becomes floor(units * scale), and a node's missing edge or size follows Maui's defaults
+ * (near = far - size, far = near + size, size = far - near). Numbers are floats, as the game's Lua numbers are, and
+ * every step rounds as Lua's would. Pure: no engine headers, unit-tested in tests/ui/UiLayoutSolverTests.cpp.
+ */
 namespace moho::ui
 {
   struct UiLayoutAxis

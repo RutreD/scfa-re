@@ -21,13 +21,16 @@
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/math/Quaternion.h"
 #include "moho/math/Vector3.h"
+#include "moho/ui/UiPlacement.h"
 
 namespace moho
 {
   namespace
   {
-    /// Format the thumbnail sheet is created with: gal format 2 is
-    /// D3DFMT_A8R8G8B8.
+    /**
+     * Format the thumbnail sheet is created with: gal format 2 is
+     * D3DFMT_A8R8G8B8.
+     */
     constexpr int kThumbnailSheetFormat = 2;
   } // namespace
 
@@ -124,18 +127,20 @@ namespace moho
   {
     (void)deltaSeconds;
 
-    const auto newThumbnailSheet = [this] {
+    // Changed in our engine implementation (UiPlacement.h): the size in the window's pixels, so that it is sharp there.
+    const float scale = UI_PlacementInUnits(this).mScale * UI_WindowPixelsPerUnit();
+    const int width = static_cast<int>(Layout(kLayoutWidth) * scale);
+    const int height = static_cast<int>(Layout(kLayoutHeight) * scale);
+    const auto newThumbnailSheet = [width, height] {
       ID3DDeviceResources::DynamicTextureSheetHandle sheet;
-      (void)D3D_GetDevice()->GetResources()->NewDynamicTextureSheet(
-        sheet, static_cast<int>(Layout(kLayoutWidth)), static_cast<int>(Layout(kLayoutHeight)), kThumbnailSheetFormat
-      );
+      (void)D3D_GetDevice()->GetResources()->NewDynamicTextureSheet(sheet, width, height, kThumbnailSheetFormat);
       return sheet;
     };
 
     if (mThumbnailSheet) {
       moho::math::Vector3f dimensions{};
       (void)mThumbnailSheet->GetDimensions(&dimensions);
-      if (dimensions.x != Layout(kLayoutWidth) || dimensions.y != Layout(kLayoutHeight)) {
+      if (dimensions.x != static_cast<float>(width) || dimensions.y != static_cast<float>(height)) {
         mThumbnailSheet.reset();
         mThumbnailSheet = newThumbnailSheet();
         mThumbnailDirty = true;

@@ -123,7 +123,9 @@ namespace fa::x87::detail
     return Round(negative, exp, quotient, remainder != 0, bits);
   }
 
-  /// floor(sqrt(n)) for n < 2^127.
+  /**
+   * floor(sqrt(n)) for n < 2^127.
+   */
   [[nodiscard]] inline u64 IntegerSqrt(
     const u128 n
   ) noexcept
@@ -184,7 +186,9 @@ namespace fa::x87::detail
     return Round(false, halfExp + 127, root, remainder != 0, bits);
   }
 
-  /// fscale: a * 2^trunc(b), exact apart from the range's edges.
+  /**
+   * fscale: a * 2^trunc(b), exact apart from the range's edges.
+   */
   [[nodiscard]] inline Ext Scale(
     const Ext& a,
     const Ext& b

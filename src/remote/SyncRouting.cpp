@@ -4,14 +4,13 @@
 
 #include <algorithm>
 #include <charconv>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <optional>
 #include <utility>
 
 #include "scfa/core/streams/Stream.h"
 #include "scfa/core/utils/Logging.h"
+#include "lua/LuaBytes.h"
 #include "lua/LuaRuntimeTypes.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/entity/Entity.h"
@@ -33,117 +32,10 @@ namespace scfa::remote
 {
   namespace
   {
-    // `LuaObject::ToByteStream`'s tags.
-    constexpr std::uint8_t kTagNumber = 0;
-    constexpr std::uint8_t kTagString = 1;
-    constexpr std::uint8_t kTagTableBegin = 4;
-    constexpr std::uint8_t kTagTableEnd = 5;
-
-    constexpr SSyncKeyRoute kRoutes[] = {
-      {"AIBrainData", ESyncRoute::Everyone},
-      {"AIChat", ESyncRoute::Everyone},
-      {"AIPlatoonInfo", ESyncRoute::Observers},
-      {"Abilities", ESyncRoute::Everyone},
-      {"AddCameraMarkers", ESyncRoute::Everyone},
-      {"AddPingGroups", ESyncRoute::Everyone},
-      {"AddTransmissions", ESyncRoute::Everyone},
-      {"ArmyTransfer", ESyncRoute::Everyone},
-      {"BenchmarkInfo", ESyncRoute::Observers},
-      {"BenchmarkModules", ESyncRoute::Observers},
-      {"BenchmarkOutput", ESyncRoute::Observers},
-      {"BrokenAlliances", ESyncRoute::Everyone},
-      {"Buffs", ESyncRoute::Everyone},
-      {"CameraRequests", ESyncRoute::Everyone},
-      {"CampaignMode", ESyncRoute::Everyone},
-      {"CancelCountdown", ESyncRoute::Everyone},
-      {"ChangeCameraZoom", ESyncRoute::Everyone},
-      {"ChatMessages", ESyncRoute::Chat},
-      {"Cheaters", ESyncRoute::Everyone},
-      {"CreateSimDialogue", ESyncRoute::Everyone},
-      {"DestroyDialogue", ESyncRoute::Everyone},
-      {"DiplomacyAction", ESyncRoute::Everyone},
-      {"DiplomacyAnnouncement", ESyncRoute::Everyone},
-      {"EndDemo", ESyncRoute::Everyone},
-      {"EndGameMovie", ESyncRoute::Everyone},
-      {"EnforceRating", ESyncRoute::Everyone},
-      {"EnhanceMessage", ESyncRoute::ArmyEntries},
-      {"EnhanceRestrict", ESyncRoute::Everyone},
-      {"Events", ESyncRoute::Everyone},
-      {"FloatingEntityText", ESyncRoute::Everyone},
-      {"FocusArmyChanged", ESyncRoute::Everyone},
-      {"FormedAlliances", ESyncRoute::Everyone},
-      {"GameEnded", ESyncRoute::Everyone},
-      {"GameHasAIs", ESyncRoute::Everyone},
-      {"GameResult", ESyncRoute::Everyone},
-      {"GridPresenceUIDebugCell", ESyncRoute::Observers},
-      {"GridPresenceUIDebugUpdate", ESyncRoute::Observers},
-      {"GridReclaimUIDebugCell", ESyncRoute::Observers},
-      {"GridReclaimUIDebugUpdate", ESyncRoute::Observers},
-      {"GridReconUIDebugCell", ESyncRoute::Observers},
-      {"GridReconUIDebugUpdate", ESyncRoute::Observers},
-      {"HelpPrompt", ESyncRoute::Everyone},
-      {"HighlightUIPanel", ESyncRoute::Everyone},
-      {"IsSavedGame", ESyncRoute::Everyone},
-      {"LockInput", ESyncRoute::Everyone},
-      {"MPTaunt", ESyncRoute::Everyone},
-      {"MassFabs", ESyncRoute::Observers},
-      {"MaxPingMarkers", ESyncRoute::Everyone},
-      {"MissionText", ESyncRoute::Everyone},
-      {"NISMode", ESyncRoute::Everyone},
-      {"NISVideo", ESyncRoute::Everyone},
-      {"NavCanPathToDebug", ESyncRoute::Observers},
-      {"NavDebugGetLabel", ESyncRoute::Observers},
-      {"NavDebugGetLabelMetadata", ESyncRoute::Observers},
-      {"NavLayerData", ESyncRoute::Everyone},
-      {"NewPlayableArea", ESyncRoute::Everyone},
-      {"NewTech", ESyncRoute::Everyone},
-      {"NukeLaunchData", ESyncRoute::NukeLaunch},
-      {"ObjectiveTimer", ESyncRoute::Everyone},
-      {"ObjectivesTable", ESyncRoute::Everyone},
-      {"ObjectivesUpdateTable", ESyncRoute::Everyone},
-      {"OperationComplete", ESyncRoute::Everyone},
-      {"Paused", ESyncRoute::Everyone},
-      {"PausedBy", ESyncRoute::Everyone},
-      {"Ping", ESyncRoute::Everyone},
-      {"PlayMFDMovie", ESyncRoute::Everyone},
-      {"PlayerQueries", ESyncRoute::Everyone},
-      {"PrintText", ESyncRoute::Everyone},
-      {"ProfilerData", ESyncRoute::Observers},
-      {"QueryResults", ESyncRoute::Everyone},
-      {"RecallRequest", ESyncRoute::Observers},
-      {"Reclaim", ESyncRoute::Reclaim},
-      {"ReleaseIds", ESyncRoute::ReleasedIds},
-      {"RemoveCameraMarkers", ESyncRoute::Everyone},
-      {"RemovePingGroups", ESyncRoute::Everyone},
-      {"RequestPlayerFaction", ESyncRoute::Everyone},
-      {"RequestingExit", ESyncRoute::Everyone},
-      {"Restrictions", ESyncRoute::Everyone},
-      {"Score", ESyncRoute::Score},
-      {"ScoreAccum", ESyncRoute::ScoreAccum},
-      {"SetAlliedVictory", ESyncRoute::Observers},
-      {"SetButtonDisabled", ESyncRoute::Everyone},
-      {"SetDialogueText", ESyncRoute::Everyone},
-      {"SharePaintingBrushStroke", ESyncRoute::Everyone},
-      {"Sounds", ESyncRoute::Everyone},
-      {"StartCountdown", ESyncRoute::Everyone},
-      {"StartPositions", ESyncRoute::Everyone},
-      {"StatsToSend", ESyncRoute::Everyone},
-      {"Teamkill", ESyncRoute::Everyone},
-      {"TimeoutsRemaining", ESyncRoute::Everyone},
-      {"ToggleGamePanels", ESyncRoute::Everyone},
-      {"ToggleLifeBarsOff", ESyncRoute::Everyone},
-      {"ToggleLifeBarsOn", ESyncRoute::Everyone},
-      {"UnitData", ESyncRoute::EntityOwner},
-      {"UnlockInput", ESyncRoute::Everyone},
-      {"UpdateButtonText", ESyncRoute::Everyone},
-      {"UpdatePosition", ESyncRoute::Everyone},
-      {"UserConRequests", ESyncRoute::Everyone},
-      {"UserUnitEnhancements", ESyncRoute::EntityAllies},
-      {"VideoText", ESyncRoute::Everyone},
-      {"Voice", ESyncRoute::Everyone},
-      {"WepPriority", ESyncRoute::Observers},
-      {"__ArmyStats", ESyncRoute::Observers},
-    };
+    using lua_bytes::kTagNumber;
+    using lua_bytes::kTagString;
+    using lua_bytes::kTagTableBegin;
+    using lua_bytes::kTagTableEnd;
 
     constexpr SSyncIdField kIdFields[] = {
       {"CancelCountdown", "entity", ESyncIdAudience::Owner},    // `lua/SimSync.lua:189`
@@ -155,7 +47,9 @@ namespace scfa::remote
       {"UserUnitEnhancements", "", ESyncIdAudience::Allies},    // `lua/SimSync.lua:109`
     };
 
-    /** A stream that appends to a vector, for `LuaObject::ToByteStream`. */
+    /**
+     * A stream that appends to a vector, for `LuaObject::ToByteStream`.
+     */
     class CByteVectorStream final : public scfa::Stream
     {
     public:
@@ -210,7 +104,9 @@ namespace scfa::remote
       out.insert(out.end(), bytes, bytes + sizeof(onPc));
     }
 
-    /** An id key of a table written by sim Lua: a string of digits or a number. */
+    /**
+     * An id key of a table written by sim Lua: a string of digits or a number.
+     */
     [[nodiscard]] bool ParseId(
       const LuaPlus::LuaObject& key,
       std::uint32_t& id
@@ -230,7 +126,9 @@ namespace scfa::remote
 
     CSyncRouter* sActiveRouter = nullptr;
 
-    /** Enters a view for one call, on every way out of it. */
+    /**
+     * Enters a view for one call, on every way out of it.
+     */
     struct SViewScope
     {
       CSyncRouter& router;
@@ -338,7 +236,9 @@ namespace scfa::remote
       }
     }
 
-    /** The call hook above, for the runs of one function under each player's focus. */
+    /**
+     * The call hook above, for the runs of one function under each player's focus.
+     */
     struct SFanOutGuard
     {
       lua_State* state;
@@ -410,7 +310,7 @@ namespace scfa::remote
       const int argumentCount = lua_gettop(state);
       CSyncRouter* const router = sActiveRouter;
       const char* const name = argumentCount > 0 && lua_isstring(state, 1) ? lua_tostring(state, 1) : nullptr;
-      if (router != nullptr && name != nullptr && std::strcmp(name, "SetRecallVote") == 0) {
+      if (router != nullptr && name != nullptr && std::strcmp(name, kRecallVoteCallback) == 0) {
         // `ArmyRequestRecall` (`lua/sim/Recall.lua:267`) forks the vote's thread, a local function.
         router->SetForkingRecallVote(true);
         struct SEnd
@@ -426,7 +326,7 @@ namespace scfa::remote
       }
       if (
         router != nullptr && router->CurrentSim() != nullptr && name != nullptr &&
-        std::strcmp(name, "SharePaintingBrushStroke") == 0
+        std::strcmp(name, kPaintingCallback) == 0
       ) {
         moho::Sim& sim = *router->CurrentSim();
         const std::int32_t sourceView = router->SourceView(sim);
@@ -474,24 +374,8 @@ namespace scfa::remote
     }
 
     /**
-     * Threads that act only for their brain's player, once they start: what they write depends on
-     * that player's focus alone. `lua/aibrain.lua:286` tells the player of a voice-over only when the
-     * brain is the player's. A brain's `EnergyExcessThread`
-     * (`lua/aibrains/components/EnergyManagerBrainComponent.lua:80`) starts before a server's routing
-     * does, so it's found by its field when the routing starts.
+     * The army (1-based) of a unit's `Army` or a brain's `GetArmyIndex()`; 0 if neither.
      */
-    struct SOwnedThread
-    {
-      const char* module;
-      const char* className;
-      const char* function;
-    };
-    constexpr SOwnedThread kOwnedThreads[] = {
-      {"/lua/aibrain.lua", "AIBrain", "PlayVOSoundThread"},
-    };
-    constexpr const char* kOwnedThreadFields[] = {"EnergyExcessThread"};
-
-    /** The army (1-based) of a unit's `Army` or a brain's `GetArmyIndex()`; 0 if neither. */
     [[nodiscard]] int ArmyOfSelf(
       lua_State* const state,
       const int index
@@ -691,7 +575,9 @@ namespace scfa::remote
       return 0;
     }
 
-    /** `ResyncRecallVoting()` writes for the view whose focus is set: its status too, and no other's. */
+    /**
+     * `ResyncRecallVoting()` writes for the view whose focus is set: its status too, and no other's.
+     */
     int RecallResyncThunk(
       lua_State* const state
     )
@@ -744,234 +630,39 @@ namespace scfa::remote
       return 0;
     }
 
-    struct SWrappedFunction
-    {
-      const char* module;    // null: a global
-      const char* className; // null: a function of the module
-      const char* name;
-      lua_CFunction thunk;
-    };
-    constexpr SWrappedFunction kWrapped[] = {
-      {"/lua/SimPing.lua", nullptr, "SendData", &FanOutThunk},
-      {nullptr, nullptr, "FloatingEntityText", &FanOutThunk},
-      {nullptr, nullptr, "StartCountdown", &FanOutThunk},
-      {nullptr, nullptr, "CancelCountdown", &FanOutThunk},
-      {"/lua/SimDiplomacy.lua", nullptr, "DiplomacyHandler", &ActionTargetThunk},
-      {"/lua/sim/Unit.lua", "Unit", "SendNotifyMessage", &OwnerThunk},
-      {"/lua/SimCallbacks.lua", nullptr, "DoCallback", &DoCallbackThunk},
-      {"/lua/SimUtils.lua", nullptr, "SendChatToReplay", &SimOwnThunk},
-      {"/lua/sim/recall.lua", nullptr, "SyncRecallVote", &RecallTeamThunk},
-      {"/lua/sim/recall.lua", nullptr, "SyncOpenRecallVote", &RecallTeamThunk},
-      {"/lua/sim/recall.lua", nullptr, "SyncCancelRecallVote", &RecallTeamThunk},
-      {"/lua/sim/recall.lua", nullptr, "SyncCloseRecallVote", &RecallCloseThunk},
-      {"/lua/sim/recall.lua", nullptr, "SyncRecallStatus", &RecallStatusThunk},
-      {"/lua/sim/recall.lua", nullptr, "ResyncRecallVoting", &RecallResyncThunk},
-      {"/lua/aibrain.lua", "AIBrain", "SetDefeatStatus", &RecallDefeatThunk},
-    };
-    /**
-     * Functions of modules some game versions don't have, wrapped only when the game has loaded the module: importing a
-     * missing one would leave a broken module behind. 3840's `lua/aibrain.lua` loads `ChatUtils` (through its chat
-     * component) before the first beat; 3835 has none.
-     */
-    constexpr SWrappedFunction kWrappedIfLoaded[] = {
-      {"/lua/chatutils.lua", nullptr, "RelayChatMessage", &SimOwnThunk},
-    };
-  } // namespace
-
-  namespace
-  {
-    // `--sync-policy`'s table, and views of its keys for `SyncKeyRoutes`. Set once before any routing.
-    std::optional<SSyncPolicy> sLoadedPolicy;
-    std::vector<SSyncKeyRoute> sLoadedRoutes;
-
-    constexpr std::pair<std::string_view, ESyncRoute> kRouteNames[] = {
-      {"Everyone", ESyncRoute::Everyone},
-      {"Reclaim", ESyncRoute::Reclaim},
-      {"EntityOwner", ESyncRoute::EntityOwner},
-      {"EntityAllies", ESyncRoute::EntityAllies},
-      {"ReleasedIds", ESyncRoute::ReleasedIds},
-      {"Score", ESyncRoute::Score},
-      {"ScoreAccum", ESyncRoute::ScoreAccum},
-      {"NukeLaunch", ESyncRoute::NukeLaunch},
-      {"Chat", ESyncRoute::Chat},
-      {"ArmyEntries", ESyncRoute::ArmyEntries},
-      {"Observers", ESyncRoute::Observers},
-    };
-
-    [[nodiscard]] std::string_view TrimSpace(
-      std::string_view text
+    [[nodiscard]] lua_CFunction ThunkOf(
+      const ESyncWrap wrap
     ) noexcept
     {
-      while (!text.empty() && (text.front() == ' ' || text.front() == '\t')) {
-        text.remove_prefix(1);
+      switch (wrap) {
+      case ESyncWrap::FanOut:
+        return &FanOutThunk;
+      case ESyncWrap::ActionTarget:
+        return &ActionTargetThunk;
+      case ESyncWrap::Owner:
+        return &OwnerThunk;
+      case ESyncWrap::DoCallback:
+        return &DoCallbackThunk;
+      case ESyncWrap::SimOwn:
+        return &SimOwnThunk;
+      case ESyncWrap::RecallTeam:
+        return &RecallTeamThunk;
+      case ESyncWrap::RecallClose:
+        return &RecallCloseThunk;
+      case ESyncWrap::RecallStatus:
+        return &RecallStatusThunk;
+      case ESyncWrap::RecallResync:
+        return &RecallResyncThunk;
+      case ESyncWrap::RecallDefeat:
+        return &RecallDefeatThunk;
       }
-      while (!text.empty() && (text.back() == ' ' || text.back() == '\t' || text.back() == '\r')) {
-        text.remove_suffix(1);
-      }
-      return text;
+      return nullptr;
     }
   } // namespace
-
-  std::span<const SSyncKeyRoute> SyncKeyRoutes() noexcept
-  {
-    if (sLoadedPolicy.has_value()) {
-      return sLoadedRoutes;
-    }
-    return kRoutes;
-  }
-
-  std::span<const SSyncKeyRoute> CompiledSyncKeyRoutes() noexcept
-  {
-    return kRoutes;
-  }
-
-  bool ActiveSyncPolicyCovers(
-    const int gameVersion
-  ) noexcept
-  {
-    return sLoadedPolicy.has_value() ? sLoadedPolicy->gameVersion == gameVersion : SyncPolicyValidatedFor(gameVersion);
-  }
 
   std::span<const SSyncIdField> SyncIdFields() noexcept
   {
     return kIdFields;
-  }
-
-  ESyncRoute RouteOfSyncKey(
-    const std::string_view key,
-    bool& known
-  ) noexcept
-  {
-    const std::span<const SSyncKeyRoute> routes = SyncKeyRoutes();
-    const auto found =
-      std::lower_bound(routes.begin(), routes.end(), key, [](const SSyncKeyRoute& entry, const std::string_view value) {
-      return entry.key < value;
-    });
-    known = found != routes.end() && found->key == key;
-    return known ? found->route : ESyncRoute::Observers;
-  }
-
-  std::string_view SyncRouteName(
-    const ESyncRoute route
-  ) noexcept
-  {
-    for (const auto& [name, value] : kRouteNames) {
-      if (value == route) {
-        return name;
-      }
-    }
-    return "?";
-  }
-
-  bool ParseSyncRouteName(
-    const std::string_view name,
-    ESyncRoute& route
-  ) noexcept
-  {
-    for (const auto& [text, value] : kRouteNames) {
-      if (text == name) {
-        route = value;
-        return true;
-      }
-    }
-    return false;
-  }
-
-  std::expected<SSyncPolicy, std::string> ParseSyncPolicy(
-    std::string_view text
-  )
-  {
-    SSyncPolicy policy;
-    constexpr std::string_view kVersionTag = "# game-version:";
-    int lineNumber = 0;
-    while (!text.empty()) {
-      const std::size_t end = text.find('\n');
-      std::string_view line = text.substr(0, end);
-      text = end == std::string_view::npos ? std::string_view{} : text.substr(end + 1);
-      ++lineNumber;
-      line = TrimSpace(line);
-      if (line.substr(0, kVersionTag.size()) == kVersionTag) {
-        const std::string_view number = TrimSpace(line.substr(kVersionTag.size()));
-        if (
-          std::from_chars(number.data(), number.data() + number.size(), policy.gameVersion).ptr !=
-            number.data() + number.size() ||
-          policy.gameVersion <= 0
-        ) {
-          return std::unexpected("line " + std::to_string(lineNumber) + ": bad game version");
-        }
-        continue;
-      }
-      if (line.empty() || line.front() == '#') {
-        continue;
-      }
-      const std::size_t tab = line.find('\t');
-      if (tab == std::string_view::npos) {
-        return std::unexpected("line " + std::to_string(lineNumber) + ": no route after the key");
-      }
-      const std::string_view key = TrimSpace(line.substr(0, tab));
-      std::string_view routeText = line.substr(tab + 1);
-      routeText = TrimSpace(routeText.substr(0, routeText.find('\t')));
-      ESyncRoute route = ESyncRoute::Observers;
-      if (key.empty() || !ParseSyncRouteName(routeText, route)) {
-        return std::unexpected(
-          "line " + std::to_string(lineNumber) + ": bad key or route '" + std::string(routeText) + "'"
-        );
-      }
-      policy.routes.emplace_back(std::string(key), route);
-    }
-    if (policy.gameVersion == 0) {
-      return std::unexpected("no '# game-version: <n>' line");
-    }
-    std::sort(policy.routes.begin(), policy.routes.end(), [](const auto& a, const auto& b) {
-      return a.first < b.first;
-    });
-    for (std::size_t index = 1; index < policy.routes.size(); ++index) {
-      if (policy.routes[index].first == policy.routes[index - 1].first) {
-        return std::unexpected("key '" + policy.routes[index].first + "' is listed twice");
-      }
-    }
-    return policy;
-  }
-
-  void UseSyncPolicy(
-    SSyncPolicy policy
-  )
-  {
-    sLoadedPolicy = std::move(policy);
-    sLoadedRoutes.clear();
-    sLoadedRoutes.reserve(sLoadedPolicy->routes.size());
-    for (const auto& [key, route] : sLoadedPolicy->routes) {
-      sLoadedRoutes.push_back(SSyncKeyRoute{key, route});
-    }
-  }
-
-  void UseCompiledSyncPolicy()
-  {
-    sLoadedPolicy.reset();
-    sLoadedRoutes.clear();
-  }
-
-  std::expected<void, std::string> UseSyncPolicyFile(
-    const std::string& path
-  )
-  {
-    std::FILE* const file = std::fopen(path.c_str(), "rb");
-    if (file == nullptr) {
-      return std::unexpected("can't open " + path);
-    }
-    std::string text;
-    char buffer[4096];
-    for (std::size_t read = std::fread(buffer, 1u, sizeof(buffer), file); read != 0u;
-         read = std::fread(buffer, 1u, sizeof(buffer), file)) {
-      text.append(buffer, read);
-    }
-    std::fclose(file);
-    std::expected<SSyncPolicy, std::string> policy = ParseSyncPolicy(text);
-    if (!policy) {
-      return std::unexpected(path + ": " + policy.error());
-    }
-    UseSyncPolicy(std::move(*policy));
-    return {};
   }
 
   CSyncRouter::CSyncRouter(
@@ -1148,7 +839,7 @@ namespace scfa::remote
       SViewScope scope(*this, sim, static_cast<std::int32_t>(view));
       try {
         // What `Sim::Sync` calls when a lockstep client's focus changes.
-        const LuaPlus::LuaFunction<> note(sim.mLuaState->GetGlobal("NoteFocusArmyChanged"));
+        const LuaPlus::LuaFunction<> note(sim.mLuaState->GetGlobal(kNoteFocusArmyChanged));
         note.Call_Int2(toLuaArmy(army), toLuaArmy(previous));
       } catch (const std::exception& error) {
         scfa::Warnf("sync routing: NoteFocusArmyChanged failed: %s", error.what());
@@ -1162,7 +853,7 @@ namespace scfa::remote
         // The parts of `OnPostLoad` (`lua/simInit.lua:565`) that write only `Sync`: the others fork
         // threads or re-add objectives, which stay as they are for everyone else.
         for (const char* const module : {"/lua/sim/simuistate.lua", "/lua/simdialogue.lua"}) {
-          const LuaPlus::LuaFunction<> onPostLoad(moho::SCR_Import(sim.mLuaState, module)["OnPostLoad"]);
+          const LuaPlus::LuaFunction<> onPostLoad(moho::SCR_Import(sim.mLuaState, module)[kOnPostLoad]);
           onPostLoad();
         }
         // Issue #537: what `BeginSession` (`lua/simInit.lua:339-348`, `BeginSessionAI` `:379`) sends once, with
@@ -1195,7 +886,7 @@ namespace scfa::remote
         const std::int32_t army = toLuaArmy(mPlayers[view].army);
         LuaPlus::LuaObject sync = sim.mLuaState->GetGlobal("Sync");
         const LuaPlus::LuaObject focusChangeBefore = sync.IsTable() ? sync["FocusArmyChanged"] : LuaPlus::LuaObject{};
-        const LuaPlus::LuaFunction<> note(sim.mLuaState->GetGlobal("NoteFocusArmyChanged"));
+        const LuaPlus::LuaFunction<> note(sim.mLuaState->GetGlobal(kNoteFocusArmyChanged));
         note.Call_Int2(army, army);
         sync = sim.mLuaState->GetGlobal("Sync");
         if (sync.IsTable()) {
@@ -1385,8 +1076,10 @@ namespace scfa::remote
 
   namespace
   {
-    /// Issue #577: a save writes each wrapper as the function it wraps (its upvalue); a restored game wraps it again
-    /// when its first beat's `Sync` comes here.
+    /**
+     * Issue #577: a save writes each wrapper as the function it wraps (its upvalue); a restored game wraps it again
+     * when its first beat's `Sync` comes here.
+     */
     bool SaveWrapperAsOriginal(
       const CClosure* const closure,
       LuaPlus::TObject& out
@@ -1395,14 +1088,8 @@ namespace scfa::remote
       if (closure == nullptr || closure->nupvalues < 1u) {
         return false;
       }
-      for (const SWrappedFunction& wrapped : kWrapped) {
-        if (closure->f == wrapped.thunk) {
-          out = closure->upvalue[0];
-          return true;
-        }
-      }
-      for (const SWrappedFunction& wrapped : kWrappedIfLoaded) {
-        if (closure->f == wrapped.thunk) {
+      for (const SSyncWriter& wrapped : kSyncWriters) {
+        if (closure->f == ThunkOf(wrapped.wrap)) {
           out = closure->upvalue[0];
           return true;
         }
@@ -1437,8 +1124,8 @@ namespace scfa::remote
     // client's status to send (`init`, `lua/sim/Recall.lua:32`).
     LuaPlus::LuaObject recall = moho::SCR_Import(luaState, "/lua/sim/recall.lua");
     if (recall.IsTable()) {
-      mRecallCooldown = recall["ArmyRecallRequestCooldown"];
-      mRecallCannot = recall["SyncCannotRequestRecall"];
+      mRecallCooldown = recall[kRecallCooldown];
+      mRecallCannot = recall[kRecallCannot];
       for (SPlayerSync& player : mPlayers) {
         player.recallStatusTick = static_cast<std::int64_t>(sim.mCurTick) + 1;
       }
@@ -1483,18 +1170,15 @@ namespace scfa::remote
     }
 
     LuaPlus::LuaObject modules = globals["__modules"];
-    std::vector<const SWrappedFunction*> toWrap;
-    for (const SWrappedFunction& wrapped : kWrapped) {
-      toWrap.push_back(&wrapped);
-    }
-    for (const SWrappedFunction& wrapped : kWrappedIfLoaded) {
+    std::vector<const SSyncWriter*> toWrap;
+    for (const SSyncWriter& wrapped : kSyncWriters) {
       // `import` keeps a module under its lower-case path (`lua/system/import.lua`).
-      if (modules.IsTable() && modules[wrapped.module].IsTable()) {
+      if (!wrapped.onlyIfLoaded || (modules.IsTable() && modules[wrapped.module].IsTable())) {
         toWrap.push_back(&wrapped);
       }
     }
-    for (const SWrappedFunction* const entry : toWrap) {
-      const SWrappedFunction& wrapped = *entry;
+    for (const SSyncWriter* const entry : toWrap) {
+      const SSyncWriter& wrapped = *entry;
       LuaPlus::LuaObject owner = wrapped.module != nullptr ? moho::SCR_Import(luaState, wrapped.module) : globals;
       if (wrapped.className != nullptr && owner.IsTable()) {
         owner = owner[wrapped.className];
@@ -1514,11 +1198,11 @@ namespace scfa::remote
       }
       const int top = lua_gettop(state);
       original.PushStack(state);
-      lua_pushcclosure(state, wrapped.thunk, 1);
+      lua_pushcclosure(state, ThunkOf(wrapped.wrap), 1);
       LuaPlus::LuaObject thunk(luaState, -1);
       lua_settop(state, top);
       owner.SetObject(wrapped.name, thunk);
-      if (wrapped.thunk == &RecallResyncThunk) {
+      if (wrapped.wrap == ESyncWrap::RecallResync) {
         mRecallResync = thunk;
       }
 
@@ -1959,18 +1643,6 @@ namespace scfa::remote
       }
     }
     CloseKey(key, "NukeLaunchData");
-  }
-
-  std::string SyncPolicyGameVersionsText()
-  {
-    if (sLoadedPolicy.has_value()) {
-      return std::to_string(sLoadedPolicy->gameVersion);
-    }
-    std::string text;
-    for (const int version : kSyncPolicyGameVersions) {
-      text += (text.empty() ? "" : ", ") + std::to_string(version);
-    }
-    return text;
   }
 
   void CSyncRouter::RouteChat(

@@ -12,8 +12,10 @@ namespace
   using scfa::editor::Symmetry;
   using Start = std::optional<std::array<float, 2>>;
 
-  // SCMP_009's eight starts (its _save.lua), slot order as the map has it; the map is half turn symmetric, 1025
-  // samples.
+  /**
+   * SCMP_009's eight starts (its _save.lua), slot order as the map has it; the map is half turn symmetric, 1025
+   * samples.
+   */
   const std::vector<Start> kSeton = {
     std::array<float, 2>{672.0f, 346.0f},
     std::array<float, 2>{358.0f, 674.0f},

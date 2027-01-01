@@ -16,7 +16,9 @@ struct ZSTD_CCtx_s;
 
 namespace scfa::headless
 {
-  /** How large a packed keyframe may be: what goes into it, and what reaches the disk. */
+  /**
+   * How large a packed keyframe may be: what goes into it, and what reaches the disk.
+   */
   struct SKeyframeLimits
   {
     std::uint64_t raw = std::numeric_limits<std::uint64_t>::max();
@@ -37,7 +39,9 @@ namespace scfa::headless
   class CKeyframeFile final : public scfa::WriteArchiveSink
   {
   public:
-    /** The memory in which zstd packs. */
+    /**
+     * The memory in which zstd packs.
+     */
     struct SContextFreer
     {
       void operator()(ZSTD_CCtx_s* context) const noexcept;
@@ -49,7 +53,9 @@ namespace scfa::headless
      * behind. A failure or a limit then shows in a later `Write`, or in `Commit`.
      */
     explicit CKeyframeFile(const std::filesystem::path& path, const SKeyframeLimits& limits = {}, int threads = 0);
-    /** With an empty `context`, which is what zstd gives without memory for one, it fails and writes nothing. */
+    /**
+     * With an empty `context`, which is what zstd gives without memory for one, it fails and writes nothing.
+     */
     CKeyframeFile(const std::filesystem::path& path, const SKeyframeLimits& limits, Context context, int threads = 0);
     CKeyframeFile(const CKeyframeFile&) = delete;
     CKeyframeFile& operator=(const CKeyframeFile&) = delete;
@@ -57,10 +63,14 @@ namespace scfa::headless
 
     [[nodiscard]] bool Write(const void* bytes, std::size_t byteCount) override;
 
-    /** Ends the file and names it `path`. False when it is not whole; then nothing has that name. */
+    /**
+     * Ends the file and names it `path`. False when it is not whole; then nothing has that name.
+     */
     [[nodiscard]] bool Commit(const std::filesystem::path& path);
 
-    /** Why it failed, or empty. */
+    /**
+     * Why it failed, or empty.
+     */
     [[nodiscard]] const std::string& Error() const noexcept
     {
       return mError;
@@ -75,7 +85,9 @@ namespace scfa::headless
     }
 
   private:
-    /** Packs `byteCount` bytes, or the end of the file, and writes what comes out. */
+    /**
+     * Packs `byteCount` bytes, or the end of the file, and writes what comes out.
+     */
     [[nodiscard]] bool Pack(const void* bytes, std::size_t byteCount, bool end);
     bool Fail(std::string error);
     void Close();

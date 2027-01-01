@@ -19,6 +19,11 @@ namespace moho
     return gWldFrameAction;
   }
 
+  bool WLD_IsLoading()
+  {
+    return gWldFrameAction == EWldFrameAction::Loading || gWldFrameAction == EWldFrameAction::Preload;
+  }
+
   void WLD_SetFrameAction(
     const EWldFrameAction action
   )

@@ -21,7 +21,10 @@ namespace scfa::setup
     using scfa::online::JsonNode;
 
     constexpr char kSumsName[] = "SHA256SUMS.txt";
-    /** Package names: scfa-engine-<tag><suffix>, and faf-engine-<tag><suffix> for releases before 2026-12-08. */
+    constexpr char kNotFound[] = "not found (404)";
+    /**
+     * Package names: scfa-engine-<tag><suffix>, and faf-engine-<tag><suffix> for releases before 2026-12-08.
+     */
     constexpr char kPackagePrefix[] = "scfa-engine-";
     constexpr char kLegacyPackagePrefix[] = "faf-engine-";
 
@@ -29,7 +32,16 @@ namespace scfa::setup
     {
       std::string name;
       std::string url;
-      std::int64_t size = 0;
+      std::int64_t size = 0; ///< 0 when only the download links were asked
+    };
+
+    /**
+     * A release on GitHub: its version and its files.
+     */
+    struct Release
+    {
+      std::string tag;
+      std::vector<Asset> assets;
     };
 
     const Asset* FindAsset(
@@ -45,7 +57,9 @@ namespace scfa::setup
       return nullptr;
     }
 
-    /** A small document (a release's page, its sums, its release.json) from GitHub. */
+    /**
+     * A small document (a release's page, its sums, its release.json) from GitHub.
+     */
     std::expected<std::string, std::string> GetSmall(
       const std::string& url
     )
@@ -54,12 +68,14 @@ namespace scfa::setup
         url.starts_with(CurrentHooks().githubApi) ? "Accept: application/vnd.github+json\r\n" : std::string();
       auto body = scfa::update::GetSmall(url, headers);
       if (!body && body.error().ends_with("HTTP 404")) {
-        return std::unexpected(std::string("not found (404)"));
+        return std::unexpected(std::string(kNotFound));
       }
       return body;
     }
 
-    /** release.json's digest for the package: its tag must be the package's, and SHA256SUMS.txt must agree. */
+    /**
+     * release.json's digest for the package: its tag must be the package's, and SHA256SUMS.txt must agree.
+     */
     std::expected<void, std::string> TakeDigest(
       Package& p,
       const JsonNode& manifest
@@ -79,7 +95,9 @@ namespace scfa::setup
       std::printf("The release's signed release.json checks against the release key.\n");
       return {};
     }
-    /** True for the releases made before they were signed (2026.11.015 and older, and the first v1.x ones). */
+    /**
+     * True for the releases made before they were signed (2026.11.015 and older, and the first v1.x ones).
+     */
     bool BeforeSignedReleases(
       const std::string& tag
     )
@@ -99,6 +117,101 @@ namespace scfa::setup
         at = i < 2 ? next + 1 : next;
       }
       return std::tie(parts[0], parts[1], parts[2]) < std::make_tuple(2026, 11, 16);
+    }
+
+    /**
+     * The release `tag` (empty: the newest) as GitHub's API lists it.
+     */
+    std::expected<Release, std::string> ReleaseFromApi(
+      const std::string& tag
+    )
+    {
+      const std::string releases = CurrentHooks().githubApi + "/releases/";
+      const auto page = GetSmall(releases + (tag.empty() ? "latest" : "tags/" + tag));
+      if (!page) {
+        return std::unexpected(page.error());
+      }
+      const auto json = scfa::online::ParseJson(*page);
+      if (!json) {
+        return std::unexpected(json.error());
+      }
+      Release release;
+      release.tag = json->String("tag_name");
+      if (const JsonNode* const list = json->Get("assets"); list != nullptr && list->kind == JsonNode::Kind::Array) {
+        for (const JsonNode& item : list->items) {
+          release.assets.push_back(
+            {item.String("name"), item.String("browser_download_url"), static_cast<std::int64_t>(item.Number("size"))}
+          );
+        }
+      }
+      return release;
+    }
+
+    /**
+     * The same without the API: SHA256SUMS.txt names the version and its files, and each file has a fixed address.
+     * It only finds the files; what they must be is checked as ever.
+     */
+    std::expected<Release, std::string> ReleaseFromDownloads(
+      const System& system,
+      const std::string& tag
+    )
+    {
+      const std::string& downloads = CurrentHooks().githubDownloads;
+      const auto sums =
+        GetSmall(downloads + (tag.empty() ? "/latest/download/" : "/download/" + tag + "/") + kSumsName);
+      if (!sums) {
+        return std::unexpected(sums.error());
+      }
+      const auto digests = ParseSums(*sums);
+      Release release;
+      for (const auto& [name, digest] : digests) {
+        if (const auto named = TagFromName(name, system.assetSuffix); named && (tag.empty() || *named == tag)) {
+          release.tag = *named;
+        }
+      }
+      if (release.tag.empty()) {
+        return std::unexpected(std::string(kSumsName) + " lists no package for this system");
+      }
+      const std::string folder = downloads + "/download/" + release.tag + "/";
+      for (const auto& [name, digest] : digests) {
+        release.assets.push_back({name, folder + name});
+      }
+      release.assets.push_back({kSumsName, folder + kSumsName});
+      // The list doesn't name the signed release.json. Every release that must have one is said to: a missing one is
+      // then an error, not a release from before signing.
+      if (!BeforeSignedReleases(release.tag)) {
+        for (const char* const name : {"release.json", "release.json.sig"}) {
+          release.assets.push_back({name, folder + name});
+        }
+      }
+      return release;
+    }
+
+    /**
+     * From the API, and from the download links when it fails (it refuses a network that asked too often).
+     */
+    std::expected<Release, std::string> FindRelease(
+      const System& system,
+      const std::string& tag
+    )
+    {
+      auto release = ReleaseFromApi(tag);
+      if (release || release.error() == kNotFound) {
+        return release;
+      }
+      const std::string why = release.error();
+      std::printf("  %s\n  Trying the release's download links instead...\n", why.c_str());
+      release = ReleaseFromDownloads(system, tag);
+      if (release) {
+        return release;
+      }
+      std::string error = why + "; its download links failed too: " + release.error();
+      if (why.ends_with("HTTP 403") || why.ends_with("HTTP 429")) {
+        error += ". GitHub refuses requests from this network, often because too many came from it (a VPN or a shared "
+                 "connection counts as one). That usually ends within an hour: run setup again later, or from another "
+                 "network.";
+      }
+      return std::unexpected(error);
     }
   } // namespace
 
@@ -240,29 +353,16 @@ namespace scfa::setup
     }
     const Hooks& hooks = CurrentHooks();
     std::string what = "newest release";
-    std::string endpoint = hooks.githubApi + "/releases/latest";
     if (!options.tag.empty()) {
       what = "release " + options.tag;
-      endpoint = hooks.githubApi + "/releases/tags/" + options.tag;
     }
     std::printf("\nLooking up the %s on GitHub...\n", what.c_str());
-    const auto page = GetSmall(endpoint);
-    std::expected<JsonNode, std::string> release = std::unexpected(page ? std::string() : page.error());
-    if (page) {
-      release = scfa::online::ParseJson(*page);
-    }
+    const auto release = FindRelease(system, options.tag);
     if (!release) {
       return std::unexpected("can't read the " + what + ": " + release.error());
     }
-    const std::string tag = release->String("tag_name");
-    std::vector<Asset> assets;
-    if (const JsonNode* const list = release->Get("assets"); list != nullptr && list->kind == JsonNode::Kind::Array) {
-      for (const JsonNode& item : list->items) {
-        assets.push_back(
-          {item.String("name"), item.String("browser_download_url"), static_cast<std::int64_t>(item.Number("size"))}
-        );
-      }
-    }
+    const std::string& tag = release->tag;
+    const std::vector<Asset>& assets = release->assets;
     // Releases since 2026-12-08 name their packages scfa-engine-<tag>; older ones faf-engine-<tag>.
     std::string name = kPackagePrefix + tag + system.assetSuffix;
     const Asset* asset = FindAsset(assets, name);
@@ -288,7 +388,11 @@ namespace scfa::setup
     if (digest == digests.end()) {
       return std::unexpected(std::string(kSumsName) + " of release " + tag + " doesn't list " + name);
     }
-    std::printf("Found %s (%lld MB).\n", tag.c_str(), static_cast<long long>(asset->size >> 20));
+    if (asset->size > 0) {
+      std::printf("Found %s (%lld MB).\n", tag.c_str(), static_cast<long long>(asset->size >> 20));
+    } else {
+      std::printf("Found %s.\n", tag.c_str());
+    }
     Package p;
     p.tag = tag;
     p.name = name;

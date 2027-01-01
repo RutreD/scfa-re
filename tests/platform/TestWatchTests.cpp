@@ -42,18 +42,22 @@ namespace
   using Child = pid_t;
 #endif
 
-  /// Starts this program in another part. Not std::system: on macOS the second call waits for the first one's end.
+  /**
+   * Starts this program in another part, as ctest does: through scfa_test_end. Not std::system: on macOS the second
+   * call waits for the first one's end.
+   */
   Child Start(
     const char* const part
   )
   {
 #if SCFA_PLATFORM_WINDOWS
-    return ::_spawnl(_P_NOWAIT, gSelf.c_str(), ("\"" + gSelf + "\"").c_str(), part, nullptr);
+    return ::_spawnl(_P_NOWAIT, SCFA_TEST_END, "\"" SCFA_TEST_END "\"", ("\"" + gSelf + "\"").c_str(), part, nullptr);
 #else
     std::string own = part;
-    char* const words[] = {gSelf.data(), own.data(), nullptr};
+    std::string starter = SCFA_TEST_END;
+    char* const words[] = {starter.data(), gSelf.data(), own.data(), nullptr};
     pid_t child = -1;
-    return ::posix_spawn(&child, gSelf.c_str(), nullptr, nullptr, words, environ) == 0 ? child : -1;
+    return ::posix_spawn(&child, starter.c_str(), nullptr, nullptr, words, environ) == 0 ? child : -1;
 #endif
   }
 
@@ -81,7 +85,9 @@ namespace
     std::fflush(stdout);
   }
 
-  /// The mistake: it holds the lock that the thread it waits for needs. Not inlined, as the test looks for its name.
+  /**
+   * The mistake: it holds the lock that the thread it waits for needs. Not inlined, as the test looks for its name.
+   */
   [[gnu::noinline]] void WaitForAThreadThatWaitsForUs()
   {
     std::mutex mutex;
@@ -115,8 +121,10 @@ namespace
 #endif
   }
 
-  /// The child with the number that it printed. On Windows a handle, so that no other program gets the number before it
-  /// is ended; macOS and Linux count through all their numbers first.
+  /**
+   * The child with the number that it printed. On Windows a handle, so that no other program gets the number before it
+   * is ended; macOS and Linux count through all their numbers first.
+   */
   Child ByNumber(
     const unsigned long id
   )
@@ -200,6 +208,9 @@ namespace
     ASSERT_TRUE(std::regex_search(text, worker, std::regex(R"(works as (\d+))"))) << text;
     EXPECT_FALSE(text.contains(", process " + worker[1].str() + ", ")) << "the one that works was stopped\n" << text;
     EXPECT_FALSE(text.contains("(process " + worker[1].str() + ") has done next to nothing")) << text;
+    EXPECT_TRUE(text.contains("(process " + std::to_string(round.stands) + ") has done next to nothing"))
+      << "the program that starts the test was named in its place\n"
+      << text;
     // Linux has names only with a debugger, which not every computer has.
 #if SCFA_PLATFORM_WINDOWS || SCFA_PLATFORM_MACOS // where the stacks have names without a debugger
     EXPECT_TRUE(text.contains("WaitForAThreadThatWaitsForUs")) << text;

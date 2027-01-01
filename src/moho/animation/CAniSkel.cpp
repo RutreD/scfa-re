@@ -36,7 +36,9 @@ namespace
     return lhs.mBoneIndex < rhs.mBoneIndex;
   }
 
-  /** The floats of a bone's record: its rest transform, and its place and rotation in the parent. */
+  /**
+   * The floats of a bone's record: its rest transform, and its place and rotation in the parent.
+   */
   struct SScmBoneFloats
   {
     float mBasisRow0[4]; // row 0: x,y,z used, w padding
@@ -73,7 +75,10 @@ namespace
     std::uint32_t mReserved0;
     std::uint32_t mReserved1;
   };
-  static_assert(sizeof(SScmBoneRecord) == 0x6C, "SCM bone record is read in place from the file");
+  static_assert(
+    sizeof(SScmBoneRecord) == moho::scm_file::kBoneRecordBytes,
+    "SCM bone record is read in place from the file"
+  );
 
   void DefaultAniSkelNoDelete(
     void*
@@ -186,7 +191,7 @@ namespace moho
     fa::sort(mBoneNameToIndex.begin(), mBoneNameToIndex.end(), BoneNameIndexLess);
 
     UpdateBoneBounds();
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
     BuildSubtreeMasks();
 #endif
   }

@@ -13,8 +13,10 @@
 
 namespace
 {
-  // FAF's operationbriefing.lua, cut to what the hook goes around: CreateUI reads the operation's data, makes the title
-  // from its opName and the Launch button, and leaves that disabled.
+  /**
+   * FAF's operationbriefing.lua, cut to what the hook goes around: CreateUI reads the operation's data, makes the title
+   * from its opName and the Launch button, and leaves that disabled.
+   */
   constexpr const char* kPrelude = R"(
     function WARN() end
     prefs = {}

@@ -26,15 +26,19 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
 
+#include "../../src/moho/render/ExactNoise.h"
 #include "../../src/moho/terrain/water/HullDisplacement.h"
 #include "../../src/moho/terrain/water/ShoreField.h"
+#include "../../src/moho/terrain/water/WaterDryTiles.h"
 #include "../../src/moho/terrain/water/WaterHull.h"
 #include "../../src/moho/terrain/water/WaterImpact.h"
 #include "../../src/moho/terrain/water/WaterSimParams.h"
+#include "../../src/moho/terrain/water/WaterWaves.h"
 #include "../../src/moho/terrain/water/WaterSourceGate.h"
 #include "../../src/moho/terrain/water/WaterSourceMask.h"
 
@@ -53,6 +57,8 @@ namespace
   {
     float a[4], b[4], c[4], d[4], e[4], f[4], g[4]; // g: the domain table (zero: no domains)
     moho::water::WaterSourceMask mask;
+    moho::water::WaveTable waves;         // of the seed in d[2]
+    moho::water::WaterDryTiles::Bits dry; // the tiles a step leaves out (--dry)
   };
 
   std::string ReadFile(
@@ -93,8 +99,10 @@ namespace
     return (a + (b - a) * sx) + ((c + (d - c) * sx) - (a + (b - a) * sx)) * sz;
   }
 
-  // The ground of a synthetic map relative to the sea level, world units (positive is land). `s` is the signed distance
-  // from the coast, positive in the water.
+  /**
+   * The ground of a synthetic map relative to the sea level, world units (positive is land). `s` is the signed distance
+   * from the coast, positive in the water.
+   */
   float GroundAt(
     const std::string& terrain,
     const float x,
@@ -137,6 +145,8 @@ namespace
   {
     std::string src, out = "out", terrain = "coast";
     int n = 512;
+    int dry = 0;    // 1: leave the tiles of land out, as ren_WaterSimDryTiles (needs --n 1024)
+    int scroll = 0; // tiles the window moves every ten steps, there and back again
     float seconds = 40.0f, every = 0.5f, from = 10.0f;
     int swell = 100, shoreWave = 100;
     int seed = 17;
@@ -294,7 +304,7 @@ int RunCaustic(
     std::fprintf(stderr, "no caustic web block in %s\n", args.causticSrc.c_str());
     return 2;
   }
-  const std::string hlsl = snippet + R"HLSL(
+  const std::string hlsl = SCFA_EXACT_NOISE_HLSL + snippet + R"HLSL(
 cbuffer C : register(b0) { float4 a; };   // origin x, z, step, t
 RWStructuredBuffer<float> Out : register(u0);
 [numthreads(8, 8, 1)]
@@ -428,6 +438,10 @@ int main(
       args.impactScale = static_cast<float>(std::atof(next().c_str()));
     else if (key == "--impacts")
       args.impacts = std::atoi(next().c_str());
+    else if (key == "--dry")
+      args.dry = std::atoi(next().c_str());
+    else if (key == "--scroll")
+      args.scroll = std::atoi(next().c_str());
     else if (key == "--capillary")
       args.capillary = std::atoi(next().c_str());
     else if (key == "--damping")
@@ -701,6 +715,12 @@ int main(
   sd.StructureByteStride = 16;
   ComPtr<ID3D11Buffer> staging;
   device->CreateBuffer(&sd, nullptr, &staging);
+
+  auto dryState = std::make_unique<moho::water::WaterDryTiles>();
+  moho::water::WaterDryTiles& dryTiles = *dryState;
+  int lastTileX = 0;
+  int lastTileZ = 0;
+  long long leftOut = 0;
 
   // ---- the look pass: the foam as the water pixel shader shows it (shared code), over a plain blue sea, top down
   // -------------------------------
@@ -1037,10 +1057,34 @@ void LookCS(uint3 id : SV_DispatchThreadID)
       }
     }
     Constants k{};
-    k.a[0] = 0;
-    k.a[1] = 0;
-    k.a[2] = 0;
-    k.a[3] = 0; // origin and previous origin (cells)
+    const int turn = (step / 10) % 40;
+    const int tileX = args.scroll * (turn < 20 ? turn : 40 - turn);
+    const int tileZ = -tileX / 2;
+    k.a[0] = static_cast<float>(tileX * 8);
+    k.a[1] = static_cast<float>(tileZ * 8);
+    k.a[2] = static_cast<float>(lastTileX * 8);
+    k.a[3] = static_cast<float>(lastTileZ * 8); // origin and previous origin (cells)
+    lastTileX = tileX;
+    lastTileZ = tileZ;
+    if (args.dry > 0 && !openSea && n == moho::water::WaterDryTiles::kSide * 8) {
+      k.dry = dryTiles.Step(
+        [&](const int x, const int z) {
+        return raw[static_cast<std::size_t>(z) * hw + static_cast<std::size_t>(x)];
+      },
+        static_cast<int>(hw),
+        static_cast<int>(hh),
+        levelRaw,
+        tileX,
+        tileZ,
+        static_cast<std::uint32_t>(current ^ 1),
+        true
+      );
+      for (const std::uint32_t word : k.dry) {
+        for (std::uint32_t bits = word; bits != 0U; bits &= bits - 1U) {
+          ++leftOut;
+        }
+      }
+    }
     k.b[0] = kCell;
     k.b[1] = static_cast<float>(n);
     k.b[2] = static_cast<float>(sourceCount);
@@ -1051,7 +1095,8 @@ void LookCS(uint3 id : SV_DispatchThreadID)
     k.c[3] = half; // wave speed term, damping, centre
     k.d[0] = half;
     k.d[1] = openSea ? 0.0f : 0.01f * static_cast<float>(args.shoreWave);
-    k.d[2] = static_cast<float>(args.seed);                                        // half extent, shore wave factor
+    k.d[2] = static_cast<float>(args.seed); // half extent, shore wave factor
+    k.waves = moho::water::MakeWaveTable(k.d[2]);
     k.d[3] = moho::water::kCapillary * 0.01f * static_cast<float>(args.capillary); // dispersion
     k.e[0] = static_cast<float>(hw);
     k.e[1] = static_cast<float>(hh);
@@ -1290,6 +1335,9 @@ void LookCS(uint3 id : SV_DispatchThreadID)
     std::fclose(raysFile);
   if (wakeFile != nullptr)
     std::fclose(wakeFile);
+  if (args.dry > 0) {
+    std::printf("watersimlab: %lld tiles of land left out\n", leftOut);
+  }
   std::printf("watersimlab: %d captures in %s\n", captureIndex, args.out.c_str());
   return 0;
 }

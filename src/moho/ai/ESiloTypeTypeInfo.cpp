@@ -16,13 +16,8 @@ namespace
     return &sInstance;
   }
 
-  // singleton (self-registering via `__xc_a`; see ESiloTypeTypeInfo.h for the
-  // real-ctor/atexit-target/dead-duplicate evidence).
   /**
-   * A third writer for the same global's storage address -- the same dead sibling-writer pattern
-   * documented for `EAlliance`/`ELayer`/`EVisibilityMode`/`ESquadClass`/`EThreatType` on the
-   * `PrimitiveSerHelper` template itself (see `Reflection.h`); there is no real
-   * `SerSaveLoadHelper<ESiloType>` instance. The template's own destructor covers the unlink.
+   * Registers itself at start-up, and the template's own destructor takes it out of its list.
    */
   scfa::PrimitiveSerHelper<moho::ESiloType, int> gESiloTypePrimitiveSerializer;
 } // namespace

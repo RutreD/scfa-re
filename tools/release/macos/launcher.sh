@@ -3,7 +3,8 @@
 # (scfa-re)" is opened. It does what tools/release/linux/scfa-launch does on Linux, with dialogs instead of a terminal:
 #
 #   1. Finds Forged Alliance: the folder chosen before, FAF's fa_path.lua, ~/Games/scfa/ForgedAlliance, Steam, and
-#      Steam or GOG inside a CrossOver or Whisky bottle; else it asks for the folder.
+#      Steam or GOG inside a CrossOver or Whisky bottle; else it asks for the folder, or downloads the game from Steam
+#      with the app's scfa-re-setup in a Terminal window.
 #   2. The first time, downloads FAF's game files with the app's scfa-re-setup after a FAF sign-in in the browser
 #      (setup keeps the sign-in, so the game starts signed in, and writes FAF's fa_path.lua as FAF's client would).
 #   3. Puts FAF's init files next to a fa_path.lua of its own naming those folders, in ~/Library/Caches/scfa-re/init
@@ -17,6 +18,50 @@ set -u
 
 here="$(cd "$(dirname "$0")" && pwd -P)"
 title="Forged Alliance (scfa-re)"
+
+# A dialog (osascript; texts go in as arguments, never into the script).
+alert() {
+  osascript - "$title" "$1" << 'OSA' > /dev/null 2>&1
+on run argv
+  display dialog (item 2 of argv) with title (item 1 of argv) buttons {"OK"} default button "OK" with icon caution
+end run
+OSA
+}
+
+# The first matching Lua `name = "value"` line in FAF's fa_path.lua, if the file exists.
+lua_value() {
+  local values
+  values="$(sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\\(.*\\)\"[[:space:]]*\$/\\1/p" "$2" 2> /dev/null)"
+  printf '%s\n' "${values%%$'\n'*}"
+}
+
+# A start from FAF's client that the app can't play: the client shows its player nothing but the exit code.
+refuse() {
+  echo "error: $1" >&2
+  alert "$1"
+  exit 1
+}
+
+# FAF's Java client puts its managed exe first. It has already prepared the game and chosen the log and ICE port.
+# The engine resolves a relative /init beside itself, so give it the full path to FAF's copy.
+if [[ ${1-} == /*/ForgedAlliance.exe ]]; then
+  bin="${1%/*}"
+  if [[ ${2-} != /init || ${3-} != init.lua || ! -r "$bin/init.lua" || ! -r "$bin/../fa_path.lua" ]]; then
+    refuse "The app can't play this start from FAF Client: it expects /init init.lua and FAF's game files in $bin."
+  fi
+  mod="$(lua_value GameType "$bin/../fa_path.lua")"
+  version="$(lua_value GameVersion "$bin/../fa_path.lua")"
+  if [[ $mod != faf || ! $version =~ ^[0-9]+$ ||
+    ",@SCFA_APP_GAME_VERSIONS@," != *",$version,"* ]]; then
+    refuse "This version of the app can't play this game (${mod:-unknown} ${version:-unknown}). It plays standard FAF on the \
+game versions it was tested with: after a FAF update, look for a newer version of the app. To play without the app, \
+restore the previous command in FAF Client's settings."
+  fi
+  shift 3
+  cd "$bin" || exit 1
+  exec "$here/scfa_client" /init "$bin/init.lua" "$@"
+fi
+
 support="$HOME/Library/Application Support/scfa-re"
 conf="$support/app.conf"
 init="$HOME/Library/Caches/scfa-re/init"
@@ -25,14 +70,7 @@ mkdir -p "$support" "$init/bin" "$logs"
 exec >>"$logs/launcher.log" 2>&1
 echo "== $(date '+%Y-%m-%d %H:%M:%S') $here"
 
-# --- Dialogs (osascript; texts go in as arguments, never into the script) ------------------------------------------
-alert() {
-  osascript - "$title" "$1" <<'OSA' >/dev/null 2>&1
-on run argv
-  display dialog (item 2 of argv) with title (item 1 of argv) buttons {"OK"} default button "OK" with icon caution
-end run
-OSA
-}
+# --- More dialogs, as alert above ------------------------------------------
 confirm() { # $1 text, $2 the button that goes on; true when it is clicked
   osascript - "$title" "$1" "$2" <<'OSA' >/dev/null 2>&1
 on run argv
@@ -46,6 +84,24 @@ on run argv
   POSIX path of (choose folder with prompt (item 1 of argv))
 end run
 OSA
+}
+game_source() { # which button the player clicks: "Quit", "Choose folder" or "Download from Steam"
+  osascript - "$title" "$1" << 'OSA' 2> /dev/null
+on run argv
+  button returned of (display dialog (item 2 of argv) with title (item 1 of argv) buttons {"Quit", "Choose folder", "Download from Steam"} default button 2)
+end run
+OSA
+}
+# Setup in a Terminal window, as its sign-in to Steam shows a QR code there or takes the account's name and password.
+steam_in_terminal() {
+  {
+    echo '#!/bin/bash'
+    printf 'if %q --steam --faf-data %q; then\n' "$here/scfa-re-setup" "$faf"
+    printf '  printf "\\n%%s\\n" %q\n' "Forged Alliance is ready. Open $title again to play."
+    echo 'fi'
+  } > "$support/steam.command"
+  chmod +x "$support/steam.command"
+  open -a Terminal "$support/steam.command"
 }
 notify() {
   osascript - "$title" "$1" <<'OSA' >/dev/null 2>&1
@@ -62,8 +118,6 @@ fail() {
 
 # --- Small readers ------------------------------------------------------------------------------------------------
 conf_value() { [ -f "$conf" ] && sed -n "s/^$1=//p" "$conf" | head -n 1; }
-# A value from a Lua `name = "value"` line (FAF's fa_path.lua).
-lua_value() { sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\\(.*\\)\"[[:space:]]*\$/\\1/p" "$2" 2>/dev/null | head -n 1; }
 lua_string() { printf '"%s"' "$(printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
 fa_ok() { [ -n "$1" ] && [ -f "$1/gamedata/units.scd" ]; }
 faf_ok() {
@@ -96,6 +150,18 @@ if ! fa_ok "$fa"; then
       break
     fi
   done
+  if ! fa_ok "$fa"; then
+    case "$(game_source "Forged Alliance's files aren't on this Mac.
+
+If you have a copy of the game's folder, choose it. If you own the game on Steam, they can be downloaded (about 8.5 GB): a Terminal window opens for the sign-in to Steam. Open the app again when it says that the game is ready.")" in
+      "Choose folder") ;;
+      "Download from Steam")
+        steam_in_terminal || fail "Terminal couldn't be opened for the download from Steam."
+        exit 0
+        ;;
+      *) exit 0 ;;
+    esac
+  fi
 fi
 while ! fa_ok "$fa"; do
   [ -n "$fa" ] && alert "That folder isn't Forged Alliance: it has no gamedata/units.scd. Choose the folder that holds gamedata, fonts and sounds."

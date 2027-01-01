@@ -3,6 +3,7 @@
 #include "STIMap.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <cmath>
@@ -25,17 +26,21 @@
 #include "moho/resource/ISimResources.h"
 #include "moho/sim/COGrid.h"
 #include "moho/sim/CWldMap.h"
+#include "moho/sim/FootprintFits.h"
 #include "moho/sim/GridTraversalLine.h"
+#include "moho/sim/GroundView.h"
 #include "moho/sim/HeightInterpolation.h"
 #include "moho/sim/WldSessionInfo.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/sim/Sim.h"
 #include "moho/misc/StartupHelpers.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/console/CConCommand.h"
+#include "moho/unit/UnitTickStamps.h"
 #include "platform/NanSign.h"
 
 #if SCFA_ARCH_X64
@@ -47,7 +52,9 @@ namespace moho
   bool map_HeightErrorWide = true;
   bool map_FieldRevisions = true;
 
-  /** Added in our engine implementation: see HeightFieldRevision(field). */
+  /**
+   * Added in our engine implementation: see HeightFieldRevision(field).
+   */
   TConVar<bool> gTConVar_map_FieldRevisions(
     "map_FieldRevisions",
     "Results the renderer keeps from the terrain's heights are rebuilt when the drawn heights change (1, the default), "
@@ -55,7 +62,9 @@ namespace moho
     &map_FieldRevisions
   );
 
-  /** Added in our engine implementation: see MaxPlaneDistance. */
+  /**
+   * Added in our engine implementation: see MaxPlaneDistance.
+   */
   TConVar<bool> gTConVar_map_HeightErrorWide(
     "map_HeightErrorWide",
     "x64: the terrain's detail levels are recomputed four samples at a time after the ground changes (1, the default), "
@@ -66,7 +75,9 @@ namespace moho
 
 namespace
 {
-  // The inline block the shipped `fastvector_n` carries for terrain types.
+  /**
+   * The inline block the shipped `fastvector_n` carries for terrain types.
+   */
   constexpr std::size_t kTerrainTypeCount = 0x100u;
 
   /**
@@ -169,24 +180,6 @@ namespace
       dst.data[i] = src.data[i];
     }
   }
-
-  /*
-   * No-op helper reached from shared-pointer setup path.
-   *
-   * The empty `sp_enable_shared_from_this` overload; nothing calls it now.
-   */
-
-  /*
-   * Creates a shared ownership control block for `CHeightField*`.
-   *
-   * `STIMap` calls `mHeightField.reset(field)`.
-   */
-
-  /*
-   * Assigns `CHeightField` shared pointer into STIMap with prior-reference release.
-   *
-   * `STIMap` calls `mHeightField.reset(field)`.
-   */
 
   /**
    * Initializes one `SMinMax<uint16_t>` entry to {0,0}.
@@ -468,8 +461,10 @@ namespace
     return static_cast<std::uint8_t>(mask & static_cast<std::uint8_t>(~bitsToClear));
   }
 
-  /// Added in our engine implementation (water bodies): the shallowest and deepest water over
-  /// a block of vertices.
+  /**
+   * Added in our engine implementation (water bodies): the shallowest and deepest water over
+   * a block of vertices.
+   */
   struct WaterDepthRange
   {
     float minDepth;
@@ -640,10 +635,19 @@ namespace
     }
   }
 
-#if SCFA_ARCH_X64
+#if SCFA_ARCH_X64 // math/simd#intrinsics-beside-the-owner
   /**
    * The largest plane distance of the samples `x0..x1` of a row, at least `best`: four at a time, each with
    * PlaneDistanceAbs's operations in its order, so the result has the same bits.
+   *
+   * GUARDED(sim-parity): intrinsics of one processor stand beside moho::math::simd.
+   * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/math/simd.md#intrinsics-beside-the-owner
+   * - **Differs:** SSE2 on x86-64, the scalar loop elsewhere.
+   * - **Right:** the scalar loop's bits.
+   * - **Use:** moho::math::simd
+   * - **Never:** _mm_ functions in one more place.
+   * - **Test:** MathTypes.TheTerrainsErrorHasOneResult, MathTypes.AMatrixProductIsItsSumsInOrder,
+   *   MathTypes.FourBonesMoveAsEachAlone
    */
   [[nodiscard]] float MaxPlaneDistance(
     const std::uint16_t* const samples,
@@ -753,7 +757,7 @@ namespace
             while (true) {
               const std::int32_t split = (zSpan != 0) ? (splitAccum / zSpan) : 0;
 
-#if SCFA_ARCH_X64
+#if SCFA_ARCH_X64 // map_HeightErrorWide
               if (wide) {
                 // Both corners of a cell are clamped to the field, so no sample of a row needs clamping.
                 const std::uint16_t* const samples = field.data + row * field.width;
@@ -847,7 +851,9 @@ namespace
     return index;
   }
 
-  // The terrain-triangle tests sum every dot with the normal as (z + y) + x.
+  /**
+   * The terrain-triangle tests sum every dot with the normal as (z + y) + x.
+   */
   [[nodiscard]] float Dot3(
     const moho::math::Vector3f& a,
     const moho::math::Vector3f& b
@@ -865,7 +871,9 @@ namespace
     return Dot3(point, normal) - planeDistance;
   }
 
-  // The triangle's plane offset is summed (z + x) + y.
+  /**
+   * The triangle's plane offset is summed (z + x) + y.
+   */
   [[nodiscard]] float TrianglePlaneDistance(
     const moho::math::Vector3f& normal,
     const moho::math::Vector3f& basePoint
@@ -1140,9 +1148,11 @@ namespace moho
   {
     std::atomic<std::uint64_t> sHeightFieldRevision{0U};
 
-    // The revision of each field, found by its address: a slot is claimed once and kept. A new field at the address of
-    // a freed one takes its slot over with a higher revision (InitField). With no slot left, a field reads as the
-    // counter of all fields.
+    /**
+     * The revision of each field, found by its address: a slot is claimed once and kept. A new field at the address of
+     * a freed one takes its slot over with a higher revision (InitField). With no slot left, a field reads as the
+     * counter of all fields.
+     */
     struct FieldRevisionSlot
     {
       std::atomic<const CHeightField*> field{nullptr};
@@ -1186,7 +1196,9 @@ namespace moho
     SHeightWriteStamps gHeightStamps;
     std::uint32_t gHeightWriteEpoch = 0u;
 
-    /// A rectangle writer of `field` changed samples in [x0, x1] x [z0, z1] (any order, unclamped).
+    /**
+     * A rectangle writer of `field` changed samples in [x0, x1] x [z0, z1] (any order, unclamped).
+     */
     void NoteHeightRectWrite(
       const CHeightField* const field,
       std::int32_t x0,
@@ -1219,7 +1231,9 @@ namespace moho
       }
     }
 
-    /// The write that just bumped `field`'s revision is accounted for (stamped, or it changes no sample).
+    /**
+     * The write that just bumped `field`'s revision is accounted for (stamped, or it changes no sample).
+     */
     void NoteHeightWriteAccounted(
       const CHeightField* const field
     ) noexcept
@@ -1773,6 +1787,7 @@ namespace moho
       this, rect.x0, rect.z0, rect.x1, rect.z1
     ); // Added in our engine implementation, sim_PlaceCheckMemo
     NoteHeightWriteAccounted(this);
+    UNIT_NoteGround(rect);
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1829,6 +1844,7 @@ namespace moho
       this, rect.x0, rect.z0, rect.x1, rect.z1
     ); // Added in our engine implementation, sim_PlaceCheckMemo
     NoteHeightWriteAccounted(this);
+    UNIT_NoteGround(rect);
     std::int32_t x0 = rect.x0;
     if (x0 < 0) {
       x0 = 0;
@@ -1878,6 +1894,7 @@ namespace moho
       return;
     }
 
+    UNIT_NoteGround(scfa::Rect2i{0, 0, width, height});
     const std::int32_t sampleCount = width * height;
     for (std::int32_t i = 0; i < sampleCount; ++i) {
       float value = static_cast<float>(data[i]) * scale;
@@ -2033,7 +2050,7 @@ namespace moho
 
     const float numerator = PlaneSide(pos, normal, planeDistance);
     const float denominator = Dot3(dir, normal);
-    res->distance = -(numerator / denominator);
+    res->distance = platform::Minus(numerator / denominator);
     return true;
   }
 
@@ -2081,7 +2098,7 @@ namespace moho
 
     const float numerator = PlaneSide(pos, normal, planeDistance);
     const float denominator = Dot3(dir, normal);
-    res->distance = -(numerator / denominator);
+    res->distance = platform::Minus(numerator / denominator);
     return true;
   }
 
@@ -2146,6 +2163,10 @@ namespace moho
     std::int32_t cellZ = 0;
     GetGridTraversalCell(walkLine, cellX, cellZ);
 
+    // A ray with an infinite direction may never pass its end: it stops once it has left the map.
+    const bool endsInReach = moho::GridTraversalReaches(walkLine.x1) && moho::GridTraversalReaches(walkLine.z1);
+    std::int32_t cellsOutside = 0;
+
     while (true) {
       bool reachedEnd = false;
       float nextT = end;
@@ -2181,7 +2202,7 @@ namespace moho
             break;
           }
 
-          if (reachedEnd) {
+          if (reachedEnd || (!endsInReach && ++cellsOutside > width + height)) {
             return false;
           }
 
@@ -2327,6 +2348,7 @@ namespace moho
     , mWaterElevationDeep(0.0f)
     , mWaterElevationAbyss(0.0f)
   {
+    const scfa::RefusalEndsGame refusals; // Added in our engine implementation (issue #1415): the sim's map
     mPlayableRect.x0 = 0;
     mPlayableRect.z0 = 0;
     mPlayableRect.x1 = static_cast<std::int32_t>(width);
@@ -2365,6 +2387,7 @@ namespace moho
     , mWaterElevationDeep(0.0f)
     , mWaterElevationAbyss(0.0f)
   {
+    const scfa::RefusalEndsGame refusals; // Added in our engine implementation (issue #1415): the sim's map
     CHeightField* const sourceField = src ? src->mHeightField.get() : nullptr;
     const std::int32_t sourceWidth = sourceField ? sourceField->width : 1;
     const std::int32_t sourceHeight = sourceField ? sourceField->height : 1;
@@ -2480,31 +2503,7 @@ namespace moho
     const bool wholeMap
   ) const
   {
-    const CHeightField* const field = mHeightField.get();
-
-    const float minX = position.x - border;
-    const float minZ = position.z - border;
-    const float maxX = position.x + border;
-    const float maxZ = position.z + border;
-
-    // Every test only rejects on an ordered compare (comiss/ja, fcomip/jae),
-    // and the last whole-map test accepts on `jb`, so NaN bounds count as
-    // inside.
-    if (wholeMap) {
-      if (0.0f > minX || 0.0f > minZ) {
-        return false;
-      }
-
-      const float mapMaxX = static_cast<float>(field->width - 1);
-      const float mapMaxZ = static_cast<float>(field->height - 1);
-      if (maxX >= mapMaxX) {
-        return false;
-      }
-      return !(maxZ >= mapMaxZ);
-    }
-
-    return !(static_cast<float>(mPlayableRect.x0) > minX) && !(static_cast<float>(mPlayableRect.z0) > minZ) &&
-      !(maxX > static_cast<float>(mPlayableRect.x1)) && !(maxZ > static_cast<float>(mPlayableRect.z1));
+    return ground::IsWithin(*mHeightField, mPlayableRect, position, border, wholeMap);
   }
 
   /**
@@ -2534,7 +2533,34 @@ namespace moho
 
       const std::size_t index = static_cast<std::size_t>(z) * static_cast<std::size_t>(mTerrainType.width) + x;
       mTerrainType.data[index] = type;
+      ++mTerrainTypeRevision;
+      const auto cellX = static_cast<std::int32_t>(x);
+      const auto cellZ = static_cast<std::int32_t>(z);
+      UNIT_NoteGround(scfa::Rect2i{cellX, cellZ, cellX + 1, cellZ + 1});
     }
+  }
+
+  void STIMap::SetTerrainTypeRect(
+    const scfa::Rect2i& rect,
+    const std::uint8_t type
+  )
+  {
+    const scfa::Rect2i cells{
+      std::max(rect.x0, 0),
+      std::max(rect.z0, 0),
+      std::min(rect.x1, mTerrainType.width),
+      std::min(rect.z1, mTerrainType.height)
+    };
+    if (mTerrainType.data == nullptr || cells.x0 >= cells.x1 || cells.z0 >= cells.z1) {
+      return;
+    }
+    for (std::int32_t z = cells.z0; z < cells.z1; ++z) {
+      const std::size_t row = static_cast<std::size_t>(z) * static_cast<std::size_t>(mTerrainType.width);
+      std::fill_n(mTerrainType.data + row + cells.x0, cells.x1 - cells.x0, type);
+    }
+    // Added in our engine implementation: what was worked out from the types is told, as by one cell's change.
+    ++mTerrainTypeRevision;
+    UNIT_NoteGround(cells);
   }
 
   /**
@@ -2547,10 +2573,7 @@ namespace moho
     const std::uint32_t x
   ) const
   {
-    const CHeightField* const field = mHeightField.get();
-    return x >= static_cast<std::uint32_t>(field->width - 1) || z >= static_cast<std::uint32_t>(field->height - 1) ||
-      mBlocking[mTerrainType.data[static_cast<std::size_t>(z) * static_cast<std::size_t>(mTerrainType.width) + x]] !=
-      0u;
+    return ground::IsBlocking(*mHeightField, mTerrainType.data, mTerrainType.width, mBlocking, z, x);
   }
 
   /**
@@ -2674,6 +2697,7 @@ namespace moho
         mBlocking[typeCode] = 1u;
       }
     }
+    ++mTerrainTypeRevision;
 
     scriptEnv.Reset();
   }
@@ -3108,47 +3132,14 @@ namespace moho
     const float lookahead
   ) const
   {
-    const CHeightField* const field = mHeightField.get();
-    if (lookahead < 1.0f) {
-      const float terrainElevation = field->GetElevation(position.x, position.z);
-      if (flyInWater) {
-        return terrainElevation;
-      }
-
-      // Added in our engine implementation: the water level at the position;
-      // -10000 without water.
-      const float waterElevation = GetWaterElevationAt(position.x, position.z);
-      return (waterElevation > terrainElevation) ? waterElevation : terrainElevation;
-    }
-
-    // The smaller extent is picked with an unsigned compare, and each tier is
-    // `bsr + 1` with the destination preset to -1, i.e. the bit width of the
-    // raw 32-bit value (0 for 0, 32 for a negative).
-    const unsigned int mapTierInput =
-      std::min(static_cast<unsigned int>(field->height - 1), static_cast<unsigned int>(field->width - 1)) - 1u;
-    const int maxMapTier = static_cast<int>(std::bit_width(mapTierInput));
-
-    const int lookaheadTierInput = static_cast<int>(std::lrintf(lookahead * 0.5f));
-    const int lookaheadTier = static_cast<int>(std::bit_width(static_cast<unsigned int>(lookaheadTierInput)));
-
-    int sampleTier = std::min(maxMapTier, lookaheadTier);
-    if (sampleTier < 1) {
-      sampleTier = 1;
-    }
-
-    const int sampleX = static_cast<int>(std::lrintf(position.x));
-    const int sampleZ = static_cast<int>(std::lrintf(position.z));
-    const SMinMax<std::uint16_t> tierBounds =
-      field->GetTierBoundsUWord(sampleTier, sampleX >> sampleTier, sampleZ >> sampleTier);
-    const float terrainTierMax = static_cast<float>(tierBounds.max) * kHeightWordScale;
-
+    const float terrain = ground::HighestAround(*mHeightField, position, lookahead);
     if (flyInWater) {
-      return terrainTierMax;
+      return terrain;
     }
 
-    const float waterElevation =
-      GetWaterElevationAt(position.x, position.z); // Added in our engine implementation: per position
-    return (waterElevation > terrainTierMax) ? waterElevation : terrainTierMax;
+    // Added in our engine implementation: the water level at the position; -10000 without water.
+    const float waterElevation = GetWaterElevationAt(position.x, position.z);
+    return (waterElevation > terrain) ? waterElevation : terrain;
   }
 
   /**
@@ -3161,93 +3152,39 @@ namespace moho
     const SOCellPos& pos
   )
   {
-    const int x0 = static_cast<int>(pos.x);
-    const int z0 = static_cast<int>(pos.z);
-    const int x1 = x0 + static_cast<int>(footprint.mSizeX);
-    const int z1 = z0 + static_cast<int>(footprint.mSizeZ);
-    if (x0 < 0 || z0 < 0) {
-      return static_cast<EOccupancyCaps>(0u);
-    }
-
-    const CHeightField* const field = map.mHeightField.get();
-    if (
-      static_cast<std::uint32_t>(x1) > static_cast<std::uint32_t>(field->width - 1) ||
-      static_cast<std::uint32_t>(z1) > static_cast<std::uint32_t>(field->height - 1)
-    ) {
-      return static_cast<EOccupancyCaps>(0u);
-    }
-
     const float waterElevation = map.mWaterEnabled != 0u ? map.mWaterElevation : kNoWaterElevation;
-
-    std::uint32_t maxHeight = 0u;
-    std::uint32_t minHeight = std::numeric_limits<std::uint32_t>::max();
-    for (int z = z0; z <= z1; ++z) {
-      const std::size_t row = static_cast<std::size_t>(z) * static_cast<std::size_t>(field->width);
-      for (int x = x0; x <= x1; ++x) {
-        const std::uint32_t sample = static_cast<std::uint32_t>(field->data[row + static_cast<std::size_t>(x)]);
-        if (sample < minHeight) {
-          minHeight = sample;
+    return ground::MobileCheck(
+      footprint,
+      *map.mHeightField,
+      map.mTerrainType.data,
+      map.mTerrainType.width,
+      map.mBlocking,
+      pos,
+      [&](
+        std::uint8_t& capsMask,
+        const std::uint32_t minHeight,
+        const std::uint32_t maxHeight,
+        const int x0,
+        const int z0,
+        const int x1,
+        const int z1
+      ) {
+      if (map.mWaterBodies) {
+        // Added in our engine implementation (rivers): the footprint covers a
+        // fall.
+        if (FootprintTouchesFall(*map.mWaterBodies, x0, z0, x1, z1)) {
+          return false;
         }
-        if (sample > maxHeight) {
-          maxHeight = sample;
-        }
-
-        if (map.IsBlockingTerrain(static_cast<std::uint32_t>(z), static_cast<std::uint32_t>(x))) {
-          return static_cast<EOccupancyCaps>(0u);
-        }
+        // Added in our engine implementation: each vertex under its own water
+        // level.
+        const WaterDepthRange depth = WaterDepthUnder(map, x0, z0, x1 - x0, z1 - z0);
+        capsMask = ApplyWaterDepthRange(capsMask, footprint, depth);
+      } else {
+        capsMask = ground::CapsUnderLevel(capsMask, footprint, waterElevation, minHeight, maxHeight);
       }
+      return true;
     }
-
-    std::uint8_t capsMask = OccupancyMask(footprint.mOccupancyCaps);
-    if (map.mWaterBodies) {
-      // Added in our engine implementation (rivers): the footprint covers a
-      // fall.
-      if (FootprintTouchesFall(*map.mWaterBodies, x0, z0, x1, z1)) {
-        return static_cast<EOccupancyCaps>(0u);
-      }
-      // Added in our engine implementation: each vertex under its own water
-      // level.
-      const WaterDepthRange depth = WaterDepthUnder(map, x0, z0, x1 - x0, z1 - z0);
-      capsMask = ApplyWaterDepthRange(capsMask, footprint, depth);
-    } else {
-      if (footprint.mMinWaterDepth > (waterElevation - static_cast<float>(maxHeight) * kHeightWordScale)) {
-        capsMask = RemoveCaps(capsMask, kOccWaterSubSeabed);
-      }
-      if ((waterElevation - static_cast<float>(minHeight) * kHeightWordScale) > footprint.mMaxWaterDepth) {
-        capsMask = RemoveCaps(capsMask, kOccLandSeabed);
-      }
-    }
-
-    if ((capsMask & kOccLandSeabed) != 0u && footprint.mMaxSlope != 0.0f) {
-      int maxDelta = 0;
-
-      for (int z = z0; z <= z1; ++z) {
-        const std::size_t row = static_cast<std::size_t>(z) * static_cast<std::size_t>(field->width);
-        int previous = static_cast<int>(field->data[row + static_cast<std::size_t>(x0)]);
-        for (int x = x0 + 1; x <= x1; ++x) {
-          const int current = static_cast<int>(field->data[row + static_cast<std::size_t>(x)]);
-          maxDelta = std::max(maxDelta, std::abs(current - previous));
-          previous = current;
-        }
-      }
-
-      for (int x = x0; x <= x1; ++x) {
-        std::size_t row = static_cast<std::size_t>(z0) * static_cast<std::size_t>(field->width);
-        int previous = static_cast<int>(field->data[row + static_cast<std::size_t>(x)]);
-        for (int z = z0 + 1; z <= z1; ++z) {
-          row = static_cast<std::size_t>(z) * static_cast<std::size_t>(field->width);
-          const int current = static_cast<int>(field->data[row + static_cast<std::size_t>(x)]);
-          maxDelta = std::max(maxDelta, std::abs(current - previous));
-          previous = current;
-        }
-      }
-
-      if (static_cast<float>(maxDelta) * kHeightWordScale > footprint.mMaxSlope) {
-        capsMask = RemoveCaps(capsMask, kOccLandSeabed);
-      }
-    }
-
-    return ToOccupancyCaps(capsMask);
+    );
   }
 
   /**
@@ -3293,22 +3230,534 @@ namespace moho
       caps = grid.sim->mMapData->OccupancyCapsOfFootprintAt(pos, footprint);
     }
 
-    std::uint8_t capsMask = OccupancyMask(caps);
-    const int footprintX = static_cast<int>(pos.x);
-    const int footprintZ = static_cast<int>(pos.z);
-    const std::uint8_t footprintFlags = static_cast<std::uint8_t>(footprint.mFlags);
+    return ground::CapsNotOccupied(grid.terrainOccupation, grid.waterOccupation, pos, footprint, caps, true);
+  }
+
+  namespace
+  {
+    /**
+     * The lowest height word or height difference for which `holds` is true; it stays true for all above.
+     */
+    template <class Holds>
+    [[nodiscard]] std::int32_t LowestWord(
+      const Holds& holds
+    )
+    {
+      std::int32_t low = 0;
+      std::int32_t high = 0x10000; // no word
+      while (low < high) {
+        const std::int32_t middle = (low + high) / 2;
+        if (holds(static_cast<float>(middle) * kHeightWordScale)) {
+          high = middle;
+        } else {
+          low = middle + 1;
+        }
+      }
+      return low;
+    }
+  } // namespace
+
+  void OCCUPY_ClosedCells(
+    const SFootprint& footprint,
+    const COGrid& grid,
+    const int x,
+    const int z,
+    const std::uint32_t count,
+    const std::uint32_t rows,
+    std::uint32_t* const closed
+  )
+  {
+    constexpr std::uint32_t kMost = 32u;
+    const STIMap& map = *grid.sim->mMapData;
+    const CHeightField& field = *map.mHeightField;
+    const int endX = x + static_cast<int>(count);
+    const int endZ = z + static_cast<int>(rows);
+    const auto holds = [&](const scfa::BitArray2D& bits) {
+      return endX <= bits.width && endZ <= bits.height;
+    };
     if (
-      (footprintFlags & static_cast<std::uint8_t>(EFootprintFlags::FPFLAG_IgnoreStructures)) == 0u &&
-      (capsMask & kOccLandSeabed) != 0u && grid.terrainOccupation.IsBitSetOrOutOfBounds(footprintX, footprintZ)
+      x < 0 || z < 0 || endX > field.width - 1 || endZ > field.height - 1 || count > kMost || map.mWaterBodies ||
+      !holds(grid.terrainOccupation) || !holds(grid.waterOccupation)
     ) {
-      capsMask = RemoveCaps(capsMask, kOccLandSeabed);
+      for (std::uint32_t row = 0; row < rows; ++row) {
+        closed[row] = 0u;
+        for (std::uint32_t at = 0; at < count; ++at) {
+          const SOCellPos cell{
+            static_cast<std::int16_t>(x + static_cast<int>(at)), static_cast<std::int16_t>(z + static_cast<int>(row))
+          };
+          if (std::to_underlying(OCCUPY_Filter(footprint, grid, cell, EOccupancyCaps::OC_ANY)) == 0u) {
+            closed[row] |= 1u << at;
+          }
+        }
+      }
+      return;
     }
 
-    if ((capsMask & kOccWater) != 0u && grid.waterOccupation.IsBitSetOrOutOfBounds(footprintX, footprintZ)) {
-      capsMask = RemoveCaps(capsMask, kOccWater);
+    // Each test of `OccupancyCapsOfFootprintAt` turns once as the heights grow: where, is all a cell needs to know.
+    const float water = (map.mWaterEnabled != 0u) ? map.mWaterElevation : kNoWaterElevation;
+    const std::int32_t shallowFrom = LowestWord([&](const float height) {
+      return footprint.mMinWaterDepth > (water - height);
+    });
+    const std::int32_t deepBelow = LowestWord([&](const float height) {
+      return !((water - height) > footprint.mMaxWaterDepth);
+    });
+    const std::int32_t steepFrom = LowestWord([&](const float height) {
+      return footprint.mMaxSlope != 0.0f && height > footprint.mMaxSlope;
+    });
+    const std::uint32_t caps = OccupancyMask(footprint.mOccupancyCaps);
+    const std::uint32_t standsOnGround = (static_cast<std::uint8_t>(footprint.mFlags) &
+                                          static_cast<std::uint8_t>(EFootprintFlags::FPFLAG_IgnoreStructures)) == 0u
+      ? 1u
+      : 0u;
+
+    for (std::uint32_t row = 0; row < rows; ++row) {
+      const auto cellZ = static_cast<std::size_t>(z) + row;
+      const std::uint16_t* const upper = field.data + cellZ * static_cast<std::size_t>(field.width) + x;
+      const std::uint16_t* const lower = upper + field.width;
+      std::array<std::uint32_t, kMost> left;
+      for (std::uint32_t at = 0; at < count; ++at) {
+        const std::int32_t h00 = upper[at];
+        const std::int32_t h10 = upper[at + 1u];
+        const std::int32_t h01 = lower[at];
+        const std::int32_t h11 = lower[at + 1u];
+        const std::int32_t lowest = std::min(std::min(h00, h10), std::min(h01, h11));
+        const std::int32_t highest = std::max(std::max(h00, h10), std::max(h01, h11));
+        const std::int32_t steepest = std::max(
+          std::max(std::abs(h11 - h01), std::abs(h11 - h10)), std::max(std::abs(h01 - h00), std::abs(h10 - h00))
+        );
+        std::uint32_t mask = caps;
+        mask &= highest >= shallowFrom ? ~std::uint32_t{kOccWaterSubSeabed} : ~0u;
+        mask &= lowest < deepBelow || steepest >= steepFrom ? ~std::uint32_t{kOccLandSeabed} : ~0u;
+        left[at] = mask;
+      }
+
+      const std::size_t word = (cellZ >> 5) * static_cast<std::size_t>(grid.terrainOccupation.width) + x;
+      const std::int32_t* const land = grid.terrainOccupation.ptr + word;
+      const std::int32_t* const surface =
+        grid.waterOccupation.ptr + (cellZ >> 5) * static_cast<std::size_t>(grid.waterOccupation.width) + x;
+      const std::uint32_t bit = static_cast<std::uint32_t>(cellZ & 31u);
+      for (std::uint32_t at = 0; at < count; ++at) {
+        const std::uint32_t onGround = (static_cast<std::uint32_t>(land[at]) >> bit) & standsOnGround;
+        const std::uint32_t onWater = (static_cast<std::uint32_t>(surface[at]) >> bit) & 1u;
+        left[at] &= ~(onGround * ground::kLandSeabed) & ~(onWater * ground::kWater);
+      }
+
+      const std::uint8_t* const types =
+        map.mTerrainType.data + cellZ * static_cast<std::size_t>(map.mTerrainType.width) + x;
+      std::uint32_t none = 0u;
+      for (std::uint32_t at = 0; at < count; ++at) {
+        none |= (left[at] == 0u || map.mBlocking[types[at]] != 0u ? 1u : 0u) << at;
+      }
+      closed[row] = none;
+    }
+  }
+
+  namespace
+  {
+    /**
+     * Bit n of each row takes the bits n to n + `count` - 1 of `count` rows from it on.
+     */
+    template <std::size_t Rows>
+    [[nodiscard]] std::uint64_t AnyBitUnder(
+      const std::array<std::uint64_t, Rows>& rows,
+      const std::size_t row,
+      const std::int32_t countX,
+      const std::int32_t countZ
+    ) noexcept
+    {
+      std::uint64_t bits = 0u;
+      for (std::int32_t z = 0; z < countZ; ++z) {
+        bits |= rows[row + static_cast<std::size_t>(z)];
+      }
+      std::int32_t covered = 1;
+      for (; covered * 2 <= countX; covered *= 2) {
+        bits |= bits >> covered;
+      }
+      return bits | (bits >> (countX - covered));
+    }
+  } // namespace
+
+  void OCCUPY_FitCells(
+    const SFootprint& footprint,
+    const EFitsAs as,
+    const COGrid& grid,
+    const std::int32_t x,
+    const std::int32_t z,
+    std::array<std::uint32_t, CFootprintFits::kSide>& fits
+  )
+  {
+    constexpr std::int32_t kSide = CFootprintFits::kSide;
+    constexpr std::size_t kMostRows = static_cast<std::size_t>(kSide + CFootprintFits::kLongestSide);
+    const STIMap& map = *grid.sim->mMapData;
+    const CHeightField& field = *map.mHeightField;
+    const std::int32_t cellsX = field.width - 1;
+    const std::int32_t cellsZ = field.height - 1;
+    const std::int32_t sizeX = footprint.mSizeX;
+    const std::int32_t sizeZ = footprint.mSizeZ;
+    const bool oneType = as == EFitsAs::Place && sizeX == 1 && sizeZ == 1;
+
+    // Every limit turns once as the heights grow, and a footprint is refused as soon as one of its corners, edges or
+    // cells is past it: so each limit is a bit, and a footprint asks whether any bit under it is set.
+    const float water = map.mWaterEnabled != 0u ? map.mWaterElevation : kNoWaterElevation;
+    const std::int32_t shallowFrom = LowestWord([&](const float height) {
+      return footprint.mMinWaterDepth > (water - height);
+    });
+    const std::int32_t deepBelow = LowestWord([&](const float height) {
+      return !((water - height) > footprint.mMaxWaterDepth);
+    });
+    const std::int32_t steepFrom = LowestWord([&](const float height) {
+      return footprint.mMaxSlope != 0.0f && height > footprint.mMaxSlope;
+    });
+
+    std::array<std::uint64_t, kMostRows> blocked; // corner: its terrain type, or it lies off the map
+    std::array<std::uint64_t, kMostRows> shallow; // corner
+    std::array<std::uint64_t, kMostRows> deep;    // corner
+    std::array<std::uint64_t, kMostRows> steepX;  // the edge from a corner to the next one in x
+    std::array<std::uint64_t, kMostRows> steepZ;  // the same in z
+    std::array<std::uint64_t, kMostRows> onLand;  // cell: a structure on the ground
+    std::array<std::uint64_t, kMostRows> onWater; // cell: a structure on the water
+    const std::int32_t columns = kSide + sizeX;
+    const std::int32_t rows = kSide + sizeZ;
+    // The corners with a height, and those before the last ones, which are cells too.
+    const std::int32_t firstX = std::max(0, -x);
+    const std::int32_t lastHeightX = std::min(columns, cellsX + 1 - x);
+    const std::int32_t lastCellX = std::min(columns, cellsX - x);
+    for (std::int32_t row = 0; row < rows; ++row) {
+      const auto at = static_cast<std::size_t>(row);
+      blocked[at] = ~std::uint64_t{0u};
+      shallow[at] = deep[at] = steepX[at] = steepZ[at] = onLand[at] = onWater[at] = 0u;
+      const std::int32_t cornerZ = z + row;
+      if (cornerZ < 0 || cornerZ > cellsZ) {
+        continue;
+      }
+      const std::uint16_t* const heights =
+        field.data + static_cast<std::ptrdiff_t>(cornerZ) * static_cast<std::ptrdiff_t>(field.width) + x;
+      const std::uint16_t* const below = cornerZ < cellsZ ? heights + field.width : heights;
+      for (std::int32_t column = firstX; column < lastHeightX; ++column) {
+        const std::int32_t height = heights[column];
+        const std::uint64_t bit = std::uint64_t{1u} << column;
+        shallow[at] |= height >= shallowFrom ? bit : 0u;
+        deep[at] |= height < deepBelow ? bit : 0u;
+        steepZ[at] |= std::abs(height - below[column]) >= steepFrom ? bit : 0u;
+      }
+      for (std::int32_t column = firstX; column < lastCellX; ++column) {
+        steepX[at] |= std::abs(heights[column + 1] - heights[column]) >= steepFrom ? std::uint64_t{1u} << column : 0u;
+      }
+      if (cornerZ >= cellsZ) {
+        continue;
+      }
+      const std::uint8_t* const types = map.mTerrainType.data +
+        static_cast<std::ptrdiff_t>(cornerZ) * static_cast<std::ptrdiff_t>(map.mTerrainType.width) + x;
+      const std::ptrdiff_t word = static_cast<std::ptrdiff_t>(cornerZ >> 5) * cellsX + x;
+      const std::int32_t* const land = grid.terrainOccupation.ptr + word;
+      const std::int32_t* const surface = grid.waterOccupation.ptr + word;
+      const std::uint32_t shift = static_cast<std::uint32_t>(cornerZ) & 31u;
+      for (std::int32_t column = firstX; column < lastCellX; ++column) {
+        const std::uint64_t bit = std::uint64_t{1u} << column;
+        blocked[at] ^= map.mBlocking[types[column]] == 0u ? bit : 0u;
+        onLand[at] |= ((static_cast<std::uint32_t>(land[column]) >> shift) & 1u) != 0u ? bit : 0u;
+        onWater[at] |= ((static_cast<std::uint32_t>(surface[column]) >> shift) & 1u) != 0u ? bit : 0u;
+      }
     }
 
-    return ToOccupancyCaps(capsMask);
+    const std::uint32_t dives = as == EFitsAs::Swimmer ? std::to_underlying(EOccupancyCaps::OC_SUB) : 0u;
+    const std::uint32_t caps = OccupancyMask(footprint.mOccupancyCaps) & ~dives;
+    const auto has = [&](const EOccupancyCaps cap) {
+      return (caps & std::to_underlying(cap)) != 0u ? ~std::uint64_t{0u} : std::uint64_t{0u};
+    };
+    const std::uint64_t standsOnGround = (static_cast<std::uint8_t>(footprint.mFlags) &
+                                          static_cast<std::uint8_t>(EFootprintFlags::FPFLAG_IgnoreStructures)) == 0u
+      ? ~std::uint64_t{0u}
+      : std::uint64_t{0u};
+    constexpr std::uint32_t kNeverRefused = ~std::uint32_t{ground::kLandSeabed | ground::kWaterSubSeabed};
+    const std::uint64_t others = (caps & kNeverRefused) != 0u ? ~std::uint64_t{0u} : std::uint64_t{0u};
+    for (std::size_t row = 0u; row < static_cast<std::size_t>(kSide); ++row) {
+      // A place of one cell asks for the terrain type of that cell only, everything else for its corners' too.
+      const std::uint64_t noGround = oneType ? blocked[row] : AnyBitUnder(blocked, row, sizeX + 1, sizeZ + 1);
+      const std::uint64_t noDepth = AnyBitUnder(shallow, row, sizeX + 1, sizeZ + 1);
+      const std::uint64_t noStand = AnyBitUnder(deep, row, sizeX + 1, sizeZ + 1) |
+        AnyBitUnder(steepX, row, sizeX, sizeZ + 1) | AnyBitUnder(steepZ, row, sizeX + 1, sizeZ) |
+        (AnyBitUnder(onLand, row, sizeX, sizeZ) & standsOnGround);
+      const std::uint64_t layers = (has(EOccupancyCaps::OC_LAND) & ~noStand) |
+        (has(EOccupancyCaps::OC_SEABED) & ~noStand & ~noDepth) | (has(EOccupancyCaps::OC_SUB) & ~noDepth) |
+        (has(EOccupancyCaps::OC_WATER) & ~noDepth & ~AnyBitUnder(onWater, row, sizeX, sizeZ)) | others;
+      fits[row] = static_cast<std::uint32_t>(layers & ~noGround);
+    }
+  }
+
+  std::size_t CFootprintFits::ShapeOf(
+    const SFootprint& footprint,
+    const EFitsAs as
+  )
+  {
+    const auto isIt = [&](const SShape& shape) {
+      const SFootprint& kept = shape.footprint;
+      return kept.mSizeX == footprint.mSizeX && kept.mSizeZ == footprint.mSizeZ &&
+        kept.mOccupancyCaps == footprint.mOccupancyCaps && kept.mFlags == footprint.mFlags &&
+        std::bit_cast<std::uint32_t>(kept.mMaxSlope) == std::bit_cast<std::uint32_t>(footprint.mMaxSlope) &&
+        std::bit_cast<std::uint32_t>(kept.mMinWaterDepth) == std::bit_cast<std::uint32_t>(footprint.mMinWaterDepth) &&
+        std::bit_cast<std::uint32_t>(kept.mMaxWaterDepth) == std::bit_cast<std::uint32_t>(footprint.mMaxWaterDepth) &&
+        shape.as == as;
+    };
+    if (mLastShape < mShapes.size() && isIt(mShapes[mLastShape])) {
+      return mLastShape;
+    }
+    mLastShape = static_cast<std::size_t>(std::ranges::find_if(mShapes, isIt) - mShapes.begin());
+    if (mLastShape == mShapes.size()) {
+      SShape& shape = mShapes.emplace_back();
+      shape.footprint = footprint;
+      shape.as = as;
+      shape.tiles.assign(static_cast<std::size_t>(mTilesX) * static_cast<std::size_t>(mTilesZ), 0u);
+    }
+    return mLastShape;
+  }
+
+  std::uint32_t CFootprintFits::Fill(
+    SShape& shape,
+    const std::size_t place,
+    const COGrid& grid
+  )
+  {
+    std::uint32_t kept = 0u;
+    if (!mFree.empty()) {
+      kept = mFree.back();
+      mFree.pop_back();
+    } else {
+      mTiles.emplace_back();
+      kept = static_cast<std::uint32_t>(mTiles.size());
+    }
+    const auto at = static_cast<std::int32_t>(place);
+    OCCUPY_FitCells(
+      shape.footprint, shape.as, grid, at % mTilesX * kSide - kMargin, at / mTilesX * kSide - kMargin, mTiles[kept - 1u]
+    );
+    ++mFilled;
+    const bool empty = std::ranges::all_of(mTiles[kept - 1u], [](const std::uint32_t row) {
+      return row == 0u;
+    });
+    shape.tiles[place] = kept | (empty ? kEmpty : 0u);
+    return shape.tiles[place];
+  }
+
+  bool CFootprintFits::Prepare(
+    const COGrid& grid,
+    const SFootprint& footprint
+  )
+  {
+    constexpr std::size_t kMostTiles = 8192u; // 1 MB
+    constexpr std::size_t kMostShapes = 64u;
+    const STIMap& map = *grid.sim->mMapData;
+    const CHeightField& field = *map.mHeightField;
+    const std::int32_t cellsX = field.width - 1;
+    const std::int32_t cellsZ = field.height - 1;
+    const auto covers = [&](const scfa::BitArray2D& bits) {
+      return bits.width == cellsX && bits.height == cellsZ;
+    };
+    if (
+      map.mWaterBodies || footprint.mSizeX < 1u || footprint.mSizeZ < 1u || footprint.mSizeX > kLongestSide ||
+      footprint.mSizeZ > kLongestSide || !covers(grid.terrainOccupation) || !covers(grid.waterOccupation) ||
+      map.mTerrainType.width < cellsX || map.mTerrainType.height < cellsZ
+    ) {
+      return false;
+    }
+
+    const SGround ground{
+      &field,
+      HeightFieldRevision(&field),
+      map.mTerrainTypeRevision,
+      cellsX,
+      cellsZ,
+      map.mWaterEnabled != 0u ? map.mWaterElevation : kNoWaterElevation
+    };
+    if (ground != mGround || mShapes.size() > kMostShapes || mTiles.size() - mFree.size() > kMostTiles) {
+      ForgetAll();
+      mGround = ground;
+      mTilesX = (cellsX + 2 * kMargin + kSide - 1) / kSide;
+      mTilesZ = (cellsZ + 2 * kMargin + kSide - 1) / kSide;
+    }
+    return true;
+  }
+
+  const CFootprintFits::Tile* CFootprintFits::TileOf(
+    const std::size_t shape,
+    const std::uint32_t place,
+    const COGrid& grid
+  )
+  {
+    static constexpr Tile kNothingFits{};
+    std::uint32_t kept = mShapes[shape].tiles[place];
+    if (kept == 0u || (kept & kAsked) != 0u) {
+      const std::uint32_t asks = (kept & ~kAsked) + 1u;
+      if (asks < kAsksToFill) {
+        mShapes[shape].tiles[place] = kAsked | asks;
+        return nullptr;
+      }
+      kept = Fill(mShapes[shape], place, grid);
+    }
+    return (kept & kEmpty) != 0u ? &kNothingFits : &mTiles[kept - 1u];
+  }
+
+  bool CFootprintFits::CAsker::NoneIn(
+    const scfa::Rect2i& cells
+  )
+  {
+    // Nothing fits outside the cells that can be asked for.
+    const auto tileOf = [](const std::int32_t cell, const std::uint32_t end) {
+      return static_cast<std::uint32_t>(std::clamp(cell + kMargin, 0, static_cast<std::int32_t>(end) - 1)) / kTile;
+    };
+    if (mEndX == 0u || mEndZ == 0u || cells.x0 >= cells.x1 || cells.z0 >= cells.z1) {
+      return false;
+    }
+    const std::uint32_t lastX = tileOf(cells.x1 - 1, mEndX);
+    const std::uint32_t lastZ = tileOf(cells.z1 - 1, mEndZ);
+    const std::vector<std::uint32_t>& tiles = mTable.mShapes[mShape].tiles;
+    for (std::uint32_t z = tileOf(cells.z0, mEndZ); z <= lastZ; ++z) {
+      for (std::uint32_t x = tileOf(cells.x0, mEndX); x <= lastX; ++x) {
+        if ((tiles[z * mTilesX + x] & kEmpty) == 0u) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
+
+  CFootprintFits::CAsker::CAsker(
+    CFootprintFits& table,
+    const COGrid& grid,
+    const SFootprint& footprint,
+    const EFitsAs as
+  )
+    : mTable(table)
+    , mGrid(grid)
+  {
+    if (!table.Prepare(grid, footprint)) {
+      return;
+    }
+    // Mostly all three ask the same: only a footprint of one cell fits elsewhere as a walker.
+    const bool dives = (OccupancyMask(footprint.mOccupancyCaps) & std::to_underlying(EOccupancyCaps::OC_SUB)) != 0u;
+    const bool oneCell = footprint.mSizeX == 1u && footprint.mSizeZ == 1u;
+    const EFitsAs walks = as == EFitsAs::Swimmer && !dives ? EFitsAs::Walker : as;
+    mShape = table.ShapeOf(footprint, walks == EFitsAs::Walker && !oneCell ? EFitsAs::Place : walks);
+    mTilesX = static_cast<std::uint32_t>(table.mTilesX);
+    mEndX = static_cast<std::uint32_t>(table.mGround.width + 2 * kMargin);
+    mEndZ = static_cast<std::uint32_t>(table.mGround.height + 2 * kMargin);
+  }
+
+  bool CFootprintFits::Read(
+    const COGrid& grid,
+    const SFootprint& footprint,
+    const std::int32_t x,
+    const std::int32_t z,
+    const std::uint32_t count,
+    const std::uint32_t rows,
+    std::uint64_t* const fits,
+    const bool knownOnly
+  )
+  {
+    const std::int32_t endX = x + static_cast<std::int32_t>(count);
+    const std::int32_t endZ = z + static_cast<std::int32_t>(rows);
+    if (x < -kMargin || z < -kMargin || count > 64u || !Prepare(grid, footprint)) {
+      return false;
+    }
+    if (endX > mGround.width + kMargin || endZ > mGround.height + kMargin) {
+      return false;
+    }
+
+    SShape& shape = mShapes[ShapeOf(footprint, EFitsAs::Place)];
+    std::fill_n(fits, rows, std::uint64_t{0u});
+    for (std::int32_t tileZ = (z + kMargin) / kSide; tileZ * kSide - kMargin < endZ; ++tileZ) {
+      const std::int32_t fromZ = tileZ * kSide - kMargin;
+      for (std::int32_t tileX = (x + kMargin) / kSide; tileX * kSide - kMargin < endX; ++tileX) {
+        const std::int32_t fromX = tileX * kSide - kMargin;
+        const std::size_t place =
+          static_cast<std::size_t>(tileZ) * static_cast<std::size_t>(mTilesX) + static_cast<std::size_t>(tileX);
+        std::uint32_t kept = shape.tiles[place];
+        if (kept == 0u || (kept & kAsked) != 0u) {
+          if (knownOnly) {
+            return false;
+          }
+          kept = Fill(shape, place, grid);
+        }
+        const Tile& tile = mTiles[(kept & ~kEmpty) - 1u];
+        const std::int32_t lastRow = std::min(endZ, fromZ + kSide);
+        for (std::int32_t row = std::max(z, fromZ); row < lastRow; ++row) {
+          const std::uint64_t bits = tile[static_cast<std::size_t>(row - fromZ)];
+          fits[row - z] |= fromX >= x ? bits << (fromX - x) : bits >> (x - fromX);
+        }
+      }
+    }
+    if (count < 64u) {
+      const std::uint64_t asked = (std::uint64_t{1u} << count) - 1u;
+      for (std::uint32_t row = 0u; row < rows; ++row) {
+        fits[row] &= asked;
+      }
+    }
+    return true;
+  }
+
+  void CFootprintFits::Forget(
+    const scfa::Rect2i& cells
+  )
+  {
+    if (mTiles.size() == mFree.size() || cells.x1 <= cells.x0 || cells.z1 <= cells.z0) {
+      return;
+    }
+    for (SShape& shape : mShapes) {
+      // A place touches the cells from its own one on, so the first that can lie before them.
+      const auto tileOf = [](const std::int32_t cell, const std::int32_t tiles) {
+        return std::clamp((std::clamp(cell, -kMargin, 0xFFFF) + kMargin) / kSide, 0, tiles - 1);
+      };
+      const std::int32_t firstX = tileOf(std::max(cells.x0, 0) - shape.footprint.mSizeX + 1, mTilesX);
+      const std::int32_t firstZ = tileOf(std::max(cells.z0, 0) - shape.footprint.mSizeZ + 1, mTilesZ);
+      const std::int32_t lastX = tileOf(cells.x1 - 1, mTilesX);
+      const std::int32_t lastZ = tileOf(cells.z1 - 1, mTilesZ);
+      for (std::int32_t tileZ = firstZ; tileZ <= lastZ; ++tileZ) {
+        for (std::int32_t tileX = firstX; tileX <= lastX; ++tileX) {
+          std::uint32_t& kept =
+            shape.tiles
+              [static_cast<std::size_t>(tileZ) * static_cast<std::size_t>(mTilesX) + static_cast<std::size_t>(tileX)];
+          if (kept != 0u && (kept & kAsked) == 0u) {
+            mFree.push_back(kept & ~kEmpty);
+          }
+          kept = 0u;
+        }
+      }
+    }
+  }
+
+  void CFootprintFits::ForgetHeights(
+    const CHeightField& field,
+    const std::uint64_t before,
+    const scfa::Rect2i& corners
+  )
+  {
+    if (mGround.field != &field || mGround.heights != before) {
+      return; // the next question finds another revision and forgets everything
+    }
+    // A corner belongs to the cells before it too.
+    Forget(scfa::Rect2i{corners.x0 - 1, corners.z0 - 1, corners.x1, corners.z1});
+    mGround.heights = HeightFieldRevision(&field);
+  }
+
+  void CFootprintFits::ForgetTypes(
+    const STIMap& map,
+    const std::uint32_t before,
+    const scfa::Rect2i& cells
+  )
+  {
+    if (mGround.field != map.mHeightField.get() || mGround.types != before) {
+      return;
+    }
+    // A footprint also asks for the types just past its far sides.
+    Forget(scfa::Rect2i{cells.x0 - 1, cells.z0 - 1, cells.x1, cells.z1});
+    mGround.types = map.mTerrainTypeRevision;
+  }
+
+  void CFootprintFits::ForgetAll() noexcept
+  {
+    mGround = SGround{};
+    mShapes.clear();
+    mTiles.clear();
+    mFree.clear();
   }
 
   /**
@@ -3334,20 +3783,7 @@ namespace moho
       caps = OCCUPY_MobileCheck(footprint, *grid.sim->mMapData, pos);
     }
 
-    std::uint8_t capsMask = OccupancyMask(caps);
-    const std::uint8_t footprintFlags = static_cast<std::uint8_t>(footprint.mFlags);
-    if (
-      (footprintFlags & static_cast<std::uint8_t>(EFootprintFlags::FPFLAG_IgnoreStructures)) == 0u &&
-      (capsMask & kOccLandSeabed) != 0u && grid.terrainOccupation.GetRectOr(pos.x, pos.z, sizeX, sizeZ, true)
-    ) {
-      capsMask = RemoveCaps(capsMask, kOccLandSeabed);
-    }
-
-    if ((capsMask & kOccWater) != 0u && grid.waterOccupation.GetRectOr(pos.x, pos.z, sizeX, sizeZ, true)) {
-      capsMask = RemoveCaps(capsMask, kOccWater);
-    }
-
-    return ToOccupancyCaps(capsMask);
+    return ground::CapsNotOccupied(grid.terrainOccupation, grid.waterOccupation, pos, footprint, caps, false);
   }
 
   /**
@@ -3478,9 +3914,11 @@ namespace moho
 
   namespace
   {
-    // Terrain samples in CHeightField are stored as quantized uint16 values;
-    // 1.0f world unit = 128 quantized units, so one sample scaled by 1/128
-    // (0.0078125f) gives the real elevation.
+    /**
+     * Terrain samples in CHeightField are stored as quantized uint16 values;
+     * 1.0f world unit = 128 quantized units, so one sample scaled by 1/128
+     * (0.0078125f) gives the real elevation.
+     */
     constexpr float kHeightSampleToWorld = 1.0f / 128.0f;
     [[maybe_unused]] constexpr int kWorldToCollisionCellShift = 2;
     [[maybe_unused]] constexpr int kCollisionCellMax = 0xFFFF;
@@ -3755,7 +4193,9 @@ namespace moho
 
   namespace
   {
-    /// sim_PlaceCheckMemo: one static-structure OCCUPY_Check, by blueprint and position bits.
+    /**
+     * sim_PlaceCheckMemo: one static-structure OCCUPY_Check, by blueprint and position bits.
+     */
     struct SPlaceMemoKey
     {
       const RUnitBlueprint* blueprint;
@@ -3790,8 +4230,10 @@ namespace moho
       std::uint32_t depositEpoch = 0u;
       std::uint32_t waterEnabled = 0u;
       float waterElevation = 0.0f;
-      // Direct-mapped by the key's hash: a new check overwrites whatever shares its slot. A generation change
-      // empties every slot at once.
+      /**
+       * Direct-mapped by the key's hash: a new check overwrites whatever shares its slot. A generation change
+       * empties every slot at once.
+       */
       static constexpr std::size_t kSlots = 16384u;
       std::vector<SPlaceMemoEntry> entries;
       std::uint32_t generation = 1u;
@@ -3800,8 +4242,10 @@ namespace moho
     };
     SPlaceMemo gPlaceMemo;
 
-    /// The height blocks OCCUPY_Check's static path can read for `blueprint` at `worldPos`: the skirt's cells (and the
-    /// row and column around it the edge test reads), the footprint centre's samples, two cells of margin.
+    /**
+     * The height blocks OCCUPY_Check's static path can read for `blueprint` at `worldPos`: the skirt's cells (and the
+     * row and column around it the edge test reads), the footprint centre's samples, two cells of margin.
+     */
     void PlaceCheckBlocks(
       const RUnitBlueprint& blueprint,
       const SCoordsVec2& worldPos,

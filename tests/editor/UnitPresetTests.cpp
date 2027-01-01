@@ -12,8 +12,10 @@ namespace
 {
   using scfa::editor::SaveUnit;
 
-  // As FAFME's ExportUnits writes it (JsonUtility, pretty): a factory turned a quarter (Orientation y = pi/2: Unity's
-  // y is -90 degrees, w = cos(-45), y = sin(-45)) and a tank.
+  /**
+   * As FAFME's ExportUnits writes it (JsonUtility, pretty): a factory turned a quarter (Orientation y = pi/2: Unity's
+   * y is -90 degrees, w = cos(-45), y = sin(-45)) and a tank.
+   */
   const char* const kFafme = R"({
     "Units": [
         {

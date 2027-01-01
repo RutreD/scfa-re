@@ -13,6 +13,9 @@
 //   node .github/scripts/commit-lint.js --file .git/COMMIT_EDITMSG   (a commit-msg hook)
 //   node .github/scripts/commit-lint.js --range origin/master..HEAD
 
+/**
+ * @type {Record<string, string>}
+ */
 const TYPES = {
   feat: 'new behaviour or feature',
   fix: 'bug fix, including code brought back in line with the original binary',
@@ -42,10 +45,19 @@ const AI_COAUTHOR =
 const GENERATED_WITH = /^\W*generated (with|by)\b/im;
 
 // Titles that git or GitHub write for you.
+/**
+ * @param {string} header
+ */
 const isMergeTitle = (header) => /^Merge (branch|pull request|remote-tracking branch|tag|commit) /.test(header);
+/**
+ * @param {string} header
+ */
 const isGitRevertTitle = (header) => /^Revert ".+"$/.test(header);
 
-// Problems with a commit message's body alone.
+/**
+ * Problems with a commit message's body alone.
+ * @param {string | undefined} message
+ */
 function lintBody(message) {
   const body = String(message ?? '').replace(/\r\n/g, '\n').split('\n').slice(1).join('\n');
   const problems = [];
@@ -54,10 +66,16 @@ function lintBody(message) {
   return problems;
 }
 
-// Problems with one commit message (or a PR title). Empty when it is fine.
+/**
+ * Problems with one commit message (or a PR title). Empty when it is fine.
+ * @param {string | undefined} message
+ */
 function lintMessage(message, { isTitle = false } = {}) {
   const lines = String(message ?? '').replace(/\r\n/g, '\n').split('\n');
   const header = lines[0].trim();
+  /**
+   * @type {string[]}
+   */
   const problems = [];
 
   if (header === '') return ['the title is empty'];
@@ -112,6 +130,12 @@ function lintMessage(message, { isTitle = false } = {}) {
   return problems;
 }
 
+/**
+ * @typedef {{ what: string, header: string, problems: string[] }} Failure
+ * @param {Core} core
+ * @param {Failure[]} failures
+ * @param {number} checked
+ */
 function report(core, failures, checked) {
   if (failures.length === 0) {
     core.info(`${checked} title(s) follow the commit rules`);
@@ -124,9 +148,16 @@ function report(core, failures, checked) {
   );
 }
 
+/**
+ * @param {string | undefined} message
+ */
 const firstLine = (message) => String(message ?? '').split('\n')[0];
 
-async function onPullRequest({ github, context, core, repo }) {
+/**
+ * @param {Run<PullRequestContext>} run
+ */
+async function onPullRequest({ github, context, core }) {
+  const { repo } = context;
   const number = context.payload.pull_request.number;
   // Re-read the PR: the payload can be older than the latest title edit.
   const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: number });
@@ -148,7 +179,11 @@ async function onPullRequest({ github, context, core, repo }) {
   report(core, failures, checked);
 }
 
-async function onPush({ github, context, core, repo }) {
+/**
+ * @param {Run<PushContext>} run
+ */
+async function onPush({ github, context, core }) {
+  const { repo } = context;
   const { before, after } = context.payload;
   if (!after || /^0+$/.test(after)) return core.info('branch deleted; nothing to check');
   if (!before || /^0+$/.test(before)) return core.info('new branch; its commits are checked in its pull request');
@@ -167,24 +202,26 @@ async function onPush({ github, context, core, repo }) {
   report(core, failures, checked);
 }
 
-module.exports = async ({ github, context, core }) => {
-  const repo = { owner: context.repo.owner, repo: context.repo.repo };
+/**
+ * @param {Run<PushContext | PullRequestContext>} run
+ */
+async function run({ github, context, core }) {
   if (context.eventName === 'push') {
-    await onPush({ github, context, core, repo });
+    await onPush({ github, context, core });
   } else {
-    await onPullRequest({ github, context, core, repo });
+    await onPullRequest({ github, context, core });
   }
-};
-module.exports.lintMessage = lintMessage;
-module.exports.TYPES = TYPES;
-module.exports.SCOPE_REQUIRED = SCOPE_REQUIRED;
-module.exports.MAX_HEADER = MAX_HEADER;
+}
+module.exports = Object.assign(run, { lintMessage, TYPES, SCOPE_REQUIRED, MAX_HEADER });
 
 // Command line use; see the top of the file.
 if (require.main === module) {
   const fs = require('fs');
   const { execFileSync } = require('child_process');
   const args = process.argv.slice(2);
+  /**
+   * @type {{ what: string, text: string, isTitle?: boolean }[]}
+   */
   let messages;
   if (args[0] === '--file') {
     // A commit-msg hook: drop git's comment lines first.

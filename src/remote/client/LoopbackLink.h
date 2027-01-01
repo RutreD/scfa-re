@@ -34,24 +34,38 @@ namespace scfa::remote::client
 {
   struct SLoopbackOptions
   {
-    /** Dead-reckoning tolerance in quantiser steps (1/64 unit); 0: off. */
+    /**
+     * Dead-reckoning tolerance in quantiser steps (1/64 unit); 0: off.
+     */
     std::uint32_t deadReckoningTolerance = 0;
-    /** With dead reckoning (WP7.8): the fitted window, the bent vertical fit and sub-steps. */
+    /**
+     * With dead reckoning (WP7.8): the fitted window, the bent vertical fit and sub-steps.
+     */
     std::uint32_t reckoningWindow = 1;       // measured (WP7.8): a longer fit sends more, saves nothing
     bool reckonVerticalAcceleration = false; // likewise the bend
     std::uint32_t velocityFractionBits = 0;
-    /** Orientation reckoning tolerance in 1/65536 turns; 0: off (every change is sent). */
+    /**
+     * Orientation reckoning tolerance in 1/65536 turns; 0: off (every change is sent).
+     */
     std::uint32_t orientationTolerance = 0;
 
-    // Session requests as a server takes them (WP11.1). The defaults change nothing.
+    /**
+     * Session requests as a server takes them (WP11.1). The defaults change nothing.
+     */
     static constexpr int kNoArmyLock = -2;
-    /** The view's army as the server fixes it: a request for another is refused. */
+    /**
+     * The view's army as the server fixes it: a request for another is refused.
+     */
     int lockedArmy = kNoArmyLock;
-    /** Cameras go to the server at most once in this many milliseconds (0: every frame). */
+    /**
+     * Cameras go to the server at most once in this many milliseconds (0: every frame).
+     */
     std::uint32_t geomCamsIntervalMs = 0;
   };
 
-  /** The codec for a map of that size, with dead reckoning when the options ask for it. */
+  /**
+   * The codec for a map of that size, with dead reckoning when the options ask for it.
+   */
   [[nodiscard]] wire::SFrameCodec MakeLoopbackCodec(float mapSizeX, float mapSizeZ, const SLoopbackOptions& options);
 
   class CLoopbackLink
@@ -60,7 +74,9 @@ namespace scfa::remote::client
     CLoopbackLink(moho::RRuleGameRules& rules, const wire::SFrameCodec& codec, const SLoopbackOptions& options);
     ~CLoopbackLink();
 
-    /** One beat through the wire; `packet` comes out rebuilt. */
+    /**
+     * One beat through the wire; `packet` comes out rebuilt.
+     */
     void Pass(moho::SSyncData& packet);
 
     /**
@@ -69,14 +85,18 @@ namespace scfa::remote::client
      */
     void PassRoster(moho::IClientManager& standIn, CRemoteClientManager& facade);
 
-    /** The sim rate the server runs at (its client manager's), stamped on the next frames. */
+    /**
+     * The sim rate the server runs at (its client manager's), stamped on the next frames.
+     */
     void SetServerSimRate(
       std::int32_t simRate
     ) noexcept
     {
       mServerSimRate = simRate;
     }
-    /** The client's clock of the server's beats (WP11.5), fed by every frame decoded. */
+    /**
+     * The client's clock of the server's beats (WP11.5), fed by every frame decoded.
+     */
     [[nodiscard]] const CBeatClock& Clock() const noexcept
     {
       return mClock;
@@ -90,7 +110,9 @@ namespace scfa::remote::client
     {
       return mTables;
     }
-    /** Why the client refused the server's hello at connect (WP7.2), or empty: then `Pass` does nothing. */
+    /**
+     * Why the client refused the server's hello at connect (WP7.2), or empty: then `Pass` does nothing.
+     */
     [[nodiscard]] const std::string& Refusal() const noexcept
     {
       return mRefusal;
@@ -104,10 +126,14 @@ namespace scfa::remote::client
       return mReckoner.has_value();
     }
 
-    /** Three lines (no trailing newline): traffic and timing, the checks (all should be 0), the army and grid lanes. */
+    /**
+     * Three lines (no trailing newline): traffic and timing, the checks (all should be 0), the army and grid lanes.
+     */
     [[nodiscard]] std::string Summary(const char* when) const;
 
-    /** The sum of the check counters that must stay 0. */
+    /**
+     * The sum of the check counters that must stay 0.
+     */
     [[nodiscard]] std::uint64_t CheckFailures() const noexcept;
 
   private:
@@ -116,6 +142,8 @@ namespace scfa::remote::client
     std::string mRefusal;
     wire::SFrameCodec mCodec;
     wire::CSessionTableWriters mServerTables;
+    wire::CClientTables mSentTables{mServerTables}; // the one client's
+    wire::CClientTables::SHeld mTablesHeld;
     wire::CSessionTableReaders mClientTables;
     CViewFrameBuilder mBuilder;
     std::optional<CDeadReckoner> mReckoner;
@@ -125,11 +153,15 @@ namespace scfa::remote::client
     std::uint64_t mRebuildFailures = 0;
     std::uint64_t mTableFailures = 0;
     std::uint64_t mTableBytes = 0; // session-table records (the reliable stream)
-    // Beat stamps and the client's clock (WP11.5).
+    /**
+     * Beat stamps and the client's clock (WP11.5).
+     */
     std::int32_t mServerSimRate = 0;
     std::chrono::steady_clock::time_point mStart = std::chrono::steady_clock::now();
     CBeatClock mClock;
-    // The roster (WP11.4).
+    /**
+     * The roster (WP11.4).
+     */
     wire::SRoster mSentRoster;
     bool mHaveSentRoster = false;
     std::uint32_t mRosterBeat = 0; // beats since the last roster sent

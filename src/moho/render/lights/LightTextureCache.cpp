@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/misc/FileWaitHandleSet.h"
 
@@ -24,16 +25,22 @@ namespace moho::lights
     constexpr std::size_t kTextureCacheMax = 512;
     std::unordered_map<std::string, TexEntry> gTextures;
     int gLogBudget = 400;
-    // What the textures read on this thread since the last TrimTextureCache (once a frame) cost (the synchronous path).
+    /**
+     * What the textures read on this thread since the last TrimTextureCache (once a frame) cost (the synchronous path).
+     */
     double gFrameLoadMs = 0.0;
     int gFrameLoads = 0;
     int gHitchLogBudget = 100;
-    // What the worker finished since the last TrimTextureCache.
+    /**
+     * What the worker finished since the last TrimTextureCache.
+     */
     double gFrameWorkerMs = 0.0;
     int gFrameWorkerLoads = 0;
     int gWorkerLogBudget = 100;
 
-    // SCFA_LIGHT_TEXTURES_SYNC=1 reads the textures on the render thread again (A/B tests, bisecting).
+    /**
+     * SCFA_LIGHT_TEXTURES_SYNC=1 reads the textures on the render thread again (A/B tests, bisecting).
+     */
     [[nodiscard]] bool WorkerWanted()
     {
       static const bool wanted = [] {
@@ -47,8 +54,10 @@ namespace moho::lights
       return wanted;
     }
 
-    // Reads and summarises the file behind a virtual path. Thread safe: the file system lookups are the ones the effect
-    // compiles run on their worker threads, the decode is a pure function.
+    /**
+     * Reads and summarises the file behind a virtual path. Thread safe: the file system lookups are the ones the effect
+     * compiles run on their worker threads, the decode is a pure function.
+     */
     TexEntry ReadTexture(
       const std::string& path,
       std::size_t& fileSize,
@@ -117,10 +126,12 @@ namespace moho::lights
       }
     }
 
-    // The textures of the first sight of a unit or an effect are read and decoded here, one at a time, off the render
-    // thread (a file read and a DXT decode were up to 14 ms of a frame). The render thread asks (FindTexture), uses its
-    // neutral answer while the texture is pending, and takes the finished ones into the cache once a frame
-    // (TrimTextureCache), where no feed holds a pointer into it.
+    /**
+     * The textures of the first sight of a unit or an effect are read and decoded here, one at a time, off the render
+     * thread (a file read and a DXT decode were up to 14 ms of a frame). The render thread asks (FindTexture), uses its
+     * neutral answer while the texture is pending, and takes the finished ones into the cache once a frame
+     * (TrimTextureCache), where no feed holds a pointer into it.
+     */
     struct Finished
     {
       std::string path;
@@ -139,7 +150,7 @@ namespace moho::lights
       bool stop = false;
       std::thread thread;
 
-      ~Worker()
+      void Stop()
       {
         {
           const std::lock_guard<std::mutex> lock(mutex);
@@ -149,6 +160,11 @@ namespace moho::lights
         if (thread.joinable()) {
           thread.join();
         }
+      }
+
+      ~Worker()
+      {
+        Stop();
       }
 
       void Run()
@@ -169,6 +185,7 @@ namespace moho::lights
           const auto started = std::chrono::steady_clock::now();
           Finished finished;
           try {
+            const scfa::MayBeRefused without(scfa::RefusableRequest::Picture);
             finished.entry = ReadTexture(path, finished.fileSize, finished.decoded);
           } catch (...) {
             finished.entry = TexEntry{};
@@ -182,8 +199,9 @@ namespace moho::lights
       }
     };
 
-    // The program can stand at its end when it waits for this thread:
-    // https://github.com/Draiget/scfa-re/issues/913
+    /**
+     * Stopped before the end by `StopTextureReads`.
+     */
     Worker gWorker;
     std::unordered_set<std::string> gPending; // render thread only: asked for, not taken into the cache yet
 
@@ -303,5 +321,10 @@ namespace moho::lights
       gFrameWorkerMs = 0.0;
       gFrameWorkerLoads = 0;
     }
+  }
+
+  void StopTextureReads()
+  {
+    gWorker.Stop();
   }
 } // namespace moho::lights

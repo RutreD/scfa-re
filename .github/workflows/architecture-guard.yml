@@ -1,0 +1,34 @@
+name: Architecture guard
+
+# Holds each module that declares its architecture (a file architecture.module) to that declaration, the program that
+# does so first of all. It builds that program alone and reads the files of the modules.
+#
+# It starts for every pull request, without a list of paths: any file may be one of a module, and a merge waits for this
+# check once a maintainer names it among the required ones, which must always answer. A pull request's code runs here
+# with a read-only token and no secrets.
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-guard-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+cache-mode: none
+jobs:
+  # Check locally: cmake -P tools/architecture-guard/Check.cmake
+  # Why: docs/rules/a-module-stays-within-its-declared-architecture.md
+  architecture-guard:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/tools
+      - run: cmake -P tools/architecture-guard/Check.cmake

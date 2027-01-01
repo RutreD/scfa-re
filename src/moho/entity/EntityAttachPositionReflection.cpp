@@ -17,6 +17,7 @@
 #include "moho/script/CScriptObject.h"
 #include "moho/sim/Sim.h"
 #include "moho/task/CTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "scfa/core/reflection/Reflection.h"
 
@@ -159,8 +160,10 @@ namespace
     return out;
   }
 
-  // Dispatches to the reflection layer's own `PositionHistory` upcast rather
-  // than repeating the lookup-and-throw.
+  /**
+   * Dispatches to the reflection layer's own `PositionHistory` upcast rather
+   * than repeating the lookup-and-throw.
+   */
   [[nodiscard]] moho::PositionHistory* UpcastPositionHistoryOrThrow(
     const scfa::RRef& source
   )
@@ -174,11 +177,7 @@ namespace
    */
   [[nodiscard]] scfa::RRef NewPositionHistoryRef()
   {
-    moho::PositionHistory* const history = new (std::nothrow) moho::PositionHistory;
-
-    scfa::RRef out{};
-    out = scfa::MakeRRef<moho::PositionHistory>(history);
-    return out;
+    return scfa::NewObjectRef<moho::PositionHistory>();
   }
 
   /**
@@ -199,11 +198,7 @@ namespace
     const moho::PositionHistory* const sourceHistory = UpcastPositionHistoryOrThrow(*sourceRef);
     // PositionHistory(const PositionHistory&) copy ctor invoked here and by
     // ConstructPositionHistoryRefFromSource below.
-    auto* const copiedHistory = new (std::nothrow) moho::PositionHistory(*sourceHistory);
-
-    scfa::RRef out{};
-    out = scfa::MakeRRef<moho::PositionHistory>(copiedHistory);
-    return out;
+    return scfa::CopyObjectRef(*sourceHistory);
   }
 
   /**

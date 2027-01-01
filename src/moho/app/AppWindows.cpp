@@ -4,8 +4,10 @@
 
 #include "imgui.h"
 
-// The managed-window registries held the developer windows for WINX_Exit; those are Dear ImGui
-// windows now (issue #412), which WINX_Exit closes itself.
+/**
+ * The managed-window registries held the developer windows for WINX_Exit; those are Dear ImGui
+ * windows now (issue #412), which WINX_Exit closes itself.
+ */
 ShellWindow* moho::sMainWindow = nullptr;
 moho::WRenViewport* moho::ren_Viewport = nullptr;
 

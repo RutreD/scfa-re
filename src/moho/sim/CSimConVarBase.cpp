@@ -47,7 +47,11 @@ int CSimConVarBase::Run(
 )
 {
   CSimConVarInstanceBase* const simVar = sim->GetSimVar(this);
-  return simVar->HandleConsoleCommand(commandArgs);
+  const int result = simVar->HandleConsoleCommand(commandArgs);
+#if SCFA_ARCH_64BIT                // sim_FallenTreeSleep
+  sim->mTaskStageA.WakeSleepers(); // an entity's motor may read the setting
+#endif
+  return result;
 }
 
 /**
@@ -113,11 +117,7 @@ CSimConVarInstanceBase* moho::TSimConVar<float>::CreateInstance()
 template <>
 CSimConVarInstanceBase* moho::TSimConVar<fa::string>::CreateInstance()
 {
-  auto* const raw = ::operator new(sizeof(TSimConVarInstance<fa::string>), std::nothrow);
-  if (!raw) {
-    return nullptr;
-  }
-
+  auto* const raw = ::operator new(sizeof(TSimConVarInstance<fa::string>));
   return ConstructTSimConVarInstanceString(static_cast<TSimConVarInstance<fa::string>*>(raw), mName, mDefaultValue);
 }
 

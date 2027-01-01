@@ -22,7 +22,9 @@ using namespace x87_reference;
 
 namespace
 {
-  // tests/x87_reference/hard-cases.txt as a string literal: cmake/ScfaX87.cmake writes the header.
+  /**
+   * tests/x87_reference/hard-cases.txt as a string literal: cmake/ScfaX87.cmake writes the header.
+   */
   constexpr std::string_view kHardCases =
 #include <x87-hard-cases.inc>
     ;
@@ -71,8 +73,10 @@ namespace
     }
   }
 
-  // Their results show whether a processor is an Intel one. fpatan_asin, fpatan_acos and atan2f_edges run the game's
-  // code too, so a change to that must not make the recorder refuse the processor.
+  /**
+   * Their results show whether a processor is an Intel one. fpatan_asin, fpatan_acos and atan2f_edges run the game's
+   * code too, so a change to that must not make the recorder refuse the processor.
+   */
   TEST(
     X87HardCases,
     OnlyBareInstructionsJudgeTheProcessor
@@ -90,7 +94,9 @@ namespace
     );
   }
 
-  // exp gives 0, 1 or infinity for most floats: such a case comes close to a boundary without testing one.
+  /**
+   * exp gives 0, 1 or infinity for most floats: such a case comes close to a boundary without testing one.
+   */
   TEST(
     X87HardCases,
     ExpHasCasesWhoseResultCanChange
@@ -106,8 +112,10 @@ namespace
     EXPECT_GE(std::ranges::count_if(*cases, varies), 160);
   }
 
-  // No routine stores the whole register of an arctangent. Two add a float to it: where the two cancel down to the
-  // register's last bit, the result shows that bit, which every rounded one hides.
+  /**
+   * No routine stores the whole register of an arctangent. Two add a float to it: where the two cancel down to the
+   * register's last bit, the result shows that bit, which every rounded one hides.
+   */
   TEST(
     X87HardCases,
     SumsThatCancelShowTheRegistersLastBit
@@ -152,7 +160,9 @@ namespace
     EXPECT_FALSE(ParseDigests(std::string(kRehearsalLine) + "\n", error));
   }
 
-  // fptan pushes no 1.0 above an operand from 2^63 up, so the recorder would read the wrong registers.
+  /**
+   * fptan pushes no 1.0 above an operand from 2^63 up, so the recorder would read the wrong registers.
+   */
   TEST(
     X87HardCases,
     OperandsThatFptanDoesNotTakeAreRefused
@@ -181,7 +191,9 @@ namespace
     EXPECT_FALSE(ParseHardCases("routine fsin\n8000000000000000 13FFF = ?\n", error));
   }
 
-  // The set exists for ratios that are exact ties: one that is not would check nothing at the boundary.
+  /**
+   * The set exists for ratios that are exact ties: one that is not would check nothing at the boundary.
+   */
   TEST(
     X87Cases,
     SubnormalTiesLieHalfwayBetweenTwoFloats

@@ -35,19 +35,23 @@ namespace moho
     constexpr std::uint32_t kParticleQuadVertexCount = 4U;
     constexpr std::uint32_t kParticleQuadIndexCount = 6U;
     constexpr std::uint32_t kMostQuadsToADraw = 0x4000U; // what 16-bit indices reach
+    constexpr std::uint32_t kPolygonVertexCount = 8U;
+    constexpr std::uint32_t kPolygonIndexCount = 3U * (kPolygonVertexCount - 2U);
 
     /**
      * Draws the bound quads once per instance, in every pass of the current technique.
      */
     void DrawBoundQuads(
-      const std::uint32_t quads
+      const std::uint32_t quads,
+      const ParticleMesh mesh = ParticleMesh::Square
     )
     {
+      const bool polygon = mesh == ParticleMesh::Polygon;
       auto* const device = scfa::gal::Device::GetInstance();
       scfa::gal::DrawIndexedContext drawContext;
       drawContext.topology_ = scfa::gal::DrawContext::TOPOLOGY_TRIANGLELIST;
-      drawContext.vertexCount_ = kParticleQuadVertexCount * quads;
-      drawContext.indexCount_ = kParticleQuadIndexCount * quads;
+      drawContext.vertexCount_ = polygon ? kPolygonVertexCount : kParticleQuadVertexCount * quads;
+      drawContext.indexCount_ = polygon ? kPolygonIndexCount : kParticleQuadIndexCount * quads;
 
       scfa::gal::EffectTechnique* const technique = D3D_GetDevice()->GetCurEffect()->mCurrentTechnique.get();
       const unsigned int passCount = static_cast<unsigned int>(technique->BeginTechnique());
@@ -58,7 +62,64 @@ namespace moho
       }
       technique->EndTechnique();
     }
+
+    /**
+     * Added in our engine implementation: a fan of eight corners. In place of a corner of the square each vertex has
+     * its number and 2, which the vertex shader turns into the corner of the particle's shape.
+     */
+    struct PolygonMesh
+    {
+      std::shared_ptr<scfa::gal::VertexBuffer> vertices;
+      std::shared_ptr<scfa::gal::IndexBuffer> indices; // last to be made: there when both are
+
+      [[nodiscard]] bool Initialize()
+      {
+        if (indices != nullptr) {
+          return true;
+        }
+        scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+        scfa::gal::VertexBufferContext vertexContext{};
+        vertexContext.type_ = 2U;
+        vertexContext.usage_ = 1U;
+        vertexContext.vertexCount_ = kPolygonVertexCount;
+        vertexContext.stride_ = 2U * sizeof(float);
+        vertices = device->CreateVertexBuffer(&vertexContext);
+        scfa::gal::IndexBufferContext indexContext{};
+        indexContext.type_ = 1U;
+        indexContext.format_ = 1U;
+        indexContext.size_ = kPolygonIndexCount;
+        std::shared_ptr<scfa::gal::IndexBuffer> fan = device->CreateIndexBuffer(&indexContext);
+        if (vertices == nullptr || fan == nullptr) {
+          return false;
+        }
+        auto* const corner = static_cast<float*>(vertices->Lock(0U, 0U, scfa::gal::MohoD3DLockFlags::None));
+        auto* index = reinterpret_cast<std::uint16_t*>(fan->Lock(0U, 0U, scfa::gal::MohoD3DLockFlags::None));
+        if (corner == nullptr || index == nullptr) {
+          return false;
+        }
+        for (std::uint32_t vertex = 0U; vertex < kPolygonVertexCount; ++vertex) {
+          corner[2U * vertex] = 2.0F + static_cast<float>(vertex);
+          corner[2U * vertex + 1U] = 0.0F;
+        }
+        for (std::uint32_t vertex = 2U; vertex < kPolygonVertexCount; ++vertex) {
+          *index++ = 0U;
+          *index++ = static_cast<std::uint16_t>(vertex - 1U);
+          *index++ = static_cast<std::uint16_t>(vertex);
+        }
+        (void)vertices->Unlock();
+        (void)fan->Unlock();
+        indices = std::move(fan);
+        return true;
+      }
+    };
+
+    PolygonMesh sPolygon;
   } // namespace
+
+  void ReleaseParticlePolygon()
+  {
+    sPolygon = {};
+  }
 
   /**
    * Initializes particle-buffer state lanes and null GPU resource handles.
@@ -106,6 +167,7 @@ namespace moho
     mQuadIndexBuffer.reset();
     mOnCard = 0; // the instances stay in memory and go to the next buffer
     mInitialized = false;
+    ReleaseParticlePolygon();
   }
 
   /**
@@ -114,6 +176,21 @@ namespace moho
   int ParticleBuffer::Size() const
   {
     return mMaxParticles;
+  }
+
+  std::unique_ptr<ParticleBuffer> ParticleBuffer::MakeSibling() const
+  {
+    auto buffer = std::make_unique<ParticleBuffer>();
+    buffer->mMaxParticles = mMaxParticles;
+    // Allocate before adding the buffer to the pool. Keep both CPU and GPU instance data private.
+    buffer->mInstances = std::make_unique_for_overwrite<Instanced[]>(static_cast<std::size_t>(mMaxParticles));
+    if (mInitialized) {
+      buffer->mVertexFormat = mVertexFormat;
+      buffer->mQuadVertexBuffer = mQuadVertexBuffer;
+      buffer->mQuadIndexBuffer = mQuadIndexBuffer;
+      buffer->mInitialized = true;
+    }
+    return buffer;
   }
 
   /**
@@ -231,19 +308,24 @@ namespace moho
   void ParticleBuffer::RenderInstances(
     const std::shared_ptr<scfa::gal::VertexBuffer>& instances,
     const int count,
-    const int startIndex
+    const int startIndex,
+    ParticleMesh mesh
   )
   {
     if (count <= 0 || instances == nullptr || !Initialize()) {
       return;
     }
 
+    if (mesh == ParticleMesh::Polygon && !sPolygon.Initialize()) {
+      mesh = ParticleMesh::Square;
+    }
+    const bool polygon = mesh == ParticleMesh::Polygon;
     auto* const device = scfa::gal::Device::GetInstance();
     device->SetVertexDeclaration(mVertexFormat);
-    device->SetVertexBuffer(0U, mQuadVertexBuffer, count, 0);
+    device->SetVertexBuffer(0U, polygon ? sPolygon.vertices : mQuadVertexBuffer, count, 0);
     device->SetVertexBuffer(1U, instances, 1, startIndex);
-    device->SetBufferIndices(mQuadIndexBuffer);
-    DrawBoundQuads(1U);
+    device->SetBufferIndices(polygon ? sPolygon.indices : mQuadIndexBuffer);
+    DrawBoundQuads(1U, mesh);
   }
 
   bool ParticleVertices::Initialize()

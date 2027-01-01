@@ -23,7 +23,7 @@
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaStartOrder.cmake")
 
 set(_scfa_try_folder "${CMAKE_BINARY_DIR}/settings/try")
-set(_scfa_try_for everything engine own programs)
+set(_scfa_try_for everything engine own interpreter programs)
 set(_scfa_try_whole_program thinlto direct-calls split-units) # the rows that leave code for the linker to compile
 
 # Sets <out> to the options of <kind> for <language>, without the rows <ARGN>.

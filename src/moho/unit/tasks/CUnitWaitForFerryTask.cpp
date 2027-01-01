@@ -27,7 +27,9 @@ namespace
 {
   constexpr std::uint64_t kUnitStateMaskWaitForFerry = (1ull << 21);
 
-  // Advances a wait-for-ferry task state by one step.
+  /**
+   * Advances a wait-for-ferry task state by one step.
+   */
   [[nodiscard]] moho::ETaskState NextTaskState(
     const moho::ETaskState state
   ) noexcept
@@ -123,9 +125,9 @@ namespace moho
       mUnit->ReserveOgridRect(reserveRect);
 
       const SOCellPos destCell = mUnit->GetFootprint().ToCellPos(targetPos);
-      NewMoveTask(SNavGoal(destCell), mDispatch, 0, nullptr, 0);
-
-      mTaskState = NextTaskState(mTaskState);
+      if (NewMoveTask(SNavGoal(destCell), mDispatch, 0, nullptr, 0)) {
+        mTaskState = NextTaskState(mTaskState);
+      }
       return 1;
     }
 
@@ -171,7 +173,7 @@ namespace moho
    * Allocates one wait-for-ferry task object and forwards dispatch, move-goal,
    * and ferry-unit context into in-place construction.
    */
-  CUnitWaitForFerryTask* CUnitWaitForFerryTask::Create(
+  void CUnitWaitForFerryTask::Create(
     IAiCommandDispatchImpl* const dispatch,
     const SNavGoal& moveGoal,
     Unit* const ferryUnit
@@ -179,11 +181,11 @@ namespace moho
   {
     void* const storage = ::operator new(sizeof(CUnitWaitForFerryTask));
     if (!storage) {
-      return nullptr;
+      return;
     }
 
     try {
-      return ::new (storage) CUnitWaitForFerryTask(ferryUnit, dispatch, moveGoal);
+      ::new (storage) CUnitWaitForFerryTask(ferryUnit, dispatch, moveGoal);
     } catch (...) {
       ::operator delete(storage);
       throw;

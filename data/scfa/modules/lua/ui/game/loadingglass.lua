@@ -19,6 +19,8 @@ local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local P = Vector.Parts
 local kUnits = 0.8 -- the design's pixels are screen pixels at UI scale 1.25
 local kWidth, kMap, kRow = 1000, 400, 32
+-- A start place's mark: its height, the room kept round it and the smallest scale it is drawn at.
+local kMarkHigh, kMarkGap, kMarkLeast = 22, 3, 0.6
 local kGood = 'ff7ddc8a'
 local kTipSeconds = 7
 local kWaitSeconds = 1.5 -- with players still loading, the picture behind the window goes after this long
@@ -49,9 +51,25 @@ local function MissionName(map)
     return name and (string.gsub(LOC(name), '^[^:]+:%s*', ''))
 end
 
+-- The number of each start place of the map by its army's name: its place in the map's list, which is the lobby's slot.
+local function StartNumbers(scenario)
+    local setup = scenario and scenario.Configurations and scenario.Configurations.standard
+    for _, team in setup and setup.teams or {} do
+        if team.name == 'FFA' then
+            local numbers = {}
+            for number, army in team.armies or {} do
+                numbers[army] = number
+            end
+            return numbers
+        end
+    end
+    return {}
+end
+
 --- What the screen shows of `info` (ScfaUi_LoadingInfo's table, or nil): { title, kind, scenario, rows }, a row being
---- { name, color, faction (1-based, nil: random), team, army, human, known } with `known` false for a start place the
---- players don't know yet. In two teams the first team's rows come first; `columns` true then gives each its column.
+--- { name, color, faction (1-based, nil: random), team, army, human, known, number } with `known` false for a start
+--- place the players don't know yet, which then has no `number` (the lobby's slot) either. In two teams the first
+--- team's rows come first; `columns` true then gives each its column.
 function Model(info, colors)
     if not info then
         return { title = LOC('<LOC scfa_load_0001>Loading'), rows = {} }
@@ -68,12 +86,13 @@ function Model(info, colors)
         model.title = MissionName(scenario.map) or name
         return model -- its armies are the mission's own affair
     end
+    local numbers = StartNumbers(scenario)
     local mine
     for index, army in info.armies or {} do
         if not army.Civilian then
             local row = { name = army.PlayerName or army.ArmyName or '', team = army.Team or 1, index = index,
                 color = colors[army.PlayerColor or 0] or 'ffffffff', army = army.ArmyName, human = army.Human and true or false,
-                faction = army.Faction, known = true }
+                faction = army.Faction, known = true, number = numbers[army.ArmyName or ''] }
             if not row.human and army.AIPersonality and row.name == '' then
                 row.name = LOC('<LOC lobui_0432>AI')
             end
@@ -88,6 +107,7 @@ function Model(info, colors)
     for _, row in model.rows do
         if secret then
             row.known = row == mine or (mine ~= nil and mine.team > 1 and row.team == mine.team)
+            row.number = row.known and row.number or nil
         end
         if not teams[row.team] then
             count = count + 1
@@ -132,6 +152,60 @@ function OnMap(position, size)
     return (position[1] + (long - w) / 2) / long, (position[2] + (long - h) / 2) / long
 end
 
+--- White or black, whichever reads better on the player colour `color` ('ffrrggbb').
+function Ink(color)
+    local rgb = tonumber(string.sub(color, -6), 16) or 0
+    local red, green, blue = math.floor(rgb / 65536), math.mod(math.floor(rgb / 256), 256), math.mod(rgb, 256)
+    return red * 0.299 + green * 0.587 + blue * 0.114 > 125 and 'ff020507' or 'ffffffff'
+end
+
+-- How wide the mark of a row is at scale 1: its number, its faction's sign, or both.
+local function MarkWidth(row)
+    local number = row.number and 10 * string.len(tostring(row.number)) or 0
+    return math.max(kMarkHigh, 8 + number + (row.faction and 17 or 0) + (number > 0 and row.faction and 3 or 0))
+end
+
+--- The marks on the map's picture, `size` wide: { row, x, y } with a mark's middle, all of it inside the picture; and
+--- their scale, at which none covers another (on a map with many places close together it is under 1).
+function Marks(model, starts, size)
+    local marks = {}
+    for _, row in model.rows do
+        local position = row.known and row.army and starts[row.army]
+        if position and position[1] then
+            local u, v = OnMap(position, model.scenario.size)
+            local w = MarkWidth(row)
+            table.insert(marks, { row = row, w = w, x = math.max(w / 2, math.min(size - w / 2, u * size)),
+                y = math.max(kMarkHigh / 2, math.min(size - kMarkHigh / 2, v * size)) })
+        end
+    end
+    local scale = 1
+    for i, a in marks do
+        for k = i + 1, table.getn(marks) do
+            local b = marks[k]
+            scale = math.min(scale, math.max(math.abs(a.x - b.x) / ((a.w + b.w) / 2 + kMarkGap),
+                math.abs(a.y - b.y) / (kMarkHigh + kMarkGap)))
+        end
+    end
+    return marks, math.max(kMarkLeast, scale)
+end
+
+-- A row's mark with its top left at x, y: the start place's number and the faction's sign on the player's colour. The
+-- map and the player's line show the same one.
+local function Mark(canvas, list, row, x, y, scale)
+    local w, ink = MarkWidth(row) * scale, Ink(row.color)
+    canvas.Solid(list, x - 1.5, y - 1.5, w + 3, kMarkHigh * scale + 3, 6, 'ff020507')
+    canvas.Solid(list, x, y, w, kMarkHigh * scale, 7, row.color)
+    local sign = 17 * scale
+    if row.number then
+        local middle = row.faction and (w - sign - 3 * scale) / 2 or w / 2
+        canvas.Text(list, x + middle, y + 16.5 * scale, tostring(row.number), 16 * scale, ink, true, 'middle', 9)
+    end
+    if row.faction then
+        canvas.Sign(list, row.faction - 1, ink, row.number and x + w - sign - 3 * scale or x + (w - sign) / 2,
+            y + 2.5 * scale, sign, 8)
+    end
+end
+
 -- The map's picture with a mark at each start place, in the square x, y, size.
 local function Map(canvas, list, model, x, y, size)
     local scenario = model.scenario
@@ -158,22 +232,39 @@ local function Map(canvas, list, model, x, y, size)
     if not ok or not starts then
         return true
     end
-    for _, row in model.rows do
-        local position = row.known and row.army and starts[row.army]
-        if position and position[1] then
-            local u, v = OnMap(position, scenario.size)
-            local sx, sy = x + u * size - 8, y + v * size - 8
-            canvas.Solid(list, sx - 1.5, sy - 1.5, 19, 19, 6, 'ff020507')
-            canvas.Solid(list, sx, sy, 16, 16, 7, row.color)
-        end
+    local marks, scale = Marks(model, starts, size)
+    for _, mark in marks do
+        Mark(canvas, list, mark.row, x + mark.x - mark.w * scale / 2, y + mark.y - kMarkHigh * scale / 2, scale)
     end
     return true
+end
+
+--- Of the game's clients: { [name] = ready } for those whose state is known, and the names of those that still load.
+--- A game played from a server's views isn't told whether the others have loaded (no `ready`).
+function Ready(clients)
+    local ready, missing = {}, {}
+    for _, client in clients do
+        if client['local'] or not client.connected then
+            ready[client.name] = true
+        elseif client.ready ~= nil then
+            ready[client.name] = client.ready
+            if not client.ready then
+                table.insert(missing, client.name)
+            end
+        end
+    end
+    return ready, missing
 end
 
 local function Build(o, screen)
     local model = Model(o.info, import('/lua/gamecolors.lua').GameColors.PlayerColors)
     local places, lines = Places(model)
     local factions = import('/lua/factions.lua').Factions
+    local names = 0 -- where the players' names start: after the widest mark
+    for _, row in model.rows do
+        row.faction = factions[row.faction or 0] and row.faction or nil
+        names = math.max(names, MarkWidth(row) + 12)
+    end
     local faction = factions[Prefs.GetFromCurrentProfile('LoadingFaction')] or factions[1]
     local skin = Frame.Faction(faction.DefaultSkin)
     local frame = GetFrame(0)
@@ -221,11 +312,8 @@ local function Build(o, screen)
     screen.states = {} -- by player name: the words at the end of the player's line
     for i, row in model.rows do
         local x, y = 50 + places[i][1] * 470, first + places[i][2] * kRow
-        canvas.Solid(fixed, x, y - 14, 8, 20, 6, row.color)
-        if row.faction and factions[row.faction] then
-            canvas.Sign(fixed, row.faction - 1, Glass.Argb(T.glow), x + 18, y - 14, 19, 6)
-        end
-        Fit(canvas.Text(fixed, x + 46, y + 2, '', 16, 'ffeef4f5', true), row.name, 260)
+        Mark(canvas, fixed, row, x, y - 14.5, 1)
+        Fit(canvas.Text(fixed, x + names, y + 2, '', 16, 'ffeef4f5', true), row.name, 306 - names)
         local state = canvas.Text(fixed, x + 420, y + 2, '', 14.5, kGood, true, 'end')
         if row.human then
             screen.states[row.name] = state
@@ -277,16 +365,11 @@ local function Build(o, screen)
 
     --- Which players are ready, from the game's clients.
     function screen.Look()
-        local missing = {}
-        for _, client in GetSessionClients() or {} do
-            local ready = client.ready or client['local'] or not client.connected
-            local state = screen.states[client.name]
-            if state then
-                state:SetText(ready and LOC('<LOC scfa_load_0005>Ready') or LOC('<LOC scfa_load_0006>Loading'))
-                state:SetColor(ready and kGood or Glass.Argb(T.soft))
-            end
-            if not ready then
-                table.insert(missing, client.name)
+        local ready, missing = Ready(GetSessionClients() or {})
+        for name, state in screen.states do
+            if ready[name] ~= nil then
+                state:SetText(ready[name] and LOC('<LOC scfa_load_0005>Ready') or LOC('<LOC scfa_load_0006>Loading'))
+                state:SetColor(ready[name] and kGood or Glass.Argb(T.soft))
             end
         end
         screen.Say(table.getn(missing) > 0 and

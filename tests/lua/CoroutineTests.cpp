@@ -78,7 +78,9 @@ namespace
     }
   };
 
-  // A saved script task brings its own count of arguments.
+  /**
+   * A saved script task brings its own count of arguments.
+   */
   TEST_F(
     Existing_Coroutine,
     ResumeTakesOnlyArgumentsThatAreThere

@@ -21,7 +21,9 @@ namespace scfa::server
   class CViewTail
   {
   public:
-    /** The beat of a `View`, `ViewCheck`, `LuaSync` or `SessionTables` message (the varint after its type). */
+    /**
+     * The beat of a `View`, `ViewCheck`, `LuaSync` or `SessionTables` message (the varint after its type).
+     */
     [[nodiscard]] static std::uint64_t BeatOf(
       const std::vector<std::uint8_t>& message
     )
@@ -34,7 +36,9 @@ namespace scfa::server
       return reader.Ok() ? beat : 0u;
     }
 
-    /** Whether a later player continues from this kind of message. */
+    /**
+     * Whether a later player continues from this kind of message.
+     */
     [[nodiscard]] static bool Keeps(
       const std::vector<std::uint8_t>& message
     ) noexcept
@@ -47,7 +51,9 @@ namespace scfa::server
         kind == remote::net::ESeatMessage::LuaSync || kind == remote::net::ESeatMessage::SessionTables;
     }
 
-    /** A message nobody took, in the order it was queued; what is more than `keepBeats` older than it is dropped. */
+    /**
+     * A message nobody took, in the order it was queued; what is more than `keepBeats` older than it is dropped.
+     */
     void Keep(
       std::vector<std::uint8_t> message,
       const std::uint32_t keepBeats
@@ -69,10 +75,27 @@ namespace scfa::server
       mSkipHeld = false;
     }
 
-    /** The player's link is new: what it held on the old one no longer says what to leave out. */
+    /**
+     * The player's link is new: what it held on the old one no longer says what to leave out.
+     */
     void StopSkipping() noexcept
     {
       mSkipHeld = false;
+    }
+
+    [[nodiscard]] bool HoldsAView() const
+    {
+      return std::ranges::any_of(mKept, [](const std::vector<std::uint8_t>& kept) {
+        return kept[0] == static_cast<std::uint8_t>(remote::net::ESeatMessage::View);
+      });
+    }
+
+    /**
+     * What is kept, oldest first.
+     */
+    [[nodiscard]] const std::deque<std::vector<std::uint8_t>>& Messages() const noexcept
+    {
+      return mKept;
     }
 
     [[nodiscard]] std::size_t Kept() const noexcept

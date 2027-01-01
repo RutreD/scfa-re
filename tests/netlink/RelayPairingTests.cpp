@@ -28,10 +28,14 @@
 
 #include <gtest/gtest.h>
 
-// The rule's two C functions, which our patch adds to libjuice's src/addr.c (src/addr.h isn't a public header).
+/**
+ * The rule's two C functions, which our patch adds to libjuice's src/addr.c (src/addr.h isn't a public header).
+ */
 extern "C" bool addr_is_private(const sockaddr* sa);
 extern "C" bool addr_relay_can_reach(const sockaddr* relayed, const sockaddr* remote);
-// RelayPairingProbe.c: the pairs libjuice itself makes from a relayed candidate.
+/**
+ * RelayPairingProbe.c: the pairs libjuice itself makes from a relayed candidate.
+ */
 extern "C" int scfa_relay_pairing_probe(
   const char* relayed_host,
   const char* relayed_port,
@@ -83,7 +87,9 @@ namespace
     return ss;
   }
 
-  // ::ffff:a.b.c.d
+  /**
+   * ::ffff:a.b.c.d
+   */
   sockaddr_storage V4Mapped(
     const std::uint8_t a,
     const std::uint8_t b,
@@ -229,7 +235,9 @@ namespace
     return std::to_string(a) + "." + std::to_string(b) + "." + std::to_string(c) + "." + std::to_string(d);
   }
 
-  // A remote description with a LAN host candidate, a loopback host candidate and a public server-reflexive one.
+  /**
+   * A remote description with a LAN host candidate, a loopback host candidate and a public server-reflexive one.
+   */
   std::string RemoteSdp(
     const std::string& lan
   )
@@ -297,9 +305,11 @@ TEST(
   }
 }
 
-// The third way in: a check from the peer arrives from an address not in its description, and libjuice adds it as a
-// peer-reflexive candidate (agent_dispatch_stun, agent_add_remote_reflexive_candidate). Two players on one LAN see each
-// other's LAN address this way.
+/**
+ * The third way in: a check from the peer arrives from an address not in its description, and libjuice adds it as a
+ * peer-reflexive candidate (agent_dispatch_stun, agent_add_remote_reflexive_candidate). Two players on one LAN see each
+ * other's LAN address this way.
+ */
 TEST(
   RelayPairing,
   LibjuicePairsPeerReflexiveByTheSameRule

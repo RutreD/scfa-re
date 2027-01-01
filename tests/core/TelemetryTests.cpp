@@ -16,7 +16,9 @@
 
 namespace
 {
-  // Saves and restores the telemetry switches a test changes.
+  /**
+   * Saves and restores the telemetry switches a test changes.
+   */
   class TelemetrySwitches : public ::testing::Test
   {
   protected:
@@ -135,8 +137,10 @@ TEST_F(
   EXPECT_FALSE(moho::TELEMETRY_DumpUploadOn());
 }
 
-// A FAF client passes /nobugreport on every start and /telemetry only with the player's consent: without it nothing is
-// offered or sent; with it the crash report goes without asking. /notelemetry wins over both.
+/**
+ * A FAF client passes /nobugreport on every start and /telemetry only with the player's consent: without it nothing is
+ * offered or sent; with it the crash report goes without asking. /notelemetry wins over both.
+ */
 TEST(
   TelemetryConsent,
   FafClientWithoutConsentSendsNothingAndWithConsentSendsWithoutAsking
@@ -152,8 +156,10 @@ TEST(
   EXPECT_EQ(moho::TELEMETRY_CrashReportSending(true, true, true), ECrashReportSending::Never);
 }
 
-// FAF's API takes a desync report of at most 10 MB. A dump that doesn't fit leaves out the beats after the mismatch
-// first, newest first, then the oldest; the beats up to the mismatch, where the difference begins, go last.
+/**
+ * FAF's API takes a desync report of at most 10 MB. A dump that doesn't fit leaves out the beats after the mismatch
+ * first, newest first, then the oldest; the beats up to the mismatch, where the difference begins, go last.
+ */
 TEST(
   DesyncDumpLimit,
   BeatsAfterTheMismatchGoFirstThenTheOldest

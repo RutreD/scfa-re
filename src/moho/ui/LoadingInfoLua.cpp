@@ -20,7 +20,9 @@ namespace moho
 {
   namespace
   {
-    /** Pushes the game that is about to load as a table, or nil when none is. */
+    /**
+     * Pushes the game that is about to load as a table, or nil when none is.
+     */
     void PushLoadingInfo(
       LuaPlus::LuaState* const state
     )

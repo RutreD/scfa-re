@@ -43,6 +43,11 @@ add_library(scfa_usrsctp STATIC
 target_include_directories(scfa_usrsctp PUBLIC "${_sctp}")
 target_compile_definitions(scfa_usrsctp PRIVATE __Userspace__ SCTP_SIMPLE_ALLOCATOR SCTP_PROCESS_LEVEL_LOCKS)
 target_compile_definitions(scfa_usrsctp PUBLIC "SCTP_STDINT_INCLUDE=<stdint.h>")
+if(SCFA_PLATFORM_MACOS)
+  # A socket address begins with its own length there, as its CMakeLists.txt finds out. Without them the length stays 0,
+  # and no data channel opens. For libdatachannel too, which fills in the address.
+  target_compile_definitions(scfa_usrsctp PUBLIC HAVE_SA_LEN HAVE_SIN_LEN HAVE_SIN6_LEN HAVE_SCONN_LEN)
+endif()
 set_target_properties(scfa_usrsctp PROPERTIES C_STANDARD 99 FOLDER "dependencies")
 
 # --- libdatachannel ----------------------------------------------------------

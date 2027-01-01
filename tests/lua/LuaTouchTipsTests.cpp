@@ -54,38 +54,46 @@ namespace
           return name == '/scfa/modules/lua/ui/core/touchtips.lua' and touchtips or {}
         end
         local function Tip()
-          return {
+          local tip = nextTip or {}
+          tip.SetPlacement = function(self, scale, x, y) placed = scale .. ' ' .. x .. ' ' .. y end
+          for key, value in {
             OnDestroy = function(self) end,
             Destroy = function(self) self:OnDestroy() end,
             SetAlpha = function(self, alpha, children) self.drawn = {alpha, children} end,
-          }
+          } do
+            tip[key] = value
+          end
+          return tip
         end
-        local display = false
+        local mouseoverDisplay = false
         off = false
+        function IsDestroyed(control) return control.gone or false end
         function CreateToolTip(parent, text) return Tip() end
         function CreateExtendedToolTip(parent, text, desc) return Tip() end
         function DestroyMouseoverDisplay()
-          if display then display:Destroy() end
-          display = false
+          if mouseoverDisplay then mouseoverDisplay:Destroy() end
+          mouseoverDisplay = false
         end
         function CreateMouseoverDisplay(parent, ID, delay, extended, width)
           DestroyMouseoverDisplay()
           if off then return end
           widthSeen = width
-          display = extended and CreateExtendedToolTip(parent, ID, '') or CreateToolTip(parent, ID)
-          display:SetAlpha(0, true)
+          mouseoverDisplay = extended and CreateExtendedToolTip(parent, ID, '') or CreateToolTip(parent, ID)
+          mouseoverDisplay:SetAlpha(0, true)
         end
         -- A frame of the tooltip's: FAF draws nothing of it until the options' delay is over, then fades it in.
         function Frame(alpha)
-          display:SetAlpha(alpha, true)
-          return display.drawn[1] == alpha and display.drawn[2] == true
+          mouseoverDisplay:SetAlpha(alpha, true)
+          return mouseoverDisplay.drawn[1] == alpha and mouseoverDisplay.drawn[2] == true
         end
         )" +
         Text(std::string(SCFA_HOOK_LUA_DIR) + "/ui/game/tooltip.lua")
       );
     }
 
-    /// What the engine heard as the tooltip `key` of `control`, Lua values, came.
+    /**
+     * What the engine heard as the tooltip `key` of `control`, Lua values, came.
+     */
     std::string Said(
       const std::string& key,
       const std::string& control = "{}"
@@ -110,8 +118,10 @@ TEST_F(
   EXPECT_EQ(Said("'stop'"), "nothing");
 }
 
-// The options' delay (tooltip_delay) is one of FAF's: until it is over the tooltip is there and nothing of it is drawn,
-// so a finger reads nothing yet.
+/**
+ * The options' delay (tooltip_delay) is one of FAF's: until it is over the tooltip is there and nothing of it is drawn,
+ * so a finger reads nothing yet.
+ */
 TEST_F(
   LuaTouchTips,
   ATooltipShowsFromTheFirstFrameThatDrawsIt
@@ -155,7 +165,9 @@ TEST_F(
   EXPECT_EQ(Said("{text = '<LOC uiunitmanager_20>Activate Favorite Mods', body = ''}"), "a tip, right clicks");
 }
 
-// Its tooltips are the units' descriptions, which are no keys: what the button holds says it.
+/**
+ * Its tooltips are the units' descriptions, which are no keys: what the button holds says it.
+ */
 TEST_F(
   LuaTouchTips,
   TheConstructionPanelsUnitsHaveARightClickOfTheirOwn
@@ -180,7 +192,9 @@ TEST_F(
   EXPECT_EQ(Said("'stop'", "{Data = 5}"), "a tip");
 }
 
-// A mod's controls are in no list: what their handler of a click reads says it, wherever the control has it.
+/**
+ * A mod's controls are in no list: what their handler of a click reads says it, wherever the control has it.
+ */
 TEST_F(
   LuaTouchTips,
   AModsControlKeepsTheRightClickItsHandlerReads
@@ -224,7 +238,9 @@ TEST_F(
   }
 }
 
-// They make their tooltip without the function the others go through.
+/**
+ * They make their tooltip without the function the others go through.
+ */
 TEST_F(
   LuaTouchTips,
   AnAvatarHasItsTooltipsKeyItself
@@ -246,8 +262,48 @@ TEST_F(
   EXPECT_EQ(Num("return widthSeen"), 320);
 }
 
+/**
+ * A tooltip hangs in what it is of, so it goes with a panel that the player put elsewhere (hud/places.lua): FAF laid it
+ * out for the panel's old place, and it is brought back into the window.
+ */
+TEST_F(
+  LuaTouchTips,
+  ATooltipOfAMovedPanelStaysInTheWindow
+)
+{
+  Run(R"(
+    function GetFrame() return { Width = function() return 1600 end, Height = function() return 900 end } end
+    -- A control laid out at `at` and drawn at `scale`, `x`, `y`.
+    function Placed(at, scale, x, y)
+      local control = { at = at }
+      function control.Left() return at[1] end
+      function control.Top() return at[2] end
+      function control.Right() return at[3] end
+      function control.Bottom() return at[4] end
+      function control:GetScreenRect() return at[1] * scale + x, at[2] * scale + y, at[3] * scale + x, at[4] * scale + y end
+      return control
+    end
+    -- FAF's tooltip stands over its control, 100 wide and 40 high.
+    function Place(scale, x, y)
+      placed = 'as laid out'
+      parent = Placed({ 200, 800, 240, 840 }, scale, x, y)
+      nextTip = Placed({ 170, 760, 270, 800 }, scale, x, y)
+      CreateMouseoverDisplay(parent, 'stop')
+      return placed
+    end
+    )");
+  EXPECT_EQ(Str("return Place(1, 0, 0)"), "as laid out");
+  EXPECT_EQ(Str("return Place(1, 300, -300)"), "as laid out") << "it is inside there";
+  // the panel at the top edge: no room over it, so under it
+  EXPECT_EQ(Str("return Place(1, 0, -800)"), "1 0 90");
+  // at the right edge, twice as large: as far in as it has to, in the layout's pixels
+  EXPECT_EQ(Str("return Place(2, 1160, -900)"), "1 -50 0");
+}
+
 #if SCFA_PLATFORM_WINDOWS
-// A UI whose controls went without a word leaves no tip behind, which every rest in the next one would only read.
+/**
+ * A UI whose controls went without a word leaves no tip behind, which every rest in the next one would only read.
+ */
 TEST_F(
   LuaTouchTips,
   ANewUiStartsWithoutATip

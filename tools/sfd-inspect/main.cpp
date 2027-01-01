@@ -11,6 +11,8 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdarg>
+#include <cstdio>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
@@ -23,6 +25,26 @@
 // clang-format on
 
 using namespace moho::sfd;
+
+/**
+ * The player reports to the game's log what nobody listens to; this program has no log.
+ */
+namespace scfa
+{
+  void Warnf(const char* fmt, ...);
+}
+void scfa::Warnf(
+  const char* fmt,
+  ...
+)
+{
+  va_list arguments;
+  va_start(arguments, fmt);
+  std::vfprintf(stderr, fmt, arguments);
+  va_end(arguments);
+  std::fputc('\n', stderr);
+}
+
 namespace
 {
   void Require(
@@ -33,7 +55,9 @@ namespace
     if (!success)
       throw std::runtime_error(message);
   }
-  // The process's private memory, its commit charge.
+  /**
+   * The process's private memory, its commit charge.
+   */
   std::size_t PrivateBytes()
   {
     PROCESS_MEMORY_COUNTERS counters{};

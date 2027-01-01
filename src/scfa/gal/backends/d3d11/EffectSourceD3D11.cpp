@@ -71,7 +71,9 @@ namespace scfa::gal::d3d11
       return std::string(text.substr(begin, end - begin));
     }
 
-    /** Field key for merging: lower case, no spaces ("BlendEnable[ 0 ]" -> "blendenable[0]"). */
+    /**
+     * Field key for merging: lower case, no spaces ("BlendEnable[ 0 ]" -> "blendenable[0]").
+     */
     [[nodiscard]] std::string FieldKey(
       std::string_view field
     )
@@ -92,7 +94,9 @@ namespace scfa::gal::d3d11
       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
     }
 
-    /** Index of the brace closing the one at `open`, or npos. */
+    /**
+     * Index of the brace closing the one at `open`, or npos.
+     */
     [[nodiscard]] std::size_t MatchingBrace(
       const std::string& text,
       const std::size_t open
@@ -111,7 +115,9 @@ namespace scfa::gal::d3d11
       return std::string::npos;
     }
 
-    /** Splits on `separator` outside parentheses and braces. */
+    /**
+     * Splits on `separator` outside parentheses and braces.
+     */
     [[nodiscard]] std::vector<std::string> SplitTopLevel(
       std::string_view text,
       const char separator
@@ -135,7 +141,9 @@ namespace scfa::gal::d3d11
       return parts;
     }
 
-    /** Replaces whole identifiers `from` with `to`. Returns the count. */
+    /**
+     * Replaces whole identifiers `from` with `to`. Returns the count.
+     */
     std::size_t ReplaceIdentifier(
       std::string& text,
       const std::string_view from,
@@ -159,7 +167,9 @@ namespace scfa::gal::d3d11
       return count;
     }
 
-    /** Drops `#line` (and any other directive) lines the preprocessor left. */
+    /**
+     * Drops `#line` (and any other directive) lines the preprocessor left.
+     */
     [[nodiscard]] std::string StripDirectives(
       std::string_view text
     )
@@ -290,13 +300,17 @@ namespace scfa::gal::d3d11
       {"min", "MIN"},
       {"max", "MAX"},
     };
-    // D3D9 culls the named winding; with FrontCounterClockwise = FALSE the
-    // clockwise faces are the front ones.
+    /**
+     * D3D9 culls the named winding; with FrontCounterClockwise = FALSE the
+     * clockwise faces are the front ones.
+     */
     const std::map<std::string, std::string> kCullModes = {{"none", "NONE"}, {"cw", "FRONT"}, {"ccw", "BACK"}};
     const std::map<std::string, std::string> kFillModes =
       {{"solid", "SOLID"}, {"wireframe", "WIREFRAME"}, {"point", "SOLID"}};
 
-    /** The alpha factor D3D9 uses for a colour factor when blending alpha with the same factors. */
+    /**
+     * The alpha factor D3D9 uses for a colour factor when blending alpha with the same factors.
+     */
     [[nodiscard]] std::string AlphaFactor(
       const std::string& factor
     )
@@ -316,7 +330,9 @@ namespace scfa::gal::d3d11
       return factor;
     }
 
-    /** "- 0.00001f" -> -0.00001 */
+    /**
+     * "- 0.00001f" -> -0.00001
+     */
     [[nodiscard]] std::optional<double> ParseNumber(
       std::string_view text
     )
@@ -425,7 +441,9 @@ namespace scfa::gal::d3d11
         std::string returnSemantic;
       };
 
-      /** POSITION0 -> POSITION, COLOR -> COLOR0, TEXCOORD -> TEXCOORD0, SV_Position -> POSITION. */
+      /**
+       * POSITION0 -> POSITION, COLOR -> COLOR0, TEXCOORD -> TEXCOORD0, SV_Position -> POSITION.
+       */
       static std::string NormaliseSemantic(
         std::string semantic
       )
@@ -535,7 +553,9 @@ namespace scfa::gal::d3d11
         }
       }
 
-      /** float, half, int, uint, bool, double, with an optional N or NxM (N, M 1-4). */
+      /**
+       * float, half, int, uint, bool, double, with an optional N or NxM (N, M 1-4).
+       */
       [[nodiscard]] static bool IsNumericTypeName(
         const std::string_view word
       )
@@ -554,7 +574,9 @@ namespace scfa::gal::d3d11
         return false;
       }
 
-      /** A local declared like an effect parameter that reads the parameter in its own initializer. */
+      /**
+       * A local declared like an effect parameter that reads the parameter in its own initializer.
+       */
       struct ShadowingLocal
       {
         std::string name;
@@ -784,7 +806,9 @@ namespace scfa::gal::d3d11
         }
       }
 
-      /** The shader function a `VertexShader = compile vs_4_0 F ( args )` statement names, and its args. */
+      /**
+       * The shader function a `VertexShader = compile vs_4_0 F ( args )` statement names, and its args.
+       */
       static bool ParseCompile(
         const std::string& value,
         std::string& function,
@@ -1327,7 +1351,9 @@ namespace scfa::gal::d3d11
         }
       }
 
-      /** A pass's D3D9 alpha test: ALPHAFUNC as D3DCMPFUNC (1 Never .. 8 Always) and ALPHAREF. */
+      /**
+       * A pass's D3D9 alpha test: ALPHAFUNC as D3DCMPFUNC (1 Never .. 8 Always) and ALPHAREF.
+       */
       struct AlphaTest
       {
         int function = 8;
@@ -1411,7 +1437,9 @@ namespace scfa::gal::d3d11
         return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
       }
 
-      /** `text` without comments and without `#` lines (line breaks kept). */
+      /**
+       * `text` without comments and without `#` lines (line breaks kept).
+       */
       [[nodiscard]] static std::string StripCommentsAndDirectives(
         const std::string_view original
       )
@@ -1521,7 +1549,9 @@ namespace scfa::gal::d3d11
         return std::string::npos;
       }
 
-      /** Every `... field = value;` of a block body: the last word before `=` and the trimmed value. */
+      /**
+       * Every `... field = value;` of a block body: the last word before `=` and the trimmed value.
+       */
       [[nodiscard]] static std::vector<std::pair<std::string, std::string>> ParseAssignments(
         const std::string_view body
       )

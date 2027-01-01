@@ -26,7 +26,9 @@ namespace scfa::editor
       return text.substr(a, b - a);
     }
 
-    /** True when all of `text` is one number (written to `out`). */
+    /**
+     * True when all of `text` is one number (written to `out`).
+     */
     [[nodiscard]] bool Number(
       const std::string& text,
       double& out

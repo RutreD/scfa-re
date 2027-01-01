@@ -30,11 +30,17 @@ namespace scfa::gal
     PipelineStateD3D11(ID3D11Device* device, ID3D11DeviceContext* immediate);
     ~PipelineStateD3D11() override;
 
-    /** Binds the start-up pack: no culling, ALWAYS depth, linear wrap sampler on every slot. */
+    /**
+     * Binds the start-up pack: no culling, ALWAYS depth, linear wrap sampler on every slot.
+     */
     void SetDeviceState();
-    /** Unbinds every pixel-shader resource slot. */
+    /**
+     * Unbinds every pixel-shader resource slot.
+     */
     void ClearTextures();
-    /** Binds the pack every technique begins with: back-face culling, LESS_EQUAL depth. */
+    /**
+     * Binds the pack every technique begins with: back-face culling, LESS_EQUAL depth.
+     */
     void BeginTechnique();
     void EndTechnique();
 

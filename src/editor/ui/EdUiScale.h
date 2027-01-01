@@ -25,7 +25,9 @@ namespace scfa::editor
     return px * ImGui::GetFontSize() / 16.0f;
   }
 
-  /** FillHeightFor from where the cursor is now in the current window. */
+  /**
+   * FillHeightFor from where the cursor is now in the current window.
+   */
   [[nodiscard]] inline float FillHeight(
     const float reserve,
     const float minimum

@@ -179,7 +179,9 @@ namespace scfa::editor::field
     // ---- profile curve
     // ---------------------------------------------------------------------------------------------------------------------------
 
-    /** Monotone cubic (Fritsch-Carlson) or linear through the points; constant outside the first and last x. */
+    /**
+     * Monotone cubic (Fritsch-Carlson) or linear through the points; constant outside the first and last x.
+     */
     class Curve
     {
     public:
@@ -263,7 +265,9 @@ namespace scfa::editor::field
       bool smooth_ = true;
     };
 
-    /** The profile as a lookup table (linear between 513 samples): deterministic and cheap per sample. */
+    /**
+     * The profile as a lookup table (linear between 513 samples): deterministic and cheap per sample.
+     */
     struct Profile
     {
       std::vector<float> lut;
@@ -286,7 +290,9 @@ namespace scfa::editor::field
         }
       }
 
-      /** Profile value at the signed cross-section coordinate u (-1..1 spans the half width on both sides). */
+      /**
+       * Profile value at the signed cross-section coordinate u (-1..1 spans the half width on both sides).
+       */
       [[nodiscard]] double At(
         const double u
       ) const
@@ -301,7 +307,9 @@ namespace scfa::editor::field
       }
     };
 
-    /** Profile across the half width, then the falloff band that fades the profile's end value to 0. */
+    /**
+     * Profile across the half width, then the falloff band that fades the profile's end value to 0.
+     */
     inline double Weight(
       const Profile& pr,
       const double sd,
@@ -664,7 +672,9 @@ namespace scfa::editor::field
       });
       return {};
     }
-    /** Registers the ops with the field engine at start-up (EdFieldCore.cpp: RegisterOp). */
+    /**
+     * Registers the ops with the field engine at start-up (EdFieldCore.cpp: RegisterOp).
+     */
     struct PathOpRegistrar
     {
       PathOpRegistrar()

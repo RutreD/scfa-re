@@ -2,11 +2,6 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Minimal MSVC8-era auto_ptr clone.
-// - Copying transfers ownership.
-// - Single pointer data member (4 bytes on x86).
-// - No array support; intended for single objects only.
-
 #include <cstddef> // std::nullptr_t
 
 namespace fa
@@ -22,17 +17,18 @@ namespace fa
     {}
   };
 
+  /**
+   * Minimal MSVC8-era auto_ptr clone.
+   * - Copying transfers ownership.
+   * - Single pointer data member (4 bytes on x86).
+   * - No array support; intended for single objects only.
+   */
   template <class T>
   class auto_ptr
   {
   public:
     using element_type = T;
 
-    // constructors
-    /**
-     * A linker-retained copy; the static itself is zero-initialised.
-     * A linker-retained copy; `USER_LoadPreferences` inlines it.
-     */
     explicit auto_ptr(
       T* p = 0
     )
@@ -40,8 +36,7 @@ namespace fa
     {}
 
     /**
-     * translation unit (StartupHelpers.cpp). The body is the same for every
-     * `T`, so which instantiation it is cannot be read off it.
+     * Takes the pointer from `r`, which is null afterwards.
      */
     auto_ptr(
       auto_ptr& r
@@ -69,11 +64,6 @@ namespace fa
       : px_(static_cast<T*>(r.ptr))
     {}
 
-    // destructor
-    /**
-     * the preferences static's `atexit` destructor: `if (p) delete p;` through
-     * vtable slot 0 with flag 1.
-     */
     ~auto_ptr()
     {
       delete px_;
@@ -87,7 +77,6 @@ namespace fa
       return *this;
     }
 
-    // assignments
     auto_ptr& operator=(
       auto_ptr& r
     )
@@ -127,7 +116,6 @@ namespace fa
       return *this;
     }
 
-    // observers
     T& operator*() const
     {
       return *px_;
@@ -146,7 +134,6 @@ namespace fa
       return px_;
     }
 
-    // modifiers
     T* release()
     {
       T* p = px_;
@@ -155,8 +142,7 @@ namespace fa
     }
 
     /**
-     * for the movie manager static: `if (p != px && px) delete px;` then the store. `SetupBasicMovieManager` and
-     * `DestroyMovieManagerSingleton` carry it inline.
+     * Deletes the object held, unless it is `p` itself, and holds `p`.
      */
     void reset(
       T* p = 0
@@ -176,7 +162,9 @@ namespace fa
       other.px_ = tmp;
     }
 
-    // proxy conversion enables: ap = auto_ptr<Derived>(new Derived);
+    /**
+     * proxy conversion enables: ap = auto_ptr<Derived>(new Derived);
+     */
     operator auto_ptr_ref<T>()
     {
       return auto_ptr_ref<T>(release());
@@ -188,20 +176,19 @@ namespace fa
       return auto_ptr_ref<U>(release());
     }
 
-    // logical tests
     bool operator!() const
     {
       return px_ == 0;
     }
 
-#if defined(__cpp_explicit_bool) || (defined(_MSC_VER) && _MSC_VER >= 1600) || (__cplusplus >= 201103L)
     explicit operator bool() const
     {
       return px_ != 0;
     }
-#endif
 
-    // equality with another auto_ptr
+    /**
+     * equality with another auto_ptr
+     */
     bool operator==(
       const auto_ptr& r
     ) const
@@ -215,7 +202,9 @@ namespace fa
       return get() != r.get();
     }
 
-    // equality with raw pointer (enables: ap == nullptr / ap != nullptr)
+    /**
+     * equality with raw pointer (enables: ap == nullptr / ap != nullptr)
+     */
     bool operator==(
       const T* p
     ) const
@@ -233,7 +222,6 @@ namespace fa
     T* px_;
   };
 
-  // free swap
   template <class T>
   inline void swap(
     auto_ptr<T>& a,
@@ -261,8 +249,9 @@ namespace fa
     return p != a.get();
   }
 
-  // nullptr_t symmetric overloads (for C++11+ toolchains)
-#if (defined(_MSC_VER) && _MSC_VER >= 1600) || (__cplusplus >= 201103L)
+  /**
+   * nullptr_t symmetric overloads
+   */
   template <class T>
   inline bool operator==(
     std::nullptr_t,
@@ -298,6 +287,4 @@ namespace fa
   {
     return a.get() != nullptr;
   }
-#endif
-
 } // namespace fa

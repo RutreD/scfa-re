@@ -46,10 +46,26 @@ namespace moho::lights
       rgb[2] = static_cast<std::uint8_t>((c & 31) * 255 / 31);
     }
 
-    // The 16 colour texels of a DXT colour block; `oneBitAlpha` (DXT1) makes the transparent colour index alpha 0.
+    /**
+     * `value` / `parts`, to the side `rounding` says.
+     */
+    template <class Integer>
+    [[nodiscard]] std::uint8_t Divided(
+      const Integer value,
+      const Integer parts,
+      const Rounding rounding
+    )
+    {
+      return static_cast<std::uint8_t>((value + (rounding == Rounding::Up ? parts - 1 : 0)) / parts);
+    }
+
+    /**
+     * The 16 colour texels of a DXT colour block; `oneBitAlpha` (DXT1) makes the transparent colour index alpha 0.
+     */
     void DecodeColourBlock(
       const std::uint8_t* b,
       const bool oneBitAlpha,
+      const Rounding rounding,
       std::uint8_t (&px)[16][4]
     )
     {
@@ -61,12 +77,12 @@ namespace moho::lights
       pal[0][3] = pal[1][3] = pal[2][3] = pal[3][3] = 255;
       if (c0 > c1 || !oneBitAlpha) {
         for (int i = 0; i < 3; ++i) {
-          pal[2][i] = static_cast<std::uint8_t>((2 * pal[0][i] + pal[1][i]) / 3);
-          pal[3][i] = static_cast<std::uint8_t>((pal[0][i] + 2 * pal[1][i]) / 3);
+          pal[2][i] = Divided(2 * pal[0][i] + pal[1][i], 3, rounding);
+          pal[3][i] = Divided(pal[0][i] + 2 * pal[1][i], 3, rounding);
         }
       } else {
         for (int i = 0; i < 3; ++i) {
-          pal[2][i] = static_cast<std::uint8_t>((pal[0][i] + pal[1][i]) / 2);
+          pal[2][i] = Divided(pal[0][i] + pal[1][i], 2, rounding);
           pal[3][i] = 0;
         }
         pal[3][3] = 0;
@@ -83,6 +99,7 @@ namespace moho::lights
       const std::uint32_t fourcc,
       const std::uint32_t w,
       const std::uint32_t h,
+      const Rounding rounding,
       Rgba8Image& out
     )
     {
@@ -97,9 +114,9 @@ namespace moho::lights
           const std::uint8_t* blk = src + (static_cast<std::size_t>(by) * bw + bx) * blockBytes;
           std::uint8_t px[16][4];
           if (fourcc == kFourccDxt1) {
-            DecodeColourBlock(blk, true, px);
+            DecodeColourBlock(blk, true, rounding, px);
           } else {
-            DecodeColourBlock(blk + 8, false, px);
+            DecodeColourBlock(blk + 8, false, rounding, px);
             if (fourcc == kFourccDxt3) {
               for (int i = 0; i < 16; ++i) {
                 const std::uint8_t nibble = (blk[i / 2] >> (4 * (i & 1))) & 15;
@@ -113,11 +130,11 @@ namespace moho::lights
               al[1] = a1;
               if (a0 > a1) {
                 for (int i = 1; i < 7; ++i) {
-                  al[1 + i] = static_cast<std::uint8_t>(((7 - i) * a0 + i * a1) / 7);
+                  al[1 + i] = Divided((7 - i) * a0 + i * a1, 7, rounding);
                 }
               } else {
                 for (int i = 1; i < 5; ++i) {
-                  al[1 + i] = static_cast<std::uint8_t>(((5 - i) * a0 + i * a1) / 5);
+                  al[1 + i] = Divided((5 - i) * a0 + i * a1, 5, rounding);
                 }
                 al[6] = 0;
                 al[7] = 255;
@@ -144,7 +161,9 @@ namespace moho::lights
       }
     }
 
-    // Shifts and widths of a bit mask (an uncompressed DDS pixel format channel).
+    /**
+     * Shifts and widths of a bit mask (an uncompressed DDS pixel format channel).
+     */
     struct Channel
     {
       std::uint32_t mask = 0;
@@ -173,7 +192,8 @@ namespace moho::lights
     std::uint8_t Extract(
       const std::uint32_t pixel,
       const Channel& c,
-      const std::uint8_t fallback
+      const std::uint8_t fallback,
+      const Rounding rounding
     )
     {
       if (c.mask == 0 || c.bits == 0) {
@@ -181,7 +201,7 @@ namespace moho::lights
       }
       const std::uint32_t v = (pixel & c.mask) >> c.shift;
       const std::uint32_t maxV = (c.bits >= 32) ? 0xFFFFFFFFu : ((1u << c.bits) - 1u);
-      return static_cast<std::uint8_t>((static_cast<std::uint64_t>(v) * 255u) / maxV);
+      return Divided<std::uint64_t>(std::uint64_t{v} * 255u, maxV, rounding);
     }
 
     std::size_t DxtLevelBytes(
@@ -196,12 +216,15 @@ namespace moho::lights
 
   namespace
   {
-    // DecodeDds and DecodeDdsCubeFace: `face` -1 refuses cube maps, 0..5 takes that face of one.
+    /**
+     * DecodeDds and DecodeDdsCubeFace: `face` -1 refuses cube maps, 0..5 takes that face of one.
+     */
     bool DecodeDdsLevel(
       const std::uint8_t* const data,
       const std::size_t size,
       const std::uint32_t maxDim,
       const int face,
+      const Rounding rounding,
       Rgba8Image& out
     )
     {
@@ -260,7 +283,7 @@ namespace moho::lights
         if (fits) {
           const std::uint8_t* src = data + offset;
           if (compressed) {
-            DecodeDxt(src, fourcc, w, h, out);
+            DecodeDxt(src, fourcc, w, h, rounding, out);
             return true;
           }
           const Channel r = MakeChannel(Rd32(data + 92));
@@ -276,10 +299,10 @@ namespace moho::lights
             for (std::uint32_t k = 0; k < bytesPerPixel; ++k) {
               px |= static_cast<std::uint32_t>(src[i * bytesPerPixel + k]) << (8 * k);
             }
-            out.rgba[i * 4 + 0] = Extract(px, r, 0);
-            out.rgba[i * 4 + 1] = Extract(px, g, 0);
-            out.rgba[i * 4 + 2] = Extract(px, b, 0);
-            out.rgba[i * 4 + 3] = Extract(px, a, 255);
+            out.rgba[i * 4 + 0] = Extract(px, r, 0, rounding);
+            out.rgba[i * 4 + 1] = Extract(px, g, 0, rounding);
+            out.rgba[i * 4 + 2] = Extract(px, b, 0, rounding);
+            out.rgba[i * 4 + 3] = Extract(px, a, 255, rounding);
           }
           return true;
         }
@@ -294,10 +317,11 @@ namespace moho::lights
     const std::uint8_t* const data,
     const std::size_t size,
     const std::uint32_t maxDim,
-    Rgba8Image& out
+    Rgba8Image& out,
+    const Rounding rounding
   )
   {
-    return DecodeDdsLevel(data, size, maxDim, -1, out);
+    return DecodeDdsLevel(data, size, maxDim, -1, rounding, out);
   }
 
   bool DecodeDdsCubeFace(
@@ -312,7 +336,7 @@ namespace moho::lights
       out = Rgba8Image{};
       return false;
     }
-    return DecodeDdsLevel(data, size, maxDim, face, out);
+    return DecodeDdsLevel(data, size, maxDim, face, Rounding::Down, out);
   }
 
   TextureColour Summarise(

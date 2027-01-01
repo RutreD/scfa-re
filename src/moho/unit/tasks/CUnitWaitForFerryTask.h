@@ -54,11 +54,10 @@ namespace moho
     int Execute() override;
 
     /**
-     * Allocates one wait-for-ferry task object and forwards constructor
-     * arguments into in-place construction.
+     * Allocates one wait-for-ferry task object and forwards constructor arguments into in-place construction. Returns
+     * nothing: a script of the constructor can end the order, which deletes the new task at once.
      */
-    [[nodiscard]] static CUnitWaitForFerryTask*
-    Create(IAiCommandDispatchImpl* dispatch, const SNavGoal& moveGoal, Unit* ferryUnit);
+    static void Create(IAiCommandDispatchImpl* dispatch, const SNavGoal& moveGoal, Unit* ferryUnit);
 
     /**
      * Writes wait-for-ferry task state to an archive in binary lane order: 1. base `CCommandTask` subobject (by

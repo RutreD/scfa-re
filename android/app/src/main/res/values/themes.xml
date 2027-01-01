@@ -23,6 +23,7 @@
     <style name="Setup.Button" parent="">
         <item name="android:background">@drawable/button</item>
         <item name="android:textColor">@color/button_text</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:textSize">13sp</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:gravity">center</item>
@@ -39,5 +40,44 @@
         <item name="android:letterSpacing">0.1</item>
         <item name="android:fontFamily">sans-serif-medium</item>
         <item name="android:minHeight">44dp</item>
+    </style>
+
+    <style name="Setup.Button.Ghost" parent="Setup.Button">
+        <item name="android:background">@drawable/button_ghost</item>
+        <item name="android:textColor">@color/ghost_button_text</item>
+        <item name="android:minHeight">28dp</item>
+        <item name="android:paddingStart">8dp</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingEnd">8dp</item>
+        <item name="android:paddingBottom">0dp</item>
+    </style>
+
+    <style name="Setup.Section" parent="">
+        <item name="android:textAllCaps">true</item>
+        <item name="android:letterSpacing">0.2</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textColor">@color/accent</item>
+    </style>
+
+    <style name="Setup.Input" parent="">
+        <item name="android:background">@drawable/input_box</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textColorHint">@color/subtle</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:paddingStart">12dp</item>
+        <item name="android:paddingEnd">12dp</item>
+        <item name="android:paddingTop">8dp</item>
+        <item name="android:paddingBottom">8dp</item>
+        <item name="android:minHeight">40dp</item>
+    </style>
+
+    <style name="Setup.Dialog" parent="@android:style/Theme.DeviceDefault.Dialog">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowSoftInputMode">adjustResize</item>
+        <item name="android:colorAccent">@color/accent</item>
     </style>
 </resources>

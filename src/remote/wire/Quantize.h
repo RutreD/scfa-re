@@ -13,14 +13,18 @@
 
 namespace scfa::remote::wire
 {
-  /** One axis: `value = minValue + q * step`, `q` in `[0, 2^bits)`. */
+  /**
+   * One axis: `value = minValue + q * step`, `q` in `[0, 2^bits)`.
+   */
   struct SAxisQuantizer
   {
     float minValue = 0.0f;
     float step = 1.0f;
     int bits = 16;
 
-    /** Clamped to the range; NaN maps to 0. */
+    /**
+     * Clamped to the range; NaN maps to 0.
+     */
     [[nodiscard]] std::uint32_t Encode(float value) const noexcept;
     [[nodiscard]] float Decode(std::uint32_t quantized) const noexcept;
     [[nodiscard]] std::uint32_t MaxQuantized() const noexcept
@@ -29,18 +33,24 @@ namespace scfa::remote::wire
     }
   };
 
-  /** World positions: x and z over the map plus a margin, y over terrain and flight heights. */
+  /**
+   * World positions: x and z over the map plus a margin, y over terrain and flight heights.
+   */
   struct SPositionQuantizer
   {
     SAxisQuantizer x;
     SAxisQuantizer y;
     SAxisQuantizer z;
 
-    /** Map size in world units (ogrids); 1/64 unit steps; 256 units of margin on x and z. */
+    /**
+     * Map size in world units (ogrids); 1/64 unit steps; 256 units of margin on x and z.
+     */
     [[nodiscard]] static SPositionQuantizer ForMap(float sizeX, float sizeZ) noexcept;
   };
 
-  /** Quantised position, as the frame stores it. */
+  /**
+   * Quantised position, as the frame stores it.
+   */
   using QuantizedPosition = std::array<std::uint32_t, 3>;
 
   /**
@@ -55,7 +65,9 @@ namespace scfa::remote::wire
    * cos(yaw / 2). Such a rotation travels as a 16-bit yaw (§7.2, 2 bytes).
    */
   [[nodiscard]] bool IsYawOnly(const std::array<float, 4>& q) noexcept;
-  /** The yaw of a yaw-only (x, y, z, w) quaternion in 1/65536 turns. */
+  /**
+   * The yaw of a yaw-only (x, y, z, w) quaternion in 1/65536 turns.
+   */
   [[nodiscard]] std::uint32_t QuantizeYaw(const std::array<float, 4>& q) noexcept;
   [[nodiscard]] std::array<float, 4> YawToQuaternion(std::uint32_t yaw) noexcept;
 } // namespace scfa::remote::wire

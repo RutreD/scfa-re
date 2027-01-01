@@ -43,53 +43,81 @@ namespace moho
   public:
     virtual ~IEffectFollowTarget() = default;
 
-    /** The entity is gone, or going (`DestroyQueuedFlag`): an effect that follows it ends. */
+    /**
+     * The entity is gone, or going (`DestroyQueuedFlag`): an effect that follows it ends.
+     */
     [[nodiscard]] virtual bool Dying() const = 0;
     [[nodiscard]] virtual const VTransform& Current() const = 0;
     [[nodiscard]] virtual const VTransform& Pending() const = 0;
     [[nodiscard]] virtual float PendingVelocityScale() const = 0;
-    /** `Entity::GetPositionHistory`: the position `tick` ticks before `Current` (0: `Current`). */
+    /**
+     * `Entity::GetPositionHistory`: the position `tick` ticks before `Current` (0: `Current`).
+     */
     [[nodiscard]] virtual const VTransform& History(int tick) const = 0;
-    /** `Entity::GetBoneLocalTransform`. */
+    /**
+     * `Entity::GetBoneLocalTransform`.
+     */
     [[nodiscard]] virtual VTransform BoneLocal(int bone) const = 0;
-    /** `Entity::GetBoneWorldTransform` (creates place effects by it). */
+    /**
+     * `Entity::GetBoneWorldTransform` (creates place effects by it).
+     */
     [[nodiscard]] virtual VTransform BoneWorld(int bone) const = 0;
-    /** A unit, a projectile or a collision beam: a beam attached to anything else stops updating after its first tick.
+    /**
+     * A unit, a projectile or a collision beam: a beam attached to anything else stops updating after its first tick.
      */
     [[nodiscard]] virtual bool UpdatesBeams() const = 0;
-    /** `Entity::InitPositionHistory`, which every attach does: the history starts again. */
+    /**
+     * `Entity::InitPositionHistory`, which every attach does: the history starts again.
+     */
     virtual void ResetHistory() const = 0;
   };
 
-  /** The world of effects hosted outside a `Sim`. */
+  /**
+   * The world of effects hosted outside a `Sim`.
+   */
   class IEffectHost
   {
   public:
     virtual ~IEffectHost() = default;
 
-    /** Where the effect tick puts its particles, trails and beams (created on first use, as `Sim::GetParticleBuffer`).
+    /**
+     * Where the effect tick puts its particles, trails and beams (created on first use, as `Sim::GetParticleBuffer`).
      */
     [[nodiscard]] virtual SParticleBuffer* ParticleBuffer() = 0;
-    /** The beat, as `Sim::mCurTick`. */
+    /**
+     * The beat, as `Sim::mCurTick`.
+     */
     [[nodiscard]] virtual std::uint32_t CurTick() const = 0;
-    /** The session's cameras, as the sim's sync filter has them (`SSyncFilter::geoCams`). */
+    /**
+     * The session's cameras, as the sim's sync filter has them (`SSyncFilter::geoCams`).
+     */
     [[nodiscard]] virtual const fa::vector<GeomCamera3>& Cameras() const = 0;
-    /** Whether a focus army decides what shows; without one everything does. */
+    /**
+     * Whether a focus army decides what shows; without one everything does.
+     */
     [[nodiscard]] virtual bool HasFocusArmy() const = 0;
-    /** As the focus army's `ReconCanDetect(position, RECON_LOSNow) != RECON_None`. */
+    /**
+     * As the focus army's `ReconCanDetect(position, RECON_LOSNow) != RECON_None`.
+     */
     [[nodiscard]] virtual bool FocusArmyDetects(const moho::math::Vector3f& position) const = 0;
-    /** As `STIMap::GetWaterElevationAt` and the height field's `GetElevation`. */
+    /**
+     * As `STIMap::GetWaterElevationAt` and the height field's `GetElevation`.
+     */
     [[nodiscard]] virtual float WaterElevationAt(float x, float z) const = 0;
     [[nodiscard]] virtual float TerrainElevationAt(float x, float z) const = 0;
   };
 
-  /** What an effect of `manager` reads of its world: its `Sim`, or the host of a manager without one. */
+  /**
+   * What an effect of `manager` reads of its world: its `Sim`, or the host of a manager without one.
+   */
   class CEffectWorld
   {
   public:
     explicit CEffectWorld(const IEffectManager& manager) noexcept;
 
-    /** A sim, or a host: false only for a manager that has neither (none is made so). */
+    /**
+     * A sim, or a host: false only for a manager that has neither (none is made so).
+     */
     [[nodiscard]] explicit operator bool() const noexcept
     {
       return mSim != nullptr || mHost != nullptr;
@@ -126,7 +154,9 @@ namespace moho
       mFocusArmy = armiesBegin[focusArmy];
       return mFocusArmy != nullptr;
     }
-    /** After `HasFocusArmy` said yes. */
+    /**
+     * After `HasFocusArmy` said yes.
+     */
     [[nodiscard]] bool FocusArmyDetects(
       const moho::math::Vector3f& position
     ) const
@@ -135,7 +165,9 @@ namespace moho
         ? mFocusArmy->GetReconDB()->ReconCanDetect(position, static_cast<int>(RECON_LOSNow)) != RECON_None
         : mHost->FocusArmyDetects(position);
     }
-    /** After `HasFocusArmy` said yes: `CAiReconDBImpl::BeamIsVisible`, the far end's probe. */
+    /**
+     * After `HasFocusArmy` said yes: `CAiReconDBImpl::BeamIsVisible`, the far end's probe.
+     */
     [[nodiscard]] bool FocusArmySeesBeam(const SWorldBeam& beam) const;
     [[nodiscard]] float WaterElevationAt(
       const float x,
@@ -151,7 +183,9 @@ namespace moho
     {
       return mSim != nullptr ? mSim->mMapData->GetHeightField()->GetElevation(x, z) : mHost->TerrainElevationAt(x, z);
     }
-    /** The sim's debug canvas; none for a host (the `dbg_` effect lines are the sim's). */
+    /**
+     * The sim's debug canvas; none for a host (the `dbg_` effect lines are the sim's).
+     */
     [[nodiscard]] CDebugCanvas* DebugCanvas() const
     {
       return mSim != nullptr ? mSim->GetDebugCanvas() : nullptr;
@@ -205,7 +239,9 @@ namespace moho
     {
       return mEntity != nullptr ? mEntity->GetBoneLocalTransform(bone) : mTarget->BoneLocal(bone);
     }
-    /** As `IsCollisionBeam() || IsProjectile() || IsUnit()`, asked in that order. */
+    /**
+     * As `IsCollisionBeam() || IsProjectile() || IsUnit()`, asked in that order.
+     */
     [[nodiscard]] bool UpdatesBeams() const
     {
       return mEntity != nullptr ? (mEntity->IsCollisionBeam() || mEntity->IsProjectile() || mEntity->IsUnit())

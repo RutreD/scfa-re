@@ -16,7 +16,9 @@ namespace
   using scfa::editor::ShaderFamily;
   using scfa::editor::ShaderProfileOf;
 
-  // Every composite technique of FAF's effects/terrain.fx.
+  /**
+   * Every composite technique of FAF's effects/terrain.fx.
+   */
   constexpr const char* kTechniques[] = {
     "TTerrain",    "TTerrainXP",  "TTerrainGlow", "TerrainPBR",  "TTerrainXPExt", "Terrain050",  "Terrain001",
     "Terrain051",  "Terrain100",  "Terrain101",   "Terrain102",  "Terrain150",    "Terrain151",  "Terrain152",

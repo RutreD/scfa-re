@@ -320,7 +320,9 @@ TEST(
 
 namespace
 {
-  /** A plain bit grid with the same (x, z) addressing. */
+  /**
+   * A plain bit grid with the same (x, z) addressing.
+   */
   struct BitModel
   {
     int width;

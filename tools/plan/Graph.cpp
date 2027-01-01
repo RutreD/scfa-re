@@ -27,7 +27,9 @@ namespace scfa::plan
       return static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
     }
 
-    /** `path` with `/`, without `.` and `..` segments where they can be taken out, and with a small drive letter. */
+    /**
+     * `path` with `/`, without `.` and `..` segments where they can be taken out, and with a small drive letter.
+     */
     std::string Tidy(
       std::string_view path
     )
@@ -72,7 +74,9 @@ namespace scfa::plan
       return !path.empty() && (path.front() == '/' || path.front() == '\\' || (path.size() > 1 && path[1] == ':'));
     }
 
-    /** The rest of `path` behind `root/`, when it lies in it; large and small letters count as one, as on Windows. */
+    /**
+     * The rest of `path` behind `root/`, when it lies in it; large and small letters count as one, as on Windows.
+     */
     bool Below(
       std::string_view path,
       std::string_view root,
@@ -135,7 +139,9 @@ namespace scfa::plan
       return online::ToJson(online::JsonString(std::string(text)));
     }
 
-    /** Reads the words of a build folder into a graph. */
+    /**
+     * Reads the words of a build folder into a graph.
+     */
     class Reader
     {
     public:
@@ -165,7 +171,9 @@ namespace scfa::plan
         return found->second;
       }
 
-      /** `text` with both roots replaced by a word, so that two checkouts give the same digest. */
+      /**
+       * `text` with both roots replaced by a word, so that two checkouts give the same digest.
+       */
       [[nodiscard]] std::string WithoutRoots(
         std::string_view text
       ) const
@@ -198,7 +206,9 @@ namespace scfa::plan
         return result;
       }
 
-      /** The paths of the checkout that `text` names in full, as a compile's definitions do. */
+      /**
+       * The paths of the checkout that `text` names in full, as a compile's definitions do.
+       */
       void Runtime(
         std::string_view text,
         Edge& edge
@@ -262,7 +272,9 @@ namespace scfa::plan
       std::unordered_map<std::string, int> mIds;
     };
 
-    /** The words of one build statement's line: paths with their `$` escapes resolved, and the marks between them. */
+    /**
+     * The words of one build statement's line: paths with their `$` escapes resolved, and the marks between them.
+     */
     std::vector<std::string> Words(
       std::string_view line,
       const std::map<std::string, std::string, std::less<>>& variables
@@ -478,7 +490,9 @@ namespace scfa::plan
       }
     }
 
-    /** The arguments of each `add_test(` in ctest's own files: name, then the program and what it gets. */
+    /**
+     * The arguments of each `add_test(` in ctest's own files: name, then the program and what it gets.
+     */
     std::map<std::string, std::vector<std::string>> TestCommands(
       const std::string& text
     )
@@ -567,6 +581,10 @@ namespace scfa::plan
           for (const std::string& word : found->second) {
             test.command.push_back(path(word));
           }
+        }
+        // The program itself comes first, and behind it the one that ctest starts it through: that one counts too.
+        if (test.command.size() > 1 && test.command.front().contains("/scfa_test_end")) {
+          std::ranges::rotate(test.command, test.command.begin() + 1);
         }
         if (const JsonNode* properties = item.Get("properties"); properties != nullptr) {
           for (const JsonNode& property : properties->items) {

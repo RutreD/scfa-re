@@ -93,51 +93,6 @@ const LuaObject* LuaState::GetThreadObject() const
   return &m_threadObj;
 }
 
-// The two bridges below are x86 register/stack adapters written in inline
-// assembly; x64 has neither inline asm nor those conventions.
-#if SCFA_ARCH_X86
-__declspec(naked) void __stdcall LuaStateSlotCallBridge(
-  const int /*nargs*/,
-  const int /*nresults*/
-)
-{
-  __asm
-    {
-		mov     eax, [esp+8]
-		mov     edx, [esp+4]
-		push    eax
-		mov     eax, [ecx]
-		push    edx
-		push    eax
-		call    lua_call
-		add     esp, 0Ch
-		retn    8
-    }
-}
-
-/**
- * Bridges register/stack lanes into `luaL_loadbuffer(*slot, buff, size, name)`
- * using the original stdcall adapter sequence.
- */
-__declspec(naked) void __stdcall LuaStateSlotLoadBufferBridge(
-  lua_State** /*stateSlot*/
-)
-{
-  __asm
-    {
-		push    eax
-		mov     eax, [esp+8]
-		push    ecx
-		mov     ecx, [eax]
-		push    edx
-		push    ecx
-		call    luaL_loadbuffer
-		add     esp, 10h
-		retn    4
-    }
-}
-#endif // _M_IX86
-
 /**
  * Pushes nil to this state's Lua stack and returns a stack-object view for
  * the pushed value.
@@ -455,10 +410,7 @@ void LuaObject::AddToUsedObjectList(
 
   LuaState* const root = state->m_rootState;
   m_state = root;
-  m_next = root->m_headObject.m_next;
-  root->m_headObject.m_next = this;
-  m_next->m_prev = reinterpret_cast<LuaObject**>(this);
-  m_prev = (&root->m_headObject.m_next);
+  lua::object_links::LinkInFront(*this, &root->m_headObject.m_next);
   m_object = *object;
 }
 
@@ -476,13 +428,13 @@ void LuaObject::AssignTObject(
 
   if (state->m_rootState != m_state) {
     if (m_state != nullptr) {
-      *m_prev = m_next;
-      m_next->m_prev = m_prev;
+      lua::object_links::Unlink(*this);
       *reinterpret_cast<std::uint32_t*>(&m_object.tt) = 0u;
     }
     AddToUsedList(state);
   }
 
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object = *object;
 }
 
@@ -500,10 +452,7 @@ void LuaObject::AddToUsedList(
 
   LuaState* const root = state->m_rootState;
   m_state = root;
-  m_next = root->m_headObject.m_next;
-  root->m_headObject.m_next = this;
-  m_next->m_prev = reinterpret_cast<LuaObject**>(this);
-  m_prev = (&root->m_headObject.m_next);
+  lua::object_links::LinkInFront(*this, &root->m_headObject.m_next);
 }
 
 /**
@@ -521,13 +470,13 @@ void LuaObject::AssignThread(
 
   if (state->m_rootState != m_state) {
     if (m_state != nullptr) {
-      *m_prev = m_next;
-      m_next->m_prev = m_prev;
+      lua::object_links::Unlink(*this);
       m_object.tt = LUA_TNIL;
     }
     AddToUsedList(state);
   }
 
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object.value.p = state->m_state;
   m_object.tt = state->m_state->tt;
 }
@@ -544,8 +493,7 @@ void LuaObject::Reset()
 
   MOHO_ASSERT_NOT_SIM_WORKER("LuaObject used-object list");
   if (m_prev && m_next) {
-    *m_prev = m_next;
-    m_next->m_prev = m_prev;
+    lua::object_links::Unlink(*this);
   }
   m_object.tt = LUA_TNIL;
   m_state = nullptr;
@@ -860,8 +808,10 @@ StkId LuaObject::PushStack(
   return PushRawLuaObjectToStack(&m_object, state);
 }
 
-// That one guards on the two objects sharing a `global_State` and nothing more, so this forwarder must not add a
-// stricter test: demanding the same *root* LuaState rejects pushes between the sim and UI roots.
+/**
+ * That one guards on the two objects sharing a `global_State` and nothing more, so this forwarder must not add a
+ * stricter test: demanding the same *root* LuaState rejects pushes between the sim and UI roots.
+ */
 StkId LuaObject::PushStack(
   LuaState* state
 ) const
@@ -885,6 +835,7 @@ void LuaObject::AssignNewTable(
   const int hashBits = luaO_log2(lnHash);
   Table* const table = luaH_new(lstate, nArray, hashBits + 1);
   Ensure(table != nullptr, "luaH_new returned null");
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object.tt = table->tt;
   m_object.value.p = table;
 }
@@ -900,13 +851,13 @@ void LuaObject::AssignInteger(
 {
   if (state->m_rootState != m_state) {
     if (m_state != nullptr) {
-      *m_prev = m_next;
-      m_next->m_prev = m_prev;
+      lua::object_links::Unlink(*this);
       m_object.tt = LUA_TNIL;
     }
     AddToUsedList(state);
   }
 
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object.value.n = static_cast<float>(value);
   m_object.tt = LUA_TNUMBER;
 }
@@ -921,6 +872,7 @@ void LuaObject::AssignNumber(
 )
 {
   RebindToState(*this, state);
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object.value.n = platform::NanToPc(static_cast<float>(number));
   m_object.tt = LUA_TNUMBER;
 }
@@ -934,6 +886,7 @@ void LuaObject::AssignNil(
 )
 {
   RebindToState(*this, state);
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object.tt = LUA_TNIL;
   m_object.value.p = nullptr;
 }
@@ -949,13 +902,13 @@ void LuaObject::AssignBoolean(
 {
   if (state->m_rootState != m_state) {
     if (m_state != nullptr) {
-      *m_prev = m_next;
-      m_next->m_prev = m_prev;
+      lua::object_links::Unlink(*this);
       *reinterpret_cast<std::uint32_t*>(&m_object.tt) = 0u;
     }
     AddToUsedList(state);
   }
 
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object.value.b = value ? 1u : 0u;
   *reinterpret_cast<std::uint32_t*>(&m_object.tt) = LUA_TBOOLEAN;
 }
@@ -971,6 +924,7 @@ void LuaObject::AssignString(
 {
   RebindToState(*this, state);
   if (value == nullptr) {
+    lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
     m_object.tt = LUA_TNIL;
     return;
   }
@@ -980,6 +934,7 @@ void LuaObject::AssignString(
   Ensure(lstate != nullptr, "state->m_state");
 
   TString* const interned = luaS_newlstr(lstate, value, std::strlen(value));
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object.tt = interned->tt;
   m_object.value.p = interned;
 }
@@ -990,6 +945,7 @@ void LuaObject::AssignLightUserData(
 )
 {
   RebindToState(*this, state);
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object.tt = LUA_TLIGHTUSERDATA;
   SetLightPointer(m_object.value, value);
 }
@@ -1011,6 +967,7 @@ scfa::RRef LuaObject::AssignNewUserData(
   Ensure(lstate != nullptr, "state->m_state");
 
   Udata* const userdata = luaS_newudata(lstate, const_cast<scfa::RType*>(type));
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object.tt = static_cast<int>(userdata->tt);
   m_object.value.p = userdata;
   return BuildRefFromUserdata(userdata);
@@ -1031,6 +988,7 @@ scfa::RRef LuaObject::AssignNewUserData(
   Ensure(lstate != nullptr, "state->m_state");
 
   Udata* const userdata = CreateRefUserdata(lstate, const_cast<scfa::RRef*>(&value));
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   m_object.tt = static_cast<int>(userdata->tt);
   m_object.value.p = userdata;
   return BuildRefFromUserdata(userdata);
@@ -1256,6 +1214,18 @@ void LuaObject::SetNumber(
 
   lua_State* const lstate = GetActiveCState();
   Ensure(lstate != nullptr, "active lua state");
+
+  // Added in our engine implementation (lua_QuickTables): luaV_settable for a value that the array part holds.
+  if (m_object.tt == LUA_TTABLE && moho::lua_QuickTables) {
+    Table* const table = static_cast<Table*>(m_object.value.p);
+    if (index >= 1 && index <= table->sizearray && table->array[index - 1].tt != LUA_TNIL) {
+      table->flags = 0;
+      LuaSetWholeNumber(&table->array[index - 1], platform::NanToPc(value));
+      LuaTableWritten(table);
+      LuaGcBarrierTable(lstate, table);
+      return;
+    }
+  }
 
   TObject val{};
   val.tt = LUA_TNUMBER;
@@ -1487,6 +1457,8 @@ namespace
   {
     if (object->tt == LUA_TTABLE) {
       static_cast<Table*>(object->value.p)->metatable = &metatableObject->h;
+      // Added in our engine implementation: lua_GlobalCache
+      global_reads::NoteChanged(state->l_G, static_cast<Table*>(object->value.p));
       LuaTableWritten(static_cast<Table*>(object->value.p)); // Added in our engine implementation: lua_GcCleanLists
       LuaGcBarrierTable(state, static_cast<Table*>(object->value.p)); // Added in our engine implementation
       return;
@@ -1494,7 +1466,8 @@ namespace
 
     if (object->tt == LUA_TUSERDATA) {
       static_cast<Udata*>(object->value.p)->metatable = &metatableObject->h;
-      // Added in our engine implementation: Lua 5.1's luaC_objbarrier on the userdata.
+      // Added in our engine implementation: lua_GcUpdate's hook, and Lua 5.1's luaC_objbarrier on the userdata.
+      gc_update::NoteUserdataWritten(state->l_G, static_cast<GCObject*>(object->value.p));
       LuaGcBarrierObject(state, static_cast<GCObject*>(object->value.p), metatableObject);
       return;
     }
@@ -1608,12 +1581,16 @@ LuaObject LuaObject::CreateTable(
   return out;
 }
 
-// Reopen the same unnamed namespace that houses LuaCall and the three frame
-// primitives so we can build a typed `table.method()` driver on top of them
-// without duplicating their layout.
+/**
+ * Reopen the same unnamed namespace that houses LuaCall and the three frame
+ * primitives so we can build a typed `table.method()` driver on top of them
+ * without duplicating their layout.
+ */
 namespace
 {
-  // Intent-first typed frame wrapper used by LuaObject::Insert / Remove / Sort.
+  /**
+   * Intent-first typed frame wrapper used by LuaObject::Insert / Remove / Sort.
+   */
   void RunLuaTableMethodCallFrame(
     LuaState* const activeState,
     LuaObject& methodFunction,
@@ -1816,6 +1793,30 @@ LuaObject LuaObject::GetByName(
   return (*this)[name];
 }
 
+namespace
+{
+  /**
+   * Whether `size` bytes are the same; 8 to 16 of them, as `_c_object` has, take two reads.
+   */
+  [[nodiscard]] bool SameTextOf(
+    const char* const a,
+    const char* const b,
+    const std::size_t size
+  ) noexcept
+  {
+    if (size - 8u > 8u) {
+      return std::memcmp(a, b, size) == 0;
+    }
+    std::uint64_t first[2];
+    std::uint64_t last[2];
+    std::memcpy(&first[0], a, 8u);
+    std::memcpy(&first[1], b, 8u);
+    std::memcpy(&last[0], a + size - 8u, 8u);
+    std::memcpy(&last[1], b + size - 8u, 8u);
+    return ((first[0] ^ first[1]) | (last[0] ^ last[1])) == 0u;
+  }
+} // namespace
+
 /**
  * Added in our engine implementation (lua_FastBindings), see the declaration:
  * `operator[](const char*)` without the result object.
@@ -1833,12 +1834,52 @@ const TObject* LuaObject::RawSlotByName(
   if (m_object.tt != LUA_TTABLE) {
     luaG_typeerror(lstate, &m_object, "index");
   }
+  return RawSlotByName(lstate, static_cast<Table*>(m_object.value.p), name);
+}
+
+/**
+ * Added in our engine implementation, see the declaration.
+ */
+const TObject* LuaObject::RawSlotByName(
+  lua_State* const lstate,
+  Table* const table,
+  const char* const name
+)
+{
+  // The string that this thread found last for the same name. Where the table has it as a key it is a live string, and
+  // its text tells whether its memory was used again; else it is looked for by its text as before.
+  static thread_local struct
+  {
+    const char* name = nullptr;
+    const TString* string = nullptr;
+    std::uint32_t word = 0;
+    std::uint32_t hash = 0;
+    std::size_t length = 0;
+  } last;
+  if (last.name == name && moho::lua_NameRecords) {
+    const Node* node = &table->node[last.hash & ((1u << table->lsizenode) - 1u)];
+    do {
+      if (
+        node->KeyIs(LUA_TSTRING) && static_cast<std::uint32_t>(node->KeyValue().b) == last.word &&
+        node->i_val.tt != LUA_TNIL
+      ) {
+        if (last.string->len == last.length && SameTextOf(last.string->str, name, last.length + 1u)) {
+          return &node->i_val;
+        }
+        break;
+      }
+      node = node->Next();
+    } while (node != nullptr);
+  }
 
   const TString* const internedKey = FindInternedString(lstate, name);
   if (internedKey == nullptr) {
     return nullptr;
   }
-  return luaH_getstr(static_cast<Table*>(m_object.value.p), const_cast<TString*>(internedKey));
+  last = {
+    name, internedKey, LuaPointerWord(internedKey), static_cast<std::uint32_t>(internedKey->hash), std::strlen(name)
+  };
+  return luaH_getstr(table, const_cast<TString*>(internedKey));
 }
 
 /**
@@ -1972,7 +2013,7 @@ LuaObject LuaObject::Lookup(
     }
 
     char* parseEnd = nullptr;
-    const double parsedValue = std::strtod(text, &parseEnd);
+    const double parsedValue = platform::ReadNumber(text, &parseEnd);
     if (parseEnd == text || parseEnd == nullptr || *parseEnd != '\0') {
       return false;
     }
@@ -2016,12 +2057,31 @@ LuaObject LuaObject::Lookup(
   return tryParseIndex(segment, &numericIndex) ? current[numericIndex] : current[segment];
 }
 
+namespace
+{
+  /**
+   * Added in our engine implementation: a length read walks the value as a table, so anything else is a Lua error
+   * here instead of a read through a pointer that isn't one.
+   */
+  void RequireTableForLength(
+    lua_State* const lstate,
+    const TObject& value
+  )
+  {
+    if (value.tt != LUA_TTABLE) {
+      luaG_typeerror(lstate, &value, "get length of");
+    }
+  }
+} // namespace
+
 int32_t LuaObject::GetN() const
 {
   Ensure(m_state != nullptr, "m_state");
 
   lua_State* lstate = GetActiveCState();
   Ensure(lstate != nullptr, "active lua state");
+
+  RequireTableForLength(lstate, m_object);
 
   const int oldTop = lua_gettop(lstate);
   const_cast<LuaObject*>(this)->PushStack(lstate);
@@ -2039,6 +2099,8 @@ int32_t LuaObject::GetN() const
 /**
  * Pushes this object to the active Lua stack, reads Lua table length via
  * `lua_getn`, then restores stack top and returns that element count.
+ * Changed in our engine implementation: an `n` that is no length (negative, infinite) is 0, because callers size
+ * arrays.
  */
 int32_t LuaObject::GetCount() const
 {
@@ -2047,11 +2109,12 @@ int32_t LuaObject::GetCount() const
   LuaState* const activeState = GetActiveState();
   Ensure(activeState != nullptr, "active state");
   Ensure(activeState->m_state != nullptr, "active lua state");
+  RequireTableForLength(activeState->m_state, m_object);
 
   const int oldTop = lua_gettop(activeState->m_state);
   const_cast<LuaObject*>(this)->PushStack(activeState);
   const int stackIndex = lua_gettop(activeState->m_state);
-  const int32_t count = static_cast<int32_t>(lua_getn(activeState->m_state, stackIndex));
+  const int32_t count = std::max(static_cast<int32_t>(lua_getn(activeState->m_state, stackIndex)), 0);
   lua_settop(activeState->m_state, oldTop);
   return count;
 }
@@ -2090,7 +2153,7 @@ void LuaObject::Register(
   Ensure(closureState != nullptr, "closure state");
 
   Closure* const closure = luaF_newCclosure(closureState, tagMethod);
-  closure->c.f = value;
+  LuaSetCFunction(closure->c, value);
   closureState->top -= tagMethod;
 
   for (int upvalueIndex = tagMethod - 1; upvalueIndex >= 0; --upvalueIndex) {
@@ -2106,7 +2169,9 @@ void LuaObject::Register(
 
 namespace
 {
-  // Wire tags of the SCR byte-stream format, written by LuaObject::ToByteStream.
+  /**
+   * Wire tags of the SCR byte-stream format, written by LuaObject::ToByteStream.
+   */
   constexpr int8_t kScrTagNumber = 0;
   constexpr int8_t kScrTagString = 1;
   constexpr int8_t kScrTagNil = 2;
@@ -2114,18 +2179,22 @@ namespace
   constexpr int8_t kScrTagTableBegin = 4;
   constexpr int8_t kScrTagTableEnd = 5;
 
-  // Deepest table nesting the decoder rebuilds. Each nested table is one
-  // recursion, and a 64 KB lobby message or sim callback holds 65535
-  // table-begin tags, enough to overflow any thread's stack. Nothing the
-  // engine or the game's Lua sends nests within an order of magnitude of it.
-  // Tables below this depth are skipped, not refused: FAF's lobby relays what
-  // a player sent a few levels deeper (a joiner's player options end up in
-  // the host's Launch message), so refusing would let one player's deep table
-  // stop everyone else's launch.
+  /**
+   * Deepest table nesting the decoder rebuilds. Each nested table is one
+   * recursion, and a 64 KB lobby message or sim callback holds 65535
+   * table-begin tags, enough to overflow any thread's stack. Nothing the
+   * engine or the game's Lua sends nests within an order of magnitude of it.
+   * Tables below this depth are skipped, not refused: FAF's lobby relays what
+   * a player sent a few levels deeper (a joiner's player options end up in
+   * the host's Launch message), so refusing would let one player's deep table
+   * stop everyone else's launch.
+   */
   constexpr int kScrMaxTableDepth = 256;
 
-  // The stream comes off the network (lobby data, sim callbacks, chat), so a malformed one is the sender's fault: it
-  // fails the decode like a short read (BinaryReader::PrematureEOF) does, and the caller drops it.
+  /**
+   * The stream comes off the network (lobby data, sim callbacks, chat), so a malformed one is the sender's fault: it
+   * fails the decode like a short read (BinaryReader::PrematureEOF) does, and the caller drops it.
+   */
   [[noreturn]] void ThrowMalformedScrStream(
     const char* const reason
   )
@@ -2136,7 +2205,9 @@ namespace
   bool ReadScrValue(LuaObject& out, LuaState* state, const scfa::BinaryReader* reader, int tablesLeft);
 } // namespace
 
-/** Deserializes one tagged Lua payload from a binary stream and recursively rebuilds nested table key/value pairs. */
+/**
+ * Deserializes one tagged Lua payload from a binary stream and recursively rebuilds nested table key/value pairs.
+ */
 void LuaObject::SCR_FromByteStream(
   LuaObject& out,
   LuaState* state,
@@ -2347,6 +2418,7 @@ int32_t LuaObject::ToStrLen()
     return static_cast<int32_t>(text->len);
   }
 
+  lua::object_links::BeforeNewValue(*this); // Added in our engine implementation
   if (luaV_tostring(m_state->m_state, &m_object) != 0) {
     const auto* const text = static_cast<const TString*>(m_object.value.p);
     return static_cast<int32_t>(text->len);
@@ -2361,11 +2433,9 @@ int32_t LuaObject::ToStrLen()
  */
 int32_t LuaObject::ToInteger() const
 {
-  TObject numericValue{};
-  if (m_object.tt == LUA_TNUMBER || luaV_tonumber(&m_object, &numericValue) != 0) {
-    return static_cast<int32_t>(m_object.value.n);
-  }
-  return 0;
+  TObject parsed{}; // holds the number when this value is a text
+  const TObject* const number = luaV_tonumber(&m_object, &parsed);
+  return number != nullptr ? fa::TruncateToInt(number->value.n) : 0;
 }
 
 /**
@@ -2374,11 +2444,9 @@ int32_t LuaObject::ToInteger() const
  */
 double LuaObject::ToNumber() const
 {
-  TObject numericValue{};
-  if (m_object.tt == LUA_TNUMBER || luaV_tonumber(&m_object, &numericValue) != 0) {
-    return static_cast<double>(platform::NanFromPc(m_object.value.n));
-  }
-  return 0.0;
+  TObject parsed{}; // holds the number when this value is a text
+  const TObject* const number = luaV_tonumber(&m_object, &parsed);
+  return number != nullptr ? static_cast<double>(platform::NanFromPc(number->value.n)) : 0.0;
 }
 
 /**
@@ -2391,6 +2459,7 @@ const char* LuaObject::ToString() const
     return static_cast<const GCObject*>(m_object.value.p)->ts.str;
   }
 
+  lua::object_links::BeforeNewValue(const_cast<LuaObject&>(*this)); // Added in our engine implementation
   TObject* const object = const_cast<TObject*>(&m_object);
   if (luaV_tostring(m_state->m_state, object) != 0) {
     return static_cast<const GCObject*>(object->value.p)->ts.str;
@@ -2420,19 +2489,23 @@ int32_t LuaObject::GetInteger() const
   if (m_object.tt != LUA_TNUMBER) {
     luaG_typeerror(m_state->m_state->l_G->lstate, &m_object, "get as int");
   }
-  return static_cast<int32_t>(m_object.value.n);
+  return fa::TruncateToInt(m_object.value.n);
 }
 
 namespace
 {
-  // Deepest table nesting the encoder writes; past it an entry is left out.
-  // Each level is one recursion on the calling thread (the sim's for Sync),
-  // and a table that contains itself would otherwise recurse until the stack
-  // ran out. Well above anything real: remote data arrives capped at 256
-  // levels (kScrMaxTableDepth) and the sim adds a few on top.
+  /**
+   * Deepest table nesting the encoder writes; past it an entry is left out.
+   * Each level is one recursion on the calling thread (the sim's for Sync),
+   * and a table that contains itself would otherwise recurse until the stack
+   * ran out. Well above anything real: remote data arrives capped at 256
+   * levels (kScrMaxTableDepth) and the sim adds a few on top.
+   */
   constexpr std::size_t kScrMaxEncodeDepth = 1024;
 
-  // Values the SCR format carries inside a table.
+  /**
+   * Values the SCR format carries inside a table.
+   */
   [[nodiscard]] bool IsScrEncodable(
     const LuaObject& value
   ) noexcept

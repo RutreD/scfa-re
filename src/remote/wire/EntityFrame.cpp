@@ -5,8 +5,11 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <functional>
 #include <utility>
+#include <vector>
 
+#include "remote/wire/SessionTables.h"
 #include "remote/wire/WireVersion.h"
 #include "remote/wire/WireFloat.h"
 
@@ -56,14 +59,18 @@ namespace scfa::remote::wire
       return static_cast<std::int32_t>(value >> 1) ^ -static_cast<std::int32_t>(value & 1u);
     }
 
-    // Entities 11: a changed position or yaw goes as the step from the client's record when that is shorter,
-    // in exponential-Golomb codes of order k (k low bits always, small values in few bits). Horizontal moves of
-    // a unit run a few to a few dozen 1/64 steps a beat, height changes far fewer, turns a few hundredths of 2^16.
+    /**
+     * Entities 11: a changed position or yaw goes as the step from the client's record when that is shorter,
+     * in exponential-Golomb codes of order k (k low bits always, small values in few bits). Horizontal moves of
+     * a unit run a few to a few dozen 1/64 steps a beat, height changes far fewer, turns a few hundredths of 2^16.
+     */
     constexpr int kStepOrderXZ = 3;
     constexpr int kStepOrderY = 1;
     constexpr int kStepOrderYaw = 3;
-    // Entities 13 (#312): a full rotation's three 10-bit packed components (Quantize.cpp's PackQuaternion: the
-    // largest component's index in the low 2 bits, then the other three) step by a few units a beat.
+    /**
+     * Entities 13 (#312): a full rotation's three 10-bit packed components (Quantize.cpp's PackQuaternion: the
+     * largest component's index in the low 2 bits, then the other three) step by a few units a beat.
+     */
     constexpr int kStepOrderQuaternion = 1;
     constexpr int kQuaternionComponentBits = 10;
     constexpr std::uint32_t kQuaternionComponentMask = (1u << kQuaternionComponentBits) - 1u;
@@ -113,7 +120,9 @@ namespace scfa::remote::wire
       return static_cast<std::uint32_t>(shifted - (std::uint64_t{1} << order));
     }
 
-    /** A position's step from `before`, per axis, zigzagged. */
+    /**
+     * A position's step from `before`, per axis, zigzagged.
+     */
     [[nodiscard]] std::array<std::uint32_t, 3> PositionSteps(
       const SEntityRecord& record,
       const SEntityRecord& before
@@ -127,7 +136,9 @@ namespace scfa::remote::wire
       return steps;
     }
 
-    /** Whether a changed position may go as its step: both ends in the quantiser's range. */
+    /**
+     * Whether a changed position may go as its step: both ends in the quantiser's range.
+     */
     [[nodiscard]] bool PositionMayStep(
       const SEntityRecord& record,
       const SEntityRecord* const before
@@ -151,7 +162,9 @@ namespace scfa::remote::wire
       return codec.position.x.bits + codec.position.y.bits + codec.position.z.bits;
     }
 
-    /** Whether a changed yaw may go as its turn: yaw-only at both ends. */
+    /**
+     * Whether a changed yaw may go as its turn: yaw-only at both ends.
+     */
     [[nodiscard]] bool YawMayStep(
       const SEntityRecord& record,
       const SEntityRecord* const before
@@ -168,7 +181,9 @@ namespace scfa::remote::wire
       return ZigZag(static_cast<std::int16_t>(static_cast<std::uint16_t>(record.orientation - before.orientation)));
     }
 
-    /** Whether a changed full orientation is sent with its stepped bit: full at both ends. */
+    /**
+     * Whether a changed full orientation is sent with its stepped bit: full at both ends.
+     */
     [[nodiscard]] bool FullMayStep(
       const SEntityRecord& record,
       const SEntityRecord* const before
@@ -177,8 +192,10 @@ namespace scfa::remote::wire
       return before != nullptr && !before->yawOnly && !record.yawOnly;
     }
 
-    /** A full orientation's packed components' steps from `before`'s, zigzagged; false when the largest component
-     * differs (the components then aren't the same three). */
+    /**
+     * A full orientation's packed components' steps from `before`'s, zigzagged; false when the largest component
+     * differs (the components then aren't the same three).
+     */
     [[nodiscard]] bool FullSteps(
       const std::uint32_t orientation,
       const std::uint32_t before,
@@ -197,7 +214,9 @@ namespace scfa::remote::wire
       return true;
     }
 
-    /** The bits of `steps`, or 32 or more when they aren't shorter than the whole orientation. */
+    /**
+     * The bits of `steps`, or 32 or more when they aren't shorter than the whole orientation.
+     */
     [[nodiscard]] int FullStepBits(
       const std::array<std::uint32_t, 3>& steps
     ) noexcept
@@ -206,7 +225,9 @@ namespace scfa::remote::wire
         ExpGolombBits(steps[2], kStepOrderQuaternion);
     }
 
-    /** `beat` is the frame's: a dead-reckoned anchor cannot lie in its future. */
+    /**
+     * `beat` is the frame's: a dead-reckoned anchor cannot lie in its future.
+     */
     [[nodiscard]] bool FitsCodec(
       const SEntityRecord& record,
       const SFrameCodec& codec,
@@ -289,12 +310,15 @@ namespace scfa::remote::wire
         a.reconFlags == b.reconFlags;
     }
 
-    /** The economy's six floats and the detail block's 14 scalars each have a bit in their block's mask (Entities 16).
+    /**
+     * The economy's six floats and the detail block's 14 scalars each have a bit in their block's mask (Entities 16).
      */
     inline constexpr unsigned kEconomyMaskBits = 6;
     inline constexpr unsigned kDetailMaskBits = 14;
 
-    /** Which of `a`'s economy floats differ from `base`'s, bit `i` for `economy[i]`. */
+    /**
+     * Which of `a`'s economy floats differ from `base`'s, bit `i` for `economy[i]`.
+     */
     [[nodiscard]] std::uint32_t EconomyChanges(
       const SUnitDetail& a,
       const SUnitDetail& base
@@ -309,7 +333,9 @@ namespace scfa::remote::wire
       return mask;
     }
 
-    /** Which of `a`'s detail scalars differ from `base`'s, in the order the unit block writes them. */
+    /**
+     * Which of `a`'s detail scalars differ from `base`'s, in the order the unit block writes them.
+     */
     [[nodiscard]] std::uint32_t DetailChanges(
       const SUnitDetail& a,
       const SUnitDetail& base
@@ -340,7 +366,9 @@ namespace scfa::remote::wire
       return mask;
     }
 
-    /** The appearance fields in which two blocks differ. */
+    /**
+     * The appearance fields in which two blocks differ.
+     */
     [[nodiscard]] std::uint32_t AppearanceChanges(
       const SAppearance& b,
       const SAppearance& a
@@ -380,6 +408,7 @@ namespace scfa::remote::wire
     /**
      * `before`: the record in the baseline (null for a creation); a texture scroll whose new
      * start is the old end (`Entity::SetAnimScroll` shifts it) is sent as one bit and the end.
+     * `tables`: the client's ids of the sounds and names the record holds the session's of.
      */
     void WriteFields(
       BitWriter& writer,
@@ -387,9 +416,16 @@ namespace scfa::remote::wire
       const std::uint32_t fields,
       const SFrameCodec& codec,
       const std::uint32_t beat,
-      const SEntityRecord* const before
+      const SEntityRecord* const before,
+      CClientTables* const tables
     )
     {
+      const auto sound = [tables](const std::uint32_t id) {
+        return tables != nullptr ? tables->Sound(id) : id;
+      };
+      const auto name = [tables](const std::uint32_t id) {
+        return tables != nullptr ? tables->Name(id) : id;
+      };
       if ((fields & kFieldKind) != 0u) {
         writer.WriteBool(record.isUnit);
       }
@@ -509,15 +545,22 @@ namespace scfa::remote::wire
         writer.WriteBits(unit.unitFlags, kUnitFlagBits);
       }
       if ((fields & kFieldUnitStats) != 0u) {
-        writer.WriteVarUint(static_cast<std::uint32_t>(unit.stats->size()));
+        // In the order of the client's ids of their names, which needn't be the record's.
+        thread_local std::vector<std::pair<std::uint32_t, const SUnitStat*>> stats;
+        stats.clear();
         for (const SUnitStat& stat : *unit.stats) {
-          writer.WriteVarUint(stat.name);
-          writer.WriteBits(stat.type, 2);
-          writer.WriteBool(stat.realtime);
-          if (stat.type == SUnitStat::kString) {
-            writer.WriteVarUint(stat.text + 1u);
+          stats.emplace_back(name(stat.name), &stat);
+        }
+        std::ranges::sort(stats, {}, &std::pair<std::uint32_t, const SUnitStat*>::first);
+        writer.WriteVarUint(static_cast<std::uint32_t>(stats.size()));
+        for (const auto& [statName, stat] : stats) {
+          writer.WriteVarUint(statName);
+          writer.WriteBits(stat->type, 2);
+          writer.WriteBool(stat->realtime);
+          if (stat->type == SUnitStat::kString) {
+            writer.WriteVarUint(name(stat->text) + 1u);
           } else {
-            writer.WriteBits(stat.bits, 32);
+            writer.WriteBits(stat->bits, 32);
           }
         }
       }
@@ -561,7 +604,7 @@ namespace scfa::remote::wire
           writer.WriteVarUint(detail.selectionInheritor);
         }
         if (has(8)) {
-          writer.WriteVarUint(detail.customName + 1u);
+          writer.WriteVarUint(name(detail.customName) + 1u);
         }
         if (has(9)) {
           writer.WriteVarUint(detail.focusUnit);
@@ -605,8 +648,8 @@ namespace scfa::remote::wire
           writer.WriteFloatExact(weapon.minRadius);
           writer.WriteFloatExact(weapon.maxRadius);
           writer.WriteFloatExact(weapon.effectiveRadius);
-          writer.WriteVarUint(weapon.minRangeVisual + 1u);
-          writer.WriteVarUint(weapon.maxRangeVisual + 1u);
+          writer.WriteVarUint(name(weapon.minRangeVisual) + 1u);
+          writer.WriteVarUint(name(weapon.maxRangeVisual) + 1u);
         }
       }
       if ((fields & kFieldUnitAttributes) != 0u) {
@@ -661,11 +704,11 @@ namespace scfa::remote::wire
       }
       // Table ids go as id + 1, so "none" (kNone) is 0.
       if ((fields & kFieldSounds) != 0u) {
-        writer.WriteVarUint(look.ambientSound + 1u);
-        writer.WriteVarUint(look.rumbleSound + 1u);
+        writer.WriteVarUint(sound(look.ambientSound) + 1u);
+        writer.WriteVarUint(sound(look.rumbleSound) + 1u);
       }
       if ((fields & kFieldUnderlay) != 0u) {
-        writer.WriteVarUint(look.underlay + 1u);
+        writer.WriteVarUint(name(look.underlay) + 1u);
       }
     }
 
@@ -1043,7 +1086,9 @@ namespace scfa::remote::wire
       return reader.Ok();
     }
 
-    /** Reads ascending ids by gap; false on overflow. */
+    /**
+     * Reads ascending ids by gap; false on overflow.
+     */
     class CIdCursor
     {
     public:
@@ -1184,7 +1229,9 @@ namespace scfa::remote::wire
 
   namespace
   {
-    /** A section count the remaining bits could carry and the codec allows. */
+    /**
+     * A section count the remaining bits could carry and the codec allows.
+     */
     [[nodiscard]] bool ReadCount(
       BitReader& reader,
       const SFrameCodec& codec,
@@ -1285,9 +1332,15 @@ namespace scfa::remote::wire
       appearance == other.appearance;
   }
 
-  std::uint64_t HashBlipUpdate(
+  /**
+   * `HashBlipUpdate`, the record's sounds and names by the ids `sound` and `name` make of its own.
+   */
+  template <class Sound, class Name>
+  [[nodiscard]] static std::uint64_t HashUpdate(
     const SEntityRecord& record,
-    const SUnitDetail& detail
+    const SUnitDetail& detail,
+    const Sound& sound,
+    const Name& name
   ) noexcept
   {
     // Four lanes in turn, so each value's multiplies wait on the value four before, not the one
@@ -1329,9 +1382,9 @@ namespace scfa::remote::wire
     for (const std::uint32_t value : look.intel) {
       add(value);
     }
-    add(look.ambientSound);
-    add(look.rumbleSound);
-    add(look.underlay);
+    add(sound(look.ambientSound));
+    add(sound(look.rumbleSound));
+    add(name(look.underlay));
 
     for (const auto value : record.position) {
       add(value);
@@ -1364,7 +1417,7 @@ namespace scfa::remote::wire
     add(static_cast<std::uint32_t>(detail.siloMaxStorage[0]));
     add(static_cast<std::uint32_t>(detail.siloMaxStorage[1]));
     add(detail.selectionInheritor);
-    add(detail.customName);
+    add(name(detail.customName));
     add(detail.focusUnit);
     add(detail.guardedUnit);
     add(detail.targetBlip);
@@ -1387,8 +1440,8 @@ namespace scfa::remote::wire
       add(Bits(weapon.minRadius));
       add(Bits(weapon.maxRadius));
       add(Bits(weapon.effectiveRadius));
-      add(weapon.minRangeVisual);
-      add(weapon.maxRangeVisual);
+      add(name(weapon.minRangeVisual));
+      add(name(weapon.maxRangeVisual));
     }
     const SUnitAttributes& attributes = detail.attributes;
     add(attributes.blueprint);
@@ -1410,13 +1463,28 @@ namespace scfa::remote::wire
     return hash != 0u ? hash : 1u;
   }
 
+  std::uint64_t HashBlipUpdate(
+    const SEntityRecord& record,
+    const SUnitDetail& detail
+  ) noexcept
+  {
+    return HashUpdate(record, detail, std::identity{}, std::identity{});
+  }
+
   std::uint64_t HashRecord(
-    const SEntityRecord& record
+    const SEntityRecord& record,
+    const CClientTables* const tables
   ) noexcept
   {
     // A record that isn't a unit keeps an empty unit block, as `operator==` ignores it.
     static const SUnitDetail kNoDetail{};
-    std::uint64_t hash = HashBlipUpdate(record, record.isUnit ? *record.unit.detail : kNoDetail);
+    const SUnitDetail& detail = record.isUnit ? *record.unit.detail : kNoDetail;
+    std::uint64_t hash =
+      tables == nullptr ? HashBlipUpdate(record, detail) : HashUpdate(record, detail, [tables](const std::uint32_t id) {
+      return tables->KnownSound(id);
+    }, [tables](const std::uint32_t id) {
+      return tables->KnownName(id);
+    });
     const auto add = [&hash](const std::uint64_t value) {
       hash = std::rotl(hash ^ (value * 0xC2B2AE3D27D4EB4Full), 29) * 0x9E3779B185EBCA87ull;
     };
@@ -1545,7 +1613,9 @@ namespace scfa::remote::wire
 
   namespace
   {
-    /** `numerator / denominator` rounded half up; the denominator is positive. */
+    /**
+     * `numerator / denominator` rounded half up; the denominator is positive.
+     */
     [[nodiscard]] std::int64_t DivideRounded(
       const std::int64_t numerator,
       const std::int64_t denominator
@@ -1556,7 +1626,9 @@ namespace scfa::remote::wire
       return shifted >= 0 ? shifted / twice : -((-shifted + twice - 1) / twice);
     }
 
-    /** Twice the motion's offset, in sub-steps, `t` beats from its anchor. */
+    /**
+     * Twice the motion's offset, in sub-steps, `t` beats from its anchor.
+     */
     [[nodiscard]] std::int64_t TwiceOffset(
       const std::int64_t velocity,
       const std::int64_t acceleration,
@@ -1623,7 +1695,9 @@ namespace scfa::remote::wire
 
   namespace
   {
-    /** The quantised terrain height under a quantised x and z (`codec.ground` set). */
+    /**
+     * The quantised terrain height under a quantised x and z (`codec.ground` set).
+     */
     [[nodiscard]] std::uint32_t GroundStep(
       const QuantizedPosition& at,
       const SFrameCodec& codec
@@ -1824,7 +1898,9 @@ namespace scfa::remote::wire
 
   namespace
   {
-    /** The frame's header and its removed, created and changed records. */
+    /**
+     * The frame's header and its removed, created and changed records.
+     */
     void WriteFrameChanges(
       const std::uint32_t frameId,
       const std::uint32_t baselineId,
@@ -1835,7 +1911,8 @@ namespace scfa::remote::wire
       const std::span<const SEntityRecord* const> created,
       const std::span<const SFrameChange> changed,
       const SFrameCodec& codec,
-      BitWriter& writer
+      BitWriter& writer,
+      CClientTables* const tables
     )
     {
       writer.WriteBits(kLaneVersions[static_cast<std::size_t>(ELane::Entities)], 16);
@@ -1859,14 +1936,14 @@ namespace scfa::remote::wire
         const std::uint32_t fields = CreationFields(*record);
         writer.WriteVarUint(fields);
         writer.WriteVarUint(record->tickCreated);
-        WriteFields(writer, *record, fields, codec, beat, nullptr);
+        WriteFields(writer, *record, fields, codec, beat, nullptr, tables);
       }
 
       writer.WriteVarUint(static_cast<std::uint32_t>(changed.size()));
       CChangeHeaders headers;
       for (const SFrameChange& change : changed) {
         headers.Write(writer, change.after->id, change.fields);
-        WriteFields(writer, *change.after, change.fields, codec, beat, change.before);
+        WriteFields(writer, *change.after, change.fields, codec, beat, change.before, tables);
       }
     }
   } // namespace
@@ -1875,7 +1952,8 @@ namespace scfa::remote::wire
     const SViewFrame& frame,
     const SViewFrame* const baseline,
     const SFrameCodec& codec,
-    BitWriter& writer
+    BitWriter& writer,
+    CClientTables* const tables
   )
   {
     if (
@@ -1927,7 +2005,8 @@ namespace scfa::remote::wire
       created,
       changed,
       codec,
-      writer
+      writer,
+      tables
     );
     return true;
   }
@@ -1935,7 +2014,8 @@ namespace scfa::remote::wire
   bool EncodeFrameChanges(
     const SFrameChanges& changes,
     const SFrameCodec& codec,
-    BitWriter& writer
+    BitWriter& writer,
+    CClientTables* const tables
   )
   {
     if (changes.entityCount > codec.maxEntities) {
@@ -1961,7 +2041,8 @@ namespace scfa::remote::wire
       changes.created,
       changes.changed,
       codec,
-      writer
+      writer,
+      tables
     );
     return true;
   }
@@ -2036,38 +2117,36 @@ namespace scfa::remote::wire
     static const std::vector<SEntityRecord> kEmpty;
     const std::vector<SEntityRecord>& before = baseline != nullptr ? baseline->entities : kEmpty;
 
-    // Removals: every id must be in the baseline. The baseline is ascending, so one forward
-    // walk checks them and keeps what stays.
+    // Removals: every id must be in the baseline, which is ascending, so each is looked for from the one before on.
     std::uint32_t removedCount = 0;
     if (!ReadCount(reader, codec, removedCount) || removedCount > before.size()) {
       return false;
     }
-    std::vector<SEntityRecord> kept;
-    kept.reserve(before.size() - removedCount);
+    std::vector<std::size_t> gone; // the removed records' places in the baseline
+    gone.reserve(removedCount);
     {
       CIdCursor cursor;
-      std::size_t b = 0;
+      auto at = before.begin();
       for (std::uint32_t i = 0; i < removedCount; ++i) {
         std::uint32_t id = 0;
         if (!cursor.Next(reader, id)) {
           return false;
         }
-        while (b < before.size() && before[b].id < id) {
-          kept.push_back(before[b++]);
-        }
-        if (b == before.size() || before[b].id != id) {
+        at = std::lower_bound(at, before.end(), id, [](const SEntityRecord& record, const std::uint32_t key) {
+          return record.id < key;
+        });
+        if (at == before.end() || at->id != id) {
           return false;
         }
-        ++b;
-      }
-      while (b < before.size()) {
-        kept.push_back(before[b++]);
+        gone.push_back(static_cast<std::size_t>(at - before.begin()));
+        ++at;
       }
     }
+    const std::size_t keptCount = before.size() - gone.size();
 
     // Creations: ids must not be in what was kept.
     std::uint32_t createdCount = 0;
-    if (!ReadCount(reader, codec, createdCount) || kept.size() + createdCount > codec.maxEntities) {
+    if (!ReadCount(reader, codec, createdCount) || keptCount + createdCount > codec.maxEntities) {
       return false;
     }
     std::vector<SEntityRecord> created;
@@ -2084,27 +2163,35 @@ namespace scfa::remote::wire
           return false;
         }
         record.tickCreated = reader.ReadVarUint();
-        if (!ReadFields(reader, record, fields, codec, beat, false)) {
+        if (!ReadFields(reader, record, fields, codec, beat, false) || !FitsCodec(record, codec, beat)) {
           return false;
         }
-        created.push_back(record);
+        created.push_back(std::move(record));
       }
     }
 
-    // Merge kept and created; an id in both is inconsistent.
-    std::vector<SEntityRecord> merged;
-    merged.reserve(kept.size() + created.size());
+    // Merge what stays of the baseline and the created, over the records `out` holds; an id in both is inconsistent.
+    std::vector<SEntityRecord>& merged = out.entities;
+    merged.resize(keptCount + created.size());
     {
-      std::size_t k = 0;
+      std::size_t m = 0;
       std::size_t c = 0;
-      while (k < kept.size() || c < created.size()) {
-        if (c == created.size() || (k < kept.size() && kept[k].id < created[c].id)) {
-          merged.push_back(std::move(kept[k++]));
-        } else if (k == kept.size() || created[c].id < kept[k].id) {
-          merged.push_back(std::move(created[c++])); // ids stay readable below
-        } else {
+      std::size_t g = 0;
+      for (std::size_t b = 0; b < before.size(); ++b) {
+        if (g < gone.size() && gone[g] == b) {
+          ++g;
+          continue;
+        }
+        while (c < created.size() && created[c].id < before[b].id) {
+          merged[m++] = std::move(created[c++]); // ids stay readable below
+        }
+        if (c < created.size() && created[c].id == before[b].id) {
           return false;
         }
+        merged[m++] = before[b];
+      }
+      while (c < created.size()) {
+        merged[m++] = std::move(created[c++]);
       }
     }
 
@@ -2135,15 +2222,18 @@ namespace scfa::remote::wire
         if (m == merged.size() || merged[m].id != id || (c < created.size() && created[c].id == id)) {
           return false;
         }
-        if (!ReadFields(reader, merged[m], fields, codec, beat, true)) {
+        if (!ReadFields(reader, merged[m], fields, codec, beat, true) || !FitsCodec(merged[m], codec, beat)) {
           return false;
         }
       }
     }
 
-    for (const SEntityRecord& record : merged) {
-      if (!FitsCodec(record, codec, beat)) {
-        return false;
+    // The others passed when they came; only a beat before the baseline's could make one of them unfit.
+    if (baseline != nullptr && beat < baseline->beat) {
+      for (const SEntityRecord& record : merged) {
+        if (!FitsCodec(record, codec, beat)) {
+          return false;
+        }
       }
     }
 
@@ -2151,7 +2241,6 @@ namespace scfa::remote::wire
     out.beat = beat;
     out.simRate = simRate;
     out.serverMs = serverMs;
-    out.entities = std::move(merged);
     return true;
   }
 } // namespace scfa::remote::wire

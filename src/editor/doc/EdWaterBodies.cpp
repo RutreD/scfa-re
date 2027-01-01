@@ -10,7 +10,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** `{ a, b, ... }` with exactly `count` numbers. */
+    /**
+     * `{ a, b, ... }` with exactly `count` numbers.
+     */
     bool Numbers(
       const LuaText& value,
       const std::size_t count,
@@ -29,7 +31,9 @@ namespace scfa::editor
       return true;
     }
 
-    /** One body; its `unreadable` says why when a field isn't what the editor writes. */
+    /**
+     * One body; its `unreadable` says why when a field isn't what the editor writes.
+     */
     WaterBody ReadBody(
       const std::string& text,
       const LuaText& value
@@ -108,7 +112,9 @@ namespace scfa::editor
       return body;
     }
 
-    /** The indentation of the line `at` is on. */
+    /**
+     * The indentation of the line `at` is on.
+     */
     std::string LineIndent(
       const std::string& text,
       const std::size_t at

@@ -20,9 +20,13 @@ namespace moho
    */
   struct ShadowCascadeLookup
   {
-    /** The whole-view coordinates the tile answers for: min u, min v, max u, max v. */
+    /**
+     * The whole-view coordinates the tile answers for: min u, min v, max u, max v.
+     */
     float box[4];
-    /** Into the atlas: atlas u = u * map[0] + map[2], atlas v = v * map[1] + map[3]. */
+    /**
+     * Into the atlas: atlas u = u * map[0] + map[2], atlas v = v * map[1] + map[3].
+     */
     float map[4];
   };
 
@@ -59,4 +63,70 @@ namespace moho
     lookup.map[3] = (originY + ((tile.maxY - base.maxY) / tileHeight) * content) / atlas;
     return lookup;
   }
+
+  /**
+   * Added in our engine implementation (`ren_ShadowTileOnce`): the casters a tile may leave out, because every point
+   * they can darken is looked up in a finer tile, which holds them too.
+   */
+  struct ShadowTileCovered
+  {
+    /**
+     * How much larger than a mesh's sphere its shadow is taken to be. The sphere stands at the mesh's foot and is that
+     * of its nearest model: a tree's flat model for far views reaches 3.05 radii from there, units up to 2.4.
+     */
+    static constexpr float kReach = 3.25f;
+    static constexpr int kMost = 3;
+
+    /**
+     * World to light space: x = dot(axisX, position) + axisX[3], y the same way.
+     */
+    float axisX[4]{};
+    float axisY[4]{};
+    ShadowStableBox boxes[kMost]{};
+    int count = 0;
+
+    /**
+     * Adds a finer tile's box to those the tile `drawn` leaves to it: the part of it that lookups use (`margin` texels
+     * inside its edge), less what a lookup beside it still reads in `drawn` (`margin` of that tile's larger texels).
+     */
+    void Add(
+      const ShadowStableBox& finer,
+      const ShadowStableBox& drawn,
+      const float content,
+      const float margin
+    ) noexcept
+    {
+      const float roomX = margin * ((finer.maxX - finer.minX) + (drawn.maxX - drawn.minX)) / content;
+      const float roomY = margin * ((finer.maxY - finer.minY) + (drawn.maxY - drawn.minY)) / content;
+      const ShadowStableBox own{finer.minX + roomX, finer.maxX - roomX, finer.minY + roomY, finer.maxY - roomY};
+      if (count < kMost && own.minX < own.maxX && own.minY < own.maxY) {
+        boxes[count++] = own;
+      }
+    }
+
+    /**
+     * Whether one finer tile holds all of the shadow of a sphere; never for a sphere that isn't a number.
+     */
+    [[nodiscard]] bool Holds(
+      const float x,
+      const float y,
+      const float z,
+      const float radius
+    ) const noexcept
+    {
+      const float across = axisX[0] * x + axisX[1] * y + axisX[2] * z + axisX[3];
+      const float down = axisY[0] * x + axisY[1] * y + axisY[2] * z + axisY[3];
+      const float reach = radius * kReach;
+      for (int index = 0; index < count; ++index) {
+        const ShadowStableBox& box = boxes[index];
+        if (
+          across - reach >= box.minX && across + reach <= box.maxX && down - reach >= box.minY &&
+          down + reach <= box.maxY
+        ) {
+          return true;
+        }
+      }
+      return false;
+    }
+  };
 } // namespace moho

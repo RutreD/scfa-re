@@ -5,6 +5,7 @@
 #include "platform/X87Precision.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstring>
 #include <cstdint>
@@ -39,6 +40,7 @@
 #include "moho/misc/StartupHelpers.h"
 
 #include "moho/net/INetNATTraversalProviderWeakPtrReflection.h"
+#include "moho/core/ThreadPlacement.h"
 #include "moho/net/NetlinkPeers.h"
 #include "moho/net/PeerFeatures.h"
 #include "scfa/core/diagnostics/BuildInfo.h"
@@ -67,8 +69,11 @@ namespace
   constexpr const char* kLauncherLinkActiveHelpText = "bool GpgNetActive()";
   constexpr const char* kLauncherLinkSendHelpText = "GpgNetSend(cmd,args...)";
 
-  // Stopped before the end by `LAUNCHLINK_Shutdown`.
+  /**
+   * Stopped before the end by `LAUNCHLINK_Shutdown`.
+   */
   std::shared_ptr<CLauncherLink> sLauncherLink;
+  std::atomic<bool> sLauncherLinkActive{false}; // whether sLauncherLink holds one, for other threads
 
   /**
    * Forces the `boost::weak_ptr<INetNATTraversalProvider>` reflection lane to
@@ -203,11 +208,17 @@ void moho::LAUNCHLINK_SetPtr(
 )
 {
   sLauncherLink = ptr;
+  sLauncherLinkActive.store(ptr != nullptr, std::memory_order_relaxed);
 }
 
 std::shared_ptr<moho::CLauncherLink> moho::LAUNCHLINK_GetPtr()
 {
   return sLauncherLink;
+}
+
+bool moho::LAUNCHLINK_Active()
+{
+  return sLauncherLinkActive.load(std::memory_order_relaxed);
 }
 
 /**
@@ -331,7 +342,8 @@ void moho::LAUNCHLINK_SubmitArmyStats(
  */
 void moho::LAUNCHLINK_ReportRejoinOffer(
   const fa::string& localSource,
-  const fa::string& seats
+  const fa::string& seats,
+  const int waitSeconds
 )
 {
   const std::shared_ptr<CLauncherLink> active = LAUNCHLINK_GetPtr();
@@ -341,7 +353,34 @@ void moho::LAUNCHLINK_ReportRejoinOffer(
 
   const SNetCommandArg sourceArg(localSource);
   const SNetCommandArg seatsArg(seats);
-  active->WriteCommandWith2Args("RejoinOffer", &sourceArg, &seatsArg);
+  if (waitSeconds < 0) {
+    active->WriteCommandWith2Args("RejoinOffer", &sourceArg, &seatsArg);
+    return;
+  }
+  const SNetCommandArg waitArg(scfa::STR_Printf("%d", waitSeconds));
+  active->WriteCommandWith3Args("RejoinOffer", &sourceArg, &seatsArg, &waitArg);
+}
+
+/**
+ * Added in our engine implementation (issue #275).
+ */
+void moho::LAUNCHLINK_ReportRejoinFailed(
+  const bool forGood,
+  const fa::string& reason
+)
+{
+  const std::shared_ptr<CLauncherLink> active = LAUNCHLINK_GetPtr();
+  if (!active) {
+    return;
+  }
+  const SNetCommandArg forGoodArg(fa::string(forGood ? "1" : "0"));
+  const SNetCommandArg reasonArg(reason);
+  try {
+    active->WriteCommandWith2Args("RejoinFailed", &forGoodArg, &reasonArg);
+  } catch (const std::exception& exception) {
+    // The launcher has gone, or isn't connected yet: without the message it takes the failure for a final one.
+    scfa::Warnf("GPGNET: RejoinFailed wasn't sent: %s", exception.what());
+  }
 }
 
 /**
@@ -399,7 +438,7 @@ void moho::LAUNCHLINK_FromLauncher(
 void moho::LAUNCHLINK_Shutdown()
 {
   NETLINK_Shutdown(); // Added in our engine implementation (issue #274): native links go with the launcher link
-  sLauncherLink.reset();
+  LAUNCHLINK_SetPtr(nullptr);
 }
 
 /**
@@ -793,6 +832,7 @@ void CLauncherLink::SocketThread(
   const u_short port
 )
 {
+  PlaceNetworkThread(); // this thread hands the launcher's game commands over
   INetTCPSocket* const connected = NET_TCPConnect(address, port);
   if (connected == nullptr) {
     const fa::string ip = NET_GetDottedOctetFromUInt32(address);
@@ -1180,7 +1220,9 @@ LuaPlus::LuaObject* moho::NET_MakeNATTraversal(
   return out;
 }
 
-/** Calls Lua-side `CreateLobby` factory and stores returned lobby object. */
+/**
+ * Calls Lua-side `CreateLobby` factory and stores returned lobby object.
+ */
 void CLauncherLink::CreateLobby(
   fa::vector<SNetCommandArg>& args
 )
@@ -1255,8 +1297,7 @@ void CLauncherLink::HostGame(
 
   fa::string scenarioPath;
   if (!args.empty()) {
-    const fa::string& mapName = ExpectedString(&args[0]);
-    scenarioPath = scfa::STR_Printf("/maps/%s/%s_scenario.lua", mapName.c_str(), mapName.c_str());
+    scenarioPath = FindMapScenario(ExpectedString(&args[0]).c_str());
   }
 
   // The call passes a fixed game name first, then the scenario; the Lua side is

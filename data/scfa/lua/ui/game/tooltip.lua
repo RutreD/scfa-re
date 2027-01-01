@@ -119,6 +119,32 @@ do
     end
 end
 
+--- The tooltip on the screen, or nil: it hangs in the control that it is of, but is no part of its panel.
+function ScfaTip()
+    return mouseoverDisplay and not IsDestroyed(mouseoverDisplay) and mouseoverDisplay or nil
+end
+
+--- FAF finds a tooltip's side by the layout. Where the player put the panel elsewhere (/scfa/modules/lua/ui/hud/places.lua)
+--- the tooltip goes with it and may end up outside the window: it is moved back in, under `parent` when there is no room
+--- over it.
+local function KeepInWindow(tooltip, parent)
+    if not tooltip.GetScreenRect then
+        return -- an engine without it
+    end
+    local left, top, right, bottom = tooltip:GetScreenRect()
+    local pLeft, pTop, pRight, pBottom = parent:GetScreenRect()
+    if pLeft == parent.Left() and pTop == parent.Top() and pRight == parent.Right() or right <= left then
+        return -- where the layout has it
+    end
+    local frame = GetFrame(0)
+    local x = math.max(0, math.min(left, frame.Width() - (right - left)))
+    local y = math.max(0, math.min(top < 0 and pBottom + 10 or top, frame.Height() - (bottom - top)))
+    if x ~= left or y ~= top then
+        local scale = (right - left) / (tooltip.Right() - tooltip.Left())
+        tooltip:SetPlacement(1, (x - left) / scale, (y - top) / scale)
+    end
+end
+
 -- Touch screens (issue #480): each tooltip says when it shows and goes, so that one a finger held on the screen stays
 -- after the lift until the next finger comes, and the rest that read it clicks nothing where a right click does nothing
 -- of its own (/scfa/modules/lua/ui/core/touchtips.lua). FAF's hover tooltips go through these, its idle engineers'
@@ -131,6 +157,12 @@ do
         hoverKey = ID
         createMouseoverDisplay(parent, ID, unpack(arg))
         hoverKey = false
+        if mouseoverDisplay then
+            local ok, why = pcall(KeepInWindow, mouseoverDisplay, parent)
+            if not ok then
+                WARN('scfa-re tooltip: ' .. tostring(why))
+            end
+        end
     end
 
     local function Told(parent, tooltip)

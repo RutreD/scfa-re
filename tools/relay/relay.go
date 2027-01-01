@@ -51,10 +51,10 @@ type DirStats struct {
 	Dropped   uint64 `json:"dropped"`
 	Blocked   uint64 `json:"blocked"`
 	Duplicate uint64 `json:"duplicated"`
-	Stray     uint64 `json:"stray"`     // fixed mode: from an unexpected address
+	Stray     uint64 `json:"stray"`               // fixed mode: from an unexpected address
 	StrayFrom string `json:"strayFrom,omitempty"` // the last such address
-	Unlatched uint64 `json:"unlatched"` // latch mode: the far side has not sent yet
-	Relatched uint64 `json:"relatched"` // latch mode: the sender's address changed (NAT rebinding)
+	Unlatched uint64 `json:"unlatched"`           // latch mode: the far side has not sent yet
+	Relatched uint64 `json:"relatched"`           // latch mode: the sender's address changed (NAT rebinding)
 	// Game DATA packets the relay dropped and a later copy of (same sequence
 	// number) passed: how long after the drop, in ms (issue #237).
 	Recovered      uint64  `json:"recovered,omitempty"`

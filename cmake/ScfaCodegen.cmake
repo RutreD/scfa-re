@@ -21,8 +21,8 @@
 #
 #  - Undefined behaviour MSVC does not exploit stays unexploited: no type-based alias analysis, wrapping signed overflow,
 #    null checks kept, no forward-progress assumption for loops, and no "unreachable" after a missing return. A float
-#    outside the range of its integer gives the nearest integer and NaN gives 0, on every system. MSVC's code gives
-#    0x80000000 there: https://github.com/Draiget/scfa-re/issues/958 is about the places where that matters.
+#    outside the range of its integer gives the nearest integer and NaN gives 0, on every system. The original's code gives
+#    0x80000000 there (cvttss2si), so code that must match it calls fa::TruncateToInt.
 
 add_library(scfa_codegen INTERFACE)
 
@@ -73,6 +73,31 @@ function(scfa_check_settings)
   _scfa_own_targets(targets "${PROJECT_SOURCE_DIR}")
   foreach(target IN LISTS targets)
     add_dependencies(${target} engine_check)
+  endforeach()
+  if(SCFA_PGO_PROFILE_USED)
+    _scfa_check_profile()
+  endif()
+endfunction()
+
+# Each build of the game or a server that uses a profile says when it no longer fits the code (cmake/ScfaPgoShare.cmake).
+# It compiles one source in 64 a second time, so only the programs that players and servers run wait for it, and the tests
+# that start one of them.
+function(_scfa_check_profile)
+  set(stamp "${CMAKE_BINARY_DIR}/profile-checked.stamp")
+  add_custom_command(OUTPUT "${stamp}"
+    COMMAND "${CMAKE_COMMAND}" "-DBUILD=${CMAKE_BINARY_DIR}" -DSCFA_PGO_WHILE_BUILDING=ON
+            -P "${PROJECT_SOURCE_DIR}/cmake/ScfaPgoShare.cmake"
+    COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
+    DEPFILE "${stamp}.d" # the .matches, and git's list of what was checked out, so that new commits are looked at too
+    DEPENDS "${PROJECT_SOURCE_DIR}/cmake/ScfaPgoShare.cmake" "${SCFA_PGO_PROFILE_STORED}"
+            "${CMAKE_BINARY_DIR}/compile_commands.json"
+    COMMENT "Checking whether the game's profile still fits the code"
+    VERBATIM)
+  add_custom_target(profile_check DEPENDS "${stamp}")
+  foreach(target IN ITEMS scfa_main scfa_client headless server scfa_server)
+    if(TARGET ${target})
+      add_dependencies(${target} profile_check)
+    endif()
   endforeach()
 endfunction()
 add_library(scfa::codegen ALIAS scfa_codegen)

@@ -26,15 +26,23 @@ namespace moho::lights
     std::string error;
   };
 
-  /** Patches NormalMappedPS in `source` (FAF's mesh.fx); leaves it unchanged and says why when an anchor is missing. */
+  /**
+   * Patches NormalMappedPS in `source` (FAF's mesh.fx); leaves it unchanged and says why when an anchor is missing.
+   */
   PropsPatchResult PatchPropsMaterial(std::string& source);
 
-  /** Whether mesh.fx should be built with the patch now. */
+  /**
+   * Whether mesh.fx should be built with the patch now.
+   */
   bool PropsGgxWanted();
 
-  /** mesh.fx was built with (true) or without the patch while the switch was `wanted`. */
+  /**
+   * mesh.fx was built with (true) or without the patch while the switch was `wanted`.
+   */
   void SetPropsGgxBuilt(bool wanted);
 
-  /** Rebuilds mesh.fx when the switch no longer matches the built effect; true when it did. */
+  /**
+   * Rebuilds mesh.fx when the switch no longer matches the built effect; true when it did.
+   */
   bool ApplyPropsGgxLive();
 } // namespace moho::lights

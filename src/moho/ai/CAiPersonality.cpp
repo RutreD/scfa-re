@@ -285,13 +285,13 @@ int moho::cfunc_CAiPersonalityAdjustDelayL(
   if (lua_type(state->m_state, 2) != LUA_TNUMBER) {
     delayArg.TypeError("integer");
   }
-  const int delay = static_cast<int>(lua_tonumber(state->m_state, 2));
+  const int delay = fa::TruncateToInt(lua_tonumber(state->m_state, 2));
 
   const LuaPlus::LuaStackObject spreadArg(state, 3);
   if (lua_type(state->m_state, 3) != LUA_TNUMBER) {
     spreadArg.TypeError("integer");
   }
-  const int spread = static_cast<int>(lua_tonumber(state->m_state, 3));
+  const int spread = fa::TruncateToInt(lua_tonumber(state->m_state, 3));
 
   const float scaledAdjustment = (1.0f - personality->mDifficulty) * static_cast<float>(delay * spread);
   // The adjustment goes through a bare `fld`/`fistp` (round to nearest, ties to

@@ -12,13 +12,17 @@ namespace scfa::editor
   struct EdMenu;
   struct EdMenuItem;
 
-  /** What the title row says besides its menus. */
+  /**
+   * What the title row says besides its menus.
+   */
   struct EdTitleInfo
   {
     std::string document;  // the open map's name, or what the editor is doing
     bool modified = false; // a dot after the name
     std::string state;     // "Playing", or empty
-    /** Tabs after the menus (the workspaces): the command each runs and its label; `activeTab` is filled. */
+    /**
+     * Tabs after the menus (the workspaces): the command each runs and its label; `activeTab` is filled.
+     */
     struct Tab
     {
       std::string command;
@@ -43,6 +47,8 @@ namespace scfa::editor
     const std::function<void()>& openPalette
   );
 
-  /** One menu's entries as ImGui menu items (also used by right-click menus). */
+  /**
+   * One menu's entries as ImGui menu items (also used by right-click menus).
+   */
   void DrawMenuItems(EdCommands& commands, const std::vector<EdMenuItem>& items);
 } // namespace scfa::editor

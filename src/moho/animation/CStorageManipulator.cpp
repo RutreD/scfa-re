@@ -101,7 +101,9 @@ namespace moho
 
   LuaPlus::LuaObject* func_CreateLuaCStorageManipulator(LuaPlus::LuaObject* object, LuaPlus::LuaState* state);
 
-  /** Reads the cached reflected `CStorageManipulator` descriptor, resolving it through `LookupRType` on first use. */
+  /**
+   * Reads the cached reflected `CStorageManipulator` descriptor, resolving it through `LookupRType` on first use.
+   */
   scfa::RType* CStorageManipulator::StaticGetClass()
   {
     return scfa::RTypeOf<moho::CStorageManipulator>();
@@ -239,11 +241,10 @@ namespace moho
   }
 
   /**
-   * Unwraps the raw Lua callback context and forwards to
-   * `cfunc_CreateStorageManipL`.
+   * Unwraps the raw Lua callback context and forwards to `cfunc_CreateStorageManipL`. See the note on
+   * `cfunc_CreateThrustController`: a top-level `const` on this pointer parameter changes the decorated name to
+   * `QAUlua_State@@`, which the declaration in `ManipulatorLuaFunctionThunks.cpp` cannot resolve.
    */
-  // See the note on `cfunc_CreateThrustController`: a top-level `const` on this pointer parameter changes the decorated
-  // name to `QAUlua_State@@`, which the declaration in `ManipulatorLuaFunctionThunks.cpp` cannot resolve.
   int cfunc_CreateStorageManip(
     lua_State* luaContext
   )
@@ -323,7 +324,9 @@ namespace moho
     return blended;
   }
 
-  /** Added in our engine implementation (sim_PoseSteadySkip). */
+  /**
+   * Added in our engine implementation (sim_PoseSteadySkip).
+   */
   std::uint8_t CStorageManipulator::EvaluatePoseStep(
     bool& outSteady
   ) const
@@ -566,8 +569,10 @@ namespace moho
 
 namespace
 {
-  // See the Doxygen comment on the alias above for the full per-instantiation
-  // address list.
+  /**
+   * See the Doxygen comment on the alias above for the full per-instantiation
+   * address list.
+   */
   moho::CStorageManipulatorSerializer gCStorageManipulatorSerializer;
 
   struct CStorageManipulatorTypeInfoStartupBootstrap

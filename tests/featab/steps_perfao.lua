@@ -7,7 +7,7 @@ AB_PRESETS = {
 local OLD = { 'ren_AOThin 0', 'ren_AoFoliage 0', 'ren_AoSunShare 0' }
 local NEW = { 'ren_AOThin 2', 'ren_AoFoliage 0.75', 'ren_AoSunShare 0.75' }
 AB_STEPS = {
-    { 'warm1', { 'ren_MaxFps 1000', 'ren_RenderScale 1', 'ren_Grass 1', 'ren_WeatherRampSeconds 0',
+    { 'warm1', { 'ren_MaxFps 1000', 'ren_RenderScale 1', 'ren_Grass 1', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0',
                  'ren_AmbientOcclusion 4' }, 'mid' },
     { 'warm2', {}, 'mid' },
     { 'ao4_mid', {}, 'mid' },

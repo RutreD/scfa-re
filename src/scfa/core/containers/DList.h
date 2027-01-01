@@ -120,8 +120,10 @@ namespace scfa
       mNext->mPrev = this;
     }
 
-    // An anchor that is itself a `T` converts to its node here. A list head is a `DList`, not a `T`, so it takes the
-    // `item_t*` overloads directly.
+    /**
+     * An anchor that is itself a `T` converts to its node here. A list head is a `DList`, not a `T`, so it takes the
+     * `item_t*` overloads directly.
+     */
     void ListLinkBefore(
       type* that
     ) noexcept

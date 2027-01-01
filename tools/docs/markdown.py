@@ -240,7 +240,8 @@ class Page:
     def fence(self, lines, at, fence, out):
         indent, marker, language = len(fence.group(1)), fence.group(2), fence.group(3).strip().split(" ")[0]
         body, at = [], at + 1
-        while at < len(lines) and not re.match(r"^\s*%s+\s*$" % re.escape(marker[0]) * 1, lines[at]):
+        end = re.compile(r"\s{0,%d}%s{%d,}\s*" % (indent + 3, re.escape(marker[0]), len(marker)))
+        while at < len(lines) and not end.fullmatch(lines[at]):
             body.append(lines[at][min(indent, len(lines[at]) - len(lines[at].lstrip())) :])
             at += 1
         text = html.escape("\n".join(body), quote=False)

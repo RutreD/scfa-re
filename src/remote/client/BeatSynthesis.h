@@ -26,7 +26,9 @@
 
 namespace scfa::remote::client
 {
-  /** An entity's transform as plain numbers: position, then orientation as a unit quaternion (w, x, y, z). */
+  /**
+   * An entity's transform as plain numbers: position, then orientation as a unit quaternion (w, x, y, z).
+   */
   struct SSynthTransform
   {
     float px = 0.0f;
@@ -40,14 +42,20 @@ namespace scfa::remote::client
     [[nodiscard]] bool operator==(const SSynthTransform& other) const noexcept = default;
   };
 
-  /** A step longer than this (world units a beat) is a teleport, not motion: such an entity is held where it is. */
+  /**
+   * A step longer than this (world units a beat) is a teleport, not motion: such an entity is held where it is.
+   */
   inline constexpr float kMaxSynthStep = 50.0f;
 
-  /** `cur` carried on `ahead` more beats by the step from `last` to it (position and turn); held when it teleported. */
+  /**
+   * `cur` carried on `ahead` more beats by the step from `last` to it (position and turn); held when it teleported.
+   */
   [[nodiscard]] SSynthTransform
   ExtrapolateTransform(const SSynthTransform& last, const SSynthTransform& cur, int ahead);
 
-  /** Whether the session interpolates anything between the two (a moving entity). */
+  /**
+   * Whether the session interpolates anything between the two (a moving entity).
+   */
   [[nodiscard]] inline bool Moves(
     const SSynthTransform& last,
     const SSynthTransform& cur
@@ -56,10 +64,14 @@ namespace scfa::remote::client
     return !(last == cur);
   }
 
-  /** The largest distance between two transforms' positions. */
+  /**
+   * The largest distance between two transforms' positions.
+   */
   [[nodiscard]] float PositionError(const SSynthTransform& a, const SSynthTransform& b) noexcept;
 
-  /** One entity's update to the session: its id, then the transforms the session draws it between. */
+  /**
+   * One entity's update to the session: its id, then the transforms the session draws it between.
+   */
   struct SSynthUpdate
   {
     std::uint32_t id = 0;
@@ -85,9 +97,13 @@ namespace scfa::remote::client
   class CBeatSynthesizer
   {
   public:
-    /** The client's real data of a live entity: its last and current transforms. False: none (gone, not held). */
+    /**
+     * The client's real data of a live entity: its last and current transforms. False: none (gone, not held).
+     */
     using Lookup = std::function<bool(std::uint32_t id, SSynthTransform& last, SSynthTransform& cur)>;
-    /** Every live entity the client holds, with its real last and current transforms. */
+    /**
+     * Every live entity the client holds, with its real last and current transforms.
+     */
     using ForEach =
       std::function<void(const std::function<void(std::uint32_t, const SSynthTransform&, const SSynthTransform&)>&)>;
 
@@ -122,7 +138,9 @@ namespace scfa::remote::client
      */
     void OnAdvance(std::vector<SSynthUpdate>& updates, const Lookup& lookup, std::vector<SSynthUpdate>& added);
 
-    /** Entities shown off their real place now. */
+    /**
+     * Entities shown off their real place now.
+     */
     [[nodiscard]] std::size_t Shown() const noexcept
     {
       return mShown.size();
@@ -131,7 +149,9 @@ namespace scfa::remote::client
     {
       return mStats;
     }
-    /** A whole new picture (a reconnect): nothing made up is on screen any more. */
+    /**
+     * A whole new picture (a reconnect): nothing made up is on screen any more.
+     */
     void Clear() noexcept
     {
       mShown.clear();

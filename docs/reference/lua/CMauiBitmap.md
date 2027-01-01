@@ -10,7 +10,7 @@
 CMauiBitmap:SetBars( table | nil bars )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/CMauiBitmap.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/CMauiBitmap.cpp)*
 
 Filled rectangles drawn as GPU shapes where the GPU can, five values each: left, top, width, height in screen pixels from the bitmap's top-left, and a colour; replaces a SetPlot graph
 
@@ -24,7 +24,7 @@ Filled rectangles drawn as GPU shapes where the GPU can, five values each: left,
 boolean CMauiBitmap:SetPicture( string | nil name, [string color], [number strokeScale] )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/CMauiBitmap.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/CMauiBitmap.cpp)*
 
 A picture of the interface's vector pack drawn by the GPU in place of the texture, `color` its currentColor, its strokes `strokeScale` times as wide; false when it can't be (no pack, no such picture, no GPU path): the texture stays
 
@@ -60,7 +60,7 @@ CMauiBitmap:SetPlot(
 )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/CMauiBitmap.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/CMauiBitmap.cpp)*
 
 A line graph across the bitmap drawn as GPU shapes where the GPU can: values spread evenly, the last at the right edge over `slots` places, `top` at the top; widths in design units
 
@@ -86,7 +86,7 @@ graph:SetPlot({ 12, 18, 9, 30, 22 }, 40, 'ff8fd3ff', 1.5, '408fd3ff', 60)
 CMauiBitmap:SetShapes( table | nil layers, [number scale] )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/CMauiBitmap.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/CMauiBitmap.cpp)*
 
 Vector layers drawn in place of the texture where the GPU can, each { kind = 'box'|'line'|'circle', l, t, r, b, w, h, cut, round, notch, fill, scan, line, core, glow, halo, haloBlur, intensity, wash, washColor, washAlpha, washBlur, edge, edgeColor, shadow, shadowAlpha, shadowDrop, alpha, points, anchor }, lengths in design units times scale
 

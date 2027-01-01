@@ -21,12 +21,8 @@ namespace
     return &sInstance;
   }
 
-  // singleton (self-registering via `__xc_a`; see EAiNavigatorEventTypeInfo.h
-  // for the real-ctor/atexit-target evidence).
   /**
-   * Default-constructs `scfa::SerHelperBase`, installs the
-   * `PrimitiveSerHelper<EAiNavigatorEvent,int>` vtable -- modeled by the template's own real
-   * destructor, no explicit `atexit` call needed.
+   * Registers itself at start-up, and the template's own destructor takes it out of its list.
    */
   scfa::PrimitiveSerHelper<moho::EAiNavigatorEvent, int> gEAiNavigatorEventPrimitiveSerializer;
 } // namespace

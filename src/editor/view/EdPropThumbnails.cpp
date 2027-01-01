@@ -28,7 +28,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** The sheet's side in pixels, and its format as the game's model controls make theirs (CMauiMesh). */
+    /**
+     * The sheet's side in pixels, and its format as the game's model controls make theirs (CMauiMesh).
+     */
     constexpr int kSide = 128;
     constexpr int kSheetFormat = 2;
   } // namespace

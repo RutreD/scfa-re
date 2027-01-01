@@ -49,15 +49,25 @@ namespace scfa::server
      */
     [[nodiscard]] std::expected<void, std::string>
     Open(const remote::net::SEndpoint& at, std::string token, std::string corsOrigin);
-    /** Accepts, reads and writes what it can without waiting; the requests that came, in order. */
+    /**
+     * Accepts, reads and writes what it can without waiting; the requests that came, in order.
+     */
     void Poll(std::vector<SControlRequest>& requests, std::uint64_t nowUs);
-    /** The answer to request `id` (negative), as `CControlListener::Reply`/`Refuse` make it. */
+    /**
+     * The answer to request `id` (negative), as `CControlListener::Reply`/`Refuse` make it.
+     */
     void Answer(std::int64_t id, bool ok, std::string_view json);
-    /** `json` (`{"event": name, ...}`) to every event stream. */
+    /**
+     * `json` (`{"event": name, ...}`) to every event stream.
+     */
     void Event(std::string_view name, std::string_view json);
-    /** Whether an event stream is open. */
+    /**
+     * Whether an event stream is open.
+     */
     [[nodiscard]] bool Connected() const noexcept;
-    /** Lines worth the console: a refused token, a malformed request, an event stream opened or closed. */
+    /**
+     * Lines worth the console: a refused token, a malformed request, an event stream opened or closed.
+     */
     [[nodiscard]] std::vector<std::string> TakeNews()
     {
       return std::exchange(mNews, {});
@@ -66,7 +76,9 @@ namespace scfa::server
   private:
     struct SConnection;
     void Read(SConnection& connection, std::vector<SControlRequest>& requests, std::uint64_t nowUs);
-    /** A whole request in `connection.in`: routed, answered at once, or handed out as a control request. */
+    /**
+     * A whole request in `connection.in`: routed, answered at once, or handed out as a control request.
+     */
     void Handle(
       SConnection& connection,
       std::string_view method,
@@ -87,6 +99,8 @@ namespace scfa::server
     std::vector<std::string> mNews;
   };
 
-  /** Plan WP17.11: whether `given` equals `expected`, in time that doesn't depend on where they differ. */
+  /**
+   * Plan WP17.11: whether `given` equals `expected`, in time that doesn't depend on where they differ.
+   */
   [[nodiscard]] bool TokensEqual(std::string_view given, std::string_view expected) noexcept;
 } // namespace scfa::server

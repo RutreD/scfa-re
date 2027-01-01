@@ -1,7 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // scfa-re-setup on Linux and macOS (Setup.h): FAF's data folder from the client's prefs, Steam's libraries in the home
-// folder, glibc and the Vulkan loader, the running engine from /proc, and a menu entry that starts scfa-launch.
+// folder, glibc and the Vulkan loader, the running engine from /proc, and the entries of the menu and the desktop that
+// start scfa-launch.
 // Releases carry no macOS package: there setup brings FAF's game files only, for the app built on the Mac
 // (cmake/ScfaMacosApp.cmake), and also looks for Forged Alliance in CrossOver's and Whisky's Windows bottles.
 
@@ -10,12 +11,14 @@
 #if SCFA_PLATFORM_POSIX
 
 #include <sys/statvfs.h>
+#include <termios.h>
 #include <unistd.h>
 
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <iostream>
 #include <iterator>
 #include <system_error>
 #include <thread>
@@ -23,6 +26,7 @@
 #include "Setup.h"
 #include "online/Json.h"
 #include "platform/Process.h"
+#include "platform/posix/Freedesktop.h"
 #include "update/Utf8Path.h"
 
 namespace scfa::setup
@@ -58,8 +62,10 @@ namespace scfa::setup
       return std::filesystem::is_directory(path, error);
     }
 
-#if SCFA_PLATFORM_LINUX // _LINUX: ldd and ldconfig, for glibc and libvulkan.so.1
-    /** `name` in a folder of PATH (or one of `extra`), as a shell finds a program; empty when it isn't there. */
+#if SCFA_PLATFORM_LINUX // _LINUX: ldd and ldconfig, for glibc and libvulkan.so.1, and GNOME's gio
+    /**
+     * `name` in a folder of PATH (or one of `extra`), as a shell finds a program; empty when it isn't there.
+     */
     std::string FindProgram(
       const std::string& name,
       const std::vector<std::string>& extra = {}
@@ -83,7 +89,9 @@ namespace scfa::setup
     }
 #endif
 
-    /** The first string member named `key` anywhere in the JSON. */
+    /**
+     * The first string member named `key` anywhere in the JSON.
+     */
     std::string FindJsonString(
       const scfa::online::JsonNode& node,
       const std::string& key
@@ -134,7 +142,9 @@ namespace scfa::setup
       return dir;
     }
 
-    /** scfa-launch's arguments: only a FAF data folder given to setup; scfa-launch finds the default one itself. */
+    /**
+     * scfa-launch's arguments: only a FAF data folder given to setup; scfa-launch finds the default one itself.
+     */
     std::vector<std::string> LaunchArgs(
       const System& s
     )
@@ -145,7 +155,23 @@ namespace scfa::setup
       return {};
     }
 
-    /** A path quoted for a .desktop file's Exec key. */
+    /**
+     * A path as the value of a .desktop file's key, but for Exec.
+     */
+    std::string DesktopValue(
+      const std::string& path
+    )
+    {
+      std::string out;
+      for (const char c : path) {
+        out += c == '\\' ? "\\\\" : std::string(1, c);
+      }
+      return out;
+    }
+
+    /**
+     * A path quoted for a .desktop file's Exec key.
+     */
     std::string DesktopQuote(
       const std::string& path
     )
@@ -175,8 +201,93 @@ namespace scfa::setup
       return out + "\"";
     }
 
+    /**
+     * The entry that starts scfa-launch, which finds the game's files at each start.
+     */
+    std::string EntryText(
+      const System& s
+    )
+    {
+      std::string command = DesktopQuote(moho::PathToUtf8(s.installDir / "scfa-launch"));
+      for (const std::string& arg : LaunchArgs(s)) {
+        command += " " + DesktopQuote(arg);
+      }
+      std::string text = "[Desktop Entry]\nType=Application\nName=Forged Alliance (scfa-re)\n"
+                         "Comment=The rebuilt Forged Alliance engine\n"
+                         "Exec=" +
+        command + "\nPath=" + DesktopValue(moho::PathToUtf8(s.installDir)) + "\n";
+      // The package of an older release (--version) has no picture.
+      if (const std::filesystem::path icon = s.installDir / platform::posix::kDesktopIcon; FileExists(icon)) {
+        text += "Icon=" + DesktopValue(moho::PathToUtf8(icon)) + "\n";
+      }
+      return text + "StartupWMClass=" + platform::posix::kDesktopAppId +
+        "\nTerminal=false\nCategories=Game;StrategyGame;\n";
+    }
+
+    std::expected<void, std::string> WriteEntry(
+      const std::filesystem::path& entry,
+      const std::string& text
+    )
+    {
+      std::error_code error;
+      // A player may have linked the desktop's to the menu's, or the other way round: each becomes a file of its own,
+      // so that nothing is written through a link, and an uninstall leaves no link to nothing.
+      if (std::filesystem::is_symlink(entry, error)) {
+        std::filesystem::remove(entry, error);
+      }
+      {
+        std::ofstream out(entry, std::ios::binary | std::ios::trunc);
+        out << text << std::flush;
+        if (!out) {
+          return std::unexpected("unwritable: " + moho::PathToUtf8(entry));
+        }
+      }
+      // On the desktop only an executable entry starts its program.
+      using std::filesystem::perms;
+      std::filesystem::permissions(
+        entry,
+        perms::owner_all | perms::group_read | perms::group_exec | perms::others_read | perms::others_exec,
+        std::filesystem::perm_options::replace,
+        error
+      );
+      return {};
+    }
+
+    /**
+     * The desktop's folder; empty when it isn't there, or is the home folder, which means that there is no desktop.
+     */
+    std::filesystem::path DesktopFolder()
+    {
+      const std::filesystem::path home = Home();
+      const std::filesystem::path desktop =
+        platform::posix::XdgUserDirectory(home.string(), "XDG_DESKTOP_DIR", "/Desktop");
+      std::error_code error;
+      return IsDir(desktop) && !std::filesystem::equivalent(desktop, home, error) ? desktop : std::filesystem::path();
+    }
+
+    /**
+     * GNOME starts an entry on the desktop only once it is marked as trusted; elsewhere this does nothing.
+     */
+    void TrustEntry(
+      const std::filesystem::path& entry
+    )
+    {
+#if SCFA_PLATFORM_LINUX // _LINUX: GNOME's gio
+      if (const std::string gio = FindProgram("gio"); !gio.empty()) {
+        // Where it fails (no session bus, no metadata), the player allows it once: right click, Allow Launching.
+        (void)platform::process::Run(
+          gio, {"set", moho::PathToUtf8(entry), "metadata::trusted", "true"}, std::chrono::seconds(10)
+        );
+      }
+#else
+      (void)entry;
+#endif
+    }
+
 #if SCFA_PLATFORM_LINUX // _LINUX: glibc and libvulkan.so.1
-    /** glibc's version from `ldd --version` (musl's ldd exits 1 and prints to stderr: both outputs are read). */
+    /**
+     * glibc's version from `ldd --version` (musl's ldd exits 1 and prints to stderr: both outputs are read).
+     */
     std::expected<std::string, std::string> GlibcVersion()
     {
       const std::string ldd = FindProgram("ldd");
@@ -205,10 +316,57 @@ namespace scfa::setup
       const auto output = platform::process::Run(ldconfig, {"-p"}, std::chrono::seconds(10));
       return output && output->out.contains("libvulkan.so.1");
     }
+
+    /**
+     * Where the Vulkan loader looks for its drivers.
+     */
+    std::vector<std::filesystem::path> VulkanDriverFolders()
+    {
+      std::vector<std::filesystem::path> folders;
+      for (const std::filesystem::path& base :
+           {Home() / ".config",
+            std::filesystem::path("/etc/xdg"),
+            std::filesystem::path("/etc"),
+            DataHome(),
+            std::filesystem::path("/usr/local/share"),
+            std::filesystem::path("/usr/share")}) {
+        folders.push_back(base / "vulkan" / "icd.d");
+      }
+      const char* const dirs = std::getenv("XDG_DATA_DIRS");
+      for (std::string_view rest = dirs != nullptr ? dirs : ""; !rest.empty();) {
+        const std::size_t colon = rest.find(':');
+        folders.push_back(std::filesystem::path(rest.substr(0, colon)) / "vulkan" / "icd.d");
+        rest = colon == std::string_view::npos ? std::string_view() : rest.substr(colon + 1);
+      }
+      return folders;
+    }
+
+    Check VulkanCheck()
+    {
+      const std::vector<std::string> install = {
+        "Install your distribution's Vulkan loader and driver (e.g. libvulkan1 and mesa-vulkan-drivers)."
+      };
+      if (!VulkanLoader()) {
+        return {"Vulkan", false, true, "libvulkan.so.1 not found; the game draws with Vulkan", install};
+      }
+      // A player who names the drivers in these has chosen them: the loader then leaves the folders out.
+      const bool named = std::getenv("VK_DRIVER_FILES") != nullptr || std::getenv("VK_ICD_FILENAMES") != nullptr;
+      const VulkanDrivers drivers = named ? VulkanDrivers::Card : FindVulkanDrivers(VulkanDriverFolders());
+      if (drivers == VulkanDrivers::None) {
+        return {"Vulkan", false, true, "no Vulkan driver found; the game draws with Vulkan", install};
+      }
+      if (drivers == VulkanDrivers::SoftwareOnly) {
+        return {"Vulkan", false, true, "no driver for a graphics card: the processor would draw, very slowly", install};
+      }
+      // Whether one of them drives this computer's card only the game finds out: it tells its player at the start.
+      return {"Vulkan", true, false, "libvulkan.so.1 and drivers found", {}};
+    }
 #endif
 
 #if SCFA_PLATFORM_MACOS // _MACOS: CrossOver and Whisky keep Windows programs in bottles under ~/Library
-    /** The C: drive of every CrossOver and Whisky bottle, where a Windows Steam or GOG copy of the game sits. */
+    /**
+     * The C: drive of every CrossOver and Whisky bottle, where a Windows Steam or GOG copy of the game sits.
+     */
     std::vector<std::filesystem::path> BottleDrives()
     {
       std::vector<std::filesystem::path> drives;
@@ -322,17 +480,7 @@ namespace scfa::setup
     } else {
       out.push_back({"glibc", true, false, *version, {}});
     }
-    if (VulkanLoader()) {
-      out.push_back({"Vulkan", true, false, "libvulkan.so.1 found", {}});
-    } else {
-      out.push_back(
-        {"Vulkan",
-         false,
-         true,
-         "libvulkan.so.1 not found; the game draws with Vulkan",
-         {"Install your distribution's Vulkan loader and driver (e.g. libvulkan1 and mesa-vulkan-drivers)."}}
-      );
-    }
+    out.push_back(VulkanCheck());
 #endif
     return out;
   }
@@ -376,6 +524,28 @@ namespace scfa::setup
     }
 #endif
     return {}; // GOG has no Linux build of Forged Alliance; a Wine prefix's copy is named with --fa-dir
+  }
+
+  std::string ReadHidden(
+    const std::string& question
+  )
+  {
+    std::printf("%s", question.c_str());
+    std::fflush(stdout);
+    termios shown{};
+    const bool console = ::tcgetattr(STDIN_FILENO, &shown) == 0;
+    if (console) {
+      termios hidden = shown;
+      hidden.c_lflag &= ~static_cast<tcflag_t>(ECHO);
+      ::tcsetattr(STDIN_FILENO, TCSAFLUSH, &hidden);
+    }
+    std::string line;
+    std::getline(std::cin, line);
+    if (console) {
+      ::tcsetattr(STDIN_FILENO, TCSAFLUSH, &shown);
+    }
+    std::printf("\n");
+    return line;
   }
 
   std::filesystem::path DocumentsFolder()
@@ -428,40 +598,43 @@ namespace scfa::setup
   }
 
   std::expected<std::vector<std::string>, std::string> CreateShortcuts(
-    const System& s
+    const System& s,
+    const ShortcutWanted& wanted
   )
   {
-    // A menu entry that starts scfa-launch, which finds the game's files at each start.
-    const std::filesystem::path apps = DataHome() / "applications";
-    std::error_code error;
-    std::filesystem::create_directories(apps, error);
-    if (error) {
-      return std::unexpected(moho::PathToUtf8(apps) + ": " + error.message());
+    const std::string name = std::string(platform::posix::kDesktopAppId) + ".desktop";
+    const std::string text = EntryText(s);
+    std::vector<std::string> entries;
+    if (const std::filesystem::path menu = DataHome() / "applications"; wanted(menu)) {
+      std::error_code error;
+      std::filesystem::create_directories(menu, error);
+      if (error) {
+        return std::unexpected(moho::PathToUtf8(menu) + ": " + error.message());
+      }
+      if (const auto written = WriteEntry(menu / name, text); !written) {
+        return std::unexpected(written.error());
+      }
+      entries.push_back(moho::PathToUtf8(menu / name));
     }
-    const std::filesystem::path entry = apps / "scfa-re.desktop";
-    std::string command = DesktopQuote(moho::PathToUtf8(s.installDir / "scfa-launch"));
-    for (const std::string& arg : LaunchArgs(s)) {
-      command += " " + DesktopQuote(arg);
-    }
-    const std::string text = "[Desktop Entry]\nType=Application\nName=Forged Alliance (scfa-re)\n"
-                             "Comment=The rebuilt Forged Alliance engine\n"
-                             "Exec=" +
-      command + "\nPath=" + moho::PathToUtf8(s.installDir) + "\nTerminal=false\nCategories=Game;StrategyGame;\n";
-    {
-      std::ofstream out(entry, std::ios::binary | std::ios::trunc);
-      out << text;
-      if (!out) {
-        return std::unexpected("unwritable: " + moho::PathToUtf8(entry));
+    if (const std::filesystem::path desktop = DesktopFolder(); !desktop.empty() && wanted(desktop)) {
+      if (const auto written = WriteEntry(desktop / name, text); !written) {
+        std::printf("  No entry on the desktop: %s\n", written.error().c_str()); // the menu's is there all the same
+      } else {
+        TrustEntry(desktop / name);
+        entries.push_back(moho::PathToUtf8(desktop / name));
       }
     }
-    using std::filesystem::perms;
-    std::filesystem::permissions(
-      entry,
-      perms::owner_all | perms::group_read | perms::group_exec | perms::others_read | perms::others_exec,
-      std::filesystem::perm_options::replace,
-      error
-    );
-    return std::vector<std::string>{moho::PathToUtf8(entry)};
+    return entries;
+  }
+
+  std::filesystem::path FafClientPrefs()
+  {
+    return {}; // there the setting holds the command that starts Wine
+  }
+
+  bool FafClientRunning()
+  {
+    return false;
   }
 
   void AfterInstall(
@@ -500,7 +673,7 @@ namespace scfa::setup
       how += " " + arg;
     }
     std::printf(
-      shortcut ? "\nStart it from the menu (\"Forged Alliance (scfa-re)\") or with:\n  %s\n"
+      shortcut ? "\nStart it with \"Forged Alliance (scfa-re)\" in the menu or on the desktop, or with:\n  %s\n"
                : "\nStart it with:\n  %s\n",
       how.c_str()
     );

@@ -8,6 +8,7 @@
 #include "editor/ui/EdIconFont.h"
 #include "editor/ui/EdWorkspaces.h"
 
+#include <algorithm>
 #include <set>
 
 #include <gtest/gtest.h>

@@ -27,7 +27,9 @@ namespace
     return {"mesh.fx", {"VertexNormalVS", "NormalMappedPS", "", ""}, {number, 0U, 4294967295U}};
   }
 
-  /** The effects of the pipelines a device would build, in order. */
+  /**
+   * The effects of the pipelines a device would build, in order.
+   */
   std::vector<std::string> Effects(
     PipelineList& list
   )

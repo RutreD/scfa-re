@@ -548,7 +548,9 @@ TEST(
   EXPECT_TRUE(moho::MatchesLogFilterNormalized("", longRaw, longDisplay));
 }
 
-// A full history drops as many old lines as a merge adds, so the window finds the new ones by the count, not the size.
+/**
+ * A full history drops as many old lines as a merge adds, so the window finds the new ones by the count, not the size.
+ */
 TEST(
   LogViewModel,
   MergeAtTheCapKeepsTheSizeAndTheNewLinesAreTheLast

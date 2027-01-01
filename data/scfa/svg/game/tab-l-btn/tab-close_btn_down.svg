@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4 121 22 32" preserveAspectRatio="none">
+<defs>
+</defs>
+<g transform="matrix(1 0 0 1 0 99)">
+<g fill="#000000" stroke="none">
+<path d="M-1 25H8L14 31V49L8 55H-1Z" fill-opacity=".82" fill="#04080a" stroke="none"/>
+<path d="M-1 25H8L14 31V49L8 55H-1Z" fill="$glow" stroke="none" opacity="0.14"/>
+<path d="M-1 25H8L14 31V49L8 55H-1Z" stroke-width="3.500" fill="none" stroke="$glow" opacity="0.3" style="filter:blur(2.4)"/>
+<path d="M-1 25H8L14 31V49L8 55H-1Z" stroke-width="1.200" fill="none" stroke="$core"/>
+<path d="M9.400 33V47L2.2 40Z" fill="$arrow-down" stroke="none"/>
+</g>
+</g>
+</svg>

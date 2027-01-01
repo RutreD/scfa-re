@@ -4,7 +4,7 @@ AB_PRESETS = {
     mid = { 45, 0.75, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'all_close', { 'ren_CloudShadows 0', 'ren_WeatherRampSeconds 0', 'ren_Weather 0' }, 'close' },
+    { 'all_close', { 'ren_CloudShadows 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 0' }, 'close' },
     { 'all_mid', {}, 'mid' },
     { 'splats0', { 'ren_Splats 0' }, 'mid' },
     { 'decals0', { 'ren_Splats 1', 'ren_Decals 0' }, 'mid' },

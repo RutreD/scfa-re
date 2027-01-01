@@ -59,8 +59,10 @@ namespace moho
   class CAiSiloBuildImpl : public IAiSiloBuild
   {
   public:
-    // Added in our engine implementation (sim_UnitParts, 64-bit): one made for a unit while its part scope is
-    // open sits in the block behind the unit (moho/core/PartSlab.h).
+    /**
+     * Added in our engine implementation (sim_UnitParts, 64-bit): one made for a unit while its part scope is
+     * open sits in the block behind the unit (moho/core/PartSlab.h).
+     */
     SCFA_PART_SLAB_ALLOCATED
     /**
      * Constructs an empty silo-build implementation for archive load paths.
@@ -134,10 +136,12 @@ namespace moho
     SEconValue mSegmentCost;
     SEconValue mSegmentSpent;
     float mSegments;
-    // The FAF hot-patches that replace SiloAssistWithResource and SiloTick's
-    // SBS_Active arm, plus GiveNukeSiloAmmo's segment setter, all read and
-    // write it as a float of fractional
-    // segments. The unpatched serializers still move it with ReadInt/WriteInt.
+    /**
+     * The FAF hot-patches that replace SiloAssistWithResource and SiloTick's
+     * SBS_Active arm, plus GiveNukeSiloAmmo's segment setter, all read and
+     * write it as a float of fractional
+     * segments. The unpatched serializers still move it with ReadInt/WriteInt.
+     */
     float mCurSegments;
   };
 } // namespace moho

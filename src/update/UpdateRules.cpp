@@ -141,13 +141,7 @@ namespace moho
           "one.\n\nStart the game from the FAF client again."
         );
       }
-      if (facts.nativeNet) {
-        return std::string(
-          "The game was started over GPGNet (/gpgnet) with its own network (/nativenet). A game started over GPGNet "
-          "plays through the FAF client's ICE adapter.\n\nStart the game from the FAF client again."
-        );
-      }
-      if (facts.rejoin) {
+      if (facts.rejoin && !facts.nativeNet) {
         return std::string(
           "A launcher started the game over GPGNet (/gpgnet) to return to a match (/rejoin), which a game started "
           "that way can't do.\n\nStart a new game from the FAF client."

@@ -13,7 +13,7 @@
 
 #include <gtest/gtest.h>
 
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include "moho/render/lighting/ModernLightingPatch.h"
 #include "moho/render/lights/LightEffectPatch.h"
 #include "moho/render/shadow/ShadowEffectPatch.h"
@@ -23,23 +23,6 @@
 namespace
 {
   using moho::terrain::PatchTerrainDecalEarlyOut;
-
-  bool ReadStock(
-    const char* name,
-    std::string& out
-  )
-  {
-    const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-    if (dir == nullptr || *dir == '\0') {
-      return false;
-    }
-    std::ifstream in(std::string(dir) + "/" + name, std::ios::binary);
-    if (!in) {
-      return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    return true;
-  }
 
   std::size_t Count(
     const std::string& s,
@@ -64,7 +47,9 @@ namespace
     return depth;
   }
 
-  // The two albedo decal shaders as FAF's terrain.fx has them (lighting calls shortened).
+  /**
+   * The two albedo decal shaders as FAF's terrain.fx has them (lighting calls shortened).
+   */
   const std::string kDecalsPS = R"(float4 DecalsPS( VS_OUTPUT inV, uniform bool inShadows) : COLOR
 {
     // sample all the textures we'll need
@@ -184,9 +169,9 @@ TEST(
   StockTerrainKeepsTheOtherPatches
 )
 {
-  std::string stock;
-  if (!ReadStock("terrain.fx", stock)) {
-    GTEST_SKIP() << "no terrain.fx in SCFA_STOCK_FX_DIR";
+  std::string stock = stock_effects::Read("terrain.fx");
+  if (stock.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
   std::string text = stock;
   const auto r = PatchTerrainDecalEarlyOut(text);

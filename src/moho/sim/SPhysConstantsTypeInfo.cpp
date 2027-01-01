@@ -7,6 +7,7 @@
 #include <typeinfo>
 
 #include "moho/sim/SPhysConstants.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -84,8 +85,7 @@ namespace moho
 
   scfa::RRef SPhysConstantsTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) SPhysConstants();
-    return MakeSPhysConstantsRef(object);
+    return scfa::NewObjectRef<SPhysConstants>();
   }
 
   scfa::RRef SPhysConstantsTypeInfo::CtrRef(

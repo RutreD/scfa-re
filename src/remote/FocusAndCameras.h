@@ -22,10 +22,14 @@
 
 namespace scfa::remote
 {
-  /** The most armies a focus may name (a FAF game has at most 16; room for observer-only sources). */
+  /**
+   * The most armies a focus may name (a FAF game has at most 16; room for observer-only sources).
+   */
   inline constexpr int kMaxFocusArmy = 63;
 
-  /** `ESeatMessage::FocusArmy` either way: the kind, then varint (army + 1), so -1 (no army) is 0. */
+  /**
+   * `ESeatMessage::FocusArmy` either way: the kind, then varint (army + 1), so -1 (no army) is 0.
+   */
   [[nodiscard]] inline std::vector<std::uint8_t> EncodeFocusArmy(
     const int army
   )
@@ -52,7 +56,9 @@ namespace scfa::remote
     return static_cast<int>(shifted) - 1;
   }
 
-  /** What the server keeps of one camera. */
+  /**
+   * What the server keeps of one camera.
+   */
   struct SCameraReport
   {
     std::array<float, 16> viewProjection{}; // row-major, as `GeomCamera3::viewProjection`
@@ -71,7 +77,9 @@ namespace scfa::remote
   inline constexpr std::size_t kMaxCameras = 4; // the game draws one or two (split screen)
   inline constexpr int kCameraPeriodMs = 250;   // at most four updates a second
 
-  /** `ESeatMessage::Cameras`: the kind, varint count (at most kMaxCameras), then per camera 17 little-endian floats. */
+  /**
+   * `ESeatMessage::Cameras`: the kind, varint count (at most kMaxCameras), then per camera 17 little-endian floats.
+   */
   [[nodiscard]] inline std::vector<std::uint8_t> EncodeCameras(
     const std::span<const SCameraReport> cameras
   )

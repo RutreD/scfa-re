@@ -356,7 +356,9 @@ namespace moho
     return out;
   }
 
-  /** Spherical linear interpolation between two unit quaternions. */
+  /**
+   * Spherical linear interpolation between two unit quaternions.
+   */
   moho::math::Quaternionf* SLERP(
     const moho::math::Quaternionf* const q2,
     const moho::math::Quaternionf* const q1,
@@ -387,7 +389,7 @@ namespace moho
 
     // Take the shortest arc.
     if (dot < 0.0f) {
-      dot = -dot;
+      dot = platform::Minus(dot);
       rhs.x = platform::Minus(rhs.x);
       rhs.y = platform::Minus(rhs.y);
       rhs.z = platform::Minus(rhs.z);
@@ -456,7 +458,7 @@ namespace moho
 
     // Flip sin if the w component is negative to preserve hemisphere consistency
     if (quat->w < 0.0f) {
-      sinHalf = -0.0f - sinHalf;
+      sinHalf = platform::Minus(sinHalf);
     }
 
     // Normalize the axis portion

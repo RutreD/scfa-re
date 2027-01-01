@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/misc/CEconomyEvent.h"
+#include "moho/misc/EconomyMath.h"
 #include "moho/misc/EconomyRequestRelease.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "scfa/core/reflection/Reflection.h"
@@ -464,23 +465,7 @@ namespace moho
    */
   float CEconRequest::LimitingRate() const
   {
-    float limitingRate = 1.0f;
-
-    if (mRequested.energy > 0.0f) {
-      const float energyRatio = mGranted.energy / mRequested.energy;
-      if (energyRatio <= limitingRate) {
-        limitingRate = energyRatio;
-      }
-    }
-
-    if (mRequested.mass > 0.0f) {
-      const float massRatio = mGranted.mass / mRequested.mass;
-      if (massRatio <= limitingRate) {
-        limitingRate = massRatio;
-      }
-    }
-
-    return limitingRate;
+    return economy_math::LimitingRate(mRequested, mGranted);
   }
 } // namespace moho
 
@@ -772,8 +757,10 @@ moho::CEconomyEvent* moho::func_GetCEconomyEvent(
   );
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   PreregisterCEconomyEventPointerType_bf228f,
   moho::PreregisterCEconomyEventPointerType

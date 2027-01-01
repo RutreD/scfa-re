@@ -83,8 +83,10 @@ bool IWinApp::AppGetHelpText(
  */
 namespace
 {
-  /// Added in our engine implementation: `log_Background` (scfa/core/utils/BackgroundLogFile.h). With the file
-  /// opened by `/logsync`, the writes stay in the logging thread whatever this says.
+  /**
+   * Added in our engine implementation: `log_Background` (scfa/core/utils/BackgroundLogFile.h). With the file
+   * opened by `/logsync`, the writes stay in the logging thread whatever this says.
+   */
   moho::TConVar<bool> gTConVar_log_Background(
     "log_Background",
     "The /log file is written on a thread of its own (1), or in the thread that logs at every message (0, as the "
@@ -121,8 +123,7 @@ bool IWinApp::AppInitCommonServices()
       }
     }
     if (logStream != nullptr) {
-      // The program can stand at its end when it waits for this thread:
-      // https://github.com/Draiget/scfa-re/issues/913
+      // Stopped before the end by `StopBackgroundLog`.
       static scfa::StreamLogTarget sStartupLogTarget(*logStream, 3U);
     }
   }
@@ -136,11 +137,9 @@ bool IWinApp::AppInitCommonServices()
   }
   scfa::Logf("Engine replay-tested on FAF game versions: %s", scfa::diag::BuildTestedGameVersions());
 
-#if SCFA_ARCH_64BIT
   // x64 port test mode; see scfa::LogHighMemoryReservation. After the `/log`
   // target exists so the line lands in the .sclog.
   scfa::LogHighMemoryReservation();
-#endif
 
   scfa::REF_RegisterAllTypes();
   RES_EnsureResourceManager();

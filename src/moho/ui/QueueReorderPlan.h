@@ -61,7 +61,9 @@ namespace moho::queue_reorder
     }
   };
 
-  /// Whether an order can be sent again as a copy (the client keeps all of its payload).
+  /**
+   * Whether an order can be sent again as a copy (the client keeps all of its payload).
+   */
   using CanCopyFn = std::function<bool(CmdId)>;
 
   enum class EEarlierOrders : std::uint8_t
@@ -83,4 +85,15 @@ namespace moho::queue_reorder
    */
   [[nodiscard]] Plan
   PlanMoveToTarget(const std::vector<UnitQueue>& units, CmdId moved, CmdId target, const CanCopyFn& canCopy);
+
+  /**
+   * Item `from` of a factory's queue takes the place of item `to` (both from 0; an item is a run of build orders of one
+   * unit type). The very first order, the unit in production, stays where it is, so nothing goes in front of it.
+   */
+  [[nodiscard]] Plan PlanMoveBuildItem(
+    std::int32_t factoryId,
+    const std::vector<std::vector<CmdId>>& items,
+    std::size_t from,
+    std::size_t to
+  );
 } // namespace moho::queue_reorder

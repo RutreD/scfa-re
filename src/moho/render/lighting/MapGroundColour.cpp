@@ -23,7 +23,9 @@ namespace moho::lighting
       float rgb[3] = {0.0f, 0.0f, 0.0f};
     };
 
-    // The last few previews' colours (a lobby loads one per map it lists; the game's map is among the newest).
+    /**
+     * The last few previews' colours (a lobby loads one per map it lists; the game's map is among the newest).
+     */
     constexpr std::size_t kRemembered = 32;
     std::mutex gLock;
     std::vector<Remembered> gColours;

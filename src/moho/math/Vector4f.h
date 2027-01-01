@@ -14,6 +14,8 @@
 // SSE2 is the baseline of both x86 targets (/arch:SSE2 on x86). Elsewhere (ARM64) the scalar
 // kernels below run: the same IEEE multiplies and adds in the same order per lane, so the same
 // bits, which the compiler vectorizes itself.
+// GUARDED(sim-parity):
+// https://github.com/Draiget/scfa-re/blob/master/docs/platforms/math/simd.md#intrinsics-beside-the-owner
 #ifndef MOHO_USE_SSE2
 #if SCFA_ARCH_X86 || SCFA_ARCH_X64
 #define MOHO_USE_SSE2 1
@@ -93,7 +95,7 @@ namespace moho
      */
     void MemberSerialize(scfa::WriteArchive* archive) const;
 
-#if MOHO_USE_SSE2
+#if MOHO_USE_SSE2 // math/simd#intrinsics-beside-the-owner
     // Unaligned load/store keeps ABI alignment at 4 bytes.
     MOHO_FORCEINLINE __m128 load() const
     {
@@ -106,7 +108,9 @@ namespace moho
       _mm_storeu_ps(&x, v);
     }
 
-    /** Compile-time splat: Lane is template immediate -> valid for _mm_shuffle_ps. */
+    /**
+     * Compile-time splat: Lane is template immediate -> valid for _mm_shuffle_ps.
+     */
     template <int Lane>
     static MOHO_FORCEINLINE __m128 splat(
       __m128 v
@@ -116,7 +120,9 @@ namespace moho
       return _mm_shuffle_ps(v, v, _MM_SHUFFLE(Lane, Lane, Lane, Lane));
     }
 
-    /** Runtime splat wrapper: dispatches to compile-time variants (keeps imm8 constant). */
+    /**
+     * Runtime splat wrapper: dispatches to compile-time variants (keeps imm8 constant).
+     */
     static MOHO_FORCEINLINE __m128 splat_lane(
       __m128 v,
       int i

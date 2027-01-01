@@ -2,7 +2,7 @@
 
 usage: probe.py <base> [--cpu NAME] [--out curve.json]
 
-<base>.tt, <base>.lt and <base>.log are a headless run of the probe replay (mkprobe.py) with --tick-times,
+<base>.tt, <base>.lt and <base>.log are a headless run of the probe replay (`scfa_replays probe`) with --tick-times,
 --load-trace and SCFA_LUAGC_TIMING=1. The map script logs 'PROBE STEP j units=n begin=t', 'PROBE GC j tick=t' and
 'PROBE END j tick=t'. Per step the curve keeps the units (median of the trace's samples in the step), the regular
 dispatch times (beats without a collection) and the step-halves check; over all steps, every collection with its heap
@@ -22,6 +22,10 @@ STEP_RE = re.compile(r"PROBE STEP (\d+) units=(\d+) begin=(\d+)")
 END_RE = re.compile(r"PROBE END (\d+) tick=(\d+)")
 GC_RE = re.compile(r"\[LUAGC-T\] n=\d+ nblocks=(\d+) mark=([\d.]+) sweep=([\d.]+) final=([\d.]+) ")
 HALVES_LIMIT = 0.15  # 9.2: a step whose halves differ by more than this is repeated (steps of 2 ms or more)
+# Per step, the mean of the second half's regular beats over the first half's on an undisturbed PC: the workload itself
+# changes through a step, by up to 18 % after the baseline. The median of 60 runs on CI's 20 machines; the game's copy
+# is in src/headless/SimProbeMeasure.cpp. probe.py --trend prints it from runs of the current workload.
+HALVES_TREND = (1.470, 0.993, 1.176, 0.840, 1.093, 0.959)
 
 
 def read_run(base):
@@ -54,13 +58,22 @@ def read_run(base):
     return dispatch, load, gc, steps
 
 
-def halves(values):
-    """Relative difference of the two halves' means."""
+def halves(values, trend=1.0):
+    """Relative difference of the two halves' means, the second one's taken over trend first."""
     if len(values) < 4:
         return 0.0
     h = len(values) // 2
-    a, b = st.mean(values[:h]), st.mean(values[h:])
+    a, b = st.mean(values[:h]), st.mean(values[h:]) / trend
     return abs(a - b) / max(1e-9, min(a, b))
+
+
+def halves_trend(runs):
+    """HALVES_TREND from curve dicts of undisturbed runs: per step the median of second half over first half."""
+
+    def ratio(ms):
+        return st.mean(ms[len(ms) // 2 :]) / st.mean(ms[: len(ms) // 2])
+
+    return [st.median(ratio(s["regular_ms"]) for s in parts) for parts in zip(*[c["steps"] for c in runs])]
 
 
 def build_curve(dispatch, load, gc, steps, cpu=None, workers=None, trim=2):
@@ -74,17 +87,20 @@ def build_curve(dispatch, load, gc, steps, cpu=None, workers=None, trim=2):
         beats = [(beat, ms) for beat, ms, n, _ in dispatch if lo <= beat <= hi and n == 0]
         regular = [ms for _, ms in beats]
         units = [u for beat, u, _ in load if begin <= beat <= end]
-        out_steps.append({
-            "step": j,
-            "units": int(st.median(units)) if units else logged_units,
-            "logged_units": logged_units,
-            "begin": begin, "end": end,
-            "regular_ms": [round(v, 4) for v in regular],
-            "regular_beats": [b for b, _ in beats],
-            "mean_ms": st.mean(regular) if regular else None,
-            "median_ms": st.median(regular) if regular else None,
-            "halves": halves(regular),
-        })
+        out_steps.append(
+            {
+                "step": j,
+                "units": int(st.median(units)) if units else logged_units,
+                "logged_units": logged_units,
+                "begin": begin,
+                "end": end,
+                "regular_ms": [round(v, 4) for v in regular],
+                "regular_beats": [b for b, _ in beats],
+                "mean_ms": st.mean(regular) if regular else None,
+                "median_ms": st.median(regular) if regular else None,
+                "halves": halves(regular, HALVES_TREND[j] if 0 <= j < len(HALVES_TREND) else 1.0),
+            }
+        )
     collections = []
     for beat, ms, n, first in dispatch:
         if n <= 0:
@@ -175,6 +191,7 @@ def main():
     p.add_argument("--cpu")
     p.add_argument("--workers", type=int)
     p.add_argument("--out")
+    p.add_argument("--trend", action="store_true", help="print HALVES_TREND from the runs given")
     p.add_argument("--reference", help="a curve of the same probe on another run, for the interference check")
     args = p.parse_args()
     curves = []
@@ -184,6 +201,8 @@ def main():
             print("probe.py: no PROBE STEP lines in %s.log" % base, file=sys.stderr)
             return 1
         curves.append(build_curve(dispatch, load, gc, steps, args.cpu, args.workers))
+    if args.trend:
+        print("HALVES_TREND = (%s)" % ", ".join("%.3f" % v for v in halves_trend(curves)))
     if args.reference:
         with open(args.reference) as f:
             reference = json.load(f)
@@ -199,7 +218,7 @@ def main():
     if args.reference:
         print("steps whose ratio to the reference differs between halves by more than 15 %%: %s" % curve["repeat"])
     elif curve["repeat"]:
-        print("steps whose halves differ by more than 15 %% (no reference): %s" % curve["repeat"])
+        print("steps whose halves differ by more than 15 %% beyond the workload's own change: %s" % curve["repeat"])
     if args.out:
         with open(args.out, "w") as f:
             json.dump(curve, f)

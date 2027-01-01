@@ -14,9 +14,9 @@ val scfaAbi: String = providers.gradleProperty("scfaAbi").get()
 val scfaBuildDir: File = repoRoot.resolve(providers.gradleProperty("scfaBuildDir").get())
 
 // The RELEASE of a row of cmake/settings/tools.cmake, which has every version of the project.
-fun releaseOf(tool: String): String =
+fun releaseOf(tool: String, kind: String = "scfa_tool"): String =
     repoRoot.resolve("cmake/settings/tools.cmake").useLines { lines ->
-        lines.firstOrNull { it.startsWith("scfa_tool($tool RELEASE ") }?.substringAfter(" RELEASE ")?.trim()
+        lines.firstOrNull { it.startsWith("$kind($tool RELEASE ") }?.substringAfter(" RELEASE ")?.trim()
     } ?: throw GradleException("cmake/settings/tools.cmake has no row $tool")
 
 fun git(vararg args: String): String =
@@ -25,19 +25,28 @@ fun git(vararg args: String): String =
         workingDir = repoRoot
     }.standardOutput.asText.get().trim()
 
-// The NDK that the engine was built with: AGP strips the libraries with its llvm-strip, and the app takes its libc++.
-val engineNdk: File = File(
+// A value of the engine's build.
+fun engineCache(name: String): String =
     scfaBuildDir.resolve("CMakeCache.txt").takeIf { it.isFile }
-        ?.useLines { lines -> lines.firstOrNull { it.startsWith("SCFA_ANDROID_NDK:") } }?.substringAfter("=")
-        ?: throw GradleException("$scfaBuildDir names no NDK: build the engine first (scfa package)")
-)
+        ?.useLines { lines -> lines.firstOrNull { it.startsWith("$name:") } }?.substringAfter("=")
+        ?: throw GradleException("$scfaBuildDir names no $name: build the engine first (scfa package)")
+
+// The NDK that the engine was built with: AGP strips the libraries with its llvm-strip, and the app takes its libc++.
+val engineNdk: File = File(engineCache("SCFA_ANDROID_NDK"))
 val engineNdkRevision: String = engineNdk.resolve("source.properties").useLines { lines ->
     lines.first { it.startsWith("Pkg.Revision") }.substringAfter("=").trim()
 }
 
+// 37.2 is the second minor release of Android 17. An app targets the whole number alone.
+val androidSdk: List<Int> = releaseOf("ANDROID sdk").split(".").map { it.toInt() }
+
 android {
     namespace = "dev.draiget.scfare"
-    compileSdk = releaseOf("ANDROID sdk").toInt()
+    compileSdk {
+        version = release(androidSdk[0]) {
+            minorApiLevel = androidSdk.getOrNull(1) ?: 0
+        }
+    }
     ndkVersion = engineNdkRevision
     ndkPath = engineNdk.path
 
@@ -50,7 +59,7 @@ android {
             providers.gradleProperty("scfaAppLabel").orNull?.takeIf { it.isNotEmpty() } ?: "@string/app_name"
         // The libraries are built for an older API level (ANDROID oldest-bionic), which runs there.
         minSdk = releaseOf("ANDROID oldest-android").toInt()
-        targetSdk = releaseOf("ANDROID sdk").toInt()
+        targetSdk = androidSdk[0]
         // Grows with every commit of a branch, so a newer build installs over an older one.
         versionCode = git("rev-list", "--count", "HEAD").toInt()
         // The release's tag (-PscfaVersion=<tag>), else the commit.
@@ -87,8 +96,9 @@ android {
         targetCompatibility = JavaVersion.toVersion(releaseOf("ALL java"))
     }
 
-    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("scfaNative"))
-    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("scfaAssets"))
+    // Files, as the plugin takes no provider here. preBuild waits for the tasks below that fill them.
+    sourceSets["main"].jniLibs.srcDir(layout.buildDirectory.dir("scfaNative").get().asFile)
+    sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("scfaAssets").get().asFile)
     // SDLActivity checks at its start that its Java half is the native half's release.
     sourceSets["main"].java.srcDir(repoRoot.resolve("dependencies/SDL3/android-project/app/src/main/java"))
     // The map generator starts the JVM launcher installed by Android, from nativeLibraryDir.
@@ -99,21 +109,23 @@ android {
 val mapJava = layout.buildDirectory.dir("mapJava/$scfaAbi")
 val ndk = androidComponents.sdkComponents.ndkDirectory
 val prepareMapJava by tasks.registering(Exec::class) {
-    val script = rootDir.resolve("map_java.py")
+    val script = repoRoot.resolve("cmake/ScfaMapJava.cmake")
     inputs.file(script)
     inputs.file(repoRoot.resolve("cmake/settings/tools.cmake")) // names the archives
     inputs.property("abi", scfaAbi)
     inputs.property("ndk", engineNdkRevision)
     outputs.dir(mapJava)
-    commandLine(if (File.separator == "\\") "python" else "python3", script, scfaAbi, mapJava.get().asFile)
+    commandLine(engineCache("CMAKE_COMMAND"), "-DABI=$scfaAbi", "-DFOLDER=${mapJava.get().asFile.invariantSeparatorsPath}",
+        "-P", script)
 }
 
 dependencies {
+    implementation("com.google.zxing:core:${releaseOf("zxing", "scfa_library")}")
     testImplementation("junit:junit:4.13.2")
 }
 
 val scfaNativeFiles = listOf("libscfa_client.so", "libdxcompiler.so", "libscfa_import.so")
-val scfaEngineFiles = listOf("scfa", "scfa-lua.nx2")
+val scfaEngineFiles = listOf("scfa", "scfa-lua.nx2", "scfa-ui.nx2")
 
 fun requireBuilt(files: List<String>) {
     for (name in files) {
@@ -148,10 +160,15 @@ val stageScfaAssets by tasks.registering(Sync::class) {
     into(layout.buildDirectory.dir("scfaAssets/engine"))
     from(scfaBuildDir.resolve("scfa")) { into("scfa") }
     from(scfaBuildDir.resolve("scfa-lua.nx2"))
-    // The remastered interface's textures and the launcher's Exo 2 faces (cmake/ScfaUiTextures.cmake), which the app
-    // draws its interface with; the engine's build makes the archive when it can, and without it the app still runs.
-    from(scfaBuildDir) { include("scfa-ui.nx2") }
+    from(scfaBuildDir.resolve("scfa-ui.nx2")) // the interface's typeface and logo (cmake/ScfaUiArchive.cmake)
     doFirst { requireBuilt(scfaEngineFiles) }
+}
+
+val stageScfaLicences by tasks.registering(Sync::class) {
+    description = "Copies the licences of the engine and its libraries (cmake/ScfaLicences.cmake) into the app's assets."
+    into(layout.buildDirectory.dir("scfaAssets/licenses"))
+    from(scfaBuildDir.resolve("licenses"))
+    doFirst { requireBuilt(listOf("licenses")) }
 }
 
 val stageMapJava by tasks.registering(Sync::class) {
@@ -162,5 +179,5 @@ val stageMapJava by tasks.registering(Sync::class) {
 }
 
 tasks.named("preBuild") {
-    dependsOn(stageScfaNative, stageScfaAssets, stageMapJava)
+    dependsOn(stageScfaNative, stageScfaAssets, stageScfaLicences, stageMapJava)
 }

@@ -24,8 +24,10 @@ namespace platform
 #endif
   static_assert(sizeof(InterlockedLong) == 4, "the interlocked intrinsics operate on 32-bit values");
 
-  // Atomic operations on a 32-bit field that isn't a std::atomic, because a layout or lock-free
-  // counter fixes its type. All sequentially consistent, as the intrinsics' full barriers.
+  /**
+   * Atomic operations on a 32-bit field that isn't a std::atomic, because a layout or lock-free
+   * counter fixes its type. All sequentially consistent, as the intrinsics' full barriers.
+   */
   [[nodiscard]] inline std::atomic_ref<std::int32_t> AtomicField(
     volatile std::int32_t* const slot
   ) noexcept
@@ -40,7 +42,9 @@ namespace platform
     return AtomicField(slot).load();
   }
 
-  // Each of these returns the value before the operation.
+  /**
+   * Each of these returns the value before the operation.
+   */
   inline std::int32_t AtomicExchange(
     volatile std::int32_t* const slot,
     const std::int32_t value
@@ -68,7 +72,9 @@ namespace platform
     return previous;
   }
 
-  // Adds to a float stored as its bits. The sum's operand order matters for NaNs: current + delta.
+  /**
+   * Adds to a float stored as its bits. The sum's operand order matters for NaNs: current + delta.
+   */
   inline std::int32_t AtomicAddFloat(
     volatile std::int32_t* const slot,
     const float delta

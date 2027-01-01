@@ -35,7 +35,9 @@ namespace moho
     static_assert(sizeof(RangeConstants) == 144, "RangeConstants");
     static_assert(sizeof(SRangeExtractionPayload) == 16, "payloads are uploaded as RangePayload");
 
-    /** Floats per ring-template vertex: position, then the inner/outer radius coefficients. */
+    /**
+     * Floats per ring-template vertex: position, then the inner/outer radius coefficients.
+     */
     constexpr std::uint32_t kCylinderVertexFloats = 5U;
   } // namespace
 

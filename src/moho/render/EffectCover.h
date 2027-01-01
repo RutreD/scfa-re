@@ -11,27 +11,43 @@
 
 namespace moho::effectcover
 {
-  /** Whether the effect files get the patches at all (off with SCFA_NO_RENDER_ADDITIONS=1). */
+  /**
+   * Whether the effect files get the patches at all (off with SCFA_NO_RENDER_ADDITIONS=1).
+   */
   [[nodiscard]] bool Wanted() noexcept;
 
-  /** Set when particle.fx is built: whether the build has the `_HDR` techniques. */
+  /**
+   * Set when particle.fx is built: whether the build has the `_HDR` techniques.
+   */
   void SetTwinsBuilt(bool built) noexcept;
 
-  /** Binds this world view's strengths; `hdrView` when it draws into the floating-point frame with a tone curve. */
+  /**
+   * Binds this world view's strengths; `hdrView` when it draws into the floating-point frame with a tone curve.
+   */
   void BindView(bool hdrView);
 
-  /** Whether an effect of this blend mode takes its technique's `_HDR` twin now. */
+  /**
+   * Whether an effect of this blend mode takes its technique's `_HDR` twin now.
+   */
   [[nodiscard]] bool UsesTwin(std::int32_t blendMode) noexcept;
 
-  /** How much of the picture behind it a bright effect covers in this view, 0 to 1: 0 outside an HDR view. */
+  /**
+   * How much of the picture behind it a bright effect covers in this view, 0 to 1: 0 outside an HDR view.
+   */
   [[nodiscard]] float Cover() noexcept;
 
-  /** `ren_HdrBloomRoom`: the most of the room left up to white that a bloom fills, 0 to 1; 0 adds it as it is. */
+  /**
+   * `ren_HdrBloomRoom`: the most of the room left up to white that a bloom fills, 0 to 1; 0 adds it as it is.
+   */
   [[nodiscard]] float BloomRoom() noexcept;
 
-  /** Set when frame.fx is built: whether the build has TScfaFrameAddRoom. */
+  /**
+   * Set when frame.fx is built: whether the build has TScfaFrameAddRoom.
+   */
   void SetBloomRoomBuilt(bool built) noexcept;
 
-  /** Binds the limit for TScfaFrameAddRoom; false when the bloom is to be added with TFrameAdd. */
+  /**
+   * Binds the limit for TScfaFrameAddRoom; false when the bloom is to be added with TFrameAdd.
+   */
   [[nodiscard]] bool BindBloomRoom(float room);
 } // namespace moho::effectcover

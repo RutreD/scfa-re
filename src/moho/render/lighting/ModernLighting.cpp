@@ -21,6 +21,7 @@
 #include "moho/render/d3d/ShaderVar.h"
 #include "moho/render/environment/Environment.h"
 #include "moho/misc/FileWaitHandleSet.h"
+#include "moho/misc/StartupHelpers.h"
 #include "moho/render/lighting/MapGroundColour.h"
 #include "moho/render/lighting/ModernLightingPatch.h"
 #include "moho/render/lighting/SkyIrradiance.h"
@@ -43,6 +44,10 @@ namespace moho::lighting
   static float ren_ModernSkyMip = 7.0f;
   static float ren_ModernGroundSky = 1.0f;
   static float ren_ModernGroundBounce = 1.0f;
+  static float ren_ModernGroundCreases = 1.0f;
+  static int ren_ModernProps = 1;
+  static float ren_ModernLeaves = 2.0f;
+  static float ren_ModernRocks = 0.045f;
 
   static TConVar<int> gTConVar_ren_ModernLighting(
     "ren_ModernLighting",
@@ -51,6 +56,24 @@ namespace moho::lighting
     "and "
     "terrain.fx are built again when it changes. See docs/graphics/MODERN_LIGHTING.md",
     &ren_ModernLighting
+  );
+  static TConVar<int> gTConVar_ren_ModernProps(
+    "ren_ModernProps",
+    "Modern lighting (ren_ModernLighting) of trees, rocks and what else a map places: 1 (the default) as units and "
+    "ground, with the sun coming through leaves; 0 FAF's lighting, whose shaded trees are near black.",
+    &ren_ModernProps
+  );
+  static TConVar<float> gTConVar_ren_ModernLeaves(
+    "ren_ModernLeaves",
+    "Modern lighting: how much brighter upright needles and leaves are than their texture, which was painted for the "
+    "old light; what faces the sky stays as it is (2).",
+    &ren_ModernLeaves
+  );
+  static TConVar<float> gTConVar_ren_ModernRocks(
+    "ren_ModernRocks",
+    "Modern lighting: the share of light a rock or other solid prop gives back at the least (0.045, dark stone); some "
+    "are painted near black. 0 keeps their texture's brightness.",
+    &ren_ModernRocks
   );
   static TConVar<float> gTConVar_ren_ModernSun(
     "ren_ModernSun",
@@ -95,6 +118,12 @@ namespace moho::lighting
     "the map's preview (and white while snow lies) (1; 0 leaves them the environment cube's floor).",
     &ren_ModernGroundBounce
   );
+  static TConVar<float> gTConVar_ren_ModernGroundCreases(
+    "ren_ModernGroundCreases",
+    "Modern lighting: how much the cracks and hollows of the ground's texture darken and its ridges brighten (1; 0 "
+    "lights them like level ground).",
+    &ren_ModernGroundCreases
+  );
   static TConVar<float> gTConVar_ren_ModernSkyMip(
     "ren_ModernSkyMip",
     "Modern lighting: the environment cube's level that lights units from all sides (7; the rough mirror goes up to "
@@ -114,13 +143,17 @@ namespace moho::lighting
     Built gMesh;
     Built gTerrain;
 
-    // The parameters of one effect. Never destroyed: the effect unlinks its shader-vars when it goes, which may be
-    // after static destruction would have run.
+    /**
+     * The parameters of one effect. Never destroyed: the effect unlinks its shader-vars when it goes, which may be
+     * after static destruction would have run.
+     */
     struct EffectVars
     {
       ShaderVar light{};
       ShaderVar light2{};
       ShaderVar sky{};
+      ShaderVar sunLinear{};
+      ShaderVar fillLinear{};
 
       explicit EffectVars(
         const char* effectFile
@@ -129,6 +162,8 @@ namespace moho::lighting
         RegisterShaderVar(kLightParameter, &light, effectFile);
         RegisterShaderVar(kLightParameter2, &light2, effectFile);
         RegisterShaderVar(kSkyParameter, &sky, effectFile);
+        RegisterShaderVar(kSunLinearParameter, &sunLinear, effectFile);
+        RegisterShaderVar(kFillLinearParameter, &fillLinear, effectFile);
       }
     };
 
@@ -137,9 +172,18 @@ namespace moho::lighting
       EffectVars mesh{"mesh"};
       EffectVars terrain{"terrain"};
       ShaderVar ground{};
+      ShaderVar props{};
+      bool propsCarrySnow = false;
+      ShaderVar propSun{};
+      ShaderVar propUp{};
+      ShaderVar propDown{};
 
       State()
       {
+        RegisterShaderVar(kPropParameter, &props, "mesh");
+        RegisterShaderVar(kPropSunParameter, &propSun, "mesh");
+        RegisterShaderVar(kPropUpParameter, &propUp, "mesh");
+        RegisterShaderVar(kPropDownParameter, &propDown, "mesh");
         RegisterShaderVar(kGroundParameter, &ground, "mesh");
       }
     };
@@ -150,8 +194,10 @@ namespace moho::lighting
       return *state;
     }
 
-    // The sky's light on level ground from the map's default environment cube, read once per cube (the file the
-    // terrain's "<default>" environment names): the ground's effect has no cube of its own.
+    /**
+     * The sky's light on level ground from the map's default environment cube, read once per cube (the file the
+     * terrain's "<default>" environment names): the ground's effect has no cube of its own.
+     */
     struct SkyCache
     {
       std::string path;
@@ -262,6 +308,51 @@ namespace moho::lighting
       );
       return rebuilt;
     }
+
+    /**
+     * The light on trees and rocks (ScfaModernProp), worked out once a frame: the shader lights a forest many layers
+     * deep.
+     */
+    void BindPropLight(
+      State& state,
+      const float (&light)[4],
+      const float (&light2)[4],
+      const float (&sky)[4],
+      const float (&ground)[4]
+    )
+    {
+      IWldTerrainRes* const terrain = REN_GetTerrainRes();
+      const bool lit = ren_ModernProps != 0 && terrain != nullptr;
+      const float on[4] = {lit ? 1.0f : 0.0f, Weather::Get().SnowCover(), 0.0f, 0.0f};
+      SetVec(state.props, on);
+      state.propsCarrySnow = lit && state.props.Exists() && graphics_Fidelity > 0; // the low shaders draw no snow
+      if (terrain == nullptr) {
+        return;
+      }
+      const auto rgb = [](const moho::math::Vector3f& colour) {
+        return std::array<float, 3>{colour.X(), colour.Y(), colour.Z()};
+      };
+      const std::array<float, 3> sunColour = rgb(terrain->GetSunColor());
+      const std::array<float, 3> ambient = rgb(terrain->GetSunAmbience());
+      const std::array<float, 3> fill = rgb(terrain->GetShadowFillColor());
+      const float strength = terrain->GetLightingMultiplier();
+      const auto linear = [](const float colour) {
+        return std::pow(std::max(colour, 0.0f), 2.2f);
+      };
+      const float rock = std::clamp(ren_ModernRocks, 0.0f, 0.5f);
+      float sun[4] = {0.0f, 0.0f, 0.0f, std::pow(std::clamp(ren_ModernLeaves, 0.1f, 8.0f), 1.0f / 2.2f)};
+      float up[4] = {0.0f, 0.0f, 0.0f, 0.35f};
+      float down[4] = {0.0f, 0.0f, 0.0f, rock * rock};
+      for (int k = 0; k < 3; ++k) {
+        const float own = linear(fill[k]) * light2[0] + linear(ambient[k]) * strength * light2[1];
+        sun[k] = linear(sunColour[k]) * strength * light[0] * light[2];
+        up[k] = (sky[k] + own) * light[1] * light[2];
+        down[k] = (std::lerp(0.6f * sky[k], ground[k], ground[3]) + 0.5f * own) * light[1] * light[2];
+      }
+      SetVec(state.propSun, sun);
+      SetVec(state.propUp, up);
+      SetVec(state.propDown, down);
+    }
   } // namespace
 
   bool ModernLightingWanted()
@@ -285,6 +376,11 @@ namespace moho::lighting
   )
   {
     (std::strcmp(effect, "terrain") == 0 ? gTerrain : gMesh).patched = patched;
+  }
+
+  bool ModernGroundLit()
+  {
+    return ModernLightingWanted() && gTerrain.patched;
   }
 
   bool ApplyModernLightingLive()
@@ -339,6 +435,16 @@ namespace moho::lighting
     const float bounce = std::clamp(ren_ModernGroundBounce, 0.0f, 4.0f);
     GroundBounceLight(groundRgb, groundKnown, Weather::Get().SnowCover(), light[2], bounce, ground);
     SetVec(state.ground, ground);
+    BindPropLight(state, light, light2, sky, ground);
+    if (IWldTerrainRes* const terrain = REN_GetTerrainRes(); terrain != nullptr) {
+      BindModernMapLight(
+        "terrain",
+        terrain->GetSunColor(),
+        terrain->GetSunAmbience(),
+        terrain->GetShadowFillColor(),
+        terrain->GetLightingMultiplier()
+      );
+    }
     static float logged[3] = {-1.0f, -1.0f, -1.0f};
     if (groundKnown && (groundRgb[0] != logged[0] || groundRgb[1] != logged[1] || groundRgb[2] != logged[2])) {
       std::copy(groundRgb, groundRgb + 3, logged);
@@ -348,12 +454,47 @@ namespace moho::lighting
     }
   }
 
+  bool PropsCarrySnow()
+  {
+    return ModernLightingWanted() && GetState().propsCarrySnow;
+  }
+
+  void BindModernMapLight(
+    const char* const effect,
+    const moho::math::Vector3f& sun,
+    const moho::math::Vector3f& ambience,
+    const moho::math::Vector3f& fill,
+    const float multiplier
+  )
+  {
+    if (!ModernLightingWanted()) {
+      return;
+    }
+    const auto linear = [](const float colour) {
+      return std::pow(std::max(colour, 0.0f), 2.2f);
+    };
+    const float suns[3] = {sun.X(), sun.Y(), sun.Z()};
+    const float ambients[3] = {ambience.X(), ambience.Y(), ambience.Z()};
+    const float fills[3] = {fill.X(), fill.Y(), fill.Z()};
+    float sunLinear[4] = {};
+    float fillLinear[4] = {};
+    for (std::size_t c = 0U; c < 3U; ++c) {
+      sunLinear[c] = linear(suns[c]) * multiplier * std::clamp(ren_ModernSun, 0.0f, 8.0f);
+      fillLinear[c] = linear(fills[c]) * std::clamp(ren_ModernFill, 0.0f, 4.0f) +
+        linear(ambients[c]) * multiplier * std::clamp(ren_ModernAmbient, 0.0f, 4.0f);
+    }
+    EffectVars& vars = std::strcmp(effect, "terrain") == 0 ? GetState().terrain : GetState().mesh;
+    fillLinear[3] = std::clamp(ren_ModernGroundCreases, 0.0f, 1.4f);
+    SetVec(vars.sunLinear, sunLinear);
+    SetVec(vars.fillLinear, fillLinear);
+  }
+
   bool ModernGroundShadowFactor(
     const IWldTerrainRes& terrain,
     std::array<float, 3>& left
   )
   {
-    if (!ModernLightingWanted() || !gTerrain.patched) {
+    if (!ModernGroundLit()) {
       return false;
     }
     // As ScfaModernGround and ScfaGroundSky (ModernLightingPatch.cpp) light ground that faces up, with nothing over it.

@@ -105,24 +105,73 @@ function Get-RunName([string]$a, [hashtable]$t) {
   return $t.Exe
 }
 
-# cmake and ninja from PATH, else the copies Visual Studio 2022 ships with its CMake support.
-function Find-CMake {
-    $onPath = Get-Command cmake -ErrorAction SilentlyContinue
-    if ($onPath) { return $onPath.Source }
+# The build tools that cmake/settings/tools.cmake names, for this process: `scfa fetch` brings what this PC lacks or has
+# too old, and prints the folders that go before PATH. A tool of yours that is new enough stays in use.
+function Add-BuildToolPath {
+    $ErrorActionPreference = 'Continue' # as in Invoke-CMake
+    $script:toolFolders = @(& (Join-Path $repo 'scfa.cmd') fetch | ForEach-Object {
+            $folder = $_ -match '^[A-Za-z]:[\\/]' -and (Test-Path -LiteralPath $_ -PathType Container)
+            if ($folder) { $_ -replace '/', '\' } else { Write-Host $_ }
+        })
+    if ($LASTEXITCODE -ne 0) { throw "scfa fetch, which brings the build tools, failed (exit $LASTEXITCODE)." }
+    $env:PATH = ($script:toolFolders + $env:PATH) -join ';'
+    Add-VisualStudioToolPath
+    $clang = Get-FetchedTool 'clang-cl.exe'
+    if ($clang) { $env:LLVM_ROOT = Split-Path (Split-Path $clang) }
+    $script:cmake = (Get-Command cmake -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+}
+
+# Visual Studio's own CMake and Ninja are on no PATH. scfa.cmd uses them where PATH has none, or a CMake that is too
+# old, and `scfa fetch` names no folder for a tool that is new enough, so this looks where scfa.cmd does.
+function Add-VisualStudioToolPath {
+    $ErrorActionPreference = 'Continue' # as in Invoke-CMake
+    $cmakeIsGood = $false
+    if (Get-Command cmake -CommandType Application -ErrorAction SilentlyContinue) {
+        & cmake -P (Join-Path $repo 'cmake\launch\scfa.cmake') -- help *> $null
+        $cmakeIsGood = $LASTEXITCODE -eq 0
+    }
+    $hasNinja = [bool](Get-Command -CommandType Application -Name ninja -ErrorAction SilentlyContinue)
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    if (Test-Path $vswhere) {
-        $vs = & $vswhere -latest -products '*' -property installationPath
-        $bundled = Join-Path $vs 'Common7\IDE\CommonExtensions\Microsoft\CMake'
-        $exe = Join-Path $bundled 'CMake\bin\cmake.exe'
-        if ($vs -and (Test-Path $exe)) {
-            if (-not (Get-Command ninja -ErrorAction SilentlyContinue)) {
-                $env:PATH = "$(Join-Path $bundled 'Ninja');$env:PATH"
-            }
-            return $exe
+    if (($cmakeIsGood -and $hasNinja) -or -not (Test-Path -LiteralPath $vswhere)) { return }
+    $visual = & $vswhere -latest -products * -property installationPath | Select-Object -First 1
+    if (-not $visual) { return }
+    $tools = Join-Path $visual 'Common7\IDE\CommonExtensions\Microsoft\CMake'
+    if (-not $hasNinja) { $env:PATH = "$tools\Ninja;$env:PATH" }
+    if (-not $cmakeIsGood) { $env:PATH = "$tools\CMake\bin;$env:PATH" }
+}
+
+# The path of a tool that `scfa fetch` has brought; nothing for one of this PC.
+function Get-FetchedTool([string]$exe) {
+    $script:toolFolders | ForEach-Object { Join-Path $_ $exe } | Where-Object { Test-Path -LiteralPath $_ } |
+        Select-Object -First 1
+}
+
+# Whether the build folder is set up with a tool that is gone or was replaced since: it would go on with that one.
+function Test-OldToolset([string]$cache) {
+    $clang = Get-FetchedTool 'clang-cl.exe'
+    $now = @{
+        CMAKE_COMMAND      = Get-FetchedTool 'cmake.exe'
+        CMAKE_MAKE_PROGRAM = Get-FetchedTool 'ninja.exe'
+        SCFA_LLVM_ROOT     = if ($clang) { Split-Path (Split-Path $clang) }
+    }
+    foreach ($name in $now.Keys) {
+        $line = Select-String -LiteralPath $cache -Pattern "^${name}:[A-Z]+=(.+)$" | Select-Object -First 1
+        if (-not $line) { continue }
+        $had = $line.Matches[0].Groups[1].Value -replace '/', '\'
+        if (-not (Test-Path -LiteralPath $had) -or ($now[$name] -and $now[$name] -ne $had)) {
+            Write-Host "   this build folder was set up with $had, so it is set up anew" -ForegroundColor Yellow
+            return $true
         }
     }
-    throw "cmake not found: put CMake and Ninja on PATH (from their FLOOR in cmake/settings/tools.cmake on), " +
-    "or install Visual Studio 2022 with 'C++ CMake tools for Windows'."
+    return $false
+}
+
+# Whether the last setup of the build folder stopped before Ninja's files were written. CMake keeps its cache then, so
+# the folder looks ready, and Ninja stops at a build.ninja of an earlier setup or at none.
+function Test-UnfinishedSetup([string]$cache) {
+    if (Test-Path -LiteralPath (Join-Path (Split-Path $cache) 'CMakeFiles\rules.ninja')) { return $false }
+    Write-Host '   the last setup of this build folder did not finish, so it is set up anew' -ForegroundColor Yellow
+    return $true
 }
 
 function Invoke-CMake([string[]]$cmakeArgs) {
@@ -134,28 +183,30 @@ function Invoke-CMake([string[]]$cmakeArgs) {
 }
 
 function Invoke-Build([hashtable]$t) {
-  if (-not $script:cmake) { $script:cmake = Find-CMake }
-  Push-Location $repo
-  try {
-    $cache = Join-Path $repo "build\$($t.Preset)\CMakeCache.txt"
-    Write-Host "== Configuring $($t.Preset)" -ForegroundColor Cyan
-    # Test builds take the launcher link (/gpgnet) from the command line for the multiplayer test rigs; the exe
-    # players get never does (CMakeLists.txt, SCFA_EXTERNAL_LAUNCH_LINK). One source file sees it.
-    $link = if (Test-IsTestBuild) { 'ON' } else { 'OFF' }
-    $linkArg = "-DSCFA_EXTERNAL_LAUNCH_LINK=$link"
-    # Server mode is on by default since 2026-11-28, but a build folder configured before then keeps the old
-    # default (off) in its cache and builds a game our servers refuse. Such a folder is configured again with it
-    # on; only the *-noserver presets build without it. The old name goes too, or ScfaLegacyNames.cmake would
-    # carry its OFF over the new value.
-    $serverArgs = @()
-    if ($t.Preset -notlike '*noserver*' -and (Test-Path $cache) -and
-        (Select-String -Path $cache -Quiet -Pattern '^(SCFA|FAF)_SERVER_MODE:BOOL=OFF$')) {
-      Write-Host "   server mode was off in this build folder (the default before 2026-11-28): turning it on" -ForegroundColor Yellow
-      $serverArgs = @('-UFAF_SERVER_MODE', '-DSCFA_SERVER_MODE=ON')
-    }
-    if ($Rebuild) { Invoke-CMake @('--preset', $t.Preset, '--fresh', $linkArg) }
-    elseif (-not (Test-Path $cache)) { Invoke-CMake @('--preset', $t.Preset, $linkArg) }
-    elseif ($serverArgs.Count -gt 0 -or
+    if (-not $script:cmake) { Add-BuildToolPath }
+    Push-Location $repo
+    try {
+        $cache = Join-Path $repo "build\$($t.Preset)\CMakeCache.txt"
+        Write-Host "== Configuring $($t.Preset)" -ForegroundColor Cyan
+        # Test builds take the launcher link (/gpgnet) from the command line for the multiplayer test rigs; the exe
+        # players get never does (CMakeLists.txt, SCFA_EXTERNAL_LAUNCH_LINK). One source file sees it.
+        $link = if (Test-IsTestBuild) { 'ON' } else { 'OFF' }
+        $linkArg = "-DSCFA_EXTERNAL_LAUNCH_LINK=$link"
+        # Server mode is on by default since 2026-11-28, but a build folder configured before then keeps the old
+        # default (off) in its cache and builds a game our servers refuse. Such a folder is configured again with it
+        # on; only the *-noserver presets build without it. The old name goes too, or ScfaLegacyNames.cmake would
+        # carry its OFF over the new value.
+        $serverArgs = @()
+        if ($t.Preset -notlike '*noserver*' -and (Test-Path $cache) -and
+            (Select-String -Path $cache -Quiet -Pattern '^(SCFA|FAF)_SERVER_MODE:BOOL=OFF$')) {
+            Write-Host ('   server mode was off in this build folder (the default before 2026-11-28): ' +
+                'turning it on') -ForegroundColor Yellow
+            $serverArgs = @('-UFAF_SERVER_MODE', '-DSCFA_SERVER_MODE=ON')
+        }
+        if ($Rebuild -or ((Test-Path $cache) -and ((Test-UnfinishedSetup $cache) -or (Test-OldToolset $cache)))) {
+            Invoke-CMake @('--preset', $t.Preset, '--fresh', $linkArg)
+        } elseif (-not (Test-Path $cache)) { Invoke-CMake @('--preset', $t.Preset, $linkArg) }
+        elseif ($serverArgs.Count -gt 0 -or
             -not (Select-String -Path $cache -SimpleMatch -Quiet "SCFA_EXTERNAL_LAUNCH_LINK:BOOL=$link")) {
       Invoke-CMake (@('--preset', $t.Preset, $linkArg) + $serverArgs)
     }
@@ -253,7 +304,7 @@ function Copy-Build([hashtable]$t, [string]$destDir, [string]$exeName) {
         try { Copy-Item $luaArchive $destDir -Force -ErrorAction Stop }
         catch { Write-Warning "$(Join-Path $destDir 'scfa-lua.nx2') not replaced (in use by a running game)." }
     }
-    # scfa-ui.nx2: the engine's interface textures, when the build made them (cmake/ScfaUiTextures.cmake).
+    # scfa-ui.nx2: the typeface and the logo of the engine's interface (cmake/ScfaUiArchive.cmake).
     $uiArchive = Join-Path $src 'scfa-ui.nx2'
     if (Test-Path $uiArchive) {
         try { Copy-Item $uiArchive $destDir -Force -ErrorAction Stop }

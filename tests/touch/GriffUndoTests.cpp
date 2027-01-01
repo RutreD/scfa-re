@@ -29,11 +29,15 @@ namespace
   using moho::griff::undo::Way;
   using moho::griff::undo::WayOf;
 
-  /// The sim's own commands, as the attack-move's AggressiveMove and a factory's first rally point.
+  /**
+   * The sim's own commands, as the attack-move's AggressiveMove and a factory's first rally point.
+   */
   constexpr int kSimId = static_cast<int>(0x80000012u);
   constexpr int kSimOther = static_cast<int>(0x80000061u);
-  /// What FAF's sim callbacks make of an engineer's order: the BuildMobile of a wreck's Rebuild, the storages of an
-  /// extractor's rings.
+  /**
+   * What FAF's sim callbacks make of an engineer's order: the BuildMobile of a wreck's Rebuild, the storages of an
+   * extractor's rings.
+   */
   constexpr int kRebuild = static_cast<int>(0x80000041u);
   constexpr int kRing = static_cast<int>(0x80000031u);
   constexpr int kRingOther = static_cast<int>(0x80000032u);
@@ -80,7 +84,9 @@ namespace
     return entry;
   }
 
-  /// FAF's attack-move button's script at a place.
+  /**
+   * FAF's attack-move button's script at a place.
+   */
   Entry AttackMoveScript(
     const int id,
     const float x,
@@ -90,7 +96,9 @@ namespace
     return Task(Order(id, "Script", x, z), "AttackMove");
   }
 
-  /// An order of the queue as the gesture began that the sim had not taken then, and what the game read of it after.
+  /**
+   * An order of the queue as the gesture began that the sim had not taken then, and what the game read of it after.
+   */
   Entry NotTaken(
     Entry entry,
     const Pending pending
@@ -100,8 +108,10 @@ namespace
     return entry;
   }
 
-  /// A unit's queue as the game gives it where it read no view of the sim's as the replacement landed: `taken` is
-  /// `before`.
+  /**
+   * A unit's queue as the game gives it where it read no view of the sim's as the replacement landed: `taken` is
+   * `before`.
+   */
   Unit Of(
     const int id,
     const bool replaced,
@@ -118,7 +128,9 @@ namespace
     return unit;
   }
 
-  /// What the sim held of the queue when the gesture's replacement landed.
+  /**
+   * What the sim held of the queue when the gesture's replacement landed.
+   */
   Unit Taken(
     Unit unit,
     std::vector<Entry> taken
@@ -145,7 +157,9 @@ namespace
     return unit;
   }
 
-  /// The commands the gesture's orders put into the queue.
+  /**
+   * The commands the gesture's orders put into the queue.
+   */
   Unit Given(
     Unit unit,
     std::vector<Entry> given
@@ -155,7 +169,9 @@ namespace
     return unit;
   }
 
-  /// `taken` is a read the sim may have ticked after before the replacement's beat.
+  /**
+   * `taken` is a read the sim may have ticked after before the replacement's beat.
+   */
   Unit ReadTicksAgo(
     Unit unit
   )
@@ -164,7 +180,9 @@ namespace
     return unit;
   }
 
-  /// Whether one of the plan's clicks gives this way at this place.
+  /**
+   * Whether one of the plan's clicks gives this way at this place.
+   */
   bool ClickAt(
     const Plan& plan,
     const Way way,
@@ -182,7 +200,9 @@ namespace
     return false;
   }
 
-  /// The plan's only group's clicks, or none.
+  /**
+   * The plan's only group's clicks, or none.
+   */
   std::vector<Click> Clicks(
     const Plan& plan
   )
@@ -190,7 +210,9 @@ namespace
     return plan.groups.size() == 1 ? plan.groups[0].clicks : std::vector<Click>{};
   }
 
-  /// The commands the plan takes out, in its order.
+  /**
+   * The commands the plan takes out, in its order.
+   */
   std::vector<int> Removed(
     const Plan& plan
   )
@@ -281,10 +303,12 @@ TEST(
   EXPECT_EQ(sims.dropped, 1);
 }
 
-// The verifier's (finding 5). An attack-move appended behind the engineer's building: the sim's AggressiveMove goes,
-// FAF's script stays behind the building, the queue's last command until the building is done, and FAF anchors a patrol
-// given with Shift at its place (CWldSessionCommands.cpp ResolveGroupMoveAnchorOrDetectPatrol takes the last queued
-// helper of any type). FAF draws no waypoint for it, so it cannot go: it counts, and the toast says in part.
+/**
+ * The verifier's (finding 5). An attack-move appended behind the engineer's building: the sim's AggressiveMove goes,
+ * FAF's script stays behind the building, the queue's last command until the building is done, and FAF anchors a patrol
+ * given with Shift at its place (CWldSessionCommands.cpp ResolveGroupMoveAnchorOrDetectPatrol takes the last queued
+ * helper of any type). FAF draws no waypoint for it, so it cannot go: it counts, and the toast says in part.
+ */
 TEST(
   GriffUndo,
   TheAttackMovesScriptLeftBehindAUnitsOwnOrdersCounts
@@ -534,9 +558,11 @@ TEST(
   EXPECT_TRUE(appended.groups.empty());
 }
 
-// A characterization of PlanUndo with a factory's two queues as two Units of one id: it pins nothing of which queue an
-// order went into, which the game tells by the queues' newest edits (moho::griff::undo::TookOrder, pinned below),
-// and passes on the rules before c907f4753 as well.
+/**
+ * A characterization of PlanUndo with a factory's two queues as two Units of one id: it pins nothing of which queue an
+ * order went into, which the game tells by the queues' newest edits (moho::griff::undo::TookOrder, pinned below),
+ * and passes on the rules before c907f4753 as well.
+ */
 TEST(
   GriffUndo,
   CharacterizationAFactorysTwoQueuesPlanAsTwoUnitsOfOneId
@@ -578,10 +604,12 @@ TEST(
   }
 }
 
-// Review finding pending-attack-move-taken-out, appended. The tank's own attack-move P (FAF's script, then its
-// AttackMove callback's AggressiveMove at the script's place) was not taken by the sim yet as the next gesture began,
-// which appended a move G with Plus: the sim made P's AggressiveMove after the game read `before`. It is the tank's
-// own and stays; G goes.
+/**
+ * Review finding pending-attack-move-taken-out, appended. The tank's own attack-move P (FAF's script, then its
+ * AttackMove callback's AggressiveMove at the script's place) was not taken by the sim yet as the next gesture began,
+ * which appended a move G with Plus: the sim made P's AggressiveMove after the game read `before`. It is the tank's
+ * own and stays; G goes.
+ */
 TEST(
   GriffUndo,
   APendingAttackMovesAggressiveMoveStaysWhereTheGestureAppended
@@ -635,9 +663,11 @@ TEST(
   EXPECT_EQ(gestures.unsure, 0);
 }
 
-// The gesture's own attack-move went to the very place of a pending one of the tank's: once P's AggressiveMove is done
-// and the gesture's script too (its first command gone), the one left there may be either's. It stays, as the tank's
-// own may never be taken out, and the report says in part.
+/**
+ * The gesture's own attack-move went to the very place of a pending one of the tank's: once P's AggressiveMove is done
+ * and the gesture's script too (its first command gone), the one left there may be either's. It stays, as the tank's
+ * own may never be taken out, and the report says in part.
+ */
 TEST(
   GriffUndo,
   AnAggressiveMoveWhereBothThePendingAttackMoveAndTheGesturesWentCannotBeTold
@@ -652,11 +682,13 @@ TEST(
   EXPECT_EQ(plan.unsure, 1);
 }
 
-// Review finding appended-keeps-gestures-own (b). While the gesture's script still stands, the queue's order tells all:
-// what stands behind it is the gesture's, its AggressiveMove at the very place of the tank's pending attack-move too,
-// and what stands ahead of it the tank's. Alone, it goes, whole. With P's AggressiveMove still ahead of the script,
-// that one is P's: it stays, the gesture's goes, and the gesture's script left behind P's counts as ever (the report
-// says in part by it alone).
+/**
+ * Review finding appended-keeps-gestures-own (b). While the gesture's script still stands, the queue's order tells all:
+ * what stands behind it is the gesture's, its AggressiveMove at the very place of the tank's pending attack-move too,
+ * and what stands ahead of it the tank's. Alone, it goes, whole. With P's AggressiveMove still ahead of the script,
+ * that one is P's: it stays, the gesture's goes, and the gesture's script left behind P's counts as ever (the report
+ * says in part by it alone).
+ */
 TEST(
   GriffUndo,
   WhileTheGesturesScriptStandsAllBehindItIsTheGesturesAtAPendingAttackMovesPlaceToo
@@ -677,10 +709,12 @@ TEST(
   EXPECT_EQ(both.unsure, 0);
 }
 
-// Review finding pending-attack-move-taken-out, replaced: the tank's pending attack-move P under a replacing gesture G.
-// Whatever the game read of the sim (P's script and AggressiveMove; the AggressiveMove alone, once the script ran
-// off or Clear's callback replaced it) or did not read (P went to the sim in the replacement's own beat), P comes back
-// as one attack-move at its place.
+/**
+ * Review finding pending-attack-move-taken-out, replaced: the tank's pending attack-move P under a replacing gesture G.
+ * Whatever the game read of the sim (P's script and AggressiveMove; the AggressiveMove alone, once the script ran
+ * off or Clear's callback replaced it) or did not read (P went to the sim in the replacement's own beat), P comes back
+ * as one attack-move at its place.
+ */
 TEST(
   GriffUndo,
   APendingAttackMoveTheGestureReplacedComesBackAsOneAttackMove
@@ -720,10 +754,12 @@ TEST(
   EXPECT_EQ(same.unsure, 0);
 }
 
-// Review finding pending-order-missing-from-taken. Tank T holds [A]; a Plus tap appends P, a tap without Plus replaces
-// with G before the sim took P. In a paused game both go to the sim in one beat, P first (IssueCommand marks no
-// activity): no read of the sim's queue shows P, and G's Reset wiped P's edit, so `taken` is [A]. T held [A, P] as the
-// gesture began.
+/**
+ * Review finding pending-order-missing-from-taken. Tank T holds [A]; a Plus tap appends P, a tap without Plus replaces
+ * with G before the sim took P. In a paused game both go to the sim in one beat, P first (IssueCommand marks no
+ * activity): no read of the sim's queue shows P, and G's Reset wiped P's edit, so `taken` is [A]. T held [A, P] as the
+ * gesture began.
+ */
 TEST(
   GriffUndo,
   AnOrderPendingAsTheGestureBeganComesBackByTheBeatTheSimTookItIn
@@ -762,12 +798,14 @@ TEST(
   EXPECT_EQ(stop.unsure, 0);
 }
 
-// Review finding pending-byproducts-taken-out, appended. FAF's sim makes commands of an order in the beat it takes it:
-// an engineer's Repair on a wreck (88) brings FAF's Rebuild callback, which clears the Repair and gives the BuildMobile
-// that rebuilds the wreck's structure (commandmode.lua OnRepairIssued, wreckage.lua Rebuild); a Guard on an extractor
-// (77) brings its rings of storages (capping.lua AssistToCap, RingWithStorages, which appends them). The engineer's own
-// order was pending as a Plus tap appended move 9: the sim took it, and made those, before 9. They are the engineer's
-// and stay; 9 goes, whole.
+/**
+ * Review finding pending-byproducts-taken-out, appended. FAF's sim makes commands of an order in the beat it takes it:
+ * an engineer's Repair on a wreck (88) brings FAF's Rebuild callback, which clears the Repair and gives the BuildMobile
+ * that rebuilds the wreck's structure (commandmode.lua OnRepairIssued, wreckage.lua Rebuild); a Guard on an extractor
+ * (77) brings its rings of storages (capping.lua AssistToCap, RingWithStorages, which appends them). The engineer's own
+ * order was pending as a Plus tap appended move 9: the sim took it, and made those, before 9. They are the engineer's
+ * and stay; 9 goes, whole.
+ */
 TEST(
   GriffUndo,
   WhatFAFMadeOfAPendingOrderStaysAheadOfTheGesturesCommandsWhereItAppended
@@ -800,10 +838,12 @@ TEST(
   EXPECT_EQ(attack.unsure, 0);
 }
 
-// Review finding exact-anchor-unpinned. Nothing of the tank's was pending as the gesture appended move 9: the
-// AggressiveMove FAF's callback made of the attack-move script the sim held came a beat after the game read the
-// queue, ahead of 9, which still stands. The queue's order alone tells it is the tank's (the third round's open item
-// 2): it stays, only 9 goes, whole. So does a ring of an extractor a held Guard targets that came a beat late.
+/**
+ * Review finding exact-anchor-unpinned. Nothing of the tank's was pending as the gesture appended move 9: the
+ * AggressiveMove FAF's callback made of the attack-move script the sim held came a beat after the game read the
+ * queue, ahead of 9, which still stands. The queue's order alone tells it is the tank's (the third round's open item
+ * 2): it stays, only 9 goes, whole. So does a ring of an extractor a held Guard targets that came a beat late.
+ */
 TEST(
   GriffUndo,
   TheGesturesFirstCommandStandingKeepsWhatStandsAheadOfItWithNothingPending
@@ -824,12 +864,14 @@ TEST(
   EXPECT_EQ(ringed.unsure, 0);
 }
 
-// Review finding appended-keeps-gestures-own (a). Where the gesture's first command is gone, only a pending order FAF's
-// UI answers with commands of the sim's own may have made what stands ahead of its next (AnswerOf). FAF makes nothing
-// of a move (commandmode.lua has no answer to it): the gesture's AggressiveMove, whose script ran off at the head, goes
-// as it does where the move was held, whole. A pending Guard on a unit, a Repair on one or an Attack on the ground may
-// have made it: it stays, counted. A Guard the game knows FAF answered with nothing (its unit's kind, no Ctrl) is
-// none.
+/**
+ * Review finding appended-keeps-gestures-own (a). Where the gesture's first command is gone, only a pending order FAF's
+ * UI answers with commands of the sim's own may have made what stands ahead of its next (AnswerOf). FAF makes nothing
+ * of a move (commandmode.lua has no answer to it): the gesture's AggressiveMove, whose script ran off at the head, goes
+ * as it does where the move was held, whole. A pending Guard on a unit, a Repair on one or an Attack on the ground may
+ * have made it: it stays, counted. A Guard the game knows FAF answered with nothing (its unit's kind, no Ctrl) is
+ * none.
+ */
 TEST(
   GriffUndo,
   OnlyAPendingOrderFafAnswersMayHaveMadeWhatStandsAheadOfTheGesturesNext
@@ -861,10 +903,12 @@ TEST(
   EXPECT_EQ(guarded.unsure, 0);
 }
 
-// Where the gesture's first command is gone (its attack-move's script, done at the queue's head; an attack whose target
-// died), what stands ahead of its next may be what that one made: it goes as the gesture's where nothing of the unit's
-// was pending, and where one of the unit's pending orders may have made it as well, whose it is cannot be told: it
-// stays, counted. The next command of the gesture's goes.
+/**
+ * Where the gesture's first command is gone (its attack-move's script, done at the queue's head; an attack whose target
+ * died), what stands ahead of its next may be what that one made: it goes as the gesture's where nothing of the unit's
+ * was pending, and where one of the unit's pending orders may have made it as well, whose it is cannot be told: it
+ * stays, counted. The next command of the gesture's goes.
+ */
 TEST(
   GriffUndo,
   WhereTheGesturesFirstCommandIsGoneWhatStandsAheadOfItsNextCounts
@@ -888,11 +932,13 @@ TEST(
   EXPECT_EQ(none.unsure, 1);
 }
 
-// Review finding pending-byproducts-taken-out, replaced. The engineer's Repair on wreck 88 with Clear was pending as a
-// replacing move 9 began, and a read came after the sim took it (kRead): the sim held the rebuild alone, as FAF's
-// Rebuild cleared the Repair, when the replacement took it. It comes back by FAF's build mode at its place, by its
-// name, whole; in its place in the queue, after an order of the unit's that stood ahead of it, and also behind one the
-// sim kept.
+/**
+ * Review finding pending-byproducts-taken-out, replaced. The engineer's Repair on wreck 88 with Clear was pending as a
+ * replacing move 9 began, and a read came after the sim took it (kRead): the sim held the rebuild alone, as FAF's
+ * Rebuild cleared the Repair, when the replacement took it. It comes back by FAF's build mode at its place, by its
+ * name, whole; in its place in the queue, after an order of the unit's that stood ahead of it, and also behind one the
+ * sim kept.
+ */
 TEST(
   GriffUndo,
   WhatFAFMadeOfAPendingOrderComesBackByItsOwnWayWhereTheGestureReplaced
@@ -939,10 +985,12 @@ TEST(
   EXPECT_EQ(bothPlan.unsure, 0);
 }
 
-// Only a read after the sim took one of the unit's pending orders shows what the sim made of it; before that, a command
-// of the sim's own in `taken` is its own doing (a rally point it refills): the Repair the sim took in the replacement's
-// own beat comes back by its repair, which FAF's Rebuild answers anew, and nothing else does. From the gesture's first
-// command in `taken` on (an order of its that landed before its replacement), what the sim made is the gesture's.
+/**
+ * Only a read after the sim took one of the unit's pending orders shows what the sim made of it; before that, a command
+ * of the sim's own in `taken` is its own doing (a rally point it refills): the Repair the sim took in the replacement's
+ * own beat comes back by its repair, which FAF's Rebuild answers anew, and nothing else does. From the gesture's first
+ * command in `taken` on (an order of its that landed before its replacement), what the sim made is the gesture's.
+ */
 TEST(
   GriffUndo,
   OnlyAReadAfterTheSimTookAPendingOrderShowsWhatItMadeOfIt
@@ -983,12 +1031,14 @@ TEST(
   EXPECT_TRUE(Clicks(move).size() == 1 && ClickAt(move, Way::kMove, 20, 20));
 }
 
-// Review finding give-back-guard-is-a-capping-tap. What the sim made of one of the unit's pending orders that stands
-// right behind it in `taken`, where that order comes back too, comes back by its own way, never lost. FAF's capping
-// rings nothing for the Guard given back (griff.lua holds it off while the undo's clicks run, as a PC player who wants
-// only the Guard turns FAF's capping options off): the extractor's rings come back once, whole. FAF's Rebuild makes the
-// rebuild again of the Repair given back: a second order of it, which finds the building there, and it counts. Where
-// the order is done or gone, what it made comes back exact.
+/**
+ * Review finding give-back-guard-is-a-capping-tap. What the sim made of one of the unit's pending orders that stands
+ * right behind it in `taken`, where that order comes back too, comes back by its own way, never lost. FAF's capping
+ * rings nothing for the Guard given back (griff.lua holds it off while the undo's clicks run, as a PC player who wants
+ * only the Guard turns FAF's capping options off): the extractor's rings come back once, whole. FAF's Rebuild makes the
+ * rebuild again of the Repair given back: a second order of it, which finds the building there, and it counts. Where
+ * the order is done or gone, what it made comes back exact.
+ */
 TEST(
   GriffUndo,
   WhatFAFMadeOfAPendingOrderThatComesBackCountsWhereFafMakesItAgain
@@ -1018,14 +1068,16 @@ TEST(
   EXPECT_EQ(rebuilt.unsure, 1);
 }
 
-// Review finding with-replacement-byproducts-lost. Engineer 4's Guard on extractor 77 was pending as a replacing move 9
-// began, and the sim took it in the replacement's own beat (a paused game holds both to one beat): FAF's capping rang
-// the extractor for it then (RingWithStorages beside the Guard), and 9 emptied the queue of the Guard and its rings
-// before any read. The Guard comes back, but its rings no read showed, and no click of the undo's makes them again
-// (griff.lua holds FAF's capping off meanwhile): it counts, and the report says in part. So does an Attack on the
-// ground, whose press may have dragged an area FAF attacks about (ExtendAttackOrder), where the undo's click does not.
-// Not a Guard FAF answered with nothing (the game knows its unit's kind: a factory, a tank), nor a Repair on a
-// wreck, whose rebuild FAF's Rebuild makes again of the repair given back.
+/**
+ * Review finding with-replacement-byproducts-lost. Engineer 4's Guard on extractor 77 was pending as a replacing move 9
+ * began, and the sim took it in the replacement's own beat (a paused game holds both to one beat): FAF's capping rang
+ * the extractor for it then (RingWithStorages beside the Guard), and 9 emptied the queue of the Guard and its rings
+ * before any read. The Guard comes back, but its rings no read showed, and no click of the undo's makes them again
+ * (griff.lua holds FAF's capping off meanwhile): it counts, and the report says in part. So does an Attack on the
+ * ground, whose press may have dragged an area FAF attacks about (ExtendAttackOrder), where the undo's click does not.
+ * Not a Guard FAF answered with nothing (the game knows its unit's kind: a factory, a tank), nor a Repair on a
+ * wreck, whose rebuild FAF's Rebuild makes again of the repair given back.
+ */
 TEST(
   GriffUndo,
   APendingOrderTheSimTookInTheReplacementsBeatCountsWhereNoClickMakesWhatFafAnsweredItWith
@@ -1060,10 +1112,12 @@ TEST(
   EXPECT_EQ(old.unsure, 1);
 }
 
-// What FAF's UI answers each order with, as commands of the sim's own in its units' queues (commandmode.lua's answers
-// to OnCommandIssued, 3835): a Guard on a unit FAF's capping may ring or whose queue it may copy, once; a Repair on an
-// entity, the Rebuild of the wreck, again for the repair given back; an Attack on the ground, the area its press may
-// drag, once; nothing for the rest, nor for a Guard the game knows FAF answered with nothing.
+/**
+ * What FAF's UI answers each order with, as commands of the sim's own in its units' queues (commandmode.lua's answers
+ * to OnCommandIssued, 3835): a Guard on a unit FAF's capping may ring or whose queue it may copy, once; a Repair on an
+ * entity, the Rebuild of the wreck, again for the repair given back; an Attack on the ground, the area its press may
+ * drag, once; nothing for the rest, nor for a Guard the game knows FAF answered with nothing.
+ */
 TEST(
   GriffUndo,
   WhatFafAnswersEachOrderWith
@@ -1088,10 +1142,12 @@ TEST(
   EXPECT_TRUE(AnswerOf(AttackMoveScript(1, 10, 10)) == Answer::kNone);
 }
 
-// Review finding stale-taken-trusted. Tank 4 held [A, B], both the sim's, as a replacing move 9 began. The read before
-// the landing showed [A, B]; where the frame that brought the replacement's beat brought the beat before it too, the
-// tank may have reached A in it: A and B come back, and each counts. A pending order a read showed counts so as well,
-// and what the sim made of one; one the sim took in the replacement's own beat is exact whatever was read.
+/**
+ * Review finding stale-taken-trusted. Tank 4 held [A, B], both the sim's, as a replacing move 9 began. The read before
+ * the landing showed [A, B]; where the frame that brought the replacement's beat brought the beat before it too, the
+ * tank may have reached A in it: A and B come back, and each counts. A pending order a read showed counts so as well,
+ * and what the sim made of one; one the sim took in the replacement's own beat is exact whatever was read.
+ */
 TEST(
   GriffUndo,
   WhatAReadTheSimMayHaveTickedAfterShowsComesBackCounted
@@ -1125,8 +1181,10 @@ TEST(
   EXPECT_EQ(made.unsure, 1);
 }
 
-// Whether the sim may have ticked between the last read of a replaced queue and the replacement's beat: from the game's
-// tick at that read and at the read that found the replacement landed, and whether the newest sync's beat ticked.
+/**
+ * Whether the sim may have ticked between the last read of a replaced queue and the replacement's beat: from the game's
+ * tick at that read and at the read that found the replacement landed, and whether the newest sync's beat ticked.
+ */
 TEST(
   GriffUndo,
   AReadIsOldWhereTheSimMayHaveTickedBeforeTheReplacementsBeat
@@ -1143,8 +1201,10 @@ TEST(
   EXPECT_TRUE(Stale(100, 101, false));
 }
 
-// Review finding pendingof-untested: the orders the sim had not taken as the gesture began, from the queue's pending
-// edits as FAF's UI made them: each that an Add adds, which the UI's view shows and the sim's primary links lack.
+/**
+ * Review finding pendingof-untested: the orders the sim had not taken as the gesture began, from the queue's pending
+ * edits as FAF's UI made them: each that an Add adds, which the UI's view shows and the sim's primary links lack.
+ */
 TEST(
   GriffUndo,
   AnOrderTheSimHadNotTakenIsOneWhoseAddWaitsAndThePrimaryLinksLack
@@ -1169,9 +1229,11 @@ TEST(
   EXPECT_TRUE(UnsyncedOf({Edit{EditKind::kReset, 0, 700}, Edit{EditKind::kRemove, 2, 701}}, {a, p}, {a}).empty());
 }
 
-// Review finding pendingof-untested: what the game read of an order the sim had not taken as the gesture began, by
-// the order's beat and the replacement's (its Reset at beat 705), and whether a read came after the sync reached the
-// order's beat.
+/**
+ * Review finding pendingof-untested: what the game read of an order the sim had not taken as the gesture began, by
+ * the order's beat and the replacement's (its Reset at beat 705), and whether a read came after the sync reached the
+ * order's beat.
+ */
 TEST(
   GriffUndo,
   WhatWasReadOfAnOrderTheSimHadNotTakenGoesByItsBeat
@@ -1189,8 +1251,10 @@ TEST(
   EXPECT_EQ(PendingOf(unsynced, 1, false, 705), Pending::kNo);
 }
 
-// Review finding factory-test-pins-nothing: which of a unit's queues an order went into, by each queue's newest edit
-// before the order and after it, as FAF's UI made the edits (the game's EditOf).
+/**
+ * Review finding factory-test-pins-nothing: which of a unit's queues an order went into, by each queue's newest edit
+ * before the order and after it, as FAF's UI made the edits (the game's EditOf).
+ */
 TEST(
   GriffUndo,
   AnOrderWentIntoTheQueueWhoseNewestEditIsItsAdd
@@ -1220,8 +1284,10 @@ TEST(
   EXPECT_TRUE(TookOrder(stop, Edit{EditKind::kAdd, 15, 702}));
 }
 
-// Residual of the review: FAF's assist-to-upgrade upgrades the one unit a Guard went to with Clear; the player's own
-// upgrades go without, so the player's upgrade of a guarded unit ends the record as any other order.
+/**
+ * Residual of the review: FAF's assist-to-upgrade upgrades the one unit a Guard went to with Clear; the player's own
+ * upgrades go without, so the player's upgrade of a guarded unit ends the record as any other order.
+ */
 TEST(
   GriffUndo,
   FafsAssistToUpgradeIsTheUpgradeOfOneUnitWithClear
@@ -1233,11 +1299,13 @@ TEST(
   EXPECT_FALSE(moho::griff::undo::AssistUpgrade("Guard", true, 1));
 }
 
-// Review finding gundone-one-slot-no-end. FAF's assist-to-upgrade orders paused extractor 77's upgrade only after the
-// undo of the Guard on it said its word (UpgradeUnit unpauses it and waits five game ticks, which a paused game holds);
-// a second undo came meanwhile, in the paused game. The upgrade reaches the first undo's word, once; one of another
-// unit is none of theirs. An undo that said in part already turns nothing, and an upgrade for a Guard an undo gave back
-// is the unit's own order's again.
+/**
+ * Review finding gundone-one-slot-no-end. FAF's assist-to-upgrade orders paused extractor 77's upgrade only after the
+ * undo of the Guard on it said its word (UpgradeUnit unpauses it and waits five game ticks, which a paused game holds);
+ * a second undo came meanwhile, in the paused game. The upgrade reaches the first undo's word, once; one of another
+ * unit is none of theirs. An undo that said in part already turns nothing, and an upgrade for a Guard an undo gave back
+ * is the unit's own order's again.
+ */
 TEST(
   GriffUndo,
   FafsLateUpgradeReachesTheWordOfTheUndoWhoseGuardItWas
@@ -1260,9 +1328,11 @@ TEST(
   EXPECT_TRUE(turned.empty());
 }
 
-// An undo's Guards wait six of the game's ticks after it finished, which a paused game holds, and none outlives its
-// game: not one whose tick lies ahead of the game's, another game's whose ticks began anew, nor any once the game
-// ended.
+/**
+ * An undo's Guards wait six of the game's ticks after it finished, which a paused game holds, and none outlives its
+ * game: not one whose tick lies ahead of the game's, another game's whose ticks began anew, nor any once the game
+ * ended.
+ */
 TEST(
   GriffUndo,
   AnUndosGuardsWaitSixOfTheGamesTicksForFafsUpgrade
@@ -1599,9 +1669,11 @@ TEST(
   }
 }
 
-// The camera glided on 16 pixels since a step aimed at 640 300. A move clicks only where its ground is shown at the aim
-// still, else the cursor goes there again; a removal releases at the aim, where FAF's cursor hovers its command, also
-// when the waypoint rides a unit that walked on, which an equal pixel would never meet.
+/**
+ * The camera glided on 16 pixels since a step aimed at 640 300. A move clicks only where its ground is shown at the aim
+ * still, else the cursor goes there again; a removal releases at the aim, where FAF's cursor hovers its command, also
+ * when the waypoint rides a unit that walked on, which an equal pixel would never meet.
+ */
 TEST(
   GriffUndo,
   AnAimedClickGoesWhereFafsCursorWasFoundRight
@@ -1615,8 +1687,10 @@ TEST(
   EXPECT_TRUE(ClicksAtAim(true, 640, 300, 640, 300));
 }
 
-// A draft the cross or two fingers' tap dropped is a record of Griff's own, which orders nothing: offered from two
-// plans on, as one plan comes back by a tap.
+/**
+ * A draft the cross or two fingers' tap dropped is a record of Griff's own, which orders nothing: offered from two
+ * plans on, as one plan comes back by a tap.
+ */
 TEST(
   GriffUndo,
   ADroppedDraftComesBackFromTwoPlansOn
@@ -1629,8 +1703,10 @@ TEST(
   EXPECT_TRUE(DropSavesWork(30));
 }
 
-// A building picked where no draft is open opens one, which ends a dropped draft's record, whose undo would take the
-// new one's place; a building picked into the open draft, and any other record, leave the record as it is.
+/**
+ * A building picked where no draft is open opens one, which ends a dropped draft's record, whose undo would take the
+ * new one's place; a building picked into the open draft, and any other record, leave the record as it is.
+ */
 TEST(
   GriffUndo,
   ADraftThatOpensEndsADroppedDraftsRecord
@@ -1645,8 +1721,10 @@ TEST(
   EXPECT_FALSE(OpeningEndsRecord(false, Kept::kWaypoint));
 }
 
-// A finger's drag of a waypoint is a record of Griff's own where it aimed the order elsewhere, unless the unit the
-// order was on died meanwhile: its undo could aim at nothing, and the record before it stays on the button.
+/**
+ * A finger's drag of a waypoint is a record of Griff's own where it aimed the order elsewhere, unless the unit the
+ * order was on died meanwhile: its undo could aim at nothing, and the record before it stays on the button.
+ */
 TEST(
   GriffUndo,
   AWaypointsDragIsOfferedWhereItsOrderCanGoBack
@@ -1675,8 +1753,10 @@ TEST(
   EXPECT_TRUE(DragSavesWork(unit, dead));
 }
 
-// A mouse's drag of the order whose waypoint a finger dragged before ends that record, whose undo would go back past
-// the mouse's; of another order, or with another record on the button, it ends none.
+/**
+ * A mouse's drag of the order whose waypoint a finger dragged before ends that record, whose undo would go back past
+ * the mouse's; of another order, or with another record on the button, it ends none.
+ */
 TEST(
   GriffUndo,
   AnOrderAimedAgainEndsItsWaypointsRecord
@@ -1691,9 +1771,11 @@ TEST(
   EXPECT_FALSE(AimingEndsRecord(Kept::kGroup, 0, 0));
 }
 
-// A rest that stored a control group over other units is a record of Griff's own, which orders nothing: offered where
-// the store took out a unit that lived, not for a store on an empty slot, of the very units or of them and more, nor
-// for Plus's append.
+/**
+ * A rest that stored a control group over other units is a record of Griff's own, which orders nothing: offered where
+ * the store took out a unit that lived, not for a store on an empty slot, of the very units or of them and more, nor
+ * for Plus's append.
+ */
 TEST(
   GriffUndo,
   AGroupARestStoredOverComesBack
@@ -1713,9 +1795,11 @@ TEST(
   EXPECT_FALSE(StoreSavesWork(true, {7, 8}, {7, 8, 9}));
 }
 
-// What a rest's store on a slot does to the undo's record: a store that took out a unit that lived is a record of its
-// own, in place of the one before; one that changed the group of a group's record ends it, as that record's undo would
-// undo the store; one that changed nothing, or another group, keeps it.
+/**
+ * What a rest's store on a slot does to the undo's record: a store that took out a unit that lived is a record of its
+ * own, in place of the one before; one that changed the group of a group's record ends it, as that record's undo would
+ * undo the store; one that changed nothing, or another group, keeps it.
+ */
 TEST(
   GriffUndo,
   AStoreOnASlotOffersEndsOrKeepsTheRecord

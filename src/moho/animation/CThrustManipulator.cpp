@@ -36,22 +36,28 @@
 
 namespace
 {
-  /// The four constructor defaults.
+  /**
+   * The four constructor defaults.
+   */
   constexpr float kThrustCapMin = -100.0f;
   constexpr float kThrustCapMax = 100.0f;
   constexpr float kThrustDefaultTurnForceMult = 1.0f;
   constexpr float kThrustDefaultTurnSpeed = 0.30000001f;
 
-  /// World up, the reference `targetNormal` the rest orientation is measured
-  /// against.
+  /**
+   * World up, the reference `targetNormal` the rest orientation is measured
+   * against.
+   */
   constexpr moho::math::Vector3f kWorldUp{0.0f, 1.0f, 0.0f};
 
-  /// Fraction of the way the thrust direction eases toward its target each
-  /// tick is not a constant here -- see `mTurnSpeed`, which bounds the step in
-  /// radians rather than blending.
-  ///
-  /// Every reflected descriptor below is one process-global filled on first
-  /// use, no guard variable.
+  /**
+   * Fraction of the way the thrust direction eases toward its target each
+   * tick is not a constant here -- see `mTurnSpeed`, which bounds the step in
+   * radians rather than blending.
+   *
+   * Every reflected descriptor below is one process-global filled on first
+   * use, no guard variable.
+   */
 
   /**
    * The watched-bone lookup both the constructor and `ManipulatorUpdate` inline: take the first watched binding's bone
@@ -263,7 +269,7 @@ namespace moho
     if (mWatchBones.begin()->mBoneIndex != mThrustBoneIndex) {
       return kPoseWriteUnknown;
     }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
     if (mSteadyValid) {
       const moho::math::Quaternionf blended = NextThrustOrientation(*unit, mSteadyBoneWorldPos, mSteadyCompositeOrient);
       outSteady = std::memcmp(&blended, &mOrientation, sizeof(moho::math::Quaternionf)) == 0;
@@ -383,11 +389,10 @@ namespace moho
   }
 
   /**
-   * Unwraps the raw Lua callback context and forwards to
-   * `cfunc_CreateThrustControllerL`.
+   * Unwraps the raw Lua callback context and forwards to `cfunc_CreateThrustControllerL`. The parameter is deliberately
+   * NOT `lua_State* const`: MSVC encodes a top-level pointer-parameter const in the decorated name (`QAUlua_State@@`
+   * instead of `PAUlua_State@@`), and no header declares this thunk.
    */
-  // The parameter is deliberately NOT `lua_State* const`: MSVC encodes a top-level pointer-parameter const in the
-  // decorated name (`QAUlua_State@@` instead of `PAUlua_State@@`), and no header declares this thunk.
   int cfunc_CreateThrustController(
     lua_State* luaContext
   )
@@ -498,8 +503,10 @@ namespace moho
 
 namespace
 {
-  // See the Doxygen comment on the alias above for the full per-instantiation
-  // address list.
+  /**
+   * See the Doxygen comment on the alias above for the full per-instantiation
+   * address list.
+   */
   moho::CThrustManipulatorSerializer gCThrustManipulatorSerializer;
 
   [[nodiscard]] moho::CThrustManipulatorTypeInfo* AcquireCThrustManipulatorTypeInfo()

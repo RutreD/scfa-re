@@ -7,5 +7,9 @@ add_executable(scfa_frame_sampler_tests EXCLUDE_FROM_ALL FrameSamplerTests.cpp)
 target_link_libraries(scfa_frame_sampler_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_frame_sampler_tests PROPERTIES FOLDER "Tests/Core")
 add_test(NAME frame_sampler COMMAND scfa_frame_sampler_tests)
-set_tests_properties(frame_sampler PROPERTIES LABELS "Core"
+# Without the environment: switched on and off as in a game (dbg_FrameSampler).
+add_test(NAME frame_sampler_switch COMMAND scfa_frame_sampler_tests
+  --gtest_filter=FrameSamplerSwitch.* --gtest_fail_if_no_test_selected)
+set_tests_properties(frame_sampler_switch PROPERTIES LABELS "Core" TIMEOUT 120)
+set_tests_properties(frame_sampler PROPERTIES LABELS "Core" TIMEOUT 120
   ENVIRONMENT "SCFA_FRAME_SAMPLER=10;SCFA_FRAME_SAMPLER_DUMP=${CMAKE_CURRENT_BINARY_DIR}/frame_sampler")

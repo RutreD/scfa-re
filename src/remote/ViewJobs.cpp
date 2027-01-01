@@ -2,23 +2,62 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "remote/ViewJobs.h"
 
+#include <system_error>
 #include <utility>
 
 #include "moho/sim/SimThreadRole.h"
+#include "scfa/core/utils/Logging.h"
 
 // Added in our engine implementation, server mode: see ViewJobs.h.
 
 namespace scfa::remote
 {
+  namespace
+  {
+    /**
+     * While one exists the caller counts as a thread of ours, so storage the jobs take takes no number from the sim's
+     * list (ViewJobs.h). Also undone when a job throws.
+     */
+    class CAsViewThread
+    {
+    public:
+      CAsViewThread() noexcept = default;
+
+      ~CAsViewThread()
+      {
+        moho::tIsSimThread = mWasSim;
+        moho::tIsSimWorkerThread = mWasWorker;
+      }
+
+      CAsViewThread(const CAsViewThread&) = delete;
+      CAsViewThread& operator=(const CAsViewThread&) = delete;
+
+    private:
+      bool mWasSim = std::exchange(moho::tIsSimThread, false);
+      bool mWasWorker = std::exchange(moho::tIsSimWorkerThread, true);
+    };
+  } // namespace
+
   CViewJobs::CViewJobs(
     const unsigned int threads
   )
   {
     mThreads.reserve(threads);
-    for (unsigned int index = 0; index < threads; ++index) {
-      mThreads.emplace_back([this] {
-        ThreadMain();
-      });
+    try {
+      for (unsigned int index = 0; index < threads; ++index) {
+        moho::CheckWorkerStartLimit(mThreads.size());
+        mThreads.emplace_back([this] {
+          ThreadMain();
+        });
+      }
+    } catch (const std::system_error& error) {
+      scfa::Warnf(
+        "The system gave %zu of %u view threads (%s)%s",
+        mThreads.size(),
+        threads,
+        error.what(),
+        mThreads.empty() ? "; the sim's thread does their work" : ""
+      );
     }
   }
 
@@ -39,6 +78,13 @@ namespace scfa::remote
     std::function<void(std::size_t)> job
   )
   {
+    if (mThreads.empty()) {
+      const CAsViewThread role;
+      for (std::size_t index = 0; index < count; ++index) {
+        job(index);
+      }
+      return; // `Wait` has nothing to wait for
+    }
     {
       const std::lock_guard<std::mutex> lock(mMutex);
       mJob = std::move(job);

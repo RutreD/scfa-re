@@ -62,11 +62,11 @@ namespace difffuzz
         std::snprintf(
           buf,
           sizeof(buf),
-          " (VirtualQuery 0x%08X: state=0x%lX base=0x%p size=0x%IX type=0x%lX)",
+          " (VirtualQuery 0x%08X: state=0x%lX base=0x%p size=0x%zX type=0x%lX)",
           va,
           mbi.State,
           mbi.AllocationBase,
-          mbi.RegionSize,
+          static_cast<std::size_t>(mbi.RegionSize),
           mbi.Type
         );
         error += buf;

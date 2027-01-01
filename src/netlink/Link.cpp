@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "netlink/Link.h"
 #include "platform/EnvNames.h"
+#include "netlink/DelayedSender.h"
 #include "netlink/WebRtc.h"
 #include "remote/net/Datagram.h"
 #include "remote/net/NetChannel.h"
@@ -9,7 +10,7 @@
 #include <juice/juice.h>
 
 #include <algorithm>
-#include <condition_variable>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -18,6 +19,7 @@
 #include <random>
 #include <shared_mutex>
 #include <sstream>
+#include <utility>
 
 namespace scfa::netlink
 {
@@ -25,8 +27,10 @@ namespace scfa::netlink
   {
     using namespace std::chrono_literals;
 
-    // PeerIceModule / PeerConnectivityCheckerModule constants.
-    // What every link in this process has sent, with the lane's copies and echoes: GetWireTotals.
+    /**
+     * PeerIceModule / PeerConnectivityCheckerModule constants.
+     * What every link in this process has sent, with the lane's copies and echoes: GetWireTotals.
+     */
     std::atomic<std::uint64_t> sWirePackets{0};
     std::atomic<std::uint64_t> sWireBytes{0};
 
@@ -43,15 +47,44 @@ namespace scfa::netlink
     constexpr std::uint32_t kForceSrflxCount = 1;
     constexpr std::uint32_t kForceRelayCount = 2;
 
+    /**
+     * Steam: how long the game waits for it before it goes on over ICE. Longer once the peer wants it too.
+     */
+    constexpr auto kSteamHoldUnknown = 4000ms;
+    constexpr auto kSteamHoldCapable = 20000ms;
+    constexpr auto kSteamRetryFirst = 5000ms;
+    constexpr auto kSteamRetryLongest = 60000ms;
+    constexpr auto kIceRetryOnSteam = 60000ms; // the spare link's attempts while Steam carries the game
+    // The first byte of a datagram on Steam: the game's, or the round that agrees on the keys.
+    constexpr std::uint8_t kSteamGame = 'd';
+    constexpr std::uint8_t kSteamRound = 'k';
+
     std::atomic<std::uint64_t> gCandidateIds{0}; // CandidateUtil.candidateIDFactory
+
+    std::string NewLinkId()
+    {
+      std::random_device random;
+      std::ostringstream text;
+      text << std::hex << random() << '-' << random();
+      return text.str();
+    }
+
+    /**
+     * The link that gathers its candidates on this thread, if any: libjuice then calls back from inside
+     * juice_gather_candidates, with the link's lock held, on a thread that is not its own. Such a call neither places
+     * the caller nor uses up the one placement its thread has.
+     */
+    thread_local const Link* sGatheringLink = nullptr;
 
     std::int64_t SteadyMs()
     {
       return std::chrono::duration_cast<std::chrono::milliseconds>(Link::Clock::now().time_since_epoch()).count();
     }
 
-    // Issue #240: whether a marked ufrag offers `tag` after the prefix (and an
-    // optional "w+").
+    /**
+     * Issue #240: whether a marked ufrag offers `tag` after the prefix (and an
+     * optional "w+").
+     */
     bool OffersAfterPrefix(
       const std::string& ufrag,
       const std::string& prefix,
@@ -111,7 +144,9 @@ namespace scfa::netlink
       return {};
     }
 
-    // Issue #322: the word after " typ " in an SDP candidate line, empty when there is none.
+    /**
+     * Issue #322: the word after " typ " in an SDP candidate line, empty when there is none.
+     */
     std::string CandidateTypeOf(
       const std::string_view line
     )
@@ -137,25 +172,35 @@ namespace scfa::netlink
 
   struct Link::Internals
   {
-    // Written by libjuice's thread, read by Tick. This mutex is never held
-    // while calling into libjuice, so a callback (which runs under libjuice's
-    // registry lock) can always take it.
+    /**
+     * Written by libjuice's thread, read by Tick. This mutex is never held
+     * while calling into libjuice, so a callback (which runs under libjuice's
+     * registry lock) can always take it.
+     */
     std::mutex cbMutex;
     std::vector<Candidate> candidates;
     bool gatheringDone = false;
     int juiceState = JUICE_STATE_DISCONNECTED;
     bool juiceStateChanged = false;
 
-    // Send (shared) against destroying the agent (exclusive).
+    /**
+     * Send (shared) against destroying the agent (exclusive).
+     */
     std::shared_mutex agentMutex;
 
-    // Strings the current agent's configuration points into.
+    DelayedSender::Owner delayed;
+
+    /**
+     * Strings the current agent's configuration points into.
+     */
     std::vector<std::string> turnHosts, turnUsers, turnPasswords;
     std::vector<juice_turn_server_t> turnServers;
     std::string stunHost;
     std::string bindAddress;
 
-    // libjuice callbacks; user_ptr is the Link.
+    /**
+     * libjuice callbacks; user_ptr is the Link.
+     */
     static void OnState(juice_agent_t* agent, juice_state_t state, void* user);
     static void OnCandidate(juice_agent_t* agent, const char* sdp, void* user);
     static void OnGatheringDone(juice_agent_t* agent, void* user);
@@ -164,113 +209,26 @@ namespace scfa::netlink
 
   namespace
   {
-    // Sends the delayed copies of issue #235 for every link: one thread, a
-    // queue ordered by due time. Close cancels a link's copies and waits for
-    // a send in progress, so no copy outlives its link.
-    class DelayedSender
+    /**
+     * The one for every link of the program.
+     */
+    DelayedSender& Delayed()
     {
-    public:
-      using Send = std::function<void(const std::string&)>;
+      // Stopped before the end by `StopDelayedSends`.
+      static DelayedSender instance;
+      return instance;
+    }
 
-      static DelayedSender& Get()
-      {
-        // The program can stand at its end when it waits for this thread:
-        // https://github.com/Draiget/scfa-re/issues/913
-        static DelayedSender instance;
-        return instance;
-      }
-
-      void Schedule(
-        const void* owner,
-        const Link::Clock::time_point due,
-        std::string bytes,
-        Send send
-      )
-      {
-        std::lock_guard lock(mMutex);
-        mQueue.emplace(due, Item{owner, std::move(bytes), std::move(send)});
-        if (!mThread.joinable()) {
-          mThread = std::thread([this] {
-            Loop();
-          });
-        }
-        mWake.notify_one();
-      }
-
-      void Cancel(
-        const void* owner
-      )
-      {
-        std::unique_lock lock(mMutex);
-        for (auto it = mQueue.begin(); it != mQueue.end();) {
-          it = it->second.owner == owner ? mQueue.erase(it) : std::next(it);
-        }
-        mIdle.wait(lock, [&] {
-          return mBusy != owner;
-        });
-      }
-
-      ~DelayedSender()
-      {
-        {
-          std::lock_guard lock(mMutex);
-          mStop = true;
-          mWake.notify_one();
-        }
-        if (mThread.joinable()) {
-          mThread.join();
-        }
-      }
-
-    private:
-      struct Item
-      {
-        const void* owner;
-        std::string bytes;
-        Send send;
-      };
-
-      void Loop()
-      {
-        std::unique_lock lock(mMutex);
-        while (!mStop) {
-          if (mQueue.empty()) {
-            mWake.wait(lock);
-            continue;
-          }
-          const auto due = mQueue.begin()->first;
-          if (Link::Clock::now() < due) {
-            mWake.wait_until(lock, due);
-            continue;
-          }
-          Item item = std::move(mQueue.begin()->second);
-          mQueue.erase(mQueue.begin());
-          mBusy = item.owner;
-          lock.unlock();
-          item.send(item.bytes);
-          lock.lock();
-          mBusy = nullptr;
-          mIdle.notify_all();
-        }
-      }
-
-      std::mutex mMutex;
-      std::condition_variable mWake;
-      std::condition_variable mIdle;
-      std::multimap<Link::Clock::time_point, Item> mQueue;
-      const void* mBusy = nullptr;
-      bool mStop = false;
-      std::thread mThread;
-    };
-
-    // Tests only (issue #242): when SCFA_NETLINK_TEST_SHAPING names a file, every
-    // link delays, drops or holds back what it sends as the file's one line
-    // says: "<latency us> <jitter us> <loss 0-1> <blocked 0|1> [<burst> [<only>]]".
-    // Burst: losses come in runs of this many sends, loss stays the long-run share.
-    // Only: a player id; just the links to or from that player are shaped.
-    // mpemu rewrites it when a scenario changes the link. Shaping each sender covers every
-    // path a link may take (ICE through TURN or host to host, WebRTC), which a
-    // TURN server alone cannot do when both players are on one machine.
+    /**
+     * Tests only (issue #242): when SCFA_NETLINK_TEST_SHAPING names a file, every
+     * link delays, drops or holds back what it sends as the file's one line
+     * says: "<latency us> <jitter us> <loss 0-1> <blocked 0|1> [<burst> [<only>]]".
+     * Burst: losses come in runs of this many sends, loss stays the long-run share.
+     * Only: a player id; just the links to or from that player are shaped.
+     * mpemu rewrites it when a scenario changes the link. Shaping each sender covers every
+     * path a link may take (ICE through TURN or host to host, WebRTC), which a
+     * TURN server alone cannot do when both players are on one machine.
+     */
     class TestShaping
     {
     public:
@@ -285,7 +243,9 @@ namespace scfa::netlink
         return !mPath.empty();
       }
 
-      // False: lost on the way. Else `delay` is how long it stays in flight.
+      /**
+       * False: lost on the way. Else `delay` is how long it stays in flight.
+       */
       bool Roll(
         Link::Clock::duration& delay,
         const std::int64_t localId,
@@ -321,8 +281,10 @@ namespace scfa::netlink
         return true;
       }
 
-      // The setting just read, once after each change, for one link to log so
-      // a run shows what every process applied.
+      /**
+       * The setting just read, once after each change, for one link to log so
+       * a run shows what every process applied.
+       */
       bool TakeChange(
         std::string& text
       )
@@ -431,7 +393,13 @@ namespace scfa::netlink
     : mOptions(std::move(options))
     , mCallbacks(std::move(callbacks))
     , mIn(std::make_unique<Internals>())
-  {}
+    , mLinkId(NewLinkId())
+  {
+    if (mOptions.steam && mOptions.steamWanted) {
+      WantSteam();
+      mSteamGameReported = true; // this end's own choice
+    }
+  }
 
   Link::~Link()
   {
@@ -519,6 +487,427 @@ namespace scfa::netlink
     }
   }
 
+  void Link::WantSteam()
+  {
+    std::lock_guard lock(mMutex);
+    if (mClosed || !mOptions.steam || mSteamWanted) {
+      return;
+    }
+    mSteamWanted = true;
+    mSteamSignalDue = true;
+    if (mSteamKeys == SteamKeys::Open) {
+      std::lock_guard gate(mSteamGateMutex);
+      if (!mIceCarriedGame) {
+        mSteamHold = true;
+      }
+    }
+  }
+
+  void Link::OnSteamSignal(
+    const SteamSignal& signal
+  )
+  {
+    bool wants = false;
+    Pending out;
+    {
+      std::lock_guard lock(mMutex);
+      if (mClosed || !mOptions.steam) {
+        return;
+      }
+      if (!signal.link.empty()) {
+        NotePeerLinkLocked(out, signal.link);
+      }
+      mPeerTakesSteam = true;
+      mPeerWantsSteam = signal.want;
+      wants = signal.want && mOptions.steamFromPeer;
+      if (signal.want && !wants && !mSteamWanted) {
+        mSteamSignalDue = true; // says no, so the peer doesn't wait for it
+      }
+      if (!signal.address.empty()) {
+        if (signal.address != mPeerSteamAddress) {
+          mPeerSteamAddress = signal.address;
+          mSteamRetryAt.reset(); // another account, or its first
+          mSteamFailures = 0;
+        }
+        if (!signal.publicKey.empty()) {
+          mPeerSteamKey = KeyFromUfrag(std::string(kOurUfragPrefix) + signal.publicKey, kOurUfragPrefix);
+        }
+        if (!signal.haveYours) {
+          mSteamSignalDue = true;
+        }
+      }
+      if (signal.iceKeys && !mOptions.offerer) {
+        TakeIceKeysLocked(out);
+      }
+    }
+    Run(out);
+    if (wants) {
+      WantSteam();
+    }
+  }
+
+  void Link::SendSteamSignalLocked(
+    Pending& out
+  )
+  {
+    SteamSignal signal;
+    signal.want = mSteamWanted;
+    signal.link = mLinkId;
+    signal.iceKeys = mOptions.offerer && mSteamKeys == SteamKeys::Ice;
+    if (mSteamWanted) {
+      signal.address = mOptions.steam->LocalAddress();
+      if (signal.address.empty() && !signal.iceKeys) {
+        return; // Steam isn't there (yet): tried again next tick
+      }
+      signal.haveYours = !mPeerSteamAddress.empty();
+      if (mOptions.encrypt && (mSteamKeyPair.IsSet() || mSteamKeyPair.Generate())) {
+        signal.publicKey = KeyMarkFor(mSteamKeyPair.Public());
+      }
+    }
+    mSteamHelloSent = true;
+    mSteamSignalDue = false;
+    if (mCallbacks.onSignalText) {
+      out.actions.push_back([this, text = ToJson(signal, mOptions.localId, mOptions.remoteId)] {
+        mCallbacks.onSignalText(text);
+      });
+    }
+  }
+
+  /**
+   * Every message after a peer's first offer names its link. Another name, or none in an offer after one was known, is
+   * a player who came back in a new game: nothing the two links agreed on about Steam is known there any more.
+   */
+  void Link::NotePeerLinkLocked(
+    Pending& out,
+    const std::string& id
+  )
+  {
+    if (mPeerLinkId.empty() || id == mPeerLinkId) {
+      mPeerLinkId = id;
+      return;
+    }
+    Log(out, "the peer came back with a new link, so Steam starts afresh with it");
+    mPeerLinkId = id;
+    const bool carried = mSteamReady.load();
+    DropSteamLocked(out);
+    if (carried && mCallbacks.onConnected) {
+      out.actions.push_back([this] {
+        mCallbacks.onConnected(IsConnected());
+      });
+    }
+    mPeerTakesSteam = false;
+    mPeerWantsSteam = false;
+    mPeerSteamAddress.clear();
+    mPeerSteamKey.reset();
+    mSteamKeyPair.Clear();
+    mSteamHelloSent = false;
+    mSteamSignalDue = mSteamWanted;
+    mSteamKeysOffered = false;
+    mSteamFailures = 0;
+    mSteamRetryAt.reset();
+    mSteamHoldEnds.reset();
+    mSteamKeys = SteamKeys::Open;
+    {
+      std::lock_guard laneLock(mLaneMutex);
+      mUseSteamChannelKeys = false;
+      if (mSteamChannelKeys) {
+        remote::net::WipeKey(mSteamChannelKeys->send);
+        remote::net::WipeKey(mSteamChannelKeys->receive);
+        mSteamChannelKeys.reset();
+      }
+    }
+    std::lock_guard gate(mSteamGateMutex);
+    mIceCarriedGame = false;
+    mSteamHold = mSteamWanted;
+  }
+
+  void Link::SettleSteamKeysLocked(
+    Pending& out,
+    const bool steamKeys
+  )
+  {
+    if (mSteamKeys == SteamKeys::Open) {
+      mSteamKeys = steamKeys ? SteamKeys::Steam : SteamKeys::Ice;
+      if (steamKeys) {
+        std::optional<remote::net::ChannelKeys> keys;
+        if (mSteamKeyPair.IsSet() && mPeerSteamKey) {
+          keys = mSteamKeyPair.Derive(*mPeerSteamKey, mOptions.offerer);
+        }
+        std::lock_guard laneLock(mLaneMutex);
+        mUseSteamChannelKeys = true;
+        mSteamChannelKeys = keys;
+      }
+      Log(out, steamKeys ? "Steam: new game connections use its keys" : "Steam: new game connections use ICE's keys");
+    }
+    std::lock_guard gate(mSteamGateMutex);
+    mSteamHold = false;
+  }
+
+  void Link::TakeIceKeysLocked(
+    Pending& out
+  )
+  {
+    if (mSteamKeys == SteamKeys::Steam) {
+      // Our half of the round never reached the offerer. No game connection stands on Steam's keys: it hasn't them.
+      mSteamKeys = SteamKeys::Ice;
+      {
+        std::lock_guard laneLock(mLaneMutex);
+        mUseSteamChannelKeys = false;
+      }
+      Log(out, "Steam: the peer uses ICE's keys, so new game connections here do too");
+      return;
+    }
+    SettleSteamKeysLocked(out, false);
+  }
+
+  bool Link::GateIceGame()
+  {
+    if (!mOptions.steam) {
+      return true;
+    }
+    std::lock_guard gate(mSteamGateMutex);
+    if (mSteamHold) {
+      return false;
+    }
+    mIceCarriedGame = true;
+    return true;
+  }
+
+  void Link::TickSteamHoldLocked(
+    Pending& out,
+    const Clock::time_point now
+  )
+  {
+    {
+      std::lock_guard gate(mSteamGateMutex);
+      if (!mSteamHold) {
+        return;
+      }
+    }
+    // The wait counts from the moment ICE could carry the game; before that there is nothing to hold.
+    if (!mConnected.load()) {
+      mSteamHoldEnds.reset();
+      return;
+    }
+    if (!mSteamHoldEnds) {
+      mSteamHoldEnds = now + kSteamHoldUnknown;
+    }
+    // The offerer knows from the answer; the answerer waits for the offerer's first signal.
+    const bool cant = !mRemoteMarked || (mOptions.offerer && !mPeerTakesSteam) || !mOptions.steam->MayCome();
+    const auto capable =
+      mOptions.testSteamHoldMs > 0 ? std::chrono::milliseconds(mOptions.testSteamHoldMs) : kSteamHoldCapable;
+    const Clock::time_point ends = *mSteamHoldEnds + (mPeerWantsSteam ? capable - kSteamHoldUnknown : 0ms);
+    if (cant || now >= ends) {
+      Log(
+        out,
+        cant ? "Steam: not on both sides, the game goes over ICE"
+             : "Steam: no connection in time, the game goes over ICE until there is one"
+      );
+      SettleSteamKeysLocked(out, false);
+      mSteamSignalDue = mSteamSignalDue || mSteamKeysOffered;
+    }
+  }
+
+  void Link::TickSteamLocked(
+    Pending& out,
+    const Clock::time_point now
+  )
+  {
+    if (!mOptions.steam) {
+      return;
+    }
+    if (mSteamWanted && !mSteamGameReported) {
+      mSteamGameReported = true;
+      Log(out, "Steam: the peer's game runs over Steam");
+      if (mCallbacks.onSteamGame) {
+        out.actions.push_back([this] {
+          mCallbacks.onSteamGame();
+        });
+      }
+    }
+    if (mPeerTakesSteam && ((mOptions.offerer && !mSteamHelloSent) || mSteamSignalDue)) {
+      SendSteamSignalLocked(out);
+    }
+
+    // A path the player picked in the network panel is one of ICE's: Steam only with Auto. The end of this player's
+    // game cuts nothing, as with ICE: a slower player still needs the last beats. There is only no new connection after
+    // it.
+    const bool allowed = mSteamWanted && mChoice.mode == PathChoice::Mode::Auto && mPeerMode == PathChoice::Mode::Auto;
+    if (mSteam && (!allowed || mSteam->HasFailed())) {
+      const bool carried = mSteamReady.load();
+      DropSteamLocked(out);
+      if (allowed) {
+        const auto wait =
+          std::min<Clock::duration>(kSteamRetryFirst * (1 << std::min(mSteamFailures, 4)), kSteamRetryLongest);
+        ++mSteamFailures;
+        mSteamRetryAt = now + wait;
+      }
+      Log(out, carried ? "Steam: connection lost, the game goes over ICE" : "Steam: no connection");
+      if (carried && mState == LinkState::Disconnected && mOptions.offerer && !mClosed && !mGameEnded) {
+        mRestartAt = now; // the spare link is needed now
+      }
+      if (carried && mCallbacks.onConnected) {
+        out.actions.push_back([this] {
+          mCallbacks.onConnected(IsConnected());
+        });
+      }
+    }
+    if (
+      !mSteam && allowed && !mGameEnded && mSteamHelloSent && !mSteamSignalDue && !mPeerSteamAddress.empty() &&
+      (!mSteamRetryAt || now >= *mSteamRetryAt)
+    ) {
+      mSteam = mOptions.steam->Connect(
+        mPeerSteamAddress, mOptions.forceRelay, [this](const std::uint8_t* const data, const std::size_t size) {
+        OnSteamData(data, size);
+      }, [this](const std::string& text) {
+        if (mCallbacks.onLog) {
+          mCallbacks.onLog(text);
+        }
+      }
+      );
+      mSteamRoundSent = false;
+      if (!mSteam) {
+        mSteamRetryAt = now + kSteamRetryFirst;
+      }
+    }
+
+    // The round. The offerer says which keys it can use and the answerer settles it: Steam's only when neither end has
+    // taken the game's datagrams over ICE. Both then hold ICE until it is settled.
+    const auto canUseSteamKeys = [this] {
+      if (mSteamKeys != SteamKeys::Open) {
+        return mSteamKeys == SteamKeys::Steam;
+      }
+      std::lock_guard gate(mSteamGateMutex);
+      if (mIceCarriedGame) {
+        return false;
+      }
+      mSteamHold = true;
+      return true;
+    };
+    if (mSteam && mSteam->IsOpen() && !mSteamReady.load()) {
+      if (mOptions.offerer && !mSteamRoundSent) {
+        mSteamRoundSent = true;
+        const bool offers = canUseSteamKeys();
+        mSteamKeysOffered = mSteamKeysOffered || offers;
+        const std::array<std::uint8_t, 2> round{kSteamRound, static_cast<std::uint8_t>(offers ? 's' : 'i')};
+        out.actions.push_back([path = mSteam, round] {
+          (void)path->Send(round.data(), round.size(), true);
+        });
+      }
+      for (const std::vector<std::uint8_t>& control : mSteamControls) {
+        bool steamKeys = control[1] == 's';
+        if (!mOptions.offerer) {
+          if (!steamKeys) {
+            TakeIceKeysLocked(out);
+          }
+          steamKeys = steamKeys && canUseSteamKeys();
+          const std::array<std::uint8_t, 2> round{kSteamRound, static_cast<std::uint8_t>(steamKeys ? 's' : 'i')};
+          out.actions.push_back([path = mSteam, round] {
+            (void)path->Send(round.data(), round.size(), true);
+          });
+        }
+        SettleSteamKeysLocked(out, steamKeys);
+        mSteamFailures = 0;
+        {
+          std::lock_guard send(mSteamSendMutex);
+          mSteamSend = mSteam;
+        }
+        mSteamReady = true;
+        Log(out, std::string("Steam: connected, the game goes over it") + (mSteam->IsRelayed() ? " (relayed)" : ""));
+        if (mCallbacks.onConnected) {
+          out.actions.push_back([this] {
+            mCallbacks.onConnected(true);
+          });
+        }
+        break;
+      }
+      mSteamControls.clear();
+    }
+    TickSteamHoldLocked(out, now);
+  }
+
+  void Link::DropSteamLocked(
+    Pending& out
+  )
+  {
+    mSteamReady = false;
+    {
+      std::lock_guard send(mSteamSendMutex);
+      mSteamSend.reset();
+    }
+    // Closing waits for a running callback, which may want our locks.
+    if (mSteam) {
+      out.actions.push_back([path = std::move(mSteam)] {
+        path->Close();
+      });
+      mSteam.reset();
+    }
+    mSteamControls.clear();
+    mSteamRoundSent = false;
+  }
+
+  void Link::OnSteamData(
+    const std::uint8_t* const data,
+    const std::size_t size
+  )
+  {
+    if (size >= 2 && data[0] == kSteamRound) {
+      std::lock_guard lock(mMutex);
+      if (!mClosed && mSteamControls.size() < 4) {
+        mSteamControls.emplace_back(data, data + 2);
+      }
+      return;
+    }
+    if (size < 2 || data[0] != kSteamGame) {
+      mInvalidReceived.fetch_add(1);
+      return;
+    }
+    if (!mSteamReady.load()) {
+      return; // the peer settled a moment earlier; the game sends it again
+    }
+    mDataReceived.fetch_add(1);
+    if (mCallbacks.onData) {
+      mCallbacks.onData(data + 1, size - 1);
+    }
+  }
+
+  bool Link::SendSteam(
+    const void* const data,
+    const std::size_t size
+  )
+  {
+    std::shared_ptr<ISidePath> path;
+    {
+      std::lock_guard send(mSteamSendMutex);
+      path = mSteamSend;
+    }
+    std::uint8_t buf[2048];
+    if (!path || size + 1 > sizeof(buf) || !path->IsOpen()) {
+      return false;
+    }
+    buf[0] = kSteamGame;
+    std::memcpy(buf + 1, data, size);
+    if (TestShaping::Get().Enabled()) {
+      Clock::duration delay{};
+      if (!TestShaping::Get().Roll(delay, mOptions.localId, mOptions.remoteId)) {
+        return true; // tests only: lost on the way
+      }
+      if (delay > Clock::duration::zero()) {
+        Delayed().Schedule(
+          mIn->delayed,
+          Clock::now() + delay,
+          std::string(reinterpret_cast<const char*>(buf), size + 1),
+          [path](const std::string& b) {
+          (void)path->Send(b.data(), b.size(), false);
+        },
+          mCallbacks.placeThisThread
+        );
+        return true;
+      }
+    }
+    return path->Send(buf, size + 1, false);
+  }
+
   void Link::StartWebRtcLocked(
     Pending& out
   )
@@ -536,6 +925,9 @@ namespace scfa::netlink
       }
     };
     auto onData = [this](const std::uint8_t* data, const std::size_t size) {
+      if (!GateIceGame()) {
+        return;
+      }
       if (size > 0 && data[0] == remote::net::kDatagramTag && mOptions.redundancy > 0 && !mGameChannelAgreed.load()) {
         LaneDeliver(data, size); // issue #240
         return;
@@ -545,7 +937,8 @@ namespace scfa::netlink
         mCallbacks.onData(data, size);
       }
     };
-    mRtc = std::make_shared<WebRtcChannel>(std::move(o), std::move(onData), std::move(onLog));
+    mRtc =
+      std::make_shared<WebRtcChannel>(std::move(o), std::move(onData), std::move(onLog), mCallbacks.placeThisThread);
     Log(out, std::string("starting WebRTC as ") + (mOptions.offerer ? "offerer" : "answerer"));
     {
       std::lock_guard lock(mLaneRtcMutex);
@@ -587,11 +980,13 @@ namespace scfa::netlink
   LinkStats Link::GetStats() const
   {
     remote::net::ChannelStats lane;
+    remote::net::DatagramCounts laneReceived;
     bool haveLane = false;
     {
       std::lock_guard laneLock(mLaneMutex);
       if (mLane) {
         lane = mLane->Stats();
+        laneReceived = mLaneReceived;
         haveLane = true;
       }
     }
@@ -603,9 +998,9 @@ namespace scfa::netlink
       s.laneUnacked = lane.redundantUnacked;
       s.laneDuplicates = lane.redundantDuplicates;
       s.laneLost = lane.datagramsLost;
-      s.laneUnauthenticated = lane.unauthenticatedDropped;
-      if (lane.rttSamples > 0) {
-        s.laneRttMs = static_cast<double>(lane.rttSmoothedUs) / 1000.0;
+      s.laneReceived = laneReceived;
+      if (const auto measured = lane.RoundTrip()) {
+        s.laneRttMs = static_cast<double>(measured->smoothedUs) / 1000.0;
       }
     }
     s.laneEncrypted = s.onLane && mLaneKeyed;
@@ -621,6 +1016,17 @@ namespace scfa::netlink
     s.lastRttMs = rtt < 0 ? -1.0 : static_cast<double>(rtt) / 1000.0;
     s.onWebRtc = mRtc && mRtc->IsOpen();
     s.webRtcSent = mWebRtcSent.load();
+    s.steamSent = mSteamSent.load();
+    s.onSteam = mSteamReady.load();
+    if (s.onSteam && mSteam) {
+      s.steamRelayed = mSteam->IsRelayed();
+      if (const double steamRtt = mSteam->RoundTripMs(); steamRtt >= 0) {
+        s.lastRttMs = steamRtt;
+      }
+    }
+    if (mSteamKeys == SteamKeys::Steam) {
+      s.gameChannelEncrypted = s.gameChannel && mSteamKeyPair.IsSet() && mPeerSteamKey.has_value();
+    }
     return s;
   }
 
@@ -637,7 +1043,9 @@ namespace scfa::netlink
     return n;
   }
 
-  // CandidateUtil.isAllowedCandidate with PeerIceModule's flags.
+  /**
+   * CandidateUtil.isAllowedCandidate with PeerIceModule's flags.
+   */
   bool Link::AllowedLocked(
     const CandidateType type,
     const Clock::time_point now
@@ -688,7 +1096,9 @@ namespace scfa::netlink
     }
   }
 
-  void Link::DestroyAgentLocked()
+  void Link::DestroyAgentLocked(
+    Pending& out
+  )
   {
     mLaneActive = false;
     juice_agent* agent = nullptr;
@@ -706,7 +1116,14 @@ namespace scfa::netlink
     // next connection's lane before its keys are known (#289).
     {
       std::lock_guard laneLock(mLaneMutex);
-      mLaneReset = true;
+      if (!mLaneReset.exchange(true) && mLane) {
+        // Issue #805: once per lane, after its last datagram.
+        Log(
+          out,
+          "redundant lane ends: " + mLaneReceived.Text() + "; " + std::to_string(mLane->Stats().redundantUnacked) +
+            " whose copies ran out before an acknowledgement"
+        );
+      }
       if (mLaneKeys) {
         remote::net::WipeKey(mLaneKeys->send);
         remote::net::WipeKey(mLaneKeys->receive);
@@ -719,8 +1136,10 @@ namespace scfa::netlink
     mRemoteType.clear();
   }
 
-  // Issue #322: our peer's player picked a path; follow it on this attempt. "auto"
-  // starts the attempt policy afresh, as the pick did on the peer's side.
+  /**
+   * Issue #322: our peer's player picked a path; follow it on this attempt. "auto"
+   * starts the attempt policy afresh, as the pick did on the peer's side.
+   */
   void Link::NotePeerPathLocked(
     Pending& out,
     const std::string& path
@@ -789,7 +1208,7 @@ namespace scfa::netlink
     if (mClosed || (mState != LinkState::New && mState != LinkState::Disconnected)) {
       return;
     }
-    DestroyAgentLocked();
+    DestroyAgentLocked(out);
     mPeerMode = PathChoice::Mode::Auto;
     if (remote != nullptr && !remote->fafPath.empty()) {
       NotePeerPathLocked(out, remote->fafPath); // before any candidate is filtered
@@ -919,7 +1338,9 @@ namespace scfa::netlink
       }
       juice_set_remote_gathering_done(agent);
     }
+    const Link* const wasGathering = std::exchange(sGatheringLink, this);
     juice_gather_candidates(agent);
+    sGatheringLink = wasGathering;
     mGatherDeadline = now + kGatherTimeout;
     mAwaitDeadline.reset();
     mCheckDeadline.reset();
@@ -930,8 +1351,10 @@ namespace scfa::netlink
     Log(out, log.str());
   }
 
-  // CandidateUtil.unpackCandidates: same generation, an address, an allowed type;
-  // libjuice relays and connects over UDP only.
+  /**
+   * CandidateUtil.unpackCandidates: same generation, an address, an allowed type;
+   * libjuice relays and connects over UDP only.
+   */
   bool Link::UsableRemoteLocked(
     const Candidate& c,
     const Clock::time_point now
@@ -986,6 +1409,11 @@ namespace scfa::netlink
       // "auto" restarts the peer's policy once; later attempts escalate as usual.
       mChoicePicked = mChoice.mode != PathChoice::Mode::Auto;
     }
+    // The answerer knows the offer; the offerer learns from the answer, and says so itself with its first signal.
+    msg.fafSteam = mOptions.steam && mRemoteMarked && mOptions.steam->MayCome();
+    if (mRemoteMarked) {
+      msg.fafLink = mLinkId;
+    }
     for (Candidate& c : gathered) {
       if (!AllowedLocked(c.type, now)) {
         continue;
@@ -1017,6 +1445,7 @@ namespace scfa::netlink
     const Clock::time_point now
   )
   {
+    NotePeerLinkLocked(out, remote.fafLink);
     if (!mOptions.offerer) {
       // A new offer while busy: stop and answer it (PeerIceModule:303).
       if (mState != LinkState::New && mState != LinkState::Disconnected) {
@@ -1033,6 +1462,7 @@ namespace scfa::netlink
       return;
     }
     NoteRemoteUfragLocked(out, remote.ufrag);
+    mPeerTakesSteam = mPeerTakesSteam || (remote.fafSteam && mRemoteMarked);
     if (!remote.fafPath.empty()) {
       NotePeerPathLocked(out, remote.fafPath);
     }
@@ -1081,7 +1511,7 @@ namespace scfa::netlink
     SetStateLocked(out, LinkState::Disconnected);
     DropWebRtcLocked(out);
     mWebRtcGaveUp = false; // the next connection may try again
-    DestroyAgentLocked();
+    DestroyAgentLocked(out);
     mGatherDeadline.reset();
     mAwaitDeadline.reset();
     mCheckDeadline.reset();
@@ -1092,7 +1522,9 @@ namespace scfa::netlink
     // Only the offerer starts again: at once after a lost connection, else
     // after 5 s.
     if (mOptions.offerer) {
-      mRestartAt = previous == LinkState::Connected ? now : now + kRetryAfterFailure;
+      mRestartAt = mSteamReady.load()      ? now + kIceRetryOnSteam
+        : previous == LinkState::Connected ? now
+                                           : now + kRetryAfterFailure;
     }
   }
 
@@ -1132,6 +1564,11 @@ namespace scfa::netlink
             mAttemptTimes.clear();
             Log(p, "path: " + PathChoiceText(mChoice));
           }
+          if (mSteam) {
+            DropSteamLocked(p);
+          }
+          mSteamRetryAt.reset();
+          mSteamFailures = 0;
           ConnectionLostLocked(p, "reconnect asked", now);
           if (mOptions.offerer) {
             mRestartAt = now;
@@ -1293,6 +1730,8 @@ namespace scfa::netlink
         );
       }
 
+      TickSteamLocked(p, now);
+
       if (mState == LinkState::Disconnected && mRestartAt && now >= *mRestartAt) {
         mRestartAt.reset();
         InitiateLocked(p, nullptr);
@@ -1309,7 +1748,18 @@ namespace scfa::netlink
     const std::size_t size
   )
   {
-    if (!mConnected.load()) {
+    if (mSteamReady.load() && SendSteam(data, size)) {
+      mSteamSent.fetch_add(1);
+      std::lock_guard lock(mMutex);
+      ++mStats.dataSent;
+      return true;
+    }
+    bool held = false;
+    if (mOptions.steam) {
+      std::lock_guard gate(mSteamGateMutex);
+      held = mSteamHold;
+    }
+    if (held || !mConnected.load()) {
       std::lock_guard lock(mMutex);
       ++mStats.dataDropped;
       return false;
@@ -1367,13 +1817,14 @@ namespace scfa::netlink
     if (mOptions.duplicateGapMs == 0) {
       SendFramed(buf, size + 1);
     } else if (mOptions.duplicateGapMs > 0) {
-      DelayedSender::Get().Schedule(
-        this,
+      Delayed().Schedule(
+        mIn->delayed,
         Clock::now() + std::chrono::milliseconds(mOptions.duplicateGapMs),
         std::string(buf, size + 1),
         [this](const std::string& b) {
         SendFramed(b.data(), b.size());
-      }
+      },
+        mCallbacks.placeThisThread
       );
     }
     std::lock_guard lock(mMutex);
@@ -1394,8 +1845,8 @@ namespace scfa::netlink
       return false;
     }
     std::lock_guard laneLock(mLaneMutex);
-    if (mLaneKeys) {
-      keys = *mLaneKeys;
+    if (const auto& ours = mUseSteamChannelKeys ? mSteamChannelKeys : mLaneKeys; ours) {
+      keys = *ours;
       keyed = true;
     }
     return true;
@@ -1403,13 +1854,16 @@ namespace scfa::netlink
 
   remote::net::NetChannel& Link::LaneLocked()
   {
-    if (!mLane || mLaneReset.exchange(false)) {
+    // The flag goes down with the link's first lane too: left up, the next use made another, which numbered its
+    // datagrams from 1 again under the same key.
+    if (mLaneReset.exchange(false) || !mLane) {
       remote::net::ChannelConfig config;
       config.redundancy = static_cast<std::uint32_t>(mOptions.redundancy);
       // The link has its own liveness check (echoes); the lane never times out.
       config.timeoutUs = 24ull * 3600 * 1000 * 1000;
       config.keepaliveIntervalUs = 1'000'000;
       mLane = std::make_unique<remote::net::NetChannel>(config);
+      mLaneReceived = {};
       // Issue #289: sealed from its first datagram, with this connection's keys.
       if (mLaneKeys) {
         (void)mLane->SetKeys(*mLaneKeys);
@@ -1433,7 +1887,7 @@ namespace scfa::netlink
       std::lock_guard laneLock(mLaneMutex);
       remote::net::NetChannel& lane = LaneLocked();
       const auto now = static_cast<std::uint64_t>(SteadyMicros());
-      lane.Receive(data, size, now);
+      mLaneReceived.Count(remote::net::FateOf(lane.Receive(data, size, now)));
       std::vector<std::uint8_t> m;
       while (lane.TakeUnreliable(m)) {
         messages.push_back(std::move(m));
@@ -1496,6 +1950,11 @@ namespace scfa::netlink
     }
   }
 
+  void StopDelayedSends()
+  {
+    Delayed().Stop();
+  }
+
   WireTotals GetWireTotals()
   {
     return {sWirePackets.load(std::memory_order_relaxed), sWireBytes.load(std::memory_order_relaxed)};
@@ -1514,11 +1973,9 @@ namespace scfa::netlink
         return true; // tests only: lost on the way
       }
       if (delay > Clock::duration::zero()) {
-        DelayedSender::Get().Schedule(
-          this, Clock::now() + delay, std::string(framed, size), [this](const std::string& b) {
+        Delayed().Schedule(mIn->delayed, Clock::now() + delay, std::string(framed, size), [this](const std::string& b) {
           SendFramedNow(b.data(), b.size());
-        }
-        );
+        }, mCallbacks.placeThisThread);
         return true;
       }
     }
@@ -1554,10 +2011,14 @@ namespace scfa::netlink
       return true; // tests only: lost on the way
     }
     if (delay > Clock::duration::zero()) {
-      DelayedSender::Get().Schedule(
-        this, Clock::now() + delay, std::string(static_cast<const char*>(data), size), [rtc](const std::string& b) {
+      Delayed().Schedule(
+        mIn->delayed,
+        Clock::now() + delay,
+        std::string(static_cast<const char*>(data), size),
+        [rtc](const std::string& b) {
         rtc->Send(b.data(), b.size());
-      }
+      },
+        mCallbacks.placeThisThread
       );
       return true;
     }
@@ -1567,24 +2028,42 @@ namespace scfa::netlink
   void Link::Close()
   {
     if (mOptions.duplicateGapMs > 0 || TestShaping::Get().Enabled()) {
-      DelayedSender::Get().Cancel(this); // before the agent goes
+      Delayed().Close(mIn->delayed); // before the agent goes
     }
-    std::lock_guard lock(mMutex);
-    if (mClosed) {
-      return;
-    }
-    mClosed = true;
-    mConnected = false;
-    mLaneActive = false;
-    if (mRtc) {
-      {
-        std::lock_guard lock(mLaneRtcMutex);
-        mLaneRtc.reset();
+    Pending steam;
+    {
+      std::lock_guard lock(mMutex);
+      if (mClosed) {
+        return;
       }
-      mRtc->Close();
-      mRtc.reset();
+      mClosed = true;
+      DropSteamLocked(steam);
     }
-    DestroyAgentLocked();
+    Run(steam); // outside the lock: it waits for a callback that may want it
+    Pending ended;
+    {
+      std::lock_guard lock(mMutex);
+      mConnected = false;
+      mLaneActive = false;
+      {
+        std::lock_guard laneLock(mLaneMutex);
+        if (mSteamChannelKeys) {
+          remote::net::WipeKey(mSteamChannelKeys->send);
+          remote::net::WipeKey(mSteamChannelKeys->receive);
+          mSteamChannelKeys.reset();
+        }
+      }
+      if (mRtc) {
+        {
+          std::lock_guard lock(mLaneRtcMutex);
+          mLaneRtc.reset();
+        }
+        mRtc->Close();
+        mRtc.reset();
+      }
+      DestroyAgentLocked(ended);
+    }
+    Run(ended);
   }
 
   void Link::Internals::OnState(
@@ -1593,7 +2072,11 @@ namespace scfa::netlink
     void* user
   )
   {
-    Internals& in = *static_cast<Link*>(user)->mIn;
+    Link* self = static_cast<Link*>(user);
+    if (sGatheringLink != self) { // libjuice's thread, placed at its first callback; a caller that gathers is not one
+      PlaceThisThreadOnce(self->mCallbacks.placeThisThread);
+    }
+    Internals& in = *self->mIn;
     std::lock_guard cb(in.cbMutex);
     in.juiceState = state;
     in.juiceStateChanged = true;
@@ -1605,11 +2088,15 @@ namespace scfa::netlink
     void* user
   )
   {
+    Link* self = static_cast<Link*>(user);
+    if (sGatheringLink != self) {
+      PlaceThisThreadOnce(self->mCallbacks.placeThisThread);
+    }
     std::optional<Candidate> c = CandidateFromSdp(sdp);
     if (!c) {
       return;
     }
-    Internals& in = *static_cast<Link*>(user)->mIn;
+    Internals& in = *self->mIn;
     std::lock_guard cb(in.cbMutex);
     in.candidates.push_back(std::move(*c));
   }
@@ -1619,7 +2106,11 @@ namespace scfa::netlink
     void* user
   )
   {
-    Internals& in = *static_cast<Link*>(user)->mIn;
+    Link* self = static_cast<Link*>(user);
+    if (sGatheringLink != self) {
+      PlaceThisThreadOnce(self->mCallbacks.placeThisThread);
+    }
+    Internals& in = *self->mIn;
     std::lock_guard cb(in.cbMutex);
     in.gatheringDone = true;
   }
@@ -1632,11 +2123,17 @@ namespace scfa::netlink
   )
   {
     auto* self = static_cast<Link*>(user);
+    if (sGatheringLink != self) { // once per thread; one thread_local test per packet
+      PlaceThisThreadOnce(self->mCallbacks.placeThisThread);
+    }
     if (size == 0) {
       return;
     }
     // libjuice hands over only what came from the selected pair's remote address.
     self->mLastHeardMs = SteadyMs();
+    if ((data[0] == 'd' || data[0] == 'c') && !self->GateIceGame()) {
+      return; // the game waits for Steam (SteamKeys)
+    }
     if (data[0] == 'd') {
       self->mDataReceived.fetch_add(1);
       if (self->mCallbacks.onData) {
@@ -1667,10 +2164,10 @@ namespace scfa::netlink
           return; // tests only: lost on the way
         }
         if (delay > Clock::duration::zero()) {
-          DelayedSender::Get().Schedule(
-            self, Clock::now() + delay, std::string(data, size), [self](const std::string& b) {
+          Delayed().Schedule(
+            self->mIn->delayed, Clock::now() + delay, std::string(data, size), [self](const std::string& b) {
             self->SendFramedNow(b.data(), b.size());
-          }
+          }, self->mCallbacks.placeThisThread
           );
         } else {
           juice_send(agent, data, size);

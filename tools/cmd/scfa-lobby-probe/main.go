@@ -142,7 +142,8 @@ func run(ids []int) bool {
 
 	// Host.
 	host.send(map[string]any{"command": "game_host", "visibility": "public", "title": "scfa-lobby-probe " +
-		time.Now().Format("150405"), "mod": *mod, "mapname": *mapName})
+		time.Now().Format("150405"), "mod": *mod, "mapname": *mapName, "enforce_rating_range": false,
+		"access": "public", "options": []bool{}, "version": 0})
 	launch, ok := host.expect("game_launch", nil)
 	if !ok {
 		return false

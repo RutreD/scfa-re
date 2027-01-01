@@ -15,10 +15,14 @@ namespace moho
 {
   class ID3DRenderTarget;
 
-  // ui_GlassBlur: 1 (default) blurs the world behind the Remastered UI look' glass panels; 0 draws it sharp.
+  /**
+   * ui_GlassBlur: 1 (default) blurs the world behind the Remastered UI look' glass panels; 0 draws it sharp.
+   */
   extern int ui_GlassBlur;
 
-  /** One glass panel in head pixels: its rectangle and the cut of each corner (top left, then clockwise). */
+  /**
+   * One glass panel in head pixels: its rectangle and the cut of each corner (top left, then clockwise).
+   */
   struct UiBackdropArea
   {
     float left = 0.0f;
@@ -26,7 +30,18 @@ namespace moho
     float right = 0.0f;
     float bottom = 0.0f;
     float cut[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    bool gentle = false; ///< a weaker blur, through which a battle stays recognizable (the launcher over its own)
   };
+
+  /**
+   * All the glass is cut from one blurred picture: one area that asks for the weaker blur gives it to every one.
+   */
+  [[nodiscard]] inline bool UI_GentleBackdrop(
+    const std::vector<UiBackdropArea>& areas
+  )
+  {
+    return std::ranges::any_of(areas, &UiBackdropArea::gentle);
+  }
 
   struct UiBackdropRect
   {
@@ -98,7 +113,9 @@ namespace moho
     return rects;
   }
 
-  /** `area` scaled and moved as drawn: a point p goes to p * (scaleX, scaleY) + (x, y); its cuts shrink with it. */
+  /**
+   * `area` scaled and moved as drawn: a point p goes to p * (scaleX, scaleY) + (x, y); its cuts shrink with it.
+   */
   [[nodiscard]] inline UiBackdropArea UI_MovedBackdropArea(
     const UiBackdropArea& area,
     const float scaleX,
@@ -118,20 +135,30 @@ namespace moho
     return moved;
   }
 
-  /** The blur follows the transitions of the panels' controls: called once a UI tick, after they have advanced. */
+  /**
+   * The blur follows the transitions of the panels' controls: called once a UI tick, after they have advanced.
+   */
   void UI_MoveBackdropAreas();
 
-  /** The glass panels of the next frames, replacing the last list (empty: none). */
+  /**
+   * The glass panels of the next frames, replacing the last list (empty: none).
+   */
   void UI_SetBackdropAreas(std::vector<UiBackdropArea> areas);
 
-  /** The panels are where they were: the last areas stay for another frame. */
+  /**
+   * The panels are where they were: the last areas stay for another frame.
+   */
   void UI_KeepBackdropAreas();
 
-  /** Whether the last frame drew a world behind the interface (none in the menus, so no glass is blurred there). */
+  /**
+   * Whether the last frame drew a world behind the interface (none in the menus, so no glass is blurred there).
+   */
   void UI_NoteWorldDrawn(bool drawn);
   [[nodiscard]] bool UI_WorldDrawn();
 
-  /** Blurs the world inside the glass panels on `head`'s back buffer; called once the world is drawn. */
+  /**
+   * Blurs the world inside the glass panels on `head`'s back buffer; called once the world is drawn.
+   */
   void REN_RenderUiBackdrop(int head);
 
   /**
@@ -143,6 +170,8 @@ namespace moho
   void
   REN_BlurUiBackdropAhead(int head, ID3DRenderTarget& world, int width, int height, int targetWidth, int targetHeight);
 
-  /** The backdrop's targets belong to a device that is going away. */
+  /**
+   * The backdrop's targets belong to a device that is going away.
+   */
   void REN_ReleaseUiBackdrop();
 } // namespace moho

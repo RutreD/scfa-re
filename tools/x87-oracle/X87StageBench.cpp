@@ -86,7 +86,9 @@ namespace
     };
   }
 
-  /// Latency is a performance core's: ask the scheduler for one.
+  /**
+   * Latency is a performance core's: ask the scheduler for one.
+   */
   void PreferFastCores() noexcept
   {
     pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0);
@@ -107,7 +109,9 @@ namespace
 
   constexpr std::size_t kInputs = 1024; ///< With their operands well inside the first-level cache.
 
-  /// A value the compiler knows nothing about: no loop is folded, turned into vector lanes or removed.
+  /**
+   * A value the compiler knows nothing about: no loop is folded, turned into vector lanes or removed.
+   */
   [[gnu::always_inline]] inline u64 Opaque(
     u64 value
   ) noexcept
@@ -142,7 +146,9 @@ namespace
       (value.neg ? 1 : 0);
   }
 
-  /// The operand unchanged, but not before `zero` is known.
+  /**
+   * The operand unchanged, but not before `zero` is known.
+   */
   [[nodiscard]] inline float After(
     const float value,
     const u64 zero
@@ -178,7 +184,9 @@ namespace
     bool mixed = true;
   };
 
-  /// The lowest cost of a call over many repetitions, from those on performance cores alone if there are any.
+  /**
+   * The lowest cost of a call over many repetitions, from those on performance cores alone if there are any.
+   */
   template <class Loop>
   [[nodiscard]] Cost Measure(
     const Loop& loop
@@ -231,7 +239,9 @@ namespace
       std::println("{:<11} {:<28} {:>9} {:>11}", "", "", kUnit, kUnit);
     }
 
-    /// Measures `call` over `inputs`. The first operand of a call is the one that waits in the latency loop.
+    /**
+     * Measures `call` over `inputs`. The first operand of a call is the one that waits in the latency loop.
+     */
     template <class T, class Call>
     void Row(
       const std::string_view stage,
@@ -302,7 +312,9 @@ namespace
 
   // ---- The operands ---------------------------------------------------------------------------------
 
-  /// A fixed sequence in [0, 1), 24 bits each.
+  /**
+   * A fixed sequence in [0, 1), 24 bits each.
+   */
   class Uniform
   {
   public:
@@ -318,7 +330,9 @@ namespace
     u64 mState = 0x9E3779B97F4A7C15ull;
   };
 
-  /// kInputs calls' operands, make(next) giving each.
+  /**
+   * kInputs calls' operands, make(next) giving each.
+   */
   template <class T, class Make>
   [[nodiscard]] std::vector<Operands<T>> Inputs(
     const Make& make
@@ -335,7 +349,9 @@ namespace
     return all;
   }
 
-  /// Values at `distance` units from a midpoint of the 24-bit rounding, or farther when it is 0.
+  /**
+   * Values at `distance` units from a midpoint of the 24-bit rounding, or farther when it is 0.
+   */
   [[nodiscard]] std::vector<Operands<double>> NearMidpoint(
     const u64 distance
   )

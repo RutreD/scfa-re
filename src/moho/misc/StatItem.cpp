@@ -41,6 +41,7 @@
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "legacy/thread/Mutex.h"
 #include "platform/NanSign.h"
+#include "platform/NumberText.h"
 
 namespace
 {
@@ -211,7 +212,7 @@ namespace
       return;
     }
 
-    auto* const stats = new (std::nothrow) moho::Stats<moho::StatItem>();
+    auto* const stats = new moho::Stats<moho::StatItem>();
     result->SetUnowned(MakeStatsStatItemRef(stats), 0u);
   }
 
@@ -1787,7 +1788,7 @@ namespace moho
   )
   {
     if (mType == EStatType::kFloat) {
-      *outValue = scfa::STR_Printf("%.2f", AsFloatBits(ReadNumericSlot(this, useRealtimeValue)));
+      *outValue = platform::NumberText("%.2f", AsFloatBits(ReadNumericSlot(this, useRealtimeValue))).c_str();
       return outValue;
     }
 
@@ -1814,7 +1815,7 @@ namespace moho
 
     fa::string value;
     SetValueCopy(&value);
-    return std::atoi(value.c_str());
+    return platform::ReadInt(value.c_str());
   }
 
   float StatItem::GetFloat(
@@ -1831,7 +1832,7 @@ namespace moho
 
     fa::string value;
     SetValueCopy(&value);
-    return platform::NanFromPc(static_cast<float>(std::atof(value.c_str())));
+    return platform::ReadFloat(value.c_str());
   }
 
   /**
@@ -2104,7 +2105,9 @@ namespace moho
     return stats->GetStringItem(name);
   }
 #if SCFA_SERVER_MODE
-  // Added in our engine implementation, server mode: see the declaration.
+  /**
+   * Added in our engine implementation, server mode: see the declaration.
+   */
   void STAT_VisitItems(
     Stats<StatItem>& stats,
     const std::function<void(const fa::string& path, StatItem& item)>& visit
@@ -2129,7 +2132,9 @@ namespace moho
     }
   }
 
-  // Added in our engine implementation, server mode: see the declaration.
+  /**
+   * Added in our engine implementation, server mode: see the declaration.
+   */
   void STAT_CollectItems(
     Stats<StatItem>& stats,
     std::vector<StatItem*>& out

@@ -128,8 +128,10 @@ namespace scfa::editor::field
       std::vector<float> w; // normalised weights, w[k] belongs to source index first + k
     };
 
-    /** The taps of every output sample i = 0..out-1. `u(i)` is the source coordinate (pixel k has its centre at k),
-     * `scale` the source pixels per output step. */
+    /**
+     * The taps of every output sample i = 0..out-1. `u(i)` is the source coordinate (pixel k has its centre at k),
+     * `scale` the source pixels per output step.
+     */
     std::vector<Taps> BuildTaps(
       const Kind kind,
       const int out,

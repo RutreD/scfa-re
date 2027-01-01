@@ -12,11 +12,13 @@
 #include "moho/sim/CRandomStreamTypeInfo.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// Make CRandomStream type-info registration run before default-segment
-// bootstrap objects that query RTTI during static initialization. This is
-// orthogonal to CRandomStreamSerializer below: CRandomStreamTypeInfo derives
-// from scfa::RType directly (not scfa::SerHelperBase) and its own real ctor is
-// independently __xc_a-reachable.
+/**
+ * Make CRandomStream type-info registration run before default-segment
+ * bootstrap objects that query RTTI during static initialization. This is
+ * orthogonal to CRandomStreamSerializer below: CRandomStreamTypeInfo derives
+ * from scfa::RType directly (not scfa::SerHelperBase) and its own real ctor is
+ * independently __xc_a-reachable.
+ */
 namespace
 {
   [[nodiscard]] moho::CRandomStreamTypeInfo* AcquireCRandomStreamTypeInfo()

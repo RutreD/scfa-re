@@ -6,6 +6,26 @@
 
 local Prefs = import('/lua/user/prefs.lua')
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, mod = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = (ok and type(mod) == 'table' and type(rawget(mod, 'T')) == 'function') and mod or false
+    end
+    return langMod or nil
+end
+
+local function T(text, ...)
+    local mod = Lang()
+    if mod then
+        return mod.T(text, unpack(arg))
+    end
+    if arg.n > 0 then
+        return string.format(text, unpack(arg))
+    end
+    return text
+end
+
 local kJoined = { Bank = 'XGG', Cue = 'XGG_Computer__04716' }
 local kLeft = { Bank = 'XGG', Cue = 'XGG_Computer__04717' }
 -- The original has no sound for a full lobby (it told FAF's client, which showed it): the chime of a match found.
@@ -124,16 +144,16 @@ function Poll(view)
     elseif not HasCommandLineArg('/gpgnet') then
         sound = PlayVoice(Sound(joined[1] and kJoined or kLeft), true) and 'voice' or 'voice not started'
     end
-    local count = seated .. ' of ' .. api.NumSlots() .. ' players in the lobby'
+    local count = T('%d of %d players in the lobby', seated, api.NumSlots())
     for _, name in joined do
-        Notice(view, name .. ' joined', count)
+        Notice(view, T('%s joined', name), count)
     end
     for _, name in left do
-        Notice(view, name .. ' left', count)
+        Notice(view, T('%s left', name), count)
     end
     if filled then
-        Notice(view, 'The lobby is full', api.IsHost() and 'Every open seat is taken: you can start the game.' or
-            'Every open seat is taken.')
+        Notice(view, T('The lobby is full'), api.IsHost() and T('Every open seat is taken: you can start the game.') or
+            T('Every open seat is taken.'))
     end
     LOG('scfa-re lobby: alerts: ' .. table.getn(joined) .. ' joined, ' .. table.getn(left) .. ' left' ..
         (filled and ', now full' or '') .. ', ' .. count .. ', ' .. sound)

@@ -389,7 +389,9 @@ namespace
     EXPECT_TRUE(cooked > 0) << "no limit in the sweep let the font cook";
   }
 
-  /** The limits a mod's font cooks under, now that it cooks in the game's process. */
+  /**
+   * The limits a mod's font cooks under, now that it cooks in the game's process.
+   */
   void TestModLimits(
     const Bytes& font
   )

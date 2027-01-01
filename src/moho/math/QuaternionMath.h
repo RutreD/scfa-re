@@ -197,17 +197,27 @@ namespace moho
    * @{
    */
 
-  /** A quarter turn clockwise, seen from above: the angle is -1.5707964f. */
+  /**
+   * A quarter turn clockwise, seen from above: the angle is -1.5707964f.
+   */
   inline constexpr moho::math::Quaternionf kQuatYawNeg90{0x1.6a09e6p-1f, -0.0f, -0x1.6a09e6p-1f, -0.0f};
 
-  /** A quarter turn counter-clockwise: the angle is 1.5707964f. */
+  /**
+   * A quarter turn counter-clockwise: the angle is 1.5707964f.
+   */
   inline constexpr moho::math::Quaternionf kQuatYawPos90{0x1.6a09e6p-1f, 0.0f, 0x1.6a09e6p-1f, 0.0f};
 
-  /** An eighth turn clockwise: the angle is -0.78539819f. */
+  /**
+   * An eighth turn clockwise: the angle is -0.78539819f.
+   */
   inline constexpr moho::math::Quaternionf kQuatYawNeg45{0x1.d906bcp-1f, -0.0f, -0x1.87de2cp-2f, -0.0f};
 
-  /** An eighth turn counter-clockwise: the angle is 0.78539819f. */
+  /**
+   * An eighth turn counter-clockwise: the angle is 0.78539819f.
+   */
   inline constexpr moho::math::Quaternionf kQuatYawPos45{0x1.d906bcp-1f, 0.0f, 0x1.87de2cp-2f, 0.0f};
 
-  /** @} */
+  /**
+   * @}
+   */
 } // namespace moho

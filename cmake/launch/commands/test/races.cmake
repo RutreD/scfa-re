@@ -46,7 +46,7 @@ function(scfa_tests_without_threads folder out)
   scfa_tests("${folder}" names programs)
   set(without "")
   foreach(name program IN ZIP_LISTS names programs)
-    string(REGEX REPLACE "^launch_[0-9a-z]+$" "launch" whole "${name}") # its parts have one name in the list
+    string(REGEX REPLACE "^(launch|math_dump)_[0-9a-z]+$" "\\1" whole "${name}") # their parts have one name in the list
     if(NOT whole IN_LIST SCFA_TESTS_OF_ONE_THREAD)
       execute_process(COMMAND "${nm}" -g "${program}" RESULT_VARIABLE status OUTPUT_VARIABLE calls ERROR_QUIET)
       if(NOT status EQUAL 0 OR calls MATCHES " _?pthread_create|U [^\n]*(dispatch_|NSThread)")

@@ -11,7 +11,9 @@
 #include <cwctype>
 #include <stdexcept>
 
-/** Raises the standard "container too long" length error. The parameter must be spelled `const char*`. */
+/**
+ * Raises the standard "container too long" length error. The parameter must be spelled `const char*`.
+ */
 [[noreturn]] void EngineThrowContainerTooLong(
   const char* message
 )

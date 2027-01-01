@@ -26,9 +26,11 @@ namespace moho
   class IDecalManager;
   class RD3DTextureResource;
 
-  // Global selection-bracket weak-set, defined in moho/ui/UiRuntimeTypes.cpp.
-  // SelectionDragger2D::~SelectionDragger2D() clears it as part of its
-  // derived-destructor body.
+  /**
+   * Global selection-bracket weak-set, defined in moho/ui/UiRuntimeTypes.cpp.
+   * SelectionDragger2D::~SelectionDragger2D() clears it as part of its
+   * derived-destructor body.
+   */
   extern WeakSet<UserEntity> sSelectionBrackets;
 
   /**
@@ -99,8 +101,10 @@ namespace moho
     }
 
   public:
-    // The `ISelectionDragger`/`IMauiDragger` bases hold the vptr and
-    // `WeakObject::weakLinkHead_`; this class's own members start here.
+    /**
+     * The `ISelectionDragger`/`IMauiDragger` bases hold the vptr and
+     * `WeakObject::weakLinkHead_`; this class's own members start here.
+     */
     CWldSession* mSess;
     CameraImpl* mCam;
     float mX0;
@@ -170,10 +174,14 @@ namespace moho
     std::uint8_t mStretch;
     float mX1;
     float mY1;
-    /// Added in our engine implementation (issue #480): the way the drag went; null where every drag is a box's.
+    /**
+     * Added in our engine implementation (issue #480): the way the drag went; null where every drag is a box's.
+     */
     std::unique_ptr<griff::lasso::Line> mLine;
-    /// Where on the map the line went, and the camera's view that it is on the screen by; empty where there is no line,
-    /// or where it began on no map.
+    /**
+     * Where on the map the line went, and the camera's view that it is on the screen by; empty where there is no line,
+     * or where it began on no map.
+     */
     std::vector<moho::math::Vector3f> mPlaces;
     scfa::gal::Matrix mSeenBy;
   };

@@ -103,6 +103,12 @@ namespace moho
      */
     void Tick(std::int32_t tick);
 
+  protected:
+    /**
+     * The two textures and their names, from the blueprint.
+     */
+    void MakeInputs() override;
+
   public:
     std::int32_t mTrailLength;
     float mTotalTicks;

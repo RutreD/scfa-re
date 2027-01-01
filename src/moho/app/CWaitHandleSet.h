@@ -66,10 +66,14 @@ namespace moho
   public:
     fa::mutex lock;
     CWaitHandle handleSet;
-    // In FA layout: incremented while MsgWaitForMultipleObjectsEx is active.
+    /**
+     * In FA layout: incremented while MsgWaitForMultipleObjectsEx is active.
+     */
     std::int32_t activeWaiters;
     fa::condition objectSender;
-    // In FA layout: number of AddHandle/RemoveHandle mutators in-flight.
+    /**
+     * In FA layout: number of AddHandle/RemoveHandle mutators in-flight.
+     */
     std::int32_t mutatorCount;
     fa::condition objectReceiver;
   };

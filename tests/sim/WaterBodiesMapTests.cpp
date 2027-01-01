@@ -281,7 +281,9 @@ namespace
     return point;
   }
 
-  /// A river along z = 100: 40 above x = 60, 38 at the lip x = 100, then 30 below the fall (28 at x = 140).
+  /**
+   * A river along z = 100: 40 above x = 60, 38 at the lip x = 100, then 30 below the fall (28 at x = 140).
+   */
   SWaterBodyDesc RiverBody(
     const bool withFall
   )
@@ -366,7 +368,9 @@ namespace
   constexpr std::uint8_t kSub = 0x4;
   constexpr std::uint8_t kWater = 0x8;
 
-  /// The footprints of scfa_repo/fa/lua/footprints.lua, one per class of mover.
+  /**
+   * The footprints of scfa_repo/fa/lua/footprints.lua, one per class of mover.
+   */
   struct SNamedFootprint
   {
     const char* name;
@@ -588,7 +592,9 @@ TEST(
   EXPECT_FLOAT_EQ(map->SurfaceIntersection(under, &hit).y, 30.0f);
 }
 
-// Levels that are no multiple of 1/128 are stored rounded: a ray into the lowest, flat reach still meets the water.
+/**
+ * Levels that are no multiple of 1/128 are stored rounded: a ray into the lowest, flat reach still meets the water.
+ */
 TEST(
   WaterRiversMap,
   RaysHitAFlatReachAtAnyLevel
@@ -616,7 +622,9 @@ TEST(
   }
 }
 
-// Steep lines meet thin water.
+/**
+ * Steep lines meet thin water.
+ */
 TEST(
   WaterRiversMap,
   SteepRaysMeetThinWater
@@ -637,7 +645,9 @@ TEST(
   }
 }
 
-// A line that is no line (a camera can make one) comes back: no water is found on it, and nothing hangs.
+/**
+ * A line that is no line (a camera can make one) comes back: no water is found on it, and nothing hangs.
+ */
 TEST(
   WaterRiversMap,
   ALineWithoutADirectionDoesNotHang

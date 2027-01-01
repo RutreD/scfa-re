@@ -29,10 +29,14 @@ namespace fa::counted
     using namespace fa::x87::testing;
   }
 
-  /// Calls of the exact model by the entries below. One thread only.
+  /**
+   * Calls of the exact model by the entries below. One thread only.
+   */
   inline std::uint64_t modelCalls = 0;
 
-  /// Stands in for `fa::x87::exact`.
+  /**
+   * Stands in for `fa::x87::exact`.
+   */
   namespace tallied
   {
 #define SCFA_X87_TALLIED(NAME)                                                                                         \
@@ -40,7 +44,9 @@ namespace fa::counted
     ++modelCalls;                                                                                                      \
     return fa::x87::exact::NAME(args...);                                                                              \
   };
-    /// For the models that store their results: `kOfEngine` as in x87/common/EngineNaN.h.
+    /**
+     * For the models that store their results: `kOfEngine` as in x87/common/EngineNaN.h.
+     */
 #define SCFA_X87_TALLIED_STORE(NAME)                                                                                   \
   template <bool kOfEngine, class... Args>                                                                             \
   void NAME(const Args... args) noexcept                                                                               \

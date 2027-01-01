@@ -9,7 +9,7 @@ Each switch with the first sentence of its row. The whole row, with its measurem
 | `--any-mod-version` | A replay's header names each sim mod by uid and by folder, and the game loads whatever that folder holds<br><sub>Default: off</sub> |
 | `--blueprint-order file` | Writes `ordinal blueprint-id` for every blueprint in the order the game rules loaded them, to compare the load order between platforms |
 | `--bone-stats file` | For every unit the sim publishes a pose for, counts the bones whose local transform changed since the unit's previous beat (exactly, and beyond 0.001 units / 0.0001 in a quaternion component) |
-| `--bot-obs file`<br>`--bot-obs-every n` | With `--focus <army>`: training data for a bot that plays as that army's player (`src/headless/BotObservation.h`)<br><sub>Default: —, 10</sub> |
+| `--bot-obs file`<br>`--bot-obs-every n` | Server-mode build, with `--focus <army>`: training data for a bot that plays as that army's player (`src/headless/BotObservation.h`)<br><sub>Default: —, 10</sub> |
 | `--changeset-check` | Server-mode build; not with `--oracle-check` (both observe the sync walk)<br><sub>Default: off</sub> |
 | `--checksum-period n` | `sim_ChecksumPeriod` for this run<br><sub>Default: the game's (50)</sub> |
 | `--command-check` | Server-mode build. Every command message the sim's decoder receives is also decoded by a second decoder into a `CMarshaller` (the sending half a remote client uses) and the message it builds is compared with the ...<br><sub>Default: off</sub> |
@@ -34,6 +34,7 @@ Each switch with the first sentence of its row. The whole row, with its measurem
 | `--lead n` | Beats the sim may compute ahead (`sim_ReplayLead`)<br><sub>Default: 10</sub> |
 | `--load-trace file` | With `--tick-times`'s beat order: `L index beat tick units entities lua_kb` every 10 beats, `C index beat tick` for each 70-tick Lua collection and `D index beat dispatch_us`, the driver's time for each dispatched beat ... |
 | `--loopback` | Server-mode build. Every packet, after the switches above have seen it, goes through the wire format and the client's rebuild as with the game's `/loopback` (no UI applies it here)<br><sub>Default: off</sub> |
+| `--lua-bad-calls plan` | Plays to the plan's beat, then calls every engine function a simulation script can reach with bad values and writes the calls that crash, never end or take all the memory |
 | `--lua-move-view <beat:view:army>` | With `--lua-routing`: at that beat the view moves to that army, as when sim Lua calls `SetFocusArmy` or a merge moves its command source |
 | `--lua-pairs file` | Writes the sim Lua state's `pairs()` order just before `BeginSession`: one `key type` line per global, and per entry of the tables under `moho` and of the tables in those (`moho.unit_methods.GetBlueprint function`) |
 | `--lua-resync <beat:view>` | With `--lua-routing`: at that beat the view gets what a client needs after reconnecting, under its focus: the `OnPostLoad` parts that write only `Sync`, and `NoteFocusArmyChanged` for its units' data, allies' ... |
@@ -44,12 +45,14 @@ Each switch with the first sentence of its row. The whole row, with its measurem
 | `--pace <ms>` | One beat per this many ms, as a live game plays (100 is speed 0), to run games side by side<br><sub>Default: off</sub> |
 | `--parallel-views` | With `--view-frames` or `--view-bench`: every army's view (its rebuilt packet, then its frame, oracle filter and id map; `src/remote/ViewPackets.h`, `ViewFrames.h`) is built on the sim's workers (`/simworkers`), one ...<br><sub>Default: off</sub> |
 | `--path-spelling file` | Linux only. Writes one line, `asked<TAB>on disk`, for each path the shim found on disk only by ignoring case (each pair once) |
+| `--play-missing-fixes` | Plays a recording that needs sim fixes or flow-field pathing this build doesn't have |
 | `--pose-budget-kbps <n>` | With `--seats-listen` or `--view-bench`: as the server's `--pose-budget-kbps`<br><sub>Default: 0 (none)</sub> |
 | `--pose-camera <x,z,half>` | With `--view-bench --focus <army>`: that army's client reports a top-down camera over the square (as `scfa_server_probe --camera-at`), which orders its pose lane under `--pose-budget-kbps`<br><sub>Default: none</sub> |
 | `--pose-check` | With `--seats-listen`: each view's pose lane is applied to a copy of what its client holds (a whole unit replaces its bones, a change adds to them), and every held unit the view doesn't owe a pose is compared with the ...<br><sub>Default: off</sub> |
 | `--pose-dump <prefix>` | With `--view-bench --view-poses --keep-client-data --focus <army>` (no `--parallel-views`; with `--view-pipeline` and `--view-teams` from its team's view): one replay, two runtimes of what that army's player sees of its ... |
 | `--pose-tracks <0\|1>` | With `--seats-listen` or `--view-bench`: as the server's `--pose-tracks` (`srv_PoseTracks`)<br><sub>Default: 1</sub> |
-| `--replay file` | The `.scfareplay` to play (required) |
+| `--predict-trace file`<br>`--predict-trace-from beat`<br>`--predict-trace-to beat` | Server-mode build, with `--focus <army>`: a recording of that army for testing the client's prediction of its own units (`src/headless/PredictTrace.h`)<br><sub>Default: —, first, last</sub> |
+| `--replay file` | The recording to play (required): a `.scfareplay`, or a `.fafreplay` as FAF's vault hands it out |
 | `--seats` | Server-mode build. The replay's commands go through the game server's seats, one per command source, as a player's would: the seat's filter takes or refuses each, a source that ended is ejected there, and the server's ...<br><sub>Default: off</sub> |
 | `--seats-listen <ip:port>` | With `--seats`, Linux: a whole server's load from a real game<br><sub>Default: off</sub> |
 | `--spy` | With `--view-bench --lua-routing`: every player's Lua `Sync` after the wire is checked against the sim each beat<br><sub>Default: off</sub> |
@@ -58,7 +61,7 @@ Each switch with the first sentence of its row. The whole row, with its measurem
 | `--sync-allies <file>` | Each army's allies (`<beat> <army>:<ally>,...;...`, 0-based) on the first beat and on every beat they change |
 | `--sync-dump <file>` | Each beat's Lua `Sync` bytes |
 | `--sync-keys file` | Writes every top-level key of the sim's Lua `Sync` table seen during the replay, with the number of beats it was present and its first and last beat |
-| `--sync-policy <file>` | Server-mode build, with `--lua-routing`: each `Sync` key is routed by this policy file instead of the table compiled into `src/remote/SyncRouting.cpp`, so a generated policy (`tools/sync-routing/policy_gen.py generate`) ...<br><sub>Default: the compiled table</sub> |
+| `--sync-policy <file>` | Server-mode build, with `--lua-routing`: each `Sync` key is routed by this policy file instead of the table compiled into `src/remote/SyncPolicy.cpp`, so a generated policy (`scfa_replays sync-rules generate`) runs ...<br><sub>Default: the compiled table</sub> |
 | `--sync-writers file` | Attributes every write to the sim's Lua `Sync` table to the Lua line that made it and writes `key, writes, call site` lines (`lua/sim/score.lua:287`; "C++ (no Lua caller)" for the engine's own keys) |
 | `--target-audit` | With `--seats-listen`, Linux: every entity target a recorded player named is looked up as a server's view would (`src/headless/ReplayTargetAudit.h`), counted by kind of entity, with the first few that wouldn't have gone ...<br><sub>Default: off</sub> |
 | `--tick-times file` | Writes each beat's time on the sim thread in microseconds, one per line, and prints the mean, p50, p95, p99 and maximum beat time |

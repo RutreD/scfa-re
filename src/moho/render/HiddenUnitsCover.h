@@ -12,7 +12,9 @@
 
 namespace moho
 {
-  /** A unit's box in the world. */
+  /**
+   * A unit's box in the world.
+   */
   struct HiddenUnitsBox
   {
     float lowX, lowY, lowZ;
@@ -130,7 +132,9 @@ namespace moho
   public:
     static constexpr std::size_t kUnitsPerFrame = 64U;
 
-    /** Whether the `index`-th unit of the view is asked in this frame. */
+    /**
+     * Whether the `index`-th unit of the view is asked in this frame.
+     */
     [[nodiscard]] bool Asks(
       const std::size_t index
     ) const noexcept
@@ -138,7 +142,9 @@ namespace moho
       return index >= mNext && index - mNext < kUnitsPerFrame;
     }
 
-    /** The frame's units are through: `count` of them, one of those asked `hidden`. Whether the pass runs. */
+    /**
+     * The frame's units are through: `count` of them, one of those asked `hidden`. Whether the pass runs.
+     */
     [[nodiscard]] bool EndFrame(
       const std::size_t count,
       const bool hidden

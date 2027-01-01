@@ -20,8 +20,9 @@
 #include "moho/ui/UiVecRaster.h"
 #include "moho/ui/UiVecSvg.h"
 
-// Added in our engine implementation: the SVG compiler for pictures made while the game runs, against what
-// tools/ui-vec/vecpack.py makes of the same documents (tools/ui-vec/test_vecpack.py has the same cases).
+/**
+ * Added in our engine implementation: the compiler of the interface's SVG pictures.
+ */
 namespace
 {
   std::string Svg(
@@ -48,7 +49,9 @@ namespace
     return q.p[0] == q.p[1] && q.p[1] == q.p[2];
   }
 
-  // the picture as a one-picture pack, as the GPU would read it
+  /**
+   * the picture as a one-picture pack, as the GPU would read it
+   */
   moho::UiVecPack PackOf(
     moho::UiVecCompiled picture
   )
@@ -410,89 +413,11 @@ TEST(
   EXPECT_EQ(moho::UI_LuaVecPack(), nullptr);
 }
 
-// Every design picture of the converter's pack (SCFA_VEC_COMPARE_PACK) compiled again from its file under
-// SCFA_VEC_COMPARE_DIR: the same layers, paints and segments. Skipped unless both are set.
-TEST(
-  UiVecSvg,
-  MatchesTheConverterOnItsPictures
-)
-{
-  const char* const packPath = std::getenv("SCFA_VEC_COMPARE_PACK");
-  const char* const dir = std::getenv("SCFA_VEC_COMPARE_DIR");
-  if (!packPath || !dir) {
-    GTEST_SKIP() << "SCFA_VEC_COMPARE_PACK and SCFA_VEC_COMPARE_DIR not set";
-  }
-  std::ifstream in(packPath, std::ios::binary);
-  std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  moho::UiVecPack reference;
-  std::string why;
-  ASSERT_TRUE(reference.Load(std::move(bytes), why)) << why;
-  int compared = 0;
-  int differing = 0;
-  for (const moho::UiVecPicture& picture : reference.Pictures()) {
-    const std::string name(reference.NameOf(picture));
-    if (!name.starts_with("svg/")) {
-      continue;
-    }
-    std::ifstream file(std::filesystem::path(dir) / name.substr(4), std::ios::binary);
-    std::stringstream text;
-    text << file.rdbuf();
-    auto compiled = moho::UiVecCompileSvg(text.str(), name);
-    ASSERT_TRUE(compiled.has_value()) << compiled.error();
-    const moho::UiVecPack mine = PackOf(std::move(*compiled));
-    const moho::UiVecPicture& own = mine.Pictures()[0];
-    ++compared;
-    std::string diff;
-    if (own.mLayerCount != picture.mLayerCount) {
-      diff = "layer count " + std::to_string(own.mLayerCount) + " vs " + std::to_string(picture.mLayerCount);
-    }
-    for (std::uint32_t l = 0; diff.empty() && l < own.mLayerCount; ++l) {
-      const moho::UiVecLayer& a = mine.Layers()[own.mFirstLayer + l];
-      const moho::UiVecLayer& b = reference.Layers()[picture.mFirstLayer + l];
-      if (a.mKind != b.mKind || a.mSegmentCount != b.mSegmentCount || a.mGroup != b.mGroup) {
-        diff = "layer " + std::to_string(l) + " kind, segment count or group";
-        break;
-      }
-      for (int k = 0; k < 4; ++k) {
-        if (std::fabs(a.mBounds[k] - b.mBounds[k]) > 1e-3f * (1.0f + std::fabs(b.mBounds[k]))) {
-          diff = "layer " + std::to_string(l) + " bounds";
-        }
-      }
-      if (std::fabs(a.mHalfWidth - b.mHalfWidth) > 1e-4f || std::fabs(a.mBlur - b.mBlur) > 1e-4f) {
-        diff = "layer " + std::to_string(l) + " width or blur";
-      }
-      const moho::UiVecPaint& pa = mine.Paints()[a.mPaint];
-      const moho::UiVecPaint& pb = reference.Paints()[b.mPaint];
-      if (
-        pa.mKind != pb.mKind || pa.mColor0 != pb.mColor0 || pa.mColor1 != pb.mColor1 || pa.mColor2 != pb.mColor2 ||
-        pa.mColor3 != pb.mColor3 || pa.mOffsets != pb.mOffsets || std::fabs(pa.mOpacity - pb.mOpacity) > 1e-5f
-      ) {
-        diff = "layer " + std::to_string(l) + " paint";
-      }
-      for (std::uint32_t s = 0; diff.empty() && s < a.mSegmentCount; ++s) {
-        for (int k = 0; k < 6; ++k) {
-          const int da = mine.Segments()[a.mFirstSegment + s].mPoints[k];
-          const int db = reference.Segments()[b.mFirstSegment + s].mPoints[k];
-          if (std::abs(da - db) > 1) {
-            diff = "layer " + std::to_string(l) + " segment " + std::to_string(s);
-          }
-        }
-      }
-    }
-    if (!diff.empty()) {
-      if (++differing <= 10) {
-        ADD_FAILURE() << name << ": " << diff;
-      }
-    }
-  }
-  std::printf("compared %d pictures, %d differ\n", compared, differing);
-  EXPECT_GT(compared, 0);
-  EXPECT_EQ(differing, 0);
-}
-
 namespace
 {
-  // `svg` compiled onto a `width` x `height` texture inside its 1-pixel border, as the interface's pictures are
+  /**
+   * `svg` compiled onto a `width` x `height` texture inside its 1-pixel border, as the interface's pictures are
+   */
   moho::UiVecPack TexturePack(
     const std::string& svg,
     const int width,

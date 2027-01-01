@@ -18,10 +18,14 @@ namespace fa::x87::fast
   //     https://github.com/Draiget/scfa-re/blob/master/cmake/ScfaCheckX87Shape.cmake
   //   To change it: measure every routine, then update this block, its doc entry and its guard together.
 
-  /// Two cache lines of 64 bytes, one of Apple's: a table that fits starts and ends in one of them.
+  /**
+   * Two cache lines of 64 bytes, one of Apple's: a table that fits starts and ends in one of them.
+   */
   inline constexpr std::size_t kTableAlignment = 128;
 
-  /// `values`, with where they are hidden from the optimizer: it can no longer replace a load by the value.
+  /**
+   * `values`, with where they are hidden from the optimizer: it can no longer replace a load by the value.
+   */
   template <class T>
   [[nodiscard, gnu::always_inline]] inline const T* Loaded(
     const T* values
@@ -31,7 +35,9 @@ namespace fa::x87::fast
     return values;
   }
 
-  /// Constants a kernel reads by position and always from memory.
+  /**
+   * Constants a kernel reads by position and always from memory.
+   */
   template <std::size_t kCount>
   struct alignas(
     kTableAlignment
@@ -49,7 +55,9 @@ namespace fa::x87::fast
   template <class... Values>
   Constants(Values...) -> Constants<sizeof...(Values)>;
 
-  /// One such constant, which reads as the double it is.
+  /**
+   * One such constant, which reads as the double it is.
+   */
   struct Constant
   {
     double value;

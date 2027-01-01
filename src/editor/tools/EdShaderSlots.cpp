@@ -8,7 +8,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** "Terrain" and three digits (an optional B for biplanar mapping after them): the 0XX, 1XX, 2XX, 3XX shaders. */
+    /**
+     * "Terrain" and three digits (an optional B for biplanar mapping after them): the 0XX, 1XX, 2XX, 3XX shaders.
+     */
     bool Numbered(
       const std::string& shader,
       std::string& digits

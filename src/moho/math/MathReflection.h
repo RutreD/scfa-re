@@ -24,9 +24,13 @@ namespace moho
   using Vector3i = moho::math::Vector3i;
   using Quaternionf = moho::math::Quaternionf;
 
-  // Process-wide mutex used by math/random helper lanes.
+  /**
+   * Process-wide mutex used by math/random helper lanes.
+   */
   extern std::mutex math_GlobalRandomMutex;
-  // Process-wide random stream used by math helper lanes.
+  /**
+   * Process-wide random stream used by math helper lanes.
+   */
   extern CRandomStream math_GlobalRandomStream;
 
   /**

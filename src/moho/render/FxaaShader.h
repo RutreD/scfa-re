@@ -10,6 +10,11 @@
 // Direct3D 12 and Vulkan have no multisampled back buffer, so this is their
 // anti-aliasing. Luma comes from RGB: alpha holds the glow amount the bloom pass
 // reads next, and the program doesn't write it.
+//
+// FXAA_QUADS (ren_FxaaQuads), with QuadShare.h's helpers in front: most pixels are done after the comparison with the
+// four beside them. Two of those four lie in the pixel's own block of 2x2, which read them already, so it reads the
+// other two and takes these from its derivatives. A pixel at an edge reads them after all: which way an edge runs is
+// often a tie, which the last bit of a traded value could turn.
 
 namespace moho
 {
@@ -37,12 +42,23 @@ float4 FxaaPS(float4 position : SV_Position) : SV_Target
 {
     const float2 texel = Size.xy;
     float2 uv = position.xy * texel;
-    const float3 colour = Frame.SampleLevel(Linear, uv, 0).rgb;
+    const float4 here = Frame.SampleLevel(Linear, uv, 0);
+    const float3 colour = here.rgb;
     const float lumaM = dot(colour, float3(0.299, 0.587, 0.114));
+#ifdef FXAA_QUADS
+    const float2 turn = QuadTurn(uint2(position.xy) & 1);
+    const float beyondX = Luma(uv - float2(turn.x * texel.x, 0.0));
+    const float beyondY = Luma(uv - float2(0.0, turn.y * texel.y));
+    float lumaN = beyondY;
+    float lumaS = QuadUnder(lumaM.xxxx, turn).x; // which of the two is which doesn't matter yet
+    float lumaE = QuadBeside(lumaM.xxxx, turn).x;
+    float lumaW = beyondX;
+#else
     float lumaN = Luma(uv + float2(0.0, -texel.y));
     float lumaS = Luma(uv + float2(0.0, texel.y));
     const float lumaE = Luma(uv + float2(texel.x, 0.0));
     const float lumaW = Luma(uv + float2(-texel.x, 0.0));
+#endif
 
     const float lumaMax = max(max(max(lumaN, lumaS), max(lumaE, lumaW)), lumaM);
     const float lumaMin = min(min(min(lumaN, lumaS), min(lumaE, lumaW)), lumaM);
@@ -50,8 +66,16 @@ float4 FxaaPS(float4 position : SV_Position) : SV_Target
     // FXAA 3.11's "high quality" thresholds: units against similar ground are smoothed too, while faint texture
     // detail (under 1/16 of full range) is left alone.
     if (range < max(0.0625, lumaMax * 0.125)) {
-        return float4(colour, 1.0);
+        return here;
     }
+#ifdef FXAA_QUADS
+    const float withinX = Luma(uv + float2(turn.x * texel.x, 0.0));
+    const float withinY = Luma(uv + float2(0.0, turn.y * texel.y));
+    lumaE = turn.x > 0.0 ? withinX : beyondX;
+    lumaW = turn.x > 0.0 ? beyondX : withinX;
+    lumaS = turn.y > 0.0 ? withinY : beyondY;
+    lumaN = turn.y > 0.0 ? beyondY : withinY;
+#endif
 
     const float lumaNW = Luma(uv + float2(-texel.x, -texel.y));
     const float lumaNE = Luma(uv + float2(texel.x, -texel.y));
@@ -135,7 +159,7 @@ float4 FxaaPS(float4 position : SV_Position) : SV_Target
     } else {
         uv.x += offset * stepLength;
     }
-    return float4(Frame.SampleLevel(Linear, uv, 0).rgb, 1.0);
+    return float4(Frame.SampleLevel(Linear, uv, 0).rgb, here.a);
 }
 )hlsl";
 } // namespace moho

@@ -1,0 +1,52 @@
+name: Restore the Android shared build cache
+description: >-
+  Restores scfa_build_once outputs (cross-built FFmpeg and DXC) for both Android forms and the ThinLTO cache for the
+  shipped form, sets SCFA_CACHE_DIR, removes group/other write bits on the restored folders, and snapshots the ThinLTO
+  cache so keep-android-build-cache saves it only when it changed.
+inputs:
+  ndk:
+    description: The pinned Android NDK version (steps.needs.outputs.android-ndk)
+    required: true
+  shipped:
+    description: Whether this run builds the shipped form ("true" or "false")
+    required: true
+outputs:
+  scfa-matched:
+    description: Key matched when restoring android-scfa-cache, or empty when none existed
+    value: ${{ steps.scfa.outputs.cache-matched-key }}
+runs:
+  using: composite
+  steps:
+    # CACHEDIR.TAG is kept with both entries so scfa_cache_open recognizes the restored folder.
+    - id: scfa
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          tmp/scfa-cache/CACHEDIR.TAG
+          tmp/scfa-cache/built/dxc-*
+          tmp/scfa-cache/built/ffmpeg-*
+        key: android-scfa-cache-${{ inputs.ndk }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: android-scfa-cache-${{ inputs.ndk }}-
+    - if: inputs.shipped == 'true'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          tmp/scfa-cache/CACHEDIR.TAG
+          tmp/scfa-cache/built/thinlto-*
+        key: android-thinlto-${{ inputs.ndk }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: android-thinlto-${{ inputs.ndk }}-
+    - shell: bash
+      env:
+        SHIPPED: ${{ inputs.shipped }}
+      run: |- # zizmor: ignore[github-env] # the folder of the checkout, nothing that a change names
+        for d in tmp/scfa-cache tmp/scfa-cache/built tmp/scfa-cache/downloads tmp/scfa-cache/locks tmp/scfa-cache/used-by; do
+          if [ -d "$d" ]; then chmod go-w "$d"; fi
+        done
+        echo "SCFA_CACHE_DIR=$PWD/tmp/scfa-cache" >> "$GITHUB_ENV"
+        if [ "$SHIPPED" = "true" ]; then
+          if [ -d tmp/scfa-cache/built ]; then
+            find tmp/scfa-cache/built -maxdepth 2 -path '*/thinlto-*/llvmcache-*' -printf '%p %s %T@\n' | LC_ALL=C sort > "$RUNNER_TEMP/thinlto-before.txt"
+          else
+            : > "$RUNNER_TEMP/thinlto-before.txt"
+          fi
+        fi

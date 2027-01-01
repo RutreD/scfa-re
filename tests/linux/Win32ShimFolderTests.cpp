@@ -20,7 +20,9 @@
 
 namespace
 {
-  /** A fresh home folder with HOME and the XDG variables pointing into it, restored afterwards. */
+  /**
+   * A fresh home folder with HOME and the XDG variables pointing into it, restored afterwards.
+   */
   class ShellFolders : public ::testing::Test
   {
   protected:

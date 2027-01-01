@@ -43,12 +43,7 @@ INetTCPSocket* CNetTCPServerImpl::Accept()
     return nullptr;
   }
 
-  const auto stream = new (std::nothrow) CNetTCPBuf(acceptedSocket);
-  if (!stream) {
-    // FA/Moho behavior: allocation failure returns null without closing accepted socket.
-    return nullptr;
-  }
-  return stream;
+  return platform::net::SocketOwner(acceptedSocket).GiveTo<CNetTCPBuf>();
 }
 
 /**

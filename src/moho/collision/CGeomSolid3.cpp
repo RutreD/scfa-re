@@ -124,7 +124,7 @@ namespace moho
       positivePlane.Constant = box.Extent[axisIndex] + centerProjection;
 
       moho::math::Plane3f& negativePlane = planes_[axisIndex * 2u + 1u];
-      negativePlane.Normal = {-0.0f - axisX, -0.0f - axisY, -0.0f - axisZ};
+      negativePlane.Normal = {platform::Minus(axisX), platform::Minus(axisY), platform::Minus(axisZ)};
       negativePlane.Constant = box.Extent[axisIndex] - centerProjection;
     }
   }

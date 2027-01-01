@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="347 830 60 60" preserveAspectRatio="none">
+<defs>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+<linearGradient id="metalV" x2="0" y2="1">
+<stop offset="0" stop-color="#7b858c"/>
+<stop offset="0.32" stop-color="#343a3f"/>
+<stop offset="0.7" stop-color="#14171a"/>
+<stop offset="1" stop-color="#07090a"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<g >
+<path d="M359 834L395 834L404 843L404 878.6L395 887.6L359 887.6L350 878.6L350 843L359 834Z" fill="#000000" stroke="none" opacity="0.6"/>
+<path d="M360 834L394 834L403 843L403 877L394 886L360 886L351 877L351 843L360 834Z" fill="url(#metalV)" stroke="none"/>
+<path d="M360.8 836.4L393.2 836.4L400.6 843.8L400.6 876.2L393.2 883.6L360.8 883.6L353.4 876.2L353.4 843.8L360.8 836.4Z" stroke-width="1" fill="url(#btnFace)" stroke="$rim"/>
+<path d="M361 837.6H393" stroke-width="1" fill="#000000" stroke="#ffffff" opacity="0.26"/>
+<g transform="translate(359 841) scale(0.75)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<path d="M24 8L42 39H6Z" fill="#ffc02e" stroke="none"/>
+<path d="M24 18V29" stroke-width="4" fill="#000000" stroke="#120d02"/>
+<circle cx="24" cy="34.2" r="2.3" fill="#120d02" stroke="none"/>
+</g>
+<path d="M24 8L42 39H6Z" fill="#ffc02e" stroke="none"/>
+<path d="M24 18V29" stroke-width="4" fill="#000000" stroke="#120d02"/>
+<circle cx="24" cy="34.2" r="2.3" fill="#120d02" stroke="none"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

@@ -54,8 +54,10 @@ void moho::register_CEconomyTypeInfoStartup()
   (void)AcquireCEconomyTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CEconomyTypeInfoStartup_e9f26e,
   moho::register_CEconomyTypeInfoStartup

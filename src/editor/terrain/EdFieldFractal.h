@@ -61,8 +61,10 @@ namespace scfa::editor::field::fractal
     std::uint32_t octSeed[16] = {};
   };
 
-  /** Reads the options of `op fractal`; `cell` = world units between two samples of the output (for antialias). The
-   * error on a bad option. */
+  /**
+   * Reads the options of `op fractal`; `cell` = world units between two samples of the output (for antialias). The
+   * error on a bad option.
+   */
   [[nodiscard]] inline std::expected<Setup, std::string> Read(
     const OpArgs& a,
     const float cell

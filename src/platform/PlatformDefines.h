@@ -22,6 +22,16 @@
  * it fails to build instead of reading 0.
  */
 
+/**
+ * GUARDED(platform): one set of names says for which system and processor the engine is built.
+ * - **Place:**
+ *   https://github.com/Draiget/scfa-re/blob/master/docs/platforms/data/types-and-layout.md#names-of-systems-and-processors
+ * - **Differs:** each compiler has its own macros, and _WIN32 is there for 64 bits too.
+ * - **Right:** the names of this file.
+ * - **Use:** SCFA_PLATFORM_WINDOWS, SCFA_ARCH_ARM64 and their neighbours.
+ * - **Never:** _WIN32, __linux__, __APPLE__ or __aarch64__ elsewhere.
+ * - **Test:** PlatformMacros.TheCompilersMacrosAreRefused
+ */
 #if defined(_WIN32)
 #define SCFA_PLATFORM_WINDOWS 1
 #else
@@ -94,7 +104,7 @@
 /**
  * The names before 2026-12-08 (FAFRE_<name>), for branches written before: each is its SCFA_ name, so an old
  * `#if FAFRE_PLATFORM_WINDOWS` builds the right side instead of reading an undefined name as 0. New code uses
- * the SCFA_ names; .github/scripts/platform_macros.py refuses the old ones.
+ * the SCFA_ names; cmake/gates/PlatformMacros.h refuses the old ones.
  */
 #define FAFRE_PLATFORM_WINDOWS SCFA_PLATFORM_WINDOWS
 #define FAFRE_PLATFORM_LINUX SCFA_PLATFORM_LINUX

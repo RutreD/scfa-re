@@ -21,11 +21,15 @@ The ground's effect has no environment cube (it is at its 16-sampler limit). The
 
 The ground's light under units comes from the map's preview picture, read as the map loads (`MapGroundColour.cpp`): the mean colour of its land texels in linear light (water left out), divided by the exposure, since the preview shows the ground as lit and exposed. While snow lies it turns toward snow white (`Weather::SnowCover`). A normal facing straight down takes all of it, a side face half (as a wall sees half ground), an upward face none. Metal mirrors it too where its reflection points below the horizon, with an edge that is softer the rougher the surface; `ren_ModernGroundBounce` scales it, 0 keeps the cube's floor. A map without a preview keeps the cube.
 
-What is not changed: props and trees (`NormalMappedPS`, see `ren_PropsGgx`), wrecks, the medium and low fidelity shaders, water, particles and the sky. Dynamic lights keep working: on units they are their own pass; on the ground the dynamic lights patch puts its lights over the modern result, as it does over the classic one.
+The ground's highlight follows the map's shine (`1 - albedo alpha` of `CalculateLighting`): it sets how much a grazing view mirrors, and the roughness (0.95 for dull soil, 0.75 for a smooth surface). So dry gravel and sand mirror nothing under a low sun. Ground materials with a roughness of their own (`PBR()` of terrain.fx) keep it and the full grazing reflection.
+
+Trees, burnt trees, rocks and what else a map places (`NormalMappedPS`, `BlackenedNormalMappedPS`, `NormalMappedTerrainPS`, and `VertexNormalPS_HighFidelity` for far trees) take the same light while `ren_ModernProps` is 1. FAF's lighting leaves a tree's shaded side near black. A texture cut out into leaves is told from a solid one by its smallest level's alpha. What is the same for the whole frame (the sun's light, the light from above and below) the engine works out once (`BindPropLight`), since a forest is drawn many layers deep. Leaves are drawn `ren_ModernLeaves` times as bright as their texture, let some sun through, and see the sky from all sides. A solid texture darker than stone is (`ren_ModernRocks`) is brightened as a whole, by its mean colour, so its cracks stay; light rock keeps its brightness. Missiles, units and effects that draw with these shaders keep FAF's light: `HardwareMeshBatch` marks them by their folder in `material.w`. Snow lies only on what is above the water.
+
+What is not changed: wrecks, the medium and low fidelity shaders, particles and the sky. Water keeps its own lighting, but unless their switches say otherwise its colour by depth, its mirror of ships and its smaller waves come on with this option (`ren_WaterDepthLook`, `ren_WaterMirror`, `ren_WaterWaveSize`; [WATER_REFLECTIONS.md](WATER_REFLECTIONS.md)). Dynamic lights keep working: on units they are their own pass; on the ground the dynamic lights patch puts its lights over the modern result, as it does over the classic one.
 
 ## How it is built
 
-`src/moho/render/lighting/ModernLightingPatch.cpp` patches the effect text when it is loaded (`CD3DEffectTechnique.cpp`), after the props material and water level patches and before the shadow filter and dynamic lights patches. mesh.fx keeps a function named `PBR()` with the same signature (the old body is renamed `ScfaClassicPBR`). Terrain.fx keeps every line of both lighting functions and gets one line before each result. So every anchor the later patches look for is still there; `tests/lighting/ModernLightingPatchTests.cpp` checks that on FAF's stock effects (`SCFA_STOCK_FX_DIR`). The compiled effects carry the cache tag `.modern2`. Switching the option rebuilds both effects (`ApplyModernLightingLive`, called once a frame from `WRenViewport`).
+`src/moho/render/lighting/ModernLightingPatch.cpp` patches the effect text when it is loaded (`CD3DEffectTechnique.cpp`), after the props material and water level patches and before the shadow filter and dynamic lights patches. mesh.fx keeps a function named `PBR()` with the same signature (the old body is renamed `ScfaClassicPBR`). Terrain.fx keeps every line of both lighting functions and gets one line before each result. So every anchor the later patches look for is still there; `tests/lighting/ModernLightingPatchTests.cpp` checks that on FAF's stock effects (`SCFA_STOCK_FX_DIR`). The compiled effects carry the cache tag `.modern8`. Switching the option rebuilds both effects (`ApplyModernLightingLive`, called once a frame from `WRenViewport`).
 
 ## Switches
 
@@ -41,8 +45,12 @@ What is not changed: props and trees (`NormalMappedPS`, see `ren_PropsGgx`), wre
 | `ren_ModernSkyMip` | 7 | the env cube's level that lights units from all sides |
 | `ren_ModernGroundSky` | 1 | share of the environment cube's sky light in the ground's shadow side |
 | `ren_ModernGroundBounce` | 1 | strength of the ground's light on what faces down (units); 0 keeps the environment cube's floor |
+| `ren_ModernGroundCreases` | 1 | how much cracks and hollows of the ground's texture darken in the sky's light and ridges brighten; 0 lights them like level ground |
+| `ren_ModernProps` | 1 | 1 lights trees, rocks and other props the modern way, 0 as FAF does |
+| `ren_ModernLeaves` | 2 | how much brighter upright needles and leaves are than their texture; what faces the sky stays as it is |
+| `ren_ModernRocks` | 0.045 | the least share of light solid props give back on average; 0 keeps their texture |
 
-All but the first are live (effect parameters `scfaModernLight`, `scfaModernLight2`, set once a frame).
+All but the first are live (effect parameters `scfaModernLight`, `scfaModernLight2`, `scfaPropLight` and the other `scfaProp` vectors, set once a frame).
 
 ## The Ultra level of the Graphics preset
 

@@ -12,7 +12,9 @@
 
 namespace platform
 {
-  /** Whether `argument` needs quotes to come back as one word: empty, or with a space, tab, line break or quote. */
+  /**
+   * Whether `argument` needs quotes to come back as one word: empty, or with a space, tab, line break or quote.
+   */
   template <class Char>
   [[nodiscard]] constexpr bool ArgumentNeedsQuotes(
     const std::basic_string_view<Char> argument

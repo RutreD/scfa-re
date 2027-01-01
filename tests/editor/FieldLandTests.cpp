@@ -77,7 +77,9 @@ namespace
 
   static const int kThreads[] = {1, 2, 3, 5, 8};
 
-  /** The checksum of an op at every thread count must be the same. */
+  /**
+   * The checksum of an op at every thread count must be the same.
+   */
   static void CheckThreads(
     const char* const label,
     const std::string& op,
@@ -162,8 +164,10 @@ namespace
     );
   }
 
-  /** Noise depends on the world position and the seed only: a coarse grid (cell 4) samples the same values as the fine
-   * one at the same places. */
+  /**
+   * Noise depends on the world position and the seed only: a coarse grid (cell 4) samples the same values as the fine
+   * one at the same places.
+   */
   static void TestWorldPosition()
   {
     for (const std::string kind : {"fbm", "billow", "ridged"}) {
@@ -378,8 +382,10 @@ namespace
     CHECK(Same(*same, *gentle), "keep_side changed a terrain that never reaches the water");
   }
 
-  /** The mean |value - 0.5| at the coarse lattice points against the mean at the same number of other points: plain
-   * octaves all vanish at the lattice points, `rotate` ones do not. */
+  /**
+   * The mean |value - 0.5| at the coarse lattice points against the mean at the same number of other points: plain
+   * octaves all vanish at the lattice points, `rotate` ones do not.
+   */
   static double LatticeRatio(
     const std::string& op,
     const Num& nums,
@@ -442,8 +448,10 @@ namespace
     }
   }
 
-  /** The variance of the slope along a direction must not depend on the direction (the 8 gradient noise prefers the
-   * axes). */
+  /**
+   * The variance of the slope along a direction must not depend on the direction (the 8 gradient noise prefers the
+   * axes).
+   */
   static void TestIsotropy()
   {
     const GridPtr g =
@@ -528,8 +536,10 @@ namespace
     );
   }
 
-  /** The old ops keep their results when `rotate` is not given (saved graphs and the golden cases of EdFieldTest keep
-   * working). */
+  /**
+   * The old ops keep their results when `rotate` is not given (saved graphs and the golden cases of EdFieldTest keep
+   * working).
+   */
   static void TestLegacyUnchanged()
   {
     for (const char* op : {"perlin", "simplex", "ridged", "billow"}) {
@@ -546,8 +556,10 @@ namespace
     }
   }
 
-  /** The options added with the GPU version: style erosive, warp_levels, antialias (all off by default: the old results
-   * are unchanged, see TestLegacyUnchanged and the golden cases). */
+  /**
+   * The options added with the GPU version: style erosive, warp_levels, antialias (all off by default: the old results
+   * are unchanged, see TestLegacyUnchanged and the golden cases).
+   */
   static void TestFractalQualityOptions()
   {
     const Num base = {{"width", 129}, {"height", 129}, {"seed", 2}, {"scale", 60}, {"octaves", 8}};

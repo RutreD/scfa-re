@@ -31,7 +31,9 @@ public final class LogProvider extends ContentProvider {
         return true;
     }
 
-    /** The zip `uri` names, only directly in the zips' folder. */
+    /**
+     * The zip `uri` names, only directly in the zips' folder.
+     */
     private File file(Uri uri) throws FileNotFoundException {
         String name = uri.getLastPathSegment();
         List<String> path = uri.getPathSegments();

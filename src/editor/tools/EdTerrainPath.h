@@ -15,15 +15,25 @@ namespace scfa::editor
    */
   enum class PathMode
   {
-    /** Down by the depth from the path's own level (the ground under its points), never up: a trench. */
+    /**
+     * Down by the depth from the path's own level (the ground under its points), never up: a trench.
+     */
     Carve,
-    /** Up by the depth from the path's level, never down: a dyke. */
+    /**
+     * Up by the depth from the path's level, never down: a dyke.
+     */
     Raise,
-    /** To the first point's height all along: a flat road. */
+    /**
+     * To the first point's height all along: a flat road.
+     */
     Level,
-    /** To the path's level, which runs from point to point: a road that climbs. */
+    /**
+     * To the path's level, which runs from point to point: a road that climbs.
+     */
     Ramp,
-    /** A rounded bed the depth deep in the middle, never up: a river. */
+    /**
+     * A rounded bed the depth deep in the middle, never up: a river.
+     */
     River,
   };
   inline constexpr int kPathModeCount = 5;
@@ -33,28 +43,42 @@ namespace scfa::editor
   {
     float x = 0.0f;
     float z = 0.0f;
-    /** The ground's height there in game units (the path's level runs through these). */
+    /**
+     * The ground's height there in game units (the path's level runs through these).
+     */
     float height = 0.0f;
   };
 
   struct PathOptions
   {
     PathMode mode = PathMode::Ramp;
-    /** The full width in game units (the brush's diameter). */
+    /**
+     * The full width in game units (the brush's diameter).
+     */
     float width = 16.0f;
-    /** The share of the half width that fades out at each side (0: a hard edge). */
+    /**
+     * The share of the half width that fades out at each side (0: a hard edge).
+     */
     float falloff = 0.5f;
-    /** Carve, Raise and River: how deep or high, in game units. */
+    /**
+     * Carve, Raise and River: how deep or high, in game units.
+     */
     float depth = 4.0f;
-    /** Back from the last point to the first. */
+    /**
+     * Back from the last point to the first.
+     */
     bool closed = false;
   };
 
-  /** Points along the curve, about `step` game units apart (the given points among them); heights in between. */
+  /**
+   * Points along the curve, about `step` game units apart (the given points among them); heights in between.
+   */
   [[nodiscard]] std::vector<TerrainPathPoint>
   SamplePath(const std::vector<TerrainPathPoint>& points, bool closed, float step);
 
-  /** The samples the path can change (its points' box grown by half its width), clipped to the field. */
+  /**
+   * The samples the path can change (its points' box grown by half its width), clipped to the field.
+   */
   [[nodiscard]] SampleRect
   PathRect(int width, int height, const std::vector<TerrainPathPoint>& points, const PathOptions& o);
 
@@ -70,11 +94,15 @@ namespace scfa::editor
     const PathOptions& options
   );
 
-  /** What a stroke did to the ground, in game units: from a stroke's before and after words. */
+  /**
+   * What a stroke did to the ground, in game units: from a stroke's before and after words.
+   */
   struct HeightChange
   {
     std::size_t samples = 0;
-    /** Ground taken away and put down, each in cubic game units (a sample is one square unit). */
+    /**
+     * Ground taken away and put down, each in cubic game units (a sample is one square unit).
+     */
     double removed = 0.0;
     double added = 0.0;
     float deepest = 0.0f;

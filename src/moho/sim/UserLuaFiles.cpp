@@ -1,6 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/UserLuaPrivate.h"
+#include "moho/misc/ReplaySource.h"
+#include "platform/NumberText.h"
 
 namespace
 {
@@ -87,13 +89,50 @@ namespace
     }
 
     char* end = nullptr;
-    const long numericValue = std::strtol(lexical, &end, 10);
+    const int numericValue = platform::ReadInt(lexical, &end);
     if (end != lexical && end != nullptr && *end == '\0' && numericValue >= 0 && numericValue <= 3) {
       outType = static_cast<moho::ESpecialFileType>(numericValue);
       return true;
     }
 
     return false;
+  }
+
+  /**
+   * What GetSpecialFileInfo tells about a file: IsFolder, ReadOnly, SizeBytes, TimeStamp and WriteTime.
+   */
+  [[nodiscard]] LuaPlus::LuaObject FileRecord(
+    LuaPlus::LuaState* const state,
+    const std::uint32_t attributes,
+    const std::uint32_t size,
+    const std::uint64_t written
+  )
+  {
+    LuaPlus::LuaObject record(state);
+    record.AssignNewTable(state, 0, 0u);
+    record.SetBoolean("IsFolder", (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0u);
+    record.SetBoolean("ReadOnly", (attributes & FILE_ATTRIBUTE_READONLY) != 0u);
+    record.SetInteger("SizeBytes", static_cast<std::int32_t>(size));
+    const fa::string stampText = scfa::STR_Printf("%016llx", static_cast<unsigned long long>(written));
+    record.SetString("TimeStamp", stampText.c_str());
+
+    const FILETIME writeFileTime{static_cast<DWORD>(written), static_cast<DWORD>(written >> 32)};
+    FILETIME localWriteFileTime{};
+    SYSTEMTIME localWriteTime{};
+    (void)::FileTimeToLocalFileTime(&writeFileTime, &localWriteFileTime);
+    (void)::FileTimeToSystemTime(&localWriteFileTime, &localWriteTime);
+
+    LuaPlus::LuaObject writeTimeTable(state);
+    writeTimeTable.AssignNewTable(state, 0, 0u);
+    writeTimeTable.SetInteger("year", static_cast<std::int32_t>(localWriteTime.wYear));
+    writeTimeTable.SetInteger("month", static_cast<std::int32_t>(localWriteTime.wMonth));
+    writeTimeTable.SetInteger("mday", static_cast<std::int32_t>(localWriteTime.wDay));
+    writeTimeTable.SetInteger("wday", static_cast<std::int32_t>(localWriteTime.wDayOfWeek));
+    writeTimeTable.SetInteger("hour", static_cast<std::int32_t>(localWriteTime.wHour));
+    writeTimeTable.SetInteger("minute", static_cast<std::int32_t>(localWriteTime.wMinute));
+    writeTimeTable.SetInteger("second", static_cast<std::int32_t>(localWriteTime.wSecond));
+    record.SetObject("WriteTime", writeTimeTable);
+    return record;
   }
 } // namespace
 
@@ -126,6 +165,7 @@ moho::CScrLuaInitForm* moho::func_GetSpecialFiles_LuaFuncDef()
 /**
  * Resolves one special-file type and returns a Lua table containing grouped
  * profile file basenames plus directory/extension metadata.
+ * Added in our engine implementation: `info` holds each file's record (GetSpecialFileInfo) at its name's place.
  */
 int moho::cfunc_GetSpecialFilesL(
   LuaPlus::LuaState* const state
@@ -151,29 +191,36 @@ int moho::cfunc_GetSpecialFilesL(
 
   std::string directory{};
   std::string extension{};
-  fa::map<fa::string, fa::vector<fa::string>> filesByProfile{};
+  fa::map<fa::string, fa::vector<SSpecialFile>> filesByProfile{};
   USER_GetSpecialFiles(specialFileType, directory, extension, filesByProfile);
 
   LuaPlus::LuaObject filesTable(state);
   filesTable.AssignNewTable(state, 0, 0);
+  LuaPlus::LuaObject infoTable(state);
+  infoTable.AssignNewTable(state, 0, 0);
 
   for (const auto& [profileName, profileFiles] : filesByProfile) {
     LuaPlus::LuaObject profileTable(state);
     profileTable.AssignNewTable(state, 0, 0);
+    LuaPlus::LuaObject profileInfo(state);
+    profileInfo.AssignNewTable(state, 0, 0);
 
     std::int32_t fileIndex = 1;
-    for (const fa::string& fileNameWithExtension : profileFiles) {
-      const fa::string baseFileName = FILE_Base(fileNameWithExtension.c_str(), true);
+    for (const SSpecialFile& file : profileFiles) {
+      const fa::string baseFileName = FILE_Base(file.name.c_str(), true);
       profileTable.SetString(fileIndex, baseFileName.c_str());
+      profileInfo.SetObject(fileIndex, FileRecord(state, file.attributes, file.size, file.written));
       ++fileIndex;
     }
 
     filesTable.SetObject(profileName.c_str(), profileTable);
+    infoTable.SetObject(profileName.c_str(), profileInfo);
   }
 
   LuaPlus::LuaObject result(state);
   result.AssignNewTable(state, 0, 0);
   result.SetObject("files", filesTable);
+  result.SetObject("info", infoTable);
   result.SetString("directory", directory.c_str());
   result.SetString("extension", extension.c_str());
   result.PushStack(state);
@@ -492,35 +539,9 @@ int moho::cfunc_GetSpecialFileInfoL(
     return 1;
   }
 
-  LuaPlus::LuaObject fileInfo(state);
-  fileInfo.AssignNewTable(state, 0, 0u);
-  fileInfo.SetBoolean("IsFolder", (attributeData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != 0u);
-  fileInfo.SetBoolean("ReadOnly", (attributeData.dwFileAttributes & FILE_ATTRIBUTE_READONLY) != 0u);
-  fileInfo.SetInteger("SizeBytes", static_cast<std::int32_t>(attributeData.nFileSizeLow));
-
-  ULARGE_INTEGER writeTimeStamp{};
-  writeTimeStamp.LowPart = attributeData.ftLastWriteTime.dwLowDateTime;
-  writeTimeStamp.HighPart = attributeData.ftLastWriteTime.dwHighDateTime;
-  const fa::string stampText = scfa::STR_Printf("%016llx", static_cast<unsigned long long>(writeTimeStamp.QuadPart));
-  fileInfo.SetString("TimeStamp", stampText.c_str());
-
-  FILETIME localWriteFileTime{};
-  SYSTEMTIME localWriteTime{};
-  (void)::FileTimeToLocalFileTime(&attributeData.ftLastWriteTime, &localWriteFileTime);
-  (void)::FileTimeToSystemTime(&localWriteFileTime, &localWriteTime);
-
-  LuaPlus::LuaObject writeTimeTable(state);
-  writeTimeTable.AssignNewTable(state, 0, 0u);
-  writeTimeTable.SetInteger("year", static_cast<std::int32_t>(localWriteTime.wYear));
-  writeTimeTable.SetInteger("month", static_cast<std::int32_t>(localWriteTime.wMonth));
-  writeTimeTable.SetInteger("mday", static_cast<std::int32_t>(localWriteTime.wDay));
-  writeTimeTable.SetInteger("wday", static_cast<std::int32_t>(localWriteTime.wDayOfWeek));
-  writeTimeTable.SetInteger("hour", static_cast<std::int32_t>(localWriteTime.wHour));
-  writeTimeTable.SetInteger("minute", static_cast<std::int32_t>(localWriteTime.wMinute));
-  writeTimeTable.SetInteger("second", static_cast<std::int32_t>(localWriteTime.wSecond));
-  fileInfo.SetObject("WriteTime", writeTimeTable);
-
-  fileInfo.PushStack(state);
+  const std::uint64_t written =
+    (std::uint64_t{attributeData.ftLastWriteTime.dwHighDateTime} << 32) | attributeData.ftLastWriteTime.dwLowDateTime;
+  FileRecord(state, attributeData.dwFileAttributes, attributeData.nFileSizeLow, written).PushStack(state);
   return 1;
 }
 
@@ -611,8 +632,8 @@ moho::CScrLuaInitForm* moho::func_CopyCurrentReplay_LuaFuncDef()
 }
 
 /**
- * Copies the localized `LastGame` replay from one profile lane to a new replay
- * filename in that profile.
+ * Copies the replay of the match that played last to a new name in that profile. Added in our engine implementation
+ * (issue #1473): from where it was written, and returns true, or false and a sentence that says why not.
  */
 int moho::cfunc_CopyCurrentReplayL(
   LuaPlus::LuaState* const state
@@ -638,17 +659,15 @@ int moho::cfunc_CopyCurrentReplayL(
 
   const fa::string replayDirectory = USER_GetReplayDir();
   const fa::string replayExtension = USER_GetReplayExt();
-  const fa::string localizedLastGame = Loc(USER_GetLuaState(), "<LOC Engine0030>LastGame");
-  const fa::string replayPrefix = replayDirectory + profileName + "\\";
-
-  const fa::string sourcePath = replayPrefix + localizedLastGame + "." + replayExtension;
-  const fa::string destinationPath = replayPrefix + newFilename + "." + replayExtension;
-
-  const std::wstring destinationWide = scfa::STR_Utf8ToWide(destinationPath.c_str());
-  const std::wstring sourceWide = scfa::STR_Utf8ToWide(sourcePath.c_str());
-  if (::CopyFileW(sourceWide.c_str(), destinationWide.c_str(), FALSE) == FALSE) {
-    const fa::string lastError = WIN_GetLastError();
-    scfa::Logf("Could not copy replay file: %s", lastError.c_str());
+  const fa::string profileDirectory = replayDirectory + profileName + "\\";
+  const fa::string fileName = fa::string(newFilename) + "." + replayExtension;
+  const CWldSession* const session = WLD_GetActiveSession();
+  const bool watching = session != nullptr && session->IsReplay;
+  const auto saved = REPLAY_SaveMatchRecording(profileDirectory.c_str(), fileName.c_str(), watching);
+  lua_pushboolean(state->m_state, saved ? 1 : 0);
+  if (saved) {
+    return 1;
   }
-  return 0;
+  lua_pushlstring(state->m_state, saved.error().data(), saved.error().size());
+  return 2;
 }

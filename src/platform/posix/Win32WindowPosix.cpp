@@ -106,7 +106,23 @@ namespace platform::posix
       state.keysToggled[static_cast<std::size_t>(virtualKey)] =
         !state.keysToggled[static_cast<std::size_t>(virtualKey)];
     }
-    state.keysDown[static_cast<std::size_t>(virtualKey)] = down;
+    // SDL reports the side first. Releasing that side leaves the generic key down
+    // if its partner is still held. The event itself remains an up.
+    bool held = down;
+    if (!down) {
+      switch (virtualKey) {
+      case VK_SHIFT:
+        held = state.keysDown[VK_LSHIFT] || state.keysDown[VK_RSHIFT];
+        break;
+      case VK_CONTROL:
+        held = state.keysDown[VK_LCONTROL] || state.keysDown[VK_RCONTROL];
+        break;
+      case VK_MENU:
+        held = state.keysDown[VK_LMENU] || state.keysDown[VK_RMENU];
+        break;
+      }
+    }
+    state.keysDown[static_cast<std::size_t>(virtualKey)] = held;
   }
 
   void SetFocusedWindow(
@@ -132,7 +148,7 @@ namespace platform::posix
     }
   }
 
-  void* (*gCreateCursorHook)(const unsigned int* bgraBottomUp, int hotspotX, int hotspotY) = nullptr;
+  void* (*gCreateCursorHook)(const unsigned int* bgraBottomUp, int size, int hotspotX, int hotspotY) = nullptr;
   void (*gDestroyCursorHook)(void* cursor) = nullptr;
   void (*gSetCursorHook)(void* cursor) = nullptr;
   void (*gShowCursorHook)(bool shown) = nullptr;
@@ -385,7 +401,9 @@ namespace
     return monitors;
   }
 
-  // The squared distance from `point` to `rect` (0 inside).
+  /**
+   * The squared distance from `point` to `rect` (0 inside).
+   */
   long long DistanceSquared(
     const POINT point,
     const RECT& rect
@@ -412,7 +430,9 @@ void platform::posix::SetMonitors(
   }
 }
 
-// A monitor handle is its index plus one.
+/**
+ * A monitor handle is its index plus one.
+ */
 HMONITOR MonitorFromPoint(
   const POINT point,
   const DWORD flags
@@ -800,7 +820,9 @@ BOOL SetWindowPos(
 
 namespace
 {
-  // Set when the window system has events for the main loop (WakeMessageWait).
+  /**
+   * Set when the window system has events for the main loop (WakeMessageWait).
+   */
   HANDLE MessageWakeEvent()
   {
     static const HANDLE event = ::CreateEventW(nullptr, FALSE, FALSE, nullptr);

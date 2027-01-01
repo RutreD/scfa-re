@@ -51,10 +51,14 @@ namespace scfa::headless
     LuaPlus::LuaState& sessionState
   );
 
-  /** Whether a packet's encoded `Sync` holds `text`. Leaves the packet's stream at its start. */
+  /**
+   * Whether a packet's encoded `Sync` holds `text`. Leaves the packet's stream at its start.
+   */
   [[nodiscard]] bool SyncBytesContain(moho::SSyncData& packet, std::string_view text);
 
-  /** Decodes a packet's `Sync` into `sync` if its bytes hold one of `names`, as most beats need no decoding. */
+  /**
+   * Decodes a packet's `Sync` into `sync` if its bytes hold one of `names`, as most beats need no decoding.
+   */
   [[nodiscard]] bool ReadSyncNaming(
     moho::SSyncData& packet,
     LuaPlus::LuaState* state,

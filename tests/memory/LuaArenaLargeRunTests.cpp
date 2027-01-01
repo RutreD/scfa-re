@@ -205,8 +205,10 @@ void operator delete(
   std::free(block);
 }
 
-// Keep the replacement allocation family paired, including GoogleTest's
-// nothrow temporary-buffer path (for example std::stable_sort).
+/**
+ * Keep the replacement allocation family paired, including GoogleTest's
+ * nothrow temporary-buffer path (for example std::stable_sort).
+ */
 void* operator new[](
   std::size_t bytes
 )

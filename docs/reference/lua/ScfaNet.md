@@ -2,21 +2,7 @@
 
 # Lua: `ScfaNet_` functions
 
-4 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
-
-## ScfaNet_Graph
-
-```lua
-table ScfaNet_Graph()
-```
-
-*Interface · since next release · [source](../../../src/moho/app/NetDetailsLua.cpp)*
-
-The net graph's numbers now: net_Graph's level, and the lockstep driver's beats and waits or a server game's view buffer, lanes and prediction.
-
-**Returns**
-
-1. `table`: `net_Graph`'s level and the numbers of the game's kind: beats and waits in a lockstep game, view buffer, lanes and prediction in a server game
+3 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## ScfaNet_Links
 
@@ -56,7 +42,7 @@ A lobby player's own name colour (rrggbb), or nil.
 boolean ScfaNet_ReconnectPeer( string id )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/NetLinksLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/NetLinksLua.cpp)*
 
 Request a reconnect for one native link using its text ID from ScfaNet_Links.
 

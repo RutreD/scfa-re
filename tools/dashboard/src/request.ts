@@ -67,7 +67,9 @@ themeButton.addEventListener("click", () => {
 
 // ---------------------------------------------------------------- the host
 
-/** The server's address: `?host=`, else the dev server's default, else this page's own origin. */
+/**
+ * The server's address: `?host=`, else the dev server's default, else this page's own origin.
+ */
 function hostBase(): string {
   const fromQuery = new URLSearchParams(location.search).get("host")?.trim() ?? "";
   if (fromQuery !== "") return fromQuery;
@@ -89,7 +91,9 @@ interface Followed {
   host: string;
   id: string;
   key: string;
-  /** What was asked for, to show beside its state: the map and a line about the seats. */
+  /**
+   * What was asked for, to show beside its state: the map and a line about the seats.
+   */
   map?: string;
   summary?: string;
 }
@@ -148,7 +152,7 @@ function renderRequest(request: GameRequest, follow: Followed): void {
           : h(
               "div",
               { class: "request-lobby" },
-              h("h2", {}, lobby.name ?? "Your lobby", h("span", { class: "dim small" }, ` · ${lobby.map?.name ?? lobby.map?.id ?? ""}${isNumber(lobby.map?.km) ? ` · ${lobby.map.km} km` : ""}${lobby.phase === "game" && isNumber(lobby.beat) ? ` · ${clock(lobby.beat)}` : ""}`)),
+              h("h2", {}, lobby.name ?? "Your lobby", h("span", { class: "dim small" }, ` · ${lobby.map?.name ?? lobby.map?.id ?? ""}${isNumber(lobby.map?.km) ? ` · ${lobby.map.km} km` : ""}${lobby.phase === "game" && isNumber(lobby.beat) ? ` · ${clock(lobby.tick ?? lobby.beat)}` : ""}`)),
               joinBlock(lobby),
               h("p", { class: "dim small" }, "The game is our engine: start it with ", h("code", { class: "inline-code" }, "main_x64.exe /init init_faf.lua"), " and the join line."),
             ),
@@ -286,7 +290,9 @@ function renderPicked(): void {
   submitNote.classList.toggle("bad-text", problem !== "");
 }
 
-/** The players a game here needs (the host refuses fewer): players against players, not one player and the AI. */
+/**
+ * The players a game here needs (the host refuses fewer): players against players, not one player and the AI.
+ */
 const MIN_PLAYERS = 2;
 
 function problemText(): string {

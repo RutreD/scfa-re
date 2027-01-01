@@ -132,14 +132,15 @@ TEST(
   constexpr std::uint32_t kArmy1 = 2u;
   constexpr std::uint32_t kPlayers = kArmy0 | kArmy1;
 
-  // Beat 1: a is seen by both, b only by army 1, c by army 0.
+  // Each client's numbers are its own, from 1, in the order it is sent decals. Beat 1: a is seen by both, b only by
+  // army 1, c by army 0.
   std::vector<SLiveDecal> live = {
     {1, 10, kArmy0 | kArmy1, &a},
     {2, 10, kArmy1, &b},
     {5, 10, kArmy0, &c},
   };
   routes.Beat(live, kPlayers, 0u, lanes);
-  EXPECT_EQ(Objects(lanes[0].added), (std::vector<std::uint32_t>{1, 5}));
+  EXPECT_EQ(Objects(lanes[0].added), (std::vector<std::uint32_t>{1, 2}));
   EXPECT_EQ(Objects(lanes[1].added), (std::vector<std::uint32_t>{1, 2}));
   EXPECT_TRUE(lanes[0].removed.empty());
   EXPECT_TRUE(lanes[2].Empty()); // not a player
@@ -152,7 +153,7 @@ TEST(
   // Beat 3: army 0 now sees b too; a expires; army 1 keeps b.
   live = {{2, 10, kArmy0 | kArmy1, &b}, {5, 10, kArmy0, &c}};
   routes.Beat(live, kPlayers, 0u, lanes);
-  EXPECT_EQ(Objects(lanes[0].added), (std::vector<std::uint32_t>{2}));
+  EXPECT_EQ(Objects(lanes[0].added), (std::vector<std::uint32_t>{3}));
   EXPECT_EQ(lanes[0].removed, (std::vector<std::uint32_t>{1}));
   EXPECT_TRUE(lanes[1].added.empty());
   EXPECT_EQ(lanes[1].removed, (std::vector<std::uint32_t>{1}));
@@ -161,17 +162,102 @@ TEST(
   // Beat 4: object 5 is another decal now (made at tick 40): removed this beat, added the next.
   live = {{2, 10, kArmy0 | kArmy1, &b}, {5, 40, kArmy0, &c}};
   routes.Beat(live, kPlayers, 0u, lanes);
-  EXPECT_EQ(lanes[0].removed, (std::vector<std::uint32_t>{5}));
+  EXPECT_EQ(lanes[0].removed, (std::vector<std::uint32_t>{2}));
   EXPECT_TRUE(lanes[0].added.empty());
   routes.Beat(live, kPlayers, 0u, lanes);
-  EXPECT_EQ(Objects(lanes[0].added), (std::vector<std::uint32_t>{5}));
+  EXPECT_EQ(Objects(lanes[0].added), (std::vector<std::uint32_t>{4}));
   EXPECT_TRUE(lanes[0].removed.empty());
 
-  // A reconnect: army 1's lane is whole, with everything it may see.
+  // A reconnect: army 1's lane is whole, with everything it may see, under the numbers it had.
   routes.Beat(live, kPlayers, kArmy1, lanes);
   EXPECT_TRUE(lanes[1].whole);
   EXPECT_EQ(Objects(lanes[1].added), (std::vector<std::uint32_t>{2}));
   EXPECT_TRUE(lanes[0].Empty());
+
+  // And one new to it, at the same time as another goes.
+  live = {{5, 40, kArmy1, &c}};
+  routes.Beat(live, kPlayers, kArmy1, lanes);
+  EXPECT_TRUE(lanes[1].whole);
+  EXPECT_EQ(Objects(lanes[1].added), (std::vector<std::uint32_t>{3}));
+  EXPECT_TRUE(lanes[1].removed.empty());
+  EXPECT_EQ(lanes[0].removed, (std::vector<std::uint32_t>{3, 4}));
+}
+
+TEST(
+  DecalSoundLanes,
+  AClientsLaneIsTheSameWhateverElseIsDrawnOutOfItsSight
+)
+{
+  // The sim numbers every army's decals in one row; army 0's lanes mustn't tell how many it isn't shown.
+  constexpr std::uint32_t kArmy0 = 1u;
+  constexpr std::uint32_t kArmy1 = 2u;
+  CDecalRoutes quiet;
+  CDecalRoutes busy;
+  std::array<SDecalLane, CDecalRoutes::kArmies> quietLanes;
+  std::array<SDecalLane, CDecalRoutes::kArmies> busyLanes;
+  const SDecalRecord record = Decal(9);
+  std::vector<SLiveDecal> quietLive;
+  std::vector<SLiveDecal> busyLive;
+  std::uint32_t quietNext = 0;
+  std::uint32_t busyNext = 0;
+  for (std::uint32_t beat = 1; beat < 60; ++beat) {
+    for (std::uint32_t i = 0; i < beat % 3u; ++i) {
+      busyLive.push_back({++busyNext, beat, kArmy1, &record});
+    }
+    quietLive.push_back({++quietNext, beat, kArmy0, &record});
+    busyLive.push_back({++busyNext, beat, kArmy0 | kArmy1, &record});
+    const auto expired = [beat](const SLiveDecal& decal) {
+      return decal.created + 7u < beat;
+    };
+    std::erase_if(quietLive, expired);
+    std::erase_if(busyLive, expired);
+    const std::uint32_t whole = beat % 25u == 0u ? kArmy0 : 0u;
+    quiet.Beat(quietLive, kArmy0 | kArmy1, whole, quietLanes);
+    busy.Beat(busyLive, kArmy0 | kArmy1, whole, busyLanes);
+    std::vector<std::uint8_t> quietBytes;
+    std::vector<std::uint8_t> busyBytes;
+    EncodeDecalLane(quietLanes[0], quietBytes);
+    EncodeDecalLane(busyLanes[0], busyBytes);
+    ASSERT_FALSE(quietBytes.empty()) << "beat " << beat;
+    ASSERT_EQ(quietBytes, busyBytes) << "beat " << beat;
+  }
+}
+
+TEST(
+  DecalSoundLanes,
+  TwoHostsNumberAClientsDecalsAlike
+)
+{
+  // A carried player goes on from another host's lanes without a whole view: one that sent it a lane whole meanwhile,
+  // also on a beat with new decals and one made anew under its id, numbers them as one that didn't.
+  constexpr std::uint32_t kArmy0 = 1u;
+  CDecalRoutes one;
+  CDecalRoutes other;
+  std::array<SDecalLane, CDecalRoutes::kArmies> oneLanes;
+  std::array<SDecalLane, CDecalRoutes::kArmies> otherLanes;
+  const SDecalRecord record = Decal(9);
+  std::vector<SLiveDecal> live;
+  std::uint32_t next = 0;
+  for (std::uint32_t beat = 1; beat < 60; ++beat) {
+    live.push_back({++next, beat, kArmy0, &record});
+    live.push_back({++next, beat, beat % 2u == 0u ? kArmy0 : 0u, &record});
+    std::erase_if(live, [beat](const SLiveDecal& decal) {
+      return decal.created + 7u < beat;
+    });
+    live.front().created = beat; // the oldest one's id, for a new decal
+    const bool whole = beat % 9u == 4u;
+    one.Beat(live, kArmy0, whole ? kArmy0 : 0u, oneLanes);
+    other.Beat(live, kArmy0, 0u, otherLanes);
+    if (whole) {
+      continue;
+    }
+    std::vector<std::uint8_t> oneBytes;
+    std::vector<std::uint8_t> otherBytes;
+    EncodeDecalLane(oneLanes[0], oneBytes);
+    EncodeDecalLane(otherLanes[0], otherBytes);
+    ASSERT_FALSE(oneBytes.empty()) << "beat " << beat;
+    ASSERT_EQ(oneBytes, otherBytes) << "beat " << beat;
+  }
 }
 
 TEST(

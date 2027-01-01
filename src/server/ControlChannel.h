@@ -29,7 +29,9 @@ namespace scfa::server
 
   inline constexpr std::size_t kControlTagBytes = 16;
   inline constexpr std::size_t kControlLengthBytes = 4;
-  /** The longest message either side may send: a status of a full lobby is a few KB. */
+  /**
+   * The longest message either side may send: a status of a full lobby is a few KB.
+   */
   inline constexpr std::size_t kMaxControlMessageBytes = 256u * 1024u;
 
   enum class EControlRole : std::uint8_t
@@ -38,13 +40,17 @@ namespace scfa::server
     Service,
   };
 
-  /** The control key file's text: 64 hex digits, white space around them allowed. */
+  /**
+   * The control key file's text: 64 hex digits, white space around them allowed.
+   */
   [[nodiscard]] bool ReadControlKey(std::string_view text, ControlKey& out) noexcept;
 
   class CControlChannel
   {
   public:
-    /** `ownNonce`: random, from the caller (`remote::net::FillRandom`), so tests can fix it. */
+    /**
+     * `ownNonce`: random, from the caller (`remote::net::FillRandom`), so tests can fix it.
+     */
     CControlChannel(const ControlKey& key, EControlRole role, const ControlNonce& ownNonce) noexcept;
     ~CControlChannel();
     CControlChannel(const CControlChannel&) = delete;
@@ -54,16 +60,22 @@ namespace scfa::server
     {
       return mOwnNonce;
     }
-    /** The peer's nonce has come: the proof to send it. */
+    /**
+     * The peer's nonce has come: the proof to send it.
+     */
     [[nodiscard]] ControlProof Proof(const ControlNonce& peerNonce) noexcept;
-    /** The peer's proof: true when it holds the key, and from then on messages go both ways. */
+    /**
+     * The peer's proof: true when it holds the key, and from then on messages go both ways.
+     */
     [[nodiscard]] bool CheckPeerProof(const ControlProof& proof) noexcept;
     [[nodiscard]] bool Ready() const noexcept
     {
       return mReady;
     }
 
-    /** One message as a frame for the peer; empty before `Ready` or past `kMaxControlMessageBytes`. */
+    /**
+     * One message as a frame for the peer; empty before `Ready` or past `kMaxControlMessageBytes`.
+     */
     [[nodiscard]] std::vector<std::uint8_t> Seal(std::span<const std::uint8_t> message);
     /**
      * Bytes from the peer, as they came. False: a frame too long, or one that doesn't open (a wrong key, changed or

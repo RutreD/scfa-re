@@ -24,7 +24,9 @@ namespace fa::x87::detail
     return high != 0 ? std::countl_zero(high) : 64 + std::countl_zero(static_cast<u64>(m));
   }
 
-  /// m >> shift, with every bit shifted out ORed into the lowest one ("jamming").
+  /**
+   * m >> shift, with every bit shifted out ORed into the lowest one ("jamming").
+   */
   [[nodiscard]] constexpr u128 ShiftRightJam(
     const u128 m,
     const int shift
@@ -39,7 +41,9 @@ namespace fa::x87::detail
     return (m >> shift) | ((m << (128 - shift)) != 0 ? 1 : 0);
   }
 
-  /// n * 2^128 = quotient * d + remainder, with remainder < d.
+  /**
+   * n * 2^128 = quotient * d + remainder, with remainder < d.
+   */
   struct Division
   {
     u128 quotient = 0;

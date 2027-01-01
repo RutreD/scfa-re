@@ -76,9 +76,35 @@ namespace
         ReadScript(hooks + "/../modules/lua/ui/lobby/reload.lua") + "\nend\nsetfenv(Load, reload)\nLoad()"
       );
       m_presetsHook = ReadScript(hooks + "/ui/lobby/presets.lua");
+      m_autolobbyHook = ReadScript(hooks + "/ui/lobby/autolobby.lua");
+    }
+
+    /**
+     * The matchmaker's lobby, open: FAF's file with its file-local lobby, the hook in one chunk with it, and its
+     * screen.
+     */
+    void OpenAutolobby()
+    {
+      Run(R"(
+        AUTO, SCREEN = '/lua/ui/lobby/autolobby.lua', '/lua/ui/lobby/autolobby/autolobbyinterface.lua'
+        function IsDestroyed(object) return object.destroyed == true end
+        closed = {}
+        function Closable(name)
+          return { Destroy = function(self) self.destroyed = true table.insert(closed, name) end }
+        end
+        screen = Closable('screen')
+        files[SCREEN] = function(module) module.GetSingleton = function() return screen end end
+      )");
+      Run(
+        "files[AUTO] = function(module)\nlocal function Load()\nlocal AutolobbyCommunicationsInstance = false\n"
+        "function CreateLobby() AutolobbyCommunicationsInstance = Closable('lobby') "
+        "return AutolobbyCommunicationsInstance end\n" +
+        m_autolobbyHook + "\nend\nsetfenv(Load, module)\nLoad()\nend\nlobby = import(AUTO).CreateLobby()"
+      );
     }
 
     std::string m_presetsHook;
+    std::string m_autolobbyHook;
   };
 
   TEST_F(
@@ -116,6 +142,53 @@ namespace
       reload.ForgetLobby()
       assert(not __modules[LOBBY] and not __modules[PRESETS] and not __modules['/lua/multiplayer/gpgnet.lua'])
       assert(__modules['/lua/ui/uiutil.lua'] == kept)
+    )");
+  }
+
+  TEST_F(
+    LuaLobbyReload,
+    LeavingTheMatchmakersLobbyClosesItAndItsScreenOnce
+  )
+  {
+    OpenAutolobby();
+    Run(R"(
+      -- FAF's custom lobby may be loaded without being open: leaving a match must not touch it.
+      import(LOBBY).ReturnToMenu = function() table.insert(closed, 'custom') return true end
+      reload.LeaveLobby()
+      assert(table.concat(closed, ' ') == 'lobby screen', table.concat(closed, ' '))
+      assert(import(AUTO).ReturnToMenu(false) == false)
+      assert(table.concat(closed, ' ') == 'lobby screen' and table.getn(warned) == 0)
+    )");
+  }
+
+  TEST_F(
+    LuaLobbyReload,
+    ALobbyThatClosedItselfIsLeftAlone
+  )
+  {
+    // FAF's controller ends the lobby and the screen itself, as the game starts or its failure window is closed.
+    OpenAutolobby();
+    Run(R"(
+      lobby:Destroy()
+      screen:Destroy()
+      reload.LeaveLobby()
+      assert(table.concat(closed, ' ') == 'lobby screen' and table.getn(warned) == 0)
+    )");
+  }
+
+  TEST_F(
+    LuaLobbyReload,
+    LeavingACustomLobbyGoesItsOwnWay
+  )
+  {
+    Run(R"(
+      reload.LeaveLobby() -- none is loaded
+      import(LOBBY).ReturnToMenu = function(reconnect) left = reconnect end
+      reload.LeaveLobby()
+      assert(left == false and table.getn(warned) == 0)
+      import(LOBBY).ReturnToMenu = function() error('no screen') end
+      reload.LeaveLobby()
+      assert(table.getn(warned) == 1 and string.find(warned[1], 'no screen', 1, true))
     )");
   }
 

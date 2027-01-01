@@ -9,17 +9,19 @@
 
 #include "HullOutline.h"
 
-// What a hull under way does to the water: the sources of the wave simulation it is made of. Pure functions on plain
-// numbers (no engine types), so that the headless lab (tools/watersimlab --wake) builds exactly what the game builds
-// and measures the wake (docs/graphics/WATER_SIMULATION.md).
-//
-// Two things are kept apart, as on a real ship:
-//  - the WAVES: the bow wave, the trough behind it and the two arms of the V (the Kelvin wake). They are heights; they
-//  travel away from the track.
-//  - the FOAM: a splash at the bow, a thin line along the sides of the hull and the turbulent wash behind the stern. It
-//  sits ON the track, close to the
-//    ship, and trails behind it; it does not follow the arms.
-// Both are placed on the outline of the hull where it meets the water (HullState::outline), not on its bounding box.
+/**
+ * What a hull under way does to the water: the sources of the wave simulation it is made of. Pure functions on plain
+ * numbers (no engine types), so that the headless lab (tools/watersimlab --wake) builds exactly what the game builds
+ * and measures the wake (docs/graphics/WATER_SIMULATION.md).
+ *
+ * Two things are kept apart, as on a real ship:
+ *  - the WAVES: the bow wave, the trough behind it and the two arms of the V (the Kelvin wake). They are heights; they
+ *  travel away from the track.
+ *  - the FOAM: a splash at the bow, a thin line along the sides of the hull and the turbulent wash behind the stern. It
+ *  sits ON the track, close to the
+ *    ship, and trails behind it; it does not follow the arms.
+ * Both are placed on the outline of the hull where it meets the water (HullState::outline), not on its bounding box.
+ */
 namespace moho::water
 {
   struct HullState
@@ -36,8 +38,10 @@ namespace moho::water
     float outline[kOutlineBins]{};
   };
 
-  // The half width of the hull at t = 0 (the tip of the bow) .. 1 (the stern). Without an outline of the mesh: a
-  // generic ship, a pointed bow that fills out over a third of the length and a blunt stern.
+  /**
+   * The half width of the hull at t = 0 (the tip of the bow) .. 1 (the stern). Without an outline of the mesh: a
+   * generic ship, a pointed bow that fills out over a third of the length and a blunt stern.
+   */
   inline float OutlineWidth(
     const HullState& hull,
     const float t
@@ -57,7 +61,9 @@ namespace moho::water
   class HullWake
   {
   public:
-    // One frame of a hull that is under way. `emit(x, z, radius, push, foam)` takes a source of the simulation.
+    /**
+     * One frame of a hull that is under way. `emit(x, z, radius, push, foam)` takes a source of the simulation.
+     */
     template <class Emit>
     void Move(
       const HullState& hull,
@@ -194,8 +200,10 @@ namespace moho::water
       }
     }
 
-    // Puts the points of the arms into the water for this frame (the simulation takes sources per frame, so the points
-    // are stamped every frame while they live).
+    /**
+     * Puts the points of the arms into the water for this frame (the simulation takes sources per frame, so the points
+     * are stamped every frame while they live).
+     */
     template <class Emit>
     void Stamp(
       const float time,

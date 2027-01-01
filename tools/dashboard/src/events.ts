@@ -44,7 +44,9 @@ export function kindOf(name: string): Kind {
   return KINDS[name] ?? { category: "game", icon: "info", tone: "neutral" };
 }
 
-/** Context the timeline needs from the page: the seats' names, and the results gathered so far. */
+/**
+ * Context the timeline needs from the page: the seats' names, and the results gathered so far.
+ */
 export interface EventContext {
   nameOf(uid: unknown): string;
   results: Map<number, { name: string; result: string }>;
@@ -95,7 +97,9 @@ function count(value: unknown): number | undefined {
   return undefined;
 }
 
-/** The stats event's armies: `stats` may be the list itself, `{stats: [...]}`, or a table keyed by army. */
+/**
+ * The stats event's armies: `stats` may be the list itself, `{stats: [...]}`, or a table keyed by army.
+ */
 function statsArmies(raw: unknown): Record<string, unknown>[] {
   let list: unknown = raw;
   if (list !== null && typeof list === "object" && !Array.isArray(list) && "stats" in list) {
@@ -157,7 +161,9 @@ function statsTable(raw: unknown): HTMLElement {
   );
 }
 
-/** The entry's title line and optional body for one event. */
+/**
+ * The entry's title line and optional body for one event.
+ */
 function describe(event: ServerEvent, context: EventContext): { title: Child[]; body?: Child; tone?: string } {
   const who = context.nameOf(event.uid);
   switch (event.event) {
@@ -183,7 +189,7 @@ function describe(event: ServerEvent, context: EventContext): { title: Child[]; 
       return { title: ["Game launched", reason === "" ? "" : ` (${reason})`] };
     }
     case "game_started":
-      return { title: ["Game started", isNumber(event.beat) ? ` at ${clock(event.beat)}` : ""] };
+      return { title: ["Game started", isNumber(event.beat) ? ` at ${clock(isNumber(event.tick) ? event.tick : event.beat)}` : ""] };
     case "game_ended": {
       const ended = event.ended === true;
       const error = text(event.error);
@@ -191,7 +197,7 @@ function describe(event: ServerEvent, context: EventContext): { title: Child[]; 
       return {
         title: [
           ended ? "Game ended" : "Game stopped",
-          isNumber(event.beats) ? ` after ${clock(event.beats)}` : "",
+          isNumber(event.beats) ? ` after ${clock(isNumber(event.tick) ? event.tick : event.beats)}` : "",
           stoppedBy === "" ? "" : ` (${stoppedBy})`,
         ],
         body: h("div", {}, error === "" ? null : h("p", { class: "error-text" }, error), resultsTable(context.results)),
@@ -235,7 +241,9 @@ function describe(event: ServerEvent, context: EventContext): { title: Child[]; 
   }
 }
 
-/** One timeline entry for an event, tagged with its category for filtering. */
+/**
+ * One timeline entry for an event, tagged with its category for filtering.
+ */
 export function eventItem(event: ServerEvent, context: EventContext, at: Date): HTMLLIElement {
   const kind = kindOf(event.event);
   const { title, body, tone } = describe(event, context);

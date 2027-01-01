@@ -48,7 +48,9 @@ namespace
     EXPECT_TRUE(UnitBarsTellSomething(1.0f, kNoShield, 0.0f, kIdle, kNothingToBuild));
   }
 
-  // Between two units of its queue a factory's work stands at 0 for as long as the last one rolls out.
+  /**
+   * Between two units of its queue a factory's work stands at 0 for as long as the last one rolls out.
+   */
   TEST(
     UnitBars,
     AFactoryKeepsItsBarsBetweenTheUnitsOfItsQueue

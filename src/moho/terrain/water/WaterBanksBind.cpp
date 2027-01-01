@@ -42,7 +42,9 @@ namespace moho::water
 
   namespace
   {
-    // SCFA_NO_RENDER_ADDITIONS=1 (the same switch as the post passes): the shipped edge
+    /**
+     * SCFA_NO_RENDER_ADDITIONS=1 (the same switch as the post passes): the shipped edge
+     */
     [[nodiscard]] bool AdditionsDisabled()
     {
       static const bool disabled = [] {
@@ -54,7 +56,9 @@ namespace moho::water
       return disabled;
     }
 
-    // never destroyed: the effect unlinks its shader-vars when it goes
+    /**
+     * never destroyed: the effect unlinks its shader-vars when it goes
+     */
     ShaderVar& ParamsVar()
     {
       static ShaderVar* const var = [] {

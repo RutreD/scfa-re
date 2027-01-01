@@ -27,7 +27,9 @@ namespace scfa::editor
       return {x / length, y / length, z / length};
     }
 
-    // 0: outside the terrain; 1: above the ground; 2: on or under it.
+    /**
+     * 0: outside the terrain; 1: above the ground; 2: on or under it.
+     */
     int Probe(
       const CameraVec& eye,
       const CameraVec& d,

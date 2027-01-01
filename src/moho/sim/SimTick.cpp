@@ -3,15 +3,21 @@
 #include "moho/unit/MotionPrepass.h"
 #include "moho/unit/core/TargetGathers.h"
 #include "moho/path/PathAhead.h"
+#include "moho/ai/NavigatorsAhead.h"
+#include "moho/ai/ReconTickAhead.h"
 #include "moho/sim/SimPrivate2.h"
 #include "moho/sim/SimEditorHook.h"
 #include "moho/sim/SimStateVote.h"
 #include "legacy/math/X87Math.h"
 #include "platform/NanSign.h"
 #include "lua/LuaGcEventLog.h"
+#include "lua/LuaGcSweepAfter.h"
 #include "moho/sim/SimBeatTimes.h"
+#include "moho/particles/MovementDust.h"
+#include "moho/sim/SyncWalkChunks.h"
 #include <vector>
 #include <algorithm>
+#include <span>
 #include <functional>
 #include "moho/sim/CIntelGrid.h"
 #include <mutex>
@@ -19,14 +25,15 @@
 #include "moho/core/PartSlab.h"
 #include "moho/render/environment/EnvironmentLua.h"
 #include "moho/render/lights/SimLights.h"
+#include "moho/unit/UnitTickAhead.h"
 
 namespace moho
 {
   bool sim_DirtyWalkPrefetch = true;
   TConVar<bool> gTConVar_sim_DirtyWalkPrefetch(
     "sim_DirtyWalkPrefetch",
-    "The walks over the dirty entities (coordinates, sync) ask for the next entities' lines while the current one is "
-    "handled (same walks, same sim, same packet).",
+    "The walks over the dirty entities (coordinates, sync, resource counters, threat map) ask for the next entities' "
+    "lines while the current one is handled (same walks, same sim, same packet).",
     &sim_DirtyWalkPrefetch
   );
 
@@ -43,6 +50,27 @@ namespace moho
     "of an x87 routine and a libm call (the same value for every float).",
     &fa::gSseIntRounding
   );
+  TConVar<bool> gTConVar_sim_FmaMath(
+    "sim_FmaMath",
+    "x64 processors with FMA: sine, cosine, arctangent, power, logarithm and remainder come from the software x87's "
+    "fast paths instead of the x87 unit's instructions (an Intel x87 unit's bits, in a fraction of the time).",
+    &fa::gFmaMath.wanted
+  );
+  TConVar<bool> gTConVar_sim_KnownMathAnswers(
+    "sim_KnownMathAnswers",
+    "An angle plus an offset, the difference of two angles, the scaled logarithm of a quotient and the remainder "
+    "answer a zero angle, equal operands and a dividend below its divisor by the x87 instruction's rule, in front of "
+    "the x87 unit or its software (the same bits).",
+    &fa::gKnownMathAnswers
+  );
+#if SCFA_X87_KERNELS // sim_SseBoxRadius
+  TConVar<bool> gTConVar_sim_SseBoxRadius(
+    "sim_SseBoxRadius",
+    "x64: the collision of two boxes projects them on four axes at once in SSE arithmetic instead of one axis in "
+    "each call of the x87 unit (the same bits for every box).",
+    &fa::gSseBoxRadius
+  );
+#endif
 
   bool sim_ParallelIntel = true;
   TConVar<bool> gTConVar_sim_ParallelIntel(
@@ -56,12 +84,15 @@ namespace moho
 namespace
 {
 
-  /// sim_ReconOverlap: the light refreshes still running next to the heavy ReconTick.
+  /**
+   * sim_ReconOverlap: the light refreshes still running next to the heavy ReconTick.
+   */
   struct SReconOverlap
   {
     Sim* mSim = nullptr;
     std::size_t mEnd = 0;                                     // armies [0, mEnd) are being refreshed
     std::span<const CAiReconDBImpl::SRefreshTarget> mTargets; // those armies, when refreshed blip by blip
+    std::size_t mAheadParts = 0;                              // the job's first parts: sim_ReconTickAhead
     std::size_t mRefreshParts = 0;                            // the job's parts that refresh: blip chunks or armies
     bool mPending = false;
     std::uint64_t mStarted = 0;
@@ -71,8 +102,10 @@ namespace
 
 namespace
 {
-  // Placeholder owner id stamped into a freshly appended extra-data record
-  // before the unit fills it in; the engine-wide "no entity" EntId marker.
+  /**
+   * Placeholder owner id stamped into a freshly appended extra-data record
+   * before the unit fills it in; the engine-wide "no entity" EntId marker.
+   */
   constexpr EntId kUnsetExtraUnitDataOwnerId = static_cast<EntId>(0xF0000000u);
 
   /**
@@ -171,6 +204,156 @@ namespace
   }
 
   /**
+   * sim_ParallelIntel: while it lives, the intel grids this thread writes to hold the writes back in `writes`.
+   */
+  struct SDeferIntelScope
+  {
+    explicit SDeferIntelScope(
+      std::vector<CIntelGrid::SDeferredWrite>* const writes
+    ) noexcept
+    {
+      CIntelGrid::DeferWrites(writes);
+    }
+    ~SDeferIntelScope()
+    {
+      CIntelGrid::DeferWrites(nullptr);
+    }
+  };
+
+  /**
+   * sim_ParallelIntel: starts making the held grid writes of `chunks` on the workers, one group per grid (groups share
+   * no cells, and a grid's writes are additions and set bits). True when `FinishAsync` is due.
+   */
+  bool StartHeldIntelWrites(
+    const std::vector<std::vector<CIntelGrid::SDeferredWrite>>& chunks
+  )
+  {
+    static std::vector<CIntelGrid::SDeferredWrite> sWrites;
+    static std::vector<std::size_t> sGroupStarts;
+    sWrites.clear();
+    for (const std::vector<CIntelGrid::SDeferredWrite>& chunk : chunks) {
+      sWrites.insert(sWrites.end(), chunk.begin(), chunk.end());
+    }
+    std::stable_sort(
+      sWrites.begin(), sWrites.end(), [](const CIntelGrid::SDeferredWrite& a, const CIntelGrid::SDeferredWrite& b) {
+      return std::less<const CIntelGrid*>{}(a.mGrid, b.mGrid);
+    }
+    );
+    sGroupStarts.clear();
+    for (std::size_t index = 0; index < sWrites.size(); ++index) {
+      if (index == 0u || sWrites[index].mGrid != sWrites[index - 1u].mGrid) {
+        sGroupStarts.push_back(index);
+      }
+    }
+    sGroupStarts.push_back(sWrites.size());
+    if (sGroupStarts.size() <= 1u) {
+      return false;
+    }
+    return CSimWorkerPool::Get().StartAsync(
+      sGroupStarts.size() - 1u, 1u, [](void*, const std::size_t begin, const std::size_t end) {
+      for (std::size_t group = begin; group < end; ++group) {
+        for (std::size_t index = sGroupStarts[group]; index < sGroupStarts[group + 1u]; ++index) {
+          CIntelGrid::ApplyDeferred(sWrites[index]);
+        }
+      }
+    }, nullptr
+    );
+  }
+
+#if SCFA_ARCH_64BIT
+  /**
+   * Added in our engine implementation (`sim_DirtyEntityOrder`): the coordinate pass over the array beside the dirty
+   * list. The jobs take ranges of it; this thread only makes the grid relinks they held back, in list order.
+   */
+  bool AdvanceCoordsInOrder(
+    Sim& sim
+  )
+  {
+    constexpr std::size_t kMinParallelEntities = 256u;
+    constexpr std::size_t kGrain = 64u;
+    constexpr std::size_t kAhead = 4u;
+    if (sim_SyncWalkCheck) {
+      CheckDirtyOrder(sim, "the array differs from the list before the coordinate pass");
+    }
+    const std::span<Entity* const> entities = sim.mDirtyOrder.Compact();
+    const bool prefetch = sim_DirtyWalkPrefetch;
+    if (entities.size() < kMinParallelEntities || !sim_ParallelCoords || !CSimWorkerPool::ParallelEnabled()) {
+      for (std::size_t index = 0; index < entities.size(); ++index) {
+        if (prefetch && index + kAhead < entities.size()) {
+          entities[index + kAhead]->PrefetchCoords();
+        }
+        entities[index]->mDirtyPlace = static_cast<std::uint32_t>(index + 1u);
+        AdvanceCoords(entities[index]);
+      }
+      return true;
+    }
+
+    // Each chunk packs the relinks it holds back at the start of its own range.
+    static std::vector<CollisionShapeBase::DeferredRelink> sRelinks;
+    static std::vector<std::uint32_t> sRelinkCounts;
+    static std::vector<std::vector<CIntelGrid::SDeferredWrite>> sIntelWrites;
+    const std::size_t chunkCount = (entities.size() + kGrain - 1u) / kGrain;
+    if (sRelinks.size() < entities.size()) {
+      sRelinks.resize(entities.size());
+    }
+    if (sRelinkCounts.size() < chunkCount) {
+      sRelinkCounts.resize(chunkCount);
+    }
+    const bool intelOnWorkers = sim_ParallelIntel;
+    if (intelOnWorkers) {
+      if (sIntelWrites.size() < chunkCount) {
+        sIntelWrites.resize(chunkCount);
+      }
+      for (std::vector<CIntelGrid::SDeferredWrite>& chunk : sIntelWrites) {
+        chunk.clear();
+      }
+    }
+    ++gUnitPlacesVersion; // as AdvanceCoords for each of them
+    CSimWorkerPool::Get().ParallelFor(
+      entities.size(), kGrain, [entities, prefetch, intelOnWorkers](const std::size_t begin, const std::size_t end) {
+      const SDeferIntelScope defer(intelOnWorkers ? &sIntelWrites[begin / kGrain] : nullptr);
+      std::size_t relinks = begin;
+      for (std::size_t index = begin; index < end; ++index) {
+        if (prefetch && index + kAhead < end) {
+          entities[index + kAhead]->PrefetchCoords();
+        }
+        Entity& entity = *entities[index];
+        if (const auto place = static_cast<std::uint32_t>(index + 1u); entity.mDirtyPlace != place) {
+          entity.mDirtyPlace = place;
+        }
+        CollisionShapeBase::DeferredRelink relink;
+        entity.AdvanceCoordsOwn(relink);
+        if (relink.shape != nullptr) {
+          sRelinks[relinks++] = relink;
+        }
+        if (intelOnWorkers) {
+          entity.AdvanceCoordsIntel();
+        }
+      }
+      sRelinkCounts[begin / kGrain] = static_cast<std::uint32_t>(relinks - begin);
+    }
+    );
+
+    const bool asyncStarted = intelOnWorkers && StartHeldIntelWrites(sIntelWrites);
+    for (std::size_t chunk = 0; chunk < chunkCount; ++chunk) {
+      const CollisionShapeBase::DeferredRelink* const relinks = &sRelinks[chunk * kGrain];
+      for (std::uint32_t index = 0; index < sRelinkCounts[chunk]; ++index) {
+        CollisionShapeBase::ApplyDeferredRelink(relinks[index]);
+      }
+    }
+    if (asyncStarted) {
+      CSimWorkerPool::Get().FinishAsync();
+    }
+    if (!intelOnWorkers) {
+      for (Entity* const entity : entities) {
+        entity->AdvanceCoordsIntel();
+      }
+    }
+    return true;
+  }
+#endif
+
+  /**
    * Added in our engine implementation (`sim_ParallelCoords`): the coordinate pass over `mCoordEntities` with each
    * entity's own half (`Entity::AdvanceCoordsOwn`: transform copies, position history, collision primitive and bounds).
    */
@@ -180,6 +363,17 @@ namespace
   {
     constexpr std::size_t kMinParallelEntities = 256u;
     constexpr std::size_t kGrain = 64u;
+#if SCFA_ARCH_64BIT
+    if (sim_DirtyEntityOrder) {
+      return AdvanceCoordsInOrder(sim);
+    }
+    if (sim.mDirtyOrder.MostlyGaps()) { // still kept, so that the switch may change in a game
+      std::uint32_t place = 0u;
+      for (Entity* const entity : sim.mDirtyOrder.Compact()) {
+        entity->mDirtyPlace = ++place;
+      }
+    }
+#endif
     if (!sim_ParallelCoords || !CSimWorkerPool::ParallelEnabled()) {
       return false;
     }
@@ -216,22 +410,10 @@ namespace
         chunk.clear();
       }
     }
+    ++gUnitPlacesVersion; // as AdvanceCoords for each of them
     CSimWorkerPool::Get().ParallelFor(
       sEntities.size(), kGrain, [prefetch, intelOnWorkers](const std::size_t begin, const std::size_t end) {
-      struct SDeferScope
-      {
-        explicit SDeferScope(
-          std::vector<CIntelGrid::SDeferredWrite>* const writes
-        ) noexcept
-        {
-          CIntelGrid::DeferWrites(writes);
-        }
-        ~SDeferScope()
-        {
-          CIntelGrid::DeferWrites(nullptr);
-        }
-      };
-      const SDeferScope defer(intelOnWorkers ? &sIntelWrites[begin / kGrain] : nullptr);
+      const SDeferIntelScope defer(intelOnWorkers ? &sIntelWrites[begin / kGrain] : nullptr);
       for (std::size_t index = begin; index < end; ++index) {
         if (prefetch && index + kAhead < end && sEntities[index + kAhead] != nullptr) {
           sEntities[index + kAhead]->PrefetchCoords();
@@ -246,40 +428,8 @@ namespace
     }
     );
 
-    // One group of held writes per grid, made on the workers while this thread relinks. Grouping by address only
-    // decides which worker makes which grid's writes: groups share no cells, and a grid's writes are int8 additions
-    // and set bits, so its cells end the same in any order.
-    static std::vector<CIntelGrid::SDeferredWrite> sWrites;
-    static std::vector<std::size_t> sGroupStarts;
-    bool asyncStarted = false;
-    if (intelOnWorkers) {
-      sWrites.clear();
-      for (const std::vector<CIntelGrid::SDeferredWrite>& chunk : sIntelWrites) {
-        sWrites.insert(sWrites.end(), chunk.begin(), chunk.end());
-      }
-      std::stable_sort(
-        sWrites.begin(), sWrites.end(), [](const CIntelGrid::SDeferredWrite& a, const CIntelGrid::SDeferredWrite& b) {
-        return std::less<const CIntelGrid*>{}(a.mGrid, b.mGrid);
-      }
-      );
-      sGroupStarts.clear();
-      for (std::size_t index = 0; index < sWrites.size(); ++index) {
-        if (index == 0u || sWrites[index].mGrid != sWrites[index - 1u].mGrid) {
-          sGroupStarts.push_back(index);
-        }
-      }
-      sGroupStarts.push_back(sWrites.size());
-      const auto applyGroups = [](void*, const std::size_t begin, const std::size_t end) {
-        for (std::size_t group = begin; group < end; ++group) {
-          for (std::size_t index = sGroupStarts[group]; index < sGroupStarts[group + 1u]; ++index) {
-            CIntelGrid::ApplyDeferred(sWrites[index]);
-          }
-        }
-      };
-      if (sGroupStarts.size() > 1u) {
-        asyncStarted = CSimWorkerPool::Get().StartAsync(sGroupStarts.size() - 1u, 1u, applyGroups, nullptr);
-      }
-    }
+    // Made on the workers while this thread relinks.
+    const bool asyncStarted = intelOnWorkers && StartHeldIntelWrites(sIntelWrites);
     for (std::size_t index = 0; index < sEntities.size(); ++index) {
       if (sEntities[index] != nullptr) {
         sEntities[index]->AdvanceCoordsShared(sRelinks[index], !intelOnWorkers);
@@ -326,7 +476,9 @@ namespace
     return true;
   }
 
-  /// One entity of the sync walk, in walk order (sim_ParallelSyncWalk).
+  /**
+   * One entity of the sync walk, in walk order (sim_ParallelSyncWalk).
+   */
   struct SSyncWalkItem
   {
     Entity* mEntity = nullptr;
@@ -412,8 +564,10 @@ namespace
 
 namespace
 {
-  /// sim_DirtyWalkPrefetch: a linked list is read one link at a time, so the next entity's link and its first line
-  /// (the type table the calls go through) are fetched while this one is synced, not one after the other.
+  /**
+   * sim_DirtyWalkPrefetch: a linked list is read one link at a time, so the next entity's link and its first line
+   * (the type table the calls go through) are fetched while this one is synced, not one after the other.
+   */
   template <class TIterator>
   void PrefetchDirtyEntity(
     const TIterator& next,
@@ -480,6 +634,26 @@ void Sim::Sync(
   // The particle buffer is *handed over*, not shared: the packet takes the
   // pointer and the sim is left with none, so the next beat starts a fresh
   // buffer.
+  // Added in our engine implementation (`ren_MovementDust`): with an army in focus another army's unit is drawn as its
+  // marker in that army's intel, under the marker's own id.
+  if (
+    const std::int32_t focus = mSyncFilter.focusArmy; mParticleBuffer != nullptr &&
+    !mParticleBuffer->mGroundAttachments.empty() && focus >= 0 && static_cast<std::size_t>(focus) < mArmiesList.size()
+  ) {
+    movementdust::NameAsDrawn(mParticleBuffer->mGroundAttachments, [this, focus](const std::int32_t id) {
+      Entity* const entity = mEntityDB->FindEntityById(static_cast<std::uint32_t>(id));
+      Unit* const unit = entity != nullptr ? entity->IsUnit() : nullptr;
+      if (unit == nullptr || unit->ArmyRef == nullptr) {
+        return -1;
+      }
+      if (unit->ArmyRef->mConstDat.mArmyIndex == focus) {
+        return id;
+      }
+      CAiReconDBImpl* const intel = mArmiesList[static_cast<std::size_t>(focus)]->GetReconDB();
+      const ReconBlip* const marker = intel != nullptr ? intel->ReconGetBlip(unit) : nullptr;
+      return marker != nullptr ? static_cast<std::int32_t>(marker->id_) : -1;
+    });
+  }
   outSyncData->mParticleBuffer = mParticleBuffer;
   mParticleBuffer.reset();
 
@@ -577,12 +751,14 @@ void Sim::Sync(
   // workers, which finish it before anything else touches the packet.
   CUnitUpdateFills unitUpdateFills(outSyncData);
   bool walkPrepared = false;
+  bool walkInChunks = false; // sim_SyncWalkChunks
+  const bool withRecords = SYNC_WritesRecords();
 #if SCFA_ARCH_64BIT
   {
     // sim_SyncUnitDelta: short unit records only for the game's own session, and not on a focus change, which
     // republishes every unit.
     // sim_SyncEntityDelta uses the same gate: the game's own session reads short entity records too.
-    bool shortAllowed = !SyncUnitDeltaBlocked() && !focusArmyChanged;
+    bool shortAllowed = withRecords && !SyncUnitDeltaBlocked() && !focusArmyChanged;
 #if SCFA_SERVER_MODE
     {
       const std::lock_guard<std::mutex> deltaLock(sSyncObserverLock);
@@ -603,7 +779,19 @@ void Sim::Sync(
     }
   }
 #endif
-  if (sim_ParallelUnitSyncRefresh && CSimWorkerPool::ParallelEnabled()) {
+#if SCFA_ARCH_64BIT // sim_SyncWalkChunks
+  {
+    bool chunksAllowed = withRecords && !focusArmyChanged && unitUpdateFills.Active();
+#if SCFA_SERVER_MODE
+    {
+      const std::lock_guard<std::mutex> chunksLock(sSyncObserverLock); // an observer is told entity by entity
+      chunksAllowed = chunksAllowed && sSyncObserver == nullptr;
+    }
+#endif
+    walkInChunks = chunksAllowed && PrepareSyncChunks(*this);
+  }
+#endif
+  if (withRecords && !walkInChunks && sim_ParallelUnitSyncRefresh && CSimWorkerPool::ParallelEnabled()) {
     static std::vector<Unit*> sSyncUnits;
     sSyncUnits.clear();
     sSyncWalk.clear();
@@ -648,7 +836,12 @@ void Sim::Sync(
   std::unique_lock<std::mutex> observerLock(sSyncObserverLock);
   CSyncObserver* const observer = sSyncObserver;
 #endif
-  if (focusArmyChanged) {
+#if SCFA_ARCH_64BIT // sim_SkipUnreadSync
+  if (!withRecords) {
+    syncedEntityCount = SettleDirtyEntities(*this);
+  } else
+#endif
+    if (focusArmyChanged) {
     // That also drains the dirty list for props, projectiles and script
     // entities; walking units only left those linked into the next beat, so a
     // replay viewer switching focus army changed the sim checksum.
@@ -668,6 +861,10 @@ void Sim::Sync(
 #endif
       }
     }
+#if SCFA_ARCH_64BIT // sim_SyncWalkChunks
+  } else if (walkInChunks) {
+    syncedEntityCount = PlaceSyncChunks(*outSyncData, unitUpdateFills);
+#endif
   } else if (walkPrepared) {
     // An entity publishes at most one record of each kind.
     outSyncData->mUnitUpdates.reserve(outSyncData->mUnitUpdates.size() + sSyncWalk.size());
@@ -675,6 +872,7 @@ void Sim::Sync(
     for (const SSyncWalkItem& item : sSyncWalk) {
       switch (item.mResult.mKind) {
       case SSyncWalkResult::EKind::Nothing:
+      case SSyncWalkResult::EKind::EntityOnly: // the walk in chunks only
         break;
       case SSyncWalkResult::EKind::Records:
 #if SCFA_ARCH_64BIT
@@ -706,7 +904,7 @@ void Sim::Sync(
         }
 #endif
         if (QueueSyncWalkRecords(outSyncData, item.mResult)) {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SyncEntityDelta
           if (SyncEntityDeltaForPacket()) {
             item.mEntity->mEntityColdSent = 1u;
             CheckSyncEntityDelta(item.mResult.mEntityId, *item.mResult.mEntityData, true);
@@ -746,7 +944,10 @@ void Sim::Sync(
     }
   }
   unitUpdateFills.Finish();
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SyncWalkChunks
+  if (walkInChunks) {
+    FinishSyncChunks(*outSyncData);
+  }
   if (outSyncData != nullptr) {
     sLastHotUpdates = outSyncData->mUnitHotUpdates.size();
     sLastEntityHotUpdates = outSyncData->mEntityHotUpdates.size();
@@ -787,7 +988,7 @@ void Sim::Sync(
     mEntityDB->Purge();
   }
   if (mCommandDB != nullptr) {
-    mCommandDB->PublishSyncData(outSyncData, focusArmyChanged);
+    mCommandDB->PublishSyncData(outSyncData, focusArmyChanged, withRecords);
   }
 #if SCFA_SERVER_MODE
   // Added in our engine implementation (plan WP5.14): a server's views take the beat's command records
@@ -954,8 +1155,10 @@ void Sim::Sync(
 }
 namespace
 {
-  // Added in our engine implementation (https://github.com/Draiget/scfa-re/issues/978): the economy as a PC holds it.
-  // The storage is no float, so it stays out of this.
+  /**
+   * Added in our engine implementation (https://github.com/Draiget/scfa-re/issues/978): the economy as a PC holds it.
+   * The storage is no float, so it stays out of this.
+   */
   [[nodiscard]] SEconTotals NansToPc(
     SEconTotals economy
   ) noexcept
@@ -1018,7 +1221,9 @@ namespace
       mUsed += size;
     }
 
-    // The same two as in scfa::MD5Context, for the same reason.
+    /**
+     * The same two as in scfa::MD5Context, for the same reason.
+     */
     template <typename Whole>
     void UpdateAsIs(
       const Whole& value
@@ -1233,19 +1438,27 @@ bool Sim::IsSyncLogOn() const noexcept
 
 namespace
 {
-  // Added in our engine implementation: the recon phase of AdvanceBeat on
-  // CSimWorkerPool.
+  /**
+   * Added in our engine implementation: the recon phase of AdvanceBeat on
+   * CSimWorkerPool.
+   */
   constexpr std::size_t kMaxParallelReconArmies = 32u;
 
-  // One fixup list per army slot; static so that no worker allocates (see SRefreshFixups).
+  /**
+   * One fixup list per army slot; static so that no worker allocates (see SRefreshFixups).
+   */
   CAiReconDBImpl::SRefreshFixups sReconRefreshFixups[kMaxParallelReconArmies];
 
-  // sim_ReconRefreshByBlip: below this many armies the walk would mostly pass blips of units the armies own.
+  /**
+   * sim_ReconRefreshByBlip: below this many armies the walk would mostly pass blips of units the armies own.
+   */
   constexpr std::size_t kReconWalkMinArmies = 3u;
 
   CAiReconDBImpl::SRefreshTarget sReconTargets[kMaxParallelReconArmies];
 
-  /// The armies [begin, end) as RefreshByBlip's targets; none when they are refreshed army by army instead.
+  /**
+   * The armies [begin, end) as RefreshByBlip's targets; none when they are refreshed army by army instead.
+   */
   [[nodiscard]] std::span<const CAiReconDBImpl::SRefreshTarget> ReconWalkTargets(
     Sim& sim,
     const std::size_t begin,
@@ -1292,7 +1505,9 @@ namespace
     return (CAiReconDBImpl::RefreshWalk().size() + kChunk - 1u) / kChunk;
   }
 
-  /// The armies' deferred handle releases, in army order, exactly where the serial loop would have made them.
+  /**
+   * The armies' deferred handle releases, in army order, exactly where the serial loop would have made them.
+   */
   void ApplyReconFixups(
     Sim& sim,
     const std::size_t begin,
@@ -1307,7 +1522,9 @@ namespace
     }
   }
 
-  /// Refreshes the recon DBs of armies [begin, end) on this thread.
+  /**
+   * Refreshes the recon DBs of armies [begin, end) on this thread.
+   */
   void RefreshReconArmiesSerially(
     Sim& sim,
     const std::size_t begin,
@@ -1330,8 +1547,10 @@ namespace
     }
   }
 
-  /// Refreshes the recon DBs of armies [begin, end) on the pool, then applies their deferred
-  /// handle assignments on this thread in army order, exactly where the serial loop would have.
+  /**
+   * Refreshes the recon DBs of armies [begin, end) on the pool, then applies their deferred
+   * handle assignments on this thread in army order, exactly where the serial loop would have.
+   */
   void RefreshReconArmyRange(
     Sim& sim,
     const std::size_t begin,
@@ -1363,8 +1582,10 @@ namespace
     ApplyReconFixups(sim, begin, end);
   }
 
-  /// Waits for the overlapped refreshes and drops their displaced handles, in army order. Called
-  /// before Lua can reach engine state, and when the heavy tick returns.
+  /**
+   * Waits for the overlapped refreshes and drops their displaced handles, in army order. Called
+   * before Lua can reach engine state, and when the heavy tick returns.
+   */
   void FinishReconOverlap()
   {
     if (!sReconOverlap.mPending) {
@@ -1373,24 +1594,36 @@ namespace
     sReconOverlap.mPending = false;
     LUA_SetCallGate(nullptr);
     RECON_StopQueryCache();
+#if SCFA_ARCH_64BIT
+    gReconTickAhead.Stop(); // sim_ReconTickAhead
+#endif
     CSimWorkerPool::Get().FinishAsync();
     ApplyReconFixups(*sReconOverlap.mSim, 0u, sReconOverlap.mEnd);
   }
 
-  /// The heavy tick's Lua is about to call `function` (null: collect garbage). The Lua libraries touch only Lua values
-  /// and ReconBlip:GetSource only reads the blip, so those calls keep the overlap.
+  /**
+   * The heavy tick's Lua is about to call `function` (null: collect garbage). The Lua libraries touch only Lua values
+   * and the calls that scripts answer an intel event with only read the blip or unit: those keep the overlap.
+   */
   void ReconOverlapGate(
     const LuaCFunctionPtr function
   )
   {
-    if (function != nullptr && (function == &cfunc_ReconBlipGetSource || LUA_IsLibraryCFunction(function))) {
+    if (
+      function != nullptr &&
+      (function == &cfunc_ReconBlipGetSource || function == &cfunc_EntityGetPosition ||
+       function == &cfunc_ReconBlipGetBlueprint || function == &cfunc_EntityGetBlueprint ||
+       function == &cfunc_EntityGetAIBrain || LUA_IsLibraryCFunction(function))
+    ) {
       return;
     }
     ++sReconOverlap.mEndedEarly;
     FinishReconOverlap();
   }
 
-  /// The serial loop refreshes every army except `mCurTick % armyCount`, which runs ReconTick instead, in army order.
+  /**
+   * The serial loop refreshes every army except `mCurTick % armyCount`, which runs ReconTick instead, in army order.
+   */
   void RunReconPhaseParallel(
     Sim& sim
   )
@@ -1400,18 +1633,44 @@ namespace
     CAiReconDBImpl* const heavyDb =
       sim.mArmiesList[reconTickIndex] != nullptr ? sim.mArmiesList[reconTickIndex]->GetReconDB() : nullptr;
 
-    const std::size_t queryChunks = (sim_ReconOverlap && heavyDb != nullptr) ? RECON_StartQueryCache(heavyDb) : 0u;
-    if (sim_ReconOverlap && reconTickIndex + queryChunks > 0u && heavyDb != nullptr) {
+#if SCFA_ARCH_64BIT // sim_ReconTickAhead
+    // Its parts come first: the sim thread needs them now, and the refreshes only at the end.
+    const std::size_t aheadParts = (sim_ReconOverlap && heavyDb != nullptr) ? gReconTickAhead.Start(*heavyDb) : 0u;
+#else
+    constexpr std::size_t aheadParts = 0u;
+#endif
+    const std::size_t queryChunks =
+      (sim_ReconOverlap && heavyDb != nullptr && aheadParts == 0u) ? RECON_StartQueryCache(heavyDb) : 0u;
+    if (sim_ReconOverlap && reconTickIndex + queryChunks + aheadParts > 0u && heavyDb != nullptr) {
+      sReconOverlap.mAheadParts = aheadParts;
       sReconOverlap.mSim = &sim;
       sReconOverlap.mEnd = reconTickIndex;
       sReconOverlap.mTargets = ReconWalkTargets(sim, 0u, reconTickIndex);
       sReconOverlap.mRefreshParts = sReconOverlap.mTargets.empty() ? reconTickIndex : ReconWalkChunks();
+      sReconOverlap.mPending = true; // before the work: without workers it runs in StartAsync, and may throw there
+      struct SFinishOnExit
+      {
+        ~SFinishOnExit()
+        {
+          try {
+            FinishReconOverlap();
+          } catch (...) {}
+        }
+      } finishOnExit;
       const bool running = CSimWorkerPool::Get().StartAsync(
-        sReconOverlap.mRefreshParts + queryChunks,
+        aheadParts + sReconOverlap.mRefreshParts + queryChunks,
         1u,
         [](void* const context, const std::size_t first, const std::size_t last) {
         Sim& owner = *static_cast<Sim*>(context);
-        for (std::size_t i = first; i < last; ++i) {
+        SIM_BreakAtBeat(static_cast<std::int32_t>(owner.mCurBeat), EBreakPlace::RadarWorker);
+        for (std::size_t part = first; part < last; ++part) {
+#if SCFA_ARCH_64BIT // sim_ReconTickAhead
+          if (part < sReconOverlap.mAheadParts) {
+            gReconTickAhead.Prepare(part);
+            continue;
+          }
+#endif
+          const std::size_t i = part - sReconOverlap.mAheadParts;
           if (i >= sReconOverlap.mRefreshParts) {
             RECON_FillQueryCache(i - sReconOverlap.mRefreshParts, i - sReconOverlap.mRefreshParts + 1u);
             continue;
@@ -1428,7 +1687,6 @@ namespace
       },
         &sim
       );
-      sReconOverlap.mPending = true;
       if (running) {
         if ((++sReconOverlap.mStarted % 5000u) == 0u) {
           scfa::Logf(
@@ -1441,20 +1699,12 @@ namespace
       } else {
         FinishReconOverlap(); // ran serially: the fixups go before the heavy tick, as serial
       }
-
-      struct SFinishOnExit
-      {
-        ~SFinishOnExit()
-        {
-          try {
-            FinishReconOverlap();
-          } catch (...) {}
-        }
-      } finishOnExit;
+      SIM_BreakAtBeat(static_cast<std::int32_t>(sim.mCurBeat), EBreakPlace::Radar);
       heavyDb->ReconTick(static_cast<int>(armyCount));
       FinishReconOverlap();
     } else {
       RefreshReconArmyRange(sim, 0u, reconTickIndex);
+      SIM_BreakAtBeat(static_cast<std::int32_t>(sim.mCurBeat), EBreakPlace::Radar);
       if (heavyDb != nullptr) {
         heavyDb->ReconTick(static_cast<int>(armyCount));
       }
@@ -1467,8 +1717,10 @@ namespace
 // never set in the game.
 std::atomic<moho::SimBeforeBeatHook> moho::gSimBeforeBeat{nullptr};
 
-// Added in our engine implementation (moho/sim/SimBeatTimes.h): per-beat times for
-// headless --tick-times.
+/**
+ * Added in our engine implementation (moho/sim/SimBeatTimes.h): per-beat times for
+ * headless --tick-times.
+ */
 namespace
 {
   std::atomic<bool> gBeatTimesOn{false};
@@ -1517,7 +1769,9 @@ void moho::SIM_BeatTimeEnd(
   }
 }
 
-// Added in our engine implementation (moho/sim/SimBeatTimes.h): load records for headless --load-trace.
+/**
+ * Added in our engine implementation (moho/sim/SimBeatTimes.h): load records for headless --load-trace.
+ */
 namespace
 {
   std::atomic<bool> gLoadTraceOn{false};
@@ -1535,12 +1789,14 @@ void moho::SIM_LoadTraceStart()
   gLoadTraceIndex.store(0u, std::memory_order_relaxed);
   gLoadTraceOwnNs.store(0u, std::memory_order_relaxed);
   gLoadTraceOn.store(true, std::memory_order_relaxed);
+  lua::GcMeasureSimCollections(true);
 }
 
 std::vector<moho::SSimLoadRecord> moho::SIM_LoadTraceTake()
 {
   const std::lock_guard<std::mutex> lock(gLoadTraceLock);
   gLoadTraceOn.store(false, std::memory_order_relaxed);
+  lua::GcMeasureSimCollections(false);
   return std::move(gLoadTrace);
 }
 
@@ -1615,6 +1871,29 @@ void Sim::NoteLoadTrace() const
 }
 
 /**
+ * Added in our engine implementation: takes back what a beat that ended with an error left with the sim workers. Each
+ * wait may report that error's next one, and only the first counts.
+ */
+void moho::SIM_EndBrokenBeat(
+  Sim& sim
+) noexcept
+{
+  const auto quietly = [](const auto& step) {
+    try {
+      step();
+    } catch (...) {}
+  };
+  quietly(&POSE_FinishStage);
+  quietly(&POSE_FinishStage); // an error in a queued update ends the first call before it has cleared its lists
+  quietly([&sim] {
+    MOTION_EndStage(sim);
+  });
+  quietly([] {
+    CSimWorkerPool::Get().FinishAsync();
+  });
+}
+
+/**
  * int Advances one simulation beat: updates rules/lua hooks, ticks armies/tasks, advances coord entities, drains
  * deferred destroys, and runs periodic checksum/GC maintenance.
  */
@@ -1643,6 +1922,12 @@ void Sim::AdvanceBeat(
 
   CPartSlab::ResetThread(); // Added in our engine implementation (sim_UnitParts): no part scope a script error left
                             // open lives on
+
+#if SCFA_ARCH_64BIT
+  if (mOGrid != nullptr) {
+    mOGrid->mEntityOccupationManager.SettleUnitCells(); // sim_GridUnitCells
+  }
+#endif
 
   // Added in our engine implementation: the map editor's edits into its solo play, between beats (null in the
   // game). Read once: the editor may clear it from its own thread at any time.
@@ -1686,7 +1971,16 @@ void Sim::AdvanceBeat(
     // units keep theirs, as below.
     const bool flagLists = sim_UnitFlagLists && mUnitFlagListsValid;
     if (flagLists) {
-      for (Unit* const unit : mBeatAccumulated) {
+      constexpr std::size_t kUnitsAhead = 12u; // sim_DirtyWalkPrefetch
+      const std::size_t listed = mBeatAccumulated.size();
+      for (std::size_t i = 0u; i < listed; ++i) {
+        if (sim_DirtyWalkPrefetch && i + kUnitsAhead < listed) {
+          const Unit* const ahead = mBeatAccumulated[i + kUnitsAhead];
+          __builtin_prefetch(&ahead->mInBeatAccumulated, 1);
+          __builtin_prefetch(&ahead->mVarDat.mIsDead);
+          __builtin_prefetch(&ahead->mUnitVarDat.mProduced, 1);
+        }
+        Unit* const unit = mBeatAccumulated[i];
         unit->mInBeatAccumulated = false;
         if (!unit->IsDead()) {
           unit->ClearBeatResourceAccumulators();
@@ -1729,6 +2023,7 @@ void Sim::AdvanceBeat(
           PATH_EndArmiesPhase();
         }
       } pathAheadEnd;
+      const NavigatorsAheadPhase navigatorsAhead(*this); // added in our engine implementation
       std::size_t armyIndex = 0;
       for (CArmyImpl* army : mArmiesList) {
         PATH_BeforeArmyTick(armyIndex++);
@@ -1756,8 +2051,13 @@ void Sim::AdvanceBeat(
       {
         SCFA_PROFILE_ZONE_NAMED("Sim::TaskStageA");
         MOTION_PrepareStage(*this); // Added in our engine implementation, sim_MotionPrepass
+#if SCFA_ARCH_64BIT
+        const CUnitTicksAhead ticksAhead(*this); // Added in our engine implementation, sim_UnitTicksAhead
+#endif
         TickTaskStage(&mTaskStageA);
-        MOTION_EndStage();
+        // here, as work is out on the sim workers
+        SIM_BreakAtBeat(static_cast<std::int32_t>(mCurBeat), EBreakPlace::UnitMoves);
+        MOTION_EndStage(*this);
         POSE_FinishStage(); // Added in our engine implementation (sim_ParallelPose): every queued pose update done here
       }
     }
@@ -1779,6 +2079,7 @@ void Sim::AdvanceBeat(
         const std::size_t armyCount = mArmiesList.size();
         const std::size_t reconTickIndex = static_cast<std::size_t>(mCurTick) % armyCount;
         RefreshReconArmiesSerially(*this, 0u, reconTickIndex);
+        SIM_BreakAtBeat(static_cast<std::int32_t>(mCurBeat), EBreakPlace::Radar);
         CArmyImpl* const army = mArmiesList[reconTickIndex];
         if (CAiReconDBImpl* const reconDb = army ? army->GetReconDB() : nullptr; reconDb != nullptr) {
           reconDb->ReconTick(static_cast<int>(armyCount));
@@ -1800,7 +2101,7 @@ void Sim::AdvanceBeat(
 
     {
       SCFA_PROFILE_ZONE_NAMED("Sim::KillCleanup");
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_UnitFlagLists
       if (flagLists) {
         RunKillCleanupList();
       } else
@@ -1890,6 +2191,7 @@ void Sim::AdvanceBeat(
     TickDebugOverlay(overlay, this);
   }
 
+  lua::SimStepEnded(mLuaState); // Added in our engine implementation: lua_GcSweepAfter
   if (mLuaState && mLuaState->m_state && (mCurTick % 70u) == 0u) {
     SCFA_PROFILE_ZONE_NAMED("Sim::LuaGC");
     lua_setgcthreshold(mLuaState->m_state, 0);
@@ -1907,7 +2209,7 @@ void Sim::AdvanceBeat(
   mDidProcess = true;
 }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_UnitFlagLists
 void Sim::RunKillCleanupList()
 {
   // The full pass walks units in id order and cleans each flagged one; a cleanup may flag more units. Ids flagged

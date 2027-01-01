@@ -201,18 +201,5 @@ class Report(unittest.TestCase):
         self.assertEqual([(s.id, s.cpu) for s in report.distinct(series)], [(1, "a"), (1, "b"), (2, "a"), (2, None)])
 
 
-class GameOptions(unittest.TestCase):
-    """The replay header parse feeds every parity path, so an odd lobby value gives None, never an exception."""
-
-    def test_odd_unit_caps_read_as_unset(self):
-        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "replay-parity"))
-        import replayfile
-        for cap in ({}, True, None, "abc", "inf", "nan", float("inf"), [1]):
-            self.assertIsNone(replayfile.game_options({"Options": {"UnitCap": cap}})["unit_cap"], cap)
-        self.assertEqual(replayfile.game_options({"Options": {"UnitCap": "1000"}})["unit_cap"], 1000)
-        self.assertEqual(replayfile.game_options({"Options": 5, "size": {1: 1024, 2: 1024}}),
-                         {"unit_cap": None, "map_size": [1024, 1024]})
-
-
 if __name__ == "__main__":
     unittest.main()

@@ -6,6 +6,8 @@
 
 namespace moho
 {
-  // Compatibility alias while source/users migrate to canonical `moho::Shield`.
+  /**
+   * Compatibility alias while source/users migrate to canonical `moho::Shield`.
+   */
   using EntityShield = Shield;
 } // namespace moho

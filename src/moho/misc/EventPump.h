@@ -4,7 +4,9 @@
 
 namespace moho
 {
-  /** Dispatches the client's pending window events, then runs idle processing until it asks for no more. */
+  /**
+   * Dispatches the client's pending window events, then runs idle processing until it asks for no more.
+   */
   using AppEventPump = void (*)();
 
   /**

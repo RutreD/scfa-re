@@ -46,10 +46,14 @@ namespace moho
   class CStateVote
   {
   public:
-    /** A beat still open this many beats behind the newest report is settled with the reports it has. */
+    /**
+     * A beat still open this many beats behind the newest report is settled with the reports it has.
+     */
     static constexpr std::int32_t kSettleAfterBeats = 96;
 
-    /** The command sources of the simulating players. The vote is on with three or more. */
+    /**
+     * The command sources of the simulating players. The vote is on with three or more.
+     */
     void SetVoters(std::span<const std::int32_t> sources);
 
     [[nodiscard]] bool On() const noexcept
@@ -62,7 +66,9 @@ namespace moho
       return mVoters.size();
     }
 
-    /** Whether `source` is a simulating player still in the game. Only those have a vote. */
+    /**
+     * Whether `source` is a simulating player still in the game. Only those have a vote.
+     */
     [[nodiscard]] bool IsVoter(std::int32_t source) const noexcept;
 
     /**
@@ -77,7 +83,9 @@ namespace moho
       std::vector<SStateVoteResult>& settled
     );
 
-    /** `source` left the game: the beats that waited only for its report are settled. */
+    /**
+     * `source` left the game: the beats that waited only for its report are settled.
+     */
     void VoterLeft(std::int32_t source, std::vector<SStateVoteResult>& settled);
 
   private:

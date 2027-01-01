@@ -134,6 +134,52 @@ namespace
 
   TEST_F(
     SteamLinkTest,
+    ASteamThatRefusesIsAskedOnlyAFewTimes
+  )
+  {
+    SteamLink link(scfa::online::kForgedAllianceSteamAppId);
+    link.SetLog([this](const char* line) {
+      log.emplace_back(line);
+    });
+    files.process = 100;
+    fake->refusePipe = true;
+    for (int i = 0; i < 20; ++i) {
+      EXPECT_EQ(link.GaveUpOn(files), i >= scfa::online::kSteamPipeTries) << i;
+      EXPECT_EQ(link.Connect(files), SteamLink::State::NoSteam) << i;
+    }
+    EXPECT_EQ(fake->pipesRefused, scfa::online::kSteamPipeTries);
+    int told = 0;
+    for (const std::string& line : log) {
+      told += line.find("not tried again") != std::string::npos ? 1 : 0;
+    }
+    EXPECT_EQ(told, 1);
+    // Steam started again is another process: asked again, and connected once it answers.
+    files.process = 200;
+    EXPECT_FALSE(link.GaveUpOn(files));
+    EXPECT_EQ(link.Connect(files), SteamLink::State::NoSteam);
+    EXPECT_EQ(fake->pipesRefused, scfa::online::kSteamPipeTries + 1);
+    fake->refusePipe = false;
+    EXPECT_EQ(link.Connect(files), SteamLink::State::Connected);
+  }
+
+  TEST_F(
+    SteamLinkTest,
+    ASteamOfUnknownProcessIsAskedUntilItAnswers
+  )
+  {
+    // Linux and macOS: no process id, and a refusal is the usual answer while Steam is closed.
+    SteamLink link(scfa::online::kForgedAllianceSteamAppId);
+    fake->refusePipe = true;
+    for (int i = 0; i < 20; ++i) {
+      EXPECT_EQ(link.Connect(files), SteamLink::State::NoSteam);
+    }
+    EXPECT_EQ(fake->pipesRefused, 20);
+    fake->refusePipe = false;
+    EXPECT_EQ(link.Connect(files), SteamLink::State::Connected);
+  }
+
+  TEST_F(
+    SteamLinkTest,
     AnAccountWithoutTheGameIsLetGo
   )
   {
@@ -143,6 +189,13 @@ namespace
     EXPECT_EQ(fake->pipesOpen, 0);
     EXPECT_EQ(fake->usersReleased, 1);
     EXPECT_EQ(fake->shutdownChecks, 1);
+    // Steam that can't tell whether the account owns it is no yes, but may be asked again.
+    fake->owned = true;
+    fake->noApps = true;
+    EXPECT_EQ(link.Connect(files), SteamLink::State::NoSteam);
+    EXPECT_EQ(fake->pipesOpen, 0);
+    fake->noApps = false;
+    EXPECT_EQ(link.Connect(files), SteamLink::State::Connected);
   }
 
   TEST_F(

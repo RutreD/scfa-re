@@ -1,10 +1,10 @@
 # Which ccache the builds of this checkout use, or why they do without one: for ScfaCompilerCache.cmake, and for
 # `scfa health`, which has no project and gives the same reasons.
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaTools.cmake")
-scfa_tool_of(SCFA_CCACHE_OLDEST ALL ccache FLOOR)
+scfa_tool_of(SCFA_CCACHE_OLDEST ALL ccache RELEASE)
 
 # Runs ccache with these arguments, for the function below, and sets _answer to what it prints. When that fails, what it
 # said is the reason.
@@ -16,6 +16,7 @@ macro(_scfa_ask_ccache)
       set(_said "${_status}")
     endif()
     set(${why} "ccache fails: ${_said}" PARENT_SCOPE)
+    set(SCFA_CCACHE_FAILED ON CACHE INTERNAL "ccache was there and failed in the last configure")
     return()
   endif()
 endmacro()
@@ -25,6 +26,8 @@ endmacro()
 #   is still there. With a compiler, an empty source in <folder> is compiled through it: only that shows whether its
 #   cache can be written.
 function(scfa_find_ccache out why)
+  # cmake/launch/configured.cmake runs CMake again while it is ON: a full disk or a lock passes.
+  set(SCFA_CCACHE_FAILED OFF CACHE INTERNAL "ccache was there and failed in the last configure")
   set(_ccache "${${out}}")
   set(${out} "" PARENT_SCOPE)
   if(NOT CMAKE_HOST_WIN32 AND CMAKE_CURRENT_FUNCTION_LIST_DIR MATCHES ":") # ccache divides its lists there

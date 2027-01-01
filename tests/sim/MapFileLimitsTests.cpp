@@ -2,24 +2,33 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // A map file whose sizes say more than the file holds is refused before memory is taken for them (MapFileLimits.h).
 
+#include "../core/CommitLimit.h"
+
 #include <gtest/gtest.h>
 
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <exception>
 #include <memory>
 #include <vector>
 
 #include "moho/sim/CBackgroundTaskControl.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/MapFileLimits.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/MemBufferStream.h"
+#include "scfa/core/utils/Global.h"
 
 namespace
 {
   using PrematureEOF = scfa::BinaryReader::PrematureEOF;
 
-  /** The numbers given, then `more` zero bytes, as a stream. */
+  /**
+   * The numbers given, then `more` zero bytes, as a stream.
+   */
   std::unique_ptr<scfa::MemBufferStream> File(
     const std::vector<std::uint32_t>& numbers,
     const std::size_t more = 0
@@ -103,4 +112,71 @@ TEST(
     EXPECT_THROW((void)props->Load(reader, control), PrematureEOF) << count;
     EXPECT_TRUE(props->mEntries.empty());
   }
+}
+
+namespace
+{
+  /**
+   * Runs `load` with memory for small requests only, as the loading thread does: it calls a map damaged when its load
+   * throws.
+   */
+  template <class Load>
+  void LoadWithoutMemory(
+    const Load& load
+  )
+  {
+    (void)scfa::SetDieHandler([](const char* const reason) {
+      std::fprintf(stderr, "ended: %s\n", reason);
+      std::fflush(stderr);
+      std::_Exit(9);
+    });
+    scfa::RefusalsEndTheProgram();
+    const NoMemoryLeft none(scfa::RefusalRule::kLarge);
+    try {
+      load();
+    } catch (const std::exception&) {}
+    std::_Exit(none.Holds() ? 0 : 3);
+  }
+} // namespace
+
+/**
+ * The map is the simulation's: when the memory for it is refused, that is no damaged file, however much it was.
+ */
+TEST(
+  MapFileLimitsDeathTest,
+  AMapWithoutMemoryIsNoDamagedFile
+)
+{
+#if __has_feature(address_sanitizer) || __has_feature(thread_sanitizer) || SCFA_PLATFORM_MACOS
+  GTEST_SKIP() << "cannot work here: a sanitizer needs memory of its own for each block, and macOS keeps to no limit";
+#else
+  GTEST_FLAG_SET(death_test_style, "threadsafe");
+  EXPECT_EXIT(
+    {
+      const auto stream = File({0x38u, 1024u, 1024u, 0x3C000000u}, 2u * 1025u * 1025u);
+      scfa::BinaryReader reader(stream.get());
+      const std::unique_ptr<moho::IWldTerrainRes> terrain(moho::WLD_CreateHeadlessTerrainRes());
+      moho::CBackgroundTaskControl control{};
+      LoadWithoutMemory([&] {
+        (void)terrain->Load(reader, nullptr, control);
+      });
+    },
+    ::testing::ExitedWithCode(9),
+    "ended: The system gave no memory: 1048576 bytes were asked for"
+  );
+  EXPECT_EXIT(
+    {
+      constexpr std::uint32_t kProps = 60'000u;
+      const auto stream = File({kProps}, kProps * (1u + 15u * sizeof(float)));
+      scfa::BinaryReader reader(stream.get());
+      moho::CWldProps* const props = moho::WLD_CreateProps();
+      moho::CBackgroundTaskControl control{};
+      LoadWithoutMemory([&] {
+        (void)props->Load(reader, control);
+      });
+    },
+    ::testing::ExitedWithCode(9),
+    "ended: The system gave no memory: .* bytes were asked for"
+  );
+#endif
 }

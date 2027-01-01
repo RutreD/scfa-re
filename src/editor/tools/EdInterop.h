@@ -48,11 +48,17 @@ namespace scfa::editor
     int regionZ0 = 0;
     int regionX1 = 256;
     int regionZ1 = 256;
-    /** Samples in from the edge (of the region, or of the map) over which the import fades in; 0: a hard edge. */
+    /**
+     * Samples in from the edge (of the region, or of the map) over which the import fades in; 0: a hard edge.
+     */
     float feather = 0.0f;
-    /** How the image is read between its samples when it isn't the map's size (FAF Studio's filters). */
+    /**
+     * How the image is read between its samples when it isn't the map's size (FAF Studio's filters).
+     */
     ResampleFilter filter = ResampleFilter::Bilinear;
-    // FAF Studio's further import options.
+    /**
+     * FAF Studio's further import options.
+     */
     HeightReadOptions read; // the image's channel, a raw file's layout
     bool invert = false;    // bright is low
     bool stretch = true;    // Normalised: the image's own darkest .. brightest (off: the whole 0 .. 65535)
@@ -73,10 +79,14 @@ namespace scfa::editor
    */
   [[nodiscard]] std::expected<void, std::string> ImportFromSidecar(const std::string& json, ImportSettings& settings);
 
-  /** The image flipped and turned as the settings say. */
+  /**
+   * The image flipped and turned as the settings say.
+   */
   [[nodiscard]] HeightImage OrientHeights(const HeightImage& image, bool flipX, bool flipZ, int turns);
 
-  /** The darkest and brightest words of an image. */
+  /**
+   * The darkest and brightest words of an image.
+   */
   void HeightImageRange(const HeightImage& image, std::uint16_t& darkest, std::uint16_t& brightest);
 
   /**
@@ -91,7 +101,9 @@ namespace scfa::editor
     const ImportSettings& settings
   );
 
-  /** What an export is, for the tool that reads it: the map, the image's size and how its values are heights. */
+  /**
+   * What an export is, for the tool that reads it: the map, the image's size and how its values are heights.
+   */
   struct ExportFacts
   {
     std::string map;
@@ -105,7 +117,9 @@ namespace scfa::editor
     float sea = 0.0f;     // the sea level (0 without a sea)
     std::string symmetry; // the toolbar's symmetry, by name
   };
-  /** The sidecar `<file>.json`: the facts, and how to read the words back as heights. */
+  /**
+   * The sidecar `<file>.json`: the facts, and how to read the words back as heights.
+   */
   [[nodiscard]] std::string ExportSidecar(const ExportFacts& facts);
 
   /**
@@ -125,7 +139,9 @@ namespace scfa::editor
    */
   [[nodiscard]] std::vector<std::string> ImportedMaskFiles(const std::string& heightmap);
 
-  /** One file of Import / Export > Masks (FAF Studio's mask import): where it goes and how it is read. */
+  /**
+   * One file of Import / Export > Masks (FAF Studio's mask import): where it goes and how it is read.
+   */
   struct MaskImportFile
   {
     std::string path;
@@ -163,12 +179,18 @@ namespace scfa::editor
     std::array<float, 5> slope{};
     std::array<float, 5> steep{};
   };
-  /** The numbers for a map `size` units across: the nearest size with 8 maps or more (up to 1024), else all maps. */
+  /**
+   * The numbers for a map `size` units across: the nearest size with 8 maps or more (up to 1024), else all maps.
+   */
   [[nodiscard]] const ReferenceMapStats& ReferenceStatsFor(int size);
-  /** A line comparing an import's relief and mean slope with the reference maps of its size (FAF Studio's Advice). */
+  /**
+   * A line comparing an import's relief and mean slope with the reference maps of its size (FAF Studio's Advice).
+   */
   [[nodiscard]] std::string ReferenceAdvice(int size, float relief, float meanSlope);
 
-  /** A file's stamp for the live link: its size and its last write (0 for none). */
+  /**
+   * A file's stamp for the live link: its size and its last write (0 for none).
+   */
   struct FileStamp
   {
     std::uintmax_t size = 0;

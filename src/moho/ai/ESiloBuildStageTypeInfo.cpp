@@ -28,12 +28,8 @@ namespace
     return typeInfo;
   }
 
-  // singleton (self-registering via `__xc_a`; see ESiloBuildStageTypeInfo.h for
-  // the real-ctor/atexit-target evidence).
   /**
-   * Default-constructs `scfa::SerHelperBase`, installs the
-   * `PrimitiveSerHelper<ESiloBuildStage,int>` vtable -- modeled by the template's own real
-   * destructor, no explicit `atexit` call needed.
+   * Registers itself at start-up, and the template's own destructor takes it out of its list.
    */
   scfa::PrimitiveSerHelper<moho::ESiloBuildStage, int> gESiloBuildStagePrimitiveSerializer;
 } // namespace

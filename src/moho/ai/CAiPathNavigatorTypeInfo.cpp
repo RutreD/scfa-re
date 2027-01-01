@@ -3,11 +3,11 @@
 #include "moho/ai/CAiPathNavigatorTypeInfo.h"
 
 #include <cstdlib>
-#include <new>
 #include <typeinfo>
 
 #include "moho/ai/CAiPathNavigator.h"
 #include "moho/misc/Listener.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
@@ -90,10 +90,7 @@ void __stdcall CAiPathNavigatorTypeInfo::AddBase_Listener_NavPath(
  */
 scfa::RRef CAiPathNavigatorTypeInfo::NewRef()
 {
-  auto* const navigator = new (std::nothrow) CAiPathNavigator();
-  scfa::RRef out{};
-  PopulateCAiPathNavigatorRef(&out, navigator);
-  return out;
+  return scfa::NewObjectRef<CAiPathNavigator>();
 }
 
 /**

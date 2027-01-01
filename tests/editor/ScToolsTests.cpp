@@ -29,7 +29,9 @@ namespace
   constexpr float kScale = 1.0f / 128.0f;
   constexpr int kSide = 129;
 
-  /** Rolling ground: a few units of hills, in words. */
+  /**
+   * Rolling ground: a few units of hills, in words.
+   */
   std::vector<std::uint16_t> Rolling()
   {
     std::vector<std::uint16_t> words(kSide * kSide);

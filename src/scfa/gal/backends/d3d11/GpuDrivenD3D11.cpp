@@ -30,7 +30,9 @@ namespace scfa::gal
   {
     constexpr UINT kShaderCompileFlags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_OPTIMIZATION_LEVEL3;
 
-    // The registers of the gal binding model (GpuDriven.h).
+    /**
+     * The registers of the gal binding model (GpuDriven.h).
+     */
     constexpr UINT kFirstTextureRegister = kGpuMaxReadBuffers;            // t4
     constexpr UINT kDepthRegister = kGpuMaxReadBuffers + kGpuMaxTextures; // t6: GpuBindings::depthTarget
     constexpr UINT kExtraRegister = kDepthRegister + 1U;                  // t7: GpuBindings::extraTarget
@@ -118,25 +120,29 @@ namespace scfa::gal
       D3D11_RENDER_TARGET_BLEND_DESC& target = blend.RenderTarget[0];
       target.BlendEnable = desc.blend != GpuBlend::Opaque ? TRUE : FALSE;
       const bool premultiplied = desc.blend == GpuBlend::PremultipliedOver;
-      target.SrcBlend = desc.blend == GpuBlend::Opaque || premultiplied              ? D3D11_BLEND_ONE
+      target.SrcBlend = desc.blend == GpuBlend::Opaque || desc.blend == GpuBlend::Sum || premultiplied ? D3D11_BLEND_ONE
         : desc.blend == GpuBlend::Multiply                                           ? D3D11_BLEND_ZERO
         : desc.blend == GpuBlend::Screen                                             ? D3D11_BLEND_INV_DEST_COLOR
         : desc.blend == GpuBlend::Brighten || desc.blend == GpuBlend::MultiplyDouble ? D3D11_BLEND_DEST_COLOR
                                                                                      : D3D11_BLEND_SRC_ALPHA;
       target.DestBlend = desc.blend == GpuBlend::AlphaBlend || premultiplied         ? D3D11_BLEND_INV_SRC_ALPHA
         : desc.blend == GpuBlend::Additive || desc.blend == GpuBlend::Brighten       ? D3D11_BLEND_ONE
-        : desc.blend == GpuBlend::Screen                                             ? D3D11_BLEND_ONE
+        : desc.blend == GpuBlend::Screen || desc.blend == GpuBlend::Sum              ? D3D11_BLEND_ONE
         : desc.blend == GpuBlend::Multiply || desc.blend == GpuBlend::MultiplyDouble ? D3D11_BLEND_SRC_COLOR
                                                                                      : D3D11_BLEND_ZERO;
       target.BlendOp = desc.blend == GpuBlend::Darken ? D3D11_BLEND_OP_MIN : D3D11_BLEND_OP_ADD;
       target.SrcBlendAlpha = D3D11_BLEND_ONE;
-      target.DestBlendAlpha = premultiplied ? D3D11_BLEND_INV_SRC_ALPHA : D3D11_BLEND_ZERO;
+      target.DestBlendAlpha = premultiplied ? D3D11_BLEND_INV_SRC_ALPHA
+        : desc.blend == GpuBlend::Sum       ? D3D11_BLEND_ONE
+                                            : D3D11_BLEND_ZERO;
       target.BlendOpAlpha = D3D11_BLEND_OP_ADD;
       target.RenderTargetWriteMask = desc.colorWriteMask;
       return blend;
     }
 
-    /** Every pipeline binding a GPU-driven draw replaces, restored after it. */
+    /**
+     * Every pipeline binding a GPU-driven draw replaces, restored after it.
+     */
     class SavedDrawState
     {
     public:
@@ -216,7 +222,9 @@ namespace scfa::gal
       ComPtr<ID3D11RasterizerState> mRasterizer;
     };
 
-    /** The t0..t8 views of `bindings`, in register order. */
+    /**
+     * The t0..t8 views of `bindings`, in register order.
+     */
     void GatherShaderViews(
       const GpuBindings& bindings,
       ID3D11ShaderResourceView* (&views)[kViewCount]
@@ -570,15 +578,20 @@ namespace scfa::gal
     if (call.indexBuffer != nullptr) {
       auto* const indices = static_cast<IndexBufferD3D11*>(call.indexBuffer);
       mImmediate->IASetIndexBuffer(indices->GetBuffer(), indices->GetIndexFormat(), 0U);
+    }
+    if (call.indirectArgs != nullptr) {
+      ID3D11Buffer* const arguments = static_cast<GpuBufferD3D11*>(call.indirectArgs)->Buffer();
+      if (call.indexBuffer != nullptr) {
+        mImmediate->DrawIndexedInstancedIndirect(arguments, call.indirectArgsOffset);
+      } else {
+        mImmediate->DrawInstancedIndirect(arguments, call.indirectArgsOffset);
+      }
+      RecordDraw(0U, 0U);
+    } else if (call.indexBuffer != nullptr) {
       mImmediate->DrawIndexedInstanced(call.vertexCountPerInstance, call.instanceCount, 0U, 0, call.firstInstance);
       RecordDraw(
         (call.vertexCountPerInstance / 3U) * call.instanceCount, call.vertexCountPerInstance * call.instanceCount
       );
-    } else if (call.indirectArgs != nullptr) {
-      mImmediate->DrawInstancedIndirect(
-        static_cast<GpuBufferD3D11*>(call.indirectArgs)->Buffer(), call.indirectArgsOffset
-      );
-      RecordDraw(0U, 0U);
     } else {
       mImmediate->DrawInstanced(call.vertexCountPerInstance, call.instanceCount, 0U, call.firstInstance);
       RecordDraw(

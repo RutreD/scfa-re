@@ -14,7 +14,7 @@
 #            reports stay too: those in a build folder move to the checkout's
 #            folder.
 # Arguments: mode...   only the build folders of these: play, dev, test,
-#                      debug, coverage, profile, races, memory.
+#                      debug, coverage, profile, races, memory, shipped.
 #            cache, unused and all are commands of their own:
 #            scfa help clean cache
 #            --dry-run, right after `clean`, shows all this and deletes nothing.
@@ -29,7 +29,10 @@ include("${SCFA_ROOT}/cmake/launch/disk.cmake")
 
 function(scfa_clean)
   scfa_configure_presets(presets)
-  string(REPLACE "${SCFA_HOST}-" "" modes "${presets}")
+  scfa_made_here(systems)
+  list(JOIN systems "|" pattern)
+  list(TRANSFORM presets REPLACE "^(${pattern})-" "" OUTPUT_VARIABLE modes)
+  list(REMOVE_DUPLICATES modes)
   if(DEFINED SCFA_WSL_BUILD)
     list(APPEND modes races)
   endif()
@@ -38,15 +41,22 @@ function(scfa_clean)
       list(JOIN modes ", " modes)
       scfa_refuse(clean "clean takes a mode (${modes}), or one of cache, unused and all, not ${mode}.")
     endif()
-    set(folder "build/${SCFA_HOST}-${mode}")
+    set(folders "")
+    foreach(system IN LISTS systems)
+      if("${system}-${mode}" IN_LIST presets)
+        list(APPEND folders "build/${system}-${mode}")
+      endif()
+    endforeach()
     if(mode STREQUAL "races" AND DEFINED SCFA_WSL_BUILD)
-      set(folder "${SCFA_WSL_BUILD}")
+      set(folders "${SCFA_WSL_BUILD}")
     endif()
-    scfa_look_at_build("${folder}" user foreign)
-    if(foreign)
-      scfa_refuse(clean "clean deletes only builds of this checkout, and ${folder} is none: ${foreign}")
-    endif()
-    scfa_list_file("${folder}" "${user}")
+    foreach(folder IN LISTS folders)
+      scfa_look_at_build("${folder}" user foreign)
+      if(foreign)
+        scfa_refuse(clean "clean deletes only builds of this checkout, and ${folder} is none: ${foreign}")
+      endif()
+      scfa_list_file("${folder}" "${user}")
+    endforeach()
   endforeach()
   if(NOT ARGV)
     scfa_list_checkout()

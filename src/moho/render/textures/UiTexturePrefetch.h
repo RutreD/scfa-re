@@ -24,26 +24,38 @@
 
 namespace moho
 {
-  /** `ui_TexturePrefetch`: 1 (the default) prefetches the interface's images while a game loads, where the backend
-   *  decodes off the main thread and the process has kMinCpus; 0 doesn't. */
+  /**
+   * `ui_TexturePrefetch`: 1 (the default) prefetches the interface's images while a game loads, where the backend
+   * decodes off the main thread and the process has kMinCpus; 0 doesn't.
+   */
   extern bool ui_TexturePrefetch;
 
   namespace ui_texture_prefetch
   {
-    /** How long after the interface is created the images it loads are recorded. */
+    /**
+     * How long after the interface is created the images it loads are recorded.
+     */
     inline constexpr int kRecordSeconds = 30;
 
-    /** The CPUs the process needs for the prefetch: with two, the worker took time from the loading and main threads
-     *  and the first game frame got longer. */
+    /**
+     * The CPUs the process needs for the prefetch: with two, the worker took time from the loading and main threads
+     * and the first game frame got longer.
+     */
     inline constexpr unsigned kMinCpus = 4U;
 
-    /** Games an image stays in the list without being loaded again. */
+    /**
+     * Games an image stays in the list without being loaded again.
+     */
     inline constexpr int kKeepGames = 4;
 
-    /** Lists with more images than this drop the ones unused for longest. */
+    /**
+     * Lists with more images than this drop the ones unused for longest.
+     */
     inline constexpr std::size_t kListLimit = 4000U;
 
-    /** The list's entries in the order they are prefetched: an image path and the games since it was last loaded. */
+    /**
+     * The list's entries in the order they are prefetched: an image path and the games since it was last loaded.
+     */
     using ImageList = std::vector<std::pair<std::string, int>>;
 
     /**
@@ -59,28 +71,44 @@ namespace moho
     [[nodiscard]] std::string
     NextList(const ImageList& previous, const std::vector<std::string>& recorded, std::size_t limit);
 
-    /** A game's loading screen starts: queue the list's images on the prefetch worker (main thread). */
+    /**
+     * A game's loading screen starts: queue the list's images on the prefetch worker (main thread).
+     */
     void OnLoadingStarted();
 
-    /** The battle interface is about to be built: start recording the images it loads (main thread). */
+    /**
+     * The battle interface is about to be built: start recording the images it loads (main thread).
+     */
     void OnInterfaceCreating();
 
-    /** An image file was loaded for the interface (under the batch texture lock). */
+    /**
+     * An image file was loaded for the interface (under the batch texture lock).
+     */
     void OnImageLoaded(std::string_view path);
 
-    /** Once a frame: ends the recording kRecordSeconds after the interface was created (main thread). */
+    /**
+     * Once a frame: ends the recording kRecordSeconds after the interface was created (main thread).
+     */
     void OnFrame();
 
-    /** The battle interface is going away: write the list and let go of what was prefetched (main thread). */
+    /**
+     * The battle interface is going away: write the list and let go of what was prefetched (main thread).
+     */
     void OnInterfaceDestroyed();
 
-    /** The menus are about to be built: queue their list and record what they load (main thread). */
+    /**
+     * The menus are about to be built: queue their list and record what they load (main thread).
+     */
     void OnFrontEndStarting();
 
-    /** The menus are going away (a game starts): write their list and let go of what was prefetched (main thread). */
+    /**
+     * The menus are going away (a game starts): write their list and let go of what was prefetched (main thread).
+     */
     void OnFrontEndEnded();
 
-    /** The game is closing: write the lists still recording now, on this thread (main thread). */
+    /**
+     * The game is closing: write the lists still recording now, on this thread (main thread).
+     */
     void OnExit();
   } // namespace ui_texture_prefetch
 } // namespace moho

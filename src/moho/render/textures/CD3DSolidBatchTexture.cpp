@@ -239,7 +239,8 @@ namespace moho
 
     SolidTextureMap& solidTextureMap = GetSolidTextureMap();
     const SolidTextureMap::iterator it = FindSolidTextureEntry(mColor);
-    if (it != SolidTextureMapEnd()) {
+    // Added in our engine implementation: a new texture of the color can be in the entry by now, and it stays.
+    if (it != SolidTextureMapEnd() && it->second.expired()) {
       solidTextureMap.erase(it);
     }
   }

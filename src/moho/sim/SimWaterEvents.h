@@ -28,21 +28,27 @@ namespace moho
     float x = 0.0f;
     float y = 0.0f; // the height of a hull (UnitDeath)
     float z = 0.0f;
-    /// Impact: the damage of the shot (a shell: 100, a nuke: 8000; the renderer takes its cube root, which the sim must
-    /// not: no libm call in the sim). UnitDeath: the build cost of the hull in mass.
+    /**
+     * Impact: the damage of the shot (a shell: 100, a nuke: 8000; the renderer takes its cube root, which the sim must
+     * not: no libm call in the sim). UnitDeath: the build cost of the hull in mass.
+     */
     float value = 0.0f;
     float scale = 1.0f; // Impact: 1 on the surface, less below it
     int army = -1;      // the army the shot or hull belongs to (-1: none)
   };
 
-  /// The renderer switches the events on when it starts and off when it stops; off, the calls below do nothing. They
-  /// also do nothing while a replay seek plays its skipped ticks (`gReplayFastForward`).
+  /**
+   * The renderer switches the events on when it starts and off when it stops; off, the calls below do nothing. They
+   * also do nothing while a replay seek plays its skipped ticks (`gReplayFastForward`).
+   */
   void EnableSimWaterEvents(bool on) noexcept;
   [[nodiscard]] bool SimWaterEventsEnabled() noexcept;
 
   void SimWaterImpact(float x, float z, float damage, float scale, int army);
   void SimWaterUnitDeath(float x, float y, float z, float mass, int army);
 
-  /// Moves the queued events to `out` (appending) and returns how many. Render thread.
+  /**
+   * Moves the queued events to `out` (appending) and returns how many. Render thread.
+   */
   std::size_t DrainSimWaterEvents(std::vector<SSimWaterEvent>& out);
 } // namespace moho

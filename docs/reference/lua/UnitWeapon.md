@@ -10,7 +10,7 @@
 UnitWeapon:SetWeaponBusy( boolean busy )
 ```
 
-*Simulation · since next release · [source](../../../src/moho/unit/core/UnitWeapon.cpp)*
+*Simulation · since 2026.12.005 · [source](../../../src/moho/unit/core/UnitWeapon.cpp)*
 
 A weapon's own fire lock. With the fix for per-weapon busy on (`sim_FixPerWeaponBusy`, FA-Binary-Patches #179) a weapon fires unless this lock is set, instead of holding fire while its whole unit is busy.
 

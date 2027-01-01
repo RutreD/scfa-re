@@ -186,16 +186,7 @@ namespace moho
   };
 
   /**
-   * Implicit pair destructor, member-destroyed in reverse declaration order:
-   * tears down `second` (the `fa::string`) then `first` -- releasing each
-   * string's heap buffer when its
-   * capacity is >= 0x10 (the SSO threshold) and resetting it to the empty-SSO
-   * state (`_Myres=0xF, _Mysize=0, buffer[0]=0`), matching the inline-expanded
-   * form of `fa::string::tidy()` applied twice.
-   */
-  /**
-   * The release build strips the debug proxy for this lane, so the triple is
-   * 0x0C and the second template argument is `false`.
+   * The textures of the terrain's normal map.
    */
   using TerrainNormalMapHandleArray = fa::vector<std::shared_ptr<CD3DDynamicTextureSheet>>;
 
@@ -214,10 +205,9 @@ namespace moho
   using TerrainEditWordBuffer = fa::detail::vector_bool_storage;
 
   /**
-   * The debug dirty-rect list, an `fa::list` of `scfa::Rect2i`.
+   * The debug dirty-rect list. Changed in our engine implementation (64-bit): SyncTerrain walks the rectangles the
+   * player has not seen yet on every beat; one block of memory is faster to walk than a chain of nodes.
    */
-  // Changed in our engine implementation (64-bit): SyncTerrain walks the rectangles the player has not seen yet on
-  // every beat; one block of memory is faster to walk than a chain of nodes.
   using TerrainDirtyRectList = std::conditional_t<sizeof(void*) == 4, fa::list<scfa::Rect2i>, fa::vector<scfa::Rect2i>>;
 
   using TerrainEnvironmentLookupPair = std::pair<fa::string, fa::string>;
@@ -433,7 +423,9 @@ namespace moho
     bool MapLoad(scfa::StrArg mapName, LuaPlus::LuaState* state, bool previewOnly, CBackgroundTaskControl& loadControl);
 
   private:
-    /** MapLoad's work; throws `BinaryReader::PrematureEOF` for a damaged file. */
+    /**
+     * MapLoad's work; throws `BinaryReader::PrematureEOF` for a damaged file.
+     */
     [[nodiscard]]
     bool
     LoadFile(scfa::StrArg mapName, LuaPlus::LuaState* state, bool previewOnly, CBackgroundTaskControl& loadControl);

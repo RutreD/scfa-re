@@ -58,7 +58,9 @@ namespace fa
      */
     static constexpr size_type kMaxSlots = (static_cast<size_type>(-1) / sizeof(T)) / kBlockSize;
 
-    /** Random-access iterator synthesized from container + logical offset. */
+    /**
+     * Random-access iterator synthesized from container + logical offset.
+     */
     struct iterator
     {
       deque* cont{};
@@ -252,23 +254,6 @@ namespace fa
       return *ptr_at(n);
     }
 
-    reference at(
-      size_type n
-    )
-    {
-      if (n >= _Mysize)
-        throw std::out_of_range("deque::at");
-      return (*this)[n];
-    }
-    const_reference at(
-      size_type n
-    ) const
-    {
-      if (n >= _Mysize)
-        throw std::out_of_range("deque::at");
-      return (*this)[n];
-    }
-
     reference front()
     {
       assert(!empty());
@@ -302,10 +287,6 @@ namespace fa
     }
 
     // ---- Modifiers (minimal set) ----
-    /**
-     * Element dtors still run here for non-trivial T so this stays real `clear()` semantics; only the offset reset was
-     * missing before this citation.
-     */
     void clear()
     {
       // VC8's `clear` is `_Tidy`: `pop_back` until empty (last element first),
@@ -319,8 +300,8 @@ namespace fa
     }
 
     /**
-     * when the write slot's map index wraps onto a full map (`_Growmap`), lazily allocates the target node if unset,
-     * then constructs the value at the computed slot and bumps `_Mysize`.
+     * Grows the map when the write slot wraps onto a full one (`_Growmap`), allocates the slot's block when there is
+     * none yet, then builds the value in it.
      */
     void push_back(
       const T& v
@@ -400,14 +381,8 @@ namespace fa
       std::swap(_Mysize, other._Mysize);
     }
 
-    allocator_type get_allocator() const
-    {
-      return allocator_type();
-    }
-
     /**
-     * drains every live element in logical order (the loop inlines `SNetCommand::~SNetCommand()` field-by-field:
-     * releases `mArgs`' heap buffer when non-null, resets its three pointer lanes, frees `mName`'s heap buffer when.
+     * Destroys every element, then frees the blocks and the map.
      */
     void clear_and_release()
     {
@@ -439,7 +414,9 @@ namespace fa
       return global % kBlockSize;
     }
 
-    // Returns a pointer to element for logical index n (0.._Mysize), assumes node exists for read.
+    /**
+     * Returns a pointer to element for logical index n (0.._Mysize), assumes node exists for read.
+     */
     T* ptr_at(
       size_type logical_index
     ) const
@@ -452,7 +429,9 @@ namespace fa
       return base + within;
     }
 
-    // Ensures node for write at logical index exists (allocates node storage if needed).
+    /**
+     * Ensures node for write at logical index exists (allocates node storage if needed).
+     */
     void ensure_node_for_write(
       size_type logical_index
     )

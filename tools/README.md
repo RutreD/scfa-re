@@ -20,8 +20,18 @@ Development tools for the engine. The main one is **mpemu**, a Go multiplayer te
 | `cmd/server-scenario` | Runs a dedicated-server scenario (`scenarios/server/*.yaml`, `kind: server`) on Linux: the server with remote seats played by `scfa_server_probe` and the rest by AIs, seats killed and started again, then each seat's decode and frame-check counts and a headless playback of the server's replay. Build with `GOOS=linux go build ./cmd/server-scenario`; usage in its doc comment |
 | `scenarios/` | YAML scenarios for mpemu; `scenarios/server/` holds those for `cmd/server-scenario` |
 | `fontfuzz/` | `scfa_fontfuzz`: fuzzes what a mod's font goes through, the structure check, the cook and the atlas that comes back. Build it with `-DSCFA_FONTFUZZ_SANITIZE=ON` in its own build folder |
+| `netmodel/` (C++) | `scfa_netmodel`: predicts beat and view times, freezes and the order delay each setup needs from a network's latency, jitter and loss, and checks itself against `netbench` runs; tests: `scfa_netmodel_tests`. See [docs/measurements/NETWORK_MEASUREMENTS.md](../docs/measurements/NETWORK_MEASUREMENTS.md#the-model) |
 | `difffuzz/` | Differential fuzzing of pure leaf functions, retail against recovered, and `scfa_math_dump`, the same functions compared across Windows and Linux; see [difffuzz/README.md](difffuzz/README.md) |
+| `lua-badcalls/` | Calls every engine function a simulation script can reach with bad values, in a real game without a window, and reports crashes and endless loops; see [lua-badcalls/README.md](lua-badcalls/README.md) |
 | `sfd-inspect/` | Independent SFD diagnostics and parser tests; see [sfd-inspect/README.md](sfd-inspect/README.md) |
+
+To start one game by hand or from a script, ours or the original, use `isolated-run`; it gives the game the same private profile, refuses to start without it, and ends with the game's exit code:
+
+```
+go run ./cmd/isolated-run -root <new folder> [-prefs <file>] [-timeout 5m] -- <game.exe> /init init_faf.lua /windowed 1920 1080 ...
+```
+
+When another program starts the game, such as the recorder or a debugger, name the game with `-game` and write `{game}` where that program expects it: `isolated-run -root <new folder> -game <game.exe> -- recorder.exe out.txt 900 {game} /init ...`. Exit code 97 means that no game was started.
 
 The rest of this page covers mpemu. It is one Go module (`faf-main/tools`): shared packages at the top level, each program in `cmd/<app>`.
 
@@ -30,7 +40,8 @@ The rest of this page covers mpemu. It is one Go module (`faf-main/tools`): shar
 | `gpgnet` | GPGNet wire codec (int / string / binary data args) and the launcher-side endpoint a game connects to: the original exe, fakegame and builds of ours from before the handoff |
 | `handoff` | Games of ours, which have no GPGNet: the launcher's side of the handoff (`/scfahandoff`, [docs/network/LAUNCHER_HANDOFF.md](../docs/network/LAUNCHER_HANDOFF.md)) and a stand-in FAF lobby server on 127.0.0.1 (sign-in, `game_host` / `game_join` / `game_launch`, target-game messages, `IceMsg` routing, the API's ICE session, the replay service); `FakeEngine` plays the engine's side in tests |
 | `launcher` | The director (lobby-server half): `HostGame`, full-mesh `JoinGame`/`ConnectToPeer`, `DisconnectFromPeer` on leave, per-mode addressing; local seats directly, remote seats through the hub |
-| `seat` | One player's game where it runs (client half): GPGNet endpoint, `CreateLobby` on `Idle`, lobby port, adapter and game processes, private prefs; for a game of ours the handoff instead, its messages on the stand-in lobby |
+| `seat` | One player's game where it runs (client half): GPGNet endpoint, `CreateLobby` on `Idle`, lobby port, adapter and game processes, a user profile of its own; for a game of ours the handoff instead, its messages on the stand-in lobby |
+| `isolate` | A test game's own user profile and program folder, with the check that the game will use them |
 | `hub` | Envelopes, hub server (mailboxes, agent presence, per-run relays, ICE/TURN record forwarding) and client |
 | `agent` | Runs seats for a remote director with this machine's paths, streams their records back |
 | `icebreaker` | Stand-in for faf-icebreaker (the signalling service faf-pioneer talks to): token, session, SSE events, log upload |
@@ -66,7 +77,7 @@ No Docker, database, RabbitMQ or eturnal is involved: all of it runs inside mpem
 
 ## Games of ours: the handoff
 
-Our engine takes `/gpgnet` for any featured mod, through FAF's adapter (the legacy launch, [docs/network/LEGACY_GPGNET.md](../docs/network/LEGACY_GPGNET.md); `launch: gpgnet` with `init: init_fafdevelop.lua`, scenario `2p-legacy-jar`). Otherwise a FAF client hands it the player's sign-in and the game to play over a one-time loopback channel, and the game signs in to FAF's lobby server and runs the lobby and every peer link itself ([docs/network/LAUNCHER_HANDOFF.md](../docs/network/LAUNCHER_HANDOFF.md), [docs/network/LAUNCHER_NATIVE_NETWORK.md](../docs/network/LAUNCHER_NATIVE_NETWORK.md)). mpemu plays both: the client's side of the handoff, and the lobby server (package `handoff`, on 127.0.0.1 only).
+Our engine takes `/gpgnet` for any featured mod, through FAF's adapter (the legacy launch, [docs/network/LEGACY_GPGNET.md](../docs/network/LEGACY_GPGNET.md); `launch: gpgnet`, scenario `2p-legacy-jar`). Otherwise a FAF client hands it the player's sign-in and the game to play over a one-time loopback channel, and the game signs in to FAF's lobby server and runs the lobby and every peer link itself ([docs/network/LAUNCHER_HANDOFF.md](../docs/network/LAUNCHER_HANDOFF.md), [docs/network/LAUNCHER_NATIVE_NETWORK.md](../docs/network/LAUNCHER_NATIVE_NETWORK.md)). mpemu plays both: the client's side of the handoff, and the lobby server (package `handoff`, on 127.0.0.1 only).
 
 **Which seats.** mpemu reads each player's exe's version resource, as a FAF client does: `ScfaOutsideLaunch` `handoff-signed` is a game of ours started by a handoff; anything else, or no version resource (the original `ForgedAlliance.exe`, fakegame, builds of ours from before the handoff), keeps `/gpgnet` exactly as before. `launch: handoff | gpgnet` on `game` or on a player overrides the file (a Linux build has no version resource).
 
@@ -126,12 +137,13 @@ Variants ending in `-synclog` add `/synclog` on every client: one checksum log p
 ```
 /init <FAF bin>\init.lua /nobugreport /gpgnet 127.0.0.1:<port> /log <run>\game-<uid>.log
 /windowed 1600 1000 /players N /team T /startspot S /nosound /prefs mpemu-p<uid>.prefs /position x y
+/savereplay <run>\replay-<uid>
 ```
 
 A game of ours gets `/scfahandoff 127.0.0.1:<port> <nonce>` where the others get `/gpgnet 127.0.0.1:<port>`, `/nativenet`, and no `/savereplay` (see [Games of ours](#games-of-ours-the-handoff)).
 
 - **Always windowed.** `/windowed W H` is always passed (the engine's own flag, 0x008D02D0), and a scenario with `/fullscreen` is rejected when it loads. Size: `game.window`.
-- **Private preferences.** The engine resolves `/prefs` as a *file name inside* `%LOCALAPPDATA%\Gas Powered Games\Supreme Commander Forged Alliance`; a path silently gives empty preferences. Each instance gets a copy of `Game.prefs` there as `mpemu-p<uid>.prefs`, moved into the run directory afterwards. Your `Game.prefs` is never written. `prefs: shared` turns this off.
+- **A user profile of its own** (`isolate`). Preferences, replays, saved games, screenshots and the shader cache land in `<run>/profile-<uid>`, for the original game as for ours: both take these folders from the system, which follows the profile variable. The game runs from a copy of its program folder there, as it also writes beside itself. Your `Game.prefs` is copied, never written; `prefs: none` starts without it. Before a game starts, a program of the same width asks the system for the folders: when the answer is not the profile, or a path on the command line is in your own game folders, also through a link, nothing starts. At the end the journal warns when a file in your folders changed.
 - **Autolobby** (`lobby: auto`) launches by itself once every player is connected to every other. It indexes players by start spot, so start spots must be 1..N and unique (mpemu assigns them).
 
 ## Several machines

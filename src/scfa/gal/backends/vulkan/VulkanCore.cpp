@@ -10,6 +10,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/backends/common/BackendErrors.h"
 #include "scfa/gal/backends/common/BlockCompression.h"
+#include "scfa/gal/Error.hpp"
 #include "scfa/gal/PlacedResources.h"
 
 namespace scfa::gal::vulkan
@@ -74,6 +75,9 @@ namespace scfa::gal::vulkan
     ) {
       // Logged here, before the throw: whatever catches it may not get to write anything.
       scfa::Warnf("Vulkan: %s at %s(%d)", message, (file != nullptr) ? file : "?", line);
+    }
+    if (result == VK_ERROR_OUT_OF_DEVICE_MEMORY || result == VK_ERROR_OUT_OF_HOST_MEMORY) {
+      throw OutOfMemory(fa::string(file != nullptr ? file : ""), line, fa::string(message));
     }
     backend::ThrowError(file, line, message);
   }
@@ -365,16 +369,22 @@ namespace scfa::gal::vulkan
       VK_BUFFER_USAGE_INDEX_BUFFER_BIT | VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT;
     info.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
     CheckVk("VulkanCore.cpp", __LINE__, Vk().vkCreateBuffer(mDevice, &info, nullptr, &page->buffer));
-    VkMemoryRequirements requirements{};
-    Vk().vkGetBufferMemoryRequirements(mDevice, page->buffer, &requirements);
-    page->memory =
-      mMemory->Allocate(requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, true);
-    CheckVk(
-      "VulkanCore.cpp",
-      __LINE__,
-      Vk().vkBindBufferMemory(mDevice, page->buffer, page->memory.memory, page->memory.offset)
-    );
-    mPages.push_back(std::move(page));
+    try {
+      VkMemoryRequirements requirements{};
+      Vk().vkGetBufferMemoryRequirements(mDevice, page->buffer, &requirements);
+      page->memory = mMemory->Allocate(
+        requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT, true
+      );
+      CheckVk(
+        "VulkanCore.cpp",
+        __LINE__,
+        Vk().vkBindBufferMemory(mDevice, page->buffer, page->memory.memory, page->memory.offset)
+      );
+      mPages.push_back(std::move(page));
+    } catch (...) {
+      DestroyPage(*page);
+      throw;
+    }
     return mPages.back().get();
   }
 

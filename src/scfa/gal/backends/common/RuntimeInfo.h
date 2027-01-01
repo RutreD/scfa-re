@@ -10,7 +10,9 @@
 
 namespace scfa::gal::common
 {
-  /** "1.2.3.4" from a Windows driver version (the four 16-bit fields of a LARGE_INTEGER). */
+  /**
+   * "1.2.3.4" from a Windows driver version (the four 16-bit fields of a LARGE_INTEGER).
+   */
   [[nodiscard]] std::string FormatWindowsDriverVersion(std::uint64_t version);
 
   /**

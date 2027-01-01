@@ -17,8 +17,10 @@ namespace scfa::editor
     constexpr float kRadToDeg = 180.0f / kPi;
     constexpr float kDegToRad = kPi / 180.0f;
 
-    // FAForeverMapEditor's SaveLua.Marker.MarkerTypes in its order (the number JsonUtility writes), as our `type`
-    // strings: its MarkerTypeToString puts a space before each capital. Null: a type the editor doesn't place.
+    /**
+     * FAForeverMapEditor's SaveLua.Marker.MarkerTypes in its order (the number JsonUtility writes), as our `type`
+     * strings: its MarkerTypeToString puts a space before each capital. Null: a type the editor doesn't place.
+     */
     const char* const kFafmeTypes[] = {
       nullptr, // None
       "Mass",
@@ -62,8 +64,10 @@ namespace scfa::editor
       return 0;
     }
 
-    // MarkerObject.ScmapRotToMarkerRot: the save's orientation (radians) to the marker's rotation. A camera's is its
-    // pitch from straight down and its heading; every other marker's is the orientation as Euler angles.
+    /**
+     * MarkerObject.ScmapRotToMarkerRot: the save's orientation (radians) to the marker's rotation. A camera's is its
+     * pitch from straight down and its heading; every other marker's is the orientation as Euler angles.
+     */
     void OrientationToRotation(
       const std::vector<double>& orientation,
       const bool camera,
@@ -89,7 +93,9 @@ namespace scfa::editor
       UnityEulerToQuaternion(degrees, quaternion);
     }
 
-    // MarkerObject.MarkerRotToScmapRot, the way back.
+    /**
+     * MarkerObject.MarkerRotToScmapRot, the way back.
+     */
     void RotationToOrientation(
       const float (&quaternion)[4],
       const bool camera,

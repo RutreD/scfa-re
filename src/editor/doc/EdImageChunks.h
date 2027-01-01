@@ -8,10 +8,14 @@
 
 namespace scfa::editor
 {
-  /** A DDS image inside a `.scmap`: its 4-byte length, then the image ("DDS ", a 124-byte header, the data). */
+  /**
+   * A DDS image inside a `.scmap`: its 4-byte length, then the image ("DDS ", a 124-byte header, the data).
+   */
   struct ImageChunk
   {
-    /** Where its length starts, and its size with the length. */
+    /**
+     * Where its length starts, and its size with the length.
+     */
     std::size_t at = 0;
     std::size_t size = 0;
   };

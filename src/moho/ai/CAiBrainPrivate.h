@@ -92,8 +92,10 @@ namespace moho
   int cfunc_CAiBrainFindPlaceToBuild(lua_State* luaContext);
   int cfunc_CAiBrainFindPlaceToBuildL(LuaPlus::LuaState* state);
 
-  // in CUnitCallTeleport.cpp; forward-declared here so the build-order helper below can invoke it by name. The
-  // top-level `const` on every pointer parameter is required.
+  /**
+   * in CUnitCallTeleport.cpp; forward-declared here so the build-order helper below can invoke it by name. The
+   * top-level `const` on every pointer parameter is required.
+   */
   [[nodiscard]] bool TryBuildStructureAt(
     SCoordsVec2* const tryPos,
     const RUnitBlueprint* const blueprint,

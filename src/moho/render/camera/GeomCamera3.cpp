@@ -18,14 +18,18 @@
 
 namespace moho
 {
-  // Declared in moho/math/QuaternionMath.h; that header is not included here because its header-scope yaw constants
-  // would add dynamic initializers to this translation unit.
+  /**
+   * Declared in moho/math/QuaternionMath.h; that header is not included here because its header-scope yaw constants
+   * would add dynamic initializers to this translation unit.
+   */
   moho::math::Quaternionf*
   MatrixColumnsToQuatCanonical(const moho::math::Vector3f* matrixColumns, moho::math::Quaternionf* out) noexcept;
 
-  // defined here, beside the camera that reads it, rather than in
-  // moho/render/RCamManager.cpp, which registers its console variable; the
-  // simulation links this file without the client's render code.
+  /**
+   * defined here, beside the camera that reads it, rather than in
+   * moho/render/RCamManager.cpp, which registers its console variable; the
+   * simulation links this file without the client's render code.
+   */
   float cam_DefaultLOD = 1.0f;
 } // namespace moho
 
@@ -146,7 +150,9 @@ namespace
     return true;
   }
 
-  /** `out[i] = dot(matrix.r[i], columnVector)` - applies `matrix` on the left to `columnVector` treated as a column. */
+  /**
+   * `out[i] = dot(matrix.r[i], columnVector)` - applies `matrix` on the left to `columnVector` treated as a column.
+   */
   [[nodiscard]] moho::Vector4f DotMatrixRows(
     const moho::VMatrix4& matrix,
     const moho::Vector4f& columnVector
@@ -302,9 +308,9 @@ namespace
       halfWidth = aspectRatio * halfHeight;
     }
 
-    const float left = -0.0f - halfWidth;
+    const float left = platform::Minus(halfWidth);
     const float right = halfWidth;
-    const float bottom = -0.0f - halfHeight;
+    const float bottom = platform::Minus(halfHeight);
     const float top = halfHeight;
 
     const float reciprocalWidth = 1.0f / (right - left);
@@ -336,7 +342,9 @@ namespace
 
 namespace moho
 {
-  // A box has eight corners; the projection carries every one of them.
+  /**
+   * A box has eight corners; the projection carries every one of them.
+   */
   constexpr int kProjectedCornerCount = 8;
 
   /**
@@ -447,7 +455,9 @@ namespace moho
     viewport.r[1] *= lodScale;
   }
 
-  /** float Updates LOD scale and rebuilds viewport rows used for distance/LOD conversions. */
+  /**
+   * float Updates LOD scale and rebuilds viewport rows used for distance/LOD conversions.
+   */
   void GeomCamera3::SetLODScale(
     const float value
   )
@@ -589,8 +599,8 @@ namespace moho
 
     const std::array<Vector4f, kFrustumPlaneCount> clipRectFrustumPlanes{
       Vector4f{-1.0f, 0.0f, 0.0f, ndcX0},
-      Vector4f{1.0f, 0.0f, 0.0f, -0.0f - ndcX1},
-      Vector4f{0.0f, -1.0f, 0.0f, -0.0f - ndcY1},
+      Vector4f{1.0f, 0.0f, 0.0f, platform::Minus(ndcX1)},
+      Vector4f{0.0f, -1.0f, 0.0f, platform::Minus(ndcY1)},
       Vector4f{0.0f, 1.0f, 0.0f, ndcY0},
       Vector4f{0.0f, 0.0f, -1.0f, 0.0f},
       Vector4f{0.0f, 0.0f, 1.0f, -1.0f},
@@ -673,9 +683,9 @@ namespace moho
     dest->r[2].z = m22;
     dest->r[2].w = 0.0f;
 
-    dest->r[3].x = -((m32 * m02) + (m31 * m01) + (m30 * m00));
-    dest->r[3].y = -((m32 * m12) + (m31 * m11) + (m30 * m10));
-    dest->r[3].z = -((m32 * m22) + (m31 * m21) + (m30 * m20));
+    dest->r[3].x = platform::Minus((m32 * m02) + (m31 * m01) + (m30 * m00));
+    dest->r[3].y = platform::Minus((m32 * m12) + (m31 * m11) + (m30 * m10));
+    dest->r[3].z = platform::Minus((m32 * m22) + (m31 * m21) + (m30 * m20));
     dest->r[3].w = 1.0f;
 
     return dest;
@@ -727,10 +737,11 @@ namespace moho
     VMatrix4 orthographicProjection{};
     orthographicProjection.r[0].x = 2.0f / (right - left);
     orthographicProjection.r[1].y = 2.0f / (top - bottom);
-    orthographicProjection.r[2].z = 1.0f / ((-0.0f - farDepth) - (-0.0f - nearDepth));
+    orthographicProjection.r[2].z = 1.0f / (platform::Minus(farDepth) - platform::Minus(nearDepth));
     orthographicProjection.r[3].x = ((left + right) / (left - right)) - (1.0f / static_cast<float>(viewportWidth));
     orthographicProjection.r[3].y = ((bottom + top) / (bottom - top)) + (1.0f / static_cast<float>(viewportHeight));
-    orthographicProjection.r[3].z = (-0.0f - nearDepth) / ((-0.0f - nearDepth) - (-0.0f - farDepth));
+    orthographicProjection.r[3].z =
+      platform::Minus(nearDepth) / (platform::Minus(nearDepth) - platform::Minus(farDepth));
     orthographicProjection.r[3].w = 1.0f;
 
     Init(tranform, orthographicProjection);

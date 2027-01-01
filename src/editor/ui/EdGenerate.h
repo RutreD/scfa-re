@@ -34,17 +34,23 @@ namespace scfa::editor
     void DrawGraphPanel(bool& open);
     void DrawInspectorPanel(bool& open);
 
-    /** The map's ground for a run (the view's GraphGround); false without a map. */
+    /**
+     * The map's ground for a run (the view's GraphGround); false without a map.
+     */
     void SetGroundSource(
       std::function<bool(TerrainGround&)> source
     )
     {
       mGround = std::move(source);
     }
-    /** Each frame: runs the graph after a change has rested half a second, Build when asked. */
+    /**
+     * Each frame: runs the graph after a change has rested half a second, Build when asked.
+     */
     void Tick(float seconds, bool mapOpen);
 
-    /** What the view is asked to do with the heights. */
+    /**
+     * What the view is asked to do with the heights.
+     */
     struct HeightsAsk
     {
       enum class Kind : std::uint8_t
@@ -56,11 +62,15 @@ namespace scfa::editor
       } kind = Kind::None;
       field::Grid result; // no samples: the graph writes no heights
       bool plain = true;
-      /** Build: what it writes besides the heights (the ground kinds, layers, terrain types). */
+      /**
+       * Build: what it writes besides the heights (the ground kinds, layers, terrain types).
+       */
       TerrainBuildWrites writes;
     };
     [[nodiscard]] bool TakeHeightsAsk(HeightsAsk& out);
-    /** What the view made of it (shown under the toolbar). */
+    /**
+     * What the view made of it (shown under the toolbar).
+     */
     void SetStatus(
       std::string status
     )
@@ -70,9 +80,13 @@ namespace scfa::editor
       }
     }
 
-    // Test runs (`/gentest`).
+    /**
+     * Test runs (`/gentest`).
+     */
     bool OpenShipped(const std::string& id);
-    /** A saved graph (`.fafgraph.json`) opened (test runs: `/gentest file:<path>`). */
+    /**
+     * A saved graph (`.fafgraph.json`) opened (test runs: `/gentest file:<path>`).
+     */
     bool OpenFile(const std::filesystem::path& file);
     void SetShowOnMap(
       const bool show
@@ -84,12 +98,16 @@ namespace scfa::editor
     {
       mBuildAsked = true;
     }
-    /** Whether a Build ran since the last ask (the app then saves the graph with the map). */
+    /**
+     * Whether a Build ran since the last ask (the app then saves the graph with the map).
+     */
     [[nodiscard]] bool TakeBuilt() noexcept
     {
       return std::exchange(mBuilt, false);
     }
-    /** The graph as its file holds it (`.fafgraph.json`'s text). */
+    /**
+     * The graph as its file holds it (`.fafgraph.json`'s text).
+     */
     [[nodiscard]] std::string GraphText() const;
     void SetSeed(
       const int seed
@@ -109,26 +127,38 @@ namespace scfa::editor
     {
       return mReport;
     }
-    /** Selects the first node of a type (test runs, `/gentest`), for the inspector. */
+    /**
+     * Selects the first node of a type (test runs, `/gentest`), for the inspector.
+     */
     void SelectFirst(const std::string& type);
-    /** The graph's own undo and redo (FAF Studio's graph history): one step per edit, a drag or a slider one. */
+    /**
+     * The graph's own undo and redo (FAF Studio's graph history): one step per edit, a drag or a slider one.
+     */
     void Undo();
     void Redo();
     [[nodiscard]] std::size_t UndoSteps() const noexcept
     {
       return mUndo.size();
     }
-    /** The keys the graph takes while it has the keyboard (its undo, copy and paste, not the map's). */
+    /**
+     * The keys the graph takes while it has the keyboard (its undo, copy and paste, not the map's).
+     */
     [[nodiscard]] bool GraphKeepsChord(const std::string& chord) const;
-    /** A node's first output shown on the terrain as a mask (0: none). */
+    /**
+     * A node's first output shown on the terrain as a mask (0: none).
+     */
     void ShowAsMask(int node);
     [[nodiscard]] int MaskNode() const noexcept
     {
       return mMaskNode;
     }
-    /** The mask to show, when it changed (empty: take it off). */
+    /**
+     * The mask to show, when it changed (empty: take it off).
+     */
     [[nodiscard]] bool TakeMaskAsk(field::Grid& out);
-    /** Runs the graph now (test runs). */
+    /**
+     * Runs the graph now (test runs).
+     */
     void EvaluateNow()
     {
       Evaluate();
@@ -137,7 +167,9 @@ namespace scfa::editor
     {
       return mCanvas;
     }
-    /** The graph's symmetry setting (GraphSymmetryChoices' ids). */
+    /**
+     * The graph's symmetry setting (GraphSymmetryChoices' ids).
+     */
     [[nodiscard]] const std::string& Symmetry() const noexcept
     {
       return mSymmetry;
@@ -148,7 +180,9 @@ namespace scfa::editor
     {
       mSymmetry = std::move(symmetry);
     }
-    /** The variations: the result for six seeds from the graph's, as small pictures (a click takes the seed). */
+    /**
+     * The variations: the result for six seeds from the graph's, as small pictures (a click takes the seed).
+     */
     void SetGalleryShown(
       const bool shown
     ) noexcept
@@ -177,7 +211,9 @@ namespace scfa::editor
     void DrawGraphMenu();
     void DrawParams(GraphNode& node);
     void DrawNodeHead(GraphNode& node);
-    /** Part 0 above the settings (erosion presets), part 1 below them (the curve, the blueprint list). */
+    /**
+     * Part 0 above the settings (erosion presets), part 1 below them (the curve, the blueprint list).
+     */
     void DrawNodeHelpers(GraphNode& node, int part);
     void TrackUndo();
     void UpdateMaskShown();

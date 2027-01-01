@@ -38,7 +38,9 @@
 
 namespace scfa::setup::test
 {
-  /** A folder of its own, removed with everything in it at the end. */
+  /**
+   * A folder of its own, removed with everything in it at the end.
+   */
   class TempDir
   {
   public:
@@ -113,7 +115,9 @@ namespace scfa::setup::test
     return std::filesystem::exists(path, error);
   }
 
-  /** Every regular file below `root` with its text, by its path with forward slashes. */
+  /**
+   * Every regular file below `root` with its text, by its path with forward slashes.
+   */
   inline std::map<std::string, std::string> ReadAll(
     const std::filesystem::path& root
   )
@@ -168,7 +172,9 @@ namespace scfa::setup::test
     Write(path, *zip);
   }
 
-  /** A .tar.gz as tar and gzip write it: 512-byte ustar headers, the bodies padded, two blocks of zeros at the end. */
+  /**
+   * A .tar.gz as tar and gzip write it: 512-byte ustar headers, the bodies padded, two blocks of zeros at the end.
+   */
   inline void MakeTarGz(
     const std::filesystem::path& path,
     const std::vector<Entry>& entries
@@ -220,7 +226,9 @@ namespace scfa::setup::test
     Write(path, gz);
   }
 
-  /** A release key of the tests' own. */
+  /**
+   * A release key of the tests' own.
+   */
   inline moho::Ed25519Key TestSeed()
   {
     moho::Ed25519Key seed{};
@@ -230,7 +238,9 @@ namespace scfa::setup::test
     return seed;
   }
 
-  /** release.json for the files given (name -> SHA-256), signed with `seed`; its path. */
+  /**
+   * release.json for the files given (name -> SHA-256), signed with `seed`; its path.
+   */
   inline std::filesystem::path WriteSignedManifest(
     const std::filesystem::path& dir,
     const std::string& tag,
@@ -251,7 +261,9 @@ namespace scfa::setup::test
     return path;
   }
 
-  /** SHA256SUMS.txt next to the files named, for their bytes. */
+  /**
+   * SHA256SUMS.txt next to the files named, for their bytes.
+   */
   inline void WriteSums(
     const std::filesystem::path& dir,
     const std::vector<std::string>& files
@@ -264,7 +276,9 @@ namespace scfa::setup::test
     Write(dir / "SHA256SUMS.txt", text);
   }
 
-  /** Every test starts with hooks that keep it off the real FAF and GitHub, waits that pass at once, no shortcuts. */
+  /**
+   * Every test starts with hooks that keep it off the real FAF and GitHub, waits that pass at once, no shortcuts.
+   */
   class SetupTest : public ::testing::Test
   {
   protected:
@@ -273,15 +287,22 @@ namespace scfa::setup::test
       Hooks& hooks = CurrentHooks();
       hooks = Hooks{};
       hooks.githubApi = "http://127.0.0.1:1";
+      hooks.githubDownloads = "http://127.0.0.1:1";
       hooks.releaseKey = moho::Ed25519PublicKey(TestSeed());
       hooks.download.firstWait = std::chrono::milliseconds(1);
       hooks.download.longestWait = std::chrono::milliseconds(2);
       hooks.download.idleTimeoutMs = 5000;
       hooks.openPage = [](const std::string&) {};
-      hooks.makeShortcuts = [](const System&) {
+      hooks.makeShortcuts = [](const System&, const ShortcutWanted&) {
         return std::expected<std::vector<std::string>, std::string>(std::vector<std::string>{});
       };
       hooks.afterInstall = [](const System&, bool) {};
+      hooks.fafClientPrefs = [this] {
+        return mData / "client.prefs";
+      };
+      hooks.fafClientRunning = [] {
+        return false;
+      };
       SetEnv("SCFA_ONLINE_OAUTH", "http://127.0.0.1:1");
       SetEnv("SCFA_ONLINE_API", "http://127.0.0.1:1");
       // The game's data folder, where the sign-in is handed over, inside the test.
@@ -289,7 +310,9 @@ namespace scfa::setup::test
       SetEnv("XDG_DATA_HOME", moho::PathToUtf8(mData.Path()));
     }
 
-    /** A system that installs into a folder of the test's own. */
+    /**
+     * A system that installs into a folder of the test's own.
+     */
     [[nodiscard]] System FakeSystem(
       const std::string& suffix,
       const std::string& exe

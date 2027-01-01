@@ -54,7 +54,7 @@ namespace moho
 // different beats: sight then begins and ends some beats apart from lockstep's.
 //
 // The client is applied on the main thread when lockstep's packet of the same beat arrives, never on the sim thread:
-// a pose made there would take blocks from the sim's block lane (moho/sim/SimBlockLane.h) and could change what the
+// a pose made there could take a number from the sim's list (moho/sim/SimBlockLane.h) and change what the
 // sim computes. The sim's poses are only read (local transforms and flags; the composites are worked out on copies).
 //
 // Writes `<prefix>.beats.csv` (one line per beat), `<prefix>.worst.csv` (the unit-beats with the largest errors) and
@@ -76,7 +76,9 @@ namespace scfa::headless
       return mArmy;
     }
 
-    /** The army's view of `beat` as its client gets it, from the view's job (the sim thread, or the pipeline's). */
+    /**
+     * The army's view of `beat` as its client gets it, from the view's job (the sim thread, or the pipeline's).
+     */
     void QueueView(
       moho::RRuleGameRules& rules,
       std::uint32_t beat,
@@ -87,7 +89,9 @@ namespace scfa::headless
       std::vector<remote::CPoseTracker::SHeldPose> held, // the view's units and blips with poses
       std::vector<std::vector<std::uint8_t>> tables = {}
     );
-    /** Lockstep's packet for the focused army (the runner's thread); applies the client's views queued so far. */
+    /**
+     * Lockstep's packet for the focused army (the runner's thread); applies the client's views queued so far.
+     */
     void OnLockstepPacket(const moho::SSyncData& packet);
 
     /**
@@ -105,10 +109,14 @@ namespace scfa::headless
       mCameraHalf = halfWidth;
     }
 
-    /** Applies what is left, writes the files and returns the comparison (once; later calls return it again). */
+    /**
+     * Applies what is left, writes the files and returns the comparison (once; later calls return it again).
+     */
     std::string Finish();
 
-    /** What one runtime's session holds of a unit, as its user unit draws it. */
+    /**
+     * What one runtime's session holds of a unit, as its user unit draws it.
+     */
     struct SHeldUnit
     {
       std::shared_ptr<moho::CAniPose> prior;   // `mPosePrimary`: the blend's start
@@ -122,14 +130,18 @@ namespace scfa::headless
       bool mobile = false;
     };
 
-    /** One bone as drawn: world position and rotation. */
+    /**
+     * One bone as drawn: world position and rotation.
+     */
     struct SDrawnBone
     {
       float pos[3];
       float rot[4]; // w, x, y, z
     };
 
-    /** One unit at one beat, as drawn. */
+    /**
+     * One unit at one beat, as drawn.
+     */
     struct SDrawnUnit
     {
       std::uint32_t id = 0;
@@ -152,7 +164,9 @@ namespace scfa::headless
       bool mobile = false; // a blip's
     };
 
-    /** A session's units as drawn at one beat, each by ascending sim id. */
+    /**
+     * A session's units as drawn at one beat, each by ascending sim id.
+     */
     struct SDrawnBeat
     {
       std::vector<SDrawnUnit> units; // the player's own
@@ -160,7 +174,9 @@ namespace scfa::headless
     };
 
   private:
-    /** A runtime's session, as far as the units' bodies go. */
+    /**
+     * A runtime's session, as far as the units' bodies go.
+     */
     struct SSession
     {
       std::unordered_map<std::uint32_t, SHeldUnit> units; // and blips, by the session's own ids
@@ -178,13 +194,16 @@ namespace scfa::headless
       std::vector<std::vector<std::uint8_t>> tables; // the session tables' records sent before this view, in order
     };
 
-    /** The army's client, as `CServerViewClient` builds it. */
+    /**
+     * The army's client, as `CServerViewClient` builds it.
+     */
     struct SClient
     {
       remote::wire::SFrameCodec codec{};
       std::unique_ptr<remote::wire::CSessionTableReaders> tables;
       std::unique_ptr<remote::client::CSyncRebuilder> rebuilder;
       remote::client::CViewFrameMerger merger;
+      remote::wire::SViewFrame merged; // as `CServerViewClient` keeps it
       std::vector<remote::wire::SUnitPose> poses;
       std::unordered_map<std::uint32_t, std::uint32_t> blips; // the sim's id of each blip with a pose, by its own
       std::uint64_t framesBad = 0;
@@ -193,16 +212,24 @@ namespace scfa::headless
       std::uint64_t poseBytes = 0;
     };
 
-    /** The client's views queued so far, applied in order (runner's thread). */
+    /**
+     * The client's views queued so far, applied in order (runner's thread).
+     */
     void ApplyQueued();
     void ApplyView(const SQueuedView& view);
-    /** A session's units as drawn now. */
+    /**
+     * A session's units as drawn now.
+     */
     [[nodiscard]] SDrawnBeat Snapshot(const SSession& session, bool client) const;
-    /** Both runtimes have `beat`: compare and forget them. */
+    /**
+     * Both runtimes have `beat`: compare and forget them.
+     */
     void Compare(std::uint32_t beat, const std::vector<SDrawnUnit>& lockstep, const std::vector<SDrawnUnit>& client);
     void
     CompareBlips(std::uint32_t beat, const std::vector<SDrawnUnit>& lockstep, const std::vector<SDrawnUnit>& client);
-    /** The client's mobile blips against what it saw of them last. */
+    /**
+     * The client's mobile blips against what it saw of them last.
+     */
     void CheckMobilesOutOfSight(std::uint32_t beat, const std::vector<SDrawnUnit>& client);
     [[nodiscard]] std::string Report() const;
     [[nodiscard]] std::string BlipReport() const;
@@ -228,7 +255,9 @@ namespace scfa::headless
     std::string mResult;
     std::FILE* mBeatsFile = nullptr;
 
-    // Totals over all beats compared.
+    /**
+     * Totals over all beats compared.
+     */
     struct STotals
     {
       std::uint64_t beats = 0;
@@ -256,15 +285,19 @@ namespace scfa::headless
       std::uint64_t onScreen = 0;  // unit-beats inside the camera square (`SetCamera`)
       std::uint64_t onScreenOver = 0; // of them, drawn off by more than the limit
       double maxOnScreenError = 0.0;
-      // Plan WP8.5: unit-beats whose limbs move in lockstep (a bone under the pose's world transform moves more than
-      // 0.02 units or 2 degrees between its two poses), and of them those the client holds still (under a tenth of
-      // that): frozen limbs. All units, and inside the camera square.
+      /**
+       * Plan WP8.5: unit-beats whose limbs move in lockstep (a bone under the pose's world transform moves more than
+       * 0.02 units or 2 degrees between its two poses), and of them those the client holds still (under a tenth of
+       * that): frozen limbs. All units, and inside the camera square.
+       */
       std::uint64_t limbsMoving = 0;
       std::uint64_t limbsFrozen = 0;
       std::uint64_t limbsMovingOnScreen = 0;
       std::uint64_t limbsFrozenOnScreen = 0;
-      // Plan WP8.5: the frozen ones on screen by the client's playback: no tracks, tracks but no bone taken from
-      // them, bones taken from them.
+      /**
+       * Plan WP8.5: the frozen ones on screen by the client's playback: no tracks, tracks but no bone taken from
+       * them, bones taken from them.
+       */
       std::uint64_t frozenNoTracks = 0;
       std::uint64_t frozenNothingCovered = 0;
       std::uint64_t frozenCovered = 0;
@@ -278,7 +311,9 @@ namespace scfa::headless
         drawnHistogram[8]{}; // unit-beats by max drawn error: <0.001, <0.01, <0.05, <0.1, <0.5, <1, <5, more
     };
     STotals mTotals;
-    /** The blips lockstep holds a pose of (unit-beats), against the client's. */
+    /**
+     * The blips lockstep holds a pose of (unit-beats), against the client's.
+     */
     struct SBlipTotals
     {
       std::uint64_t unitBeats = 0;
@@ -292,7 +327,9 @@ namespace scfa::headless
     SBlipTotals mSeenBlips;
     SBlipTotals mLastSeenStructures;
     std::uint64_t mBlipsNeverSeen = 0; // unit-beats the client has a pose of, lockstep none (0 without team views)
-    /** The end pose of a mobile blip on the last beat its client saw the unit. */
+    /**
+     * The end pose of a mobile blip on the last beat its client saw the unit.
+     */
     struct SLastSeenPose
     {
       std::vector<SDrawnBone> bones;
@@ -318,7 +355,9 @@ namespace scfa::headless
     };
     std::vector<SWorst> mWorst; // the largest drawn errors, a heap of at most kWorstKept
     static constexpr std::size_t kWorstKept = 200;
-    // Per blueprint: unit-beats compared and over the limit, by cause.
+    /**
+     * Per blueprint: unit-beats compared and over the limit, by cause.
+     */
     struct SBlueprintCounts
     {
       std::uint64_t unitBeats = 0;

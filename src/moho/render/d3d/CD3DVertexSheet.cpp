@@ -2,8 +2,6 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CD3DVertexSheet.h"
 
-#include <new>
-
 #if defined(_MSC_VER)
 #include <intrin.h>
 #endif
@@ -50,24 +48,30 @@ namespace moho
     mStreams.resize(streamCount, nullptr);
     mOwnedStreamMask.Resize(streamCount, false);
 
-    for (std::uint32_t streamIndex = 0; streamIndex < streamCount; ++streamIndex) {
-      if (streams != nullptr && streams[streamIndex] != nullptr) {
-        mStreams[streamIndex] = streams[streamIndex];
-        SetStreamOwned(streamIndex, false);
-        continue;
+    // Added in our engine implementation: a throw from here ends the sheet without its destructor.
+    try {
+      for (std::uint32_t streamIndex = 0; streamIndex < streamCount; ++streamIndex) {
+        if (streams != nullptr && streams[streamIndex] != nullptr) {
+          mStreams[streamIndex] = streams[streamIndex];
+          SetStreamOwned(streamIndex, false);
+          continue;
+        }
+
+        auto* const stream = new CD3DVertexStream(
+          mDevice,
+          static_cast<std::uint32_t>(mStreamFrequencyToken),
+          mVertexFormat->GetElement(streamIndex),
+          mStreamUsageToken != 0u
+        );
+        mStreams[streamIndex] = stream;
+        SetStreamOwned(streamIndex, true);
       }
 
-      auto* const stream = new (std::nothrow) CD3DVertexStream(
-        mDevice,
-        static_cast<std::uint32_t>(mStreamFrequencyToken),
-        mVertexFormat->GetElement(streamIndex),
-        mStreamUsageToken != 0u
-      );
-      mStreams[streamIndex] = stream;
-      SetStreamOwned(streamIndex, true);
+      CreateOwnedStreamBuffers();
+    } catch (...) {
+      ReleaseStreams();
+      throw;
     }
-
-    CreateOwnedStreamBuffers();
   }
 
   /**
@@ -75,6 +79,11 @@ namespace moho
    * stream/mask storage, and unlinks this sheet from its intrusive list.
    */
   CD3DVertexSheet::~CD3DVertexSheet()
+  {
+    ReleaseStreams();
+  }
+
+  void CD3DVertexSheet::ReleaseStreams()
   {
     Close();
 

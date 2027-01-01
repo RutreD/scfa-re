@@ -4,6 +4,7 @@
 // (src/platform/touch/Covers.h, Opened.h): the layer's pieces that show, which the game hears when they changed,
 // and what lies under a piece.
 
+#include <algorithm>
 #include <array>
 #include <vector>
 
@@ -53,7 +54,9 @@ namespace
   }
 } // namespace
 
-/// The covers given, as their numbers.
+/**
+ * The covers given, as their numbers.
+ */
 #define EXPECT_GIVEN(...) EXPECT_EQ(Describe(Given()), Describe(std::vector<int>{__VA_ARGS__}))
 
 TEST_F(

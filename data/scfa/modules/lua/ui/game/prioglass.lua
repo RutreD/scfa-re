@@ -10,6 +10,23 @@ local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local LangUI = {
+    T = function(text, ...)
+        local m = Lang()
+        if m then return m.T(text, unpack(arg)) end
+        return arg.n > 0 and string.format(text, unpack(arg)) or text
+    end,
+    Mark = function(text) return text end,
+}
+
 local P = Vector.Parts
 local N = P.N
 local Argb = Glass.Argb
@@ -56,8 +73,18 @@ local kLabels = {
     Factory = '<LOC scfa_prio_0009>Factories', Default = '<LOC scfa_prio_0010>Default', Snipe = '<LOC scfa_prio_0011>Snipe',
 }
 
+local kPlainLabels = {
+    EXP = LangUI.Mark('EXP'), Shields = LangUI.Mark('Shields'), PD = LangUI.Mark('PD'),
+    Units = LangUI.Mark('Units'), ACU = LangUI.Mark('ACU'), Fighters = LangUI.Mark('Fighters'),
+    SMD = LangUI.Mark('SMD'), Power = LangUI.Mark('Power'), Mex = LangUI.Mark('Mex'),
+    Naval = LangUI.Mark('Naval'), SACU = LangUI.Mark('SACU'),
+}
+
 local function Label(name)
-    return LOC(kLabels[name] or name)
+    if kLabels[name] then
+        return LOC(kLabels[name])
+    end
+    return LangUI.T(kPlainLabels[name] or name)
 end
 
 --- Whether the built-in panel is wanted: the option on (Auto: not in a game FAF's client started) and the mod itself not
@@ -157,7 +184,7 @@ function Attach(popup, units, base)
     local title = LOC('<LOC scfa_prio_0001>Target priority')
     canvas.Text(list, W / 2, 30, title, 17, 'fff4fbfc', 'title', 'middle')
     canvas.Picture(list, 18, 16, W - 36, 16, 5, 'prtitle', function()
-        return P.HoloTitle(T, W / 2, 30 - 17 * 0.34, W - 40, string.len(title) * 17 * 0.3 + 30)
+        return P.HoloTitle(T, W / 2, 30 - 17 * 0.34, W - 40, Glass.WidthChars(title) * 17 * 0.3 + 30)
     end)
     local function Pick(name)
         return function()

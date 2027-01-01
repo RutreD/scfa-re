@@ -85,8 +85,10 @@ namespace scfa::online::link
 #endif
   }
 
-  // On Windows a UDP socket reports WSAECONNRESET after an ICMP port
-  // unreachable for an earlier send; that is no reason to stop reading.
+  /**
+   * On Windows a UDP socket reports WSAECONNRESET after an ICMP port
+   * unreachable for an earlier send; that is no reason to stop reading.
+   */
   inline bool IsTransientUdpError(
     const int err
   )
@@ -134,7 +136,9 @@ namespace scfa::online::link
     return ntohs(a.sin_port);
   }
 
-  // A TCP listener on ip:port (port 0: any). `waiting`: how many connections may wait to be accepted.
+  /**
+   * A TCP listener on ip:port (port 0: any). `waiting`: how many connections may wait to be accepted.
+   */
   inline SocketHandle ListenTcp(
     const char* ip,
     const std::uint16_t port,
@@ -157,7 +161,9 @@ namespace scfa::online::link
     return s;
   }
 
-  // A UDP socket on ip:port (port 0: any).
+  /**
+   * A UDP socket on ip:port (port 0: any).
+   */
   inline SocketHandle BindUdp(
     const char* ip,
     const std::uint16_t port
@@ -192,16 +198,21 @@ namespace scfa::online::link
     setsockopt(s, SOL_SOCKET, SO_SNDBUF, reinterpret_cast<const char*>(&bytes), sizeof(bytes));
   }
 
-  // A send to a closed connection fails instead of raising SIGPIPE, which would end the program (as
-  // src/platform/posix/NetPosix.cpp does it): a send flag on Linux, a socket option on macOS (NoSigPipe).
+  /**
+   * A send to a closed connection fails instead of raising SIGPIPE, which would end the program (as
+   * src/platform/posix/NetPosix.cpp does it). macOS sets NoSigPipe on the socket too, but refuses it once the other
+   * side has closed.
+   */
   constexpr int kSendFlags =
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket
-    MSG_NOSIGNAL;
-#else
+#if SCFA_PLATFORM_WINDOWS
     0;
+#else
+    MSG_NOSIGNAL;
 #endif
 
-  /** macOS: no SIGPIPE from this socket (SO_NOSIGPIPE). Call it on every socket made or accepted. */
+  /**
+   * macOS: no SIGPIPE from this socket (SO_NOSIGPIPE). Call it on every socket made or accepted.
+   */
   inline void NoSigPipe(
     [[maybe_unused]] const SocketHandle s
   )

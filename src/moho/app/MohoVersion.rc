@@ -36,6 +36,8 @@ BEGIN
       // The FAF game version this build is made for, "3841": the newest one whose engine patches it
       // carries (moho/sim/FafGameVersionNumber.h). A FAF client reads it instead of patching the exe.
       VALUE "FafGameVersion", SCFA_FAF_GAME_VERSION_LATEST_TEXT
+      // The oldest FAF game version it plays, "3835" (tools/setup/FafWrap.h).
+      VALUE "FafOldestGameVersion", SCFA_FAF_GAME_VERSION_TEXT(SCFA_FAF_GAME_VERSION_OLDEST)
       // The FAF game versions this build's replay parity checks play, "3835,3840"
       // (cmake/ScfaBuildInfo.cmake): a launcher can tell from the file whether this build was
       // tested on the game version FAF plays.
@@ -46,9 +48,12 @@ BEGIN
       // value, so the legacy launch has a value of its own below.
       VALUE "ScfaOutsideLaunch", "handoff-signed"
       // The legacy launch (docs/network/LEGACY_GPGNET.md): /gpgnet through the FAF client's ICE adapter. The engine takes it
-      // for any featured mod; the client's wrapper (tools/cmd/scfa-faf-wrap) hands it the ones listed here
+      // for any featured mod; the client's wrapper (tools/setup/FafWrap.h) hands it the ones listed here
       // (comma-separated) and starts FAF's exe for the rest.
-      VALUE "ScfaLegacyGpgNet", "fafdevelop"
+      VALUE "ScfaLegacyGpgNet", "faf,fafbeta,fafdevelop"
+      // /gpgnet together with /nativenet: the game runs its own peer links while the FAF client serves GPGNet. FAF's
+      // client offers "Built into the game" for an exe with this value.
+      VALUE "ScfaNativeNetwork", "gpgnet"
     END
   END
   BLOCK "VarFileInfo"

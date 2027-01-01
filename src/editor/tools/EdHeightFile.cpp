@@ -46,7 +46,9 @@ namespace scfa::editor
       return text;
     }
 
-    /** COM on this thread for the imaging component, undone when it was this call that started it. */
+    /**
+     * COM on this thread for the imaging component, undone when it was this call that started it.
+     */
     class ComScope
     {
     public:
@@ -86,7 +88,8 @@ namespace scfa::editor
       }
     };
 
-    /** `.r32`: 32-bit little-endian floats, square or of the expected size (Gaea's and World Machine's float export).
+    /**
+     * `.r32`: 32-bit little-endian floats, square or of the expected size (Gaea's and World Machine's float export).
      */
     std::expected<HeightImage, std::string> ReadFloats(
       const std::filesystem::path& file,

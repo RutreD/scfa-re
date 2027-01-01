@@ -21,9 +21,13 @@ namespace moho
   class CCpuBudget
   {
   public:
-    /// The OS's answer: the CPUs the process may run on.
+    /**
+     * The OS's answer: the CPUs the process may run on.
+     */
     using ReadFunction = unsigned int (*)() noexcept;
-    /// A monotonic clock, in nanoseconds.
+    /**
+     * A monotonic clock, in nanoseconds.
+     */
     using ClockFunction = std::int64_t (*)() noexcept;
 
     static constexpr std::int64_t kRefreshPeriodNs = 100'000'000;
@@ -36,37 +40,55 @@ namespace moho
       , mClock(clock)
     {}
 
-    /// At least 1.
+    /**
+     * At least 1.
+     */
     [[nodiscard]] unsigned int UsableCpus() noexcept;
 
-    /// Asks the OS now and returns its answer.
+    /**
+     * Asks the OS now and returns its answer.
+     */
     unsigned int Refresh() noexcept;
 
   private:
-    /// True when an answer read at `readNs` is younger than `kRefreshPeriodNs`, by the clock read now.
+    /**
+     * True when an answer read at `readNs` is younger than `kRefreshPeriodNs`, by the clock read now.
+     */
     [[nodiscard]] bool IsFresh(std::int64_t readNs) const noexcept;
 
-    /// Reads the OS, then the clock, and publishes the answer; the caller holds `mRefreshMutex`.
+    /**
+     * Reads the OS, then the clock, and publishes the answer; the caller holds `mRefreshMutex`.
+     */
     unsigned int Publish() noexcept;
 
     ReadFunction mRead;
     ClockFunction mClock;
-    // The answer and when it was read. `Publish` stores the count, then the time with release; a caller
-    // loads the time with acquire, then the count, so it never pairs a time with an older count.
+    /**
+     * The answer and when it was read. `Publish` stores the count, then the time with release; a caller
+     * loads the time with acquire, then the count, so it never pairs a time with an older count.
+     */
     std::atomic<unsigned int> mCount{0}; // 0: not read yet
     std::atomic<std::int64_t> mReadNs{0};
-    // One reader of the OS at a time, so an older answer never replaces a newer one.
+    /**
+     * One reader of the OS at a time, so an older answer never replaces a newer one.
+     */
     std::mutex mRefreshMutex;
   };
 
-  /// The process's budget, read through `GetProcessAffinityMask`, on POSIX through `platform::posix::ProcessCpuCount`.
+  /**
+   * The process's budget, read through `GetProcessAffinityMask`, on POSIX through `platform::posix::ProcessCpuCount`.
+   */
   [[nodiscard]] CCpuBudget& ProcessCpuBudget() noexcept;
 
-  /** Added in our engine implementation (issue #633): the CPUs the worker pools may use now, at least 1. */
+  /**
+   * Added in our engine implementation (issue #633): the CPUs the worker pools may use now, at least 1.
+   */
   [[nodiscard]] unsigned int UsableProcessCpus();
 
-  /// The OS's answer now, at least 1: for a count that is kept. Unless `/nocpucountcache`, it is also
-  /// `ProcessCpuBudget`'s answer from then on, so a count derived from it and the pools' agree.
+  /**
+   * The OS's answer now, at least 1: for a count that is kept. Unless `/nocpucountcache`, it is also
+   * `ProcessCpuBudget`'s answer from then on, so a count derived from it and the pools' agree.
+   */
   [[nodiscard]] unsigned int ProcessCpusNow() noexcept;
 
   /**

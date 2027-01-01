@@ -139,7 +139,9 @@ namespace moho
     mMeshInstances.push_back(instance);
   }
 
-  /** Each frame. */
+  /**
+   * Each frame.
+   */
   void MapImager::UpdateMeshStances()
   {
     const CWldSession* const session = WLD_GetActiveSession();

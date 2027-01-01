@@ -26,12 +26,18 @@ namespace scfa::remote::client
       : mTargetBacklog(targetBacklog)
     {}
 
-    /** Beats per second at sim rate 0 (the game's ten ticks a second). */
+    /**
+     * Beats per second at sim rate 0 (the game's ten ticks a second).
+     */
     static constexpr double kBeatsPerSecondAtRate0 = 10.0;
 
-    /** A frame arrived: its beat, the server's rate and clock, and the local clock (seconds). */
+    /**
+     * A frame arrived: its beat, the server's rate and clock, and the local clock (seconds).
+     */
     void OnFrame(std::uint32_t beat, std::int32_t simRate, std::uint32_t serverMs, double localSeconds) noexcept;
-    /** The session showed a beat (took a sync packet). */
+    /**
+     * The session showed a beat (took a sync packet).
+     */
     void OnShown(
       std::uint32_t beat
     ) noexcept
@@ -47,24 +53,34 @@ namespace scfa::remote::client
     {
       return mSimRate;
     }
-    /** Beats a second the rate asks for: 10 * 10^(rate / 10). */
+    /**
+     * Beats a second the rate asks for: 10 * 10^(rate / 10).
+     */
     [[nodiscard]] double ExpectedBeatsPerSecond() const noexcept;
-    /** Measured on the server's clock, smoothed. */
+    /**
+     * Measured on the server's clock, smoothed.
+     */
     [[nodiscard]] double ServerBeatsPerSecond() const noexcept
     {
       return mServerRate;
     }
-    /** Measured on the local clock (arrival), smoothed. */
+    /**
+     * Measured on the local clock (arrival), smoothed.
+     */
     [[nodiscard]] double ArrivalBeatsPerSecond() const noexcept
     {
       return mArrivalRate;
     }
-    /** The local clock (seconds) when the last frame came. */
+    /**
+     * The local clock (seconds) when the last frame came.
+     */
     [[nodiscard]] double LastFrameSeconds() const noexcept
     {
       return mLastLocal;
     }
-    /** Frames received that the session has not shown yet. */
+    /**
+     * Frames received that the session has not shown yet.
+     */
     [[nodiscard]] std::int64_t Backlog() const noexcept;
     /**
      * The driver's `GetSimSpeed` for `WLD_GetSimRate`'s skew (`base^-speed`): positive slows the display, negative

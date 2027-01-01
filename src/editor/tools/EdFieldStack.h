@@ -18,11 +18,17 @@ namespace scfa::editor
   class FieldStack
   {
   public:
-    /** A new stack on `base` (the map's heights, in map units). */
+    /**
+     * A new stack on `base` (the map's heights, in map units).
+     */
     void Start(field::Grid base);
-    /** `op` with `params` on the top (its input `a`, and `like` for ops that size their output by it). */
+    /**
+     * `op` with `params` on the top (its input `a`, and `like` for ops that size their output by it).
+     */
     [[nodiscard]] std::expected<void, std::string> Apply(const std::string& op, const field::Params& params);
-    /** The last op undone; false when only the base is left. */
+    /**
+     * The last op undone; false when only the base is left.
+     */
     bool Back();
     void Clear();
     [[nodiscard]] bool Empty() const noexcept
@@ -33,7 +39,9 @@ namespace scfa::editor
     {
       return mGrids.empty() ? nullptr : &mGrids.back();
     }
-    /** The ops applied so far, oldest first, as "op (key=value ...)". */
+    /**
+     * The ops applied so far, oldest first, as "op (key=value ...)".
+     */
     [[nodiscard]] const std::vector<std::string>& Steps() const noexcept
     {
       return mSteps;
@@ -50,6 +58,8 @@ namespace scfa::editor
    */
   [[nodiscard]] field::Params ParseOpParams(const std::string& text);
 
-  /** The parameters as one line ("radius=4 mode=soft"), for the steps list and the log. */
+  /**
+   * The parameters as one line ("radius=4 mode=soft"), for the steps list and the log.
+   */
   [[nodiscard]] std::string ParamsText(const field::Params& params);
 } // namespace scfa::editor

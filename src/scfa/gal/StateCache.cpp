@@ -6,7 +6,9 @@
 
 namespace scfa::gal
 {
-  // The three caches `StateManagerD3D9` holds, emitted here once each.
+  /**
+   * The three caches `StateManagerD3D9` holds, emitted here once each.
+   */
   template class StateCache<_D3DRENDERSTATETYPE, unsigned int>;
   template class StateCache<_D3DSAMPLERSTATETYPE, unsigned int>;
   template class StateCache<_D3DTEXTURESTAGESTATETYPE, unsigned int>;

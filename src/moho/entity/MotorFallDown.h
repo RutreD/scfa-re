@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 
 #include "scfa/core/reflection/Reflection.h"
 #include "moho/entity/Motor.h"
@@ -57,6 +58,12 @@ namespace moho
     float mFallAngleRadians;
     float mFallDepth; // angular velocity lane
     bool mBreakOnWhack;
+#if SCFA_ARCH_64BIT
+    /**
+     * Added in our engine implementation (sim_FallenTreeSleep): the entity it let sleep, which owns it. Never saved.
+     */
+    Entity* mSleeper = nullptr;
+#endif
 
     /**
      * Builds a new `MotorFallDown` for an archive load and hands it back unowned; its
@@ -80,6 +87,20 @@ namespace moho
      */
     void MemberSerialize(scfa::WriteArchive* archive) const;
   };
+
+#if SCFA_ARCH_64BIT
+  extern bool sim_FallenTreeSleep;
+
+  /**
+   * Added in our engine implementation (sim_FallenTreeSleep): whether the entity is a broken tree that lies on the
+   * ground, with nothing attached, that every next tick would leave as it is.
+   */
+  [[nodiscard]] bool TREE_StaysDown(const Entity& entity);
+  /**
+   * Added in our engine implementation (sim_TaskSleepCheck): how many fallen trees had something to do without a wake.
+   */
+  [[nodiscard]] std::uint32_t& TREE_MissedWakes() noexcept;
+#endif
 
   template <>
   class CScrLuaMetatableFactory<MotorFallDown> final : public CScrLuaObjectFactory

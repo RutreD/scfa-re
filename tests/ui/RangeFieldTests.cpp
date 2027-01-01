@@ -4,6 +4,7 @@
 // ring together gives, and only cells along an outline list rings.
 
 #include "moho/render/RangeField.h"
+#include "moho/render/ScreenCover.h"
 
 #include <random>
 #include <vector>
@@ -18,7 +19,9 @@ namespace
   constexpr float kRed[4] = {1.0f, 0.0f, 0.0f, 1.0f};
   constexpr float kBlue[4] = {0.0f, 0.0f, 1.0f, 1.0f};
 
-  /** A group of rings (center x, z, inner and outer radius) with bands `band` thick, as the renderer makes them. */
+  /**
+   * A group of rings (center x, z, inner and outer radius) with bands `band` thick, as the renderer makes them.
+   */
   void Add(
     RangeField& field,
     const std::vector<SRangeExtractionPayload>& rings,
@@ -38,7 +41,9 @@ namespace
     field.AddGroup(fills, edges, color, keep);
   }
 
-  /** Points where the grid and every ring disagree, out of `count` spread over `bounds`. */
+  /**
+   * Points where the grid and every ring disagree, out of `count` spread over `bounds`.
+   */
   int Mismatches(
     const RangeField& field,
     const moho::RangeFieldBounds& bounds,
@@ -177,6 +182,47 @@ namespace
     ASSERT_TRUE(field.Build(view));
     EXPECT_EQ(field.GroupAt(0.4f, 0.4f) >= 0, field.GroupAtDirect(0.4f, 0.4f) >= 0);
     EXPECT_TRUE(field.AnyEdgeIn(view));
+  }
+
+  TEST(
+    RangeField,
+    CoversEveryPointOfItsEdgesAndNoFills
+  )
+  {
+    // From high above, a unit of ground 10 pixels wide, (50, 50) in the middle of a view 1000 pixels wide.
+    constexpr float kMatrix[16] = {
+      0.02f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.02f, 0.0f, 0.0f, -1.0f, -1.0f, 0.0f, 1.0f
+    };
+    constexpr float kEye[3] = {50.0f, 10000.0f, 50.0f};
+    const auto pixels = [&](const RangeField& field) {
+      moho::ScreenCover cover(kMatrix, kEye);
+      field.CoverEdges(cover, -300.0f, 300.0f);
+      return cover.Pixels(0, 0, 1000, 1000);
+    };
+    RangeField field;
+    field.Begin();
+    EXPECT_TRUE(pixels(field).Empty());
+    Add(field, {{500.0f, 50.0f, 0.0f, 20.0f}}, 1.0f, kRed);
+    EXPECT_TRUE(pixels(field).Empty()); // off to the side
+    const std::vector<SRangeExtractionPayload> disc{{20.0f, 20.0f, 0.0f, 15.0f}};
+    field.AddGroup(disc, {}, kRed, false);
+    EXPECT_TRUE(pixels(field).Empty()); // a fill alone draws nothing
+    Add(field, {{40.0f, 60.0f, 0.0f, 10.0f}, {55.0f, 65.0f, 2.0f, 8.0f}}, 1.0f, kBlue);
+    const moho::ScreenRect rect = pixels(field);
+    EXPECT_LT(rect.right - rect.left, 360); // 33 units and the room
+    EXPECT_LT(rect.bottom - rect.top, 260);
+    int hits = 0;
+    int outside = 0;
+    for (int y = 0; y < 1000; ++y) {
+      for (int x = 0; x < 1000; ++x) {
+        if (field.GroupAtDirect((x + 0.5f) * 0.1f, (1000 - y - 0.5f) * 0.1f) >= 0) {
+          ++hits;
+          outside += x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom ? 1 : 0;
+        }
+      }
+    }
+    EXPECT_GT(hits, 1000);
+    EXPECT_EQ(outside, 0);
   }
 
   TEST(

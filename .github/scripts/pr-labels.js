@@ -33,9 +33,15 @@ const {
   evidenceProblems,
 } = require('./pr-sim-impact.js');
 
+/**
+ * @type {{ labels: Label[] }}
+ */
 const CATALOG = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'labels.json'), 'utf8'));
 const KNOWN = new Set(CATALOG.labels.map((l) => l.name));
 
+/**
+ * @type {Record<string, string>}
+ */
 const SIM_LABELS = {
   none: 'sim: none',
   replayNet: 'sim: replay/net only',
@@ -44,6 +50,9 @@ const SIM_LABELS = {
   unsure: 'sim: not sure',
 };
 
+/**
+ * @type {Record<string, RegExp[]>}
+ */
 const AREAS = {
   'area: audio': [/^src\/moho\/audio\//],
   'area: render': [/^src\/moho\/(render|effects|particles|mesh|terrain)\//, /^src\/gpg\/gal\//],
@@ -72,6 +81,9 @@ const PARITY_AT_RISK = 'parity: at risk';
 const RISKY_SIM_LABELS = new Set([SIM_LABELS.simChanged, SIM_LABELS.unsure]);
 // An added line that declares a sim console variable or command.
 const ADDED_SIM_SETTING = /^\+.*(\bTSimConVar\s*<|\bCSimConFunc\b|\bCSimConCommand\s*\(|"DoSimCommand\s)/m;
+/**
+ * @param {string} name
+ */
 const isSourceFile = (name) => /^src\/.*\.(c|cc|cpp|h|hpp|inl)$/.test(name);
 
 const MERGE_CONFLICT = 'merge conflict';
@@ -96,10 +108,16 @@ for (const name of MANAGED) {
   }
 }
 
+/**
+ * @param {string} name
+ */
 const isSim = (name) => name.startsWith('sim: ');
 
-// Labels the description and the diff call for. Pure, so it can be tested
-// without GitHub. `files` are pulls.listFiles entries ({ filename, patch }).
+/**
+ * Labels the description and the diff call for. Pure, so it can be tested without GitHub.
+ * @param {string | null} rawBody
+ * @param {Pick<ChangedFile, 'filename' | 'patch'>[]} files
+ */
 function wantedLabels(rawBody, files) {
   const want = new Set();
   const body = stripComments(rawBody ?? '');
@@ -129,13 +147,22 @@ function wantedLabels(rawBody, files) {
   return want;
 }
 
+/**
+ * @param {Actor | undefined} actor
+ */
 function isBot(actor) {
-  return Boolean(actor) && (actor.type === 'Bot' || /\[bot\]$/.test(actor.login ?? ''));
+  return !!actor && (actor.type === 'Bot' || /\[bot\]$/.test(actor.login ?? ''));
 }
 
-// Labels to add and remove. `decide` is the set of names this run has an opinion
-// on; `lastActor` maps a label name to whoever last added or removed it.
+/**
+ * Labels to add and remove. `decide` is the set of names this run has an opinion
+ * on; `lastActor` maps a label name to whoever last added or removed it.
+ * @param {{ current: Set<string>, want: Set<string>, decide: Set<string>, lastActor: Map<string, Actor> }} labels
+ */
 function diffLabels({ current, want, decide, lastActor }) {
+  /**
+   * @param {string} name
+   */
   const byPerson = (name) => lastActor.has(name) && !isBot(lastActor.get(name));
   const personSetSim = [...current].some((name) => isSim(name) && byPerson(name));
   const add = [];
@@ -149,10 +176,18 @@ function diffLabels({ current, want, decide, lastActor }) {
   return { add, remove };
 }
 
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * @param {number} ms
+ */
+const sleep = (ms) => new Promise((resolve) => setTimeout(() => resolve(undefined), ms));
 
-// true: conflicts with the base; false: merges cleanly; null: GitHub has not
-// worked it out yet (it computes mergeability in the background after a push).
+/**
+ * true: conflicts with the base; false: merges cleanly; null: GitHub has not
+ * worked it out yet (it computes mergeability in the background after a push).
+ * @param {GitHub} github
+ * @param {Repo} repo
+ * @param {number} number
+ */
 async function hasConflict(github, repo, number) {
   for (let attempt = 0; attempt < 6; attempt++) {
     const { data } = await github.rest.pulls.get({ ...repo, pull_number: number });
@@ -163,6 +198,11 @@ async function hasConflict(github, repo, number) {
   return null;
 }
 
+/**
+ * @param {GitHub} github
+ * @param {Repo} repo
+ * @param {number} number
+ */
 async function lastLabelActors(github, repo, number) {
   const events = await github.paginate(github.rest.issues.listEvents, {
     ...repo,
@@ -176,6 +216,9 @@ async function lastLabelActors(github, repo, number) {
   return last;
 }
 
+/**
+ * @param {{ github: GitHub, core: Core, repo: Repo, number: number, want: Set<string>, decide: Set<string> }} ask
+ */
 async function syncLabels({ github, core, repo, number, want, decide }) {
   const currentLabels = await github.paginate(github.rest.issues.listLabelsOnIssue, {
     ...repo,
@@ -193,7 +236,7 @@ async function syncLabels({ github, core, repo, number, want, decide }) {
     try {
       await github.rest.issues.removeLabel({ ...repo, issue_number: number, name });
     } catch (err) {
-      if (err.status !== 404) throw err;
+      if (/** @type {{ status?: number }} */ (err).status !== 404) throw err;
     }
   }
   core.info(
@@ -206,8 +249,12 @@ async function syncLabels({ github, core, repo, number, want, decide }) {
   );
 }
 
-// A PR was opened, edited, reopened or pushed to: recompute everything.
-async function onPullRequest({ github, context, core, repo }) {
+/**
+ * A PR was opened, edited, reopened or pushed to: recompute everything.
+ * @param {Run<PullRequestContext>} run
+ */
+async function onPullRequest({ github, context, core }) {
+  const { repo } = context;
   const number = context.payload.pull_request.number;
   // Re-read the PR: the payload can be older than the latest edit.
   const { data: pr } = await github.rest.pulls.get({ ...repo, pull_number: number });
@@ -225,8 +272,12 @@ async function onPullRequest({ github, context, core, repo }) {
   await syncLabels({ github, core, repo, number, want, decide });
 }
 
-// The base branch moved: only merge conflicts can have changed.
-async function onPush({ github, context, core, repo }) {
+/**
+ * The base branch moved: only merge conflicts can have changed.
+ * @param {Run<PushContext>} run
+ */
+async function onPush({ github, context, core }) {
+  const { repo } = context;
   const base = context.ref.replace(/^refs\/heads\//, '');
   const prs = await github.paginate(github.rest.pulls.list, { ...repo, state: 'open', base, per_page: 100 });
   for (const pr of prs) {
@@ -246,13 +297,14 @@ async function onPush({ github, context, core, repo }) {
   }
 }
 
-module.exports = async ({ github, context, core }) => {
-  const repo = { owner: context.repo.owner, repo: context.repo.repo };
+/**
+ * @param {Run<PushContext | PullRequestContext>} run
+ */
+async function run({ github, context, core }) {
   if (context.eventName === 'push') {
-    await onPush({ github, context, core, repo });
+    await onPush({ github, context, core });
   } else {
-    await onPullRequest({ github, context, core, repo });
+    await onPullRequest({ github, context, core });
   }
-};
-module.exports.wantedLabels = wantedLabels;
-module.exports.diffLabels = diffLabels;
+}
+module.exports = Object.assign(run, { wantedLabels, diffLabels, syncLabels, KNOWN });

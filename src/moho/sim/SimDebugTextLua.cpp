@@ -45,8 +45,10 @@ namespace
     return sim != nullptr ? sim->GetDebugCanvas() : nullptr;
   }
 
-  // The text of the value at `index` (strings and numbers as Lua writes them, booleans as words), read from a copy so
-  // the caller's value stays as it was.
+  /**
+   * The text of the value at `index` (strings and numbers as Lua writes them, booleans as words), read from a copy so
+   * the caller's value stays as it was.
+   */
   [[nodiscard]] std::string TextAt(
     lua_State* const L,
     const int index

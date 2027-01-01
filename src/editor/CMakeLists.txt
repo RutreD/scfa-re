@@ -27,6 +27,7 @@ else()
   set_target_properties(scfa_editor PROPERTIES OUTPUT_NAME ScfaEditor)
 endif()
 target_link_libraries(scfa_editor PRIVATE scfa_engine scfa_imgui scfa_online)
+scfa_carry_commit(scfa_editor ${SCFA_TARGET_ARCH})
 # /memtrace names the call sites of what a play leaves behind (EdMemTrace.cpp).
 target_link_libraries(scfa_editor PRIVATE dbghelp)
 # Height images (tools/EdHeightFile.cpp) through the Windows imaging component; the file dialogs.

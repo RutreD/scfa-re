@@ -253,6 +253,12 @@ fa::string CHostManager::ResolveHostName(
   const std::uint32_t host
 )
 {
+  // 240.0.0.0/4 is reserved and has no names; a native link gives each peer an address there
+  // (scfa::netlink::EngineAddressFor), and asking DNS for one can take seconds.
+  if (host >= 0xF0000000u) {
+    return NET_GetDottedOctetFromUInt32(host);
+  }
+
   sockaddr_in sockAddr{};
   sockAddr.sin_family = AF_INET;
   sockAddr.sin_port = htons(0);

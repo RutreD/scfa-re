@@ -19,7 +19,9 @@ namespace
 {
   using namespace moho;
 
-  /// A helper whose command type is `commandType` (the field `ResolveHelperCommandType` reads, with no local events).
+  /**
+   * A helper whose command type is `commandType` (the field `ResolveHelperCommandType` reads, with no local events).
+   */
   [[nodiscard]] UserCommandIssueHelper* NewHelper(
     const EUnitCommandType commandType
   )
@@ -29,7 +31,9 @@ namespace
     return helper;
   }
 
-  /// An Add edit for `helper`. An index with 0xFF in its top byte appends the helper without a session lookup.
+  /**
+   * An Add edit for `helper`. An index with 0xFF in its top byte appends the helper without a session lookup.
+   */
   [[nodiscard]] UserManagerHelperEntry AddEdit(
     const CmdId commandId,
     UserCommandIssueHelper* const helper
@@ -38,7 +42,9 @@ namespace
     return UserManagerHelperEntry(commandId, EUserQueueEdit::Add, helper, static_cast<CmdId>(0xFF000000u));
   }
 
-  /// A Remove edit for `helper`, as `RecordUnitManagerCommandHelperRemoval` queues it.
+  /**
+   * A Remove edit for `helper`, as `RecordUnitManagerCommandHelperRemoval` queues it.
+   */
   [[nodiscard]] UserManagerHelperEntry RemoveEdit(
     const CmdId commandId,
     UserCommandIssueHelper* const helper

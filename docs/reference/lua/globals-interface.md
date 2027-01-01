@@ -2,7 +2,56 @@
 
 # Lua: Global functions (interface)
 
-18 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+28 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+
+## CopyCurrentReplay
+
+```lua
+boolean, string CopyCurrentReplay( string profile, FileName newFilename )
+```
+
+*Interface · in the original game · [source](../../../src/moho/sim/UserLuaFiles.cpp)*
+
+Copy the current replay to another file
+
+**Changed in 2026.12.008:** copies the match that played last from the file it was recorded to, also when `/savereplay` chose that file. Before, it copied the profile's LastGame file, which could be an older match. It returns false when that match has no file on this computer or is still being recorded.
+
+**Arguments**
+
+1. `string` **profile**
+2. `FileName` **newFilename**
+
+**Returns**
+
+1. `boolean` **saved**
+2. `string` **why** (optional): a sentence for the player when `saved` is false
+
+**Example**
+
+```lua
+local saved, why = CopyCurrentReplay(profile, 'my best game')
+if saved == false then
+    WARN(why)
+end
+```
+
+## GetConsoleVariable
+
+```lua
+value GetConsoleVariable( string name )
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
+
+A console variable's value, a number or a boolean; nil when there is none of that name. Engine addition.
+
+**Arguments**
+
+1. `string` **name**: the variable's name, as in the console
+
+**Returns**
+
+1. **value**
 
 ## GetDisplayScale
 
@@ -26,7 +75,7 @@ table GetEngineInfo()
 
 *Interface · since 2026.11.014 · [source](../../../src/moho/sim/UserLuaSession.cpp)*
 
-The engine running the UI: Name 'faf-re', Version (release or nightly tag), Commit, TestedGameVersions (the FAF game versions its replay checks play), OldestGameVersion and LatestGameVersion (the FAF game versions whose engine patches it carries), FafClientStart (FAF's client started this game or replay). Absent on the original executable.
+The engine running the UI: Name 'faf-re', Version (release or nightly tag), Commit, TestedGameVersions (the FAF game versions its replay checks play), OldestGameVersion and LatestGameVersion (the FAF game versions whose engine patches it carries), CanReturnToLauncher (active launcher match), FafClientStart (FAF's client started this game or replay). Absent on the original executable.
 
 **Returns**
 
@@ -49,7 +98,7 @@ end
 table GetEnvironment()
 ```
 
-*Interface · since next release · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
 
 The hour, daylight, weather, fog and exposure being drawn now, whether the map has an environment file, and what the map and the scripts ask (asked).
 
@@ -68,13 +117,33 @@ if now.night and now.weather == 'storm' then
 end
 ```
 
+## GetFactoryQueue
+
+```lua
+queue GetFactoryQueue( UserUnit unit )
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
+
+What a factory has queued, as a list of { id, count }, without showing it; empty when it has nothing. Engine addition.
+
+`GetCurrentFactoryForQueueDisplay` and `SetCurrentFactoryForQueueDisplay` keep answering for the factory on show.
+
+**Arguments**
+
+1. `UserUnit` **unit**: the factory
+
+**Returns**
+
+1. **queue**
+
 ## GetReclaimZoomThreshold
 
 ```lua
 number GetReclaimZoomThreshold()
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserLuaSession.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/sim/UserLuaSession.cpp)*
 
 Camera zoom threshold below which props (trees, rocks, wrecks) can be picked for reclaim. Absent on the original executable.
 
@@ -112,7 +181,7 @@ The ticks with a keyframe to move back to, in order.
 table, boolean GetReplayMomentLines( [number from] )
 ```
 
-*Interface · since next release · [source](../../../src/moho/sim/UserLuaSession.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/sim/UserLuaSession.cpp)*
 
 The replay's key moments found ahead of the viewer, as lines of text, from line `from` (1 if not given) on, empty when nothing prepares the replay ahead; and whether more can come (the hidden process still runs). Absent on the original executable.
 
@@ -138,6 +207,125 @@ The replay's length in ticks; 0 when not known.
 **Returns**
 
 1. `number`: the replay's length in ticks; 0 when not known
+
+## GetSpecialFiles
+
+```lua
+{ extension: string, directory: string, files: table<string, string[]> } GetSpecialFiles(
+    string type
+)
+```
+
+*Interface · in the original game · [source](../../../src/moho/sim/UserLuaFiles.cpp)*
+
+Returns a table of strings which are the names of files in special locations (currently SaveFile, Replay)
+
+**Changed in 2026.12.007:** the table also has `info`: by profile, at each name's place in `files`, the record that `GetSpecialFileInfo` returns for that file. A window that shows dates needs no call for each file.
+
+**Arguments**
+
+1. `string` **type**
+
+**Returns**
+
+1. `{ extension: string, directory: string, files: table<string, string[]> }`
+
+**Example**
+
+```lua
+local data = GetSpecialFiles('Replay')
+for profile, names in data.files do
+    for i, name in names do
+        LOG(profile, name, data.info[profile][i].SizeBytes)
+    end
+end
+```
+
+## GetSurfaceHeight
+
+```lua
+number GetSurfaceHeight( number x, number z )
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
+
+The height of the ground or of the water above it; nil outside a game. Engine addition.
+
+**Arguments**
+
+1. `number` **x**: the place's x on the map
+2. `number` **z**: the place's z on the map
+
+**Returns**
+
+1. `number`
+
+## GetTerrainHeight
+
+```lua
+number GetTerrainHeight( number x, number z )
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserLuaQueries.cpp)*
+
+The ground's height at a place of the map, under any water; nil outside a game. Engine addition.
+
+**Arguments**
+
+1. `number` **x**: the place's x on the map
+2. `number` **z**: the place's z on the map
+
+**Returns**
+
+1. `number`
+
+## GetUnitsByCategory
+
+```lua
+units GetUnitsByCategory( string expression, boolean onlyIdle, boolean onlyInView )
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserCommandLuaFunctions.cpp)*
+
+The player's own units of a category, without selecting them; an empty table when there are none. Engine addition.
+
+The units are those `UISelectionByCategory` would select; the selection stays as it is.
+
+**Arguments**
+
+1. `string` **expression**: category names: a space between two asks for both, a comma for either, such as `LAND MOBILE, NAVAL`
+2. `boolean` **onlyIdle**: true for units without orders only
+3. `boolean` **onlyInView**: true for units on the screen only
+
+**Returns**
+
+1. **units**
+
+## IssueBlueprintCommandToUnits
+
+```lua
+IssueBlueprintCommandToUnits(
+    UserUnit[] units,
+    string command,
+    string blueprintId,
+    number count,
+    boolean clear
+)
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserCommandLuaFunctions.cpp)*
+
+IssueBlueprintCommand for these units of the player; the selection stays as it is. Engine addition.
+
+FAF's Lua has a function of the same name that selects the units for a moment; it can keep the engine's when there is one.
+
+**Arguments**
+
+1. `UserUnit[]` **units**: units of the player's army; others are left out
+2. `string` **command**: the order, such as `UNITCOMMAND_BuildFactory`
+3. `string` **blueprintId**: what to build
+4. `number` **count**: how many
+5. `boolean` **clear**: true to drop the orders they have
 
 ## LoadFont
 
@@ -165,6 +353,28 @@ if family then
     title:SetFont(family, 18)
 end
 ```
+
+## MoveItemInBuildQueue
+
+```lua
+boolean MoveItemInBuildQueue( integer from, integer to, UserUnit factory )
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/sim/UserLuaUnits.cpp)*
+
+Moves an item of the queue of the factory on show, or of the given one, to another item's place; the unit in production stays first. False when nothing was sent. Engine addition.
+
+An item is a run of orders for one unit type, a row of `GetFactoryQueue`. The unit in production keeps its progress and stays first: an item moved to row 1 comes right behind it, and when row 1 is moved, only the orders after that unit go. The move is sent as orders that the original game knows, so it works in games with other players on it. False in a replay, for a factory of another army, for rows that hold an upgrade, and when nothing would change.
+
+**Arguments**
+
+1. `integer` **from**: the item to move, from 1
+2. `integer` **to**: the item whose place it takes, from 1
+3. `UserUnit` **factory**: a factory in place of the one on show
+
+**Returns**
+
+1. `boolean`
 
 ## QueueMoveCommand
 
@@ -270,11 +480,25 @@ targetTick, currentTick, progress, restarting; nil when not seeking.
 ResetEnvironment()
 ```
 
-*Interface · since next release · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
 
 Takes back everything SetEnvironment asked on this side.
 
 Takes back everything the interface's scripts asked with `SetEnvironment`.
+
+## ScfaRenderers
+
+```lua
+table ScfaRenderers()
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/app/RendererChoice.cpp)*
+
+The graphics_api values this build can start, such as {'d3d9', 'd3d11', 'd3d12', 'vulkan'}.
+
+**Returns**
+
+1. `table`
 
 ## SelectCargoUnits
 
@@ -295,7 +519,7 @@ SelectCargoUnits( table unitList, [boolean addToCurSel] )
 SetEnvironment( table environment )
 ```
 
-*Interface · since next release · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/render/environment/EnvironmentUserLua.cpp)*
 
 Asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.
 

@@ -45,11 +45,10 @@ namespace moho
     ~CUnitLoadUnits() override;
 
     /**
-     * Allocates one load-units task and forwards constructor arguments into
-     * in-place construction.
+     * Allocates one load-units task and forwards constructor arguments into in-place construction. Returns nothing: a
+     * script of the constructor can end the order, which deletes the new task at once.
      */
-    [[nodiscard]] static CUnitLoadUnits*
-    Create(CCommandTask* parentTask, const EntitySetTemplate<Unit>* requestedUnits);
+    static void Create(CCommandTask* parentTask, const EntitySetTemplate<Unit>* requestedUnits);
 
     /**
      * Rebuilds pickup candidates, selects loadable units by transport slot availability, computes pickup center, and

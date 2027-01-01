@@ -26,7 +26,7 @@ The release's notes say whether Apple has checked the app. When it has not, macO
 ## You need
 
 - An Apple silicon Mac (M1 or later) with macOS from the row `MACOS oldest-macos` of [`tools.cmake`](../../cmake/settings/tools.cmake) on.
-- To build the app: room for DXC and FFmpeg, which it compiles as well as the engine, and an Apple clang that is at least `FLOOR` of the row `MACOS clang` in [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake). [Which Xcode has it](https://xcodereleases.com/). With an older one, see [Another compiler](#another-compiler).
+- To build the app: room for DXC and FFmpeg, which it compiles as well as the engine, and an Xcode whose macOS SDK is at least `RELEASE` of the row `MACOS sdk` in [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake). [Which Xcode has it](https://xcodereleases.com/). With an older one, see [Another Xcode](#another-xcode). The compiler itself is LLVM's, and the build fetches it.
 - **Supreme Commander: Forged Alliance** from Steam or GOG, with its files on this Mac ([Getting the game files](#getting-the-game-files)).
 - A free [FAF account](https://www.faforever.com).
 
@@ -70,23 +70,41 @@ It clones that release beside this checkout (`../scfa-re-<tag>`) and builds it w
 
 Open **Forged Alliance (scfa-re)** from Applications, Launchpad or Spotlight. The first time:
 
-1. It looks for Forged Alliance: in FAF's settings, `~/Games/scfa/ForgedAlliance`, Steam, and Steam or GOG inside a CrossOver or Whisky bottle. When it finds none, it asks for the folder that holds `gamedata`, `fonts` and `sounds`.
+1. It looks for Forged Alliance: in FAF's settings, `~/Games/scfa/ForgedAlliance`, Steam, and Steam or GOG inside a CrossOver or Whisky bottle. When it finds none, it asks: **Choose folder** takes the folder that holds `gamedata`, `fonts` and `sounds`, and **Download from Steam** [downloads the game](#getting-the-game-files).
 2. It asks to download FAF's game files (about 1 GB). Your browser opens FAF's sign-in page with a code filled in: sign in and approve it. A notification says when the download is done, and the game starts. The game keeps that sign-in for playing online.
 
 After that the app goes straight into the game, whose own launcher keeps FAF's game files up to date.
 
 The first time you host a game **On my PC**, macOS may ask whether `server` may accept incoming connections: allow it, or other players can't join.
 
+During a match or a replay, Cmd+Q and **Quit** in the Dock ask first, as closing the window does. With the option **Quick Exit** none of them asks. Logging out, restarting or shutting down the Mac ends the game without a question.
+
+## Start a game from FAF Client
+
+If you use [FAF's Java client on Apple silicon](https://github.com/FAForever/downlords-faf-client/tree/develop/scripts/mac), it can start the native app for a **FAF** custom game. Follow the client's guide to build and start the Java client. Skip the Wine setup and use the settings below in place of the Wine commands.
+
+1. In FAF Client, open **Settings → Forged Alliance Forever**. Set **Game Location** to the original game folder (the one with `gamedata`), turn off **Relative Game Paths** and leave **Execution directory** empty.
+2. Choose **Java ICE Adapter**. Save your previous **Command Line Format for Executable** so you can restore it. Replace it with this line, including the quotes and `%s`. If the app is elsewhere, use its full path.
+
+   ```text
+   "/Applications/Forged Alliance (scfa-re).app/Contents/MacOS/ForgedAlliance" %s
+   ```
+
+3. Join a **FAF** game under **Custom Games**. Leave the client open until the game exits so it can save the replay.
+
+FAF replaces `%s` with the path to its own `ForgedAlliance.exe`. The [app](../../tools/release/macos/launcher.sh) uses that folder to find the game files FAF prepared. It runs the native game with FAF's log, [connection](../network/LEGACY_GPGNET.md) and replay settings. Opening the app from Finder still uses the app's own settings.
+
+The command applies to replays and other game types too. If the game type is not standard FAF, or the game version is missing from the [versions tested with replays](../../tools/parity-data/README.md) for this build, the app says so in a dialog and the game doesn't start. After a FAF update you may need a newer app. To go back, restore the previous command or clear the field if it was empty.
+
 ## Getting the game files
 
 The engine needs Forged Alliance's data: its `gamedata`, `fonts`, `sounds`, `movies` and `maps` folders. The game itself is for Windows, but only its data is used, so it just has to be on the Mac. `~/Games/scfa/ForgedAlliance` is found without asking.
 
 - **From a Windows PC:** copy the whole install folder, for example `C:\Program Files (x86)\Steam\steamapps\common\Supreme Commander Forged Alliance`.
-- **Steam, without a PC:** SteamCMD can download the Windows files; Forged Alliance is Steam app 9420. SteamCMD asks for your password and Steam Guard code itself: never put the password in the command.
+- **Steam, without a PC:** choose **Download from Steam** when the app asks for the game. It opens a Terminal window and downloads the game (about 8.5 GB) into `~/Games/scfa/ForgedAlliance` with a Steam account that owns it. Scan the QR code with Steam's phone app, or type your account's name, password and Steam Guard code. The sign-in goes only to Steam and isn't saved. An interrupted download goes on when you start it again. The same from Terminal:
 
   ```sh
-  brew install --cask steamcmd
-  steamcmd +@sSteamCmdForcePlatformType windows +force_install_dir ~/Games/scfa/ForgedAlliance +login YOUR_STEAM_NAME +app_update 9420 validate +quit
+  "/Applications/Forged Alliance (scfa-re).app/Contents/MacOS/scfa-re-setup" --steam
   ```
 
 - **GOG:** download the Windows offline installer from your GOG library and unpack it. If the files land one folder down, move them up so that `gamedata` sits directly in `ForgedAlliance`.
@@ -115,13 +133,14 @@ The engine needs Forged Alliance's data: its `gamedata`, `fonts`, `sounds`, `mov
 
 - **The app quits at once, or shows a dialog about a missing file:** read `~/Library/Logs/scfa-re/launcher.log` and `game.log`. After a crash, a `scfa_crash_<date>.txt` sits in the same folder: attach it and `game.log` to an [issue](https://github.com/Draiget/scfa-re/issues) and say it is the macOS build.
 - **FAF's sign-in code expired, or the download stopped:** open the app again. Files that already finished are kept.
-- **"The build needs Apple clang ... or newer":** see [Another compiler](#another-compiler).
-- **`ld: tapi error: malformed file ... unknown architecture arm64e`:** the compiler and the macOS SDK came from different Xcodes, for example after a macOS update brought newer Command Line Tools. The build takes the SDK from the compiler's own Xcode, so this means `-DCMAKE_OSX_SYSROOT` names another one: leave it out.
+- **"The build needs a macOS SDK ... or newer":** see [Another Xcode](#another-xcode).
+- **"The build needs LLVM ... or newer":** `./scfa fetch` brings it.
+- **`ld: tapi error: malformed file ... unknown architecture arm64e`:** the linker and the macOS SDK came from different Xcodes, for example after a macOS update brought newer Command Line Tools. The build takes both from one Xcode, so this means `-DCMAKE_OSX_SYSROOT` names another one: leave it out.
 - **macOS does not open the app:** Apple has not checked it. [Opening it the first time](#opening-it-the-first-time) has the steps.
 
-### Another compiler
+### Another Xcode
 
-A build takes the active Xcode when its clang is new enough: `FLOOR` of `MACOS clang` in [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake). When it is older, put a newer Xcode ([list](https://xcodereleases.com/)) into `/Applications`, beside yours and under a name of its own, such as `Xcode_<version>.app`. Every build finds it there and says so; which one is active on your Mac stays as it is.
+A build takes the active Xcode when its SDK is new enough: `RELEASE` of `MACOS sdk` in [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake). When it is older, put a newer Xcode ([list](https://xcodereleases.com/)) into `/Applications`, beside yours and under a name of its own, such as `Xcode_<version>.app`. Every build finds it there and says so; which one is active on your Mac stays as it is.
 
 ## What the app holds
 

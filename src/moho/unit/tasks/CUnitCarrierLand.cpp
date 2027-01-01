@@ -18,15 +18,19 @@
 
 namespace
 {
-  // Distance added to the reservation's drop index when placing the standoff
-  // point the flyer approaches from, in world units.
+  /**
+   * Distance added to the reservation's drop index when placing the standoff
+   * point the flyer approaches from, in world units.
+   */
   constexpr float kApproachStandoffPadding = 20.0f;
 
-  // `EUnitMotionCarrierEvent` is an opaque reflected enum in this tree (only
-  // its size is registered, never enumerator names), so the two values
-  // the landing sequence drives are spelled as named constants — matching the
-  // `kUnitMotionCarrierEventRelativeHeight` lane CUnitMotion::GetElevation
-  // already reads.
+  /**
+   * `EUnitMotionCarrierEvent` is an opaque reflected enum in this tree (only
+   * its size is registered, never enumerator names), so the two values
+   * the landing sequence drives are spelled as named constants — matching the
+   * `kUnitMotionCarrierEventRelativeHeight` lane CUnitMotion::GetElevation
+   * already reads.
+   */
   constexpr moho::EUnitMotionCarrierEvent kCarrierEventHoldRelativeHeight =
     static_cast<moho::EUnitMotionCarrierEvent>(1);
   constexpr moho::EUnitMotionCarrierEvent kCarrierEventDescendToDeck = static_cast<moho::EUnitMotionCarrierEvent>(2);
@@ -38,8 +42,10 @@ namespace
     return static_cast<moho::ETaskState>(static_cast<std::int32_t>(state) + 1);
   }
 
-  /** Queues a single-cell move onto `worldPos`, measured with the moving unit's own footprint. */
-  void QueueMoveOnto(
+  /**
+   * Queues a single-cell move onto `worldPos`, measured with the moving unit's own footprint.
+   */
+  [[nodiscard]] bool QueueMoveOnto(
     moho::CCommandTask& task,
     moho::Unit& unit,
     const moho::math::Vector3f& worldPos,
@@ -48,7 +54,7 @@ namespace
   {
     moho::SNavGoal goal{unit.GetFootprint().ToCellPos(worldPos)};
     goal.mLayer = layer;
-    moho::NewMoveTask(goal, &task, 0, nullptr, 0);
+    return moho::NewMoveTask(goal, &task, 0, nullptr, 0);
   }
 } // namespace
 
@@ -164,7 +170,9 @@ namespace moho
     case TASKSTATE_Waiting:
       // Fly to the standoff point on the attach heading, holding the reserved
       // height relative to the carrier.
-      QueueMoveOnto(*this, *unit, mCarrierApproachPos, LAYER_None);
+      if (!QueueMoveOnto(*this, *unit, mCarrierApproachPos, LAYER_None)) {
+        return 0;
+      }
       motion->SetFacing(mCarrierAttachDir);
       motion->mCarrierEvent = kCarrierEventHoldRelativeHeight;
       motion->mHeight = mCarrierAttachPos.y;
@@ -188,7 +196,9 @@ namespace moho
 
     case TASKSTATE_Processing:
       // Descend onto the attach point itself.
-      QueueMoveOnto(*this, *unit, mCarrierAttachPos, LAYER_Land);
+      if (!QueueMoveOnto(*this, *unit, mCarrierAttachPos, LAYER_Land)) {
+        return 0;
+      }
       motion->mHeight = mCarrierAttachPos.y;
       motion->mCarrierEvent = kCarrierEventDescendToDeck;
       mTaskState = NextTaskState(mTaskState);
@@ -200,7 +210,12 @@ namespace moho
       // succeeded so it must not undo the reservation.
       motion->mHeight = scfa::pInf;
       if (transport != nullptr) {
+        const bool* const destroyed = mDestroyFlag;
         transport->TransportAddToStorage(unit);
+        // Added in our engine implementation: a script of the storing ended the order and deleted this task.
+        if (IsTaskDestroyed(destroyed)) {
+          return -1;
+        }
       }
       mHasLoadedIntoCarrier = true;
       return -1;

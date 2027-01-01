@@ -41,8 +41,9 @@ namespace scfa::server
   {
     const std::scoped_lock lock(mLock);
     // The last write at or before `untilUs`: everything up to its end offset is old enough.
-    const auto after =
-      std::upper_bound(mMarks.begin(), mMarks.end(), untilUs, [](const std::uint64_t time, const auto& mark) {
+    const auto after = mFinished
+      ? mMarks.end()
+      : std::upper_bound(mMarks.begin(), mMarks.end(), untilUs, [](const std::uint64_t time, const auto& mark) {
       return time < mark.second;
     });
     if (after == mMarks.begin()) {

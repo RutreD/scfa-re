@@ -1,0 +1,30 @@
+// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
+// Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+//
+// The facts that architecture-guard keeps from one run to the next. The build makes the C++ of this file
+// (libraries/PartLibraries.cmake of the part). Whoever changes what a field means changes the identifier too.
+// https://github.com/Draiget/scfa-re/blob/master/docs/development/architecture-guard/GROWTH.md#a-store
+namespace architecture_guard.kept;
+
+/// All facts of one kind that one file has.
+table Rows {
+  kind: ushort;            // its place in KeptFacts.kinds
+  cells: [uint] (required); // of FactTable.h; a name is its place in KeptFacts.names
+}
+
+table File {
+  path: string (key);
+  state: string (required);
+  rows: [Rows] (required);
+}
+
+table KeptFacts {
+  digest: ulong = null; // of all bytes of the buffer, with these eight as zeros
+  program: string (required);
+  kinds: [string] (required);
+  names: [string] (required);
+  files: [File] (required);
+}
+
+root_type KeptFacts;
+file_identifier "AGF1";

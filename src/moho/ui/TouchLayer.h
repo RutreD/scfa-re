@@ -11,8 +11,10 @@
 
 namespace moho::touch
 {
-  // Whether fingers are the layer's at all, and how a game takes them: as the mouse the game was made for, or Griff,
-  // or Griff with what is still being tried out in it (docs/playing/TOUCH_CONTROLS.md "Griff Enhanced").
+  /**
+   * Whether fingers are the layer's at all, and how a game takes them: as the mouse the game was made for, or Griff,
+   * or Griff with what is still being tried out in it (docs/playing/TOUCH_CONTROLS.md "Griff Enhanced").
+   */
   enum class Scheme
   {
     kOff,
@@ -21,12 +23,16 @@ namespace moho::touch
     kGriffEnhanced,
   };
 
-  // The scheme from now on: a gesture under way ends, and with kOff fingers are SDL's mouse, as on a desktop. Griff
-  // until FAF's options say otherwise (Touch_SetScheme). Main thread.
+  /**
+   * The scheme from now on: a gesture under way ends, and with kOff fingers are SDL's mouse, as on a desktop. Griff
+   * until FAF's options say otherwise (Touch_SetScheme). Main thread.
+   */
   void SetScheme(Scheme scheme);
   [[nodiscard]] Scheme SchemeNow();
 
-  // The layer takes the fingers where the window system's touch host runs (platform::window::touch::SetFingerHandler).
-  // Once, as the window system starts; main thread.
+  /**
+   * The layer takes the fingers where the window system's touch host runs (platform::window::touch::SetFingerHandler).
+   * Once, as the window system starts; main thread.
+   */
   void Install();
 } // namespace moho::touch

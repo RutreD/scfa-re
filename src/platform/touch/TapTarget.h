@@ -11,7 +11,9 @@
 
 namespace platform::touch::tap_target
 {
-  /// A thing of fewer pixels across is a line of the UI, not a thing to hit.
+  /**
+   * A thing of fewer pixels across is a line of the UI, not a thing to hit.
+   */
   constexpr float kLeastSide = 2;
 
   struct Place
@@ -27,7 +29,9 @@ namespace platform::touch::tap_target
     float right;
     float bottom;
 
-    /// Too small for a finger, but no line (kLeastSide).
+    /**
+     * Too small for a finger, but no line (kLeastSide).
+     */
     [[nodiscard]] bool IsSmall(
       const float smallSide
     ) const
@@ -36,7 +40,9 @@ namespace platform::touch::tap_target
       return side >= kLeastSide && side < smallSide;
     }
 
-    /// How far a place is from the box: 0 inside. The square of it, as only the order counts.
+    /**
+     * How far a place is from the box: 0 inside. The square of it, as only the order counts.
+     */
     [[nodiscard]] float SquaredDistanceTo(
       const float x,
       const float y
@@ -47,8 +53,10 @@ namespace platform::touch::tap_target
       return dx * dx + dy * dy;
     }
 
-    /// The pixel of the box nearest to a place, which a press there hits (a control's hit test takes its left and top
-    /// edges and leaves out its right and bottom ones).
+    /**
+     * The pixel of the box nearest to a place, which a press there hits (a control's hit test takes its left and top
+     * edges and leaves out its right and bottom ones).
+     */
     [[nodiscard]] Place NearestPixel(
       const float x,
       const float y
@@ -61,8 +69,10 @@ namespace platform::touch::tap_target
     }
   };
 
-  /// Whether a control's handlers can act on a press: it has one of its own, not `plain`, which a plain Text, Bitmap or
-  /// Group has.
+  /**
+   * Whether a control's handlers can act on a press: it has one of its own, not `plain`, which a plain Text, Bitmap or
+   * Group has.
+   */
   template <class Handler>
   [[nodiscard]] bool ActsOnAPress(
     const Handler& handler,
@@ -73,7 +83,9 @@ namespace platform::touch::tap_target
     return !handler.IsNil() && !(handler == plain) && (wrapped.IsNil() || !(wrapped == plain));
   }
 
-  /// The nearest small control to a tap, within reach. The first of equally near ones stays.
+  /**
+   * The nearest small control to a tap, within reach. The first of equally near ones stays.
+   */
   template <class Control>
   class Nearest
   {
@@ -90,8 +102,10 @@ namespace platform::touch::tap_target
       , mReachSquared(reach * reach)
     {}
 
-    /// Whether a control across these columns can be one that Wants takes, before its Top and Bottom are read: what is
-    /// thinner than kLeastSide is a line, and what lies further across than the reach is out of it.
+    /**
+     * Whether a control across these columns can be one that Wants takes, before its Top and Bottom are read: what is
+     * thinner than kLeastSide is a line, and what lies further across than the reach is out of it.
+     */
     [[nodiscard]] bool MayWant(
       const float left,
       const float right
@@ -101,8 +115,10 @@ namespace platform::touch::tap_target
       return right - left >= kLeastSide && across * across <= mReachSquared;
     }
 
-    /// Whether the control with this box would be the best so far, if it is one a finger can act on. What a tap is on
-    /// stays ahead of what is in it and only near: the lobby's AI choice holds its Fill Slots button below.
+    /**
+     * Whether the control with this box would be the best so far, if it is one a finger can act on. What a tap is on
+     * stays ahead of what is in it and only near: the lobby's AI choice holds its Fill Slots button below.
+     */
     [[nodiscard]] bool Wants(
       const Box& box
     ) const
@@ -126,7 +142,9 @@ namespace platform::touch::tap_target
       return mBest;
     }
 
-    /// Where the tap goes to hit the best: the tap's place on it, or what is nearest to that.
+    /**
+     * Where the tap goes to hit the best: the tap's place on it, or what is nearest to that.
+     */
     [[nodiscard]] Place Target() const
     {
       return mBox.NearestPixel(mX, mY);

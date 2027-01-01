@@ -123,7 +123,7 @@ namespace moho
 
   scfa::RRef CAcquireTargetTaskTypeInfo::NewRef()
   {
-    void* const storage = SCFA_PART_SLAB_RAW_NEW(CAcquireTargetTask, std::nothrow);
+    void* const storage = SCFA_PART_SLAB_RAW_NEW(CAcquireTargetTask);
     auto* const task = ConstructAcquireTargetTaskInPlace(storage);
     return scfa::RRef{task, scfa::LookupRType(typeid(CAcquireTargetTask))};
   }

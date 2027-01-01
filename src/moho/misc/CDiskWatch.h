@@ -90,7 +90,9 @@ namespace moho
      */
     explicit CDiskWatchListener(scfa::StrArg patterns);
 
-    /** Unregisters from the active watch, then clears pattern/event vectors. */
+    /**
+     * Unregisters from the active watch, then clears pattern/event vectors.
+     */
     ~CDiskWatchListener();
 
   private:

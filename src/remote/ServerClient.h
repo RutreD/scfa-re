@@ -32,19 +32,24 @@ namespace moho
 
 namespace scfa::remote
 {
-  /** Whether a player may send this op. The beats, the checksums and who's playing are the server's, and cheats aren't
-   * allowed. */
-  [[nodiscard]] bool SeatMaySend(moho::ECmdStreamOp op) noexcept;
+  /**
+   * Whether a player may send this op. The beats, the checksums and who's playing are always the server's.
+   */
+  [[nodiscard]] bool SeatMaySend(moho::ECmdStreamOp op, ESeatCheats cheats = ESeatCheats::Off) noexcept;
 
   class CServerClient final : public moho::CClientBase, public ISeat
   {
   public:
     inline static constexpr std::size_t kOpCount = static_cast<std::size_t>(moho::ECmdStreamOp::CMDST_EndGame) + 1u;
 
-    /** Called under the manager's lock before each beat is queued: what arrives now goes in `beat`. */
+    /**
+     * Called under the manager's lock before each beat is queued: what arrives now goes in `beat`.
+     */
     using BeatHook = std::function<void(CServerClient& seat, std::int32_t beat)>;
 
-    /** Installs a seat in slot `index`, with `sourceId` as its only command source. The manager owns it. */
+    /**
+     * Installs a seat in slot `index`, with `sourceId` as its only command source. The manager owns it.
+     */
     static CServerClient& Create(
       moho::CClientManagerImpl& manager,
       const char* name,
@@ -75,8 +80,10 @@ namespace scfa::remote
     };
     static void Reseat(moho::CClientManagerImpl& manager, const std::vector<SReseat>& seats);
 
-    /** What the server's side sends to every client: a beat is queued here too, an ack noted, the rest isn't for a
-     * seat. */
+    /**
+     * What the server's side sends to every client: a beat is queued here too, an ack noted, the rest isn't for a
+     * seat.
+     */
     void Process(moho::CMessage& message) override;
 
     void Debug() override;
@@ -87,13 +94,19 @@ namespace scfa::remote
      */
     [[nodiscard]] bool ReceiveCommand(moho::CMessage& message, std::int32_t* beat = nullptr) override;
 
-    /** A message the server itself puts in this seat's stream, never one a player sent. */
+    /**
+     * A message the server itself puts in this seat's stream, never one a player sent.
+     */
     void AppendFromServer(moho::CMessage& message);
 
-    /** The player has loaded the game (`CLIMSG_Ready`). */
+    /**
+     * The player has loaded the game (`CLIMSG_Ready`).
+     */
     void MarkLoaded() override;
 
-    /** As a lockstep ejection ends a client. */
+    /**
+     * As a lockstep ejection ends a client.
+     */
     void LeaveGame() override;
     [[nodiscard]] std::int32_t SeatIndex() const override;
     [[nodiscard]] std::vector<std::uint8_t> SeatSources() const override;
@@ -109,6 +122,16 @@ namespace scfa::remote
     ) noexcept
     {
       mPauseAllowed.store(allowed, std::memory_order_relaxed);
+    }
+
+    /**
+     * Which cheat and debug ops may pass this seat.
+     */
+    void SetCheats(
+      const ESeatCheats cheats
+    ) noexcept
+    {
+      mCheats.store(cheats, std::memory_order_relaxed);
     }
 
     /**
@@ -143,6 +166,7 @@ namespace scfa::remote
     BeatHook mBeatHook;
     std::array<std::uint64_t, kOpCount> mRefused{};
     std::atomic<bool> mPauseAllowed{true};
+    std::atomic<ESeatCheats> mCheats{ESeatCheats::Off};
     std::atomic<bool> mHoldLive{false};
   };
 } // namespace scfa::remote

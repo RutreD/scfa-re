@@ -18,14 +18,20 @@
 
 namespace scfa::editor
 {
-  /** Where the session's lines go (the editor's log); none by default. */
+  /**
+   * Where the session's lines go (the editor's log); none by default.
+   */
   void SetFafLog(void (*log)(const char*)) noexcept;
 
-  /** The JSON reader, from scfa_online since WP1 of the in-game launcher plan (src/online/Json.h). */
+  /**
+   * The JSON reader, from scfa_online since WP1 of the in-game launcher plan (src/online/Json.h).
+   */
   using online::JsonNode;
   using online::ParseJson;
 
-  /** One map in the vault, as a search finds it (its latest version). */
+  /**
+   * One map in the vault, as a search finds it (its latest version).
+   */
   struct VaultMap
   {
     std::string name;
@@ -35,18 +41,24 @@ namespace scfa::editor
     std::string thumbnail;
     std::string version;
     int players = 0;
-    /** Its size in height-field pixels (512 is 10 km). */
+    /**
+     * Its size in height-field pixels (512 is 10 km).
+     */
     int width = 0;
     int height = 0;
     int gamesPlayed = 0;
     bool ranked = false;
   };
 
-  /** The map sizes the FAF client filters by (MapVaultController): height-field pixels, 1 km to 80 km. */
+  /**
+   * The map sizes the FAF client filters by (MapVaultController): height-field pixels, 1 km to 80 km.
+   */
   inline constexpr int kVaultSizes[7] = {64, 128, 256, 512, 1024, 2048, 4096};
   inline constexpr const char* kVaultSizeNames[7] = {"1 km", "2 km", "5 km", "10 km", "20 km", "40 km", "80 km"};
 
-  /** What a search can be ordered by: the FAF client's sortable map properties (SearchablePropertyMappings). */
+  /**
+   * What a search can be ordered by: the FAF client's sortable map properties (SearchablePropertyMappings).
+   */
   struct VaultSortKey
   {
     const char* property;
@@ -75,16 +87,24 @@ namespace scfa::editor
   {
     std::string text;   // the name (anywhere in it)
     std::string author; // the author's login (anywhere in it)
-    /** Uploaded (the latest version's update time, as the client's filter): after `from`, before `to`, YYYY-MM-DD. */
+    /**
+     * Uploaded (the latest version's update time, as the client's filter): after `from`, before `to`, YYYY-MM-DD.
+     */
     std::string uploadedFrom;
     std::string uploadedTo;
-    /** Widths and heights by bit: bit k is kVaultSizes[k]. */
+    /**
+     * Widths and heights by bit: bit k is kVaultSizes[k].
+     */
     unsigned widths = 0;
     unsigned heights = 0;
-    /** Max players from and to (the client's range is 0 to 16: 0 below, 16 above mean any). */
+    /**
+     * Max players from and to (the client's range is 0 to 16: 0 below, 16 above mean any).
+     */
     int minPlayers = 0;
     int maxPlayers = 0;
-    /** The average review score from and to (0 to 5). */
+    /**
+     * The average review score from and to (0 to 5).
+     */
     float minScore = 0.0f;
     float maxScore = 5.0f;
     bool rankedOnly = false;
@@ -92,15 +112,23 @@ namespace scfa::editor
     bool descending = true;
     bool operator==(const VaultQuery& other) const = default;
   };
-  /** The query's filter, as the FAF client writes it (RSQL; "Display search query"). */
+  /**
+   * The query's filter, as the FAF client writes it (RSQL; "Display search query").
+   */
   std::string VaultQueryFilter(const VaultQuery& query);
-  /** The map API's link for a vault search, 30 maps a page. */
+  /**
+   * The map API's link for a vault search, 30 maps a page.
+   */
   std::string VaultSearchUrl(const VaultQuery& query, int page);
-  /** A query as one line of text and back (the saved queries, "Favorites"); unknown keys are skipped. */
+  /**
+   * A query as one line of text and back (the saved queries, "Favorites"); unknown keys are skipped.
+   */
   std::string VaultQueryText(const VaultQuery& query);
   bool VaultQueryFromText(const std::string& text, VaultQuery& out);
 
-  /** A map API answer (`data` maps, `included` versions and players) as maps; the error otherwise. */
+  /**
+   * A map API answer (`data` maps, `included` versions and players) as maps; the error otherwise.
+   */
   [[nodiscard]] std::expected<void, std::string>
   ParseVaultSearch(const std::string& json, std::vector<VaultMap>& maps, int& pages);
 
@@ -119,20 +147,30 @@ namespace scfa::editor
   class EdFafSession
   {
   public:
-    /** The sign-in's state (scfa_online's FafAuth, which holds the sign-in since WP1). */
+    /**
+     * The sign-in's state (scfa_online's FafAuth, which holds the sign-in since WP1).
+     */
     using State = online::FafAuth::State;
 
     EdFafSession();
     ~EdFafSession();
     void SetTokenFile(std::filesystem::path file);
-    /** Logs in with the kept refresh token, if there is one; else stays logged out. */
+    /**
+     * Logs in with the kept refresh token, if there is one; else stays logged out.
+     */
     void Resume();
-    /** Starts the device flow: FAF's page opens in the browser; the session waits until it is approved there. */
+    /**
+     * Starts the device flow: FAF's page opens in the browser; the session waits until it is approved there.
+     */
     void StartLogin();
     void Logout();
-    /** Stops waiting for the browser's approval. */
+    /**
+     * Stops waiting for the browser's approval.
+     */
     void CancelLogin();
-    /** The FAF name logged in with (from the API's /me), empty until known. */
+    /**
+     * The FAF name logged in with (from the API's /me), empty until known.
+     */
     [[nodiscard]] std::string UserName() const
     {
       return mAuth.UserName();
@@ -150,29 +188,39 @@ namespace scfa::editor
       std::string message;
     };
     [[nodiscard]] UploadState Upload() const;
-    /** Seconds left before the login code runs out, while waiting for approval. */
+    /**
+     * Seconds left before the login code runs out, while waiting for approval.
+     */
     [[nodiscard]] int SecondsLeft() const
     {
       return mAuth.SecondsLeft();
     }
     void Search(const VaultQuery& query, int page);
-    /** A finished search's maps (once each search). */
+    /**
+     * A finished search's maps (once each search).
+     */
     bool TakeResults(std::vector<VaultMap>& maps, int& pages);
     /**
      * A search kept by name, beside the vault page's (the start screen's "Your uploads", "Most played", its search
      * box): runs when asked while logged in, its first page kept to read until asked again.
      */
     void SearchNamed(const std::string& name, const VaultQuery& query);
-    /** The named search's maps once it finished (`error` says why there are none); false before. */
+    /**
+     * The named search's maps once it finished (`error` says why there are none); false before.
+     */
     bool NamedResults(const std::string& name, std::vector<VaultMap>& maps, std::string& error) const;
-    /** Whether it was asked (running or done). */
+    /**
+     * Whether it was asked (running or done).
+     */
     [[nodiscard]] bool NamedAsked(const std::string& name) const;
     /**
      * The bytes behind a link (a map's picture): from the FAF client's preview cache
      * (`%ProgramData%\FAForever\cache\ maps\large` or `small`, named after the link's last part, as its AssetService.
      */
     std::string Picture(const std::string& url);
-    /** Where the editor keeps the pictures it downloads. */
+    /**
+     * Where the editor keeps the pictures it downloads.
+     */
     void SetPictureCache(
       std::filesystem::path folder
     )
@@ -200,7 +248,9 @@ namespace scfa::editor
     {
       return mSearching.load();
     }
-    /** The sign-in's page should open in the browser now (once). */
+    /**
+     * The sign-in's page should open in the browser now (once).
+     */
     [[nodiscard]] bool TakeOpenPage() noexcept
     {
       return mAuth.TakeOpenPage();
@@ -208,7 +258,9 @@ namespace scfa::editor
 
   private:
     void Run(std::function<void()> job);
-    /** One page of a search (a new access token and again when the old one ran out); the error otherwise. */
+    /**
+     * One page of a search (a new access token and again when the old one ran out); the error otherwise.
+     */
     [[nodiscard]] std::expected<void, std::string>
     FetchMaps(const VaultQuery& query, int page, std::vector<VaultMap>& maps, int& pages);
     struct Named
@@ -220,7 +272,9 @@ namespace scfa::editor
     std::map<std::string, Named> mNamed;
     UploadState mUpload;
 
-    /** The sign-in: state, message, tokens. ~EdFafSession joins the vault threads that use it before it ends. */
+    /**
+     * The sign-in: state, message, tokens. ~EdFafSession joins the vault threads that use it before it ends.
+     */
     online::FafAuth mAuth;
     std::atomic<bool> mSearching{false};
     std::atomic<bool> mStop{false};

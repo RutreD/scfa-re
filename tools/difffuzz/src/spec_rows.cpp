@@ -134,11 +134,13 @@ namespace difffuzz
       }
     }
 
-    /// One input word: an integer edge case a third of the time (the sizes and
-    /// limits Lua table sizing and clamps live on), a float otherwise (the
-    /// spec file marks an argument float when the prototype says so, but the
-    /// Hex-Rays prototypes cannot be trusted for the register/stack split, so
-    /// every word draws both kinds).
+    /**
+     * One input word: an integer edge case a third of the time (the sizes and
+     * limits Lua table sizing and clamps live on), a float otherwise (the
+     * spec file marks an argument float when the prototype says so, but the
+     * Hex-Rays prototypes cannot be trusted for the register/stack split, so
+     * every word draws both kinds).
+     */
     [[nodiscard]] u32 GenSpecWord(
       Rng& rng
     )

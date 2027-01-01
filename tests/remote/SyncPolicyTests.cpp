@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-// The Lua Sync routing policy as a file (remote/SyncRouting.h, tools/sync-routing/policy_gen.py): the reader, the
+// The Lua Sync routing policy as a file (remote/SyncPolicy.h): the reader, the
 // committed policy of each validated FAF version against the compiled table, and the routes of voice cues and chat.
 
 #include <cstdio>
@@ -50,12 +50,12 @@ TEST(
   );
   ASSERT_TRUE(policy) << policy.error();
   EXPECT_EQ(policy->gameVersion, 3840);
-  ASSERT_EQ(policy->routes.size(), 3u);
-  EXPECT_EQ(policy->routes[0].first, "Ping"); // sorted
-  EXPECT_EQ(policy->routes[0].second, ESyncRoute::Observers);
-  EXPECT_EQ(policy->routes[1].first, "Score");
-  EXPECT_EQ(policy->routes[1].second, ESyncRoute::Score);
-  EXPECT_EQ(policy->routes[2].second, ESyncRoute::EntityOwner);
+  ASSERT_EQ(policy->rules.size(), 3u);
+  EXPECT_EQ(policy->rules[0].key, "Ping"); // sorted
+  EXPECT_EQ(policy->rules[0].route, ESyncRoute::Observers);
+  EXPECT_EQ(policy->rules[1].key, "Score");
+  EXPECT_EQ(policy->rules[1].route, ESyncRoute::Score);
+  EXPECT_EQ(policy->rules[2].route, ESyncRoute::EntityOwner);
 }
 
 TEST(
@@ -93,7 +93,9 @@ TEST(
   }
 }
 
-// The committed policy file is what the compiled table says: a change to one without the other fails here.
+/**
+ * The committed policy file is what the compiled table says: a change to one without the other fails here.
+ */
 TEST(
   SyncPolicy,
   CommittedPolicyIsTheCompiledTable
@@ -109,16 +111,18 @@ TEST(
     ASSERT_TRUE(policy) << path << ": " << policy.error();
     EXPECT_EQ(policy->gameVersion, version);
     const auto compiled = scfa::remote::CompiledSyncKeyRoutes();
-    ASSERT_EQ(policy->routes.size(), compiled.size()) << path;
+    ASSERT_EQ(policy->rules.size(), compiled.size()) << path;
     for (std::size_t index = 0; index < compiled.size(); ++index) {
-      EXPECT_EQ(policy->routes[index].first, compiled[index].key) << path;
-      EXPECT_EQ(policy->routes[index].second, compiled[index].route) << path << " " << policy->routes[index].first;
+      EXPECT_EQ(policy->rules[index].key, compiled[index].key) << path;
+      EXPECT_EQ(policy->rules[index].route, compiled[index].route) << path << " " << policy->rules[index].key;
     }
   }
 }
 
-// A voice cue the sim writes at focus -1 (a map's voice-over through `ScenarioFramework.Dialogue`) is written by every
-// lockstep client; an army's own cues come from its brain's thread, which runs under that army's view.
+/**
+ * A voice cue the sim writes at focus -1 (a map's voice-over through `ScenarioFramework.Dialogue`) is written by every
+ * lockstep client; an army's own cues come from its brain's thread, which runs under that army's view.
+ */
 TEST(
   SyncPolicy,
   VoiceReachesEveryPlayer
@@ -130,7 +134,9 @@ TEST(
   EXPECT_EQ(scfa::remote::RouteOfSyncKey("ChatMessages", known), ESyncRoute::Chat);
 }
 
-// `ChatReachesFocus` is 3840's `ChatUtils.IsLocalRecipient`, case by case (armies 0-based here).
+/**
+ * `ChatReachesFocus` is 3840's `ChatUtils.IsLocalRecipient`, case by case (armies 0-based here).
+ */
 TEST(
   SyncPolicy,
   ChatReachesWhomIsLocalRecipientLetsThrough
@@ -155,8 +161,10 @@ TEST(
   EXPECT_FALSE(ChatReachesFocus(0, 0, EChatTo::Other, -1, true));
 }
 
-// A string `to` as `IsLocalRecipient` reads it: 3841's Notify lines (`'notify'`) reach the sender and its allies, as
-// `'allies'` does; anything else no player.
+/**
+ * A string `to` as `IsLocalRecipient` reads it: 3841's Notify lines (`'notify'`) reach the sender and its allies, as
+ * `'allies'` does; anything else no player.
+ */
 TEST(
   SyncPolicy,
   ChatNotifyLinesReachTheSenderAndAllies
@@ -177,7 +185,9 @@ TEST(
   EXPECT_TRUE(ChatReachesFocus(-1, 2, ChatToOfText("notify"), -1, false));
 }
 
-// A policy file in use answers every lookup; the compiled table stays as it is.
+/**
+ * A policy file in use answers every lookup; the compiled table stays as it is.
+ */
 TEST(
   SyncPolicy,
   LoadedPolicyAnswersLookups

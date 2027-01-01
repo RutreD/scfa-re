@@ -9,9 +9,12 @@
 #include <cstddef>
 #include <string>
 #include <system_error>
+#include <utility>
+#include <vector>
 
 #include "scfa/core/utils/Logging.h"
 #include "lua/LuaObject.h"
+#include "lua/LuaTableIterator.h"
 #include "moho/lua/SCR_String.h"
 #include "moho/misc/LaunchInfoBase.h"
 #include "moho/sim/WldSessionInfo.h"
@@ -21,10 +24,15 @@
 
 namespace moho
 {
-  // Flow-field pathing and instant assist are never on before a session says so (no game had them by default).
+  /**
+   * Flow-field pathing and the lobby's options are never on before a session says so (no game had them by default).
+   */
   std::uint32_t gScfaSessionSimFixes =
     ~((1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing)) |
-      (1u << static_cast<std::uint32_t>(EScfaSimFix::InstantAssist)));
+      (1u << static_cast<std::uint32_t>(EScfaSimFix::InstantAssist)) |
+      (1u << static_cast<std::uint32_t>(EScfaSimFix::ResourceBonus)) |
+      (1u << static_cast<std::uint32_t>(EScfaSimFix::BuildFromReach)) |
+      (1u << static_cast<std::uint32_t>(EScfaSimFix::BalanceFixes)));
 
   namespace
   {
@@ -43,8 +51,10 @@ namespace moho
       &sim_FafGameVersion
     );
 
-    // One switch per fix: -1 follows the game version, 0 forces the 3835 behaviour, 1 forces the
-    // fix. Read when a session begins, so a change takes effect with the next game.
+    /**
+     * One switch per fix: -1 follows the game version, 0 forces the 3835 behaviour, 1 forces the
+     * fix. Read when a session begins, so a change takes effect with the next game.
+     */
     int sim_FixAimLeadOncePerTick = -1;
     int sim_FixTargetPointCollisionCentre = -1;
     int sim_FixProjectileImpactBelowZero = -1;
@@ -57,6 +67,11 @@ namespace moho
     int sim_FixInstantAssist = -1;
     int sim_FixPerWeaponBusy = -1;
     int sim_FixSiloLoadsWhilePaused = -1;
+    int sim_FixResourceBonus = -1;
+    int sim_FixBuildFromReach = -1;
+    int sim_FixUnitRules = -1;
+    int sim_FixOrderChecks = -1;
+    int sim_FixBalance = -1;
 
     /**
      * Added in our engine implementation (experimental flow-field pathing): the player's choice for the next game
@@ -104,7 +119,8 @@ namespace moho
       "path_FlowField",
       "Experimental flow-field pathing for the next game you host, join or start (0 off, 1 on). Every player of a "
       "game must have the same value: the lobby will not start a game otherwise.",
-      &path_FlowField
+      &path_FlowField,
+      "path_FlowField counts from the next lobby or skirmish you open; a game that runs keeps its pathing."
     );
     TConVar<int> gTConVar_sim_FixFlowFieldPathing(
       "sim_FixFlowFieldPathing",
@@ -132,6 +148,13 @@ namespace moho
       "with another value than it was recorded with desyncs.",
       &sim_FixInstantAssist
     );
+    TConVar<int> gTConVar_sim_FixBuildFromReach(
+      "sim_FixBuildFromReach",
+      "Building from the edge of the build range for the next session, for tests (-1 as the game's launch says, 0 off, "
+      "1 on): an engineer builds from as far away as it can reach, where it reaches as many of its queued buildings "
+      "as it can. A replay played with another value than it was recorded with desyncs.",
+      &sim_FixBuildFromReach
+    );
     TConVar<int> gTConVar_sim_FixPerWeaponBusy(
       "sim_FixPerWeaponBusy",
       "FA-Binary-Patches #179: a weapon fires unless its own fire lock (UnitWeapon:SetWeaponBusy) is set, instead of "
@@ -145,6 +168,35 @@ namespace moho
       "records its sim fixes, 0 off, 1 on). Every player of a game must use the same value.",
       &sim_FixSiloLoadsWhilePaused
     );
+    TConVar<int> gTConVar_sim_FixResourceBonus(
+      "sim_FixResourceBonus",
+      "Player handicap for the next session, for tests (-1 as the game's launch says, 0 off, 1 on): the income bonuses "
+      "the launch names apply. A replay played with another value than it was recorded with desyncs.",
+      &sim_FixResourceBonus
+    );
+
+    TConVar<int> gTConVar_sim_FixUnitRules(
+      "sim_FixUnitRules",
+      "Engine fixes to unit orders and scripts: refunds paid once, build restrictions on upgrades, no joining an "
+      "enemy's "
+      "construction and others (-1 on in every game that records its sim fixes, 0 off, 1 on). Every player of a game "
+      "must use the same value.",
+      &sim_FixUnitRules
+    );
+    TConVar<int> gTConVar_sim_FixOrderChecks(
+      "sim_FixOrderChecks",
+      "Checks the places of orders and the units of interface messages (-1 on in every game that records its sim "
+      "fixes, "
+      "0 off, 1 on). Every player of a game must use the same value.",
+      &sim_FixOrderChecks
+    );
+    TConVar<int> gTConVar_sim_FixBalance(
+      "sim_FixBalance",
+      "Engine fixes that change the balance: a slowed unit's multiplier counts once, a shot flies on when its target "
+      "is "
+      "gone, and others (-1 off, 0 off, 1 on). Every player of a game must use the same value.",
+      &sim_FixBalance
+    );
 
     struct SScfaSimFixInfo
     {
@@ -154,16 +206,18 @@ namespace moho
       const int* mSwitch;      ///< -1 / 0 / 1
     };
 
-    // Game versions from the FAForever/fa changelogs: 3836 (2026-05-16) shipped #143, #145 and
-    // #157; 3840 (2026-10-20) shipped every engine patch merged since, #154, #169 and #175 among
-    // them. 3837..3839 changed only Lua. 3841 (2026-11-13) shipped #180, the one engine patch
-    // merged after 3840's exe. Without it, 3841 replays 28115815 and 28115876 give the checksum of
-    // the one client that desynced live (beat 2400, beat 6050); with it, the other eleven
-    // players' checksum. A patch no release carries yet
-    // gets kFafGameVersionUnreleased; when a release ships it, put that game version here and
-    // raise SCFA_FAF_GAME_VERSION_LATEST (FafGameVersionNumber.h). A fix of our own that new games
-    // should play with before any release gets kFafGameVersionRecordedGames: every game that records
-    // its fixes has it, and replays play it back from that record.
+    /**
+     * Game versions from the FAForever/fa changelogs: 3836 (2026-05-16) shipped #143, #145 and
+     * #157; 3840 (2026-10-20) shipped every engine patch merged since, #154, #169 and #175 among
+     * them. 3837..3839 changed only Lua. 3841 (2026-11-13) shipped #180, the one engine patch
+     * merged after 3840's exe. Without it, 3841 replays 28115815 and 28115876 give the checksum of
+     * the one client that desynced live (beat 2400, beat 6050); with it, the other eleven
+     * players' checksum. A patch no release carries yet
+     * gets kFafGameVersionUnreleased; when a release ships it, put that game version here and
+     * raise SCFA_FAF_GAME_VERSION_LATEST (FafGameVersionNumber.h). A fix of our own that new games
+     * should play with before any release gets kFafGameVersionRecordedGames: every game that records
+     * its fixes has it, and replays play it back from that record.
+     */
     const std::array<SScfaSimFixInfo, static_cast<std::size_t>(EScfaSimFix::Count)> kScfaSimFixes{{
       {"sim_FixAimLeadOncePerTick", "AimLeadOncePerTick", 3836, &sim_FixAimLeadOncePerTick},
       {"sim_FixTargetPointCollisionCentre", "TargetPointCollisionCentre", 3836, &sim_FixTargetPointCollisionCentre},
@@ -182,18 +236,30 @@ namespace moho
        "SiloLoadsWhilePaused",
        kFafGameVersionRecordedGames,
        &sim_FixSiloLoadsWhilePaused},
+      // On by the launch's lobby option, below, never by a game version.
+      {"sim_FixResourceBonus", "ResourceBonus", kFafGameVersionUnreleased, &sim_FixResourceBonus},
+      {"sim_FixBuildFromReach", "BuildFromReach", kFafGameVersionUnreleased, &sim_FixBuildFromReach},
+      {"sim_FixUnitRules", "UnitRuleFixes", kFafGameVersionRecordedGames, &sim_FixUnitRules},
+      {"sim_FixOrderChecks", "OrderChecks", kFafGameVersionRecordedGames, &sim_FixOrderChecks},
+      {"sim_FixBalance", "BalanceFixes", kFafGameVersionUnreleased, &sim_FixBalance},
     }};
 
-    /// What a game's fixes follow when its launch doesn't name them.
+    /**
+     * What a game's fixes follow when its launch doesn't name them.
+     */
     struct SSimFixInputs
     {
       int gameVersion = 0;
       bool flowField = false;
       bool instantAssist = false;
+      bool resourceBonus = false;
+      bool buildFromReach = false;
       bool recorded = false; ///< the launch records its fixes (`kFafGameVersionRecordedGames` fixes are on)
     };
 
-    /// `fixes` with the `sim_Fix*` switches applied; `forced` lists the switches that are set.
+    /**
+     * `fixes` with the `sim_Fix*` switches applied; `forced` lists the switches that are set.
+     */
     std::uint32_t ApplySimFixSwitches(
       std::uint32_t fixes,
       std::string& forced
@@ -215,7 +281,9 @@ namespace moho
       return fixes;
     }
 
-    /// The fixes `inputs` turn on, before the switches.
+    /**
+     * The fixes `inputs` turn on, before the switches.
+     */
     std::uint32_t SimFixesFor(
       const SSimFixInputs& inputs
     )
@@ -231,6 +299,12 @@ namespace moho
         if (index == static_cast<std::size_t>(EScfaSimFix::InstantAssist)) {
           active = inputs.instantAssist;
         }
+        if (index == static_cast<std::size_t>(EScfaSimFix::ResourceBonus)) {
+          active = inputs.resourceBonus;
+        }
+        if (index == static_cast<std::size_t>(EScfaSimFix::BuildFromReach)) {
+          active = inputs.buildFromReach;
+        }
         if (active) {
           fixes |= 1u << index;
         }
@@ -238,7 +312,9 @@ namespace moho
       return fixes;
     }
 
-    /// A lobby option's value that means on: true, or the text "On" / "true" (any case).
+    /**
+     * A lobby option's value that means on: true, or the text "On" / "true" (any case).
+     */
     bool OptionValueOn(
       const LuaPlus::LuaObject& value
     )
@@ -258,8 +334,9 @@ namespace moho
       return text == "on" || text == "true";
     }
 
+    std::vector<SScfaResourceBonus> sSessionResourceBonuses; ///< of the current session, from its launch
+
     int sSessionGameVersion = kFafGameVersionLatest;
-    int sReplayGameVersion = 0;
   } // namespace
 
   bool SCFA_FlowFieldTestSwitches() noexcept
@@ -272,25 +349,18 @@ namespace moho
     return sSessionGameVersion;
   }
 
-  void SCFA_SetReplayGameVersion(
-    const int gameVersion
-  ) noexcept
+  SScfaSessionState SCFA_SaveSessionState()
   {
-    sReplayGameVersion = gameVersion;
-  }
-
-  SScfaSessionState SCFA_SaveSessionState() noexcept
-  {
-    return {sSessionGameVersion, sReplayGameVersion, gScfaSessionSimFixes};
+    return {sSessionGameVersion, gScfaSessionSimFixes, sSessionResourceBonuses};
   }
 
   void SCFA_RestoreSessionState(
     const SScfaSessionState& state
-  ) noexcept
+  )
   {
     sSessionGameVersion = state.sessionGameVersion;
-    sReplayGameVersion = state.replayGameVersion;
     gScfaSessionSimFixes = state.simFixes;
+    sSessionResourceBonuses = state.resourceBonuses;
   }
 
   int SCFA_ParseLuaVersionFile(
@@ -351,7 +421,9 @@ namespace moho
 
   namespace
   {
-    /// `Options[key]` of a serialized `ScenarioInfo` in a Lua state of its own; nil when there is none.
+    /**
+     * `Options[key]` of a serialized `ScenarioInfo` in a Lua state of its own; nil when there is none.
+     */
     template <typename Check>
     bool LaunchOptionMatches(
       const std::string_view scenarioInfoText,
@@ -381,6 +453,53 @@ namespace moho
       }
     }
   } // namespace
+
+  namespace
+  {
+    /**
+     * The income bonuses a launch names; an entry that isn't a player name with at least 1 percent is left out.
+     */
+    std::vector<SScfaResourceBonus> LaunchResourceBonuses(
+      const std::string_view scenarioInfoText
+    )
+    {
+      std::vector<SScfaResourceBonus> bonuses;
+      (void)LaunchOptionMatches(
+        scenarioInfoText, kScfaResourceBonusOption, [&bonuses](const LuaPlus::LuaObject& value) {
+        if (!value.IsTable()) {
+          return false;
+        }
+        LuaPlus::LuaObject table = value;
+        for (LuaPlus::LuaTableIterator it(&table, 1); !it.m_isDone; it.Next()) {
+          const LuaPlus::LuaObject player = it.GetKey();
+          const LuaPlus::LuaObject percent = it.GetValue();
+          // Written so that a value that isn't a number at all (NaN) is left out too.
+          if (!player.IsString() || !percent.IsNumber() || !(percent.GetNumber() >= 1.0)) {
+            continue;
+          }
+          const double wanted = percent.GetNumber();
+          bonuses.push_back(
+            {player.GetString(), wanted >= kScfaResourceBonusMax ? kScfaResourceBonusMax : static_cast<int>(wanted)}
+          );
+        }
+        return true;
+      }
+      );
+      return bonuses;
+    }
+  } // namespace
+
+  int SCFA_SessionResourceBonus(
+    const std::string_view playerName
+  ) noexcept
+  {
+    for (const SScfaResourceBonus& bonus : sSessionResourceBonuses) {
+      if (bonus.player == playerName) {
+        return bonus.percent;
+      }
+    }
+    return 0;
+  }
 
   bool SCFA_LaunchHasFlowField(
     const std::string_view scenarioInfoText
@@ -452,13 +571,17 @@ namespace moho
 
   namespace
   {
-    /// The game version a new game this client starts runs as (`SCFA_BeginSession` for a session that isn't a replay).
+    /**
+     * The game version a new game this client starts runs as (`SCFA_BeginSession` for a session that isn't a replay).
+     */
     int NewGameVersion()
     {
       return sim_FafGameVersion != 0 ? sim_FafGameVersion : SCFA_GetGameDataVersion();
     }
 
-    /// `Options[kScfaSimFixesOption]` of a serialized `ScenarioInfo`, when it is a text.
+    /**
+     * `Options[kScfaSimFixesOption]` of a serialized `ScenarioInfo`, when it is a text.
+     */
     bool LaunchSimFixesText(
       const std::string_view scenarioInfoText,
       std::string& text
@@ -474,6 +597,23 @@ namespace moho
     }
   } // namespace
 
+  std::string SCFA_MissingSimFixes(
+    const std::string_view scenarioInfoText
+  )
+  {
+    constexpr std::uint32_t kFlowField = 1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing);
+    std::string missing;
+    std::string recorded;
+    const bool flowField = LaunchSimFixesText(scenarioInfoText, recorded)
+      ? (SCFA_ParseSimFixNames(recorded, missing) & kFlowField) != 0u
+      : SCFA_LaunchHasFlowField(scenarioInfoText);
+    if (flowField && !SCFA_FlowFieldBuilt()) {
+      missing += missing.empty() ? "" : ",";
+      missing += SCFA_SimFixNames(kFlowField);
+    }
+    return missing;
+  }
+
   std::uint32_t SCFA_NewGameSimFixes(
     const LuaPlus::LuaObject& options
   )
@@ -485,19 +625,22 @@ namespace moho
       const LuaPlus::LuaObject flowField = options[kScfaFlowFieldOption];
       inputs.flowField = flowField.IsBoolean() && flowField.GetBoolean();
       inputs.instantAssist = OptionValueOn(options[kScfaInstantAssistOption]);
+      inputs.resourceBonus = OptionValueOn(options[kScfaHandicapOption]);
+      inputs.buildFromReach = OptionValueOn(options[kScfaBuildFromReachOption]);
     }
     std::string forced;
     return ApplySimFixSwitches(SimFixesFor(inputs), forced);
   }
 
   void SCFA_RecordSimFixes(
-    LuaPlus::LuaObject& options
+    LuaPlus::LuaObject& options,
+    const std::uint32_t withheld
   )
   {
     if (!options.IsTable()) {
       return;
     }
-    const std::string names = SCFA_SimFixNames(SCFA_NewGameSimFixes(options));
+    const std::string names = SCFA_SimFixNames(SCFA_NewGameSimFixes(options) & ~withheld);
     options.SetString(kScfaSimFixesOption, names.c_str());
   }
 
@@ -513,17 +656,17 @@ namespace moho
   }
 
   void SCFA_BeginSession(
-    const bool isReplay,
-    const std::string_view scenarioInfoText
+    const SWldSessionInfo& sessionInfo
   )
   {
+    const std::string_view scenarioInfoText = SCFA_SessionScenarioText(sessionInfo);
     int gameVersion = 0;
     const char* source = "replay";
     if (sim_FafGameVersion != 0) {
       gameVersion = sim_FafGameVersion;
       source = "sim_FafGameVersion";
-    } else if (isReplay && sReplayGameVersion != 0) {
-      gameVersion = sReplayGameVersion;
+    } else if (sessionInfo.mIsReplay && sessionInfo.mReplayGameVersion) {
+      gameVersion = *sessionInfo.mReplayGameVersion;
     } else {
       gameVersion = SCFA_GetGameDataVersion();
       source = "game data";
@@ -548,22 +691,28 @@ namespace moho
     if (recorded) {
       std::string unknown;
       fixes = SCFA_ParseSimFixNames(recordedText, unknown);
-      if (!unknown.empty()) {
-        scfa::Warnf("This game plays with sim fixes this build doesn't have (%s): it will desync.", unknown.c_str());
-      }
     } else {
       SSimFixInputs inputs{};
       inputs.gameVersion = gameVersion;
       inputs.flowField = SCFA_LaunchHasFlowField(scenarioInfoText);
       inputs.instantAssist = SCFA_LaunchOptionOn(scenarioInfoText, kScfaInstantAssistOption);
+      inputs.resourceBonus = SCFA_LaunchOptionOn(scenarioInfoText, kScfaHandicapOption);
+      inputs.buildFromReach = SCFA_LaunchOptionOn(scenarioInfoText, kScfaBuildFromReachOption);
       fixes = SimFixesFor(inputs);
     }
-    if ((fixes & (1u << static_cast<std::uint32_t>(EScfaSimFix::FlowFieldPathing))) != 0u && !SCFA_FlowFieldBuilt()) {
-      scfa::Warnf("This game plays with flow-field pathing, which this build doesn't have: it will desync.");
+    if (const std::string missing = SCFA_MissingSimFixes(scenarioInfoText); !missing.empty()) {
+      scfa::Warnf("This game plays with sim fixes this build doesn't have (%s): it will desync.", missing.c_str());
     }
     std::string forced;
     fixes = ApplySimFixSwitches(fixes, forced);
     gScfaSessionSimFixes = fixes;
+    sSessionResourceBonuses.clear();
+    if (SCFA_IsSimFixActive(EScfaSimFix::ResourceBonus)) {
+      sSessionResourceBonuses = LaunchResourceBonuses(scenarioInfoText);
+      for (const SScfaResourceBonus& bonus : sSessionResourceBonuses) {
+        scfa::Logf("Player handicap: %s has +%d%% income", bonus.player.c_str(), bonus.percent);
+      }
+    }
     // Added in our engine implementation (flow-field pathing): the crowd rules' records
     // belong to one game.
     NAV_ResetSession();

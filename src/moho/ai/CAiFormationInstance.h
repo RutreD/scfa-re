@@ -42,16 +42,26 @@ namespace moho
   class Unit;
 
 #if SCFA_ARCH_64BIT
-  /// Added in our engine implementation (sim_FormationIndex): formations of 16 or more units answer
-  /// membership from indexes.
+  /**
+   * Added in our engine implementation (sim_FormationIndex): formations of sim_FormationIndexMin or more units answer
+   * membership from indexes.
+   */
   extern bool sim_FormationIndex;
-  /// With sim_FormationIndex: every indexed answer is also walked and compared (FORMATIONINDEX mismatch lines).
+  /**
+   * With sim_FormationIndex: every indexed answer is also walked and compared (FORMATIONINDEX mismatch lines).
+   */
   extern bool sim_FormationIndexCheck;
+  /**
+   * With sim_FormationIndex: smaller formations walk their maps.
+   */
+  extern int sim_FormationIndexMin;
 #endif
 
-  /// `moho::EntId` is the 32-bit entity id `Entity.h` defines; restated here so
-  /// the map keys below do not drag the whole entity header into every
-  /// formation consumer.
+  /**
+   * `moho::EntId` is the 32-bit entity id `Entity.h` defines; restated here so
+   * the map keys below do not drag the whole entity header into every
+   * formation consumer.
+   */
   using EntId = std::int32_t;
 
   /**
@@ -84,31 +94,47 @@ namespace moho
      */
     void MemberSerialize(scfa::WriteArchive* archive) const;
 
-    /// The unit this slot belongs to.
+    /**
+     * The unit this slot belongs to.
+     */
     WeakPtr<IUnit> mUnit;
-    /// Assignment rank handed out by `RunScript`; `SOffsetInfo::GetLeader`
-    /// picks the live unit with the highest one.
+    /**
+     * Assignment rank handed out by `RunScript`; `SOffsetInfo::GetLeader`
+     * picks the live unit with the highest one.
+     */
     std::int32_t mLeaderPriority;
-    /// Slot offset from the formation centre (`RunScript` phase 7), already
-    /// scaled and rotated by `ComputeRunScriptOffset`.
+    /**
+     * Slot offset from the formation centre (`RunScript` phase 7), already
+     * scaled and rotated by `ComputeRunScriptOffset`.
+     */
     SCoordsVec2 mOffset;
-    /// Smoothed world-space position the unit is steering for (`Update`); zero
-    /// until the first update, which is why `GetTargetPosition` falls back to
-    /// the unit's own position.
+    /**
+     * Smoothed world-space position the unit is steering for (`Update`); zero
+     * until the first update, which is why `GetTargetPosition` falls back to
+     * the unit's own position.
+     */
     moho::math::Vector3f mTargetPos;
-    /// Smoothed heading correction (radians) applied to the slot offset when
-    /// the leader is off its own slot; +inf until first computed.
+    /**
+     * Smoothed heading correction (radians) applied to the slot offset when
+     * the leader is off its own slot; +inf until first computed.
+     */
     float mHeadingAngle;
-    /// Distance from the unit to `mTargetPos` this tick; `CalcFormationSpeed`
-    /// compares it against `SOffsetInfo::mAvgDistToTarget` to speed
-    /// stragglers up and slow the leaders down.
+    /**
+     * Distance from the unit to `mTargetPos` this tick; `CalcFormationSpeed`
+     * compares it against `SOffsetInfo::mAvgDistToTarget` to speed
+     * stragglers up and slow the leaders down.
+     */
     float mDistToTarget;
-    /// Distance from this unit's slot position to the leader's;
-    /// `GetDistFromLeader` hands it to `Unit::UpdateInfoCache` as the unit's
-    /// formation ordering metric.
+    /**
+     * Distance from this unit's slot position to the leader's;
+     * `GetDistFromLeader` hands it to `Unit::UpdateInfoCache` as the unit's
+     * formation ordering metric.
+     */
     float mDistFromLeader;
-    /// The formation script's weight for the slot (`SFormationScriptSlot::
-    /// mWeight`); `GetPriority` turns it into the unit's integer priority.
+    /**
+     * The formation script's weight for the slot (`SFormationScriptSlot::
+     * mWeight`); `GetPriority` turns it into the unit's integer priority.
+     */
     float mWeight;
   };
 
@@ -155,33 +181,53 @@ namespace moho
      */
     [[nodiscard]] Unit* GetLeader();
 
-    /// The placed units of this group, keyed by entity id.
+    /**
+     * The placed units of this group, keyed by entity id.
+     */
     fa::map<EntId, SUnitOffsetInfo> mUnitOffsets;
-    /// Zeroed by the constructor and copied by the special members.
+    /**
+     * Zeroed by the constructor and copied by the special members.
+     */
     moho::math::Vector3f mPos;
-    /// Mean of the script's slot offsets (`RunScript` phase 5).
+    /**
+     * Mean of the script's slot offsets (`RunScript` phase 5).
+     */
     SCoordsVec2 mSlotCenter;
-    /// Mean unit position when the script ran; the centre of the overlap box.
+    /**
+     * Mean unit position when the script ran; the centre of the overlap box.
+     */
     SCoordsVec2 mCenter;
-    /// Added to every slot offset while `mUseDynamicOffset` is set
-    /// (`GetFormationPosition`, `GetOffsetPosition`).
+    /**
+     * Added to every slot offset while `mUseDynamicOffset` is set
+     * (`GetFormationPosition`, `GetOffsetPosition`).
+     */
     SCoordsVec2 mDynamicOffset;
-    /// Half-size of the overlap box: `max(2, slot span)` from `RunScript`,
-    /// raised to at least 10 when overlapping groups are merged.
+    /**
+     * Half-size of the overlap box: `max(2, slot span)` from `RunScript`,
+     * raised to at least 10 when overlapping groups are merged.
+     */
     SCoordsVec2 mExtent;
     bool mUseDynamicOffset;
-    /// Set by `CAiFormationInstance::Update` once every unit is close enough
-    /// to its slot; `IsInFormation` reports it to the units.
+    /**
+     * Set by `CAiFormationInstance::Update` once every unit is close enough
+     * to its slot; `IsInFormation` reports it to the units.
+     */
     bool mInFormation;
-    /// Formation speed: the slowest unit's max speed times 0.85, reduced
-    /// further when overlapping groups are merged. `CalcFormationSpeed`
-    /// returns it.
+    /**
+     * Formation speed: the slowest unit's max speed times 0.85, reduced
+     * further when overlapping groups are merged. `CalcFormationSpeed`
+     * returns it.
+     */
     float mSpeed;
-    /// Midpoint of the smallest and largest `SUnitOffsetInfo::mDistToTarget`
-    /// this tick; the reference `CalcFormationSpeed` scales each unit's speed
-    /// against.
+    /**
+     * Midpoint of the smallest and largest `SUnitOffsetInfo::mDistToTarget`
+     * this tick; the reference `CalcFormationSpeed` scales each unit's speed
+     * against.
+     */
     float mAvgDistToTarget;
-    /// Cached leader, resolved lazily by `GetLeader`.
+    /**
+     * Cached leader, resolved lazily by `GetLeader`.
+     */
     WeakPtr<IUnit> mLeader;
   };
 
@@ -211,14 +257,16 @@ namespace moho
    */
   struct SAssignedLocInfo
   {
-    /// Element-type reflection cache. It is filled once, at static
-    /// initialization, by `preregister_SAssignedLocInfoTypeInfo`
-    /// (`.CRT$XCL`-phase) rather than lazily by
-    /// `RFastVectorType<SAssignedLocInfo>::SerLoad`: that consumer calls
-    /// `scfa::LookupRType`, which throws if the type was not already
-    /// preregistered, so the real binary always publishes this descriptor
-    /// before any `SerLoad`/`SerSave` call can run. Static storage, so it does
-    /// not affect the 0x10 layout below.
+    /**
+     * Element-type reflection cache. It is filled once, at static
+     * initialization, by `preregister_SAssignedLocInfoTypeInfo`
+     * (`.CRT$XCL`-phase) rather than lazily by
+     * `RFastVectorType<SAssignedLocInfo>::SerLoad`: that consumer calls
+     * `scfa::LookupRType`, which throws if the type was not already
+     * preregistered, so the real binary always publishes this descriptor
+     * before any `SerLoad`/`SerSave` call can run. Static storage, so it does
+     * not affect the 0x10 layout below.
+     */
     inline static scfa::RType* sType = nullptr;
 
     SCoordsVec2 mPos;
@@ -243,7 +291,9 @@ namespace moho
     static void MemberSerialize(const SAssignedLocInfo* slot, scfa::WriteArchive* archive);
   };
 
-  /** `RIndexed`-owning `SerLoad` callback body for `scfa::fastvector<SOffsetInfo>` reflection. */
+  /**
+   * `RIndexed`-owning `SerLoad` callback body for `scfa::fastvector<SOffsetInfo>` reflection.
+   */
   void LoadFastVectorSOffsetInfo(scfa::ReadArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
   /**
@@ -258,7 +308,9 @@ namespace moho
    */
   void SetFastVectorSOffsetInfoCount(void* vector, int count);
 
-  /** `RIndexed`-owning `SerLoad` callback body for `scfa::fastvector<SAssignedLocInfo>` reflection. */
+  /**
+   * `RIndexed`-owning `SerLoad` callback body for `scfa::fastvector<SAssignedLocInfo>` reflection.
+   */
   void LoadFastVectorSAssignedLocInfo(scfa::ReadArchive* archive, void* objectPtr, int version, scfa::RRef* ownerRef);
 
   /**
@@ -285,7 +337,9 @@ namespace moho
   class CFormationInstance : public IFormationInstance
   {
   public:
-    /// The serializer helper and the base registration both read it.
+    /**
+     * The serializer helper and the base registration both read it.
+     */
     inline static scfa::RType* sType = nullptr;
 
     /**
@@ -344,27 +398,35 @@ namespace moho
     std::int32_t mMaxSize;
     LuaPlus::LuaState* mState;
     RRuleGameRules* mGamerules;
-    /// Every unit in the formation.
-    /// The formation groups, one vector per layer (`GetLayer`: 0 ground, 1 air).
-    /// Slots `FindSlotFor` has handed out for the current plan.
+    /**
+     * Every unit in the formation.
+     * The formation groups, one vector per layer (`GetLayer`: 0 ground, 1 air).
+     * Slots `FindSlotFor` has handed out for the current plan.
+     */
     scfa::fastvector_n<SAssignedLocInfo, 16> mSlots;
-    /// `GetFormationPosition` results by entity id, valid until the centre
-    /// moves or the plan is rebuilt.
-    /// `GetOffsetPosition` results by entity id, same lifetime as
-    /// `mFormationPosCache`.
-    /// Rotation from the units' mean heading to the formation heading
-    /// (`UpdateFormation`); `RunScript` pre-rotates each unit's relative
-    /// position by it before matching slots.
+    /**
+     * `GetFormationPosition` results by entity id, valid until the centre
+     * moves or the plan is rebuilt.
+     * `GetOffsetPosition` results by entity id, same lifetime as
+     * `mFormationPosCache`.
+     * Rotation from the units' mean heading to the formation heading
+     * (`UpdateFormation`); `RunScript` pre-rotates each unit's relative
+     * position by it before matching slots.
+     */
     moho::math::Quaternionf mOrientationChange;
     fa::string mScriptName;
-    /// The formation centre (`GetCoords`/`SetCoords`).
+    /**
+     * The formation centre (`GetCoords`/`SetCoords`).
+     */
     SCoordsVec2 mCoords;
-    /// Multiplies every script offset (`ComputeRunScriptOffset`); `SetScale`.
+    /**
+     * Multiplies every script offset (`ComputeRunScriptOffset`); `SetScale`.
+     */
     float mScale;
 #if SCFA_ARCH_64BIT
     /**
      * Added in our engine implementation (sim_FormationIndex). For a formation of at least
-     * `kFormationIndexMinUnits` units: which group of each layer holds an entity id first (the group the walks
+     * `sim_FormationIndexMin` units: which group of each layer holds an entity id first (the group the walks
      * `Contains`, `GetOffsetInfo` and `RemoveUnit` stop at) and that group's slot for it, and where each unit
      * `mUnits` links sits in `mUnits`. Both are rebuilt on first use after the groups or the links change; a
      * smaller formation keeps the walks.
@@ -375,24 +437,41 @@ namespace moho
       SUnitOffsetInfo* mInfo[2]{};
     };
 
-    /// The member slot of `id` (both layers empty when no group holds it), or null when the index is not used
-    /// (switch off, small formation): the caller walks the groups.
+    /**
+     * The member slot of `id` (both layers empty when no group holds it), or null when the index is not used
+     * (switch off, small formation): the caller walks the groups.
+     */
     [[nodiscard]] const SMemberSlot* FindMemberSlot(EntId id) const;
-    /// `info`'s slot for `id`: the index's when `info` is the first group holding it, else `info`'s own map.
+    /**
+     * `info`'s slot for `id`: the index's when `info` is the first group holding it, else `info`'s own map.
+     */
     [[nodiscard]] SUnitOffsetInfo* FindUnitInfo(SOffsetInfo* info, EntId id) const;
-    /// Whether `mUnits` links `unit`: 1 yes, 0 no, -1 the index is not used (the caller scans `mUnits`).
+    /**
+     * Added in our engine implementation (sim_UnitTicksAhead): builds what the next lookups would, so that several
+     * threads can look up at once.
+     */
+    void BuildIndexes() const;
+    /**
+     * Whether `mUnits` links `unit`: 1 yes, 0 no, -1 the index is not used (the caller scans `mUnits`).
+     */
     [[nodiscard]] int FindLink(const IUnit* unit) const;
-    /// The groups changed: the member index is rebuilt on next use.
+    /**
+     * The groups changed: the member index is rebuilt on next use.
+     */
     void InvalidateMemberIndex() const noexcept
     {
       mMemberIndexState = 0u;
     }
-    /// `mUnits` changed: the link index is rebuilt on next use.
+    /**
+     * `mUnits` changed: the link index is rebuilt on next use.
+     */
     void InvalidateLinkIndex() const noexcept
     {
       mLinkIndexState = 0u;
     }
-    /// `id` left a group of `layer`: its member slot for that layer moves to the next group holding it, if any.
+    /**
+     * `id` left a group of `layer`: its member slot for that layer moves to the next group holding it, if any.
+     */
     void ForgetMember(EntId id, std::int32_t layer);
 
   private:
@@ -465,6 +544,12 @@ namespace moho
      * Base implementation: no leader, always null.
      */
     Unit* GetLeader(IUnit* unit, SOffsetInfo* info) override;
+
+    /**
+     * The group whose leader the units of `info`, a group of `layer`, follow: an air group that overlaps ground groups
+     * follows the first of them, any other group itself.
+     */
+    [[nodiscard]] SOffsetInfo& GetFollowedGroup(std::int32_t layer, SOffsetInfo& info);
 
     void AddUnit(IUnit* unit) override;
 
@@ -638,18 +723,24 @@ namespace moho
      */
     void Update() override;
 
-    /// Added in our engine implementation (`sim_ParallelFormations`): `Update` in its two parts. The plan refresh can
-    /// run Lua and stays on the sim thread; the groups part writes only this formation.
+    /**
+     * Added in our engine implementation (`sim_ParallelFormations`): `Update` in its two parts. The plan refresh can
+     * run Lua and stays on the sim thread; the groups part writes only this formation.
+     */
     void RefreshPlanForUpdate();
     void UpdateGroups(std::uint32_t* heldAtGoal, const moho::math::Vector3f* leaderGoals = nullptr);
 
-    /// Added in our engine implementation (`sim_ParallelFormations`): the goal `UpdateGroups` asks each steering
-    /// leader's navigator for, one entry per group in its walk order. Asking feeds the sim checksum, so the sim thread
-    /// asks, in formation order, and the update reads the answers.
+    /**
+     * Added in our engine implementation (`sim_ParallelFormations`): the goal `UpdateGroups` asks each steering
+     * leader's navigator for, one entry per group in its walk order. Asking feeds the sim checksum, so the sim thread
+     * asks, in formation order, and the update reads the answers.
+     */
     void CollectLeaderGoals(std::vector<moho::math::Vector3f>& goals);
 
-    /// Added in our engine implementation (`sim_ParallelFormations`): the at-goal events `UpdateGroups` counted
-    /// instead of broadcasting, broadcast now.
+    /**
+     * Added in our engine implementation (`sim_ParallelFormations`): the at-goal events `UpdateGroups` counted
+     * instead of broadcasting, broadcast now.
+     */
     void BroadcastHeldAtGoal(std::uint32_t count);
 
     /**
@@ -668,7 +759,6 @@ namespace moho
      * reused, instead of the general allocator.
      */
     [[nodiscard]] static void* operator new(std::size_t size);
-    [[nodiscard]] static void* operator new(std::size_t size, const std::nothrow_t&) noexcept;
     [[nodiscard]] static void* operator new(
       std::size_t,
       void* const place
@@ -677,7 +767,6 @@ namespace moho
       return place;
     }
     static void operator delete(void* block, std::size_t size) noexcept;
-    static void operator delete(void* block, const std::nothrow_t&) noexcept;
     static void operator delete(
       void*,
       void*

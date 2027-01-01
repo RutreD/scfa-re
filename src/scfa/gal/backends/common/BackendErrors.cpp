@@ -38,6 +38,9 @@ namespace scfa::gal::backend
       static_cast<unsigned long>(result),
       ::scfa::D3DErrorToString(static_cast<long>(result))
     );
+    if (result == E_OUTOFMEMORY) {
+      throw OutOfMemory(fa::string(file != nullptr ? file : ""), line, fa::string(message));
+    }
     ThrowError(file, line, message);
   }
 

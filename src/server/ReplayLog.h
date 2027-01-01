@@ -24,14 +24,19 @@ namespace scfa::server
   class CReplayLog
   {
   public:
-    /** On the writer's thread (the sim's): `size` bytes written at `nowUs`. */
+    /**
+     * On the writer's thread (the sim's): `size` bytes written at `nowUs`.
+     */
     void Append(const char* data, std::size_t size, std::uint64_t nowUs);
-    /** No more bytes will come (the replay file closed). */
+    /**
+     * No more bytes will come (the replay file closed).
+     */
     void Finish() noexcept;
 
     /**
      * From any thread: the bytes from `offset` written at or before `untilUs`, at most `maxBytes`, appended to `out`.
-     * Returns how many; 0 when none are that old yet (or `offset` is past them).
+     * Returns how many; 0 when none are that old yet (or `offset` is past them). Once the log is finished all of them
+     * are old enough: the game is over, and a delay has nothing left to keep from anyone.
      */
     std::size_t
     Read(std::size_t offset, std::uint64_t untilUs, std::size_t maxBytes, std::vector<std::uint8_t>& out) const;
@@ -41,13 +46,17 @@ namespace scfa::server
   private:
     mutable std::mutex mLock;
     std::vector<std::uint8_t> mBytes;
-    // Each write's end offset and time, in order: times only grow, so the bytes old enough end at one of these.
+    /**
+     * Each write's end offset and time, in order: times only grow, so the bytes old enough end at one of these.
+     */
     std::vector<std::pair<std::size_t, std::uint64_t>> mMarks;
     bool mFinished = false;
   };
 
-  /** A replay stream that writes to `inner` (the replay file) and to `log`. Write and flush only, as `CDecoder` uses
-   * it. */
+  /**
+   * A replay stream that writes to `inner` (the replay file) and to `log`. Write and flush only, as `CDecoder` uses
+   * it.
+   */
   class CReplayTee final : public scfa::Stream
   {
   public:

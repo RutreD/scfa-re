@@ -16,6 +16,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"sort"
@@ -54,7 +55,29 @@ type PlayerGame struct {
 	code   string         // the join code a claim must carry, when the host set one
 	seats  []string       // the free seats' join lines the host offered, not claimed yet
 	claims map[int]string // FAF id -> the join line it claimed
+
+	// Issue #802: where the host's server and the players who claimed a seat can be reached from outside, handed only
+	// to each other, so both sides can send at once and open their routers. Never listed.
+	punch  []string         // the server's outside addresses
+	lan    []string         // its address in its own network, for a player behind the same router
+	from   string           // the address the host's listing came from
+	peers  map[int]seatPeer // FAF id -> where that player's game is
+	listed string           // the listing as last published, without its time
 }
+
+// seatPeer is where a player who claimed a seat waits for the host's server, as their game last said.
+type seatPeer struct {
+	at    []string
+	seen  time.Time
+	named map[string]bool // every address this player gave for the game, maxNamed at most
+}
+
+// A joining game repeats its claim every 2 s until it is connected; one that went quiet is no longer handed out.
+const peerFresh = 10 * time.Second
+
+// The host's server sends datagrams to the addresses a player names, and the player may name somebody else's. A player
+// who joins again has new ones, two to four each time.
+const maxNamed = 32
 
 type registrations struct {
 	mu    sync.Mutex
@@ -331,6 +354,9 @@ type gameBody struct {
 	// anyone signed in may claim).
 	Seats []string `json:"seats"`
 	Code  string   `json:"code"`
+	// Punch: the server's addresses as STUN servers see them; Lan: its address in the host's own network.
+	Punch []string `json:"punch"`
+	Lan   []string `json:"lan"`
 }
 
 func (s *server) listGame(w http.ResponseWriter, r *http.Request, cfg *Config, who Principal, id string) {
@@ -399,6 +425,14 @@ func (s *server) listGame(w http.ResponseWriter, r *http.Request, cfg *Config, w
 	for uid, line := range g.claims {
 		claims[strconv.Itoa(uid)] = line
 	}
+	g.punch, g.lan, g.from = outsideEndpoints(b.Punch), lanEndpoints(b.Lan), callerIP(r)
+	peers := map[string][]string{}
+	for uid, peer := range g.peers {
+		if now.Sub(peer.seen) < peerFresh {
+			peers[strconv.Itoa(uid)] = peer.at
+		}
+	}
+	news := g.changed()
 	g.seen = now
 	g.Seen = now.UTC().Format(time.RFC3339)
 	out := *g
@@ -407,15 +441,18 @@ func (s *server) listGame(w http.ResponseWriter, r *http.Request, cfg *Config, w
 		log.Printf("registration: game %s by %s (%d) at %s", out.ID, out.HostName, out.HostUID, out.Address)
 		s.stats.count("games_listed")
 	}
-	s.publishGame(event{Type: "game", Key: out.ID, Game: &out})
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "game": out, "claims": claims,
+	if news {
+		s.publishGame(event{Type: "game", Key: out.ID, Game: &out})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "game": out, "claims": claims, "peers": peers,
 		"heartbeat_seconds": cfg.Registration.HeartbeatSeconds})
 }
 
 // claimSeat gives the signed-in player one of the game's free seats' join lines, the same one again when asked twice.
 func (s *server) claimSeat(w http.ResponseWriter, r *http.Request, who Principal, id string) {
 	var b struct {
-		Code string `json:"code"`
+		Code  string   `json:"code"`
+		Punch []string `json:"punch"`
 	}
 	if r.ContentLength != 0 {
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&b); err != nil {
@@ -435,8 +472,9 @@ func (s *server) claimSeat(w http.ResponseWriter, r *http.Request, who Principal
 		return
 	}
 	if line, again := g.claims[who.UID]; again {
+		punch := g.meet(who.UID, b.Punch, callerIP(r))
 		s.regs.mu.Unlock()
-		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "join": line})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "join": line, "punch": punch})
 		return
 	}
 	if g.HostUID == who.UID {
@@ -463,12 +501,88 @@ func (s *server) claimSeat(w http.ResponseWriter, r *http.Request, who Principal
 		g.claims = map[int]string{}
 	}
 	g.claims[who.UID] = line
+	punch := g.meet(who.UID, b.Punch, callerIP(r))
 	out := *g
 	s.regs.mu.Unlock()
 	log.Printf("registration: game %s: %s (%d) claimed a seat", id, who.Name, who.UID)
 	s.stats.count("seats_claimed")
 	s.publishGame(event{Type: "game", Key: id, Game: &out})
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "join": line})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "join": line, "punch": punch})
+}
+
+// meet notes where the game of a player with a seat is and answers where the host's server is: its outside addresses,
+// and its own network's when both come from the same one. The caller holds the lock.
+func (g *PlayerGame) meet(uid int, at []string, from string) []string {
+	if at = outsideEndpoints(at); len(at) > 0 {
+		if g.peers == nil {
+			g.peers = map[int]seatPeer{}
+		}
+		named := g.peers[uid].named
+		if named == nil {
+			named = map[string]bool{}
+		}
+		at = slices.DeleteFunc(at, func(a string) bool {
+			if !named[a] && len(named) < maxNamed {
+				named[a] = true
+			}
+			return !named[a]
+		})
+		g.peers[uid] = seatPeer{at: at, seen: time.Now(), named: named}
+	}
+	out := append([]string{}, g.punch...)
+	if from != "" && from == g.from {
+		out = append(out, g.lan...)
+	}
+	return out
+}
+
+// changed says whether the listing differs from the one last published (its time aside) and notes it as published. The
+// caller holds the lock.
+func (g *PlayerGame) changed() bool {
+	now := *g
+	now.Seen = ""
+	b, _ := json.Marshal(now)
+	if string(b) == g.listed {
+		return false
+	}
+	g.listed = string(b)
+	return true
+}
+
+const maxEndpoints = 4
+
+// carrierGrade is the range of addresses inside a provider's network (RFC 6598).
+var carrierGrade = netip.PrefixFrom(netip.AddrFrom4([4]byte{100, 64}), 10)
+
+// outsideEndpoints keeps the "ip:port" texts that name a public address, at most maxEndpoints: a game sends datagrams
+// to what others wrote here, so nothing inside a network, no multicast and no low port.
+func outsideEndpoints(texts []string) []string {
+	return endpoints(texts, func(a netip.Addr) bool {
+		return a.IsGlobalUnicast() && !a.IsPrivate() && !carrierGrade.Contains(a)
+	})
+}
+
+// lanEndpoints keeps those that name a private address.
+func lanEndpoints(texts []string) []string {
+	return endpoints(texts, netip.Addr.IsPrivate)
+}
+
+func endpoints(texts []string, wanted func(netip.Addr) bool) []string {
+	out := []string{}
+	for _, text := range texts {
+		at, err := netip.ParseAddrPort(text)
+		if err != nil || at.Port() < 1024 || at.Addr().Zone() != "" {
+			continue
+		}
+		at = netip.AddrPortFrom(at.Addr().Unmap(), at.Port())
+		if !wanted(at.Addr()) || slices.Contains(out, at.String()) {
+			continue
+		}
+		if out = append(out, at.String()); len(out) == maxEndpoints {
+			break
+		}
+	}
+	return out
 }
 
 // callerIP is the address a request came from: CF-Connecting-IP when Cloudflare is in front, else the first

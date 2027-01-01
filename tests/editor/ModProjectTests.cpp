@@ -32,7 +32,9 @@ namespace scfa::editor
       return text.str();
     }
 
-    /** The unit uel0201 has weapons MainGun (1) and AAGun (2). */
+    /**
+     * The unit uel0201 has weapons MainGun (1) and AAGun (2).
+     */
     int Weapons(
       const std::string& id,
       const std::string& label
@@ -44,7 +46,9 @@ namespace scfa::editor
       return label == "MainGun" ? 1 : label == "AAGun" ? 2 : 0;
     }
 
-    /** A fresh folder under the test run's temporary folder. */
+    /**
+     * A fresh folder under the test run's temporary folder.
+     */
     std::filesystem::path Fresh(
       const char* name
     )

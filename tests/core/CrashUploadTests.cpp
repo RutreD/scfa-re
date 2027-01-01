@@ -90,7 +90,9 @@ namespace
     std::ofstream(path, std::ios::binary) << text;
   }
 
-  /// A fresh temporary folder, removed when the test ends.
+  /**
+   * A fresh temporary folder, removed when the test ends.
+   */
   class TempFolder
   {
   public:
@@ -228,6 +230,8 @@ TEST(
   WriteFile(folder / "scfa_crash_latest.txt.send", "");
   WriteFile(folder / "scfa_crash_20261217_130000.txt", "");
   WriteFile(folder / "scfa_crash_20261217_130000.txt.send", "");
+  // A name no Windows code page holds whole (Cyrillic and Chinese letters) is passed over; reading it used to throw.
+  WriteFile(folder / std::filesystem::path(u8"\u041e\u0442\u7532.txt"), "");
   std::filesystem::last_write_time(plain, std::filesystem::file_time_type::clock::now() + std::chrono::minutes(1));
 
   // Without /telemetry only the crash window's choice counts; sent, too old, empty and "latest" never do.

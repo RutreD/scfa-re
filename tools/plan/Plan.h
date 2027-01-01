@@ -18,12 +18,16 @@ namespace scfa::plan
 {
   inline constexpr int kPlanSchema = 1;
 
-  /** A part of the engine by its folders, for the reasons a plan gives and for the recorded games it asks for. */
+  /**
+   * A part of the engine by its folders, for the reasons a plan gives and for the recorded games it asks for.
+   */
   struct Module
   {
     std::string name;
     std::vector<std::string> paths; // regular expressions on the path from the checkout's root
-    /** "extended" when a change here that reaches a program that plays recorded games needs the extended set. */
+    /**
+     * "extended" when a change here that reaches a program that plays recorded games needs the extended set.
+     */
     std::string replay;
   };
 
@@ -43,14 +47,21 @@ namespace scfa::plan
   struct Policy
   {
     int version = 0;
-    /** Every configuration that a full check covers. One without a graph is planned as "everything". */
+    /**
+     * Every configuration that a full check covers. One without a graph is planned as "everything".
+     */
     std::vector<std::string> configurations;
-    /** The parts whose programs run the simulation: what links into them decides a recorded game. */
+    /**
+     * The parts whose programs run the simulation: what links into them decides a recorded game.
+     */
     std::vector<std::string> replayPrograms;
     std::vector<Module> modules;
-    /** Files that are text for people and reach no build: only when the graph does not name them either. */
+    /**
+     * Files that are text for people and reach no build: only when the graph does not name them either.
+     */
     std::vector<std::string> prose;
-    /** The planner and what it reads: a change to one of them is judged by everything, never by the change's own plan.
+    /**
+     * The planner and what it reads: a change to one of them is judged by everything, never by the change's own plan.
      */
     std::vector<std::string> planner;
     std::vector<Tie> ties;
@@ -58,7 +69,9 @@ namespace scfa::plan
 
   [[nodiscard]] std::expected<Policy, std::string> ReadPolicy(const std::string& text);
 
-  /** The lines of `git diff --name-status --no-renames`. */
+  /**
+   * The lines of `git diff --name-status --no-renames`.
+   */
   [[nodiscard]] std::expected<std::vector<Change>, std::string> ReadChanges(const std::string& text);
 
   /**
@@ -71,7 +84,8 @@ namespace scfa::plan
     std::vector<Change> drift;
   };
 
-  /** What today's rules ask of the change, read from their own sources by the command: kept while the plan is shadow.
+  /**
+   * What today's rules ask of the change, read from their own sources by the command: kept while the plan is shadow.
    */
   struct Existing
   {
@@ -98,12 +112,15 @@ namespace scfa::plan
     std::string head;
     std::string headTree;
     bool dirty = false;
-    /** Every file of the change's head, when `filesKnown`: a tie whose paths fit none of them is out of date. */
+    /**
+     * Every file of the change's head, when `filesKnown`: a tie whose paths fit none of them is out of date.
+     */
     std::vector<std::string> files;
     bool filesKnown = false;
   };
 
-  /** The plan as JSON. It is made for every request: what cannot be decided is in it as "everything", with the reason.
+  /**
+   * The plan as JSON. It is made for every request: what cannot be decided is in it as "everything", with the reason.
    */
   [[nodiscard]] std::string MakePlan(const Request& request);
 
@@ -114,6 +131,8 @@ namespace scfa::plan
    */
   [[nodiscard]] std::vector<std::string> CheckPlan(const std::string& text);
 
-  /** The plan for a person: a few lines for each configuration, each decision with the files that led to it. */
+  /**
+   * The plan for a person: a few lines for each configuration, each decision with the files that led to it.
+   */
   [[nodiscard]] std::expected<std::string, std::string> DescribePlan(const std::string& text);
 } // namespace scfa::plan

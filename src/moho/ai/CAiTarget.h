@@ -151,8 +151,10 @@ namespace moho
   public:
     static scfa::RType* sType;
 
-    // `position` is left as it comes, as there; `targetPoint` is set by the
-    // owners that need it.
+    /**
+     * `position` is left as it comes, as there; `targetPoint` is set by the
+     * owners that need it.
+     */
     EAiTargetType targetType = EAiTargetType::AITARGET_None;
     WeakPtr<Entity> targetEntity;
     moho::math::Vector3f position;

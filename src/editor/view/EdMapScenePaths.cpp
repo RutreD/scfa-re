@@ -63,7 +63,9 @@ namespace scfa::editor
       return v;
     }
 
-    /** The point's index under (x, z) within `reach`, or -1. */
+    /**
+     * The point's index under (x, z) within `reach`, or -1.
+     */
     int PickPoint(
       const KeptPath& path,
       const float x,
@@ -83,7 +85,9 @@ namespace scfa::editor
       return best;
     }
 
-    /** The segment (its first control point) nearest (x, z) within `reach`, or -1. */
+    /**
+     * The segment (its first control point) nearest (x, z) within `reach`, or -1.
+     */
     int PickSegment(
       const KeptPath& path,
       const float x,

@@ -13,7 +13,9 @@
 
 namespace
 {
-  // Reads the shape layer table that `source` returns, as Bitmap:SetShapes does.
+  /**
+   * Reads the shape layer table that `source` returns, as Bitmap:SetShapes does.
+   */
   bool ReadLayer(
     const char* const source,
     moho::UiShapeLayer& layer,

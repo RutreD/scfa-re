@@ -21,9 +21,12 @@
 #include <utility>
 
 #include "RayTracedShadows.h"
+#include "ShaderWorkers.h"
 #include "ShadowCascades.h"
 #include "SpirvReflect.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/LocalCache.h"
+#include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/DrawStatistics.h"
 #include "scfa/gal/Device.hpp"
@@ -37,7 +40,9 @@ namespace scfa::gal::effects
 {
   namespace
   {
-    // Bump when the generated HLSL or the compile options change meaning.
+    /**
+     * Bump when the generated HLSL or the compile options change meaning.
+     */
     constexpr const char* kLayerVersion = "faf effect layer 2"; // 2: hull and domain stages
 
     struct CacheHeader
@@ -99,8 +104,8 @@ namespace scfa::gal::effects
       bool ok = ::ReadFile(file, &header, sizeof(header), &read, nullptr) && read == sizeof(header) &&
         std::memcmp(header.magic, kCacheMagic, sizeof(kCacheMagic)) == 0 && header.key == key && header.bytes != 0U &&
         header.bytes < (16ULL << 20U);
+      ok = ok && scfa::ResizeRefusable(scfa::RefusableRequest::CacheFile, code, static_cast<std::size_t>(header.bytes));
       if (ok) {
-        code.resize(static_cast<std::size_t>(header.bytes));
         ok = ::ReadFile(file, code.data(), static_cast<DWORD>(code.size()), &read, nullptr) && read == code.size();
       }
       ::CloseHandle(file);
@@ -140,70 +145,23 @@ namespace scfa::gal::effects
     }
 
     /**
-     * Added in our engine implementation (`ren_BackgroundShaders`): the threads that prepare
-     * shaders ahead of use. Below-normal priority, so they take only time the game leaves
-     * idle; a quarter of the cores, 1 to 4, or half of them where pipelines build one at a time
-     * (kOnePipelineAtATime) and leave the others free. Started on the first job and never stopped (the
-     * object is leaked so no static destructor runs under a waiting worker at exit).
+     * Added in our engine implementation (`ren_BackgroundShaders`): the threads that prepare shaders ahead of use. A
+     * quarter of the cores, 1 to 4, or half of them where pipelines build one at a time and leave the others free.
      */
-    class ShaderWorkers
+    ShaderWorkers& Workers()
     {
-    public:
-      static ShaderWorkers& Instance()
-      {
-        static ShaderWorkers* const workers = new ShaderWorkers();
-        return *workers;
-      }
-
-      void Submit(
-        const ShaderTurn turn,
-        ShaderJobQueue::Job job
-      )
-      {
-        {
-          const std::lock_guard<std::mutex> lock(mMutex);
-          mJobs.Push(turn, std::move(job));
-        }
-        std::call_once(mStarted, [this] {
-          const unsigned count =
-            std::clamp(std::thread::hardware_concurrency() / (kOnePipelineAtATime ? 2U : 4U), 1U, 4U);
-          for (unsigned index = 0U; index < count; ++index) {
-            std::thread([this] {
-              Run();
-            }).detach();
-          }
-        });
-        mWake.notify_one();
-      }
-
-    private:
-      void Run()
-      {
-        ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-        for (;;) {
-          ShaderJobQueue::Job job;
-          {
-            std::unique_lock<std::mutex> lock(mMutex);
-            mWake.wait(lock, [this] {
-              return !mJobs.Empty();
-            });
-            job = mJobs.Pop();
-          }
-          RunShaderJob(job, [](const char* const what) {
-            scfa::Logf("effects: a shader job ended with an exception: %s", what);
-          });
-        }
-      }
-
-      std::mutex mMutex;
-      std::condition_variable mWake;
-      ShaderJobQueue mJobs;
-      std::once_flag mStarted;
-    };
+      // Stopped before the end by `StopShaderWorkers`.
+      [[clang::no_destroy]] static ShaderWorkers workers(
+        std::clamp(std::thread::hardware_concurrency() / (kOnePipelineAtATime ? 2U : 4U), 1U, 4U)
+      );
+      return workers;
+    }
 
     std::atomic<void (*)(std::uint32_t entry)> gPrepareFault{nullptr}; // EffectProgram::SetPrepareFaultForTests
 
-    /** One line for a shader whose preparation threw. Dropped when the log finds no memory for it. */
+    /**
+     * One line for a shader whose preparation threw. Dropped when the log finds no memory for it.
+     */
     void LogUnprepared(
       const std::string& effect,
       const std::string& entry,
@@ -217,6 +175,19 @@ namespace scfa::gal::effects
   } // namespace
 
   bool gBackgroundShaders = true;
+  int gSettledShaders = 1;
+
+  void RunOnShaderWorker(
+    ShaderJobQueue::Job job
+  )
+  {
+    Workers().Submit(ShaderTurn::Rest, std::move(job));
+  }
+
+  void StopShaderWorkers()
+  {
+    Workers().Stop();
+  }
 
   void Fnv1a64::Add(
     const void* const data,
@@ -404,15 +375,19 @@ namespace scfa::gal::effects
     {
       std::unique_lock<std::mutex> lock(mCompileMutex);
       // A worker already reading or compiling this entry finishes sooner than a second compile.
-      mEntryPrepared.wait(lock, [&] {
-        return !mCompiled[entry].preparing;
-      });
+      while (mCompiled[entry].preparing) {
+        const platform::LoaderLift lift(mCompiled[entry].preparer);
+        mEntryPrepared.wait(lock);
+      }
       if (mCompiled[entry].attempted) {
         return mCompiled[entry];
       }
+      const platform::LoaderId preparer = platform::LoaderId::Current(); // before the flag Prepare clears
       mCompiled[entry].preparing = true;
+      mCompiled[entry].preparer = preparer;
     }
     try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::Shader);
       Prepare(entry, PrepareMode::OnUse);
     } catch (const std::exception& error) {
       LogUnprepared(mName, mModern.entries[entry].name, error.what()); // the entry has failed: its draws are left out
@@ -497,6 +472,114 @@ namespace scfa::gal::effects
     return prepared ? &mCompiled[entry] : nullptr;
   }
 
+  void EffectProgram::CompileSettled(
+    const std::uint32_t entry,
+    const std::span<const SettledScalar> settled,
+    CompiledEntry& result
+  ) const
+  {
+    const ShaderEntry& shaderEntry = mModern.entries[entry];
+    const std::vector<ConstantVector>& vectors = mCompiled[entry].constants;
+    Fnv1a64 key;
+    const std::uint64_t general = EntryKey(entry);
+    key.Add(&general, sizeof(general));
+    key.Add("settled 1");
+    for (const SettledScalar& scalar : settled) {
+      key.Add(vectors[scalar.vector].name);
+      key.Add(&scalar.column, sizeof(scalar.column));
+      key.Add(&scalar.bits, sizeof(scalar.bits));
+    }
+    result.key = key.Value();
+    result.entryName = shaderEntry.name;
+    result.textureSlots = mCompiled[entry].textureSlots;
+    result.attempted = true;
+    const std::string path = CachePath(result.key, mTarget);
+    if (ReadCache(path, result.key, result.code)) {
+      result.succeeded = true;
+      return;
+    }
+    const DWORD started = ::GetTickCount();
+    const std::string source = WriteSettled(mModern.hlsl, {}, vectors, settled);
+    if (source.empty()) {
+      result.messages = "none of the constants is declared where it was looked for";
+    } else {
+      CompiledShader compiled = ShaderCompiler::Instance().Compile(source, shaderEntry, mTarget);
+      result.succeeded = compiled.succeeded;
+      result.code = std::move(compiled.code);
+      result.messages = std::move(compiled.messages);
+    }
+    static std::atomic<int> logged{0};
+    if (!result.succeeded) {
+      scfa::Warnf(
+        "effects: %s: %s with %zu settled constants failed to compile:\n%s",
+        mName.c_str(),
+        shaderEntry.name.c_str(),
+        settled.size(),
+        result.messages.substr(0U, 2000U).c_str()
+      );
+      return;
+    }
+    WriteCache(path, result.key, result.code);
+    if (logged++ < 32) {
+      scfa::Logf(
+        "effects: %s: compiled %s (%s) with %zu settled constants in %lu ms, %zu bytes instead of %zu",
+        mName.c_str(),
+        shaderEntry.name.c_str(),
+        shaderEntry.function.c_str(),
+        settled.size(),
+        ::GetTickCount() - started,
+        result.code.size(),
+        mCompiled[entry].code.size()
+      );
+    }
+  }
+
+  const CompiledEntry* EffectProgram::SettledPixel(
+    const std::uint32_t entry,
+    const std::uint64_t frame
+  )
+  {
+    if (entry >= mCompiled.size() || mCompiled[entry].constants.empty()) {
+      return nullptr;
+    }
+    mSettled.resize(mCompiled.size());
+    if (mSettled[entry] == nullptr) {
+      mSettled[entry] = std::make_unique<SettledPixelState>();
+      mSettled[entry]->choice.SetVectors(mCompiled[entry].constants);
+    }
+    SettledPixelState& state = *mSettled[entry];
+    if (state.frame == frame && state.version == mParameters.Version()) {
+      return state.latest;
+    }
+    state.frame = frame;
+    state.version = mParameters.Version();
+    for (std::size_t index = 0U; index < state.versions.size(); ++index) {
+      SettledEntry& made = *state.versions[index];
+      if (!made.counted && made.done.load(std::memory_order_acquire)) {
+        made.counted = true;
+        if (made.entry.succeeded) {
+          state.choice.SetFinished(index);
+        }
+      }
+    }
+    const int version = state.choice.Look(mParameters.Constants(), frame);
+    if (const int due = state.choice.TakeDue(); due >= 0) {
+      state.versions.push_back(std::make_shared<SettledEntry>());
+      const std::span<const SettledScalar> scalars = state.choice.Scalars(static_cast<std::size_t>(due));
+      RunOnShaderWorker([program = weak_from_this(),
+                         made = state.versions.back(),
+                         settled = std::vector<SettledScalar>(scalars.begin(), scalars.end()),
+                         entry] {
+        if (const std::shared_ptr<EffectProgram> owner = program.lock()) {
+          owner->CompileSettled(entry, settled, made->entry);
+          made->done.store(true, std::memory_order_release);
+        }
+      });
+    }
+    state.latest = (version >= 0) ? &state.versions[static_cast<std::size_t>(version)]->entry : nullptr;
+    return state.latest;
+  }
+
   void EffectProgram::CompileAll()
   {
     for (std::uint32_t entry = 0U; entry < mCompiled.size(); ++entry) {
@@ -524,7 +607,9 @@ namespace scfa::gal::effects
     if (compiled.attempted || compiled.preparing) {
       return false;
     }
+    const platform::LoaderId preparer = platform::LoaderId::Current(); // before the flag Prepare clears
     compiled.preparing = true;
+    compiled.preparer = preparer;
     return true;
   }
 
@@ -590,6 +675,10 @@ namespace scfa::gal::effects
     if (prepared.succeeded && shaderEntry.stage == ShaderStage::Vertex && mTarget == ShaderTarget::Dxil) {
       prepared.inputs = compiler.ReflectInputs(prepared.code);
     }
+    if (prepared.succeeded && shaderEntry.stage == ShaderStage::Pixel && mTarget == ShaderTarget::Dxil) {
+      std::string buffer;
+      prepared.constants = compiler.ReflectConstants(prepared.code, buffer);
+    }
     // Added in our engine implementation (ren_UsedTextureTable): the texture
     // registers the code reads.
     if (prepared.succeeded) {
@@ -624,14 +713,14 @@ namespace scfa::gal::effects
   )
   {
     const std::weak_ptr<EffectProgram> weak = program;
-    ShaderWorkers::Instance().Submit(ShaderTurn::CacheRead, [weak] {
+    Workers().Submit(ShaderTurn::CacheRead, [weak] {
       const std::shared_ptr<EffectProgram> self = weak.lock();
       if (self == nullptr) {
         return;
       }
       std::uint32_t read = 0U;
       std::uint32_t missing = 0U;
-      for (std::uint32_t entry = 0U; entry < self->mCompiled.size(); ++entry) {
+      for (std::uint32_t entry = 0U; entry < self->mCompiled.size() && !Workers().Stopping(); ++entry) {
         // One that throws doesn't keep the rest from being read: each would cost the draw that needs it first a wait.
         RunShaderJob([&] {
           if (!self->Claim(entry)) {
@@ -690,7 +779,7 @@ namespace scfa::gal::effects
     const ShaderTurn turn
   )
   {
-    ShaderWorkers::Instance().Submit(turn, [program, entry] {
+    Workers().Submit(turn, [program, entry] {
       if (const std::shared_ptr<EffectProgram> owner = program.lock(); owner != nullptr && owner->Claim(entry)) {
         owner->Prepare(entry, PrepareMode::Background);
       }
@@ -847,6 +936,37 @@ namespace scfa::gal
       return true;
     }
     return false;
+  }
+
+  Effect::TechniqueState ProgramEffect::CheckTechnique(
+    const char* const name
+  )
+  {
+    const auto& techniques = mProgram->Description().techniques;
+    const auto found = std::find_if(techniques.begin(), techniques.end(), [name](const effects::Technique& technique) {
+      return name != nullptr && technique.name == name;
+    });
+    if (found == techniques.end()) {
+      return TechniqueState::Missing;
+    }
+    const auto technique = static_cast<std::uint32_t>(found - techniques.begin());
+    TechniqueState state = TechniqueState::Ready;
+    for (std::uint32_t pass = 0U; pass < found->passes.size(); ++pass) {
+      const effects::PassEntries& entries = mProgram->Entries(technique, pass);
+      for (const std::int32_t entry : {entries.vertex, entries.hull, entries.domain, entries.pixel}) {
+        if (entry < 0) {
+          continue;
+        }
+        const effects::CompiledEntry* const shader = mProgram->PreparedShader(static_cast<std::uint32_t>(entry));
+        if (shader == nullptr) {
+          effects::EffectProgram::PrepareSoon(mProgram, static_cast<std::uint32_t>(entry));
+          state = TechniqueState::Preparing;
+        } else if (!shader->succeeded) {
+          return TechniqueState::Missing;
+        }
+      }
+    }
+    return state;
   }
 
   // ---------------------------------------------------------------------------

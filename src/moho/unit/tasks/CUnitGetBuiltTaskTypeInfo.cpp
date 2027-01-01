@@ -6,6 +6,7 @@
 #include <typeinfo>
 
 #include "moho/unit/tasks/CUnitGetBuiltTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -73,8 +74,7 @@ namespace moho
    */
   scfa::RRef CUnitGetBuiltTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitGetBuiltTask();
-    return scfa::RRef{task, scfa::RTypeOf<moho::CUnitGetBuiltTask>()};
+    return scfa::NewObjectRef<CUnitGetBuiltTask>();
   }
 
   /**

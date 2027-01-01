@@ -28,7 +28,9 @@ namespace moho
     std::uint32_t mGameIdPart3 = 0;
     std::uint32_t mGameIdPart4 = 0;
     std::uint32_t mGameIdPart2 = 0;
-    // UTF-16 text: char16_t, Windows' wchar_t, also where wchar_t is 32 bits (plan WPL.6, C4).
+    /**
+     * UTF-16 text: char16_t, Windows' wchar_t, also where wchar_t is 32 bits (plan WPL.6, C4).
+     */
     char16_t mAppNameUtf16[kSaveGameFileHeaderTextCapacity]{};
     char16_t mSessionNameUtf16[kSaveGameFileHeaderTextCapacity]{};
     std::uint8_t mReservedTail[0x1000]{};

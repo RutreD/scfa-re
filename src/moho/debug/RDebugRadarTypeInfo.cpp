@@ -48,7 +48,7 @@ namespace moho
 
   scfa::RRef RDebugRadarTypeInfo::NewRef()
   {
-    return debug_reflection::NewRef<RDebugRadar>(RDebugRadar::sType);
+    return debug_reflection::NewRef<RDebugRadar>();
   }
 
   scfa::RRef RDebugRadarTypeInfo::CtrRef(

@@ -23,11 +23,15 @@ namespace platform::touch
   class Undo
   {
   public:
-    /// How long the button stays after an order: the player sees on the map what went wrong before they look for it.
+    /**
+     * How long the button stays after an order: the player sees on the map what went wrong before they look for it.
+     */
     static constexpr Millis kMilliseconds = 5000;
 
-    /// A gesture ordered at `time`: its record `record` is the button's from now on. The tap ladder's attack-move in
-    /// place of a move tells the move's record again: its time goes on.
+    /**
+     * A gesture ordered at `time`: its record `record` is the button's from now on. The tap ladder's attack-move in
+     * place of a move tells the move's record again: its time goes on.
+     */
     void Ordered(
       const int record,
       const Millis time
@@ -40,7 +44,9 @@ namespace platform::touch
       }
     }
 
-    /// Whether the button shows at `time`: for its 5 s, and while a tap on it waits for the game.
+    /**
+     * Whether the button shows at `time`: for its 5 s, and while a tap on it waits for the game.
+     */
     [[nodiscard]] bool Showing(
       const Millis time
     ) const
@@ -48,7 +54,9 @@ namespace platform::touch
       return mRecord != 0 && (mTapped || time - mOrderedAt < kMilliseconds);
     }
 
-    /// How much of the button's time is left at `time`, from 1 to 0: the bar at its bottom.
+    /**
+     * How much of the button's time is left at `time`, from 1 to 0: the bar at its bottom.
+     */
     [[nodiscard]] float Left(
       const Millis time
     ) const
@@ -57,13 +65,17 @@ namespace platform::touch
       return std::max(0.0f, std::min(1.0f, left));
     }
 
-    /// Whether the button says it waits: tapped, and its record not taken back yet.
+    /**
+     * Whether the button says it waits: tapped, and its record not taken back yet.
+     */
     [[nodiscard]] bool Waiting() const
     {
       return mTapped;
     }
 
-    /// The button was tapped at `time`: the record to take back, or 0 where there is none (gone, or tapped already).
+    /**
+     * The button was tapped at `time`: the record to take back, or 0 where there is none (gone, or tapped already).
+     */
     int Tap(
       const Millis time
     )
@@ -75,8 +87,10 @@ namespace platform::touch
       return mRecord;
     }
 
-    /// The undo of record `record` is over, whatever it did: the button goes. Whether it was the button's record: the
-    /// game also tells of an undo over earlier.
+    /**
+     * The undo of record `record` is over, whatever it did: the button goes. Whether it was the button's record: the
+     * game also tells of an undo over earlier.
+     */
     bool Undone(
       const int record
     )
@@ -89,7 +103,9 @@ namespace platform::touch
       return true;
     }
 
-    /// No game any more: no button.
+    /**
+     * No game any more: no button.
+     */
     void Clear()
     {
       mRecord = 0;
@@ -97,7 +113,9 @@ namespace platform::touch
     }
 
   private:
-    /// The record (0: none), when it was made, and whether the button was tapped for it.
+    /**
+     * The record (0: none), when it was made, and whether the button was tapped for it.
+     */
     int mRecord = 0;
     Millis mOrderedAt = 0;
     bool mTapped = false;

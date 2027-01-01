@@ -1,10 +1,35 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "MemoryPool.h"
+#include "scfa/core/memory/LargePageRegion.h"
 #include <stdexcept>
 
 namespace moho
 {
+  namespace
+  {
+    /**
+     * Where the engine's own memory comes in large pages, a chunk is part of it; elsewhere the C library's.
+     */
+    [[nodiscard]] void* NewChunk(
+      const std::size_t bytes
+    )
+    {
+      return scfa::LargePageRegion::kSupported ? ::operator new(bytes) : std::malloc(bytes);
+    }
+
+    void FreeChunk(
+      void* const chunk
+    ) noexcept
+    {
+      if constexpr (scfa::LargePageRegion::kSupported) {
+        ::operator delete(chunk);
+      } else {
+        std::free(chunk);
+      }
+    }
+  } // namespace
+
   MemoryPool::MemoryPool(
     std::size_t blockSize,
     std::size_t nextCapacity
@@ -34,7 +59,7 @@ namespace moho
   {
     if (this != &other) {
       for (void* chunk : m_chunks) {
-        std::free(chunk);
+        FreeChunk(chunk);
       }
       m_blockSize = other.m_blockSize;
       m_nextCapacity = other.m_nextCapacity;
@@ -51,7 +76,7 @@ namespace moho
   MemoryPool::~MemoryPool()
   {
     for (void* p : m_chunks) {
-      std::free(p);
+      FreeChunk(p);
     }
   }
 
@@ -86,11 +111,22 @@ namespace moho
     size_t capacity
   )
   {
-    void* chunk = std::malloc(Stride() * capacity + kChunkSlack);
+    // Changed in our engine implementation (issue #1415): the place in the list first, and a refusal of it is null too.
+    // The callers hold a lock, and a game that ended here would leave the other threads waiting for it.
+    void* chunk = nullptr;
+    const scfa::WithRefusalRule throwing{scfa::RefusalRule()};
+    try {
+      if (m_chunks.size() == m_chunks.capacity()) {
+        m_chunks.reserve(std::max<std::size_t>(8u, 2u * m_chunks.size()));
+      }
+      chunk = NewChunk(Stride() * capacity + kChunkSlack);
+    } catch (const std::bad_alloc&) {
+      return nullptr;
+    }
     if (chunk == nullptr) {
       return nullptr;
     }
-    m_chunks.push_back(chunk);
+    m_chunks.insert(std::upper_bound(m_chunks.begin(), m_chunks.end(), chunk, std::less<const void*>{}), chunk);
 
     char* current_block = FirstBlock(chunk);
     for (std::size_t i = 0; i < capacity; ++i) {

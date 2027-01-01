@@ -24,14 +24,7 @@
 #include "moho/unit/CUnitCommand.h"
 #include "moho/unit/CUnitCommandQueue.h"
 #include "moho/unit/core/Unit.h"
-
-#ifdef _MSC_VER
-#include <string.h>
-#define MOHO_STRICMP _stricmp
-#else
-#include <strings.h>
-#define MOHO_STRICMP strcasecmp
-#endif
+#include "scfa/core/containers/String.h"
 
 namespace moho
 {
@@ -59,13 +52,17 @@ namespace moho
     &sim_SquadUnitSearch
   );
 
-  /** `this` arrives on the stack (`ret 4`). */
+  /**
+   * `this` arrives on the stack (`ret 4`).
+   */
   CSquad::CSquad()
     : mSim(nullptr)
     , mSquadClass(ESquadClass::Unassigned)
   {}
 
-  /** Initializes the squad's unit-set storage to its inline state, captures the squad-class tag and optional name. */
+  /**
+   * Initializes the squad's unit-set storage to its inline state, captures the squad-class tag and optional name.
+   */
   CSquad::CSquad(
     const ESquadClass squadClass,
     Sim* const sim,
@@ -174,7 +171,7 @@ namespace moho
 
       const fa::string& bpId = unit->GetBlueprint()->mBlueprintId;
       const char* const bpIdData = (bpId.myRes < 0x10u) ? &bpId.bx.buf[0] : bpId.bx.ptr;
-      if (MOHO_STRICMP(bpIdData, blueprintId) == 0) {
+      if (scfa::STR_EqualsNoCase(bpIdData, blueprintId)) {
         ++count;
       }
     }
@@ -301,7 +298,9 @@ namespace moho
     }
   }
 
-  /** Iterates this squad's unit-set, filters out dead/destroying/under-build units. */
+  /**
+   * Iterates this squad's unit-set, filters out dead/destroying/under-build units.
+   */
   void CSquad::AppendUnitsWithBP(
     const char* const blueprintId,
     const int maxCount,
@@ -317,7 +316,7 @@ namespace moho
 
       const fa::string& bpId = unit->GetBlueprint()->mBlueprintId;
       const char* const bpIdData = (bpId.myRes < 0x10u) ? &bpId.bx.buf[0] : bpId.bx.ptr;
-      if (MOHO_STRICMP(bpIdData, blueprintId) != 0) {
+      if (!scfa::STR_EqualsNoCase(bpIdData, blueprintId)) {
         continue;
       }
 

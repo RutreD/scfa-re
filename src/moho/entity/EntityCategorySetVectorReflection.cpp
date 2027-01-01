@@ -20,7 +20,9 @@ namespace
     return &sInstance;
   }
 
-  /** Loads a `vector<EntityCategorySet>` payload and replaces destination storage. */
+  /**
+   * Loads a `vector<EntityCategorySet>` payload and replaces destination storage.
+   */
   void LoadEntityCategorySetVector(
     scfa::ReadArchive* archive,
     void* objectPtr,
@@ -221,8 +223,10 @@ void moho::PushBackEntityCategorySetVector(
   destination.push_back(value);
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_EntityCategorySetVectorType_0692e8,
   moho::register_EntityCategorySetVectorType

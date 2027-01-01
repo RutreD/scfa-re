@@ -16,31 +16,44 @@
 
 namespace scfa::gal::vulkan
 {
-  /** One sub-allocation of device memory. */
+  /**
+   * One sub-allocation of device memory.
+   */
   struct Allocation
   {
     VkDeviceMemory memory = VK_NULL_HANDLE;
     VkDeviceSize offset = 0;
     VkDeviceSize size = 0;
-    /// Null unless the caller asked for host-visible memory. Where the CPU and the GPU share their memory (phones,
-    /// integrated GPUs) device-local memory is host-visible too, but the GPU may still read what is written there.
+    /**
+     * Null unless the caller asked for host-visible memory. Where the CPU and the GPU share their memory (phones,
+     * integrated GPUs) device-local memory is host-visible too, but the GPU may still read what is written there.
+     */
     std::uint8_t* mapped = nullptr;
     std::int32_t block = -1;
     bool linear = false; // buffers and images live in separate blocks (bufferImageGranularity)
   };
 
-  /** Device memory in large blocks per memory type, first fit, with coalescing frees. */
+  /**
+   * Device memory in large blocks per memory type, first fit, with coalescing frees.
+   */
   class MemoryAllocator
   {
   public:
     void Initialize(VkPhysicalDevice physicalDevice, VkDevice device);
     void Release() noexcept;
 
-    /** Throws a gal Error when no memory type fits or the device is out of memory. */
+    /**
+     * Throws a gal Error when no memory type fits or the device is out of memory.
+     */
     [[nodiscard]] Allocation
     Allocate(const VkMemoryRequirements& requirements, VkMemoryPropertyFlags required, bool linear);
-    void Free(const Allocation& allocation) noexcept;
-    /** Bytes in device memory blocks (memory diagnostics). */
+    /**
+     * `emptied`: takes a block that isn't kept, for the caller to free; null: it is freed here.
+     */
+    void Free(const Allocation& allocation, std::vector<VkDeviceMemory>* emptied = nullptr) noexcept;
+    /**
+     * Bytes in device memory blocks (memory diagnostics).
+     */
     [[nodiscard]] std::uint64_t BlockBytes() const noexcept;
 
   private:

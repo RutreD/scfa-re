@@ -85,8 +85,8 @@ namespace
       if (!(angleHalfArc > constrained)) {
         constrained = angleHalfArc;
       }
-      if (-angleHalfArc > constrained) {
-        constrained = -angleHalfArc;
+      if (platform::Minus(angleHalfArc) > constrained) {
+        constrained = platform::Minus(angleHalfArc);
       }
       step = (constrained + angleCenter) - currentAngle;
     } else {
@@ -484,12 +484,13 @@ namespace moho
     }
 
     const bool isTracking = (trackingResult & kTrackingResultHeadingMotion) != 0u;
-    if (isTracking != mTrackingScriptActive && POSE_InJob()) {
-      // Added in our engine implementation (sim_ParallelPose): IsPoseJobQuiet queued this update as one
-      // without a script call.
-      scfa::Die("sim_ParallelPose: builder arm would call Lua inside a pose job");
-    }
-    if (isTracking) {
+    if (POSE_InJob()) {
+      // Added in our engine implementation (sim_ParallelPose): IsPoseJobQuiet queued an update without a target as
+      // one without a script call; IsPoseJobSilent one with a target only when the call would do nothing.
+      if (isTracking != mTrackingScriptActive && (trackingModeFlags & kTrackingModeWorldSpace) != 0u) {
+        scfa::Die("sim_ParallelPose: builder arm would call Lua inside a pose job");
+      }
+    } else if (isTracking) {
       if (!mTrackingScriptActive) {
         if (Unit* const unit = mGoalUnit.GetObjectPtr(); unit != nullptr) {
           unit->RunScript("OnStartBuilderTracking");
@@ -513,14 +514,14 @@ namespace moho
   {
     Unit* const unit = mGoalUnit.GetObjectPtr();
     // Added in our engine implementation (sim_ParallelPose): inside a queued pose job, the inputs
-    // copied at queue time; a queued builder arm has no aim target (IsPoseJobQuiet).
+    // copied at queue time.
     const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
     if (unit == nullptr || unit->AiBuilder == nullptr || (jobInputs != nullptr ? jobInputs->mDead : unit->IsDead())) {
       return false;
     }
 
     const moho::math::Vector3f aimTarget =
-      jobInputs != nullptr ? moho::math::Vector3f::ZERO : unit->AiBuilder->BuilderGetAimTarget();
+      jobInputs != nullptr ? jobInputs->mBuilderAim : unit->AiBuilder->BuilderGetAimTarget();
     // A 12-byte memcmp against `Vector3<float>::ZERO` --
     // `moho::math::Vector3f::operator==` -- so a `-0` lane counts as a target.
     if (!(aimTarget == moho::math::Vector3f::ZERO)) {
@@ -544,7 +545,9 @@ namespace moho
     return true;
   }
 
-  /** Follows `ManipulatorUpdate`'s branches on the sim thread before the unit's pose update is queued. */
+  /**
+   * Follows `ManipulatorUpdate`'s branches on the sim thread before the unit's pose update is queued.
+   */
   bool CBuilderArmManipulator::IsPoseJobQuiet(
     const Unit& owner
   ) const
@@ -571,6 +574,27 @@ namespace moho
     return isTracking == mTrackingScriptActive;
   }
 
+  bool CBuilderArmManipulator::IsPoseJobAtRest(
+    const Unit& owner
+  ) const
+  {
+    if (mGoalUnit.GetObjectPtr() != &owner || mTrackingScriptActive) {
+      return false;
+    }
+    float headingSlew = mHeadingMaxSlew;
+    headingSlew *= kQuarterScale;
+    const float step = ComputeTrackingStep(0.0f, mHeading, mHeadingCenter, mHeadingHalfArc, headingSlew);
+    return platform::Abs(step) <= kHeadingMotionEpsilon;
+  }
+
+  bool CBuilderArmManipulator::IsPoseJobSilent(
+    const Unit& owner
+  ) const
+  {
+    return mGoalUnit.GetObjectPtr() == &owner &&
+      owner.ScriptDoesNothing(mTrackingScriptActive ? "OnStopBuilderTracking" : "OnStartBuilderTracking");
+  }
+
   /**
    * Follows `ManipulatorUpdate`'s branches without writing anything. Without a unit, its builder, or with the unit
    * dead, the update returns before any write.
@@ -588,7 +612,7 @@ namespace moho
     }
 
     const moho::math::Vector3f aimTarget =
-      jobInputs != nullptr ? moho::math::Vector3f::ZERO : unit->AiBuilder->BuilderGetAimTarget();
+      jobInputs != nullptr ? jobInputs->mBuilderAim : unit->AiBuilder->BuilderGetAimTarget();
     if (!(aimTarget == moho::math::Vector3f::ZERO)) {
       return kPoseWriteUnknown;
     }
@@ -648,7 +672,7 @@ namespace moho
     }
 
     const moho::math::Vector3f aimTarget =
-      jobInputs != nullptr ? moho::math::Vector3f::ZERO : unit->AiBuilder->BuilderGetAimTarget();
+      jobInputs != nullptr ? jobInputs->mBuilderAim : unit->AiBuilder->BuilderGetAimTarget();
     if (!(aimTarget == moho::math::Vector3f::ZERO)) {
       return kPoseWriteUnknown;
     }

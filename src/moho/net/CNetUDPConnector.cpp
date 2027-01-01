@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CNetUDPConnector.h"
 
+#include "moho/net/NetGameChannel.h"
 #include "moho/net/NetPeerTransport.h"
 #include "remote/net/Datagram.h"
 #include "scfa/core/profiling/Profiler.h"
@@ -11,8 +12,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <filesystem>
 #include <memory>
 #include <new>
+#include <string>
+#include <system_error>
 
 #include "legacy/thread/Mutex.h"
 #include "legacy/thread/Thread.h"
@@ -23,19 +27,15 @@
 #include "moho/containers/TDatList.h"
 #include "moho/core/Thread.h"
 #include "NetConVars.h"
+#include "platform/OpenFile.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 using namespace moho;
 
 namespace
 {
-  /*
-   * Copies NAT traversal provider weak pointer only when the provider still has
-   * a live strong-reference count.
-   *
-   * boost's `weak_ptr` copy, which takes `px` through `lock()` so a dead pointee isn't copied. Callers lock
-   * `mNatTraversalProvider` directly, which gives the same empty result once the provider is gone.
+  /**
+   * Added in our engine implementation: NET_UDPConnectorOpen's count.
    */
-
-  // Added in our engine implementation: NET_UDPConnectorOpen's count.
   std::atomic<int> gOpenConnectors{0};
 } // namespace
 
@@ -80,6 +80,7 @@ CNetUDPConnector::~CNetUDPConnector()
   // Added in our engine implementation (issue #232): before anything else, so
   // no transport delivers into a connector being destroyed.
   NET_ForgetPeerTransports(this);
+  NET_ForgetStrayGameDatagrams(this); // Added in our engine implementation (issue #805)
 
   while (mPacketList.mNext != &mPacketList) {
     delete static_cast<SNetPacket*>(mPacketList.mNext);
@@ -261,8 +262,7 @@ CNetUDPConnection* CNetUDPConnector::Connect(
     }
   }
 
-  auto* const conn = new (std::nothrow) CNetUDPConnection(*this, address, port, kNetStateConnecting);
-  return conn;
+  return new CNetUDPConnection(*this, address, port, kNetStateConnecting);
 }
 
 /**
@@ -466,11 +466,7 @@ void CNetUDPConnector::ReceiveData()
   // batch: `recvfrom` leaves the socket event armed while data remains, and
   // `Entry` comes straight back after `SendData`.
   for (std::size_t datagrams = 0; datagrams < kMaxDatagramsPerReceive; ++datagrams) {
-    SNetPacket* packet = NewPacket();
-    if (!packet) {
-      break;
-    }
-
+    SNetPacket* const packet = &NewPacket();
     packet->ListLinkBefore(&acquiredPackets);
 
     sockaddr_in from{};
@@ -498,21 +494,23 @@ void CNetUDPConnector::ReceiveData()
       // Added in our engine implementation (net_GameChannel): a game channel datagram goes to its connection
       // whole, not through a shipped packet's 512 bytes.
       if (!d.bytes.empty() && d.bytes[0] == scfa::remote::net::kDatagramTag) {
+        CNetUDPConnection* target = nullptr; // one that is over counts it, if there is no other
         for (auto* connection : mConnections.owners()) {
-          if (
-            connection->GetAddr() == d.addrHost && connection->GetPort() == d.portHost &&
-            connection->IsBeforeErroredState()
-          ) {
-            connection->ProcessGameChannelDatagram(d.bytes.data(), d.bytes.size());
-            break;
+          if (connection->GetAddr() == d.addrHost && connection->GetPort() == d.portHost) {
+            target = connection;
+            if (connection->IsBeforeErroredState()) {
+              break;
+            }
           }
+        }
+        if (target != nullptr) {
+          target->ProcessGameChannelDatagram(d.bytes.data(), d.bytes.size());
+        } else {
+          NET_CountStrayGameDatagram(this, d.addrHost, d.portHost);
         }
         continue;
       }
-      SNetPacket* packet = NewPacket();
-      if (!packet) {
-        break;
-      }
+      SNetPacket* const packet = &NewPacket();
       packet->ListLinkBefore(&acquiredPackets);
       const int n = static_cast<int>(d.bytes.size() < 512 ? d.bytes.size() : 512);
       std::memcpy(packet->GetPayload(), d.bytes.data(), static_cast<std::size_t>(n));
@@ -549,7 +547,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
 
   if (net_DebugLevel >= 2) {
     const fa::string packetString = packet->ToString();
-    const fa::string hostString = NET_GetHostName(addrHost);
+    const fa::string hostString = NET_GetDottedOctetFromUInt32(addrHost);
     const fa::string timeString = scfa::FileTimeToString(timeNow);
     scfa::Debugf(
       "%s:                     recv %s:%hu, %s", timeString.c_str(), hostString.c_str(), portHost, packetString.c_str()
@@ -571,7 +569,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
 
   if (static_cast<unsigned>(n) < 15U) {
     if (net_DebugLevel) {
-      const fa::string host = NET_GetHostName(addrHost);
+      const fa::string host = NET_GetDottedOctetFromUInt32(addrHost);
       scfa::Logf(
         "CNetUDPConnector<%hu>::ReceiveData(): ignoring short (%d bytes) packet from %s:%hu",
         GetLocalPort(),
@@ -587,7 +585,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
     const int expected = static_cast<int>(packet->header.mPayloadLength) + kNetPacketHeaderSize;
     if (n != expected) {
       if (net_DebugLevel) {
-        const fa::string host = NET_GetHostName(addrHost);
+        const fa::string host = NET_GetDottedOctetFromUInt32(addrHost);
         scfa::Logf(
           "CNetUDPConnector<%hu>::ReceiveData(): ignoring packet with payload length mismatch "
           "(got %d, header says %d) from %s:%hu",
@@ -618,7 +616,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
 
     if (!target) {
       if (net_DebugLevel) {
-        const fa::string host = NET_GetHostName(addrHost);
+        const fa::string host = NET_GetDottedOctetFromUInt32(addrHost);
         scfa::Logf(
           "CNetUDPConnector<%hu>::ReceiveData(): ignoring packet of type %d from unknown host %s:%hu",
           GetLocalPort(),
@@ -648,7 +646,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
       break;
     default:
       if (net_DebugLevel) {
-        const fa::string host = NET_GetHostName(addrHost);
+        const fa::string host = NET_GetDottedOctetFromUInt32(addrHost);
         scfa::Logf(
           "CNetUDPConnector<%hu>::ReceiveData(): ignoring unimplemented packet of type %d from %s:%hu",
           GetLocalPort(),
@@ -661,7 +659,7 @@ void CNetUDPConnector::HandleReceivedDatagram(
     }
   } else {
     if (net_DebugLevel) {
-      const fa::string host = NET_GetHostName(addrHost);
+      const fa::string host = NET_GetDottedOctetFromUInt32(addrHost);
       scfa::Logf(
         "CNetUDPConnector<%hu>::ReceiveData(): ignoring unknown packet type (%d) from %s:%hu",
         GetLocalPort(),
@@ -694,7 +692,7 @@ void CNetUDPConnector::ProcessConnect(
 {
   if (packet->mSize != kNetPacketHeaderSize + sizeof(SPacketBodyConnect)) {
     if (net_DebugLevel) {
-      const auto host = NET_GetHostName(address);
+      const auto host = NET_GetDottedOctetFromUInt32(address);
       scfa::Logf(
         "CNetUDPConnector<%hu>::ProcessConnect(): ignoring wrong length CONNECT (got %d bytes, required %d) from %s:%d",
         GetLocalPort(),
@@ -711,7 +709,7 @@ void CNetUDPConnector::ProcessConnect(
 
   if (connectPacket.protocol != ENetProtocolType::kUdp) {
     if (net_DebugLevel) {
-      const auto host = NET_GetHostName(address);
+      const auto host = NET_GetDottedOctetFromUInt32(address);
       scfa::Logf(
         "CNetUDPConnector<%hu>::ProcessConnect(): ignoring connect with wrong protocol (got %d, required %d) from "
         "%s:%d",
@@ -747,7 +745,7 @@ void CNetUDPConnector::ProcessConnect(
   // drains them, and nothing does once the game runs.
   if (pendingConnections >= kMaxPendingUdpConnections) {
     if (net_DebugLevel) {
-      const auto host = NET_GetHostName(address);
+      const auto host = NET_GetDottedOctetFromUInt32(address);
       scfa::Logf(
         "CNetUDPConnector<%hu>::ProcessConnect(): ignoring CONNECT from %s:%d, %d connections already pending",
         GetLocalPort(),
@@ -759,12 +757,23 @@ void CNetUDPConnector::ProcessConnect(
     return;
   }
 
-  auto* const newConnection = new (std::nothrow) CNetUDPConnection(*this, address, port, kNetStatePending);
-  if (!newConnection) {
+  // A stranger's packet must not end the game: without memory only this request is refused, and the peer asks again.
+  const auto newConnection = scfa::AskForRefusable(scfa::RefusableRequest::PeerConnection, [&] {
+    auto connection = std::make_unique<CNetUDPConnection>(*this, address, port, kNetStatePending);
+    connection->ProcessConnect(packet);
+    return connection.release(); // it stands in mConnections
+  });
+  if (!newConnection.has_value()) {
+    const auto host = NET_GetDottedOctetFromUInt32(address); // short enough to lie in the text itself
+    scfa::Logf(
+      "CNetUDPConnector<%hu>::ProcessConnect(): ignoring CONNECT from %s:%d. %s",
+      GetLocalPort(),
+      host.c_str(),
+      port,
+      newConnection.error().what()
+    );
     return;
   }
-
-  newConnection->ProcessConnect(packet);
   if (mSelectedEvent) {
     SetEvent(mSelectedEvent);
   }
@@ -789,48 +798,30 @@ void CNetUDPConnector::LogPacket(
 
   // Lazy open
   if (!mPacketLogFile) {
-#if SCFA_PLATFORM_WINDOWS
-    char* temp = nullptr;
-    size_t tempLen = 0;
-    if (_dupenv_s(&temp, &tempLen, "TEMP") != 0 || temp == nullptr) {
+    std::error_code error;
+    const std::filesystem::path folder = std::filesystem::temp_directory_path(error);
+    if (error) {
       net_LogPackets = 0;
-      scfa::Logf("NET: Can't find a place for the packet log -- %%TEMP%% not set!");
+      scfa::Logf("NET: Can't find a place for the packet log - no folder for temporary files.");
       return;
     }
-#else
-    // Added in our engine implementation (issue #259): POSIX has no %TEMP%; the log goes
-    // to $TMPDIR, or /tmp.
-    const char* const tmpDir = std::getenv("TMPDIR");
-    char* temp = ::strdup(tmpDir != nullptr && tmpDir[0] != '\0' ? tmpDir : "/tmp");
-    if (temp == nullptr) {
-      net_LogPackets = 0;
-      return;
-    }
-#endif
 
     char host[260] = {};
     if (gethostname(host, sizeof(host) - 1) == -1) {
-      free(temp);
       net_LogPackets = 0;
       scfa::Logf("NET: Can't determine a name for the packet log - gethostname() failed.");
       return;
     }
 
     const unsigned localPort = GetLocalPort();
-#if SCFA_PLATFORM_WINDOWS
-    const fa::string path = scfa::STR_Printf("%s\\%s-%u.pktlog", temp, host, localPort);
-#else
-    const fa::string path = scfa::STR_Printf("%s/%s-%u.pktlog", temp, host, localPort);
-#endif
-
-    const int openError = fopen_s(&mPacketLogFile, path.c_str(), "ab"); // errno_t
-    if (openError != 0 || !mPacketLogFile) {
-      free(temp);
+    const std::filesystem::path file = folder / scfa::STR_Printf("%s-%u.pktlog", host, localPort).c_str();
+    const std::string path = platform::PathText(file);
+    mPacketLogFile = platform::OpenFile(file, "ab");
+    if (!mPacketLogFile) {
       net_LogPackets = 0;
       scfa::Logf("NET: can\'t open packet log \"%s\" for logging.", path.c_str());
       return;
     }
-    free(temp);
 
     scfa::Logf("NET: Packet log \"%s\" active.", path.c_str());
 
@@ -908,7 +899,7 @@ void CNetUDPConnector::ReceivePacket(
     size = kPacketMaxSize;
   }
 
-  SNetPacket* const packet = NewPacket();
+  SNetPacket* const packet = &NewPacket();
   // Raw datagram blob copy into the packet header.
   memcpy(&packet->header, dat, size);
   packet->mSize = static_cast<int32_t>(size);
@@ -921,16 +912,16 @@ void CNetUDPConnector::ReceivePacket(
 /**
  * Acquires a packet from connector pool or allocates a new packet.
  */
-SNetPacket* CNetUDPConnector::NewPacket()
+SNetPacket& CNetUDPConnector::NewPacket()
 {
   if (mPacketList.empty()) {
-    return new (std::nothrow) SNetPacket{};
+    return *new SNetPacket{};
   }
 
   --mPacketPoolSize;
   SNetPacket* packet = mPacketList.ListGetNext();
   packet->ListUnlink();
-  return packet;
+  return *packet;
 }
 
 /**
@@ -1025,7 +1016,7 @@ int32_t CNetUDPConnector::SendData()
     mSendStampBuffer.Add(0, curTime, packet.mPacket->mSize);
     if (net_DebugLevel >= 2) {
       fa::string packStr = packet.mPacket->ToString();
-      fa::string hostStr = NET_GetHostName(packet.mAddr);
+      fa::string hostStr = NET_GetDottedOctetFromUInt32(packet.mAddr);
       curTime = GetTime();
       fa::string timeStr = scfa::FileTimeToString(curTime);
       scfa::Debugf("%s: send %s:%d, %s", timeStr.c_str(), hostStr.c_str(), packet.mPort, packStr.c_str());

@@ -23,22 +23,36 @@ namespace moho
    * turn unless a unit or prop is placed, removed, reshaped or warped in between. Before stage A the workers run that
    * gather for the units that made it in the tick before (`MOTION_NoteQuery`), so idle units cost nothing. A unit's
    * turn takes the prepared result only when its own box and flags are bit-identical to the prepared ones and no unit
-   * or prop bounds or grid cell changed since
-   * (`gCollidePlacesVersion`); else it gathers as before. Same results in the same order, so it only saves work.
+   * or prop bounds or grid cell changed since, on the whole map (`gCollidePlacesVersion`) or, with
+   * `sim_GatherAreaStamps`, in the blocks of cells the gather walked; else it gathers as before. Same results in the
+   * same order, so it only saves work.
    */
   extern std::uint64_t gCollidePlacesVersion;
 
-  /// Runs the gathers for this tick's stage A on the workers. Call right before stage A.
+  /**
+   * Runs the gathers for this tick's stage A on the workers. Call right before stage A.
+   */
   void MOTION_PrepareStage(Sim& sim);
 
-  /// Drops what is left of the prepass. Call right after stage A.
-  void MOTION_EndStage();
+  /**
+   * Drops what is left of the prepass and stops the grid's area stamps. Call right after stage A.
+   */
+  void MOTION_EndStage(Sim& sim);
 
-  /// Notes that `motion`'s unit gathers this tick, so the next tick prepares its gather.
+  /**
+   * Notes that `motion`'s unit gathers this tick, so the next tick prepares its gather.
+   */
   void MOTION_NoteQuery(const CUnitMotion& motion);
 
-  /// Copies the prepared gather of `motion` into `out` when it is what `CollectEntitiesInBox(out, flags, box)` would
-  /// give now; returns false (and leaves `out` alone) otherwise.
+  /**
+   * How many units noted their gather this tick (always 0 on 32-bit).
+   */
+  [[nodiscard]] std::size_t MOTION_NotedQueries() noexcept;
+
+  /**
+   * Copies the prepared gather of `motion` into `out` when it is what `CollectEntitiesInBox(out, flags, box)` would
+   * give now; returns false (and leaves `out` alone) otherwise.
+   */
   [[nodiscard]] bool MOTION_TakeSurfaceHits(
     const CUnitMotion& motion,
     EEntityType flags,

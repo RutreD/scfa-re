@@ -29,6 +29,7 @@
 #include "moho/misc/CDiskWatch.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
+#include "platform/NumberText.h"
 
 namespace moho
 {
@@ -59,7 +60,7 @@ namespace moho
     if (current < 0) {
       fa::vector<fa::string> args;
       const int seed = CFG_GetArgOption("/enumorderfuzz", 1u, &args) && !args.empty()
-        ? static_cast<int>(std::max(0L, std::strtol(args[0].c_str(), nullptr, 10)))
+        ? std::max(0, platform::ReadInt(args[0].c_str()))
         : 0;
       if (setting.compare_exchange_strong(current, seed, std::memory_order_acq_rel, std::memory_order_acquire)) {
         current = seed;
@@ -166,7 +167,9 @@ namespace
     std::unordered_map<std::string, std::string> mFound;
   };
 
-  /// Never destroyed: the disk watch it registers with may already be gone at exit.
+  /**
+   * Never destroyed: the disk watch it registers with may already be gone at exit.
+   */
   [[nodiscard]] MountedFileLookupCache& MountedFileLookups()
   {
     static MountedFileLookupCache* const sCache = new MountedFileLookupCache();
@@ -289,7 +292,7 @@ namespace
   )
   {
     std::vector<SFoundEntry> found;
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
     _wfinddata64_t data{};
     const intptr_t handle = ::_wfindfirst64(scfa::STR_PathTextToWide(pattern).c_str(), &data);
     if (handle == -1) {
@@ -325,7 +328,7 @@ namespace
     }
 
     if (!ContainsWildcardCharacters(canonicalPattern)) {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
       const DWORD attributes = ::GetFileAttributesW(scfa::STR_PathTextToWide(canonicalPattern.c_str()).c_str());
 #else
       const DWORD attributes = ::GetFileAttributesA(canonicalPattern.c_str());

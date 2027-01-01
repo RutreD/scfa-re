@@ -50,6 +50,24 @@ namespace scfa::online
     if (const JsonNode* const you = node.Get("you"); you != nullptr && you->kind == JsonNode::Kind::Object) {
       lobby.join = you->String("join");
       lobby.watch = you->String("watch");
+      lobby.seatLost = you->Bool("lost");
+      lobby.seatGone = you->Bool("gone");
+      if (
+        const JsonNode* const left = you->Get("return_seconds"); left != nullptr && left->kind == JsonNode::Kind::Number
+      ) {
+        lobby.seatUntil = std::chrono::steady_clock::now() +
+          std::chrono::milliseconds(static_cast<int>(std::clamp(you->Number("return_seconds"), 0.0, 86400.0) * 1000.0));
+      }
+    }
+    lobby.gameSeconds = static_cast<int>(std::clamp(node.Number("tick"), 0.0, 1e9) / 10.0);
+    if (const JsonNode* const status = node.Get("status"); status != nullptr) {
+      if (
+        const JsonNode* const seats = status->Get("seats"); seats != nullptr && seats->kind == JsonNode::Kind::Array
+      ) {
+        for (const JsonNode& item : seats->items) {
+          lobby.players.push_back({item.String("name"), item.Bool("lost"), item.Bool("gone")});
+        }
+      }
     }
     return lobby;
   }
@@ -218,6 +236,7 @@ namespace scfa::online
           }
         }
       }
+      mListed = true;
     } else if (name == "lobby") {
       ServerRoom lobby = ReadServerLobby(*parsed);
       if (!lobby.key.empty()) {
@@ -281,6 +300,7 @@ namespace scfa::online
         continue;
       }
       mEverLive = true;
+      mListed = false; // until its snapshot
       mState = State::Live;
       SetMessage("following " + mBaseUrl);
       // Server-Sent Events: "event:" and "data:" lines, a blank line ends one; ":" lines keep the stream open.
@@ -348,7 +368,9 @@ namespace scfa::online
 
   namespace
   {
-    /** A player-hosted game's id as the service makes them: 'g' and hex digits. */
+    /**
+     * A player-hosted game's id as the service makes them: 'g' and hex digits.
+     */
     [[nodiscard]] bool IsGameId(
       const std::string& id
     )
@@ -364,6 +386,16 @@ namespace scfa::online
       }
       return true;
     }
+    [[nodiscard]] JsonNode JsonStrings(
+      const std::vector<std::string>& texts
+    )
+    {
+      std::vector<JsonNode> nodes;
+      for (const std::string& text : texts) {
+        nodes.push_back(JsonString(text));
+      }
+      return JsonArray(std::move(nodes));
+    }
   } // namespace
 
   std::expected<JsonNode, std::string> ControlServiceClient::ListPlayerGame(
@@ -372,10 +404,6 @@ namespace scfa::online
   {
     if (!game.id.empty() && !IsGameId(game.id)) {
       return std::unexpected("not a game id: " + game.id);
-    }
-    std::vector<JsonNode> seats;
-    for (const std::string& line : game.seats) {
-      seats.push_back(JsonString(line));
     }
     const JsonNode body = JsonObject({
       {"name", JsonString(game.name)},
@@ -386,8 +414,10 @@ namespace scfa::online
       {"players", JsonNumber(game.players)},
       {"max_players", JsonNumber(game.maxPlayers)},
       {"state", JsonString(game.state)},
-      {"seats", JsonArray(std::move(seats))},
+      {"seats", JsonStrings(game.seats)},
       {"code", JsonString(game.code)},
+      {"punch", JsonStrings(game.punch)},
+      {"lan", JsonStrings(game.lan)},
     });
     return game.id.empty() ? Call("POST", "/api/v1/games", ToJson(body))
                            : Call("PUT", "/api/v1/games/" + game.id, ToJson(body));
@@ -403,24 +433,34 @@ namespace scfa::online
     return Call("DELETE", "/api/v1/games/" + id, {});
   }
 
-  std::expected<std::string, std::string> ControlServiceClient::ClaimSeat(
+  std::expected<ClaimedSeat, std::string> ControlServiceClient::ClaimSeat(
     const std::string& id,
-    const std::string& code
+    const std::string& code,
+    const std::vector<std::string>& punch
   )
   {
     if (!IsGameId(id)) {
       return std::unexpected("not a game id: " + id);
     }
-    const auto answer =
-      Call("POST", "/api/v1/games/" + id + "/claim", ToJson(JsonObject({{"code", JsonString(code)}})));
+    const auto answer = Call(
+      "POST",
+      "/api/v1/games/" + id + "/claim",
+      ToJson(JsonObject({{"code", JsonString(code)}, {"punch", JsonStrings(punch)}}))
+    );
     if (!answer) {
       return std::unexpected(answer.error());
     }
-    std::string join = answer->String("join");
-    if (!join.starts_with("/connectserver ")) {
+    ClaimedSeat seat;
+    seat.join = answer->String("join");
+    if (!seat.join.starts_with("/connectserver ")) {
       return std::unexpected("the service's answer holds no join line");
     }
-    return join;
+    if (const JsonNode* const host = answer->Get("punch"); host != nullptr) {
+      for (const JsonNode& at : host->items) {
+        seat.punch.push_back(at.text);
+      }
+    }
+    return seat;
   }
 
   PlayerGame ReadPlayerGame(
@@ -446,7 +486,9 @@ namespace scfa::online
 
   namespace
   {
-    /** A request's <host>/<id> as the service makes them: letters, digits, '-', '_' and '.' around one '/'. */
+    /**
+     * A request's <host>/<id> as the service makes them: letters, digits, '-', '_' and '.' around one '/'.
+     */
     [[nodiscard]] bool IsRequestRef(
       const std::string& ref
     )

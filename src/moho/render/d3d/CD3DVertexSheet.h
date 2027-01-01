@@ -101,6 +101,11 @@ namespace moho
      */
     void Close();
 
+    /**
+     * Destroys owned stream objects and releases stream/mask storage.
+     */
+    void ReleaseStreams();
+
     [[nodiscard]] bool IsStreamOwned(std::uint32_t streamIndex) const;
     void SetStreamOwned(std::uint32_t streamIndex, bool owned);
 

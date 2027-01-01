@@ -6,6 +6,8 @@
 #include <array>
 #include <cmath>
 
+#include "moho/math/Vector3.h"
+
 namespace moho
 {
   class IWldTerrainRes;
@@ -20,20 +22,52 @@ namespace moho::lighting
    */
   extern int ren_ModernLighting;
 
-  /** Whether mesh.fx and terrain.fx should be built with the patch now (the switch, on a backend that takes it). */
+  /**
+   * Whether mesh.fx and terrain.fx should be built with the patch now (the switch, on a backend that takes it).
+   */
   bool ModernLightingWanted();
 
-  /** `effect` ("mesh" or "terrain") was built while the switch was `wanted`. */
+  /**
+   * `effect` ("mesh" or "terrain") was built while the switch was `wanted`.
+   */
   void SetModernLightingBuilt(const char* effect, bool wanted);
 
-  /** Whether the effect text just prepared ("mesh" or "terrain") took the patch; the wish alone doesn't tell. */
+  /**
+   * Whether the effect text just prepared ("mesh" or "terrain") took the patch; the wish alone doesn't tell.
+   */
   void SetModernLightingPatched(const char* effect, bool patched);
 
-  /** Rebuilds mesh.fx and terrain.fx when the switch no longer matches what they were built with; true when it did. */
+  /**
+   * Whether the ground is lit the modern way now: wanted, and terrain.fx took the patch.
+   */
+  bool ModernGroundLit();
+
+  /**
+   * Rebuilds mesh.fx and terrain.fx when the switch no longer matches what they were built with; true when it did.
+   */
   bool ApplyModernLightingLive();
 
-  /** Sets this frame's strengths on both effects (call after the HDR frame is begun, before anything is lit). */
+  /**
+   * Sets this frame's strengths on both effects (call after the HDR frame is begun, before anything is lit).
+   */
   void BindModernLightingFrame();
+
+  /**
+   * Trees, rocks and the other things a map places draw the snow that lies on them themselves.
+   */
+  [[nodiscard]] bool PropsCarrySnow();
+
+  /**
+   * The map's sun, ambience and shadow fill as the patched `effect` ("mesh" or "terrain") uses them, decoded once
+   * here instead of for every pixel. Call it wherever the effect gets those colours.
+   */
+  void BindModernMapLight(
+    const char* effect,
+    const moho::math::Vector3f& sun,
+    const moho::math::Vector3f& ambience,
+    const moho::math::Vector3f& fill,
+    float multiplier
+  );
 
   /**
    * The factor a colour in the frame takes when the sun's part of its light goes, `sun` and `sky` being the two parts

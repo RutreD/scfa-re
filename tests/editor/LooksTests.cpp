@@ -22,7 +22,9 @@ namespace
   using scfa::editor::Look;
   using scfa::editor::LookFromScmap;
 
-  /** A small .scmap, block by block in CWldTerrainRes::Load's order. */
+  /**
+   * A small .scmap, block by block in CWldTerrainRes::Load's order.
+   */
   class MapWriter
   {
   public:

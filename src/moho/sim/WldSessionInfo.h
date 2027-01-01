@@ -7,6 +7,8 @@
 #include <exception>
 
 #include <memory>
+#include <optional>
+#include <string>
 #include "scfa/core/utils/Sync.h"
 #include "legacy/containers/String.h"
 #include "moho/containers/TDatList.h"
@@ -27,6 +29,16 @@ namespace moho
   struct SWldScenarioInfo;
 
   /**
+   * Added in our engine implementation: the replay a launch opens in the viewer. It goes with its launch: whoever drops
+   * the launch drops it too, and the timeline takes it when the session before it ends (`REPLAY_StartNext`).
+   */
+  struct SReplayView
+  {
+    std::string path;
+    std::int32_t beats = 0;
+  };
+
+  /**
    * Address evidence:
    * - ctor use (CWldSession::CWldSession)
    *
@@ -36,11 +48,28 @@ namespace moho
   {
     fa::string mMapName;
     std::shared_ptr<LaunchInfoBase> mLaunchInfo;
-    bool mIsBeingRecorded;
+    bool mIsBeingRecorded = false; // what came of `mReplayWanted`, by VCR_CreateReplay alone
     bool mIsReplay;
     bool mIsMultiplayer;
     IClientManager* mClientManager;
     std::uint32_t mSourceId;
+
+    /**
+     * Added in our engine implementation: the game version a replay plays with, from its header (`mIsReplay` sessions);
+     * `SCFA_BeginSession` reads it. In the session, so no other replay set up meanwhile can change it (issue #1480).
+     */
+    std::optional<int> mReplayGameVersion;
+
+    /**
+     * Added in our engine implementation: set for a replay that the viewer plays (`REPLAY_SetupViewerSession`).
+     */
+    std::optional<SReplayView> mReplayView;
+
+    /**
+     * Added in our engine implementation (issue #1487): the launch asks for a replay. A file that can't be written
+     * leaves it as it is, so the restarted match tries again.
+     */
+    bool mReplayWanted = false;
 
     /**
      * Releases owned client-manager bootstrap object, then tears down launch
@@ -49,8 +78,18 @@ namespace moho
     ~SWldSessionInfo();
   };
 
-  /** Added in our engine implementation: the game about to load, until its interface is built; null when none is. */
+  /**
+   * Added in our engine implementation: the game about to load, until its interface is built; null when none is.
+   */
   [[nodiscard]] const SWldSessionInfo* WLD_GetPendingSessionInfo();
+
+  /**
+   * Added in our engine implementation: for how long the system has refused the thread that loads a game's rules and
+   * map, which the loader asks for in every update; 0 while it gives one. On the thread that updates the loader. A load
+   * is given up after `kMostMapReaderRefusedSeconds`.
+   */
+  [[nodiscard]] double WLD_MapReaderRefusedSeconds();
+  inline constexpr double kMostMapReaderRefusedSeconds = 5.0;
 
   /**
    * Address evidence:
@@ -96,9 +135,11 @@ namespace moho
     ~XBackgroundTaskAborted() noexcept override;
   };
 
-  // The worker hands the entry point a control whose `mHandle` is the load
-  // control driving it, so progress reported from deep inside a load finds its
-  // way back.
+  /**
+   * The worker hands the entry point a control whose `mHandle` is the load
+   * control driving it, so progress reported from deep inside a load finds its
+   * way back.
+   */
   using WldScenarioLoadEntryFn = void (*)(SWldScenarioInfo*, CBackgroundTaskControl*);
 
   /**
@@ -163,6 +204,11 @@ namespace moho
     SWldScenarioLoadControl(const char* workerName, SWldScenarioInfo* owner, WldScenarioLoadEntryFn entryPoint);
 
     ~SWldScenarioLoadControl();
+
+    /**
+     * Added in our engine implementation: `mState` as the worker last left it. Takes `mMutex`, so not from under it.
+     */
+    [[nodiscard]] EWldScenarioLoadControlState State();
 
     void RequestPause();
 

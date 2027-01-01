@@ -67,30 +67,6 @@ namespace
     return scfa::STR_CompareNoCase(commandName.c_str(), candidate->first.c_str()) < 0 ? registry.end() : candidate;
   }
 
-  /** moho::CSimConCommand*. */
-  int RemoveSimConCommandEntriesByName(
-    SimConCommandRegistry& registry,
-    const fa::string& commandName
-  )
-  {
-    const auto lowerBound = FindSimConExactOrEnd(registry, commandName);
-    if (lowerBound == registry.end()) {
-      return 0;
-    }
-
-    int removedCount = 0;
-    auto upperBound = lowerBound;
-    SimConCommandNameLess less{};
-    while (upperBound != registry.end() && !less(commandName, upperBound->first) &&
-           !less(upperBound->first, commandName)) {
-      ++removedCount;
-      ++upperBound;
-    }
-
-    registry.erase(lowerBound, upperBound);
-    return removedCount;
-  }
-
   /**
    * Forces lazy construction of the global case-insensitive sim-command
    * registry map before first use.
@@ -130,7 +106,12 @@ namespace moho
       return;
     }
 
-    (void)RemoveSimConCommandEntriesByName(GetSimConCommandRegistry(), fa::string(mName));
+    // Added in our engine implementation: a later command of this name has taken the entry over and keeps it.
+    SimConCommandRegistry& registry = GetSimConCommandRegistry();
+    const auto entry = FindSimConExactOrEnd(registry, fa::string(mName));
+    if (entry != registry.end() && entry->second == this) {
+      registry.erase(entry);
+    }
   }
 
   CSimConCommand* CSimConCommand::Identity()

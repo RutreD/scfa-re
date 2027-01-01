@@ -17,7 +17,9 @@ namespace moho::sfd
   struct DecodedAudioFrame
   {
     double pts{};
-    // Interleaved stereo signed PCM, 48000 samples/second per channel.
+    /**
+     * Interleaved stereo signed PCM, 48000 samples/second per channel.
+     */
     std::vector<std::int16_t> samples;
   };
   struct DecodeBatch
@@ -33,7 +35,9 @@ namespace moho::sfd
     FfmpegDecoder(const FfmpegDecoder&) = delete;
     FfmpegDecoder& operator=(const FfmpegDecoder&) = delete;
     void Open(const char* filename, bool decodeAudio);
-    // Returns false after both decoders and the resampler have been drained.
+    /**
+     * Returns false after both decoders and the resampler have been drained.
+     */
     bool Read(DecodeBatch& batch);
     bool HasAudio() const;
     int Width() const;

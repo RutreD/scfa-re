@@ -20,7 +20,9 @@ namespace scfa::editor
     DepthBias,
   };
 
-  /** What a new map's terrain gives each mask (CWldTerrainRes::CreateWaterMasks: 0, 0xFF, 0x7F). */
+  /**
+   * What a new map's terrain gives each mask (CWldTerrainRes::CreateWaterMasks: 0, 0xFF, 0x7F).
+   */
   [[nodiscard]] std::uint8_t WaterMaskDefault(WaterMask mask) noexcept;
   [[nodiscard]] const char* WaterMaskName(WaterMask mask) noexcept;
 
@@ -32,7 +34,9 @@ namespace scfa::editor
     std::uint8_t value = 255;
   };
 
-  /** The cells a dab changed, [x0, x1) x [z0, z1) in mask cells; empty when none. */
+  /**
+   * The cells a dab changed, [x0, x1) x [z0, z1) in mask cells; empty when none.
+   */
   struct WaterMaskRect
   {
     int x0 = 0, z0 = 0, x1 = 0, z1 = 0;

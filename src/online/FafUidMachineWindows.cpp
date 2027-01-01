@@ -38,7 +38,9 @@ namespace scfa::online
       return out;
     }
 
-    /** A BSTR that frees itself. */
+    /**
+     * A BSTR that frees itself.
+     */
     class Bstr
     {
     public:
@@ -62,7 +64,9 @@ namespace scfa::online
       BSTR mText;
     };
 
-    /** WMI's root\cimv2 for this thread, as faf-uid connects to it; IsOpen() false when any step failed. */
+    /**
+     * WMI's root\cimv2 for this thread, as faf-uid connects to it; IsOpen() false when any step failed.
+     */
     class Wmi
     {
     public:
@@ -131,7 +135,9 @@ namespace scfa::online
       Wmi(const Wmi&) = delete;
       Wmi& operator=(const Wmi&) = delete;
 
-      /** `property` of the first instance of `table` (matching `filter`) that has one, else "invalid". */
+      /**
+       * `property` of the first instance of `table` (matching `filter`) that has one, else "invalid".
+       */
       [[nodiscard]] std::string Value(
         const wchar_t* const table,
         const wchar_t* const property,
@@ -188,7 +194,9 @@ namespace scfa::online
       bool mUninitialize = false;
     };
 
-    /** The primary monitor's size as a system-DPI-aware program measures it (faf-uid calls SetProcessDPIAware). */
+    /**
+     * The primary monitor's size as a system-DPI-aware program measures it (faf-uid calls SetProcessDPIAware).
+     */
     std::pair<std::string, std::string> ScreenSize()
     {
       using SetContext = DPI_AWARENESS_CONTEXT(WINAPI*)(DPI_AWARENESS_CONTEXT);

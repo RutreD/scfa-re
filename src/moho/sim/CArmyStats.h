@@ -35,21 +35,6 @@ namespace moho
    * `mDescription` and `mBlueprintOrdinal`; callers pass unit blueprints.
    */
   using ArmyBlueprintStatTree = fa::map<const RUnitBlueprint*, float>;
-  // The 0x18 node is not nameable from here -- `fa::map` keeps `node_type`
-  // private -- but it is pinned by construction: links at 0/4/8, an 8-byte
-  // `pair<const RUnitBlueprint*, float>`, colour and
-  // nil, which the RbTree node template lays out exactly.
-
-  struct ArmyNameIndexNode
-  {
-    ArmyNameIndexNode* left;
-    ArmyNameIndexNode* parent;
-    ArmyNameIndexNode* right;
-    fa::string key;
-    CArmyStatItem* value;
-    std::uint8_t color;
-    std::uint8_t isNil;
-  };
 
   /**
    * The by-name item index.
@@ -182,7 +167,9 @@ namespace moho
      */
     [[nodiscard]] fa::string ArmyXmlStatsNode(const fa::string& indent);
 
-    /** Writes one human-readable army snapshot to `<dumpDir>/SnapShot<N>.txt` and mirrors it to the engine log. */
+    /**
+     * Writes one human-readable army snapshot to `<dumpDir>/SnapShot<N>.txt` and mirrors it to the engine log.
+     */
     void DumpStats();
 
     /**
@@ -266,16 +253,6 @@ namespace moho
    * and caches the lane when missing.
    */
   [[nodiscard]] CArmyStatItem* ResolveArmyStatItemCachedCreate(CArmyStats* armyStats, const char* statPath);
-
-  /*
-   * Per-T named helper binding the engine-instantiated
-   * `boost::shared_ptr<moho::STrigger>::shared_ptr(STrigger*)` ctor body.
-   * Allocates the `sp_counted_impl_p<STrigger>` reference-count block (size
-   * 0x10) with use_count=1 / weak_count=1, sets the
-   * `sp_counted_impl_p<STrigger>` vtable, and binds the owned raw pointer.
-   *
-   * The caller calls `created.reset(new STrigger())`.
-   */
 
   /**
    * Added in our engine implementation (dedicated-server plan WPL.4): the

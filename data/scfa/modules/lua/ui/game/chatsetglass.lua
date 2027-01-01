@@ -12,6 +12,23 @@ local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local GlassWin = import('/scfa/modules/lua/ui/game/glasswin.lua')
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local LangUI = {
+    T = function(text, ...)
+        local m = Lang()
+        if m then return m.T(text, unpack(arg)) end
+        return arg.n > 0 and string.format(text, unpack(arg)) or text
+    end,
+    Mark = function(text) return text end,
+}
+
 local P = Vector.Parts
 local Argb = Glass.Argb
 
@@ -21,18 +38,18 @@ local kMuteRows = 4 -- of two players each
 local current = false
 
 local kColors = {
-    { Model.KeyAllColor, 'All' },
-    { Model.KeyAlliesColor, 'Allies' },
-    { Model.KeyPrivColor, 'Private' },
-    { Model.KeyLinkColor, 'Links' },
-    { Model.KeyNotifyColor, 'Notify' },
+    { Model.KeyAllColor, LangUI.Mark('All') },
+    { Model.KeyAlliesColor, LangUI.Mark('Allies') },
+    { Model.KeyPrivColor, LangUI.Mark('Private') },
+    { Model.KeyLinkColor, LangUI.Mark('Links') },
+    { Model.KeyNotifyColor, LangUI.Mark('Notify') },
 }
 local kSwitches = {
-    { Model.KeySendType, 'Default recipient: allies' },
-    { Model.KeyFeedBackground, 'Show feed background' },
-    { Model.KeyLinks, 'Show camera links' },
-    { Model.KeyMuteSharedUnits, 'Mute unit sharing messages' },
-    { Model.KeyMuteSharedResources, 'Mute resource sharing messages' },
+    { Model.KeySendType, LangUI.Mark('Default recipient: allies') },
+    { Model.KeyFeedBackground, LangUI.Mark('Show feed background') },
+    { Model.KeyLinks, LangUI.Mark('Show camera links') },
+    { Model.KeyMuteSharedUnits, LangUI.Mark('Mute unit sharing messages') },
+    { Model.KeyMuteSharedResources, LangUI.Mark('Mute resource sharing messages') },
 }
 
 --- The window on screen, or false.
@@ -43,7 +60,7 @@ end
 --- Takes down a window that failed while it was filled, so FAF's own can stand in for it.
 function Abandon()
     if current then
-        current.root:Destroy()
+        current.Abandon()
         current = false
     end
 end
@@ -63,7 +80,7 @@ end
 --- Opens it. `onClosed()` runs when it is gone, by Ok, Cancel, the cross or Esc.
 function Open(onClosed)
     local win
-    win = GlassWin.Open(GetFrame(0), kWidth, kHeight, 'Chat Settings', {
+    win = GlassWin.Open(GetFrame(0), kWidth, kHeight, LangUI.T('Chat Settings'), {
         name = 'glass chat settings',
         onEnter = function() win.Ok() end,
         onCancel = function()
@@ -97,10 +114,10 @@ function Open(onClosed)
         local L, R = kLeft, kWidth - kLeft
         local kText = 'ffe6f0f2'
 
-        win.Head(L, kMid - 34, 104, 'Message colours')
+        win.Head(L, kMid - 34, 104, LangUI.T('Message colours'))
         for i, def in kColors do
             local key, y = def[1], 138 + (i - 1) * 40
-            canvas.Text(fixed, L, y + 5, def[2], 16, kText)
+            canvas.Fit(canvas.Text(fixed, L, y + 5, LangUI.T(def[2]), 16, kText), 90)
             local rings = {}
             for j, color in ChatUtils.ColorPalette do
                 local index, x = j, L + 96 + (j - 1) * 36
@@ -126,9 +143,9 @@ function Open(onClosed)
             end)
         end
 
-        win.Head(L, kMid - 34, 358, 'Size and time')
+        win.Head(L, kMid - 34, 358, LangUI.T('Size and time'))
         local function Slide(y, label, key, range, unit, scale)
-            canvas.Text(fixed, L, y + 5, label, 16, kText)
+            canvas.Fit(canvas.Text(fixed, L, y + 5, label, 16, kText), 120)
             local slider = win.Slider(L + 130, y, 190, range.Min, range.Max, unit, function(value)
                 Controller.SetOption(key, value / scale)
             end)
@@ -136,25 +153,25 @@ function Open(onClosed)
                 slider.Set(math.floor(draft[key] * scale + 0.5))
             end)
         end
-        Slide(391, 'Font size', Model.KeyFontSize, Model.FontSizeRange, '', 1)
-        Slide(435, 'Fades after', Model.KeyFadeTime, Model.FadeTimeRange, ' s', 1)
-        Slide(479, 'Window', Model.KeyWinAlpha, Model.WinAlphaSliderRange, ' %', 100)
+        Slide(391, LangUI.T('Font size'), Model.KeyFontSize, Model.FontSizeRange, '', 1)
+        Slide(435, LangUI.T('Fades after'), Model.KeyFadeTime, Model.FadeTimeRange, ' s', 1)
+        Slide(479, LangUI.T('Window'), Model.KeyWinAlpha, Model.WinAlphaSliderRange, ' %', 100)
 
-        win.Head(kMid, R, 104, 'Behaviour')
+        win.Head(kMid, R, 104, LangUI.T('Behaviour'))
         for i, def in kSwitches do
             local key = def[1]
-            local switch = win.Switch(kMid, 138 + (i - 1) * 40, def[2], function(on)
+            local switch = win.Switch(kMid, 138 + (i - 1) * 40, LangUI.T(def[2]), function(on)
                 Controller.SetOption(key, on)
-            end)
+            end, R - kMid - 56)
             table.insert(paints, function(draft) switch.Set(draft[key]) end)
         end
 
         -- The players: two a row, the wheel for more than fit.
         local players, first = Players(GetArmiesTable()), 0
         local more = table.getn(players) - kMuteRows * 2
-        win.Head(kMid, more > 0 and R - 130 or R, 358, 'Muted players')
+        win.Head(kMid, more > 0 and R - 130 or R, 358, LangUI.T('Muted players'))
         if table.getn(players) == 0 then
-            canvas.Text(fixed, kMid, 396, 'Nobody else is in this game', 15, Argb(T.soft))
+            canvas.Text(fixed, kMid, 396, LangUI.T('Nobody else is in this game'), 15, Argb(T.soft))
         end
         local cells = {}
         for i = 1, math.min(kMuteRows * 2, table.getn(players)) do
@@ -185,7 +202,7 @@ function Open(onClosed)
             return true
         end
         if more > 0 then
-            canvas.Text(fixed, R, 358, 'scroll for ' .. more .. ' more', 13, Argb(T.soft), false, 'end')
+            canvas.Text(fixed, R, 358, LangUI.T('scroll for %d more', more), 13, Argb(T.soft), false, 'end')
         end
 
         -- What the chat will look like.
@@ -204,12 +221,12 @@ function Open(onClosed)
             win.Later(function()
                 canvas.Clear(sample)
                 canvas.Solid(sample, L - 6, sy - 14, kWidth - 68, 108, 4, Argb('04080a', 0.2 + alpha * 0.7))
-                canvas.Text(sample, L + 8, sy + 8, 'Sample', 12.5, Argb(T.glow), true)
+                canvas.Text(sample, L + 8, sy + 8, LangUI.T('Sample'), 12.5, Argb(T.glow), true)
                 local big = size / 0.8 -- the chat's size is in the interface's units, the window's in the design's
                 for i, line in {
-                    { 'Player 2 to all:', 'good luck, have fun', draft.all_color, 'ffff7847' },
-                    { 'Player 4 to allies:', 'I take the north mexes', draft.allies_color, 'ffeebf3a' },
-                    { 'Player 4 to allies:', 'T3 Engineering started', draft.notify_color, 'ffeebf3a' },
+                    { LangUI.T('Player 2 to all:'), LangUI.T('good luck, have fun'), draft.all_color, 'ffff7847' },
+                    { LangUI.T('Player 4 to allies:'), LangUI.T('I take the north mexes'), draft.allies_color, 'ffeebf3a' },
+                    { LangUI.T('Player 4 to allies:'), LangUI.T('T3 Engineering started'), draft.notify_color, 'ffeebf3a' },
                 } do
                     local x, y = L + 90, sy + 9 + (i - 1) * (big + 6)
                     local who = canvas.Text(sample, x, y, line[1], big, line[4], true)

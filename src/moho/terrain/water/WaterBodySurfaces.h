@@ -20,19 +20,27 @@ namespace moho
   class IWldTerrainRes;
   class STIMap;
 
-  /// The water of one 2 x 2-cell block, one texel of the terrain's half-resolution water map.
+  /**
+   * The water of one 2 x 2-cell block, one texel of the terrain's half-resolution water map.
+   */
   struct SWaterOfBlock
   {
-    /// `kWaterBodyNoWater` where there is none (a dry body, or the sea when the map has none).
+    /**
+     * `kWaterBodyNoWater` where there is none (a dry body, or the sea when the map has none).
+     */
     float level;
     float deep;
     float abyss;
-    /// 0 for the sea.
+    /**
+     * 0 for the sea.
+     */
     std::uint8_t body;
   };
 
-  /// The water of the block whose first corner is vertex `(x, z)`: its body's, else the sea's. A river's block has the
-  /// level of its own place, the mean of its four corners' (`RiverBlockCorners`), and its shading depths below that.
+  /**
+   * The water of the block whose first corner is vertex `(x, z)`: its body's, else the sea's. A river's block has the
+   * level of its own place, the mean of its four corners' (`RiverBlockCorners`), and its shading depths below that.
+   */
   [[nodiscard]] SWaterOfBlock WaterOfBlock(const STIMap& map, std::int32_t x, std::int32_t z) noexcept;
 
   /**
@@ -47,7 +55,9 @@ namespace moho
    */
   [[nodiscard]] bool RiverBlockVertices(const STIMap& map, std::int32_t x, std::int32_t z, float (&level)[9]) noexcept;
 
-  /// The `CWaterBodies::Generation` of the map's bodies, 0 without bodies.
+  /**
+   * The `CWaterBodies::Generation` of the map's bodies, 0 without bodies.
+   */
   [[nodiscard]] std::uint32_t WaterBodiesGeneration(const STIMap& map) noexcept;
 
   /**
@@ -75,14 +85,22 @@ namespace moho
     struct Level
     {
       float elevation{0.0f};
-      /// The sea: the only level the planar reflection is mirrored at.
+      /**
+       * The sea: the only level the planar reflection is mirrored at.
+       */
       bool sea{false};
-      /// The number of the water: 0 the sea, else the body (`SWaterOfBlock::body`).
+      /**
+       * The number of the water: 0 the sea, else the body (`SWaterOfBlock::body`).
+       */
       std::uint8_t body{0};
-      /// A river: its meshes are quads of one cell with the river's level at their corners (`elevation` is its highest
-      /// level), drawn with the vertices' own height and never as a projected grid.
+      /**
+       * A river: its meshes are quads of one cell with the river's level at their corners (`elevation` is its highest
+       * level), drawn with the vertices' own height and never as a projected grid.
+       */
       bool river{false};
-      /// The rectangle of its blocks in world units, for the projected grid's screen window.
+      /**
+       * The rectangle of its blocks in world units, for the projected grid's screen window.
+       */
       float x0{0.0f};
       float z0{0.0f};
       float x1{0.0f};
@@ -90,7 +108,9 @@ namespace moho
       std::vector<Chunk> chunks;
     };
 
-    /// The levels of `terrainRes`'s map, rebuilt when its bodies changed; null without bodies.
+    /**
+     * The levels of `terrainRes`'s map, rebuilt when its bodies changed; null without bodies.
+     */
     [[nodiscard]] static const std::vector<Level>* For(IWldTerrainRes* terrainRes);
 
     /**
@@ -105,7 +125,9 @@ namespace moho
      */
     [[nodiscard]] static std::shared_ptr<CD3DDynamicTextureSheet> LevelTexture(IWldTerrainRes* terrainRes);
 
-    /// Drops the meshes and targets, with the device (`WRenViewport::D3DWindowOnDeviceExit`).
+    /**
+     * Drops the meshes and targets, with the device (`WRenViewport::D3DWindowOnDeviceExit`).
+     */
     static void Release();
 
     /**
@@ -114,10 +136,14 @@ namespace moho
      */
     [[nodiscard]] static std::shared_ptr<ID3DRenderTarget> ReflectionFor(float level);
 
-    /// The cleared reflection target: what a water that is no mirror at a plane (a river) samples.
+    /**
+     * The cleared reflection target: what a water that is no mirror at a plane (a river) samples.
+     */
     [[nodiscard]] static std::shared_ptr<ID3DRenderTarget> EmptyReflection();
 
-    /// Set by the reflection pass each frame: the body level it mirrored at (or none) and the targets.
+    /**
+     * Set by the reflection pass each frame: the body level it mirrored at (or none) and the targets.
+     */
     static void SetBodyReflection(
       bool mirrored,
       float level,

@@ -2,157 +2,65 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "online/HostReach.h"
 
+#include <algorithm>
 #include <condition_variable>
-#include <cstdio>
 #include <memory>
 #include <mutex>
-#include <random>
 #include <thread>
 
+#include "remote/net/Handshake.h"
 #include "remote/net/UdpSocket.h"
 
 // Added in our engine implementation: see HostReach.h.
 
 namespace scfa::online
 {
-  namespace
-  {
-    constexpr std::uint32_t kMagicCookie = 0x2112A442u;
-    constexpr std::uint16_t kBindingRequest = 0x0001u;
-    constexpr std::uint16_t kBindingSuccess = 0x0101u;
-    constexpr std::uint16_t kMappedAddress = 0x0001u;
-    constexpr std::uint16_t kXorMappedAddress = 0x0020u;
-    constexpr std::uint16_t kXorMappedAddressOld = 0x8020u; // before RFC 5389 took 0x0020; some servers still send it
-    constexpr std::size_t kHeader = 20;
+  using remote::net::ParseStunBindingResponse;
+  using remote::net::StunBindingRequest;
+  using remote::net::StunTransactionId;
 
-    [[nodiscard]] std::uint16_t Read16(
-      const std::span<const std::uint8_t> bytes,
-      const std::size_t at
-    )
-    {
-      return static_cast<std::uint16_t>((bytes[at] << 8u) | bytes[at + 1]);
-    }
-
-    [[nodiscard]] std::uint32_t Read32(
-      const std::span<const std::uint8_t> bytes,
-      const std::size_t at
-    )
-    {
-      return (static_cast<std::uint32_t>(bytes[at]) << 24u) | (static_cast<std::uint32_t>(bytes[at + 1]) << 16u) |
-        (static_cast<std::uint32_t>(bytes[at + 2]) << 8u) | bytes[at + 3];
-    }
-
-    /** An address attribute's value; `xorred` undoes the XOR with the cookie (and the transaction id for IPv6). */
-    [[nodiscard]] std::optional<SStunMapped> ReadAddress(
-      const std::span<const std::uint8_t> value,
-      const bool xorred,
-      const StunTransactionId& id
-    )
-    {
-      if (value.size() < 8) {
-        return std::nullopt;
-      }
-      const std::uint8_t family = value[1];
-      SStunMapped out;
-      out.port = Read16(value, 2);
-      if (xorred) {
-        out.port = static_cast<std::uint16_t>(out.port ^ (kMagicCookie >> 16u));
-      }
-      if (family == 0x01u) {
-        std::uint32_t ip = Read32(value, 4);
-        if (xorred) {
-          ip ^= kMagicCookie;
-        }
-        char text[16];
-        std::snprintf(
-          text, sizeof(text), "%u.%u.%u.%u", (ip >> 24u) & 0xFFu, (ip >> 16u) & 0xFFu, (ip >> 8u) & 0xFFu, ip & 0xFFu
-        );
-        out.host = text;
-        return out;
-      }
-      if (family == 0x02u && value.size() >= 20) {
-        remote::net::IpAddress ip{};
-        for (std::size_t i = 0; i < 16; ++i) {
-          std::uint8_t mask = 0;
-          if (xorred) {
-            mask = i < 4 ? static_cast<std::uint8_t>(kMagicCookie >> (24u - 8u * i)) : id[i - 4];
-          }
-          ip[i] = static_cast<std::uint8_t>(value[4 + i] ^ mask);
-        }
-        out.host = remote::net::AddressText(ip);
-        return out;
-      }
-      return std::nullopt;
-    }
-
-    [[nodiscard]] StunTransactionId RandomId(
-      std::random_device& source
-    )
-    {
-      StunTransactionId id{};
-      for (std::uint8_t& byte : id) {
-        byte = static_cast<std::uint8_t>(source() & 0xFFu);
-      }
-      return id;
-    }
-  } // namespace
-
-  std::vector<std::uint8_t> StunBindingRequest(
-    const StunTransactionId& id
+  std::vector<std::optional<FoundAddresses>> LookUpAll(
+    const std::vector<std::string>& names,
+    const std::chrono::milliseconds limit,
+    const std::atomic<bool>* const stop,
+    const StunLookup& lookup
   )
   {
-    std::vector<std::uint8_t> out(kHeader, 0u);
-    out[0] = static_cast<std::uint8_t>(kBindingRequest >> 8u);
-    out[1] = static_cast<std::uint8_t>(kBindingRequest & 0xFFu);
-    // out[2..3]: no attributes
-    for (std::size_t i = 0; i < 4; ++i) {
-      out[4 + i] = static_cast<std::uint8_t>(kMagicCookie >> (24u - 8u * i));
+    using Clock = std::chrono::steady_clock;
+    // Each name is looked up on a thread of its own that this one doesn't wait for past its time or a stop: the
+    // system's resolver can block for many seconds without a network, and the hosting game's stop waits for this.
+    struct SLookups
+    {
+      std::mutex lock;
+      std::condition_variable done;
+      std::vector<std::optional<FoundAddresses>> found;
+      std::size_t open = 0;
+    };
+    const auto lookups = std::make_shared<SLookups>();
+    lookups->found.resize(names.size());
+    lookups->open = names.size();
+    for (std::size_t i = 0; i < names.size(); ++i) {
+      std::thread([lookups, lookup, i, name = names[i]] {
+        auto found = lookup(name);
+        std::lock_guard<std::mutex> lock(lookups->lock);
+        lookups->found[i] = std::move(found);
+        --lookups->open;
+        lookups->done.notify_all();
+      }).detach();
     }
-    std::copy(id.begin(), id.end(), out.begin() + 8);
-    return out;
-  }
-
-  std::optional<SStunMapped> ParseStunBindingResponse(
-    const std::span<const std::uint8_t> datagram,
-    const StunTransactionId& id
-  )
-  {
-    if (datagram.size() < kHeader || Read16(datagram, 0) != kBindingSuccess || Read32(datagram, 4) != kMagicCookie) {
-      return std::nullopt;
+    const auto end = Clock::now() + limit;
+    std::unique_lock<std::mutex> lock(lookups->lock);
+    while (lookups->open > 0 && Clock::now() < end && (stop == nullptr || !stop->load())) {
+      lookups->done.wait_for(lock, std::chrono::milliseconds(100));
     }
-    if (!std::equal(id.begin(), id.end(), datagram.begin() + 8)) {
-      return std::nullopt;
-    }
-    const std::size_t length = Read16(datagram, 2);
-    if (length % 4u != 0u || kHeader + length > datagram.size()) {
-      return std::nullopt;
-    }
-    std::optional<SStunMapped> plain;
-    std::size_t at = kHeader;
-    const std::size_t end = kHeader + length;
-    while (at + 4 <= end) {
-      const std::uint16_t type = Read16(datagram, at);
-      const std::size_t size = Read16(datagram, at + 2);
-      if (at + 4 + size > end) {
-        return std::nullopt;
-      }
-      const auto value = datagram.subspan(at + 4, size);
-      if (type == kXorMappedAddress || type == kXorMappedAddressOld) {
-        if (auto mapped = ReadAddress(value, true, id)) {
-          return mapped;
-        }
-      } else if (type == kMappedAddress && !plain) {
-        plain = ReadAddress(value, false, id);
-      }
-      at += 4 + ((size + 3u) & ~std::size_t{3});
-    }
-    return plain;
+    return lookups->found;
   }
 
   std::vector<SStunAnswer> RunStunCheck(
     const std::vector<std::string>& servers,
     const std::chrono::milliseconds limit,
-    const std::atomic<bool>* const stop
+    const std::atomic<bool>* const stop,
+    const StunLookup lookup
   )
   {
     using Clock = std::chrono::steady_clock;
@@ -164,57 +72,30 @@ namespace scfa::online
     };
     std::vector<SStunAnswer> answers(servers.size());
     std::vector<SAsk> asks(servers.size());
-    std::random_device source;
     std::size_t waiting = 0;
     const auto deadline = Clock::now() + limit;
-    // The names are looked up on a thread of their own that this one doesn't wait for past the limit or a stop: the
-    // system's resolver can block for many seconds without a network, and the hosting game's stop waits for this.
-    struct SLookups
-    {
-      std::mutex lock;
-      std::condition_variable done;
-      std::vector<std::expected<remote::net::SEndpoint, std::string>> found;
-      bool finished = false;
-    };
-    const auto lookups = std::make_shared<SLookups>();
-    std::thread([lookups, names = servers] {
-      std::vector<std::expected<remote::net::SEndpoint, std::string>> found;
-      for (const std::string& name : names) {
-        found.push_back(remote::net::ResolveEndpoint(name));
-      }
-      std::lock_guard<std::mutex> lock(lookups->lock);
-      lookups->found = std::move(found);
-      lookups->finished = true;
-      lookups->done.notify_all();
-    }).detach();
-    {
-      std::unique_lock<std::mutex> lock(lookups->lock);
-      while (!lookups->finished && Clock::now() < deadline && (stop == nullptr || !stop->load())) {
-        lookups->done.wait_for(lock, std::chrono::milliseconds(100));
-      }
-      if (!lookups->finished) {
-        for (SStunAnswer& answer : answers) {
-          answer.error = "the name lookup took too long";
-        }
-        for (std::size_t i = 0; i < servers.size(); ++i) {
-          answers[i].server = servers[i];
-        }
-        return answers;
-      }
-    }
+    const auto found = LookUpAll(servers, limit / 2, stop, lookup);
     for (std::size_t i = 0; i < servers.size(); ++i) {
       answers[i].server = servers[i];
-      auto& to = lookups->found[i];
+      if (!found[i]) {
+        answers[i].error = "the name lookup took too long";
+        continue;
+      }
+      const auto& to = *found[i];
       if (!to) {
         answers[i].error = to.error();
         continue;
       }
-      if (!to->IsIpv4()) {
+      const auto v4 = std::ranges::find_if(*to, &remote::net::SEndpoint::IsIpv4);
+      if (v4 == to->end()) {
         answers[i].error = "no IPv4 address";
         continue;
       }
-      asks[i].to = *to;
-      asks[i].id = RandomId(source);
+      asks[i].to = *v4;
+      if (!remote::net::FillRandom(asks[i].id.data(), asks[i].id.size())) {
+        answers[i].error = "the system gave no random numbers";
+        continue;
+      }
       asks[i].resolved = true;
       ++waiting;
     }
@@ -282,16 +163,21 @@ namespace scfa::online
     // The outside address the STUN servers report, when they agree and it is a public one.
     std::string seen;
     bool disagree = false;
+    bool sawRouters = false; // one of them saw the router's own outside address
     for (const SStunAnswer& answer : stun) {
       if (!answer.answered || ClassifyAddress(answer.mapped.host) != EAddressKind::Public) {
         continue;
       }
+      sawRouters = sawRouters || answer.mapped.host == mapping.externalHost;
       if (seen.empty()) {
         seen = answer.mapped.host;
       } else if (seen != answer.mapped.host) {
         disagree = true;
       }
     }
+    // Seen, but not at the router's address: a NAT stands in front of the router. Two lines, one of them the router's,
+    // also give two addresses, and there the forward works.
+    const bool elsewhere = !seen.empty() && !sawRouters;
     if (disagree) {
       seen.clear(); // several outside addresses (a provider's NAT that picks one per destination): none is listed
     }
@@ -302,11 +188,13 @@ namespace scfa::online
     }
     if (!publicHost.empty()) {
       out.host = publicHost;
+    } else if (mapping.state == EPortMapping::Mapped && routerKind == EAddressKind::CarrierGrade) {
+      out.port = port; // no router changes the port of an IPv6 address
     } else if (!seen.empty()) {
       out.host = seen;
     } else if (
       (mapping.state == EPortMapping::Mapped || mapping.state == EPortMapping::Direct) &&
-      routerKind == EAddressKind::Public
+      routerKind == EAddressKind::Public && !(mapping.state == EPortMapping::Mapped && elsewhere)
     ) {
       out.host = mapping.externalHost;
     }
@@ -323,7 +211,7 @@ namespace scfa::online
         out.cause = EReachCause::ForwardedCarrierNat;
       } else if (
         routerKind == EAddressKind::Private || routerKind == EAddressKind::LinkLocal ||
-        (routerKind == EAddressKind::Public && !seen.empty() && seen != mapping.externalHost)
+        (routerKind == EAddressKind::Public && elsewhere)
       ) {
         out.reach = EHostReach::Behind;
         out.cause = EReachCause::ForwardedDoubleNat;
@@ -355,6 +243,64 @@ namespace scfa::online
     return out;
   }
 
+  bool OneOutsideAddress(
+    const std::vector<SStunAnswer>& stun
+  )
+  {
+    const SStunMapped* first = nullptr;
+    int same = 0;
+    for (const SStunAnswer& answer : stun) {
+      if (!answer.answered || ClassifyAddress(answer.mapped.host) != EAddressKind::Public) {
+        continue;
+      }
+      if (first == nullptr) {
+        first = &answer.mapped;
+      } else if (first->host != answer.mapped.host || first->port != answer.mapped.port) {
+        return false;
+      }
+      ++same;
+    }
+    return same >= 2;
+  }
+
+  std::vector<SStunAnswer> WithoutUnneededSpare(
+    std::vector<SStunAnswer> stun,
+    const std::string& spare
+  )
+  {
+    const auto others = std::ranges::count_if(stun, [&spare](const SStunAnswer& answer) {
+      return answer.answered && answer.server != spare;
+    });
+    if (others >= 2) {
+      std::erase_if(stun, [&spare](const SStunAnswer& answer) {
+        return answer.server == spare;
+      });
+    }
+    return stun;
+  }
+
+  SHostReach WithMeeting(
+    SHostReach reach,
+    const std::vector<SStunAnswer>& stun
+  )
+  {
+    if (reach.reach != EHostReach::Open && reach.cause != EReachCause::Forwarded && OneOutsideAddress(stun)) {
+      reach.reach = EHostReach::Through;
+      reach.cause = EReachCause::Meeting;
+      reach.text = ReachText(reach.cause, reach.port, reach.protocol);
+    }
+    return reach;
+  }
+
+  std::string JoinHostPort(
+    const std::string& host,
+    const std::uint16_t port
+  )
+  {
+    const bool bare = host.find(':') != std::string::npos && host.front() != '[';
+    return (bare ? "[" + host + "]" : host) + ":" + std::to_string(port);
+  }
+
   std::string ReachText(
     const EReachCause cause,
     const std::uint16_t port,
@@ -384,6 +330,9 @@ namespace scfa::online
         "join";
     case EReachCause::MappingOff:
       return "opening the port by the game is off (net_PortMapping 0): forward UDP port " + p + " to this computer";
+    case EReachCause::Meeting:
+      return "your network lets nobody in by itself, but the game gets most players through; if someone still can't "
+             "join, host the game on our servers instead";
     case EReachCause::None:
       break;
     }

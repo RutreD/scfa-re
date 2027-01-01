@@ -17,7 +17,9 @@ namespace scfa::editor
 {
   namespace
   {
-    // Node layout in graph units.
+    /**
+     * Node layout in graph units.
+     */
     constexpr float kNodeW = 170.0f;
     constexpr float kHeader = 24.0f;
     constexpr float kRow = 20.0f;
@@ -31,7 +33,9 @@ namespace scfa::editor
       return std::max(type.inputs.size(), type.outputs.size());
     }
 
-    /** The drawing canvas's rule for the square under the pins (set while it draws). */
+    /**
+     * The drawing canvas's rule for the square under the pins (set while it draws).
+     */
     const std::function<bool(const NodeType&)>* gHasSquare = nullptr;
 
     bool HasThumbnail(
@@ -56,7 +60,9 @@ namespace scfa::editor
       return node.y + kHeader + 6.0f + (static_cast<float>(pin) + 0.5f) * kRow;
     }
 
-    /** A Frame (group) node: a box behind the nodes, taken by its title bar, that moves the nodes inside it. */
+    /**
+     * A Frame (group) node: a box behind the nodes, taken by its title bar, that moves the nodes inside it.
+     */
     bool IsFrame(
       const GraphNode& node
     )
@@ -593,10 +599,10 @@ namespace scfa::editor
           ImVec2(b.x, a.y + kHeader * scale),
           (tint & ~IM_COL32_A_MASK) | (200u << IM_COL32_A_SHIFT),
           rounding,
-          ImDrawFlags_RoundCornersTop
+          ImDrawFlags_RoundTop
         );
         const bool selected = mSelection.contains(node.id);
-        dl->AddRect(a, b, selected ? IM_COL32(250, 200, 80, 255) : tint, rounding, 0, selected ? 2.0f : 1.0f);
+        dl->AddRect(a, b, selected ? IM_COL32(250, 200, 80, 255) : tint, rounding, selected ? 2.0f : 1.0f);
         if (mZoom >= 0.2f) {
           const std::string& title = node.name.empty() ? node.params[0].text : node.name;
           dl->AddText(
@@ -662,14 +668,14 @@ namespace scfa::editor
         ImVec2(b.x, a.y + kHeader * scale),
         node.bypass ? IM_COL32(80, 80, 84, 255) : NodeCategoryColor(type.category),
         rounding,
-        ImDrawFlags_RoundCornersTop
+        ImDrawFlags_RoundTop
       );
       const std::string warning = mWarning ? mWarning(node) : std::string();
       const bool selected = mSelection.contains(node.id);
       const ImU32 outline = !warning.empty() ? IM_COL32(230, 70, 60, 255)
         : selected                           ? IM_COL32(250, 200, 80, 255)
                                              : IM_COL32(15, 15, 15, 255);
-      dl->AddRect(a, b, outline, rounding, 0, selected || !warning.empty() ? 2.0f : 1.0f);
+      dl->AddRect(a, b, outline, rounding, selected || !warning.empty() ? 2.0f : 1.0f);
       if (showText) {
         dl->AddText(
           font,

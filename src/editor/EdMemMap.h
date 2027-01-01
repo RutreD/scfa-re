@@ -16,13 +16,21 @@ namespace scfa::editor::memmap
    */
   struct Snapshot
   {
-    /** Committed bytes of each Win32 heap, by heap handle. */
+    /**
+     * Committed bytes of each Win32 heap, by heap handle.
+     */
     std::map<std::uintptr_t, std::size_t> heaps;
-    /** Committed private bytes of each allocation that no heap and no thread stack owns, by its base. */
+    /**
+     * Committed private bytes of each allocation that no heap and no thread stack owns, by its base.
+     */
     std::map<std::uintptr_t, std::size_t> loose;
-    /** The page protection of each of those allocations' first committed page. */
+    /**
+     * The page protection of each of those allocations' first committed page.
+     */
     std::map<std::uintptr_t, unsigned long> looseProtect;
-    /** The address range each of those allocations reserves, committed or not. */
+    /**
+     * The address range each of those allocations reserves, committed or not.
+     */
     std::map<std::uintptr_t, std::size_t> looseReserved;
     std::uintptr_t processHeap = 0;
     std::size_t privateTotal = 0;
@@ -37,6 +45,8 @@ namespace scfa::editor::memmap
 
   [[nodiscard]] Snapshot Take();
 
-  /** Logs `after`'s totals, and what grew or shrank since `before` by heap and by direct allocation. */
+  /**
+   * Logs `after`'s totals, and what grew or shrank since `before` by heap and by direct allocation.
+   */
   void LogChanges(const Snapshot& before, const Snapshot& after);
 } // namespace scfa::editor::memmap

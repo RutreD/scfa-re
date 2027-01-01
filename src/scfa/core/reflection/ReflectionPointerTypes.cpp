@@ -168,15 +168,9 @@ namespace
     RRef* const sourceRef
   )
   {
-    auto* slot = static_cast<moho::ReconBlip**>(::operator new(sizeof(moho::ReconBlip*), std::nothrow));
-    if (slot) {
-      try {
-        *slot = *sourceRef->TryUpcastReconBlipPointerSlot();
-      } catch (...) {
-        ::operator delete(slot);
-        throw;
-      }
-    }
+    moho::ReconBlip* const source = *sourceRef->TryUpcastReconBlipPointerSlot();
+    auto* const slot = static_cast<moho::ReconBlip**>(::operator new(sizeof(moho::ReconBlip*)));
+    *slot = source;
 
     RRef out{};
     out = scfa::MakeRRef<moho::ReconBlip*>(slot);
@@ -225,15 +219,9 @@ namespace
     RRef* const sourceRef
   )
   {
-    auto* slot = static_cast<moho::IEffect**>(::operator new(sizeof(moho::IEffect*), std::nothrow));
-    if (slot) {
-      try {
-        *slot = *sourceRef->TryUpcastIEffectPointerSlot();
-      } catch (...) {
-        ::operator delete(slot);
-        throw;
-      }
-    }
+    moho::IEffect* const source = *sourceRef->TryUpcastIEffectPointerSlot();
+    auto* const slot = static_cast<moho::IEffect**>(::operator new(sizeof(moho::IEffect*)));
+    *slot = source;
 
     RRef out{};
     out = scfa::MakeRRef<moho::IEffect*>(slot);
@@ -282,15 +270,9 @@ namespace
     RRef* const sourceRef
   )
   {
-    auto* slot = static_cast<moho::CEconomyEvent**>(::operator new(sizeof(moho::CEconomyEvent*), std::nothrow));
-    if (slot) {
-      try {
-        *slot = *sourceRef->TryUpcastCEconomyEventPointerSlot();
-      } catch (...) {
-        ::operator delete(slot);
-        throw;
-      }
-    }
+    moho::CEconomyEvent* const source = *sourceRef->TryUpcastCEconomyEventPointerSlot();
+    auto* const slot = static_cast<moho::CEconomyEvent**>(::operator new(sizeof(moho::CEconomyEvent*)));
+    *slot = source;
 
     RRef out{};
     out = scfa::MakeRRef<moho::CEconomyEvent*>(slot);

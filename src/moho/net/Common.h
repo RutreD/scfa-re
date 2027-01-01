@@ -106,7 +106,9 @@ namespace moho
     uint64_t windowDurationUs{0}; // (endTimeUs - startTimeUs)
     uint64_t windowEndTimeUs{0};  // end of requested window
 
-    /** NOTE: Inlined */
+    /**
+     * NOTE: Inlined
+     */
     SSendStampWindow(uint64_t durationUs, uint64_t endTimeUs);
 
     /**
@@ -249,6 +251,10 @@ namespace moho
 
   CHostManager* NET_GetHostManager();
 
+  /**
+   * The name reverse DNS gives a host-order IPv4 address, or "A.B.C.D" when it has none. The first call for an address
+   * can block for seconds: only for a name a player reads. A log line uses NET_GetDottedOctetFromUInt32.
+   */
   fa::string NET_GetHostName(u_long address);
 
   /**
@@ -310,7 +316,9 @@ namespace moho
    */
   [[nodiscard]] bool NET_UDPConnectorOpen() noexcept;
 
-  /** Added in our engine implementation: whether a TCP connector is open in this process, as in a TCP lobby. */
+  /**
+   * Added in our engine implementation: whether a TCP connector is open in this process, as in a TCP lobby.
+   */
   [[nodiscard]] bool NET_TCPConnectorOpen() noexcept;
 
   /**

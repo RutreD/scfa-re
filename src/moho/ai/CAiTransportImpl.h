@@ -99,8 +99,10 @@ namespace moho
   class CAiTransportImpl : public IAiTransport
   {
   public:
-    // Added in our engine implementation (sim_UnitParts, 64-bit): one made for a unit while its part scope is
-    // open sits in the block behind the unit (moho/core/PartSlab.h).
+    /**
+     * Added in our engine implementation (sim_UnitParts, 64-bit): one made for a unit while its part scope is
+     * open sits in the block behind the unit (moho/core/PartSlab.h).
+     */
     SCFA_PART_SLAB_ALLOCATED
     /**
      * Initializes transport runtime lanes, and when `unit` is provided also

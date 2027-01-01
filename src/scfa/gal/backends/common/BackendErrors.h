@@ -9,10 +9,14 @@
 
 namespace scfa::gal::backend
 {
-  /** Throws a `scfa::gal::Error` naming `file` and `line`. */
+  /**
+   * Throws a `scfa::gal::Error` naming `file` and `line`.
+   */
   [[noreturn]] void ThrowError(const char* file, int line, const char* message);
 
-  /** Throws a `scfa::gal::Error` carrying the HRESULT in hex and as text. */
+  /**
+   * Throws a `scfa::gal::Error` carrying the HRESULT in hex and as text.
+   */
   [[noreturn]] void ThrowHresult(const char* file, int line, HRESULT result);
 
   /**
@@ -33,7 +37,9 @@ namespace scfa::gal::backend
    */
   [[nodiscard]] bool Direct3D10TechniqueCull() noexcept;
 
-  /** `ThrowHresult` when `result` failed. */
+  /**
+   * `ThrowHresult` when `result` failed.
+   */
   inline void CheckHresult(
     const char* const file,
     const int line,

@@ -44,7 +44,9 @@ namespace moho
    */
   void SCR_EnableBreakpoint(const ScrBreakpoint& breakpoint, bool enabled);
 
-  /** bool Applies one enabled lane to every global breakpoint and persists preferences. */
+  /**
+   * bool Applies one enabled lane to every global breakpoint and persists preferences.
+   */
   void SCR_EnableAllBreakpoints(bool enabled);
 
   /**

@@ -4,7 +4,10 @@
 // a host and a player in one process, their lobby messages carried through a queue. The player asks for windows of
 // pieces, the host sends them, and the player keeps only a file that unpacks as a multiplayer save.
 
+#include "moho/misc/StartupHelpers.h"
+#include "moho/net/RejoinKey.h"
 #include "moho/net/SessionSave.h"
+#include "platform/PlatformDefines.h"
 #include "scfa/core/diagnostics/BuildInfo.h"
 
 #include <gtest/gtest.h>
@@ -14,6 +17,7 @@
 #include <limits>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <filesystem>
 #include <fstream>
@@ -73,7 +77,9 @@ namespace
     return sUnsent;
   }
 
-  /// A multiplayer save's header for kId, of this build, then bytes that aren't a game.
+  /**
+   * A multiplayer save's header for kId, of this build, then bytes that aren't a game.
+   */
   std::vector<char> SaveFile(
     const std::int64_t unixTime,
     const std::int32_t army = 0,
@@ -126,7 +132,9 @@ namespace
     return file;
   }
 
-  /// Delivers queued messages until none is left; each side sees its own save folder.
+  /**
+   * Delivers queued messages until none is left; each side sees its own save folder.
+   */
   void Pump(
     const std::string& hostFolder,
     const std::string& playerFolder
@@ -140,6 +148,11 @@ namespace
     }
   }
 
+  /**
+   * Letters that no single code page of Windows has: a profile folder can have any of them.
+   */
+  const std::filesystem::path kLetters(u8"J\u00fcrgen \u0410\u043b\u0435\u043a\u0441\u0435\u0439 \u6226\u7565");
+
   class SessionSaveTransfer : public ::testing::Test
   {
   protected:
@@ -149,10 +162,10 @@ namespace
         ("scfa_mpsave_transfer_" + std::to_string(::testing::UnitTest::GetInstance()->random_seed()) + "_" +
          ::testing::UnitTest::GetInstance()->current_test_info()->name());
       std::filesystem::remove_all(root);
-      mHost = (root / "host").string();
-      mPlayer = (root / "player").string();
-      std::filesystem::create_directories(mHost);
-      std::filesystem::create_directories(mPlayer);
+      std::filesystem::create_directories(root / kLetters / "host");
+      std::filesystem::create_directories(root / kLetters / "player");
+      mHost = DISK_PathText(root / kLetters / "host");
+      mPlayer = DISK_PathText(root / kLetters / "player");
       mRoot = root;
       sQueue.clear();
       sChunks = 0;
@@ -176,18 +189,20 @@ namespace
 
     [[nodiscard]] std::string HostPath() const
     {
-      return (std::filesystem::path(mHost) / "MP_test.scfamp").string();
+      return DISK_PathText(DISK_PathFromText(mHost.c_str()) / "MP_test.scfamp");
     }
 
     void WriteHost(
       const std::vector<char>& file
     ) const
     {
-      std::ofstream out(HostPath(), std::ios::binary);
+      std::ofstream out(DISK_PathFromText(HostPath().c_str()), std::ios::binary);
       out.write(file.data(), static_cast<std::streamsize>(file.size()));
     }
 
-    /// What lobby player `uid` asks the host for: a window of the save from `offset`.
+    /**
+     * What lobby player `uid` asks the host for: a window of the save from `offset`.
+     */
     static void Want(
       const std::int32_t uid,
       const std::uint64_t offset
@@ -257,7 +272,7 @@ TEST_F(
   const std::vector<char> file = SaveFile(1);
   WriteHost(file);
   SMultiplayerSaveInfo read;
-  ASSERT_TRUE(SESSIONSAVE_ReadInfo((std::filesystem::path(mHost) / "MP_test.scfamp").string(), read));
+  ASSERT_TRUE(SESSIONSAVE_ReadInfo(HostPath(), read));
 
   std::string why;
   ASSERT_TRUE(SESSIONSAVE_Arm(HostPath(), {}, why)) << why;
@@ -275,7 +290,7 @@ TEST_F(
   EXPECT_GT(sChunks, 8u);
   // Nothing was kept: the player's folder has no save, not even a half-written one.
   std::size_t kept = 0;
-  for (const auto& entry : std::filesystem::directory_iterator(mPlayer)) {
+  for (const auto& entry : std::filesystem::directory_iterator(DISK_PathFromText(mPlayer.c_str()))) {
     (void)entry;
     ++kept;
   }
@@ -361,8 +376,10 @@ TEST_F(
   }
 }
 
-// What a player's own game makes of the asking player's "everyone agreed" (SESSIONSAVE_CheckCommit). Players 0 to 3;
-// 0 asks, 1 is this game, 3 dropped out unless a test says otherwise.
+/**
+ * What a player's own game makes of the asking player's "everyone agreed" (SESSIONSAVE_CheckCommit). Players 0 to 3;
+ * 0 asks, 1 is this game, 3 dropped out unless a test says otherwise.
+ */
 namespace
 {
   SSaveCommitView Rehost()
@@ -447,8 +464,10 @@ TEST(
   EXPECT_EQ(SESSIONSAVE_CheckCommit(view), ESaveCommitCheck::Refuse);
 }
 
-// A restore's lobby numbers command sources by slot; the restore puts them back in the saved numbering by name
-// (SESSIONSAVE_SavedSourceNumbers, issue #580).
+/**
+ * A restore's lobby numbers command sources by slot; the restore puts them back in the saved numbering by name
+ * (SESSIONSAVE_SavedSourceNumbers, issue #580).
+ */
 namespace
 {
   std::vector<SMultiplayerSavePlayer> FourSaved(
@@ -532,4 +551,36 @@ TEST(
   EXPECT_THROW((void)SESSIONSAVE_SavedSourceNumbers(players, {"A", "B", "C", "D"}, {}, empty), std::runtime_error);
   players[3].sourceIndex = 1;
   EXPECT_THROW((void)SESSIONSAVE_SavedSourceNumbers(players, {"A", "B", "C", "D"}, {}, empty), std::runtime_error);
+}
+
+/**
+ * The key of a seat lies in the folder for temporary files, below the player's profile folder.
+ */
+TEST_F(
+  SessionSaveTransfer,
+  TheKeyOfASeatIsFoundAgainInSuchAFolder
+)
+{
+  const std::filesystem::path folder = mRoot / kLetters;
+#if SCFA_PLATFORM_WINDOWS
+  const wchar_t* const set = _wgetenv(L"TMP");
+  const std::wstring before = set != nullptr ? set : L"";
+  ASSERT_EQ(_wputenv_s(L"TMP", folder.c_str()), 0);
+#else
+  const char* const set = std::getenv("TMPDIR");
+  const std::string before = set != nullptr ? set : "";
+  ASSERT_EQ(setenv("TMPDIR", folder.c_str(), 1), 0);
+#endif
+  const bool made = REJOIN_CreateKey();
+  const SRejoinPublicKey first = REJOIN_PublicKey();
+  const bool found = REJOIN_LoadKey();
+#if SCFA_PLATFORM_WINDOWS
+  (void)_wputenv_s(L"TMP", before.c_str());
+#else
+  (void)(set != nullptr ? setenv("TMPDIR", before.c_str(), 1) : unsetenv("TMPDIR"));
+#endif
+  EXPECT_TRUE(made);
+  EXPECT_TRUE(found);
+  EXPECT_EQ(REJOIN_PublicKey(), first);
+  EXPECT_TRUE(std::filesystem::exists(folder / "scfa_rejoin_seat.key"));
 }

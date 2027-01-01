@@ -196,12 +196,12 @@ func plannedHost(steps []Step) int {
 	return 0
 }
 
-// notRunnable lists the steps the run's games can't do: a rejoin of a game of ours, started by a handoff
-// (seat.ErrHandoffRejoin).
+// notRunnable lists the steps the run's games can't do: a rejoin of a game of ours, started by a handoff, with
+// another player's key or from another machine (seat.ErrHandoffRejoin).
 func notRunnable(steps []Step, l *launcher.Launcher) []string {
 	var out []string
 	for i, s := range steps {
-		if s.Rejoin != nil && l.TakesHandoff(s.Rejoin.UID) {
+		if s.Rejoin != nil && l.TakesHandoff(s.Rejoin.UID) && (s.Rejoin.KeyOf > 0 || s.Rejoin.Remote) {
 			out = append(out, fmt.Sprintf("step #%d (%s): not runnable: player %d runs our engine, started by a handoff: %v",
 				i+1, s, s.Rejoin.UID, seat.ErrHandoffRejoin))
 		}

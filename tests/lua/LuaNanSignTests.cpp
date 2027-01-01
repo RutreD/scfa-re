@@ -26,7 +26,9 @@ namespace
 {
   using namespace nan_sign_tests;
 
-  /** Each test runs on both interpreters. */
+  /**
+   * Each test runs on both interpreters.
+   */
   class LuaNanSign : public scfa_lua_tests::LuaFixture, public ::testing::WithParamInterface<bool>
   {
   protected:
@@ -48,7 +50,9 @@ namespace
     return info.param ? "Lean" : "Full";
   });
 
-  // The number that a script holds, read past every gate.
+  /**
+   * The number that a script holds, read past every gate.
+   */
   [[nodiscard]] std::uint32_t Held(
     LuaPlus::LuaState& holder,
     const char* const name
@@ -59,7 +63,9 @@ namespace
     return Bits(object.m_object.value.n);
   }
 
-  // Puts the bits into the script as they are.
+  /**
+   * Puts the bits into the script as they are.
+   */
   void Hold(
     LuaPlus::LuaState& holder,
     const char* const name,
@@ -149,7 +155,9 @@ namespace
     }
   }
 
-  // A script can hand a text or a string's bytes on, to a table's key or to another player.
+  /**
+   * A script can hand a text or a string's bytes on, to a table's key or to another player.
+   */
   TEST_P(
     LuaNanSign,
     TextAndBytesOfANumberAreThoseOfAPc
@@ -163,6 +171,30 @@ namespace
       local function Byte(number, at) return string.byte(string.format('%bf', number), at) end
       assert(Byte(made, 4) == 255 and Byte(made, 3) == 192 and Byte(made, 1) == 0)
       assert(Byte(none, 4) == 127 and Byte(none, 3) == 192 and Byte(none, 1) == 0)
+    )");
+  }
+
+  /**
+   * FAF's scripts have such forms, "v%02s" for the version of a mod.
+   */
+  TEST_P(
+    LuaNanSign,
+    ATextIsFilledUpWithZeros
+  )
+  {
+    Run(R"(
+      local function Same(form, value, text)
+        local got = string.format(form, value)
+        assert(got == text, form .. ' gave ' .. got)
+      end
+      Same('v%02s', 7, 'v07')
+      Same('%05s|', 'ab', '000ab|')
+      Same('%-05s|', 'ab', 'ab   |')
+      Same('%5s|', 'ab', '   ab|')
+      Same('%05.1s|', 'ab', '0000a|')
+      Same('%03c', 65, '00A')
+      Same('%#.0f', 1 / 0, 'i.nf')
+      assert(tonumber('0x', 16) == nil and tonumber('0x1f', 16) == 31)
     )");
   }
 
@@ -195,7 +227,9 @@ namespace
     }
   }
 
-  // Floats reach the checksum through UpdateFloats alone, or the build stops.
+  /**
+   * Floats reach the checksum through UpdateFloats alone, or the build stops.
+   */
   template <typename Context, typename Data>
   concept TakesTheBytesOf = requires(Context context, const Data* data) { context.Update(data, sizeof(Data)); };
   static_assert(TakesTheBytesOf<scfa::MD5Context, std::uint32_t>);

@@ -83,8 +83,10 @@ namespace
   };
   static_assert(sizeof(ShorelineMeshRecord) == 0x18, "ShorelineMeshRecord size must be 0x18");
 
-  // Room for three triangles of the last cell past the cap check stays inside
-  // the sheet.
+  /**
+   * Room for three triangles of the last cell past the cap check stays inside
+   * the sheet.
+   */
   constexpr std::int32_t kMaxShorelineTriangles = 65000;
 
   void WriteShorelineMeshRecord(
@@ -268,7 +270,9 @@ namespace
 namespace moho
 {
   bool ren_Shoreline = false;
-  // pass vanished in blocks along far coasts. 0 = never fade (SpatialEntryLess: mFadeOut <= 0 entries do not fade).
+  /**
+   * pass vanished in blocks along far coasts. 0 = never fade (SpatialEntryLess: mFadeOut <= 0 entries do not fade).
+   */
   float ren_ShorelineCutoff = 0.0f; // stock default: 1000
 
   bool ren_ShorelineMemo = true;
@@ -282,7 +286,9 @@ namespace moho
       &ren_ShorelineMemo
     );
 
-    /** The view the shoreline's vertices were last written for. */
+    /**
+     * The view the shoreline's vertices were last written for.
+     */
     struct ShorelineView
     {
       const Shoreline* owner = nullptr;
@@ -292,11 +298,15 @@ namespace moho
     ShorelineView sShorelineView;
     bool sShorelineGpuSheet = false;
 
-    /// Added in our engine implementation (water bodies): the last `Update`'s
-    /// vertices by water level.
+    /**
+     * Added in our engine implementation (water bodies): the last `Update`'s
+     * vertices by water level.
+     */
     struct ShorelineRuns
     {
-      /// `WaterBodiesGeneration` of the map the cells were generated for; 0 without bodies.
+      /**
+       * `WaterBodiesGeneration` of the map the cells were generated for; 0 without bodies.
+       */
       std::uint32_t generation = 0;
       std::vector<SShorelineLevelRun> runs;
     };

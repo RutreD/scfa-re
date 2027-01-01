@@ -24,16 +24,8 @@ namespace
     return &sInstance;
   }
 
-  // singleton (see ESquadClassTypeInfo.h for the dead-duplicate-ctor and
-  // dead-sibling-writer evidence).
   /**
-   * A third writer for the same global's storage address -- same sibling-writer pattern already
-   * documented for `EAlliance`/`ELayer`/`EVisibilityMode` on the template itself (see
-   * `Reflection.h`). There is no real `SerSaveLoadHelper< ESquadClass>` instance in this binary;
-   * only the `PrimitiveSerHelper` instantiation is ever constructed.
-   *
-   * The real ctor's tail pushes plain -- modeled by the template's own real destructor, no
-   * explicit `atexit` call needed.
+   * Registers itself at start-up, and the template's own destructor takes it out of its list.
    */
   scfa::PrimitiveSerHelper<moho::ESquadClass, int> gESquadClassSerializer;
 } // namespace

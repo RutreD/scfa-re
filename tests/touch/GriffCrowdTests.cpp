@@ -21,7 +21,9 @@ namespace
   constexpr char kEngineer = 0;
   constexpr char kCommander = 0;
 
-  // The nearest first: three tanks, an engineer and the commander under one fingertip.
+  /**
+   * The nearest first: three tanks, an engineer and the commander under one fingertip.
+   */
   const std::vector<Unit> kCrowd{{11, &kTank}, {12, &kTank}, {21, &kEngineer}, {13, &kTank}, {31, &kCommander}};
 } // namespace
 

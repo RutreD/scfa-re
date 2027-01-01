@@ -328,8 +328,10 @@ void scfa::RVectorType<moho::SDelayedSubVizInfo>::SetCount(
   storage->resize(static_cast<std::size_t>(count), zeroFill);
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_SDelayedSubVizInfoTypeInfo_b03a7d,
   moho::preregister_SDelayedSubVizInfoTypeInfo

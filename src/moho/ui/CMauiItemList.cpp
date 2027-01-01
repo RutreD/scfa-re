@@ -30,6 +30,11 @@ namespace
     return count;
   }
 
+  /**
+   * The lists whose script is still to hear of the row under the mouse; null where one was destroyed since.
+   */
+  std::vector<moho::CMauiItemList*> sListsToTell;
+
   constexpr moho::EMauiScrollAxis kVerticalScrollAxis = static_cast<moho::EMauiScrollAxis>(0);
   constexpr const char* kInternalCreateItemListHelpText =
     "InternalCreateItemList(luaobj,parent) -- for internal use by CreateItemList()";
@@ -116,10 +121,8 @@ moho::CMauiItemList::CMauiItemList(
   mHighlightBackgroundColor = 0xFF202020u;
   mItems.release_storage_without_free();
   mCurSelection = -1;
-  mHoverItem = -1;
   mShowSelection = true;
   mShowMouseoverItem = false;
-  mScrollPosition = 0;
 
   moho::CountedPtr<CD3DFont> createdFont = CD3DFont::Create(16, "New Times Roman");
   AssignIntrusiveFont(mFont, createdFont.tex);
@@ -783,6 +786,7 @@ int moho::cfunc_CMauiItemListNeedsScrollBarL(
  */
 moho::CMauiItemList::~CMauiItemList()
 {
+  std::replace(sListsToTell.begin(), sListsToTell.end(), this, static_cast<CMauiItemList*>(nullptr));
   mItems = fa::vector<fa::string>{};
   ReleaseIntrusiveFont(mFont);
 }
@@ -839,48 +843,25 @@ void moho::CMauiItemList::DoRender(
     primBatcher->DrawQuad(topLeft, topRight, bottomRight, bottomLeft);
   }
 
-  const float rowHeight = font->mHeight + font->mExternalLeading;
-
-  // Mouse-over highlight row quad.
+  FollowMouse();
+  const auto drawRowBackground = [&](const std::int32_t row, const std::uint32_t color) {
+    if (row < mRows.first || row >= mRows.first + visibleLineCount) {
+      return;
+    }
+    const float rowTop = top + RowTop(mRows, row);
+    const float rowBottom = rowTop + mRows.height;
+    primBatcher->SetTexture(CD3DBatchTexture::FromSolidColor(color));
+    const CD3DPrimBatcher::Vertex topLeft = MakeBorderVertex(left, rowTop, vertexColor, 0.0f, 0.0f);
+    const CD3DPrimBatcher::Vertex topRight = MakeBorderVertex(right, rowTop, vertexColor, 1.0f, 0.0f);
+    const CD3DPrimBatcher::Vertex bottomRight = MakeBorderVertex(right, rowBottom, vertexColor, 1.0f, 1.0f);
+    const CD3DPrimBatcher::Vertex bottomLeft = MakeBorderVertex(left, rowBottom, vertexColor, 0.0f, 1.0f);
+    primBatcher->DrawQuad(topLeft, topRight, bottomRight, bottomLeft);
+  };
   if (mShowMouseoverItem) {
-    const std::int32_t hoverItem = mHoverItem;
-    const std::int32_t scrollPosition = mScrollPosition;
-    if (hoverItem >= scrollPosition && hoverItem < scrollPosition + visibleLineCount) {
-      const std::int32_t visibleRow = hoverItem - scrollPosition;
-      const float rowTop = rowHeight * static_cast<float>(static_cast<std::uint32_t>(visibleRow)) + top;
-      const float rowBottom = font->mHeight + rowTop;
-
-      const std::shared_ptr<CD3DBatchTexture> highlightTexture =
-        CD3DBatchTexture::FromSolidColor(mHighlightBackgroundColor);
-      primBatcher->SetTexture(highlightTexture);
-
-      const CD3DPrimBatcher::Vertex topLeft = MakeBorderVertex(left, rowTop, vertexColor, 0.0f, 0.0f);
-      const CD3DPrimBatcher::Vertex topRight = MakeBorderVertex(right, rowTop, vertexColor, 1.0f, 0.0f);
-      const CD3DPrimBatcher::Vertex bottomRight = MakeBorderVertex(right, rowBottom, vertexColor, 1.0f, 1.0f);
-      const CD3DPrimBatcher::Vertex bottomLeft = MakeBorderVertex(left, rowBottom, vertexColor, 0.0f, 1.0f);
-      primBatcher->DrawQuad(topLeft, topRight, bottomRight, bottomLeft);
-    }
+    drawRowBackground(mHoverItem, mHighlightBackgroundColor);
   }
-
-  // Selection highlight row quad.
   if (mShowSelection) {
-    const std::int32_t curSelection = mCurSelection;
-    const std::int32_t scrollPosition = mScrollPosition;
-    if (curSelection >= scrollPosition && curSelection < scrollPosition + visibleLineCount) {
-      const std::int32_t visibleRow = curSelection - scrollPosition;
-      const float rowTop = rowHeight * static_cast<float>(static_cast<std::uint32_t>(visibleRow)) + top;
-      const float rowBottom = font->mHeight + rowTop;
-
-      const std::shared_ptr<CD3DBatchTexture> selectedTexture =
-        CD3DBatchTexture::FromSolidColor(mSelectedBackgroundColor);
-      primBatcher->SetTexture(selectedTexture);
-
-      const CD3DPrimBatcher::Vertex topLeft = MakeBorderVertex(left, rowTop, vertexColor, 0.0f, 0.0f);
-      const CD3DPrimBatcher::Vertex topRight = MakeBorderVertex(right, rowTop, vertexColor, 1.0f, 0.0f);
-      const CD3DPrimBatcher::Vertex bottomRight = MakeBorderVertex(right, rowBottom, vertexColor, 1.0f, 1.0f);
-      const CD3DPrimBatcher::Vertex bottomLeft = MakeBorderVertex(left, rowBottom, vertexColor, 0.0f, 1.0f);
-      primBatcher->DrawQuad(topLeft, topRight, bottomRight, bottomLeft);
-    }
+    drawRowBackground(mCurSelection, mSelectedBackgroundColor);
   }
 
   // Per-row item text.
@@ -888,9 +869,15 @@ void moho::CMauiItemList::DoRender(
     return;
   }
 
+  // Added in our engine implementation: the text fades with the list, as the rows behind it do.
+  const auto fadeWithList = [&](const std::uint32_t color) {
+    const std::uint32_t alpha = ((color >> 24u) * (vertexColor >> 24u) + 127u) / 255u;
+    return (color & 0x00FFFFFFu) | (alpha << 24u);
+  };
+
   for (std::int32_t visibleRow = 0; visibleRow < visibleLineCount; ++visibleRow) {
     const fa::string* const itemStorage = mItems.data();
-    const std::int32_t itemIndex = visibleRow + mScrollPosition;
+    const std::int32_t itemIndex = visibleRow + mRows.first;
     if (itemStorage == nullptr || static_cast<std::uint32_t>(itemIndex) >= mItems.size()) {
       break;
     }
@@ -903,14 +890,13 @@ void moho::CMauiItemList::DoRender(
     }
 
     const float maxAdvance = Layout(kLayoutWidth);
-    const float baselineY =
-      rowHeight * static_cast<float>(static_cast<std::uint32_t>(visibleRow)) + font->mAscent + top;
+    const float baselineY = top + RowTop(mRows, itemIndex) + font->mAscent;
 
     const fa::string& itemText = itemStorage[itemIndex];
     const moho::math::Vector3f origin{left, baselineY, 0.0f};
     const moho::math::Vector3f xAxis{1.0f, 0.0f, 0.0f};
     const moho::math::Vector3f yAxis{0.0f, -1.0f, 0.0f};
-    (void)mFont->Render(itemText.c_str(), primBatcher, origin, xAxis, yAxis, textColor, 1.0f, maxAdvance);
+    (void)mFont->Render(itemText.c_str(), primBatcher, origin, xAxis, yAxis, fadeWithList(textColor), 1.0f, maxAdvance);
   }
 }
 
@@ -965,29 +951,57 @@ void moho::CMauiItemList::AddItem(
   mItems.push_back(text);
 }
 
-/**
- * Converts one Y-coordinate lane to an item index lane using top/scroll/font
- * metrics and returns `-1` when no item row is hit.
- */
 std::int32_t moho::CMauiItemList::GetItem(
   const float yCoordinate
 )
 {
-  const CD3DFont* const font = mFont;
+  (void)LinesVisible();
+  return RowAt(mRows, yCoordinate - Layout(kLayoutTop));
+}
 
-  const float localY = yCoordinate - Layout(kLayoutTop);
-  const float rowHeight = font->mExternalLeading + font->mHeight;
+std::int32_t moho::CMauiItemList::RowUnderMouse()
+{
+  return mMouseOver && mShowMouseoverItem ? GetItem(mMouseY) : kNoRow;
+}
 
-  const auto* const itemBase = mItems.data();
-  const std::int32_t rowIndex = mScrollPosition + static_cast<std::int32_t>(localY / rowHeight);
-  if (
-    itemBase != nullptr && rowIndex >= 0 && static_cast<std::size_t>(rowIndex) < mItems.size() &&
-    font->mHeight > static_cast<float>(fa::fmod(localY, rowHeight))
-  ) {
-    return rowIndex;
+void moho::CMauiItemList::NoteMouse(
+  const SMauiEventData& eventData
+) noexcept
+{
+  mMouseOver = true;
+  mMouseY = eventData.mMousePos.y;
+}
+
+void moho::CMauiItemList::FollowMouse()
+{
+  mHoverItem = RowUnderMouse();
+  if (mHoverItem != mToldItem && !mWaitsToTell) {
+    mWaitsToTell = true;
+    sListsToTell.push_back(this);
   }
+}
 
-  return -1;
+void moho::CMauiItemList::TellRow()
+{
+  mWaitsToTell = false;
+  mHoverItem = RowUnderMouse(); // rows can have come or gone since the picture
+  if (mHoverItem != mToldItem) {
+    mToldItem = mHoverItem;
+    CallbackInt("OnMouseoverItem", mToldItem);
+  }
+}
+
+void moho::CMauiItemList::TellRowsUnderMouse()
+{
+  // A script that is told may queue more, for the next picture.
+  const std::size_t count = sListsToTell.size();
+  for (std::size_t index = 0; index < count; ++index) {
+    CMauiItemList* const list = std::exchange(sListsToTell[index], nullptr);
+    if (list != nullptr && list->mWaitsToTell) {
+      list->TellRow();
+    }
+  }
+  sListsToTell.erase(sListsToTell.begin(), sListsToTell.begin() + static_cast<std::ptrdiff_t>(count));
 }
 
 /**
@@ -1031,8 +1045,8 @@ moho::SMauiScrollValues moho::CMauiItemList::GetScrollValues(
   SMauiScrollValues scrollValues{};
   scrollValues.mMinRange = 0.0f;
   scrollValues.mMaxRange = static_cast<float>(GetItemListEntryCount(*this));
-  scrollValues.mMinVisible = static_cast<float>(mScrollPosition);
-  scrollValues.mMaxVisible = static_cast<float>(mScrollPosition + visibleLineCount);
+  scrollValues.mMinVisible = static_cast<float>(mRows.first);
+  scrollValues.mMaxVisible = static_cast<float>(mRows.first + visibleLineCount);
   return scrollValues;
 }
 
@@ -1049,7 +1063,7 @@ void moho::CMauiItemList::ScrollLines(
   int clampedTop = GetItemListEntryCount(*this) - visibleLineCount;
 
   const int lineDelta = static_cast<int>(std::nearbyintf(amount));
-  const int candidateTop = mScrollPosition + lineDelta;
+  const int candidateTop = mRows.first + lineDelta;
   if (candidateTop < clampedTop) {
     clampedTop = candidateTop;
   }
@@ -1058,7 +1072,7 @@ void moho::CMauiItemList::ScrollLines(
     clampedTop = 0;
   }
 
-  mScrollPosition = clampedTop;
+  mRows.first = clampedTop;
 }
 
 /**
@@ -1082,7 +1096,7 @@ void moho::CMauiItemList::ScrollSetTop(
     clampedTop = 0;
   }
 
-  mScrollPosition = clampedTop;
+  mRows.first = clampedTop;
 }
 
 /**
@@ -1100,7 +1114,7 @@ void moho::CMauiItemList::ScrollPages(
   const auto visibleLineCountUnsigned = static_cast<std::uint32_t>(visibleLineCount);
   const float scaledDelta = static_cast<float>(visibleLineCountUnsigned) * amount;
   const int pageDelta = static_cast<int>(std::nearbyintf(scaledDelta));
-  const int candidateTop = mScrollPosition + pageDelta;
+  const int candidateTop = mRows.first + pageDelta;
   if (candidateTop < clampedTop) {
     clampedTop = candidateTop;
   }
@@ -1109,7 +1123,7 @@ void moho::CMauiItemList::ScrollPages(
     clampedTop = 0;
   }
 
-  mScrollPosition = clampedTop;
+  mRows.first = clampedTop;
 }
 
 /**
@@ -1118,24 +1132,30 @@ void moho::CMauiItemList::ScrollPages(
  */
 std::int32_t moho::CMauiItemList::LinesVisible()
 {
-  const CD3DFont* const font = mFont;
-  const float controlHeight = Layout(kLayoutHeight);
-  const float lineHeight = font->mHeight + font->mExternalLeading;
-  const float visibleLineRatio = (font->mExternalLeading + controlHeight) / lineHeight;
-  const int visibleLineCount = static_cast<std::int32_t>(std::floor(visibleLineRatio));
+  // A font can get other measures after it was made, so they are taken anew.
+  mRows.height = mFont != nullptr ? mFont->mHeight : 0.0f;
+  mRows.spacing = mFont != nullptr ? mFont->mHeight + mFont->mExternalLeading : 0.0f;
+  mRows.shown = 0;
+  if (!(mRows.spacing > 0.0f)) {
+    return 0;
+  }
+  const float gap = mRows.spacing - mRows.height;
+  const int visibleLineCount = static_cast<std::int32_t>(std::floor((gap + Layout(kLayoutHeight)) / mRows.spacing));
 
   const int itemCount = GetItemListEntryCount(*this);
   if (visibleLineCount > itemCount) {
-    mScrollPosition = 0;
+    mRows.first = 0;
+    mRows.shown = itemCount;
     return itemCount;
   }
 
-  if (visibleLineCount + mScrollPosition > itemCount) {
+  mRows.shown = visibleLineCount;
+  if (visibleLineCount + mRows.first > itemCount) {
     if (itemCount == 0) {
-      mScrollPosition = -visibleLineCount;
+      mRows.first = -visibleLineCount;
       return visibleLineCount;
     }
-    mScrollPosition = itemCount - visibleLineCount;
+    mRows.first = itemCount - visibleLineCount;
   }
 
   return visibleLineCount;
@@ -1159,7 +1179,7 @@ void moho::CMauiItemList::ShowItem(
 )
 {
   const std::int32_t visibleLineCount = LinesVisible();
-  const std::int32_t scrollPosition = mScrollPosition;
+  const std::int32_t scrollPosition = mRows.first;
   if (index < scrollPosition || index >= (scrollPosition + visibleLineCount)) {
     ScrollSetTop(kVerticalScrollAxis, static_cast<float>(index));
   }
@@ -1180,6 +1200,17 @@ bool moho::CMauiItemList::HandleEvent(
   CScriptObject* const scriptObject = this;
 
   const auto runClickRowCallback = [&]() {
+    // Added in our engine implementation (issue #1413): the script hears of the row under the mouse before its click. A
+    // typed key comes here too, without a place of the mouse.
+    if (eventData.mEventType != MET_Char) {
+      WeakPtr<CMauiControl> self;
+      self.ResetFromObject(this);
+      NoteMouse(eventData); // a list that opened under a mouse that stands still has had no motion
+      TellRow();
+      if (self.GetObjectPtr() == nullptr) {
+        return;
+      }
+    }
     const std::int32_t clickedRow = GetItem(eventData.mMousePos.y);
     if (clickedRow < 0) {
       return;
@@ -1194,25 +1225,26 @@ bool moho::CMauiItemList::HandleEvent(
   };
 
   switch (eventData.mEventType) {
+  case MET_MouseEnter: {
+    NoteMouse(eventData);
+    FollowMouse();
+    return false;
+  }
+
   case MET_MouseMotion: {
     if (!mShowMouseoverItem) {
       return false;
     }
 
-    const std::int32_t previousHover = mHoverItem;
-    const std::int32_t newHover = GetItem(eventData.mMousePos.y);
-    mHoverItem = newHover;
-    if (previousHover != newHover) {
-      scriptObject->CallbackInt("OnMouseoverItem", mHoverItem);
-    }
+    NoteMouse(eventData);
+    FollowMouse();
     return true;
   }
 
   case MET_MouseExit: {
-    if (mHoverItem != -1) {
-      mHoverItem = -1;
-      scriptObject->CallbackInt("OnMouseoverItem", mHoverItem);
-    }
+    // At once, before the control the mouse went to hears of it: scripts share one tooltip between them.
+    mMouseOver = false;
+    TellRow();
     return true;
   }
 
@@ -1229,16 +1261,17 @@ bool moho::CMauiItemList::HandleEvent(
   }
 
   case MET_Char: {
-    switch (eventData.mKeyCode) {
+    // A typed letter can share its number with a key (EMauiKeyCode), and a letter moves nothing here.
+    switch (MAUI_TypesCharacter(eventData) ? 0 : eventData.mKeyCode) {
     case MKEY_PRIOR:
     case MKEY_PAGEUP: {
-      const std::int32_t cursorOffsetInPage = mCurSelection - mScrollPosition;
-      const std::int32_t scrollBeforePage = mScrollPosition;
+      const std::int32_t cursorOffsetInPage = mCurSelection - mRows.first;
+      const std::int32_t scrollBeforePage = mRows.first;
       ScrollPages(kVerticalScrollAxis, -1.0f);
 
       std::int32_t newRow = 0;
-      if (scrollBeforePage != mScrollPosition) {
-        newRow = mScrollPosition + cursorOffsetInPage;
+      if (scrollBeforePage != mRows.first) {
+        newRow = mRows.first + cursorOffsetInPage;
       }
       (void)SetItemListSelectionByRow(*this, static_cast<std::uint32_t>(newRow));
       scriptObject->CallbackInt("OnKeySelect", mCurSelection);
@@ -1247,14 +1280,14 @@ bool moho::CMauiItemList::HandleEvent(
 
     case MKEY_NEXT:
     case MKEY_PAGEDOWN: {
-      const std::int32_t cursorOffsetInPage = mCurSelection - mScrollPosition;
-      const std::int32_t scrollBeforePage = mScrollPosition;
+      const std::int32_t cursorOffsetInPage = mCurSelection - mRows.first;
+      const std::int32_t scrollBeforePage = mRows.first;
       ScrollPages(kVerticalScrollAxis, 1.0f);
 
       const std::int32_t lastRow = GetItemListEntryCount(*this) - 1;
       std::int32_t newRow = lastRow;
-      if (scrollBeforePage != mScrollPosition) {
-        const std::int32_t candidate = mScrollPosition + cursorOffsetInPage;
+      if (scrollBeforePage != mRows.first) {
+        const std::int32_t candidate = mRows.first + cursorOffsetInPage;
         newRow = candidate >= lastRow ? lastRow : candidate;
       }
       (void)SetItemListSelectionByRow(*this, static_cast<std::uint32_t>(newRow));

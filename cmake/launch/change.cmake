@@ -10,10 +10,14 @@ if(NOT DEFINED SCFA_UPSTREAM) # tests/launch/with.cmake has a small one of its o
   set(SCFA_UPSTREAM https://github.com/Draiget/scfa-re.git)
 endif()
 
-# Runs git; sets <status> and <text>, all that it said.
+# Runs git; sets <status> and <text>, all that it said, or with SCFA_GIT_STDOUT_ONLY only what it printed.
 function(scfa_ask_git status text)
+  set(errors said)
+  if(SCFA_GIT_STDOUT_ONLY)
+    set(errors complained)
+  endif()
   execute_process(COMMAND git ${SCFA_GIT_SILENCE} ${ARGN} WORKING_DIRECTORY "${SCFA_ROOT}" RESULT_VARIABLE result
-    OUTPUT_VARIABLE said ERROR_VARIABLE said OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_STRIP_TRAILING_WHITESPACE)
+    OUTPUT_VARIABLE said ERROR_VARIABLE ${errors} OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_STRIP_TRAILING_WHITESPACE)
   set(${status} "${result}" PARENT_SCOPE)
   set(${text} "${said}" PARENT_SCOPE)
 endfunction()
@@ -111,9 +115,9 @@ function(scfa_change_is_known out)
 endfunction()
 
 # Sets <out> to the names of the files that git does not know yet, as scfa_git_names has them. <ARGN> are git's pathspecs that limit them. Left out
-# are Finder's own file, which it leaves in the folders it shows, and the crash report of a game that `play` started.
+# are Finder's own file, which it leaves in the folders it shows, and the crash or freeze report of a game that `play` started.
 function(scfa_new_files out)
-  scfa_git(names "" ls-files --others --exclude-standard --exclude=.DS_Store --exclude=/scfa_crash_* -- ${ARGN})
+  scfa_git(names "" ls-files --others --exclude-standard --exclude=.DS_Store --exclude=/scfa_crash_* --exclude=/scfa_freeze_* -- ${ARGN})
   scfa_git_names(names "${names}")
   set(${out} "${names}" PARENT_SCOPE)
 endfunction()

@@ -18,11 +18,15 @@
 
 namespace moho
 {
-  // Resolves the queued-command id range [*outBegin, *outEnd) for the factory build-queue item at the given 1-based
-  // queue index into the current build queue.
+  /**
+   * Resolves the queued-command id range [*outBegin, *outEnd) for the factory build-queue item at the given 1-based
+   * queue index into the current build queue.
+   */
   void CurrentBuildQueueItemCommands(int oneBasedQueueIndex, const CmdId** outBegin, const CmdId** outEnd) noexcept;
 
-  // Resolves one effective queued-build count for a command-issue helper (baseline count adjusted by the helper's
-  // queued increase/decrease update events). Bridges to the ResolveHelperBuildCount in UserUnit.cpp.
+  /**
+   * Resolves one effective queued-build count for a command-issue helper (baseline count adjusted by the helper's
+   * queued increase/decrease update events). Bridges to the ResolveHelperBuildCount in UserUnit.cpp.
+   */
   std::int32_t QueuedBuildCommandCount(const UserCommandIssueHelper& helper) noexcept;
 } // namespace moho

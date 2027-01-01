@@ -57,7 +57,7 @@ void Unit::SyncInterface(
     AiBuilder->BuilderSetFactoryQueueDirty(false);
     varData.mDidRefresh = true;
   }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_QueueHint
   if ((queueHint & 3u) != 0u) {
     ClearQueueSyncHint(); // both flags are clear now
   }
@@ -87,13 +87,23 @@ void Unit::SyncInterface(
 }
 
 void Unit::PrepareSyncWalk(
-  SSyncWalkResult& result
+  SSyncWalkResult& result,
+  const bool withAttached
 )
 {
   result.mKind = SSyncWalkResult::EKind::Serial;
+  if (mInterfaceCreated == 0u && mQueueRelinkBlocked != 0u) {
+    // The client has no such unit. One that stays hidden sends nothing; its queues' flags wait for its first record.
+    Unit::UpdateVisibility();
+    if (mOnDestroyDispatched != 0u || mVarDat.mVisibilityHidden == 0u) {
+      mVarDat.mRequestRefreshUI = 0u;
+      result.mKind = SSyncWalkResult::EKind::Nothing;
+    }
+    return;
+  }
+  const bool attached = !mAttachedEntities.empty() || mVarDat.mAuxValueVector.size() != 0u;
   if (
-    mOnDestroyDispatched != 0u || mInterfaceCreated == 0u || mQueueRelinkBlocked == 0u || !mAttachedEntities.empty() ||
-    mVarDat.mAuxValueVector.size() != 0u ||
+    mOnDestroyDispatched != 0u || mQueueRelinkBlocked == 0u || (attached && !withAttached) ||
 #if SCFA_ARCH_64BIT
     QueueNeedsSyncRefresh() // sim_QueueHint
 #else
@@ -110,15 +120,20 @@ void Unit::PrepareSyncWalk(
 
   SSTIUnitVariableData& varData = VarDat();
   varData.mDidRefresh = false;
-  const Entity* const parent = mAttachInfo.GetAttachTargetEntity();
-  mVarDat.mAttachmentParentRef = parent != nullptr ? parent->id_ : ToRaw(EEntityIdSentinel::Invalid);
+  if (attached) {
+    result.mEntityHasIds = RefreshAttachmentIds();
+  } else {
+    const Entity* const parent = mAttachInfo.GetAttachTargetEntity();
+    mVarDat.mAttachmentParentRef = parent != nullptr ? parent->id_ : ToRaw(EEntityIdSentinel::Invalid);
+  }
 
   result.mKind = SSyncWalkResult::EKind::Records;
   result.mRequestRefreshUI = mVarDat.mRequestRefreshUI;
 #if SCFA_ARCH_64BIT
   result.mUnitHot = mSyncColdSent != 0u && SyncUnitDeltaForPacket(); // mDidRefresh is false here
-  // sim_SyncEntityDelta: no attachments in this lane; the whole-record flag is set when queued.
-  result.mEntityHot = result.mUnitHot && mEntityColdSent != 0u && SyncEntityDeltaForPacket();
+  // sim_SyncEntityDelta: the whole-record flag is set when queued. A record with attached entities' ids is whole.
+  result.mEntityHot =
+    (result.mUnitHot || attached) && !result.mEntityHasIds && mEntityColdSent != 0u && SyncEntityDeltaForPacket();
 #endif
   result.mEntityId = id_;
   result.mUnitData = &varData;
@@ -166,30 +181,7 @@ float Unit::DistanceToOccupiedRect(
     return 0.0f;
   }
 
-  const moho::math::Vector3f& unitPosition = GetPosition();
-  const float sampleX = samplePoint->x;
-  const float sampleZ = samplePoint->z;
-
-  for (const RUnitBlueprintRaisedPlatform& platform : blueprint->Physics.RaisedPlatforms) {
-    const float x0 = platform.Vertex0X + unitPosition.x;
-    const float x1 = platform.Vertex1X + unitPosition.x;
-    const float x3 = platform.Vertex3X + unitPosition.x;
-
-    const float z0 = platform.Vertex0Z + unitPosition.z;
-    const float z2 = platform.Vertex2Z + unitPosition.z;
-    const float z3 = platform.Vertex3Z + unitPosition.z;
-
-    // Four `comiss` + `ja` rejections, so an unordered lane counts as inside.
-    if (!(sampleX > x3) && !(x0 > sampleX) && !(sampleZ > z3) && !(z0 > sampleZ)) {
-      const float zBlend = (sampleZ - z0) / (z2 - z0);
-      const float yOnLeftEdge = ((platform.Vertex2Y - platform.Vertex0Y) * zBlend) + platform.Vertex0Y;
-      const float yOnRightEdge = ((platform.Vertex3Y - platform.Vertex1Y) * zBlend) + platform.Vertex1Y;
-      const float xBlend = (sampleX - x0) / (x1 - x0);
-      return ((yOnRightEdge - yOnLeftEdge) * xBlend) + yOnLeftEdge;
-    }
-  }
-
-  return 0.0f;
+  return surface_motion::RaisedPlatformHeight(blueprint->Physics, GetPosition(), *samplePoint);
 }
 
 void Unit::ToggleScriptBit(
@@ -241,8 +233,10 @@ void Unit::SetFireState(
   MarkNeedsSyncGameData();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_UnitWeaponInfoTypeInfo_d3b904,
   moho::preregister_UnitWeaponInfoTypeInfo

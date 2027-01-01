@@ -4,6 +4,7 @@
 #   scfa <do> <how> <what> [--target <where>]
 #
 # scfa_system(<COLUMN> <system>)               a column of the table, and the word for it behind --target
+# scfa_makes(<COLUMN> <COLUMN>...)              a computer of the first builds for these too, where the table says so
 # scfa_how(<word> "<what it is for>")          a way to build
 # scfa_part(<word> "<what it is>")             a part of the project
 # scfa_cells(<do>... <part>... HOW <word>... <SYSTEM> <value>... [ELSE <value>])
@@ -21,6 +22,7 @@ scfa_system(X86 windows-x86)
 scfa_system(LINUX linux-x64)
 scfa_system(MACOS macos-arm64)
 scfa_system(ANDROID android-arm64)
+scfa_makes(WINDOWS X86)
 
 scfa_how(dev "optimized, without optimization across files and without the recorded profile: for daily work")
 scfa_how(release "optimized, as players get the game")
@@ -28,6 +30,7 @@ scfa_how(debug "not optimized, so slow: to look for a fault")
 scfa_how(memory "finds memory errors while it runs")
 scfa_how(races "finds data races between threads while it runs")
 scfa_how(coverage "counts which lines run")
+scfa_how(shipped "optimized across files too: the very code that people download")
 scfa_how(profile "records what the game runs, for the optimizer")
 
 scfa_part(game "the game: drawing, interface, sound, input")
@@ -69,7 +72,7 @@ scfa_cells(build app HOW dev release debug ELSE "-- scfa package app builds it")
 scfa_cells(build tools HOW dev release debug
   ELSE "-- no command builds it alone, and scfa test release runs its tests")
 scfa_cells(build replays scripts HOW dev release debug ELSE "-- nothing is built of it")
-scfa_cells(build game server headless editor tools app replays scripts HOW memory races coverage
+scfa_cells(build game server headless editor tools app replays scripts HOW memory races coverage shipped
   ELSE "${_tests}")
 scfa_cells(build headless HOW profile WINDOWS headless LINUX headless MACOS headless ELSE "-- scfa profile records on this computer")
 scfa_cells(build game server editor tools app replays scripts HOW profile
@@ -78,22 +81,24 @@ scfa_cells(build game server editor tools app replays scripts HOW profile
 # ---- test ----
 
 scfa_cells(test game server headless tools HOW dev release debug memory coverage WINDOWS yes LINUX yes MACOS yes
-  X86 "-- no command builds the tests for 32 bits yet" ANDROID "-- GitHub tests it: scfa check android-sim")
+  X86 "-- only the code that people download is tested for 32 bits: scfa test shipped --target windows-x86" ANDROID "-- GitHub tests it: scfa check android-sim")
+scfa_cells(test game server headless tools HOW shipped WINDOWS yes X86 yes LINUX yes MACOS yes
+  ANDROID "-- GitHub tests it: scfa check android-sim")
 scfa_cells(test game server headless tools HOW races WINDOWS wsl LINUX yes MACOS yes
   X86 "-- clang-cl has no ThreadSanitizer" ANDROID "-- the same code is searched on Linux")
 scfa_cells(test editor HOW races ELSE "-- clang-cl has no ThreadSanitizer, and the map editor is a program for Windows")
-scfa_cells(test editor HOW dev release debug memory coverage WINDOWS yes
+scfa_cells(test editor HOW dev release debug memory coverage shipped WINDOWS yes
   ELSE "-- the map editor is a program for Windows")
 scfa_cells(test scripts HOW dev release WINDOWS yes LINUX yes MACOS yes
   ELSE "-- its tests do not depend on the system: leave --target out")
 scfa_cells(test scripts HOW debug ELSE "${_one}")
-scfa_cells(test scripts HOW memory coverage ELSE "-- only the C++ tests have such a build")
+scfa_cells(test scripts HOW memory coverage shipped ELSE "-- only the C++ tests have such a build")
 scfa_cells(test scripts HOW races ELSE "-- only the C++ tests have such a build")
-scfa_cells(test app HOW dev release debug memory coverage races
+scfa_cells(test app HOW dev release debug memory coverage races shipped
   ELSE "-- its tests in Java have no command yet, and the engine in it is tested by scfa check android-sim")
 scfa_cells(test replays HOW dev release debug WINDOWS yes LINUX yes MACOS yes
   ELSE "-- recorded games are played on this computer only")
-scfa_cells(test replays HOW memory races coverage ELSE "-- a recorded game is played with dev, release or debug")
+scfa_cells(test replays HOW memory races coverage shipped ELSE "-- a recorded game is played with dev, release or debug")
 scfa_cells(test game server headless editor tools app replays scripts HOW profile
   ELSE "-- it is no test: scfa profile records")
 
@@ -107,10 +112,13 @@ scfa_cells(debug game HOW dev release debug WINDOWS yes LINUX yes MACOS yes
   ELSE "-- the debugger starts games on this computer only")
 scfa_cells(perf game HOW release WINDOWS yes LINUX yes MACOS yes ELSE "-- it measures games on this computer only")
 scfa_cells(perf game HOW dev debug ELSE "-- players do not have this build, so its times say nothing")
-scfa_cells(play debug perf server headless editor tools app replays scripts
+scfa_cells(play server HOW dev release debug WINDOWS yes LINUX yes MACOS yes
+  ELSE "-- a game with a server of its own starts on this computer only")
+scfa_cells(debug perf server HOW dev release debug ELSE "${_nothing}")
+scfa_cells(play debug perf headless editor tools app replays scripts
   HOW dev release debug ELSE "${_nothing}")
 scfa_cells(play debug perf game server headless editor tools app replays scripts
-  HOW memory races coverage profile ELSE "-- it is a build of the tests")
+  HOW memory races coverage shipped profile ELSE "-- it is a build of the tests")
 
 # ---- package ----
 
@@ -119,7 +127,7 @@ scfa_cells(package app HOW release ANDROID yes ELSE "-- it is for Android alone:
 scfa_cells(package server headless editor tools replays scripts HOW release
   ELSE "-- it has no package, and the server, the setup and the pictures come with the game's")
 scfa_cells(package game app server headless editor tools replays scripts
-  HOW dev debug memory races coverage profile ELSE "-- people get only release")
+  HOW dev debug memory races coverage shipped profile ELSE "-- people get only release")
 
 # ---- The C++ tests of each part ----
 
@@ -133,9 +141,12 @@ scfa_tests_of(server FOLDERS remote server)
 scfa_tests_of(headless FOLDERS replay replay_sets)
 scfa_tests_of(game FOLDERS ao app audio console diagnostics dxgi effect_scan environment featab font gal image_codec
   lighting lights linux macos mesh movie online particles postprocess prefs profiling render render_math renderscale
-  scripted_decal shadow shell terrain touch tread_rotation ui vulkan water)
+  scripted_decal shadow shell speed terrain touch tread_rotation ui view vulkan water)
 scfa_tests_of(editor FOLDERS editor)
-scfa_tests_of(tools FOLDERS launch plan release setup)
+scfa_tests_of(tools FOLDERS launch netmodel plan release setup)
 # Tests that ctest runs and that are scripts, by the name of the test.
-scfa_tests_of(server NAMES sync_policy_gen)
-scfa_tests_of(tools NAMES clean_cache compiler_cache lost_files with_pull_requests)
+scfa_tests_of(server headless NAMES x87_codegen_shape x87_codegen_shape_thinlto x87_compile_commands x87_includes x87_layers)
+scfa_tests_of(tools NAMES bring_tools cache_entries clean_cache commit_reach compiler_cache configured data_folder engine_objects faf_client_linux
+  kept_edits launch_raise_tools lost_files macos_launcher plan_paths red_job release_files release_notes replays_tool
+  sanitizers_start
+  test_each_has_a_part test_ends tool_updates with_pull_requests)

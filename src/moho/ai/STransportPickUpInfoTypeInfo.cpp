@@ -55,8 +55,10 @@ void moho::register_STransportPickUpInfoTypeInfo()
   (void)AcquireSTransportPickUpInfoTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_STransportPickUpInfoTypeInfo_d15a1d,
   moho::register_STransportPickUpInfoTypeInfo

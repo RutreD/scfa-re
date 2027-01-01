@@ -59,7 +59,9 @@ void moho::ScrSourceCtrl::SetSelection(
   mSelectionRequest = page;
 }
 
-// The notebook's DeletePage: the page goes, and the selection moves to a neighbour.
+/**
+ * The notebook's DeletePage: the page goes, and the selection moves to a neighbour.
+ */
 void moho::ScrSourceCtrl::DeletePage(
   const int page
 )

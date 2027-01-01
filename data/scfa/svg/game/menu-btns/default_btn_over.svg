@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="199 163 27 27" preserveAspectRatio="none">
+<defs>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<rect x="202" y="167" width="20" height="18" fill="#000000" fill-opacity="0" stroke="none"/>
+<g transform="translate(205 170) scale(0.58333)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<path d="M4 4h9M4 4v16h16v-9M14 4h6v6M20 4l-9 9" stroke-width="2" fill="none" stroke="$arrow-over"/>
+</g>
+<path d="M4 4h9M4 4v16h16v-9M14 4h6v6M20 4l-9 9" stroke-width="2" fill="none" stroke="$arrow-over"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

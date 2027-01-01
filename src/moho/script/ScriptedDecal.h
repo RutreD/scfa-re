@@ -63,7 +63,9 @@ namespace moho
      */
     void SetScale(const moho::math::Vector3f& scale);
 
-    /** Added in our engine implementation: Lua `UserDecal:SetOrientation`. */
+    /**
+     * Added in our engine implementation: Lua `UserDecal:SetOrientation`.
+     */
     void SetOrientation(float heading);
 
     /**
@@ -91,8 +93,10 @@ namespace moho
      */
     moho::math::Vector3f mWorldPosition;
 
-    // Added in our engine implementation: the heading `SetOrientation` gave, in
-    // radians. Kept here because `SetTexture` replaces the terrain decal.
+    /**
+     * Added in our engine implementation: the heading `SetOrientation` gave, in
+     * radians. Kept here because `SetTexture` replaces the terrain decal.
+     */
     float mHeading;
   };
 

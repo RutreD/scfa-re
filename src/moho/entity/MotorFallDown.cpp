@@ -5,11 +5,13 @@
 
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <new>
 #include <string>
 #include <typeinfo>
 
 #include "scfa/core/utils/Global.h"
+#include "moho/console/CConCommand.h"
 #include "moho/entity/Entity.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaInitForm.h"
@@ -109,6 +111,71 @@ namespace
     };
   }
 
+  /**
+   * The shortest turn that brings the up axis of `orientation` to a fall of `angle` in `direction`.
+   */
+  [[nodiscard]] moho::math::Quaternionf BuildFallDelta(
+    const float direction,
+    const float angle,
+    const moho::math::Quaternionf& orientation
+  )
+  {
+    // The horizontal lanes multiply the unrounded fsin/fcos results; only
+    // -sin(elevation) is stored straight.
+    const float elevationAngle = angle - kHalfPi;
+    const moho::math::Vector3f targetAxis{
+      fa::SinTimesCos(direction, elevationAngle),
+      -fa::sin(elevationAngle),
+      fa::CosTimesCos(direction, elevationAngle),
+    };
+
+    const moho::math::Vector3f currentAxis = BuildCurrentFallAxis(orientation);
+    moho::math::Quaternionf delta{};
+    (void)moho::BuildTiltShortestArcDelta(targetAxis, &delta, currentAxis);
+    return delta;
+  }
+
+  /**
+   * Whether that turn is too little to move the entity.
+   */
+  [[nodiscard]] bool IsAlreadyTilted(
+    const moho::math::Quaternionf& delta
+  )
+  {
+    return platform::Abs(platform::Abs(delta.w) - 1.0f) <= kQuatUpdateThreshold;
+  }
+
+#if SCFA_ARCH_64BIT // sim_FallenTreeSleep
+  /**
+   * The next update of a broken motor gives the angle and the speed it has now.
+   */
+  [[nodiscard]] bool IsDownForGood(
+    const moho::MotorFallDown& motor,
+    moho::Sim* const sim
+  )
+  {
+    if (!motor.mBreakOnWhack || motor.mFallAngleRadians != kHalfPi || motor.mFallDepth != 0.0f) {
+      return false;
+    }
+    const float accelFactor = ReadSimConVarFloat(sim, &moho::gSimConVar_tree_AccelFactor, 0.1f);
+    return ((accelFactor * kHalfPi) + motor.mFallDepth) + kHalfPi > kHalfPi;
+  }
+
+  /**
+   * Nothing but the motor gives the entity's tick work, and it stands still: an aim at it is led by no speed.
+   */
+  [[nodiscard]] bool IsLeftAlone(
+    const moho::Entity& entity
+  )
+  {
+    const moho::SSTIEntityVariableData& data = entity.mVarDat;
+    return entity.mScroller == nullptr && entity.mAttachedEntities.empty() &&
+      entity.mShooters.mVec.begin() == entity.mShooters.mVec.end() && !entity.mAttachInfo.HasAttachTarget() &&
+      std::memcmp(&data.mCurTransform, &entity.mPendingTransform, sizeof(moho::VTransform)) == 0 &&
+      std::memcmp(&data.mCurTransform, &data.mLastTransform, sizeof(moho::VTransform)) == 0;
+  }
+#endif
+
   [[nodiscard]] LuaPlus::LuaObject GetMotorFallDownLuaFactoryObject(
     LuaPlus::LuaState* const state
   )
@@ -128,6 +195,16 @@ namespace
 
 namespace moho
 {
+#if SCFA_ARCH_64BIT
+  bool sim_FallenTreeSleep = true;
+  TConVar<bool> gTConVar_sim_FallenTreeSleep(
+    "sim_FallenTreeSleep",
+    "With sim_TaskSleep: a broken tree that lies on the ground leaves the walk of the entities' ticks until something "
+    "moves, hits, attaches to or targets it (same order, same results).",
+    &sim_FallenTreeSleep
+  );
+#endif
+
   scfa::RType* MotorFallDown::sType = nullptr;
   CScrLuaMetatableFactory<MotorFallDown> CScrLuaMetatableFactory<MotorFallDown>::sInstance{};
 
@@ -211,8 +288,8 @@ namespace moho
     }
 
     if (mFallAngleRadians < 0.0f) {
-      mFallAngleRadians *= -1.0f;
-      mFallDepth *= -1.0f;
+      mFallAngleRadians = platform::Minus(mFallAngleRadians);
+      mFallDepth = platform::Minus(mFallDepth);
       mFallDirectionRadians = NormalizeAngleSignedRadians(mFallDirectionRadians + kPi);
     }
 
@@ -221,23 +298,16 @@ namespace moho
       mFallDepth = 0.0f;
     }
 
-    // The horizontal lanes multiply the unrounded fsin/fcos results; only
-    // -sin(elevation) is stored straight.
-    const float elevationAngle = mFallAngleRadians - kHalfPi;
-    const moho::math::Vector3f targetAxis{
-      fa::SinTimesCos(mFallDirectionRadians, elevationAngle),
-      -fa::sin(elevationAngle),
-      fa::CosTimesCos(mFallDirectionRadians, elevationAngle),
-    };
-
     VTransform pendingTransform = entity->mVarDat.mCurTransform;
-
-    const moho::math::Vector3f currentAxis = BuildCurrentFallAxis(pendingTransform.orient_);
-    moho::math::Quaternionf delta{};
-    (void)BuildTiltShortestArcDelta(targetAxis, &delta, currentAxis);
-
-    const float quatDeltaMagnitude = platform::Abs(platform::Abs(delta.w) - 1.0f);
-    if (quatDeltaMagnitude <= kQuatUpdateThreshold) {
+    const moho::math::Quaternionf delta =
+      BuildFallDelta(mFallDirectionRadians, mFallAngleRadians, pendingTransform.orient_);
+    if (IsAlreadyTilted(delta)) {
+#if SCFA_ARCH_64BIT // sim_FallenTreeSleep
+      if (sim_FallenTreeSleep && IsDownForGood(*this, sim) && IsLeftAlone(*entity)) {
+        mSleeper = entity;
+        entity->SleepUntilInput();
+      }
+#endif
       return;
     }
 
@@ -260,6 +330,25 @@ namespace moho
     NormalizeQuatInPlace(&pendingTransform.orient_);
     entity->SetPendingTransform(pendingTransform, 1.0f);
   }
+
+#if SCFA_ARCH_64BIT // sim_FallenTreeSleep
+  std::uint32_t& TREE_MissedWakes() noexcept
+  {
+    static std::uint32_t sCount = 0u;
+    return sCount;
+  }
+
+  bool TREE_StaysDown(
+    const Entity& entity
+  )
+  {
+    const auto* const motor = dynamic_cast<const MotorFallDown*>(entity.mMotor);
+    return motor != nullptr && IsDownForGood(*motor, entity.SimulationRef) && IsLeftAlone(entity) &&
+      IsAlreadyTilted(BuildFallDelta(
+        motor->mFallDirectionRadians, motor->mFallAngleRadians, entity.mVarDat.mCurTransform.orient_
+      ));
+  }
+#endif
 
   MotorFallDownTypeInfo::MotorFallDownTypeInfo()
     : scfa::RType()
@@ -363,6 +452,11 @@ namespace moho
       const bool doBreak
     )
     {
+#if SCFA_ARCH_64BIT // sim_FallenTreeSleep
+      if (motor->mSleeper != nullptr) {
+        motor->mSleeper->WakeIfAsleep();
+      }
+#endif
       if (!motor->mBreakOnWhack) {
         motor->mFallDirectionRadians = fa::atan2(normalXYZ[0], normalXYZ[2]);
         motor->mBreakOnWhack = doBreak;

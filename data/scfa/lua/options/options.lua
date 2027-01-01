@@ -9,6 +9,9 @@
 -- /vulkan, /D3D10) overrides the option, and a chosen renderer that cannot
 -- start falls back to Direct3D 9.
 --
+-- The entry, FAF's too, shows only the renderers this build has (ScfaRenderers); with a single one, as on Linux,
+-- macOS and Android, there is nothing to choose and the entry is left out.
+--
 -- FAF's own options.lua may carry these entries (issue #327); an entry whose key
 -- is already in the tab is left out here, so it shows once, with FAF's text.
 --
@@ -57,6 +60,19 @@ do
             end
         end
         table.insert(video.items, position, graphicsApi)
+    end
+end
+
+-- Issue #1186: FAF's Frametime set the shortest frame too, beside Frame rate limit (moho/render/FrameLimiter.cpp), and
+-- nobody could tell which one counted. That one is the only one now; what a profile had set is taken over once
+-- (MigrateSavedDefaults in modules/lua/ui/fafstart.lua).
+do
+    local items = options and options.video and options.video.items
+    for index, item in items or {} do
+        if item.key == 'frametime' then
+            table.remove(items, index)
+            break
+        end
     end
 end
 
@@ -141,6 +157,35 @@ do
                 end
             end
             table.insert(video.items, position, card)
+        end
+    end
+end
+
+-- After the card, which takes its place from the Graphics API's.
+do
+    local renderers = rawget(_G, 'ScfaRenderers')
+    local items = options and options.video and options.video.items
+    if renderers and items then
+        local built, count = { auto = true }, 0
+        for _, key in renderers() do
+            built[key] = true
+            count = count + 1
+        end
+        for index, item in items do
+            if item.key == 'graphics_api' then
+                if count < 2 then
+                    table.remove(items, index)
+                else
+                    local states = {}
+                    for _, state in item.custom.states do
+                        if built[state.key] then
+                            table.insert(states, state)
+                        end
+                    end
+                    item.custom.states = states
+                end
+                break
+            end
         end
     end
 end
@@ -319,7 +364,8 @@ end
 
 -- Queue over reclaim and over dying structures (ui_QueueOverReclaim, ui_QueueOverDying): client-only placement checks,
 -- assist orders from factories to the units they make (ui_ShareFactoryAssist), and where a building goes whose place is
--- taken (ui_SnapBlockedBuildings): off unless the player turns them on.
+-- taken (ui_SnapBlockedBuildings): off unless the player turns them on. Own units shown acting on an order before the
+-- server has answered (net_ClientPredict): on unless the player turns it off.
 do
     local function Supported(command)
         local kind = type(ConTextMatches)
@@ -397,6 +443,23 @@ do
                 "A building that can't be placed because another one is in the way moves beside it, to the nearest place "
                 .. "without a gap. Places that give an adjacency bonus come first, and the cursor decides the side. "
                 .. "A place that is free is never changed."))
+        end
+        if Supported('net_ClientPredict') and not HasOptionKey(gameplay.items, 'client_predict') then
+            local entry = Toggle('net_ClientPredict', 'client_predict', "Faster Unit Response",
+                "In games on a game server, your units usually start acting on an order on your screen before the "
+                .. "server has answered (client prediction). Off: your units are shown exactly where the server has "
+                .. "them, and act on an order about 0.6 to 1 second after the click, depending on your ping. The game "
+                .. "itself is the same either way.")
+            entry.default = 1
+            entry.set = function(key, value, startup)
+                -- On is the engine's own default: at the start only Off is set, so a /con on the command line holds.
+                if value == 0 then
+                    ConExecute('net_ClientPredict 0')
+                elseif not startup then
+                    ConExecute('net_ClientPredict 1')
+                end
+            end
+            table.insert(entries, entry)
         end
 
         local position = table.getn(gameplay.items) + 1
@@ -652,12 +715,14 @@ end
 -- Ultra) sets FAF's own quality rows too, so one choice sets the whole tab and FAF's Fidelity presets row can go
 -- (optionslogic.lua). Each level takes the rows FAF's preset of the same name set (Low, Medium, High, Ultra); units
 -- take the shaders modern lighting reaches only at High fidelity. Texture detail counts down (0 is the sharpest).
+-- Medium has High's shaders and textures: with FAF's Medium ones the water is flat and the ground soft. On a phone and a
+-- weak computer it has FAF's (optionslogic.lua ScfaClassDefaults).
 do
     local video = options and options.video
     local levels = {
-        fidelity = { original = 0, balanced = 1, enhanced = 2, high = 2 },
+        fidelity = { original = 0, balanced = 2, enhanced = 2, high = 2 },
         shadow_quality = { original = 0, balanced = 1, enhanced = 2, high = 3 },
-        texture_level = { original = 2, balanced = 1, enhanced = 0, high = 0 },
+        texture_level = { original = 2, balanced = 0, enhanced = 0, high = 0 },
         level_of_detail = { original = 0, balanced = 1, enhanced = 2, high = 2 },
         render_skydome = { original = 0, balanced = 1, enhanced = 1, high = 1 },
     }
@@ -670,88 +735,7 @@ do
     end
 end
 
--- Ray-traced ambient occlusion (ren_RayAo), on Direct3D 12 and Vulkan devices that can trace rays, and the explosion
--- and weapon lights (ren_DynamicLights). Shown only by an engine that has the commands, as the others. Both are off
--- until the player turns them on. Their keys changed when the default went from on to off: the options screen saves
--- every value, defaults too, so the old keys hold 1 for everyone who ran a build that had them on. Sun shadows always
--- come from the shadow map: the ray-traced shadows' rows (ray_traced_shadows_optin, ray_soft_shadows_optin) are gone.
-do
-    local function Supported(command)
-        -- The engine's Lua reports C functions as 'cfunction'.
-        local kind = type(ConTextMatches)
-        if kind ~= 'function' and kind ~= 'cfunction' then
-            return false
-        end
-        local ok, matches = pcall(ConTextMatches, command)
-        if not ok or type(matches) ~= 'table' then
-            return false
-        end
-        for _, name in ipairs(matches) do
-            if name == command then
-                return true
-            end
-        end
-        return false
-    end
-
-    local video = options and options.video
-    if video and video.items then
-        local position = table.getn(video.items) + 1
-        for index, item in ipairs(video.items) do
-            if item.key == 'shadow_cascades' or item.key == 'shadow_resolution' then
-                position = index + 1
-            end
-        end
-        if Supported('ren_RayAo') then
-            table.insert(video.items, position, {
-                title = 'Ray-traced ambient light',
-                key = 'ray_traced_ao_optin',
-                advanced = true,
-                requiresRayTracing = true,
-                type = 'toggle',
-                default = 0,
-                -- the Visual preset's keys for this row (optionslogic.lua ScfaApplyVisualPreset): only High turns it on
-                presetKeys = { original = 0, balanced = 0, enhanced = 0, high = 1 },
-                tip = 'The shading of nooks, the ground around buildings and units under each other, traced by ray '
-                    .. 'instead of read from the screen. Needs a graphics card that can trace rays, on Direct3D 12 or '
-                    .. 'Vulkan, and Ambient Occlusion on.',
-                set = function(key, value, startup)
-                    ConExecute('ren_RayAo ' .. tostring(value))
-                end,
-                custom = {
-                    states = {
-                        { text = '<LOC _On>', key = 1 },
-                        { text = '<LOC _Off>', key = 0 },
-                    },
-                },
-            })
-            position = position + 1
-        end
-        if Supported('ren_DynamicLights') then
-            table.insert(video.items, math.min(position, table.getn(video.items) + 1), {
-                title = 'Explosion and weapon lights',
-                key = 'dynamic_lights_optin',
-                advanced = true,
-                type = 'toggle',
-                default = 0,
-                tip = 'Direct3D 12 and Vulkan: explosions, muzzle flashes, engines, projectiles and beams light the '
-                    .. 'ground and the units around them (a simple screen-space version). It does nothing while the '
-                    .. '"Dynamic Lights" option is not Off: those lights, with shadows, replace it and the two never run together.',
-                set = function(key, value, startup)
-                    ConExecute('ren_DynamicLights ' .. tostring(value))
-                end,
-                custom = {
-                    states = {
-                        { text = '<LOC _On>', key = 1 },
-                        { text = '<LOC _Off>', key = 0 },
-                    },
-                },
-            })
-        end
-    end
-end
-
--- Fast scaling (ren_RenderScaleFast), on Android: with Render resolution on Automatic or below 100 %, one pass brings the
+-- Fast enlarging (ren_RenderScaleFast), on Android: with 3D resolution on Automatic or below 100 %, one pass brings the
 -- world to the screen in place of the upscale, sharpening, FXAA and Post passes. On until the player turns it off.
 do
     local function Supported(command)
@@ -775,15 +759,16 @@ do
     local video = options and options.video
     if video and video.items and Supported('ren_RenderScaleFast') then
         table.insert(video.items, {
-            title = 'Fast scaling',
+            title = 'Fast enlarging',
             key = 'render_scale_fast',
             follows = 'render_scale',
             type = 'toggle',
             default = 1,
-            tip = 'With Render resolution on Automatic or below 100 %: one pass brings the world to the screen in '
-                .. 'place of the upscale, its sharpening and FXAA, much faster on a large screen such as a tablet\'s. '
+            tip = 'With 3D resolution on Adaptive or below 100 %: one pass brings the world to the screen in '
+                .. 'place of the upscale, its sharpening, the colour grading\'s and FXAA, much faster on a large screen '
+                .. 'such as a tablet\'s. '
                 .. 'The picture is a little softer and FXAA is left out; the interface stays sharp. SMAA, temporal '
-                .. 'anti-aliasing, colour grading or Sharpening above Low keep the usual passes.',
+                .. 'anti-aliasing or Sharpening above Low keep the usual passes.',
             set = function(key, value, startup)
                 ConExecute('ren_RenderScaleFast ' .. (tonumber(value) == 1 and '1' or '0'))
             end,
@@ -886,7 +871,7 @@ do
             end
         end
         table.insert(video.items, position, {
-            title = 'Sky',
+            title = 'Sky look',
             key = 'sky_sim',
             advanced = true,
             follows = 'hdr',
@@ -903,7 +888,7 @@ do
             custom = {
                 states = {
                     { text = 'With clouds', key = 2 },
-                    { text = 'Clear', key = 1 },
+                    { text = 'Clear sky', key = 1 },
                     { text = 'Classic', key = 0 },
                 },
             },
@@ -919,7 +904,7 @@ do
                 follows = 'sky_sim',
                 type = 'toggle',
                 default = 0,
-                tip = 'Direct3D 12 and Vulkan, with the Sky option on With clouds: the clouds\' shadows drift over '
+                tip = 'Direct3D 12 and Vulkan, with Sky look on With clouds: the clouds\' shadows drift over '
                     .. 'the ground and the units, darkening the picture where they pass.',
                 set = function(key, value, startup)
                     local level = tonumber(value) or 0
@@ -973,14 +958,15 @@ end
 
 -- Texture filtering (texture_anisotropy), anti-aliasing (fxaa_on), temporal anti-aliasing (taa), sharpening
 -- (sharpen_level), colour grading (grade_on), the wide glow (bloom_wide_level), the render scale (render_scale), sun
--- shafts and height fog (atmosphere) and the ray-traced bounce light and water reflections (ray_bounce_optin,
--- ray_water_optin) are Options > Video entries of the render feature registry (src/moho/render/ImageQualityFeatures.cpp, optionslogic.lua), which lists each for the graphics
+-- shafts and height fog (atmosphere) and the ray-traced bounce light (ray_bounce_optin) are Options > Video entries of the render feature registry (src/moho/render/ImageQualityFeatures.cpp, optionslogic.lua), which lists each for the graphics
 -- API that is running. The ones that were Lua blocks here keep their option keys and number keys, so saved profiles keep working.
 
 -- Ambient occlusion: the entry (key 'ambient_occlusion') is built from the engine's render feature registry
 -- (src/moho/render/AmbientOcclusion.cpp, optionslogic.lua) for the graphics API that runs, one option for every
--- occlusion kernel: Off, Standard (ren_Ao's own, the old On), and the GTAO levels Low, Medium and High. The keys of
--- Off ("0") and Standard ("-1") are the values the old On / Off toggle stored.
+-- occlusion kernel: Off, Standard (ren_Ao's own, the old On), the GTAO levels Low, Medium and High, and Ray traced
+-- (ren_RayAo) where the graphics card traces rays. The keys of Off ("0") and Standard ("-1") are the values the old
+-- On / Off toggle stored. Rows that other rows took in (the ray-traced ambient light and water reflections, the simple
+-- lights, the HDR bloom) are moved over by MigrateSavedDefaults (/scfa/modules/lua/ui/fafstart.lua).
 
 -- Interface text (ren_MsdfText), on every renderer: MSDF fonts (multi-channel signed distance fields: one atlas per
 -- font, sharp at any size and scale) or the original Windows (GDI) glyphs. A mod's own font has no GDI version and keeps
@@ -1015,7 +1001,7 @@ do
         end
         item.default = 2
         item.tip = 'MSDF fonts is a modern scalable font renderer built on multi-channel signed distance fields: text '
-            .. 'stays sharp at any size and interface scale. Original draws text with the Windows glyphs, as the original '
+            .. 'stays sharp at any size of the interface. Original draws text with the Windows glyphs, as the original '
             .. 'game does. The remastered UI look always uses MSDF fonts.'
         -- Original first: the game's options window draws two choices as a switch, the second one lit.
         item.custom = {
@@ -1051,7 +1037,9 @@ do
             if items then
                 for index, item in items do
                     if item.key == 'ui_scale' then
-                        item.title = "In-game UI scale"
+                        item.title = "Interface size"
+                        item.quantity = 'size'
+                        item.default = UiScale.DefaultGameScale and UiScale.DefaultGameScale() or item.default
                         item.restart = nil
                         AddTouchSteps(item.custom.states)
                         item.set = function(key, value, startup)
@@ -1061,7 +1049,8 @@ do
                         end
                         if not HasOptionKey(items, 'ui_scale_auto') then
                             table.insert(items, index + 1, {
-                                title = "Match in-game UI to display scale",
+                                title = "Interface size follows the display",
+                                quantity = 'size',
                                 key = 'ui_scale_auto',
                                 type = 'toggle',
                                 -- Reset to defaults follows the display; a profile without the setting yet gets
@@ -1074,28 +1063,38 @@ do
                                 end,
                                 custom = {
                                     states = {
-                                        { text = "<LOC _On>", key = true },
+                                        {
+                                            text = "<LOC _On>",
+                                            key = true,
+                                            -- the size that it comes to on this display (optionspage.lua, StateName)
+                                            scfaNote = function()
+                                                local scale = UiScale.FollowedScale and UiScale.FollowedScale()
+                                                return scale and math.floor(scale * 100 + 0.5) .. '%'
+                                            end,
+                                        },
                                         { text = "<LOC _Off>", key = false },
                                     },
                                 },
                             })
                         end
                         if not HasOptionKey(items, 'menu_scale') then
-                            local textSizes = { { text = "Match menu scale", key = 0 } }
+                            local textSizes = { { text = "Match menu size", key = 0 } }
                             for _, percent in ipairs({80, 90, 100, 110, 125, 150, 175, 200}) do
                                 table.insert(textSizes, { text = percent .. "%", key = percent / 100 })
                             end
                             AddTouchSteps(textSizes)
                             table.insert(items, index, {
-                                title = "Pre-game menu scale",
+                                title = "Pre-game menu size",
+                                quantity = 'size',
                                 key = 'menu_scale',
                                 type = 'toggle',
-                                default = 1,
+                                default = UiScale.DefaultMenuScale and UiScale.DefaultMenuScale() or 1,
                                 set = UiScale.OnMenuChosen,
                                 custom = { states = item.custom.states },
                             })
                             table.insert(items, index + 1, {
                                 title = "Pre-game text size",
+                                quantity = 'size',
                                 key = 'menu_text_scale',
                                 type = 'toggle',
                                 default = 0,
@@ -1438,6 +1437,39 @@ do
                     key = 'scfa_menu_battle',
                     type = 'toggle',
                     default = true,
+                    set = function(key, value, startup)
+                        if startup then
+                            return
+                        end
+                        local launcher = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+                        if not launcher then
+                            return
+                        end
+                        local Battle = import('/scfa/modules/lua/ui/launcher/battle.lua')
+                        if not value then
+                            if Battle.InBattle() or Battle.Loading() then
+                                -- Defer one frame so optionsLogic finishes saving preferences before ExitGame runs.
+                                ForkThread(function()
+                                    WaitSeconds(0)
+                                    local now = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+                                    local b = import('/scfa/modules/lua/ui/launcher/battle.lua')
+                                    if now and (b.InBattle() or b.Loading()) then
+                                        b.Leave('ShowPage', { now.page })
+                                    end
+                                end)
+                            end
+                        elseif launcher.MaybeStartBattle then
+                            -- optionsLogic saves preferences right after item.set returns, so wait a frame before
+                            -- Battle.MayStart() reads the new value.
+                            ForkThread(function()
+                                WaitSeconds(0)
+                                local now = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+                                if now and now.MaybeStartBattle then
+                                    now:MaybeStartBattle()
+                                end
+                            end)
+                        end
+                    end,
                     custom = {
                         states = {
                             { text = "<LOC _On>", key = true },
@@ -1501,6 +1533,45 @@ do
                     key = 'scfa_menu_battle_sound',
                     type = 'toggle',
                     default = false,
+                    custom = {
+                        states = {
+                            { text = "<LOC _On>", key = true },
+                            { text = "<LOC _Off>", key = false },
+                        },
+                    },
+                })
+                break
+            end
+        end
+    end
+end
+
+-- The launcher's own music (launcher.lua, Launcher:SetMusic): the music volume is one for the launcher and for games, so
+-- without this nobody could have a quiet launcher and music in a game. Right under that volume.
+do
+    for _, tab in options do
+        local items = type(tab) == 'table' and tab.items
+        if items and not HasOptionKey(items, 'scfa_menu_music') then
+            local at = nil
+            for index, item in items do
+                if item.key == 'music_volume' then
+                    at = index
+                end
+            end
+            if at then
+                table.insert(items, at + 1, {
+                    title = "Launcher music",
+                    key = 'scfa_menu_music',
+                    type = 'toggle',
+                    default = true,
+                    set = function(key, value, startup)
+                        -- At the start there is no launcher yet, and it reads the option itself.
+                        local launcher = not startup and
+                            import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+                        if launcher then
+                            launcher:SetMusic(value)
+                        end
+                    end,
                     custom = {
                         states = {
                             { text = "<LOC _On>", key = true },
@@ -1603,13 +1674,14 @@ do
     Toggle('scfa_menu_ice_debug', 'Auto-open ICE debug panel',
         'Show network connections and the log when a multiplayer lobby opens. Press Ctrl+Shift+F11 to toggle the panel.', false)
     if items and not HasOptionKey(items, 'scfa_menu_ice_scale') then
-        local sizes = { { text = 'Match in-game UI scale', key = 0 } }
+        local sizes = { { text = 'Match interface size', key = 0 } }
         for _, percent in ipairs({50, 75, 90, 100, 110, 125, 150, 175, 200, 250, 300}) do
             table.insert(sizes, { text = percent .. '%', key = percent })
         end
         table.insert(items, {
             key = 'scfa_menu_ice_scale',
-            title = 'ICE debug panel scale',
+            title = 'ICE debug panel size',
+            quantity = 'size',
             tip = 'Resize the network panel, including text and buttons. The panel shrinks if needed to fit the window.',
             type = 'toggle',
             default = 0,
@@ -1618,6 +1690,8 @@ do
     end
     Toggle('scfa_lobby_rotate_invitations', 'Invite players in my game title',
         'While you host in the classic lobby, add a short invitation after your title in the game list, a different one each minute. Your own title comes back before the game starts.', false)
+    Toggle('scfa_lan_files', 'Share the map and sim mods over LAN',
+        'In a LAN game, players who lack the map or a sim mod get it from this computer while you host, and you get them from the host when you join.', true)
 end
 
 -- Discord (issue #561, the engine's Discord status, moho/app/OnlineLauncher.cpp UpdateDiscord): the FAF game the
@@ -1765,23 +1839,37 @@ end
 do
     local items = options.gameplay and options.gameplay.items
     if items and not HasOptionKey(items, 'touch_scheme') and rawget(_G, 'Touch_Screen') and Touch_Screen() then
+        local german = string.lower(tostring(rawget(_G, '__language') or 'us')) == 'de'
         table.insert(items, 1, {
-            title = "Touch controls",
+            title = german and "Touch-Steuerung" or "Touch controls",
             key = 'touch_scheme',
             type = 'toggle',
             default = 'griff',
-            tip = "How the fingers play. Griff: a drag from the handle beside the selection gives it a route, a tap "
+            tip = german and ("Griff zeichnet Routen vom Griff aus. Beim Befehlsrad ziehst du direkt von einer "
+                .. "ausgewählten Einheit. Tippe auf die Einheitenkarte rechts oder drücke Strg + mittlere Maustaste "
+                .. "für Befehle. Info zeigt die Einheitendaten. Griff Enhanced bietet zusätzliche Gesten wie "
+                .. "Lasso und Routen aus Gruppenkreisen. Im Mausmodus ist Halten ein Rechtsklick.")
+                or "Command wheel: drag from a selected unit for a route. Tap the selection card or press Ctrl + "
+                .. "middle mouse for orders, Info for stats. Griff: drag from the handle for a route. A tap "
                 .. "selects or orders, and the rail at the top left has Box and Plus. Griff Enhanced: Griff with what "
                 .. "is still being tried out: a drag from a group's circle gives that group a route, a building's plan "
                 .. "shows above the finger that rests, a rested finger drags a waypoint, and a tap beside an enemy or "
                 .. "a wreck means it. A finger as the mouse: a tap clicks, a held finger is the right button, two "
                 .. "fingers move the camera. Off: the first finger is a plain mouse.",
             set = function(key, value, startup)
-                Touch_SetScheme(value)
+                local mode = import('/scfa/modules/lua/ui/griff/griffmode.lua')
+                Touch_SetScheme(mode.Set(value))
+                if not startup and rawget(_G, 'ForkThread') then
+                    ForkThread(function()
+                        WaitSeconds(0)
+                        import('/scfa/modules/lua/ui/uiscale.lua').OnWindowResized()
+                    end)
+                end
             end,
             custom = {
                 states = {
                     { text = "Griff", key = 'griff' },
+                    { text = "Griff - Command wheel", key = 'griff_radial' },
                     { text = "Griff Enhanced", key = 'griff_enhanced' },
                     { text = "A finger as the mouse", key = 'mouse' },
                     { text = "<LOC _Off>", key = 'off' },
@@ -1905,6 +1993,31 @@ do
             end
             Row(group[1], group[2], 'toggle', 'hud', { states = states })
         end
+    end
+end
+
+-- Arrange the interface (/scfa/modules/lua/ui/hud/editor.lua): a button, not a value. A press of it calls `update` with
+-- 0 in every options window, as FAF's dialog does; any other value is one that a cancel or a reset puts back. First on the
+-- Interface tab, under its first header.
+do
+    local items = options.ui and options.ui.items
+    if items and not HasOptionKey(items, 'scfa_hud_arrange') and rawget(_G, 'moho')
+        and rawget(moho.control_methods, 'SetPlacement') then
+        table.insert(items, items[1] and items[1].type == 'header' and 2 or 1, {
+            title = "Arrange the interface",
+            key = 'scfa_hud_arrange',
+            type = 'button',
+            default = false,
+            tip = "Gives each part of the match's interface a place and a size of its own: drag it, and pull its corner to "
+                .. "make it larger or smaller. In a match the game goes on meanwhile, and what you change shows at once; in "
+                .. "the menus the parts are shown over a still map. Each layout of the interface keeps its own arrangement.",
+            update = function(control, value)
+                if value == 0 then
+                    import('/scfa/modules/lua/ui/hud/editor.lua').OpenFromOptions()
+                end
+            end,
+            custom = { text = "Arrange" },
+        })
     end
 end
 

@@ -59,7 +59,9 @@ namespace scfa::online::link
 
   std::string EncodeLink(const LinkMessage& m);
 
-  // Incremental decoder for a TCP stream.
+  /**
+   * Incremental decoder for a TCP stream.
+   */
   class LinkDecoder
   {
   public:
@@ -70,8 +72,10 @@ namespace scfa::online::link
     {
       mBuffer.append(data, size);
     }
-    // The next complete message, nullopt when more bytes are needed. Sets
-    // *bad on a malformed stream.
+    /**
+     * The next complete message, nullopt when more bytes are needed. Sets
+     * *bad on a malformed stream.
+     */
     std::optional<LinkMessage> Next(bool* bad);
 
   private:

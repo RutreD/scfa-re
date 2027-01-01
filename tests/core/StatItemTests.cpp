@@ -32,7 +32,9 @@ namespace
     return value.c_str();
   }
 
-  /** A child the parent owns: StatItem's destructor deletes its children. */
+  /**
+   * A child the parent owns: StatItem's destructor deletes its children.
+   */
   moho::StatItem* NewChild(
     moho::StatItem& parent,
     const char* const name
@@ -64,7 +66,9 @@ TEST(
   EXPECT_EQ(stat.GetInt(false), 0);
 }
 
-// A float stat keeps the float's bits; AddFloat adds atomically, and the text is "%.2f".
+/**
+ * A float stat keeps the float's bits; AddFloat adds atomically, and the text is "%.2f".
+ */
 TEST(
   MohoStatItem,
   FloatStatAddsAndPrintsTwoDecimals
@@ -83,7 +87,9 @@ TEST(
   EXPECT_EQ(Text(stat, false), "-6.25");
 }
 
-// A string stat parses its text for the numeric reads, as atoi and atof do.
+/**
+ * A string stat parses its text for the numeric reads, as atoi and atof do.
+ */
 TEST(
   MohoStatItem,
   StringStatParsesItsText
@@ -121,7 +127,9 @@ TEST(
   EXPECT_EQ(kept->GetInt(true), 0);
 }
 
-// Clear(true) clears the whole subtree; Clear(false) only the stat itself.
+/**
+ * Clear(true) clears the whole subtree; Clear(false) only the stat itself.
+ */
 TEST(
   MohoStatItem,
   RecursiveClearReachesEveryDescendant
@@ -144,7 +152,9 @@ TEST(
   EXPECT_EQ(grandchild->GetInt(false), 0);
 }
 
-// Children are found by exact name among the direct children only; re-attaching moves a child between parents.
+/**
+ * Children are found by exact name among the direct children only; re-attaching moves a child between parents.
+ */
 TEST(
   MohoStatItem,
   ChildrenAreFoundByNameAndMove

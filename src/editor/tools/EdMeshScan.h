@@ -32,7 +32,9 @@ namespace scfa::editor
   };
   [[nodiscard]] MeshScanResult ScanMeshMap(const edmesh::MeshMap& map, bool coverage = true, int cells = 160);
 
-  /** What the manifest checks compare it with: the open map, its scenario, and the files beside the manifest. */
+  /**
+   * What the manifest checks compare it with: the open map, its scenario, and the files beside the manifest.
+   */
   struct MeshManifestFacts
   {
     int mapSize = 0; // the height field's side (0: no map)
@@ -45,7 +47,9 @@ namespace scfa::editor
     std::string terrainSystem; // the scenario's TerrainSystem
     std::string terrainMesh;   // the scenario's TerrainMesh
     std::string expectedMesh;  // /maps/<folder>/terrain/terrain.lua
-    /** A file's bytes by its path in the game's files (empty: missing). */
+    /**
+     * A file's bytes by its path in the game's files (empty: missing).
+     */
     std::function<std::vector<std::uint8_t>(const std::string&)> read;
   };
   /**

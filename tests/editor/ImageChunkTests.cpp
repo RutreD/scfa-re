@@ -12,7 +12,9 @@
 
 namespace
 {
-  // A chunk: the length, "DDS ", the header size 124, then filler to `length`.
+  /**
+   * A chunk: the length, "DDS ", the header size 124, then filler to `length`.
+   */
   std::string Chunk(
     const std::size_t length,
     const char fill

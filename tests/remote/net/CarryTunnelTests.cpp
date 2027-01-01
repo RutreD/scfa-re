@@ -85,7 +85,9 @@ namespace
     }
   };
 
-  /// Pumps until the tunnel has sent `sent` datagrams on, for at most two seconds.
+  /**
+   * Pumps until the tunnel has sent `sent` datagrams on, for at most two seconds.
+   */
   void PumpUntil(
     CCarryTunnel& tunnel,
     const std::uint64_t sent

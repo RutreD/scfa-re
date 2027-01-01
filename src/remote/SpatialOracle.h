@@ -41,11 +41,15 @@ namespace scfa::remote
    */
   void CollectViewEntitiesBruteForce(const moho::Sim& sim, std::int32_t viewArmy, std::vector<std::uint32_t>& outIds);
 
-  /** One beat's entity lists for the spatial view query. */
+  /**
+   * One beat's entity lists for the spatial view query.
+   */
   class SpatialOracle
   {
   public:
-    /** Sorts every live entity of the sim's current beat into the lists below. Reads only. */
+    /**
+     * Sorts every live entity of the sim's current beat into the lists below. Reads only.
+     */
     void Build(const moho::Sim& sim);
 
     /**
@@ -55,7 +59,9 @@ namespace scfa::remote
     void CollectViewEntities(const moho::Sim& sim, std::int32_t viewArmy, std::vector<std::uint32_t>& outIds) const;
 
   private:
-    /** One entity in one intel cell, at one vision-grid size. */
+    /**
+     * One entity in one intel cell, at one vision-grid size.
+     */
     struct SCellEntity
     {
       std::int32_t mX = 0;
@@ -64,7 +70,9 @@ namespace scfa::remote
       moho::Entity* mEntity = nullptr;
     };
 
-    /** The grid-tested entities by cell for one vision-grid size, sorted by layer, z, x. */
+    /**
+     * The grid-tested entities by cell for one vision-grid size, sorted by layer, z, x.
+     */
     struct SCellIndex
     {
       std::uint32_t mGridSize = 0;

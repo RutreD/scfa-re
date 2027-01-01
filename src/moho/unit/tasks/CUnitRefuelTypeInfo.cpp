@@ -4,11 +4,11 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <new>
 #include <typeinfo>
 
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitRefuel.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -69,8 +69,7 @@ namespace moho
 
   scfa::RRef CUnitRefuelTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) CUnitRefuel();
-    return MakeCUnitRefuelRef(object);
+    return scfa::NewObjectRef<CUnitRefuel>();
   }
 
   scfa::RRef CUnitRefuelTypeInfo::CtrRef(

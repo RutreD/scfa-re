@@ -83,7 +83,9 @@ namespace moho
      */
     void ProcessPendingRequests();
 
-    /** Releases render-target/depth-stencil ownership and marks targets as uninitialized. */
+    /**
+     * Releases render-target/depth-stencil ownership and marks targets as uninitialized.
+     */
     void ReleaseTargets();
 
   private:
@@ -101,7 +103,9 @@ namespace moho
 
   public:
     std::uint8_t mRenderResourcesInitialized;
-    /** The read-back copy of the colour target, 512 x 512 (EnsureTargets). */
+    /**
+     * The read-back copy of the colour target, 512 x 512 (EnsureTargets).
+     */
     std::shared_ptr<scfa::gal::Texture> mThumbnailTexture;
     std::shared_ptr<ID3DRenderTarget> mColorTarget;
     std::shared_ptr<ID3DDepthStencil> mDepthStencil;

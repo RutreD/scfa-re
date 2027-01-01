@@ -73,8 +73,10 @@ namespace moho
       return TargetWeakLink().HasValue();
     }
 
-    // Defined in Entity.h, where `Entity` is complete: decoding the weak link
-    // is the downcast from the entity's `WeakObject`.
+    /**
+     * Defined in Entity.h, where `Entity` is complete: decoding the weak link
+     * is the downcast from the entity's `WeakObject`.
+     */
     [[nodiscard]] Entity* GetAttachTargetEntity() const noexcept;
 
     /**

@@ -178,8 +178,10 @@ void scfa::RFastVectorType<moho::IFormationInstance*>::SetCount(
   vec.resize(static_cast<std::size_t>(count));
 }
 
-// Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run this descriptor registration ahead of every
+ * consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_RFastVectorType_IFormationInstance_59ded0,
   scfa::register_RFastVectorType_IFormationInstance

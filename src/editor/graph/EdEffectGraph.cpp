@@ -13,7 +13,9 @@ namespace scfa::editor
 {
   namespace
   {
-    // The Emitter node's parameters, in order.
+    /**
+     * The Emitter node's parameters, in order.
+     */
     enum EmitterParam : std::size_t
     {
       kName,
@@ -30,7 +32,9 @@ namespace scfa::editor
       kMed,
       kHigh,
     };
-    // The Emitter node's inputs: the 21 curves, then the texture and the ramp.
+    /**
+     * The Emitter node's inputs: the 21 curves, then the texture and the ramp.
+     */
     constexpr int kTexturePin = kEmitterCurveCount;
     constexpr int kRampPin = kEmitterCurveCount + 1;
 
@@ -274,7 +278,9 @@ namespace scfa::editor
       graph.SetParam(id, param, v);
     }
 
-    /** The curve a node's output makes (`range`: the emitter's repeat time, for nodes without one). */
+    /**
+     * The curve a node's output makes (`range`: the emitter's repeat time, for nodes without one).
+     */
     EmitterCurve EvaluateCurve(
       const NodeGraph& graph,
       const int id,

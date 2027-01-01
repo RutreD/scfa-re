@@ -8,6 +8,7 @@
 #include <typeinfo>
 
 #include "moho/unit/tasks/CUnitUnloadUnits.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -87,10 +88,7 @@ namespace moho
    */
   scfa::RRef CUnitUnloadUnitsTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitUnloadUnits();
-    scfa::RRef ref{};
-    ref = scfa::MakeRRef<moho::CUnitUnloadUnits>(task);
-    return ref;
+    return scfa::NewObjectRef<CUnitUnloadUnits>();
   }
 
   /**

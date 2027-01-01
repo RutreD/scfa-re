@@ -19,7 +19,7 @@ Copies drift apart, and nobody is told: the compilers' versions stood in 21 file
    | linter | [`linters`](../../cmake/launch/linters) | `format`, `test`, `check`, GitHub | [`TheWorkflowHasNoListOfItsOwn`](../../tests/launch/LintRules.cpp) |
    | rule | this folder | [CONTRIBUTING](../../CONTRIBUTING.md#rules) | [`EachRuleFileIsNamedByItsRule`](../../tests/launch/GuideRules.cpp) |
 
-2. Read it. In a text, link it and leave the value out.
+2. Read it. [In a text, link it](a-document-links-what-changes.md) and leave the value out.
 3. A new kind of fact gets its source, its guard and a row above.
 
 ## Example

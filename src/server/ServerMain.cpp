@@ -57,6 +57,8 @@
 #include <ranges>
 #include "scfa/core/containers/String.h"
 #include "scfa/core/diagnostics/BuildInfo.h"
+#include "scfa/core/diagnostics/CrashHooks.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/core/algorithms/MD5.h"
 #include "headless/ReplayLuaState.h"
@@ -68,6 +70,7 @@
 #include "lua/LuaTableIterator.h"
 #include "scfa/core/streams/BinaryReader.h"
 #include "moho/audio/CSimSoundManager.h"
+#include "moho/net/CarryMatch.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/NetConVars.h"
 #include "moho/net/CMessageStream.h"
@@ -88,6 +91,7 @@
 #include "moho/net/SessionSave.h"
 #include "moho/sim/CWldMap.h"
 #include "remote/ServerClient.h"
+#include "remote/ServerGameEnd.h"
 #include "remote/ViewAudit.h"
 #include "moho/console/CConCommand.h"
 #include "moho/sim/CWldSession.h"
@@ -100,11 +104,15 @@
 #include "moho/sim/WldSessionInfo.h"
 #include "platform/FpControl.h"
 #include "platform/X87Precision.h"
+#if SCFA_PLATFORM_POSIX
+#include "platform/posix/SystemPosix.h"
+#endif
 #include "remote/net/UdpSocket.h"
 #include "remote/ContentTables.h"
 #include "server/ArmyBoard.h"
 #include "server/ControlListener.h"
 #include "server/HostedLaunch.h"
+#include "server/LobbyHandoff.h"
 #include "server/LiveReplaySender.h"
 #include "server/ObserverListener.h"
 #include "server/ReplayLog.h"
@@ -117,22 +125,29 @@
 #include "server/ServerRecovery.h"
 #include "server/ServerSaveVote.h"
 #include "server/ServerViews.h"
+#include "headless/GameWindow.h"
 #include "remote/SpeedLimit.h"
 #include "remote/SyncRouting.h"
 #include "server/LinkSpeed.h"
 #include "server/SpeedWatch.h"
 #include "update/Utf8Path.h"
+#include "platform/LocalTime.h"
+#include "platform/NumberText.h"
 
 namespace
 {
-  // WP1.5.
+  /**
+   * WP1.5.
+   */
   constexpr int kExitEnded = 0;
   constexpr int kExitNobodyCame = 2;
   constexpr int kExitCrash = 3;
   constexpr int kExitBadInput = 4;
   constexpr int kExitStopped = 5;
 
-  // The server's own client: an observer, named after the players in the launch.
+  /**
+   * The server's own client: an observer, named after the players in the launch.
+   */
   constexpr std::int32_t kServerUid = 0;
   constexpr const char* kServerName = "server";
 
@@ -141,10 +156,11 @@ namespace
     "[--map <scenario>]] [--cpus <list>] [--full-effects] "
     "[--speed <n>] "
     "[--stop-beat <n>] [--timeout <minutes>] [--status-minutes <n>] "
-    "[--warn-beat-ms <n>] [--listen <ip:port>] [--join-seconds <n>] [--reconnect-seconds <n>] [--lead-ms <n>] "
+    "[--warn-beat-ms <n>] [--listen <ip:port>] [--parent <process id>] [--join-seconds <n>] [--reconnect-seconds <n>] "
+    "[--lead-ms <n>] "
     "[--view-threads <n>] [--per-player-views] [--team-views] [--away-pause-seconds <n>] [--defeated-view "
-    "observe|disconnect] [--lobby-seconds <n> [--start-when-ready <seconds>] [--host-maps <dir>]] "
-    "[--lobby-away-seconds <n>] "
+    "observe|disconnect] [--lobby-seconds <n> [--start-when-ready <seconds>] [--host-maps <dir>] [--lobby-only]] "
+    "[--lobby-away-seconds <n>] [--window <process id> --window-start <file>] "
     "[--stats-every <beats>] [--pose-budget-kbps <n>] [--no-effect-ops | --effect-ops-all] [--no-command-records] "
     "[--view-audit] [--no-congestion-control | --congestion-delay-ms <ms>] [--link-stats <s>] [--reorder-persist <n>] "
     "[--timeout-copy-ms <ms>] "
@@ -162,23 +178,33 @@ namespace
     "<dir>]\n";
 
   constexpr double kDefaultStatusMinutes = 10.0;
-  // Plan WP13.7: how long a defeated player keeps their view with `DefeatedPlayerView = "disconnect"`: the defeat
-  // banner and the commander's explosion (`AIBrain.OnDefeat`, `lua/aibrain.lua`, waits 10 s before it hands the army
-  // over).
+  /**
+   * Plan WP13.7: how long a defeated player keeps their view with `DefeatedPlayerView = "disconnect"`: the defeat
+   * banner and the commander's explosion (`AIBrain.OnDefeat`, `lua/aibrain.lua`, waits 10 s before it hands the army
+   * over).
+   */
   constexpr double kDefeatedLeaveSeconds = 10.0;
-  // Issue #190: from the score history sent to such a player to their link's end, time for it to arrive.
+  /**
+   * Issue #190: from the score history sent to such a player to their link's end, time for it to arrive.
+   */
   constexpr double kDefeatedScoreSeconds = 1.0;
-  // `net_Lag` is 500 ms in a lockstep game, time for every player's beats to arrive. Here it's only the
-  // sim's head start on the next beat, and a player's command waits for all of it.
+  /**
+   * `net_Lag` is 500 ms in a lockstep game, time for every player's beats to arrive. Here it's only the
+   * sim's head start on the next beat, and a player's command waits for all of it.
+   */
   constexpr float kDefaultLeadMs = 150.0f;
   constexpr float kDefaultWarnBeatMs = 90.0f; // speed -1 starts at `scfa::server::kSpeedZeroBeatMs`
   constexpr double kStallSeconds = 30.0;
-  // After a slow stretch the game runs fast for at most this long to make up the time.
+  /**
+   * After a slow stretch the game runs fast for at most this long to make up the time.
+   */
   constexpr double kMaxCatchUpSeconds = 1.0;
 
   using Clock = std::chrono::steady_clock;
 
-  /** Plan WP16.1: a beat the sim wrote no checksum digest for (`--digests` skips it, as headless does). */
+  /**
+   * Plan WP16.1: a beat the sim wrote no checksum digest for (`--digests` skips it, as headless does).
+   */
   [[nodiscard]] bool IsZeroDigest(
     const scfa::MD5Digest& digest
   ) noexcept
@@ -200,7 +226,8 @@ namespace
   }
 
 #if SCFA_PLATFORM_WINDOWS
-  /** The command line as UTF-8 text: the C runtime's `__argv` has it in the code page, which may lack a path's letters.
+  /**
+   * The command line as UTF-8 text: the C runtime's `__argv` has it in the code page, which may lack a path's letters.
    */
   [[nodiscard]] const std::vector<std::string>& Utf8Args()
   {
@@ -220,7 +247,9 @@ namespace
   }
 #endif
 
-  /** An option's value as UTF-8 text (a path goes through moho::PathFromUtf8 before a file is opened). */
+  /**
+   * An option's value as UTF-8 text (a path goes through moho::PathFromUtf8 before a file is opened).
+   */
   [[nodiscard]] bool ReadOption(
     const char* const name,
     std::string& value
@@ -243,7 +272,9 @@ namespace
     return true;
   }
 
-  /** A line for whoever runs the server, also in the log so the two can be read together. */
+  /**
+   * A line for whoever runs the server, also in the log so the two can be read together.
+   */
   void Say(
     const char* const format,
     ...
@@ -255,13 +286,7 @@ namespace
     (void)std::vsnprintf(text, sizeof(text), format, args);
     va_end(args);
 
-    const std::time_t now = std::time(nullptr);
-    std::tm local{};
-#if SCFA_PLATFORM_WINDOWS
-    (void)localtime_s(&local, &now);
-#else
-    (void)localtime_r(&now, &local);
-#endif
+    const std::tm local = platform::LocalTime(std::time(nullptr)).value_or(std::tm{});
     char stamp[32];
     (void)std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local);
     // As C strings: std::format prints a char array whole, its NULs and the bytes past the text included.
@@ -289,12 +314,14 @@ namespace
     return text;
   }
 
-  /** A beat is a tenth of a second of game time. */
+  /**
+   * A tick is a tenth of a second of game time; beats go on in a pause, ticks don't.
+   */
   [[nodiscard]] std::string GameClockText(
-    const int beat
+    const int tick
   )
   {
-    return ClockText(beat / 10.0);
+    return ClockText(tick / 10.0);
   }
 
   [[nodiscard]] long ResidentMegabytes()
@@ -331,8 +358,34 @@ namespace
     std::_Exit(kExitCrash);
   }
 
+  /**
+   * The end that the engine chooses itself, for example when the system gives the simulation no memory. A failed
+   * assertion comes here too; the match goes on after it.
+   */
+  void EndWithReason(
+    const char* const reason
+  )
+  {
+    if (scfa::TakeAssertFailureReport()) {
+      return;
+    }
+    char text[512];
+    const int length = std::snprintf(text, sizeof(text), "server: crash, %s", reason);
+    const std::size_t shown = std::min(static_cast<std::size_t>(std::max(length, 0)), sizeof(text) - 2U);
+    std::replace(text, text + shown, '\n', ' ');
+    text[shown] = '\n';
+#if SCFA_PLATFORM_WINDOWS
+    (void)::_write(1, text, static_cast<unsigned int>(shown + 1U));
+#else
+    (void)!::write(STDOUT_FILENO, text, shown + 1U);
+#endif
+    std::_Exit(kExitCrash);
+  }
+
 #if SCFA_PLATFORM_POSIX
-  // SIGUSR1 and SIGUSR2; Windows has neither and uses the control channel instead.
+  /**
+   * SIGUSR1 and SIGUSR2; Windows has neither and uses the control channel instead.
+   */
   void PauseSignal(
     const int
   )
@@ -355,7 +408,64 @@ namespace
     gStopSignal = signalNumber;
   }
 
-  /** Counts the engine's warnings, as the console shows a number and leaves the text to the log. */
+  /**
+   * `--window`: the window of the player who hosts this server on their PC. Once the game was launched, the server
+   * outlives a crash of it and starts a new one, which takes the host's seat again; it ends when the window was closed.
+   */
+  class CHostWindow
+  {
+  public:
+    CHostWindow(
+      const unsigned long id,
+      std::string startFile
+    )
+      : mWindow(id, std::move(startFile))
+      , mThread([this] {
+        Run();
+      })
+    {}
+
+    ~CHostWindow()
+    {
+      mEnd.store(true);
+      mThread.join();
+    }
+
+    CHostWindow(const CHostWindow&) = delete;
+    CHostWindow& operator=(const CHostWindow&) = delete;
+
+    void GameLaunched() noexcept
+    {
+      mLaunched.store(true);
+    }
+
+  private:
+    void Run()
+    {
+      using ENews = scfa::headless::CGameWindow::ENews;
+      while (!mEnd.load()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(250));
+        const auto news = mWindow.Look(mLaunched.load() ? std::string() : "its game was not launched yet");
+        if (news.what == ENews::None) {
+          continue;
+        }
+        Say("Host: %s", news.text.c_str());
+        if (news.what == ENews::Gone) {
+          gStopSignal = SIGTERM;
+          return;
+        }
+      }
+    }
+
+    scfa::headless::CGameWindow mWindow;
+    std::atomic<bool> mLaunched{false};
+    std::atomic<bool> mEnd{false};
+    std::thread mThread; // last: it uses the rest
+  };
+
+  /**
+   * Counts the engine's warnings, as the console shows a number and leaves the text to the log.
+   */
   class CLogWarningCounter final : public scfa::LogTarget
   {
   public:
@@ -399,7 +509,9 @@ namespace
     void Destroy() override {}
   };
 
-  /** One army with a player or an AI behind it, in the launch's order (`BuildLaunchInfo`). */
+  /**
+   * One army with a player or an AI behind it, in the launch's order (`BuildLaunchInfo`).
+   */
   struct SMatchPlayer
   {
     int slot = 0;
@@ -410,8 +522,10 @@ namespace
     std::int32_t uid = 0; // a human's OwnerID; 0 for an AI
   };
 
-  /** The match file: Lua that sets `MatchConfig`, the table `CMatchLobby.LaunchGame` takes, `MatchSeed` and
-   * `MatchName`. */
+  /**
+   * The match file: Lua that sets `MatchConfig`, the table `CMatchLobby.LaunchGame` takes, `MatchSeed` and
+   * `MatchName`.
+   */
   [[nodiscard]] std::expected<void, std::string> LoadMatch(
     LuaPlus::LuaState* const state,
     const std::string& path,
@@ -449,7 +563,9 @@ namespace
     return {};
   }
 
-  /** `MatchTokens`, by `OwnerID`: outside `MatchConfig`, as what's in there goes in the replay and to every player. */
+  /**
+   * `MatchTokens`, by `OwnerID`: outside `MatchConfig`, as what's in there goes in the replay and to every player.
+   */
   [[nodiscard]] std::map<std::int32_t, std::string> ReadTokens(
     LuaPlus::LuaState* const state
   )
@@ -463,7 +579,7 @@ namespace
       const LuaPlus::LuaObject key = it.GetKey();
       const LuaPlus::LuaObject value = it.GetValue();
       if (key.IsString() && value.IsString()) {
-        tokens[std::atoi(key.GetString())] = value.GetString();
+        tokens[platform::ReadInt(key.GetString())] = value.GetString();
       }
     }
     return tokens;
@@ -511,7 +627,9 @@ namespace
     return {};
   }
 
-  /** Plan WPR.42: the sim mods a match names. FAF's lobby puts only sim mods in `GameMods` (`Mods.GetGameMods`). */
+  /**
+   * Plan WPR.42: the sim mods a match names. FAF's lobby puts only sim mods in `GameMods` (`Mods.GetGameMods`).
+   */
   [[nodiscard]] int CountSimMods(
     const LuaPlus::LuaObject& config
   )
@@ -548,7 +666,7 @@ namespace
       const LuaPlus::LuaObject human = value["Human"];
       player.human = human.IsBoolean() && human.GetBoolean();
       if (const LuaPlus::LuaObject owner = value["OwnerID"]; player.human && owner.IsString()) {
-        player.uid = static_cast<std::int32_t>(std::atoi(owner.GetString()));
+        player.uid = static_cast<std::int32_t>(platform::ReadInt(owner.GetString()));
       }
       players.push_back(player);
       it.Next();
@@ -559,7 +677,9 @@ namespace
     return players;
   }
 
-  /** Plan WP2.14: what a launch check compares, from a game configuration. */
+  /**
+   * Plan WP2.14: what a launch check compares, from a game configuration.
+   */
   [[nodiscard]] scfa::server::SLaunchFacts ReadLaunchFacts(
     const LuaPlus::LuaObject& config
   )
@@ -586,7 +706,7 @@ namespace
         }
         const LuaPlus::LuaObject owner = player["OwnerID"];
         facts.humans.push_back(
-          owner.IsString() ? std::atoi(owner.GetString())
+          owner.IsString() ? platform::ReadInt(owner.GetString())
                            : (owner.IsNumber() ? static_cast<std::int32_t>(owner.GetNumber()) : -1)
         );
       }
@@ -597,7 +717,9 @@ namespace
     return facts;
   }
 
-  /** A launch request's configuration, decoded as `CMatchLobby` decodes script data; false when it isn't a table. */
+  /**
+   * A launch request's configuration, decoded as `CMatchLobby` decodes script data; false when it isn't a table.
+   */
   [[nodiscard]] bool DecodeLaunchConfig(
     LuaPlus::LuaState* const state,
     const std::span<const std::uint8_t> bytes,
@@ -617,7 +739,8 @@ namespace
     return out.IsTable();
   }
 
-  /** One Lua value in the lobby's byte form (`LuaObject::ToByteStream`, as script data carries it); empty on failure.
+  /**
+   * One Lua value in the lobby's byte form (`LuaObject::ToByteStream`, as script data carries it); empty on failure.
    */
   [[nodiscard]] std::vector<std::uint8_t> LuaValueBytes(
     LuaPlus::LuaObject value
@@ -679,7 +802,9 @@ namespace
     return pinned;
   }
 
-  /** Plan WP2.6: the match file's `MatchContentCheck` ("off", "warn", "refuse"); "warn" without one. */
+  /**
+   * Plan WP2.6: the match file's `MatchContentCheck` ("off", "warn", "refuse"); "warn" without one.
+   */
   [[nodiscard]] std::expected<scfa::remote::EContentCheck, std::string> ReadContentCheck(
     LuaPlus::LuaState* const state
   )
@@ -696,7 +821,8 @@ namespace
     return *read;
   }
 
-  /** Plan WP17.8: the match file's `MatchUiMods`, the UI mods a player may run (`{}`: none); nothing when it isn't set.
+  /**
+   * Plan WP17.8: the match file's `MatchUiMods`, the UI mods a player may run (`{}`: none); nothing when it isn't set.
    */
   [[nodiscard]] std::expected<void, std::string> ReadUiMods(
     LuaPlus::LuaState* const state,
@@ -724,23 +850,29 @@ namespace
     return {};
   }
 
-  /** Plan WP15.1: a tournament's rules, the match file's `MatchRules` table; each unset unless the match sets it. */
+  /**
+   * Plan WP15.1: a tournament's rules, the match file's `MatchRules` table; each unset unless the match sets it.
+   */
   struct SMatchRules
   {
-    std::optional<double> reconnectSeconds;     // the reconnect window (`--reconnect-seconds`)
+    std::optional<double> reconnectSeconds;     // how long a player may be away (`--reconnect-seconds`)
     std::optional<double> awayPauseSeconds;     // each player's pause while away (`--away-pause-seconds`)
     std::optional<double> lobbyAwaySeconds;     // the logical host's succession (`--lobby-away-seconds`)
-    std::optional<double> observerDelaySeconds; // plan WP13.1: how far behind the game observers watch
+    std::optional<double> observerDelaySeconds; // plan WP13.1: how far behind observers watch; unset, the lobby option
     std::optional<double>
       startWhenReadySeconds;        // plan WP17.12: once every player is ready, start after this (`--start-when-ready`)
     bool fixedSpeed = false;        // nobody changes the game speed
     bool noCheats = false;          // `CheatsEnabled` is "false", whatever a host or organiser sets
     std::string defeatedPlayerView; // plan WP13.4: "observe" (as the original game) or "disconnect" (`--defeated-view`)
     std::optional<int> gameVersion; // plan WP15.1: the FAF game version the match is for (`/lua/version.lua`)
-    // Plan WPR.8: the download each player needs, KB/s, published with the match (WPR.7's measured rates).
+    /**
+     * Plan WPR.8: the download each player needs, KB/s, published with the match (WPR.7's measured rates).
+     */
     std::optional<double> minConnectionKBps;
-    // A player-hosted game on our servers is for players against players: the host's Launch is refused while fewer
-    // of the match's players are in the lobby, and a lobby whose time runs out with fewer ends with no game.
+    /**
+     * A player-hosted game on our servers is for players against players: the host's Launch is refused while fewer
+     * of the match's players are in the lobby, and a lobby whose time runs out with fewer ends with no game.
+     */
     std::optional<int> minPlayers;
   };
 
@@ -823,7 +955,9 @@ namespace
     return {};
   }
 
-  /** Plan WP13.1: the match file's `MatchObservers`, the tokens observers may watch with (a list, or uid = token). */
+  /**
+   * Plan WP13.1: the match file's `MatchObservers`, the tokens observers may watch with (a list, or uid = token).
+   */
   [[nodiscard]] std::expected<void, std::string> ReadMatchObservers(
     LuaPlus::LuaState* const state,
     std::vector<std::string>& tokens,
@@ -848,7 +982,9 @@ namespace
     return {};
   }
 
-  /** Plan WP17.1: the match file's `MatchLobbyControl` ("organiser", "player"); "organiser" without one. */
+  /**
+   * Plan WP17.1: the match file's `MatchLobbyControl` ("organiser", "player"); "organiser" without one.
+   */
   [[nodiscard]] std::expected<scfa::server::ERoomControl, std::string> ReadRoomControl(
     LuaPlus::LuaState* const state
   )
@@ -865,7 +1001,9 @@ namespace
     return *read;
   }
 
-  /** Plan WP17.1: a game option's value as the console shows it. */
+  /**
+   * Plan WP17.1: a game option's value as the console shows it.
+   */
   [[nodiscard]] std::string OptionText(
     const LuaPlus::LuaObject& value
   )
@@ -884,7 +1022,9 @@ namespace
     return value.IsNil() ? "nil" : "a table";
   }
 
-  /** Plan WP17.1: the same option value: strings, numbers and booleans by value; a table is always taken as new. */
+  /**
+   * Plan WP17.1: the same option value: strings, numbers and booleans by value; a table is always taken as new.
+   */
   [[nodiscard]] bool SameOption(
     const LuaPlus::LuaObject& a,
     const LuaPlus::LuaObject& b
@@ -915,7 +1055,7 @@ namespace
   [[nodiscard]] std::vector<STakenOption> TakeHostOptions(
     LuaPlus::LuaObject& config,
     LuaPlus::LuaObject& requested,
-    const bool noCheats,
+    const SMatchRules& matchRules,
     const bool hostPicksMap
   )
   {
@@ -934,7 +1074,8 @@ namespace
       const std::string name = key.GetString();
       if (
         (name == "ScenarioFile" && !hostPicksMap) || name == "GameSpeed" || name == "TeamLock" ||
-        (noCheats && name == "CheatsEnabled")
+        (matchRules.noCheats && name == "CheatsEnabled") ||
+        (matchRules.observerDelaySeconds && name == scfa::server::kSpectatorDelayOption)
       ) {
         continue;
       }
@@ -948,7 +1089,9 @@ namespace
     return taken;
   }
 
-  /** Plan WP17.2: a request's "Key=Value,Key=Value"; pairs without a key are skipped. */
+  /**
+   * Plan WP17.2: a request's "Key=Value,Key=Value"; pairs without a key are skipped.
+   */
   [[nodiscard]] std::vector<std::pair<std::string, std::string>> OptionPairs(
     const std::string& text
   )
@@ -965,8 +1108,10 @@ namespace
     return pairs;
   }
 
-  /** Plan WP17.2: the match's `PlayerOptions` entry of the human with this uid as `OwnerID`; nothing when there is
-   * none. */
+  /**
+   * Plan WP17.2: the match's `PlayerOptions` entry of the human with this uid as `OwnerID`; nothing when there is
+   * none.
+   */
   [[nodiscard]] std::optional<LuaPlus::LuaObject> MatchPlayerOf(
     const LuaPlus::LuaObject& config,
     const std::int64_t uid
@@ -1029,7 +1174,8 @@ namespace
     }
   }
 
-  /** Plan WP17.1: why a rebuilt launch's seats aren't the ones the server's seats were made for; empty when they are.
+  /**
+   * Plan WP17.1: why a rebuilt launch's seats aren't the ones the server's seats were made for; empty when they are.
    */
   [[nodiscard]] std::string SeatsDiffer(
     const moho::SLaunchBuild& before,
@@ -1057,7 +1203,9 @@ namespace
     return {};
   }
 
-  /** What to call the game: the match file's `MatchName`, or the map's name. */
+  /**
+   * What to call the game: the match file's `MatchName`, or the map's name.
+   */
   [[nodiscard]] std::string ReadMatchTitle(
     const LuaPlus::LuaObject& config,
     LuaPlus::LuaState* const state
@@ -1100,6 +1248,7 @@ namespace
     bool ended = false;
     int beats = 0;
     int lastBeat = 0;
+    int lastTick = 0;
     double seconds = 0.0;
     std::string stoppedBy;
     std::string error;
@@ -1216,7 +1365,7 @@ namespace
         return kExitBadInput;
       }
     }
-    std::string json = "{";
+    std::string json = "{\"game_version\":" + std::to_string(moho::SCFA_GetGameDataVersion()) + ",";
     const auto moduleTables = [&](const char* const module, std::initializer_list<const char*> names) {
       LuaPlus::LuaObject object = moho::SCR_Import(state, module);
       std::string part = "{";
@@ -1299,7 +1448,32 @@ namespace
     file << "], \"stats\": " << (end.stats.empty() ? std::string("null") : end.stats) << "}\n";
   }
 
-  /** `Sync.GameResult` (`SimSyncUtils.SyncGameResult`): a list of `{ army index, "victory 10" }`. */
+  /**
+   * `text` as the file `path`, there whole or not at all: whoever waits for the file never reads half of it.
+   */
+  [[nodiscard]] bool WriteWholeFile(
+    const std::string& path,
+    const std::string& text
+  )
+  {
+    const std::filesystem::path whole = moho::PathFromUtf8(path);
+    const std::filesystem::path part = moho::PathFromUtf8(path + ".part");
+    {
+      std::ofstream file(part, std::ios::binary | std::ios::trunc);
+      file << text;
+      file.close();
+      if (!file) {
+        return false;
+      }
+    }
+    std::error_code failed;
+    std::filesystem::rename(part, whole, failed);
+    return !failed;
+  }
+
+  /**
+   * `Sync.GameResult` (`SimSyncUtils.SyncGameResult`): a list of `{ army index, "victory 10" }`.
+   */
   void ReadGameResults(
     LuaPlus::LuaObject& results,
     std::vector<SMatchPlayer>& players
@@ -1346,10 +1520,27 @@ namespace
     const float leadMs = ReadOption("--lead-ms", text) ? static_cast<float>(std::atof(text.c_str())) : kDefaultLeadMs;
     scfa::server::SServerNetConfig netConfig;
     const bool listening = ReadOption("--listen", text);
-    if (listening && !scfa::remote::net::ParseEndpoint(text, netConfig.listen)) {
+    // Issue #977: port 0 has the system choose one, which the line "Listening on" names. No player's address has it, so
+    // the endpoint's own rule refuses it.
+    const bool anyPort = listening && text.ends_with(":0");
+    if (anyPort) {
+      text.back() = '1';
+    }
+    const bool understood = !listening || scfa::remote::net::ParseEndpoint(text, netConfig.listen);
+    if (anyPort) {
+      text.back() = '0';
+      netConfig.listen.port = 0;
+    }
+    if (!understood) {
       end.error = "--listen takes <ip:port>, not " + text;
       Say("Can't host: %s", end.error.c_str());
       return kExitBadInput;
+    }
+    (void)ReadOption("--meeting-folder", netConfig.meetingFolder);
+    std::unique_ptr<CHostWindow> hostWindow;
+    if (std::string startFile; ReadOption("--window", text) && ReadOption("--window-start", startFile)) {
+      hostWindow = std::make_unique<CHostWindow>(platform::ReadUnsigned(text.c_str()), startFile);
+      netConfig.hostUid = scfa::headless::CGameWindow::SeatOf(startFile);
     }
     const bool joinSecondsGiven = ReadOption("--join-seconds", text);
     if (joinSecondsGiven) {
@@ -1444,15 +1635,15 @@ namespace
       }
     }
     // Plan WP16.1 (I2): per-beat digests beside the replay, in headless's formats, so the game's replay played back
-    // elsewhere (Windows x64, x86) compares beat by beat (tools/server-i2): `--digests` the sim's own checksum digest
-    // of every checksummed beat, `--state-digests` what the sim published each beat. The checksums the server records
-    // in its replay are ignored on playback (source 255), hence the side files. `--checksum-period` is
+    // elsewhere (Windows x64, x86) compares beat by beat (`scfa_replays server-game`): `--digests` the sim's own
+    // checksum digest of every checksummed beat, `--state-digests` what the sim published each beat. The checksums the
+    // server records in its replay are ignored on playback (source 255), hence the side files. `--checksum-period` is
     // `sim_ChecksumPeriod` (it changes only the checksum, never the sim); 1 digests every beat.
     std::string digestPath;
     std::string stateDigestPath;
     (void)ReadOption("--digests", digestPath);
     (void)ReadOption("--state-digests", stateDigestPath);
-    // Plan WP13.3: the same checksums live, as `checksum` control events, for a shadow verifier (tools/server-shadow)
+    // Plan WP13.3: the same checksums live, as `checksum` control events, for a verifier (`scfa_replays server-watch`)
     // that re-simulates the game as a referee and compares them as they come.
     const bool checksumEvents = moho::CFG_GetArgOption("--checksum-events", 0, nullptr);
     if (ReadOption("--checksum-period", text)) {
@@ -1509,8 +1700,9 @@ namespace
       Say("Can't host: %s", end.error.c_str());
       return kExitBadInput;
     }
-    if (!reconnectGiven && matchRules.reconnectSeconds) {
-      netConfig.reconnectSeconds = *matchRules.reconnectSeconds;
+    netConfig.absencesAddUp = true;
+    if (!reconnectGiven) {
+      netConfig.reconnectSeconds = scfa::server::RejoinWaitSeconds(config["GameOptions"], matchRules.reconnectSeconds);
     }
     if (!awayPauseGiven && matchRules.awayPauseSeconds) {
       awayPauseSeconds = *matchRules.awayPauseSeconds;
@@ -1537,6 +1729,15 @@ namespace
       LuaPlus::LuaObject options = config["GameOptions"];
       if (options.IsTable()) {
         options.SetString("CheatsEnabled", "false");
+      }
+    }
+    if (matchRules.observerDelaySeconds) {
+      // The players' lobby screens show the delay the match has.
+      LuaPlus::LuaObject options = config["GameOptions"];
+      if (options.IsTable()) {
+        char seconds[32];
+        std::snprintf(seconds, sizeof(seconds), "%.0f", *matchRules.observerDelaySeconds);
+        options.SetString(scfa::server::kSpectatorDelayOption, seconds);
       }
     }
     {
@@ -1589,8 +1790,8 @@ namespace
     }
     // Plan WPR.45: the kernel's half of the allowlist, for the deployment to load before the port opens (Nftables.h).
     if (std::string nftablesPath; ReadOption("--nftables-out", nftablesPath)) {
-      if (!listening) {
-        end.error = "--nftables-out needs --listen, whose port the ruleset guards";
+      if (!listening || anyPort) {
+        end.error = "--nftables-out needs --listen with a port, which the ruleset guards";
         Say("Can't host: %s", end.error.c_str());
         return kExitBadInput;
       }
@@ -1731,6 +1932,8 @@ namespace
         launch.mCheatsEnabled = recorded->cheatsEnabled;
         Say("Recovering a game whose lobby changed its options: they are taken from its replay");
       }
+      LuaPlus::LuaObject options = config["GameOptions"];
+      scfa::server::TakeRecordedSpectatorDelay(recorded->scenarioInfo, options);
     }
     end.title = ReadMatchTitle(config, state);
     end.map = build.mapName.c_str();
@@ -1763,7 +1966,7 @@ namespace
     }
 
     auto sessionInfo = std::make_unique<moho::SWldSessionInfo>();
-    sessionInfo->mIsBeingRecorded = true;
+    sessionInfo->mReplayWanted = true;
     sessionInfo->mIsReplay = false;
     sessionInfo->mIsMultiplayer = false;
     sessionInfo->mSourceId = build.localSourceId;
@@ -1869,6 +2072,18 @@ namespace
         corsOrigin.c_str()
       );
     }
+    // Issue #854: this server runs the lobby alone and hands its players over to the game server that its operator
+    // starts.
+    const bool lobbyOnly = moho::CFG_GetArgOption("--lobby-only", 0, nullptr);
+    if (
+      lobbyOnly &&
+      (!net || !control || lobbySeconds <= 0.0 || netConfig.lobbyControl != scfa::server::ERoomControl::Player)
+    ) {
+      end.error = "--lobby-only needs --listen, --lobby-seconds, --control or --rest, and a match with "
+                  "MatchLobbyControl = 'player'";
+      Say("Can't host: %s", end.error.c_str());
+      return kExitBadInput;
+    }
     const auto controlSeats = [&net]() {
       std::string seats = "\"seats\":[";
       if (net) {
@@ -1880,11 +2095,14 @@ namespace
           seats += std::string(first ? "" : ",") + "{\"uid\":" + std::to_string(seat.uid) +
             ",\"name\":" + scfa::server::JsonString(seat.name) + ",\"joined\":" + flag(seat.joined) +
             ",\"loaded\":" + flag(seat.loaded) + ",\"lost\":" + flag(seat.lost) + ",\"gone\":" + flag(seat.gone) +
-            ",\"away\":" + flag(seat.away) + ",\"ping_ms\":" + std::to_string(seat.pingMs) +
+            (seat.returnSeconds
+               ? ",\"return_seconds\":" + std::to_string(static_cast<std::int64_t>(*seat.returnSeconds))
+               : std::string()) +
+            ",\"away\":" + flag(seat.away) + ",\"ping_ms\":" + scfa::server::JsonWhole(seat.pingMs) +
             ",\"ready\":" + scfa::server::JsonString(seat.ready) + ",\"slot\":" + std::to_string(seat.lobbySlot) +
             ",\"country\":" + scfa::server::JsonString(seat.country) +
             ",\"address\":" + scfa::server::JsonString(seat.address) +
-            ",\"speed_limit\":" + (seat.speedLimit ? std::to_string(*seat.speedLimit) : std::string("null")) +
+            ",\"speed_limit\":" + scfa::server::JsonWhole(seat.speedLimit) +
             ",\"camera_updates\":" + std::to_string(seat.cameraUpdates) +
             ",\"backlog_kb\":" + std::to_string(seat.backlogBytes / 1024u) +
             ",\"behind_beats\":" + std::to_string(seat.behindBeats) +
@@ -2053,7 +2271,7 @@ namespace
         }
         Say("Lobby open for %.0f s, hosted by uid %d", lobbySeconds, static_cast<int>(signaller.Host()));
         net->SetLobbyHost(signaller.Host()); // plan WP17.1: whose ejects go through in a player-hosted lobby
-        const Clock::time_point lobbyEnd =
+        Clock::time_point lobbyEnd =
           Clock::now() + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(lobbySeconds));
         std::vector<scfa::server::CRoomSignaller::SOutgoing> out;
         std::size_t lastIn = 0;
@@ -2062,7 +2280,7 @@ namespace
         bool everyoneLeftLobby = false; // every player who joined left before the game: no game
         bool launched = false;
         std::int32_t lastHost = signaller.Host();
-        const int forceStartsBefore = gForceStartRequests;
+        int forceStartsBefore = gForceStartRequests;
         // Plan WP17.12: each participant's last ready state, and when the countdown that starts the game ends.
         std::map<std::int32_t, bool> readyOf;
         std::optional<Clock::time_point> countdownEnd;
@@ -2087,9 +2305,18 @@ namespace
         const bool seatsMayStayEmpty = netConfig.lobbyControl == scfa::server::ERoomControl::Player;
         std::set<std::int32_t> playing; // a player-hosted game's players, once it is seated
         bool seated = false;
+        // Issue #854, with `--lobby-only`: the last launch `seatGame` found good, as the game server's match file.
+        using EHandoff = scfa::server::CLobbyHandoff::EState;
+        using scfa::remote::net::ERoomSignal;
+        scfa::server::CLobbyHandoff handoff;
+        std::string heldLaunch;
+        // A launch came to nothing: the countdown doesn't launch again before somebody changed something.
+        bool countdownRests = false;
+        const std::string launchPath = outDir + "/launch.lua";
         matchFacts.minHumans =
           seatsMayStayEmpty ? matchRules.minPlayers.value_or(0) : static_cast<int>(matchFacts.humans.size());
-        const auto signal = [&net](const std::int32_t to, const scfa::remote::net::ERoomSignal kind, std::string text) {
+        const auto tellPlayer =
+          [&net](const std::int32_t to, const scfa::remote::net::ERoomSignal kind, std::string text) {
           scfa::remote::net::SRoomSignal message;
           message.kind = kind;
           message.text = std::move(text);
@@ -2133,7 +2360,7 @@ namespace
           signaller.SetScenario(lobbyMap);
           Say("Lobby: the game is on the map %s now", lobbyMap.c_str());
           for (const std::int32_t uid : signaller.InLobbyUids()) {
-            signal(uid, scfa::remote::net::ERoomSignal::MapTaken, lobbyMap);
+            tellPlayer(uid, scfa::remote::net::ERoomSignal::MapTaken, lobbyMap);
           }
         };
         const auto readMap = [&](scfa::server::SLaunchFacts& facts) {
@@ -2162,7 +2389,7 @@ namespace
           const LuaPlus::LuaObject keptObservers = config["Observers"];
           std::vector<STakenOption> taken;
           if (hostLaunch != nullptr) {
-            taken = TakeHostOptions(config, *hostLaunch, matchRules.noCheats, hostMaps.has_value());
+            taken = TakeHostOptions(config, *hostLaunch, matchRules, hostMaps.has_value());
           } else if (!scfa::server::SameMap(lobbyMap, matchFacts.scenario)) {
             taken.push_back(STakenOption{"ScenarioFile", gameOptions["ScenarioFile"]});
             gameOptions.SetString("ScenarioFile", lobbyMap.c_str());
@@ -2193,7 +2420,15 @@ namespace
           } catch (const std::exception& error) {
             why = std::string("it doesn't launch: ") + error.what();
           }
-          if (!why.empty()) {
+          if (lobbyOnly && why.empty()) {
+            // The game server puts itself among the observers, as this one did.
+            LuaPlus::LuaObject nobody;
+            nobody.AssignNewTable(state, 0, 0u);
+            config.SetObject("Observers", nobody);
+            heldLaunch =
+              "MatchSeed = " + std::to_string(seed) + "\nMatchConfig = " + moho::LuaSourceText(config) + "\n";
+          }
+          if (lobbyOnly || !why.empty()) {
             config.SetObject("PlayerOptions", keptPlayers);
             config.SetObject("Observers", keptObservers);
             PutBackOptions(config, taken);
@@ -2248,12 +2483,101 @@ namespace
           return {};
         };
         std::string spotsNotice; // what the host was last told about its map's start spots
-        while (!launched && Clock::now() < lobbyEnd && gStopSignal == 0) {
+        const auto toEveryone = [&](const scfa::remote::net::ERoomSignal kind, const std::string& text) {
+          for (const std::int32_t uid : signaller.InLobbyUids()) {
+            tellPlayer(uid, kind, text);
+          }
+        };
+        const auto secondsNow = [] {
+          return static_cast<double>(ControlNowUs()) / 1.0e6;
+        };
+        const auto handoffFacts = [&handoff] {
+          std::string uids;
+          for (const auto& [uid, place] : handoff.Players()) {
+            uids += (uids.empty() ? "" : ",") + std::to_string(uid);
+          }
+          return "\"launch\":" + std::to_string(handoff.Number()) + ",\"players\":[" + uids + "]";
+        };
+        // Issue #854: the launch that `seatGame` just found good, played by `players`, waits for a game server.
+        const auto holdLaunch = [&](const std::set<std::int32_t>& players, const char* const by) -> std::string {
+          if (handoff.State() != EHandoff::Open) {
+            return "the game waits for its game server already";
+          }
+          if (!WriteWholeFile(launchPath, heldLaunch)) {
+            Say("Lobby: %s can't be written", launchPath.c_str());
+            return "the server couldn't write the launch down";
+          }
+          (void)handoff.Hold({players.begin(), players.end()}, signaller.InLobbyUids(), secondsNow());
+          countdownEnd.reset(); // when the launch is called off, a new countdown starts from its beginning
+          Say("Lobby: launched with %d players; waiting for a game server", static_cast<int>(players.size()));
+          controlEvent("handoff_wanted", handoffFacts() + ",\"by\":\"" + by + "\"");
+          toEveryone(ERoomSignal::LaunchHeld, "The game starts as soon as its game server is ready.");
+          return {};
+        };
+        const auto dropLaunch = [&](const std::string& why) {
+          handoff.Drop();
+          Say("Lobby: the launch is off: %s", why.c_str());
+          controlEvent(
+            "handoff_off",
+            "\"launch\":" + std::to_string(handoff.Number()) + ",\"reason\":" + scfa::server::JsonString(why)
+          );
+          toEveryone(ERoomSignal::LaunchRefused, why);
+          countdownRests = true;
+          // Time to launch again, also when the lobby's own ran out meanwhile.
+          lobbyEnd = std::max(lobbyEnd, Clock::now() + std::chrono::seconds(120));
+        };
+        // A start that isn't the host's launch, with everyone in the lobby who plays in the match.
+        const auto launchAsItIs = [&](const char* const by) {
+          std::set<std::int32_t> players;
+          for (const std::int32_t uid : signaller.InLobbyUids()) {
+            if (std::ranges::find(matchFacts.humans, uid) != matchFacts.humans.end()) {
+              players.insert(uid);
+            }
+          }
+          std::string refusal = players.empty() ? "no player is in the lobby" : seatGame(nullptr, players);
+          if (refusal.empty()) {
+            refusal = holdLaunch(players, by);
+          }
+          if (!refusal.empty()) {
+            Say("Lobby: no start: %s", refusal.c_str());
+            toEveryone(ERoomSignal::LaunchRefused, refusal);
+            countdownRests = true;
+          }
+        };
+        bool startedAtTheEnd = !lobbyOnly; // the lobby's time ran out, which starts the game too
+        while (!launched && gStopSignal == 0 &&
+               (Clock::now() < lobbyEnd || handoff.State() != EHandoff::Open || !startedAtTheEnd)) {
+          if (Clock::now() >= lobbyEnd && !std::exchange(startedAtTheEnd, true) && handoff.State() == EHandoff::Open) {
+            if (static_cast<int>(signaller.InLobby()) >= matchRules.minPlayers.value_or(1)) {
+              launchAsItIs("time");
+            }
+          }
           for (const scfa::server::CServerNet::SMatchLobbyMessage& message : net->TakeLobbyMessages()) {
             ++toServer;
             std::span<const std::uint8_t> bytes;
+            if (scfa::remote::net::IsSetupChange(message.message)) {
+              // Only who can change something: an observer's word would keep a launch from ever going through.
+              if (
+                message.from != signaller.Host() &&
+                std::ranges::find(matchFacts.humans, message.from) == matchFacts.humans.end()
+              ) {
+                continue;
+              }
+              countdownRests = false;
+              // With every place given the players are sent off below: the game server has them already.
+              if (handoff.State() == EHandoff::Waiting && !handoff.Complete()) {
+                dropLaunch(std::string(scfa::server::CLobbyHandoff::kSetupChanged));
+              }
+              continue;
+            }
             if (std::string picked; scfa::remote::net::IsMapPick(message.message, picked)) {
               if (launched || message.from != signaller.Host() || scfa::server::SameMap(picked, lobbyMap)) {
+                continue;
+              }
+              if (handoff.State() != EHandoff::Open) {
+                tellPlayer(
+                  message.from, ERoomSignal::MapRefused, "the game was launched and waits for its game server"
+                );
                 continue;
               }
               scfa::server::SLaunchFacts wanted;
@@ -2261,7 +2585,7 @@ namespace
               readMap(wanted);
               if (const std::string why = scfa::server::CheckMap(wanted, matchFacts); !why.empty()) {
                 Say("Lobby: the map %s, which the host picked, can't be played: %s", picked.c_str(), why.c_str());
-                signal(message.from, scfa::remote::net::ERoomSignal::MapRefused, why);
+                tellPlayer(message.from, scfa::remote::net::ERoomSignal::MapRefused, why);
               } else {
                 changeMap(wanted);
               }
@@ -2272,6 +2596,10 @@ namespace
             }
             if (message.from != signaller.Host() || launched) {
               Say("Lobby: a launch from uid %d, who isn't the host, ignored", static_cast<int>(message.from));
+              continue;
+            }
+            if (handoff.State() != EHandoff::Open) {
+              tellPlayer(message.from, ERoomSignal::LaunchHeld, "The game starts as soon as its game server is ready.");
               continue;
             }
             LuaPlus::LuaObject requested;
@@ -2302,6 +2630,12 @@ namespace
               if (refusal.empty()) {
                 changeMap(asked); // a map picked at random at the launch
               }
+              if (refusal.empty() && lobbyOnly) {
+                refusal = holdLaunch(players, "host");
+                if (refusal.empty()) {
+                  continue;
+                }
+              }
             }
             if (!refusal.empty()) {
               Say("Lobby: launch refused: %s", refusal.c_str());
@@ -2309,14 +2643,14 @@ namespace
               // reaches them before the server has checked anything (lobby.lua's `Launch` handler), and all of them
               // should see why the game didn't start.
               for (const std::int32_t uid : signaller.InLobbyUids()) {
-                signal(uid, scfa::remote::net::ERoomSignal::LaunchRefused, refusal);
+                tellPlayer(uid, scfa::remote::net::ERoomSignal::LaunchRefused, refusal);
               }
               continue;
             }
             Say("Lobby: the host launched; starting the match");
             controlEvent("launched", "\"by\":\"host\"");
             for (const std::int32_t uid : signaller.InLobbyUids()) {
-              signal(uid, scfa::remote::net::ERoomSignal::Launching, {});
+              tellPlayer(uid, scfa::remote::net::ERoomSignal::Launching, {});
             }
             launched = true;
           }
@@ -2324,8 +2658,13 @@ namespace
           // message; each client starts from the server's LaunchInfo whatever its lobby is doing.
           if (!launched && gForceStartRequests != forceStartsBefore) {
             Say("Lobby: the operator forces the start; %s", startsOn());
-            controlEvent("launched", "\"by\":\"operator\"");
-            launched = true;
+            forceStartsBefore = gForceStartRequests;
+            if (lobbyOnly) {
+              launchAsItIs("operator");
+            } else {
+              controlEvent("launched", "\"by\":\"operator\"");
+              launched = true;
+            }
           }
           for (const std::int32_t uid : net->TakeLobbyJoined()) {
             signaller.OnJoined(uid, out);
@@ -2361,6 +2700,7 @@ namespace
           }
           if (const std::size_t in = signaller.InLobby(); in != lastIn) {
             lastIn = in;
+            countdownRests = false;
             Say("Lobby: %d of %d participants in", static_cast<int>(in), static_cast<int>(roster.Remotes().size()));
           }
           // The host hears it when not everybody in the lobby can play on the map it picked.
@@ -2370,11 +2710,34 @@ namespace
           ) {
             spotsNotice = std::move(notice);
             if (!spotsNotice.empty() && !launched) {
-              signal(signaller.Host(), scfa::remote::net::ERoomSignal::Notice, spotsNotice);
+              tellPlayer(signaller.Host(), scfa::remote::net::ERoomSignal::Notice, spotsNotice);
             }
           }
           if (signaller.HostLeft() && !std::exchange(hostLeftSaid, true)) {
             Say("Lobby: the host left and nobody is left to take over; the lobby can't go on");
+          }
+          if (handoff.Complete()) {
+            for (const auto& [uid, place] : handoff.Players()) {
+              scfa::remote::net::SRoomSignal message;
+              message.kind = scfa::remote::net::ERoomSignal::Handoff;
+              message.uid = uid;
+              message.name = place->token;
+              message.text = place->address;
+              net->QueueLobbyFromServer(uid, scfa::remote::net::EncodeRoomSignal(message));
+            }
+            for (const std::int32_t uid : signaller.InLobbyUids()) {
+              if (!handoff.Players().contains(uid)) {
+                tellPlayer(uid, ERoomSignal::Notice, "The game starts without you: you had no slot in it");
+              }
+            }
+            handoff.Sent(secondsNow());
+            Say("Lobby: the game server is ready; the players go there");
+          }
+          if (const std::string why = handoff.OffBecause(signaller.InLobbyUids(), secondsNow()); !why.empty()) {
+            dropLaunch(why);
+          }
+          if (handoff.Done(signaller.InLobbyUids(), secondsNow())) {
+            break;
           }
           if (net->EveryoneGone()) {
             // Nobody is left to play: the lobby ends here, with no game of the AI alone after it.
@@ -2403,17 +2766,45 @@ namespace
                   std::snprintf(text, sizeof(text), "%.1f", left);
                   countdown += ",\"countdown_seconds\":" + std::string(text);
                 }
+                if (lobbyOnly) {
+                  countdown += std::string(",\"handoff\":{\"state\":\"") +
+                    (handoff.State() == EHandoff::Waiting  ? "waiting"
+                       : handoff.State() == EHandoff::Sent ? "sent"
+                                                           : "none") +
+                    "\"," + handoffFacts() + "}";
+                }
                 control->Reply(
                   request.id,
                   "\"phase\":\"lobby\",\"host\":" + std::to_string(signaller.Host()) + countdown + "," + controlSeats()
                 );
+              } else if (lobbyOnly && request.op == "handoff") {
+                if (
+                  const std::string why = handoff.Give(request.count, request.uid, {request.address, request.token});
+                  why.empty()
+                ) {
+                  control->Reply(request.id, std::string("\"complete\":") + (handoff.Complete() ? "true" : "false"));
+                } else {
+                  control->Refuse(request.id, why);
+                }
+              } else if (lobbyOnly && request.op == "handoff_failed") {
+                if (const std::string why = handoff.NotWaiting(request.count); !why.empty()) {
+                  control->Refuse(request.id, why);
+                } else {
+                  dropLaunch(request.reason.empty() ? "no game server can be had" : request.reason);
+                  control->Reply(request.id, {});
+                }
+              } else if (
+                handoff.State() != EHandoff::Open && (request.op == "set_options" || request.op == "set_player")
+              ) {
+                control->Refuse(request.id, "the game was launched and waits for its game server");
               } else if (request.op == "set_options") {
                 // Plan WP17.2: an organised lobby's options from the organiser: the launch, the pins, and the players'
                 // screens.
                 const std::vector<std::pair<std::string, std::string>> pairs = OptionPairs(request.options);
                 const auto fixed = std::find_if(pairs.begin(), pairs.end(), [&matchRules](const auto& pair) {
                   return pair.first == "ScenarioFile" || pair.first == "GameSpeed" || pair.first == "TeamLock" ||
-                    (matchRules.noCheats && pair.first == "CheatsEnabled");
+                    (matchRules.noCheats && pair.first == "CheatsEnabled") ||
+                    (matchRules.observerDelaySeconds && pair.first == scfa::server::kSpectatorDelayOption);
                 });
                 if (netConfig.lobbyControl == scfa::server::ERoomControl::Player) {
                   control->Refuse(request.id, "a player-hosted lobby's options are its host's");
@@ -2589,11 +2980,12 @@ namespace
           // Plan WP17.2: who readied up or stood down in the lobby (kept for WP17.12's countdown).
           for (const auto& [uid, ready] : net->TakeReadyChanges()) {
             readyOf[uid] = ready;
+            countdownRests = false;
             controlEvent("ready", "\"uid\":" + std::to_string(uid) + ",\"ready\":" + (ready ? "true" : "false"));
           }
           // Plan WP17.12: every player of the match in the lobby and ready starts the countdown; anyone leaving or
           // standing down before it ends stops it; at its end the match starts as the operator's force start does.
-          if (startWhenReadySeconds > 0.0 && !launched) {
+          if (startWhenReadySeconds > 0.0 && !launched && handoff.State() == EHandoff::Open && !countdownRests) {
             const std::vector<std::int32_t> inLobby = signaller.InLobbyUids();
             std::string waitingFor;
             for (const moho::SLaunchClient& client : roster.Remotes()) {
@@ -2630,13 +3022,26 @@ namespace
             }
             if (countdownEnd && Clock::now() >= *countdownEnd) {
               Say("Lobby: the countdown ended; %s", startsOn());
-              controlEvent("launched", "\"by\":\"ready\"");
-              launched = true;
+              countdownEnd.reset();
+              if (lobbyOnly) {
+                launchAsItIs("ready");
+              } else {
+                controlEvent("launched", "\"by\":\"ready\"");
+                launched = true;
+              }
             }
           }
           std::this_thread::sleep_for(std::chrono::milliseconds(20));
         }
         net->CloseLobby();
+        if (lobbyOnly && gStopSignal == 0) {
+          const bool handedOver = handoff.State() == EHandoff::Sent;
+          end.stoppedBy = handedOver ? "handed over" : everyoneLeftLobby ? "every player left" : "no launch in time";
+          Say("Lobby: %s; this server is done", end.stoppedBy.c_str());
+          controlEvent("ended", "\"reason\":" + scfa::server::JsonString(end.stoppedBy));
+          WriteResult(resultPath, end);
+          return kExitEnded;
+        }
         // The lobby's time ran out short of players: no game (an operator's force start still starts it).
         if (
           const int in = static_cast<int>(signaller.InLobby());
@@ -2725,6 +3130,9 @@ namespace
     };
 
     Say("Loading the map");
+    if (hostWindow) {
+      hostWindow->GameLaunched();
+    }
     // Added in our engine implementation (issue #779): a sim-speed probe gives up its sim before this game's loads.
     if (moho::gStopBackgroundSim != nullptr) {
       moho::gStopBackgroundSim();
@@ -2739,7 +3147,7 @@ namespace
     }
     // `WLD_DoLoading`: the game version (and with it the engine patches) is fixed before the replay
     // names it and before the driver creates the sim.
-    moho::SCFA_BeginSession(false, moho::SCFA_SessionScenarioText(*sessionInfo));
+    moho::SCFA_BeginSession(*sessionInfo);
     // Plan WP15.1: a match for one FAF release is played on that release's game data, or not at all. The players' data
     // is the content check's (WP2.6).
     if (matchRules.gameVersion && *matchRules.gameVersion != moho::SCFA_GetSessionGameVersion()) {
@@ -2751,7 +3159,7 @@ namespace
     }
     // Plan WPR.32: each player's Lua `Sync` is routed by a table validated per FAF version (remote/SyncRouting.h); on
     // another version a new key would reach observers only, and the players' UI would miss it without a sign.
-    // `--sync-policy <file>`: a policy file (tools/sync-routing/policy_gen.py) instead of the compiled table; it is for
+    // `--sync-policy <file>`: a policy file (scfa_replays sync-rules) instead of the compiled table; it is for
     // the one FAF version it names.
     if (
       fa::vector<fa::string> policyArgs; moho::CFG_GetArgOption("--sync-policy", 1, &policyArgs) && !policyArgs.empty()
@@ -2843,7 +3251,16 @@ namespace
       // FogOfWar is "none".
       const LuaPlus::LuaObject fogOption = config["GameOptions"]["FogOfWar"];
       const bool fogOfWar = !(fogOption.IsString() && std::strcmp(fogOption.GetString(), "none") == 0);
+      // The host of a lobby turns cheats on; whether players' Lua may run here is the operator's to say, as for mods.
+      const scfa::remote::ESeatCheats cheats = !sessionInfo->mLaunchInfo->mCheatsEnabled
+        ? scfa::remote::ESeatCheats::Off
+        : moho::CFG_GetArgOption("--allow-sim-mods", 0, nullptr) ? scfa::remote::ESeatCheats::WithLua
+                                                                 : scfa::remote::ESeatCheats::Units;
+      net->Intake().SetCheats(cheats);
       for (const moho::SLaunchClient& client : roster.Remotes()) {
+        if (const auto seat = pauseSeats.find(client.commandSource); seat != pauseSeats.end()) {
+          seat->second->SetCheats(cheats);
+        }
         std::int32_t playerArmy = -1;
         for (std::size_t army = 0; army < armies.size(); ++army) {
           if (armies[army].mUnitSources.Contains(client.commandSource)) {
@@ -2978,7 +3395,16 @@ namespace
       return kExitBadInput;
     }
     // Plan WP13.1, WP15.3: with observers or a live replay, the replay goes through a tee into a log they're both
-    // served from, header included, each byte `ObserverDelaySeconds` late.
+    // served from, header included, each byte the spectators' delay late.
+    const double spectatorDelay =
+      scfa::server::SpectatorDelaySeconds(config["GameOptions"], matchRules.observerDelaySeconds);
+    if (net) {
+      const double wait = reconnectGiven
+        ? netConfig.reconnectSeconds
+        : scfa::server::RejoinWaitSeconds(config["GameOptions"], matchRules.reconnectSeconds);
+      net->SetReconnectSeconds(wait);
+      Say("A player may be away for %.0f s in all", wait);
+    }
     std::string observeText;
     std::string liveText;
     const bool observeGiven = ReadOption("--observe", observeText);
@@ -2997,17 +3423,16 @@ namespace
         Say("Can't host: %s", end.error.c_str());
         return kExitBadInput;
       } else {
-        liveReplay = std::make_unique<scfa::server::CLiveReplaySender>(
-          replayLog, &ControlNowUs, matchRules.observerDelaySeconds.value_or(0.0), *to
-        );
-        liveReplay->Start();
-        Say(
-          "Live replay to %s:%d%s, %.0f s behind the game",
-          to->host.c_str(),
-          static_cast<int>(to->port),
-          to->path.c_str(),
-          matchRules.observerDelaySeconds.value_or(0.0)
-        );
+        liveReplay = std::make_unique<scfa::server::CLiveReplaySender>(replayLog, &ControlNowUs, spectatorDelay, *to);
+        if (liveReplay->Start()) {
+          Say(
+            "Live replay to %s:%d%s, %.0f s behind the game",
+            to->host.c_str(),
+            static_cast<int>(to->port),
+            to->path.c_str(),
+            spectatorDelay
+          );
+        }
       }
     }
     if (observeGiven) {
@@ -3025,9 +3450,7 @@ namespace
       ) {
         end.error = read.error();
       } else {
-        observers = std::make_unique<scfa::server::CObserverListener>(
-          replayLog, &ControlNowUs, matchRules.observerDelaySeconds.value_or(0.0)
-        );
+        observers = std::make_unique<scfa::server::CObserverListener>(replayLog, &ControlNowUs, spectatorDelay);
         if (control) {
           observers->HoldUnknownTokens(); // plan WP17.9: the organiser approves on the web
         }
@@ -3044,7 +3467,7 @@ namespace
             "Observers on %s: %d tokens, %.0f s behind the game; %d referees, no delay",
             observeAt.Text().c_str(),
             static_cast<int>(tokens.size()),
-            matchRules.observerDelaySeconds.value_or(0.0),
+            spectatorDelay,
             static_cast<int>(referees.size())
           );
         }
@@ -3302,8 +3725,6 @@ namespace
     double lastSample = 0.0;
     double lastStatus = 0.0;
     double lastBeatAt = 0.0;
-    // Beats go on while the game is paused, and no game time with them.
-    int pausedBeats = 0;
     std::int32_t pausedBy = -1;
     scfa::server::CArmyBoard armyBoard; // plan WP17.15: each army's state for `armies`
     const auto boardPlayers = [&end]() {
@@ -3385,8 +3806,8 @@ namespace
                 std::snprintf(
                   text,
                   sizeof(text),
-                  "ping %u ms, %llu KB unconfirmed; datagrams to them %llu sent, %llu acked, %llu lost; %llu from them",
-                  static_cast<unsigned>(seat.pingMs),
+                  "ping %s, %llu KB unconfirmed; datagrams to them %llu sent, %llu acked, %llu lost; %llu from them",
+                  (seat.pingMs ? std::to_string(*seat.pingMs) + " ms" : std::string("not measured")).c_str(),
                   static_cast<unsigned long long>(seat.backlogBytes / 1024u),
                   static_cast<unsigned long long>(seat.datagramsSent),
                   static_cast<unsigned long long>(seat.datagramsAcked),
@@ -3499,7 +3920,7 @@ namespace
         Say(
           "Status: game time %s, real time %s, speed %+d (requested %+d%s), %.1f beats/s, a beat takes %.0f ms, memory "
           "%ld MB, %.0f KB/s to players%s, %lu warnings in the log",
-          GameClockText(end.lastBeat - pausedBeats).c_str(),
+          GameClockText(end.lastTick).c_str(),
           ClockText(elapsed).c_str(),
           speed,
           asked,
@@ -3538,7 +3959,9 @@ namespace
         break;
       }
       if (simDriver->DiagDriverState() == moho::EDriverState::Failed) {
-        end.error = "the sim driver failed";
+        std::string why;
+        (void)moho::SIM_DriverFailure(simDriver, &why);
+        end.error = "the sim driver failed: " + why;
         break;
       }
       if (gStopSignal != 0) {
@@ -3659,8 +4082,9 @@ namespace
             control->Reply(
               request.id,
               "\"phase\":\"game\",\"started\":" + std::string(started ? "true" : "false") +
-                ",\"beat\":" + std::to_string(end.lastBeat) +
-                ",\"paused\":" + std::string(pausedBy != -1 ? "true" : "false") + waiting + "," + controlSeats()
+                ",\"beat\":" + std::to_string(end.lastBeat) + ",\"tick\":" + std::to_string(end.lastTick) +
+                ",\"paused\":" + std::string(pausedBy != -1 ? "true" : "false") + ",\"observer_delay_seconds\":" +
+                std::to_string(static_cast<int>(spectatorDelay)) + waiting + "," + controlSeats()
             );
           } else if (request.op == "save") {
             // Issue #577: the game as it is a few beats from now, into --out.
@@ -3675,7 +4099,10 @@ namespace
               control->Reply(request.id, "\"beat\":" + std::to_string(beat));
             }
           } else if (request.op == "armies") {
-            control->Reply(request.id, armyBoard.Json(end.lastBeat, boardPlayers()));
+            control->Reply(
+              request.id,
+              "\"tick\":" + std::to_string(end.lastTick) + "," + armyBoard.Json(end.lastBeat, boardPlayers())
+            );
           } else if (request.op == "pause" || request.op == "resume") {
             const bool pause = request.op == "pause";
             if (!started) {
@@ -3689,7 +4116,7 @@ namespace
               control->Reply(request.id, {});
             }
           } else if (request.op == "verifier") {
-            // Plan WP13.3: a shadow verifier's verdict (tools/server-shadow): `name`, `count` the beat, `results` ok,
+            // Plan WP13.3: a verifier's verdict (`scfa_replays server-watch`): `name`, `count` the beat, `results` ok,
             // mismatch or stopped, `reason` the detail. A mismatch is the admin's alert: a console line and an event.
             const std::string& verdict = request.results;
             if (verdict != "ok" && verdict != "mismatch" && verdict != "stopped") {
@@ -3799,7 +4226,7 @@ namespace
               const std::size_t comma = std::min(request.results.find(',', start), request.results.size());
               const std::string pair = request.results.substr(start, comma - start);
               const std::size_t equals = pair.find('=');
-              const int army = equals == std::string::npos ? 0 : std::atoi(pair.substr(0, equals).c_str());
+              const int army = equals == std::string::npos ? 0 : platform::ReadInt(pair.substr(0, equals).c_str());
               const std::string outcome = equals == std::string::npos ? std::string() : pair.substr(equals + 1);
               if (
                 army < 1 || static_cast<std::size_t>(army) > end.players.size() ||
@@ -4011,11 +4438,7 @@ namespace
         watchSpeed(elapsed);
         if (!stalled && elapsed - lastBeatAt >= kStallSeconds) {
           stalled = true;
-          Say(
-            "WARNING: no beat for %.0f s, at game time %s",
-            kStallSeconds,
-            GameClockText(end.lastBeat - pausedBeats).c_str()
-          );
+          Say("WARNING: no beat for %.0f s, at game time %s", kStallSeconds, GameClockText(end.lastTick).c_str());
         }
       }
 
@@ -4051,6 +4474,7 @@ namespace
         }
         ++end.beats;
         end.lastBeat = packet->mCurBeat;
+        end.lastTick = packet->mCurTick;
         lastBeatAt = SecondsSince(playStart);
         armyBoard.ReadPacket(*packet);
         // Plan WP16.1: as headless writes them (ReplayRunner), line for line.
@@ -4082,19 +4506,18 @@ namespace
         if (net) {
           net->NoteBeat(end.lastBeat);
         }
-        pausedBeats += packet->mPausedBy != -1 ? 1 : 0;
         if (packet->mPausedBy != pausedBy) {
           const auto& sources = sessionInfo->mLaunchInfo->mCommandSources.mSrcs;
           if (packet->mPausedBy == -1) {
-            Say("Game resumed, at game time %s", GameClockText(end.lastBeat - pausedBeats).c_str());
+            Say("Game resumed, at game time %s", GameClockText(end.lastTick).c_str());
           } else if (static_cast<std::size_t>(packet->mPausedBy) < sources.size()) {
             Say(
               "Game paused by %s, at game time %s",
               sources[static_cast<std::size_t>(packet->mPausedBy)].mName.c_str(),
-              GameClockText(end.lastBeat - pausedBeats).c_str()
+              GameClockText(end.lastTick).c_str()
             );
           } else {
-            Say("Game paused, at game time %s", GameClockText(end.lastBeat - pausedBeats).c_str());
+            Say("Game paused, at game time %s", GameClockText(end.lastTick).c_str());
           }
           // Plan WP15.4: the pause a player's budget pays for, as the sim would have spent it (only from running to
           // paused).
@@ -4139,22 +4562,20 @@ namespace
               Say("Resuming the game the stopped server had paused");
               driver->Resume();
             }
-            Say(
-              "Recovered at game time %s: %s",
-              GameClockText(end.lastBeat - pausedBeats).c_str(),
-              recoveryFeed->Report().c_str()
-            );
+            Say("Recovered at game time %s: %s", GameClockText(end.lastTick).c_str(), recoveryFeed->Report().c_str());
           }
         }
         if (stalled) {
           stalled = false;
-          Say("Beats are coming again, at game time %s", GameClockText(end.lastBeat - pausedBeats).c_str());
+          Say("Beats are coming again, at game time %s", GameClockText(end.lastTick).c_str());
         }
         if (!started) {
           // `WLD_DoInitializing`: the first beat is applied, then this client declares itself ready.
           started = true;
           Say("Game started");
-          controlEvent("game_started", "\"beat\":" + std::to_string(end.lastBeat));
+          controlEvent(
+            "game_started", "\"beat\":" + std::to_string(end.lastBeat) + ",\"tick\":" + std::to_string(end.lastTick)
+          );
           if (moho::CClientManagerImpl* const manager = driver->GetClientManager(); manager != nullptr) {
             manager->Cleanup();
           }
@@ -4239,10 +4660,7 @@ namespace
       // Each player is told the link closes for good, after what is queued to them, so their game doesn't try to
       // connect again and report a lost link (`ESeatMessage::Closing`).
       {
-        const std::string why = end.ended ? std::string("the game is done")
-          : !end.error.empty()            ? end.error
-          : !end.stoppedBy.empty()        ? "stopped by " + end.stoppedBy
-                                          : std::string("the game stopped");
+        const std::string why = scfa::remote::ClosingWords(end.ended, end.error, end.stoppedBy);
         std::vector<std::uint8_t> closing;
         closing.push_back(static_cast<std::uint8_t>(scfa::remote::net::ESeatMessage::Closing));
         closing.insert(closing.end(), why.begin(), why.end());
@@ -4319,13 +4737,38 @@ namespace
     rules.reset();
     wldMap.reset();
     driver.reset(); // the replay closes: the observers' log is finished
+
+    WriteResult(resultPath, end);
+    controlEvent(
+      "game_ended",
+      "\"ended\":" + std::string(end.ended ? "true" : "false") + ",\"beats\":" + std::to_string(end.beats) +
+        ",\"tick\":" + std::to_string(end.lastTick) + ",\"stopped_by\":" + scfa::server::JsonString(end.stoppedBy) +
+        ",\"error\":" + scfa::server::JsonString(end.error)
+    );
+    if (end.ended) {
+      Say(
+        "Game ended: game time %s, real time %s", GameClockText(end.lastTick).c_str(), ClockText(end.seconds).c_str()
+      );
+    } else if (!end.error.empty()) {
+      Say(
+        "ERROR: the game didn't finish: %s, at game time %s, real time %s",
+        end.error.c_str(),
+        GameClockText(end.lastTick).c_str(),
+        ClockText(end.seconds).c_str()
+      );
+    } else {
+      Say(
+        "Game stopped (%s): game time %s, real time %s",
+        end.stoppedBy.c_str(),
+        GameClockText(end.lastTick).c_str(),
+        ClockText(end.seconds).c_str()
+      );
+    }
+    Say("Replay %s, result %s, %lu warnings in the log", replayPath.c_str(), resultPath.c_str(), warnings.Count());
     if (observers || liveReplay) {
-      // Observers and the live replay are behind the game: they get its last moments before the server goes, for the
-      // delay and a little more.
-      const auto waitEnd = Clock::now() +
-        std::chrono::duration_cast<Clock::duration>(
-                             std::chrono::duration<double>(matchRules.observerDelaySeconds.value_or(0.0) + 10.0)
-        );
+      // Observers and the live replay are behind the game, whose result is out by now: they get the rest of it before
+      // the server goes, at once as the game is over; one that takes it slowly, within 30 s.
+      const auto waitEnd = Clock::now() + std::chrono::seconds(30);
       while (((observers && !observers->AllSent()) || (liveReplay && !liveReplay->Done())) && Clock::now() < waitEnd &&
              gStopSignal == 0) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
@@ -4339,36 +4782,6 @@ namespace
         liveReplay->Stop();
       }
     }
-
-    WriteResult(resultPath, end);
-    controlEvent(
-      "game_ended",
-      "\"ended\":" + std::string(end.ended ? "true" : "false") + ",\"beats\":" + std::to_string(end.beats) +
-        ",\"stopped_by\":" + scfa::server::JsonString(end.stoppedBy) +
-        ",\"error\":" + scfa::server::JsonString(end.error)
-    );
-    if (end.ended) {
-      Say(
-        "Game ended: game time %s, real time %s",
-        GameClockText(end.lastBeat - pausedBeats).c_str(),
-        ClockText(end.seconds).c_str()
-      );
-    } else if (!end.error.empty()) {
-      Say(
-        "ERROR: the game didn't finish: %s, at game time %s, real time %s",
-        end.error.c_str(),
-        GameClockText(end.lastBeat - pausedBeats).c_str(),
-        ClockText(end.seconds).c_str()
-      );
-    } else {
-      Say(
-        "Game stopped (%s): game time %s, real time %s",
-        end.stoppedBy.c_str(),
-        GameClockText(end.lastBeat - pausedBeats).c_str(),
-        ClockText(end.seconds).c_str()
-      );
-    }
-    Say("Replay %s, result %s, %lu warnings in the log", replayPath.c_str(), resultPath.c_str(), warnings.Count());
     if (!end.error.empty()) {
       return kExitCrash;
     }
@@ -4380,8 +4793,10 @@ namespace
 } // namespace
 
 #if SCFA_PLATFORM_POSIX
-// The command line as the engine reads it (src/platform/posix/Win32Shim.cpp sets them before main). The Windows C
-// runtime declares and sets its own.
+/**
+ * The command line as the engine reads it (src/platform/posix/Win32Shim.cpp sets them before main). The Windows C
+ * runtime declares and sets its own.
+ */
 extern int __argc;
 extern char** __argv;
 #endif
@@ -4391,6 +4806,9 @@ int main(
   char**
 )
 {
+  (void)scfa::diag::DiagLogPath(); // made before there are other threads or a crash handler
+  (void)scfa::SetDieHandler(&EndWithReason);
+  scfa::RefusalsEndTheProgram();
 #if SCFA_PLATFORM_WINDOWS
   for (const int signalNumber : {SIGSEGV, SIGFPE, SIGILL, SIGABRT}) {
     (void)std::signal(signalNumber, &CrashSignal);
@@ -4401,7 +4819,7 @@ int main(
   // No SIGUSR1 or SIGUSR2 here: the operator pauses and starts through the control channel and the REST API.
   std::setvbuf(stdout, nullptr, _IONBF, 0); // Windows' C runtime has no line buffering
 #else
-  for (const int signalNumber : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT}) {
+  for (const int signalNumber : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT, SIGTRAP}) {
     (void)std::signal(signalNumber, &CrashSignal);
   }
   for (const int signalNumber : {SIGINT, SIGTERM}) {
@@ -4416,6 +4834,16 @@ int main(
   moho::APP_InitializeIdentity();
   moho::PLAT_Init();
   platform::UseBaselineCrtMath(); // the same C runtime math results on every processor
+
+#if SCFA_PLATFORM_POSIX // Windows: the game's job object does it (Process.h, Child)
+  // Issue #977: the game that started this server ends it with itself, also when it crashes.
+  if (std::string parent; ReadOption("--parent", parent)) {
+    if (const std::error_code refused = platform::posix::ExitWithParent(std::atoi(parent.c_str()))) {
+      std::println("The system can't end this server with the game that started it: {}", refused.message());
+      return kExitBadInput;
+    }
+  }
+#endif
 
   std::string matchPath;
   std::string outDir;
@@ -4449,9 +4877,11 @@ int main(
   // `SetProcessAffinityMask` (2-23 on the Linux test server); headless locks the same way (`--cpus`).
   {
     std::string cpuList;
-    if (ReadOption("--cpus", cpuList) && !moho::AssignProcessCpus(cpuList.c_str())) {
-      std::println("--cpus {}: not CPUs this process may run on", cpuList);
-      return kExitBadInput;
+    if (ReadOption("--cpus", cpuList)) {
+      if (const auto assigned = moho::AssignProcessCpus(cpuList.c_str()); !assigned) {
+        std::println("--cpus {}: {}", cpuList, assigned.error());
+        return kExitBadInput;
+      }
     }
     moho::LockAssignedProcessCpus();
     if (moho::ProcessCpusAreLocked()) {

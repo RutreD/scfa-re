@@ -10,6 +10,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "lua/LuaBytes.h"
 #include "scfa/core/streams/Stream.h"
 #include "moho/entity/REntityBlueprint.h"
 #include "moho/sim/CSimArmyEconomyInfo.h"
@@ -24,7 +25,9 @@ namespace scfa::headless
 {
   namespace
   {
-    /** 64-bit FNV-1a over the fields added, in order. */
+    /**
+     * 64-bit FNV-1a over the fields added, in order.
+     */
     class CStateDigest
     {
     public:
@@ -79,99 +82,11 @@ namespace scfa::headless
       digest.Add(transform.pos_.z);
     }
 
-    // `LuaObject::ToByteStream`'s tags.
-    constexpr std::uint8_t kTagNumber = 0;
-    constexpr std::uint8_t kTagString = 1;
-    constexpr std::uint8_t kTagNil = 2;
-    constexpr std::uint8_t kTagBool = 3;
-    constexpr std::uint8_t kTagTableBegin = 4;
-    constexpr std::uint8_t kTagTableEnd = 5;
-
-    /** As deep as `LuaObject::ToByteStream` writes tables (kScrMaxEncodeDepth), and one more. */
-    constexpr unsigned kMaxTableDepth = 1025;
-
-    [[nodiscard]] bool IsHexDigit(
-      const char c
-    ) noexcept
-    {
-      return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
-    }
-
-    [[nodiscard]] bool IsAlphaNumeric(
-      const char c
-    ) noexcept
-    {
-      return IsHexDigit(c) || (c >= 'G' && c <= 'Z') || (c >= 'g' && c <= 'z') || c == '_';
-    }
+    using namespace scfa::lua_bytes;
 
     /**
-     * The length of an address `%p` printed at `at` (`0x` and hex digits from glibc, 8 or 16 hex digits from the
-     * Windows CRT), ending where a word ends; 0 when there is none.
+     * One `ToByteStream` value at a time, as DigestSyncValue counts it.
      */
-    [[nodiscard]] std::size_t AddressLength(
-      const std::string_view text,
-      const std::size_t at
-    ) noexcept
-    {
-      std::size_t end = at;
-      const bool prefixed = text.size() - at > 2 && text[at] == '0' && (text[at + 1] == 'x' || text[at + 1] == 'X');
-      if (prefixed) {
-        end += 2;
-      }
-      const std::size_t digitsFrom = end;
-      while (end < text.size() && IsHexDigit(text[end])) {
-        ++end;
-      }
-      const std::size_t digits = end - digitsFrom;
-      if (digits == 0 || (!prefixed && digits < 8) || (end < text.size() && IsAlphaNumeric(text[end]))) {
-        return 0;
-      }
-      return end - at;
-    }
-
-    /**
-     * `text` with every address Lua's `tostring` printed (LuaObjectAuxLib.inl: `table: %p`, `function: %p`,
-     * `cfunction: %p`, `thread: %p`, `pointer: %p`, `userdata: <type> at %p = ...`) made `*`.
-     */
-    [[nodiscard]] std::string WithoutAddresses(
-      const std::string_view text
-    )
-    {
-      constexpr std::string_view kBefore[] = {"table: ", "function: ", "thread: ", "pointer: "};
-      constexpr std::string_view kUserdata = "userdata: ";
-      constexpr std::string_view kUserdataAt = " at ";
-      const bool userdata = text.substr(0, kUserdata.size()) == kUserdata;
-
-      std::string out;
-      out.reserve(text.size());
-      std::size_t i = 0;
-      while (i < text.size()) {
-        std::size_t before = 0;
-        for (const std::string_view prefix : kBefore) {
-          if (text.substr(i, prefix.size()) == prefix) {
-            before = prefix.size();
-            break;
-          }
-        }
-        if (before == 0 && userdata && text.substr(i, kUserdataAt.size()) == kUserdataAt) {
-          before = kUserdataAt.size();
-        }
-        if (before != 0) {
-          const std::size_t address = AddressLength(text, i + before);
-          if (address != 0) {
-            out.append(text.substr(i, before));
-            out.push_back('*');
-            i += before + address;
-            continue;
-          }
-        }
-        out.push_back(text[i]);
-        ++i;
-      }
-      return out;
-    }
-
-    /** One `ToByteStream` value at a time, as DigestSyncValue counts it. */
     class CSyncValueWalk
     {
     public:
@@ -181,7 +96,9 @@ namespace scfa::headless
         : mBytes(bytes)
       {}
 
-      /** The digest of the value at the current position, which moves past it; false if it isn't one. */
+      /**
+       * The digest of the value at the current position, which moves past it; false if it isn't one.
+       */
       [[nodiscard]] bool Value(
         std::uint64_t& out,
         const unsigned depth

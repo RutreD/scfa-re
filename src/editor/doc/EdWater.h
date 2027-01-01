@@ -45,10 +45,14 @@ namespace scfa::editor
     float deep = 0.0f;
     float abyss = 0.0f;
     WaterNumbers shader{};
-    /** The cubemap, the colour ramp and the four normal maps. */
+    /**
+     * The cubemap, the colour ramp and the four normal maps.
+     */
     std::string textures[6];
 
-    /** The values the editor changes (the textures aren't edited). */
+    /**
+     * The values the editor changes (the textures aren't edited).
+     */
     bool operator==(
       const WaterState& other
     ) const

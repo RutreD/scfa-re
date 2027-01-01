@@ -27,6 +27,7 @@ namespace scfa::gal
   bool gCopyWrittenOnly = true;
   int gUploadIdleMB = 32;
   bool gVulkanScaledPresent = true;
+  int gVulkanFences = -1;
   bool gVulkanPreciseBarriers = true;
 } // namespace scfa::gal
 
@@ -50,7 +51,9 @@ namespace scfa::gal::backend
       return requested;
     }
 
-    /** The engine frames that made the lock, as module+offset, for `ln` in a debugger. */
+    /**
+     * The engine frames that made the lock, as module+offset, for `ln` in a debugger.
+     */
     void LogCallers()
     {
       void* frames[10]{};
@@ -97,7 +100,9 @@ namespace scfa::gal::backend
       scfa::Warnf("  called from%s", line);
     }
 
-    /** Logs (up to kMaxReports times a run) and breaks when asked to. */
+    /**
+     * Logs (up to kMaxReports times a run) and breaks when asked to.
+     */
     template <class... Args>
     void Report(
       const char* const format,

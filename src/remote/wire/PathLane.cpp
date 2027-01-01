@@ -11,7 +11,9 @@ namespace scfa::remote::wire
 {
   namespace
   {
-    // Quarter units of a 81 km map are under 2^14; anything far past that is a bad lane.
+    /**
+     * Quarter units of a 81 km map are under 2^14; anything far past that is a bad lane.
+     */
     constexpr std::int64_t kMostQuarter = std::int64_t{1} << 20;
 
     [[nodiscard]] std::uint64_t Zigzag(

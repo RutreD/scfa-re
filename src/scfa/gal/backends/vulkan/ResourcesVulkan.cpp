@@ -232,6 +232,10 @@ namespace scfa::gal
   RenderTargetVulkan::~RenderTargetVulkan()
   {
     for (Buffer& buffer : mBuffers) {
+      for (const VkImageView level : buffer.levelViews) {
+        vulkan::TrackedImage none; // the image goes with the view of all its levels
+        RetireImage(none, level);
+      }
       RetireImage(buffer.image, buffer.view);
       buffer.view = VK_NULL_HANDLE;
     }

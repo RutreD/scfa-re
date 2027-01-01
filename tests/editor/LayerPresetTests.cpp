@@ -11,7 +11,9 @@ namespace
 {
   using scfa::editor::LayerSettings;
 
-  // As FAFME's ExportStratum writes it (JsonUtility, pretty, the textures as Unity object references).
+  /**
+   * As FAFME's ExportStratum writes it (JsonUtility, pretty, the textures as Unity object references).
+   */
   const char* const kScmsl = R"({
     "Albedo": {
         "instanceID": 29514

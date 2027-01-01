@@ -5,6 +5,10 @@
 // more of a container than it has.
 #include "Rules.h"
 
+#include <regex>
+#include <set>
+#include <string>
+
 namespace
 {
   using namespace rules;
@@ -71,6 +75,17 @@ namespace
      "sh",
      {"awk", R"(sub(/\r$/,)"},
      "in WSL, on a checkout of Git for Windows, the key of LLVM would end with a carriage return and be refused"},
+    {"tools/linux/toolchain.sh",
+     "",
+     "sh",
+     {"chown", "-R", "root:root", "/usr/lib/llvm-$llvm.new"},
+     "a run that ends in the middle would leave a compiler which the user's programs can change, and the next takes "
+     "it"},
+    {"tools/linux/toolchain.sh",
+     "",
+     "sh",
+     {"mv", "/usr/lib/llvm-$llvm.new", "/usr/lib/llvm-$llvm"},
+     "a compiler that is not whole, or not root's, would have the name that the next run takes as it is"},
 
     // ---- Who uses a build folder ----
     {kPrograms,
@@ -140,5 +155,105 @@ namespace
   )
   {
     ExpectEveryWordCounts(kNeeds);
+  }
+
+  /**
+   * The first call of apt before the key ring of a former run is gone.
+   */
+  Breaches FormerKeysInUse(
+    const Texts& texts
+  )
+  {
+    const std::string file = "tools/linux/toolchain.sh";
+    const std::string& text = texts.at(file);
+    const std::size_t apt = text.find("$sudo apt-get");
+    if (text.find("$sudo rm -f \"$ring\"") < apt) {
+      return {};
+    }
+    return {
+      {file,
+       LineAt(text, std::min(apt, text.size())),
+       "apt is called before the key ring of a former run is gone",
+       "the ring can hold more keys than LLVM's, and apt installs what they have signed",
+       "Delete it before the first `apt-get`"}
+    };
+  }
+
+  TEST(
+    LinuxRules,
+    AptBelievesNoKeyOfAFormerRun
+  )
+  {
+    ExpectKept(FormerKeysInUse);
+  }
+
+  TEST(
+    LinuxRules,
+    AptBelievesNoKeyOfAFormerRun_FindsEach
+  )
+  {
+    ExpectFound(
+      FormerKeysInUse,
+      Planted(Checkout(), "tools/linux/toolchain.sh", "$sudo rm -f \"$ring\"\n", ""),
+      "tools/linux/toolchain.sh",
+      "before the key ring"
+    );
+  }
+
+  // ---- What starts the workflow ----
+
+  constexpr const char* kWorkflow = ".github/workflows/linux-client.yml";
+
+  /**
+   * Folders of tools/ whose files the Linux build reads, and whose change starts no Linux workflow.
+   */
+  Breaches ToolsThatStartNoBuild(
+    const Texts& texts
+  )
+  {
+    static const std::regex named(R"rx(\$\{PROJECT_SOURCE_DIR\}/(tools/[A-Za-z0-9_-]+)[/")])rx");
+    const auto workflow = texts.find(kWorkflow);
+    const std::string starts = workflow == texts.end() ? std::string() : workflow->second;
+    Breaches breaches;
+    std::set<std::string> told;
+    for (const auto& [file, text] : texts) {
+      if (!file.starts_with("cmake/Scfa") || !file.ends_with(".cmake")) {
+        continue;
+      }
+      for (std::sregex_iterator at(text.begin(), text.end(), named), end; at != end; ++at) {
+        const std::string folder = (*at)[1];
+        if (!starts.contains("- \"" + folder + "/") && told.insert(folder).second) {
+          breaches.push_back(
+            {kWorkflow,
+             1,
+             "a change in " + folder + " starts no build",
+             file + " builds with it, so a pull request that breaks it passes, and the nightly release finds out",
+             "Add \"" + folder + "/**\" to `paths`"}
+          );
+        }
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    LinuxRules,
+    EachToolOfTheBuildStartsTheWorkflow
+  )
+  {
+    ExpectKept(ToolsThatStartNoBuild);
+  }
+
+  TEST(
+    LinuxRules,
+    EachToolOfTheBuildStartsTheWorkflow_FindsEach
+  )
+  {
+    ExpectFound(
+      ToolsThatStartNoBuild,
+      Planted(Checkout(), kWorkflow, "      - \"tools/server-probe/**\"\n", ""),
+      kWorkflow,
+      "tools/server-probe starts no build"
+    );
   }
 } // namespace

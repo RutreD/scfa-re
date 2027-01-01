@@ -20,7 +20,6 @@
 
 struct lua_State;
 struct IDirectSoundBuffer;
-struct _GUID;
 
 namespace scfa::gal
 {
@@ -233,7 +232,9 @@ namespace moho
    */
   [[nodiscard]] LuaPlus::LuaState* USER_GetLuaState();
 
-  /** What the front end's Lua gets from `GetFrontEndData(key)`, also when it starts again after a session. */
+  /**
+   * What the front end's Lua gets from `GetFrontEndData(key)`, also when it starts again after a session.
+   */
   void USER_SetFrontEndData(scfa::StrArg key, const char* value);
 
   [[nodiscard]] std::int32_t OPTIONS_GetInt(scfa::StrArg key);
@@ -269,7 +270,9 @@ namespace moho
    * Publishes primary-adapter option states for the startup options UI.
    */
   void SetupPrimaryAdapterSettings();
-  /** Added in our engine implementation (issue #566): the Display and Graphics card options' states. */
+  /**
+   * Added in our engine implementation (issue #566): the Display and Graphics card options' states.
+   */
   void SetupDisplayAndCardSettings();
 
   /**
@@ -321,7 +324,9 @@ namespace moho
      */
     void SetVolume(float volume);
 
-    /** The stored volume, in DirectSound attenuation units. */
+    /**
+     * The stored volume, in DirectSound attenuation units.
+     */
     [[nodiscard]] float GetVolume() const noexcept
     {
       return mVolume;
@@ -340,7 +345,7 @@ namespace moho
 
     IDirectSound* mDirectSound;
     [[maybe_unused]] IDirectSoundBuffer* mPrimaryBuffer; // only Windows has DirectSound
-    float mVolume; // hundredths of a dB, DSBVOLUME_MIN..0
+    float mVolume;                                       // hundredths of a dB, DSBVOLUME_MIN..0
   };
 
   /**
@@ -369,7 +374,9 @@ namespace moho
    */
   [[nodiscard]] float MOV_GetVolume();
 
-  // Address-backed startup window defaults from FA globals.
+  /**
+   * Address-backed startup window defaults from FA globals.
+   */
   extern std::int32_t wnd_MinCmdLineWidth;
   extern std::int32_t wnd_MinCmdLineHeight;
   extern std::int32_t wnd_MinDragWidth;
@@ -377,7 +384,9 @@ namespace moho
   extern std::int32_t wnd_DefaultCreateWidth;
   extern std::int32_t wnd_DefaultCreateHeight;
 
-  // Address-backed startup flags from FA globals.
+  /**
+   * Address-backed startup flags from FA globals.
+   */
   extern std::int32_t graphics_Fidelity;
   extern std::int32_t graphics_FidelitySupported;
   extern std::int32_t shadow_Fidelity;
@@ -456,10 +465,18 @@ namespace moho
    */
   [[nodiscard]] std::filesystem::path CFG_GetArgPath(scfa::StrArg option);
 
-  /** Added in our engine implementation (issue #833): a path from the engine's text, UTF-8 as on Linux. */
+  /**
+   * Added in our engine implementation (issue #833): a path from the engine's text, UTF-8 as on Linux.
+   */
   [[nodiscard]] std::filesystem::path DISK_PathFromText(scfa::StrArg text);
-  /** Added in our engine implementation (issue #833): a path as the engine's text, UTF-8. */
+  /**
+   * Added in our engine implementation (issue #833): a path as the engine's text, UTF-8.
+   */
   [[nodiscard]] std::string DISK_PathText(const std::filesystem::path& path);
+  /**
+   * Added in our engine implementation (issue #1462): the same with / between the folders on every system.
+   */
+  [[nodiscard]] std::string DISK_GenericPathText(const std::filesystem::path& path);
 
   /**
    * Added in our engine implementation (issue #633): true when the process's command line (`__argv`) holds `option`,
@@ -852,7 +869,8 @@ namespace moho
 
   /**
    * Returns user documents path suffix:
-   * `<Documents>\\My Games\\<Company>\\<Product>\\`.
+   * `<Documents>\\My Games\\<Company>\\<Product>\\`. FAF's init files and the original's SupComDataPath.lua mount the
+   * player's maps and mods from there.
    */
   [[nodiscard]] fa::string USER_GetAppDocDir();
 
@@ -861,6 +879,11 @@ namespace moho
    * `<Documents>\\My Games\\<Company>\\<Product>`.
    */
   void USER_EnsureDocumentDirectories();
+
+  /**
+   * Creates the one folder `path`. One that is there already is fine; another failure is warned about.
+   */
+  void USER_CreateFolder(const std::wstring& path);
 
   /**
    * Returns `<USER_GetAppDocDir()> + "savegames\\"`.
@@ -894,14 +917,33 @@ namespace moho
   [[nodiscard]] fa::string USER_GetScreenshotDir();
 
   /**
-   * ESpecialFileType, std::string &, std::string &, std::map<std::string,std::vector<std::string>> & Resolves
-   * special-file directory/extension lanes and groups matching profile-scoped filenames by profile name.
+   * Added in our engine implementation: a file of a special folder, as the folder's listing gives it.
+   */
+  struct SSpecialFile
+  {
+    fa::string name;               // with its extension
+    std::uint64_t written = 0u;    // a FILETIME: 100 ns since 1601, UTC
+    std::uint32_t size = 0u;       // the lower 32 bits of its bytes
+    std::uint32_t attributes = 0u; // FILE_ATTRIBUTE_*
+  };
+
+  /**
+   * The folder and extension of a type of special files, and the files in it by the profile they belong to.
    */
   void USER_GetSpecialFiles(
     ESpecialFileType specialFileType,
     std::string& outDirectory,
     std::string& outExtension,
-    fa::map<fa::string, fa::vector<fa::string>>& outFilesByProfile
+    fa::map<fa::string, fa::vector<SSpecialFile>>& outFilesByProfile
+  );
+
+  /**
+   * The files with `extension` in the folders of `directory`, which ends with a separator, by the folder's name.
+   */
+  void USER_ListSpecialFiles(
+    const std::string& directory,
+    const std::string& extension,
+    fa::map<fa::string, fa::vector<SSpecialFile>>& outFilesByProfile
   );
 
   /**
@@ -920,6 +962,13 @@ namespace moho
    * the persisted prefs file with the newly written snapshot.
    */
   void USER_SavePreferences();
+
+  /**
+   * Disables further preference saves in this process (for example after a
+   * replacement process has been spawned on restart) so a slow shutdown cannot
+   * overwrite newer preferences written by the new process.
+   */
+  void USER_SuppressPreferenceSaves(bool suppress) noexcept;
 
   /**
    * Returns `/maps/<map>/<map>_scenario.lua` for plain map tokens, or the
@@ -955,7 +1004,9 @@ namespace moho
    */
   bool DISK_MountDirectoryNow(const std::filesystem::path& directory, const char* mountpoint);
 
-  /** DISK_MountDirectoryNow for several folders (folder, mount point) with one rebuild of the file system. */
+  /**
+   * DISK_MountDirectoryNow for several folders (folder, mount point) with one rebuild of the file system.
+   */
   bool DISK_MountDirectoriesNow(const std::vector<std::pair<std::filesystem::path, std::string>>& folders);
 
   /**

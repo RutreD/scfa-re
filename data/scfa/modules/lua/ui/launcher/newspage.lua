@@ -9,6 +9,7 @@ local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
@@ -466,7 +467,7 @@ function Build(launcher, page)
         local number = query.page
         local id, why = FafLibrary_News(query)
         if not id then
-            self.failure = tostring(why)
+            self.failure = EngineSays(why)
             return
         end
         self.jobs[feed.tab] = { id = id, done = function(data)
@@ -529,7 +530,7 @@ function Build(launcher, page)
             elseif job.failed then
                 job.failed()
             else
-                self.failure = (state and state.message ~= '' and state.message) or T("FAF's website didn't answer.")
+                self.failure = (state and state.message ~= '' and EngineSays(state.message)) or T("FAF's website didn't answer.")
             end
         end
         for job in self.thumbJobs do

@@ -232,8 +232,10 @@ namespace moho
    */
   void register_CTaskEventTypeInfo();
 #if SCFA_ARCH_64BIT
-  /// Added in our engine implementation (sim_PoseSleep): told when a thread starts waiting on an event (set by
-  /// the animation code).
+  /**
+   * Added in our engine implementation (sim_PoseSleep): told when a thread starts waiting on an event (set by
+   * the animation code).
+   */
   extern void (*gTaskEventWaitAdded)(CTaskEvent* event);
 #endif
 } // namespace moho

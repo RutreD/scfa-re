@@ -24,8 +24,10 @@
 #include <string>
 
 #include "scfa/gal/Device.hpp"
+#include "scfa/gal/DxgiAdapterInfo.h"
 #include "scfa/gal/Error.hpp"
 #include "scfa/gal/HalfFloat.h"
+#include "scfa/gal/Head.hpp"
 #include "scfa/gal/StateCache.h"
 #include "scfa/gal/StringUtils.h"
 #include "scfa/gal/backends/common/BackendErrors.h"
@@ -33,6 +35,7 @@
 #include "scfa/gal/backends/common/PipelineMemo.h"
 #include "scfa/gal/backends/common/RuntimeInfo.h"
 #include "scfa/gal/backends/d3d11/D3D11VertexLayouts.h"
+#include "scfa/gal/backends/dxgi/DxgiSwapChain.h"
 #include "legacy/containers/String.h"
 #include "moho/render/SParticleBuffer.h"
 
@@ -40,7 +43,9 @@ namespace backend = scfa::gal::backend;
 
 namespace
 {
-  /** Sets an environment variable for one test and restores it afterwards. */
+  /**
+   * Sets an environment variable for one test and restores it afterwards.
+   */
   class ScopedEnvironment
   {
   public:
@@ -98,6 +103,7 @@ TEST(
   ErrorsCarryFileLineAndTheHresultText
 )
 {
+  EXPECT_THROW(backend::ThrowHresult("DeviceD3D12.cpp", 42, E_OUTOFMEMORY), scfa::gal::OutOfMemory);
   const Thrown hresult = Catch([] {
     backend::ThrowHresult("DeviceD3D12.cpp", 42, E_OUTOFMEMORY);
   });
@@ -295,6 +301,19 @@ TEST(
 }
 
 TEST(
+  GalRuntimeInfo,
+  TheProcessorDrawsOnWarp
+)
+{
+  using scfa::gal::IsSoftwareAdapter;
+  EXPECT_TRUE(IsSoftwareAdapter(0x1414U, 0x008CU, DXGI_ADAPTER_FLAG_SOFTWARE));
+  EXPECT_TRUE(IsSoftwareAdapter(0x1414U, 0x008CU, 0U)) << "the adapter of a display without a driver";
+  EXPECT_TRUE(IsSoftwareAdapter(0x10DEU, 0x1234U, DXGI_ADAPTER_FLAG_SOFTWARE));
+  EXPECT_FALSE(IsSoftwareAdapter(0x1002U, 0x744CU, 0U));
+  EXPECT_FALSE(IsSoftwareAdapter(0x1414U, 0x0001U, 0U)) << "Microsoft's other adapters";
+}
+
+TEST(
   GalHalfFloat,
   ExactValuesAndSpecialCases
 )
@@ -431,4 +450,30 @@ TEST(
     EXPECT_GE(from + reach, record + ParticleVertices::kRecord) << vertex;
     EXPECT_LE(from + reach, ParticleVertices::VertexCount(kParticles) * ParticleVertices::kStride) << vertex;
   }
+}
+
+TEST(
+  GalHead,
+  AFittedHeadNeverAsksForTheDisplay
+)
+{
+  // Full screen at a resolution of the picture's own (issue #879): the chain has its window's size, the device fits the
+  // picture into it, and the display keeps its mode. A chain that isn't full screen may tear without vsync.
+  const HWND window = ::CreateWindowExW(
+    WS_EX_NOACTIVATE, L"STATIC", L"", WS_POPUP, 0, 0, 640, 360, nullptr, nullptr, ::GetModuleHandleW(nullptr), nullptr
+  );
+  ASSERT_NE(window, nullptr);
+  scfa::gal::Head head(window, window, true, 2560U, 1440U, 120U);
+  EXPECT_TRUE(scfa::gal::dxgi::DescribeHeadChain(head, 3U, true).fullscreen);
+  EXPECT_FALSE(scfa::gal::dxgi::HasOwnImage(head, 640U, 360U)) << "the head draws into the chain's images";
+  head.mFitted = true;
+  const scfa::gal::Head copy(head); // as SC_PrimaryAdapter and SC_VerticalSync hand it to the device
+  const scfa::gal::dxgi::SwapChainDesc chain = scfa::gal::dxgi::DescribeHeadChain(copy, 3U, true);
+  EXPECT_FALSE(chain.fullscreen);
+  EXPECT_EQ(chain.width, 640U);
+  EXPECT_EQ(chain.height, 360U);
+  EXPECT_TRUE(scfa::gal::dxgi::HasOwnImage(copy, chain.width, chain.height));
+  EXPECT_FALSE(scfa::gal::dxgi::HasOwnImage(copy, 2560U, 1440U)) << "the window's size: nothing to fit";
+  EXPECT_FALSE(scfa::gal::dxgi::HasTheImageItAsksFor(copy, chain, nullptr, true)) << "a Reset that failed";
+  (void)::DestroyWindow(window);
 }

@@ -78,8 +78,10 @@ void moho::register_EReconFlagsTypeInfoStartup()
   (void)Acquire();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_EReconFlagsTypeInfoStartup_dc2936,
   moho::register_EReconFlagsTypeInfoStartup

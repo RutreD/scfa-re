@@ -10,6 +10,7 @@ add_executable(scfa_container_tests EXCLUDE_FROM_ALL
   ScfaContainerTests.cpp
   ScfaFastVectorTests.cpp
   ScfaStringTests.cpp
+  SortedVectorMapTests.cpp
   LegacyAlgorithmTests.cpp
   LegacyDequeTests.cpp
   LegacyHashMapTests.cpp

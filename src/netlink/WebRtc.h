@@ -18,6 +18,7 @@
 // Added in our engine implementation.
 
 #include "netlink/Signal.h"
+#include "netlink/ThreadPlacer.h"
 
 #include <atomic>
 #include <cstddef>
@@ -39,37 +40,60 @@ namespace scfa::netlink
     std::string bindAddress;
   };
 
-  // True for a signal of this channel, false for a CandidatesMessage.
+  /**
+   * True for a signal of this channel, false for a CandidatesMessage.
+   */
   bool IsWebRtcSignal(const std::string& json);
+
+  /**
+   * Ends libdatachannel's threads and waits for them, for a while; nothing when no channel was started. Called before a
+   * program ends, after its channels are closed: they would run on while exit() takes the process apart.
+   */
+  void EndWebRtcLibrary();
 
   class WebRtcChannel
   {
   public:
+    /**
+     * `placeThisThread` is the engine's placer (netlink/ThreadPlacer.h), called once on each libdatachannel
+     * thread at its first callback here. Empty: nothing is placed.
+     */
     WebRtcChannel(
       WebRtcOptions options,
       std::function<void(const std::uint8_t*, std::size_t)> onData,
-      std::function<void(const std::string&)> onLog
+      std::function<void(const std::string&)> onLog,
+      ThreadPlacer placeThisThread = {}
     );
     ~WebRtcChannel();
     WebRtcChannel(const WebRtcChannel&) = delete;
     WebRtcChannel& operator=(const WebRtcChannel&) = delete;
 
-    // The offerer creates the channel and its offer; the answerer waits.
+    /**
+     * The offerer creates the channel and its offer; the answerer waits.
+     */
     void Start();
-    // A signal from the peer (IsWebRtcSignal).
+    /**
+     * A signal from the peer (IsWebRtcSignal).
+     */
     void OnSignal(const std::string& json);
-    // Signals for the peer since the last call.
+    /**
+     * Signals for the peer since the last call.
+     */
     std::vector<std::string> TakeSignals();
     bool IsOpen() const
     {
       return mOpen.load();
     }
-    // Whether it gave up (closed or failed); Link then stays on ICE.
+    /**
+     * Whether it gave up (closed or failed); Link then stays on ICE.
+     */
     bool HasFailed() const
     {
       return mFailed.load();
     }
-    // One game datagram; false when the channel is not open.
+    /**
+     * One game datagram; false when the channel is not open.
+     */
     bool Send(const void* data, std::size_t size);
     void Close();
 

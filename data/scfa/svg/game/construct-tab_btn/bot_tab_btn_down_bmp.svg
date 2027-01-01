@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="500 1018 92 67" preserveAspectRatio="none">
+<defs>
+<linearGradient id="gloss" x2="0" y2="1">
+<stop offset="0" stop-color="#fff" stop-opacity="0.22"/>
+<stop offset="1" stop-color="#fff" stop-opacity="0"/>
+</linearGradient>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 1)">
+<g data-group="tab" fill="#000000" stroke="none">
+<path d="M517 1031L581 1031L581 1031L581 1071L581 1071L528 1071L517 1060L517 1031L517 1031Z" stroke-width="1.2" fill="url(#btnFace)" stroke="$dim"/>
+<path d="M530 1033H579V1046H519V1042Z" fill="url(#gloss)" stroke="none" opacity="0.7"/>
+<g transform="translate(531 1033) scale(0.75)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<g transform="translate(0 -.650)">
+<path fill-rule="evenodd" d="M20.500 7.500H27.500L30.500 11V16L27.500 19.800L24 22.500L20.500 19.800L17.500 16V11ZM20 12.800V15.200H28V12.800Z" fill="#8ba2ac" stroke="none"/>
+<path fill-rule="evenodd" d="M3 13.500L9 9.500H15.500V14.500L17 17.500L12.500 31L10 33.500H7.500L5.200 22.500L3 19ZM8.300 14V17.600H13V14Z" fill="#8ba2ac" stroke="none"/>
+<g transform="translate(48 0) scale(-1 1)">
+<path fill-rule="evenodd" d="M3 13.500L9 9.500H15.500V14.500L17 17.500L12.500 31L10 33.500H7.500L5.200 22.500L3 19ZM8.300 14V17.600H13V14Z" fill="#8ba2ac" stroke="none"/>
+</g>
+<path fill-rule="evenodd" d="M19 20L24 24.800L29 20L34.600 34.500L29.500 35.200L24 32.600L18.500 35.200L13.400 34.500ZM19 27.800V29.800H29V27.800Z" fill="#8ba2ac" stroke="none"/>
+<path d="M18 37.400L24 34.800L30 37.400L27 40.600L24 41.800L21 40.600Z" fill="#8ba2ac" stroke="none"/>
+</g>
+</g>
+<g transform="translate(0 -.650)">
+<path fill-rule="evenodd" d="M20.500 7.500H27.500L30.500 11V16L27.500 19.800L24 22.500L20.500 19.800L17.500 16V11ZM20 12.800V15.200H28V12.800Z" fill="#8ba2ac" stroke="none"/>
+<path fill-rule="evenodd" d="M3 13.500L9 9.500H15.500V14.500L17 17.500L12.500 31L10 33.500H7.500L5.200 22.500L3 19ZM8.300 14V17.600H13V14Z" fill="#8ba2ac" stroke="none"/>
+<g transform="translate(48 0) scale(-1 1)">
+<path fill-rule="evenodd" d="M3 13.500L9 9.500H15.500V14.500L17 17.500L12.500 31L10 33.500H7.500L5.200 22.500L3 19ZM8.300 14V17.600H13V14Z" fill="#8ba2ac" stroke="none"/>
+</g>
+<path fill-rule="evenodd" d="M19 20L24 24.800L29 20L34.600 34.500L29.500 35.200L24 32.600L18.500 35.200L13.400 34.500ZM19 27.800V29.800H29V27.800Z" fill="#8ba2ac" stroke="none"/>
+<path d="M18 37.400L24 34.800L30 37.400L27 40.600L24 41.800L21 40.600Z" fill="#8ba2ac" stroke="none"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

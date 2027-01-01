@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "scfa/core/containers/String.h"
+#include "platform/NumberText.h"
 
 /**
  * Initializes one breakpoint with enabled-state lane set true, copies the
@@ -84,7 +85,7 @@ void moho::ScrBreakpoint::FromString(
 
   if (tokenCount == 3U) {
     enabled = (token0.view() == "enabled");
-    line = std::atoi(token1.c_str());
+    line = platform::ReadInt(token1.c_str());
     name.assign(token2, 0U, fa::string::npos);
   }
 }

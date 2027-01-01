@@ -15,17 +15,23 @@ namespace scfa::editor
   class EdPerf
   {
   public:
-    /** The editor's one timer (View > Performance timing, `/perf`). */
+    /**
+     * The editor's one timer (View > Performance timing, `/perf`).
+     */
     static EdPerf& Get();
 
     [[nodiscard]] bool On() const noexcept
     {
       return mOn;
     }
-    /** On or off; either way the counts start again. */
+    /**
+     * On or off; either way the counts start again.
+     */
     void SetOn(bool on);
 
-    /** A section's time this frame (milliseconds), added to its sum. */
+    /**
+     * A section's time this frame (milliseconds), added to its sum.
+     */
     void Add(const std::string& section, double ms);
     /**
      * Ends a frame of `frameSeconds`; once `period` seconds of frames were counted, true with the report (the sections
@@ -33,7 +39,9 @@ namespace scfa::editor
      */
     bool EndFrame(double frameSeconds, std::string& report, double period = 5.0);
 
-    /** Times its own life into a section while the timer is on. */
+    /**
+     * Times its own life into a section while the timer is on.
+     */
     class Scope
     {
     public:

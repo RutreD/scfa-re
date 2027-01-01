@@ -12,7 +12,9 @@
  */
 namespace platform::background
 {
-  /** In the order of the app's own (android/app's KeepRunning.Need), which gets the number. */
+  /**
+   * In the order of the app's own (android/app's KeepRunning.Need), which gets the number.
+   */
   enum class Need : int
   {
     Nothing, ///< the game is held, and Android may end it
@@ -23,11 +25,21 @@ namespace platform::background
   };
 
 #if SCFA_PLATFORM_ANDROID // see above
-  /** What the player would leave behind now. Called each frame, on the main thread; only a change does anything. */
+  /**
+   * What the player would leave behind now. Called each frame, on the main thread; only a change does anything.
+   */
   void Set(Need need);
-  /** Whether the player is in the app, on the main thread. */
+  /**
+   * Whether the player is in the app, on the main thread.
+   */
   [[nodiscard]] bool PlayerIsHere() noexcept;
-  /** Once: whether they came back from Reset graphics in the app icon's menu, on the main thread. */
+  /**
+   * Called on the main thread when the player has left the app, before the system holds that thread.
+   */
+  extern void (*gPlayerLeft)();
+  /**
+   * Once: whether they came back from Reset graphics in the app icon's menu, on the main thread.
+   */
   [[nodiscard]] bool TakeGraphicsReset();
 #endif
 } // namespace platform::background

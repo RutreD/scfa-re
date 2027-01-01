@@ -58,7 +58,6 @@ type grant struct {
 	challenge, nonce   string
 	scope              string
 	expires            time.Time
-	used               bool
 }
 
 // New makes a provider with a fresh 2048-bit key.

@@ -10,7 +10,9 @@
 
 namespace
 {
-  // A window whose client area starts at (300, 120) on the screen: a windowed game not in the corner.
+  /**
+   * A window whose client area starts at (300, 120) on the screen: a windowed game not in the corner.
+   */
   constexpr int kClientLeft = 300;
   constexpr int kClientTop = 120;
 

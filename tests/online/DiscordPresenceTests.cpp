@@ -36,7 +36,9 @@ namespace
     return parsed ? *parsed : JsonNode{};
   }
 
-  /** A local address no other test run uses. */
+  /**
+   * A local address no other test run uses.
+   */
   std::string TestAddress()
   {
     static std::atomic<int> counter{0};
@@ -56,7 +58,9 @@ namespace
     JsonNode json;
   };
 
-  /** The Discord app's side: takes the client's connection, reads its frames, answers. */
+  /**
+   * The Discord app's side: takes the client's connection, reads its frames, answers.
+   */
   class FakeDiscord
   {
   public:
@@ -133,7 +137,9 @@ namespace
       }
     }
 
-    /** The next frame whose cmd is `cmd`, skipping others. */
+    /**
+     * The next frame whose cmd is `cmd`, skipping others.
+     */
     std::optional<Frame> ReadCommand(
       const std::string& cmd,
       const std::chrono::milliseconds wait = 5s
@@ -162,7 +168,9 @@ namespace
       ASSERT_TRUE(stream_->Write(frame.data(), frame.size()).has_value());
     }
 
-    /** Bytes as they are, e.g. a frame header that lies about its length. */
+    /**
+     * Bytes as they are, e.g. a frame header that lies about its length.
+     */
     void SendRaw(
       const std::string& bytes
     )
@@ -178,7 +186,9 @@ namespace
       );
     }
 
-    /** Reads the handshake and answers READY. */
+    /**
+     * Reads the handshake and answers READY.
+     */
     void Greet(
       const std::string& applicationId
     )

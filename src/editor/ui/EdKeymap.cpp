@@ -36,7 +36,9 @@ namespace scfa::editor
       return out;
     }
 
-    /** The key of a canonical chord, after its modifiers. */
+    /**
+     * The key of a canonical chord, after its modifiers.
+     */
     [[nodiscard]] std::string_view KeyOf(
       std::string_view chord
     )

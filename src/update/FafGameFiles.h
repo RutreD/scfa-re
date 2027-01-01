@@ -21,13 +21,19 @@
 
 namespace scfa::update
 {
-  /** `text` in lowercase (ASCII). */
+  /**
+   * `text` in lowercase (ASCII).
+   */
   [[nodiscard]] std::string Lower(std::string text);
 
-  /** A file's MD5 as 32 lowercase hex digits; empty when it can't be read. */
+  /**
+   * A file's MD5 as 32 lowercase hex digits; empty when it can't be read.
+   */
   [[nodiscard]] std::string FileMd5(const std::filesystem::path& path);
 
-  /** A file's SHA-256 as 64 lowercase hex digits; empty when it can't be read. */
+  /**
+   * A file's SHA-256 as 64 lowercase hex digits; empty when it can't be read.
+   */
   [[nodiscard]] std::string FileSha256(const std::filesystem::path& path);
 
   /**
@@ -36,11 +42,15 @@ namespace scfa::update
    */
   void RenameNewFile(const std::filesystem::path& from, const std::filesystem::path& to, std::error_code& error);
 
-  /** A whole small download (a list, a signature): the body of a 200 answer, or why there is none. */
+  /**
+   * A whole small download (a list, a signature): the body of a 200 answer, or why there is none.
+   */
   [[nodiscard]] std::expected<std::string, std::string>
   GetSmall(const std::string& url, const std::string& headers = {});
 
-  /** One entry of FAF's file list of a featured mod. */
+  /**
+   * One entry of FAF's file list of a featured mod.
+   */
   struct ModFile
   {
     std::string group; ///< the folder in FAF's data folder: bin, gamedata
@@ -53,6 +63,12 @@ namespace scfa::update
   };
 
   /**
+   * A file's address in an answer of the API at `apiBase`, on that server entry's own content address: FAF's API names
+   * the usual one to everybody. As it is for an API that is none of FafServers().
+   */
+  [[nodiscard]] std::string FileUrlFrom(const std::string& apiBase, const std::string& url);
+
+  /**
    * The files of featured mod `mod` at `version` ("latest" or a number) from FAF's API at `apiBase`, with an access
    * token of FAF's sign-in. Only entries whose group and name are plain names (one path element each) with an MD5.
    */
@@ -63,7 +79,9 @@ namespace scfa::update
     const std::string& version
   );
 
-  /** The game version a file list makes up: its newest file's, as FAF's client counts it. */
+  /**
+   * The game version a file list makes up: its newest file's, as FAF's client counts it.
+   */
   [[nodiscard]] int ModFilesVersion(const std::vector<ModFile>& files) noexcept;
 
   [[nodiscard]] bool IsEngineFile(std::string_view name);
@@ -74,17 +92,25 @@ namespace scfa::update
    */
   void KeepLastOfEach(std::vector<ModFile>& files);
 
-  /** The request headers of `file`'s download: its permission, when it has one. */
+  /**
+   * The request headers of `file`'s download: its permission, when it has one.
+   */
   [[nodiscard]] std::string ModFileHeaders(const ModFile& file);
 
-  /** Why a checked download failed. */
+  /**
+   * Why a checked download failed.
+   */
   struct DownloadFailure
   {
     std::string message;
-    /** The HTTP status that refused it (ResumableDownload's DownloadWatch::refusal); 0 for any other failure. */
+    /**
+     * The HTTP status that refused it (ResumableDownload's DownloadWatch::refusal); 0 for any other failure.
+     */
     long refusal = 0;
 
-    /** FAF's content server refused the file's download permission: it ran out, and a fresh file list has new ones. */
+    /**
+     * FAF's content server refused the file's download permission: it ran out, and a fresh file list has new ones.
+     */
     [[nodiscard]] bool PermissionSpent() const noexcept
     {
       return refusal == 403 || refusal == 410;
@@ -105,7 +131,9 @@ namespace scfa::update
     const std::function<void(const std::string&)>& log = {}
   );
 
-  /** A Lua string as FAF's client writes paths into fa_path.lua: forward slashes, quotes and backslashes escaped. */
+  /**
+   * A Lua string as FAF's client writes paths into fa_path.lua: forward slashes, quotes and backslashes escaped.
+   */
   [[nodiscard]] std::string LuaQuote(std::string_view text);
 
   /**
@@ -114,17 +142,27 @@ namespace scfa::update
    */
   [[nodiscard]] std::expected<std::string, std::string> ReadLuaString(std::string_view text, std::string_view name);
 
-  /** What fa_path.lua says beside what an earlier one kept. */
+  /**
+   * What fa_path.lua says beside what an earlier one kept.
+   */
   struct FaPathLines
   {
-    /** The Forged Alliance folder; empty keeps the earlier file's fa_path line (it must have one). */
+    /**
+     * The Forged Alliance folder; empty keeps the earlier file's fa_path line (it must have one).
+     */
     std::string faPath;
-    /** The vault folder when the earlier file has no custom_vault_path line; empty adds none. */
+    /**
+     * The vault folder when the earlier file has no custom_vault_path line; empty adds none.
+     */
     std::string defaultVault;
-    /** The featured mod and game version (GameType, GameVersion); 0 keeps the earlier file's version lines. */
+    /**
+     * The featured mod and game version (GameType, GameVersion); 0 keeps the earlier file's version lines.
+     */
     std::string mod;
     int version = 0;
-    /** ClientVersion, with `version`. */
+    /**
+     * ClientVersion, with `version`.
+     */
     std::string clientVersion;
   };
 

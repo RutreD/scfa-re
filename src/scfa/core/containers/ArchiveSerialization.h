@@ -50,7 +50,9 @@ namespace scfa
     ExistingPointerToken = 3,
     ObjectStart = 4,
 
-    // Compatibility aliases used by existing call sites.
+    /**
+     * Compatibility aliases used by existing call sites.
+     */
     NewObject = NewObjectToken,
     NullPointer = NullPointerToken,
     ExistingPointer = ExistingPointerToken,
@@ -188,7 +190,9 @@ namespace scfa
    */
   RRef* AssignSimRef(RRef* outRef, moho::Sim* value);
 
-  /** Writes one contiguous `fastvector<UnitWeaponInfo>` payload as element count plus each reflected lane in order. */
+  /**
+   * Writes one contiguous `fastvector<UnitWeaponInfo>` payload as element count plus each reflected lane in order.
+   */
   void SaveFastVectorUnitWeaponInfo(WriteArchive* archive, void* objectPtr, int version, RRef* ownerRef);
 
   /**

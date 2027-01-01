@@ -19,17 +19,33 @@
 #include <string>
 #include <string_view>
 
+/**
+ * GUARDED(platform): a request to a web server.
+ * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/network.md#web-request
+ * - **Differs:** Windows has WinHTTP with its proxies and certificates, elsewhere it is code of this repository.
+ * - **Right:** the same request, over TLS where the program has it. The headless program and the server have none on
+ *   Linux.
+ * - **Use:** platform::http.
+ * - **Never:** a wait for an answer on the thread of the frame or of the simulation.
+ * - **Test:** ResumableDownload.AConnectionThatBreaksOffGoesOnFromWhereItStopped
+ */
 namespace platform::http
 {
-  /** One request: GET without a body, POST (or any method) with one. */
+  /**
+   * One request: GET without a body, POST (or any method) with one.
+   */
   struct Call
   {
     std::string method = "GET";
     std::string url;
-    /** Extra request headers, each ending in "\r\n" (`Authorization: Bearer ...\r\n`). */
+    /**
+     * Extra request headers, each ending in "\r\n" (`Authorization: Bearer ...\r\n`).
+     */
     std::string headers;
     std::string body;
-    /** The User-Agent; empty: the process's default (SetDefaultUserAgent). */
+    /**
+     * The User-Agent; empty: the process's default (SetDefaultUserAgent).
+     */
     std::string userAgent;
     /**
      * Stream only: how long a Read waits for the next bytes before it fails, in milliseconds. 0: no limit, for an
@@ -37,6 +53,26 @@ namespace platform::http
      * (a network that dropped away) fails and can go again instead of waiting for ever.
      */
     int idleTimeoutMs = 0;
+    /**
+     * Request only: with it the body goes out in pieces, each with its own time limit, so a large one also gets through
+     * a slow connection; once it is true the rest is given up. Null: the body goes in one piece.
+     */
+    const std::atomic<bool>* stop = nullptr;
+    /**
+     * Whether an answer that names another address is followed there. Off for a server that isn't trusted to choose
+     * one: its 301 to 308 is then the answer.
+     */
+    bool followRedirects = true;
+    /**
+     * Past any proxy of the system: for a computer on this network, which a proxy need not reach.
+     */
+    bool direct = false;
+    /**
+     * Stream only, without a body: when the stream's last answer came from the same server and was read to its end, its
+     * connection carries this request too, and stays for the next one. For many small downloads in a row, where a new
+     * connection each time takes longer than the bytes. Windows may reuse one without it, from another stream too.
+     */
+    bool keepConnection = false;
   };
 
   /**
@@ -69,14 +105,18 @@ namespace platform::http
     Stream(const Stream&) = delete;
     Stream& operator=(const Stream&) = delete;
 
-    /** Sends `call`; the HTTP status once the server answered. */
+    /**
+     * Sends `call`; the HTTP status once the server answered.
+     */
     [[nodiscard]] std::expected<long, std::string> Open(const Call& call);
     /**
      * The next part of the body (empty: the body ended). A body that ends before the length its answer said is an
      * error, not an end: the connection broke off.
      */
     [[nodiscard]] std::expected<std::string, std::string> Read();
-    /** A header of the answer Open read (`Content-Length`, `Content-Range`; any case), or empty without it. */
+    /**
+     * A header of the answer Open read (`Content-Length`, `Content-Range`; any case), or empty without it.
+     */
     [[nodiscard]] std::string Header(std::string_view name) const;
     void Close();
 
@@ -103,19 +143,27 @@ namespace platform::http
     WebSocket(const WebSocket&) = delete;
     WebSocket& operator=(const WebSocket&) = delete;
 
-    /** Connects and upgrades. `headers` as in Call; the error names the HTTP status when the server refused. */
+    /**
+     * Connects and upgrades. `headers` as in Call; the error names the HTTP status when the server refused.
+     */
     [[nodiscard]] std::expected<void, std::string> Open(
       const std::string& url,
       const std::string& headers = {},
       const std::string& userAgent = {},
       std::string* serverDate = nullptr
     );
-    /** One whole text message. */
+    /**
+     * One whole text message.
+     */
     [[nodiscard]] std::expected<void, std::string> SendText(std::string_view text);
-    /** One whole binary message. */
+    /**
+     * One whole binary message.
+     */
     [[nodiscard]] std::expected<void, std::string> SendBinary(std::string_view bytes);
-    /** Blocks until one whole message (text or binary) has come, the server closed, or the connection failed.
-     * When requested, binary distinguishes binary data from text on a complete message. */
+    /**
+     * Blocks until one whole message (text or binary) has come, the server closed, or the connection failed.
+     * When requested, binary distinguishes binary data from text on a complete message.
+     */
     [[nodiscard]] std::expected<Received, std::string> Receive(std::string& message, bool* binary = nullptr);
     /**
      * @brief Says goodbye: sends a normal close and waits for the server's, so that what was sent before arrives. The

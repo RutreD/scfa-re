@@ -28,9 +28,11 @@ namespace moho
   class IXACTWaveBank;
   struct AudioEngineImpl;
 
-  // XACT 2.5 and XACT 3 use these same packed notification data contracts. The
-  // SDK's interface pointers are opaque here; engine calls still use the XACT 2
-  // interfaces below.
+  /**
+   * XACT 2.5 and XACT 3 use these same packed notification data contracts. The
+   * SDK's interface pointers are opaque here; engine calls still use the XACT 2
+   * interfaces below.
+   */
   using AudioNotificationDesc = ::XACT_NOTIFICATION_DESCRIPTION;
   using AudioNotification = ::XACT_NOTIFICATION;
   static_assert(sizeof(AudioNotificationDesc) == 6 + 5 * sizeof(void*), "XACT notification descriptor size mismatch");
@@ -44,9 +46,11 @@ namespace moho
     "XACT notification payload offset mismatch"
   );
 
-  // XACT 2.5's runtime parameters end at pRendererID. The June 2010 SDK's
-  // XACT_RUNTIME_PARAMETERS adds two XAudio2 pointers, so it cannot replace
-  // this embedded object without changing the original x86 layout.
+  /**
+   * XACT 2.5's runtime parameters end at pRendererID. The June 2010 SDK's
+   * XACT_RUNTIME_PARAMETERS adds two XAudio2 pointers, so it cannot replace
+   * this embedded object without changing the original x86 layout.
+   */
   struct AudioRuntimeParams
   {
     DWORD lookAheadTime;
@@ -150,7 +154,9 @@ namespace moho
   class [[clang::lto_visibility_public]] IXACTWaveBank
   {
   public:
-    /** VTable slot 0. */
+    /**
+     * VTable slot 0.
+     */
     virtual void __stdcall Destroy() = 0;
   };
 
@@ -243,9 +249,11 @@ namespace moho
     virtual std::int32_t __stdcall GetGlobalVariable(std::uint16_t variableIndex, float* outValue) = 0;
   };
 
-  // The storage is `fa::vector<void*>` itself: the
-  // bank and handle vectors hold opaque loader/handle pointers that the engine
-  // destroys through their own vtables before the storage is freed.
+  /**
+   * The storage is `fa::vector<void*>` itself: the
+   * bank and handle vectors hold opaque loader/handle pointers that the engine
+   * destroys through their own vtables before the storage is freed.
+   */
   using AudioPointerVectorStorage = fa::vector<void*>;
 
   struct Audio3DVector
@@ -310,8 +318,10 @@ namespace moho
     SoundConfiguration() noexcept;
 
     scfa::time::Timer mTime;
-    /// `fa::vector<boost::shared_ptr<AudioEngine>>` members; formerly hand-written over an `AudioEngineRef`
-    /// `{engine, control block}` pair in AudioEngine.cpp.
+    /**
+     * `fa::vector<boost::shared_ptr<AudioEngine>>` members; formerly hand-written over an `AudioEngineRef`
+     * `{engine, control block}` pair in AudioEngine.cpp.
+     */
     fa::vector<std::shared_ptr<AudioEngine>> mEngines;
     scfa::MemBuffer<char> mGlobalSettingsBuffer;
     std::uint8_t mNoSound;
@@ -451,9 +461,10 @@ namespace moho
 
     /**
      * Stops all sounds in one named category when the category resolves in
-     * the XACT engine.
+     * the XACT engine. Added in our engine implementation: `immediately` cuts them off, without the fade-out their data
+     * asks for.
      */
-    void StopAllSounds(scfa::StrArg category);
+    void StopAllSounds(scfa::StrArg category, bool immediately = false);
 
     /**
      * Sets volume scalar for the named sound category.
@@ -465,6 +476,12 @@ namespace moho
      * helper `SetVolume` uses.
      */
     float GetVolume(scfa::StrArg category);
+
+    /**
+     * Added in our engine implementation: plays a category at `scale` of its volume. `GetVolume` keeps answering the
+     * volume itself, and the next `SetVolume` ends the scaling.
+     */
+    void ScaleVolume(scfa::StrArg category, float scale);
 
     /**
      * Updates listener transform for 3D cue calculations.
@@ -551,6 +568,12 @@ namespace moho
   void SND_FrameExtraDoWorkTick();
 
   /**
+   * Starts or stops a lightweight background thread that pumps XACT DoWork()
+   * while launcher music is active whenever the main thread stalls (>40 ms).
+   */
+  void SND_SetMusicKeepAlive(bool active);
+
+  /**
    * Added in our engine implementation: when Windows' default sound output changed, or the output in use is gone,
    * rebuilds every audio engine on the current default output and brings back the sounds that were playing.
    */
@@ -562,9 +585,13 @@ namespace moho
    */
   void SND_Mute(bool doMute);
 
-  /** Added in our engine implementation: why the sound is muted; it is while any reason holds. */
+  /**
+   * Added in our engine implementation: why the sound is muted; it is while any reason holds.
+   */
   constexpr std::uint32_t kSndMuteMinimized = 1u << 0;
-  /** The map editor: its window isn't the one in front. */
+  /**
+   * The map editor: its window isn't the one in front.
+   */
   constexpr std::uint32_t kSndMuteUnfocused = 1u << 1;
 
   /**

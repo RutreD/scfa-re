@@ -29,14 +29,18 @@ namespace scfa::editor
     EdParticlePreview(const EdParticlePreview&) = delete;
     EdParticlePreview& operator=(const EdParticlePreview&) = delete;
 
-    /** The emitter to show (its curves and settings from now on; textures loaded when their paths change). */
+    /**
+     * The emitter to show (its curves and settings from now on; textures loaded when their paths change).
+     */
     void SetEmitter(const EmitterBlueprint& emitter);
     /**
      * A beam or trail to show instead (EmitterBlueprint again with SetEmitter): a beam from the point rising at an
      * angle for its Lifetime, then again; a trail behind a point circling the place (15 units out, 4 s a turn).
      */
     void SetFlat(const FlatBlueprint& blueprint);
-    /** Where it emits (game units). */
+    /**
+     * Where it emits (game units).
+     */
     void SetPlace(float x, float y, float z);
     void SetPlaying(
       bool playing
@@ -44,19 +48,25 @@ namespace scfa::editor
     {
       mPlaying = playing;
     }
-    /** Starts over at the emitter's tick 0 at the next frame. */
+    /**
+     * Starts over at the emitter's tick 0 at the next frame.
+     */
     void Restart() noexcept
     {
       mRestart = true;
     }
-    /** The emitter's scale (ScaleEmitter): positions, directions, accelerations and sizes times it. */
+    /**
+     * The emitter's scale (ScaleEmitter): positions, directions, accelerations and sizes times it.
+     */
     void SetScale(
       const float scale
     ) noexcept
     {
       mScale = scale;
     }
-    /** Starts over each time the emitter's Lifetime ends. */
+    /**
+     * Starts over each time the emitter's Lifetime ends.
+     */
     void SetLoop(
       bool loop
     ) noexcept
@@ -64,10 +74,14 @@ namespace scfa::editor
       mLoop = loop;
     }
 
-    /** Emits for the clock's ticks since the last frame; call once a frame while the preview shows. */
+    /**
+     * Emits for the clock's ticks since the last frame; call once a frame while the preview shows.
+     */
     void Frame();
 
-    /** The emitter's age in ticks, and the particles emitted since it started. */
+    /**
+     * The emitter's age in ticks, and the particles emitted since it started.
+     */
     [[nodiscard]] float Age() const noexcept
     {
       return mAge;

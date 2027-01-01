@@ -76,12 +76,7 @@ SEconValue& WithdrawFromGrantedEconValue(
   const SEconValue& desired
 )
 {
-  dest.energy = std::min(desired.energy, request.mGranted.energy);
-  dest.mass = std::min(desired.mass, request.mGranted.mass);
-
-  request.mGranted.energy = std::max(0.0f, request.mGranted.energy - dest.energy);
-  request.mGranted.mass = std::max(0.0f, request.mGranted.mass - dest.mass);
-
+  dest = economy_math::Withdraw(request.mGranted, desired);
   return dest;
 }
 }
@@ -92,6 +87,7 @@ void Unit::SetExtraStorage(
 {
   DestroyUnitExtraStorage(mExtraStorage);
   mExtraStorage = newStorage;
+  UNIT_NoteOwnInput(*this);
 }
 
 /**
@@ -137,28 +133,38 @@ void Unit::HandleResourceManagement()
     if (mExtraStorage != nullptr) {
       mExtraStorage->ChangeAmt(storageAmount);
     } else {
-      SetExtraStorage(new (std::nothrow) CEconStorage(storageAmount, ArmyRef->GetEconomy()));
+      SetExtraStorage(new CEconStorage(storageAmount, ArmyRef->GetEconomy()));
     }
   }
 
-  SEconValue producedThisTick{
-    mUnitVarDat.mAttributes.productionPerSecondEnergy * productionRate,
-    mUnitVarDat.mAttributes.productionPerSecondMass * productionRate
-  };
-  producedThisTick.energy *= 0.1f;
-  producedThisTick.mass *= 0.1f;
+  const SEconValue producedThisTick = economy_math::ProducedThisTick(
+    SEconValue{mUnitVarDat.mAttributes.productionPerSecondEnergy, mUnitVarDat.mAttributes.productionPerSecondMass},
+    productionRate
+  );
+
+  // Added in our engine implementation (player handicap): the player's income bonus. Reclaimed and given resources
+  // don't get it, or two players could multiply them by handing them back and forth. The Paragon doesn't either: its
+  // script sets its output from the army's measured income, and with +100 % it would swing between two values forever.
+  // The unit itself still reports its normal production, which FAF's scripts compare with the blueprint's.
+  SEconValue banked = producedThisTick;
+  if (ArmyRef->ProductionScale != 1.0f && !(IsInCategory("EXPERIMENTAL") && IsInCategory("ECONOMIC"))) {
+    banked.energy *= ArmyRef->ProductionScale;
+    banked.mass *= ArmyRef->ProductionScale;
+  }
 
   CEconomy* const economyInfo = ArmyRef->GetEconomy();
-  economyInfo->mResources.energy += producedThisTick.energy;
-  economyInfo->mResources.mass += producedThisTick.mass;
-  economyInfo->mPendingResources.energy += producedThisTick.energy;
-  economyInfo->mPendingResources.mass += producedThisTick.mass;
+  economyInfo->mResources.energy += banked.energy;
+  economyInfo->mResources.mass += banked.mass;
+  economyInfo->mPendingResources.energy += banked.energy;
+  economyInfo->mPendingResources.mass += banked.mass;
   mUnitVarDat.mProduced.ENERGY += producedThisTick.energy;
   mUnitVarDat.mProduced.MASS += producedThisTick.mass;
   NoteBeatAccumulated(); // Added in our engine implementation, sim_UnitFlagLists
 }
 
-/** When this unit has no guard formation yet but has guarded units and a blueprint-defined guard-formation script. */
+/**
+ * When this unit has no guard formation yet but has guarded units and a blueprint-defined guard-formation script.
+ */
 void Unit::UpdateGuardFormation()
 {
 #if SCFA_ARCH_64BIT
@@ -175,7 +181,11 @@ void Unit::UpdateGuardFormation()
     return;
   }
 #endif
+  MakeGuardFormation();
+}
 
+void Unit::MakeGuardFormation()
+{
   CAiFormationDBImpl* const formationDB = SimulationRef->mFormationDB;
   const char* const guardFormationScript = GetBlueprint()->AI.GuardFormationName.c_str();
   if (guardFormationScript == nullptr || *guardFormationScript == '\0') {
@@ -203,6 +213,7 @@ void Unit::UpdateGuardFormation()
 
   IFormationInstance* const previousFormation = GuardFormation;
   GuardFormation = newFormation;
+  UNIT_NoteSeenInput(*this); // its guards' ticks read it
   delete previousFormation;
 
   newFormation->SetScale(1.0f);
@@ -292,13 +303,19 @@ Unit::Unit(
 }
 namespace
 {
-  /** Half the yaw spread a randomly-facing spawn gets, in radians (~30 degrees). */
+  /**
+   * Half the yaw spread a randomly-facing spawn gets, in radians (~30 degrees).
+   */
   constexpr float kRandomSpawnYawLimit = 0.52359879f;
 
-  /** `SSTIUnitVariableData::mCreator` when the unit was not built by anything. */
+  /**
+   * `SSTIUnitVariableData::mCreator` when the unit was not built by anything.
+   */
   constexpr moho::EntId kNoCreatorEntityId = static_cast<moho::EntId>(0xF0000000);
 
-  /** `UnitStateMask` bit set while a unit is still under construction. */
+  /**
+   * `UnitStateMask` bit set while a unit is still under construction.
+   */
   constexpr std::uint64_t kUnitStateBeingBuilt = 1ULL << 39;
 
   /**
@@ -517,6 +534,7 @@ Unit::Unit(
   AniActor->GetPoseShared()->SetWorldTransform(GetCurrentTransform());
   VarDat().mPriorSharedPose = AniActor->GetPriorPoseShared();
   VarDat().mSharedPose = AniActor->GetPoseShared();
+  DropUnreadPoses();
 
   // --- motion, navigator, steering ---------------------------------------
   // RULEUMT_None and RULEUMT_Special both leave the unit immobile; every value

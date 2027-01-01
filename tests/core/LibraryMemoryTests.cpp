@@ -23,7 +23,9 @@ namespace
 {
   constexpr std::size_t kLong = 4096; // beyond what a string keeps in itself
 
-  /** Beyond the optimizer's sight, so that a call stays a call. */
+  /**
+   * Beyond the optimizer's sight, so that a call stays a call.
+   */
   template <class T>
   void Hide(
     T& value
@@ -67,7 +69,9 @@ namespace
   // The library of C++ is a file of the system on macOS only. The sanitizers of addresses and of threads bring
   // operators of their own there.
 #if SCFA_PLATFORM_MACOS && !__has_feature(address_sanitizer) && !__has_feature(thread_sanitizer) // a system libc++
-  /** By name, as the library asks the loader: each has to lead into this program. */
+  /**
+   * By name, as the library asks the loader: each has to lead into this program.
+   */
   TEST(
     LibraryMemory,
     EachOperatorIsFoundInThisProgram

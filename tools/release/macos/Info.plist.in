@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- The macOS app's Info.plist; cmake/ScfaMacosApp.cmake fills in the @...@ values. -->
+<!-- The Info.plist of both macOS apps: scfa_client.app in the build folder (cmake/ScfaPosixClient.cmake) and the packaged
+     app (cmake/ScfaMacosApp.cmake). They fill in the @...@ values. The two keys marked below turn on macOS Game Mode; the
+     rule, its measurements and its guard:
+     https://github.com/Draiget/scfa-re/blob/master/docs/playing/DISPLAY.md#game-mode-on-macos -->
 <plist version="1.0">
 <dict>
   <key>CFBundleName</key>
@@ -8,9 +11,9 @@
   <key>CFBundleDisplayName</key>
   <string>@SCFA_APP_NAME@</string>
   <key>CFBundleIdentifier</key>
-  <string>io.github.draiget.scfa-re</string>
+  <string>@SCFA_APP_IDENTIFIER@</string>
   <key>CFBundleExecutable</key>
-  <string>ForgedAlliance</string>
+  <string>@SCFA_APP_PROGRAM@</string>
   <key>CFBundleIconFile</key>
   <string>AppIcon</string>
   <key>CFBundlePackageType</key>
@@ -21,6 +24,10 @@
   <string>@SCFA_APP_NUMBERS@</string>
   <key>LSMinimumSystemVersion</key>
   <string>@SCFA_APP_MIN_MACOS@</string>
+  <!-- GUARDED(speed): the key for Game Mode, new in macOS 26. -->
+  <key>LSSupportsGameMode</key>
+  <true/>
+  <!-- GUARDED(speed): a games category, which turns Game Mode on without the key above too. -->
   <key>LSApplicationCategoryType</key>
   <string>public.app-category.strategy-games</string>
   <key>NSHighResolutionCapable</key>

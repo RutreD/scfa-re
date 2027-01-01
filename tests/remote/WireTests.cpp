@@ -128,7 +128,9 @@ namespace
     EXPECT_TRUE(badWidth.ReadBits(33) == 0u && !badWidth.Ok());
   }
 
-  /** The bit-at-a-time writer the wire format was defined with: the byte-wise one must match it. */
+  /**
+   * The bit-at-a-time writer the wire format was defined with: the byte-wise one must match it.
+   */
   [[nodiscard]] std::vector<std::uint8_t> ReferenceWrite(
     const std::vector<std::pair<std::uint32_t, int>>& writes
   )
@@ -369,7 +371,9 @@ namespace
 
   const SFrameCodec kCodec{SPositionQuantizer::ForMap(1024.0f, 1024.0f), 1u << 12};
 
-  /** Random walk of an entity population: creations, removals, partial changes. */
+  /**
+   * Random walk of an entity population: creations, removals, partial changes.
+   */
   class CFrameGenerator
   {
   public:
@@ -759,7 +763,9 @@ namespace
     return DecodeFrame(reader, baseline, codec, out);
   }
 
-  /** What the client does with consecutive decoded frames (WPR.38). */
+  /**
+   * What the client does with consecutive decoded frames (WPR.38).
+   */
   [[nodiscard]] SViewFrame ApplyDelta(
     const SViewFrame& before,
     const SFrameDelta& delta,
@@ -2085,18 +2091,28 @@ namespace
 
   void TestSessionTables()
   {
-    // Sounds (with the RPC loop variable) and names, interned once, written as one record per
-    // batch, read back in order on the other side.
+    // Sounds (with the RPC loop variable) and names, interned once; what the client's lanes named,
+    // written as one record per batch, read back in order on the other side.
     CSessionTableWriters server;
+    CClientTables tables(server);
+    CClientTables::SHeld held;
+    const auto writeRecord = [&server, &tables, &held](BitWriter& record) {
+      BitWriter edits;
+      (void)server.WriteEdits(edits);
+      return tables.WriteRecord(held, edits, record);
+    };
     CSessionTableReaders client;
     const SSoundEntry loop{"UEL_Unit", "UEL0001_Move_Loop", "UnitMove_LodCutoff", "UEL0001_Move_Loop"};
     const SSoundEntry plain{"Explosions", "Explosion_Small", "", ""};
     EXPECT_TRUE(server.Sound(loop) == 0u && server.Sound(plain) == 1u && server.Sound(loop) == 0u);
     EXPECT_EQ(server.Name("/textures/ui/common/game/strategicicons/icon_land_rest.dds"), 0u);
-    EXPECT_TRUE(server.HasPending());
+    BitWriter unnamed;
+    EXPECT_FALSE(writeRecord(unnamed)); // nothing the client's lanes named yet
+    EXPECT_EQ(unnamed.BitCount(), 0u);
+    EXPECT_TRUE(tables.Sound(0u) == 0u && tables.Sound(1u) == 1u && tables.Sound(0u) == 0u && tables.Name(0u) == 0u);
+    EXPECT_EQ(tables.Name(COrdinalTable::kNone), COrdinalTable::kNone);
     BitWriter first;
-    server.WritePending(first);
-    EXPECT_FALSE(server.HasPending());
+    EXPECT_TRUE(writeRecord(first));
     const std::vector<std::uint8_t> firstBytes = Bytes(first);
     BitReader firstIn(firstBytes);
     EXPECT_TRUE(client.Read(firstIn));
@@ -2106,30 +2122,34 @@ namespace
       *client.Names().Find(0) == "/textures/ui/common/game/strategicicons/icon_land_rest.dds"
     );
 
-    // A second batch adds only what is new; an empty batch is four zero counts.
+    // A second batch adds only what is new, by the client's own numbers; then there is nothing to say.
     EXPECT_EQ(server.Name("/textures/ui/common/game/strategicicons/icon_land_rest.dds"), 0u);
-    EXPECT_EQ(server.Name("/a.dds"), 1u);
+    EXPECT_EQ(server.Name("/another.dds"), 1u);
+    EXPECT_EQ(server.Name("/a.dds"), 2u);
+    EXPECT_EQ(tables.Name(2u), 1u);
+    EXPECT_TRUE(tables.KnownName(2u) == 1u && tables.KnownName(1u) == COrdinalTable::kNone);
     BitWriter second;
-    server.WritePending(second);
+    EXPECT_TRUE(writeRecord(second));
     const std::vector<std::uint8_t> secondBytes = Bytes(second);
     BitReader secondIn(secondBytes);
     EXPECT_TRUE(client.Read(secondIn) && client.Names().Size() == 2u && client.Sounds().Size() == 2u);
+    EXPECT_EQ(*client.Names().Find(1u), "/a.dds");
     BitWriter empty;
-    server.WritePending(empty);
-    EXPECT_EQ(Bytes(empty).size(), 4u);
+    EXPECT_FALSE(writeRecord(empty));
+    EXPECT_EQ(empty.BitCount(), 0u);
 
     // Resource deposits: each one once, in order, across records; negative cells survive.
     const SDeposit mass{1, 10, 12, 12, 14};
     const SDeposit hydro{2, -3, 500, 1, 504};
-    EXPECT_TRUE(server.Deposit(mass) && server.Deposit(hydro) && server.DepositCount() == 2u && server.HasPending());
+    EXPECT_TRUE(server.Deposit(mass) && server.Deposit(hydro) && server.DepositCount() == 2u);
     BitWriter third;
-    server.WritePending(third);
+    EXPECT_TRUE(writeRecord(third));
     const std::vector<std::uint8_t> thirdBytes = Bytes(third);
     BitReader thirdIn(thirdBytes);
     EXPECT_TRUE(client.Read(thirdIn) && client.Deposits() == (std::vector<SDeposit>{mass, hydro}));
     EXPECT_TRUE(server.Deposit(mass) && server.DepositCount() == 3u);
     BitWriter fourth;
-    server.WritePending(fourth);
+    EXPECT_TRUE(writeRecord(fourth));
     const std::vector<std::uint8_t> fourthBytes = Bytes(fourth);
     BitReader fourthIn(fourthBytes);
     EXPECT_TRUE(client.Read(fourthIn) && client.Deposits().size() == 3u && client.Deposits()[2] == mass);
@@ -2163,7 +2183,7 @@ namespace
     wrong.heights.pop_back();
     EXPECT_FALSE(server.TerrainEdit(wrong));
     BitWriter fifth;
-    server.WritePending(fifth);
+    EXPECT_TRUE(writeRecord(fifth));
     const std::vector<std::uint8_t> fifthBytes = Bytes(fifth);
     EXPECT_TRUE(fifthBytes.size() < 60u);
     BitReader fifthIn(fifthBytes);
@@ -2252,6 +2272,8 @@ namespace
     host.ping = 41.5f;
     host.quiet = 0.25f;
     host.behind = 12.5f;
+    host.away = SRosterEntry::EAway::Returning;
+    host.awaySeconds = 45;
     SRosterEntry joiner = host;
     joiner.index = 1;
     joiner.name = "Joiner";
@@ -2259,6 +2281,8 @@ namespace
     joiner.sources = {1};
     joiner.connected = false;
     joiner.ejectedBy = {0};
+    joiner.away = SRosterEntry::EAway::None;
+    joiner.awaySeconds = 0;
     roster.entries = {host, joiner};
     BitWriter writer;
     roster.Encode(writer);
@@ -2267,16 +2291,22 @@ namespace
     const std::optional<SRoster> back = SRoster::Decode(reader);
     EXPECT_TRUE(back && *back == roster);
     // Issue #797 follow-up: the link lags follow the entries, a count byte and a float each (9 bytes for two). The
-    // message as a server from before them sent it ends there: every field but the lags, which stay 0.
-    const std::size_t entriesOnly = bytes.size() - 9u;
+    // message as a server from before them sent it ends there: every field but the lags, which stay 0. Who is away
+    // comes last, a count byte and one for each here; a server from before that ends at the lags.
+    const std::size_t withLags = bytes.size() - 3u;
+    const std::size_t entriesOnly = withLags - 9u;
     for (std::size_t length = 0; length < bytes.size(); ++length) {
       BitReader cut(std::span<const std::uint8_t>(bytes.data(), length));
       const std::optional<SRoster> part = SRoster::Decode(cut);
-      if (length == entriesOnly) {
+      if (length == entriesOnly || length == withLags) {
         SRoster older = roster;
-        older.entries[0].behind = 0.0f;
-        older.entries[1].behind = 0.0f;
-        EXPECT_TRUE(part && *part == older);
+        older.entries[0].away = SRosterEntry::EAway::None;
+        older.entries[0].awaySeconds = 0;
+        if (length == entriesOnly) {
+          older.entries[0].behind = 0.0f;
+          older.entries[1].behind = 0.0f;
+        }
+        EXPECT_TRUE(part && *part == older) << length;
       } else {
         EXPECT_FALSE(part) << length;
       }
@@ -2290,6 +2320,48 @@ namespace
     SRoster other = roster;
     other.entries[0].ping = 42.0f;
     EXPECT_TRUE(!(other == roster));
+  }
+
+  void TestAwayNotices()
+  {
+    // A player hears of another one who falls out of a server's match, once for each step; never of themselves.
+    using EAway = SRosterEntry::EAway;
+    using scfa::remote::AwayNotices;
+    using scfa::remote::SAwayNotice;
+    using EKind = SAwayNotice::EKind;
+    using Notices = std::vector<SAwayNotice>;
+    SRoster playing{};
+    playing.localIndex = 0;
+    SRosterEntry self{};
+    self.name = "Self";
+    SRosterEntry other{};
+    other.index = 1;
+    other.name = "Other";
+    playing.entries = {self, other};
+    EXPECT_EQ(AwayNotices({}, playing), Notices{}) << "the first roster of a match with everyone in it";
+
+    SRoster lost = playing;
+    lost.entries[1].away = EAway::Lost;
+    lost.entries[1].awaySeconds = 290;
+    EXPECT_EQ(AwayNotices(playing, lost), (Notices{{"Other", EKind::Lost, 290u}}));
+    EXPECT_EQ(AwayNotices({}, lost), (Notices{{"Other", EKind::Lost, 290u}})) << "one who came back meanwhile";
+    SRoster later = lost;
+    later.entries[1].awaySeconds = 280;
+    EXPECT_EQ(AwayNotices(lost, later), Notices{});
+
+    SRoster returning = lost;
+    returning.entries[1].away = EAway::Returning;
+    EXPECT_EQ(AwayNotices(lost, returning), (Notices{{"Other", EKind::Returning, 0u}}));
+    EXPECT_EQ(AwayNotices(returning, playing), (Notices{{"Other", EKind::Back, 0u}}));
+
+    SRoster gone = playing;
+    gone.entries[1].connected = false;
+    EXPECT_EQ(AwayNotices(lost, gone), (Notices{{"Other", EKind::Gone, 0u}}));
+    EXPECT_EQ(AwayNotices(playing, gone), Notices{}) << "one who left was never away";
+
+    SRoster own = playing;
+    own.entries[0].away = EAway::Returning;
+    EXPECT_EQ(AwayNotices(playing, own), Notices{});
   }
 
   void TestSeatRosterMessages()
@@ -2318,6 +2390,13 @@ namespace
     SRoster dropped = roster;
     dropped.entries[0].connected = false;
     EXPECT_FALSE(scfa::remote::SameBesidesTimes(roster, dropped));
+    SRoster away = roster;
+    away.entries[0].away = SRosterEntry::EAway::Lost;
+    away.entries[0].awaySeconds = 100;
+    EXPECT_FALSE(scfa::remote::SameBesidesTimes(roster, away)) << "the others hear of it at once";
+    SRoster later = away;
+    later.entries[0].awaySeconds = 90;
+    EXPECT_TRUE(scfa::remote::SameBesidesTimes(away, later));
 
     const std::string line = "hello";
     const std::span<const std::uint8_t> text(reinterpret_cast<const std::uint8_t*>(line.data()), line.size());
@@ -2361,15 +2440,15 @@ namespace
     const auto ib = writer.Intern(b);
     const auto ia2 = writer.Intern(a);
     const auto ic = writer.Intern(c);
-    EXPECT_TRUE(ia.isNew && ia.id == 0u);
-    EXPECT_TRUE(ib.isNew && ib.id == 1u); // the LOD cutoff is part of the key
-    EXPECT_TRUE(!ia2.isNew && ia2.id == 0u);
-    EXPECT_TRUE(ic.isNew && ic.id == 2u);
+    EXPECT_EQ(ia, 0u);
+    EXPECT_EQ(ib, 1u); // the LOD cutoff is part of the key
+    EXPECT_EQ(ia2, 0u);
+    EXPECT_EQ(ic, 2u);
     EXPECT_EQ(writer.Size(), 3u);
 
     BitWriter stream;
     for (std::uint32_t id = 0; id < writer.Size(); ++id) {
-      writer.WriteEntry(id, stream);
+      writer.WriteEntry(id, id, stream);
     }
     const std::vector<std::uint8_t> bytes = Bytes(stream);
     CSoundTableReader reader;
@@ -2383,14 +2462,14 @@ namespace
 
     // Out of order: entry 1 before entry 0, and a repeat of entry 0.
     BitWriter skipped;
-    writer.WriteEntry(1, skipped);
+    writer.WriteEntry(1, 1, skipped);
     CSoundTableReader fresh;
     const std::vector<std::uint8_t> skippedBytes = Bytes(skipped);
     BitReader skippedIn(skippedBytes);
     EXPECT_TRUE(!fresh.ReadEntry(skippedIn) && fresh.Size() == 0u);
     BitWriter twice;
-    writer.WriteEntry(0, twice);
-    writer.WriteEntry(0, twice);
+    writer.WriteEntry(0, 0, twice);
+    writer.WriteEntry(0, 0, twice);
     CSoundTableReader once;
     const std::vector<std::uint8_t> twiceBytes = Bytes(twice);
     BitReader twiceIn(twiceBytes);
@@ -2398,7 +2477,7 @@ namespace
 
     // Truncation at every byte of one entry, and an oversized name.
     BitWriter one;
-    writer.WriteEntry(0, one);
+    writer.WriteEntry(0, 0, one);
     const std::vector<std::uint8_t> oneBytes = Bytes(one);
     for (std::size_t length = 0; length < oneBytes.size(); ++length) {
       CSoundTableReader cut;
@@ -2431,8 +2510,8 @@ namespace
     CSoundTableWriter many;
     BitWriter all;
     for (std::uint32_t i = 0; i <= CSoundTableReader::kMaxEntries; ++i) {
-      const auto interned = many.Intern({"b", std::to_string(i), "", ""});
-      many.WriteEntry(interned.id, all);
+      const std::uint32_t id = many.Intern({"b", std::to_string(i), "", ""});
+      many.WriteEntry(id, id, all);
     }
     const std::vector<std::uint8_t> allBytes = Bytes(all);
     BitReader allIn(allBytes);
@@ -2503,7 +2582,9 @@ namespace
     }
   }
 
-  /** The cell-at-a-time encoder the grid delta was defined with: the word-skipping one must match it. */
+  /**
+   * The cell-at-a-time encoder the grid delta was defined with: the word-skipping one must match it.
+   */
   [[nodiscard]] std::vector<std::uint8_t> ReferenceGridDelta(
     const SGridBits& current,
     const SGridBits* baseline
@@ -2532,8 +2613,10 @@ namespace
     return Bytes(writer);
   }
 
-  // The view packets' per-view state: inserts, finds and erases against a reference map, in a
-  // table small enough for long probe runs and wrap-around, and over clears.
+  /**
+   * The view packets' per-view state: inserts, finds and erases against a reference map, in a
+   * table small enough for long probe runs and wrap-around, and over clears.
+   */
   void TestFlatMapEraseMatchesMap()
   {
     std::mt19937 rng(20261103u);
@@ -2657,7 +2740,9 @@ namespace
     }
   }
 
-  // Plan WP5.9: per-view ids for blips, foreign projectiles and foreign commands.
+  /**
+   * Plan WP5.9: per-view ids for blips, foreign projectiles and foreign commands.
+   */
   void TestViewIdMap()
   {
     using scfa::remote::CViewIdMap;
@@ -2768,7 +2853,9 @@ namespace
     EXPECT_EQ(theirs.entities[1].id, 0x30500001u);
   }
 
-  /** Records what reaches the sim side of `CInboundIdTranslator`. */
+  /**
+   * Records what reaches the sim side of `CInboundIdTranslator`.
+   */
   class CRecordingSink final : public moho::ICommandSink
   {
   public:
@@ -2905,7 +2992,9 @@ namespace
     void EndGame() override {}
   };
 
-  // Plan WP5.10: a client's commands in its view's ids come out in the sim's; unknown ids drop them.
+  /**
+   * Plan WP5.10: a client's commands in its view's ids come out in the sim's; unknown ids drop them.
+   */
   void TestInboundIds()
   {
     using scfa::remote::CViewIdMap;
@@ -3013,7 +3102,9 @@ namespace
     EXPECT_EQ(intake.BlipTargets(moho::EUnitCommandType::UNITCOMMAND_Guard), 1u);
   }
 
-  // Plan WP5.3: frames against the newest acknowledged one; losses cost freshness only.
+  /**
+   * Plan WP5.3: frames against the newest acknowledged one; losses cost freshness only.
+   */
   void TestFrameWindow()
   {
     using scfa::remote::CClientFrameWindow;
@@ -3075,8 +3166,10 @@ namespace
     EXPECT_FALSE(fresh.Decode(againstBase.Bytes(), codec, out));
   }
 
-  // Acknowledgements that arrive beats late, as over any real link: until the first one comes back the server sends
-  // whole frames, then encodes against the oldest of them the client acknowledged. The client must still hold it.
+  /**
+   * Acknowledgements that arrive beats late, as over any real link: until the first one comes back the server sends
+   * whole frames, then encodes against the oldest of them the client acknowledged. The client must still hold it.
+   */
   void TestFrameWindowLateAcks()
   {
     using scfa::remote::CClientFrameWindow;
@@ -3133,7 +3226,57 @@ namespace
     EXPECT_FALSE(client.Decode(againstOld.Bytes(), codec, decoded));
   }
 
-  // Plan WP5.13: the army lane and the grid lane round-trip; unchanged records cost a bit.
+  /**
+   * The client keeps no frame older than the one the newest was encoded against (a big map's frame is megabytes), and
+   * writes each frame over a dropped one: what that one held must not show through.
+   */
+  void TestFrameWindowKeepsFewFrames()
+  {
+    using scfa::remote::CClientFrameWindow;
+    SFrameCodec codec{};
+    // Entities come, go and change place in the list, and some carry what a plain one leaves empty.
+    const auto frameAt = [](const std::uint32_t id) {
+      SViewFrame frame{};
+      frame.frameId = id;
+      frame.beat = id;
+      for (std::uint32_t e = 0; e < 40u; ++e) {
+        if ((e * 7u + id) % 5u == 0u) {
+          continue;
+        }
+        SEntityRecord record{};
+        record.id = 0x00300000u + e;
+        record.health = static_cast<float>((id / 3u) * 10u + e);
+        if ((e + id) % 11u == 0u) {
+          record.appearance.attachments = {e, id};
+        }
+        frame.entities.push_back(record);
+      }
+      return frame;
+    };
+    for (const std::uint32_t behind : {1u, 4u}) { // the frame each is encoded against: the one before, or 4 before
+      SCOPED_TRACE(testing::Message() << "encoded against the frame " << behind << " before");
+      CClientFrameWindow client;
+      for (std::uint32_t id = 1; id <= 60u; ++id) {
+        const SViewFrame frame = frameAt(id);
+        const SViewFrame base = frameAt(id > behind ? id - behind : 1u);
+        BitWriter writer;
+        ASSERT_TRUE(EncodeFrame(frame, id > behind ? &base : nullptr, codec, writer));
+        const SViewFrame* const kept = client.Decode(writer.Bytes(), codec);
+        ASSERT_NE(kept, nullptr) << "frame " << id;
+        EXPECT_TRUE(*kept == frame) << "frame " << id;
+        EXPECT_LE(client.Kept(), behind + 1u) << "frame " << id;
+      }
+      // One that doesn't decode leaves the kept frames as they are.
+      const std::vector<std::uint8_t> cut(16u, std::uint8_t{0});
+      EXPECT_EQ(client.Decode(cut, codec), nullptr);
+      ASSERT_NE(client.NewestFrame(), nullptr);
+      EXPECT_TRUE(*client.NewestFrame() == frameAt(60));
+    }
+  }
+
+  /**
+   * Plan WP5.13: the army lane and the grid lane round-trip; unchanged records cost a bit.
+   */
   void TestArmyAndGridLanes()
   {
     SArmyRecord a{};
@@ -3316,6 +3459,79 @@ namespace
     EXPECT_TRUE(held.Share(TSharedValue<std::vector<SUnitStat>>()) && held->empty());
   }
 
+  void TestRecordByTheClientsNumbers()
+  {
+    // A record holds the session's ids of its sounds and names; a client reads its own, its unit's stats ascending by
+    // them, and comes to the server's hash of the record.
+    CSessionTableWriters session;
+    std::vector<std::uint32_t> names;
+    for (const char* const name :
+         {"/not this clients", "A_Stat", "B_Stat", "text", "custom", "/min", "/max", "/look"}) {
+      names.push_back(session.Name(name));
+    }
+    (void)session.Sound({"Bank", "NotThisClients", "", ""});
+    const std::uint32_t ambient = session.Sound({"Bank", "Ambient", "", ""});
+    const std::uint32_t rumble = session.Sound({"Bank", "Rumble", "", ""});
+    SViewFrame frame;
+    SEntityRecord& unit = frame.entities.emplace_back();
+    unit.id = 7u;
+    unit.isUnit = true;
+    unit.unit.stats.Edit() = {
+      SUnitStat{names[1], SUnitStat::kInt, false, 11u, 0xFFFFFFFFu},
+      SUnitStat{names[2], SUnitStat::kString, false, 0u, names[3]}
+    };
+    SUnitDetail detail;
+    detail.customName = names[4];
+    detail.weapons.emplace_back().minRangeVisual = names[5];
+    detail.weapons.back().maxRangeVisual = names[6];
+    (void)unit.unit.detail.Assign(detail);
+    unit.appearance.ambientSound = ambient;
+    unit.appearance.rumbleSound = rumble;
+    unit.appearance.underlay = names[7];
+
+    CClientTables tables(session);
+    EXPECT_EQ(tables.Name(names[2]), 0u); // an earlier lane named the second stat first
+    BitWriter writer;
+    ASSERT_TRUE(EncodeFrame(frame, nullptr, SFrameCodec{}, writer, &tables));
+    CClientTables::SHeld held;
+    BitWriter record;
+    ASSERT_TRUE(tables.WriteRecord(held, {}, record));
+
+    CSessionTableReaders client;
+    BitReader recordIn(record.Bytes());
+    ASSERT_TRUE(client.Read(recordIn));
+    EXPECT_EQ(client.Names().Size(), 7u);
+    EXPECT_EQ(client.Sounds().Size(), 2u);
+    SViewFrame read;
+    BitReader frameIn(writer.Bytes());
+    ASSERT_TRUE(DecodeFrame(frameIn, nullptr, SFrameCodec{}, read));
+    ASSERT_EQ(read.entities.size(), 1u);
+    const SEntityRecord& got = read.entities[0];
+    const auto text = [&client](const std::uint32_t id) {
+      const std::string* const name = client.Names().Find(id);
+      return name != nullptr ? *name : std::string("?");
+    };
+    ASSERT_EQ(got.unit.stats->size(), 2u);
+    EXPECT_EQ(text((*got.unit.stats)[0].name), "B_Stat");
+    EXPECT_EQ(text((*got.unit.stats)[0].text), "text");
+    EXPECT_EQ(text((*got.unit.stats)[1].name), "A_Stat");
+    EXPECT_EQ((*got.unit.stats)[1].bits, 11u);
+    EXPECT_EQ(text(got.unit.detail->customName), "custom");
+    EXPECT_EQ(text(got.unit.detail->weapons.at(0).minRangeVisual), "/min");
+    EXPECT_EQ(text(got.unit.detail->weapons.at(0).maxRangeVisual), "/max");
+    EXPECT_EQ(text(got.appearance.underlay), "/look");
+    EXPECT_EQ(client.Sounds().Find(got.appearance.ambientSound)->cue, "Ambient");
+    EXPECT_EQ(client.Sounds().Find(got.appearance.rumbleSound)->cue, "Rumble");
+    EXPECT_EQ(HashRecord(unit, &tables), HashRecord(got));
+    EXPECT_NE(HashRecord(unit), HashRecord(got));
+
+    // A copy goes on under the same numbers, by itself.
+    CClientTables copy = tables;
+    EXPECT_EQ(copy.Name(names[0]), 7u);
+    EXPECT_EQ(copy.KnownName(names[4]), tables.KnownName(names[4]));
+    EXPECT_EQ(tables.KnownName(names[0]), COrdinalTable::kNone);
+  }
+
   void TestSessionTablesFromThreads()
   {
     // Plan WP11 step 4: a server's views intern on several threads at once into one session; each name gets one id,
@@ -3343,8 +3559,16 @@ namespace
     for (int t = 1; t < kThreads; ++t) {
       EXPECT_TRUE(ids[static_cast<std::size_t>(t)] == ids[0]);
     }
+    CClientTables tables(server);
+    for (std::uint32_t id = 0; id < static_cast<std::uint32_t>(kNames); ++id) {
+      EXPECT_EQ(tables.Name(id), id);
+    }
+    for (std::uint32_t id = 0; id < 5u; ++id) {
+      (void)tables.Sound(id);
+    }
+    CClientTables::SHeld held;
     BitWriter record;
-    server.WritePending(record);
+    EXPECT_TRUE(tables.WriteRecord(held, {}, record));
     const std::vector<std::uint8_t> bytes = Bytes(record);
     BitReader in(bytes);
     CSessionTableReaders client;
@@ -3379,6 +3603,13 @@ TEST(
 )
 {
   TestFrameWindowLateAcks();
+}
+TEST(
+  Existing_Wire,
+  FrameWindowKeepsFewFrames
+)
+{
+  TestFrameWindowKeepsFewFrames();
 }
 TEST(
   Existing_Wire,
@@ -3445,6 +3676,14 @@ TEST(
 }
 TEST(
   Existing_Wire,
+  AwayNotices
+)
+{
+  TestAwayNotices();
+}
+
+TEST(
+  Existing_Wire,
   SeatRosterMessages
 )
 {
@@ -3456,6 +3695,13 @@ TEST(
 )
 {
   TestSessionTables();
+}
+TEST(
+  Wire,
+  RecordByTheClientsNumbers
+)
+{
+  TestRecordByTheClientsNumbers();
 }
 TEST(
   Existing_Wire,
@@ -3654,8 +3900,10 @@ TEST(
   TestGridDeltaInPlace();
 }
 
-// Plan WP10.10: the network panel's bytes by lane: totals since the game started, the rate over the last whole
-// seconds (the second under way left out, at most five), and a new game from zero.
+/**
+ * Plan WP10.10: the network panel's bytes by lane: totals since the game started, the rate over the last whole
+ * seconds (the second under way left out, at most five), and a new game from zero.
+ */
 TEST(
   ServerLaneMeter,
   RatesOverWholeSecondsAndTotals
@@ -3697,8 +3945,10 @@ TEST(
   meter.Reset();
 }
 
-// Plan WP9.1 step 3: a `View` carries the pose lane and the effects lane after the five first; a client reads the
-// lanes it knows and skips any after them (a newer server's), and still refuses bytes that aren't a whole lane.
+/**
+ * Plan WP9.1 step 3: a `View` carries the pose lane and the effects lane after the five first; a client reads the
+ * lanes it knows and skips any after them (a newer server's), and still refuses bytes that aren't a whole lane.
+ */
 TEST(
   ViewMessage,
   ReadsThePoseAndEffectsLanesAndSkipsLaterOnes
@@ -3782,8 +4032,13 @@ TEST(
   const std::vector<std::uint8_t> thirteen = make(8u, false);
   ASSERT_TRUE(ReadViewMessage(thirteen, view));
   EXPECT_EQ(view.paths[0], 11u);
+  ASSERT_EQ(view.movement.size(), 3u);
+  EXPECT_EQ(view.movement[0], 12u);
+  EXPECT_EQ(view.lanesSkipped, 0u);
+  ASSERT_TRUE(ReadViewMessage(make(9u, false), view));
   EXPECT_EQ(view.lanesSkipped, 1u);
   ASSERT_TRUE(ReadViewMessage(ten, view));
+  EXPECT_TRUE(view.movement.empty());
   EXPECT_TRUE(view.paths.empty()); // no path lane: no change
 
   EXPECT_FALSE(ReadViewMessage(make(2u, true), view)); // the effects lane cut short
@@ -3808,7 +4063,7 @@ TEST(
   const std::vector<std::uint8_t> withOps = {1u, 2u, 3u};
   const auto roundTrip = [](const std::int32_t pausedBy, const bool ticked) {
     std::vector<std::uint8_t> bytes;
-    WriteBeatState(pausedBy, ticked, bytes);
+    WriteBeatState(pausedBy, ticked, -1, false, bytes);
     SBeatState state;
     EXPECT_TRUE(ReadBeatState(bytes, state));
     return std::pair{state, bytes.size()};
@@ -3856,6 +4111,40 @@ TEST(
 
 TEST(
   ViewMessage,
+  TheBeatStateCountsTheBeatsTheGameStood
+)
+{
+  using scfa::remote::wire::ReadBeatState;
+  using scfa::remote::wire::SBeatState;
+  using scfa::remote::wire::WriteBeatState;
+  const auto write = [](const std::int32_t pausedBy, const bool ticked, const std::int32_t stood, const bool fresh) {
+    std::vector<std::uint8_t> bytes;
+    WriteBeatState(pausedBy, ticked, stood, fresh, bytes);
+    return bytes;
+  };
+  SBeatState state;
+  ASSERT_TRUE(ReadBeatState(write(3, false, 300, false), state));
+  EXPECT_EQ(state, (SBeatState{3, 0, 300}));
+
+  // A running beat of a game that stood before says so in a whole view only.
+  EXPECT_TRUE(write(-1, true, 300, false).empty());
+  EXPECT_TRUE(write(-1, true, 0, true).empty());
+  ASSERT_TRUE(ReadBeatState(write(-1, true, 300, true), state));
+  EXPECT_EQ(state, (SBeatState{-1, 1, 300}));
+
+  // Older servers' lanes, one varint and two, don't say.
+  ASSERT_TRUE(ReadBeatState(std::vector<std::uint8_t>{4u}, state));
+  EXPECT_EQ(state.stood, -1);
+  ASSERT_TRUE(ReadBeatState(std::vector<std::uint8_t>{4u, 0u}, state));
+  EXPECT_EQ(state.stood, -1);
+
+  // A cut count, and one past what a beat number holds.
+  EXPECT_FALSE(ReadBeatState(std::vector<std::uint8_t>{4u, 0u, 0x80u}, state));
+  EXPECT_FALSE(ReadBeatState(std::vector<std::uint8_t>{4u, 0u, 0x80u, 0x80u, 0x80u, 0x80u, 0x08u}, state));
+}
+
+TEST(
+  ViewMessage,
   ReadsTheBeatsTickFromItsStateLane
 )
 {
@@ -3863,7 +4152,7 @@ TEST(
   using scfa::remote::client::SViewMessage;
   const auto make = [](const std::int32_t pausedBy, const bool ticked) {
     std::vector<std::uint8_t> state;
-    scfa::remote::wire::WriteBeatState(pausedBy, ticked, state);
+    scfa::remote::wire::WriteBeatState(pausedBy, ticked, -1, false, state);
     std::vector<std::uint8_t> message;
     scfa::remote::net::ByteWriter writer(message);
     writer.Byte(static_cast<std::uint8_t>(scfa::remote::net::ESeatMessage::View));

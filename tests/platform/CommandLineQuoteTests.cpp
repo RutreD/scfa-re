@@ -30,7 +30,9 @@ namespace
     std::string_view quoted;
   };
 
-  // Raw strings: each backslash and quote is as it stands in the command line.
+  /**
+   * Raw strings: each backslash and quote is as it stands in the command line.
+   */
   constexpr Row kRows[] = {
     {"plain", "plain"},
     {"", R"("")"},
@@ -89,8 +91,10 @@ TEST(
   }
 }
 #else
-// ctest passes `two words` and `a"b` after the program (cmake/ScfaPosix.cmake); run alone, the test has nothing to
-// read.
+/**
+ * ctest passes `two words` and `a"b` after the program (cmake/ScfaPosix.cmake); run alone, the test has nothing to
+ * read.
+ */
 TEST(
   CommandLineQuote,
   GetCommandLineKeepsAnArgumentWithASpaceOneWord

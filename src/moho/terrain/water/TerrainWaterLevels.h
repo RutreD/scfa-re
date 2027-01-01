@@ -13,21 +13,31 @@ namespace moho
 // level and abyss of its water) and `scfaWaterLevelParams` says so; otherwise it is the water map, as shipped.
 namespace moho::water
 {
-  // Set by the effect loader: terrain.fx was built with the patch (ScfaWaterDepth exists).
+  /**
+   * Set by the effect loader: terrain.fx was built with the patch (ScfaWaterDepth exists).
+   */
   void SetTerrainWaterLevelsPatched(bool patched);
   [[nodiscard]] bool TerrainWaterLevelsPatched();
 
-  // True when the environment variable SCFA_NO_RENDER_ADDITIONS is 1: the effect loader then leaves terrain.fx alone.
+  /**
+   * True when the environment variable SCFA_NO_RENDER_ADDITIONS is 1: the effect loader then leaves terrain.fx alone.
+   */
   [[nodiscard]] bool TerrainWaterLevelsAdditionsDisabled();
 
-  // True while the effect loader should patch terrain.fx: the map being drawn has water bodies (and
-  // ren_TerrainWaterLevels is on).
+  /**
+   * True while the effect loader should patch terrain.fx: the map being drawn has water bodies (and
+   * ren_TerrainWaterLevels is on).
+   */
   [[nodiscard]] bool TerrainWaterLevelsWanted();
 
-  // Each frame, before anything is drawn: when what the effect should be (patched or not, TerrainWaterLevelsWanted) has
-  // changed since it was built, rebuilds terrain.fx.
+  /**
+   * Each frame, before anything is drawn: when what the effect should be (patched or not, TerrainWaterLevelsWanted) has
+   * changed since it was built, rebuilds terrain.fx.
+   */
   bool ApplyTerrainWaterLevelsLive();
 
-  // Binds UtilityTextureC of the terrain effect and sets scfaWaterLevelParams.
+  /**
+   * Binds UtilityTextureC of the terrain effect and sets scfaWaterLevelParams.
+   */
   void BindTerrainWaterMap(IWldTerrainRes& terrainRes, ShaderVar& utilityTextureC);
 } // namespace moho::water

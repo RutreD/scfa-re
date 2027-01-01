@@ -154,8 +154,10 @@ namespace moho
     fa::vector<SDebugWorldText> worldText;
     fa::vector<SDebugScreenText> screenText;
     fa::vector<SDebugDecal> decals;
-    // Added in our engine implementation (DrawScreenTable, issue #780): text pinned at screen pixels (origin x, y),
-    // drawn over the view; the axes are unused.
+    /**
+     * Added in our engine implementation (DrawScreenTable, issue #780): text pinned at screen pixels (origin x, y),
+     * drawn over the view; the axes are unused.
+     */
     fa::vector<SDebugScreenText> pinnedText;
   };
 } // namespace moho

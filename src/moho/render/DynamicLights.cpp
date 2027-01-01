@@ -12,6 +12,7 @@
 #include <cstring>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -26,6 +27,7 @@
 #include "moho/console/CVarAccess.h"
 #include "moho/math/VMatrix4.h"
 #include "moho/misc/FileWaitHandleSet.h"
+#include "moho/particles/PackedParticles.h"
 #include "moho/particles/SParticleBuffer.h"
 #include "moho/render/BoundDepthSupport.h"
 #include "moho/render/DynamicLightsShader.h"
@@ -44,8 +46,10 @@
 
 namespace moho
 {
-  // Added in our engine implementation (ren_DynamicLights): see
-  // DynamicLights.h.
+  /**
+   * Added in our engine implementation (ren_DynamicLights): see
+   * DynamicLights.h.
+   */
   int ren_DynamicLights = 0;
   float ren_DynamicLightIntensity = 1.0f;
   float ren_DynamicLightRadius = 1.0f;
@@ -91,7 +95,9 @@ namespace moho
       &ren_DynamicLightRadius
     );
 
-    /** Must match the cbuffer in DynamicLightsShader.h. */
+    /**
+     * Must match the cbuffer in DynamicLightsShader.h.
+     */
     struct LightConstants
     {
       VMatrix4 inverseViewProjection;
@@ -103,10 +109,11 @@ namespace moho
       float lights[kDynamicLightSlots * 2][4];
       std::uint32_t drawTiles[kDynamicLightTileWords];    // one bit per screen tile a light can change
       std::uint32_t computeTiles[kDynamicLightTileWords]; // those and the tiles around them
-      float rayGrid[4];                                   // ren_LightLayer: only the layer's program declares it
+      float night[4];
+      float rayGrid[4]; // ren_LightLayer: only the layer's program declares it
     };
     static_assert(
-      sizeof(LightConstants) == 64 + 5 * 16 + kDynamicLightSlots * 2 * 16 + 2 * kDynamicLightTileWords * 4 + 16,
+      sizeof(LightConstants) == 64 + 5 * 16 + kDynamicLightSlots * 2 * 16 + 2 * kDynamicLightTileWords * 4 + 2 * 16,
       "LightConstants matches the shader's cbuffer"
     );
     static_assert(
@@ -114,12 +121,18 @@ namespace moho
       "LightConstants fits the GPU program's constants"
     );
 
-    // Merged per cell of this size (world units) and beat: an explosion's dozens of particles become one light.
+    /**
+     * Merged per cell of this size (world units) and beat: an explosion's dozens of particles become one light.
+     */
     constexpr float kCellSize = 3.0f;
-    // A light lasts no longer than this many ticks, whatever its source's life (smoke that glows for seconds).
+    /**
+     * A light lasts no longer than this many ticks, whatever its source's life (smoke that glows for seconds).
+     */
     constexpr float kMaxLifetime = 12.0f;
 
-    /** Side of a screen tile in pixels, even, so that the view fits the tile grid of the constants. */
+    /**
+     * Side of a screen tile in pixels, even, so that the view fits the tile grid of the constants.
+     */
     [[nodiscard]] int LightTileSize(
       const int width,
       const int height
@@ -245,7 +258,9 @@ namespace moho
       return true;
     }
 
-    /** This frame's lights and the tiles of the view they reach; false when they reach none. */
+    /**
+     * This frame's lights and the tiles of the view they reach; false when they reach none.
+     */
     [[nodiscard]] bool FillLights(
       LightConstants& constants,
       const GeomCamera3& camera,
@@ -276,6 +291,7 @@ namespace moho
       constants.params[3] = over[2];
       constants.limits[0] = over[3];
       constants.limits[3] = over[4];
+      std::copy(over + 5, over + 8, constants.night);
       // Added in our engine implementation (ren_DynamicLightTiles): the tiles of the view a light can reach; the rest
       // is neither computed nor blended, and a light that reaches no pixel is left out. The test light is anywhere.
       const bool tiles = ren_DynamicLightTiles > 0 && ren_DynamicLightTest <= 0.0f;
@@ -425,7 +441,8 @@ namespace moho
 
   void DynamicLights::AddParticles(
     const SParticleBuffer& batch,
-    const int tick
+    const int tick,
+    const PackedParticles* const packed
   )
   {
     // The dynamic lights of the irradiance field (docs/graphics/DYNAMIC_LIGHTS.md) light the world from the same
@@ -444,17 +461,33 @@ namespace moho
     mRampReadsLeft = kRampReadsPerBeat;
     const std::size_t first = mLights.size();
     const float now = static_cast<float>(tick);
-    for (const SWorldParticle& particle : batch.mParticles) {
+    // Of a group's particles, which share ramp, tag and blend mode: its ramp's colour, or null for no light.
+    std::vector<std::optional<const RampColor*>> ramps(packed != nullptr ? packed->groups.size() : 0U);
+    for (std::size_t index = 0; index < batch.mParticles.size(); ++index) {
+      std::optional<const RampColor*>* const known = packed != nullptr ? &ramps[packed->groupOf[index]] : nullptr;
+      if (known != nullptr && *known == nullptr) {
+        continue;
+      }
+      const SWorldParticle& particle = batch.mParticles[index];
       const bool light = std::string_view(particle.mTypeTag.c_str()) == "TLight";
-      if (!light && particle.mBlendMode != SWorldParticle::BlendMode::Mode3) {
+      const bool glows = particle.mBlendMode == SWorldParticle::BlendMode::Mode2 ||
+        particle.mBlendMode == SWorldParticle::BlendMode::Mode3;
+      if (!light && !glows) {
+        if (known != nullptr) {
+          *known = nullptr;
+        }
         continue;
       }
       const float position[3] = {particle.mPos.x, particle.mPos.y, particle.mPos.z};
       const float velocity[3] = {particle.mDir.x, particle.mDir.y, particle.mDir.z};
       const float size = 0.5f * (particle.mBeginSize + particle.mEndSize);
       // The particle's own colour: its ramp texture's (UEF build effects blue, Cybran red, fire orange).
-      const RampColor* const ramp =
-        ColorOfRamp(particle.mRampTexture.tex != nullptr ? particle.mRampTexture.tex->mTexturePath.c_str() : nullptr);
+      const RampColor* const ramp = known != nullptr && known->has_value()
+        ? **known
+        : ColorOfRamp(particle.mRampTexture.tex != nullptr ? particle.mRampTexture.tex->mTexturePath.c_str() : nullptr);
+      if (known != nullptr) {
+        *known = ramp;
+      }
       if (ramp == nullptr) {
         continue;
       }
@@ -479,7 +512,8 @@ namespace moho
       mLights.back().intensity *= ramp->strength;
     }
     for (const SWorldBeam& beam : batch.mBeams) {
-      if (beam.mBlendMode != SWorldBeam::BlendMode::Mode3 || beam.mOutsideSimCameras) {
+      const int blend = static_cast<int>(beam.mBlendMode); // 2 to 4, as LightFeedSources.cpp takes them
+      if (blend < 2 || blend > 4 || beam.mOutsideSimCameras) {
         continue; // efx_BeamCullAtDraw queues beams out of view too; they give no light, as before
       }
       // A beam is sent again every beat while it lasts, so each light lives one beat. Its colour is the beam's own
@@ -585,6 +619,7 @@ namespace moho
     limits[2] = hdrCurve ? 1.6f : 1.0f; // white: above 1 under the HDR curve
     limits[3] = lights::RelativeLimit();
     limits[4] = lights::BrightFalloff(hdrCurve);
+    lights::NightGain(limits + 5);
   }
 
   bool DynamicLights::IsOn()
@@ -794,7 +829,8 @@ namespace moho
     // into its layer when a copy of the frame is there to put them over.
     if (LightLayer& layer = LightLayer::Get(); layer.HoldsAmbient()) {
       const bool inLayer = frameCopy != nullptr && RenderInLayer(camera, x, y, width, height);
-      layer.Draw(camera, x, y, width, height, inLayer ? frameCopy : nullptr);
+      const bool lampsFollow = !inLayer && InView(camera, width, height);
+      layer.Draw(camera, x, y, width, height, inLayer ? frameCopy : nullptr, lampsFollow);
       if (inLayer) {
         return;
       }

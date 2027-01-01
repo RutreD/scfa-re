@@ -7,22 +7,30 @@ import { fill, h, icon, isNumber } from "./dom.ts";
 
 const SVG = "http://www.w3.org/2000/svg";
 
-/** Where a map's preview image is: an address an `<img>` can load, or null when it has none. */
+/**
+ * Where a map's preview image is: an address an `<img>` can load, or null when it has none.
+ */
 export type PreviewSource = (map: MapInfo) => Promise<string | null>;
 
-/** The map's description without the game's localisation tag ("<LOC id>text"); null when nothing is left. */
+/**
+ * The map's description without the game's localisation tag ("<LOC id>text"); null when nothing is left.
+ */
 export function mapDescription(map: MapInfo): string | null {
   const text = (map.description ?? "").replace(/<LOC[^>]*>/g, "").replace(/[\s\\]+$/, "").trim();
   return text === "" ? null : text;
 }
 
-/** A map's size and spots for people: "10 km · 8 spots". */
+/**
+ * A map's size and spots for people: "10 km · 8 spots".
+ */
 export function mapFacts(map: MapInfo): string {
   const spots = isNumber(map.players) ? map.players : (map.spawns?.length ?? null);
   return `${isNumber(map.km) ? `${map.km} km` : "size unknown"} · ${spots === null ? "? spots" : `${spots} ${spots === 1 ? "spot" : "spots"}`}`;
 }
 
-/** The map's start spots, normalised: its own when given, else a ring (so seats still have a place to show). */
+/**
+ * The map's start spots, normalised: its own when given, else a ring (so seats still have a place to show).
+ */
 export function spotsOf(map: MapInfo): { x: number; z: number; known: boolean }[] {
   const given = (map.spawns ?? []).filter((spot) => Array.isArray(spot) && isNumber(spot[0]) && isNumber(spot[1]));
   if (given.length > 0) return given.map(([x, z]) => ({ x: Math.min(1, Math.max(0, x)), z: Math.min(1, Math.max(0, z)), known: true }));
@@ -44,10 +52,14 @@ const lazy =
         { rootMargin: "300px" },
       );
 
-/** Previews the page has shown once: drawn again at once (from the browser's cache), not when scrolled near. */
+/**
+ * Previews the page has shown once: drawn again at once (from the browser's cache), not when scrolled near.
+ */
 const shown = new Set<string>();
 
-/** The preview image (or a placeholder with the size) filling its box; loaded when it scrolls near. */
+/**
+ * The preview image (or a placeholder with the size) filling its box; loaded when it scrolls near.
+ */
 export function mapArt(map: MapInfo, source: PreviewSource, eager = false): HTMLElement {
   const box = h("div", { class: "map-art" }, h("span", { class: "map-art-size", "aria-hidden": "true" }, isNumber(map.km) ? `${map.km} km` : "?"));
   const load = (): void => {
@@ -75,7 +87,9 @@ export function mapArt(map: MapInfo, source: PreviewSource, eager = false): HTML
   return box;
 }
 
-/** Small dots for the start spots over a thumbnail. */
+/**
+ * Small dots for the start spots over a thumbnail.
+ */
 function spotDots(map: MapInfo): SVGSVGElement {
   const root = document.createElementNS(SVG, "svg");
   root.setAttribute("viewBox", "0 0 100 100");
@@ -97,9 +111,13 @@ function spotDots(map: MapInfo): SVGSVGElement {
 export interface GalleryOptions {
   source: PreviewSource;
   onSelect(map: MapInfo): void;
-  /** At least this many start spots (the seats asked for); maps with fewer are marked. */
+  /**
+   * At least this many start spots (the seats asked for); maps with fewer are marked.
+   */
   minSpots?: () => number;
-  /** The largest map size allowed, km; larger ones are marked. */
+  /**
+   * The largest map size allowed, km; larger ones are marked.
+   */
   maxKm?: () => number | null;
 }
 
@@ -156,7 +174,9 @@ export class MapGallery {
     }
   }
 
-  /** Re-marks the cards that don't fit (after the seats or limits changed). */
+  /**
+   * Re-marks the cards that don't fit (after the seats or limits changed).
+   */
   refreshFit(): void {
     const min = this.options.minSpots?.() ?? 0;
     const maxKm = this.options.maxKm?.() ?? null;
@@ -214,15 +234,21 @@ export class MapGallery {
 // ---------------------------------------------------------------- the large preview with spots
 
 export interface SpotMark {
-  /** What the spot shows under its number: a name, "AI: Rush", "Open". */
+  /**
+   * What the spot shows under its number: a name, "AI: Rush", "Open".
+   */
   label: string;
   kind: "human" | "ai" | "open" | "empty";
-  /** FAF's team number (1 = no team). */
+  /**
+   * FAF's team number (1 = no team).
+   */
   team: number;
   selected?: boolean;
 }
 
-/** The large preview: the image with every start spot numbered, coloured by its seat's team, labelled with the seat. */
+/**
+ * The large preview: the image with every start spot numbered, coloured by its seat's team, labelled with the seat.
+ */
 export class MapPreview {
   readonly root: HTMLElement;
   private readonly frame: HTMLElement;

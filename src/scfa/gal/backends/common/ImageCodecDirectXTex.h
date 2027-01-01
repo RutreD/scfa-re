@@ -14,17 +14,25 @@
 
 namespace scfa::gal::imaging
 {
-  /** What DecodeWithD3dx returns, from DirectXTex: same formats, sizes and mip counts; built levels differ slightly. */
+  /**
+   * What DecodeWithD3dx returns, from DirectXTex: same formats, sizes and mip counts; built levels differ slightly.
+   */
   HRESULT DecodeWithDirectXTex(const void* data, std::size_t bytes, const DecodeOptions& options, Image& outImage);
 
-  /** The file's width and height, as ImageCodec::GetImageSize. */
+  /**
+   * The file's width and height, as ImageCodec::GetImageSize.
+   */
   HRESULT
   GetImageSizeWithDirectXTex(const void* data, std::size_t bytes, std::uint32_t& outWidth, std::uint32_t& outHeight);
 
-  /** The image's first array slice as a file: DDS through ImageCodec::WriteDds, BMP, JPG and PNG through WIC. */
+  /**
+   * The image's first array slice as a file: DDS through ImageCodec::WriteDds, BMP, JPG and PNG through WIC.
+   */
   HRESULT EncodeWithDirectXTex(const Image& image, FileFormat format, std::vector<std::uint8_t>& outBytes);
 
-  /** Encodes `rgba` (R8G8B8A8, `width` * 4 bytes per row) in BC1. */
+  /**
+   * Encodes `rgba` (R8G8B8A8, `width` * 4 bytes per row) in BC1.
+   */
   HRESULT EncodeBc123WithDirectXTex(
     DXGI_FORMAT format,
     const std::uint8_t* rgba,

@@ -55,8 +55,10 @@ namespace moho
     virtual ~MeshThumbnail();
 
   public:
-    // The class is 8-aligned through `camera`, which leaves two padding gaps;
-    // the constructor and copy skip both.
+    /**
+     * The class is 8-aligned through `camera`, which leaves two padding gaps;
+     * the constructor and copy skip both.
+     */
     std::uint32_t requestId;
     GeomCamera3 camera;
     MeshInstance* meshInstance;

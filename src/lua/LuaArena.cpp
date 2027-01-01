@@ -3,14 +3,16 @@
 #include "lua/LuaArena.h"
 #include "platform/EnvNames.h"
 #include "platform/PlatformDefines.h"
+#include "scfa/core/memory/LargePageAdvice.h"
 
-#if INTPTR_MAX != INT32_MAX
+#if INTPTR_MAX != INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
 
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <mutex>
+#include <tuple>
 #include <vector>
 
 #if SCFA_PLATFORM_WINDOWS
@@ -26,8 +28,10 @@ namespace
 {
   constexpr std::size_t kSpanBytes = 64u * 1024u;
   constexpr std::size_t kCommitChunkBytes = 1024u * 1024u;
-  // Far above any game seen: Lua holds 117 MB live on a 6v6 game on a server. The range only reserves.
-  // Windows keeps a page just below 2 GB in every process, so nothing larger is free below 4 GB.
+  /**
+   * Far above any game seen: Lua holds 117 MB live on a 6v6 game on a server. The range only reserves.
+   * Windows keeps a page just below 2 GB in every process, so nothing larger is free below 4 GB.
+   */
   constexpr std::size_t kMaxReserveBytes = 2uz << 30;
   constexpr std::size_t kMinReserveBytes = 1uz << 29;
   constexpr std::uintptr_t kAddressStep = std::uintptr_t{1} << 24;
@@ -38,8 +42,10 @@ namespace
   constexpr std::uint8_t kLargeStart = 0xFEu;
   constexpr std::uint8_t kLargeInside = 0xFFu;
 
-  /// Class sizes: 16..64 by 8, 80..256 by 16, then 8 classes each by 32, 64, ... 2048 up to 16 KB. A free
-  /// block holds two links, so 16 is the floor. The fine steps keep what packing saved on table headers.
+  /**
+   * Class sizes: 16..64 by 8, 80..256 by 16, then 8 classes each by 32, 64, ... 2048 up to 16 KB. A free
+   * block holds two links, so 16 is the floor. The fine steps keep what packing saved on table headers.
+   */
   [[nodiscard]] constexpr std::uint32_t ClassBytes(
     const std::uint32_t sizeClass
   ) noexcept
@@ -101,12 +107,21 @@ namespace
     std::uint32_t looseCount = 0;
   };
 
+  /**
+   * Added in our engine implementation: whether a thread's blocks go back when it ends.
+   */
+  enum class ThreadState : std::uint8_t
+  {
+    New,     // its first block, taken or freed, makes it Listed
+    Listed,  // its exit guard returns the blocks
+    Retired, // exiting: every block goes through the global lists
+  };
+
   struct ThreadLists
   {
     FreeBlock* head[kClassCount];
     std::uint32_t count[kClassCount];
-    bool registered;
-    bool retired; // thread is exiting: every block goes through the global lists
+    ThreadState state;
   };
 
   struct LargeRun
@@ -118,9 +133,11 @@ namespace
   std::uintptr_t gBase = 0;
   std::size_t gReserveBytes = 0;
   std::once_flag gReserveOnce;
-  // The arena's locks are never destroyed: Lua states that other statics own (the preferences,
-  // CUserPrefs) are closed during static destruction, after this file's objects would be, and
-  // libc++ on macOS throws when a destroyed mutex is locked (std::terminate in a noexcept path).
+  /**
+   * The arena's locks are never destroyed: Lua states that other statics own (the preferences,
+   * CUserPrefs) are closed during static destruction, after this file's objects would be, and
+   * libc++ on macOS throws when a destroyed mutex is locked (std::terminate in a noexcept path).
+   */
   [[clang::no_destroy]] std::mutex gSpanLock;
   std::size_t gNextSpan = 0;
   std::size_t gCommittedBytes = 0;
@@ -129,7 +146,9 @@ namespace
   // Each free run owns at least one arena span; freeing needs no host-heap allocation.
   LargeRun gFreeRuns[kSpanCount]{};
   std::size_t gFreeRunCount = 0;
-  // A read-only summary of the free list; rebuilt only after its contents change.
+  /**
+   * A read-only summary of the free list; rebuilt only after its contents change.
+   */
   std::uint32_t gAdjacentSpans[kSpanCount]{};
   std::size_t gLargestAdjacentRun = 0;
   bool gFreeRunsChanged = true;
@@ -197,7 +216,9 @@ namespace
 
   constexpr std::size_t kHugePageCommitBytes = 2u * 1024u * 1024u;
 
-  /// lua_ArenaHugePages on Linux, unless SCFA_LUA_HUGEPAGES=0 (read at the first commit).
+  /**
+   * lua_ArenaHugePages on Linux, unless SCFA_LUA_HUGEPAGES=0 (read at the first commit).
+   */
   [[nodiscard]] bool HugePagesWanted() noexcept
   {
 #if SCFA_PLATFORM_LINUX // transparent huge pages are a Linux feature
@@ -209,6 +230,17 @@ namespace
 #else
     return false;
 #endif
+  }
+
+  /**
+   * A call of its own: with its branch in TakeSpans, that would lose its counts in the stored profile.
+   */
+  [[gnu::noinline]] void ReportGrowth() noexcept
+  {
+    lua::gArenaPressure.store(lua::ArenaPressureAt(gCommittedBytes, gReserveBytes), std::memory_order_relaxed);
+    if (const auto grown = lua::gArenaGrown.load(std::memory_order_acquire); grown != nullptr) {
+      grown(gCommittedBytes);
+    }
   }
 
   [[nodiscard]] bool CommitThrough(
@@ -235,17 +267,20 @@ namespace
     if (::mprotect(start, commit, PROT_READ | PROT_WRITE) != 0) {
       return false;
     }
-#if SCFA_PLATFORM_LINUX // MADV_HUGEPAGE is Linux's transparent huge page advice
+#if SCFA_PLATFORM_LINUX // transparent huge pages are a Linux feature
     if (hugePages) {
-      (void)::madvise(start, commit, MADV_HUGEPAGE);
+      scfa::AskForLargePages(start, commit);
     }
 #endif
 #endif
     gCommittedBytes += commit;
+    ReportGrowth();
     return endBytes <= gCommittedBytes;
   }
 
-  /// Takes `spans` new spans. Caller holds gSpanLock.
+  /**
+   * Takes `spans` new spans. Caller holds gSpanLock.
+   */
   [[nodiscard]] std::size_t TakeSpans(
     const std::size_t spans
   ) noexcept
@@ -258,7 +293,9 @@ namespace
     return first;
   }
 
-  // Preserve the old first-fit / swap-pop choice until it cannot satisfy a request.
+  /**
+   * Preserve the old first-fit / swap-pop choice until it cannot satisfy a request.
+   */
   [[nodiscard]] std::size_t TakeFreeRun(
     const std::size_t spans
   ) noexcept
@@ -393,14 +430,27 @@ namespace
   {
     ~ThreadExitGuard()
     {
-      tLists.retired = true;
+      tLists.state = ThreadState::Retired;
       ReturnAll(tLists);
     }
   };
   thread_local ThreadExitGuard tExitGuard;
 
-  // Do not reorder the list for an unsatisfiable request: Lua hashes pointer keys.
-  // The summary costs O(arena spans + free runs), once per changed free-list state.
+  /**
+   * Constructs this thread's exit guard. A thread that only frees needs one too.
+   */
+  [[gnu::cold, gnu::noinline]] void Register(
+    ThreadLists& lists
+  ) noexcept
+  {
+    lists.state = ThreadState::Listed;
+    (void)&tExitGuard;
+  }
+
+  /**
+   * Do not reorder the list for an unsatisfiable request: Lua hashes pointer keys.
+   * The summary costs O(arena spans + free runs), once per changed free-list state.
+   */
   void SummarizeAdjacentRuns() noexcept
   {
     if (!gFreeRunsChanged) {
@@ -550,6 +600,10 @@ namespace
 
 namespace lua
 {
+  constinit std::atomic<void (*)(std::size_t) noexcept> gArenaGrown{nullptr};
+  constinit std::atomic<std::uint32_t> gArenaPressure{0};
+  constinit std::atomic<std::uint32_t> gArenaRefusals{0};
+
   void ArenaReserve() noexcept
   {
     std::call_once(gReserveOnce, &Reserve);
@@ -566,9 +620,8 @@ namespace lua
 
     const std::uint32_t sizeClass = ClassOf(bytes != 0u ? bytes : 1u);
     ThreadLists& lists = tLists;
-    if (!lists.registered) {
-      lists.registered = true;
-      (void)&tExitGuard;
+    if (lists.state == ThreadState::New) {
+      Register(lists);
     }
 
     FreeBlock* block = lists.head[sizeClass];
@@ -585,7 +638,7 @@ namespace lua
       __builtin_prefetch(block->next); // Added in our engine implementation (lua_ArenaPrefetch)
     }
     --lists.count[sizeClass];
-    if (lists.retired) {
+    if (lists.state == ThreadState::Retired) {
       ReturnAll(lists);
     }
     return block;
@@ -633,10 +686,165 @@ namespace lua
     freed->next = lists.head[sizeClass];
     lists.head[sizeClass] = freed;
     ++lists.count[sizeClass];
-    if (lists.retired) {
-      ReturnAll(lists);
+    if (lists.state != ThreadState::Listed) [[unlikely]] {
+      // Its first block here is a freed one, or it is exiting.
+      if (lists.state == ThreadState::New) {
+        Register(lists);
+      } else {
+        ReturnAll(lists);
+      }
     } else if (lists.count[sizeClass] >= 2u * BatchBlocks(sizeClass)) {
       ReturnBatch(lists, sizeClass);
+    }
+  }
+
+  namespace
+  {
+    [[nodiscard]] inline FreeBlock* BlockAt(
+      const std::uint32_t offset
+    ) noexcept
+    {
+      return reinterpret_cast<FreeBlock*>(gBase + offset);
+    }
+  } // namespace
+
+  void ArenaFreeList::Add(
+    void* const block,
+    ArenaFreeMemory& memory
+  ) noexcept
+  {
+    static_assert(std::tuple_size_v<decltype(mSmall)> == kClassCount);
+    if (block == nullptr) {
+      return;
+    }
+    const auto offset = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(block) - gBase);
+    const std::uint8_t sizeClass = gSpanClass[offset / kSpanBytes];
+    Blocks& blocks = sizeClass == kLargeStart ? mLarge : mSmall[sizeClass];
+    const std::size_t at = blocks.count % std::tuple_size_v<decltype(Chunk::blocks)>;
+    if (at == 0u) {
+      if (static_cast<std::size_t>(memory.end - memory.next) < sizeof(Chunk) && !memory.more(memory)) {
+        return;
+      }
+      Chunk* const chunk = new (memory.next) Chunk;
+      memory.next += sizeof(Chunk);
+      chunk->next = nullptr;
+      (blocks.last != nullptr ? blocks.last->next : blocks.first) = chunk;
+      blocks.last = chunk;
+    }
+    if (blocks.count != 0u && sizeClass != kLargeStart) {
+      static_cast<FreeBlock*>(block)->next = BlockAt(blocks.newest);
+    }
+    blocks.last->blocks[at] = offset;
+    blocks.newest = offset;
+    ++blocks.count;
+  }
+
+  void ArenaFreeGathered(
+    ArenaFreeList* const lists,
+    const std::size_t count
+  ) noexcept
+  {
+    constexpr std::size_t kPerChunk = std::tuple_size_v<decltype(ArenaFreeList::Chunk::blocks)>;
+    ThreadLists& mine = tLists;
+    for (std::uint32_t sizeClass = 0; sizeClass < kClassCount; ++sizeClass) {
+      // Each block already links to the one before it in its list; the lists link here.
+      FreeBlock* head = mine.head[sizeClass];
+      FreeBlock* before = head;
+      std::size_t total = 0;
+      for (std::size_t list = 0; list < count; ++list) {
+        const ArenaFreeList::Blocks& blocks = lists[list].mSmall[sizeClass];
+        if (blocks.count != 0u) {
+          BlockAt(blocks.first->blocks[0])->next = before;
+          before = BlockAt(blocks.newest);
+          total += blocks.count;
+        }
+      }
+      if (total == 0u) {
+        continue;
+      }
+      std::size_t list = 0;
+      std::size_t listStart = 0;
+      std::size_t chunkStart = 0;
+      const ArenaFreeList::Chunk* chunk = lists[0].mSmall[sizeClass].first;
+      const auto blockAt = [&](const std::size_t index) { // asked for in rising order
+        while (index - listStart >= lists[list].mSmall[sizeClass].count) {
+          listStart += lists[list].mSmall[sizeClass].count;
+          chunkStart = listStart;
+          chunk = lists[++list].mSmall[sizeClass].first;
+        }
+        for (; index - chunkStart >= kPerChunk; chunkStart += kPerChunk) {
+          chunk = chunk->next;
+        }
+        return BlockAt(chunk->blocks[index - chunkStart]);
+      };
+
+      // Whenever the thread's list reaches two batches, its first batch goes to the shared list, as ReturnBatch does
+      // it.
+      const std::uint32_t batch = BatchBlocks(sizeClass);
+      std::size_t held = mine.count[sizeClass];
+      FreeBlock* newest = nullptr;
+      FreeBlock* oldest = nullptr;
+      std::size_t at = 0;
+      for (;;) {
+        const std::size_t fills = held + 1u >= 2u * batch ? 1u : 2u * batch - held;
+        if (total - at < fills) {
+          break;
+        }
+        const std::size_t end = at + fills;
+        FreeBlock* last = nullptr;
+        if (fills >= batch) {
+          last = blockAt(end - batch);
+        } else { // it also takes blocks that were on the list before
+          last = head;
+          for (std::size_t index = fills + 1u; index < batch; ++index) {
+            last = last->next;
+          }
+        }
+        FreeBlock* const first = blockAt(end - 1u);
+        head = last->next;
+        last->next = nullptr;
+        first->nextBatch = newest;
+        newest = first;
+        oldest = oldest == nullptr ? first : oldest;
+        held = held + fills - batch;
+        at = end;
+        if (at < total) {
+          blockAt(at)->next = head;
+        }
+      }
+      if (at < total) {
+        head = before;
+        held += total - at;
+      }
+      mine.head[sizeClass] = head;
+      mine.count[sizeClass] = static_cast<std::uint32_t>(held);
+      if (newest != nullptr) {
+        GlobalClassLists& global = gGlobal[sizeClass];
+        const std::lock_guard<std::mutex> guard(global.lock);
+        oldest->nextBatch = global.batches;
+        global.batches = newest;
+      }
+      for (std::size_t index = 0; index < count; ++index) {
+        lists[index].mSmall[sizeClass] = {};
+      }
+    }
+    for (std::size_t list = 0; list < count; ++list) {
+      std::size_t left = lists[list].mLarge.count;
+      for (const ArenaFreeList::Chunk* chunk = lists[list].mLarge.first; left != 0u; chunk = chunk->next) {
+        const std::size_t here = std::min(left, kPerChunk);
+        for (std::size_t index = 0; index < here; ++index) {
+          ArenaFree(BlockAt(chunk->blocks[index]));
+        }
+        left -= here;
+      }
+      lists[list].mLarge = {};
+    }
+    if (mine.state != ThreadState::Listed) [[unlikely]] { // as in ArenaFree
+      if (mine.state == ThreadState::New) {
+        Register(mine);
+      } else {
+        ReturnAll(mine);
+      }
     }
   }
 
@@ -717,6 +925,7 @@ namespace lua
   bool gArenaPrefetch = true;
   bool gArenaHugePages = true;
 
+// GUARDED(sim-parity): equal results, shown by LuaArenaBuffer.ComesZeroedInEverySizeAlsoWhenItIsTakenAgain.
 #if SCFA_PLATFORM_LINUX // the mapped path below
   namespace
   {
@@ -729,6 +938,7 @@ namespace lua
     const std::size_t bytes
   ) noexcept
   {
+// GUARDED(sim-parity): equal results, shown by LuaArenaBuffer.ComesZeroedInEverySizeAlsoWhenItIsTakenAgain.
 #if SCFA_PLATFORM_LINUX // transparent huge pages are a Linux feature
     if (bytes >= kLargeBufferMin) {
       const std::size_t mapped = (bytes + kLargeBufferStep - 1u) / kLargeBufferStep * kLargeBufferStep;
@@ -737,7 +947,7 @@ namespace lua
         return nullptr;
       }
       if (gArenaHugePages) {
-        (void)::madvise(block, mapped, MADV_HUGEPAGE);
+        scfa::AskForLargePages(block, mapped);
       }
       return block;
     }
@@ -754,6 +964,7 @@ namespace lua
       return;
     }
     (void)bytes;
+// GUARDED(sim-parity): equal results, shown by LuaArenaBuffer.ComesZeroedInEverySizeAlsoWhenItIsTakenAgain.
 #if SCFA_PLATFORM_LINUX // pairs with the mapping above
     if (bytes >= kLargeBufferMin) {
       (void)::munmap(block, (bytes + kLargeBufferStep - 1u) / kLargeBufferStep * kLargeBufferStep);

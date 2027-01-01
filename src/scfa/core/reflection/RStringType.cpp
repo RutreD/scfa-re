@@ -83,8 +83,10 @@ void register_stringTypeInfoStartup()
   (void)Acquire();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_stringTypeInfoStartup_3f2685,
   register_stringTypeInfoStartup

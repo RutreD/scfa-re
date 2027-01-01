@@ -136,7 +136,9 @@ namespace scfa_container_tests
   using Tracked = BasicTracked<true>;
   using TrackedCopyRelocated = BasicTracked<false>;
 
-  /** The `value`s of a range of `BasicTracked`, or the range itself for plain ints. */
+  /**
+   * The `value`s of a range of `BasicTracked`, or the range itself for plain ints.
+   */
   template <class It>
   [[nodiscard]] std::vector<int> Values(
     It first,

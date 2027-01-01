@@ -10,7 +10,7 @@
 boolean ScfaLibrary_HasMap( string folder )
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherLibrary.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/LauncherLibrary.cpp)*
 
 Whether the game can see the map's files.
 

@@ -4,25 +4,31 @@
 
 #include <algorithm>
 
-// Added in our engine implementation: how big the dynamic sheet of a stratum mask is
-// (docs/graphics/RENDERER_BACKENDS.md, "Stratum mask resolution"), one axis.
-//
-// `saved` is the size the map file stores the mask at, `half` half the map's size in cells and `cells` the map's size
-// in cells. The mask keeps what it was saved with, but
-//   - never less than `half` (a coarser mask is raised to it, as before), and
-//   - never more than two texels per world unit (`2 * cells`), but always up to 2048 whatever the map's size, and never
-//   more than `ceiling`.
-//     So 2048 is allowed on any map, 4096 only on a map of 2048 cells or more (40 km), and 8192 only on a 4096 map (81
-//     km): the extra resolution is memory (an 8192 mask is 256 MB, two of them 512 MB) that a smaller map cannot use.
-// A `ceiling` of 0 (console variable ren_StratumMaskMax) gives back the shipped behaviour: every mask is `half`.
+/**
+ * Added in our engine implementation: how big the dynamic sheet of a stratum mask is
+ * (docs/graphics/RENDERER_BACKENDS.md, "Stratum mask resolution"), one axis.
+ *
+ * `saved` is the size the map file stores the mask at, `half` half the map's size in cells and `cells` the map's size
+ * in cells. The mask keeps what it was saved with, but
+ *   - never less than `half` (a coarser mask is raised to it, as before), and
+ *   - never more than two texels per world unit (`2 * cells`), but always up to 2048 whatever the map's size, and never
+ *   more than `ceiling`.
+ *     So 2048 is allowed on any map, 4096 only on a map of 2048 cells or more (40 km), and 8192 only on a 4096 map (81
+ *     km): the extra resolution is memory (an 8192 mask is 256 MB, two of them 512 MB) that a smaller map cannot use.
+ * A `ceiling` of 0 (console variable ren_StratumMaskMax) gives back the shipped behaviour: every mask is `half`.
+ */
 namespace moho
 {
-  // A 32-bit game has no room for two 8192 masks (512 MB).
+  /**
+   * A 32-bit game has no room for two 8192 masks (512 MB).
+   */
   constexpr int kStratumMaskCeiling = sizeof(void*) >= 8 ? 8192 : 4096;
   constexpr int kStratumMaskAnyMap = 2048;
 
-  /// ren_StratumMaskMax: the largest stratum mask side in texels (default kStratumMaskCeiling); 0 = half the map's
-  /// size, as shipped. Read as a map's terrain finishes loading.
+  /**
+   * ren_StratumMaskMax: the largest stratum mask side in texels (default kStratumMaskCeiling); 0 = half the map's
+   * size, as shipped. Read as a map's terrain finishes loading.
+   */
   extern int ren_StratumMaskMax;
 
   constexpr int StratumMaskExtent(
@@ -39,7 +45,9 @@ namespace moho
     return std::max(half, std::min(saved, cap));
   }
 
-  // The size rules, checked when this header is compiled.
+  /**
+   * The size rules, checked when this header is compiled.
+   */
   static_assert(
     StratumMaskExtent(2048, 1024, 2048, 8192) == 2048,
     "a 40 km map keeps a mask saved at one texel per unit"

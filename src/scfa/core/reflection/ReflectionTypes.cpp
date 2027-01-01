@@ -956,7 +956,9 @@ namespace scfa
 
   namespace
   {
-    /// REF_EnumNameCacheEnabled: one thread's recent names, by enum type and exact text.
+    /**
+     * REF_EnumNameCacheEnabled: one thread's recent names, by enum type and exact text.
+     */
     struct SEnumNameMemo
     {
       const REnumType* type = nullptr;
@@ -965,7 +967,9 @@ namespace scfa
     };
     thread_local SEnumNameMemo tEnumNameMemo[16];
 
-    /// The slot by the text alone: a name of another enum type in it is a miss (the type is checked).
+    /**
+     * The slot by the text alone: a name of another enum type in it is a miss (the type is checked).
+     */
     [[nodiscard]] SEnumNameMemo& EnumNameMemoSlot(
       const char* const text,
       const std::size_t length

@@ -29,6 +29,8 @@ namespace scfa::editor
    */
   std::vector<int> PairMirroredSlots(const std::vector<int>& partners);
 
-  /** The next free `ARMY_<n>` after every `ARMY_<k>` given (ARMY_1 when there are none). */
+  /**
+   * The next free `ARMY_<n>` after every `ARMY_<k>` given (ARMY_1 when there are none).
+   */
   std::string NextArmyName(const std::vector<std::string>& names);
 } // namespace scfa::editor

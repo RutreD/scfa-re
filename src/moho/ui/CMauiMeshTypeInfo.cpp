@@ -73,8 +73,10 @@ void moho::register_CMauiMeshTypeInfoStartup()
   (void)AcquireCMauiMeshTypeInfo();
 }
 
-// Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run this descriptor registration ahead of every
+ * consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CMauiMeshTypeInfoStartup_79dc60,
   moho::register_CMauiMeshTypeInfoStartup

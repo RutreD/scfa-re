@@ -1189,10 +1189,17 @@ namespace scfa::gal
     ID3D10Buffer* stagingBuffer = nullptr;
     const HRESULT createStagingBufferResult = mDevice->CreateBuffer(&stagingBufferDesc, nullptr, &stagingBuffer);
     if (createStagingBufferResult < 0) {
+      SafeRelease(gpuBuffer);
       ThrowGalErrorFromHresult("DeviceD3D10.cpp", 1056, createStagingBufferResult);
     }
 
-    return std::shared_ptr<VertexBuffer>(new VertexBufferD3D10(context, mDevice, gpuBuffer, stagingBuffer));
+    try {
+      return std::make_shared<VertexBufferD3D10>(context, mDevice, gpuBuffer, stagingBuffer);
+    } catch (...) {
+      SafeRelease(stagingBuffer);
+      SafeRelease(gpuBuffer);
+      throw;
+    }
   }
 
   /**
@@ -1711,7 +1718,9 @@ namespace scfa::gal
     static_cast<void>(mCursor.InitCursor());
   }
 
-  /** bool Tail-delegates to retained cursor show/hide loop control (`CursorD3D10::ShowCursor`). */
+  /**
+   * bool Tail-delegates to retained cursor show/hide loop control (`CursorD3D10::ShowCursor`).
+   */
   int DeviceD3D10::ShowCursor(
     const bool show
   )

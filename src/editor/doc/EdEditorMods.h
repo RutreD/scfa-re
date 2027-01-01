@@ -27,21 +27,33 @@ namespace scfa::editor
     std::string description;
     int api = 1; // `editor_api`; missing means 1
     bool editorMod = false;
-    /** `ui_only = false`: it also hooks the sim (its hook/ files), and plays take it as a sim mod. */
+    /**
+     * `ui_only = false`: it also hooks the sim (its hook/ files), and plays take it as a sim mod.
+     */
     bool simHooks = false;
   };
 
-  /** The top-level `key = value` lines of a mod_info.lua: strings without their quotes, other values as written. */
+  /**
+   * The top-level `key = value` lines of a mod_info.lua: strings without their quotes, other values as written.
+   */
   [[nodiscard]] std::map<std::string, std::string> ModInfoFields(const std::string& text);
   [[nodiscard]] EditorModInfo ReadEditorModInfo(const std::string& text, const std::filesystem::path& folder);
-  /** The editor mods in a mods folder (folders whose mod_info.lua says editor_mod = true), sorted by name. */
+  /**
+   * The editor mods in a mods folder (folders whose mod_info.lua says editor_mod = true), sorted by name.
+   */
   [[nodiscard]] std::vector<EditorModInfo> FindEditorMods(const std::filesystem::path& mods);
-  /** Why an editor mod can't run in this editor (its `editor_api`), or "". */
+  /**
+   * Why an editor mod can't run in this editor (its `editor_api`), or "".
+   */
   [[nodiscard]] std::string EditorModIncompatibility(int api);
-  /** A command id for a mod's command: `mod.<mod name, letters and digits>.<id>`. */
+  /**
+   * A command id for a mod's command: `mod.<mod name, letters and digits>.<id>`.
+   */
   [[nodiscard]] std::string EditorModCommandId(const std::string& modName, const std::string& id);
 
-  /** The turned-on mods (uids), kept as a uid a line. */
+  /**
+   * The turned-on mods (uids), kept as a uid a line.
+   */
   [[nodiscard]] std::set<std::string> ParseEnabledMods(const std::string& text);
   [[nodiscard]] std::string SaveEnabledMods(const std::set<std::string>& uids);
 } // namespace scfa::editor

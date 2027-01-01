@@ -14,14 +14,20 @@ namespace scfa::editor
 {
   namespace
   {
-    // Paint and Erase at full strength move a weight this far a second; Smooth closes this share of the gap.
+    /**
+     * Paint and Erase at full strength move a weight this far a second; Smooth closes this share of the gap.
+     */
     constexpr float kWeightPerSecond = 3.0f * 255.0f;
     constexpr float kBlendPerSecond = 8.0f;
     constexpr double kTwoPi = 6.283185307179586;
-    // N-way turns: copies are written this many texels past the brush's edge.
+    /**
+     * N-way turns: copies are written this many texels past the brush's edge.
+     */
     constexpr float kTurnRim = 2.0f;
 
-    /** Height samples per mask texel. */
+    /**
+     * Height samples per mask texel.
+     */
     [[nodiscard]] float SamplesPerTexel(
       const int maskWidth,
       const MaskTerrain& terrain
@@ -49,7 +55,9 @@ namespace scfa::editor
       return 1.0f - u * u * (3.0f - 2.0f * u);
     }
 
-    /** A value in [0, 1) per texel and stroke, for scatter. */
+    /**
+     * A value in [0, 1) per texel and stroke, for scatter.
+     */
     [[nodiscard]] float ScatterHash(
       const int x,
       const int z,
@@ -64,7 +72,9 @@ namespace scfa::editor
       return static_cast<float>(v & 0xFFFFu) / 65536.0f;
     }
 
-    /** A value in [0, 1) per texel, layer and brush step. */
+    /**
+     * A value in [0, 1) per texel, layer and brush step.
+     */
     [[nodiscard]] float Dither(
       const int x,
       const int z,
@@ -80,7 +90,9 @@ namespace scfa::editor
       return static_cast<float>(v & 0xFFFFu) / 65536.0f;
     }
 
-    /** Ground height (words) and slope (rise over run) under texel (x, z). */
+    /**
+     * Ground height (words) and slope (rise over run) under texel (x, z).
+     */
     void GroundAt(
       const MaskTerrain& terrain,
       const float perTexel,
@@ -125,7 +137,9 @@ namespace scfa::editor
       }
     };
 
-    /** The brush's centres in texels and its radius in texels. */
+    /**
+     * The brush's centres in texels and its radius in texels.
+     */
     struct Shape
     {
       float centreX[kMaxSymmetryCopies];
@@ -210,7 +224,9 @@ namespace scfa::editor
       return weight;
     }
 
-    /** The brush's new texel for (x, z), from the texels before the step. */
+    /**
+     * The brush's new texel for (x, z), from the texels before the step.
+     */
     [[nodiscard]] std::uint64_t Brushed(
       const Snapshot& snapshot,
       const int x,
@@ -326,7 +342,9 @@ namespace scfa::editor
       return !shape.limitSlope || slope <= shape.limitMaxSlope;
     }
 
-    /** The brush's weight for a texel's group: round, its falloff at the nearest copy (WeightAt); shaped. */
+    /**
+     * The brush's weight for a texel's group: round, its falloff at the nearest copy (WeightAt); shaped.
+     */
     [[nodiscard]] float GroupWeight(
       const Shape& shape,
       const int x,
@@ -513,7 +531,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** N-way turns: the nearest texel to (x, z) turned back into the first sector; false off the mask. */
+    /**
+     * N-way turns: the nearest texel to (x, z) turned back into the first sector; false off the mask.
+     */
     bool TurnedBackTexel(
       const int maskWidth,
       const int maskHeight,

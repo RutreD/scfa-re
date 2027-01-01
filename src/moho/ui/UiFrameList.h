@@ -13,19 +13,29 @@
 
 namespace moho
 {
-  /** `ui_FrameList`: 1 (the default) goes through the kept list, 0 walks every control each frame. */
+  /**
+   * `ui_FrameList`: 1 (the default) goes through the kept list, 0 walks every control each frame.
+   */
   extern bool ui_FrameList;
 
-  /** `ui_FrameListVerify`: 1 walks every control as well and logs a kept list that differs (slower). */
+  /**
+   * `ui_FrameListVerify`: 1 walks every control as well and logs a kept list that differs (slower).
+   */
   extern bool ui_FrameListVerify;
 
-  /** The control tree changed, or a control starts or stops asking for frames: kept lists are stale. */
+  /**
+   * The control tree changed, or a control starts or stops asking for frames: kept lists are stale.
+   */
   void UI_FrameListStale() noexcept;
 
-  /** How often UI_FrameListStale was called. */
+  /**
+   * How often UI_FrameListStale was called.
+   */
   [[nodiscard]] std::uint64_t UI_FrameListChanges() noexcept;
 
-  /** What one frame's calls went through. */
+  /**
+   * What one frame's calls went through.
+   */
   struct UiFrameListCounts
   {
     std::uint32_t visited = 0;   // controls a walk looked at
@@ -44,7 +54,9 @@ namespace moho
   class UiFrameList
   {
   public:
-    /** The walk the list stands for: every control from `first`, calling those that ask and show. */
+    /**
+     * The walk the list stands for: every control from `first`, calling those that ask and show.
+     */
     template <class Tree, class Call>
     static void Walk(
       Node* first,
@@ -68,7 +80,9 @@ namespace moho
       counts.treeInvisible = counts.invisible;
     }
 
-    /** One frame's calls under the root whose first control is `first`, in the walk's order. */
+    /**
+     * One frame's calls under the root whose first control is `first`, in the walk's order.
+     */
     template <class Tree, class Call>
     UiFrameListCounts Run(
       Node* const first,
@@ -113,7 +127,9 @@ namespace moho
       return counts;
     }
 
-    /** The list is made again by the next Run. */
+    /**
+     * The list is made again by the next Run.
+     */
     void Forget() noexcept
     {
       mMade = false;

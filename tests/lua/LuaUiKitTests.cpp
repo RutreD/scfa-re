@@ -46,8 +46,10 @@ namespace
     }
   };
 
-  // A list paints as many rows as its height holds: painted while its edges were still open, it failed the whole
-  // dialog. It may stand between the text before it and a button made after it.
+  /**
+   * A list paints as many rows as its height holds: painted while its edges were still open, it failed the whole
+   * dialog. It may stand between the text before it and a button made after it.
+   */
   TEST_F(
     LuaUiKit,
     AListGetsItsItemsOnceEveryNodeIsPlaced

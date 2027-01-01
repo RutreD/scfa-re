@@ -37,20 +37,36 @@ namespace platform
   inline constexpr bool kNanSignDiffers = false;
 #endif
 
-  /// What an operation without a result gives on x86 and x86-64.
+  /**
+   * What an operation without a result gives on x86 and x86-64.
+   */
   inline constexpr std::uint32_t kInvalidOnPc = 0xFFC00000u;
 
-  /// The same as the engine holds it, for a function that has to give it itself.
+  /**
+   * The same as the engine holds it, for a function that has to give it itself.
+   */
   inline constexpr double kInvalidResult =
     std::bit_cast<double>(kNanSignDiffers ? 0x7FF8000000000000u : 0xFFF8000000000000u);
 
-  /// The engine's own "no value": 7FC00000 on a PC. Use it instead of std::numeric_limits<float>::quiet_NaN().
+  /**
+   * The engine's own "no value": 7FC00000 on a PC. Use it instead of std::numeric_limits<float>::quiet_NaN().
+   */
   inline constexpr float kPositiveNaN = std::bit_cast<float>(kNanSignDiffers ? 0xFFC00000u : 0x7FC00000u);
 
   template <typename Real>
   concept FloatOrDouble = std::is_same_v<Real, float> || std::is_same_v<Real, double>;
 
-  /// A number of the engine, as a PC holds it.
+  /**
+   * A number of the engine, as a PC holds it.
+   *
+   * GUARDED(sim-parity): a NaN that leaves the engine has the sign that a PC gives it.
+   * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/math/nan-and-zero.md#the-sign-of-a-nan
+   * - **Differs:** an invalid operation gives a negative NaN on x86 and x86-64, a positive one on ARM64.
+   * - **Right:** the PC's sign, in checksums, files, messages and scripts.
+   * - **Use:** platform::NanToPc and NanFromPc at the edge; platform::Abs, SignBit, CopySign and kPositiveNaN inside.
+   * - **Never:** std::fabs, std::signbit, std::copysign or quiet_NaN in the simulation.
+   * - **Test:** NanSign.EachOperationOfTheEngineLeavesWithTheBitsOfAPc, NanSignSource.TheSimulationTakesNoSignByItself
+   */
   template <FloatOrDouble Real>
   [[nodiscard]] constexpr Real NanToPc(
     const Real value
@@ -65,7 +81,9 @@ namespace platform
     return value;
   }
 
-  /// A number as a PC holds it, for the engine. The same turn, named for its direction.
+  /**
+   * A number as a PC holds it, for the engine. The same turn, named for its direction.
+   */
   template <FloatOrDouble Real>
   [[nodiscard]] constexpr Real NanFromPc(
     const Real value
@@ -93,7 +111,9 @@ namespace platform
   template <class Type>
   inline constexpr bool kNoFloats = false;
 
-  /// NanToPc for a float, or for each one of a structure that holds floats and nothing else.
+  /**
+   * NanToPc for a float, or for each one of a structure that holds floats and nothing else.
+   */
   template <typename Floats>
   [[nodiscard]] inline Floats NansToPc(
     const Floats& value
@@ -118,7 +138,9 @@ namespace platform
     }
   }
 
-  /// NanFromPc for a float, or for each one of a structure that holds floats and nothing else.
+  /**
+   * NanFromPc for a float, or for each one of a structure that holds floats and nothing else.
+   */
   template <typename Floats>
   [[nodiscard]] inline Floats NansFromPc(
     const Floats& value
@@ -136,6 +158,14 @@ namespace platform
    *
    * The `__asm__` is no instruction. It hides that the zero is one, because a compiler that sees it makes a plain minus
    * of the subtraction. cmake/ScfaCheckNanSign.cmake looks for an `fnmul` in the simulation's machine code.
+   *
+   * GUARDED(sim-parity): a minus beside a product keeps the sign of a NaN.
+   * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/math/nan-and-zero.md#minus
+   * - **Differs:** ARM64 joins both into one instruction that turns the sign of the product, x86 does not.
+   * - **Right:** a NaN keeps its sign.
+   * - **Use:** platform::Minus(a) * b
+   * - **Never:** -a * b, or -(a * b)
+   * - **Test:** NanSign.MinusTurnsEveryNumber, and cmake/ScfaCheckNanSign.cmake at each link
    */
   template <FloatOrDouble Real>
   [[nodiscard]] constexpr Real Minus(
@@ -176,7 +206,9 @@ namespace platform
     return value;
   }
 
-  /// std::fabs for the engine. It makes a NaN positive on a PC, so on ARM64 it makes it negative.
+  /**
+   * std::fabs for the engine. It makes a NaN positive on a PC, so on ARM64 it makes it negative.
+   */
   template <FloatOrDouble Real>
   [[nodiscard]] constexpr Real Abs(
     const Real value
@@ -190,7 +222,9 @@ namespace platform
     return __builtin_elementwise_abs(value);
   }
 
-  /// std::signbit for the engine: whether a PC's number has the sign bit.
+  /**
+   * std::signbit for the engine: whether a PC's number has the sign bit.
+   */
   template <FloatOrDouble Real>
   [[nodiscard]] constexpr bool SignBit(
     const Real value
@@ -200,7 +234,9 @@ namespace platform
     return kNanSignDiffers && value != value ? !set : set;
   }
 
-  /// std::copysign for the engine. A NaN's sign can thus decide the sign of a number.
+  /**
+   * std::copysign for the engine. A NaN's sign can thus decide the sign of a number.
+   */
   template <FloatOrDouble Real>
   [[nodiscard]] constexpr Real CopySign(
     const Real size,
@@ -215,8 +251,10 @@ namespace platform
     }
   }
 
-  /// `result` of an addition, subtraction, multiplication or division of two numbers that a script holds, so as a PC
-  /// holds them: the first NaN among the two goes on, and without one the operation gave it.
+  /**
+   * `result` of an addition, subtraction, multiplication or division of two numbers that a script holds, so as a PC
+   * holds them: the first NaN among the two goes on, and without one the operation gave it.
+   */
   [[nodiscard]] constexpr float ScriptResult(
     const float result,
     const float first,

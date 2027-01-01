@@ -12,8 +12,10 @@ namespace scfa::remote::client
 {
   namespace
   {
-    // A link that falls behind the sim (the GUI at high game speed takes several beats a frame) still
-    // finds its beat; a link that stops taking does not grow this without end.
+    /**
+     * A link that falls behind the sim (the GUI at high game speed takes several beats a frame) still
+     * finds its beat; a link that stops taking does not grow this without end.
+     */
     constexpr std::size_t kMaxQueuedBeats = 256;
   } // namespace
 
@@ -63,6 +65,9 @@ namespace scfa::remote::client
     if (mNext != nullptr) {
       mNext->OnSyncWalkDone(sim, packet);
     }
+    if (static_cast<std::uint32_t>(packet.mCurBeat) % mEvery != 0u) {
+      return;
+    }
     std::vector<wire::SGridSlot> grids;
     const std::int32_t view = sim.mSyncFilter.focusArmy;
     if (view >= 0) {
@@ -74,12 +79,16 @@ namespace scfa::remote::client
         ) {
           continue;
         }
-        const moho::CIntelGrid* const kinds[2] = {
-          army->mConstDat.mVisionReconGrid.get(), army->mConstDat.mWaterReconGrid.get()
+        const moho::CIntelGrid* const kinds[kAllKinds] = {
+          army->mConstDat.mVisionReconGrid.get(),
+          army->mConstDat.mWaterReconGrid.get(),
+          army->mConstDat.mRadarReconGrid.get(),
+          army->mConstDat.mSonarReconGrid.get(),
+          army->mConstDat.mOmniReconGrid.get()
         };
-        for (std::uint8_t kind = 0; kind < 2u; ++kind) {
+        for (std::uint8_t kind = 0; kind < mKinds; ++kind) {
           const moho::CIntelGrid* const grid = kinds[kind];
-          if (grid == nullptr || grids.size() >= wire::kMaxGridSlots) {
+          if (grid == nullptr || (mKinds <= 2u && grids.size() >= wire::kMaxGridSlots)) {
             continue;
           }
           wire::SGridSlot& slot = grids.emplace_back();

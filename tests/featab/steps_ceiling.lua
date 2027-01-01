@@ -3,7 +3,7 @@ AB_PRESETS = {
     close = { 30, 0.9, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'base', { 'ren_CloudShadows 0', 'ren_WeatherRampSeconds 0', 'ren_Weather 2' }, 'close' },
+    { 'base', { 'ren_CloudShadows 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 2' }, 'close' },
     { 'hdr0', { 'ren_Hdr 0' }, 'close' },
     { 'hdr1', { 'ren_Hdr 1' }, 'close' },
     { 'taa0', { 'ren_Taa 0' }, 'close' },

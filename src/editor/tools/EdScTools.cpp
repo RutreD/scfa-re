@@ -34,7 +34,9 @@ namespace scfa::editor
       return std::hypot(a.x - b.x, a.z - b.z);
     }
 
-    /** A sub-grid of the heights in map units, samples [x0, x1] x [z0, z1]. */
+    /**
+     * A sub-grid of the heights in map units, samples [x0, x1] x [z0, z1].
+     */
     std::shared_ptr<field::Grid> HeightGrid(
       const std::uint16_t* heights,
       const int width,

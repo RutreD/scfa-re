@@ -33,7 +33,9 @@ namespace moho
   {
     static scfa::RType* sPointerType;
 
-    // Is scfa::RObject's vptr.
+    /**
+     * Is scfa::RObject's vptr.
+     */
     fa::string mBlueprintId;
     std::int32_t mBlueprintOrdinal;
     RRuleGameRules* mOwner;

@@ -36,19 +36,6 @@ namespace
   constexpr std::uint32_t kSndParamsHashSalt = 0x7BEF2693u;
 
   /**
-   * The sound subsystem's file-scope globals, constructed in declaration order;
-   * a later constructor throwing unwinds the earlier ones.
-   *
-   * They were formerly transcribed by hand as `InitSoundStructs` /
-   * `TeardownSoundStructs` in moho/audio/SoundSubsystemBootstrap.cpp, over six
-   * reach-in structs restating `std::_Tree::_Node` and `std::_List::_Node` --
-   * that file allocated six mirror blocks at startup that nothing ever read,
-   * and freed them at exit.
-   *
-   * The two `CSndVar` lanes are documented in CSndVar.cpp.
-   */
-
-  /**
    * The shipped subsystem guards all seven globals with the single
    * `boost::mutex` below, which every one of the eight accessors takes --
    * including this file's `RegisterSndParamsInstance` and CSndVar.cpp's three
@@ -70,7 +57,9 @@ namespace
    */
   fa::multimap<std::uint32_t, moho::CSndParams*> gSndParamsHashCache;
 
-  // The cache is an RB-tree keyed on the descriptor pointer.
+  /**
+   * The cache is an RB-tree keyed on the descriptor pointer.
+   */
   using SharedAmbientLoopMap = fa::map<moho::CSndParams*, moho::HSndEntityLoop*>;
 
   /**

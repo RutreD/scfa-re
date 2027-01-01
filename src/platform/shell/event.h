@@ -117,8 +117,10 @@ public:
   {
     return m_skipped;
   }
-  // The 2.4.2 window library queues copies of events posted across threads; the shell only dispatches
-  // directly, so no copy is ever made.
+  /**
+   * The 2.4.2 window library queues copies of events posted across threads; the shell only dispatches
+   * directly, so no copy is ever made.
+   */
   virtual ShellEvent* Clone() const
   {
     return nullptr;
@@ -195,8 +197,15 @@ public:
   bool m_altDown = false;
   bool m_metaDown = false;
   bool m_scanCode = false;
-  // On Windows the virtual-key code and the WM_KEYDOWN lParam (bit 30: the key was already
-  // down). The window system (issue #256) fills them the same way.
+  /**
+   * Added in our engine implementation: m_keyCode is a typed character, not a key's code. Letters above 300 (Cyrillic,
+   * Polish) have the same numbers as SHELL_KEY_* codes.
+   */
+  bool m_typedText = false;
+  /**
+   * On Windows the virtual-key code and the WM_KEYDOWN lParam (bit 30: the key was already
+   * down). The window system (issue #256) fills them the same way.
+   */
   ShellUint32 m_rawCode = 0;
   ShellUint32 m_rawFlags = 0;
 };
@@ -210,8 +219,10 @@ public:
     : ShellEvent(0, mouseType)
   {}
 
-  // src/common/event.cpp 2.4.2: buttons are numbered 1 (left), 2 (middle), 3 (right) here,
-  // -1 for any.
+  /**
+   * src/common/event.cpp 2.4.2: buttons are numbered 1 (left), 2 (middle), 3 (right) here,
+   * -1 for any.
+   */
   bool IsButton() const
   {
     return Button(SHELL_MOUSE_BTN_ANY);
@@ -346,7 +357,9 @@ public:
 
 class SHELL_DC;
 
-// The window events the application shell handles. The window system (issue #256) sends them.
+/**
+ * The window events the application shell handles. The window system (issue #256) sends them.
+ */
 class ShellPaintEvent : public ShellEvent
 {
 public:
@@ -451,8 +464,10 @@ public:
   bool m_veto = false;
 };
 
-// The 2.4.2 window library ActivateEvent: the top-level window got (true) or lost the keyboard, as Windows'
-// WM_ACTIVATEAPP told the frame.
+/**
+ * The 2.4.2 window library ActivateEvent: the top-level window got (true) or lost the keyboard, as Windows'
+ * WM_ACTIVATEAPP told the frame.
+ */
 class ShellActivateEvent : public ShellEvent
 {
 public:

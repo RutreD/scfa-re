@@ -31,6 +31,8 @@ namespace scfa::editor
   EmitterModBlueprint(const EmitterBlueprint& game, const EmitterBlueprint& edited, const std::string& source);
   [[nodiscard]] EffectModBlueprint
   FlatModBlueprint(const FlatBlueprint& game, const FlatBlueprint& edited, const std::string& source);
-  /** Where a game effect's mod blueprint goes in the project: `/effects/emitters/x.bp` -> `effects/emitters/x.bp`. */
+  /**
+   * Where a game effect's mod blueprint goes in the project: `/effects/emitters/x.bp` -> `effects/emitters/x.bp`.
+   */
   [[nodiscard]] std::string EffectModFile(const std::string& source);
 } // namespace scfa::editor

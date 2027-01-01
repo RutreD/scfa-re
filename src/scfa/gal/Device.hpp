@@ -4,6 +4,7 @@
 
 #include <cstdint>
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -65,10 +66,19 @@ namespace scfa::gal
     fa::string swapChain;                     // e.g. "1280x720 flip-discard 3 buffers, tearing"
     bool vsync = false;
     std::uint32_t gpuDrivenFeatures = 0;
-    // The GPU shares the system's memory (an integrated or APU graphics chip): D3D12's UMA architecture, D3D11.3's
-    // unified memory option, Vulkan's integrated device type. False where the API can't say (Direct3D 9).
+    /**
+     * The GPU shares the system's memory (an integrated or APU graphics chip): D3D12's UMA architecture, D3D11.3's
+     * unified memory option, Vulkan's integrated device type. False where the API can't say (Direct3D 9).
+     */
     bool integratedGpu = false;
-    // The GPU has the hardware to trace rays, whether the device set it up or not. Vulkan alone says it.
+    /**
+     * The processor draws: a software renderer, Mesa's llvmpipe or Windows' WARP. The computer has no graphics card, as
+     * many a virtual machine, or none with a driver for the API.
+     */
+    bool softwareRenderer = false;
+    /**
+     * The GPU has the hardware to trace rays, whether the device set it up or not. Vulkan alone says it.
+     */
     bool rayTracingHardware = false;
   };
 
@@ -101,6 +111,12 @@ namespace scfa::gal
     static Device* Create(DeviceContext* context);
 
     /**
+     * Added in our engine implementation: deletes the active device, then makes `device` the active one and takes it
+     * over. For a device that `Create` does not know: a test's own.
+     */
+    static void Install(Device* device);
+
+    /**
      * Installs the base vtable and builds the empty output context.
      * Both backend constructors inline it.
      */
@@ -128,7 +144,9 @@ namespace scfa::gal
      * (slot 6) calls it too. Both shipped backends leave it empty.
      */
     virtual void Func1() const = 0;
-    /** Replaces `outModes` with the display modes of adapter `adapterIndex` as `{width, height, refresh}` triples. */
+    /**
+     * Replaces `outModes` with the display modes of adapter `adapterIndex` as `{width, height, refresh}` triples.
+     */
     virtual void GetModesForAdapter(fa::vector<HeadAdapterMode>& outModes, int adapterIndex) = 0;
     /**
      * Returns the output context of head `headIndex` - its back-buffer colour target and depth/stencil target - or
@@ -265,6 +283,23 @@ namespace scfa::gal
      */
     virtual void Present() = 0;
     /**
+     * Added in our engine implementation: called when a frame is drawn. True when the device finishes and shows it now
+     * (Direct3D 12's `d3d_ShowAhead`): the next Present then only takes the outcome. `paced`: a frame limit is set.
+     */
+    virtual bool EndFrame(
+      const bool paced
+    )
+    {
+      static_cast<void>(paced);
+      return false;
+    }
+    /**
+     * Added in our engine implementation (issue #1413): with vertical sync, returns once the display has taken enough
+     * of the shown pictures (scfa/gal/DisplayPace.h). The main loop calls it right before it takes the mouse's
+     * messages.
+     */
+    virtual void WaitForDisplay() {}
+    /**
      * Uploads the hardware cursor image.
      */
     virtual void SetCursor(const CursorContext* context) = 0;
@@ -359,27 +394,68 @@ namespace scfa::gal
     // backend compiles unchanged and a caller that asks `GetGpuDrivenFeatures()`
     // first keeps its original path.
 
-    /** The `GpuDrivenFeature` bits this backend implements; 0 here. */
+    /**
+     * The `GpuDrivenFeature` bits this backend implements; 0 here.
+     */
     [[nodiscard]] virtual std::uint32_t GetGpuDrivenFeatures() const;
-    /** The `GpuDrivenPath` bits this backend has passed parity on (auto turns those on); 0 here. */
+    /**
+     * The `GpuDrivenPath` bits this backend has passed parity on (auto turns those on); 0 here.
+     */
     [[nodiscard]] virtual std::uint32_t GetGpuDrivenVerified() const;
-    /** A buffer shaders read (and, with `shaderWrite`, compute shaders write); empty here. */
+    /**
+     * A buffer shaders read (and, with `shaderWrite`, compute shaders write); empty here.
+     */
     virtual std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDesc& desc);
-    /** Overwrites elements [firstElement, firstElement + count) of `buffer` from `data`. */
+    /**
+     * Overwrites elements [firstElement, firstElement + count) of `buffer` from `data`.
+     */
     virtual void UpdateGpuBuffer(GpuBuffer& buffer, std::uint32_t firstElement, std::uint32_t count, const void* data);
-    /** Compiles an engine-owned HLSL program; empty here and on a compile error. */
+    /**
+     * Compiles an engine-owned HLSL program; empty here and on a compile error.
+     */
     virtual std::shared_ptr<GpuProgram> CreateGpuProgram(const GpuProgramDesc& desc);
-    /** One vertex-pulling draw (GpuDrivenFeature::kGpuFeatureVertexPulling); no-op here. */
+    /**
+     * Added in our engine implementation: a colour target that compute programs write (`GpuBindings::writeTargets`) and
+     * shaders read (`targets`, `extraTarget`); no draw may go into it. Empty here and without kGpuFeatureTextureWrites,
+     * or kGpuFeatureManyTextures for another format than Rgba8 or more than one mip level.
+     */
+    virtual std::shared_ptr<RenderTarget>
+    CreateWritableTarget(std::uint32_t width, std::uint32_t height, GpuTargetFormat format, std::uint32_t levels = 1U);
+    /**
+     * One vertex-pulling draw (GpuDrivenFeature::kGpuFeatureVertexPulling); no-op here.
+     */
     virtual void DrawGpuProgram(const GpuDrawCall& call);
-    /** One compute dispatch (GpuDrivenFeature::kGpuFeatureCompute); no-op here. */
+    /**
+     * One compute dispatch (GpuDrivenFeature::kGpuFeatureCompute); no-op here.
+     */
     virtual void DispatchGpuProgram(const GpuDispatch& dispatch);
+    /**
+     * Added in our engine implementation: one dispatch with many textures (kGpuFeatureManyTextures); no-op here.
+     */
+    virtual void DispatchManyTextures(const GpuTextureDispatch& dispatch);
+    /**
+     * Pixels a side of the tiles `SetShadingRates` works in (GpuDrivenFeature::kGpuFeatureShadingRates); 0 here.
+     */
+    [[nodiscard]] virtual std::uint32_t GetShadingRateTile() const;
+    /**
+     * Takes how coarsely each tile of the target shades: one byte a tile, rows `rowBytes` (a multiple of 256) apart,
+     * 0 every pixel, 5 blocks of 2x2, 10 of 4x4 (kGpuFeatureLargeShadingRates). Null forgets them.
+     */
+    virtual void SetShadingRates(GpuBuffer* rates, std::uint32_t tilesX, std::uint32_t tilesY, std::uint32_t rowBytes);
+    /**
+     * Whether the draws from here on shade as coarsely as the last `SetShadingRates` says, or 2x2 at most, or as their
+     * vertex shader does (which needs kGpuFeatureShadingRates only).
+     */
+    virtual void SetCoarseShading(CoarseShading how);
     /**
      * Brackets one `RenderProfiler` region with GPU timestamps (GpuDrivenFeature::kGpuFeatureTimestamps); the backend
      * reports the times back to `RenderProfiler::AddGpuTime`. No-ops here.
      */
     virtual void BeginProfileRegion(std::uint32_t region);
     virtual void EndProfileRegion(std::uint32_t region);
-    /** Fills `out` with the backend, adapter and memory state (`ren_Info`); false here. */
+    /**
+     * Fills `out` with the backend, adapter and memory state (`ren_Info`); false here.
+     */
     virtual bool GetRuntimeInfo(DeviceRuntimeInfo& out);
     /**
      * Copies elements [firstElement, firstElement + count) of `buffer` into `out`, waiting for the GPU to finish
@@ -405,6 +481,20 @@ namespace scfa::gal
     virtual bool CopyDepthStencil(DepthStencilTarget& destination, DepthStencilTarget& source);
 
     /**
+     * Added in our engine implementation: whether a draw that writes no depth may sample the depth target it tests
+     * against; else it needs a copy.
+     */
+    [[nodiscard]] virtual bool SamplesBoundDepth() const noexcept
+    {
+      return false;
+    }
+
+    /**
+     * Added in our engine implementation: whether it may do so with `depth`, which has to be made for sampling.
+     */
+    [[nodiscard]] bool SamplesDepth(const std::shared_ptr<DepthStencilTarget>& depth) const;
+
+    /**
      * Added in our engine implementation: the owner won't lock this static buffer again, so a backend that keeps a CPU
      * copy of it can free that. Nothing here.
      */
@@ -420,9 +510,16 @@ namespace scfa::gal
 
     /**
      * Added in our engine implementation (ren_CopyWrittenOnly): draws of this dynamic buffer only read bytes written
-     * since its last discard lock, which may be several frames old.
+     * since its last discard lock, which may be several frames old. `writtenOnly` false takes that back.
      */
-    virtual void CopyWrittenOnly(VertexBuffer& buffer);
+    virtual void CopyWrittenOnly(VertexBuffer& buffer, bool writtenOnly = true);
+
+    /**
+     * Added in our engine implementation (ren_ParticleMerge; GpuDrivenFeature::kGpuFeatureEffectTextureList): the 2D
+     * textures of the texture array that effect passes bound from now on declare, at most effects::kTextureListSize.
+     * The device holds them until the next call. Nothing here.
+     */
+    virtual void SetEffectTextureList(const std::shared_ptr<Texture>* textures, std::uint32_t count);
 
     /**
      * Added in our engine implementation (ui_GlassFromWorld): `target` is drawn, and a later draw reads it. A backend
@@ -436,7 +533,9 @@ namespace scfa::gal
      * builds the ray-tracing structure of one piece of geometry and returns its handle, or 0 (here, and when it fails).
      */
     virtual RayGeometryId CreateRayGeometry(const RayGeometryDesc& desc);
-    /** Frees a piece once no frame in flight still reads it; nothing here. */
+    /**
+     * Frees a piece once no frame in flight still reads it; nothing here.
+     */
     virtual void DestroyRayGeometry(RayGeometryId geometry);
     /**
      * The placed pieces the next draws trace against, replacing the last list; `count` 0 empties the scene. False when
@@ -453,9 +552,34 @@ namespace scfa::gal
      * the order `DeviceContext::mAdapter` counts them. Empty here.
      */
     virtual void GetAdapterNames(std::vector<std::string>& outNames) const;
+    /**
+     * Issue #1113: fits the picture of a head that has one of its own (Head::mFitted) into the window's image now, and
+     * not at Present, so that what comes after is drawn in the window's own pixels. Returns that image, which is good
+     * until Present; null for a head that draws into it anyway.
+     */
+    [[nodiscard]] virtual std::shared_ptr<RenderTarget> FitHead(
+      const std::uint32_t head
+    )
+    {
+      static_cast<void>(head);
+      return nullptr;
+    }
+    /**
+     * Added in our engine implementation: runs `job` on a shader worker (EffectRuntime.h), for programs that take
+     * seconds to compile. The device lives until it ends; one that has not begun by then is dropped.
+     */
+    void RunInBackground(std::function<void(Device&)> job);
 
   protected:
+    /**
+     * Waits for the running jobs of RunInBackground. First thing in the end of a backend that compiles GPU programs.
+     */
+    void EndBackgroundWork() noexcept;
     OutputContext outputContext_{}; // the bound targets (`ClearTarget` / `GetContext`)
+
+  private:
+    struct BackgroundWork;
+    std::shared_ptr<BackgroundWork> mBackgroundWork; // none before the first job
   };
 
   /**

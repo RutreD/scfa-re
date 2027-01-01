@@ -24,7 +24,9 @@ namespace
   using moho::griff::skirts::kRefused;
   using moho::griff::skirts::Light;
 
-  /// The draft's buildings in these colours, each at the x of its index, by which a test says which gain adjacency.
+  /**
+   * The draft's buildings in these colours, each at the x of its index, by which a test says which gain adjacency.
+   */
   std::vector<Building> Buildings(
     const std::initializer_list<std::uint32_t> colors
   )
@@ -39,7 +41,9 @@ namespace
     return buildings;
   }
 
-  /// A structure that the buildings at these x gain adjacency from.
+  /**
+   * A structure that the buildings at these x gain adjacency from.
+   */
   auto Beside(
     std::vector<float> xs
   )

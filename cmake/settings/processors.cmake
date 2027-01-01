@@ -136,8 +136,7 @@ scfa_processor(apple-m6 ARCH ARM64 WHAT "Macs since 2026, with the Pro, Max and 
   INCLUDES apple-m5
   WINDOWS "-- a processor of Macs"
   LINUX "-- a processor of Macs"
-  MACOS -mcpu=apple-m6
+  # Then: -mcpu=apple-m6, HAS_MACOS 6 and RELEASE_MACOS yes. The configuring says when the compiler knows it.
+  MACOS "-- the LLVM of cmake/settings/tools.cmake does not know it yet, and a Mac with it takes the row above"
   ANDROID "-- a processor of Macs"
-  HAS_MACOS 6
-  RELEASE_MACOS yes
   PROVED "-- there was no such Mac to play recorded games on")

@@ -178,7 +178,9 @@ namespace scfa::editor
       return kSets;
     }
 
-    /** Studio's Defs: slope window, per 1,000 square units (Citadel), spacing, scale, decal size, clustering. */
+    /**
+     * Studio's Defs: slope window, per 1,000 square units (Citadel), spacing, scale, decal size, clustering.
+     */
     std::vector<DetailClass> Defs()
     {
       std::vector<DetailClass> d(6);

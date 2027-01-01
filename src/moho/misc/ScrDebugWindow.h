@@ -46,17 +46,23 @@ namespace moho
      */
     void OnScriptPause(const fa::string& sourceName, int sourceLine);
 
-    // ScrDebugHooks.h's sScrDebugWindowPostPause, from the paused script's thread: OnScriptPause
-    // runs on the main thread (Tick).
+    /**
+     * ScrDebugHooks.h's sScrDebugWindowPostPause, from the paused script's thread: OnScriptPause
+     * runs on the main thread (Tick).
+     */
     void PostPause(const fa::string& sourceName, int sourceLine);
 
-    // SCR_DestroyDebugWindow's request: the window goes at its next Tick.
+    /**
+     * SCR_DestroyDebugWindow's request: the window goes at its next Tick.
+     */
     void RequestDestroy()
     {
       mDestroyRequested = true;
     }
 
-    // The menu and tool commands.
+    /**
+     * The menu and tool commands.
+     */
     void OnCloseFile();
     void OnCloseAllFiles();
     void OnReloadAll();
@@ -88,7 +94,9 @@ namespace moho
       std::string line;
     };
 
-    // A folder of the source tree, listed the first time it opens (GenericDirCtrl).
+    /**
+     * A folder of the source tree, listed the first time it opens (GenericDirCtrl).
+     */
     struct FolderNode
     {
       std::string path;

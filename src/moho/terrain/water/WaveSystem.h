@@ -42,7 +42,9 @@ namespace moho
      */
     explicit WaveParameters(LuaPlus::LuaObject& source);
 
-    /** Builds one preset directly from typed engine values (no Lua table involved). */
+    /**
+     * Builds one preset directly from typed engine values (no Lua table involved).
+     */
     WaveParameters(
       const fa::string& texturePath,
       const fa::string& rampPath,
@@ -72,7 +74,9 @@ namespace moho
     virtual ~WaveParameters();
 
   private:
-    /** Reads `texture`/`ramp` (strings), `position`/`velocityDelta` (1-based 3-element Lua arrays). */
+    /**
+     * Reads `texture`/`ramp` (strings), `position`/`velocityDelta` (1-based 3-element Lua arrays).
+     */
     void PopulateFromLua(LuaPlus::LuaObject& source);
 
     fa::string mTexturePath;                          // "texture"
@@ -274,11 +278,13 @@ namespace moho
     void Update(const GeomCamera3& camera, float elapsedSeconds, std::int32_t tick);
 
   public:
-    // Is the hole MSVC leaves after the vfptr of an 8-aligned class.
-    // The wave system's own spatial database. It used to
-    // be an 8-byte handle plus an opaque mRuntimeBlock10[0x8C] tail -- the
-    // same split the mesh renderer carried, because one flat type had to
-    // serve as both the database and the per-object entry.
+    /**
+     * Is the hole MSVC leaves after the vfptr of an 8-aligned class.
+     * The wave system's own spatial database. It used to
+     * be an 8-byte handle plus an opaque mRuntimeBlock10[0x8C] tail -- the
+     * same split the mesh renderer carried, because one flat type had to
+     * serve as both the database and the per-object entry.
+     */
     SpatialDB<WaveGenerator> mSpatialMeshInstance;
     scfa::core::FastVector<WaveGenerator*> mWaveGenerators;
     scfa::fastvector_n<WaveGenerator*, 100> mGeneratorCache;

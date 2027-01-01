@@ -12,8 +12,8 @@ int LuaTableConcat(
 {
   std::size_t separatorLength = 0;
   const char* const separator = luaL_optlstring(state, 2, "", &separatorLength);
-  int first = static_cast<int>(luaL_optnumber(state, 3, 1.0));
-  int last = static_cast<int>(luaL_optnumber(state, 4, 0.0));
+  int first = fa::TruncateToInt(luaL_optnumber(state, 3, 1.0));
+  int last = fa::TruncateToInt(luaL_optnumber(state, 4, 0.0));
 
   luaL_checktype(state, 1, LUA_TTABLE);
   if (last == 0) {
@@ -180,7 +180,11 @@ int LuaTableSort(
   const int count = luaL_getn(state, 1);
   luaL_checkstack(state, 40, "");
   lua_settop(state, 2);
-  LuaTableAuxSort(state, 1, count);
+  if (moho::lua_FastSort) {
+    LuaTableFastSort(state, count);
+  } else {
+    LuaTableAuxSort(state, 1, count);
+  }
   return 0;
 }
 
@@ -273,13 +277,16 @@ int LuaTableUnpack(
 {
   luaL_checktype(state, 1, LUA_TTABLE);
   const int length = lua_getn(state, 1);
+  // Not fa::TruncateToInt: from the original's 0x80000000 this would unpack 2^31 entries.
   int index = static_cast<int>(luaL_optnumber(state, 2, 1.0f));
-  const int last = static_cast<int>(luaL_optnumber(state, 3, static_cast<lua_Number>(length)));
+  const int last = fa::TruncateToInt(luaL_optnumber(state, 3, static_cast<lua_Number>(length)));
   if (last < index) {
     return 0;
   }
 
-  const int count = last - index + 1;
+  // The span of two ints: a wrapped count would pass the stack check below and write past the stack.
+  const std::int64_t span = static_cast<std::int64_t>(last) - index + 1;
+  const int count = static_cast<int>(std::min<std::int64_t>(span, std::numeric_limits<int>::max() / 2));
   luaL_checkstack(state, count, "too many results to unpack");
   for (; index <= last; ++index) {
     lua_rawgeti(state, 1, index);
@@ -701,7 +708,7 @@ int math_ldexp(
   lua_State* const state
 )
 {
-  const int exponent = static_cast<int>(luaL_checknumber(state, 2));
+  const int exponent = fa::TruncateToInt(luaL_checknumber(state, 2));
   const lua_Number value = luaL_checknumber(state, 1);
   lua_pushnumber(state, static_cast<lua_Number>(LuaLdexpBridgeB(value, exponent)));
   return 1;
@@ -750,8 +757,22 @@ int math_max(
 }
 
 /**
+ * Where math.random is on this thread. Windows' rand starts each thread from 1.
+ */
+thread_local std::uint32_t sRandomState = 1u;
+
+/**
+ * The next number of Windows' rand, on every system: 0 to 0x7FFF.
+ */
+[[nodiscard]] int NextRandom() noexcept
+{
+  sRandomState = sRandomState * 214013u + 2531011u;
+  return static_cast<int>((sRandomState >> 16u) & 0x7FFFu);
+}
+
+/**
  * Reads one numeric seed argument, truncates it to integer seed lane, and
- * re-seeds the C runtime RNG.
+ * starts the numbers of math.random from it.
  */
 int math_randomseed(
   lua_State* const state
@@ -762,7 +783,7 @@ int math_randomseed(
   // undefined for them, and NaN, infinities and values beyond int64 seed 0 (the
   // integer indefinite's low dword).
   const auto seed = static_cast<unsigned int>(fa::TruncateToInt64(luaL_checknumber(state, 1)));
-  std::srand(seed);
+  sRandomState = seed;
   return 0;
 }
 
@@ -781,7 +802,7 @@ int math_asin(
 }
 
 /**
- * The scale the engine applies to `rand()` to reach [0,1).
+ * The scale the engine applies to NextRandom() to reach [0,1).
  *
  * This is 0x38000100, which is NOT 1/32768 (that would be 0x38000000) - the
  * fork's constant is a hair larger. Kept bit-exact rather than "corrected",
@@ -792,12 +813,22 @@ constexpr float kLuaRandomScale = 3.0518509447574615e-05f;
 /**
  * Lua's three-form `math.random`: no argument yields the raw [0,1) sample, one argument `u` yields an integer in [1,u],
  * and two arguments `l,u` yield an integer in [l,u].
+ *
+ * GUARDED(sim-parity): the simulation draws from its own random numbers.
+ * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/math/math-library.md#random-numbers
+ * - **Differs:** each system's rand has its own sequence, so this function has that of Windows. It starts anew on each
+ *   thread and is in no saved game.
+ * - **Right:** the simulation's stream, which is saved and compared.
+ * - **Use:** Random in a script. The game's own lua/system/config.lua puts it in the place of math.random. In the
+ *   engine CRandomStream.
+ * - **Never:** std::rand, std::random_device; math.random in a state of the simulation that did not load that file.
+ * - **Test:** LuaMathLib.RandomHasTheSequenceOfWindows
  */
 int math_random(
   lua_State* const state
 )
 {
-  const float sample = static_cast<float>(std::rand() % 0x7FFF) * kLuaRandomScale;
+  const float sample = static_cast<float>(NextRandom() % 0x7FFF) * kLuaRandomScale;
 
   const int argumentCount = lua_gettop(state);
   if (argumentCount == 0) {
@@ -806,7 +837,7 @@ int math_random(
   }
 
   if (argumentCount == 1) {
-    const int upper = static_cast<int>(luaL_checknumber(state, 1));
+    const int upper = fa::TruncateToInt(luaL_checknumber(state, 1));
     if (upper < 1) {
       luaL_argerror(state, 1, "interval is empty");
     }
@@ -820,8 +851,8 @@ int math_random(
     luaL_error(state, "wrong number of arguments");
   }
 
-  const int lower = static_cast<int>(luaL_checknumber(state, 1));
-  const int upper = static_cast<int>(luaL_checknumber(state, 2));
+  const int lower = fa::TruncateToInt(luaL_checknumber(state, 1));
+  const int upper = fa::TruncateToInt(luaL_checknumber(state, 2));
   if (lower > upper) {
     luaL_argerror(state, 2, "interval is empty");
   }
@@ -875,7 +906,7 @@ int luaB_error(
   lua_State* const state
 )
 {
-  const int level = static_cast<int>(luaL_optnumber(state, 2, 1.0f));
+  const int level = fa::TruncateToInt(luaL_optnumber(state, 2, 1.0f));
   luaL_checkany(state, 1);
   if (lua_isstring(state, 1) != 0 && level != 0) {
     luaL_where(state, level);
@@ -986,7 +1017,7 @@ void getfunc(
   }
 
   ::lua_Debug activationRecord{};
-  const int level = static_cast<int>(luaL_optnumber(state, 1, 1.0f));
+  const int level = fa::TruncateToInt(luaL_optnumber(state, 1, 1.0f));
   if (level < 0) {
     luaL_argerror(state, 1, "level must be non-negative");
   }

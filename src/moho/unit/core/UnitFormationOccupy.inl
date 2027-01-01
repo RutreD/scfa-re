@@ -10,9 +10,7 @@ moho::math::Vector3f Unit::GetFormationVector() const
 {
   moho::math::Vector3f result{0.0f, 0.0f, 0.0f};
 
-  if (
-    IsUnitState(UNITSTATE_TransportLoading) || IsUnitState(UNITSTATE_Refueling) || mInfoCache.mFormationLayer == nullptr
-  ) {
+  if (IsUnitState(UNITSTATE_TransportLoading) || IsUnitState(UNITSTATE_Refueling) || !mInfoCache.HasFormation()) {
     return result;
   }
 
@@ -24,6 +22,11 @@ moho::math::Vector3f Unit::GetFormationVector() const
   }
 
   const auto* const formationLayer = static_cast<const CAiFormationInstance*>(mInfoCache.mFormationLayer);
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+  if (!mInfoCache.FormationIsAlive()) {
+    return result;
+  }
+#endif
   if (formationLayer != nullptr && formationLayer->CommandIsForm()) {
     formationLayer->GetForwardVector(&result, const_cast<Unit*>(this));
   }
@@ -77,10 +80,14 @@ void Unit::UpdateInfoCache()
 
   CAiFormationInstance* const formation = static_cast<CAiFormationInstance*>(GetFormation());
   SOffsetInfo* offsetInfo = nullptr;
+  const auto previousFormation = mInfoCache.FormationKey(); // a new one may be where the last was
 
   if (formation != nullptr && formation->CommandIsForm() && formation->Contains(this, false)) {
     offsetInfo = formation->GetOffsetInfo(this);
     mInfoCache.mFormationLayer = static_cast<CFormationInstance*>(formation);
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    mInfoCache.mFormationNumber = SimBlockLane::NumberOf(formation);
+#endif
     mInfoCache.mFormationPriorityOrder = formation->GetPriority(this, offsetInfo);
 
     Unit* const formationLead = formation->GetLeader(this, offsetInfo);
@@ -96,11 +103,17 @@ void Unit::UpdateInfoCache()
     // Layer = null, priority = 1, lead link cleared, heading = own position,
     // distance = 0, flag = false.
     mInfoCache.mFormationLayer = nullptr;
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    mInfoCache.mFormationNumber = 0u;
+#endif
     mInfoCache.mFormationPriorityOrder = 1;
     mInfoCache.mFormationLeadRef.Set(nullptr);
     mInfoCache.mFormationHeadingHint = GetPosition();
     mInfoCache.mFormationDistanceMetric = 0.0f;
     mInfoCache.mHasFormationSpeedData = false;
+  }
+  if (mInfoCache.FormationKey() != previousFormation) {
+    UNIT_NoteSeenInput(*this); // units that touch it ask whether they share its formation
   }
 
   const RUnitBlueprint* const blueprint = GetBlueprint();
@@ -118,20 +131,11 @@ void Unit::UpdateInfoCache()
   }
 
   float speedScale = 1.0f;
-  float clampedFormationSpeed = topSpeed;
+  float formationSpeed = 0.0f;
   if (formation != nullptr && offsetInfo != nullptr) {
-    const float formationSpeed = formation->CalcFormationSpeed(this, &speedScale, offsetInfo);
-    if (formationSpeed > 0.0f) {
-      clampedFormationSpeed = (formationSpeed > topSpeed) ? topSpeed : formationSpeed;
-    }
+    formationSpeed = formation->CalcFormationSpeed(this, &speedScale, offsetInfo);
   }
-
-  const float scaledSpeed = speedScale * clampedFormationSpeed;
-  // `comiss scaled, top` / `ja` keeps `top`; unordered falls through to the
-  // scaled value.
-  if (!(scaledSpeed > topSpeed)) {
-    topSpeed = scaledSpeed;
-  }
+  topSpeed = surface_motion::LimitedTopSpeed(topSpeed, formationSpeed, speedScale);
 
   mInfoCache.mFormationTopSpeed = topSpeed;
 }
@@ -193,7 +197,7 @@ bool Unit::IsHigherPriorityThan(
   }
 
   bool inSharedFormation = false;
-  if (mInfoCache.mFormationLayer && mInfoCache.mFormationLayer == other->mInfoCache.mFormationLayer) {
+  if (mInfoCache.HasFormation() && mInfoCache.FormationKey() == other->mInfoCache.FormationKey()) {
     inSharedFormation = true;
 
     const Unit* const formationLead = mInfoCache.mFormationLeadRef.GetObjectPtr();

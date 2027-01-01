@@ -1,5 +1,5 @@
 -- Remastered UI look (Options > Interface): the battle panels' plates, brackets and edge clamps drawn as vector
--- pictures from the design (vector.lua, after tools/ui-textures/design/screens.js) instead of textures. While the
+-- pictures from the design (vector.lua) instead of textures. While the
 -- option is on and the engine draws SVG, a plate texture the game sets on a bitmap (/game/<folder>/... below) is
 -- swapped for a clear one of the same size, so the game's layout keeps every size and place, and the pieces of one
 -- plate under one parent are drawn as one picture over the rectangle they cover, at its pixel size. The game's own
@@ -43,15 +43,6 @@ local Parts = {
     ['bracket-left-energy'] = false,
     ['bracket-right-energy'] = false,
 }
-
--- On unless the profile option scfa_ui_vector_panels is false (then the cut textures, as before), read once.
-local trial = nil
-function Trial()
-    if trial == nil then
-        trial = import('/lua/user/prefs.lua').GetOption('scfa_ui_vector_panels') ~= false
-    end
-    return trial
-end
 
 local kUnits = 0.8 -- the design's pixels are screen pixels at UI scale 1.25
 local kTolerance = 2 -- pieces this close in screen pixels belong to one plate
@@ -155,6 +146,18 @@ local function Edges(control)
     return control.Left(), control.Top(), control.Right(), control.Bottom(), control.Depth()
 end
 
+-- The part of the interface that a piece is drawn with (Follow), or nil.
+local function PartOf(control)
+    while control and not IsDestroyed(control) do
+        local part = rawget(control, '_scfaPart')
+        if part then
+            return part
+        end
+        control = control:GetParent()
+    end
+    return nil
+end
+
 -- The plates in the group's own list, reused frame after frame, and how many there are this frame. The shown
 -- pieces' edges and alpha are kept from the last frame: while none has changed, last frame's merged plates stand.
 local kNoMembers = {}
@@ -221,6 +224,7 @@ local function Plates(group, members)
         end
         plate.l, plate.t, plate.r, plate.b, plate.shown = seen[at + 2], seen[at + 3], seen[at + 4], seen[at + 5], true
         plate.alpha, plate.depth, plate.anchor = seen[at + 7], seen[at + 6], seen[at + 1]
+        plate.part = PartOf(plate.anchor)
     end
     local merged = true
     while merged do
@@ -228,8 +232,8 @@ local function Plates(group, members)
         for i = 1, n do
             for j = i + 1, n do
                 local a, b = plates[i], plates[j]
-                if a.l <= b.r + kTolerance and b.l <= a.r + kTolerance and a.t <= b.b + kTolerance and
-                    b.t <= a.b + kTolerance then
+                if a.part == b.part and a.l <= b.r + kTolerance and b.l <= a.r + kTolerance and
+                    a.t <= b.b + kTolerance and b.t <= a.b + kTolerance then
                     a.l, a.t = math.min(a.l, b.l), math.min(a.t, b.t)
                     a.r, a.b = math.max(a.r, b.r), math.max(a.b, b.b)
                     a.shown = a.shown or b.shown
@@ -260,6 +264,21 @@ end
 -- Set when a cell needs placing again although no plate moved (its shapes failed): every group places its cells on
 -- the next frame.
 local cellAsked = false
+
+--- The picture of the plate that `control` is a piece of hangs in it from now on and goes where it is drawn: it is
+--- given a place of its own as a part of the interface (`part`, /scfa/modules/lua/ui/hud/places.lua). Pieces that touch
+--- in the layout make one plate only within one part then, as they are drawn apart.
+function Follow(control, part)
+    if rawget(control, '_scfaPart') == part then
+        return
+    end
+    control._scfaGlides, control._scfaPart = true, part
+    for _, group in groups do
+        group.plateCount = nil -- merged anew
+    end
+    cellAsked = true
+    Quiet(0)
+end
 
 -- One picture over a plate and its padding, drawn again when its size, scale or faction has changed and held for
 -- a moment (a dragged or animated panel isn't drawn every frame).
@@ -491,34 +510,41 @@ end
 
 --- The texture to draw on `control` in place of `texture`, or nil to keep it: a clear one while `texture` is a plate
 --- drawn here; the control then belongs to its plate's picture until it is given a texture that isn't one.
--- A control's own drawing from the design (tools/ui-textures/extract.py: /scfa/svg/<skin>/game/...svg), drawn at the
+-- A control's own drawing from the design (/scfa/svg/game/...svg, its colours those of the skin's faction), drawn at the
 -- pixels it covers on the screen and laid out at the texture's size; nil when the design has none for it.
 local drawings = {}
-local function ControlPicture(texture)
-    -- the path inside a skin's folder: /textures/ui/<skin>/game/... or the remastered set's /remaster/<skin>/game/...
-    local lower = string.lower(texture)
-    local _, _, rest = string.find(lower, '/textures/ui/remaster/[^/]+(/.+)%.dds$')
-    if not rest then
-        _, _, rest = string.find(lower, '/textures/ui/[^/]+(/.+)%.dds$')
+-- The design's mass and energy buttons are one size in all their states and factions; the game's are not.
+local kSizes = { mass = { 72, 60 }, energy = { 56, 56 } }
+local function DrawnSize(rest, texture)
+    local _, _, button = string.find(rest, '^/game/resources/(%a+)_btn_%a+$')
+    local size = button and kSizes[button]
+    if size then
+        return size[1], size[2]
     end
+    return GetTextureDimensions(texture)
+end
+local function ControlPicture(texture)
+    -- the path inside a skin's folder: /textures/ui/<skin>/game/...
+    local _, _, rest = string.find(string.lower(texture), '/textures/ui/[^/]+(/.+)%.dds$')
     if not rest then
         return nil
     end
-    local skin = import('/lua/ui/uiutil.lua').GetCurrentSkinName() or 'uef'
-    local file = '/scfa/svg/' .. skin .. rest .. '.svg'
+    local file = '/scfa/svg' .. rest .. '.svg'
     if drawings[file] == nil then
         drawings[file] = DiskGetFileInfo(file) and true or false
     end
     if not drawings[file] then
         return nil
     end
-    local w, h = GetTextureDimensions(texture)
+    local w, h = DrawnSize(rest, texture)
     if not w or not h or w < 1 or h < 1 then
         return nil
     end
+    local skin = import('/lua/ui/uiutil.lua').GetCurrentSkinName()
+    local faction = import('/scfa/modules/lua/ui/remaster/frame.lua').Faction(skin)
     local scale = import('/lua/maui/layouthelpers.lua').GetPixelScaleFactor()
     local pw, ph = math.max(1, math.floor(w * scale + 0.5)), math.max(1, math.floor(h * scale + 0.5))
-    return ScfaUi_Svg(pw + 2, ph + 2, { { file = file, inset = 1 } }, w, h)
+    return ScfaUi_Svg(pw + 2, ph + 2, { { file = file, faction = faction, inset = 1 } }, w, h)
 end
 
 -- A ping's picture (pingart.lua) or a small sign's (signs.lua) at the pixels its texture covers, laid out at the texture's size; nil for others.
@@ -530,7 +556,7 @@ local function PingPicture(texture)
     end
     local skin = import('/lua/ui/uiutil.lua').GetCurrentSkinName() or 'uef'
     local scale = import('/lua/maui/layouthelpers.lua').GetPixelScaleFactor()
-    local key = texture .. '|' .. skin .. '|' .. scale
+    local key = texture .. '|' .. skin .. '|' .. scale * import('/scfa/modules/lua/ui/uiscale.lua').PixelsPerUnit()
     if pings[key] ~= nil then
         return pings[key] or nil
     end
@@ -557,7 +583,7 @@ end
 function Swap(control, texture)
     local kind, folder = Part(texture)
     local was = rawget(control, '_scfaChrome')
-    if kind == nil and Remaster.Enabled() and rawget(_G, 'ScfaUi_Svg') and Trial() then
+    if kind == nil and Remaster.Enabled() and rawget(_G, 'ScfaUi_Svg') then
         local drawn = PingPicture(texture) or ControlPicture(texture)
         if drawn then
             if was then
@@ -566,8 +592,7 @@ function Swap(control, texture)
             return drawn
         end
     end
-    if kind == nil or not Remaster.Enabled() or not rawget(_G, 'ScfaUi_Svg') or not Vector.Has('c_economy') or
-        not Trial() then
+    if kind == nil or not Remaster.Enabled() or not rawget(_G, 'ScfaUi_Svg') or not Vector.Has('c_economy') then
         if was then
             Leave(control, was)
         end

@@ -7,24 +7,28 @@
 namespace
 {
 
-  /// The control under the mouse as of the last mouse event, rebound on every
-  /// MET_MouseEnter / MET_MouseExit in `func_OnMouseMove`.
+  /**
+   * The control under the mouse as of the last mouse event, rebound on every
+   * MET_MouseEnter / MET_MouseExit in `func_OnMouseMove`.
+   */
   moho::WeakPtr<moho::CMauiControl> gMouseOverControl{};
 } // namespace
 
 /**
- * Unlinks the global mouse-over control sentinel and clears the global mouse-capture flag so the next mapper instance
- * starts with a clean tracking state.
+ * Unlinks the global mouse-over control sentinel, and lets the mouse go when this mapper captured it.
  */
 moho::CMauiEventMapper::~CMauiEventMapper()
 {
   gMouseOverControl.ResetFromObject(nullptr);
   // The in-game launcher's switch to a game's lobby (CUIManager:: SetNewLuaState destroys the frames) does that when
-  // the mouse stays still after Create game.
-  if (sMouseIsCaptured != 0) {
-    (void)::ReleaseCapture();
+  // the mouse stays still after Host game.
+  if (sMouseCaptureOwner == this) {
+    if (sMouseIsCaptured != 0) {
+      (void)::ReleaseCapture();
+    }
+    sMouseIsCaptured = 0;
+    sMouseCaptureOwner = nullptr;
   }
-  sMouseIsCaptured = 0;
 }
 namespace
 {
@@ -209,7 +213,8 @@ void moho::CMauiEventMapper::OnMouseMove(
 
       moho::IMauiDragger* const activeDragger = func_GetCurrentDraggerFromMouseMoveLane();
       if (activeDragger != nullptr && buttonSelector == sCurrentDraggerKeycode) {
-        activeDragger->DragRelease(&eventPayload);
+        const moho::SMauiEventData released = moho::UI_EventForDrag(eventPayload);
+        activeDragger->DragRelease(&released);
         func_PostDragger(nullptr, nullptr, &eventPayload);
       } else if (trackedControl != nullptr) {
         trackedControl->PostEvent(eventPayload);
@@ -223,12 +228,14 @@ void moho::CMauiEventMapper::OnMouseMove(
 
       moho::IMauiDragger* const activeDragger = func_GetCurrentDraggerFromMouseMoveLane();
       if (activeDragger != nullptr) {
-        activeDragger->DragMove(&eventPayload);
+        const moho::SMauiEventData moved = moho::UI_EventForDrag(eventPayload);
+        activeDragger->DragMove(&moved);
         return;
       }
       if (sMouseIsCaptured != 0) {
         ::ReleaseCapture();
         sMouseIsCaptured = 0;
+        sMouseCaptureOwner = nullptr;
       }
       if (trackedControl != nullptr) {
         trackedControl->PostEvent(eventPayload);
@@ -303,6 +310,7 @@ namespace
     eventPayload.mWheelData = 0;
     eventPayload.mKeyCode = keyEvent.m_keyCode;
     eventPayload.mRawKeyCode = keyEvent.m_rawCode;
+    eventPayload.mTypedText = keyEvent.m_typedText;
 
     std::uint32_t modifierBits = 0u;
     if (keyEvent.m_shiftDown) {

@@ -19,7 +19,9 @@ namespace
 {
   using Mac = std::array<std::uint8_t, PSA_HASH_LENGTH(PSA_ALG_SHA_256)>;
 
-  /** HMAC-SHA-256 of a fixed message under a key of 32 bytes of `seed`, through a key in the PSA key store. */
+  /**
+   * HMAC-SHA-256 of a fixed message under a key of 32 bytes of `seed`, through a key in the PSA key store.
+   */
   psa_status_t MacUnder(
     const std::uint8_t seed,
     Mac& mac

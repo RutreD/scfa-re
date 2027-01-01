@@ -1289,7 +1289,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** A box (6 faces of 2 triangles) into an OBJ-like mesh, every position on `bone`. */
+    /**
+     * A box (6 faces of 2 triangles) into an OBJ-like mesh, every position on `bone`.
+     */
     void AddBox(
       ObjMesh& m,
       std::vector<int>& bone,

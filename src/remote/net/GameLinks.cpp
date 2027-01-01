@@ -14,9 +14,13 @@ namespace scfa::remote::net
 {
   namespace
   {
-    // Larger than any datagram either end sends: a bigger one is cut, and then fails its checks.
+    /**
+     * Larger than any datagram either end sends: a bigger one is cut, and then fails its checks.
+     */
     constexpr std::size_t kReceiveBuffer = 2048;
-    // In one pass, so a flood can't keep the channels from being served.
+    /**
+     * In one pass, so a flood can't keep the channels from being served.
+     */
     constexpr int kMaxDatagramsPerPump = 4096;
   } // namespace
 
@@ -50,6 +54,24 @@ namespace scfa::remote::net
   {
     mAllowlistOn = true;
     mAllowed.erase(AddressPrefix(address));
+  }
+
+  void CServerLinks::SetComingPlayers(
+    const std::vector<SEndpoint>& players
+  )
+  {
+    std::vector<SComing> next;
+    for (const SEndpoint& at : players) {
+      if (next.size() == kMostComing) {
+        break;
+      }
+      if (std::ranges::find(next, at, &SComing::at) != next.end()) {
+        continue;
+      }
+      const auto known = std::ranges::find(mComing, at, &SComing::at);
+      next.push_back(known != mComing.end() ? *known : SComing{at});
+    }
+    mComing = std::move(next);
   }
 
   bool CServerLinks::TakeAddressBudget(
@@ -297,6 +319,9 @@ namespace scfa::remote::net
       (void)player->second.channel->Receive(data, size, nowUs);
       return;
     }
+    if (mStun.Take(data, size, from, nowUs)) {
+      return;
+    }
 
     const std::optional<EHandshakeType> type = HandshakeTypeOf(data, size);
     if (type != EHandshakeType::Hello && type != EHandshakeType::Connect) {
@@ -362,6 +387,24 @@ namespace scfa::remote::net
         player.lost = true;
         events.OnLost(uid);
       }
+    }
+
+    // Issue #802: the socket's outside address, and the way in for players this side's router would keep out.
+    mStun.Poll(nowUs, [this](const std::vector<std::uint8_t>& datagram, const SEndpoint& to) {
+      (void)mSocket.SendTo(datagram.data(), datagram.size(), to);
+    });
+    for (SComing& coming : mComing) {
+      if (nowUs < coming.nextUs || mByAddress.contains(coming.at)) {
+        continue;
+      }
+      const auto known = mKnocks.find(coming.at);
+      if (known == mKnocks.end() ? mKnocks.size() >= kMostKnocked : known->second >= kMostKnocks) {
+        continue;
+      }
+      ++mKnocks[coming.at];
+      const std::vector<std::uint8_t> knock = WriteKnock();
+      (void)mSocket.SendTo(knock.data(), knock.size(), coming.at);
+      coming.nextUs = nowUs + kKnockUs;
     }
   }
 
@@ -506,16 +549,108 @@ namespace scfa::remote::net
     return mSocket.Open(local);
   }
 
+  void CClientLink::AddServerAddresses(
+    const std::vector<SEndpoint>& addresses
+  )
+  {
+    const std::scoped_lock lock(mLock);
+    for (const SEndpoint& address : addresses) {
+      mMeeting = true;
+      AddAddressLocked(address);
+    }
+  }
+
+  void CClientLink::SetStunServers(
+    const std::vector<SEndpoint>& servers
+  )
+  {
+    const std::scoped_lock lock(mLock);
+    if (!mHadChannel) {
+      mMeeting = mMeeting || !servers.empty();
+      mStun.SetServers(servers);
+    }
+  }
+
+  void CClientLink::AddAddressLocked(
+    const SEndpoint& address
+  )
+  {
+    if (
+      mHadChannel || mState != EState::Connecting || address == mServer || mOthers.size() >= kMostAddresses ||
+      std::ranges::find(mOthers, address) != mOthers.end()
+    ) {
+      return;
+    }
+    mOthers.push_back(address);
+    if (mConnect.empty()) {
+      mNextSendUs = 0; // asked at once
+    }
+  }
+
+  void CClientLink::NextAddressLocked(
+    const bool keep
+  )
+  {
+    const SEndpoint before = mServer;
+    mServer = mOthers.front();
+    mOthers.erase(mOthers.begin());
+    if (keep) {
+      mOthers.push_back(before);
+    }
+    mHandshake = std::make_unique<CClientHandshake>(mUid, mToken);
+    mConnect.clear();
+    mAnsweredUs = 0;
+    mNextSendUs = 0;
+  }
+
+  bool CClientLink::MeetLocked(
+    const EHandshakeType type,
+    const SEndpoint& from,
+    const std::uint64_t nowUs
+  )
+  {
+    if (mHadChannel || mState != EState::Connecting) {
+      return false;
+    }
+    const auto known = std::ranges::find(mOthers, from);
+    if (type == EHandshakeType::Knock) {
+      // The server sends from there, so its router lets answers in there: a port it gave this end alone is known no
+      // other way. Only while this end is meeting its server: otherwise nobody has reason to knock.
+      if (mMeeting && known == mOthers.end()) {
+        AddAddressLocked(from);
+      }
+      return false;
+    }
+    if (known == mOthers.end()) {
+      return false;
+    }
+    if (type == EHandshakeType::Challenge && mConnect.empty()) {
+      *known = mServer;
+      mServer = from;
+      mAnsweredUs = std::max<std::uint64_t>(nowUs, 1u);
+      return true;
+    }
+    if (type == EHandshakeType::Reject) {
+      mOthers.erase(known); // another game's server, or one that has no seat for this player
+    }
+    return false;
+  }
+
   void CClientLink::StartPumpThread(
     std::function<std::uint64_t()> now,
-    const std::uint64_t ownerSilenceUs
+    const std::uint64_t ownerSilenceUs,
+    std::function<void()> placeThisThread
   )
   {
     if (mPumpThread.joinable()) {
       return;
     }
     mStopPump.store(false);
-    mPumpThread = std::thread([this, now = std::move(now), ownerSilenceUs] {
+    mPumpThread =
+      std::thread([this, now = std::move(now), ownerSilenceUs, placeThisThread = std::move(placeThisThread)] {
+      if (placeThisThread) {
+        placeThisThread();
+      }
       while (!mStopPump.load(std::memory_order_relaxed)) {
         mSocket.Wait(1);
         const std::uint64_t nowUs = now();
@@ -553,6 +688,9 @@ namespace scfa::remote::net
       return;
     }
     mServer = server;
+    // The pump thread may hold a time read before this one: from here on the link's clock is no older than the window's
+    // start, or the window would count as over at once.
+    mLastPumpUs = std::max(mLastPumpUs, nowUs);
     // The window to get a session back runs from the first loss, so going from one silent server to another and
     // back ends as a lost link. Without a window the link keeps trying, as it does for one server.
     if (mReconnectWindowUs != 0u && mReconnectSinceUs == 0u) {
@@ -632,6 +770,7 @@ namespace scfa::remote::net
     // With the pump thread, a caller's time may be from before the thread's last pass (read before a long decode):
     // the channel's clock never goes back, or a silence would look as long as the clock is big.
     const std::uint64_t nowUs = std::max(askedUs, mLastPumpUs);
+    mPumpGapUs = nowUs - mLastPumpUs;
     mLastPumpUs = nowUs;
     // Issue #529, tests only: the held channel datagrams whose delay is over (SetTestDelay).
     while (!mTestHeld.empty() && mTestHeld.begin()->first <= nowUs) {
@@ -651,8 +790,15 @@ namespace scfa::remote::net
         break;
       }
       const auto size = static_cast<std::size_t>(received);
-      if (!(from == mServer) || size == 0u) {
+      if (size == 0u) {
         continue;
+      }
+      if (!(from == mServer)) {
+        // Issue #802: a STUN server's answer, or the server at another of its addresses.
+        const std::optional<EHandshakeType> strange = HandshakeTypeOf(buffer.data(), size);
+        if (mStun.Take(buffer.data(), size, from, nowUs) || !strange || !MeetLocked(*strange, from, nowUs)) {
+          continue;
+        }
       }
       if (buffer[0] == kDatagramTag) {
         if (mTestLoss > 0.0) {
@@ -700,6 +846,9 @@ namespace scfa::remote::net
       if (type == EHandshakeType::Challenge) {
         std::vector<std::uint8_t> connect = mHandshake->OnChallenge(buffer.data(), size);
         if (!connect.empty()) {
+          if (mConnect.empty()) {
+            mAnsweredUs = std::max<std::uint64_t>(nowUs, 1u);
+          }
           mConnect = std::move(connect);
           (void)mSocket.SendTo(mConnect.data(), mConnect.size(), mServer);
           mNextSendUs = nowUs + kRetryUs;
@@ -712,6 +861,9 @@ namespace scfa::remote::net
           WipeKey(keys->send);
           WipeKey(keys->receive);
           mState = EState::Connected;
+          mHadChannel = true;
+          mOthers.clear(); // issue #802: found
+          mStun.SetServers({});
           // Plan WP10.13: the channel's first message, so the server may compress what it sends from its next on.
           mDecompressor.reset();
           if (mOfferCompression) {
@@ -730,6 +882,10 @@ namespace scfa::remote::net
         }
       } else if (type == EHandshakeType::Reject && size == kRejectSize) {
         mRefusal = static_cast<EHandshakeRefusal>(buffer[2]);
+        if (!mOthers.empty()) {
+          NextAddressLocked(false); // issue #802: that one isn't the server, or won't have this player
+          continue;
+        }
         mState = EState::Refused;
         mHeld.clear();
       }
@@ -759,11 +915,24 @@ namespace scfa::remote::net
       mState = EState::Lost;
     }
 
+    if (mState == EState::Connecting && !mHadChannel) {
+      // Issue #802: an address that answered the first question but not the second gives way to the next.
+      if (!mConnect.empty() && !mOthers.empty() && mAnsweredUs != 0u && nowUs - mAnsweredUs >= kAnswerLimitUs) {
+        NextAddressLocked(true);
+      }
+      mStun.Poll(nowUs, [this](const std::vector<std::uint8_t>& datagram, const SEndpoint& to) {
+        (void)mSocket.SendTo(datagram.data(), datagram.size(), to);
+      });
+    }
+
     if (mState == EState::Connecting && nowUs >= mNextSendUs) {
       const std::vector<std::uint8_t> hello = WriteHello();
       // A cookie goes stale, so it's asked for again until an Accept comes.
       if (mConnect.empty()) {
         (void)mSocket.SendTo(hello.data(), hello.size(), mServer);
+        for (const SEndpoint& other : mOthers) {
+          (void)mSocket.SendTo(hello.data(), hello.size(), other);
+        }
       } else {
         (void)mSocket.SendTo(mConnect.data(), mConnect.size(), mServer);
         (void)mSocket.SendTo(hello.data(), hello.size(), mServer);
@@ -811,7 +980,7 @@ namespace scfa::remote::net
         mCompression.decompressorBytes = mDecompressor->MemoryBytes();
         out.swap(mPacked);
       }
-      mReady.emplace_back(std::move(out), nowUs);
+      mReady.push_back(SReady{std::move(out), nowUs, mPumpGapUs, mReconnects});
       out = {};
     }
   }
@@ -822,6 +991,24 @@ namespace scfa::remote::net
   )
   {
     const std::scoped_lock lock(mLock);
+    return SendReliableLocked(data, size);
+  }
+
+  bool CClientLink::SendReliableIn(
+    const std::uint32_t session,
+    const void* const data,
+    const std::size_t size
+  )
+  {
+    const std::scoped_lock lock(mLock);
+    return mChannel && session == mReconnects && SendReliableLocked(data, size);
+  }
+
+  bool CClientLink::SendReliableLocked(
+    const void* const data,
+    const std::size_t size
+  )
+  {
     if (mChannel) {
       const bool sent = mChannel->SendReliable(data, size);
       mReliableSends += sent ? 1u : 0u;
@@ -854,8 +1041,10 @@ namespace scfa::remote::net
     if (mReady.empty()) {
       return false;
     }
-    out = std::move(mReady.front().first);
-    mLastReadyUs = mReady.front().second;
+    out = std::move(mReady.front().message);
+    mLastReadyUs = mReady.front().atUs;
+    mLastReadyGapUs = mReady.front().gapUs;
+    mLastReadySession = mReady.front().session;
     mReady.pop_front();
     return true;
   }

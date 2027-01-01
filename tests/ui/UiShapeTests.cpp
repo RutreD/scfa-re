@@ -380,7 +380,9 @@ namespace
     EXPECT_EQ(layers.size(), 1u);
   }
 
-  // The most any pixel centre inside [l, r) x [t, b) (screen) draws, by the CPU mirror of the shader.
+  /**
+   * The most any pixel centre inside [l, r) x [t, b) (screen) draws, by the CPU mirror of the shader.
+   */
   float MostAlphaIn(
     const UiShapeQuad& quad,
     const float l,
@@ -439,7 +441,9 @@ namespace
     EXPECT_FALSE(quad.mHasHole);
   }
 
-  // Every pixel centre of `quad`'s middle shades the same through the short path as through the whole one.
+  /**
+   * Every pixel centre of `quad`'s middle shades the same through the short path as through the whole one.
+   */
   int InteriorMismatches(
     const UiShapeQuad& quad,
     int& checked
@@ -527,7 +531,9 @@ namespace
     EXPECT_FALSE(quad.mHasInterior);
   }
 
-  // `top` over `bottom`, both straight-alpha RGBA, as two blends would leave them.
+  /**
+   * `top` over `bottom`, both straight-alpha RGBA, as two blends would leave them.
+   */
   void Composite(
     const float top[4],
     const float bottom[4],

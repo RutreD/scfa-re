@@ -57,7 +57,9 @@ namespace
     std::vector<char*> mPointers;
   };
 
-  /** Registered while it lives (LogTarget(true)); keeps the messages that hold `part`. */
+  /**
+   * Registered while it lives (LogTarget(true)); keeps the messages that hold `part`.
+   */
   class LogCapture final : public scfa::LogTarget
   {
   public:

@@ -4,6 +4,8 @@
 
 #include <memory>
 
+#include "scfa/gal/backends/common/ColourGrade.h"
+
 namespace scfa::gal
 {
   class Device;
@@ -22,6 +24,11 @@ namespace moho
   extern int ren_OutputDirect;
 
   /**
+   * The grade the console asks for (`ren_Grade` and its values), as the shaders take it.
+   */
+  [[nodiscard]] scfa::gal::ColourGradeValues REN_ColourGrade() noexcept;
+
+  /**
    * Added in our engine implementation (`ren_Sharpen`, `ren_Grade`): contrast-adaptive sharpening and a
    * mild colour grade over the finished world views on Direct3D 11, 12 and Vulkan, after the
    * anti-aliasing and before the interface, in one pass. On by default; Options > Video > Sharpening and
@@ -32,7 +39,9 @@ namespace moho
   public:
     [[nodiscard]] static PostRenderer& Get();
 
-    /** On for this frame: a switch asks for it, and the renderer and the program allow it. */
+    /**
+     * On for this frame: a switch asks for it, and the renderer and the program allow it.
+     */
     [[nodiscard]] bool IsActive();
 
     /**
@@ -41,7 +50,9 @@ namespace moho
      */
     void Render(scfa::gal::RenderTarget& copy, int width, int height);
 
-    /** ren_OutputDirect: whether `RenderDirect` draws this frame. */
+    /**
+     * ren_OutputDirect: whether `RenderDirect` draws this frame.
+     */
     [[nodiscard]] bool TakesDirect();
 
     /**

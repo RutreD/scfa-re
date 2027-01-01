@@ -60,7 +60,9 @@ namespace
     return count;
   }
 
-  // The number after "registered VMs: ".
+  /**
+   * The number after "registered VMs: ".
+   */
   int RegisteredVms(
     const std::string& section
   )
@@ -70,7 +72,9 @@ namespace
     return at != std::string::npos ? std::stoi(section.substr(at + kLabel.size())) : -1;
   }
 
-  // A C function a script calls: the section is written while the VM is inside the script's frames.
+  /**
+   * A C function a script calls: the section is written while the VM is inside the script's frames.
+   */
   int DumpFromInsideLua(
     lua_State* const
   )
@@ -128,8 +132,10 @@ TEST(
   std::fclose(sink);
 }
 
-// Every thread opens, names, fails and closes states of its own, as the script precompile helpers do, and leaves one
-// open. The registry then holds those and nothing else, and every error is recorded whole, under its own VM's name.
+/**
+ * Every thread opens, names, fails and closes states of its own, as the script precompile helpers do, and leaves one
+ * open. The registry then holds those and nothing else, and every error is recorded whole, under its own VM's name.
+ */
 TEST(
   LuaCrashDump,
   StatesOpenedAndClosedOnSeveralThreadsLeaveTheRegistryExact
@@ -182,8 +188,10 @@ TEST(
   EXPECT_EQ(CountOf(closed, ": opened on tid "), before) << closed;
 }
 
-// The report of a failed assertion is written while the game goes on: a state another thread closes meanwhile is
-// either in the report whole or not at all. A closing state leaves the list before anything of it is freed.
+/**
+ * The report of a failed assertion is written while the game goes on: a state another thread closes meanwhile is
+ * either in the report whole or not at all. A closing state leaves the list before anything of it is freed.
+ */
 TEST(
   LuaCrashDump,
   AReportWhileStatesOpenAndCloseReadsNoClosedState

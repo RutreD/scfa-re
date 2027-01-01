@@ -24,27 +24,49 @@ namespace scfa::remote::net::tcp
   inline constexpr Socket kNoSocket = -1;
 #endif
 
-  /** A listening socket on `ipv4` (host order) and `port`, non-blocking; `kNoSocket` when it can't. */
+  /**
+   * A listening socket on `ipv4` (host order) and `port`, non-blocking; `kNoSocket` when it can't.
+   */
   [[nodiscard]] Socket Listen(std::uint32_t ipv4, std::uint16_t port, int backlog);
-  /** The next waiting connection, non-blocking and without Nagle's delay; `kNoSocket` when none waits. */
+  /**
+   * The next waiting connection, non-blocking and without Nagle's delay; `kNoSocket` when none waits.
+   */
   [[nodiscard]] Socket Accept(Socket listener, std::uint32_t& fromIpv4, std::uint16_t& fromPort);
-  /** A blocking IPv4 connection to `host` (a name or an address) and `port`, without Nagle's delay; `kNoSocket` on
-   * failure. */
+  /**
+   * A blocking IPv4 connection to `host` (a name or an address) and `port`, without Nagle's delay; `kNoSocket` on
+   * failure.
+   */
   [[nodiscard]] Socket Connect(const std::string& host, std::uint16_t port);
   void Close(Socket socket) noexcept;
-  /** No more sends: the peer reads the end of the stream. */
+  /**
+   * No more sends: the peer reads the end of the stream.
+   */
   void ShutdownSend(Socket socket) noexcept;
   void SetNonBlocking(Socket socket) noexcept;
+  /**
+   * An idle connection is probed every minute: routers on the way keep it open, and it fails when the peer is gone.
+   */
+  void KeepAlive(Socket socket) noexcept;
 
-  /** Bytes sent, or -1 (see `WouldBlock`). */
+  /**
+   * Bytes sent, or -1 (see `WouldBlock`).
+   */
   [[nodiscard]] std::ptrdiff_t Send(Socket socket, const void* data, std::size_t size) noexcept;
-  /** Bytes read, 0 when the peer closed, or -1 (see `WouldBlock`). */
+  /**
+   * Bytes read, 0 when the peer closed, or -1 (see `WouldBlock`).
+   */
   [[nodiscard]] std::ptrdiff_t Recv(Socket socket, void* data, std::size_t size) noexcept;
-  /** As `Recv`, leaving the bytes queued, never waiting. */
+  /**
+   * As `Recv`, leaving the bytes queued, never waiting.
+   */
   [[nodiscard]] std::ptrdiff_t Peek(Socket socket, void* data, std::size_t size) noexcept;
-  /** The last call failed only because nothing was ready yet (or a signal broke in): try again later. */
+  /**
+   * The last call failed only because nothing was ready yet (or a signal broke in): try again later.
+   */
   [[nodiscard]] bool WouldBlock() noexcept;
-  /** The last call failed because the peer reset the connection or had closed it. */
+  /**
+   * The last call failed because the peer reset the connection or had closed it.
+   */
   [[nodiscard]] bool PeerGone() noexcept;
 
   struct SPollEntry
@@ -52,11 +74,15 @@ namespace scfa::remote::net::tcp
     Socket socket = kNoSocket;
     bool wantRead = false;
     bool wantWrite = false;
-    // Set by `Poll`.
+    /**
+     * Set by `Poll`.
+     */
     bool readable = false;
     bool writable = false;
     bool failed = false; // an error or a hang-up
   };
-  /** Waits up to `timeoutMs` for any entry to be ready; the number ready, 0 on timeout, -1 on error. */
+  /**
+   * Waits up to `timeoutMs` for any entry to be ready; the number ready, 0 on timeout, -1 on error.
+   */
   int Poll(std::span<SPollEntry> entries, int timeoutMs) noexcept;
 } // namespace scfa::remote::net::tcp

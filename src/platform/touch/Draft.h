@@ -17,19 +17,35 @@ namespace platform::touch
   class Draft
   {
   public:
-    /// How many numbers the game gives at most.
-    static constexpr int kValues = 512;
-    /// A place's flags, as the game gives them.
+    /**
+     * How many places the game gives at most: 500 plans, as many of a line and the aim (GriffDraft.h kMaxPlans).
+     */
+    static constexpr int kMostPlaces = 1001;
+    /**
+     * How many numbers that is: a head, then each place's.
+     */
+    static constexpr int kHead = 6;
+    static constexpr int kItem = 8;
+    static constexpr int kValues = kHead + kItem * kMostPlaces;
+    /**
+     * A place's flags, as the game gives them.
+     */
     static constexpr int kNewest = 1;
     static constexpr int kOnDeposit = 2;
     static constexpr int kTaken = 4;
-    /// Its middle on the free map: not under a panel, which a finger there would be on.
+    /**
+     * Its middle on the free map: not under a panel, which a finger there would be on.
+     */
     static constexpr int kFree = 8;
-    /// A plan's box on the screen is at least this wide, for the eye as for a finger (2.3 mm).
+    /**
+     * A plan's box on the screen is at least this wide, for the eye as for a finger (2.3 mm).
+     */
     static constexpr float kLeastMm = 2.3f;
 
-    /// The game's numbers, `count` of them (at most kValues: the rest are no places it gives), in the picture's
-    /// pixels: what is shown from now on. Whether anything changed. Numbers that are not whole places are left out.
+    /**
+     * The game's numbers, `count` of them (at most kValues: the rest are no places it gives), in the picture's
+     * pixels: what is shown from now on. Whether anything changed. Numbers that are not whole places are left out.
+     */
     bool Update(const float* values, int count);
 
     [[nodiscard]] bool Open() const
@@ -37,7 +53,9 @@ namespace platform::touch
       return mOpen;
     }
 
-    /// Whether the building of the next plans stands on a deposit: a box with Box gives each free deposit in it a plan.
+    /**
+     * Whether the building of the next plans stands on a deposit: a box with Box gives each free deposit in it a plan.
+     */
     [[nodiscard]] bool PicksDeposit() const
     {
       return mPicksDeposit;
@@ -58,13 +76,17 @@ namespace platform::touch
       return mAim > 0;
     }
 
-    /// Whether the finger that rests is on the map, not on FAF's UI.
+    /**
+     * Whether the finger that rests is on the map, not on FAF's UI.
+     */
     [[nodiscard]] bool RestsOnMap() const
     {
       return mRestsOnMap;
     }
 
-    /// The plans are places 0 to Plans() - 1, the line's follow, then the aim's.
+    /**
+     * The plans are places 0 to Plans() - 1, the line's follow, then the aim's.
+     */
     [[nodiscard]] int LineItem(
       const int at
     ) const
@@ -86,26 +108,32 @@ namespace platform::touch
     [[nodiscard]] float Bottom(int item) const;
     [[nodiscard]] bool Has(int item, int flag) const;
 
-    /// The plan a finger here is on, the newest first: within its box, the ground it takes, whose edge the map shows as
-    /// FAF's build mode does, at least `least` each way from its middle; nothing beyond.
+    /**
+     * The plan a finger here is on, the newest first: within its box, the ground it takes, whose edge the map shows as
+     * FAF's build mode does, at least `least` each way from its middle; nothing beyond.
+     */
     [[nodiscard]] int PlanAt(float fingerX, float fingerY, float least) const;
 
-    /// Whether the plan numbered `id` is the newest, from which a drag draws a line.
+    /**
+     * Whether the plan numbered `id` is the newest, from which a drag draws a line.
+     */
     [[nodiscard]] bool Newest(int id) const;
 
-    /// Whether the plan numbered `id` stands on a deposit: it neither starts a line nor moves with the draft.
+    /**
+     * Whether the plan numbered `id` stands on a deposit: it neither starts a line nor moves with the draft.
+     */
     [[nodiscard]] bool OnDeposit(int id) const;
 
   private:
-    // The game's numbers (Griff.cpp PublishDraft): a head, then each place's.
+    /**
+     * The game's numbers (Griff.cpp PublishDraft): a head, then each place's.
+     */
     static constexpr int kOpenAt = 0;
     static constexpr int kPicksDepositAt = 1;
     static constexpr int kPlanCountAt = 2;
     static constexpr int kLineCountAt = 3;
     static constexpr int kAimCountAt = 4;
     static constexpr int kRestsOnMapAt = 5;
-    static constexpr int kHead = 6;
-    static constexpr int kItem = 8;
     static constexpr int kIdAt = 0;
     static constexpr int kXAt = 1;
     static constexpr int kYAt = 2;
@@ -116,7 +144,9 @@ namespace platform::touch
     static constexpr int kFlagsAt = 7;
 
     [[nodiscard]] bool SameAsShown(const float* values, int count) const;
-    /// The plan numbered `id`'s place among the plans, or -1.
+    /**
+     * The plan numbered `id`'s place among the plans, or -1.
+     */
     [[nodiscard]] int PlanNumbered(int id) const;
     [[nodiscard]] float Value(int item, int at) const;
 
@@ -128,7 +158,9 @@ namespace platform::touch
     int mLine = 0;
     int mAim = 0;
     bool mRestsOnMap = false;
-    /// The places in the screen's pixels: the plans, then the line's, then the aim's, kItem numbers each.
+    /**
+     * The places in the screen's pixels: the plans, then the line's, then the aim's, kItem numbers each.
+     */
     std::array<float, kValues> mItems{};
   };
 } // namespace platform::touch

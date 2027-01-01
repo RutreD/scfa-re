@@ -41,7 +41,9 @@
 
 namespace scfa::remote
 {
-  /** `srv_ViewAudit`: read when a game's views are first built. `--view-audit` (server, headless) sets it. */
+  /**
+   * `srv_ViewAudit`: read when a game's views are first built. `--view-audit` (server, headless) sets it.
+   */
   [[nodiscard]] bool ViewAuditSwitchOn() noexcept;
   void SetViewAuditSwitch(bool on) noexcept;
 
@@ -60,7 +62,9 @@ namespace scfa::remote
   };
   [[nodiscard]] std::string_view ViewAuditIncidentName(EViewAuditIncident kind) noexcept;
 
-  /** An id as the sim has it, for one view. */
+  /**
+   * An id as the sim has it, for one view.
+   */
   struct SAuditEntity
   {
     bool exists = false;     // an entity has this id now
@@ -68,7 +72,9 @@ namespace scfa::remote
     bool renumbered = false; // the view's id map gives it a number of its own
   };
 
-  /** What the Lua audit asks about the world, for one view. */
+  /**
+   * What the Lua audit asks about the world, for one view.
+   */
   struct SViewAuditLuaFacts
   {
     std::function<SAuditEntity(std::uint32_t id)> entity;
@@ -80,7 +86,9 @@ namespace scfa::remote
   class CViewAudit
   {
   public:
-    /** Lines in full for each kind before they thin out to one per `kLineEvery`. */
+    /**
+     * Lines in full for each kind before they thin out to one per `kLineEvery`.
+     */
     static constexpr std::uint64_t kFullLines = 10;
     static constexpr std::uint64_t kLineEvery = 1000;
 
@@ -95,7 +103,9 @@ namespace scfa::remote
       std::span<const std::uint8_t> payload,
       const SViewAuditLuaFacts& facts
     );
-    /** On the sim thread: the router's count of writes of keys it has no route for, and their names, so far. */
+    /**
+     * On the sim thread: the router's count of writes of keys it has no route for, and their names, so far.
+     */
     void NoteUnroutedWrites(std::uint32_t beat, std::uint64_t writesSoFar, std::span<const std::string> keys);
     /**
      * On the sim thread, once the frames of the beats checked so far are done: each id `CheckLuaPayload` kept is one
@@ -108,7 +118,9 @@ namespace scfa::remote
      */
     using HeldTest = std::function<bool(std::uint32_t viewId, std::string& why)>;
     void CheckCommandLane(std::uint32_t beat, std::size_t view, const wire::SCommandLane& lane, const HeldTest& holds);
-    /** On the view's own work: every army's record as `view` (an army's view) gets it. */
+    /**
+     * On the view's own work: every army's record as `view` (an army's view) gets it.
+     */
     void CheckArmyRecords(std::uint32_t beat, std::size_t view, std::span<const wire::SArmyRecord> records);
 
     [[nodiscard]] std::uint64_t Incidents() const noexcept;
@@ -118,7 +130,9 @@ namespace scfa::remote
     {
       return mIncidents[static_cast<std::size_t>(kind)].load(std::memory_order_relaxed);
     }
-    /** One line: what was checked and every incident by kind. */
+    /**
+     * One line: what was checked and every incident by kind.
+     */
     [[nodiscard]] std::string Summary() const;
 
   private:
@@ -132,14 +146,18 @@ namespace scfa::remote
       std::string where; // key.field
     };
 
-    /** Counts one incident (or `count`) and logs it as the rate allows; `text` says what and where. */
+    /**
+     * Counts one incident (or `count`) and logs it as the rate allows; `text` says what and where.
+     */
     void Report(EViewAuditIncident kind, const char* text, std::uint64_t count = 1u);
     bool WalkValue(SWalk& walk, std::string_view field, int depth);
     void CheckId(SWalk& walk, std::uint32_t id, std::string_view field, bool isKey, bool isText, int depth);
 
     std::array<std::atomic<std::uint64_t>, static_cast<std::size_t>(EViewAuditIncident::Count)> mIncidents{};
     std::mutex mLogLock;
-    // The sim thread's.
+    /**
+     * The sim thread's.
+     */
     std::vector<SPendingId> mPending;
     std::uint64_t mUnroutedSeen = 0;
     std::uint64_t mLuaViewBeats = 0;

@@ -16,9 +16,12 @@ namespace
   constexpr const char* kPreprocess = "cmake/ScfaPreprocess.sh";
   constexpr const char* kPosix = "cmake/ScfaPosix.cmake";
   constexpr const char* kWindows = "cmake/ScfaCompilerCacheWindows.cmake";
+  constexpr const char* kHeaders = "cmake/ScfaPrecompiledHeaders.cmake";
 
-  // What decides which object is taken. One row for each setting, option and check, so that a failure says what it is
-  // for. https://ccache.dev/manual/latest.html#_configuration_options
+  /**
+   * What decides which object is taken. One row for each setting, option and check, so that a failure says what it is
+   * for. https://ccache.dev/manual/latest.html#_configuration_options
+   */
   const std::vector<Need> kNeeds{
     // ---- ccache's settings ----
     {kCache,
@@ -89,9 +92,9 @@ namespace
      "a clang from a package of LLVM keeps its code in these libraries, so an update of them alone changes objects"},
     {kCache,
      "",
-     "string",
-     {"REGEX", "MATCHALL", "Configuration file: *"},
-     "clang takes options from a configuration file, which is in no command"},
+     "execute_process",
+     {"${_scfa_program}", "${_scfa_words}"},
+     "nobody would know where clang looks for a configuration file, whose options are in no command"},
     {kCache,
      "",
      "list",
@@ -152,6 +155,7 @@ namespace
       "${CMAKE_BINARY_DIR}",
       "${_scfa_files}",
       "${SCFA_CCACHE}",
+      "${_scfa_configurations}",
       "${_scfa_ccache_settings}"},
      "without ScfaCompile.sh a header that is saved during a compile leaves the object of its new text under the name "
      "of the old one. Without the settings the developer's own configuration decides"},
@@ -190,6 +194,33 @@ namespace
     {kCompile,
      "",
      "sh",
+     {"*__COU|UNTER__*", "embeds=1"},
+     "the text has the result of each condition in its place, so a condition that read __COUNTER__ does not count "
+     "again, "
+     "and the object would have other values than the compiler's own"},
+    {kCompile,
+     "",
+     "sh",
+     {"SCFA_COMPILE_CONFIGURED=$(configured);"},
+     "clang takes options from a configuration file, which is in no command, and an object would be found without them"},
+    {kCompile,
+     "",
+     "sh",
+     {"now=$(configured)", "$SCFA_COMPILE_CONFIGURED"},
+     "a configuration file that was changed during a compile would leave its object under the old name"},
+    {kCompile,
+     "",
+     "sh",
+     {"own=$object.$$"},
+     "two builds in one folder would write the same object, and the one's could be kept under the name of the other"},
+    {kCompile,
+     "",
+     "sh",
+     {"packings=0"},
+     "a header that leaves another #pragma pack would pass with the cache, and clang refuses it without one"},
+    {kCompile,
+     "",
+     "sh",
      {"*$PWD/pgo/profile-*.profdata)"},
      "somebody may write to another profile while the compiler reads it, and its digest names the object"},
     {"cmake/ScfaPgoNames.cmake",
@@ -216,7 +247,7 @@ namespace
     {kCompile,
      "",
      "sh",
-     {"-fprofile-remapping-file=*)", "--ccache-skip"},
+     {"-fprofile-remapping-file=*", "--ccache-skip"},
      "ccache refuses the option, and every object of the Android game would be compiled without the cache"},
     {"cmake/ScfaPgoNames.cmake",
      "scfa_pgo_profile",
@@ -238,7 +269,8 @@ namespace
      "set",
      {"CMAKE_DISABLE_PRECOMPILE_HEADERS", "ON"},
      "nobody compares what is in a precompiled header, and it would be made for nothing: ScfaCompile.sh gives the "
-     "compiler the whole text"},
+     "compiler the whole text. On Windows cmake/ScfaPrecompiledHeaders.cmake turns the engine's own on again, which "
+     "ScfaCompile.h compares"},
     {kPreprocess,
      "",
      "sh",
@@ -252,6 +284,11 @@ namespace
     {kPreprocess,
      "",
      "sh",
+     {"$digest$SCFA_COMPILE_CONFIGURED"},
+     "an object would be found under the same name with other options in clang's configuration files"},
+    {kPreprocess,
+     "",
+     "sh",
      {"$status"},
      "when the compiler ends halfway, the digest is that of half a text, and other sources begin with the same half"},
     {kPreprocess,
@@ -260,6 +297,21 @@ namespace
      {"*0-9a-f*", "${#digest}"},
      "an empty answer, or a message in its place, would be the same digest for every source"},
     // ---- Windows: the program ScfaCompile.cpp, whose rules CompileProgramTests.cpp asks ----
+    {kWindows,
+     "",
+     "set",
+     {"SCFA_PCH_WITH_CACHE", "ON"},
+     "each source of the engine would take twice as long to compile"},
+    {kHeaders,
+     "scfa_precompile",
+     "set_property",
+     {"DISABLE_PRECOMPILE_HEADERS", "OFF"},
+     "the header would be off for the engine too, and each of its sources would take twice as long to compile"},
+    {kHeaders,
+     "scfa_precompile",
+     "set",
+     {"_before", "<"},
+     "the text of the precompiled header would name the folder of the checkout, and another one would find no object"},
     {kCache,
      "",
      "set",
@@ -290,7 +342,11 @@ namespace
     {kCache,
      "",
      "set",
-     {"CMAKE_${_scfa_language}_COMPILER_LAUNCHER", "${_scfa_program}", "${SCFA_CCACHE}", "${_scfa_ccache_settings}"},
+     {"CMAKE_${_scfa_language}_COMPILER_LAUNCHER",
+      "${_scfa_program}",
+      "${SCFA_CCACHE}",
+      "${_scfa_configurations}",
+      "${_scfa_ccache_settings}"},
      "without the program ccache refuses every source, and a header that is saved during a compile leaves the object "
      "of "
      "its new text under the name of the old one"},
@@ -326,7 +382,9 @@ namespace
     ExpectEveryWordCounts(kNeeds);
   }
 
-  /** Each setting has one value: ccache takes the last one, so a second one would undo the first. */
+  /**
+   * Each setting has one value: ccache takes the last one, so a second one would undo the first.
+   */
   Breaches SettingsThatUndoAnother(
     const Texts& texts
   )
@@ -397,7 +455,9 @@ namespace
     plant("sloppiness=time_macros", "\"sloppiness=time_macros,locale\"", "locale");
   }
 
-  /** Every script that runs in a compile is one of the files that ccache compares. */
+  /**
+   * Every script that runs in a compile is one of the files that ccache compares.
+   */
   Breaches ScriptsThatDoNotCount(
     const Texts& texts
   )
@@ -494,11 +554,11 @@ namespace
      "if(SCFA_CHECKOUT_AS_COMPILED)"},
     {R"(cmake/settings/tools\.cmake)",
      "scfa_tool",
-     R"(^ALL ccache .*FLOOR ([0-3]\.|4\.([0-9]|1[0-3])( |$)|ANY))",
+     R"(^ALL ccache RELEASE ([0-3]\.|4\.([0-9]|1[0-3])( |$)|ANY))",
      "",
      "ccache before 4.14 does not know every setting that keeps a wrong object out, and says nothing about it",
      "Leave it at 4.14 or newer",
-     "scfa_tool(ALL ccache RELEASE 4.14.9 FLOOR 4.9 NEWEST github:ccache/ccache)"},
+     "scfa_tool(ALL ccache RELEASE 4.9 FREE \"builds\" NEWEST github:ccache/ccache)"},
   };
 
   TEST(
@@ -522,7 +582,9 @@ namespace
     ExpectEachIsFound({kNevers[4]}, "cmake/settings/tools.cmake");
   }
 
-  /** The cache is on before the first target: a target takes the launchers that are there when it is made. */
+  /**
+   * The cache is on before the first target: a target takes the launchers that are there when it is made.
+   */
   Breaches TargetsBeforeTheCache(
     const Texts& texts
   )
@@ -569,7 +631,9 @@ namespace
 
   // ---- Which builds use it ----
 
-  /** On in every preset of the launch commands, off in every other: those make the builds that others get. */
+  /**
+   * On in every preset of the launch commands, off in every other: those make the builds that others get.
+   */
   Breaches PresetsWithTheWrongCache(
     const Texts& texts
   )
@@ -631,7 +695,9 @@ namespace
     plant(record, "\"SCFA_COMPILER_CACHE\": \"ON\", " + record, "has the compiler cache on");
   }
 
-  /** No workflow, and no script that makes a release, uses the cache or a preset that has it. */
+  /**
+   * No workflow, and no script that makes a release, uses the cache or a preset that has it.
+   */
   Breaches ReleasesFromTheCache(
     const Texts& texts
   )
@@ -694,7 +760,9 @@ namespace
     }
   }
 
-  /** Off unless a preset asks for it. */
+  /**
+   * Off unless a preset asks for it.
+   */
   Breaches DefaultOfTheCache(
     const Texts& texts
   )
@@ -733,7 +801,9 @@ namespace
 
   // ---- The sources ----
 
-  /** A definition that holds a folder of the checkout makes another object of every source that gets it. */
+  /**
+   * A definition that holds a folder of the checkout makes another object of every source that gets it.
+   */
   Breaches DefinitionsWithAFolder(
     const Texts& texts
   )
@@ -796,6 +866,12 @@ namespace
     EXPECT_TRUE(files.contains(R"("redirecting-with": "redirect-only")"))
       << "the compiler would open the files that the list leaves out, and an object would keep the old bytes of one";
     const std::string got = "the compiler sees only the text\nit reads: ";
+    // clang warns of a header that leaves another packing only when it reads the files themselves.
+    const auto header =
+      [&](const std::string& name, const std::string& flags, const std::string& lines, const std::string& end) {
+      return name + ":\n" + got + "# 1 \"source.cpp\"\n# 1 \"a.h\" " + flags + "\n" + lines +
+        "\n# 2 \"source.cpp\" 2\nint a;\n" + end + "\n";
+    };
     EXPECT_EQ(
       Output("sh \"" + (kSource / "tests/launch/compile.sh").generic_string() + "\""),
       "the same text:\n" + got + "int a;\nkept\n" +                  //
@@ -803,12 +879,31 @@ namespace
         "half a text:\n" + got + "int a;\nnot kept\n" +              //
         "a mistake:\nnot kept\n" +                                   // the compiler of the files says what is wrong
         "a word like it:\n" + got + "// list.includesText\nkept\n" + //
-        "an embedded file:\n" + got + "asm(\".incbin x\");\nnot kept\n"
+        "an embedded file:\n" + got + "asm(\".incbin x\");\nnot kept\n" + "an embedded file in two literals:\n" + got +
+        "asm(\".in\" \"cbin x\");\nnot kept\n" + "an embedded file in two lines:\n" + got +
+        "asm(\".in\"\n  \"cbin x\");\nnot kept\n" + "literals of another word:\n" + got +
+        "puts(\".inc\" \"luded\");\nkept\n" + //
+        "the counter:\n" + got + "#if __COUNTER__ == 0\nnot kept\n" + "the counter in two pieces:\n" + got +
+        "#define C __COUNT ## ER__\nnot kept\n" + "the counter in three pieces:\n" + got +
+        "#define C __ ## COUNTER ## __\nnot kept\n" + "words like the counter:\n" + got +
+        "#ifndef COUNTERS__ // ENCOUNTER POINTER__\nkept\n" + //
+        header("a header that packs", "1", "#pragma pack(2)", "not kept") +
+        header("one that puts it back", "1", "#pragma pack(push, 2)\n#pragma pack(pop)", "kept") +
+        header("one that puts it back to none", "1", "#pragma pack(2)\n#pragma pack()", "kept") +
+        header("one that keeps a push", "1", "#pragma pack(push, 2)", "not kept") +
+        header(
+          "one of a header of the system",
+          "1 3",
+          "# 1 \"b.h\" 1 3\n#pragma pack(4)\n# 2 \"a.h\" 2 3\n#pragma pack()",
+          "kept"
+        )
     ) << "In the simulation an object of other code than its name says is a desync with every other player "
          "(docs/reference/SWITCHES.md, \"A file that is saved during a compile\").";
   }
 
-  /** The command that compiles <source> in this build, from the compiler on, without the object and the source last. */
+  /**
+   * The command that compiles <source> in this build, from the compiler on, without the object and the source last.
+   */
   std::string CompileCommand(
     const std::string& source
   )
@@ -840,8 +935,10 @@ namespace
     return "";
   }
 
-  // Whoever changes how the cache compiles sees here, on each system and in each way to build, whether an object of
-  // the text is still the one of the files.
+  /**
+   * Whoever changes how the cache compiles sees here, on each system and in each way to build, whether an object of
+   * the text is still the one of the files.
+   */
   TEST(
     CompilerCacheRules,
     TheObjectOfTheTextIsTheOneOfTheFiles
@@ -854,13 +951,14 @@ namespace
       std::future<std::string> got;
     };
     const char* const small = "src/moho/math/Vector3f.cpp";
+    const char* const assembly = "src/moho/math/MathReflection.cpp"; // a header of it has a line of inline assembly
     std::vector<Case> cases;
     for (const char* const source :
          {"src/scfa/core/algorithms/Cluster.cpp",
           "src/legacy/math/Libm.cpp",
           "src/moho/task/CTaskThread.cpp",
-          "src/moho/math/MathReflection.cpp",
-          "dependencies/zlib-1.2.3/adler32.c"}) {
+          assembly,
+          "dependencies/zlib/adler32.c"}) {
       cases.push_back({source, "", {}});
     }
     for (const char* const kind : {"-g", "-fsanitize=address -g", "-fsanitize=thread -g", "-fsanitize=undefined -g"}) {
@@ -876,7 +974,10 @@ namespace
       const std::string counters =
         command.contains(" -fcoverage-mapping ") ? "-fno-coverage-mapping -fno-profile-instr-generate " : "";
       const std::string options = counters + "-frewrite-includes -fdebug-default-version=4 -gno-record-command-line " +
-        (one.options.empty() ? "" : "-fno-sanitize=all " + one.options);
+        (one.options.empty() ? "" : "-fno-sanitize=all " + one.options) +
+        // What a build that optimizes at its link keeps is no machine code yet. It holds the place of the assembly in
+        // the text, for messages about it, and no text gives that again. So this source is compared as machine code.
+        (one.source == assembly && command.contains(" -flto") ? " -fno-lto -fno-whole-program-vtables" : "");
       command.replace(command.find("%options%"), 9, options);
       const std::string script = (kSource / "tests/launch/same-object.sh").generic_string();
       const std::string run = "cd \"" SCFA_TEST_BUILD "\" && SCFA_COMPILE_FILES=\"" SCFA_TEST_COMPILE_FILES "\" sh \"" +

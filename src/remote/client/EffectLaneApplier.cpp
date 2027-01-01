@@ -63,8 +63,10 @@ namespace scfa::remote::client
 
   namespace
   {
-    /** Whether a create's effect follows `entity` (and a beam `entity2`): every create on an entity but those placed
-     * there once. */
+    /**
+     * Whether a create's effect follows `entity` (and a beam `entity2`): every create on an entity but those placed
+     * there once.
+     */
     [[nodiscard]] bool Follows(
       const EEffectOp op
     ) noexcept
@@ -191,7 +193,8 @@ namespace scfa::remote::client
 
   bool CEffectLaneApplier::Apply(
     const std::span<const std::uint8_t> lane,
-    const bool whole
+    const bool whole,
+    const std::span<const std::uint8_t> movement
   )
   {
     mLast = SEffectApplyCounts{};
@@ -203,7 +206,9 @@ namespace scfa::remote::client
       mLast.droppedWhole += mLive.size();
       mLive.clear();
     }
-    if (mHorizon != 0u) {
+    // `mHorizon` is hundreds of beats (e.g. 600): sweep periodically instead of walking every live effect each beat
+    // (delays expiry by at most 15 beats for `mHorizon >= 64`).
+    if (mHorizon != 0u && (mHorizon < 64u || (mLanes & 15u) == 0u)) {
       std::erase_if(mLive, [this](const auto& entry) {
         const bool old = mLanes - entry.second.lane > mHorizon;
         mLast.agedOut += old ? 1u : 0u;
@@ -215,6 +220,14 @@ namespace scfa::remote::client
       mTarget.Unticked();
     }
     const bool ok = mReader.Read(lane, mOps);
+    // Without the optional lane (including older servers), retain every
+    // emitter. A flag cannot turn other kinds of op into an attachment.
+    if (ok && !movement.empty() && movement.size() <= (mOps.size() + 7) / 8) {
+      for (std::size_t i = 0; i < mOps.size() && i / 8 < movement.size(); ++i) {
+        mOps[i].landMovement =
+          mOps[i].op == moho::EEffectOp::CreateAttachedEmitter && (movement[i / 8] & (1u << (i % 8)));
+      }
+    }
     mLast.badLanes += ok ? 0u : 1u;
     mLast.lanes += mOps.empty() ? 0u : 1u;
     mMostOps = std::max<std::uint64_t>(mMostOps, mOps.size());

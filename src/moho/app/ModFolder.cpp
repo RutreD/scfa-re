@@ -13,9 +13,16 @@ std::expected<std::filesystem::path, std::string> moho::ModFolderOnDisk(
   const std::string& location
 )
 {
+  return FolderOnDisk(location + "/mod_info.lua");
+}
+
+std::expected<std::filesystem::path, std::string> moho::FolderOnDisk(
+  const std::string& file
+)
+{
   fa::string info;
   if (CVirtualFileSystem* const vfs = DISK_GetVFS()) {
-    (void)vfs->FindFile(&info, (location + "/mod_info.lua").c_str(), nullptr);
+    (void)vfs->FindFile(&info, file.c_str(), nullptr);
   }
   if (info.empty()) {
     return std::unexpected("it isn't there any more");

@@ -15,7 +15,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** How many numbers a parameter of the kind keeps in the file. */
+    /**
+     * How many numbers a parameter of the kind keeps in the file.
+     */
     int NumbersOf(
       const ParamKind kind
     )
@@ -36,7 +38,9 @@ namespace scfa::editor
       return -1;
     }
 
-    /** "[1, 2.5, 3]" into its numbers. */
+    /**
+     * "[1, 2.5, 3]" into its numbers.
+     */
     std::vector<float> Numbers(
       const std::string& array
     )

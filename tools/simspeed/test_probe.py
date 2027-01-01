@@ -1,43 +1,13 @@
-"""Unit tests of the probe (mkprobe.py, probe.py) and the cross-PC prediction (predict.py) of issue #779:
+"""Unit tests of the probe (probe.py) and the cross-PC prediction (predict.py) of issue #779:
 python -m unittest discover -s tools/simspeed"""
-import argparse
 import os
 import sys
 import unittest
 
-import mkprobe
 import predict
 import probe
 import report
 import simspeed as m
-
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "replay-parity"))
-import replayfile  # noqa: E402
-
-
-def mk_args(**kw):
-    base = dict(root="/maps/scfa_probe", steps="500,1500", settle=30, measure=80, forced=2, mix="60,15,25",
-                chunk=500, beats=0, seed=779, version="Supreme Commander v1.50.3841")
-    base.update(kw)
-    return argparse.Namespace(**base)
-
-
-class ProbeReplay(unittest.TestCase):
-    def test_header_carries_the_probe_settings(self):
-        data, beats = mkprobe.build(mk_args())
-        info = replayfile.replay_body_info(data)
-        self.assertEqual(info["scmap"], "/maps/scmp_028/scmp_028.scmap")
-        pos = data.index(b"\r\n\x1a\x00") + 4  # the sim mods' size, then the scenario table's
-        mods_size = int.from_bytes(data[pos:pos + 4], "little")
-        options = replayfile.scenario_table(data, pos + 4 + mods_size)["Options"]
-        self.assertEqual(options["ProbeSteps"], "500,1500")
-        self.assertEqual(options["ScenarioFile"], "/maps/scfa_probe/scfa_probe_scenario.lua")
-        self.assertEqual(replayfile.replay_beats(data), beats)
-
-    def test_schedule_covers_every_step(self):
-        # start 5, baseline 80 + 2, per step: spawn ticks, 2, settle 30, measure 80, 2; margin 40
-        self.assertEqual(mkprobe.schedule_ticks([500, 1500], 30, 80, 2, 500),
-                         5 + 82 + (1 + 2 + 30 + 80 + 2) + (2 + 2 + 30 + 80 + 2) + 40)
 
 
 def run(steps, regular, collections=()):
@@ -91,6 +61,32 @@ class Curve(unittest.TestCase):
         step["regular_ms"] = [v * (1.0 if i < n // 2 else 1.4) for i, v in enumerate(step["regular_ms"])]
         step["mean_ms"] = sum(step["regular_ms"]) / n
         self.assertEqual(probe.interference(busy, ref), [1])
+
+
+class Halves(unittest.TestCase):
+    """The step check, as tests/sim/SimProbeMeasureTests.cpp has it for the game's copy."""
+
+    def test_the_workloads_own_change_is_no_disturbance(self):
+        trend = probe.HALVES_TREND[2]
+        self.assertAlmostEqual(probe.halves([10.0] * 40 + [10.0 * trend] * 40, trend), 0.0)
+        self.assertAlmostEqual(probe.halves([10.0] * 80, trend), trend - 1.0)
+        for a, b in ((10.0, 12.0), (12.0, 10.0)):
+            self.assertAlmostEqual(probe.halves([a] * 40 + [b * 0.993] * 40, 0.993), 0.2)
+
+    def test_the_trend_is_the_same_in_the_game(self):
+        path = os.path.join(
+            os.path.dirname(os.path.abspath(__file__)), "..", "..", "src", "headless", "SimProbeMeasure.cpp"
+        )
+        with open(path) as f:
+            text = f.read()
+        numbers = text.split("kHalvesTrend[] = {", 1)[1].split("}", 1)[0]
+        self.assertEqual(tuple(float(v) for v in numbers.split(",")), probe.HALVES_TREND)
+
+    def test_the_trend_of_runs(self):
+        def curve(ratio):
+            return {"steps": [{"regular_ms": [4.0] * 10 + [4.0 * ratio] * 10}]}
+
+        self.assertAlmostEqual(probe.halves_trend([curve(1.1), curve(1.2), curve(1.9)])[0], 1.2)
 
 
 def series(dispatch_ms, units, collections=None):

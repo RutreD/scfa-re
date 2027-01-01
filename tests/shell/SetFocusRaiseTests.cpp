@@ -28,7 +28,9 @@ TEST(
   EXPECT_FALSE(SetFocusRaises(&gGameWindow, nullptr));
 }
 
-// The game is the active application: the focus moves to the window, as on Windows.
+/**
+ * The game is the active application: the focus moves to the window, as on Windows.
+ */
 TEST(
   SetFocusRaise,
   AGameWithTheKeyboardFocusRaisesTheWindow
@@ -38,8 +40,10 @@ TEST(
   EXPECT_TRUE(SetFocusRaises(&gGameWindow, &gLogWindow));
 }
 
-// The focus hook asks the window system to raise the game window only while one of the game's windows holds the
-// keyboard focus, and says whether it did.
+/**
+ * The focus hook asks the window system to raise the game window only while one of the game's windows holds the
+ * keyboard focus, and says whether it did.
+ */
 TEST(
   SetFocusRaise,
   TheFocusHookRaisesOnlyAGameWithTheKeyboardFocus
@@ -59,8 +63,10 @@ TEST(
   EXPECT_EQ(raised, &gGameWindow);
 }
 
-// The cursor enters the viewport of the game in the background: the window system doesn't focus it, so
-// GetForegroundWindow still names none of the game's windows, as on Windows; a focus it gives is recorded.
+/**
+ * The cursor enters the viewport of the game in the background: the window system doesn't focus it, so
+ * GetForegroundWindow still names none of the game's windows, as on Windows; a focus it gives is recorded.
+ */
 TEST(
   SetFocusRaise,
   AFocusTheWindowSystemDidNotGiveIsNotRecorded
@@ -85,7 +91,9 @@ TEST(
   platform::posix::SetFocusedWindow(nullptr);
 }
 
-// SetFocus(nullptr) raises nothing.
+/**
+ * SetFocus(nullptr) raises nothing.
+ */
 TEST(
   SetFocusRaise,
   NoWindowRaisesNothing
@@ -94,7 +102,9 @@ TEST(
   EXPECT_FALSE(SetFocusRaises(nullptr, &gGameWindow));
 }
 
-// SetFocus(nullptr) clears the focus though the window system raises nothing, as Win32's SetFocus(NULL) does.
+/**
+ * SetFocus(nullptr) clears the focus though the window system raises nothing, as Win32's SetFocus(NULL) does.
+ */
 TEST(
   SetFocusRaise,
   ClearingTheFocusIsRecorded

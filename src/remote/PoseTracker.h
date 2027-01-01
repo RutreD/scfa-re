@@ -38,6 +38,7 @@ namespace moho
 
 namespace scfa::remote::wire
 {
+  class CClientTables;
   class CSessionTableWriters;
 } // namespace scfa::remote::wire
 
@@ -58,7 +59,9 @@ namespace scfa::remote
      * while they're in cache on the pose jobs' threads; `Refresh` then reads only those. One tracker per process.
      */
     void InstallHook();
-    /** A bone's local transform and flags as last read, to skip the ones that didn't change at all. */
+    /**
+     * A bone's local transform and flags as last read, to skip the ones that didn't change at all.
+     */
     struct SRawBone
     {
       float transform[7]; // the `VTransform` as stored
@@ -127,7 +130,9 @@ namespace scfa::remote
       std::vector<std::uint16_t> flips;
     };
 
-    /** A unit as the views that see it no more saw it last. */
+    /**
+     * A unit as the views that see it no more saw it last.
+     */
     struct SLastSeen
     {
       std::uint32_t views = 0;            // a bit per view slot
@@ -135,7 +140,9 @@ namespace scfa::remote
       std::vector<std::uint16_t> covered; // the bones their clients played then, ascending
     };
 
-    /** A real blip whose unit some view saw. */
+    /**
+     * A real blip whose unit some view saw.
+     */
     struct SBlip
     {
       std::uint32_t id = 0;        // the sim's
@@ -144,7 +151,9 @@ namespace scfa::remote
       std::uint32_t seeing = 0;    // the views that see the unit now, a bit per view slot
       std::vector<SLastSeen> last; // the other views that saw it, each in one of them
 
-      /** What `view` saw last of the unit, if it doesn't see it now; null when it never did. */
+      /**
+       * What `view` saw last of the unit, if it doesn't see it now; null when it never did.
+       */
       [[nodiscard]] const SLastSeen* LastSeenBy(std::size_t view) const noexcept;
     };
 
@@ -159,7 +168,9 @@ namespace scfa::remote
       std::span<const SBlipSight> sights,
       bool parallel
     );
-    /** The blips of this beat, by ascending id. */
+    /**
+     * The blips of this beat, by ascending id.
+     */
     [[nodiscard]] std::span<const SBlip> Blips() const noexcept
     {
       return mBlips;
@@ -179,7 +190,9 @@ namespace scfa::remote
     {
       return mNames != nullptr;
     }
-    /** Since the first beat: unit-beats played from tracks, bone-beats covered, track lists sent (changes). */
+    /**
+     * Since the first beat: unit-beats played from tracks, bone-beats covered, track lists sent (changes).
+     */
     [[nodiscard]] std::uint64_t TotalTrackedUnits() const noexcept
     {
       return mTotalTrackedUnits;
@@ -192,7 +205,9 @@ namespace scfa::remote
     {
       return mTotalTrackChanges;
     }
-    /** Since the first beat: enabled animation manipulators not played as tracks (manipulator-beats), by why. */
+    /**
+     * Since the first beat: enabled animation manipulators not played as tracks (manipulator-beats), by why.
+     */
     [[nodiscard]] std::uint64_t TotalSkippedTracks(
       const std::size_t why
     ) const noexcept
@@ -200,7 +215,9 @@ namespace scfa::remote
       return why < mSkippedTracks.size() ? mSkippedTracks[why].load(std::memory_order_relaxed) : 0u;
     }
 
-    /** A unit a view's client holds, or a blip of `Blips` whose unit the view sees or saw. */
+    /**
+     * A unit a view's client holds, or a blip of `Blips` whose unit the view sees or saw.
+     */
     struct SHeldPose
     {
       std::uint32_t id = 0;    // the client's, which the lane names it by (a blip's is the view's own)
@@ -212,14 +229,16 @@ namespace scfa::remote
     /**
      * The lane of view slot `view`: the units and blips of `held` (what its client holds after this beat, by ascending
      * `id`) with a pose; whole for one not in `heldBefore` (last beat's), reset this beat, seen again, or with `fresh`
-     * (a client that holds nothing).
+     * (a client that holds nothing). `tables`: the client's, for its ids of the animations' names
+     * (`wire::EncodePoseLane`).
      */
     [[nodiscard]] bool EncodeView(
       std::size_t view,
       std::span<const SHeldPose> held,
       std::span<const SHeldPose> heldBefore,
       bool fresh,
-      wire::BitWriter& out
+      wire::BitWriter& out,
+      wire::CClientTables* tables = nullptr
     ) const;
 
     /**
@@ -227,17 +246,23 @@ namespace scfa::remote
      * thread between `Refresh` calls.
      */
     [[nodiscard]] std::span<const wire::SPoseBone> SentPose(std::size_t view, const SHeldPose& held) const noexcept;
-    /** Plan WP8.5's check: its covered bones as such a client holds them (empty: none). As `SentPose`. */
+    /**
+     * Plan WP8.5's check: its covered bones as such a client holds them (empty: none). As `SentPose`.
+     */
     [[nodiscard]] std::span<const std::uint8_t> SentCovered(std::size_t view, const SHeldPose& held) const noexcept;
 
-    /** Plan WP8.2: a unit whose pose changes a client didn't get, and the beat since when. */
+    /**
+     * Plan WP8.2: a unit whose pose changes a client didn't get, and the beat since when.
+     */
     struct SOwedPose
     {
       std::uint32_t id = 0; // `SHeldPose::id`
       std::uint32_t since = 0;
       bool still = false; // plan WP8.5: the client's playback of it moves no bone (as it last held it)
     };
-    /** Plan WP8.2: an owed unit this many beats old goes ahead of every camera-ordered one. */
+    /**
+     * Plan WP8.2: an owed unit this many beats old goes ahead of every camera-ordered one.
+     */
     static constexpr std::uint32_t kOwedMaxBeats = 20;
 
     /**
@@ -253,16 +278,21 @@ namespace scfa::remote
       std::span<const float> priority,
       std::uint32_t beat,
       std::vector<SOwedPose>& owed,
-      wire::BitWriter& out
+      wire::BitWriter& out,
+      wire::CClientTables* tables = nullptr
     ) const;
 
-    /** Units with a pose now (counted on asking); bones changed this beat. */
+    /**
+     * Units with a pose now (counted on asking); bones changed this beat.
+     */
     [[nodiscard]] std::size_t PosedUnits() const noexcept;
     [[nodiscard]] std::size_t ChangedBones() const noexcept
     {
       return mChangedBones;
     }
-    /** Since the first beat: bones changed, and beats. */
+    /**
+     * Since the first beat: bones changed, and beats.
+     */
     [[nodiscard]] std::uint64_t TotalChangedBones() const noexcept
     {
       return mTotalChangedBones;
@@ -271,7 +301,9 @@ namespace scfa::remote
     {
       return mBeats;
     }
-    /** Since the first beat: unit-beats read from the hook's marks (the rest were read whole or skipped). */
+    /**
+     * Since the first beat: unit-beats read from the hook's marks (the rest were read whole or skipped).
+     */
     [[nodiscard]] std::uint64_t TotalHookedUnits() const noexcept
     {
       return mTotalHookedUnits;
@@ -280,33 +312,55 @@ namespace scfa::remote
   private:
     friend struct PoseTrackerTestAccess;
 
-    /** Beats over which every unit is read whole once anyway (catches what the hook can't see). */
+    /**
+     * Beats over which every unit is read whole once anyway (catches what the hook can't see).
+     */
     static constexpr std::uint32_t kSweepBeats = 16;
-    /** A unit the hook marked: its marked bones' values move over. */
+    /**
+     * A unit the hook marked: its marked bones' values move over.
+     */
     static void TakeMarks(SUnit& unit);
-    /** A unit read from the sim: new, or this beat's share of the sweep. */
+    /**
+     * A unit read from the sim: new, or this beat's share of the sweep.
+     */
     static void ReadUnit(SUnit& unit);
-    /** Every bone of `pose` into `unit`, whole (new, or another skeleton). */
+    /**
+     * Every bone of `pose` into `unit`, whole (new, or another skeleton).
+     */
     static void ReadWhole(SUnit& unit, const moho::CAniPose& pose);
-    /** Plan WP8.5: whether playing `tracks` moves no bone (none, or every one at step 0 without a ramp). */
+    /**
+     * Plan WP8.5: whether playing `tracks` moves no bone (none, or every one at step 0 without a ramp).
+     */
     [[nodiscard]] static bool PlaybackStill(std::span<const STrack> tracks) noexcept;
-    /** Plan WP8.5: whether `unit` is read with its tracks (it has some, or its actor an animation manipulator). */
+    /**
+     * Plan WP8.5: whether `unit` is read with its tracks (it has some, or its actor an animation manipulator).
+     */
     [[nodiscard]] bool WantsTracks(const SUnit& unit) const noexcept;
-    /** Plan WP8.5: `ReadUnit` with the unit's tracks: every bone read, a covered one sent only when it flips. */
+    /**
+     * Plan WP8.5: `ReadUnit` with the unit's tracks: every bone read, a covered one sent only when it flips.
+     */
     void ReadUnitTracks(SUnit& unit, std::uint32_t beat);
-    /** A unit's bones and playback in a lane entry: whole, or this beat's changes (false: nothing to send). */
+    /**
+     * A unit's bones and playback in a lane entry: whole, or this beat's changes (false: nothing to send).
+     */
     [[nodiscard]] bool FillPose(const SUnit& unit, bool whole, wire::SUnitPose& pose) const;
 
-    /** Where the pose of a held unit or blip comes from this beat: neither, the client gets none. */
+    /**
+     * Where the pose of a held unit or blip comes from this beat: neither, the client gets none.
+     */
     struct SPoseSource
     {
       const SUnit* unit = nullptr;     // the unit as read this beat
       const SLastSeen* last = nullptr; // a blip's unit as the view last saw it
     };
     [[nodiscard]] SPoseSource SourceOf(std::size_t view, const SHeldPose& held) const noexcept;
-    /** The same for `held` by ascending ids: `unitAt` starts at 0 and stays between calls. */
+    /**
+     * The same for `held` by ascending ids: `unitAt` starts at 0 and stays between calls.
+     */
     [[nodiscard]] SPoseSource NextSourceOf(std::size_t view, const SHeldPose& held, std::size_t& unitAt) const noexcept;
-    /** What a client gets of a held unit or blip. */
+    /**
+     * What a client gets of a held unit or blip.
+     */
     enum class ESend : std::uint8_t
     {
       Nothing,
@@ -325,30 +379,48 @@ namespace scfa::remote
       bool owed,
       wire::SUnitPose& pose
     ) const;
-    /** `moho::gAniPoseUpdatedHook`: marks the bones of a known actor's pose that changed. */
+    /**
+     * `moho::gAniPoseUpdatedHook`: marks the bones of a known actor's pose that changed.
+     */
     static void OnPoseUpdated(const moho::CAniActor& actor);
-    /** A unit leaves the hook's index (sim thread, between ticks). */
+    /**
+     * A unit leaves the hook's index (sim thread, between ticks).
+     */
     void Unindex(SUnit& unit);
-    /** `Refresh`'s parts: who lost sight of which unit, with the poses still last beat's; */
+    /**
+     * `Refresh`'s parts: who lost sight of which unit, with the poses still last beat's;
+     */
     void TakeLostSights(std::span<const SBlipSight> sights);
-    /** this beat's units over last beat's; */
+    /**
+     * this beat's units over last beat's;
+     */
     void Merge(std::span<const std::uint32_t> ids, std::span<moho::Entity* const> entities);
-    /** who sees which unit now; */
+    /**
+     * who sees which unit now;
+     */
     void TakeNewSights(std::span<const SBlipSight> sights);
-    /** then every unit's pose read. */
+    /**
+     * then every unit's pose read.
+     */
     void ReadAll(bool parallel);
-    /** `views` see `blip`'s unit no more: it stays as its clients hold it since last beat. */
+    /**
+     * `views` see `blip`'s unit no more: it stays as its clients hold it since last beat.
+     */
     static void LoseSight(SBlip& blip, std::uint32_t views);
     [[nodiscard]] std::vector<SBlip>::iterator BlipAt(std::uint32_t id);
     [[nodiscard]] const SUnit* FindUnit(std::uint32_t id) const noexcept;
 
-    // Ascending ids. Each unit has its own address, so a beat whose units come and go moves only pointers.
+    /**
+     * Ascending ids. Each unit has its own address, so a beat whose units come and go moves only pointers.
+     */
     std::vector<std::unique_ptr<SUnit>> mUnits;
     std::vector<std::unique_ptr<SUnit>> mNext;
     std::vector<SBlip> mBlips;                                        // ascending ids
     std::unordered_map<const moho::CAniActor*, SHookState*> mByActor; // read by the hook during ticks
     bool mHooked = false;
-    // #118: units the hook marked this tick (each once), so a beat visits only these, new units and a sweep share.
+    /**
+     * #118: units the hook marked this tick (each once), so a beat visits only these, new units and a sweep share.
+     */
     std::vector<SUnit*> mMarked; // sized to the units before each tick
     std::atomic<std::size_t> mMarkedCount{0};
     std::vector<SUnit*> mNewUnits; // made by this beat's merge

@@ -73,8 +73,10 @@ void moho::register_CMauiTextTypeInfoStartup()
   (void)AcquireCMauiTextTypeInfo();
 }
 
-// Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run this descriptor registration ahead of every
+ * consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CMauiTextTypeInfoStartup_7a2a90,
   moho::register_CMauiTextTypeInfoStartup

@@ -214,7 +214,7 @@ namespace
       local did, available = {}, true
       local window = { Abandon = function() table.insert(did, 'abandoned') end }
       function import(path)
-        return path == '/scfa/modules/lua/ui/room/restrictglass.lua' and window or { Available = function() return available end }
+        return path == '/scfa/modules/lua/ui/room/restrictglass.lua' and window or { Now = function() return available and 'menus' or 'original' end }
       end
       opened = function(...) table.insert(did, 'faf ' .. arg[2] .. ' ' .. tostring(arg[5])) end
       local units = Load("function CreateDialog(a, b, c, d, e) opened(a, b, c, d, e) end\n" .. hook)

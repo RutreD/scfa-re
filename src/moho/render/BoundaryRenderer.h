@@ -10,6 +10,7 @@
 namespace moho
 {
   class CWldSession;
+  class ScreenCover;
   struct GeomCamera3;
 
   class BoundaryRenderer
@@ -47,4 +48,10 @@ namespace moho
     CWldSession& session,
     const GeomCamera3& camera
   );
+
+  /**
+   * Added in our engine implementation (`ren_HdrUiRect`): adds to `cover` what `RenderPlayableBoundary` can colour, the
+   * land between the playable area and the map's edge; nothing when the two are the same.
+   */
+  void CoverPlayableBoundary(const CWldSession& session, ScreenCover& cover);
 } // namespace moho

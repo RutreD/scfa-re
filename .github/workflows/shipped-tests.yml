@@ -1,0 +1,91 @@
+name: Shipped tests
+
+# Every test on the code that people download: with the recorded profile and ThinLTO. The tests of a pull request run
+# without both, so a fault that only the optimizer brings out passes there. Each night, and by hand. shipped-form.yml
+# opens an issue when it fails, and nightly-release.yml publishes nothing by itself then. As a person runs it:
+# `scfa test shipped`.
+on:
+  schedule:
+    - cron: '15 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shipped-tests-${{ github.ref }}
+  cancel-in-progress: false # a run at work ends, and the newest one waits
+
+cache-mode: read
+jobs:
+  linux:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    # The pinned toolchain's system (LINUX image in cmake/settings/tools.cmake).
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+    steps:
+      # git for the checkout, zstd for the caches the runner's own jobs compress with it.
+      - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash tools/linux/toolchain.sh --client
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
+          restore-keys: deps-
+      # Not ours, so they stay out of the repository (tests/StockEffects.h).
+      - run: |
+          cmake "-DFOLDER=$RUNNER_TEMP/effects" -P cmake/ScfaStockEffects.cmake
+          echo "SCFA_STOCK_FX_DIR=$RUNNER_TEMP/effects" >> "$GITHUB_ENV"
+      - run: ./scfa test shipped
+        timeout-minutes: 330 # below GitHub's own six hours, which end a job as cancelled: this one is a failure, and told
+
+  windows:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false # the 32-bit game has code of its own
+      matrix:
+        target: [windows-x64, windows-x86]
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/windows-build
+      - run: |
+          cmake "-DFOLDER=$env:RUNNER_TEMP/effects" -P cmake/ScfaStockEffects.cmake
+          "SCFA_STOCK_FX_DIR=$env:RUNNER_TEMP/effects" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+        shell: pwsh
+      - run: ./scfa.cmd test shipped --target $env:TARGET
+        timeout-minutes: 330
+        shell: pwsh
+        env:
+          TARGET: ${{ matrix.target }}
+          SCFA_WARP12_NEEDED: 1 # Windows' software device is there, so its tests have to run
+
+  macos:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    # Its Xcode has the SDK that cmake/toolchains/macos-clang-arm64.cmake asks for.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/tools
+        with:
+          more: llvm
+      - uses: $/.github/actions/python
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
+          restore-keys: deps-
+      - run: |
+          cmake "-DFOLDER=$RUNNER_TEMP/effects" -P cmake/ScfaStockEffects.cmake
+          echo "SCFA_STOCK_FX_DIR=$RUNNER_TEMP/effects" >> "$GITHUB_ENV"
+      - run: ./scfa test shipped
+        timeout-minutes: 330

@@ -108,11 +108,11 @@ namespace moho
     [[nodiscard]] WeakSet<UserUnit> GetIdleFactories();
 
   public:
-    // The inherited `SSTIArmyConstantData` payload comes first.
+    /**
+     * The inherited `SSTIArmyConstantData` payload comes first.
+     */
     SSTIArmyVariableData mVarDat;
 
-    /// Head of the intrusive chain of `WeakPtr<UserArmy>` nodes referencing us.
-    /// `CUserSoundManager`'s listener-army hook links itself here.
     /**
      * Weak references to an army link into `mWeakRefs`, a member rather than a
      * base, so the army names it for `WeakPtr<UserArmy>`.
@@ -124,7 +124,9 @@ namespace moho
       return army != nullptr ? &army->mWeakRefs : nullptr;
     }
 
-    /** The army whose `mWeakRefs` is `head`: the member-to-owner step (`head - 0x1E0` on x86). */
+    /**
+     * The army whose `mWeakRefs` is `head`: the member-to-owner step (`head - 0x1E0` on x86).
+     */
     [[nodiscard]] static UserArmy* FromWeakLinkHead(
       WeakObject* const head
     ) noexcept
@@ -134,20 +136,30 @@ namespace moho
         : nullptr;
     }
 
+    /**
+     * Head of the intrusive chain of `WeakPtr<UserArmy>` nodes referencing us.
+     * `CUserSoundManager`'s listener-army hook links itself here.
+     */
     WeakObject mWeakRefs;
 
     CWldSession* mSession;
 
-    /// Quick-select avatars: units whose blueprint `QuickSelectPriority` is
-    /// positive register here from `UserUnit::UserUnit`.
+    /**
+     * Quick-select avatars: units whose blueprint `QuickSelectPriority` is
+     * positive register here from `UserUnit::UserUnit`.
+     */
     fa::vector<WeakPtr<UserUnit>> mAvatars;
 
-    /// Idle-engineer registry, populated from `UserUnit::Tick` and read by
-    /// `GetIdleEngineers`.
+    /**
+     * Idle-engineer registry, populated from `UserUnit::Tick` and read by
+     * `GetIdleEngineers`.
+     */
     WeakSet<UserUnit> mEngineers;
 
-    /// Idle-factory registry, populated from `UserUnit::Tick` and read by
-    /// `GetIdleFactories`.
+    /**
+     * Idle-factory registry, populated from `UserUnit::Tick` and read by
+     * `GetIdleFactories`.
+     */
     WeakSet<UserUnit> mFactories;
   };
 

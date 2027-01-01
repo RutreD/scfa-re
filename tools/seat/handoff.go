@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 
 	"faf-main/tools/gpgnet"
@@ -32,11 +33,11 @@ type Handoff struct {
 	Files string `json:"files,omitempty"`
 }
 
-// ErrHandoffRejoin refuses a rejoin of a handed-over game (docs/network/LAUNCHER_NATIVE_NETWORK.md, "When the game crashes
-// in a match"): the game holds its own lobby connection and dies with it, so nothing replays the server's JoinGame
-// and ConnectToPeer to a game that starts again.
-var ErrHandoffRejoin = errors.New("a game started by a handoff can't rejoin its match yet: it holds its own lobby " +
-	"connection and dies with it, so no launcher replays JoinGame and ConnectToPeer to it " +
+// ErrHandoffRejoin refuses the rejoins a handed-over game can't do: it comes back by itself, from what its own
+// launcher wrote down of the match (docs/network/LAUNCHER_NATIVE_NETWORK.md, "When the game crashes in a match"), so
+// the rig can neither give it another player's key nor leave the start to another machine.
+var ErrHandoffRejoin = errors.New("a game started by a handoff comes back to its match by itself, with its own key " +
+	"and on this machine: no keyOf, no remote " +
 	"(docs/network/LAUNCHER_NATIVE_NETWORK.md, \"When the game crashes in a match\")")
 
 // IsHandoff reports whether this seat's game is started by a handoff.
@@ -127,11 +128,56 @@ func (s *Seat) startHandoff() error {
 	}
 	s.mu.Lock()
 	s.channel = ch
+	s.tokens = tokens
 	s.mu.Unlock()
 	if c.Native.Bus != nil {
 		c.Native.Bus.add(uid, handoffTarget{s})
 	}
-	return s.startGame(c.launchArgs(ch.Args()), h.Lobby.Env())
+	return s.startGame(c.launchArgs(ch.Args()), append(h.Lobby.Env(), s.matchFileEnv()))
+}
+
+// matchFileEnv gives the seat's game a file of its own for the match it is in (PeerReturn.cpp PEERRETURN_MatchFile):
+// one computer's games share the player's, and here every seat is another player.
+func (s *Seat) matchFileEnv() string {
+	return "SCFA_ONLINE_RUNNING_MATCH=" + filepath.Join(s.cfg.RunDir, fmt.Sprintf("running-match-%d.json", s.cfg.UID))
+}
+
+// returnLog names the log of a player's nth return to the match: game-2-rejoin.log, game-2-rejoin2.log.
+func returnLog(uid, n int) string {
+	if n > 1 {
+		return fmt.Sprintf("game-%d-rejoin%d.log", uid, n)
+	}
+	return fmt.Sprintf("game-%d-rejoin.log", uid)
+}
+
+// rejoinHandoff starts the game again as a player does after a crash: from its icon, with nothing about the match on
+// the command line. It signs in to the lobby (with a token in a file, in place of the kept sign-in), finds its match
+// in the file its first start wrote, and takes the way back as the launcher's button does (SCFA_ONLINE_AUTOTEST).
+func (s *Seat) rejoinHandoff() error {
+	c, uid := s.cfg, s.cfg.UID
+	s.mu.Lock()
+	tokens := s.tokens
+	if tokens != nil {
+		s.returns++
+	}
+	log := returnLog(uid, s.returns)
+	s.mu.Unlock()
+	if tokens == nil {
+		return fmt.Errorf("player %d was never started", uid)
+	}
+	tokenFile := filepath.Join(c.RunDir, fmt.Sprintf("token-%d.txt", uid))
+	if err := os.WriteFile(tokenFile, []byte(tokens()+"\n"), 0o600); err != nil {
+		return err
+	}
+	args := c.launchArgs(nil)
+	for i := range args {
+		if args[i] == "/log" && i+1 < len(args) {
+			args[i+1] = filepath.Join(c.RunDir, log)
+		}
+	}
+	env := append(c.Handoff.Lobby.Env(), s.matchFileEnv(),
+		"SCFA_ONLINE_ACCESS_TOKEN_FILE="+tokenFile, "SCFA_ONLINE_AUTOTEST=return")
+	return s.startGame(args, env)
 }
 
 // onHandoffGame is one target-game message from the game. The lobby already routed its IceMsg; IceServers and

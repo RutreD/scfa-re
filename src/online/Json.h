@@ -13,7 +13,9 @@
 
 namespace scfa::online
 {
-  /** A JSON value: what the API answers are made of. */
+  /**
+   * A JSON value: what the API answers are made of.
+   */
   struct JsonNode
   {
     enum class Kind
@@ -28,30 +30,42 @@ namespace scfa::online
     Kind kind = Kind::Null;
     bool boolean = false;
     double number = 0.0;
-    /** A string's text. For a number: its digits as written, as a double can't hold every 64-bit id exactly. */
+    /**
+     * A string's text. For a number: its digits as written, as a double can't hold every 64-bit id exactly.
+     */
     std::string text;
     std::vector<JsonNode> items;
     std::vector<std::pair<std::string, JsonNode>> members;
 
     [[nodiscard]] const JsonNode* Get(const std::string& key) const;
-    /** A member's text; a whole number reads as its digits; empty when missing or of another kind. */
+    /**
+     * A member's text; a whole number reads as its digits; empty when missing or of another kind.
+     */
     [[nodiscard]] std::string String(const std::string& key) const;
     [[nodiscard]] double Number(const std::string& key, double fallback = 0.0) const;
     [[nodiscard]] bool Bool(const std::string& key) const;
   };
 
-  /** `text` read as JSON (strings with their \u escapes as UTF-8); the error otherwise. */
+  /**
+   * `text` read as JSON (strings with their \u escapes as UTF-8); the error otherwise.
+   */
   [[nodiscard]] std::expected<JsonNode, std::string> ParseJson(const std::string& text);
 
-  // Added in our engine implementation (in-game launcher plan, WP2): building and writing the messages the
-  // lobby client sends.
+  /**
+   * Added in our engine implementation (in-game launcher plan, WP2): building and writing the messages the
+   * lobby client sends.
+   */
   [[nodiscard]] JsonNode JsonString(std::string text);
   [[nodiscard]] JsonNode JsonNumber(double number);
-  /** A number written exactly as `digits`, such as an id the lobby sent (JsonNode::text of a number it read). */
+  /**
+   * A number written exactly as `digits`, such as an id the lobby sent (JsonNode::text of a number it read).
+   */
   [[nodiscard]] JsonNode JsonDigits(std::string digits);
   [[nodiscard]] JsonNode JsonBool(bool value);
   [[nodiscard]] JsonNode JsonObject(std::vector<std::pair<std::string, JsonNode>> members);
   [[nodiscard]] JsonNode JsonArray(std::vector<JsonNode> items);
-  /** `node` as compact JSON text: a number from its digits when it has them, strings escaped. */
+  /**
+   * `node` as compact JSON text: a number from its digits when it has them, strings escaped.
+   */
   [[nodiscard]] std::string ToJson(const JsonNode& node);
 } // namespace scfa::online

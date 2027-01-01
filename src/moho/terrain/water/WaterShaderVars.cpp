@@ -190,14 +190,18 @@ namespace moho
     GetWater2WaterElevationTShorelineShaderVar,
     "WaterElevation"
   )
-  // Added in our engine implementation (ren_WaterDetail): water_hd.fx's switch between FAF's water
-  // and the detailed one.
+  /**
+   * Added in our engine implementation (ren_WaterDetail): water_hd.fx's switch between FAF's water
+   * and the detailed one.
+   */
   DEFINE_WATER2_SHADER_VAR_GETTER(
     GetWater2WaterHdEnabledShaderVar,
     "WaterHdEnabled"
   )
-  // Added in our engine implementation (ren_WaterDetail): water_hd.fx's noise
-  // texture.
+  /**
+   * Added in our engine implementation (ren_WaterDetail): water_hd.fx's noise
+   * texture.
+   */
   DEFINE_WATER2_SHADER_VAR_GETTER(
     GetWater2WaterHdNoiseShaderVar,
     "WaterHdNoise"

@@ -20,6 +20,35 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local WorldView = import('/lua/ui/game/worldview.lua')
 local Keys = import('/scfa/modules/lua/ui/griff/griffkeys.lua')
 local Opened = import('/scfa/modules/lua/ui/griff/opened.lua')
+local Places = import('/scfa/modules/lua/ui/hud/places.lua')
+
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, mod = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = (ok and type(mod) == 'table' and type(rawget(mod, 'T')) == 'function') and mod or false
+    end
+    return langMod or nil
+end
+
+local function T(text, ...)
+    local mod = Lang()
+    if mod then
+        return mod.T(text, unpack(arg))
+    end
+    if arg.n > 0 then
+        return string.format(text, unpack(arg))
+    end
+    return text
+end
+
+local function N(count, one, many, ...)
+    local mod = Lang()
+    if mod and type(rawget(mod, 'N')) == 'function' then
+        return mod.N(count, one, many, unpack(arg))
+    end
+    return string.format(count == 1 and one or many, count, unpack(arg))
+end
 
 --- The row's place in FAF's pixels at the HUD's factor: the top an H under FAF's panels at the left edge (138 of its
 --- lines, the multifunction panel's bottom), the left as far in as the multifunction panel's buttons; its buttons as
@@ -49,13 +78,6 @@ local ICON_WIDTH = 38
 local SELECT_ICON = '/game/construction-tab_btn/units-select_icon_bmp.dds'
 local SELECT_GLYPH = {11, 8, 46, 24}
 local ICON_SIZE = {56, 32}
---- Groups shows the icons it shows and hides: the group icon's art (griffgroups.lua), FAF's strategic icon in one's own
---- colour, three of them together at the size the game draws a selected unit's (one alone in red would read as a stop
---- sign).
-local GROUP_ICON = '/textures/ui/common/game/strategicicons/icon_experimental_generic_selected.dds'
-local GROUP_ICON_SIDE = 16
---- Where each of the three stands from the button's middle, in FAF's pixels.
-local GROUP_ICONS = {{-8, 6}, {8, 6}, {0, -7}}
 --- Time keeps the replay bar's events view open or lets it go, as its Events button does (replay_timeline.lua
 --- TogglePinned; Toggle on a bar without it), and nothing else opens the view: at the screen's bottom, where the mouse
 --- rests to open it, a finger only moves the map. Its icon FAF's clock
@@ -78,26 +100,26 @@ local UNDO_NONE, UNDO_WAITING = 0, 2
 
 --- What griff.lua's Hint says, by Griff.cpp's kHint* and the control groups' hook's, with its number where it counts.
 local Words = {
-    [1] = 'No free resource here',
-    [2] = 'Taken',
-    [3] = 'Draft is full',
-    [4] = 'No plan yet',
-    [5] = 'No engineer',
-    [6] = 'All plans are on buildings',
+    [1] = function() return T('No free resource here') end,
+    [2] = function() return T('Taken') end,
+    [3] = function() return T('Draft is full') end,
+    [4] = function() return T('No plan yet') end,
+    [5] = function() return T('No engineer') end,
+    [6] = function() return T('All plans are on buildings') end,
     [7] = function(number)
-        return number == 1 and '1 plan was on a building' or number .. ' plans were on buildings'
+        return N(number, '%d plan was on a building', '%d plans were on buildings')
     end,
-    [8] = 'Tick or cross the draft first',
+    [8] = function() return T('Tick or cross the draft first') end,
     [9] = function(number)
-        return number == 1 and '1 plan was not ordered' or number .. ' plans were not ordered'
+        return N(number, '%d plan was not ordered', '%d plans were not ordered')
     end,
-    [10] = 'Empty group: rest to store',
-    [11] = 'Nothing selected',
-    [12] = function(number) return 'Group ' .. number .. ' stored' end,
-    [13] = 'Cancelled',
-    [14] = 'Undone in part',
-    [15] = 'Not undone',
-    [16] = 'Not deleted',
+    [10] = function() return T('Empty group: rest to store') end,
+    [11] = function() return T('Nothing selected') end,
+    [12] = function(number) return T('Group %d stored', number) end,
+    [13] = function() return T('Cancelled') end,
+    [14] = function() return T('Undone in part') end,
+    [15] = function() return T('Not undone') end,
+    [16] = function() return T('Not deleted') end,
 }
 --- How FAF prints its own messages (userInit.lua PrintText): this size, white, in the screen's middle; a hint goes
 --- sooner.
@@ -333,7 +355,7 @@ local function KeysRows(parent, above)
         OnPress(button, act)
         table.insert(buttons, button)
     end
-    Add('keys', 'Keys', false, function()
+    Add('keys', T('Keys'), false, function()
         Keys.Open(function()
             pieces.keys:Destroy()
             pieces.keys = MadeKeysRows(parent, above)
@@ -369,7 +391,7 @@ end
 
 --- The row (the user's decision of 2026-11-13: at the top left, where FAF's panels leave the map's edge free): Box,
 --- with FAF's own icon for selecting (the construction panel's selection tab, FAF's Select of its mouse tooltips);
---- Plus, Shift's +; Groups, with the group icon it shows; in a replay Time, with FAF's clock; and after a gap the
+--- Plus, Shift's +; Groups, with three units in brackets; in a replay Time, with FAF's clock; and after a gap the
 --- undo's button, with FAF's avatar bar of the time it has left at its bottom, as the commander's avatar has its
 --- health. The draft's tick and cross, placed each frame by the panels.
 function Create(parent)
@@ -389,15 +411,23 @@ function Create(parent)
 
     local groups = OrderButton(row, 'groups')
     LayoutHelpers.RightOf(groups, plus, GAP)
-    groups.icons = {}
-    for _, offset in GROUP_ICONS do
-        local icon = Bitmap(groups, GROUP_ICON)
-        LayoutHelpers.SetDimensions(icon, GROUP_ICON_SIDE, GROUP_ICON_SIDE)
-        LayoutHelpers.AtCenterIn(icon, groups, offset[2], offset[1])
-        icon:DisableHitTest()
-        table.insert(groups.icons, icon)
+    -- The map keeps the player's colour. The key shows whether the counts are visible, even without colour.
+    local signs = import('/scfa/modules/lua/ui/remaster/signs.lua')
+    local shown = signs.Symbol('groups', '72ebff', 72)
+    local hidden = signs.Symbol('groupsHidden', 'b4c6cf', 72)
+    if shown and hidden then
+        groups.icon = WholeIcon(groups, groupsShown and shown or hidden, 36)
+    else
+        groups.label = Label(groups, groupsShown and T('On') or T('Off'), 14)
     end
-    OnPress(groups, function() groupsShown = not groupsShown end)
+    OnPress(groups, function()
+        groupsShown = not groupsShown
+        if shown and hidden then
+            groups.icon:SetTexture(groupsShown and shown or hidden)
+        else
+            groups.label:SetText(groupsShown and T('On') or T('Off'))
+        end
+    end)
 
     -- A failure costs Time alone, not the rail.
     local made, timeline = pcall(TimelineButton, row)
@@ -411,7 +441,7 @@ function Create(parent)
 
     local undo = OrderButton(row, 'undo')
     LayoutHelpers.RightOf(undo, timeline or groups, UNDO_GAP)
-    undo.label = Label(undo, 'Undo', 12)
+    undo.label = Label(undo, T('Undo'), 12)
     LayoutHelpers.AtVerticalCenterIn(undo.label, undo, -3)
     undo.bar = StatusBar(undo, 0, 1, false, false, UIUtil.SkinnableFile('/game/avatar/health-bar-back_bmp.dds'),
         UIUtil.SkinnableFile('/game/avatar/health-bar.dds'), true, 'Griff undo time')
@@ -457,7 +487,7 @@ function Create(parent)
     mark:Hide()
 
     pieces = {parent = parent, row = row, box = box, plus = plus, groups = groups, timeline = timeline, undo = undo, keys = keys,
-        tick = tick, cross = cross, tickplus = tickPlus, mark = mark, said = {}, looks = 0, colour = false}
+        tick = tick, cross = cross, tickplus = tickPlus, mark = mark, said = {}, looks = 0}
 end
 
 --- Whether a box and one of the boxes the player opened (left, top, right and bottom of each) share more than an edge.
@@ -511,7 +541,7 @@ local function Kept(parent)
     local function TakeShown(control)
         if control and Opened.Shows(control) then
             for _, list in {may, now} do
-                Take(list, control.Left(), control.Top(), control.Right(), control.Bottom())
+                Take(list, Opened.OnScreen(control))
             end
         end
     end
@@ -529,14 +559,34 @@ local function Kept(parent)
     pcall(function()
         local unit = import('/lua/ui/game/unitview.lua').controls.bg
         TakeShown(unit)
+        if Places.PlaceOf('unit') then
+            Take(may, Opened.OnScreen(unit)) -- where the player put it
+            return
+        end
         Take(may, unit.Left(), parent.Bottom() - LayoutHelpers.ScaleNumber(UNIT_VIEW) - unit.Height(), unit.Right(),
             parent.Bottom())
     end)
     return {may, now}
 end
 
---- The rail beside the windows that lie on its place (Stand), and back once none does.
+--- The controls that the player places together (hud/places.lua): the rail with Keys' rows, or the draft's tick, its cross
+--- and the tick with Plus's +.
+function Pieces(part)
+    local found = {}
+    for _, name in pieces and (part == 'rail' and {'row', 'keys'} or {'tick', 'cross', 'tickplus'}) or {} do
+        if pieces[name] and not IsDestroyed(pieces[name]) then
+            table.insert(found, pieces[name])
+        end
+    end
+    return found
+end
+
+--- The rail beside the windows that lie on its place (Stand), and back once none does. Where the player put it, and
+--- while it is being put somewhere, it stays.
 local function PlaceRail(windows)
+    if Places.Fixed('rail') then
+        windows = {}
+    end
     if not windows[1] and not pieces.moved then
         return
     end
@@ -562,7 +612,8 @@ end
 
 --- A piece shows where it is wanted and nothing the player opened lies over it; whether it steps aside.
 local function Show(piece, wanted, opened)
-    local aside = wanted and Covered(piece.Left(), piece.Top(), piece.Right(), piece.Bottom(), opened)
+    local left, top, right, bottom = Opened.OnScreen(piece)
+    local aside = wanted and Covered(left, top, right, bottom, opened)
     if wanted and not aside then
         piece:Show()
     else
@@ -592,6 +643,9 @@ end
 --- cross a gap left of it, where it stands also while the tick does not show, and the tick with Plus's + a gap above
 --- the tick, where it leaves both in their places.
 local function PlaceTickAndCross(anchors)
+    if Places.Fixed('draft') then
+        anchors = {top = -1, left = -1} -- the player's place for them is measured from the map's corner
+    end
     local view = WorldView.viewLeft
     local tick, cross = pieces.tick, pieces.cross
     local gap = LayoutHelpers.ScaleNumber(UNDO_GAP)
@@ -611,10 +665,10 @@ end
 --- (`anchors`: where the construction panel and the column at the right begin, griff.lua DraftAnchors) and the tick
 --- with Plus's + while the plans it queues after the builders' orders get built (`queues`, griff.lua PlansCanFollow),
 --- each stepping aside from what the player opened (`opened`, opened.lua's boxes; the rail moves beside the windows among
---- them, `windows`) and all of them while FAF's UI is hidden (`hidden`); Groups' icon in one's own icons' colour (`colour`, griffgroups.lua's); where Box, Plus, the
+--- them, `windows`) and all of them while FAF's UI is hidden (`hidden`); where Box, Plus, the
 --- undo's button, the tick, the cross and the tick with Plus's + are, for the touch layer's fingers, where that
 --- changed; the marked waypoint. `delta`: the frame's seconds, for the glow's pulse.
-function Frame(opened, delta, anchors, hidden, colour, queues, windows)
+function Frame(opened, delta, anchors, hidden, queues, windows)
     if not pieces then
         return
     end
@@ -632,21 +686,18 @@ function Frame(opened, delta, anchors, hidden, colour, queues, windows)
     pieces.looks = looks
     Look(pieces.box, boxLook == HELD, boxLook == LIT, delta)
     Look(pieces.plus, plusLook == HELD, plusLook == LIT, delta)
-    Look(pieces.groups, false, groupsShown, delta)
+    -- The symbol already shows the state. The selected order's edge puts a black tab over its lower corner.
+    Look(pieces.groups, false, false, delta)
     Look(pieces.undo, Bit(UNDO_HELD), false, delta)
     Look(pieces.tick, Bit(TICK_HELD), false, delta)
     Look(pieces.cross, Bit(CROSS_HELD), false, delta)
     Look(pieces.tickplus, Bit(TICK_PLUS_HELD), false, delta)
-    if colour and colour ~= '' and pieces.colour ~= colour then
-        for _, icon in pieces.groups.icons do
-            icon:SetColorMask(colour)
-        end
-        pieces.colour = colour
-    end
     local undo = pieces.undo
-    undo.label:SetText(undoShown == UNDO_WAITING and 'Undo...' or 'Undo')
+    undo.label:SetText(undoShown == UNDO_WAITING and T('Undo...') or T('Undo'))
     undo.bar:SetValue(undoShown == UNDO_WAITING and 0 or undoLeft)
-    local drafting = Griff_DraftPlans() >= 0
+    -- shown too while the player gives them a place (hud/editor.lua)
+    local arranging = Places.Arranging()
+    local drafting = Griff_DraftPlans() >= 0 or arranging
     -- The cross is Griff's Esc: it shows while the draft, an armed command mode or the selection is there to put away.
     local escapes = drafting or Griff_Escapes()
     if escapes then
@@ -661,14 +712,13 @@ function Frame(opened, delta, anchors, hidden, colour, queues, windows)
     -- Each piece in the touch layer's order, whether it is wanted, and whether only this frame knows that: the touch
     -- layer does not know the builders' orders.
     for _, item in {{'box', true}, {'plus', true}, {'undo', undoShown ~= UNDO_NONE}, {'tick', drafting},
-            {'cross', escapes}, {'tickplus', drafting and queues, true}} do
+            {'cross', escapes}, {'tickplus', drafting and (queues or arranging), true}} do
         local piece = pieces[item[1]]
         local wanted = shown and item[2]
         local aside = Show(piece, wanted, opened)
-        table.insert(places, piece.Left())
-        table.insert(places, piece.Top())
-        table.insert(places, piece.Right())
-        table.insert(places, piece.Bottom())
+        for _, side in {Opened.OnScreen(piece)} do
+            table.insert(places, side)
+        end
         -- Hidden with FAF's UI, a piece the touch layer knows is aside: its view takes no finger; so is one that only
         -- this frame knows is not wanted.
         table.insert(places, (aside or (hidden and item[2]) or (item[3] and not wanted)) and 1 or 0)

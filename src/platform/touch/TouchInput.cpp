@@ -365,6 +365,7 @@ void platform::touch::TouchInput::StartOneFinger(
   mTwoBefore = mTwoLift;
   mTwoLift = kLongAgo;
   mOnHandle = false;
+  mOnSelection = false;
   mCircle = 0;
   mRestInDraft = false;
   const int rail = mGriff ? mMouse.Rail() : 0;
@@ -403,6 +404,8 @@ void platform::touch::TouchInput::StartOneFinger(
     mGhostPlaced = false;
     // Box's drag is a box, also from a circle.
     mCircle = mGriff && mFingerBox == 0 ? mMouse.OnCircle(x, y) : 0;
+    // Latch the starting hit even when the unit moves away. Only leaving the slop starts a route.
+    mOnSelection = mGriff && mFingerBox == 0 && mCircle == 0 && mMouse.OnSelectedUnit(x, y);
     StartPending(id, x, y, time);
   }
 }
@@ -575,7 +578,7 @@ void platform::touch::TouchInput::Moved(
       if (!mGriff) {
         Press(kButtonLeft, mStartX, mStartY);
         mMouse.Move(mFirst.x, mFirst.y);
-      } else if (mOnHandle || mCircle != 0) {
+      } else if (mOnHandle || mCircle != 0 || mOnSelection) {
         // The handle's finger, which the ladder had only for a quick lift, or a circle's: its stroke from where it came
         // down, with this move, which the settled lift may count.
         TakeForHandle();

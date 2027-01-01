@@ -17,23 +17,33 @@
 
 namespace scfa::editor
 {
-  /** The grid size shapes and images are read at: odd, so the middle of the brush (u = v = 0) is a grid sample. */
+  /**
+   * The grid size shapes and images are read at: odd, so the middle of the brush (u = v = 0) is a grid sample.
+   */
   inline constexpr int kShapeGridSize = 129;
 
-  /** A procedural shape (not Round, not Image) on an n x n grid over its square. */
+  /**
+   * A procedural shape (not Round, not Image) on an n x n grid over its square.
+   */
   [[nodiscard]] ShapeGrid RasterizeShape(BrushShape shape, int n = kShapeGridSize);
 
-  /** An image of the brush folder. */
+  /**
+   * An image of the brush folder.
+   */
   struct BrushImage
   {
     std::string name; // the file name without its extension
     std::filesystem::path path;
   };
 
-  /** The images in `folder` the height image reader takes (PNG, TIFF, BMP, R16, RAW), by name. */
+  /**
+   * The images in `folder` the height image reader takes (PNG, TIFF, BMP, R16, RAW), by name.
+   */
   [[nodiscard]] std::vector<BrushImage> ListBrushImages(const std::filesystem::path& folder);
 
-  /** An image read as grey (0..1) on an n x n grid; the error when it can't be read. */
+  /**
+   * An image read as grey (0..1) on an n x n grid; the error when it can't be read.
+   */
   [[nodiscard]] std::expected<ShapeGrid, std::string> LoadBrushImage(const std::filesystem::path& file, int n);
 
   /**
@@ -47,14 +57,18 @@ namespace scfa::editor
    */
   int WriteShippedBrushImages(const std::filesystem::path& folder, std::string& error);
 
-  /** Copies the images among `files` into `folder` (made when missing); the number copied, `error` for the others. */
+  /**
+   * Copies the images among `files` into `folder` (made when missing); the number copied, `error` for the others.
+   */
   int ImportBrushImages(
     const std::vector<std::filesystem::path>& files,
     const std::filesystem::path& folder,
     std::string& error
   );
 
-  /** A grid as a height stamp: white (1) is the full stamp height. */
+  /**
+   * A grid as a height stamp: white (1) is the full stamp height.
+   */
   [[nodiscard]] HeightStamp StampFromGrid(const ShapeGrid& grid);
 
   /**

@@ -26,7 +26,9 @@ namespace scfa::editor
       return text;
     }
 
-    /** A Lua value on the stack's top as the Debugger shows it: numbers, strings, booleans; a table's entry count. */
+    /**
+     * A Lua value on the stack's top as the Debugger shows it: numbers, strings, booleans; a table's entry count.
+     */
     [[nodiscard]] std::string Describe(
       lua_State* const state,
       const int index
@@ -75,7 +77,9 @@ namespace scfa::editor
       }
     }
 
-    /** Runs on every new sim Lua state, on the sim thread, before the sim's scripts: the hook when armed. */
+    /**
+     * Runs on every new sim Lua state, on the sim thread, before the sim's scripts: the hook when armed.
+     */
     class CDebuggerInitForm final : public moho::CScrLuaInitForm
     {
     public:

@@ -92,8 +92,10 @@ namespace
     std::int32_t mState;
   };
 
-  // Prepares FakeCues; `refuse` makes Prepare fail, as XACT does while a streaming wave bank is
-  // still being prepared.
+  /**
+   * Prepares FakeCues; `refuse` makes Prepare fail, as XACT does while a streaming wave bank is
+   * still being prepared.
+   */
   class FakeBank final : public moho::IXACTSoundBank
   {
   public:

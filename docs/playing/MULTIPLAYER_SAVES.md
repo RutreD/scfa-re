@@ -96,7 +96,7 @@ The exact save leaves the sim as it was, so saving doesn't change the game that 
 
 ## Restoring a save
 
-The host of a lobby presses **Load save** (our lobby screen, beside Presets) and picks a save. The lobby then:
+The host of a lobby presses **Load save** (our lobby screen, beside Launch game) and picks a save. The lobby then:
 
 1. takes the save's map and game options;
 2. puts every saved player back in the slot their army had (by FAF id), and the saved AIs back in theirs, with the saved faction, colour and team;
@@ -171,7 +171,7 @@ A player who took a dropped player's seat shows in the replay under the original
 | `/restoresavelobby latest\|<path>` | | Test switch: the host's lobby starts restoring that save as soon as it is up |
 | `/restoresavelobbylaunch` | | Test switch, with `/restoresavelobby` or `/loadsavepress`: the host launches once the lobby matches the save and every human is ready |
 | `/restoresavelobbyaccept` | | Test switch: takes the host's copy of a save without the question |
-| `/loadsavepress` | | Test switch: the host's lobby screen presses Load save 5 s after it opens, then the newest save in the list, each through its button's own click handler |
+| `/loadsavepress` | | Test switch: the host's lobby screen presses Load save 5 s after it opens, then the newest save in the list, each through its button's own click handler. In a skirmish it only presses Load save |
 | `/savevotepress` | | Test switch: in the game, presses "Save and rehost" when the panel offers it and Save in a vote this player can answer, 3 s after each shows |
 | `/restoresavelobbyoption <key> <value>` | | Test switch, with `/restoresavelobby`: changes one game option after the restore set the save's (the launch must refuse it) |
 | `SCFA_SAVE_FOLDER` (environment) | | Test hook: this game keeps its multiplayer saves in that folder, so two games on one PC each have their own, as two players' PCs do |

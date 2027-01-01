@@ -763,7 +763,9 @@ namespace
 
   const CDamageLuaFunctionRegistrationsLuaFuncDefBootstrap gCDamageLuaFunctionRegistrationsLuaFuncDefBootstrap{};
 
-  // Publish the original Sim class table used by CDamage's method binders.
+  /**
+   * Publish the original Sim class table used by CDamage's method binders.
+   */
   moho::CScrLuaClassBinder gDamageClassBinder(
     moho::SCR_SimLuaInitSet(),
     "moho.CDamage",

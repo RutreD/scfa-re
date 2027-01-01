@@ -9,8 +9,10 @@
 #include "moho/sim/CMersenneTwister.h"
 #include "moho/sim/CMersenneTwisterTypeInfo.h"
 
-// Make CMersenneTwister registration run before default-segment bootstrap
-// objects that query RTTI during static initialization.
+/**
+ * Make CMersenneTwister registration run before default-segment bootstrap
+ * objects that query RTTI during static initialization.
+ */
 namespace
 {
   moho::CMersenneTwisterTypeInfo gCMersenneTwisterTypeInfo;

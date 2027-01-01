@@ -49,6 +49,33 @@ namespace moho
     mLayer = LAYER_None;
   }
 
+  SOCellPos NearestGoalEdgeCell(
+    const SNavGoal& goal,
+    const SOCellPos from
+  )
+  {
+    // Here the last row and column of the goal are the ones before its maximum.
+    SNavGoal edge = goal;
+    edge.maxX = goal.maxX - 1;
+    edge.maxZ = goal.maxZ - 1;
+    std::int32_t bestX = goal.minX;
+    std::int32_t bestZ = goal.minZ;
+    float bestDistSq = scfa::pInf;
+    (void)AnyGoalEdgeCell(edge, [&](const std::int32_t x, const std::int32_t z) {
+      const auto dx = static_cast<std::int16_t>(from.x - static_cast<std::int16_t>(x));
+      const auto dz = static_cast<std::int16_t>(from.z - static_cast<std::int16_t>(z));
+      const float distSq =
+        (static_cast<float>(dx) * static_cast<float>(dx)) + (static_cast<float>(dz) * static_cast<float>(dz));
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        bestX = x;
+        bestZ = z;
+      }
+      return false; // the nearest cell of the whole edge, the first of equals
+    });
+    return SOCellPos{static_cast<std::int16_t>(bestX), static_cast<std::int16_t>(bestZ)};
+  }
+
   /**
    * Loads the first rectangle, secondary rectangle, and layer payload in
    * exact binary archive order.

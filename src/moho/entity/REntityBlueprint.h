@@ -32,22 +32,12 @@ namespace moho
   struct RUnitBlueprint;
 
   /**
-   * The layout prefix of moho::REntityBlueprint.
-   */
-  /**
    * The base holds `mOwner`, `mBlueprintId`, `mDescription`
    * (the optional label used by unique-name formatting), `mSource` and
    * `mBlueprintOrdinal` (the category bit index).
    */
   struct REntityBlueprint : public RBlueprint
   {
-    // Is the vtable word. It is a real vptr rather than an opaque pointer
-    // field.
-    /**
-     * The reflected "Categories" field, registered with an explicit
-     * `vector<string>` type descriptor; the next reflected field is
-     * "ScriptModule". The constructor zeroes the vector's begin/end/capacity.
-     */
     ECollisionShape mCollisionShape;
     float mSizeX;
     float mSizeY;
@@ -55,6 +45,9 @@ namespace moho
     float mAverageDensity;
     float mInertiaTensorX;
     SFootprint mFootprint;
+    /**
+     * The reflected "Categories" field, registered with an explicit `vector<string>` type.
+     */
     fa::vector<fa::string> mCategories;
     fa::string mScriptModule;
     fa::string mScriptClass;

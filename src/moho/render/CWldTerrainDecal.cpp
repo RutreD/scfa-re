@@ -145,8 +145,10 @@ namespace
     return out;
   }
 
-  // scfa::gal::Math::rotationAxisY is D3DXMatrixRotationY: _13 = -sin, _31 = +sin. X/Z below already follow
-  // D3DXMatrixRotationX/Z; Y must match.
+  /**
+   * scfa::gal::Math::rotationAxisY is D3DXMatrixRotationY: _13 = -sin, _31 = +sin. X/Z below already follow
+   * D3DXMatrixRotationX/Z; Y must match.
+   */
   [[nodiscard]] moho::VMatrix4 RotationAxisY(
     const float angle
   ) noexcept

@@ -3,8 +3,8 @@
 #include "moho/unit/tasks/CUnitRepairTaskTypeInfo.h"
 
 #include "moho/unit/tasks/CUnitRepairTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/reflection/Reflection.h"
@@ -88,11 +88,7 @@ namespace moho
    */
   scfa::RRef CUnitRepairTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitRepairTask();
-
-    scfa::RRef ref{};
-    ref = scfa::MakeRRef<moho::CUnitRepairTask>(task);
-    return ref;
+    return scfa::NewObjectRef<CUnitRepairTask>();
   }
 
   /**

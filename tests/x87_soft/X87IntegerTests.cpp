@@ -1,13 +1,16 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Engine addition (#262): fa::FloorToIntX87, CeilToIntX87 and RoundToInt (legacy/math/X87Math.h) against
-// integer arithmetic on the float's bits.
+// integer arithmetic on the float's bits, and TruncateToInt against stored results.
 
 #include "tests/x87_soft/X87Reference.h"
 
 #include "legacy/math/X87Math.h"
 
+#include <bit>
+#include <cstdint>
 #include <gtest/gtest.h>
+#include <limits>
 
 namespace
 {
@@ -16,7 +19,9 @@ namespace
 
   constexpr std::uint32_t kSign = 0x80000000;
 
-  /// Both conversions the engine can select (`fa::gSseIntRounding`; one path where the target has no SSE).
+  /**
+   * Both conversions the engine can select (`fa::gSseIntRounding`; one path where the target has no SSE).
+   */
   class X87Integer : public testing::TestWithParam<bool>
   {
   protected:
@@ -47,7 +52,9 @@ namespace
 
 INSTANTIATE_TEST_SUITE_P(SseIntRounding, X87Integer, testing::Bool());
 
-/// Every exponent, infinity's too, at the fractions around whole numbers and halves.
+/**
+ * Every exponent, infinity's too, at the fractions around whole numbers and halves.
+ */
 TEST_P(
   X87Integer,
   EveryBinade
@@ -70,7 +77,9 @@ TEST_P(
   }
 }
 
-/// Whole numbers, halves and their neighbours; the last floats inside int32 and the first outside.
+/**
+ * Whole numbers, halves and their neighbours; the last floats inside int32 and the first outside.
+ */
 TEST_P(
   X87Integer,
   WholeNumbersHalvesAndTheRangesEnds
@@ -97,7 +106,9 @@ TEST_P(
   EXPECT_EQ(fa::CeilToIntX87(0x1p31f), INT_MIN);
 }
 
-/// `fistp` stores the integer indefinite for a NaN; the floor then borrows one, its compare being unordered.
+/**
+ * `fistp` stores the integer indefinite for a NaN; the floor then borrows one, its compare being unordered.
+ */
 TEST_P(
   X87Integer,
   NaNs
@@ -108,5 +119,45 @@ TEST_P(
     EXPECT_EQ(fa::FloorToIntX87(value), INT_MAX);
     EXPECT_EQ(fa::CeilToIntX87(value), INT_MIN);
     EXPECT_EQ(fa::RoundToInt(value), INT_MIN);
+  }
+}
+
+/**
+ * The same numbers on each system, also where a plain cast gives each processor's own.
+ */
+TEST(
+  X87Truncation,
+  TheRangesEndsAndNaNs
+)
+{
+  struct Row
+  {
+    float value;
+    std::int32_t narrow;
+    std::int64_t wide;
+  };
+  constexpr float kInfinity = std::numeric_limits<float>::infinity();
+  constexpr std::int32_t kNarrow = std::numeric_limits<std::int32_t>::min(); // what x87 stores for "no such number"
+  constexpr std::int64_t kWide = std::numeric_limits<std::int64_t>::min();
+  for (const Row& row : {
+         Row{0.0f, 0, 0},
+         Row{-0.0f, 0, 0},
+         Row{0x1.fffffep-1f, 0, 0},
+         Row{-0x1.fffffep-1f, 0, 0},
+         Row{-1.5f, -1, -1},
+         Row{0x1.fffffep30f, 0x7FFFFF80, 0x7FFFFF80},
+         Row{0x1p31f, kNarrow, 0x80000000},
+         Row{-0x1p31f, kNarrow, -0x80000000ll},
+         Row{-0x1.000002p31f, kNarrow, -0x80000100ll},
+         Row{0x1.fffffep62f, kNarrow, 0x7FFFFF8000000000},
+         Row{0x1p63f, kNarrow, kWide},
+         Row{-0x1p63f, kNarrow, kWide},
+         Row{kInfinity, kNarrow, kWide},
+         Row{-kInfinity, kNarrow, kWide},
+         Row{std::bit_cast<float>(0x7FC00000u), kNarrow, kWide},
+         Row{std::bit_cast<float>(0xFFC00000u), kNarrow, kWide},
+       }) {
+    EXPECT_EQ(fa::TruncateToInt(row.value), row.narrow) << row.value;
+    EXPECT_EQ(fa::TruncateToInt64(row.value), row.wide) << row.value;
   }
 }

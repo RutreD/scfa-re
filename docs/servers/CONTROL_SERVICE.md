@@ -110,9 +110,9 @@ registration:
 | `POST /api/v1/register/host` | with `Authorization: Bearer <operator key>`: `{"name": "ext-1", "url": "https://ext-1.example.org", "token": "<host admin token>", "region": "eu", "rtt_echo": "203.0.113.5:27180"}` registers or renews; answers `name` and `heartbeat_seconds`. `400` for a bad field or a region the operator may not use, `401` without a known key, `409` for a configured host's name, another operator's or the operator's `max_hosts` reached |
 | `DELETE /api/v1/register/host/<name>` | the operator takes its host off |
 | `GET /api/v1/games` | every listed player-hosted game: `id`, `name`, `map`, `address` (host:port to join), `region`, `version`, `players`, `max_players`, `password`, `open_seats` (join lines left to claim), `state` (`lobby`, `playing`), `host_uid`, `host_name`, `created`, `seen`; every signed-in user. Join lines and codes are never listed |
-| `POST /api/v1/games` | a signed-in player lists a game their own game hosts: `{"name": "...", "map": "scmp_009", "address": "203.0.113.7:27240", "region": "eu", "version": "3841", "players": 1, "max_players": 4, "state": "lobby", "seats": ["/connectserver 203.0.113.7:27240 /servertoken ... /serveruid 2", ...], "code": ""}`; `seats` are the free seats' join lines, at most 15, handed out one per claiming player; `code`, when set, is the join code a claim must carry (and `password` is then true). An `address` of `:<port>` gets the address the listing came from (`CF-Connecting-IP` behind Cloudflare, else the first `X-Forwarded-For` entry, else the connection's), in the join lines' `/connectserver :<port>` as well. Answers `game`, `heartbeat_seconds` and `claims` (FAF id to the join line that player took). `403` with `player_games` off or for the admin token, `409` past `max_player_games` |
+| `POST /api/v1/games` | a signed-in player lists a game their own game hosts: `{"name": "...", "map": "scmp_009", "address": "203.0.113.7:27240", "region": "eu", "version": "3841", "players": 1, "max_players": 4, "state": "lobby", "seats": ["/connectserver 203.0.113.7:27240 /servertoken ... /serveruid 2", ...], "code": ""}`; `seats` are the free seats' join lines, at most 15, handed out one per claiming player; `code`, when set, is the join code a claim must carry (and `password` is then true). An `address` of `:<port>` gets the address the listing came from (`CF-Connecting-IP` behind Cloudflare, else the first `X-Forwarded-For` entry, else the connection's), in the join lines' `/connectserver :<port>` as well. `punch` (up to 4 public `ip:port`) says where the game's server is seen from outside and `lan` where it is in the host's own network, for [players who can't reach `address`](CLIENT_SERVER.md#meeting-through-both-routers); neither is ever listed. Answers `game`, `heartbeat_seconds`, `claims` (FAF id to the join line that player took) and `peers` (FAF id to the addresses that player is seen at, for 10 seconds after their last claim). `403` with `player_games` off or for the admin token, `409` past `max_player_games` |
 | `PUT /api/v1/games/<id>` | the same body: renews the listing (its heartbeat) and updates it; the host only, `404` for a game already dropped |
-| `POST /api/v1/games/<id>/claim` | `{"code": "..."}` (only when the game has a code): one free seat's join line for the signed-in player, `join`; the same line again when that player asks twice. `403` for a wrong code, `409` for the host itself or when no seat is free |
+| `POST /api/v1/games/<id>/claim` | `{"code": "..."}` (only when the game has a code): one free seat's join line for the signed-in player, `join`; the same line again when that player asks twice. The body may carry `punch`, where the player's own game is seen from outside, for the host's `peers`. The answer carries the host's `punch`, with its `lan` added for a player whose claim comes from the same address as the host's listing. `403` for a wrong code, `409` for the host itself or when no seat is free |
 | `DELETE /api/v1/games/<id>` | takes it off; the host or an admin |
 
 ## Control panel
@@ -266,6 +266,7 @@ Lobbies are named `<host>/<id>` (`key`), for example `eu-1/l3`.
 - `region`: only hosts of this region when picking.
 - `placement`: `load` (the default) tries the least loaded host first; `ping` the one with the lowest worst player ping ("Placement by the players' ping" above). Only without `host`.
 - Observers carry their FAF id here; the host gets their names.
+- `observer_delay_seconds`: how far behind the game the observers watch, for this match whatever its options say; leave it out for the lobby option Spectator Delay (`ScfaSpectatorDelay` in `options`, 10 minutes by default).
 - `content_check` and `ui_mods`: the content policy, passed to the host (its `POST /api/v1/lobbies`, docs/servers/SERVER_DASHBOARD.md). Every viewer of the lobby sees them.
 - The lobby is always organised (`control` `organiser`, `kind` `tournament`): nobody hosts it, and it starts from the ops or by its countdown. `force` is for admins only; `queue` isn't taken.
 
@@ -275,14 +276,14 @@ The fields, in their order:
 
 - `key`, `host`, `id`, `name`;
 - `state`: `starting`, `lobby`, `game`, `ended`, `failed` or `stopped`;
-- `phase`, `beat`, `kind`, `control`;
+- `phase`, `beat`, `tick` (the sim's tick, which stands in a pause), `kind`, `control`;
 - `origin`: `organised` made through the service, `hosted` a player's request, `host` made on the host itself;
 - `tournament`, `created_by` (`uid`, `name`), `map`, `options`;
 - `seats`: `seat`, `kind`, `name`, `uid`, `open`, `ai`, `faction`, `team`. `open` marks a human seat asked for without a player, which has no `uid`: the host's stand-in uid for it is no FAF id and never makes a viewer that seat's player;
 - `observers` (`name`, `uid`, `referee`), `observer_delay_seconds`, `created`, `started_at`, `exit`;
-- `status`, from the lobby server while it runs: `phase`, `host`, `beat`, `paused`, `started`, `countdown_seconds`, and each seat's `uid`, `name`, `joined`, `loaded`, `lost`, `gone`, `away`, `ping_ms`, `ready`, `slot`;
+- `status`, from the lobby server while it runs: `phase`, `host`, `beat`, `tick`, `paused`, `started`, `countdown_seconds`, and each seat's `uid`, `name`, `joined`, `loaded`, `lost`, `gone`, `away`, `ping_ms` (null until its connection is measured), `ready`, `slot`;
 - `stale`, `updated`;
-- `you`: the viewer's `seat` and `join` line, or `watch` line;
+- `you`: the viewer's `seat` and `join` line, or `watch` line. In a running game also `lost` (the server lost the player's connection and keeps the seat), `return_seconds` (what is left of the time the player may be away from the match, all absences together; missing when the host's report is stale or its server is older) and `gone` (the seat is given up; with `return_seconds` 0, because that time was used up). Only the player themselves is told how long their seat waits;
 - `can_operate`, `can_stop`.
 
 Those who run the lobby, and the player whose request made it, also get every seat's `join` and observer's `watch` line, the whole `status` (with each seat's mods, load and network figures) and `host_record`: the host's record as it came (CPUs, port, warnings, live use).

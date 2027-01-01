@@ -17,7 +17,9 @@
 
 namespace
 {
-  // A left-handed perspective projection's depth terms for a near plane at 1 and a far plane at 1000.
+  /**
+   * A left-handed perspective projection's depth terms for a near plane at 1 and a far plane at 1000.
+   */
   constexpr float kZScale = 1000.0f / 999.0f;
   constexpr float kZOffset = -1000.0f / 999.0f;
 
@@ -110,7 +112,9 @@ namespace
     float x, y, z;
   };
 
-  // Whether the ground covers this point of a unit for the eye, by more than `bias`: what the shader draws.
+  /**
+   * Whether the ground covers this point of a unit for the eye, by more than `bias`: what the shader draws.
+   */
   bool Covered(
     const Ground& ground,
     const float x,
@@ -161,7 +165,9 @@ TEST(
   EXPECT_TRUE(MayBeHidden(ground, tank, {32.0f, 9.0f, 64.0f}));                                         // no guess
 }
 
-// A box or an eye whose place is no number, or far off the map, ends the search at once, and the pass runs.
+/**
+ * A box or an eye whose place is no number, or far off the map, ends the search at once, and the pass runs.
+ */
 TEST(
   HiddenUnits,
   AUnitWithoutAPlaceIsNoGuess
@@ -179,7 +185,9 @@ TEST(
   }
 }
 
-// A gentle slope is no hill, however the unit stands on it.
+/**
+ * A gentle slope is no hill, however the unit stands on it.
+ */
 TEST(
   HiddenUnits,
   AUnitOnAGentleSlopeNeedsNoPass
@@ -197,7 +205,9 @@ TEST(
   }
 }
 
-// Over many hilly maps, units and eyes: where a line of sight from the unit is cut by the ground, the pass runs.
+/**
+ * Over many hilly maps, units and eyes: where a line of sight from the unit is cut by the ground, the pass runs.
+ */
 TEST(
   HiddenUnits,
   NoHiddenUnitIsMissed
@@ -251,8 +261,10 @@ TEST(
   EXPECT_GT(spared * 10, plain * 9); // and nine of ten units in plain view are told apart
 }
 
-// A large battle is asked in parts: no more units a frame than kUnitsPerFrame, each once a round, and the pass runs on
-// until a whole round has found none hidden.
+/**
+ * A large battle is asked in parts: no more units a frame than kUnitsPerFrame, each once a round, and the pass runs on
+ * until a whole round has found none hidden.
+ */
 TEST(
   HiddenUnits,
   ManyUnitsAreAskedInTurn
@@ -371,7 +383,9 @@ TEST(
   EXPECT_FLOAT_EQ(beyond.look[1], silhouette.look[1]);
 }
 
-// Without the ground's heights the shader skips its ground test; with them it gets the way back to the world.
+/**
+ * Without the ground's heights the shader skips its ground test; with them it gets the way back to the world.
+ */
 TEST(
   HiddenUnits,
   TheGroundTestIsOffUntilItsHeightsAreSet
@@ -394,7 +408,9 @@ TEST(
   EXPECT_FLOAT_EQ(constants.inverseViewProjection[15], 16.0f);
 }
 
-// The option starts on, as the shape with its outline.
+/**
+ * The option starts on, as the shape with its outline.
+ */
 TEST(
   HiddenUnits,
   TheDefaultLevelIsTheSilhouette

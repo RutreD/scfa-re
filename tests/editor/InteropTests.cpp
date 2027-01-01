@@ -22,7 +22,9 @@ namespace
   using scfa::editor::LiveLink;
   using scfa::editor::OrientHeights;
 
-  /** 3 x 2: 0 1 2 / 3 4 5. */
+  /**
+   * 3 x 2: 0 1 2 / 3 4 5.
+   */
   HeightImage Small()
   {
     HeightImage image;

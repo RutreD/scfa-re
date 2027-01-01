@@ -82,7 +82,9 @@ namespace moho
       return true;
     }
 
-    /** The same for the ground in a box, the tesselator's cells (ren_ShadowGround). */
+    /**
+     * The same for the ground in a box, the tesselator's cells (ren_ShadowGround).
+     */
     [[nodiscard]] bool MayShadow(
       const moho::math::AxisAlignedBox3f& box
     ) const noexcept

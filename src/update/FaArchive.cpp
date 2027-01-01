@@ -25,7 +25,9 @@ namespace
     return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
   }
 
-  /** Whether two names are the same in any case, as Windows, where Forged Alliance's files come from, sees them. */
+  /**
+   * Whether two names are the same in any case, as Windows, where Forged Alliance's files come from, sees them.
+   */
   [[nodiscard]] bool SameName(
     const std::string_view a,
     const std::string_view b
@@ -36,7 +38,9 @@ namespace
     });
   }
 
-  /** Whether `place` is a .scd file right in gamedata, where Forged Alliance's game data lies. */
+  /**
+   * Whether `place` is a .scd file right in gamedata, where Forged Alliance's game data lies.
+   */
   [[nodiscard]] bool IsGameData(
     const scfa::update::FaPlace& place
   ) noexcept
@@ -47,7 +51,9 @@ namespace
       SameName(name.substr(name.size() - kScd.size()), kScd);
   }
 
-  /** The folder below the unpack folder that a root's files go to: a plain name, the same for the root on every run. */
+  /**
+   * The folder below the unpack folder that a root's files go to: a plain name, the same for the root on every run.
+   */
   [[nodiscard]] std::string RootFolder(
     const std::string_view root
   )
@@ -64,7 +70,9 @@ namespace
     return name;
   }
 
-  /** What the archive held of one root. */
+  /**
+   * What the archive held of one root.
+   */
   struct Root
   {
     std::size_t order = 0;    ///< the roots before it: of two with as much game data, the first wins
@@ -85,7 +93,9 @@ namespace
     return result;
   }
 
-  /** The current entry's data into `file`, `size` bytes if the archive says. A file cut short is removed. */
+  /**
+   * The current entry's data into `file`, `size` bytes if the archive says. A file cut short is removed.
+   */
   [[nodiscard]] std::optional<FaUnpack> WriteEntry(
     ArchiveEntries& entries,
     const fs::path& file,

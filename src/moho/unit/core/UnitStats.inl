@@ -78,8 +78,14 @@ void Unit::SetCustomName(
 )
 {
   mUnitVarDat.mCustomName = name.c_str();
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SyncUnitDelta
   NoteSyncColdChanged();
+  // sim_BlipHotFlags: this unit's blips hold the name it had.
+  for (ReconBlip* const blip : mReconBlips) {
+    if (blip != nullptr) {
+      blip->mNameCurrent = 0u;
+    }
+  }
 #endif
 }
 

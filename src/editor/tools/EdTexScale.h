@@ -13,10 +13,14 @@ namespace scfa::editor
    */
   inline constexpr float kTexelDensity = 48.29f;
 
-  /** The tile size for a texture `pixels` wide (1024 when it can't be read). */
+  /**
+   * The tile size for a texture `pixels` wide (1024 when it can't be read).
+   */
   [[nodiscard]] float TileForPixels(int pixels);
 
-  /** size * phi^steps, rounded to 0.5 and never below 4: tiles whose repeats never line up with `size`'s. */
+  /**
+   * size * phi^steps, rounded to 0.5 and never below 4: tiles whose repeats never line up with `size`'s.
+   */
   [[nodiscard]] float DecorrelatedTile(float size, int steps);
 
   /**
@@ -25,9 +29,13 @@ namespace scfa::editor
    */
   [[nodiscard]] float MacroTile(float baseTile);
 
-  /** A size nobody chose for a texture: unset, the engine's empty slot value (4, or 1), or `optimal`. */
+  /**
+   * A size nobody chose for a texture: unset, the engine's empty slot value (4, or 1), or `optimal`.
+   */
   [[nodiscard]] bool IsDefaultTile(float size, float optimal);
 
-  /** The pixel width in a DDS file's header (bytes), 0 when it isn't one. */
+  /**
+   * The pixel width in a DDS file's header (bytes), 0 when it isn't one.
+   */
   [[nodiscard]] int DdsWidth(const void* bytes, unsigned long long count);
 } // namespace scfa::editor

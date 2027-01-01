@@ -7,11 +7,15 @@
 #include <SDL3/SDL_system.h>
 #include <jni.h>
 
-/** Added in our engine implementation: the app's Java side, for the engine. Android only. */
+/**
+ * Added in our engine implementation: the app's Java side, for the engine. Android only.
+ */
 namespace platform::android
 {
-  // Calls the game's activity's (android/app's GameActivity) method `name` of `signature` with `call`, which gets the
-  // JNI environment, the activity and the method, from any thread SDL's JNI attaches.
+  /**
+   * Calls the game's activity's (android/app's GameActivity) method `name` of `signature` with `call`, which gets the
+   * JNI environment, the activity and the method, from any thread SDL's JNI attaches.
+   */
   template <class Call>
   bool CallActivity(
     const char* const name,

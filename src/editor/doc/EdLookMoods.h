@@ -34,6 +34,8 @@ namespace scfa::editor
   [[nodiscard]] const std::vector<LookMood>& LookMoods();
   [[nodiscard]] const LookMood* FindLookMood(const std::string& id);
 
-  /** `base` with the mood's light: sun, ambience, shadow, fog and bloom (specular stays the map's). */
+  /**
+   * `base` with the mood's light: sun, ambience, shadow, fog and bloom (specular stays the map's).
+   */
   [[nodiscard]] LightingState MoodLighting(const LookMood& mood, const LightingState& base);
 } // namespace scfa::editor

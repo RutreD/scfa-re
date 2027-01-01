@@ -5,7 +5,7 @@ AB_PRESETS = {
     mid = { 90, 1.0, 0, -20, -20 },
 }
 AB_STEPS = {
-    { 'rain_c45', { 'ren_Ao 0', 'ren_CloudShadows 0.45', 'ren_WeatherRampSeconds 0', 'ren_Weather 1' }, 'close' },
+    { 'rain_c45', { 'ren_Ao 0', 'ren_CloudShadows 0.45', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 1' }, 'close' },
     { 'rain_c45b', {}, 'close' },
     { 'rain_c45_mid', {}, 'mid' },
     { 'snow_grass', { 'ren_CloudShadows 0', 'ren_Grass 1', 'ren_Weather 2' }, 'close' },

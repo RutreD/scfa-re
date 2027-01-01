@@ -5,6 +5,7 @@
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <print>
 #include <thread>
 #include <vector>
@@ -227,7 +228,9 @@ static void TestSwitchAndHybridSafety()
   std::println("TestSwitchAndHybridSafety passed.");
 }
 
-// The checks abort on failure (TEST_ASSERT), worker threads included, which fails the run.
+/**
+ * The checks abort on failure (TEST_ASSERT), worker threads included, which fails the run.
+ */
 TEST(
   FixedSlabPool,
   BasicAllocation
@@ -278,8 +281,10 @@ TEST(
   TestSwitchAndHybridSafety();
 }
 
-// The entity pool's blocks (MemoryPool): on a cache line in 64-bit builds, side by side on x86, never overlapping,
-// every one owned by the pool, also across chunks and for a block size that is no multiple of the alignment.
+/**
+ * The entity pool's blocks (MemoryPool): on a cache line in 64-bit builds, side by side on x86, never overlapping,
+ * every one owned by the pool, also across chunks and for a block size that is no multiple of the alignment.
+ */
 TEST(
   MemoryPool,
   BlocksArePlacedAndOwned
@@ -313,4 +318,57 @@ TEST(
   char* const freed = blocks[kPerChunk];
   pool.Deallocate(freed);
   EXPECT_EQ(pool.Allocate(), freed);
+}
+
+/**
+ * Chunks that come at mixed addresses, as in a game where several pools and everything else share one heap: every block
+ * is owned by its own pool and by no other.
+ */
+TEST(
+  MemoryPool,
+  ChunksAtMixedAddressesAreOwned
+)
+{
+  constexpr std::size_t kPools = 3;
+  constexpr std::size_t kPerPool = 200;
+  // Holes in the heap, freed from the lowest up: an allocator that hands out the last freed one first goes downwards.
+  std::vector<void*> holes;
+  std::vector<void*> between;
+  for (std::size_t i = 0; i < 400; ++i) {
+    holes.push_back(std::malloc(320));
+    between.push_back(std::malloc(24));
+  }
+  std::ranges::sort(holes, std::less<void*>{});
+  for (void* const hole : holes) {
+    std::free(hole);
+  }
+
+  std::vector<moho::MemoryPool> pools;
+  std::vector<std::vector<char*>> blocks(kPools);
+  for (std::size_t i = 0; i < kPools; ++i) {
+    pools.emplace_back(256u, 1u); // one block to a chunk: each block shows where its chunk lies
+  }
+  for (std::size_t n = 0; n < kPerPool; ++n) {
+    for (std::size_t i = 0; i < kPools; ++i) {
+      blocks[i].push_back(static_cast<char*>(pools[i].Allocate()));
+      ASSERT_NE(blocks[i].back(), nullptr);
+      ASSERT_TRUE(pools[i].Owns(blocks[i].front())); // also between two chunks
+    }
+  }
+  bool mixed = false;
+  for (std::size_t i = 0; i < kPools; ++i) {
+    mixed = mixed || !std::ranges::is_sorted(blocks[i], std::less<char*>{});
+    for (const char* const block : blocks[i]) {
+      for (std::size_t j = 0; j < kPools; ++j) {
+        EXPECT_EQ(pools[j].Owns(block), i == j);
+        EXPECT_EQ(pools[j].Owns(block + 255), i == j);
+      }
+    }
+  }
+  for (void* const separator : between) {
+    std::free(separator);
+  }
+  if (!mixed) {
+    GTEST_SKIP() << "this allocator handed out every chunk above the one before, so the order was not tested";
+  }
 }

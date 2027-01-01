@@ -50,8 +50,10 @@ namespace scfa::editor::gpu
 
   namespace
   {
-    /** Erosion pays off on small fields too: 64 x 64 samples and up (the policy's own minimum still applies when it is
-     * lower). */
+    /**
+     * Erosion pays off on small fields too: 64 x 64 samples and up (the policy's own minimum still applies when it is
+     * lower).
+     */
     constexpr float kMinCells = 4096.0f;
     constexpr std::uint64_t kMaxBufferElements = 1ull << 27;
 
@@ -71,7 +73,9 @@ namespace scfa::editor::gpu
       return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
     }
 
-    /** What both ops refuse before they touch the device. */
+    /**
+     * What both ops refuse before they touch the device.
+     */
     OpResult Preflight(
       const OpArgs& a,
       const Grid*& src
@@ -94,8 +98,10 @@ namespace scfa::editor::gpu
       return OpResult::Done;
     }
 
-    /** wear / deposit / flow (and water, sediment) are needed: an output choice, or (unless masks=0) the editor asks
-     * for them all (a.extra) or conserve puts the lost volume back where the deposit is. */
+    /**
+     * wear / deposit / flow (and water, sediment) are needed: an output choice, or (unless masks=0) the editor asks
+     * for them all (a.extra) or conserve puts the lost volume back where the deposit is.
+     */
     bool WantsMasks(
       const OpArgs& a
     )
@@ -107,8 +113,10 @@ namespace scfa::editor::gpu
          a.p.N("conserve", 0.0) > 0.0); // masks=0: the editor does not use them (a preview, a graph that wires none)
     }
 
-    /** A field with its own zeroed buffer, or the 1 element dummy a kernel gets for an array that is switched off by a
-     * flag (never read or written then). */
+    /**
+     * A field with its own zeroed buffer, or the 1 element dummy a kernel gets for an array that is switched off by a
+     * flag (never read or written then).
+     */
     struct Dev
     {
       Executor& ex;
@@ -194,7 +202,9 @@ namespace scfa::editor::gpu
         SCFA_GPU_TRY(MakeField(d.ex, w, h, share));
         return MakeField(d.ex, w, h, moved);
       }
-      /** One slide step from pp.Src() into pp.Dst(), then flips. */
+      /**
+       * One slide step from pp.Src() into pp.Dst(), then flips.
+       */
       std::expected<void, std::string> Step(
         Executor& ex,
         PingPong& pp,
@@ -415,10 +425,12 @@ namespace scfa::editor::gpu
       return x;
     }
 
-    /** The change of a field since `base` (d = t - base), smoothed by `passes` binomial 3 x 3 passes (a fraction blends
+    /**
+     * The change of a field since `base` (d = t - base), smoothed by `passes` binomial 3 x 3 passes (a fraction blends
      * one more in), then t += amount * mask * (smoothed - d): the creep between droplet rounds (base = the input, mask
      * = rock) and the cell noise filter at the end (mask none). t is a PingPong: the result lands in Dst and the pair
-     * flips. */
+     * flips.
+     */
     struct DeltaFilter
     {
       const KernelInfo* kDelta = nullptr;
@@ -448,8 +460,10 @@ namespace scfa::editor::gpu
         return UploadBuffer(dev.ex, *weights, kern, sizeof(kern));
       }
 
-      /** One smoothing pass of `from` into a scratch field other than `from` (never `d`, which the blend needs);
-       * returns it (or the error). */
+      /**
+       * One smoothing pass of `from` into a scratch field other than `from` (never `d`, which the blend needs);
+       * returns it (or the error).
+       */
       std::expected<Field*, std::string> Pass(
         Executor& ex,
         Field* from

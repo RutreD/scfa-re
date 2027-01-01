@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="19 7 55 45" preserveAspectRatio="none">
+<defs>
+<linearGradient id="metalV" x2="0" y2="1">
+<stop offset="0" stop-color="#7b858c"/>
+<stop offset="0.32" stop-color="#343a3f"/>
+<stop offset="0.7" stop-color="#14171a"/>
+<stop offset="1" stop-color="#07090a"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<circle cx="46" cy="28" r="15" stroke-width=".8" fill="url(#metalV)" stroke="#000000"/>
+<circle cx="46" cy="28" r="13" fill="#070a0b" stroke="none"/>
+<g transform="translate(33.4 15.4) scale(0.525)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<g transform="translate(0 -2.3)">
+<path d="M5.500 26A18.500 18.500 0 0 1 42.500 26H34A10 10 0 0 0 14 26Z" fill="#e1ff43" stroke="none"/>
+<circle cx="24" cy="24.500" r="5.400" fill="#e1ff43" stroke="none"/>
+<path d="M12 33.500H19.600L24 37.600L28.400 33.500H36L24 45Z" fill="#e1ff43" stroke="none"/>
+</g>
+</g>
+<g transform="translate(0 -2.3)">
+<path d="M5.500 26A18.500 18.500 0 0 1 42.500 26H34A10 10 0 0 0 14 26Z" fill="#e1ff43" stroke="none"/>
+<circle cx="24" cy="24.500" r="5.400" fill="#e1ff43" stroke="none"/>
+<path d="M12 33.500H19.600L24 37.600L28.400 33.500H36L24 45Z" fill="#e1ff43" stroke="none"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

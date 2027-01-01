@@ -19,10 +19,19 @@ namespace
   using scfa::online::JsonString;
   using Members = std::vector<std::pair<std::string, JsonNode>>;
 
-  /** The largest head of a recording worth reading: the launcher's list reads as much of a file. */
+  /**
+   * The largest head of a recording worth reading: the launcher's list reads as much of a file.
+   */
   constexpr std::size_t kHeadBytes = 4u * 1024u * 1024u;
 
-  /** Whether `text` is a whole number as JSON writes one: digits, and no zero in front. */
+  /**
+   * The highest number a name gets when the ones before are taken.
+   */
+  constexpr int kMostCopies = 999;
+
+  /**
+   * Whether `text` is a whole number as JSON writes one: digits, and no zero in front.
+   */
   [[nodiscard]] bool IsNumber(
     const std::string& text
   )
@@ -30,7 +39,9 @@ namespace
     return !text.empty() && text.front() != '0' && text.find_first_not_of("0123456789") == std::string::npos;
   }
 
-  /** `login` as a part of a file name. FAF's logins have only these characters; any other could leave the folder. */
+  /**
+   * `login` as a part of a file name. FAF's logins have only these characters; any other could leave the folder.
+   */
   [[nodiscard]] std::string NamePart(
     const std::string& login
   )
@@ -131,13 +142,21 @@ std::expected<std::filesystem::path, std::string> moho::kept::Keep(
     return std::unexpected(packed.error());
   }
   const std::string name = game.uid + NamePart(game.login);
-  std::filesystem::path file = folder / (name + ".fafreplay");
-  std::error_code error;
-  for (int copy = 2; std::filesystem::exists(file, error); ++copy) {
-    file = folder / (name + " (" + std::to_string(copy) + ").fafreplay");
-  }
-  if (const auto written = fetched::WriteWhole(file, *packed); !written) {
+  auto written = fetched::WriteNew(folder, *packed);
+  if (!written) {
     return std::unexpected(written.error());
   }
-  return file;
+  // Tried, not looked up: another save, also one of another game, may take the same name at this moment.
+  for (int copy = 1; copy <= kMostCopies; ++copy) {
+    std::filesystem::path file =
+      folder / (name + (copy == 1 ? std::string() : " (" + std::to_string(copy) + ")") + ".fafreplay");
+    const auto named = written->Publish(file);
+    if (!named) {
+      return std::unexpected(fetched::Unwritable(file, named.error().message()));
+    }
+    if (*named) {
+      return file;
+    }
+  }
+  return std::unexpected(fetched::Unwritable(folder, "all names for " + name + " are taken"));
 }

@@ -40,7 +40,8 @@ namespace scfa::editor
       return 0xFF000000U | (byte(r) << 16) | (byte(g) << 8) | byte(b);
     }
 
-    /** A texture file from the game's files as an RGBA image (at most 1024 across: a graph's input needn't be finer).
+    /**
+     * A texture file from the game's files as an RGBA image (at most 1024 across: a graph's input needn't be finer).
      */
     bool LoadTexture(
       const std::string& path,

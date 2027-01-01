@@ -45,7 +45,9 @@ struct PROCESS_MEMORY_COUNTERS_EX
   std::size_t PrivateUsage;
 };
 
-// The calling process only (`process` is GetCurrentProcess()); `size` picks the structure.
+/**
+ * The calling process only (`process` is GetCurrentProcess()); `size` picks the structure.
+ */
 inline BOOL GetProcessMemoryInfo(
   HANDLE process,
   PROCESS_MEMORY_COUNTERS* const counters,

@@ -141,8 +141,10 @@ namespace difffuzz
       kShapeCount
     };
 
-    /// Fills the samples from the seed and shape with 32-bit integer arithmetic
-    /// only, so every build and platform fills the same field.
+    /**
+     * Fills the samples from the seed and shape with 32-bit integer arithmetic
+     * only, so every build and platform fills the same field.
+     */
     void FillFieldSamples(
       std::uint16_t* samples,
       const int sampleW,
@@ -161,41 +163,62 @@ namespace difffuzz
       const u32 base = next() & 0x7FFFu;
       const u32 levels[4] = {next() & 0xFFFFu, next() & 0xFFFFu, next() & 0xFFFFu, next() & 0xFFFFu};
       const u32 antiDiagonal = next() & 1u;
-      for (int z = 0; z < sampleH; ++z) {
-        for (int x = 0; x < sampleW; ++x) {
-          u32 value = 0;
-          switch (shape % kShapeCount) {
-          case kShapeFlat:
-            value = base;
-            break;
-          case kShapeRandom:
-            value = next() & 0xFFFFu;
-            break;
-          case kShapeRolling:
-            value = base + static_cast<u32>(x) * 97u + static_cast<u32>(z) * 61u + (next() & 0xFFu);
-            break;
-          case kShapeTerraced:
-            value = levels[((static_cast<u32>(x) / 3u) + (static_cast<u32>(z) / 2u)) & 3u];
-            break;
-          case kShapeExtremes:
-            value = ((x + z) & 1) != 0 ? 0xFFFFu : 0u;
-            break;
-          default: {
-            const int d = antiDiagonal != 0 ? x - z + sampleH : x + z;
-            value = base + static_cast<u32>(d) * 211u;
-            break;
+      // The shape is chosen once, not per sample: each loop is then simple enough for the compiler to widen.
+      const auto fill = [samples, sampleW, sampleH](const auto& valueAt) {
+        for (int z = 0; z < sampleH; ++z) {
+          std::uint16_t* const row = samples + z * sampleW;
+          for (int x = 0; x < sampleW; ++x) {
+            row[x] = static_cast<std::uint16_t>(valueAt(static_cast<u32>(x), static_cast<u32>(z)));
           }
-          }
-          samples[z * sampleW + x] = static_cast<std::uint16_t>(value);
         }
+      };
+      switch (shape % kShapeCount) {
+      case kShapeFlat:
+        fill([base](u32, u32) {
+          return base;
+        });
+        break;
+      case kShapeRandom:
+        fill([&next](u32, u32) {
+          return next();
+        });
+        break;
+      case kShapeRolling:
+        fill([&next, base](const u32 x, const u32 z) {
+          return base + x * 97u + z * 61u + (next() & 0xFFu);
+        });
+        break;
+      case kShapeTerraced:
+        fill([&levels](const u32 x, const u32 z) {
+          return levels[(x / 3u + z / 2u) & 3u];
+        });
+        break;
+      case kShapeExtremes:
+        fill([](const u32 x, const u32 z) {
+          return ((x + z) & 1u) != 0u ? 0xFFFFu : 0u;
+        });
+        break;
+      default:
+        if (antiDiagonal != 0) {
+          fill([base, sampleH](const u32 x, const u32 z) {
+            return base + (x - z + static_cast<u32>(sampleH)) * 211u;
+          });
+        } else {
+          fill([base](const u32 x, const u32 z) {
+            return base + (x + z) * 211u;
+          });
+        }
+        break;
       }
     }
 
-    /// in[0..3] = cellsW, cellsH, seed, shape. Each side is a power of two, as
-    /// every map's is: for an odd side the constructor's tier 0 is cells >> 1
-    /// wide (0x00476138..0x00476153) but UpdateBounds over the whole field
-    /// writes column (cells + 1) >> 1 - 1 = cells >> 1, one past it, in retail
-    /// and in ours alike.
+    /**
+     * in[0..3] = cellsW, cellsH, seed, shape. Each side is a power of two, as
+     * every map's is: for an odd side the constructor's tier 0 is cells >> 1
+     * wide (0x00476138..0x00476153) but UpdateBounds over the whole field
+     * writes column (cells + 1) >> 1 - 1 = cells >> 1, one past it, in retail
+     * and in ours alike.
+     */
     void GenFieldSpec(
       Rng& rng,
       u32* in
@@ -215,8 +238,10 @@ namespace difffuzz
       in[3] = rng.Below(kShapeCount);
     }
 
-    /// A coordinate across a side of `cells` cells: inside, on and near the
-    /// sample lines and the cell centres, past the edges, or any float.
+    /**
+     * A coordinate across a side of `cells` cells: inside, on and near the
+     * sample lines and the cell centres, past the edges, or any float.
+     */
     [[nodiscard]] float GenFieldAxis(
       Rng& rng,
       const u32 cells
@@ -241,8 +266,10 @@ namespace difffuzz
       unsigned char bytes[0x1C];
     };
 
-    /// Retail's field: its constructor, the samples, and UpdateBounds over the
-    /// whole field as the sim does after loading a map (Sim.cpp, fullBounds).
+    /**
+     * Retail's field: its constructor, the samples, and UpdateBounds over the
+     * whole field as the sim does after loading a map (Sim.cpp, fullBounds).
+     */
     void BuildRetailField(
       RetailField& field,
       const u32* spec
@@ -258,9 +285,11 @@ namespace difffuzz
       retail::HeightFieldUpdateBounds(&field, 0, 0, 0x7FFFFFFF, 0x7FFFFFFF);
     }
 
-    /// ~CHeightField (0x004784F0): delete[] each tier's two grids (+0x00,
-    /// +0x0C in a 0x18-byte tier), the tier array (+0x10 begin, +0x14 end)
-    /// and the samples, all through retail's operator delete.
+    /**
+     * ~CHeightField (0x004784F0): delete[] each tier's two grids (+0x00,
+     * +0x0C in a 0x18-byte tier), the tier array (+0x10 begin, +0x14 end)
+     * and the samples, all through retail's operator delete.
+     */
     void FreeRetailField(
       RetailField& field
     )
@@ -282,7 +311,9 @@ namespace difffuzz
       retail::OperatorDelete(samples);
     }
 
-    /// FNV-1a over 16-bit values, folded into two output words.
+    /**
+     * FNV-1a over 16-bit values, folded into two output words.
+     */
     struct Fnv
     {
       std::uint64_t h = 0xCBF29CE484222325ull;
@@ -313,11 +344,13 @@ namespace difffuzz
     }
 #endif
 
-    // CHeightField::UpdateBounds 0x00476BB0: in = field spec, a second seed and
-    // shape, and a rect. The field is built and bounded whole, its samples
-    // are refilled from the second seed, and UpdateBounds runs over the rect
-    // (SetElevationRect's pattern: only the rect's tiers move). out = tier
-    // count, then an FNV hash of every tier's dimensions and min/max words.
+    /**
+     * CHeightField::UpdateBounds 0x00476BB0: in = field spec, a second seed and
+     * shape, and a rect. The field is built and bounded whole, its samples
+     * are refilled from the second seed, and UpdateBounds runs over the rect
+     * (SetElevationRect's pattern: only the rect's tiers move). out = tier
+     * count, then an FNV hash of every tier's dimensions and min/max words.
+     */
     [[nodiscard]] int GenRectEdge(
       Rng& rng,
       const u32 cells
@@ -422,22 +455,24 @@ namespace difffuzz
     }
 #endif
 
-    // CHeightField::Intersection 0x00476F30 (DoIntersection 0x00477030, the
-    // triangle tests 0x004778F0 / 0x00477B80, ClipSegmentToWorld 0x004776E0):
-    // in = field spec, line pos[3] dir[3] closest farthest. out = the point,
-    // then the hit record's distance and v1.
-    //
-    // A line start that is NaN, infinite or far off the map gives the cell
-    // walk no end, in retail as in ours: a NaN z passes the dir.z == 0 bounds
-    // test, every unordered edge compare advances z (0x00475FFA) and the end
-    // test against a NaN z1 (0x00476070) never fires; at 1e30 one float step
-    // is 7e22 cells. The clip's x and z limits must stay finite too: with a
-    // direction lane near zero, (cells - p) / d overflows to infinity and the
-    // walk runs to it (FLT_MIN with farthest = inf), and a subnormal lane
-    // makes (-1/d) * 0 a NaN that replaces max (0x004777DB) until the next
-    // finite limit replaces that (0x004778B1) and the other axis' bound is
-    // gone. Starts stay within 2^20 and direction lanes are 0 or at least
-    // 2^-100, so every limit is under 2^121 and finite.
+    /**
+     * CHeightField::Intersection 0x00476F30 (DoIntersection 0x00477030, the
+     * triangle tests 0x004778F0 / 0x00477B80, ClipSegmentToWorld 0x004776E0):
+     * in = field spec, line pos[3] dir[3] closest farthest. out = the point,
+     * then the hit record's distance and v1.
+     *
+     * A line start that is NaN, infinite or far off the map gives the cell
+     * walk no end, in retail as in ours: a NaN z passes the dir.z == 0 bounds
+     * test, every unordered edge compare advances z (0x00475FFA) and the end
+     * test against a NaN z1 (0x00476070) never fires; at 1e30 one float step
+     * is 7e22 cells. The clip's x and z limits must stay finite too: with a
+     * direction lane near zero, (cells - p) / d overflows to infinity and the
+     * walk runs to it (FLT_MIN with farthest = inf), and a subnormal lane
+     * makes (-1/d) * 0 a NaN that replaces max (0x004777DB) until the next
+     * finite limit replaces that (0x004778B1) and the other axis' bound is
+     * gone. Starts stay within 2^20 and direction lanes are 0 or at least
+     * 2^-100, so every limit is under 2^121 and finite.
+     */
     [[nodiscard]] bool WalkableStart(
       const float v
     )
@@ -622,8 +657,10 @@ namespace difffuzz
     static_assert(sizeof(moho::GeomLine3) == 32 && sizeof(moho::CGeomHitResult) == 8);
 #endif
 
-    // CHeightField::GetNormal 0x0069A620: in = field spec, x, z. out = the
-    // normalised gradient.
+    /**
+     * CHeightField::GetNormal 0x0069A620: in = field spec, x, z. out = the
+     * normalised gradient.
+     */
     void GenNormal(
       Rng& rng,
       u32* in
@@ -658,11 +695,13 @@ namespace difffuzz
     }
 #endif
 
-    // CHeightField::ClipSegmentToWorld 0x004776E0 alone: the Intersection
-    // row's lines with any lane, the range included, sometimes swapped for
-    // any float (NaN, infinite, denormal). The clip walks no cells, so the
-    // inputs the Intersection row must avoid are safe here. out = the result,
-    // then min and max as the clip left them.
+    /**
+     * CHeightField::ClipSegmentToWorld 0x004776E0 alone: the Intersection
+     * row's lines with any lane, the range included, sometimes swapped for
+     * any float (NaN, infinite, denormal). The clip walks no cells, so the
+     * inputs the Intersection row must avoid are safe here. out = the result,
+     * then min and max as the clip left them.
+     */
     void GenClip(
       Rng& rng,
       u32* in
@@ -710,11 +749,13 @@ namespace difffuzz
     }
 #endif
 
-    // CHeightField::GetTierBounds 0x00475DA0 (GetTierBoundsUWord 0x00475BF0):
-    // in = field spec, x, z, tier. Tier 0 reads the 2x2 samples, tier n the
-    // min/max grid n-1. Retail indexes the tier vector without a bound
-    // (0x00475C0E), so the tier stays within the field's count; x and z go
-    // anywhere, both sides clamp them. out = min and max in world units.
+    /**
+     * CHeightField::GetTierBounds 0x00475DA0 (GetTierBoundsUWord 0x00475BF0):
+     * in = field spec, x, z, tier. Tier 0 reads the 2x2 samples, tier n the
+     * min/max grid n-1. Retail indexes the tier vector without a bound
+     * (0x00475C0E), so the tier stays within the field's count; x and z go
+     * anywhere, both sides clamp them. out = min and max in world units.
+     */
     [[nodiscard]] u32 TierCount(
       const u32 cellsW,
       const u32 cellsH
@@ -820,7 +861,9 @@ namespace difffuzz
       }
     };
 
-    /// threat[14], decay[14], then armies x 14, in that order on both sides.
+    /**
+     * threat[14], decay[14], then armies x 14, in that order on both sides.
+     */
     void ExpandThreatLanes(
       const u32 seed,
       const u32 mode,
@@ -861,10 +904,12 @@ namespace difffuzz
       std::memcpy(grid.bytes + 0x18, &end, 4);
     }
 
-    // InfluenceGrid::GetThreat 0x00715750: in = type, army, armies, seed,
-    // mode. Types run past the jump table's 0..14 (both ends); an army is
-    // negative (the all-armies sum) or inside the vector, since the binary
-    // indexes it without a bound (0x00715788). out = the threat.
+    /**
+     * InfluenceGrid::GetThreat 0x00715750: in = type, army, armies, seed,
+     * mode. Types run past the jump table's 0..14 (both ends); an army is
+     * negative (the all-armies sum) or inside the vector, since the binary
+     * indexes it without a bound (0x00715788). out = the threat.
+     */
     void GenGetThreat(
       Rng& rng,
       u32* in
@@ -925,8 +970,10 @@ namespace difffuzz
     static_assert(sizeof(moho::SThreat) == 0x38);
 #endif
 
-    // InfluenceGrid::DecayInfluence 0x00715130: in = seed, mode. out = the
-    // 14 threat lanes after one decay step.
+    /**
+     * InfluenceGrid::DecayInfluence 0x00715130: in = seed, mode. out = the
+     * 14 threat lanes after one decay step.
+     */
     void GenDecayInfluence(
       Rng& rng,
       u32* in
@@ -1057,8 +1104,10 @@ namespace difffuzz
     static_assert(sizeof(moho::VAxes3) == 36);
 #endif
 
-    // VEC_Mul4x3 0x004EE710: in = lhs[16], rhs[16] (row-major, 4 floats a
-    // row); out = the 16 output lanes, the w lanes left as they were.
+    /**
+     * VEC_Mul4x3 0x004EE710: in = lhs[16], rhs[16] (row-major, 4 floats a
+     * row); out = the 16 output lanes, the w lanes left as they were.
+     */
     void GenMul4x3(
       Rng& rng,
       u32* in
@@ -1194,14 +1243,16 @@ namespace difffuzz
     }
 #endif
 
-    // STIMap::OccupancyCapsOfFootprintAt 0x00564DF0 (197 million calls): which
-    // layers (land, seabed, sub, water) a footprint may occupy at one cell,
-    // from the cell's four heights against the water level and the
-    // footprint's depth and slope limits. It reads the height field (data,
-    // width, height), IsBlockingTerrain's grid and table, mWaterEnabled
-    // (+0x1534) and mWaterElevation.
-    // in = cellsW cellsH seed shape waterOn waterElevation x z caps maxSlope
-    // minWaterDepth maxWaterDepth; out = the caps byte.
+    /**
+     * STIMap::OccupancyCapsOfFootprintAt 0x00564DF0 (197 million calls): which
+     * layers (land, seabed, sub, water) a footprint may occupy at one cell,
+     * from the cell's four heights against the water level and the
+     * footprint's depth and slope limits. It reads the height field (data,
+     * width, height), IsBlockingTerrain's grid and table, mWaterEnabled
+     * (+0x1534) and mWaterElevation.
+     * in = cellsW cellsH seed shape waterOn waterElevation x z caps maxSlope
+     * minWaterDepth maxWaterDepth; out = the caps byte.
+     */
     void GenOccupancyCaps(
       Rng& rng,
       u32* in
@@ -1288,14 +1339,16 @@ namespace difffuzz
     static_assert(sizeof(moho::SFootprint) == 16);
 #endif
 
-    // CalculateMapWaterRatio 0x0062D7E0 (85 million calls under
-    // AIBrain:GetMapWaterRatio): the share of terrain samples on an 8-cell
-    // grid below the water level (-10000 with water off, 0x0062D819), heights
-    // times 1/128, x and z clamped to the field. ecx = map; the result comes
-    // back in xmm0 (0x0062DA41), and a map without samples gives 0/0 on both
-    // sides. Retail's map is the OccupancyCaps buffer (height field at +0,
-    // water at +0x1534/+0x1538); ours a real STIMap.
-    // in = cellsW cellsH seed shape waterOn waterElevation; out = the ratio.
+    /**
+     * CalculateMapWaterRatio 0x0062D7E0 (85 million calls under
+     * AIBrain:GetMapWaterRatio): the share of terrain samples on an 8-cell
+     * grid below the water level (-10000 with water off, 0x0062D819), heights
+     * times 1/128, x and z clamped to the field. ecx = map; the result comes
+     * back in xmm0 (0x0062DA41), and a map without samples gives 0/0 on both
+     * sides. Retail's map is the OccupancyCaps buffer (height field at +0,
+     * water at +0x1534/+0x1538); ours a real STIMap.
+     * in = cellsW cellsH seed shape waterOn waterElevation; out = the ratio.
+     */
     void GenWaterRatio(
       Rng& rng,
       u32* in
@@ -1345,16 +1398,18 @@ namespace difffuzz
     }
 #endif
 
-    // COORDS_ToWorldPos 0x0050B0F0 (14 million calls): a cell's world
-    // position, x = cell + sizeX * 0.5 (0x00E4F724), z likewise, y the
-    // terrain elevation (CHeightField::GetElevation, 0x0050B14C), raised to
-    // the water level when water is on, above the terrain and the layer byte
-    // lacks bit 2 (seabed, 0x0050B151). eax = cell, edi = map, esi = out,
-    // [layer] [sizeX] [sizeZ] caller-popped; the layer is a byte (`E` in the
-    // mangled name). Retail's map is the OccupancyCaps buffer, ours a real
-    // STIMap.
-    // in = cellsW cellsH seed shape waterOn waterElev x z layer sizeX sizeZ;
-    // out = pos[3].
+    /**
+     * COORDS_ToWorldPos 0x0050B0F0 (14 million calls): a cell's world
+     * position, x = cell + sizeX * 0.5 (0x00E4F724), z likewise, y the
+     * terrain elevation (CHeightField::GetElevation, 0x0050B14C), raised to
+     * the water level when water is on, above the terrain and the layer byte
+     * lacks bit 2 (seabed, 0x0050B151). eax = cell, edi = map, esi = out,
+     * [layer] [sizeX] [sizeZ] caller-popped; the layer is a byte (`E` in the
+     * mangled name). Retail's map is the OccupancyCaps buffer, ours a real
+     * STIMap.
+     * in = cellsW cellsH seed shape waterOn waterElev x z layer sizeX sizeZ;
+     * out = pos[3].
+     */
     void GenToWorldPos(
       Rng& rng,
       u32* in
@@ -1420,16 +1475,18 @@ namespace difffuzz
     }
 #endif
 
-    // CIntelGrid::IsVisible(rect) 0x005BE210 (15 million calls): whether
-    // any cell under a world rect is strictly positive. RectToGridCellBounds
-    // (0x005BE080) scales by 1 / gridSize with x87 floor of the
-    // minimum and ceil of the maximum, then 0x005C55F0 clamps to the grid
-    // (+0x04 cells, +0x08 width, +0x0C height) and scans with a signed
-    // compare (cells are int8, Raster can drive one below 0). eax = grid,
-    // ecx = rect; the mangled bool argument is never read. Ours is a real
-    // CIntelGrid (width = cellsW / gridSize) on a real STIMap; its extra
-    // gridSize == 0 early-out is unreachable here (sizes 1..16).
-    // in = cellsW cellsH gridSize seed density rect[4]; out = visible.
+    /**
+     * CIntelGrid::IsVisible(rect) 0x005BE210 (15 million calls): whether
+     * any cell under a world rect is strictly positive. RectToGridCellBounds
+     * (0x005BE080) scales by 1 / gridSize with x87 floor of the
+     * minimum and ceil of the maximum, then 0x005C55F0 clamps to the grid
+     * (+0x04 cells, +0x08 width, +0x0C height) and scans with a signed
+     * compare (cells are int8, Raster can drive one below 0). eax = grid,
+     * ecx = rect; the mangled bool argument is never read. Ours is a real
+     * CIntelGrid (width = cellsW / gridSize) on a real STIMap; its extra
+     * gridSize == 0 early-out is unreachable here (sizes 1..16).
+     * in = cellsW cellsH gridSize seed density rect[4]; out = visible.
+     */
     [[nodiscard]] u32 GenRectInt(Rng& rng);
     void GenIntelRect(
       Rng& rng,
@@ -1489,46 +1546,65 @@ namespace difffuzz
       moho::STIMap map(in[0], in[1]);
       moho::CIntelGrid grid(&map, in[2]);
       FillIntelCells(in, grid.mGrid.get(), grid.mWidth * grid.mHeight);
+#if SCFA_ARCH_64BIT
+      for (u32 z = 0; z < grid.mHeight; ++z) {
+        grid.RefreshBits(z, 0u, grid.mWidth); // sim_IntelGridBits: the test reads the bits, not the cells
+      }
+#endif
       scfa::Rect2i rect;
       std::memcpy(&rect, &in[5], 16);
       out[0] = grid.IsVisible(rect, false) ? 1u : 0u;
     }
 #endif
 
-    // OCCUPY_Filter 0x00720920 (one-cell OCCUPY_FootprintFits and the path
-    // tables' occupation source): caps -1 asks OccupancyCapsOfFootprintAt
-    // through grid->sim->mMapData (0x00720932, +0x8CC), then land/seabed is
-    // cleared on a set or out-of-bounds terrainOccupation bit unless the
-    // footprint ignores structures (0x00720949), and water on a set or
-    // out-of-bounds waterOccupation bit (0x0072098F). Bounds are unsigned
-    // compares of the sign-extended shorts (0x0072095A), so negative cells
-    // are out of bounds. Retail gets a sim buffer holding mMapData and a grid
-    // buffer holding the two bit arrays; ours a real COGrid
-    // whose bit arrays point at the same words, and a Sim storage with only
-    // mMapData written, since COGrid(Sim*) needs a whole sim.
-    // Retail compares the full caps dword with -1; ours takes one byte, so a
-    // caps of 0x000000FF is left out (ours reads it as OC_ANY).
-    // in = the OccupancyCapsOfFootprintAt words, then fpFlags caps gridSeed
-    // terrainPct waterPct gridW gridH; out = the caps byte.
+    /**
+     * OCCUPY_Filter 0x00720920 (one-cell OCCUPY_FootprintFits and the path
+     * tables' occupation source): caps -1 asks OccupancyCapsOfFootprintAt
+     * through grid->sim->mMapData (0x00720932, +0x8CC), then land/seabed is
+     * cleared on a set or out-of-bounds terrainOccupation bit unless the
+     * footprint ignores structures (0x00720949), and water on a set or
+     * out-of-bounds waterOccupation bit (0x0072098F). Bounds are unsigned
+     * compares of the sign-extended shorts (0x0072095A), so negative cells
+     * are out of bounds. Retail gets a sim buffer holding mMapData and a grid
+     * buffer holding the two bit arrays; ours a real COGrid
+     * whose bit arrays point at the same words, and a Sim storage with only
+     * mMapData written, since COGrid(Sim*) needs a whole sim.
+     * Retail compares the full caps dword with -1; ours takes one byte, so a
+     * caps of 0x000000FF is left out (ours reads it as OC_ANY).
+     * in = the OccupancyCapsOfFootprintAt words, then fpFlags caps gridSeed
+     * terrainPct waterPct gridW gridH; out = the caps byte.
+     * The two grids are filled side by side, without a branch per bit: most of
+     * these rows' time is spent here.
+     */
     void FillOccupationWords(
-      u32 seed,
-      const u32 percent,
+      const u32* in,
       const u32 count,
-      u32* words
+      u32* terrain,
+      u32* water
     )
     {
-      u32 s = seed != 0u ? seed : 0x2545F491u;
+      const auto start = [](const u32 seed) {
+        return seed != 0u ? seed : 0x2545F491u;
+      };
+      const auto step = [](u32& s, const u32 percent, const int bit) {
+        s ^= s << 13;
+        s ^= s >> 17;
+        s ^= s << 5;
+        return static_cast<u32>(s % 100u < percent) << bit;
+      };
+      u32 terrainState = start(in[14]);
+      u32 waterState = start(in[14] ^ 0xA5A5A5A5u);
+      const u32 terrainPercent = in[15];
+      const u32 waterPercent = in[16];
       for (u32 i = 0; i < count; ++i) {
-        u32 word = 0;
+        u32 terrainWord = 0;
+        u32 waterWord = 0;
         for (int bit = 0; bit < 32; ++bit) {
-          s ^= s << 13;
-          s ^= s >> 17;
-          s ^= s << 5;
-          if (s % 100u < percent) {
-            word |= 1u << bit;
-          }
+          terrainWord |= step(terrainState, terrainPercent, bit);
+          waterWord |= step(waterState, waterPercent, bit);
         }
-        words[i] = word;
+        terrain[i] = terrainWord;
+        water[i] = waterWord;
       }
     }
     [[nodiscard]] u32 OccupationWordCount(
@@ -1580,8 +1656,7 @@ namespace difffuzz
 
       const u32 wordCount = OccupationWordCount(in);
       std::vector<u32> terrain(wordCount + 1u), water(wordCount + 1u);
-      FillOccupationWords(in[14], in[15], wordCount, terrain.data());
-      FillOccupationWords(in[14] ^ 0xA5A5A5A5u, in[16], wordCount, water.data());
+      FillOccupationWords(in, wordCount, terrain.data(), water.data());
       std::vector<std::uint8_t> sim(0x900, 0);
       const void* const mapPtr = map.data();
       std::memcpy(sim.data() + 0x8CC, &mapPtr, 4);
@@ -1620,8 +1695,7 @@ namespace difffuzz
 
       const u32 wordCount = OccupationWordCount(in);
       std::vector<u32> terrain(wordCount + 1u), water(wordCount + 1u);
-      FillOccupationWords(in[14], in[15], wordCount, terrain.data());
-      FillOccupationWords(in[14] ^ 0xA5A5A5A5u, in[16], wordCount, water.data());
+      FillOccupationWords(in, wordCount, terrain.data(), water.data());
       std::vector<std::max_align_t> simStore(sizeof(moho::Sim) / sizeof(std::max_align_t) + 1u);
       auto* const sim = reinterpret_cast<moho::Sim*>(simStore.data());
       sim->mMapData = &map;
@@ -1702,8 +1776,7 @@ namespace difffuzz
         const u32 wordCount = OccupationWordCount(in);
         terrain.assign(wordCount + 1u, 0u);
         water.assign(wordCount + 1u, 0u);
-        FillOccupationWords(in[14], in[15], wordCount, terrain.data());
-        FillOccupationWords(in[14] ^ 0xA5A5A5A5u, in[16], wordCount, water.data());
+        FillOccupationWords(in, wordCount, terrain.data(), water.data());
         const void* const mapPtr = map.data();
         std::memcpy(sim.data() + 0x8CC, &mapPtr, 4);
         const void* const simPtr = sim.data();
@@ -1776,8 +1849,7 @@ namespace difffuzz
         const u32 wordCount = OccupationWordCount(in);
         terrain.assign(wordCount + 1u, 0u);
         water.assign(wordCount + 1u, 0u);
-        FillOccupationWords(in[14], in[15], wordCount, terrain.data());
-        FillOccupationWords(in[14] ^ 0xA5A5A5A5u, in[16], wordCount, water.data());
+        FillOccupationWords(in, wordCount, terrain.data(), water.data());
         auto* const sim = reinterpret_cast<moho::Sim*>(simStore.data());
         sim->mMapData = &map;
         grid = reinterpret_cast<moho::COGrid*>(gridStore.data());
@@ -1819,13 +1891,15 @@ namespace difffuzz
     }
 #endif
 
-    // STIMap::IsWithin 0x0062CA60 (29 million calls): whether pos +- border
-    // stays inside the map. Whole map: x - border and z - border against 0
-    // by comiss (0x0062CA85), x + border and z + border against width - 1
-    // and height - 1 on the x87 (fild, 2^32 added when negative, fcomip at
-    // 0x0062CAC4/0x0062CAE8); else the playable rect. eax =
-    // map, edx = pos, [border] [wholeMap], caller-popped, al = inside.
-    // in = cellsW cellsH x0 z0 x1 z1 posX posY posZ border wholeMap; out = inside.
+    /**
+     * STIMap::IsWithin 0x0062CA60 (29 million calls): whether pos +- border
+     * stays inside the map. Whole map: x - border and z - border against 0
+     * by comiss (0x0062CA85), x + border and z + border against width - 1
+     * and height - 1 on the x87 (fild, 2^32 added when negative, fcomip at
+     * 0x0062CAC4/0x0062CAE8); else the playable rect. eax =
+     * map, edx = pos, [border] [wholeMap], caller-popped, al = inside.
+     * in = cellsW cellsH x0 z0 x1 z1 posX posY posZ border wholeMap; out = inside.
+     */
     [[nodiscard]] u32 GenRectInt(Rng& rng);
     void GenIsWithin(
       Rng& rng,
@@ -1872,15 +1946,17 @@ namespace difffuzz
     }
 #endif
 
-    // CAiPathFinder::IsInBounds 0x005AA680 (the path search's edge filter):
-    // true when mUseWholeMap is set or mInsidePlayableRect is
-    // clear, else whether the destination cell, widened as unsigned shorts,
-    // keeps mMaxFootprintSpan (+0x78, as int) inside the map's playable rect
-    // (sim +0x8CC, map +0x08..+0x14), all compared as floats (0x005AA698 on).
-    // Retail gets buffers with just those fields; ours a CAiPathFinder and a
-    // Sim storage with only these members written (the real ones need a unit
-    // and a whole sim) and a real STIMap, called non-virtually.
-    // in = useWholeMap inside span x z x0 z0 x1 z1; out = in bounds (0 or 1).
+    /**
+     * CAiPathFinder::IsInBounds 0x005AA680 (the path search's edge filter):
+     * true when mUseWholeMap is set or mInsidePlayableRect is
+     * clear, else whether the destination cell, widened as unsigned shorts,
+     * keeps mMaxFootprintSpan (+0x78, as int) inside the map's playable rect
+     * (sim +0x8CC, map +0x08..+0x14), all compared as floats (0x005AA698 on).
+     * Retail gets buffers with just those fields; ours a CAiPathFinder and a
+     * Sim storage with only these members written (the real ones need a unit
+     * and a whole sim) and a real STIMap, called non-virtually.
+     * in = useWholeMap inside span x z x0 z0 x1 z1; out = in bounds (0 or 1).
+     */
     [[nodiscard]] u32 GenRectInt(
       Rng& rng
     )
@@ -1969,18 +2045,20 @@ namespace difffuzz
     }
 #endif
 
-    // CAiPathFinder::ShouldSearchRect 0x005AA860 (55 million calls): whether
-    // the cluster search may refine inside rect. Search type 0 or the probe
-    // flag: true when the anchor cell (+0x34, two zero-extended
-    // words, 0x005AA8D5) lies in rect; otherwise true when a node of the
-    // recent-rect list (head at +0x6C, next at +0, rect at +8) touches rect,
-    // both non-empty (0x005AA886..0x005AA8B6). Then the goal arm: rect
-    // strictly overlapping the goal's outer rect, the goal non-empty,
-    // rect non-empty (0x00416F40) and not inside the inner rect.
-    // thiscall, [rect], ret 4, al. Anchors cover the whole 0..0xFFFF range
-    // (ours used to sign-extend them through an int16 SOCellPos).
-    // in = searchType probe anchorX anchorZ goal[8] history count rects[12]
-    // rect[4]; out = search.
+    /**
+     * CAiPathFinder::ShouldSearchRect 0x005AA860 (55 million calls): whether
+     * the cluster search may refine inside rect. Search type 0 or the probe
+     * flag: true when the anchor cell (+0x34, two zero-extended
+     * words, 0x005AA8D5) lies in rect; otherwise true when a node of the
+     * recent-rect list (head at +0x6C, next at +0, rect at +8) touches rect,
+     * both non-empty (0x005AA886..0x005AA8B6). Then the goal arm: rect
+     * strictly overlapping the goal's outer rect, the goal non-empty,
+     * rect non-empty (0x00416F40) and not inside the inner rect.
+     * thiscall, [rect], ret 4, al. Anchors cover the whole 0..0xFFFF range
+     * (ours used to sign-extend them through an int16 SOCellPos).
+     * in = searchType probe anchorX anchorZ goal[8] history count rects[12]
+     * rect[4]; out = search.
+     */
     void GenShouldSearchRect(
       Rng& rng,
       u32* in
@@ -2061,13 +2139,15 @@ namespace difffuzz
     }
 #endif
 
-    // ComputeOctileDistanceCore 0x005A9D60 (16 million calls under the path
-    // heuristic): max(|a|,|b|) + min(|a|,|b|) * 0.41421354f (0x00E4F788) on
-    // the x87, NaN leaving the order as given (fcomi/jbe at 0x005A9D70),
-    // cdecl, st0. The x87 at precision 24 rounds a denormal product twice
-    // where SSE rounds it once, so inputs keep products out of the denormal
-    // range (the game passes whole cell counts).
-    // in = a b; out = the distance.
+    /**
+     * ComputeOctileDistanceCore 0x005A9D60 (16 million calls under the path
+     * heuristic): max(|a|,|b|) + min(|a|,|b|) * 0.41421354f (0x00E4F788) on
+     * the x87, NaN leaving the order as given (fcomi/jbe at 0x005A9D70),
+     * cdecl, st0. The x87 at precision 24 rounds a denormal product twice
+     * where SSE rounds it once, so inputs keep products out of the denormal
+     * range (the game passes whole cell counts).
+     * in = a b; out = the distance.
+     */
     [[nodiscard]] u32 GenOctileLane(
       Rng& rng
     )
@@ -2110,12 +2190,14 @@ namespace difffuzz
     }
 #endif
 
-    // computesizes 0x00927090 (13 million calls, Lua's rehash): from the
-    // per-power-of-two counts of integer keys, the array size (the largest
-    // 2^n more than half used) and the hash share. nums in eax, cdecl
-    // (ntotal, narray*, nhash*). The loop stops once 2^i passes *narray,
-    // so narray < 2^24 reads at most 26 buckets.
-    // in = ntotal narray nums[26]; out = narray nhash.
+    /**
+     * computesizes 0x00927090 (13 million calls, Lua's rehash): from the
+     * per-power-of-two counts of integer keys, the array size (the largest
+     * 2^n more than half used) and the hash share. nums in eax, cdecl
+     * (ntotal, narray*, nhash*). The loop stops once 2^i passes *narray,
+     * so narray < 2^24 reads at most 26 buckets.
+     * in = ntotal narray nums[26]; out = narray nhash.
+     */
     constexpr int kSizeBuckets = 26;
     void GenComputeSizes(
       Rng& rng,
@@ -2161,13 +2243,15 @@ namespace difffuzz
     }
 #endif
 
-    // func_AABoxToRect 0x004FCBE0 (15 million calls): a world box's X/Z
-    // extent to collision cells: floor (frndint + compare, 0x004FCBFD) of
-    // the minimum and ceil of the maximum, (+3) >> 2, clamped to 0..0xFFFF
-    // with the extents measured from the clamped start (0x004FCCCE). eax =
-    // box, ebx = out, eax = out. NaN and huge bounds take fistp's integer
-    // indefinite.
-    // in = min[3] max[3]; out = startX | startZ << 16, width | height << 16.
+    /**
+     * func_AABoxToRect 0x004FCBE0 (15 million calls): a world box's X/Z
+     * extent to collision cells: floor (frndint + compare, 0x004FCBFD) of
+     * the minimum and ceil of the maximum, (+3) >> 2, clamped to 0..0xFFFF
+     * with the extents measured from the clamped start (0x004FCCCE). eax =
+     * box, ebx = out, eax = out. NaN and huge bounds take fistp's integer
+     * indefinite.
+     * in = min[3] max[3]; out = startX | startZ << 16, width | height << 16.
+     */
     [[nodiscard]] u32 GenBoxLane(
       Rng& rng
     )
@@ -2240,8 +2324,11 @@ namespace difffuzz
     constexpr u32 kLuaString = 4;
     constexpr u32 kNoNode = 0xFFFFFFFFu;
 
-    /// A value's 32 bits as retail holds them, for the pointer lane `p`: on 64-bit the lane keeps a pointer less the
-    /// Lua range's base (lua/LuaArena.h), so the bits go in as the pointer they stand for.
+#if defined(DIFFFUZZ_ENGINE_LINKED)
+    /**
+     * A value's 32 bits as retail holds them, for the pointer lane `p`: on 64-bit the lane keeps a pointer less the
+     * Lua range's base (lua/LuaArena.h), so the bits go in as the pointer they stand for.
+     */
     [[nodiscard]] void* RawLuaPointer(
       const u32 bits
     ) noexcept
@@ -2252,6 +2339,7 @@ namespace difffuzz
       return reinterpret_cast<void*>(static_cast<std::uintptr_t>(bits));
 #endif
     }
+#endif
 
     struct LuaTableDesc
     {
@@ -2325,12 +2413,14 @@ namespace difffuzz
       }
       return Bits(n);
     }
-    // The builder's own number keys: integer arithmetic and raw bit patterns
-    // only. The builder runs once under the generators' x87 precision 53 and
-    // again inside the row under the game's precision 24, and GenFloat's
-    // ldexp (x87 on Win32) rounds a denormal result twice under precision 24:
-    // a key the generator picked from its table was then missing from the
-    // row's (luaH_next's retail call raised "invalid key for `next'").
+    /**
+     * The builder's own number keys: integer arithmetic and raw bit patterns
+     * only. The builder runs once under the generators' x87 precision 53 and
+     * again inside the row under the game's precision 24, and GenFloat's
+     * ldexp (x87 on Win32) rounds a denormal result twice under precision 24:
+     * a key the generator picked from its table was then missing from the
+     * row's (luaH_next's retail call raised "invalid key for `next'").
+     */
     [[nodiscard]] u32 LuaBuilderNumberBits(
       Rng& rng,
       const u32 sizearray,
@@ -2436,6 +2526,22 @@ namespace difffuzz
         d.arrayNil[i] = values.Chance(20) ? 1u : 0u;
       }
     }
+    /**
+     * The table of in[0..4]. Most generators build it to choose a key, and the row builds it again: it is kept until
+     * another one is asked for. There is one place for it, so an older reference shows the newest table.
+     */
+    [[nodiscard]] const LuaTableDesc& LuaTableOf(
+      const u32* in
+    )
+    {
+      static LuaTableDesc table;
+      static u32 builtFrom[5];
+      if (table.keyTt.empty() || std::memcmp(builtFrom, in, sizeof(builtFrom)) != 0) {
+        BuildLuaTable(in, table);
+        std::memcpy(builtFrom, in, sizeof(builtFrom));
+      }
+      return table;
+    }
     void GenLuaTableBase(
       Rng& rng,
       u32* in
@@ -2501,8 +2607,10 @@ namespace difffuzz
       }
     }
 
-    // Retail's table as x86 bytes (run time is x86 only; the x64 build
-    // compiles it unused, hence the uintptr_t truncation).
+    /**
+     * Retail's table as x86 bytes (run time is x86 only; the x64 build
+     * compiles it unused, hence the uintptr_t truncation).
+     */
     struct RetailLuaTable
     {
       std::vector<std::uint8_t> table, nodes, array, strings;
@@ -2571,8 +2679,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       out[0] = t.Slot(retail::LuaHGetStr(t.table.data(), t.strings.data() + in[5] * 0x20u));
     }
@@ -2581,8 +2688,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       out[0] = t.Slot(retail::LuaHGetNum(t.table.data(), static_cast<int>(in[5])));
     }
@@ -2591,18 +2697,19 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       const u32 key[2] = {in[5], in[5] == kLuaString ? t.Addr(t.strings, in[6] * 0x20u) : in[6]};
       out[0] = t.Slot(retail::LuaHGet(t.table.data(), key));
     }
 
-    // luaH_mainposition 0x00926F70 (117 million calls): the node a key hashes
-    // to, by tag through the jump table at 0x00927038. Keys of every tag 0..8;
-    // a tag other than boolean, number or string hashes its value word as a
-    // pointer (0x00926FE7, 0x0092700E), so those carry small plain words, the
-    // same on retail's x86 and ours. out = the node index.
+    /**
+     * luaH_mainposition 0x00926F70 (117 million calls): the node a key hashes
+     * to, by tag through the jump table at 0x00927038. Keys of every tag 0..8;
+     * a tag other than boolean, number or string hashes its value word as a
+     * pointer (0x00926FE7, 0x0092700E), so those carry small plain words, the
+     * same on retail's x86 and ours. out = the node index.
+     */
     void GenLuaMainPosition(
       Rng& rng,
       u32* in
@@ -2623,22 +2730,23 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       const u32 key[2] = {in[5], in[5] == kLuaString ? t.Addr(t.strings, in[6] * 0x20u) : in[6]};
       out[0] = (retail::LuaHMainPosition(t.table.data(), key) - t.Addr(t.nodes, 0)) / 0x14u;
     }
 
-    // luaV_equalval 0x00929810 (283 million calls): two values of one tag,
-    // through the jump table at 0x009298E8: nil equal (0x0092982B), boolean
-    // value words (0x0092984F), number ucomiss (0x00929835), table (5) and
-    // userdata (8) equal on the same object (0x00929879, 0x00929863) and
-    // otherwise an __eq lookup through the state, every other tag the value
-    // words (0x009298D2). Tables and userdata get the same word on both sides
-    // only, so the state (null here) is never read. Value words stay 32-bit,
-    // so ours' x64 pointers carry no high bits.
-    // in = tag left right; out = equal (0 or 1).
+    /**
+     * luaV_equalval 0x00929810 (283 million calls): two values of one tag,
+     * through the jump table at 0x009298E8: nil equal (0x0092982B), boolean
+     * value words (0x0092984F), number ucomiss (0x00929835), table (5) and
+     * userdata (8) equal on the same object (0x00929879, 0x00929863) and
+     * otherwise an __eq lookup through the state, every other tag the value
+     * words (0x009298D2). Tables and userdata get the same word on both sides
+     * only, so the state (null here) is never read. Value words stay 32-bit,
+     * so ours' x64 pointers carry no high bits.
+     * in = tag left right; out = equal (0 or 1).
+     */
     void GenLuaEqualVal(
       Rng& rng,
       u32* in
@@ -2664,13 +2772,15 @@ namespace difffuzz
       out[0] = retail::LuaVEqualVal(nullptr, left, right);
     }
 
-    // luaV_lessthan 0x009296F0 (192 million calls): different tags compare
-    // as signed tags (0x00929706, this fork's order instead of an error),
-    // numbers as right > left by comiss (0x00929718, NaN false). Two strings
-    // go through the image's strcoll (0x00A8E7F4), whose locale state CRT
-    // init would set up, and other same-tag pairs to __lt through the state,
-    // so the rows pass different tags or two numbers only.
-    // in = tagLeft tagRight left right; out = less (0 or 1).
+    /**
+     * luaV_lessthan 0x009296F0 (192 million calls): different tags compare
+     * as signed tags (0x00929706, this fork's order instead of an error),
+     * numbers as right > left by comiss (0x00929718, NaN false). Two strings
+     * go through the image's strcoll (0x00A8E7F4), whose locale state CRT
+     * init would set up, and other same-tag pairs to __lt through the state,
+     * so the rows pass different tags or two numbers only.
+     * in = tagLeft tagRight left right; out = less (0 or 1).
+     */
     void GenLuaLessThan(
       Rng& rng,
       u32* in
@@ -2702,17 +2812,19 @@ namespace difffuzz
       out[0] = retail::LuaVLessThan(nullptr, left, right);
     }
 
-    // luaH_index 0x00927610 (89 million calls) and luaH_next 0x009276A0
-    // (78 million): the traversal behind next/pairs. luaH_index: nil -1, an
-    // integer key 1..sizearray (key - 1 below 2^24, 0x00927646) its array
-    // slot, any other key its node through luaH_get plus sizearray; a key
-    // not in the table raises through the state (0x0092766F), so the rows
-    // only pass keys the table holds (or nil) and the state stays null.
-    // luaH_next then skips nil values in the array (0x009276D0) and the nodes
-    // (0x00927700) and writes the next key and value over key[0] and key[1].
-    // in = seed sizearray lsizenode fill pool keyTt keyBits.
-    // out = index; or ret keyTt keyBits valTt valBits (a string key as its
-    // pool index).
+    /**
+     * luaH_index 0x00927610 (89 million calls) and luaH_next 0x009276A0
+     * (78 million): the traversal behind next/pairs. luaH_index: nil -1, an
+     * integer key 1..sizearray (key - 1 below 2^24, 0x00927646) its array
+     * slot, any other key its node through luaH_get plus sizearray; a key
+     * not in the table raises through the state (0x0092766F), so the rows
+     * only pass keys the table holds (or nil) and the state stays null.
+     * luaH_next then skips nil values in the array (0x009276D0) and the nodes
+     * (0x00927700) and writes the next key and value over key[0] and key[1].
+     * in = seed sizearray lsizenode fill pool keyTt keyBits.
+     * out = index; or ret keyTt keyBits valTt valBits (a string key as its
+     * pool index).
+     */
     void PickPresentKey(
       Rng& rng,
       const LuaTableDesc& d,
@@ -2750,8 +2862,7 @@ namespace difffuzz
     )
     {
       GenLuaTableBase(rng, in);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       PickPresentKey(rng, d, in + 5);
     }
     void LuaIndexRetail(
@@ -2759,8 +2870,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       const u32 key[2] = {in[5], in[5] == kLuaString ? t.Addr(t.strings, in[6] * 0x20u) : in[6]};
       out[0] = retail::LuaHIndex(nullptr, t.table.data(), key);
@@ -2770,8 +2880,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const RetailLuaTable t(d);
       u32 key[4] = {in[5], in[5] == kLuaString ? t.Addr(t.strings, in[6] * 0x20u) : in[6], 0u, 0u};
       out[0] = retail::LuaHNext(nullptr, t.table.data(), key);
@@ -2781,20 +2890,21 @@ namespace difffuzz
       out[4] = key[3];
     }
 
-    // luaH_set 0x00927560 (154 million calls) on a key the table holds: the
-    // luaH_get dispatch (0x00927566..0x009275B5), flags cleared to 0 for every
-    // call (0x009275BD), the slot returned. A missing key goes to newkey and
-    // a nil or NaN one raises, both through the state, so the rows pass held
-    // keys only (array slots 1..sizearray count as held) and a null state.
-    // in = seed sizearray lsizenode fill pool keyTt keyBits; out = slot flags.
+    /**
+     * luaH_set 0x00927560 (154 million calls) on a key the table holds: the
+     * luaH_get dispatch (0x00927566..0x009275B5), flags cleared to 0 for every
+     * call (0x009275BD), the slot returned. A missing key goes to newkey and
+     * a nil or NaN one raises, both through the state, so the rows pass held
+     * keys only (array slots 1..sizearray count as held) and a null state.
+     * in = seed sizearray lsizenode fill pool keyTt keyBits; out = slot flags.
+     */
     void GenLuaSet(
       Rng& rng,
       u32* in
     )
     {
       GenLuaTableBase(rng, in);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       for (int tries = 0; tries < 8 && (tries == 0 || in[5] == kLuaNil); ++tries) {
         PickPresentKey(rng, d, in + 5);
       }
@@ -2809,18 +2919,19 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       RetailLuaTable t(d);
       const u32 key[2] = {in[5], in[5] == kLuaString ? t.Addr(t.strings, in[6] * 0x20u) : in[6]};
       out[0] = t.Slot(retail::LuaHSet(nullptr, t.table.data(), key));
       out[1] = t.table[0x08];
     }
 
-    // luaH_setnum 0x00927AC0 (73 million calls): luaH_getnum, and newkey
-    // through the state on a miss (0x00927AFB); flags untouched. The rows pass
-    // integer keys the table holds: 1..sizearray, or a whole-number hash key.
-    // in = seed sizearray lsizenode fill pool key; out = slot flags.
+    /**
+     * luaH_setnum 0x00927AC0 (73 million calls): luaH_getnum, and newkey
+     * through the state on a miss (0x00927AFB); flags untouched. The rows pass
+     * integer keys the table holds: 1..sizearray, or a whole-number hash key.
+     * in = seed sizearray lsizenode fill pool key; out = slot flags.
+     */
     void GenLuaSetNumKey(Rng& rng, u32* in);
     void GenLuaSetNum(
       Rng& rng,
@@ -2830,15 +2941,16 @@ namespace difffuzz
       GenLuaTableBase(rng, in);
       GenLuaSetNumKey(rng, in);
     }
-    // An integer key the table of in[0..4] holds, into in[5] (in[1] raised to
-    // 1 when the table holds none).
+    /**
+     * An integer key the table of in[0..4] holds, into in[5] (in[1] raised to
+     * 1 when the table holds none).
+     */
     void GenLuaSetNumKey(
       Rng& rng,
       u32* in
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       std::vector<u32> held;
       for (u32 i = 0; i < d.keyTt.size(); ++i) {
         float n = 0.0f;
@@ -2864,8 +2976,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       RetailLuaTable t(d);
       out[0] = t.Slot(retail::LuaHSetNum(nullptr, t.table.data(), static_cast<int>(in[5])));
       out[1] = t.table[0x08];
@@ -2934,10 +3045,12 @@ namespace difffuzz
       in[7] = rng.Below(kLuaStackSlots - in[6] - 2u);
       in[8] = rng.Below(5);
     }
-    // An index any of the functions accepts without reading outside the
-    // stack: positive up to the stack's end, top-relative down to its start,
-    // the two pseudo-indices, upvalues (some past the count), registry
-    // integer slots.
+    /**
+     * An index any of the functions accepts without reading outside the
+     * stack: positive up to the stack's end, top-relative down to its start,
+     * the two pseudo-indices, upvalues (some past the count), registry
+     * integer slots.
+     */
     [[nodiscard]] u32 GenLuaStackIndex(
       Rng& rng,
       const u32* in,
@@ -3004,7 +3117,7 @@ namespace difffuzz
 
     struct RetailLuaStack
     {
-      LuaTableDesc tableDesc;
+      const LuaTableDesc& tableDesc;
       RetailLuaTable registry;
       std::vector<std::uint8_t> state, global, frame, stack, closure;
 
@@ -3015,18 +3128,10 @@ namespace difffuzz
       {
         return static_cast<u32>(reinterpret_cast<std::uintptr_t>(v.data()) + at);
       }
-      [[nodiscard]] static LuaTableDesc Table(
-        const u32* in
-      )
-      {
-        LuaTableDesc d;
-        BuildLuaTable(in, d);
-        return d;
-      }
       explicit RetailLuaStack(
         const u32* in
       )
-        : tableDesc(Table(in))
+        : tableDesc(LuaTableOf(in))
         , registry(tableDesc)
         , state(0x48, 0)
         , global(0x160, 0)
@@ -3101,8 +3206,10 @@ namespace difffuzz
         std::memcpy(&top, state.data() + 0x08, 4);
         return Classify(top);
       }
-      // Stack slot `index` set to a key of the registry table (a string key's
-      // bits are its pool index).
+      /**
+       * Stack slot `index` set to a key of the registry table (a string key's
+       * bits are its pool index).
+       */
       void SetSlot(
         const u32 index,
         const u32 tt,
@@ -3113,7 +3220,9 @@ namespace difffuzz
         std::memcpy(stack.data() + index * 8, &tt, 4);
         std::memcpy(stack.data() + index * 8 + 4, &word, 4);
       }
-      // Every value word of the registry table, nodes then array.
+      /**
+       * Every value word of the registry table, nodes then array.
+       */
       [[nodiscard]] std::vector<u32> TableValues() const
       {
         std::vector<u32> v((tableDesc.keyTt.size() + tableDesc.sizearray) * 2u);
@@ -3125,8 +3234,10 @@ namespace difffuzz
         }
         return v;
       }
-      // The pushed or written slot's tt and value word, a string as its pool
-      // index and the registry table as a constant.
+      /**
+       * The pushed or written slot's tt and value word, a string as its pool
+       * index and the registry table as a constant.
+       */
       void Value(
         const u32 index,
         u32* out
@@ -3203,12 +3314,14 @@ namespace difffuzz
       }
     }
 
-    // luaT_gettm 0x00928420 (211 million calls): luaH_getstr on the
-    // metatable; a nil value sets bit `event` in flags with an 8-bit shl
-    // (0x0092843E: events 8..31 set nothing) and returns null, else the slot.
-    // Events stay in 0..31, where ours' int shift is defined; flags start
-    // from any byte, so the OR shows.
-    // in = seed sizearray lsizenode fill pool event key flags; out = slot flags.
+    /**
+     * luaT_gettm 0x00928420 (211 million calls): luaH_getstr on the
+     * metatable; a nil value sets bit `event` in flags with an 8-bit shl
+     * (0x0092843E: events 8..31 set nothing) and returns null, else the slot.
+     * Events stay in 0..31, where ours' int shift is defined; flags start
+     * from any byte, so the OR shows.
+     * in = seed sizearray lsizenode fill pool event key flags; out = slot flags.
+     */
     void GenLuaGetTm(
       Rng& rng,
       u32* in
@@ -3224,8 +3337,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       RetailLuaTable t(d);
       t.table[0x08] = static_cast<std::uint8_t>(in[7]);
       const u32 slot = retail::LuaTGetTm(t.table.data(), static_cast<int>(in[5]), t.strings.data() + in[6] * 0x20u);
@@ -3233,16 +3345,18 @@ namespace difffuzz
       out[1] = t.table[0x08];
     }
 
-    // lua_tonumber 0x0090C9F0 (119 million calls): 0 past top or on a null
-    // slot (0x0090CA0B), a number's float, else luaV_tonumber (0x00929150),
-    // which parses strings with the image's own CRT; the stack holds no
-    // strings, so it returns 0 here. Returned in st0 (0x0090CA39).
-    // lua_rawgeti 0x0090D0A0 (97M): luaH_getnum on the table at idx, pushed;
-    // idx is always the registry, the one table. lua_pushnumber 0x0090CD40
-    // (80M): the float pushed (movss, 0x0090CD4E). lua_next 0x0090D6D0 (78M):
-    // luaH_next with the key at top - 1, then push (more) or pop (done); the
-    // key slot holds a key the registry holds, or nil.
-    // in = the stack words, then idx | key | number bits | keyTt keyBits.
+    /**
+     * lua_tonumber 0x0090C9F0 (119 million calls): 0 past top or on a null
+     * slot (0x0090CA0B), a number's float, else luaV_tonumber (0x00929150),
+     * which parses strings with the image's own CRT; the stack holds no
+     * strings, so it returns 0 here. Returned in st0 (0x0090CA39).
+     * lua_rawgeti 0x0090D0A0 (97M): luaH_getnum on the table at idx, pushed;
+     * idx is always the registry, the one table. lua_pushnumber 0x0090CD40
+     * (80M): the float pushed (movss, 0x0090CD4E). lua_next 0x0090D6D0 (78M):
+     * luaH_next with the key at top - 1, then push (more) or pop (done); the
+     * key slot holds a key the registry holds, or nil.
+     * in = the stack words, then idx | key | number bits | keyTt keyBits.
+     */
     void GenLuaToNumber(
       Rng& rng,
       u32* in
@@ -3279,8 +3393,7 @@ namespace difffuzz
       GenLuaStackBase(rng, in);
       in[7] = in[7] > 0u ? in[7] : 1u; // the key slot sits at top - 1
       in[9] = static_cast<u32>(-10000);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       PickPresentKey(rng, d, in + 10);
     }
     void LuaToNumberRetail(
@@ -3311,25 +3424,26 @@ namespace difffuzz
       out[0] = s.TopSlot();
       s.Value(in[6] + in[7], out + 1);
     }
-    // luaV_gettable 0x009293E0 (228 million calls) and luaV_index 0x00929BF0
-    // (286M) on the registry table as t: luaH_get, and on a nil result
-    // luaV_index, which reads t's metatable unchecked (0x00929BF9), returns
-    // nil when its flags bit 0 is set (0x00929BFC) and otherwise looks up
-    // G->tmname[0] with luaT_gettm (0x00929C10). A found handler is
-    // called or chained through the state, so t is its own metatable and
-    // tmname[0] is a name t lacks or holds with a nil value: every fallback
-    // ends in nil, by the cached bit or by a miss that sets it. Any key
-    // (nil and NaN resolve to nil through luaH_getany).
-    // in = the stack words, then keyTt keyBits flags loop tmname0; out = slot
-    // flags.
+    /**
+     * luaV_gettable 0x009293E0 (228 million calls) and luaV_index 0x00929BF0
+     * (286M) on the registry table as t: luaH_get, and on a nil result
+     * luaV_index, which reads t's metatable unchecked (0x00929BF9), returns
+     * nil when its flags bit 0 is set (0x00929BFC) and otherwise looks up
+     * G->tmname[0] with luaT_gettm (0x00929C10). A found handler is
+     * called or chained through the state, so t is its own metatable and
+     * tmname[0] is a name t lacks or holds with a nil value: every fallback
+     * ends in nil, by the cached bit or by a miss that sets it. Any key
+     * (nil and NaN resolve to nil through luaH_getany).
+     * in = the stack words, then keyTt keyBits flags loop tmname0; out = slot
+     * flags.
+     */
     void GenLuaGetTable(
       Rng& rng,
       u32* in
     )
     {
       GenLuaStackBase(rng, in);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       const u32 mode = rng.Below(100);
       if (mode < 60) {
         PickPresentKey(rng, d, in + 9);
@@ -3373,23 +3487,24 @@ namespace difffuzz
       out[0] = s.registry.Slot(slot);
       out[1] = s.registry.table[0x08];
     }
-    // luaV_settable 0x00929450 jumps to FAF's replacement body at 0x0128C4F4:
-    // luaH_set (which clears flags), store when the slot is non-nil, else the
-    // metatable read unchecked, store when its flags bit 1 is set, else
-    // luaT_gettm on G->tmname[1] (+0x60, 0x0128C538) and store on a miss. A
-    // found handler is called or chained through the state, so as for the
-    // reads t is its own metatable, tmname[1] a name it lacks or holds with
-    // a nil value, and the key one t holds (luaH_set never allocates).
-    // in = the stack words, then keyTt keyBits valTt valBits tmname1; out =
-    // flags, the slot that changed (none 0xFFFFFFFF), FNV-1a of every value.
+    /**
+     * luaV_settable 0x00929450 jumps to FAF's replacement body at 0x0128C4F4:
+     * luaH_set (which clears flags), store when the slot is non-nil, else the
+     * metatable read unchecked, store when its flags bit 1 is set, else
+     * luaT_gettm on G->tmname[1] (+0x60, 0x0128C538) and store on a miss. A
+     * found handler is called or chained through the state, so as for the
+     * reads t is its own metatable, tmname[1] a name it lacks or holds with
+     * a nil value, and the key one t holds (luaH_set never allocates).
+     * in = the stack words, then keyTt keyBits valTt valBits tmname1; out =
+     * flags, the slot that changed (none 0xFFFFFFFF), FNV-1a of every value.
+     */
     void GenLuaSetTable(
       Rng& rng,
       u32* in
     )
     {
       GenLuaStackBase(rng, in);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       for (int tries = 0; tries < 8 && (tries == 0 || in[9] == kLuaNil); ++tries) {
         PickPresentKey(rng, d, in + 9);
       }
@@ -3397,7 +3512,7 @@ namespace difffuzz
         in[1] = in[1] > 0u ? in[1] : 1u; // array slot 1 is always held
         in[9] = kLuaNumber;
         in[10] = Bits(1.0f);
-        BuildLuaTable(in, d);
+        (void)LuaTableOf(in); // d is this table now
       }
       in[11] = rng.Below(4);
       in[12] = in[11] == kLuaNumber ? Bits(static_cast<float>(static_cast<int>(rng.Below(200)) - 100) * 0.25f)
@@ -3414,8 +3529,10 @@ namespace difffuzz
       }
       in[13] = names[rng.Below(static_cast<u32>(names.size()))];
     }
-    // Every value word of a table in node then array order: the changed
-    // slot's code and an FNV-1a fold.
+    /**
+     * Every value word of a table in node then array order: the changed
+     * slot's code and an FNV-1a fold.
+     */
     void LuaTableValueDiff(
       const std::vector<u32>& before,
       const std::vector<u32>& after,
@@ -3468,17 +3585,19 @@ namespace difffuzz
       LuaTableValueDiff(before, values(), nodes, out + 1);
     }
 
-    // lua_toboolean 0x0090CA40 (49 million calls): 0 past top, on a null
-    // slot, nil or false (0x0090CA6F..0x0090CA7C), else 1. lua_isnumber
-    // 0x0090C7A0 (28M): a number, or luaV_tonumber (no strings here, so 0).
-    // lua_pushnil 0x0090CD00 (27M) writes only the tag (0x0090CD08);
-    // lua_pushboolean 0x0090CF80 (15M) pushes b != 0. lua_rawget 0x0090D050
-    // (42M) replaces the key at top - 1 with luaH_get on the registry (any
-    // key). lua_rawseti 0x0090D2F0 (46M) stores top - 1 at luaH_setnum and
-    // pops one; lua_rawset 0x0090D2A0 (8M) stores top - 1 at luaH_set with
-    // the key at top - 2 and pops two: held keys only (a missing one
-    // allocates through the state).
-    // in = the stack words, then idx | b | key words.
+    /**
+     * lua_toboolean 0x0090CA40 (49 million calls): 0 past top, on a null
+     * slot, nil or false (0x0090CA6F..0x0090CA7C), else 1. lua_isnumber
+     * 0x0090C7A0 (28M): a number, or luaV_tonumber (no strings here, so 0).
+     * lua_pushnil 0x0090CD00 (27M) writes only the tag (0x0090CD08);
+     * lua_pushboolean 0x0090CF80 (15M) pushes b != 0. lua_rawget 0x0090D050
+     * (42M) replaces the key at top - 1 with luaH_get on the registry (any
+     * key). lua_rawseti 0x0090D2F0 (46M) stores top - 1 at luaH_setnum and
+     * pops one; lua_rawset 0x0090D2A0 (8M) stores top - 1 at luaH_set with
+     * the key at top - 2 and pops two: held keys only (a missing one
+     * allocates through the state).
+     * in = the stack words, then idx | b | key words.
+     */
     void GenLuaPushBoolean(
       Rng& rng,
       u32* in
@@ -3495,8 +3614,7 @@ namespace difffuzz
       GenLuaStackBase(rng, in);
       in[7] = in[7] > 0u ? in[7] : 1u;
       in[9] = static_cast<u32>(-10000);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       if (rng.Chance(70)) {
         PickPresentKey(rng, d, in + 10);
       } else {
@@ -3525,8 +3643,7 @@ namespace difffuzz
       GenLuaStackBase(rng, in);
       in[7] = in[7] > 1u ? in[7] : 2u;
       in[9] = static_cast<u32>(-10000);
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       for (int tries = 0; tries < 8 && (tries == 0 || in[10] == kLuaNil); ++tries) {
         PickPresentKey(rng, d, in + 10);
       }
@@ -3621,7 +3738,9 @@ namespace difffuzz
       s.Value(in[6] + in[7], out + 4);
     }
 #if defined(DIFFFUZZ_ENGINE_LINKED)
-    /// Lua values hold 32-bit pointers on x64, so what they point at comes from the Lua range there.
+    /**
+     * Lua values hold 32-bit pointers on x64, so what they point at comes from the Lua range there.
+     */
     template <class T>
     struct LuaFixtureAllocator
     {
@@ -3671,7 +3790,8 @@ namespace difffuzz
       LuaFixtureStore tableStore;
       LuaFixtureVector<Node> nodes;
       LuaFixtureVector<LuaPlus::TObject> array;
-      std::vector<LuaFixtureStore> strings;
+      static constexpr std::size_t kStringBlocks = sizeof(TString) / sizeof(std::uint64_t) + 1u;
+      LuaFixtureStore strings; // kStringBlocks for each
       Table* table = nullptr;
 
       explicit OursLuaTable(
@@ -3680,9 +3800,9 @@ namespace difffuzz
         : tableStore(sizeof(Table) / sizeof(std::uint64_t) + 1u)
         , nodes(d.keyTt.size())
         , array(d.sizearray + 1u)
+        , strings(d.poolHash.size() * kStringBlocks)
       {
         for (std::size_t i = 0; i < d.poolHash.size(); ++i) {
-          strings.emplace_back(sizeof(TString) / sizeof(std::uint64_t) + 1u);
           String(i)->tt = static_cast<lu_byte>(kLuaString);
           String(i)->hash = d.poolHash[i];
         }
@@ -3716,7 +3836,7 @@ namespace difffuzz
         const std::size_t i
       )
       {
-        return reinterpret_cast<TString*>(strings[i].data());
+        return reinterpret_cast<TString*>(strings.data() + i * kStringBlocks);
       }
       [[nodiscard]] u32 Slot(
         const LuaPlus::TObject* const result
@@ -3739,8 +3859,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       out[0] = t.Slot(luaH_getstr(t.table, t.String(in[5])));
     }
@@ -3749,8 +3868,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       out[0] = t.Slot(luaH_getnum(t.table, static_cast<int>(in[5])));
     }
@@ -3759,8 +3877,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       LuaPlus::TObject key;
       key.tt = static_cast<int>(in[5]);
@@ -3778,8 +3895,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       LuaPlus::TObject key;
       key.tt = static_cast<int>(in[5]);
@@ -3836,8 +3952,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       LuaPlus::TObject key;
       SetLuaKey(t, in[5], in[6], key);
@@ -3848,8 +3963,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       LuaPlus::TObject key[2];
       SetLuaKey(t, in[5], in[6], key[0]);
@@ -3874,8 +3988,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       LuaPlus::TObject key;
       SetLuaKey(t, in[5], in[6], key);
@@ -3887,8 +4000,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       out[0] = t.Slot(luaH_setnum(nullptr, t.table, static_cast<int>(in[5])));
       out[1] = static_cast<std::uint8_t>(t.table->flags);
@@ -3896,7 +4008,7 @@ namespace difffuzz
 
     struct OursLuaStack
     {
-      LuaTableDesc tableDesc;
+      const LuaTableDesc& tableDesc;
       OursLuaTable registry;
       LuaFixtureStore stateStore, globalStore, frameStore, closureStore;
       std::vector<LuaPlus::TObject> stack;
@@ -3904,14 +4016,6 @@ namespace difffuzz
       global_State* global = nullptr;
       CClosure* closure = nullptr;
 
-      [[nodiscard]] static LuaTableDesc Table(
-        const u32* in
-      )
-      {
-        LuaTableDesc d;
-        BuildLuaTable(in, d);
-        return d;
-      }
       [[nodiscard]] static std::size_t Blocks(
         const std::size_t bytes
       )
@@ -3930,7 +4034,7 @@ namespace difffuzz
       explicit OursLuaStack(
         const u32* in
       )
-        : tableDesc(Table(in))
+        : tableDesc(LuaTableOf(in))
         , registry(tableDesc)
         , stateStore(Blocks(sizeof(lua_State)))
         , globalStore(Blocks(sizeof(global_State)))
@@ -4024,7 +4128,7 @@ namespace difffuzz
         out[0] = static_cast<u32>(o.tt);
         out[1] = LuaPlus::ValuePointerBits(o.value);
         if (o.tt == static_cast<int>(kLuaString)) {
-          for (std::size_t i = 0; i < registry.strings.size(); ++i) {
+          for (std::size_t i = 0; i < tableDesc.poolHash.size(); ++i) {
             if (o.value.p == registry.String(i)) {
               out[1] = static_cast<u32>(i);
             }
@@ -4039,8 +4143,7 @@ namespace difffuzz
       u32* out
     )
     {
-      LuaTableDesc d;
-      BuildLuaTable(in, d);
+      const LuaTableDesc& d = LuaTableOf(in);
       OursLuaTable t(d);
       t.table->flags = static_cast<std::int8_t>(in[7]);
       const LuaPlus::TObject* const slot = luaT_gettm(t.table, static_cast<int>(in[5]), t.String(in[6]));
@@ -4326,8 +4429,10 @@ namespace difffuzz
       }
     }
 
-    // InitGridTraversalLine 0x0040D860: in = step, xEnd, xStart, zStart, zEnd;
-    // out = the 11 words of the line.
+    /**
+     * InitGridTraversalLine 0x0040D860: in = step, xEnd, xStart, zStart, zEnd;
+     * out = the 11 words of the line.
+     */
     void GenLineInit(
       Rng& rng,
       u32* in
@@ -4351,9 +4456,11 @@ namespace difffuzz
       std::memcpy(out, line, sizeof(line));
     }
 
-    // AdvanceGridTraversalEdge 0x00475FD0: in = a line; out = the line after
-    // one step. GetGridTraversalCell 0x00476050: out = x, z.
-    // IsGridTraversalBeyondEnd 0x00476070: out = 0 or 1.
+    /**
+     * AdvanceGridTraversalEdge 0x00475FD0: in = a line; out = the line after
+     * one step. GetGridTraversalCell 0x00476050: out = x, z.
+     * IsGridTraversalBeyondEnd 0x00476070: out = 0 or 1.
+     */
     void GenLine(
       Rng& rng,
       u32* in
@@ -4539,7 +4646,9 @@ namespace difffuzz
       }
       return static_cast<int>(rng.U32());
     }
-    /// in[0..1] = width, height (1..80; often 32k +- 1 rows, the word seams).
+    /**
+     * in[0..1] = width, height (1..80; often 32k +- 1 rows, the word seams).
+     */
     void GenGrid(
       Rng& rng,
       u32* in
@@ -4622,8 +4731,10 @@ namespace difffuzz
       out[2] = static_cast<u32>(hash.h >> 32);
     }
 
-    // BitArray2D::FillRect 0x008D8370 (constructor 0x008D82F0): out = word
-    // count and a hash of the words after the fills.
+    /**
+     * BitArray2D::FillRect 0x008D8370 (constructor 0x008D82F0): out = word
+     * count and a hash of the words after the fills.
+     */
     void FillRectRetail(
       const u32* in,
       u32* out
@@ -4648,7 +4759,9 @@ namespace difffuzz
       HashGrid(grid.ptr, grid.size, out);
     }
 
-    // BitArray2D::GetRectOr 0x008D8460: in += x0, z0, w, h, disallowNegative.
+    /**
+     * BitArray2D::GetRectOr 0x008D8460: in += x0, z0, w, h, disallowNegative.
+     */
     void GenGetRectOr(
       Rng& rng,
       u32* in
@@ -4695,8 +4808,10 @@ namespace difffuzz
         : 0u;
     }
 
-    // BitArray2D::GetRectNeg 0x00720580: in += a rect x0, z0, x1, z1 (x1/z1
-    // exclusive), as the build-site check passes a footprint.
+    /**
+     * BitArray2D::GetRectNeg 0x00720580: in += a rect x0, z0, x1, z1 (x1/z1
+     * exclusive), as the build-site check passes a footprint.
+     */
     void GenGetRectNeg(
       Rng& rng,
       u32* in
@@ -4737,8 +4852,10 @@ namespace difffuzz
       out[0] = grid.GetRectNeg(rect) ? 1u : 0u;
     }
 
-    // New rows go at the end: a row's random stream comes from its index in
-    // AllTargets (math rows first).
+    /**
+     * New rows go at the end: a row's random stream comes from its index in
+     * AllTargets (math rows first).
+     */
     const Target kSimTargets[] = {
       {"CHeightField::UpdateBounds",
        0x00476BB0,

@@ -59,15 +59,21 @@ namespace scfa::editor
   public:
     EdShell(EdLog& log, EdPlay& play, EdDocument& document);
 
-    /** Builds this frame's UI. */
+    /**
+     * Builds this frame's UI.
+     */
     void Draw();
-    /** The map browser (on this computer, and the FAF vault). */
+    /**
+     * The map browser (on this computer, and the FAF vault).
+     */
     [[nodiscard]] EdMapBrowser& Browser() noexcept
     {
       return mBrowser;
     }
 
-    // What the window's menu bar shows and changes.
+    /**
+     * What the window's menu bar shows and changes.
+     */
     bool& ShowTools() noexcept
     {
       return mShowTools;
@@ -96,24 +102,33 @@ namespace scfa::editor
     {
       return mShowScript;
     }
-    /** While a play runs: the editor's view in front of it (true) or the game's (F6, the toolbar's switch). */
+    /**
+     * While a play runs: the editor's view in front of it (true) or the game's (F6, the toolbar's switch).
+     */
     bool& EditorViewInPlay() noexcept
     {
       return mEditorViewInPlay;
     }
-    /** The panels' scale (1 at the screen's DPI): the toolbar's - / % / + at its right; kept in layout.ini. */
+    /**
+     * The panels' scale (1 at the screen's DPI): the toolbar's - / % / + at its right; kept in layout.ini.
+     */
     float& UiScale() noexcept
     {
       return mUiScale;
     }
-    /** The toolbar's - and + as keys (Ctrl+- / Ctrl+=): the next smaller or larger step; 0 puts it back to 100 %. */
+    /**
+     * The toolbar's - and + as keys (Ctrl+- / Ctrl+=): the next smaller or larger step; 0 puts it back to 100 %.
+     */
     void StepUiScale(int direction);
-    /** The Adaptive Map window (View > Adaptive Map). */
+    /**
+     * The Adaptive Map window (View > Adaptive Map).
+     */
     bool& ShowAdaptiveWindow() noexcept
     {
       return mShowAdaptiveWindow;
     }
-    /** Test runs (`/adaptivepreview <key>=<choice index>,...[;<players>]`): the window's preview on with those picks.
+    /**
+     * Test runs (`/adaptivepreview <key>=<choice index>,...[;<players>]`): the window's preview on with those picks.
      */
     void TestAdaptivePreview(
       const std::string& spec
@@ -133,7 +148,9 @@ namespace scfa::editor
         at = comma + 1;
       }
     }
-    /** Shows it with an option picked (test runs: `/adaptivewindow <key>`). */
+    /**
+     * Shows it with an option picked (test runs: `/adaptivewindow <key>`).
+     */
     void OpenAdaptiveWindow(
       const std::string& key
     )
@@ -148,12 +165,16 @@ namespace scfa::editor
     {
       return mShowLighting;
     }
-    /** The Generate workspace's terrain graph and its three panels. */
+    /**
+     * The Generate workspace's terrain graph and its three panels.
+     */
     [[nodiscard]] EdGenerate& Generate() noexcept
     {
       return mGenerate;
     }
-    /** Shows the terrain graph's panels (Terrain > Generate). */
+    /**
+     * Shows the terrain graph's panels (Terrain > Generate).
+     */
     void ShowGenerate() noexcept
     {
       mShowGenNodes = mShowGenGraph = mShowGenInspector = true;
@@ -162,12 +183,16 @@ namespace scfa::editor
     {
       return mShowGenGraph || mShowGenNodes || mShowGenInspector;
     }
-    /** The Layout workspace's drawing and its two panels. */
+    /**
+     * The Layout workspace's drawing and its two panels.
+     */
     [[nodiscard]] EdLayoutPanel& LayoutPanel() noexcept
     {
       return mLayoutPanel;
     }
-    /** Shows the layout's panels (Terrain > Layout canvas). */
+    /**
+     * Shows the layout's panels (Terrain > Layout canvas).
+     */
     void ShowLayout() noexcept
     {
       mShowLayoutLayers = mShowLayoutCanvas = mShowLayoutStarts = true;
@@ -184,7 +209,9 @@ namespace scfa::editor
     {
       return mUnitWizard;
     }
-    /** Terrain > Paths: the Paths panel up, editing on the map on. */
+    /**
+     * Terrain > Paths: the Paths panel up, editing on the map on.
+     */
     void ShowPaths() noexcept
     {
       mShowPaths = true;
@@ -193,8 +220,10 @@ namespace scfa::editor
     {
       mShowDetail = true;
     }
-    /** The Detail pass panel's ask (1 plan, 2 run, 3 measure; 0 none) and its run settings; the app answers with
-     * SetDetailText. `environment` empty: the panel wants the map's guess. */
+    /**
+     * The Detail pass panel's ask (1 plan, 2 run, 3 measure; 0 none) and its run settings; the app answers with
+     * SetDetailText. `environment` empty: the panel wants the map's guess.
+     */
     int TakeDetailAsk(
       DetailRun& run
     ) noexcept
@@ -209,7 +238,9 @@ namespace scfa::editor
     {
       mDetailText = std::move(text);
     }
-    /** The map's guessed environment, once a map is open (the panel's default). */
+    /**
+     * The map's guessed environment, once a map is open (the panel's default).
+     */
     void SetDetailEnvironment(
       const std::string& environment
     )
@@ -247,7 +278,9 @@ namespace scfa::editor
     {
       mShowAssets = true;
     }
-    /** Shows the Mission workspace's Stages and Strings. */
+    /**
+     * Shows the Mission workspace's Stages and Strings.
+     */
     void ShowMission() noexcept
     {
       mShowMissionStages = mShowMissionStrings = mShowMissionRun = mShowMissionBases = mShowMissionPlatoons = true;
@@ -256,7 +289,9 @@ namespace scfa::editor
     {
       return mShowLayoutLayers || mShowLayoutCanvas || mShowLayoutStarts;
     }
-    /** The material editor (View > Material Editor): node graphs that make terrain textures. */
+    /**
+     * The material editor (View > Material Editor): node graphs that make terrain textures.
+     */
     bool& ShowMaterialEditor() noexcept
     {
       return mShowMaterialEditor;
@@ -265,12 +300,16 @@ namespace scfa::editor
     {
       return mMaterialEditor;
     }
-    /** The particle editor (View > Particle Editor): the game's emitter blueprints, previewed live on the map. */
+    /**
+     * The particle editor (View > Particle Editor): the game's emitter blueprints, previewed live on the map.
+     */
     bool& ShowParticleEditor() noexcept
     {
       return mShowParticleEditor;
     }
-    /** The Particle Browser (View > Particle Browser). */
+    /**
+     * The Particle Browser (View > Particle Browser).
+     */
     bool& ShowParticleBrowser() noexcept
     {
       return mShowParticleBrowser;
@@ -279,17 +318,23 @@ namespace scfa::editor
     {
       return mParticleEditor;
     }
-    /** The Armies panel; the Markers tool's "Open the Armies panel" also brings it to the front. */
+    /**
+     * The Armies panel; the Markers tool's "Open the Armies panel" also brings it to the front.
+     */
     bool& ShowArmies() noexcept
     {
       return mShowArmies;
     }
-    /** The Properties panel: the selected marker, unit, prop or decal, by kind (ui/EdPropertiesPanel.cpp). */
+    /**
+     * The Properties panel: the selected marker, unit, prop or decal, by kind (ui/EdPropertiesPanel.cpp).
+     */
     bool& ShowProperties() noexcept
     {
       return mShowProperties;
     }
-    /** The Lighting panel's Import / Export buttons, taken by the app (it asks for the file). */
+    /**
+     * The Lighting panel's Import / Export buttons, taken by the app (it asks for the file).
+     */
     [[nodiscard]] bool TakeLightingImport() noexcept
     {
       return std::exchange(mLightingImport, false);
@@ -298,12 +343,16 @@ namespace scfa::editor
     {
       return std::exchange(mLightingExport, false);
     }
-    /** The Lighting panel's sky Import / Export (FAFME's `.scmskybox`), taken by the app. */
+    /**
+     * The Lighting panel's sky Import / Export (FAFME's `.scmskybox`), taken by the app.
+     */
     [[nodiscard]] bool TakeSkyboxImport() noexcept
     {
       return std::exchange(mSkyboxImport, false);
     }
-    /** The Looks section's asks, taken by the app: try one, apply or revert the one tried, save or delete one. */
+    /**
+     * The Looks section's asks, taken by the app: try one, apply or revert the one tried, save or delete one.
+     */
     struct LookRequest
     {
       enum class What
@@ -334,7 +383,9 @@ namespace scfa::editor
     {
       mLookRequest = std::move(request);
     }
-    /** What the app says of the looks: the one tried (empty: none), its words, the user's own looks. */
+    /**
+     * What the app says of the looks: the one tried (empty: none), its words, the user's own looks.
+     */
     void SetLookState(
       std::string tried,
       std::string status
@@ -349,7 +400,9 @@ namespace scfa::editor
     {
       mMyLooks = std::move(names);
     }
-    /** A look's colours once it has been read (sky horizon and zenith, sun, water), for its row. */
+    /**
+     * A look's colours once it has been read (sky horizon and zenith, sun, water), for its row.
+     */
     struct LookSwatch
     {
       float colours[4][3]{};
@@ -361,7 +414,9 @@ namespace scfa::editor
     {
       mLookSwatches[id] = swatch;
     }
-    /** A look's picture (this map painted under its light, FAF Studio's look thumbnails); 0 = it can't be drawn. */
+    /**
+     * A look's picture (this map painted under its light, FAF Studio's look thumbnails); 0 = it can't be drawn.
+     */
     void SetLookThumb(
       const std::string& id,
       const std::uint64_t image
@@ -369,7 +424,9 @@ namespace scfa::editor
     {
       mLookThumbs[id] = image;
     }
-    /** The next look whose row is on screen without its picture. */
+    /**
+     * The next look whose row is on screen without its picture.
+     */
     [[nodiscard]] bool TakeLookThumbWanted(
       std::string& id
     )
@@ -381,14 +438,18 @@ namespace scfa::editor
       mLookThumbWanted.erase(mLookThumbWanted.begin());
       return true;
     }
-    /** Redraw pictures was pressed (the map changed under them). */
+    /**
+     * Redraw pictures was pressed (the map changed under them).
+     */
     [[nodiscard]] bool TakeLookThumbsRedraw() noexcept
     {
       const bool redraw = mLookThumbsRedraw;
       mLookThumbsRedraw = false;
       return redraw;
     }
-    /** Lets every look picture go (another map, or a redraw). */
+    /**
+     * Lets every look picture go (another map, or a redraw).
+     */
     void ClearLookThumbs();
     [[nodiscard]] bool LookTrying() const noexcept
     {
@@ -411,13 +472,17 @@ namespace scfa::editor
       mShowCheck = true;
       mTestRunStep = 1;
     }
-    /** Runs the check at the next frame (`/check` for test runs). */
+    /**
+     * Runs the check at the next frame (`/check` for test runs).
+     */
     void RequestCheck() noexcept
     {
       mShowCheck = true;
       mRunCheck = true;
     }
-    /** The Check's settings panel's values (test runs: `/checksettings`). */
+    /**
+     * The Check's settings panel's values (test runs: `/checksettings`).
+     */
     void SetCheckSettings(
       const TerrainCheckSettings& settings,
       const int unitClass,
@@ -432,7 +497,9 @@ namespace scfa::editor
       mCheckSymmetry = symmetry;
       mCheckPaths = paths;
     }
-    /** Test runs (`/unitspawn <group>`): the selected unit's Spawns choice set to that group, as a pick in its list. */
+    /**
+     * Test runs (`/unitspawn <group>`): the selected unit's Spawns choice set to that group, as a pick in its list.
+     */
     void TestUnitSpawn(
       const std::string& group
     )
@@ -451,7 +518,9 @@ namespace scfa::editor
     {
       return mPanelsWhilePlaying;
     }
-    /** View > Reset layout: the workspace shown now gets its first layout again. */
+    /**
+     * View > Reset layout: the workspace shown now gets its first layout again.
+     */
     void ResetLayout() noexcept
     {
       mResetLayout = true;
@@ -461,7 +530,9 @@ namespace scfa::editor
      * the first time). The panels shown in the one left are kept for it.
      */
     void SwitchWorkspace(int workspace);
-    /** After a named layout is read: the active workspace shows the panels the layout lists for it. */
+    /**
+     * After a named layout is read: the active workspace shows the panels the layout lists for it.
+     */
     void ApplyShownPanels();
     /**
      * The start screen (design §8 Files) over the panels: `page` 0 Home, 1 On this computer, 2 FAF vault. File > Open
@@ -476,7 +547,9 @@ namespace scfa::editor
     {
       return mShowHome;
     }
-    /** Settings > General: the start screen when the editor starts; its FAF vault rows. */
+    /**
+     * Settings > General: the start screen when the editor starts; its FAF vault rows.
+     */
     bool& HomeAtStart() noexcept
     {
       return mHomeAtStart;
@@ -497,22 +570,32 @@ namespace scfa::editor
     {
       return mShowProblems;
     }
-    /** The Problems panel shown and in front (the status bar's count). */
+    /**
+     * The Problems panel shown and in front (the status bar's count).
+     */
     void OpenProblems() noexcept;
-    /** Help (ui/EdHelpWindow.cpp): the Help window on a topic (ui/EdHelpTopics), F1's topic, the tour. */
+    /**
+     * Help (ui/EdHelpWindow.cpp): the Help window on a topic (ui/EdHelpTopics), F1's topic, the tour.
+     */
     void OpenHelp(const std::string& topic);
     [[nodiscard]] std::string HelpTopicUnderMouse() const;
     void StartTour();
-    /** The scene's selection, said in the status bar as a count ("3 markers"). */
+    /**
+     * The scene's selection, said in the status bar as a count ("3 markers").
+     */
     void SetStatusSelection(
       std::string text
     )
     {
       mStatusSelection = std::move(text);
     }
-    /** The ids of the panels shown now (PanelId), in the shell's order. */
+    /**
+     * The ids of the panels shown now (PanelId), in the shell's order.
+     */
     [[nodiscard]] std::vector<std::string> ShownPanelIds() const;
-    /** A Check fix asked for: the marker and where it goes (taken once each). */
+    /**
+     * A Check fix asked for: the marker and where it goes (taken once each).
+     */
     [[nodiscard]] bool TakeCheckFix(
       std::string& marker,
       float& x,
@@ -528,12 +611,16 @@ namespace scfa::editor
       mCheckFixes.erase(mCheckFixes.begin());
       return true;
     }
-    /** File > Save as new map folder: the dialog asks for the folder's name. */
+    /**
+     * File > Save as new map folder: the dialog asks for the folder's name.
+     */
     void OpenSaveAs() noexcept
     {
       mOpenSaveAs = true;
     }
-    /** Map > Resize: the dialog asks for the new size, the way (canvas or scale) and the new folder. */
+    /**
+     * Map > Resize: the dialog asks for the new size, the way (canvas or scale) and the new folder.
+     */
     void OpenResize() noexcept
     {
       mOpenResize = true;
@@ -541,13 +628,19 @@ namespace scfa::editor
     struct ResizeRequest
     {
       ResizeOptions options;
-      /** The new map's folder in the vault's maps (the new size is a copy; the map open now stays as it is). */
+      /**
+       * The new map's folder in the vault's maps (the new size is a copy; the map open now stays as it is).
+       */
       std::string folder;
-      /** kNewMapSizes' indexes of the new width and depth. */
+      /**
+       * kNewMapSizes' indexes of the new width and depth.
+       */
       int widthIndex = 2;
       int depthIndex = 2;
     };
-    /** The dialog's Resize, once. */
+    /**
+     * The dialog's Resize, once.
+     */
     [[nodiscard]] bool TakeResize(
       ResizeRequest& out
     ) noexcept
@@ -559,12 +652,16 @@ namespace scfa::editor
       out = mResizeRequest;
       return true;
     }
-    /** File > New map: the dialog asks for the map's name, size, players, height and sea. */
+    /**
+     * File > New map: the dialog asks for the map's name, size, players, height and sea.
+     */
     void OpenNewMap() noexcept
     {
       mOpenNewMap = true;
     }
-    /** File > Package for the FAF vault: the checks, the file list, then the zip. */
+    /**
+     * File > Package for the FAF vault: the checks, the file list, then the zip.
+     */
     void OpenPackage() noexcept
     {
       mOpenPackage = true;
@@ -579,7 +676,9 @@ namespace scfa::editor
       return mTools;
     }
 
-    /** A toolbar button the app carries out (it owns saving and the scene's undo); taken once per frame. */
+    /**
+     * A toolbar button the app carries out (it owns saving and the scene's undo); taken once per frame.
+     */
     enum class Command
     {
       None,
@@ -592,13 +691,17 @@ namespace scfa::editor
       return std::exchange(mCommand, Command::None);
     }
 
-    /** File > Exit was chosen. */
+    /**
+     * File > Exit was chosen.
+     */
     [[nodiscard]] bool ExitRequested() const noexcept
     {
       return mExit;
     }
 
-    /** Where the game's picture goes: the dock layout's middle (x, y, width, height in the panels' pixels). */
+    /**
+     * Where the game's picture goes: the dock layout's middle (x, y, width, height in the panels' pixels).
+     */
     [[nodiscard]] ImVec4 GameViewRect() const noexcept
     {
       return mGameView;
@@ -621,7 +724,9 @@ namespace scfa::editor
     {
       return mFieldsPanel;
     }
-    /** The Images panel's asks: export or import one picture ("heights", "preview", "mask<n>", "water<n>", "all"). */
+    /**
+     * The Images panel's asks: export or import one picture ("heights", "preview", "mask<n>", "water<n>", "all").
+     */
     struct ImageAsk
     {
       std::string what;
@@ -638,7 +743,9 @@ namespace scfa::editor
       mImageAsks.erase(mImageAsks.begin());
       return true;
     }
-    /** The Images panel's previews (an ImTextureID each, 0 = none): the rows on screen ask, the app makes them. */
+    /**
+     * The Images panel's previews (an ImTextureID each, 0 = none): the rows on screen ask, the app makes them.
+     */
     void SetImageThumb(
       const std::string& what,
       const std::uint64_t image
@@ -657,7 +764,9 @@ namespace scfa::editor
       mImageThumbWanted.erase(mImageThumbWanted.begin());
       return true;
     }
-    /** Lets every preview go (the map changed under them). */
+    /**
+     * Lets every preview go (the map changed under them).
+     */
     void ClearImageThumbs();
     void SetImageStatus(
       std::string status
@@ -665,16 +774,22 @@ namespace scfa::editor
     {
       mImageStatus = std::move(status);
     }
-    /** The Mesh terrain panel's import ask. */
+    /**
+     * The Mesh terrain panel's import ask.
+     */
     struct MeshAsk
     {
       bool import = false;
       std::string file;
       MeshImportOptions options;
-      /** The scenario names the manifest: the map becomes a mesh terrain map. */
+      /**
+       * The scenario names the manifest: the map becomes a mesh terrain map.
+       */
       bool makeMeshMap = false;
     };
-    /** The mesh terrain view's mode (0 the height field, 1 the mesh, 2 both) and its other asks. */
+    /**
+     * The mesh terrain view's mode (0 the height field, 1 the mesh, 2 both) and its other asks.
+     */
     int mMeshMode = 1;
     bool mMeshMakeMap = true;
     int mMeshAskMore = 0; // 1 load again, 2 check, 3 save the manifest, 4 unset, 5 set, 6 sync map, 7 new
@@ -696,7 +811,9 @@ namespace scfa::editor
     {
       return std::exchange(mMeshAskMore, 0);
     }
-    /** Test runs: the panel's Load / Check / Save / Unset / Set (1..5). */
+    /**
+     * Test runs: the panel's Load / Check / Save / Unset / Set (1..5).
+     */
     void AskMeshMore(
       const int ask
     ) noexcept
@@ -709,7 +826,9 @@ namespace scfa::editor
     {
       mMeshFindings = std::move(findings);
     }
-    /** An import asked for from outside the panel (`/meshtest`), as its Import button asks after the file dialog. */
+    /**
+     * An import asked for from outside the panel (`/meshtest`), as its Import button asks after the file dialog.
+     */
     void AskMeshImport(
       const std::string& file,
       const bool makeMeshMap
@@ -763,7 +882,9 @@ namespace scfa::editor
     {
       mShowUnitViewer = true;
     }
-    /** Where the view's menu was opened, and what stands there (the app fills it from the view). */
+    /**
+     * Where the view's menu was opened, and what stands there (the app fills it from the view).
+     */
     struct ViewMenuPoint
     {
       bool valid = false;
@@ -780,7 +901,9 @@ namespace scfa::editor
       std::string unitToPlace;                      // the Units tool's unit
       std::string propToPlace;                      // the Props tool's prop
     };
-    /** An entry of the menu that acts at its point (the app runs it). */
+    /**
+     * An entry of the menu that acts at its point (the app runs it).
+     */
     struct ViewMenuAction
     {
       enum class Kind
@@ -798,7 +921,9 @@ namespace scfa::editor
       std::string arg;
       std::vector<std::string> path;
     };
-    /** The view's context menu, at the mouse, the next frame (ViewMenuCommands). */
+    /**
+     * The view's context menu, at the mouse, the next frame (ViewMenuCommands).
+     */
     void OpenViewMenu(
       const bool selection
     )
@@ -829,17 +954,25 @@ namespace scfa::editor
 
   private:
     EdCommands* mCommands = nullptr;
-    /** A list row's Delete: edit.delete once its selection has been made (a couple of frames later). */
+    /**
+     * A list row's Delete: edit.delete once its selection has been made (a couple of frames later).
+     */
     bool mDeleteAsked = false;
     std::vector<ImageAsk> mImageAsks;
     MeshAsk mMeshAsk;
     int mDeleteWait = 0;
     const std::vector<EdMenu>* mMenus = nullptr;
-    /** The active workspace's first layout (its EdWorkspace's places) in its dock space. */
+    /**
+     * The active workspace's first layout (its EdWorkspace's places) in its dock space.
+     */
     void BuildDefaultLayout(unsigned int dockspaceId);
-    /** Shows exactly these panels (ids), hides the others. */
+    /**
+     * Shows exactly these panels (ids), hides the others.
+     */
     void ShowPanels(const std::vector<std::string>& ids);
-    /** Each panel's window name (as its Begin has it) and its shown flag. */
+    /**
+     * Each panel's window name (as its Begin has it) and its shown flag.
+     */
     struct PanelFlag
     {
       const char* window;
@@ -848,33 +981,49 @@ namespace scfa::editor
     static const std::vector<PanelFlag>& PanelFlags();
 
   public:
-    /** A panel's shown flag by its id (`Properties`, `MissionStages`, `UnitLab`), or null. */
+    /**
+     * A panel's shown flag by its id (`Properties`, `MissionStages`, `UnitLab`), or null.
+     */
     [[nodiscard]] bool* PanelShown(std::string_view id);
-    /** Every panel's window name (as its Begin has it), for the QA runs that walk the panels. */
+    /**
+     * Every panel's window name (as its Begin has it), for the QA runs that walk the panels.
+     */
     [[nodiscard]] std::vector<std::string> PanelWindows() const;
-    /** Shows or hides a panel by its window name; whether it was shown before. */
+    /**
+     * Shows or hides a panel by its window name; whether it was shown before.
+     */
     bool ShowPanelWindow(const std::string& window, bool on);
 
   private:
-    /** The workspaces whose dock space has been laid out this run. */
+    /**
+     * The workspaces whose dock space has been laid out this run.
+     */
     std::vector<bool> mWorkspaceBuilt;
     bool mWorkspaceStarted = false;
     std::string mStatusSelection;
-    // The start screen (ui/EdHomePage.cpp).
+    /**
+     * The start screen (ui/EdHomePage.cpp).
+     */
     void DrawHome(float top, float bottom);
     void DrawHomePage();
     void DrawHomeRecent();
     void DrawHomeVault(bool loggedIn);
     void DrawHomeSearch(bool loggedIn);
-    /** View > History (ui/EdHistoryPanel.cpp): the edits, a click goes back or forward to one. */
+    /**
+     * View > History (ui/EdHistoryPanel.cpp): the edits, a click goes back or forward to one.
+     */
     void DrawHistoryPanel();
     bool mShowHistory = false;
-    // The Script panel's check as you type: the text it last checked, when it was last typed in, the typos found.
+    /**
+     * The Script panel's check as you type: the text it last checked, when it was last typed in, the typos found.
+     */
     std::size_t mScriptCheckedHash = 0;
     double mScriptTypedAt = 0.0;
     std::vector<EdLuaTypo> mScriptTypos;
     void DrawHelpWindow();
-    /** The Debugger panel (ui/EdDebuggerPanel.cpp): arm, breakpoints, a pause's place, locals, watches, stack. */
+    /**
+     * The Debugger panel (ui/EdDebuggerPanel.cpp): arm, breakpoints, a pause's place, locals, watches, stack.
+     */
     void DrawDebuggerPanel();
     bool mShowDebugger = false;
     bool mShowGenNodes = false;
@@ -919,7 +1068,9 @@ namespace scfa::editor
     ViewMenuPoint mViewMenuPoint;
     ViewMenuAction mViewMenuAction;
     char mSaveAsParent[512] = {};
-    /** Map info's fields being typed in: key -> text (the scenario's value otherwise). */
+    /**
+     * Map info's fields being typed in: key -> text (the scenario's value otherwise).
+     */
     std::map<std::string, std::string> mInfoEdits;
     void DrawMapInfoFields();
     bool mViewMenuSelection = false;
@@ -927,11 +1078,17 @@ namespace scfa::editor
     bool mDebugWasPaused = false;
     char mWatchInput[160] = {};
     std::vector<std::string> mWatches;
-    /** The Effects workspace's stage: the effect's view where the map view is. */
+    /**
+     * The Effects workspace's stage: the effect's view where the map view is.
+     */
     void DrawEffectStage();
-    /** The Problems panel (ui/EdProblemsPanel.cpp): the check's findings and the log's warnings in one list. */
+    /**
+     * The Problems panel (ui/EdProblemsPanel.cpp): the check's findings and the log's warnings in one list.
+     */
     void DrawProblemsPanel();
-    /** A check finding's place: its script line, its prop's place, or its marker selected and framed. */
+    /**
+     * A check finding's place: its script line, its prop's place, or its marker selected and framed.
+     */
     void GoToIssue(const CheckIssue& issue);
     bool mShowProblems = false;
     bool mFocusProblems = false;
@@ -945,7 +1102,9 @@ namespace scfa::editor
     int mTourStep = -1;
     bool mShowHome = false;
     bool mHomeFocusSearch = false;
-    /** The start screen's tip (FAF Studio's tips.lua): its number, -1 until the first is picked by the clock. */
+    /**
+     * The start screen's tip (FAF Studio's tips.lua): its number, -1 until the first is picked by the clock.
+     */
     int mHomeTip = -1;
     bool mHomeFront = false;
     int mHomePage = 0;
@@ -954,17 +1113,27 @@ namespace scfa::editor
     double mHomeTypedAt = 0.0;
     bool mHomeAtStart = true;
     bool mHomeVaultItems = true;
-    /** The toolbar under the title row: Play/Stop (F5) first, then New, Open, Save, Save as, Undo, Redo, and the open
-     * map. `top` is where it starts (the title row's height). */
+    /**
+     * The toolbar under the title row: Play/Stop (F5) first, then New, Open, Save, Save as, Undo, Redo, and the open
+     * map. `top` is where it starts (the title row's height).
+     */
     EdMapBrowser mBrowser;
     void DrawToolbar(float height, float top);
-    /** The tool strip down the window's left edge, `width` wide, between the toolbar and the status bar. */
+    /**
+     * The tool strip down the window's left edge, `width` wide, between the toolbar and the status bar.
+     */
     void DrawToolStrip(float top, float width, float bottom);
-    /** The first frame: the first workspace's panels' saved places under the names their tabs have now. */
+    /**
+     * The first frame: the first workspace's panels' saved places under the names their tabs have now.
+     */
     void CarryPanelPlaces();
-    /** The view's overlays: the camera and show pills at its top-left, the tool's line at its bottom. */
+    /**
+     * The view's overlays: the camera and show pills at its top-left, the tool's line at its bottom.
+     */
     void DrawViewOverlays();
-    /** The status bar's height at the current scale. */
+    /**
+     * The status bar's height at the current scale.
+     */
     [[nodiscard]] static float StatusBarHeight();
     bool mPanelPlacesCarried = false;
     std::vector<std::string> mFrontPanels; // a layout just built: the windows to bring in front once
@@ -972,40 +1141,65 @@ namespace scfa::editor
     Command mCommand = Command::None;
     void DrawToolsPanel();
     void DrawMapPanel();
-    /** The Play setup (opponents, AI, faction, start slot, fog, prebuilt units) and the in-play view switches. */
+    /**
+     * The Play setup (opponents, AI, faction, start slot, fog, prebuilt units) and the in-play view switches.
+     */
     void DrawPlaySetup();
     char mProfileName[64]{};
-    /** The open map: title, kind as chips, counts as cards, layers with thumbnails, armies, files
-     * (ui/EdInfoPanels.cpp). */
+    /**
+     * The open map: title, kind as chips, counts as cards, layers with thumbnails, armies, files
+     * (ui/EdInfoPanels.cpp).
+     */
     void DrawInfoPanel();
-    /** The map's markers as a tree by group and type: select, go to, hide a type (ui/EdInfoPanels.cpp). */
+    /**
+     * The map's markers as a tree by group and type: select, go to, hide a type (ui/EdInfoPanels.cpp).
+     */
     void DrawMarkersPanel();
-    /** The Check: runs the map's checks and lists what they found; a click goes to it (ui/EdInfoPanels.cpp). */
+    /**
+     * The Check: runs the map's checks and lists what they found; a click goes to it (ui/EdInfoPanels.cpp).
+     */
     void DrawCheckPanel();
-    /** The map's `_script.lua`, edited: Apply makes the change one undo step, Check compiles it (ui/EdInfoPanels.cpp).
+    /**
+     * The map's `_script.lua`, edited: Apply makes the change one undo step, Check compiles it (ui/EdInfoPanels.cpp).
      */
     void DrawScriptPanel();
-    /** The map's lighting, edited live; Import / Export of FAFME's `.scmlighting` (ui/EdInfoPanels.cpp). */
+    /**
+     * The map's lighting, edited live; Import / Export of FAFME's `.scmlighting` (ui/EdInfoPanels.cpp).
+     */
     void DrawLightingPanel();
-    /** The Markers panel's chains: made, renamed, deleted, their markers added, ordered, taken out
-     * (ui/EdInfoPanels.cpp). */
+    /**
+     * The Markers panel's chains: made, renamed, deleted, their markers added, ordered, taken out
+     * (ui/EdInfoPanels.cpp).
+     */
     void DrawChains();
-    /** The Markers panel's Areas section (the save's AREA_n rectangles). */
+    /**
+     * The Markers panel's Areas section (the save's AREA_n rectangles).
+     */
     void DrawAreasSection();
-    /** View > Statistics: the map's counts and each start's resources and reclaim (ui/EdStatsPanel.cpp). */
+    /**
+     * View > Statistics: the map's counts and each start's resources and reclaim (ui/EdStatsPanel.cpp).
+     */
     void DrawStatisticsPanel();
     void DrawImagesPanel();
     void DrawMeshPanel();
-    /** The player slots and extra armies as cards, and the chosen army's settings (ui/EdArmiesPanel.cpp). */
+    /**
+     * The player slots and extra armies as cards, and the chosen army's settings (ui/EdArmiesPanel.cpp).
+     */
     void DrawArmiesPanel();
     void DrawPropertiesPanel();
-    /** A selected unit's group, what becomes of it in a game, its wreck's value, and the wreck switch
-     * (ui/EdUnitFatePanel.cpp). */
+    /**
+     * A selected unit's group, what becomes of it in a game, its wreck's value, and the wreck switch
+     * (ui/EdUnitFatePanel.cpp).
+     */
     void DrawUnitFate(const SelectionProperties& unit);
-    /** The game's own units selected in front of a play: state, toggles, enhancements, actions
-     * (ui/EdLiveUnitPanel.cpp). */
+    /**
+     * The game's own units selected in front of a play: state, toggles, enhancements, actions
+     * (ui/EdLiveUnitPanel.cpp).
+     */
     void DrawLiveUnitPanel();
-    /** The unit's "Spawns" choice: the start groups, or a group a lobby setting makes the script create. */
+    /**
+     * The unit's "Spawns" choice: the start groups, or a group a lobby setting makes the script create.
+     */
     void DrawUnitSpawn(
       const SelectionProperties& unit,
       const UnitGroup& root,
@@ -1015,11 +1209,14 @@ namespace scfa::editor
       const std::vector<std::string>& lobbyLines
     );
     std::string mSpawnAsk;
-    /** The Adaptive tool's panel: the files, the players' resources and the crazyrush lists (ui/EdAdaptivePanel.cpp).
+    /**
+     * The Adaptive tool's panel: the files, the players' resources and the crazyrush lists (ui/EdAdaptivePanel.cpp).
      */
     void DrawAdaptivePanel();
-    /** The Adaptive Map window: the lobby's options, each with its choices and what they put on the map
-     * (ui/EdAdaptiveWindow.cpp). */
+    /**
+     * The Adaptive Map window: the lobby's options, each with its choices and what they put on the map
+     * (ui/EdAdaptiveWindow.cpp).
+     */
     void DrawAdaptiveWindow();
     void DrawAdaptiveOption(
       const AdaptiveOption& option,
@@ -1033,14 +1230,18 @@ namespace scfa::editor
     bool mShowAdaptiveWindow = false;
     bool mEditorViewInPlay = false;
     float mUiScale = 1.0f;
-    /** The Properties panel's prop browser: open, its search, and a test run's click on its first tile. */
+    /**
+     * The Properties panel's prop browser: open, its search, and a test run's click on its first tile.
+     */
     bool mPropBrowserOpen = false;
     char mPropBrowserFilter[64]{};
     bool mTestPropSwap = false;
     void DrawPropBrowser(const std::string& current, int selected);
 
   public:
-    /** Test runs (`/propswap <part>`): the prop browser opened on that search, its first tile clicked once. */
+    /**
+     * Test runs (`/propswap <part>`): the prop browser opened on that search, its first tile clicked once.
+     */
     void TestPropSwap(
       const std::string& filter
     )
@@ -1051,25 +1252,37 @@ namespace scfa::editor
     }
 
   private:
-    /** The toolbar's UI scale buttons; returns their width when `measure` (nothing drawn). */
+    /**
+     * The toolbar's UI scale buttons; returns their width when `measure` (nothing drawn).
+     */
     float DrawUiScaleButtons(bool measure);
     bool mFocusAdaptiveWindow = false;
-    /** The option the window shows (its key; "#players" for the players' resources). */
+    /**
+     * The option the window shows (its key; "#players" for the players' resources).
+     */
     std::string mAdaptivePick;
-    /** The window's preview of a game: on, each option's picked choice (index into its values), and the players in it
-     * (0: all). */
+    /**
+     * The window's preview of a game: on, each option's picked choice (index into its values), and the players in it
+     * (0: all).
+     */
     bool mAdaptivePreview = false;
     std::map<std::string, int> mAdaptivePreviewPicks;
     int mAdaptivePreviewPlayers = 0;
-    /** What the preview's hidden things were worked out for (cleared when the preview ends). */
+    /**
+     * What the preview's hidden things were worked out for (cleared when the preview ends).
+     */
     std::string mAdaptivePreviewDone;
-    /** Works out what the preview hides and gives it to the view (ui/EdAdaptiveWindow.cpp). */
+    /**
+     * Works out what the preview hides and gives it to the view (ui/EdAdaptiveWindow.cpp).
+     */
     void UpdateAdaptivePreview(
       const std::vector<AdaptiveOption>& options,
       const std::vector<LobbyOptionInfo>& lobby,
       const AdaptiveTables& tables
     );
-    /** View > Script on one of the map's Lua files (0 script, 1 lobby options, 2 adaptive tables). */
+    /**
+     * View > Script on one of the map's Lua files (0 script, 1 lobby options, 2 adaptive tables).
+     */
     void ShowLuaFile(
       int file
     )
@@ -1080,7 +1293,9 @@ namespace scfa::editor
     }
     bool mShowProperties = true;
     bool mPropertiesPlaced = false;
-    /** The panel's copy of the values while a field is held or typed in; sent as one edit when it lets go. */
+    /**
+     * The panel's copy of the values while a field is held or typed in; sent as one edit when it lets go.
+     */
     SelectionProperties mPropertiesEdit;
     bool mPropertiesEditing = false;
     char mPropertiesName[128]{};
@@ -1102,7 +1317,9 @@ namespace scfa::editor
     bool mLightingEditing = false;
     WaterState mLightingWaterBefore; // the water, when the lighting sun turns its sun too
     bool mLightingMovedWater = false;
-    // The Sky and Reflection cubes sections: the panel's copies while a control is held, and their befores.
+    /**
+     * The Sky and Reflection cubes sections: the panel's copies while a control is held, and their befores.
+     */
     SkyboxState mSky;
     SkyboxState mSkyBefore;
     bool mSkyEditing = false;
@@ -1110,13 +1327,17 @@ namespace scfa::editor
     char mCubeName[64]{};
     char mCubePath[256]{};
     void DrawSkyEditor();
-    /** The strategic view's settings (FAF Studio's panel): contours, imager offset, the five height colours. */
+    /**
+     * The strategic view's settings (FAF Studio's panel): contours, imager offset, the five height colours.
+     */
     void DrawStrategicView();
     void DrawCubes();
     bool mLightingImport = false;
     bool mLightingExport = false;
     bool mSkyboxImport = false;
-    /** The Lighting panel's "from another map": the scenario picked, taken by the app. */
+    /**
+     * The Lighting panel's "from another map": the scenario picked, taken by the app.
+     */
     std::string mLightingFromMap;
     char mLightingFromFilter[64]{};
     LookRequest mLookRequest;
@@ -1139,7 +1360,9 @@ namespace scfa::editor
     bool mFocusScript = false;
     std::string mScriptBuffer;
     std::string mScriptFor;
-    /** The Script panel's file: 0 `_script.lua`, 1 `_options.lua`, 2 `_tables.lua` (adaptive maps). */
+    /**
+     * The Script panel's file: 0 `_script.lua`, 1 `_options.lua`, 2 `_tables.lua` (adaptive maps).
+     */
     int mScriptFile = 0;
     std::string mScriptMessage;
     int mScriptErrorLine = 0;
@@ -1154,9 +1377,13 @@ namespace scfa::editor
     std::function<std::vector<CheckIssue>()> resourceFit;
 
   private:
-    /** The pathing part of the Check: what each start reaches by land, and the overlay. */
+    /**
+     * The pathing part of the Check: what each start reaches by land, and the overlay.
+     */
     void CheckPathing(const MarkerCheckInput& input);
-    /** The Check's settings (FAF Studio's terrain checks panel): the terrain checks' thresholds and which parts run. */
+    /**
+     * The Check's settings (FAF Studio's terrain checks panel): the terrain checks' thresholds and which parts run.
+     */
     TerrainCheckSettings mTerrainCheck;
     int mTerrainCheckClass = 2;   // 1 small .. 4 experimental: the footprint window 1, 2, 3, 5
     bool mCheckValidators = true; // the resources through the game's build rules
@@ -1166,14 +1393,18 @@ namespace scfa::editor
     bool mShowCheck = true;
     std::vector<CheckIssue> mCheckIssues;
     bool mCheckRan = false;
-    /** The edits the last check saw; a change runs it again once the edits have rested a second. */
+    /**
+     * The edits the last check saw; a change runs it again once the edits have rested a second.
+     */
     std::uint64_t mCheckedEdits = 0;
     std::uint64_t mRecheckEdits = 0;
     double mRecheckAt = -1.0;
     void AutoRecheck();
     bool mRunCheck = false;
     void UpdateTestRun();
-    /** 0 idle, 1 asked, 2 starting, 3 playing, 4 stopping. */
+    /**
+     * 0 idle, 1 asked, 2 starting, 3 playing, 4 stopping.
+     */
     int mTestRunStep = 0;
     double mTestRunStarted = 0.0;
     std::string mTestRunMap;
@@ -1224,7 +1455,9 @@ namespace scfa::editor
     EdModHost mModHost{mDocument};
     EdUnitViewer mUnitViewer{mUnitLab, mModPanel};
     ImVec4 mGameView{0.0f, 0.0f, 0.0f, 0.0f};
-    /** The document path the Info tab was last brought to the front for. */
+    /**
+     * The document path the Info tab was last brought to the front for.
+     */
     std::string mInfoShownFor;
     bool mExit = false;
     bool mShowDemo = false;

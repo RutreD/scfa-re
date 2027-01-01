@@ -13,17 +13,25 @@ namespace moho
   // because that header re-declares the wx class hierarchy and cannot be
   // combined with the real `<wx/dirdlg.h>` this command family needs.
 
-  /// Zero disables dumping, a positive value dumps one frame per render and
-  /// counts down, a negative value dumps indefinitely.
+  /**
+   * Zero disables dumping, a positive value dumps one frame per render and
+   * counts down, a negative value dumps indefinitely.
+   */
   extern int dump_frameRate;
 
-  /// Monotonic index appended to each dumped frame's filename.
+  /**
+   * Monotonic index appended to each dumped frame's filename.
+   */
   extern int dump_outputFrameNumber;
 
-  /// Timestamp token embedded in dumped frame filenames.
+  /**
+   * Timestamp token embedded in dumped frame filenames.
+   */
   extern fa::string dump_Timestamp;
 
-  /// Base directory / name prefix for dumped frame files.
+  /**
+   * Base directory / name prefix for dumped frame files.
+   */
   extern fa::string dump_frameDumpName;
 
   /**

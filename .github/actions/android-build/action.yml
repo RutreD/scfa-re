@@ -1,13 +1,13 @@
 name: What a build for Android needs
 description: >-
   The NDK of cmake/settings/tools.cmake under $ANDROID_HOME, where cmake/toolchains/android-common.cmake and the app's
-  build look first, and Ninja.
+  build look first, Ninja, and the Java of that file as JAVA_HOME.
 inputs:
   commit:
     description: Takes the version from this commit, as .github/actions/tools does
     default: ""
-  packages:
-    description: More packages of Python, as in .github/actions/python
+  more:
+    description: More tools of cmake/settings/tools.cmake to install, such as "ccache"
     default: ""
 outputs:
   android-ndk:
@@ -20,11 +20,26 @@ runs:
       uses: $/.github/actions/tools
       with:
         commit: ${{ inputs.commit }}
+        more: ${{ inputs.more }}
     - uses: $/.github/actions/python
-      with:
-        packages: ninja ${{ inputs.packages }}
     - shell: bash
       env:
         NDK_VERSION: ${{ steps.tools.outputs.android-ndk }}
         NDK_SHA256: ${{ steps.tools.outputs.android-ndk-sha256 }}
       run: bash "$GITHUB_ACTION_PATH/get-ndk.sh"
+    # The image has more than one, and its default can be too new for the app's Gradle.
+    - shell: bash
+      env:
+        JAVA_VERSION: ${{ steps.tools.outputs.java }}
+      run: |- # zizmor: ignore[github-env] # a folder that the image names and that has a Java, below a plain number
+        if [ -z "$JAVA_VERSION" ]; then # a commit from before the row: the one of this workflow
+          rows="$GITHUB_ACTION_PATH/../../../cmake/settings/tools.cmake"
+          JAVA_VERSION=$(sed -nE 's/^scfa_tool\(ALL java RELEASE ([0-9]+).*/\1/p' "$rows")
+        fi
+        home="JAVA_HOME_${JAVA_VERSION}_X64"
+        if [ ! -x "${!home:-}/bin/java" ]; then
+          echo "This computer has no Java $JAVA_VERSION: $home is '${!home:-}'" >&2
+          exit 1
+        fi
+        echo "JAVA_HOME=${!home}" >> "$GITHUB_ENV"
+        echo "${!home}/bin" >> "$GITHUB_PATH"

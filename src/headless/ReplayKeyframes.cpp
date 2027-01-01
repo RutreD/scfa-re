@@ -23,6 +23,7 @@
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimArchiveMode.h"
 #include "moho/sim/SimKeyframe.h"
+#include "platform/OpenFile.h"
 
 namespace scfa::headless
 {
@@ -53,7 +54,7 @@ namespace scfa::headless
     public:
       CKeyframeRequest(
         CReplayKeyframes& owner,
-        std::string path,
+        std::filesystem::path path,
         const moho::Sim* const sim
       )
         : mOwner(owner)
@@ -70,18 +71,17 @@ namespace scfa::headless
         if (const SKeyframeLimits* const limits = mOwner.PackLimits()) {
           return PackedArchive(*limits);
         }
-        std::FILE* file = nullptr;
-        const std::string writePath = mOwner.IsPreparing() ? mPath + ".part" : mPath;
-        if (fopen_s(&file, writePath.c_str(), "wb") != 0 || file == nullptr) {
+        std::FILE* const file = platform::OpenFile(WritePath(), "wb");
+        if (file == nullptr) {
           // `Sim::SaveState` writes through the archive it is given; the driver catches the throw.
-          throw std::runtime_error("cannot write " + mPath);
+          throw std::runtime_error("cannot write " + moho::DISK_PathText(mPath));
         }
         mFile = std::shared_ptr<std::FILE>(file, moho::SFileStarCloser{});
         if (mSim != nullptr) {
           moho::SSimKeyframeHeader header{};
           moho::SIM_CaptureKeyframeHeader(*mSim, header);
           if (!moho::SIM_WriteKeyframeHeader(file, header)) {
-            throw std::runtime_error("cannot write " + mPath);
+            throw std::runtime_error("cannot write " + moho::DISK_PathText(mPath));
           }
         }
         mArchive =
@@ -96,12 +96,18 @@ namespace scfa::headless
         const double seconds = std::chrono::duration<double>(Clock::now() - mStart).count();
         delete mArchive;
         mArchive = nullptr;
+        // The last bytes leave the buffer at the flush, where a full disk may refuse them; the close can't tell.
+        const bool written = mFile == nullptr || (std::fflush(mFile.get()) == 0 && std::ferror(mFile.get()) == 0);
         mFile.reset();
         if (mPacked != nullptr) {
           SavePacked(data, seconds);
+        } else if (!written && data.useSuggestedName) {
+          std::error_code ignored;
+          std::filesystem::remove(WritePath(), ignored);
+          mOwner.OnFailed(mBeat, "cannot write " + moho::DISK_PathText(mPath));
         } else if (mOwner.IsPreparing() && data.useSuggestedName) {
           std::error_code ignored;
-          std::filesystem::rename(mPath + ".part", mPath, ignored);
+          std::filesystem::rename(WritePath(), mPath, ignored);
           mOwner.OnPrepared(mBeat, seconds);
         } else {
           mOwner.OnSaved(mBeat, mPath, seconds, data.useSuggestedName, data.saveName.c_str());
@@ -115,7 +121,21 @@ namespace scfa::headless
         delete mArchive;
       }
 
-      /** Packed as it is saved, so only the small file ever reaches the disk. */
+      /**
+       * The viewer looks for whole files only, so a file it waits for has another name until its end.
+       */
+      [[nodiscard]] std::filesystem::path WritePath() const
+      {
+        std::filesystem::path path = mPath;
+        if (mOwner.IsPreparing()) {
+          path += ".part";
+        }
+        return path;
+      }
+
+      /**
+       * Packed as it is saved, so only the small file ever reaches the disk.
+       */
       [[nodiscard]] scfa::WriteArchive* PackedArchive(
         const SKeyframeLimits& limits
       )
@@ -135,16 +155,21 @@ namespace scfa::headless
         return mArchive;
       }
 
-      /** Names the file when the sim was saved and every byte of it was written; else nothing is left of it. */
+      /**
+       * Names the file when the sim was saved and every byte of it was written; else nothing is left of it.
+       */
       void SavePacked(
         const moho::SSaveGameDispatchData& data,
         const double seconds
       )
       {
         // The viewer takes the tick from the name, without unpacking it.
-        const std::filesystem::path path = mOwner.IsPreparing()
-          ? std::filesystem::path(mPath).parent_path() / ("keyframe_" + std::to_string(mTick) + ".bin.zst")
-          : std::filesystem::path(mPath + ".zst");
+        std::filesystem::path path = mPath;
+        if (mOwner.IsPreparing()) {
+          path.replace_filename("keyframe_" + std::to_string(mTick) + ".bin.zst");
+        } else {
+          path += ".zst";
+        }
         if (!data.useSuggestedName || !mPacked->Commit(path)) {
           mOwner.OnFailed(mBeat, mPacked->Error().empty() ? data.saveName.c_str() : mPacked->Error());
         } else if (mOwner.IsPreparing()) {
@@ -155,7 +180,7 @@ namespace scfa::headless
       }
 
       CReplayKeyframes& mOwner;
-      std::string mPath;
+      std::filesystem::path mPath;
       const moho::Sim* mSim;
       std::uint32_t mBeat = 0;
       Clock::time_point mStart{};
@@ -166,12 +191,12 @@ namespace scfa::headless
     };
 
     [[nodiscard]] bool ReadWholeFile(
-      const std::string& path,
+      const std::filesystem::path& path,
       std::vector<unsigned char>& bytes
     )
     {
-      std::FILE* file = nullptr;
-      if (fopen_s(&file, path.c_str(), "rb") != 0 || file == nullptr) {
+      std::FILE* const file = platform::OpenFile(path, "rb");
+      if (file == nullptr) {
         return false;
       }
       std::fseek(file, 0, SEEK_END);
@@ -185,13 +210,13 @@ namespace scfa::headless
   } // namespace
 
   CReplayKeyframes::CReplayKeyframes(
-    std::string directory,
+    const std::string& directory,
     const int everyBeats,
     const bool keep,
     std::string label,
     std::map<int, std::string>* const index
   )
-    : mDirectory(std::move(directory))
+    : mDirectory(moho::DISK_PathFromText(directory.c_str()))
     , mLabel(std::move(label))
     , mEveryBeats(everyBeats)
     , mKeep(keep)
@@ -215,12 +240,12 @@ namespace scfa::headless
     mNextBeat = beat + mEveryBeats;
     // The label in the name keeps parallel runs sharing a folder apart.
     const std::string name = mLabel + "_keyframe_" + std::to_string(beat) + ".bin";
-    driver.RequestSaveGame(new CKeyframeRequest(*this, (std::filesystem::path(mDirectory) / name).string(), sim));
+    driver.RequestSaveGame(new CKeyframeRequest(*this, mDirectory / name, sim));
   }
 
   void CReplayKeyframes::OnSaved(
     const std::uint32_t beat,
-    const std::string& path,
+    const std::filesystem::path& path,
     const double saveSeconds,
     const bool succeeded,
     const std::string& error
@@ -267,7 +292,7 @@ namespace scfa::headless
     std::fflush(stdout);
 
     if (mIndex != nullptr) {
-      (*mIndex)[static_cast<int>(beat)] = path;
+      (*mIndex)[static_cast<int>(beat)] = moho::DISK_PathText(path);
     }
 
     if (!mKeep) {

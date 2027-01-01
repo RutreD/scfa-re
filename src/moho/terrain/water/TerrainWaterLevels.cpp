@@ -37,7 +37,9 @@ namespace moho::water
   {
     bool gPatched = false;
 
-    // never destroyed: the effect unlinks its shader-vars when it goes
+    /**
+     * never destroyed: the effect unlinks its shader-vars when it goes
+     */
     ShaderVar& ParamsVar()
     {
       static ShaderVar* const var = [] {

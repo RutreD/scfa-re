@@ -12,8 +12,9 @@
 #include <vector>
 
 #include <sys/resource.h>
-#include <sys/wait.h>
 #include <unistd.h>
+
+#include "platform/posix/SystemPosix.h"
 #endif
 #include <chrono>
 #include <condition_variable>
@@ -26,19 +27,25 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <stdexcept>
 #include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <Windows.h>
 #include <zstd.h>
+#include <zstd_errors.h>
 
 #include <memory>
 #include <ranges>
+#include "platform/LoaderLift.h"
+#include "platform/OpenFile.h"
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
 #include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/CSaveGameRequestImpl.h"
@@ -57,6 +64,14 @@
 #include "moho/sim/STIMap.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/WldSessionInfo.h"
+#include "platform/ProgramFolder.h"
+#if SCFA_PLATFORM_POSIX
+#include "platform/posix/SystemPosix.h"
+#endif
+#include "platform/NumberText.h"
+#if SCFA_PLATFORM_WINDOWS // system/threads-and-programs#another-program
+#include "platform/windows/OwnedProcess.h"
+#endif
 
 namespace moho
 {
@@ -74,7 +89,9 @@ namespace moho
     int replay_KeyframeMaxMB = 2048;
     TConVar<int> gTConVar_replay_KeyframeMaxMB(
       "replay_KeyframeMaxMB",
-      "Disk space a replay's keyframes may take, compressed, in replay_keyframes next to the exe. Past it, every "
+      "Disk space a replay's keyframes may take, compressed, in replay_keyframes (docs/playing/REPLAY_VIEWER.md). Past "
+      "it, "
+      "every "
       "second "
       "one of the older half goes, oldest first.",
       &replay_KeyframeMaxMB
@@ -98,17 +115,29 @@ namespace moho
       &replay_KeyframeQuietDisk
     );
 
-    // Moves shorter than this say too little about the speed.
+    /**
+     * Moves shorter than this say too little about the speed.
+     */
     constexpr std::int32_t kMinTicksToMeasure = 50;
-    // A longer way than this from a keyframe plays forward in view: holding it would take too much memory.
+    /**
+     * A longer way than this from a keyframe plays forward in view: holding it would take too much memory.
+     */
     constexpr std::size_t kMaxHeldBeats = 3000;
-    // Beats that can't come for this long mean the replay has ended before its target.
+    /**
+     * Beats that can't come for this long mean the replay has ended before its target.
+     */
     constexpr double kFastForwardStallSeconds = 10.0;
-    // The first keyframe comes this early: loading it is quicker than starting the replay over, and thinning keeps it.
+    /**
+     * The first keyframe comes this early: loading it is quicker than starting the replay over, and thinning keeps it.
+     */
     constexpr std::int32_t kFirstKeyframeTick = 20;
-    // Keyframes this close are the same place as far as a move is concerned.
+    /**
+     * Keyframes this close are the same place as far as a move is concerned.
+     */
     constexpr std::int32_t kKeyframeSameSpotTicks = 60;
-    // However small the budget, these stay.
+    /**
+     * However small the budget, these stay.
+     */
     constexpr std::size_t kMinKeyframes = 4;
 
     using Clock = std::chrono::steady_clock;
@@ -118,7 +147,7 @@ namespace moho
 
     struct SKeyframeFile
     {
-      std::string path;
+      std::filesystem::path path;
       std::uint64_t bytes = 0;
     };
     std::map<std::int32_t, SKeyframeFile> sKeyframes;
@@ -151,12 +180,13 @@ namespace moho
     Clock::time_point sLastProgress{};
     std::int32_t sLastProgressTick = 0;
 
-    bool sLaunchPending = false;
     bool sRestartWanted = false;
     bool sRestarting = false;
     std::shared_ptr<std::FILE> sRestoreFile;
     SSimKeyframeHeader sRestoreHeader{};
-    // Keyframes hold the flattened rects only, so each new sim starts from the map as it loaded.
+    /**
+     * Keyframes hold the flattened rects only, so each new sim starts from the map as it loaded.
+     */
     std::unique_ptr<STIMap> sStartMap;
 
     std::int32_t sDeferredTarget = -1;
@@ -189,18 +219,27 @@ namespace moho
       }
     }
 
-    /** `replay_keyframes` next to the exe, or in the temporary folder when the exe's folder can't be written. */
+    /**
+     * `replay_keyframes` next to the exe or its app bundle (platform::ProgramFolder), or in the temporary folder when
+     * that can't be written.
+     */
     [[nodiscard]] const std::filesystem::path& KeyframeRoot()
     {
       static const std::filesystem::path root = [] {
-        wchar_t exePath[MAX_PATH] = {};
         std::error_code ignored;
-        if (::GetModuleFileNameW(nullptr, exePath, MAX_PATH) != 0) {
-          std::filesystem::path beside = std::filesystem::path(exePath).parent_path() / "replay_keyframes";
+#if SCFA_PLATFORM_WINDOWS // system/threads-and-programs#another-program
+        wchar_t exePath[MAX_PATH] = {};
+        (void)::GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+        const std::filesystem::path folder = std::filesystem::path(exePath).parent_path();
+#else
+        const std::filesystem::path folder =
+          std::string(platform::ProgramFolder(platform::posix::ExecutablePath())); // none inside an installed Mac app
+#endif
+        if (!folder.empty()) {
+          const std::filesystem::path beside = folder / "replay_keyframes";
           std::filesystem::create_directories(beside, ignored);
           const std::filesystem::path probe = beside / "probe.tmp";
-          std::FILE* file = nullptr;
-          if (fopen_s(&file, probe.string().c_str(), "wb") == 0 && file != nullptr) {
+          if (std::FILE* const file = platform::OpenFile(probe, "wb"); file != nullptr) {
             std::fclose(file);
             std::filesystem::remove(probe, ignored);
             return beside;
@@ -211,7 +250,9 @@ namespace moho
       return root;
     }
 
-    /** Each running game has its own folder, by process id. */
+    /**
+     * Each running game has its own folder, by process id.
+     */
     [[nodiscard]] std::filesystem::path KeyframeDirectory()
     {
       std::error_code ignored;
@@ -221,17 +262,19 @@ namespace moho
       return directory;
     }
 
-    /** What earlier games left: this one's last replay, and any game that didn't get to clean up. */
+    /**
+     * What earlier games left: this one's last replay, and any game that didn't get to clean up.
+     */
     void RemoveLeftoverKeyframes()
     {
       const unsigned long self = ::GetCurrentProcessId();
       std::error_code ignored;
       std::vector<std::filesystem::path> leftovers;
       for (const auto& entry : std::filesystem::directory_iterator(KeyframeRoot(), ignored)) {
-        const unsigned long owner = std::strtoul(entry.path().filename().string().c_str(), nullptr, 10);
+        const unsigned long owner = platform::ReadUnsigned(DISK_PathText(entry.path().filename()).c_str());
         bool running = false;
         if (owner != 0u && owner != self) {
-#if !SCFA_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS // system/threads-and-programs#another-program
           // The Linux client (issue #255): signal 0 only checks the process exists.
           running = ::kill(static_cast<pid_t>(owner), 0) == 0 || errno == EPERM;
 #else
@@ -251,14 +294,16 @@ namespace moho
     }
 
     void RemoveFile(
-      const std::string& path
+      const std::filesystem::path& path
     )
     {
       std::error_code ignored;
       std::filesystem::remove(path, ignored);
     }
 
-    /** Copies `input` through zstd into `output`. False on any failure, or when `stop` is set. */
+    /**
+     * Copies `input` through zstd into `output`. False on any failure, or when `stop` is set.
+     */
     [[nodiscard]] bool CompressStream(
       std::FILE* const input,
       std::FILE* const output,
@@ -300,7 +345,9 @@ namespace moho
     )
     {
       std::unique_ptr<ZSTD_DCtx, size_t (*)(ZSTD_DCtx*)> context(ZSTD_createDCtx(), &ZSTD_freeDCtx);
+      const char* const noMemory = "Replay timeline: not enough memory to unpack a keyframe"; // the file is good
       if (!context) {
+        scfa::Warnf("%s", noMemory);
         return false;
       }
       std::vector<char> inBuffer(ZSTD_DStreamInSize());
@@ -311,6 +358,9 @@ namespace moho
         while (in.pos < in.size) {
           ZSTD_outBuffer out{outBuffer.data(), outBuffer.size(), 0u};
           const std::size_t result = ZSTD_decompressStream(context.get(), &out, &in);
+          if (ZSTD_getErrorCode(result) == ZSTD_error_memory_allocation) {
+            scfa::Warnf("%s", noMemory);
+          }
           if (ZSTD_isError(result) || std::fwrite(outBuffer.data(), 1u, out.pos, output) != out.pos) {
             return false;
           }
@@ -326,46 +376,53 @@ namespace moho
     struct SCompressedKeyframe
     {
       std::int32_t tick = 0;
-      std::string plainPath;
-      std::string path;
+      std::filesystem::path plainPath;
+      std::filesystem::path path;
       std::uint64_t bytes = 0;
       bool ok = false;
     };
     std::mutex sCompressLock;
     std::condition_variable sCompressWake;
-    std::deque<std::pair<std::int32_t, std::string>> sCompressQueue;
+    std::deque<std::pair<std::int32_t, std::filesystem::path>> sCompressQueue;
     std::vector<SCompressedKeyframe> sCompressDone;
     std::atomic<bool> sCompressStop{false};
     std::thread* sCompressThread = nullptr;
+    platform::LoaderId sCompressLoader; // that thread, once it runs; under sCompressLock
 
-    /** A keyframe the hidden process finished, moved up by the background thread. An empty path: one here already. */
+    /**
+     * A keyframe the hidden process finished, moved up by the background thread. An empty path: one here already.
+     */
     struct SPreparedKeyframe
     {
       std::int32_t tick = 0;
-      std::string path;
+      std::filesystem::path path;
       std::uint64_t bytes = 0;
       bool compressed = false;
     };
-    std::deque<std::string> sRemoveQueue;
+    std::deque<std::filesystem::path> sRemoveQueue;
     std::vector<SPreparedKeyframe> sPreparedFound;
     bool sPrepareScanning = false;
     std::filesystem::path sPrepareScanFrom;
     std::filesystem::path sPrepareScanTo;
 
-    // The hidden process's moments file (headless/ReplayMoments.h): how far the background thread has read it, the
-    // start of a line not yet complete, the lines read but not yet taken (under `sCompressLock`), and those taken.
+    /**
+     * The hidden process's moments file (headless/ReplayMoments.h): how far the background thread has read it, the
+     * start of a line not yet complete, the lines read but not yet taken (under `sCompressLock`), and those taken.
+     */
     std::uint64_t sMomentsRead = 0;
     std::string sMomentsPartial;
     std::vector<std::string> sMomentsFound;
     std::vector<std::string> sMomentLines;
 
-    /** On the background thread: the moments file's lines written since the last look. */
+    /**
+     * On the background thread: the moments file's lines written since the last look.
+     */
     void ScanPreparedMoments(
       const std::filesystem::path& from
     )
     {
-      // std::fopen shares the file with the hidden process, which still writes it (fopen_s would not)
-      std::FILE* const file = std::fopen((from / "moments.txt").string().c_str(), "rb");
+      // The hidden process still writes it.
+      std::FILE* const file = platform::OpenSharedFile(from / "moments.txt", "rb");
       if (file == nullptr) {
         return;
       }
@@ -398,18 +455,18 @@ namespace moho
 
     void CompressOneKeyframe(
       const std::int32_t tick,
-      const std::string& plainPath
+      const std::filesystem::path& plainPath
     )
     {
       SCompressedKeyframe done;
       done.tick = tick;
       done.plainPath = plainPath;
-      done.path = plainPath + ".zst";
-      const std::string partPath = done.path + ".part";
-      std::FILE* input = nullptr;
-      std::FILE* output = nullptr;
-      if (fopen_s(&input, plainPath.c_str(), "rb") == 0 && input != nullptr) {
-        if (fopen_s(&output, partPath.c_str(), "wb") == 0 && output != nullptr) {
+      done.path = plainPath;
+      done.path += ".zst";
+      std::filesystem::path partPath = done.path;
+      partPath += ".part";
+      if (std::FILE* const input = platform::OpenFile(plainPath, "rb"); input != nullptr) {
+        if (std::FILE* const output = platform::OpenFile(partPath, "wb"); output != nullptr) {
           done.ok = CompressStream(input, output, sCompressStop);
           done.ok = std::fclose(output) == 0 && done.ok;
         }
@@ -430,7 +487,9 @@ namespace moho
       sCompressDone.push_back(std::move(done));
     }
 
-    /** On the background thread, once a second: what the hidden process has finished moves up to the keyframes. */
+    /**
+     * On the background thread, once a second: what the hidden process has finished moves up to the keyframes.
+     */
     void ScanPreparedKeyframes(
       const std::filesystem::path& from,
       const std::filesystem::path& to
@@ -444,7 +503,7 @@ namespace moho
         } else if (entry.path().extension() == ".zst") {
           // Compressed by the hidden process: keyframe_<tick>.bin.zst, its tick in its name.
           SPreparedKeyframe found;
-          found.tick = std::atoi(entry.path().filename().string().c_str() + std::strlen("keyframe_"));
+          found.tick = platform::ReadInt(DISK_PathText(entry.path().filename()).c_str() + std::strlen("keyframe_"));
           const std::filesystem::path target = to / entry.path().filename();
           found.bytes = static_cast<std::uint64_t>(std::filesystem::file_size(entry.path(), ignored));
           std::error_code renameFailed;
@@ -452,7 +511,7 @@ namespace moho
           if (renameFailed) {
             continue; // tried again next time
           }
-          found.path = target.string();
+          found.path = target;
           found.compressed = true;
           const std::lock_guard<std::mutex> lock(sCompressLock);
           sPreparedFound.push_back(std::move(found));
@@ -461,8 +520,7 @@ namespace moho
       for (const std::filesystem::path& file : finished) {
         SSimKeyframeHeader header{};
         bool readable = false;
-        std::FILE* input = nullptr;
-        if (fopen_s(&input, file.string().c_str(), "rb") == 0 && input != nullptr) {
+        if (std::FILE* const input = platform::OpenFile(file, "rb"); input != nullptr) {
           readable = SIM_ReadKeyframeHeader(input, header);
           std::fclose(input);
         }
@@ -482,7 +540,7 @@ namespace moho
           if (renameFailed) {
             continue; // tried again next time
           }
-          found.path = target.string();
+          found.path = target;
           found.bytes = static_cast<std::uint64_t>(size);
         }
         const std::lock_guard<std::mutex> lock(sCompressLock);
@@ -492,12 +550,22 @@ namespace moho
 
     void CompressThreadMain()
     {
+      scfa::SetThreadName(0xFFFFFFFFu, "Replay compress");
+      // Lowered before it is published: a lift that came first would see an ordinary thread, do nothing, and leave the
+      // viewer's end waiting for a thread that lowers itself afterwards.
       ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+      {
+        const std::lock_guard<std::mutex> lock(sCompressLock);
+        if (sCompressStop.load()) {
+          return; // the end came first and lifts nobody
+        }
+        sCompressLoader = platform::LoaderId::Current();
+      }
       Clock::time_point nextScan = Clock::now();
       std::unique_lock<std::mutex> lock(sCompressLock);
       while (!sCompressStop.load()) {
         if (!sRemoveQueue.empty()) {
-          const std::string path = std::move(sRemoveQueue.front());
+          const std::filesystem::path path = std::move(sRemoveQueue.front());
           sRemoveQueue.pop_front();
           lock.unlock();
           RemoveFile(path);
@@ -530,18 +598,27 @@ namespace moho
       }
     }
 
-    /** With `sCompressLock` held. */
+    /**
+     * With `sCompressLock` held. Without the thread its work waits in the queues, and the next file asks again.
+     */
     void StartFileThread()
     {
       if (sCompressThread == nullptr) {
         sCompressStop.store(false);
-        sCompressThread = new std::thread(&CompressThreadMain);
+        try {
+          CSimWorkerPool::StartNeededThread(ENeededThread::ReplayFiles, [] {
+            CheckWorkerStartLimit(0u);
+            sCompressThread = new std::thread(&CompressThreadMain);
+          });
+        } catch (const std::system_error& error) {
+          scfa::Warnf("Replay timeline: no thread for the keyframes' files now (%s)", error.what());
+        }
       }
     }
 
     void QueueKeyframeCompression(
       const std::int32_t tick,
-      const std::string& plainPath
+      const std::filesystem::path& plainPath
     )
     {
       const std::lock_guard<std::mutex> lock(sCompressLock);
@@ -550,9 +627,11 @@ namespace moho
       sCompressWake.notify_one();
     }
 
-    /** A delete can wait for the disk, and the main thread must not. */
+    /**
+     * A delete can wait for the disk, and the main thread must not.
+     */
     void RemoveFileLater(
-      const std::string& path
+      const std::filesystem::path& path
     )
     {
       const std::lock_guard<std::mutex> lock(sCompressLock);
@@ -563,8 +642,10 @@ namespace moho
 
     void StopKeyframeCompression()
     {
+      platform::LoaderId loader;
       {
         const std::lock_guard<std::mutex> lock(sCompressLock);
+        loader = std::exchange(sCompressLoader, {});
         sCompressStop.store(true);
         sCompressQueue.clear();
         sRemoveQueue.clear();
@@ -572,6 +653,7 @@ namespace moho
         sCompressWake.notify_one();
       }
       if (sCompressThread != nullptr) {
+        const platform::LoaderLift lift(loader);
         sCompressThread->join();
         delete sCompressThread;
         sCompressThread = nullptr;
@@ -590,19 +672,56 @@ namespace moho
      * It has to keep client data: without it, entities have no position history and emitters no curves, and the
      * viewer's sim crashes on the first trail in view after the load.
      */
-#if !SCFA_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS // system/threads-and-programs#another-program
     // The Linux client (issue #255): the hidden process's id; PR_SET_PDEATHSIG ends it with the game.
     pid_t sPreparePid = 0;
 #else
-    HANDLE sPrepareJob = nullptr;
-    HANDLE sPrepareProcess = nullptr;
+    platform::process::OwnedProcess sPrepareProcess;
 #endif
+    /**
+     * Killed, and its end not yet heard of: a slow disk can hold up even that, so nobody waits for it. Later beats ask
+     * for its end, and the next one starts after it. When the game ends first, the system takes it over.
+     */
+    bool sPrepareStopped = false;
     std::int32_t sPreparedTick = -1;
     bool sPrepareStartDue = false;
 
     [[nodiscard]] std::filesystem::path PrepareDirectory()
     {
       return KeyframeDirectory() / "prepared";
+    }
+
+    /**
+     * Whether the hidden process runs and may go on; never waits for it. One that has ended is forgotten: its id is
+     * free for a process started later, which must get no signal. Windows' handle holds the id until it is closed.
+     */
+    bool PreparationRuns()
+    {
+#if !SCFA_PLATFORM_WINDOWS // system/threads-and-programs#another-program
+      if (sPreparePid <= 0) {
+        return false;
+      }
+      const std::optional<platform::posix::End> end = platform::posix::EndOf(sPreparePid);
+      if (!end) {
+        return !sPrepareStopped;
+      }
+      sPreparePid = 0;
+      const bool stopped = std::exchange(sPrepareStopped, false);
+      if (!end->what.empty() && (!stopped || !end->began)) {
+        scfa::Warnf("Replay timeline: no more keyframes are prepared ahead: %s", end->what.c_str());
+      }
+      return false;
+#else
+      if (sPrepareProcess.Process() == nullptr) {
+        return false;
+      }
+      if (::WaitForSingleObject(sPrepareProcess.Process(), 0u) == WAIT_TIMEOUT) {
+        return !sPrepareStopped;
+      }
+      sPrepareProcess = {};
+      sPrepareStopped = false;
+      return false;
+#endif
     }
 
     void StopKeyframePreparation()
@@ -613,33 +732,27 @@ namespace moho
         const std::lock_guard<std::mutex> lock(sCompressLock);
         sPrepareScanning = false;
       }
-#if !SCFA_PLATFORM_WINDOWS
-      if (sPreparePid > 0) {
+      if (PreparationRuns()) {
+#if !SCFA_PLATFORM_WINDOWS // system/threads-and-programs#another-program
         (void)::kill(sPreparePid, SIGKILL);
-        (void)::waitpid(sPreparePid, nullptr, 0);
-        sPreparePid = 0;
-      }
 #else
-      if (sPrepareProcess != nullptr) {
-        ::TerminateProcess(sPrepareProcess, 0u);
-        ::WaitForSingleObject(sPrepareProcess, 3000u);
-        ::CloseHandle(sPrepareProcess);
-        sPrepareProcess = nullptr;
-      }
-      if (sPrepareJob != nullptr) {
-        ::CloseHandle(sPrepareJob);
-        sPrepareJob = nullptr;
-      }
+        sPrepareProcess.End(0u);
 #endif
+        sPrepareStopped = true;
+      }
     }
 
     void StartKeyframePreparation()
     {
+      if (PreparationRuns() || sPrepareStopped) {
+        return; // the one of the last replay is not gone: still due at the next beat
+      }
       sPrepareStartDue = false;
       if (!replay_PrepareKeyframes || replay_KeyframeEvery <= 0) {
         return;
       }
-#if SCFA_PLATFORM_ANDROID // an app starts no program of its own, and the client is a library in the app's process
+      // An app starts no program of its own there, and the client is a library in the app's process.
+#if SCFA_PLATFORM_ANDROID // system/threads-and-programs#another-program
       scfa::Logf("Replay timeline: no keyframes prepared ahead: Android starts no hidden process");
       return;
 #endif
@@ -651,9 +764,18 @@ namespace moho
         scfa::Logf("Replay timeline: no keyframes prepared ahead: no /init to give the hidden process");
         return;
       }
+      {
+        const std::lock_guard<std::mutex> lock(sCompressLock);
+        StartFileThread();
+        if (sCompressThread == nullptr) {
+          scfa::Logf("Replay timeline: no keyframes prepared ahead: no thread to take them in");
+          return;
+        }
+      }
       const std::filesystem::path self(exePath);
       std::error_code ignored;
       const std::filesystem::path directory = PrepareDirectory();
+      std::filesystem::remove_all(directory, ignored); // what a killed one still wrote after the last replay's end
       std::filesystem::create_directories(directory, ignored);
 
       char every[32];
@@ -662,30 +784,33 @@ namespace moho
       std::snprintf(first, sizeof(first), "%d", kFirstKeyframeTick);
       // The hidden process takes two sim workers of its own (HeadlessMain.cpp); none where the player's game has none.
       const bool noWorkers = !CSimWorkerPool::ParallelEnabled();
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/threads-and-programs#another-program
       // Wide, each part read as its own text: the replay's path may be the code page's while the others are UTF-8.
       const auto ascii = [](const char* const text) {
         return std::wstring(text, text + std::strlen(text));
       };
-      const std::wstring command = L"\"" + self.wstring() +
+      std::wstring command = L"\"" + self.wstring() +
         L"\" /replaykeyframes --keep-client-data --label prepare --replay \"" +
         scfa::STR_PathTextToWide(sReplayPath.c_str()) + L"\" /init \"" + init.wstring() +
         L"\" /nobugreport /nosound /log \"" + (directory / "prepare.log").wstring() + L"\" --keyframe-every " +
         ascii(every) + L" --keyframe-first " + ascii(first) + L" --keyframe-dir \"" + directory.wstring() +
-        L"\" --keyframe-prepare --any-mod-version" + (replay_KeyframeQuietDisk ? L" --keyframe-quiet" : L"") +
-        (noWorkers ? L" /simworkers 0" : L"");
+        L"\" --keyframe-prepare --any-mod-version --play-missing-fixes" +
+        (replay_KeyframeQuietDisk ? L" --keyframe-quiet" : L"") + (noWorkers ? L" /simworkers 0" : L"");
 #endif
 
-#if !SCFA_PLATFORM_WINDOWS
+#if !SCFA_PLATFORM_WINDOWS // system/threads-and-programs#another-program
       // The same arguments as the Windows command line, without a shell in between, so the death signal
       // reaches this exe itself. Lower priority, as BELOW_NORMAL_PRIORITY_CLASS.
       const std::string initText = DISK_PathText(init);
       const std::string logPath = (directory / "prepare.log").string();
       const std::string directoryText = directory.string();
-      const std::string selfText = self.string();
-      const std::string folder = self.parent_path().string();
+      const std::string selfText = platform::posix::ExecutablePath();
+      // The hidden process finds a relative /init beside its first argument (DISK_GetLaunchDir), and a relative replay
+      // in the current folder, as this one did. The client in a Mac app bundle is started beside the bundle.
+      std::string started(platform::ProgramFolder(selfText));
+      started = started.empty() ? selfText : started + self.filename().string();
       std::vector<std::string> arguments = {
-        selfText,
+        started,
         "/replaykeyframes",
         "--keep-client-data",
         "--label",
@@ -705,8 +830,10 @@ namespace moho
         "--keyframe-dir",
         directoryText,
         "--keyframe-prepare",
-        // The viewer shows the replay with the mods it has, so its hidden process plays the same ones.
-        "--any-mod-version"
+        // The viewer shows the replay with the mods and the sim fixes it has, so its hidden process plays the same
+        // ones.
+        "--any-mod-version",
+        "--play-missing-fixes"
       };
       if (replay_KeyframeQuietDisk) {
         arguments.emplace_back("--keyframe-quiet");
@@ -719,73 +846,42 @@ namespace moho
       // build's job object does there).
       arguments.emplace_back("--keyframe-parent");
       arguments.emplace_back(std::to_string(::getpid()));
-      std::vector<char*> argv;
-      for (std::string& argument : arguments) {
-        argv.push_back(argument.data());
-      }
-      argv.push_back(nullptr);
-      const pid_t child = ::fork();
-      if (child == 0) {
-        (void)::setpriority(PRIO_PROCESS, 0, 10);
-        (void)::chdir(folder.c_str());
-        ::execv(argv[0], argv.data());
-        ::_exit(127);
-      }
-      if (child < 0) {
-        scfa::Warnf(
-          "Replay timeline: no keyframes prepared ahead: can't start %s (%s)", selfText.c_str(), std::strerror(errno)
-        );
+      // No folder: it works in this program's current one, where a relative replay is.
+      const std::expected<pid_t, std::string> child = platform::posix::StartBehind(selfText, arguments, "");
+      if (!child) {
+        scfa::Warnf("Replay timeline: no keyframes prepared ahead: %s", child.error().c_str());
         return;
       }
-      sPreparePid = child;
+      sPreparePid = *child;
 #else
-      STARTUPINFOW startup{};
-      startup.cb = sizeof(startup);
-      PROCESS_INFORMATION process{};
-      std::wstring mutableCommand = command;
-      const std::wstring folder = self.parent_path().wstring();
-      if (!::CreateProcessW(
-            nullptr,
-            mutableCommand.data(),
-            nullptr,
-            nullptr,
-            FALSE,
-            CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS | CREATE_SUSPENDED,
-            nullptr,
-            folder.c_str(),
-            &startup,
-            &process
-          )) {
+      platform::process::SOwnedStart how;
+      how.line = std::move(command);
+      how.folder = self.parent_path().wstring();
+      how.priority = BELOW_NORMAL_PRIORITY_CLASS;
+      auto started = platform::process::OwnedProcess::Start(std::move(how));
+      if (!started) {
         scfa::Warnf(
-          "Replay timeline: no keyframes prepared ahead: can't start %s (%lu)",
+          "Replay timeline: no keyframes prepared ahead: can't start %s (%s)",
           DISK_PathText(self).c_str(),
-          ::GetLastError()
+          started.error().c_str()
         );
         return;
       }
-      sPrepareJob = ::CreateJobObjectA(nullptr, nullptr);
-      if (sPrepareJob != nullptr) {
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        ::SetInformationJobObject(sPrepareJob, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
-        ::AssignProcessToJobObject(sPrepareJob, process.hProcess);
-      }
-      ::ResumeThread(process.hThread);
-      ::CloseHandle(process.hThread);
-      sPrepareProcess = process.hProcess;
+      sPrepareProcess = std::move(*started);
 #endif
       {
         const std::lock_guard<std::mutex> lock(sCompressLock);
         sPrepareScanFrom = directory;
         sPrepareScanTo = KeyframeDirectory();
         sPrepareScanning = true;
-        StartFileThread();
         sCompressWake.notify_one();
       }
-      scfa::Logf("Replay timeline: preparing keyframes ahead with a hidden %s", self.string().c_str());
+      scfa::Logf("Replay timeline: preparing keyframes ahead with a hidden %s", DISK_PathText(self).c_str());
     }
 
-    /** Takes in what the background thread has moved up from the hidden process: compressed like our own. */
+    /**
+     * Takes in what the background thread has moved up from the hidden process: compressed like our own.
+     */
     [[nodiscard]] bool HaveKeyframeNear(
       const std::int32_t tick
     )
@@ -821,7 +917,7 @@ namespace moho
           RemoveFileLater(prepared.path);
           continue;
         }
-        const std::string& path = prepared.path;
+        const std::filesystem::path& path = prepared.path;
         sKeyframeBytes += prepared.bytes;
         sKeyframes[tick] = SKeyframeFile{path, prepared.bytes};
         if (prepared.compressed) {
@@ -842,7 +938,9 @@ namespace moho
       sLastSave = {};
     }
 
-    /** Past the budget: every second one of the older half goes, oldest first, so the newest stay close together. */
+    /**
+     * Past the budget: every second one of the older half goes, oldest first, so the newest stay close together.
+     */
     void TrimKeyframes()
     {
       const std::uint64_t cap = static_cast<std::uint64_t>(std::max(replay_KeyframeMaxMB, 1)) * 1024u * 1024u;
@@ -871,7 +969,9 @@ namespace moho
       );
     }
 
-    /** On the main thread: the keyframes the background thread has finished take their small files. */
+    /**
+     * On the main thread: the keyframes the background thread has finished take their small files.
+     */
     void TakeCompressedKeyframes()
     {
       std::vector<SCompressedKeyframe> done;
@@ -903,28 +1003,27 @@ namespace moho
       TrimKeyframes();
     }
 
-    /** A keyframe ready to read from its start: the plain file, or its compressed one unpacked into a file that goes
-     * when closed. */
+    /**
+     * A keyframe ready to read from its start: the plain file, or its compressed one unpacked into a file that goes
+     * when closed.
+     */
     [[nodiscard]] std::FILE* OpenKeyframeFile(
-      const std::string& path
+      const std::filesystem::path& path
     )
     {
-      std::FILE* file = nullptr;
-      if (path.size() < 4u || !path.ends_with(".zst")) {
-        return fopen_s(&file, path.c_str(), "rb") == 0 ? file : nullptr;
+      if (path.extension() != ".zst") {
+        return platform::OpenFile(path, "rb");
       }
       const auto start = Clock::now();
       static int sRestoreFileNumber = 0;
-      const std::string plainPath =
-        (KeyframeDirectory() / ("restoring_" + std::to_string(++sRestoreFileNumber) + ".bin")).string();
-      std::FILE* input = nullptr;
-      if (fopen_s(&input, path.c_str(), "rb") != 0 || input == nullptr) {
+      const std::filesystem::path plainPath =
+        KeyframeDirectory() / ("restoring_" + std::to_string(++sRestoreFileNumber) + ".bin");
+      std::FILE* const input = platform::OpenFile(path, "rb");
+      if (input == nullptr) {
         return nullptr;
       }
-      bool ok = false;
-      if (fopen_s(&file, plainPath.c_str(), replay_KeyframeQuietDisk ? "w+bDT" : "w+bD") == 0 && file != nullptr) {
-        ok = DecompressStream(input, file) && std::fflush(file) == 0;
-      }
+      std::FILE* const file = platform::OpenScratchFile(plainPath, replay_KeyframeQuietDisk);
+      const bool ok = file != nullptr && DecompressStream(input, file) && std::fflush(file) == 0;
       std::fclose(input);
       if (!ok) {
         if (file != nullptr) {
@@ -939,13 +1038,15 @@ namespace moho
       return file;
     }
 
-    /** As `CKeyframeRequest` in headless: the sim's thread saves into it between beats. */
+    /**
+     * As `CKeyframeRequest` in headless: the sim's thread saves into it between beats.
+     */
     class CTimelineKeyframeRequest final : public ISaveRequest
     {
     public:
       CTimelineKeyframeRequest(
         const Sim& sim,
-        std::string path
+        std::filesystem::path path
       )
         : mSim(sim)
         , mPath(std::move(path))
@@ -955,16 +1056,16 @@ namespace moho
       {
         gSimExactSaveCount.fetch_add(1u);
         gSimExactArchive.store(true);
-        std::FILE* file = nullptr;
-        if (fopen_s(&file, mPath.c_str(), replay_KeyframeQuietDisk ? "wbT" : "wb") != 0 || file == nullptr) {
-          throw std::runtime_error("cannot write " + mPath);
+        std::FILE* const file = platform::OpenFile(mPath, "wb", replay_KeyframeQuietDisk);
+        if (file == nullptr) {
+          throw std::runtime_error("cannot write " + DISK_PathText(mPath));
         }
         mFile = std::shared_ptr<std::FILE>(file, SFileStarCloser{});
         SSimKeyframeHeader header{};
         SIM_CaptureKeyframeHeader(mSim, header);
         mTick = static_cast<std::int32_t>(header.tick);
         if (!SIM_WriteKeyframeHeader(file, header)) {
-          throw std::runtime_error("cannot write " + mPath);
+          throw std::runtime_error("cannot write " + DISK_PathText(mPath));
         }
         mArchive = scfa::CreateFastBinaryWriteArchive(mFile);
         return mArchive;
@@ -1000,7 +1101,7 @@ namespace moho
       }
 
       const Sim& mSim;
-      std::string mPath;
+      std::filesystem::path mPath;
       Clock::time_point mAsked = Clock::now();
       std::int32_t mTick = 0;
       std::shared_ptr<std::FILE> mFile;
@@ -1029,7 +1130,9 @@ namespace moho
       gReplayFastForward.store(false);
     }
 
-    /** Asks for a new sim at the newest keyframe at or before `tick`, or at the replay's start. */
+    /**
+     * Asks for a new sim at the newest keyframe at or before `tick`, or at the replay's start.
+     */
     void RequestRestart(
       const std::int32_t tick
     )
@@ -1084,30 +1187,19 @@ namespace moho
 
   fa::auto_ptr<SWldSessionInfo> REPLAY_SetupViewerSession(
     const char* const path,
-    fa::string* const failureReason
+    fa::string* const failureReason,
+    std::unique_ptr<scfa::Stream> opened
   )
   {
-    gVcrScanReplayLength = true;
-    gVcrReplayBeats = 0;
-    fa::auto_ptr<SWldSessionInfo> sessionInfo = VCR_SetupReplaySession(path, failureReason);
-    gVcrScanReplayLength = false;
+    std::int32_t beats = 0;
+    fa::auto_ptr<SWldSessionInfo> sessionInfo = opened
+      ? VCR_SetupReplaySessionFromStream(std::move(opened), path, failureReason, nullptr, 0, &beats)
+      : VCR_SetupReplaySession(path, failureReason, nullptr, 0, &beats);
     if (sessionInfo.get() == nullptr) {
       return sessionInfo;
     }
 
-    ForgetKeyframes();
-    RemoveLeftoverKeyframes();
-    scfa::Logf("Replay timeline: keyframes go in %s", KeyframeRoot().string().c_str());
-    EndSeek();
-    sReplayPath = path;
-    sTotalBeats = gVcrReplayBeats;
-    sLaunchPending = true;
-    sPrepareStartDue = true;
-    sRestartWanted = false;
-    sRestarting = false;
-    sStartMap.reset();
-    sDeferredTarget = -1;
-    gRuleKeepScriptBlueprints = true;
+    sessionInfo->mReplayView = SReplayView{.path = path, .beats = beats};
     return sessionInfo;
   }
 
@@ -1123,14 +1215,7 @@ namespace moho
 
   bool REPLAY_MomentsComing()
   {
-#if !SCFA_PLATFORM_WINDOWS
-    if (sPreparePid > 0 && ::waitpid(sPreparePid, nullptr, WNOHANG) != 0) {
-      sPreparePid = 0; // reaped: its id is free for another process, which StopKeyframePreparation's kill would hit
-    }
-    return sPreparePid > 0;
-#else
-    return sPrepareProcess != nullptr && ::WaitForSingleObject(sPrepareProcess, 0u) == WAIT_TIMEOUT;
-#endif
+    return PreparationRuns();
   }
 
   std::vector<std::int32_t> REPLAY_KeyframeTicks()
@@ -1234,11 +1319,7 @@ namespace moho
       StartKeyframePreparation();
     }
     // Turned off while it runs: the CPU it uses comes back at once, and what it has written stays.
-#if !SCFA_PLATFORM_WINDOWS
-    if (!replay_PrepareKeyframes && sPreparePid > 0) {
-#else
-    if (!replay_PrepareKeyframes && sPrepareProcess != nullptr) {
-#endif
+    if (PreparationRuns() && !replay_PrepareKeyframes) { // asked at each beat: one that did not start is heard of here
       TakePreparedKeyframes();
       StopKeyframePreparation();
     }
@@ -1260,7 +1341,8 @@ namespace moho
     if (tick < (sLastKeyframeTick == 0 ? kFirstKeyframeTick : sLastKeyframeTick + spacing)) {
       return;
     }
-#if SCFA_PLATFORM_ANDROID // no hidden process (StartKeyframePreparation): the viewer saves every keyframe itself
+    // No hidden process there (StartKeyframePreparation): the viewer saves every keyframe itself.
+#if SCFA_PLATFORM_ANDROID // system/threads-and-programs#another-program
     // At +10 the same ticks pass in a tenth of the time, and saving would stop the game far more than 5% of it. A move
     // back still finds a keyframe within kMaxHeldBeats.
     if (sLastSave.TooSoon(Clock::now(), tick - sLastKeyframeTick, kMaxHeldBeats)) {
@@ -1273,23 +1355,9 @@ namespace moho
       return;
     }
     // Or will be: a save stops the sim, which shows.
-#if !SCFA_PLATFORM_WINDOWS
-    // Still running: waitpid reaps nothing yet. One it has reaped is forgotten: its id is free for a process started
-    // later, which StopKeyframePreparation's kill would hit. Windows' handle holds the id until it is closed.
-    if (replay_KeyframeQuietDisk && sPreparePid > 0) {
-      if (::waitpid(sPreparePid, nullptr, WNOHANG) == 0) {
-        return;
-      }
-      sPreparePid = 0;
-    }
-#else
-    if (
-      replay_KeyframeQuietDisk && sPrepareProcess != nullptr &&
-      ::WaitForSingleObject(sPrepareProcess, 0u) == WAIT_TIMEOUT
-    ) {
+    if (replay_KeyframeQuietDisk && PreparationRuns()) {
       return;
     }
-#endif
     if (HaveKeyframeNear(tick)) {
       return;
     }
@@ -1300,7 +1368,7 @@ namespace moho
       return;
     }
     sKeyframePending = true;
-    const std::string path = (KeyframeDirectory() / ("keyframe_" + std::to_string(tick) + ".bin")).string();
+    const std::filesystem::path path = KeyframeDirectory() / ("keyframe_" + std::to_string(tick) + ".bin");
     driver.RequestSaveGame(new CTimelineKeyframeRequest(*sim, path));
   }
 
@@ -1330,25 +1398,29 @@ namespace moho
     }
   }
 
-  void REPLAY_OnTeardown()
+  void REPLAY_StartNext(
+    const SReplayView* const next
+  )
   {
-    // The teardown before this replay's session starts, not the end of the replay.
-    if (sLaunchPending) {
-      return;
-    }
     ForgetKeyframes();
     RemoveLeftoverKeyframes();
     EndSeek();
-    sReplayPath.clear();
-    sTotalBeats = 0;
+    sReplayPath = next != nullptr ? next->path : std::string();
+    sTotalBeats = next != nullptr ? next->beats : 0;
+    sPrepareStartDue = next != nullptr;
     sRestartWanted = false;
     sRestarting = false;
     sHeldTick = -1;
     sDeferredTarget = -1;
     sRestoreFile.reset();
     sStartMap.reset();
-    gRuleKeepScriptBlueprints = false;
+    if (gRuleKeepScriptBlueprints != (next != nullptr)) { // the thread that loads the next rules may read it already
+      gRuleKeepScriptBlueprints = next != nullptr;
+    }
     gSimBeatOrigin.store(0); // a later session in this process starts from its own
+    if (next != nullptr) {
+      scfa::Logf("Replay timeline: keyframes go in %s", DISK_PathText(KeyframeRoot()).c_str());
+    }
   }
 
   void REPLAY_NoteHeldTick(
@@ -1424,7 +1496,6 @@ namespace moho
     SWldSessionInfo& sessionInfo
   )
   {
-    sLaunchPending = false;
     // Not the viewer: a rejoining player's restore has just set the beat origin.
     if (sReplayPath.empty()) {
       return;

@@ -9,14 +9,18 @@
 
 set(SCFA_HEADLESS_SOURCES
   headless/BotObservation.cpp
+  headless/BotObsText.cpp
+  headless/BotTeamView.cpp
   headless/KeyframeFile.cpp
   headless/ReplayBoneStats.cpp
   headless/ReplayChangeSetCheck.cpp
   headless/ReplayCommandCheck.cpp
+  headless/ReplayFile.cpp
   headless/ReplayFpuReport.cpp
   headless/ReplayInboundCheck.cpp
   headless/ReplayKeyframes.cpp
   headless/ReplayLaunchCheck.cpp
+  headless/ReplayLuaBadCalls.cpp
   headless/ReplayLuaState.cpp
   headless/ReplayModCheck.cpp
   headless/ReplayMoments.cpp
@@ -24,10 +28,16 @@ set(SCFA_HEADLESS_SOURCES
   headless/ReplaySeats.cpp
   headless/ReplayViewPacketCheck.cpp
   headless/ReplaySyncSpy.cpp
+  headless/PredictTrace.cpp
   headless/SessionLoad.cpp
   headless/SimProbe.cpp
   headless/SimProbeCurve.cpp
+  headless/SimProbeMeasure.cpp
+  headless/SimProbeReplay.cpp
+  headless/SimSpeedCompact.cpp
   headless/SimSpeedPredict.cpp
+  headless/SimSpeedReport.cpp
+  headless/SimSpeedWorker.cpp
   headless/SimProbeLua.cpp
   headless/StateDigest.cpp
   headless/ReplayViewBench.cpp
@@ -37,7 +47,9 @@ set(SCFA_HEADLESS_SOURCES
   headless/ReplayViewFrameStats.cpp
   headless/HeadlessEntry.cpp
   headless/HeadlessMain.cpp
+  headless/GameWindow.cpp
   headless/LiveLockstep.cpp
+  headless/LiveOptions.cpp
   headless/ReplayRunner.cpp
   headless/ReplaySyncWriters.cpp
   headless/ReplayWireStats.cpp
@@ -48,7 +60,17 @@ set(SCFA_HEADLESS_SOURCES
   server/EffectOpRouter.cpp
 )
 
+# What reads a .fafreplay. The game has these from scfa_online, which headless does without.
+set(SCFA_HEADLESS_RECORDING_SOURCES
+  online/FafReplay.cpp
+  online/Json.cpp
+  update/Utf8Path.cpp
+)
+
 set(SCFA_HEADLESS_SERVER_SOURCES
+  headless/BotObservation.cpp
+  headless/BotObsText.cpp
+  headless/BotTeamView.cpp
   headless/ReplayChangeSetCheck.cpp
   headless/ReplayCommandCheck.cpp
   headless/ReplayInboundCheck.cpp
@@ -56,6 +78,7 @@ set(SCFA_HEADLESS_SERVER_SOURCES
   headless/ReplaySeats.cpp
   headless/ReplayViewPacketCheck.cpp
   headless/ReplaySyncSpy.cpp
+  headless/PredictTrace.cpp
   headless/ReplayViewBench.cpp
   headless/ReplayCommandDump.cpp
   headless/ReplayEffectDump.cpp

@@ -41,8 +41,10 @@ namespace
     return cursor;
   }
 
-  // The engine stats UIWorldViewUpdateCursorEngineStats publishes, each bound
-  // on first use.
+  /**
+   * The engine stats UIWorldViewUpdateCursorEngineStats publishes, each bound
+   * on first use.
+   */
   moho::StatItem* gCameraCursorPositionStat = nullptr;
   moho::StatItem* gCameraCursorElevationStat = nullptr;
   moho::StatItem* gCameraCursorOCellStat = nullptr;
@@ -85,7 +87,9 @@ namespace
     item->StorePrimaryBits(std::bit_cast<std::int32_t>(value));
   }
 
-  // The terrain's height at the cursor's X and Z, under any water.
+  /**
+   * The terrain's height at the cursor's X and Z, under any water.
+   */
   [[nodiscard]] float SampleCursorTerrainElevation(
     const moho::CUIWorldView& worldView,
     const moho::math::Vector3f& cursorWorldPosition
@@ -95,7 +99,9 @@ namespace
     return map->mHeightField->GetElevation(cursorWorldPosition.x, cursorWorldPosition.z);
   }
 
-  // The camera's LOD metric at the cursor, and its focus distance.
+  /**
+   * The camera's LOD metric at the cursor, and its focus distance.
+   */
   void StoreCursorLodAndFocusStats(
     moho::CameraImpl& camera,
     const moho::math::Vector3f& cursorWorldPosition,
@@ -633,6 +639,14 @@ void moho::MAUI_UpdateCursor(
     return;
   }
 
+  // Added in our engine implementation (issue #879): the window system draws the cursor over the picture, so it is made
+  // anew where the picture gets another size in the window.
+  static scfa::view::ScreenSpaces sShownIn;
+  if (sShownIn != APP_ScreenSpaces()) {
+    sShownIn = APP_ScreenSpaces();
+    cursor->mNeedsUpdate = true;
+  }
+
   if (!cursor->mNeedsUpdate) {
     return;
   }
@@ -652,7 +666,7 @@ void moho::MAUI_UpdateCursor(
   }
 
   if (cursor->mTexture.get() != nullptr) {
-    (void)device->SetCursor(cursor->mHotspotX, cursor->mHotspotY, cursor->mTexture);
+    (void)device->SetCursor(cursor->mHotspotX, cursor->mHotspotY, cursor->mTexture, APP_CursorEnlargement());
   }
 
   const bool shouldShowCursor =

@@ -7,12 +7,16 @@
 
 namespace scfa::editor
 {
-  /** One lobby option of a map's `_options.lua`: its key, label and values (each a key the script reads and a text). */
+  /**
+   * One lobby option of a map's `_options.lua`: its key, label and values (each a key the script reads and a text).
+   */
   struct LobbyOptionInfo
   {
     struct Value
     {
-      /** The value's key as written: `2` or `'true'`. */
+      /**
+       * The value's key as written: `2` or `'true'`.
+       */
       std::string key;
       bool number = false;
       double numberKey = 0.0;
@@ -23,10 +27,14 @@ namespace scfa::editor
     std::string label;
     std::string help;
     std::vector<Value> values;
-    /** `default`: the lobby's first pick, an index into `values` from 1 (FAF's lobby reads it so); 0 when none. */
+    /**
+     * `default`: the lobby's first pick, an index into `values` from 1 (FAF's lobby reads it so); 0 when none.
+     */
     int defaultIndex = 0;
   };
-  /** The options in an `_options.lua`'s text (`options = { {...}, ... }`); commented-out ones are not there. */
+  /**
+   * The options in an `_options.lua`'s text (`options = { {...}, ... }`); commented-out ones are not there.
+   */
   std::vector<LobbyOptionInfo> ParseLobbyOptions(const std::string& optionsText);
 
   /**
@@ -46,30 +54,48 @@ namespace scfa::editor
     };
     struct Case
     {
-      /** A value index (into the option's values) per key in `keys`; -1 for a key the lobby doesn't offer. */
+      /**
+       * A value index (into the option's values) per key in `keys`; -1 for a key the lobby doesn't offer.
+       */
       std::vector<int> picks;
       Made made = Made::No;
-      /** What it is made as, in the settings where it may be made. */
+      /**
+       * What it is made as, in the settings where it may be made.
+       */
       bool asWreck = false;
       bool asUnit = false;
     };
-    /** Some creation in the script names the group. */
+    /**
+     * Some creation in the script names the group.
+     */
     bool scriptNames = false;
-    /** The options the decision reads, in the script's order. */
+    /**
+     * The options the decision reads, in the script's order.
+     */
     std::vector<std::string> keys;
-    /** Per key: its option in `_options.lua`, or -1 when the lobby doesn't offer it (the script's default then). */
+    /**
+     * Per key: its option in `_options.lua`, or -1 when the lobby doesn't offer it (the script's default then).
+     */
     std::vector<int> optionIndex;
-    /** Per key: the script's default (`or 1`) as written, empty when it has none. */
+    /**
+     * Per key: the script's default (`or 1`) as written, empty when it has none.
+     */
     std::vector<std::string> scriptDefault;
-    /** Every combination of the keys' values (at most 256). */
+    /**
+     * Every combination of the keys' values (at most 256).
+     */
     std::vector<Case> cases;
-    /** No setting creates it. */
+    /**
+     * No setting creates it.
+     */
     [[nodiscard]] bool Never() const;
   };
   GroupLobbyRule
   LobbyRuleOfGroup(const std::string& script, const std::vector<LobbyOptionInfo>& options, const std::string& group);
 
-  /** The rule as lines for the Properties panel: which option, and what each of its values does to the group. */
+  /**
+   * The rule as lines for the Properties panel: which option, and what each of its values does to the group.
+   */
   std::vector<std::string> DescribeLobbyRule(const GroupLobbyRule& rule, const std::vector<LobbyOptionInfo>& options);
 
   /**
@@ -86,7 +112,9 @@ namespace scfa::editor
   };
   std::vector<ScriptGroupLoop> ScriptGroupLoops(const std::string& script);
 
-  /** The first lobby setting that creates the group, as `Wreckage = "T3 wreckage"`; "every game"; or why never. */
+  /**
+   * The first lobby setting that creates the group, as `Wreckage = "T3 wreckage"`; "every game"; or why never.
+   */
   std::string LobbyRuleWhen(const GroupLobbyRule& rule, const std::vector<LobbyOptionInfo>& options);
 
   /**
@@ -98,17 +126,25 @@ namespace scfa::editor
    */
   struct SpawnTarget
   {
-    /** Its path in the army's tree (an existing group's own; a new one at the top). */
+    /**
+     * Its path in the army's tree (an existing group's own; a new one at the top).
+     */
     std::vector<std::string> path;
     bool exists = false;
     GroupLobbyRule rule;
-    /** LobbyRuleWhen, with `optionsWith` applied when there is one. */
+    /**
+     * LobbyRuleWhen, with `optionsWith` applied when there is one.
+     */
     std::string when;
     bool wreck = false;
     bool unit = false;
-    /** `_options.lua` with what makes it spawn added; empty when it already spawns with some setting. */
+    /**
+     * `_options.lua` with what makes it spawn added; empty when it already spawns with some setting.
+     */
     std::string optionsWith;
-    /** What `optionsWith` adds, in a few words. */
+    /**
+     * What `optionsWith` adds, in a few words.
+     */
     std::string optionsChange;
   };
   std::vector<SpawnTarget> SpawnTargets(

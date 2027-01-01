@@ -1,0 +1,102 @@
+Test project C:/x/build
+    Start 1: merge
+1/1 Test #1: merge ............................***Failed    4.54 sec
+[ RUN      ] Merge.SamePicture
+1 buckets: 100 pixels drawn, 0 differ
+2 buckets: 100 pixels drawn, 0 differ
+3 buckets: 100 pixels drawn, 0 differ
+4 buckets: 100 pixels drawn, 0 differ
+5 buckets: 100 pixels drawn, 0 differ
+6 buckets: 100 pixels drawn, 0 differ
+7 buckets: 100 pixels drawn, 0 differ
+8 buckets: 100 pixels drawn, 0 differ
+9 buckets: 100 pixels drawn, 0 differ
+10 buckets: 100 pixels drawn, 0 differ
+11 buckets: 100 pixels drawn, 0 differ
+12 buckets: 100 pixels drawn, 0 differ
+13 buckets: 100 pixels drawn, 0 differ
+14 buckets: 100 pixels drawn, 0 differ
+15 buckets: 100 pixels drawn, 0 differ
+16 buckets: 100 pixels drawn, 0 differ
+17 buckets: 100 pixels drawn, 0 differ
+18 buckets: 100 pixels drawn, 0 differ
+19 buckets: 100 pixels drawn, 0 differ
+20 buckets: 100 pixels drawn, 0 differ
+21 buckets: 100 pixels drawn, 0 differ
+22 buckets: 100 pixels drawn, 0 differ
+23 buckets: 100 pixels drawn, 0 differ
+24 buckets: 100 pixels drawn, 0 differ
+25 buckets: 100 pixels drawn, 0 differ
+26 buckets: 100 pixels drawn, 0 differ
+27 buckets: 100 pixels drawn, 0 differ
+28 buckets: 100 pixels drawn, 0 differ
+29 buckets: 100 pixels drawn, 0 differ
+30 buckets: 100 pixels drawn, 0 differ
+31 buckets: 100 pixels drawn, 0 differ
+32 buckets: 100 pixels drawn, 0 differ
+33 buckets: 100 pixels drawn, 0 differ
+34 buckets: 100 pixels drawn, 0 differ
+35 buckets: 100 pixels drawn, 0 differ
+36 buckets: 100 pixels drawn, 0 differ
+37 buckets: 100 pixels drawn, 0 differ
+38 buckets: 100 pixels drawn, 0 differ
+39 buckets: 100 pixels drawn, 0 differ
+40 buckets: 100 pixels drawn, 0 differ
+41 buckets: 100 pixels drawn, 0 differ
+42 buckets: 100 pixels drawn, 0 differ
+43 buckets: 100 pixels drawn, 0 differ
+44 buckets: 100 pixels drawn, 0 differ
+45 buckets: 100 pixels drawn, 0 differ
+46 buckets: 100 pixels drawn, 0 differ
+47 buckets: 100 pixels drawn, 0 differ
+48 buckets: 100 pixels drawn, 0 differ
+49 buckets: 100 pixels drawn, 0 differ
+50 buckets: 100 pixels drawn, 0 differ
+tests\particles\MergeTests.cpp(168): error: Expected: (largest) < (1.0F / 1024.0F), actual: 0.25 vs 0.0009765625
+Google Test trace:
+tests\particles\MergeTests.cpp(254): soft particles
+51 buckets: 100 pixels drawn, 0 differ
+52 buckets: 100 pixels drawn, 0 differ
+53 buckets: 100 pixels drawn, 0 differ
+54 buckets: 100 pixels drawn, 0 differ
+55 buckets: 100 pixels drawn, 0 differ
+56 buckets: 100 pixels drawn, 0 differ
+57 buckets: 100 pixels drawn, 0 differ
+58 buckets: 100 pixels drawn, 0 differ
+59 buckets: 100 pixels drawn, 0 differ
+60 buckets: 100 pixels drawn, 0 differ
+61 buckets: 100 pixels drawn, 0 differ
+62 buckets: 100 pixels drawn, 0 differ
+63 buckets: 100 pixels drawn, 0 differ
+64 buckets: 100 pixels drawn, 0 differ
+65 buckets: 100 pixels drawn, 0 differ
+66 buckets: 100 pixels drawn, 0 differ
+67 buckets: 100 pixels drawn, 0 differ
+68 buckets: 100 pixels drawn, 0 differ
+69 buckets: 100 pixels drawn, 0 differ
+70 buckets: 100 pixels drawn, 0 differ
+71 buckets: 100 pixels drawn, 0 differ
+72 buckets: 100 pixels drawn, 0 differ
+73 buckets: 100 pixels drawn, 0 differ
+74 buckets: 100 pixels drawn, 0 differ
+75 buckets: 100 pixels drawn, 0 differ
+76 buckets: 100 pixels drawn, 0 differ
+77 buckets: 100 pixels drawn, 0 differ
+78 buckets: 100 pixels drawn, 0 differ
+79 buckets: 100 pixels drawn, 0 differ
+80 buckets: 100 pixels drawn, 0 differ
+81 buckets: 100 pixels drawn, 0 differ
+82 buckets: 100 pixels drawn, 0 differ
+83 buckets: 100 pixels drawn, 0 differ
+84 buckets: 100 pixels drawn, 0 differ
+85 buckets: 100 pixels drawn, 0 differ
+86 buckets: 100 pixels drawn, 0 differ
+87 buckets: 100 pixels drawn, 0 differ
+88 buckets: 100 pixels drawn, 0 differ
+89 buckets: 100 pixels drawn, 0 differ
+90 buckets: 100 pixels drawn, 0 differ
+[  FAILED  ] Merge.SamePicture (4535 ms)
+[  FAILED  ] 1 test, listed below:
+[  FAILED  ] Merge.SamePicture
+
+0% tests passed, 1 tests failed out of 1

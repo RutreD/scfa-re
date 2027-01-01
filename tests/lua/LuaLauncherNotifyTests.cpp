@@ -22,6 +22,9 @@ namespace
       ASSERT_TRUE(in.good()) << path;
       const std::string source{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
       LoadLauncherLang();
+      std::ifstream serversIn(std::string(SCFA_LAUNCHER_LUA_DIR) + "/servers.lua", std::ios::binary);
+      ASSERT_TRUE(serversIn.good());
+      const std::string servers{std::istreambuf_iterator<char>(serversIn), std::istreambuf_iterator<char>()};
       Run(
         R"(
         function LOG() end
@@ -34,6 +37,7 @@ namespace
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
             return { Colors = {}, Scale = function(n) return n end }
           end
+          if path == '/scfa/modules/lua/ui/launcher/servers.lua' then return serversModule end
           return {}
         end
         sounds = {}
@@ -42,6 +46,7 @@ namespace
         queues = { state = 'idle', foundCount = 0 }
         function FafOnline_Queues() return queues end)"
       );
+      Run(servers + "\nserversModule = { Base = Base }");
       Run(source);
       Run("notifier = Create({}) notifier:PollMatch()");
     }
@@ -75,8 +80,10 @@ namespace
     )");
   }
 
-  // An account's notices: a lobby that retries keeps them and goes on reading chat, another account starts without
-  // them; those of no account (updates) and those from before the first sign-in stay.
+  /**
+   * An account's notices: a lobby that retries keeps them and goes on reading chat, another account starts without
+   * them; those of no account (updates) and those from before the first sign-in stay.
+   */
   TEST_F(
     LuaLauncherNotify,
     AnotherAccountStartsWithoutThePreviousNoticesAndALobbyRetryKeepsThem
@@ -110,7 +117,9 @@ namespace
     )");
   }
 
-  // The bell counts only the unseen notices an account switch keeps: an update seen before stays seen.
+  /**
+   * The bell counts only the unseen notices an account switch keeps: an update seen before stays seen.
+   */
   TEST_F(
     LuaLauncherNotify,
     AnAccountSwitchCountsOnlyTheUnseenNoticesItKeeps
@@ -136,7 +145,33 @@ namespace
       notifier.launcher.lastStatus = { signIn = 'signedin', lobby = 'signedin', login = 'Second', server = 'test' }
       notifier:Poll()
       assert(table.getn(notifier.notices) == 1 and notifier.notices[1].kind == 'update' and notifier.unseen == 0)
+      -- The same server through the relay in Russia is the same account: its notices stay.
+      table.insert(notifier.notices, 1, { kind = 'message', title = 'On the test server' })
+      notifier.launcher.lastStatus = { signIn = 'signedin', lobby = 'signedin', login = 'Second', server = 'test-ru' }
+      notifier:Poll()
+      assert(table.getn(notifier.notices) == 2, 'notices ' .. table.getn(notifier.notices))
     )");
+  }
+
+  TEST_F(
+    LuaLauncherNotify,
+    AMatchFoundRingsAFewTimesAndBringsTheGameUpOnce
+  )
+  {
+    Run(R"(
+      now, raised = 0, 0
+      function GetSystemTimeSeconds() return now end
+      function FafOnline_BringToFront() raised = raised + 1 end
+      notifier:PollMatch()
+      assert(raised == 0)
+      queues = { state = 'found', matched = 'ladder1v1', foundCount = 1 }
+      for tick = 0, 40 do
+        now = tick / 2
+        notifier:PollMatch()
+      end
+    )");
+    EXPECT_EQ(Num("return raised"), 1.0);
+    EXPECT_EQ(Num("return table.getn(sounds)"), 3.0);
   }
 
   TEST_F(
@@ -194,7 +229,9 @@ namespace
     EXPECT_EQ(Num("return table.getn(notifier.notices)"), 0.0);
   }
 
-  // match_found and game_launch between two looks: the state is idle again, the count tells.
+  /**
+   * match_found and game_launch between two looks: the state is idle again, the count tells.
+   */
   TEST_F(
     LuaLauncherNotify,
     AMatchWhoseGameStartedBeforeTheNextLookStillAlerts
@@ -205,7 +242,9 @@ namespace
     EXPECT_EQ(Num("return table.getn(notifier.notices)"), 1.0);
   }
 
-  // A launcher made again after a game sees the count of the matches before it: no alert for those.
+  /**
+   * A launcher made again after a game sees the count of the matches before it: no alert for those.
+   */
   TEST_F(
     LuaLauncherNotify,
     ANewLauncherDoesNotAlertForEarlierMatches

@@ -59,7 +59,9 @@ namespace scfa::headless
       return mLockstep;
     }
 
-    /** One beat's four lists, in `DoBeat`'s order. Ids are the session's (the sim's, or the view client's). */
+    /**
+     * One beat's four lists, in `DoBeat`'s order. Ids are the session's (the sim's, or the view client's).
+     */
     void ApplyBeat(
       const std::vector<remote::wire::SCommandDescriptor>& descriptors,
       const std::vector<std::pair<std::uint32_t, remote::wire::SCommandData>>& updates,
@@ -74,15 +76,23 @@ namespace scfa::headless
       return found != mHelpers.end() ? &found->second : nullptr;
     }
 
-    /** A unit's queues at `beat` as text; written when they differ from its last. */
+    /**
+     * A unit's queues at `beat` as text; written when they differ from its last.
+     */
     void Unit(std::uint32_t beat, std::uint32_t unit, std::string text);
-    /** The beat is over: units written before and not this beat are gone. */
+    /**
+     * The beat is over: units written before and not this beat are gone.
+     */
     void EndBeat(std::uint32_t beat);
 
-    /** One queue entry as text: the sim's command id, its helper's record (`?` for none), targets as given. */
+    /**
+     * One queue entry as text: the sim's command id, its helper's record (`?` for none), targets as given.
+     */
     [[nodiscard]] static std::string
     Entry(std::uint32_t simCommand, const SHelper* helper, const std::string& target1, const std::string& target2);
-    /** A target as text, its entity as `entity` says it (the sim's id, `none`, or a server-mode client's note). */
+    /**
+     * A target as text, its entity as `entity` says it (the sim's id, `none`, or a server-mode client's note).
+     */
     [[nodiscard]] static std::string Target(const remote::wire::SCommandTarget& target, const std::string& entity);
 
     [[nodiscard]] std::string Summary() const;

@@ -18,14 +18,18 @@ namespace scfa::editor
     bool props = true;
     bool decals = true;
 
-    /** Whether a marker of this group may be picked. */
+    /**
+     * Whether a marker of this group may be picked.
+     */
     [[nodiscard]] bool Marker(
       const MarkerGroup group
     ) const noexcept
     {
       return group == MarkerGroup::PathNodes ? pathNodes : markers;
     }
-    /** Whether every kind may be picked (nothing filtered). */
+    /**
+     * Whether every kind may be picked (nothing filtered).
+     */
     [[nodiscard]] bool All() const noexcept
     {
       return markers && pathNodes && units && props && decals;

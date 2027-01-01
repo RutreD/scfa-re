@@ -22,7 +22,9 @@ namespace moho::environment
     Storm = 3,
   };
 
-  /** From this minute of game time on, this weather. */
+  /**
+   * From this minute of game time on, this weather.
+   */
   struct WeatherStep
   {
     float minute = 0.0f;
@@ -32,7 +34,9 @@ namespace moho::environment
 
   constexpr std::size_t kMaxWeatherSteps = 16U;
 
-  /** The fields of a `Spec` that were given; the others keep what an earlier layer or the default says. */
+  /**
+   * The fields of a `Spec` that were given; the others keep what an earlier layer or the default says.
+   */
   enum Field : std::uint32_t
   {
     kCycle = 1U << 0U,
@@ -67,7 +71,9 @@ namespace moho::environment
   {
     std::uint32_t given = 0U;
 
-    // Time of day.
+    /**
+     * Time of day.
+     */
     std::uint32_t cycle = 1U; // 1: the hour runs with game time from `hour`; 0: it stays at `hour`
     float hour = 10.0f;       // 0 to 24; 12 is noon, when the sun stands where the map put it
     float dayMinutes = 30.0f; // minutes of game time a whole day and night take
@@ -76,7 +82,9 @@ namespace moho::environment
     float nightColour[3] = {0.62f, 0.74f, 1.0f};
     float duskColour[3] = {1.0f, 0.56f, 0.32f};
 
-    // Weather: one kind, or a programme of steps (the programme wins while it has steps).
+    /**
+     * Weather: one kind, or a programme of steps (the programme wins while it has steps).
+     */
     Weather weather = Weather::Clear;
     float weatherAmount = 1.0f;
     float weatherRamp = 60.0f; // seconds for the ground to get wet or snowed over
@@ -84,7 +92,9 @@ namespace moho::environment
     std::uint32_t stepCount = 0U;
     std::array<WeatherStep, kMaxWeatherSteps> steps{};
 
-    // Fog (the height fog and haze of ren_Atmosphere).
+    /**
+     * Fog (the height fog and haze of ren_Atmosphere).
+     */
     float fogDensity = 1.0f;                 // times the player's density, 0 to 4
     float fogHeight = 0.0f;                  // world units the fog stands over the low ground; 0 keeps the player's
     float fogColour[3] = {1.0f, 1.0f, 1.0f}; // tints the fog's own colour
@@ -96,19 +106,29 @@ namespace moho::environment
     float exposureKey = 1.0f;  // times the brightness automatic exposure aims for, 0.5 to 2
   };
 
-  /** Brings every given field of `spec` into its range and puts the programme's steps in order of time. */
+  /**
+   * Brings every given field of `spec` into its range and puts the programme's steps in order of time.
+   */
   void Tidy(Spec& spec) noexcept;
 
-  /** `over`'s given fields laid over `base`. */
+  /**
+   * `over`'s given fields laid over `base`.
+   */
   [[nodiscard]] Spec Merge(const Spec& base, const Spec& over) noexcept;
 
-  /** An hour brought into 0 to 24; 12 for one that is no number. */
+  /**
+   * An hour brought into 0 to 24; 12 for one that is no number.
+   */
   [[nodiscard]] float WrapHour(float hour) noexcept;
 
-  /** The hour of the day, 0 to 24, after `gameSeconds` of game time. */
+  /**
+   * The hour of the day, 0 to 24, after `gameSeconds` of game time.
+   */
   [[nodiscard]] float HourAt(const Spec& spec, double gameSeconds) noexcept;
 
-  /** The map's own light, as its file gives it; `direction` points at the sun. */
+  /**
+   * The map's own light, as its file gives it; `direction` points at the sun.
+   */
   struct Light
   {
     float direction[3] = {0.0f, 1.0f, 0.0f};
@@ -117,7 +137,9 @@ namespace moho::environment
     float shadowFill[3] = {0.0f, 0.0f, 0.0f};
   };
 
-  /** The light at an hour, with what the other passes need to know about it. */
+  /**
+   * The light at an hour, with what the other passes need to know about it.
+   */
   struct Sky
   {
     Light light;            // the sun by day, the moon by night
@@ -127,7 +149,9 @@ namespace moho::environment
     float strength = 1.0f;  // the light's brightness against the map's own sun, for what shines by it
   };
 
-  /** How the lighting in use adds a map's light up on open level ground, and what the picture then passes. */
+  /**
+   * How the lighting in use adds a map's light up on open level ground, and what the picture then passes.
+   */
   struct LightSums
   {
     float power = 2.2f; // what colours are raised to before they are added: 2.2 the modern lighting, 1 the classic
@@ -146,7 +170,9 @@ namespace moho::environment
    */
   [[nodiscard]] Sky SkyAt(const Spec& spec, const Light& map, float hour, const LightSums& sums = {}) noexcept;
 
-  /** `light` on open level ground under a sun `height` up (its direction's upward part), added up as `sums` says. */
+  /**
+   * `light` on open level ground under a sun `height` up (its direction's upward part), added up as `sums` says.
+   */
   [[nodiscard]] float LevelLight(const Light& light, float height, const LightSums& sums) noexcept;
 
   /**
@@ -156,8 +182,32 @@ namespace moho::environment
    */
   [[nodiscard]] float LightShare(float share, float lightPower, bool film) noexcept;
 
-  /** The other way round: the share of noon's brightness in the picture for `ratio` of noon's light. */
+  /**
+   * The other way round: the share of noon's brightness in the picture for `ratio` of noon's light.
+   */
   [[nodiscard]] float PictureShare(float ratio, float lightPower, bool film) noexcept;
+
+  /**
+   * How open level ground looks at an hour against its look at noon, per colour.
+   */
+  struct HourLook
+  {
+    float groundShare[3] = {1.0f, 1.0f, 1.0f}; // of noon's light, as the lighting in use adds it up
+    float displayTint[3] = {1.0f, 1.0f, 1.0f}; // of noon's brightness in the picture
+    float lightTint[3] = {1.0f, 1.0f, 1.0f};   // the light that shows as displayTint
+    float nightShare = 0.0f;                   // how far the night has come: 1 from half of noon's brightness down
+    float nightGround[3] = {0.0f, 0.0f, 0.0f}; // noon's light as the terrain shaders add it up, times nightShare
+  };
+
+  /**
+   * The look under `now`, SkyAt's light for the hour; `strength` is the map's lighting multiplier.
+   */
+  [[nodiscard]] HourLook HourLookAt(const Light& map, const Light& now, const LightSums& sums, float strength) noexcept;
+
+  /**
+   * How much more light ground that shows as `displayTint` of its noon look has at noon: 0 by day.
+   */
+  [[nodiscard]] float NoonGain(float displayTint) noexcept;
 
   struct WeatherNow
   {
@@ -165,7 +215,9 @@ namespace moho::environment
     float amount = 1.0f;
   };
 
-  /** The spec's weather after `gameSeconds`: its programme's step at that time, or its one kind. */
+  /**
+   * The spec's weather after `gameSeconds`: its programme's step at that time, or its one kind.
+   */
   [[nodiscard]] WeatherNow WeatherAt(const Spec& spec, double gameSeconds) noexcept;
 
   /**
@@ -174,7 +226,9 @@ namespace moho::environment
    */
   [[nodiscard]] WeatherNow ChangingWeatherAt(std::uint32_t seed, double gameSeconds) noexcept;
 
-  /** How many times denser the fog is at `hour`: the spec's density, more round sunrise by its dawn value. */
+  /**
+   * How many times denser the fog is at `hour`: the spec's density, more round sunrise by its dawn value.
+   */
   [[nodiscard]] float FogDensityAt(const Spec& spec, float hour) noexcept;
 
   /**
@@ -183,9 +237,13 @@ namespace moho::environment
    */
   [[nodiscard]] float ExposureKeyAt(const Spec& spec, float light) noexcept;
 
-  /** The factor the spec's exposure bias multiplies light by (2 to the power of its stops). */
+  /**
+   * The factor the spec's exposure bias multiplies light by (2 to the power of its stops).
+   */
   [[nodiscard]] float ExposureGain(const Spec& spec) noexcept;
 
-  /** A number for a map's name, the same on every system. */
+  /**
+   * A number for a map's name, the same on every system.
+   */
   [[nodiscard]] std::uint32_t SeedOf(const char* text) noexcept;
 } // namespace moho::environment

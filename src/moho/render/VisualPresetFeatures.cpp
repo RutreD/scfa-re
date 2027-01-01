@@ -75,7 +75,7 @@ namespace moho::render
           {"<LOC _Medium>Medium", "balanced"},
           {"<LOC _High>High", "enhanced"},
           {"<LOC _Ultra>Ultra", "high"},
-          {"<LOC _Custom>Custom", "custom"}
+          {"Custom", "custom"} // the game's own word for it means "user" in some languages (optionhelp.lua has ours)
         };
         feature.defaultLevel = 2;
         SupportOn(feature, true, true, true, true, "");
@@ -87,13 +87,13 @@ namespace moho::render
         feature.title = "Water Quality";
         feature.tip = "Reflection and refraction of the water. Low draws the mirrored units at half the screen size "
                       "and filters their lookup, Medium also filters the refraction and softens the shoreline, High "
-                      "draws the reflection at 1.5 times the screen size. Changes apply at once. Off is the shipped "
+                      "draws the reflection at 1.5 times the screen size. Changes apply at once. Off is the original "
                       "look.";
         feature.console = "ren_WaterQuality";
         feature.after = "texture_anisotropy";
         feature.numericKeys = true;
         feature.states = {
-          {"Off (shipped)", "0", "0"}, {"Low (half size)", "1", "1"}, {"Medium", "2", "2"}, {"High (1.5x)", "3", "3"}
+          {"Off (original)", "0", "0"}, {"Low (half size)", "1", "1"}, {"Medium", "2", "2"}, {"High (1.5x)", "3", "3"}
         };
         feature.defaultLevel = 1;
         SupportOn(feature, false, true, true, true, "Direct3D 9 draws the shipped water");
@@ -103,12 +103,18 @@ namespace moho::render
         Feature feature;
         feature.key = "water_reflections";
         feature.title = "Water Reflections";
-        feature.tip = "Seen from a low camera, the water reflects the terrain, buildings and units around it "
-                      "(screen-space reflections), not only the sky and the mirrored units. Changes apply at once.";
+        feature.tip =
+          "Seen from a low camera, the water reflects the terrain, buildings and units around it, not only the sky "
+          "and the mirrored units. \"Ray traced\" also reflects what is off the screen or hidden in it; it costs "
+          "frame rate and needs a graphics card that traces rays, on Direct3D 12 or Vulkan. Applies at once.";
         feature.console = "ren_WaterSSR";
         feature.after = "water_quality";
         feature.numericKeys = true;
-        feature.states = {{"<LOC _Off>", "0", "0"}, {"<LOC _On>", "1", "1"}};
+        feature.states = {
+          {"<LOC _Off>", "0", "0", nullptr, "ren_RayWaterReflections 0"},
+          {"Standard", "1", "1", nullptr, "ren_RayWaterReflections 0"},
+          {"Ray traced", "2", "1", nullptr, "ren_RayWaterReflections 1", StateNeeds::RayTracing}
+        };
         feature.defaultLevel = 1;
         SupportOn(feature, false, true, true, true, "Direct3D 9 draws the shipped water");
         RegisterFeature(feature);
@@ -170,7 +176,7 @@ namespace moho::render
       {
         Feature feature;
         feature.key = "hdr_auto_exposure";
-        feature.title = "Automatic exposure";
+        feature.title = "Brighten dark views";
         feature.tip = "Direct3D 11, 12 and Vulkan, with HDR lighting on: the picture brightens over about a second "
                       "when the view turns murky (under cloud, in a dark map), as an eye does; bright views keep the "
                       "map's own brightness. Off keeps the map's brightness everywhere.";
@@ -186,9 +192,9 @@ namespace moho::render
         // The player's own taste, like a monitor's brightness: no preset sets it.
         Feature feature;
         feature.key = "hdr_exposure_level";
-        feature.title = "Exposure";
+        feature.title = "Picture brightness";
         feature.tip = "Direct3D 11, 12 and Vulkan, with HDR lighting on: how bright the whole picture is. Each step "
-                      "is about a third brighter or darker than the one beside it. It works with Automatic exposure "
+                      "is about a third brighter or darker than the one beside it. It works with Brighten dark views "
                       "on or off: with that off, raise this on maps that look dark.";
         feature.console = "ren_HdrExposure";
         feature.after = "hdr_auto_exposure";
@@ -240,24 +246,25 @@ namespace moho::render
         RegisterFeature(feature);
       }
       {
+        // The player's own say over what a lobby's host picked (docs/playing/LOBBY_WEATHER.md); no preset sets it.
         Feature feature;
-        feature.key = "hdr_bloom";
-        feature.title = "HDR bloom";
+        feature.key = "lobby_look";
+        feature.title = "Host's weather and time";
         feature.tip =
-          "Direct3D 12 and Vulkan, with HDR lighting and the wide bloom on: explosions, beams and other light "
-          "brighter than white glow softly around their brightest parts. Off keeps the bloom as it was.";
-        feature.console = "ren_HdrBloom";
-        feature.after = "hdr_auto_exposure";
+          "In a game whose host picked the weather or the time of day for everyone: On shows the host's choice, Off "
+          "your own Weather and Day and night. It is only a look and never affects the game.";
+        feature.console = "ren_LobbyEnvironment";
+        feature.after = "day_night";
         feature.numericKeys = true;
-        feature.states = {{"<LOC _On>", "1", "0.4"}, {"<LOC _Off>", "0", "0"}};
-        feature.defaultLevel = 1;
-        SupportOn(feature, false, false, true, true, "needs Direct3D 12 or Vulkan");
+        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 0;
+        SupportOn(feature, true, true, true, true, "");
         RegisterFeature(feature);
       }
       {
         Feature feature;
         feature.key = "water_detail";
-        feature.title = "Detailed water";
+        feature.title = "Sun glitter and clear shallows";
         feature.tip = "Direct3D 9, 12 and Vulkan, high fidelity: rolling waves, a sun path and sparkles on the water, "
                       "clear shallows and foam at the shore.";
         feature.console = "ren_WaterDetail";
@@ -266,6 +273,19 @@ namespace moho::render
         feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
         feature.defaultLevel = 0;
         SupportOn(feature, true, false, true, true, "needs Direct3D 9, 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "water_particle_wakes";
+        feature.title = "Propeller wash";
+        feature.tip = "Start the white wake at the stern of moving ships. Off keeps the original wakes.";
+        feature.console = "ren_WaterParticleWakes";
+        feature.after = "water_detail";
+        feature.numericKeys = true;
+        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 1;
+        SupportOn(feature, true, false, false, false, "other renderers use Ship wakes under Water Simulation");
         RegisterFeature(feature);
       }
       {
@@ -328,14 +348,50 @@ namespace moho::render
         Feature feature;
         feature.key = "shield_ripples";
         feature.title = "Shield waves";
-        feature.tip = "Direct3D 11, 12 and Vulkan: a hit on a shield sends a wave over the dome. The waves of several "
-                      "hits add up and cancel like waves on water, and carry on into overlapping shields.";
+        feature.tip =
+          "Direct3D 11, 12 and Vulkan: a hit on a shield sends a wave over the dome. The waves of several "
+          "hits add up and carry on into overlapping shields. Electric arcs, a lightning ring, bolts from the "
+          "hit or a ring of light.";
         feature.console = "ren_ShieldRipples";
         feature.after = "hit_marks";
         feature.numericKeys = true;
+        feature.states = {
+          {"Electric arcs", "1", "1"},
+          {"Lightning ring", "2", "2"},
+          {"Bolts from the hit", "3", "3"},
+          {"Ring of light", "4", "4"},
+          {"<LOC _Off>", "0", "0"}
+        };
+        feature.defaultLevel = 4;
+        SupportOn(feature, false, true, true, true, "needs Direct3D 11, 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "unit_wet";
+        feature.title = "Wet units";
+        feature.tip = "Direct3D 12 and Vulkan: units that come out of the water are wet and glossy until they dry, and "
+                      "water runs down their sides and drips from them.";
+        feature.console = "ren_UnitWet";
+        feature.after = "shield_ripples";
+        feature.numericKeys = true;
         feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
         feature.defaultLevel = 1;
-        SupportOn(feature, false, true, true, true, "needs Direct3D 11, 12 or Vulkan");
+        SupportOn(feature, false, false, true, true, "needs Direct3D 12 or Vulkan");
+        RegisterFeature(feature);
+      }
+      {
+        Feature feature;
+        feature.key = "sun_disc";
+        feature.title = "Sun in the sky";
+        feature.tip = "Direct3D 12 and Vulkan: the sun stands in the sky with a glow round it, low enough for the "
+                      "camera to see it, and the moon by night. Land, clouds and bad weather hide it.";
+        feature.console = "ren_SunDisc";
+        feature.after = "atmosphere";
+        feature.numericKeys = true;
+        feature.states = {{"<LOC _On>", "1", "1"}, {"<LOC _Off>", "0", "0"}};
+        feature.defaultLevel = 1;
+        SupportOn(feature, false, false, true, true, "needs Direct3D 12 or Vulkan");
         RegisterFeature(feature);
       }
       {

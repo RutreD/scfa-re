@@ -138,7 +138,9 @@ namespace
   class LuaLobbyConnectionTest : public scfa_lua_tests::LuaLobbyHookFixture
   {
   protected:
-    /** A file of the hook folder (data/scfa/lua), whole. */
+    /**
+     * A file of the hook folder (data/scfa/lua), whole.
+     */
     static std::string HookFile(
       const std::string& relative
     )
@@ -314,8 +316,10 @@ namespace
     EXPECT_EQ(Num("return nodes[1].otherMessages"), 1.0);
   }
 
-  // The hook in lobby.lua: without connectiontest.lua (here import gives an empty table) the lobby's screen is made
-  // as before; with it, the button is shown in a multiplayer lobby only.
+  /**
+   * The hook in lobby.lua: without connectiontest.lua (here import gives an empty table) the lobby's screen is made
+   * as before; with it, the button is shown in a multiplayer lobby only.
+   */
   TEST_F(
     LuaLobbyConnectionTest,
     TheHookShowsTheButtonInAMultiplayerLobbyAndNeedsNoModule

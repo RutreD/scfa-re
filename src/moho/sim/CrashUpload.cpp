@@ -17,7 +17,9 @@
 
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/utils/Logging.h"
+#include "moho/misc/StartupHelpers.h"
 #include "moho/sim/DesyncTelemetry.h"
+#include "platform/NumberText.h"
 
 namespace moho
 {
@@ -29,13 +31,17 @@ namespace moho
     constexpr std::string_view kAssertTag = "_assert";
     constexpr std::string_view kSendMarker = scfa::diag::kCrashSendMarker;
     constexpr std::string_view kSentMarker = scfa::diag::kCrashSentMarker; // holds the upload's name
-    /// A report is text of a few hundred KB; anything near this is not one.
+    /**
+     * A report is text of a few hundred KB; anything near this is not one.
+     */
     constexpr std::uintmax_t kMaxReportBytes = 16u << 20;
     constexpr std::size_t kMaxSignatureFrames = 5;
     constexpr std::string_view kGameIdLabel = "game id   : ";
     constexpr std::string_view kMapLabel = "map       : ";
 
-    /// The Game section's values, noted at session start; the crash path only reads them.
+    /**
+     * The Game section's values, noted at session start; the crash path only reads them.
+     */
     std::array<char, 32> sGameId{};
     std::array<char, 160> sMap{};
 
@@ -48,7 +54,9 @@ namespace moho
       std::fprintf(sink, "map       : %s\n", sMap.data());
     }
 
-    // Early, between the registers and the stacks, beside the Sim section.
+    /**
+     * Early, between the registers and the stacks, beside the Sim section.
+     */
     const bool sGameSectionRegistered = (scfa::diag::AddCrashSection("Game", &WriteGameSection, 90), true);
 
     [[nodiscard]] std::string_view Trim(
@@ -64,7 +72,9 @@ namespace moho
       return text;
     }
 
-    /// The text after `label` when `line` starts with it.
+    /**
+     * The text after `label` when `line` starts with it.
+     */
     [[nodiscard]] bool After(
       const std::string_view line,
       const std::string_view label,
@@ -78,7 +88,9 @@ namespace moho
       return true;
     }
 
-    /// `name` without a trailing `+0x...` offset.
+    /**
+     * `name` without a trailing `+0x...` offset.
+     */
     [[nodiscard]] std::string_view WithoutOffset(
       const std::string_view name
     )
@@ -87,7 +99,9 @@ namespace moho
       return plus == std::string_view::npos ? name : name.substr(0, plus);
     }
 
-    /// The crash reporter's own frames, never the code that crashed; the dashboard skips the same ones.
+    /**
+     * The crash reporter's own frames, never the code that crashed; the dashboard skips the same ones.
+     */
     constexpr std::string_view kReporterFrames[] = {
       "WriteCrashReport",
       "HandleFatalPath",
@@ -100,8 +114,10 @@ namespace moho
       "__kernel_rt_sigreturn",
     };
 
-    /// The qualified name in a simple Itanium-mangled symbol (`_ZN4moho3Sim6UpdateEv` -> `moho::Sim::Update`,
-    /// constructors and destructors as `A::A`, `A::~A`); anything else unchanged, as the dashboard reads it.
+    /**
+     * The qualified name in a simple Itanium-mangled symbol (`_ZN4moho3Sim6UpdateEv` -> `moho::Sim::Update`,
+     * constructors and destructors as `A::A`, `A::~A`); anything else unchanged, as the dashboard reads it.
+     */
     [[nodiscard]] std::string Demangle(
       const std::string_view symbol
     )
@@ -118,7 +134,7 @@ namespace moho
         if (digits == at || digits - at > 6) {
           return false;
         }
-        const std::size_t length = static_cast<std::size_t>(std::stoul(std::string(symbol.substr(at, digits - at))));
+        const std::size_t length = platform::ReadUnsigned(std::string(symbol.substr(at, digits - at)).c_str());
         if (length == 0 || digits + length > symbol.size()) {
           return false;
         }
@@ -164,8 +180,10 @@ namespace moho
       return ident(part) ? part : std::string(symbol);
     }
 
-    /// A frame's function for the signature: its symbol without the offset, decoded; empty for a frame of the crash
-    /// reporter.
+    /**
+     * A frame's function for the signature: its symbol without the offset, decoded; empty for a frame of the crash
+     * reporter.
+     */
     [[nodiscard]] std::string SignatureName(
       const std::string_view symbol
     )
@@ -179,7 +197,9 @@ namespace moho
       return name;
     }
 
-    /// A Windows frame after `#NN `: `<address> <module>+0x<off>[ <symbol>+0x<off>[ (<file>:<line>)]]`.
+    /**
+     * A Windows frame after `#NN `: `<address> <module>+0x<off>[ <symbol>+0x<off>[ (<file>:<line>)]]`.
+     */
     [[nodiscard]] std::string WindowsFrameName(
       std::string_view rest
     )
@@ -200,7 +220,9 @@ namespace moho
       return SignatureName(file == std::string_view::npos ? rest : rest.substr(0, file));
     }
 
-    /// A POSIX frame after `#NN `: `<address> <module>+0x<off>[ [<symbol>+0x<off>]]`, or the address alone.
+    /**
+     * A POSIX frame after `#NN `: `<address> <module>+0x<off>[ [<symbol>+0x<off>]]`, or the address alone.
+     */
     [[nodiscard]] std::string PosixFrameName(
       const std::string_view rest
     )
@@ -218,7 +240,9 @@ namespace moho
       return described.find("+0x") == std::string_view::npos ? std::string() : std::string(described);
     }
 
-    /// `#NN ` at the start of `text`: the rest after it, or false.
+    /**
+     * `#NN ` at the start of `text`: the rest after it, or false.
+     */
     [[nodiscard]] bool FrameRest(
       std::string_view text,
       std::string_view& rest
@@ -395,7 +419,7 @@ namespace moho
     const auto now = std::filesystem::file_time_type::clock::now();
     for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
       const std::filesystem::path& path = it->path();
-      const std::string name = path.filename().string();
+      const std::string name = DISK_PathText(path.filename()); // path::string() throws on a foreign name
       if (CRASH_UploadName("local", name, 0).empty()) {
         continue;
       }
@@ -478,14 +502,14 @@ namespace moho
       std::string text = ReadText(report);
       const SCrashSummary summary = CRASH_Summarize(text);
       TELEMETRY_Scrub(text);
-      const std::string name = CRASH_UploadName(summary.gameId, report.filename().string(), random());
+      const std::string name = CRASH_UploadName(summary.gameId, DISK_PathText(report.filename()), random());
       std::string packed;
       if (name.empty() || !CRASH_Gzip(text, packed)) {
         continue;
       }
       const std::filesystem::path upload = folder / name;
       WriteText(upload, packed);
-      TELEMETRY_SendFileConsented(upload.string());
+      TELEMETRY_SendFileConsented(DISK_PathText(upload));
 
       CTelemetryAttributes record;
       record.Add("faf.game.id", summary.gameId);
@@ -496,7 +520,7 @@ namespace moho
       record.Add("faf.crash.reason", summary.reason);
       record.Add("faf.crash.signature", summary.signature);
       record.Add("faf.crash.map", summary.map);
-      record.Add("faf.crash.stamp", report.stem().string().substr(kReportPrefix.size()));
+      record.Add("faf.crash.stamp", DISK_PathText(report.stem()).substr(kReportPrefix.size()));
       record.Add("faf.crash.file", name);
       record.Add("faf.crash.url", std::string(telemetry_DumpEndpoint.c_str()) + "/" + summary.gameId + "/" + name);
       record.Add("faf.crash.bytes", static_cast<std::int64_t>(packed.size()));
@@ -505,7 +529,7 @@ namespace moho
       WriteText(WithSuffix(report, kSentMarker), name + "\n");
       std::error_code error;
       std::filesystem::remove(WithSuffix(report, kSendMarker), error);
-      scfa::Logf("Crash reports: %s queued as %s", report.filename().string().c_str(), name.c_str());
+      scfa::Logf("Crash reports: %s queued as %s", DISK_PathText(report.filename()).c_str(), name.c_str());
     }
   }
 

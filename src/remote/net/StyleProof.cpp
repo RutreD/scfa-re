@@ -10,7 +10,9 @@ namespace scfa::remote::net
 {
   namespace
   {
-    // Kept apart from anything else this key could ever sign.
+    /**
+     * Kept apart from anything else this key could ever sign.
+     */
     constexpr char kDomain[] = "faf-re peer style 1";
 
     using SignedBytes = std::array<std::uint8_t, sizeof(kDomain) + 4u + 4u + 32u + 3u>;

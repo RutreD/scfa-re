@@ -69,8 +69,10 @@ namespace moho
       const moho::math::Vector3f& buildDirection
     );
 
-    // `CUnitMobileBuildTaskSerializer::Init`; see
-    // `moho/unit/tasks/CUnitMobileBuildTaskSerializer.cpp`.
+    /**
+     * `CUnitMobileBuildTaskSerializer::Init`; see
+     * `moho/unit/tasks/CUnitMobileBuildTaskSerializer.cpp`.
+     */
     static scfa::RType* sType;
 
     /**
@@ -91,7 +93,15 @@ namespace moho
      */
     int Execute() override;
 
-    /** Re-seats the build order after the owning command was edited. */
+    /**
+     * Added in our engine implementation: the part of the step that sets the builder to its new unit;
+     * returns the frames to wait.
+     */
+    [[nodiscard]] int BeginBuild(Unit* newUnit);
+
+    /**
+     * Re-seats the build order after the owning command was edited.
+     */
     void OnEvent(ECommandEvent event) override;
 
   private:
@@ -107,6 +117,24 @@ namespace moho
      */
     [[nodiscard]] Entity* FindObstructingPropToReclaim();
 
+    /**
+     * Added in our engine implementation (`EScfaSimFix::BuildFromReach`): the spot to build this building and the next
+     * queued ones from (BuildReach.h). False when there is none.
+     */
+    [[nodiscard]] bool FindSpotInReach(moho::math::Vector3f& outSpot, bool useWholeMap) const;
+
+    /**
+     * Added in our engine implementation: whether the unit builds from the edge of its range now. Not when it flies,
+     * nor when it can't for this building (kWalksUp).
+     */
+    [[nodiscard]] bool BuildsFromReach() const;
+
+    /**
+     * Added in our engine implementation: a bit of mPlacementRetryCount, so that a save has it. There is no spot
+     * in reach, or something kept the engineer from it, so it walks up to the building as without BuildFromReach.
+     */
+    static constexpr std::int32_t kWalksUp = 1 << 8;
+
   public:
     CBuildTaskHelper mBuildHelper;
     CUnitCommand* mCommand;
@@ -114,7 +142,7 @@ namespace moho
     moho::math::Vector3f mBuildPosition;
     moho::math::Quaternionf mBuildOrientation;
     moho::math::Vector3f mBuildDirection;
-    std::int32_t mPlacementRetryCount;
+    std::int32_t mPlacementRetryCount; ///< how often it asked units to leave the place, and kWalksUp
     WeakPtr<Unit> mBuildUnit;
     WeakPtr<Entity> mPendingBuildEntity;
     scfa::Rect2i mBuildRect;

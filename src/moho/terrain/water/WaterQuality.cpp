@@ -44,8 +44,10 @@ namespace moho::water
       return context != nullptr ? context->mDeviceType : scfa::gal::DeviceApi::Unset;
     }
 
-    // The filter lives in the patched water2.fx and needs the Direct3D 10 effect dialect backends that start (11, 12,
-    // Vulkan: the Direct3D 10 renderer does not start).
+    /**
+     * The filter lives in the patched water2.fx and needs the Direct3D 10 effect dialect backends that start (11, 12,
+     * Vulkan: the Direct3D 10 renderer does not start).
+     */
     bool FilterSupported(
       const scfa::gal::DeviceApi api
     )
@@ -63,8 +65,10 @@ namespace moho::water
     };
     HeadTargets gHeads[2];
 
-    // The format codes WRenViewport::D3DWindowOnDeviceInit creates the head targets with (kViewportHeadTargetFormat,
-    // ...DepthStencilFormat).
+    /**
+     * The format codes WRenViewport::D3DWindowOnDeviceInit creates the head targets with (kViewportHeadTargetFormat,
+     * ...DepthStencilFormat).
+     */
     constexpr int kTargetFormat = 2;
     constexpr int kDepthStencilFormat = 3;
   } // namespace

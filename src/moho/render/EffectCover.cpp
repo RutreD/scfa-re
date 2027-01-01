@@ -42,7 +42,9 @@ namespace moho::effectcover
 
   namespace
   {
-    // Never destroyed: an effect unlinks its shader variables when it goes, which may be after static destruction.
+    /**
+     * Never destroyed: an effect unlinks its shader variables when it goes, which may be after static destruction.
+     */
     struct Vars
     {
       ShaderVar cover{};

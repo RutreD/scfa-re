@@ -52,9 +52,7 @@ namespace moho
     TEffect* const effect
   )
   {
-    if (effect != nullptr) {
-      effect->ListLinkBefore(&mActiveEffects);
-    }
+    effect->ListLinkBefore(&mActiveEffects);
     return effect;
   }
 
@@ -64,10 +62,7 @@ namespace moho
     const int army
   )
   {
-    CEffectImpl* const effect = Link(new (std::nothrow) CEfxEmitter(this, position, army, blueprint));
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEffectImpl* const effect = Link(new CEfxEmitter(this, position, army, blueprint));
     return effect;
   }
 
@@ -79,10 +74,7 @@ namespace moho
   )
   {
     CEffectImpl* const effect =
-      Link(new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
-    if (effect == nullptr) {
-      return nullptr;
-    }
+      Link(new CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
     AttachBone(*effect, std::move(target), bone);
     return effect;
   }
@@ -95,10 +87,7 @@ namespace moho
   )
   {
     CEffectImpl* const effect =
-      Link(new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
-    if (effect == nullptr) {
-      return nullptr;
-    }
+      Link(new CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
     const VTransform boneTransform = target.BoneWorld(bone);
     effect->mMatrix.Set(boneTransform.orient_, boneTransform.pos_);
     effect->Interpolate();
@@ -112,10 +101,7 @@ namespace moho
   )
   {
     CEffectImpl* const effect =
-      Link(new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
-    if (effect == nullptr) {
-      return nullptr;
-    }
+      Link(new CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
     effect->SetNParam(0, &target.Current().pos_.x, 3);
     effect->Interpolate();
     return effect;
@@ -128,10 +114,7 @@ namespace moho
   )
   {
     CEffectImpl* const effect =
-      Link(new (std::nothrow) CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
-    if (effect == nullptr) {
-      return nullptr;
-    }
+      Link(new CEfxEmitter(this, moho::math::Vector3<float>(0.0f, 0.0f, 0.0f), army, blueprint));
     Attach(*effect, std::move(target));
     return effect;
   }
@@ -147,10 +130,7 @@ namespace moho
       return nullptr; // the trail constructor reads it
     }
     const float initialPosition[3] = {0.0f, 0.0f, 0.0f};
-    CEfxTrailEmitter* const effect = Link(new (std::nothrow) CEfxTrailEmitter(this, initialPosition, blueprint, army));
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEfxTrailEmitter* const effect = Link(new CEfxTrailEmitter(this, initialPosition, blueprint, army));
     AttachBone(*effect, std::move(target), bone);
     return effect;
   }
@@ -163,10 +143,7 @@ namespace moho
     if (blueprint == nullptr) {
       return nullptr; // the beam constructor reads it
     }
-    CEfxBeam* const effect = Link(new (std::nothrow) CEfxBeam(this, blueprint, army));
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEfxBeam* const effect = Link(new CEfxBeam(this, blueprint, army));
     return effect;
   }
 
@@ -176,10 +153,7 @@ namespace moho
     const int bone
   )
   {
-    CEfxBeam* const effect = new (std::nothrow) CEfxBeam(this, params);
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEfxBeam* const effect = new CEfxBeam(this, params);
     if (target != nullptr) {
       if (bone == -1) {
         Attach(*effect, std::move(target));
@@ -202,10 +176,7 @@ namespace moho
     if (blueprint == nullptr) {
       return nullptr;
     }
-    CEfxBeam* const effect = Link(new (std::nothrow) CEfxBeam(this, blueprint, army));
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEfxBeam* const effect = Link(new CEfxBeam(this, blueprint, army));
     const VTransform sourceTransform = source.BoneWorld(sourceBone);
     const float sourceLane[3] = {sourceTransform.pos_.x, sourceTransform.pos_.y, sourceTransform.pos_.z};
     const VTransform targetTransform = target.BoneWorld(targetBone);
@@ -227,10 +198,7 @@ namespace moho
     if (blueprint == nullptr) {
       return nullptr;
     }
-    CEfxBeam* const effect = Link(new (std::nothrow) CEfxBeam(this, blueprint, army));
-    if (effect == nullptr) {
-      return nullptr;
-    }
+    CEfxBeam* const effect = Link(new CEfxBeam(this, blueprint, army));
     // `CEfxBeam::AttachEntityToEntity`: the source by bone, then the end's
     // target and its bone.
     AttachBone(*effect, std::move(source), sourceBone);
@@ -278,10 +246,13 @@ namespace moho
   )
   {
     ResetActiveEmittersStat();
+    const bool hasFollows = !mFollows.empty();
     for (IEffect* const effect : mActiveEffects.owners_safe()) {
-      const auto found = mFollows.find(effect);
-      const IEffectFollowTarget* const start = found != mFollows.end() ? found->second.start.get() : nullptr;
-      const IEffectFollowTarget* const end = found != mFollows.end() ? found->second.end.get() : nullptr;
+      const auto found = hasFollows ? mFollows.find(effect) : mFollows.end();
+      const IEffectFollowTarget* const start =
+        (hasFollows && found != mFollows.end()) ? found->second.start.get() : nullptr;
+      const IEffectFollowTarget* const end =
+        (hasFollows && found != mFollows.end()) ? found->second.end.get() : nullptr;
       const bool tracked = start != nullptr || end != nullptr;
       if (tracked && before) {
         before(start, end);

@@ -5,8 +5,10 @@
 
 namespace moho
 {
-  // Sim console variables read outside the console; defined in
-  // SimStartupRegistrations.cpp next to their `DoSimCommand` aliases.
+  /**
+   * Sim console variables read outside the console; defined in
+   * SimStartupRegistrations.cpp next to their `DoSimCommand` aliases.
+   */
   extern TSimConVar<float> gSimConVar_tree_AccelFactor;
   extern TSimConVar<float> gSimConVar_tree_SpringFactor;
   extern TSimConVar<float> gSimConVar_tree_DampFactor;
@@ -19,7 +21,9 @@ namespace moho
 
   class CScrLuaInitForm;
 
-  // Underlying Lua function-definition publishers referenced by this thunk pack.
+  /**
+   * Underlying Lua function-definition publishers referenced by this thunk pack.
+   */
   CScrLuaInitForm* func_EntityCreatePropAtBone_LuaFuncDef();
   CScrLuaInitForm* func_SplitProp_LuaFuncDef();
   /**

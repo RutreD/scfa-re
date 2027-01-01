@@ -54,7 +54,9 @@ namespace scfa::editor
       return -1;
     }
 
-    /** A parameter's value as the evaluation reads it: a choice's id, a bool 0 / 1, text as it is. */
+    /**
+     * A parameter's value as the evaluation reads it: a choice's id, a bool 0 / 1, text as it is.
+     */
     void ReadParam(
       const ParamDef& def,
       const ParamValue& value,
@@ -704,7 +706,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** A field the graph writes, made symmetric by the graph's setting about the map's middle (`nearest`: codes). */
+    /**
+     * A field the graph writes, made symmetric by the graph's setting about the map's middle (`nearest`: codes).
+     */
     field::GridPtr GraphSymmetric(
       const field::GridPtr& f,
       const TerrainGround& ground,
@@ -1130,7 +1134,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** A Lua table literal as Studio writes graph files (`['key'] = value`, nested tables, numbers, strings, bools). */
+    /**
+     * A Lua table literal as Studio writes graph files (`['key'] = value`, nested tables, numbers, strings, bools).
+     */
     struct LuaValue
     {
       enum class Kind : std::uint8_t
@@ -1227,7 +1233,9 @@ namespace scfa::editor
         return true;
       }
 
-      /** `Name = value` at the top of the file. */
+      /**
+       * `Name = value` at the top of the file.
+       */
       bool Assignment(
         const std::string& name,
         LuaValue& out

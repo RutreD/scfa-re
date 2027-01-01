@@ -50,6 +50,11 @@
 
 using namespace moho;
 
+namespace moho
+{
+  extern bool lua_FastBindings; // CScriptObject.cpp
+} // namespace moho
+
 namespace
 {
 
@@ -2539,9 +2544,29 @@ scfa::RRef moho::SCR_MakeScriptObjectRef(
   CScriptObject* object
 )
 {
-  scfa::RRef out{};
-  out = scfa::MakeRRef<moho::CScriptObject>(object);
-  return out;
+  // Added in our engine implementation (lua_FastBindings): each thread keeps the reflected type of the classes it met
+  // and where the script object is in them, by the address of their type_info. A class never gets another type.
+  if (object != nullptr && lua_FastBindings) {
+    struct SKnownClass
+    {
+      const std::type_info* info;
+      scfa::RType* type;
+      std::int32_t baseOffset;
+    };
+    constexpr std::size_t kClasses = 128u;
+    thread_local SKnownClass classes[kClasses]{};
+    const std::type_info& info = typeid(*object);
+    const auto address = reinterpret_cast<std::uintptr_t>(&info);
+    SKnownClass& known = classes[((address >> 3) ^ (address >> 10)) % kClasses];
+    if (known.info != &info) {
+      scfa::RType* const type = scfa::MakeRRef<moho::CScriptObject>(object).mType;
+      std::int32_t baseOffset = 0;
+      (void)type->IsDerivedFrom(scfa::RTypeOf<CScriptObject>(), &baseOffset);
+      known = {&info, type, baseOffset};
+    }
+    return scfa::RRef{scfa::CompleteObject(object, known.baseOffset), known.type};
+  }
+  return scfa::MakeRRef<moho::CScriptObject>(object);
 }
 
 CScriptEvent* moho::SCR_UpCastScriptEventUnsafe(
@@ -2605,8 +2630,10 @@ void CScriptEventTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CScriptEventTypeInfo_4715db,
   moho::register_CScriptEventTypeInfo

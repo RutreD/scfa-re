@@ -41,8 +41,10 @@ namespace scfa::editor
     std::string text;
     std::string speaker;
     double seconds = 5.0;
-    /** Optional (ScenarioFramework.Dialogue): a voice-over (sound bank and cue), a movie of /movies, the portrait's
-     * faction (UEF, Aeon, Cybran, Seraphim). */
+    /**
+     * Optional (ScenarioFramework.Dialogue): a voice-over (sound bank and cue), a movie of /movies, the portrait's
+     * faction (UEF, Aeon, Cybran, Seraphim).
+     */
     std::string bank;
     std::string cue;
     std::string vid;
@@ -110,7 +112,9 @@ namespace scfa::editor
   [[nodiscard]] const std::vector<std::string>& MissionOpAIMasters();
   [[nodiscard]] const std::vector<std::string>& MissionOpAILocks();
   [[nodiscard]] const std::vector<std::string>& MissionOpAIConditions();
-  /** A new base on an army, with its marker named `<name>_Marker`. */
+  /**
+   * A new base on an army, with its marker named `<name>_Marker`.
+   */
   [[nodiscard]] MissionBase NewMissionBase(const std::string& name, const std::string& army);
 
   /**
@@ -133,7 +137,9 @@ namespace scfa::editor
     std::vector<MissionPlatoonRow> rows;
   };
 
-  /** An order queue: orders given in turn to a platoon (along a chain or to one marker). */
+  /**
+   * An order queue: orders given in turn to a platoon (along a chain or to one marker).
+   */
   struct MissionOrder
   {
     std::string type = "Move"; // MissionOrderTypes
@@ -150,9 +156,13 @@ namespace scfa::editor
   [[nodiscard]] const std::vector<std::string>& MissionPlatoonSquads();
   [[nodiscard]] const std::vector<std::string>& MissionPlatoonFormations();
   [[nodiscard]] const std::vector<std::string>& MissionOrderTypes();
-  /** A template or queue name: letters, digits, _ and -. */
+  /**
+   * A template or queue name: letters, digits, _ and -.
+   */
   [[nodiscard]] bool MissionIsTemplateName(const std::string& text);
-  /** The builder names of an army's `PlatoonBuilders` table text (`{ Builders = { name = {...}, ... } }`). */
+  /**
+   * The builder names of an army's `PlatoonBuilders` table text (`{ Builders = { name = {...}, ... } }`).
+   */
   [[nodiscard]] std::vector<std::string> MissionBuilderNames(const std::string& platoonBuilders);
 
   struct Mission
@@ -169,8 +179,10 @@ namespace scfa::editor
     }
   };
 
-  /** A parameter of a node type. `kind`: army, group, var, text, number, bool, choice, chain, area, marker, unit,
-   * dialogue, base. */
+  /**
+   * A parameter of a node type. `kind`: army, group, var, text, number, bool, choice, chain, area, marker, unit,
+   * dialogue, base.
+   */
   struct MissionParam
   {
     std::string key;
@@ -185,7 +197,9 @@ namespace scfa::editor
     std::string vtype;     // var: "objective" for objective names
   };
 
-  /** A node's parameters as its emitter reads them: the default where the node has none. */
+  /**
+   * A node's parameters as its emitter reads them: the default where the node has none.
+   */
   struct MissionValues
   {
     const MissionNode* node = nullptr;
@@ -209,7 +223,9 @@ namespace scfa::editor
     MissionEmitter emit;
   };
 
-  /** The catalogue, in the palette's order. */
+  /**
+   * The catalogue, in the palette's order.
+   */
   [[nodiscard]] const std::vector<MissionNodeType>& MissionNodeTypes();
   [[nodiscard]] const MissionNodeType* FindMissionNodeType(const std::string& id);
   /**
@@ -218,10 +234,14 @@ namespace scfa::editor
    */
   [[nodiscard]] std::expected<void, std::string> RegisterMissionNodeType(MissionNodeType type);
   [[nodiscard]] std::vector<const MissionNodeType*> MissionModNodeTypes();
-  /** A new node of a type with its parameters at their defaults. */
+  /**
+   * A new node of a type with its parameters at their defaults.
+   */
   [[nodiscard]] MissionNode NewMissionNode(const std::string& type);
 
-  /** Whether code compiles, or why not (the editor's Lua; null in tests: the compile checks are skipped). */
+  /**
+   * Whether code compiles, or why not (the editor's Lua; null in tests: the compile checks are skipped).
+   */
   using LuaCompiles = std::function<std::expected<void, std::string>(const std::string& code)>;
 
   struct MissionProblem
@@ -233,7 +253,9 @@ namespace scfa::editor
     std::vector<int> path;
   };
 
-  /** What emitters ask: the stage, the next stage's call, the node's address, whether in a callback or a test run. */
+  /**
+   * What emitters ask: the stage, the next stage's call, the node's address, whether in a callback or a test run.
+   */
   struct MissionEmit
   {
     int stage = 0;
@@ -247,23 +269,30 @@ namespace scfa::editor
     const LuaCompiles* compiles = nullptr;
     const Mission* mission = nullptr; // its order queues
     [[nodiscard]] std::string Addr() const;
-    /** A container's children as lines, each with `prefix` in front (a callback's children run in it). */
+    /**
+     * A container's children as lines, each with `prefix` in front (a callback's children run in it).
+     */
     [[nodiscard]] std::vector<std::string>
     Body(const MissionNode& node, const std::string& prefix, bool callback) const;
   };
 
-  /** The quoting helpers (exposed for tests): a Lua string literal, a finite number, an identifier, a variable field.
+  /**
+   * The quoting helpers (exposed for tests): a Lua string literal, a finite number, an identifier, a variable field.
    */
   [[nodiscard]] std::string MissionQuote(const std::string& text);
   [[nodiscard]] std::string MissionNumber(double value, double fallback = 0.0);
   [[nodiscard]] bool MissionIsName(const std::string& text);
   [[nodiscard]] std::string MissionVar(const std::string& name);
-  /** One category expression of the allowed alphabet, in parentheses; else `fallback`. */
+  /**
+   * One category expression of the allowed alphabet, in parentheses; else `fallback`.
+   */
   [[nodiscard]] std::string
   MissionExpr(const std::string& text, const std::string& fallback, const LuaCompiles* compiles);
 
-  /** The node with values its emitter can take: an unknown choice, a number that isn't finite, a bad boolean become
-   * the defaults; `fixed` counts them. */
+  /**
+   * The node with values its emitter can take: an unknown choice, a number that isn't finite, a bad boolean become
+   * the defaults; `fixed` counts them.
+   */
   [[nodiscard]] MissionNode
   CleanMissionNode(const MissionNode& node, const MissionNodeType& type, int* fixed = nullptr);
 
@@ -276,7 +305,9 @@ namespace scfa::editor
     LuaCompiles compiles;
   };
 
-  /** The region's body: the header, helpers, one function per stage, the entry functions. */
+  /**
+   * The region's body: the header, helpers, one function per stage, the entry functions.
+   */
   [[nodiscard]] std::string CompileMission(
     const Mission& mission,
     const MissionCompileOptions& options,
@@ -312,18 +343,28 @@ namespace scfa::editor
       std::string state; // active, done, off
     };
     std::vector<Objective> objectives;
-    /** The flags (ScenarioInfo.VarTable's true / false entries: Set a flag, OpAI build conditions), by name. */
+    /**
+     * The flags (ScenarioInfo.VarTable's true / false entries: Set a flag, OpAI build conditions), by name.
+     */
     std::vector<std::pair<std::string, bool>> flags;
   };
   bool ParseMissionLive(const std::string& line, MissionLive& out);
-  /** The SimLua line that sets a flag (ScenarioInfo.VarTable[name]) in the running play; false for a bad name. */
+  /**
+   * The SimLua line that sets a flag (ScenarioInfo.VarTable[name]) in the running play; false for a bad name.
+   */
   bool MissionSetFlag(const std::string& name, bool value, std::string& command);
-  /** The SimLua line that makes the sim log that state (`EDMISSION live ...`). */
+  /**
+   * The SimLua line that makes the sim log that state (`EDMISSION live ...`).
+   */
   [[nodiscard]] std::string MissionLiveQuery();
-  /** The SimLua line that sets a mission variable to true or false (false: the name isn't one a script can have). */
+  /**
+   * The SimLua line that sets a mission variable to true or false (false: the name isn't one a script can have).
+   */
   bool MissionSetVariable(const std::string& name, bool value, std::string& command);
 
-  /** The region's hash (Studio's: Adler-like sums, two five-digit numbers). */
+  /**
+   * The region's hash (Studio's: Adler-like sums, two five-digit numbers).
+   */
   [[nodiscard]] std::string MissionHash(const std::string& text);
 
   enum class MissionPatch
@@ -332,7 +373,9 @@ namespace scfa::editor
     Written,  // the region written or replaced
     Detached, // the region was edited by hand: left alone
   };
-  /** The script with the mission's region written (or replaced); `status` says what happened. */
+  /**
+   * The script with the mission's region written (or replaced); `status` says what happened.
+   */
   [[nodiscard]] std::string PatchMissionScript(
     const std::string& script,
     const Mission& mission,
@@ -340,7 +383,9 @@ namespace scfa::editor
     MissionPatch& status
   );
 
-  /** What the checks look at besides the mission: the map's armies, unit groups, chains, areas and markers. */
+  /**
+   * What the checks look at besides the mission: the map's armies, unit groups, chains, areas and markers.
+   */
   struct MissionFacts
   {
     std::vector<std::string> armies;
@@ -351,7 +396,9 @@ namespace scfa::editor
     std::map<std::string, std::vector<std::string>> builders; // army -> its platoon builders
   };
 
-  /** The lines that give platoon expression `target` the orders of queue `queue` (a comment when there's none). */
+  /**
+   * The lines that give platoon expression `target` the orders of queue `queue` (a comment when there's none).
+   */
   [[nodiscard]] std::vector<std::string>
   MissionOrderLines(const Mission& mission, const std::string& target, const std::string& queue);
 
@@ -362,7 +409,9 @@ namespace scfa::editor
   [[nodiscard]] std::vector<MissionProblem>
   CheckMission(const Mission& mission, const MissionFacts& facts, const LuaCompiles* compiles = nullptr);
 
-  /** The mission as JSON (kept beside the map); empty for no stages and no dialogues. */
+  /**
+   * The mission as JSON (kept beside the map); empty for no stages and no dialogues.
+   */
   [[nodiscard]] std::string SaveMission(const Mission& mission);
   [[nodiscard]] std::expected<Mission, std::string> LoadMission(const std::string& text);
 } // namespace scfa::editor

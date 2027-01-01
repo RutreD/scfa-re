@@ -51,7 +51,9 @@ namespace scfa::editor
       return buffer;
     }
 
-    /** A Lua string literal (single quotes, escapes for quotes, backslashes and line ends). */
+    /**
+     * A Lua string literal (single quotes, escapes for quotes, backslashes and line ends).
+     */
     std::string LuaQuote(
       const std::string& text
     )
@@ -104,7 +106,9 @@ namespace scfa::editor
       });
     }
 
-    /** A nested table of changes: a key's parts down to its value. */
+    /**
+     * A nested table of changes: a key's parts down to its value.
+     */
     struct Tree
     {
       std::map<std::string, Tree> children; // names and "[n]" indices
@@ -112,7 +116,9 @@ namespace scfa::editor
       double value = 0.0;
     };
 
-    /** Name order: numeric indices first by value, then names. */
+    /**
+     * Name order: numeric indices first by value, then names.
+     */
     struct PartLess
     {
       static bool operator()(
@@ -193,7 +199,9 @@ namespace scfa::editor
       return false;
     }
 
-    /** One value: a string, a number, or a nested array / object kept as its text. */
+    /**
+     * One value: a string, a number, or a nested array / object kept as its text.
+     */
     bool ReadValue(
       const std::string& s,
       std::size_t& i,
@@ -238,7 +246,9 @@ namespace scfa::editor
       return !text.empty();
     }
 
-    /** The members of an object text: key -> (value text, is a string). */
+    /**
+     * The members of an object text: key -> (value text, is a string).
+     */
     bool ReadObject(
       const std::string& s,
       std::map<std::string, std::pair<std::string, bool>>& out
@@ -276,7 +286,9 @@ namespace scfa::editor
       }
     }
 
-    /** The objects of an array text. */
+    /**
+     * The objects of an array text.
+     */
     std::vector<std::string> ReadArray(
       const std::string& s
     )
@@ -320,7 +332,9 @@ namespace scfa::editor
       return true;
     }
 
-    /** Writes through a temporary file and a rename, so a failed write leaves the old file. */
+    /**
+     * Writes through a temporary file and a rename, so a failed write leaves the old file.
+     */
     bool WriteFile(
       const std::filesystem::path& path,
       const std::string& text
@@ -335,7 +349,9 @@ namespace scfa::editor
           return false;
         }
         out << text;
-        if (!out.good()) {
+        out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
+        if (!out) {
+          std::filesystem::remove(temporary, ec);
           return false;
         }
       }
@@ -347,7 +363,9 @@ namespace scfa::editor
       return true;
     }
 
-    /** True when the file is missing or the project wrote it (its first line is the mark). */
+    /**
+     * True when the file is missing or the project wrote it (its first line is the mark).
+     */
     bool OursOrMissing(
       const std::filesystem::path& path
     )
@@ -494,7 +512,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** The changes as a table tree; weapons by their place in `weaponUnit`'s Weapon list. */
+    /**
+     * The changes as a table tree; weapons by their place in `weaponUnit`'s Weapon list.
+     */
     Tree DeltaTree(
       const std::string& weaponUnit,
       const std::map<std::string, double>& edits,

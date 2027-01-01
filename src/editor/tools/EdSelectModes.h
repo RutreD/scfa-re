@@ -8,7 +8,9 @@
 
 namespace scfa::editor
 {
-  /** Select › All, None, Invert, Same type (design §5 Select): over the kind the active tool selects. */
+  /**
+   * Select › All, None, Invert, Same type (design §5 Select): over the kind the active tool selects.
+   */
   enum class SelectMode
   {
     All,

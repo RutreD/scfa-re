@@ -52,6 +52,7 @@ ForkThread(function()
         else
             if camera and p and step[3] ~= last then
                 Mark(0)
+                LOG('FEATAB: on the way')
                 camera:SnapTo({ AB_TX + p[4], AB_TY, AB_TZ + p[5] }, { p[3], p[2], 0 }, p[1])
                 last = step[3]
                 WaitSeconds(4)

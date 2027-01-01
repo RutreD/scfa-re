@@ -12,6 +12,7 @@
 #     ENVIRONMENT <name=value>... all variables that the programs get, not on Windows. Without it they get the build's
 #     INPUTS <path>...            files and folders whose content decides the result
 #     ASK <program> <arg>...)     prints what else decides it, such as a version; ASK can be repeated
+#     CROSS <target>              cross-built target triple: ignores the host kernel release/version in the digest
 #
 # The digest covers this call, so also every option of the commands; the content of the INPUTS; the answers; and the
 # computer's system. Paths of this checkout, of its build folder and of dependencies/ count as names, so that another
@@ -66,7 +67,7 @@ endfunction()
 function(scfa_build_once target)
   # ---- The call as a script ----
   # Not cmake_parse_arguments, which would join the words of all COMMANDs.
-  set(keywords NAME TITLE FOLDER FILES COMMAND ENVIRONMENT INPUTS ASK)
+  set(keywords NAME TITLE FOLDER FILES COMMAND ENVIRONMENT INPUTS ASK CROSS)
   foreach(keyword IN LISTS keywords)
     set(${keyword} "")
   endforeach()
@@ -104,6 +105,17 @@ function(scfa_build_once target)
 
   scfa_lost_files(lost ${target} "${FOLDER}" result)
 
+  # Each of these starts as many jobs as the build has, so two at once would be twice what the computer can do. Ninja
+  # runs one of them at a time beside its own jobs. https://github.com/Draiget/scfa-re/issues/887
+  get_property(pools GLOBAL PROPERTY JOB_POOLS)
+  if(NOT pools)
+    set(pools "${CMAKE_JOB_POOLS}") # what CMake takes only while the property is empty
+  endif()
+  if(NOT "scfa_made_once=1" IN_LIST pools)
+    list(APPEND pools scfa_made_once=1)
+    set_property(GLOBAL PROPERTY JOB_POOLS "${pools}")
+  endif()
+
   list(TRANSFORM FILES PREPEND "${FOLDER}/result/")
   add_custom_command(OUTPUT ${FILES}
     COMMAND "${CMAKE_COMMAND}" "-DRECIPE=${FOLDER}/recipe.cmake" "-DBUILD=${CMAKE_BINARY_DIR}"
@@ -112,6 +124,7 @@ function(scfa_build_once target)
     DEPENDS ${watched} "${lost}"
     # Ninja shows what a step prints only when it has ended, so a wait has to be told before.
     COMMENT "${TITLE} (made once: waits while another build makes it)"
+    JOB_POOL scfa_made_once
     VERBATIM)
   add_custom_target(${target} DEPENDS ${FILES})
 endfunction()

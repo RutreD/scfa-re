@@ -5,7 +5,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/containers/ArchiveSerialization.h"
@@ -111,10 +110,12 @@ namespace
   constexpr const char* kPickBestFinalFormationIndexName = "PickBestFinalFormationIndex";
   constexpr int kFormationBucketCount = static_cast<int>(sizeof(kFormationBuckets) / sizeof(kFormationBuckets[0]));
 
-  /// Distinct from `kFormationBuckets`: `PickBestTravelFormationIndex` (Lua)
-  /// takes a per-type name string covering all three `EFormationType` values,
-  /// including a dedicated "Combo" name for `Mixed`, unlike the two-entry
-  /// script-bucket table the other `FORMATION_*` helpers clamp into.
+  /**
+   * Distinct from `kFormationBuckets`: `PickBestTravelFormationIndex` (Lua)
+   * takes a per-type name string covering all three `EFormationType` values,
+   * including a dedicated "Combo" name for `Mixed`, unlike the two-entry
+   * script-bucket table the other `FORMATION_*` helpers clamp into.
+   */
   constexpr const char* kFormationTravelTypeNames[] = {
     "SurfaceFormations",
     "AirFormations",
@@ -637,7 +638,7 @@ CAiFormationInstance* CAiFormationDBImpl::NewFormation(
   // in tuple (scalar-first) order; the caller-facing floats are its named
   // lanes, so it is reassembled here.
   const moho::math::Quaternionf orientation(orientW, orientX, orientY, orientZ);
-  auto* const formation = new (std::nothrow) CAiFormationInstance(
+  auto* const formation = new CAiFormationInstance(
     mSim,
     mSim->mRules,
     static_cast<EUnitCommandType>(commandType),

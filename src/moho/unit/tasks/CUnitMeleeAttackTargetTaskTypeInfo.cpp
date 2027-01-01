@@ -2,7 +2,6 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CUnitMeleeAttackTargetTaskTypeInfo.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "moho/ai/EAiAttackerEvent.h"
@@ -10,6 +9,7 @@
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/ECommandEvent.h"
 #include "moho/unit/tasks/CUnitMeleeAttackTargetTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -113,8 +113,7 @@ namespace moho
    */
   scfa::RRef CUnitMeleeAttackTargetTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitMeleeAttackTargetTask();
-    return scfa::RRef{task, scfa::RTypeOf<moho::CUnitMeleeAttackTargetTask>()};
+    return scfa::NewObjectRef<CUnitMeleeAttackTargetTask>();
   }
 
   /**

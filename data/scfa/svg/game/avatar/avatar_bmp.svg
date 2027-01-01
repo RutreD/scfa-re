@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1825 245 77 82" preserveAspectRatio="none">
+<defs>
+<linearGradient id="gloss" x2="0" y2="1">
+<stop offset="0" stop-color="#fff" stop-opacity="0.22"/>
+<stop offset="1" stop-color="#fff" stop-opacity="0"/>
+</linearGradient>
+<clipPath id="avacu">
+<path d="M1838.5 252.5L1879.5 252.5L1885.5 258.5L1885.5 299.5L1879.5 305.5L1838.5 305.5L1832.5 299.5L1832.5 258.5L1838.5 252.5Z"/>
+</clipPath>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+<linearGradient id="metalV" x2="0" y2="1">
+<stop offset="0" stop-color="#7b858c"/>
+<stop offset="0.32" stop-color="#343a3f"/>
+<stop offset="0.7" stop-color="#14171a"/>
+<stop offset="1" stop-color="#07090a"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<path d="M1836 249L1882 249L1890 257L1890 302.6L1882 310.6L1836 310.6L1828 302.6L1828 257L1836 249Z" fill="#000000" stroke="none" opacity="0.6"/>
+<path d="M1837 249L1881 249L1889 257L1889 301L1881 309L1837 309L1829 301L1829 257L1837 249Z" fill="url(#metalV)" stroke="none"/>
+<path d="M1837.8 251.4L1880.2 251.4L1886.6 257.8L1886.6 300.2L1880.2 306.6L1837.8 306.6L1831.4 300.2L1831.4 257.8L1837.8 251.4Z" stroke-width="1" fill="url(#btnFace)" stroke="$rim"/>
+<path d="M1838 252.6H1880" stroke-width="1" fill="#000000" stroke="#ffffff" opacity="0.26"/>
+<clipPath id="avacu" fill="#000000" stroke="none">
+<path d="M1838.5 252.5L1879.5 252.5L1885.5 258.5L1885.5 299.5L1879.5 305.5L1838.5 305.5L1832.5 299.5L1832.5 258.5L1838.5 252.5Z" fill="#000000" stroke="none"/>
+</clipPath>
+<g clip-path="url(#avacu)">
+<path d="M1829 249h60v25.2h-60Z" fill="url(#gloss)" stroke="none" opacity="0.5"/>
+</g>
+<g transform="translate(1831 250) scale(0.4375)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<path d="M24 8L42 39H6Z" fill="#ffc02e" stroke="none"/>
+<path d="M24 18V29" stroke-width="4" fill="#000000" stroke="#120d02"/>
+<circle cx="24" cy="34.2" r="2.3" fill="#120d02" stroke="none"/>
+</g>
+<path d="M24 8L42 39H6Z" fill="#ffc02e" stroke="none"/>
+<path d="M24 18V29" stroke-width="4" fill="#000000" stroke="#120d02"/>
+<circle cx="24" cy="34.2" r="2.3" fill="#120d02" stroke="none"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

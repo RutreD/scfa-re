@@ -34,8 +34,10 @@ namespace scfa::editor::gpu
   {
     constexpr float kPi = 3.14159265358979f;
 
-    /** Uploads the source `a`, makes the result field. The output grid takes its metadata from the op's shape (`like`,
-     * else `a`). */
+    /**
+     * Uploads the source `a`, makes the result field. The output grid takes its metadata from the op's shape (`like`,
+     * else `a`).
+     */
     struct Job
     {
       const Grid* src = nullptr;
@@ -44,7 +46,9 @@ namespace scfa::editor::gpu
       Field res;
     };
 
-    /** Reads `a` and the output shape; false = Unsupported (the CPU op reports bad input itself). */
+    /**
+     * Reads `a` and the output shape; false = Unsupported (the CPU op reports bad input itself).
+     */
     bool Begin(
       Executor& ex,
       const OpArgs& a,
@@ -58,7 +62,9 @@ namespace scfa::editor::gpu
       return Fits(ex, j.shape.Count(), fields);
     }
 
-    /** `mask` must be absent or of the source's shape (else the CPU op reports it). */
+    /**
+     * `mask` must be absent or of the source's shape (else the CPU op reports it).
+     */
     bool MaskOk(
       const OpArgs& a,
       const Job& j
@@ -371,8 +377,10 @@ namespace scfa::editor::gpu
     // ---- slope, curvature, aspect, hillshade, normal_map (cheap stencils)
     // -----------------------------------------------------------------------------
 
-    /** Ops of a few operations per sample: the transfer of input and result costs more than the maths on a small field.
-     * Fields below 16 x ed_gpu_min_cells (default 1048576, 1024 x 1024) stay on the CPU. */
+    /**
+     * Ops of a few operations per sample: the transfer of input and result costs more than the maths on a small field.
+     * Fields below 16 x ed_gpu_min_cells (default 1048576, 1024 x 1024) stay on the CPU.
+     */
     bool BigEnough(
       const OpArgs& a
     )

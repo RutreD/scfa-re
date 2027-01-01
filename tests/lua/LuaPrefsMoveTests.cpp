@@ -16,7 +16,9 @@ namespace
   class LuaPrefsMove : public scfa_lua_tests::LuaFixture
   {
   protected:
-    /** Runs userInit.lua over the preferences `prefs` (a Lua table constructor) sets up. */
+    /**
+     * Runs userInit.lua over the preferences `prefs` (a Lua table constructor) sets up.
+     */
     void RunUserInit(
       const std::string& prefs
     )
@@ -70,9 +72,11 @@ namespace
     EXPECT_EQ(Num("return writes"), 0);
   }
 
-  // Issue #572: the Options screen keeps its values in each profile's options. A release that skipped them left the
-  // player's choice under fafre_, and FAF's options logic saved the default under scfa_: the old choice still moves
-  // over a default, never over a value the player set since, and a key with no filled-in default keeps the new value.
+  /**
+   * Issue #572: the Options screen keeps its values in each profile's options. A release that skipped them left the
+   * player's choice under fafre_, and FAF's options logic saved the default under scfa_: the old choice still moves
+   * over a default, never over a value the player set since, and a key with no filled-in default keeps the new value.
+   */
   TEST_F(
     LuaPrefsMove,
     ProfileOptionsMoveAndAnOldChoiceReplacesAFilledInDefault

@@ -1,0 +1,37 @@
+name: Cache entries
+
+# Deletes the entries of GitHub's cache that a newer one replaced, after each run on master that may have saved one, and
+# says how full it is. What it may hold: cmake/settings/cache.cmake. docs/development/COMMANDS.md, "GitHub's cache".
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] # only after a run on master: no code of a pull request
+    workflows: ["Linux client", "AddressSanitizer", "Android client", "Parity prewarm"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: cache-entries
+  cancel-in-progress: false
+
+cache-mode: none
+jobs:
+  replaced:
+    name: Entries that a newer one replaced
+    # A pull request can come from a branch called master, and saves nothing.
+    if: >-
+      github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master' &&
+      github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # the checkout
+      actions: write # deletes entries
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/replaced-entries
+        with:
+          token: ${{ github.token }}

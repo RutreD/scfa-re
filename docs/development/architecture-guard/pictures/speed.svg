@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 600" width="1280" height="600" role="img" aria-label="Time to check the whole engine: 0.95 seconds the first time, 0.15 seconds after a change of one file, 0.15 seconds when nothing changed.">
+<defs><marker id="ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3ddc97"/></marker><marker id="no" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff6b6b"/></marker></defs>
+<rect width="1280" height="600" rx="24" fill="#0f1420"/>
+<text x="64" y="80" font-size="40" fill="#f2f5fb" font-weight="700" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">The whole engine in about a second, then in a blink</text>
+<text x="64" y="122" font-size="26" fill="#a9b4cb" font-weight="400" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">4,323 files, 1.36 million lines, 9,364 connections between folders</text>
+<text x="64" y="184" font-size="26" fill="#f2f5fb" font-weight="600" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">First look: all code is read</text>
+<rect x="64" y="198" width="855" height="42" rx="8" fill="#6aa8ff"/>
+<text x="937" y="229" font-size="30" fill="#f2f5fb" font-weight="700" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">0.95 s</text>
+<text x="64" y="288" font-size="26" fill="#f2f5fb" font-weight="600" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">One file changed: one file is read</text>
+<rect x="64" y="302" width="135" height="42" rx="8" fill="#3ddc97"/>
+<text x="217" y="333" font-size="30" fill="#f2f5fb" font-weight="700" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">0.15 s</text>
+<text x="64" y="392" font-size="26" fill="#f2f5fb" font-weight="600" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">Nothing changed: no file is read</text>
+<rect x="64" y="406" width="135" height="42" rx="8" fill="#3ddc97"/>
+<text x="217" y="437" font-size="30" fill="#f2f5fb" font-weight="700" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">0.15 s</text>
+<path d="M64 482H964.0" stroke="#2b3650" stroke-width="2"/>
+<text x="64.0" y="512" font-size="20" fill="#a9b4cb" font-weight="400" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">0</text>
+<text x="289.0" y="512" font-size="20" fill="#a9b4cb" font-weight="400" text-anchor="middle" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">0.25 s</text>
+<text x="514.0" y="512" font-size="20" fill="#a9b4cb" font-weight="400" text-anchor="middle" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">0.5 s</text>
+<text x="739.0" y="512" font-size="20" fill="#a9b4cb" font-weight="400" text-anchor="middle" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">0.75 s</text>
+<text x="964.0" y="512" font-size="20" fill="#a9b4cb" font-weight="400" text-anchor="middle" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">1 s</text>
+<text x="64" y="566" font-size="20" fill="#a9b4cb" font-weight="400" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">Median of 11 runs each on an Apple M4 under other load (load average 35), files already in memory. First look: 0.73 to 1.40 s.</text>
+</svg>

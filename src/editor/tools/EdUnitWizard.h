@@ -34,15 +34,21 @@
 
 namespace scfa::editor
 {
-  /** The editor's built-in data files (tools/data, EmbedData.cmake): a file's text, or empty. */
+  /**
+   * The editor's built-in data files (tools/data, EmbedData.cmake): a file's text, or empty.
+   */
   const std::string& EmbeddedEditorData(const std::string& name);
 
-  /** Studio's generated donor table, read once. */
+  /**
+   * Studio's generated donor table, read once.
+   */
   struct UnitWizardData
   {
     JsonTree root;
     [[nodiscard]] const JsonTree* Donor(const std::string& id) const;
-    /** The donor unit of a template and faction. */
+    /**
+     * The donor unit of a template and faction.
+     */
     [[nodiscard]] std::string DonorOf(const std::string& templateId, const std::string& faction) const;
   };
   [[nodiscard]] std::expected<void, std::string> LoadUnitWizardData(const std::string& text, UnitWizardData& out);
@@ -67,7 +73,9 @@ namespace scfa::editor
     const char* category;
   };
   [[nodiscard]] const std::vector<UnitBuildKey>& UnitBuildKeys();
-  /** "Direct fire gun", "Cannon" ... */
+  /**
+   * "Direct fire gun", "Cannon" ...
+   */
   [[nodiscard]] const char* UnitWeaponKindName(const std::string& kind);
 
   struct UnitWizardWeapon
@@ -121,21 +129,33 @@ namespace scfa::editor
     bool icon = true;
     int footprintX = 1;
     int footprintZ = 1;
-    /** Physics.MotionType (RULEUMT_Land ...); empty: the template's. */
+    /**
+     * Physics.MotionType (RULEUMT_Land ...); empty: the template's.
+     */
     std::string motionType;
-    /** Economy.BuildableCategory (what the unit builds), one expression each; empty: the template's. */
+    /**
+     * Economy.BuildableCategory (what the unit builds), one expression each; empty: the template's.
+     */
     std::vector<std::string> buildable;
   };
 
-  /** The first line of the files the wizard writes: change the unit in the wizard; without it a file is the user's. */
+  /**
+   * The first line of the files the wizard writes: change the unit in the wizard; without it a file is the user's.
+   */
   [[nodiscard]] const char* UnitWizardMark();
 
-  /** A unit id: lower case letters and digits, a letter first, at least 6 characters. */
+  /**
+   * A unit id: lower case letters and digits, a letter first, at least 6 characters.
+   */
   [[nodiscard]] bool ValidUnitId(const std::string& id);
-  /** Nothing, or why not (`taken(id)`: the game or the project has it). */
+  /**
+   * Nothing, or why not (`taken(id)`: the game or the project has it).
+   */
   [[nodiscard]] std::expected<void, std::string>
   CheckUnitId(const std::string& id, const std::function<bool(const std::string&)>& taken);
-  /** A free id: z + faction letter + type letter + four digits (zel0001 ...). */
+  /**
+   * A free id: z + faction letter + type letter + four digits (zel0001 ...).
+   */
   [[nodiscard]] std::string SuggestUnitId(
     const std::string& templateId,
     const std::string& faction,
@@ -143,14 +163,18 @@ namespace scfa::editor
   );
   [[nodiscard]] std::vector<std::string> DefaultBuildBy(const UnitTemplate& t, int tech);
 
-  /** A new spec of a template and faction, its numbers starting at the donor's. */
+  /**
+   * A new spec of a template and faction, its numbers starting at the donor's.
+   */
   [[nodiscard]] std::expected<UnitWizardSpec, std::string> NewUnitSpec(
     const UnitWizardData& data,
     const std::string& templateId,
     const std::string& faction,
     const std::string& id
   );
-  /** A weapon of `kind` with the donor's numbers for the spec's faction. */
+  /**
+   * A weapon of `kind` with the donor's numbers for the spec's faction.
+   */
   [[nodiscard]] UnitWizardWeapon NewUnitWeapon(
     const UnitWizardData& data,
     const UnitWizardSpec& spec,
@@ -158,13 +182,19 @@ namespace scfa::editor
     const std::string& label
   );
 
-  /** The unit's categories (sorted). */
+  /**
+   * The unit's categories (sorted).
+   */
   [[nodiscard]] std::vector<std::string> UnitCategories(const UnitWizardData& data, const UnitWizardSpec& spec);
-  /** World size (x, y, z) of the unit's mesh (the donor's scaled to the spec's length, or the mesh's own). */
+  /**
+   * World size (x, y, z) of the unit's mesh (the donor's scaled to the spec's length, or the mesh's own).
+   */
   [[nodiscard]] std::array<float, 3>
   UnitDims(const UnitWizardData& data, const UnitWizardSpec& spec, const float* bounds);
 
-  /** The template's bones (the donor's, positions scaled to the spec's size). */
+  /**
+   * The template's bones (the donor's, positions scaled to the spec's size).
+   */
   [[nodiscard]] std::vector<ScmBone> UnitTemplateBones(const UnitWizardData& data, const UnitWizardSpec& spec);
 
   /**
@@ -177,7 +207,9 @@ namespace scfa::editor
     const std::map<std::string, double>& edits,
     const float* bounds
   );
-  /** A table as Lua text (sorted keys, `Sound { ... }` for sound tables, short lists on one line). */
+  /**
+   * A table as Lua text (sorted keys, `Sound { ... }` for sound tables, short lists on one line).
+   */
   [[nodiscard]] std::string LuaTableText(const JsonTree& value, const std::string& indent);
   [[nodiscard]] std::string UnitBlueprintText(
     const UnitWizardData& data,
@@ -188,7 +220,9 @@ namespace scfa::editor
   [[nodiscard]] std::string UnitScriptText(const UnitWizardData& data, const UnitWizardSpec& spec);
   [[nodiscard]] std::string UnitStringsText(const UnitWizardSpec& spec);
 
-  /** What the mesh build made. */
+  /**
+   * What the mesh build made.
+   */
   struct UnitMeshInfo
   {
     int vertices = 0;
@@ -199,15 +233,23 @@ namespace scfa::editor
     std::vector<std::string> warnings;
     bool placeholder = false;
   };
-  /** The unit's `.scm`: from the OBJ text when there is one, else the placeholder. */
+  /**
+   * The unit's `.scm`: from the OBJ text when there is one, else the placeholder.
+   */
   [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string>
   UnitMesh(const UnitWizardData& data, const UnitWizardSpec& spec, const std::string& objText, UnitMeshInfo& info);
 
-  /** A placeholder texture (albedo, normal, spec) as RGBA rows, 64 x 64. */
+  /**
+   * A placeholder texture (albedo, normal, spec) as RGBA rows, 64 x 64.
+   */
   [[nodiscard]] std::vector<std::uint8_t> UnitPlaceholderPixels(const std::string& kind, const std::string& faction);
-  /** RGBA pixels as an uncompressed 32-bit DDS (A8R8G8B8, one level). */
+  /**
+   * RGBA pixels as an uncompressed 32-bit DDS (A8R8G8B8, one level).
+   */
   [[nodiscard]] std::vector<std::uint8_t> DdsFromRgba(const std::vector<std::uint8_t>& rgba, int width, int height);
-  /** A quick icon of a mesh: its triangles seen from the front and above, shaded, tinted by the faction (RGBA). */
+  /**
+   * A quick icon of a mesh: its triangles seen from the front and above, shaded, tinted by the faction (RGBA).
+   */
   [[nodiscard]] std::vector<std::uint8_t> UnitQuickIcon(
     const std::vector<std::array<float, 3>>& positions,
     const std::vector<std::uint32_t>& indexes,
@@ -215,17 +257,23 @@ namespace scfa::editor
     int size
   );
 
-  /** The spec file of a project (`editor_newunits.json`) and back. */
+  /**
+   * The spec file of a project (`editor_newunits.json`) and back.
+   */
   [[nodiscard]] std::string UnitSpecsText(const std::vector<UnitWizardSpec>& specs);
   [[nodiscard]] std::expected<std::vector<UnitWizardSpec>, std::string> ReadUnitSpecs(const std::string& text);
 
-  /** A validator's finding (Studio's unitcheck.lua): E error, W warning, I information. */
+  /**
+   * A validator's finding (Studio's unitcheck.lua): E error, W warning, I information.
+   */
   struct UnitCheck
   {
     char severity = 'W';
     std::string text;
   };
-  /** What the checks read from the game (null: that check is left out). */
+  /**
+   * What the checks read from the game (null: that check is left out).
+   */
   struct UnitCheckGame
   {
     std::function<bool(const std::string&)> unitExists;       // the game has a unit with this id (not ours)
@@ -243,7 +291,8 @@ namespace scfa::editor
     const UnitCheckGame& game
   );
 
-  /** Writes the unit's files into the project folder; text files only while they carry the mark. Lines into `report`.
+  /**
+   * Writes the unit's files into the project folder; text files only while they carry the mark. Lines into `report`.
    */
   bool WriteWizardUnit(
     const UnitWizardData& data,

@@ -28,6 +28,7 @@
 #include "moho/net/IMessageReceiver.h"
 #include "moho/net/INetConnection.h"
 #include "moho/net/INetConnector.h"
+#include "moho/net/LateAnswers.h"
 #include "moho/net/NetConVars.h"
 #include "moho/net/NetPeerTransport.h"
 #include "moho/net/NetTransportEnums.h"
@@ -47,6 +48,7 @@
 #include <print>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 using namespace moho;
@@ -68,7 +70,9 @@ namespace
   constexpr int kArmAt = 20;
   constexpr int kHourMs = 3'600'000;
 
-  // SNetPacketHeader's fields, as the link reads them from a datagram.
+  /**
+   * SNetPacketHeader's fields, as the link reads them from a datagram.
+   */
   constexpr std::size_t kSerialOffset = 5;
   constexpr std::size_t kInResponseToOffset = 7;
   constexpr std::size_t kSequenceOffset = 9;
@@ -108,7 +112,9 @@ namespace
     Resend,
   };
 
-  // What the link saw of one DATA sequence that A sent.
+  /**
+   * What the link saw of one DATA sequence that A sent.
+   */
   struct SSent
   {
     std::vector<std::uint16_t> serials; // the first send's, then each resend's
@@ -117,8 +123,10 @@ namespace
     int resends = 0;
   };
 
-  // Both ways of the link between A and B, and what it saw. Its lock is taken inside the connectors' sends, so a
-  // thread holding it calls nothing that takes a connector's lock but the sender's own (A's GetPing on A's thread).
+  /**
+   * Both ways of the link between A and B, and what it saw. Its lock is taken inside the connectors' sends, so a
+   * thread holding it calls nothing that takes a connector's lock but the sender's own (A's GetPing on A's thread).
+   */
   struct Link
   {
     std::mutex mutex;
@@ -155,7 +163,9 @@ namespace
     }
   };
 
-  // A to B: loses the first send of the first new DATA packet once the link is armed, and records every DATA send.
+  /**
+   * A to B: loses the first send of the first new DATA packet once the link is armed, and records every DATA send.
+   */
   struct ToB final : INetPeerTransport
   {
     std::shared_ptr<Link> link;
@@ -225,7 +235,9 @@ namespace
     }
   };
 
-  // B to A: passes B's datagrams, with mInResponseTo cleared or lost while a copy is due if the run asks.
+  /**
+   * B to A: passes B's datagrams, with mInResponseTo cleared or lost while a copy is due if the run asks.
+   */
   struct ToA final : INetPeerTransport
   {
     std::shared_ptr<Link> link;
@@ -257,8 +269,10 @@ namespace
     }
   };
 
-  // One way of a handshake: `dropAll` loses every datagram; with `holdConnect` the next CONNECT is kept back (and any
-  // after it lost) until Release() delivers it.
+  /**
+   * One way of a handshake: `dropAll` loses every datagram; with `holdConnect` the next CONNECT is kept back (and any
+   * after it lost) until Release() delivers it.
+   */
   struct HandshakePipe final : INetPeerTransport
   {
     CNetUDPConnector* to = nullptr;
@@ -333,6 +347,7 @@ namespace
     bool holdLater = false;
     bool dropAcksWhileCopyDue = false;
     int afterRepair = 0; // messages still written after the lost packet is sent again
+    bool peerAcksQuickly = false; // what B announced to A (issue #1472)
   };
 
   struct Result
@@ -355,7 +370,9 @@ namespace
     std::int64_t pingSamples = 0; // ping samples both sides took during the run
   };
 
-  // A sends `count` messages to B, one every `intervalMs`; the first new packet after message kArmAt is lost once.
+  /**
+   * A sends `count` messages to B, one every `intervalMs`; the first new packet after message kArmAt is lost once.
+   */
   Result RunRetransmit(
     const RunSetup& setup
   )
@@ -399,6 +416,7 @@ namespace
       std::lock_guard lock(link->mutex);
       link->from = ab;
     }
+    ab->SetPeerAcksQuickly(setup.peerAcksQuickly);
     Arrivals atB;
     ba->PushReceiver(kMessageType, kMessageType + 1, &atB);
 
@@ -549,9 +567,11 @@ TEST(
   Check(r.repairAfterMs + 1.0 >= 5.0, "not before the 5 ms the mask waits after a send");
 }
 
-// The switch's timer alone: the link holds every later DATA packet back until the lost one goes again, so B can report
-// none of them, and the ordinary timer is an hour away. At the game's rate (a message every 66 ms) the timer resends
-// it a round trip after the send (net_FastResendPings of them, at least 10 ms), not earlier.
+/**
+ * The switch's timer alone: the link holds every later DATA packet back until the lost one goes again, so B can report
+ * none of them, and the ordinary timer is an hour away. At the game's rate (a message every 66 ms) the timer resends
+ * it a round trip after the send (net_FastResendPings of them, at least 10 ms), not earlier.
+ */
 TEST(
   Existing_FastRetransmit,
   TheRoundTripTimerResendsTheLostPacket
@@ -561,6 +581,7 @@ TEST(
   RunSetup setup;
   setup.fast = true;
   setup.holdLater = true;
+  setup.peerAcksQuickly = true;
   const Result r = RunRetransmit(setup);
   Report("by the timer (message every 66 ms)", r);
   Check(r.repairedBy == ERepair::Resend, "the lost packet was resent");
@@ -570,9 +591,31 @@ TEST(
   Check(r.repairAfterMs + 1.0 >= dueMs, "not before its round trip timer");
 }
 
-// Issue #529 (net_DuplicateGapMs, always on): every DATA packet gets a copy, and the lost packet's copy repairs the
-// loss. B's acknowledgements are lost while a copy is due, so none comes first however late A's thread runs, and the
-// ordinary timer is an hour away. A copy answers nothing (mInResponseTo 0), so it adds no ping sample.
+/**
+ * Issue #1472: the original game holds an acknowledgement back for up to 25 ms (net_AckDelay). The first resend to a
+ * peer known to do so waits that long after the round trip, so it doesn't overtake the answer.
+ */
+TEST(
+  FastRetransmit,
+  TheTimerWaitsForAPeerThatAnswersLate
+)
+{
+  ASSERT_TRUE(NET_Init()) << "NET_Init failed";
+  RunSetup setup;
+  setup.fast = true;
+  setup.holdLater = true;
+  const Result r = RunRetransmit(setup);
+  Report("to a peer that answers late", r);
+  EXPECT_EQ(r.repairedBy, ERepair::Resend);
+  EXPECT_GT(r.pingAtLoss, 0.0f);
+  EXPECT_GE(r.repairAfterMs + 1.0, static_cast<double>(r.pingAtLoss) + net_AckDelay);
+}
+
+/**
+ * Issue #529 (net_DuplicateGapMs, always on): every DATA packet gets a copy, and the lost packet's copy repairs the
+ * loss. B's acknowledgements are lost while a copy is due, so none comes first however late A's thread runs, and the
+ * ordinary timer is an hour away. A copy answers nothing (mInResponseTo 0), so it adds no ping sample.
+ */
 TEST(
   Existing_FastRetransmit,
   EveryPacketGetsACopyAndTheCopyRepairsTheLoss
@@ -598,10 +641,12 @@ TEST(
   Check(r.pingSamples <= r.answeringDatagrams, "ping samples only from datagrams that answer one");
 }
 
-// The default gate (net_DuplicateLossySeconds 10): a packet gets a copy only when it leaves after a resend. The lost
-// packet is the first loss, so it gets none and waits for the ordinary timer, unless a late thread let the timer resend
-// an earlier packet first; then its copy may come before the resend, and either repairs it. A resend opens the gate,
-// and every DATA packet after it gets a copy.
+/**
+ * The default gate (net_DuplicateLossySeconds 10): a packet gets a copy only when it leaves after a resend. The lost
+ * packet is the first loss, so it gets none and waits for the ordinary timer, unless a late thread let the timer resend
+ * an earlier packet first; then its copy may come before the resend, and either repairs it. A resend opens the gate,
+ * and every DATA packet after it gets a copy.
+ */
 TEST(
   Existing_FastRetransmit,
   CopiesStartAfterTheFirstResend
@@ -627,6 +672,367 @@ TEST(
 
 namespace
 {
+  /**
+   * The link of RunAnswerAfterResend: it may keep B's answers back, lose a packet, and counts what each message's
+   * packets were.
+   */
+  struct AnswerLink
+  {
+    std::mutex mutex;
+    bool holdAnswers = false; // B's datagrams wait in `answers` for the test
+    bool loseFirst = false;   // the next new DATA packet is lost
+    bool delayFirst = false;  // the next new DATA packet arrives behind the resend of the one after it
+    std::vector<unsigned char> delayed;
+    std::uint16_t delayedSequence = 0;
+    bool loseResends = false; // and so is every resend
+    int resends = 0;
+    std::map<std::uint16_t, std::vector<std::uint16_t>> serials; // by sequence, each send's
+    std::vector<std::vector<unsigned char>> answers;
+  };
+
+  struct AnswerToB final : INetPeerTransport
+  {
+    std::shared_ptr<AnswerLink> link;
+    CNetUDPConnector* to = nullptr;
+
+    void SendDatagram(
+      const void* data,
+      const std::size_t size
+    ) override
+    {
+      const auto* bytes = static_cast<const unsigned char*>(data);
+      std::vector<unsigned char> behind;
+      if (size >= kNetPacketHeaderSize && bytes[0] == PT_Data) {
+        const std::lock_guard lock(link->mutex);
+        std::vector<std::uint16_t>& serials = link->serials[Read16(bytes, kSequenceOffset)];
+        const std::uint16_t serial = Read16(bytes, kSerialOffset);
+        const bool first = serials.empty();
+        const bool resend = !first && std::ranges::find(serials, serial) == serials.end();
+        serials.push_back(serial);
+        link->resends += resend ? 1 : 0;
+        if (first && std::exchange(link->delayFirst, false)) {
+          link->delayed.assign(bytes, bytes + size);
+          link->delayedSequence = Read16(bytes, kSequenceOffset);
+          return;
+        }
+        if (resend && !link->delayed.empty() && Read16(bytes, kSequenceOffset) != link->delayedSequence) {
+          behind = std::exchange(link->delayed, {});
+        }
+        if ((first && std::exchange(link->loseFirst, false)) || (resend && link->loseResends)) {
+          return;
+        }
+      }
+      NET_DeliverFromPeerTransport(to, 0xC6336401, 1, data, size);
+      if (!behind.empty()) {
+        NET_DeliverFromPeerTransport(to, 0xC6336401, 1, behind.data(), behind.size());
+      }
+    }
+  };
+
+  struct AnswerToA final : INetPeerTransport
+  {
+    std::shared_ptr<AnswerLink> link;
+    CNetUDPConnector* to = nullptr;
+
+    void SendDatagram(
+      const void* data,
+      const std::size_t size
+    ) override
+    {
+      const auto* bytes = static_cast<const unsigned char*>(data);
+      {
+        const std::lock_guard lock(link->mutex);
+        if (link->holdAnswers) {
+          link->answers.emplace_back(bytes, bytes + size);
+          return;
+        }
+      }
+      NET_DeliverFromPeerTransport(to, 0xC6336402, 2, data, size);
+    }
+  };
+
+  /**
+   * A resends one packet: it was lost, or B has it and its answer only comes after the resend, or it was lost and an
+   * older one, long on its way, arrives behind the resend and is what B's answer names. Then messages go on, each
+   * answered when its copy, due after 20 ms, has left or when a quarter of a second brought none, so a slow machine
+   * changes nothing. Whether five messages in a row come without a copy, and five with one.
+   */
+  struct AnswerResult
+  {
+    bool resent = false;
+    bool withoutCopies = false;
+    bool withCopies = false;
+  };
+  enum class EFirstSend
+  {
+    Arrived,
+    Lost,
+    LostBehindALateOne,
+  };
+  AnswerResult RunAnswerAfterResend(
+    const EFirstSend first
+  )
+  {
+    net_FastRetransmit = 0;
+    net_DuplicateGapMs = 20;
+    net_DuplicateLossySeconds = 60; // a loss counts for the whole run
+    net_MinResendDelay = 100;
+    AnswerResult r;
+    auto* a = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
+    auto* b = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
+    if (a == nullptr || b == nullptr) {
+      return r;
+    }
+    const auto link = std::make_shared<AnswerLink>();
+    const auto toB = std::make_shared<AnswerToB>();
+    toB->link = link;
+    toB->to = b;
+    const auto toA = std::make_shared<AnswerToA>();
+    toA->link = link;
+    toA->to = a;
+    NET_SetPeerTransport(a, 0xC6336402, 2, toB);
+    NET_SetPeerTransport(b, 0xC6336401, 1, toA);
+    INetConnection* const ab = a->Connect(0xC6336402, 2);
+    INetConnection* const ba = b->Accept(0xC6336401, 1);
+    Arrivals atB;
+    ba->PushReceiver(kMessageType, kMessageType + 1, &atB);
+    int next = 0;
+    const auto deliver = [&] {
+      std::vector<std::vector<unsigned char>> due;
+      {
+        const std::lock_guard lock(link->mutex);
+        due = std::exchange(link->answers, {});
+      }
+      for (const std::vector<unsigned char>& answer : due) {
+        NET_DeliverFromPeerTransport(a, 0xC6336402, 2, answer.data(), answer.size());
+      }
+    };
+    Write(ab, next++);
+    (void)net_test::Pump(a, b, [&] {
+      return atB.order.size() == 1u && ab->UnsentBytes() == 0u;
+    });
+
+    {
+      const std::lock_guard lock(link->mutex);
+      link->holdAnswers = true;
+      link->loseFirst = first == EFirstSend::Lost;
+      link->loseResends = first == EFirstSend::Arrived;
+      link->delayFirst = first == EFirstSend::LostBehindALateOne;
+      link->resends = 0;
+    }
+    Write(ab, next++);
+    if (first == EFirstSend::LostBehindALateOne) {
+      (void)net_test::Pump(a, b, [&] {
+        const std::lock_guard lock(link->mutex);
+        link->loseFirst = !link->delayed.empty();
+        return link->loseFirst;
+      });
+      Write(ab, next++);
+    }
+    const int resends = first == EFirstSend::LostBehindALateOne ? 2 : 1;
+    r.resent = net_test::Pump(a, b, [&] {
+      const std::lock_guard lock(link->mutex);
+      return link->resends >= resends && link->delayed.empty() && !link->answers.empty();
+    });
+    net_MinResendDelay = kHourMs; // no other packet is sent again
+    deliver();
+
+    int plain = 0;
+    int copied = 0;
+    for (int message = 0; message < 60 && !r.withoutCopies && !r.withCopies; ++message) {
+      const auto sends = [&] {
+        const std::lock_guard lock(link->mutex);
+        return std::pair(link->serials.size(), link->serials.rbegin()->second.size());
+      };
+      const std::size_t before = sends().first;
+      Write(ab, next++);
+      (void)net_test::Pump(a, b, [&] {
+        return sends().first > before;
+      });
+      const bool copy = net_test::Pump(
+                          a,
+                          b,
+                          [&, sent = Clock::now()] {
+        return sends().second > 1u || Clock::now() - sent >= std::chrono::milliseconds(250);
+      }
+                        ) &&
+        sends().second > 1u;
+      deliver();
+      plain = copy ? 0 : plain + 1;
+      copied = copy ? copied + 1 : 0;
+      r.withoutCopies = plain >= 5;
+      r.withCopies = copied >= 5;
+    }
+
+    ba->RemoveReceiver(kMessageType, kMessageType + 1, &atB);
+    {
+      const std::lock_guard lock(link->mutex);
+      link->holdAnswers = false;
+      link->loseResends = false;
+    }
+    deliver();
+    net_MinResendDelay = 100;
+    Check(net_test::EndConnected(a, ab, b, ba), "both connectors gone before the next run");
+    net_DuplicateGapMs = 0;
+    net_DuplicateLossySeconds = 10;
+    return r;
+  }
+} // namespace
+
+/**
+ * Issue #1472: copies follow a loss, not a resend. A packet whose answer came after its resend had arrived.
+ */
+TEST(
+  FastRetransmit,
+  AResendThatWasNotNeededStartsNoCopies
+)
+{
+  ASSERT_TRUE(NET_Init()) << "NET_Init failed";
+  const AnswerResult early = RunAnswerAfterResend(EFirstSend::Arrived);
+  EXPECT_TRUE(early.resent);
+  EXPECT_TRUE(early.withoutCopies);
+  const AnswerResult lost = RunAnswerAfterResend(EFirstSend::Lost);
+  EXPECT_TRUE(lost.resent);
+  EXPECT_TRUE(lost.withCopies);
+  const AnswerResult overtaken = RunAnswerAfterResend(EFirstSend::LostBehindALateOne);
+  EXPECT_TRUE(overtaken.resent);
+  EXPECT_TRUE(overtaken.withCopies);
+}
+
+/**
+ * Issue #1472: a peer counts as late when a good part of its answers would come behind the quick resend and before the
+ * patient one. Losses, which come after both, and a link that is slow all along don't make it one.
+ */
+TEST(
+  LateAnswers,
+  AreAShareOfTheAnswers
+)
+{
+  constexpr float kQuick = 69.0f;
+  constexpr float kPatient = 90.0f;
+  const auto after = [](const int every, const float answerMs) {
+    CLateAnswers answers;
+    for (int i = 1; i <= 300; ++i) {
+      answers.Note(i % every == 0 ? answerMs : 60.0f, kQuick, kPatient);
+    }
+    return answers.Late();
+  };
+  EXPECT_TRUE(after(4, 80.0f)); // the original game: a quarter to a third of them
+  EXPECT_FALSE(after(50, 80.0f));
+  EXPECT_FALSE(after(2, 60.0f));
+  EXPECT_FALSE(after(2, 200.0f)); // lost
+  CLateAnswers answers;
+  for (int i = 0; i < 100; ++i) {
+    answers.Note(240.0f, 253.0f, 250.0f); // from 200 ms round trip up the quick resend is the later one
+  }
+  EXPECT_FALSE(answers.Late());
+  int needed = 0;
+  while (!answers.Late() && needed < 100) {
+    answers.Note(80.0f, kQuick, kPatient);
+    ++needed;
+  }
+  EXPECT_LE(needed, 5);
+  int back = 0;
+  while (answers.Late() && back < 100) {
+    answers.Note(60.0f, kQuick, kPatient);
+    ++back;
+  }
+  EXPECT_LE(back, 32);
+}
+
+TEST(
+  LateAnswers,
+  ToAResentPacketSayWhetherItWasLost
+)
+{
+  // The packet left as 65530, then others, and once more as 4.
+  const auto lost = [](const std::uint16_t answered, const float afterMs, const bool toACopy = false) {
+    return ShowsALoss(SResendAnswer{65530, 4, answered, toACopy, afterMs, 90.0f});
+  };
+  EXPECT_FALSE(lost(65530, 95.0f));
+  EXPECT_FALSE(lost(2, 95.0f));
+  EXPECT_TRUE(lost(4, 140.0f));
+  EXPECT_TRUE(lost(9, 140.0f));
+  EXPECT_TRUE(lost(65500, 140.0f)); // something older that came late
+  EXPECT_TRUE(lost(0, 140.0f));
+  EXPECT_TRUE(lost(2, 140.0f, true));
+  EXPECT_FALSE(lost(4, 80.0f)); // one answer to both sends
+}
+
+/**
+ * The connection finds it out by itself: every third answer is later than the others. With net_AckDelay 150 the quick
+ * resend and the patient one are more than 100 ms apart, which a slow machine doesn't miss.
+ */
+TEST(
+  LateAnswers,
+  AreNoticedByTheConnection
+)
+{
+  ASSERT_TRUE(NET_Init()) << "NET_Init failed";
+  net_FastRetransmit = 0;
+  net_DuplicateGapMs = 0;
+  net_MinResendDelay = kHourMs;
+  auto* const a = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
+  auto* const b = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
+  ASSERT_TRUE(a != nullptr && b != nullptr);
+  const auto link = std::make_shared<AnswerLink>();
+  const auto toB = std::make_shared<AnswerToB>();
+  toB->link = link;
+  toB->to = b;
+  const auto toA = std::make_shared<AnswerToA>();
+  toA->link = link;
+  toA->to = a;
+  NET_SetPeerTransport(a, 0xC6336402, 2, toB);
+  NET_SetPeerTransport(b, 0xC6336401, 1, toA);
+  INetConnection* const ab = a->Connect(0xC6336402, 2);
+  INetConnection* const ba = b->Accept(0xC6336401, 1);
+  Arrivals atB;
+  ba->PushReceiver(kMessageType, kMessageType + 1, &atB);
+  Write(ab, 0);
+  (void)net_test::Pump(a, b, [&] {
+    return atB.order.size() == 1u && ab->UnsentBytes() == 0u;
+  });
+  net_AckDelay = 150;
+  net_MinResendDelay = 1000; // the patient resend is never later than the shipped one
+  const auto* const connection = static_cast<const CNetUDPConnection*>(ab);
+  EXPECT_FALSE(connection->PeerAcksLate());
+  const auto hold = [&](const bool held) {
+    const std::lock_guard lock(link->mutex);
+    link->holdAnswers = held;
+  };
+  hold(true);
+  const Clock::time_point end = Clock::now() + std::chrono::seconds(30);
+  for (int next = 1; Clock::now() < end && !connection->PeerAcksLate(); ++next) {
+    Write(ab, next);
+    const Clock::time_point sent = Clock::now();
+    const std::chrono::milliseconds wait(next % 3 == 0 ? 270 : 0); // b answers after 150
+    (void)net_test::Pump(a, b, [&] {
+      if (Clock::now() - sent < wait) {
+        return false;
+      }
+      std::vector<std::vector<unsigned char>> due;
+      {
+        const std::lock_guard lock(link->mutex);
+        due = std::exchange(link->answers, {});
+      }
+      for (const std::vector<unsigned char>& answer : due) {
+        NET_DeliverFromPeerTransport(a, 0xC6336402, 2, answer.data(), answer.size());
+      }
+      return !due.empty();
+    });
+  }
+  net_AckDelay = 25;
+  net_MinResendDelay = 100;
+  EXPECT_TRUE(connection->PeerAcksLate());
+  ab->SetPeerAcksQuickly(true); // what it announces counts for more
+  EXPECT_FALSE(connection->PeerAcksLate());
+  hold(false);
+  ba->RemoveReceiver(kMessageType, kMessageType + 1, &atB);
+  EXPECT_TRUE(net_test::EndConnected(a, ab, b, ba));
+}
+
+namespace
+{
   struct LateConnectResult
   {
     bool held = false;         // a CONNECT of a's was kept back while b answered
@@ -637,8 +1043,10 @@ namespace
     bool pendingAfter = false; // b made a new pending connection for a
   };
 
-  // Both sides connect to each other, as the game's peers do. b's datagrams are lost at first, so a keeps sending
-  // CONNECTs while b answers the first; one of them is kept back, b's ANSWER is let through.
+  /**
+   * Both sides connect to each other, as the game's peers do. b's datagrams are lost at first, so a keeps sending
+   * CONNECTs while b answers the first; one of them is kept back, b's ANSWER is let through.
+   */
   LateConnectResult RunLateConnect(
     const bool guard
   )

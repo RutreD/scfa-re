@@ -20,13 +20,24 @@ namespace scfa::diag
   bool ParseProbeSpec(const char* spec);         // "438310" / "438310:ecx+474"
   bool ParseFadepProbeRequest(const char* text); // "FADeepProbe watchaddr ..." / "... probe ..."
 
-  /** Installs the vectored handler front-most. Safe to call more than once. */
+  /**
+   * Takes every watch off, on all threads; the log of what they saw stays.
+   */
+  void ClearWatches();
+
+  /**
+   * Installs the vectored handler front-most. Safe to call more than once.
+   */
   void InstallProbeWatchHandler();
 
-  /** Crash-report section writer: the Watch/Probe log. */
+  /**
+   * Crash-report section writer: the Watch/Probe log.
+   */
   void WriteProbeWatchSection(std::FILE* sink, const CrashSectionInfo& info);
 
-  /** Test hooks (used by /crashtest probe variants). */
+  /**
+   * Test hooks (used by /crashtest probe variants).
+   */
   void ProbeWatchSelfTest();
 
 } // namespace scfa::diag

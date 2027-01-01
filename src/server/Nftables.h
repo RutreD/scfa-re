@@ -34,7 +34,9 @@ namespace scfa::server
     std::uint32_t unlistedTotalPps = 0;         // all unlisted sources together; 0: no total cap
   };
 
-  /** How a listed address goes into its set: a.b.c.d, or an IPv6 address's /64 as prefix::/64. */
+  /**
+   * How a listed address goes into its set: a.b.c.d, or an IPv6 address's /64 as prefix::/64.
+   */
   [[nodiscard]] inline std::string NftablesElementText(
     const remote::net::IpAddress& address
   )

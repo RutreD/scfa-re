@@ -46,7 +46,9 @@ namespace
       mWords.insert(mWords.end(), operands.begin(), operands.end());
     }
 
-    /** An instruction whose operands are `operands` followed by the literal string `text`. */
+    /**
+     * An instruction whose operands are `operands` followed by the literal string `text`.
+     */
     void OpString(
       const std::uint16_t opcode,
       const std::initializer_list<std::uint32_t> operands,
@@ -104,7 +106,9 @@ namespace
   constexpr std::uint32_t kPrivate = 6;
   constexpr std::uint32_t kBuiltInPosition = 0;
 
-  // Result ids.
+  /**
+   * Result ids.
+   */
   enum : std::uint32_t
   {
     kFloat = 1,
@@ -140,7 +144,9 @@ namespace
     kPrivateVariable,
   };
 
-  /** A vertex-shader-like interface with every variable shape ReflectSpirvInterface reads. */
+  /**
+   * A vertex-shader-like interface with every variable shape ReflectSpirvInterface reads.
+   */
   Module InterfaceModule()
   {
     Module module;

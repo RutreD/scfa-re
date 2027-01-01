@@ -14,7 +14,9 @@ namespace moho
 // (the arithmetic and the source patch are RiverFlow.h's; docs/modding/RIVERS.md). Render only.
 namespace moho::water
 {
-  /// Whether the water effect should get the river patch.
+  /**
+   * Whether the water effect should get the river patch.
+   */
   [[nodiscard]] bool RiverPatchWanted();
 
   /**
@@ -23,13 +25,19 @@ namespace moho::water
    */
   [[nodiscard]] std::shared_ptr<CD3DDynamicTextureSheet> RiverFlowTexture(IWldTerrainRes* terrainRes);
 
-  /// Once per frame before the water is drawn.
+  /**
+   * Once per frame before the water is drawn.
+   */
   void BindRiverFlow(IWldTerrainRes* terrainRes);
 
-  /// Around the draw of one water: `river` says that its mesh carries its own heights (a river's). Call
-  /// `BindRiverMesh(false)` after the last water.
+  /**
+   * Around the draw of one water: `river` says that its mesh carries its own heights (a river's). Call
+   * `BindRiverMesh(false)` after the last water.
+   */
   void BindRiverMesh(bool river);
 
-  /// Drops the flow texture, with the device.
+  /**
+   * Drops the flow texture, with the device.
+   */
   void ReleaseRiverFlow();
 } // namespace moho::water

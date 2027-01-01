@@ -9,6 +9,7 @@
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/ECommandEvent.h"
 #include "moho/unit/tasks/CUnitCaptureTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
@@ -84,10 +85,7 @@ namespace moho
    */
   scfa::RRef CUnitCaptureTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitCaptureTask();
-    scfa::RRef ref{};
-    ref = scfa::MakeRRef<moho::CUnitCaptureTask>(task);
-    return ref;
+    return scfa::NewObjectRef<CUnitCaptureTask>();
   }
 
   /**

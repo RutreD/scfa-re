@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="722 903 37 37" preserveAspectRatio="none">
+<defs>
+</defs>
+<g transform="matrix(1 0 0 1 0 1)">
+<g data-group="tech" fill="#000000" stroke="none">
+<rect x="724" y="909" width="34" height="30" fill="#000000" fill-opacity="0" stroke="none"/>
+<g transform="translate(729.5 910) scale(0.47917000000000004)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<circle cx="24" cy="25" r="17" stroke-width="3.6" fill="none" stroke="$glow-down"/>
+<path d="M20 8L24 2.5L28 8Z" fill="$glow-down" stroke="none"/>
+<rect x="18" y="17" width="4" height="16" fill="$glow-down" stroke="none"/>
+<rect x="26" y="17" width="4" height="16" fill="$glow-down" stroke="none"/>
+</g>
+<circle cx="24" cy="25" r="17" stroke-width="3.6" fill="none" stroke="$glow-down"/>
+<path d="M20 8L24 2.5L28 8Z" fill="$glow-down" stroke="none"/>
+<rect x="18" y="17" width="4" height="16" fill="$glow-down" stroke="none"/>
+<rect x="26" y="17" width="4" height="16" fill="$glow-down" stroke="none"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

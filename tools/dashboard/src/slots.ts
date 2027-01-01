@@ -13,30 +13,48 @@ export interface SlotDraft {
   name: string;
   uid: string;
   ai: string;
-  /** 1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim, 5 random. */
+  /**
+   * 1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim, 5 random.
+   */
   faction: number;
-  /** FAF's numbering: 1 = no team, 2 = team 1, ... */
+  /**
+   * FAF's numbering: 1 = no team, 2 = team 1, ...
+   */
   team: number;
 }
 
 export interface SlotsOptions {
-  /** The AI personalities: [key, label]. */
+  /**
+   * The AI personalities: [key, label].
+   */
   ais(): [string, string][];
-  /** Spot 1 is the requester's own seat: always a player, named by `hostName`. */
+  /**
+   * Spot 1 is the requester's own seat: always a player, named by `hostName`.
+   */
   hostName?: () => string;
-  /** The most filled seats allowed (the pool's player limit). */
+  /**
+   * The most filled seats allowed (the pool's player limit).
+   */
   maxSeats?: () => number;
-  /** Offer a uid field for players (the operator's lobbies). */
+  /**
+   * Offer a uid field for players (the operator's lobbies).
+   */
   uid?: boolean;
-  /** A tournament's player list: every player needs a FAF id from it (the control service refuses others). */
+  /**
+   * A tournament's player list: every player needs a FAF id from it (the control service refuses others).
+   */
   uidRule?: () => UidRule | null;
   onChange(): void;
 }
 
 export interface UidRule {
-  /** The FAF ids allowed in a player's seat. */
+  /**
+   * The FAF ids allowed in a player's seat.
+   */
   allowed: number[];
-  /** Whose list it is, for the messages: "Spring Cup's player list". */
+  /**
+   * Whose list it is, for the messages: "Spring Cup's player list".
+   */
   list: string;
 }
 
@@ -123,7 +141,9 @@ export class SlotsEditor {
     return keys.includes("adaptive") ? "adaptive" : (keys[0] ?? "adaptive");
   }
 
-  /** A new map: as many rows as it has spots, keeping what was set on the spots both have. */
+  /**
+   * A new map: as many rows as it has spots, keeping what was set on the spots both have.
+   */
   setSpots(count: number, fresh: (index: number) => SlotKind): void {
     const next: SlotDraft[] = [];
     for (let i = 0; i < count; i++) {
@@ -140,7 +160,9 @@ export class SlotsEditor {
     this.render();
   }
 
-  /** Spot `n` (from 1) clicked on the map: its row is picked and focused. */
+  /**
+   * Spot `n` (from 1) clicked on the map: its row is picked and focused.
+   */
   focusSpot(n: number): void {
     this.selected = n - 1;
     this.render();
@@ -163,7 +185,9 @@ export class SlotsEditor {
     });
   }
 
-  /** The filled seats for the host, each on its spot. */
+  /**
+   * The filled seats for the host, each on its spot.
+   */
   seats(): NewSeat[] {
     const out: NewSeat[] = [];
     this.slots.forEach((slot, index) => {
@@ -181,7 +205,9 @@ export class SlotsEditor {
     return out;
   }
 
-  /** Why the seats can't go to the host yet, or "". */
+  /**
+   * Why the seats can't go to the host yet, or "".
+   */
   problem(): string {
     if (this.slots.every((slot) => slot.kind !== "human")) return "Give at least one spot to a player: a game of AIs alone has nobody to host or watch it.";
     if (this.filled() > this.limit()) return `At most ${this.limit()} seats here.`;

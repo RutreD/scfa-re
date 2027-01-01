@@ -2,7 +2,7 @@ name: FAF game version
 
 # FAF's game version (FAForever/fa mod_info.lua on develop and the deploy branches) must lie in the range the engine
 # supports (src/moho/sim/FafGameVersionNumber.h); a newer one means the engine refuses replays of those games. Reads
-# files and builds nothing. Check locally: python .github/scripts/faf_game_version.py
+# files and builds only the program that reads them. Check locally: cmake -P cmake/gates/Check.cmake faf-game
 on:
   schedule:
     - cron: "0 5 * * *"
@@ -10,12 +10,16 @@ on:
     branches: [master]
     paths: &paths
       - ".github/actions/**"
-      - "cmake/ScfaTools.cmake" # the Python of our action comes from it, through cmake/settings/tools.cmake
+      - "cmake/ScfaTools.cmake" # the CMake and the Ninja of our action come from it, through cmake/settings/tools.cmake
       - "cmake/settings/tools.cmake"
       - "src/moho/sim/FafGameVersionNumber.h"
       - ".github/workflows/faf-game-version.yml"
-      - ".github/scripts/faf_game_version.py"
-      - ".github/scripts/test_faf_game_version.py"
+      - "cmake/gates/**"
+      - "cmake/ScfaNetwork.cmake" # what the check loads beside its own folder
+      - "cmake/ScfaPolicy.cmake"
+      - "cmake/ScfaSmallTool.cmake"
+      - "cmake/toolchains/**"
+      - "src/scfa/core/algorithms/SHA256.*"
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -30,14 +34,12 @@ concurrency:
 cache-mode: none
 jobs:
   faf-game-version:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
-      - run: |-
-          python -m unittest discover -s .github/scripts -p "test_faf_game_version.py"
-          python .github/scripts/faf_game_version.py
+      - uses: $/.github/actions/tools
+      - run: cmake -P cmake/gates/Check.cmake faf-game

@@ -12,13 +12,17 @@
 
 namespace scfa::netlink
 {
-  // Counts read from the game protocol's 15-byte header (SNetPacketHeader:
-  // type +0, serial +5, sequence +9). Every packet a connection sends, resends
-  // included, takes the next serial; a resent DATA packet keeps its sequence.
-  // A copy (net_DuplicateGapMs) keeps both, so its serial is behind the newest.
+  /**
+   * Counts read from the game protocol's 15-byte header (SNetPacketHeader:
+   * type +0, serial +5, sequence +9). Every packet a connection sends, resends
+   * included, takes the next serial; a resent DATA packet keeps its sequence.
+   * A copy (net_DuplicateGapMs) keeps both, so its serial is behind the newest.
+   */
   struct GameCounters
   {
-    // From the game, toward the peer.
+    /**
+     * From the game, toward the peer.
+     */
     std::uint64_t sent = 0;
     std::uint64_t dataResends = 0; // DATA with a sequence number sent before, under a new serial
     std::uint64_t dataCopies = 0;  // DATA sent again under its first serial
@@ -33,10 +37,14 @@ namespace scfa::netlink
     void OnSent(const unsigned char* d, std::size_t n, std::int64_t nowUs = -1);
     void OnReceived(const unsigned char* d, std::size_t n, std::int64_t nowUs = -1);
 
-    // Lost as a share of what the peer sent, in percent; 0 before anything arrived.
+    /**
+     * Lost as a share of what the peer sent, in percent; 0 before anything arrived.
+     */
     [[nodiscard]] double LossPercent() const;
 
-    // The median of the last round trips timed this way, in ms; -1 before the first. Issue #799.
+    /**
+     * The median of the last round trips timed this way, in ms; -1 before the first. Issue #799.
+     */
     [[nodiscard]] double RoundTripMs() const;
 
   private:

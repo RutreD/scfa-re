@@ -76,13 +76,19 @@ namespace scfa::headless
     {
       return mArmy;
     }
-    /** The camera both runtimes draw with: no frustum plane, every point at depth 0 (inside every LOD cutoff). */
+    /**
+     * The camera both runtimes draw with: no frustum plane, every point at depth 0 (inside every LOD cutoff).
+     */
     [[nodiscard]] static fa::vector<moho::GeomCamera3> EverywhereCamera();
 
-    /** The hook the bench sets: the recorder's, then the creates and script destroys noted here (sim thread). */
+    /**
+     * The hook the bench sets: the recorder's, then the creates and script destroys noted here (sim thread).
+     */
     static void Hook(moho::EEffectOp op, const moho::SEffectOpArgs& args);
 
-    /** On the sim thread in each beat's `Sync` (its beat and tick, its rules and map for the client). */
+    /**
+     * On the sim thread in each beat's `Sync` (its beat and tick, its rules and map for the client).
+     */
     void OnSimSynced(moho::Sim& sim);
     /**
      * The army's view of `beat`, as its client gets it (lanes as the server writes them; `effects` the routed lane with
@@ -105,15 +111,21 @@ namespace scfa::headless
      */
     void HostQueued(bool sameBeat);
 
-    /** Writes the files and returns the comparison (once; later calls return it again). */
+    /**
+     * Writes the files and returns the comparison (once; later calls return it again).
+     */
     std::string Finish();
 
-    // moho::IEffectTickObserver
+    /**
+     * moho::IEffectTickObserver
+     */
     void OnEffectTicked(const moho::IEffect& effect, const moho::SEffectTick& tick) override;
     void OnEffectEnding(const moho::IEffect& effect, moho::EEffectEnd why) override;
     void OnEffectDestroyed(const moho::IEffect& effect) override;
 
-    /** How an effect ended, in a dump. */
+    /**
+     * How an effect ended, in a dump.
+     */
     enum class EEnd : std::uint8_t
     {
       Alive,      // at the end of the replay
@@ -125,7 +137,9 @@ namespace scfa::headless
       Count
     };
 
-    /** One effect in one runtime. */
+    /**
+     * One effect in one runtime.
+     */
     struct SRecord
     {
       moho::EEffectOp op = moho::EEffectOp::Count;
@@ -177,6 +191,7 @@ namespace scfa::headless
     struct SQueuedView
     {
       std::uint32_t beat = 0;
+      std::uint32_t tick = 0; // the sim's tick of that beat
       std::vector<std::uint8_t> own;
       std::vector<std::uint8_t> team;
       std::vector<std::uint8_t> grids;
@@ -193,7 +208,9 @@ namespace scfa::headless
     std::string mPrefix;
     std::int32_t mArmy;
     server::CEffectOpRecorder& mRecorder;
-    // The observer is called from the sim's workers too; recursive: the client's tick reports while `OnView` holds it.
+    /**
+     * The observer is called from the sim's workers too; recursive: the client's tick reports while `OnView` holds it.
+     */
     mutable std::recursive_mutex mLock;
     std::unordered_set<std::uint32_t> mViewReplacing; // this view's creates for an id the client holds
     std::unordered_set<std::uint32_t> mViewScript;    // this view's `DestroyByScript`s
@@ -211,8 +228,10 @@ namespace scfa::headless
     std::vector<std::uint32_t> mUntickedBeats; // beats the sim didn't tick (paused, or the game over), the first 20
     std::uint64_t mUnticked = 0;
     moho::Sim* mSim = nullptr;
-    // At each tick of a client effect with a place: the sim's sight of that point (`ReconCanDetect(point,
-    // RECON_LOSNow)`, the test a lockstep effect makes) against the client's (`CClientEffects::FocusArmyDetects`).
+    /**
+     * At each tick of a client effect with a place: the sim's sight of that point (`ReconCanDetect(point,
+     * RECON_LOSNow)`, the test a lockstep effect makes) against the client's (`CClientEffects::FocusArmyDetects`).
+     */
     std::uint64_t mSightChecks = 0;
     std::uint64_t mSightSimOnly = 0;    // the sim sees it, the client's grids don't
     std::uint64_t mSightClientOnly = 0; // the client's grids see it, the sim doesn't
@@ -229,6 +248,7 @@ namespace scfa::headless
       std::unique_ptr<remote::wire::CSessionTableReaders> tables;
       std::unique_ptr<remote::client::CSyncRebuilder> rebuilder;
       remote::client::CViewFrameMerger merger;
+      remote::wire::SViewFrame merged; // as `CServerViewClient` keeps it
       std::vector<remote::wire::SGridSlot> grids;
       std::vector<remote::wire::SUnitPose> poses;
       std::vector<std::uint32_t> previousIds;

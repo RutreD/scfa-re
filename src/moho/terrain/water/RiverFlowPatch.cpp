@@ -31,11 +31,13 @@ namespace moho::water
       return n;
     }
 
-    // The variables of the patch. `waterRiverParams`: x 1 = the mesh being drawn is a river's, so its vertices keep
-    // their own height (the shipped vertex shaders put every vertex at `WaterElevation`); y the speed scale of the
-    // flow (ren_RiverFlow / 100); z the white water scale (ren_RiverFoam / 100); w the length of a phase of the
-    // scrolled normals in ticks, 0 while no river is on the map (every river line of the pixel shader is then skipped
-    // by a branch on a constant).
+    /**
+     * The variables of the patch. `waterRiverParams`: x 1 = the mesh being drawn is a river's, so its vertices keep
+     * their own height (the shipped vertex shaders put every vertex at `WaterElevation`); y the speed scale of the
+     * flow (ren_RiverFlow / 100); z the white water scale (ren_RiverFoam / 100); w the length of a phase of the
+     * scrolled normals in ticks, 0 while no river is on the map (every river line of the pixel shader is then skipped
+     * by a branch on a constant).
+     */
     constexpr const char* kDeclarations = R"HLSL(
 // ---- FAF rivers (RiverFlow.cpp, docs/modding/RIVERS.md): the flow of a river scrolls the normals, steep reaches are white ----
 float4 waterRiverParams;
@@ -220,7 +222,7 @@ float4 ScfaRiverLayer%N%(float4 base, float2 xz, float4 g, float4 fl, float3 ph)
     // 3. the functions, before the pixel shader; the foam pattern they call comes from the wave simulation patch, or is
     // added here when that did not run
     string functions;
-    if (text.find("float ScfaNoiseCorner(") == npos) {
+    if (text.find("float4 ScfaNoiseCorners(") == npos) {
       functions += kWaterNoiseHlsl;
     }
     if (text.find("float ScfaGradNoise(") == npos) {

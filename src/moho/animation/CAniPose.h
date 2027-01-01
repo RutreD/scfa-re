@@ -10,6 +10,7 @@
 #include "scfa/core/reflection/Reflection.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/sim/SimBlockLane.h"
+#include "moho/unit/UnitTickStamps.h"
 
 namespace scfa
 {
@@ -95,8 +96,10 @@ namespace moho
     VTransform mCompositeTransform;
     std::uint8_t mCompositeDirty;
     std::uint8_t mCompositeIsLocal;
-    // Changed in our engine implementation: the two flags the per-step reset and visibility copies write sit next
-    // to the two above, in the padding, so those writes stay in the bone's first 64 bytes.
+    /**
+     * Changed in our engine implementation: the two flags the per-step reset and visibility copies write sit next
+     * to the two above, in the padding, so those writes stay in the bone's first 64 bytes.
+     */
     std::uint8_t mVisible;
     std::uint8_t mSkipNextInterp;
     VTransform mLocalTransform;
@@ -178,45 +181,26 @@ namespace moho
 
   public:
     /**
-     * Grows or shrinks the live range to `count` bones, filling any new slots
-     * with `fillValue`.
-     *
-     * This is the array's own operation. It was previously performed from
-     * outside by `ResizePoseBoneStorage`, which reinterpreted the four header
-     * pointers below as a runtime-view overlay and handed them to a free
-     * resize-fill helper. The mechanics are unchanged; they just live on the
-     * type that owns the pointers.
-     *
-     * The inline-storage rule is the one thing that makes this not a plain
-     * vector: `mOriginal` always points at `mInlineStorage`, so while
-     * `mBegin == mOriginal` the storage is the object's own single-slot window
-     * and must never be freed. (only `~CAniPose` read it back, into an object
-     * being destroyed, so it is not kept.)
+     * 11 bones of 0x4C bytes are 0x344.
      */
-    /// 11 bones of 0x4C bytes are 0x344.
     static constexpr std::size_t kBinaryLaneBones = 11u;
 
     [[nodiscard]] static CAniPoseBone* AllocateBones(
       const std::size_t count
     )
     {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
       if (count == kBinaryLaneBones) {
-        static_assert(sizeof(CAniPoseBone) * kBinaryLaneBones <= SimBlockLane::kBlockBytes);
-        void* const block = SimBlockLane::Allocate();
-        if (block == nullptr) {
-          throw std::bad_alloc();
-        }
-        auto* const bones = static_cast<CAniPoseBone*>(block);
-        for (std::size_t i = 0; i < count; ++i) {
-          ::new (static_cast<void*>(bones + i)) CAniPoseBone;
-        }
-        return bones;
+        SimBlockLane::SkipForPoseArray(); // it takes the number the next formation would get
       }
 #endif
       return new CAniPoseBone[count];
     }
 
+    /**
+     * Grows or shrinks the live range to `count` bones, filling new slots with `fillValue`. While `mBegin == mOriginal`
+     * the storage is the object's own inline slot, which must never be freed.
+     */
     void resize(
       const std::size_t count,
       const CAniPoseBone& fillValue
@@ -253,15 +237,11 @@ namespace moho
       }
     }
 
-    /// Frees the heap buffer `mBegin` points at, by way of the capacity it was allocated with.
+    /**
+     * Frees the heap buffer `mBegin` points at, by way of the capacity it was allocated with.
+     */
     void FreeHeapBones() noexcept
     {
-#if SCFA_ARCH_64BIT
-      if (capacity() == kBinaryLaneBones) {
-        ::operator delete(mBegin);
-        return;
-      }
-#endif
       delete[] mBegin;
     }
 
@@ -273,8 +253,10 @@ namespace moho
   };
 
 #if SCFA_ARCH_64BIT
-  /// Added in our engine implementation (64-bit): see `sim_PoseDeltaRest` in
-  /// docs/reference/SWITCHES.md.
+  /**
+   * Added in our engine implementation (64-bit): see `sim_PoseDeltaRest` in
+   * docs/reference/SWITCHES.md.
+   */
   extern bool sim_PoseDeltaRest;
 #endif
 
@@ -318,25 +300,29 @@ namespace moho
      */
     [[nodiscard]] bool StartFromRest(const CAniPose& previous, const VTransform& worldTransform);
 
-    /// Added in our engine implementation (sim_PoseRestStart): a bone's state was written
-    /// past `MarkBoneDirty`.
+    /**
+     * Added in our engine implementation (sim_PoseRestStart): a bone's state was written
+     * past `MarkBoneDirty`.
+     */
     void NoteBoneWritten() noexcept
     {
       mKnownState &= static_cast<std::uint8_t>(~kBonesAtRest);
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
       mWrittenBones = kAllBonesWritten;
       NoteEdited();
 #endif
     }
 
-    /// Added in our engine implementation (sim_PoseDeltaRest): bone `index`'s state was written
-    /// past `MarkBoneDirty`.
+    /**
+     * Added in our engine implementation (sim_PoseDeltaRest): bone `index`'s state was written
+     * past `MarkBoneDirty`.
+     */
     void NoteBoneWrittenAt(
       const int index
     ) noexcept
     {
       mKnownState &= static_cast<std::uint8_t>(~kBonesAtRest);
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
       mWrittenBones |= (index >= 0 && index < 64) ? (std::uint64_t{1} << index) : kAllBonesWritten;
       NoteEdited();
 #else
@@ -344,57 +330,70 @@ namespace moho
 #endif
     }
 
-    /// Added in our engine implementation (sim_PoseRestStart): a bone's visible flag was
-    /// written from outside.
+    /**
+     * Added in our engine implementation (sim_PoseRestStart): a bone's visible flag was
+     * written from outside.
+     */
     void NoteBoneHidden() noexcept
     {
       mKnownState &= static_cast<std::uint8_t>(~kAllBonesVisible);
       NoteVisibilityWritten();
     }
 
-    /// Added in our engine implementation (sim_PoseVisibilityToken): a bone was made
-    /// visible from outside.
+    /**
+     * Added in our engine implementation (sim_PoseVisibilityToken): a bone was made
+     * visible from outside.
+     */
     void NoteBoneShown() noexcept
     {
       NoteVisibilityWritten();
     }
 
-    /// Added in our engine implementation (sim_PoseRestStart): nothing is known about
-    /// the bones any more.
+    /**
+     * Added in our engine implementation (sim_PoseRestStart): nothing is known about
+     * the bones any more.
+     */
     void ForgetKnownState() noexcept
     {
       mKnownState = 0u;
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
       mWrittenBones = kAllBonesWritten;
 #endif
       NoteVisibilityWritten();
     }
 
-    /// Added in our engine implementation (sim_PoseVisibilityToken): a bone's visible flag changed, so this pose
-    /// no longer shares the flags of the poses holding its token.
+    /**
+     * Added in our engine implementation (sim_PoseVisibilityToken): a bone's visible flag changed, so this pose
+     * no longer shares the flags of the poses holding its token.
+     */
     void NoteVisibilityWritten() noexcept
     {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseVisibilityToken
       mVisibilityToken = 0u;
       NoteEdited();
 #endif
     }
 
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseSteadySkip): counts the writes of anything of this pose (a bone's
-    /// state, the world transform): every write path above, `SetWorldTransform`, `UpdateBones` and `StartFromRest`.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): counts the writes of anything of this pose (a bone's
+     * state, the world transform): every write path above, `SetWorldTransform`, `UpdateBones` and `StartFromRest`.
+     */
     [[nodiscard]] std::uint32_t EditCount() const noexcept
     {
       return mEditCount;
     }
 
-    /// Added in our engine implementation (sim_PoseSteadySkip, sim_PoseEditWatch): one more write of this pose,
-    /// told to the watching actor.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip, sim_PoseEditWatch): one more write of this pose,
+     * told to the watching actor.
+     */
     void NoteEdited() noexcept
     {
       ++mEditCount;
-      if (mEditWatch != nullptr) {
+      if (mEditWatch != nullptr && *mEditWatch == 0u) {
         *mEditWatch = 1u;
+        UNIT_NoteInputObject(mEditWatch);
       }
     }
 #endif
@@ -447,8 +446,10 @@ namespace moho
     void MarkBoneDirty(int idx);
 
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseDeltaRest): `UpdateBones` for a pose whose written bones are known:
-    /// only those go back to rest.
+    /**
+     * Added in our engine implementation (sim_PoseDeltaRest): `UpdateBones` for a pose whose written bones are known:
+     * only those go back to rest.
+     */
     [[nodiscard]] bool ResetWrittenBones(bool sameWorld);
 #endif
 
@@ -456,39 +457,55 @@ namespace moho
     std::shared_ptr<const CAniSkel> mSkeleton;
     float mScale;
     VTransform mLocalTransform;
-    // Changed in our engine implementation: these ahead of the bone array, whose inline bone slot pushed them two
-    // cache lines further; every pose step reads or writes them.
+    /**
+     * Changed in our engine implementation: these ahead of the bone array, whose inline bone slot pushed them two
+     * cache lines further; every pose step reads or writes them.
+     */
     float mMaxOffset;
-    /// Added in our engine implementation (sim_PoseRestStart): what is known about the
-    /// bones. Never saved.
+    /**
+     * Added in our engine implementation (sim_PoseRestStart): what is known about the
+     * bones. Never saved.
+     */
     std::uint8_t mKnownState = 0u;
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseVisibilityToken): poses with the same nonzero token hold the same
-    /// bone visible flags. Any write of a visible flag clears it; StartFromRest copies the previous pose's flags
-    /// only when the tokens differ, then takes the previous pose's token (giving it one first).
+    /**
+     * Added in our engine implementation (sim_PoseVisibilityToken): poses with the same nonzero token hold the same
+     * bone visible flags. Any write of a visible flag clears it; StartFromRest copies the previous pose's flags
+     * only when the tokens differ, then takes the previous pose's token (giving it one first).
+     */
     mutable std::uint32_t mVisibilityToken = 0u;
-    /// Added in our engine implementation (sim_PoseSteadySkip): see
-    /// `EditCount`. Never saved.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): see
+     * `EditCount`. Never saved.
+     */
     std::uint32_t mEditCount = 0u;
-    /// Added in our engine implementation (sim_PoseEditWatch): the byte of the one actor watching this pose
-    /// (CAniActor::WatchPoses), set to 1 by every write `mEditCount` counts; null when no actor watches. Never
-    /// copied, never saved.
+    /**
+     * Added in our engine implementation (sim_PoseEditWatch): the byte of the one actor watching this pose
+     * (CAniActor::WatchPoses), set to 1 by every write `mEditCount` counts; null when no actor watches. Never
+     * copied, never saved.
+     */
     std::uint8_t* mEditWatch = nullptr;
-    /// Added in our engine implementation (sim_PoseDeltaRest): bit i set when bone i's local transform,
-    /// local-space flag or interpolation-skip flag may differ from the rest pose (every such write goes
-    /// through `MarkBoneDirty` or `NoteBoneWritten`); all bits when unknown. Zero whenever `kBonesAtRest` is
-    /// set. Never saved.
+    /**
+     * Added in our engine implementation (sim_PoseDeltaRest): bit i set when bone i's local transform,
+     * local-space flag or interpolation-skip flag may differ from the rest pose (every such write goes
+     * through `MarkBoneDirty` or `NoteBoneWritten`); all bits when unknown. Zero whenever `kBonesAtRest` is
+     * set. Never saved.
+     */
     std::uint64_t mWrittenBones = kAllBonesWritten;
 #endif
     CAniPoseBoneArray mBones;
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
     static constexpr std::uint64_t kAllBonesWritten = ~std::uint64_t{0};
 #endif
 
-    /// Every bone holds the skeleton's rest transform at `mScale`, no interpolation skip and no local space.
+    /**
+     * Every bone holds the skeleton's rest transform at `mScale`, no interpolation skip and no local space.
+     */
     static constexpr std::uint8_t kBonesAtRest = 1u;
-    /// Every bone's visible flag is set.
+    /**
+     * Every bone's visible flag is set.
+     */
     static constexpr std::uint8_t kAllBonesVisible = 2u;
   };
 

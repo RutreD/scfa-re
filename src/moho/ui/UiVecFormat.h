@@ -2,10 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation: the vector picture pack (scfa-vec.bin). The interface's SVG pictures are
-// compiled at build time (tools/ui-vec/vecpack.py) into quadratic Bezier segments with their layers and paints, so
-// the game never parses SVG: the pack goes to the GPU as it is, once, and a picture on screen is one small record
-// naming it. The converter writes exactly these structures; this header is the format's reference.
+// Added in our engine implementation: the vector picture pack. The interface's SVG pictures are compiled
+// (UiVecSvg.h) into quadratic Bezier segments with their layers and paints, once: the pack goes to the GPU as it is,
+// and a picture on screen is one small record naming it. This header is the format's reference.
 //
 // Layout, little-endian, every table 4-byte aligned and in this order after the header:
 //   UiVecHeader, UiVecPicture[pictureCount], UiVecLayer[layerCount], UiVecPaint[paintCount],
@@ -18,7 +17,9 @@ namespace moho
 {
   inline constexpr std::uint32_t kUiVecMagic = 0x43455653u; // "SVEC"
   inline constexpr std::uint32_t kUiVecVersion = 2u; // 2: up to 4 gradient stops per paint (8 with a Stops paint)
-  // Added in our engine implementation: a gradient of 5 to 8 stops keeps stops 4-7 in a Stops paint right after it
+  /**
+   * Added in our engine implementation: a gradient of 5 to 8 stops keeps stops 4-7 in a Stops paint right after it
+   */
   inline constexpr std::uint32_t kUiVecMaxStops = 8u;
 
   struct UiVecHeader
@@ -34,7 +35,9 @@ namespace moho
   };
   static_assert(sizeof(UiVecHeader) == 32);
 
-  /** One picture: its SVG viewBox and its layers, drawn first to last. */
+  /**
+   * One picture: its SVG viewBox and its layers, drawn first to last.
+   */
   struct UiVecPicture
   {
     std::uint32_t mNameOffset = 0u; // into the names
@@ -56,10 +59,14 @@ namespace moho
     ClipEvenOdd = 6u,
   };
 
-  /** A flat- or square-ended stroke marks each open end with a segment whose three points are that end; it draws
-   *  nothing and tells the segment next to it that its end there is open. */
+  /**
+   * A flat- or square-ended stroke marks each open end with a segment whose three points are that end; it draws
+   * nothing and tells the segment next to it that its end there is open.
+   */
 
-  /** One painted outline: a run of segments filled by a rule or stroked with a width. */
+  /**
+   * One painted outline: a run of segments filled by a rule or stroked with a width.
+   */
   struct UiVecLayer
   {
     std::uint32_t mFirstSegment = 0u;
@@ -111,7 +118,9 @@ namespace moho
   };
   static_assert(sizeof(UiVecSegment) == 12);
 
-  /** A coordinate of `segment` in picture units (`axis` 0 for x, 1 for y; `point` 0..2). */
+  /**
+   * A coordinate of `segment` in picture units (`axis` 0 for x, 1 for y; `point` 0..2).
+   */
   [[nodiscard]] inline float UiVecDecode(
     const UiVecSegment& segment,
     const float viewBox[4],
@@ -124,7 +133,9 @@ namespace moho
     return origin - size * 0.5f + (static_cast<float>(segment.mPoints[point * 2 + axis]) / 65535.0f) * size * 2.0f;
   }
 
-  /** FNV-1a, 32-bit: the picture names' hash in the pack. */
+  /**
+   * FNV-1a, 32-bit: the picture names' hash in the pack.
+   */
   [[nodiscard]] constexpr std::uint32_t UiVecNameHash(
     const char* name,
     std::size_t length

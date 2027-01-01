@@ -21,7 +21,9 @@ namespace
 {
   using scfa_container_tests::Tracked;
 
-  /** 16 bytes: the deque keeps one element per block. */
+  /**
+   * 16 bytes: the deque keeps one element per block.
+   */
   struct Wide
   {
     double value;
@@ -133,7 +135,7 @@ namespace
       default:
         if (!ref.empty()) {
           const std::size_t i = rng() % ref.size();
-          ASSERT_EQ(ValueOf(d.at(i)), ref.at(i));
+          ASSERT_EQ(ValueOf(d[i]), ref.at(i));
           d[i] = Make<E>(value);
           ref[i] = value;
         }
@@ -151,7 +153,6 @@ namespace
         ASSERT_EQ(ValueOf(constDeque.front()), ref.front());
         ASSERT_EQ(ValueOf(constDeque.back()), ref.back());
         ASSERT_EQ(ValueOf(constDeque[ref.size() - 1]), ref.back());
-        ASSERT_EQ(ValueOf(constDeque.at(0)), ref.front());
       }
       if constexpr (std::is_same_v<E, Tracked>) {
         ASSERT_EQ(Tracked::live, static_cast<long>(d.size() + other.size()));
@@ -183,7 +184,6 @@ TEST(
   EXPECT_TRUE(d.empty());
   EXPECT_EQ(d.capacity(), 0u);
   EXPECT_EQ(d.begin(), d.end());
-  EXPECT_THROW((void)d.at(0), std::out_of_range);
 }
 
 TEST(

@@ -126,10 +126,12 @@ namespace
     return ControlFromParentListNode(siblingNode);
   }
 
-  // Added in our engine implementation (ui_DepthDirty): the controls whose layout Lua changed since their root's last
-  // depth refresh; and per root, whether a full refresh read its current shown list, and the shown controls whose
-  // layout can't be cached (read every frame, as the full refresh reads them). A full refresh stands only while the
-  // epoch it saw is current: a full queue moves the epoch, so the queue's change hook never frees state in use.
+  /**
+   * Added in our engine implementation (ui_DepthDirty): the controls whose layout Lua changed since their root's last
+   * depth refresh; and per root, whether a full refresh read its current shown list, and the shown controls whose
+   * layout can't be cached (read every frame, as the full refresh reads them). A full refresh stands only while the
+   * epoch it saw is current: a full queue moves the epoch, so the queue's change hook never frees state in use.
+   */
   struct DepthQueued
   {
     moho::WeakPtr<moho::CMauiControl> control;
@@ -183,8 +185,10 @@ namespace
     return true;
   }
 
-  // The queued controls now under `root`, taken off the queue. Destroyed ones are dropped, and so are those waiting
-  // for a root that hasn't refreshed for a while: that root reads every control at its next refresh.
+  /**
+   * The queued controls now under `root`, taken off the queue. Destroyed ones are dropped, and so are those waiting
+   * for a root that hasn't refreshed for a while: that root reads every control at its next refresh.
+   */
   void TakeQueued(
     const moho::CMauiControl* const root,
     std::vector<moho::CMauiControl*>* const out
@@ -275,7 +279,9 @@ namespace
     }
   }
 
-  /** Stable-sorts the rendered-child lane by each control's resolved depth. */
+  /**
+   * Stable-sorts the rendered-child lane by each control's resolved depth.
+   */
   void SortRenderedChildrenByDepth(
     fa::vector<moho::CMauiControl*>& renderedChildren
   )
@@ -880,7 +886,7 @@ int moho::cfunc_CMauiControlHideL(
 
   LuaPlus::LuaObject controlObject(LuaPlus::LuaStackObject(state, 1));
   CMauiControl* const control = SCR_FromLua_CMauiControl(controlObject, state);
-  control->SetHidden(true);
+  control->SetHiddenByScript(true);
   return 0;
 }
 
@@ -921,7 +927,7 @@ int moho::cfunc_CMauiControlShowL(
 
   LuaPlus::LuaObject controlObject(LuaPlus::LuaStackObject(state, 1));
   CMauiControl* const control = SCR_FromLua_CMauiControl(controlObject, state);
-  control->SetHidden(false);
+  control->SetHiddenByScript(false);
   return 0;
 }
 
@@ -966,7 +972,7 @@ int moho::cfunc_CMauiControlSetHiddenL(
 
   LuaPlus::LuaStackObject hiddenArg(state, 2);
   const bool hidden = LuaPlus::LuaStackObject::GetBoolean(&hiddenArg);
-  control->SetHidden(hidden);
+  control->SetHiddenByScript(hidden);
   return 0;
 }
 
@@ -1086,6 +1092,37 @@ moho::CScrLuaInitForm* moho::func_CMauiControlSetRenderPass_LuaFuncDef()
 }
 
 /**
+ * Added in our engine implementation: `CMauiControl:SetKeepHidden(keep)`.
+ */
+int moho::cfunc_CMauiControlSetKeepHidden(
+  lua_State* const luaContext
+)
+{
+  LuaPlus::LuaState* const state = ResolveBindingState(luaContext);
+  SCR_ExpectExactArgs(state, 2, "Control:SetKeepHidden(keep)");
+  LuaPlus::LuaObject controlObject(LuaPlus::LuaStackObject(state, 1));
+  SCR_FromLua_CMauiControl(controlObject, state)->SetKeepsHidden(lua_toboolean(state->m_state, 2) != 0);
+  return 0;
+}
+
+/**
+ * Added in our engine implementation: publishes the `CMauiControl:SetKeepHidden(keep)` Lua binder.
+ */
+moho::CScrLuaInitForm* moho::func_CMauiControlSetKeepHidden_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    SCR_UserLuaInitSet(),
+    "SetKeepHidden",
+    &moho::cfunc_CMauiControlSetKeepHidden,
+    &CScrLuaMetatableFactory<CMauiControl>::Instance(),
+    "CMauiControl",
+    "Control:SetKeepHidden(keep) - true: showing the parent leaves this control hidden when a script hid it, and "
+    "showing this control while its parent is hidden lets it appear together with the parent"
+  );
+  return &binder;
+}
+
+/**
  * Reads one `CMauiControl` plus integer render-pass lane from Lua and stores
  * it into the control runtime view.
  */
@@ -1106,6 +1143,35 @@ int moho::cfunc_CMauiControlSetRenderPassL(
   control->SetRenderPass(static_cast<std::int32_t>(lua_tonumber(state->m_state, 2)));
   lua_settop(state->m_state, 1);
   return 1;
+}
+
+/**
+ * Added in our engine implementation.
+ */
+int moho::cfunc_CMauiControlSetDrawApart(
+  lua_State* const luaContext
+)
+{
+  LuaPlus::LuaState* const state = ResolveBindingState(luaContext);
+  SCR_ExpectExactArgs(state, 2, "Control:SetDrawApart(apart)");
+  LuaPlus::LuaObject controlObject(LuaPlus::LuaStackObject(state, 1));
+  SCR_FromLua_CMauiControl(controlObject, state)->SetDrawApart(lua_toboolean(state->m_state, 2) != 0);
+  lua_settop(state->m_state, 1);
+  return 1;
+}
+
+moho::CScrLuaInitForm* moho::func_CMauiControlSetDrawApart_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    moho::SCR_UserLuaInitSet(),
+    "SetDrawApart",
+    &moho::cfunc_CMauiControlSetDrawApart,
+    &moho::CScrLuaMetatableFactory<moho::CMauiControl>::Instance(),
+    "CMauiControl",
+    "Control:SetDrawApart(apart) - true: a new draw begins with this control. For one that changes often, so that what "
+    "is drawn before it can stay the last frame's (ui_DrawApart)"
+  );
+  return &binder;
 }
 
 /**
@@ -2020,8 +2086,10 @@ std::int32_t moho::CMauiControl::GetRenderPass()
 }
 namespace
 {
-  // Controls are never destroyed from more than one thread at a time in this engine, matching every other MAUI
-  // runtime-view lookup in this file.
+  /**
+   * Controls are never destroyed from more than one thread at a time in this engine, matching every other MAUI
+   * runtime-view lookup in this file.
+   */
   std::map<const moho::CMauiControl*, bool>& CustomRenderEnabledMap()
   {
     static std::map<const moho::CMauiControl*, bool> map;
@@ -2114,6 +2182,12 @@ void moho::CMauiControl::DoInit()
  */
 void moho::CMauiControl::Destroy()
 {
+  // Added in our engine implementation: the drag this control owns ends with it. Its callbacks would reach dead
+  // controls, so none runs.
+  if (sCurrentDraggerOwner.GetObjectPtr() == this) {
+    UI_ClearCurrentDragger();
+  }
+
   CMauiControl* const parentControl = mParent;
 
   mInvalidated = true;
@@ -2317,13 +2391,45 @@ void moho::CMauiControl::SetHidden(
   CMauiControlListNode* const sentinel = static_cast<CMauiControlListNode*>(&mChildrenList);
   for (CMauiControlListNode* childNode = mChildrenList.mNext; childNode != sentinel; childNode = childNode->mNext) {
     if (CMauiControl* const childControl = ControlFromParentListNode(childNode); childControl != nullptr) {
-      childControl->SetHidden(hidden);
+      // Added in our engine implementation: a child that keeps its own hidden state stays hidden here.
+      if (hidden || !childControl->mKeepsHidden || !childControl->mHiddenByScript) {
+        childControl->SetHidden(hidden);
+      }
     }
   }
 
   if (!hidden && wasHidden && mTransitions != nullptr) {
     UI_OnHiddenChanged(this, false);
   }
+}
+
+/**
+ * Added in our engine implementation: `Hide`, `Show` and `SetHidden` of a script. A control that keeps its own hidden
+ * state remembers the call, and one shown while its parent is hidden appears together with the parent.
+ */
+void moho::CMauiControl::SetHiddenByScript(
+  const bool hidden
+)
+{
+  mHiddenByScript = hidden;
+  if (!hidden && mKeepsHidden && mParent != nullptr && mParent->IsHidden()) {
+    return;
+  }
+  SetHidden(hidden);
+}
+
+/**
+ * Added in our engine implementation: whether a parent's Show leaves this control hidden when a script hid it.
+ */
+void moho::CMauiControl::SetKeepsHidden(
+  const bool keeps
+) noexcept
+{
+  if (keeps && !mKeepsHidden) {
+    // Hidden under a shown parent is the control's own state; under a hidden one it is the last call's.
+    mHiddenByScript = mIsHidden && (mHiddenByScript || mParent == nullptr || !mParent->IsHidden());
+  }
+  mKeepsHidden = keeps;
 }
 
 /**
@@ -2462,6 +2568,16 @@ bool moho::CMauiControl::IsHitTestDisabled()
   return mDisableHitTest;
 }
 
+void moho::CMauiControl::SetDrawApart(
+  const bool apart
+) noexcept
+{
+  if (mDrawApart != apart) {
+    mDrawApart = apart;
+    LookChanged(); // it can't stay in a kept block
+  }
+}
+
 void moho::CMauiControl::SetClip(
   const bool clipChildren
 ) noexcept
@@ -2502,7 +2618,9 @@ scfa::Rect2f moho::CMauiControl::GetBoundsRect()
 
 namespace
 {
-  // OnDirty of a control's layout observer (upvalue 1: the control's Lua object): its copy of the values is stale.
+  /**
+   * OnDirty of a control's layout observer (upvalue 1: the control's Lua object): its copy of the values is stale.
+   */
   int LayoutObserverDirty(
     lua_State* const L
   )
@@ -2539,7 +2657,9 @@ namespace
     return 0;
   }
 
-  // The observer's function: calls the seven layout lazy vars (upvalues 1-7), so it depends on each of them.
+  /**
+   * The observer's function: calls the seven layout lazy vars (upvalues 1-7), so it depends on each of them.
+   */
   int LayoutObserverRead(
     lua_State* const L
   )
@@ -2804,8 +2924,10 @@ bool moho::CMauiControl::HitTest(
 
 namespace moho
 {
-  // Added in our engine implementation: the control under the mouse from the top of the root's depth-sorted render
-  // list, which stops at the first hit instead of visiting every control (the launcher has some 10,000).
+  /**
+   * Added in our engine implementation: the control under the mouse from the top of the root's depth-sorted render
+   * list, which stops at the first hit instead of visiting every control (the launcher has some 10,000).
+   */
   int ui_FastHitTest = 1;
 
   TConVar<int> gTConVar_ui_FastHitTest(
@@ -2944,8 +3066,10 @@ namespace moho
 
 namespace
 {
-  /** The fast hit test, or false when the root's list can't stand for its tree (not a frame, or changed since it
-   *  was last sorted: it may then hold a destroyed control). Ties keep the first in depth-first order, as the walk. */
+  /**
+   * The fast hit test, or false when the root's list can't stand for its tree (not a frame, or changed since it
+   * was last sorted: it may then hold a destroyed control). Ties keep the first in depth-first order, as the walk.
+   */
   [[nodiscard]] bool TopmostFromRenderedList(
     moho::CMauiControl* const root,
     const float x,
@@ -2972,7 +3096,7 @@ namespace
       // the walk's strict '>' from minus infinity never picks a depth that is NaN or minus infinity
       if (
         !(control->mDepth > scfa::nInf) || control->IsHidden() || control->IsHitTestDisabled() ||
-        !control->HitTest(x, y)
+        !moho::UI_HitsOnScreen(control, x, y)
       ) {
         continue;
       }
@@ -3007,7 +3131,7 @@ moho::CMauiControl* moho::CMauiControl::GetTopmostControl(
   for (CMauiControl* controlCursor = root; controlCursor != nullptr;
        controlCursor = controlCursor->DepthFirstSuccessor(root)) {
     ++visited;
-    if (controlCursor->IsHidden() || controlCursor->IsHitTestDisabled() || !controlCursor->HitTest(x, y)) {
+    if (controlCursor->IsHidden() || controlCursor->IsHitTestDisabled() || !UI_HitsOnScreen(controlCursor, x, y)) {
       continue;
     }
 
@@ -3050,14 +3174,22 @@ void moho::CMauiControl::PostEvent(
   // deletes are deferred by CMauiFrame::PurgeDeleted, frame deletes by
   // CUIManager's retired-frame list. Both key off MAUI_EventDispatchInProgress.
   CMauiControl* parentControl = mParent;
-  if (HandleEvent(eventData)) {
+  // Added in our engine implementation (UiPlacement.h): each control gets the point in its own layout
+  const auto handle = [&eventData](CMauiControl* const control) {
+    if (!UI_HasPlacements() && UI_PixelsPerUnit() == 1.0f) {
+      return control->HandleEvent(eventData);
+    }
+    const UiEventPlacement placement(control);
+    return control->HandleEvent(UI_EventInLayout(control, eventData));
+  };
+  if (handle(this)) {
     return;
   }
 
   while (parentControl != nullptr) {
     CMauiControl* const controlCursor = parentControl;
     parentControl = parentControl->mParent;
-    if (controlCursor->HandleEvent(eventData)) {
+    if (handle(controlCursor)) {
       break;
     }
   }

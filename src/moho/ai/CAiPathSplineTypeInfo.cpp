@@ -9,6 +9,7 @@
 #include <typeinfo>
 
 #include "moho/ai/CAiPathSpline.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -38,10 +39,7 @@ namespace
    */
   [[nodiscard]] scfa::RRef CreateAiPathSplineRefOwned()
   {
-    CAiPathSpline* const spline = new (std::nothrow) CAiPathSpline();
-    scfa::RRef out{};
-    out = scfa::MakeRRef<moho::CAiPathSpline>(spline);
-    return out;
+    return scfa::NewObjectRef<CAiPathSpline>();
   }
 
   /**

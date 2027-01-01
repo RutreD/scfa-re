@@ -43,7 +43,9 @@ namespace scfa::gal::effects
     std::vector<SpirvInterfaceVariable> outputs;
   };
 
-  /** Reads the interface variables of a single-entry-point module; empty on malformed code. */
+  /**
+   * Reads the interface variables of a single-entry-point module; empty on malformed code.
+   */
   [[nodiscard]] SpirvInterface ReflectSpirvInterface(const std::vector<std::uint8_t>& code);
 
   /**
@@ -58,7 +60,9 @@ namespace scfa::gal::effects
    */
   [[nodiscard]] std::uint64_t ReflectSpirvTextureSlots(const std::vector<std::uint8_t>& code);
 
-  /** Returns `code` with each input variable's Location replaced by `locations[id]` where present. */
+  /**
+   * Returns `code` with each input variable's Location replaced by `locations[id]` where present.
+   */
   [[nodiscard]] std::vector<std::uint8_t> PatchSpirvInputLocations(
     const std::vector<std::uint8_t>& code,
     const std::map<std::uint32_t, std::uint32_t>& locations
@@ -71,6 +75,8 @@ namespace scfa::gal::effects
   [[nodiscard]] std::map<std::uint32_t, std::uint32_t>
   LinkPixelInputLocations(const SpirvInterface& vertex, const SpirvInterface& pixel, std::uint32_t lastLocation);
 
-  /** The work group size a compute module declares (OpExecutionMode LocalSize); false without one or on bad code. */
+  /**
+   * The work group size a compute module declares (OpExecutionMode LocalSize); false without one or on bad code.
+   */
   [[nodiscard]] bool ReflectSpirvComputeGroupSize(const std::vector<std::uint8_t>& code, std::uint32_t (&size)[3]);
 } // namespace scfa::gal::effects

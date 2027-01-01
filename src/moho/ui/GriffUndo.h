@@ -26,10 +26,14 @@
 
 namespace moho::griff::undo
 {
-  /// No entity targeted: entity ids start at 0, the first army's commander's.
+  /**
+   * No entity targeted: entity ids start at 0, the first army's commander's.
+   */
   constexpr int kNoTarget = -1;
 
-  /// A world place: FAF's x, its height and z.
+  /**
+   * A world place: FAF's x, its height and z.
+   */
   struct Place
   {
     float x = 0;
@@ -37,15 +41,17 @@ namespace moho::griff::undo
     float z = 0;
   };
 
-  /// Whether the sim held an order of the queue as the gesture began, which FAF's UI showed (its primary links with its
-  /// own edits over them, UserCommandQueue::issueQueue, which go to the sim at the beat its driver gave them), and if
-  /// not, what the game read once the sim took it: the sim held it (kNo); or the UI's edit was pending, and the
-  /// game read what the sim held after the sim took it, before the gesture's replacement landed (kRead:
-  /// `Unit::taken` tells what became of it); the sim took it in the very beat that the replacement landed in, just
-  /// before the replacement, which emptied the queue with it (kWithReplacement); or the sim took it in a beat before
-  /// the replacement's that no read came after, as where both beats' syncs came in one frame (kUnread: it was in the
-  /// queue still unless the unit did it in between, which the game cannot tell; and any pending order of a queue the
-  /// gesture did not replace, which the game does not read).
+  /**
+   * Whether the sim held an order of the queue as the gesture began, which FAF's UI showed (its primary links with its
+   * own edits over them, UserCommandQueue::issueQueue, which go to the sim at the beat its driver gave them), and if
+   * not, what the game read once the sim took it: the sim held it (kNo); or the UI's edit was pending, and the
+   * game read what the sim held after the sim took it, before the gesture's replacement landed (kRead:
+   * `Unit::taken` tells what became of it); the sim took it in the very beat that the replacement landed in, just
+   * before the replacement, which emptied the queue with it (kWithReplacement); or the sim took it in a beat before
+   * the replacement's that no read came after, as where both beats' syncs came in one frame (kUnread: it was in the
+   * queue still unless the unit did it in between, which the game cannot tell; and any pending order of a queue the
+   * gesture did not replace, which the game does not read).
+   */
   enum class Pending
   {
     kNo,
@@ -54,13 +60,15 @@ namespace moho::griff::undo
     kUnread,
   };
 
-  /// An order in a unit's queue as FAF's UI holds it: its command's own id (the engine's, whole: the game's Lua numbers
-  /// hold those of the second army on to an even number only), its type (FAF's name: Move, AggressiveMove, ...), its
-  /// place (where it goes, or where the entity it targets is), the entity it targets (kNoTarget: the ground, or none),
-  /// the building it builds, its script's task (FAF's attack-move button gives a script, AttackMove, beside the sim's
-  /// AggressiveMove), and, in the queue as the gesture began, whether the sim held it then and, for a Guard on a unit,
-  /// whether FAF's UI may have answered it with commands of the sim's own (`answered`, AnswerOf: the game tells it
-  /// from the unit's kind and the Ctrl held as FAF's UI gave the Guard, and leaves it where it cannot tell).
+  /**
+   * An order in a unit's queue as FAF's UI holds it: its command's own id (the engine's, whole: the game's Lua numbers
+   * hold those of the second army on to an even number only), its type (FAF's name: Move, AggressiveMove, ...), its
+   * place (where it goes, or where the entity it targets is), the entity it targets (kNoTarget: the ground, or none),
+   * the building it builds, its script's task (FAF's attack-move button gives a script, AttackMove, beside the sim's
+   * AggressiveMove), and, in the queue as the gesture began, whether the sim held it then and, for a Guard on a unit,
+   * whether FAF's UI may have answered it with commands of the sim's own (`answered`, AnswerOf: the game tells it
+   * from the unit's kind and the Ctrl held as FAF's UI gave the Guard, and leaves it where it cannot tell).
+   */
   struct Entry
   {
     int id = 0;
@@ -73,15 +81,17 @@ namespace moho::griff::undo
     bool answered = true;
   };
 
-  /// A queue of a unit's that an order of the gesture went into, its own or a factory's rally route (a factory is two
-  /// Units with its id): whether one replaced the queue (FAF's Clear), whether the sim refills it once it is empty (a
-  /// rally route: the sim rallies an emptied one to the factory's own place again), the queue as the gesture began, as
-  /// the sim held it when the gesture's replacement landed (`taken`: the sim runs the old queue until then, a network
-  /// delay after the input, and what the unit finished meanwhile is not lost; the game gives `before` where it read
-  /// no such view) and whether the sim may have ticked between the read `taken` is and the replacement's beat (`stale`,
-  /// Stale: a frame that brought several beats; the unit may have done what `taken` shows), now, the commands the
-  /// gesture's orders put into it as FAF's UI gave them (`given`, in their order), and the building the unit was
-  /// building as the gesture began, where that is unfinished still.
+  /**
+   * A queue of a unit's that an order of the gesture went into, its own or a factory's rally route (a factory is two
+   * Units with its id): whether one replaced the queue (FAF's Clear), whether the sim refills it once it is empty (a
+   * rally route: the sim rallies an emptied one to the factory's own place again), the queue as the gesture began, as
+   * the sim held it when the gesture's replacement landed (`taken`: the sim runs the old queue until then, a network
+   * delay after the input, and what the unit finished meanwhile is not lost; the game gives `before` where it read
+   * no such view) and whether the sim may have ticked between the read `taken` is and the replacement's beat (`stale`,
+   * Stale: a frame that brought several beats; the unit may have done what `taken` shows), now, the commands the
+   * gesture's orders put into it as FAF's UI gave them (`given`, in their order), and the building the unit was
+   * building as the gesture began, where that is unfinished still.
+   */
   struct Unit
   {
     int id = 0;
@@ -95,8 +105,10 @@ namespace moho::griff::undo
     int site = kNoTarget;
   };
 
-  /// How FAF's UI gives an order: the mode its orders panel arms for it (or its construction panel, for a building),
-  /// then the left click at its place.
+  /**
+   * How FAF's UI gives an order: the mode its orders panel arms for it (or its construction panel, for a building),
+   * then the left click at its place.
+   */
   enum class Way
   {
     kNone,
@@ -111,9 +123,11 @@ namespace moho::griff::undo
     kBuild,
   };
 
-  /// An order given again: its way, where the click goes (for one on an entity: where that is now, read again at the
-  /// click), the entity, the building, and whether the click carries Shift: every one does but a refilled queue's
-  /// first, which replaces the gesture's orders there and what the sim refilled.
+  /**
+   * An order given again: its way, where the click goes (for one on an entity: where that is now, read again at the
+   * click), the entity, the building, and whether the click carries Shift: every one does but a refilled queue's
+   * first, which replaces the gesture's orders there and what the sim refilled.
+   */
   struct Click
   {
     Way way = Way::kNone;
@@ -131,14 +145,18 @@ namespace moho::griff::undo
     }
   };
 
-  /// Units whose lost orders come back alike: selected together, and the clicks given them.
+  /**
+   * Units whose lost orders come back alike: selected together, and the clicks given them.
+   */
   struct Group
   {
     std::vector<int> units;
     std::vector<Click> clicks;
   };
 
-  /// A command of the gesture's to take out of its units' queues: its id and its units.
+  /**
+   * A command of the gesture's to take out of its units' queues: its id and its units.
+   */
   struct Removal
   {
     int command = 0;
@@ -149,22 +167,30 @@ namespace moho::griff::undo
   {
     std::vector<Group> groups;
     std::vector<Removal> removals;
-    /// Orders that cannot come back, and orders of the gesture's that cannot go.
+    /**
+     * Orders that cannot come back, and orders of the gesture's that cannot go.
+     */
     int dropped = 0;
-    /// Orders the plan gives back, or leaves, as the unit's own without knowing it: one the sim took in a beat no read
-    /// came after, one a read that may be ticks old showed, one the sim took in the replacement's own beat that FAF
-    /// answered with what no read showed and no click of the undo's makes again, an AggressiveMove at a place where
-    /// both the unit's own pending attack-move and one of the gesture's went where the gesture's first command is gone,
-    /// what stands ahead of the gesture's commands there that one of the unit's pending orders may have made, and what
-    /// the sim made of a pending order that comes back with it, which FAF makes again of it.
+    /**
+     * Orders the plan gives back, or leaves, as the unit's own without knowing it: one the sim took in a beat no read
+     * came after, one a read that may be ticks old showed, one the sim took in the replacement's own beat that FAF
+     * answered with what no read showed and no click of the undo's makes again, an AggressiveMove at a place where
+     * both the unit's own pending attack-move and one of the gesture's went where the gesture's first command is gone,
+     * what stands ahead of the gesture's commands there that one of the unit's pending orders may have made, and what
+     * the sim made of a pending order that comes back with it, which FAF makes again of it.
+     */
     int unsure = 0;
   };
 
-  /// Where the entities that orders target are now, those that live; the unfinished buildings units had begun too.
+  /**
+   * Where the entities that orders target are now, those that live; the unfinished buildings units had begun too.
+   */
   using Targets = std::unordered_map<int, Place>;
 
-  /// Whether an order FAF's UI gave is a gesture's to take back: not FAF's by-product (None), nor the construction
-  /// panel's own queue (a factory's units, an upgrade, an enhancement: a script other than the attack-move's).
+  /**
+   * Whether an order FAF's UI gave is a gesture's to take back: not FAF's by-product (None), nor the construction
+   * panel's own queue (a factory's units, an upgrade, an enhancement: a script other than the attack-move's).
+   */
   [[nodiscard]] inline bool Takeable(
     const std::string& type,
     const bool attackMove
@@ -173,8 +199,10 @@ namespace moho::griff::undo
     return type != "None" && type != "BuildFactory" && type != "Upgrade" && (type != "Script" || attackMove);
   }
 
-  /// Whether an order is the one FAF's assist-to-upgrade gives (its options assist_to_upgrade and
-  /// assist_to_upgrade_radar: commandmode.lua's UpgradeUnit, which OnGuardIssued forks for a Guard on an extractor or.
+  /**
+   * Whether an order is the one FAF's assist-to-upgrade gives (its options assist_to_upgrade and
+   * assist_to_upgrade_radar: commandmode.lua's UpgradeUnit, which OnGuardIssued forks for a Guard on an extractor or.
+   */
   [[nodiscard]] inline bool AssistUpgrade(
     const std::string& type,
     const bool clear,
@@ -184,17 +212,21 @@ namespace moho::griff::undo
     return type == "Upgrade" && clear && units == 1;
   }
 
-  /// How many of the game's ticks after an undo finished FAF's upgrade for a Guard of its may still come: UpgradeUnit
-  /// waits five after the Guard, which came before the undo, and one more.
+  /**
+   * How many of the game's ticks after an undo finished FAF's upgrade for a Guard of its may still come: UpgradeUnit
+   * waits five after the Guard, which came before the undo, and one more.
+   */
   constexpr int kUpgradeTicks = 6;
 
-  /// The undos that finished in the game's last kUpgradeTicks ticks, for FAF's assist-to-upgrade, which may order the
-  /// upgrade of a Guard's target only after the undo of that Guard said what it did: UpgradeUnit unpauses a paused
-  /// extractor first and waits five of the game's ticks, which a paused game holds back while the sim takes the undo.
-  /// Each with its record's number, the targets of the record's Guards, which the undo took out (an upgrade for one of
-  /// them goes on: a word that the undo took all of the gesture back turns in part), those of the Guards it gave back
-  /// (`again`: an upgrade for one of them is the unit's own order's again), whether it said it took all back, and the
-  /// game's tick as it finished (CWldSession::mGameTick, which a paused game holds).
+  /**
+   * The undos that finished in the game's last kUpgradeTicks ticks, for FAF's assist-to-upgrade, which may order the
+   * upgrade of a Guard's target only after the undo of that Guard said what it did: UpgradeUnit unpauses a paused
+   * extractor first and waits five of the game's ticks, which a paused game holds back while the sim takes the undo.
+   * Each with its record's number, the targets of the record's Guards, which the undo took out (an upgrade for one of
+   * them goes on: a word that the undo took all of the gesture back turns in part), those of the Guards it gave back
+   * (`again`: an upgrade for one of them is the unit's own order's again), whether it said it took all back, and the
+   * game's tick as it finished (CWldSession::mGameTick, which a paused game holds).
+   */
   class Undones
   {
   public:
@@ -210,8 +242,10 @@ namespace moho::griff::undo
       mUndone.push_back(Undone{number, std::move(guarded), std::move(again), whole, tick});
     }
 
-    /// FAF ordered the upgrade of `target` at `tick`: whether it is one for a Guard of an undo that finished meanwhile,
-    /// and the records whose undo said it took all back and now turns in part by it (`turned`), each once.
+    /**
+     * FAF ordered the upgrade of `target` at `tick`: whether it is one for a Guard of an undo that finished meanwhile,
+     * and the records whose undo said it took all back and now turns in part by it (`turned`), each once.
+     */
     [[nodiscard]] bool Upgraded(
       const int target,
       const int tick,
@@ -232,7 +266,9 @@ namespace moho::griff::undo
       return upgraded;
     }
 
-    /// The game is over: no upgrade of its comes any more.
+    /**
+     * The game is over: no upgrade of its comes any more.
+     */
     void Clear()
     {
       mUndone.clear();
@@ -248,8 +284,10 @@ namespace moho::griff::undo
       int tick = 0;
     };
 
-    /// Undos that finished more than kUpgradeTicks of the game's ticks before `tick` wait no more, nor any whose tick
-    /// lies ahead of it, another game's, whose ticks began anew.
+    /**
+     * Undos that finished more than kUpgradeTicks of the game's ticks before `tick` wait no more, nor any whose tick
+     * lies ahead of it, another game's, whose ticks began anew.
+     */
     void Drop(
       const int tick
     )
@@ -269,8 +307,10 @@ namespace moho::griff::undo
     std::vector<Undone> mUndone;
   };
 
-  /// What a queue's newest edit does (UserCommandQueue's EUserQueueEdit): adds a command, empties the queue, takes one
-  /// out; kNone while no edit waits.
+  /**
+   * What a queue's newest edit does (UserCommandQueue's EUserQueueEdit): adds a command, empties the queue, takes one
+   * out; kNone while no edit waits.
+   */
   enum class EditKind
   {
     kNone,
@@ -279,9 +319,11 @@ namespace moho::griff::undo
     kRemove,
   };
 
-  /// A queue's newest edit as FAF's UI made it (UserCommandQueue::issueQueue's back), as long as the sim has not taken
-  /// it: what it does, the command it adds or takes out by its own id (none for a Reset), and the beat it goes to the
-  /// sim at.
+  /**
+   * A queue's newest edit as FAF's UI made it (UserCommandQueue::issueQueue's back), as long as the sim has not taken
+   * it: what it does, the command it adds or takes out by its own id (none for a Reset), and the beat it goes to the
+   * sim at.
+   */
   struct Edit
   {
     EditKind kind = EditKind::kNone;
@@ -296,8 +338,10 @@ namespace moho::griff::undo
     }
   };
 
-  /// Whether an order FAF's UI gave went into a queue, from the queue's newest edit before the order (`before`, as last
-  /// seen) and after it: the queue whose newest edit is now an Add that was not its newest before took it.
+  /**
+   * Whether an order FAF's UI gave went into a queue, from the queue's newest edit before the order (`before`, as last
+   * seen) and after it: the queue whose newest edit is now an Add that was not its newest before took it.
+   */
   [[nodiscard]] inline bool TookOrder(
     const Edit& before,
     const Edit& after
@@ -306,8 +350,10 @@ namespace moho::griff::undo
     return after.kind == EditKind::kAdd && !(after == before);
   }
 
-  /// The way FAF's UI gives an order of this kind again; kNone where its orders panel has no mode for it that a click
-  /// gives (a transport's, a missile's, an enhancement's).
+  /**
+   * The way FAF's UI gives an order of this kind again; kNone where its orders panel has no mode for it that a click
+   * gives (a transport's, a missile's, an enhancement's).
+   */
   [[nodiscard]] inline Way WayOf(
     const Entry& entry
   )
@@ -343,10 +389,12 @@ namespace moho::griff::undo
     return Way::kNone;
   }
 
-  /// What a record of the undo's holds (the game's Record): a gesture's orders, which its undo takes back by FAF's
-  /// clicks once the sim took them; or what a gesture of Griff's own changed that gave no order, which its undo puts
-  /// back at the tap: the draft the cross or two fingers' tap dropped, the units of a control group a rest stored over,
-  /// the target of an order whose waypoint a finger dragged.
+  /**
+   * What a record of the undo's holds (the game's Record): a gesture's orders, which its undo takes back by FAF's
+   * clicks once the sim took them; or what a gesture of Griff's own changed that gave no order, which its undo puts
+   * back at the tap: the draft the cross or two fingers' tap dropped, the units of a control group a rest stored over,
+   * the target of an order whose waypoint a finger dragged.
+   */
   enum class Kept
   {
     kOrders,
@@ -355,8 +403,10 @@ namespace moho::griff::undo
     kWaypoint,
   };
 
-  /// Whether the undo's button offers to bring back a draft that the cross or two fingers' tap dropped, a record of
-  /// Griff's own that orders nothing: one of two plans or more, as one plan comes back by a tap.
+  /**
+   * Whether the undo's button offers to bring back a draft that the cross or two fingers' tap dropped, a record of
+   * Griff's own that orders nothing: one of two plans or more, as one plan comes back by a tap.
+   */
   [[nodiscard]] constexpr bool DropSavesWork(
     const std::size_t plans
   )
@@ -364,8 +414,10 @@ namespace moho::griff::undo
     return plans >= 2;
   }
 
-  /// Whether a building picked for the draft (the game's PickForDraft) ends the undo's record, which holds `kept`:
-  /// where it opens the draft, none being `open`, a dropped draft's record ends.
+  /**
+   * Whether a building picked for the draft (the game's PickForDraft) ends the undo's record, which holds `kept`:
+   * where it opens the draft, none being `open`, a dropped draft's record ends.
+   */
   [[nodiscard]] constexpr bool OpeningEndsRecord(
     const bool open,
     const Kept kept
@@ -374,8 +426,10 @@ namespace moho::griff::undo
     return !open && kept == Kept::kDraft;
   }
 
-  /// Whether the undo's button offers to give a control group back the units a rest stored over, a record of Griff's
-  /// own that orders nothing: where the store took out a unit that lived, one of `before`.
+  /**
+   * Whether the undo's button offers to give a control group back the units a rest stored over, a record of Griff's
+   * own that orders nothing: where the store took out a unit that lived, one of `before`.
+   */
   [[nodiscard]] inline bool StoreSavesWork(
     const bool appended,
     std::vector<int> before,
@@ -390,20 +444,30 @@ namespace moho::griff::undo
     return !std::includes(after.begin(), after.end(), before.begin(), before.end());
   }
 
-  /// What a store by a rest on a slot of Griff's control groups does to the undo's record (the game's GroupStored).
+  /**
+   * What a store by a rest on a slot of Griff's control groups does to the undo's record (the game's GroupStored).
+   */
   enum class StoreOutcome
   {
-    /// The store is a record of Griff's own, whose undo gives the group back the units it took out (StoreSavesWork), in
-    /// place of the record before it.
+    /**
+     * The store is a record of Griff's own, whose undo gives the group back the units it took out (StoreSavesWork), in
+     * place of the record before it.
+     */
     kOffer,
-    /// The record ends: the store changed the group of a group's record, whose undo would undo that store.
+    /**
+     * The record ends: the store changed the group of a group's record, whose undo would undo that store.
+     */
     kEnd,
-    /// The record stays as it was.
+    /**
+     * The record stays as it was.
+     */
     kKeep,
   };
 
-  /// What a store on control group `group` does to the undo's record, which holds `kept`, where that is a group's, of
-  /// group `recordGroup`: `before` the group's units that lived as the store came and `after` those it holds now.
+  /**
+   * What a store on control group `group` does to the undo's record, which holds `kept`, where that is a group's, of
+   * group `recordGroup`: `before` the group's units that lived as the store came and `after` those it holds now.
+   */
   [[nodiscard]] inline StoreOutcome OutcomeOfStore(
     const Kept kept,
     const int recordGroup,
@@ -421,11 +485,15 @@ namespace moho::griff::undo
     return kept == Kept::kGroup && recordGroup == group && before != after ? StoreOutcome::kEnd : StoreOutcome::kKeep;
   }
 
-  /// What an order is aimed at (the game's UserTarget): an entity by its id, or a place on the ground.
+  /**
+   * What an order is aimed at (the game's UserTarget): an entity by its id, or a place on the ground.
+   */
   struct Aim
   {
     int entity = kNoTarget;
-    /// The entity it was on lives no more.
+    /**
+     * The entity it was on lives no more.
+     */
     bool gone = false;
     float x = 0;
     float z = 0;
@@ -433,8 +501,10 @@ namespace moho::griff::undo
     [[nodiscard]] bool operator==(const Aim&) const = default;
   };
 
-  /// Whether the undo's button offers to aim an order again at what it was on `before` a finger dragged its waypoint, a
-  /// record of Griff's own that orders nothing: where the drag aimed it elsewhere and that can be aimed at still.
+  /**
+   * Whether the undo's button offers to aim an order again at what it was on `before` a finger dragged its waypoint, a
+   * record of Griff's own that orders nothing: where the drag aimed it elsewhere and that can be aimed at still.
+   */
   [[nodiscard]] inline bool DragSavesWork(
     const Aim& before,
     const Aim& now
@@ -443,9 +513,11 @@ namespace moho::griff::undo
     return !before.gone && !(before == now);
   }
 
-  /// Whether order `command` aimed again, by a drag that is no record itself, ends the undo's record, which holds
-  /// `kept`: where that is a drag of the same order's waypoint, `recordCommand`, whose undo would go back past this
-  /// one.
+  /**
+   * Whether order `command` aimed again, by a drag that is no record itself, ends the undo's record, which holds
+   * `kept`: where that is a drag of the same order's waypoint, `recordCommand`, whose undo would go back past this
+   * one.
+   */
   [[nodiscard]] constexpr bool AimingEndsRecord(
     const Kept kept,
     const int recordCommand,
@@ -455,12 +527,16 @@ namespace moho::griff::undo
     return kept == Kept::kWaypoint && recordCommand == command;
   }
 
-  /// What Griff does as FAF's own drag of a waypoint, a mouse's or a finger's, aimed order `command` again, on the
-  /// game's thread.
+  /**
+   * What Griff does as FAF's own drag of a waypoint, a mouse's or a finger's, aimed order `command` again, on the
+   * game's thread.
+   */
   inline void (*gAimed)(int command) = nullptr;
 
-  /// Whether an order is the script FAF's attack-move button gives (commandmode.lua's OnScriptIssued then asks the
-  /// sim's AttackMove callback for an AggressiveMove at its place).
+  /**
+   * Whether an order is the script FAF's attack-move button gives (commandmode.lua's OnScriptIssued then asks the
+   * sim's AttackMove callback for an AggressiveMove at its place).
+   */
   [[nodiscard]] inline bool AttackMoveScript(
     const Entry& entry
   )
@@ -468,8 +544,10 @@ namespace moho::griff::undo
     return entry.type == "Script" && entry.task == "AttackMove";
   }
 
-  /// Whether an order leaves nothing to take out or give again: a Stop the sim had not taken as the gesture began, and
-  /// the script FAF's attack-move button gives beside the sim's AggressiveMove.
+  /**
+   * Whether an order leaves nothing to take out or give again: a Stop the sim had not taken as the gesture began, and
+   * the script FAF's attack-move button gives beside the sim's AggressiveMove.
+   */
   [[nodiscard]] inline bool Inert(
     const Entry& entry
   )
@@ -477,17 +555,19 @@ namespace moho::griff::undo
     return entry.type == "Stop" || AttackMoveScript(entry);
   }
 
-  /// What FAF's UI sends the sim beside an order that makes commands of the sim's own in the queues of its units, in
-  /// the beat the sim takes the order (commandmode.lua's answers to OnCommandIssued, 3835): nothing; what FAF makes
-  /// again of the order where a click of the undo's gives it again (kAgain: the Rebuild of the wreck a Repair targets);
-  /// or what only the player's input made (kOnce), which no click of the undo's brings again: the rings of FAF's
-  /// capping about a structure a Guard of engineers targets (capping.lua AssistToCap, by its options, the Shift held
-  /// and its memory of the player's taps), which griff.lua holds off while the undo's clicks run; the copy of an
-  /// engineer's queue for a Guard on it with Ctrl (OnGuardCopy), which the undo's clicks never hold; and the area
-  /// attack about the place of an Attack on the ground whose press dragged in FAF's attack mode (area-attack-order.lua,
-  /// ExtendAttackOrder at the lift), as Griff's rested or Box drag on the map does with that mode armed, where the
-  /// undo's press lifts where it went down. A Guard the game knows FAF's UI answered with nothing (Entry::answered)
-  /// is none. An attack-move's script makes its AggressiveMove, which MadeOf pairs by its place: none here.
+  /**
+   * What FAF's UI sends the sim beside an order that makes commands of the sim's own in the queues of its units, in
+   * the beat the sim takes the order (commandmode.lua's answers to OnCommandIssued, 3835): nothing; what FAF makes
+   * again of the order where a click of the undo's gives it again (kAgain: the Rebuild of the wreck a Repair targets);
+   * or what only the player's input made (kOnce), which no click of the undo's brings again: the rings of FAF's
+   * capping about a structure a Guard of engineers targets (capping.lua AssistToCap, by its options, the Shift held
+   * and its memory of the player's taps), which griff.lua holds off while the undo's clicks run; the copy of an
+   * engineer's queue for a Guard on it with Ctrl (OnGuardCopy), which the undo's clicks never hold; and the area
+   * attack about the place of an Attack on the ground whose press dragged in FAF's attack mode (area-attack-order.lua,
+   * ExtendAttackOrder at the lift), as Griff's rested or Box drag on the map does with that mode armed, where the
+   * undo's press lifts where it went down. A Guard the game knows FAF's UI answered with nothing (Entry::answered)
+   * is none. An attack-move's script makes its AggressiveMove, which MadeOf pairs by its place: none here.
+   */
   enum class Answer
   {
     kNone,
@@ -506,8 +586,10 @@ namespace moho::griff::undo
     return guard || (entry.type == "Attack" && entry.target == kNoTarget) ? Answer::kOnce : Answer::kNone;
   }
 
-  /// Whether FAF draws a waypoint for an order, which its Shift+Ctrl right release can take out: not for the kinds its
-  /// command graph leaves out (UICommandGraph's AddCommandQueueToCommandGraph, mask 0x2D80000EA).
+  /**
+   * Whether FAF draws a waypoint for an order, which its Shift+Ctrl right release can take out: not for the kinds its
+   * command graph leaves out (UICommandGraph's AddCommandQueueToCommandGraph, mask 0x2D80000EA).
+   */
   [[nodiscard]] inline bool Removable(
     const Entry& entry
   )
@@ -529,8 +611,10 @@ namespace moho::griff::undo
     });
   }
 
-  /// Whether a unit's own order, which FAF's cursor hovers where one of the gesture's waypoints lies, may be taken out
-  /// with the gesture's and given back after them: an order on a place (a move, an attack-move, a patrol point).
+  /**
+   * Whether a unit's own order, which FAF's cursor hovers where one of the gesture's waypoints lies, may be taken out
+   * with the gesture's and given back after them: an order on a place (a move, an attack-move, a patrol point).
+   */
   [[nodiscard]] inline bool ComesBackAfter(
     const std::vector<Entry>& queue,
     const int id,
@@ -552,10 +636,12 @@ namespace moho::griff::undo
     });
   }
 
-  /// Whether an aimed click, the undo's, goes at the aim, where FAF's cursor went a frame ago and was found right (the
-  /// game's CursorAt). What it `hovers` there (a removal's command, the unit a click targets) FAF's press picks at the
-  /// aim, also where that walked on since. A click on the ground goes there only while this frame shows its place
-  /// (`x`, `y`) at the aim still; else the cursor goes to the place again (within the step's frames).
+  /**
+   * Whether an aimed click, the undo's, goes at the aim, where FAF's cursor went a frame ago and was found right (the
+   * game's CursorAt). What it `hovers` there (a removal's command, the unit a click targets) FAF's press picks at the
+   * aim, also where that walked on since. A click on the ground goes there only while this frame shows its place
+   * (`x`, `y`) at the aim still; else the cursor goes to the place again (within the step's frames).
+   */
   [[nodiscard]] inline bool ClicksAtAim(
     const bool hovers,
     const int aimX,
@@ -579,7 +665,9 @@ namespace moho::griff::undo
       });
     }
 
-    /// Whether a begun building stands at an order's place: FAF's build mode refuses a new one where it stands.
+    /**
+     * Whether a begun building stands at an order's place: FAF's build mode refuses a new one where it stands.
+     */
     [[nodiscard]] inline bool At(
       const Place& site,
       const Place& place
@@ -588,8 +676,10 @@ namespace moho::griff::undo
       return std::abs(site.x - place.x) <= 1 && std::abs(site.z - place.z) <= 1;
     }
 
-    /// Whether an AggressiveMove goes to an attack-move script's place: FAF's AttackMove callback copies the script's
-    /// place from the unit's queue into its AggressiveMove.
+    /**
+     * Whether an AggressiveMove goes to an attack-move script's place: FAF's AttackMove callback copies the script's
+     * place from the unit's queue into its AggressiveMove.
+     */
     [[nodiscard]] inline bool SamePlace(
       const Place& one,
       const Place& other
@@ -598,8 +688,10 @@ namespace moho::griff::undo
       return one.x == other.x && one.z == other.z;
     }
 
-    /// For each order of `before`, at its index: where it is an attack-move script the sim had not taken as the gesture
-    /// began, the AggressiveMove of `queue` the sim made of it; else none.
+    /**
+     * For each order of `before`, at its index: where it is an attack-move script the sim had not taken as the gesture
+     * began, the AggressiveMove of `queue` the sim made of it; else none.
+     */
     [[nodiscard]] inline std::vector<const Entry*> MadeOf(
       const std::vector<Entry>& before,
       const std::vector<Entry>& queue
@@ -622,7 +714,9 @@ namespace moho::griff::undo
       return made;
     }
 
-    /// Whether the gesture gave an attack-move at a place (its script, as FAF's UI gave it).
+    /**
+     * Whether the gesture gave an attack-move at a place (its script, as FAF's UI gave it).
+     */
     [[nodiscard]] inline bool GaveAttackMoveAt(
       const Unit& unit,
       const Place& place
@@ -633,8 +727,10 @@ namespace moho::griff::undo
       });
     }
 
-    /// The attack-move the sim makes of a script, which FAF's attack-move mode gives again: an AggressiveMove at its
-    /// place.
+    /**
+     * The attack-move the sim makes of a script, which FAF's attack-move mode gives again: an AggressiveMove at its
+     * place.
+     */
     [[nodiscard]] inline Entry AsAttackMove(
       Entry script
     )
@@ -644,8 +740,10 @@ namespace moho::griff::undo
       return script;
     }
 
-    /// Whether a command is the sim's own, one its Lua issued (FAF's callbacks for an order: an attack-move's
-    /// AggressiveMove, a wreck's rebuild, an extractor's rings), whose id carries the sim's source byte, 0x80.
+    /**
+     * Whether a command is the sim's own, one its Lua issued (FAF's callbacks for an order: an attack-move's
+     * AggressiveMove, a wreck's rebuild, an extractor's rings), whose id carries the sim's source byte, 0x80.
+     */
     [[nodiscard]] inline bool SimsOwn(
       const int id
     )
@@ -653,8 +751,10 @@ namespace moho::griff::undo
       return (static_cast<std::uint32_t>(id) & 0xFF000000u) == 0x80000000u;
     }
 
-    /// Whether one of the unit's orders the sim had not taken as the gesture began may have made commands of the sim's
-    /// since: one FAF's UI answers with commands of the sim's own (AnswerOf).
+    /**
+     * Whether one of the unit's orders the sim had not taken as the gesture began may have made commands of the sim's
+     * since: one FAF's UI answers with commands of the sim's own (AnswerOf).
+     */
     [[nodiscard]] inline bool PendingMakers(
       const std::vector<Entry>& before
     )
@@ -664,12 +764,14 @@ namespace moho::griff::undo
       });
     }
 
-    /// Where the gesture's commands begin in a queue it appended to: the sim takes the unit's own orders, those it had
-    /// not taken as the gesture began too, and what FAF makes of them in the same beat before the gesture's later
-    /// orders, and appends each, so whatever stands ahead of the gesture's first command is the unit's own, and all
-    /// from it on the gesture's. The index of the first of the gesture's commands still in the queue (its size where
-    /// none is), and whether that is the gesture's very first (`exact`): where that one is gone (done at the queue's
-    /// head, or its target gone), what stands ahead of the next may be what it made.
+    /**
+     * Where the gesture's commands begin in a queue it appended to: the sim takes the unit's own orders, those it had
+     * not taken as the gesture began too, and what FAF makes of them in the same beat before the gesture's later
+     * orders, and appends each, so whatever stands ahead of the gesture's first command is the unit's own, and all
+     * from it on the gesture's. The index of the first of the gesture's commands still in the queue (its size where
+     * none is), and whether that is the gesture's very first (`exact`): where that one is gone (done at the queue's
+     * head, or its target gone), what stands ahead of the next may be what it made.
+     */
     struct Anchor
     {
       std::size_t at = 0;
@@ -689,18 +791,22 @@ namespace moho::griff::undo
       return Anchor{queue.size(), false};
     }
 
-    /// A command of the sim's that `taken` shows it made of one of the unit's orders it had not taken as the gesture
-    /// began, and the order of `before` that stands last ahead of it there (its index; -1: none): its maker where that
-    /// is one of those orders, which may stay in the queue as an extractor's Guard, else gone, as a Repair on a wreck
-    /// that FAF's Rebuild with Clear clears.
+    /**
+     * A command of the sim's that `taken` shows it made of one of the unit's orders it had not taken as the gesture
+     * began, and the order of `before` that stands last ahead of it there (its index; -1: none): its maker where that
+     * is one of those orders, which may stay in the queue as an extractor's Guard, else gone, as a Repair on a wreck
+     * that FAF's Rebuild with Clear clears.
+     */
     struct Product
     {
       const Entry* entry = nullptr;
       int after = -1;
     };
 
-    /// What the sim made of the unit's orders it had not taken as the gesture began, in the beat it took each (FAF's
-    /// callbacks: a wreck's rebuild of a Repair on it, an extractor's rings of a Guard on it).
+    /**
+     * What the sim made of the unit's orders it had not taken as the gesture began, in the beat it took each (FAF's
+     * callbacks: a wreck's rebuild of a Repair on it, an extractor's rings of a Guard on it).
+     */
     [[nodiscard]] inline std::vector<Product> ByProducts(
       const std::vector<Entry>& before,
       const std::vector<Entry>& queue,
@@ -734,8 +840,10 @@ namespace moho::griff::undo
       return products;
     }
 
-    /// The clicks that give a unit's lost orders again, as far as FAF can; the dropped ones counted. A begun building
-    /// comes back by its repair.
+    /**
+     * The clicks that give a unit's lost orders again, as far as FAF can; the dropped ones counted. A begun building
+     * comes back by its repair.
+     */
     [[nodiscard]] inline std::vector<Click> Again(
       const Unit& unit,
       const std::vector<Entry>& lost,
@@ -787,11 +895,13 @@ namespace moho::griff::undo
     }
   } // namespace detail
 
-  /// An order of a queue as a gesture began that the sim had not taken then, the UI's Add of it pending: its command,
-  /// the beat that Add goes to the sim at, and whether a read of what the sim holds came after the sync reached that
-  /// beat and before the gesture's replacement of the queue landed (the replacement's Reset took the order's own edit,
-  /// but the helper of its command keeps the units it went to as events of that beat until the sync reaches it: the
-  /// game's SyncReached).
+  /**
+   * An order of a queue as a gesture began that the sim had not taken then, the UI's Add of it pending: its command,
+   * the beat that Add goes to the sim at, and whether a read of what the sim holds came after the sync reached that
+   * beat and before the gesture's replacement of the queue landed (the replacement's Reset took the order's own edit,
+   * but the helper of its command keeps the units it went to as events of that beat until the sync reaches it: the
+   * game's SyncReached).
+   */
   struct Unsynced
   {
     int command = 0;
@@ -799,8 +909,10 @@ namespace moho::griff::undo
     bool read = false;
   };
 
-  /// The orders of a queue as a gesture began (`before`: FAF's UI's view, the sim's primary links with the UI's pending
-  /// edits over them) that the sim had not taken then: each that a pending Add of the queue's edits adds (`edits`, as.
+  /**
+   * The orders of a queue as a gesture began (`before`: FAF's UI's view, the sim's primary links with the UI's pending
+   * edits over them) that the sim had not taken then: each that a pending Add of the queue's edits adds (`edits`, as.
+   */
   [[nodiscard]] inline std::vector<Unsynced> UnsyncedOf(
     const std::vector<Edit>& edits,
     const std::vector<Entry>& before,
@@ -816,8 +928,10 @@ namespace moho::griff::undo
     return unsynced;
   }
 
-  /// What the game read of an order of the queue as the gesture began, for the plan (Pending): kNo where the sim held
-  /// it then (it is none of `unsynced`).
+  /**
+   * What the game read of an order of the queue as the gesture began, for the plan (Pending): kNo where the sim held
+   * it then (it is none of `unsynced`).
+   */
   [[nodiscard]] inline Pending PendingOf(
     const std::vector<Unsynced>& unsynced,
     const int command,
@@ -837,8 +951,10 @@ namespace moho::griff::undo
     return order->read ? Pending::kRead : order->beat == beat ? Pending::kWithReplacement : Pending::kUnread;
   }
 
-  /// Whether the sim may have ticked between the last read of what it held of a replaced queue and the beat its
-  /// replacement landed in (Unit::stale).
+  /**
+   * Whether the sim may have ticked between the last read of what it held of a replaced queue and the beat its
+   * replacement landed in (Unit::stale).
+   */
   [[nodiscard]] inline bool Stale(
     const int readTick,
     const int tick,
@@ -848,7 +964,9 @@ namespace moho::griff::undo
     return readTick < tick - (ticked ? 1 : 0);
   }
 
-  /// The plan that takes the gesture's orders back from these units' queues, those that live.
+  /**
+   * The plan that takes the gesture's orders back from these units' queues, those that live.
+   */
   [[nodiscard]] inline Plan PlanUndo(
     const std::vector<Unit>& units,
     const Targets& targets

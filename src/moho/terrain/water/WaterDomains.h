@@ -10,16 +10,20 @@
 
 #include "ShoreField.h"
 
-// The waters of a map with water bodies, as the wave simulation sees them (docs/graphics/WATER_SIMULATION.md, "Water
-// bodies"): one domain per water (the sea is 0, a lake or a dry polder its body number), one table entry per block of 2
-// x 2 height-field cells (a texel of the water map, the unit upstream's WaterOfBlock and the water meshes use, so the
-// domain a cell simulates in is the water that is drawn there). Pure functions on plain values: the game and the
-// headless lab (tools/watersimlab) run the same code.
+/**
+ * The waters of a map with water bodies, as the wave simulation sees them (docs/graphics/WATER_SIMULATION.md, "Water
+ * bodies"): one domain per water (the sea is 0, a lake or a dry polder its body number), one table entry per block of 2
+ * x 2 height-field cells (a texel of the water map, the unit upstream's WaterOfBlock and the water meshes use, so the
+ * domain a cell simulates in is the water that is drawn there). Pure functions on plain values: the game and the
+ * headless lab (tools/watersimlab) run the same code.
+ */
 namespace moho::water
 {
-  // Per block: the level of its water in raw height units with the margin of the land test already taken off
-  // ((level - 0.1) * 128; kDryLevelRaw where there is no water) and the number of its domain, both as floats because
-  // that is what the shader reads (the two segments after the shore fields in its buffer).
+  /**
+   * Per block: the level of its water in raw height units with the margin of the land test already taken off
+   * ((level - 0.1) * 128; kDryLevelRaw where there is no water) and the number of its domain, both as floats because
+   * that is what the shader reads (the two segments after the shore fields in its buffer).
+   */
   struct DomainTable
   {
     std::uint32_t blocksX = 0U;
@@ -28,7 +32,9 @@ namespace moho::water
     std::vector<float> domain;
   };
 
-  // `blockAt(bx, bz, level, body)`: the water level (world units, `noWater` for none) and the body of block (bx, bz).
+  /**
+   * `blockAt(bx, bz, level, body)`: the water level (world units, `noWater` for none) and the body of block (bx, bz).
+   */
   template <class BlockAt>
   DomainTable BuildDomainTable(
     const std::uint32_t blocksX,
@@ -56,8 +62,10 @@ namespace moho::water
     return table;
   }
 
-  // The block of the height sample (x, z): samples sit on the whole units, a block is two of them (the shader takes
-  // the block of a cell's centre, floor(position / 2)).
+  /**
+   * The block of the height sample (x, z): samples sit on the whole units, a block is two of them (the shader takes
+   * the block of a cell's centre, floor(position / 2)).
+   */
   inline std::size_t BlockOfSample(
     const DomainTable& table,
     const std::uint32_t x,
@@ -69,8 +77,10 @@ namespace moho::water
     return static_cast<std::size_t>(bz) * table.blocksX + bx;
   }
 
-  // The level of every domain in raw units (the first block that has the domain gives it): the input of
-  // ComputeShoreDistanceDomains. Domains that no block has stay dry.
+  /**
+   * The level of every domain in raw units (the first block that has the domain gives it): the input of
+   * ComputeShoreDistanceDomains. Domains that no block has stay dry.
+   */
   inline std::vector<float> DomainLevels(
     const DomainTable& table
   )
@@ -87,7 +97,9 @@ namespace moho::water
     return levels;
   }
 
-  // The water the middle of the view looks at, on a map with several levels.
+  /**
+   * The water the middle of the view looks at, on a map with several levels.
+   */
   template <class GroundAt, class LevelAt>
   bool WaterWindowCentre(
     const float px,
@@ -101,7 +113,8 @@ namespace moho::water
     GroundAt&& groundAt,
     LevelAt&& levelAt,
     float& centreX,
-    float& centreZ
+    float& centreZ,
+    float* const distance = nullptr
   )
   {
     if (!(dy < -0.01f)) {
@@ -122,6 +135,9 @@ namespace moho::water
         }
         centreX = px + dx * hi;
         centreZ = pz + dz * hi;
+        if (distance != nullptr) {
+          *distance = hi;
+        }
         return true;
       }
       if (groundAt(px + dx * t, pz + dz * t) > py + dy * t) {

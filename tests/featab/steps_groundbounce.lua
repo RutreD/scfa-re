@@ -2,7 +2,7 @@
 LOOK = {
     'ren_AmbientOcclusion 4', 'ren_ShadowFilter 3', 'ren_Grade 2', 'ren_Atmosphere 1', 'ren_Hdr 1', 'ren_HdrCurve 1',
     'ren_ModernLighting 1', 'ren_HdrAutoExposure 0', 'ren_Grass 1', 'ren_CloudShadows 0', 'ren_Weather 0',
-    'ren_WeatherRampSeconds 0', 'ren_ModernGroundBounce 1',
+    'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_ModernGroundBounce 1',
 }
 AB_PRESETS = {
     near = { 10, 0.45, 0, -20, 4 },

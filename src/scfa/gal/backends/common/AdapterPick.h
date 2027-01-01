@@ -12,7 +12,9 @@
 
 namespace scfa::gal
 {
-  /** One card as a renderer lists it. */
+  /**
+   * One card as a renderer lists it.
+   */
   struct AdapterCandidate
   {
     std::string name;

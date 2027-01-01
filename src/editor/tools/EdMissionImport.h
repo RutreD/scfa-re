@@ -95,7 +95,9 @@ namespace scfa::editor
     int line = 0;
   };
 
-  /** The outline of a hand-written script. */
+  /**
+   * The outline of a hand-written script.
+   */
   struct MissionOutline
   {
     int lineCount = 0;
@@ -113,19 +115,25 @@ namespace scfa::editor
     std::vector<std::string> notes;
   };
 
-  /** Strings and comments blanked (`plain`, the quotes of a string kept) and comments blanked (`code`); same length. */
+  /**
+   * Strings and comments blanked (`plain`, the quotes of a string kept) and comments blanked (`code`); same length.
+   */
   void MaskLua(const std::string& text, std::string& plain, std::string& code);
 
   [[nodiscard]] MissionOutline ParseMissionScript(const std::string& text);
 
-  /** One row of an imported stage for the Stages panel: text, extra (line numbers), kind. */
+  /**
+   * One row of an imported stage for the Stages panel: text, extra (line numbers), kind.
+   */
   struct ImportedRow
   {
     std::string text;
     std::string extra;
     std::string kind; // note | function | objective | trigger | ai | detail
   };
-  /** An imported stage: number 0 is what the script does outside the numbered stages. */
+  /**
+   * An imported stage: number 0 is what the script does outside the numbered stages.
+   */
   struct ImportedStageRows
   {
     int number = 0;
@@ -134,6 +142,8 @@ namespace scfa::editor
   };
   [[nodiscard]] std::vector<ImportedStageRows> ImportedStages(const MissionOutline& outline);
 
-  /** The dialogues of a `_strings.lua` (tables of lines with text, character, delay; and the plain strings). */
+  /**
+   * The dialogues of a `_strings.lua` (tables of lines with text, character, delay; and the plain strings).
+   */
   [[nodiscard]] std::vector<MissionDialogue> ParseMissionStrings(const std::string& text);
 } // namespace scfa::editor

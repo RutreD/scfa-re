@@ -70,10 +70,8 @@ namespace moho
 
   scfa::RRef CUnitCallTeleportTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitCallTeleport();
-    if (task) {
-      InitializeTeleportState(task);
-    }
+    auto* const task = new CUnitCallTeleport();
+    InitializeTeleportState(task);
     return scfa::RRef{task, scfa::LookupRType(typeid(CUnitCallTeleport))};
   }
 

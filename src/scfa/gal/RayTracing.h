@@ -23,10 +23,14 @@ namespace scfa::gal
 {
   class Texture;
 
-  /** Handle of one piece of ray geometry; 0 is none. */
+  /**
+   * Handle of one piece of ray geometry; 0 is none.
+   */
   using RayGeometryId = std::uint32_t;
 
-  /** Triangles of one piece, in the piece's own space. */
+  /**
+   * Triangles of one piece, in the piece's own space.
+   */
   struct RayGeometryDesc
   {
     const char* name = "";
@@ -67,7 +71,9 @@ namespace scfa::gal
     kRayMaskMesh = 1U << 1U,
   };
 
-  /** One placed piece: a row-major 3x4 transform from the piece's space to world space. */
+  /**
+   * One placed piece: a row-major 3x4 transform from the piece's space to world space.
+   */
   struct RayInstance
   {
     float transform[3][4]{};

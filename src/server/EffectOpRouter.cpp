@@ -94,6 +94,7 @@ namespace scfa::server
         SLive& live = mLive.try_emplace(op.id).first->second;
         live.entity = op.entity;
         live.entity2 = op.entity2;
+        live.landMovement = op.landMovement;
         live.positioned = op.op == EEffectOp::CreateEmitter;
         live.placed = op.op == EEffectOp::CreateEmitterAtBone || op.op == EEffectOp::CreateEmitterAtEntity;
         live.position = op.position;
@@ -207,13 +208,19 @@ namespace scfa::server
     const bool fresh,
     const Holds& holds,
     std::vector<std::uint8_t>& lane,
-    const ClientId& clientId
+    const ClientId& clientId,
+    std::vector<std::uint8_t>* movement
   )
   {
+    if (movement)
+      movement->clear();
     const std::uint32_t bit = view < 32u ? std::uint32_t{1} << view : 0u;
     if (fresh) {
-      // Its client holds nothing: every name and every effect it gets goes again.
+      // Its client holds nothing: every name and every effect it gets goes again, under the numbers they had.
       mNames.Reset();
+      std::erase_if(mClientEffects, [&routes](const auto& entry) {
+        return routes.Find(entry.first) == nullptr;
+      });
       routes.ForEachLive([bit](CEffectRoutes::SLive& live) {
         live.sent.fetch_and(~bit, std::memory_order_relaxed);
       });
@@ -223,7 +230,16 @@ namespace scfa::server
     std::uint32_t count = 0;
     // Plan WP9.3: an entity as this view's client holds it: a record of its frames (or one this beat's frame removed)
     // by the record's id, another army's unit by the id of the blip its client draws, otherwise none.
-    const EffectEntityToClient toClient = [&](const std::int32_t entity) -> std::int32_t {
+    SEffectToClient toClient;
+    toClient.effect = [this](const std::uint32_t effect) {
+      const auto [found, first] = mClientEffects.try_emplace(effect, mNextClientEffect);
+      mNextClientEffect += first ? 1u : 0u;
+      return found->second;
+    };
+    toClient.name = [this](const EEffectNameTable table, const std::uint32_t entry) {
+      return mNames.Number(table, entry);
+    };
+    const auto entityToClient = [&](const std::int32_t entity) -> std::int32_t {
       std::int32_t client = -1;
       if (holds(entity, true) && clientId(entity, client)) {
         ++mTranslated;
@@ -236,22 +252,27 @@ namespace scfa::server
       ++mUntranslated;
       return -1;
     };
-    const auto take = [this, &clientId, &toClient](
+    if (clientId) {
+      toClient.entity = entityToClient;
+    }
+    const auto take = [this, &toClient, &count, movement](
                         const std::uint8_t* const bytes,
                         const std::size_t size,
                         const SEffectBeatName* const names,
                         const std::size_t nameCount,
-                        const bool namesEntities
+                        const std::uint32_t ops,
+                        bool landMovement = false
                       ) {
-      if (!clientId || !namesEntities || !AppendWithClientEntities({bytes, size}, toClient, mOps)) {
-        mOps.insert(mOps.end(), bytes, bytes + size);
+      if (!AppendForClient({bytes, size}, toClient, mOps)) {
+        ++mUnreadable; // never as they are: they name things by the sim's numbers
+        return;
       }
       for (std::size_t i = 0; i < nameCount; ++i) {
         mNames.Need(names[i]);
       }
-    };
-    const auto namesEntities = [](const SEffectBeatOp& op) {
-      return op.entity >= 0 || op.entity2 >= 0;
+      if (movement && landMovement)
+        MarkLandMovement(*movement, count);
+      count += ops;
     };
     // Its client holds the entities (as records of its frames, or another army's unit as a blip it draws).
     const auto placeable =
@@ -265,8 +286,7 @@ namespace scfa::server
       const std::uint8_t* const bytes = beat.ops.data() + op.offset;
       if (op.op == EEffectOp::CreateLightParticle) {
         if ((op.views & bit) != 0u) {
-          take(bytes, op.size, op.names.data(), op.nameCount, false);
-          ++count;
+          take(bytes, op.size, op.names.data(), op.nameCount, 1u);
           ++mLights;
         }
         continue;
@@ -283,8 +303,7 @@ namespace scfa::server
           : live->placed                   ? op.entity >= 0 && ((live->shown & bit) != 0u || holds(op.entity, true))
                                            : placeable(*live, op.entity, op.entity2);
         if (here) {
-          take(bytes, op.size, op.names.data(), op.nameCount, namesEntities(op));
-          ++count;
+          take(bytes, op.size, op.names.data(), op.nameCount, 1u, op.landMovement);
           live->sent.fetch_or(bit, std::memory_order_relaxed);
           live->everSent.fetch_or(bit, std::memory_order_relaxed);
         } else {
@@ -304,8 +323,7 @@ namespace scfa::server
           IsAttach(op.op) || op.op == EEffectOp::DestroyByScript || live->positioned || live->placed || !live->kept ||
           placeable(*live, live->entity, live->entity2)
         ) {
-          take(bytes, op.size, nullptr, 0u, namesEntities(op));
-          ++count;
+          take(bytes, op.size, nullptr, 0u, 1u);
         }
       }
     }
@@ -320,8 +338,14 @@ namespace scfa::server
         const bool held = (live.sent.load(std::memory_order_relaxed) & bit) != 0u;
         const bool here = live.positioned ? (live.seen & bit) != 0u : placeable(live, live.entity, live.entity2);
         if (here && !held && live.kept) {
-          take(live.bytes.data(), live.bytes.size(), live.names.data(), live.nameCount, true);
-          count += static_cast<std::uint32_t>(live.parts.size());
+          take(
+            live.bytes.data(),
+            live.bytes.size(),
+            live.names.data(),
+            live.nameCount,
+            static_cast<std::uint32_t>(live.parts.size()),
+            live.landMovement
+          );
           live.sent.fetch_or(bit, std::memory_order_relaxed);
           live.everSent.fetch_or(bit, std::memory_order_relaxed);
           ++mReleased;
@@ -330,6 +354,14 @@ namespace scfa::server
           ++mWithdrawn;
         }
       });
+    }
+
+    mClientEnded.clear();
+    for (const std::uint32_t id : beat.ended) {
+      if (const auto found = mClientEffects.find(id); found != mClientEffects.end()) {
+        mClientEnded.push_back(found->second);
+        mClientEffects.erase(found);
+      }
     }
 
     mNames.Finish(mOps, count, lane, beat.ticked);

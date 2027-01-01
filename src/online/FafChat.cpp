@@ -48,7 +48,9 @@ namespace scfa::online
       return out;
     }
 
-    /** An IRC tag value with its escapes undone (\: ; \s space, \\ backslash). */
+    /**
+     * An IRC tag value with its escapes undone (\: ; \s space, \\ backslash).
+     */
     std::string Unescape(
       const std::string& value
     )
@@ -65,7 +67,9 @@ namespace scfa::online
       return out;
     }
 
-    /** A channel name as IRC wants it: '#' first, no spaces or commas. Empty when nothing is left. */
+    /**
+     * A channel name as IRC wants it: '#' first, no spaces or commas. Empty when nothing is left.
+     */
     std::string ChannelName(
       std::string name
     )

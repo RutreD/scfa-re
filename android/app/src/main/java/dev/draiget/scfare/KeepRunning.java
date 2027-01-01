@@ -24,20 +24,32 @@ import android.util.Log;
  * away too long. All of it runs on the app's main thread.
  */
 public final class KeepRunning extends Service {
-    /** What is under way, in the engine's order (src/platform/Background.h), which gives its number. */
+    /**
+     * What is under way, in the engine's order (src/platform/Background.h), which gives its number.
+     */
     enum Need {
         NOTHING(0, 0),
-        /** Nothing yet: the engine starts, or what the player asked for last may begin. The engine ends it in seconds. */
+        /**
+         * Nothing yet: the engine starts, or what the player asked for last may begin. The engine ends it in seconds.
+         */
         MOMENT(0, 1),
-        /** A game played alone: it waits for the player. */
+        /**
+         * A game played alone: it waits for the player.
+         */
         KEPT(R.string.kept, 120),
-        /** Loading, a download, the setup page's copy: until it is done. The limit is for one that never is. */
+        /**
+         * Loading, a download, the setup page's copy: until it is done. The limit is for one that never is.
+         */
         WORK(R.string.working, 180),
-        /** A game with others, who wait for this phone, or an answer the launcher waits for. */
+        /**
+         * A game with others, who wait for this phone, or an answer the launcher waits for.
+         */
         NETWORK(R.string.connected, 30);
 
         final int text;
-        /** How long it is kept without the player. */
+        /**
+         * How long it is kept without the player.
+         */
         final long limitMs;
 
         Need(int text, int minutes) {
@@ -45,7 +57,9 @@ public final class KeepRunning extends Service {
             limitMs = minutes * 60_000L;
         }
 
-        /** Whether the phone has to stay awake for it once the screen is off. */
+        /**
+         * Whether the phone has to stay awake for it once the screen is off.
+         */
         boolean awake() {
             return this != NOTHING && this != KEPT;
         }
@@ -53,37 +67,153 @@ public final class KeepRunning extends Service {
 
     private static final String TAG = "scfa-re";
     private static final String CHANNEL = "background";
+    private static final String CHANNEL_DONE = "transfers";
+    private static final String CHANNEL_STEAM = "steam_signin";
     private static final int NOTIFICATION = 1;
+    private static final int NOTIFICATION_DONE = 2;
     private static final long CHECK_MS = 30_000;
+    private static final long PROGRESS_THROTTLE_MS = 1_000;
 
     private static Need sNeed = Need.NOTHING;
-    /** When the player left the app (elapsedRealtime), 0 while they are in it; and the page they left it from. */
+    /**
+     * When the player left the app (elapsedRealtime), 0 while they are in it; and the page they left it from.
+     */
     private static long sLeftAt;
     private static Class<? extends Activity> sPage;
-    /** The player stayed away longer than the need's limit: nothing is kept until they are back. */
+    /**
+     * The player stayed away longer than the need's limit: nothing is kept until they are back.
+     */
     private static boolean sGivenUp;
-    /** Android was asked for the service, which comes a moment later and must not be stopped before. */
+    /**
+     * Android was asked for the service, which comes a moment later and must not be stopped before.
+     */
     private static boolean sStarted;
     private static KeepRunning sService;
+    private static String sProgressText;
+    private static int sProgressPermille = -1;
+    private static long sLastProgressNotify;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable check = this::check;
     private PowerManager.WakeLock wakeLock;
 
-    /** What is under way now. */
+    /**
+     * Whether the player is currently away from the app.
+     */
+    static boolean inBackground() {
+        return sLeftAt != 0;
+    }
+
+    /**
+     * What is under way now.
+     */
     static void need(Context context, Need need) {
         sNeed = need;
+        if (need != Need.WORK) {
+            sProgressText = null;
+            sProgressPermille = -1;
+            sLastProgressNotify = 0;
+        }
         follow(context);
     }
 
-    /** The player is in the app: a page's onResume. */
+    /**
+     * Updates the ongoing background notification with transfer progress (throttled).
+     */
+    static void progress(Context context, String text, int permille) {
+        sProgressText = text;
+        sProgressPermille = permille;
+        if (sService != null && wanted() && sNeed == Need.WORK) {
+            long now = SystemClock.elapsedRealtime();
+            if (now - sLastProgressNotify >= PROGRESS_THROTTLE_MS) {
+                sLastProgressNotify = now;
+                sService.getSystemService(NotificationManager.class).notify(NOTIFICATION, sService.notification());
+            }
+        }
+    }
+
+    /**
+     * Posts a one-shot completion or failure notification when a background transfer ends.
+     */
+    static void notifyTransferFinished(Context context, String title, String text, boolean readyToPlay) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) {
+            return;
+        }
+        manager.createNotificationChannel(
+            new NotificationChannel(CHANNEL_DONE, context.getString(R.string.transfer_channel),
+                NotificationManager.IMPORTANCE_DEFAULT));
+        Intent back = new Intent(context, SetupActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification.Builder builder = new Notification.Builder(context, CHANNEL_DONE)
+            .setSmallIcon(R.drawable.notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 1, back,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
+        if (readyToPlay) {
+            Intent playIntent = new Intent(context, SetupActivity.class)
+                .putExtra(SetupActivity.EXTRA_AUTO_PLAY, true)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            PendingIntent playPending = PendingIntent.getActivity(context, 2, playIntent,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            builder.addAction(
+                new Notification.Action.Builder(null, context.getString(R.string.play), playPending).build());
+        }
+        try {
+            manager.notify(NOTIFICATION_DONE, builder.build());
+        } catch (SecurityException ignored) {
+            // Notifications permission was denied; ignore silently.
+        }
+    }
+
+    /**
+     * Notifies the player when Steam sign-in finishes while they are in Steam's app, so a tap brings them back.
+     */
+    static void notifySteamSignedIn(Context context, String title, String text) {
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager == null) {
+            return;
+        }
+        manager.createNotificationChannel(
+            new NotificationChannel(CHANNEL_STEAM, context.getString(R.string.steam_title),
+                NotificationManager.IMPORTANCE_HIGH));
+        Intent back = new Intent(context, SetupActivity.class)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Notification notification = new Notification.Builder(context, CHANNEL_STEAM)
+            .setSmallIcon(R.drawable.notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(new Notification.BigTextStyle().bigText(text))
+            .setAutoCancel(true)
+            .setContentIntent(PendingIntent.getActivity(context, 3, back,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT))
+            .build();
+        try {
+            manager.notify(NOTIFICATION_DONE, notification);
+        } catch (SecurityException ignored) {
+            // Notifications permission was denied; ignore silently.
+        }
+    }
+
+    /**
+     * The player is in the app: a page's onResume.
+     */
     static void entered(Context context) {
         sLeftAt = 0;
         sGivenUp = false;
+        NotificationManager manager = context.getSystemService(NotificationManager.class);
+        if (manager != null) {
+            manager.cancel(NOTIFICATION_DONE);
+        }
         follow(context);
     }
 
-    /** The player leaves `page`: its onPause, as Android starts no service for an app that isn't on the screen. */
+    /**
+     * The player leaves `page`: its onPause, as Android starts no service for an app that isn't on the screen.
+     */
     static void left(Activity page) {
         if (page.isFinishing()) {
             return; // the page ended, with what it did
@@ -111,7 +241,9 @@ public final class KeepRunning extends Service {
         }
     }
 
-    /** Android said no: the app is like any other in the background then. */
+    /**
+     * Android said no: the app is like any other in the background then.
+     */
     private static void refused(IllegalStateException reason) {
         Log.w(TAG, "nothing is kept running in the background", reason);
     }
@@ -130,7 +262,9 @@ public final class KeepRunning extends Service {
         return START_NOT_STICKY;
     }
 
-    /** Follows what is wanted now, or ends. */
+    /**
+     * Follows what is wanted now, or ends.
+     */
     private void update() {
         handler.removeCallbacks(check);
         if (!wanted()) {
@@ -172,7 +306,12 @@ public final class KeepRunning extends Service {
             .setSmallIcon(R.drawable.notification)
             .setContentTitle(getString(R.string.brand))
             .setOngoing(true);
-        if (sNeed.text != 0) {
+        if (sNeed == Need.WORK && sProgressText != null) {
+            notification.setContentText(sProgressText);
+            if (sProgressPermille >= 0) {
+                notification.setProgress(1000, sProgressPermille, false);
+            }
+        } else if (sNeed.text != 0) {
             notification.setContentText(getString(sNeed.text));
         }
         if (sPage != null) {

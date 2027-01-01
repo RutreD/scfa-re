@@ -26,7 +26,9 @@
 
 namespace
 {
-  // A folder of its own under the system's temporary folder, removed at the end.
+  /**
+   * A folder of its own under the system's temporary folder, removed at the end.
+   */
   struct STempDir
   {
     std::filesystem::path path;
@@ -78,7 +80,9 @@ TEST(
   EXPECT_TRUE(scfa::server::AutosavesNewestFirst(dir.path / "missing").empty());
 }
 
-// Only the newest kAutosavesKept stay; a save being written and other files are left alone.
+/**
+ * Only the newest kAutosavesKept stay; a save being written and other files are left alone.
+ */
 TEST(
   ServerRecovery,
   KeepsTheNewestAutosaves
@@ -99,7 +103,9 @@ TEST(
 
 namespace
 {
-  // A command stream message as a replay holds it: type, 2 bytes of whole size, payload (moho/net/CMessage.h).
+  /**
+   * A command stream message as a replay holds it: type, 2 bytes of whole size, payload (moho/net/CMessage.h).
+   */
   void Put(
     std::vector<std::uint8_t>& out,
     const std::uint8_t type,
@@ -118,7 +124,9 @@ namespace
   constexpr std::uint8_t kVerifyChecksum = 3;
   constexpr std::uint8_t kIssueCommand = 12;
 
-  // One recorded beat: each player source with a command, the server's source (2) with a checksum.
+  /**
+   * One recorded beat: each player source with a command, the server's source (2) with a checksum.
+   */
   void PutBeat(
     std::vector<std::uint8_t>& out,
     const std::uint8_t tag
@@ -204,9 +212,11 @@ TEST(
   EXPECT_FALSE(scfa::server::ReadRecordedOptions(other.data(), other.size()));
 }
 
-// A replay goes to FAF's replay server, which reads the header with fixed skips: after the build's NUL 3 bytes
-// ("\r\n" NUL), after the map's NUL 4 bytes ("\r\n\x1a" NUL), then the sim mods' length. With 3 bytes after
-// the map it read the length from the wrong place and saved nothing.
+/**
+ * A replay goes to FAF's replay server, which reads the header with fixed skips: after the build's NUL 3 bytes
+ * ("\r\n" NUL), after the map's NUL 4 bytes ("\r\n\x1a" NUL), then the sim mods' length. With 3 bytes after
+ * the map it read the length from the wrong place and saved nothing.
+ */
 TEST(
   ServerRecovery,
   TheReplayHeaderReadsAsFafsReplayServerReadsIt
@@ -243,7 +253,9 @@ namespace
   constexpr std::uint8_t kEndGame = static_cast<std::uint8_t>(moho::ECmdStreamOp::CMDST_EndGame);
   constexpr std::uint8_t kAdvanceOp = static_cast<std::uint8_t>(moho::ECmdStreamOp::CMDST_Advance);
 
-  /** The op types the sim gets, in order, with the source named before each. */
+  /**
+   * The op types the sim gets, in order, with the source named before each.
+   */
   class COpsSeen final : public moho::IMessageReceiver
   {
   public:
@@ -335,8 +347,10 @@ TEST(
   EXPECT_NE((*feed)->Report().find("1 seats ended as recorded"), std::string::npos) << (*feed)->Report();
 }
 
-// The server's own pauses are played again on their beats (a paused sim doesn't tick), under a seat's source; its
-// checksums are not. A recording that ends paused by the server says so, for the new server to resume.
+/**
+ * The server's own pauses are played again on their beats (a paused sim doesn't tick), under a seat's source; its
+ * checksums are not. A recording that ends paused by the server says so, for the new server to resume.
+ */
 TEST(
   ServerRecovery,
   TheServersPausesArePlayedOnTheirBeats

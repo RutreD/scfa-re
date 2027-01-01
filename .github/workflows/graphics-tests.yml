@@ -1,0 +1,70 @@
+name: Graphics tests on Windows
+
+# The tests of the graphics layer (tests/gal) for both kinds of processor: the effect files, the shaders that DXC makes of
+# them for Direct3D 12 and Vulkan, the cursor of Windows, and what the backends compute without a device. Only that layer
+# is compiled, not the game (cmake/ScfaEngineParts.cmake). A pull request's code runs with a read-only token and no
+# secrets, and only restores the caches.
+on:
+  pull_request:
+    paths:
+      - ".github/actions/**"
+      - "CMakeLists.txt"
+      - "CMakePresets.json"
+      - "cmake/**"
+      - "dependencies/**"
+      - ".gitmodules"
+      - "docs/reference/SWITCHES.md" # the switch names every build generates a header from
+      - "tests/CMakeLists.txt"
+      - "tests/gal/**"
+      - "src/CMakeLists.txt"
+      - "src/sources.cmake"
+      - "src/scfa/gal/**"
+      # What these files include from the rest of the engine.
+      - "src/scfa/core/**"
+      - "src/scfa/view/RenderShare.h"
+      - "src/scfa/view/ScreenSpaces.*"
+      - "src/legacy/containers/**"
+      - "src/legacy/math/**"
+      - "src/moho/math/**"
+      - "src/moho/net/CMessage.h"
+      - "src/moho/net/EnumByte.h"
+      - "src/moho/net/IMessageReceiver.h"
+      - "src/moho/net/INetConnection.h"
+      - "src/moho/render/ExactNoise.h"
+      - "src/moho/render/GroundPatchShader.h"
+      - "src/moho/render/HitMarksShader.h"
+      - "src/moho/render/SParticleBuffer.h"
+      - "src/moho/render/SnowBlocks.h"
+      - "src/moho/render/StrategicIconClassifyShader.h"
+      - "src/platform/*"
+      - "src/platform/posix/**"
+      - "src/platform/windows/LoaderLiftWindows.cpp"
+      - ".github/workflows/graphics-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: graphics-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+cache-mode: read
+jobs:
+  graphics:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      SCFA_DXC_NEEDED: 1 # a shader compiler that does not load fails these tests, which else would skip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the merge commit's parents, and master, from which `scfa check` sees the change
+          filter: blob:none
+      - uses: $/.github/actions/windows-build
+      - run: ./scfa.cmd check graphics-tests

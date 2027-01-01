@@ -17,7 +17,9 @@ namespace scfa::editor
   {
     const char* const kProps = "/env/common/props/markers/";
 
-    /** The palette: the built-in types, then the game's templates (room kept so that pointers into it stay good). */
+    /**
+     * The palette: the built-in types, then the game's templates (room kept so that pointers into it stay good).
+     */
     std::vector<MarkerType>& Registry(
       const std::vector<MarkerType>& builtIn
     )
@@ -30,7 +32,9 @@ namespace scfa::editor
       }();
       return all;
     }
-    /** The added types' strings (a MarkerType points at them). */
+    /**
+     * The added types' strings (a MarkerType points at them).
+     */
     std::deque<std::string>& Strings()
     {
       static std::deque<std::string> strings;

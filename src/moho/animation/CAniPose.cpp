@@ -41,11 +41,15 @@ namespace
     &sim_PoseRestStart
   );
 
-  // See `scfa::SerSaveLoadHelper<T>`'s class-level comment in Reflection.h.
+  /**
+   * See `scfa::SerSaveLoadHelper<T>`'s class-level comment in Reflection.h.
+   */
   moho::CAniPoseSerializer gCAniPoseSerializer;
 
-  // same shape as gCAniPoseSerializer above, for
-  // `scfa::SerSaveLoadHelper<CAniPoseBone>`.
+  /**
+   * same shape as gCAniPoseSerializer above, for
+   * `scfa::SerSaveLoadHelper<CAniPoseBone>`.
+   */
   moho::CAniPoseBoneSerializer gCAniPoseBoneSerializer;
 
   /**
@@ -120,13 +124,17 @@ namespace
     return lhs.pos_ != rhs.pos_ || lhs.orient_ != rhs.orient_;
   }
 
-  // `CAniPoseBone::mCompositeDirty` states.
+  /**
+   * `CAniPoseBone::mCompositeDirty` states.
+   */
   constexpr std::uint8_t kCompositeValid = 0u;
   constexpr std::uint8_t kCompositeDirty = 1u;
   constexpr std::uint8_t kCompositeBusy = 2u;
 
-  /// Reads a source bone's flag for copying. A bone that another thread is recomputing right now is
-  /// copied as dirty, so the copy never waits on a recompute nobody will publish to it.
+  /**
+   * Reads a source bone's flag for copying. A bone that another thread is recomputing right now is
+   * copied as dirty, so the copy never waits on a recompute nobody will publish to it.
+   */
   [[nodiscard]] std::uint8_t LoadCopyableCompositeState(
     const moho::CAniPoseBone& source
   ) noexcept
@@ -404,13 +412,7 @@ namespace moho
     : mSkeleton(skeleton)
     , mScale(scale)
     , mLocalTransform(MakeIdentityPoseTransform())
-#if SCFA_ARCH_64BIT
     , mMaxOffset(scfa::nInf)
-    , mBones()
-#else
-    , mBones()
-    , mMaxOffset(scfa::nInf)
-#endif
   {
     InitializePoseBonesInlineStorage(*this);
 
@@ -433,14 +435,14 @@ namespace moho
     }
 
     mKnownState = kBonesAtRest | kAllBonesVisible;
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
     mWrittenBones = 0u;
 #endif
     for (std::uint32_t index = 0; index < boneCount; ++index) {
       const SAniSkelBone* const skeletonBone = mSkeleton->GetBone(index);
       if (skeletonBone == nullptr) {
         mKnownState = 0u;
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
         mWrittenBones = kAllBonesWritten;
 #endif
         continue;
@@ -485,13 +487,7 @@ namespace moho
     : mSkeleton()
     , mScale(0.0f)
     , mLocalTransform(MakeIdentityPoseTransform())
-#if SCFA_ARCH_64BIT
     , mMaxOffset(0.0f)
-    , mBones()
-#else
-    , mBones()
-    , mMaxOffset(0.0f)
-#endif
   {
     InitializePoseBonesInlineStorage(*this);
     OverwritePose(copy);
@@ -526,7 +522,7 @@ namespace moho
     mLocalTransform = copy.mLocalTransform;
     mMaxOffset = copy.mMaxOffset;
     mKnownState = copy.mKnownState;
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT                     // sim_PoseDeltaRest
     mWrittenBones = copy.mWrittenBones; // every bone below is copied, transform and flags
 #endif
 
@@ -628,7 +624,7 @@ namespace moho
 #endif
     if (destinationBoneCount <= static_cast<std::int32_t>(skeleton->mBones.size())) {
       mKnownState |= kBonesAtRest;
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
       mWrittenBones = 0u;
 #endif
     } else {
@@ -765,7 +761,7 @@ namespace moho
     return true;
   }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
   bool CAniPose::ResetWrittenBones(
     const bool sameWorld
   )
@@ -1118,7 +1114,9 @@ namespace moho
     if (gSimExactArchive.load(std::memory_order_relaxed)) {
       std::uint64_t saved = 0;
       archive->ReadUInt64(&saved);
+#if !SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
       SIM_NoteKeyframeBlock(saved, bonesBegin);
+#endif
     }
   }
 
@@ -1139,7 +1137,11 @@ namespace moho
     // Added in our engine implementation (replay keyframes): see
     // SIM_NoteKeyframeBlock.
     if (gSimExactArchive.load(std::memory_order_relaxed)) {
+#if SCFA_ARCH_64BIT             // order/threads-and-memory#memory-that-comes-back
+      archive->WriteUInt64(0u); // it returns no number to the list (SimBlockLane)
+#else
       archive->WriteUInt64(reinterpret_cast<std::uintptr_t>(mBones.begin()));
+#endif
     }
   }
 } // namespace moho

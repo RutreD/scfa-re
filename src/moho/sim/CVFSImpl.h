@@ -134,7 +134,9 @@ namespace moho
      */
     void SetFileReplacements(SFileWaitHandle* archive, std::vector<SFileReplacement> replacements);
 
-    /** Added in our engine implementation: the replacement for one lowercase mounted path, or nullptr. */
+    /**
+     * Added in our engine implementation: the replacement for one lowercase mounted path, or nullptr.
+     */
     [[nodiscard]] const SFileReplacement* FindReplacement(const fa::string& loweredMountedPath) const;
 
     fa::vector<SVFSMountPoint> mMountpoints;

@@ -46,7 +46,9 @@ namespace scfa::editor
       return name;
     }
 
-    /** The picture, over a dark ground for one with alpha (a particle's shape shows as it would at night). */
+    /**
+     * The picture, over a dark ground for one with alpha (a particle's shape shows as it would at night).
+     */
     void Picture(
       EdTextureLibrary& library,
       const std::string& path,
@@ -208,7 +210,6 @@ namespace scfa::editor
                   : hovered ? InkU32()
                             : LineU32(),
                 3.0f,
-                0,
                 current ? 2.5f : 1.0f
               );
               // The name, cut to the tile.

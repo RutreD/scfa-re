@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -16,6 +17,7 @@
 #include "remote/CommandRecords.h"
 #include "remote/SyncRouting.h"
 #include "remote/ViewAudit.h"
+#include "remote/ViewCheck.h"
 #include "remote/ViewFrames.h"
 #include "remote/wire/ArmyLane.h"
 #include "remote/wire/BitStream.h"
@@ -39,7 +41,9 @@ namespace moho
 
 namespace scfa::remote
 {
-  /** The codec a server's frames use: positions over the map, no dead reckoning. */
+  /**
+   * The codec a server's frames use: positions over the map, no dead reckoning.
+   */
   [[nodiscard]] wire::SFrameCodec MakeViewCodec(float mapSizeX, float mapSizeZ);
 
   class CViewLanes : public CViewFrames
@@ -47,6 +51,16 @@ namespace scfa::remote
   public:
     CViewLanes(const wire::SContentTables& tables, float mapSizeX, float mapSizeZ);
     ~CViewLanes() override;
+
+    /**
+     * Before the first beat: how often a client's frames are checked (`ChecksBeat`), `kCheckEveryBeats` otherwise.
+     */
+    void CheckEvery(
+      const std::uint32_t beats
+    ) noexcept
+    {
+      mCheckEvery = beats != 0u ? beats : 1u;
+    }
 
     /**
      * Plan WP5.14, before the first beat: each army's view gets its command-records lane (remote/wire/CommandLane.h,
@@ -62,25 +76,33 @@ namespace scfa::remote
     {
       return mCommandBook != nullptr;
     }
-    /** The book of the sim's commands (null without `EnableCommandRecords`); read it between beats. */
+    /**
+     * The book of the sim's commands (null without `EnableCommandRecords`); read it between beats.
+     */
     [[nodiscard]] const CCommandBook* CommandBook() const noexcept
     {
       return mCommandBook.get();
     }
-    /** A view's route of the command records (null before its first lane); read it between beats. */
+    /**
+     * A view's route of the command records (null before its first lane); read it between beats.
+     */
     [[nodiscard]] const CCommandViewRoute* CommandRoute(
       const std::size_t army
     ) const noexcept
     {
       return army < mClients.size() ? mClients[army].commandRoute.get() : nullptr;
     }
-    /** Views' jobs that gave up waiting for a beat's command records (should stay 0; the next lane is whole). */
+    /**
+     * Views' jobs that gave up waiting for a beat's command records (should stay 0; the next lane is whole).
+     */
     [[nodiscard]] std::uint64_t CommandWaitsTimedOut() const noexcept
     {
       return mCommandTimeouts.load(std::memory_order_relaxed);
     }
 
-    /** The Lua lane too, each player's `Sync` as `remote/SyncRouting.h` routes it. */
+    /**
+     * The Lua lane too, each player's `Sync` as `remote/SyncRouting.h` routes it.
+     */
     void EnableLuaRouting(
       std::string dumpPrefix
     )
@@ -88,7 +110,9 @@ namespace scfa::remote
       mLuaRouting = true;
       mLuaRoutingDump = std::move(dumpPrefix);
     }
-    /** Whether each player's `Sync` is routed (`EnableLuaRouting`), so a request to the router reaches the players. */
+    /**
+     * Whether each player's `Sync` is routed (`EnableLuaRouting`), so a request to the router reaches the players.
+     */
     [[nodiscard]] bool LuaRouting() const noexcept
     {
       return mLuaRouting;
@@ -102,7 +126,9 @@ namespace scfa::remote
       mLuaSeparately = true;
     }
 
-    /** Plan WP6.9: the views' audit (remote/ViewAudit.h), made with the views when `srv_ViewAudit` is on; else null. */
+    /**
+     * Plan WP6.9: the views' audit (remote/ViewAudit.h), made with the views when `srv_ViewAudit` is on; else null.
+     */
     [[nodiscard]] const CViewAudit* ViewAudit() const noexcept
     {
       return mAudit.get();
@@ -114,7 +140,9 @@ namespace scfa::remote
     [[nodiscard]] std::string FinishViewAudit();
 
   protected:
-    /** One view's beat. `ok`: every lane encoded. */
+    /**
+     * One view's beat. `ok`: every lane encoded.
+     */
     struct SLanes
     {
       const wire::BitWriter& frame;
@@ -124,21 +152,20 @@ namespace scfa::remote
       bool ok;
       const wire::BitWriter* team = nullptr;  // the player's team's frame, with teams and not cut from it
       const wire::BitWriter* poses = nullptr; // with `EnablePoses`: the units' bones (wire/PoseLane.h)
-      // Plan WP5.14, with `EnableCommandRecords`: the command-records lane's bytes (wire/CommandLane.h), and what it
-      // says (for checks).
+      /**
+       * Plan WP5.14, with `EnableCommandRecords`: the command-records lane's bytes (wire/CommandLane.h), and what it
+       * says (for checks).
+       */
       const std::vector<std::uint8_t>* commands = nullptr;
       const wire::SCommandLane* commandLane = nullptr;
       std::size_t teamEntities = 0;
       bool fresh = false; // `RequestFresh`: every lane but Lua's is whole, for a client that holds nothing
-      // Plan WPR.30, every `kCheckEveryBeats`: what the client should hold after this beat, by
+      // Plan WPR.30, every `CheckEvery` beats: what the client should hold after this beat, by
       // `CViewFrames::HeldFrameHash`.
       bool check = false;
       std::uint64_t frameHash = 0;
       std::uint64_t teamHash = 0; // with `team`
     };
-
-    /** How often a client's frames are checked: the most a damaged one goes unnoticed (WPR.31: under a second). */
-    static constexpr std::uint32_t kCheckEveryBeats = 8;
 
     /**
      * Plan WP14.1, on the sim thread between beats: `army`'s client holds nothing any more (it reconnected), so its
@@ -157,15 +184,25 @@ namespace scfa::remote
     }
 
     void OnViewFrames(moho::Sim& sim) override;
-    /** The last beat's views are done: with the audit, the ids its Lua lanes named are checked against them. */
+    /**
+     * The last beat's views are done: with the audit, the ids its Lua lanes named are checked against them.
+     */
     void OnBeatStarting() override;
-    /** Plan WP5.14: the beat's command records into the book; without a pipeline, the views' lanes go out now. */
+    /**
+     * Plan WP5.14: the beat's command records into the book; without a pipeline, the views' lanes go out now.
+     */
     void OnCommandsPublished(moho::Sim& sim, const moho::SSyncData& packet) override;
-    /** Plan WP5.14: the sim won't publish another beat (it stopped): views' jobs stop waiting for command records. */
+    /**
+     * Plan WP5.14: the sim won't publish another beat (it stopped): views' jobs stop waiting for command records.
+     */
     void StopCommandWaits();
-    /** Plan WP5.14: a blueprint as the command-records lane names it: 0 none, else its content-table ordinal + 1. */
+    /**
+     * Plan WP5.14: a blueprint as the command-records lane names it: 0 none, else its content-table ordinal + 1.
+     */
     [[nodiscard]] std::uint32_t CommandBlueprint(const moho::REntityBlueprint* blueprint) const;
-    /** The grids, encoded in the frames' batch of jobs. */
+    /**
+     * The grids, encoded in the frames' batch of jobs.
+     */
     std::size_t PrepareSideJobs(moho::Sim& sim) override;
     void RunSideJob(std::size_t index) override;
     void OnViewReady(
@@ -174,7 +211,8 @@ namespace scfa::remote
     {
       Send(army);
     }
-    /** Plan WP13.6: a player now watching everything gets their frames whole (with the observer view as their team's).
+    /**
+     * Plan WP13.6: a player now watching everything gets their frames whole (with the observer view as their team's).
      */
     void OnWatchingEverything(
       std::size_t army
@@ -183,7 +221,9 @@ namespace scfa::remote
       RequestFresh(army);
     }
 
-    /** A view's lanes are encoded. Without a pipeline on a sim worker or the sim thread, with one on its threads. */
+    /**
+     * A view's lanes are encoded. Without a pipeline on a sim worker or the sim thread, with one on its threads.
+     */
     virtual void OnLanesEncoded(
       std::size_t army,
       const SLanes& lanes
@@ -192,14 +232,31 @@ namespace scfa::remote
       (void)army;
       (void)lanes;
     }
-    /** The router exists, before it's installed. */
+    /**
+     * Before `OnLanesEncoded`, with `EnableSessionTables`: `army`'s client needs this session-table record
+     * (wire/SessionTables.h) for the beat's lanes. Only when there is one; also for an army with no view, whose client
+     * gets one later: the deposits and terrain edits of the beats until then.
+     */
+    virtual void OnTablesRecord(
+      std::size_t army,
+      const wire::BitWriter& record
+    )
+    {
+      (void)army;
+      (void)record;
+    }
+    /**
+     * The router exists, before it's installed.
+     */
     virtual void OnLuaRouterMade(
       CSyncRouter& router
     )
     {
       (void)router;
     }
-    /** The router, ahead of this beat's Lua lanes. */
+    /**
+     * The router, ahead of this beat's Lua lanes.
+     */
     virtual void OnLuaRouterBeat(
       moho::Sim& sim,
       CSyncRouter& router
@@ -224,9 +281,13 @@ namespace scfa::remote
     {
       return mPoseBudgetBytes;
     }
-    /** Plan WP8.2: `army`'s client's cameras as it last reported them (WP11.1), from any thread. */
+    /**
+     * Plan WP8.2: `army`'s client's cameras as it last reported them (WP11.1), from any thread.
+     */
     void SetCameras(std::size_t army, std::vector<SCameraReport> cameras);
-    /** Plan WP8.2: units a view owes a pose to, summed over the views, as of their last lanes. */
+    /**
+     * Plan WP8.2: units a view owes a pose to, summed over the views, as of their last lanes.
+     */
     [[nodiscard]] std::size_t OwedPoses() const;
     /**
      * Plan WP8.2's check: each view's pose lane is decoded into a copy of what its client holds (a whole unit replaces
@@ -236,18 +297,24 @@ namespace scfa::remote
     {
       mPoseCheck = true;
     }
-    /** "N unit-beats compared, M differ, K changes to a unit the client held no pose of", with `EnablePoseCheck`. */
+    /**
+     * "N unit-beats compared, M differ, K changes to a unit the client held no pose of", with `EnablePoseCheck`.
+     */
     [[nodiscard]] std::string PoseCheckReport() const;
 
   protected:
-    /** The bytes of a view's lanes on the last beat. */
+    /**
+     * The bytes of a view's lanes on the last beat.
+     */
     [[nodiscard]] std::uint32_t ClientBytes(
       const std::size_t army
     ) const
     {
       return mClients[army].bytes;
     }
-    /** Lanes of a view that didn't encode since the last call. */
+    /**
+     * Lanes of a view that didn't encode since the last call.
+     */
     [[nodiscard]] std::uint64_t TakeClientFailures(
       const std::size_t army
     )
@@ -258,7 +325,9 @@ namespace scfa::remote
     void UninstallRouting();
 
   private:
-    /** What one view's client received last (its frame is held by CViewFrames). */
+    /**
+     * What one view's client received last (its frame is held by CViewFrames).
+     */
     struct SClient
     {
       std::vector<wire::SArmyRecord> armies;
@@ -267,6 +336,7 @@ namespace scfa::remote
       std::vector<std::uint16_t> gridsNext;
       wire::BitWriter lua;                  // this beat's Lua lane, which is ready before the others
       wire::BitWriter teamFrame;            // a team's view: this beat's frame, for its players' messages
+      wire::CClientTables::SHeld tablesHeld;          // what it was sent of its `ClientTables`
       std::vector<CPoseTracker::SHeldPose> poseUnits; // what it held last beat (`HeldPoses`), for the pose lane
       std::vector<CPoseTracker::SHeldPose> poseUnitsNext;
       std::vector<CPoseTracker::SOwedPose> owedPoses; // plan WP8.2: units whose pose changes it didn't get yet
@@ -274,7 +344,7 @@ namespace scfa::remote
       std::uint32_t poseBeat = 0;                     // its pose lanes so far, the owed units' clock
       std::unordered_map<std::uint32_t, std::vector<wire::SPoseBone>> poseCopy; // `EnablePoseCheck`: what it holds
       std::unordered_map<std::uint32_t, std::vector<std::uint8_t>> coveredCopy; // plan WP8.5: the bones it plays
-      std::uint64_t teamHash = 0;                                               // and on a check's beat its hash
+      std::optional<std::uint64_t> teamHash;                                    // and its hash, if it made one
       bool fresh = false;                                                       // `RequestFresh`
       std::uint32_t bytes = 0;                                                  // this beat
       std::uint64_t failures = 0;                                               // since `TakeClientFailures`
@@ -285,7 +355,9 @@ namespace scfa::remote
       bool commandsWhole = false; // a beat's records were missed: the next lane is whole
     };
 
-    /** One grid: every client that holds last beat's gets the same delta, encoded once. */
+    /**
+     * One grid: every client that holds last beat's gets the same delta, encoded once.
+     */
     struct SBeatGrid
     {
       wire::SGridSlot slot;               // who and which; no cells
@@ -300,20 +372,35 @@ namespace scfa::remote
     };
 
     void Send(std::size_t army);
-    /** Every army's view's `Send`, on the sim's workers with `Parallel`. */
+    /**
+     * The session-table entries `army`'s client lacks, and the beat's edits, to `OnTablesRecord`.
+     */
+    void SendTables(std::size_t army);
+    /**
+     * Every army's view's `Send`, on the sim's workers with `Parallel`.
+     */
     void SendAll();
-    /** Plan WP5.14: `army`'s command-records lane into its client's, once the beat's records are in the book. */
+    /**
+     * Plan WP5.14: `army`'s command-records lane into its client's, once the beat's records are in the book.
+     */
     void WriteCommandLane(std::size_t army, SClient& client, bool fresh);
-    /** Plan WP6.9: every view's routed `Sync`, on the sim thread as the router finishes a beat. */
+    /**
+     * Plan WP6.9: every view's routed `Sync`, on the sim thread as the router finishes a beat.
+     */
     void AuditLua(moho::Sim& sim);
-    /** Plan WP6.9: the ids `AuditLua` kept against what each view's client holds; with the views' work done. */
+    /**
+     * Plan WP6.9: the ids `AuditLua` kept against what each view's client holds; with the views' work done.
+     */
     void AuditHeldIds();
 
     const wire::SContentTables& mTables;
     std::vector<SClient> mClients;
     std::vector<std::size_t> mFreshBeforeViews; // `RequestFresh` before `mClients` exist
-    // Plan WP5.14 (`EnableCommandRecords`). The book is written on the sim thread in `OnCommandsPublished`, read by the
-    // views' work after `mCommandBeat` names their beat (under `mCommandLock`).
+    std::uint32_t mCheckEvery = kCheckEveryBeats;
+    /**
+     * Plan WP5.14 (`EnableCommandRecords`). The book is written on the sim thread in `OnCommandsPublished`, read by the
+     * views' work after `mCommandBeat` names their beat (under `mCommandLock`).
+     */
     std::unique_ptr<CCommandBook> mCommandBook;
     std::mutex mCommandLock;
     std::condition_variable mCommandReady;
@@ -328,11 +415,14 @@ namespace scfa::remote
     std::atomic<std::uint64_t> mPoseCheckUnits{0};
     std::atomic<std::uint64_t> mPoseCheckDiffers{0};
     std::atomic<std::uint64_t> mPoseCheckOrphanChanges{0};
-    /** `EnablePoseCheck`: `lane` (this beat's, encoded) applied to `client`'s copy, then compared. */
+    /**
+     * `EnablePoseCheck`: `lane` (this beat's, encoded) applied to `client`'s copy, then compared.
+     */
     void CheckPoses(std::size_t view, SClient& client, const wire::BitWriter& lane);
     mutable std::mutex mCamerasLock;                  // `mCameras` is written by the network thread
     std::vector<std::vector<SCameraReport>> mCameras; // per army
     std::vector<SBeatGrid> mBeatGrids; // every army's grids, in army order; they keep their cells from beat to beat
+    wire::BitWriter mBeatEdits; // the beat's deposits and terrain edits, the same for every client (`WriteEdits`)
     bool mLuaRouting = false;
     bool mLuaSeparately = false;
     std::string mLuaRoutingDump;

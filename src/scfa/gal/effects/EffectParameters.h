@@ -28,7 +28,9 @@ namespace scfa::gal
 
 namespace scfa::gal::effects
 {
-  /** What one texture parameter is bound to. */
+  /**
+   * What one texture parameter is bound to.
+   */
   struct TextureBinding
   {
     std::shared_ptr<Texture> texture;
@@ -47,21 +49,29 @@ namespace scfa::gal::effects
   public:
     ParameterStore() = default;
 
-    /** Lays out the image and writes every parameter's default value. */
+    /**
+     * Lays out the image and writes every parameter's default value.
+     */
     void Initialize(const EffectDescription& description, const ConstantLayout& layout);
 
-    /** The $Globals image (a multiple of 16 bytes; empty when the effect has no numeric parameters). */
+    /**
+     * The $Globals image (a multiple of 16 bytes; empty when the effect has no numeric parameters).
+     */
     [[nodiscard]] std::span<const std::uint8_t> Constants() const noexcept
     {
       return mImage;
     }
 
-    /** Bumped by every write, so a backend can tell an unchanged image. */
+    /**
+     * Bumped by every write, so a backend can tell an unchanged image.
+     */
     [[nodiscard]] std::uint64_t Version() const noexcept
     {
       return mVersion;
     }
-    /** Bumped by every texture binding change only. */
+    /**
+     * Bumped by every texture binding change only.
+     */
     [[nodiscard]] std::uint64_t TextureVersion() const noexcept
     {
       return mTextureVersion;
@@ -70,21 +80,31 @@ namespace scfa::gal::effects
     // Setters, by index into EffectDescription::parameters. A parameter the
     // shaders never read (no constant slot) accepts and drops the value.
 
-    /** SetFloatArray, and SetValue on float data: `count` packed floats. */
+    /**
+     * SetFloatArray, and SetValue on float data: `count` packed floats.
+     */
     void SetFloats(std::uint32_t parameter, const float* values, std::uint32_t count);
-    /** SetValue: `bytes` of packed 4-byte components (D3D9's layout), any scalar type. */
+    /**
+     * SetValue: `bytes` of packed 4-byte components (D3D9's layout), any scalar type.
+     */
     void SetPacked(std::uint32_t parameter, const void* data, std::uint32_t bytes);
     void SetVector(std::uint32_t parameter, const float* vector4);
     void SetVectorArray(std::uint32_t parameter, const float* vectors4, std::uint32_t count);
-    /** A row-major 4x4 matrix (D3DXMATRIX), as Effects 11's SetMatrix. */
+    /**
+     * A row-major 4x4 matrix (D3DXMATRIX), as Effects 11's SetMatrix.
+     */
     void SetMatrix(std::uint32_t parameter, const float* matrix16);
     void SetMatrixArray(std::uint32_t parameter, const float* matrices16, std::uint32_t count);
-    /** SetFloat / SetInt / SetBool: converted to the parameter's type; a vector gets it in every component. */
+    /**
+     * SetFloat / SetInt / SetBool: converted to the parameter's type; a vector gets it in every component.
+     */
     void SetScalar(std::uint32_t parameter, double value);
 
     void SetTexture(std::uint32_t parameter, const std::shared_ptr<Texture>& texture);
     void SetRenderTarget(std::uint32_t parameter, const std::shared_ptr<RenderTarget>& renderTarget);
-    /** Added in our engine implementation: the depth of `depthStencil`, sampled (null unbinds). */
+    /**
+     * Added in our engine implementation: the depth of `depthStencil`, sampled (null unbinds).
+     */
     void SetDepthStencil(std::uint32_t parameter, const std::shared_ptr<DepthStencilTarget>& depthStencil);
     [[nodiscard]] const TextureBinding& Binding(std::uint32_t parameter) const;
 

@@ -19,7 +19,9 @@ using namespace moho;
 
 namespace
 {
-  /// Keeps what is written to it.
+  /**
+   * Keeps what is written to it.
+   */
   class RecordingConnection final : public INetConnection
   {
   public:
@@ -57,8 +59,7 @@ namespace
 } // namespace
 
 // SPeer::SendInfoTo: the name, then the address in 4 bytes, the port in 2 and
-// the uid in 4, as CMatchLobby::OnNewPeer reads them. The address is the
-// loopback's, whose name the log line SendInfoTo writes is found at once.
+// the uid in 4, as CMatchLobby::OnNewPeer reads them.
 TEST(
   LobbyWire,
   NewPeerIsTheNameAndTenBytes
@@ -79,4 +80,17 @@ TEST(
   EXPECT_EQ(byte(0), static_cast<std::size_t>(EMatchLobbyMsg::LOBMSG_NewPeer));
   EXPECT_EQ(byte(1) | (byte(2) << 8), 3 + payload.size()); // the message's size, low byte first
   EXPECT_EQ(connection.written.substr(3), payload);
+}
+
+/**
+ * The lobby's log lines name a peer by its address and never ask DNS, which would hold the game thread for seconds.
+ * The loopback has a name on every PC, so a name that was asked for shows here.
+ */
+TEST(
+  LobbyLog,
+  APeerIsNamedByItsAddress
+)
+{
+  const SPeer peer(fa::string("Third"), 7, 0x7F000001u, 6112, nullptr, ENetworkPlayerState::kPending);
+  EXPECT_STREQ(peer.ToString().c_str(), "\"Third\" [127.0.0.1:6112, uid=7]");
 }

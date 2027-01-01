@@ -38,8 +38,10 @@ namespace moho
 {
   namespace
   {
-    // Round a skirt-rect (Rect2f) outward by 1 into an ogrid cell rect:
-    // floor(low-1) / ceil(high+1).
+    /**
+     * Round a skirt-rect (Rect2f) outward by 1 into an ogrid cell rect:
+     * floor(low-1) / ceil(high+1).
+     */
     [[nodiscard]] scfa::Rect2i SkirtRectToCellRect(
       const scfa::Rect2f& skirt
     ) noexcept
@@ -52,7 +54,9 @@ namespace moho
       return out;
     }
 
-    // Footprint cell rect centered on `posXZ`.
+    /**
+     * Footprint cell rect centered on `posXZ`.
+     */
     [[nodiscard]] scfa::Rect2i FootprintCellRect(
       const RUnitBlueprint& blueprint,
       const SCoordsVec2& posXZ
@@ -317,7 +321,9 @@ namespace moho
 
         mUnit->ReserveOgridRect(BuildOgridRectFromWorldPos(mUnit, pickupPos));
         mIsOccupying = true;
-        NewMoveTask(SNavGoal(mUnit->GetFootprint().ToCellPos(pickupPos)), this, 0, nullptr, 0);
+        if (!NewMoveTask(SNavGoal(mUnit->GetFootprint().ToCellPos(pickupPos)), this, 0, nullptr, 0)) {
+          return 1;
+        }
       }
 
       mTaskState = NextTaskState(mTaskState);
@@ -342,7 +348,9 @@ namespace moho
         return -1;
       }
 
-      NewMoveTask(SNavGoal(attachCell), this, 0, nullptr, 0);
+      if (!NewMoveTask(SNavGoal(attachCell), this, 0, nullptr, 0)) {
+        return 0;
+      }
       mTaskState = NextTaskState(mTaskState);
       return 0;
     }
@@ -352,7 +360,12 @@ namespace moho
         return 10;
       }
 
+      const bool* const destroyed = mDestroyFlag;
       transport->TransportAttachUnit(mUnit);
+      // Added in our engine implementation: a script of the attaching ended the order and deleted this task.
+      if (IsTaskDestroyed(destroyed)) {
+        return 1;
+      }
       teleportDestination = transport->TransportGetTeleportDest();
 
       scfa::Rect2f moveSkirt = ZeroRect2f();
@@ -559,7 +572,12 @@ namespace moho
       SCR_ToLua<moho::math::Vector3<float>>(mUnit->SimulationRef->mLuaState, teleportScriptPos);
     const LuaPlus::LuaObject beaconObject = beaconUnit->GetLuaObject();
 
+    const bool* const destroyed = mDestroyFlag;
     mUnit->RunScriptOnTeleportUnit(beaconObject, positionObject, orientationObject);
+    // Added in our engine implementation: the script ended the order and deleted this task.
+    if (IsTaskDestroyed(destroyed)) {
+      return 1;
+    }
     mTaskState = NextTaskState(mTaskState);
     return 1;
   }

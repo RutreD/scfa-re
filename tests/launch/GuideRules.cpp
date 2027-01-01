@@ -17,7 +17,9 @@ namespace
   constexpr const char* kNames = "docs/rules/a-rule-file-is-named-by-its-rule.md says how";
   constexpr const char* kForm = "docs/rules/a-rule-is-short-structured-and-linked.md says how";
 
-  // The largest file, a table of links, has 2.2 KB. One that needs more says something twice, or holds two rules.
+  /**
+   * The largest file, a table of links, has 2.2 KB. One that needs more says something twice, or holds two rules.
+   */
   constexpr std::size_t kBytes = 2400;
 
   const std::vector<std::string> kParts{"Why", "How", "Example", "Guard", "Exception"};
@@ -31,12 +33,20 @@ namespace
       Read(all, ".github/scripts", std::regex(R"(.*\.(js|py))"));
       Read(all, "tests/launch", std::regex(R"(.*\.(cpp|h))"));
       Read(all, "tests", std::regex(R"(.*/CMakeLists\.txt)"));
+      Read(all, "tools/docs", std::regex(R"(.*\.py)"));
+      Read(all, "tools/architecture-guard", std::regex(R"(.*\.cmake)"));
+      for (const char* const part : {"README.md", "tests", "tools"}) {
+        Read(all, part, std::regex(R"(.*\.md)"));
+      }
+      Read(all, "CMakePresets.json");
       return all;
     }();
     return texts;
   }
 
-  /** The files of docs/rules in `texts`, by the name without folder and ending. */
+  /**
+   * The files of docs/rules in `texts`, by the name without folder and ending.
+   */
   std::map<std::string, std::string> RuleFiles(
     const Texts& texts
   )
@@ -51,7 +61,9 @@ namespace
     return rules;
   }
 
-  /** `text` in lower case, each run of anything but letters and digits as one hyphen. */
+  /**
+   * `text` in lower case, each run of anything but letters and digits as one hyphen.
+   */
   std::string Hyphened(
     const std::string& text
   )
@@ -67,7 +79,9 @@ namespace
     return out.substr(0, out.find_last_not_of('-') + 1);
   }
 
-  /** The anchor that GitHub gives a heading: lower case, spaces as hyphens, without other marks. */
+  /**
+   * The anchor that GitHub gives a heading: lower case, spaces as hyphens, without other marks.
+   */
   std::string Anchor(
     const std::string& heading
   )
@@ -89,7 +103,9 @@ namespace
     int line;
   };
 
-  /** `text` with each block of code as empty lines, so that the numbers of the others stay. */
+  /**
+   * `text` with each block of code as empty lines, so that the numbers of the others stay.
+   */
   std::string WithoutCode(
     const std::string& text
   )
@@ -143,7 +159,9 @@ namespace
     return all;
   }
 
-  /** The file, from the root of the checkout, that `target` in `from` leads to. */
+  /**
+   * The file, from the root of the checkout, that `target` in `from` leads to.
+   */
   std::string Leads(
     const std::string& from,
     const std::string& target
@@ -166,7 +184,9 @@ namespace
 
   // ---- The name ----
 
-  /** Whether one of the words is a verb that a rule states something with. */
+  /**
+   * Whether one of the words is a verb that a rule states something with.
+   */
   bool HasVerb(
     const std::string& name
   )
@@ -176,7 +196,7 @@ namespace
                                              "stands",  "stand",  "stops",   "take",   "takes",  "needs",
                                              "need",    "passes", "serves",  "says",   "counts", "comes",
                                              "stays",   "goes",   "runs",    "names",  "ends",   "waits",
-                                             "changes", "does",   "deletes", "prints", "fails"};
+                                             "changes", "does",   "deletes", "prints", "fails",  "brings"};
     std::istringstream words(name);
     for (std::string word; std::getline(words, word, '-');) {
       if (verbs.contains(word)) {
@@ -264,7 +284,9 @@ namespace
 
   // ---- The guard ----
 
-  /** `text` without the lines that are comments: what a guard only says there, nobody reads who breaks the rule. */
+  /**
+   * `text` without the lines that are comments: what a guard only says there, nobody reads who breaks the rule.
+   */
   std::string WithoutComments(
     const std::string& text
   )
@@ -541,6 +563,180 @@ namespace
     ExpectFound(RulesWithoutAGuard, silent, file, "names it");
   }
 
+  // ---- Copies ----
+
+  /**
+   * The values that change with the project, each with its source.
+   */
+  std::map<std::string, std::string> ValuesOfSources(
+    const Texts& texts
+  )
+  {
+    static const std::regex preset(R"re("name" *: *"([\w-]+)")re");
+    static const std::regex a_switch(R"(scfa_switch\(\w+ (SCFA_\w+))");
+    static const std::regex program(R"(add_executable\((scfa_\w+_tests)\b)");
+    static const std::regex version(R"([^\w.](\d+\.\d+(\.\d+)+))");
+    std::map<std::string, std::string> values;
+    const auto take = [&](const std::string& text, const std::regex& form, const std::string& source) {
+      for (std::sregex_iterator at(text.begin(), text.end(), form), end; at != end; ++at) {
+        values.try_emplace((*at)[1], source);
+      }
+    };
+    take(texts.at("CMakePresets.json"), preset, "the presets, CMakePresets.json");
+    take(texts.at("cmake/settings/modes.cmake"), a_switch, "the switches of a build, cmake/settings/modes.cmake");
+    take(texts.at("cmake/settings/tools.cmake"), version, "the versions, cmake/settings/tools.cmake");
+    for (const auto& [file, text] : texts) {
+      if (file.ends_with(".cmake") || file.ends_with("CMakeLists.txt")) {
+        take(text, program, "the test programs, add_executable in CMake's files");
+      }
+    }
+    return values;
+  }
+
+  /**
+   * What a line says itself: without links and their texts, and without code that has a blank, which one types.
+   */
+  std::string OwnWords(
+    const std::string& line
+  )
+  {
+    static const std::regex link(R"(\[[^\]]*\]\([^)]*\))");
+    std::string rest;
+    for (std::size_t at = 0; at < line.size();) { // backticks belong together in pairs, from the left
+      const std::size_t from = line.find('`', at);
+      const std::size_t to = from == std::string::npos ? from : line.find('`', from + 1);
+      if (to == std::string::npos) {
+        rest += line.substr(at);
+        break;
+      }
+      rest += line.substr(at, from - at);
+      const std::string code = line.substr(from, to - from + 1);
+      rest += code.contains(' ') ? " " : code;
+      at = to + 1;
+    }
+    return std::regex_replace(rest, link, " ");
+  }
+
+  /**
+   * Paragraphs, lists and tables with three values of one source.
+   */
+  Breaches CopiesOfSources(
+    const Texts& texts
+  )
+  {
+    constexpr std::size_t kMany = 3; // one or two are named because the text speaks of just these
+    static const std::regex of_a_day("docs/(changelog|measurements)/.*");
+    static const std::regex word(R"([\w.-]*\w)");
+    const std::map<std::string, std::string> values = ValuesOfSources(texts);
+    Breaches breaches;
+    for (const auto& [file, text] : texts) {
+      if (!file.ends_with(".md") || std::regex_match(file, of_a_day)) {
+        continue;
+      }
+      std::map<std::string, std::set<std::string>> found; // in the block so far, by its source
+      int begin = 0;
+      const auto close = [&] {
+        for (const auto& [source, names] : found) {
+          if (names.size() < kMany) {
+            continue;
+          }
+          std::string list;
+          for (const std::string& name : names) {
+            list += (list.empty() ? "" : ", ") + name;
+          }
+          breaches.push_back(
+            {file,
+             begin,
+             "a copy of " + source + ": " + list,
+             "it is wrong after the next change there, and readers believe it",
+             "Link the source and leave the list out. docs/rules/a-document-links-what-changes.md says how"}
+          );
+        }
+        found.clear();
+        begin = 0;
+      };
+      bool pasted = false; // a block of commands
+      for (const auto& [number, line] : Lines(text)) {
+        const std::size_t first = line.find_first_not_of(" \t");
+        const bool fence = first != std::string::npos && line.compare(first, 3, "```") == 0;
+        pasted = pasted != fence;
+        if (pasted || fence || first == std::string::npos) {
+          close();
+          continue;
+        }
+        begin = begin == 0 ? number : begin;
+        const std::string own = OwnWords(line);
+        for (std::sregex_iterator at(own.begin(), own.end(), word), end; at != end; ++at) {
+          if (const auto value = values.find(at->str()); value != values.end()) {
+            found[value->second].insert(value->first);
+          }
+        }
+      }
+      close();
+    }
+    return breaches;
+  }
+
+  TEST(
+    GuideRules,
+    NoDocumentRepeatsASource
+  )
+  {
+    ExpectKept([](const Texts&) {
+      return CopiesOfSources(Guides());
+    });
+  }
+
+  TEST(
+    GuideRules,
+    NoDocumentRepeatsASource_FindsEachKindAndNoLink
+  )
+  {
+    const std::string file = "docs/development/BUILDING.md";
+    std::map<std::string, std::vector<std::string>> kinds;
+    for (const auto& [value, source] : ValuesOfSources(Guides())) {
+      kinds[source].push_back(value);
+    }
+    ASSERT_EQ(kinds.size(), 4U) << "a source is written in another form now";
+    const auto& presets = kinds["the presets, CMakePresets.json"];
+    ASSERT_GE(presets.size(), 3U);
+    const std::string list = "\n\nBuild " + presets[0] + ", " + presets[1] + " or " + presets[2] + ".\n";
+    ExpectFound(CopiesOfSources, Planted(Guides(), file, "", list), file, "a copy of the presets");
+    const auto found = [&](const std::string& text) {
+      Texts one{{file, "# A guide\n\n" + text + "\n"}};
+      for (const auto& [name, source] : Guides()) {
+        if (!name.ends_with(".md")) {
+          one.emplace(name, source);
+        }
+      }
+      return CopiesOfSources(one);
+    };
+    for (const auto& [source, names] : kinds) {
+      ASSERT_GE(names.size(), 3U) << source;
+      const std::string& a = names[0];
+      const std::string& b = names[1];
+      const std::string& c = names[2];
+      for (const std::string& copy :
+           {"It has `" + a + "`, `" + b + "` and " + c + ".",
+            "| " + a + " | x |\n| `" + b + "` | x |\n| " + c + " | x |",
+            "- " + a + "\n- " + b + "\n- `" + c + "`"}) {
+        const Breaches breaches = found(copy);
+        ASSERT_EQ(breaches.size(), 1U) << copy;
+        EXPECT_EQ(breaches[0].line, 3);
+        EXPECT_TRUE(breaches[0].what.contains(source)) << breaches[0].what;
+      }
+      const std::string link = "](https://example.org)";
+      for (const std::string& fine :
+           {"It has `" + a + "` and " + b + ", and again " + a + ".",
+            a + " and " + b + ".\n\nThen " + c + ".",
+            "[`" + a + "`" + link + ", [" + b + link + ", [`" + c + "`" + link,
+            "`cmake --preset " + a + "`, `cmake --preset " + b + "`, `cmake --preset " + c + "`",
+            "```\n" + a + "\n" + b + "\n" + c + "\n```"}) {
+        EXPECT_TRUE(found(fine).empty()) << fine;
+      }
+    }
+  }
+
   // ---- The form ----
 
   Breaches RulesOutOfForm(
@@ -685,9 +881,225 @@ namespace
     finds("Correct the code.", "Correct the code for clang 18.", "a version: clang 18");
   }
 
+  // ---- The links of every document ----
+
+  /**
+   * All that git tracks, each with an empty text, and the texts of the documents that are ours. Empty without git.
+   */
+  const Texts& Documents()
+  {
+    static const Texts texts = [] {
+      Texts all;
+      std::istringstream lines(
+        Output("git -c safe.directory=* -c core.quotePath=off -C \"" + kSource.generic_string() + "\" ls-files")
+      );
+      for (std::string line; std::getline(lines, line);) {
+        all[line] = "";
+      }
+      if (!all.contains(kContributing)) { // git said something else
+        return Texts{};
+      }
+      Texts documents;
+      for (const auto& [file, none] : all) {
+        if (file.ends_with(".md") && !file.starts_with("dependencies/")) {
+          Read(documents, file);
+        }
+      }
+      for (const auto& [file, text] : documents) {
+        all[file] = text;
+      }
+      return all;
+    }();
+    return texts;
+  }
+
+  /**
+   * Where the links and pictures of a document lead: `](target)`, `[name]: target` and the attributes of HTML.
+   */
+  std::vector<Link> Targets(
+    const std::string& text
+  )
+  {
+    static const std::regex code("`+[^`]*`+");
+    static const std::regex target(
+      R"re(\]\(\s*<?([^)>\s]+)|^ {0,3}\[[^\]^]+\]:\s*<?([^>\s]+)|\b(?:href|src|srcset)="([^"\s]+))re"
+    );
+    std::vector<Link> all;
+    for (const auto& [number, line] : Lines(WithoutCode(text))) {
+      if (!line.contains("](") && !line.contains("]:") && !line.contains("=\"")) {
+        continue;
+      }
+      const std::string prose = std::regex_replace(line, code, "`");
+      for (std::sregex_iterator at(prose.begin(), prose.end(), target), end; at != end; ++at) {
+        const std::string to = (*at)[1].str() + (*at)[2].str() + (*at)[3].str();
+        all.push_back({to, to, number});
+      }
+    }
+    return all;
+  }
+
+  /**
+   * The anchors of a document: its headings, a repeated one with -1, -2 and so on, and what HTML names.
+   */
+  std::set<std::string> Anchors(
+    const std::string& text
+  )
+  {
+    static const std::regex any("#+ +(.+)");
+    static const std::regex target(R"(\]\([^)]*\))");
+    static const std::regex named(R"re(\b(?:id|name)="([^"]+)")re");
+    std::set<std::string> all;
+    std::map<std::string, int> seen;
+    for (const Heading& heading : Headings(text, any)) {
+      const std::string anchor = Anchor(std::regex_replace(heading.text, target, ""));
+      const int before = seen[anchor]++;
+      all.insert(before == 0 ? anchor : anchor + "-" + std::to_string(before));
+    }
+    for (std::sregex_iterator at(text.begin(), text.end(), named), end; at != end; ++at) {
+      all.insert((*at)[1]);
+    }
+    return all;
+  }
+
+  Breaches LinksThatLeadNowhere(
+    const Texts& texts
+  )
+  {
+    static const std::regex address("[A-Za-z][A-Za-z0-9+.-]*:.*|//.*");
+    static const std::string here = "https://github.com/Draiget/scfa-re/";
+    std::set<std::string> folders{"."};
+    for (const auto& [file, text] : texts) {
+      for (std::size_t at = file.find('/'); at != std::string::npos; at = file.find('/', at + 1)) {
+        folders.insert(file.substr(0, at));
+      }
+    }
+    std::map<std::string, std::set<std::string>> anchors;
+    Breaches breaches;
+    for (const auto& [file, text] : texts) {
+      if (text.empty()) {
+        continue;
+      }
+      for (const Link& link : Targets(text)) {
+        std::string from = file;
+        std::string to = link.target;
+        for (const char* const kind : {"blob/master/", "tree/master/"}) {
+          if (to.starts_with(here + kind)) {
+            to = to.substr((here + kind).size());
+            from = kContributing; // a file of the root: the address counts from there
+          }
+        }
+        if (std::regex_match(to, address)) {
+          continue; // the sites of others are asked by hand: one that is down must not stop a change
+        }
+        const std::size_t mark = to.find('#');
+        std::string path = Leads(from, to.substr(0, to.find('?')));
+        if (path.ends_with('/')) {
+          path.pop_back();
+        }
+        // Letter for letter: Windows also opens a file whose name has other capitals, and GitHub does not.
+        if (!texts.contains(path) && !folders.contains(path)) {
+          breaches.push_back(
+            {file,
+             link.line,
+             "a link to nothing: " + link.target,
+             "the reader gets an error page in place of the answer",
+             "Link what took its place, or take the link away"}
+          );
+          continue;
+        }
+        if (mark == std::string::npos || !path.ends_with(".md") || !texts.contains(path) || texts.at(path).empty()) {
+          continue;
+        }
+        const std::string anchor = to.substr(mark + 1);
+        const bool plain = std::ranges::all_of(anchor, [](const char c) {
+          return static_cast<unsigned char>(c) < 0x80 && c != '%';
+        });
+        if (!anchors.contains(path)) {
+          anchors[path] = Anchors(texts.at(path));
+        }
+        if (plain && !anchors[path].contains(anchor)) { // Anchor knows no letters beside those of English
+          breaches.push_back(
+            {file,
+             link.line,
+             "a link to a heading that is not there: " + link.target,
+             "the reader lands at the top of a long page",
+             "Link the heading that took its place"}
+          );
+        }
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    GuideRules,
+    EachLinkLeadsSomewhere
+  )
+  {
+    if (Documents().empty()) {
+      GTEST_SKIP() << "git does not know this checkout";
+    }
+    ExpectKept([](const Texts&) {
+      return LinksThatLeadNowhere(Documents());
+    });
+  }
+
+  TEST(
+    GuideRules,
+    EachLinkLeadsSomewhere_FindsEachThatDoesNot
+  )
+  {
+    if (Documents().empty()) {
+      GTEST_SKIP() << "git does not know this checkout";
+    }
+    const char* const nothing = "a link to nothing";
+    const char* const heading = "a heading that is not there";
+    const std::string file = "tools/README.md";
+    const std::string here = "https://github.com/Draiget/scfa-re/blob/master/";
+    Texts few = Documents(); // each name, and the texts of two: the others are the same with each defect
+    for (auto& [name, text] : few) {
+      if (name != file && name != kContributing) {
+        text.clear();
+      }
+    }
+    for (const auto& [link, part] : std::vector<std::pair<std::string, std::string>>{
+           {"[a](../docs/GONE.md)", nothing},
+           {"[a](../docs/readme.md)", nothing}, // Windows would open it
+           {"![](../docs/images/gone.png)", nothing},
+           {"[`a`](<gone.md>)", nothing},
+           {"[a]: gone.md", nothing},
+           {"<img src=\"gone.png\">", nothing},
+           {"[a](" + here + "docs/GONE.md)", nothing},
+           {"[a](#gone)", heading},
+           {"[a](../CONTRIBUTING.md#gone)", heading},
+           {"[a](" + here + "CONTRIBUTING.md#gone)", heading},
+         }) {
+      SCOPED_TRACE(link);
+      ExpectFound(LinksThatLeadNowhere, Planted(few, file, "", link + "\n"), file, part);
+    }
+    Texts moved = Documents();
+    moved.erase("docs/network/NET_CHANNEL.md");
+    EXPECT_FALSE(LinksThatLeadNowhere(moved).empty()) << "a document that goes away leaves its links behind";
+    for (const char* const right : {
+           "`[a](gone.md)`\n",
+           "```\n[a](gone.md)\n```\n",
+           "[a](../docs)\n",
+           "[a](../docs/ \"title\")\n",
+           "[a](https://example.org/gone.md#gone)\n",
+           "# Twice\n# Twice\n[a](#twice-1)\n",
+           "<a id=\"mark\"></a>\n[a](#mark)\n",
+         }) {
+      SCOPED_TRACE(right);
+      const Breaches breaches = LinksThatLeadNowhere(Planted(few, file, "", right));
+      EXPECT_TRUE(breaches.empty()) << Tell(breaches);
+    }
+  }
+
   // ---- The tests of the rules themselves ----
 
-  /** Tests that expect a rule to be kept, and neither they nor their _Finds.. plant a fault. */
+  /**
+   * Tests that expect a rule to be kept, and neither they nor their _Finds.. plant a fault.
+   */
   Breaches RulesNeverSeenFailing(
     const Texts& texts
   )

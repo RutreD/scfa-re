@@ -21,9 +21,11 @@
 #include <algorithm>
 #include <atomic>
 #include <bit>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -31,10 +33,13 @@
 #include <optional>
 #include <sched.h>
 #include <string>
+#include <sys/resource.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 #include <vector>
 
 #include "platform/posix/SystemPosix.h"
+#include "platform/posix/ThreadList.h"
 #endif
 
 TEST(
@@ -108,8 +113,10 @@ TEST(
   ASSERT_TRUE(SetProcessAffinityMask(GetCurrentProcess(), process));
 }
 
-// A Linux thread starts with the CPUs of the thread that starts it, where Windows gives it the process's: once the main
-// thread was pinned as the Windows game pins it, every thread of the game ran on that one CPU.
+/**
+ * A Linux thread starts with the CPUs of the thread that starts it, where Windows gives it the process's: once the main
+ * thread was pinned as the Windows game pins it, every thread of the game ran on that one CPU.
+ */
 TEST(
   ThreadAffinity,
   TheMainThreadsPinStaysOffTheThreadsItStarts
@@ -356,8 +363,509 @@ TEST(
   EXPECT_EQ(late, lowest);
 }
 
-// A thread takes CPUs of its own while the process is given others: whichever comes last, the thread knows afterwards
-// whether its CPUs are its own.
+/**
+ * A count, a list or a set that could not be read ends the loop with its own error, before more is given.
+ */
+TEST(
+  ThreadList,
+  EachUnreadableReadingEndsTheLoopWithItsOwnError
+)
+{
+  constexpr std::uint64_t kTarget = 0b1111;
+  constexpr std::uint64_t kOld = 0b1110;
+  const auto equal = [](const std::uint64_t first, const std::uint64_t second) {
+    return first == second;
+  };
+  const auto within = [](const std::uint64_t set, const std::uint64_t target) {
+    return (set & ~target) == 0;
+  };
+  { // the count could not be read: the list is never read
+    std::size_t readings = 0;
+    std::size_t givings = 0;
+    const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+      return std::expected<std::size_t, int>{std::unexpected(EIO)};
+    }, [&] {
+      ++readings;
+      return std::expected<std::vector<int>, int>{std::vector<int>{1}};
+    }, [](const int) {
+      return std::expected<std::uint64_t, int>{0};
+    }, [&](const int, const std::uint64_t) {
+      ++givings;
+      return std::expected<void, int>{};
+    }, equal, within, kTarget, 100);
+    ASSERT_FALSE(outcome.has_value());
+    EXPECT_EQ(outcome.error().error, EIO);
+    EXPECT_FALSE(outcome.error().threadRefused);
+    EXPECT_EQ(readings, 0U);
+    EXPECT_EQ(givings, 0U);
+  }
+  { // the list ended at an error: no set is read
+    std::size_t setReads = 0;
+    std::size_t givings = 0;
+    const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+      return std::expected<std::size_t, int>{3};
+    }, [] {
+      return std::expected<std::vector<int>, int>{std::unexpected(EACCES)};
+    }, [&](const int) {
+      ++setReads;
+      return std::expected<std::uint64_t, int>{kOld};
+    }, [&](const int, const std::uint64_t) {
+      ++givings;
+      return std::expected<void, int>{};
+    }, equal, within, kTarget, 100);
+    ASSERT_FALSE(outcome.has_value());
+    EXPECT_EQ(outcome.error().error, EACCES);
+    EXPECT_FALSE(outcome.error().threadRefused);
+    EXPECT_EQ(setReads, 0U);
+    EXPECT_EQ(givings, 0U);
+  }
+  { // a set could not be read: it is not given, and no unread set compares equal to the target
+    std::size_t givings = 0;
+    const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+      return std::expected<std::size_t, int>{1};
+    }, [] {
+      return std::expected<std::vector<int>, int>{std::vector<int>{1}};
+    }, [](const int) {
+      return std::expected<std::uint64_t, int>{std::unexpected(EINVAL)};
+    }, [&](const int, const std::uint64_t) {
+      ++givings;
+      return std::expected<void, int>{};
+    }, equal, within, kTarget, 100);
+    ASSERT_FALSE(outcome.has_value());
+    EXPECT_EQ(outcome.error().error, EINVAL);
+    EXPECT_FALSE(outcome.error().threadRefused);
+    EXPECT_EQ(givings, 0U);
+  }
+  { // a set could not be read back after the giving
+    std::size_t calls = 0;
+    std::vector<std::pair<int, std::uint64_t>> givings;
+    const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+      return std::expected<std::size_t, int>{1};
+    }, [] {
+      return std::expected<std::vector<int>, int>{std::vector<int>{1}};
+    }, [&](const int) {
+      return calls++ == 0 ? std::expected<std::uint64_t, int>{kOld}
+                          : std::expected<std::uint64_t, int>{std::unexpected(EINVAL)};
+    }, [&](const int thread, const std::uint64_t target) {
+      givings.emplace_back(thread, target);
+      return std::expected<void, int>{};
+    }, equal, within, kTarget, 100);
+    ASSERT_FALSE(outcome.has_value());
+    EXPECT_EQ(outcome.error().error, EINVAL);
+    EXPECT_FALSE(outcome.error().threadRefused);
+    EXPECT_EQ(givings, (std::vector<std::pair<int, std::uint64_t>>{{1, kTarget}}));
+  }
+}
+
+/**
+ * Giving the process's set, through the same loop the setter runs: a short list first, then whole ones.
+ */
+TEST(
+  ThreadList,
+  AShortListThenAWholeOneGivesEachThreadTheSet
+)
+{
+  constexpr std::uint64_t kTarget = 0b1111;
+  constexpr std::uint64_t kOld = 0b1110;
+  const std::vector<std::vector<int>> lists{{1}, {1, 2, 3}, {1, 2, 3}};
+  std::size_t rounds = 0;
+  std::uint64_t have[] = {0, kOld, kOld, kOld};
+  std::vector<std::pair<int, std::uint64_t>> givings;
+  const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+    return std::expected<std::size_t, int>{3};
+  }, [&] {
+    return std::expected<std::vector<int>, int>{lists[std::min(rounds++, lists.size() - 1)]};
+  }, [&](const int thread) {
+    return std::expected<std::uint64_t, int>{have[thread]};
+  }, [&](const int thread, const std::uint64_t target) {
+    givings.emplace_back(thread, target);
+    have[thread] = target;
+    return std::expected<void, int>{};
+  }, [](const std::uint64_t first, const std::uint64_t second) {
+    return first == second;
+  }, [](const std::uint64_t set, const std::uint64_t target) {
+    return (set & ~target) == 0;
+  }, kTarget, 100);
+  EXPECT_TRUE(outcome.has_value());
+  EXPECT_EQ(rounds, 4U);
+  EXPECT_EQ(givings, (std::vector<std::pair<int, std::uint64_t>>{{1, kTarget}, {2, kTarget}, {3, kTarget}}));
+}
+
+/**
+ * Thread 1 lives and refuses the set: the others are given it all the same, and the loop ends with that error.
+ */
+TEST(
+  ThreadList,
+  ALiveThreadThatRefusesTheSetEndsTheLoopAfterTheOthersHaveIt
+)
+{
+  constexpr std::uint64_t kTarget = 0b1111;
+  constexpr std::uint64_t kOld = 0b1110;
+  std::size_t rounds = 0;
+  std::uint64_t have[] = {0, kOld, kOld, kOld};
+  std::vector<std::pair<int, std::uint64_t>> givings;
+  const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+    return std::expected<std::size_t, int>{3};
+  }, [&] {
+    ++rounds;
+    return std::expected<std::vector<int>, int>{std::vector<int>{1, 2, 3}};
+  }, [&](const int thread) {
+    return std::expected<std::uint64_t, int>{have[thread]};
+  }, [&](const int thread, const std::uint64_t target) {
+    givings.emplace_back(thread, target);
+    if (thread == 1) {
+      return std::expected<void, int>{std::unexpected(EINVAL)};
+    }
+    have[thread] = target;
+    return std::expected<void, int>{};
+  }, [](const std::uint64_t first, const std::uint64_t second) {
+    return first == second;
+  }, [](const std::uint64_t set, const std::uint64_t target) {
+    return (set & ~target) == 0;
+  }, kTarget, 100);
+  ASSERT_FALSE(outcome.has_value());
+  EXPECT_EQ(outcome.error().error, EINVAL);
+  EXPECT_TRUE(outcome.error().threadRefused);
+  EXPECT_EQ(rounds, 1U);
+  EXPECT_EQ(givings, (std::vector<std::pair<int, std::uint64_t>>{{1, kTarget}, {2, kTarget}, {3, kTarget}}));
+  EXPECT_EQ(have[1], kOld);
+  EXPECT_EQ(have[2], kTarget);
+  EXPECT_EQ(have[3], kTarget);
+}
+
+/**
+ * Thread 3 is gone between the list and the giving: ESRCH needs nothing, and the whole next list completes it.
+ */
+TEST(
+  ThreadList,
+  AGoneThreadNeedsNothingAndTheAssignmentCompletes
+)
+{
+  constexpr std::uint64_t kTarget = 0b1111;
+  constexpr std::uint64_t kOld = 0b1110;
+  const std::vector<std::vector<int>> lists{{1, 2, 3}, {1, 2}};
+  std::size_t rounds = 0;
+  std::uint64_t have[] = {0, kOld, kOld, kOld};
+  std::vector<std::pair<int, std::uint64_t>> givings;
+  const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([&] {
+    return std::expected<std::size_t, int>{rounds == 0 ? std::size_t{3} : std::size_t{2}};
+  }, [&] {
+    return std::expected<std::vector<int>, int>{lists[std::min(rounds++, lists.size() - 1)]};
+  }, [&](const int thread) {
+    return std::expected<std::uint64_t, int>{have[thread]};
+  }, [&](const int thread, const std::uint64_t target) {
+    givings.emplace_back(thread, target);
+    if (thread == 3) {
+      return std::expected<void, int>{std::unexpected(ESRCH)};
+    }
+    have[thread] = target;
+    return std::expected<void, int>{};
+  }, [](const std::uint64_t first, const std::uint64_t second) {
+    return first == second;
+  }, [](const std::uint64_t set, const std::uint64_t target) {
+    return (set & ~target) == 0;
+  }, kTarget, 100);
+  EXPECT_TRUE(outcome.has_value());
+  EXPECT_EQ(rounds, 3U);
+  EXPECT_EQ(givings, (std::vector<std::pair<int, std::uint64_t>>{{1, kTarget}, {2, kTarget}, {3, kTarget}}));
+}
+
+/**
+ * The system may keep less of the set for one thread than it was given, each time the same: that thread has all it
+ * can have, and the assignment ends well instead of giving it the set until the bound is spent.
+ */
+TEST(
+  ThreadList,
+  AThreadThatKeepsLessOfTheSetDoesNotHoldTheAssignment
+)
+{
+  constexpr std::uint64_t kTarget = 0b1111;
+  constexpr std::uint64_t kAllowed = 0b0111;
+  std::size_t rounds = 0;
+  std::uint64_t have[] = {0, 0b0001, 0b0001};
+  const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+    return std::expected<std::size_t, int>{2};
+  }, [&] {
+    ++rounds;
+    return std::expected<std::vector<int>, int>{std::vector<int>{1, 2}};
+  }, [&](const int thread) {
+    return std::expected<std::uint64_t, int>{have[thread]};
+  }, [&](const int thread, const std::uint64_t target) {
+    have[thread] = thread == 2 ? target & kAllowed : target;
+    return std::expected<void, int>{};
+  }, [](const std::uint64_t first, const std::uint64_t second) {
+    return first == second;
+  }, [](const std::uint64_t set, const std::uint64_t target) {
+    return (set & ~target) == 0;
+  }, kTarget, 100);
+  EXPECT_TRUE(outcome.has_value());
+  EXPECT_EQ(rounds, 3U);
+  EXPECT_EQ(have[1], kTarget);
+  EXPECT_EQ(have[2], kAllowed);
+}
+
+/**
+ * Lists that alternate for ever are never whole, so the one bound of rounds over the whole assignment ends
+ * it with EAGAIN, after exactly that many rounds.
+ */
+TEST(
+  ThreadList,
+  ListsThatAlternateForEverSpendTheBoundAsEagain
+)
+{
+  constexpr std::uint64_t kTarget = 0b1111;
+  constexpr std::uint64_t kOld = 0b1110;
+  std::size_t rounds = 0;
+  std::uint64_t have[] = {0, kOld, kOld};
+  std::vector<std::pair<int, std::uint64_t>> givings;
+  const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+    return std::expected<std::size_t, int>{3};
+  }, [&] {
+    const int thread = rounds % 2 == 0 ? 1 : 2;
+    ++rounds;
+    return std::expected<std::vector<int>, int>{std::vector<int>{thread}};
+  }, [&](const int thread) {
+    return std::expected<std::uint64_t, int>{have[thread]};
+  }, [&](const int thread, const std::uint64_t target) {
+    givings.emplace_back(thread, target);
+    have[thread] = target;
+    return std::expected<void, int>{};
+  }, [](const std::uint64_t first, const std::uint64_t second) {
+    return first == second;
+  }, [](const std::uint64_t set, const std::uint64_t target) {
+    return (set & ~target) == 0;
+  }, kTarget, 7);
+  ASSERT_FALSE(outcome.has_value());
+  EXPECT_EQ(outcome.error().error, EAGAIN);
+  EXPECT_FALSE(outcome.error().threadRefused);
+  EXPECT_EQ(rounds, 7U);
+  EXPECT_EQ(givings, (std::vector<std::pair<int, std::uint64_t>>{{1, kTarget}, {2, kTarget}}));
+}
+
+/**
+ * Thread 3 ended and thread 4 started with the old set: every list has the counted 3 threads, but no two
+ * lists in a row hold the same threads, so no round can vouch for the thread the other list hid.
+ */
+TEST(
+  ThreadList,
+  AStartAndAnEndThatMakeUpForEachOtherHoldTheAssignment
+)
+{
+  constexpr std::uint64_t kTarget = 0b1111;
+  constexpr std::uint64_t kOld = 0b1110;
+  const std::vector<std::vector<int>> lists{{1, 2, 3}, {1, 2, 4}};
+  std::size_t rounds = 0;
+  std::uint64_t have[] = {0, kTarget, kTarget, kTarget, kOld};
+  std::vector<std::pair<int, std::uint64_t>> givings;
+  const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+    return std::expected<std::size_t, int>{3};
+  }, [&] {
+    return std::expected<std::vector<int>, int>{lists[rounds++ % lists.size()]};
+  }, [&](const int thread) {
+    return std::expected<std::uint64_t, int>{have[thread]};
+  }, [&](const int thread, const std::uint64_t target) {
+    givings.emplace_back(thread, target);
+    have[thread] = target;
+    return std::expected<void, int>{};
+  }, [](const std::uint64_t first, const std::uint64_t second) {
+    return first == second;
+  }, [](const std::uint64_t set, const std::uint64_t target) {
+    return (set & ~target) == 0;
+  }, kTarget, 6);
+  ASSERT_FALSE(outcome.has_value());
+  EXPECT_EQ(outcome.error().error, EAGAIN);
+  EXPECT_FALSE(outcome.error().threadRefused);
+  EXPECT_EQ(rounds, 6U);
+  EXPECT_EQ(givings, (std::vector<std::pair<int, std::uint64_t>>{{4, kTarget}}));
+}
+
+/**
+ * Thread 3 is in every list and gone at every reading: the list fits the count, but a round that met an ended
+ * thread cannot vouch for the living thread it left out.
+ */
+TEST(
+  ThreadList,
+  AnEndedThreadInAListThatFitsTheCountHoldsTheAssignment
+)
+{
+  constexpr std::uint64_t kTarget = 0b1111;
+  std::size_t rounds = 0;
+  std::vector<std::pair<int, std::uint64_t>> givings;
+  const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+    return std::expected<std::size_t, int>{3};
+  }, [&] {
+    ++rounds;
+    return std::expected<std::vector<int>, int>{std::vector<int>{1, 2, 3}};
+  }, [](const int thread) {
+    return thread == 3 ? std::expected<std::uint64_t, int>{std::unexpected(ESRCH)}
+                       : std::expected<std::uint64_t, int>{0b1111};
+  }, [&](const int thread, const std::uint64_t target) {
+    givings.emplace_back(thread, target);
+    return std::expected<void, int>{};
+  }, [](const std::uint64_t first, const std::uint64_t second) {
+    return first == second;
+  }, [](const std::uint64_t set, const std::uint64_t target) {
+    return (set & ~target) == 0;
+  }, kTarget, 5);
+  ASSERT_FALSE(outcome.has_value());
+  EXPECT_EQ(outcome.error().error, EAGAIN);
+  EXPECT_FALSE(outcome.error().threadRefused);
+  EXPECT_EQ(rounds, 5U);
+  EXPECT_TRUE(givings.empty());
+}
+
+/**
+ * After each giving an outside hand puts CPU 3 back before the reading: the set kept is the set the thread
+ * had, but with a processor outside the target it is no proof the thread has the target.
+ */
+TEST(
+  ThreadList,
+  ASetChangedFromOutsideAfterTheGivingHoldsTheAssignment
+)
+{
+  constexpr std::uint64_t kTarget = 0b0111;
+  constexpr std::uint64_t kOutside = 0b1111; // CPU 3 is outside the target
+  std::size_t rounds = 0;
+  std::vector<std::pair<int, std::uint64_t>> givings;
+  const auto outcome = platform::posix::GiveSetToAllThreads<int, std::uint64_t>([] {
+    return std::expected<std::size_t, int>{1};
+  }, [&] {
+    ++rounds;
+    return std::expected<std::vector<int>, int>{std::vector<int>{1}};
+  }, [&](const int) {
+    return std::expected<std::uint64_t, int>{kOutside};
+  }, [&](const int thread, const std::uint64_t target) {
+    givings.emplace_back(thread, target);
+    return std::expected<void, int>{};
+  }, [](const std::uint64_t first, const std::uint64_t second) {
+    return first == second;
+  }, [](const std::uint64_t set, const std::uint64_t target) {
+    return (set & ~target) == 0;
+  }, kTarget, 4);
+  ASSERT_FALSE(outcome.has_value());
+  EXPECT_EQ(outcome.error().error, EAGAIN);
+  EXPECT_FALSE(outcome.error().threadRefused);
+  EXPECT_EQ(rounds, 4U);
+  EXPECT_EQ(
+    givings, (std::vector<std::pair<int, std::uint64_t>>{{1, kTarget}, {1, kTarget}, {1, kTarget}, {1, kTarget}})
+  );
+}
+
+/**
+ * The owner's count and one reading of this process: the count can be read, and the reading sees this thread.
+ */
+TEST(
+  ThreadList,
+  TheProcessThreadListsSeeThisThread
+)
+{
+  const pid_t self = static_cast<pid_t>(::syscall(SYS_gettid));
+  const auto threads = platform::posix::ProcessThreadCount();
+  ASSERT_TRUE(threads.has_value()) << threads.error();
+  EXPECT_GT(*threads, 0u); // without a count a list that ends too early can pass as whole
+  const auto listed = platform::posix::ReadProcessThreadIds();
+  ASSERT_TRUE(listed.has_value()) << listed.error();
+  EXPECT_NE(std::ranges::find(*listed, self), listed->end());
+}
+
+/**
+ * A reading that fails after its first entry gives the error, not the short list it had read by then.
+ */
+TEST(
+  ThreadList,
+  AFailureAfterTheFirstEntryGivesTheErrorAndNoShortList
+)
+{
+  dirent entry{};
+  entry.d_name[0] = '1';
+  entry.d_name[1] = '2';
+  entry.d_name[2] = '3';
+  entry.d_name[3] = '\0';
+  std::size_t calls = 0;
+  const auto listed = platform::posix::ReadProcessThreadIds([&](DIR*) {
+    if (++calls == 1) {
+      return static_cast<const dirent*>(&entry);
+    }
+    errno = EIO;
+    return static_cast<const dirent*>(nullptr);
+  });
+  ASSERT_FALSE(listed.has_value());
+  EXPECT_EQ(listed.error(), EIO);
+  EXPECT_EQ(calls, 2U);
+}
+
+/**
+ * Windows says TRUE when each thread has the set. Who gets TRUE for a list that nobody could read does not ask again.
+ */
+TEST(
+  ThreadAffinity,
+  AProcessSetWithoutAListOfTheThreadsIsNoSuccess
+)
+{
+  const std::uint64_t all = platform::posix::ThreadCpuMask();
+  rlimit before{};
+  ASSERT_EQ(::getrlimit(RLIMIT_NOFILE, &before), 0);
+  const rlimit none{0, before.rlim_max}; // no file can be opened, /proc/self/task neither
+  ASSERT_EQ(::setrlimit(RLIMIT_NOFILE, &none), 0);
+  const BOOL set = SetProcessAffinityMask(GetCurrentProcess(), all);
+  ASSERT_EQ(::setrlimit(RLIMIT_NOFILE, &before), 0);
+
+  EXPECT_FALSE(set);
+  EXPECT_TRUE(SetProcessAffinityMask(GetCurrentProcess(), all));
+}
+
+/**
+ * The kernel's list of threads ends early when the one at which it stands ends in that moment. A thread behind it must
+ * be given the process's CPUs all the same.
+ */
+TEST(
+  ThreadAffinity,
+  AProcessSetReachesEachThreadWhileOthersEnd
+)
+{
+  const std::uint64_t all = platform::posix::ThreadCpuMask();
+  const std::uint64_t lowest = all & (~all + 1u);
+  if (all == lowest) {
+    GTEST_SKIP() << "the process has one CPU";
+  }
+  const std::uint64_t rest = all & ~lowest;
+
+  int missed = 0;
+  for (int round = 0; round < 200; ++round) {
+    ASSERT_TRUE(SetProcessAffinityMask(GetCurrentProcess(), all));
+    std::latch end{1};
+    std::vector<std::thread> ending; // started first, so they stand before the other one in the list
+    for (int count = 0; count < 8; ++count) {
+      ending.emplace_back([&end] {
+        end.wait();
+      });
+    }
+    std::latch started{1};
+    std::latch given{1};
+    std::uint64_t has = 0;
+    std::thread stays([&] {
+      started.count_down();
+      given.wait();
+      has = platform::posix::ThreadCpuMask();
+    });
+    started.wait();
+    end.count_down();
+    const bool set = SetProcessAffinityMask(GetCurrentProcess(), rest);
+    given.count_down();
+    stays.join();
+    for (std::thread& thread : ending) {
+      thread.join();
+    }
+    missed += !set || has != rest ? 1 : 0;
+  }
+  ASSERT_TRUE(SetProcessAffinityMask(GetCurrentProcess(), all));
+  EXPECT_EQ(missed, 0);
+}
+
+/**
+ * A thread takes CPUs of its own while the process is given others: whichever comes last, the thread knows afterwards
+ * whether its CPUs are its own.
+ */
 TEST(
   ThreadAffinity,
   APinDuringAProcessSetIsNotTakenForTheProcessSet

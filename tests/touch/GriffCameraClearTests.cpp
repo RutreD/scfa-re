@@ -27,12 +27,16 @@ namespace
   using moho::griff::camera_clear::Spans;
 
   constexpr Rect kView{0, 0, 1647, 768};
-  /// Griff's (src/moho/ui/Griff.cpp): pieces overlapping by more than 0.4 % of the view's height, panels within 1 % of
-  /// an edge and up to 2 % past it, covering at most half of the view.
+  /**
+   * Griff's (src/moho/ui/Griff.cpp): pieces overlapping by more than 0.4 % of the view's height, panels within 1 % of
+   * an edge and up to 2 % past it, covering at most half of the view.
+   */
   constexpr Rules kRules{3.072f, 7.68f, 15.36f, 0.5f};
 
-  /// FAF's panels in a skirmish on a phone at 1.6 with a unit selected, about (tests/touch/GriffPlaceTests.cpp), and
-  /// the construction panel.
+  /**
+   * FAF's panels in a skirmish on a phone at 1.6 with a unit selected, about (tests/touch/GriffPlaceTests.cpp), and
+   * the construction panel.
+   */
   const std::vector<Rect> kPanels{
     {0, 4, 537, 116},       // the economy, at the top and the left: the top's
     {0, 124, 312, 236},     // the multifunction panel
@@ -238,7 +242,9 @@ TEST(
 
 namespace
 {
-  /// A camera at (0, 100, 100) looking north (the world's -z) and down at 45 degrees onto the ground's origin.
+  /**
+   * A camera at (0, 100, 100) looking north (the world's -z) and down at 45 degrees onto the ground's origin.
+   */
   [[nodiscard]] moho::griff::camera_clear::Ray Tilted(
     const float partX,
     const float partY

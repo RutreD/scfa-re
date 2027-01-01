@@ -20,6 +20,7 @@
 #include "moho/ai/CAiNavigatorLand.h"
 #include "moho/misc/Listener.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
 using namespace moho;
 
@@ -238,7 +239,7 @@ namespace
   )
   {
     if (count != 0u && (std::numeric_limits<std::uint32_t>::max() / count) < sizeof(SOCellPos)) {
-      throw std::bad_alloc();
+      scfa::MemoryRefused::ThrowForMany(count, sizeof(SOCellPos));
     }
 
     return static_cast<SOCellPos*>(::operator new(sizeof(SOCellPos) * static_cast<std::size_t>(count)));
@@ -623,7 +624,7 @@ IAiNavigator* moho::AI_CreatePathingNavigator(
   Unit* const unit
 )
 {
-  auto* const navigator = new (std::nothrow) CAiNavigatorLand(unit);
+  auto* const navigator = new CAiNavigatorLand(unit);
   return navigator;
 }
 
@@ -635,7 +636,7 @@ IAiNavigator* moho::AI_CreateAirNavigator(
   Unit* const unit
 )
 {
-  auto* const navigator = new (std::nothrow) CAiNavigatorAir(unit);
+  auto* const navigator = new CAiNavigatorAir(unit);
   return navigator;
 }
 

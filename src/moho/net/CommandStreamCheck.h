@@ -43,12 +43,16 @@ namespace moho
   class CommandStreamCheck
   {
   public:
-    /// Bytes of the stream hash a `CLIMSG_Ack` carries after its fields.
+    /**
+     * Bytes of the stream hash a `CLIMSG_Ack` carries after its fields.
+     */
     static constexpr std::size_t kAckDigestBytes = 16;
     using AckDigest = std::array<std::uint8_t, kAckDigestBytes>;
 
-    /// The first difference found: `sender`'s stream as `reporter` reported it
-    /// at `beat` is not the stream this client received.
+    /**
+     * The first difference found: `sender`'s stream as `reporter` reported it
+     * at `beat` is not the stream this client received.
+     */
     struct Divergence
     {
       int sender{-1};
@@ -62,11 +66,21 @@ namespace moho
      */
     CommandStreamCheck(std::size_t clientCount, bool stopOnDivergence);
 
-    /** One command-stream message `sender` sent, in stream order. */
+    /**
+     * One command-stream message `sender` sent, in stream order.
+     */
     void Append(int sender, const CMessage& message);
 
-    /** Issue #725: `sender`'s seat starts a new stream (a carried player takes it): nothing of an old one counts. */
+    /**
+     * Issue #725: `sender`'s seat starts a new stream (a carried player takes it): nothing of an old one counts.
+     */
     void ResetStream(int sender);
+
+    /**
+     * Issue #275: `sender` came back after a crash and its stream goes on from a beat every client agreed on. The hash
+     * starts again there, reports of earlier beats no longer count, and what was found out about `sender` stays.
+     */
+    void RestartStream(int sender);
 
     /**
      * `sender`'s stream reached `queuedBeat` (the message just appended was its `CMDST_Advance`). Returns the hash to
@@ -74,7 +88,9 @@ namespace moho
      */
     AckDigest NoteBoundary(int sender, std::uint32_t queuedBeat);
 
-    /** `reporter` acknowledged `sender`'s stream at `beat` with `digest`. */
+    /**
+     * `reporter` acknowledged `sender`'s stream at `beat` with `digest`.
+     */
     void NoteReport(int reporter, int sender, std::uint32_t beat, const AckDigest& digest);
 
     [[nodiscard]] bool Diverged() const noexcept
@@ -100,7 +116,9 @@ namespace moho
      */
     [[nodiscard]] bool ProvenAltered(int sender) const noexcept;
 
-    /** Whether there are findings `TakeFindings` has not handed out yet. */
+    /**
+     * Whether there are findings `TakeFindings` has not handed out yet.
+     */
     [[nodiscard]] bool HasFindings() const noexcept
     {
       return !mFindings.empty();

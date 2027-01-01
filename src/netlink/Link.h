@@ -25,7 +25,10 @@
 
 #include "netlink/LinkKeys.h"
 #include "netlink/PathChoice.h"
+#include "netlink/SidePath.h"
 #include "netlink/Signal.h"
+#include "netlink/ThreadPlacer.h"
+#include "remote/net/DatagramCounts.h"
 
 #include <atomic>
 #include <chrono>
@@ -53,8 +56,10 @@ namespace scfa::remote::net
 
 namespace scfa::netlink
 {
-  // PeerIceModule's IceState, with the strings it reports through
-  // onIceConnectionStateChanged.
+  /**
+   * PeerIceModule's IceState, with the strings it reports through
+   * onIceConnectionStateChanged.
+   */
   enum class LinkState
   {
     New,
@@ -66,8 +71,10 @@ namespace scfa::netlink
   };
   const char* LinkStateName(LinkState state);
 
-  // The Java adapter's attempt policy (CandidateUtil.isAllowedCandidate with PeerIceModule's flags): after a failed
-  // attempt within 2 minutes host candidates are dropped, after two the reflexive ones too.
+  /**
+   * The Java adapter's attempt policy (CandidateUtil.isAllowedCandidate with PeerIceModule's flags): after a failed
+   * attempt within 2 minutes host candidates are dropped, after two the reflexive ones too.
+   */
   [[nodiscard]] bool AutoPolicyAllowsCandidate(
     CandidateType type,
     std::uint32_t failedAttempts,
@@ -83,60 +90,100 @@ namespace scfa::netlink
     bool offerer = false;
     std::vector<IceServer> iceServers;
     bool forceRelay = false;
-    // Local address for every host candidate; empty binds all interfaces.
+    /**
+     * Local address for every host candidate; empty binds all interfaces.
+     */
     std::string bindAddress;
     std::uint16_t portRangeBegin = 0;
     std::uint16_t portRangeEnd = 0;
-    // Issue #234: our links start their ICE ufrag with this prefix (empty:
-    // libjuice picks ufrag and password, nothing is marked). The Java adapter
-    // reads the ufrag only as an ICE credential. A link whose remote ufrag has
-    // the same prefix sends a probe ('f' datagrams) once connected; a peer
-    // that answers is ours. A Java peer never gets one: its ufrags are lower-
-    // case letters and digits, and kOurUfragPrefix holds a '+'.
+    /**
+     * Issue #234: our links start their ICE ufrag with this prefix (empty:
+     * libjuice picks ufrag and password, nothing is marked). The Java adapter
+     * reads the ufrag only as an ICE credential. A link whose remote ufrag has
+     * the same prefix sends a probe ('f' datagrams) once connected; a peer
+     * that answers is ours. A Java peer never gets one: its ufrags are lower-
+     * case letters and digits, and kOurUfragPrefix holds a '+'.
+     */
     std::string ufragPrefix;
-    // Issue #235: send every game datagram a second time, this many
-    // milliseconds after the first (0: right after it). -1 (default) is off.
-    // The game drops a repeated DATA packet by its sequence number, so the copy
-    // only matters when the first is lost.
+    /**
+     * Issue #235: send every game datagram a second time, this many
+     * milliseconds after the first (0: right after it). -1 (default) is off.
+     * The game drops a repeated DATA packet by its sequence number, so the copy
+     * only matters when the first is lost.
+     */
     int duplicateGapMs = -1;
-    // Issue #239: offer layer 2. Our ufrag then starts with ufragPrefix +
-    // "w+", and with a peer that does the same and proved to be ours the
-    // game datagrams move onto a WebRTC data channel (netlink/WebRtc.h).
+    /**
+     * Issue #239: offer layer 2. Our ufrag then starts with ufragPrefix +
+     * "w+", and with a peer that does the same and proved to be ours the
+     * game datagrams move onto a WebRTC data channel (netlink/WebRtc.h).
+     */
     bool webrtc = false;
-    // Tests only: drop this share (0-100) of game datagrams in Send, on
-    // either path, to compare loss handling; on the redundant lane (#240), of
-    // the lane's datagrams instead.
+    /**
+     * Tests only: drop this share (0-100) of game datagrams in Send, on
+     * either path, to compare loss handling; on the redundant lane (#240), of
+     * the lane's datagrams instead.
+     */
     int testDropPercent = 0;
-    // Issue #240, layer 3: with a peer that is ours and offers it too, game
-    // datagrams go in a net channel (src/remote/net) whose datagrams repeat
-    // each one in up to this many later datagrams until it is acked, so one
-    // lost datagram costs no resend wait. The ufrag then carries "c+" after
-    // the prefix (and "w+"). 0 (default) is off: plain 'd' frames.
+    /**
+     * Issue #240, layer 3: with a peer that is ours and offers it too, game
+     * datagrams go in a net channel (src/remote/net) whose datagrams repeat
+     * each one in up to this many later datagrams until it is acked, so one
+     * lost datagram costs no resend wait. The ufrag then carries "c+" after
+     * the prefix (and "w+"). 0 (default) is off: plain 'd' frames.
+     */
     int redundancy = 0;
-    // Issue #289: with the lane on, offer to encrypt it. The ufrag then ends
-    // in "k+" and a new X25519 public key per attempt (netlink/LinkKeys.h);
-    // with a peer that offers one too, the lane's datagrams are sealed with
-    // XChaCha20-Poly1305 both ways. Without the lane nothing is encrypted.
+    /**
+     * Issue #289: with the lane on, offer to encrypt it. The ufrag then ends
+     * in "k+" and a new X25519 public key per attempt (netlink/LinkKeys.h);
+     * with a peer that offers one too, the lane's datagrams are sealed with
+     * XChaCha20-Poly1305 both ways. Without the lane nothing is encrypted.
+     */
     bool encrypt = true;
-    // Game channel (net_GameChannel, moho/net/NetGameChannel.h): the game on this end carries its connection's stream
-    // on a net channel with a peer that offers it too. The ufrag then carries "s+" after "c+" (and "w+"); with a peer
-    // that carries it as well, the lane stays off (the channel repairs losses itself) and the channel takes the keys
-    // the lane would have had. Only where the game itself ends the link (native mode).
+    /**
+     * Game channel (net_GameChannel, moho/net/NetGameChannel.h): the game on this end carries its connection's stream
+     * on a net channel with a peer that offers it too. The ufrag then carries "s+" after "c+" (and "w+"); with a peer
+     * that carries it as well, the lane stays off (the channel repairs losses itself) and the channel takes the keys
+     * the lane would have had. Only where the game itself ends the link (native mode).
+     */
     bool gameChannel = false;
-    // libjuice consent (RFC 7675): the link ends after 30 s without an answer to its consent checks. With this on,
-    // the peer's own authenticated checks count as well (libjuice consent_from_requests, local patch), so a lossy
-    // but working path is dropped only when both sides' checks fail for 30 s. Off: libjuice as released.
+    /**
+     * libjuice consent (RFC 7675): the link ends after 30 s without an answer to its consent checks. With this on,
+     * the peer's own authenticated checks count as well (libjuice consent_from_requests, local patch), so a lossy
+     * but working path is dropped only when both sides' checks fail for 30 s. Off: libjuice as released.
+     */
     bool consentFromRequests = false;
-    // Issue #529: the offerer's watchdog ends the link after 10 s without an answer to its echoes (one a second, as
-    // FAF's Java ICE adapter does). With this on, any datagram the peer sends on the link counts as well, so a lossy
-    // link that still carries the game isn't ended because ten echoes in a row lost their request or their answer
-    // (at 16 % loss on each home connection about one in 1,000 seconds). Off: only echo answers count.
+    /**
+     * Issue #529: the offerer's watchdog ends the link after 10 s without an answer to its echoes (one a second, as
+     * FAF's Java ICE adapter does). With this on, any datagram the peer sends on the link counts as well, so a lossy
+     * link that still carries the game isn't ended because ten echoes in a row lost their request or their answer
+     * (at 16 % loss on each home connection about one in 1,000 seconds). Off: only echo answers count.
+     */
     bool aliveFromData = false;
-    // Tests only: the answerer turns no echo around (its game datagrams still go).
+    /**
+     * Tests only: the answerer turns no echo around (its game datagrams still go).
+     */
     bool testNoEchoAnswers = false;
+    /**
+     * Tests only: how long the game waits for Steam with a peer that takes part (0: as shipped).
+     */
+    std::uint32_t testSteamHoldMs = 0;
+    /**
+     * Steam beside ICE: with a peer that is ours and has Steam too, the game's datagrams go over a Steam connection
+     * once either end's game runs over Steam (steamWanted, or WantSteam later). ICE stays underneath: it carries the
+     * signalling's first round, the game until Steam is open, and the game again if Steam fails. Null: no Steam here.
+     */
+    std::shared_ptr<ISidePathSource> steam;
+    bool steamWanted = false;
+    /**
+     * The peer may move this link, and by onSteamGame the game, to Steam: the game's host. Another peer that wants it
+     * is told no and never learns this player's Steam account.
+     */
+    bool steamFromPeer = false;
   };
 
-  // The prefix faf-netbridge and the engine use.
+  /**
+   * The prefix faf-netbridge and the engine use.
+   */
   inline constexpr const char* kOurUfragPrefix = "fnl+";
 
   struct LinkCallbacks
@@ -146,20 +193,40 @@ namespace scfa::netlink
     std::function<void(LinkState)> onState;
     std::function<void(bool)> onConnected;
     std::function<void(const std::string&)> onLog;
-    // Issue #234: the peer answered our probe (once per connection).
+    /**
+     * Issue #234: the peer answered our probe (once per connection).
+     */
     std::function<void()> onOurPeer;
-    // Issue #239: a WebRTC signal for the peer, JSON text, through iceMsg
-    // like onSignal's message.
+    /**
+     * The engine's placer for this thread (netlink/ThreadPlacer.h): called once on each libjuice thread, at its
+     * first callback here, so packets arrive at the frame's class. Empty: nothing is placed.
+     */
+    ThreadPlacer placeThisThread;
+    /**
+     * Issue #239: a WebRTC signal for the peer, JSON text, through iceMsg
+     * like onSignal's message.
+     */
     std::function<void(const std::string&)> onSignalText;
+    /**
+     * The peer's game runs over Steam, which this end didn't know (once): its other links should too.
+     */
+    std::function<void()> onSteamGame;
   };
 
-  /** Packets and bytes every link in this process has given to ICE, before UDP and IP headers. */
+  /**
+   * Packets and bytes every link in this process has given to ICE, before UDP and IP headers.
+   */
   struct WireTotals
   {
     std::uint64_t packets = 0;
     std::uint64_t bytes = 0;
   };
   WireTotals GetWireTotals();
+
+  /**
+   * At the end of the program, once its links are closed: ends the thread that sends delayed copies.
+   */
+  void StopDelayedSends();
 
   struct LinkStats
   {
@@ -187,9 +254,12 @@ namespace scfa::netlink
     bool laneEncrypted = false;            // issue #289: the lane is on and sealed
     bool gameChannel = false;              // net_GameChannel: both ends offered it (the lane stays off)
     bool gameChannelEncrypted = false;     // and the channel has keys
-    std::uint64_t laneUnauthenticated = 0; // lane datagrams dropped: not sealed with the agreed key
+    remote::net::DatagramCounts laneReceived; // issue #805: lane datagrams from the peer, taken or why not
     double laneRttMs = -1;                 // issue #322: the lane's smoothed RTT, both ends; -1 before a sample
     PathChoice choice;                     // issue #322: the path the player picked
+    bool onSteam = false;                  // the game's datagrams go over Steam
+    bool steamRelayed = false;             // through Valve's relays, not straight to the peer
+    std::uint64_t steamSent = 0;           // of dataSent
   };
 
   class Link
@@ -202,22 +272,46 @@ namespace scfa::netlink
     Link(const Link&) = delete;
     Link& operator=(const Link&) = delete;
 
-    // The offerer starts gathering; the answerer waits for the offer.
+    /**
+     * The offerer starts gathering; the answerer waits for the offer.
+     */
     void Start();
-    // A CandidatesMessage from the peer (iceMsg).
+    /**
+     * A CandidatesMessage from the peer (iceMsg).
+     */
     void OnSignal(const CandidatesMessage& remote);
-    // Issue #239: a WebRTC signal from the peer (IsWebRtcSignal).
+    /**
+     * Issue #239: a WebRTC signal from the peer (IsWebRtcSignal).
+     */
     void OnSignalText(const std::string& json);
-    // Sends 'd' + data. Dropped while not connected, as the Java adapter does.
+    /**
+     * A Steam signal from the peer (SteamSignalFromJson).
+     */
+    void OnSteamSignal(const SteamSignal& signal);
+    /**
+     * This end's game runs over Steam: move this link there when the peer can. Lasts for the link's life.
+     */
+    void WantSteam();
+    /**
+     * Sends 'd' + data. Dropped while not connected, as the Java adapter does.
+     */
     bool Send(const void* data, std::size_t size);
-    // Timers, state changes and restarts.
+    /**
+     * Timers, state changes and restarts.
+     */
     void Tick();
-    // Stops the link for good.
+    /**
+     * Stops the link for good.
+     */
     void Close();
-    // No more restarts after a loss (launcher link GameEnded).
+    /**
+     * No more restarts after a loss (launcher link GameEnded).
+     */
     void SetGameEnded();
-    // Issue #321: drop the connection and connect again, as after a loss. The offerer offers again at once; the
-    // answerer waits for the peer's next offer, which comes when the peer's echo goes unanswered.
+    /**
+     * Issue #321: drop the connection and connect again, as after a loss. The offerer offers again at once; the
+     * answerer waits for the peer's next offer, which comes when the peer's echo goes unanswered.
+     */
     void Reconnect(
       const std::optional<PathChoice>& choice = std::nullopt
     )
@@ -232,15 +326,19 @@ namespace scfa::netlink
     LinkState GetState() const;
     bool IsConnected() const
     {
-      return mConnected.load();
+      return mConnected.load() || mSteamReady.load();
     }
-    // Issue #234: the peer on this connection proved to be ours.
+    /**
+     * Issue #234: the peer on this connection proved to be ours.
+     */
     bool IsOurPeer() const
     {
       return mOurPeer.load();
     }
     LinkStats GetStats() const;
-    // Game channel: both ufrags carry "s+"; `keys` receives this connection's keys when both offered one.
+    /**
+     * Game channel: both ufrags carry "s+"; `keys` receives this connection's keys when both offered one.
+     */
     [[nodiscard]] bool GameChannelOffer(remote::net::ChannelKeys& keys, bool& keyed) const;
     const LinkOptions& GetOptions() const
     {
@@ -255,26 +353,45 @@ namespace scfa::netlink
     void SendCandidatesLocked(Pending& out, Clock::time_point now);
     void ApplyRemoteLocked(Pending& out, const CandidatesMessage& remote, Clock::time_point now);
     void ConnectionLostLocked(Pending& out, const char* reason, Clock::time_point now);
-    // The remote's marks from its ufrag, and the lane keys (#289) when both offer them.
+    /**
+     * The remote's marks from its ufrag, and the lane keys (#289) when both offer them.
+     */
     void NoteRemoteUfragLocked(Pending& out, const std::string& ufrag);
     void NotePeerPathLocked(Pending& out, const std::string& path);
     void StartWebRtcLocked(Pending& out);
     void DropWebRtcLocked(Pending& out);
+    /**
+     * Steam (LinkOptions::steam), each tick: the signals, the connection, the round that agrees on the keys.
+     */
+    void TickSteamLocked(Pending& out, Clock::time_point now);
+    void TickSteamHoldLocked(Pending& out, Clock::time_point now);
+    void NotePeerLinkLocked(Pending& out, const std::string& id);
+    void SendSteamSignalLocked(Pending& out);
+    void DropSteamLocked(Pending& out);
+    void SettleSteamKeysLocked(Pending& out, bool steamKeys);
+    void TakeIceKeysLocked(Pending& out); // the offerer settled on them, whatever this end had
+    void OnSteamData(const std::uint8_t* data, std::size_t size);
+    bool SendSteam(const void* data, std::size_t size);
+    bool GateIceGame(); // false: the game's datagrams don't come in over ICE for now
     void SetStateLocked(Pending& out, LinkState state);
-    void DestroyAgentLocked();
+    void DestroyAgentLocked(Pending& out);
     std::uint32_t AttemptsInLastTwoMinutesLocked(Clock::time_point now) const;
     bool AllowedLocked(CandidateType type, Clock::time_point now) const;
     bool UsableRemoteLocked(const Candidate& c, Clock::time_point now) const;
     std::string RemoteDescriptionLocked(const CandidatesMessage& remote, Clock::time_point now) const;
     void Run(Pending& p);
     void Log(Pending& out, std::string text);
-    // Through the test shaping when it is on (SCFA_NETLINK_TEST_SHAPING), else
-    // straight out.
+    /**
+     * Through the test shaping when it is on (SCFA_NETLINK_TEST_SHAPING), else
+     * straight out.
+     */
     bool SendFramed(const char* framed, std::size_t size);
     bool SendFramedNow(const char* framed, std::size_t size);
     bool SendWebRtc(const std::shared_ptr<WebRtcChannel>& rtc, const void* data, std::size_t size);
-    // Issue #240. None of these is called with mMutex held, and none holds
-    // mLaneMutex while it takes mMutex.
+    /**
+     * Issue #240. None of these is called with mMutex held, and none holds
+     * mLaneMutex while it takes mMutex.
+     */
     void LaneDeliver(const std::uint8_t* data, std::size_t size);
     void LanePoll();
     void LaneTransmit(const std::vector<std::vector<std::uint8_t>>& datagrams);
@@ -311,35 +428,97 @@ namespace scfa::netlink
     std::atomic<std::int64_t> mLastRttMicros{-1};
     std::atomic<bool> mConnected{false};
     std::string mRemoteUfrag;
-    bool mRemoteMarked = false;
+    std::atomic<bool> mRemoteMarked{false}; // read on the agent's receiving thread
     int mProbesSent = 0;
     Clock::time_point mNextProbe{};
     std::atomic<bool> mOurPeer{false};
     std::atomic<bool> mOurPeerReported{false};
-    // Issue #239.
+    /**
+     * Issue #239.
+     */
     bool mRemoteWebRtc = false;
     bool mWebRtcGaveUp = false; // for this connection
     std::shared_ptr<WebRtcChannel> mRtc;
-    // mRtc for LaneTransmit, which must not take mMutex (see there). Held only to copy it.
+    /**
+     * mRtc for LaneTransmit, which must not take mMutex (see there). Held only to copy it.
+     */
     std::mutex mLaneRtcMutex;
     std::shared_ptr<WebRtcChannel> mLaneRtc;
     std::atomic<std::uint64_t> mWebRtcSent{0};
-    // Issue #240.
+    /**
+     * Issue #240.
+     */
     bool mRemoteLane = false;
     std::atomic<bool> mGameChannelAgreed{false}; // both ufrags carry the game channel's mark
     std::atomic<bool> mLaneActive{false};
     std::atomic<bool> mLaneReset{false}; // a new connection: the next use starts a new lane
     mutable std::mutex mLaneMutex;
     std::unique_ptr<remote::net::NetChannel> mLane;
-    // Issue #289. mKeyPair: this attempt's, under mMutex. mLaneKeys: what the
-    // next lane is sealed with, under mLaneMutex; set before the connection
-    // comes up and cleared with the agent, so every lane gets the keys of its
-    // own connection and no key outlives it. mLaneKeyed mirrors it under mMutex.
-    // Issue #322: the selected pair's candidate types, under mMutex.
+    remote::net::DatagramCounts mLaneReceived; // this lane's, under mLaneMutex
+    /**
+     * Issue #289. mKeyPair: this attempt's, under mMutex. mLaneKeys: what the
+     * next lane is sealed with, under mLaneMutex; set before the connection
+     * comes up and cleared with the agent, so every lane gets the keys of its
+     * own connection and no key outlives it. mLaneKeyed mirrors it under mMutex.
+     * Issue #322: the selected pair's candidate types, under mMutex.
+     */
     std::string mLocalType;
     std::string mRemoteType;
     LinkKeyPair mKeyPair;
     std::optional<remote::net::ChannelKeys> mLaneKeys;
     bool mLaneKeyed = false;
+
+    /**
+     * Steam beside ICE. A game connection takes its channel's keys once, when its first answer arrives, and each ICE
+     * attempt has other keys. So that both ends take the same ones, a link whose game runs over Steam holds the game's
+     * datagrams on ICE until the two ends have agreed (one round over Steam) that new game connections use the Steam
+     * signals' keys, or until Steam turns out not to work. A link that carried the game on ICE before keeps ICE's keys.
+     */
+    enum class SteamKeys : std::uint8_t
+    {
+      Open,  // not settled
+      Ice,   // the ICE attempt's, as without Steam
+      Steam, // the Steam signals'
+    };
+    /**
+     * Under mMutex.
+     */
+    bool mSteamWanted = false;
+    bool mSteamGameReported = false;
+    bool mPeerTakesSteam = false;
+    bool mPeerWantsSteam = false;
+    bool mSteamHelloSent = false; // the offerer's first signal, which tells the answerer that we take them
+    bool mSteamSignalDue = false;
+    bool mSteamKeysOffered = false; // this end said it can use them, so the peer may have settled on them
+    std::string mLinkId;            // this link's own (CandidatesMessage::fafLink)
+    std::string mPeerLinkId;        // the peer's, empty until it said one
+    std::string mPeerSteamAddress;
+    std::optional<LinkPublicKey> mPeerSteamKey;
+    LinkKeyPair mSteamKeyPair;
+    std::shared_ptr<ISidePath> mSteam;
+    bool mSteamRoundSent = false; // the offerer's half of the round on this connection
+    int mSteamFailures = 0;
+    std::optional<Clock::time_point> mSteamRetryAt;
+    std::optional<Clock::time_point> mSteamHoldEnds;
+    std::vector<std::vector<std::uint8_t>> mSteamControls; // from the path's thread, for Tick
+    SteamKeys mSteamKeys = SteamKeys::Open;
+    std::atomic<bool> mSteamReady{false}; // the round is done: datagrams go over Steam
+    std::atomic<std::uint64_t> mSteamSent{0};
+    /**
+     * mSteam for Send and the counters, which must not wait for mMutex. Held only to copy it.
+     */
+    mutable std::mutex mSteamSendMutex;
+    std::shared_ptr<ISidePath> mSteamSend;
+    /**
+     * Whether ICE may carry the game now, and whether it has: read and written together.
+     */
+    std::mutex mSteamGateMutex;
+    bool mSteamHold = false;
+    bool mIceCarriedGame = false;
+    /**
+     * Under mLaneMutex.
+     */
+    bool mUseSteamChannelKeys = false;
+    std::optional<remote::net::ChannelKeys> mSteamChannelKeys;
   };
 } // namespace scfa::netlink

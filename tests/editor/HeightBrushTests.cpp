@@ -49,7 +49,9 @@ namespace
     }
   };
 
-  /** Every sample equals each of its symmetric copies. */
+  /**
+   * Every sample equals each of its symmetric copies.
+   */
   ::testing::AssertionResult CopiesEqual(
     const Field& field,
     const Symmetry symmetry
@@ -153,7 +155,9 @@ namespace
     )
   );
 
-  /** RandomStrokes with N-way turns of `turns` copies. */
+  /**
+   * RandomStrokes with N-way turns of `turns` copies.
+   */
   void RandomTurnedStrokes(
     Field& field,
     const int turns,
@@ -238,7 +242,9 @@ namespace
     EXPECT_LT(worst, peak * 0.1) << "peak " << peak;
   }
 
-  /** One step of `brush` at the middle of a 33 x 33 field of `fill`, at full strength with a hard edge. */
+  /**
+   * One step of `brush` at the middle of a 33 x 33 field of `fill`, at full strength with a hard edge.
+   */
   Field Stepped(
     HeightBrush brush,
     const std::uint16_t fill,
@@ -327,7 +333,9 @@ namespace
     EXPECT_LT(field.At(16, 16) - field.At(15, 16), 96);
   }
 
-  /** A field leaning down towards +x (`drop` words a sample) with a little noise, so rain has somewhere to run. */
+  /**
+   * A field leaning down towards +x (`drop` words a sample) with a little noise, so rain has somewhere to run.
+   */
   Field Ramp(
     const int size,
     const int drop
@@ -452,7 +460,9 @@ namespace
     return brush;
   }
 
-  /** Left-right mirrored hills sloping along z (the slope the water follows). */
+  /**
+   * Left-right mirrored hills sloping along z (the slope the water follows).
+   */
   Field MirroredHills()
   {
     Field field(65, 65, 0);
@@ -726,7 +736,9 @@ namespace
 
   // FAF Studio's modes and shapes (D1c): Plateau, Sharpen, the wide Smooth, smooth Noise, shaped brushes.
 
-  /** The samples within `reach` of (cx, cz) equal those of `other` around (ox, oz), mirrored in x when asked. */
+  /**
+   * The samples within `reach` of (cx, cz) equal those of `other` around (ox, oz), mirrored in x when asked.
+   */
   ::testing::AssertionResult SameAround(
     const Field& a,
     const int cx,
@@ -840,7 +852,9 @@ namespace
     EXPECT_NE(field.At(24 + 11, 24), 9000) << "the shoulder blends";
   }
 
-  /** The largest difference between neighbouring samples in a square around (c, c). */
+  /**
+   * The largest difference between neighbouring samples in a square around (c, c).
+   */
   int Roughness(
     const Field& field,
     const int c,

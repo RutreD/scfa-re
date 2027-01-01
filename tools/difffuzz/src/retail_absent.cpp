@@ -61,15 +61,17 @@ namespace retail
   {
     NoRetailImage("Atan2f");
   }
-  double __cdecl Acos(
-    double
+  void __cdecl Acos(
+    double,
+    double*
   )
   {
     NoRetailImage("Acos");
   }
-  double __cdecl Fmod(
+  void __cdecl Fmod(
     double,
-    double
+    double,
+    double*
   )
   {
     NoRetailImage("Fmod");

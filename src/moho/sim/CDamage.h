@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "legacy/containers/List.h"
 #include "legacy/containers/String.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/misc/WeakPtr.h"
@@ -15,6 +16,7 @@ namespace moho
 {
   class Sim;
   class Entity;
+  class Shield;
 
   enum CDamageMethod : std::int32_t
   {
@@ -116,6 +118,21 @@ namespace moho
    * projectile-launcher loops, applies armor scaling and per-army handicap.
    */
   void SIM_DoDamagePoint(Sim* sim, const CDamage& damage);
+
+  /**
+   * One shield that a damage reaches, and how much of the damage the shield's script takes.
+   */
+  struct SShieldDamageEntry
+  {
+    Shield* shield;
+    float absorption;
+  };
+
+  /**
+   * Collects the shields that stand between `damage.mOrigin` and the outside world: for every live shield in
+   * `sim->mShields` whose collision volume the damage sphere (mRadius, falling back to mMaxRadius for ring damage).
+   */
+  void SIM_DoDamage(Sim* sim, fa::list<SShieldDamageEntry>& absorbingShields, const CDamage& damage);
 
   /**
    * Applies one area-radius damage payload around `damage.mOrigin` to all in-range entities filtered by alliance,

@@ -7,14 +7,18 @@
 
 namespace moho
 {
-  // Added in our engine implementation: the warning logged for a recorded checksum that differs from the sim's.
-  // Headless and the replay tests read it back with ParseChecksumMismatch, so the wording lives only here.
+  /**
+   * Added in our engine implementation: the warning logged for a recorded checksum that differs from the sim's.
+   * Headless and the replay tests read it back with ParseChecksumMismatch, so the wording lives only here.
+   */
   inline constexpr char kChecksumMismatchFormat[] = "Beat %d checksum does not match: %s (sim) != %s (%s).";
 
   inline constexpr std::string_view kChecksumMismatchLead = "Beat ";
   inline constexpr std::string_view kChecksumMismatchMarker = " checksum does not match: ";
 
-  // True when `line` holds that warning (anywhere in it); fills in its beat and the sim's checksum when given.
+  /**
+   * True when `line` holds that warning (anywhere in it); fills in its beat and the sim's checksum when given.
+   */
   [[nodiscard]] inline bool ParseChecksumMismatch(
     const std::string_view line,
     int* const beat = nullptr,

@@ -407,8 +407,10 @@ scfa::RType* scfa::preregister_FastVectorWeakPtrIUnitTypeStartup()
   return typeInfo;
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_IUnitTypeInfoStartup_b5549d,
   moho::preregister_IUnitTypeInfoStartup

@@ -26,7 +26,9 @@ namespace scfa::editor
                                      "function", "if",    "in",    "local", "not",      "or",   "repeat",
                                      "return",   "then",  "until", "while", "continue", nullptr};
     const char* const kConstants[] = {"true", "false", "nil", nullptr};
-    // The globals FAF's map scripts reach for most (lua/ScenarioUtilities, the sim's globals).
+    /**
+     * The globals FAF's map scripts reach for most (lua/ScenarioUtilities, the sim's globals).
+     */
     const char* const kEngine[] = {
       "ScenarioInfo",
       "ScenarioUtils",
@@ -66,7 +68,9 @@ namespace scfa::editor
       nullptr
     };
 
-    /** `[[`, `[=[`: its level, or -1. */
+    /**
+     * `[[`, `[=[`: its level, or -1.
+     */
     int LongLevel(
       const std::string& t,
       const std::size_t at

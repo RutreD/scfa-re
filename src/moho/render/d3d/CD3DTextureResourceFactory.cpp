@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/d3d/CD3DTextureResourceFactory.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <string.h>
 #include <typeinfo>
@@ -75,6 +77,14 @@ namespace moho
     if (path != nullptr && path[0] != '\0') {
       const scfa::MemBuffer<const char> data = MapTextureFile(path);
       if (data.mBegin != nullptr) {
+        // Added in our engine implementation: a mapped file is read when it is first touched, so the worker touches
+        // every page here; else the disk would still make the frame wait that unpacks the texture.
+        constexpr std::ptrdiff_t kPage = 4096;
+        char touched = 0;
+        for (const char* at = data.mBegin; at < data.mEnd; at += std::min(kPage, data.mEnd - at)) {
+          touched = static_cast<char>(touched ^ *static_cast<const volatile char*>(at));
+        }
+        static_cast<void>(touched);
         return std::shared_ptr<scfa::MemBuffer<const char>>(new scfa::MemBuffer<const char>(data));
       }
     }

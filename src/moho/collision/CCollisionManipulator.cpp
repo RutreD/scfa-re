@@ -50,8 +50,10 @@ namespace
   constexpr float kAnimCollisionLocalHeight = 0.1f;
   constexpr int kCollisionManipulatorPrecedence = 99;
 
-  // See the Doxygen comment on the declaration (CCollisionManipulator.h) for
-  // the full per-instantiation address list.
+  /**
+   * See the Doxygen comment on the declaration (CCollisionManipulator.h) for
+   * the full per-instantiation address list.
+   */
   moho::CCollisionManipulatorSerializer gCCollisionManipulatorSerializer;
 
   [[nodiscard]] moho::CScrLuaInitFormSet& SimLuaInitSet()
@@ -587,7 +589,7 @@ namespace moho
       outSteady = true;
       return kPoseWriteNone;
     }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
     const auto watchCount = static_cast<std::uint32_t>(mWatchBones.end() - mWatchBones.begin());
     if (!mSteadyValid || watchCount != mSteadyWatchCount) {
       return kPoseWriteNone;
@@ -653,7 +655,7 @@ namespace moho
     bool steadyRecordable = watchCount <= kSteadyBoneSlots;
 #endif
     for (auto* watchBone = mWatchBones.begin(); watchBone != mWatchBones.end(); ++watchBone) {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
       const std::uint32_t slot = steadySlot++;
 #endif
       if ((static_cast<std::uint32_t>(watchBone->mFlags) & kWatchBoneActiveMask) == 0u) {
@@ -666,7 +668,7 @@ namespace moho
       }
       const CAniPoseBone& poseBone = pose->mBones[static_cast<std::size_t>(boneIndex)];
       const moho::math::Vector3f bonePos = poseBone.GetCompositeTransform().pos_;
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
       if (slot < kSteadyBoneSlots) {
         mSteadyBonePos[slot] = bonePos;
         steadyMask |= 1u << slot;
@@ -685,14 +687,14 @@ namespace moho
           }
           // Clear first, then fire with the world position.
           watchBone->mFlags = static_cast<int>(flags & ~kTerrainCollisionNotifiedMask);
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
           steadyRecordable = false;
 #endif
           DispatchOwnerScriptCallback(mOwnerUnit, "OnNotAnimTerrainCollision", lookupBoneName(boneIndex), bonePos);
         } else if (below) {
           // Set first, then fire with the world position.
           watchBone->mFlags = static_cast<int>(flags | kTerrainCollisionNotifiedMask);
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
           steadyRecordable = false;
 #endif
           DispatchOwnerScriptCallback(mOwnerUnit, "OnAnimTerrainCollision", lookupBoneName(boneIndex), bonePos);
@@ -705,7 +707,7 @@ namespace moho
 
       if (kAnimCollisionLocalHeight > localPos.y) {
         if ((static_cast<std::uint32_t>(watchBone->mFlags) & kAnimCollisionNotifiedMask) == 0u) {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
           steadyRecordable = false;
 #endif
           // Fire with the local position, then set the bit.
@@ -719,7 +721,7 @@ namespace moho
       }
     }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
     mSteadyBoneMask = steadyMask;
     mSteadyWatchCount = watchCount;
     mSteadyValid = steadyRecordable;

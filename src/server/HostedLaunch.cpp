@@ -12,12 +12,14 @@
 #include <utility>
 
 #include "lua/LuaTableIterator.h"
+#include "moho/lua/SCR_String.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/LaunchInfoBuilder.h"
 #include "moho/sim/CWldSession.h"
 #include "remote/net/RoomSignals.h"
 #include "update/Utf8Path.h"
+#include "platform/NumberText.h"
 
 // Added in our engine implementation, dedicated server: see HostedLaunch.h.
 
@@ -25,7 +27,9 @@ namespace scfa::server
 {
   namespace
   {
-    /** What `folder` has under `name`, case aside as in the game's file system; empty when there is nothing. */
+    /**
+     * What `folder` has under `name`, case aside as in the game's file system; empty when there is nothing.
+     */
     [[nodiscard]] std::filesystem::path FindIn(
       const std::filesystem::path& folder,
       const std::string& name
@@ -64,16 +68,89 @@ namespace scfa::server
       }
     }
 
-    /** A `PlayerOptions` or `Observers` entry's `OwnerID` as a uid; -1 when it has none. */
+    /**
+     * A `PlayerOptions` or `Observers` entry's `OwnerID` as a uid; -1 when it has none.
+     */
     [[nodiscard]] std::int32_t OwnerUid(
       const LuaPlus::LuaObject& entry
     )
     {
       const LuaPlus::LuaObject owner = entry["OwnerID"];
-      return owner.IsString() ? std::atoi(owner.GetString())
+      return owner.IsString() ? platform::ReadInt(owner.GetString())
                               : (owner.IsNumber() ? static_cast<std::int32_t>(owner.GetNumber()) : -1);
     }
   } // namespace
+
+  namespace
+  {
+    /**
+     * A lobby option of 0 to 86400 seconds, as text or a number; nothing for any other value.
+     */
+    [[nodiscard]] std::optional<double> SecondsOption(
+      const LuaPlus::LuaObject& gameOptions,
+      const char* const key
+    )
+    {
+      double seconds = -1.0;
+      if (gameOptions.IsTable()) {
+        const LuaPlus::LuaObject value = gameOptions[key];
+        if (value.IsNumber()) {
+          seconds = value.GetNumber();
+        } else if (value.IsString()) {
+          const char* const text = value.GetString();
+          char* end = nullptr;
+          seconds = std::strtod(text, &end);
+          if (end == text || *end != '\0') {
+            seconds = -1.0;
+          }
+        }
+      }
+      return seconds >= 0.0 && seconds <= 86400.0 ? std::optional(seconds) : std::nullopt;
+    }
+  } // namespace
+
+  double SpectatorDelaySeconds(
+    const LuaPlus::LuaObject& gameOptions,
+    const std::optional<double> matchRule
+  )
+  {
+    return matchRule ? *matchRule
+                     : SecondsOption(gameOptions, kSpectatorDelayOption).value_or(kDefaultSpectatorDelaySeconds);
+  }
+
+  double RejoinWaitSeconds(
+    const LuaPlus::LuaObject& gameOptions,
+    const std::optional<double> matchRule
+  )
+  {
+    if (matchRule) {
+      return *matchRule;
+    }
+    const double wait = SecondsOption(gameOptions, kRejoinWaitOption).value_or(kDefaultRejoinWaitSeconds);
+    return wait > 0.0 ? wait : SecondsOption(gameOptions, "DisconnectionDelay02").value_or(90.0);
+  }
+
+  void TakeRecordedSpectatorDelay(
+    const std::string& scenarioInfo,
+    LuaPlus::LuaObject& gameOptions
+  )
+  {
+    if (!gameOptions.IsTable()) {
+      return;
+    }
+    try {
+      LuaPlus::LuaObject scenario;
+      (void)moho::SCR_FromString(
+        &scenario, fa::string(scenarioInfo.data(), scenarioInfo.size()), gameOptions.GetActiveState()
+      );
+      const LuaPlus::LuaObject options = scenario.IsTable() ? scenario["Options"] : LuaPlus::LuaObject{};
+      if (options.IsTable()) {
+        gameOptions.SetObject(kSpectatorDelayOption, options[kSpectatorDelayOption]);
+      }
+    } catch (const std::exception&) {
+      // Not a scenario: the match's own option stays.
+    }
+  }
 
   std::string ScenarioName(
     const LuaPlus::LuaObject& scenario,

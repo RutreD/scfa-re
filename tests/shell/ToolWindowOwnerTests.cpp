@@ -19,7 +19,9 @@ namespace
 {
   constexpr const char* kToolTitle = "Owner test tool";
 
-  // A tool window that draws nothing.
+  /**
+   * A tool window that draws nothing.
+   */
   class EmptyToolWindow final : public platform::tools::ToolWindow
   {
   public:
@@ -73,8 +75,10 @@ namespace
       }
     }
 
-    // Whether this window system gives a window an owner at all (SDL's offscreen and dummy
-    // drivers don't).
+    /**
+     * Whether this window system gives a window an owner at all (SDL's offscreen and dummy
+     * drivers don't).
+     */
     [[nodiscard]] bool OwnersWork() const
     {
       SDL_Window* const probe = SDL_CreateWindow("Owner test probe", 16, 16, SDL_WINDOW_HIDDEN);

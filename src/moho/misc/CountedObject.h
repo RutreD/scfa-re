@@ -13,13 +13,6 @@ namespace scfa
 namespace moho
 {
   /**
-   * RTTI-only intrusive-counted pointer wrapper.
-   *
-   * Binary layout contract:
-   * - one raw pointee lane
-   * - static `sType` cache lane for reflected descriptor lookup
-   */
-  /**
    * Intrusive owning pointer for `CountedObject`-derived payloads.
    *
    * The reference counting is not decoration: `moho::SParticle`'s implicit
@@ -122,10 +115,14 @@ namespace moho
      */
     void AddReferenceAtomic() noexcept;
 
-    /** Decrements intrusive reference count and deletes this object when it reaches zero. */
+    /**
+     * Decrements intrusive reference count and deletes this object when it reaches zero.
+     */
     [[nodiscard]] bool ReleaseReference() noexcept;
 
-    /** Atomically decrements intrusive reference count and deletes this object when it reaches zero. */
+    /**
+     * Atomically decrements intrusive reference count and deletes this object when it reaches zero.
+     */
     [[nodiscard]] bool ReleaseReferenceAtomic() noexcept;
 
   protected:
@@ -135,7 +132,9 @@ namespace moho
     CountedObject() noexcept;
 
   public:
-    // Intrusive reference counter used by `CountedPtr<T>`-style ownership paths.
+    /**
+     * Intrusive reference counter used by `CountedPtr<T>`-style ownership paths.
+     */
     std::int32_t mRefCount;
   };
 } // namespace moho

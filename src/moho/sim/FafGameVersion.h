@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "moho/sim/FafGameVersionNumber.h"
 
@@ -28,7 +29,9 @@ namespace moho
    * version, together with the exe of that version.
    */
   inline constexpr int kFafGameVersionOldestSupported = SCFA_FAF_GAME_VERSION_OLDEST;
-  /// The newest game version whose engine patches this engine carries; set in FafGameVersionNumber.h.
+  /**
+   * The newest game version whose engine patches this engine carries; set in FafGameVersionNumber.h.
+   */
   inline constexpr int kFafGameVersionLatest = SCFA_FAF_GAME_VERSION_LATEST;
 
   /**
@@ -43,32 +46,75 @@ namespace moho
     RefuelUndockAboveMaxHealth = 3, ///< #169: aircraft undock when health >= max health (3840)
     ShieldRepair = 4,               ///< #175: shield repair scales with resources, and needs the shield on (3840)
     ProjectileMapEdgeCollision = 5, ///< #180: terrain extends past the map edge; replaces #154 (3841)
-    /// Engine feature, not an FA-Binary-Patches one: a map's `ScenarioInfo.WaterBodies` add water levels
-    /// besides its sea (.plans/water-levels/PLAN.md). In no release yet: on only by `sim_FixWaterBodies`.
+    /**
+     * Engine feature, not an FA-Binary-Patches one: a map's `ScenarioInfo.WaterBodies` add water levels
+     * besides its sea (.plans/water-levels/PLAN.md). In no release yet: on only by `sim_FixWaterBodies`.
+     */
     WaterBodies = 6,
-    /// Engine feature, experimental: flow-field pathing (moho/path/FlowField.h). On for a session whose launch says
-    /// so (`SCFA_LaunchHasFlowField`), which every player's must; `sim_FixFlowFieldPathing` forces it for tests.
+    /**
+     * Engine feature, experimental: flow-field pathing (moho/path/FlowField.h). On for a session whose launch says
+     * so (`SCFA_LaunchHasFlowField`), which every player's must; `sim_FixFlowFieldPathing` forces it for tests.
+     */
     FlowFieldPathing = 7,
-    /// Engine feature: a water body with a `River` (a sloped surface along a centreline, falls that block
-    /// movement, docs/modding/RIVERS.md). Needs `WaterBodies`. In no release yet: on only by `sim_FixRivers`.
-    /// Off, a river body with an `Elevation` is a flat lake and one without is skipped.
+    /**
+     * Engine feature: a water body with a `River` (a sloped surface along a centreline, falls that block
+     * movement, docs/modding/RIVERS.md). Needs `WaterBodies`. In no release yet: on only by `sim_FixRivers`.
+     * Off, a river body with an `Elevation` is a flat lake and one without is skipped.
+     */
     WaterRivers = 8,
-    /// Engine feature: an engineer told to assist a unit that doesn't move, already in build range of it, works from
-    /// where it stands: no walk to a spot by a factory first, and none while there is nothing to assist. On for a
-    /// session whose launch says so (`kScfaInstantAssistOption`); `sim_FixInstantAssist` forces it for tests.
+    /**
+     * Engine feature: an engineer told to assist a unit that doesn't move, already in build range of it, works from
+     * where it stands: no walk to a spot by a factory first, and none while there is nothing to assist. On for a
+     * session whose launch says so (`kScfaInstantAssistOption`); `sim_FixInstantAssist` forces it for tests.
+     */
     InstantAssist = 9,
-    /// FA-Binary-Patches #179: `UnitWeapon::CanFire` checks the weapon's own fire lock (`UnitWeapon:SetWeaponBusy`)
-    /// instead of the unit's busy state, so one weapon's firing cycle no longer holds its siblings. In no release yet:
-    /// on only by `sim_FixPerWeaponBusy`.
+    /**
+     * FA-Binary-Patches #179: `UnitWeapon::CanFire` checks the weapon's own fire lock (`UnitWeapon:SetWeaponBusy`)
+     * instead of the unit's busy state, so one weapon's firing cycle no longer holds its siblings. In no release yet:
+     * on only by `sim_FixPerWeaponBusy`.
+     */
     PerWeaponBusy = 10,
-    /// A fix of our own: a paused missile launcher loads the missile that units assisting it have finished
-    /// (`CAiSiloBuildImpl::SiloTick`). In the original it stays at 100 % until the launcher goes on. In every new game
-    /// that records its fixes.
+    /**
+     * A fix of our own: a paused missile launcher loads the missile that units assisting it have finished
+     * (`CAiSiloBuildImpl::SiloTick`). In the original it stays at 100 % until the launcher goes on. In every new game
+     * that records its fixes.
+     */
     SiloLoadsWhilePaused = 11,
-    Count = 12,
+    /**
+     * Engine feature: the units of a player the lobby host gave an income bonus produce that much more mass and energy
+     * (`SCFA_SessionResourceBonus`). On for a session whose launch says so (`kScfaHandicapOption`).
+     */
+    ResourceBonus = 12,
+    /**
+     * Engine feature: an engineer builds from as far away as it can reach, where it reaches as many of its queued
+     * buildings as it can, instead of walking up to the next one (moho/unit/tasks/BuildReach.h). On for a session
+     * whose launch says so (`kScfaBuildFromReachOption`); `sim_FixBuildFromReach` forces it for tests.
+     */
+    BuildFromReach = 13,
+    /**
+     * Fixes of our own to what units and their scripts may do, one switch for all: a switched-off unit's refund is
+     * paid once, upgrades and build sites follow the build rules, and scripts get answers about the unit as it is now
+     * (docs/reference/SWITCHES.md lists them). In every new game that records its fixes, once every player's build has
+     * them (`EPeerFeature::UnitRuleFixes`).
+     */
+    UnitRuleFixes = 14,
+    /**
+     * Fix of our own: an order's places must be numbers, and an interface message brings a script only units its
+     * sender may order. Recorded like the unit rule fixes (`EPeerFeature::OrderChecks`).
+     */
+    OrderChecks = 15,
+    /**
+     * Fixes of our own that change the balance: slowed units, late hits, weapons' choice of target, the Stop order of
+     * missile launchers, animation lengths, shared capture progress (docs/reference/SWITCHES.md lists them). On only
+     * by `sim_FixBalance`.
+     */
+    BalanceFixes = 16,
+    Count = 17,
   };
 
-  /// `SScfaSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.
+  /**
+   * `SScfaSimFixInfo::mFirstGameVersion` of a fix no FAF release carries yet: on only by its switch.
+   */
   inline constexpr int kFafGameVersionUnreleased = 0x7FFFFFFF;
 
   /**
@@ -84,7 +130,9 @@ namespace moho
    */
   inline constexpr const char* kScfaSimFixesOption = "ScfaSimFixes";
 
-  /// Fixes active in the current session, one bit per `EScfaSimFix`; set by `SCFA_BeginSession`.
+  /**
+   * Fixes active in the current session, one bit per `EScfaSimFix`; set by `SCFA_BeginSession`.
+   */
   extern std::uint32_t gScfaSessionSimFixes;
 
   /**
@@ -98,32 +146,40 @@ namespace moho
     return (gScfaSessionSimFixes & (1u << static_cast<std::uint32_t>(fix))) != 0u;
   }
 
-  /// The game version the current session runs as.
+  /**
+   * The game version the current session runs as.
+   */
   [[nodiscard]] int SCFA_GetSessionGameVersion() noexcept;
 
   /**
-   * Remembers the game version a replay was recorded with; the next replay session that begins
-   * plays with it. Called by `VCR_SetupReplaySession` after reading the header.
+   * Added in our engine implementation (player handicap): one player's income bonus in the current session, in
+   * percent.
    */
-  void SCFA_SetReplayGameVersion(int gameVersion) noexcept;
+  struct SScfaResourceBonus
+  {
+    std::string player;
+    int percent = 0;
+  };
 
-  /// Added in our engine implementation (issue #779): what a session's begin and a replay's setup set, for a sim run
-  /// beside the game's (the sim-speed probe) to put back after it.
+  /**
+   * Added in our engine implementation (issue #779): what a session's begin sets, for a sim run beside the game's
+   * (the sim-speed probe) to put back after it.
+   */
   struct SScfaSessionState
   {
     int sessionGameVersion;
-    int replayGameVersion;
     std::uint32_t simFixes;
+    std::vector<SScfaResourceBonus> resourceBonuses;
   };
 
-  [[nodiscard]] SScfaSessionState SCFA_SaveSessionState() noexcept;
-  void SCFA_RestoreSessionState(const SScfaSessionState& state) noexcept;
+  [[nodiscard]] SScfaSessionState SCFA_SaveSessionState();
+  void SCFA_RestoreSessionState(const SScfaSessionState& state);
 
   /**
-   * Fixes the game version and the active simulation fixes for a session that is about to create its sim: the recorded
-   * version for a replay, the game data's version otherwise (`SCFA_GetGameDataVersion`).
+   * Fixes the game version and the active simulation fixes for a session that is about to create its sim: the version
+   * the replay carries (`mReplayGameVersion`), the game data's version otherwise (`SCFA_GetGameDataVersion`).
    */
-  void SCFA_BeginSession(bool isReplay, std::string_view scenarioInfoText = {});
+  void SCFA_BeginSession(const SWldSessionInfo& sessionInfo);
 
   /**
    * Added in our engine implementation (flow-field pathing): the key in a launch's `ScenarioInfo.Options` that says
@@ -132,7 +188,9 @@ namespace moho
    */
   inline constexpr const char* kScfaFlowFieldOption = "FafFlowFieldPathing";
 
-  /// Whether this build has flow-field pathing at all (the `SCFA_FLOWFIELD_PATHING` build option).
+  /**
+   * Whether this build has flow-field pathing at all (the `SCFA_FLOWFIELD_PATHING` build option).
+   */
   [[nodiscard]] constexpr bool SCFA_FlowFieldBuilt() noexcept
   {
 #if defined(SCFA_FLOWFIELD_PATHING) && SCFA_FLOWFIELD_PATHING
@@ -142,7 +200,9 @@ namespace moho
 #endif
   }
 
-  /// The player's switch `path_FlowField`: whether the next game this client sets up plays with flow fields.
+  /**
+   * The player's switch `path_FlowField`: whether the next game this client sets up plays with flow fields.
+   */
   [[nodiscard]] bool SCFA_FlowFieldWanted() noexcept;
 
   /**
@@ -165,12 +225,43 @@ namespace moho
   inline constexpr const char* kScfaInstantAssistOption = "FafInstantAssist";
 
   /**
+   * Added in our engine implementation (player handicap): the lobby option in a launch's `ScenarioInfo.Options` that
+   * turns `EScfaSimFix::ResourceBonus` on ('On'). The lobby starts such a game only when every player announces the
+   * feature (`EPeerFeature::ResourceBonus`).
+   */
+  inline constexpr const char* kScfaHandicapOption = "ScfaPlayerHandicap";
+
+  /**
+   * The income bonuses of such a game, in the same options: a table of player name to percent.
+   */
+  inline constexpr const char* kScfaResourceBonusOption = "ScfaResourceBonus";
+
+  /**
+   * The largest income bonus a launch can give, in percent; a larger one counts as this.
+   */
+  inline constexpr int kScfaResourceBonusMax = 100;
+
+  /**
+   * The income bonus in percent the current session's launch gives the player of that name; 0 for everyone else, and
+   * for everyone in a session without `EScfaSimFix::ResourceBonus`. Set by `SCFA_BeginSession`.
+   */
+  [[nodiscard]] int SCFA_SessionResourceBonus(std::string_view playerName) noexcept;
+
+  /**
+   * Added in our engine implementation: the lobby option that turns `EScfaSimFix::BuildFromReach` on ('On'), under the
+   * same rule (`EPeerFeature::BuildFromReach`).
+   */
+  inline constexpr const char* kScfaBuildFromReachOption = "ScfaBuildFromReach";
+
+  /**
    * Whether the serialized `ScenarioInfo` of a launch has `Options[key]` on: true, or the text "On" / "true" (any
    * case), as a lobby option's value key is. Reads the text without a Lua state when the key isn't in it.
    */
   [[nodiscard]] bool SCFA_LaunchOptionOn(std::string_view scenarioInfoText, const char* key) noexcept;
 
-  /// Added in our engine implementation (#712): the fixes' names, comma-separated, in `EScfaSimFix` order.
+  /**
+   * Added in our engine implementation (#712): the fixes' names, comma-separated, in `EScfaSimFix` order.
+   */
   [[nodiscard]] std::string SCFA_SimFixNames(std::uint32_t fixes);
 
   /**
@@ -180,18 +271,31 @@ namespace moho
   [[nodiscard]] std::uint32_t SCFA_ParseSimFixNames(std::string_view text, std::string& unknown);
 
   /**
+   * Added in our engine implementation (#1173): what a launch plays with and this build doesn't have, by the names
+   * of `SCFA_SimFixNames`, comma-separated: its game will desync here. Empty when nothing is missing.
+   */
+  [[nodiscard]] std::string SCFA_MissingSimFixes(std::string_view scenarioInfoText);
+
+  /**
    * Added in our engine implementation (#712): the fixes a new game this client starts with `options` (the launch's
    * `ScenarioInfo.Options`) plays with: the game data's version, the launch's own options and the `sim_Fix*` switches.
    */
   [[nodiscard]] std::uint32_t SCFA_NewGameSimFixes(const LuaPlus::LuaObject& options);
 
-  /// Added in our engine implementation (#712): writes `SCFA_NewGameSimFixes` into `options[kScfaSimFixesOption]`.
-  void SCFA_RecordSimFixes(LuaPlus::LuaObject& options);
+  /**
+   * Added in our engine implementation (#712): writes `SCFA_NewGameSimFixes` into `options[kScfaSimFixesOption]`, less
+   * `withheld`, the fixes (one bit per `EScfaSimFix`) that some player's build doesn't have.
+   */
+  void SCFA_RecordSimFixes(LuaPlus::LuaObject& options, std::uint32_t withheld = 0u);
 
-  /// The serialized `ScenarioInfo` of a session's launch, for `SCFA_BeginSession`; empty when it has none.
+  /**
+   * The serialized `ScenarioInfo` of a session's launch, for `SCFA_BeginSession`; empty when it has none.
+   */
   [[nodiscard]] std::string_view SCFA_SessionScenarioText(const SWldSessionInfo& sessionInfo) noexcept;
 
-  /** The game version of the mounted game data: `Version` in `/lua/version.lua`, as FAF's `GetVersion()` returns it. */
+  /**
+   * The game version of the mounted game data: `Version` in `/lua/version.lua`, as FAF's `GetVersion()` returns it.
+   */
   [[nodiscard]] int SCFA_GetGameDataVersion();
 
   /**

@@ -115,23 +115,31 @@ namespace scfa::remote::client
     void
     DrawNetworkStats(moho::CD3DPrimBatcher* batcher, float anchorX, float anchorY, float scaleX, float scaleY) override;
 
-    /** The lockstep driver standing in for the server. */
+    /**
+     * The lockstep driver standing in for the server.
+     */
     [[nodiscard]] moho::ISTIDriver* Server() const noexcept
     {
       return mServer.get();
     }
 
   private:
-    /** One beat through the wire: server encode, client decode and rebuild. */
+    /**
+     * One beat through the wire: server encode, client decode and rebuild.
+     */
     void PassThroughWire(moho::SSyncData& packet);
     void LogSummary(const char* when) const;
-    /** Marshals one command (`send` calls `mMarshaller`) through to the server; its cookie. */
+    /**
+     * Marshals one command (`send` calls `mMarshaller`) through to the server; its cookie.
+     */
     template <class Send>
     moho::CmdId SendCommand(Send&& send);
 
     std::unique_ptr<moho::ISTIDriver> mServer;
     CLoopbackLink mLink;
-    // The command path (WP11.1): marshaller -> client manager -> the server's decoder -> intake.
+    /**
+     * The command path (WP11.1): marshaller -> client manager -> the server's decoder -> intake.
+     */
     CLoopbackCommandIntake mIntake;
     std::unique_ptr<LuaPlus::LuaState> mCommandLua; // decodes the Lua payloads on the server end
     fa::auto_ptr<scfa::Stream> mNoRecording;
@@ -140,10 +148,14 @@ namespace scfa::remote::client
     moho::CMarshaller mMarshaller;
     std::uint64_t mCommandsSent = 0;
     std::uint64_t mCommandsDropped = 0;
-    // Session requests (WP11.1).
-    /** Sends the cameras held back by the rate limit once their interval has passed. */
+    /**
+     * Sends the cameras held back by the rate limit once their interval has passed.
+     */
     void FlushGeomCams(bool force);
     SLoopbackOptions mOptions;
+    /**
+     * Session requests (WP11.1).
+     */
     std::uint64_t mArmyRequests = 0;
     std::uint64_t mArmyRefusals = 0;
     fa::vector<moho::GeomCamera3> mPendingCams;

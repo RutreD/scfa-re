@@ -54,6 +54,12 @@ on:
       job_minutes:
         description: Minutes each job plays (fewer = more, shorter jobs; at most 300)
         default: "300"
+      sim_workers:
+        description: The sim's helper threads (/simworkers; perf has its own, perf_workers). With 1, the unit ticks ahead never start
+        default: "1"
+      engine_args:
+        description: More switches for headless, e.g. /con sim_UnitTicksAheadMin=1;sim_ReconTickAheadMin=1
+        default: ""
       perf:
         description: Also time every replay (one at a time per job; beat p50/p99, Lua collections, CPU, memory; report perf.html)
         type: boolean
@@ -79,7 +85,7 @@ concurrency:
 
 env:
   GAME_VERSION: ${{ inputs.game_version || '3841' }}
-  # Jobs play for this long; plan.py packs shards to it, shard.py starts nothing that would not
+  # Jobs play for this long; `plan` packs shards to it, and `shard` starts nothing that would not
   # end by then. A job may run 360 minutes in all.
   PLAY_MINUTES: ${{ inputs.job_minutes || '150' }}
 
@@ -88,7 +94,7 @@ jobs:
   build:
     needs: plan
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # The pinned toolchain's system (LINUX image in cmake/settings/tools.cmake).
     container: ${{ needs.plan.outputs.linux-image }} # zizmor: ignore[unpinned-images] # that row has its digest
     steps:
@@ -112,11 +118,11 @@ jobs:
         with:
           name: headless
           path: build/linux-clang-x64-release/headless
-          retention-days: 7
+          retention-days: 7 # for the checks: the shards of this run take it, also those of another attempt
 
   plan:
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
       sha: ${{ steps.commit.outputs.sha }}
@@ -138,7 +144,10 @@ jobs:
         uses: $/.github/actions/tools
         with:
           commit: ${{ steps.commit.outputs.sha }}
-      - uses: $/.github/actions/python
+      # Built once for the run: the other jobs take it from here. Of this workflow's commit, like the lists.
+      - uses: $/.github/actions/replays
+        with:
+          build: "true"
       # What the prewarm learnt about each replay (ready, or why not). Without it every corpus
       # replay is scheduled and the jobs check them.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -165,7 +174,7 @@ jobs:
       - id: plan
         run: >
           mkdir -p cache/index &&
-          python tools/parity-data/plan.py --corpus tools/parity-data/corpus/$GAME_VERSION.tsv.gz --index cache/index
+          build/replays-tool/scfa_replays plan --corpus tools/parity-data/corpus/$GAME_VERSION.tsv.gz --index cache/index
           --set ${{ inputs.set || 'nightly' }} --sample ${{ inputs.sample || '5000' }} --seed ${{ inputs.seed || '1' }} --slots ${{ inputs.perf && '1' || '4' }}
           --desynced tools/parity-data/desynced/$GAME_VERSION.txt ${{ (inputs.set || 'nightly') == 'nightly' && '--max-shards 40' || '' }}
           --batch "${{ inputs.batch || '1/1' }}" --budget-minutes "$PLAY_MINUTES" ${{ inputs.after_run != '' && '--after after' || '' }}
@@ -175,12 +184,12 @@ jobs:
         with:
           name: plan
           path: plan.json
-          retention-days: 30
+          retention-days: 30 # a record: which replays were played
 
   run:
     if: github.repository == 'Draiget/scfa-re'
     needs: [build, plan]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 350
     # PARITY_RETAIL_KEY is this environment's secret, given to master only. No deployment: the
     # secret comes without one, and one per shard filled the environment's deployment history.
@@ -195,7 +204,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
+      - uses: $/.github/actions/replays
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: headless
@@ -242,31 +251,45 @@ jobs:
           path: cache/replays
           key: replays-${{ env.GAME_VERSION }}-b${{ matrix.bucket }}-latest
           restore-keys: replays-${{ env.GAME_VERSION }}-b${{ matrix.bucket }}-
-      - run: >
-          mkdir -p cache/replays cache/maps cache/m28 &&
-          python tools/parity-data/shard.py --plan plan.json --shard ${{ matrix.shard }} --headless bin/headless
-          --pack game --replays cache/replays --maps cache/maps --m28 cache/m28 --work work
-          --out results --minutes "$PLAY_MINUTES" --game-version "$GAME_VERSION"
-          ${{ inputs.oracle_check && '--oracle-check' || '' }}
-          ${{ inputs.spy_check && '--spy-check' || '' }}
-          ${{ inputs.perf && format('--perf --simworkers {0}', inputs.perf_workers || '0') || '' }}
-          ${{ inputs.perf && inputs.load_trace && '--load-trace' || '' }}
+      - env:
+          SHARD: ${{ matrix.shard }}
+          ORACLE_CHECK: ${{ inputs.oracle_check }}
+          SPY_CHECK: ${{ inputs.spy_check }}
+          PERF: ${{ inputs.perf }}
+          PERF_WORKERS: ${{ inputs.perf_workers || '0' }}
+          SIM_WORKERS: ${{ inputs.sim_workers || '1' }}
+          ENGINE_ARGS: ${{ inputs.engine_args }}
+          LOAD_TRACE: ${{ inputs.load_trace }}
+        run: |
+          mkdir -p cache/replays cache/maps cache/m28
+          options=()
+          if [ "$ORACLE_CHECK" = true ]; then options+=(--oracle-check); fi
+          if [ "$SPY_CHECK" = true ]; then options+=(--spy-check); fi
+          if [ "$PERF" = true ]; then options+=(--perf --simworkers "$PERF_WORKERS"); else options+=(--simworkers "$SIM_WORKERS"); fi
+          if [ -n "$ENGINE_ARGS" ]; then options+=(--engine-args "$ENGINE_ARGS"); fi
+          if [ "$PERF" = true ] && [ "$LOAD_TRACE" = true ]; then options+=(--load-trace); fi
+          build/replays-tool/scfa_replays shard --plan plan.json --shard "$SHARD" --headless bin/headless \
+            --pack game --replays cache/replays --maps cache/maps --m28 cache/m28 --work work \
+            --out results --minutes "$PLAY_MINUTES" --game-version "$GAME_VERSION" "${options[@]}"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-${{ matrix.shard }}
           path: results
-          retention-days: 30
+          retention-days: 30 # a trace: each game that was played
 
   report:
     needs: [plan, run]
     if: github.repository == 'Draiget/scfa-re' && (always() && needs.plan.result == 'success')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
+      - uses: $/.github/actions/replays
+      # The check of the sim-speed model is a script (tools/simspeed/report.py).
+      - if: inputs.perf && inputs.load_trace
+        uses: $/.github/actions/python
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plan
@@ -282,10 +305,10 @@ jobs:
           run-id: ${{ inputs.after_run }}
           github-token: ${{ github.token }}
       - run: >
-          python tools/parity-data/report.py --plan plan.json --results results
+          build/replays-tool/scfa_replays report --plan plan.json --results results
           ${{ inputs.after_run != '' && '--after after' || '' }}
           --expected tools/parity-data/expected/$GAME_VERSION.json --out report --no-fail
-          --title "Replay parity: ${{ inputs.ref || 'master' }}, set ${{ inputs.set || 'nightly' }}${{ inputs.batch && inputs.batch != '1/1' && format(' batch {0}', inputs.batch) || '' }}, game version $GAME_VERSION${{ inputs.after_run != '' && format(', after run {0}', inputs.after_run) || '' }}"
+          --title "Replay parity: ${{ inputs.ref || 'master' }}, set ${{ inputs.set || 'nightly' }}${{ inputs.batch && inputs.batch != '1/1' && format(' batch {0}', inputs.batch) || '' }}, game version $GAME_VERSION, /simworkers ${{ inputs.perf && (inputs.perf_workers || '0') || inputs.sim_workers || '1' }} ${{ inputs.engine_args }}${{ inputs.after_run != '' && format(', after run {0}', inputs.after_run) || '' }}"
       - if: inputs.perf && inputs.perf_base_run != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -295,7 +318,7 @@ jobs:
           github-token: ${{ github.token }}
       - if: inputs.perf
         run: >
-          python tools/parity-data/perf_report.py --results results --out report
+          build/replays-tool/scfa_replays perf-report --results results --out report
           --label "${{ inputs.ref || 'master' }}" ${{ inputs.perf_base_run != '' && format('--base perf-base --base-label "run {0}"', inputs.perf_base_run) || '' }}
           --title "Replay speed: ${{ inputs.ref || 'master' }}, /simworkers ${{ inputs.perf_workers || '0' }}, set ${{ inputs.set || 'nightly' }}, game version $GAME_VERSION"
       # The sim-speed model of issue 779 checked on every replay's series (tools/simspeed/README.md). With
@@ -311,7 +334,7 @@ jobs:
         with:
           name: report
           path: report
-          retention-days: 90
+          retention-days: 90 # a record: releases and later runs are compared with it
 
   # A desync never fails the run (report --no-fail), so a failed job in the nightly is CI's: a lost
   # runner, a timeout, a cache or network error. Nightly retry re-runs the failed jobs once this run
@@ -319,7 +342,7 @@ jobs:
   retry:
     needs: [build, plan, run, report]
     if: github.repository == 'Draiget/scfa-re' && (failure() && github.event_name == 'schedule' && github.run_attempt < 3)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       actions: write # starts Nightly retry
     steps:
@@ -329,19 +352,23 @@ jobs:
 
   # A re-run started by Nightly retry ends without starting Nightly release (GitHub starts no
   # workflow from what the workflow token did), so this run starts it, when the report passes the
-  # same gate as Nightly release's plan (tools/release/parity_gate.py: at most 5 % new desyncs).
+  # same gate as Nightly release's plan (tools/release/check/ParityGate.h: at most 5 % new desyncs).
   release:
     needs: [run, report]
     if: github.repository == 'Draiget/scfa-re' && (github.event_name == 'schedule' && github.run_attempt > 1 && github.triggering_actor == 'github-actions[bot]')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
       actions: write # starts Nightly release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: tools/release
+          sparse-checkout: | # the program that reads the report, and what builds it
+            cmake/
+            src/online/
+            tools/release/
           persist-credentials: false
+      - uses: $/.github/actions/tools
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: report
@@ -350,7 +377,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |-
           gate=0
-          line=$(python3 tools/release/parity_gate.py report/report.json) || gate=$?
+          line=$(cmake -P tools/release/Release.cmake parity-gate report/report.json) || gate=$?
           echo "$line" | tee -a "$GITHUB_STEP_SUMMARY"
           case $gate in
             0) ;;

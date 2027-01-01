@@ -47,7 +47,9 @@ namespace
     }
   };
 
-  // Every kind the hidden process writes, with the commander loss credited from the score lines as the live score is.
+  /**
+   * Every kind the hidden process writes, with the commander loss credited from the score lines as the live score is.
+   */
   TEST_F(
     LuaReplayEvents,
     TheHiddenProcessLinesGiveEveryKindOfMoment
@@ -76,7 +78,9 @@ namespace
     EXPECT_EQ(Num("return table.getn(Moments())"), 8.0);
   }
 
-  // What the score showed before the first line gives way to the lines, and the score is not read again after them.
+  /**
+   * What the score showed before the first line gives way to the lines, and the score is not read again after them.
+   */
   TEST_F(
     LuaReplayEvents,
     TheScoreCountsUntilTheHiddenProcessWrites
@@ -99,8 +103,10 @@ namespace
     EXPECT_FALSE(Bool("return Prepared()"));
   }
 
-  // The hidden process stopped before the end (turned off, or failed): the score counts past its last line, and a
-  // line of it read late for that stretch is not counted twice. While it runs, or once it wrote the end, it doesn't.
+  /**
+   * The hidden process stopped before the end (turned off, or failed): the score counts past its last line, and a
+   * line of it read late for that stretch is not counted twice. While it runs, or once it wrote the end, it doesn't.
+   */
   TEST_F(
     LuaReplayEvents,
     TheScoreTakesOverWhereTheHiddenProcessStopped
@@ -136,7 +142,9 @@ namespace
     EXPECT_EQ(Str("return Kinds()"), "");
   }
 
-  // A jump in the replay leaves a gap: the counts after it are a new start, not a loss, nor a wave.
+  /**
+   * A jump in the replay leaves a gap: the counts after it are a new start, not a loss, nor a wave.
+   */
   TEST_F(
     LuaReplayEvents,
     AScoreAfterAGapMakesNoMoments
@@ -149,7 +157,9 @@ namespace
     EXPECT_EQ(Num("return table.getn(Heat())"), 0.0);
   }
 
-  // Two experimentals finished two seconds apart are two moments; the same stretch watched again adds none.
+  /**
+   * Two experimentals finished two seconds apart are two moments; the same stretch watched again adds none.
+   */
   TEST_F(
     LuaReplayEvents,
     CountsCloseTogetherAreSeparateMomentsAndRewatchingAddsNone
@@ -176,8 +186,10 @@ namespace
     EXPECT_EQ(Str("return Kinds()"), "x1@200 x1@220 x1@320");
   }
 
-  // The hidden process stopped after an experimental it gave but before its next score: the score that takes over
-  // counts that one too, now or a few seconds later, and it is not kept twice; the next one is.
+  /**
+   * The hidden process stopped after an experimental it gave but before its next score: the score that takes over
+   * counts that one too, now or a few seconds later, and it is not kept twice; the next one is.
+   */
   TEST_F(
     LuaReplayEvents,
     TheScoreTakingOverDoesNotCountTheHiddenProcessExperimentalsAgain
@@ -206,8 +218,10 @@ namespace
     EXPECT_EQ(Str("return Kinds()"), "x2@150:url0402 g1@190:xab1401 x2@240");
   }
 
-  // One tick's score lines read in two polls are one set of counts: an army of the first poll keeps its counts for the
-  // credit when the score takes over and for what changes after.
+  /**
+   * One tick's score lines read in two polls are one set of counts: an army of the first poll keeps its counts for the
+   * credit when the score takes over and for what changes after.
+   */
   TEST_F(
     LuaReplayEvents,
     ATickScoreLinesReadInTwoPollsAreOneSetOfCounts
@@ -226,7 +240,9 @@ namespace
     EXPECT_EQ(Str("return Kinds()"), "x1@150:url0402 x1@240 c2@260");
   }
 
-  // Two commanders lost close together are two losses, each credited to its own killer; watching again adds none.
+  /**
+   * Two commanders lost close together are two losses, each credited to its own killer; watching again adds none.
+   */
   TEST_F(
     LuaReplayEvents,
     CommandersLostCloseTogetherKeepTheirKillersWhenWatchedAgain
@@ -244,8 +260,10 @@ namespace
     EXPECT_EQ(Str("return Kinds()"), "c1@200<2 c2@220<3");
   }
 
-  // With the eye closed nothing after the playhead shows: a value is dated by the score that saw it, and the wave of a
-  // stretch counts only the losses up to the limit it is asked for.
+  /**
+   * With the eye closed nothing after the playhead shows: a value is dated by the score that saw it, and the wave of a
+   * stretch counts only the losses up to the limit it is asked for.
+   */
   TEST_F(
     LuaReplayEvents,
     ValuesAndTheWaveCarryTheTickTheyWereSeen

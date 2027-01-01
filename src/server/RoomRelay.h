@@ -32,14 +32,18 @@
 
 namespace scfa::server
 {
-  /** Plan WP17.1: who controls a server lobby (the match file's `MatchLobbyControl`). */
+  /**
+   * Plan WP17.1: who controls a server lobby (the match file's `MatchLobbyControl`).
+   */
   enum class ERoomControl : std::uint8_t
   {
     Organiser, // nobody in it hosts: the match's options and slots hold (WPR.49)
     Player,    // the logical host changes options and ejects, as a host does
   };
 
-  /** "organiser" or "player"; nothing for any other text. */
+  /**
+   * "organiser" or "player"; nothing for any other text.
+   */
   [[nodiscard]] std::optional<ERoomControl> ReadRoomControl(std::string_view text) noexcept;
 
   struct SLobbyRelayLimits
@@ -75,7 +79,9 @@ namespace scfa::server
     void AddParticipant(std::int32_t uid);
     void RemoveParticipant(std::int32_t uid);
     [[nodiscard]] bool IsParticipant(std::int32_t uid) const;
-    /** At launch: every frame from now on is `Closed`. */
+    /**
+     * At launch: every frame from now on is `Closed`.
+     */
     void Close() noexcept
     {
       mOpen = false;
@@ -84,14 +90,18 @@ namespace scfa::server
     {
       return mOpen;
     }
-    /** Plan WPR.49: the game options the match pins, which no participant's message changes. */
+    /**
+     * Plan WPR.49: the game options the match pins, which no participant's message changes.
+     */
     void PinOptions(
       SPinnedOptions pinned
     )
     {
       mPinned = std::move(pinned);
     }
-    /** Plan WP17.1: organised (the default) or player-hosted. */
+    /**
+     * Plan WP17.1: organised (the default) or player-hosted.
+     */
     void SetControl(
       const ERoomControl control
     ) noexcept
@@ -102,7 +112,9 @@ namespace scfa::server
     {
       return mControl;
     }
-    /** The current logical host (0: none), whose ejects go through in a player-hosted lobby. */
+    /**
+     * The current logical host (0: none), whose ejects go through in a player-hosted lobby.
+     */
     void SetHost(
       const std::int32_t uid
     ) noexcept
@@ -110,7 +122,9 @@ namespace scfa::server
       mHost = uid;
     }
 
-    /** A `Lobby` frame's body from `from` (varint uid it is for, then the message) at `nowUs`. */
+    /**
+     * A `Lobby` frame's body from `from` (varint uid it is for, then the message) at `nowUs`.
+     */
     [[nodiscard]] ERoomRelayVerdict Take(
       std::int32_t from,
       std::span<const std::uint8_t> body,
@@ -120,10 +134,14 @@ namespace scfa::server
       std::span<const std::uint8_t>& message
     );
 
-    /** The frame for `to` carrying a message from the server itself (uid 0). */
+    /**
+     * The frame for `to` carrying a message from the server itself (uid 0).
+     */
     [[nodiscard]] static std::vector<std::uint8_t> FrameFromServer(std::span<const std::uint8_t> message);
-    /** Plan WP17.2: the frame for a participant carrying a message the server sends in `from`'s name (the lobby's
-     * host, for what only a host may send: FAF lobby.lua takes `GameOptions` from the host alone). */
+    /**
+     * Plan WP17.2: the frame for a participant carrying a message the server sends in `from`'s name (the lobby's
+     * host, for what only a host may send: FAF lobby.lua takes `GameOptions` from the host alone).
+     */
     [[nodiscard]] static std::vector<std::uint8_t> FrameFrom(std::int32_t from, std::span<const std::uint8_t> message);
 
     [[nodiscard]] std::uint64_t Count(
@@ -132,17 +150,23 @@ namespace scfa::server
     {
       return mCounts[static_cast<std::size_t>(verdict)];
     }
-    /** Forwarded messages whose pinned options were written back. */
+    /**
+     * Forwarded messages whose pinned options were written back.
+     */
     [[nodiscard]] std::uint64_t OptionsPinned() const noexcept
     {
       return mOptionsPinned;
     }
-    /** Plan WP17.6: a player's own options that went on with only `Ready` left. */
+    /**
+     * Plan WP17.6: a player's own options that went on with only `Ready` left.
+     */
     [[nodiscard]] std::uint64_t PlayerOptionsLimited() const noexcept
     {
       return mPlayerOptionsLimited;
     }
-    /** Plan WP17.2: a participant's ready state as their own `PlayerOptions` last set it; nothing before they did. */
+    /**
+     * Plan WP17.2: a participant's ready state as their own `PlayerOptions` last set it; nothing before they did.
+     */
     [[nodiscard]] std::optional<bool> ReadyOf(
       const std::int32_t uid
     ) const
@@ -150,7 +174,9 @@ namespace scfa::server
       const auto found = mReady.find(uid);
       return found == mReady.end() ? std::nullopt : std::optional<bool>(found->second);
     }
-    /** Plan WP17.2: a participant's lobby slot as the host's lobby last said it (`SLobbyFacts::seats`); 0 before. */
+    /**
+     * Plan WP17.2: a participant's lobby slot as the host's lobby last said it (`SLobbyFacts::seats`); 0 before.
+     */
     [[nodiscard]] int LobbySlotOf(
       const std::int32_t uid
     ) const
@@ -158,7 +184,9 @@ namespace scfa::server
       const auto found = mLobbySlots.find(uid);
       return found == mLobbySlots.end() ? 0 : found->second;
     }
-    /** A participant's country code as the host's lobby last said it (`SLobbyFacts::countries`); empty before. */
+    /**
+     * A participant's country code as the host's lobby last said it (`SLobbyFacts::countries`); empty before.
+     */
     [[nodiscard]] std::string CountryOf(
       const std::int32_t uid
     ) const
@@ -166,7 +194,9 @@ namespace scfa::server
       const auto found = mCountries.find(uid);
       return found == mCountries.end() ? std::string() : found->second;
     }
-    /** The ready states that changed since the last call, in order. */
+    /**
+     * The ready states that changed since the last call, in order.
+     */
     [[nodiscard]] std::vector<std::pair<std::int32_t, bool>> TakeReadyChanges()
     {
       return std::exchange(mReadyChanges, {});

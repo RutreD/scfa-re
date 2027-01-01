@@ -63,7 +63,7 @@ func HubSelftests(fakegameExe, adapter string, agents [2]string, remote bool) []
 				Mode:    mode,
 				Lobby:   launcher.LobbyAuto,
 				Hub:     "set-by-selftest",
-				Game:    launcher.GameConfig{Exe: fakegameExe, Prefs: seat.PrefsShared},
+				Game:    launcher.GameConfig{Exe: fakegameExe, Prefs: seat.PrefsNone},
 				ICE:     launcher.ICEConfig{Adapter: adapter},
 				Players: players,
 			},
@@ -130,7 +130,7 @@ func Selftests(fakegameExe, adapter string) []*Scenario {
 				Mode:  mode,
 				Lobby: launcher.LobbyAuto,
 				// fakegame reads no preferences; keep the user's folder untouched.
-				Game:    launcher.GameConfig{Exe: fakegameExe, Prefs: seat.PrefsShared},
+				Game:    launcher.GameConfig{Exe: fakegameExe, Prefs: seat.PrefsNone},
 				ICE:     launcher.ICEConfig{Adapter: adapter},
 				Players: players(n),
 			},

@@ -3,26 +3,37 @@
 #include <mutex>
 
 #include "moho/net/CClientManagerImpl.h"
+#include "lua/LuaScriptWatch.h"
 #include "moho/net/CRejoinFeed.h"
 #include "moho/net/SessionSave.h"
 #include "moho/sim/CWldSessionPrivate.h"
 #if SCFA_SERVER_MODE
 #include "remote/client/InterpBuffer.h"
+#include "remote/client/LockstepDriver.h"
 #include "remote/client/ServerConnect.h"
 #endif
 
 #include <chrono>
 #include <optional>
+#include <string_view>
+#include <thread>
+#include <utility>
 
+#include "moho/app/SimulateStart.h"
+#include "moho/misc/ReplaySource.h"
 #include "moho/render/Backdrop.h"
 #include "moho/render/GpuPathSettings.h"
 #include "moho/render/SkyDome.h"
 #include "moho/resource/ResourceManager.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
+#include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/sim/SimKeyframe.h"
 #include "moho/sim/CWldMap.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/STIMap.h"
+#include "moho/ui/UiGameEvents.h"
+#include "scfa/core/utils/Logging.h"
 #include "scfa/gal/PipelineDefer.h"
 
 namespace moho
@@ -66,27 +77,169 @@ namespace moho
   namespace
   {
 
-    // Added in our engine implementation (replay timeline): a new sim on its way behind
-    // the running session.
+    /**
+     * Added in our engine implementation (replay timeline): a new sim on its way behind
+     * the running session.
+     */
     enum class EReplaySimSwap
     {
       None,
+      StoppingOld,
       WaitingForSync,
       WaitingForReady,
       Holding,
     };
     EReplaySimSwap sReplaySimSwap = EReplaySimSwap::None;
-    // The new sim's beats until the move's target: the session and what it draws stay as they are.
+    /**
+     * The new sim's beats until the move's target: the session and what it draws stay as they are.
+     */
     std::vector<SSyncData*> sReplayHeldBeats;
     int sReplaySwapRate = 0;
     std::int32_t sReplaySwapFocus = -1;
     std::chrono::steady_clock::time_point sReplaySwapStart{};
 
-    /** Added in our engine implementation (wld_GraphicsWait): since when this load waits for its graphics. */
+    bool sLeavingShown = false; // the panel over a game that ends slowly (StopSimStep)
+    [[nodiscard]] ISTIDriver* EarlySimDriver() noexcept;
+
+    /**
+     * Added in our engine implementation (wld_GraphicsWait): since when this load waits for its graphics.
+     */
     std::optional<std::chrono::steady_clock::time_point> sGraphicsWaitSince;
 
-    // Everything a crash report reader asks first: what map, live or replay, which beat, and whether the sim had
-    // already desynced.
+    /**
+     * Added in our engine implementation: a load can't hold the loading screen for ever. The setting is for each of its
+     * two steps: the rules and the map, then the simulation up to its first beat.
+     */
+    float wld_LoadLimit = 900.0f;
+    TConVar<float> gTConVar_wld_LoadLimit(
+      "wld_LoadLimit",
+      "Most seconds a game's rules and map may take to load, and its simulation to give its first beat after that. "
+      "Then the game is left for the menu (0 = no limit).",
+      &wld_LoadLimit
+    );
+    // GUARDED(platform):
+    // https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/time.md#clock-of-the-engine
+    double sLoadStepSeconds = 0.0;
+    std::chrono::steady_clock::time_point sLoadStepLook{};
+
+    void BeginLoadStep()
+    {
+      sLoadStepSeconds = 0.0;
+      sLoadStepLook = std::chrono::steady_clock::now();
+    }
+
+    /**
+     * Asked in every frame of a step of the load. A frame after the PC slept counts as a second.
+     */
+    // GUARDED(platform):
+    // https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/time.md#clock-of-the-engine
+    [[nodiscard]] bool LoadStepTookTooLong()
+    {
+      constexpr double kMostPerFrame = 1.0;
+      const auto now = std::chrono::steady_clock::now();
+      sLoadStepSeconds += std::min(std::chrono::duration<double>(now - sLoadStepLook).count(), kMostPerFrame);
+      sLoadStepLook = now;
+      return wld_LoadLimit > 0.0f && sLoadStepSeconds > wld_LoadLimit;
+    }
+
+    /**
+     * Added in our engine implementation: leaves a game that can't start for the menu, whose launcher tells the player
+     * why: `kind` is "threads", "error" or "time", and "stopped" for one that ran already (failedgame.lua).
+     */
+    void LeaveFailedGame(
+      const char* const kind,
+      const std::string& why
+    )
+    {
+      if (gWldFrameAction == EWldFrameAction::Inactive || gWldFrameAction == EWldFrameAction::Exit) {
+        return;
+      }
+      const bool ran = std::string_view(kind) == "stopped";
+      scfa::Warnf("The game %s and is left for the menu: %s", ran ? "can't go on" : "can't start", why.c_str());
+      USER_SetFrontEndData("scfa_failed_game", kind);
+      gWldFrameAction = EWldFrameAction::Exit;
+    }
+
+    /**
+     * Added in our engine implementation: leaves the game when the sim behind `driver` failed; whether it did.
+     */
+    [[nodiscard]] bool LeaveWhenSimFailed(
+      ISTIDriver* driver
+    )
+    {
+      if (driver == nullptr) {
+        return false;
+      }
+#if SCFA_SERVER_MODE
+      driver = scfa::remote::client::LockstepDriverOf(driver);
+#endif
+      std::string why;
+      const EDriverFailure failure = SIM_DriverFailure(driver, &why);
+      if (failure == EDriverFailure::None) {
+        return false;
+      }
+      const bool playing = gWldFrameAction == EWldFrameAction::Playing && sReplaySimSwap == EReplaySimSwap::None;
+      LeaveFailedGame(
+        playing                                 ? "stopped"
+          : failure == EDriverFailure::NoThread ? "threads"
+                                                : "error",
+        "its simulation failed: " + why
+      );
+      return true;
+    }
+
+    /**
+     * Added in our engine implementation: one step of the end of the sim behind `driver`, which may take a long beat or
+     * a script that never comes back. True once it has stopped. The frames go on meanwhile, so the window draws and
+     * answers, and a panel says what goes on (leaving.lua).
+     */
+    [[nodiscard]] bool StopSimStep(
+      ISTIDriver* driver
+    )
+    {
+      constexpr std::chrono::milliseconds kUnseen{100}; // most beats end within this: no frame between
+#if SCFA_SERVER_MODE
+      driver = scfa::remote::client::LockstepDriverOf(driver);
+#endif
+      if (driver == nullptr) {
+        return true;
+      }
+      double seconds = 0.0;
+      // GUARDED(platform):
+      // https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/time.md#clock-of-the-engine
+      const auto begin = std::chrono::steady_clock::now();
+      bool stopped = SIM_StopStep(driver, &seconds);
+      while (!stopped && !sLeavingShown && std::chrono::steady_clock::now() - begin < kUnseen) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        stopped = SIM_StopStep(driver, &seconds);
+      }
+      if (!stopped && seconds > 1.0) {
+        sLeavingShown = true;
+        UI_UpdateLeavingScreen(static_cast<float>(seconds));
+      } else if (stopped && std::exchange(sLeavingShown, false)) {
+        scfa::Logf("The simulation that was left stopped after %.1f s", seconds);
+        UI_UpdateLeavingScreen(-1.0f);
+      }
+      return stopped;
+    }
+
+    /**
+     * Added in our engine implementation: the same for the session that is left, or for its load.
+     */
+    [[nodiscard]] bool StopSessionStep()
+    {
+      if (gActiveWldSession != nullptr) {
+        UI_GameClosing(
+          gActiveWldSession->mState
+        ); // once, while the whole game still stands; WLD_Teardown finds it done
+      }
+      return StopSimStep(sSimDriver ? sSimDriver.get() : EarlySimDriver());
+    }
+
+    /**
+     * Everything a crash report reader asks first: what map, live or replay, which beat, and whether the sim had
+     * already desynced.
+     */
     void WriteSimCrashSectionAdapter(
       std::FILE* const sink,
       const scfa::diag::CrashSectionInfo& info
@@ -148,6 +301,15 @@ namespace moho
      * The next session's launch description, a `std::auto_ptr`.
      */
     fa::auto_ptr<SWldSessionInfo> gPendingWldSessionInfo;
+
+    /**
+     * Added in our engine implementation (replay timeline): the replay that loads next, or null.
+     */
+    [[nodiscard]] const SReplayView* NextReplay()
+    {
+      const SWldSessionInfo* const next = gPendingWldSessionInfo.get();
+      return next != nullptr && next->mReplayView.has_value() ? &*next->mReplayView : nullptr;
+    }
 
     [[nodiscard]] std::intptr_t DispatchSessionListenerAttachAndReturnLastResult(
       WldTeardownCallbackVector* const callbacks
@@ -236,6 +398,7 @@ namespace moho
       }
 
       gWldFrameAction = EWldFrameAction::Loading;
+      BeginLoadStep();
       WLD_HoldSessionScripts(
         false
       ); // Added in our engine implementation (wld_EarlyCommandLineSession): the UI frames exist now
@@ -289,12 +452,22 @@ namespace moho
     struct SEarlySimStart
     {
       ISTIDriver* driver = nullptr;
+      CMatchStart matchStart; // goes with the driver: to the session that takes it, or away with a load given up
       std::shared_ptr<LaunchInfoBase> launchClone;
       std::string language; // the launch info's, checked against the session's once that exists
     };
     SEarlySimStart sEarlySim;
 
-    /** Shuts down and deletes a driver started early that no session took (a load given up). */
+    ISTIDriver* EarlySimDriver() noexcept
+    {
+      return sEarlySim.driver;
+    }
+
+    /**
+     * Shuts down and deletes a driver started early that no session took (a load given up). The loader forgets what it
+     * loaded for it: its rules may have freed their Lua copy of the blueprints already, as the sim and the session had
+     * theirs, and the next launch of the same map would start its sim without any.
+     */
     void DropEarlySim()
     {
       if (ISTIDriver* const driver = sEarlySim.driver; driver != nullptr) {
@@ -305,8 +478,31 @@ namespace moho
           (void)fa::auto_ptr<SSyncData>(syncData);
         }
         delete driver;
+        if (CWldSessionLoaderImpl* const loader = GetWldSessionLoader(); loader != nullptr) {
+          loader->ForgetScenarios();
+        }
       }
       sEarlySim = SEarlySimStart{};
+    }
+
+    /**
+     * The replay sink of a session that starts, when it records one.
+     */
+    [[nodiscard]] fa::auto_ptr<scfa::Stream> OpenReplaySink(
+      SWldSessionInfo& sessionInfo,
+      CMatchStart& matchStart
+    )
+    {
+      // Added in our engine implementation (issue #1473): the last match's replay isn't this one's. What starts a
+      // simulating program has said where that one writes this match's. The battle behind the launcher and a replay are
+      // no match: the player can still save the one before them.
+      const bool match =
+        !sessionInfo.mIsReplay && !SCFA_LaunchOptionOn(SCFA_SessionScenarioText(sessionInfo), "ScfaMenuBattle");
+      if (match && !SIMULATE_PlaysMatch()) {
+        matchStart.SetRecording(nullptr);
+      }
+      const fa::string defaultReplayName = Loc(USER_GetLuaState(), "<LOC Engine0030>LastGame");
+      return VCR_CreateReplay(sessionInfo, defaultReplayName.c_str(), matchStart);
     }
 
     /**
@@ -335,15 +531,9 @@ namespace moho
       }
       sEarlySim.language = language;
 
-      SCFA_BeginSession(sessionInfo->mIsReplay, moho::SCFA_SessionScenarioText(*sessionInfo));
-      fa::auto_ptr<scfa::Stream> replayStream(nullptr);
-      if (sessionInfo->mIsBeingRecorded) {
-        const fa::string defaultReplayName = Loc(USER_GetLuaState(), "<LOC Engine0030>LastGame");
-        replayStream = VCR_CreateReplay(sessionInfo, defaultReplayName.c_str());
-        if (replayStream.get() == nullptr) {
-          sessionInfo->mIsBeingRecorded = false;
-        }
-      }
+      SCFA_BeginSession(*sessionInfo);
+      CMatchStart matchStart;
+      fa::auto_ptr<scfa::Stream> replayStream = OpenReplaySink(*sessionInfo, matchStart);
 
       STIMap* const launchMap = new STIMap(map->mTerrainRes->mMap);
       LaunchInfoBase* const launchInfo = sessionInfo->mLaunchInfo.get();
@@ -385,6 +575,7 @@ namespace moho
         scfa::remote::client::WrapForLoopback(driver, *rules, launchMap->GetBounds3D(), sessionInfo->mIsMultiplayer);
 #endif
       sEarlySim.driver = driver;
+      sEarlySim.matchStart = std::move(matchStart);
     }
 
     /**
@@ -440,6 +631,18 @@ namespace moho
       }
       if (!loader->IsLoaded()) {
         StartSimEarly(sessionInfo, loader); // Added in our engine implementation (wld_StartSimEarly)
+
+        // Added in our engine implementation: a load that can't end.
+        if (WLD_MapReaderRefusedSeconds() > kMostMapReaderRefusedSeconds) {
+          LeaveFailedGame("threads", "the system gives no thread that loads its map");
+        } else if (LoadStepTookTooLong()) {
+          LeaveFailedGame("time", "its rules and map didn't load within wld_LoadLimit");
+        } else {
+          (void)LeaveWhenSimFailed(sEarlySim.driver);
+        }
+        if (outContinue != nullptr) {
+          *outContinue = gWldFrameAction == EWldFrameAction::Exit;
+        }
         return;
       }
 
@@ -478,19 +681,15 @@ namespace moho
       // Added in our engine implementation: fix the FAF game version - and with
       // it the engine patches the sim applies - before the replay sink records
       // it and before the driver creates the sim.
-      if (!simStartedEarly) {
-        SCFA_BeginSession(sessionInfo->mIsReplay, moho::SCFA_SessionScenarioText(*sessionInfo));
+      // Issue #720: an embedded player already set it for this game, and its sim reads it.
+      if (!simStartedEarly && !SIM_EmbeddedRuns()) {
+        SCFA_BeginSession(*sessionInfo);
       }
 
-      // The replay sink, when this session records one. A sink that cannot be
-      // opened is not fatal - the session simply stops being a recorded one.
       fa::auto_ptr<scfa::Stream> replayStream(nullptr);
-      if (sessionInfo->mIsBeingRecorded && !simStartedEarly) {
-        const fa::string defaultReplayName = Loc(USER_GetLuaState(), "<LOC Engine0030>LastGame");
-        replayStream = VCR_CreateReplay(sessionInfo, defaultReplayName.c_str());
-        if (replayStream.get() == nullptr) {
-          sessionInfo->mIsBeingRecorded = false;
-        }
+      CMatchStart matchStart;
+      if (!simStartedEarly) {
+        replayStream = OpenReplaySink(*sessionInfo, matchStart);
       }
 
       {
@@ -517,6 +716,7 @@ namespace moho
           wldSession->mLaunchInfo = sEarlySim.launchClone;
         }
         driver = sEarlySim.driver;
+        matchStart = std::move(sEarlySim.matchStart);
         sEarlySim = SEarlySimStart{};
       } else {
         // The launch info keeps its own copy of the playable map so a restart can
@@ -622,8 +822,10 @@ namespace moho
         }
       }
       sSimDriver.reset(driver);
+      matchStart.Take(); // Added in our engine implementation (issue #1477): only now is it the last match
 
       gWldFrameAction = EWldFrameAction::Initialize;
+      BeginLoadStep();
       if (outContinue != nullptr) {
         *outContinue = true;
       }
@@ -701,6 +903,12 @@ namespace moho
         if (!REPLAY_RestartWanted()) {
           return false;
         }
+        sReplaySimSwap = EReplaySimSwap::StoppingOld;
+      }
+      if (sReplaySimSwap == EReplaySimSwap::StoppingOld) {
+        if (!StopSimStep(sSimDriver.get())) {
+          return true;
+        }
         sReplaySimSwap = EReplaySimSwap::WaitingForSync;
         if (!StartReplaySim(session)) {
           gWldFrameAction = EWldFrameAction::Exit;
@@ -712,14 +920,16 @@ namespace moho
       if (simDriver == nullptr) {
         return true;
       }
+      if (LeaveWhenSimFailed(simDriver)) {
+        return true;
+      }
       simDriver->Dispatch();
 
       if (sReplaySimSwap == EReplaySimSwap::WaitingForSync) {
         if (!simDriver->HasSyncData()) {
           const std::chrono::duration<double> waited = std::chrono::steady_clock::now() - sReplaySwapStart;
           if (waited.count() > kNewSimLimitSeconds) {
-            scfa::Warnf("Replay timeline: the new sim gave nothing in %.0f s, leaving the replay", waited.count());
-            gWldFrameAction = EWldFrameAction::Exit;
+            LeaveFailedGame("time", "the replay's new simulation gave nothing in five minutes");
           }
           return true;
         }
@@ -782,13 +992,6 @@ namespace moho
     }
 
     /**
-     * Waits for the sim to publish its first sync data, then performs the whole
-     * loading-to-playing handover: starts the game Lua UI, takes down the
-     * loading dialog, builds the in-game interface, drops the now-consumed
-     * session info, runs the loader's teardown callbacks, and finally tells the
-     * client manager that this client has finished loading.
-     */
-    /**
      * Added in our engine implementation (the launcher's background battle): whether the user interface asks the load
      * to wait before it switches to the game's interface.
      */
@@ -832,7 +1035,8 @@ namespace moho
     {
       const auto now = std::chrono::steady_clock::now();
       const double waited = sGraphicsWaitSince ? std::chrono::duration<double>(now - *sGraphicsWaitSince).count() : 0.0;
-      if (building && waited < wld_GraphicsWait) {
+      scfa::gal::gPipelineListAwaited = building && waited < wld_GraphicsWait;
+      if (scfa::gal::gPipelineListAwaited) {
         sGraphicsWaitSince = sGraphicsWaitSince.value_or(now);
         return true;
       }
@@ -845,6 +1049,13 @@ namespace moho
       return false;
     }
 
+    /**
+     * Waits for the sim to publish its first sync data, then performs the whole
+     * loading-to-playing handover: starts the game Lua UI, takes down the
+     * loading dialog, builds the in-game interface, drops the now-consumed
+     * session info, runs the loader's teardown callbacks, and finally tells the
+     * client manager that this client has finished loading.
+     */
     void WLD_DoInitializing(
       bool* const outContinue
     )
@@ -855,6 +1066,13 @@ namespace moho
           *outContinue = false;
         }
         gWldFrameAction = EWldFrameAction::Exit;
+        return;
+      }
+      // Added in our engine implementation: no beat will come from a sim that failed.
+      if (LeaveWhenSimFailed(simDriver)) {
+        if (outContinue != nullptr) {
+          *outContinue = true;
+        }
         return;
       }
       if (UiHoldsLoadEnd()) {
@@ -883,6 +1101,10 @@ namespace moho
       }
 
       simDriver->Dispatch();
+      if (!simDriver->HasSyncData() && LoadStepTookTooLong()) {
+        LeaveFailedGame("time", "its simulation gave no beat within wld_LoadLimit");
+        return;
+      }
       if (!simDriver->HasSyncData() || WaitsForGraphics(scfa::gal::gPipelineListBuilding)) {
         return;
       }
@@ -911,11 +1133,9 @@ namespace moho
         try {
           wldUIProvider->CreateGameInterface(gPendingWldSessionInfo != nullptr && gPendingWldSessionInfo->mIsReplay);
         } catch (const std::exception& ex) {
-          char probe[512];
-          sprintf_s(probe, "[INITDIAG] CreateGameInterface THREW std::exception: %.400s\n", ex.what());
-          ::OutputDebugStringA(probe);
+          scfa::Warnf("The game's interface couldn't be built, so parts of it are missing: %s", ex.what());
         } catch (...) {
-          ::OutputDebugStringA("[INITDIAG] CreateGameInterface THREW non-std exception\n");
+          scfa::Warnf("The game's interface couldn't be built, so parts of it are missing: an error without a text");
         }
       }
 
@@ -963,6 +1183,9 @@ namespace moho
         return;
       }
 
+      if (LeaveWhenSimFailed(simDriver)) {
+        return;
+      }
       simDriver->Dispatch();
       CClientManagerImpl* const clientManager = simDriver->GetClientManager();
 
@@ -1018,6 +1241,9 @@ namespace moho
         return;
       }
 
+      if (LeaveWhenSimFailed(simDriver)) {
+        return;
+      }
       REJOIN_MainFrame(*simDriver);
       SESSIONSAVE_MainFrame(*simDriver); // Added in our engine implementation (issue #575)
       simDriver->Dispatch();
@@ -1056,6 +1282,11 @@ namespace moho
       CWldSession* const replaySession = WLD_GetActiveSession();
       const bool simSwapping = replaySession != nullptr && StepReplaySimSwap(*replaySession);
 
+      // Added in our engine implementation: no beat comes after one that failed, so the picture would stand for ever.
+      if (!simSwapping && LeaveWhenSimFailed(sSimDriver.get())) {
+        return;
+      }
+
       if (ISTIDriver* const simDriver = sSimDriver.get(); simDriver != nullptr && !simSwapping) {
         REJOIN_MainFrame(*simDriver);
         SESSIONSAVE_MainFrame(*simDriver); // Added in our engine implementation (issue #575)
@@ -1085,7 +1316,7 @@ namespace moho
 
     /**
      * Drives the world-session `CreateSession` frame action, which only an explicit restart request (`RestartSession`)
-     * sets: builds a fresh session info from the active session - its map, its launch info, whether it is recorded.
+     * sets: starts a session from the active one's launch.
      */
     void WLD_CreateSessionInfo()
     {
@@ -1095,22 +1326,7 @@ namespace moho
         return;
       }
 
-      fa::auto_ptr<SWldSessionInfo> sessionInfo(new SWldSessionInfo());
-      sessionInfo->mMapName = session->mMapName;
-      sessionInfo->mLaunchInfo = session->mLaunchInfo;
-      sessionInfo->mIsBeingRecorded = session->IsBeingRecorded;
-      sessionInfo->mIsReplay = false;
-      sessionInfo->mIsMultiplayer = false;
-      sessionInfo->mClientManager = nullptr;
-      sessionInfo->mSourceId = 0xFFu;
-
-      // Only a single-player session can get here (see
-      // `cfunc_RestartSessionL`), but a session without a local source (0xFF)
-      // would read past the vector.
-      const std::size_t localSourceIndex = static_cast<std::uint32_t>(session->ourCmdSource);
-      const char* const localName =
-        localSourceIndex < session->cmdSources.size() ? session->cmdSources[localSourceIndex].mName.c_str() : "";
-      SetupSinglePlayerCommandSourceLane(*sessionInfo, localName);
+      fa::auto_ptr<SWldSessionInfo> sessionInfo = WLD_SetupRestart(*session);
       WLD_BeginSession(sessionInfo);
     }
   } // namespace
@@ -1152,7 +1368,11 @@ namespace moho
    */
   [[nodiscard]] bool WLD_TeardownAndStartFrontEnd()
   {
+    // Added in our engine implementation: a game left while it loaded still has its launch, and with it the connections
+    // to the other players, who would wait for this one. Nothing loads next, so the teardown doesn't see it.
+    fa::auto_ptr<SWldSessionInfo> abandoned(gPendingWldSessionInfo.release());
     WLD_Teardown();
+    abandoned.reset();
     return UI_StartFrontEnd();
   }
 
@@ -1174,7 +1394,9 @@ namespace moho
         }
         return true;
       case EWldFrameAction::Preload:
-        WLD_DoPreload();
+        if (StopSessionStep()) { // a game that starts another one, as the restart does
+          WLD_DoPreload();
+        }
         return true;
       case EWldFrameAction::Loading:
         WLD_DoLoading(&continueDispatch);
@@ -1195,7 +1417,9 @@ namespace moho
         WLD_CreateSessionInfo();
         return true;
       case EWldFrameAction::Exit:
-        (void)WLD_TeardownAndStartFrontEnd();
+        if (StopSessionStep()) {
+          (void)WLD_TeardownAndStartFrontEnd();
+        }
         return true;
       default:
         return true;
@@ -1209,7 +1433,9 @@ namespace moho
     }
   }
 
-  /** Returns the process-global session-listener registry, a function-local static constructed on first use. */
+  /**
+   * Returns the process-global session-listener registry, a function-local static constructed on first use.
+   */
   WldTeardownCallbackVector* WLD_GetOnTeardownCallbacks()
   {
     static WldTeardownCallbackVector sCallbacks;
@@ -1254,8 +1480,12 @@ namespace moho
 
   void WLD_Teardown()
   {
-    DropEarlySim();      // Added in our engine implementation (wld_StartSimEarly): a load given up before its session
-    REPLAY_OnTeardown(); // Added in our engine implementation (replay timeline)
+    // Added in our engine implementation: the scripts hear of it while the whole game still stands.
+    if (gActiveWldSession != nullptr) {
+      UI_GameClosing(gActiveWldSession->mState);
+    }
+    DropEarlySim(); // Added in our engine implementation (wld_StartSimEarly): a load given up before its session
+    REPLAY_StartNext(NextReplay()); // Added in our engine implementation (replay timeline)
     sReplaySimSwap = EReplaySimSwap::None;
     for (SSyncData* const held : sReplayHeldBeats) {
       delete held;
@@ -1287,7 +1517,8 @@ namespace moho
     gActiveWldSession = nullptr;
     gWldFrameAction = EWldFrameAction::Inactive;
     sSimDriver.reset();
-    RES_DropKept(); // Added in our engine implementation (res_KeepSeconds)
+    SIM_DropKeyframeRestore(); // Added in our engine implementation: left by a sim that failed or got no thread
+    RES_DropKept();            // Added in our engine implementation (res_KeepSeconds)
   }
 
   /**
@@ -1301,11 +1532,7 @@ namespace moho
     SWldSessionInfo& sessionInfo
   )
   {
-    void* const sessionStorage = ::operator new(sizeof(CWldSession), std::nothrow);
-    if (sessionStorage == nullptr) {
-      gActiveWldSession = nullptr;
-      return nullptr;
-    }
+    void* const sessionStorage = ::operator new(sizeof(CWldSession));
 
     CWldSession* session = nullptr;
     try {
@@ -1315,6 +1542,9 @@ namespace moho
       throw;
     }
 
+    if (session->mState != nullptr) {
+      lua::script_watch::Watch(session->mState->m_state); // ui_ScriptSeconds, in the game with a window
+    }
     gActiveWldSession = session;
     return session;
   }
@@ -1332,6 +1562,13 @@ namespace moho
     if (gStopBackgroundSim != nullptr) {
       gStopBackgroundSim();
     }
+#if SCFA_SERVER_MODE
+    // Issue #720: only the game's own window, which joins it as a server, plays beside an embedded player.
+    if (gStopEmbeddedSim != nullptr && !scfa::remote::client::HasServerLaunch()) {
+      gStopEmbeddedSim();
+    }
+#endif
+    SIM_SetScriptPatience(3.0); // Added in our engine implementation: a player waits for the game they left
     gPendingWldSessionInfo = sessionInfo;
     gWldFrameAction = EWldFrameAction::Preload;
   }
@@ -1348,6 +1585,7 @@ namespace moho
     if (loader == nullptr || pendingSession == nullptr || pendingSession->mLaunchInfo.get() == nullptr) {
       return;
     }
+    REPLAY_StartNext(NextReplay()); // how the rules load depends on it; the teardown before the session says the same
     (void)loader->CreateScenarioInfo(
       pendingSession->mMapName.raw_data_unsafe(), &pendingSession->mLaunchInfo.get()->mGameMods
     );
@@ -1479,8 +1717,10 @@ namespace moho
 
 namespace
 {
-  // Added in our engine implementation (dedicated-server plan WPL.4):
-  // WLD_GetDriver's `sSimDriver.get()` (WldSessionState.cpp), set before main.
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4):
+   * WLD_GetDriver's `sSimDriver.get()` (WldSessionState.cpp), set before main.
+   */
   moho::ISTIDriver* SessionSimDriver()
   {
     return moho::sSimDriver.get();

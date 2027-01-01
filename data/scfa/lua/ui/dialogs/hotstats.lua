@@ -6,3 +6,4 @@
 function SetPixelScaleFactor(scale)
     pixelScaleFactor = scale
 end
+SetPixelScaleFactor(import('/lua/maui/layouthelpers.lua').GetPixelScaleFactor())

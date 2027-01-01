@@ -67,11 +67,15 @@ namespace
 
   // ----- ren_ShowDirtyTerrain debug-overlay helpers -----
 
-  /// Solid-colour batch texture the dirty-terrain overlay draws with:
-  /// half-transparent cyan.
+  /**
+   * Solid-colour batch texture the dirty-terrain overlay draws with:
+   * half-transparent cyan.
+   */
   constexpr std::uint32_t kDirtyTerrainOverlayColor = 0x8000FFFFu;
 
-  /// Per-vertex colour of every dirty-rect quad.
+  /**
+   * Per-vertex colour of every dirty-rect quad.
+   */
   constexpr std::uint32_t kDirtyRectVertexColor = 0xFFFFFFFFu;
 
   constexpr float kHeightWordScale = 0.0078125f;
@@ -100,7 +104,9 @@ namespace
     return rect.x0 >= view.x0 && view.x1 >= rect.x1 && rect.z0 >= view.z0 && view.z1 >= rect.z1;
   }
 
-  /// Clamp one grid coordinate into `[0, extent - 1]`.
+  /**
+   * Clamp one grid coordinate into `[0, extent - 1]`.
+   */
   [[nodiscard]] std::int32_t ClampHeightSampleIndex(
     const std::int32_t coordinate,
     const std::int32_t extent
@@ -116,7 +122,9 @@ namespace
     return clamped;
   }
 
-  /// Height-field sample at `(x, z)` in world units, edge-clamped.
+  /**
+   * Height-field sample at `(x, z)` in world units, edge-clamped.
+   */
   [[nodiscard]] float SampleTerrainHeight(
     const moho::CHeightField& field,
     const std::int32_t x,
@@ -128,8 +136,10 @@ namespace
     return static_cast<float>(field.data[sampleX + (sampleZ * field.width)]) * kHeightWordScale;
   }
 
-  /// One dirty-rect quad corner: grid position lifted onto the terrain surface,
-  /// opaque white, with the caller's unit UV.
+  /**
+   * One dirty-rect quad corner: grid position lifted onto the terrain surface,
+   * opaque white, with the caller's unit UV.
+   */
   [[nodiscard]] moho::CD3DPrimBatcher::Vertex MakeDirtyRectCorner(
     const moho::CHeightField& field,
     const std::int32_t x,
@@ -154,8 +164,10 @@ namespace
   {
     return static_cast<std::int32_t>(std::floor(value));
   }
-  // Sentinel water-elevation value bound when the active map has no water
-  // enabled.
+  /**
+   * Sentinel water-elevation value bound when the active map has no water
+   * enabled.
+   */
   constexpr float kWaterElevationSentinel = -10000.0f;
   constexpr int kNoiseFillTextureFormat = 2;
   constexpr const char* kNoiseFillName = "NoiseFill";
@@ -219,15 +231,19 @@ namespace
 
 namespace moho
 {
-  // Defined in moho/app/WxRuntimeTypes.cpp; folds in both the map and terrain
-  // null checks.
+  /**
+   * Defined in moho/app/WxRuntimeTypes.cpp; folds in both the map and terrain
+   * null checks.
+   */
   [[nodiscard]] IWldTerrainRes* REN_GetTerrainRes();
 
   extern bool ren_Terrain;
   extern bool ren_Skirt;
   extern bool ren_Decals;
   extern bool ren_ShowNormals;
-  /// Zero-initialised. Gates the dirty-terrain debug overlay.
+  /**
+   * Zero-initialised. Gates the dirty-terrain debug overlay.
+   */
   extern bool ren_ShowDirtyTerrain;
   extern bool ren_DecalOverDraw;
   extern bool ren_glowingDecals;
@@ -563,8 +579,7 @@ namespace moho
       const std::shared_ptr<CD3DRenderTarget> shadowTexture = shadowContext->GetShadowTexture();
       shaderVars.shadowTexture.SetRenderTargetTexture(shadowTexture);
     } else {
-      const std::uint32_t shadowsDisabledBlob = 0U;
-      SetShaderVarPtr(shaderVars.shadowsEnabled, &shadowsDisabledBlob, 4U);
+      BindTerrainWithoutShadows(shaderVars);
     }
 
     // The noise-fill and bi-cubic-lookup sheets are the shared medium-fidelity
@@ -759,8 +774,10 @@ namespace moho
 
   namespace
   {
-    /// Resolves one animated decal texture slot and binds it into `target`. The
-    /// frame seed is the raw game tick.
+    /**
+     * Resolves one animated decal texture slot and binds it into `target`. The
+     * frame seed is the raw game tick.
+     */
     void BindDecalTexture(
       ShaderVar& target,
       CWldTerrainDecal& decal,
@@ -1371,6 +1388,12 @@ namespace moho
                 &minRectIndex,
                 &maxRectIndex
               );
+              addedIndexCount = mTesselator->DropTrianglesOutsideDecal(
+                baselineIndexCount, decal->mTexMatrix, decal->mType == WldTerrainDecalType_WaterAlbedo
+              );
+              if (addedIndexCount == 0U) {
+                continue;
+              }
 
               if (TerrainIndexRangeFits(baselineIndexCount, static_cast<std::int32_t>(addedIndexCount))) {
                 command.startIndex = baselineIndexCount;

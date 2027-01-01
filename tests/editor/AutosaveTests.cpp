@@ -26,7 +26,9 @@ namespace
 {
   namespace fs = std::filesystem;
 
-  /** A fresh folder under the system's temp folder, removed afterwards. */
+  /**
+   * A fresh folder under the system's temp folder, removed afterwards.
+   */
   struct TempFolder
   {
     fs::path path;

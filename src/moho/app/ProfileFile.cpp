@@ -16,7 +16,9 @@ namespace
 {
   using scfa::online::JsonNode;
 
-  /** Preferences nest a handful deep; this keeps a table that holds itself from going on for ever. */
+  /**
+   * Preferences nest a handful deep; this keeps a table that holds itself from going on for ever.
+   */
   constexpr int kDeepest = 32;
 
   std::string TextAt(
@@ -82,7 +84,9 @@ namespace
     return scfa::online::JsonObject(std::move(named));
   }
 
-  /** The value at `index`, or nothing for one that preferences don't hold. */
+  /**
+   * The value at `index`, or nothing for one that preferences don't hold.
+   */
   std::expected<std::optional<JsonNode>, std::string> NodeOf(
     lua_State* const L,
     const int index,
@@ -110,7 +114,9 @@ namespace
 
   void PushNode(lua_State* L, const JsonNode& node);
 
-  /** An object's key as TableNode wrote it. */
+  /**
+   * An object's key as TableNode wrote it.
+   */
   void PushKey(
     lua_State* const L,
     const std::string& key

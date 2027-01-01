@@ -7,7 +7,7 @@ Section numbers refer to the issue. Times are in milliseconds unless a name says
 - Mean and p99 from regular beats and collections (5): mean_beat, mixture_p99, quantile.
 - One PC's curve over load (6): isotonic, Curve, fit_line.
 - A PC's prediction on a reference replay (7.2): predict_dispatch.
-- Reading the series files tools/parity-data/shard.py --load-trace writes: Series.
+- Reading the series files scfa_replays shard --load-trace writes: Series.
 """
 import bisect
 import gzip
@@ -54,7 +54,9 @@ def game_speed(requested, client_speeds):
 
 
 # -------------------------------------------------------------------------------------------- throughput (4.4)
-def throughput(dispatch_ms, speed, lag_ms=500.0, queue_cap=10, follow_speed=False, frame_ms=0.0, deliver_ms=0.0):
+def throughput(
+    dispatch_ms, speed, lag_ms=500.0, queue_cap=10, follow_speed=False, frame_ms=0.0, deliver_ms=0.0, speeds=None
+):
     """Game time per real time (a beat is 100 ms of game time at any speed) for one client whose beats take
     dispatch_ms, from the pacing rules of 4.4 run beat by beat:
 
@@ -67,7 +69,9 @@ def throughput(dispatch_ms, speed, lag_ms=500.0, queue_cap=10, follow_speed=Fals
 
     speed is the requested speed. With follow_speed, T follows the speed the client advertises from the last 24
     beats it had finished when it issued the previous beat (4.2, 4.3), as the only client of the game; otherwise it
-    stays at speed. With frame_ms the display takes beats only at frame starts, every frame_ms; otherwise frames are
+    stays at speed. speeds, with follow_speed, is the speed the game knows after each beat instead: for a game of
+    several clients the lowest any of them advertises, dispatch_ms then being the slowest client's time on each beat.
+    With frame_ms the display takes beats only at frame starts, every frame_ms; otherwise frames are
     instantaneous. With deliver_ms a beat's commands reach the sim that long after the issue thread sent them (the
     slowest client's, through the network and the frame loop); otherwise every other client's commands are taken as
     already there. While lag_ms covers it the delay is hidden; at lag 0 every beat waits for it."""
@@ -77,21 +81,18 @@ def throughput(dispatch_ms, speed, lag_ms=500.0, queue_cap=10, follow_speed=Fals
     take = [0.0] * (n_beats + 1)
     finish = [0.0] * (n_beats + 1)
     issue = [0.0] * (n_beats + 1)
-    window, ordered = [], []
+    if follow_speed and speeds is None:
+        speeds = advertised_speeds(dispatch_ms)
     t_beat = tick_ms(speed)
     due = t_beat
     last = 0
-    measured = 0  # beats whose dispatch time is in the ring
+    measured = 0  # beats whose speed the issue thread knows
     for n in range(1, n_beats + 1):
         if follow_speed:
             while measured < n - 1 and finish[measured + 1] <= issue[n - 1]:
                 measured += 1
-                window.append(dispatch_ms[measured - 1])
-                bisect.insort(ordered, window[-1])
-                if len(window) > WINDOW:
-                    del ordered[bisect.bisect_left(ordered, window.pop(0))]
-            if ordered:
-                t_beat = tick_ms(game_speed(speed, [speed_of(ordered[len(ordered) // 2])]))
+            if measured:
+                t_beat = tick_ms(game_speed(speed, [speeds[measured - 1]]))
         ahead = min(int(2000.0 / t_beat), 99)
         t = issue[n - 1]
         while True:
@@ -122,6 +123,61 @@ def throughput(dispatch_ms, speed, lag_ms=500.0, queue_cap=10, follow_speed=Fals
     return 100.0 * n_beats / take[n_beats]
 
 
+def game_throughput(dispatch_ms, speed, lag_ms=500.0, queue_cap=10, deliver_ms=0.0):
+    """throughput with follow_speed for a game of several clients, dispatch_ms holding each one's beats (all of one
+    length). Every client has its own issue thread, sim and display, as in throughput, and two things join them (4.3,
+    4.4): each paces with the lowest speed any client advertises, from the beats it knows finished when it issued the
+    previous beat, and a beat starts only once every client's commands for it are in, deliver_ms after another client
+    sent them. The game time per real time of the client whose display ends last.
+
+    What throughput with speeds is checked against: the lobby uses that one, which costs one client's run instead of
+    all of theirs and differed by 0.0005 on average on three PCs' beats (issue #779)."""
+    beats = len(dispatch_ms[0]) if dispatch_ms else 0
+    if not beats:
+        return 10.0 ** (speed / 10.0)
+    count = len(dispatch_ms)
+    speeds = [advertised_speeds(d) for d in dispatch_ms]
+    issue, finish, take = ([[0.0] * (beats + 1) for _ in range(count)] for _ in range(3))
+    seen = [[0] * count for _ in range(count)]  # per client: whose finished beats' speed it knows
+    pace = [tick_ms(speed)] * count
+    due, last, done = list(pace), [0] * count, [0] * count
+    for n in range(1, beats + 1):
+        for k in range(count):
+            known = [speed]
+            for j in range(count):
+                by = issue[k][n - 1] - (0.0 if j == k else deliver_ms)
+                while seen[k][j] < n - 1 and finish[j][seen[k][j] + 1] <= by:
+                    seen[k][j] += 1
+                if seen[k][j]:
+                    known.append(speeds[j][seen[k][j] - 1])
+            pace[k] = tick_ms(game_speed(speed, known))
+            ahead = min(int(2000.0 / pace[k]), 99)
+            t = issue[k][n - 1]
+            while True:
+                while last[k] + 1 < n and take[k][last[k] + 1] <= t:
+                    last[k] += 1
+                while done[k] + 1 < n and finish[k][done[k] + 1] <= t:
+                    done[k] += 1
+                next_take = take[k][last[k] + 1] if last[k] + 1 < n else math.inf
+                if n - last[k] > ahead or done[k] - last[k] >= queue_cap:
+                    t = next_take
+                    continue
+                when = take[k][last[k]] + (n - last[k]) * pace[k] - lag_ms
+                if when <= t:
+                    break
+                t = min(when, next_take, finish[k][done[k] + 1] if done[k] + 1 < n else math.inf)
+                if t == when:
+                    break
+            issue[k][n] = t
+        for k in range(count):
+            arrived = max(issue[j][n] + (0.0 if j == k else deliver_ms) for j in range(count))
+            finish[k][n] = max(finish[k][n - 1], arrived) + dispatch_ms[k][n - 1]
+            take[k][n] = max(due[k], finish[k][n])
+            credit = min(1.0, (take[k][n] - due[k]) / pace[k]) if take[k][n] > due[k] else 0.0
+            due[k] = take[k][n] + pace[k] * (1.0 - credit)
+    return 100.0 * beats / max(t[beats] for t in take)
+
+
 # ------------------------------------------------------------------------------------------ beat statistics (5)
 def quantile(values, q):
     """The q-quantile with linear interpolation between order statistics."""
@@ -132,6 +188,25 @@ def quantile(values, q):
     lo = int(math.floor(pos))
     hi = min(lo + 1, len(s) - 1)
     return s[lo] + (s[hi] - s[lo]) * (pos - lo)
+
+
+def weighted_quantile(pairs, q):
+    """The q-quantile of (value, weight) pairs: each value sits at the middle of its weight, linear between them. The
+    same as quantile when all weights are equal."""
+    s = sorted(pairs)
+    if not s:
+        return float("nan")
+    first = 0.5 * s[0][1]
+    target = first + q * (sum(w for _, w in s) - first - 0.5 * s[-1][1])
+    before, up_to = first, s[0][1]
+    for (v0, _), (v1, w1) in zip(s, s[1:]):
+        at = up_to + 0.5 * w1
+        if at >= target:
+            part = max(0.0, min(1.0, (target - before) / (at - before))) if at > before else 1.0
+            return v0 + (v1 - v0) * part
+        before = at
+        up_to += w1
+    return s[-1][0]
 
 
 def mean_beat(regular_mean, collection_mean, share):
@@ -293,7 +368,7 @@ def predict_dispatch(ref_dispatch_ms, ref_units, curve_m, curve_ref, ref_collect
 
 # --------------------------------------------------------------------------------------------------- series files
 class Series:
-    """One replay's series file (shard.py --load-trace): beat and dispatch times, load and collections."""
+    """One replay's series file (scfa_replays shard --load-trace): beat and dispatch times, load and collections."""
 
     def __init__(self, data):
         self.id = data["id"]

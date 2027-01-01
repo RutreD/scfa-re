@@ -258,6 +258,8 @@ int main(
       const std::string name = message.String("command");
       if (name == "notice") {
         std::printf("notice (%s): %s\n", message.String("style").c_str(), message.String("text").c_str());
+      } else if (const std::string why = FafServerSession::GameRefusal(message); !why.empty()) {
+        std::printf("refused (%s): %s\n", name.c_str(), why.c_str());
       } else if (name == "game_launch") {
         std::printf(
           "game_launch: uid %s, mod %s, %zu args\n",

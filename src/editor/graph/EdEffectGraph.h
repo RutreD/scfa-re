@@ -19,17 +19,23 @@ namespace scfa::editor
   // only the curves), its textures from Texture nodes. Any emitter file (and any template) turns into such a graph
   // and back without loss.
 
-  /** The particle graph's node types (the palette). The output node is "Effect". */
+  /**
+   * The particle graph's node types (the palette). The output node is "Effect".
+   */
   const NodeTypeRegistry& EffectNodeTypes();
 
-  /** The node type names (the graph file's). */
+  /**
+   * The node type names (the graph file's).
+   */
   inline constexpr const char* kEffectOutput = "Effect";
   inline constexpr const char* kEmitterNode = "Emitter";
   inline constexpr const char* kCurveNode = "Curve";
   inline constexpr const char* kConstantNode = "Constant";
   inline constexpr const char* kTextureNode = "ParticleTexture";
 
-  /** A curve's keys as a Curve node's text ("x y z; x y z") and back (unreadable parts skipped). */
+  /**
+   * A curve's keys as a Curve node's text ("x y z; x y z") and back (unreadable parts skipped).
+   */
   std::string CurveKeysText(const std::vector<EmitterKey>& keys);
   std::vector<EmitterKey> CurveKeysFromText(const std::string& text);
 
@@ -38,7 +44,9 @@ namespace scfa::editor
    * for each curve of one key and a Curve node for each other, its texture and ramp; all linked.
    */
   int AddEmitterNodes(NodeGraph& graph, const EmitterBlueprint& emitter, const std::string& name, float x, float y);
-  /** A whole graph for an effect of these emitters (name, blueprint): the Effect output fed by each. */
+  /**
+   * A whole graph for an effect of these emitters (name, blueprint): the Effect output fed by each.
+   */
   void BuildEffectGraph(
     NodeGraph& graph,
     const std::string& effectName,
@@ -52,7 +60,9 @@ namespace scfa::editor
   [[nodiscard]] std::expected<std::vector<std::pair<std::string, EmitterBlueprint>>, std::string>
   GraphEmitters(const NodeGraph& graph);
 
-  /** One effect template of FAF's lua/EffectTemplates.lua: its name and its emitter files' paths. */
+  /**
+   * One effect template of FAF's lua/EffectTemplates.lua: its name and its emitter files' paths.
+   */
   struct EffectTemplate
   {
     std::string name;

@@ -29,6 +29,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "legacy/algorithms/Sort.h"
 #include "legacy/containers/Set.h"
+#include "legacy/math/X87Math.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/ai/CAiAttackerImpl.h"
 #include "moho/ai/CAiFormationDBImpl.h"
@@ -83,17 +84,23 @@
 
 using namespace moho;
 
-// Added in our engine implementation: helpers shared with the file these
-// functions came from.
+/**
+ * Added in our engine implementation: helpers shared with the file these
+ * functions came from.
+ */
 namespace
 {
-  // Per-tick economy value → per-second UI rate.
+  /**
+   * Per-tick economy value → per-second UI rate.
+   */
   constexpr float kRolloverEconomyPerSecondToUiRate = 10.0f;
-  // The rollover builders read the UI unit's own members: `mParams.mEntityId`,
-  // `mVariableData.mHealth/mMaxHealth`, `mArmy`, the replicated `mUnitVarDat`
-  // block (shield, work, silo counters, custom name, produced / spent /
-  // maintenance pairs, focus / guarded / target-blip ids), and
-  // `mIntelStateFlags` (0x10 = has unit data, 0x08 = health valid).
+  /**
+   * The rollover builders read the UI unit's own members: `mParams.mEntityId`,
+   * `mVariableData.mHealth/mMaxHealth`, `mArmy`, the replicated `mUnitVarDat`
+   * block (shield, work, silo counters, custom name, produced / spent /
+   * maintenance pairs, focus / guarded / target-blip ids), and
+   * `mIntelStateFlags` (0x10 = has unit data, 0x08 = health valid).
+   */
   constexpr std::uint32_t kRolloverHasUnitDataFlag = 0x10u;
   constexpr std::uint32_t kRolloverHealthValidFlag = 0x08u;
 
@@ -249,7 +256,9 @@ namespace
   // Radius padding (world units) added to the nearest-platform distance when the
   // whole selection cannot dock at a single platform (binary literal 100.0f).
   constexpr float kMultiDockRadiusPadding = 100.0f;
-  // RULEUCC_Dock command capability bit tested against UnitAttributes::commandCapsMask.
+  /**
+   * RULEUCC_Dock command capability bit tested against UnitAttributes::commandCapsMask.
+   */
   constexpr std::uint32_t kRuleUccDock = 0x400000u;
 
   /**
@@ -308,24 +317,38 @@ namespace
   constexpr const char* kConsoleStartupUIExpandCurrentSelectionDescription =
     "Expand selection to all units in view that is found in our current selection group";
   constexpr const char* kConsoleStartupUISelectByCategoryDescription = "Select a set of units by category";
-  constexpr const char* kDecreaseBuildCountInQueueHelpText = "DecreaseBuildCountInQueue(queueIndex, count)";
+  constexpr const char* kDecreaseBuildCountInQueueHelpText =
+    "DecreaseBuildCountInQueue(queueIndex, count, [factory]) - the factory on show, or the given one (engine addition)";
   constexpr const char* kDecreaseBuildCountInQueueName = "DecreaseBuildCountInQueue";
   constexpr const char* kGetActiveBuildTemplateHelpText = "get active build template back to lua.";
   constexpr const char* kGetActiveBuildTemplateName = "GetActiveBuildTemplate";
-  constexpr const char* kGetRolloverInfoHelpText = "rolloverInfo GetRolloverInfo()";
+  constexpr const char* kGetRolloverInfoHelpText =
+    "rolloverInfo GetRolloverInfo([unit]) - the details of the unit under the mouse. Engine addition: with a unit of "
+    "the "
+    "player or an ally (of anyone for an observer), its details; nil for other units.";
   constexpr const char* kGetRolloverInfoName = "GetRolloverInfo";
   constexpr const char* kGetUnitCommandDataHelpText =
     "orders, buildableCategories, GetUnitCommandData(unitSet) -- given a set of units, gets the union of orders and "
     "unit categories (for determining builds)";
   constexpr const char* kGetUnitCommandDataName = "GetUnitCommandData";
-  constexpr const char* kIncreaseBuildCountInQueueHelpText = "DecreaseBuildCountInQueue(queueIndex, count)";
+  constexpr const char* kIncreaseBuildCountInQueueHelpText =
+    "IncreaseBuildCountInQueue(queueIndex, count, [factory]) - the factory on show, or the given one (engine addition)";
   constexpr const char* kIncreaseBuildCountInQueueName = "IncreaseBuildCountInQueue";
   constexpr const char* kIssueBlueprintCommandHelpText =
     "IssueBlueprintCommand(command, blueprintid, count, clear = false)";
   constexpr const char* kIssueBlueprintCommandName = "IssueBlueprintCommand";
+  constexpr const char* kIssueBlueprintCommandToUnitsHelpText =
+    "IssueBlueprintCommandToUnits(units, command, blueprintId, count, clear = false) - IssueBlueprintCommand for these "
+    "units of the player; the selection stays as it is. Engine addition.";
+  constexpr const char* kGetUnitsByCategoryHelpText =
+    "units GetUnitsByCategory(expression, onlyIdle = false, onlyInView = false) - the player's own units of a "
+    "category, "
+    "without selecting them; an empty table when there are none. Engine addition.";
   constexpr const char* kIssueCommandHelpText = "IssueCommand(command,[string],[clear])";
   constexpr const char* kIssueCommandName = "IssueCommand";
-  constexpr const char* kIssueDockCommandHelpText = "IssueDockCommand(clear)";
+  constexpr const char* kIssueDockCommandHelpText = "IssueDockCommand(clear, [units]) - sends the selected aircraft, "
+                                                    "or the given ones of the player (engine addition), "
+                                                    "to repair";
   constexpr const char* kIssueDockCommandName = "IssueDockCommand";
   constexpr const char* kIssueUnitCommandHelpText = "IssueUnitCommand(unitList,command,[string],[clear])";
   constexpr const char* kIssueUnitCommandName = "IssueUnitCommand";
@@ -349,22 +372,17 @@ namespace
   constexpr const char* kUIZoomToHelpText = "UIZoomTo(units,[seconds])";
   constexpr const char* kUIZoomToName = "UIZoomTo";
   /**
-   * Core of UISelectionByCategory. Gathers candidate units (camera frustum or the spatial DB), filters by selectability
-   * / focus-army ownership / optional idle / category (+ optional engineer/command exclusion).
+   * The units a player can select of a category (UISelectionByCategory): those of the player's army (every army's with
+   * the cheat), in view and idle when asked.
    */
-  void SelectUnitsByCategory(
-    moho::CWldSession* const session,
+  [[nodiscard]] std::vector<moho::UserEntity*> GatherUnitsByCategory(
+    moho::CWldSession& session,
     moho::CameraImpl* const camera,
     const char* const categoryExpr,
-    const bool addToSelection,
     const bool inViewFrustum,
-    const bool nearestToMouse,
-    const bool mustBeIdle,
-    const bool doCameraTarget,
-    const bool excludeEngineerCommand
+    const bool mustBeIdle
   )
   {
-    // ---- Gather candidate entities ----
     scfa::fastvector<moho::UserEntity*> gathered{};
     if (inViewFrustum && camera != nullptr) {
       for (const moho::WeakPtr<moho::UserEntity>& ref : *camera->GetArmyUnitsInFrustum()) {
@@ -373,26 +391,13 @@ namespace
         }
       }
     } else {
-      auto* const spatialDb = session->GetEntitySpatialDbStorage();
+      auto* const spatialDb = session.GetEntitySpatialDbStorage();
       (void)spatialDb->Collect(gathered, moho::ENTITYTYPE_Unit);
     }
 
-    // Parse the category expression once (RRuleGameRules slot 23).
-    const moho::EntityCategorySet parsedCategory = session->mRules->ParseEntityCategory(categoryExpr);
-
-    // Result set: start empty, optionally seed with the current selection
-    // (`operator=`).
-    moho::WeakSet<moho::UserEntity> resultSet;
-    if (addToSelection) {
-      resultSet = session->mSelection;
-    }
-
-    // ---- Per-candidate filter ----
-    const moho::UserArmy* const focusArmy = session->GetFocusArmy();
-
-    moho::UserEntity* nearestEntity = nullptr;
-    float nearestDistance = scfa::pInf;
-
+    const moho::EntityCategorySet parsedCategory = session.mRules->ParseEntityCategory(categoryExpr);
+    const moho::UserArmy* const focusArmy = session.GetFocusArmy();
+    std::vector<moho::UserEntity*> units;
     for (moho::UserEntity* const candidate : gathered) {
       moho::UserUnit* const unit = candidate->IsUserUnit();
       if (unit == nullptr) {
@@ -410,7 +415,7 @@ namespace
         continue;
       }
       const bool ownedByFocusArmy = (focusArmy == candidate->mArmy);
-      if (!ownedByFocusArmy && !(moho::UI_SelectAnything && session->IsCheatsEnabled)) {
+      if (!ownedByFocusArmy && !(moho::UI_SelectAnything && session.IsCheatsEnabled)) {
         continue;
       }
 
@@ -429,6 +434,37 @@ namespace
       if (!moho::EntityCategory::HasBlueprint(iunit->GetBlueprint(), &parsedCategory)) {
         continue;
       }
+      units.push_back(candidate);
+    }
+    return units;
+  }
+
+  void SelectUnitsByCategory(
+    moho::CWldSession* const session,
+    moho::CameraImpl* const camera,
+    const char* const categoryExpr,
+    const bool addToSelection,
+    const bool inViewFrustum,
+    const bool nearestToMouse,
+    const bool mustBeIdle,
+    const bool doCameraTarget,
+    const bool excludeEngineerCommand
+  )
+  {
+    // Result set: start empty, optionally seed with the current selection
+    // (`operator=`).
+    moho::WeakSet<moho::UserEntity> resultSet;
+    if (addToSelection) {
+      resultSet = session->mSelection;
+    }
+
+    // ---- Per-candidate filter ----
+    moho::UserEntity* nearestEntity = nullptr;
+    float nearestDistance = scfa::pInf;
+
+    for (moho::UserEntity* const candidate :
+         GatherUnitsByCategory(*session, camera, categoryExpr, inViewFrustum, mustBeIdle)) {
+      const moho::IUnit* const iunit = moho::GetIUnitBridge(candidate->IsUserUnit());
 
       // Optional engineer/command exclusion.
       if (excludeEngineerCommand) {
@@ -626,7 +662,9 @@ namespace
 
 namespace moho
 {
-  // child wrappers call these deeper callback lanes.
+  /**
+   * child wrappers call these deeper callback lanes.
+   */
   int cfunc_UISelectionByCategoryL(LuaPlus::LuaState* state);
 
   int cfunc_UISelectAndZoomToL(LuaPlus::LuaState* state);
@@ -803,10 +841,6 @@ namespace moho
 
   /**
    * Publishes global Lua binder
-   * `IssueBlueprintCommand(command, blueprintid, count, clear = false)`.
-   */
-  /**
-   * Publishes global Lua binder
    * `IsTransportPreOrdersEnabled() -> bool`.
    */
   CScrLuaInitForm* func_IsTransportPreOrdersEnabled_LuaFuncDef()
@@ -822,6 +856,10 @@ namespace moho
     return &binder;
   }
 
+  /**
+   * Publishes global Lua binder
+   * `IssueBlueprintCommand(command, blueprintid, count, clear = false)`.
+   */
   CScrLuaInitForm* func_IssueBlueprintCommand_LuaFuncDef()
   {
     static CScrLuaBinder binder(
@@ -1049,6 +1087,125 @@ namespace moho
   }
 
   /**
+   * The units in the list a script gave as `argument`; those of other armies than `army` are left out.
+   */
+  [[nodiscard]] WeakSet<UserEntity> ReadOwnUnits(
+    LuaPlus::LuaState* const state,
+    const int argument,
+    const UserArmy* const army
+  )
+  {
+    if (lua_type(state->m_state, argument) != LUA_TTABLE) {
+      LuaPlus::LuaState::Error(state, "Argument %d must be a unit list", argument);
+    }
+    WeakSet<UserEntity> units;
+    const LuaPlus::LuaObject unitList(LuaPlus::LuaStackObject(state, argument));
+    for (LuaPlus::LuaTableIterator iter(unitList, 1); !iter.m_isDone; iter.Next()) {
+      UserUnit* const unit = GetUserUnitOptional(iter.m_valueObj, state);
+      if (unit != nullptr && unit->mArmy == army) {
+        (void)units.Add(unit);
+      }
+    }
+    return units;
+  }
+
+  /**
+   * Added in our engine implementation: how many build orders an interface script asks for, at most ten thousand a
+   * call. Each is a message to every player, and an endless count would never come back.
+   */
+  [[nodiscard]] int BuildOrdersToGive(
+    LuaPlus::LuaState* const state,
+    const int argument,
+    const char* const name
+  )
+  {
+    constexpr int kMostPerCall = 10'000;
+    if (lua_type(state->m_state, argument) != LUA_TNUMBER) {
+      LuaPlus::LuaStackObject(state, argument).TypeError("integer");
+    }
+    const int count = fa::TruncateToInt(lua_tonumber(state->m_state, argument));
+    if (count > kMostPerCall) {
+      LuaPlus::LuaState::Error(state, "Invalid count in %s; %d is too many", name, count);
+    }
+    return count;
+  }
+
+  /**
+   * Orders `units` to build `blueprint` `repeatCount` times: factories, missile launchers, and everything else.
+   */
+  void IssueBlueprintOrders(
+    WeakSet<UserEntity>& units,
+    const EUnitCommandType commandType,
+    REntityBlueprint& blueprint,
+    const int repeatCount,
+    const bool clearQueue
+  )
+  {
+    // Silo builds bypass the command-issue pipeline (mirrors cfunc_IssueCommandL):
+    // forward each selected entity id to the sync-driver as an "add" info-pair.
+    if (
+      commandType == EUnitCommandType::UNITCOMMAND_BuildSiloTactical ||
+      commandType == EUnitCommandType::UNITCOMMAND_BuildSiloNuke
+    ) {
+      const char* const commandKey =
+        (commandType == EUnitCommandType::UNITCOMMAND_BuildSiloTactical) ? "SiloBuildTactical" : "SiloBuildNuke";
+
+      for (UserEntity* const selectedEntity : units) {
+        if (ISTIDriver* const driver = WLD_GetDriver(); driver != nullptr) {
+          driver->ProcessInfoPair(selectedEntity->mParams.mEntityId, commandKey, "add");
+        }
+      }
+      return;
+    }
+
+    // BuildFactory: issue `count` commands per selected live FACTORY-category
+    // unit. The blueprint travels in `mBlueprint`, exactly as it does for every
+    // other command type.
+    //
+    // Both branches agree.
+    if (commandType == EUnitCommandType::UNITCOMMAND_BuildFactory) {
+      SSTICommandIssueData factoryCommand(EUnitCommandType::UNITCOMMAND_BuildFactory);
+      factoryCommand.mBlueprint = static_cast<RUnitBlueprint*>(&blueprint);
+
+      const fa::string factoryCategory("FACTORY");
+      for (UserEntity* const selectedEntity : units) {
+        UserUnit* const selectedUnit = selectedEntity->IsUserUnit();
+        const moho::IUnit* const factoryUnit = moho::GetIUnitBridge(selectedUnit);
+        if (
+          selectedUnit != nullptr && factoryUnit != nullptr && !factoryUnit->IsDead() &&
+          selectedEntity->IsInCategory(factoryCategory)
+        ) {
+          // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory keeps the
+          // order for the factory.
+          if (PlannedFactoryManager::IsPlannedProxyUnit(selectedUnit)) {
+            auto* const proxy = PlannedFactoryManager::Get().FindByUserUnit(selectedUnit);
+            if (proxy != nullptr && repeatCount > 0) {
+              if (clearQueue) {
+                proxy->ClearPreOrders();
+              }
+              proxy->AddPreOrder(blueprint.mBlueprintId.c_str(), repeatCount);
+            }
+            continue;
+          }
+          WeakSet<UserEntity> oneUnit;
+          (void)oneUnit.Add(selectedEntity);
+          for (int remaining = repeatCount; remaining > 0; --remaining) {
+            ISSUE_Command(oneUnit, factoryCommand, clearQueue);
+          }
+        }
+      }
+      return;
+    }
+
+    // Every other command type: issue `count` copies to the whole selection.
+    SSTICommandIssueData blueprintCommand(commandType);
+    blueprintCommand.mBlueprint = static_cast<RUnitBlueprint*>(&blueprint);
+    for (int remaining = repeatCount; remaining > 0; --remaining) {
+      ISSUE_Command(units, blueprintCommand, clearQueue);
+    }
+  }
+
+  /**
    * Parses a command lexical + a blueprint id + a repeat count (+ an optional clear-queue flag) and issues that many
    * blueprint-build commands to the current world selection.
    */
@@ -1096,12 +1253,7 @@ namespace moho
     REntityBlueprint* const blueprint = session->mRules->GetEntityBlueprint(blueprintResId);
 
     // Arg 3: repeat count (integer).
-    const LuaPlus::LuaStackObject countArg(state, 3);
-    if (lua_type(rawState, 3) != LUA_TNUMBER) {
-      countArg.TypeError("integer");
-      return 0;
-    }
-    const int repeatCount = static_cast<int>(lua_tonumber(rawState, 3));
+    const int repeatCount = BuildOrdersToGive(state, 3, kIssueBlueprintCommandHelpText);
 
     // Arg 4 (optional): clear-queue flag; defaults to false when absent.
     bool clearQueue = false;
@@ -1113,66 +1265,125 @@ namespace moho
       return 0;
     }
 
-    // Silo builds bypass the command-issue pipeline (mirrors cfunc_IssueCommandL):
-    // forward each selected entity id to the sync-driver as an "add" info-pair.
-    if (
-      commandType == EUnitCommandType::UNITCOMMAND_BuildSiloTactical ||
-      commandType == EUnitCommandType::UNITCOMMAND_BuildSiloNuke
-    ) {
-      const char* const commandKey =
-        (commandType == EUnitCommandType::UNITCOMMAND_BuildSiloTactical) ? "SiloBuildTactical" : "SiloBuildNuke";
+    IssueBlueprintOrders(session->mSelection, commandType, *blueprint, repeatCount, clearQueue);
+    return 0;
+  }
 
-      for (UserEntity* const selectedEntity : session->mSelection) {
-        if (ISTIDriver* const driver = WLD_GetDriver(); driver != nullptr) {
-          driver->ProcessInfoPair(selectedEntity->mParams.mEntityId, commandKey, "add");
-        }
-      }
-      return 0;
-    }
-
-    // BuildFactory: issue `count` commands per selected live FACTORY-category
-    // unit. The blueprint travels in `mBlueprint`, exactly as it does for every
-    // other command type.
-    //
-    // Both branches agree.
-    if (commandType == EUnitCommandType::UNITCOMMAND_BuildFactory) {
-      PlannedFactoryManager::Get().QueueOrdersOnSelected(
-        *session, blueprint->mBlueprintId.c_str(), repeatCount, clearQueue
+  /**
+   * Added in our engine implementation: `IssueBlueprintCommand` for given units; the selection stays as it is. Units of
+   * other armies are left out.
+   */
+  int cfunc_IssueBlueprintCommandToUnitsL(
+    LuaPlus::LuaState* const state
+  )
+  {
+    lua_State* const rawState = state->m_state;
+    const int argumentCount = lua_gettop(rawState);
+    if (argumentCount < 4 || argumentCount > 5) {
+      LuaPlus::LuaState::Error(
+        state,
+        "%s\n  accepts %d to %d arguments, but received %d",
+        kIssueBlueprintCommandToUnitsHelpText,
+        4,
+        5,
+        argumentCount
       );
-
-      SSTICommandIssueData factoryCommand(EUnitCommandType::UNITCOMMAND_BuildFactory);
-      factoryCommand.mBlueprint = static_cast<RUnitBlueprint*>(blueprint);
-
-      const fa::string factoryCategory("FACTORY");
-      for (UserEntity* const selectedEntity : session->mSelection) {
-        UserUnit* const selectedUnit = selectedEntity->IsUserUnit();
-        const moho::IUnit* const factoryUnit = moho::GetIUnitBridge(selectedUnit);
-        if (
-          selectedUnit != nullptr && factoryUnit != nullptr && !factoryUnit->IsDead() &&
-          selectedEntity->IsInCategory(factoryCategory)
-        ) {
-          // Added in our engine implementation (`ui_FactoryPreOrders`): a planned factory keeps the
-          // order for the factory.
-          if (PlannedFactoryManager::IsPlannedProxyUnit(selectedUnit)) {
-            continue;
-          }
-          WeakSet<UserEntity> oneUnit;
-          (void)oneUnit.Add(selectedEntity);
-          for (int remaining = repeatCount; remaining > 0; --remaining) {
-            ISSUE_Command(oneUnit, factoryCommand, clearQueue);
-          }
-        }
-      }
+    }
+    CWldSession* const session = WLD_GetActiveSession();
+    const UserArmy* const focusArmy = session != nullptr ? session->GetFocusArmy() : nullptr;
+    if (focusArmy == nullptr) {
       return 0;
     }
+    const int repeatCount = BuildOrdersToGive(state, 4, kIssueBlueprintCommandToUnitsHelpText);
+    WeakSet<UserEntity> units = ReadOwnUnits(state, 1, focusArmy);
 
-    // Every other command type: issue `count` copies to the whole selection.
-    SSTICommandIssueData blueprintCommand(commandType);
-    blueprintCommand.mBlueprint = static_cast<RUnitBlueprint*>(blueprint);
-    for (int remaining = repeatCount; remaining > 0; --remaining) {
-      ISSUE_Command(session->mSelection, blueprintCommand, clearQueue);
+    EUnitCommandType commandType = EUnitCommandType::UNITCOMMAND_None;
+    (void)TryParseUnitCommandTypeLexical(LuaPlus::LuaStackObject(state, 2).GetString(), commandType);
+    RResId blueprintId{};
+    scfa::STR_InitFilename(&blueprintId.name, LuaPlus::LuaStackObject(state, 3).GetString());
+    REntityBlueprint* const blueprint = session->mRules->GetEntityBlueprint(blueprintId);
+    const bool clearQueue = argumentCount >= 5 && LuaPlus::LuaStackObject(state, 5).GetBoolean();
+    if (blueprint != nullptr && commandType != EUnitCommandType::UNITCOMMAND_None && !units.Empty()) {
+      IssueBlueprintOrders(units, commandType, *blueprint, repeatCount, clearQueue);
     }
     return 0;
+  }
+
+  int cfunc_IssueBlueprintCommandToUnits(
+    lua_State* const luaContext
+  )
+  {
+    return cfunc_IssueBlueprintCommandToUnitsL(moho::SCR_ResolveBindingState(luaContext));
+  }
+
+  CScrLuaInitForm* func_IssueBlueprintCommandToUnits_LuaFuncDef()
+  {
+    static CScrLuaBinder binder(
+      moho::SCR_UserLuaInitSet(),
+      "IssueBlueprintCommandToUnits",
+      &cfunc_IssueBlueprintCommandToUnits,
+      nullptr,
+      "<global>",
+      kIssueBlueprintCommandToUnitsHelpText
+    );
+    return &binder;
+  }
+
+  /**
+   * Added in our engine implementation: the player's own units of a category, without selecting them: those a player
+   * can select, only in view and only idle when asked, none while it is being upgraded.
+   */
+  int cfunc_GetUnitsByCategoryL(
+    LuaPlus::LuaState* const state
+  )
+  {
+    lua_State* const rawState = state->m_state;
+    const int argumentCount = lua_gettop(rawState);
+    if (argumentCount < 1 || argumentCount > 3) {
+      LuaPlus::LuaState::Error(
+        state, "%s\n  accepts %d to %d arguments, but received %d", kGetUnitsByCategoryHelpText, 1, 3, argumentCount
+      );
+    }
+    const char* const expression = LuaPlus::LuaStackObject(state, 1).GetString();
+    const bool onlyIdle = argumentCount >= 2 && LuaPlus::LuaStackObject(state, 2).GetBoolean();
+    const bool onlyInView = argumentCount >= 3 && LuaPlus::LuaStackObject(state, 3).GetBoolean();
+
+    LuaPlus::LuaObject result;
+    result.AssignNewTable(state, 0, 0u);
+    CWldSession* const session = WLD_GetActiveSession();
+    const UserArmy* const focusArmy = session != nullptr ? session->GetFocusArmy() : nullptr;
+    if (focusArmy != nullptr) {
+      CameraImpl* const camera = CAM_GetManager()->GetCamera("WorldCamera");
+      std::int32_t count = 0;
+      for (UserEntity* const entity : GatherUnitsByCategory(*session, camera, expression, onlyInView, onlyIdle)) {
+        if (entity->mArmy == focusArmy && !GetIUnitBridge(entity->IsUserUnit())->IsUnitState(UNITSTATE_BeingUpgraded)) {
+          LuaPlus::LuaObject unitObject = GetIUnitBridge(entity->IsUserUnit())->GetLuaObject();
+          result.SetObject(++count, unitObject);
+        }
+      }
+    }
+    result.PushStack(state);
+    return 1;
+  }
+
+  int cfunc_GetUnitsByCategory(
+    lua_State* const luaContext
+  )
+  {
+    return cfunc_GetUnitsByCategoryL(moho::SCR_ResolveBindingState(luaContext));
+  }
+
+  CScrLuaInitForm* func_GetUnitsByCategory_LuaFuncDef()
+  {
+    static CScrLuaBinder binder(
+      moho::SCR_UserLuaInitSet(),
+      "GetUnitsByCategory",
+      &cfunc_GetUnitsByCategory,
+      nullptr,
+      "<global>",
+      kGetUnitsByCategoryHelpText
+    );
+    return &binder;
   }
 
   /**
@@ -1254,10 +1465,6 @@ namespace moho
   }
 
   /**
-   * Unwraps raw Lua callback context and forwards to
-   * `cfunc_DecreaseBuildCountInQueueL`.
-   */
-  /**
    * Returns whether transport cargo pre-orders and drop ghosts are enabled.
    */
   int cfunc_IsTransportPreOrdersEnabledL(
@@ -1282,6 +1489,10 @@ namespace moho
     return cfunc_IsTransportPreOrdersEnabledL(moho::SCR_ResolveBindingState(luaContext));
   }
 
+  /**
+   * Unwraps raw Lua callback context and forwards to
+   * `cfunc_DecreaseBuildCountInQueueL`.
+   */
   int cfunc_DecreaseBuildCountInQueue(
     lua_State* const luaContext
   )
@@ -1449,7 +1660,12 @@ namespace moho
     LuaPlus::LuaState* const state
   )
   {
-    moho::SCR_ExpectExactArgs(state, 1, kIssueDockCommandHelpText);
+    const int argumentCount = lua_gettop(state->m_state);
+    if (argumentCount < 1 || argumentCount > 2) {
+      LuaPlus::LuaState::Error(
+        state, "%s\n  accepts %d to %d arguments, but received %d", kIssueDockCommandHelpText, 1, 2, argumentCount
+      );
+    }
 
     CWldSession* const session = WLD_GetActiveSession();
     if (session == nullptr) {
@@ -1465,7 +1681,10 @@ namespace moho
     const bool clear = LuaPlus::LuaStackObject(state, 1).GetBoolean();
 
     // Snapshot the current selection (the copy constructor).
-    WeakSet<UserEntity> selectionSnapshot(session->mSelection);
+    // Changed in our engine implementation: or the given units.
+    const bool unitsGiven = argumentCount == 2 && lua_type(state->m_state, 2) != LUA_TNIL;
+    WeakSet<UserEntity> selectionSnapshot =
+      unitsGiven ? ReadOwnUnits(state, 2, session->GetFocusArmy()) : WeakSet<UserEntity>(session->mSelection);
 
     // The dock-capable subset of the selection; docks are issued to this set.
     WeakSet<UserEntity> dockTargets;
@@ -1747,7 +1966,12 @@ namespace moho
     LuaPlus::LuaState* const state
   )
   {
-    moho::SCR_ExpectExactArgs(state, 0, kGetRolloverInfoHelpText);
+    const int argumentCount = lua_gettop(state->m_state);
+    if (argumentCount > 1) {
+      LuaPlus::LuaState::Error(
+        state, "%s\n  expected at most %d args, but got %d", kGetRolloverInfoHelpText, 1, argumentCount
+      );
+    }
 
     CWldSession* const session = WLD_GetActiveSession();
 
@@ -1763,6 +1987,17 @@ namespace moho
         hoverOwner = static_cast<moho::WeakObject*>(hoveredEntity);
       }
       inWorld = cursor.mHitValid != 0;
+
+      // Added in our engine implementation: a given unit in place of the one under the mouse, if it isn't an enemy's.
+      if (argumentCount == 1 && lua_type(state->m_state, 1) != LUA_TNIL) {
+        UserUnit* const given = GetUserUnitOptional(LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, 1)), state);
+        const UserArmy* const focusArmy = session->GetFocusArmy();
+        const bool known = given != nullptr && given->mArmy != nullptr &&
+          (focusArmy == nullptr || given->mArmy == focusArmy || focusArmy->IsAlly(given->mArmy->mArmyIndex));
+        hoveredEntity = known ? given : nullptr;
+        hoverOwner = hoveredEntity;
+        inWorld = known;
+      }
     }
 
     const WeakPtr<UserEntity> hoverGuard(hoveredEntity);
@@ -1830,7 +2065,9 @@ namespace moho
     return cfunc_GetRolloverInfoL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /** Lua worker for UISelectionByCategory(expression, addToCurSel, inViewFrustum, nearestToMouse, mustBeIdle). */
+  /**
+   * Lua worker for UISelectionByCategory(expression, addToCurSel, inViewFrustum, nearestToMouse, mustBeIdle).
+   */
   int cfunc_UISelectionByCategoryL(
     LuaPlus::LuaState* const state
   )
@@ -2351,6 +2588,8 @@ namespace
       (void)::moho::func_IssueUnitCommand_LuaFuncDef();
       (void)::moho::func_IsTransportPreOrdersEnabled_LuaFuncDef();
       (void)::moho::func_IssueBlueprintCommand_LuaFuncDef();
+      (void)::moho::func_IssueBlueprintCommandToUnits_LuaFuncDef();
+      (void)::moho::func_GetUnitsByCategory_LuaFuncDef();
       (void)::moho::func_GetRolloverInfo_LuaFuncDef();
       (void)::moho::func_UISelectionByCategory_LuaFuncDef();
       (void)::moho::func_UISelectAndZoomTo_LuaFuncDef();

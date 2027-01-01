@@ -13,6 +13,8 @@ struct IDirectSound;
 
 namespace platform::posix
 {
-  // The token CMovieManager hands the movie player in place of a DirectSound device.
+  /**
+   * The token CMovieManager hands the movie player in place of a DirectSound device.
+   */
   [[nodiscard]] IDirectSound* MovieSoundDevice() noexcept;
 } // namespace platform::posix

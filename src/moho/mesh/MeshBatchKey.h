@@ -33,11 +33,15 @@ namespace moho
 
   public:
     std::uint8_t mIsStaticPose;
-    /// Added in our engine implementation (ren_MeshAutoLod): 0 for the LOD's own triangles, else the
-    /// generated level plus one.
+    /**
+     * Added in our engine implementation (ren_MeshAutoLod): 0 for the LOD's own triangles, else the
+     * generated level plus one.
+     */
     std::uint8_t mAutoLevel = 0U;
-    /// Added in our engine implementation (ren_WreckLod): wrecks that only the switch keeps in view, past their
-    /// blueprint's distance, and few pixels across. The ray-traced scene leaves them out.
+    /**
+     * Added in our engine implementation (ren_WreckLod): wrecks that only the switch keeps in view, past their
+     * blueprint's distance, and few pixels across. The ray-traced scene leaves them out.
+     */
     bool mFarWreck = false;
 
     /**
@@ -93,15 +97,6 @@ namespace moho
    * payload.
    */
   using MeshBatchBucket = MeshBatchBucketTree::value_type;
-
-  /**
-   * One MSVC8 `_Tree::_Node` for the batch-bucket map.
-   *
-   * Retained as a named alias so those size/offset guarantees stay asserted
-   * here; behaviour code reaches elements through the container's iterators,
-   * never through this type.
-   */
-  using MeshBatchBucketNode = fa::detail::rb_node<MeshBatchBucket>;
 
   /**
    * Returns the instance vector bucketed under `key`, default-constructing an empty one at the located gap when the key

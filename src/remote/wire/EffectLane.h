@@ -82,7 +82,9 @@ namespace scfa::remote::wire
     return lane.size() == kEffectLaneUnticked.size() && lane[0] == 0u && lane[1] == 0u;
   }
 
-  /** One op as the lane has it. Names are references: 0 none, else entry + 1 (`CEffectLaneReader::Name`). */
+  /**
+   * One op as the lane has it. Names are references: 0 none, else entry + 1 (`CEffectLaneReader::Name`).
+   */
   struct SEffectLaneOp
   {
     moho::EEffectOp op = moho::EEffectOp::Count;
@@ -97,9 +99,12 @@ namespace scfa::remote::wire
     std::uint32_t texture = 0;
     std::uint32_t texture2 = 0;
     std::vector<float> values;
+    bool landMovement = false; // optional view lane 13, never part of the effect byte stream
   };
 
-  /** A client's end of the effects lane: the names it holds, and each lane's ops. */
+  /**
+   * A client's end of the effects lane: the names it holds, and each lane's ops.
+   */
   class CEffectLaneReader
   {
   public:
@@ -109,10 +114,14 @@ namespace scfa::remote::wire
      */
     [[nodiscard]] bool Read(std::span<const std::uint8_t> lane, std::vector<SEffectLaneOp>& ops);
 
-    /** A blueprint (`textures` false) or texture name by reference; null for none or one this client wasn't sent. */
+    /**
+     * A blueprint (`textures` false) or texture name by reference; null for none or one this client wasn't sent.
+     */
     [[nodiscard]] const std::string* Name(bool textures, std::uint32_t ref) const noexcept;
 
-    /** References, over every lane read, to a name this client wasn't sent (a view from before a reconnect). */
+    /**
+     * References, over every lane read, to a name this client wasn't sent (a view from before a reconnect).
+     */
     [[nodiscard]] std::uint64_t UnknownNames() const noexcept
     {
       return mUnknownNames;

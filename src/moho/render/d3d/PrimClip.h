@@ -348,6 +348,41 @@ namespace moho
   }
 
   /**
+   * Moves the sides of an axis-aligned quad (TL, TR, BR, BL) onto whole pixels, `scale` of them to a unit. Quads that
+   * share a side still share it. Only a line of up to two units may cover a pixel of its neighbour, as it has one
+   * thickness wherever it lies.
+   */
+  template <detail::ClipVertexLike VertexT>
+  inline void SnapQuadToPixels(
+    VertexT& topLeft,
+    VertexT& topRight,
+    VertexT& bottomRight,
+    VertexT& bottomLeft,
+    const float scale
+  ) noexcept
+  {
+    constexpr float kLineUnits = 2.0f;
+    const auto pixel = [scale](const float units) {
+      return std::floor((units * scale) + 0.5f);
+    };
+    const auto side = [&pixel](const float from, const float to) {
+      const float length = to - from;
+      if (std::fabs(length) > kLineUnits) {
+        return pixel(to);
+      }
+      return pixel(from) + std::copysign(pixel(std::fabs(length)), length);
+    };
+    const float right = side(topLeft.mX, topRight.mX) / scale;
+    const float bottom = side(topLeft.mY, bottomLeft.mY) / scale;
+    const float left = pixel(topLeft.mX) / scale;
+    const float top = pixel(topLeft.mY) / scale;
+    topLeft.mX = bottomLeft.mX = left;
+    topRight.mX = bottomRight.mX = right;
+    topLeft.mY = topRight.mY = top;
+    bottomLeft.mY = bottomRight.mY = bottom;
+  }
+
+  /**
    * Clips one axis-aligned quad (TL, TR, BR, BL) to `clip`,
    * proportionally remapping UV coordinates, depth, and vertex colors.
    * Non-axis-aligned quads are culled by AABB when outside `clip` and otherwise pass through unclipped.

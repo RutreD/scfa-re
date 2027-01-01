@@ -12,8 +12,10 @@
 #include <limits>
 #include <map>
 #include <new>
+#include <optional>
 #include <stdexcept>
 #include <typeinfo>
+#include <vector>
 
 #include "scfa/core/algorithms/MD5.h"
 #include "moho/console/CConCommand.h"
@@ -455,10 +457,6 @@ namespace
   }
 
   /**
-   * Serializes one reflected `vector<SThreat>` payload by writing count and
-   * then each threat-element lane.
-   */
-  /**
    * Load mirror of `SaveSThreatVectorArchive`: reads the element count, reserves, then reads that many reflected
    * `SThreat` values and replaces the destination vector's contents.
    */
@@ -498,6 +496,10 @@ namespace
     *vectorObject = loaded;
   }
 
+  /**
+   * Serializes one reflected `vector<SThreat>` payload by writing count and
+   * then each threat-element lane.
+   */
   void SaveSThreatVectorArchive(
     scfa::WriteArchive* const archive,
     void* const objectPtr,
@@ -1217,7 +1219,7 @@ namespace moho
 
   CInfluenceMap::~CInfluenceMap()
   {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_ThreatBlipIndex
     mBlipIndexValid = false;
 #endif
     mMapEntries.clear();
@@ -1303,6 +1305,71 @@ namespace moho
     InsertEntry(blipId, position, sourceBlueprint);
   }
 
+#if SCFA_ARCH_64BIT // sim_ReconTickAhead
+  void CInfluenceMap::UpdateBlipPositions(
+    const std::span<const SBlipPlace> places
+  )
+  {
+    const auto update = [this](const SBlipPlace& place) {
+      UpdateBlipPosition(
+        place.mBlipId, place.mPosition, static_cast<const RUnitBlueprint*>(place.mBlip->GetBlueprint())
+      );
+    };
+    if (!sim_ThreatBlipIndex) {
+      std::ranges::for_each(places, update);
+      return;
+    }
+    if (places.empty()) {
+      return;
+    }
+    (void)LookupBlipIndex(places.front().mBlipId); // makes the index when it is not there
+
+    // Three loads that wait for each other: the blip's place in the index, its cell, its entry.
+    constexpr std::size_t kIndexAhead = 12u;
+    constexpr std::size_t kCellAhead = 8u;
+    constexpr std::size_t kEntryAhead = 4u;
+    const auto cellOf = [&](const std::size_t i, SBlipIndexValue*& known) -> decltype(InfluenceGrid::entries)* {
+      known = i < places.size() ? mBlipIndex.Find(places[i].mBlipId) : nullptr;
+      return known != nullptr && known->mCell >= 0 && known->mCell < mTotal
+        ? &mMapEntries[static_cast<std::size_t>(known->mCell)].entries
+        : nullptr;
+    };
+    for (std::size_t i = 0u; i < places.size(); ++i) {
+      if (i + kIndexAhead < places.size()) {
+        mBlipIndex.Prefetch(places[i + kIndexAhead].mBlipId);
+      }
+      SBlipIndexValue* known = nullptr;
+      if (const auto* const entries = cellOf(i + kCellAhead, known)) {
+        __builtin_prefetch(entries);
+      }
+      if (const auto* const entries = cellOf(i + kEntryAhead, known); entries && known->mPlace < entries->size()) {
+        __builtin_prefetch(&entries->begin()[known->mPlace]);
+      }
+
+      const SBlipPlace& place = places[i];
+      auto* const entries = cellOf(i, known);
+      if (known == nullptr) {
+        continue;
+      }
+      if (entries == nullptr || known->mCell != VectorToCoords(place.mPosition)) {
+        update(place);
+        continue;
+      }
+      if (known->mPlace >= entries->size() || entries->begin()[known->mPlace].first != place.mBlipId) {
+        const auto found = entries->find(place.mBlipId);
+        if (found == entries->end()) {
+          continue;
+        }
+        known->mPlace = static_cast<std::uint32_t>(found - entries->begin());
+      }
+      InfluenceMapEntry& entry = entries->begin()[known->mPlace].second;
+      entry.threatStrength = 1.0f;
+      entry.decayTicks = 10;
+      entry.lastPosition = place.mPosition;
+    }
+  }
+#endif
+
   float CInfluenceMap::GetThreatRect(
     const int x,
     const int z,
@@ -1333,23 +1400,18 @@ namespace moho
     }
 
     float totalThreat = 0.0f;
-    const int zStart = z - radius;
-    const int zEnd = z + radius;
+    // Only the ring's cells on the map: a script's huge radius would walk billions of cells outside it.
+    const int zStart = std::max(z - radius, 0);
+    const int zEnd = std::min(z + radius, mHeight - 1);
+    const int xStart = std::max(x - radius, 0);
+    const int xEnd = std::min(x + radius, mWidth - 1);
 
     for (int curZ = zStart; curZ <= zEnd; ++curZ) {
-      if (curZ < 0 || curZ >= mHeight) {
-        continue;
-      }
       if (onMap && (curZ < mapZ0 || curZ > mapZ1)) {
         continue;
       }
 
-      const int xStart = x - radius;
-      const int xEnd = x + radius;
       for (int curX = xStart; curX <= xEnd; ++curX) {
-        if (curX < 0 || curX >= mWidth) {
-          continue;
-        }
         if (onMap && (curX < mapX0 || curX > mapX1)) {
           continue;
         }
@@ -1403,13 +1465,6 @@ namespace moho
   }
 
   /**
-   * Iterates the grid cells within `ring` of the cell containing `pos`,
-   * optionally clamped to the sim playable rect. For every cell with strictly
-   * positive per-type threat it appends one `{worldX, 0.0f, worldZ, threat}`
-   * record to `out` and folds `threat` (4 bytes) then `{worldX, 0, worldZ}` (12
-   * bytes) into the sim MD5 checksum context. Logs the final digest.
-   */
-  /**
    * Orders collected samples strongest-threat-first.
    */
   struct ThreatDescending
@@ -1423,6 +1478,13 @@ namespace moho
     }
   };
 
+  /**
+   * Iterates the grid cells within `ring` of the cell containing `pos`,
+   * optionally clamped to the sim playable rect. For every cell with strictly
+   * positive per-type threat it appends one `{worldX, 0.0f, worldZ, threat}`
+   * record to `out` and folds `threat` (4 bytes) then `{worldX, 0, worldZ}` (12
+   * bytes) into the sim MD5 checksum context. Logs the final digest.
+   */
   fa::vector<SPositionThreat>* CInfluenceMap::GetThreatsAroundPosition(
     fa::vector<SPositionThreat>& out,
     const moho::math::Vector3f& pos,
@@ -1449,18 +1511,16 @@ namespace moho
       mapZ1 = sim->mMapData->mPlayableRect.z1 / mGridSize;
     }
 
-    for (int z = centerZ - ring; z <= centerZ + ring; ++z) {
-      if (z < 0 || z >= mHeight) {
-        continue;
-      }
+    // Only the ring's cells on the map: a script's huge ring would walk billions of cells outside it.
+    const int zEnd = std::min(centerZ + ring, mHeight - 1);
+    const int xStart = std::max(centerX - ring, 0);
+    const int xEnd = std::min(centerX + ring, mWidth - 1);
+    for (int z = std::max(centerZ - ring, 0); z <= zEnd; ++z) {
       if (restrictToPlayable && (z < mapZ0 || z > mapZ1)) {
         continue;
       }
 
-      for (int x = centerX - ring; x <= centerX + ring; ++x) {
-        if (x < 0 || x >= mWidth) {
-          continue;
-        }
+      for (int x = xStart; x <= xEnd; ++x) {
         if (restrictToPlayable && (x < mapX0 || x > mapX1)) {
           continue;
         }
@@ -1499,6 +1559,78 @@ namespace moho
     return &out;
   }
 
+#if SCFA_ARCH_64BIT
+  extern bool sim_DirtyWalkPrefetch;
+
+  namespace
+  {
+    /**
+     * Added in our engine implementation (sim_DirtyWalkPrefetch): finds the entities of the next cells' blips a few
+     * cells at a time, so that their lines load together. A threat map update neither makes nor destroys entities.
+     */
+    class CBlipScout
+    {
+    public:
+      CBlipScout(
+        const CArmyImpl* const viewer,
+        const EntityDB* const entities
+      ) noexcept
+        : mViewer(viewer)
+        , mEntities(entities)
+      {}
+
+      /**
+       * Before the walk of `cell`: finds the entities of it and of the cells behind it when they are not found yet.
+       */
+      void Reach(
+        const InfluenceGrid* const cell,
+        const InfluenceGrid* const end
+      )
+      {
+        if (cell < mNextCell) {
+          return;
+        }
+        mFound.clear();
+        mTaken = 0u;
+        const InfluenceGrid* it = cell;
+        for (; it != end && mFound.size() < kBatch; ++it) {
+          for (const auto& [blipId, entry] : it->entries) {
+            Entity* const entity =
+              IsAlliedOrSameArmy(mViewer, entry.sourceArmy) ? nullptr : mEntities->FindEntityById(entry.entityId);
+            if (entity != nullptr) {
+              __builtin_prefetch(static_cast<const void*>(entity));
+              __builtin_prefetch(&entity->mVarDat.mLayerMask);
+            }
+            mFound.push_back(entity);
+          }
+        }
+        mNextCell = it;
+        for (Entity* const entity : mFound) {
+          if (const ReconBlip* const blip = entity != nullptr ? entity->IsReconBlip() : nullptr) {
+            __builtin_prefetch(blip->GetPerArmyReconInfo(mViewer->mConstDat.mArmyIndex));
+          }
+        }
+      }
+
+      /**
+       * The entity of the next blip of the walk; null for one of an ally.
+       */
+      [[nodiscard]] Entity* Take() noexcept
+      {
+        return mFound[mTaken++];
+      }
+
+    private:
+      static constexpr std::size_t kBatch = 48u;
+      const CArmyImpl* mViewer;
+      const EntityDB* mEntities;
+      const InfluenceGrid* mNextCell = nullptr;
+      std::vector<Entity*> mFound;
+      std::size_t mTaken = 0u;
+    };
+  } // namespace
+#endif
+
   void CInfluenceMap::Update()
   {
     Sim* const sim = mArmy ? mArmy->GetSim() : nullptr;
@@ -1518,6 +1650,10 @@ namespace moho
     if (zeroCells && mCellThreatsZero.size() != mMapEntries.size()) {
       mCellThreatsZero.assign(mMapEntries.size(), 0u);
     }
+    std::optional<CBlipScout> scout;
+    if (sim_DirtyWalkPrefetch && mArmy != nullptr && sim != nullptr && sim->mEntityDB != nullptr) {
+      scout.emplace(mArmy, sim->mEntityDB);
+    }
 #endif
     for (InfluenceGrid* cell = mMapEntries.begin(); cell != mMapEntries.end(); ++cell) {
       cell->DecayInfluence();
@@ -1535,8 +1671,16 @@ namespace moho
       cell->ClearPerArmyThreats();
 #endif
 
+#if SCFA_ARCH_64BIT // sim_DirtyWalkPrefetch
+      if (scout.has_value()) {
+        scout->Reach(cell, mMapEntries.end());
+      }
+#endif
       for (auto it = cell->entries.begin(); it != cell->entries.end();) {
         InfluenceMapEntry& entry = it->second;
+#if SCFA_ARCH_64BIT // sim_DirtyWalkPrefetch
+        Entity* const scouted = scout.has_value() ? scout->Take() : nullptr;
+#endif
 
         // `ticks = max(ticks - 1, 0)` (cmovg).
         entry.decayTicks = std::max(entry.decayTicks - 1, 0);
@@ -1568,7 +1712,12 @@ namespace moho
         if (sim && sim->mEntityDB) {
           // The layer is copied from any entity found under the id, blip or
           // not.
+#if SCFA_ARCH_64BIT // sim_DirtyWalkPrefetch
+          Entity* const entity =
+            scout.has_value() ? scouted : sim->mEntityDB->FindEntityById(static_cast<std::uint32_t>(entry.entityId));
+#else
           Entity* const entity = sim->mEntityDB->FindEntityById(static_cast<std::uint32_t>(entry.entityId));
+#endif
           if (entity) {
             blip = entity->IsReconBlip();
             entry.sourceLayer = std::to_underlying(entity->mVarDat.mLayerMask);
@@ -1595,7 +1744,7 @@ namespace moho
           entry.sourceBlueprint != nullptr
         ) {
           SThreat& armyThreat = cell->threats[static_cast<std::size_t>(sourceArmyIndex)];
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_ThreatZeroCells
           if (rowsZero != nullptr) {
             *rowsZero = 0u; // this row gets a value
           }
@@ -1658,7 +1807,7 @@ namespace moho
       }
     }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_ThreatZeroCells
     if (!zeroCells) {
       mCellThreatsZero.clear(); // rows were written untracked
     }
@@ -1715,7 +1864,7 @@ namespace moho
     mBlipCells[blipId] = cellIndex;
   }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_ThreatBlipIndex
   const CInfluenceMap::SBlipIndexValue* CInfluenceMap::LookupBlipIndex(
     const std::uint32_t blipId
   )
@@ -1754,7 +1903,7 @@ namespace moho
     if (it != mBlipCells.end()) {
       mBlipCells.erase(it);
     }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_ThreatBlipIndex
     if (mBlipIndexValid) {
       mBlipIndex.Erase(blipId);
     }
@@ -1792,7 +1941,7 @@ namespace moho
     stored = entry;
 
     UpsertBlipCell(blipId, cellIndex);
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_ThreatBlipIndex
     IndexBlip(blipId, cellIndex);
 #endif
   }
@@ -2027,6 +2176,7 @@ namespace moho
     if (!entryMapType) {
       return;
     }
+    // GUARDED(sim-parity): equal results, shown by SortedVectorMap.HoldsThePairsOfTheTreeInItsOrder.
 #if SCFA_ARCH_64BIT
     {
       // The stream holds the tree form; the cell keeps the same pairs, in the same key order, in its array.
@@ -2079,6 +2229,7 @@ namespace moho
     if (!entryMapType) {
       return;
     }
+    // GUARDED(sim-parity): equal results, shown by SortedVectorMap.HoldsThePairsOfTheTreeInItsOrder.
 #if SCFA_ARCH_64BIT
     {
       // Written in the tree form, so the stream is the one the tree wrote.

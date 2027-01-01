@@ -13,7 +13,9 @@ import { card, kpi, pageHead, type View } from "./common.ts";
 import { lobbyTable } from "./lobbies.ts";
 import { mapCacheCard } from "./mapcache.ts";
 
-/** Chips to show every host or one; the choice is shared by the overview and the lobby list. */
+/**
+ * Chips to show every host or one; the choice is shared by the overview and the lobby list.
+ */
 export function hostChips(onChange: () => void): HTMLElement {
   const box = h("div", { class: "seg-chips host-chips", role: "group", "aria-label": "Host" });
   const hosts = service.hosts;
@@ -127,7 +129,9 @@ export function serviceView(): View {
   );
   let offs: (() => void)[] = [];
 
-  /** One map cache card per host for admins (none for others), each refreshing while the page is shown. */
+  /**
+   * One map cache card per host for admins (none for others), each refreshing while the page is shown.
+   */
   function renderCaches(): void {
     const names = topRole(service.me) === "admin" && service.api !== null ? service.hosts.map((host) => host.name) : [];
     for (const [name, c] of caches) {

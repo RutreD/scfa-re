@@ -9,7 +9,9 @@
 
 namespace scfa::editor
 {
-  /** The box of a render's drawn pixels (alpha above 0), inclusive; `empty` when nothing was drawn. */
+  /**
+   * The box of a render's drawn pixels (alpha above 0), inclusive; `empty` when nothing was drawn.
+   */
   struct IconBox
   {
     int x0 = 0;
@@ -71,10 +73,14 @@ namespace scfa::editor
     };
     std::map<std::string, Sums> sums;
     void Add(const std::string& faction, const std::uint8_t* render, const std::uint8_t* shipped, int side);
-    /** The faction's gains, or false when it has too few pixels (then `all` factions together, if enough). */
+    /**
+     * The faction's gains, or false when it has too few pixels (then `all` factions together, if enough).
+     */
     bool Gains(const std::string& faction, float (&gains)[3]) const;
   };
-  /** The colours of RGBA bytes times the gains (alpha kept). */
+  /**
+   * The colours of RGBA bytes times the gains (alpha kept).
+   */
   void ApplyIconTone(std::vector<std::uint8_t>& rgba, const float (&gains)[3]);
   /**
    * The shipped icons' light edge (FAF Studio's Glow): a white halo round the silhouette, `solid` pixels at `peak`,
@@ -87,7 +93,8 @@ namespace scfa::editor
    */
   [[nodiscard]] std::vector<std::uint32_t>
   IconDifference(const std::uint8_t* made, const std::uint8_t* shipped, int side);
-  /** A unit id's faction by its letters (uel / uea / ues / ueb: UEF, ua*: Aeon, ur*: Cybran, xs*: Seraphim); "" none.
+  /**
+   * A unit id's faction by its letters (uel / uea / ues / ueb: UEF, ua*: Aeon, ur*: Cybran, xs*: Seraphim); "" none.
    */
   [[nodiscard]] std::string IconFactionOf(const std::string& id);
 } // namespace scfa::editor

@@ -10,7 +10,7 @@
 -- layouthelpers.lua and text.lua make fixed sizes and font sizes computed values, so they follow too, and that of
 -- grid.lua keeps the size a grid's items were given.
 --
--- "Match in-game UI to display scale" (ui_scale_auto): ui_scale follows the nearest step for the display the game
+-- "Interface size follows the display" (ui_scale_auto): ui_scale follows the nearest step for the display the game
 -- window is on (Windows' Scale setting: 150 % gives 1.5), at startup and whenever it changes (the engine calls
 -- uimain.lua's OnDisplayScaleChanged). It starts on for players whose `ui_scale` is unset or 100 %, and goes off when
 -- the player picks another scale by hand. On a touch screen it follows at two thirds (MatchScale).
@@ -19,6 +19,10 @@
 -- top-centre tabs and the score panel overlap, and the HUD fills the top third). The layout then uses the largest
 -- step the window fits (`FitScale`), and goes back to the chosen one when the window grows again; `ui_scale` keeps the
 -- player's choice.
+--
+-- All of that is for an engine without `ScfaUi_InterfaceSize` and for touch screens. Elsewhere the engine enlarges the
+-- interface (issue #1113): Lua's own factor stays 1, the root frame is as many units wide as fit into the window, and
+-- whatever a mod or an old dialog writes into a control is enlarged with the rest.
 --
 -- Engine functions are looked up with rawget: FAF's Lua errors on reading a global that doesn't exist.
 
@@ -91,7 +95,47 @@ end
 HudWidth = 860
 HudHeight = 410
 
---- The size of the first head's root frame, or nil before the UI layer exists.
+--- How many pixels of the window the engine draws a unit of the interface with (ScfaUi_InterfaceSize, issue #1113),
+--- whatever the resolution of the picture is: given `pixels`, it does so from here on. Nil where the sizes are
+--- multiplied here: with the engine's `ui_EngineUnits` off, and on a touch screen, whose wheel and gestures count in
+--- pixels.
+local function EngineSize(pixels)
+    local size = not onTouch and rawget(_G, 'ScfaUi_InterfaceSize')
+    if not size then
+        return nil
+    end
+    if pixels then
+        return size(pixels)
+    end
+    return size()
+end
+
+--- Whether `ui_EngineUnits` was switched since the sizes were set: the engine or this module has to let go of them.
+local function Switched(factor)
+    local size = not onTouch and rawget(_G, 'ScfaUi_InterfaceSize')
+    if not size then
+        return false
+    end
+    local pixels, enlarges = size()
+    return enlarges == false or (enlarges and factor ~= 1)
+end
+
+--- How many pixels a unit of the interface has: 1 where the sizes are multiplied here.
+function PixelsPerUnit()
+    return EngineSize() or 1
+end
+
+--- As PixelsPerUnit, in pixels of the picture, for what the engine draws into it: the signs and lines on the map.
+function PicturePixelsPerUnit()
+    local size = not onTouch and rawget(_G, 'ScfaUi_InterfaceSize')
+    if not size then
+        return 1
+    end
+    local pixels, _, picture = size()
+    return picture or pixels or 1
+end
+
+--- The size of the first head's root frame in pixels, or nil before the UI layer exists.
 local function WindowSize()
     local getFrame = rawget(_G, 'GetFrame')
     if not getFrame then
@@ -104,7 +148,8 @@ local function WindowSize()
     local okW, width = pcall(function() return frame.Width() end)
     local okH, height = pcall(function() return frame.Height() end)
     if okW and okH and type(width) == 'number' and type(height) == 'number' and width > 0 and height > 0 then
-        return width, height
+        local pixels = PixelsPerUnit()
+        return width * pixels, height * pixels
     end
     return nil
 end
@@ -187,6 +232,12 @@ local function GameScale()
     return display and MatchScale(display) or 1
 end
 
+--- The layout scale a match gets in the current window, in the frame's own count: what the menus show of its interface
+--- is measured by it.
+function OfMatch()
+    return Effective(GameScale()) / PixelsPerUnit()
+end
+
 --- The menus' scale: the profile's `menu_scale`; before it has one the display's where the match follows it, else the
 --- match's. The profile is a file the player can edit: anything but a number counts as unset.
 local function MenuScale()
@@ -198,15 +249,44 @@ local function MenuScale()
     return display and Nearest(display) or GameScale()
 end
 
+-- Keep the wheel and the build bar legible on a high-resolution tablet. The profile's scale stays unchanged.
+local function WheelScale(gameScale, follows)
+    if not onTouch or Options().touch_scheme ~= 'griff_radial' or not (follows or FollowsDisplay()) then
+        return gameScale
+    end
+    local width, height = WindowSize()
+    if not width then return gameScale end
+    return math.max(gameScale, Nearest(math.min(width / 1460, height / 850, 2.5)))
+end
+
 local function ScreenScale(gameScale)
     if not inMenu then
-        local scale = Effective(gameScale)
+        local scale = Effective(inScore and gameScale or WheelScale(gameScale))
         return inScore and ScoreScale(scale) or scale, 1
     end
     local scale = Effective(MenuScale())
     local text = tonumber(Options().menu_text_scale) or 0
     -- Percentages are absolute. Keep text within the fixed-height menu rows.
     return scale, text > 0 and math.min(text / scale, 1.5) or 1
+end
+
+--- The size a match has where it follows this display: smaller than the display's own scale in a window without the
+--- room for that. Nil while no scale is known. The options name it beside "On".
+function FollowedScale()
+    local display = DisplayScale()
+    return display and Effective(WheelScale(MatchScale(display), true))
+end
+
+--- The default `ui_scale` for this display (used for option defaults).
+function DefaultGameScale()
+    local display = DisplayScale()
+    return display and MatchScale(display) or 1
+end
+
+--- The default `menu_scale` for this display (used for option defaults and freshly created profiles).
+function DefaultMenuScale()
+    local display = DisplayScale()
+    return display and Nearest(display) or 1
 end
 
 --- Seed a profile once from its current scale, before the options screen fills in
@@ -228,13 +308,41 @@ function Seed()
     end
 end
 
---- The layout scale the game starts with.
+-- Whether a profile's sizes count in the display's pixels: true, or its saved resolution as long as it was not seen
+-- enlarged.
+local kOwnPixels = 'scfa_interface_own_pixels'
+
+-- What the player chooses now is in them, and a smaller resolution enlarges it no more (OnPictureFitted).
+local function CountInOwnPixels()
+    if EngineSize() and Prefs.GetFromCurrentProfile(kOwnPixels) ~= true then
+        Prefs.SetToCurrentProfile(kOwnPixels, true)
+    end
+end
+
+--- Seeds a freshly created profile for the current display: overrides desktop option defaults (100 %) that
+--- Prefs.CreateProfile's GetCurrent() may have written, so phones and HiDPI displays keep their scale.
+function SeedNewProfile()
+    if not Prefs.GetCurrentProfile() then
+        return
+    end
+    CountInOwnPixels()
+    SetOption('ui_scale_auto', true)
+    local display = DisplayScale()
+    if display then
+        SetOption('ui_scale', MatchScale(display))
+        SetOption('menu_scale', Nearest(display))
+    elseif Options().menu_scale == nil then
+        SetOption('menu_scale', 1)
+    end
+end
+
+--- The layout scale the game starts with: what Lua multiplies its sizes by, 1 where the engine enlarges them.
 function StartupScale()
     Seed()
     inMenu = not (rawget(_G, 'SessionIsActive') and SessionIsActive())
     local scale
     scale, textFactor = ScreenScale(GameScale())
-    return scale
+    return EngineSize(scale) and 1 or scale
 end
 
 local layoutFields = { 'Left', 'Top', 'Right', 'Bottom', 'Width', 'Height' }
@@ -412,9 +520,13 @@ local function RebuildMainMenu()
     if opened and Dialog.ScfaWhenClosed and Dialog.ScfaWhenClosed(RebuildMainMenu) then
         return true
     end
-    -- Over the launcher's battle (a session runs under it) the launcher alone is built again there (battle.lua).
+    -- Over the launcher's battle (loading or running under it) the launcher updates in place without killing the battle.
+    local Battle = import('/scfa/modules/lua/ui/launcher/battle.lua')
+    if Battle.Loading() then
+        return true
+    end
     if SessionIsActive() then
-        return import('/scfa/modules/lua/ui/launcher/battle.lua').RebuildLauncher()
+        return Battle.RebuildLauncher()
     end
     if not (mainMenuVisible or optionsFromMainMenu) then
         return false
@@ -462,11 +574,20 @@ end
 local function SetFactors(gameScale)
     local scale, factor = ScreenScale(gameScale)
     local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
-    if math.abs(LayoutHelpers.GetPixelScaleFactor() - scale) < 0.0001 and textFactor == factor then
+    -- The launcher can already be at this scale while the gesture layer still uses the previous match's.
+    if onTouch and not inMenu and not inScore and rawget(_G, 'Touch_SetHud') then
+        Touch_SetHud(scale)
+    end
+    local before = (EngineSize() or 1) * LayoutHelpers.GetPixelScaleFactor()
+    if math.abs(before - scale) < 0.0001 and textFactor == factor and
+        not Switched(LayoutHelpers.GetPixelScaleFactor()) then
         return false
     end
     textFactor = factor
     LOG('UI scale: ' .. (inMenu and 'menu' or 'game') .. ' layout=' .. scale .. ' text=' .. scale * factor)
+    if EngineSize(scale) then
+        scale = 1 -- the engine enlarges every size, also those that a mod writes into a control itself
+    end
     LayoutHelpers.SetPixelScaleFactor(scale)
     -- vector shapes (Bitmap:SetShapes) read the scale in the engine, so they follow without being set again
     if rawget(_G, 'ScfaUi_ShapeScale') then
@@ -504,6 +625,16 @@ function BeginScore()
     SetFactors(GameScale())
 end
 
+--- The options window that is open stays on the screen (gamemenu.lua).
+local function RefitOptions()
+    -- only once it was loaded, as for the collapsible panels: none is open before
+    local modules = rawget(_G, '__modules')
+    local menu = modules and modules['/scfa/modules/lua/ui/game/gamemenu.lua']
+    if menu then
+        menu.RefitOptions()
+    end
+end
+
 function Apply(scale)
     if not SetFactors(scale) then
         return false
@@ -518,8 +649,9 @@ function Apply(scale)
         KeepSelection(function()
             gameMain.SetLayout(UIUtil.currentLayout)
         end)
-    else
-        RebuildMainMenu()
+        RefitOptions()
+    elseif not RebuildMainMenu() then
+        RefitOptions() -- over a lobby, say, which stays as it is
     end
     return true
 end
@@ -528,14 +660,19 @@ end
 -- using the launcher's return path if a background battle owns the screen.
 local menuPending = false
 function OnMenuChosen(key, value, startup)
-    if startup or not inMenu or menuPending then
+    if startup then
+        return
+    end
+    CountInOwnPixels()
+    if not inMenu or menuPending then
         return
     end
     menuPending = true
     ForkThread(function()
         WaitSeconds(0)
         menuPending = false
-        if inMenu and not import('/scfa/modules/lua/ui/launcher/battle.lua').Leave('Options') then
+        if inMenu then
+            -- Apply in place over a loading or running background battle so changing menu scale does not tear it down.
             Apply(GameScale())
         end
     end)
@@ -585,12 +722,14 @@ end
 function Fitted(width, height, build)
     local windowWidth, windowHeight = WindowSize()
     local scale = import('/lua/maui/layouthelpers.lua').GetPixelScaleFactor()
-    local fit = windowWidth and math.min(windowWidth / width, windowHeight / height) or scale
+    local fit = windowWidth and math.min(windowWidth / width, windowHeight / height) / (EngineSize() or 1) or scale
     if scale <= fit then
         return build()
     end
     local dialog = At(fit, build)
-    KeepAt(dialog, fit)
+    if dialog then
+        KeepAt(dialog, fit)
+    end
     return dialog
 end
 
@@ -609,6 +748,7 @@ end
 function OnChosen(scale)
     ForkThread(function()
         WaitSeconds(0)
+        CountInOwnPixels()
         if FollowsDisplay() then
             local display = DisplayScale()
             if display and MatchScale(display) ~= scale then
@@ -639,7 +779,82 @@ end
 --- The window was resized: the layout scale follows the room the HUD has. Returns whether the scale changed (the
 --- interface was then laid out again for it).
 function OnWindowResized()
-    return Apply(GameScale())
+    local changed = Apply(GameScale())
+    if not changed then
+        RefitOptions()
+    end
+    return changed
+end
+
+--- `ui_EngineUnits` was switched: the same size, by the other of the two.
+function OnEngineUnitsChanged()
+    Apply(GameScale())
+end
+
+-- The places of FAF's windows in the profile (/lua/maui/window.lua) count in pixels too, each under a name of its own.
+local function MoveWindows(enlargement)
+    for name, place in Prefs.GetCurrentProfile() do
+        if type(place) == 'table' and tonumber(place.left) and tonumber(place.top) and tonumber(place.right)
+            and tonumber(place.bottom) then
+            for _, edge in {'left', 'top', 'right', 'bottom'} do
+                place[edge] = math.floor(place[edge] * enlargement + 0.5)
+            end
+            Prefs.SetToCurrentProfile(name, place)
+        end
+    end
+end
+
+-- The picture as it was told last: its width, its height and how many times as large the window shows it.
+local fitted
+
+--- The picture is `width` x `height` now, and the window shows it `enlargement` times as large. Before issue #1113 that
+--- enlarged the interface too: a size that the player chose at such a resolution is made so much larger, once, and the
+--- windows go where they were. A size that follows the display goes on doing so.
+function OnPictureFitted(width, height, enlargement)
+    fitted = { width, height, enlargement }
+    local seen = Prefs.GetFromCurrentProfile(kOwnPixels)
+    if seen == true or not Prefs.GetCurrentProfile() or not EngineSize() then
+        return
+    end
+    local options = Options()
+    local saved = type(options.primary_adapter) == 'string' and options.primary_adapter or ''
+    local _, _, savedWidth, savedHeight = string.find(saved, '^(%d+),(%d+)')
+    local next = true
+    -- FAF writes 1024,768,60 into each new profile: the display's own resolution.
+    if savedWidth and saved ~= '1024,768,60' and (not seen or seen == saved) then
+        if tonumber(savedWidth) ~= width or tonumber(savedHeight) ~= height or enlargement == 1 then
+            next = saved -- still to be seen, if the display is another one some day
+        elseif enlargement > 1 then
+            if not FollowsDisplay() then
+                SetOption('ui_scale', Nearest((tonumber(options.ui_scale) or 1) * enlargement))
+                SetOption('ui_scale_auto', false)
+            end
+            local menu, text = tonumber(options.menu_scale), tonumber(options.menu_text_scale) or 0
+            if menu then
+                SetOption('menu_scale', Nearest(menu * enlargement))
+            end
+            if text > 0 then
+                SetOption('menu_text_scale', Nearest(text * enlargement))
+            end
+            MoveWindows(enlargement)
+        end
+    end
+    if next == seen then
+        return
+    end
+    Prefs.SetToCurrentProfile(kOwnPixels, next)
+    local save = rawget(_G, 'SavePreferences')
+    if save then
+        save()
+    end
+    Apply(GameScale())
+end
+
+--- Another profile is in use: its sizes were perhaps chosen before issue #1113 too.
+function OnProfileUsed()
+    if fitted then
+        OnPictureFitted(unpack(fitted))
+    end
 end
 
 --- The display scale changed (the window went to another display, or the system's scale changed).
@@ -649,5 +864,16 @@ function OnDisplayScaleChanged(display)
     end
     local scale = MatchScale(display)
     SetOption('ui_scale', scale)
-    Apply(scale)
+    if Apply(scale) or not inMenu then
+        return
+    end
+    -- The menus have a size of their own and were not built again: an open Options page names the match's.
+    local launcher = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+    local page = launcher and launcher.page == 'options' and launcher.optionsView
+    if page then
+        if page:Changed() == 0 then
+            page:Load()
+        end
+        page:Refresh()
+    end
 end

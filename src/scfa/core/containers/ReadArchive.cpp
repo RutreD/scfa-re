@@ -9,18 +9,11 @@
 #include <cstring>
 #include <istream>
 #include <limits>
-#include <new>
 #include <sstream>
 #include <string>
 #include <string_view>
 
 #include "platform/NanSign.h"
-#include "platform/PlatformDefines.h"
-#if SCFA_PLATFORM_WINDOWS
-#include <io.h>
-#else
-#include <sys/stat.h>
-#endif
 
 #include "scfa/core/containers/String.h"
 
@@ -105,6 +98,8 @@
 #include "moho/unit/tasks/CFireWeaponTask.h"
 #include "String.h"
 #include "lua/LuaObject.h"
+#include "platform/NumberText.h"
+#include "platform/OpenFile.h"
 
 using namespace scfa;
 
@@ -280,6 +275,15 @@ namespace
 
     /**
      * Reads one unsigned long lane from the stream.
+     *
+     * GUARDED(sim-parity): a long takes four bytes in a file.
+     * - **Place:**
+     *   https://github.com/Draiget/scfa-re/blob/master/docs/platforms/data/types-and-layout.md#long-in-a-file
+     * - **Differs:** long has 8 bytes on 64-bit Linux, macOS and Android, 4 on Windows.
+     * - **Right:** 4 bytes, as the original game's files.
+     * - **Use:** ReadLong, ReadULong, WriteLong and WriteULong.
+     * - **Never:** as many bytes as sizeof(long) says.
+     * - **Test:** ScfaBinaryArchive.PrimitivesHaveTheirDocumentedBytes, ScfaBinaryArchive.PrimitivesReadBack
      */
     void ReadULong(
       unsigned long* const value
@@ -405,20 +409,8 @@ namespace
 
     std::uint64_t BytesLeft() override
     {
-#if SCFA_PLATFORM_WINDOWS
-      const std::int64_t at = _ftelli64(mCachedFile);
-      const std::int64_t size = _filelengthi64(_fileno(mCachedFile));
-#else
-      struct stat status{};
-      const std::int64_t at = ftello(mCachedFile);
-      const std::int64_t size = fstat(fileno(mCachedFile), &status) == 0 && S_ISREG(status.st_mode)
-        ? static_cast<std::int64_t>(status.st_size)
-        : -1;
-#endif
-      if (at < 0 || size < 0) {
-        return ReadArchive::BytesLeft();
-      }
-      return size > at ? static_cast<std::uint64_t>(size - at) : 0u;
+      const std::optional<std::uint64_t> left = platform::BytesLeft(mCachedFile);
+      return left ? *left : ReadArchive::BytesLeft();
     }
 
   private:
@@ -562,13 +554,15 @@ namespace
       ReadBytes(static_cast<char*>(outValue), sizeof(float));
     }
 
-    // `scfa::CreateBinaryReadArchive` allocates 0x44 and sets three members in
-    // this order: the shared owner's `px` and `pn.pi_`, then
-    // a plain duplicate of the same handle. Every read slot
-    // dereferences that duplicate rather than the smart pointer --
-    // `BinaryReadArchive::ReadBytes` is `fread(..., this->str)`, and its
-    // `feof`/`ferror` retries use it too. Keeping it is what makes this class
-    // 0x44 rather than 0x40.
+    /**
+     * `scfa::CreateBinaryReadArchive` allocates 0x44 and sets three members in
+     * this order: the shared owner's `px` and `pn.pi_`, then
+     * a plain duplicate of the same handle. Every read slot
+     * dereferences that duplicate rather than the smart pointer --
+     * `BinaryReadArchive::ReadBytes` is `fread(..., this->str)`, and its
+     * `feof`/`ferror` retries use it too. Keeping it is what makes this class
+     * 0x44 rather than 0x40.
+     */
     std::shared_ptr<std::FILE> mFile;
     std::FILE* mCachedFile = nullptr;
   };
@@ -576,7 +570,9 @@ namespace
   class TextReadArchive : public scfa::ReadArchive
   {
   public:
-    /** Runs `scfa::ReadArchive` base construction, installs the `TextReadArchive` vtable. */
+    /**
+     * Runs `scfa::ReadArchive` base construction, installs the `TextReadArchive` vtable.
+     */
     explicit TextReadArchive(
       const std::shared_ptr<std::istream>& stream
     )
@@ -619,7 +615,9 @@ namespace
       unsigned long* const value
     ) override
     {
-      (*mCachedStream) >> *value;
+      auto read = static_cast<std::uint32_t>(*value); // 32 bits, as in the binary archive
+      (*mCachedStream) >> read;
+      *value = read;
     }
 
     /**
@@ -629,7 +627,9 @@ namespace
       long* const value
     ) override
     {
-      (*mCachedStream) >> *value;
+      auto read = static_cast<std::int32_t>(*value); // 32 bits, as in the binary archive
+      (*mCachedStream) >> read;
+      *value = read;
     }
 
     /**
@@ -741,10 +741,7 @@ namespace
         return; // the archive ended: the old value stays
       }
       if (token != "1.#INF") {
-        std::istringstream parser(token);
-        float onPc = 0.0f; // which a text that is no number gives
-        parser >> onPc;
-        *value = platform::NanFromPc(onPc);
+        *value = platform::ReadFloat(token.c_str()); // 0 for a text that is no number
       } else {
         *value = std::numeric_limits<float>::infinity();
       }
@@ -848,12 +845,14 @@ namespace
       }
     }
 
-    // The ctor fills three lanes in declaration order: the shared owner's `px`
-    // and `pn.pi_`, then a plain duplicate of the same handle. Every read slot
-    // dereferences that duplicate rather than the
-    // smart pointer -- exactly as the sibling `BinaryReadArchive` caches its
-    // `std::FILE*`. Keeping it is what makes this class 0x44 rather than 0x40,
-    // which is the size `CreateTextReadArchive` allocates.
+    /**
+     * The ctor fills three lanes in declaration order: the shared owner's `px`
+     * and `pn.pi_`, then a plain duplicate of the same handle. Every read slot
+     * dereferences that duplicate rather than the
+     * smart pointer -- exactly as the sibling `BinaryReadArchive` caches its
+     * `std::FILE*`. Keeping it is what makes this class 0x44 rather than 0x40,
+     * which is the size `CreateTextReadArchive` allocates.
+     */
     std::shared_ptr<std::istream> mStream;
     std::istream* mCachedStream = nullptr;
   };
@@ -883,7 +882,7 @@ ReadArchive* scfa::CreateTextReadArchive(
 {
   // The allocation size comes from sizeof(TextReadArchive) now that the class
   // declares its own stream lanes.
-  return new (std::nothrow) TextReadArchive(stream);
+  return new TextReadArchive(stream);
 }
 
 /**
@@ -1222,5 +1221,5 @@ ReadArchive* scfa::CreateBinaryReadArchive(
   const std::shared_ptr<std::FILE>& file
 )
 {
-  return new (std::nothrow) BinaryReadArchive(file);
+  return new BinaryReadArchive(file);
 }

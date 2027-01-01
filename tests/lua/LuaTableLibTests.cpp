@@ -56,8 +56,35 @@ namespace
     EXPECT_TRUE(Contains(ErrorOf("table.insert(nil, 1)"), "bad argument #1 to `insert'"));
   }
 
-  // lua_FastTableLength: table.insert with the length read and written once gives the same tables, lengths,
-  // errors and memory use as luaL_getn and luaL_setn, in every case the switch takes or leaves.
+  /**
+   * A length outside the int range is 0x80000000 in the original, which counts as none. Insert and remove are the
+   * exception: from that position the original moves entries for ever, and here the call ends.
+   */
+  TEST_F(
+    LuaTableLib,
+    NumbersOutsideTheIntRange
+  )
+  {
+    for (const bool fast : {true, false}) {
+      moho::lua_FastTableLength = fast;
+      EXPECT_EQ(Num("return table.getn({1, 2, n = 3e9})"), 2.0);
+      EXPECT_EQ(Num("return table.getn({1, 2, n = 0/0})"), 2.0);
+      EXPECT_EQ(Str("return table.concat({'a', 'b'}, '', 1, 3e9)"), "");
+      EXPECT_EQ(
+        Str("local t = {'a', 'b'} table.insert(t, 3e9, 'z') table.insert(t, 'c') return t[3] .. table.getn(t)"), "c3"
+      );
+      EXPECT_EQ(
+        Str("local t = {'a', 'b'} table.insert(t, 0/0, 'z') return t[0] .. tostring(t[1]) .. t[2] .. t[3]"), "znilab"
+      );
+      EXPECT_TRUE(Bool("local t = {'a', 'b'} return table.remove(t, 3e9) == nil and t[1] == 'a'"));
+    }
+    moho::lua_FastTableLength = true;
+  }
+
+  /**
+   * lua_FastTableLength: table.insert with the length read and written once gives the same tables, lengths,
+   * errors and memory use as luaL_getn and luaL_setn, in every case the switch takes or leaves.
+   */
   TEST_F(
     LuaTableLib,
     InsertFastLengthSameAsOriginal
@@ -111,8 +138,10 @@ namespace
     EXPECT_TRUE(Contains(originalCo, "52:"));
   }
 
-  // lua_FastTableLength under the game's collector with churn: the same contents and exactly the same heap and
-  // threshold afterwards, so the stack slots table.insert leaves above the top match too.
+  /**
+   * lua_FastTableLength under the game's collector with churn: the same contents and exactly the same heap and
+   * threshold afterwards, so the stack slots table.insert leaves above the top match too.
+   */
   TEST_F(
     LuaTableLib,
     InsertFastLengthSameHeapWithChurn
@@ -151,8 +180,10 @@ namespace
     EXPECT_TRUE(Contains(original, "80x300:40v40|")) << original;
   }
 
-  // lua_FastTableLength: a collection due at table.insert's first check gives the same length and the same memory
-  // afterwards, both when "n" stays interned and when the collection frees it.
+  /**
+   * lua_FastTableLength: a collection due at table.insert's first check gives the same length and the same memory
+   * afterwards, both when "n" stays interned and when the collection frees it.
+   */
   TEST_F(
     LuaTableLib,
     InsertFastLengthSameWhenCollecting
@@ -288,7 +319,9 @@ namespace
     EXPECT_TRUE(Run("return table.foreach({}, function() return 1 end)").IsNil());
   }
 
-  // FAF table.getsize: the non-nil values of the array and hash parts.
+  /**
+   * FAF table.getsize: the non-nil values of the array and hash parts.
+   */
   TEST_F(
     LuaTableLib,
     FafGetsize
@@ -302,7 +335,9 @@ namespace
     EXPECT_EQ(Num("return table.getsize()"), 0.0);
   }
 
-  // FAF table.empty.
+  /**
+   * FAF table.empty.
+   */
   TEST_F(
     LuaTableLib,
     FafEmpty
@@ -316,7 +351,9 @@ namespace
     EXPECT_TRUE(Bool("return table.empty('x')"));
   }
 
-  // FAF table.unpack: t[i]..t[j], i defaulting to 1 and j to lua_getn.
+  /**
+   * FAF table.unpack: t[i]..t[j], i defaulting to 1 and j to lua_getn.
+   */
   TEST_F(
     LuaTableLib,
     FafUnpack
@@ -329,8 +366,10 @@ namespace
     EXPECT_EQ(Num("local a, b = table.unpack({1, 2}, 0) return b"), 1.0); // t[0] is nil, then t[1]
   }
 
-  // FAF table.clone: a deep copy that keeps shared and cyclic sub-tables shared,
-  // leaves the metatable behind and returns non-tables as they are.
+  /**
+   * FAF table.clone: a deep copy that keeps shared and cyclic sub-tables shared,
+   * leaves the metatable behind and returns non-tables as they are.
+   */
   TEST_F(
     LuaTableLib,
     FafClone

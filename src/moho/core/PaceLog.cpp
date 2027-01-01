@@ -1,5 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// GUARDED(platform): all of this file:
+// https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/threads-and-programs.md#urgency-of-a-thread
 
 #include "moho/core/PaceLog.h"
 
@@ -9,6 +11,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <deque>
 #include <mutex>
 #include <numeric>
 #include <vector>
@@ -29,7 +32,9 @@ namespace moho
   {
     constexpr float kSecondsPerLine = 60.0f;
 
-    // The main thread's; the sim's ticks are behind the mutex.
+    /**
+     * The main thread's; the sim's ticks are behind the mutex.
+     */
     std::vector<float> sFrames;
     std::vector<float> sBeats;
     double sSeconds = 0;
@@ -38,7 +43,20 @@ namespace moho
     std::mutex sTicksMutex;
     std::vector<float> sTicks;
 
-    /// Times in milliseconds. The caller clears the samples after this report.
+    struct SRecentTick
+    {
+      std::chrono::steady_clock::time_point mAt;
+      float mMilliseconds = 0.0f;
+    };
+
+    std::atomic<bool> sKeepsRecent{false};
+    std::deque<SRecentTick> sRecent; ///< behind sTicksMutex
+    // A replay that is wound forward makes thousands of ticks a second; the newest are enough to see the longest.
+    constexpr std::size_t kMostRecent = 4096;
+
+    /**
+     * Times in milliseconds. The caller clears the samples after this report.
+     */
     [[nodiscard]] std::string Summary(
       std::vector<float>& times
     )
@@ -88,7 +106,9 @@ namespace moho
       return SThreadTime{ran * 1e-9, waited * 1e-9};
     }
 
-    /// What `thread` did since `last`, which takes its times now.
+    /**
+     * What `thread` did since `last`, which takes its times now.
+     */
     [[nodiscard]] std::string Since(
       std::optional<SThreadTime>& last,
       const std::uint32_t thread
@@ -198,6 +218,13 @@ namespace moho
     const float milliseconds
   )
   {
+    if (sKeepsRecent.load(std::memory_order_relaxed)) {
+      const std::lock_guard<std::mutex> lock(sTicksMutex);
+      sRecent.push_back({std::chrono::steady_clock::now(), milliseconds});
+      if (sRecent.size() > kMostRecent) {
+        sRecent.pop_front();
+      }
+    }
     if (!sRecording.load(std::memory_order_relaxed)) {
       return; // a headless replay or server never draws a frame
     }
@@ -210,5 +237,30 @@ namespace moho
     static thread_local const auto thread = platform::posix::CurrentThreadId();
     sSimThread.store(thread, std::memory_order_relaxed);
 #endif
+  }
+
+  void PACE_KeepRecentTicks(
+    const bool keep
+  )
+  {
+    const std::lock_guard<std::mutex> lock(sTicksMutex);
+    sRecent.clear();
+    sKeepsRecent.store(keep, std::memory_order_relaxed);
+  }
+
+  std::vector<SPaceTick> PACE_RecentTicks(
+    const float seconds,
+    const std::chrono::steady_clock::time_point now
+  )
+  {
+    std::vector<SPaceTick> ticks;
+    const std::lock_guard<std::mutex> lock(sTicksMutex);
+    for (const SRecentTick& tick : sRecent) {
+      const float age = std::chrono::duration<float>(now - tick.mAt).count();
+      if (age >= 0.0f && age <= seconds) {
+        ticks.push_back({age, tick.mMilliseconds});
+      }
+    }
+    return ticks;
   }
 } // namespace moho

@@ -16,6 +16,6 @@ AB_STEPS = {
     { 'warm', with({ 'ren_HdrBloom 0' }), 'close' },
     { 'b0', with({ 'ren_HdrBloom 0' }), 'close' },
     { 't2', with({ 'ren_HdrBloom 0.4', 'ren_HdrBloomThreshold 2' }), 'close' },
-    { 'snow_lit', with({ 'ren_WeatherRampSeconds 0', 'ren_Weather 2', 'ren_DynLightsTest 25' }), 'mid' },
-    { 'snow_off', with({ 'ren_WeatherRampSeconds 0', 'ren_Weather 2' }), 'mid' },
+    { 'snow_lit', with({ 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 2', 'ren_DynLightsTest 25' }), 'mid' },
+    { 'snow_off', with({ 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 2' }), 'mid' },
 }

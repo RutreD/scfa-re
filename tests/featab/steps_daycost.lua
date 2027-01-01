@@ -6,7 +6,7 @@ AB_PRESETS = {
     mid = { 120, 1.0, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'warm', { 'ren_DayNight 0', 'ren_DayNightHour -1', 'ren_Weather 0', 'ren_WeatherRampSeconds 0' }, 'mid' },
+    { 'warm', { 'ren_DayNight 0', 'ren_DayNightHour -1', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0' }, 'mid' },
     { 'off', {}, 'mid' },
     { 'held_10', { 'ren_DayNight 2', 'ren_DayNightHour 10' }, 'mid' },
     { 'running_30', { 'ren_DayNightHour -1', 'ren_DayNightMinutes 30' }, 'mid' },

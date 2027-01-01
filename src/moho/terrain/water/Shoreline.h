@@ -27,9 +27,11 @@ namespace moho
    */
   extern float ren_ShorelineCutoff;
 
-  /// Added in our engine implementation (water bodies): vertices
-  /// `[firstVertex, firstVertex + vertexCount)` of the shoreline sheet whose water is at
-  /// `level`.
+  /**
+   * Added in our engine implementation (water bodies): vertices
+   * `[firstVertex, firstVertex + vertexCount)` of the shoreline sheet whose water is at
+   * `level`.
+   */
   struct SShorelineLevelRun
   {
     float level;
@@ -86,7 +88,9 @@ namespace moho
     [[nodiscard]] const std::vector<SShorelineLevelRun>* LevelRuns() const;
 
   public:
-    // The shoreline owns the database its cells register into.
+    /**
+     * The shoreline owns the database its cells register into.
+     */
     SpatialDB<ShoreCell> mSpatialDb;
     fa::vector<std::shared_ptr<ShoreCell>> mCells;
     std::shared_ptr<ID3DVertexSheet> mVertexSheet;

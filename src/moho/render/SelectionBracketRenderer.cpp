@@ -4,6 +4,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 #include <memory>
@@ -15,6 +16,7 @@
 #include "moho/mesh/Mesh.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/app/UserWorkerPool.h"
+#include "moho/render/ScreenCover.h"
 #include "moho/render/SelectionBracketGpuRenderer.h"
 #include "moho/render/SelectionBracketParams.h"
 #include "moho/render/camera/GeomCamera3.h"
@@ -50,11 +52,15 @@ namespace
    */
   constexpr float kSelectionThicknessEpsilon = 1.0e-5f;
 
-  /** , the shared bracket atlas every selected entity is drawn with. */
+  /**
+   * , the shared bracket atlas every selected entity is drawn with.
+   */
   constexpr const char* kSelectionBracketTexturePath =
     "/textures/ui/common/game/selection/selection_brackets_player.dds";
 
-  /** , the prim-batcher effect + technique the pass runs under. */
+  /**
+   * , the prim-batcher effect + technique the pass runs under.
+   */
   constexpr const char* kSelectionBracketTechnique = "TAlphaBlendLinearSample";
   constexpr const char* kSelectionBracketEffectFile = "primbatcher";
 
@@ -82,7 +88,9 @@ namespace
     {4u, 0.0f, 0.5f},
   };
 
-  /** Half the bracket atlas, i.e. the UV span of one corner tile. */
+  /**
+   * Half the bracket atlas, i.e. the UV span of one corner tile.
+   */
   constexpr float kSelectionBracketAtlasHalf = 0.5f;
 
   /**
@@ -115,25 +123,20 @@ namespace
     }
   }
 
+  std::vector<moho::SelectionBracketInstance> sInstances; ///< both sets' brackets, for the GPU path
+  bool sInstancesBuilt = false;                           ///< `CoverWorldUi` built them for the next `RenUI`
+
   /**
-   * Added in our engine implementation (`ren_GpuSelectBrackets`): both sets' brackets - the session selection, then
-   * `sSelectionBrackets`, the order the batcher draws them in - built on workers and drawn with one instanced draw.
+   * Added in our engine implementation (`ren_GpuSelectBrackets`): builds both sets' brackets on workers into
+   * `sInstances` - the session selection, then `sSelectionBrackets`, the order the batcher draws them in.
    */
-  bool DrawSelectionSetBracketsOnGpu(
+  void BuildSelectionSetInstances(
     moho::CWldSession& session,
-    moho::CD3DPrimBatcher& batcher,
     const moho::GeomCamera3& camera,
-    const float interpolationAlpha,
-    const std::shared_ptr<moho::CD3DBatchTexture>& texture
+    const float interpolationAlpha
   )
   {
-    moho::SelectionBracketGpuRenderer& renderer = moho::SelectionBracketGpuRenderer::Get();
-    if (!renderer.IsActive()) {
-      return false;
-    }
-
     static std::vector<moho::UserEntity*> sEntities;
-    static std::vector<moho::SelectionBracketInstance> sInstances;
     static std::vector<std::uint8_t> sBuilt;
     sEntities.clear();
     for (moho::UserEntity* const entity : session.mSelection) {
@@ -149,7 +152,7 @@ namespace
     sInstances.resize(count);
     sBuilt.assign(count, 0U);
     if (count == 0u) {
-      return true;
+      return;
     }
 
     // The first entity on this thread: it runs the one-shot import of the Lua tuning table.
@@ -175,13 +178,29 @@ namespace
         sInstances[kept++] = sInstances[i];
       }
     }
-    return renderer.Draw(
-      batcher,
-      &camera,
-      texture,
-      moho::ren_SelectColor,
-      std::span<const moho::SelectionBracketInstance>(sInstances.data(), kept)
-    );
+    sInstances.resize(kept);
+  }
+
+  /**
+   * Added in our engine implementation (`ren_GpuSelectBrackets`): both sets' brackets with one instanced draw.
+   */
+  bool DrawSelectionSetBracketsOnGpu(
+    moho::CWldSession& session,
+    moho::CD3DPrimBatcher& batcher,
+    const moho::GeomCamera3& camera,
+    const float interpolationAlpha,
+    const std::shared_ptr<moho::CD3DBatchTexture>& texture,
+    const bool built
+  )
+  {
+    moho::SelectionBracketGpuRenderer& renderer = moho::SelectionBracketGpuRenderer::Get();
+    if (!renderer.IsActive()) {
+      return false;
+    }
+    if (!built) {
+      BuildSelectionSetInstances(session, camera, interpolationAlpha);
+    }
+    return renderer.Draw(batcher, &camera, texture, moho::ren_SelectColor, sInstances);
   }
 
   /**
@@ -549,6 +568,7 @@ namespace moho
     const float elapsedSeconds
   )
   {
+    const bool built = std::exchange(sInstancesBuilt, false);
     if (session == nullptr || !ren_SelectBoxes) {
       return;
     }
@@ -565,7 +585,7 @@ namespace moho
       (void)batcher->Setup(kSelectionBracketTechnique);
       batcher->SetTexture(playerBrackets);
 
-      if (!DrawSelectionSetBracketsOnGpu(*session, *batcher, *camera, interpolationAlpha, playerBrackets)) {
+      if (!DrawSelectionSetBracketsOnGpu(*session, *batcher, *camera, interpolationAlpha, playerBrackets, built)) {
         DrawSelectionSetBrackets(session->mSelection, *batcher, *camera, interpolationAlpha);
         DrawSelectionSetBrackets(sSelectionBrackets, *batcher, *camera, interpolationAlpha);
       }
@@ -653,6 +673,54 @@ namespace moho
     }
 
     batcher->Flush();
+  }
+
+  void CoverWorldUi(
+    CWldSession* const session,
+    const GeomCamera3& camera,
+    const float interpolationAlpha,
+    ScreenCover& cover
+  )
+  {
+    sInstancesBuilt = false;
+    if (session == nullptr || !ren_SelectBoxes) {
+      return;
+    }
+    if (!session->mSelection.Empty() || !sSelectionBrackets.Empty()) {
+      if (!SelectionBracketGpuRenderer::Get().IsActive()) {
+        cover.AddWholeView(); // the batcher builds them as it draws
+        return;
+      }
+      BuildSelectionSetInstances(*session, camera, interpolationAlpha);
+      sInstancesBuilt = true;
+      for (const SelectionBracketInstance& brackets : sInstances) {
+        if (cover.IsWholeView()) {
+          return;
+        }
+        cover.AddTiles(brackets.mGroundCorners, brackets.mTileOffsets);
+      }
+    }
+    for (const PlannedUnitProxy* const proxy : PlannedFactoryManager::Get().GetSelectedProxies(*session)) {
+      SelectionBracketInstance brackets{};
+      BuildPlannedFactoryBracketGeometry(*proxy, camera, brackets);
+      cover.AddTiles(brackets.mGroundCorners, brackets.mTileOffsets);
+    }
+    // The hovered unit and the blinking ones, whether or not they show in this frame.
+    const auto addEntity = [&](UserEntity* const entity) {
+      SelectionBracketInstance brackets{};
+      if (BuildSelectionBracketGeometry(entity, &camera, interpolationAlpha, brackets)) {
+        cover.AddTiles(brackets.mGroundCorners, brackets.mTileOffsets);
+      }
+    };
+    if (
+      UserEntity* const hovered = session->GetHoveredUserEntity(); hovered != nullptr &&
+      hovered->IsUserUnit() != nullptr && !PlannedFactoryManager::IsPlannedProxyUnit(hovered->IsUserUnit())
+    ) {
+      addEntity(hovered);
+    }
+    for (const auto* node = sBlinkyBoxes.mNext; node != &sBlinkyBoxes; node = node->mNext) {
+      addEntity(static_cast<const BlinkyBox*>(node)->mUnit.GetObjectPtr());
+    }
   }
 
   /**

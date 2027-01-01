@@ -1,0 +1,16 @@
+# The sim-speed reports in a bucket as well (README.md, "Sim-speed reports in a bucket"):
+#
+#   docker compose -f compose.yaml -f compose.bucket.yaml up -d
+services:
+  collector:
+    command: ["--config=/etc/faf/collector.yaml", "--config=/etc/faf/collector-bucket.yaml"]
+    environment:
+      FAF_BUCKET: ${FAF_BUCKET:?set it in .env}
+      FAF_BUCKET_ENDPOINT: ${FAF_BUCKET_ENDPOINT:?set it in .env}
+      FAF_BUCKET_REGION: ${FAF_BUCKET_REGION:-auto}
+      FAF_BUCKET_BATCH: ${FAF_BUCKET_BATCH:-5m}
+      AWS_ACCESS_KEY_ID: ${FAF_BUCKET_ACCESS_KEY:?set it in .env}
+      AWS_SECRET_ACCESS_KEY: ${FAF_BUCKET_SECRET_KEY:?set it in .env}
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required # storage that isn't AWS may refuse the SDK's extra checksum
+    volumes:
+      - ./collector-bucket.yaml:/etc/faf/collector-bucket.yaml:ro

@@ -10,7 +10,9 @@ namespace scfa::remote::wire
 {
   namespace
   {
-    // The longest name the reader takes, and the most floats one op carries: past them a lane is damaged.
+    /**
+     * The longest name the reader takes, and the most floats one op carries: past them a lane is damaged.
+     */
     constexpr std::uint32_t kMaxNameBytes = 4096u;
     constexpr std::uint32_t kMaxFloats = 65536u;
 

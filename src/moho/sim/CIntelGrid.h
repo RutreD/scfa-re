@@ -64,8 +64,10 @@ namespace moho
     void MemberSerialize(scfa::WriteArchive* archive) const;
   };
 
-  /// Added in our engine implementation (64-bit): the intel point tests read a bit per cell instead of the cell
-  /// byte (same result).
+  /**
+   * Added in our engine implementation (64-bit): the intel point tests read a bit per cell instead of the cell
+   * byte (same result).
+   */
   extern bool sim_IntelGridBits;
 
   class CIntelGrid
@@ -185,11 +187,15 @@ namespace moho
       std::uint8_t mKind; // 0 subtract, 1 add, 2 move
     };
 
-    /// Added in our engine implementation (`sim_ParallelIntel`): while set, this thread's writes to any grid are
-    /// appended to `writes` instead of made.
+    /**
+     * Added in our engine implementation (`sim_ParallelIntel`): while set, this thread's writes to any grid are
+     * appended to `writes` instead of made.
+     */
     static void DeferWrites(std::vector<SDeferredWrite>* writes) noexcept;
 
-    /// Added in our engine implementation (`sim_ParallelIntel`): makes one held write.
+    /**
+     * Added in our engine implementation (`sim_ParallelIntel`): makes one held write.
+     */
     static void ApplyDeferred(const SDeferredWrite& write);
 
     /**
@@ -240,7 +246,9 @@ namespace moho
      */
     void Raster(const moho::math::Vector3f& position, std::uint32_t radiusInCells, bool doAdd);
 
-    /// `MoveCircle` without its `sim_IntelMoveDiffCheck` comparison.
+    /**
+     * `MoveCircle` without its `sim_IntelMoveDiffCheck` comparison.
+     */
     void MoveCircleDiff(const moho::math::Vector3f& from, const moho::math::Vector3f& to, std::uint32_t radius);
 
   public:
@@ -251,10 +259,12 @@ namespace moho
     fa::vector<SDelayedSubVizInfo> mUpdateList;
     std::uint32_t mGridSize;
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_IntelGridBits): bit x of row z is `mGrid[z * mWidth + x] != 0`,
-    /// rows of `mBitWords` 64-bit words. `Raster`, the only writer of the cells after construction, keeps it. The
-    /// point tests read it: an eighth of the bytes, so the grids the recon probes hit stay in the processor
-    /// cache.
+    /**
+     * Added in our engine implementation (sim_IntelGridBits): bit x of row z is `mGrid[z * mWidth + x] != 0`,
+     * rows of `mBitWords` 64-bit words. `Raster`, the only writer of the cells after construction, keeps it. The
+     * point tests read it: an eighth of the bytes, so the grids the recon probes hit stay in the processor
+     * cache.
+     */
     std::unique_ptr<std::uint64_t[]> mBits;
     std::uint32_t mBitWords = 0;
 
@@ -265,7 +275,9 @@ namespace moho
     {
       return ((mBits[static_cast<std::size_t>(z) * mBitWords + (x >> 6u)] >> (x & 63u)) & 1u) != 0u;
     }
-    /// Sets the bits of row `z`, columns [first, last), from the cells.
+    /**
+     * Sets the bits of row `z`, columns [first, last), from the cells.
+     */
     void RefreshBits(std::uint32_t z, std::uint32_t first, std::uint32_t last) noexcept;
 #endif
   };

@@ -17,7 +17,9 @@
 
 namespace moho
 {
-  /// What a crash report says about itself, for the faf.crash record and the upload's name.
+  /**
+   * What a crash report says about itself, for the faf.crash record and the upload's name.
+   */
   struct SCrashSummary
   {
     std::string kind = "crash"; ///< "crash", or "assert" for a failed assertion's report (the game went on)
@@ -27,14 +29,20 @@ namespace moho
     std::string map;            ///< the map from the Game section, or empty
   };
 
-  /// Reads a Windows or POSIX crash report's text.
+  /**
+   * Reads a Windows or POSIX crash report's text.
+   */
   [[nodiscard]] SCrashSummary CRASH_Summarize(std::string_view text);
 
-  /// `crash_<game>_<stamp>[_assert]_<hex8>.txt.gz` for report file `scfa_crash_<stamp>[_assert].txt`; empty otherwise.
+  /**
+   * `crash_<game>_<stamp>[_assert]_<hex8>.txt.gz` for report file `scfa_crash_<stamp>[_assert].txt`; empty otherwise.
+   */
   [[nodiscard]] std::string CRASH_UploadName(const std::string& gameId, const std::string& reportFile, unsigned id);
 
-  /// The reports in `folder` to send now, newest first (at most `limit`): not sent yet, at most `maxAge` old, and
-  /// marked by the crash window or covered by `telemetryOn`.
+  /**
+   * The reports in `folder` to send now, newest first (at most `limit`): not sent yet, at most `maxAge` old, and
+   * marked by the crash window or covered by `telemetryOn`.
+   */
   [[nodiscard]] std::vector<std::filesystem::path> CRASH_PendingReports(
     const std::filesystem::path& folder,
     bool telemetryOn,
@@ -42,13 +50,19 @@ namespace moho
     std::size_t limit = 5
   );
 
-  /// `text` as a gzip file's bytes; false when zlib fails.
+  /**
+   * `text` as a gzip file's bytes; false when zlib fails.
+   */
   [[nodiscard]] bool CRASH_Gzip(const std::string& text, std::string& out);
 
-  /// Sends the pending reports beside the exe (TELEMETRY_Startup calls it). `refused` is /notelemetry.
+  /**
+   * Sends the pending reports beside the exe (TELEMETRY_Startup calls it). `refused` is /notelemetry.
+   */
   void CRASH_SendPendingReports(bool telemetryOn, bool refused);
 
-  /// The game a crash from now on happened in, for the report's Game section (session start).
+  /**
+   * The game a crash from now on happened in, for the report's Game section (session start).
+   */
   void CRASH_NoteSession(const std::string& gameId, const std::string& map);
 } // namespace moho
 

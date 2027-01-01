@@ -34,8 +34,10 @@
 
 namespace moho
 {
-  // Debug console flag defined in EffectLuaStartupRegistrations.cpp; when set,
-  // OnTick draws the beam cap segments.
+  /**
+   * Debug console flag defined in EffectLuaStartupRegistrations.cpp; when set,
+   * OnTick draws the beam cap segments.
+   */
   extern bool dbg_EfxBeams;
 
   bool efx_BeamCullAtDraw = true; // the console variable is registered with the beam renderer (BeamRenderHelpers.cpp)

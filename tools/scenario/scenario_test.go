@@ -91,7 +91,8 @@ func TestLogMatches(t *testing.T) {
 	}
 }
 
-// A rejoin of a game of ours, started by a handoff, can't run: the scenario is refused before any game starts.
+// A game of ours, started by a handoff, comes back with its own key only: a scenario that gives it another player's
+// is refused before any game starts.
 func TestHandoffRejoinNotRunnable(t *testing.T) {
 	no := false
 	sc := &Scenario{Name: "rejoin-ours"}
@@ -99,13 +100,13 @@ func TestHandoffRejoinNotRunnable(t *testing.T) {
 	sc.Game = launcher.GameConfig{Exe: "game.exe", Init: "init_mpemu_rejoin_orders.lua", Launch: seat.LaunchHandoff, Spawn: &no}
 	sc.Players = []launcher.PlayerConfig{{UID: 1}, {UID: 2}}
 	sc.Steps = []Step{{Start: &UIDs{All: true}}, {Host: 1}, {Kill: &UIDs{List: []int{2}}},
-		{Rejoin: &RejoinStep{UID: 2, Source: 1, Peers: []RejoinPeer{{UID: 1}}}}}
+		{Rejoin: &RejoinStep{UID: 2, KeyOf: 1}}}
 	var out strings.Builder
 	res, err := Run(context.Background(), sc, Options{RunDir: t.TempDir(), Out: &out, Console: strings.NewReader("")})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.Pass || !res.NotRunnable || len(res.Failures) != 1 || !strings.Contains(res.Failures[0], "can't rejoin") {
+	if res.Pass || !res.NotRunnable || len(res.Failures) != 1 || !strings.Contains(res.Failures[0], "with its own key") {
 		t.Fatalf("result %+v", res)
 	}
 	if strings.Contains(out.String(), "start the game yourself") {
@@ -126,9 +127,9 @@ func TestPlannedHost(t *testing.T) {
 	}
 }
 
-// Every shipped scenario with a rejoin step, its players all made games of ours, is refused before anything starts:
-// by its mode or init file when it can't hand them over at all, else as not runnable.
-func TestShippedRejoinScenariosRefusedForOurEngine(t *testing.T) {
+// Every shipped scenario with a rejoin step, its players all made games of ours, either can't hand them over at all (by
+// its mode or init file), or runs unless a rejoin takes another player's key or another machine.
+func TestShippedRejoinScenariosWithOurEngine(t *testing.T) {
 	files, _ := filepath.Glob(filepath.Join("..", "scenarios", "*.yaml"))
 	t.Setenv("SCFA_TEST_SERVER", "192.0.2.1:27050")
 	t.Setenv("SCFA_TEST_TOKEN_1001", "test-token-one")
@@ -163,11 +164,13 @@ func TestShippedRejoinScenariosRefusedForOurEngine(t *testing.T) {
 		}
 		refused := notRunnable(sc.Steps, l)
 		l.Close()
-		if len(refused) == 0 {
-			t.Errorf("%s: a rejoin of a game of ours would run", filepath.Base(f))
+		foreign := slices.ContainsFunc(sc.Steps, func(s Step) bool {
+			return s.Rejoin != nil && (s.Rejoin.KeyOf > 0 || s.Rejoin.Remote)
+		})
+		if (len(refused) > 0) != foreign {
+			t.Errorf("%s: another player's key or machine %v, refused %v", filepath.Base(f), foreign, refused)
 			continue
 		}
-		t.Logf("%s: not runnable: %s", filepath.Base(f), refused[0])
 		checked++
 	}
 	if checked == 0 {

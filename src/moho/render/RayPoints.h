@@ -24,12 +24,18 @@ namespace moho
   extern int ren_RayPoints;
   extern int ren_RayPointsMax;
 
-  /** What every second pixel of a 1920x1080 view is: the fewest points ren_RayPointsMax can ask for. */
+  /**
+   * What every second pixel of a 1920x1080 view is: the fewest points ren_RayPointsMax can ask for.
+   */
   inline constexpr std::uint32_t kRayPointsFullHd = 960U * 540U;
-  /** The most pixels between two points, each way: every 8th is enough for 7680x4320. */
+  /**
+   * The most pixels between two points, each way: every 8th is enough for 7680x4320.
+   */
   inline constexpr std::uint32_t kRayPointsLargestStep = 16U;
 
-  /** The points a grid with one every `step` pixels has along `pixels` pixels. */
+  /**
+   * The points a grid with one every `step` pixels has along `pixels` pixels.
+   */
   [[nodiscard]] constexpr std::uint32_t RayPointsAlong(
     const std::uint32_t pixels,
     const std::uint32_t step
@@ -59,7 +65,9 @@ namespace moho
     return step;
   }
 
-  /** Buffer elements of 16 bytes for `points` points and the depths of their blocks' pixels (RayDepthsEach). */
+  /**
+   * Buffer elements of 16 bytes for `points` points and the depths of their blocks' pixels (RayDepthsEach).
+   */
   [[nodiscard]] constexpr std::uint32_t RayPointElements(
     const std::uint32_t points,
     const std::uint32_t step
@@ -68,7 +76,9 @@ namespace moho
     return points * (1U + (step * step + 3U) / 4U);
   }
 
-  /** The points one pass traces over one view this frame. */
+  /**
+   * The points one pass traces over one view this frame.
+   */
   struct RayPointGrid
   {
     std::uint32_t step = 2U; // pixels between two points, each way
@@ -77,7 +87,9 @@ namespace moho
     bool moving = false; // ren_RayPoints 2: the points take turns in their blocks
     float shader[4]{};   // the passes' RayGrid
 
-    /** Every second pixel each way, whatever the view's size. */
+    /**
+     * Every second pixel each way, whatever the view's size.
+     */
     [[nodiscard]] static constexpr RayPointGrid EverySecond(
       const int width,
       const int height
@@ -89,7 +101,9 @@ namespace moho
       return grid;
     }
 
-    /** Coarser than every second pixel: the pass runs its SCFA_RAY_POINTS programs. */
+    /**
+     * Coarser than every second pixel: the pass runs its SCFA_RAY_POINTS programs.
+     */
     [[nodiscard]] bool Coarse() const noexcept
     {
       return step > 2U;
@@ -103,7 +117,9 @@ namespace moho
   [[nodiscard]] RayPointGrid
   REN_RayPointGrid(const GeomCamera3& camera, int x, int y, int width, int height, std::uint32_t frame);
 
-  /** Logs a pass's grid when it changes, once per view size. */
+  /**
+   * Logs a pass's grid when it changes, once per view size.
+   */
   class RayPointLog
   {
   public:
@@ -122,15 +138,21 @@ namespace moho
     bool mLastMoving = false;
   };
 
-  /** A pass's buffer for one of its two grids: grown when a view needs more, freed after a while without use. */
+  /**
+   * A pass's buffer for one of its two grids: grown when a view needs more, freed after a while without use.
+   */
   class RayPointBuffer
   {
   public:
-    /** The buffer with room for `elements` of `stride` bytes; null when it can't be made. */
+    /**
+     * The buffer with room for `elements` of `stride` bytes; null when it can't be made.
+     */
     [[nodiscard]] scfa::gal::GpuBuffer*
     Use(scfa::gal::Device& device, const char* name, std::uint32_t stride, std::uint32_t elements);
 
-    /** The pass drew a view with its other grid. */
+    /**
+     * The pass drew a view with its other grid.
+     */
     void Rest() noexcept;
 
   private:

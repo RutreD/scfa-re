@@ -47,7 +47,9 @@ namespace scfa::editor
       return text != nullptr ? text : std::string();
     }
 
-    /** Editor.Command(id, title, fn [, keys]) */
+    /**
+     * Editor.Command(id, title, fn [, keys])
+     */
     int LuaCommand(
       lua_State* L
     )
@@ -67,7 +69,9 @@ namespace scfa::editor
       return 0;
     }
 
-    /** Editor.Log(text) */
+    /**
+     * Editor.Log(text)
+     */
     int LuaLog(
       lua_State* L
     )
@@ -77,7 +81,9 @@ namespace scfa::editor
       return 0;
     }
 
-    /** Editor.Run(commandId) -> bool */
+    /**
+     * Editor.Run(commandId) -> bool
+     */
     int LuaRun(
       lua_State* L
     )
@@ -108,7 +114,9 @@ namespace scfa::editor
       lua_settable(L, -3);
     }
 
-    /** The ground's height at a point (the height field, as the layout generator reads it); 0 without one. */
+    /**
+     * The ground's height at a point (the height field, as the layout generator reads it); 0 without one.
+     */
     float GroundHeight(
       const moho::CWldMap& map,
       const float x,
@@ -124,7 +132,9 @@ namespace scfa::editor
       return static_cast<float>(field->data[static_cast<std::size_t>(iz) * field->width + ix]) / 128.0f;
     }
 
-    /** Editor.Map() -> { path, name, width, height, water (level, or nil), markers, props } or nil */
+    /**
+     * Editor.Map() -> { path, name, width, height, water (level, or nil), markers, props } or nil
+     */
     int LuaMap(
       lua_State* L
     )
@@ -148,7 +158,9 @@ namespace scfa::editor
       return 1;
     }
 
-    /** Editor.HeightAt(x, z) -> the ground's height there, or nil without a map */
+    /**
+     * Editor.HeightAt(x, z) -> the ground's height there, or nil without a map
+     */
     int LuaHeightAt(
       lua_State* L
     )
@@ -164,7 +176,9 @@ namespace scfa::editor
       return 1;
     }
 
-    /** Editor.Markers() -> { { name, type, x, y, z }, ... } */
+    /**
+     * Editor.Markers() -> { { name, type, x, y, z }, ... }
+     */
     int LuaMarkers(
       lua_State* L
     )
@@ -188,9 +202,10 @@ namespace scfa::editor
       return 1;
     }
 
-    /** Editor.AddMarker(type, x, z) -> its name, or nil and why (one undo step) */
-    /** Editor.SetMarker(name, key, value) -> true, or nil and why (one undo step). A number is a FLOAT, a boolean a
-     * BOOLEAN, a string a STRING, a table of three numbers a VECTOR3 (position, orientation). */
+    /**
+     * Editor.SetMarker(name, key, value) -> true, or nil and why (one undo step). A number is a FLOAT, a boolean a
+     * BOOLEAN, a string a STRING, a table of three numbers a VECTOR3 (position, orientation).
+     */
     int LuaSetMarker(
       lua_State* L
     )
@@ -233,6 +248,9 @@ namespace scfa::editor
       return 2;
     }
 
+    /**
+     * Editor.AddMarker(type, x, z) -> its name, or nil and why (one undo step)
+     */
     int LuaAddMarker(
       lua_State* L
     )
@@ -257,7 +275,9 @@ namespace scfa::editor
       return 1;
     }
 
-    /** Editor.Panel(id, title, draw) */
+    /**
+     * Editor.Panel(id, title, draw)
+     */
     int LuaPanel(
       lua_State* L
     )
@@ -284,7 +304,6 @@ namespace scfa::editor
       return 0;
     }
 
-    /** Editor.Tool(id, title, click) */
     /**
      * Editor.MissionNode(id, title, params, code): a mission node type (Studio's Mission.Register). `params` a list of
      * { key, label, kind ('text', 'number', 'bool', 'army', 'chain', 'marker' ...), value }.
@@ -389,8 +408,10 @@ namespace scfa::editor
       return 0;
     }
 
-    /** Editor.On(event, fn): `fn(arg)` after `map` (a map opened: its path), `save` (saved) and `edit` (an undo step
-     * ended: what it was). The editor's hook points for mods (Studio's mods hook its Lua modules). */
+    /**
+     * Editor.On(event, fn): `fn(arg)` after `map` (a map opened: its path), `save` (saved) and `edit` (an undo step
+     * ended: what it was). The editor's hook points for mods (Studio's mods hook its Lua modules).
+     */
     int LuaOn(
       lua_State* L
     )
@@ -413,6 +434,9 @@ namespace scfa::editor
       return 0;
     }
 
+    /**
+     * Editor.Tool(id, title, click)
+     */
     int LuaTool(
       lua_State* L
     )
@@ -435,7 +459,9 @@ namespace scfa::editor
       return 0;
     }
 
-    /** Editor.SetHeights(x0, z0, w, h, list) -> true, or nil and why (one undo step) */
+    /**
+     * Editor.SetHeights(x0, z0, w, h, list) -> true, or nil and why (one undo step)
+     */
     int LuaSetHeights(
       lua_State* L
     )
@@ -470,7 +496,9 @@ namespace scfa::editor
       return 1;
     }
 
-    /** Editor.LayerAt(layer, x, z) -> 0..1, or nil (no map, no masks, off the map) */
+    /**
+     * Editor.LayerAt(layer, x, z) -> 0..1, or nil (no map, no masks, off the map)
+     */
     int LuaLayerAt(
       lua_State* L
     )
@@ -489,7 +517,9 @@ namespace scfa::editor
       return 1;
     }
 
-    /** Pushes nil and why (a failed change), or true. */
+    /**
+     * Pushes nil and why (a failed change), or true.
+     */
     int Result(
       lua_State* L,
       const std::string& why
@@ -504,7 +534,8 @@ namespace scfa::editor
       return 2;
     }
 
-    /** Editor.SetLayer(layer, x0, z0, w, h, list) -> true, or nil and why (one undo step): weights 0..1 in paint texels
+    /**
+     * Editor.SetLayer(layer, x0, z0, w, h, list) -> true, or nil and why (one undo step): weights 0..1 in paint texels
      */
     int LuaSetLayer(
       lua_State* L
@@ -540,7 +571,9 @@ namespace scfa::editor
       return Result(L, {});
     }
 
-    /** Editor.PaintSize() -> width, height in texels, or nil */
+    /**
+     * Editor.PaintSize() -> width, height in texels, or nil
+     */
     int LuaPaintSize(
       lua_State* L
     )
@@ -556,7 +589,9 @@ namespace scfa::editor
       return 2;
     }
 
-    /** Editor.Props() / Decals() / Units() -> a list of tables (the kind is the upvalue's second string) */
+    /**
+     * Editor.Props() / Decals() / Units() -> a list of tables (the kind is the upvalue's second string)
+     */
     int ListOf(
       lua_State* L,
       const char* kind
@@ -604,7 +639,9 @@ namespace scfa::editor
       return ListOf(L, "units");
     }
 
-    /** Editor.AddProp(blueprint, x, z [, scale]) -> true, or nil and why */
+    /**
+     * Editor.AddProp(blueprint, x, z [, scale]) -> true, or nil and why
+     */
     int LuaAddProp(
       lua_State* L
     )
@@ -621,7 +658,9 @@ namespace scfa::editor
       );
     }
 
-    /** Editor.RemoveProp(index) -> true, or nil and why (the index Props() gives, from 1) */
+    /**
+     * Editor.RemoveProp(index) -> true, or nil and why (the index Props() gives, from 1)
+     */
     int LuaRemoveProp(
       lua_State* L
     )
@@ -632,7 +671,9 @@ namespace scfa::editor
       return Result(L, gHost->removeProp(static_cast<int>(lua_tonumber(L, 1)) - 1));
     }
 
-    /** Editor.AddDecal(texture, x, z, size [, heading]) -> true, or nil and why */
+    /**
+     * Editor.AddDecal(texture, x, z, size [, heading]) -> true, or nil and why
+     */
     int LuaAddDecal(
       lua_State* L
     )
@@ -653,7 +694,9 @@ namespace scfa::editor
       );
     }
 
-    /** Editor.AddUnit(type, army, x, z) -> its name, or nil and why */
+    /**
+     * Editor.AddUnit(type, army, x, z) -> its name, or nil and why
+     */
     int LuaAddUnit(
       lua_State* L
     )
@@ -676,7 +719,9 @@ namespace scfa::editor
       return 1;
     }
 
-    /** Editor.MapData(key) -> the mod's value kept with the open map (a string), or nil */
+    /**
+     * Editor.MapData(key) -> the mod's value kept with the open map (a string), or nil
+     */
     int LuaMapData(
       lua_State* L
     )
@@ -692,7 +737,9 @@ namespace scfa::editor
       return 1;
     }
 
-    /** Editor.SetMapData(key, value) -> true, or nil and why (a string, number or boolean; nil removes the key) */
+    /**
+     * Editor.SetMapData(key, value) -> true, or nil and why (a string, number or boolean; nil removes the key)
+     */
     int LuaSetMapData(
       lua_State* L
     )
@@ -712,7 +759,9 @@ namespace scfa::editor
       return Result(L, set ? std::string() : set.error());
     }
 
-    /** Editor.Menu(commandId [, label]) */
+    /**
+     * Editor.Menu(commandId [, label])
+     */
     int LuaMenu(
       lua_State* L
     )
@@ -727,7 +776,9 @@ namespace scfa::editor
       return 0;
     }
 
-    /** What this editor offers mods, and at which version (FAF Studio's Editor.Capabilities). */
+    /**
+     * What this editor offers mods, and at which version (FAF Studio's Editor.Capabilities).
+     */
     const std::vector<std::pair<const char*, int>>& Capabilities()
     {
       static const std::vector<std::pair<const char*, int>> kPoints = {
@@ -755,7 +806,9 @@ namespace scfa::editor
       return kPoints;
     }
 
-    /** Editor.Has(point [, version]) -> bool */
+    /**
+     * Editor.Has(point [, version]) -> bool
+     */
     int LuaHas(
       lua_State* L
     )
@@ -964,7 +1017,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** The mods' store beside the open map's file (empty: no map on disk). */
+    /**
+     * The mods' store beside the open map's file (empty: no map on disk).
+     */
     std::filesystem::path MapDataFile(
       const EdDocument& document
     )
@@ -973,7 +1028,9 @@ namespace scfa::editor
       return map.empty() ? std::filesystem::path{} : map.parent_path() / (map.stem().string() + "_moddata.editor");
     }
 
-    /** Tabs and line ends kept out of a stored field (they separate the fields and the lines). */
+    /**
+     * Tabs and line ends kept out of a stored field (they separate the fields and the lines).
+     */
     std::string StoreEscape(
       const std::string& text
     )
@@ -1001,7 +1058,9 @@ namespace scfa::editor
       return out;
     }
 
-    /** The store's lines as (uid, key) -> value. */
+    /**
+     * The store's lines as (uid, key) -> value.
+     */
     std::map<std::pair<std::string, std::string>, std::string> ReadStore(
       const std::filesystem::path& file
     )

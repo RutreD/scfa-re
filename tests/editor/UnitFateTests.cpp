@@ -29,7 +29,9 @@ namespace
     return root;
   }
 
-  // As DualGap Adaptive's script creates its optional groups.
+  /**
+   * As DualGap Adaptive's script creates its optional groups.
+   */
   const char* const kScript = R"lua(
     if optional_wreckage > 1 then
         for w = 2, optional_wreckage do
@@ -86,8 +88,10 @@ namespace
     EXPECT_EQ(scfa::editor::FateOfUnit({"Spare"}, true, kScript).kind, UnitFate::Kind::Never);
   }
 
-  // URS0201 (Salem class destroyer) as FAF ships it: 2250 mass, 15000 energy, TECH2, Wreckage MassMult 0.9, EnergyMult
-  // 0.
+  /**
+   * URS0201 (Salem class destroyer) as FAF ships it: 2250 mass, 15000 energy, TECH2, Wreckage MassMult 0.9, EnergyMult
+   * 0.
+   */
   const char* const kDestroyer = R"lua(UnitBlueprint {
     Categories = {
         "SELECTABLE",

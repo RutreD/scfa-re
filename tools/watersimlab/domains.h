@@ -31,6 +31,7 @@ namespace domains
   {
     float a[4], b[4], c[4], d[4], e[4], f[4], g[4];
     moho::water::WaterSourceMask mask;
+    moho::water::WaveTable waves; // of the seed in d[2]
   };
 
   struct SimLab
@@ -133,7 +134,9 @@ namespace domains
       return true;
     }
 
-    // a fresh calm state and the buffers of a world
+    /**
+     * a fresh calm state and the buffers of a world
+     */
     void Load(
       const World& w
     )
@@ -179,7 +182,9 @@ namespace domains
       current ^= 1;
     }
 
-    // height, last height, foam, land tag of every cell
+    /**
+     * height, last height, foam, land tag of every cell
+     */
     std::vector<float> Read()
     {
       std::vector<float> out(static_cast<std::size_t>(kN) * kN * 4U);
@@ -221,6 +226,7 @@ namespace domains
     k.d[0] = half;
     k.d[1] = o.shoreWave;
     k.d[2] = o.seed;
+    k.waves = moho::water::MakeWaveTable(k.d[2]);
     k.d[3] = moho::water::kCapillary;
     k.e[0] = static_cast<float>(w.hw);
     k.e[1] = static_cast<float>(w.hh);
@@ -236,8 +242,10 @@ namespace domains
     return k;
   }
 
-  // runs `steps` steps; `sourcesAt(step)` gives the sources of a step; `onStep(step, state)` may look at the state
-  // (read back only where it asks for it: `wantRead(step)`)
+  /**
+   * runs `steps` steps; `sourcesAt(step)` gives the sources of a step; `onStep(step, state)` may look at the state
+   * (read back only where it asks for it: `wantRead(step)`)
+   */
   inline void Run(
     SimLab& lab,
     const World& w,
@@ -272,7 +280,9 @@ namespace domains
     return h;
   }
 
-  // the cell (world position of its centre) of cell index
+  /**
+   * the cell (world position of its centre) of cell index
+   */
   inline float CellX(
     const int i
   )
@@ -349,8 +359,10 @@ namespace domains
     });
   }
 
-  // two waters side by side, the ground flat at 10 everywhere (no land between): A (domain 1, level 25) for x < 128, B
-  // (domain 2, level 40) from 128 on
+  /**
+   * two waters side by side, the ground flat at 10 everywhere (no land between): A (domain 1, level 25) for x < 128, B
+   * (domain 2, level 40) from 128 on
+   */
   inline World TouchingWorld(
     const bool border = true
   )
@@ -369,8 +381,10 @@ namespace domains
     });
   }
 
-  // the sea at 25 with ground at 5, and a dry polder (domain 3, no water) of 60 x 60 units with ground 5 too (as low as
-  // the sea bed: only the domain keeps the sea out)
+  /**
+   * the sea at 25 with ground at 5, and a dry polder (domain 3, no water) of 60 x 60 units with ground 5 too (as low as
+   * the sea bed: only the domain keeps the sea out)
+   */
   inline World PolderWorld()
   {
     return MakeWorld([](const float, const float) {
@@ -388,8 +402,10 @@ namespace domains
     });
   }
 
-  // two bowls with sloped beaches: A (domain 1, level 25, centre x 78) and B (domain 2, level 40, centre x 180), the
-  // bed 5 below the level, rising 0.25 per unit beyond 20 units from the centre; the wall between is dry (domain 0).
+  /**
+   * two bowls with sloped beaches: A (domain 1, level 25, centre x 78) and B (domain 2, level 40, centre x 180), the
+   * bed 5 below the level, rising 0.25 per unit beyond 20 units from the centre; the wall between is dry (domain 0).
+   */
   inline float BowlGround(
     const float x
   )

@@ -82,7 +82,9 @@ namespace moho
 
 namespace scfa::editor
 {
-  /** The renderer's editor hook (IEdRenderHook, called at the end of WRenViewport::RenderUI): the brush rings. */
+  /**
+   * The renderer's editor hook (IEdRenderHook, called at the end of WRenViewport::RenderUI): the brush rings.
+   */
   class EdMapScene::RingHook final : public moho::IEdRenderHook
   {
   public:
@@ -179,7 +181,9 @@ namespace scfa::editor
     {
       return false;
     }
-    /** True: the renderer skips this view this frame (the panels draw its last copy). */
+    /**
+     * True: the renderer skips this view this frame (the panels draw its last copy).
+     */
     [[nodiscard]] bool Func2() override
     {
       return mSkip;
@@ -289,8 +293,10 @@ namespace scfa::editor
     mOverlaysDrawn = true;
   }
 
-  // The constructor and destructor come after EdMiniMapView and EdMainView: they destroy the unique_ptr members, and
-  // C++23's constexpr unique_ptr instantiates that delete where it is first used, so the views must be complete there.
+  /**
+   * The constructor and destructor come after EdMiniMapView and EdMainView: they destroy the unique_ptr members, and
+   * C++23's constexpr unique_ptr instantiates that delete where it is first used, so the views must be complete there.
+   */
   EdMapScene::EdMapScene(
     EdDocument& document
   )
@@ -304,7 +310,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** A run of overlay cells (`scale` world units each) as quads on the ground. */
+    /**
+     * A run of overlay cells (`scale` world units each) as quads on the ground.
+     */
     template <class GroundVertex>
     void AddGroundRun(
       std::vector<moho::CD3DPrimBatcher::Vertex>& quads,
@@ -2660,7 +2668,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** Slot `slot`'s albedo (or normal map) material: lower, strata 0-7, upper. */
+    /**
+     * Slot `slot`'s albedo (or normal map) material: lower, strata 0-7, upper.
+     */
     moho::CStratumMaterial& SlotMaterial(
       moho::StratumMaterial& strata,
       const int slot,
@@ -5384,6 +5394,7 @@ namespace scfa::editor
     if (instance != nullptr) {
       instance->SetStance(entry.mTransform, entry.mTransform);
       instance->isHidden = 0;
+      moho::FarTrees::Get().Add(*instance);
     }
     return instance;
   }
@@ -7945,8 +7956,10 @@ namespace scfa::editor
 
   namespace
   {
-    /** How far a marker's symmetric copy may sit from the exact mirrored point (placement rounds copies to the half
-     * unit). */
+    /**
+     * How far a marker's symmetric copy may sit from the exact mirrored point (placement rounds copies to the half
+     * unit).
+     */
     constexpr float kCopyReach = 1.5f;
   } // namespace
 
@@ -8042,7 +8055,9 @@ namespace scfa::editor
       }
     }
 
-    /** A corner's two arms (Free: the ground's X and Z). */
+    /**
+     * A corner's two arms (Free: the ground's X and Z).
+     */
     void GizmoPlaneAxes(
       const EdMapScene::GizmoPart part,
       moho::math::Vector3f& u,
@@ -8055,10 +8070,14 @@ namespace scfa::editor
                                               : moho::math::Vector3f{0.0f, 1.0f, 0.0f};
     }
 
-    /** How far out along its arms a corner reaches, as a share of the arms' length. */
+    /**
+     * How far out along its arms a corner reaches, as a share of the arms' length.
+     */
     constexpr float kGizmoCorner = 0.34f;
 
-    /** The distance on screen from `p` to the segment a-b. */
+    /**
+     * The distance on screen from `p` to the segment a-b.
+     */
     float SegmentDistance(
       const moho::math::Vector2f& p,
       const moho::math::Vector2f& a,
@@ -14466,7 +14485,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** A unit's transform as CreateUnitHPR makes it from its position and Orientation (heading, pitch, roll). */
+    /**
+     * A unit's transform as CreateUnitHPR makes it from its position and Orientation (heading, pitch, roll).
+     */
     moho::VTransform UnitTransform(
       const moho::math::Vector3f& position,
       const float (&orientation)[3]

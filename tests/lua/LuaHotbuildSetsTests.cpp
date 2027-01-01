@@ -57,6 +57,7 @@ namespace
             GetKeyMappings = function() return 'keys' end, GenerateHotbuildModifiers = function() return 'modifiers' end,
             ClearUserKeyMapping = function(key) if key then keymap[key] = nil end end },
           ['/scfa/modules/lua/ui/game/replay_timeline.lua'] = { AddKey = function() table.insert(did, 'bar key') end },
+          ['/lua/keymap/hotkeylabels.lua'] = { init = function() table.insert(did, 'labels') end },
           ['/lua/keymap/hotbuild.lua'] = { getUnitKeyGroups = function() return groups or {} end,
             ScfaPress = function(set) table.insert(did, 'press ' .. set.name) end },
           ['/lua/factions.lua'] = { Factions = { { Key = 'uef', GAZ_UI_Info = { BuildingIdPrefixes = { 'ueb' } } },
@@ -200,6 +201,131 @@ namespace
     )");
   }
 
+  /**
+   * FAF's build groups as getUnitKeyGroups gives them: a key's own ("Shields") beside those of one kind.
+   */
+  constexpr const char* kTechs = R"(
+      __blueprints = {}
+      for id, tech in { ueb1301 = 3, ueb1201 = 2, ueb1101 = 1, ueb1102 = 1, ueb4301 = 3, ueb4202 = 2, ueb4203 = 2,
+        xeb2306 = 3, ueb2301 = 2, ueb2101 = 1, ueb5101 = 1, ueb3104 = 3, ueb3201 = 2, ueb3101 = 1, ueb3102 = 1 } do
+        __blueprints[id] = { Categories = { 'STRUCTURE', 'TECH' .. tech } }
+      end
+      __blueprints.ueb2401 = { Categories = { 'STRUCTURE', 'EXPERIMENTAL' } }
+      __blueprints.ueb0101 = { Categories = { 'SORTCONSTRUCTION', 'TECH1' } }
+      __blueprints.ueb0304 = { Categories = { 'SORTSTRATEGIC', 'TECH3' } }
+      __blueprints.uel0201 = { Categories = { 'MOBILE', 'TECH1' } }
+      unitkeygroups = {
+        Builders = { 'ueb0101', 'ueb0304' },
+        Pgen = { 'ueb1301', 'ueb1201', 'ueb1101', 'ueb1102' }, Power_Generator = { 'ueb1301', 'ueb1201', 'ueb1101' },
+        Hydrocarbon_Power_Plant = { 'ueb1102' }, Shields = { 'ueb4301', 'ueb4202', 'ueb4203' },
+        Shield_Generator = { 'ueb4202' }, Stealth_Field_Generator = { 'ueb4203' },
+        Defense = { 'xeb2306', 'ueb2301', 'ueb2101', 'ueb5101' }, Point_Defense = { 'ueb2301', 'ueb2101' },
+        Sensors = { 'ueb3104', 'ueb3201', 'ueb3101', 'ueb3102' }, XP = { 'ueb2401', 'uel0201' }, Templates = { '_templates' },
+      }
+      all = {}
+      for id in __blueprints do
+        if id ~= 'uel0201' then table.insert(all, id) end
+      end)";
+
+  TEST_F(
+    LuaHotbuildSets,
+    ABuildingsTechsAreThoseOfFafsBuildKeys
+  )
+  {
+    Run(kTechs);
+    Run(R"(
+      local function Is(id, buildable, wanted)
+        local techs = table.concat(Sets.TechsOf(id, buildable, unitkeygroups), ' ')
+        assert(techs == wanted, id .. ': ' .. techs)
+      end
+      Is('ueb1301', all, 'ueb1301 ueb1201 ueb1101')
+      -- from another tech's icon on, and round
+      Is('ueb1201', all, 'ueb1201 ueb1101 ueb1301')
+      Is('ueb1101', all, 'ueb1101 ueb1301 ueb1201')
+      -- a tech 2 engineer, and tech 2 forbidden in the lobby
+      Is('ueb1201', { 'ueb1201', 'ueb1101' }, 'ueb1201 ueb1101')
+      Is('ueb1301', { 'ueb1301', 'ueb1101' }, 'ueb1301 ueb1101')
+      -- of two groups the one with more techs: the key's, where FAF has one kind in two
+      Is('ueb2301', all, 'ueb2301 ueb2101 xeb2306')
+      Is('ueb4301', all, 'ueb4301 ueb4202')
+      Is('ueb3101', all, 'ueb3101 ueb3104 ueb3201')
+      -- one key builds both, but they are in two sections of the construction panel
+      Is('ueb0101', all, 'ueb0101')
+      Is('ueb0304', all, 'ueb0304')
+      -- what stands behind another of its tech is of another use
+      for _, id in { 'ueb1102', 'ueb4203', 'ueb5101', 'ueb3102', 'ueb2401' } do
+        Is(id, all, id)
+      end
+      -- a mod's building, in none of FAF's groups
+      __blueprints.modb1 = { Categories = { 'TECH1' } }
+      Is('modb1', { 'modb1', 'ueb1301' }, 'modb1')
+    )");
+  }
+
+  /**
+   * The hook of FAF's hotbuild.lua over a stand-in for the parts of FAF's cycle that it uses.
+   */
+  TEST_F(
+    LuaHotbuildSets,
+    QuickTapsOnABuildIconGoThroughItsTechs
+  )
+  {
+    Run(kTechs);
+    Give("source", LuaFile(SCFA_HOOK_LUA_DIR "/keymap/hotbuild.lua"));
+    Run(R"(
+      modules['/scfa/modules/lua/ui/game/hotbuildsets.lua'] = Sets
+      local engineer = {}
+      function GetSelectedUnits() return { engineer } end
+      function GetUnitCommandData() return {}, {}, 'all' end
+      function ModifyBuildables(buildable) return buildable end
+      function EntityCategoryGetUnitList() return all end
+      -- FAF's cycle: the same name goes on, another starts over, and its time ends it (cyclePos = 0)
+      cyclePos = 0
+      local last
+      function cycleUnits(count, name, icons, selection)
+        assert(table.getn(icons) == count and selection[1] == engineer)
+        cyclePos = last == name and math.mod(cyclePos, count) + 1 or 1
+        last = name
+      end
+      -- FAF's row, 90 high, and its construction panel
+      cycleMap = { Height = function() return 90 end, Left = function() return 600 end, Right = function() return 900 end,
+        Top = { Set = function(_, top) RowTop = top end } }
+      panelLeft, panelRight = 300, 1500
+      Construction = { controls = { constructionGroup = { Top = function() return panelTop end,
+        Left = function() return panelLeft end, Right = function() return panelRight end } } }
+      function GetFrame() return { Bottom = function() return 1000 end } end
+      function hideCycleMap() shown = false end
+      function hotbuildCyclePreview() shown = true end
+      assert(loadstring(source))()
+      local function Taps(...)
+        local got = {}
+        for _, id in ipairs(arg) do table.insert(got, ScfaTap(id)) end
+        return table.concat(got, ' ')
+      end
+      local got = Taps('ueb1301', 'ueb1301', 'ueb1301', 'ueb1301', 'ueb1301')
+      assert(got == 'ueb1301 ueb1201 ueb1101 ueb1301 ueb1201' and shown, got)
+      panelTop = 800
+      assert(RowTop() == 710, 'over the panel')
+      panelTop = 900
+      assert(RowTop() == 750, 'at its own place')
+      -- FAF's left layout, and a panel on the other side
+      panelTop, panelLeft, panelRight = 200, 0, 150
+      assert(RowTop() == 750, 'beside a column')
+      panelLeft, panelRight = 1350, 1500
+      assert(RowTop() == 750, 'beside a column on the right')
+      -- another icon, and back to the first
+      got = Taps('ueb4301', 'ueb1301')
+      assert(got == 'ueb4301 ueb1301', got)
+      -- after the time the icon's own again
+      cyclePos = 0
+      assert(Taps('ueb1301') == 'ueb1301')
+      -- a building without other techs shows no row and ends the cycle, whose time stopped with its row
+      got = Taps('ueb1301', 'ueb5101', 'ueb5101')
+      assert(got == 'ueb1201 ueb5101 ueb5101' and not shown, got)
+      assert(Taps('ueb1301') == 'ueb1301')
+    )");
+  }
+
   TEST_F(
     LuaHotbuildSets,
     ASetKeepsItsKeyWhenAnotherPresetComes
@@ -229,7 +355,7 @@ namespace
 
   TEST_F(
     LuaHotbuildSets,
-    TheGameGetsItsModifiersAndTheReplayBarsKeyBack
+    TheGameGetsItsModifiersAndTheReplayBarsKeyBackAndItsButtonsTheirLabels
   )
   {
     Run(R"(
@@ -237,9 +363,12 @@ namespace
       function IN_AddKeyMapTable(keys) table.insert(did, keys) end
       Sets.ApplyKeys()
       assert(table.concat(did, ', ') == 'clear, keys, modifiers', table.concat(did, ', '))
-      did, playing, replay = {}, true, true
+      did, playing = {}, true
       Sets.ApplyKeys()
-      assert(table.concat(did, ', ') == 'clear, keys, modifiers, bar key', table.concat(did, ', '))
+      assert(table.concat(did, ', ') == 'clear, keys, modifiers, labels', table.concat(did, ', '))
+      did, replay = {}, true
+      Sets.ApplyKeys()
+      assert(table.concat(did, ', ') == 'clear, keys, modifiers, bar key, labels', table.concat(did, ', '))
     )");
   }
 } // namespace

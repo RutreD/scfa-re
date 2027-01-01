@@ -45,7 +45,9 @@ namespace
     EXPECT_EQ(request.uid, 1001);
   }
 
-  // Issue #160: a game server on IPv6.
+  /**
+   * Issue #160: a game server on IPv6.
+   */
   TEST(
     LaunchPath,
     Ipv6ConnectionStringIsTaken
@@ -62,7 +64,9 @@ namespace
       << "an IPv6 address without brackets leaves the port unclear";
   }
 
-  // A host name in the join line: taken as text, looked up when the session's channel opens.
+  /**
+   * A host name in the join line: taken as text, looked up when the session's channel opens.
+   */
   TEST(
     LaunchPath,
     NamedConnectionStringIsTaken
@@ -78,8 +82,10 @@ namespace
     }
   }
 
-  // The launcher's stepped start looks a host name up on a thread of its own: each frame's poll returns at once while
-  // the lookup runs, and a name that doesn't exist fails the start with why; a later start may begin.
+  /**
+   * The launcher's stepped start looks a host name up on a thread of its own: each frame's poll returns at once while
+   * the lookup runs, and a name that doesn't exist fails the start with why; a later start may begin.
+   */
   TEST(
     LaunchPath,
     SteppedStartLooksNamesUpOffTheGameThread
@@ -116,8 +122,10 @@ namespace
     scfa::remote::EndServerSession(0);
   }
 
-  // The server's GameInfo says whether the game has fog of war (the client's beats carry it into ren_FogOfWar); a
-  // server from before that byte sends the shorter message, read as fog on.
+  /**
+   * The server's GameInfo says whether the game has fog of war (the client's beats carry it into ren_FogOfWar); a
+   * server from before that byte sends the shorter message, read as fog on.
+   */
   TEST(
     LaunchPath,
     GameInfoCarriesFogOfWar
@@ -254,7 +262,9 @@ namespace
     EXPECT_EQ(moho::PeerBuildMask() & moho::PeerFeatureBit(moho::EPeerFeature::ServerSession), 0u);
 #endif
   }
-  // The server's messages hold floats as a PC does (src/platform/NanSign.h).
+  /**
+   * The server's messages hold floats as a PC does (src/platform/NanSign.h).
+   */
   TEST(
     LaunchPath,
     TheMapsSizeAndACameraComeAsAPcHoldsThem

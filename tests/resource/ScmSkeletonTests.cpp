@@ -14,13 +14,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <random>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "moho/animation/CAniSkel.h"
+#include "moho/resource/ResourceFactory.h"
 #include "moho/resource/RScmResource.h"
 #include "moho/resource/SScmFile.h"
 #include "moho/resource/RScaResource.h"
@@ -28,7 +33,9 @@
 
 namespace
 {
-  // One bone as a model file stores it.
+  /**
+   * One bone as a model file stores it.
+   */
   struct BoneImage
   {
     float basis[3][4];
@@ -45,8 +52,10 @@ namespace
   constexpr std::uint32_t kVertexCount = 3u;
   constexpr std::uint32_t kIndexCount = 3u;
 
-  // Where each part of the image starts. The names follow the header's 64 bytes; every later part starts on a
-  // four-byte boundary.
+  /**
+   * Where each part of the image starts. The names follow the header's 64 bytes; every later part starts on a
+   * four-byte boundary.
+   */
   constexpr std::size_t kNamesAt = 64u;
   constexpr std::size_t kBonesAt = 96u;
   constexpr std::size_t kVerticesAt = kBonesAt + kBoneCount * sizeof(BoneImage);
@@ -89,7 +98,9 @@ namespace
     return vertex;
   }
 
-  // The model: bone "root" at the origin with two vertices, and its child "arm" ten units along x with one.
+  /**
+   * The model: bone "root" at the origin with two vertices, and its child "arm" ten units along x with one.
+   */
   std::shared_ptr<const moho::SScmFile> MakeModelFile()
   {
     const auto image = std::make_shared<std::vector<std::uint8_t>>(kImageBytes, std::uint8_t{0});
@@ -133,7 +144,163 @@ namespace
   {
     return std::make_shared<moho::RScmResource>("/units/test/test_lod0.scm", MakeModelFile());
   }
+
+  /**
+   * An animation of two bones and three frames, of the version before 5 whose rotations are turned in place.
+   */
+  std::vector<char> MakeAnimation()
+  {
+    constexpr std::size_t kAt = sizeof(moho::SScaHeader) + 12u; // the names in between
+    constexpr std::size_t kFrameBytes = 8u + 2u * sizeof(moho::SScaAnimKey);
+    std::vector<char> bytes(kAt + sizeof(moho::SScaAnimDataHeader) + 3u * kFrameBytes, '\0');
+    moho::SScaHeader header{};
+    std::memcpy(&header.magic, "ANIM", 4u);
+    header.version = 4u;
+    header.boneCount = 3u; // the frames
+    header.field_0C = std::bit_cast<std::uint32_t>(1.5f);
+    header.keysPerBone = 2u; // the bones in one
+    header.field_14 = static_cast<std::uint32_t>(sizeof(moho::SScaHeader));
+    header.animDataOffset = static_cast<std::uint32_t>(kAt);
+    std::memcpy(bytes.data(), &header, sizeof(header));
+    std::memcpy(bytes.data() + sizeof(header), kBoneNames, sizeof(kBoneNames));
+    return bytes;
+  }
+
+  /**
+   * `bytes` with the 32-bit word at `at` replaced.
+   */
+  std::vector<char> With(
+    std::vector<char> bytes,
+    const std::size_t at,
+    const std::uint32_t word
+  )
+  {
+    std::memcpy(bytes.data() + at, &word, sizeof(word));
+    return bytes;
+  }
+
+  /**
+   * What `load` makes of a file with these bytes.
+   */
+  template <class Load>
+  auto LoadedFrom(
+    const std::vector<char>& bytes,
+    const char* const extension,
+    const Load& load
+  )
+  {
+    const std::filesystem::path path =
+      std::filesystem::path(testing::TempDir()) / ("scfa-model-" + std::to_string(std::random_device{}()) + extension);
+    std::ofstream(path, std::ios::binary).write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    auto made = load(path.string().c_str());
+    std::error_code ignored;
+    std::filesystem::remove(path, ignored);
+    return made;
+  }
 } // namespace
+
+// https://github.com/Draiget/scfa-re/issues/1000: no reader looks at the file's size again, so what the header names
+// has to be in the file. The buffers are as long as the file, so AddressSanitizer sees a read behind it.
+TEST(
+  ScmSkeleton,
+  AModelThatIsCutOffIsNotLoaded
+)
+{
+  const std::shared_ptr<const moho::SScmFile> file = MakeModelFile();
+  const std::vector<char> whole(
+    reinterpret_cast<const char*>(file.get()), reinterpret_cast<const char*>(file.get()) + kImageBytes
+  );
+  constexpr std::size_t kUsedBytes = kIndicesAt + kIndexCount * sizeof(std::uint16_t);
+  for (std::size_t length = 0u; length <= whole.size(); ++length) {
+    const std::vector<char> cut(whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(length));
+    EXPECT_EQ(moho::scm_file::FileHoldsAll(cut.data(), cut.size()), length >= kUsedBytes) << length;
+  }
+
+  const std::size_t offsets[] = {
+    offsetof(moho::SScmFile, mBoneTableOffset),
+    offsetof(moho::SScmFile, mSkinBoneCount),
+    offsetof(moho::SScmFile, mVertexOffset),
+    offsetof(moho::SScmFile, mVertexCount),
+    offsetof(moho::SScmFile, mIndexDataOffset),
+    offsetof(moho::SScmFile, mIndexCount),
+    offsetof(moho::SScmFile, mBoneTotalCount)
+  };
+  for (const std::size_t at : offsets) {
+    for (const std::uint32_t word : {static_cast<std::uint32_t>(whole.size()), 0x7FFFFFFFu, 0x80000000u, 0xFFFFFFFFu}) {
+      const std::vector<char> wrong = With(whole, at, word);
+      EXPECT_FALSE(moho::scm_file::FileHoldsAll(wrong.data(), wrong.size())) << at << " " << word;
+    }
+  }
+
+  // One bone more than there are in the header's skin, a bone of a vertex and a vertex of a triangle, each one too far.
+  const std::vector<char> skin = With(whole, offsetof(moho::SScmFile, mSkinBoneCount), kBoneCount + 1u);
+  EXPECT_FALSE(moho::scm_file::FileHoldsAll(skin.data(), skin.size()));
+  for (std::size_t vertex = 0u; vertex < kVertexCount; ++vertex) {
+    std::vector<char> bone = whole;
+    bone[kVerticesAt + vertex * sizeof(moho::SScmVertex) + offsetof(moho::SScmVertex, mBoneIndex)] = kBoneCount;
+    EXPECT_FALSE(moho::scm_file::FileHoldsAll(bone.data(), bone.size())) << vertex;
+  }
+  for (std::size_t index = 0u; index < kIndexCount; ++index) {
+    std::vector<char> triangle = whole;
+    triangle[kIndicesAt + index * sizeof(std::uint16_t)] = kVertexCount;
+    EXPECT_FALSE(moho::scm_file::FileHoldsAll(triangle.data(), triangle.size())) << index;
+  }
+
+  // A model without geometry, as the simulation keeps it, may have any offset for what it does not have.
+  std::vector<char> bones = With(whole, offsetof(moho::SScmFile, mVertexCount), 0u);
+  bones = With(bones, offsetof(moho::SScmFile, mIndexCount), 0u);
+  bones.resize(kVerticesAt);
+  EXPECT_TRUE(moho::scm_file::FileHoldsAll(bones.data(), bones.size()));
+
+  moho::CScmResourceFactory factory;
+  const auto load = [&factory](const char* const path) {
+    return factory.LoadImpl(path);
+  };
+  const std::shared_ptr<moho::RScmResource> loaded = LoadedFrom(whole, ".scm", load);
+  ASSERT_NE(loaded, nullptr);
+  EXPECT_EQ(loaded->GetSkeleton()->mBones.size(), std::size_t{kBoneCount});
+  EXPECT_EQ(LoadedFrom(std::vector<char>(whole.begin(), whole.begin() + 64), ".scm", load), nullptr);
+}
+
+TEST(
+  ScmSkeleton,
+  AnAnimationThatIsCutOffIsNotLoaded
+)
+{
+  const std::vector<char> whole = MakeAnimation();
+  for (std::size_t length = 0u; length <= whole.size(); ++length) {
+    const std::vector<char> cut(whole.begin(), whole.begin() + static_cast<std::ptrdiff_t>(length));
+    EXPECT_EQ(moho::ScaFileHoldsAll(cut.data(), cut.size()), length == whole.size()) << length;
+  }
+
+  const std::size_t offsets[] = {
+    offsetof(moho::SScaHeader, boneCount),
+    offsetof(moho::SScaHeader, keysPerBone),
+    offsetof(moho::SScaHeader, field_14),
+    offsetof(moho::SScaHeader, animDataOffset)
+  };
+  for (const std::size_t at : offsets) {
+    for (const std::uint32_t word : {static_cast<std::uint32_t>(whole.size()), 0x7FFFFFFFu, 0x80000000u, 0xFFFFFFFFu}) {
+      const std::vector<char> wrong = With(whole, at, word);
+      EXPECT_FALSE(moho::ScaFileHoldsAll(wrong.data(), wrong.size())) << at << " " << word;
+    }
+  }
+  // Durations that would name a frame before the first: infinite, no number, below zero.
+  for (const std::uint32_t word : {0x7F800000u, 0x7FC00000u, 0xBF800000u, 0xFFC00000u}) {
+    const std::vector<char> wrong = With(whole, offsetof(moho::SScaHeader, field_0C), word);
+    EXPECT_FALSE(moho::ScaFileHoldsAll(wrong.data(), wrong.size())) << word;
+  }
+
+  const auto load = [](const char* const path) {
+    moho::RScaResource resource;
+    return resource.LoadScaFile(path);
+  };
+  EXPECT_TRUE(LoadedFrom(whole, ".sca", load));
+  EXPECT_FALSE(LoadedFrom(
+    With(whole, offsetof(moho::SScaHeader, animDataOffset), static_cast<std::uint32_t>(whole.size())), ".sca", load
+  ));
+  EXPECT_FALSE(LoadedFrom(std::vector<char>(whole.begin(), whole.begin() + 8), ".sca", load));
+}
 
 TEST(
   ScmSkeleton,
@@ -348,7 +515,9 @@ TEST(
   EXPECT_FLOAT_EQ(model->mBounds.Max.z, 6.0f);
 }
 
-// Models and animations hold floats as a PC does (src/platform/NanSign.h).
+/**
+ * Models and animations hold floats as a PC does (src/platform/NanSign.h).
+ */
 TEST(
   ScmSkeleton,
   TheFloatsOfAModelAndAnAnimationComeAsAPcHoldsThem

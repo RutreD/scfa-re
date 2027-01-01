@@ -1,7 +1,10 @@
 package dev.draiget.scfare;
 
 import android.content.Context;
+import android.util.Log;
 import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
 import android.view.View;
 
 import org.libsdl.app.SDLSurface;
@@ -12,8 +15,42 @@ import org.libsdl.app.SDLSurface;
  * palm the system took back, which SDL gives as a plain lift.
  */
 final class GameSurface extends SDLSurface {
+    private static final String TAG = "scfa";
+    // On the UI thread alone.
+    private static boolean frameRateErrorTold;
+
     GameSurface(Context context) {
         super(context);
+    }
+
+    /**
+     * Tells Android the frame rate the game keeps to, 0 for none. On the UI thread, as all of the surface's changes.
+     */
+    void wantFrameRate(float framesPerSecond) {
+        tellFrameRate(getHolder(), framesPerSecond);
+    }
+
+    @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        super.surfaceCreated(holder);
+        // A new surface knows of no rate: tell it the wanted one, 0 once the match is over.
+        float framesPerSecond = getContext() instanceof GameActivity activity ? activity.wantedFrameRate() : 0.0f;
+        tellFrameRate(holder, framesPerSecond);
+    }
+
+    private void tellFrameRate(SurfaceHolder holder, float framesPerSecond) {
+        Surface surface = holder.getSurface();
+        if (surface == null || !surface.isValid()) {
+            return;
+        }
+        try {
+            surface.setFrameRate(framesPerSecond, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
+        } catch (RuntimeException e) { // the rate is only a wish: no answer of Android to it ends the game
+            if (!frameRateErrorTold) {
+                frameRateErrorTold = true;
+                Log.w(TAG, "couldn't tell Android a frame rate of " + framesPerSecond + " a second", e);
+            }
+        }
     }
 
     @Override
@@ -30,9 +67,13 @@ final class GameSurface extends SDLSurface {
         return taken;
     }
 
-    /** The move's fingers are all in SDL's queue (WindowSdlPosix.cpp). */
+    /**
+     * The move's fingers are all in SDL's queue (WindowSdlPosix.cpp).
+     */
     private static native void moveDone();
 
-    /** Android's pointer `pointerId` was a palm (WindowSdlPosix.cpp). */
+    /**
+     * Android's pointer `pointerId` was a palm (WindowSdlPosix.cpp).
+     */
     private static native void palm(int pointerId);
 }

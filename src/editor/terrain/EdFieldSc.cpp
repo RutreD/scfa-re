@@ -330,7 +330,9 @@ namespace scfa::editor::field
       return {Snap(std::cos(ang)), Snap(-std::sin(ang)), Snap(std::sin(ang)), Snap(std::cos(ang))};
     }
 
-    /** Reflection across the line through the origin at angle `ang`. */
+    /**
+     * Reflection across the line through the origin at angle `ang`.
+     */
     Mat Refl(
       const double ang
     )
@@ -446,10 +448,12 @@ namespace scfa::editor::field
       return static_cast<float>(top * (1.0 - fz) + bot * fz);
     }
 
-    /** Reads the source at a world position. False when the position lies outside the field (nothing is read: a turn of
+    /**
+     * Reads the source at a world position. False when the position lies outside the field (nothing is read: a turn of
      * a map that is not square, or a diagonal mirror of one, maps part of the map outside itself, and clamping to the
      * edge would paint a smear of edge values). A position within 1e-7 of a sample snaps onto it (exact copies for 90
-     * degree turns / mirrors). */
+     * degree turns / mirrors).
+     */
     struct Reader
     {
       const Grid& g;
@@ -488,7 +492,9 @@ namespace scfa::editor::field
         std::fabs(p.d - q.d) < 1e-9;
     }
 
-    /** Distance from a point at radius r and angle `ang` from a border ray (which starts at the centre) to that ray. */
+    /**
+     * Distance from a point at radius r and angle `ang` from a border ray (which starts at the centre) to that ray.
+     */
     inline double RayDistance(
       const double r,
       const double ang
@@ -497,8 +503,10 @@ namespace scfa::editor::field
       return ang >= kPi / 2.0 ? r : r * std::sin(ang);
     }
 
-    // The result at every sample is a function of the source and the group alone: copy      the value of the point's
-    // image inside the master wedge.
+    /**
+     * The result at every sample is a function of the source and the group alone: copy      the value of the point's
+     * image inside the master wedge.
+     */
     std::expected<void, std::string> OpSymmetrize(
       const OpArgs& a,
       Grid& out
@@ -866,7 +874,9 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Registers the ops with the field engine at start-up (EdFieldCore.cpp: RegisterOp). */
+    /**
+     * Registers the ops with the field engine at start-up (EdFieldCore.cpp: RegisterOp).
+     */
     struct ScOpRegistrar
     {
       ScOpRegistrar()

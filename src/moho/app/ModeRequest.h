@@ -10,7 +10,9 @@
 
 namespace moho
 {
-  /** @brief A display mode the game was asked for, as SC_PrimaryAdapter gets it. */
+  /**
+   * @brief A display mode the game was asked for, as SC_PrimaryAdapter gets it.
+   */
   struct ModeRequest
   {
     std::string mode;               ///< "windowed", "borderless" or "width,height,rate"
@@ -29,7 +31,9 @@ namespace moho
   class WaitingMode
   {
   public:
-    /** @brief Puts `request` off. It replaces the one that waits. */
+    /**
+     * @brief Puts `request` off. It replaces the one that waits.
+     */
     void Put(
       ModeRequest request
     )
@@ -37,19 +41,25 @@ namespace moho
       mRequest = std::move(request);
     }
 
-    /** @brief The request that waits, which then waits no more; empty when none did. */
+    /**
+     * @brief The request that waits, which then waits no more; empty when none did.
+     */
     [[nodiscard]] std::optional<ModeRequest> Take()
     {
       return std::exchange(mRequest, std::nullopt);
     }
 
-    /** @brief A display is chosen while a mode waits. It outlasts the request, which another one may replace. */
+    /**
+     * @brief A display is chosen while a mode waits. It outlasts the request, which another one may replace.
+     */
     void MoveDisplayLater() noexcept
     {
       mMovesDisplay = true;
     }
 
-    /** @brief Whether the game is to move to the chosen display now, which it says once: not while a mode waits. */
+    /**
+     * @brief Whether the game is to move to the chosen display now, which it says once: not while a mode waits.
+     */
     [[nodiscard]] bool TakeDisplayMove() noexcept
     {
       return !mRequest.has_value() && std::exchange(mMovesDisplay, false);
@@ -88,7 +98,9 @@ namespace moho
     bool mMovesDisplay = false;
   };
 
-  /** @brief What follows the system's answer to a mode. */
+  /**
+   * @brief What follows the system's answer to a mode.
+   */
   enum class AfterAnswer
   {
     TakeMode,   ///< the window is as asked: the game takes the mode

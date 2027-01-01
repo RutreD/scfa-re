@@ -24,10 +24,14 @@ namespace scfa::setup
   {
     using scfa::online::JsonNode;
 
-    /** The release's own release.json, kept with its signature next to the exe (tools/release/release_manifest.py). */
+    /**
+     * The release's own release.json, kept with its signature next to the exe (tools/release/check/Manifest.h).
+     */
     constexpr char kReleaseManifestName[] = "release.json";
 
-    /** The names of FAF's faf-uid program an older setup put next to the engine and recorded in extras. */
+    /**
+     * The names of FAF's faf-uid program an older setup put next to the engine and recorded in extras.
+     */
     constexpr const char* kRetiredUid[] = {"faf-uid.exe", "faf-uid"};
 
     bool Contains(
@@ -45,7 +49,9 @@ namespace scfa::setup
       return moho::PathFromUtf8(relative);
     }
 
-    /** Renames an install's state from the installer's old name to the current one. */
+    /**
+     * Renames an install's state from the installer's old name to the current one.
+     */
     void AdoptLegacyState(
       const std::filesystem::path& dir
     )
@@ -99,6 +105,7 @@ namespace scfa::setup
       {
         std::ofstream out(target, std::ios::binary | std::ios::trunc);
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
         if (!out) {
           return std::unexpected("unwritable: " + moho::PathToUtf8(target));
         }
@@ -112,7 +119,9 @@ namespace scfa::setup
       return {};
     }
 
-    /** The folders the files lived in go, deepest first, while they are empty. */
+    /**
+     * The folders the files lived in go, deepest first, while they are empty.
+     */
     void RemoveEmptyDirs(
       const std::filesystem::path& root,
       const std::vector<std::string>& files
@@ -135,17 +144,27 @@ namespace scfa::setup
       }
     }
 
-    bool AnyExists(
-      const std::vector<std::string>& paths
+    /**
+     * Whether the player still has one of these shortcuts in `folder`: where setup put it, moved there with the folder
+     * (a desktop that OneDrive took over), or as a link of the player's own to another one.
+     */
+    bool KeptIn(
+      const std::vector<std::string>& shortcuts,
+      const std::filesystem::path& folder
     )
     {
-      std::error_code error;
-      return std::ranges::any_of(paths, [&](const std::string& path) {
-        return std::filesystem::exists(moho::PathFromUtf8(path), error);
+      return std::ranges::any_of(shortcuts, [&](const std::string& shortcut) {
+        const std::filesystem::path made = moho::PathFromUtf8(shortcut);
+        const std::filesystem::path here = folder / made.filename();
+        std::error_code error;
+        return std::filesystem::exists(here, error) &&
+          (!std::filesystem::exists(made, error) || std::filesystem::equivalent(here, made, error));
       });
     }
 
-    /** A .tar.gz read as it is inflated: exactly `size` bytes at a time. */
+    /**
+     * A .tar.gz read as it is inflated: exactly `size` bytes at a time.
+     */
     class GzipReader
     {
     public:
@@ -168,7 +187,9 @@ namespace scfa::setup
         return mOk;
       }
 
-      /** `size` bytes into `out`; false when the stream ends or is damaged first. */
+      /**
+       * `size` bytes into `out`; false when the stream ends or is damaged first.
+       */
       bool Read(
         char* out,
         std::size_t size
@@ -564,8 +585,8 @@ namespace scfa::setup
     }
 
     // The game could have been started since the checks ran.
-    if (const auto running = EngineRunning(s.installDir / s.exeName); running && *running) {
-      return std::unexpected(std::string("the engine is running; close the game and run setup again"));
+    if (const auto running = InstallRunning(s); running && *running) {
+      return std::unexpected(std::string("a game is running; close it and run setup again"));
     }
     InstallRecord old = ReadRecord(s.installDir).value_or(InstallRecord{});
     const auto replaced = SwapIn(s.installDir, stage, backup, *files);
@@ -614,32 +635,43 @@ namespace scfa::setup
       }
     }
     std::ranges::sort(record.originals);
-    // Files an earlier install put here that this package no longer has.
+    // Files an earlier install put here that this package no longer has. The program FAF's client starts stays while
+    // the client does: it starts FAF's game when the engine beside it is too old.
     for (const std::string& f : old.files) {
       if (!Contains(*files, f)) {
+        if (f == kWrapName && ClientStartsEngine(s)) {
+          record.files.push_back(f);
+          continue;
+        }
         std::filesystem::remove(s.installDir / Native(f), error);
       }
     }
     RemoveEmptyDirs(s.installDir, old.files);
-    // An update (the game's updater passes --no-shortcut) still remakes the shortcuts an earlier install made, as
-    // long as the player kept one: what they start, or their name, may have changed (faf-launch became scfa-launch
-    // on 2026-12-08). The ones the new set doesn't hold are removed.
-    const bool refresh = o.noShortcut && AnyExists(old.shortcuts);
-    if (!o.noShortcut || refresh) {
-      const Hooks& hooks = CurrentHooks();
-      const auto links = hooks.makeShortcuts ? hooks.makeShortcuts(s) : CreateShortcuts(s);
-      if (!links) {
-        std::printf("  The shortcut could not be made: %s\n", links.error().c_str());
-      } else {
-        for (const std::string& l : old.shortcuts) {
-          if (!Contains(*links, l)) {
-            std::filesystem::remove(moho::PathFromUtf8(l), error);
-          }
+    // An update (the game's updater passes --no-shortcut) still remakes the shortcuts an earlier install made, each
+    // where the player kept it: what they start, or their name, may have changed (faf-launch became scfa-launch on
+    // 2026-12-08). It adds none where there is none, whether the player removed it or no install made one there yet:
+    // only a player who runs setup gets something new on the desktop. The ones the new set doesn't hold are removed.
+    const ShortcutWanted wanted = [&](const std::filesystem::path& folder) {
+      return !o.noShortcut || KeptIn(old.shortcuts, folder);
+    };
+    const Hooks& hooks = CurrentHooks();
+    const auto links = hooks.makeShortcuts ? hooks.makeShortcuts(s, wanted) : CreateShortcuts(s, wanted);
+    if (!links) {
+      std::printf("  The shortcut could not be made: %s\n", links.error().c_str());
+    } else {
+      for (const std::string& l : old.shortcuts) {
+        const std::filesystem::path before = moho::PathFromUtf8(l);
+        // The same file under another name too: ~/Desktop may be a link to the desktop's folder.
+        const bool remade = std::ranges::any_of(*links, [&](const std::string& link) {
+          return std::filesystem::equivalent(moho::PathFromUtf8(link), before, error);
+        });
+        if (!remade) {
+          std::filesystem::remove(before, error);
         }
-        record.shortcuts = *links;
-        for (const std::string& l : *links) {
-          std::printf("  Shortcut: %s\n", l.c_str());
-        }
+      }
+      record.shortcuts = *links;
+      for (const std::string& l : *links) {
+        std::printf("  Shortcut: %s\n", l.c_str());
       }
     }
     record.extras = DropRetiredUid(s.installDir, record.extras);
@@ -670,8 +702,8 @@ namespace scfa::setup
       }
       return std::unexpected(record.error());
     }
-    if (const auto running = EngineRunning(s.installDir / s.exeName); running && *running) {
-      return std::unexpected(std::string("the engine is running; close the game first"));
+    if (const auto running = InstallRunning(s); running && *running) {
+      return std::unexpected(std::string("a game is running; close it first"));
     }
     if (
       !o.yes &&
@@ -682,6 +714,10 @@ namespace scfa::setup
       )
     ) {
       return {};
+    }
+    // First, as the client could start no game at all once its program is gone.
+    if (const auto client = UnlinkFafClient(s, !o.yes); !client) {
+      return client;
     }
     std::error_code error;
     for (const std::string& f : record->files) {

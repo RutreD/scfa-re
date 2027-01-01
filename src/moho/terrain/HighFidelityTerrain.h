@@ -87,10 +87,6 @@ namespace moho
     void LoadShaderVars(const std::shared_ptr<ID3DRenderTarget>& terrainNormalTexture);
 
     /**
-     * Dispatches the shared high-fidelity water alpha-mask lane, then draws
-     * shoreline overlays for the active terrain camera.
-     */
-    /**
      * Binds every terrain-lighting shader var for one pass: camera matrices, sun direction/ambience/colour, half-angle,
      * camera direction and position, specular and shadow-fill colour, the optional shadow context.
      */
@@ -164,13 +160,12 @@ namespace moho
      */
     void DrawTerrainNormal(std::int32_t gameTick, float deltaSeconds) override;
 
+    /**
+     * Dispatches the shared high-fidelity water alpha-mask lane, then draws
+     * shoreline overlays for the active terrain camera.
+     */
     void DrawWaterLine(std::int32_t gameTick, float deltaSeconds) override;
 
-    /**
-     * Issues one terrain-skirt indexed draw for the high-fidelity terrain
-     * path when terrain/skirt flags are enabled and skirt index lanes are
-     * valid for triangle-list submission.
-     */
     /**
      * Primary vtable slot 6.
      *
@@ -178,7 +173,17 @@ namespace moho
      */
     void DrawTerrainDepth(const GeomCamera3& camera) override;
 
+    /**
+     * Issues one terrain-skirt indexed draw for the high-fidelity terrain
+     * path when terrain/skirt flags are enabled and skirt index lanes are
+     * valid for triangle-list submission.
+     */
     void DrawTerrainSkirt() override;
+
+    /**
+     * Added in our engine implementation (ren_GroundSunOnce): the ground's triangles with `TScfaGroundSun`.
+     */
+    bool DrawGroundSun(Shadow* shadowContext) override;
 
     /**
      * Draws one triangle-list pass using high-fidelity terrain index/vertex sheets with the index count clamped to
@@ -229,8 +234,10 @@ namespace moho
     Shoreline mShoreline;
     CD3DVertexSheet* mTerrainVertexSheet = nullptr;
     CD3DIndexSheet* mTerrainIndexSheet = nullptr;
-    // Added in our engine implementation in the padding (ren_TerrainGpuBuffers): 1 while the two
-    // sheets above live in GPU memory, 2 added until their first upload.
+    /**
+     * Added in our engine implementation in the padding (ren_TerrainGpuBuffers): 1 while the two
+     * sheets above live in GPU memory, 2 added until their first upload.
+     */
     std::uint32_t mTerrainSheetState = 0u;
 
     scfa::core::FastVectorN<CWldSplat::SplatVertex, 10000> mSplatVertices;

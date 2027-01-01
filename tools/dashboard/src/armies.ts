@@ -120,7 +120,9 @@ function card(army: Army): HTMLElement {
   );
 }
 
-/** The armies grouped by team, teams in order; armies without a team last. */
+/**
+ * The armies grouped by team, teams in order; armies without a team last.
+ */
 export function renderArmies(target: HTMLElement, armies: Army[]): void {
   const teams = new Map<number | null, Army[]>();
   for (const army of armies) {

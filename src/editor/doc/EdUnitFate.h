@@ -19,43 +19,67 @@ namespace scfa::editor
   {
     enum class Kind
     {
-      /** In INITIAL: a unit from the start. */
+      /**
+       * In INITIAL: a unit from the start.
+       */
       Unit,
-      /** In WRECKAGE: a wreck from the start. */
+      /**
+       * In WRECKAGE: a wreck from the start.
+       */
       Wreck,
-      /** In a group the map's script creates as units. */
+      /**
+       * In a group the map's script creates as units.
+       */
       ScriptUnit,
-      /** In a group the map's script creates as wrecks (`CreateArmyGroup(..., true)`). */
+      /**
+       * In a group the map's script creates as wrecks (`CreateArmyGroup(..., true)`).
+       */
       ScriptWreck,
-      /** In a group the script creates as wrecks or as units, as a lobby option picks (DualGap's civilian base). */
+      /**
+       * In a group the script creates as wrecks or as units, as a lobby option picks (DualGap's civilian base).
+       */
       ScriptEither,
-      /** In a group nothing creates (the script doesn't name it): never in a game. */
+      /**
+       * In a group nothing creates (the script doesn't name it): never in a game.
+       */
       Never,
     };
     Kind kind = Kind::Never;
-    /** The group that decides it (`INITIAL`, `Optional_Wreckage_2`). */
+    /**
+     * The group that decides it (`INITIAL`, `Optional_Wreckage_2`).
+     */
     std::string group;
-    /** One sentence for the Properties panel. */
+    /**
+     * One sentence for the Properties panel.
+     */
     std::string text;
   };
 
-  /** One `CreateArmyGroup(army, group, wreckage)` (or a kin) in a map's script: names as written, `..` a name's start.
+  /**
+   * One `CreateArmyGroup(army, group, wreckage)` (or a kin) in a map's script: names as written, `..` a name's start.
    */
   struct ScriptGroupCreation
   {
-    /** The army, when written as a string ('ARMY_17'); empty when made at run time. */
+    /**
+     * The army, when written as a string ('ARMY_17'); empty when made at run time.
+     */
     std::string army;
     std::string name;
-    /** `'Optional_Wreckage_' .. w`: the name is the start of the groups' names. */
+    /**
+     * `'Optional_Wreckage_' .. w`: the name is the start of the groups' names.
+     */
     bool prefix = false;
     bool wreck = false;
   };
   std::vector<ScriptGroupCreation> ScriptGroupCreations(const std::string& script);
 
-  /** The names of the groups from under the army's root down to the unit's (empty when the unit isn't there). */
+  /**
+   * The names of the groups from under the army's root down to the unit's (empty when the unit isn't there).
+   */
   std::vector<std::string> UnitGroupPath(const UnitGroup& root, const std::string& unit);
 
-  /** The fate of a unit in the groups `path` of an army (`civilian`: not a player slot), given the map's script text.
+  /**
+   * The fate of a unit in the groups `path` of an army (`civilian`: not a player slot), given the map's script text.
    */
   UnitFate FateOfUnit(const std::vector<std::string>& path, bool civilian, const std::string& script);
 

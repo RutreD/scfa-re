@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "scfa/core/utils/Global.h"
+#include "scfa/core/profiling/Profiler.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/animation/CAniPose.h"
 #include "moho/audio/CSndParams.h"
@@ -32,6 +33,7 @@
 #include "moho/unit/core/Unit.h"
 #include "remote/AnimationTracks.h"
 #include "remote/FrameBuilder.h"
+#include "remote/client/PredictMotion.h"
 #include "moho/animation/CAniSkel.h"
 #include "moho/resource/RScaResource.h"
 #include "legacy/thread/Mutex.h"
@@ -98,6 +100,54 @@ namespace scfa::remote::client
     ) noexcept
     {
       return (record.flags & kEntityFlagOrphaned) != 0u;
+    }
+
+    struct SFrameDeltaRefs
+    {
+      std::vector<std::uint32_t> removed;
+      std::vector<const wire::SEntityRecord*> created;
+      struct SChange
+      {
+        std::uint32_t fields = 0;
+        const wire::SEntityRecord* record = nullptr;
+      };
+      std::vector<SChange> changed;
+
+      void Clear() noexcept
+      {
+        removed.clear();
+        created.clear();
+        changed.clear();
+      }
+    };
+
+    void ComputeFrameDeltaRefs(
+      const wire::SViewFrame* const baseline,
+      const wire::SViewFrame& frame,
+      SFrameDeltaRefs& delta
+    )
+    {
+      delta.Clear();
+      static const std::vector<wire::SEntityRecord> kEmpty;
+      const std::vector<wire::SEntityRecord>& before = baseline != nullptr ? baseline->entities : kEmpty;
+      const std::vector<wire::SEntityRecord>& after = frame.entities;
+      std::size_t b = 0;
+      std::size_t a = 0;
+      while (b < before.size() || a < after.size()) {
+        if (a == after.size() || (b < before.size() && before[b].id < after[a].id)) {
+          delta.removed.push_back(before[b].id);
+          ++b;
+        } else if (b == before.size() || after[a].id < before[b].id) {
+          delta.created.push_back(&after[a]);
+          ++a;
+        } else {
+          if (const std::uint32_t fields = wire::ChangedFields(before[b], after[a]); fields != 0u) {
+            delta.changed.push_back({fields, &after[a]});
+          }
+          ++a;
+          ++b;
+        }
+      }
     }
   } // namespace
 
@@ -253,7 +303,8 @@ namespace scfa::remote::client
 
   void CSyncRebuilder::UnpackUnitDetail(
     const wire::SUnitDetail& detail,
-    moho::SSTIUnitVariableData& data
+    moho::SSTIUnitVariableData& data,
+    const std::uint32_t fields
   )
   {
     const auto name = [&](const std::uint32_t id) -> fa::string {
@@ -267,63 +318,73 @@ namespace scfa::remote::client
       }
       return fa::string(text->c_str());
     };
-    data.mCreator = static_cast<moho::EntId>(detail.creator);
-    data.mCreationTick = detail.creationTick;
-    data.mStunTicks = detail.stunTicks;
-    data.mJobType = detail.jobType;
-    data.mFireState = detail.fireState;
-    data.mTacticalSiloMaxStorageCount = detail.siloMaxStorage[0];
-    data.mNukeSiloMaxStorageCount = detail.siloMaxStorage[1];
-    data.mSelectionInheritorId = static_cast<moho::EntId>(detail.selectionInheritor);
-    data.mCustomName = name(detail.customName);
-    data.mFocusUnit = static_cast<moho::EntId>(detail.focusUnit);
-    data.mGuardedUnit = static_cast<moho::EntId>(detail.guardedUnit);
-    data.mTargetBlip = static_cast<moho::EntId>(detail.targetBlip);
-    data.mDidRefresh = detail.didRefresh != 0u;
-    data.mProduced = {detail.economy[0], detail.economy[1]};
-    data.mResourcesSpent = {detail.economy[2], detail.economy[3]};
-    data.mMaintainenceCost = {detail.economy[4], detail.economy[5]};
-    AssignAll(data.mCommands, detail.commands);
-    AssignAll(data.mBuildQueue, detail.buildQueue);
-    data.mWeaponInfo.clear();
-    for (const wire::SUnitWeapon& weapon : detail.weapons) {
-      moho::UnitWeaponInfo info;
-      AssignCategories(info.mCat1, weapon.targets, mRules);
-      AssignCategories(info.mCat2, weapon.secondary, mRules);
-      info.mLayer = static_cast<moho::ELayer>(weapon.layer);
-      info.mMinRadius = weapon.minRadius;
-      info.mMaxRadius = weapon.maxRadius;
-      info.mEffectiveRadius = weapon.effectiveRadius;
-      info.mUIMinRangeVisualId = name(weapon.minRangeVisual);
-      info.mUIMaxRangeVisualId = name(weapon.maxRangeVisual);
-      data.mWeaponInfo.push_back(info);
+    if ((fields & wire::kFieldUnitDetail) != 0u) {
+      data.mCreator = static_cast<moho::EntId>(detail.creator);
+      data.mCreationTick = detail.creationTick;
+      data.mStunTicks = detail.stunTicks;
+      data.mJobType = detail.jobType;
+      data.mFireState = detail.fireState;
+      data.mTacticalSiloMaxStorageCount = detail.siloMaxStorage[0];
+      data.mNukeSiloMaxStorageCount = detail.siloMaxStorage[1];
+      data.mSelectionInheritorId = static_cast<moho::EntId>(detail.selectionInheritor);
+      data.mCustomName = name(detail.customName);
+      data.mFocusUnit = static_cast<moho::EntId>(detail.focusUnit);
+      data.mGuardedUnit = static_cast<moho::EntId>(detail.guardedUnit);
+      data.mTargetBlip = static_cast<moho::EntId>(detail.targetBlip);
+      data.mDidRefresh = detail.didRefresh != 0u;
     }
-    const wire::SUnitAttributes& source = detail.attributes;
-    moho::UnitAttributes& attributes = data.mAttributes;
-    attributes.blueprint = source.blueprint < mBlueprints.size()
-      ? static_cast<const moho::RUnitBlueprint*>(mBlueprints[source.blueprint])
-      : nullptr;
-    attributes.unknown_0004 = source.reserved04;
-    AssignCategories(attributes.restrictionCategory, source.restriction, mRules);
-    attributes.spawnElevationOffset = source.scalars[0];
-    attributes.moveSpeedMult = source.scalars[1];
-    attributes.accelerationMult = source.scalars[2];
-    attributes.turnMult = source.scalars[3];
-    attributes.breakOffTriggerMult = source.scalars[4];
-    attributes.breakOffDistanceMult = source.scalars[5];
-    attributes.consumptionPerSecondEnergy = source.scalars[6];
-    attributes.consumptionPerSecondMass = source.scalars[7];
-    attributes.productionPerSecondEnergy = source.scalars[8];
-    attributes.productionPerSecondMass = source.scalars[9];
-    attributes.buildRate = source.scalars[10];
-    attributes.regenRate = source.scalars[11];
-    attributes.commandCapsMask = source.commandCaps;
-    attributes.toggleCapsMask = source.toggleCaps;
-    attributes.mReclaimable = source.flags[0] != 0u;
-    attributes.mCapturable = source.flags[1] != 0u;
-    attributes.unknown_006A = source.flags[2];
-    attributes.unknown_006B = source.flags[3];
-    attributes.unknown_006C = source.reserved6C;
+    if ((fields & wire::kFieldUnitEconomy) != 0u) {
+      data.mProduced = {detail.economy[0], detail.economy[1]};
+      data.mResourcesSpent = {detail.economy[2], detail.economy[3]};
+      data.mMaintainenceCost = {detail.economy[4], detail.economy[5]};
+    }
+    if ((fields & wire::kFieldUnitQueues) != 0u) {
+      AssignAll(data.mCommands, detail.commands);
+      AssignAll(data.mBuildQueue, detail.buildQueue);
+    }
+    if ((fields & wire::kFieldUnitWeapons) != 0u) {
+      data.mWeaponInfo.clear();
+      for (const wire::SUnitWeapon& weapon : detail.weapons) {
+        moho::UnitWeaponInfo info;
+        AssignCategories(info.mCat1, weapon.targets, mRules);
+        AssignCategories(info.mCat2, weapon.secondary, mRules);
+        info.mLayer = static_cast<moho::ELayer>(weapon.layer);
+        info.mMinRadius = weapon.minRadius;
+        info.mMaxRadius = weapon.maxRadius;
+        info.mEffectiveRadius = weapon.effectiveRadius;
+        info.mUIMinRangeVisualId = name(weapon.minRangeVisual);
+        info.mUIMaxRangeVisualId = name(weapon.maxRangeVisual);
+        data.mWeaponInfo.push_back(info);
+      }
+    }
+    if ((fields & wire::kFieldUnitAttributes) != 0u) {
+      const wire::SUnitAttributes& source = detail.attributes;
+      moho::UnitAttributes& attributes = data.mAttributes;
+      attributes.blueprint = source.blueprint < mBlueprints.size()
+        ? static_cast<const moho::RUnitBlueprint*>(mBlueprints[source.blueprint])
+        : nullptr;
+      attributes.unknown_0004 = source.reserved04;
+      AssignCategories(attributes.restrictionCategory, source.restriction, mRules);
+      attributes.spawnElevationOffset = source.scalars[0];
+      attributes.moveSpeedMult = source.scalars[1];
+      attributes.accelerationMult = source.scalars[2];
+      attributes.turnMult = source.scalars[3];
+      attributes.breakOffTriggerMult = source.scalars[4];
+      attributes.breakOffDistanceMult = source.scalars[5];
+      attributes.consumptionPerSecondEnergy = source.scalars[6];
+      attributes.consumptionPerSecondMass = source.scalars[7];
+      attributes.productionPerSecondEnergy = source.scalars[8];
+      attributes.productionPerSecondMass = source.scalars[9];
+      attributes.buildRate = source.scalars[10];
+      attributes.regenRate = source.scalars[11];
+      attributes.commandCapsMask = source.commandCaps;
+      attributes.toggleCapsMask = source.toggleCaps;
+      attributes.mReclaimable = source.flags[0] != 0u;
+      attributes.mCapturable = source.flags[1] != 0u;
+      attributes.unknown_006A = source.flags[2];
+      attributes.unknown_006B = source.flags[3];
+      attributes.unknown_006C = source.reserved6C;
+    }
   }
 
   void CSyncRebuilder::ApplyUnitStats(
@@ -945,7 +1006,7 @@ namespace scfa::remote::client
       ++mStats.decodeFailures;
       return false;
     }
-    return ApplyFrame(std::move(frame), frameBytes.size(), packet, start);
+    return SwapInFrame(frame, frameBytes.size(), packet, start);
   }
 
   bool CSyncRebuilder::ApplyFrame(
@@ -954,11 +1015,20 @@ namespace scfa::remote::client
     moho::SSyncData& packet
   )
   {
-    return ApplyFrame(std::move(frame), wireBytes, packet, std::chrono::steady_clock::now());
+    return SwapInFrame(frame, wireBytes, packet);
   }
 
-  bool CSyncRebuilder::ApplyFrame(
-    wire::SViewFrame frame,
+  bool CSyncRebuilder::SwapInFrame(
+    wire::SViewFrame& frame,
+    const std::size_t wireBytes,
+    moho::SSyncData& packet
+  )
+  {
+    return SwapInFrame(frame, wireBytes, packet, std::chrono::steady_clock::now());
+  }
+
+  bool CSyncRebuilder::SwapInFrame(
+    wire::SViewFrame& frame,
     const std::size_t wireBytes,
     moho::SSyncData& packet,
     const std::chrono::steady_clock::time_point start
@@ -970,7 +1040,11 @@ namespace scfa::remote::client
 
     const Clock::time_point decoded = Clock::now();
     ApplyTerrain(packet);
-    const wire::SFrameDelta delta = wire::ComputeFrameDelta(mHasShown ? &mShown : nullptr, frame);
+    thread_local SFrameDeltaRefs delta;
+    {
+      SCFA_PROFILE_ZONE_NAMED("SwapInFrame::ComputeFrameDelta");
+      ComputeFrameDeltaRefs(mHasShown ? &mShown : nullptr, frame, delta);
+    }
     const Clock::time_point compared = Clock::now();
     const std::uint32_t beat = frame.beat;
 
@@ -985,8 +1059,9 @@ namespace scfa::remote::client
     fa::vector<moho::SCreateUnitParams> newUnits;
     fa::vector<moho::EntId> eraseIds;
     fa::vector<moho::EntId> deleteIds;
-    std::unordered_set<std::uint32_t> createdNow;
-    std::unordered_set<std::uint32_t> erasedNow; // still updated this beat: `DoBeat` erases after updates
+    std::vector<std::uint32_t> createdIds;
+    std::vector<std::uint32_t> erasedIds; // still updated this beat: `DoBeat` erases after updates
+    createdIds.reserve(delta.created.size());
 
     const auto create = [&](const wire::SEntityRecord& record) {
       const moho::REntityBlueprint* const blueprint =
@@ -1044,7 +1119,7 @@ namespace scfa::remote::client
         newEntities.push_back(params);
       }
       ++mStats.created;
-      createdNow.insert(record.id);
+      createdIds.push_back(record.id);
     };
 
     // Removals: a live entity goes (delete); an orphaned record leaving the frame has no
@@ -1068,30 +1143,33 @@ namespace scfa::remote::client
       }
       mHeld.erase(id);
     }
-    for (const wire::SEntityRecord& record : delta.created) {
-      if (IsOrphaned(record)) {
-        mHeld[record.id] = SHeldEntity{}; // erased before this client saw it
+    for (const wire::SEntityRecord* const record : delta.created) {
+      if (IsOrphaned(*record)) {
+        mHeld[record->id] = SHeldEntity{}; // erased before this client saw it
       } else {
-        create(record);
+        create(*record);
       }
     }
-    for (const wire::SFrameDelta::SChange& change : delta.changed) {
-      const auto it = mHeld.find(change.record.id);
+    for (const SFrameDeltaRefs::SChange& change : delta.changed) {
+      const auto it = mHeld.find(change.record->id);
       const bool live = it != mHeld.end() && it->second.live;
-      if (IsOrphaned(change.record)) {
+      if (IsOrphaned(*change.record)) {
         if (it != mHeld.end() && it->second.unmade) {
           it->second = SHeldEntity{}; // its id may come back as another entity
         }
         if (live) {
-          eraseIds.push_back(static_cast<moho::EntId>(change.record.id));
+          eraseIds.push_back(static_cast<moho::EntId>(change.record->id));
           it->second.live = false;
-          erasedNow.insert(change.record.id);
+          erasedIds.push_back(change.record->id);
           ++mStats.erased;
-          mStats.eraseMismatches += !packetErased.contains(change.record.id) ? 1u : 0u;
+          mStats.eraseMismatches += !packetErased.contains(change.record->id) ? 1u : 0u;
         }
       } else if (!live && (it == mHeld.end() || !it->second.unmade)) {
-        create(change.record); // an id reused after an erase
+        create(*change.record); // an id reused after an erase
       }
+    }
+    if (createdIds.size() > 1u) {
+      std::sort(createdIds.begin(), createdIds.end());
     }
     for (const std::uint32_t id : packetErased) {
       mStats.eraseMismatches +=
@@ -1106,10 +1184,10 @@ namespace scfa::remote::client
       }
     }
     for (const auto& [id, params] : packetEntities) {
-      mStats.packetCreatedNotRebuilt += !createdNow.contains(id) ? 1u : 0u;
+      mStats.packetCreatedNotRebuilt += !std::binary_search(createdIds.begin(), createdIds.end(), id) ? 1u : 0u;
     }
     for (const auto& [id, params] : packetUnits) {
-      mStats.packetCreatedNotRebuilt += !createdNow.contains(id) ? 1u : 0u;
+      mStats.packetCreatedNotRebuilt += !std::binary_search(createdIds.begin(), createdIds.end(), id) ? 1u : 0u;
     }
 
     // Entity updates: every live entity whose frame record changed, that the packet updates
@@ -1117,197 +1195,233 @@ namespace scfa::remote::client
     // current one (the UI interpolates between them).
     const auto updatable = [&](const std::uint32_t id) {
       const auto it = mHeld.find(id);
-      return it != mHeld.end() && (it->second.live || erasedNow.contains(id));
+      return it != mHeld.end() && (it->second.live || std::binary_search(erasedIds.begin(), erasedIds.end(), id));
     };
     fa::vector<moho::SEntityVariableUpdateEntry> entityUpdates;
     entityUpdates.reserve(packet.mEntityUpdates.size() + delta.changed.size() + delta.created.size());
-    // `frame.entities` and the delta's changes are both in id order: one cursor walks the changes.
+    // `frame.entities`, `delta.changed`, `createdIds`, `erasedIds`, `mUnsettled`, and `mPoseLane` are all in ascending
+    // id order.
     auto changeCursor = delta.changed.begin();
-    for (const wire::SEntityRecord& record : frame.entities) {
-      while (changeCursor != delta.changed.end() && changeCursor->record.id < record.id) {
-        ++changeCursor;
-      }
-      const bool changed = changeCursor != delta.changed.end() && changeCursor->record.id == record.id;
-      const auto heldIt = mHeld.find(record.id);
-      if (heldIt == mHeld.end() || (!heldIt->second.live && !erasedNow.contains(record.id))) {
-        continue;
-      }
-      SHeldEntity& held = heldIt->second;
-      const bool created = createdNow.contains(record.id);
-      const auto packetIt = packetEntityUpdates.find(record.id);
-      const bool fromPacket = packetIt != packetEntityUpdates.end();
-      const bool moving = mCodec.deadReckoning &&
-        (record.velocity != std::array<std::int32_t, 3>{} || record.verticalAcceleration != 0 || record.yawRate != 0);
-      const bool settling = !created && !SameTransform(held.data.mCurTransform, held.data.mLastTransform);
-      // A unit's poses reach its mesh only with an entity update (`UserEntity::ApplyEntityDataUpdate` sets the mesh's
-      // pose pair; the unit update only stores it), and lockstep sends one with every unit update
-      // (`Unit::SyncInterface`). So a unit with bones this beat, or whose pose moved last beat (this beat gives it
-      // the still pair), gets one too: else a unit that stopped kept its last pair, frozen mid-stride or swinging
-      // between two poses every beat.
-      bool posing = false;
-      if (mNoSim && record.isUnit) {
-        posing = held.poseMoving;
-        if (!posing && mPoseLane != nullptr) {
-          const auto bones = std::lower_bound(
-            mPoseLane->begin(), mPoseLane->end(), record.id, [](const wire::SUnitPose& pose, const std::uint32_t id) {
-            return pose.id < id;
-          }
-          );
-          posing = bones != mPoseLane->end() && bones->id == record.id;
+    auto unsettledCursor = mUnsettled.cbegin();
+    auto createdCursor = createdIds.cbegin();
+    auto erasedCursor = erasedIds.cbegin();
+    std::size_t entityPoseAt = 0;
+    std::vector<std::uint32_t> unsettled;
+    const bool hasPacketEntityUpdates = !packetEntityUpdates.empty();
+    {
+      SCFA_PROFILE_ZONE_NAMED("SwapInFrame::EntityUpdates");
+      for (const wire::SEntityRecord& record : frame.entities) {
+        while (changeCursor != delta.changed.end() && changeCursor->record->id < record.id) {
+          ++changeCursor;
         }
-      }
-      if (!created && !fromPacket && !moving && !settling && !changed && !posing) {
-        continue;
-      }
+        const bool changed = changeCursor != delta.changed.end() && changeCursor->record->id == record.id;
+        const bool moving = mCodec.deadReckoning &&
+          (record.velocity != std::array<std::int32_t, 3>{} || record.verticalAcceleration != 0 || record.yawRate != 0);
+        while (unsettledCursor != mUnsettled.cend() && *unsettledCursor < record.id) {
+          ++unsettledCursor;
+        }
+        const bool settling = unsettledCursor != mUnsettled.cend() && *unsettledCursor == record.id;
+        while (createdCursor != createdIds.cend() && *createdCursor < record.id) {
+          ++createdCursor;
+        }
+        const bool created = createdCursor != createdIds.cend() && *createdCursor == record.id;
+        // Nearly every record of a big map is a tree or a wreck standing where it stood: passed by without a look-up.
+        if (!changed && !moving && !settling && !record.isUnit && !hasPacketEntityUpdates && !created) {
+          continue;
+        }
+        const auto heldIt = mHeld.find(record.id);
+        if (heldIt == mHeld.end()) {
+          continue;
+        }
+        while (erasedCursor != erasedIds.cend() && *erasedCursor < record.id) {
+          ++erasedCursor;
+        }
+        const bool erased = erasedCursor != erasedIds.cend() && *erasedCursor == record.id;
+        if (!heldIt->second.live && !erased) {
+          continue;
+        }
+        SHeldEntity& held = heldIt->second;
+        const auto packetIt = hasPacketEntityUpdates ? packetEntityUpdates.find(record.id) : packetEntityUpdates.end();
+        const bool fromPacket = hasPacketEntityUpdates && packetIt != packetEntityUpdates.end();
+        // A unit's poses reach its mesh only with an entity update (`UserEntity::ApplyEntityDataUpdate` sets the mesh's
+        // pose pair; the unit update only stores it), and lockstep sends one with every unit update
+        // (`Unit::SyncInterface`). So a unit with bones this beat, or whose pose moved last beat (this beat gives it
+        // the still pair), gets one too: else a unit that stopped kept its last pair, frozen mid-stride or swinging
+        // between two poses every beat.
+        bool posing = false;
+        if (mNoSim && record.isUnit) {
+          posing = held.poseMoving;
+          if (!posing && mPoseLane != nullptr) {
+            while (entityPoseAt < mPoseLane->size() && (*mPoseLane)[entityPoseAt].id < record.id) {
+              ++entityPoseAt;
+            }
+            posing = entityPoseAt < mPoseLane->size() && (*mPoseLane)[entityPoseAt].id == record.id;
+          }
+        }
+        if (!created && !fromPacket && !moving && !settling && !changed && !posing) {
+          continue;
+        }
 
-      moho::SEntityVariableUpdateEntry entry{};
-      entry.mEntityId = static_cast<moho::EntId>(record.id);
-      // The client's own copy with the frame's fields over it; mesh, sounds and the underlay
-      // texture resolved from the frame's ids.
-      entry.mVariableData = held.data;
-      moho::SSTIEntityVariableData& data = entry.mVariableData;
-      if (fromPacket) {
-        ++mStats.entityDataBorrowed;
-      }
-      UnpackAppearance(record.appearance, data);
-      ResolveMesh(record.appearance.mesh, data);
-      data.mAmbientSound = ResolveSound(record.appearance.ambientSound);
-      data.mRumbleSound = ResolveSound(record.appearance.rumbleSound);
-      data.mUnderlayTexture = ResolveUnderlay(record.appearance.underlay);
-      const moho::VTransform shown = ShownTransform(record, beat);
-      // Issue #529: a jump (a warp in the sim) has no last transform to slide from, as in lockstep, where the sim's
-      // last transform is its current after `Entity::Warp`. It also gives a made-up beat no motion to carry on.
-      const bool jumped = !created && changed && changeCursor->record.jumped;
-      moho::VTransform jumpLast = shown;
-      if (jumped && changeCursor->record.jumpStarts) {
-        const wire::QuantizedPosition& start = changeCursor->record.jumpStart;
-        jumpLast.pos_ = moho::math::Vector3f(
-          mCodec.position.x.Decode(start[0]), mCodec.position.y.Decode(start[1]), mCodec.position.z.Decode(start[2])
-        );
-      }
-      const bool unitJump = jumped && record.isUnit;
-      if (jumped) {
-        ++mStats.jumps;
-      }
-      if (unitJump) {
-        ++mStats.unitJumps;
-      }
-      if (jumped && (mStats.jumps <= 10u || (unitJump && mStats.unitJumps <= 10u))) {
-        const moho::REntityBlueprint* const blueprint =
-          record.blueprint < mBlueprints.size() ? mBlueprints[record.blueprint] : nullptr;
-        const moho::math::Vector3f& from = held.data.mCurTransform.pos_;
-        scfa::Logf(
-          "sync rebuild: beat %u entity 0x%08x (%s) jumped from (%.1f, %.1f, %.1f) to (%.1f, %.1f, %.1f), beat starts "
-          "at (%.1f, %.1f, %.1f)",
-          static_cast<unsigned>(beat),
-          record.id,
-          blueprint != nullptr ? blueprint->mBlueprintId.c_str() : "no blueprint",
-          from.x,
-          from.y,
-          from.z,
-          shown.pos_.x,
-          shown.pos_.y,
-          shown.pos_.z,
-          jumpLast.pos_.x,
-          jumpLast.pos_.y,
-          jumpLast.pos_.z
-        );
-      }
-      data.mLastTransform = created ? shown : (jumped ? jumpLast : held.data.mCurTransform);
-      data.mCurTransform = shown;
-      if (!created) {
-        // Issue #529: a step longer than any unit moves in a beat (aircraft cover about 3 units): the screen draws the
-        // entity sliding across it. The first few are logged with their blueprint, to find what makes them.
-        constexpr double kLargeStep = 8.0;
-        const moho::math::Vector3f& from = data.mLastTransform.pos_;
-        const double step = std::max(
-          {std::fabs(static_cast<double>(shown.pos_.x - from.x)),
-           std::fabs(static_cast<double>(shown.pos_.y - from.y)),
-           std::fabs(static_cast<double>(shown.pos_.z - from.z))}
-        );
-        if (step > kLargeStep) {
-          mStats.largestStep = std::max(mStats.largestStep, step);
-          if (++mStats.largeSteps <= 40u) {
-            const moho::REntityBlueprint* const blueprint =
-              record.blueprint < mBlueprints.size() ? mBlueprints[record.blueprint] : nullptr;
-            scfa::Logf(
-              "sync rebuild: beat %u entity 0x%08x (%s) stepped %.1f in one beat, (%.1f, %.1f, %.1f) to (%.1f, %.1f, "
-              "%.1f)",
-              static_cast<unsigned>(beat),
-              record.id,
-              blueprint != nullptr ? blueprint->mBlueprintId.c_str() : "no blueprint",
-              step,
-              from.x,
-              from.y,
-              from.z,
-              shown.pos_.x,
-              shown.pos_.y,
-              shown.pos_.z
-            );
+        moho::SEntityVariableUpdateEntry entry{};
+        entry.mEntityId = static_cast<moho::EntId>(record.id);
+        // The client's own copy with the frame's fields over it; mesh, sounds and the underlay
+        // texture resolved from the frame's ids.
+        entry.mVariableData = held.data;
+        moho::SSTIEntityVariableData& data = entry.mVariableData;
+        if (fromPacket) {
+          ++mStats.entityDataBorrowed;
+        }
+        UnpackAppearance(record.appearance, data);
+        ResolveMesh(record.appearance.mesh, data);
+        data.mAmbientSound = ResolveSound(record.appearance.ambientSound);
+        data.mRumbleSound = ResolveSound(record.appearance.rumbleSound);
+        data.mUnderlayTexture = ResolveUnderlay(record.appearance.underlay);
+        const moho::VTransform shown = ShownTransform(record, beat);
+        // Issue #529: a jump (a warp in the sim) has no last transform to slide from, as in lockstep, where the sim's
+        // last transform is its current after `Entity::Warp`. It also gives a made-up beat no motion to carry on.
+        const bool jumped = !created && changed && changeCursor->record->jumped;
+        moho::VTransform jumpLast = shown;
+        if (jumped && changeCursor->record->jumpStarts) {
+          const wire::QuantizedPosition& start = changeCursor->record->jumpStart;
+          jumpLast.pos_ = moho::math::Vector3f(
+            mCodec.position.x.Decode(start[0]), mCodec.position.y.Decode(start[1]), mCodec.position.z.Decode(start[2])
+          );
+        }
+        const bool unitJump = jumped && record.isUnit;
+        if (jumped) {
+          ++mStats.jumps;
+        }
+        if (unitJump) {
+          ++mStats.unitJumps;
+        }
+        if (jumped && (mStats.jumps <= 10u || (unitJump && mStats.unitJumps <= 10u))) {
+          const moho::REntityBlueprint* const blueprint =
+            record.blueprint < mBlueprints.size() ? mBlueprints[record.blueprint] : nullptr;
+          const moho::math::Vector3f& from = held.data.mCurTransform.pos_;
+          scfa::Logf(
+            "sync rebuild: beat %u entity 0x%08x (%s) jumped from (%.1f, %.1f, %.1f) to (%.1f, %.1f, %.1f), beat "
+            "starts "
+            "at (%.1f, %.1f, %.1f)",
+            static_cast<unsigned>(beat),
+            record.id,
+            blueprint != nullptr ? blueprint->mBlueprintId.c_str() : "no blueprint",
+            from.x,
+            from.y,
+            from.z,
+            shown.pos_.x,
+            shown.pos_.y,
+            shown.pos_.z,
+            jumpLast.pos_.x,
+            jumpLast.pos_.y,
+            jumpLast.pos_.z
+          );
+        }
+        data.mLastTransform = created ? shown : (jumped ? jumpLast : held.data.mCurTransform);
+        if (created && record.jumped && record.jumpStarts) {
+          const wire::QuantizedPosition& start = record.jumpStart;
+          data.mLastTransform.pos_ = moho::math::Vector3f(
+            mCodec.position.x.Decode(start[0]), mCodec.position.y.Decode(start[1]), mCodec.position.z.Decode(start[2])
+          );
+        }
+        data.mCurTransform = shown;
+        if (!created) {
+          // Issue #529: a step longer than any unit moves in a beat (aircraft cover about 3 units): the screen draws
+          // the entity sliding across it. The first few are logged with their blueprint, to find what makes them.
+          constexpr double kLargeStep = 8.0;
+          const moho::math::Vector3f& from = data.mLastTransform.pos_;
+          const double step = std::max(
+            {std::fabs(static_cast<double>(shown.pos_.x - from.x)),
+             std::fabs(static_cast<double>(shown.pos_.y - from.y)),
+             std::fabs(static_cast<double>(shown.pos_.z - from.z))}
+          );
+          if (step > kLargeStep) {
+            mStats.largestStep = std::max(mStats.largestStep, step);
+            if (++mStats.largeSteps <= 40u) {
+              const moho::REntityBlueprint* const blueprint =
+                record.blueprint < mBlueprints.size() ? mBlueprints[record.blueprint] : nullptr;
+              scfa::Logf(
+                "sync rebuild: beat %u entity 0x%08x (%s) stepped %.1f in one beat, (%.1f, %.1f, %.1f) to (%.1f, %.1f, "
+                "%.1f)",
+                static_cast<unsigned>(beat),
+                record.id,
+                blueprint != nullptr ? blueprint->mBlueprintId.c_str() : "no blueprint",
+                step,
+                from.x,
+                from.y,
+                from.z,
+                shown.pos_.x,
+                shown.pos_.y,
+                shown.pos_.z
+              );
+            }
           }
         }
-      }
-      data.mHealth = record.health;
-      data.mMaxHealth = record.maxHealth;
-      data.mFractionComplete = record.fractionComplete;
-      UnpackEntityFlags(record.flags, data);
-      if (fromPacket) {
-        const moho::SSTIEntityVariableData& sim = packetIt->second->mVariableData;
-        mStats.meshMismatches += data.mMeshBlueprint != sim.mMeshBlueprint ? 1u : 0u;
-        mStats.meshResourceMismatches += data.mScmResource.get() != sim.mScmResource.get() ? 1u : 0u;
-        mStats.soundMismatches +=
-          (data.mAmbientSound != sim.mAmbientSound ? 1u : 0u) + (data.mRumbleSound != sim.mRumbleSound ? 1u : 0u);
-        mStats.underlayMismatches += data.mUnderlayTexture.get() != sim.mUnderlayTexture.get() ? 1u : 0u;
-        const moho::math::Vector3f& actual = sim.mCurTransform.pos_;
-        const double error = std::max(
-          {std::fabs(static_cast<double>(actual.x - shown.pos_.x)),
-           std::fabs(static_cast<double>(actual.y - shown.pos_.y)),
-           std::fabs(static_cast<double>(actual.z - shown.pos_.z))}
-        );
-        mStats.maxPositionError = std::max(mStats.maxPositionError, error);
-        const moho::VTransform& simTransform = sim.mCurTransform;
-        const double dot = std::fabs(
-          static_cast<double>(simTransform.orient_.w) * shown.orient_.w +
-          static_cast<double>(simTransform.orient_.x) * shown.orient_.x +
-          static_cast<double>(simTransform.orient_.y) * shown.orient_.y +
-          static_cast<double>(simTransform.orient_.z) * shown.orient_.z
-        );
-        const double norms = std::sqrt(
-          (static_cast<double>(simTransform.orient_.w) * simTransform.orient_.w +
-           static_cast<double>(simTransform.orient_.x) * simTransform.orient_.x +
-           static_cast<double>(simTransform.orient_.y) * simTransform.orient_.y +
-           static_cast<double>(simTransform.orient_.z) * simTransform.orient_.z) *
-          (static_cast<double>(shown.orient_.w) * shown.orient_.w +
-           static_cast<double>(shown.orient_.x) * shown.orient_.x +
-           static_cast<double>(shown.orient_.y) * shown.orient_.y +
-           static_cast<double>(shown.orient_.z) * shown.orient_.z)
-        );
-        if (norms > 0.0) {
-          const double degrees = 2.0 * std::acos(std::min(1.0, dot / norms)) * 57.29577951308232;
-          mStats.maxOrientationError = std::max(mStats.maxOrientationError, degrees);
-        }
-        if (!mCodec.deadReckoning && error > 1.0) {
-          // Outside the quantiser's range (clamped): the first few are logged to size the range.
-          if (++mStats.positionsOutOfRange <= 10u) {
-            const moho::REntityBlueprint* const blueprint =
-              record.blueprint < mBlueprints.size() ? mBlueprints[record.blueprint] : nullptr;
-            scfa::Logf(
-              "loopback: entity 0x%08x (%s) at (%.1f, %.1f, %.1f) is outside the position quantiser",
-              record.id,
-              blueprint != nullptr ? blueprint->mBlueprintId.c_str() : "no blueprint",
-              actual.x,
-              actual.y,
-              actual.z
-            );
+        data.mHealth = record.health;
+        data.mMaxHealth = record.maxHealth;
+        data.mFractionComplete = record.fractionComplete;
+        UnpackEntityFlags(record.flags, data);
+        if (fromPacket) {
+          const moho::SSTIEntityVariableData& sim = packetIt->second->mVariableData;
+          mStats.meshMismatches += data.mMeshBlueprint != sim.mMeshBlueprint ? 1u : 0u;
+          mStats.meshResourceMismatches += data.mScmResource.get() != sim.mScmResource.get() ? 1u : 0u;
+          mStats.soundMismatches +=
+            (data.mAmbientSound != sim.mAmbientSound ? 1u : 0u) + (data.mRumbleSound != sim.mRumbleSound ? 1u : 0u);
+          mStats.underlayMismatches += data.mUnderlayTexture.get() != sim.mUnderlayTexture.get() ? 1u : 0u;
+          const moho::math::Vector3f& actual = sim.mCurTransform.pos_;
+          const double error = std::max(
+            {std::fabs(static_cast<double>(actual.x - shown.pos_.x)),
+             std::fabs(static_cast<double>(actual.y - shown.pos_.y)),
+             std::fabs(static_cast<double>(actual.z - shown.pos_.z))}
+          );
+          mStats.maxPositionError = std::max(mStats.maxPositionError, error);
+          const moho::VTransform& simTransform = sim.mCurTransform;
+          const double dot = std::fabs(
+            static_cast<double>(simTransform.orient_.w) * shown.orient_.w +
+            static_cast<double>(simTransform.orient_.x) * shown.orient_.x +
+            static_cast<double>(simTransform.orient_.y) * shown.orient_.y +
+            static_cast<double>(simTransform.orient_.z) * shown.orient_.z
+          );
+          const double norms = std::sqrt(
+            (static_cast<double>(simTransform.orient_.w) * simTransform.orient_.w +
+             static_cast<double>(simTransform.orient_.x) * simTransform.orient_.x +
+             static_cast<double>(simTransform.orient_.y) * simTransform.orient_.y +
+             static_cast<double>(simTransform.orient_.z) * simTransform.orient_.z) *
+            (static_cast<double>(shown.orient_.w) * shown.orient_.w +
+             static_cast<double>(shown.orient_.x) * shown.orient_.x +
+             static_cast<double>(shown.orient_.y) * shown.orient_.y +
+             static_cast<double>(shown.orient_.z) * shown.orient_.z)
+          );
+          if (norms > 0.0) {
+            const double degrees = 2.0 * std::acos(std::min(1.0, dot / norms)) * 57.29577951308232;
+            mStats.maxOrientationError = std::max(mStats.maxOrientationError, degrees);
           }
+          if (!mCodec.deadReckoning && error > 1.0) {
+            // Outside the quantiser's range (clamped): the first few are logged to size the range.
+            if (++mStats.positionsOutOfRange <= 10u) {
+              const moho::REntityBlueprint* const blueprint =
+                record.blueprint < mBlueprints.size() ? mBlueprints[record.blueprint] : nullptr;
+              scfa::Logf(
+                "loopback: entity 0x%08x (%s) at (%.1f, %.1f, %.1f) is outside the position quantiser",
+                record.id,
+                blueprint != nullptr ? blueprint->mBlueprintId.c_str() : "no blueprint",
+                actual.x,
+                actual.y,
+                actual.z
+              );
+            }
+          }
+        } else if (settling && !changed && !moving) {
+          ++mStats.settleUpdates;
         }
-      } else if (settling && !changed && !moving) {
-        ++mStats.settleUpdates;
+        held.data = data;
+        if (!SameTransform(data.mCurTransform, data.mLastTransform)) {
+          unsettled.push_back(record.id);
+        }
+        entityUpdates.push_back(std::move(entry));
+        ++mStats.entityUpdates;
       }
-      held.data = data;
-      entityUpdates.push_back(std::move(entry));
-      ++mStats.entityUpdates;
     }
+    mUnsettled = std::move(unsettled);
     for (const auto& [id, entry] : packetEntityUpdates) {
       mStats.packetUpdatesDropped += updatable(id) ? 0u : 1u;
     }
@@ -1317,65 +1431,115 @@ namespace scfa::remote::client
     // animation poses still come from the packet (the pose lane is WP8), so a unit the packet
     // updates gets an update too, to carry them.
     const auto packetUnitUpdates = IndexById(packet.mUnitUpdates);
+    const bool hasPacketUnitUpdates = !packetUnitUpdates.empty();
     fa::vector<moho::SUnitVariableUpdateEntry> unitUpdates;
-    unitUpdates.reserve(packet.mUnitUpdates.size() + delta.changed.size());
+    unitUpdates.reserve(
+      packet.mUnitUpdates.size() + delta.changed.size() + createdIds.size() + (mNoSim ? mPoseMoving.size() : 0u)
+    );
+    std::vector<std::uint32_t> nextPoseMoving;
+    if (mNoSim) {
+      nextPoseMoving.reserve(mPoseMoving.size());
+    }
     {
+      SCFA_PROFILE_ZONE_NAMED("SwapInFrame::UnitUpdates");
       auto changeIt = delta.changed.begin();
+      auto createdCursor = createdIds.cbegin();
+      auto erasedCursor = erasedIds.cbegin();
+      auto unsettledCursor = mUnsettled.cbegin();
+      auto poseMovingCursor = mPoseMoving.cbegin();
       std::size_t poseAt = 0; // the pose lane's units, ascending as the frame's records
       for (const wire::SEntityRecord& record : frame.entities) {
-        while (changeIt != delta.changed.end() && changeIt->record.id < record.id) {
+        while (changeIt != delta.changed.end() && changeIt->record->id < record.id) {
           ++changeIt;
         }
-        const bool unitChanged = changeIt != delta.changed.end() && changeIt->record.id == record.id &&
+        if (!record.isUnit) {
+          continue;
+        }
+        const bool unitChanged = changeIt != delta.changed.end() && changeIt->record->id == record.id &&
           (changeIt->fields & wire::kUnitFields) != 0u;
-        const bool created = createdNow.contains(record.id);
-        const auto packetIt = packetUnitUpdates.find(record.id);
-        const bool fromPacket = packetIt != packetUnitUpdates.end();
+        while (createdCursor != createdIds.cend() && *createdCursor < record.id) {
+          ++createdCursor;
+        }
+        const bool created = createdCursor != createdIds.cend() && *createdCursor == record.id;
+        const auto packetIt = hasPacketUnitUpdates ? packetUnitUpdates.find(record.id) : packetUnitUpdates.end();
+        const bool fromPacket = hasPacketUnitUpdates && packetIt != packetUnitUpdates.end();
         const wire::SUnitPose* bones = nullptr;
         bool poseMoving = false;
         bool moved = false; // plan WP8.4: its poses step with its transform (`UpdatePoses`)
-        if (mNoSim && record.isUnit) {
+        if (mNoSim) {
           while (mPoseLane != nullptr && poseAt < mPoseLane->size() && (*mPoseLane)[poseAt].id < record.id) {
             ++poseAt;
           }
           if (mPoseLane != nullptr && poseAt < mPoseLane->size() && (*mPoseLane)[poseAt].id == record.id) {
             bones = &(*mPoseLane)[poseAt];
           }
-          if (const auto found = mHeld.find(record.id); found != mHeld.end()) {
-            poseMoving = found->second.poseMoving;
-            moved = !SameTransform(found->second.data.mCurTransform, found->second.data.mLastTransform);
+          while (poseMovingCursor != mPoseMoving.cend() && *poseMovingCursor < record.id) {
+            ++poseMovingCursor;
           }
+          poseMoving = poseMovingCursor != mPoseMoving.cend() && *poseMovingCursor == record.id;
+          while (unsettledCursor != mUnsettled.cend() && *unsettledCursor < record.id) {
+            ++unsettledCursor;
+          }
+          moved = unsettledCursor != mUnsettled.cend() && *unsettledCursor == record.id;
         }
-        if (
-          !record.isUnit || !updatable(record.id) ||
-          (!created && !unitChanged && !fromPacket && bones == nullptr && !poseMoving && !moved)
-        ) {
+        if (!created && !unitChanged && !fromPacket && bones == nullptr && !poseMoving && !moved) {
           continue;
         }
-        SHeldEntity& held = mHeld[record.id];
-        if (!held.unit) {
+        const auto heldIt = mHeld.find(record.id);
+        if (heldIt == mHeld.end()) {
+          continue;
+        }
+        while (erasedCursor != erasedIds.cend() && *erasedCursor < record.id) {
+          ++erasedCursor;
+        }
+        const bool erased = erasedCursor != erasedIds.cend() && *erasedCursor == record.id;
+        if (!heldIt->second.live && !erased) {
+          continue;
+        }
+        SHeldEntity& held = heldIt->second;
+        const bool wasNew = !held.unit;
+        if (wasNew) {
           held.unit = std::make_unique<moho::SSTIUnitVariableData>();
         }
-        moho::SUnitVariableUpdateEntry& entry = unitUpdates.emplace_back();
-        entry.mEntityId = static_cast<moho::EntId>(record.id);
-        entry.mVariableData = *held.unit;
-        moho::SSTIUnitVariableData& data = entry.mVariableData;
-        UnpackUnitFields(record.unit, data);
-        UnpackUnitDetail(*record.unit.detail, data);
-        entry.mReconFlags = record.unit.detail->reconFlags;
+        moho::SSTIUnitVariableData& data = *held.unit;
+        bool newOrders = false;
+        if (wasNew || created || unitChanged || fromPacket) {
+          UnpackUnitFields(record.unit, data);
+          // When `unitChanged` is set without `wasNew`/`created`/`fromPacket`, both sorted cursors align at `record.id`
+          // and `held.unit` matches the baseline `mShown`, so only changed detail sections need unpacking.
+          const std::uint32_t detailFields = (wasNew || created || fromPacket) ? wire::kUnitFields : changeIt->fields;
+          newOrders = (detailFields & wire::kFieldUnitQueues) != 0u;
+          constexpr std::uint32_t kDetailMask = wire::kFieldUnitDetail | wire::kFieldUnitEconomy |
+            wire::kFieldUnitQueues | wire::kFieldUnitWeapons | wire::kFieldUnitAttributes;
+          if ((detailFields & kDetailMask) != 0u) {
+            UnpackUnitDetail(*record.unit.detail, data, detailFields);
+          }
+        }
+        const std::int32_t reconFlags = record.unit.detail->reconFlags;
         if (fromPacket) {
           const moho::SSTIUnitVariableData& sim = packetIt->second->mVariableData;
           data.mPriorSharedPose = sim.mPriorSharedPose;
           data.mSharedPose = sim.mSharedPose;
           ++mStats.unitPosesBorrowed;
-          mStats.unitDataMismatches +=
-            SameUnitData(data, sim) && entry.mReconFlags == packetIt->second->mReconFlags ? 0u : 1u;
+          mStats.unitDataMismatches += SameUnitData(data, sim) && reconFlags == packetIt->second->mReconFlags ? 0u : 1u;
         } else if (mNoSim) {
           UpdatePoses(record, held, bones, frame.beat, data);
         }
-        *held.unit = data;
+        if (mNoSim && held.poseMoving) {
+          nextPoseMoving.push_back(record.id);
+        }
+        moho::SUnitVariableUpdateEntry& entry = unitUpdates.emplace_back(static_cast<moho::EntId>(record.id), data);
+        entry.mReconFlags = reconFlags;
+        if (mNoSim && newOrders) {
+          // The server says so only on the beat a queue changed, which a player who comes back didn't get: without it
+          // the unit's order lines and the factory's queue stay empty until the next order.
+          entry.mVariableData.mDidRefresh = true;
+        }
         ++mStats.unitUpdates;
       }
+    }
+    if (mNoSim) {
+      mPoseMoving = std::move(nextPoseMoving);
     }
     for (const auto& [id, entry] : packetUnitUpdates) {
       mStats.packetUpdatesDropped += updatable(id) ? 0u : 1u;
@@ -1384,14 +1548,23 @@ namespace scfa::remote::client
 
     // Unit stats: the client's tree of each unit created now or whose stats changed.
     {
+      SCFA_PROFILE_ZONE_NAMED("SwapInFrame::UnitStats");
       auto changeIt = delta.changed.begin();
+      auto createdCursor = createdIds.cbegin();
       for (const wire::SEntityRecord& record : frame.entities) {
-        while (changeIt != delta.changed.end() && changeIt->record.id < record.id) {
+        while (changeIt != delta.changed.end() && changeIt->record->id < record.id) {
           ++changeIt;
         }
-        const bool statsChanged = changeIt != delta.changed.end() && changeIt->record.id == record.id &&
+        if (!record.isUnit) {
+          continue;
+        }
+        const bool statsChanged = changeIt != delta.changed.end() && changeIt->record->id == record.id &&
           (changeIt->fields & wire::kFieldUnitStats) != 0u;
-        if (!record.isUnit || (!statsChanged && !createdNow.contains(record.id))) {
+        while (createdCursor != createdIds.cend() && *createdCursor < record.id) {
+          ++createdCursor;
+        }
+        const bool created = createdCursor != createdIds.cend() && *createdCursor == record.id;
+        if (!statsChanged && !created) {
           continue;
         }
         const auto heldIt = mHeld.find(record.id);
@@ -1409,7 +1582,7 @@ namespace scfa::remote::client
     packet.mEraseIds.swap(eraseIds);
     packet.mDeleteIds.swap(deleteIds);
 
-    mShown = std::move(frame);
+    std::swap(mShown, frame);
     const Clock::time_point rebuilt = Clock::now();
     mStats.decodeSeconds += std::chrono::duration<double>(decoded - start).count();
     mStats.deltaSeconds += std::chrono::duration<double>(compared - decoded).count();
@@ -1457,6 +1630,8 @@ namespace scfa::remote::client
         out.speedMult = scalars[1];
         out.accelerationMult = scalars[2];
         out.turnMult = scalars[3];
+        out.idle = record->unit.detail->commands.empty();
+        out.waits = HeldInPlace(record->unit.unitStates, record->unit.detail->stunTicks);
       }
       out.poseTracks = static_cast<std::uint32_t>(it->second.poseTracks.size());
       out.poseClockStill = !it->second.poseTracks.empty() &&
@@ -1498,8 +1673,9 @@ namespace scfa::remote::client
     const std::function<void(std::uint32_t, const moho::SSTIEntityVariableData&)>& visit
   ) const
   {
+    // Whatever is held is in the frame shown: an entity that leaves it is dropped with it.
     for (const auto& [id, held] : mHeld) {
-      if (held.live && ShownRecord(id) != nullptr) {
+      if (held.live) {
         visit(id, held.data);
       }
     }

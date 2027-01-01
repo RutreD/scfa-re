@@ -10,14 +10,22 @@
 
 namespace scfa::editor
 {
-  /** What an import of a `.fafmapmarkers` file did. */
+  /**
+   * What an import of a `.fafmapmarkers` file did.
+   */
   struct MarkerImport
   {
-    /** The new markers' names, in the file's order. */
+    /**
+     * The new markers' names, in the file's order.
+     */
     std::vector<std::string> names;
-    /** Markers of a type the editor doesn't place (weather, effect, objective, auto path node), left out. */
+    /**
+     * Markers of a type the editor doesn't place (weather, effect, objective, auto path node), left out.
+     */
     int skipped = 0;
-    /** Path-node links made between the new markers. */
+    /**
+     * Path-node links made between the new markers.
+     */
     int links = 0;
   };
 

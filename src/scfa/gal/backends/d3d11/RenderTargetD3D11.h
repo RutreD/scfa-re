@@ -17,7 +17,9 @@
 
 namespace scfa::gal
 {
-  /** A colour target: its texture, render-target view and shader-resource view. */
+  /**
+   * A colour target: its texture, render-target view and shader-resource view.
+   */
   class RenderTargetD3D11 final : public RenderTarget
   {
   public:
@@ -29,7 +31,9 @@ namespace scfa::gal
     ~RenderTargetD3D11() override;
 
     RenderTargetContext* GetContext() override;
-    /** Direct3D 11 has no GDI surface to hand out, as on D3D10. */
+    /**
+     * Direct3D 11 has no GDI surface to hand out, as on D3D10.
+     */
     HDC GetDC() override;
 
     [[nodiscard]] ID3D11Texture2D* GetTexture() const;
@@ -43,7 +47,9 @@ namespace scfa::gal
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> mShaderResourceView;
   };
 
-  /** A depth-stencil target; sampled targets also carry a shader-resource view. */
+  /**
+   * A depth-stencil target; sampled targets also carry a shader-resource view.
+   */
   class DepthStencilTargetD3D11 final : public DepthStencilTarget
   {
   public:

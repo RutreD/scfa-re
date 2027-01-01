@@ -36,8 +36,10 @@ namespace scfa::editor::sloperules
   constexpr int kKindBuild = 1; // OCCUPY_CheckAreaFlatness
   constexpr int kKindRing = 2;  // OCCUPY_CheckEdgeFlatness
 
-  /** The kind a Lua name stands for ("build" area rule, "ring" edge rule); anything else (including "path") is the
-   * mobile rule, as before kind 2 existed. */
+  /**
+   * The kind a Lua name stands for ("build" area rule, "ring" edge rule); anything else (including "path") is the
+   * mobile rule, as before kind 2 existed.
+   */
   [[nodiscard]] inline int KindFromName(
     const char* const name
   )
@@ -53,8 +55,10 @@ namespace scfa::editor::sloperules
     return kKindPath;
   }
 
-  /** ceil(word / 128) * 128: the engine's ceil() of an elevation, in words (exact: a word is a multiple of 2^-7 world
-   * units). */
+  /**
+   * ceil(word / 128) * 128: the engine's ceil() of an elevation, in words (exact: a word is a multiple of 2^-7 world
+   * units).
+   */
   [[nodiscard]] constexpr int CeilToUnit(
     const int word
   )
@@ -76,8 +80,10 @@ namespace scfa::editor::sloperules
     return std::max(hi - pivot, pivot - lo);
   }
 
-  /** The rating of one cell computed straight from the rule (slow; the reference for the tests and the readout under
-   * the pointer). */
+  /**
+   * The rating of one cell computed straight from the rule (slow; the reference for the tests and the readout under
+   * the pointer).
+   */
   template <class Sampler>
   [[nodiscard]] inline int CellRating(
     const int kind,

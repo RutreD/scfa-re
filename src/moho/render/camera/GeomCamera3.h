@@ -67,7 +67,9 @@ namespace moho
      */
     void Init(const VTransform& viewTransform, const scfa::gal::Matrix& projectionMatrix);
 
-    /** float Updates LOD scale and rebuilds viewport rows used for distance/LOD conversions. */
+    /**
+     * float Updates LOD scale and rebuilds viewport rows used for distance/LOD conversions.
+     */
     void SetLODScale(float value);
 
     /**

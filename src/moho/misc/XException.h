@@ -42,11 +42,4 @@ namespace moho
     std::uint32_t mTopStack{0};
     mutable std::string mMsg{};
   };
-
-  // Exception objects use the SDK's current MSVC CRT/std::string ABI.
-#if defined(_MSC_VER) && _ITERATOR_DEBUG_LEVEL == 0
-#if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT
-#else
-#endif
-#endif
 } // namespace moho

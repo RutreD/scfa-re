@@ -1,0 +1,67 @@
+name: Keep the Android shared build cache
+description: >-
+  Saves updated scfa_build_once outputs (FFmpeg and DXC) after pruning superseded versions, and saves the ThinLTO cache
+  when the shipped link changed it. Uses save-cache, so only the default branch saves.
+inputs:
+  ndk:
+    description: The pinned Android NDK version (steps.needs.outputs.android-ndk)
+    required: true
+  shipped:
+    description: Whether this run builds the shipped form ("true" or "false")
+    required: true
+  scfa-matched:
+    description: Matched key output from android-build-cache
+    required: true
+runs:
+  using: composite
+  steps:
+    - id: state
+      shell: bash
+      env:
+        SHIPPED: ${{ inputs.shipped }}
+        SCFA_MATCHED: ${{ inputs.scfa-matched }}
+      run: |
+        build_dir="build/android-arm64-release"
+        scfa_rebuilt=""
+        if [ -f "$build_dir/red/build.txt" ] && grep -qE '(FFmpeg, the movie decoder|DXC, the shader compiler): made in [0-9]+ s' "$build_dir/red/build.txt"; then
+          scfa_rebuilt="yes"
+        fi
+        if [ -f tmp/scfa-cache/CACHEDIR.TAG ] && { [ -n "$scfa_rebuilt" ] || [ -z "$SCFA_MATCHED" ]; }; then
+          if [ -f "$build_dir/deps/ffmpeg/key.txt" ] && [ -f "$build_dir/deps/dxc/key.txt" ]; then
+            keep_ffmpeg="ffmpeg-$(sha256sum "$build_dir/deps/ffmpeg/key.txt" | cut -c1-32)"
+            keep_dxc="dxc-$(sha256sum "$build_dir/deps/dxc/key.txt" | cut -c1-32)"
+            for d in tmp/scfa-cache/built/ffmpeg-* tmp/scfa-cache/built/dxc-*; do
+              [ -d "$d" ] || continue
+              base=$(basename "$d")
+              if [ "$base" != "$keep_ffmpeg" ] && [ "$base" != "$keep_dxc" ]; then
+                rm -rf "$d"
+              fi
+            done
+          fi
+          echo "scfa_save=yes" >> "$GITHUB_OUTPUT"
+        fi
+        if [ "$SHIPPED" = "true" ] && [ -f tmp/scfa-cache/CACHEDIR.TAG ]; then
+          if [ -d tmp/scfa-cache/built ]; then
+            find tmp/scfa-cache/built -maxdepth 2 -path '*/thinlto-*/llvmcache-*' -printf '%p %s %T@\n' | LC_ALL=C sort > "$RUNNER_TEMP/thinlto-after.txt"
+          else
+            : > "$RUNNER_TEMP/thinlto-after.txt"
+          fi
+          if [ -f "$RUNNER_TEMP/thinlto-before.txt" ] && ! cmp -s "$RUNNER_TEMP/thinlto-before.txt" "$RUNNER_TEMP/thinlto-after.txt"; then
+            echo "thinlto_save=yes" >> "$GITHUB_OUTPUT"
+          fi
+        fi
+    - if: steps.state.outputs.scfa_save == 'yes'
+      uses: $/.github/actions/save-cache
+      with:
+        path: |
+          tmp/scfa-cache/CACHEDIR.TAG
+          tmp/scfa-cache/built/dxc-*
+          tmp/scfa-cache/built/ffmpeg-*
+        key: android-scfa-cache-${{ inputs.ndk }}-${{ github.run_id }}-${{ github.run_attempt }}
+    - if: steps.state.outputs.thinlto_save == 'yes'
+      uses: $/.github/actions/save-cache
+      with:
+        path: |
+          tmp/scfa-cache/CACHEDIR.TAG
+          tmp/scfa-cache/built/thinlto-*
+        key: android-thinlto-${{ inputs.ndk }}-${{ github.run_id }}-${{ github.run_attempt }}

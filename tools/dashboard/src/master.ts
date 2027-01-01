@@ -11,7 +11,9 @@ import { byId, h, icon, isNumber, type Child } from "./dom.ts";
 
 const STORE_THEME = "scfa-dashboard.theme";
 const POLL_MS = 5000;
-/** Where the overview is read: the panel's own proxy unless a dev build names another. */
+/**
+ * Where the overview is read: the panel's own proxy unless a dev build names another.
+ */
 const OVERVIEW_URL = (import.meta.env.VITE_MASTER_OVERVIEW_URL ?? "").trim() || "/master-api/overview";
 
 // ---------------------------------------------------------------- the document

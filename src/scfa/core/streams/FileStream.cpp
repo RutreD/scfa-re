@@ -2,9 +2,9 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "FileStream.h"
 #include <algorithm>
-#include <cerrno>
 #include <cstdint>
 #include <cstring>
+#include <stdexcept>
 
 #include "scfa/core/containers/String.h"
 #include "scfa/core/utils/Global.h"
@@ -424,13 +424,11 @@ void FileStream::DoWrite(
   if (expectedBytes != 0) {
     DWORD written = 0;
     if (!WriteFile(mHandle, buffer, expectedBytes, &written, nullptr)) {
-      int* const runtimeErrno = _errno();
-      const DWORD errorCode = runtimeErrno ? static_cast<DWORD>(*runtimeErrno) : GetLastError();
-      throw IOError(errorCode);
+      throw IOError(GetLastError()); // changed in our engine implementation: it gave the C runtime's last error
     }
 
     if (written != expectedBytes) {
-      HandleAssertFailure("invariant broken: written == bytes", 288, __FILE__);
+      throw std::runtime_error("The file took only a part of the write."); // the original ended the program here
     }
   }
 

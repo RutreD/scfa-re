@@ -8,8 +8,10 @@ namespace scfa::online::link
 {
   namespace
   {
-    // Sanity limits only, as tools/gpgnet: far above anything the game sends
-    // (end-of-game JsonStats alone passes 64 KiB).
+    /**
+     * Sanity limits only, as tools/gpgnet: far above anything the game sends
+     * (end-of-game JsonStats alone passes 64 KiB).
+     */
     constexpr std::int32_t kMaxArgs = 1 << 12;
     constexpr std::int32_t kMaxString = 64 << 20;
 

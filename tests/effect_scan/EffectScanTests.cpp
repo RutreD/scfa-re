@@ -9,6 +9,7 @@
 #include <random>
 #include <regex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "scfa/gal/backends/d3d11/EffectScan.h"
@@ -110,7 +111,9 @@ namespace
     return rows;
   }
 
-  // `expected` holds the regex's rows, `actual` the scanner's.
+  /**
+   * `expected` holds the regex's rows, `actual` the scanner's.
+   */
   void Report(
     const char* const what,
     const std::string& text,
@@ -126,6 +129,61 @@ namespace
   )
   {
     return row.substr(row.find('|') + 1U);
+  }
+
+  /**
+   * The scanner's half of CheckAll, for a build that checks memory: it reads every name it is given.
+   */
+  void ScanAll(
+    const std::string& text
+  )
+  {
+    std::size_t read = 0U;
+    const auto take = [&](const std::string_view part) {
+      for (const char c : part) {
+        read += c != '\0' ? 1U : 0U;
+      }
+    };
+    scan::ForEachTechniqueName(text, take);
+    scan::ForEachStructName(text, take);
+    scan::ForEachStructHead(text, [&](const std::string_view name, const std::size_t open) {
+      take(name);
+      EXPECT_EQ(text.at(open), '{') << text;
+    });
+    scan::ForEachStateDeclaration(
+      text, [&](const std::string_view kind, const std::string_view name, const std::size_t open) {
+      take(kind);
+      take(name);
+      EXPECT_EQ(text.at(open), '{') << text;
+    }
+    );
+    scan::ForEachFunctionHead(
+      text,
+      [&](
+        const std::string_view type,
+        const std::string_view name,
+        const std::string_view parameters,
+        const std::string_view semantic,
+        const bool hasSemantic
+      ) {
+      take(type);
+      take(name);
+      take(parameters);
+      if (hasSemantic) {
+        take(semantic);
+      }
+    }
+    );
+    std::size_t start = 0U;
+    std::size_t open = 0U;
+    std::string_view name;
+    for (std::size_t from = 0U; scan::FindTechniqueHead(text, from, start, open, name); from = open + 1U) {
+      take(name);
+      ASSERT_EQ(text.at(open), '{') << text;
+    }
+    read += scan::HasFunctionDefinition(text, "FixedFuncVS") ? 1U : 0U;
+    take(scan::RestoreRenamedTechnique(text, "foo"));
+    EXPECT_GT(read, 0U); // used, so that no read is left out
   }
 
   void CheckAll(
@@ -256,8 +314,19 @@ TEST(
 {
   std::mt19937 random(0x5EED2007U);
   constexpr int kCases = 60000;
+#if __has_feature(address_sanitizer)
+  // std::regex took over an hour here on Windows; every other build compares all of them.
+  constexpr int kComparedEach = 10;
+#else
+  constexpr int kComparedEach = 1;
+#endif
   for (int index = 0; index < kCases; ++index) {
-    CheckAll(Generate(random));
+    const std::string text = Generate(random);
+    if (index % kComparedEach == 0) {
+      CheckAll(text);
+    } else {
+      ScanAll(text);
+    }
     // One differing text names the bug; the rest of the run would repeat it.
     ASSERT_FALSE(HasFailure()) << "generated text " << index << " of " << kCases;
   }

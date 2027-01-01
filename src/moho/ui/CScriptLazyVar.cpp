@@ -13,8 +13,10 @@ extern "C" const LuaPlus::TObject* luaH_getnum(Table* t, int key);
 
 namespace moho
 {
-  // Added in our engine implementation: the engine gives a text its width again on every SetText and a picture its
-  // texture's size on every SetTexture, and scripts call both each frame or beat with what is already shown.
+  /**
+   * Added in our engine implementation: the engine gives a text its width again on every SetText and a picture its
+   * texture's size on every SetTexture, and scripts call both each frame or beat with what is already shown.
+   */
   bool ui_LazySetSame = true;
   TConVar<bool> gTConVar_ui_LazySetSame(
     "ui_LazySetSame",
@@ -36,7 +38,9 @@ namespace moho
 
 namespace
 {
-  /** The lazy var's table when it is one, else null. */
+  /**
+   * The lazy var's table when it is one, else null.
+   */
   Table* TableOf(
     const LuaPlus::LuaObject& object
   ) noexcept
@@ -44,7 +48,9 @@ namespace
     return object.m_object.tt == LUA_TTABLE ? static_cast<Table*>(object.m_object.value.p) : nullptr;
   }
 
-  /** Calls the lazy var's Lua-side SetValue with `next`. */
+  /**
+   * Calls the lazy var's Lua-side SetValue with `next`.
+   */
   void CallSetValue(
     LuaPlus::LuaState* const activeState,
     const LuaPlus::LuaObject& lazyVarObject,

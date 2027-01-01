@@ -4,12 +4,16 @@
 
 #include <cstdio>
 
-// Pure text: the switch, the counts and the drawing are in GeometryDebug.cpp, so a test builds this file alone.
+/**
+ * Pure text: the switch, the counts and the drawing are in GeometryDebug.cpp, so a test builds this file alone.
+ */
 namespace moho::geomdebug
 {
   namespace
   {
-    /** 950 as "950", 62641 as "62,641", 4306346 as "4.31M". */
+    /**
+     * 950 as "950", 62641 as "62,641", 4306346 as "4.31M".
+     */
     [[nodiscard]] std::string Amount(
       const std::uint64_t value
     )

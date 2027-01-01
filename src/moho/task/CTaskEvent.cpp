@@ -10,6 +10,7 @@
 #include "CTaskThread.h"
 #include "scfa/core/containers/ArchiveSerialization.h"
 #include "scfa/core/containers/String.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/SerializationError.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
@@ -228,8 +229,7 @@ void STaskEventLinkageTypeInfo::Init()
 
 scfa::RRef STaskEventLinkageTypeInfo::NewRef()
 {
-  auto* const linkage = new (std::nothrow) STaskEventLinkage();
-  return MakeSTaskEventLinkageRef(linkage);
+  return scfa::NewObjectRef<STaskEventLinkage>();
 }
 
 scfa::RRef STaskEventLinkageTypeInfo::CtrRef(
@@ -439,7 +439,7 @@ CTaskEvent::~CTaskEvent()
   }
 }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSleep
 void (*moho::gTaskEventWaitAdded)(moho::CTaskEvent* event) = nullptr;
 #endif
 

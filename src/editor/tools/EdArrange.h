@@ -28,7 +28,9 @@ namespace scfa::editor
     Count
   };
 
-  /** The places of a selection and their headings (radians; facing (sin h, cos h) in x, z). */
+  /**
+   * The places of a selection and their headings (radians; facing (sin h, cos h) in x, z).
+   */
   struct ArrangePlaces
   {
     std::vector<float> x;
@@ -36,16 +38,23 @@ namespace scfa::editor
     std::vector<float> heading;
   };
 
-  /** Changes `places` (headings only by the mirrors); false (unchanged) when there are too few for `op` or `step` <= 0.
+  /**
+   * Changes `places` (headings only by the mirrors); false (unchanged) when there are too few for `op` or `step` <= 0.
    */
   bool Arrange(ArrangeOp op, ArrangePlaces& places, float step = 1.0f);
 
-  /** The fewest places `op` needs: 2, or 3 for Distribute and Circle, 1 for Snap. */
+  /**
+   * The fewest places `op` needs: 2, or 3 for Distribute and Circle, 1 for Snap.
+   */
   [[nodiscard]] int ArrangeMinimum(ArrangeOp op) noexcept;
 
-  /** Its name for menus and logs ("Align left"), and the id for commands and test switches ("alignleft"). */
+  /**
+   * Its name for menus and logs ("Align left"), and the id for commands and test switches ("alignleft").
+   */
   [[nodiscard]] const char* ArrangeTitle(ArrangeOp op) noexcept;
   [[nodiscard]] const char* ArrangeId(ArrangeOp op) noexcept;
-  /** The op with this id; Count when there is none. */
+  /**
+   * The op with this id; Count when there is none.
+   */
   [[nodiscard]] ArrangeOp ArrangeFromId(const std::string& id) noexcept;
 } // namespace scfa::editor

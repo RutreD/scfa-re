@@ -25,6 +25,7 @@ namespace scfa::gal::effects
 
   ShadowCascadeConstants gShadowCascades{};
   int gTextureAnisotropy = 8;
+  int gTextureDetail = 0;
   std::atomic<bool> gShadowCascadesBlocked{false};
   RayShadowConstants gRayShadows{};
   bool gRayQueryShaders = false;
@@ -53,9 +54,11 @@ namespace scfa::gal::effects
   {
     static_assert(kShadowCascadeVectors == 9U, "ShadowCascadeDeclaration's array length");
 
-    // Added in our engine implementation (ren_ShadowCascades): the lighting shadow samplers' own type;
-    // see ShadowCascades.h. The shadow targets have one mip, so every lookup reads level 0 and needs no
-    // derivatives: a pixel's neighbours may sit in another tile.
+    /**
+     * Added in our engine implementation (ren_ShadowCascades): the lighting shadow samplers' own type;
+     * see ShadowCascades.h. The shadow targets have one mip, so every lookup reads level 0 and needs no
+     * derivatives: a pixel's neighbours may sit in another tile.
+     */
     constexpr const char* kShadowCascadeHelpers = R"hlsl(
 // ---- added in our engine implementation (ren_ShadowCascades): shadow lookups through the cascade atlas ----
 // HLSL converts between structs whose members match one for one, which would make every tex2D on this
@@ -125,14 +128,16 @@ float4 tex2Dgrad(scfa_shadow_sampler s, float2 uv, float2 dx, float2 dy) { retur
 
     static_assert(kRayShadowVectors == 9U, "RayShadowDeclaration's array length");
 
-    // Added in our engine implementation (ren_RayWaterReflections): water2.fx reflects the sky cubemap and a mirrored
-    // copy of the units. `scfa_ray_water` traces the reflected ray into the ray-traced scene (ground and meshes);
-    // where it meets something that is on the screen, it returns where (in the refraction copy's coordinates, the
-    // frame drawn before the water), how much to take of it (less towards the screen's edges) and how far along the
-    // view axis the hit lies; otherwise zero, and the sky stays. The call site mixes the copy's colour there into the
-    // sky reflection, after checking against the scene depth that the copy shows the hit there and not something
-    // nearer the camera (the copy holds what the camera sees: an occluder at that pixel would be mirrored in its
-    // place).
+    /**
+     * Added in our engine implementation (ren_RayWaterReflections): water2.fx reflects the sky cubemap and a mirrored
+     * copy of the units. `scfa_ray_water` traces the reflected ray into the ray-traced scene (ground and meshes);
+     * where it meets something that is on the screen, it returns where (in the refraction copy's coordinates, the
+     * frame drawn before the water), how much to take of it (less towards the screen's edges) and how far along the
+     * view axis the hit lies; otherwise zero, and the sky stays. The call site mixes the copy's colour there into the
+     * sky reflection, after checking against the scene depth that the copy shows the hit there and not something
+     * nearer the camera (the copy holds what the camera sees: an occluder at that pixel would be mirrored in its
+     * place).
+     */
     constexpr const char* kRayWaterScene = R"hlsl(
 [[vk::binding(0, 2)]] RaytracingAccelerationStructure scfa_RayScene : register(t0, space1);
 )hlsl";
@@ -254,6 +259,10 @@ float4 scfa_ray_water(float3 surface, float3 direction, float4x4 worldToClip, fl
           out += " if (waterSsrParams2.w > 0.5) { const float scfa_tolerance = 0.75 + 0.02 * scfa_water_hit.w; "
                  "scfa_water_hit.z *= 1 - saturate((abs(ScfaWaterSceneZ(scfa_water_hit.xy) - scfa_water_hit.w) - "
                  "scfa_tolerance) / scfa_tolerance); }";
+          if (body.contains("float scfaTraced = 0.0;")) {
+            out +=
+              " scfaTraced = scfa_water_hit.z;"; // the water shows what stands there from above too (ren_WaterMirror)
+          }
         }
         out += head + "lerp(" + call_text + ", tex2D(RefractionSampler, scfa_water_hit.xy), scfa_water_hit.z);";
         out += body.substr(semicolon);
@@ -321,9 +330,11 @@ float4 scfa_ray_water(float3 surface, float3 direction, float4x4 worldToClip, fl
       }
       return true;
     }
-    // Register numbers of the placeholder views a scfa_sampler carries for the
-    // dimensions its texture is never sampled in. The compiler removes them
-    // with the dead fields; ModernEffect consumers can check none survive.
+    /**
+     * Register numbers of the placeholder views a scfa_sampler carries for the
+     * dimensions its texture is never sampled in. The compiler removes them
+     * with the dead fields; ModernEffect consumers can check none survive.
+     */
     constexpr const char* kPrelude = R"hlsl(
 // ---- FAF effect layer prelude (generated) ----
 struct scfa_sampler
@@ -399,21 +410,25 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
 // ---- end of prelude ----
 )hlsl";
 
-    // Direct3D 9 shader math that Shader Model 6 lost. A NaN that reaches
-    // blending stores zero, so each of these shows as black pixels:
-    // - sqrt and rsqrt compile to rsq, which takes the absolute value of its
-    //   operand (normal reconstruction sqrt(1 - dot(xy, xy)));
-    // - pow with an integer literal exponent compiles to multiplications,
-    //   any other pow to log and exp, and log also takes the absolute value.
-    //   That is |x|^y, negated for an odd integer exponent. DXC turns every
-    //   exponent but 2 into log/exp of x and returns NaN for a negative x
-    //   (FresnelSchlick's pow(1 - dot(h, v), 5) when the dot rounds above 1).
+    /**
+     * Direct3D 9 shader math that Shader Model 6 lost. A NaN that reaches
+     * blending stores zero, so each of these shows as black pixels:
+     * - sqrt and rsqrt compile to rsq, which takes the absolute value of its
+     *   operand (normal reconstruction sqrt(1 - dot(xy, xy)));
+     * - pow with an integer literal exponent compiles to multiplications,
+     *   any other pow to log and exp, and log also takes the absolute value.
+     *   That is |x|^y, negated for an odd integer exponent. DXC turns every
+     *   exponent but 2 into log/exp of x and returns NaN for a negative x
+     *   (FresnelSchlick's pow(1 - dot(h, v), 5) when the dot rounds above 1).
+     */
     constexpr const char* kDirect3D9Math = R"hlsl(#define sqrt(x) sqrt(abs(x))
 #define rsqrt(x) rsqrt(abs(x))
 #define pow(x, y) (pow(abs(x), (y)) * (((x) < 0 && frac((y) * 0.5) == 0.5) ? -1 : 1))
 )hlsl";
 
-    // Diagnostics: SCFA_GAL_D3D10_MATH=1 keeps Shader Model 4 sqrt/rsqrt.
+    /**
+     * Diagnostics: SCFA_GAL_D3D10_MATH=1 keeps Shader Model 4 sqrt/rsqrt.
+     */
     [[nodiscard]] bool UseDirect3D9Math() noexcept
     {
       static const bool keepModern = [] {
@@ -423,7 +438,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       return !keepModern;
     }
 
-    // Diagnostics: SCFA_GAL_NAN_CHECK=1 draws NaN or infinite pixel colours in magenta.
+    /**
+     * Diagnostics: SCFA_GAL_NAN_CHECK=1 draws NaN or infinite pixel colours in magenta.
+     */
     [[nodiscard]] bool NanCheckRequested() noexcept
     {
       static const bool requested = [] {
@@ -463,7 +480,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       }
     }
 
-    /** The dimensions a sampler can be read in. */
+    /**
+     * The dimensions a sampler can be read in.
+     */
     [[nodiscard]] std::vector<TextureDimension> SamplerDimensions(
       const SamplerDesc& sampler,
       const std::string_view source
@@ -501,7 +520,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       return text;
     }
 
-    /** Strips the annotation block, initializer and semantic of a global declaration. */
+    /**
+     * Strips the annotation block, initializer and semantic of a global declaration.
+     */
     [[nodiscard]] std::string GlobalDeclaration(
       const Parameter& parameter
     )
@@ -535,7 +556,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       return Trim(type);
     }
 
-    /** True when `body` writes `name` (assignment, compound assignment, ++/--), through an index or swizzle too. */
+    /**
+     * True when `body` writes `name` (assignment, compound assignment, ++/--), through an index or swizzle too.
+     */
     [[nodiscard]] bool AssignsIdentifier(
       const std::string_view body,
       const std::string_view name
@@ -604,7 +627,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       return false;
     }
 
-    /** True when `body` declares a local named `name` (`float3 name ...`): the global is shadowed. */
+    /**
+     * True when `body` declares a local named `name` (`float3 name ...`): the global is shadowed.
+     */
     [[nodiscard]] bool DeclaresIdentifier(
       const std::string_view body,
       const std::string_view name
@@ -639,7 +664,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       return false;
     }
 
-    /** A function definition: `[modifiers] ReturnType Name ( params ) [: semantic] { body }`. */
+    /**
+     * A function definition: `[modifiers] ReturnType Name ( params ) [: semantic] { body }`.
+     */
     struct Function
     {
       std::string returnType;
@@ -745,7 +772,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       return parts;
     }
 
-    /** "COLOR1" -> ("COLOR", "1"). */
+    /**
+     * "COLOR1" -> ("COLOR", "1").
+     */
     [[nodiscard]] std::pair<std::string, std::string> SplitSemantic(
       const std::string& semantic
     )
@@ -793,7 +822,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       return semantic;
     }
 
-    /** Rewrites the member semantics of a struct body for `role`. */
+    /**
+     * Rewrites the member semantics of a struct body for `role`.
+     */
     [[nodiscard]] std::string RewriteStructSemantics(
       const std::string& body,
       const SemanticRole role
@@ -955,13 +986,18 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
 
   namespace
   {
-    /// What GenerateModernHlsl's body needs from the texture views.
+    /**
+     * What GenerateModernHlsl's body needs from the texture views.
+     */
     struct TextureViews
     {
       std::vector<std::vector<TextureDimension>> samplerDimensions;
+      std::string list; // the texture array's name; empty without one
     };
 
-    /// Texture views and sampler registers.
+    /**
+     * Texture views and sampler registers.
+     */
     TextureViews BuildTextureViews(
       const std::string_view source,
       EffectDescription& description,
@@ -996,6 +1032,20 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
           modern.textures.push_back(TextureSlot{parameter.name, dimension, slot});
         }
       }
+      // Added in our engine implementation: `texture list[48];`, which the shaders read by number.
+      for (const Parameter& parameter : description.parameters) {
+        if (parameter.parameterClass != ParameterClass::Texture || parameter.elements == 0U) {
+          continue;
+        }
+        if (
+          modern.textureList != 0U || parameter.elements > kTextureListSize || modern.textures.size() > kTextureListSlot
+        ) {
+          modern.notes.push_back("no registers for the texture array " + parameter.name);
+          continue;
+        }
+        modern.textureList = parameter.elements;
+        views.list = parameter.name;
+      }
       if (modern.textures.size() > kMaxTextureSlots) {
         modern.notes.push_back("more texture views than the register budget");
       }
@@ -1005,7 +1055,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       return views;
     }
 
-    /// The functions in the source, by name; the first definition of a name wins.
+    /**
+     * The functions in the source, by name; the first definition of a name wins.
+     */
     std::map<std::string, Function> CollectFunctions(
       const std::vector<Item>& items
     )
@@ -1023,7 +1075,9 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       return functions;
     }
 
-    /// The role each struct plays in a stage's signature.
+    /**
+     * The role each struct plays in a stage's signature.
+     */
     std::map<std::string, SemanticRole> AssignStructRoles(
       EffectDescription& description,
       const std::map<std::string, Function>& functions,
@@ -1250,6 +1304,10 @@ float4 tex3Dlod(scfa_sampler s, float4 uv) { return s.t3.SampleLevel(s.s, uv.xyz
       });
       if (parameter != description.parameters.end()) {
         if (parameter->parameterClass == ParameterClass::Texture) {
+          if (parameter->elements != 0U && parameter->name == textureViews.list) {
+            body += "Texture2D " + parameter->name + "[" + std::to_string(parameter->elements) + "] : register(t" +
+              std::to_string(kTextureListSlot) + ");\n";
+          }
           for (const TextureSlot& slot : modern.textures) {
             if (slot.parameter == parameter->name) {
               char declaration[256]{};

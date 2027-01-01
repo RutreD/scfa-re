@@ -12,10 +12,14 @@ namespace scfa::editor::memtrace
    */
   void Start();
 
-  /** Whether `Start` ran. */
+  /**
+   * Whether `Start` ran.
+   */
   [[nodiscard]] bool Running() noexcept;
 
-  /** A play starts: blocks from now on belong to it. Returns its number (1 for the first play). */
+  /**
+   * A play starts: blocks from now on belong to it. Returns its number (1 for the first play).
+   */
   std::uint32_t NextPlay();
 
   /**

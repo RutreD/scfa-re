@@ -28,9 +28,11 @@ bool ScfaStratumShown(float weight)
 
 )HLSL";
 
-    // The blend functions of terrain.fx whose result at weight 0 doesn't depend on the layer or its height, as their
-    // text without spaces. In a file that has another text under one of these names, the layers blended with it are
-    // left as they are.
+    /**
+     * The blend functions of terrain.fx whose result at weight 0 doesn't depend on the layer or its height, as their
+     * text without spaces. In a file that has another text under one of these names, the layers blended with it are
+     * left as they are.
+     */
     struct Blend
     {
       const char* name;
@@ -67,7 +69,9 @@ bool ScfaStratumShown(float weight)
       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
     }
 
-    /** The text with its comments as spaces, so that every other character keeps its place. */
+    /**
+     * The text with its comments as spaces, so that every other character keeps its place.
+     */
     [[nodiscard]] std::string WithoutComments(
       const std::string& source
     )
@@ -100,7 +104,9 @@ bool ScfaStratumShown(float weight)
       return out;
     }
 
-    /** Whether `text` holds `name` as a whole word. */
+    /**
+     * Whether `text` holds `name` as a whole word.
+     */
     [[nodiscard]] bool Mentions(
       const std::string_view text,
       const std::string_view name
@@ -115,7 +121,8 @@ bool ScfaStratumShown(float weight)
       return false;
     }
 
-    /** A piece of a function up to its `;`, `{` or `}`, which `text` leaves out; `depth` 0 is the function's own level.
+    /**
+     * A piece of a function up to its `;`, `{` or `}`, which `text` leaves out; `depth` 0 is the function's own level.
      */
     struct Statement
     {
@@ -131,7 +138,9 @@ bool ScfaStratumShown(float weight)
       std::vector<Statement> statements;
     };
 
-    /** Every function of the file whose text names a layer, cut into statements. */
+    /**
+     * Every function of the file whose text names a layer, cut into statements.
+     */
     [[nodiscard]] std::vector<Body> LayerFunctions(
       const std::string& text
     )
@@ -182,7 +191,9 @@ bool ScfaStratumShown(float weight)
       return bodies;
     }
 
-    /** Whether a statement writes `name` or components of it. */
+    /**
+     * Whether a statement writes `name` or components of it.
+     */
     [[nodiscard]] bool Writes(
       const std::string& statement,
       const std::string& name
@@ -192,7 +203,9 @@ bool ScfaStratumShown(float weight)
       return std::regex_search(statement, write);
     }
 
-    /** Whether a statement writes `name` anywhere in it, also after an `if (...)` without braces. */
+    /**
+     * Whether a statement writes `name` anywhere in it, also after an `if (...)` without braces.
+     */
     [[nodiscard]] bool WritesAnywhere(
       const std::string& statement,
       const std::string& name
@@ -205,7 +218,9 @@ bool ScfaStratumShown(float weight)
       return std::regex_search(statement, write);
     }
 
-    /** Whether an expression has a comma outside its parentheses: a second value declared in the same statement. */
+    /**
+     * Whether an expression has a comma outside its parentheses: a second value declared in the same statement.
+     */
     [[nodiscard]] bool HasOuterComma(
       const std::string_view expression
     )

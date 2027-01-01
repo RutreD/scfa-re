@@ -28,7 +28,9 @@
 
 namespace scfa::server
 {
-  /** A map the host of a player-hosted lobby picked, as this server has it. */
+  /**
+   * A map the host of a player-hosted lobby picked, as this server has it.
+   */
   struct SMapFacts
   {
     std::string name;   // the map's own, or its folder's when it can't be read
@@ -37,7 +39,9 @@ namespace scfa::server
     int startSpots = 0;
   };
 
-  /** What a launch check compares (plan WP2.14), read from a game configuration (`CMatchLobby::LaunchGame`'s table). */
+  /**
+   * What a launch check compares (plan WP2.14), read from a game configuration (`CMatchLobby::LaunchGame`'s table).
+   */
   struct SLaunchFacts
   {
     std::string scenario;              // GameOptions.ScenarioFile
@@ -49,7 +53,9 @@ namespace scfa::server
     std::optional<SMapFacts> map = {}; // the scenario's, when it isn't the match's and the host may pick (--host-maps)
   };
 
-  /** The same map: the scenario file, case aside. */
+  /**
+   * The same map: the scenario file, case aside.
+   */
   [[nodiscard]] bool SameMap(const std::string& a, const std::string& b);
 
   /**
@@ -75,43 +81,66 @@ namespace scfa::server
   class CRoomSignaller
   {
   public:
-    /** A signal for one participant. */
+    /**
+     * A signal for one participant.
+     */
     struct SOutgoing
     {
       std::int32_t to = 0;
       std::vector<std::uint8_t> message;
     };
 
-    /** `scenario`: the map the logical host's lobby starts with. `flags`: `ELobbySignalFlags` for `Host` and `Join`. */
+    /**
+     * `scenario`: the map the logical host's lobby starts with. `flags`: `ELobbySignalFlags` for `Host` and `Join`.
+     */
     explicit CRoomSignaller(std::string scenario, std::uint8_t flags = 0);
 
-    /** The host picked another map: a host that takes over from now on starts its lobby with it. */
+    /**
+     * The host picked another map: a host that takes over from now on starts its lobby with it.
+     */
     void SetScenario(std::string scenario);
 
-    /** A participant of the match, in the match's order (the first is the logical host), by uid and FAF name. */
+    /**
+     * A participant of the match, in the match's order (the first is the logical host), by uid and FAF name.
+     */
     void AddParticipant(std::int32_t uid, std::string name);
 
-    /** `uid`'s channel is up for the first time. */
+    /**
+     * `uid`'s channel is up for the first time.
+     */
     void OnJoined(std::int32_t uid, std::vector<SOutgoing>& out);
-    /** `uid` has left (out of the game, or its connection gone for good). */
+    /**
+     * `uid` has left (out of the game, or its connection gone for good).
+     */
     void OnLeft(std::int32_t uid, std::vector<SOutgoing>& out);
-    /** Plan WPR.50: nothing has come from `uid` for a while; it may come back. A logical host that does is succeeded.
+    /**
+     * Plan WPR.50: nothing has come from `uid` for a while; it may come back. A logical host that does is succeeded.
      */
     void OnAway(std::int32_t uid, std::vector<SOutgoing>& out);
-    /** `uid` is heard again after `OnAway`: a role given out while it was away is given to it now. */
+    /**
+     * `uid` is heard again after `OnAway`: a role given out while it was away is given to it now.
+     */
     void OnBack(std::int32_t uid, std::vector<SOutgoing>& out);
 
-    /** The logical host's uid, or 0 without participants or once nobody can host. */
+    /**
+     * The logical host's uid, or 0 without participants or once nobody can host.
+     */
     [[nodiscard]] std::int32_t Host() const noexcept;
-    /** Participants who have their role and haven't left. */
+    /**
+     * Participants who have their role and haven't left.
+     */
     [[nodiscard]] std::size_t InLobby() const noexcept;
     [[nodiscard]] std::vector<std::int32_t> InLobbyUids() const;
-    /** The logical host left before launch and nobody is left to take over: the lobby can't go on. */
+    /**
+     * The logical host left before launch and nobody is left to take over: the lobby can't go on.
+     */
     [[nodiscard]] bool HostLeft() const noexcept
     {
       return mHostLeft;
     }
-    /** Times the logical host has been succeeded. */
+    /**
+     * Times the logical host has been succeeded.
+     */
     [[nodiscard]] unsigned Successions() const noexcept
     {
       return mSuccessions;
@@ -129,9 +158,13 @@ namespace scfa::server
     };
 
     void GiveRole(SParticipant& participant, std::vector<SOutgoing>& out);
-    /** Every participant here gets its role (from the current logical host), the host's first. */
+    /**
+     * Every participant here gets its role (from the current logical host), the host's first.
+     */
     void GiveRoles(std::vector<SOutgoing>& out);
-    /** The logical host has left or gone away: the next who can host takes over. */
+    /**
+     * The logical host has left or gone away: the next who can host takes over.
+     */
     void Succeed(std::vector<SOutgoing>& out);
     static void Push(std::vector<SOutgoing>& out, std::int32_t to, const remote::net::SRoomSignal& signal);
     [[nodiscard]] SParticipant* Find(std::int32_t uid) noexcept;

@@ -26,11 +26,15 @@ namespace platform::touch
   class HeldTip
   {
   public:
-    /// How long a tip has to have shown before the finger's lift to stay after it.
+    /**
+     * How long a tip has to have shown before the finger's lift to stay after it.
+     */
     static constexpr Millis kReadMilliseconds = 300;
 
-    /// A tip shows now, or none (`shown`), at `time`, of a control whose right click does something of its own or not
-    /// (`rightClicks`): whether the pointer leaves now, as the tip it stayed for went.
+    /**
+     * A tip shows now, or none (`shown`), at `time`, of a control whose right click does something of its own or not
+     * (`rightClicks`): whether the pointer leaves now, as the tip it stayed for went.
+     */
     [[nodiscard]] bool Shown(
       const bool shown,
       const bool rightClicks,
@@ -45,22 +49,28 @@ namespace platform::touch
       return !shown && Release();
     }
 
-    /// A finger rested on a control, whose right click it would be: whether it only read the control's tip.
+    /**
+     * A finger rested on a control, whose right click it would be: whether it only read the control's tip.
+     */
     [[nodiscard]] bool ReadsTip() const noexcept
     {
       return mShown && !mRightClicks;
     }
 
-    /// A finger rested, and the right button would go down where it is until it lifts: whether it does. It does not for
-    /// a rest that reads a tip.
+    /**
+     * A finger rested, and the right button would go down where it is until it lifts: whether it does. It does not for
+     * a rest that reads a tip.
+     */
     [[nodiscard]] bool RestPresses() noexcept
     {
       mRestHeldBack = ReadsTip();
       return !mRestHeldBack;
     }
 
-    /// The right button goes down or up otherwise, a tap of two fingers' or the lift of a finger that rested: whether
-    /// it does. Only the lift of a rest that did not press does not.
+    /**
+     * The right button goes down or up otherwise, a tap of two fingers' or the lift of a finger that rested: whether
+     * it does. Only the lift of a rest that did not press does not.
+     */
     [[nodiscard]] bool RightButtonGoes(
       const bool down
     ) noexcept
@@ -70,7 +80,9 @@ namespace platform::touch
       return goes;
     }
 
-    /// The last finger lifted at `lift`, and the pointer would leave now: whether it stays for the tip.
+    /**
+     * The last finger lifted at `lift`, and the pointer would leave now: whether it stays for the tip.
+     */
     [[nodiscard]] bool KeepsPointer(
       const Millis lift
     ) noexcept
@@ -79,7 +91,9 @@ namespace platform::touch
       return mKeeps;
     }
 
-    /// A finger came: whether the pointer leaves now, as it stayed for a tip.
+    /**
+     * A finger came: whether the pointer leaves now, as it stayed for a tip.
+     */
     [[nodiscard]] bool FingerCame() noexcept
     {
       return Release();

@@ -27,11 +27,17 @@ namespace scfa::editor
 
     void Draw(bool& open, const std::vector<EdUnitInfo>& units, bool canPlay);
 
-    /** The unit's values from the game's rules (empty when the rules or the unit aren't there). */
+    /**
+     * The unit's values from the game's rules (empty when the rules or the unit aren't there).
+     */
     [[nodiscard]] static UnitLabSource ReadUnit(const std::string& id);
-    /** Whether the game's rules have the unit. */
+    /**
+     * Whether the game's rules have the unit.
+     */
     [[nodiscard]] static bool GameHasUnit(const std::string& id);
-    /** Makes a derived unit of the selected one (an undo step) and selects it; or the error. */
+    /**
+     * Makes a derived unit of the selected one (an undo step) and selects it; or the error.
+     */
     [[nodiscard]] std::expected<void, std::string>
     Derive(const std::string& id, const std::string& name, const std::string& description);
     void SelectUnit(
@@ -44,10 +50,14 @@ namespace scfa::editor
     {
       return mUnit;
     }
-    /** Changes a field of the selected unit (an undo step merged with the last one of the same key); false when it
-     * didn't change. */
+    /**
+     * Changes a field of the selected unit (an undo step merged with the last one of the same key); false when it
+     * didn't change.
+     */
     bool SetField(const UnitLabField& field, double value, bool merge);
-    /** Model from an OBJ was pressed for this derived unit (the app asks for the file and makes the model). */
+    /**
+     * Model from an OBJ was pressed for this derived unit (the app asks for the file and makes the model).
+     */
     [[nodiscard]] bool TakeModelAsk(
       std::string& unit
     )
@@ -58,7 +68,9 @@ namespace scfa::editor
       unit = std::exchange(mModelAsk, {});
       return true;
     }
-    /** Test was pressed (the app writes, mounts and plays). */
+    /**
+     * Test was pressed (the app writes, mounts and plays).
+     */
     [[nodiscard]] bool TakeTestAsk() noexcept
     {
       const bool asked = mTestAsked;
@@ -74,7 +86,9 @@ namespace scfa::editor
     {
       return std::exchange(mTestInGameAsked, false);
     }
-    /** As the panel's buttons do (`/unittestgame`). */
+    /**
+     * As the panel's buttons do (`/unittestgame`).
+     */
     void AskTestInGame() noexcept
     {
       mTestInGameAsked = true;
@@ -85,17 +99,23 @@ namespace scfa::editor
     {
       mTestOrder = order;
     }
-    /** A quick order asked for: attack, move, patrol, stop, kill, heal, respawn, end ("" none). */
+    /**
+     * A quick order asked for: attack, move, patrol, stop, kill, heal, respawn, end ("" none).
+     */
     [[nodiscard]] std::string TakeTestOrder()
     {
       return std::exchange(mTestOrder, {});
     }
-    /** The test running (the unit under test, empty when none) and the sim's last state line. */
+    /**
+     * The test running (the unit under test, empty when none) and the sim's last state line.
+     */
     std::string testUnit;
     std::string testStatus;
     std::string testNote; // the sim's last note (which builder builds it, ...)
-    /** Studio's Effects panel in the test play: every projectile of the game (read before the play), the one picked and
-     * its speed; an effect template (EffectTemplates.lua's name) and its height above the unit. */
+    /**
+     * Studio's Effects panel in the test play: every projectile of the game (read before the play), the one picked and
+     * its speed; an effect template (EffectTemplates.lua's name) and its height above the unit.
+     */
     std::vector<std::string> testProjectiles;
     int testProjectile = 0;
     float testProjectileSpeed = 15.0f;
@@ -103,7 +123,9 @@ namespace scfa::editor
     float testEffectHeight = 1.0f;
 
   private:
-    /** The selected unit's weapons' projectiles: their numbers as project changes (Studio's fxedit.lua). */
+    /**
+     * The selected unit's weapons' projectiles: their numbers as project changes (Studio's fxedit.lua).
+     */
     void DrawProjectiles();
     bool mTestInGameAsked = false;
     std::string mTestOrder;

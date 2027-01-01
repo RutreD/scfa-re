@@ -36,7 +36,9 @@ namespace moho
     EAiTargetType targetType{};
     Vector3f position{Vector3f::ZERO};
     std::uint32_t targetEntityId{0};
-    /// The command id of the helper that draws this order's line (`IsClientOnlyCommand`), or 0.
+    /**
+     * The command id of the helper that draws this order's line (`IsClientOnlyCommand`), or 0.
+     */
     std::int32_t helperId{0};
   };
 
@@ -57,8 +59,10 @@ namespace moho
       bool operator==(const PreOrder& other) const noexcept = default;
     };
 
-    /// One engineer's build command for this factory. `missedBeats` counts beats in a row in which that
-    /// command was not in the engineer's queue; a short gap is tolerated while the queue is re-synced.
+    /**
+     * One engineer's build command for this factory. `missedBeats` counts beats in a row in which that
+     * command was not in the engineer's queue; a short gap is tolerated while the queue is re-synced.
+     */
     struct Builder
     {
       std::uint32_t builderId{0};
@@ -66,7 +70,9 @@ namespace moho
       std::uint8_t missedBeats{0};
     };
 
-    /// Slot of the client-only unit id (`MakePlannedProxyUnitId`), unique among live proxies.
+    /**
+     * Slot of the client-only unit id (`MakePlannedProxyUnitId`), unique among live proxies.
+     */
     std::uint32_t mProxyId{0};
     const REntityBlueprint* mBlueprint{nullptr};
     Vector3f mPosition{Vector3f::ZERO};
@@ -76,12 +82,22 @@ namespace moho
     bool mRepeatBuild{false};
     std::vector<Builder> mBuilders{};
 
-    /// The client-only unit. It sits in the session's entity map like the sim's units; the proxy only points
-    /// at it, and removes it itself when the plan goes during a game (`Destroy`).
+    /**
+     * The client-only unit. It sits in the session's entity map like the sim's units; the proxy only points
+     * at it, and removes it itself when the plan goes during a game (`Destroy`).
+     */
     UserUnit* mUserUnit{nullptr};
 
     void AddPreOrder(const std::string& bpId, std::int32_t count = 1);
     bool RemovePreOrderByIndex(std::size_t index, std::int32_t count);
+    /**
+     * Moves an entry to another one's place.
+     */
+    void MovePreOrder(std::size_t from, std::size_t to);
+    /**
+     * The queue panel shows neighbours of one kind as one row and names entries by their rows.
+     */
+    void JoinEqualNeighbours();
     void ClearPreOrders() noexcept;
 
     void AddRallyOrder(const RallyPointOrder& order, bool clear);
@@ -89,16 +105,24 @@ namespace moho
 
     [[nodiscard]] bool HasBuilder(std::uint32_t builderId, std::int32_t commandId) const noexcept;
     void AddBuilder(std::uint32_t builderId, std::int32_t commandId);
-    /// Removes every command of `builderId`; returns whether one was removed.
+    /**
+     * Removes every command of `builderId`; returns whether one was removed.
+     */
     bool RemoveBuilder(std::uint32_t builderId);
-    /// The first builder still listed, or 0.
+    /**
+     * The first builder still listed, or 0.
+     */
     [[nodiscard]] std::uint32_t FirstBuilderId() const noexcept;
   };
 
-  /// Most live planned factories at once: the size of the client-only serial range.
+  /**
+   * Most live planned factories at once: the size of the client-only serial range.
+   */
   inline constexpr std::uint32_t kMaxPlannedProxies = kClientOnlyUnitSerialCount;
 
-  /// The client-only unit id of proxy slot `proxyId` in army `armyIndex`.
+  /**
+   * The client-only unit id of proxy slot `proxyId` in army `armyIndex`.
+   */
   [[nodiscard]] constexpr std::uint32_t MakePlannedProxyUnitId(
     const std::uint8_t armyIndex,
     const std::uint32_t proxyId
@@ -125,10 +149,14 @@ namespace moho
 
     [[nodiscard]] static PlannedFactoryManager& Get() noexcept;
 
-    /// Whether `unit` is a planned factory's client-only unit. Its id says so; no sim unit has such an id.
+    /**
+     * Whether `unit` is a planned factory's client-only unit. Its id says so; no sim unit has such an id.
+     */
     [[nodiscard]] static bool IsPlannedProxyUnit(const UserUnit* unit) noexcept;
 
-    /// Whether any unit in `units` is a planned factory's client-only unit.
+    /**
+     * Whether any unit in `units` is a planned factory's client-only unit.
+     */
     [[nodiscard]] static bool AnyPlannedProxyUnit(const scfa::fastvector<UserUnit*>& units) noexcept;
 
     /**
@@ -160,7 +188,9 @@ namespace moho
      */
     bool RetargetFromPlannedFactory(CWldSession& session, SSTICommandIssueData& data);
 
-    /// A planned factory's rally line dragged to a new target (`ISSUE_SetCommandTarget` on its helper).
+    /**
+     * A planned factory's rally line dragged to a new target (`ISSUE_SetCommandTarget` on its helper).
+     */
     void OnRallyHelperRetargeted(std::int32_t helperId, const SSTITarget& target, const Vector3f& position);
 
     /**
@@ -169,17 +199,25 @@ namespace moho
      */
     void OnBuildOrderMoved(CWldSession& session, std::int32_t commandId, const Vector3f& position);
 
-    /// The planned factory `commandId` (an engineer's build order) builds, or null.
+    /**
+     * The planned factory `commandId` (an engineer's build order) builds, or null.
+     */
     [[nodiscard]] PlannedUnitProxy* FindByBuildCommand(std::int32_t commandId) noexcept;
 
-    /// Selects a planned factory as a click on it does: alone, or with `toggle` (shift) added to or taken
-    /// out of the selection.
+    /**
+     * Selects a planned factory as a click on it does: alone, or with `toggle` (shift) added to or taken
+     * out of the selection.
+     */
     static void SelectByClick(CWldSession& session, PlannedUnitProxy& proxy, bool toggle);
 
-    /// A planned factory's rally line removed (`ISSUE_RemoveCommandFromUnitQueue` on its helper).
+    /**
+     * A planned factory's rally line removed (`ISSUE_RemoveCommandFromUnitQueue` on its helper).
+     */
     void OnRallyHelperRemoved(CWldSession& session, std::int32_t helperId);
 
-    /// The proxy half of `ISSUE_FactoryCommand`: records the rally order and draws its line.
+    /**
+     * The proxy half of `ISSUE_FactoryCommand`: records the rally order and draws its line.
+     */
     void OnProxyFactoryCommand(
       CWldSession& session,
       const scfa::fastvector<UserUnit*>& proxyUnits,
@@ -187,25 +225,32 @@ namespace moho
       bool clearQueue
     );
 
-    /// Production orders for the selected planned factories (`IssueBlueprintCommand`).
-    void QueueOrdersOnSelected(const CWldSession& session, const std::string& bpId, std::int32_t count, bool clear);
-
-    /// From `UserUnit::Tick`, once per unit: remembers a unit that appeared while factories are planned.
+    /**
+     * From `UserUnit::Tick`, once per unit: remembers a unit that appeared while factories are planned.
+     */
     void NoteNewUnit(const UserUnit& unit);
 
-    /// Once per beat, after the units' ticks. See the class comment.
+    /**
+     * Once per beat, after the units' ticks. See the class comment.
+     */
     void Update(CWldSession& session);
 
-    /// Session end: drops every proxy and its pointer without touching its unit, which stays with the ending
-    /// session's entities like the sim's units do.
+    /**
+     * Session end: drops every proxy and its pointer without touching its unit, which stays with the ending
+     * session's entities like the sim's units do.
+     */
     void ForgetAll() noexcept;
 
-    /// The planned factory under a screen point, by its footprint at the cursor's ground point, then by
-    /// its projected centre within `pickRadius` pixels.
+    /**
+     * The planned factory under a screen point, by its footprint at the cursor's ground point, then by
+     * its projected centre within `pickRadius` pixels.
+     */
     [[nodiscard]] PlannedUnitProxy*
     PickAt(const GeomCamera3& camera, const Vector3f* cursorGround, float screenX, float screenY, float pickRadius);
 
-    /// The planned factory whose footprint contains `ground` (x, z), or null.
+    /**
+     * The planned factory whose footprint contains `ground` (x, z), or null.
+     */
     [[nodiscard]] PlannedUnitProxy* FindByFootprint(const Vector3f& ground);
 
     [[nodiscard]] PlannedUnitProxy* FindByUserUnit(const UserUnit* unit) noexcept;
@@ -229,11 +274,15 @@ namespace moho
     PlannedUnitProxy*
     AddProxy(std::uint32_t builderId, std::int32_t commandId, const REntityBlueprint* bp, const Vector3f& pos);
 
-    /// The proxy a newly appeared unit of blueprint `bp` at `pos` builds: same blueprint, within 2 world
-    /// units on the ground plane. The blueprint must match: a nearby factory of another kind is not it.
+    /**
+     * The proxy a newly appeared unit of blueprint `bp` at `pos` builds: same blueprint, within 2 world
+     * units on the ground plane. The blueprint must match: a nearby factory of another kind is not it.
+     */
     [[nodiscard]] PlannedUnitProxy* FindForNewUnit(const REntityBlueprint* bp, const Vector3f& pos) noexcept;
 
-    /// Removes `builderId`'s commands from every proxy (the proxies left without builders go at `Update`).
+    /**
+     * Removes `builderId`'s commands from every proxy (the proxies left without builders go at `Update`).
+     */
     void RemoveBuilder(std::uint32_t builderId);
 
     /**
@@ -242,18 +291,26 @@ namespace moho
      */
     std::vector<PlannedUnitProxy*> MoveBuildCommand(std::int32_t commandId, const Vector3f& pos);
 
-    /// Drops every proxy without touching its unit (tests and `ForgetAll`).
+    /**
+     * Drops every proxy without touching its unit (tests and `ForgetAll`).
+     */
     void Clear() noexcept;
 
-    /// Removes the proxy in slot `proxyId` when it has no unit (tests: in a game every proxy has one, and
-    /// only `Update` removes it).
+    /**
+     * Removes the proxy in slot `proxyId` when it has no unit (tests: in a game every proxy has one, and
+     * only `Update` removes it).
+     */
     bool RemoveUnitlessProxy(std::uint32_t proxyId) noexcept;
 
   private:
     void Dispatch(CWldSession& session, PlannedUnitProxy& proxy, UserUnit& factory);
-    /// Takes the proxy at `index` out of the list (nothing finds it after this) and returns it.
+    /**
+     * Takes the proxy at `index` out of the list (nothing finds it after this) and returns it.
+     */
     std::unique_ptr<PlannedUnitProxy> Take(std::size_t index);
-    /// Removes a taken proxy's unit and rally helpers from the session; `replacement` takes its selection.
+    /**
+     * Removes a taken proxy's unit and rally helpers from the session; `replacement` takes its selection.
+     */
     void Destroy(CWldSession& session, std::unique_ptr<PlannedUnitProxy> proxy, UserUnit* replacement);
     [[nodiscard]] std::uint32_t FreeSlot() const noexcept;
 

@@ -15,37 +15,53 @@
 
 namespace moho::griff::edge
 {
-  /// How long a finger is at an edge before the map moves: one that only passes there, or ends its box, moves nothing.
+  /**
+   * How long a finger is at an edge before the map moves: one that only passes there, or ends its box, moves nothing.
+   */
   constexpr std::int64_t kWaitMilliseconds = 200;
-  /// How far the map moves in a second, in parts of the view's shorter side: where a finger comes to the edge's zone,
-  /// and from the zone's outer half on, which a fingertip reaches without covering the edge.
+  /**
+   * How far the map moves in a second, in parts of the view's shorter side: where a finger comes to the edge's zone,
+   * and from the zone's outer half on, which a fingertip reaches without covering the edge.
+   */
   constexpr float kSlowest = 0.3f;
   constexpr float kFastest = 1.2f;
-  /// The zone is at most this part of the view's shorter side: a small view keeps a middle that moves nothing.
+  /**
+   * The zone is at most this part of the view's shorter side: a small view keeps a middle that moves nothing.
+   */
   constexpr float kMostOfView = 0.2f;
-  /// A longer frame moves the map as one of this length: no jump after a pause.
+  /**
+   * A longer frame moves the map as one of this length: no jump after a pause.
+   */
   constexpr std::int64_t kLongestFrameMilliseconds = 100;
 
-  /// How far the map goes with the frame, in the picture's pixels to the right and down, as CameraImpl::CameraPan
-  /// takes it.
+  /**
+   * How far the map goes with the frame, in the picture's pixels to the right and down, as CameraImpl::CameraPan
+   * takes it.
+   */
   struct Pan
   {
     float x = 0;
     float y = 0;
   };
 
-  /// One drag's scroll.
+  /**
+   * One drag's scroll.
+   */
   class Scroll
   {
   public:
-    /// `zone`: how near an edge the finger is at it, in the picture's pixels.
+    /**
+     * `zone`: how near an edge the finger is at it, in the picture's pixels.
+     */
     explicit Scroll(
       const float zone
     )
       : mZone(zone)
     {}
 
-    /// A frame with the finger at this place in the view.
+    /**
+     * A frame with the finger at this place in the view.
+     */
     [[nodiscard]] Pan Step(
       const place::Box& view,
       const float x,
@@ -70,7 +86,9 @@ namespace moho::griff::edge
   private:
     struct Edge
     {
-      /// The finger has been away from the edge in this drag: one that began there draws along the edge at first.
+      /**
+       * The finger has been away from the edge in this drag: one that began there draws along the edge at first.
+       */
       bool away = false;
       std::optional<std::int64_t> since;
 

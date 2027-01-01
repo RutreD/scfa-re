@@ -54,7 +54,13 @@ local kSigns = {
 local kColors = { uef = '2196f3', aeon = '4caf50', cybran = 'f44336', seraphim = 'ffc107' }
 
 -- 60 x 60 as well, drawn in currentColor.
+-- Griff's Groups key. The brackets keep the three arrowheads together at small HUD sizes.
+local group = '<path d="M14 9H7V51H14M46 9H53V51H46" fill="none" stroke="currentColor" stroke-width="4"/>' ..
+    '<path d="M30 11L40 28L30 24L20 28ZM19 29L28 45L19 41L10 45ZM41 29L50 45L41 41L32 45Z" fill="currentColor"/>'
 local kSymbols = {
+    groups = group,
+    groupsHidden = group .. '<path d="M9 8L51 52" stroke="#15272b" stroke-width="9"/>' ..
+        '<path d="M9 8L51 52" stroke="currentColor" stroke-width="4.5"/>',
     clock = '<g fill="none" stroke="currentColor" stroke-width="3.6"><circle cx="30" cy="30" r="22"/>' ..
         '<path d="M30 16V30L39 36" stroke-linecap="round" stroke-linejoin="round"/></g>' ..
         '<path d="M30 10.5V13M30 47V49.5M10.5 30H13M47 30H49.5" ' ..
@@ -100,7 +106,7 @@ function Badge(key, size)
         'stroke-linejoin="round"/><path d="' .. sign .. '" fill="#' .. kColors[key] .. '"/>') or nil
 end
 
---- The symbol `name` ('clock', 'area' or 'unknown') in `rgb`, `size` screen pixels square: a texture path, or nil.
+--- The symbol `name` in `rgb`, `size` screen pixels square: a texture path, or nil.
 function Symbol(name, rgb, size)
     return kSymbols[name] and Draw(size, '<g color="#' .. rgb .. '">' .. kSymbols[name] .. '</g>') or nil
 end

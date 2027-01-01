@@ -6,6 +6,7 @@
 #include <cctype>
 #include <chrono>
 #include <exception>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -20,6 +21,7 @@
 #include "moho/resource/CResourceWatcher.h"
 #include "moho/resource/ResourceFactory.h"
 #include "moho/serialization/PrefetchHandleBase.h"
+#include "moho/sim/SimWorkerPool.h"
 #include <mutex>
 #include "legacy/thread/Mutex.h"
 #include "legacy/thread/Thread.h"
@@ -30,8 +32,10 @@ namespace moho
   int res_PrefetcherActivityDelay = 3; // seconds
   int res_AfterPrefetchDelay = 250;    // milliseconds
   bool res_SpewLoadSpam = false;
-  // Added in our engine implementation. A 32-bit process has too little address space to keep
-  // files nobody uses.
+  /**
+   * Added in our engine implementation. A 32-bit process has too little address space to keep
+   * files nobody uses.
+   */
   int res_KeepSeconds = sizeof(void*) == 8 ? 120 : 0;
 } // namespace moho
 
@@ -58,7 +62,9 @@ namespace
     std::chrono::steady_clock::time_point used;
   };
 
-  /** Never freed: the list is emptied by RES_DropKept, before what the resources need goes. */
+  /**
+   * Never freed: the list is emptied by RES_DropKept, before what the resources need goes.
+   */
   struct KeptResources
   {
     std::mutex lock;
@@ -404,7 +410,10 @@ namespace moho
       }
 
       ResourceFactoryBase* const factory = FindFactory(record->mType);
+      const platform::LoaderId loader =
+        platform::LoaderId::Current(); // before the flag: its cleanup below covers all after
       record->mLoading = true;
+      record->mLoader = loader;
       lock.unlock();
       if (res_SpewLoadSpam) {
         scfa::Debugf("Pre-loading %s resource from %s", record->mType->GetName(), record->mId.name.c_str());
@@ -469,7 +478,10 @@ namespace moho
       return;
     }
     ResourceFactoryBase* const factory = FindFactory(record->mType);
+    const platform::LoaderId loader =
+      platform::LoaderId::Current(); // before the flag: its cleanup below covers all after
     record->mLoading = true;
+    record->mLoader = loader;
     lock.unlock();
     std::shared_ptr<void> preloaded;
     bool threw = false;
@@ -532,10 +544,17 @@ namespace moho
       if (soon.started) {
         soon.queued.notify_all();
       } else {
-        soon.started = true;
-        std::thread([this] {
-          PrefetchSoonThread();
-        }).detach();
+        try {
+          CheckWorkerStartLimit(0u);
+          std::thread([this] {
+            PrefetchSoonThread();
+          }).detach();
+          soon.started = true; // it waits for `mLock`, held here
+        } catch (const std::system_error&) {
+          // Read here instead, as callers wait for it; the next one asks again.
+          soon.queue.pop_back();
+          PreloadLocked(prefetch, lock);
+        }
       }
     }
     return PrefetchHandleBase(prefetch);
@@ -578,9 +597,16 @@ namespace moho
       if (mPrefetchThread) {
         mPrefetchQueued.notify_all();
       } else {
-        mPrefetchThread.reset(new fa::thread([this]() {
-          PrefetchThread();
-        }));
+        try {
+          CheckWorkerStartLimit(0u);
+          mPrefetchThread.reset(new fa::thread([this]() {
+            PrefetchThread();
+          }));
+        } catch (const std::system_error&) {
+          // As in PrefetchResourceSoon.
+          mPrefetchQueue.pop_back();
+          PreloadLocked(prefetch, lock);
+        }
       }
     }
 
@@ -660,6 +686,7 @@ namespace moho
   {
     const std::shared_ptr<PrefetchData> prefetch = record.mPrefetch.lock();
     while (record.mLoading) {
+      const platform::LoaderLift lift(record.mLoader);
       mLoadFinished.wait(lock);
     }
 
@@ -669,8 +696,7 @@ namespace moho
     }
 
     ResourceFactoryBase* const factory = FindFactory(record.mType);
-    record.mLoading = true;
-    ++mLoadsInProgress;
+    const platform::LoaderId loader = platform::LoaderId::Current(); // before the flag and its cleanup, both below
     const auto finish = [&]() {
       record.mResource = resource;
       if (!resource) {
@@ -683,6 +709,9 @@ namespace moho
       mLastLoadTime = std::chrono::steady_clock::now();
       mLoadFinished.notify_all();
     };
+    record.mLoading = true;
+    record.mLoader = loader;
+    ++mLoadsInProgress;
     while (true) {
       lock.unlock();
       try {

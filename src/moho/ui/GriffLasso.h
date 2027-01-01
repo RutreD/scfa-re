@@ -17,13 +17,17 @@
 
 namespace moho::griff::lasso
 {
-  /// How wide a line that is a lasso is at least on its way, in the picture's pixels: a finger's wobble is none, nor a
-  /// box's drag that comes back on its way to make its box smaller. 0: every drag is a box's, as without Griff
-  /// Enhanced.
+  /**
+   * How wide a line that is a lasso is at least on its way, in the picture's pixels: a finger's wobble is none, nor a
+   * box's drag that comes back on its way to make its box smaller. 0: every drag is a box's, as without Griff
+   * Enhanced.
+   */
   inline std::atomic<float> gLeastWidth{0};
 
-  /// How near its start the line has come back, as a part of its bounds' diagonal: half of it, as after three quarters
-  /// of a circle. A box's drag that turns a corner on its way ends at the other end of that diagonal.
+  /**
+   * How near its start the line has come back, as a part of its bounds' diagonal: half of it, as after three quarters
+   * of a circle. A box's drag that turns a corner on its way ends at the other end of that diagonal.
+   */
   constexpr float kBack = 0.5f;
 
   struct Point
@@ -40,9 +44,11 @@ namespace moho::griff::lasso
     float bottom = 0;
   };
 
-  /// How far the line from a place in front of the camera to another is seen, 1 all of it: a place on the map that a
-  /// scroll brought beside or behind the camera has none on the screen, and the line towards it ends this near to the
-  /// camera's plane, a part of the first place's distance from that plane (their `distance`s).
+  /**
+   * How far the line from a place in front of the camera to another is seen, 1 all of it: a place on the map that a
+   * scroll brought beside or behind the camera has none on the screen, and the line towards it ends this near to the
+   * camera's plane, a part of the first place's distance from that plane (their `distance`s).
+   */
   [[nodiscard]] inline float SeenPart(
     const float distance,
     const float otherDistance
@@ -53,8 +59,10 @@ namespace moho::griff::lasso
     return otherDistance >= nearest ? 1 : (distance - nearest) / (distance - otherDistance);
   }
 
-  /// Whether a place is so far before the camera's plane that a scroll may still go on with it (`distance`s as above):
-  /// well before the line to it is cut, as the camera follows its pan for a while.
+  /**
+   * Whether a place is so far before the camera's plane that a scroll may still go on with it (`distance`s as above):
+   * well before the line to it is cut, as the camera follows its pan for a while.
+   */
   [[nodiscard]] inline bool InSight(
     const float distance,
     const float otherDistance
@@ -64,7 +72,9 @@ namespace moho::griff::lasso
     return otherDistance >= kNearest * distance;
   }
 
-  /// How far a place on the map is before the camera's plane, through the camera's view and projection.
+  /**
+   * How far a place on the map is before the camera's plane, through the camera's view and projection.
+   */
   template <class Matrix, class Place>
   [[nodiscard]] float DistanceFromPlane(
     const Matrix& viewProjection,
@@ -75,7 +85,9 @@ namespace moho::griff::lasso
       viewProjection.r[3].w;
   }
 
-  /// The line a drag has gone so far.
+  /**
+   * The line a drag has gone so far.
+   */
   class Line
   {
   public:
@@ -107,7 +119,9 @@ namespace moho::griff::lasso
       mPoints.push_back({x, y});
     }
 
-    /// Begins again, for the same line elsewhere on the screen: the camera moved over the map it was drawn on.
+    /**
+     * Begins again, for the same line elsewhere on the screen: the camera moved over the map it was drawn on.
+     */
     void Clear()
     {
       mPoints.clear();
@@ -115,7 +129,9 @@ namespace moho::griff::lasso
       mLength = 0;
     }
 
-    /// Whether the line, closed from its end to its start, is the selection as it is now.
+    /**
+     * Whether the line, closed from its end to its start, is the selection as it is now.
+     */
     [[nodiscard]] bool Loops() const
     {
       if (mPoints.size() < 3) {
@@ -131,7 +147,9 @@ namespace moho::griff::lasso
       return gap <= kBack * diagonal && twiceArea >= mLeastWidth * (mLength + gap);
     }
 
-    /// Whether the closed line goes around this place, in either direction and however often.
+    /**
+     * Whether the closed line goes around this place, in either direction and however often.
+     */
     [[nodiscard]] bool GoesAround(
       const float x,
       const float y
@@ -167,7 +185,9 @@ namespace moho::griff::lasso
     float mLeastWidth;
     std::vector<Point> mPoints;
     Bounds mBounds;
-    /// Twice the signed area between the line so far and the picture's corner.
+    /**
+     * Twice the signed area between the line so far and the picture's corner.
+     */
     float mTwiceArea = 0;
     float mLength = 0;
   };

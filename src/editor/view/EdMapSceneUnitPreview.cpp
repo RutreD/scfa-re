@@ -37,7 +37,9 @@ namespace scfa::editor
   {
     constexpr float kPreviewPi = 3.14159265f;
 
-    /** The army colours the game gives slots 1-8 (ARGB). */
+    /**
+     * The army colours the game gives slots 1-8 (ARGB).
+     */
     std::uint32_t ArmyColour(
       const int army
     )
@@ -55,7 +57,9 @@ namespace scfa::editor
       return kColours[std::clamp(army, 0, 7)];
     }
 
-    /** The preview's colour: one of Studio's named team colours (0xAARRGGBB as ArmyColour), or the army's. */
+    /**
+     * The preview's colour: one of Studio's named team colours (0xAARRGGBB as ArmyColour), or the army's.
+     */
     std::uint32_t PreviewColour(
       const UnitPreviewState& s
     )

@@ -10,9 +10,13 @@
 
 namespace moho
 {
-  // Default terrain index-sheet capacity (divisible by 3).
+  /**
+   * Default terrain index-sheet capacity (divisible by 3).
+   */
   inline constexpr std::int32_t kInitialTerrainIndexCapacity = 199998;
-  // Upper cap for dynamic terrain index-sheet growth (8x initial, divisible by 3, ~3.2 MB of 16-bit indices).
+  /**
+   * Upper cap for dynamic terrain index-sheet growth (8x initial, divisible by 3, ~3.2 MB of 16-bit indices).
+   */
   inline constexpr std::int32_t kMaxTerrainIndexCapacity = kInitialTerrainIndexCapacity * 8;
 
   [[nodiscard]] constexpr std::int32_t NextTerrainIndexCapacity(

@@ -74,7 +74,9 @@ namespace moho
   public:
     inline static scfa::RType* sType = nullptr;
 
-    /// `ownerLinkSlot`, then `nextInOwner`. Null slot = unbound.
+    /**
+     * `ownerLinkSlot`, then `nextInOwner`. Null slot = unbound.
+     */
     WeakPtr<ManyToOneListener<TEvent>> mListener;
 
     /**

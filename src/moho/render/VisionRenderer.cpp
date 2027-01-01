@@ -7,9 +7,15 @@
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <future>
 #include <vector>
 
+#include "platform/PlatformDefines.h"
+#if SCFA_PLATFORM_POSIX
+#include "platform/posix/SystemPosix.h"
+#endif
 #include "scfa/core/containers/FastVector.h"
+#include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/RenderProfiler.h"
@@ -132,19 +138,26 @@ namespace
    * changed (`VisionDB::EmitterStateVersion`), and only the blocks of the buffer that differ
    * are uploaded; the per-frame interpolation and footprint test run in the vertex shader. The
    * CPU walk this replaces interpolated and box-tested the tree every frame. Emitters whose circle the others cover
-   * aren't drawn (`ren_FogCover`, VisionCover.h).
+   * aren't drawn (`ren_FogCover`, VisionCover.h); a large army's are sorted out on a worker while the frame draws.
    */
   class GpuVisionCaster
   {
   public:
     [[nodiscard]] static GpuVisionCaster& Get()
     {
-      static GpuVisionCaster sCaster;
+      [[clang::no_destroy]] static GpuVisionCaster sCaster;
       return sCaster;
     }
 
-    /** `ren_GpuFog` is on and the backend can draw this path (built on first use). */
+    /**
+     * `ren_GpuFog` is on and the backend can draw this path (built on first use).
+     */
     [[nodiscard]] bool IsActive();
+
+    /**
+     * Collects the emitters of `db` when they changed and starts to sort out the covered ones.
+     */
+    void Collect(const moho::VisionDB& db);
 
     /**
      * Brings the emitter buffer up to date with `db` (a no-op while its state version is
@@ -152,10 +165,14 @@ namespace
      */
     [[nodiscard]] bool Prepare(moho::VisionRenderer& renderer, const moho::VisionDB& db);
 
-    /** How many emitters `TryAdd` would emit for `box` and `interpolant` (the `Vision_Total` stat). */
+    /**
+     * How many emitters `TryAdd` would emit for `box` and `interpolant` (the `Vision_Total` stat).
+     */
     [[nodiscard]] std::int32_t CountVisible(const moho::math::Box2f& box, float interpolant) const;
 
-    /** Stencils the prepared emitters as CastVision does. */
+    /**
+     * Stencils the prepared emitters as CastVision does.
+     */
     void Cast(
       moho::VisionRenderer& renderer,
       const moho::GeomCamera3& camera,
@@ -165,6 +182,11 @@ namespace
 
   private:
     [[nodiscard]] bool RefreshCylinder(moho::VisionRenderer& renderer);
+
+    /**
+     * Waits for the worker; until then only it may touch `mEmitters`, `mMerged`, `mNeeded` and `mCover`.
+     */
+    void FinishReduce();
 
     struct Constants
     {
@@ -187,9 +209,15 @@ namespace
     std::uint64_t mEmitterVersion = ~0ull;
     std::vector<moho::VisionDB::EmitterCircles> mEmitters;
     moho::VisionCover mCover;
+    std::vector<moho::VisionDB::EmitterCircles> mMerged; // reused scratch for VisionCover::Reduce
     std::vector<moho::VisionDB::EmitterCircles> mNeeded; // the emitters in the buffer while mReduced
+    std::future<void> mReducing;
     bool mReduced = false;
-    std::uint32_t mDrawn = 0U; // how many emitters the buffer holds
+    bool mUploaded = false; // the buffer holds the emitters collected last
+    float mClusterEps = 0.0f;
+    std::uint32_t mDrawn = 0U;           // how many emitters the buffer holds
+    std::uint64_t mRebuildCount = 0U;    // throttles [FogCover] log lines
+    std::uint64_t mCountedFrame = ~0ULL; // ensures per-frame fog.* counters count once per frame
     scfa::gal::GpuBuffer* mEmitterBuffer = nullptr;
     moho::GpuArrayStream mEmitterStream{"VisionEmitters", sizeof(moho::VisionDB::EmitterCircles)};
   };
@@ -214,6 +242,16 @@ namespace moho
     "With ren_GpuFog: 1 (the default) leaves out the vision circles that others cover wholly, as in an army that "
     "stands together. The picture is the same. 0 draws every circle.",
     &ren_FogCover
+  );
+
+  float ren_FogClusterEps = 0.0f;
+
+  TConVar<float> gTConVar_ren_FogClusterEps(
+    "ren_FogClusterEps",
+    "With ren_FogCover: maximum radius expansion (in map units, capped at 5% of the cluster's base radius) allowed "
+    "when merging nearby vision emitters into one cluster. 0 (the default) keeps the exact sight outline; 1.0 draws "
+    "far fewer circles for a dense swarm, and its outline can move by a unit from beat to beat.",
+    &ren_FogClusterEps
   );
 } // namespace moho
 
@@ -312,6 +350,51 @@ namespace
     return mCylinder != nullptr;
   }
 
+  void GpuVisionCaster::FinishReduce()
+  {
+    if (mReducing.valid()) {
+      const scfa::gal::RenderProfileScope profile("FogCoverWait"); // render profile: the worker wasn't done yet
+      mReducing.get();
+    }
+  }
+
+  void GpuVisionCaster::Collect(
+    const moho::VisionDB& db
+  )
+  {
+    const std::uint64_t version = moho::VisionDB::EmitterStateVersion();
+    const float clusterEps =
+      std::isfinite(moho::ren_FogClusterEps) ? std::clamp(moho::ren_FogClusterEps, 0.0f, 16.0f) : 0.0f;
+    if (
+      &db == mEmitterSource && version == mEmitterVersion && mReduced == moho::ren_FogCover && mClusterEps == clusterEps
+    ) {
+      return;
+    }
+    FinishReduce();
+    const scfa::gal::RenderProfileScope profile("FogCover");
+    db.CollectEmitters(mEmitters);
+    mEmitterSource = &db;
+    mEmitterVersion = version;
+    mReduced = moho::ren_FogCover;
+    mClusterEps = clusterEps;
+    mUploaded = false;
+    if (!mReduced) {
+      return;
+    }
+    // Up to this many are sorted out in less time than handing them over is worth.
+    constexpr std::size_t kInlineMost = 128U;
+    if (mEmitters.size() > kInlineMost && moho::CUserWorkerPool::ConfiguredWorkerCount() != 0U) {
+      mReducing = std::async(std::launch::async, [this, clusterEps] {
+#if SCFA_PLATFORM_POSIX // the frame waits for it, and on macOS a new thread stands below the simulation
+        platform::posix::SetThreadWork(platform::posix::ThreadWork::Frame);
+#endif
+        mCover.Reduce(mEmitters, mNeeded, mMerged, clusterEps);
+      });
+    } else {
+      mCover.Reduce(mEmitters, mNeeded, mMerged, clusterEps);
+    }
+  }
+
   bool GpuVisionCaster::Prepare(
     moho::VisionRenderer& renderer,
     const moho::VisionDB& db
@@ -320,21 +403,27 @@ namespace
     if (!RefreshCylinder(renderer) || renderer.mGeometry.mIndexBuffer == nullptr) {
       return false;
     }
-    const std::uint64_t version = moho::VisionDB::EmitterStateVersion();
-    if (
-      &db != mEmitterSource || version != mEmitterVersion || mEmitterBuffer == nullptr || mReduced != moho::ren_FogCover
-    ) {
-      db.CollectEmitters(mEmitters);
-      mReduced = moho::ren_FogCover;
-      if (mReduced) {
-        const scfa::gal::RenderProfileScope profile("FogCover");
-        mCover.Reduce(mEmitters, mNeeded);
-      }
+    Collect(db);
+    FinishReduce();
+    if (!mUploaded || mEmitterBuffer == nullptr) {
       const std::vector<moho::VisionDB::EmitterCircles>& drawn = mReduced ? mNeeded : mEmitters;
       mDrawn = static_cast<std::uint32_t>(drawn.size());
+      if (scfa::gal::RenderProfiler::Enabled() && (mRebuildCount++ % 10U) == 0U && !mEmitters.empty()) {
+        const std::size_t total = mEmitters.size();
+        const std::size_t kept = drawn.size();
+        const double keptPct = (static_cast<double>(kept) * 100.0) / static_cast<double>(total);
+        scfa::Logf(
+          "[FogCover] reduce=%d eps=%.2f emitters=%zu drawn=%zu culled=%zu (%.1f%% drawn)",
+          mReduced ? 1 : 0,
+          mClusterEps,
+          total,
+          kept,
+          total > kept ? (total - kept) : 0U,
+          keptPct
+        );
+      }
       mEmitterBuffer = mEmitterStream.Update(drawn.data(), drawn.size());
-      mEmitterSource = &db;
-      mEmitterVersion = version;
+      mUploaded = true;
     }
     return mEmitterBuffer != nullptr;
   }
@@ -410,6 +499,13 @@ namespace
     call.indexBuffer = renderer.mGeometry.mIndexBuffer.get();
     call.vertexCountPerInstance = static_cast<std::uint32_t>(renderer.mIndexCount);
     call.instanceCount = mDrawn;
+    const std::uint64_t frame = scfa::gal::RenderProfiler::Get().GetSummary().frames;
+    if (frame != mCountedFrame) {
+      mCountedFrame = frame;
+      SCFA_PROFILE_COUNT("fog.emitters", mEmitters.size());
+      SCFA_PROFILE_COUNT("fog.drawn", mDrawn);
+      SCFA_PROFILE_COUNT("fog.culled", mEmitters.size() > mDrawn ? (mEmitters.size() - mDrawn) : 0U);
+    }
     mDevice->DrawGpuProgram(call);
   }
 } // namespace
@@ -589,7 +685,9 @@ namespace moho
 
   namespace
   {
-    /** Changed in our engine implementation: `CHeightField::ConvexIntersection` of a camera solid. */
+    /**
+     * Changed in our engine implementation: `CHeightField::ConvexIntersection` of a camera solid.
+     */
     [[nodiscard]] moho::math::AxisAlignedBox3f TerrainFootprintOf(
       const CHeightField& field,
       const CGeomSolid3& solid
@@ -627,6 +725,16 @@ namespace moho
       return entry.mFootprint;
     }
   } // namespace
+
+  void PrepareFogOfWar(
+    const CWldSession& session
+  )
+  {
+    GpuVisionCaster& gpuCaster = GpuVisionCaster::Get();
+    if (gpuCaster.IsActive()) {
+      gpuCaster.Collect(session.mVisionDb);
+    }
+  }
 
   void RenderFogOfWar(
     CWldSession& session,

@@ -9,10 +9,14 @@
 
 namespace moho::touch::task
 {
-  // A task's argument (host::Task): two places of the picture go in it.
+  /**
+   * A task's argument (host::Task): two places of the picture go in it.
+   */
   using Argument = std::uint64_t;
 
-  /// Up to two places of the picture, each coordinate below 65536, or a place and two other numbers.
+  /**
+   * Up to two places of the picture, each coordinate below 65536, or a place and two other numbers.
+   */
   [[nodiscard]] inline Argument Places(
     const int x0,
     const int y0,
@@ -34,7 +38,9 @@ namespace moho::touch::task
     return static_cast<int>(places >> (16 * index) & 0xFFFFU);
   }
 
-  /// A number that Places took within -32768 to 32767, such as a velocity, read back with its sign.
+  /**
+   * A number that Places took within -32768 to 32767, such as a velocity, read back with its sign.
+   */
   [[nodiscard]] inline int SignedCoordinate(
     const Argument places,
     const int index

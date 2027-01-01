@@ -80,7 +80,9 @@ namespace moho
       , nextInOwner(nullptr)
     {}
 
-    /** Binds the slot only; the caller links the node, which sets `nextInOwner`. */
+    /**
+     * Binds the slot only; the caller links the node, which sets `nextInOwner`.
+     */
     explicit WeakPtrNode(
       WeakObject* const slot
     ) noexcept
@@ -261,7 +263,9 @@ namespace moho
       }
     }
 
-    /** True while this node is on an owner's chain, i.e. points at something. */
+    /**
+     * True while this node is on an owner's chain, i.e. points at something.
+     */
     [[nodiscard]] bool HasValue() const noexcept
     {
       return ownerLinkSlot != nullptr;
@@ -413,7 +417,9 @@ namespace moho
 
   // `WeakPtr<WeakObject>` stands for every `WeakPtr<T>`: the template adds no data to the node.
 
-  // The same layout in pointer units, checked on x64 too.
+  /**
+   * The same layout in pointer units, checked on x64 too.
+   */
   static_assert(sizeof(WeakPtrNode) == 2 * sizeof(void*), "WeakPtrNode must be two pointers");
   static_assert(sizeof(WeakPtr<WeakObject>) == sizeof(WeakPtrNode), "WeakPtr<T> must add no data to WeakPtrNode");
   static_assert(offsetof(WeakPtr<WeakObject>, ownerLinkSlot) == 0, "WeakPtr<T>::ownerLinkSlot must lead the node");
@@ -423,7 +429,9 @@ namespace moho
   );
   static_assert(std::is_standard_layout_v<WeakPtr<WeakObject>>, "WeakPtr<T> must stay standard layout");
 
-  /** Unlinks this node from its owner's intrusive weak-link chain. The node's own storage is left untouched. */
+  /**
+   * Unlinks this node from its owner's intrusive weak-link chain. The node's own storage is left untouched.
+   */
   template <class T>
   inline WeakPtr<T>::~WeakPtr() noexcept
   {

@@ -41,7 +41,9 @@ namespace moho
 
   using EntityCategorySet = BVSet<const RBlueprint*, EntityCategoryHelper>;
 #if SCFA_ARCH_X86
-  // Lua memory accounting charges this payload at this size on every build (LuaMemAccounting.cpp).
+  /**
+   * Lua memory accounting charges this payload at this size on every build (LuaMemAccounting.cpp).
+   */
   static_assert(sizeof(EntityCategorySet) == 0x28);
 #endif
 

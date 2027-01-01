@@ -100,7 +100,9 @@ namespace moho
      */
     virtual void UpdateEntityData(const SSTIEntityVariableData& variableData);
 #if SCFA_ARCH_64BIT
-    /// sim_SyncEntityDelta: the whole record this short one stands for (the copy with `payload` over it), applied.
+    /**
+     * sim_SyncEntityDelta: the whole record this short one stands for (the copy with `payload` over it), applied.
+     */
     void UpdateEntityHotData(const SSTIEntityHotData& payload);
 #endif
 
@@ -125,7 +127,9 @@ namespace moho
     [[nodiscard]] SEntityDataUpdate BeginEntityDataUpdate(const SSTIEntityVariableData& variableData);
     void ApplyEntityDataUpdate(const SSTIEntityVariableData& variableData, SEntityDataUpdate& update);
     void FinishEntityDataUpdate(const SSTIEntityVariableData& variableData, const SEntityDataUpdate& update);
-    /// Works out, after Apply, the mesh bounds Finish reads (`wld_ParallelSyncPrep`); writes only the mesh instance.
+    /**
+     * Works out, after Apply, the mesh bounds Finish reads (`wld_ParallelSyncPrep`); writes only the mesh instance.
+     */
     void PrepareEntityDataFinish(const SEntityDataUpdate& update) const;
 
     /**
@@ -134,8 +138,10 @@ namespace moho
      */
     [[nodiscard]] bool EntityDataUpdateIsLocal(const SSTIEntityVariableData& variableData) const;
 
-    /// Added in our engine implementation (wld_SyncPrefetch): asks for the cache lines the sync apply's
-    /// main-thread loops read first.
+    /**
+     * Added in our engine implementation (wld_SyncPrefetch): asks for the cache lines the sync apply's
+     * main-thread loops read first.
+     */
     void PrefetchSync() const noexcept
     {
       __builtin_prefetch(this, 0, 1);
@@ -143,8 +149,10 @@ namespace moho
       __builtin_prefetch(&mArmy, 0, 1);
     }
 
-    /// Added in our engine implementation: true when Begin would run the focus-army damage
-    /// notification (UI Lua).
+    /**
+     * Added in our engine implementation: true when Begin would run the focus-army damage
+     * notification (UI Lua).
+     */
     [[nodiscard]] bool EntityDataUpdateRunsLua(const SSTIEntityVariableData& variableData) const;
 
     /**
@@ -237,11 +245,13 @@ namespace moho
 
   public:
     CWldSession* mSession;
-    /// The entity's registration in the session's mesh spatial database. The
-    /// constructor registers it
-    /// (`SpatialDB_MeshInstance::Register`) with the category routing mask, and
-    /// `~SpatialDB_MeshInstance` unregisters it as an ordinary member
-    /// destructor.
+    /**
+     * The entity's registration in the session's mesh spatial database. The
+     * constructor registers it
+     * (`SpatialDB_MeshInstance::Register`) with the category routing mask, and
+     * `~SpatialDB_MeshInstance` unregisters it as an ordinary member
+     * destructor.
+     */
     SpatialDBEntry<UserEntity> mSpatialDbEntry;
     VisionDB::Handle* mVisionHandle;
     std::shared_ptr<CAniPose> mPosePrimary;
@@ -271,8 +281,10 @@ namespace moho
     VTransform mTransform;
     float mLastInterpAmt;
     std::uint8_t mHasInitialUpdate;
-    /// Set by `CWldSession::OrphanEntity` when the sim is done with the entity
-    /// but the client still has it on screen.
+    /**
+     * Set by `CWldSession::OrphanEntity` when the sim is done with the entity
+     * but the client still has it on screen.
+     */
     std::uint8_t mMarkedForDeletion;
   };
 } // namespace moho

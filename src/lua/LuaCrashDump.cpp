@@ -21,8 +21,10 @@
 namespace
 {
 
-  // Guards the registry and the error ring: states are opened, closed, named and fail on several threads at once.
-  // Never destroyed, as other statics close their states at exit.
+  /**
+   * Guards the registry and the error ring: states are opened, closed, named and fail on several threads at once.
+   * Never destroyed, as other statics close their states at exit.
+   */
   std::timed_mutex& RegistryLock()
   {
     [[clang::no_destroy]] static std::timed_mutex lock;
@@ -32,8 +34,10 @@ namespace
 
   constexpr std::chrono::milliseconds kReportLockWait{200};
 
-  // Holds the registry's lock for a scope. A report goes on without it when its own thread holds it already (it crashed
-  // in here, or a report is being written) or when the wait runs out, as the holder may be stopped.
+  /**
+   * Holds the registry's lock for a scope. A report goes on without it when its own thread holds it already (it crashed
+   * in here, or a report is being written) or when the wait runs out, as the holder may be stopped.
+   */
   class RegistryGuard
   {
   public:
@@ -79,9 +83,11 @@ namespace
     std::atomic<int> activeCount = 0;
   };
 
-  // Bounded ring of recent Lua error records for the crash report. Each
-  // entry: vm name (stripped to 23 chars), first line of the message.
-  // Written only when an error raises, read only by the report writer.
+  /**
+   * Bounded ring of recent Lua error records for the crash report. Each
+   * entry: vm name (stripped to 23 chars), first line of the message.
+   * Written only when an error raises, read only by the report writer.
+   */
   constexpr int kMaxErrorRecords = 32;
   struct ErrorRing
   {
@@ -102,7 +108,9 @@ namespace
   // Crash-safe primitives (no allocation: fixed buffers, plain fprintf)
   // ------------------------------------------------------------------
 
-  // Format-checked by the compiler: on x86 a 4-byte specifier given a long long shifts every later argument.
+  /**
+   * Format-checked by the compiler: on x86 a 4-byte specifier given a long long shifts every later argument.
+   */
   [[gnu::format(printf, 2, 3)]] void DumpLine(
     std::FILE* const sink,
     const char* const format,
@@ -162,7 +170,9 @@ namespace
     }
   }
 
-  // Renders one TObject into a fixed buffer, allocation-free.
+  /**
+   * Renders one TObject into a fixed buffer, allocation-free.
+   */
   void DescribeTObject(
     const LuaPlus::TObject& object,
     char* const out,
@@ -198,7 +208,9 @@ namespace
     }
   }
 
-  // The frame's source chunk name, guarded (chunk names are TString*).
+  /**
+   * The frame's source chunk name, guarded (chunk names are TString*).
+   */
   void DescribeSource(
     const Proto* const proto,
     char* const out,
@@ -296,8 +308,10 @@ namespace
     }
   }
 
-  // Is this frame executing inside the table code family? The report uses it to decide whether to dump the table
-  // operands sitting in the frame's registers.
+  /**
+   * Is this frame executing inside the table code family? The report uses it to decide whether to dump the table
+   * operands sitting in the frame's registers.
+   */
   void DumpTableOperandsInFrame(
     std::FILE* const sink,
     const lua_State* const state,
@@ -327,8 +341,10 @@ namespace
   // One VM
   // ------------------------------------------------------------------
 
-  // Up to 8 register previews for one frame - the values the crashing
-  // line was actually operating on, not just the innermost frame's.
+  /**
+   * Up to 8 register previews for one frame - the values the crashing
+   * line was actually operating on, not just the innermost frame's.
+   */
   void DumpFrameRegisters(
     std::FILE* const sink,
     const int index,
@@ -366,8 +382,10 @@ namespace
     DumpLine(sink, "%s", line);
   }
 
-  // Suspended coroutines do not appear in the registry (only the root VMs register) nor in lstate (only the running
-  // one). Walk both GC root lanes for LUA_TTHREAD objects and dump each live coroutine's frames.
+  /**
+   * Suspended coroutines do not appear in the registry (only the root VMs register) nor in lstate (only the running
+   * one). Walk both GC root lanes for LUA_TTHREAD objects and dump each live coroutine's frames.
+   */
   void DescribeVmInternal(std::FILE* sink, lua_State* state, int index, bool followLstate);
 
   void DumpCoroutines(
@@ -416,7 +434,9 @@ namespace
     }
   }
 
-  // Display name for a registry slot, or a stable fallback.
+  /**
+   * Display name for a registry slot, or a stable fallback.
+   */
   const char* VmNameAt(
     const int index
   )
@@ -641,8 +661,10 @@ namespace lua
   namespace
   {
 
-    // Registers the Lua section with the crash reporter at load time, so any fatal path after static init includes the
-    // Lua dump without an explicit startup call in engine code.
+    /**
+     * Registers the Lua section with the crash reporter at load time, so any fatal path after static init includes the
+     * Lua dump without an explicit startup call in engine code.
+     */
     void WriteLuaCrashSectionAdapter(
       std::FILE* const sink,
       const scfa::diag::CrashSectionInfo& info

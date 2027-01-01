@@ -68,8 +68,10 @@ void moho::register_CAiTransportImplTypeInfo()
   (void)AcquireCAiTransportImplTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CAiTransportImplTypeInfo_aad447,
   moho::register_CAiTransportImplTypeInfo

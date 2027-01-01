@@ -24,10 +24,14 @@ namespace moho
   struct SWorldTrail
   {
 
-    /// Ribbon start, the trail point interpolated at `(tick, 0.0)`.
+    /**
+     * Ribbon start, the trail point interpolated at `(tick, 0.0)`.
+     */
     moho::math::Vector3<float> mStartPos;
 
-    /// Ribbon end, the trail point interpolated at `(tick, interpScale)`.
+    /**
+     * Ribbon end, the trail point interpolated at `(tick, interpScale)`.
+     */
     moho::math::Vector3<float> mEndPos;
 
     /**
@@ -40,7 +44,9 @@ namespace moho
      */
     moho::math::Vector3<float> mStartTangent;
 
-    /// Ribbon tangent at `mEndPos`: this segment's normalized direction.
+    /**
+     * Ribbon tangent at `mEndPos`: this segment's normalized direction.
+     */
     moho::math::Vector3<float> mEndTangent;
 
     /**
@@ -51,10 +57,14 @@ namespace moho
     float mStartAge = 0.0f;
     float mEndAge = 0.0f;
 
-    /// Lifetime in frames (blueprint `TrailLength`); the work-item interval is `mLifetime + 1`.
+    /**
+     * Lifetime in frames (blueprint `TrailLength`); the work-item interval is `mLifetime + 1`.
+     */
     float mLifetime = 0.0f;
 
-    /// Emitter age when this segment was emitted, negated; advanced with the two ages above.
+    /**
+     * Emitter age when this segment was emitted, negated; advanced with the two ages above.
+     */
     float mEmitterAge = 0.0f;
 
     /**
@@ -65,19 +75,29 @@ namespace moho
     float mTexCoordStart = 0.0f;
     float mTexCoordEnd = 0.0f;
 
-    /// Blueprint `SortOrder`; the primary bucket-key sort scalar.
+    /**
+     * Blueprint `SortOrder`; the primary bucket-key sort scalar.
+     */
     float mSortOrder = 0.0f;
 
-    /// Blueprint `StartSize`; the ribbon half-width handed to every vertex.
+    /**
+     * Blueprint `StartSize`; the ribbon half-width handed to every vertex.
+     */
     float mSize = 0.0f;
 
-    /// Blueprint `RepeatTexture`, resolved through `CEfxTrailEmitter::mParticleTextures[0]`.
+    /**
+     * Blueprint `RepeatTexture`, resolved through `CEfxTrailEmitter::mParticleTextures[0]`.
+     */
     CountedPtr_CParticleTexture mTexture;
 
-    /// Blueprint `RampTexture`, resolved through `CEfxTrailEmitter::mParticleTextures[1]`.
+    /**
+     * Blueprint `RampTexture`, resolved through `CEfxTrailEmitter::mParticleTextures[1]`.
+     */
     CountedPtr_CParticleTexture mRampTexture;
 
-    /// Effect technique family; always the literal `"TPolyTrail"`.
+    /**
+     * Effect technique family; always the literal `"TPolyTrail"`.
+     */
     const char* mTypeTag = nullptr;
 
     /**

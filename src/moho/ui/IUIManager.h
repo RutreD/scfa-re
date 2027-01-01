@@ -157,6 +157,7 @@ namespace moho
 
   /**
    * Invokes `/lua/ui/uimain.lua:ShowEscapeDialog(showDialog)`.
+   * @return False when nothing could ask: the interface has no Lua state, or its script failed (the log says how).
    */
   [[nodiscard]] bool ShowEscapeDialog(bool showDialog);
 
@@ -172,17 +173,47 @@ namespace moho
    */
   void UI_NoteServerGameQuiet(bool quiet);
 
-  /// Added in our engine implementation (issue #796): `/lua/ui/uimain.lua:OnServerFocusRefused(asked, kept)`, armies
-  /// numbered from 1: the game server kept the player on `kept` when they asked to watch `asked`.
+  /**
+   * Added in our engine implementation: `/lua/ui/uimain.lua:OnServerGameLost(why, wayBack)`: the game server is gone
+   * for good. `why`: its own words, empty when the link was lost; `wayBack`: the launcher keeps the match.
+   */
+  void UI_NoteServerGameLost(const char* why, bool wayBack);
+
+  /**
+   * Added in our engine implementation: `/lua/ui/uimain.lua:OnServerPlayerAway(name, what, seconds)`: in a game on a
+   * game server another player fell out ("lost", the seat is kept for `seconds`), is "returning", "back" or "gone".
+   */
+  void UI_NoteServerPlayerAway(const char* name, const char* what, int seconds);
+
+  /**
+   * Added in our engine implementation (issue #796): `/lua/ui/uimain.lua:OnServerFocusRefused(asked, kept)`, armies
+   * numbered from 1: the game server kept the player on `kept` when they asked to watch `asked`.
+   */
   void UI_NoteServerFocusRefused(int askedArmy, int keptArmy);
 
-  /// Added in our engine implementation (issue #275): the screen of a client started with /rejoin,
-  /// before it has a session.
+  /**
+   * Added in our engine implementation (issue #721): `/lua/ui/uimain.lua:OnServerHostsDiffer(host, other)`, names: the
+   * host this player plays from shows another game than the second host holds.
+   */
+  void UI_NoteServerHostsDiffer(const char* host, const char* other);
+
+  /**
+   * Added in our engine implementation (issue #275): the screen of a client started with /rejoin,
+   * before it has a session.
+   */
   [[nodiscard]] bool UI_StartRejoinScreen();
 
-  /// Added in our engine implementation (issue #275):
-  /// `/lua/ui/uimain.lua:UpdateRejoinScreen(stage, progress)`.
+  /**
+   * Added in our engine implementation (issue #275):
+   * `/lua/ui/uimain.lua:UpdateRejoinScreen(stage, progress)`.
+   */
   void UI_UpdateRejoinScreen(const char* stage, float progress);
+
+  /**
+   * Added in our engine implementation: the panel over a game that was left and whose simulation takes `seconds` so
+   * far to stop, or below 0 when it has: `/scfa/modules/lua/ui/game/leaving.lua:Update(seconds)`.
+   */
+  void UI_UpdateLeavingScreen(float seconds);
 
   /**
    * Imports `/lua/ui/game/commandmode.lua`, invokes `GetCommandMode()` on the active UI Lua state, and extracts

@@ -58,17 +58,16 @@ namespace moho
     CUnitFerryTask();
 
     /**
-     * Allocates one ferry-task object and forwards dispatch-position context
-     * into in-place construction.
+     * Allocates one ferry-task object and forwards dispatch-position context into in-place construction. Returns
+     * nothing: a script of the constructor can end the order, which deletes the new task at once.
      */
-    [[nodiscard]] static CUnitFerryTask*
-    CreateFromDispatch(IAiCommandDispatchImpl* dispatch, const moho::math::Vector3f& ferryPosition);
+    static void CreateFromDispatch(IAiCommandDispatchImpl* dispatch, const moho::math::Vector3f& ferryPosition);
 
     /**
-     * Allocates one ferry-task object and forwards constructor arguments into
-     * in-place construction.
+     * Allocates one ferry-task object and forwards constructor arguments into in-place construction. Returns nothing,
+     * as above.
      */
-    [[nodiscard]] static CUnitFerryTask* Create(CCommandTask* parentTask, Unit* targetUnit);
+    static void Create(CCommandTask* parentTask, Unit* targetUnit);
 
     /**
      * Collects the owner army's LAND units that are waiting for a ferry (`UNITSTATE_WaitForFerry`, no assigned
@@ -113,7 +112,9 @@ namespace moho
     void MemberSerialize(scfa::WriteArchive* archive) const;
 
   private:
-    /** Waiting-phase worker. */
+    /**
+     * Waiting-phase worker.
+     */
     void MoveToNextRoutePoint();
 
     /**
@@ -138,14 +139,18 @@ namespace moho
     WeakPtr<Unit> mBeacon;
     IAiCommandDispatchImpl* mDispatch;
     std::int32_t mCommandIndex;
-    // Set only by the (parentTask, targetUnit) constructor when the
-    // target already belongs to a ferry route (an attached rider or a
-    // FERRYBEACON). When set, route commands come from `mRouteUnit` (or the
-    // transport ferrying to the same beacon) instead of the owner queue.
+    /**
+     * Set only by the (parentTask, targetUnit) constructor when the
+     * target already belongs to a ferry route (an attached rider or a
+     * FERRYBEACON). When set, route commands come from `mRouteUnit` (or the
+     * transport ferrying to the same beacon) instead of the owner queue.
+     */
     bool mFollowsExistingRoute;
     moho::math::Vector3f mPos;
-    // The unit the ferry command targeted; when `mFollowsExistingRoute`
-    // is set its command queue defines the route.
+    /**
+     * The unit the ferry command targeted; when `mFollowsExistingRoute`
+     * is set its command queue defines the route.
+     */
     WeakPtr<Unit> mRouteUnit;
     WeakPtr<Unit> mFerryUnit;
   };

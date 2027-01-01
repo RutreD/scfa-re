@@ -9,14 +9,18 @@
 
 namespace scfa::editor
 {
-  /** Where a problem came from: the Check panel's run (and test run), or a warning in the log. */
+  /**
+   * Where a problem came from: the Check panel's run (and test run), or a warning in the log.
+   */
   enum class EdProblemSource
   {
     Check,
     Log,
   };
 
-  /** One row of the Problems panel (design §8: one list from the checks). */
+  /**
+   * One row of the Problems panel (design §8: one list from the checks).
+   */
   struct EdProblem
   {
     EdProblemSource source = EdProblemSource::Check;
@@ -38,7 +42,9 @@ namespace scfa::editor
     unsigned sources
   );
 
-  /** How many of each level (errors, warnings, notes) a list has, repeats counted once. */
+  /**
+   * How many of each level (errors, warnings, notes) a list has, repeats counted once.
+   */
   struct EdProblemCounts
   {
     int errors = 0;

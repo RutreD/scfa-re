@@ -31,13 +31,17 @@ namespace
   constexpr const char* kCDiscoveryServiceResetHelp = "CDiscoveryService.Reset(self)";
   constexpr const char* kCDiscoveryServiceDestroyHelp = "CDiscoveryService.Destory(self)";
 
-  // Fixed discovery-reply wire header (mirrors the 0x0B/0x01/0x00 bytes
-  // `CMatchLobby::OnDatagram` writes when replying to a discovery request).
+  /**
+   * Fixed discovery-reply wire header (mirrors the 0x0B/0x01/0x00 bytes
+   * `CMatchLobby::OnDatagram` writes when replying to a discovery request).
+   */
   constexpr std::uint8_t kDiscoveryReplyMagic = 0x0B;
   constexpr std::uint8_t kDiscoveryLobbyProtocolVersion = 0x01;
   constexpr std::uint8_t kDiscoverySupComGameTypeFlag = 0x00;
 
-  // Distinct games tracked at once; far more than any LAN advertises.
+  /**
+   * Distinct games tracked at once; far more than any LAN advertises.
+   */
   constexpr std::size_t kMaxDiscoveredGames = 256;
 
   [[nodiscard]] moho::CDiscoveryService* OwnerFromPullTaskSubobject(
@@ -121,7 +125,7 @@ namespace
         continue;
       }
 
-      const fa::string hostName = moho::NET_GetHostName(record->mHostAddress);
+      const fa::string hostName = moho::NET_GetDottedOctetFromUInt32(record->mHostAddress);
       scfa::Logf("LOBBY: Discovery reply from %s:%d took too long.", hostName.c_str(), record->mHostPort);
 
       record = games.erase(record);
@@ -197,7 +201,9 @@ namespace
     }
   };
 
-  // The tasks are built in place in the service's storage, on every build.
+  /**
+   * The tasks are built in place in the service's storage, on every build.
+   */
   static_assert(
     sizeof(moho::CDiscoveryService::mPullTaskStorage) >= sizeof(CDiscoveryServicePullTask),
     "CDiscoveryServicePullTask must fit mPullTaskStorage"
@@ -299,7 +305,7 @@ void moho::CDiscoveryService::OnDatagram(
     scfa::Logf(
       "LOBBY: Dropping discovery reply of unrecognized kind (type=%d) from %s:%d",
       static_cast<int>(msg->GetType().raw()),
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       static_cast<unsigned>(port)
     );
     return;
@@ -313,7 +319,7 @@ void moho::CDiscoveryService::OnDatagram(
   if (replyMagic != kDiscoveryReplyMagic) {
     scfa::Logf(
       "LOBBY: Dropping discovery reply of another version from %s:%d, received %d but wanted %d",
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       static_cast<unsigned>(port),
       static_cast<int>(replyMagic),
       static_cast<int>(kDiscoveryReplyMagic)
@@ -326,7 +332,7 @@ void moho::CDiscoveryService::OnDatagram(
   if (protocolVersion != kDiscoveryLobbyProtocolVersion) {
     scfa::Logf(
       "LOBBY: Dropping discovery reply of another lobby protocol version from %s:%d; received %d but wanted %d",
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       static_cast<unsigned>(port),
       static_cast<int>(protocolVersion),
       static_cast<int>(kDiscoveryLobbyProtocolVersion)
@@ -353,7 +359,7 @@ void moho::CDiscoveryService::OnDatagram(
     // Anyone can send a reply; the fields below are set on a table.
     scfa::Logf(
       "LOBBY: Ignoring discovery reply without a game config from %s:%d",
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       static_cast<unsigned>(port)
     );
     return;
@@ -371,7 +377,7 @@ void moho::CDiscoveryService::OnDatagram(
   scfa::Logf(
     "LOBBY: Got discovery reply for %s:%s:%d.",
     NET_GetProtocolName(protocol).c_str(),
-    NET_GetHostName(address).c_str(),
+    NET_GetDottedOctetFromUInt32(address).c_str(),
     hostPort
   );
 

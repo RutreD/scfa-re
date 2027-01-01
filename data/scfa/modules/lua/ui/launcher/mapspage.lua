@@ -9,9 +9,9 @@ local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
-local SwitchMod = import('/scfa/modules/lua/ui/launcher/switchmod.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -346,7 +346,7 @@ function Build(launcher, page)
         self.searched = true
         self.failure = nil
         if not id then
-            self.failure = tostring(why)
+            self.failure = EngineSays(why)
             return
         end
         self.jobs.search = { id = id, done = function(doc)
@@ -407,7 +407,7 @@ function Build(launcher, page)
                 return
             end
             local ok, why = FafLibrary_RemoveMap(map.folder)
-            self.statusText = ok and T('%s is removed.', map.name) or T('Not removed: %s', tostring(why))
+            self.statusText = ok and T('%s is removed.', map.name) or T('Not removed: %s', EngineSays(why))
             Widgets.ForgetScenario(map.folder)
             if ok then
                 self.localMaps = nil
@@ -422,25 +422,32 @@ function Build(launcher, page)
                 end }
                 self.statusText = T('Downloading %s...', map.name)
             else
-                self.statusText = T('Not downloaded: %s', tostring(why))
+                self.statusText = T('Not downloaded: %s', EngineSays(why))
             end
         end
         self:Paint()
     end
 
+    --- The host dialog on the chosen map: it asks where the game runs (P2P, over Steam, on a server).
     function view:Host()
         local map = self.chosen
         if not map then
             return
         end
-        local status = launcher.lastStatus or {}
-        local ok, why = launcher:HostRequest({ title = (status.login ~= '' and status.login or 'My') .. '\'s game on ' ..
-            map.name, map = map.folder, mod = SwitchMod.ModForMaps(status), visibility = 'public' })
-        self.statusText = ok and T('Hosting a game on %s...', map.name) or tostring(why)
-        self:Paint()
+        local login = (launcher.lastStatus or {}).login or ''
+        local title = (login ~= '' and login or 'My') .. (login ~= '' and "'s" or '') .. ' game on ' .. map.name
+        launcher:OpenHostDialog({ map = map.folder, title = title, onHosted = function(name)
+            self.statusText, self.hosting = T('Hosting a game on %s...', name), true
+            self:Paint()
+        end })
     end
 
     function view:Poll()
+        if self.hosting and launcher.lastError then
+            self.statusText, self.hosting = launcher.lastError, false -- FAF answered with a refusal
+        elseif self.hosting and launcher.lastStatus and launcher.lastStatus.match ~= 'idle' then
+            self.hosting = false
+        end
         for key, job in self.jobs do
             local state = FafLibrary_Job(job.id)
             if state and state.state == 'working' then
@@ -456,9 +463,9 @@ function Build(launcher, page)
                         WARN('LAUNCHER: maps: ' .. key .. ': ' .. tostring(err))
                     end
                 elseif key == 'install' then
-                    self.statusText = T('Not downloaded: %s', tostring(state and state.message))
+                    self.statusText = T('Not downloaded: %s', EngineSays(state and state.message))
                 else
-                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
+                    self.failure = (state and state.message ~= '' and EngineSays(state.message)) or T("FAF's API didn't answer.")
                 end
                 break
             end

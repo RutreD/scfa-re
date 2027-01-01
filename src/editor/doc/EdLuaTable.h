@@ -14,8 +14,12 @@
 
 namespace scfa::editor
 {
-  /** The top-level assignments of `text` as an object (name -> value) in `out`; the error otherwise. */
+  /**
+   * The top-level assignments of `text` as an object (name -> value) in `out`; the error otherwise.
+   */
   [[nodiscard]] std::expected<void, std::string> ParseLuaAssignments(const std::string& text, JsonTree& out);
-  /** One value (`{ ... }`, a string, a number ...) at the start of `text`. */
+  /**
+   * One value (`{ ... }`, a string, a number ...) at the start of `text`.
+   */
   [[nodiscard]] std::expected<JsonTree, std::string> ParseLuaValue(const std::string& text);
 } // namespace scfa::editor

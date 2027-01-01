@@ -30,8 +30,10 @@ namespace moho
      */
     void Update(const fa::vector<ScrWatch>& watches);
 
-    // The tree, its columns resizable; true when a column width changed this
-    // frame, with the widths in `widths`.
+    /**
+     * The tree, its columns resizable; true when a column width changed this
+     * frame, with the widths in `widths`.
+     */
     bool Draw(const char* id, int widths[3]);
 
   private:

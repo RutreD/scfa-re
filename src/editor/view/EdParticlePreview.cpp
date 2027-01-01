@@ -28,7 +28,9 @@ namespace scfa::editor
       }
     }
 
-    /** A texture for the particles, held by this preview (as WaveGenerator holds its own, WaveSystem.cpp). */
+    /**
+     * A texture for the particles, held by this preview (as WaveGenerator holds its own, WaveSystem.cpp).
+     */
     moho::CParticleTexture* Make(
       const std::string& path
     )

@@ -48,7 +48,9 @@ namespace scfa::editor
       return 0;
     }
 
-    /** A text field on a std::string; true when an edit ended (Enter or leaving it) with a change. */
+    /**
+     * A text field on a std::string; true when an edit ended (Enter or leaving it) with a change.
+     */
     bool EditText(
       const char* const id,
       std::string& text,
@@ -73,7 +75,9 @@ namespace scfa::editor
       return ImGui::IsItemDeactivatedAfterEdit();
     }
 
-    /** A kind's tag as the list shows it. */
+    /**
+     * A kind's tag as the list shows it.
+     */
     const char* KindTag(
       const AdaptiveOption& option
     )
@@ -106,7 +110,9 @@ namespace scfa::editor
       }
     }
 
-    /** A small coloured tag. */
+    /**
+     * A small coloured tag.
+     */
     void Tag(
       const char* const text,
       const ImU32 colour
@@ -141,7 +147,9 @@ namespace scfa::editor
       }
     }
 
-    /** The group named `name` anywhere in the tree, and its path. */
+    /**
+     * The group named `name` anywhere in the tree, and its path.
+     */
     const UnitGroup* FindGroup(
       const UnitGroup& root,
       const std::string& name,

@@ -187,13 +187,19 @@ namespace scfa
 
     virtual int NextMarker() = 0;
 
-    /** Added in our engine implementation: the bytes the archive still has, or the largest number when unknown. */
+    /**
+     * Added in our engine implementation: the bytes the archive still has, or the largest number when unknown.
+     */
     [[nodiscard]] virtual std::uint64_t BytesLeft();
 
-    /** Added in our engine implementation: throws when the archive is too short to hold `count` more items. */
+    /**
+     * Added in our engine implementation: throws when the archive is too short to hold `count` more items.
+     */
     void CheckCount(std::int64_t count);
 
-    /** Added in our engine implementation: a list's length, checked before anything is allocated for it. */
+    /**
+     * Added in our engine implementation: a list's length, checked before anything is allocated for it.
+     */
     void ReadCount(unsigned int* outCount);
 
     /**

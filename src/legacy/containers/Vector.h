@@ -15,269 +15,42 @@
 #include <stdexcept>
 #include <vector>
 
+#include "scfa/core/memory/MemoryRefusal.h"
+
 namespace fa
 {
   namespace detail
   {
     /**
-     * Runtime cursor for legacy vector<bool>-style word/bit iteration.
-     *
-     * Holds a word pointer and the bit index inside that word [0..31].
+     * A position in the 32-bit words of a vector<bool>: a word and a bit in it, 0 to 31.
      */
     struct vector_bool_word_cursor
     {
       std::uint32_t* word;
       std::uint32_t bit;
-
-      /**
-       * Advances the cursor to the next 32-bit storage word.
-       */
-      vector_bool_word_cursor& AdvanceWord() noexcept
-      {
-        word += 1;
-        return *this;
-      }
-
-      /**
-       * Advances one bit, carrying to the next word when the bit index reaches 31.
-       */
-      vector_bool_word_cursor& Increment() noexcept
-      {
-        if (bit >= 31u) {
-          word += 1;
-          bit = 0u;
-        } else {
-          ++bit;
-        }
-        return *this;
-      }
-
-      /**
-       * Moves one bit backward, borrowing from the previous word when bit index is 0.
-       */
-      vector_bool_word_cursor& Decrement() noexcept
-      {
-        if (bit != 0u) {
-          --bit;
-        } else {
-          word -= 1;
-          bit = 31u;
-        }
-        return *this;
-      }
     };
 
     /**
-     * Returns cursor inequality by comparing both word and bit positions.
+     * Advances vector<bool>-style cursor by a signed bit delta.
      */
-    [[nodiscard]] inline bool CursorNotEqual(
-      const vector_bool_word_cursor& lhs,
-      const vector_bool_word_cursor& rhs
+    [[nodiscard]] inline vector_bool_word_cursor* AdvanceCursorBits(
+      vector_bool_word_cursor* const cursor,
+      const int bitDelta
     ) noexcept
     {
-      return lhs.word != rhs.word || lhs.bit != rhs.bit;
-    }
-
-    /**
-     * Returns cursor equality by comparing both word and bit positions.
-     */
-    [[nodiscard]] inline bool CursorEqual(
-      const vector_bool_word_cursor& lhs,
-      const vector_bool_word_cursor& rhs
-    ) noexcept
-    {
-      return lhs.word == rhs.word && lhs.bit == rhs.bit;
-    }
-
-    /**
-     * Fills `count` 32-bit words in `destination` using one dereferenced source word.
-     */
-    template <class WordT>
-    [[nodiscard]] inline const WordT* FillWordsFromValuePointer(
-      const WordT* const valueWordPtr,
-      WordT* const destination,
-      const std::size_t count
-    ) noexcept
-    {
-      static_assert(sizeof(WordT) == sizeof(std::uint32_t), "FillWordsFromValuePointer expects 32-bit words");
-      if (count != 0u) {
-        std::fill_n(destination, count, *valueWordPtr);
+      if (bitDelta != 0) {
+        if (bitDelta >= 0 || cursor->bit >= static_cast<std::uint32_t>(-bitDelta)) {
+          const std::uint32_t advancedBits = static_cast<std::uint32_t>(static_cast<int>(cursor->bit) + bitDelta);
+          cursor->word += advancedBits >> 5;
+          cursor->bit = advancedBits & 0x1Fu;
+        } else {
+          const int advancedBits = static_cast<int>(cursor->bit) + bitDelta;
+          cursor->word += -1 - ((-1 - advancedBits) >> 5);
+          cursor->bit = static_cast<std::uint32_t>(advancedBits) & 0x1Fu;
+        }
       }
-      return valueWordPtr;
-    }
 
-    /**
-     * Repeats one source word into destination for `remainingWords` iterations
-     * and returns the final remaining-word count (always zero after completion).
-     */
-    template <class WordT>
-    [[nodiscard]] inline std::size_t CopyValueWordLoop(
-      std::size_t remainingWords,
-      const WordT* const sourceWordPtr,
-      WordT* destination
-    ) noexcept
-    {
-      static_assert(sizeof(WordT) == sizeof(std::uint32_t), "CopyValueWordLoop expects 32-bit words");
-      while (remainingWords != 0u) {
-        *destination = *sourceWordPtr;
-        ++destination;
-        --remainingWords;
-      }
-      return remainingWords;
-    }
-
-    /**
-     * Moves one half-open source word range `[sourceBegin, sourceEnd)` into
-     * `destination` and returns one-past the last written destination word.
-     */
-    template <class WordT>
-    [[nodiscard]] inline WordT* MoveWordRange(
-      WordT* const destination,
-      const WordT* const sourceBegin,
-      const WordT* const sourceEnd
-    ) noexcept
-    {
-      static_assert(sizeof(WordT) == sizeof(std::uint32_t), "MoveWordRange expects 32-bit words");
-      const std::size_t wordCount = static_cast<std::size_t>(sourceEnd - sourceBegin);
-      if (wordCount != 0u) {
-        std::memmove(destination, sourceBegin, wordCount * sizeof(WordT));
-      }
-      return destination + wordCount;
-    }
-
-    /**
-     * Moves one source word range `[sourceBegin, sourceEnd)` so the copied block
-     * ends at `destinationEnd`, and returns the destination begin pointer.
-     */
-    template <class WordT>
-    [[nodiscard]] inline WordT* MoveWordRangeToEnd(
-      WordT* const destinationEnd,
-      const WordT* const sourceBegin,
-      const WordT* const sourceEnd
-    ) noexcept
-    {
-      static_assert(sizeof(WordT) == sizeof(std::uint32_t), "MoveWordRangeToEnd expects 32-bit words");
-      const std::size_t wordCount = static_cast<std::size_t>(sourceEnd - sourceBegin);
-      WordT* const destinationBegin = destinationEnd - wordCount;
-      if (wordCount != 0u) {
-        std::memmove(destinationBegin, sourceBegin, wordCount * sizeof(WordT));
-      }
-      return destinationBegin;
-    }
-
-    /**
-     * Dereferences one value-pointer slot, fills `count` words in destination,
-     * and returns the dereferenced value pointer.
-     */
-    template <class WordT>
-    [[nodiscard]] inline const WordT* FillWordsFromReferencedValuePointer(
-      const WordT* const* const referencedValuePtr,
-      WordT* const destination,
-      const std::size_t count
-    ) noexcept
-    {
-      static_assert(sizeof(WordT) == sizeof(std::uint32_t), "FillWordsFromReferencedValuePointer expects 32-bit words");
-      const WordT* const valuePtr = *referencedValuePtr;
-      if (count != 0u) {
-        std::fill_n(destination, count, *valuePtr);
-      }
-      return valuePtr;
-    }
-
-    /**
-     * Fills one destination word range `[destinationBegin, destinationEnd)` from
-     * one source value pointer and returns destination end.
-     */
-    template <class WordT>
-    [[nodiscard]] inline WordT* FillWordRangeFromValuePointer(
-      WordT* destinationBegin,
-      WordT* const destinationEnd,
-      const WordT* const valueWordPtr
-    ) noexcept
-    {
-      static_assert(sizeof(WordT) == sizeof(std::uint32_t), "FillWordRangeFromValuePointer expects 32-bit words");
-      while (destinationBegin != destinationEnd) {
-        *destinationBegin = *valueWordPtr;
-        ++destinationBegin;
-      }
-      return destinationBegin;
-    }
-
-    /**
-     * Moves `wordCount` 32-bit words from `source` into `destination`.
-     */
-    template <class WordT>
-    [[nodiscard]] inline WordT* MoveWords(
-      const WordT* const source,
-      const std::size_t wordCount,
-      WordT* const destination
-    ) noexcept
-    {
-      static_assert(sizeof(WordT) == sizeof(std::uint32_t), "MoveWords expects 32-bit words");
-      std::memmove(destination, source, wordCount * sizeof(WordT));
-      return destination;
-    }
-
-    /**
-     * Moves `wordCount` words from `source` to `destination` and returns one
-     * passthrough tag argument unchanged.
-     */
-    template <class WordT, class TagT>
-    [[nodiscard]] inline TagT MoveWordsAndReturnTag(
-      const WordT* const source,
-      WordT* const destination,
-      const std::size_t wordCount,
-      const TagT passthroughTag
-    ) noexcept
-    {
-      static_assert(sizeof(WordT) == sizeof(std::uint32_t), "MoveWordsAndReturnTag expects 32-bit words");
-      std::memmove(destination, source, wordCount * sizeof(WordT));
-      return passthroughTag;
-    }
-
-    /**
-     * Returns the high byte from one 32-bit word.
-     */
-    [[nodiscard]] inline std::uint8_t HighByteOfWord(
-      const std::uint32_t value
-    ) noexcept
-    {
-      return static_cast<std::uint8_t>((value >> 8) & 0xFFu);
-    }
-
-    /**
-     * Returns true when `value` is non-zero and has exactly one bit set.
-     */
-    [[nodiscard]] inline bool IsSingleBitSetNonZero(
-      const std::uint32_t value
-    ) noexcept
-    {
-      return value != 0u && ((value & (value - 1u)) == 0u);
-    }
-
-    /**
-     * Returns index of the highest set bit in a non-zero 32-bit value.
-     */
-    [[nodiscard]] inline int HighestSetBitIndex(
-      std::uint32_t value
-    ) noexcept
-    {
-      assert(value != 0u);
-      int index = 0;
-      while ((value >>= 1u) != 0u) {
-        ++index;
-      }
-      return index;
-    }
-
-    /**
-     * Returns one integer argument unchanged.
-     */
-    [[nodiscard]] inline int IdentityInt(
-      const int value
-    ) noexcept
-    {
-      return value;
+      return cursor;
     }
 
     /**
@@ -290,31 +63,6 @@ namespace fa
       std::uint32_t* end;
       std::uint32_t* capacityEnd;
     };
-
-    /**
-     * Initializes begin/end/capacity dwords for one requested word count.
-     */
-    template <class ThrowTooLongFn, class AllocateWordsFn>
-    [[nodiscard]] inline bool InitializeWordStorage(
-      vector_bool_storage* const view,
-      const std::size_t wordCount,
-      ThrowTooLongFn throwTooLong,
-      AllocateWordsFn allocateWords
-    )
-    {
-      if (wordCount > 0x3FFFFFFFu) {
-        throwTooLong();
-      }
-
-      std::uint32_t* const words = (wordCount != 0u)
-        ? static_cast<std::uint32_t*>(allocateWords(static_cast<unsigned int>(wordCount)))
-        : static_cast<std::uint32_t*>(::operator new(0));
-
-      view->begin = words;
-      view->end = words;
-      view->capacityEnd = words + wordCount;
-      return true;
-    }
 
     /**
      * Inserts `count` copies of `fillValue` at `insertAt` in one legacy dword
@@ -344,17 +92,11 @@ namespace fa
 
       if (currentCapacity >= currentSize + count) {
         const std::size_t tailCount = static_cast<std::size_t>(view->end - insertAt);
-        if (tailCount < count) {
-          (void)MoveWordRange(insertAt + count, insertAt, view->end);
-          view->end += count;
-          (void)FillWordsFromValuePointer(&fillValue, insertAt, count);
-          return insertAt;
+        if (tailCount != 0u) {
+          std::memmove(insertAt + count, insertAt, tailCount * sizeof(std::uint32_t));
         }
-
-        (void)MoveWordRange(view->end, view->end - count, view->end);
         view->end += count;
-        (void)MoveWordRange(insertAt + count, insertAt, view->end - count);
-        (void)FillWordsFromValuePointer(&fillValue, insertAt, count);
+        std::fill_n(insertAt, count, fillValue);
         return insertAt;
       }
 
@@ -371,9 +113,13 @@ namespace fa
         : static_cast<std::uint32_t*>(::operator new(0));
       std::uint32_t* const newInsert = newBegin + insertIndex;
 
-      (void)MoveWordRange(newBegin, view->begin, view->begin + insertIndex);
-      (void)FillWordsFromValuePointer(&fillValue, newInsert, count);
-      (void)MoveWordRange(newInsert + count, insertAt, view->end);
+      if (insertIndex != 0u) {
+        std::memmove(newBegin, view->begin, insertIndex * sizeof(std::uint32_t));
+      }
+      std::fill_n(newInsert, count, fillValue);
+      if (currentSize != insertIndex) {
+        std::memmove(newInsert + count, insertAt, (currentSize - insertIndex) * sizeof(std::uint32_t));
+      }
 
       if (view->begin != nullptr) {
         ::operator delete(view->begin);
@@ -383,48 +129,6 @@ namespace fa
       view->end = newBegin + (currentSize + count);
       view->capacityEnd = newBegin + newCapacity;
       return newInsert;
-    }
-
-    /**
-     * Inserts one word value at `insertAt` in one legacy dword vector.
-     */
-    template <class ThrowTooLongFn, class AllocateWordsFn>
-    [[nodiscard]] inline std::uint32_t* InsertWord(
-      vector_bool_storage* const view,
-      std::uint32_t* const insertAt,
-      const std::uint32_t value,
-      ThrowTooLongFn throwTooLong,
-      AllocateWordsFn allocateWords
-    )
-    {
-      return InsertFillWords(view, insertAt, 1u, value, throwTooLong, allocateWords);
-    }
-
-    /**
-     * Stores bit-count prefix, trims extra words through caller-provided eraser,
-     * and masks tail bits in the last retained word.
-     */
-    template <class EraseWordRangeFn>
-    [[nodiscard]] inline std::uint32_t NormalizeBitCountAndTrimTail(
-      vector_bool_storage* const view,
-      const std::uint32_t bitCount,
-      EraseWordRangeFn eraseWordRange
-    )
-    {
-      const std::size_t requiredWordCount = static_cast<std::size_t>((bitCount + 31u) >> 5u);
-      if (view->begin != nullptr) {
-        const std::size_t currentWordCount = static_cast<std::size_t>(view->end - view->begin);
-        if (requiredWordCount < currentWordCount) {
-          eraseWordRange(view, view->begin + requiredWordCount, view->end);
-        }
-      }
-
-      view->prefix = bitCount;
-      const std::uint32_t trailingBits = bitCount & 0x1Fu;
-      if (trailingBits != 0u && requiredWordCount != 0u && view->begin != nullptr) {
-        view->begin[requiredWordCount - 1u] &= ((1u << trailingBits) - 1u);
-      }
-      return bitCount;
     }
 
     /**
@@ -450,458 +154,6 @@ namespace fa
       }
       return desiredWordCount;
     }
-
-    /**
-     * Copies one 32-bit word-pointer from a source slot into destination.
-     */
-    [[nodiscard]] inline std::uint32_t** CopyWordPointerSlot(
-      std::uint32_t** const destination,
-      std::uint32_t* const* const sourceSlot
-    ) noexcept
-    {
-      *destination = *sourceSlot;
-      return destination;
-    }
-
-    /**
-     * Stores one 32-bit word pointer and returns the destination slot.
-     */
-    [[nodiscard]] inline std::uint32_t** SetWordPointer(
-      std::uint32_t** const destination,
-      std::uint32_t* const value
-    ) noexcept
-    {
-      *destination = value;
-      return destination;
-    }
-
-    /**
-     * Stores one 32-bit word value and returns the destination slot.
-     */
-    [[nodiscard]] inline std::uint32_t* SetWordSlotValue(
-      std::uint32_t* const destination,
-      const std::uint32_t value
-    ) noexcept
-    {
-      *destination = value;
-      return destination;
-    }
-
-    /**
-     * Zeros one 32-bit slot and returns the same slot pointer.
-     */
-    [[nodiscard]] inline std::uint32_t* ZeroWordSlot(
-      std::uint32_t* const slot
-    ) noexcept
-    {
-      *slot = 0u;
-      return slot;
-    }
-
-    /**
-     * Copies one 32-bit word from `source` when `destination` is non-null
-     * and returns the destination slot.
-     */
-    [[nodiscard]] inline std::uint32_t* CopyWordSlotIfNonNull(
-      std::uint32_t* const destination,
-      const std::uint32_t* const source
-    ) noexcept
-    {
-      if (destination != nullptr) {
-        *destination = *source;
-      }
-      return destination;
-    }
-
-    /**
-     * Initializes a vector<bool>-style cursor from a word pointer and clears bit index.
-     */
-    [[nodiscard]] inline vector_bool_word_cursor* SetCursorWordAndClearBit(
-      vector_bool_word_cursor* const cursor,
-      std::uint32_t* const word
-    ) noexcept
-    {
-      cursor->word = word;
-      cursor->bit = 0u;
-      return cursor;
-    }
-
-    /**
-     * Loads one source word slot into a cursor and clears its bit index.
-     */
-    [[nodiscard]] inline vector_bool_word_cursor* SetCursorFromWordSlotAndClearBit(
-      vector_bool_word_cursor* const cursor,
-      std::uint32_t* const* const sourceSlot
-    ) noexcept
-    {
-      cursor->word = *sourceSlot;
-      cursor->bit = 0u;
-      return cursor;
-    }
-
-    /**
-     * Copies one source cursor bit value into destination cursor bit index.
-     */
-    [[nodiscard]] inline vector_bool_word_cursor* CopyBitAtCursor(
-      vector_bool_word_cursor* const destination,
-      const vector_bool_word_cursor& source
-    ) noexcept
-    {
-      const std::uint32_t sourceMask = (1u << source.bit);
-      const std::uint32_t destinationMask = (1u << destination->bit);
-      if ((*source.word & sourceMask) == 0u) {
-        *destination->word &= ~destinationMask;
-      } else {
-        *destination->word |= destinationMask;
-      }
-      return destination;
-    }
-
-    /**
-     * Copies bits from one source cursor range into destination cursor range
-     * in forward order and stores resulting destination cursor.
-     */
-    [[nodiscard]] inline vector_bool_word_cursor* CopyBitCursorRangeForward(
-      vector_bool_word_cursor* const outDestinationCursor,
-      vector_bool_word_cursor sourceCursor,
-      const vector_bool_word_cursor sourceEnd,
-      vector_bool_word_cursor destinationCursor
-    ) noexcept
-    {
-      while (sourceCursor.word != sourceEnd.word || sourceCursor.bit != sourceEnd.bit) {
-        const std::uint32_t sourceMask = (1u << sourceCursor.bit);
-        const std::uint32_t destinationMask = (1u << destinationCursor.bit);
-        if ((*sourceCursor.word & sourceMask) != 0u) {
-          *destinationCursor.word |= destinationMask;
-        } else {
-          *destinationCursor.word &= ~destinationMask;
-        }
-
-        if (destinationCursor.bit >= 31u) {
-          destinationCursor.bit = 0u;
-          ++destinationCursor.word;
-        } else {
-          ++destinationCursor.bit;
-        }
-
-        if (sourceCursor.bit >= 31u) {
-          sourceCursor.bit = 0u;
-          ++sourceCursor.word;
-        } else {
-          ++sourceCursor.bit;
-        }
-      }
-
-      *outDestinationCursor = destinationCursor;
-      return outDestinationCursor;
-    }
-
-    /**
-     * Sets or clears each bit in destination cursor range from one boolean slot
-     * and returns resulting destination word pointer.
-     */
-    [[nodiscard]] inline std::uint32_t* FillBitCursorRangeFromBooleanSlot(
-      const bool* const sourceBoolean,
-      vector_bool_word_cursor destinationCursor,
-      const vector_bool_word_cursor destinationEnd
-    ) noexcept
-    {
-      const bool setBit = (*sourceBoolean != false);
-      while (destinationCursor.word != destinationEnd.word || destinationCursor.bit != destinationEnd.bit) {
-        const std::uint32_t destinationMask = (1u << destinationCursor.bit);
-        if (setBit) {
-          *destinationCursor.word |= destinationMask;
-        } else {
-          *destinationCursor.word &= ~destinationMask;
-        }
-
-        if (destinationCursor.bit >= 31u) {
-          destinationCursor.bit = 0u;
-          ++destinationCursor.word;
-        } else {
-          ++destinationCursor.bit;
-        }
-      }
-
-      return destinationCursor.word;
-    }
-
-    /**
-     * Copies bits from one source cursor range into destination cursor range
-     * in reverse order and stores resulting destination cursor.
-     */
-    [[nodiscard]] inline vector_bool_word_cursor* CopyBitCursorRangeBackward(
-      vector_bool_word_cursor* const outDestinationCursor,
-      const vector_bool_word_cursor sourceBegin,
-      vector_bool_word_cursor sourceEnd,
-      vector_bool_word_cursor destinationEnd
-    ) noexcept
-    {
-      while (sourceBegin.word != sourceEnd.word || sourceBegin.bit != sourceEnd.bit) {
-        if (sourceEnd.bit != 0u) {
-          --sourceEnd.bit;
-        } else {
-          --sourceEnd.word;
-          sourceEnd.bit = 31u;
-        }
-
-        if (destinationEnd.bit != 0u) {
-          --destinationEnd.bit;
-        } else {
-          --destinationEnd.word;
-          destinationEnd.bit = 31u;
-        }
-
-        const std::uint32_t sourceMask = (1u << sourceEnd.bit);
-        const std::uint32_t destinationMask = (1u << destinationEnd.bit);
-        if ((*sourceEnd.word & sourceMask) != 0u) {
-          *destinationEnd.word |= destinationMask;
-        } else {
-          *destinationEnd.word &= ~destinationMask;
-        }
-      }
-
-      *outDestinationCursor = destinationEnd;
-      return outDestinationCursor;
-    }
-
-    /**
-     * Stores `base + wordOffset` into one pointer destination slot.
-     */
-    [[nodiscard]] inline std::uint32_t** SetWordPointerFromBaseOffset(
-      std::uint32_t** const destination,
-      std::uint32_t* const base,
-      const int wordOffset
-    ) noexcept
-    {
-      *destination = base + wordOffset;
-      return destination;
-    }
-
-    /**
-     * Executes one insertion and then rebinds output pointer to the same
-     * logical word offset in possibly reallocated storage.
-     */
-    template <class InsertAtWordFn>
-    [[nodiscard]] inline std::uint32_t** RebindWordPointerAfterInsert(
-      std::uint32_t** const outPointer,
-      vector_bool_storage* const view,
-      std::uint32_t* const sourceWord,
-      InsertAtWordFn insertAtWord
-    )
-    {
-      int sourceWordOffset = 0;
-      if (view->begin != nullptr && view->end != view->begin) {
-        sourceWordOffset = static_cast<int>(sourceWord - view->begin);
-      }
-
-      insertAtWord(view, sourceWord);
-      *outPointer = view->begin + sourceWordOffset;
-      return outPointer;
-    }
-
-    /**
-     * Adds one word offset to an existing pointer slot in place.
-     */
-    [[nodiscard]] inline std::uint32_t** AdvanceWordPointerInPlace(
-      std::uint32_t** const destination,
-      const int wordOffset
-    ) noexcept
-    {
-      *destination += wordOffset;
-      return destination;
-    }
-
-    /**
-     * Returns the signed word-distance between two pointers.
-     */
-    [[nodiscard]] inline int WordPointerDistance(
-      const std::uint32_t* const lhs,
-      const std::uint32_t* const rhs
-    ) noexcept
-    {
-      return static_cast<int>(lhs - rhs);
-    }
-
-    /**
-     * Returns pointer equality for one-word iterators.
-     */
-    [[nodiscard]] inline bool WordPointerEqual(
-      const std::uint32_t* const lhs,
-      const std::uint32_t* const rhs
-    ) noexcept
-    {
-      return lhs == rhs;
-    }
-
-    /**
-     * Returns pointer strict-less relation.
-     */
-    [[nodiscard]] inline bool WordPointerLess(
-      const std::uint32_t* const lhs,
-      const std::uint32_t* const rhs
-    ) noexcept
-    {
-      return lhs < rhs;
-    }
-
-    /**
-     * Returns pointer inequality for one-word iterators.
-     */
-    [[nodiscard]] inline bool WordPointerNotEqual(
-      const std::uint32_t* const lhs,
-      const std::uint32_t* const rhs
-    ) noexcept
-    {
-      return lhs != rhs;
-    }
-
-    /**
-     * Swaps two 32-bit words in place.
-     */
-    template <class WordT>
-    [[nodiscard]] inline WordT* SwapWords(
-      WordT* const lhs,
-      WordT* const rhs
-    ) noexcept
-    {
-      static_assert(sizeof(WordT) == sizeof(std::uint32_t), "SwapWords expects 32-bit words");
-      const WordT tmp = *lhs;
-      *lhs = *rhs;
-      *rhs = tmp;
-      return lhs;
-    }
-
-    /**
-     * Advances vector<bool>-style cursor by a signed bit delta.
-     */
-    [[nodiscard]] inline vector_bool_word_cursor* AdvanceCursorBits(
-      vector_bool_word_cursor* const cursor,
-      const int bitDelta
-    ) noexcept
-    {
-      if (bitDelta != 0) {
-        if (bitDelta >= 0 || cursor->bit >= static_cast<std::uint32_t>(-bitDelta)) {
-          const std::uint32_t advancedBits = static_cast<std::uint32_t>(static_cast<int>(cursor->bit) + bitDelta);
-          cursor->word += advancedBits >> 5;
-          cursor->bit = advancedBits & 0x1Fu;
-        } else {
-          const int advancedBits = static_cast<int>(cursor->bit) + bitDelta;
-          cursor->word += -1 - ((-1 - advancedBits) >> 5);
-          cursor->bit = static_cast<std::uint32_t>(advancedBits) & 0x1Fu;
-        }
-      }
-
-      return cursor;
-    }
-
-    /**
-     * Loads one source word slot into a cursor, clears bit index, then advances
-     * by signed bit delta.
-     */
-    [[nodiscard]] inline vector_bool_word_cursor* SetCursorFromWordSlotAndAdvanceBits(
-      vector_bool_word_cursor* const cursor,
-      std::uint32_t* const* const sourceSlot,
-      const int bitDelta
-    ) noexcept
-    {
-      (void)SetCursorFromWordSlotAndClearBit(cursor, sourceSlot);
-      if (bitDelta != 0) {
-        (void)AdvanceCursorBits(cursor, bitDelta);
-      }
-      return cursor;
-    }
-
-    /**
-     * Copies one cursor and applies a signed bit offset to the copy.
-     */
-    [[nodiscard]] inline vector_bool_word_cursor* CopyCursorAndAdvance(
-      vector_bool_word_cursor* const destination,
-      const vector_bool_word_cursor& source,
-      const int bitDelta
-    ) noexcept
-    {
-      *destination = source;
-      (void)AdvanceCursorBits(destination, bitDelta);
-      return destination;
-    }
-
-    /**
-     * Computes signed bit distance from `from` cursor to `to` cursor.
-     */
-    [[nodiscard]] inline int CursorBitDistance(
-      const vector_bool_word_cursor& from,
-      const vector_bool_word_cursor& to
-    ) noexcept
-    {
-      return static_cast<int>(to.bit + 32 * (to.word - from.word) - from.bit);
-    }
-
-    /**
-     * Returns word span count when begin pointer is present; otherwise returns zero.
-     */
-    [[nodiscard]] inline std::size_t WordSpanCountFromOptionalBegin(
-      const std::uint32_t* const begin,
-      const std::uint32_t* const end
-    ) noexcept
-    {
-      if (begin == 0) {
-        return 0u;
-      }
-
-      return static_cast<std::size_t>(end - begin);
-    }
-
-    /**
-     * Erases one shifted word range `[source, endWord)` into `destination`,
-     * updates `endWord`, and stores destination as the return iterator slot.
-     */
-    template <class WordT>
-    [[nodiscard]] inline WordT** EraseWordRangeAndStoreDestination(
-      WordT** const destinationOut,
-      WordT*& endWord,
-      WordT* const destination,
-      const WordT* const source
-    ) noexcept
-    {
-      static_assert(sizeof(WordT) == sizeof(std::uint32_t), "EraseWordRangeAndStoreDestination expects 32-bit words");
-      if (destination != source) {
-        const std::size_t wordCount = static_cast<std::size_t>(endWord - source);
-        if (wordCount != 0u) {
-          std::memmove(destination, source, wordCount * sizeof(WordT));
-        }
-        endWord = destination + wordCount;
-      }
-
-      *destinationOut = destination;
-      return destinationOut;
-    }
-
-    /**
-     * Returns the legacy `-1` sentinel used by VC8 vector<bool> helpers.
-     */
-    [[nodiscard]] inline int NegativeOneSentinel() noexcept
-    {
-      return -1;
-    }
-
-    /**
-     * Converts bit count to storage-word count using 32-bit words.
-     */
-    [[nodiscard]] inline std::size_t BitCountToWordCount(
-      const std::size_t bitCount
-    ) noexcept
-    {
-      return (bitCount + 31u) >> 5;
-    }
-
-    /**
-     * Throws `std::length_error` with the VC8 vector<bool> overflow message.
-     */
-    [[noreturn]] inline void ThrowVectorBoolTooLong()
-    {
-      throw std::length_error("vector<bool> overlong");
-    }
   } // namespace detail
 
   namespace detail
@@ -916,7 +168,7 @@ namespace fa
     )
     {
       if (count != 0 && (static_cast<std::size_t>(0xFFFFFFFFu) / count) < sizeof(T)) {
-        throw std::bad_alloc();
+        scfa::MemoryRefused::ThrowForMany(count, sizeof(T));
       }
       return static_cast<T*>(::operator new(count * sizeof(T)));
     }
@@ -931,15 +183,17 @@ namespace fa
   class vector
   {
   public:
-    // `iterator`/`const_iterator` are public (unlike the fields below) so
-    // that generic code written against this container -- e.g.
-    // `boost::range_iterator<fa::vector<T>>` resolving
-    // `boost::algorithm::split`'s `SequenceSequenceT` for
-    // `BuildLobbyIgnoreNameList` (`CMatchLobby.cpp`) -- can name them, the same
-    // way every real STL/Dinkumware container exposes its iterator
-    // typedefs publicly. Purely a visibility fix: both aliases already
-    // existed with this exact meaning, just unreachable from outside the
-    // class.
+    /**
+     * `iterator`/`const_iterator` are public (unlike the fields below) so
+     * that generic code written against this container -- e.g.
+     * `boost::range_iterator<fa::vector<T>>` resolving
+     * `boost::algorithm::split`'s `SequenceSequenceT` for
+     * `BuildLobbyIgnoreNameList` (`CMatchLobby.cpp`) -- can name them, the same
+     * way every real STL/Dinkumware container exposes its iterator
+     * typedefs publicly. Purely a visibility fix: both aliases already
+     * existed with this exact meaning, just unreachable from outside the
+     * class.
+     */
     using iterator = T*;
     using const_iterator = const T*;
 
@@ -958,7 +212,9 @@ namespace fa
       , end_(nullptr)
     {}
 
-    /** real `vector(size_type _Count)` constructor does not value-construct each slot independently. */
+    /**
+     * real `vector(size_type _Count)` constructor does not value-construct each slot independently.
+     */
     explicit vector(
       std::size_t count
     )
@@ -1033,20 +289,7 @@ namespace fa
     }
 
     /**
-     * No further evidence found; left un-rather than force a citation.
-     *
-     * Copy constructor (deep copy)
-     */
-    /**
-     * Previously transcribed into `GeomCamera3.cpp` as
-     * `CloneGeomCameraVectorStorage` / `CloneDwordVectorStorage`, two
-     * orphaned `[[maybe_unused]]` free functions that reached into a
-     * `{begin, end, capacityEnd}` triple from outside the container. The
-     * source line is a vector copy, which is this constructor.
-     */
-    /**
-     * three pointers (it is raw memory, so there is nothing to free), checks `max_size()`, allocates exactly the
-     * source's element count and copies `[begin, end)`. That is this constructor, not an assignment.
+     * Copy constructor: a block for exactly the source's elements, and copies of them.
      */
     vector(
       const vector& other
@@ -1081,8 +324,7 @@ namespace fa
     }
 
     /**
-     * all three pointers. MSVC emits the call automatically because `mReconDat` is `moho::ReconBlip`'s last-declared
-     * member.
+     * Destroys the elements and frees the block.
      */
     ~vector()
     {
@@ -1199,8 +441,7 @@ namespace fa
     }
 
     /**
-     * Front element (no check) A trivial 2-instruction return-by-value form of this member (`*out = *first_`, `out` a
-     * hidden return-value pointer, `first_` read from `this+4`) is byte-identical across 133 confirmed instantiations.
+     * Front element (no check)
      */
     T& front() const noexcept
     {
@@ -1216,11 +457,8 @@ namespace fa
     }
 
     /**
-     * Reserve storage for at least new_cap elements
-     */
-    /**
-     * Reserve at least `newCap` elements without changing size. VC8's `reserve()` guards against an unrepresentable
-     * request itself (`_Xlen()`, `std::length_error("vector<T> too long")`) before ever reaching the allocator.
+     * Reserves room for at least `newCap` elements without changing the size. As in VC8, a request above `max_size()`
+     * throws `std::length_error` before the allocator sees it.
      */
     void reserve(
       const std::size_t newCap
@@ -1243,8 +481,16 @@ namespace fa
       std::size_t newSize
     )
     {
-      // VC8 defines this as `resize(_Newsize, _Ty())`.
-      resize(newSize, T());
+      // VC8 defines this as `resize(_Newsize, _Ty())`: one default value, built whether or not the vector grows,
+      // and every new element a copy of it.
+      const T value = T();
+      const std::size_t cur = size();
+      if (cur < newSize) {
+        check_room_for(newSize - cur);
+        (void)insert_fill(cur, newSize - cur, value);
+      } else if (newSize < cur) {
+        erase(first_ + newSize, last_);
+      }
     }
 
     void resize(
@@ -1314,12 +560,7 @@ namespace fa
       const T& value
     )
     {
-      if (last_ != end_) {
-        ::new (static_cast<void*>(last_)) T(value);
-        ++last_;
-      } else {
-        (void)insert(last_, value);
-      }
+      (void)emplace_back(value);
     }
 
     /**
@@ -1331,27 +572,48 @@ namespace fa
       return static_cast<std::size_t>(last_++ - first_);
     }
 
-    /** Push by rvalue */
+    /**
+     * The same for `count` elements; returns the first one's index.
+     */
+    std::size_t append_unconstructed(
+      const std::size_t count
+    ) noexcept
+    {
+      const std::size_t first = size();
+      last_ += count;
+      return first;
+    }
+
+    /**
+     * Push by rvalue
+     */
     void push_back(
       T&& value
     )
     {
-      ensure_grow_for(1);
-      ::new (static_cast<void*>(last_)) T(std::move(value));
-      ++last_;
+      (void)emplace_back(std::move(value));
     }
 
     /**
-     * Emplace in-place
+     * Added in our engine implementation: builds the new element in place. The arguments may refer to an element of
+     * this vector.
      */
     template <class... Args>
     T& emplace_back(
       Args&&... args
     )
     {
-      ensure_grow_for(1);
-      ::new (static_cast<void*>(last_)) T(std::forward<Args>(args)...);
-      return *(last_++);
+      if (last_ != end_) {
+        ::new (static_cast<void*>(last_)) T(std::forward<Args>(args)...);
+        return *(last_++);
+      }
+      if constexpr (std::is_trivially_copyable_v<T> && std::is_copy_constructible_v<T> && sizeof(T) <= 64u) {
+        // Built here and copied, so that what the caller passed need not live in memory for the call below.
+        const T value = T(std::forward<Args>(args)...);
+        return emplace_back_grow(value);
+      } else {
+        return emplace_back_grow(std::forward<Args>(args)...);
+      }
     }
 
     /**
@@ -1377,8 +639,8 @@ namespace fa
     }
 
     /**
-     * Publishes one already-constructed slot past `mLast` without running a constructor. The mirror of
-     * `pop_back_no_destroy`, for the other half of the same binary idiom: several call sites reserve exact capacity.
+     * Takes the slot behind the last element into the vector without running a constructor, the mirror of
+     * `pop_back_no_destroy`. The caller has reserved the capacity.
      */
     void push_back_no_construct() noexcept
     {
@@ -1421,7 +683,10 @@ namespace fa
     {
       const T localValue(value);
       clear();
-      insert(first_, count, localValue);
+      if (count != 0) {
+        check_room_for(count);
+        (void)insert_fill(0, count, localValue);
+      }
     }
 
     /**
@@ -1447,16 +712,6 @@ namespace fa
     }
 
     /**
-     * Replace contents from std::vector<T> (copy)
-     */
-    void from_std(
-      const std::vector<T>& src
-    )
-    {
-      assign(src);
-    }
-
-    /**
      * Erase one element at position `pos`. Shifts the tail left by 1, destroys the last duplicated slot, and returns
      * iterator to the position of erased element.
      */
@@ -1469,13 +724,7 @@ namespace fa
       const std::size_t tail = static_cast<std::size_t>(last_ - next);
       if (tail) {
         if constexpr (std::is_trivially_copyable_v<T>) {
-          if constexpr (sizeof(T) == sizeof(std::uint32_t)) {
-            // MoveWords returns its destination cursor; erase only needs the
-            // shift performed, so the result is deliberately discarded.
-            (void)detail::MoveWords(next, tail, pos);
-          } else {
-            std::memmove(pos, next, tail * sizeof(T));
-          }
+          std::memmove(pos, next, tail * sizeof(T));
         } else {
           for (std::size_t i = 0; i < tail; ++i)
             pos[i] = std::move(next[i]);
@@ -1501,13 +750,7 @@ namespace fa
       const std::size_t tail = static_cast<std::size_t>(last_ - last);
       if (tail) {
         if constexpr (std::is_trivially_copyable_v<T>) {
-          if constexpr (sizeof(T) == sizeof(std::uint32_t)) {
-            // MoveWords returns its destination cursor; erase only needs the
-            // shift performed, so the result is deliberately discarded.
-            (void)detail::MoveWords(last, tail, first);
-          } else {
-            std::memmove(first, last, tail * sizeof(T));
-          }
+          std::memmove(first, last, tail * sizeof(T));
         } else {
           for (std::size_t i = 0; i < tail; ++i)
             first[i] = std::move(last[i]);
@@ -1521,34 +764,16 @@ namespace fa
     }
 
     /**
-     * Insert `count` copies of `value` at iterator `pos`.
-     *
-     * `std::string::assign` on each already-constructed slot, the gap-fill half of this member's
-     * in-place branch for a non-trivial element.
-     * vacated slot at `pos` from `_Tmp`.
-     *
-     * dword-memmove helper, then fills the vacated slot with a raw single-dword store (count folded to
-     * 1, no fill-helper call needed for one element). 1.5x growth clamp
-     * (`0x3FFFFFFF - (cap>>1) >= cap`) matches `recommended_capacity` exactly.
-     *
-     * Mirrors the MSVC8 STL `vector::_Insert_n` body: when capacity is sufficient, the live tail
-     * `[pos, end)` is shifted right by `count` slots and the gap is filled with copies of `value`; when
-     * capacity is insufficient, a reallocated buffer of 1.5x-or-needed size is built up by moving the
-     * head, fill-constructing the gap, and moving the tail. The per-T resize/insert helpers
-     * (`InsertNCopies*Vector`) call this method by name through the `fa::vector<T>` API surface.
-     */
-    /**
-     * `fa::vector<moho::SPickUpInfo>::insert(iterator, const T&)` for the intrusive-weak
-     * `{WeakPtr<Unit>, float}` element (`CUnitLoadUnits::mPickupQueue`).
+     * Inserts a copy of `value` in front of `pos`, as MSVC8's `vector::_Insert_n` does. With room left, everything from
+     * `pos` on shifts right and the gap is filled. Without, the head, the new element and the tail go into a new block
+     * of 1.5 times the capacity (`recommended_capacity`).
      */
     iterator insert(
       const_iterator pos,
       const T& value
     )
     {
-      const std::size_t offset = (size() == 0u) ? 0u : static_cast<std::size_t>(pos - first_);
-      (void)insert(pos, 1uz, value);
-      return first_ + offset;
+      return insert(pos, 1uz, value);
     }
 
     iterator insert(
@@ -1562,74 +787,13 @@ namespace fa
       if (count == 0) {
         return first_ + offset;
       }
-
-      const std::size_t cur = size();
-      if (max_size() - cur < count) {
-        throw_too_long();
-      }
+      check_room_for(count);
 
       // VC8 copies `_Val` into a local before touching storage, so an
       // element aliased into this very vector survives reallocation and
       // the tail shift.
       const T localValue(value);
-
-      if (cur + count <= capacity()) {
-        T* const insertAt = first_ + offset;
-        T* const oldLast = last_;
-        const std::size_t tail = static_cast<std::size_t>(oldLast - insertAt);
-        // Shift the tail right by `count` slots.
-        if (tail >= count) {
-          // Move the trailing `count` elements into uninitialized
-          // slots past the live range.
-          uninit_move_n(oldLast - count, count, oldLast);
-          // Shift the remaining tail elements in-place to the right
-          // (VC8: `copy_backward(_Where, _Oldend - _Count, _Oldend)`).
-          copy_backward_assign(insertAt, oldLast - count, oldLast);
-          // Overwrite the gap with copies of `value`.
-          for (std::size_t i = 0; i < count; ++i) {
-            insertAt[i] = localValue;
-          }
-        } else {
-          // Tail smaller than gap: move-construct the whole tail
-          // into its new slot, fill the trailing-gap section with
-          // value, and copy-assign the head-gap section.
-          uninit_move_n(insertAt, tail, insertAt + count);
-          uninit_fill_n(insertAt + tail, count - tail, localValue);
-          for (std::size_t i = 0; i < tail; ++i) {
-            insertAt[i] = localValue;
-          }
-        }
-        last_ = oldLast + count;
-        return first_ + offset;
-      }
-
-      // Reallocation path: build a fresh buffer with head | fill | tail.
-      const std::size_t newCap = recommended_capacity(cur + count);
-      T* const newBuf = allocate_slots_checked(newCap);
-      try {
-        uninit_move_n(first_, offset, newBuf);
-        try {
-          uninit_fill_n(newBuf + offset, count, localValue);
-          try {
-            uninit_move_n(first_ + offset, cur - offset, newBuf + offset + count);
-          } catch (...) {
-            destroy_n(newBuf + offset, count);
-            throw;
-          }
-        } catch (...) {
-          destroy_n(newBuf, offset);
-          throw;
-        }
-      } catch (...) {
-        ::operator delete(static_cast<void*>(newBuf));
-        throw;
-      }
-      destroy_range(first_, last_);
-      deallocate_all();
-      first_ = newBuf;
-      last_ = newBuf + cur + count;
-      end_ = newBuf + newCap;
-      return first_ + offset;
+      return insert_fill(offset, count, localValue);
     }
 
     /**
@@ -1709,8 +873,9 @@ namespace fa
     }
 
   private:
-  public:
-    /** `_Destroy_range` (`WeakPtr<Entity>` unlink per element). */
+    /**
+     * `_Destroy_range` (`WeakPtr<Entity>` unlink per element).
+     */
     static void destroy_range(
       T* first,
       T* last
@@ -1736,12 +901,9 @@ namespace fa
       destroy_range(p, p + n);
     }
 
-  private:
     /**
-     * -- the single-element arms, `if (src) uninit_copy_n(src, 1, dst)`. MSVC emits one out-of-line body per
-     * instantiating context -- copy-assign, insert, and the grow paths.
+     * Builds copies of the `n` elements at `src` in the raw slots at `dst`.
      */
-  public:
     static void uninit_copy_n(
       const T* src,
       const std::size_t n,
@@ -1762,9 +924,8 @@ namespace fa
       }
     }
 
-  private:
     /**
-     * `moho::SThreat`; formerly `FillSThreatRange` in moho/sim/CInfluenceMap.cpp
+     * Builds `n` copies of `value` in the raw slots at `dst`; destroys those already built when a copy throws.
      */
     static void uninit_fill_n(
       T* dst,
@@ -1811,7 +972,6 @@ namespace fa
       }
     }
 
-  public:
     static void copy_or_move_assign(
       T* dst,
       const T* src,
@@ -1827,12 +987,10 @@ namespace fa
       }
     }
 
-  private:
     /**
      * VC8's `_Copy_backward_opt` (`std::copy_backward(first, last, destLast)`): the in-place right shift `_Insert_n`
      * performs when the hole is smaller than the live tail.
      */
-  public:
     static void copy_backward_assign(
       const T* first,
       const T* last,
@@ -1851,8 +1009,27 @@ namespace fa
       }
     }
 
-  private:
-  public:
+    /**
+     * `copy_backward_assign` for elements that are overwritten afterwards: they are moved from.
+     */
+    static void move_backward_assign(
+      T* first,
+      T* last,
+      T* destLast
+    )
+    {
+      if constexpr (std::is_trivially_copy_assignable_v<T>) {
+        const std::size_t n = static_cast<std::size_t>(last - first);
+        std::memmove(destLast - n, first, n * sizeof(T));
+      } else {
+        while (last != first) {
+          --last;
+          --destLast;
+          *destLast = std::move(*last);
+        }
+      }
+    }
+
     /**
      * The VC8 `vector<T>::_Grow_to(_Count)` body. MSVC8 grows by **1.5x** (`capacity() + capacity() / 2`), not by
      * doubling, clamping to 0 on max_size overflow and flooring to the requested count.
@@ -1861,27 +1038,22 @@ namespace fa
       const std::size_t need
     ) const noexcept
     {
-      const std::size_t cur = capacity();
+      return grown_capacity(capacity(), need);
+    }
+
+    /**
+     * `recommended_capacity` for a block of `cur` elements.
+     */
+    [[nodiscard]] static std::size_t grown_capacity(
+      const std::size_t cur,
+      const std::size_t need
+    ) noexcept
+    {
       std::size_t grown = (max_size() - cur / 2u < cur) ? 0u : cur + cur / 2u;
       if (grown < need) {
         grown = need;
       }
       return grown;
-    }
-
-  private:
-    /**
-     * Ensure capacity for 'add' more elements
-     */
-    void ensure_grow_for(
-      const std::size_t add
-    )
-    {
-      const std::size_t newSize = size() + add;
-      if (newSize > capacity()) {
-        const std::size_t target = recommended_capacity(newSize);
-        reallocate_to(target);
-      }
     }
 
     /**
@@ -1907,54 +1079,6 @@ namespace fa
       }
     }
 
-  public:
-    /**
-     * Returns `this` unchanged in trivial legacy wrappers that carry one
-     * extra ignored tag argument.
-     */
-    [[nodiscard]] static void* identity_this_with_tag(
-      void* const self,
-      int
-    ) noexcept
-    {
-      return self;
-    }
-
-    /**
-     * Returns `this` unchanged in trivial legacy wrappers.
-     */
-    [[nodiscard]] static void* identity_this(
-      void* const self
-    ) noexcept
-    {
-      return self;
-    }
-
-    /**
-     * Releases one heap block through the legacy VC8 `operator delete`.
-     */
-    static void delete_heap_block(
-      void* const ptr
-    ) noexcept
-    {
-      ::operator delete(ptr);
-    }
-
-    /**
-     * Allocates one raw 4-byte-slot heap block for `count` elements, preserving
-     * the zero-count path that still routes through `operator new(0)`.
-     */
-    [[nodiscard]] static void* allocate_dword_slots(
-      const std::size_t count
-    )
-    {
-      if (count == 0) {
-        return ::operator new(0);
-      }
-
-      return ::operator new(sizeof(std::uint32_t) * count);
-    }
-
     [[nodiscard]] static T* allocate_slots_checked(
       const std::size_t count
     )
@@ -1962,6 +1086,7 @@ namespace fa
       return detail::allocate_checked<T>(count);
     }
 
+  public:
     /**
      * The VC8 `vector<T>::max_size()` body: `0xFFFFFFFF / sizeof(T)` for the 32-bit target. The addresses above are the
      * `sizeof(T) == 4` specialisation, which MSVC constant-folds to the `0x3FFFFFFF` immediate.
@@ -1978,6 +1103,143 @@ namespace fa
 
   private:
     /**
+     * Throws when `count` more elements would pass `max_size()`.
+     */
+    void check_room_for(
+      const std::size_t count
+    ) const
+    {
+      if (max_size() - size() < count) {
+        throw_too_long();
+      }
+    }
+
+    /**
+     * The body of `insert(pos, count, value)` for `count` above zero and a `value` that is no element of this
+     * vector. The tail moves; only the new elements are copies.
+     */
+    iterator insert_fill(
+      const std::size_t offset,
+      const std::size_t count,
+      const T& value
+    )
+    {
+      const std::size_t cur = size();
+      if (cur + count <= capacity()) {
+        T* const insertAt = first_ + offset;
+        T* const oldLast = last_;
+        const std::size_t tail = static_cast<std::size_t>(oldLast - insertAt);
+        // Shift the tail right by `count` slots.
+        if (tail >= count) {
+          // Move the trailing `count` elements into uninitialized
+          // slots past the live range.
+          uninit_move_n(oldLast - count, count, oldLast);
+          // Shift the remaining tail elements in-place to the right
+          // (VC8: `copy_backward(_Where, _Oldend - _Count, _Oldend)`).
+          move_backward_assign(insertAt, oldLast - count, oldLast);
+          // Overwrite the gap with copies of `value`.
+          for (std::size_t i = 0; i < count; ++i) {
+            insertAt[i] = value;
+          }
+        } else {
+          // Tail smaller than gap: move-construct the whole tail
+          // into its new slot, fill the trailing-gap section with
+          // value, and copy-assign the head-gap section.
+          uninit_move_n(insertAt, tail, insertAt + count);
+          uninit_fill_n(insertAt + tail, count - tail, value);
+          for (std::size_t i = 0; i < tail; ++i) {
+            insertAt[i] = value;
+          }
+        }
+        last_ = oldLast + count;
+        return first_ + offset;
+      }
+
+      // Reallocation path: build a fresh buffer with head | fill | tail.
+      const std::size_t newCap = recommended_capacity(cur + count);
+      T* const newBuf = allocate_slots_checked(newCap);
+      try {
+        uninit_move_n(first_, offset, newBuf);
+        try {
+          uninit_fill_n(newBuf + offset, count, value);
+          try {
+            uninit_move_n(first_ + offset, cur - offset, newBuf + offset + count);
+          } catch (...) {
+            destroy_n(newBuf + offset, count);
+            throw;
+          }
+        } catch (...) {
+          destroy_n(newBuf, offset);
+          throw;
+        }
+      } catch (...) {
+        ::operator delete(static_cast<void*>(newBuf));
+        throw;
+      }
+      destroy_range(first_, last_);
+      deallocate_all();
+      first_ = newBuf;
+      last_ = newBuf + cur + count;
+      end_ = newBuf + newCap;
+      return first_ + offset;
+    }
+
+    /**
+     * Builds copies of the `n` elements at `src` in the raw block `dst`: moved when the move cannot throw, copied
+     * otherwise. Leaves the sources alive; frees nothing when a copy throws.
+     */
+    static void relocate_n(
+      T* const src,
+      const std::size_t n,
+      T* const dst
+    )
+    {
+      if constexpr (std::is_trivially_copyable_v<T>) {
+        std::copy_n(src, n, dst);
+      } else if constexpr (
+        std::is_move_constructible_v<T> && (std::is_nothrow_move_constructible_v<T> || !std::is_copy_constructible_v<T>)
+      ) {
+        std::size_t i = 0;
+        try {
+          for (; i < n; ++i) {
+            ::new (static_cast<void*>(dst + i)) T(std::move(src[i]));
+          }
+        } catch (...) {
+          destroy_n(dst, i);
+          throw;
+        }
+      } else {
+        std::size_t i = 0;
+        try {
+          for (; i < n; ++i) {
+            ::new (static_cast<void*>(dst + i)) T(src[i]);
+          }
+        } catch (...) {
+          destroy_n(dst, i);
+          throw;
+        }
+      }
+    }
+
+    /**
+     * Destroys the elements, frees the block and takes `newBuf` with `newSize` elements and room for `newCap`.
+     */
+    void adopt_block(
+      T* const newBuf,
+      const std::size_t newSize,
+      const std::size_t newCap
+    ) noexcept
+    {
+      destroy_all(); // destroys moved-from values too
+      if (first_) {
+        ::operator delete(static_cast<void*>(first_));
+      }
+      first_ = newBuf;
+      last_ = newBuf + newSize;
+      end_ = newBuf + newCap;
+    }
+
+    /**
      * Reallocate to exactly new_cap, preserving elements
      */
     void reallocate_to(
@@ -1985,59 +1247,95 @@ namespace fa
     )
     {
       assert(newCap >= size());
-      T* newBuf = allocate_slots_checked(newCap);
-      T* newFirst = newBuf;
-      T* newLast;
+      T* const newBuf = allocate_slots_checked(newCap);
       const std::size_t n = size();
+      try {
+        relocate_n(first_, n, newBuf);
+      } catch (...) {
+        ::operator delete(static_cast<void*>(newBuf));
+        throw;
+      }
+      adopt_block(newBuf, n, newCap);
+    }
 
-      // Move or copy existing elements
+    /**
+     * The three pointers of a block.
+     */
+    struct block_pointers
+    {
+      T* first;
+      T* last;
+      T* end;
+    };
+
+    /**
+     * Moves the elements of a full block into a larger one behind which it puts one more, built from `args`, and frees
+     * the old block. The new element is built before anything moves, so `args` may refer to an old one.
+     */
+    template <class... Args>
+    [[nodiscard, gnu::noinline]] static block_pointers grown_by_one(
+      T* const first,
+      T* const last,
+      T* const end,
+      Args&&... args
+    )
+    {
+      const std::size_t n = static_cast<std::size_t>(last - first);
+      if (max_size() - n < 1u) {
+        throw_too_long();
+      }
+      const std::size_t newCap = grown_capacity(static_cast<std::size_t>(end - first), n + 1u);
       if constexpr (std::is_trivially_copyable_v<T>) {
-        std::copy_n(first_, n, newFirst);
-        newLast = newFirst + n;
-      } else if constexpr (
-        std::is_move_constructible_v<T> && (std::is_nothrow_move_constructible_v<T> || !std::is_copy_constructible_v<T>)
-      ) {
-        // Prefer move if nothrow or copy is unavailable
-        std::size_t i = 0;
+        T* const newBuf = allocate_slots_checked(newCap);
         try {
-          for (; i < n; ++i) {
-            ::new (static_cast<void*>(newFirst + i)) T(std::move(first_[i]));
-          }
-          newLast = newFirst + n;
+          ::new (static_cast<void*>(newBuf + n)) T(std::forward<Args>(args)...);
         } catch (...) {
-          destroy_n(newFirst, i);
           ::operator delete(static_cast<void*>(newBuf));
           throw;
         }
-      } else if constexpr (
-        std::is_trivially_copyable_v<T> || (!std::is_move_constructible_v<T> && !std::is_copy_constructible_v<T>)
-      ) {
-        std::copy_n(first_, n, newFirst);
-        newLast = newFirst + n;
+        relocate_n(first, n, newBuf);
+        if (first) {
+          ::operator delete(static_cast<void*>(first));
+        }
+        return {newBuf, newBuf + n + 1u, newBuf + newCap};
       } else {
-        std::size_t i = 0;
+        // An element whose copy links it somewhere (a weak pointer, a Lua object) must get its place in that chain
+        // after the carried elements got theirs, as it always did: so it is built aside and goes in last.
+        T held(std::forward<Args>(args)...);
+        T* const newBuf = allocate_slots_checked(newCap);
         try {
-          for (; i < n; ++i) {
-            ::new (static_cast<void*>(newFirst + i)) T(first_[i]);
+          relocate_n(first, n, newBuf);
+          try {
+            ::new (static_cast<void*>(newBuf + n)) T(std::move(held));
+          } catch (...) {
+            destroy_n(newBuf, n);
+            throw;
           }
-          newLast = newFirst + n;
         } catch (...) {
-          destroy_n(newFirst, i);
           ::operator delete(static_cast<void*>(newBuf));
           throw;
         }
+        if (first) {
+          destroy_range(first, last); // destroys moved-from values too
+          ::operator delete(static_cast<void*>(first));
+        }
+        return {newBuf, newBuf + n + 1u, newBuf + newCap};
       }
+    }
 
-      // Destroy old elements and free old buffer
-      destroy_all(); // destroys moved-from values too (OK)
-      if (first_) {
-        ::operator delete(static_cast<void*>(first_));
-      }
-
-      // Install new buffer
-      first_ = newFirst;
-      last_ = newLast;
-      end_ = newFirst + newCap;
+    /**
+     * `emplace_back` into a full vector. Only the pointers go to the call, so the vector can stay in registers.
+     */
+    template <class... Args>
+    T& emplace_back_grow(
+      Args&&... args
+    )
+    {
+      const block_pointers grown = grown_by_one(first_, last_, end_, std::forward<Args>(args)...);
+      first_ = grown.first;
+      last_ = grown.last;
+      end_ = grown.end;
+      return grown.last[-1];
     }
 
     /**
@@ -2061,79 +1359,6 @@ namespace fa
       last_ = first_;
       end_ = first_ + count;
       return true;
-    }
-  };
-
-  /**
-   * Small-vector with inline storage and heap fallback (non-owning SDK view).
-   *
-   * Holds begin, one past last, the end of storage (inline or heap), a mirror
-   * pointer to `&_Inline[0]`, then the inline storage of N elements.
-   *
-   * This matches engine containers that keep a small inline buffer and switch
-   * to heap when overflowed. The triad always reflects the active storage.
-   *
-   * NOTE:
-   *  - This is a non-owning view over already-laid-out memory inside engine objects.
-   *  - Safe to use for reads/iteration; do not mutate unless you fully control engine logic.
-   */
-  template <class T, std::size_t N>
-  struct inline_vector
-  {
-    T* first_;
-    T* last_;
-    T* end_;
-    T* _InlineMirror; // usually == &_Inline[0]
-    T _Inline[N];
-
-    // --- std-like API (read-only friendly) ---
-    T* begin() const noexcept
-    {
-      return first_;
-    }
-    T* end() const noexcept
-    {
-      return last_;
-    }
-    [[nodiscard]] bool empty() const noexcept
-    {
-      return first_ == last_;
-    }
-    [[nodiscard]] std::size_t size() const noexcept
-    {
-      return static_cast<std::size_t>(last_ - first_);
-    }
-    [[nodiscard]] std::size_t capacity() const noexcept
-    {
-      return static_cast<std::size_t>(end_ - first_);
-    }
-    T& operator[](
-      std::size_t i
-    ) const noexcept
-    {
-      return first_[i];
-    }
-    T* data() const noexcept
-    {
-      return first_;
-    }
-
-    // Diagnostics helpers
-    [[nodiscard]] T* inline_begin() const noexcept
-    {
-      return const_cast<T*>(&_Inline[0]);
-    }
-    [[nodiscard]] T* inlineend_() const noexcept
-    {
-      return const_cast<T*>(&_Inline[0]) + N;
-    }
-    [[nodiscard]] static std::size_t inline_capacity() noexcept
-    {
-      return N;
-    }
-    [[nodiscard]] bool using_inline() const noexcept
-    {
-      return first_ >= inline_begin() && first_ <= inlineend_();
     }
   };
 
@@ -2367,13 +1592,10 @@ namespace fa
       _Init();
     }
 
-    // A destructor without copy operations leaves the compiler generating
-    // shallow ones, and a shallow copy hands two lists the same sentinel
-    // node: the first destructor frees the nodes and the head, the second
-    // walks freed memory. `ARMOR_GetArmorDefinations` returns one of these
-    // by value and hit exactly that as soon as units started being built.
     /**
-     * NRVO does not apply there (three return statements).
+     * Copies the nodes. The compiler's own copy would give two lists the same head node: the first destructor frees the
+     * nodes and the second walks freed memory. `ARMOR_GetArmorDefinations` returns a list by value from three return
+     * statements, where no copy is elided.
      */
     list(
       const list& other
@@ -2400,8 +1622,10 @@ namespace fa
       return *this;
     }
 
-    // Moving hands over the whole node chain and leaves the source as a
-    // fresh empty list, so its destructor stays valid.
+    /**
+     * Moving hands over the whole node chain and leaves the source as a
+     * fresh empty list, so its destructor stays valid.
+     */
     list(
       list&& other
     ) noexcept
@@ -2569,8 +1793,7 @@ namespace fa
     }
 
     /**
-     * This instantiation is the one that shows `max_size()` really is `0xFFFFFFFF / sizeof(value_type)` per element
-     * width rather than a shared fixed bound: its cap folds to `0xFFFFFFFF / 0x48 = 0x038E8FE3` (59652323).
+     * Links a new node with a copy of `v` in front of `pos`.
      */
     iterator insert(
       const_iterator pos,
@@ -2678,7 +1901,8 @@ namespace fa
       _Nodeptr firstNode = first._Ptr;
       _Nodeptr lastNode = last._Ptr;
 
-      if (firstNode == lastNode || whereNode == firstNode) {
+      // An empty range, and a range of this list that already stands in front of `where`.
+      if (firstNode == lastNode || whereNode == firstNode || whereNode == lastNode) {
         return;
       }
 
@@ -2700,8 +1924,7 @@ namespace fa
 
   private:
     /**
-     * body instantiated for `fa::list<std::pair<const SubclusterData, scfa::HaStar::Cluster::Data*>>`
-     * (`scfa/core/algorithms/Cluster.cpp`'s subcluster-key table).
+     * A new node with a copy of `v` between `prev` and `next`, which do not point to it yet.
      */
     _Nodeptr _Buynode(
       _Nodeptr next,
@@ -2725,8 +1948,7 @@ namespace fa
     }
 
     /**
-     * size increment instantiated for `fa::list<std::pair<const SubclusterData, scfa::HaStar::Cluster::Data*>>`
-     * (`scfa/core/algorithms/Cluster.cpp`'s subcluster-key table).
+     * Adds `count` to the size; throws `std::length_error` past `max_size()`.
      */
     void _Incsize(
       size_type count
@@ -2787,10 +2009,4 @@ namespace fa
     }
   };
 
-  template <class T>
-  struct linked_list
-  {
-    void* head;
-    void* tail;
-  };
 } // namespace fa

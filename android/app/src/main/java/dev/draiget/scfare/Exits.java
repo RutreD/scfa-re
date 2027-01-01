@@ -7,13 +7,17 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Build;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -30,10 +34,15 @@ final class Exits {
         A process listed twice crashed first and was closed later.
         """;
     private static final String TIME = "yyyy-MM-dd HH:mm:ss"; // as in scfa_diag.log
-    /** The note's end for a process that KeepRunning ended for the player. */
+    private static final int MAX_TRACE_BYTES = 4 * 1024 * 1024;
+    /**
+     * The note's end for a process that KeepRunning ended for the player.
+     */
     private static final String SWIPED_AWAY = ", swiped away";
 
-    /** What Android keeps with this process, first set on the engine's thread. */
+    /**
+     * What Android keeps with this process, first set on the engine's thread.
+     */
     private static volatile String sNote = "";
 
     private Exits() {}
@@ -52,7 +61,9 @@ final class Exits {
         note(context, "game " + version + ", started " + format(TIME, System.currentTimeMillis()));
     }
 
-    /** Just before KeepRunning ends the process of an app the player swiped away: for Android that is a kill like any. */
+    /**
+     * Just before KeepRunning ends the process of an app the player swiped away: for Android that is a kill like any.
+     */
     static void noteSwipedAway(Context context) {
         note(context, sNote + SWIPED_AWAY);
     }
@@ -67,8 +78,21 @@ final class Exits {
      * how many ends Android remembers.
      */
     static int addTo(ZipOutputStream zip, Context context) throws IOException {
-        List<ApplicationExitInfo> exits = context.getSystemService(ActivityManager.class)
-            .getHistoricalProcessExitReasons(context.getPackageName(), 0, 0);
+        return addTo(zip, context, new HashSet<>(Set.of("exits.txt")));
+    }
+
+    static int addTo(ZipOutputStream zip, Context context, Set<String> usedNames) throws IOException {
+        ActivityManager am = context.getSystemService(ActivityManager.class);
+        if (am == null) {
+            return 0;
+        }
+        List<ApplicationExitInfo> exits;
+        try {
+            exits = am.getHistoricalProcessExitReasons(context.getPackageName(), 0, 0);
+        } catch (RuntimeException e) {
+            put(zip, "exits.txt", (HEADER + "\nUnavailable: " + e + "\n").getBytes(StandardCharsets.UTF_8));
+            return 0;
+        }
         StringBuilder text = new StringBuilder(HEADER);
         if (exits.isEmpty()) {
             text.append("\nNone yet.\n");
@@ -93,12 +117,13 @@ final class Exits {
             byte[] trace = null;
             try {
                 trace = trace(exit);
-            } catch (IOException e) {
+            } catch (IOException | RuntimeException e) {
                 line(text, "trace: can't be read, " + e);
             }
             if (trace != null) {
-                String name = (exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE ? "crash_" : "trace_")
-                    + format("yyyyMMdd-HHmmss", exit.getTimestamp()) + ".txt";
+                String prefix = exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE ? "crash_" : "trace_";
+                String name = Logs.uniqueEntryName(prefix + format("yyyyMMdd-HHmmss", exit.getTimestamp()) + ".txt",
+                    usedNames);
                 line(text, "trace: " + name);
                 put(zip, name, trace);
             }
@@ -135,7 +160,9 @@ final class Exits {
         };
     }
 
-    /** An end by a signal, by Linux's numbers, the same on every processor Android runs on. */
+    /**
+     * An end by a signal, by Linux's numbers, the same on every processor Android runs on.
+     */
     private static String signal(int signal) {
         String crash = switch (signal) {
             case 4 -> "SIGILL";
@@ -157,6 +184,21 @@ final class Exits {
         return "ended by signal " + signal;
     }
 
+    private static byte[] readLimited(InputStream in, int maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[16 * 1024];
+        int remaining = maxBytes + 1;
+        while (remaining > 0) {
+            int read = in.read(buffer, 0, Math.min(buffer.length, remaining));
+            if (read <= 0) {
+                break;
+            }
+            out.write(buffer, 0, read);
+            remaining -= read;
+        }
+        return out.toByteArray();
+    }
+
     /**
      * The stacks of all threads, which Android writes down when an app crashes or stops responding: the only word on
      * where the game hung, also when it ended later for another reason. Null when there are none.
@@ -166,7 +208,17 @@ final class Exits {
             if (in == null) {
                 return null;
             }
-            byte[] trace = in.readAllBytes();
+            byte[] trace = readLimited(in, MAX_TRACE_BYTES);
+            if (trace.length > MAX_TRACE_BYTES) {
+                if (exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE) {
+                    return ("Native crash trace skipped: exceeded " + (MAX_TRACE_BYTES / (1024 * 1024))
+                        + " MB limit.\n").getBytes(StandardCharsets.UTF_8);
+                }
+                byte[] suffix = "\n... (truncated at 4 MB)\n".getBytes(StandardCharsets.UTF_8);
+                byte[] truncated = Arrays.copyOf(trace, MAX_TRACE_BYTES + suffix.length);
+                System.arraycopy(suffix, 0, truncated, MAX_TRACE_BYTES, suffix.length);
+                return truncated;
+            }
             return exit.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE
                 ? Tombstone.read(trace).getBytes(StandardCharsets.UTF_8) : trace;
         }

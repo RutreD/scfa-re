@@ -28,12 +28,18 @@ namespace scfa::core
   class FlatGenerationMap
   {
   public:
-    /// Slot count of a default-constructed map, as a power of two (1024 slots).
+    /**
+     * Slot count of a default-constructed map, as a power of two (1024 slots).
+     */
     static constexpr unsigned kDefaultCapacityLog2 = 10;
-    /// Largest starting size: the slot index must fit 32 bits on x86 as well.
+    /**
+     * Largest starting size: the slot index must fit 32 bits on x86 as well.
+     */
     static constexpr unsigned kMaxCapacityLog2 = 31;
 
-    /** Starts with 2^capacityLog2 slots (1 to kMaxCapacityLog2). */
+    /**
+     * Starts with 2^capacityLog2 slots (1 to kMaxCapacityLog2).
+     */
     explicit FlatGenerationMap(
       const unsigned capacityLog2 = kDefaultCapacityLog2
     )
@@ -44,7 +50,9 @@ namespace scfa::core
       assert(capacityLog2 >= 1 && capacityLog2 <= kMaxCapacityLog2);
     }
 
-    /** The value stored for `key` since the last Clear(), or null. */
+    /**
+     * The value stored for `key` since the last Clear(), or null.
+     */
     [[nodiscard]] TValue* Find(
       const std::uint32_t key
     ) noexcept
@@ -61,7 +69,19 @@ namespace scfa::core
       }
     }
 
-    /** Stores `value` for `key`, which must not be in the map. */
+    /**
+     * Asks for the line `Find(key)` reads first.
+     */
+    void Prefetch(
+      const std::uint32_t key
+    ) const noexcept
+    {
+      __builtin_prefetch(&mSlots[Bucket(key)]);
+    }
+
+    /**
+     * Stores `value` for `key`, which must not be in the map.
+     */
     TValue& Insert(
       const std::uint32_t key,
       const TValue& value
@@ -75,7 +95,9 @@ namespace scfa::core
       return Place(key, value);
     }
 
-    /** Removes `key` if it is in the map; the entries probed past it move up, so no marker stays behind. */
+    /**
+     * Removes `key` if it is in the map; the entries probed past it move up, so no marker stays behind.
+     */
     void Erase(
       const std::uint32_t key
     ) noexcept
@@ -105,7 +127,9 @@ namespace scfa::core
       mSlots[hole].generation = kEmptyGeneration;
     }
 
-    /** Empties the map in O(1): slots of older generations read as empty. */
+    /**
+     * Empties the map in O(1): slots of older generations read as empty.
+     */
     void Clear() noexcept
     {
       mCount = 0;
@@ -119,15 +143,23 @@ namespace scfa::core
     }
 
   private:
-    /// Width of the hash the slot index is taken from (the top bits of a 64-bit product).
+    /**
+     * Width of the hash the slot index is taken from (the top bits of a 64-bit product).
+     */
     static constexpr unsigned kHashBits = 64;
-    /// 2^64 / golden ratio, odd: Fibonacci hashing spreads consecutive keys (neighbouring
-    /// cells) across the whole table.
+    /**
+     * 2^64 / golden ratio, odd: Fibonacci hashing spreads consecutive keys (neighbouring
+     * cells) across the whole table.
+     */
     static constexpr std::uint64_t kFibonacciMultiplier = 0x9E3779B97F4A7C15ull;
-    /// At least this many slots per stored entry, i.e. at most half full, which keeps
-    /// linear-probe runs short and guarantees Find() meets an empty slot.
+    /**
+     * At least this many slots per stored entry, i.e. at most half full, which keeps
+     * linear-probe runs short and guarantees Find() meets an empty slot.
+     */
     static constexpr std::size_t kSlotsPerEntry = 2;
-    /// A slot's generation before anything is placed in it; never a live generation.
+    /**
+     * A slot's generation before anything is placed in it; never a live generation.
+     */
     static constexpr std::uint32_t kEmptyGeneration = 0;
     static constexpr std::uint32_t kFirstGeneration = 1;
 
@@ -167,7 +199,9 @@ namespace scfa::core
       return mSlots[i].value;
     }
 
-    /** Doubles the slot array and places the current generation's entries again. */
+    /**
+     * Doubles the slot array and places the current generation's entries again.
+     */
     void Grow()
     {
       std::vector<Slot> previous = std::exchange(mSlots, std::vector<Slot>(mSlots.size() * 2));

@@ -1,8 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // The engine's hook of FAF's /lua/ui/game/construction.lua (data/scfa/lua/ui/game/construction.lua): with the touch
-// scheme Griff a build icon puts its building into the draft (griff.lua BuildIconClicked). The engine appends the hook
-// to FAF's file, so the test runs a stand-in for FAF's file with the hook after it, and Griff's own file.
+// scheme Griff a build icon puts its building into the draft (griff.lua BuildIconClicked), and in Griff Enhanced its
+// further taps go through the building's techs (the hook of FAF's hotbuild.lua). The engine appends the hook to FAF's
+// file, so the test runs a stand-in for FAF's file with the hook after it, and Griff's own file.
 
 #include <fstream>
 #include <iterator>
@@ -40,6 +41,8 @@ namespace
             GetCommandMode = function() return mode end,
             EndCommandMode = function() mode = {false, false} end,
           },
+          ['/scfa/modules/lua/ui/griff/griffkeys.lua'] = {Enhanced = function() return enhanced end},
+          ['/lua/keymap/hotbuild.lua'] = {ScfaTap = function(id) return id .. ' or its next' end},
         }
         function import(name) return files[name] or New() end
         wanted = true
@@ -57,12 +60,17 @@ namespace
       // (Refresh) and gives each button the item of its slot there (CalcVisible).
       Run(
         R"(
-        grid = {buttons = {{}, {}}, items = {
+        grid = {top = 1, buttons = {{}, {}}, items = {
           {type = 'item', id = 'ueb1101'}, {type = 'item', id = 'ueb1103'}, {type = 'item', id = 'ueb3101'},
         }}
-        function grid:Show(top)
-          for slot, button in self.buttons do button.Data = self.items[top + slot - 1] end
+        function grid:CalcVisible()
+          for slot, button in self.buttons do button.Data = self.items[self.top + slot - 1] end
         end
+        function grid:Show(top)
+          self.top = top
+          self:CalcVisible()
+        end
+        controls = {choices = grid}
         function OnClickHandler(button, modifiers)
           if button.Data.type == 'item' and modifiers.Left then
             mode = {'build', {name = button.Data.id}}
@@ -87,6 +95,37 @@ namespace
     EXPECT_EQ(Str("return tostring(drafted)"), "ueb3101");
     EXPECT_EQ(Str("return tostring(mode[1])"), "false") << "FAF's ghost stays beside the draft";
     EXPECT_EQ(Str("return tostring(warned)"), "nil");
+  }
+
+  /**
+   * Griff Enhanced: the taps on an icon go through its building's techs, so the icon has to stay under the finger.
+   */
+  TEST_F(
+    LuaConstructionHook,
+    AnIconsFurtherTapsFindItWhereItWas
+  )
+  {
+    Run("enhanced = true grid:Show(2) OnClickHandler(grid.buttons[2], {Left = true})");
+    EXPECT_EQ(Str("return tostring(drafted)"), "ueb3101 or its next");
+    EXPECT_EQ(Str("return grid.buttons[2].Data.id"), "ueb3101") << "FAF put the panel back on its first page";
+    Run("enhanced = false OnClickHandler(grid.buttons[2], {Left = true})");
+    EXPECT_EQ(Str("return tostring(drafted)"), "ueb3101") << "Griff";
+    EXPECT_EQ(Str("return grid.buttons[2].Data.id"), "ueb1103") << "Griff leaves the page to FAF";
+    EXPECT_EQ(Str("return tostring(warned)"), "nil");
+  }
+
+  /**
+   * A later FAF may rename what the taps use of its build keys' cycle.
+   */
+  TEST_F(
+    LuaConstructionHook,
+    AFailedTapStillDraftsTheIconsBuilding
+  )
+  {
+    Run("enhanced = true files['/lua/keymap/hotbuild.lua'] = {ScfaTap = function() error('no cycleMap', 0) end}");
+    Run("grid:Show(1) OnClickHandler(grid.buttons[2], {Left = true})");
+    EXPECT_EQ(Str("return tostring(drafted)"), "ueb1103");
+    EXPECT_TRUE(scfa_lua_tests::Contains(Str("return tostring(warned)"), "Griff: a build icon: no cycleMap"));
   }
 
   TEST_F(

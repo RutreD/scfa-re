@@ -51,10 +51,12 @@ namespace moho
 #define ENGINE_OR_MIRROR(engine, mirrored) mirrored
 #endif
 
-// Defined with external linkage in QuaternionMath.cpp but not declared in its
-// header (no caller outside that file needs them). The top-level `const` on
-// the pointer parameters is spelled out because MSVC mangles it for a
-// definition that has no prior declaration.
+/**
+ * Defined with external linkage in QuaternionMath.cpp but not declared in its
+ * header (no caller outside that file needs them). The top-level `const` on
+ * the pointer parameters is spelled out because MSVC mangles it for a
+ * definition that has no prior declaration.
+ */
 namespace moho
 {
   moho::math::Vector3f* QuaternionExtractYAxisColumn(
@@ -255,7 +257,8 @@ namespace difffuzz
     {
       double d;
       std::memcpy(&d, in, 8);
-      const double r = retail::Acos(d);
+      double r;
+      retail::Acos(d, &r);
       std::memcpy(out, &r, 8);
     }
     void AcosOurs(
@@ -292,7 +295,8 @@ namespace difffuzz
       double x, y;
       std::memcpy(&x, in, 8);
       std::memcpy(&y, in + 2, 8);
-      const double r = retail::Fmod(x, y);
+      double r;
+      retail::Fmod(x, y, &r);
       std::memcpy(out, &r, 8);
     }
     void FmodOurs(
@@ -385,7 +389,9 @@ namespace difffuzz
       const u32 mode = rng.Below(100);
       in[0] = Bits(mode < 40 ? GenPlain(rng, 10.0f) : mode < 50 ? GenAngle(rng) : GenFloat(rng));
     }
-    // [-1, 1]: asin/acos outside it take the CRT's errno path (trapped import).
+    /**
+     * [-1, 1]: asin/acos outside it take the CRT's errno path (trapped import).
+     */
     void GenLuaUnit(
       Rng& rng,
       u32* in
@@ -409,8 +415,10 @@ namespace difffuzz
       }
       in[0] = Bits(rng.Chance(50) ? x : -x);
     }
-    // Finite or infinite, never NaN: ceil/floor/ldexp send NaN to the CRT's
-    // error handler.
+    /**
+     * Finite or infinite, never NaN: ceil/floor/ldexp send NaN to the CRT's
+     * error handler.
+     */
     void GenLuaNotNan(
       Rng& rng,
       u32* in
@@ -460,7 +468,9 @@ namespace difffuzz
     {
       Put(out, 0, fa::tanf(F(in, 0)));
     }
-    // math_atan: `fld1; fpatan` == the float atan2 leaf with x = 1.
+    /**
+     * math_atan: `fld1; fpatan` == the float atan2 leaf with x = 1.
+     */
     void LuaAtanRetail(
       const u32* in,
       u32* out
@@ -625,8 +635,10 @@ namespace difffuzz
       Put(out, 0, static_cast<float>(std::floor(static_cast<double>(F(in, 0)))));
     }
 
-    // math.mod: finite operands, non-zero divisor (anything else is the
-    // CRT's errno path).
+    /**
+     * math.mod: finite operands, non-zero divisor (anything else is the
+     * CRT's errno path).
+     */
     void GenLuaMod(
       Rng& rng,
       u32* in
@@ -688,8 +700,10 @@ namespace difffuzz
       Put(out, 1, static_cast<float>(exponent));
     }
 
-    // math.ldexp(x, n): n is truncated by _ftol2; keep |exponent(x) + n|
-    // inside double's normal range (beyond it the CRT raises through errno).
+    /**
+     * math.ldexp(x, n): n is truncated by _ftol2; keep |exponent(x) + n|
+     * inside double's normal range (beyond it the CRT raises through errno).
+     */
     void GenLuaLdexp(
       Rng& rng,
       u32* in
@@ -726,8 +740,10 @@ namespace difffuzz
       Put(out, 0, static_cast<float>(std::ldexp(static_cast<double>(F(in, 0)), exponent)));
     }
 
-    // math.random: in[0] = rand() value, in[1] = argument count (0..2),
-    // in[2]/in[3] = the integer arguments (already through _ftol2).
+    /**
+     * math.random: in[0] = rand() value, in[1] = argument count (0..2),
+     * in[2]/in[3] = the integer arguments (already through _ftol2).
+     */
     int GenRandomInt(
       Rng& rng
     )
@@ -746,10 +762,12 @@ namespace difffuzz
     }
     constexpr float kLuaRandomScale = 3.0518509447574615e-05f;
 
-    // A span whose exact product with the sample has the 55-bit pattern
-    // [24 bits, last one even][1][28 zeros][01 or 10]: a double multiply
-    // rounds it onto a float tie and round-half-even then picks the wrong
-    // side. Needs an odd sample mantissa m: span = c * m^-1 (mod 2^32).
+    /**
+     * A span whose exact product with the sample has the 55-bit pattern
+     * [24 bits, last one even][1][28 zeros][01 or 10]: a double multiply
+     * rounds it onto a float tie and round-half-even then picks the wrong
+     * side. Needs an odd sample mantissa m: span = c * m^-1 (mod 2^32).
+     */
     bool GenRandomTie(
       Rng& rng,
       u32* in
@@ -823,7 +841,9 @@ namespace difffuzz
       }
       Put(out, 0, r);
     }
-    // math_random (LuaObject.cpp): sample, then the one- or two-argument lane.
+    /**
+     * math_random (LuaObject.cpp): sample, then the one- or two-argument lane.
+     */
     void LuaRandomOurs(
       const u32* in,
       u32* out
@@ -1066,7 +1086,9 @@ namespace difffuzz
       PutF(in, 4, b, 4);
       in[8] = Bits(GenT(rng));
     }
-    // in[0..3] = first register operand (eax), in[4..7] = second (ecx).
+    /**
+     * in[0..3] = first register operand (eax), in[4..7] = second (ecx).
+     */
     void SlerpRetail(
       const u32* in,
       u32* out
@@ -1200,7 +1222,9 @@ namespace difffuzz
       PutF(in, 0, a, 3);
       PutF(in, 3, b, 3);
     }
-    // in[0..2] = target-length vector, in[3..5] = source direction.
+    /**
+     * in[0..2] = target-length vector, in[3..5] = source direction.
+     */
     void SetLengthToRetail(
       const u32* in,
       u32* out
@@ -1706,7 +1730,9 @@ namespace difffuzz
       PutF(in, 0, a, 3);
       PutF(in, 3, b, 3);
     }
-    // in[0..2] = target normal, in[3..5] = current up.
+    /**
+     * in[0..2] = target normal, in[3..5] = current up.
+     */
     void TiltRetail(
       const u32* in,
       u32* out
@@ -1811,7 +1837,9 @@ namespace difffuzz
       out[9] = moho::BuildRotationMatrixFromEulerHPR(r, F(in, 0), F(in, 1), F(in, 2)) == r;
       PutBlock(out, 0, r, 9);
     }
-    // in[0..3] = goal, in[4..7] = current, in[8] = step.
+    /**
+     * in[0..3] = goal, in[4..7] = current, in[8] = step.
+     */
     void BlendRetail(
       const u32* in,
       u32* out
@@ -1845,8 +1873,10 @@ namespace difffuzz
     // Every value that reaches `_CIfmod` must stay finite: a NaN/inf takes the
     // CRT's errno path, which calls a trapped import.
 
-    // A finite float: mostly ordinary angles, sometimes any finite float
-    // (including +-FLT_MAX neighbours, where an x87 sum keeps its exponent).
+    /**
+     * A finite float: mostly ordinary angles, sometimes any finite float
+     * (including +-FLT_MAX neighbours, where an x87 sum keeps its exponent).
+     */
     float GenFiniteArcValue(
       Rng& rng
     )
@@ -1916,7 +1946,9 @@ namespace difffuzz
       PutBlock(out, 0, &lanes, 6);
     }
 
-    // in: target[3] center halfArc slew current tolerance headingOffset
+    /**
+     * in: target[3] center halfArc slew current tolerance headingOffset
+     */
     float GenModerate(
       Rng& rng
     )
@@ -2072,7 +2104,9 @@ namespace difffuzz
 
     // ---- fourth wave: callers of the inline X87Math helpers ----------------
 
-    // A float k ulps from `value` (k in -3..3), or `value` itself.
+    /**
+     * A float k ulps from `value` (k in -3..3), or `value` itself.
+     */
     [[nodiscard]] float NearFloat(
       Rng& rng,
       const double value
@@ -2082,8 +2116,10 @@ namespace difffuzz
       return FromBits(bits + rng.Below(7) - 3u);
     }
 
-    // RATE_GameRateToSpeed 0x0055AE10: floor(10 * log10(rate)). Rates around
-    // 10^(k/10), where the step changes, and ordinary ones.
+    /**
+     * RATE_GameRateToSpeed 0x0055AE10: floor(10 * log10(rate)). Rates around
+     * 10^(k/10), where the step changes, and ordinary ones.
+     */
     void GenRate(
       Rng& rng,
       u32* in
@@ -2110,8 +2146,10 @@ namespace difffuzz
     {
       out[0] = static_cast<u32>(retail::RateGameRateToSpeed(F(in, 0)));
     }
-    // The engine keeps RATE_GameRateToSpeed in SimDriver.cpp's anonymous
-    // namespace, so both builds run the mirror over the engine's helpers.
+    /**
+     * The engine keeps RATE_GameRateToSpeed in SimDriver.cpp's anonymous
+     * namespace, so both builds run the mirror over the engine's helpers.
+     */
     void RateOurs(
       const u32* in,
       u32* out
@@ -2120,8 +2158,10 @@ namespace difffuzz
       out[0] = static_cast<u32>(mirror::RATE_GameRateToSpeed(F(in, 0)));
     }
 
-    // HaStar::Cluster::QuantizeEdgeCost 0x0092D8B0: ceil(ln(a / b) * 6) in
-    // 0..31. Ratios around exp(k/6), where the bucket changes, and ordinary ones.
+    /**
+     * HaStar::Cluster::QuantizeEdgeCost 0x0092D8B0: ceil(ln(a / b) * 6) in
+     * 0..31. Ratios around exp(k/6), where the bucket changes, and ordinary ones.
+     */
     void GenEdgeCost(
       Rng& rng,
       u32* in
@@ -2163,8 +2203,10 @@ namespace difffuzz
       );
     }
 
-    // COORDS_ToGridRect 0x0050AFA0: in = center x, z, then sizeX, sizeZ as
-    // ints. Centers on half cells (fistp's round-half-even), map-sized and raw.
+    /**
+     * COORDS_ToGridRect 0x0050AFA0: in = center x, z, then sizeX, sizeZ as
+     * ints. Centers on half cells (fistp's round-half-even), map-sized and raw.
+     */
     [[nodiscard]] int GenFootprintSize(
       Rng& rng
     )
@@ -2237,9 +2279,11 @@ namespace difffuzz
 #endif
     }
 
-    // ProjectBoxOntoAxis 0x00475550 (the box-box separating-axis interval): box
-    // = Center[3], Axis[3][3], Extent[3]; then the axis, which the SAT forms as
-    // cross products of box axes (near-degenerate ones have denormal products).
+    /**
+     * ProjectBoxOntoAxis 0x00475550 (the box-box separating-axis interval): box
+     * = Center[3], Axis[3][3], Extent[3]; then the axis, which the SAT forms as
+     * cross products of box axes (near-degenerate ones have denormal products).
+     */
     void GenBoxAxis(
       Rng& rng,
       u32* in
@@ -2294,8 +2338,10 @@ namespace difffuzz
       PutBlock(out, 0, range, 2);
     }
 
-    // MatrixColumnsToQuatCanonical 0x004F0AE0: the transpose, then the fuzzed
-    // MatrixRowsToQuatCanonical (0x004F0CB0).
+    /**
+     * MatrixColumnsToQuatCanonical 0x004F0AE0: the transpose, then the fuzzed
+     * MatrixRowsToQuatCanonical (0x004F0CB0).
+     */
     void ColumnsToQuatRetail(
       const u32* in,
       u32* out
@@ -2321,7 +2367,9 @@ namespace difffuzz
       PutBlock(out, 0, &q, 4);
     }
 
-    // Moho::IsValid_Vector3f 0x005657F0: no lane is NaN (infinities pass).
+    /**
+     * Moho::IsValid_Vector3f 0x005657F0: no lane is NaN (infinities pass).
+     */
     void ValidRetail(
       const u32* in,
       u32* out
@@ -2341,8 +2389,10 @@ namespace difffuzz
       out[0] = moho::IsValidVector3f(v) ? 1u : 0u;
     }
 
-    // VAxes3::VAxes3(const Quaternionf&) 0x004EC590 (QuatForwardAxis's
-    // basis) and VMatrix4::Set(quat, vec) 0x004EE980: the same rotation block.
+    /**
+     * VAxes3::VAxes3(const Quaternionf&) 0x004EC590 (QuatForwardAxis's
+     * basis) and VMatrix4::Set(quat, vec) 0x004EE980: the same rotation block.
+     */
     void AxesRetail(
       const u32* in,
       u32* out
@@ -2410,8 +2460,10 @@ namespace difffuzz
 #endif
     }
 
-    // FloorSecondsToTicks 0x0066D1D0: floor(seconds * 10) as frndint plus
-    // the -1 borrow. Whole and near-whole tenths, ordinary and raw seconds.
+    /**
+     * FloorSecondsToTicks 0x0066D1D0: floor(seconds * 10) as frndint plus
+     * the -1 borrow. Whole and near-whole tenths, ordinary and raw seconds.
+     */
     void GenSeconds(
       Rng& rng,
       u32* in
@@ -2442,8 +2494,10 @@ namespace difffuzz
       out[0] = static_cast<u32>(moho::FloorSecondsToTicks(F(in, 0)));
     }
 
-    // GridPos::GridPos(Vec3f*, int) 0x00506E20: floor(x / size), floor(z / size)
-    // through the float reciprocal. in = world x, y, z, then the grid size.
+    /**
+     * GridPos::GridPos(Vec3f*, int) 0x00506E20: floor(x / size), floor(z / size)
+     * through the float reciprocal. in = world x, y, z, then the grid size.
+     */
     void GenGridPos(
       Rng& rng,
       u32* in
@@ -2488,8 +2542,10 @@ namespace difffuzz
       out[2] = 1;
     }
 
-    // Segment3f(start, end) 0x004FE130 (MakeSegment3fFromEndpoints): origin,
-    // direction, extent. in[0..2] = start, in[3..5] = end.
+    /**
+     * Segment3f(start, end) 0x004FE130 (MakeSegment3fFromEndpoints): origin,
+     * direction, extent. in[0..2] = start, in[3..5] = end.
+     */
     void SegmentRetail(
       const u32* in,
       u32* out
@@ -2518,8 +2574,10 @@ namespace difffuzz
       out[7] = 1;
     }
 
-    // AxisAlignedBox3f(const Box3f&) 0x004FE2D0 (AxisAlignedBoundsFromBox):
-    // the box's eight vertices fitted, then Min and Max.
+    /**
+     * AxisAlignedBox3f(const Box3f&) 0x004FE2D0 (AxisAlignedBoundsFromBox):
+     * the box's eight vertices fitted, then Min and Max.
+     */
     void GenBox(
       Rng& rng,
       u32* in
@@ -2570,9 +2628,11 @@ namespace difffuzz
     constexpr u32 kBoxPrimitiveVftable = 0x00E0D50Cu;
     constexpr u32 kSpherePrimitiveVftable = 0x00E0D480u;
 
-    // A box as the sim places one: a unit rotation's rows, extents up to 20, a
-    // map-range centre. One in ten is GenBoxAxis's raw box (any quaternion,
-    // GenVec3 centre, GenFloat extents).
+    /**
+     * A box as the sim places one: a unit rotation's rows, extents up to 20, a
+     * map-range centre. One in ten is GenBoxAxis's raw box (any quaternion,
+     * GenVec3 centre, GenFloat extents).
+     */
     void GenRotatedBox(Rng& rng, u32* in);
     void GenCollisionBox(
       Rng& rng,
@@ -2622,8 +2682,10 @@ namespace difffuzz
       }
     }
 
-    // A point within `reach` of `center` on each lane (so about half the
-    // queries hit), or one in ten a GenVec3 point.
+    /**
+     * A point within `reach` of `center` on each lane (so about half the
+     * queries hit), or one in ten a GenVec3 point.
+     */
     void GenPointNear(
       Rng& rng,
       const u32* center,
@@ -2685,7 +2747,9 @@ namespace difffuzz
       in[3] = Bits(GenRadius(rng));
     }
 
-    // A sphere around `center`, within `reach` of it.
+    /**
+     * A sphere around `center`, within `reach` of it.
+     */
     void GenSphereNear(
       Rng& rng,
       const u32* center,
@@ -2783,8 +2847,10 @@ namespace difffuzz
       GenPointNear(rng, in, 12.0, in + 4);
     }
 
-    // The primitive as retail lays it out: vptr, the shape, mLocalCenter (set
-    // to the shape's centre, as the constructors do).
+    /**
+     * The primitive as retail lays it out: vptr, the shape, mLocalCenter (set
+     * to the shape's centre, as the constructors do).
+     */
     struct BoxPrimitiveImage
     {
       u32 vftable;
@@ -2855,10 +2921,12 @@ namespace difffuzz
       return moho::CColPrimitive<moho::math::Sphere3f>(sphere.Center, sphere.Radius);
     }
 
-    // Outputs. A line hit: ret, direction[3], position[3], distance (the
-    // result's +04..+1C; +00, the source entity, is the caller's). A shape
-    // hit: ret, direction[3], depth (+08..+14). Retail fills an x86-layout
-    // buffer; ours the engine struct, whose pointer lanes are 8 bytes on x64.
+    /**
+     * Outputs. A line hit: ret, direction[3], position[3], distance (the
+     * result's +04..+1C; +00, the source entity, is the caller's). A shape
+     * hit: ret, direction[3], depth (+08..+14). Retail fills an x86-layout
+     * buffer; ours the engine struct, whose pointer lanes are 8 bytes on x64.
+     */
     void CollideLineRetail(
       const unsigned va,
       const void* self,
@@ -3091,8 +3159,10 @@ namespace difffuzz
       return query;
     }
 
-    // DistVector3Segment3<float>::GetSquared 0x00A484F0 (Projectile's homing
-    // hit): point[3] origin[3] direction[3] extent.
+    /**
+     * DistVector3Segment3<float>::GetSquared 0x00A484F0 (Projectile's homing
+     * hit): point[3] origin[3] direction[3] extent.
+     */
     void GenPointSegment(
       Rng& rng,
       u32* in
@@ -3141,8 +3211,10 @@ namespace difffuzz
       PutBlock(out, 1, &closest, 3);
     }
 
-    // IntrBox2Box2<float>::Test 0x00A47D40 (CAiSteeringImpl's unit boxes): a
-    // box is Center[2] Axis[2][2] Extent[2].
+    /**
+     * IntrBox2Box2<float>::Test 0x00A47D40 (CAiSteeringImpl's unit boxes): a
+     * box is Center[2] Axis[2][2] Extent[2].
+     */
     void GenSteeringBox(
       Rng& rng,
       u32* out,
@@ -3213,9 +3285,11 @@ namespace difffuzz
     // ---- sixth wave: terrain, random stream, transform inverse, Vector2f, ray
     // slab clip, bone rotation and the inlined X87Math sites ------------------
 
-    // CHeightField::GetElevation 0x0044FB90: in = x, z, width, height (1..8
-    // each), then 64 samples packed two to a word. A field is {data, width,
-    // height} at +0/+4/+8.
+    /**
+     * CHeightField::GetElevation 0x0044FB90: in = x, z, width, height (1..8
+     * each), then 64 samples packed two to a word. A field is {data, width,
+     * height} at +0/+4/+8.
+     */
     constexpr int kFieldSampleWords = 32;
     [[nodiscard]] float GenFieldCoordinate(
       Rng& rng,
@@ -3282,10 +3356,12 @@ namespace difffuzz
 #endif
     }
 
-    // CRandomStream::FRand(lower, upper) 0x0051B5C0: in = state seed, k, lower,
-    // upper. Both sides fill the 624 state words from the seed the same way; k
-    // = 624 makes IRand twist the block first (ShuffleState 0x0040EBB0). out =
-    // the draw, k after, and the xor of the state words after.
+    /**
+     * CRandomStream::FRand(lower, upper) 0x0051B5C0: in = state seed, k, lower,
+     * upper. Both sides fill the 624 state words from the seed the same way; k
+     * = 624 makes IRand twist the block first (ShuffleState 0x0040EBB0). out =
+     * the draw, k after, and the xor of the state words after.
+     */
     constexpr int kTwisterWords = 624;
     void FillTwisterState(
       const u32 seed,
@@ -3370,8 +3446,10 @@ namespace difffuzz
 #endif
     }
 
-    // VTransform::Inverse 0x0046FBF0: orient[4] (w, x, y, z), pos[3]; the
-    // conjugate, and the negated position rotated by it (MultQuadVec).
+    /**
+     * VTransform::Inverse 0x0046FBF0: orient[4] (w, x, y, z), pos[3]; the
+     * conjugate, and the negated position rotated by it (MultQuadVec).
+     */
     void GenTransform(
       Rng& rng,
       u32* in
@@ -3415,8 +3493,10 @@ namespace difffuzz
       out[7] = 1;
     }
 
-    // Distance2D 0x004CC8F0, DistanceSquared2D 0x004CC930 and
-    // IsValid_Vector2f 0x005657B0: from[2] to[2].
+    /**
+     * Distance2D 0x004CC8F0, DistanceSquared2D 0x004CC930 and
+     * IsValid_Vector2f 0x005657B0: from[2] to[2].
+     */
     void GenVec2Pair(
       Rng& rng,
       u32* in
@@ -3477,9 +3557,11 @@ namespace difffuzz
       out[0] = moho::IsValidVector2f(v) ? 1u : 0u;
     }
 
-    // RayBoxSlabClip 0x00473DF0: state = origin[3] dir[3] tEnter tExit, box =
-    // min[3] max[3]. Direction lanes include zeros and values around the
-    // FLT_MIN cut-off (0x00E4F7A8) below which an axis is skipped.
+    /**
+     * RayBoxSlabClip 0x00473DF0: state = origin[3] dir[3] tEnter tExit, box =
+     * min[3] max[3]. Direction lanes include zeros and values around the
+     * FLT_MIN cut-off (0x00E4F7A8) below which an axis is skipped.
+     */
     void GenRaySlab(
       Rng& rng,
       u32* in
@@ -3544,9 +3626,11 @@ namespace difffuzz
       PutBlock(out, 0, &state, 8);
     }
 
-    // CAniPoseBone::Rotate 0x0054BC00: orient = orient * rotation (MultiplyQuat),
-    // then CAniPose::MarkBoneDirty (0x0054B990), which returns at once for a
-    // bone whose dirty byte (+1Ch of its 4Ch-byte pose record) is already set.
+    /**
+     * CAniPoseBone::Rotate 0x0054BC00: orient = orient * rotation (MultiplyQuat),
+     * then CAniPose::MarkBoneDirty (0x0054B990), which returns at once for a
+     * bone whose dirty byte (+1Ch of its 4Ch-byte pose record) is already set.
+     */
     void BoneRotateRetail(
       const u32* in,
       u32* out
@@ -3586,8 +3670,10 @@ namespace difffuzz
       PutF(in, 4, q2, 4);
     }
 
-    // MotorFallDown::Update's fall axis 0x006952A9..0x006953B1: direction,
-    // elevation (fall angle - pi/2, so [-pi/2, 0]) -> axis[3].
+    /**
+     * MotorFallDown::Update's fall axis 0x006952A9..0x006953B1: direction,
+     * elevation (fall angle - pi/2, so [-pi/2, 0]) -> axis[3].
+     */
     void GenFallAxis(
       Rng& rng,
       u32* in
@@ -3623,8 +3709,10 @@ namespace difffuzz
       Put(out, 2, fa::CosTimesCos(direction, elevation));
     }
 
-    // CUnitMotion::CalcWingedOrientation 0x006BDAF2..0x006BDB31 (and the
-    // formation and weapon headings): atan2(y1, x1) stored, minus atan2(y2, x2).
+    /**
+     * CUnitMotion::CalcWingedOrientation 0x006BDAF2..0x006BDB31 (and the
+     * formation and weapon headings): atan2(y1, x1) stored, minus atan2(y2, x2).
+     */
     void GenAtan2Pair(
       Rng& rng,
       u32* in
@@ -3649,8 +3737,10 @@ namespace difffuzz
       Put(out, 0, fa::Atan2Difference(F(in, 0), F(in, 1), F(in, 2), F(in, 3)));
     }
 
-    // CUnitMotion::HandleDivingAndSurfacing 0x006C336C..0x006C3380: the depth
-    // phase is |depth / limit|, folded to 1 - phase above 0.5, so <= 0.5.
+    /**
+     * CUnitMotion::HandleDivingAndSurfacing 0x006C336C..0x006C3380: the depth
+     * phase is |depth / limit|, folded to 1 - phase above 0.5, so <= 0.5.
+     */
     void GenDivePhase(
       Rng& rng,
       u32* in
@@ -3680,7 +3770,9 @@ namespace difffuzz
       Put(out, 0, fa::SinOfProductTimes(F(in, 0), kPi, F(in, 1)));
     }
 
-    // cfunc_ProjectileGetCurrentSpeedL 0x006A2846..0x006A2861: |velocity|.
+    /**
+     * cfunc_ProjectileGetCurrentSpeedL 0x006A2846..0x006A2861: |velocity|.
+     */
     void VelocityRetail(
       const u32* in,
       u32* out
@@ -3698,7 +3790,9 @@ namespace difffuzz
       Put(out, 0, fa::VectorLengthZYXX87(lanes));
     }
 
-    // The Lua table code's number keys: cvttss2si (lua_getn 0x0090AD62).
+    /**
+     * The Lua table code's number keys: cvttss2si (lua_getn 0x0090AD62).
+     */
     void KeyRetail(
       const u32* in,
       u32* out
@@ -3728,9 +3822,11 @@ namespace difffuzz
       }
     }
 
-    // 0x00425110: frndint, +1 when above (cmova; a NaN adds nothing), fistp.
-    // Near-integers, near-halves (frndint's ties), the int range's edges and
-    // raw bits (NaN, infinities, denormals).
+    /**
+     * 0x00425110: frndint, +1 when above (cmova; a NaN adds nothing), fistp.
+     * Near-integers, near-halves (frndint's ties), the int range's edges and
+     * raw bits (NaN, infinities, denormals).
+     */
     void CeilRetail(
       const u32* in,
       u32* out

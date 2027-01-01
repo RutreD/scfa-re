@@ -7,27 +7,37 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <mutex>
+#include <expected>
 #include <string>
 #include <thread>
 #include <vector>
 
 #include "online/HostReach.h"
+#include "online/SeatMeeting.h"
 #include "online/PortMapping.h"
 #include "remote/net/UdpSocket.h"
 
 namespace
 {
   using namespace scfa::online;
+  using scfa::remote::net::ParseStunBindingResponse;
+  using scfa::remote::net::StunBindingRequest;
+  using scfa::remote::net::StunTransactionId;
 
   constexpr StunTransactionId kVectorId{0xb7, 0xe7, 0xa7, 0x01, 0xbc, 0x34, 0xd6, 0x86, 0xfa, 0x87, 0xdf, 0xae};
 
-  // RFC 5769 2.2: a Binding Response with XOR-MAPPED-ADDRESS 192.0.2.1:32853.
+  /**
+   * RFC 5769 2.2: a Binding Response with XOR-MAPPED-ADDRESS 192.0.2.1:32853.
+   */
   const std::vector<std::uint8_t> kIpv4Response{
     0x01, 0x01, 0x00, 0x3c, 0x21, 0x12, 0xa4, 0x42, 0xb7, 0xe7, 0xa7, 0x01, 0xbc, 0x34, 0xd6, 0x86,
     0xfa, 0x87, 0xdf, 0xae, 0x80, 0x22, 0x00, 0x0b, 0x74, 0x65, 0x73, 0x74, 0x20, 0x76, 0x65, 0x63,
@@ -36,7 +46,9 @@ namespace
     0x2a, 0xf9, 0xba, 0x53, 0xf0, 0x6b, 0xe7, 0xd7, 0x80, 0x28, 0x00, 0x04, 0xc0, 0x7d, 0x4c, 0x96,
   };
 
-  // RFC 5769 2.3: the same with XOR-MAPPED-ADDRESS [2001:db8:1234:5678:11:2233:4455:6677]:32853.
+  /**
+   * RFC 5769 2.3: the same with XOR-MAPPED-ADDRESS [2001:db8:1234:5678:11:2233:4455:6677]:32853.
+   */
   const std::vector<std::uint8_t> kIpv6Response{
     0x01, 0x01, 0x00, 0x48, 0x21, 0x12, 0xa4, 0x42, 0xb7, 0xe7, 0xa7, 0x01, 0xbc, 0x34, 0xd6, 0x86, 0xfa, 0x87, 0xdf,
     0xae, 0x80, 0x22, 0x00, 0x0b, 0x74, 0x65, 0x73, 0x74, 0x20, 0x76, 0x65, 0x63, 0x74, 0x6f, 0x72, 0x20, 0x00, 0x20,
@@ -45,7 +57,9 @@ namespace
     0x82, 0x92, 0xc2, 0x75, 0xbf, 0xe3, 0xed, 0x41, 0x80, 0x28, 0x00, 0x04, 0xc8, 0xfb, 0x0b, 0x4c,
   };
 
-  /** a.b.c.d, made from its parts: private and shared address ranges, which the classification needs. */
+  /**
+   * a.b.c.d, made from its parts: private and shared address ranges, which the classification needs.
+   */
   std::string Ip(
     const int a,
     const int b,
@@ -161,6 +175,14 @@ TEST(
   EXPECT_EQ(ClassifyAddress(Ip(169, 254, 1, 1)), EAddressKind::LinkLocal);
   EXPECT_EQ(ClassifyAddress("127.0.0.1"), EAddressKind::Loopback);
   EXPECT_EQ(ClassifyAddress("2001:db8::1"), EAddressKind::Ipv6);
+  EXPECT_EQ(ClassifyAddress("::1"), EAddressKind::Loopback);
+  EXPECT_EQ(ClassifyAddress("::"), EAddressKind::Invalid);
+  EXPECT_EQ(ClassifyAddress("fe80::1"), EAddressKind::LinkLocal);
+  EXPECT_EQ(ClassifyAddress("fd00::1"), EAddressKind::Private);
+  EXPECT_EQ(ClassifyAddress("ff02::1"), EAddressKind::Invalid);
+  EXPECT_EQ(ClassifyAddress("::ffff:" + Ip(10, 0, 0, 1)), EAddressKind::Private) << "an IPv4 address in IPv6's form";
+  EXPECT_EQ(ClassifyAddress("::ffff:203.0.113.7"), EAddressKind::Public);
+  EXPECT_EQ(ClassifyAddress("not:an:address"), EAddressKind::Invalid);
   EXPECT_EQ(ClassifyAddress(""), EAddressKind::Invalid);
   EXPECT_EQ(ClassifyAddress("0.0.0.0"), EAddressKind::Invalid);
   EXPECT_EQ(ClassifyAddress("224.0.0.1"), EAddressKind::Invalid);
@@ -231,6 +253,54 @@ TEST(
 
 TEST(
   HostReach,
+  BehindASharedAddressTheMasterMayListIpv6
+)
+{
+  const SHostReach reach =
+    DecideHostReach(27300, "", true, Forwarded(Ip(100, 64, 12, 34), 41000), {Answered("203.0.113.7", 50000)});
+  EXPECT_EQ(reach.host, "") << "the provider's IPv4 address helps nobody; the master can see an IPv6 one";
+  EXPECT_EQ(reach.port, 27300u) << "the router's port is one of its IPv4 address";
+  const SHostReach byHand =
+    DecideHostReach(27300, "game.example", true, Forwarded(Ip(100, 64, 12, 34), 41000), {Answered("203.0.113.7", 1)});
+  EXPECT_EQ(byHand.host, "game.example");
+  EXPECT_EQ(byHand.port, 41000u);
+}
+
+TEST(
+  HostReach,
+  SeveralOutsideAddressesNoneOfThemTheRoutersIsBehindAnother
+)
+{
+  const std::vector<SStunAnswer> stun{Answered("203.0.113.7", 50000), Answered("203.0.113.8", 50000)};
+  const SHostReach reach = DecideHostReach(27300, "", true, Forwarded("198.51.100.9", 27300), stun);
+  EXPECT_EQ(reach.reach, EHostReach::Behind);
+  EXPECT_EQ(reach.cause, EReachCause::ForwardedDoubleNat);
+  EXPECT_EQ(reach.host, "") << "the router's address is not the one that players would reach";
+
+  const SHostReach twoLines = DecideHostReach(27300, "", true, Forwarded("203.0.113.8", 27300), stun);
+  EXPECT_EQ(twoLines.reach, EHostReach::Open) << "one of the two is the router's own";
+  EXPECT_EQ(twoLines.host, "203.0.113.8");
+}
+
+TEST(
+  HostReach,
+  JoinsAnIpv6AddressInBrackets
+)
+{
+  using scfa::online::JoinHostPort;
+  EXPECT_EQ(JoinHostPort("203.0.113.7", 27300), "203.0.113.7:27300");
+  EXPECT_EQ(JoinHostPort("game.example", 27300), "game.example:27300");
+  EXPECT_EQ(JoinHostPort("", 27300), ":27300");
+  EXPECT_EQ(JoinHostPort("[2001:db8::1]", 27300), "[2001:db8::1]:27300");
+  const std::string joined = JoinHostPort("2001:db8::1", 27300);
+  EXPECT_EQ(joined, "[2001:db8::1]:27300");
+  scfa::remote::net::SEndpoint read;
+  ASSERT_TRUE(scfa::remote::net::ParseEndpoint(joined, read));
+  EXPECT_EQ(read.port, 27300u);
+}
+
+TEST(
+  HostReach,
   NoForwardIsClosedWhenTheOutsideAddressIsKnown
 )
 {
@@ -272,6 +342,156 @@ TEST(
     {Answered("203.0.113.7", 50000), Answered("198.51.100.9", 50000)}
   );
   EXPECT_EQ(reach.host, "");
+}
+
+TEST(
+  HostReach,
+  OneOutsideAddressForEveryServerGetsPlayersThrough
+)
+{
+  using scfa::online::OneOutsideAddress;
+  using scfa::online::WithMeeting;
+  const SPortMappingResult failed{EPortMapping::Failed, {}, {}, 0};
+  const std::vector<SStunAnswer> same{Answered("203.0.113.7", 50000), Answered("203.0.113.7", 50000)};
+  const std::vector<SStunAnswer> otherPort{Answered("203.0.113.7", 50000), Answered("203.0.113.7", 50001)};
+  EXPECT_TRUE(OneOutsideAddress(same));
+  EXPECT_FALSE(OneOutsideAddress(otherPort)) << "a port of its own for every destination";
+  EXPECT_FALSE(OneOutsideAddress({Answered("203.0.113.7", 50000)})) << "one answer says nothing about the next";
+  EXPECT_FALSE(OneOutsideAddress({}));
+
+  // The spare server counts when it is needed for the second answer, and only then.
+  using scfa::online::WithoutUnneededSpare;
+  const auto from = [](const char* const server, SStunAnswer answer) {
+    answer.server = server;
+    return answer;
+  };
+  const SStunAnswer a = from("a:1", Answered("203.0.113.7", 50000));
+  const SStunAnswer b = from("b:1", Answered("203.0.113.7", 50000));
+  const SStunAnswer spare = from("spare:1", Answered("203.0.113.7", 50000));
+  const SStunAnswer around = from("spare:1", Answered("198.51.100.4", 50000));
+  SStunAnswer silent;
+  silent.server = "b:1";
+  silent.error = "no answer";
+  EXPECT_TRUE(OneOutsideAddress(WithoutUnneededSpare({a, silent, spare}, "spare:1")));
+  EXPECT_FALSE(OneOutsideAddress({a, b, around}));
+  EXPECT_TRUE(OneOutsideAddress(WithoutUnneededSpare({a, b, around}, "spare:1"))) << "seen around the VPN";
+  EXPECT_EQ(WithoutUnneededSpare({a, b, spare}, "").size(), 3u) << "no spare named";
+
+  SHostReach reach = WithMeeting(DecideHostReach(27300, "", true, failed, same), same);
+  EXPECT_EQ(reach.reach, EHostReach::Through);
+  EXPECT_EQ(reach.cause, EReachCause::Meeting);
+  EXPECT_EQ(reach.host, "203.0.113.7") << "the listing stays as it was";
+  reach = WithMeeting(DecideHostReach(27300, "", true, Forwarded(Ip(100, 64, 12, 34), 27300), same), same);
+  EXPECT_EQ(reach.cause, EReachCause::Meeting) << "behind the provider's shared address too";
+  reach = WithMeeting(DecideHostReach(27300, "", true, Forwarded(Ip(100, 64, 12, 34), 27300), otherPort), otherPort);
+  EXPECT_EQ(reach.cause, EReachCause::ForwardedCarrierNat);
+  reach = WithMeeting(DecideHostReach(27300, "", true, Forwarded("203.0.113.7", 27300), same), same);
+  EXPECT_EQ(reach.cause, EReachCause::Forwarded) << "a forwarded port needs no meeting";
+}
+
+TEST(
+  HostReach,
+  SendsOnlyWhereAnotherPlayerCanBe
+)
+{
+  using scfa::online::MeetingEndpoints;
+  const std::string lan = Ip(192, 168, 1, 5) + ":27300";
+  const std::vector<std::string> texts{
+    "203.0.113.7:40001",
+    "203.0.113.7:40001",
+    "[2001:db8::7]:27300",
+    lan,
+    Ip(100, 64, 3, 4) + ":27300",
+    "224.0.0.1:5000",
+    "127.0.0.1:5000",
+    "[::1]:5000",
+    "203.0.113.7:53",
+    "name.example:5000",
+    ""
+  };
+  const auto text = [](const std::vector<scfa::remote::net::SEndpoint>& all) {
+    std::vector<std::string> out;
+    for (const auto& at : all) {
+      out.push_back(at.Text());
+    }
+    return out;
+  };
+  EXPECT_EQ(
+    text(MeetingEndpoints(texts, false)), (std::vector<std::string>{"203.0.113.7:40001", "[2001:db8::7]:27300"})
+  );
+  EXPECT_EQ(
+    text(MeetingEndpoints(texts, true)), (std::vector<std::string>{"203.0.113.7:40001", "[2001:db8::7]:27300", lan})
+  );
+}
+
+namespace
+{
+  /**
+   * Waits up to 10 s for `done`.
+   */
+  [[nodiscard]] bool Within10s(
+    const std::function<bool()>& done
+  )
+  {
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while (!done()) {
+      if (std::chrono::steady_clock::now() > until) {
+        return false;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    return true;
+  }
+} // namespace
+
+// A joining game claims its seat again with its outside address as soon as it knows it, then every 2 s, and takes the
+// host's newest address from each answer (issue #802).
+TEST(
+  SeatMeeting,
+  TellsItsAddressAndKeepsTheHostsNewest
+)
+{
+  using scfa::online::SeatMeeting;
+  std::mutex lock;
+  std::vector<std::vector<std::string>> claims;
+  std::vector<std::chrono::steady_clock::time_point> when;
+  auto meeting = SeatMeeting::Start({"127.0.0.1:3478"}, {"203.0.113.7:40001"}, [&](const auto& outside) {
+    const std::lock_guard<std::mutex> guard(lock);
+    claims.push_back(outside);
+    when.push_back(std::chrono::steady_clock::now());
+    // The second claim's answer fails: what is known stays.
+    return claims.size() == 2u
+      ? std::expected<std::vector<std::string>, std::string>(std::unexpected(std::string("no answer")))
+      : std::expected<std::vector<std::string>, std::string>({"203.0.113.7:40002", "nonsense"});
+  });
+  ASSERT_EQ(meeting->Host().size(), 1u);
+  EXPECT_EQ(meeting->Host()[0].Text(), "203.0.113.7:40001") << "from the first claim";
+  ASSERT_TRUE(Within10s([&] {
+    return !meeting->StunServers().empty();
+  }));
+  EXPECT_EQ(meeting->StunServers()[0].Text(), "127.0.0.1:3478");
+  const scfa::remote::net::SEndpoint own(0xC6336402u, 51000u);
+  const auto told = std::chrono::steady_clock::now();
+  meeting->SetOutside({own});
+  const auto count = [&] {
+    const std::lock_guard<std::mutex> guard(lock);
+    return claims.size();
+  };
+  ASSERT_TRUE(Within10s([&] {
+    return count() >= 3u;
+  }));
+  meeting->Finish();
+  {
+    const std::lock_guard<std::mutex> guard(lock);
+    EXPECT_EQ(claims[0], (std::vector<std::string>{"198.51.100.2:51000"}));
+    EXPECT_EQ(claims[1], claims[0]) << "again: the host learns that this player still waits";
+    EXPECT_LT(when[0] - told, std::chrono::milliseconds(1500)) << "an address nobody knows yet goes out at once";
+    EXPECT_GE(when[1] - when[0], std::chrono::milliseconds(1900));
+  }
+  EXPECT_EQ(meeting->Host()[0].Text(), "203.0.113.7:40002");
+  const std::size_t before = count();
+  std::this_thread::sleep_for(SeatMeeting::kClaimEvery + std::chrono::milliseconds(200));
+  EXPECT_EQ(count(), before) << "finished: no more claims";
 }
 
 TEST(
@@ -367,8 +587,39 @@ TEST(
   EXPECT_NE(answers[0].mapped.port, 0u);
 }
 
-// The real network, only with SCFA_TEST_NETWORK=1: the public STUN servers the launcher asks, and this computer's
-// router (a forward of UDP port 27399 that is removed again at the end).
+TEST(
+  HostReach,
+  ANameThatHangsTakesNoTimeFromTheOthers
+)
+{
+  using scfa::remote::net::SEndpoint;
+  std::atomic<bool> release{false};
+  std::atomic<bool> left{false};
+  const auto lookup = [&](const std::string& name) -> FoundAddresses {
+    if (name != "slow.example:3478") {
+      return std::unexpected(std::string("found nothing"));
+    }
+    while (!release.load()) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    left.store(true);
+    return std::unexpected(std::string("late"));
+  };
+  const auto answers =
+    RunStunCheck({"slow.example:3478", "quick.example:3478"}, std::chrono::milliseconds(400), nullptr, lookup);
+  release.store(true);
+  while (!left.load()) { // its thread uses this function's variables
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+  }
+  ASSERT_EQ(answers.size(), 2u);
+  EXPECT_EQ(answers[0].error, "the name lookup took too long");
+  EXPECT_EQ(answers[1].error, "found nothing");
+}
+
+/**
+ * The real network, only with SCFA_TEST_NETWORK=1: the public STUN servers the launcher asks, and this computer's
+ * router (a forward of UDP port 27399 that is removed again at the end).
+ */
 TEST(
   HostReach,
   PublicStunServersAnswer
@@ -377,8 +628,9 @@ TEST(
   if (std::getenv("SCFA_TEST_NETWORK") == nullptr) {
     GTEST_SKIP() << "SCFA_TEST_NETWORK isn't set";
   }
-  const auto answers =
-    RunStunCheck({"stun.l.google.com:19302", "stun.cloudflare.com:3478"}, std::chrono::milliseconds(2500));
+  const auto answers = RunStunCheck(
+    {"stun.l.google.com:19302", "stun.cloudflare.com:3478", "faf-ru1.draiget.dev:3478"}, std::chrono::milliseconds(2500)
+  );
   int answered = 0;
   for (const SStunAnswer& answer : answers) {
     std::printf(

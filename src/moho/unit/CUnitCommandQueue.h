@@ -166,8 +166,10 @@ namespace moho
      */
     void SetCommandTarget(unsigned int index, Entity* targetEntity);
 
-    /// `mNeedsRefresh = true`, and (added in our engine implementation, sim_QueueHint) the owner unit's queue
-    /// hint: called after every change of `mCommandVec`, so the hint knows whether the queue holds commands.
+    /**
+     * `mNeedsRefresh = true`, and (added in our engine implementation, sim_QueueHint) the owner unit's queue
+     * hint: called after every change of `mCommandVec`, so the hint knows whether the queue holds commands.
+     */
     void MarkNeedsRefresh() noexcept;
 
   private:

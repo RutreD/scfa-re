@@ -11,7 +11,9 @@
 
 namespace scfa::editor
 {
-  /** How a texture graph's image is written. */
+  /**
+   * How a texture graph's image is written.
+   */
   enum class DdsKind : std::uint8_t
   {
     Bgra, // uncompressed 32-bit: the live preview (no encoding time)

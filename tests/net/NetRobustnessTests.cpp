@@ -23,6 +23,7 @@
 #include <limits>
 #include <memory>
 #include <new>
+#include <optional>
 #include <random>
 #include <span>
 #include <string>
@@ -39,6 +40,7 @@
 #include "lua/LuaParser.h"
 #include "lua/LuaPrimitives.h"
 #include "moho/misc/FileWaitHandleSet.h"
+#include "moho/misc/LaunchInfoBase.h"
 #include "moho/sim/CVFSImpl.h"
 #include "moho/sim/FafGameVersion.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -47,12 +49,14 @@
 #include "moho/console/CConCommand.h"
 #include "moho/misc/CDecoder.h"
 #include "moho/misc/SessionStartup.h"
+#include "moho/misc/StartupHelpers.h"
 #include "moho/net/CClientManagerImpl.h"
 #include "moho/net/MatchLobby.h"
 #include "moho/net/CMessage.h"
 #include "moho/net/CNetClient.h"
 #include "moho/net/CRejoinFeed.h"
 #include "moho/net/CReplayClient.h"
+#include "moho/net/RejoinKey.h"
 #include "moho/net/PeerFeatures.h"
 #include "moho/net/EClientMsg.h"
 #include "moho/net/ECmdStreamOp.h"
@@ -66,6 +70,7 @@
 #include "moho/net/INetConnector.h"
 #include "moho/net/SPeer.h"
 #include "moho/render/camera/VTransform.h"
+#include "moho/sim/SimWorkerPool.h"
 #include "moho/sim/SOCellPos.h"
 #include "moho/sim/WldSessionInfo.h"
 #if SCFA_SERVER_MODE
@@ -134,7 +139,9 @@ namespace
     }
   };
 
-  // SCR byte-stream values (LuaObject::ToByteStream's tags).
+  /**
+   * SCR byte-stream values (LuaObject::ToByteStream's tags).
+   */
   std::string LuaNumber(
     const float v
   )
@@ -158,7 +165,9 @@ namespace
     return "\x04" + entries + "\x05";
   }
 
-  // `depth` tables, each the value of key "k" in the one around it.
+  /**
+   * `depth` tables, each the value of key "k" in the one around it.
+   */
   std::string LuaNested(
     const int depth
   )
@@ -199,8 +208,10 @@ namespace
     Local
   };
 
-  // Decodes `bytes`; returns whether it succeeded. Checks the Lua stack is left
-  // as it was either way.
+  /**
+   * Decodes `bytes`; returns whether it succeeded. Checks the Lua stack is left
+   * as it was either way.
+   */
   bool Decode(
     const std::string& bytes,
     LuaPlus::LuaObject& out,
@@ -254,7 +265,9 @@ namespace
     EXPECT_TRUE(Decode(std::string(1, '\x09'), out) && out.IsNil());
   }
 
-  // Follows key "k" `steps` times.
+  /**
+   * Follows key "k" `steps` times.
+   */
   LuaPlus::LuaObject Descend(
     LuaPlus::LuaObject table,
     const int steps
@@ -343,7 +356,9 @@ namespace
 
   // --- Lua encoding ------------------------------------------------------------------------
 
-  // Runs `script` in the test state and returns global `name`.
+  /**
+   * Runs `script` in the test state and returns global `name`.
+   */
   LuaPlus::LuaObject LuaGlobal(
     const char* const script,
     const char* const name
@@ -748,6 +763,8 @@ namespace
     u_short port;
     int writes = 0;
     int destroyRequests = 0;
+    std::vector<std::string> sent; // each message written, whole
+    bool peerAcksQuickly = false;
 
     FakeConnection(
       const u_long addr,
@@ -774,10 +791,11 @@ namespace
       return 0.0f;
     }
     void Write(
-      NetDataSpan*
+      NetDataSpan* const span
     ) override
     {
       ++writes;
+      sent.emplace_back(span->start, span->end);
     }
     void Close() override {}
     fa::string ToString() override
@@ -787,6 +805,12 @@ namespace
     void ScheduleDestroy() override
     {
       ++destroyRequests;
+    }
+    void SetPeerAcksQuickly(
+      const bool quickly
+    ) override
+    {
+      peerAcksQuickly = quickly;
     }
   };
 
@@ -852,9 +876,13 @@ namespace
       u_short
     ) override
     {}
-    // Addresses that are trying to connect, for FindNextAddress.
+    /**
+     * Addresses that are trying to connect, for FindNextAddress.
+     */
     std::vector<std::pair<u_long, u_short>> incoming;
-    // What the messages of the next Pull do.
+    /**
+     * What the messages of the next Pull do.
+     */
     std::function<void()> onPull;
     void Pull() override
     {
@@ -884,7 +912,9 @@ namespace
   {
     QuietUi ui;
     FakeConnection connection{0x7F000001u, 6001};
-    // Left alive on purpose: the clients unlink from `connection` on teardown.
+    /**
+     * Left alive on purpose: the clients unlink from `connection` on teardown.
+     */
     CClientManagerImpl* manager = CLIENT_CreateClientManager(2, nullptr, 0, true);
     CNetClient* remote = nullptr;
 
@@ -947,8 +977,10 @@ namespace
     EXPECT_TRUE(f->remote->mPipe.GetLength() > before);
   }
 
-  // A replay's viewer has no command source (0xFF): of what its UI sends only leaving the game (`SessionEndGame`, the
-  // manager's Disconnect) reaches the sim, so the sim ends the game and the score screen can show (issue #651).
+  /**
+   * A replay's viewer has no command source (0xFF): of what its UI sends only leaving the game (`SessionEndGame`, the
+   * manager's Disconnect) reaches the sim, so the sim ends the game and the score screen can show (issue #651).
+   */
   void TestViewerEndGameReachesTheSim()
   {
     constexpr std::uint8_t kNoSource = 0xFFu;
@@ -987,8 +1019,10 @@ namespace
     EXPECT_EQ(lastEmitted, static_cast<CommandSourceId>(kNoSource));
   }
 
-  // A replay ends where a message's header claims fewer bytes than a header has, as it does at the end of its file:
-  // nothing after such a header can be framed. It waited there for the rest of the message, for good.
+  /**
+   * A replay ends where a message's header claims fewer bytes than a header has, as it does at the end of its file:
+   * nothing after such a header can be framed. It waited there for the rest of the message, for good.
+   */
   void TestDamagedReplayEnds()
   {
     const CMessage beat = MakeMessage(ECmdStreamOp::CMDST_Advance, Bytes{}.I32(1).data);
@@ -1020,8 +1054,46 @@ namespace
     }
   }
 
-  // A rejoin candidate holds its manager, the seat it asks for and a link of the manager's connector. It goes with the
-  // manager, and lets go of the link before the connector's Destroy.
+  /**
+   * A live replay waits for more on a thread of its own. When the system refuses that thread the replay ends at the
+   * last beat that came, as a recording does; the refusal left the program.
+   */
+  void TestLiveReplayEndsWithoutItsThread()
+  {
+    const CMessage beat = MakeMessage(ECmdStreamOp::CMDST_Advance, Bytes{}.I32(1).data);
+    QuietUi ui;
+    const std::unique_ptr<CClientManagerImpl> manager(CLIENT_CreateClientManager(2, nullptr, 0, true));
+    manager->mInterface = &ui;
+    auto* const live = new scfa::PipeStream(); // still open: more may come
+    live->Write(beat.mBuff.data(), beat.mBuff.size());
+    live->VirtFlush();
+    scfa::Stream* stream = live;
+    BVIntSet sources{};
+    (void)sources.Add(0u);
+    auto* const replay = static_cast<CReplayClient*>(manager->CreateReplayClient(&stream, &sources));
+    manager->CreateLocalClient("viewer", 1, 1, 0xFFu);
+
+    CommandSourceId lastEmitted = 0u;
+    scfa::PipeStream merged;
+    replay->Start();
+    ASSERT_EQ(replay->mQueuedBeat, 1u);
+    replay->UpdateState(1, &lastEmitted, &merged);
+
+    moho::sim_RefuseNeededThread = static_cast<int>(moho::ENeededThread::LiveReplay);
+    EXPECT_NO_THROW(replay->Start());
+    moho::sim_RefuseNeededThread = 0;
+    EXPECT_EQ(replay->mQueuedBeat, 2u); // one last empty beat, then the client goes
+    EXPECT_TRUE(replay->mEjectPending);
+    EXPECT_EQ(replay->mReplayStream, nullptr);
+    replay->UpdateState(2, &lastEmitted, &merged);
+    EXPECT_NO_THROW(replay->Start()); // nothing is left to ask for
+    EXPECT_EQ(replay->mQueuedBeat, 2u);
+  }
+
+  /**
+   * A rejoin candidate holds its manager, the seat it asks for and a link of the manager's connector. It goes with the
+   * manager, and lets go of the link before the connector's Destroy.
+   */
   void TestRejoinCandidateGoesWithItsManager()
   {
     constexpr u_long kSeatAddress = 0x0A000002u;
@@ -1046,8 +1118,107 @@ namespace
     EXPECT_EQ(candidateLink->destroyRequests, 1);
   }
 
-  // What a client that comes back reads from its peers: a report counts once per peer, whole and with beats a game can
-  // have. The cut is settled, and told to every peer, only when each of them sent such a one.
+  /**
+   * A client that comes back hears each peer's seat key before that peer's report, which it waits for: a peer that
+   * crashes while this one still loads can prove its seat to it.
+   */
+  void TestReturningClientHearsTheSeatKeyBeforeTheReport()
+  {
+    const std::filesystem::path keyFile = std::filesystem::temp_directory_path() / "scfa_net_tests_seat.key";
+    CFG_SetLaunchArgs({"/rejoinkeyfile", keyFile.string()});
+    const bool made = REJOIN_CreateKey();
+    CFG_ClearLaunchArgs();
+    std::error_code ignored;
+    std::filesystem::remove(keyFile, ignored);
+    ASSERT_TRUE(made);
+    const std::int32_t accepts = std::exchange(net_RejoinAccept, 1);
+
+    constexpr u_long kSeatAddress = 0x0A000002u;
+    constexpr u_short kSeatPort = 7001;
+    // Left alive on purpose, as the client fixture's connection.
+    FakeConnector* const connector = new FakeConnector();
+    INetConnection* const seatLink = connector->Connect(kSeatAddress, kSeatPort);
+    CClientManagerImpl* const manager = CLIENT_CreateClientManager(2, connector, 0, true);
+    manager->CreateLocalClient("local", 0, 1, 0);
+    manager->CreateNetClient("remote", 1, 2, 1, seatLink);
+    // One key for both seats: this process signs for the client that comes back too.
+    manager->mPeerFeatures->SetSeatKey(1, REJOIN_PublicKey());
+
+    connector->incoming.emplace_back(kSeatAddress, kSeatPort);
+    REJOIN_ServeRestartedPeers(*manager);
+    FakeConnection* const link = connector->Last();
+    const auto says = [link](const EPeerMessageKind kind, const void* const data, const std::size_t size) {
+      CMessage message(EClientMsg::CLIMSG_PeerFeatures);
+      CMessageStream stream(message);
+      stream.Write(std::to_underlying(kind));
+      stream.Write(static_cast<const char*>(data), size);
+      (void)link->Dispatch(&message);
+    };
+    // Where a message of that kind is among those the link got, or their number.
+    const auto heardAt = [link](const EPeerMessageKind kind) {
+      return static_cast<std::size_t>(std::ranges::find_if(link->sent, [kind](const std::string& message) {
+        return message.size() > 3u &&
+          static_cast<std::uint8_t>(message[0]) == std::to_underlying(EClientMsg::CLIMSG_PeerFeatures) &&
+          static_cast<std::uint8_t>(message[3]) == std::to_underlying(kind);
+      }) - link->sent.begin());
+    };
+
+    constexpr std::int32_t kSeatWithoutRecording = -1;
+    says(EPeerMessageKind::RejoinInfo, &kSeatWithoutRecording, sizeof(kSeatWithoutRecording));
+    const std::size_t challenge = heardAt(EPeerMessageKind::RejoinChallenge);
+    ASSERT_LT(challenge, link->sent.size());
+    SRejoinNonce nonce{};
+    ASSERT_GE(link->sent[challenge].size(), 4u + nonce.size());
+    std::memcpy(nonce.data(), link->sent[challenge].data() + 4, nonce.size());
+    EXPECT_EQ(heardAt(EPeerMessageKind::RejoinKey), link->sent.size()) << "nothing of the game before the proof";
+    const SRejoinSignature proof = REJOIN_SignChallenge(nonce, 1, 0);
+    says(EPeerMessageKind::RejoinProof, proof.data(), proof.size());
+    REJOIN_ServeRestartedPeers(*manager);
+
+    const std::size_t key = heardAt(EPeerMessageKind::RejoinKey);
+    const std::size_t report = heardAt(EPeerMessageKind::RejoinInfo);
+    ASSERT_LT(report, link->sent.size());
+    ASSERT_LT(key, report);
+    const SRejoinPublicKey& own = REJOIN_PublicKey();
+    ASSERT_EQ(link->sent[key].size(), 4u + own.size());
+    EXPECT_EQ(std::memcmp(link->sent[key].data() + 4, own.data(), own.size()), 0);
+    net_RejoinAccept = accepts;
+  }
+
+  /**
+   * Issue #1472: the link hears whether its peer acknowledges quickly from that peer's announcement, and only from one
+   * that says so.
+   */
+  void TestTheLinkHearsHowItsPeerAcknowledges()
+  {
+    // Left alive on purpose, as the client fixture's connection.
+    FakeConnector* const connector = new FakeConnector();
+    INetConnection* const link = connector->Connect(0x0A000002u, 7001);
+    CClientManagerImpl* const manager = CLIENT_CreateClientManager(2, connector, 0, true);
+    manager->CreateLocalClient("local", 0, 1, 0);
+    manager->CreateNetClient("remote", 1, 2, 1, link);
+    const auto announced = [&](const std::uint64_t mask) {
+      CMessage message(EClientMsg::CLIMSG_PeerFeatures);
+      CMessageStream stream(message);
+      WritePeerAnnouncement(stream, mask);
+      (void)link->Dispatch(&message);
+      return connector->Last()->peerAcksQuickly;
+    };
+    EXPECT_FALSE(connector->Last()->peerAcksQuickly);
+    EXPECT_FALSE(announced(PeerFeatureBit(EPeerFeature::OrderStreamCheck)));
+    EXPECT_TRUE(announced(PeerFeatureBit(EPeerFeature::FastAck)));
+
+    // A player who comes back has a new link, which knows it from the start.
+    INetConnection* const next = connector->Connect(0x0A000003u, 7001);
+    ASSERT_FALSE(connector->Last()->peerAcksQuickly);
+    dynamic_cast<CNetClient&>(*manager->mClients[1]).ReplaceConnection(next);
+    EXPECT_TRUE(connector->Last()->peerAcksQuickly);
+  }
+
+  /**
+   * What a client that comes back reads from its peers: a report counts once per peer, whole and with beats a game can
+   * have. The cut is settled, and told to every peer, only when each of them sent such a one.
+   */
   void TestRejoinReportsAreChecked()
   {
     // Left alive on purpose, as the client fixture's connection.
@@ -1146,7 +1317,9 @@ namespace
       return Bytes{}.Str("host").I32(kHostUid).I32(kLocalUid).Str("local").I32(0).data;
     }
 
-    // The address in 4 bytes, as SPeer::SendInfoTo writes it (tests/net/MatchLobbyWireTests.cpp).
+    /**
+     * The address in 4 bytes, as SPeer::SendInfoTo writes it (tests/net/MatchLobbyWireTests.cpp).
+     */
     std::string NewPeer(
       const char* name,
       const std::uint32_t address,
@@ -1270,8 +1443,10 @@ namespace
     EXPECT_TRUE(f->Peer(20) != nullptr);
   }
 
-  // From the connector's Destroy on, its thread deletes the connections and their receiver linkages
-  // (CNetUDPConnector::Entry).
+  /**
+   * From the connector's Destroy on, its thread deletes the connections and their receiver linkages
+   * (CNetUDPConnector::Entry).
+   */
   void TestLobbyLetsGoOfItsConnectionsBeforeDestroyingTheConnector()
   {
     MatchLobbyFixture* const f = new MatchLobbyFixture();
@@ -1286,8 +1461,10 @@ namespace
     EXPECT_EQ(f->connector.linkedAtDestroy, 0);
   }
 
-  // A message of the lobby's own pull can end it: FAF's script destroys the lobby in `Ejected` and `ConnectionFailed`.
-  // The lobby lives in memory of the test, which is cleared with its end, so a pull that goes on with it stops here.
+  /**
+   * A message of the lobby's own pull can end it: FAF's script destroys the lobby in `Ejected` and `ConnectionFailed`.
+   * The lobby lives in memory of the test, which is cleared with its end, so a pull that goes on with it stops here.
+   */
   void TestLobbyCanEndInItsOwnPull()
   {
     LuaPlus::LuaObject lobbyClass;
@@ -1307,68 +1484,176 @@ namespace
   }
 
 #if SCFA_SERVER_MODE
-  // The lobby's host on a game server: each map its lobby changes to goes to the server, which says at once whether it
-  // can play it. Nothing else the lobby broadcasts does.
+  /**
+   * A game server on this machine with one seat, and this program's session with it.
+   */
+  class ServerWithOneSeat final : public scfa::remote::net::CServerLinks::IEvents
+  {
+  public:
+    ServerWithOneSeat()
+    {
+      EXPECT_EQ(::_putenv_s("SCFA_SERVER_LOCAL_ADDRESS", "127.0.0.1"), 0);
+      EXPECT_TRUE(mLinks.Open(scfa::remote::net::SEndpoint{0x7F000001u, 0u}).has_value());
+      mLinks.AddPlayer(kLocalUid, scfa::remote::net::MakeToken("seat"));
+    }
+
+    ~ServerWithOneSeat() override
+    {
+      scfa::remote::EndServerSession(0);
+      EXPECT_EQ(::_putenv_s("SCFA_SERVER_LOCAL_ADDRESS", ""), 0);
+    }
+
+    ServerWithOneSeat(const ServerWithOneSeat&) = delete;
+    ServerWithOneSeat& operator=(const ServerWithOneSeat&) = delete;
+
+    /**
+     * Moves both ends until `done()`, for `limit` at most.
+     */
+    template <class Done>
+    bool Pump(
+      const Done& done,
+      const std::chrono::milliseconds limit = std::chrono::seconds(10)
+    )
+    {
+      const auto until = std::chrono::steady_clock::now() + limit;
+      while (!done() && std::chrono::steady_clock::now() < until) {
+        const auto now = std::chrono::steady_clock::now() - mStarted;
+        mLinks.Pump(
+          1u + static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(now).count()), *this
+        );
+        scfa::remote::KeepServerSessionAlive();
+        mLinks.Wait(1);
+      }
+      return done();
+    }
+
+    void Join(
+      const bool carried = false,
+      const ServerWithOneSeat* const second = nullptr
+    )
+    {
+      using scfa::remote::EServerSessionStart;
+      scfa::remote::SServerConnectRequest request;
+      ASSERT_TRUE(scfa::remote::MakeServerConnectRequest(Address(), "seat", kLocalUid, request));
+      request.carried = carried;
+      request.fallback = second != nullptr ? second->Address() : std::string();
+      std::string error;
+      ASSERT_TRUE(scfa::remote::BeginServerSession(request, error)) << error;
+      auto session = EServerSessionStart::NotRequested;
+      ASSERT_TRUE(Pump([&] {
+        if (session == EServerSessionStart::NotRequested) {
+          session = scfa::remote::PollServerSession(+[] {
+            return true;
+          }, error);
+        }
+        return session != EServerSessionStart::NotRequested;
+      }));
+      ASSERT_EQ(session, EServerSessionStart::Started) << error;
+    }
+
+    [[nodiscard]] std::string Address() const
+    {
+      return "127.0.0.1:" + std::to_string(mLinks.Local().port);
+    }
+
+    std::vector<std::vector<std::uint8_t>> messages; // what came from the player
+    int joined = 0;
+
+  private:
+    void OnJoined(
+      std::int32_t,
+      const scfa::remote::net::SEndpoint&,
+      bool
+    ) override
+    {
+      ++joined;
+    }
+    void OnMessage(
+      std::int32_t,
+      const std::vector<std::uint8_t>& message
+    ) override
+    {
+      messages.push_back(message);
+    }
+    void OnLost(
+      std::int32_t
+    ) override
+    {}
+
+    scfa::remote::net::CServerLinks mLinks;
+    const std::chrono::steady_clock::time_point mStarted = std::chrono::steady_clock::now();
+  };
+
+  /**
+   * A carried game that ends before its session ran (closed while the map loads) has no driver that says the player
+   * leaves: its host hears it from the program's end, once only when the driver did say it. A game server isn't told.
+   */
+  void TestACarriedGameThatEndsSaysThatThePlayerLeaves()
+  {
+    const std::vector<std::uint8_t> leaving{std::to_underlying(scfa::remote::net::ESeatMessage::Leaving)};
+    struct SCase
+    {
+      bool carried;
+      bool driverSaidIt;
+      std::size_t heard;
+    };
+    for (const SCase& c : {SCase{true, false, 1u}, SCase{true, true, 1u}, SCase{false, false, 0u}}) {
+      SCOPED_TRACE(::testing::Message() << "carried " << c.carried << ", the driver said it " << c.driverSaidIt);
+      ServerWithOneSeat server;
+      ASSERT_NO_FATAL_FAILURE(server.Join(c.carried));
+      EXPECT_FALSE(
+        server.Pump([&] {
+        return !server.messages.empty();
+      }, std::chrono::milliseconds(300))
+      ) << "a game that crashes gets no further than this: its seat stays for the next window";
+      if (c.driverSaidIt) {
+        EXPECT_TRUE(scfa::remote::SendServerGameMessage(leaving));
+      }
+      scfa::remote::StopServerSessionThreads();
+      EXPECT_FALSE(server.Pump([&] {
+        return server.messages.size() > c.heard;
+      }, std::chrono::milliseconds(500)));
+      EXPECT_EQ(server.messages, std::vector<std::vector<std::uint8_t>>(c.heard, leaving));
+    }
+  }
+
+  /**
+   * A carried player's game takes the checks of its second host. A simulating player's knows that host for the end of
+   * its own program, also in a game that carries nobody, and leaves it alone until then.
+   */
+  void TestOnlyACarriedGameWatchesItsSecondHost()
+  {
+    for (const bool carried : {true, false}) {
+      SCOPED_TRACE(::testing::Message() << "carried " << carried);
+      ServerWithOneSeat second;
+      ServerWithOneSeat host;
+      ASSERT_NO_FATAL_FAILURE(host.Join(carried, &second));
+      const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(carried ? 10'000 : 700);
+      while (second.messages.empty() && std::chrono::steady_clock::now() < until) {
+        (void)host.Pump([] {
+          return false;
+        }, std::chrono::milliseconds(5));
+        (void)second.Pump([] {
+          return false;
+        }, std::chrono::milliseconds(5));
+      }
+      const std::vector<std::uint8_t> watch{std::to_underlying(scfa::remote::net::ESeatMessage::WatchViews)};
+      EXPECT_EQ(second.joined, carried ? 1 : 0);
+      EXPECT_EQ(second.messages, std::vector<std::vector<std::uint8_t>>(carried ? 1u : 0u, watch));
+      EXPECT_TRUE(host.messages.empty());
+    }
+  }
+
+  /**
+   * The lobby's host on a game server: each map its lobby changes to goes to the server, which says at once whether it
+   * can play it. Before it goes a note that the setup changed, as with each broadcast that changes what the game starts
+   * with. The game's title and a player's Ready send nothing.
+   */
   void TestLobbyHostTellsTheServerItsMap()
   {
     namespace net = scfa::remote::net;
-    class Received final : public net::CServerLinks::IEvents
-    {
-    public:
-      std::vector<std::vector<std::uint8_t>> messages;
-      void OnJoined(
-        std::int32_t,
-        const net::SEndpoint&,
-        bool
-      ) override
-      {}
-      void OnMessage(
-        std::int32_t,
-        const std::vector<std::uint8_t>& message
-      ) override
-      {
-        messages.push_back(message);
-      }
-      void OnLost(
-        std::int32_t
-      ) override
-      {}
-    } received;
-    ASSERT_EQ(::_putenv_s("SCFA_SERVER_LOCAL_ADDRESS", "127.0.0.1"), 0);
-    net::CServerLinks server;
-    ASSERT_TRUE(server.Open(net::SEndpoint{0x7F000001u, 0u}).has_value());
-    server.AddPlayer(kLocalUid, net::MakeToken("seat"));
-    const auto started = std::chrono::steady_clock::now();
-    const auto pump = [&](const auto& done) {
-      const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-      while (!done() && std::chrono::steady_clock::now() < until) {
-        const auto now = std::chrono::steady_clock::now() - started;
-        server.Pump(
-          1u + static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(now).count()), received
-        );
-        scfa::remote::KeepServerSessionAlive();
-        server.Wait(1);
-      }
-      return done();
-    };
-    scfa::remote::SServerConnectRequest request;
-    ASSERT_TRUE(
-      scfa::remote::MakeServerConnectRequest(
-        "127.0.0.1:" + std::to_string(server.Local().port), "seat", kLocalUid, request
-      )
-    );
-    std::string error;
-    ASSERT_TRUE(scfa::remote::BeginServerSession(request, error)) << error;
-    auto session = scfa::remote::EServerSessionStart::NotRequested;
-    ASSERT_TRUE(pump([&] {
-      if (session == scfa::remote::EServerSessionStart::NotRequested) {
-        session = scfa::remote::PollServerSession(+[] {
-          return true;
-        }, error);
-      }
-      return session != scfa::remote::EServerSessionStart::NotRequested;
-    }));
-    ASSERT_EQ(session, scfa::remote::EServerSessionStart::Started) << error;
+    ServerWithOneSeat server;
+    ASSERT_NO_FATAL_FAILURE(server.Join());
 
     LuaPlus::LuaState& state = TestLuaState();
     LuaPlus::LuaObject lobbyClass;
@@ -1386,24 +1671,31 @@ namespace
       message.SetObject("Options", options);
       lobby->BroadcastScriptData(message);
     };
+    broadcast("GameOptions", "Title", "a game");
+    broadcast("PlayerOptions", "Ready", "yes");
     broadcast("GameOptions", "Victory", "domination");
     broadcast("PlayerOptions", "ScenarioFile", "/maps/no/no_scenario.lua");
     broadcast("GameOptions", "ScenarioFile", "/maps/duel/duel_scenario.lua");
-    EXPECT_TRUE(pump([&] {
-      return !received.messages.empty();
+    EXPECT_TRUE(server.Pump([&] {
+      return server.messages.size() >= 4u;
     }));
-    ASSERT_EQ(received.messages.size(), 1u);
-    const std::vector<std::uint8_t>& frame = received.messages.front();
-    ASSERT_GT(frame.size(), 2u);
-    EXPECT_EQ(frame[0], std::to_underlying(net::ESeatMessage::Lobby));
-    EXPECT_EQ(frame[1], 0u); // to the server itself
+    ASSERT_EQ(server.messages.size(), 4u);
+    for (const std::vector<std::uint8_t>& frame : server.messages) {
+      ASSERT_GT(frame.size(), 2u);
+      EXPECT_EQ(frame[0], std::to_underlying(net::ESeatMessage::Lobby));
+      EXPECT_EQ(frame[1], 0u); // to the server itself
+    }
+    const auto text = [&](const std::size_t at) {
+      return std::span<const std::uint8_t>(server.messages[at]).subspan(2);
+    };
+    for (const std::size_t at : {0u, 1u, 2u}) {
+      EXPECT_TRUE(net::IsSetupChange(text(at))) << at;
+    }
     std::string picked;
-    ASSERT_TRUE(net::IsMapPick(std::span<const std::uint8_t>(frame).subspan(2), picked));
+    ASSERT_TRUE(net::IsMapPick(text(3), picked));
     EXPECT_EQ(picked, "/maps/duel/duel_scenario.lua");
 
     delete lobby;
-    scfa::remote::EndServerSession(0);
-    ASSERT_EQ(::_putenv_s("SCFA_SERVER_LOCAL_ADDRESS", ""), 0);
   }
 #endif
 
@@ -1483,9 +1775,49 @@ namespace
     EXPECT_TRUE(other.Diverged());
   }
 
-  // Three client managers wired together in memory: player m's manager has its
-  // local client at index m and a CNetClient for each other player, whose
-  // connection hands what it writes to that player's manager.
+  /**
+   * A player back after a crash (issue #275): two clients that held different ends of the old stream agree again from
+   * the cut on, late reports of the old one don't count, and what was proven before stays.
+   */
+  void TestStreamCheckAfterAReturn()
+  {
+    const CMessage advance = CommandMessage(ECmdStreamOp::CMDST_Advance, Bytes{}.I32(1).data);
+    CommandStreamCheck here(3, false);
+    CommandStreamCheck there(3, false);
+    CommandStreamCheck::AckDigest old{};
+    for (std::uint32_t beat = 1; beat <= 3; ++beat) {
+      here.Append(0, advance);
+      old = here.NoteBoundary(0, beat);
+      if (beat <= 2) {
+        there.Append(0, advance);
+        (void)there.NoteBoundary(0, beat);
+      }
+    }
+    here.RestartStream(0); // both cut the old stream at beat 2
+    there.RestartStream(0);
+    there.NoteReport(1, 0, 1, old); // on its way since before the cut
+    for (std::uint32_t beat = 3; beat <= 4; ++beat) {
+      here.Append(0, advance);
+      there.Append(0, advance);
+      there.NoteReport(1, 0, beat, here.NoteBoundary(0, beat));
+      (void)there.NoteBoundary(0, beat);
+    }
+    EXPECT_FALSE(there.Diverged());
+
+    // Different orders after the return are still found, and another return doesn't wipe that.
+    there.NoteReport(0, 0, 4, old);
+    EXPECT_TRUE(there.ProvenAltered(0));
+    there.RestartStream(0);
+    EXPECT_TRUE(there.ProvenAltered(0));
+    EXPECT_FALSE(there.ProvenAltered(1));
+    there.RestartStream(7); // no such seat
+  }
+
+  /**
+   * Three client managers wired together in memory: player m's manager has its
+   * local client at index m and a CNetClient for each other player, whose
+   * connection hands what it writes to that player's manager.
+   */
   struct Wire
   {
     struct Packet
@@ -1586,7 +1918,9 @@ namespace
       Deliver(packet.toManager, packet.fromIndex, msg);
     }
 
-    // Delivers everything sent so far, including what the deliveries send.
+    /**
+     * Delivers everything sent so far, including what the deliveries send.
+     */
     void Pump()
     {
       while (!wire.queue.empty()) {
@@ -1596,8 +1930,10 @@ namespace
       }
     }
 
-    // Delivers up to `limit` packets as a laggy network would: connections in
-    // a random order, each connection's packets still in order.
+    /**
+     * Delivers up to `limit` packets as a laggy network would: connections in
+     * a random order, each connection's packets still in order.
+     */
     void PumpShuffled(
       std::mt19937& random,
       std::size_t limit
@@ -1616,7 +1952,9 @@ namespace
       }
     }
 
-    // Player m sends one beat: a checksum report, then an advance.
+    /**
+     * Player m sends one beat: a checksum report, then an advance.
+     */
     void SendBeat(
       const int m,
       const int beat
@@ -1640,8 +1978,10 @@ namespace
     }
   };
 
-  // What Queue Over Reclaim and Queue Over Dying Structures ask: with a player who doesn't announce the feature
-  // (net_PeerFeatures off, though the engine has it) no player has it, that one included; once all did, all have it.
+  /**
+   * What Queue Over Reclaim and Queue Over Dying Structures ask: with a player who doesn't announce the feature
+   * (net_PeerFeatures off, though the engine has it) no player has it, that one included; once all did, all have it.
+   */
   void TestEveryPlayerHasAFeatureOrNone()
   {
     // Left alive on purpose, as in the client tests.
@@ -1679,6 +2019,54 @@ namespace
     EXPECT_FALSE(last.mPeerFeatures->EveryPlayerSupports(last, EPeerFeature::QueueOverDying));
     last.mClients[2]->mEjected = true;
     EXPECT_TRUE(last.mPeerFeatures->EveryPlayerSupports(last, EPeerFeature::QueueOverDying));
+  }
+
+  /**
+   * Players who crash in turn: a player who plays again hears from the others how long everybody has been away, so the
+   * wait for a player who crashes a second time doesn't start over in the game that was started again. Told once.
+   */
+  void TestAReturnedPlayerHearsHowLongEverybodyWasAway()
+  {
+    using namespace std::chrono_literals;
+    ThreePlayerGame* const game = new ThreePlayerGame();
+    const auto start = std::chrono::steady_clock::now() - 200s;
+    // Player 2 was away for 45 s before; player 1 is on the way back now, and player 0 has counted both.
+    CPeerFeatures& stayed = *game->managers[0]->mPeerFeatures;
+    (void)stayed.NoteAway(2, true, 5.0f, start);
+    stayed.NoteRejoinStarted(2);
+    (void)stayed.NoteAway(2, false, 0.0f, start + 40s);
+    stayed.NoteRejoinStarted(1);
+
+    const auto plays = [game](const std::int32_t accepts) {
+      const std::int32_t before = std::exchange(net_RejoinAccept, accepts);
+      CMessage message(EClientMsg::CLIMSG_PeerFeatures);
+      CMessageStream stream(message);
+      stream.Write(std::to_underlying(EPeerMessageKind::RejoinProgress));
+      stream.Write(std::to_underlying(ERejoinStage::Back));
+      stream.Write(-1.0f);
+      game->managers[1]->mClients[0]->Process(message);
+      game->Pump();
+      net_RejoinAccept = before;
+    };
+    CPeerFeatures& back = *game->managers[1]->mPeerFeatures;
+    stayed.TakeAwayTotal(0, 7.0f);
+    plays(1);
+    EXPECT_FLOAT_EQ(back.AwayTotal(0, start), 0.0f) << "a game that never went away takes nobody's counts";
+
+    // Player 2 is on the way back again. That absence still runs: player 1 sees it too, and would count it twice.
+    (void)stayed.NoteAway(2, true, 0.0f, start + 100s);
+    stayed.NoteRejoinStarted(2);
+    stayed.NoteRejoinStarted(1);
+    back.ExpectAwayTotals();
+    plays(1);
+    EXPECT_FLOAT_EQ(back.AwayTotal(2, start), 45.0f);
+    EXPECT_FLOAT_EQ(game->managers[2]->mPeerFeatures->AwayTotal(2, start), 0.0f) << "only the one who is back hears it";
+
+    // Counted once for each return.
+    stayed.TakeAwayTotal(2, 90.0f);
+    stayed.NoteRejoinStarted(1);
+    plays(1);
+    EXPECT_FLOAT_EQ(back.AwayTotal(2, start), 45.0f);
   }
 
   void TestStreamCheckLagAndReordering()
@@ -1805,8 +2193,10 @@ namespace
 
   // --- Lua file access (what a lobby's map or mod can reach) -----------------------------
 
-  // Runs `source` in `state` and returns its first result as a string, or
-  // "error: ..." when it fails to load or run.
+  /**
+   * Runs `source` in `state` and returns its first result as a string, or
+   * "error: ..." when it fails to load or run.
+   */
   std::string RunLua(
     LuaPlus::LuaState& state,
     const std::string& source
@@ -1826,8 +2216,10 @@ namespace
     return result;
   }
 
-  // A folder mounted at "/" with lua/ok.lua, and a file beside the folder,
-  // outside the mount, that no game path may reach.
+  /**
+   * A folder mounted at "/" with lua/ok.lua, and a file beside the folder,
+   * outside the mount, that no game path may reach.
+   */
   struct MountedFolder
   {
     std::filesystem::path root;
@@ -1935,8 +2327,10 @@ namespace
     EXPECT_EQ(SCFA_GetGameDataVersion(), 3835);
   }
 
-  // Added in our engine implementation (experimental flow-field pathing): a launch's serialized ScenarioInfo says
-  // whether the game plays with flow fields, in Options.FafFlowFieldPathing, and only `true` there turns it on.
+  /**
+   * Added in our engine implementation (experimental flow-field pathing): a launch's serialized ScenarioInfo says
+   * whether the game plays with flow fields, in Options.FafFlowFieldPathing, and only `true` there turns it on.
+   */
   void TestFlowFieldLaunchStamp()
   {
     LuaPlus::LuaState& state = TestLuaState();
@@ -1968,8 +2362,10 @@ namespace
     EXPECT_FALSE(SCFA_LaunchHasFlowField(std::string("garbage ") + kScfaFlowFieldOption + " garbage"));
   }
 
-  // Added in our engine implementation (instant assist): the lobby option's value key ('On') or true in
-  // Options.FafInstantAssist turns it on; 'Off', false, a missing key or the key outside Options leave it off.
+  /**
+   * Added in our engine implementation (instant assist): the lobby option's value key ('On') or true in
+   * Options.FafInstantAssist turns it on; 'Off', false, a missing key or the key outside Options leave it off.
+   */
   void TestInstantAssistLaunchOption()
   {
     LuaPlus::LuaState& state = TestLuaState();
@@ -2020,8 +2416,78 @@ namespace
     EXPECT_FALSE(SCFA_LaunchOptionOn(std::string("garbage ") + key + " On garbage", key));
   }
 
-  // Added in our engine implementation (#712): a launch names the sim fixes its game plays with
-  // (Options.ScfaSimFixes); a session with that record plays with exactly those, whatever its game version.
+  /**
+   * Begins a session with that launch: a replay recorded on `replayGameVersion`, or a new game without one.
+   */
+  void BeginSessionOf(
+    const std::string& scenarioInfoText,
+    const std::optional<int> replayGameVersion = std::nullopt
+  )
+  {
+    const auto launchInfo = std::make_shared<LaunchInfoNew>();
+    launchInfo->mScenarioInfo.assign_owned(std::string_view(scenarioInfoText)); // it holds zero bytes
+    SWldSessionInfo sessionInfo{};
+    sessionInfo.mLaunchInfo = launchInfo;
+    sessionInfo.mIsReplay = replayGameVersion.has_value();
+    sessionInfo.mReplayGameVersion = replayGameVersion;
+    SCFA_BeginSession(sessionInfo);
+  }
+
+  /**
+   * Added in our engine implementation (player handicap): a session has the income bonuses its launch names while the
+   * lobby option is on, whole percents up to the largest one; the next session starts without them.
+   */
+  void TestResourceBonusLaunchOption()
+  {
+    const SScfaSessionState saved = SCFA_SaveSessionState();
+    LuaPlus::LuaState& state = TestLuaState();
+    const auto launch = [&state](const char* const on, const bool record) {
+      LuaPlus::LuaObject scenario;
+      scenario.AssignNewTable(&state, 0, 0);
+      LuaPlus::LuaObject options;
+      options.AssignNewTable(&state, 0, 0);
+      options.SetString(kScfaHandicapOption, on);
+      LuaPlus::LuaObject bonuses;
+      bonuses.AssignNewTable(&state, 0, 0);
+      bonuses.SetNumber("Weaker", 30.0);
+      bonuses.SetNumber("Fraction", 20.9);
+      bonuses.SetNumber("Huge", 1.0e30);
+      bonuses.SetNumber("Negative", -50.0);
+      bonuses.SetString("Text", "lots");
+      options.SetObject(kScfaResourceBonusOption, bonuses);
+      if (record) {
+        SCFA_RecordSimFixes(options);
+      }
+      scenario.SetObject("Options", options);
+      const fa::string text = SCR_ToString(scenario);
+      return std::string(text.c_str(), text.size());
+    };
+    const std::uint32_t bit = 1u << static_cast<std::uint32_t>(EScfaSimFix::ResourceBonus);
+    for (const bool record : {false, true}) {
+      BeginSessionOf(launch("On", record));
+      EXPECT_NE(gScfaSessionSimFixes & bit, 0u);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Weaker"), 30);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Fraction"), 20);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Huge"), kScfaResourceBonusMax);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Negative"), 0);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Text"), 0);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Someone else"), 0);
+      EXPECT_EQ(SCFA_SessionResourceBonus(""), 0);
+
+      BeginSessionOf(launch("Off", record));
+      EXPECT_EQ(gScfaSessionSimFixes & bit, 0u);
+      EXPECT_EQ(SCFA_SessionResourceBonus("Weaker"), 0);
+    }
+    BeginSessionOf(launch("On", true));
+    BeginSessionOf("");
+    EXPECT_EQ(SCFA_SessionResourceBonus("Weaker"), 0);
+    SCFA_RestoreSessionState(saved);
+  }
+
+  /**
+   * Added in our engine implementation (#712): a launch names the sim fixes its game plays with
+   * (Options.ScfaSimFixes); a session with that record plays with exactly those, whatever its game version.
+   */
   void TestSimFixRecord()
   {
     const auto bit = [](const EScfaSimFix fix) {
@@ -2062,20 +2528,47 @@ namespace
     };
 
     // A replay without the record takes its fixes from its recorded version; with it, from the record alone.
-    SCFA_SetReplayGameVersion(3836);
-    SCFA_BeginSession(true, scenarioText([](auto&) {}));
+    BeginSessionOf(scenarioText([](auto&) {}), 3836);
     EXPECT_EQ(
       gScfaSessionSimFixes, bit(EScfaSimFix::AimLeadOncePerTick) | bit(EScfaSimFix::TargetPointCollisionCentre)
     );
-    SCFA_BeginSession(true, scenarioText([](auto& o) {
+    BeginSessionOf(
+      scenarioText([](auto& o) {
       o.SetString(kScfaSimFixesOption, "ShieldRepair");
-    }));
+    }),
+      3836
+    );
     EXPECT_EQ(gScfaSessionSimFixes, bit(EScfaSimFix::ShieldRepair));
-    SCFA_SetReplayGameVersion(3841);
-    SCFA_BeginSession(true, scenarioText([](auto& o) {
+    BeginSessionOf(
+      scenarioText([](auto& o) {
       o.SetString(kScfaSimFixesOption, "");
-    }));
+    }),
+      3841
+    );
     EXPECT_EQ(gScfaSessionSimFixes, 0u);
+
+    // What a launch needs and this build doesn't have: headless refuses such a recording (issue #1173).
+    EXPECT_EQ(SCFA_MissingSimFixes(""), "");
+    EXPECT_EQ(SCFA_MissingSimFixes(scenarioText([](auto&) {})), "");
+    EXPECT_EQ(
+      SCFA_MissingSimFixes(scenarioText([](auto& o) {
+      o.SetString(kScfaSimFixesOption, "ShieldRepair,FutureFix,InstantAssist,Bogus");
+    })),
+      "FutureFix,Bogus"
+    );
+    const char* const flowField = SCFA_FlowFieldBuilt() ? "" : "FlowFieldPathing";
+    EXPECT_EQ(
+      SCFA_MissingSimFixes(scenarioText([](auto& o) {
+      o.SetBoolean(kScfaFlowFieldOption, true);
+    })),
+      flowField
+    );
+    EXPECT_EQ(
+      SCFA_MissingSimFixes(scenarioText([](auto& o) {
+      o.SetString(kScfaSimFixesOption, "FlowFieldPathing");
+    })),
+      flowField
+    );
 
     // A new game records what it plays with: its version's fixes and its options' own; a session that loads that
     // launch again (a save, a rejoin) plays with the record, whatever this client's version is by then.
@@ -2090,14 +2583,39 @@ namespace
     EXPECT_EQ(
       recorded,
       "AimLeadOncePerTick,TargetPointCollisionCentre,ProjectileImpactBelowZero,RefuelUndockAboveMaxHealth,ShieldRepair,"
-      "InstantAssist,SiloLoadsWhilePaused"
+      "InstantAssist,SiloLoadsWhilePaused,UnitRuleFixes,OrderChecks"
     );
-    SCFA_BeginSession(false, launch);
+    // A lobby leaves out the fix that a player's build doesn't have, and only that one.
+    std::string withoutUnitRules;
+    (void)scenarioText([&withoutUnitRules, &bit](auto& o) {
+      SCFA_RecordSimFixes(o, bit(EScfaSimFix::UnitRuleFixes));
+      withoutUnitRules = o[kScfaSimFixesOption].GetString();
+    });
+    EXPECT_EQ(withoutUnitRules.find("UnitRuleFixes"), std::string::npos);
+    EXPECT_NE(withoutUnitRules.find("SiloLoadsWhilePaused"), std::string::npos);
+    BeginSessionOf(launch);
     EXPECT_EQ(SCFA_SimFixNames(gScfaSessionSimFixes), recorded);
+
+    // Put back after another sim ran in between, with the income bonuses of its player handicap.
+    const auto bonus = [](const float percent) {
+      return [percent](auto& o) {
+        o.SetString(kScfaHandicapOption, "On");
+        LuaPlus::LuaObject bonuses;
+        bonuses.AssignNewTable(&TestLuaState(), 0, 0);
+        bonuses.SetNumber("Weak", percent);
+        o.SetObject(kScfaResourceBonusOption, bonuses);
+      };
+    };
+    BeginSessionOf(scenarioText(bonus(30.0f)));
+    const SScfaSessionState handicapped = SCFA_SaveSessionState();
+    BeginSessionOf(launch);
+    EXPECT_EQ(SCFA_SessionResourceBonus("Weak"), 0);
+    SCFA_RestoreSessionState(handicapped);
+    EXPECT_EQ(SCFA_SessionResourceBonus("Weak"), 30);
 
     // A switch still forces its fix over the record, as it does over the version.
     CON_Execute("sim_FixShieldRepair 0");
-    SCFA_BeginSession(false, launch);
+    BeginSessionOf(launch);
     CON_Execute("sim_FixShieldRepair -1");
     EXPECT_EQ(gScfaSessionSimFixes & bit(EScfaSimFix::ShieldRepair), 0u);
     EXPECT_NE(gScfaSessionSimFixes & bit(EScfaSimFix::InstantAssist), 0u);
@@ -2196,8 +2714,10 @@ namespace
     EXPECT_TRUE(tried > 0 && refused == tried);
   }
 
-  // Issue #535: a game watched live is simulated on the watcher's own game data, so a live stream recorded on another
-  // FAF game version is refused before loading, naming both versions; a replay file is not refused for it.
+  /**
+   * Issue #535: a game watched live is simulated on the watcher's own game data, so a live stream recorded on another
+   * FAF game version is refused before loading, naming both versions; a replay file is not refused for it.
+   */
   void TestLiveStreamOtherGameDataRefused()
   {
     EXPECT_TRUE(SCFA_IsLiveReplayStream("gpgnet://127.0.0.1:27051/watch-token"));
@@ -2286,7 +2806,97 @@ namespace
     const std::string liveBeyond = refusal(beyond, "gpgnet://127.0.0.1:27051/watch-token");
     EXPECT_FALSE(refusedForData(liveBeyond));
     EXPECT_EQ(liveBeyond.find(versionRefusal), std::string::npos);
-    SCFA_SetReplayGameVersion(0);
+  }
+
+  /**
+   * Issue #1480: a replay plays with the version of its own header, whatever other replay is set up or put back
+   * between its setup and its begin (the sim-speed probe stops only when the player's replay begins).
+   */
+  void TestReplayVersionBelongsToItsSession()
+  {
+    const SScfaSessionState saved = SCFA_SaveSessionState();
+    const auto lengthPrefixed = [](const std::string& s) {
+      return Bytes{}.U32(static_cast<std::uint32_t>(s.size())).Raw(s).data;
+    };
+    const auto setup = [&lengthPrefixed](const int gameVersion, const int length) {
+      const std::string bytes = Bytes{}
+                                  .Str(("Supreme Commander v1.50." + std::to_string(gameVersion)).c_str())
+                                  .Str("\r\n")
+                                  .Raw("Replay v1.9\r\n")
+                                  .Str("/maps/x/x.scmap")
+                                  .Str("\r\n\x1a")
+                                  .Raw(lengthPrefixed(LuaTable(std::string{})))
+                                  .Raw(lengthPrefixed(LuaTable(LuaString("name") + LuaString("x"))))
+                                  .U8(1)
+                                  .Str("player")
+                                  .I32(0)
+                                  .U8(0)
+                                  .U8(1)
+                                  .Raw(lengthPrefixed(LuaTable(LuaString("PlayerName") + LuaString("p"))))
+                                  .U8(0)
+                                  .U8(0xFF)
+                                  .I32(1234)
+                                  .U8(0) // the game goes on by so many beats: a message of 7 bytes
+                                  .U8(7)
+                                  .U8(0)
+                                  .I32(length)
+                                  .data;
+      fa::string reason;
+      std::int32_t beats = 0;
+      std::unique_ptr<scfa::Stream> commands; // taken, so the setup makes no client manager
+      fa::auto_ptr<SWldSessionInfo> session = VCR_SetupReplaySessionFromStream(
+        std::make_unique<scfa::MemBufferStream>(scfa::CopyMemBuffer(bytes.data(), bytes.size())),
+        "game.scfareplay",
+        &reason,
+        &commands,
+        0,
+        &beats
+      );
+      EXPECT_NE(session.get(), nullptr) << reason.c_str();
+      EXPECT_EQ(beats, length);
+      return session;
+    };
+    const auto fixesOf = [](const int gameVersion) {
+      BeginSessionOf("", gameVersion);
+      return gScfaSessionSimFixes;
+    };
+
+    // Mounted data without lua/version.lua is the oldest version, 3835: neither replay's.
+    MountedFolder folder;
+    ASSERT_EQ(SCFA_GetGameDataVersion(), 3835);
+    const std::uint32_t oldFixes = fixesOf(3836);
+    const std::uint32_t newFixes = fixesOf(3841);
+    ASSERT_NE(oldFixes, newFixes);
+
+    // The probe plays its replay; the player opens another; the probe puts its state back; the player's replay begins.
+    const SScfaSessionState beforeProbe = SCFA_SaveSessionState();
+    const fa::auto_ptr<SWldSessionInfo> probe = setup(3836, 1000);
+    ASSERT_NE(probe.get(), nullptr);
+    SCFA_BeginSession(*probe);
+    EXPECT_EQ(SCFA_GetSessionGameVersion(), 3836);
+    EXPECT_EQ(gScfaSessionSimFixes, oldFixes);
+    const fa::auto_ptr<SWldSessionInfo> player = setup(3841, 20);
+    ASSERT_NE(player.get(), nullptr);
+    SCFA_RestoreSessionState(beforeProbe);
+    SCFA_BeginSession(*player);
+    EXPECT_EQ(SCFA_GetSessionGameVersion(), 3841);
+    EXPECT_EQ(gScfaSessionSimFixes, newFixes);
+
+    // Two replays set up before either begins each keep their own.
+    SCFA_BeginSession(*probe);
+    EXPECT_EQ(SCFA_GetSessionGameVersion(), 3836);
+    EXPECT_EQ(gScfaSessionSimFixes, oldFixes);
+
+    // The console's version wins over the header's; a session that is no replay (a rejoin loads its peer's recording)
+    // takes the game data's.
+    CON_Execute("sim_FafGameVersion 3840");
+    SCFA_BeginSession(*player);
+    CON_Execute("sim_FafGameVersion 0");
+    EXPECT_EQ(SCFA_GetSessionGameVersion(), 3840);
+    player->mIsReplay = false;
+    SCFA_BeginSession(*player);
+    EXPECT_EQ(SCFA_GetSessionGameVersion(), 3835);
+    SCFA_RestoreSessionState(saved);
   }
 
 } // namespace
@@ -2339,6 +2949,13 @@ TEST(
 )
 {
   TestInstantAssistLaunchOption();
+}
+TEST(
+  Existing_NetRobustness,
+  ResourceBonusLaunchOption
+)
+{
+  TestResourceBonusLaunchOption();
 }
 TEST(
   Existing_NetRobustness,
@@ -2488,11 +3105,32 @@ TEST(
   TestDamagedReplayEnds();
 }
 TEST(
+  Replay,
+  LiveReplayEndsWithoutItsThread
+)
+{
+  TestLiveReplayEndsWithoutItsThread();
+}
+TEST(
   Rejoin,
   CandidateGoesWithItsManager
 )
 {
   TestRejoinCandidateGoesWithItsManager();
+}
+TEST(
+  Rejoin,
+  ReturningClientHearsTheSeatKeyBeforeTheReport
+)
+{
+  TestReturningClientHearsTheSeatKeyBeforeTheReport();
+}
+TEST(
+  PeerFeatures,
+  TheLinkHearsHowItsPeerAcknowledges
+)
+{
+  TestTheLinkHearsHowItsPeerAcknowledges();
 }
 TEST(
   Rejoin,
@@ -2552,6 +3190,20 @@ TEST(
 }
 #if SCFA_SERVER_MODE
 TEST(
+  ServerSession,
+  ACarriedGameThatEndsSaysThatThePlayerLeaves
+)
+{
+  TestACarriedGameThatEndsSaysThatThePlayerLeaves();
+}
+TEST(
+  ServerSession,
+  OnlyACarriedGameWatchesItsSecondHost
+)
+{
+  TestOnlyACarriedGameWatchesItsSecondHost();
+}
+TEST(
   Lobby,
   TheHostTellsTheServerItsMap
 )
@@ -2572,6 +3224,13 @@ TEST(
 )
 {
   TestLiveStreamOtherGameDataRefused();
+}
+TEST(
+  Existing_NetRobustness,
+  ReplayVersionBelongsToItsSession
+)
+{
+  TestReplayVersionBelongsToItsSession();
 }
 TEST(
   Existing_NetRobustness,
@@ -2610,10 +3269,24 @@ TEST(
 }
 TEST(
   Existing_NetRobustness,
+  AReturnedPlayerHearsHowLongEverybodyWasAway
+)
+{
+  TestAReturnedPlayerHearsHowLongEverybodyWasAway();
+}
+TEST(
+  Existing_NetRobustness,
   StreamCheckFalseReportProvesNothing
 )
 {
   TestStreamCheckFalseReportProvesNothing();
+}
+TEST(
+  Existing_NetRobustness,
+  StreamCheckAfterAReturn
+)
+{
+  TestStreamCheckAfterAReturn();
 }
 TEST(
   Existing_NetRobustness,

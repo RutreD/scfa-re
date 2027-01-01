@@ -19,17 +19,22 @@
 
 namespace scfa::editor
 {
-  /** What each painted layer (stratum 0-7) holds: its strongest byte and the mean slope of the ground under its paint.
+  /**
+   * What each painted layer (stratum 0-7) holds: its strongest byte and the mean slope of the ground under its paint.
    */
   struct LayerPaint
   {
     std::array<int, 8> strongest{};
     std::array<float, 8> slopeDegrees{};
-    /** Whether layer i has a texture (the panel's slots 1-8). */
+    /**
+     * Whether layer i has a texture (the panel's slots 1-8).
+     */
     std::array<bool, 8> textured{};
   };
 
-  /** Per layer: the strongest byte, and the mean slope (degrees) of the texels it shows on, weighted by its weight. */
+  /**
+   * Per layer: the strongest byte, and the mean slope (degrees) of the texels it shows on, weighted by its weight.
+   */
   [[nodiscard]] LayerPaint ReadLayerPaint(
     const std::uint64_t* texels,
     int maskWidth,
@@ -39,23 +44,35 @@ namespace scfa::editor
     const std::array<bool, 8>& textured
   );
 
-  /** What happens to the painted layers the target can't draw. */
+  /**
+   * What happens to the painted layers the target can't draw.
+   */
   enum class LostLayers
   {
-    /** Into layers the target paints that hold no paint, in order (merged into the last one when none is free). */
+    /**
+     * Into layers the target paints that hold no paint, in order (merged into the last one when none is free).
+     */
     Move,
-    /** Their weight joins `mergeInto`'s (the stronger wins). */
+    /**
+     * Their weight joins `mergeInto`'s (the stronger wins).
+     */
     Merge,
-    /** Their paint goes. */
+    /**
+     * Their paint goes.
+     */
     Drop,
   };
 
   struct LayerConvertOptions
   {
     LostLayers lost = LostLayers::Move;
-    /** Merge: the layer (0-6) the lost paint joins. */
+    /**
+     * Merge: the layer (0-6) the lost paint joins.
+     */
     int mergeInto = 0;
-    /** Biplanar targets: move the steep-ground layers to layers 3 and 4. */
+    /**
+     * Biplanar targets: move the steep-ground layers to layers 3 and 4.
+     */
     bool arrange = true;
     /**
      * Also write the textures the target reads (FAF Studio's texconv.lua): copies of the layers' albedo with the alpha
@@ -65,31 +82,43 @@ namespace scfa::editor
     bool textures = true;
   };
 
-  /** A layer painted on ground at least this steep on average counts as a cliff layer (FAF Studio's CLIFF_SLOPE). */
+  /**
+   * A layer painted on ground at least this steep on average counts as a cliff layer (FAF Studio's CLIFF_SLOPE).
+   */
   inline constexpr float kCliffSlopeDegrees = 20.0f;
 
   struct LayerConvertPlan
   {
     std::string from;
     std::string to;
-    /** Why it can't be done (empty when it can). */
+    /**
+     * Why it can't be done (empty when it can).
+     */
     std::string refused;
     std::uint8_t fromRemapped = 0;
     std::uint8_t toRemapped = 0;
     int toPainted = 8;
     bool toRoughLayer8 = false; // the 1xx / 2xx shaders: layer 8's mask is a roughness multiplier
     bool toBiplanar = false;
-    /** Painted layers (0-7) that hold paint now, and those of them the target can't draw. */
+    /**
+     * Painted layers (0-7) that hold paint now, and those of them the target can't draw.
+     */
     std::vector<int> painted;
     std::vector<int> lost;
-    /** Target layer j gets source layer arrangement[j] (paint and texture). */
+    /**
+     * Target layer j gets source layer arrangement[j] (paint and texture).
+     */
     std::array<int, 8> arrangement{0, 1, 2, 3, 4, 5, 6, 7};
-    /** What it does, and what needs a look afterwards, in words. */
+    /**
+     * What it does, and what needs a look afterwards, in words.
+     */
     std::vector<std::string> lines;
     std::vector<std::string> warnings;
   };
 
-  /** What converting the paint from shader `from` to `to` would do, with these options. */
+  /**
+   * What converting the paint from shader `from` to `to` would do, with these options.
+   */
   [[nodiscard]] LayerConvertPlan PlanLayerConversion(
     const std::string& from,
     const std::string& to,
@@ -97,7 +126,9 @@ namespace scfa::editor
     const LayerConvertOptions& options
   );
 
-  /** Converts the masks as `plan` says; returns how many texels changed. */
+  /**
+   * Converts the masks as `plan` says; returns how many texels changed.
+   */
   std::size_t ConvertMasks(
     std::uint64_t* texels,
     std::size_t count,
@@ -105,7 +136,9 @@ namespace scfa::editor
     const LayerConvertOptions& options
   );
 
-  /** "layer 3", "layers 5 and 8", "layers 1-7", "layers 1-3, 5 and 8" (indices 0-7 shown 1-8). */
+  /**
+   * "layer 3", "layers 5 and 8", "layers 1-7", "layers 1-3, 5 and 8" (indices 0-7 shown 1-8).
+   */
   [[nodiscard]] std::string LayerListText(const std::vector<int>& layers);
 
   /**

@@ -1,7 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // fa::vector (src/legacy/containers/Vector.h) against std::vector, and the vector<bool> word
-// helpers in fa::detail that the terrain edit buffer and the animation manipulators use.
+// helpers in fa::detail that the terrain edit buffer and the reflection of vector<bool> use.
 
 #include <gtest/gtest.h>
 
@@ -24,7 +24,9 @@ namespace
   using scfa_container_tests::TrackedCopyRelocated;
   using scfa_container_tests::Values;
 
-  /** A trivially copyable element wider than one word, for the memmove paths. */
+  /**
+   * A trivially copyable element wider than one word, for the memmove paths.
+   */
   struct Pod12
   {
     int value;
@@ -258,7 +260,11 @@ namespace
           if (!ref.empty()) {
             const std::size_t from = Pick(rng, ref.size() - 1);
             const int expected = ref[from];
-            v.push_back(v[from]);
+            if ((rng() & 1u) != 0u) {
+              v.push_back(v[from]);
+            } else {
+              v.emplace_back(v[from]);
+            }
             ref.push_back(expected);
           }
           break;
@@ -502,6 +508,249 @@ TEST(
   EXPECT_EQ(v.size(), 12u);
 }
 
+namespace
+{
+  /**
+   * Links itself at the head of a chain when it is built or copied, as the engine's weak pointers and Lua objects do.
+   * It has no move of its own.
+   */
+  struct ChainLinked
+  {
+    static inline ChainLinked* head = nullptr;
+    ChainLinked* next = nullptr;
+    int value = 0;
+
+    explicit ChainLinked(
+      const int v
+    ) noexcept
+      : value(v)
+    {
+      Link();
+    }
+    ChainLinked(
+      const ChainLinked& other
+    ) noexcept
+      : value(other.value)
+    {
+      Link();
+    }
+    ChainLinked& operator=(
+      const ChainLinked& other
+    ) noexcept
+    {
+      value = other.value;
+      return *this;
+    }
+    ~ChainLinked() noexcept
+    {
+      ChainLinked** cursor = &head;
+      while (*cursor != this) {
+        cursor = &(*cursor)->next;
+      }
+      *cursor = next;
+    }
+
+    void Link() noexcept
+    {
+      next = head;
+      head = this;
+    }
+
+    [[nodiscard]] static std::vector<int> Chain()
+    {
+      std::vector<int> out;
+      for (const ChainLinked* node = head; node != nullptr; node = node->next) {
+        out.push_back(node->value);
+      }
+      return out;
+    }
+  };
+} // namespace
+
+TEST(
+  FaVector,
+  GrowthLinksTheNewElementAfterTheCarriedOnes
+)
+{
+  // The order of a chain that elements link themselves into is part of what a growing vector does: the carried
+  // elements link first, in their order, then the new one.
+  for (const int how : {0, 1, 2}) {
+    SCOPED_TRACE(how);
+    {
+      fa::vector<ChainLinked> v;
+      v.reserve(3);
+      v.emplace_back(0);
+      v.emplace_back(1);
+      v.emplace_back(2);
+      ASSERT_EQ(v.size(), v.capacity());
+      ASSERT_EQ(ChainLinked::Chain(), (std::vector<int>{2, 1, 0}));
+      if (how == 0) {
+        v.emplace_back(3);
+      } else if (how == 1) {
+        const ChainLinked extra(3);
+        v.push_back(extra);
+      } else {
+        v.push_back(ChainLinked(3));
+      }
+      EXPECT_EQ(ChainLinked::Chain(), (std::vector<int>{3, 2, 1, 0}));
+
+      // With room nothing is carried.
+      v.emplace_back(4);
+      EXPECT_EQ(ChainLinked::Chain(), (std::vector<int>{4, 3, 2, 1, 0}));
+    }
+    EXPECT_TRUE(ChainLinked::Chain().empty());
+  }
+}
+
+namespace
+{
+  /**
+   * As ChainLinked, and an assignment links again at the head, as WeakPtr's does for another owner. It has no move.
+   */
+  struct ChainRelinked : ChainLinked
+  {
+    using ChainLinked::ChainLinked;
+    ChainRelinked(const ChainRelinked&) noexcept = default;
+    ChainRelinked& operator=(
+      const ChainRelinked& other
+    ) noexcept
+    {
+      value = other.value;
+      ChainLinked** cursor = &head;
+      while (*cursor != this) {
+        cursor = &(*cursor)->next;
+      }
+      *cursor = next;
+      Link();
+      return *this;
+    }
+  };
+} // namespace
+
+TEST(
+  FaVector,
+  InsertionWithRoomLinksTheTailFromItsEnd
+)
+{
+  // The tail goes up from its end and the new element comes last, so the chain ends in the elements' order.
+  fa::vector<ChainRelinked> v;
+  v.reserve(8);
+  for (int value = 0; value < 4; ++value) {
+    v.emplace_back(value);
+  }
+  {
+    const ChainRelinked extra(9);
+    v.insert(v.begin() + 1, extra);
+    EXPECT_EQ(ChainLinked::Chain(), (std::vector<int>{9, 1, 2, 3, 9, 0})); // the second 9 is `extra`
+  }
+  EXPECT_EQ(ChainLinked::Chain(), (std::vector<int>{9, 1, 2, 3, 0}));
+  {
+    const ChainRelinked extra(7);
+    v.insert(v.begin() + 4, 2, extra); // longer than the tail
+    EXPECT_EQ(v.size(), 7u);
+  }
+  EXPECT_EQ(ChainLinked::Chain(), (std::vector<int>{7, 7, 3, 9, 1, 2, 0}));
+}
+
+namespace
+{
+  /**
+   * Counts its copies; a move is free.
+   */
+  struct CopyCounted
+  {
+    static inline long copies = 0;
+    int value = 0;
+
+    CopyCounted() noexcept = default;
+    explicit CopyCounted(
+      const int v
+    ) noexcept
+      : value(v)
+    {}
+    CopyCounted(
+      const CopyCounted& other
+    ) noexcept
+      : value(other.value)
+    {
+      ++copies;
+    }
+    CopyCounted(
+      CopyCounted&& other
+    ) noexcept
+      : value(other.value)
+    {}
+    CopyCounted& operator=(
+      const CopyCounted& other
+    ) noexcept
+    {
+      value = other.value;
+      ++copies;
+      return *this;
+    }
+    CopyCounted& operator=(
+      CopyCounted&& other
+    ) noexcept
+    {
+      value = other.value;
+      return *this;
+    }
+  };
+} // namespace
+
+TEST(
+  FaVector,
+  FillsCopyOnlyTheNewElements
+)
+{
+  const auto values = [](const fa::vector<CopyCounted>& v) {
+    std::vector<int> out;
+    for (const CopyCounted& e : v) {
+      out.push_back(e.value);
+    }
+    return out;
+  };
+
+  fa::vector<CopyCounted> v;
+  v.reserve(32);
+  for (int i = 0; i < 4; ++i) {
+    v.emplace_back(i);
+  }
+
+  // The value's own copy and one per new element; the tail behind the position moves.
+  CopyCounted::copies = 0;
+  v.insert(v.begin() + 1, 3u, CopyCounted(9));
+  EXPECT_EQ(CopyCounted::copies, 4);
+  EXPECT_EQ(values(v), (std::vector<int>{0, 9, 9, 9, 1, 2, 3}));
+
+  CopyCounted::copies = 0;
+  v.insert(v.begin() + 6, CopyCounted(8));
+  EXPECT_EQ(CopyCounted::copies, 2);
+  EXPECT_EQ(values(v), (std::vector<int>{0, 9, 9, 9, 1, 2, 8, 3}));
+
+  // resize(n) copies its one default value into each new element.
+  CopyCounted::copies = 0;
+  v.resize(v.size() + 5);
+  EXPECT_EQ(CopyCounted::copies, 5);
+  EXPECT_EQ(values(v), (std::vector<int>{0, 9, 9, 9, 1, 2, 8, 3, 0, 0, 0, 0, 0}));
+
+  CopyCounted::copies = 0;
+  v.assign(4u, CopyCounted(7));
+  EXPECT_EQ(CopyCounted::copies, 5);
+  EXPECT_EQ(values(v), (std::vector<int>{7, 7, 7, 7}));
+
+  // A full vector takes the new element as one copy; the old ones move to the new block.
+  fa::vector<CopyCounted> full;
+  full.reserve(2);
+  full.emplace_back(1);
+  full.emplace_back(2);
+  const CopyCounted extra(3);
+  CopyCounted::copies = 0;
+  full.push_back(extra);
+  EXPECT_EQ(CopyCounted::copies, 1);
+  EXPECT_EQ(values(full), (std::vector<int>{1, 2, 3}));
+}
+
 TEST(
   FaVector,
   DestroysEachElementOnce
@@ -589,7 +838,7 @@ TEST(
 )
 {
   fa::vector<int> v;
-  v.from_std(std::vector<int>{3, 1, 4, 1, 5});
+  v.assign(std::vector<int>{3, 1, 4, 1, 5});
   EXPECT_EQ(v.to_std(), (std::vector<int>{3, 1, 4, 1, 5}));
   v.assign(std::vector<int>{9});
   EXPECT_EQ(v.to_std(), (std::vector<int>{9}));
@@ -613,13 +862,13 @@ TEST(
   EXPECT_EQ(Tracked::badAccesses, 0);
 }
 
-// Bug: emplace_back (added in our engine implementation; MSVC8 had none) grows the storage
-// before it constructs the new element, so an argument that refers into the vector is read
-// after it was destroyed and freed. std::vector supports this. Minimal input: a full
-// vector<Tracked> {10, 11, 12, 13} and emplace_back(v[1]); the copy reads a destroyed Tracked.
+/**
+ * emplace_back and push_back(T&&) grew the storage before they built the new element, so an
+ * argument that refers into the vector was read after it was destroyed and freed.
+ */
 TEST(
   FaVector,
-  DISABLED_EmplaceBackOfAnOwnElementAtCapacity
+  EmplaceBackOfAnOwnElementAtCapacity
 )
 {
   Tracked::ResetCounters();
@@ -633,6 +882,44 @@ TEST(
     EXPECT_EQ(Values(v), (std::vector<int>{10, 11, 12, 13, 11}));
   }
   EXPECT_EQ(Tracked::badAccesses, 0);
+  EXPECT_EQ(Tracked::live, 0);
+}
+
+TEST(
+  FaVector,
+  MovingPushBackOfAnOwnElementAtCapacity
+)
+{
+  Tracked::ResetCounters();
+  {
+    fa::vector<Tracked> v;
+    for (int i = 0; i < 4; ++i) {
+      v.emplace_back(10 + i);
+    }
+    ASSERT_EQ(v.size(), v.capacity());
+    v.push_back(std::move(v[1]));
+    EXPECT_EQ(Values(v), (std::vector<int>{10, Tracked::kMovedFrom, 12, 13, 11}));
+    ASSERT_EQ(v.size(), v.capacity() - 1);
+    v.emplace_back(std::move(v[2]));
+    EXPECT_EQ(Values(v), (std::vector<int>{10, Tracked::kMovedFrom, Tracked::kMovedFrom, 13, 11, 12}));
+  }
+  EXPECT_EQ(Tracked::badAccesses, 0);
+  EXPECT_EQ(Tracked::live, 0);
+
+  // The same for an element that is copied into the new block (its move may throw).
+  TrackedCopyRelocated::ResetCounters();
+  {
+    fa::vector<TrackedCopyRelocated> v;
+    for (int i = 0; i < 4; ++i) {
+      v.emplace_back(10 + i);
+    }
+    ASSERT_EQ(v.size(), v.capacity());
+    v.emplace_back(v[3]);
+    v.push_back(std::move(v[0]));
+    EXPECT_EQ(Values(v), (std::vector<int>{TrackedCopyRelocated::kMovedFrom, 11, 12, 13, 13, 10}));
+  }
+  EXPECT_EQ(TrackedCopyRelocated::badAccesses, 0);
+  EXPECT_EQ(TrackedCopyRelocated::live, 0);
 }
 
 TEST(
@@ -707,30 +994,22 @@ namespace
     return Cursor{base + bit / 32, static_cast<std::uint32_t>(bit % 32)};
   }
 
-  [[nodiscard]] bool BitAt(
-    const std::uint32_t* const base,
-    const long bit
-  )
-  {
-    return ((base[bit / 32] >> (bit % 32)) & 1u) != 0u;
-  }
-
-  [[nodiscard]] std::vector<bool> Bits(
-    const std::vector<std::uint32_t>& words
-  )
-  {
-    std::vector<bool> bits;
-    for (std::size_t i = 0; i < words.size() * 32; ++i) {
-      bits.push_back(BitAt(words.data(), static_cast<long>(i)));
-    }
-    return bits;
-  }
-
   [[nodiscard]] void* AllocateWords(
     const unsigned int count
   )
   {
     return ::operator new(static_cast<std::size_t>(count) * sizeof(std::uint32_t));
+  }
+
+  [[nodiscard]] WordStorage StorageWithRoomFor(
+    const unsigned int count
+  )
+  {
+    WordStorage storage{};
+    storage.begin = static_cast<std::uint32_t*>(AllocateWords(count));
+    storage.end = storage.begin;
+    storage.capacityEnd = storage.begin + count;
+    return storage;
   }
 
   [[nodiscard]] std::vector<std::uint32_t> WordsOf(
@@ -746,37 +1025,18 @@ namespace
     std::uint32_t* const last
   )
   {
-    std::uint32_t* end = storage->end;
-    std::uint32_t* out = nullptr;
-    (void)fa::detail::EraseWordRangeAndStoreDestination(&out, end, first, last);
-    storage->end = end;
+    storage->end = std::copy(last, storage->end, first);
+  }
+
+  void ThrowTooLong()
+  {
+    throw std::length_error("vector<bool> overlong");
   }
 } // namespace
 
 TEST(
   FaVectorBool,
-  CursorStepsCarryAcrossWords
-)
-{
-  std::uint32_t words[4]{};
-  Cursor c{words, 0};
-  for (long i = 0; i < 4 * 32; ++i) {
-    ASSERT_EQ(GlobalBit(words, c), i);
-    c.Increment();
-  }
-  EXPECT_EQ(c.word, words + 4);
-  EXPECT_EQ(c.bit, 0u);
-  for (long i = 4 * 32; i > 0; --i) {
-    c.Decrement();
-    ASSERT_EQ(GlobalBit(words, c), i - 1);
-  }
-  c.AdvanceWord();
-  EXPECT_EQ(c.word, words + 1);
-}
-
-TEST(
-  FaVectorBool,
-  AdvanceAndDistanceMatchBitIndices
+  AdvanceMatchesBitIndices
 )
 {
   std::uint32_t words[8]{};
@@ -789,117 +1049,7 @@ TEST(
     (void)fa::detail::AdvanceCursorBits(&c, static_cast<int>(to - from));
     ASSERT_EQ(GlobalBit(words, c), to);
     ASSERT_LT(c.bit, 32u);
-    ASSERT_EQ(fa::detail::CursorBitDistance(CursorAt(words, from), CursorAt(words, to)), static_cast<int>(to - from));
-
-    Cursor copy{};
-    (void)fa::detail::CopyCursorAndAdvance(&copy, CursorAt(words, from), static_cast<int>(to - from));
-    ASSERT_EQ(GlobalBit(words, copy), to);
-
-    std::uint32_t* const base = words;
-    Cursor fromSlot{};
-    (void)fa::detail::SetCursorFromWordSlotAndAdvanceBits(&fromSlot, &base, static_cast<int>(to));
-    ASSERT_EQ(GlobalBit(words, fromSlot), to);
   }
-  EXPECT_TRUE(fa::detail::CursorEqual(CursorAt(words, 40), CursorAt(words, 40)));
-  EXPECT_TRUE(fa::detail::CursorNotEqual(CursorAt(words, 40), CursorAt(words, 41)));
-}
-
-TEST(
-  FaVectorBool,
-  ForwardCopyMatchesStdCopy
-)
-{
-  std::mt19937 rng(9);
-  for (int step = 0; step < 2000; ++step) {
-    std::vector<std::uint32_t> source(6);
-    std::vector<std::uint32_t> dest(6);
-    for (auto& w : source) {
-      w = static_cast<std::uint32_t>(rng());
-    }
-    for (auto& w : dest) {
-      w = static_cast<std::uint32_t>(rng());
-    }
-    const long first = static_cast<long>(rng() % 192u);
-    const long last = first + static_cast<long>(rng() % static_cast<unsigned>(193 - first));
-    const long out = static_cast<long>(rng() % static_cast<unsigned>(193 - (last - first)));
-    SCOPED_TRACE(::testing::Message() << "step " << step << " [" << first << ", " << last << ") -> " << out);
-
-    std::vector<bool> expected = Bits(dest);
-    const std::vector<bool> sourceBits = Bits(source);
-    std::copy(sourceBits.begin() + first, sourceBits.begin() + last, expected.begin() + out);
-
-    Cursor end{};
-    (void)fa::detail::CopyBitCursorRangeForward(
-      &end, CursorAt(source.data(), first), CursorAt(source.data(), last), CursorAt(dest.data(), out)
-    );
-    ASSERT_EQ(Bits(dest), expected);
-    ASSERT_EQ(GlobalBit(dest.data(), end), out + (last - first));
-  }
-}
-
-TEST(
-  FaVectorBool,
-  BackwardCopyShiftsAnOverlappingRangeRight
-)
-{
-  std::mt19937 rng(10);
-  for (int step = 0; step < 2000; ++step) {
-    std::vector<std::uint32_t> words(6);
-    for (auto& w : words) {
-      w = static_cast<std::uint32_t>(rng());
-    }
-    const long first = static_cast<long>(rng() % 150u);
-    const long last = first + static_cast<long>(rng() % static_cast<unsigned>(151 - first));
-    const long shift = static_cast<long>(rng() % static_cast<unsigned>(193 - last));
-    SCOPED_TRACE(::testing::Message() << "step " << step << " [" << first << ", " << last << ") + " << shift);
-
-    std::vector<bool> expected = Bits(words);
-    std::copy_backward(expected.begin() + first, expected.begin() + last, expected.begin() + last + shift);
-
-    Cursor begin{};
-    (void)fa::detail::CopyBitCursorRangeBackward(
-      &begin, CursorAt(words.data(), first), CursorAt(words.data(), last), CursorAt(words.data(), last + shift)
-    );
-    ASSERT_EQ(Bits(words), expected);
-    ASSERT_EQ(GlobalBit(words.data(), begin), first + shift);
-  }
-}
-
-TEST(
-  FaVectorBool,
-  FillSetsOrClearsARange
-)
-{
-  std::mt19937 rng(11);
-  for (int step = 0; step < 2000; ++step) {
-    std::vector<std::uint32_t> words(5);
-    for (auto& w : words) {
-      w = static_cast<std::uint32_t>(rng());
-    }
-    const long first = static_cast<long>(rng() % 160u);
-    const long last = first + static_cast<long>(rng() % static_cast<unsigned>(161 - first));
-    const bool value = (rng() & 1u) != 0u;
-    std::vector<bool> expected = Bits(words);
-    std::fill(expected.begin() + first, expected.begin() + last, value);
-    (void)fa::detail::FillBitCursorRangeFromBooleanSlot(
-      &value, CursorAt(words.data(), first), CursorAt(words.data(), last)
-    );
-    ASSERT_EQ(Bits(words), expected) << "step " << step;
-  }
-}
-
-TEST(
-  FaVectorBool,
-  CopyBitAtCursor
-)
-{
-  std::uint32_t source = 0x00000004u;
-  std::uint32_t dest = 0xFFFFFFFFu;
-  Cursor destination{&dest, 5};
-  (void)fa::detail::CopyBitAtCursor(&destination, Cursor{&source, 1});
-  EXPECT_EQ(dest, 0xFFFFFFDFu);
-  (void)fa::detail::CopyBitAtCursor(&destination, Cursor{&source, 2});
-  EXPECT_EQ(dest, 0xFFFFFFFFu);
 }
 
 TEST(
@@ -907,12 +1057,8 @@ TEST(
   InsertFillWordsMatchesStdInsert
 )
 {
-  const auto throwTooLong = [] {
-    fa::detail::ThrowVectorBoolTooLong();
-  };
   std::mt19937 rng(12);
-  WordStorage storage{};
-  ASSERT_TRUE(fa::detail::InitializeWordStorage(&storage, 0u, throwTooLong, AllocateWords));
+  WordStorage storage = StorageWithRoomFor(0u);
   std::vector<std::uint32_t> ref;
   for (int step = 0; step < 3000; ++step) {
     const std::size_t pos = Pick(rng, ref.size());
@@ -921,7 +1067,7 @@ TEST(
     SCOPED_TRACE(::testing::Message() << "step " << step << " pos " << pos << " count " << count);
     const std::size_t capacityBefore = static_cast<std::size_t>(storage.capacityEnd - storage.begin);
     std::uint32_t* const at =
-      fa::detail::InsertFillWords(&storage, storage.begin + pos, count, fill, throwTooLong, AllocateWords);
+      fa::detail::InsertFillWords(&storage, storage.begin + pos, count, fill, ThrowTooLong, AllocateWords);
     ref.insert(ref.begin() + static_cast<std::ptrdiff_t>(pos), count, fill);
     ASSERT_EQ(at, storage.begin + pos);
     ASSERT_EQ(WordsOf(storage), ref);
@@ -938,6 +1084,10 @@ TEST(
       ASSERT_EQ(WordsOf(storage), ref);
     }
   }
+  EXPECT_THROW(
+    (void)fa::detail::InsertFillWords(&storage, storage.begin, 0x3FFFFFFFu, 1u, ThrowTooLong, AllocateWords),
+    std::length_error
+  );
   ::operator delete(storage.begin);
 }
 
@@ -946,17 +1096,11 @@ TEST(
   ResizeWordStorageGrowsWithFillAndErasesTheTail
 )
 {
-  const auto throwTooLong = [] {
-    fa::detail::ThrowVectorBoolTooLong();
-  };
   const auto growWords =
-    [&throwTooLong](WordStorage* const s, std::uint32_t* const at, const std::size_t count, const std::uint32_t fill) {
-    (void)fa::detail::InsertFillWords(s, at, count, fill, throwTooLong, AllocateWords);
+    [](WordStorage* const s, std::uint32_t* const at, const std::size_t count, const std::uint32_t fill) {
+    (void)fa::detail::InsertFillWords(s, at, count, fill, ThrowTooLong, AllocateWords);
   };
-  WordStorage storage{};
-  ASSERT_TRUE(fa::detail::InitializeWordStorage(&storage, 2u, throwTooLong, AllocateWords));
-  EXPECT_EQ(storage.end, storage.begin);
-  EXPECT_EQ(storage.capacityEnd - storage.begin, 2);
+  WordStorage storage = StorageWithRoomFor(2u);
 
   EXPECT_EQ(fa::detail::ResizeWordStorage(&storage, 3u, 0xABu, growWords, EraseWords), 3u);
   EXPECT_EQ(WordsOf(storage), (std::vector<std::uint32_t>{0xAB, 0xAB, 0xAB}));
@@ -967,76 +1111,4 @@ TEST(
   EXPECT_EQ(fa::detail::ResizeWordStorage(&storage, 1u, 0x22u, growWords, EraseWords), 1u);
   EXPECT_EQ(WordsOf(storage), (std::vector<std::uint32_t>{0xAB}));
   ::operator delete(storage.begin);
-}
-
-TEST(
-  FaVectorBool,
-  InitializeRejectsTooManyWords
-)
-{
-  const auto throwTooLong = [] {
-    fa::detail::ThrowVectorBoolTooLong();
-  };
-  WordStorage storage{};
-  EXPECT_THROW(
-    (void)fa::detail::InitializeWordStorage(&storage, 0x40000000u, throwTooLong, AllocateWords), std::length_error
-  );
-  EXPECT_EQ(storage.begin, nullptr);
-}
-
-TEST(
-  FaVectorBool,
-  NormalizeTrimsWordsAndMasksTheLastOne
-)
-{
-  const auto throwTooLong = [] {
-    fa::detail::ThrowVectorBoolTooLong();
-  };
-  WordStorage storage{};
-  ASSERT_TRUE(fa::detail::InitializeWordStorage(&storage, 4u, throwTooLong, AllocateWords));
-  (void)fa::detail::InsertFillWords(&storage, storage.end, 4u, 0xFFFFFFFFu, throwTooLong, AllocateWords);
-
-  EXPECT_EQ(fa::detail::NormalizeBitCountAndTrimTail(&storage, 70u, EraseWords), 70u);
-  EXPECT_EQ(storage.prefix, 70u);
-  EXPECT_EQ(WordsOf(storage), (std::vector<std::uint32_t>{0xFFFFFFFFu, 0xFFFFFFFFu, 0x3Fu}));
-
-  EXPECT_EQ(fa::detail::NormalizeBitCountAndTrimTail(&storage, 64u, EraseWords), 64u);
-  EXPECT_EQ(WordsOf(storage), (std::vector<std::uint32_t>{0xFFFFFFFFu, 0xFFFFFFFFu}));
-
-  EXPECT_EQ(fa::detail::NormalizeBitCountAndTrimTail(&storage, 0u, EraseWords), 0u);
-  EXPECT_TRUE(WordsOf(storage).empty());
-  ::operator delete(storage.begin);
-}
-
-TEST(
-  FaVectorBool,
-  SmallWordHelpers
-)
-{
-  EXPECT_EQ(fa::detail::BitCountToWordCount(0u), 0u);
-  EXPECT_EQ(fa::detail::BitCountToWordCount(1u), 1u);
-  EXPECT_EQ(fa::detail::BitCountToWordCount(32u), 1u);
-  EXPECT_EQ(fa::detail::BitCountToWordCount(33u), 2u);
-  EXPECT_EQ(fa::detail::HighestSetBitIndex(1u), 0);
-  EXPECT_EQ(fa::detail::HighestSetBitIndex(0x80000000u), 31);
-  EXPECT_EQ(fa::detail::HighestSetBitIndex(0x00012345u), 16);
-  EXPECT_TRUE(fa::detail::IsSingleBitSetNonZero(0x400u));
-  EXPECT_FALSE(fa::detail::IsSingleBitSetNonZero(0u));
-  EXPECT_FALSE(fa::detail::IsSingleBitSetNonZero(0x401u));
-  EXPECT_EQ(fa::detail::HighByteOfWord(0x1234ABCDu), 0xABu);
-  EXPECT_EQ(fa::detail::WordSpanCountFromOptionalBegin(nullptr, nullptr), 0u);
-
-  std::uint32_t a = 1u;
-  std::uint32_t b = 2u;
-  (void)fa::detail::SwapWords(&a, &b);
-  EXPECT_EQ(a, 2u);
-  EXPECT_EQ(b, 1u);
-
-  std::uint32_t words[5] = {1, 2, 3, 4, 5};
-  std::uint32_t* end = words + 5;
-  std::uint32_t* out = nullptr;
-  (void)fa::detail::EraseWordRangeAndStoreDestination(&out, end, words + 1, words + 3);
-  EXPECT_EQ(out, words + 1);
-  EXPECT_EQ(end, words + 3);
-  EXPECT_EQ((std::vector<std::uint32_t>(words, end)), (std::vector<std::uint32_t>{1, 4, 5}));
 }

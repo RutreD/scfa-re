@@ -69,7 +69,9 @@ namespace scfa::update
       {
         std::ofstream out(part, std::ios::binary | std::ios::trunc);
         out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+        out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
         if (!out) {
+          std::filesystem::remove(part, error);
           return std::unexpected("can't write " + moho::PathToUtf8(part));
         }
       }

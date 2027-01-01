@@ -29,8 +29,8 @@ concurrency:
 cache-mode: read
 jobs:
   windows:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: windows-2022
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
     defaults:
       run:
         shell: pwsh
@@ -39,14 +39,12 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/windows-build
-        with:
-          packages: numpy pillow # the packages make the interface's textures
       - run: cmake -DWORK=tmp/build-settings -P cmake/ScfaCheckPresets.cmake
 
   linux:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
-    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     steps:
       - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -55,6 +53,12 @@ jobs:
       - run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           bash tools/linux/toolchain.sh --client
+      # The CMake of Ubuntu's archive is older than the row. A command of scfa takes it as it is, fetches the right one
+      # and goes on in that: docs/development/TOOLCHAINS.md#an-older-tool-is-replaced-by-itself
+      - run: |
+          apt-get install -y --no-install-recommends cmake
+          PATH="/usr/bin:$PATH" ./scfa clean unused --dry-run 2>&1 | tee log
+          grep "^Fetching cmake " log
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
@@ -63,16 +67,17 @@ jobs:
       - run: cmake -DWORK=tmp/build-settings -P cmake/ScfaCheckPresets.cmake
 
   macos:
-    if: github.repository == 'Draiget/scfa-re'
-    # Its Xcode has the Apple clang that cmake/toolchains/macos-clang-arm64.cmake asks for.
-    runs-on: macos-26
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    # Its Xcode has the SDK that cmake/toolchains/macos-clang-arm64.cmake asks for.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
+      - uses: $/.github/actions/tools
         with:
-          packages: ninja numpy pillow
+          more: llvm
+      - uses: $/.github/actions/python
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
@@ -81,15 +86,13 @@ jobs:
       - run: cmake -DWORK=tmp/build-settings -P cmake/ScfaCheckPresets.cmake
 
   android:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: $/.github/actions/android-build
-        with:
-          packages: numpy pillow
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads

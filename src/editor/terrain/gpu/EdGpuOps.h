@@ -21,8 +21,10 @@
 
 namespace scfa::editor::gpu
 {
-  /** What a GPU op did when nothing failed. A failure is the op's error instead (something went wrong on the device,
-   * the text says what): the CPU op runs, the fall-back is counted and the reason kept (LastOpError). */
+  /**
+   * What a GPU op did when nothing failed. A failure is the op's error instead (something went wrong on the device,
+   * the text says what): the CPU op runs, the fall-back is counted and the reason kept (LastOpError).
+   */
   enum class OpResult
   {
     Done,        // `out` is complete
@@ -30,11 +32,15 @@ namespace scfa::editor::gpu
                  // failure)
   };
 
-  /** A GPU version of CPU op `name`: same parameters, same result (within float tolerance). Must leave `out` untouched
-   * unless it returns Done. May throw nothing the caller cannot take (TryRun catches). */
+  /**
+   * A GPU version of CPU op `name`: same parameters, same result (within float tolerance). Must leave `out` untouched
+   * unless it returns Done. May throw nothing the caller cannot take (TryRun catches).
+   */
   using GpuOpFn = std::expected<OpResult, std::string> (*)(Executor& ex, const field::OpArgs& args, field::Grid& out);
 
-  /** Console variables ed_gpu_compute / ed_gpu_min_cells (EdGpuLua.cpp binds them to these). */
+  /**
+   * Console variables ed_gpu_compute / ed_gpu_min_cells (EdGpuLua.cpp binds them to these).
+   */
   struct Policy
   {
     bool enabled = true; // ed_gpu_compute
@@ -50,17 +56,25 @@ namespace scfa::editor::gpu
    * initialisers of op files call this.
    */
   void RegisterGpuOp(const char* name, GpuOpFn fn, float minCells = -1.0f);
-  /** The op's own threshold (negative = none). */
+  /**
+   * The op's own threshold (negative = none).
+   */
   [[nodiscard]] float GpuOpMinCells(const std::string& name);
   [[nodiscard]] std::vector<std::string> GpuOpNames();
 
-  /** Samples the op will produce, from its inputs (`a`, else `like`, else width * height). */
+  /**
+   * Samples the op will produce, from its inputs (`a`, else `like`, else width * height).
+   */
   [[nodiscard]] double CellsOf(const field::OpArgs& args);
 
-  /** The interceptor RunOp consults (see the header comment). Thread safe. */
+  /**
+   * The interceptor RunOp consults (see the header comment). Thread safe.
+   */
   bool TryRun(const std::string& name, const field::OpArgs& args, field::Grid& out);
-  /** Installs TryRun as the field engine's interceptor (EdGpuLua.cpp does this at start-up; the test does it
-   * explicitly). */
+  /**
+   * Installs TryRun as the field engine's interceptor (EdGpuLua.cpp does this at start-up; the test does it
+   * explicitly).
+   */
   void Install();
 
   /**
@@ -71,20 +85,28 @@ namespace scfa::editor::gpu
   using BeforeUseFn = bool (*)();
   void SetBeforeUseHook(BeforeUseFn fn);
 
-  /** True once the self test has passed on the current device (set by RunSelfTest() and by TryRun's first-use test). */
+  /**
+   * True once the self test has passed on the current device (set by RunSelfTest() and by TryRun's first-use test).
+   */
   [[nodiscard]] bool SelfTestPassed();
-  /** Forget it (after a device reset). */
+  /**
+   * Forget it (after a device reset).
+   */
   void ResetSelfTestState();
 
-  /** The reason of the last failed op or refused lease ("blur: ..."), empty if none. */
+  /**
+   * The reason of the last failed op or refused lease ("blur: ..."), empty if none.
+   */
   [[nodiscard]] std::string LastOpError();
   void SetLastOpError(const std::string& text);
 
   // ---- building blocks for ops that need a blur
   // --------------------------------------------------------------------------------------------------
 
-  /** True when a Gaussian blur of a w x h field with this sigma (samples) is one dispatch the driver will not reset
-   * (the blur op refuses wider ones too: the CPU does them). */
+  /**
+   * True when a Gaussian blur of a w x h field with this sigma (samples) is one dispatch the driver will not reset
+   * (the blur op refuses wider ones too: the CPU does them).
+   */
   [[nodiscard]] bool BlurAffordable(int w, int h, double sigma);
   /**
    * Gaussian blur of a field that lives on the device: the CPU GaussBlur (EdFieldUtil.h) = the `blur` op, sigma in
@@ -113,9 +135,13 @@ namespace scfa::editor::gpu
     std::vector<SelfTestPart> parts;
   };
 
-  /** Runs the self test on `ex`: scale + offset on 64 x 64, a group shared memory reduction, the blur op against the
-   * CPU op, a texture sample against the CPU. */
+  /**
+   * Runs the self test on `ex`: scale + offset on 64 x 64, a group shared memory reduction, the blur op against the
+   * CPU op, a texture sample against the CPU.
+   */
   [[nodiscard]] SelfTestReport RunSelfTest(Executor& ex);
-  /** The same on the process backend (takes the lease, waits for it; a device failure marks the backend failed). */
+  /**
+   * The same on the process backend (takes the lease, waits for it; a device failure marks the backend failed).
+   */
   [[nodiscard]] SelfTestReport RunSelfTest();
 } // namespace scfa::editor::gpu

@@ -34,7 +34,9 @@ namespace
     }
   };
 
-  /// A stroke of these points, a mm 10 pixels, classified.
+  /**
+   * A stroke of these points, a mm 10 pixels, classified.
+   */
   int Classify(
     const std::vector<float>& points
   )

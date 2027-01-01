@@ -17,7 +17,9 @@ namespace scfa::editor
   // (noise and cells wrap at the image's edge, blurs and normals read across it), because a stratum's texture repeats
   // over the ground. Spatial parameters are in the image's own units (0-1), so a 256 preview and a 2048 bake match.
 
-  /** A square image: one channel (grey) or four (RGBA), 0-1, rows top to bottom. */
+  /**
+   * A square image: one channel (grey) or four (RGBA), 0-1, rows top to bottom.
+   */
   struct TexImage
   {
     int size = 0;
@@ -39,35 +41,47 @@ namespace scfa::editor
     {
       return data.data() + (static_cast<std::size_t>(y) * size + x) * channels;
     }
-    /** RGBA at (u, v), bilinear, wrapping (a grey image gives grey, grey, grey, 1). */
+    /**
+     * RGBA at (u, v), bilinear, wrapping (a grey image gives grey, grey, grey, 1).
+     */
     void Sample(float u, float v, float (&out)[4]) const;
   };
   using TexImagePtr = std::shared_ptr<const TexImage>;
 
-  /** The open map's heights for the terrain nodes: samples in rows, in game height units, `units` between samples. */
+  /**
+   * The open map's heights for the terrain nodes: samples in rows, in game height units, `units` between samples.
+   */
   struct TerrainSource
   {
     int width = 0;
     int height = 0;
     float units = 1.0f;
     std::vector<float> heights;
-    /** The stratum masks, rows along z: one texel's eight weights in one word, byte k for stratum k + 1
-     * (EdMaskBrush.h). */
+    /**
+     * The stratum masks, rows along z: one texel's eight weights in one word, byte k for stratum k + 1
+     * (EdMaskBrush.h).
+     */
     int maskWidth = 0;
     int maskHeight = 0;
     std::vector<std::uint64_t> masks;
   };
 
-  /** The texture graph's node types (the palette). The output node is "Output". */
+  /**
+   * The texture graph's node types (the palette). The output node is "Output".
+   */
   const NodeTypeRegistry& TextureNodeTypes();
 
-  /** A new graph's nodes: a noise into a gradient map into the output's albedo, and its height into the normal. */
+  /**
+   * A new graph's nodes: a noise into a gradient map into the output's albedo, and its height into the normal.
+   */
   void StartTextureGraph(NodeGraph& graph);
 
   class TextureGraphEvaluator
   {
   public:
-    /** Reads a texture file (a DDS from the VFS) into an RGBA image; false when it can't. */
+    /**
+     * Reads a texture file (a DDS from the VFS) into an RGBA image; false when it can't.
+     */
     using TextureLoader = std::function<bool(const std::string& path, TexImage& out)>;
 
     explicit TextureGraphEvaluator(
@@ -84,22 +98,38 @@ namespace scfa::editor
     void SetTextureLoader(TextureLoader loader);
     void SetTerrain(std::shared_ptr<const TerrainSource> terrain);
 
-    /** Brings the node and what it needs up to date, computing only what changed. Returns the nodes computed. */
+    /**
+     * Brings the node and what it needs up to date, computing only what changed. Returns the nodes computed.
+     */
     int Evaluate(int id);
-    /** Every node of the graph (the canvas's thumbnails). */
+    /**
+     * Every node of the graph (the canvas's thumbnails).
+     */
     int EvaluateAll();
 
-    /** The node's output image (null before its evaluation or for a missing pin). */
+    /**
+     * The node's output image (null before its evaluation or for a missing pin).
+     */
     [[nodiscard]] TexImagePtr Output(int id, int pin) const;
-    /** The image an input sees: its link's output, else the input's own value as a 1-pixel image. */
+    /**
+     * The image an input sees: its link's output, else the input's own value as a 1-pixel image.
+     */
     [[nodiscard]] TexImagePtr Input(int id, int pin) const;
-    /** What went wrong with the node last time (a texture that didn't load, no map for a terrain node). */
+    /**
+     * What went wrong with the node last time (a texture that didn't load, no map for a terrain node).
+     */
     [[nodiscard]] std::string Warning(int id) const;
-    /** The node's last computing time in milliseconds. */
+    /**
+     * The node's last computing time in milliseconds.
+     */
     [[nodiscard]] double Millis(int id) const;
-    /** The image the output node's input holds, at the graph's size, in the pin's type (null when unlinked). */
+    /**
+     * The image the output node's input holds, at the graph's size, in the pin's type (null when unlinked).
+     */
     [[nodiscard]] TexImagePtr Result(const std::string& outputPin);
-    /** Drops every cached image (the size or the textures changed). */
+    /**
+     * Drops every cached image (the size or the textures changed).
+     */
     void Invalidate();
 
   private:

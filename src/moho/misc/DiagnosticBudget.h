@@ -17,14 +17,18 @@ namespace moho
   class DiagnosticBudget
   {
   public:
-    /// Takes one ticket and returns its zero-based ordinal (0 for the first call, then 1, 2, ...).
+    /**
+     * Takes one ticket and returns its zero-based ordinal (0 for the first call, then 1, 2, ...).
+     */
     int Next() noexcept
     {
       return mCount.fetch_add(1, std::memory_order_relaxed);
     }
 
-    /// True for the first `limit` calls. Once the budget is spent this is one relaxed load: no further tickets are
-    /// taken, so a hot-path probe stops paying for the atomic increment and the counter can never wrap.
+    /**
+     * True for the first `limit` calls. Once the budget is spent this is one relaxed load: no further tickets are
+     * taken, so a hot-path probe stops paying for the atomic increment and the counter can never wrap.
+     */
     [[nodiscard]] bool Take(
       const int limit
     ) noexcept
@@ -35,8 +39,10 @@ namespace moho
       return Next() < limit;
     }
 
-    /// Tickets taken so far (at most a few past the largest `limit` passed to `Take`, from racing
-    /// callers; `Next` callers take one ticket each).
+    /**
+     * Tickets taken so far (at most a few past the largest `limit` passed to `Take`, from racing
+     * callers; `Next` callers take one ticket each).
+     */
     [[nodiscard]] int Count() const noexcept
     {
       return mCount.load(std::memory_order_relaxed);

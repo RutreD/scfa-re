@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/FxaaRenderer.h"
 
+#include <string>
+
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
@@ -9,10 +11,13 @@
 #include "scfa/gal/Head.hpp"
 #include "moho/console/CConCommand.h"
 #include "moho/render/FxaaShader.h"
+#include "moho/render/QuadShare.h"
+#include "platform/PlatformDefines.h"
 
 namespace moho
 {
   int ren_Fxaa = 1;
+  int ren_FxaaQuads = SCFA_PLATFORM_ANDROID != 0 ? 0 : 1; // not timed on a phone's card
 
   TConVar<int> gTConVar_ren_Fxaa(
     "ren_Fxaa",
@@ -21,6 +26,37 @@ namespace moho
     "may still hold, means FXAA.",
     &ren_Fxaa
   );
+  TConVar<int> gTConVar_ren_FxaaQuads(
+    "ren_FxaaQuads",
+    "FXAA (ren_Fxaa 1): 1 (the default, but 0 on Android) the four pixels of a block share the reads that tell "
+    "whether a pixel lies at an edge, 0 each does all five itself. The picture is the same.",
+    &ren_FxaaQuads
+  );
+
+  namespace
+  {
+    [[nodiscard]] std::shared_ptr<scfa::gal::GpuProgram> MakeProgram(
+      scfa::gal::Device& device,
+      const char* const name,
+      const std::string& source,
+      const bool whole
+    )
+    {
+      scfa::gal::GpuProgramDesc desc{};
+      desc.name = name;
+      desc.source = source.c_str();
+      desc.sourceBytes = source.size();
+      desc.vertexEntry = "FxaaVS";
+      desc.pixelEntry = "FxaaPS";
+      desc.blend = scfa::gal::GpuBlend::Opaque;
+      desc.colorWriteMask = whole ? 0x0FU : 0x07U; // alpha is the glow amount the bloom pass reads
+      desc.depthTest = false;
+      desc.depthWrite = false;
+      desc.cullBackFaces = false;
+      desc.sampler = scfa::gal::GpuSampler::LinearClamp;
+      return device.CreateGpuProgram(desc);
+    }
+  } // namespace
 
   FxaaRenderer& FxaaRenderer::Get()
   {
@@ -46,19 +82,8 @@ namespace moho
          context->mDeviceType == scfa::gal::DeviceApi::Direct3D12 ||
          context->mDeviceType == scfa::gal::DeviceApi::Vulkan);
       if (modern && (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U) {
-        scfa::gal::GpuProgramDesc desc{};
-        desc.name = "Fxaa";
-        desc.source = kFxaaShaderSource;
-        desc.sourceBytes = sizeof(kFxaaShaderSource) - 1U;
-        desc.vertexEntry = "FxaaVS";
-        desc.pixelEntry = "FxaaPS";
-        desc.blend = scfa::gal::GpuBlend::Opaque;
-        desc.colorWriteMask = 0x07U; // alpha is the glow amount the bloom pass reads
-        desc.depthTest = false;
-        desc.depthWrite = false;
-        desc.cullBackFaces = false;
-        desc.sampler = scfa::gal::GpuSampler::LinearClamp;
-        mProgram = device->CreateGpuProgram(desc);
+        mProgram = MakeProgram(*device, "Fxaa", kFxaaShaderSource, false);
+        mWholeProgram = MakeProgram(*device, "FxaaWhole", kFxaaShaderSource, true);
       }
       mSupported = mProgram != nullptr;
       if (mSupported) {
@@ -74,8 +99,52 @@ namespace moho
     const int height
   )
   {
-    if (!mSupported || width <= 0 || height <= 0) {
+    Draw(false, copy, width, height);
+  }
+
+  void FxaaRenderer::RenderWhole(
+    scfa::gal::RenderTarget& picture,
+    const int width,
+    const int height
+  )
+  {
+    Draw(true, picture, width, height);
+  }
+
+  scfa::gal::GpuProgram* FxaaRenderer::QuadProgram(
+    const bool whole
+  )
+  {
+    D3DVIEWPORT9 view{};
+    mDevice->GetViewport(&view);
+    if (ren_FxaaQuads == 0 || !QuadsShareSamples(static_cast<int>(view.X), static_cast<int>(view.Y), 2, 0, 0)) {
+      return nullptr;
+    }
+    if (!mQuadsTried[whole]) {
+      mQuadsTried[whole] = true;
+      mQuadPrograms[whole] = MakeProgram(
+        *mDevice,
+        whole ? "FxaaWholeInQuads" : "FxaaInQuads",
+        std::string("#define FXAA_QUADS 1\n") + kQuadShareShaderHelpers + kFxaaShaderSource,
+        whole
+      );
+    }
+    return mQuadPrograms[whole].get();
+  }
+
+  void FxaaRenderer::Draw(
+    const bool whole,
+    scfa::gal::RenderTarget& picture,
+    const int width,
+    const int height
+  )
+  {
+    scfa::gal::GpuProgram* program = whole ? mWholeProgram.get() : mProgram.get();
+    if (!mSupported || program == nullptr || width <= 0 || height <= 0) {
       return;
+    }
+    if (scfa::gal::GpuProgram* const quads = QuadProgram(whole); quads != nullptr) {
+      program = quads;
     }
     const float constants[4] = {
       1.0f / static_cast<float>(width),
@@ -84,10 +153,10 @@ namespace moho
       static_cast<float>(height),
     };
     scfa::gal::GpuDrawCall draw{};
-    draw.program = mProgram.get();
+    draw.program = program;
     draw.bindings.constants = constants;
     draw.bindings.constantBytes = sizeof(constants);
-    draw.bindings.targets[0] = &copy;
+    draw.bindings.targets[0] = &picture;
     draw.vertexCountPerInstance = 3U;
     draw.instanceCount = 1U;
     mDevice->DrawGpuProgram(draw);

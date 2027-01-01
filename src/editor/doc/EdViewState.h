@@ -50,9 +50,13 @@ namespace scfa::editor
   };
 
   std::string WriteViewState(const ViewState& state);
-  /** `state` with what `text` sets (the keys it has; unknown lines left out). */
+  /**
+   * `state` with what `text` sets (the keys it has; unknown lines left out).
+   */
   ViewState ReadViewState(const std::string& text, ViewState state);
 
-  /** The file's name for a map (its folder's name and a hash of its scenario's path, so two copies don't share one). */
+  /**
+   * The file's name for a map (its folder's name and a hash of its scenario's path, so two copies don't share one).
+   */
   std::string ViewStateFileName(const std::string& scenarioPath);
 } // namespace scfa::editor

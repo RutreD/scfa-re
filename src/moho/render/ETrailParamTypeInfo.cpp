@@ -74,8 +74,10 @@ void ETrailParamTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: no consumer resolves ETrailParam through
-// scfa::LookupRType yet. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: no consumer resolves ETrailParam through
+ * scfa::LookupRType yet. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_ETrailParamTypeInfo_770dd0,
   moho::preregister_ETrailParamTypeInfo

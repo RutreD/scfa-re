@@ -12,25 +12,24 @@
 
 // Added in our engine implementation, server mode (plan WP7.2): names the sim makes up at run
 // time and the client resolves itself, such as strategic underlay texture paths. Like the sound
-// table: the server interns each name on first use and sends the new entry on the reliable
-// stream before anything that names it; the client adds entries strictly in id order. Ids are
-// per session.
+// table: the server interns each name on first use and sends a client the entry on the reliable
+// stream before anything that names it; the client adds entries strictly in id order. The ids a
+// client reads are its own (SessionTables.h).
 
 namespace scfa::remote::wire
 {
   class CNameTableWriter
   {
   public:
-    struct SInterned
-    {
-      std::uint32_t id = 0;
-      bool isNew = false; // the caller must send `WriteEntry(id)` before using `id`
-    };
+    /**
+     * `name`'s id, the next one when it is new.
+     */
+    [[nodiscard]] std::uint32_t Intern(std::string_view name);
 
-    [[nodiscard]] SInterned Intern(std::string_view name);
-
-    /** Entry record: varuint id, varuint byte length, the bytes. */
-    void WriteEntry(std::uint32_t id, BitWriter& writer) const;
+    /**
+     * Name `id` as entry `clientId` of a client's table. Entry record: varuint id, varuint byte length, the bytes.
+     */
+    void WriteEntry(std::uint32_t id, std::uint32_t clientId, BitWriter& writer) const;
 
     [[nodiscard]] std::uint32_t Size() const noexcept
     {
@@ -48,7 +47,9 @@ namespace scfa::remote::wire
     static constexpr std::size_t kMaxNameBytes = 512;
     static constexpr std::uint32_t kMaxEntries = 1u << 16;
 
-    /** False (table unchanged) for a malformed record, an id out of order, or a full table. */
+    /**
+     * False (table unchanged) for a malformed record, an id out of order, or a full table.
+     */
     [[nodiscard]] bool ReadEntry(BitReader& reader);
 
     [[nodiscard]] const std::string* Find(std::uint32_t id) const noexcept;

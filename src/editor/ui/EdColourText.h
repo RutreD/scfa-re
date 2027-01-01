@@ -15,7 +15,9 @@
 
 namespace scfa::editor
 {
-  /** The brightness a colour's hex leaves out: its brightest component when above 1, else 1. */
+  /**
+   * The brightness a colour's hex leaves out: its brightest component when above 1, else 1.
+   */
   [[nodiscard]] inline float ColourBrightness(
     const float (&rgb)[3]
   )
@@ -23,7 +25,9 @@ namespace scfa::editor
     return std::max({1.0f, rgb[0], rgb[1], rgb[2]});
   }
 
-  /** "#RRGGBB" of a colour divided by its brightness (each component 0..1, rounded). */
+  /**
+   * "#RRGGBB" of a colour divided by its brightness (each component 0..1, rounded).
+   */
   [[nodiscard]] inline std::string HexOfColour(
     const float (&rgb)[3]
   )

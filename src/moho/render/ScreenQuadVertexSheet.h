@@ -24,8 +24,10 @@ namespace moho
 
   static_assert(sizeof(ScreenQuadVertex) == 0x18, "ScreenQuadVertex size must be 0x18");
 
-  // Vertex-format token and stream usage/frequency the screen quads are built
-  // with, identical in Shadow::Init and Silhouette::Init.
+  /**
+   * Vertex-format token and stream usage/frequency the screen quads are built
+   * with, identical in Shadow::Init and Silhouette::Init.
+   */
   inline constexpr int kScreenQuadVertexFormatToken = 7;
   inline constexpr std::uint32_t kScreenQuadStreamUsage = 0U;
   inline constexpr int kScreenQuadVertexCount = 4;

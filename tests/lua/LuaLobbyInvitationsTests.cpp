@@ -39,7 +39,9 @@ namespace
       Run("GUI.titleText = {} gameInfo.GameOptions.Title = 'Setons 4v4'");
     }
 
-    /** Hosts a multiplayer game with the option `on`; the rotation's thread then waits for its first minute. */
+    /**
+     * Hosts a multiplayer game with the option `on`; the rotation's thread then waits for its first minute.
+     */
     void Host(
       bool on
     )

@@ -662,6 +662,11 @@ namespace moho
     [[nodiscard]] scfa::Rect2f GetSkirtRect(const SCoordsVec2& position) const;
   };
 
+  /**
+   * The engine's collision "mass" proxy for a unit: blueprint average density folded over the bounding-box volume.
+   */
+  [[nodiscard]] float BlueprintCollisionMass(const RUnitBlueprint& blueprint) noexcept;
+
   static_assert(static_cast<std::int32_t>(RULEUMT_None) == 0, "RULEUMT_None must be 0");
   static_assert(static_cast<std::int32_t>(RULEUMT_Special) == 9, "RULEUMT_Special must be 9");
   static_assert(static_cast<std::int32_t>(RULEUBR_None) == 0, "RULEUBR_None must be 0");

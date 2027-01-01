@@ -1,6 +1,6 @@
-# XZ Utils's liblzma (0BSD, COPYING.0BSD in the tree): the LZMA and LZMA2 decoders a 7z
-# archive needs, for the Android app's import of Forged Alliance's files (cmake/deps/libarchive,
-# src/update/FaArchiveAndroid.cpp). dependencies/xz is the release archive,
+# XZ Utils's liblzma (0BSD, COPYING.0BSD in the tree): the LZMA decoder for Forged Alliance's files as Steam sends
+# them (src/steampipe), and the LZMA and LZMA2 decoders a 7z archive needs, for the Android app's import of those
+# files (cmake/deps/libarchive, src/update/FaArchiveAndroid.cpp). dependencies/xz is the release archive,
 # its row in cmake/settings/tools.cmake. Only the decoders, without threads, and with the sources and
 # definitions xz's own CMakeLists.txt gives them; the CRCs take their portable code.
 

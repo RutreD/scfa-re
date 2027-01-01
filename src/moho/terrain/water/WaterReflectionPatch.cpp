@@ -6,9 +6,13 @@
 #include <string_view>
 #include <utility>
 
-// The text of the water pixel shader's reflection, thickness, caustic, sheen and shadow additions
-// (docs/graphics/WATER_REFLECTIONS.md). Pure text in, text out; the engine side that fills the parameters is
-// WaterReflections.cpp.
+#include "moho/render/ExactNoise.h"
+
+/**
+ * The text of the water pixel shader's reflection, thickness, caustic, sheen and shadow additions
+ * (docs/graphics/WATER_REFLECTIONS.md). Pure text in, text out; the engine side that fills the parameters is
+ * WaterReflections.cpp.
+ */
 namespace moho::water
 {
   namespace
@@ -27,6 +31,8 @@ sampler2D waterSceneDepthSampler = sampler_state
 };
 float4 waterSsrParams;    // x: steps of the march (0: off), y: the longest ray in world units, zw: the size of the depth buffer in pixels
 float4 waterSsrParams2;   // x: how much the hits replace the reflection, y: 1 = show the hits, z: how much of the normal's tilt the marched ray keeps, w: 1 = the scene depth copy is bound (the traced reflections check their hits against it)
+
+float4 waterLook;         // x: how much of the units and the land the water mirrors from above too (0: only what the angle gives), y: size of the waves, z: their steepness, w: how dark units under deep water show
 
 // The distance along the view axis of a depth value (the engine's projection is right handed: Projection[2][3] is -1, the eye z is negative).
 float ScfaWaterViewZ(float depth)
@@ -83,6 +89,33 @@ float ScfaWaterShadow(float3 position)
     return lerp(1.0, texel.g, reach);
 }
 
+// The apparent size of a penumbra grows as the receiver leaves the hull.
+// Filter the shadow before compositing the reflections. Water colour,
+// whitecaps and the normal at the wet edge keep their local contrast.
+float ScfaHullLight(float3 p, float extent, float close, float2 ripple)
+{
+    float c = ScfaWaterShadow(p);
+    [branch] if (extent <= 0.001 || waterShadowParams.x <= 0.0) return c;
+    float s = lerp(0.186,0.055,close);
+    float3 shift=float3(ripple.x,0,ripple.y)*0.13;
+    float3 u=float3(0.93,0,0.37)*s, v=float3(-0.37,0,0.93)*s;
+    float3 q=p+shift;
+    float shade = 0.14*c;
+    shade += 0.128*(ScfaWaterShadow(q+u*0.56)+ScfaWaterShadow(q-u*0.56)
+                   + ScfaWaterShadow(q+v*0.56)+ScfaWaterShadow(q-v*0.56));
+    float3 a=(u+v)*0.803,b=(u-v)*0.803;
+    shade += 0.087*(ScfaWaterShadow(q+a)+ScfaWaterShadow(q-a)
+                   + ScfaWaterShadow(q+b)+ScfaWaterShadow(q-b));
+    return lerp(c,lerp(1.0,shade,0.60+0.25*close),saturate(extent));
+}
+
+// What is left of the light in the water where its surface is in shade. The bed under clear, shallow water has a shadow
+// of its own: with this one on top a unit that wades cast two.
+float ScfaWaterShade(float lit, float depth)
+{
+    return lerp(1.0 - waterShadowParams.x * smoothstep(0.1, 0.6, depth), 1.0, lit);
+}
+
 // The debug views 10 to 13 of ren_WaterSSRDebug: what the shadow map holds at the water point (G, R, the distance to the caster, the coordinate).
 float3 ScfaWaterShadowDebug(float3 position, float mode)
 {
@@ -110,7 +143,8 @@ float3 ScfaCausticWaves(float2 xz)
 #endif
 }
 
-// ---- CAUSTIC WEB BEGIN (tools/watersimlab caustic compiles this text as it is) ----
+)HLSL" SCFA_EXACT_NOISE_HLSL R"HLSL(
+// ---- CAUSTIC WEB BEGIN (tools/watersimlab caustic compiles this text as it is, after ExactNoise.h) ----
 // A smooth, bounded web of bright lines (an iterated warp of sines; no texture lookups, so nothing to alias but its own lines). One layer repeats
 // every 10 units and evolves with `t` (radians of its slowest clock).
 float ScfaCausticLayer(float2 xz, float t)
@@ -130,23 +164,13 @@ float ScfaCausticLayer(float2 xz, float t)
     return c2 * c * 2.03;
 }
 
-float ScfaCausticHash(float2 p)
-{
-    p = frac(p * float2(123.34, 456.21));
-    p += dot(p, p + 45.32);
-    return frac(p.x * p.y);
-}
-
 float ScfaCausticNoise(float2 p)
 {
     float2 i = floor(p);
     float2 f = frac(p);
     f = f * f * (3.0 - 2.0 * f);
-    float a = ScfaCausticHash(i);
-    float b = ScfaCausticHash(i + float2(1.0, 0.0));
-    float c = ScfaCausticHash(i + float2(0.0, 1.0));
-    float d = ScfaCausticHash(i + float2(1.0, 1.0));
-    return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    float4 h = ExactCorners(i);
+    return lerp(lerp(h.x, h.y, f.x), lerp(h.z, h.w, f.x), f.y);
 }
 
 // Two layers of different scale and heading (1.37 times finer, turned by 37 degrees), the position warped by a slow noise: a single layer repeats
@@ -235,6 +259,94 @@ float ScfaWaterPath(float2 uv, float surfaceZ, float eyeDistance)
     return max(sceneZ - surfaceZ, 0.0) * eyeDistance / max(surfaceZ, 0.01);
 }
 
+// The height of the bed (WaterReflections.cpp): what the scene drew above it stands on it or swims.
+texture waterBed;
+sampler2D waterBedSampler = sampler_state
+{
+    Texture   = (waterBed);
+    MipFilter = NONE;
+    MinFilter = LINEAR;
+    MagFilter = LINEAR;
+    AddressU  = CLAMP;
+    AddressV  = CLAMP;
+};
+float4 waterBedParams;    // xy: texture coordinates a world unit, zw: those of the map's corner
+
+// 1 where what the scene drew at `uv` stands above the bed (a unit, a wreck, a rock or a submarine) and below the surface.
+// `ray`: the way from the eye through that pixel for a step of 1 in depth. Far terrain is drawn coarser than the bed is known.
+float ScfaOverBed(float3 eye, float3 ray, float2 uv, float surfaceY)
+{
+    float sceneZ = ScfaWaterSceneZ(uv);
+    float3 place = eye + ray * sceneZ;
+    float bed = tex2Dlod(waterBedSampler, float4(place.xz * waterBedParams.xy + waterBedParams.zw, 0.0, 0.0)).x;
+    float least = 0.5 + 0.006 * max(sceneZ - 100.0, 0.0);
+    return sceneZ > 0.0 && place.y < surfaceY ? smoothstep(least, least + 0.9, place.y - bed) : 0.0;
+}
+
+// How much of a unit shows where the scene was read at `uv` (0..1): the deeper, the softer its outline and the fainter it is.
+// `toEye` runs from the surface to the eye. Over its depth it changes by the same step from pixel to pixel all over the screen.
+float ScfaStandsOnBed(float3 surface, float3 toEye, float surfaceZ, float deep, float2 uv, float2 screenPos)
+{
+    float3 ray = -toEye / max(surfaceZ, 0.01);
+    float3 rayX = ddx(ray);
+    float3 rayY = ddy(ray);
+    float stands = 0.0;
+    [branch] if (waterLook.w > 0.0)
+    {
+        float2 bent = (uv - screenPos) * waterSsrParams.zw;
+        stands = ScfaOverBed(surface + toEye, ray + rayX * bent.x + rayY * bent.y, uv, surface.y);
+        float spread = min(min(0.03 * deep, 0.6) / max(length(rayX) * surfaceZ, 0.0001), 48.0);    // pixels
+        [branch] if (deep > 3.0 && spread > 0.6)
+        {
+            const float2 around[4] = { float2(0.38, 0.92), float2(0.92, -0.38), float2(-0.38, -0.92), float2(-0.92, 0.38) };
+            for (int i = 0; i < 4; ++i)
+            {
+                float2 beside = bent + around[i] * spread;
+                stands += ScfaOverBed(
+                    surface + toEye, ray + rayX * beside.x + rayY * beside.y, screenPos + beside / waterSsrParams.zw, surface.y);
+            }
+            stands = saturate(stands * 0.4);    // whole from half of them on, or narrow arms and barrels would thin out
+        }
+        stands *= 0.6 + 0.4 * exp(-max(deep - 8.0, 0.0) / 12.0);
+    }
+    return stands;
+}
+
+// 1 for a sea or a lake, 0 for swamps, acid and lava: those maps let only a little of a glaring colour through, and keep their look.
+float ScfaIsSea(float3 colour)
+{
+    return saturate(4.0 * (colour.b - max(colour.r, colour.g)) / max(colour.b, 0.001));
+}
+
+// What lies under `path` of water as it shows through it (waterAbsorbParams.x from 3 on): the light on its way down and up loses first the
+// colours the water has least of, and the water's own colour takes their place, from the map's over the shallows to a darker one
+// where no bed is seen. Clear at the waterline, closed in the deep, with no step between. A unit on a bed 8 units down
+// still shows a third of its contrast.
+// Seas are navy where they are deep and turquoise over a bed, by waterAbsorbParams.x above 3 (ren_WaterDepthHue): at 3
+// the colour goes toward grey with depth instead.
+// `stands` 0..1: a unit there. Its own colours are gone in the deep, so the water over it is darker: a shape one can still see.
+float3 ScfaWaterByDepth(float3 below, float path, float vertical, float3 colour, float stands)
+{
+    float way = min(0.5 * (path + vertical), 1000.0) / waterAbsorbParams.y;
+    float3 hue = saturate(colour / max(max(colour.r, max(colour.g, colour.b)), 0.001));
+    float sea = (waterAbsorbParams.x - 3.0) * ScfaIsSea(colour);
+    hue.g = lerp(hue.g, max(hue.g, 0.8), sea);
+    float3 kept = exp(-way * (0.9 - 0.75 * hue));
+    float3 grey = dot(colour, float3(0.2126, 0.7152, 0.0722)).xxx;
+    float3 deep = lerp(lerp(grey, colour, 0.32) * 0.28, lerp(grey, colour, 0.8) * 0.16, sea);
+    float3 shallow = lerp(lerp(grey, colour, 0.65) * 0.7, colour.b * float3(0.03, 0.37, 0.36), sea);
+    float3 own = lerp(deep, shallow, exp(-0.6 * way));
+    float open = exp(-0.55 * way);
+    return lerp(own, below * kept, open) * (1.0 - waterLook.w * stands * (1.0 - open));
+}
+
+// The share of the reflection in what the water shows. Water seen from above mirrors 2 to 8 percent, which hides a ship's
+// own image: with ren_WaterMirror what stands on or beside the water (`stands` 0..1) shows from there as well.
+float ScfaMirrorShare(float share, float stands)
+{
+    return max(share, waterLook.x * saturate(stands));
+}
+
 // The march of ScfaWaterSSR below.
 float4 ScfaWaterMarch(float3 position, float3 dir, float2 pixel)
 {
@@ -308,6 +420,8 @@ float4 ScfaWaterMarch(float3 position, float3 dir, float2 pixel)
 // `view` points from the surface to the camera. Seen from above, the reflected ray goes up past nearly everything and the Fresnel term leaves 8 to 11 %
 // of what it meets, so the reflection fades in from 30 degrees over the surface down to 17 and the march (32 depth reads a pixel) runs only there.
 // Measured on the usual game camera it changed 0.03 % of the pixels and cost up to 0.8 ms (TITAN RTX, 1920x1080).
+// From above the ships on the water show by the mirrored units alone (ren_WaterMirror): a short march there looked the same
+// and cost 2.3 ms (GTX 1060, 1920x1080).
 float4 ScfaWaterSSR(float3 position, float3 view, float3 dir, float2 pixel)
 {
     float4 result = float4(0.0, 0.0, 0.0, 0.0);
@@ -390,7 +504,8 @@ float4 ScfaWaterReflection(float3 position, float3 view, float3 normal, float2 s
       tintAt,
       "float2 scfaSurfaceXZ = ViewPosition.xz - inV.mViewVec.xz;"
       "\n    float scfaFoot = length(ddx(scfaSurfaceXZ)) + length(ddy(scfaSurfaceXZ));"
-      "\n    if (waterAbsorbParams.x > 1.5) { refractedPixels.rgb *= exp(-float3(1.0, 0.4, 0.15) * scfaPath / "
+      "\n    if (waterAbsorbParams.x > 1.5 && waterAbsorbParams.x < 2.5) { refractedPixels.rgb *= exp(-float3(1.0, "
+      "0.4, 0.15) * scfaPath / "
       "(waterAbsorbParams.y * 4.0)); }"
       // Deep water, the map's baked shade and far water have no caustics to show: most of a map's water skips the web.
       "\n    float scfaVerticalDepth = scfaPath * abs(viewVector.y);"
@@ -404,6 +519,16 @@ float4 ScfaWaterReflection(float3 position, float3 view, float3 normal, float2 s
       "\n        refractedPixels.rgb *= 1.0 + scfaCausticAmount * (scfaDebugCaustic - 1.0);"
       "\n    }"
       "\n    "
+    );
+    text.replace(
+      text.find(tintLine),
+      tintLine.size(),
+      "refractedPixels.rgb = waterAbsorbParams.x > 2.5 ? lerp(lerp(refractedPixels.rgb, waterColor, factor), "
+      "ScfaWaterByDepth(refractedPixels.rgb, scfaPath, "
+      "scfaVerticalDepth, waterColor, ScfaStandsOnBed(ViewPosition - inV.mViewVec, inV.mViewVec, "
+      "scfaSurfaceZ, scfaPath * abs(viewVector.y), refractionPos, screenPos)), ScfaIsSea(waterColor)) : "
+      "lerp(refractedPixels.rgb, waterColor, "
+      "factor);"
     );
     // the sun glint is not seen where a scene hit is reflected: first the later line, so the earlier anchor stays valid
     const std::size_t sunAddAt = text.find(sunAdd);
@@ -426,7 +551,13 @@ float4 ScfaWaterReflection(float3 position, float3 view, float3 normal, float2 s
     const std::size_t unitSunAt = text.find(unitSun);
     text.insert(unitSunAt + unitSun.size(), "\n\tsunReflection *= (1.0 - ssrHit.a) * scfaShadow;");
     // the transmitted light is darker where a unit, a building or a tree shades the surface
-    text.insert(text.find(waterMix), "refractedPixels.rgb *= lerp(1.0 - waterShadowParams.x, 1.0, scfaShadow);\n    ");
+    text.insert(text.find(waterMix), "refractedPixels.rgb *= ScfaWaterShade(scfaShadow, waterDepth);\n    ");
+    text.replace(
+      text.find(waterMix),
+      waterMix.size(),
+      "float3 water = lerp(refractedPixels, reflections, ScfaMirrorShare(saturate(fresnel * skyreflectionAmount), "
+      "max(max(max(saturate(unitReflections.a), scfaShip), ssrHit.a), scfaTraced) * saturate(waterDepth * 8.0)));"
+    );
     const std::size_t mixAt = text.find(mixLine);
     text.insert(
       mixAt + mixLine.size(),
@@ -434,7 +565,8 @@ float4 ScfaWaterReflection(float3 position, float3 view, float3 normal, float2 s
       "waterColor.b)), 0.001), 0.3 * waterAbsorbParams.w);"
       "\n    float scfaShadow = ScfaWaterShadow(ViewPosition - inV.mViewVec);"
       "\n    float4 ssrHit = ScfaWaterReflection(ViewPosition - inV.mViewVec, viewVector, N, screenPos);"
-      "\n    reflections = lerp(reflections, ssrHit.rgb, ssrHit.a);"
+      "\n    float scfaShip = waterLook.x > 0.0 ? saturate(unitReflections.a * 2.0) : 0.0;"
+      "\n    reflections = lerp(lerp(reflections, ssrHit.rgb, ssrHit.a), unitReflections.rgb, scfaShip);"
     );
     // The thickness the view ray crosses replaces the baked depth: the map's waterLerp range, the refraction strength
     // and the tint keep their meaning (the depth stays 0..1). The first pass sizes the refraction offset, the second
@@ -452,7 +584,8 @@ float4 ScfaWaterReflection(float3 position, float3 view, float3 normal, float2 s
     );
     text.insert(
       offsetAt,
-      "float scfaSurfaceZ = inV.mScreenPos.w;"
+      "float scfaTraced = 0.0;"
+      "\n    float scfaSurfaceZ = inV.mScreenPos.w;"
       "\n    float scfaDebugCaustic = 1.0;"
       "\n    float scfaEye = length(inV.mViewVec);"
       "\n    float scfaPath = 0.0;"
@@ -469,6 +602,14 @@ float4 ScfaWaterReflection(float3 position, float3 view, float3 normal, float2 s
       text.find(shader),
       std::string(text.contains("float4 ScfaWaterRipple(") ? "#define SCFA_WATER_SIM 1\n" : "") + kDeclarations
     );
+    if (text.contains("ScfaLift scfaLip")) {
+      const std::string call = "ScfaWaterShadow(ViewPosition - inV.mViewVec)";
+      if (const auto p = text.find(call); p != std::string::npos) {
+        text.replace(
+          p, call.size(), "ScfaHullLight(ViewPosition - inV.mViewVec,scfaLip.nearby,scfaLip.touch,scfaLip.slope)"
+        );
+      }
+    }
     source = std::move(text);
     result.patched = true;
     return result;
@@ -505,8 +646,9 @@ float4 ScfaWaterReflection(float3 position, float3 view, float3 normal, float2 s
         std::string(kMix) +
           "\n    const float scfaShadow = ScfaWaterShadow(worldPos);"
           "\n    const float4 ssrHit = ScfaWaterReflection(worldPos, viewVector, N, screenPos);"
-          "\n    reflections = lerp(reflections, ssrHit.rgb, ssrHit.a);"
-          "\n    refractedPixels.rgb *= lerp(1.0 - waterShadowParams.x, 1.0, scfaShadow);"
+          "\n    const float scfaShip = waterLook.x > 0.0 ? saturate(unitReflections.a * 2.0) : 0.0;"
+          "\n    reflections = lerp(lerp(reflections, ssrHit.rgb, ssrHit.a), unitReflections.rgb, scfaShip);"
+          "\n    refractedPixels.rgb *= ScfaWaterShade(scfaShadow, waterDepth);"
       ) ||
       !replace(
         "const float sunVisible = waterTexture.r * (1.0 - saturate(unitReflections.a * 4.0)) * step(0.0, L.y);",
@@ -517,9 +659,50 @@ float4 ScfaWaterReflection(float3 position, float3 view, float3 normal, float2 s
         "const float strength = WaterHdCausticGain * shallow",
         "const float strength = WaterHdCausticGain * 4.0 * waterAbsorbParams.z * shallow"
       ) ||
+      // With the look by depth, from the scene behind the surface: a hull or a submarine by its own depth, not the
+      // bed's. A bent read that meets something in front of the water is taken back.
+      !replace(
+        "refractedPixels.rgb = lerp(refractedPixels.rgb, waterColor, tint);",
+        "float scfaTraced = 0.0;"
+        "\n    [branch] if (waterAbsorbParams.x > 2.5) {"
+        "\n        const float scfaSurfaceZ = 1.0 / OneOverW;"
+        "\n        float2 scfaBehind = refractionPos;"
+        "\n        if (ScfaWaterSceneZ(scfaBehind) < scfaSurfaceZ - 0.05) {"
+        "\n            scfaBehind = screenPos;"
+        "\n            refractedPixels.rgb = backGroundPixels.rgb;"
+        "\n        }"
+        "\n        const float scfaPath = ScfaWaterPath(scfaBehind, scfaSurfaceZ, viewDistance);"
+        "\n        refractedPixels.rgb = lerp(lerp(refractedPixels.rgb, waterColor, tint), "
+        "ScfaWaterByDepth(refractedPixels.rgb, scfaPath, scfaPath * abs(viewVector.y), "
+        "waterColor, ScfaStandsOnBed(worldPos, inV.mViewVec, scfaSurfaceZ, scfaPath * abs(viewVector.y), "
+        "scfaBehind, screenPos)), ScfaIsSea(waterColor));"
+        "\n    } else {"
+        "\n        refractedPixels.rgb = lerp(refractedPixels.rgb, waterColor, tint);"
+        "\n    }"
+      ) ||
+      !replace(
+        "saturate(fresnel * skyAmount) * lerp(WaterHdClearReflection, 1.0, distant) * shoreReflection);",
+        "ScfaMirrorShare(saturate(fresnel * skyAmount) * lerp(WaterHdClearReflection, 1.0, distant) * shoreReflection,"
+        "\n            max(max(max(saturate(unitReflections.a), scfaShip), ssrHit.a), scfaTraced) * "
+        "saturate(waterDepth * 8.0)));"
+      ) ||
+      // the size of the swell
+      !replace(
+        "const float4 slopes = WaterHdSwellSlopes;", "const float4 slopes = WaterHdSwellSlopes * waterLook.z;"
+      ) ||
+      !replace("perWave, 41.0,", "perWave, 41.0 * waterLook.y,") ||
+      !replace("perWave, 26.0,", "perWave, 26.0 * waterLook.y,") ||
+      !replace("perWave, 16.5,", "perWave, 16.5 * waterLook.y,") ||
+      !replace("perWave, 6.6,", "perWave, 6.6 * waterLook.y,") ||
       !replace("if (WaterHdEnabled > 0.5) {", "if (WaterHdEnabled > 0.5 && waterSsrParams2.y < 0.5) {")
     ) {
       return result;
+    }
+    if (text.contains("ScfaLift scfaLip")) {
+      const std::string call = "ScfaWaterShadow(worldPos)";
+      if (const auto p = text.find(call); p != std::string::npos) {
+        text.replace(p, call.size(), "ScfaHullLight(worldPos,scfaLip.nearby,scfaLip.touch,scfaLip.slope)");
+      }
     }
     source = std::move(text);
     result.patched = true;

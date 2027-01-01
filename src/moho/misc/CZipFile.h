@@ -177,11 +177,15 @@ namespace moho
   public:
     fa::string mPath{};
     fa::vector<SZipFileCachedEntry> mEntries{};
-    // Added in our engine implementation: the archive's size when it was opened; no entry holds more than that.
+    /**
+     * Added in our engine implementation: the archive's size when it was opened; no entry holds more than that.
+     */
     std::uint64_t mArchiveSize = 0;
-    // Changed in our engine implementation: entry indices sorted by name. The map keeps
-    // a second copy of every name and a node per entry, for lookups only this file
-    // makes.
+    /**
+     * Changed in our engine implementation: entry indices sorted by name. The map keeps
+     * a second copy of every name and a node per entry, for lookups only this file
+     * makes.
+     */
     fa::vector<std::uint32_t> mEntryByCanonicalPath{};
   };
 } // namespace moho

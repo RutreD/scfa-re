@@ -33,7 +33,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** The unit types of a group of the tree (nested groups included), with how many of each. */
+    /**
+     * The unit types of a group of the tree (nested groups included), with how many of each.
+     */
     bool CountGroup(
       const UnitGroup& group,
       const std::string& name,
@@ -65,7 +67,9 @@ namespace scfa::editor
       }
     }
 
-    /** An InputText over a std::string. */
+    /**
+     * An InputText over a std::string.
+     */
     bool TextField(
       const char* id,
       std::string& value,
@@ -85,7 +89,9 @@ namespace scfa::editor
 
     const char* const kSections[] = {"When it starts", "Then"};
 
-    /** A combo over names; true when one was picked. */
+    /**
+     * A combo over names; true when one was picked.
+     */
     bool NameCombo(
       const char* id,
       std::string& value,
@@ -105,7 +111,9 @@ namespace scfa::editor
       return picked;
     }
 
-    /** Checkboxes for a set of names (in rows of three); true when one changed. */
+    /**
+     * Checkboxes for a set of names (in rows of three); true when one changed.
+     */
     bool NameSet(
       const char* id,
       std::vector<std::string>& set,

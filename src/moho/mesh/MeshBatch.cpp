@@ -1,6 +1,9 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "MeshBatch.h"
+#include "MeshDrawLimits.h"
+
+#include <algorithm>
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
@@ -109,9 +112,11 @@ namespace moho
 
     mBoneRemapIndices.resize(static_cast<std::size_t>(mBoneCount));
 
+    const auto primitiveLimit = deviceContext->mMaxPrimitiveCount;
+    const auto budget = mVertexCount > 0 ? meshdraw::InstanceBudget(primitiveLimit, mTriangleCount) : 0;
     if (mUseBoneRemap != 0u) {
       // Remapped batches share one 80-slot skinning palette between instances,
-      // so the budget is however many whole skeletons fit in it.
+      // so the draw must fit both the skeletons and the triangles.
       //
       // A skinned mesh with no bones faults on the divide, and one with more
       // bones than the palette holds gets a budget of zero - which
@@ -123,8 +128,9 @@ namespace moho
       // from the bone palette texture, which has no such limit
       // (HardwareMeshBatch::InstanceCap).
       constexpr auto kPaletteSlots = static_cast<std::int32_t>(MeshShaderPaletteBuffer::kPaletteCapacity);
-      mMaxInstancesPerDraw = (mBoneCount > 0) ? kPaletteSlots / mBoneCount : 0;
-      if (mMaxInstancesPerDraw == 0 && !HardwareMeshBatch::UsesBoneTexture()) {
+      const auto paletteBudget = (mBoneCount > 0) ? kPaletteSlots / mBoneCount : 0;
+      mMaxInstancesPerDraw = std::min(paletteBudget, budget);
+      if (paletteBudget == 0 && !HardwareMeshBatch::UsesBoneTexture()) {
         scfa::Warnf(
           "Mesh \"%s\" has %d skinned bones but the GPU skinning palette holds %d; it will not be drawn.",
           currentResource->mName.c_str(),
@@ -160,22 +166,7 @@ namespace moho
         }
       }
     } else {
-      // Non-remapped batches are hardware-instanced: the budget is whichever of
-      // the 16-bit vertex-index ceiling and the device's primitive cap binds
-      // first.
-      //
-      // FAF divergence: both divides are guarded for the same reason as the
-      // skinned branch above - a mesh with no vertices or no whole triangle
-      // faulted here. It now gets a zero budget and draws nothing.
-      std::int32_t budget = 0;
-      if (mVertexCount > 0 && mTriangleCount > 0) {
-        budget = 0xFFFF / mVertexCount;
-        const auto primitiveBudget =
-          static_cast<std::int32_t>(deviceContext->mMaxPrimitiveCount / static_cast<std::uint32_t>(mTriangleCount));
-        if (budget >= primitiveBudget) {
-          budget = primitiveBudget;
-        }
-      }
+      // Hardware instances share one vertex stream and one index buffer.
       mMaxInstancesPerDraw = budget;
     }
 
@@ -224,8 +215,7 @@ namespace moho
       DrawBatch(packedCount);
       SCFA_PROFILE_COUNT("mesh.draws", packedCount != 0 ? 1 : 0);
       SCFA_PROFILE_COUNT("mesh.instances", packedCount);
-      const std::int32_t drawnTriangles =
-        mDrawRange.count != 0U ? static_cast<std::int32_t>(mDrawRange.count / 3U) : mTriangleCount;
+      const std::int32_t drawnTriangles = DrawnTriangles();
       SCFA_PROFILE_COUNT("mesh.triangles", static_cast<std::int64_t>(packedCount) * drawnTriangles);
       geomdebug::NoteMeshDraw(packedCount, drawnTriangles, mTriangleCount, mDrawLevel);
     }

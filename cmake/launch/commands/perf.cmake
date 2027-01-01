@@ -15,11 +15,13 @@
 #            lines name it. On macOS the calls of each thread as a tree and,
 #            under "Sort by top of stack", the functions by the time they took;
 #            on Linux only the functions, for all threads of one name together;
-#            on Windows those of the main and of the sim thread, and the frames.
+#            on Windows those of the main and of the sim thread, and the frames;
+#            beside it the calls of every thread as .folded, for a flame graph or
+#            for build/sampler-tool/scfa_sampler, which says who calls what.
 # Exit:      The game's own status, or that of the step that failed; 1 when the
 #            game ended well and there is no report.
 
-set(SCFA_NEEDS ${SCFA_PROFILER_NEEDS})
+include("${SCFA_ROOT}/cmake/ScfaSmallTool.cmake")
 
 function(scfa_perf)
   scfa_read_words(it perf ${ARGV})
@@ -27,6 +29,14 @@ function(scfa_perf)
   string(TIMESTAMP start "%Y-%m-%d_%H-%M-%S")
   string(RANDOM LENGTH 4 letters) # for two that start in the same second
   scfa_own_folder(tmp/perf)
+  if(SCFA_PROFILER_SOURCE AND SCFA_DRY_RUN)
+    scfa_print("> cmake -P ${SCFA_PROFILER_SOURCE}/Build.cmake")
+  elseif(SCFA_PROFILER_SOURCE)
+    list(GET SCFA_PROFILER 0 program)
+    get_filename_component(target "${program}" NAME)
+    get_filename_component(folder "${program}" DIRECTORY)
+    scfa_small_tool(_ "${target}" "${SCFA_PROFILER_SOURCE}" "${SCFA_ROOT}/${folder}")
+  endif()
   string(JOIN " " profiler ${SCFA_PROFILER} "tmp/perf/${start}-${letters}.txt")
   scfa_start_game("${profile}" "${SCFA_LAUNCHER}" "${profiler}" ${it_OPTIONS})
 endfunction()

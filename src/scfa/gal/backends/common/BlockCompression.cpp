@@ -79,7 +79,9 @@ namespace scfa::gal::imaging
       }
     }
 
-    /** BC3's alpha block into the alpha bytes of 16 R8G8B8A8 texels. */
+    /**
+     * BC3's alpha block into the alpha bytes of 16 R8G8B8A8 texels.
+     */
     void DecodeAlphaBlock(
       const std::uint8_t* const block,
       std::uint8_t* const rgba

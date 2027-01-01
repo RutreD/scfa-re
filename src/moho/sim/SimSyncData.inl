@@ -82,15 +82,19 @@ CSimConVarInstanceBase* Sim::GetSimVar(
 namespace moho
 {
   CSyncObserver* sSyncObserver = nullptr;
-  // Held by `Sync` from its walk to `OnSyncWalkDone`, so a caller that removes the observer
-  // knows no call into it is still running on the sim's thread.
+  /**
+   * Held by `Sync` from its walk to `OnSyncWalkDone`, so a caller that removes the observer
+   * knows no call into it is still running on the sim's thread.
+   */
   std::mutex sSyncObserverLock;
   ISyncRouting* sSyncRouting = nullptr;
 } // namespace moho
 
 namespace
 {
-  /** A command source's Lua runs under its army's focus while the routing is on (plan WP6.2). */
+  /**
+   * A command source's Lua runs under its army's focus while the routing is on (plan WP6.2).
+   */
   struct SSyncRoutingCommand
   {
     Sim& sim;
@@ -135,6 +139,26 @@ CSyncObserver* Sim::SyncObserver() noexcept
   return sSyncObserver;
 }
 #endif
+
+/**
+ * Added in our engine implementation (sim_SkipUnreadSync). On x86 the memory that the records and their poses take is
+ * part of the simulation, so they are always written there.
+ */
+bool moho::SYNC_WritesRecords()
+{
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+  if (!sim_SkipUnreadSync || SYNC_RecordsRead() || sim_SyncWalkCheck || sim_SyncUnitDeltaCheck) {
+    return true;
+  }
+#if SCFA_SERVER_MODE
+  return Sim::SyncObserver() != nullptr;
+#else
+  return false;
+#endif
+#else
+  return true;
+#endif
+}
 
 /**
  * Builds one checksum-log file path as `<prefix>beat%05d.log`.
@@ -189,18 +213,24 @@ void Sim::FlushLog()
 }
 namespace
 {
-  // EntId family nibble 3 is the recon-blip family (EntityDb.cpp's
-  // kAllUnitsMidFamilyBoundaryKey / kAllUnitsShieldFamilyBoundaryKey pair).
+  /**
+   * EntId family nibble 3 is the recon-blip family (EntityDb.cpp's
+   * kAllUnitsMidFamilyBoundaryKey / kAllUnitsShieldFamilyBoundaryKey pair).
+   */
   constexpr std::uint32_t kReconBlipFamilyBeginId = 0x30000000u;
   constexpr std::uint32_t kReconBlipFamilyEndId = 0x40000000u;
 } // namespace
 
 namespace moho
 {
-  /// Added in our engine implementation: switch for MD5UpdateBatch (batched checksum updates).
-  /// Live; same digests.
+  /**
+   * Added in our engine implementation: switch for MD5UpdateBatch (batched checksum updates).
+   * Live; same digests.
+   */
   bool sim_ParallelCoords = true;
-  // The trace is text only: the checksum is the same with it or without it.
+  /**
+   * The trace is text only: the checksum is the same with it or without it.
+   */
   bool dbg_RulesTraceAlways = false;
 
   bool sim_ReconOverlap = true;
@@ -276,8 +306,10 @@ namespace moho
 
 namespace
 {
-  // sim_BlipRefreshPrefetch: how many blips ahead the walk asks for a blip's own lines, and for its unit's (which
-  // needs the blip's source link in cache already).
+  /**
+   * sim_BlipRefreshPrefetch: how many blips ahead the walk asks for a blip's own lines, and for its unit's (which
+   * needs the blip's source link in cache already).
+   */
   constexpr std::size_t kBlipRefreshFar = 8u;
   constexpr std::size_t kBlipRefreshNear = 4u;
 
@@ -636,6 +668,7 @@ namespace
     RRuleGameRules* const rules
   )
   {
+    const scfa::RefusalEndsGame refusals; // as on the sim's own thread
     auto* const state = new LuaPlus::LuaState(LuaPlus::LuaState::LIB_BASE);
     lua::NameLuaVm(state->m_state, "Sim"); // diagnostics label only
 
@@ -652,8 +685,10 @@ namespace
     return state;
   }
 
-  /// Added in our engine implementation: the state SIM_PrepareLuaState is building, and
-  /// the rules it is for.
+  /**
+   * Added in our engine implementation: the state SIM_PrepareLuaState is building, and
+   * the rules it is for.
+   */
   struct PreparedSimLuaState
   {
     std::mutex lock;
@@ -662,14 +697,18 @@ namespace
     LuaPlus::LuaState* state = nullptr; // written by `builder`, read after joining it
   };
 
-  // Never destroyed: a thread still joinable at exit would terminate the process.
+  /**
+   * Never destroyed: a thread still joinable at exit would terminate the process.
+   */
   PreparedSimLuaState& Prepared()
   {
     static auto* const prepared = new PreparedSimLuaState();
     return *prepared;
   }
 
-  // With `prepared.lock` held: waits for the builder and hands over what it built, or null.
+  /**
+   * With `prepared.lock` held: waits for the builder and hands over what it built, or null.
+   */
   LuaPlus::LuaState* TakePreparedLocked(
     PreparedSimLuaState& prepared
   )
@@ -681,7 +720,9 @@ namespace
     return std::exchange(prepared.state, nullptr);
   }
 
-  // With `prepared.lock` held: drops what the builder made, export binding first.
+  /**
+   * With `prepared.lock` held: drops what the builder made, export binding first.
+   */
   void DiscardPreparedLocked(
     PreparedSimLuaState& prepared
   )
@@ -693,7 +734,9 @@ namespace
     }
   }
 
-  // The state prepared for `rules`, once its builder is done, or null.
+  /**
+   * The state prepared for `rules`, once its builder is done, or null.
+   */
   LuaPlus::LuaState* TakePreparedLuaState(
     const RRuleGameRules* const rules
   )
@@ -708,31 +751,28 @@ void moho::SIM_PrepareLuaState(
   RRuleGameRules* const rules
 )
 {
-  if (rules == nullptr || !sim_PrepareLuaStateEarly) {
+  // Issue #720: the one slot isn't shared between the embedded player's load and the window's; its sim builds its own.
+  if (rules == nullptr || !sim_PrepareLuaStateEarly || SIM_EmbeddedRuns()) {
     return;
   }
-#if SCFA_ARCH_64BIT
-  // The list is empty until a sim frees a formation or projectile; one a previous game in this
-  // process left has the state built on the sim thread, as before.
-  if (!SimBlockLane::FreeBlocks().empty()) {
-    return;
-  }
-#endif
-
   PreparedSimLuaState& prepared = Prepared();
   const std::lock_guard<std::mutex> guard(prepared.lock);
   DiscardPreparedLocked(prepared);
   prepared.rules = rules;
-  prepared.builder = std::thread([rules, &prepared] {
-    // The precision the sim thread builds it under.
-    platform::SetX87PrecisionControl(_PC_24);
-    scfa::SetThreadName(0xFFFFFFFFu, "Sim Lua prep");
-    try {
-      prepared.state = BuildSimLuaState(rules);
-    } catch (const std::exception& error) {
-      scfa::Warnf("Preparing the sim's Lua state failed, the sim builds its own: %s", error.what());
-    }
-  });
+  try {
+    prepared.builder = std::thread([rules, &prepared] {
+      platform::SetUpSimulationThread(); // as the sim's own thread, which builds it otherwise
+      scfa::SetThreadName(0xFFFFFFFFu, "Sim Lua prep");
+      try {
+        prepared.state = BuildSimLuaState(rules);
+      } catch (const std::exception& error) {
+        scfa::Warnf("Preparing the sim's Lua state failed, the sim builds its own: %s", error.what());
+      }
+    });
+  } catch (const std::system_error& error) {
+    prepared.rules = nullptr;
+    scfa::Warnf("No thread to prepare the sim's Lua state, the sim builds its own: %s", error.what());
+  }
 }
 
 void moho::SIM_FinishPreparingLuaState()
@@ -755,7 +795,9 @@ void moho::SIM_DiscardPreparedLuaState(
   }
 }
 
-// Global "current sim" singleton and reflection type descriptor.
+/**
+ * Global "current sim" singleton and reflection type descriptor.
+ */
 Sim* Sim::sInstance = nullptr;
 
 /**
@@ -796,6 +838,12 @@ Sim::Sim(
   , mSyncArmy(-1)
   , mDidSync(false)
 {
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+  // Every game starts with an empty list, whatever this process played before. A keyframe being loaded has set it.
+  if (!gSimKeyframeRestoring.load()) {
+    SimBlockLane::SetFreeNumbers({});
+  }
+#endif
   mSyncReserveUnused = 0;
   mSyncSizes = SSyncSizes{};
   mContext.Reset();

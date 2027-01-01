@@ -16,22 +16,32 @@ namespace platform::touch
   class Opened
   {
   public:
-    /// More of FAF's controls open at once than a player opens, and their numbers.
+    /**
+     * More of FAF's controls open at once than a player opens, and their numbers.
+     */
     static constexpr int kMost = 16;
     static constexpr int kValues = 4 * kMost;
 
-    /// How a piece shows (Visibility).
+    /**
+     * How a piece shows (Visibility).
+     */
     enum class Shows
     {
-      /// Not at all.
+      /**
+       * Not at all.
+       */
       kNot,
-      /// Kept in its place unseen, which takes no finger and covers nothing.
+      /**
+       * Kept in its place unseen, which takes no finger and covers nothing.
+       */
       kAside,
       kSeen,
     };
 
-    /// What the game gives now: `count` numbers of `values`, four a box, as many whole boxes as there are. Whether
-    /// it changed.
+    /**
+     * What the game gives now: `count` numbers of `values`, four a box, as many whole boxes as there are. Whether
+     * it changed.
+     */
     bool Update(
       const float* const values,
       const int count
@@ -47,8 +57,10 @@ namespace platform::touch
       return true;
     }
 
-    /// Whether something the player opened lies under a piece with this box, in the picture's pixels: they share more
-    /// than an edge, as a piece just beside it covers nothing of it, and one without a size covers nothing at all.
+    /**
+     * Whether something the player opened lies under a piece with this box, in the picture's pixels: they share more
+     * than an edge, as a piece just beside it covers nothing of it, and one without a size covers nothing at all.
+     */
     [[nodiscard]] bool Under(
       const float left,
       const float top,
@@ -67,8 +79,10 @@ namespace platform::touch
       return false;
     }
 
-    /// How a piece shows: not at all where it is not wanted; where something the player opened lies under it, kept in
-    /// its place unseen, which takes no finger and covers nothing while the pieces beside it stay where they are.
+    /**
+     * How a piece shows: not at all where it is not wanted; where something the player opened lies under it, kept in
+     * its place unseen, which takes no finger and covers nothing while the pieces beside it stay where they are.
+     */
     [[nodiscard]] static Shows Visibility(
       const bool wanted,
       const bool aside

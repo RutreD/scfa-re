@@ -8,7 +8,9 @@
 
 namespace scfa::editor
 {
-  /** What a piece of Lua text is, for colouring it (the Script Editor). */
+  /**
+   * What a piece of Lua text is, for colouring it (the Script Editor).
+   */
   enum class LuaSpanKind
   {
     Plain,
@@ -29,7 +31,8 @@ namespace scfa::editor
     LuaSpanKind kind = LuaSpanKind::Plain;
   };
 
-  /** The text cut into coloured spans, in order and covering it (a span may run over lines: long comments and strings).
+  /**
+   * The text cut into coloured spans, in order and covering it (a span may run over lines: long comments and strings).
    */
   std::vector<LuaSpan> LuaSpans(const std::string& text);
 } // namespace scfa::editor

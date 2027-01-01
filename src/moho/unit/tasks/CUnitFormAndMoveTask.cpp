@@ -45,21 +45,18 @@ namespace moho
    * Allocates one form-move task when formation and dispatch navigator lanes
    * are valid, then forwards into constructor logic.
    */
-  CUnitFormAndMoveTask* CUnitFormAndMoveTask::Create(
+  void CUnitFormAndMoveTask::Create(
     CAiFormationInstance* const formation,
     IAiCommandDispatchImpl* const dispatchTask
   )
   {
     if (!formation || !dispatchTask || !dispatchTask->mUnit || !dispatchTask->mUnit->AiNavigator) {
-      return nullptr;
+      return;
     }
 
-    void* const storage = ::operator new(sizeof(CUnitFormAndMoveTask), std::nothrow);
-    if (storage == nullptr) {
-      return nullptr;
-    }
+    void* const storage = ::operator new(sizeof(CUnitFormAndMoveTask));
 
-    return new (storage) CUnitFormAndMoveTask(static_cast<CCommandTask*>(dispatchTask), formation);
+    (void)new (storage) CUnitFormAndMoveTask(static_cast<CCommandTask*>(dispatchTask), formation);
   }
 
   /**
@@ -104,7 +101,13 @@ namespace moho
         CAiTarget stopTarget{};
         stopTarget.targetPoint = -1;
         stopTarget.targetIsMobile = false;
+        // Added in our engine implementation: a script of the weapons can end the order, which deletes this task while
+        // it is made.
+        const CTaskDestroyWatch watch(*this);
         mUnit->AiAttacker->SetDesiredTarget(&stopTarget);
+        if (IsTaskDestroyed(watch.Flag())) {
+          return;
+        }
       }
     }
 
@@ -325,7 +328,9 @@ namespace moho
 
 namespace
 {
-  // singleton.
+  /**
+   * singleton.
+   */
   moho::CUnitFormAndMoveTaskSerializer gCUnitFormAndMoveTaskSerializer;
 } // namespace
 

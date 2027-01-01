@@ -22,7 +22,7 @@ number CMauiText:GetTextScale()
 CMauiText:SetEllipsis( boolean on )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/CMauiText.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/CMauiText.cpp)*
 
 With SetClipToWidth, a text wider than the control ends in '...' at the last whole character that fits, instead of being cut through a letter
 

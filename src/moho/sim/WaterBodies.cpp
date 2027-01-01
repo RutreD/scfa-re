@@ -25,7 +25,9 @@ namespace moho
       }
     }
 
-    /// `value` truncated toward the cell below it and clamped to `[0, count - 1]`; NaN gives 0.
+    /**
+     * `value` truncated toward the cell below it and clamped to `[0, count - 1]`; NaN gives 0.
+     */
     [[nodiscard]] std::int32_t ClampedCell(
       const float value,
       const std::int32_t count

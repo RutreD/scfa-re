@@ -1,6 +1,5 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-#include <stdexcept>
 #include "BitArray2D.h"
 
 #include <cstddef>
@@ -66,14 +65,6 @@ namespace scfa
     const unsigned int newHeight
   )
   {
-    if (newWidth == 1024u) {
-      static int sCount = 0;
-      if (sCount++ < 12) {
-        try {
-          throw std::runtime_error("BitArray2D::Reset probe");
-        } catch (const std::runtime_error&) {}
-      }
-    }
     const unsigned int wordCount = newWidth * ((newHeight + 31u) >> 5);
     auto* const newWords = static_cast<int32_t*>(operator new(sizeof(int32_t) * wordCount));
 
@@ -105,14 +96,6 @@ namespace scfa
     const bool fill
   )
   {
-    if (fill && width == 1024) {
-      static int sCount = 0;
-      if (sCount++ < 4) {
-        try {
-          throw std::runtime_error("BitArray2D::FillRect probe");
-        } catch (const std::runtime_error&) {}
-      }
-    }
     int x1 = x0 + rectWidth;
     int z1 = z0 + rectHeight;
 

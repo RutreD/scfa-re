@@ -1,48 +1,39 @@
 # Focus gate
 
-A game server runs one sim and builds a view for every player from it, so the sim must not depend on which army a client watches. A lockstep client's sim builds its packets for its own army (the "focus army"), and the server's sim has to give the same game whatever focus it runs with. The focus gate checks that on replays. Run it with every change to sim code and at every server milestone.
-
-It needs `headless_x64.exe` or `headless.exe`, which every build produces (see [Switches](../reference/SWITCHES.md#headless)), and Python 3.
-
-## What it does
-
-For each replay, `scripts/server/focus_gate.py` plays it with headless at focus -1 (an observer) and then at the chosen armies, every run with `--checksum-period 1`, so the sim's checksum is taken on every beat. Each focus run's per-beat checksums are compared with the -1 run's.
-
-- **identical**: every beat's checksum matches.
-- **tail-only**: every beat both runs played matches, but one played more trailing beats. After the end of a replay's recorded commands the number of extra beats depends on thread timing, so this counts as a match.
-- **differ**: the first beat whose checksums differ is reported. The sim depends on the focus army there; that is a bug to fix before merging.
-
-Only the sim checksum is compared. headless's `--state-digests` (what the sim published to its client) is filtered by the focus army on purpose, so it differs between foci by design.
+A game server runs one simulation and builds a view for every player from it, so the simulation must not depend on which army is watched. A player's own game builds its packets for its own army (the "focus army"), and the server has to compute the same game whatever focus it runs with. The focus gate checks that on recorded games. Run it with every change to the code of the simulation, and at every step of the server.
 
 ## Running it
 
 ```
-python scripts/server/focus_gate.py --exe C:\ProgramData\FAForever\bin_x64_headless\headless_x64.exe ^
-  --init C:\ProgramData\FAForever\bin_x64\init.lua --replay-dir C:\replays --out C:\tmp\focus_gate
+scfa test release replays --views checksum
+scfa test release replays 26902315 --views packets
 ```
 
-Without replay ids it plays the core set of the [PR replay check](../development/PR_REPLAY_CHECK.md); pass ids, or `--ids-file <file>` with one id per line. The replay folder holds `<id>.scfareplay` (or `vault_<id>.scfareplay`). Put headless in a folder of its own next to the game's `bin` folder, as [Switches](../reference/SWITCHES.md#headless) describes.
+It builds `headless`, the game without a window, gets the games and the files of their version, and plays each game several times: for nobody, as a server does, and once for each army. Without a number it plays the core set of the [PR replay check](../development/PR_REPLAY_CHECK.md). M28AI in the version of the recording comes by itself. Each game has two threads that help the simulation, as a server's has.
 
-| Option | Default | What it does |
+| `--views` | Compares on each beat | Games for each replay |
 |---|---|---|
-| `--armies all\|ends\|N,M` | all | Which armies to play besides -1: every army, the first and the last, or a list |
-| `--jobs N` | 2 | headless processes at a time |
-| `--jobs-file F` | none | Read again at every scheduling step; a number in it replaces `--jobs`, so another task can borrow a slot without restarting the gate |
-| `--out DIR` | `focus_gate_out` | Checksums, logs and headless output of every run |
-| `--before-start CMD` | none | A shell command run before each headless start; it may block, for example to keep under a machine-wide limit of game instances |
-| `--simworkers N` | 8 | Passed to headless |
-| `--timeout MIN` | 180 | Per run |
-| `--label TAG` | fg | Prefix of every run's label and file names |
-| `--m28-versions F` | none | Lines `<id> <version>`: the M28AI version each replay was recorded with (0: none). With `--vault DIR` (the vault the init file mounts) and `--modcache DIR` (holding `m28ai.vNNNN/M28AI`), the vault's `mods/M28AI` is swapped before each M28AI replay, and runs of different versions never overlap |
-| `--markers DIR` | none | A folder of "version in use" files shared with other replay runners on the machine (repeatable); the gate waits while another runner uses a different M28AI version, and writes its own files to the first folder |
+| `checksum` | the checksum of the simulation | one, and one for each army |
+| `oracle` | that, and what a server would let each army see: every entity, whether it is sent and how it is shown | the same |
+| `packets` | that, and what a server would send each army against what the army's own game builds: created units, updates, deletes | two for each army |
+
+What headless publishes to its client (`--state-digests`) is not compared: that is filtered by the focus army on purpose.
 
 ## Reading the result
 
-One line per replay, then a summary:
+A line for each replay, then a sum:
 
 ```
-FOCUSGATE 26930624 armies=2 beats=8191 foci=0,1 identical=2 tail-only=0 differ=0 | base VERDICT ...
-FOCUSGATE SUMMARY ... replays=1 focus-runs=2 identical=2 tail-only=0 differ=0 failed=0
+26902315: the same for each of 2 armies, on 8191 beats
+26930624: DIFFERS or was not compared; what its games wrote is in tmp/replays/release/views/26930624
+  army 1: other packets on 31 beats from 500 on (deletes on 31)
+1 of 2 replays are the same whoever watches, 8 games in 6:12
 ```
 
-The exit code is 0 when no run differs and every run reported. `failed` counts runs that did not load or wrote no checksums; look at the run's `.out` and `.log` in `--out`. The base run's verdict says "recorded-checksum check skipped": the players' clients recorded checksums every 50 beats, which a run at period 1 cannot compare (the period changes only the checksum, not the sim).
+- **"The same"** means every beat that both games have. After the end of a recording the number of extra beats depends on how long the threads take, so beats that only one game has behind the last one of the other don't count. One that is missing before that counts as a difference.
+- **"Differs"** names the first beat. The simulation, or what a server sends, depends on the army there; that is a fault to repair before merging.
+- **"Not compared"** has the reason: a game that crashed or stopped before the end of its recording proves nothing, so the run fails for it too. With `oracle` so does a game in which `headless` itself found that a server would show an army something else than the simulation says, as two games that are wrong alike would agree.
+
+The command ends with 0 only when every replay was compared and none differs. The files of a replay that differs stay: `headless.out` and `engine.log` of each game, and what was compared.
+
+To see which records of a packet differ, start [the program](../../tools/replays/README.md) by hand with `views --compare packets --records 1`: it names them for each beat that the number divides. The files then take about 130 MB for each game of 14 minutes, so take a larger number for a long game.

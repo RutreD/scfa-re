@@ -47,7 +47,9 @@ namespace scfa::remote::client
    */
   [[nodiscard]] bool HasEffectBlueprint(moho::RRuleGameRules& rules, moho::EEffectOp op, const std::string& name);
 
-  /** Why an op wasn't applied. */
+  /**
+   * Why an op wasn't applied.
+   */
   enum class EEffectSkip : std::uint8_t
   {
     EntityNotHeld,    // a create or an attach naming an entity the client doesn't hold
@@ -61,7 +63,9 @@ namespace scfa::remote::client
 
   inline constexpr std::size_t kEffectSkipCount = static_cast<std::size_t>(EEffectSkip::Count);
 
-  /** What the applier did with some lanes (one beat's, or every lane so far). */
+  /**
+   * What the applier did with some lanes (one beat's, or every lane so far).
+   */
   struct SEffectApplyCounts
   {
     std::uint64_t lanes = 0;    // lanes with ops
@@ -108,14 +112,22 @@ namespace scfa::remote::client
       const std::string* blueprint,
       const std::string* texture
     ) = 0;
-    /** A setter on effect `id`, which the target made (`SetFloat`, `SetVector`, `SetN`, `SetCurve`, `SetEntity`,
-     * `SetBone`). */
+    /**
+     * A setter on effect `id`, which the target made (`SetFloat`, `SetVector`, `SetN`, `SetCurve`, `SetEntity`,
+     * `SetBone`).
+     */
     virtual void Change(std::uint32_t id, const wire::SEffectLaneOp& op) = 0;
-    /** Effect `id` goes: the script destroyed it, it was replaced, or its entity went. */
+    /**
+     * Effect `id` goes: the script destroyed it, it was replaced, or its entity went.
+     */
     virtual void Destroy(std::uint32_t id) = 0;
-    /** A one-shot light. */
+    /**
+     * A one-shot light.
+     */
     virtual void Light(const wire::SEffectLaneOp& op, const std::string* texture, const std::string* ramp) = 0;
-    /** Plan WP9.5: the sim didn't tick its effects this beat (`wire::IsUntickedEffectLane`): nor should the target. */
+    /**
+     * Plan WP9.5: the sim didn't tick its effects this beat (`wire::IsUntickedEffectLane`): nor should the target.
+     */
     virtual void Unticked() {}
   };
 
@@ -132,9 +144,11 @@ namespace scfa::remote::client
      * One view's effects lane, after its frames are applied. `whole`: the view came whole (its frame against nothing),
      * so the server takes this client to hold no effect: every one is dropped first.
      */
-    bool Apply(std::span<const std::uint8_t> lane, bool whole);
+    bool Apply(std::span<const std::uint8_t> lane, bool whole, std::span<const std::uint8_t> movement = {});
 
-    /** The client derived the end of effect `id` (its lifetime, its entity's death): forgotten, nothing destroyed. */
+    /**
+     * The client derived the end of effect `id` (its lifetime, its entity's death): forgotten, nothing destroyed.
+     */
     void Ended(std::uint32_t id);
 
     /**
@@ -148,7 +162,9 @@ namespace scfa::remote::client
       mHorizon = beats;
     }
 
-    /** Effects held now. */
+    /**
+     * Effects held now.
+     */
     [[nodiscard]] std::size_t Live() const noexcept
     {
       return mLive.size();
@@ -159,7 +175,9 @@ namespace scfa::remote::client
     {
       return mLive.contains(id);
     }
-    /** The entity a held effect follows (its first, for a beam between two), -1 for none or an effect not held. */
+    /**
+     * The entity a held effect follows (its first, for a beam between two), -1 for none or an effect not held.
+     */
     [[nodiscard]] std::int32_t Following(
       const std::uint32_t id
     ) const noexcept
@@ -167,7 +185,9 @@ namespace scfa::remote::client
       const auto found = mLive.find(id);
       return found != mLive.end() ? found->second.entity : -1;
     }
-    /** `visit(id)` for each effect held. */
+    /**
+     * `visit(id)` for each effect held.
+     */
     template <class Visit>
     void ForEachHeld(
       Visit&& visit
@@ -177,7 +197,9 @@ namespace scfa::remote::client
         visit(id);
       }
     }
-    /** The last lane's counts, and every lane's. */
+    /**
+     * The last lane's counts, and every lane's.
+     */
     [[nodiscard]] const SEffectApplyCounts& LastLane() const noexcept
     {
       return mLast;
@@ -186,7 +208,9 @@ namespace scfa::remote::client
     {
       return mTotal;
     }
-    /** The most ops one lane carried. */
+    /**
+     * The most ops one lane carried.
+     */
     [[nodiscard]] std::uint64_t MostOps() const noexcept
     {
       return mMostOps;

@@ -57,6 +57,6 @@ expect:
     - { uids: [1], pattern: '(Error running|Failure while running|Failed to run) .*/lua/ui/uimain|Evaluating LazyVar failed|Could not evaluate LazyVar' }
     - { uids: [2], suffix: '-rejoin', pattern: '(Error running|Failure while running|Failed to run) .*/lua/ui/uimain|Evaluating LazyVar failed|Could not evaluate LazyVar' }
     - { uids: [1], pattern: 'has been abandoned by all players' }
-    - { uids: [1], pattern: 'checksum does not match|mismatched' }
-    - { uids: [2], suffix: '-rejoin', pattern: 'checksum does not match|mismatched' }
+    - { uids: [1], pattern: 'checksum does not match|[1-9][0-9]* mismatched' }
+    - { uids: [2], suffix: '-rejoin', pattern: 'checksum does not match|[1-9][0-9]* mismatched' }
     - { uids: [2], suffix: '-rejoin', pattern: 'REJOIN: refused' }

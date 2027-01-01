@@ -19,8 +19,10 @@
 
 namespace moho
 {
-  // Caller selects technique and binds atlas; caller ensures count is multiple of four and cap is the existing sheet's
-  // real quad capacity (250 or 2500). Must remain on the same render thread as the original DrawTriangleList.
+  /**
+   * Caller selects technique and binds atlas; caller ensures count is multiple of four and cap is the existing sheet's
+   * real quad capacity (250 or 2500). Must remain on the same render thread as the original DrawTriangleList.
+   */
   inline void DrawSplatChunksPassMajor(
     CD3DDevice* device,
     CD3DVertexSheet* sheet,

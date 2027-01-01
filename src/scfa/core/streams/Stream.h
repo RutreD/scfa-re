@@ -258,7 +258,9 @@ namespace scfa
      */
     int CheckByte();
 
-    /** NOTE: Inlined (e.g.) */
+    /**
+     * NOTE: Inlined (e.g.)
+     */
     size_t ReadNonBlocking(char* buf, size_t size);
 
     /**

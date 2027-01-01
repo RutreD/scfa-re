@@ -74,10 +74,12 @@ namespace moho
     fa::vector<ClutterSurfaceElement> mSeeds;
   };
 
-  // The three clutter lists are all MSVC8 `list` heads with `{next, prev, value}`
-  // nodes. `mList1` holds the
-  // 128-region pool blocks, `mList2` the recycle list, and each region's
-  // `mMap` the payloads that region owns.
+  /**
+   * The three clutter lists are all MSVC8 `list` heads with `{next, prev, value}`
+   * nodes. `mList1` holds the
+   * 128-region pool blocks, `mList2` the recycle list, and each region's
+   * `mMap` the payloads that region owns.
+   */
   using ClutterRegionList = fa::list<ClutterRegion*>;
   using ClutterPayloadList = fa::list<MeshInstance*>;
 
@@ -161,8 +163,10 @@ namespace moho
 
   class Clutter
   {
-    // `WRenViewport::Render` drives the per-frame clutter refresh by calling
-    // `UpdateCurrent` then `GenerateNew` directly.
+    /**
+     * `WRenViewport::Render` drives the per-frame clutter refresh by calling
+     * `UpdateCurrent` then `GenerateNew` directly.
+     */
     friend class WRenViewport;
 
   public:

@@ -45,28 +45,26 @@ cache-mode: read
 jobs:
   corpus:
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       buckets: ${{ steps.buckets.outputs.buckets }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: tools/parity-data
+      # Built once for the run: the other jobs take it from here.
+      - uses: $/.github/actions/replays
+        with:
+          build: "true"
       - id: buckets
-        run: |
-          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
-          import gzip, json, os
-          path = "tools/parity-data/corpus/%s.tsv.gz" % os.environ["GAME_VERSION"]
-          ids = [int(l.split("\t")[0]) for l in gzip.open(path, "rt") if not l.startswith("#")]
-          print("buckets=" + json.dumps(sorted({i // 10000 for i in ids})))
-          EOF
+        run: build/replays-tool/scfa_replays prewarm buckets --corpus "tools/parity-data/corpus/$GAME_VERSION.tsv.gz"
 
   # FAF's packages and init file for the version, stripped. Built once per version.
   game:
     cache-mode: write
+    needs: corpus
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     steps:
       - id: have
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -79,21 +77,21 @@ jobs:
         with:
           persist-credentials: false
       - if: steps.have.outputs.cache-hit != 'true'
-        uses: $/.github/actions/python
+        uses: $/.github/actions/replays
       - if: steps.have.outputs.cache-hit != 'true'
-        run: python tools/parity-data/prewarm.py game --game-version "$GAME_VERSION" --out game
+        run: build/replays-tool/scfa_replays prewarm game --game-version "$GAME_VERSION" --out game
       - if: steps.have.outputs.cache-hit != 'true'
         uses: $/.github/actions/save-cache
         with:
           path: game
           key: game-${{ env.GAME_VERSION }}
 
-  # The retail archives (make_pack.py retail, encrypted), kept in the cache as downloaded: a
+  # The retail archives (`scfa_replays pack retail`, encrypted), kept in the cache as downloaded: a
   # fork's workflow can read master's caches, and gets nothing it can open.
   retail:
     cache-mode: write
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # PARITY_RETAIL_URL and PARITY_RETAIL_KEY are this environment's secrets, given to master only.
     # No deployment: the secrets come without one, and nothing is deployed.
     environment:
@@ -116,7 +114,7 @@ jobs:
           if [[ "$URL" =~ drive\.google\.com/file/d/([^/?]+) ]]; then
             URL="https://drive.usercontent.google.com/download?id=${BASH_REMATCH[1]}&export=download&confirm=t"
           fi
-          curl --retry 5 --retry-all-errors -fsSL "$URL" -o retail.enc
+          curl --retry 5 --retry-all-errors --speed-limit 1 --speed-time 300 -fsSL "$URL" -o retail.enc
           if [ "$(head -c 8 retail.enc)" != "Salted__" ]; then
             echo "::error::PARITY_RETAIL_URL did not return the encrypted pack (is the link shared?)"; exit 1
           fi
@@ -143,7 +141,7 @@ jobs:
     cache-mode: write
     if: github.repository == 'Draiget/scfa-re'
     needs: corpus
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       max-parallel: ${{ fromJSON(inputs.parallel || '4') }}
       fail-fast: false
@@ -153,7 +151,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
+      - uses: $/.github/actions/replays
       - id: restore
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -162,7 +160,7 @@ jobs:
           restore-keys: replays-${{ env.GAME_VERSION }}-b${{ matrix.bucket }}-
       - id: fetch
         run: >
-          python tools/parity-data/prewarm.py replays --corpus tools/parity-data/corpus/$GAME_VERSION.tsv.gz
+          build/replays-tool/scfa_replays prewarm replays --corpus tools/parity-data/corpus/$GAME_VERSION.tsv.gz
           --bucket ${{ matrix.bucket }} --cache cache/replays --game-version "$GAME_VERSION"
           --minutes ${{ inputs.replay_minutes || '20' }}
       # Counted from the index on disk, and saved even when the fetch was cancelled or failed:
@@ -182,20 +180,39 @@ jobs:
         with:
           name: index-b${{ matrix.bucket }}
           path: cache/replays/index.jsonl
-          retention-days: 3
+          retention-days: 1 # a hand-over: the job `assets` joins them
 
-  # The top and retail maps (stripped), the M28AI versions the ready replays need, and every
-  # bucket's index in one file for plan.py.
-  assets:
-    cache-mode: write
+  # The new replays and the new maps beside all the old ones are more than GitHub keeps.
+  replaced:
     needs: replays
-    if: github.repository == 'Draiget/scfa-re' && (always() && needs.replays.result != 'cancelled')
-    runs-on: ubuntu-24.04
+    if: >-
+      always() && needs.replays.result != 'cancelled' &&
+      github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # the checkout
+      actions: write # deletes entries
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
+      - uses: $/.github/actions/replaced-entries
+        with:
+          token: ${{ github.token }}
+
+  # The top and retail maps (stripped), the M28AI versions the ready replays need, and every
+  # bucket's index in one file for `scfa_replays plan`.
+  assets:
+    cache-mode: write
+    needs: [replays, replaced]
+    if: github.repository == 'Draiget/scfa-re' && (always() && needs.replays.result != 'cancelled')
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/replays
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: index-*
@@ -222,7 +239,7 @@ jobs:
       - id: fetch
         run: >
           mkdir -p index &&
-          python tools/parity-data/prewarm.py assets --corpus tools/parity-data/corpus/$GAME_VERSION.tsv.gz
+          build/replays-tool/scfa_replays prewarm assets --corpus tools/parity-data/corpus/$GAME_VERSION.tsv.gz
           --index index --maps cache/maps --m28 cache/m28 --index-out cache/index/index.jsonl
           --minutes ${{ inputs.asset_minutes || '60' }}
       # Counted on disk (complete folders only; a map folder must hold its scenario file), and

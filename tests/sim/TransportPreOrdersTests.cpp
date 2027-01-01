@@ -17,9 +17,11 @@ namespace
 {
   using namespace moho;
 
-  // `UserUnit` can't be built without a live session. The pre-order registry reads only the unit's
-  // entity id (and its army and session, which stay zero here, so a dispatch finds no session), so the
-  // tests use zeroed storage of the right size and alignment with only `mParams.mEntityId` set.
+  /**
+   * `UserUnit` can't be built without a live session. The pre-order registry reads only the unit's
+   * entity id (and its army and session, which stay zero here, so a dispatch finds no session), so the
+   * tests use zeroed storage of the right size and alignment with only `mParams.mEntityId` set.
+   */
   struct FakeUserUnitScope
   {
     alignas(UserUnit) std::byte mStorage[sizeof(UserUnit)]{};

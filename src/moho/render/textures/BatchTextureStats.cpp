@@ -79,7 +79,9 @@ namespace moho::batch_texture_stats
       return true;
     }
 
-    // FNV-1a over the size and the DXT5 blocks: equal for byte-identical images.
+    /**
+     * FNV-1a over the size and the DXT5 blocks: equal for byte-identical images.
+     */
     [[nodiscard]] std::uint64_t HashImage(
       const SBatchTextureData& data
     ) noexcept
@@ -180,8 +182,10 @@ namespace moho::batch_texture_stats
       state.uiSinceLast = {};
     }
 
-    // The profiler's report hooks are added and run on the main thread, where the image atlases are made; loads may
-    // come from the loader thread and only add to the totals.
+    /**
+     * The profiler's report hooks are added and run on the main thread, where the image atlases are made; loads may
+     * come from the loader thread and only add to the totals.
+     */
     void HookReport(
       State& state
     )

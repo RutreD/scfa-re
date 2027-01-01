@@ -38,7 +38,9 @@ namespace scfa::editor
    */
   void ApplyAtlasStyle(const std::string& style, AtlasSettings& settings, float& splatSoft, float& splatContrast);
 
-  /** A tile's data: kAtlasTile x kAtlasTile values, rows along z. */
+  /**
+   * A tile's data: kAtlasTile x kAtlasTile values, rows along z.
+   */
   inline constexpr int kAtlasTile = 256;
   struct AtlasTile
   {
@@ -46,7 +48,9 @@ namespace scfa::editor
     std::vector<float> rough;
   };
 
-  /** A kind of ground's roughness and height step (Studio's ROLE_ROUGH, ROLE_HEIGHT); Unknown: 0.65 and 0. */
+  /**
+   * A kind of ground's roughness and height step (Studio's ROLE_ROUGH, ROLE_HEIGHT); Unknown: 0.65 and 0.
+   */
   [[nodiscard]] float KindRoughness(GroundKind kind);
   [[nodiscard]] float KindHeightStep(GroundKind kind);
 
@@ -93,7 +97,9 @@ namespace scfa::editor
   };
   [[nodiscard]] ShaderAlphaUse ShaderAlphaOf(std::string_view shader);
 
-  /** A kind of ground's specularity (Studio's ROLE_SPEC: wet 0.85, snow 0.7 .. dirt 0.15); Unknown 0.3. */
+  /**
+   * A kind of ground's specularity (Studio's ROLE_SPEC: wet 0.85, snow 0.7 .. dirt 0.15); Unknown 0.3.
+   */
   [[nodiscard]] float KindSpecularity(GroundKind kind);
 
   enum class TextureAlphaMode : std::uint8_t
@@ -115,6 +121,8 @@ namespace scfa::editor
     float detail,
     float amount
   );
-  /** Every pixel's alpha to `value` (0..1), the colours as they are. */
+  /**
+   * Every pixel's alpha to `value` (0..1), the colours as they are.
+   */
   void SetConstantAlpha(std::vector<std::uint8_t>& bgra, float value);
 } // namespace scfa::editor

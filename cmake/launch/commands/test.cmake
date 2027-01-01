@@ -7,13 +7,15 @@
 #            as many at a time as this computer has threads and memory for; the
 #            scripts and the recorded games follow, each also after one that
 #            failed. When something does not build, the build goes on with
-#            the rest, and the tests that need it count as failed.
+#            the rest, and the tests that need it count as failed. Before a build
+#            `cmake --preset` configures its folder; only `dev` and `debug` leave
+#            it out when nothing that it reads has changed.
 # Arguments: dev      optimized, in the build folder of the game that `play dev`
 #                     starts: while you work
 #            release  optimized: what a change has to pass
 #            debug    not optimized, so slow: to look for a fault, or for one
 #                     that only one of the two builds has
-#            memory, races and coverage have a help of their own:
+#            memory, races, coverage and shipped have a help of their own:
 #                     scfa help test memory
 #            Behind it the parts, or `changed` alone: the C++ tests, of the rest
 #            what the change against upstream's master reaches, and after a
@@ -156,7 +158,7 @@ function(scfa_test)
     endforeach()
   endif()
 
-  if(NOT it_HOW MATCHES "^(dev|release|debug)$") # memory, races, coverage: builds of their own of the C++ tests
+  if(NOT it_HOW MATCHES "^(dev|release|debug)$") # memory, races, coverage, shipped: builds of their own of the C++ tests
     list(REMOVE_ITEM others ${SCFA_CPP_PARTS}) # of `tools` its C++ tests, not those in other languages
     if(options)
       set(others "") # ctest's options choose from the C++ tests
@@ -175,6 +177,7 @@ function(scfa_test)
     endforeach()
     if(cpp)
       set(SCFA_CPP_PARTS_ASKED ${cpp}) # by name, for WSL, which has other parts
+      scfa_make_for("${it_TARGET}")
       scfa_choose_cpp(${chosen})
       cmake_language(CALL "scfa_test_${it_HOW}" ${options})
     endif()

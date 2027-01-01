@@ -36,6 +36,7 @@
 #include "moho/ui/GriffCameraClear.h"
 #include "moho/task/CTaskEvent.h"
 #include "moho/math/MathReflection.h"
+#include "moho/render/camera/SpringDamper.h"
 #include "moho/math/Vector3f.h"
 #include "scfa/core/time/Timer.h"
 #include "moho/math/QuaternionMath.h"
@@ -122,6 +123,9 @@ namespace
   constexpr const char* kCameraImplRevertRotationHelpText = "Camera:RevertRotation()";
   constexpr const char* kCameraImplMoveToName = "MoveTo";
   constexpr const char* kCameraImplMoveToHelpText = "Camera:MoveTo(position, orientationHPR, zoom, seconds)";
+  constexpr const char* kCameraImplMoveToPositionHelpText =
+    "Camera:MoveToPosition(position, [seconds], [zoom], [heading], [pitch]) - moves there and keeps the zoom, heading "
+    "and pitch that aren't given. Engine addition.";
   constexpr const char* kCameraImplMoveToRegionName = "MoveToRegion";
   constexpr const char* kCameraImplMoveToRegionHelpText = "Camera:MoveTo(region[,seconds])";
   constexpr const char* kCameraImplGetZoomName = "GetZoom";
@@ -157,7 +161,6 @@ namespace
   constexpr const char* kCameraImplSpinName = "Spin";
   constexpr const char* kCameraImplSpinHelpText = "Camera:Spin(headingRate[,zoomRate])";
   constexpr float kDegreesToRadians = 0.017453292f;
-  constexpr float kPi = 3.1415927f;
   [[maybe_unused]] constexpr float kHalfPi = 1.5707964f;
   constexpr float kTwoPi = 6.2831855f;
   constexpr float kCameraSpinPitchUpperBound = 1.5607964f;
@@ -395,10 +398,8 @@ namespace moho
  */
 moho::RCamCamera::~RCamCamera()
 {
-  auto* const camera = static_cast<moho::CameraImpl*>(this);
-
   if (RCamManager* const manager = CAM_GetManager(); manager != nullptr) {
-    manager->ForgetCamera(camera);
+    manager->ForgetCamera(this);
   }
 }
 
@@ -458,6 +459,8 @@ moho::CameraImpl::CameraImpl(
   mIsOrtho = 0u;
   mIsRotated = 0u;
   mRevertRotation = 0u;
+  mRevertHeadingVelocity = 0.0f;
+  mRevertPitchVelocity = 0.0f;
   mTargetZoom = 0.0f;
   mZoom = 0.0f;
   mPivot.x = 0.0f;
@@ -600,6 +603,8 @@ void moho::CameraImpl::CameraSpin(
 
   mIsRotated = 1u;
   mRevertRotation = 0u;
+  mRevertHeadingVelocity = 0.0f;
+  mRevertPitchVelocity = 0.0f;
 
   CameraSetHeading(moho::NormalizeAngleSignedRadians(mHeading - headingDelta));
 
@@ -645,6 +650,8 @@ void moho::CameraImpl::CameraSetPitch(
 {
   mIsRotated = 1u;
   mRevertRotation = 0u;
+  mRevertHeadingVelocity = 0.0f;
+  mRevertPitchVelocity = 0.0f;
   mFarPitch = pitchRadians;
 }
 
@@ -657,6 +664,8 @@ void moho::CameraImpl::CameraSetHeading(
 {
   mIsRotated = 1u;
   mRevertRotation = 0u;
+  mRevertHeadingVelocity = 0.0f;
+  mRevertPitchVelocity = 0.0f;
   mHeading = headingRadians;
 }
 
@@ -667,6 +676,8 @@ void moho::CameraImpl::CameraHoldRotation()
 {
   mIsRotated = 1u;
   mRevertRotation = 0u;
+  mRevertHeadingVelocity = 0.0f;
+  mRevertPitchVelocity = 0.0f;
 }
 
 /**
@@ -678,6 +689,10 @@ void moho::CameraImpl::CameraRevertRotation()
     return;
   }
 
+  if (mRevertRotation == 0u) {
+    mRevertHeadingVelocity = 0.0f;
+    mRevertPitchVelocity = 0.0f;
+  }
   mRevertRotation = 1u;
   if (mTargetType != kCameraTargetTypeEntity) {
     mTargetType = kCameraTargetTypeLocation;
@@ -705,6 +720,9 @@ void moho::CameraImpl::CameraReset()
   mFarFov = cam_FarFOV * kDegreesToRadians;
   mHeading = kPi;
   mIsRotated = 0u;
+  mRevertRotation = 0u;
+  mRevertHeadingVelocity = 0.0f;
+  mRevertPitchVelocity = 0.0f;
   // The far pitch is stored into both the far-pitch and current-pitch
   // lanes, the nose-cam adjust is zeroed, and the
   // heading-zoom lane gets the same pi constant as the heading, so a Hermite
@@ -1149,31 +1167,15 @@ void moho::CameraImpl::TimedMoveInit(
 }
 
 /**
- * Normalizes one angle to [-pi, pi] and unwraps by +/-2pi so it remains
- * closest to a reference heading lane.
+ * The angle, moved by whole turns to within half a turn of the reference heading, however many turns that heading has
+ * made.
  */
 [[nodiscard]] static float NormalizeQuadrantRelative(
   const float angleRadians,
   const float referenceRadians
 ) noexcept
 {
-  float normalized = static_cast<float>(fa::fmod(static_cast<double>(angleRadians), static_cast<double>(kTwoPi)));
-
-  if (normalized < -kPi) {
-    normalized += kTwoPi;
-  } else if (normalized > kPi) {
-    normalized -= kTwoPi;
-  }
-
-  if (std::fabs(normalized - referenceRadians) > kPi) {
-    if (normalized < referenceRadians) {
-      normalized += kTwoPi;
-    } else {
-      normalized -= kTwoPi;
-    }
-  }
-
-  return normalized;
+  return referenceRadians + moho::NormalizeAngleSignedRadians(angleRadians - referenceRadians);
 }
 
 /**
@@ -1324,7 +1326,9 @@ void moho::CameraImpl::ClampTargetPos()
 
 namespace moho
 {
-  /// FAF FA-Binary-Patches #170 switch: 1 brings back the terrain snap of the free camera's focus.
+  /**
+   * FAF FA-Binary-Patches #170 switch: 1 brings back the terrain snap of the free camera's focus.
+   */
   bool cam_FreeClampFocus = false;
   TConVar<bool> gTConVar_cam_FreeClampFocus(
     "cam_FreeClampFocus",
@@ -1523,7 +1527,8 @@ void moho::CameraImpl::UpdateBasis(
     return;
   }
 
-  constexpr float kRotatedTolerance = 0.1f;
+  constexpr float kRevertRotationHalflife = 0.08f;
+  constexpr float kRevertSnapAngle = 0.005f;
 
   if (mIsRotated != 0u) {
     if (mRevertRotation == 0u) {
@@ -1531,42 +1536,32 @@ void moho::CameraImpl::UpdateBasis(
       return;
     }
 
-    // Pitch slews toward the log-zoom-interpolated pitch within tolerance.
+    // Smoothly return pitch and heading toward their defaults independent of frame rate.
     const float interpolatedPitch = LogZoomInterpolatedPitchRadians(*this, GetMaxZoom());
-    float pitchStep = interpolatedPitch;
-    if (mFarPitch + kRotatedTolerance <= pitchStep) {
-      pitchStep = mFarPitch + kRotatedTolerance;
-    }
-    if (mFarPitch - kRotatedTolerance > pitchStep) {
-      pitchStep = mFarPitch - kRotatedTolerance;
-    }
-    mFarPitch = pitchStep;
-
-    // Heading slews toward +pi (or -pi for negative heading) within tolerance.
-    const float headingNow = mHeading;
-    const float headingTarget = (headingNow <= 0.0f) ? -kPi : kPi;
-    float headingStep = headingNow + kRotatedTolerance;
-    if (headingStep > headingTarget) {
-      headingStep = headingTarget;
-    }
-    if (headingNow - kRotatedTolerance > headingStep) {
-      headingStep = headingNow - kRotatedTolerance;
-    }
-    mHeading = headingStep;
+    // Added in our engine implementation: the nearest south, so the turns of Camera:Spin are not unwound.
+    const float headingTarget = NormalizeQuadrantRelative(kPi, mHeading);
+    moho::StepCriticallyDampedSpring(
+      mFarPitch, mRevertPitchVelocity, interpolatedPitch, kRevertRotationHalflife, frameSeconds
+    );
+    moho::StepCriticallyDampedSpring(
+      mHeading, mRevertHeadingVelocity, headingTarget, kRevertRotationHalflife, frameSeconds
+    );
 
     if (
-      std::fabs(headingStep - headingTarget) >= kRotatedTolerance ||
-      std::fabs(pitchStep - interpolatedPitch) >= kRotatedTolerance
+      std::fabs(mHeading - headingTarget) >= kRevertSnapAngle ||
+      std::fabs(mFarPitch - interpolatedPitch) >= kRevertSnapAngle
     ) {
       ClampFocusPos();
       return;
     }
 
     // Both lanes settled — snap heading to +pi, pitch to the interpolated
-    // value, and clear the rotation flags.
+    // value, and clear the rotation flags and velocities.
     mHeading = kPi;
     mFarPitch = interpolatedPitch;
     mRevertRotation = 0u;
+    mRevertHeadingVelocity = 0.0f;
+    mRevertPitchVelocity = 0.0f;
     mIsRotated = 0u;
     ClampFocusPos();
     return;
@@ -1619,6 +1614,10 @@ void moho::CameraImpl::UpdateTargets(
       const bool wasRotated = (mIsRotated != 0u);
       mTargetType = kCameraTargetTypeLocation;
       if (wasRotated) {
+        if (mRevertRotation == 0u) {
+          mRevertHeadingVelocity = 0.0f;
+          mRevertPitchVelocity = 0.0f;
+        }
         mRevertRotation = 1u;
       }
       return;
@@ -1632,9 +1631,7 @@ void moho::CameraImpl::UpdateTargets(
     if (mTargetType == kCameraTargetTypeNoseCam) {
       // NoseCam: derive pitch from the entity orientation plus the saved
       // pitch adjust into `mCurrentPitch`, and derive heading by extracting
-      // the standard quaternion yaw and wrapping it relative to
-      // `mTimedMoveHeading` so the camera does not flip orientation across
-      // the +/-pi boundary.
+      // the standard quaternion yaw.
       const moho::math::Quaternionf& orient = interpolated.orient_;
       mCurrentPitch = moho::COORDS_Pitch(orient) + mNoseCamPitchAdjust;
 
@@ -1645,7 +1642,9 @@ void moho::CameraImpl::UpdateTargets(
       const float headingFromQuat = std::atan2(
         ((orientW * orientY) + (orientX * orientZ)) * 2.0f, 1.0f - (((orientX * orientX) + (orientY * orientY)) * 2.0f)
       );
-      mHeadingZoom = NormalizeQuadrantRelative(headingFromQuat, mTimedMoveHeading);
+      // Added in our engine implementation: wrapped against last frame's target, not the start of the timed move, so a
+      // unit that turns through the opposite of that start does not jump a full turn.
+      mHeadingZoom = NormalizeQuadrantRelative(headingFromQuat, mHeadingZoom);
     }
     return;
   }
@@ -1702,9 +1701,11 @@ void moho::CameraImpl::Frame(
 
 namespace
 {
-  // Hermite basis polynomials evaluated at parameter `t` in [0,1] - 3t^2 + 1
-  // (start value) h10 =      t^3 - 2t^2 + t (start tangent) h01 =      t^3 -
-  // t^2     (end tangent) h11 = -2t^3 + 3t^2       (end value)
+  /**
+   * Hermite basis polynomials evaluated at parameter `t` in [0,1] - 3t^2 + 1
+   * (start value) h10 =      t^3 - 2t^2 + t (start tangent) h01 =      t^3 -
+   * t^2     (end tangent) h11 = -2t^3 + 3t^2       (end value)
+   */
   struct CameraHermiteWeights
   {
     float startValue;
@@ -1727,8 +1728,10 @@ namespace
     return weights;
   }
 
-  // Signals the camera's embedded `CScriptEvent` (a `CTaskEvent`) sub-object at
-  // That a timed transition has completed.
+  /**
+   * Signals the camera's embedded `CScriptEvent` (a `CTaskEvent`) sub-object at
+   * That a timed transition has completed.
+   */
   void EventSetSignaledCameraTransition(
     moho::CameraImpl& camera,
     const bool signaled
@@ -1979,8 +1982,10 @@ namespace
 
 namespace
 {
-  // Added in our engine implementation (`ui_IconRecords`): see
-  // CAM_FrustumUnitsRebuildCount. Main thread only.
+  /**
+   * Added in our engine implementation (`ui_IconRecords`): see
+   * CAM_FrustumUnitsRebuildCount. Main thread only.
+   */
   std::uint64_t gFrustumUnitsRebuilds = 0u;
 } // namespace
 
@@ -2436,7 +2441,7 @@ void moho::CameraImpl::TargetManual(
   TimedMoveInit(seconds, 0.0f);
 
   mCurrentPitch = pitch;
-  mHeadingZoom = NormalizeQuadrantRelative(heading, mHeading);
+  mHeadingZoom = NormalizeQuadrantRelative(heading, mTimedMoveHeading);
   mNearZoom = zoom;
   mTargetLocation = position;
 
@@ -2640,10 +2645,10 @@ int moho::cfunc_CameraImplMoveToRegionL(
     transitionSeconds = static_cast<float>(lua_tonumber(rawState, 3));
   }
 
-  const std::int16_t startXCell = static_cast<std::int16_t>(static_cast<int>(regionRect.x0 - 0.5f));
-  const std::int16_t startZCell = static_cast<std::int16_t>(static_cast<int>(regionRect.z0 - 0.5f));
-  const std::int16_t endXCell = static_cast<std::int16_t>(static_cast<int>(regionRect.x1 - 0.5f));
-  const std::int16_t endZCell = static_cast<std::int16_t>(static_cast<int>(regionRect.z1 - 0.5f));
+  const std::int16_t startXCell = static_cast<std::int16_t>(std::lrintf(regionRect.x0 - 0.5f));
+  const std::int16_t startZCell = static_cast<std::int16_t>(std::lrintf(regionRect.z0 - 0.5f));
+  const std::int16_t endXCell = static_cast<std::int16_t>(std::lrintf(regionRect.x1 - 0.5f));
+  const std::int16_t endZCell = static_cast<std::int16_t>(std::lrintf(regionRect.z1 - 0.5f));
 
   const float startX = static_cast<float>(startXCell) + 0.5f;
   const float startZ = static_cast<float>(startZCell) + 0.5f;
@@ -2804,6 +2809,67 @@ int moho::cfunc_CameraImplSetTargetZoomL(
 
   camera->mNearZoom = static_cast<float>(lua_tonumber(rawState, 2));
   return 0;
+}
+
+namespace
+{
+  /**
+   * Added in our engine implementation: moves the camera to a position and keeps the zoom, heading and pitch that the
+   * script leaves out or gives as nil.
+   */
+  int cfunc_CameraImplMoveToPosition(
+    lua_State* const luaContext
+  )
+  {
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(luaContext);
+    lua_State* const rawState = state->m_state;
+    const int argumentCount = lua_gettop(rawState);
+    if (argumentCount < 2 || argumentCount > 6) {
+      LuaPlus::LuaState::Error(
+        state,
+        "%s\n  accepts %d to %d arguments, but received %d",
+        kCameraImplMoveToPositionHelpText,
+        2,
+        6,
+        argumentCount
+      );
+    }
+    const LuaPlus::LuaObject cameraObject(LuaPlus::LuaStackObject(state, 1));
+    moho::CameraImpl* const camera = moho::SCR_FromLua_CameraImpl(cameraObject, state);
+    const LuaPlus::LuaObject positionObject(LuaPlus::LuaStackObject(state, 2));
+    const auto position = moho::SCR_FromLuaCopy<moho::math::Vector3f>(positionObject);
+
+    const auto numberOr = [&](const int argument, const float kept) {
+      if (argument > argumentCount || lua_type(rawState, argument) == LUA_TNIL) {
+        return kept;
+      }
+      return static_cast<float>(LuaPlus::LuaStackObject(state, argument).GetNumber());
+    };
+    const float seconds = numberOr(3, 0.0f);
+    const float zoom = numberOr(4, camera->CameraGetTargetZoom());
+    const float heading = numberOr(5, camera->mHeading);
+    const float pitch = numberOr(6, camera->mFarPitch);
+    if (
+      std::isfinite(position.x) && std::isfinite(position.y) && std::isfinite(position.z) && std::isfinite(seconds) &&
+      std::isfinite(zoom) && std::isfinite(heading) && std::isfinite(pitch)
+    ) {
+      camera->TargetManual(position, heading, pitch, zoom, seconds);
+    }
+    return 0;
+  }
+} // namespace
+
+moho::CScrLuaInitForm* moho::func_CameraImplMoveToPosition_LuaFuncDef()
+{
+  static CScrLuaBinder binder(
+    moho::SCR_UserLuaInitSet(),
+    "MoveToPosition",
+    &cfunc_CameraImplMoveToPosition,
+    &CScrLuaMetatableFactory<CameraImpl>::Instance(),
+    kCameraImplLuaClassName,
+    kCameraImplMoveToPositionHelpText
+  );
+  return &binder;
 }
 
 /**
@@ -3863,6 +3929,7 @@ namespace
       (void)::moho::func_CameraImplSetZoom_LuaFuncDef();
       (void)::moho::func_CameraImplSetTargetZoom_LuaFuncDef();
       (void)::moho::func_CameraImplMoveTo_LuaFuncDef();
+      (void)::moho::func_CameraImplMoveToPosition_LuaFuncDef(); // Added in our engine implementation
       (void)::moho::func_CameraImplGetMinZoom_LuaFuncDef();
       (void)::moho::func_CameraImplSetMaxZoomMult_LuaFuncDef();
       (void)::moho::func_CameraImplSetAccMode_LuaFuncDef();

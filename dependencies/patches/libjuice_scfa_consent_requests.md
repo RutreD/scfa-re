@@ -1,6 +1,6 @@
 # libjuice patch: consent from the peer's checks
 
-Baseline: the release archive of libjuice with `libjuice_scfa_turn_release.patch` applied. `cmake/ScfaDependencies.cmake` applies both at configure time, in that order. Written against 1.7.4 and carried to 1.7.6 unchanged (1.7.6 changed no consent code).
+Baseline: the release archive of libjuice with `libjuice_scfa_turn_release.patch` applied. `cmake/ScfaDependencies.cmake` applies both at configure time, in that order. Written against 1.7.4 and carried to 1.7.7 unchanged (neither 1.7.6 nor 1.7.7 changed consent code).
 
 ## Patch scope
 

@@ -53,6 +53,7 @@ provision:
       location: hel1
       server_type: cx32
       image: "123456789"                   # a snapshot with server-host, the server and the game data
+      game_version: 3841                   # FAF's version of the image's game data: rooms of this version wait for it
       max_hosts: 4                         # the most machines it ever keeps here: the cost cap
       warm_spare: 1                        # idle hosts kept ready, so a room never waits for a boot
       games_per_host: 2                    # the pool's max_games on a new host
@@ -62,6 +63,8 @@ provision:
 ```
 
 `user_data_file` is the machine's first-boot script, a Go template of `.Name`, `.Region`, `.Token`, `.Control` and `.Games` (the region's `games_per_host`, which the script must give the host's pool as `max_games`: the plane counts on it). [tools/provision/cloud-init.sh.tmpl](../../tools/provision/cloud-init.sh.tmpl) is a starting point. It writes the token, starts server-host with `--control` and the token as its key file, and turns player hosting on.
+
+`game_version` tells the master which rooms a machine of this region can take. Change it together with `image` when a new snapshot has newer game data. Machines with another version then no longer count as free capacity or as warm spares. The plane makes new ones, and removes the old ones when they are idle and no room of their version is reserved on them. When `max_hosts` leaves no place for a new machine that a room or the warm spare needs, an idle old one goes without waiting `idle_minutes`. Without `game_version` every host counts, and the master sends the plane rooms only for the versions its running hosts report, or for any version while it has no host.
 
 ## How a region is kept
 

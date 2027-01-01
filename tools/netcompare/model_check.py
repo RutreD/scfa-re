@@ -2,10 +2,10 @@
 """The model (tools/netmodel) against the lab's games (docs/measurements/NETWORK_COMPARISON.md): each run's network as the model's
 link, its prediction next to what the game measured.
 
-    model_check.py <runs folder> --netmodel <netmodel binary> [--shell "<command reading a script on stdin>"]
+    model_check.py <runs folder> --netmodel <scfa_netmodel binary> [--shell "<command reading a script on stdin>"]
         [--out <file.json>] [--server-tick ms]
 
-e.g. --shell "ssh host bash -s" --netmodel /path/on/host/netmodel when netmodel is built on another machine.
+e.g. --shell "ssh host bash -s" --netmodel /path/on/host/scfa_netmodel when scfa_netmodel is built on another machine.
 
 A run's network is its layout and condition (profiles.py). A lockstep link between two players crosses both their home
 connections: one way it takes the sum of their delays, the jitter of both (netem's paretonormal table, the model's Link.table), and
@@ -159,22 +159,38 @@ def main():
     ap.add_argument('runs')
     ap.add_argument('--netmodel', required=True)
     ap.add_argument('--shell', default='bash -s')
-    ap.add_argument('--netem-table', default='/usr/lib/x86_64-linux-gnu/tc/paretonormal.dist',
-                    help="netem's paretonormal table where netmodel runs (iproute2's tc/paretonormal.dist)")
+    ap.add_argument(
+        '--netem-table',
+        default='/usr/lib/x86_64-linux-gnu/tc/paretonormal.dist',
+        help="netem's paretonormal table where scfa_netmodel runs (iproute2's tc/paretonormal.dist)",
+    )
     ap.add_argument('--out')
-    ap.add_argument('--server-gc', action='store_true',
-                    help='replay the collections of each client-server game (servergclist, from its beat logs). Off by '
-                         'default: it explains the 150 ms game without loss, whose every freeze falls on one, but '
-                         'raises the lossy games 1.3-1.6 times, where the freezes of the lab fall on collections no more '
-                         'often than by chance')
-    ap.add_argument('--mean-view', action='store_true',
-                    help='give the model one mean view size for the whole game. By default it gets the game view size '
-                         'minute by minute (viewlist, from the probe logs): views grow from about 5 to 57 KB/s a player over 10 minutes, '
-                         'and with that 25 of 31 client-server games came within 2 times against 22 of 30')
-    ap.add_argument('--display', help='scfa_netbench where netmodel runs: client-server freezes from the client display code '
-                    'over the views the model draws beat by beat')
-    ap.add_argument('--server-tick', type=float, default=None,
-                    help='the server tick time T_s (ms); by default measured on the clean run A-r0-sv')
+    ap.add_argument(
+        '--server-gc',
+        action='store_true',
+        help='replay the collections of each client-server game (servergclist, from its beat logs). Off by '
+        'default: it explains the 150 ms game without loss, whose every freeze falls on one, but '
+        'raises the lossy games 1.3-1.6 times, where the freezes of the lab fall on collections no more '
+        'often than by chance',
+    )
+    ap.add_argument(
+        '--mean-view',
+        action='store_true',
+        help='give the model one mean view size for the whole game. By default it gets the game view size '
+        'minute by minute (viewlist, from the probe logs): views grow from about 5 to 57 KB/s a player '
+        'over 10 minutes, and with that 25 of 31 client-server games came within 2 times against 22 of 30',
+    )
+    ap.add_argument(
+        '--display',
+        help='scfa_netbench where scfa_netmodel runs: client-server freezes from the client display code '
+        'over the views the model draws beat by beat',
+    )
+    ap.add_argument(
+        '--server-tick',
+        type=float,
+        default=None,
+        help='the server tick time T_s (ms); by default measured on the clean run A-r0-sv',
+    )
     a = ap.parse_args()
     cases = []
     for tag in sorted(os.listdir(a.runs)):
@@ -250,7 +266,7 @@ def main():
     out = run_script(shell, lines)
     preds = [json.loads(l) for l in out.stdout.splitlines() if l.startswith('{')]
     if len(preds) != len(cases):
-        sys.exit('netmodel gave %d predictions for %d cases: %s' % (len(preds), len(cases), out.stderr[-500:]))
+        sys.exit('scfa_netmodel gave %d predictions for %d cases: %s' % (len(preds), len(cases), out.stderr[-500:]))
     tick = a.server_tick
     if tick is None:
         for (tag, setup, args, s), p in zip(cases, preds):

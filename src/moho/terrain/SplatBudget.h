@@ -10,10 +10,13 @@
 
 #include "scfa/core/containers/FastVector.h"
 #include "moho/terrain/splat/CWldSplat.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
 namespace moho
 {
-  // Rendering-only preference. A collector snapshots it once per view.
+  /**
+   * Rendering-only preference. A collector snapshots it once per view.
+   */
   extern int ren_SplatBudgetTier;
 
   struct SplatOutputBudget
@@ -105,6 +108,7 @@ namespace moho
       return false;
     }
     try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::EffectBatch);
       // Use FastVectorN, not its base: it owns inline storage. Live vertices
       // are copied by the existing container; failure preserves that prefix.
       vertices.Reserve(target * 4);
@@ -117,8 +121,10 @@ namespace moho
     return true;
   }
 
-  // Added in our engine implementation (ren_SplatStack): a splat's box on the ground, the tick it starts to fade at,
-  // and whether it counts (a temporary splat that has not faded far).
+  /**
+   * Added in our engine implementation (ren_SplatStack): a splat's box on the ground, the tick it starts to fade at,
+   * and whether it counts (a temporary splat that has not faded far).
+   */
   struct SplatFootprint
   {
     float minX;

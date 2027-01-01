@@ -22,9 +22,13 @@
  */
 namespace scfa::gates::x87
 {
-  /** The includes of one file that it may not have, a line for each. */
+  /**
+   * The includes of one file that it may not have, a line for each.
+   */
   [[nodiscard]] Words Wrong(std::string_view file, std::string_view text);
 
-  /** The same of <files>, by their paths from <root>. @throws Failure when one of them cannot be read. */
+  /**
+   * The same of <files>, by their paths from <root>. @throws Failure when one of them cannot be read.
+   */
   [[nodiscard]] Words Check(System& system, const std::string& root, const Words& files);
 } // namespace scfa::gates::x87

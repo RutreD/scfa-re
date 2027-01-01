@@ -14,10 +14,13 @@
 // The backend sees passes through a PassBinder: BeginPass hands it the
 // program and the pass, and it snapshots the parameters and binds the state.
 
+#include <atomic>
 #include <condition_variable>
 #include <cstdint>
 #include <memory>
+#include <deque>
 #include <mutex>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,9 +29,11 @@
 #include "EffectParameters.h"
 #include "ModernHlsl.h"
 #include "ShaderCompiler.h"
+#include "SettledConstants.h"
 #include "ShaderJobQueue.h"
 #include <memory>
 #include "scfa/gal/Effect.hpp"
+#include "platform/LoaderLift.h"
 #include "scfa/gal/EffectContext.hpp"
 #include "scfa/gal/EffectTechnique.hpp"
 #include "scfa/gal/EffectVariable.hpp"
@@ -37,24 +42,32 @@
 
 namespace scfa::gal::effects
 {
-  /** One compiled entry point. */
+  /**
+   * One compiled entry point.
+   */
   struct CompiledEntry
   {
     bool attempted = false;
-    bool preparing = false; // a thread is reading or compiling it (EffectProgram::Prepare)
-    bool awaited = false;   // EffectProgram::PrepareSoon has asked for it
+    bool preparing = false;      // a thread is reading or compiling it (EffectProgram::Prepare)
+    platform::LoaderId preparer; // that thread
+    bool awaited = false;        // EffectProgram::PrepareSoon has asked for it
     bool succeeded = false;
     std::vector<std::uint8_t> code;
     std::vector<ShaderInput> inputs; // vertex shaders, DXIL only
-    /// Added in our engine implementation (ren_UsedTextureTable): bit t for each texture register t (0..63) the
-    /// code reads, from its reflection; all bits when that couldn't be read.
+    /**
+     * Added in our engine implementation (ren_UsedTextureTable): bit t for each texture register t (0..63) the
+     * code reads, from its reflection; all bits when that couldn't be read.
+     */
     std::uint64_t textureSlots = ~std::uint64_t{0};
-    std::uint64_t key = 0; // identifies the code (cache key)
+    std::vector<ConstantVector> constants; // pixel shaders, DXIL only: those it reads (ren_SettledShaders)
+    std::uint64_t key = 0;                 // identifies the code (cache key)
     std::string entryName; // the HLSL entry point (SPIR-V keeps it as the module's entry)
     std::string messages;
   };
 
-  /** The entry points of one pass, as indices into ModernEffect::entries (-1: none). */
+  /**
+   * The entry points of one pass, as indices into ModernEffect::entries (-1: none).
+   */
   struct PassEntries
   {
     std::int32_t vertex = -1;
@@ -63,7 +76,7 @@ namespace scfa::gal::effects
     std::int32_t domain = -1;
   };
 
-  class EffectProgram
+  class EffectProgram : public std::enable_shared_from_this<EffectProgram>
   {
   public:
     /**
@@ -110,7 +123,9 @@ namespace scfa::gal::effects
      */
     [[nodiscard]] std::string EntryCall(std::string_view name) const;
 
-    /** Added in our engine implementation (ren_PipelineList): index of the entry the effect calls so, or -1. */
+    /**
+     * Added in our engine implementation (ren_PipelineList): index of the entry the effect calls so, or -1.
+     */
     [[nodiscard]] std::int32_t FindEntry(ShaderStage stage, std::string_view call) const;
 
     /**
@@ -125,7 +140,16 @@ namespace scfa::gal::effects
      */
     [[nodiscard]] const CompiledEntry* PreparedShader(std::uint32_t entry);
 
-    /** Compiles every entry now (SCFA_SHADER_PRECOMPILE=1). */
+    /**
+     * Added in our engine implementation (ren_SettledShaders): the pixel shader `entry`, which has been compiled, with
+     * the settled ones of the parameters' values written into it. Null until such a version is compiled on a shader
+     * worker, and when the parameters have other values now.
+     */
+    [[nodiscard]] const CompiledEntry* SettledPixel(std::uint32_t entry, std::uint64_t frame);
+
+    /**
+     * Compiles every entry now (SCFA_SHADER_PRECOMPILE=1).
+     */
     void CompileAll();
 
     /**
@@ -146,16 +170,22 @@ namespace scfa::gal::effects
      */
     static void SetPrepareFaultForTests(void (*fault)(std::uint32_t entry)) noexcept;
 
-    /** Index of a parameter, or -1. */
+    /**
+     * Index of a parameter, or -1.
+     */
     [[nodiscard]] std::int32_t FindParameter(std::string_view name) const noexcept;
 
-    /** The parameter each ModernEffect::textures slot reads. */
+    /**
+     * The parameter each ModernEffect::textures slot reads.
+     */
     [[nodiscard]] const std::vector<std::int32_t>& TextureSlotParameters() const noexcept
     {
       return mTextureSlotParameters;
     }
 
-    /** Whatever the backend keeps per effect (its sampler table, cached bindings). */
+    /**
+     * Whatever the backend keeps per effect (its sampler table, cached bindings).
+     */
     [[nodiscard]] std::shared_ptr<void>& BackendState() noexcept
     {
       return mBackendState;
@@ -171,10 +201,14 @@ namespace scfa::gal::effects
 
     [[nodiscard]] std::uint64_t EntryKey(std::uint32_t entry) const;
 
-    /** The shader workers compile `entry` of `program` when it is `turn`'s, if nothing has prepared it by then. */
+    /**
+     * The shader workers compile `entry` of `program` when it is `turn`'s, if nothing has prepared it by then.
+     */
     static void CompileInBackground(const std::weak_ptr<EffectProgram>& program, std::uint32_t entry, ShaderTurn turn);
 
-    /** Marks `entry` preparing when nothing has prepared it or is preparing it yet. */
+    /**
+     * Marks `entry` preparing when nothing has prepared it or is preparing it yet.
+     */
     [[nodiscard]] bool Claim(std::uint32_t entry);
 
     /**
@@ -183,6 +217,26 @@ namespace scfa::gal::effects
      */
     bool Prepare(std::uint32_t entry, PrepareMode mode);
 
+    /**
+     * A version of a pixel shader with settled constants. A worker fills it in, then says so.
+     */
+    struct SettledEntry
+    {
+      std::atomic<bool> done{false};
+      bool counted = false; // the choice knows
+      CompiledEntry entry;
+    };
+    struct SettledPixelState
+    {
+      SettledChoice choice;
+      std::deque<std::shared_ptr<SettledEntry>> versions;
+      std::uint64_t version = 0; // of the parameters, and the frame, `latest` was found for
+      std::uint64_t frame = ~std::uint64_t{0};
+      const CompiledEntry* latest = nullptr;
+    };
+    void CompileSettled(std::uint32_t entry, std::span<const SettledScalar> settled, CompiledEntry& result) const;
+
+    std::vector<std::unique_ptr<SettledPixelState>> mSettled; // by entry, made on first use
     std::string mName;
     ShaderTarget mTarget;
     EffectDescription mDescription;
@@ -197,7 +251,9 @@ namespace scfa::gal::effects
     std::condition_variable mEntryPrepared;
   };
 
-  /** What the backend does when a technique or pass begins and ends. */
+  /**
+   * What the backend does when a technique or pass begins and ends.
+   */
   class PassBinder
   {
   public:
@@ -213,7 +269,25 @@ namespace scfa::gal::effects
    */
   extern bool gBackgroundShaders;
 
-  /** Keys the shader cache: FNV-1a, 64-bit. */
+  /**
+   * Added in our engine implementation: `ren_SettledShaders` (see SettledConstants.h).
+   */
+  extern int gSettledShaders;
+
+  /**
+   * Added in our engine implementation (ren_SettledShaders): runs `job` on a shader worker, after what is waited for.
+   */
+  void RunOnShaderWorker(ShaderJobQueue::Job job);
+
+  /**
+   * Added in our engine implementation (issue #913): ends the threads of PrepareInBackground, once the shader that each
+   * compiles is done. After it nothing is prepared ahead. The end of the program would take the compiler from them.
+   */
+  void StopShaderWorkers();
+
+  /**
+   * Keys the shader cache: FNV-1a, 64-bit.
+   */
   class Fnv1a64
   {
   public:
@@ -228,7 +302,9 @@ namespace scfa::gal::effects
     std::uint64_t mHash = 0xCBF29CE484222325ULL;
   };
 
-  /** The directory compiled shaders are kept in (SCFA_SHADER_CACHE_DIR, else under %LOCALAPPDATA%). */
+  /**
+   * The directory compiled shaders are kept in (SCFA_SHADER_CACHE_DIR, else under %LOCALAPPDATA%).
+   */
   [[nodiscard]] const std::string& ShaderCacheDirectory();
 
   /**
@@ -268,6 +344,7 @@ namespace scfa::gal
      * compiled (false for an unknown technique).
      */
     [[nodiscard]] bool TechniqueCompiles(const char* name);
+    [[nodiscard]] TechniqueState CheckTechnique(const char* name) override;
 
   private:
     EffectContext mContext;
@@ -307,12 +384,16 @@ namespace scfa::gal
   class ProgramEffectVariable final : public EffectVariable
   {
   public:
-    /** `parameter` < 0: a name the effect knows that is not a parameter (a sampler); setters do nothing. */
+    /**
+     * `parameter` < 0: a name the effect knows that is not a parameter (a sampler); setters do nothing.
+     */
     ProgramEffectVariable(std::shared_ptr<effects::EffectProgram> program, std::int32_t parameter, const char* name);
     ~ProgramEffectVariable() override;
 
     fa::string* GetName() override;
-    /** No cube targets on these backends yet, as on D3D10 and D3D11. */
+    /**
+     * No cube targets on these backends yet, as on D3D10 and D3D11.
+     */
     void SetCubeRenderTarget(std::shared_ptr<CubeRenderTarget> cubeTarget) override;
     void SetRenderTarget(std::shared_ptr<RenderTarget> renderTarget) override;
     void SetDepthStencil(std::shared_ptr<DepthStencilTarget> depthStencil) override;

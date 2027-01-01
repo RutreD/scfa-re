@@ -40,8 +40,10 @@ namespace moho
     constexpr std::uint32_t kMaxBatchEdges = 65536u;
     constexpr std::uint32_t kMaxBatchTexels = 131072u;
     constexpr std::uint32_t kMaxBatchGlyphs = 32u;
-    // Texels times edges in one frame. Windows resets a GPU after a long unbroken dispatch, and frames
-    // have to stay steady, so a batch stays far below what a weak GPU does in a frame.
+    /**
+     * Texels times edges in one frame. Windows resets a GPU after a long unbroken dispatch, and frames
+     * have to stay steady, so a batch stays far below what a weak GPU does in a frame.
+     */
     constexpr std::uint64_t kMaxBatchCost = 4000000u;
     constexpr int kWaitSeconds = 120;
 
@@ -430,7 +432,9 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
       std::atomic<bool> mHasJob{false};
       bool mCancelled = false;
 
-      // On the frame thread only.
+      /**
+       * On the frame thread only.
+       */
       const scfa::gal::Device* mDevice = nullptr;
       std::shared_ptr<scfa::gal::GpuProgram> mProgram;
       std::shared_ptr<scfa::gal::GpuBuffer> mEdges;
@@ -477,7 +481,9 @@ void CookFontCS(uint3 id : SV_DispatchThreadID)
       return cooker.mProgram && cooker.mEdges && cooker.mOutput;
     }
 
-    /** One batch: as many glyphs as stay inside the budgets, at least one. */
+    /**
+     * One batch: as many glyphs as stay inside the budgets, at least one.
+     */
     void RunBatch(
       Cooker& cooker,
       scfa::gal::Device& device,

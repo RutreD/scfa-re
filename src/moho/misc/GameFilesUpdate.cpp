@@ -4,6 +4,7 @@
 // GameFilesUpdate.h.
 
 #include "moho/misc/GameFilesUpdate.h"
+#include "platform/NumberText.h"
 
 #include <algorithm>
 #include <cctype>
@@ -24,7 +25,9 @@ namespace
 
   moho::GameFilesApply gLastApply;
 
-  /** A path as UTF-8 text, for the log; never throws for a name the code page lacks. */
+  /**
+   * A path as UTF-8 text, for the log; never throws for a name the code page lacks.
+   */
   std::string Utf8(
     const std::filesystem::path& path
   )
@@ -43,7 +46,9 @@ namespace
     return text;
   }
 
-  /** "<group>/<name>", each one plain name: nothing in the list leaves FAF's data folder. */
+  /**
+   * "<group>/<name>", each one plain name: nothing in the list leaves FAF's data folder.
+   */
   bool PlainEntry(
     const std::string& entry
   )
@@ -101,7 +106,9 @@ namespace
     return chosen.empty() ? Aside(file) : chosen;
   }
 
-  /** The featured mod an init file runs: init_faf.lua -> faf; "" for any other name. */
+  /**
+   * The featured mod an init file runs: init_faf.lua -> faf; "" for any other name.
+   */
   std::string InitMod(
     const std::filesystem::path& init
   )
@@ -111,61 +118,6 @@ namespace
       return {};
     }
     return name.substr(5, name.size() - 9);
-  }
-
-  /** fa_path.lua with GameType and GameVersion set; every other line (the install, the vault) kept. */
-  void SetFaPathVersion(
-    const std::filesystem::path& fafData,
-    const std::string& mod,
-    const int version
-  )
-  {
-    const std::filesystem::path file = fafData / "fa_path.lua";
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
-      return; // FAF's init file can't run without it anyway; setup or FAF's client writes it
-    }
-    std::string kept;
-    std::string line;
-    while (std::getline(in, line)) {
-      if (!line.empty() && line.back() == '\r') {
-        line.pop_back();
-      }
-      const std::string key = line.substr(0, line.find_first_of(" =\t"));
-      if (key != "GameType" && key != "GameVersion") {
-        kept += line + "\n";
-      }
-    }
-    in.close();
-    kept += "GameType = \"" + mod + "\"\nGameVersion = \"" + std::to_string(version) + "\"\n";
-    std::ofstream(file, std::ios::binary | std::ios::trunc) << kept;
-  }
-
-  /** fa_path.lua's GameType and GameVersion (FAF's client writes them for the game files it put there last). */
-  std::pair<std::string, int> FaPathVersion(
-    const std::filesystem::path& fafData
-  )
-  {
-    std::ifstream in(fafData / "fa_path.lua", std::ios::binary);
-    std::pair<std::string, int> found{{}, 0};
-    std::string line;
-    while (std::getline(in, line)) {
-      const std::size_t equals = line.find('=');
-      const std::size_t open = line.find('"');
-      const std::size_t close = open == std::string::npos ? open : line.find('"', open + 1);
-      if (equals == std::string::npos || close == std::string::npos) {
-        continue;
-      }
-      std::string key = line.substr(0, equals);
-      key.erase(key.find_last_not_of(" \t") + 1);
-      const std::string value = line.substr(open + 1, close - open - 1);
-      if (key == "GameType") {
-        found.first = value;
-      } else if (key == "GameVersion") {
-        found.second = std::atoi(value.c_str());
-      }
-    }
-    return found;
   }
 
   /**
@@ -186,6 +138,128 @@ namespace
       }
       std::this_thread::sleep_for(std::chrono::milliseconds(250));
     }
+  }
+
+  /**
+   * Puts the finished `part` in place of `file`, or deletes it; a virus scanner may hold a new file for a moment.
+   */
+  void PutInPlace(
+    const std::filesystem::path& part,
+    const std::filesystem::path& file,
+    std::error_code& error
+  )
+  {
+    MovePatiently(part, file, std::chrono::steady_clock::now() + std::chrono::seconds(2), error);
+    if (error) {
+      std::error_code ignored;
+      std::filesystem::remove(part, ignored);
+    }
+  }
+
+  /**
+   * Copies `from` over `to`, which stays as it was when the copy fails.
+   */
+  void CopyInPlace(
+    const std::filesystem::path& from,
+    const std::filesystem::path& to,
+    std::error_code& error
+  )
+  {
+    std::filesystem::path part = to;
+    part += ".part";
+    if (std::filesystem::copy_file(from, part, std::filesystem::copy_options::overwrite_existing, error)) {
+      PutInPlace(part, to, error);
+    } else {
+      std::error_code ignored;
+      std::filesystem::remove(part, ignored);
+    }
+  }
+
+  /**
+   * Puts `text` in place of `file` only once it is written whole; the old file stays when the disk refuses it.
+   */
+  bool ReplaceFile(
+    const std::filesystem::path& file,
+    const std::string& text
+  )
+  {
+    std::filesystem::path part = file;
+    part += ".part";
+    std::error_code error;
+    {
+      std::ofstream out(part, std::ios::binary | std::ios::trunc);
+      out << text;
+      out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
+      if (!out) {
+        std::filesystem::remove(part, error);
+        return false;
+      }
+    }
+    PutInPlace(part, file, error);
+    return !error;
+  }
+
+  /**
+   * fa_path.lua with GameType and GameVersion set; every other line (the install, the vault) kept.
+   */
+  bool SetFaPathVersion(
+    const std::filesystem::path& fafData,
+    const std::string& mod,
+    const int version
+  )
+  {
+    const std::filesystem::path file = fafData / "fa_path.lua";
+    std::ifstream in(file, std::ios::binary);
+    if (!in) {
+      std::error_code error;
+      return !std::filesystem::exists(file, error); // without one setup or FAF's client writes it
+    }
+    std::string kept;
+    std::string line;
+    while (std::getline(in, line)) {
+      if (!line.empty() && line.back() == '\r') {
+        line.pop_back();
+      }
+      const std::string key = line.substr(0, line.find_first_of(" =\t"));
+      if (key != "GameType" && key != "GameVersion") {
+        kept += line + "\n";
+      }
+    }
+    if (in.bad()) {
+      return false; // only a part of it was read
+    }
+    in.close();
+    kept += "GameType = \"" + mod + "\"\nGameVersion = \"" + std::to_string(version) + "\"\n";
+    return ReplaceFile(file, kept);
+  }
+
+  /**
+   * fa_path.lua's GameType and GameVersion (FAF's client writes them for the game files it put there last).
+   */
+  std::pair<std::string, int> FaPathVersion(
+    const std::filesystem::path& fafData
+  )
+  {
+    std::ifstream in(fafData / "fa_path.lua", std::ios::binary);
+    std::pair<std::string, int> found{{}, 0};
+    std::string line;
+    while (std::getline(in, line)) {
+      const std::size_t equals = line.find('=');
+      const std::size_t open = line.find('"');
+      const std::size_t close = open == std::string::npos ? open : line.find('"', open + 1);
+      if (equals == std::string::npos || close == std::string::npos) {
+        continue;
+      }
+      std::string key = line.substr(0, equals);
+      key.erase(key.find_last_not_of(" \t") + 1);
+      const std::string value = line.substr(open + 1, close - open - 1);
+      if (key == "GameType") {
+        found.first = value;
+      } else if (key == "GameVersion") {
+        found.second = platform::ReadInt(value.c_str());
+      }
+    }
+    return found;
   }
 
   std::string Refused(
@@ -239,19 +313,7 @@ bool moho::GAMEFILES_WriteStage(
     }
     text << "file " << entry << "\n";
   }
-  const std::filesystem::path list = GAMEFILES_StagingFolder(fafData) / kListName;
-  std::filesystem::path part = list;
-  part += ".part";
-  {
-    std::ofstream out(part, std::ios::binary | std::ios::trunc);
-    out << text.str();
-    if (!out) {
-      return false;
-    }
-  }
-  std::error_code error;
-  std::filesystem::rename(part, list, error);
-  return !error;
+  return ReplaceFile(GAMEFILES_StagingFolder(fafData) / kListName, text.str());
 }
 
 bool moho::GAMEFILES_ReadStage(
@@ -272,7 +334,7 @@ bool moho::GAMEFILES_ReadStage(
     if (line.starts_with("mod ")) {
       stage.mod = line.substr(4);
     } else if (line.starts_with("version ")) {
-      stage.version = std::atoi(line.c_str() + 8);
+      stage.version = platform::ReadInt(line.c_str() + 8);
     } else if (line.starts_with("file ") && PlainEntry(line.substr(5))) {
       stage.files.push_back(line.substr(5));
     } else if (!line.empty()) {
@@ -394,17 +456,142 @@ std::string moho::GAMEFILES_ApplyStaged(
     }
     // A start from a folder of its own (scfa-launch) runs its copies of FAF's init files: this start takes the new.
     if (move.entry.starts_with("bin/") && !std::filesystem::equivalent(startBin, move.to.parent_path(), error)) {
-      std::filesystem::copy_file(
-        move.to, startBin / move.to.filename(), std::filesystem::copy_options::overwrite_existing, error
-      );
+      CopyInPlace(move.to, startBin / move.to.filename(), error);
     }
   }
-  SetFaPathVersion(fafData, mod, stage.version);
+  const bool named = SetFaPathVersion(fafData, mod, stage.version);
   std::filesystem::remove_all(staging, error);
   gLastApply.ok = true;
   gLastApply.message = "FAF game files " + mod + " " + std::to_string(stage.version) + ": " +
-    std::to_string(moves.size()) + " file(s) moved into " + Utf8(fafData);
+    std::to_string(moves.size()) + " file(s) moved into " + Utf8(fafData) +
+    (named ? "" : "; fa_path.lua could not be written and keeps its old version");
   return gLastApply.message;
+}
+
+std::string moho::GAMEFILES_CopyBinFileToStart(
+  const std::filesystem::path& initScript,
+  const std::filesystem::path& installedBinFile
+)
+{
+  std::error_code error;
+  const std::filesystem::path startBin = std::filesystem::absolute(initScript, error).parent_path();
+  std::error_code equivError;
+  const bool sameBin = std::filesystem::equivalent(startBin, installedBinFile.parent_path(), equivError) && !equivError;
+  if (sameBin) {
+    return {};
+  }
+  std::error_code copyError;
+  std::filesystem::create_directories(startBin, copyError);
+  copyError.clear();
+  CopyInPlace(installedBinFile, startBin / installedBinFile.filename(), copyError);
+  if (copyError) {
+    return "can't copy bin/" + Utf8(installedBinFile.filename()) + " to " + Utf8(startBin) + ": " + copyError.message();
+  }
+  return {};
+}
+
+std::string moho::GAMEFILES_InstallStaged(
+  const std::filesystem::path& initScript,
+  const std::filesystem::path& staging,
+  const std::vector<std::string>& entries
+)
+{
+  std::error_code error;
+  const std::filesystem::path fafData = GAMEFILES_DataFolder(initScript);
+  std::vector<std::string> ordered;
+  ordered.reserve(entries.size());
+  for (const std::string& entry : entries) {
+    if (!PlainEntry(entry)) {
+      return "refused invalid game file entry: " + entry;
+    }
+    ordered.push_back(entry);
+  }
+  // Move bin/ entries last so init_<mod>.lua only appears once its data files are in place.
+  std::stable_partition(ordered.begin(), ordered.end(), [](const std::string& entry) {
+    return !Lower(entry).starts_with("bin/");
+  });
+
+  struct Move
+  {
+    std::string entry;
+    std::filesystem::path from;
+    std::filesystem::path to;
+    bool replaces = false;
+    std::filesystem::path aside;
+  };
+  std::vector<Move> moves;
+  moves.reserve(ordered.size());
+  for (const std::string& entry : ordered) {
+    Move move{entry, EntryPath(staging, entry), EntryPath(fafData, entry), false, {}};
+    error.clear();
+    if (!std::filesystem::exists(move.from, error) || error) {
+      return "staged file is missing: " + entry;
+    }
+    error.clear();
+    move.replaces = std::filesystem::exists(move.to, error) && !error;
+    moves.push_back(std::move(move));
+  }
+
+  std::size_t aside = 0;
+  for (; aside < moves.size(); ++aside) {
+    if (!moves[aside].replaces) {
+      continue;
+    }
+    moves[aside].aside = FreeAside(moves[aside].to);
+    error.clear();
+    std::filesystem::rename(moves[aside].to, moves[aside].aside, error);
+    if (error) {
+      const std::string why = error.message();
+      for (std::size_t i = 0; i < aside; ++i) {
+        if (moves[i].replaces) {
+          std::error_code undoError;
+          std::filesystem::rename(moves[i].aside, moves[i].to, undoError);
+        }
+      }
+      return "can't replace " + moves[aside].entry + ": " + why;
+    }
+  }
+
+  std::size_t moved = 0;
+  for (; moved < moves.size(); ++moved) {
+    error.clear();
+    std::filesystem::create_directories(moves[moved].to.parent_path(), error);
+    error.clear();
+    std::filesystem::rename(moves[moved].from, moves[moved].to, error);
+    if (error) {
+      const std::string why = error.message();
+      for (std::size_t i = 0; i < moves.size(); ++i) {
+        if (i < moved) {
+          std::error_code undoError;
+          std::filesystem::rename(moves[i].to, moves[i].from, undoError);
+        }
+        if (moves[i].replaces) {
+          std::error_code undoError;
+          std::filesystem::rename(moves[i].aside, moves[i].to, undoError);
+        }
+      }
+      return "can't install " + moves[moved].entry + ": " + why;
+    }
+  }
+
+  // fafData is now completely updated: clean up all backups and staging before syncing startBin.
+  for (const Move& move : moves) {
+    if (move.replaces) {
+      std::error_code removeError;
+      std::filesystem::remove(move.aside, removeError);
+    }
+  }
+  std::error_code cleanupError;
+  std::filesystem::remove_all(staging, cleanupError);
+
+  for (const Move& move : moves) {
+    if (Lower(move.entry).starts_with("bin/")) {
+      if (const std::string why = GAMEFILES_CopyBinFileToStart(initScript, move.to); !why.empty()) {
+        return why;
+      }
+    }
+  }
+  return {};
 }
 
 const moho::GameFilesApply& moho::GAMEFILES_LastApply()

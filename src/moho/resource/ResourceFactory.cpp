@@ -6,6 +6,7 @@
 #include "moho/resource/RScmResource.h"
 #include "moho/resource/ResourceManager.h"
 #include "moho/resource/SScmFile.h"
+#include "scfa/core/utils/Logging.h"
 
 namespace
 {
@@ -29,8 +30,8 @@ namespace moho
   }
 
   /**
-   * Reads one SCM file and wraps it in an `RScmResource`; a missing file or one shorter than the 0x30-byte header loads
-   * as nothing. The resource shares the file buffer's own owner.
+   * Reads one SCM file and wraps it in an `RScmResource`; a missing file or one shorter than its header says loads as
+   * nothing. The resource shares the file buffer's own owner.
    */
   std::shared_ptr<RScmResource> CScmResourceFactory::LoadImpl(
     const scfa::StrArg path
@@ -41,8 +42,8 @@ namespace moho
       return {};
     }
 
-    const std::size_t byteCount = fileBytes.Size();
-    if (byteCount < 0x30u) {
+    if (!scm_file::FileHoldsAll(fileBytes.mBegin, fileBytes.Size())) {
+      scfa::Warnf("The model %s is damaged: its header names more than the file has. It is not loaded.", path);
       return {};
     }
 

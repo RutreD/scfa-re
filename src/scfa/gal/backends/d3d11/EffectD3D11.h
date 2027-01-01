@@ -46,9 +46,13 @@ namespace scfa::gal
     Microsoft::WRL::ComPtr<ID3D11Device> device;
     int applied = 1; // effects::gTextureAnisotropy the samplers were last set for (1: as authored)
 
-    /** `samplerTextures`: (sampler name, texture parameter name) pairs from the effect source. */
+    /**
+     * `samplerTextures`: (sampler name, texture parameter name) pairs from the effect source.
+     */
     void Collect(ID3DX11Effect* effect, const std::vector<std::pair<std::string, std::string>>& samplerTextures);
-    /** Re-applies every collected sampler when the switch changed since the last call. Cheap otherwise. */
+    /**
+     * Re-applies every collected sampler when the switch changed since the last call. Cheap otherwise.
+     */
     void Sync();
   };
 
@@ -66,7 +70,9 @@ namespace scfa::gal
     void GetTechniques(fa::vector<std::shared_ptr<EffectTechnique>>& outTechniques) override;
     std::shared_ptr<EffectVariable> GetVariable(const char* name) override;
     std::shared_ptr<EffectTechnique> GetTechnique(const char* name) override;
-    /** Nothing to do: Direct3D 11 resources survive a mode change. */
+    /**
+     * Nothing to do: Direct3D 11 resources survive a mode change.
+     */
     void OnReset() override;
     void OnLost() override;
 
@@ -113,7 +119,9 @@ namespace scfa::gal
     ~EffectVariableD3D11() override;
 
     fa::string* GetName() override;
-    /** No cube targets on this backend yet, as on D3D10. */
+    /**
+     * No cube targets on this backend yet, as on D3D10.
+     */
     void SetCubeRenderTarget(std::shared_ptr<CubeRenderTarget> cubeTarget) override;
     void SetRenderTarget(std::shared_ptr<RenderTarget> renderTarget) override;
     void SetDepthStencil(std::shared_ptr<DepthStencilTarget> depthStencil) override;

@@ -16,6 +16,7 @@ local WorldView = import('/lua/ui/game/worldview.lua')
 local CommandMode = import('/lua/ui/game/commandmode.lua')
 local Selection = import('/lua/ui/game/selection.lua')
 local Opened = import('/scfa/modules/lua/ui/griff/opened.lua')
+local Places = import('/scfa/modules/lua/ui/hud/places.lua')
 local Hud = import('/scfa/modules/lua/ui/griff/griffhud.lua')
 local Groups = import('/scfa/modules/lua/ui/griff/griffgroups.lua')
 local Map = import('/scfa/modules/lua/ui/griff/griffmap.lua')
@@ -117,14 +118,15 @@ end
 
 --- The selection's units on the screen, in the picture's pixels: their middle and the box they take, with their sizes
 --- (a factory is large on the screen), and the map's view again; with nothing selected the view's own report stands.
-local function Report()
+local function Report(direct)
     local view = WorldView.viewLeft
-    local units = view and GetSelectedUnits()
-    if not units then
+    local selection = view and GetSelectedUnits()
+    if not selection or not selection[1] then
         return
     end
     local left, top, right, bottom = view.Left(), view.Top(), view.Right(), view.Bottom()
-    units = Members(units)
+    -- The route follows mobile members. The wheel must match FAF's full selection, including factories.
+    local units = Members(selection)
     local count = table.getn(units)
     local scale = PixelsPerLength(view, units[1]:GetPosition())
     local sumX, sumY, sampled = 0, 0, 0
@@ -136,7 +138,8 @@ local function Report()
         minY, maxY = math.min(minY, unitTop), math.max(maxY, unitBottom)
     end
     Griff_Box(count, left + sumX / sampled, top + sumY / sampled, left + minX, top + minY, left + maxX, top + maxY, left,
-        top, right, bottom)
+        top, right, bottom, direct)
+    return selection, count
 end
 
 -- --- The camera ------------------------------------------------------------------------------------------------------
@@ -567,7 +570,8 @@ end
 --- FAF's build mode puts its building in the engine's draft instead (Griff_Draft), and FAF's ghost goes. Only a build
 --- item's click with the left button: FAF's build mode keys and hotbuild arm the mode themselves, and a template's key
 --- (no button) and click (no build item) come here too; all keep FAF's ghost. `item` is the button's Data, which FAF's
---- own handler reads too: without it a later FAF has renamed it, and the draft would never open without a word.
+--- own handler reads too: without it a later FAF has renamed it, and the draft would never open without a word. In Griff
+--- Enhanced further quick taps on the icon take its building of the next tech, as FAF's build keys do; whether they do.
 function BuildIconClicked(item, modifiers)
     if not Griff_Wanted() then
         return
@@ -588,7 +592,19 @@ function BuildIconClicked(item, modifiers)
     if engineers and not table.empty(engineers) then
         draft.builders = engineers
     end
-    Griff_Draft(item.id)
+    local further = units and import('/scfa/modules/lua/ui/griff/griffkeys.lua').Enhanced()
+    local ok, id = true, item.id
+    if further then
+        ok, id = pcall(function()
+            return import('/lua/keymap/hotbuild.lua').ScfaTap(item.id)
+        end)
+    end
+    -- What a later FAF renames in its cycle costs the further taps, not the draft: FAF's build mode has ended.
+    Griff_Draft(ok and id or item.id)
+    if not ok then
+        error(id, 0)
+    end
+    return further
 end
 
 --- Whether FAF's command mode takes the next click on the map as the draft would take the tap: an order's, or that of
@@ -643,14 +659,17 @@ local function DraftAnchors()
         error('this FAF has no controls.constructionGroup in construction.lua')
     end
     if not construction:IsHidden() then
-        top = construction.Top()
+        -- One that the player put into the upper half (hud/places.lua) is no anchor.
+        local _, at = Opened.OnScreen(construction)
+        top = (not Places.PlaceOf('construction') or at > GetFrame(0).Height() / 2) and at or -1
     end
     local left = -1
     local avatars = import('/lua/ui/game/avatars.lua').controls
     local function Column(control)
         if control and not control:IsHidden() then
-            local at = control.Left()
-            if left < 0 or at < left then
+            local at = Opened.OnScreen(control)
+            local own = Places.PlaceOf('avatars')
+            if (not own or at > GetFrame(0).Width() / 2) and (left < 0 or at < left) then
                 left = at
             end
         end
@@ -765,19 +784,40 @@ end
 
 --- What the player opened of FAF's that shows (opened.lua), as the engine last heard it.
 local openedSaid = {}
+--- Open dialogs and panels whose touches use menu fingers (Touch_SetMenuBoxes).
+local menuBoxesSaid = {}
 --- The windows among them, which Griff's rail moves beside.
 local openedWindows = {}
+
+local function SameBoxes(a, b)
+    if table.getn(a) ~= table.getn(b) then
+        return false
+    end
+    for index, value in a do
+        if value ~= b[index] then
+            return false
+        end
+    end
+    return true
+end
+
+local function ReportMenuBoxes()
+    if not rawget(_G, 'Touch_SetMenuBoxes') then
+        return
+    end
+    local boxes = Opened.MenuBoxes()
+    if not SameBoxes(boxes, menuBoxesSaid) then
+        menuBoxesSaid = boxes
+        Touch_SetMenuBoxes(unpack(boxes))
+    end
+end
 
 --- The engine hears what the player opened of FAF's that shows, where it changed: Griff's pieces step aside from it, as
 --- do Griff's in FAF's UI (griffhud.lua).
 local function ReportOpened()
     local boxes, windows = Opened.Boxes()
     openedWindows = windows
-    local same = table.getn(boxes) == table.getn(openedSaid)
-    for index, value in boxes do
-        same = same and value == openedSaid[index]
-    end
-    if not same then
+    if not SameBoxes(boxes, openedSaid) then
         openedSaid = boxes
         Griff_Opened(unpack(boxes))
     end
@@ -799,6 +839,7 @@ function Start(parent)
     if not Griff_Box then
         return
     end
+    menuBoxesSaid = {}
     local reporter = Group(parent)
     reporter:DisableHitTest()
     LayoutHelpers.AtLeftTopIn(reporter, parent)
@@ -806,12 +847,21 @@ function Start(parent)
     reporter.Height:Set(0)
     local reporting, seeing, driving = true, true, true
     local anchoring, opening, showing, grouping, mapping = true, true, true, true, true
+    local reportingMenuBoxes = true
     local viewSaid = false
     local anchors = {top = -1, left = -1}
     -- Whether the plans the tick with Plus queues get built (PlansCanFollow), asked every QUEUES_EVERY seconds while
     -- the draft is open (each GetCommandQueue makes a table of the unit's orders).
     local queuing, queues, queuesAge = true, false, QUEUES_EVERY
-    local colour = false
+    local mode = import('/scfa/modules/lua/ui/griff/griffmode.lua')
+    local wheel, wheelFailed
+    local function WheelFrame(hidden, delta, selected)
+        if not wheel then
+            wheel = import('/scfa/modules/lua/ui/griff/griffwheel.lua')
+            wheel.Create(import('/lua/ui/game/borders.lua').GetMapGroup())
+        end
+        wheel.Frame(openedSaid, hidden, delta, selected)
+    end
     -- Griff's pieces in FAF's UI, on the map's group as FAF's own panels: in the game Griff plays only.
     if Griff_Wanted() then
         local made, failure = pcall(Hud.Create, import('/lua/ui/game/borders.lua').GetMapGroup())
@@ -820,7 +870,74 @@ function Start(parent)
             showing = false
         end
     end
+    -- Keep the frame callbacks below the game's Lua 5.0 limit of 32 captured locals per function.
+    local function DrawPanels(hidden, delta, selected, routeCount)
+        if opening then
+            local ok, problem = pcall(ReportOpened)
+            if not ok then
+                WARN('Griff: opened: ' .. tostring(problem))
+                Griff_Opened()
+                openedSaid, openedWindows = {}, {}
+                opening = false
+            end
+        end
+        if showing then
+            local ok, problem = pcall(Hud.Frame, openedSaid, delta, anchors, hidden, queues, openedWindows)
+            if not ok then
+                WARN('Griff: hud: ' .. tostring(problem))
+                showing = false
+            end
+        end
+        if not wheelFailed and mode.Active() then
+            local ok, problem = pcall(WheelFrame, hidden, delta, selected)
+            if not ok then
+                WARN('Griff: wheel: ' .. tostring(problem))
+                if wheel then
+                    pcall(wheel.Close)
+                    wheel = nil
+                end
+                wheelFailed = true
+            end
+        end
+        if grouping then
+            local ok, problem = pcall(Groups.Frame, hidden)
+            if not ok then
+                WARN('Griff: groups: ' .. tostring(problem))
+                -- No icon is left for a tap.
+                pcall(Griff_Groups)
+                grouping = false
+            end
+        end
+        if mapping then
+            local ok, handled = pcall(Map.Frame, hidden, mode.running and routeCount)
+            if not ok then
+                WARN('Griff: map: ' .. tostring(handled))
+                mapping = false
+            end
+            -- A handle that FAF's UI cannot draw takes no finger: the selection goes unreported, so the engine places
+            -- none.
+            if not (ok and handled) then
+                reporting = false
+            end
+        end
+    end
+
     reporter.OnFrame = function(self, delta)
+        if wheel and (not mode.running or not mode.Active()) then
+            wheel.Close()
+            wheel = nil
+        end
+        if reportingMenuBoxes then
+            local ok, problem = pcall(ReportMenuBoxes)
+            if not ok then
+                WARN('Touch: menu boxes: ' .. tostring(problem))
+                if rawget(_G, 'Touch_SetMenuBoxes') then
+                    Touch_SetMenuBoxes()
+                end
+                menuBoxesSaid = {}
+                reportingMenuBoxes = false
+            end
+        end
         if not Griff_Wanted() then
             return
         end
@@ -834,10 +951,13 @@ function Start(parent)
             end
             Griff_Box(0)
         end
+        local selected, routeCount
         if reporting and not hidden then
-            local ok, problem = pcall(Report)
-            if not ok then
-                WARN('Griff: ' .. tostring(problem))
+            local ok, result, count = pcall(Report, mode.running)
+            if ok then
+                selected, routeCount = result, count
+            else
+                WARN('Griff: ' .. tostring(result))
                 reporting = false
             end
         end
@@ -866,45 +986,7 @@ function Start(parent)
                 end
             end
         end
-        if opening then
-            local ok, problem = pcall(ReportOpened)
-            if not ok then
-                WARN('Griff: opened: ' .. tostring(problem))
-                Griff_Opened()
-                openedSaid, openedWindows = {}, {}
-                opening = false
-            end
-        end
-        if showing then
-            local ok, problem = pcall(Hud.Frame, openedSaid, delta, anchors, hidden, colour, queues, openedWindows)
-            if not ok then
-                WARN('Griff: hud: ' .. tostring(problem))
-                showing = false
-            end
-        end
-        if grouping then
-            local ok, problem = pcall(Groups.Frame, hidden)
-            if ok then
-                colour = problem
-            else
-                WARN('Griff: groups: ' .. tostring(problem))
-                -- No icon is left for a tap.
-                pcall(Griff_Groups)
-                grouping = false
-            end
-        end
-        if mapping then
-            local ok, handled = pcall(Map.Frame, hidden)
-            if not ok then
-                WARN('Griff: map: ' .. tostring(handled))
-                mapping = false
-            end
-            -- A handle that FAF's UI cannot draw takes no finger: the selection goes unreported, so the engine places
-            -- none.
-            if not (ok and handled) then
-                reporting = false
-            end
-        end
+        DrawPanels(hidden, delta, selected, routeCount)
         -- First what the frame drew, before a step moves the camera for the next.
         if seeing then
             local ok, problem = pcall(See)
@@ -925,6 +1007,14 @@ function Start(parent)
     end
     -- The game is over: what Griff set of FAF's goes back (FAF's reach for a unit beside a click), and the draft goes.
     reporter.OnDestroy = function(self)
+        if rawget(_G, 'Touch_SetMenuBoxes') then
+            Touch_SetMenuBoxes()
+        end
+        menuBoxesSaid = {}
+        if wheel then
+            mode.CloseInfo()
+            mode.running = false
+        end
         Griff_Ended()
     end
     reporter:SetNeedsFrameUpdate(true)

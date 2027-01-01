@@ -4,13 +4,13 @@
 
 #include "moho/unit/tasks/CUnitAttackTargetTask.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "moho/ai/EAiAttackerEvent.h"
 #include "moho/misc/Listener.h"
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/ECommandEvent.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -106,8 +106,7 @@ namespace moho
    */
   scfa::RRef CUnitAttackTargetTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitAttackTargetTask();
-    return scfa::RRef{task, scfa::RTypeOf<moho::CUnitAttackTargetTask>()};
+    return scfa::NewObjectRef<CUnitAttackTargetTask>();
   }
 
   /**

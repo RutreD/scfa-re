@@ -6,25 +6,29 @@
 #include <cstdint>
 #include <string>
 
-// Banks of the water bodies, render side (docs/graphics/WATER_SIMULATION.md, "Banks"): where a river or a lake meets
-// the ground its edge is the true intersection of the water level with the terrain, cut per pixel, not the outline of
-// the water map's 2 x 2 blocks. Two parts, both render only (nothing here is read by the sim):
-//
-//   * the shoreline cut-out mask of a water body is laid by the depth test alone (the water plane is nearer than the
-//     terrain), where the shipped mask also needed the block's baked "no shore" flag and the marching-squares polygons
-//     of the block (a straight line between the block's corners, two units apart). `PatchWaterBanks` is the source
-//     patch of water2.fx, `waterBankParams.x` says that the mask of a body (not the sea) is being drawn;
-//   * the mesh of a body reaches the ground: a river's wet vertices stop at its half width and a lake's at its outline
-//     or bounds, though the terrain may lie below the level further out, so the plane ended in the air above a pit with
-//     a staircase edge. `GrowBanks` takes the pit's vertices in (the ground below the level next to the water, up to a
-//     reach, never below the sea or in another body), and the per-pixel cut makes the edge.
-//
-// No engine types, so the host tests (tests/water/WaterBankTests.cpp) compile it as it is; the cvars, the binding and
-// the cache of a map's grown banks are WaterBanksBind.cpp's and WaterBodySurfaces.cpp's.
+/**
+ * Banks of the water bodies, render side (docs/graphics/WATER_SIMULATION.md, "Banks"): where a river or a lake meets
+ * the ground its edge is the true intersection of the water level with the terrain, cut per pixel, not the outline of
+ * the water map's 2 x 2 blocks. Two parts, both render only (nothing here is read by the sim):
+ *
+ *   * the shoreline cut-out mask of a water body is laid by the depth test alone (the water plane is nearer than the
+ *     terrain), where the shipped mask also needed the block's baked "no shore" flag and the marching-squares polygons
+ *     of the block (a straight line between the block's corners, two units apart). `PatchWaterBanks` is the source
+ *     patch of water2.fx, `waterBankParams.x` says that the mask of a body (not the sea) is being drawn;
+ *   * the mesh of a body reaches the ground: a river's wet vertices stop at its half width and a lake's at its outline
+ *     or bounds, though the terrain may lie below the level further out, so the plane ended in the air above a pit with
+ *     a staircase edge. `GrowBanks` takes the pit's vertices in (the ground below the level next to the water, up to a
+ *     reach, never below the sea or in another body), and the per-pixel cut makes the edge.
+ *
+ * No engine types, so the host tests (tests/water/WaterBankTests.cpp) compile it as it is; the cvars, the binding and
+ * the cache of a map's grown banks are WaterBanksBind.cpp's and WaterBodySurfaces.cpp's.
+ */
 namespace moho::water
 {
-  /// The reach of the banks of a body, default and largest: world units past a river's half width, cells from a lake's
-  /// water.
+  /**
+   * The reach of the banks of a body, default and largest: world units past a river's half width, cells from a lake's
+   * water.
+   */
   inline constexpr int kBankReachDefault = 8;
   inline constexpr int kBankReachMax = 32;
 

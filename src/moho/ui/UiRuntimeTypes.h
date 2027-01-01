@@ -32,6 +32,7 @@
 #include "moho/ui/UiFrameList.h"
 #include "moho/ui/UiKeptBlocks.h"
 #include "moho/ui/UiQuietFrames.h"
+#include "moho/ui/ListRows.h"
 #include "moho/ui/UiStateTypes.h"
 #include "moho/math/Quaternion.h"
 
@@ -88,6 +89,10 @@ namespace moho
   class CMauiScrollbar;
   class CMauiText;
   class CUIMapPreview;
+  namespace mappicture
+  {
+    struct Order;
+  }
   class CMovie;
   class CD3DFont;
   class CD3DPrimBatcher;
@@ -206,8 +211,10 @@ namespace moho
     void DestroyGameInterface() override;
 
   public:
-    /// The texture prefetches `CreateGameInterface` loads, held so the data
-    /// stays resident while the game UI is up.
+    /**
+     * The texture prefetches `CreateGameInterface` loads, held so the data
+     * stays resident while the game UI is up.
+     */
     fa::vector<std::shared_ptr<PrefetchData>> mPrefetchData;
   };
 
@@ -364,7 +371,26 @@ namespace moho
     std::int32_t mRawKeyCode = 0;
     EMauiEventModifier mModifiers = MEM_None;
     CScriptObject* mSource = nullptr;
+    /**
+     * Added in our engine implementation: mKeyCode is a typed character, not an EMauiKeyCode.
+     */
+    bool mTypedText = false;
   };
+
+  /**
+   * Added in our engine implementation: whether a key event types its character. A letter above 300 has a special key's
+   * number, and one typed with AltGr comes with Ctrl and Alt held.
+   */
+  [[nodiscard]] constexpr bool MAUI_TypesCharacter(
+    const SMauiEventData& event
+  ) noexcept
+  {
+    const auto modifiers = static_cast<std::uint32_t>(event.mModifiers);
+    const bool control = (modifiers & static_cast<std::uint32_t>(MEM_Ctrl)) != 0u;
+    const bool alt = (modifiers & static_cast<std::uint32_t>(MEM_Alt)) != 0u;
+    return event.mTypedText && event.mKeyCode >= 0x20 && event.mKeyCode != 0x7F && event.mKeyCode <= 0x10FFFF &&
+      (!control || alt);
+  }
 
   /**
    * Base of every MAUI pointer-drag handler.
@@ -528,13 +554,17 @@ namespace moho
     moho::math::Vector3f mStart{};
     moho::math::Vector3f mEnd{};
     bool mPreviewInvalid = false;
-    /// Whether the ghosts at queued build orders are hidden: `DrawCommandGraph`
-    /// latches it to "a command graph exists" and, whenever that flips, copies
-    /// it into every `mPreviewPositions` mesh's hidden flag, so the ghosts give
-    /// way while the full graph is drawn.
+    /**
+     * Whether the ghosts at queued build orders are hidden: `DrawCommandGraph`
+     * latches it to "a command graph exists" and, whenever that flips, copies
+     * it into every `mPreviewPositions` mesh's hidden flag, so the ghosts give
+     * way while the full graph is drawn.
+     */
     bool mQueuedGhostsHidden = false;
-    /// Added in our engine implementation, in the tail padding (`ren_BuildGhostsPerBeat`): the beat
-    /// and order count the queued ghosts were last rebuilt for.
+    /**
+     * Added in our engine implementation, in the tail padding (`ren_BuildGhostsPerBeat`): the beat
+     * and order count the queued ghosts were last rebuilt for.
+     */
     std::uint16_t mQueuedGhostStamp = 0xFFFFU;
   };
 
@@ -581,14 +611,18 @@ namespace moho
     void ReleaseDrag(const SMauiEventData* eventData);
 
   public:
-    // The vptr and `WeakObject::weakLinkHead_` both belong to the
-    // `IMauiDragger` base; this class's own storage follows.
+    /**
+     * The vptr and `WeakObject::weakLinkHead_` both belong to the
+     * `IMauiDragger` base; this class's own storage follows.
+     */
     CWldSession* mWldSession = nullptr;
     CBuildDragPreview* mWldView = nullptr;
     CameraImpl* mCam = nullptr;
     moho::math::Vector3f mStart{};
     moho::math::Vector3f mEnd{};
-    /// Added in our engine implementation (`ui_SnapBlockedBuildings`): how far `mStart` is from the cursor's own place.
+    /**
+     * Added in our engine implementation (`ui_SnapBlockedBuildings`): how far `mStart` is from the cursor's own place.
+     */
     SCoordsVec2 mSnapShift{};
   };
 
@@ -631,21 +665,29 @@ namespace moho
      */
     void DragRelease(const SMauiEventData* eventData) override;
 
-    /** Unlike the sibling `UIBuildDragger::OnCurrentDraggerReplaced` (a bare `delete this`). */
+    /**
+     * Unlike the sibling `UIBuildDragger::OnCurrentDraggerReplaced` (a bare `delete this`).
+     */
     void OnCurrentDraggerReplaced() override;
 
   public:
-    // The vptr and WeakObject::weakLinkHead_ both belong to the
-    // IMauiDragger base; this class's own storage follows.
+    /**
+     * The vptr and WeakObject::weakLinkHead_ both belong to the
+     * IMauiDragger base; this class's own storage follows.
+     */
     CWldSession* mSession = nullptr;
     CameraImpl* mCam = nullptr;
     CmdId mCommandId{};
-    /// The strong reference this drag holds on the session's command graph.
+    /**
+     * The strong reference this drag holds on the session's command graph.
+     */
     std::shared_ptr<UICommandGraph> mGraph;
   };
 
-  /// Added in our engine implementation (`ui_QueueOverDying`): the command whose marker the player is dragging now, -1
-  /// for none.
+  /**
+   * Added in our engine implementation (`ui_QueueOverDying`): the command whose marker the player is dragging now, -1
+   * for none.
+   */
   [[nodiscard]] CmdId UI_DraggedCommandId();
 
   class CMauiFrame;
@@ -666,7 +708,9 @@ namespace moho
      */
     ~CUIKeyHandler() override;
 
-    /** Bails out, skipping the event, when a `CMauiControl` holds keyboard focus. */
+    /**
+     * Bails out, skipping the event, when a `CMauiControl` holds keyboard focus.
+     */
     void OnKeyDown(ShellKeyEvent& event);
 
     /**
@@ -913,7 +957,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -945,12 +991,18 @@ namespace moho
     // mDefaultTexture, then mTexture, then runs ~CScriptObject, which is plain
     // reverse-declaration destruction.
 
-    /// The texture the cursor shows now.
+    /**
+     * The texture the cursor shows now.
+     */
     std::shared_ptr<RD3DTextureResource> mTexture;
-    /// The texture `ResetToDefault` goes back to.
+    /**
+     * The texture `ResetToDefault` goes back to.
+     */
     std::shared_ptr<RD3DTextureResource> mDefaultTexture;
-    /// The texture, hotspot or visibility changed since `MAUI_UpdateCursor`
-    /// last pushed them to the device; it clears this when it does.
+    /**
+     * The texture, hotspot or visibility changed since `MAUI_UpdateCursor`
+     * last pushed them to the device; it clears this when it does.
+     */
     bool mNeedsUpdate;
     bool mIsShowing;
     std::int32_t mHotspotX;
@@ -1002,6 +1054,16 @@ namespace moho
      * and propagates the same hidden state to child controls.
      */
     virtual void SetHidden(bool hidden);
+
+    /**
+     * Added in our engine implementation: `Hide`, `Show` and `SetHidden` of a script (SetKeepsHidden).
+     */
+    void SetHiddenByScript(bool hidden);
+
+    /**
+     * Added in our engine implementation: whether a parent's Show leaves this control hidden when a script hid it.
+     */
+    void SetKeepsHidden(bool keeps) noexcept;
     /**
      * Returns hidden-state lane for this control.
      */
@@ -1181,6 +1243,11 @@ namespace moho
     void SetRenderPass(std::int32_t renderPass);
 
     /**
+     * Added in our engine implementation: a new draw begins with this control, for one that changes often.
+     */
+    void SetDrawApart(bool apart) noexcept;
+
+    /**
      * Returns integer render-pass lane.
      */
     [[nodiscard]] std::int32_t GetRenderPass();
@@ -1224,13 +1291,17 @@ namespace moho
     [[nodiscard]] static CMauiControl* GetTopmostControl(CMauiControl* root, float x, float y);
 
   public:
-    // The TDatListItem<CMauiControl, void> base - this control's node in its
-    // parent's `mChildrenList` - comes right after the CScriptObject, and the
-    // control's own state follows it. The constructor builds these in this
-    // order and the destructor tears them down in reverse, the list node last.
+    /**
+     * The TDatListItem<CMauiControl, void> base - this control's node in its
+     * parent's `mChildrenList` - comes right after the CScriptObject, and the
+     * control's own state follows it. The constructor builds these in this
+     * order and the destructor tears them down in reverse, the list node last.
+     */
     CMauiControl* mParent;
     TDatList<CMauiControl, void> mChildrenList;
-    // Layout lazy vars, published to Lua as Left/Right/Top/Bottom/Width/Height/Depth.
+    /**
+     * Layout lazy vars, published to Lua as Left/Right/Top/Bottom/Width/Height/Depth.
+     */
     CScriptLazyVar_float mLeftLV;
     CScriptLazyVar_float mRightLV;
     CScriptLazyVar_float mTopLV;
@@ -1238,9 +1309,13 @@ namespace moho
     CScriptLazyVar_float mWidthLV;
     CScriptLazyVar_float mHeightLV;
     CScriptLazyVar_float mDepthLV;
-    /// `mDepthLV`'s value, cached for depth sorting.
+    /**
+     * `mDepthLV`'s value, cached for depth sorting.
+     */
     float mDepth;
-    /// Children in draw order, rebuilt when the control is invalidated.
+    /**
+     * Children in draw order, rebuilt when the control is invalidated.
+     */
     fa::vector<CMauiControl*> mRenderedChildren;
     bool mInvalidated;
     bool mDisableHitTest;
@@ -1252,14 +1327,34 @@ namespace moho
     std::int32_t mRenderPass;
     CMauiControl* mRootFrame;
     fa::string mDebugName;
-    /// Added in our engine implementation: this control's transitions (UiTransition.h), made on first use.
+    /**
+     * Added in our engine implementation: this control's transitions (UiTransition.h), made on first use.
+     */
     UiTransitionState* mTransitions = nullptr;
-    /// Added in our engine implementation: hidden, but drawn while a hide transition above it runs.
+    /**
+     * Added in our engine implementation: hidden, but drawn while a hide transition above it runs.
+     */
     bool mLeaving = false;
-    /// Added in our engine implementation: clips descendant rendering and hit testing to this control's bounds.
+    /**
+     * Added in our engine implementation: clips descendant rendering and hit testing to this control's bounds.
+     */
     bool mClipChildren = false;
+    /**
+     * Added in our engine implementation: showing the parent leaves it hidden when a script hid it (SetKeepsHidden).
+     */
+    bool mKeepsHidden = false;
+    /**
+     * Added in our engine implementation: what the last `Hide`, `Show` or `SetHidden` of a script asked for.
+     */
+    bool mHiddenByScript = false;
+    /**
+     * Added in our engine implementation: a new draw begins with this control (SetDrawApart).
+     */
+    bool mDrawApart = false;
 
-    /// Added in our engine implementation: the layout values in the order Layout() takes them.
+    /**
+     * Added in our engine implementation: the layout values in the order Layout() takes them.
+     */
     enum LayoutField : int
     {
       kLayoutLeft = 0,
@@ -1271,27 +1366,35 @@ namespace moho
       kLayoutDepth,
       kLayoutFields
     };
-    /// Added in our engine implementation: a layout value as its lazy var holds it, from this control's copy while
-    /// Lua has dirtied none of the seven since it was read (ui_LayoutCache).
+    /**
+     * Added in our engine implementation: a layout value as its lazy var holds it, from this control's copy while
+     * Lua has dirtied none of the seven since it was read (ui_LayoutCache).
+     */
     [[nodiscard]] float Layout(
       const LayoutField field
     )
     {
       return ui_LayoutCache && mLayoutValid && !mLayoutObserverFailed ? mLayout[field] : LayoutRead(field);
     }
-    /// Added in our engine implementation: the copy of the seven layout values, the observer that marks it stale
-    /// (a lazy var reading all seven, whose OnDirty clears mLayoutValid), and whether the copy can be used.
+    /**
+     * Added in our engine implementation: the copy of the seven layout values, the observer that marks it stale
+     * (a lazy var reading all seven, whose OnDirty clears mLayoutValid), and whether the copy can be used.
+     */
     float mLayout[kLayoutFields] = {};
     LuaPlus::LuaObject mLayoutObserver;
     bool mLayoutValid = false;
     bool mLayoutObserverFailed = false;
-    /// Reads left before the observer is tried again after it failed, and the wait after the next failure (doubling
-    /// to kLayoutRetryMax): a value Lua cannot work out stays so until Lua sets one, and each try raises a Lua error.
+    /**
+     * Reads left before the observer is tried again after it failed, and the wait after the next failure (doubling
+     * to kLayoutRetryMax): a value Lua cannot work out stays so until Lua sets one, and each try raises a Lua error.
+     */
     std::uint16_t mLayoutRetryIn = 0;
     std::uint16_t mLayoutRetryWait = 1;
 
-    /// Added in our engine implementation (ui_KeptBlocks, UiKeptBlocks.h): what this control draws changes. Called by
-    /// everything that sets a member DoRender reads, and when its layout changes; its block is drawn anew.
+    /**
+     * Added in our engine implementation (ui_KeptBlocks, UiKeptBlocks.h): what this control draws changes. Called by
+     * everything that sets a member DoRender reads, and when its layout changes; its block is drawn anew.
+     */
     void LookChanged() noexcept
     {
       if (mWatched) {
@@ -1300,7 +1403,9 @@ namespace moho
       DrawingChanged();
     }
 
-    /** Added in our engine implementation: it is drawn differently this frame though its layout is the same. */
+    /**
+     * Added in our engine implementation: it is drawn differently this frame though its layout is the same.
+     */
     void DrawingChanged() noexcept
     {
       mLookFrame = gUiKeptFrame;
@@ -1310,7 +1415,9 @@ namespace moho
       }
     }
 
-    /** Added in our engine implementation: a transition acts on it this frame, which ends the block it lies in. */
+    /**
+     * Added in our engine implementation: a transition acts on it this frame, which ends the block it lies in.
+     */
     void EffectChanged() noexcept
     {
       DrawingChanged();
@@ -1319,17 +1426,25 @@ namespace moho
         mSpanBlock = 0u;
       }
     }
-    /// The frame it last changed, and the block it is kept in (0: none).
+    /**
+     * The frame it last changed, and the block it is kept in (0: none).
+     */
     std::uint32_t mLookFrame = 0;
     std::uint32_t mKeptBlock = 0;
-    /// Added in our engine implementation (ui_TransitionFast): the last UI_MarkTransitionSubtrees that found it under
-    /// a control with a transition.
+    /**
+     * Added in our engine implementation (ui_TransitionFast): the last UI_MarkTransitionSubtrees that found it under
+     * a control with a transition.
+     */
     std::uint32_t mEffectMark = 0;
-    /// Added in our engine implementation: the kept block a control that draws nothing lies in (0: none). A change of
-    /// its layout leaves that block alone; a transition starting on it ends it (EffectChanged).
+    /**
+     * Added in our engine implementation: the kept block a control that draws nothing lies in (0: none). A change of
+     * its layout leaves that block alone; a transition starting on it ends it (EffectChanged).
+     */
     std::uint32_t mSpanBlock = 0;
-    /// Added in our engine implementation (UiQuietFrames.h): ScfaUi_Edges reads it, so its changes are counted; and its
-    /// own OnFrame is called on such a change only.
+    /**
+     * Added in our engine implementation (UiQuietFrames.h): ScfaUi_Edges reads it, so its changes are counted; and its
+     * own OnFrame is called on such a change only.
+     */
     bool mWatched = false;
     bool mFrameOnChange = false;
 
@@ -1376,7 +1491,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -1480,7 +1597,7 @@ namespace moho
     /**
      * Types one character over the current selection.
      */
-    void InsertChar(wchar_t character);
+    void InsertChar(char32_t character);
 
     /**
      * Deletes the current selection lane and inserts replacement UTF-8 text
@@ -1595,7 +1712,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -1625,7 +1744,7 @@ namespace moho
      * Resets frame origin to `(0, 0)` and stores new width/height lazy-var
      * lanes from integer pixel bounds.
      */
-    void SetBounds(int width, int height);
+    void SetBounds(float width, float height);
 
     /**
      * Logs base control debug state and this frame's event-handler lane id.
@@ -1658,7 +1777,9 @@ namespace moho
     TDatList<CMauiControl, void> mDeletedControlList{};
     CMauiEventMapper* mEventHandler = nullptr;
     std::int32_t mTargetHead = -1;
-    /// Added in our engine implementation (UiFrameList.h): the controls under this frame that asked for frames.
+    /**
+     * Added in our engine implementation (UiFrameList.h): the controls under this frame that asked for frames.
+     */
     UiFrameList<CMauiControl> mFrameList;
   };
 
@@ -1667,7 +1788,9 @@ namespace moho
   struct MsdfRetained;     // moho/render/font/MsdfTextGpuRenderer.h
   struct MsdfRetainedText; // moho/render/font/MsdfTextGpuRenderer.h
 
-  /// Added in our engine implementation: controls that can't show aren't drawn (`ui_CoverCull`, CMauiFrame.cpp).
+  /**
+   * Added in our engine implementation: controls that can't show aren't drawn (`ui_CoverCull`, CMauiFrame.cpp).
+   */
   extern bool ui_CoverCull;
 
   class CMauiBitmap : public CMauiControl
@@ -1690,7 +1813,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -1759,13 +1884,21 @@ namespace moho
      */
     void SetLoopPingPongPattern();
 
-    /** Added in our engine implementation: queues `mShapeLayers` on the instanced pass; false when it can't. */
+    /**
+     * Added in our engine implementation: queues `mShapeLayers` on the instanced pass; false when it can't.
+     */
     bool DrawShapeLayers(CD3DPrimBatcher* primBatcher);
-    /** Added in our engine implementation: the layers and the plot queued over this rectangle. */
+    /**
+     * Added in our engine implementation: the layers and the plot queued over this rectangle.
+     */
     bool QueueShapeLayers(CD3DPrimBatcher& batcher, float left, float top, float right, float bottom, float scale);
-    /** Added in our engine implementation: queues `mVecPicture` on the instanced pass; false when it can't. */
+    /**
+     * Added in our engine implementation: queues `mVecPicture` on the instanced pass; false when it can't.
+     */
     bool DrawPicture(CD3DPrimBatcher* primBatcher);
-    /** Added in our engine implementation: true when the next draw is one opaque colour over all of the rectangle. */
+    /**
+     * Added in our engine implementation: true when the next draw is one opaque colour over all of the rectangle.
+     */
     [[nodiscard]] bool CoversOpaquely(float left, float top, float right, float bottom);
 
   private:
@@ -1798,8 +1931,10 @@ namespace moho
     float mV0 = 0.0f;
     float mU1 = 0.0f;
     float mV1 = 0.0f;
-    /// Per-pixel hit mask, owned: the destructor deletes it before anything
-    /// else and `HitTest` reads it as a bit grid.
+    /**
+     * Per-pixel hit mask, owned: the destructor deletes it before anything
+     * else and `HitTest` reads it as a bit grid.
+     */
     scfa::BitArray2D* mHitMask = nullptr;
     bool mUseAlphaHitTest = false;
     bool mIsTiled = false;
@@ -1808,24 +1943,36 @@ namespace moho
     bool mDoLoop = false;
     std::int32_t mCurrentFrame = 0;
     float mCurrentFrameTimeSeconds = 0.0f;
-    /// The frame pattern, an ordinary `fa::vector`.
+    /**
+     * The frame pattern, an ordinary `fa::vector`.
+     */
     fa::vector<std::int32_t> mFrames;
-    /// Added in our engine implementation: vector layers drawn in place of the texture (`SetShapes`).
+    /**
+     * Added in our engine implementation: vector layers drawn in place of the texture (`SetShapes`).
+     */
     std::vector<UiShapeLayer> mShapeLayers;
     float mShapeScale = 1.0f;
-    /// Added in our engine implementation: a line graph or bars drawn as shapes (`SetPlot`, `SetBars`); empty or one.
+    /**
+     * Added in our engine implementation: a line graph or bars drawn as shapes (`SetPlot`, `SetBars`); empty or one.
+     */
     std::vector<UiPlot> mPlots;
-    /// Added in our engine implementation: a picture of the vector pack drawn in place of the texture (`SetPicture`),
-    /// -1 for none, and its currentColor (ARGB).
+    /**
+     * Added in our engine implementation: a picture of the vector pack drawn in place of the texture (`SetPicture`),
+     * -1 for none, and its currentColor (ARGB).
+     */
     std::int32_t mVecPicture = -1;
     std::uint32_t mVecColor = 0xffffffffu;
     float mVecStroke = 1.0f; // the picture's stroke widths times this
-    /// Added in our engine implementation: what the vector layers or picture queued last time, queued again while
-    /// the inputs that made it are the same; the serial moves on with every change of the layers or the plot.
+    /**
+     * Added in our engine implementation: what the vector layers or picture queued last time, queued again while
+     * the inputs that made it are the same; the serial moves on with every change of the layers or the plot.
+     */
     std::shared_ptr<MsdfRetained> mRetained;
     std::uint32_t mRetainedInputs[12] = {};
     std::uint32_t mShapeSerial = 0u;
-    /// Added in our engine implementation: the shapes or plots changed, so what was drawn of them can't be reused.
+    /**
+     * Added in our engine implementation: the shapes or plots changed, so what was drawn of them can't be reused.
+     */
     void ShapesChanged() noexcept
     {
       ++mShapeSerial;
@@ -1852,7 +1999,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -1897,7 +2046,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -1923,7 +2074,9 @@ namespace moho
     // ---------------------------------------------------------------------
     std::int32_t mXIncrement = 0;
     std::int32_t mYIncrement = 0;
-    /// The data series.
+    /**
+     * The data series.
+     */
     fa::vector<SHistogramColumn> mColumns;
   };
 
@@ -1947,7 +2100,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -2026,10 +2181,15 @@ namespace moho
     void DeleteItem(std::int32_t index);
 
     /**
-     * Converts one Y-coordinate lane to an item index lane using current
-     * top/scroll/font metrics and returns `-1` when no row is hit.
+     * The row at a height of the screen, or `-1` (ListRows.h).
      */
     [[nodiscard]] std::int32_t GetItem(float yCoordinate);
+
+    /**
+     * Added in our engine implementation (issue #1413): tells the scripts of every list whose row under the mouse has
+     * changed which one it is now.
+     */
+    static void TellRowsUnderMouse();
 
     /**
      * Logs item-list palette lanes and current-selection text state.
@@ -2061,10 +2221,36 @@ namespace moho
     std::uint32_t mHighlightBackgroundColor = 0;
     fa::vector<fa::string> mItems;
     std::int32_t mCurSelection = -1;
-    std::int32_t mHoverItem = -1;
     bool mShowSelection = false;
     bool mShowMouseoverItem = false;
-    std::int32_t mScrollPosition = 0;
+    /**
+     * Changed in our engine implementation (issue #1413): the rows' measures lie beside the place of the mouse, and
+     * the row under it is found from them for each picture.
+     */
+    ListRows mRows;
+    float mMouseY = 0.0f;         ///< where the mouse was last, while mMouseOver
+    std::int32_t mHoverItem = -1; ///< the row under the mouse, as drawn
+    std::int32_t mToldItem = -1;  ///< the row the script heard of last
+    bool mMouseOver = false;
+    bool mWaitsToTell = false; ///< in the queue of TellRowsUnderMouse
+
+    /**
+     * The mouse is over the list, at the event's place.
+     */
+    void NoteMouse(const SMauiEventData& eventData) noexcept;
+
+    /**
+     * Finds the row under the mouse, for a picture or a move, and queues the list for TellRowsUnderMouse when its
+     * script doesn't know it.
+     */
+    void FollowMouse();
+
+  private:
+    [[nodiscard]] std::int32_t RowUnderMouse();
+    /**
+     * Tells the script the row under the mouse when it doesn't know it. The script may destroy the list.
+     */
+    void TellRow();
   };
 
   class CMauiMesh : public CMauiControl
@@ -2115,7 +2301,9 @@ namespace moho
      */
     [[nodiscard]] scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -2132,16 +2320,22 @@ namespace moho
     void ClearThumbnailSheet();
 
   public:
-    /// Dynamic sheet the thumbnail renderer draws the mesh into and `DoRender`
-    /// shows; created by `ID3DDeviceResources::NewDynamicTextureSheet`.
+    /**
+     * Dynamic sheet the thumbnail renderer draws the mesh into and `DoRender`
+     * shows; created by `ID3DDeviceResources::NewDynamicTextureSheet`.
+     */
     std::shared_ptr<ID3DTextureSheet> mThumbnailSheet;
-    /// Set by `SetMesh`, `SetOrientation` and a sheet resize; `Frame` renders
-    /// and clears it.
+    /**
+     * Set by `SetMesh`, `SetOrientation` and a sheet resize; `Frame` renders
+     * and clears it.
+     */
     bool mThumbnailDirty = false;
     RMeshBlueprint* mMeshBlueprint = nullptr;
     moho::math::Quaternionf mOrientation{};
-    /// `REN_RequestThumbnail`'s color argument; the constructor sets
-    /// 0xFFFFFFFF and nothing writes it afterwards.
+    /**
+     * `REN_RequestThumbnail`'s color argument; the constructor sets
+     * 0xFFFFFFFF and nothing writes it afterwards.
+     */
     std::uint32_t mThumbnailColor = 0;
   };
 
@@ -2165,7 +2359,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -2267,7 +2463,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -2352,7 +2550,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -2398,8 +2598,10 @@ namespace moho
     CScriptLazyVar_float mFontAscentLV{};
     CScriptLazyVar_float mFontDescentLV{};
     CScriptLazyVar_float mFontExternalLeadingLV{};
-    /// Added in our engine implementation: the drop shadow's and the text's glyph quads as last drawn
-    /// (CD3DFont::RenderRetained).
+    /**
+     * Added in our engine implementation: the drop shadow's and the text's glyph quads as last drawn
+     * (CD3DFont::RenderRetained).
+     */
     std::shared_ptr<MsdfRetainedText> mRetainedShadow;
     std::shared_ptr<MsdfRetainedText> mRetainedText;
   };
@@ -2494,7 +2696,9 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /** Per-type cached reflection descriptor (lazy-initialized by GetClass). */
+    /**
+     * Per-type cached reflection descriptor (lazy-initialized by GetClass).
+     */
     static scfa::RType* sType;
 
     /**
@@ -2540,6 +2744,29 @@ namespace moho
     // screen, which is where it showed up.
     // ---------------------------------------------------------------------
     std::shared_ptr<ID3DTextureSheet> mTexture;
+
+    // Added in our engine implementation: a map's stored picture has 256 pixels a side. Shown larger, a sharp one is
+    // made by other threads (MapPictureWork.h) and takes its place when it is ready.
+    /**
+     * Asks for the sharp picture that fits `covered` pixels of the display, or takes the one there is.
+     */
+    void ChooseSharpPicture(int stored, float covered);
+    /**
+     * Shows the sharp picture asked for once it is ready.
+     */
+    void TakeSharpPicture();
+    /**
+     * Back to the stored picture.
+     */
+    void DropSharpPicture();
+
+  private:
+    std::string mMapPath;
+    std::string mMapKey;         // PreviewKey; empty for a picture that isn't a map's
+    int mSharpSide = 0;          // the side chosen last, 0 for the stored picture
+    bool mAskOnceLoaded = false; // a game is loading, and a sharp picture would fit
+    std::shared_ptr<ID3DTextureSheet> mSharp;
+    std::shared_ptr<mappicture::Order> mOrder;
   };
 
   /**
@@ -2682,12 +2909,16 @@ namespace moho
     [[nodiscard]] bool CanShake() override;
 
   public:
-    /// The camera this view renders through, owned. The constructor seats it
-    /// with `reset` (then delete the old one through its scalar deleting
-    /// destructor), and member destruction deletes it last.
+    /**
+     * The camera this view renders through, owned. The constructor seats it
+     * with `reset` (then delete the old one through its scalar deleting
+     * destructor), and member destruction deletes it last.
+     */
     std::unique_ptr<CameraImpl> mCamera;
-    // The viewport rect `DoRender` last pushed to the camera: left/top and then
-    // the Width/Height lazy vars.
+    /**
+     * The viewport rect `DoRender` last pushed to the camera: left/top and then
+     * the Width/Height lazy vars.
+     */
     float mCachedViewLeft = -1.0f;
     float mCachedViewTop = -1.0f;
     float mCachedViewWidth = -1.0f;
@@ -2698,42 +2929,60 @@ namespace moho
     std::int32_t mInputLocks = 0;
     std::int32_t mWorldViewDepth;
     std::int32_t mState = 0;
-    /// Event type of the last right-button action this view processed, stored
-    /// and tested `== MET_ButtonDClick` so the release path can tell a
-    /// double-click order from a single-click one.
+    /**
+     * Event type of the last right-button action this view processed, stored
+     * and tested `== MET_ButtonDClick` so the release path can tell a
+     * double-click order from a single-click one.
+     */
     EMauiEventType mLastRightButtonEvent = MET_Unknown;
     CommandModeData mLeftMouseCommand;
     CommandModeData mCommandData;
     CWldSession* mWldSession;
-    /// This view's hold on the session's command graph while Shift shows it:
-    /// `RenderCommandGraph` takes it and lets go when Shift comes up. The
-    /// session keeps only a weak reference, so this is what keeps the graph,
-    /// and the ghost meshes hanging off it, alive.
+    /**
+     * This view's hold on the session's command graph while Shift shows it:
+     * `RenderCommandGraph` takes it and lets go when Shift comes up. The
+     * session keeps only a weak reference, so this is what keeps the graph,
+     * and the ghost meshes hanging off it, alive.
+     */
     std::shared_ptr<UICommandGraph> mComGraph;
     CBuildDragPreview mBuildDrag;
     bool mConvertToPatrolCursor = false;
-    /// Set on MET_MouseEnter and cleared on MET_MouseExit by `HandleEvent`: the
-    /// cursor is inside this view.
+    /**
+     * Set on MET_MouseEnter and cleared on MET_MouseExit by `HandleEvent`: the
+     * cursor is inside this view.
+     */
     bool mCursorInside = false;
-    /// Space-drag camera rotation in progress. Raised on the first rotating
-    /// motion frame and dropped when the drag ends or the pointer leaves.
-    /// `Render` reads it to suppress the resource-splat pass.
+    /**
+     * Space-drag camera rotation in progress. Raised on the first rotating
+     * motion frame and dropped when the drag ends or the pointer leaves.
+     * `Render` reads it to suppress the resource-splat pass.
+     */
     bool mCameraRotationActive = false;
-    /// Cursor position the last rotation frame sampled, so the next frame can
-    /// hand `CameraSpin` a delta.
+    /**
+     * Cursor position the last rotation frame sampled, so the next frame can
+     * hand `CameraSpin` a delta.
+     */
     moho::math::Vector2f mLastCursorScreenPos;
     fa::string mCameraTrack;
-    /// The selection dragger this view has posted and draws each frame
-    /// (`ISelectionDragger::Render`, from `DoRender`). A weak link, so it
-    /// clears itself when the dragger deletes itself on release.
+    /**
+     * The selection dragger this view has posted and draws each frame
+     * (`ISelectionDragger::Render`, from `DoRender`). A weak link, so it
+     * clears itself when the dragger deletes itself on release.
+     */
     WeakPtr<ISelectionDragger> mSelectionDragger;
     bool mHighlightEnabled = true;
     bool mIconsVisible = true;
     bool mGlobalCameraCommands = false;
+    /**
+     * Added in our engine implementation: orders go to the ground, whatever unit is under the cursor.
+     */
+    bool mIgnoreUnits = false;
   };
 
-  /// The control that owns keyboard focus. A weak link, so a control that is
-  /// destroyed while focused simply drops out of it.
+  /**
+   * The control that owns keyboard focus. A weak link, so a control that is
+   * destroyed while focused simply drops out of it.
+   */
   extern WeakPtr<CMauiControl> Maui_CurrentFocusControl;
   extern bool Maui_ControlHasFocus;
 
@@ -2810,7 +3059,7 @@ namespace moho
   /**
    * Invokes `/lua/ui/uimain.lua:OnApplicationResize(frameIdx, width, height)`.
    */
-  void MAUI_OnApplicationResize(std::int32_t frameIdx, std::int32_t width, std::int32_t height);
+  void MAUI_OnApplicationResize(std::int32_t frameIdx, float width, float height);
 
   /**
    * Unwraps raw Lua callback context and forwards to
@@ -3134,6 +3383,18 @@ namespace moho
    * stores it into the control runtime view.
    */
   int cfunc_CMauiControlSetRenderPassL(LuaPlus::LuaState* state);
+
+  /**
+   * Added in our engine implementation: `CMauiControl:SetDrawApart(apart)`.
+   */
+  int cfunc_CMauiControlSetDrawApart(lua_State* luaContext);
+  CScrLuaInitForm* func_CMauiControlSetDrawApart_LuaFuncDef();
+
+  /**
+   * Added in our engine implementation: `CMauiControl:SetKeepHidden(keep)`.
+   */
+  int cfunc_CMauiControlSetKeepHidden(lua_State* luaContext);
+  CScrLuaInitForm* func_CMauiControlSetKeepHidden_LuaFuncDef();
 
   /**
    * FAF community binary-patch addition (FA-Binary-Patches section/DrawFunc.cpp `SetCustomRender`). Unwraps raw Lua
@@ -3696,10 +3957,14 @@ namespace moho
    */
   int cfunc_CMauiBitmapSetColorMaskL(LuaPlus::LuaState* state);
 
-  /** Added in our engine implementation: Control:Transition and its siblings (UiTransition.h, UiTransitionLua.cpp). */
+  /**
+   * Added in our engine implementation: Control:Transition and its siblings (UiTransition.h, UiTransitionLua.cpp).
+   */
   CScrLuaInitForm* func_CMauiControlTransitions_LuaFuncDef();
 
-  /** Added in our engine implementation: `Bitmap:SetShapes(layers|nil[, scale])` (UiShape.h). */
+  /**
+   * Added in our engine implementation: `Bitmap:SetShapes(layers|nil[, scale])` (UiShape.h).
+   */
   int cfunc_CMauiBitmapSetShapes(lua_State* luaContext);
   CScrLuaInitForm* func_CMauiBitmapSetShapes_LuaFuncDef();
   int cfunc_CMauiBitmapSetPlot(lua_State* luaContext);
@@ -5094,8 +5359,10 @@ namespace moho
    */
   CScrLuaInitForm* func_CMauiTextSetDropShadow_LuaFuncDef();
 
-  // Additions made in our engine implementation: draw scale of a text control, and
-  // fonts from mods (issue #304).
+  /**
+   * Additions made in our engine implementation: draw scale of a text control, and
+   * fonts from mods (issue #304).
+   */
   int cfunc_CMauiTextSetTextScale(lua_State* luaContext);
   int cfunc_CMauiTextSetTextScaleL(LuaPlus::LuaState* state);
   CScrLuaInitForm* func_CMauiTextSetTextScale_LuaFuncDef();
@@ -5619,6 +5886,11 @@ namespace moho
   int cfunc_CUIWorldViewSetHighlightEnabledL(LuaPlus::LuaState* state);
 
   /**
+   * Added in our engine implementation: publishes `CUIWorldView:SetIgnoreUnits(bool)`.
+   */
+  CScrLuaInitForm* func_CUIWorldViewSetIgnoreUnits_LuaFuncDef();
+
+  /**
    * Unwraps raw Lua callback context and forwards to
    * `cfunc_CLuaWldUIProviderDestroyL`.
    */
@@ -6091,7 +6363,9 @@ namespace moho
     LuaPlus::LuaObject* outQueueTable
   );
 
-  /** Per-beat refresh of the factory build-queue mirror: rebuilds a snapshot for the currently displayed factory. */
+  /**
+   * Per-beat refresh of the factory build-queue mirror: rebuilds a snapshot for the currently displayed factory.
+   */
   void UI_FactoryCommandQueueHandlerBeat();
 
   /**

@@ -45,13 +45,17 @@ namespace moho
       std::int32_t noSupply = 0;
     };
 
-    // Legacy compatibility parameters. The independent backend ignores the
-    // caller arena; CMovie retains its work-buffer field to preserve layout.
+    /**
+     * Legacy compatibility parameters. The independent backend ignores the
+     * caller arena; CMovie retains its work-buffer field to preserve layout.
+     */
     using SofdecCreateParams = ::moho::MwsfcreCreateParams;
 
     constexpr std::int32_t kSofdecStatFailed = 4;
     constexpr std::int32_t kSofdecStatPreparing = 1;
-    /** Sofdec player has run the movie to its end; the UI polls for this. */
+    /**
+     * Sofdec player has run the movie to its end; the UI polls for this.
+     */
     constexpr std::int32_t kSofdecStatPlayEnd = 3;
     constexpr std::int32_t kMovieMaxBitsPerSecond = 6000000;
     constexpr std::int32_t kSofdecHeaderProbeBytes = 5000;
@@ -134,15 +138,13 @@ namespace moho
     CMovie** const outMovie
   )
   {
-    CMovie* allocatedStorage = static_cast<CMovie*>(::operator new(sizeof(CMovie), std::nothrow));
+    CMovie* allocatedStorage = static_cast<CMovie*>(::operator new(sizeof(CMovie)));
     CMovie* constructedMovie = nullptr;
-    if (allocatedStorage != nullptr) {
-      try {
-        constructedMovie = ::new (allocatedStorage) CMovie();
-      } catch (...) {
-        ::operator delete(allocatedStorage);
-        throw;
-      }
+    try {
+      constructedMovie = ::new (allocatedStorage) CMovie();
+    } catch (...) {
+      ::operator delete(allocatedStorage);
+      throw;
     }
 
     *outMovie = constructedMovie;

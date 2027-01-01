@@ -28,7 +28,9 @@ namespace scfa::editor
       EdTextureLibrary& library,
       bool withAlpha
     );
-    /** Test runs: the next field drawn opens its browser. */
+    /**
+     * Test runs: the next field drawn opens its browser.
+     */
     void AskOpen() noexcept
     {
       mOpenAsk = true;

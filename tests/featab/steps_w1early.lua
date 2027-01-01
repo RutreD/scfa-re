@@ -1,7 +1,7 @@
 -- W1: the pale shadow-shaped patch on the water over an underwater commander (scene seabed, 6 deep, snow falling).
 -- It shows in every run's first seconds, then the exposure adapts and the deep water goes dark: automatic exposure
 -- stays off here so it remains visible. Each step switches one part off, then it comes back.
-LOOK = { 'ren_HdrAutoExposure 0', 'ren_Weather 2', 'ren_WeatherRampSeconds 0', 'ren_CloudShadows 0' }
+LOOK = { 'ren_HdrAutoExposure 0', 'ren_Weather 2', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_CloudShadows 0' }
 AB_PRESETS = {
     above = { 30, 0.95, 30, 0, 0 },
     slant = { 26, 0.6, 30, 0, 0 },

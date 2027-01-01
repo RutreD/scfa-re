@@ -36,15 +36,21 @@ namespace scfa::editor
     EdUnitViewer(EdUnitLabPanel& lab, EdModPanel& project);
 
     void Draw(bool& open);
-    /** Draws the icon of the lab's unit into the project (done a few frames later, when the renderer has drawn it). */
+    /**
+     * Draws the icon of the lab's unit into the project (done a few frames later, when the renderer has drawn it).
+     */
     [[nodiscard]] std::expected<void, std::string> AskIcon();
-    /** Called once a frame (also while the panel is hidden): finishes an icon asked for. */
+    /**
+     * Called once a frame (also while the panel is hidden): finishes an icon asked for.
+     */
     void Frame();
     [[nodiscard]] int DrawnPixels() const noexcept
     {
       return mDrawnPixels;
     }
-    /** The view shows the projectile of this weapon (its place in the blueprint), or the unit (-1). */
+    /**
+     * The view shows the projectile of this weapon (its place in the blueprint), or the unit (-1).
+     */
     void ShowWeapon(
       const int weapon
     ) noexcept
@@ -55,7 +61,9 @@ namespace scfa::editor
     {
       return mStatus;
     }
-    /** Brings the panel to the front of its dock the next time it is drawn. */
+    /**
+     * Brings the panel to the front of its dock the next time it is drawn.
+     */
     void Focus() noexcept
     {
       mFocus = true;
@@ -69,18 +77,26 @@ namespace scfa::editor
       mPitch = pitch;
     }
 
-    /** The animated unit in the view (the scene reads and fills it). */
+    /**
+     * The animated unit in the view (the scene reads and fills it).
+     */
     [[nodiscard]] UnitPreviewState& Preview() noexcept
     {
       return mPreview;
     }
 
-    /** The game's icon of a unit, decoded to `side` x `side` RGBA bytes (set by the app). */
+    /**
+     * The game's icon of a unit, decoded to `side` x `side` RGBA bytes (set by the app).
+     */
     std::function<bool(const std::string&, int, std::vector<std::uint8_t>&)> loadGameIcon;
-    /** Icons for every unit the project edits or derives, one after another. */
+    /**
+     * Icons for every unit the project edits or derives, one after another.
+     */
     void AskBatch();
     [[nodiscard]] std::expected<void, std::string> AskIconFor(const std::string& unit);
-    /** Test runs (`/iconrecipe`): the icon's recipe; how many of its three pictures the last icon made. */
+    /**
+     * Test runs (`/iconrecipe`): the icon's recipe; how many of its three pictures the last icon made.
+     */
     void SetIconRecipe(
       const float heading,
       const float pitch,
@@ -99,7 +115,9 @@ namespace scfa::editor
     {
       return (mIconPictures[0] != 0U ? 1 : 0) + (mIconPictures[1] != 0U ? 1 : 0) + (mIconPictures[2] != 0U ? 1 : 0);
     }
-    /** After Make icon: how the made icon compares with the game's (empty before). */
+    /**
+     * After Make icon: how the made icon compares with the game's (empty before).
+     */
     [[nodiscard]] const std::string& Comparison() const noexcept
     {
       return mCompare;
@@ -114,9 +132,11 @@ namespace scfa::editor
     std::string mCompare;
     std::vector<std::uint8_t> mShipped;
     std::vector<std::uint8_t> mMade;
-    // The icon's recipe (FAF Studio's Icons panel): its own turn, the field of view (0: the game's flat thumbnail),
-    // how much of the icon the unit fills, the light edge; and the pictures of the last icon (render, game,
-    // difference).
+    /**
+     * The icon's recipe (FAF Studio's Icons panel): its own turn, the field of view (0: the game's flat thumbnail),
+     * how much of the icon the unit fills, the light edge; and the pictures of the last icon (render, game,
+     * difference).
+     */
     float mIconHeading = 35.0f;
     float mIconPitch = 15.0f;
     float mIconFov = 0.0f;
@@ -133,7 +153,9 @@ namespace scfa::editor
       const std::string& unit,
       int projectileOf = -1
     );
-    /** -1: the unit; else the projectile of that weapon (its place in the blueprint's list) is shown. */
+    /**
+     * -1: the unit; else the projectile of that weapon (its place in the blueprint's list) is shown.
+     */
     int mShowWeapon = -1;
     std::string mFailed; // the last key whose picture couldn't be asked for (not asked again)
 
@@ -145,7 +167,9 @@ namespace scfa::editor
     int mDrawnPixels = 0;
     float mHeading = 35.0f; // degrees
     float mPitch = 15.0f;
-    // An icon being made.
+    /**
+     * An icon being made.
+     */
     std::shared_ptr<moho::CD3DDynamicTextureSheet> mIconSheet;
     std::string mIconUnit;
     int mIconFrames = -1;

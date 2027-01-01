@@ -4,7 +4,9 @@
 
 namespace platform::window::sdl
 {
-  /** Added in our engine implementation (issue #594): whether the Win32 shim's SetFocus raises `window`. */
+  /**
+   * Added in our engine implementation (issue #594): whether the Win32 shim's SetFocus raises `window`.
+   */
   [[nodiscard]] constexpr bool SetFocusRaises(
     const void* const window,
     const void* const keyboardFocus

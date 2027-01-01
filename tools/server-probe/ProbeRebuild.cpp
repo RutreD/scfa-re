@@ -48,7 +48,9 @@ namespace scfa::probe
 {
   namespace
   {
-    /** The engine's common services, as the server starts them (its `CServerApp`). */
+    /**
+     * The engine's common services, as the server starts them (its `CServerApp`).
+     */
     class CProbeApp final : public moho::IWinApp
     {
     public:
@@ -103,16 +105,15 @@ namespace scfa::probe
       at.qx = data.mCurTransform.orient_.x;
       at.qy = data.mCurTransform.orient_.y;
       at.qz = data.mCurTransform.orient_.z;
-      visit(
-        id,
-        at,
-        remote::client::PredictMotionOf(
-          found ? held.blueprint : nullptr,
-          found && held.isUnit,
-          data,
-          {held.speedMult, held.accelerationMult, held.turnMult}
-        )
+      remote::client::SPredictMotion motion = remote::client::PredictMotionOf(
+        found ? held.blueprint : nullptr,
+        found && held.isUnit,
+        data,
+        {held.speedMult, held.accelerationMult, held.turnMult}
       );
+      motion.waits = found && held.waits;
+      motion.idle = found && held.idle;
+      visit(id, at, motion);
     });
   }
 
@@ -124,6 +125,12 @@ namespace scfa::probe
   const remote::client::CSyncRebuilder* CProbeRebuild::Rebuilder() const noexcept
   {
     return mState && mState->client ? &mState->client->Rebuilder() : nullptr;
+  }
+
+  std::span<const remote::wire::SArmyRecord> CProbeRebuild::Armies() const noexcept
+  {
+    return mState && mState->client ? std::span<const remote::wire::SArmyRecord>(mState->client->Armies())
+                                    : std::span<const remote::wire::SArmyRecord>{};
   }
 
   CProbeRebuild::CProbeRebuild() = default;
@@ -222,7 +229,7 @@ namespace scfa::probe
     if (auto loaded = scfa::headless::LoadSessionScenario(sessionInfo, gameData); !loaded) {
       return loaded;
     }
-    moho::SCFA_BeginSession(false);
+    moho::SCFA_BeginSession(sessionInfo);
     mState->sessionState.reset(gameData.mState);
     mState->rules.reset(gameData.mGameRules);
     mState->map.reset(gameData.mWldMap);

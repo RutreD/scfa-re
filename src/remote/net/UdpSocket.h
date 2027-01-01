@@ -6,8 +6,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // Added in our engine implementation, net channel (plan WP10.1): the UDP socket under a channel. BSD sockets on
 // Linux, Winsock on Windows, non-blocking. One socket serves a whole game, so `Wait` polls that one socket; epoll
@@ -20,7 +22,9 @@
 
 namespace scfa::remote::net
 {
-  /** An IPv6 address, or an IPv4 one as ::ffff:a.b.c.d. Network byte order. */
+  /**
+   * An IPv6 address, or an IPv4 one as ::ffff:a.b.c.d. Network byte order.
+   */
   using IpAddress = std::array<std::uint8_t, 16>;
 
   [[nodiscard]] constexpr IpAddress MapIpv4(
@@ -37,20 +41,30 @@ namespace scfa::remote::net
     return out;
   }
 
-  /** An IPv4 address (::ffff:a.b.c.d). */
+  /**
+   * An IPv4 address (::ffff:a.b.c.d).
+   */
   [[nodiscard]] bool IsIpv4(const IpAddress& address) noexcept;
-  /** The IPv4 address in host order; 0 for an IPv6 one. */
+  /**
+   * The IPv4 address in host order; 0 for an IPv6 one.
+   */
   [[nodiscard]] std::uint32_t Ipv4Of(const IpAddress& address) noexcept;
-  /** `::` or 0.0.0.0: any of the machine's addresses. */
+  /**
+   * `::` or 0.0.0.0: any of the machine's addresses.
+   */
   [[nodiscard]] bool IsAnyAddress(const IpAddress& address) noexcept;
   /**
    * What an allowlist entry and a per-address handshake budget match: an IPv4 address itself; an IPv6 address's /64,
    * the rest zeroed.
    */
   [[nodiscard]] IpAddress AddressPrefix(const IpAddress& address) noexcept;
-  /** a.b.c.d for IPv4; RFC 5952 text for IPv6 (lower case, the longest run of zero groups as ::). */
+  /**
+   * a.b.c.d for IPv4; RFC 5952 text for IPv6 (lower case, the longest run of zero groups as ::).
+   */
   [[nodiscard]] std::string AddressText(const IpAddress& address);
-  /** a.b.c.d, or IPv6 text (with or without [ ]), an embedded IPv4 tail included; no zone (%eth0). */
+  /**
+   * a.b.c.d, or IPv6 text (with or without [ ]), an embedded IPv4 tail included; no zone (%eth0).
+   */
   [[nodiscard]] bool ParseAddress(std::string_view text, IpAddress& out);
 
   struct IpAddressHash
@@ -83,7 +97,9 @@ namespace scfa::remote::net
     {
       return net::IsIpv4(address);
     }
-    /** Host order; 0 for an IPv6 endpoint. */
+    /**
+     * Host order; 0 for an IPv6 endpoint.
+     */
     [[nodiscard]] std::uint32_t Ipv4() const noexcept
     {
       return Ipv4Of(address);
@@ -94,9 +110,13 @@ namespace scfa::remote::net
     {
       return address == other.address && port == other.port;
     }
-    /** The address and the port, as the handshake's cookies are bound to them. */
+    /**
+     * The address and the port, as the handshake's cookies are bound to them.
+     */
     [[nodiscard]] std::array<std::uint8_t, 18> Key() const noexcept;
-    /** a.b.c.d:port, or [ipv6]:port. */
+    /**
+     * a.b.c.d:port, or [ipv6]:port.
+     */
     [[nodiscard]] std::string Text() const;
   };
 
@@ -105,7 +125,9 @@ namespace scfa::remote::net
     [[nodiscard]] static std::size_t operator()(const SEndpoint& endpoint) noexcept;
   };
 
-  /** "a.b.c.d:port" or "[ipv6]:port"; false for anything else, a port of 0 included. */
+  /**
+   * "a.b.c.d:port" or "[ipv6]:port"; false for anything else, a port of 0 included.
+   */
   [[nodiscard]] bool ParseEndpoint(std::string_view text, SEndpoint& out);
   /**
    * Added in our engine implementation: what ParseEndpoint takes, or "name:port" with a DNS host name (letters,
@@ -117,6 +139,15 @@ namespace scfa::remote::net
    * resolver (blocking), its first IPv4 address preferred, else its first IPv6 one. Why not, when neither.
    */
   [[nodiscard]] std::expected<SEndpoint, std::string> ResolveEndpoint(std::string_view text);
+  /**
+   * Added in our engine implementation: the same, with the name's first IPv4 and its first IPv6 address.
+   */
+  [[nodiscard]] std::expected<std::vector<SEndpoint>, std::string> ResolveEndpoints(std::string_view text);
+  /**
+   * Added in our engine implementation: this computer's own address on its way to `to` (nothing is sent); none without
+   * a route.
+   */
+  [[nodiscard]] std::optional<IpAddress> LocalAddressTowards(const SEndpoint& to);
 
   class CUdpSocket
   {
@@ -126,7 +157,9 @@ namespace scfa::remote::net
     CUdpSocket(const CUdpSocket&) = delete;
     CUdpSocket& operator=(const CUdpSocket&) = delete;
 
-    /** Binds to `local`; a port of 0 takes any free one, which `Local` then names. */
+    /**
+     * Binds to `local`; a port of 0 takes any free one, which `Local` then names.
+     */
     [[nodiscard]] std::expected<void, std::string> Open(const SEndpoint& local);
     void Close() noexcept;
 
@@ -140,14 +173,18 @@ namespace scfa::remote::net
      * On a socket bound to any address that is the one an answer must leave from.
      */
     [[nodiscard]] int ReceiveFrom(void* out, std::size_t capacity, SEndpoint& from, IpAddress* to = nullptr) noexcept;
-    /** Until a datagram is waiting, for at most `milliseconds`. */
+    /**
+     * Until a datagram is waiting, for at most `milliseconds`.
+     */
     void Wait(int milliseconds) noexcept;
 
     [[nodiscard]] SEndpoint Local() const noexcept
     {
       return mLocal;
     }
-    /** An IPv6 socket, which reaches IPv4 peers too; false for an IPv4 one. */
+    /**
+     * An IPv6 socket, which reaches IPv4 peers too; false for an IPv4 one.
+     */
     [[nodiscard]] bool DualStack() const noexcept
     {
       return mDualStack;

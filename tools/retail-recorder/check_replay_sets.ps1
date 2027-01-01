@@ -5,7 +5,7 @@
 #
 # Without -Replay it plays every replay in tests/replay_sets/replays.tsv. Needs build.bat's
 # recorder.exe and recorder.dll, and the game folder with the init files (tools/replay-parity writes
-# them; in CI tools/parity-data/sets_stage.py does, one per replay, hence -InitPattern). The exe is
+# them; in CI `scfa_replays sets` does, one per replay, hence -InitPattern). The exe is
 # copied there under a test name; the playable one stays.
 # Exit code: 0 all stored hashes found and every recorded checksum matched, 1 otherwise.
 param(

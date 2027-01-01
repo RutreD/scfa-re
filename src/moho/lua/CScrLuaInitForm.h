@@ -90,8 +90,10 @@ namespace moho
      * Returns the per-symbol doc/source string.
      */
     [[nodiscard]] const char* GetDocString() const;
-    // A virtual destructor here took slot 0 and pushed Run into slot 1 in every one of them. Nothing deletes through a
-    // CScrLuaInitForm*; the forms are static objects that link themselves into their set.
+    /**
+     * A virtual destructor here took slot 0 and pushed Run into slot 1 in every one of them. Nothing deletes through a
+     * CScrLuaInitForm*; the forms are static objects that link themselves into their set.
+     */
     ~CScrLuaInitForm() = default;
 
     virtual void Run(LuaPlus::LuaState* state) = 0;

@@ -37,13 +37,17 @@ namespace moho
      */
     ~WeakObject() noexcept;
 
-    // The first `WeakPtr` aimed at this object, or null. Every node on the
-    // chain holds this object's address in its `ownerLinkSlot`.
+    /**
+     * The first `WeakPtr` aimed at this object, or null. Every node on the
+     * chain holds this object's address in its `ownerLinkSlot`.
+     */
     WeakPtrNode* weakLinkHead_;
   };
 
   static_assert(sizeof(WeakObject) == sizeof(void*), "WeakObject must be one pointer");
-  // `WeakPtr` uses the object's address as its chain-head slot.
+  /**
+   * `WeakPtr` uses the object's address as its chain-head slot.
+   */
   static_assert(offsetof(WeakObject, weakLinkHead_) == 0, "WeakObject::weakLinkHead_ must lead the object");
 } // namespace moho
 

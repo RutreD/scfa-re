@@ -82,6 +82,36 @@ namespace
 
 TEST(
   SwapChainPolicy,
+  OnlyAWindowOfTheDesktopTakesTheScreen
+)
+{
+  using scfa::gal::dxgi::MayTakeTheScreen;
+  EXPECT_TRUE(MayTakeTheScreen(true, false, false));
+  EXPECT_FALSE(MayTakeTheScreen(true, false, true)) << "the engine's viewport, a child of its frame";
+  EXPECT_FALSE(MayTakeTheScreen(true, true, false)) << "the picture is fitted into the desktop's size";
+  EXPECT_FALSE(MayTakeTheScreen(false, false, false));
+}
+
+/**
+ * A driver that refuses the wanted chain leaves the one before; asked for at every present it would never draw calmly.
+ */
+TEST(
+  SwapChainPolicy,
+  AChainIsAskedForOnce
+)
+{
+  scfa::gal::dxgi::AskOnce ask;
+  EXPECT_FALSE(ask.MustAsk(1U, 1U, true)) << "it is what is wanted";
+  EXPECT_FALSE(ask.MustAsk(1U, 0U, false)) << "minimised: later";
+  EXPECT_TRUE(ask.MustAsk(1U, 0U, true));
+  EXPECT_FALSE(ask.MustAsk(1U, 0U, true)) << "refused";
+  EXPECT_TRUE(ask.MustAsk(1U, 2U, true)) << "another wish";
+  EXPECT_FALSE(ask.MustAsk(2U, 2U, true));
+  EXPECT_TRUE(ask.MustAsk(2U, 0U, true)) << "the first wish, after a chain that was made";
+}
+
+TEST(
+  SwapChainPolicy,
   ClassifyPresent
 )
 {

@@ -4,7 +4,7 @@
 #
 #   cmake -P tests/launch/on-windows.cmake
 #
-# It needs LLVM (LLVM_ROOT), Visual Studio's libraries, Git and Python, and puts a few MB into <TEMP>\scfa-re-on-windows.
+# It needs LLVM (LLVM_ROOT), Visual Studio's libraries, Git and Ninja, and puts a few MB into <TEMP>\scfa-re-on-windows.
 # It says for each line below whether it holds, and fails after the last one when any does not.
 #
 # It is for a machine of its own, not for a developer's: it starts and ends programs. on-each-system.cmake beside it types
@@ -250,15 +250,27 @@ link_cached("a mistake in the source does, with the linker's words" "^1, no prog
 
 # ---- The sampler ----
 
-file(WRITE "${WORK}/busy.c" "#include <windows.h>
-int main(void) { ULONGLONG end = GetTickCount64() + 3000; volatile int n = 0; while (GetTickCount64() < end) ++n; return 7; }
-")
+file(WRITE "${WORK}/busy.c" [=[
+#include <stdio.h>
+#include <windows.h>
+__declspec(noinline) void Work(void) {
+  ULONGLONG end = GetTickCount64() + 3000; volatile int n = 0; while (GetTickCount64() < end) ++n; }
+int main(int argc, char** argv) {
+  for (int at = 1; at < argc; ++at) printf("[%s]", argv[at]);
+  fflush(stdout); Work(); return 7; }
+]=])
 execute_process(COMMAND "${LLVM}/clang-cl.exe" /nologo /Zi busy.c /Febusy.exe WORKING_DIRECTORY "${WORK}"
   OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
-execute_process(COMMAND python "${SOURCE}/scripts/perf/sampler64.py" --run "${WORK}/report.txt" "${WORK}/busy.exe"
+execute_process(COMMAND "${CMAKE_COMMAND}" -P "${SOURCE}/tools/sampler/Build.cmake" COMMAND_ERROR_IS_FATAL ANY)
+set(sampler "${SOURCE}/build/sampler-tool/scfa_sampler")
+execute_process(COMMAND "${sampler}" run "${WORK}/report.txt" "${WORK}/busy.exe" "a b" "" "c\\"
   RESULT_VARIABLE status OUTPUT_VARIABLE text ERROR_VARIABLE text)
 file(READ "${WORK}/report.txt" report)
-expect("the sampler ends with the program, with its status and its samples" "${status} ${report}" "^7 == frames")
+expect("the sampler ends with the program, with its status and its samples" "${status} ${report}"
+  "^7 .*\n== main: [0-9]+ samples.*% Work\n")
+expect("the program gets its options as they are" "${text}" "^\\[a b\\]\\[\\]\\[c\\\\\\]")
+execute_process(COMMAND "${sampler}" callers "${WORK}/report.folded" main Work OUTPUT_VARIABLE text)
+expect("and it says who calls a function" "${text}" "^Work: .* % of it: main\n$")
 
 if(WRONG GREATER 0)
   message(FATAL_ERROR "${WRONG} of these do not hold.")

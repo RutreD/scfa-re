@@ -31,7 +31,9 @@ namespace moho
     , mMouseScreenPos(other.mMouseScreenPos)
   {}
 
-  /** Unlinks this cursor info from the hovered-unit weak-owner chain. */
+  /**
+   * Unlinks this cursor info from the hovered-unit weak-owner chain.
+   */
   MouseInfo::~MouseInfo() = default;
 
   /**

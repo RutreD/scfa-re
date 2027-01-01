@@ -4,6 +4,7 @@
 
 // Private to moho/sim: helpers the pieces of the former SimLuaFunctions.cpp share.
 
+#include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/SimPrivate.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 

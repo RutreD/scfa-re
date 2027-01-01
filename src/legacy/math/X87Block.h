@@ -4,7 +4,7 @@
 
 #include "platform/PlatformDefines.h"
 
-#if SCFA_ARCH_X86
+#if SCFA_ARCH_X86 // math/rounding#x87-in-software
 
 /**
  * One block of x87 instructions of the 32-bit engine, in AT&T syntax:
@@ -60,7 +60,9 @@
                          "xmm6",                                                                                       \
                          "xmm7")
 
-/// The results of `SCFA_X87` without their parentheses.
+/**
+ * The results of `SCFA_X87` without their parentheses.
+ */
 #define SCFA_X87_LIST(...) __VA_ARGS__
 
 #endif

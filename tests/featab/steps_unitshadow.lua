@@ -5,7 +5,7 @@ AB_PRESETS = {
     mid = { 45, 0.75, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'all_close', { 'ren_CloudShadows 0', 'ren_WeatherRampSeconds 0', 'ren_Weather 0' }, 'close' },
+    { 'all_close', { 'ren_CloudShadows 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 0' }, 'close' },
     { 'all_mid', {}, 'mid' },
     { 'contact0', { 'ren_AoContact 0' }, 'mid' },
     { 'rayao0', { 'ren_AoContact 0.35', 'ren_RayAo 0' }, 'mid' },

@@ -8,6 +8,8 @@
 #include <memory>
 #include <utility>
 
+#include "moho/render/ScreenCover.h"
+
 namespace scfa::gal
 {
   class Device;
@@ -26,6 +28,7 @@ namespace moho
   extern float ren_HdrExposure;
   extern float ren_HdrKnee;
   extern int ren_HdrDebug;
+  extern int ren_HdrBeginUi;
   extern int ren_HdrUiExact;
   extern int ren_HdrAutoExposure;
   extern float ren_HdrAutoKey;
@@ -71,8 +74,9 @@ namespace moho
    *
    * Every world pass binds the head through the device's writer lock (`CD3DDevice::SetRenderTarget2`,
    * `GetWriterLock1`) and the water and effects read the view's frame copy (`WRenViewport::mPrimaryTargetLocks`).
-   * `BeginView` swaps both for float targets of the head's size, so those passes draw unchanged; `EndView` maps
-   * the float frame into the head over the current viewport and puts both back. The post passes (TAA, FXAA,
+   * `BeginView` swaps both for float targets of the size the lanes hold (the head's, or the render scale's smaller
+   * ones while the world is drawn scaled), so those passes draw unchanged; `EndView` maps the float frame into
+   * the head (or the scaled colour target) over the current viewport and puts both back. The post passes (TAA, FXAA,
    * sharpening, grading), the view's overlay, the bloom and the interface then run on the 8-bit head as before.
    */
   class HdrRenderer
@@ -81,10 +85,24 @@ namespace moho
     [[nodiscard]] static HdrRenderer& Get();
 
     /**
-     * Starts the float frame for one world view on `head`, whose frame copy is `frameCopy`: the float frame starts as a
-     * copy of what the head holds, and is bound with the head's depth.
+     * Added in our engine implementation (`ren_HdrBeginClear`): the head's colour target was just cleared to 0. While
+     * nothing is drawn after it, `BeginView` clears the float frame instead of copying the head into it. Until
+     * `EndHeadFrames` the draws say where they are, so that it needs only their part (`ren_HdrBeginRect`).
      */
-    bool BeginView(int head, std::shared_ptr<CD3DRenderTarget>& frameCopy);
+    void NoteHeadCleared(int head);
+
+    /**
+     * The interface frames under the world views are drawn.
+     */
+    void EndHeadFrames() noexcept;
+
+    /**
+     * Starts the float frame for one world view on `head`, whose frame copy is `frameCopy`: the float frame starts as a
+     * copy of what the head holds, and is bound with the head's depth. The float frame is `targetWidth` x
+     * `targetHeight`, the size of the targets in the head's lanes (the render scale's smaller ones while the world is
+     * drawn scaled); 0 means the head's own size.
+     */
+    bool BeginView(int head, std::shared_ptr<CD3DRenderTarget>& frameCopy, int targetWidth = 0, int targetHeight = 0);
 
     /**
      * Maps the float frame into the head and restores the head and the frame copy. Does nothing if not begun. With
@@ -93,15 +111,23 @@ namespace moho
      */
     bool EndView(bool intoFrameCopy = false);
 
-    /** Restores the head and the frame copy without drawing, for a view whose frame is dropped by an error. */
+    /**
+     * Restores the head and the frame copy without drawing, for a view whose frame is dropped by an error.
+     */
     void DropView() noexcept;
 
     /**
      * Brackets an interface pass drawn in the world (range rings; playable boundary and `RenUI`): `BeginInterface`
-     * copies the float frame into the head (free while the view runs; `EndView` overwrites it).
+     * copies the float frame into the head (free while the view runs; `EndView` overwrites it). With `cover`, what the
+     * pass can draw at most, only the pixels it may touch are copied, marked and cut, and none when it covers nothing.
      */
-    void BeginInterface();
+    void BeginInterface(const ScreenCover* cover = nullptr);
     void EndInterface();
+
+    /**
+     * Added in our engine implementation (`ren_HdrUiRect`): whether a cover given to `BeginInterface` is used now.
+     */
+    [[nodiscard]] bool TakesCover() const noexcept;
 
     /**
      * Cuts the interface's pixels (the mask's) to 1 again, from the frame as it is now. Called before the fog of war:
@@ -116,13 +142,17 @@ namespace moho
      */
     void SetMeterArea(const float* corners, float settle) noexcept;
 
-    /** Whether the float frame is bound now (between `BeginView` and `EndView`): light above white is kept. */
+    /**
+     * Whether the float frame is bound now (between `BeginView` and `EndView`): light above white is kept.
+     */
     [[nodiscard]] bool InView() const noexcept
     {
       return mInView;
     }
 
-    /** Whether `EndView` mapped a frame with a tone curve since the last call; asked once per head and frame. */
+    /**
+     * Whether `EndView` mapped a frame with a tone curve since the last call; asked once per head and frame.
+     */
     [[nodiscard]] bool TakeMapped() noexcept
     {
       return std::exchange(mMapped, false);
@@ -144,21 +174,37 @@ namespace moho
       }
     };
 
-    /** Whether `ren_Hdr` is on and the last device it was tried on could draw it. */
+    /**
+     * Whether `ren_Hdr` is on and the last device it was tried on could draw it.
+     */
     [[nodiscard]] bool Runs() const noexcept;
+
+    /**
+     * Whether a device can draw the world into a floating-point frame (`ren_Hdr`): asks only, and makes nothing.
+     */
+    [[nodiscard]] static bool DeviceCanDraw(scfa::gal::Device& device);
 
   private:
     [[nodiscard]] bool IsSupported();
     [[nodiscard]] bool EnsureTargets(int width, int height);
-    /** Meters the float frame and eases the automatic exposure; whether `mExposure` holds it for this frame. */
+    /**
+     * Whether this view's interface passes are marked at all.
+     */
+    [[nodiscard]] bool MarksInterface() const noexcept;
+    /**
+     * Meters the float frame and eases the automatic exposure; whether `mExposure` holds it for this frame.
+     */
     [[nodiscard]] bool
     MeterExposure(scfa::gal::RenderTarget* scene, scfa::gal::RenderTarget* mask, const float view[4], bool area);
-    /** Spreads the float frame's light above white into the bloom levels; the largest one, or null without bloom. */
+    /**
+     * Spreads the float frame's light above white into the bloom levels; the largest one, or null without bloom.
+     */
     [[nodiscard]] scfa::gal::RenderTarget* Bloom(scfa::gal::RenderTarget* scene);
     [[nodiscard]] bool EnsureBloomLevels();
 
     scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
+    bool mCoverSupported = false; // ren_HdrUiRect: Direct3D 12 and Vulkan
     std::shared_ptr<scfa::gal::GpuProgram> mProgram;
     std::shared_ptr<scfa::gal::GpuProgram> mMaskProgram;
     std::shared_ptr<scfa::gal::GpuProgram> mClampProgram;
@@ -171,11 +217,15 @@ namespace moho
     // per head (0, 1), each metering its own view: one element, exposure, average, target, written
     std::shared_ptr<scfa::gal::GpuBuffer> mExposure[2];
     bool mExposureRestart[2] = {true, true};
-    // SetMeterArea: the map's corners in normalized device coordinates, and whether they hold this view's
+    /**
+     * SetMeterArea: the map's corners in normalized device coordinates, and whether they hold this view's
+     */
     float mMeterArea[12]{};
     bool mMeterAreaSet = false;
     float mMeterSettle = 0.0f;
-    // ren_HdrBloom: halvings of the float frame, the light above white (WideBloomShader.h)
+    /**
+     * ren_HdrBloom: halvings of the float frame, the light above white (WideBloomShader.h)
+     */
     static constexpr int kBloomLevels = 5;
     struct BloomLevel
     {
@@ -190,15 +240,25 @@ namespace moho
     std::chrono::steady_clock::time_point mExposureTime[2]{};
     int mWidth = 0;
     int mHeight = 0;
-    // Outside a view: the float frame and the float frame copy. Inside one: the head's own lock and the view's
-    // own frame copy, which `EndView` swaps back.
+    /**
+     * Outside a view: the float frame and the float frame copy. Inside one: the head's own lock and the view's
+     * own frame copy, which `EndView` swaps back.
+     */
     std::shared_ptr<ID3DRenderTarget> mScene;
     std::shared_ptr<CD3DRenderTarget> mCopy;
     std::shared_ptr<CD3DRenderTarget>* mCopySlot = nullptr;
+    /**
+     * NoteHeadCleared: the cleared target, what the float frame is cleared to, and the frame's draws until then.
+     */
+    std::weak_ptr<ID3DRenderTarget> mClearedHead;
+    std::uint32_t mClearedColor = 0U;
+    std::uint32_t mClearedDraws = 0U;
     std::shared_ptr<ID3DRenderTarget> mMask; // 8-bit, head-sized: the interface mask (red)
     bool mInterfaceBegun = false;
     std::uint32_t mInterfaceDraws = 0U; // the frame's draws when the interface pass began
     bool mMaskReady = false;            // this view's mask is written
+    ScreenRect mInterfaceRect;          // ren_HdrUiRect: the pixels the interface pass may touch; empty: every one
+    ScreenRect mMaskRect;               // and those of all this view's passes so far; empty: every one
     int mHead = -1;
     bool mInView = false;
     bool mMapped = false; // TakeMapped

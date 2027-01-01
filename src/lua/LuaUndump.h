@@ -30,7 +30,9 @@ struct ZIO
   const char* chunkName;      // ZIO::name   for error messages
 };
 
-/// End-of-stream sentinel the reader lane returns (upstream's `EOZ`).
+/**
+ * End-of-stream sentinel the reader lane returns (upstream's `EOZ`).
+ */
 constexpr int kLuaEndOfStream = -1;
 
 /**
@@ -48,8 +50,10 @@ struct LoadState
 
 namespace LuaPlus
 {
-  // Binary-chunk loader entry points, in LuaObject.cpp alongside the file-private sub-loaders they drive. External
-  // linkage so `luaU_undump` in LuaParser.cpp can invoke them by name.
+  /**
+   * Binary-chunk loader entry points, in LuaObject.cpp alongside the file-private sub-loaders they drive. External
+   * linkage so `luaU_undump` in LuaParser.cpp can invoke them by name.
+   */
   void LuaLoadChunkHeader(LoadState* loadState);
   Proto* LuaLoadProtoObject(LoadState* loadState, TString* fallbackSource);
 

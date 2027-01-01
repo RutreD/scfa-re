@@ -1,0 +1,37 @@
+name: Keep the compiled code of master
+description: >-
+  Saves what the build before it has compiled, for the action compiled-code of later runs, on master alone. It stands
+  behind the build and not behind the tests: an object is right whatever a test finds, and most runs on master are
+  replaced by the next push before their tests end. A run that somebody started by hand may build an old commit, so it
+  saves nothing. The job needs `cache-mode: write`.
+inputs:
+  job:
+    description: The same word as for compiled-code
+    required: true
+runs:
+  using: composite
+  steps:
+    # What this build did not use goes, or each entry would be larger than the one before. When nearly everything was
+    # there already, the entry that this run took stays: a change of a few files is no reason to send all of it again.
+    - id: compiled
+      shell: bash
+      run: |
+        read -r hits misses never < <(ccache --print-stats | awk '
+          $1 == "preprocessed_cache_hit" || $1 == "direct_cache_hit" { hits += $2 }
+          $1 == "cache_miss" { misses = $2 }
+          $1 == "compile_failed" { never = $2 }
+          END { print hits + 0, misses + 0, never + 0 }')
+        if [ $((hits + misses)) == 0 ]; then
+          echo "::warning::Nothing was compiled through the cache. The configure says why: No compiler cache"
+        fi
+        ccache --evict-older-than "$(($(date +%s) - COMPILED_CODE_SINCE))s"
+        size=$(du -sm tmp/compiled-code | cut -f1)
+        # The last ones are those that the cache may not keep: docs/reference/SWITCHES.md, "What a source must not do".
+        echo "$hits sources were taken from the cache, $misses compiled, and $never compiled as in every run; it holds $size MB" |
+          tee -a "$GITHUB_STEP_SUMMARY"
+        if [ $((misses * 20)) -gt "$hits" ]; then echo "many=yes" >> "$GITHUB_OUTPUT"; fi
+    - if: steps.compiled.outputs.many == 'yes' && github.event_name != 'workflow_dispatch'
+      uses: $/.github/actions/save-cache
+      with:
+        path: tmp/compiled-code
+        key: objects-${{ inputs.job }}-${{ github.run_id }}-${{ github.run_attempt }}

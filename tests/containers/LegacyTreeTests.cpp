@@ -1,8 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // fa::set, fa::multiset, fa::map, fa::multimap (src/legacy/containers/Set.h, Map.h, RbTree.h)
-// against their std:: counterparts, with the red-black invariants checked after every step,
-// and the sentinel-tree helpers of Tree.h.
+// against their std:: counterparts, with the red-black invariants checked after every step.
 
 #include <gtest/gtest.h>
 
@@ -24,7 +23,6 @@
 #include "ContainerTestTypes.h"
 #include "legacy/containers/Map.h"
 #include "legacy/containers/Set.h"
-#include "legacy/containers/Tree.h"
 
 namespace
 {
@@ -54,20 +52,22 @@ namespace
     }
   };
 
+  using fa::detail::rb_links;
+
   template <class V, class KeyOf, class Less>
   struct RbWalk
   {
-    const RbNode<V>* head;
+    const rb_links* head;
     KeyOf keyOf;
     Less less;
     std::size_t count = 0;
     int blackHeight = -1;
-    const RbNode<V>* first = nullptr;
-    const RbNode<V>* previous = nullptr;
+    const rb_links* first = nullptr;
+    const rb_links* previous = nullptr;
     std::string error;
 
     RbWalk(
-      const RbNode<V>* const h,
+      const rb_links* const h,
       const KeyOf k,
       const Less l
     )
@@ -76,15 +76,23 @@ namespace
       , less(l)
     {}
 
+    [[nodiscard]] static const V& ValueOf(
+      const rb_links* const n
+    )
+    {
+      return static_cast<const RbNode<V>*>(n)->value;
+    }
+
     void Walk(
-      const RbNode<V>* const n,
+      const rb_links* const n,
+      const rb_links* const parent,
       const int blacks
     )
     {
       if (!error.empty()) {
         return;
       }
-      if (n == head) {
+      if (n == nullptr) {
         if (blackHeight < 0) {
           blackHeight = blacks;
         } else if (blackHeight != blacks) {
@@ -92,70 +100,76 @@ namespace
         }
         return;
       }
-      if (n->isNil != 0) {
-        error = "a nil node that is not the head";
+      if (n->is_header()) {
+        error = "a node whose next link is itself";
         return;
       }
-      if (n->left != head && n->left->parent != n) {
-        error = "a left child whose parent link is wrong";
+      if (n->parent() != parent) {
+        error = "a child whose parent link is wrong";
         return;
       }
-      if (n->right != head && n->right->parent != n) {
-        error = "a right child whose parent link is wrong";
-        return;
-      }
-      if (
-        n->color == fa::detail::kRbRed &&
-        (n->left->color == fa::detail::kRbRed || n->right->color == fa::detail::kRbRed)
-      ) {
+      if (!n->is_black() && (fa::detail::rb_is_red(n->left) || fa::detail::rb_is_red(n->right))) {
         error = "a red node with a red child";
         return;
       }
-      const int below = blacks + (n->color == fa::detail::kRbBlack ? 1 : 0);
-      Walk(n->left, below);
-      if (previous != nullptr && less(keyOf(n->value), keyOf(previous->value))) {
-        error = "keys out of order";
+      const int below = blacks + (n->is_black() ? 1 : 0);
+      Walk(n->left, n, below);
+      if (!error.empty()) {
         return;
+      }
+      if (previous != nullptr) {
+        if (less(keyOf(ValueOf(n)), keyOf(ValueOf(previous)))) {
+          error = "keys out of order";
+          return;
+        }
+        if (previous->next != n) {
+          error = "a next link that is not the next node in order";
+          return;
+        }
       }
       if (first == nullptr) {
         first = n;
       }
       previous = n;
       ++count;
-      Walk(n->right, below);
+      Walk(n->right, n, below);
     }
   };
 
-  /** The red-black and header invariants of an fa tree whose head is `head`. */
+  /**
+   * The red-black, header and order-link invariants of an fa tree whose `end()` stands on `headNode`: colours,
+   * black heights, parent links, key order, the header's root, smallest and largest, every `next`, and the size.
+   */
   template <class V, class KeyOf, class Less = std::less<int>>
   [[nodiscard]] ::testing::AssertionResult IsValidRbTree(
-    const RbNode<V>* const head,
+    const RbNode<V>* const headNode,
     const std::size_t size,
     const KeyOf keyOf,
     const Less less = Less{}
   )
   {
-    if (head == nullptr || head->isNil == 0) {
-      return ::testing::AssertionFailure() << "the head is not the nil node";
+    const rb_links* const head = headNode;
+    if (head == nullptr || !head->is_header()) {
+      return ::testing::AssertionFailure() << "the head's next link is not the head";
     }
-    if (head->color != fa::detail::kRbBlack) {
+    if (!head->is_black()) {
       return ::testing::AssertionFailure() << "the head is not black";
     }
-    const RbNode<V>* const root = head->parent;
+    const rb_links* const root = head->parent();
     if (size == 0) {
-      if (root != head || head->left != head || head->right != head) {
-        return ::testing::AssertionFailure() << "an empty tree's head does not point at itself";
+      if (root != nullptr || head->left != head || head->right != head) {
+        return ::testing::AssertionFailure() << "an empty tree's head has a root, a smallest or a largest node";
       }
       return ::testing::AssertionSuccess();
     }
-    if (root == head || root->parent != head) {
-      return ::testing::AssertionFailure() << "the root's parent is not the head";
+    if (root == nullptr) {
+      return ::testing::AssertionFailure() << "no root for size " << size;
     }
-    if (root->color != fa::detail::kRbBlack) {
+    if (!root->is_black()) {
       return ::testing::AssertionFailure() << "the root is red";
     }
     RbWalk<V, KeyOf, Less> walk{head, keyOf, less};
-    walk.Walk(root, 0);
+    walk.Walk(root, head, 0);
     if (!walk.error.empty()) {
       return ::testing::AssertionFailure() << walk.error;
     }
@@ -163,7 +177,10 @@ namespace
       return ::testing::AssertionFailure() << walk.count << " nodes for size " << size;
     }
     if (head->left != walk.first || head->right != walk.previous) {
-      return ::testing::AssertionFailure() << "the head's leftmost or rightmost link is stale";
+      return ::testing::AssertionFailure() << "the head's smallest or largest link is stale";
+    }
+    if (walk.previous->next != head) {
+      return ::testing::AssertionFailure() << "the largest node's next link is not the head";
     }
     return ::testing::AssertionSuccess();
   }
@@ -196,7 +213,9 @@ namespace
     return std::uniform_int_distribution<std::size_t>(0, maxInclusive)(rng);
   }
 
-  /** The position of `it` from `begin`, or -1 for `end`. */
+  /**
+   * The position of `it` from `begin`, or -1 for `end`.
+   */
   template <class It>
   [[nodiscard]] std::ptrdiff_t Offset(
     It begin,
@@ -574,13 +593,12 @@ TEST(
   }
 }
 
-// Bug: rb_tree's copy constructor and copy assignment re-insert the source with insert_unique
-// (copy_from in RbTree.h), so a copied multiset or multimap loses every duplicate key. MSVC8's
-// _Tree copies the structure (_Copy) and keeps them, as std:: does. Minimal input: a multiset
-// {1, 1}; its copy is {1}.
+/**
+ * A copy once re-inserted the source's values with the unique insert and lost every equal key.
+ */
 TEST(
   FaMultiset,
-  DISABLED_CopyKeepsDuplicates
+  CopyKeepsDuplicates
 )
 {
   fa::multiset<int> s;
@@ -588,9 +606,12 @@ TEST(
   s.insert(1);
   const fa::multiset<int> copy(s);
   EXPECT_EQ(Values(copy), (std::vector<int>{1, 1}));
+  EXPECT_TRUE(IsValidRbTree(copy.end().node(), copy.size(), SetKey{}));
   fa::multiset<int> assigned;
+  assigned.insert(9);
   assigned = s;
   EXPECT_EQ(Values(assigned), (std::vector<int>{1, 1}));
+  EXPECT_TRUE(IsValidRbTree(assigned.end().node(), assigned.size(), SetKey{}));
 }
 
 // --- map ---------------------------------------------------------------------------------------
@@ -733,7 +754,6 @@ TEST(
       ASSERT_EQ(Pairs(m), Pairs(ref));
       ASSERT_EQ(Pairs(other), Pairs(otherRef));
       ASSERT_EQ(m.size(), ref.size());
-      ASSERT_TRUE(m.basic_sanity());
       ASSERT_TRUE(IsValidRbTree(m.end().node(), m.size(), MapKey{}));
       ASSERT_TRUE(IsValidRbTree(other.end().node(), other.size(), MapKey{}));
     }
@@ -751,7 +771,6 @@ TEST(
   m[5] = 9;
   EXPECT_EQ(m[5], 9);
   EXPECT_EQ(m.size(), 1u);
-  EXPECT_NE(m.header_ptr(), nullptr);
 }
 
 TEST(
@@ -886,11 +905,12 @@ TEST(
   EXPECT_TRUE(a.empty());
 }
 
-// Bug: the copy re-inserts with insert_unique (see FaMultiset.DISABLED_CopyKeepsDuplicates).
-// Minimal input: {1: 1, 1: 2}; its copy is {1: 1}.
+/**
+ * Equal keys survive a copy, in their order (see FaMultiset.CopyKeepsDuplicates).
+ */
 TEST(
   FaMultimap,
-  DISABLED_CopyKeepsDuplicates
+  CopyKeepsDuplicates
 )
 {
   fa::multimap<int, int> m;
@@ -900,277 +920,414 @@ TEST(
   EXPECT_EQ(Pairs(copy), (std::vector<std::pair<int, int>>{{1, 1}, {1, 2}}));
 }
 
-// --- Tree.h ------------------------------------------------------------------------------------
+// --- behaviour the engine's callers see ---------------------------------------------------------
 
 namespace
 {
-  struct KeyNode : fa::NodeBase
+  /**
+   * An element that writes its key into a log when it is destroyed.
+   */
+  struct Logged
   {
+    static inline std::vector<int> destroyed;
+
     int key = 0;
+
+    explicit Logged(
+      const int k
+    ) noexcept
+      : key(k)
+    {}
+
+    Logged(
+      const Logged& other
+    ) noexcept
+      : key(other.key)
+    {}
+
+    ~Logged()
+    {
+      destroyed.push_back(key);
+    }
+
+    friend bool operator<(
+      const Logged& a,
+      const Logged& b
+    ) noexcept
+    {
+      return a.key < b.key;
+    }
   };
 
-  /** An unbalanced search tree on `head` in the layout Tree.h walks: null children. */
-  void BuildSearchTree(
-    fa::Head& head,
-    const std::vector<int>& keys
-  )
-  {
-    fa::reset_empty(&head);
-    for (const int key : keys) {
-      auto* const node = new KeyNode();
-      node->key = key;
-      node->left = nullptr;
-      node->right = nullptr;
-      if (head.parent == &head) {
-        node->parent = &head;
-        head.parent = node;
-        head.left = node;
-        head.right = node;
-        continue;
-      }
-      fa::NodeBase* cur = head.parent;
-      for (;;) {
-        fa::NodeBase*& child = key < static_cast<KeyNode*>(cur)->key ? cur->left : cur->right;
-        if (child == nullptr) {
-          child = node;
-          node->parent = cur;
-          break;
-        }
-        cur = child;
-      }
-      if (key < static_cast<KeyNode*>(head.left)->key) {
-        head.left = node;
-      }
-      if (key >= static_cast<KeyNode*>(head.right)->key) {
-        head.right = node;
-      }
-    }
-  }
-
-  [[nodiscard]] std::vector<int> WalkKeys(
-    fa::Head& head
+  [[nodiscard]] std::vector<int> Descending(
+    const int count
   )
   {
     std::vector<int> keys;
-    for (fa::NodeBase* n = fa::leftmost(&head); n != fa::end(&head); n = fa::next(n, &head)) {
-      keys.push_back(static_cast<KeyNode*>(n)->key);
+    for (int k = count - 1; k >= 0; --k) {
+      keys.push_back(k);
     }
     return keys;
   }
 
-  /** Frees a tree built by BuildSearchTree, children first. */
-  void FreeSubtree(
-    fa::NodeBase* const n
+  void FillShuffled(
+    fa::set<Logged>& s,
+    const int count,
+    const unsigned seed
   )
   {
-    if (n == nullptr) {
-      return;
+    std::vector<int> keys;
+    for (int k = 0; k < count; ++k) {
+      keys.push_back(k);
     }
-    FreeSubtree(n->left);
-    FreeSubtree(n->right);
-    delete static_cast<KeyNode*>(n);
+    std::mt19937 rng(seed);
+    std::shuffle(keys.begin(), keys.end(), rng);
+    for (const int k : keys) {
+      s.insert(Logged(k));
+    }
   }
 
-  void FreeSearchTree(
-    fa::Head& head
+  /**
+   * Where an insert of `key` without a hint lands in the ordered `model`: behind every equal key.
+   */
+  [[nodiscard]] std::size_t PositionBehindEqualKeys(
+    const std::vector<std::pair<int, int>>& model,
+    const int key
   )
   {
-    if (head.parent != &head) {
-      FreeSubtree(head.parent);
+    std::size_t behind = 0;
+    while (behind < model.size() && !(key < model[behind].first)) {
+      ++behind;
     }
-    fa::reset_empty(&head);
+    return behind;
   }
 
-  /** Records the nodes it is handed and frees them only when it is told to. */
-  struct RecordingDeleter
+  /**
+   * Where a hinted insert of `key` into the ordered `model` lands, as an index: right before the hinted element
+   * when the key fits there, else right behind it when it fits there, else behind every equal key.
+   */
+  [[nodiscard]] std::size_t HintedPosition(
+    const std::vector<std::pair<int, int>>& model,
+    const std::size_t hint,
+    const int key
+  )
   {
-    static inline std::vector<fa::NodeBase*> handed;
-    static void operator()(
-      fa::NodeBase* const n
-    )
-    {
-      handed.push_back(n);
+    const std::size_t count = model.size();
+    if (count == 0) {
+      return 0;
     }
-    static void FreeAll()
-    {
-      for (fa::NodeBase* const n : handed) {
-        delete static_cast<KeyNode*>(n);
+    if (hint == 0) {
+      if (!(model[0].first < key)) {
+        return 0;
       }
-      handed.clear();
+    } else if (hint == count) {
+      if (!(key < model[count - 1].first)) {
+        return count;
+      }
+    } else {
+      if (!(model[hint].first < key) && !(key < model[hint - 1].first)) {
+        return hint;
+      }
+      if (!(key < model[hint].first) && (hint + 1 == count || !(model[hint + 1].first < key))) {
+        return hint + 1;
+      }
     }
-  };
-
-  struct FreeingDeleter
-  {
-    static void operator()(
-      fa::NodeBase* const n
-    ) noexcept
-    {
-      delete static_cast<KeyNode*>(n);
-    }
-  };
+    return PositionBehindEqualKeys(model, key);
+  }
 } // namespace
 
 TEST(
   FaTree,
-  NextWalksASearchTreeInOrder
+  ClearAndDestructorDestroyTheLargestKeyFirst
 )
 {
-  std::mt19937 rng(3);
-  for (int round = 0; round < 300; ++round) {
-    std::vector<int> keys;
-    for (std::size_t i = Pick(rng, 40); i > 0; --i) {
-      keys.push_back(static_cast<int>(rng() % 100u));
-    }
-    fa::Head head{};
-    BuildSearchTree(head, keys);
-    std::vector<int> sorted = keys;
-    std::stable_sort(sorted.begin(), sorted.end());
-    ASSERT_EQ(WalkKeys(head), sorted) << "round " << round;
-
-    // clear_all hands every node over once and empties the head. The nodes are freed after the
-    // walk (see DISABLED_ClearAllWithAFreeingDeleter).
-    std::vector<int> visited;
-    std::vector<fa::NodeBase*> nodes;
-    fa::clear_all(&head, [&visited, &nodes](fa::NodeBase* const n) {
-      visited.push_back(static_cast<KeyNode*>(n)->key);
-      nodes.push_back(n);
-    });
-    ASSERT_EQ(visited, sorted);
-    ASSERT_EQ(fa::root(&head), &head);
-    ASSERT_EQ(fa::leftmost(&head), &head);
-    ASSERT_EQ(fa::rightmost(&head), &head);
-    for (fa::NodeBase* const n : nodes) {
-      delete static_cast<KeyNode*>(n);
-    }
-  }
-}
-
-TEST(
-  FaTree,
-  EraseRangeVisitsEachNodeOfTheRange
-)
-{
-  fa::Head head{};
-  BuildSearchTree(head, {50, 20, 70, 10, 30, 60, 80});
-  fa::NodeBase* first = fa::leftmost(&head);
-  first = fa::next(first, &head); // 20
-  fa::NodeBase* last = first;
-  for (int i = 0; i < 3; ++i) {
-    last = fa::next(last, &head); // 30, 50, 60
-  }
-  std::vector<int> visited;
-  fa::erase_range(&head, first, last, [&visited](fa::NodeBase* const n) {
-    visited.push_back(static_cast<KeyNode*>(n)->key);
-  });
-  EXPECT_EQ(visited, (std::vector<int>{20, 30, 50}));
-  FreeSearchTree(head);
-  fa::clear_all(static_cast<fa::Head*>(nullptr), [](fa::NodeBase*) {});
-}
-
-TEST(
-  FaTree,
-  EmbeddedTreeHandsEveryNodeToItsDeleter
-)
-{
-  RecordingDeleter::handed.clear();
   {
-    fa::EmbeddedTree<RecordingDeleter> tree;
-    EXPECT_EQ(fa::leftmost(tree.head()), tree.head());
-    BuildSearchTree(*tree.head(), {5, 2, 8, 1, 9, 3});
-    EXPECT_EQ(WalkKeys(*tree.head()), (std::vector<int>{1, 2, 3, 5, 8, 9}));
-    tree.clear();
-    EXPECT_EQ(RecordingDeleter::handed.size(), 6u);
-    EXPECT_EQ(fa::root(tree.head()), tree.head());
-    BuildSearchTree(*tree.head(), {4, 6});
+    fa::set<Logged> s;
+    FillShuffled(s, 100, 3u);
+    Logged::destroyed.clear();
+    s.clear();
+    EXPECT_EQ(Logged::destroyed, Descending(100));
+
+    FillShuffled(s, 37, 4u);
+    Logged::destroyed.clear();
+    EXPECT_TRUE(s.erase(s.begin(), s.end()) == s.end());
+    EXPECT_EQ(Logged::destroyed, Descending(37)) << "erasing everything is a clear";
+
+    FillShuffled(s, 64, 5u);
+    fa::set<Logged> other;
+    FillShuffled(other, 3, 6u);
+    Logged::destroyed.clear();
+    s = other;
+    EXPECT_EQ(Logged::destroyed, Descending(64)) << "copy assignment clears first";
+
+    FillShuffled(other, 20, 7u);
+    Logged::destroyed.clear();
+    s = std::move(other);
+    EXPECT_EQ(Logged::destroyed, Descending(3)) << "move assignment clears first";
+    Logged::destroyed.clear();
   }
-  EXPECT_EQ(RecordingDeleter::handed.size(), 8u);
-  RecordingDeleter::FreeAll();
-}
+  EXPECT_EQ(Logged::destroyed, Descending(20)) << "the destructor";
 
-// Bug (no callers in src/): erase_range, clear_all and EmbeddedTree::clear walk the tree in order
-// and destroy each node right after taking its successor, but next() climbs through the parents
-// of a node without a right child, and in order those parents were destroyed already. With a
-// deleter that frees, the walk reads freed nodes. Minimal input: root 50 with right child 70;
-// after 50 is freed, next(70) reads 50->right. MSVC8's _Erase frees children first.
-TEST(
-  FaTree,
-  DISABLED_ClearAllWithAFreeingDeleter
-)
-{
-  fa::EmbeddedTree<FreeingDeleter> tree;
-  BuildSearchTree(*tree.head(), {50, 70, 60, 80, 20});
-  tree.clear();
-  EXPECT_EQ(fa::root(tree.head()), tree.head());
-}
-
-TEST(
-  FaTree,
-  SentinelLowerBoundMatchesTheSet
-)
-{
-  using Node = RbNode<int>;
-  std::mt19937 rng(23);
-  for (int round = 0; round < 50; ++round) {
-    fa::set<int> s;
-    for (std::size_t i = Pick(rng, 60); i > 0; --i) {
-      s.insert(static_cast<int>(rng() % 200u));
+  // Equal keys: the one inserted last goes first.
+  {
+    fa::multimap<int, Logged> m;
+    for (int serial = 0; serial < 30; ++serial) {
+      m.insert(std::pair<const int, Logged>(serial % 3, Logged(serial)));
     }
-    Node* const head = s.end().node();
-    const auto nodeLess = [](const Node& n, const int key) {
-      return n.value < key;
-    };
-    for (int key = -1; key <= 201; ++key) {
-      ASSERT_EQ((fa::lower_bound_node<Node, &Node::isNil>(head, key, nodeLess)), s.lower_bound(key).node()) << key;
-      // With only a node-less-than-key test it cannot reject a greater node: it is lower_bound
-      // (see DISABLED_FindEqualOrHeadGivesTheHeadForAnAbsentKey).
-      ASSERT_EQ((fa::find_equal_or_head_node<Node, &Node::isNil>(head, key, nodeLess)), s.lower_bound(key).node())
-        << key;
-      ASSERT_EQ(
-        (fa::lower_bound_node<Node, &Node::parent, &Node::left, &Node::right, &Node::isNil>(head, key, nodeLess)),
-        s.lower_bound(key).node()
-      );
+    Logged::destroyed.clear();
+  }
+  std::vector<int> expected;
+  for (int key = 2; key >= 0; --key) {
+    for (int serial = 27 + key; serial >= 0; serial -= 3) {
+      expected.push_back(serial);
     }
   }
-  const fa::MemberSentinelTree<Node, &Node::parent, &Node::left, &Node::right, &Node::isNil> none{nullptr};
-  EXPECT_FALSE(none.valid());
-  EXPECT_EQ(
-    none.lower_bound(
-      1,
-      [](const Node&, int) {
-    return false;
-  }
-    ),
-    nullptr
-  );
-  EXPECT_EQ(
-    none.find_equal_or_head(
-      1,
-      [](const Node&, int) {
-    return false;
-  }
-    ),
-    nullptr
-  );
+  EXPECT_EQ(Logged::destroyed, expected);
+  Logged::destroyed.clear();
 }
 
-// Bug (no callers in src/): find_equal_or_head returns the lower bound even when its key is
-// greater than the one searched, because the only test it has is node < key, and its final
-// `nodeLessThanKey(*candidate, key)` is always false for a lower bound. Minimal input: a set {5}
-// and key 3: it returns the node of 5, not the head.
 TEST(
   FaTree,
-  DISABLED_FindEqualOrHeadGivesTheHeadForAnAbsentKey
+  APartialEraseDestroysInAscendingOrder
 )
 {
-  using Node = RbNode<int>;
+  fa::set<Logged> s;
+  FillShuffled(s, 50, 9u);
+  const auto ten = s.find(Logged(10));
+  const auto twenty = s.find(Logged(20));
+  Logged::destroyed.clear();
+  s.erase(ten, twenty);
+  std::vector<int> expected;
+  for (int k = 10; k < 20; ++k) {
+    expected.push_back(k);
+  }
+  EXPECT_EQ(Logged::destroyed, expected);
+
+  s.erase(s.begin(), twenty);
+  Logged::destroyed.clear();
+  s.erase(s.begin(), std::prev(s.end()));
+  expected.clear();
+  for (int k = 20; k < 49; ++k) {
+    expected.push_back(k);
+  }
+  EXPECT_EQ(Logged::destroyed, expected) << "a range that starts at the first element but stops before the end";
+
+  fa::multimap<int, Logged> m;
+  for (int serial = 0; serial < 12; ++serial) {
+    m.insert(std::pair<const int, Logged>(serial % 3, Logged(serial)));
+  }
+  Logged::destroyed.clear();
+  EXPECT_EQ(m.erase(1), 4u);
+  EXPECT_EQ(Logged::destroyed, (std::vector<int>{1, 4, 7, 10})) << "equal keys go in insertion order";
+  m.clear();
+  s.clear();
+  Logged::destroyed.clear();
+}
+
+TEST(
+  FaTree,
+  SteppingOffTheEnds
+)
+{
   fa::set<int> s;
-  s.insert(5);
-  Node* const head = s.end().node();
-  const auto nodeLess = [](const Node& n, const int key) {
-    return n.value < key;
-  };
-  EXPECT_EQ((fa::find_equal_or_head_node<Node, &Node::isNil>(head, 3, nodeLess)), head);
+  auto it = s.end();
+  ++it;
+  EXPECT_TRUE(it == s.end()) << "++end() of an empty set";
+  --it;
+  EXPECT_TRUE(it == s.end()) << "--end() of an empty set";
+
+  for (const int k : {4, 2, 6}) {
+    s.insert(k);
+  }
+  it = s.end();
+  ++it;
+  EXPECT_TRUE(it == s.end()) << "++end() stays";
+  EXPECT_TRUE(it++ == s.end());
+  EXPECT_TRUE(it == s.end());
+  --it;
+  EXPECT_EQ(*it, 6) << "--end() is the last element";
+  ++it;
+  EXPECT_TRUE(it == s.end());
+  it = s.begin();
+  --it;
+  EXPECT_TRUE(it == s.end()) << "--begin() is end()";
+
+  const fa::set<int>& constSet = s;
+  fa::set<int>::const_iterator last = constSet.end();
+  --last;
+  EXPECT_EQ(*last, 6);
+  ++last;
+  ++last;
+  EXPECT_TRUE(last == constSet.end());
+}
+
+TEST(
+  FaTree,
+  EndAndElementsKeepTheirPlaceInMemory
+)
+{
+  fa::map<int, int> a;
+  const auto endOfA = a.end();
+  for (int k = 0; k < 100; ++k) {
+    a[k * 7 % 100] = k;
+    ASSERT_TRUE(a.end() == endOfA) << "end() after an insert";
+  }
+  const auto seven = a.find(7);
+  const std::pair<const int, int>* const sevenAt = &*seven;
+  for (int k = 0; k < 100; ++k) {
+    if (k != 7) {
+      a.erase(k);
+    }
+    ASSERT_TRUE(a.end() == endOfA) << "end() after an erase";
+  }
+  EXPECT_EQ(&*a.begin(), sevenAt);
+  EXPECT_TRUE(std::next(seven) == endOfA);
+  a.clear();
+  EXPECT_TRUE(a.end() == endOfA) << "end() after clear()";
+  EXPECT_TRUE(a.begin() == endOfA);
+
+  // A swap and a move hand over the elements and the end with them; the source gets an end of its own.
+  a[1] = 10;
+  a[2] = 20;
+  const auto one = a.find(1);
+  fa::map<int, int> b;
+  b[9] = 90;
+  const auto nine = b.find(9);
+  const auto endOfB = b.end();
+  a.swap(b);
+  EXPECT_TRUE(b.end() == endOfA);
+  EXPECT_TRUE(a.end() == endOfB);
+  EXPECT_TRUE(b.find(1) == one);
+  EXPECT_TRUE(a.find(9) == nine);
+  EXPECT_TRUE(std::next(one, 2) == b.end());
+  EXPECT_TRUE(std::next(nine) == a.end());
+
+  fa::map<int, int> c(std::move(b));
+  EXPECT_TRUE(c.end() == endOfA);
+  EXPECT_TRUE(c.find(1) == one);
+  EXPECT_TRUE(b.empty());
+  EXPECT_FALSE(b.end() == endOfA);
+  EXPECT_TRUE(b.begin() == b.end());
+  b[5] = 50;
+  EXPECT_EQ(c.size(), 2u);
+
+  fa::map<int, int> d;
+  d[3] = 30;
+  d = std::move(c);
+  EXPECT_TRUE(d.end() == endOfA);
+  EXPECT_TRUE(d.find(1) == one);
+  EXPECT_TRUE(std::next(one, 2) == d.end());
+  EXPECT_TRUE(c.empty());
+  EXPECT_TRUE(c.begin() == c.end());
+}
+
+TEST(
+  FaMap,
+  ElementsKeepTheirAddressUnderRandomOps
+)
+{
+  for (unsigned seed = 1; seed <= 3; ++seed) {
+    std::mt19937 rng(seed);
+    fa::map<int, int> m;
+    std::map<int, const std::pair<const int, int>*> where;
+    for (int step = 0; step < 4000; ++step) {
+      const unsigned op = rng() % 8u;
+      const int key = static_cast<int>(rng() % 150u);
+      SCOPED_TRACE(::testing::Message() << "seed " << seed << " step " << step << " op " << op << " key " << key);
+      switch (op) {
+      case 0:
+      case 1: {
+        const auto result = m.insert({key, step});
+        ASSERT_EQ(result.second, !where.contains(key));
+        where.emplace(key, &*result.first);
+        break;
+      }
+      case 2:
+        m[key] += 1;
+        where.emplace(key, &*m.find(key));
+        break;
+      case 3: {
+        auto hint = m.begin();
+        std::advance(hint, static_cast<std::ptrdiff_t>(Pick(rng, m.size())));
+        const auto it = m.insert(hint, {key, step});
+        where.emplace(key, &*it);
+        break;
+      }
+      case 4:
+        ASSERT_EQ(static_cast<std::size_t>(m.erase(key)), where.erase(key));
+        break;
+      case 5: {
+        const auto it = m.find(key);
+        if (it != m.end()) {
+          m.erase(it);
+          where.erase(key);
+        }
+        break;
+      }
+      case 6: {
+        const auto first = m.lower_bound(key);
+        const auto last = m.lower_bound(key + 4);
+        m.erase(first, last);
+        where.erase(where.lower_bound(key), where.lower_bound(key + 4));
+        break;
+      }
+      default: {
+        // A move and a swap keep every node where it is.
+        fa::map<int, int> moved(std::move(m));
+        m.swap(moved);
+        break;
+      }
+      }
+      ASSERT_EQ(static_cast<std::size_t>(m.size()), where.size());
+      auto expected = where.begin();
+      for (auto it = m.begin(); it != m.end(); ++it, ++expected) {
+        ASSERT_EQ(it->first, expected->first);
+        ASSERT_EQ(&*it, expected->second) << "the element of key " << it->first << " moved";
+      }
+    }
+  }
+}
+
+TEST(
+  FaMultimap,
+  AHintedInsertLandsWhereItsRulesSay
+)
+{
+  for (unsigned seed = 1; seed <= 4; ++seed) {
+    std::mt19937 rng(seed);
+    fa::multimap<int, int> m;
+    std::vector<std::pair<int, int>> model;
+    for (int step = 0; step < 4000; ++step) {
+      const unsigned op = rng() % 10u;
+      const int key = static_cast<int>(rng() % 12u);
+      SCOPED_TRACE(::testing::Message() << "seed " << seed << " step " << step << " op " << op << " key " << key);
+      if (op < 5u) {
+        const std::size_t hint = Pick(rng, model.size());
+        const std::size_t at = HintedPosition(model, hint, key);
+        const auto it = m.insert(std::next(m.begin(), static_cast<std::ptrdiff_t>(hint)), {key, step});
+        ASSERT_EQ(static_cast<std::size_t>(std::distance(m.begin(), it)), at) << "hint " << hint;
+        model.insert(model.begin() + static_cast<std::ptrdiff_t>(at), {key, step});
+      } else if (op < 7u) {
+        const std::size_t at = PositionBehindEqualKeys(model, key);
+        const auto it = m.insert({key, step});
+        ASSERT_EQ(static_cast<std::size_t>(std::distance(m.begin(), it)), at);
+        model.insert(model.begin() + static_cast<std::ptrdiff_t>(at), {key, step});
+      } else if (op < 9u) {
+        if (!model.empty()) {
+          const std::size_t index = Pick(rng, model.size() - 1);
+          m.erase(std::next(m.begin(), static_cast<std::ptrdiff_t>(index)));
+          model.erase(model.begin() + static_cast<std::ptrdiff_t>(index));
+        }
+      } else {
+        const auto removed = std::erase_if(model, [key](const std::pair<int, int>& entry) {
+          return entry.first == key;
+        });
+        ASSERT_EQ(static_cast<std::size_t>(m.erase(key)), static_cast<std::size_t>(removed));
+      }
+      ASSERT_EQ(Pairs(m), model);
+      ASSERT_TRUE(IsValidRbTree(m.end().node(), m.size(), MapKey{}));
+    }
+  }
 }
 
 // -----------------------------------------------------------------------------
@@ -1213,6 +1370,50 @@ TEST(
   EXPECT_EQ(sizeof(StdSet), sizeof(StdMap));
 }
 
+TEST(
+  FaTree,
+  ANodeIsItsLinksThenItsValue
+)
+{
+  // The key lies right behind the links, so a lookup step reads one place; and every other node of a tree with
+  // std::allocator is as large as the links and the value together.
+  fa::map<int, int> m;
+  m[1] = 2;
+  const auto it = m.begin();
+  EXPECT_EQ(
+    reinterpret_cast<const char*>(&*it) - reinterpret_cast<const char*>(it.links()),
+    static_cast<std::ptrdiff_t>(sizeof(fa::detail::rb_links))
+  );
+  EXPECT_EQ(sizeof(fa::detail::rb_links), 4u * sizeof(void*));
+  EXPECT_EQ(sizeof(RbNode<std::pair<const int, int>>), sizeof(fa::detail::rb_links) + 8u);
+  EXPECT_EQ(sizeof(RbNode<void*>), 5u * sizeof(void*));
+}
+
+namespace
+{
+  struct alignas(
+    32
+  ) Wide32
+  {
+    int value = 0;
+  };
+} // namespace
+
+TEST(
+  FaTree,
+  NodesOfAnOverAlignedValueAreAligned
+)
+{
+  fa::map<int, Wide32> m;
+  for (int i = 0; i < 100; ++i) {
+    m[i].value = i;
+  }
+  for (const auto& entry : m) {
+    ASSERT_EQ(reinterpret_cast<std::uintptr_t>(&entry.second) % alignof(Wide32), 0u) << entry.first;
+    ASSERT_EQ(entry.second.value, entry.first);
+  }
+}
+
 #if SCFA_ARCH_64BIT
 namespace
 {
@@ -1221,20 +1422,31 @@ namespace
 
 TEST(
   FaTree,
-  SlabAllocatorFirstObjectComesFromTheHeap
+  DefaultAllocatorTreeKeepsItsSize
+)
+{
+  // A pointer to the header, a 32-bit count and the allocator, without padding.
+  EXPECT_EQ(sizeof(SlabAlloc), 4u * sizeof(void*));
+  EXPECT_EQ(sizeof(fa::set<int>), sizeof(void*) + sizeof(std::uint32_t) + sizeof(SlabAlloc));
+  EXPECT_EQ(sizeof(fa::map<int, int>), sizeof(fa::set<int>));
+  EXPECT_EQ(sizeof(fa::multimap<int, int>), sizeof(fa::set<int>));
+}
+
+TEST(
+  FaTree,
+  SlabAllocatorOwnsNothingBeforeItsFirstNode
 )
 {
   SlabAlloc alloc;
   if (!alloc.slabs_on()) {
     GTEST_SKIP() << "tree slabs are off (/treeslabs 0 or SCFA_TREESLABS=0)";
   }
-  std::uint64_t* const head = alloc.allocate(1);
-  EXPECT_EQ(alloc.total_slabs(), 0u) << "an empty tree's head must not take a slab";
-  EXPECT_EQ(alloc.active_allocations(), 1u);
+  EXPECT_EQ(alloc.total_slabs(), 0u) << "an empty tree must not hold a slab";
+  EXPECT_EQ(alloc.active_allocations(), 0u);
   std::uint64_t* const first = alloc.allocate(1);
   EXPECT_EQ(alloc.total_slabs(), 1u);
+  EXPECT_EQ(alloc.active_allocations(), 1u);
   alloc.deallocate(first, 1);
-  alloc.deallocate(head, 1);
   EXPECT_EQ(alloc.active_allocations(), 0u);
 }
 
@@ -1248,7 +1460,6 @@ TEST(
     GTEST_SKIP() << "tree slabs are off (/treeslabs 0 or SCFA_TREESLABS=0)";
   }
   std::vector<std::uint64_t*> nodes;
-  nodes.push_back(alloc.allocate(1)); // head, from the heap
   const auto allocateNodes = [&](const int count) {
     for (int i = 0; i < count; ++i) {
       nodes.push_back(alloc.allocate(1));
@@ -1256,30 +1467,38 @@ TEST(
   };
   allocateNodes(4);
   EXPECT_EQ(alloc.total_slabs(), 1u) << "4 nodes fit the first slab";
+  for (std::size_t i = 1; i < 4; ++i) {
+    EXPECT_EQ(nodes[i], nodes[i - 1] + 1) << "a slab's nodes are handed out front to back";
+  }
   allocateNodes(1);
   EXPECT_EQ(alloc.total_slabs(), 2u) << "the 5th node opens the second, of 8";
   allocateNodes(7 + 16 + 32);
   EXPECT_EQ(alloc.total_slabs(), 4u) << "slabs of 4, 8, 16 and 32";
   allocateNodes(1 + 31);
   EXPECT_EQ(alloc.total_slabs(), 5u) << "a slab stays at 32";
-  for (std::size_t i = 1; i < nodes.size(); ++i) {
+  for (std::size_t i = 0; i < nodes.size(); ++i) {
     *nodes[i] = i; // no two nodes overlap
   }
-  for (std::size_t i = 1; i < nodes.size(); ++i) {
+  for (std::size_t i = 0; i < nodes.size(); ++i) {
     EXPECT_EQ(*nodes[i], i);
   }
 
-  std::uint64_t* const freed = nodes[5];
-  alloc.deallocate(freed, 1);
-  std::uint64_t* const again = alloc.allocate(1);
-  EXPECT_EQ(again, freed) << "a freed node is the next one handed out";
+  // Freed nodes come back last-freed first, before any node that was never handed out.
+  std::uint64_t* const freedFirst = nodes[5];
+  std::uint64_t* const freedSecond = nodes[40];
+  alloc.deallocate(freedFirst, 1);
+  alloc.deallocate(freedSecond, 1);
+  EXPECT_EQ(alloc.allocate(1), freedSecond);
+  EXPECT_EQ(alloc.allocate(1), freedFirst);
   EXPECT_EQ(alloc.total_slabs(), 5u);
-  nodes[5] = again;
   EXPECT_EQ(alloc.active_allocations(), nodes.size());
 
   alloc.purge();
   EXPECT_EQ(alloc.total_slabs(), 0u);
   EXPECT_EQ(alloc.active_allocations(), 0u);
+  std::uint64_t* const again = alloc.allocate(1);
+  EXPECT_EQ(alloc.total_slabs(), 1u) << "a purged allocator starts over";
+  alloc.deallocate(again, 1);
 }
 
 TEST(
@@ -1303,8 +1522,8 @@ TEST(
   if (!alloc.slabs_on()) {
     GTEST_SKIP() << "tree slabs are off (/treeslabs 0 or SCFA_TREESLABS=0)";
   }
-  std::uint64_t* const head = alloc.allocate(1);
-  std::uint64_t* const node = alloc.allocate(1);
+  std::uint64_t* const first = alloc.allocate(1);
+  std::uint64_t* const second = alloc.allocate(1);
   EXPECT_TRUE(alloc == alloc);
 
   const SlabAlloc copy(alloc);
@@ -1316,8 +1535,14 @@ TEST(
   EXPECT_EQ(moved.total_slabs(), 1u);
   EXPECT_EQ(alloc.active_allocations(), 0u);
   EXPECT_EQ(alloc.total_slabs(), 0u);
-  moved.deallocate(node, 1);
-  moved.deallocate(head, 1);
+  std::uint64_t* const third = moved.allocate(1);
+  EXPECT_EQ(third, second + 1) << "the moved allocator goes on in the slab it took over";
+  EXPECT_EQ(alloc.allocate(1) == third + 1, false) << "the source starts a slab of its own";
+  EXPECT_EQ(alloc.total_slabs(), 1u);
+  alloc.purge();
+  moved.deallocate(third, 1);
+  moved.deallocate(second, 1);
+  moved.deallocate(first, 1);
   EXPECT_EQ(moved.active_allocations(), 0u);
 }
 #endif
@@ -1375,4 +1600,341 @@ TEST(
   EXPECT_EQ(m.size(), 50u);
   EXPECT_EQ(m2.size(), 100u);
   EXPECT_EQ(m2[42], "42");
+}
+
+// --- one search for unique keys ----------------------------------------------------------------
+
+namespace
+{
+  /**
+   * Orders like `std::less<int>`, but is not it: trees with it take the general paths.
+   */
+  struct OtherIntLess
+  {
+    [[nodiscard]] bool operator()(
+      const int a,
+      const int b
+    ) const noexcept
+    {
+      return a < b;
+    }
+  };
+
+  enum class Colour : int
+  {
+    Red,
+    Green
+  };
+
+  static_assert(fa::detail::rb_is_builtin_order<std::less<int>, int>);
+  static_assert(fa::detail::rb_is_builtin_order<std::less<std::uint32_t>, std::uint32_t>);
+  static_assert(fa::detail::rb_is_builtin_order<std::less<Colour>, Colour>);
+  static_assert(fa::detail::rb_is_builtin_order<std::less<const int*>, const int*>);
+  static_assert(!fa::detail::rb_is_builtin_order<OtherIntLess, int>);
+  static_assert(!fa::detail::rb_is_builtin_order<std::less<std::uint32_t>, std::int32_t>);
+  static_assert(!fa::detail::rb_is_builtin_order<std::less<float>, float>, "NaN keys do not order");
+  static_assert(!fa::detail::rb_is_builtin_order<std::less<std::string>, std::string>);
+  static_assert(!fa::detail::rb_is_builtin_order<std::greater<int>, int>);
+
+  /**
+   * Empty when the trees under `a` and `b` have the same shape, colours and keys; else what differs first.
+   */
+  template <class V, class KeyOf>
+  [[nodiscard]] std::string ShapeDifference(
+    const rb_links* const a,
+    const rb_links* const b,
+    const KeyOf keyOf
+  )
+  {
+    if (a == nullptr || b == nullptr) {
+      return a == b ? std::string() : std::string("a child on one side only");
+    }
+    const int keyA = keyOf(static_cast<const RbNode<V>*>(a)->value);
+    const int keyB = keyOf(static_cast<const RbNode<V>*>(b)->value);
+    if (keyA != keyB) {
+      return "keys " + std::to_string(keyA) + " and " + std::to_string(keyB) + " at the same place";
+    }
+    if (a->is_black() != b->is_black()) {
+      return "two colours for key " + std::to_string(keyA);
+    }
+    std::string below = ShapeDifference<V, KeyOf>(a->left, b->left, keyOf);
+    if (below.empty()) {
+      below = ShapeDifference<V, KeyOf>(a->right, b->right, keyOf);
+    }
+    return below;
+  }
+
+  /**
+   * Counts how its objects come to be.
+   */
+  struct Built
+  {
+    static inline int byDefault = 0;
+    static inline int byCopy = 0;
+    int value = 7;
+
+    Built() noexcept
+    {
+      ++byDefault;
+    }
+    Built(
+      const Built& other
+    ) noexcept
+      : value(other.value)
+    {
+      ++byCopy;
+    }
+    Built& operator=(const Built&) noexcept = default;
+  };
+} // namespace
+
+TEST(
+  FaMap,
+  OneSearchAndGeneralPathsBuildTheSameTree
+)
+{
+  using Value = std::pair<const int, int>;
+  for (unsigned seed = 1; seed <= 4; ++seed) {
+    std::mt19937 rng(seed * 7919u);
+    fa::map<int, int> fast;
+    fa::map<int, int, OtherIntLess> general;
+    std::map<int, int> ref;
+    static_assert(fa::detail::rb_tree<fa::detail::rb_map_traits<int, int>>::one_search);
+    static_assert(!fa::detail::rb_tree<fa::detail::rb_map_traits<int, int, OtherIntLess>>::one_search);
+    for (int step = 0; step < 4000; ++step) {
+      const unsigned op = rng() % 8u;
+      const int key = static_cast<int>(rng() % 90u);
+      const int value = static_cast<int>(rng() % 1000u);
+      SCOPED_TRACE(::testing::Message() << "seed " << seed << " step " << step << " op " << op << " key " << key);
+      switch (op) {
+      case 0:
+      case 1: {
+        const std::size_t before = ref.size();
+        int& got = fast[key];
+        const bool fresh = ref.find(key) == ref.end();
+        ASSERT_EQ(got, fresh ? 0 : ref[key]) << "a new entry starts at zero";
+        got += value;
+        general[key] += value;
+        ref[key] += value;
+        ASSERT_EQ(ref.size(), before + (fresh ? 1u : 0u));
+        break;
+      }
+      case 2:
+      case 3: {
+        const std::size_t erased = ref.erase(key);
+        ASSERT_EQ(fast.erase(key), erased);
+        ASSERT_EQ(general.erase(key), erased);
+        break;
+      }
+      case 4: {
+        ASSERT_EQ(fast.count(key), ref.count(key));
+        ASSERT_EQ(general.count(key), ref.count(key));
+        const auto range = fast.equal_range(key);
+        const auto generalRange = general.equal_range(key);
+        const auto refRange = ref.equal_range(key);
+        ASSERT_EQ(Offset(fast.begin(), range.first, fast.end()), Offset(ref.begin(), refRange.first, ref.end()));
+        ASSERT_EQ(Offset(fast.begin(), range.second, fast.end()), Offset(ref.begin(), refRange.second, ref.end()));
+        ASSERT_EQ(
+          Offset(general.begin(), generalRange.first, general.end()), Offset(ref.begin(), refRange.first, ref.end())
+        );
+        ASSERT_EQ(
+          Offset(general.begin(), generalRange.second, general.end()), Offset(ref.begin(), refRange.second, ref.end())
+        );
+        const fa::map<int, int>& constFast = fast;
+        const auto constRange = constFast.equal_range(key);
+        ASSERT_TRUE(constRange.first == range.first);
+        ASSERT_TRUE(constRange.second == range.second);
+        break;
+      }
+      case 5:
+        fast.insert({key, value});
+        general.insert({key, value});
+        ref.insert({key, value});
+        break;
+      case 6: {
+        const auto it = fast.find(key);
+        if (it != fast.end()) {
+          fast.erase(it);
+          general.erase(general.find(key));
+          ref.erase(key);
+        }
+        break;
+      }
+      default:
+        if (rng() % 40u == 0u) {
+          fast.clear();
+          general.clear();
+          ref.clear();
+        }
+        break;
+      }
+      ASSERT_EQ(Pairs(fast), Pairs(ref));
+      ASSERT_EQ(Pairs(general), Pairs(ref));
+      ASSERT_TRUE(IsValidRbTree(fast.end().node(), fast.size(), MapKey{}));
+      ASSERT_TRUE(IsValidRbTree(general.end().node(), general.size(), MapKey{}));
+      const rb_links* const generalRoot = general.end().links()->parent();
+      const std::string difference =
+        ShapeDifference<Value, MapKey>(fast.end().links()->parent(), generalRoot, MapKey{});
+      ASSERT_EQ(difference, "");
+    }
+  }
+}
+
+TEST(
+  FaSet,
+  OneSearchAndGeneralPathsBuildTheSameTree
+)
+{
+  for (unsigned seed = 1; seed <= 4; ++seed) {
+    std::mt19937 rng(seed * 104729u);
+    fa::set<int> fast;
+    fa::set<int, OtherIntLess> general;
+    std::set<int> ref;
+    for (int step = 0; step < 4000; ++step) {
+      const unsigned op = rng() % 6u;
+      const int key = static_cast<int>(rng() % 90u);
+      SCOPED_TRACE(::testing::Message() << "seed " << seed << " step " << step << " op " << op << " key " << key);
+      switch (op) {
+      case 0:
+      case 1:
+        fast.insert(key);
+        general.insert(key);
+        ref.insert(key);
+        break;
+      case 2:
+      case 3: {
+        const std::size_t erased = ref.erase(key);
+        ASSERT_EQ(static_cast<std::size_t>(fast.erase(key)), erased);
+        ASSERT_EQ(static_cast<std::size_t>(general.erase(key)), erased);
+        break;
+      }
+      case 4: {
+        ASSERT_EQ(static_cast<std::size_t>(fast.count(key)), ref.count(key));
+        ASSERT_EQ(static_cast<std::size_t>(general.count(key)), ref.count(key));
+        const auto range = fast.equal_range(key);
+        const auto generalRange = general.equal_range(key);
+        const auto refRange = ref.equal_range(key);
+        ASSERT_EQ(Offset(fast.begin(), range.first, fast.end()), Offset(ref.begin(), refRange.first, ref.end()));
+        ASSERT_EQ(Offset(fast.begin(), range.second, fast.end()), Offset(ref.begin(), refRange.second, ref.end()));
+        ASSERT_EQ(
+          Offset(general.begin(), generalRange.first, general.end()), Offset(ref.begin(), refRange.first, ref.end())
+        );
+        ASSERT_EQ(
+          Offset(general.begin(), generalRange.second, general.end()), Offset(ref.begin(), refRange.second, ref.end())
+        );
+        break;
+      }
+      default:
+        if (rng() % 40u == 0u) {
+          fast.clear();
+          general.clear();
+          ref.clear();
+        }
+        break;
+      }
+      ASSERT_EQ(Values(fast), StdValues(ref));
+      ASSERT_EQ(Values(general), StdValues(ref));
+      ASSERT_TRUE(IsValidRbTree(fast.end().node(), fast.size(), SetKey{}));
+      ASSERT_TRUE(IsValidRbTree(general.end().node(), general.size(), SetKey{}));
+      const rb_links* const generalRoot = general.end().links()->parent();
+      const std::string difference = ShapeDifference<int, SetKey>(fast.end().links()->parent(), generalRoot, SetKey{});
+      ASSERT_EQ(difference, "");
+    }
+  }
+}
+
+TEST(
+  FaMap,
+  ASubscriptMissBuildsItsValueOnceAndAHitBuildsNone
+)
+{
+  fa::map<int, Built> m;
+  Built::byDefault = 0;
+  Built::byCopy = 0;
+  EXPECT_EQ(m[3].value, 7);
+  EXPECT_EQ(Built::byDefault, 1);
+  EXPECT_EQ(Built::byCopy, 0) << "the value is built in its node";
+
+  Built* const first = &m[3];
+  m[3].value = 11;
+  m[1].value = 5;
+  m[9].value = 6;
+  EXPECT_EQ(Built::byDefault, 3);
+  EXPECT_EQ(Built::byCopy, 0);
+  EXPECT_EQ(&m[3], first);
+  EXPECT_EQ(m[3].value, 11);
+  EXPECT_EQ(Built::byDefault, 3) << "a present key builds nothing";
+  EXPECT_EQ(m.size(), 3u);
+}
+
+// --- copies ------------------------------------------------------------------------------------
+
+TEST(
+  FaMultimap,
+  ACopyOfRandomContentKeepsEveryEntryInOrder
+)
+{
+  using Value = std::pair<const int, int>;
+  std::mt19937 rng(8191u);
+  for (int round = 0; round < 40; ++round) {
+    fa::multimap<int, int> m;
+    std::multimap<int, int> ref;
+    const int count = static_cast<int>(rng() % 300u);
+    for (int i = 0; i < count; ++i) {
+      const int key = static_cast<int>(rng() % 25u);
+      m.insert({key, i});
+      ref.insert({key, i});
+      if (rng() % 5u == 0u && !ref.empty()) {
+        const int gone = static_cast<int>(rng() % 25u);
+        m.erase(gone);
+        ref.erase(gone);
+      }
+    }
+    const fa::multimap<int, int> copy(m);
+    fa::multimap<int, int> assigned;
+    assigned.insert({3, 3});
+    assigned = m;
+    ASSERT_EQ(Pairs(copy), Pairs(ref));
+    ASSERT_EQ(Pairs(assigned), Pairs(ref));
+    ASSERT_EQ(Pairs(m), Pairs(ref)) << "the source is untouched";
+    ASSERT_TRUE(IsValidRbTree(copy.end().node(), copy.size(), MapKey{}));
+    ASSERT_TRUE(IsValidRbTree(assigned.end().node(), assigned.size(), MapKey{}));
+
+    // The copy has the shape that inserting the entries one by one in their order gives.
+    fa::multimap<int, int> rebuilt;
+    for (const auto& entry : ref) {
+      rebuilt.insert(entry);
+    }
+    const rb_links* const rebuiltRoot = rebuilt.end().links()->parent();
+    const std::string difference = ShapeDifference<Value, MapKey>(copy.end().links()->parent(), rebuiltRoot, MapKey{});
+    ASSERT_EQ(difference, "");
+  }
+}
+
+TEST(
+  FaSet,
+  ACopyHasTheShapeOfAscendingInserts
+)
+{
+  std::mt19937 rng(127u);
+  for (int round = 0; round < 40; ++round) {
+    fa::set<int> s;
+    std::set<int> ref;
+    const int count = static_cast<int>(rng() % 400u);
+    for (int i = 0; i < count; ++i) {
+      const int key = static_cast<int>(rng() % 1000u);
+      s.insert(key);
+      ref.insert(key);
+    }
+    const fa::set<int> copy(s);
+    fa::set<int> rebuilt;
+    for (const int key : ref) {
+      rebuilt.insert(key);
+    }
+    ASSERT_EQ(Values(copy), StdValues(ref));
+    ASSERT_TRUE(IsValidRbTree(copy.end().node(), copy.size(), SetKey{}));
+    const rb_links* const rebuiltRoot = rebuilt.end().links()->parent();
+    const std::string difference = ShapeDifference<int, SetKey>(copy.end().links()->parent(), rebuiltRoot, SetKey{});
+    ASSERT_EQ(difference, "");
+  }
 }

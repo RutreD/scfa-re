@@ -49,14 +49,9 @@ function GetTargetAdapter()
     if not adapter or adapter == 'windowed' or adapter == 'overridden' then
         return nil
     end
-    -- A second monitor's head can't be added back by SC_PrimaryAdapter once a window dropped it (the engine makes
-    -- two heads for any secondary_adapter but 'disabled', CScApp's SetUpHeads).
-    -- A profile without the key reads the option's default, as the engine does (Prefs.GetOption).
-    local secondary = options and options.secondary_adapter
-    if secondary == nil and Prefs.GetOption then
-        secondary = Prefs.GetOption('secondary_adapter')
-    end
-    if adapter ~= 'borderless' and secondary ~= 'disabled' then
+    -- A second monitor's head can't be added back by SC_PrimaryAdapter once a window dropped it. The heads this start
+    -- made count, not the kept secondary_adapter: its monitor may be away (CScApp's SetUpHeads).
+    if adapter ~= 'borderless' and GetNumRootFrames() > 1 then
         return nil
     end
 

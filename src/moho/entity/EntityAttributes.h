@@ -116,11 +116,6 @@ namespace moho
     void SetIntelRadius(EEntityAttribute attribute, int radius) noexcept;
 
     /**
-     * Returns the sign-bit enable flag for intel-bearing attributes; field and
-     * jammer/spoof lanes always report disabled.
-     */
-
-    /**
      * Writes the sign-bit enable flag for one intel-bearing lane while
      * preserving the stored radius payload.
      */

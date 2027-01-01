@@ -29,9 +29,13 @@ namespace scfa::headless
 {
   namespace
   {
-    /** §7.2 budgets a bone delta at 6 bytes. */
+    /**
+     * §7.2 budgets a bone delta at 6 bytes.
+     */
     constexpr double kBytesPerBoneDelta = 6.0;
-    /** Below this a bone counts as unchanged for the tolerance column (world units / quaternion). */
+    /**
+     * Below this a bone counts as unchanged for the tolerance column (world units / quaternion).
+     */
     constexpr float kPositionTolerance = 1.0e-3f;
     constexpr float kRotationTolerance = 1.0e-4f;
 
@@ -63,9 +67,11 @@ namespace scfa::headless
         std::fabs(a.orient_.z - b.orient_.z) < kRotationTolerance;
     }
 
-    // Per pose, the class of the manipulator that last changed each bone this beat (null: none).
-    // Written from the sim's threads, read when the pose's packet arrives; the packet keeps the
-    // pose alive, so its address is not reused while it is read.
+    /**
+     * Per pose, the class of the manipulator that last changed each bone this beat (null: none).
+     * Written from the sim's threads, read when the pose's packet arrives; the packet keeps the
+     * pose alive, so its address is not reused while it is read.
+     */
     std::mutex sWriterMutex;
     std::unordered_map<const moho::CAniPose*, std::vector<const char*>> sBoneWriters;
 
@@ -86,10 +92,12 @@ namespace scfa::headless
       }
     }
 
-    // Lua calls into manipulator bindings (`cfunc_*Manipulator*` and the `Create*` constructors),
-    // counted per C function; every other C function maps to an empty name and is skipped. Names
-    // come from the PDB the first time a function is seen (Windows only: on Linux nothing is
-    // named, so nothing is counted). Lua runs on the sim thread only.
+    /**
+     * Lua calls into manipulator bindings (`cfunc_*Manipulator*` and the `Create*` constructors),
+     * counted per C function; every other C function maps to an empty name and is skipped. Names
+     * come from the PDB the first time a function is seen (Windows only: on Linux nothing is
+     * named, so nothing is counted). Lua runs on the sim thread only.
+     */
     struct SLuaFunctionCalls
     {
       std::string name;
@@ -166,7 +174,7 @@ namespace scfa::headless
     : mPath(path)
   {
     moho::gAniBoneWriteHook = &RecordBoneWrite;
-    gLuaCFunctionCallHook = &RecordLuaCall;
+    LUA_SetCFunctionCallHook(&RecordLuaCall);
     if (fopen_s(&mFile, path.c_str(), "w") != 0) {
       mFile = nullptr;
       return;
@@ -177,7 +185,7 @@ namespace scfa::headless
   CReplayBoneStats::~CReplayBoneStats()
   {
     moho::gAniBoneWriteHook = nullptr;
-    gLuaCFunctionCallHook = nullptr;
+    LUA_SetCFunctionCallHook(nullptr);
     if (mFile != nullptr) {
       std::fclose(mFile);
     }

@@ -8,14 +8,18 @@
 #include <cstdint>
 #include <vector>
 
-// The distance to the shore (docs/graphics/WATER_SIMULATION.md): for every height sample of the map the distance in
-// world units to the nearest land sample. The shore waves of the water simulation run in it. Pure functions on plain
-// arrays (no engine types), so that the headless lab of the water simulation (tools/watersimlab) computes exactly what
-// the game does.
+/**
+ * The distance to the shore (docs/graphics/WATER_SIMULATION.md): for every height sample of the map the distance in
+ * world units to the nearest land sample. The shore waves of the water simulation run in it. Pure functions on plain
+ * arrays (no engine types), so that the headless lab of the water simulation (tools/watersimlab) computes exactly what
+ * the game does.
+ */
 namespace moho::water
 {
-  // Exact euclidean distance transform of one line (Felzenszwalb and Huttenlocher): d[q] = min over p of f[p] + (q -
-  // p)^2.
+  /**
+   * Exact euclidean distance transform of one line (Felzenszwalb and Huttenlocher): d[q] = min over p of f[p] + (q -
+   * p)^2.
+   */
   inline void ShoreDistanceLine(
     const std::vector<double>& f,
     std::vector<double>& d,
@@ -58,8 +62,10 @@ namespace moho::water
     }
   }
 
-  // `rawAt(x, z)` is the raw height of a sample (any callable returning a number). Land is ground above `level` (raw
-  // height units).
+  /**
+   * `rawAt(x, z)` is the raw height of a sample (any callable returning a number). Land is ground above `level` (raw
+   * height units).
+   */
   template <class RawAt, class LevelAt>
   std::vector<float> ComputeShoreDistanceLevels(
     RawAt&& rawAt,
@@ -204,7 +210,9 @@ namespace moho::water
     return dist;
   }
 
-  // The same for one flat level.
+  /**
+   * The same for one flat level.
+   */
   template <class RawAt>
   std::vector<float> ComputeShoreDistance(
     RawAt&& rawAt,
@@ -219,12 +227,16 @@ namespace moho::water
     }, width, height, windAngle);
   }
 
-  // The level a domain has when it holds no water (a dry body, or the sea of a map that has none): every sample of it
-  // counts as land.
+  /**
+   * The level a domain has when it holds no water (a dry body, or the sea of a map that has none): every sample of it
+   * counts as land.
+   */
   constexpr float kDryLevelRaw = -1.0e30f;
 
-  // The shore field of a map with water bodies (docs/graphics/WATER_SIMULATION.md, "Water bodies"): the same two
-  // fields, but per water.
+  /**
+   * The shore field of a map with water bodies (docs/graphics/WATER_SIMULATION.md, "Water bodies"): the same two
+   * fields, but per water.
+   */
   template <class RawAt, class DomainAt, class SampleLevel>
   std::vector<float> ComputeShoreDistanceDomainsSloped(
     RawAt&& rawAt,
@@ -326,7 +338,9 @@ namespace moho::water
     return result;
   }
 
-  // The fields of a map whose domains are all flat.
+  /**
+   * The fields of a map whose domains are all flat.
+   */
   template <class RawAt, class DomainAt>
   std::vector<float> ComputeShoreDistanceDomains(
     RawAt&& rawAt,

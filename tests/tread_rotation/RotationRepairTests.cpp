@@ -69,8 +69,10 @@ namespace
     }
   };
 
-  // The expected value is quaternion-vector rotation in double precision, not a copy of the
-  // scroller's scalar matrix and projection code.
+  /**
+   * The expected value is quaternion-vector rotation in double precision, not a copy of the
+   * scroller's scalar matrix and projection code.
+   */
   struct DVec
   {
     double x, y, z;

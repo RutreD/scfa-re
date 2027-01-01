@@ -162,3 +162,84 @@ TEST(
     EXPECT_NE(static_cast<std::uint32_t>(id), unit.id);
   }
 }
+
+/**
+ * A tree that stands gets no updates while the others around it change; one that moved gets one more the beat after, so
+ * the screen doesn't go on sliding it, and then none. The caller's frame gives its storage back each time.
+ */
+TEST(
+  ContentNames,
+  OnlyWhatMovedOrStoppedIsUpdated
+)
+{
+  scfa::remote::wire::SFrameCodec codec;
+  scfa::remote::client::CSyncRebuilder rebuilder(codec, {}, {});
+  constexpr std::uint32_t kFirst = 0x20000001u;
+  constexpr std::uint32_t kTrees = 50u;
+  const auto frameAt = [&](const std::uint32_t beat, const std::uint32_t moved) {
+    scfa::remote::wire::SViewFrame frame;
+    frame.frameId = beat;
+    frame.beat = beat;
+    for (std::uint32_t i = 0; i < kTrees; ++i) {
+      scfa::remote::wire::SEntityRecord tree;
+      tree.id = kFirst + i;
+      tree.health = 10.0f;
+      tree.position = {1000u + 100u * i, 200u, 3000u};
+      if (i == 7u) {
+        tree.position[0] += 50u * moved;
+      }
+      frame.entities.push_back(tree);
+    }
+    return frame;
+  };
+  const auto updated = [](const moho::SSyncData& packet) {
+    std::vector<std::uint32_t> ids;
+    for (const moho::SEntityVariableUpdateEntry& update : packet.mEntityUpdates) {
+      ids.push_back(static_cast<std::uint32_t>(update.mEntityId));
+    }
+    return ids;
+  };
+
+  scfa::remote::wire::SViewFrame frame = frameAt(1u, 0u);
+  moho::SSyncData first;
+  ASSERT_TRUE(rebuilder.SwapInFrame(frame, 0u, first));
+  EXPECT_EQ(first.mNewEntities.size(), kTrees);
+  EXPECT_EQ(updated(first).size(), kTrees);
+  EXPECT_TRUE(frame.entities.empty()); // nothing was shown before
+
+  frame = frameAt(2u, 0u);
+  moho::SSyncData still;
+  ASSERT_TRUE(rebuilder.SwapInFrame(frame, 0u, still));
+  EXPECT_TRUE(updated(still).empty());
+  EXPECT_TRUE(frame == frameAt(1u, 0u));
+
+  const std::vector<std::uint32_t> mover = {kFirst + 7u};
+  frame = frameAt(3u, 1u);
+  moho::SSyncData moving;
+  ASSERT_TRUE(rebuilder.SwapInFrame(frame, 0u, moving));
+  ASSERT_EQ(updated(moving), mover);
+  const moho::SSTIEntityVariableData& slid = moving.mEntityUpdates[0].mVariableData;
+  EXPECT_NE(slid.mCurTransform.pos_.x, slid.mLastTransform.pos_.x);
+
+  frame = frameAt(4u, 1u);
+  moho::SSyncData stopped;
+  ASSERT_TRUE(rebuilder.SwapInFrame(frame, 0u, stopped));
+  ASSERT_EQ(updated(stopped), mover);
+  const moho::SSTIEntityVariableData& stands = stopped.mEntityUpdates[0].mVariableData;
+  EXPECT_EQ(stands.mCurTransform.pos_.x, stands.mLastTransform.pos_.x);
+  EXPECT_EQ(stands.mCurTransform.pos_.x, slid.mCurTransform.pos_.x);
+
+  frame = frameAt(5u, 1u);
+  moho::SSyncData after;
+  ASSERT_TRUE(rebuilder.SwapInFrame(frame, 0u, after));
+  EXPECT_TRUE(updated(after).empty());
+
+  // It leaves: a removal, and the ones around it stay as they are.
+  frame = frameAt(6u, 1u);
+  frame.entities.erase(frame.entities.begin() + 7);
+  moho::SSyncData gone;
+  ASSERT_TRUE(rebuilder.SwapInFrame(frame, 0u, gone));
+  EXPECT_TRUE(updated(gone).empty());
+  ASSERT_EQ(gone.mDeleteIds.size(), 1u);
+  EXPECT_EQ(static_cast<std::uint32_t>(gone.mDeleteIds[0]), mover[0]);
+}

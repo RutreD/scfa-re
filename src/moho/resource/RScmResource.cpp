@@ -124,8 +124,8 @@ namespace moho
   void RScmResource::DropGeometry()
   {
     const SScmFile& file = *mFile;
-    constexpr std::size_t kBoneRecordBytes = 0x6Cu; // `SScmBoneRecord` (CAniSkel.cpp)
-    const std::size_t keptBytes = file.mBoneTableOffset + std::size_t{file.mBoneTotalCount} * kBoneRecordBytes;
+    const std::size_t keptBytes =
+      file.mBoneTableOffset + std::size_t{file.mBoneTotalCount} * scm_file::kBoneRecordBytes;
     if (file.mVertexOffset < keptBytes || file.mIndexDataOffset < keptBytes) {
       return;
     }
@@ -190,16 +190,6 @@ namespace moho
     KeepOwnerAlive keepOwner{shared_from_this()};
     return std::shared_ptr<const CAniSkel>(skeleton, keepOwner);
   }
-
-  /*
-   * Constructs one `shared_ptr<RScmResource>` from one raw resource lane, including
-   * `enable_shared_from_this` ownership binding.
-   *
-   * Wired from `CScmResourceFactory::Load` (ResourceFactory.cpp), whose `outResource` is
-   * guaranteed null at this call site (explicitly reset at function entry).
-   *
-   * `CScmResourceFactory::LoadImpl` (ResourceFactory.cpp) constructs the shared_ptr itself.
-   */
 
   /**
    * Resolves `RScmResource` RTTI and registers the `"models"` prefetch lane.

@@ -22,7 +22,9 @@ namespace scfa::editor
 {
   namespace
   {
-    // The items of the frame being built, collected by the hooks.
+    /**
+     * The items of the frame being built, collected by the hooks.
+     */
     std::vector<QaItem> gFrame;
     std::map<ImGuiID, std::size_t> gFrameAt;
 

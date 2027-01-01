@@ -27,9 +27,12 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include <optional>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
+#include "platform/PlatformDefines.h"
 #include "scfa/core/containers/FastVector.h"
 #include "scfa/core/containers/FlatGenerationMap.h"
 #include "legacy/containers/HashMap.h"
@@ -120,14 +123,18 @@ namespace scfa
       return mEntries.size();
     }
 
-    /** The lowest-priority open node. Only valid while the heap is non-empty. */
+    /**
+     * The lowest-priority open node. Only valid while the heap is non-empty.
+     */
     [[nodiscard]] node_type* top() const noexcept
     {
       return mEntries[0].mNode;
     }
 
-    // Added in our engine implementation (replay keyframes): the heap as it is, entry order
-    // and handles included.
+    /**
+     * Added in our engine implementation (replay keyframes): the heap as it is, entry order
+     * and handles included.
+     */
     [[nodiscard]] const fa::vector<Entry>& Entries() const noexcept
     {
       return mEntries;
@@ -160,7 +167,35 @@ namespace scfa
       mFreeHandle = handle;
     }
 
-    /** Added in our engine implementation: whether `handle` leads to an entry. */
+    /**
+     * Added in our engine implementation: holds `other`'s entries and handles, each node through `nodeOf(node)`.
+     */
+    template <class TNodeOf>
+    void CopyFrom(
+      const AStarOpenHeap& other,
+      TNodeOf&& nodeOf
+    )
+    {
+      mEntries = other.mEntries;
+      for (Entry& entry : mEntries) {
+        entry.mNode = nodeOf(*entry.mNode);
+      }
+      mIndexByHandle = other.mIndexByHandle;
+      mFreeHandle = other.mFreeHandle;
+    }
+
+    void SwapWith(
+      AStarOpenHeap& other
+    ) noexcept
+    {
+      mEntries.swap(other.mEntries);
+      mIndexByHandle.swap(other.mIndexByHandle);
+      std::swap(mFreeHandle, other.mFreeHandle);
+    }
+
+    /**
+     * Added in our engine implementation: whether `handle` leads to an entry.
+     */
     [[nodiscard]] bool IsLiveHandle(
       const std::int32_t handle
     ) const noexcept
@@ -170,7 +205,8 @@ namespace scfa
         static_cast<std::size_t>(mIndexByHandle[static_cast<std::size_t>(handle)]) < mEntries.size();
     }
 
-    /** Added in our engine implementation: whether a heap put back from a file can be used without leaving its lists.
+    /**
+     * Added in our engine implementation: whether a heap put back from a file can be used without leaving its lists.
      */
     [[nodiscard]] bool HasSoundHandles() const
     {
@@ -437,7 +473,9 @@ namespace scfa
       Place(index, moving);
     }
 
-    /** Writes `entry` into slot `index` and points its handle there. */
+    /**
+     * Writes `entry` into slot `index` and points its handle there.
+     */
     void Place(
       const std::size_t index,
       const Entry entry
@@ -448,7 +486,9 @@ namespace scfa
     }
   };
 
-  /** One edge offered by the owner's expansion: where to, and at what cost. */
+  /**
+   * One edge offered by the owner's expansion: where to, and at what cost.
+   */
   template <class TCell>
   struct AStarNeighbour
   {
@@ -467,7 +507,9 @@ namespace scfa
    */
   namespace detail
   {
-    /// 0 until first asked, then 1 (flat table) or 2; AStarSearch.cpp.
+    /**
+     * 0 until first asked, then 1 (flat table) or 2; AStarSearch.cpp.
+     */
     extern std::atomic<int> gAStarFlatNodeTableState;
     [[nodiscard]] int AStarFlatNodeTableDecide() noexcept;
   } // namespace detail
@@ -509,7 +551,19 @@ namespace scfa
       return (found != nullptr) ? *found : nullptr;
     }
 
-    /** Adds an unvisited node for `cell`, which must not be in the table. */
+    /**
+     * Asks for what `Find(cell)` reads first.
+     */
+    void Prefetch(
+      const TCell& cell
+    ) const noexcept
+    {
+      mIndex.Prefetch(Key(cell));
+    }
+
+    /**
+     * Adds an unvisited node for `cell`, which must not be in the table.
+     */
     [[nodiscard]] TNode& Insert(
       const TCell& cell
     )
@@ -529,6 +583,54 @@ namespace scfa
     {
       mPoolUsed = 0;
       mIndex.Clear();
+    }
+
+    [[nodiscard]] std::size_t Size() const noexcept
+    {
+      return mPoolUsed;
+    }
+
+    /**
+     * The node inserted as number `index` since the last Clear.
+     */
+    [[nodiscard]] TNode& At(
+      const std::size_t index
+    ) noexcept
+    {
+      return mChunks[index / kChunkNodes][index % kChunkNodes];
+    }
+
+    /**
+     * Takes back every node inserted after the first `count`, the last ones first.
+     */
+    void Truncate(
+      const std::size_t count
+    ) noexcept
+    {
+      while (mPoolUsed > count) {
+        --mPoolUsed;
+        mIndex.Erase(Key(At(mPoolUsed).mCell));
+      }
+    }
+
+    /**
+     * Holds the nodes of `other`, in its order, each with its parent among them; `other` is only read.
+     */
+    void CopyFrom(
+      const AStarFlatNodeTable& other
+    )
+    {
+      Clear();
+      for (std::size_t used = 0; used < other.mPoolUsed; ++used) {
+        const TNode& from = other.mChunks[used / kChunkNodes][used % kChunkNodes];
+        Insert(from.mCell) = from;
+      }
+      for (std::size_t used = 0; used < mPoolUsed; ++used) {
+        TNode& node = At(used);
+        if (node.mParent != nullptr) {
+          node.mParent = Find(node.mParent->mCell);
+        }
+      }
     }
 
     template <class TFn>
@@ -637,6 +739,20 @@ namespace scfa
       return Legacy().insert(typename legacy_type::value_type(cell, fresh)).first->second;
     }
 
+    /**
+     * Added in our engine implementation: `cell` will be looked up soon.
+     */
+    void Prefetch(
+      const TCell& cell
+    ) const noexcept
+    {
+      if constexpr (kAllowFlat) {
+        if (UseFlat()) {
+          Flat()->Prefetch(cell);
+        }
+      }
+    }
+
     void clear()
     {
       if constexpr (kAllowFlat) {
@@ -648,7 +764,24 @@ namespace scfa
       Legacy().clear();
     }
 
-    /** Added in our engine implementation (replay keyframes): every node, in no particular order. */
+    /**
+     * Added in our engine implementation: the flat table; only while `AStarFlatNodeTableEnabled`.
+     */
+    [[nodiscard]] flat_type& FlatTable() const noexcept
+    {
+      return *Flat();
+    }
+
+    void SwapFlatWith(
+      AStarNodeTable& other
+    ) noexcept
+    {
+      std::swap(mStorage.flat, other.mStorage.flat);
+    }
+
+    /**
+     * Added in our engine implementation (replay keyframes): every node, in no particular order.
+     */
     template <class TFn>
     void ForEach(
       TFn&& fn
@@ -675,7 +808,9 @@ namespace scfa
       return mStorage.flat;
     }
 
-    /// One of the two tables, chosen once in the constructor (`UseFlat`).
+    /**
+     * One of the two tables, chosen once in the constructor (`UseFlat`).
+     */
     union Storage
     {
       Storage() noexcept {}
@@ -686,12 +821,178 @@ namespace scfa
     } mStorage;
   };
 
-  template <class TCell, class TTraits, class TCellTraits = fa::hash_compare<TCell>, bool kAllowFlatTable = false>
+  /**
+   * Added in our engine implementation (`sim_PathFastSearch`, 64-bit builds): the node table of a search that lives
+   * for one call and reaches few cells. The nodes and the index from a cell's 16-bit key (`TKeyOf`) to its node are
+   * inside the table, so nothing is allocated until a search holds more than `kInlineNodes` cells.
+   *
+   * `TKeyOf` gives two cells the same key exactly when `TCellTraits` orders neither before the other. The search
+   * only finds and inserts by cell, so this table and the `fa::hash_map` give the same answers; the `fa::hash_map`
+   * is used when the switch is off while the table is made, and on 32-bit builds.
+   */
+  template <class TCell, class TNode, class TCellTraits, class TKeyOf, std::size_t kInlineNodes = 128>
+  class AStarSmallNodeTable
+  {
+    static_assert(std::is_trivially_destructible_v<TNode>, "nodes are dropped without being destroyed");
+    static_assert(kInlineNodes >= 1 && (kInlineNodes & (kInlineNodes - 1)) == 0, "a power of two");
+
+    using legacy_type = fa::hash_map<TCell, TNode, TCellTraits>;
+
+  public:
+    AStarSmallNodeTable()
+      : mInline(SCFA_ARCH_64BIT != 0 && gAStarFastSearch)
+    {
+      if (mInline) {
+        std::memset(mInlineSlots, 0, sizeof(mInlineSlots));
+      } else {
+        mLegacy.emplace();
+      }
+    }
+
+    AStarSmallNodeTable(const AStarSmallNodeTable&) = delete;
+    AStarSmallNodeTable& operator=(const AStarSmallNodeTable&) = delete;
+
+    [[nodiscard]] TNode* Find(
+      const TCell& cell
+    )
+    {
+      if (!mInline) {
+        const typename legacy_type::iterator found = mLegacy->find(cell);
+        return (found != mLegacy->end()) ? &found->second : nullptr;
+      }
+      return FindKey(TKeyOf{}(cell));
+    }
+
+    [[nodiscard]] TNode& FindOrCreate(
+      const TCell& cell
+    )
+    {
+      if (!mInline) {
+        const typename legacy_type::iterator found = mLegacy->find(cell);
+        if (found != mLegacy->end()) {
+          return found->second;
+        }
+        TNode fresh;
+        fresh.mCell = cell;
+        return mLegacy->insert(typename legacy_type::value_type(cell, fresh)).first->second;
+      }
+
+      const std::uint16_t key = TKeyOf{}(cell);
+      if (TNode* const found = FindKey(key)) {
+        return *found;
+      }
+      // Never more than half full, so a probe always ends at an empty slot.
+      if (2u * (mCount + 1u) > mSlotCount) {
+        GrowSlots();
+      }
+      if (mCount == kInlineNodes * (1u + mChunks.size())) {
+        mChunks.push_back(std::make_unique_for_overwrite<TNode[]>(kInlineNodes));
+      }
+      TNode* const node = ::new (static_cast<void*>(NodeAt(mCount))) TNode();
+      node->mCell = cell;
+      StoreSlot(key, mCount);
+      ++mCount;
+      return *node;
+    }
+
+    void clear()
+    {
+      if (!mInline) {
+        mLegacy->clear();
+        return;
+      }
+      if (mCount != 0u) {
+        std::memset(mSlots, 0, mSlotCount * sizeof(std::uint64_t));
+        mCount = 0u;
+      }
+    }
+
+  private:
+    static constexpr std::size_t kInlineSlots = 2u * kInlineNodes;
+
+    [[nodiscard]] TNode* NodeAt(
+      const std::size_t number
+    ) noexcept
+    {
+      if (number < kInlineNodes) {
+        return reinterpret_cast<TNode*>(mInlineNodes) + number;
+      }
+      return &mChunks[number / kInlineNodes - 1u][number % kInlineNodes];
+    }
+
+    [[nodiscard]] std::size_t FirstSlot(
+      const std::uint16_t key
+    ) const noexcept
+    {
+      return (static_cast<std::uint32_t>(key) * 0x9E3779B1u >> 8u) & (mSlotCount - 1u);
+    }
+
+    /**
+     * A slot is 0 while empty, else the key below the node's number plus one.
+     */
+    [[nodiscard]] TNode* FindKey(
+      const std::uint16_t key
+    ) noexcept
+    {
+      for (std::size_t index = FirstSlot(key);; index = (index + 1u) & (mSlotCount - 1u)) {
+        const std::uint64_t slot = mSlots[index];
+        if (slot == 0u) {
+          return nullptr;
+        }
+        if (static_cast<std::uint16_t>(slot) == key) {
+          return NodeAt(static_cast<std::size_t>(slot >> 16u) - 1u);
+        }
+      }
+    }
+
+    void StoreSlot(
+      const std::uint16_t key,
+      const std::size_t number
+    ) noexcept
+    {
+      std::size_t index = FirstSlot(key);
+      while (mSlots[index] != 0u) {
+        index = (index + 1u) & (mSlotCount - 1u);
+      }
+      mSlots[index] = (static_cast<std::uint64_t>(number + 1u) << 16u) | key;
+    }
+
+    void GrowSlots()
+    {
+      std::vector<std::uint64_t> grown(2u * mSlotCount, 0u);
+      const std::vector<std::uint64_t> old(mSlots, mSlots + mSlotCount);
+      mHeapSlots.swap(grown);
+      mSlots = mHeapSlots.data();
+      mSlotCount = mHeapSlots.size();
+      for (const std::uint64_t slot : old) {
+        if (slot != 0u) {
+          StoreSlot(static_cast<std::uint16_t>(slot), static_cast<std::size_t>(slot >> 16u) - 1u);
+        }
+      }
+    }
+
+    const bool mInline; // which of the two tables this one is, decided when it is made
+    std::optional<legacy_type> mLegacy;
+    std::size_t mCount = 0;
+    std::size_t mSlotCount = kInlineSlots;
+    std::uint64_t* mSlots = mInlineSlots;
+    std::vector<std::uint64_t> mHeapSlots;
+    std::vector<std::unique_ptr<TNode[]>> mChunks; // the nodes past the inline ones, kInlineNodes each
+    std::uint64_t mInlineSlots[kInlineSlots];
+    alignas(TNode) unsigned char mInlineNodes[kInlineNodes * sizeof(TNode)];
+  };
+
+  template <
+    class TCell,
+    class TTraits,
+    class TCellTraits = fa::hash_compare<TCell>,
+    bool kAllowFlatTable = false,
+    class TTable = AStarNodeTable<TCell, AStarNode<TCell>, TCellTraits, kAllowFlatTable>>
   class AStarSearch
   {
   public:
     using node_type = AStarNode<TCell>;
-    using table_type = AStarNodeTable<TCell, node_type, TCellTraits, kAllowFlatTable>;
+    using table_type = TTable;
     using heap_type = AStarOpenHeap<TCell>;
     using neighbour_type = AStarNeighbour<TCell>;
 
@@ -699,12 +1000,56 @@ namespace scfa
     // entries before it spills to the heap.
     using neighbour_list = core::FastVectorN<neighbour_type, 200>;
 
+    /**
+     * Added in our engine implementation (sim_PathAheadAcrossTicks): where a search stood when `NoteUndo` was called,
+     * so that `Undo` can put it back there. Only with the flat node table.
+     */
+    struct SUndo
+    {
+      std::size_t mNodeCount = 0;
+      heap_type mOpen;
+      std::vector<std::pair<node_type*, node_type>> mChanged; // each changed node before the change, in order
+    };
+
   protected:
     table_type mNodes;
     heap_type mOpen;
+#if SCFA_ARCH_64BIT // sim_PathAheadAcrossTicks
+    SUndo* mUndo = nullptr;
+#endif
 
   public:
     AStarSearch() = default;
+
+#if SCFA_ARCH_64BIT // sim_PathAheadAcrossTicks
+    void NoteUndo(
+      SUndo& undo
+    )
+    {
+      undo.mNodeCount = NodeCount();
+      undo.mOpen.CopyFrom(mOpen, [](node_type& node) {
+        return &node;
+      });
+      undo.mChanged.clear();
+      mUndo = &undo;
+    }
+
+    void EndUndo() noexcept
+    {
+      mUndo = nullptr;
+    }
+
+    void Undo(
+      SUndo& undo
+    ) noexcept
+    {
+      for (std::size_t i = undo.mChanged.size(); i > 0; --i) {
+        *undo.mChanged[i - 1].first = undo.mChanged[i - 1].second;
+      }
+      mNodes.FlatTable().Truncate(undo.mNodeCount);
+      mOpen.SwapWith(undo.mOpen);
+    }
+#endif
 
     [[nodiscard]] table_type& Nodes() noexcept
     {
@@ -723,6 +1068,82 @@ namespace scfa
     {
       mOpen.clear();
       mNodes.clear();
+    }
+
+    // Added in our engine implementation (sim_PathAheadAcrossTicks): a search as it stands, copied, compared and
+    // exchanged; only with the flat node table.
+    [[nodiscard]] std::size_t NodeCount() const noexcept
+    {
+      return mNodes.FlatTable().Size();
+    }
+
+    /**
+     * This search stands where `other` stands; `other` is only read.
+     */
+    void CopyOpenAndNodes(
+      const AStarSearch& other
+    )
+    {
+      auto& nodes = mNodes.FlatTable();
+      nodes.CopyFrom(other.mNodes.FlatTable());
+      mOpen.CopyFrom(other.mOpen, [&nodes](const node_type& node) {
+        return nodes.Find(node.mCell);
+      });
+    }
+
+    void SwapSearchWith(
+      AStarSearch& other
+    ) noexcept
+    {
+      mNodes.SwapFlatWith(other.mNodes);
+      mOpen.SwapWith(other.mOpen);
+    }
+
+    [[nodiscard]] bool SameSearchAs(
+      const AStarSearch& other
+    ) const
+    {
+      const auto sameCell = [](const node_type* const a, const node_type* const b) {
+        return (a == nullptr) == (b == nullptr) &&
+          (a == nullptr || std::memcmp(&a->mCell, &b->mCell, sizeof(TCell)) == 0);
+      };
+      auto& nodes = mNodes.FlatTable();
+      auto& others = other.mNodes.FlatTable();
+      const auto& entries = mOpen.Entries();
+      const auto& otherEntries = other.mOpen.Entries();
+      const auto& handles = mOpen.IndexByHandle();
+      const auto& otherHandles = other.mOpen.IndexByHandle();
+      if (
+        nodes.Size() != others.Size() || entries.size() != otherEntries.size() ||
+        handles.size() != otherHandles.size() || mOpen.FreeHandle() != other.mOpen.FreeHandle()
+      ) {
+        return false;
+      }
+      for (std::size_t i = 0; i < nodes.Size(); ++i) {
+        const node_type& a = nodes.At(i);
+        const node_type& b = others.At(i);
+        if (
+          !sameCell(&a, &b) || a.mState != b.mState || !sameCell(a.mParent, b.mParent) ||
+          std::memcmp(&a.mCost, &b.mCost, sizeof(float)) != 0 ||
+          std::memcmp(&a.mEstimate, &b.mEstimate, sizeof(float)) != 0 || a.mHandle != b.mHandle
+        ) {
+          return false;
+        }
+      }
+      for (std::size_t i = 0; i < entries.size(); ++i) {
+        if (
+          std::memcmp(&entries[i].mPriority, &otherEntries[i].mPriority, sizeof(float)) != 0 ||
+          entries[i].mHandle != otherEntries[i].mHandle || !sameCell(entries[i].mNode, otherEntries[i].mNode)
+        ) {
+          return false;
+        }
+      }
+      for (std::size_t i = 0; i < handles.size(); ++i) {
+        if (handles[i] != otherHandles[i]) {
+          return false;
+        }
+      }
+      return true;
     }
 
     /**
@@ -829,6 +1250,18 @@ namespace scfa
           return step;
         }
 
+#if SCFA_ARCH_64BIT // sim_PathAheadAcrossTicks
+        if constexpr (kAllowFlatTable) {
+          if (mUndo != nullptr) [[unlikely]] {
+            mUndo->mChanged.emplace_back(current, *current);
+          }
+        }
+#endif
+        if constexpr (kAllowFlatTable) {
+          for (const neighbour_type& neighbour : neighbours) {
+            mNodes.Prefetch(neighbour.mCell); // lines of a large table: all asked for, then read one after the other
+          }
+        }
         current->mState = AStarNodeState::Closed;
         (void)mOpen.Pop();
 
@@ -855,6 +1288,13 @@ namespace scfa
             // Only a genuinely cheaper route re-parents; the
             // estimate is unchanged, so this is a decrease-key.
             if (node.mCost > reachedCost) {
+#if SCFA_ARCH_64BIT // sim_PathAheadAcrossTicks
+              if constexpr (kAllowFlatTable) {
+                if (mUndo != nullptr) [[unlikely]] {
+                  mUndo->mChanged.emplace_back(&node, node);
+                }
+              }
+#endif
               node.mParent = current;
               node.mCell = neighbour.mCell;
               node.mCost = reachedCost;

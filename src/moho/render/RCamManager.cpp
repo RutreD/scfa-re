@@ -6,6 +6,7 @@
 #include <cstring>
 #include <cstdlib>
 #include <cstdint>
+#include <iterator>
 #include <new>
 #include <sstream>
 
@@ -16,20 +17,24 @@
 
 namespace moho
 {
-  // These feed `GeomCamera3::SetLODScale`, and `viewport.r[1]` - the row every
-  // LOD cutoff in the engine is measured against - is `viewport.r[0] *
-  // lodScale`. A *larger* scale therefore makes the measured depth larger and
-  // culls sooner, so the detail levels run high -> low as 0.9 -> 1.0 -> 1.2.
-  // The values that used to sit here (2.0 / 1.0 / 0.0) had the relation
-  // backwards and far out of range: on the "High" detail setting the scale was
-  // 2.0 instead of 0.9, which is 2.2x too large, so every effect carrying a
-  // LODCutoff - build beams among them - disappeared at 45% of the camera
-  // distance it should survive to; "Low" became 0.0, which disables LOD
-  // rejection altogether.
+  /**
+   * These feed `GeomCamera3::SetLODScale`, and `viewport.r[1]` - the row every
+   * LOD cutoff in the engine is measured against - is `viewport.r[0] *
+   * lodScale`. A *larger* scale therefore makes the measured depth larger and
+   * culls sooner, so the detail levels run high -> low as 0.9 -> 1.0 -> 1.2.
+   * The values that used to sit here (2.0 / 1.0 / 0.0) had the relation
+   * backwards and far out of range: on the "High" detail setting the scale was
+   * 2.0 instead of 0.9, which is 2.2x too large, so every effect carrying a
+   * LODCutoff - build beams among them - disappeared at 45% of the camera
+   * distance it should survive to; "Low" became 0.0, which disables LOD
+   * rejection altogether.
+   */
   float cam_HighLOD = 0.9f;
   float cam_MediumLOD = 1.0f;
   float cam_LowLOD = 1.2f;
-  // cam_DefaultLOD: moho/render/camera/GeomCamera3.cpp (GeomCamera3 reads it).
+  /**
+   * cam_DefaultLOD: moho/render/camera/GeomCamera3.cpp (GeomCamera3 reads it).
+   */
   extern float cam_DefaultLOD;
 } // namespace moho
 
@@ -49,7 +54,9 @@ namespace
     &moho::cam_DefaultLOD
   );
 
-  /// of `moho::CConFunc_SC_CameraScaleLOD`.
+  /**
+   * of `moho::CConFunc_SC_CameraScaleLOD`.
+   */
   constexpr const char* kConsoleStartupSCCameraScaleLODDescription = "";
 
   moho::CConFunc gCConFunc_SC_CameraScaleLOD(
@@ -97,14 +104,12 @@ namespace moho
   )
   {
     CameraImpl* camera = nullptr;
-    CameraImpl* const storage = static_cast<CameraImpl*>(::operator new(sizeof(CameraImpl), std::nothrow));
-    if (storage != nullptr) {
-      try {
-        camera = new (storage) CameraImpl(name, map, luaState);
-      } catch (...) {
-        ::operator delete(storage);
-        throw;
-      }
+    CameraImpl* const storage = static_cast<CameraImpl*>(::operator new(sizeof(CameraImpl)));
+    try {
+      camera = new (storage) CameraImpl(name, map, luaState);
+    } catch (...) {
+      ::operator delete(storage);
+      throw;
     }
 
     mCams.push_back(camera);
@@ -112,15 +117,15 @@ namespace moho
   }
 
   void RCamManager::ForgetCamera(
-    const CameraImpl* const camera
+    const RCamCamera* const camera
   )
   {
     if (camera == nullptr) {
       return;
     }
 
-    CameraImpl* const needle = const_cast<CameraImpl*>(camera);
-    CameraImpl** const compactedEnd = fa::remove(mCams.begin(), mCams.end(), needle);
+    // The camera is half destroyed by now, so it is compared as the base that is left of it.
+    CameraImpl** const compactedEnd = fa::remove(mCams.begin(), mCams.end(), camera);
     if (compactedEnd != mCams.end()) {
       mCams.erase(compactedEnd, mCams.end());
     }
@@ -206,8 +211,8 @@ namespace moho
   }
 
   /**
-   * The `SC_CameraScaleLOD <index>` debug console command. Parses `index` from the single supplied argument (`atoi`,
-   * unchecked against the 3-entry table, preserved exactly).
+   * The `SC_CameraScaleLOD <index>` debug console command. Parses `index` (0 low, 1 medium, 2 high) from the
+   * single supplied argument; any other index does nothing.
    */
   void SC_CameraScaleLOD(
     const fa::vector<fa::string>& args
@@ -219,6 +224,9 @@ namespace moho
 
     const int lodIndex = std::atoi(ConCommandArg(args, 1)->c_str());
     const float lodValues[3] = {cam_LowLOD, cam_MediumLOD, cam_HighLOD};
+    if (lodIndex < 0 || lodIndex >= static_cast<int>(std::size(lodValues))) {
+      return;
+    }
     const float selectedLod = lodValues[lodIndex];
 
     {

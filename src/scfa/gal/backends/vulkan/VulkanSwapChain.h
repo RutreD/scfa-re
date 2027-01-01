@@ -39,7 +39,9 @@ namespace scfa::gal::vulkan
     return {VK_FORMAT_UNDEFINED, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
   }
 
-  /** What the engine does with a back buffer's images: draws into them, copies from and into them, samples them. */
+  /**
+   * What the engine does with a back buffer's images: draws into them, copies from and into them, samples them.
+   */
   inline constexpr VkImageUsageFlags kSwapChainUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
     VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 
@@ -132,6 +134,41 @@ namespace scfa::gal::vulkan
     }
     const VkExtent2D next = SwapChainExtent(capabilities, extent.width, extent.height);
     return next.width != extent.width || next.height != extent.height;
+  }
+
+  /**
+   * Makes a swap chain in the first of `modes` the driver grants (FIFO comes last) and says in `granted` which.
+   * `create(mode)` returns its result; `destroy()` drops the swap chain it made last. `hadFifo`: the surface has had
+   * one.
+   */
+  template <class Create, class Destroy>
+  VkResult CreateInFirstGrantedMode(
+    const std::vector<VkPresentModeKHR>& modes,
+    const Create& create,
+    const Destroy& destroy,
+    const bool hadFifo,
+    VkPresentModeKHR& granted
+  )
+  {
+    const auto tryEach = [&] {
+      VkResult result = VK_ERROR_INITIALIZATION_FAILED;
+      for (const VkPresentModeKHR mode : modes) {
+        result = create(mode);
+        if (result == VK_SUCCESS) {
+          granted = mode;
+          break;
+        }
+      }
+      return result;
+    };
+    const VkResult result = tryEach();
+    if (result != VK_SUCCESS || hadFifo || modes.size() < 2U || granted != VK_PRESENT_MODE_FIFO_KHR) {
+      return result;
+    }
+    // An NVIDIA TITAN RTX (driver 572.70) refuses the modes that don't wait with VK_ERROR_OUT_OF_DEVICE_MEMORY until
+    // the surface has had a FIFO swap chain, and grants them from then on: asked once more, now that it has had one.
+    destroy();
+    return tryEach();
   }
 
   /**

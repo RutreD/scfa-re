@@ -14,7 +14,9 @@ const GROUPS: [string, string][] = [
   ["other", "Other"],
 ];
 
-/** The usual options, for a host that doesn't list its settings yet. */
+/**
+ * The usual options, for a host that doesn't list its settings yet.
+ */
 export const FALLBACK_OPTIONS: SettingOption[] = [
   { key: "Victory", label: "Victory Condition", group: "rules", default: "demoralization", values: [{ key: "demoralization", text: "Assassination" }, { key: "domination", text: "Supremacy" }, { key: "eradication", text: "Annihilation" }, { key: "sandbox", text: "Sandbox" }] },
   { key: "Share", label: "Share Conditions", group: "rules", default: "FullShare", values: [{ key: "FullShare", text: "Full Share" }, { key: "ShareUntilDeath", text: "Share Until Death" }, { key: "PartialShare", text: "Partial Share" }, { key: "TransferToKiller", text: "Transfer To Killer" }, { key: "Defectors", text: "Defectors" }, { key: "CivilianDeserter", text: "Civilian Deserter" }] },
@@ -32,21 +34,35 @@ export function sameKey(a: SettingKey | null | undefined, b: SettingKey | null |
 }
 
 export interface OptionsForm {
-  /** The values that differ from their defaults, by option key. */
+  /**
+   * The values that differ from their defaults, by option key.
+   */
   chosen: Map<string, SettingKey>;
-  /** Starting values someone else picked (the pool's defaults, on the request page), marked on their option. */
+  /**
+   * Starting values someone else picked (the pool's defaults, on the request page), marked on their option.
+   */
   preset?: ReadonlyMap<string, SettingKey>;
-  /** What the preset is called on the option, e.g. "server". */
+  /**
+   * What the preset is called on the option, e.g. "server".
+   */
   presetLabel?: string;
-  /** The fields' id prefix (default "set-"): two forms on one page need different ones. */
+  /**
+   * The fields' id prefix (default "set-"): two forms on one page need different ones.
+   */
   idPrefix?: string;
-  /** Every group starts open (a full-page form); else the first and the map's. */
+  /**
+   * Every group starts open (a full-page form); else the first and the map's.
+   */
   openAll?: boolean;
-  /** Runs after every change by the user. */
+  /**
+   * Runs after every change by the user.
+   */
   onChange(): void;
 }
 
-/** Drops chosen values the settings no longer have (another map's options, a value that went away). */
+/**
+ * Drops chosen values the settings no longer have (another map's options, a value that went away).
+ */
 export function pruneChosen(chosen: Map<string, SettingKey>, settings: Settings): void {
   const valid = new Map<string, SettingOption>();
   for (const option of [...settings.options, ...settings.map_options]) valid.set(option.key, option);
@@ -136,7 +152,9 @@ export function renderOptions(box: HTMLElement, settings: Settings, mapTitle: st
   );
 }
 
-/** Updates each group's count line; the number of changed settings shown. */
+/**
+ * Updates each group's count line; the number of changed settings shown.
+ */
 export function countChanges(box: HTMLElement): number {
   let total = 0;
   for (const group of box.querySelectorAll<HTMLDetailsElement>(".set-group")) {
@@ -150,7 +168,9 @@ export function countChanges(box: HTMLElement): number {
   return total;
 }
 
-/** Shows the settings whose label or key holds the query, opening the groups that have one. */
+/**
+ * Shows the settings whose label or key holds the query, opening the groups that have one.
+ */
 export function filterOptions(box: HTMLElement, text: string): void {
   const query = text.trim().toLowerCase();
   for (const group of box.querySelectorAll<HTMLDetailsElement>(".set-group")) {

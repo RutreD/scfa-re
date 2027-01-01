@@ -54,7 +54,9 @@ namespace scfa::editor
     {
       mCommands = commands;
     }
-    /** Where the turned-on mods are kept (empty: not kept, as in test runs); read when set. */
+    /**
+     * Where the turned-on mods are kept (empty: not kept, as in test runs); read when set.
+     */
     void SetEnabledFile(const std::filesystem::path& file);
     /**
      * Looks for editor mods in a mods folder and runs the turned-on ones. With an enabled file, under a start-up trial
@@ -62,17 +64,25 @@ namespace scfa::editor
      */
     void Scan(const std::filesystem::path& mods);
     void EndTrial();
-    /** A mod's Editor.On listener; Notify calls the running mods' listeners of an event ("map", "save", "edit"). */
+    /**
+     * A mod's Editor.On listener; Notify calls the running mods' listeners of an event ("map", "save", "edit").
+     */
     void AddListener(Mod& mod, const std::string& event, int ref);
     void Notify(const std::string& event, const std::string& arg);
-    /** The turned-on mods with sim hooks (`ui_only = false` and a hook folder): plays add them as sim mods. */
+    /**
+     * The turned-on mods with sim hooks (`ui_only = false` and a hook folder): plays add them as sim mods.
+     */
     [[nodiscard]] std::vector<std::string> SimHookMods() const;
-    /** The mods the start-up trial turned off (the editor didn't come up with them last time). */
+    /**
+     * The mods the start-up trial turned off (the editor didn't come up with them last time).
+     */
     [[nodiscard]] const std::set<std::string>& TrialOff() const noexcept
     {
       return mTrialOff;
     }
-    /** Turns a mod on (runs it) or off (its commands say so); kept in the enabled file. */
+    /**
+     * Turns a mod on (runs it) or off (its commands say so); kept in the enabled file.
+     */
     bool SetEnabled(const std::string& uid, bool on);
     void Draw(bool& open);
 
@@ -86,7 +96,9 @@ namespace scfa::editor
       bool running = false;
       int uiRef = -1; // the `ui` table its panels draw with, in its registry
     };
-    /** A mod's panel: its draw function, shown or not (its command toggles it), why it stopped. */
+    /**
+     * A mod's panel: its draw function, shown or not (its command toggles it), why it stopped.
+     */
     struct ModPanel
     {
       Mod* mod = nullptr;
@@ -96,7 +108,9 @@ namespace scfa::editor
       bool shown = false;
       std::string error;
     };
-    /** A mod's tool: its click function; on while its command has it on. */
+    /**
+     * A mod's tool: its click function; on while its command has it on.
+     */
     struct ModTool
     {
       Mod* mod = nullptr;
@@ -104,7 +118,9 @@ namespace scfa::editor
       std::string title;
       int ref = -1;
     };
-    /** A mod's menu entry: a command id and its label ("" for the command's title). */
+    /**
+     * A mod's menu entry: a command id and its label ("" for the command's title).
+     */
     struct ModMenu
     {
       Mod* mod = nullptr;
@@ -116,20 +132,28 @@ namespace scfa::editor
       return mMods;
     }
 
-    // The Lua side (static functions find their mod through an upvalue).
+    /**
+     * The Lua side (static functions find their mod through an upvalue).
+     */
     void AddCommand(Mod& mod, const std::string& id, const std::string& title, const std::string& keys, int ref);
     void AddPanel(Mod& mod, const std::string& id, const std::string& title, int ref);
     void AddMenu(Mod& mod, const std::string& command, const std::string& label);
     void AddTool(Mod& mod, const std::string& id, const std::string& title, int ref);
-    /** A left click on the view at a ground point: the active mod tool's, true when one took it. */
+    /**
+     * A left click on the view at a ground point: the active mod tool's, true when one took it.
+     */
     bool ClickTool(float x, float z, bool shift, bool ctrl);
-    /** The mod tool that is on (null: none). */
+    /**
+     * The mod tool that is on (null: none).
+     */
     [[nodiscard]] const ModTool* ActiveTool() const;
     void StopTool()
     {
       mActiveTool.clear();
     }
-    /** What the mods' map writes and reads go through (the view's; set by the app). */
+    /**
+     * What the mods' map writes and reads go through (the view's; set by the app).
+     */
     std::function<std::expected<void, std::string>(int x0, int z0, int w, int h, const std::vector<float>& heights)>
       writeHeights;
     std::function<float(int layer, float x, float z)> layerAt;
@@ -137,7 +161,9 @@ namespace scfa::editor
       std::expected<void, std::string>(int layer, int x0, int z0, int w, int h, const std::vector<float>& weights)>
       writeLayer;
     std::function<bool(int& width, int& height)> paintSize;
-    /** A prop, decal or unit as the mods see it. */
+    /**
+     * A prop, decal or unit as the mods see it.
+     */
     struct MapObject
     {
       std::string what; // blueprint path / texture / unit blueprint id
@@ -146,9 +172,13 @@ namespace scfa::editor
       float x = 0.0f, y = 0.0f, z = 0.0f;
       float size = 0.0f; // a decal's size
     };
-    /** "props", "decals" or "units". */
+    /**
+     * "props", "decals" or "units".
+     */
     std::function<std::vector<MapObject>(const std::string& kind)> listObjects;
-    /** Each returns an error text, empty when done (one undo step). */
+    /**
+     * Each returns an error text, empty when done (one undo step).
+     */
     std::function<std::string(const std::string& blueprint, float x, float z, float scale)> addProp;
     std::function<std::string(int index)> removeProp;
     std::function<std::string(const std::string& texture, float x, float z, float size, float heading)> addDecal;
@@ -161,9 +191,13 @@ namespace scfa::editor
     [[nodiscard]] std::string MapData(const std::string& uid, const std::string& key) const;
     [[nodiscard]] std::expected<void, std::string>
     SetMapData(const std::string& uid, const std::string& key, const std::string& value, bool remove);
-    /** Each frame: the shown panels of the running mods. */
+    /**
+     * Each frame: the shown panels of the running mods.
+     */
     void DrawPanels();
-    /** The menu entries the running mods asked for, and their panels' show commands. */
+    /**
+     * The menu entries the running mods asked for, and their panels' show commands.
+     */
     [[nodiscard]] std::vector<ModMenu> MenuEntries() const;
     [[nodiscard]] const std::vector<ModPanel>& Panels() const noexcept
     {
@@ -175,7 +209,9 @@ namespace scfa::editor
     {
       return mDocument;
     }
-    /** The mod whose commands.lua is running now (panels and menu entries are added only then). */
+    /**
+     * The mod whose commands.lua is running now (panels and menu entries are added only then).
+     */
     [[nodiscard]] const Mod* Loading() const noexcept
     {
       return mLoading;
@@ -209,7 +245,9 @@ namespace scfa::editor
     bool mNewModsOn = true;
     std::filesystem::path mFolder;
     int mRunDepth = 0;
-    /** Lua states of mods that stopped while their own code was running, freed once it has returned. */
+    /**
+     * Lua states of mods that stopped while their own code was running, freed once it has returned.
+     */
     std::vector<std::unique_ptr<LuaPlus::LuaState>> mRetired;
     Mod* mLoading = nullptr;
   };

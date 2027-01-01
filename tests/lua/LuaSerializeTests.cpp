@@ -40,7 +40,9 @@ namespace
   class LuaByteStream : public scfa_lua_tests::LuaFixture
   {
   protected:
-    /** The bytes ToByteStream writes for the value `expression` evaluates to, and whether it wrote all of it. */
+    /**
+     * The bytes ToByteStream writes for the value `expression` evaluates to, and whether it wrote all of it.
+     */
     std::string Encode(
       const std::string& expression,
       bool* complete = nullptr
@@ -55,7 +57,9 @@ namespace
       return ContentOf(stream);
     }
 
-    /** Decodes `bytes` with the capped (remote) decoder, or the uncapped local one. */
+    /**
+     * Decodes `bytes` with the capped (remote) decoder, or the uncapped local one.
+     */
     LuaObject Decode(
       const std::string& bytes,
       const bool local = false
@@ -73,7 +77,9 @@ namespace
       return out;
     }
 
-    /** Encodes, decodes into the global `rt`, and runs `check` on it. */
+    /**
+     * Encodes, decodes into the global `rt`, and runs `check` on it.
+     */
     bool RoundTrip(
       const std::string& expression,
       const std::string& check
@@ -85,8 +91,10 @@ namespace
     }
   };
 
-  // The wire tags: 0 number (a float follows), 1 string, 2 nil, 3 boolean (a byte follows),
-  // 4 table begin, 5 table end.
+  /**
+   * The wire tags: 0 number (a float follows), 1 string, 2 nil, 3 boolean (a byte follows),
+   * 4 table begin, 5 table end.
+   */
   TEST_F(
     LuaByteStream,
     ScalarEncodings
@@ -120,8 +128,10 @@ namespace
     EXPECT_TRUE(RoundTrip("{[true] = 'yes', [2.5] = 'float key'}", "rt[true] == 'yes' and rt[2.5] == 'float key'"));
   }
 
-  // Functions, userdata and threads cannot travel: inside a table their entries are left out and
-  // the call answers false; a table that contains itself is written once.
+  /**
+   * Functions, userdata and threads cannot travel: inside a table their entries are left out and
+   * the call answers false; a table that contains itself is written once.
+   */
   TEST_F(
     LuaByteStream,
     UnsupportedValuesAreLeftOut
@@ -164,7 +174,9 @@ namespace
     EXPECT_EQ(Num("return 1 + 1"), 2.0);
   }
 
-  // Tables nested deeper than 256 arrive cut at that depth; the local decoder rebuilds them whole.
+  /**
+   * Tables nested deeper than 256 arrive cut at that depth; the local decoder rebuilds them whole.
+   */
   TEST_F(
     LuaByteStream,
     NestingCapForRemoteStreams
@@ -200,6 +212,16 @@ namespace
     EXPECT_TRUE(
       Bool("local s = serialize.tostring(1.5, 'two', true) return type(s) == 'string' and string.len(s) > 0")
     );
+    // The numbers that each library writes and reads in its own way (src/platform/NumberText.h).
+    EXPECT_TRUE(Bool("return string.find(serialize.tostring(-(0/0)), 'nan') ~= nil"));
+    EXPECT_TRUE(Bool(
+      "local huge = 1e30 * 1e30 return serialize.fromstring(serialize.tostring(huge)) == huge "
+      "and serialize.fromstring(serialize.tostring(-huge)) == -huge"
+    ));
+    EXPECT_TRUE(Bool(
+      "local none = 1e30 * 1e30 * 0 local back = serialize.fromstring(serialize.tostring(none)) "
+      "return string.format('%f', back) == string.format('%f', none) and back ~= back"
+    ));
     EXPECT_TRUE(Bool(
       "local a, b, c = serialize.fromstring(serialize.tostring(1.5, 'two', true)) return a == 1.5 and b == 'two' and c "
       "== true"

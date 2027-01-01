@@ -43,7 +43,9 @@ namespace
     return value;
   }
 
-  // A node index as ui.lua writes it (0-based, -1 for none), or -2 when it is no whole number.
+  /**
+   * A node index as ui.lua writes it (0-based, -1 for none), or -2 when it is no whole number.
+   */
   int Index(
     const float value
   )
@@ -134,7 +136,9 @@ namespace
     return 1;
   }
 
-  /** bool = ScfaUi_NativeLayout(): whether ui.lua solves its builds' layout in the engine (ui_NativeLayout). */
+  /**
+   * bool = ScfaUi_NativeLayout(): whether ui.lua solves its builds' layout in the engine (ui_NativeLayout).
+   */
   int NativeLayoutBinding(
     lua_State* const luaContext
   )

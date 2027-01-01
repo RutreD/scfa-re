@@ -20,14 +20,6 @@ namespace moho
   class ID3DVertexSheet;
 
   /**
-   * One viewport's shadow-map renderer: the render targets the shadow depth is
-   * drawn into, the light-space camera it is drawn with, and the fullscreen
-   * quad used by the blur passes.
-   *
-   * 8-byte aligned through mCamera: GeomCamera3's CGeomSolid3 planes are an
-   * 8-aligned fastvector_n.
-   */
-  /**
    * Added in our engine implementation (the map editor's mesh terrain): a height range the shadow map must also hold,
    * besides the height field's. Ground drawn as models (a mesh map's patches) can lie below or above the height
    * field, and the light camera fitted to the height field alone leaves it past its far plane, all in shadow. Empty
@@ -53,6 +45,14 @@ namespace moho
     const moho::math::Vector3f& sunDirection
   );
 
+  /**
+   * One viewport's shadow-map renderer: the render targets the shadow depth is
+   * drawn into, the light-space camera it is drawn with, and the fullscreen
+   * quad used by the blur passes.
+   *
+   * 8-byte aligned through mCamera: GeomCamera3's CGeomSolid3 planes are an
+   * 8-aligned fastvector_n.
+   */
   class Shadow
   {
   public:
@@ -88,6 +88,21 @@ namespace moho
     void RenderFrameShadows(TerrainCommon* terrain, const GeomCamera3& viewCamera, float zoom);
 
     /**
+     * Added in our engine implementation (issue #1435): this renderer while its map holds the shadows of what stands in
+     * the world now, else null: shadows are off, or no map was drawn for this view. Whoever reads the map asks here,
+     * as the targets keep the last picture that was drawn into them.
+     */
+    [[nodiscard]] Shadow* OfThisFrame() noexcept
+    {
+      return mHoldsFrame ? this : nullptr;
+    }
+
+    /**
+     * Added in our engine implementation (issue #1435): this view draws no map, and nobody may read the last one.
+     */
+    void ForgetMap();
+
+    /**
      * Clears the cached fidelity/blur/size settings and releases every render resource the shadow renderer holds.
      * Reached from the destructor, from `Init`, and from `WRenViewport::D3DWindowOnDeviceExit`.
      */
@@ -106,37 +121,54 @@ namespace moho
     [[nodiscard]] std::shared_ptr<CD3DRenderTarget> GetShadowTexture() const;
 
   public:
-    // Is the hole MSVC leaves after the vfptr of an 8-aligned class
-    // (see the class comment): the constructor never writes it.
+    /**
+     * Is the hole MSVC leaves after the vfptr of an 8-aligned class
+     * (see the class comment): the constructor never writes it.
+     */
     std::int32_t mShadowFidelity;
     bool mShadowBlurEnabled;
     std::int32_t mShadowSize;
 
-    // Set to 1 by the light/camera setup immediately after GeomCamera3::Init
-    // succeeds, and cleared at its entry. The render pass branches on it: set
-    // means draw the shadow map, clear means only clear the targets for this
-    // frame.
+    /**
+     * Set to 1 by the light/camera setup immediately after GeomCamera3::Init
+     * succeeds, and cleared at its entry. The render pass branches on it: set
+     * means draw the shadow map, clear means only clear the targets for this
+     * frame.
+     */
     bool mShadowCameraValid;
+
+    /**
+     * Added in our engine implementation (issue #1435): what `OfThisFrame` answers from.
+     */
+    bool mHoldsFrame = false;
 
     GeomCamera3 mCamera;
 
-    // Drawn into by the render pass and sampled by the mesh/terrain shaders
-    // through GetShadowMap.
+    /**
+     * Drawn into by the render pass and sampled by the mesh/terrain shaders
+     * through GetShadowMap.
+     */
     std::shared_ptr<CD3DRenderTarget> mShadowMap;
 
-    // Blur ping-pong targets; only allocated when mShadowBlurEnabled.
+    /**
+     * Blur ping-pong targets; only allocated when mShadowBlurEnabled.
+     */
     std::shared_ptr<CD3DRenderTarget> mBlurTargetA;
     std::shared_ptr<CD3DRenderTarget> mBlurTargetB;
 
     std::shared_ptr<CD3DDepthStencil> mDepthStencil;
 
-    // Unit quad the blur passes draw; built once by Init.
+    /**
+     * Unit quad the blur passes draw; built once by Init.
+     */
     std::shared_ptr<ID3DVertexSheet> mQuadVertexSheet;
 
-    // Two further reference-counted slots. The constructor null-clears them and
-    // the reset helper releases them exactly like the five above, so they are
-    // handles of the same shape - but no function in this binary reads or
-    // writes either one, so their pointee type cannot be named yet.
+    /**
+     * Two further reference-counted slots. The constructor null-clears them and
+     * the reset helper releases them exactly like the five above, so they are
+     * handles of the same shape - but no function in this binary reads or
+     * writes either one, so their pointee type cannot be named yet.
+     */
     std::shared_ptr<void> mUnreferencedResources[2];
   };
 

@@ -17,8 +17,10 @@ namespace moho
     ALLIANCE_Neutral = 0,
     ALLIANCE_Ally = 1,
     ALLIANCE_Enemy = 2,
-    // Sentinel "no alliance filter" value used by build-placement / target
-    // scanners (e.g. CAiBrain::CanBuildStructureAt) to disable the alliance gate.
+    /**
+     * Sentinel "no alliance filter" value used by build-placement / target
+     * scanners (e.g. CAiBrain::CanBuildStructureAt) to disable the alliance gate.
+     */
     ALLIANCE_None = 3,
   };
 

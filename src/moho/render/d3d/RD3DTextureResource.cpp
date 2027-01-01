@@ -86,6 +86,12 @@ namespace moho
     LoadTexture();
   }
 
+  scfa::MemBuffer<const char> RD3DTextureResource::FileBytes() const
+  {
+    return mContext.dataBuffer_.mBegin != nullptr ? mContext.dataBuffer_
+                                                  : DISK_MemoryMapFile(mContext.location_.c_str());
+  }
+
   /**
    * Builds retained base texture from context data on first use and clears source bytes.
    */

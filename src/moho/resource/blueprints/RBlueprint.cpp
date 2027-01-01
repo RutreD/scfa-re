@@ -211,7 +211,9 @@ namespace moho
     return typeInfo->AddField<int>("BlueprintOrdinal", offsetof(RBlueprint, mBlueprintOrdinal));
   }
 
-  /** Startup thunk that materializes `RBlueprintTypeInfo`. */
+  /**
+   * Startup thunk that materializes `RBlueprintTypeInfo`.
+   */
   void register_RBlueprintTypeInfo()
   {
     (void)AcquireRBlueprintTypeInfo();

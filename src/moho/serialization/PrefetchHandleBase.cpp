@@ -16,14 +16,17 @@
 #include "moho/resource/ResourceManager.h"
 #include "moho/serialization/CPrefetchSet.h"
 #include "moho/serialization/PrefetchHandleBaseTypeInfo.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "scfa/core/reflection/Reflection.h"
 
 namespace
 {
   using PrefetchTypeMap = std::map<std::string, scfa::RType*, std::less<>>;
-  // Added in our engine implementation: keys registered by type_info at static init, resolved at first
-  // RES_FindPrefetchType.
+  /**
+   * Added in our engine implementation: keys registered by type_info at static init, resolved at first
+   * RES_FindPrefetchType.
+   */
   using PrefetchPendingMap = std::map<std::string, const std::type_info*, std::less<>>;
   [[nodiscard]] PrefetchPendingMap& GetPrefetchPendingMap()
   {
@@ -51,10 +54,7 @@ namespace
    */
   [[nodiscard]] scfa::RRef NewPrefetchSetRef()
   {
-    // fa::vector's default constructor already null-initialises all three
-    // lanes.
-    moho::CPrefetchSet* const object = new (std::nothrow) moho::CPrefetchSet();
-    return scfa::RRef(object, scfa::RTypeOf<moho::CPrefetchSet>());
+    return scfa::NewObjectRef<moho::CPrefetchSet>();
   }
 
   /**

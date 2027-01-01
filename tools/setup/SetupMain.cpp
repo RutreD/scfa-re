@@ -20,6 +20,11 @@ int main()
 #if SCFA_PLATFORM_WINDOWS
   // Paths and FAF's answers are UTF-8: the console shows them as such.
   ::SetConsoleOutputCP(CP_UTF8);
+  // And colours, which a QR code is drawn with (SteamFiles.cpp).
+  const HANDLE console = ::GetStdHandle(STD_OUTPUT_HANDLE);
+  if (DWORD mode = 0; ::GetConsoleMode(console, &mode) != 0) {
+    ::SetConsoleMode(console, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
+  }
 #endif
   platform::http::SetDefaultUserAgent("scfa-re-setup/" + scfa::setup::Version());
   // The arguments as UTF-8 on every system (Windows: the process's own command line).

@@ -13,6 +13,7 @@ namespace moho
   class CScrLuaInitForm;
 
   // Underlying Lua function-definition publishers referenced by this thunk pack.
+
   /**
    * Publishes global Lua binder `IsCommandDone`.
    */

@@ -38,7 +38,9 @@ namespace scfa::editor
       return text;
     }
 
-    /** A height's colour: low ground green, then brown, high ground pale (the thumbnails of height fields). */
+    /**
+     * A height's colour: low ground green, then brown, high ground pale (the thumbnails of height fields).
+     */
     std::uint32_t HeightColour(
       const float t
     )
@@ -75,7 +77,9 @@ namespace scfa::editor
       return 0xFF000000u | (v << 16) | (v << 8) | v;
     }
 
-    /** "%" in a label shown through a printf format. */
+    /**
+     * "%" in a label shown through a printf format.
+     */
     std::string Escaped(
       const std::string& text
     )
@@ -960,7 +964,9 @@ namespace scfa::editor
       return changed;
     }
 
-    /** The scatter's "blueprint:weight" list (';' or new lines between). */
+    /**
+     * The scatter's "blueprint:weight" list (';' or new lines between).
+     */
     std::vector<std::pair<std::string, int>> ScatterEntries(
       const std::string& text
     )
@@ -1400,7 +1406,7 @@ namespace scfa::editor
       }
       if (current) {
         ImGui::GetWindowDrawList()->AddRect(
-          ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_CheckMark), 2.0f, 0, 2.0f
+          ImGui::GetItemRectMin(), ImGui::GetItemRectMax(), ImGui::GetColorU32(ImGuiCol_CheckMark), 2.0f, 2.0f
         );
       }
       EdSetItemTooltip(item.image != 0 ? "Click to use this seed" : "The graph has errors with this seed");

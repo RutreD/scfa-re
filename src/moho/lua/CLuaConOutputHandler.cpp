@@ -75,11 +75,10 @@ namespace
   )
   {
     lua_State* const activeState = callback.GetActiveCState();
-    const int savedTop = lua_gettop(activeState);
+    const LuaPlus::LuaStackTopGuard restoreTop(activeState);
     const_cast<LuaPlus::LuaObject&>(callback).PushStack(activeState);
     lua_pushstring(activeState, text ? text : "");
     lua_call(activeState, 1, 1);
-    lua_settop(activeState, savedTop);
   }
 
   /**

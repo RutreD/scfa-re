@@ -10,6 +10,3 @@ Not part of the engine: copy one `shadow_scene_*.lua` as `<exe folder>/scfa/lua/
 | `shadow_camera_wide.lua` / `_close.lua` | pause at 8 s, zoom 28 / 14, cycle `ren_ShadowFilter` 0, 1, 2, 3, 4, 0 (5 s each) and draw "SHADOW MODE n" on screen |
 | `shadow_camera_perf.lua` | zoom 45, 9 s per mode, 0 1 2 3 4 0 4 3 2 1 0 (for `SCFA_GPU_PROFILE` at 3840x2160) |
 | `shadow_camera_bias.lua` | zoom 6 on the commander: `ren_ShadowFilterBias` / `ren_ShadowFilterSlope` variations |
-| `pick_frames.py <dumpdir> <out>` | groups the dumped frames by the on-screen label and saves the last frame of each group |
-| `perf.py <log> [--merge]` | per-pass GPU ms per mode from the render profile blocks of a log |
-| `grid.py` | crops and tiles the picked frames |

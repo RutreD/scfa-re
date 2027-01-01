@@ -3,8 +3,10 @@
 # Group:     Change the engine
 # For:       A build without starting it, for example after a change.
 # Runs:      `cmake --preset`, which configures the build folder, then
-#            `cmake --build --preset` with the parts. Both run every time, so a
-#            preset that changed reaches a folder made before the change.
+#            `cmake --build --preset` with the parts. The first runs every
+#            time, so a preset that changed reaches a folder made before the
+#            change; `dev` and `debug` leave it out when nothing that it reads
+#            has changed.
 # Arguments: How and which part: `scfa help` has the words. Without a part it
 #            builds the game and the server; `all` is every part that is built
 #            on this system; `changed` alone is the programs that the change
@@ -13,6 +15,7 @@
 #            `build profile headless` is the game that `profile` records with.
 #            What only tests need is built by `test <how> -N`, which then lists
 #            the tests and runs none.
+#            --configure  has CMake configure the folder in any case
 #            -D<NAME>=<VALUE>, an option of the build that its folder keeps. An
 #            option that the preset sets itself, like SCFA_COMPILER_CACHE, comes
 #            back with the next command. What the toolchain file reads, like
@@ -33,6 +36,10 @@ function(scfa_build)
   # For CMake an option that is only declared has been read when it was given without a type. With one it would be
   # refused where nobody asks for it.
   set(options ${it_OPTIONS})
+  if("--configure" IN_LIST options)
+    set(SCFA_CONFIGURE_ANYWAY ON) # scfa_configure reads it
+    list(REMOVE_ITEM options --configure)
+  endif()
   list(TRANSFORM options REPLACE "^(-D[^:=]+):([Bb][Oo][Oo][Ll]|[Ss][Tt][Rr][Ii][Nn][Gg])=" "\\1=")
   list(JOIN it_PARTS " " parts)
   foreach(option IN LISTS options)

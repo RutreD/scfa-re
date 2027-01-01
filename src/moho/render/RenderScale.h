@@ -3,15 +3,18 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include <memory>
 #include "scfa/gal/backends/common/RenderScale.h"
+#include "scfa/view/ResolveScreen.h"
 
 namespace scfa::gal
 {
+  class DepthStencilTarget;
   class Device;
-}
+} // namespace scfa::gal
 
 namespace moho
 {
@@ -23,23 +26,30 @@ namespace moho
 } // namespace moho
 
 // Added in our engine implementation: engine side of the render scale (docs/graphics/RENDERER_BACKENDS.md, "Render
-// scale"). The 3D world of a frame is drawn into targets that are a fraction of the window, then upscaled into the back
-// buffer before the control tree. Seen from the world pass the engine simply runs in a smaller window: the head's
+// scale"). The 3D world of a frame is drawn into targets that are a fraction of the window, or up to twice as wide and
+// high, then brought to the back buffer's size before the control tree. Seen from the world pass the engine simply runs
+// in a window of that size: the head's
 // colour and depth targets, the viewport's frame-copy and normal targets and the view rectangles are all replaced by
 // scaled ones for the duration of the world loop; the camera and the simulation are untouched, so mouse picking and
 // every projection stay what they were. Render only.
 namespace moho
 {
-  // The one setting is upstream's ren_RenderScale (TemporalAA.h): the share of the view's width and height the world is
-  // drawn at, 0.5 to 1 (1, the default, full size; 0, Automatic, by the view's size). With temporal anti-aliasing
-  // running (ren_Taa) its resolve rebuilds the full view from the smaller picture; without it (ren_Taa off, or a
-  // renderer that cannot, Direct3D 11) this module draws into smaller targets and upscales them spatially.
-  // /renderscale auto|100|85|75|67|50 on the command line sets it at start. The Options > Video item comes from the
-  // render feature registry (key "render_scale").
-  // ren_RenderScaleSharpness (0..1, default 0.6) is the strength of the sharpening after the spatial upscale.
+  /**
+   * The one setting is upstream's ren_RenderScale (TemporalAA.h): the share of the view's width and height the world is
+   * drawn at, 0.33 to 2; 0, Adaptive, goes by the frame time, and below 0, Default, by the window's size. With temporal
+   * anti-aliasing running (ren_Taa) its resolve rebuilds the full view from the smaller picture; without it (ren_Taa
+   * off, or a renderer that cannot, Direct3D 11) this module draws into smaller targets and upscales them spatially.
+   * Above 1 it is always this module: it draws into larger targets, averages them into the view, and temporal
+   * anti-aliasing then works on that picture. LargestRenderShareFor limits it by the graphics memory.
+   * /renderscale default|adaptive|200|150|125|100|85|75|67|50|33 on the command line sets it at start. The Options >
+   * Video item comes from the render feature registry (key "render_scale").
+   * ren_RenderScaleSharpness (0..1, default 0.6) is the strength of the sharpening after the spatial upscale.
+   */
   extern float ren_RenderScaleSharpness;
 
-  // One frame of scaled world drawing: what the engine's own lanes held before, and the views drawn.
+  /**
+   * One frame of scaled world drawing: what the engine's own lanes held before, and the views drawn.
+   */
   struct ScaledWorldFrame
   {
     bool active = false;  ///< a scaled frame is in progress (between Begin and the end of the world loop)
@@ -62,34 +72,76 @@ namespace moho
       scfa::gal::RenderScaleRect dest;   ///< pixels of the back buffer
     };
     std::vector<View> views;
+    scfa::gal::RenderScaleRect resolved; ///< the scaled targets' part that the last resolved view was drawn into
   };
 
-  // The scale factor the next frame of a window this size uses: 1 when ren_RenderScale is 1, when temporal
-  // anti-aliasing is running (it scales the world itself), or when the backend cannot (no GPU programs).
-  [[nodiscard]] float REN_GetRenderScaleFactor(int windowWidth, int windowHeight);
+  /**
+   * The depth of a view's world where it was drawn into targets of another size than the view's.
+   */
+  struct ScaledWorldDepth
+  {
+    scfa::gal::DepthStencilTarget* target = nullptr; ///< none: the bound depth is the world's own
+    scfa::gal::RenderScaleRect view;                 ///< the view's part of it
+  };
 
-  // The scale of the target the world is being drawn into right now: the frame's factor while the scaled targets are in
-  // the engine's lanes (REN_BeginScaledWorld / REN_ResumeScaledWorld .. REN_EndScaledWorld), 1 otherwise.
+  /**
+   * @brief The share of a view's width and height the setting asks for, within every limit: what a frame rate to hold
+   * (REN_DynamicRenderScale) may use at most.
+   * @param viewWidth,viewHeight The view's size in pixels.
+   * @param windowWidth,windowHeight The size of its window.
+   */
+  [[nodiscard]] float REN_RenderShareCeiling(float viewWidth, float viewHeight, int windowWidth, int windowHeight);
+
+  /**
+   * The scale factor the next frame of a window this size uses: 1 when ren_RenderScale is 1, or when a world of at most
+   * the window's size goes through the resolve of temporal anti-aliasing (`temporal`, which scales that one itself).
+   */
+  [[nodiscard]] float REN_GetRenderScaleFactor(int windowWidth, int windowHeight, bool temporal);
+
+  /**
+   * @brief Adds the 3D resolution that was chosen, and what the graphics card takes of it for a picture of that
+   * size, to what the plan of the screen is made from (scfa/view/ResolveScreen.h).
+   */
+  void REN_AddWorld(scfa::view::ScreenChoices& choices, scfa::view::ScreenAbilities& can, scfa::view::Extent picture);
+
+  /**
+   * @brief The size Default gives the 3D picture in the window as it is now, as the options screen shows it after the
+   * name: ` (2880x1620)`. Empty without a device.
+   */
+  [[nodiscard]] std::string REN_DefaultPictureText();
+
+  /**
+   * The scale of the target the world is being drawn into right now: the frame's factor while the scaled targets are in
+   * the engine's lanes (REN_BeginScaledWorld / REN_ResumeScaledWorld .. REN_EndScaledWorld), 1 otherwise.
+   */
   [[nodiscard]] float REN_GetWorldDrawScale();
 
-  // Starts scaled drawing of head `head`: swaps the head's colour and depth lanes of `device` and the viewport's three
-  // frame lanes (`primary`, `secondary`, `viewportDepth`, the references stay the caller's) for scaled ones.
+  /**
+   * Starts scaled drawing of head `head`: swaps the head's colour and depth lanes of `device` and the viewport's three
+   * frame lanes (`primary`, `secondary`, `viewportDepth`, the references stay the caller's) for scaled ones. False when
+   * the head's world is drawn at full size here, as with `temporal` (REN_GetRenderScaleFactor).
+   */
   bool REN_BeginScaledWorld(
     ScaledWorldFrame& frame,
     CD3DDevice& device,
     int head,
+    bool temporal,
     std::shared_ptr<CD3DRenderTarget>& primary,
     std::shared_ptr<CD3DRenderTarget>& secondary,
     std::shared_ptr<CD3DDepthStencil>& viewportDepth
   );
 
-  // Turns a view's rectangle in the window (x, y, width, height) into the rectangle of the scaled targets the world is
-  // drawn into, and remembers the pair for the upscale. Idempotent for a rectangle already seen.
+  /**
+   * Turns a view's rectangle in the window (x, y, width, height) into the rectangle of the scaled targets the world is
+   * drawn into, and remembers the pair for the upscale. Idempotent for a rectangle already seen.
+   */
   [[nodiscard]] scfa::gal::RenderScaleRect
   REN_ScaledViewRect(ScaledWorldFrame& frame, int x, int y, int width, int height);
 
-  // Puts the scaled targets back into the engine's lanes after REN_SuspendScaledWorld, without clearing them (the next
-  // view of the frame).
+  /**
+   * Puts the scaled targets back into the engine's lanes after REN_SuspendScaledWorld, without clearing them (the next
+   * view of the frame).
+   */
   void REN_ResumeScaledWorld(
     ScaledWorldFrame& frame,
     CD3DDevice& device,
@@ -98,8 +150,10 @@ namespace moho
     std::shared_ptr<CD3DDepthStencil>& viewportDepth
   );
 
-  // Puts the engine's lanes back (the scaled targets stay alive for the next frame); the frame stays active so it can
-  // be resumed.
+  /**
+   * Puts the engine's lanes back (the scaled targets stay alive for the next frame); the frame stays active so it can
+   * be resumed.
+   */
   void REN_EndScaledWorld(
     ScaledWorldFrame& frame,
     CD3DDevice& device,
@@ -108,10 +162,19 @@ namespace moho
     std::shared_ptr<CD3DDepthStencil>& viewportDepth
   );
 
-  // Draws every view recorded since the last call (scaled rectangle -> back buffer: upscale and, when `sharpness` > 0,
-  // sharpen) and forgets them. Run after REN_EndScaledWorld.
+  /**
+   * Draws every view recorded since the last call (scaled rectangle -> back buffer: upscale and, when `sharpness` > 0,
+   * sharpen) and forgets them. Run after REN_EndScaledWorld.
+   */
   void REN_ResolveScaledWorld(ScaledWorldFrame& frame, scfa::gal::Device& device, float sharpness);
 
-  // Frees every scaled target (a device reset or exit).
+  /**
+   * The depth of the view that REN_ResolveScaledWorld drew last in this frame.
+   */
+  [[nodiscard]] ScaledWorldDepth REN_ResolvedWorldDepth(const ScaledWorldFrame& frame);
+
+  /**
+   * Frees every scaled target (a device reset or exit).
+   */
   void REN_ReleaseRenderScale();
 } // namespace moho

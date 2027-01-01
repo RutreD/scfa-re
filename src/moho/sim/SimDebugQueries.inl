@@ -129,9 +129,9 @@ int Sim::AddImpulse(
   }
 
   const moho::math::Vector3f impulse{
-    platform::NanFromPc(static_cast<float>(std::atof(commandArgs->at(1).c_str()))),
-    platform::NanFromPc(static_cast<float>(std::atof(commandArgs->at(2).c_str()))),
-    platform::NanFromPc(static_cast<float>(std::atof(commandArgs->at(3).c_str())))
+    platform::ReadFloat(commandArgs->at(1).c_str()),
+    platform::ReadFloat(commandArgs->at(2).c_str()),
+    platform::ReadFloat(commandArgs->at(3).c_str())
   };
 
   ForEachSelectedUnit(selectedUnits, [&impulse](Unit& unit) {
@@ -206,7 +206,7 @@ int Sim::Purge(
 
   int armyFilter = -1;
   if (commandArgs->size() > 2u) {
-    armyFilter = std::atoi(commandArgs->at(2).c_str());
+    armyFilter = platform::ReadInt(commandArgs->at(2).c_str());
   }
 
   std::vector<Entity*> targets;
@@ -412,9 +412,9 @@ int Sim::AddLightParticle(
       }
 
       if (key == "lifetime") {
-        lifetime = platform::NanFromPc(static_cast<float>(std::atof(value->c_str())));
+        lifetime = platform::ReadFloat(value->c_str());
       } else if (key == "size") {
-        size = platform::NanFromPc(static_cast<float>(std::atof(value->c_str())));
+        size = platform::ReadFloat(value->c_str());
       } else if (key == "texture") {
         texturePrimary.assign_owned(value->c_str());
       }
@@ -550,10 +550,11 @@ int Sim::sim_Gravity(
   }
 
   if (commandArgs->size() == 2u) {
-    float newGravity = 0.0f;
     const std::string& argument = commandArgs->at(1);
-    if (::sscanf_s(argument.c_str(), "%f", &newGravity) == 1) {
-      gravity.y = -platform::NanFromPc(newGravity);
+    char* end = nullptr;
+    const float newGravity = static_cast<float>(platform::ReadNumber(argument.c_str(), &end));
+    if (end != argument.c_str()) {
+      gravity.y = platform::Minus(platform::NanFromPc(newGravity));
       sim->Printf("Altering gravity to %.2f ogrids/(second^2) down.", newGravity);
     } else {
       sim->Printf("Illegal number: %s", argument.c_str());
@@ -765,10 +766,10 @@ int Sim::DebugSetPlayableRect(
   }
 
   const scfa::Rect2i playableRect{
-    std::atoi(commandArgs->at(1u).c_str()),
-    std::atoi(commandArgs->at(2u).c_str()),
-    std::atoi(commandArgs->at(3u).c_str()),
-    std::atoi(commandArgs->at(4u).c_str())
+    platform::ReadInt(commandArgs->at(1u).c_str()),
+    platform::ReadInt(commandArgs->at(2u).c_str()),
+    platform::ReadInt(commandArgs->at(3u).c_str()),
+    platform::ReadInt(commandArgs->at(4u).c_str())
   };
 
   if (!sim->mMapData->SetPlayableMapRect(playableRect)) {

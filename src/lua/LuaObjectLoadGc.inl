@@ -79,9 +79,11 @@ void LuaLoadProtoLineInfo(
   return byteValue;
 }
 
-// The recursive nested-proto loader has external linkage (defined in the
-// LuaPlus block below so LuaParser.cpp's luaU_undump can call it). Re-expose
-// it here so the constant/child-proto reader can recurse by simple name.
+/**
+ * The recursive nested-proto loader has external linkage (defined in the
+ * LuaPlus block below so LuaParser.cpp's luaU_undump can call it). Re-expose
+ * it here so the constant/child-proto reader can recurse by simple name.
+ */
 using LuaPlus::LuaLoadProtoObject;
 
 /**
@@ -308,8 +310,10 @@ extern "C" void reallymarkobject(
   }
 }
 
-/// Fixed in our engine implementation, see `ForgetDeadRemovedKeys`: the nodes this thread's
-/// serial traversals found with a removed collectable key.
+/**
+ * Fixed in our engine implementation, see `ForgetDeadRemovedKeys`: the nodes this thread's
+ * serial traversals found with a removed collectable key.
+ */
 static thread_local std::vector<Node*> tRemovedKeyNodes;
 
 /**
@@ -451,31 +455,15 @@ extern "C" void traverseproto(
     TString* const varname = f->locvars[index].varname;
     const auto nameBits = reinterpret_cast<std::uintptr_t>(varname);
     if (nameBits < 0x00100000u || (nameBits & 3u) != 0u) {
-      static int sBadNameBudget = 0;
-      if (sBadNameBudget < 10) {
-        ++sBadNameBudget;
-        char probe[512];
-        sprintf_s(
-          probe,
-          sizeof(probe),
-          "[LOCVARBAD] proto=%p locvars=%p(%d) idx=%d varname=%p | code=%p(%d end=%p) k=%p(%d) p=%p(%d) "
-          "lineinfo=%p(%d)\n",
-          static_cast<const void*>(f),
-          static_cast<const void*>(f->locvars),
-          f->sizelocvars,
+      static std::atomic<bool> sReported{false};
+      if (!sReported.exchange(true)) {
+        scfa::Warnf(
+          "Lua: the name of local variable %d of %d in a function at line %d is damaged (%p); it's left out",
           index,
-          static_cast<const void*>(varname),
-          static_cast<const void*>(f->code),
-          f->sizecode,
-          static_cast<const void*>(f->code + f->sizecode),
-          static_cast<const void*>(f->k),
-          f->sizek,
-          static_cast<const void*>(f->p),
-          f->sizep,
-          static_cast<const void*>(f->lineinfo),
-          f->sizelineinfo
+          f->sizelocvars,
+          f->lineDefined,
+          static_cast<const void*>(varname)
         );
-        ::OutputDebugStringA(probe);
       }
       continue;
     }
@@ -531,6 +519,8 @@ extern "C" void traverselclosure(
         }
       }
       upvalue->marked = 1u;
+    } else if (upvalue != nullptr && NamedUpvalues::IsOpen(upvalue)) {
+      st->named->Note(upvalue); // Added in our engine implementation
     }
   }
 }
@@ -815,12 +805,7 @@ void checkSizes(
     globalState->buff.buffsize = newBufferSize;
   }
 
-  const std::uint32_t nblocks = static_cast<std::uint32_t>(globalState->nblocks);
-  const std::uint32_t thresholdBase =
-    static_cast<std::int32_t>(nblocks) >= 0 ? nblocks + nblocks : nblocks + 0x10000000u;
-
-  const std::uint32_t adjustedThreshold = thresholdBase - static_cast<std::uint32_t>(deadmem);
-  globalState->GCthreshold = static_cast<lu_mem>(adjustedThreshold);
+  globalState->GCthreshold = LuaGcThresholdAfter(globalState->nblocks, deadmem);
 }
 
 /**
@@ -954,7 +939,7 @@ int LuaDebugGetInfo(
   ::lua_Debug activationRecord{};
 
   if (lua_isnumber(state, 1) != 0) {
-    const int level = static_cast<int>(lua_tonumber(state, 1));
+    const int level = fa::TruncateToInt(lua_tonumber(state, 1));
     if (lua_getstack(state, level, &activationRecord) == 0) {
       lua_pushnil(state);
       return 1;

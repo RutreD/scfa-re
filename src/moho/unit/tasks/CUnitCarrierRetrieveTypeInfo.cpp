@@ -5,11 +5,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <new>
 #include <typeinfo>
 
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitCarrierRetrieve.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
@@ -73,8 +73,7 @@ namespace moho
 
   scfa::RRef CUnitCarrierRetrieveTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) moho::CUnitCarrierRetrieve();
-    return MakeCUnitCarrierRetrieveRef(object);
+    return scfa::NewObjectRef<moho::CUnitCarrierRetrieve>();
   }
 
   /**

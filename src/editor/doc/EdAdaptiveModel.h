@@ -20,26 +20,42 @@ namespace scfa::editor
   {
     enum class Kind
     {
-      /** One of the adaptive script's option tables of mass points: value k spawns groups 1 .. k-1 (1 is none). */
+      /**
+       * One of the adaptive script's option tables of mass points: value k spawns groups 1 .. k-1 (1 is none).
+       */
       Mexes,
       Hydros,
-      /** A level loop of the script (wrecks or units): value v creates the groups `<prefix>from` .. `<prefix>v`. */
+      /**
+       * A level loop of the script (wrecks or units): value v creates the groups `<prefix>from` .. `<prefix>v`.
+       */
       UnitLevels,
-      /** Anything else the lobby offers or the script reads (its choices' effects read from the script). */
+      /**
+       * Anything else the lobby offers or the script reads (its choices' effects read from the script).
+       */
       Other,
     };
     Kind kind = Kind::Other;
     std::string key;
-    /** Index into the parsed `_options.lua` options; -1 when the lobby doesn't offer it. */
+    /**
+     * Index into the parsed `_options.lua` options; -1 when the lobby doesn't offer it.
+     */
     int lobby = -1;
-    /** Mexes, Hydros: the table's name (`middleMexes`) and label. */
+    /**
+     * Mexes, Hydros: the table's name (`middleMexes`) and label.
+     */
     std::string table;
     std::string tableLabel;
-    /** UnitLevels: the script's loop. */
+    /**
+     * UnitLevels: the script's loop.
+     */
     ScriptGroupLoop loop;
-    /** What the window calls it: the lobby's label, else the table's, else the key made readable. */
+    /**
+     * What the window calls it: the lobby's label, else the table's, else the key made readable.
+     */
     std::string title;
-    /** The map's script reads the option (an adaptive script reads every table's option). */
+    /**
+     * The map's script reads the option (an adaptive script reads every table's option).
+     */
     bool scriptReads = false;
   };
 
@@ -54,19 +70,28 @@ namespace scfa::editor
     bool adaptiveScript
   );
 
-  /** "Optional naval wreckage" from optional_naval_wreckage. */
+  /**
+   * "Optional naval wreckage" from optional_naval_wreckage.
+   */
   std::string ReadableKey(const std::string& key);
 
-  /** `_options.lua` with the option written back as `option` has it (its keys kept as they are). */
+  /**
+   * `_options.lua` with the option written back as `option` has it (its keys kept as they are).
+   */
   std::string WithOption(const std::string& optionsText, const LobbyOptionInfo& option);
 
-  /** Mexes, Hydros: the group (0-based) a choice adds, or -1 (the "none" choice). Value key k spawns groups 1 .. k-1.
+  /**
+   * Mexes, Hydros: the group (0-based) a choice adds, or -1 (the "none" choice). Value key k spawns groups 1 .. k-1.
    */
   int TableGroupOfChoice(const LobbyOptionInfo::Value& value);
-  /** UnitLevels: the group a choice adds (`Optional_Wreckage_3` for key 3), or empty. */
+  /**
+   * UnitLevels: the group a choice adds (`Optional_Wreckage_3` for key 3), or empty.
+   */
   std::string LoopGroupOfChoice(const ScriptGroupLoop& loop, const LobbyOptionInfo::Value& value);
 
-  /** Other: the groups the script creates with the option at this value (whatever the other options), and as what. */
+  /**
+   * Other: the groups the script creates with the option at this value (whatever the other options), and as what.
+   */
   struct MadeGroup
   {
     std::string group;
@@ -81,6 +106,8 @@ namespace scfa::editor
     int valueIndex
   );
 
-  /** A new value for a level option: the next counted key, text "level N". */
+  /**
+   * A new value for a level option: the next counted key, text "level N".
+   */
   LobbyOptionInfo::Value NextLevelValue(const LobbyOptionInfo& option, const std::string& text);
 } // namespace scfa::editor

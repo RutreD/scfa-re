@@ -27,14 +27,20 @@ namespace scfa::remote::net
 {
   inline constexpr std::uint8_t kDatagramTag = 0xFC;
   inline constexpr std::size_t kHeaderSize = 16;
-  /** The UDP payload limit (plan §7.1): header, chunks and the AEAD tag together. */
+  /**
+   * The UDP payload limit (plan §7.1): header, chunks and the AEAD tag together.
+   */
   inline constexpr std::size_t kMaxDatagramSize = 1200;
 
   enum DatagramFlag : std::uint8_t
   {
-    /** The payload is sealed and a 16-byte tag follows it (WP10.6). */
+    /**
+     * The payload is sealed and a 16-byte tag follows it (WP10.6).
+     */
     kFlagEncrypted = 1u << 0,
-    /** Carries only acks: the receiver does not ack it back. */
+    /**
+     * Carries only acks: the receiver does not ack it back.
+     */
     kFlagAckOnly = 1u << 1,
   };
   inline constexpr std::uint8_t kKnownFlags = kFlagEncrypted | kFlagAckOnly;
@@ -49,8 +55,10 @@ namespace scfa::remote::net
   };
 
   void WriteHeader(const DatagramHeader& header, std::uint8_t* out) noexcept;
-  /** False when `size` is below the header, the tag is not ours, a flag is unknown or the
-   * sequence is 0. */
+  /**
+   * False when `size` is below the header, the tag is not ours, a flag is unknown or the
+   * sequence is 0.
+   */
   [[nodiscard]] bool ReadHeader(const std::uint8_t* data, std::size_t size, DatagramHeader& out) noexcept;
 
   /**
@@ -61,7 +69,9 @@ namespace scfa::remote::net
   class ReceiveWindow
   {
   public:
-    /** Sequences older than this behind the newest are refused as too old. */
+    /**
+     * Sequences older than this behind the newest are refused as too old.
+     */
     static constexpr std::uint32_t kSize = 1024;
 
     enum class Verdict
@@ -79,7 +89,9 @@ namespace scfa::remote::net
       return mNewest;
     }
     [[nodiscard]] std::uint32_t AckBits() const noexcept;
-    /** Bit i set when sequence top - i was received (i < 32, inside the window). */
+    /**
+     * Bit i set when sequence top - i was received (i < 32, inside the window).
+     */
     [[nodiscard]] std::uint32_t BitsDownFrom(std::uint32_t top) const noexcept;
 
   private:
@@ -89,7 +101,9 @@ namespace scfa::remote::net
 
   // --- Payload bytes --------------------------------------------------------------------
 
-  /** Bytes a LEB128 varint of `value` takes (1 to 10). */
+  /**
+   * Bytes a LEB128 varint of `value` takes (1 to 10).
+   */
   [[nodiscard]] std::size_t VarintSize(std::uint64_t value) noexcept;
 
   class ByteWriter
@@ -124,7 +138,9 @@ namespace scfa::remote::net
     std::vector<std::uint8_t>& mOut;
   };
 
-  /** Never reads past its buffer; once it runs out it stays failed. */
+  /**
+   * Never reads past its buffer; once it runs out it stays failed.
+   */
   class ByteReader
   {
   public:
@@ -137,9 +153,13 @@ namespace scfa::remote::net
     {}
 
     [[nodiscard]] std::uint8_t Byte() noexcept;
-    /** Fails on an 11th byte or a 10th byte above 1. */
+    /**
+     * Fails on an 11th byte or a 10th byte above 1.
+     */
     [[nodiscard]] std::uint64_t Varint() noexcept;
-    /** `size` bytes in place, or null and failed when fewer are left. */
+    /**
+     * `size` bytes in place, or null and failed when fewer are left.
+     */
     [[nodiscard]] const std::uint8_t* Bytes(std::size_t size) noexcept;
 
     [[nodiscard]] bool Ok() const noexcept
@@ -150,7 +170,9 @@ namespace scfa::remote::net
     {
       return mPos == mSize;
     }
-    /** Bytes not read yet. */
+    /**
+     * Bytes not read yet.
+     */
     [[nodiscard]] std::size_t Remaining() const noexcept
     {
       return mSize - mPos;

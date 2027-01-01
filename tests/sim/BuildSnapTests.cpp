@@ -26,7 +26,9 @@ namespace
   using moho::build_snap::Shift;
   using scfa::Rect2f;
 
-  /// A square skirt around a middle on the build grid: FAF's skirts start at half cells.
+  /**
+   * A square skirt around a middle on the build grid: FAF's skirts start at half cells.
+   */
   [[nodiscard]] Rect2f Square(
     const float x,
     const float z,
@@ -45,7 +47,9 @@ namespace
     return {rect.x0 + shift.x, rect.z0 + shift.z, rect.x1 + shift.x, rect.z1 + shift.z};
   }
 
-  /// Where a building of `size` goes with the cursor at `x`, `z`: the middle of the best place, or the cell it picked.
+  /**
+   * Where a building of `size` goes with the cursor at `x`, `z`: the middle of the best place, or the cell it picked.
+   */
   [[nodiscard]] Shift Goes(
     const float size,
     const float x,
@@ -111,7 +115,9 @@ TEST(
   EXPECT_EQ(Goes(kSmall, 0.9f, 0.2f, both), (Shift{2.0f, 2.0f}));
 }
 
-// The picture this came from: storages in any order of clicks leave no gap around a generator.
+/**
+ * The picture this came from: storages in any order of clicks leave no gap around a generator.
+ */
 TEST(
   BuildSnap,
   EveryPlaceAroundABuildingIsFilledWhateverTheOrder
@@ -144,8 +150,10 @@ TEST(
   }
 }
 
-// The last gap is on the far side of the generator the cursor is on: it comes before a place that gives nothing. With
-// none left the building goes flush beside what is there.
+/**
+ * The last gap is on the far side of the generator the cursor is on: it comes before a place that gives nothing. With
+ * none left the building goes flush beside what is there.
+ */
 TEST(
   BuildSnap,
   TheLastFreePlaceAroundOneIsTakenFromItsOtherSideToo
@@ -213,7 +221,9 @@ TEST(
   EXPECT_GT(offered, 1000);
 }
 
-// Naval factories, walls and small defences begin at whole cells, all others at half ones.
+/**
+ * Naval factories, walls and small defences begin at whole cells, all others at half ones.
+ */
 TEST(
   BuildSnap,
   BesideASkirtHalfACellOffHalfACellStaysAndCounts
@@ -238,7 +248,9 @@ TEST(
   EXPECT_NE(beside, (Shift{1.0f, 1.0f}));
 }
 
-// What a script put between the cells: the building still goes to whole cells, and what has no size is no neighbour.
+/**
+ * What a script put between the cells: the building still goes to whole cells, and what has no size is no neighbour.
+ */
 TEST(
   BuildSnap,
   ANeighbourOffTheGridGivesNoPlaceOffTheGrid

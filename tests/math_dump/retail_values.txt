@@ -2,7 +2,7 @@
 # (difffuzz --values), seed 0x5EED2007, NaN outputs canonicalised. Per target the first 16 inputs of its stream, then up to
 # 24 whose inputs and 24 whose outputs hold a NaN, infinity, denormal, -0, 0x80000000 or 0x7FFFFFFF (a double as a whole). One line per case:
 # target iteration input-words -> retail-output-words (hex). Regenerate only from retail, and keep this header:
-#   tools\difffuzz\build\difffuzz_release.exe --values <file>
+#   scfa_difffuzz --values <file>
 sqrtf 0 0D2DE922 -> 26530015
 sqrtf 1 C0800000 -> 7FC00000
 sqrtf 2 493A07D6 -> 445A3A97

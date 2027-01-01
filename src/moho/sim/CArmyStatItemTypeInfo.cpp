@@ -8,6 +8,7 @@
 
 #include "moho/misc/StatItem.h"
 #include "moho/sim/CArmyStats.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -72,8 +73,7 @@ namespace moho
 
   scfa::RRef CArmyStatItemTypeInfo::NewRef()
   {
-    CArmyStatItem* const object = new (std::nothrow) CArmyStatItem("Root");
-    return MakeCArmyStatItemRef(object);
+    return scfa::NewObjectRef<CArmyStatItem>("Root");
   }
 
   scfa::RRef CArmyStatItemTypeInfo::CtrRef(

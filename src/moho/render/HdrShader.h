@@ -155,9 +155,11 @@ float4 HdrVS(uint vertexId : SV_VertexID) : SV_Position
     return float4(corner * float2(2.0, -2.0) + float2(-1.0, 1.0), 0.0, 1.0);
 }
 
-float3 AcesFit(float3 x)
+// A film curve half way between the usual one (the ACES fit at 1.1 times the light) and the roll-off below: it keeps the
+// punch of the middle tones without pressing the shade to black.
+float3 FilmCurve(float3 x)
 {
-    return saturate((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14));
+    return saturate(x * (8.7364 * x + 0.6491) / (x * (8.4619 * x + 2.0395) + 1.0));
 }
 
 float3 RollOff(float3 x, float knee)
@@ -196,7 +198,7 @@ float4 HdrPS(float4 position : SV_Position) : SV_Target
     if (Params.y < 0.5) {
         mapped = saturate(light);
     } else if (Params.y < 1.5) {
-        mapped = AcesFit(light * 1.1); // 1.1: land views keep about the 8-bit picture's mean brightness
+        mapped = FilmCurve(light);
     } else {
         mapped = saturate(RollOff(light, Params.w));
     }

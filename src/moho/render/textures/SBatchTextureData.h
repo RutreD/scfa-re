@@ -28,7 +28,9 @@ namespace moho
     return (texelCount + static_cast<TUnsigned>(3)) >> static_cast<TUnsigned>(2);
   }
 
-  /** Added in our engine implementation: draws an mRgba picture once, the first time its texels are read. */
+  /**
+   * Added in our engine implementation: draws an mRgba picture once, the first time its texels are read.
+   */
   struct SBatchRgbaSource
   {
     std::once_flag once;
@@ -42,15 +44,21 @@ namespace moho
     std::uint32_t mWidth = 0;
     std::uint32_t mHeight = 0;
     fa::vector<std::uint8_t> mDxt5Blocks = {};
-    // Added in our engine implementation: straight RGBA rows, 4 bytes a texel, in place of the BC3 blocks; set only
-    // for the pictures the UI draws itself (moho/ui/UiArt.h), whose thin lines block compression smears.
+    /**
+     * Added in our engine implementation: straight RGBA rows, 4 bytes a texel, in place of the BC3 blocks; set only
+     * for the pictures the UI draws itself (moho/ui/UiArt.h), whose thin lines block compression smears.
+     */
     fa::vector<std::uint8_t> mRgba = {};
-    // Added in our engine implementation: the size the UI lays an mRgba picture out at inside its border, when it is
-    // drawn finer than that (sharp at any UI scale); 0 when its own size is its layout size.
+    /**
+     * Added in our engine implementation: the size the UI lays an mRgba picture out at inside its border, when it is
+     * drawn finer than that (sharp at any UI scale); 0 when its own size is its layout size.
+     */
     std::uint32_t mLayoutWidth = 0;
     std::uint32_t mLayoutHeight = 0;
-    // Added in our engine implementation: set when mRgba is drawn only once read (CD3DRawBatchTexture::DrawRgba), for
-    // a UI picture the GPU usually draws from its vector form instead.
+    /**
+     * Added in our engine implementation: set when mRgba is drawn only once read (CD3DRawBatchTexture::DrawRgba), for
+     * a UI picture the GPU usually draws from its vector form instead.
+     */
     std::shared_ptr<SBatchRgbaSource> mRgbaSource;
   };
 

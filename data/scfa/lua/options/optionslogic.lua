@@ -89,25 +89,26 @@ local scfaFafPresetKey = 'fidelity_presets'
 local scfaFafPresetDropped = false
 -- render features that stay with the screen rows, each moved after the row named, in this order
 local scfaBasicOrder = { { 'fps_limit', 'vsync' }, { 'render_scale', 'fps_limit' },
-    { 'render_scale_fps', 'render_scale' } }
+    { 'render_scale_fps', 'render_scale' }, { 'render_scale_highest', 'render_scale_fps' } }
 local scfaBasicFeatures = {}
 for _, pair in scfaBasicOrder do
     scfaBasicFeatures[pair[1]] = pair[2]
 end
 local scfaVideoGroups = {
     { name = 'detail', keys = { 'fidelity', 'texture_level', 'texture_anisotropy', 'ground_relief', 'level_of_detail',
-        'splat_budget_tier' } },
+        'far_trees', 'splat_budget_tier' } },
     { name = 'lighting', keys = { 'modern_lighting', 'hdr', 'hdr_auto_exposure', 'hdr_exposure_level', 'hdr_contrast',
-        'ambient_occlusion', 'ray_traced_ao_optin', 'ray_bounce_optin', 'atmosphere' } },
-    { name = 'glow', keys = { 'hdr_bloom', 'bloom_render', 'bloom_intensity', 'bloom_wide_level', 'grade_on' } },
-    { name = 'effects', keys = { 'dynamic_lights_optin', 'dynlights_quality', 'particle_quality', 'soft_particles',
-        'splat_stack', 'wreck_glow', 'hit_marks', 'shield_ripples', 'hidden_units' } },
+        'ambient_occlusion', 'ray_bounce_optin', 'atmosphere' } },
+    { name = 'glow', keys = { 'bloom_render', 'bloom_intensity', 'bloom_wide_level', 'grade_on' } },
+    { name = 'effects', keys = { 'dynlights_quality', 'particle_quality', 'soft_particles',
+        'movement_dust', 'splat_stack', 'wreck_glow', 'hit_marks', 'shield_ripples', 'unit_wet',
+        'hidden_units' } },
     { name = 'shadows', keys = { 'shadow_quality', 'shadow_resolution', 'shadow_render_distance', 'shadow_filtering',
         'shadow_cascades', 'hill_shadows', 'cloud_shadows' } },
-    { name = 'water', keys = { 'water_quality', 'water_reflections', 'ray_water_optin', 'water_detail',
-        'water_caustics', 'water_sim', 'water_sim_foam', 'water_sim_wakes' } },
-    { name = 'world', keys = { 'render_skydome', 'sky_sim', 'world_border', 'grass_tufts', 'weather',
-        'day_night' } },
+    { name = 'water', keys = { 'water_quality', 'water_reflections', 'water_detail',
+        'water_caustics', 'water_sim', 'water_sim_foam', 'water_sim_wakes', 'water_particle_wakes' } },
+    { name = 'world', keys = { 'render_skydome', 'sky_sim', 'sun_disc', 'world_border', 'grass_tufts',
+        'weather', 'day_night', 'lobby_look' } },
     { name = 'image', keys = { 'antialiasing', 'fxaa_on', 'taa', 'sharpen_level', 'render_scale_fast' } },
 }
 local scfaGroupTitles = {
@@ -238,6 +239,30 @@ local function ScfaClassDefaults()
             item.default = ScfaStoredKey(states[scfaDevice.class])
         end
     end
+    -- What the Graphics preset's Medium sets for these rows goes by the device: phones and weak
+    -- computers (lowest, low) keep FAF's.
+    local class = scfaDevice.class == 'lowest' and 'low' or scfaDevice.class
+    for _, key in { 'fidelity', 'texture_level' } do
+        local item, states = optionItemMap[key], scfaDevice.options[key]
+        if item and item.presetKeys and states then
+            item.presetKeys.balanced = ScfaStoredKey(states[class])
+        end
+    end
+end
+
+-- Whether a profile filled for the class holds in `value` what the game put there: the class's start now, or the one of an
+-- earlier version (DeviceClass.cpp, kFormerStarts).
+local function ScfaIsStart(states, class, value)
+    value = tostring(value)
+    if value == states[class] then
+        return true
+    end
+    for _, former in states.former[class] or {} do
+        if value == former then
+            return true
+        end
+    end
+    return false
 end
 
 local function ScfaFollowDeviceClass(current)
@@ -249,7 +274,7 @@ local function ScfaFollowDeviceClass(current)
     local changed = ''
     for key, states in scfaDevice.options do
         local state = states[scfaDevice.class]
-        if states[filledFor] ~= state and tostring(current[key]) == states[filledFor] then
+        if states[filledFor] ~= state and ScfaIsStart(states, filledFor, current[key]) then
             current[key] = ScfaStoredKey(state)
             changed = changed .. ' ' .. key
         end
@@ -260,6 +285,28 @@ local function ScfaFollowDeviceClass(current)
     end
     Prefs.SetToCurrentProfile('options', current)
     Prefs.SetToCurrentProfile(scfaDeviceClassField, scfaDevice.class)
+    SavePreferences()
+end
+
+-- Up to 2026.12.005 Medium had FAF's Medium shaders, half-size textures and no colour grade. A profile that holds those
+-- on a computer of the medium or high class takes today's Medium, once; after that the player's choice stays.
+local scfaMediumLookField = 'scfa_medium_look'
+
+local function ScfaTakeMediumLook(current)
+    if Prefs.GetFromCurrentProfile(scfaMediumLookField) then
+        return
+    end
+    if scfaDevice.class == 'medium' or scfaDevice.class == 'high' then
+        if current.fidelity == 1 and current.texture_level == 1 then
+            current.fidelity = 2
+            current.texture_level = 0
+        end
+        if current.scfa_visual_preset == 'balanced' and current.grade_on == 0 then
+            current.grade_on = 1
+        end
+        Prefs.SetToCurrentProfile('options', current)
+    end
+    Prefs.SetToCurrentProfile(scfaMediumLookField, 1)
     SavePreferences()
 end
 
@@ -277,8 +324,8 @@ do
             if info.api ~= '' and video and video.items then
                 ScfaMsaaEntry(video)
             end
-            -- The ray-traced options (options.lua and the registry mark them requiresRayTracing) are listed wherever the engine has the
-            -- commands; they do something only on a device that traces rays, so the others are left out once the device is known.
+            -- A Lua block marked requiresRayTracing is listed wherever the engine has the command; it does something only on a
+            -- device that traces rays, so it is left out on the others once the device is known.
             if info.api ~= '' and not info.rayTracing then
                 local video = data and data.video
                 if video and video.items then
@@ -308,6 +355,20 @@ do
                     video.items = kept
                 end
             end
+            if info.api ~= '' and info.api == syncedApi then
+                -- A state can say what it gives in the window as it is now (3D resolution's Default).
+                for _, feature in info.features do
+                    local item = optionItemMap[feature.key]
+                    if item and item.renderFeature and item.custom and item.custom.states then
+                        for index, state in feature.states do
+                            if item.custom.states[index] then
+                                item.custom.states[index].text = state.text
+                                item.custom.states[index].scfaOwnText = nil -- ScfaTranslateRows names it again
+                            end
+                        end
+                    end
+                end
+            end
             if info.api ~= '' and info.api ~= syncedApi then
                 syncedApi = info.api
                 local video = data and data.video
@@ -332,14 +393,16 @@ do
                     end
                     -- A feature is listed after the entry it names (a neighbour from FAF's file or another feature,
                     -- which is placed first when it is part of this list too). One that names none, or whose
-                    -- neighbour is not on this tab, goes after the Graphics API entry, in the order the features
-                    -- were registered, each after the last one placed that way.
+                    -- neighbour is not on this tab, goes after the Graphics API entry (after the card's, where
+                    -- there is one renderer to choose), in the order the features were registered, each after the
+                    -- last one placed that way.
                     local fallbackKey = 'graphics_api'
                     local function Place(feature)
                         if not optionItemMap[feature.key] then
                             local position = (feature.after ~= '' and PositionAfter(feature.after))
                             if not position then
                                 position = PositionAfter(fallbackKey) or PositionAfter('graphics_api')
+                                    or PositionAfter('graphics_adapter')
                                     or (table.getn(video.items) + 1)
                                 fallbackKey = feature.key
                             end
@@ -361,6 +424,7 @@ do
                             end
                             local states = {}
                             local valueOfKey = {}
+                            local alsoOfKey = {} -- a state's second command, for a row that took another one in
                             for _, state in feature.states do
                                 table.insert(states, { text = state.text, key = KeyOf(state.key) })
                                 if state.value ~= '' then
@@ -368,6 +432,14 @@ do
                                 else
                                     valueOfKey[KeyOf(state.key)] = tostring(state.level)
                                 end
+                                if state.also and state.also ~= '' then
+                                    alsoOfKey[KeyOf(state.key)] = state.also
+                                end
+                            end
+                            -- the states this device has no use for, with the one that stands in for each
+                            local standIns = {}
+                            for key, standIn in feature.standIns or {} do
+                                standIns[KeyOf(key)] = KeyOf(standIn)
                             end
                             local console = feature.console
                             -- A feature stored under a new key (formerKey): a profile that holds nothing under it
@@ -393,14 +465,19 @@ do
                                 restart = feature.restart,
                                 tip = feature.tip,
                                 renderFeature = true,
+                                scfaStandIns = standIns,
                                 set = function(key, value, startup)
                                     -- a profile written while such a key was text ("0") still selects its state
-                                    local send = valueOfKey[value]
-                                    if send == nil and type(value) == 'string' and tonumber(value) ~= nil then
-                                        send = valueOfKey[tonumber(value)]
+                                    if valueOfKey[value] == nil and type(value) == 'string'
+                                        and tonumber(value) ~= nil then
+                                        value = tonumber(value)
                                     end
+                                    local send, also = valueOfKey[value], alsoOfKey[value]
                                     if console and console ~= '' and send then
                                         ConExecute(console .. ' ' .. send)
+                                    end
+                                    if also then
+                                        ConExecute(also)
                                     end
                                 end,
                                 custom = { states = states },
@@ -505,6 +582,7 @@ do
         local current = baseGetCurrent()
         if scfaDevice then
             ScfaFollowDeviceClass(current)
+            ScfaTakeMediumLook(current)
         end
         -- FAF's GetCurrent took its copy of the profile before options.lua (and its migration) loaded, and saves that copy
         -- when a key is missing: the engine's opt-in options' old defaults are turned into the new ones here too (#712)
@@ -515,7 +593,29 @@ do
             import('/lua/user/prefs.lua').SetToCurrentProfile('options', current)
             SavePreferences()
         end
+        -- A state this device doesn't offer (Ray traced, Simple) shows and runs as the one that stands in for it. The
+        -- profile keeps the player's own.
+        for key, item in optionItemMap or {} do
+            local standIn = item.scfaStandIns and item.scfaStandIns[current[key]]
+            if standIn ~= nil then
+                current[key] = standIn
+            end
+        end
         return current
+    end
+
+    local baseSetCurrent = SetCurrent
+    function SetCurrent(newOptions, compareOptions)
+        -- Left as it was shown, a state this device doesn't offer stays the player's choice, for the renderer or the
+        -- card that has it. Not for Defaults, which give `compareOptions`.
+        local held = not compareOptions and Prefs.GetFromCurrentProfile('options') or {}
+        for key, item in optionItemMap or {} do
+            local standIn = item.scfaStandIns and item.scfaStandIns[held[key]]
+            if standIn ~= nil and newOptions[key] == standIn then
+                newOptions[key] = held[key]
+            end
+        end
+        return baseSetCurrent(newOptions, compareOptions)
     end
 
     local baseSetValue = SetValue
@@ -525,6 +625,10 @@ do
             if scfaMsaaDropped then
                 return
             end
+        end
+        -- FAF's Vertical Sync moves its Frametime row, which Frame rate limit replaced (options.lua)
+        if optionKey == 'frametime' then
+            return
         end
         -- FAF's quality rows show Custom on its Fidelity presets row, which the Graphics preset replaces
         if optionKey == scfaFafPresetKey and scfaFafPresetDropped then
@@ -642,8 +746,11 @@ do
                         if ok then
                             item.restart = Language.NeedsRestart() or nil
                             item.set = Language.OnChosen
-                            -- FAF's options.lua takes the language at its load as the default, for Reset.
-                            item.default = rawget(_G, '__language') or item.default
+                            -- FAF's options.lua takes the language at its load as the default, for Reset, which in a
+                            -- match leaves it as it is (the end of this file).
+                            if not Language.InMatch() then
+                                item.default = rawget(_G, '__language') or item.default
+                            end
                         end
                     end
                 end
@@ -655,9 +762,10 @@ end
 
 -- Added in our engine implementation: the options in the player's language. The rows of Options > Video are named
 -- from the launcher's optionhelp.lua (a row whose title the game translates itself, `<LOC ...>`, is left to it; one
--- the game has no string for in this language is not) and so are the group headers. A row without an entry in FAF's
--- tooltip table gets one: FAF's options screen shows only that table, and names a row without an entry "No
--- Description". Its text is read when it is shown: the help in the player's language, else the row's own tip.
+-- the game has no string for in this language is not), and so are the group headers and every row's choices. A row
+-- without an entry in FAF's tooltip table gets one: FAF's options screen shows only that table, and names a row
+-- without an entry "No Description". Its text is read when it is shown: the help in the player's language, else the
+-- row's own tip.
 local scfaTipRows = {} -- option key -> the row listed last under it (a new sync of the render features makes new rows)
 local function ScfaRowTooltip(key)
     return setmetatable({}, {
@@ -693,6 +801,22 @@ local function ScfaGameTranslates(title)
     return not ok or text ~= string.sub(title, close + 1)
 end
 
+-- Names `holder` (a choice, or a button's `custom`) in the player's language. Its own text, English, is kept: a change
+-- of the language starts from it again, and optionspage.lua knows On and Off by it.
+local function ScfaTranslateText(holder, help)
+    if type(holder) ~= 'table' or type(holder.text) ~= 'string' then
+        return
+    end
+    local own = holder.scfaOwnText or holder.text
+    local named = help.Value and help.Value(own)
+    if named and not ScfaGameTranslates(own) then
+        holder.scfaOwnText = own
+        holder.text = named
+    elseif holder.scfaOwnText then
+        holder.text = own
+    end
+end
+
 -- Global for tests/lua/LuaOptionsAdvancedTests.cpp.
 function ScfaTranslateRows(data)
     local okHelp, help = pcall(import, '/scfa/modules/lua/ui/launcher/optionhelp.lua')
@@ -715,6 +839,25 @@ function ScfaTranslateRows(data)
                             own = nil
                         end
                         item.title = own or item.scfaOwnTitle
+                    end
+                    if type(item.custom) == 'table' then
+                        ScfaTranslateText(item.custom, help)
+                        for _, state in type(item.custom.states) == 'table' and item.custom.states or {} do
+                            ScfaTranslateText(state, help)
+                        end
+                    end
+                    if item.key == 'selectedlanguage' then
+                        item.scfaOwnTitle = item.scfaOwnTitle or item.title
+                        local translate = rawget(_G, 'LOC')
+                        local okLoc, localized = pcall(function()
+                            return translate and translate(item.scfaOwnTitle) or item.scfaOwnTitle
+                        end)
+                        local shown = okLoc and type(localized) == 'string' and localized or item.scfaOwnTitle
+                        if not string.find(string.lower(shown), 'language', 1, true) then
+                            item.title = 'Language / ' .. shown
+                        else
+                            item.title = item.scfaOwnTitle
+                        end
                     end
                     local tipKey = 'options_' .. item.key
                     scfaTipRows[item.key] = item
@@ -757,5 +900,33 @@ do
             error(data, 0)
         end
         return data
+    end
+end
+
+-- A match does not list the options marked `restart` (restart.lua), so there Defaults leaves them as they are.
+do
+    local baseResetToDefaults = ResetToDefaults
+
+    function ResetToDefaults()
+        if not import('/scfa/modules/lua/ui/language.lua').InMatch() then
+            return baseResetToDefaults()
+        end
+        local current = GetCurrent()
+        local changed = {}
+        for _, tab in GetOptionsData() do
+            for _, item in tab.items do
+                if item.restart then
+                    table.insert(changed, { item, item.default })
+                    item.default = current[item.key]
+                end
+            end
+        end
+        local ok, why = pcall(baseResetToDefaults)
+        for _, was in changed do
+            was[1].default = was[2]
+        end
+        if not ok then
+            error(why, 0)
+        end
     end
 end

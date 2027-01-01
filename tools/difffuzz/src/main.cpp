@@ -27,9 +27,11 @@ namespace difffuzz
 {
   namespace specrun
   {
-    // Defined in spec_run.cpp (which owns the Options struct): builds one
-    // call stub per spec entry and runs the spec rows, one child process per
-    // row (--spec-row selects a single row).
+    /**
+     * Defined in spec_run.cpp (which owns the Options struct): builds one
+     * call stub per spec entry and runs the spec rows, one child process per
+     * row (--spec-row selects a single row).
+     */
     int RunSpecMain(
       const char* specPath,
       const unsigned long long iters,
@@ -51,45 +53,53 @@ namespace
   using difffuzz::Target;
   using u32 = std::uint32_t;
 
-  // Retail `global_mode_sse2` (written by register_sseCompatMode 0x00A8ECBF,
-  // which never runs here).
+  /**
+   * Retail `global_mode_sse2` (written by register_sseCompatMode 0x00A8ECBF,
+   * which never runs here).
+   */
   constexpr u32 kRetailGlobalModeSse2 = 0x01107030u;
-  // Retail `__sse2_available` (CPUID result written by the CRT init entry
-  // 0x00AAA8C5): 1 on any machine that runs the game, independent of
-  // _set_SSE2_enable. _ftol2 (0x00A89CC0) takes `cvttsd2si` when it is set and
-  // an x87 `fistp qword` lane (which wraps instead of saturating) otherwise.
+  /**
+   * Retail `__sse2_available` (CPUID result written by the CRT init entry
+   * 0x00AAA8C5): 1 on any machine that runs the game, independent of
+   * _set_SSE2_enable. _ftol2 (0x00A89CC0) takes `cvttsd2si` when it is set and
+   * an x87 `fistp qword` lane (which wraps instead of saturating) otherwise.
+   */
   constexpr u32 kRetailSse2Available = 0x01107034u;
 
-  // Retail static initializers run once after mapping (see README):
-  //   0x00BEDC30  `fld1; atan; fmul 4.0; fstp [0x00FB78FC]` - the float pi
-  //               QuatToAxisAndAngle (0x006C10E7) loads for w <= -1.
-  //   0x00BEDC60  `fld [0x00FB78FC]; fmul 0.5; fstp [0x00FB7914]` - the
-  //               float pi/2 COORDS_Pitch (0x0050B784) subtracts.
-  //   0x00BC74B0  `movss [0x010A9C04], _FInf` - CColPrimitiveBase.cpp's copy
-  //               of scfa::pInf, the time limit CColPrimitive_Sphere::CollideBox
-  //               (0x004FE902) hands IntrBox3Sphere3f::Find.
-  //   0x00BC4930  `movss [0x010A7CB0], [0x00F3F7E0]` (0x7FC00000) - the NaN
-  //               CHeightField::Intersection (0x00476F33) fills its own hit
-  //               record with.
-  //   0x00BC6C20  `movss [0x010A99A4], [0x00F3F7E0]` - the NaN its miss
-  //               vector is built from (0x00476FD4); unset, a miss returned 0.
+  /**
+   * Retail static initializers run once after mapping (see README):
+   *   0x00BEDC30  `fld1; atan; fmul 4.0; fstp [0x00FB78FC]` - the float pi
+   *               QuatToAxisAndAngle (0x006C10E7) loads for w <= -1.
+   *   0x00BEDC60  `fld [0x00FB78FC]; fmul 0.5; fstp [0x00FB7914]` - the
+   *               float pi/2 COORDS_Pitch (0x0050B784) subtracts.
+   *   0x00BC74B0  `movss [0x010A9C04], _FInf` - CColPrimitiveBase.cpp's copy
+   *               of scfa::pInf, the time limit CColPrimitive_Sphere::CollideBox
+   *               (0x004FE902) hands IntrBox3Sphere3f::Find.
+   *   0x00BC4930  `movss [0x010A7CB0], [0x00F3F7E0]` (0x7FC00000) - the NaN
+   *               CHeightField::Intersection (0x00476F33) fills its own hit
+   *               record with.
+   *   0x00BC6C20  `movss [0x010A99A4], [0x00F3F7E0]` - the NaN its miss
+   *               vector is built from (0x00476FD4); unset, a miss returned 0.
+   */
   constexpr u32 kRetailStaticInits[] = {0x00BEDC30u, 0x00BEDC60u, 0x00BC74B0u, 0x00BC4930u, 0x00BC6C20u};
 
-  // The retail allocator's three primitives, all cdecl with the argument at
-  // [esp+4]. Its heap is set up by CRT init, which never runs here, so each
-  // entry is patched to jump to the harness's own heap. operator new
-  // (0x00A825B9 via malloc 0x00957A70), operator delete (0x00957A60 via
-  // 0x00957AF0), calloc (0x00957A80, 0x00957AB0) and realloc (0x00957B00) all
-  // reach these three, so retail constructors and container growth run.
-  //   0x00958B20  malloc_0
-  //   0x00958C40  free
-  //   0x00957EA0  msize
-  // 16-byte aligned, as an SSE2 build may rely on its small-block heap's, and
-  // zeroed, so a read of a buffer retail never wrote gives the same value on
-  // every run (the golden file needs that). Each block carries its size in a
-  // 16-byte header and 16 guard bytes after it; free checks the guard, so a
-  // retail write past a block is reported (gRetailHeapOverruns) instead of
-  // corrupting the harness heap.
+  /**
+   * The retail allocator's three primitives, all cdecl with the argument at
+   * [esp+4]. Its heap is set up by CRT init, which never runs here, so each
+   * entry is patched to jump to the harness's own heap. operator new
+   * (0x00A825B9 via malloc 0x00957A70), operator delete (0x00957A60 via
+   * 0x00957AF0), calloc (0x00957A80, 0x00957AB0) and realloc (0x00957B00) all
+   * reach these three, so retail constructors and container growth run.
+   *   0x00958B20  malloc_0
+   *   0x00958C40  free
+   *   0x00957EA0  msize
+   * 16-byte aligned, as an SSE2 build may rely on its small-block heap's, and
+   * zeroed, so a read of a buffer retail never wrote gives the same value on
+   * every run (the golden file needs that). Each block carries its size in a
+   * 16-byte header and 16 guard bytes after it; free checks the guard, so a
+   * retail write past a block is reported (gRetailHeapOverruns) instead of
+   * corrupting the harness heap.
+   */
   constexpr std::size_t kHeapHeader = 16;
   constexpr std::size_t kHeapGuard = 16;
   constexpr unsigned char kHeapGuardByte = 0xAB;
@@ -153,17 +163,23 @@ namespace
     {0x00957EA0u, reinterpret_cast<const void*>(&RetailHeapMsize)},
   };
 
-  // The simulation's FP environment: _controlfp(_PC_24, _MCW_PC) on top of
-  // the Windows default (round-nearest, every exception masked) gives x87
-  // control word 0x007F; MXCSR stays at its 0x1F80 default.
+  /**
+   * The simulation's FP environment: _controlfp(_PC_24, _MCW_PC) on top of
+   * the Windows default (round-nearest, every exception masked) gives x87
+   * control word 0x007F; MXCSR stays at its 0x1F80 default.
+   */
   u32 gControlWord = 0x007Fu;
-  // In game the sticky exception flags are usually already set (0x1FBF at
-  // math.pow, beat 8678); SSE2 libm bodies can branch on them.
+  /**
+   * In game the sticky exception flags are usually already set (0x1FBF at
+   * math.pow, beat 8678); SSE2 libm bodies can branch on them.
+   */
   u32 gMxcsr = 0x1FBFu;
-  // Value poked into retail `global_mode_sse2`. The original game runs with 0:
-  // it calls _set_SSE2_enable(0) unless /sse2 is given, so the CRT math entries
-  // (_CIpow, _CIacos, ...) take their x87 bodies, as ours always do. With
-  // --sse2 1 the original takes the SSE2 ones, and pow, acos and asin differ.
+  /**
+   * Value poked into retail `global_mode_sse2`. The original game runs with 0:
+   * it calls _set_SSE2_enable(0) unless /sse2 is given, so the CRT math entries
+   * (_CIpow, _CIacos, ...) take their x87 bodies, as ours always do. With
+   * --sse2 1 the original takes the SSE2 ones, and pow, acos and asin differ.
+   */
   u32 gGlobalModeSse2 = 0u;
 
   void SetFpEnv() noexcept
@@ -176,9 +192,11 @@ namespace
     _mm_setcsr(gMxcsr);
   }
 
-  /// The generators run under the Windows default control word 0x027F (53-bit
-  /// precision), as scfa_math_dump runs them on every platform: under _PC_24 the
-  /// x87 rounds their double arithmetic, and their inputs would differ.
+  /**
+   * The generators run under the Windows default control word 0x027F (53-bit
+   * precision), as scfa_math_dump runs them on every platform: under _PC_24 the
+   * x87 rounds their double arithmetic, and their inputs would differ.
+   */
   void SetGeneratorFpEnv() noexcept
   {
     unsigned short cw = 0x027F;
@@ -195,8 +213,10 @@ namespace
     return cw;
   }
 
-  /// x87 stack depth (8 - number of empty tag slots), to catch an unbalanced
-  /// call on either side.
+  /**
+   * x87 stack depth (8 - number of empty tag slots), to catch an unbalanced
+   * call on either side.
+   */
   [[nodiscard]] int X87Depth() noexcept
   {
     unsigned short sw;
@@ -205,10 +225,12 @@ namespace
     return top == 0 ? 0 : 8 - top;
   }
 
-  // A retail or engine call that never returns (a grid walk on an input it
-  // cannot finish) would stall the run without a word. The main loop counts
-  // its iterations; the watchdog ends the process with the target, iteration
-  // and input once one iteration has run for kHangSeconds.
+  /**
+   * A retail or engine call that never returns (a grid walk on an input it
+   * cannot finish) would stall the run without a word. The main loop counts
+   * its iterations; the watchdog ends the process with the target, iteration
+   * and input once one iteration has run for kHangSeconds.
+   */
   constexpr int kHangSeconds = 60;
   volatile LONG gWatchCalls = 0;
   const difffuzz::Target* volatile gWatchTarget = nullptr;
@@ -242,7 +264,9 @@ namespace
     }
   }
 
-  // SEH has to live in a function without C++ unwinding objects.
+  /**
+   * SEH has to live in a function without C++ unwinding objects.
+   */
   DWORD CallGuarded(
     void (*fn)(const u32*, u32*),
     const u32* in,
@@ -300,9 +324,11 @@ namespace
     return true;
   }
 
-  /// Any input word outside the range where x87 _PC_24 and SSE single
-  /// arithmetic can only agree: denormal, inf, NaN, or a magnitude whose
-  /// square/product leaves the float exponent range.
+  /**
+   * Any input word outside the range where x87 _PC_24 and SSE single
+   * arithmetic can only agree: denormal, inf, NaN, or a magnitude whose
+   * square/product leaves the float exponent range.
+   */
   [[nodiscard]] bool InputsExtreme(
     const u32* in,
     const int n

@@ -116,7 +116,9 @@ namespace platform::posix
     }
 
   private:
-    // The parent of `at` into `out`; false for a root or a parent the table doesn't have.
+    /**
+     * The parent of `at` into `out`; false for a root or a parent the table doesn't have.
+     */
     [[nodiscard]] bool Parent(
       const std::size_t at,
       std::size_t& out
@@ -130,8 +132,10 @@ namespace platform::posix
       return true;
     }
 
-    // The product of the values set on `i` and every category above it. A chain longer than the table (a parent loop
-    // in a bad file) stops there.
+    /**
+     * The product of the values set on `i` and every category above it. A chain longer than the table (a parent loop
+     * in a bad file) stops there.
+     */
     [[nodiscard]] float ChainValue(
       std::size_t i
     ) const

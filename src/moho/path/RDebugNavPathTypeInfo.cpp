@@ -2,11 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/path/RDebugNavPathTypeInfo.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "moho/path/RDebugNavPath.h"
 #include "moho/render/RDebugOverlay.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 namespace
 {
@@ -62,8 +62,7 @@ namespace moho
 
   scfa::RRef RDebugNavPathTypeInfo::NewRef()
   {
-    RDebugNavPath* const object = new (std::nothrow) RDebugNavPath();
-    return MakeTypedRef(object);
+    return scfa::NewObjectRef<RDebugNavPath>();
   }
 
   scfa::RRef RDebugNavPathTypeInfo::CtrRef(

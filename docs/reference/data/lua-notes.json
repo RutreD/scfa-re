@@ -218,12 +218,12 @@
   "user||ScfaUi_Box": {
    "text": "The picture is drawn once and kept: the same arguments give the same path again.",
    "arguments": [
-    {"name": "widthPixels", "type": "number", "text": "the box's width in screen pixels, 1 to 4096"},
+    {"name": "widthPixels", "type": "number", "text": "the box's width in units of the interface, 1 to 4096"},
     {"name": "heightPixels", "type": "number", "text": "its height, 1 to 4096"},
     {"name": "radiusPixels", "type": "number", "text": "the corners' radius"},
     {"name": "fill", "type": "string", "text": "the inside's colour: 6 or 8 hex digits, such as `'e0101820'`"},
     {"name": "border", "type": "string", "text": "the border's colour", "optional": true},
-    {"name": "borderWidth", "type": "number", "text": "the border's width in pixels", "optional": true}
+    {"name": "borderWidth", "type": "number", "text": "the border's width in units", "optional": true}
    ],
    "returns": [
     {"type": "string", "text": "the path of a texture the engine drew, for `Bitmap:SetTexture`; nil and a message when the arguments are wrong"}
@@ -236,7 +236,7 @@
     {"name": "radiusPixels", "type": "number", "text": "the corner's radius, at least 1"},
     {"name": "fill", "type": "string", "text": "the inside's colour: 6 or 8 hex digits, such as `'e0101820'`"},
     {"name": "border", "type": "string", "text": "the border's colour", "optional": true},
-    {"name": "borderWidth", "type": "number", "text": "the border's width in pixels", "optional": true}
+    {"name": "borderWidth", "type": "number", "text": "the border's width in units", "optional": true}
    ],
    "returns": [
     {"type": "string", "text": "the path of a texture the engine drew, for `Bitmap:SetTexture`; nil and a message when the arguments are wrong"}
@@ -245,7 +245,7 @@
   "user||ScfaUi_Icon": {
    "arguments": [
     {"name": "svgElements", "type": "string", "text": "the icon's SVG elements, such as `<path d=\"...\"/>`, without the `<svg>` around them"},
-    {"name": "sizePixels", "type": "number", "text": "the picture's width and height in screen pixels"},
+    {"name": "sizePixels", "type": "number", "text": "the picture's width and height in units of the interface"},
     {"name": "color", "type": "string", "text": "the colour the strokes are drawn in: 6 or 8 hex digits"},
     {"name": "strokeWidth", "type": "number", "text": "the strokes' width in the icon's own units; 2 without it", "optional": true},
     {"name": "viewBox", "type": "number", "text": "the size of the square the elements are drawn in; 24 without it", "optional": true}
@@ -255,9 +255,18 @@
    ],
    "example": "local check = '<path d=\"M5 12l5 5L20 7\"/>'\nicon:SetTexture(ScfaUi_Icon(check, 24, 'ff8fd3ff', 1.8))"
   },
+  "user||ScfaUi_InterfaceSize": {
+   "arguments": [
+    {"name": "pixels", "type": "number", "text": "the pixels of a unit from here on, 0.25 to 10; only asks without it", "optional": true}
+   ],
+   "returns": [
+    {"type": "number", "text": "the pixels of a unit now; nil while `ui_EngineUnits` is off"},
+    {"type": "boolean", "text": "false when the switch went off and the size is still the engine's"}
+   ]
+  },
   "user||ScfaUi_Svg": {
    "arguments": [
-    {"name": "widthPixels", "type": "number", "text": "the picture's width in screen pixels"},
+    {"name": "widthPixels", "type": "number", "text": "the picture's width in units of the interface"},
     {"name": "heightPixels", "type": "number", "text": "its height"},
     {"name": "layers", "type": "table", "text": "a list of layers, drawn first to last: each an SVG document as a string, or a table with `svg` (the document) or `file`, and its own `blur`, `opacity` and `inset`"}
    ],
@@ -267,7 +276,7 @@
   },
   "user||ScfaUi_Backdrop": {
    "arguments": [
-    {"name": "areas", "type": "table", "text": "a list of `{ left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft }` in screen pixels, one for each glass panel"}
+    {"name": "areas", "type": "table", "text": "a list of `{ left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft }` in units of the interface, one for each glass panel"}
    ],
    "returns": [
     {"type": "boolean", "text": "whether the last frame drew a world behind the interface"}
@@ -362,6 +371,16 @@
     {"name": "rightClicks", "type": "boolean", "text": "true when a right click on the tip's control does something of its own"}
    ]
   },
+  "user|CLobby|FetchFromPeer": {
+   "arguments": [
+    {"name": "uid", "type": "string", "text": "the player who gives it, as `GetPeers` has the id"},
+    {"name": "asked", "type": "table", "text": "`kind` (`'map'` or `'mod'`), the player's `port` and `key`, `file` (the share's name for it), `name` (the map's folder or the mod's uid), `title` (a mod's name) and `kib` (what the player agreed to, in KiB of its files)"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number | nil", "text": "a job for `FafLibrary_Job`; nil when it can't start"},
+    {"name": "why", "type": "string", "text": "the reason when it can't"}
+   ]
+  },
   "user|CLobby|GetCarryPlan": {
    "text": "The lobby host's last plan for a game with carried players ([CARRIED_PLAYERS_LOBBY.md](../../network/CARRIED_PLAYERS_LOBBY.md)). The engine calls the lobby object's `CarryPlanChanged(self)`, when it has one, each time the plan changes.",
    "returns": [
@@ -408,6 +427,69 @@
     {"name": "scale", "type": "number", "text": "by which every length of the layers is multiplied", "optional": true}
    ]
   },
+  "user||GetConsoleVariable": {
+   "arguments": [
+    {"name": "name", "type": "string", "text": "the variable's name, as in the console"}
+   ]
+  },
+  "user||GetFactoryQueue": {
+   "text": "`GetCurrentFactoryForQueueDisplay` and `SetCurrentFactoryForQueueDisplay` keep answering for the factory on show.",
+   "arguments": [
+    {"name": "unit", "type": "UserUnit", "text": "the factory"}
+   ]
+  },
+  "user||GetSurfaceHeight": {
+   "arguments": [
+    {"name": "x", "type": "number", "text": "the place's x on the map"},
+    {"name": "z", "type": "number", "text": "the place's z on the map"}
+   ]
+  },
+  "user||GetTerrainHeight": {
+   "arguments": [
+    {"name": "x", "type": "number", "text": "the place's x on the map"},
+    {"name": "z", "type": "number", "text": "the place's z on the map"}
+   ]
+  },
+  "user||GetUnitsByCategory": {
+   "text": "The units are those `UISelectionByCategory` would select; the selection stays as it is.",
+   "arguments": [
+    {"name": "expression", "type": "string", "text": "category names: a space between two asks for both, a comma for either, such as `LAND MOBILE, NAVAL`"},
+    {"name": "onlyIdle", "type": "boolean", "text": "true for units without orders only"},
+    {"name": "onlyInView", "type": "boolean", "text": "true for units on the screen only"}
+   ]
+  },
+  "user||IssueBlueprintCommandToUnits": {
+   "text": "FAF's Lua has a function of the same name that selects the units for a moment; it can keep the engine's when there is one.",
+   "arguments": [
+    {"name": "units", "type": "UserUnit[]", "text": "units of the player's army; others are left out"},
+    {"name": "command", "type": "string", "text": "the order, such as `UNITCOMMAND_BuildFactory`"},
+    {"name": "blueprintId", "type": "string", "text": "what to build"},
+    {"name": "count", "type": "number", "text": "how many"},
+    {"name": "clear", "type": "boolean", "text": "true to drop the orders they have"}
+   ]
+  },
+  "user|CUIWorldView|SetIgnoreUnits": {
+   "text": "For orders that go to the ground on purpose, such as a forced move, in place of a small `ui_SelectTolerance`.",
+   "arguments": [
+    {"name": "ignore", "type": "boolean", "text": "true while units under the cursor don't count"}
+   ]
+  },
+  "user|CameraImpl|MoveToPosition": {
+   "text": "What is nil or left out stays as it is.",
+   "arguments": [
+    {"name": "position", "type": "Vector", "text": "the place to look at"},
+    {"name": "seconds", "type": "number", "text": "how long the move takes; 0 or left out: at once"},
+    {"name": "zoom", "type": "number", "text": "the new zoom"},
+    {"name": "heading", "type": "number", "text": "the new heading, in radians"},
+    {"name": "pitch", "type": "number", "text": "the new pitch, in radians"}
+   ]
+  },
+  "user|CMauiControl|SetKeepHidden": {
+   "text": "`Show` on a parent shows its children too, also one the script has hidden itself. With this set, such a child stays hidden until `Show` is called on the child.",
+   "arguments": [
+    {"name": "keep", "type": "boolean", "text": "true to stay hidden when the parent is shown"}
+   ]
+  },
   "user|CMauiControl|SetClip": {
    "arguments": [
     {"name": "clip", "type": "boolean", "text": "true to cut what the control's children draw at the control's edges"}
@@ -431,6 +513,24 @@
    ],
    "example": "panel:SetShowTransition({ alpha = { 0, 1 }, seconds = 0.15 })\npanel:SetHideTransition({ alpha = { 1, 0 }, seconds = 0.1 })\npanel:Hide()  -- fades out; panel:IsHidden() is true at once"
   },
+  "user|CMauiControl|SetPlacement": {
+   "text": "The layout stays as it is: `Left`, `Top` and what hangs on them don't change, so the control's own script goes on as before. The control and everything under it are drawn elsewhere and at another size, and the mouse finds them there. Placements of controls inside each other add up. It lasts until it is set again; `SetPlacement(1, 0, 0)` ends it.",
+   "arguments": [
+    {"name": "scale", "type": "number", "text": "the size, 0.1 to 10; 1 is the layout's"},
+    {"name": "x", "type": "number", "text": "units of the interface to the right, added after the scaling from the window's left edge"},
+    {"name": "y", "type": "number", "text": "units down, added after the scaling from the window's top edge"}
+   ],
+   "example_text": "The panel at half again its size, with its top left corner where it was.",
+   "example": "panel:SetPlacement(1.5, -0.5 * panel.Left(), -0.5 * panel.Top())"
+  },
+  "user|CMauiControl|GetScreenRect": {
+   "returns": [
+    {"name": "left", "type": "number", "text": "units of the interface from the window's left edge"},
+    {"name": "top", "type": "number", "text": "units from the window's top edge"},
+    {"name": "right", "type": "number"},
+    {"name": "bottom", "type": "number"}
+   ]
+  },
   "user|CMauiText|SetTextScale": {
    "arguments": [
     {"name": "scale", "type": "number", "text": "1 draws the text at its own size"},
@@ -451,6 +551,14 @@
     {"type": "string", "text": "the font's family name, to pass to `Text:SetFont`; nil when the file is refused"}
    ],
    "example": "local family = LoadFont('/mods/mymod/fonts/Orbitron-Bold.ttf')\nif family then\n    title:SetFont(family, 18)\nend"
+  },
+  "user||MoveItemInBuildQueue": {
+   "text": "An item is a run of orders for one unit type, a row of `GetFactoryQueue`. The unit in production keeps its progress and stays first: an item moved to row 1 comes right behind it, and when row 1 is moved, only the orders after that unit go. The move is sent as orders that the original game knows, so it works in games with other players on it. False in a replay, for a factory of another army, for rows that hold an upgrade, and when nothing would change.",
+   "arguments": [
+    {"name": "from", "type": "integer", "text": "the item to move, from 1"},
+    {"name": "to", "type": "integer", "text": "the item whose place it takes, from 1"},
+    {"name": "factory", "type": "UserUnit", "text": "a factory in place of the one on show"}
+   ]
   },
   "user||QueueMoveCommand": {
    "arguments": [
@@ -673,6 +781,12 @@
     {"type": "boolean", "text": "true when the game can see the map's files"}
    ]
   },
+  "user||ScfaAndroid_OpenGameFiles": {
+   "returns": [
+    {"name": "ok", "type": "boolean", "text": "true when the app accepted the restart request"},
+    {"name": "why", "type": "string", "text": "the reason when it did not; nil otherwise"}
+   ]
+  },
   "user||ScfaLogs_Share": {
    "returns": [
     {"name": "ok", "type": "boolean", "text": "true when the share sheet opened"},
@@ -747,7 +861,7 @@
   },
   "user||ScfaSimSpeed_NoteGame": {
    "arguments": [
-    {"name": "game", "type": "table", "text": "`players`, `ai` and `mapSize` of the game that starts"}
+    {"name": "game", "type": "table", "text": "`players`, `ai`, `mapSize`, `map` (the map's file) and `simMods` (how many active mods change the sim) of the game that starts"}
    ]
   },
   "user||ScfaSimSpeed_Predict": {
@@ -755,7 +869,7 @@
     {"name": "game", "type": "table", "text": "`count`, `curves`, `players`, `ai`, `mapSize`, `requested` and `lag`"}
    ],
    "returns": [
-    {"type": "table", "text": "the prediction; nil without reference games"}
+    {"type": "table", "text": "the prediction, or `pending` while it is being made; `estimates` is true while its `throughput` and `p99` are only near the exact ones (`ui_SimSpeedCompact`), and `finishing` while those are still to come; `refused` is true when the system gave no thread for what is still to come, so ask again a little later; nil without reference games"}
    ]
   },
   "user||ScfaUpdate_Start": {
@@ -1310,6 +1424,26 @@
     {"name": "why", "type": "string", "text": "the reason when `id` is nil"}
    ]
   },
+  "user||FafLibrary_BugReportInfo": {
+   "text": "What a bug report would attach. The first call also starts keeping this run's log for one.",
+   "returns": [
+    {"name": "info", "type": "table", "text": "`files` (a list of `{name=, size=}`), `sends` (false when reports are only saved), `crash` (the time of the newest crash that wasn't sent, or an empty string) and `offer` (whether to ask about that crash)"}
+   ]
+  },
+  "user||FafLibrary_SendBugReport": {
+   "arguments": [
+    {"name": "report", "type": "table", "text": "`what`, `contact`, `player` and `attach` (whether the logs and crashes go along)"}
+   ],
+   "returns": [
+    {"name": "id", "type": "number", "text": "the job's number for `FafLibrary_Job`, whose data is `{number=, sent=}` and whose path is the packed report; nil when the request can't be made"},
+    {"name": "why", "type": "string", "text": "the reason when `id` is nil"}
+   ]
+  },
+  "user||FafLibrary_ShowBugReports": {
+   "returns": [
+    {"name": "opened", "type": "boolean", "text": "whether the folder opened; always false on Android"}
+   ]
+  },
   "user||FafLibrary_SaveReview": {
    "arguments": [
     {"name": "options", "type": "table", "text": "`kind`, `subject`, `review` (an existing review's id), `player`, `score` and `text`"}
@@ -1356,7 +1490,7 @@
   },
   "user||FafOnline_Games": {
    "returns": [
-    {"type": "table", "text": "the games, each with its `mods`, `teams` and `players`"}
+    {"type": "table", "text": "the games, each with its `mods` and its `teams`, whose `players` have `login` and, once the lobby told us about them, `id`, `rating`, `games`, `country`, `clan`, `friend` and `foe`"}
    ]
   },
   "user||FafOnline_Host": {
@@ -1464,14 +1598,23 @@
     {"type": "table", "text": "the action `FafOnline_RestartOn` was given, once; nil without one"}
    ]
   },
-  "user||ScfaNet_Graph": {
-   "returns": [
-    {"type": "table", "text": "`net_Graph`'s level and the numbers of the game's kind: beats and waits in a lockstep game, view buffer, lanes and prediction in a server game"}
-   ]
-  },
   "user||ScfaNet_Links": {
    "returns": [
     {"type": "table", "text": "the session's mode, who runs the links, and each link with its numbers"}
+   ]
+  },
+  "user||ScfaLanShare_Give": {
+   "arguments": [
+    {"name": "kind", "type": "string", "text": "`'map'` or `'mods'`"},
+    {"name": "files", "type": "table", "text": "a file in each folder to give, by the name it gets: `{ map = '/maps/x/x_scenario.lua' }`"}
+   ]
+  },
+  "user||ScfaLanShare_State": {
+   "arguments": [
+    {"name": "kind", "type": "string", "text": "`'map'` or `'mods'`"}
+   ],
+   "returns": [
+    {"type": "table | nil", "text": "`state` (`'packing'`, `'ready'` or `'stopped'`), `why`, `port`, `key`, `kib`, `names` and `refused`; nil while nothing of that kind is given"}
    ]
   },
   "user||ScfaPhoneShare_ApkState": {
@@ -1486,7 +1629,7 @@
   },
   "user||ScfaPhoneShare_State": {
    "returns": [
-    {"type": "table", "text": "`running`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `announcing` and `addresses`"}
+    {"type": "table", "text": "`running`, `apkOnly`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `hasApk`, `apkSize`, `apkSent`, `apkDownloaded`, `activeDownloads`, `idleSeconds`, `finished`, `cancelled`, `hasPlan`, `plannedTotal`, `plannedSent`, `plannedFiles`, `announcing` and `addresses`"}
    ]
   },
   "user||ScfaProfile_Platform": {
@@ -1501,12 +1644,13 @@
   },
   "user||ScfaSimProbe_State": {
    "returns": [
-    {"type": "table", "text": "`running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve` and `stale`"}
+    {"type": "table", "text": "`running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve`, `cpuScore` and `stale`"}
    ]
   },
   "user||ScfaSimSpeed_Busy": {
    "returns": [
-    {"type": "boolean", "text": "true while a prediction is being made"}
+    {"type": "boolean", "text": "true while a prediction is still to come, but not while only its estimates are being replaced"},
+    {"type": "boolean", "text": "true while anything is being worked out, the exact figures included"}
    ]
   },
   "user||ScfaUi_GraphBars": {
@@ -1582,6 +1726,22 @@
    ],
    "text": "Asks for a time of day, weather, fog and exposure for this player only, laid over the map's environment file, the sim's calls and what the interface's scripts asked before.",
    "example": "-- A photo mode: hold the light at sunset and clear the sky.\nSetEnvironment({ time = { cycle = false, hour = 19 }, weather = { kind = 'clear' } })"
+  },
+  "user||CopyCurrentReplay": {
+   "returns": [
+    {"name": "saved", "type": "boolean"},
+    {"name": "why", "type": "string", "text": "a sentence for the player when `saved` is false", "optional": true}
+   ],
+   "changed": [
+    {"since": "2026.12.008", "text": "copies the match that played last from the file it was recorded to, also when `/savereplay` chose that file. Before, it copied the profile's LastGame file, which could be an older match. It returns false when that match has no file on this computer or is still being recorded."}
+   ],
+   "example": "local saved, why = CopyCurrentReplay(profile, 'my best game')\nif saved == false then\n    WARN(why)\nend"
+  },
+  "user||GetSpecialFiles": {
+   "changed": [
+    {"since": "2026.12.007", "text": "the table also has `info`: by profile, at each name's place in `files`, the record that `GetSpecialFileInfo` returns for that file. A window that shows dates needs no call for each file."}
+   ],
+   "example": "local data = GetSpecialFiles('Replay')\nfor profile, names in data.files do\n    for i, name in names do\n        LOG(profile, name, data.info[profile][i].SizeBytes)\n    end\nend"
   }
  }
 }

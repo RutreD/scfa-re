@@ -21,10 +21,14 @@ namespace moho
    */
   void SIMSPEEDTRACE_Take(std::int32_t tick, float rate);
 
-  /** Once a frame: writes what was recorded, every 2 s. */
+  /**
+   * Once a frame: writes what was recorded, every 2 s.
+   */
   void SIMSPEEDTRACE_Frame();
 
-  /** Writes the rest and stops recording. */
+  /**
+   * Writes the rest and stops recording.
+   */
   void SIMSPEEDTRACE_SessionEnd();
 
   /**

@@ -45,9 +45,13 @@ namespace scfa::gal
     int Unlock(int level) override;
     void SaveToBuffer(scfa::MemBuffer<char>* outBuffer) override;
 
-    /** The texture's view; throws when there is none. */
+    /**
+     * The texture's view; throws when there is none.
+     */
     [[nodiscard]] ID3D11ShaderResourceView* GetShaderResourceView() const;
-    /** The texture; throws when it is not 2D. */
+    /**
+     * The texture; throws when it is not 2D.
+     */
     [[nodiscard]] ID3D11Texture2D* GetTexture2D() const;
     [[nodiscard]] ID3D11Resource* GetResource() const noexcept
     {
@@ -65,7 +69,9 @@ namespace scfa::gal
     void DiscardCpuCopy() noexcept;
 
   private:
-    /** Fills `mLevels[level]` from the GPU copy through a staging texture. */
+    /**
+     * Fills `mLevels[level]` from the GPU copy through a staging texture.
+     */
     void ReadBackLevel(std::uint32_t level);
 
     TextureContext mContext;

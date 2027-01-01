@@ -31,7 +31,9 @@ namespace moho::math
       , Radius(radius)
     {}
 
-    // Reflection (moho/collision/CColPrimitiveSphere3f.cpp).
+    /**
+     * Reflection (moho/collision/CColPrimitiveSphere3f.cpp).
+     */
     void MemberDeserialize(scfa::ReadArchive* archive);
     void MemberSerialize(scfa::WriteArchive* archive) const;
   };

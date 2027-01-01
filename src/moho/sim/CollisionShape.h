@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "moho/math/AxisAlignedBox3.h"
+#include "platform/PlatformDefines.h"
 
 namespace moho
 {
@@ -120,8 +121,30 @@ namespace moho
       }
     }
 
+#if SCFA_ARCH_64BIT // sim_GridUnitCells
+    /**
+     * Added in our engine implementation: the unit's place in `CUnitCells`, kNoPlace outside it.
+     */
+    static constexpr std::uint32_t kNoPlace = 0xFFFFFFu;
+    [[nodiscard]] std::uint32_t Place() const noexcept
+    {
+      return (static_cast<std::uint32_t>(mPlaceHigh) << 16u) | mPlaceLow;
+    }
+    void SetPlace(
+      const std::uint32_t place
+    ) noexcept
+    {
+      mPlaceHigh = static_cast<std::uint8_t>(place >> 16u);
+      mPlaceLow = static_cast<std::uint16_t>(place);
+    }
+#endif
+
   public:
     std::uint8_t mMarked;
+#if SCFA_ARCH_64BIT                  // sim_GridUnitCells
+    std::uint8_t mPlaceHigh = 0xFFu; // in three bytes that were empty
+    std::uint16_t mPlaceLow = 0xFFFFu;
+#endif
     std::uint32_t mBucketFlags;
     EntityOccupationManager* mSpatialGrid;
 

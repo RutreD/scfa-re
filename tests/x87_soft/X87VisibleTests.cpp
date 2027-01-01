@@ -30,7 +30,9 @@ namespace
 {
   namespace x87 = fa::x87;
 
-  // Ordinary operands, both ends of the float range, and values whose squares or products leave it.
+  /**
+   * Ordinary operands, both ends of the float range, and values whose squares or products leave it.
+   */
   constexpr float kInputs[] = {
     0.0f,
     -0.0f,
@@ -53,7 +55,9 @@ namespace
   };
   constexpr std::size_t kCount = std::size(kInputs);
 
-  /// The routines take and give numbers as the engine holds them, the exact model has a PC's (platform/NanSign.h).
+  /**
+   * The routines take and give numbers as the engine holds them, the exact model has a PC's (platform/NanSign.h).
+   */
   template <class T>
   void ExpectSameBits(
     const T fast,
@@ -67,7 +71,9 @@ namespace
       << routine << ", input " << input;
   }
 
-  /// An operand of the engine for the exact model. The compiler does not know it, so the model cannot be folded along.
+  /**
+   * An operand of the engine for the exact model. The compiler does not know it, so the model cannot be folded along.
+   */
   [[nodiscard]] float Unknown(
     const float x
   )
@@ -132,7 +138,9 @@ TEST(
   }(std::make_index_sequence<kCount>{});
 }
 
-// Calls next to each other share their common operations, so a flag one of them would set may already be cleared.
+/**
+ * Calls next to each other share their common operations, so a flag one of them would set may already be cleared.
+ */
 TEST(
   X87Visible,
   NeighbouringCallsGiveTheExactBits

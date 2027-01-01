@@ -3,12 +3,12 @@
 #include "moho/serialization/CFireWeaponTaskTypeInfo.h"
 
 #include <cstdlib>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/utils/Global.h"
 #include "moho/task/CTask.h"
 #include "moho/unit/tasks/CFireWeaponTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -69,8 +69,7 @@ namespace moho
 
   scfa::RRef CFireWeaponTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CFireWeaponTask();
-    return scfa::RRef{task, scfa::LookupRType(typeid(CFireWeaponTask))};
+    return scfa::NewObjectRef<CFireWeaponTask>();
   }
 
   scfa::RRef CFireWeaponTaskTypeInfo::CtrRef(

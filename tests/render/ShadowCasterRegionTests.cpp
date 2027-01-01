@@ -22,7 +22,9 @@ namespace
     float z;
   };
 
-  // The sun's height over the horizon as a sine, and where the light goes as an angle about the y axis.
+  /**
+   * The sun's height over the horizon as a sine, and where the light goes as an angle about the y axis.
+   */
   [[nodiscard]] Light LightOf(
     const float sunHeight,
     const float angle
@@ -32,7 +34,9 @@ namespace
     return {flat * std::cos(angle), -sunHeight, flat * std::sin(angle)};
   }
 
-  // A view of the ground from 0 to 100 in x and z.
+  /**
+   * A view of the ground from 0 to 100 in x and z.
+   */
   [[nodiscard]] moho::ShadowCasterRegion ViewIn(
     const Light& light
   )

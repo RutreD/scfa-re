@@ -52,8 +52,7 @@ public:
   }
 
   /**
-   * If the frame is iconized, exits the wx main loop; otherwise requests the
-   * Moho escape dialog.
+   * The player closes this window: the game asks first, or ends (platform/shell/QuitRequest.h, issue #881).
    */
   void OnCloseWindow(ShellCloseEvent& event);
 
@@ -75,9 +74,10 @@ public:
 
   /**
    * Added in our engine implementation (issue #879): borderless full screen covers its display again when another
-   * program changed a display's mode. The main loop calls this between frames; once no display has changed for 300 ms,
-   * and the frame is not minimized, it goes over its display, and the device and the viewport get its size. Nothing for
-   * a window, nor where the game has the display in a mode of its own, nor on macOS (ApplyPendingResize).
+   * program changed a display's mode, or put the frame on another display. The main loop calls this between frames;
+   * once nothing has changed for 300 ms, and the frame is not minimized, it goes over its display, and the device and
+   * the viewport get its size. Nothing for a window, nor where the game has the display in a mode of its own, nor on
+   * macOS (ApplyPendingResize).
    */
   static void FollowDisplay();
 
@@ -147,9 +147,9 @@ namespace moho
     void WriteUtf8Text(const fa::string& text);
 
     /**
-     * Emits one decoded wide code-point and clears transient field width.
+     * Emits one code point that was read from UTF-8 and clears transient field width.
      */
-    void WriteDecodedCodePoint(wchar_t codePoint);
+    void WriteDecodedCodePoint(char32_t codePoint);
 
     /**
      * Emits `count` space code-points.
@@ -295,7 +295,9 @@ namespace moho
      */
     void OnTargetPendingLinesChanged();
 
-    // CWinLogTarget::OnMessage, under the target's lock: lines are waiting.
+    /**
+     * CWinLogTarget::OnMessage, under the target's lock: lines are waiting.
+     */
     void NotePendingLines() noexcept
     {
       mLinesPending = true;
@@ -407,7 +409,9 @@ namespace moho
     bool mWordWrap = true;
     bool mShowTimestamps = false;
     bool mPaused = false;
-    // Lines merged into the target's history that the output doesn't have yet (merged while paused).
+    /**
+     * Lines merged into the target's history that the output doesn't have yet (merged while paused).
+     */
     std::size_t mUnshownLines = 0;
     bool mLightTheme = false;
     std::optional<bool> mAppliedLightTheme;
@@ -438,7 +442,9 @@ namespace moho
   public:
     WInputBox(const char* dialogTitle, const char* defaultValue, const char* labelText);
 
-    // Dialog::ShowModal: true for OK, with the text in `result`.
+    /**
+     * Dialog::ShowModal: true for OK, with the text in `result`.
+     */
     [[nodiscard]] bool RunModal(fa::string* result);
 
   protected:
@@ -465,12 +471,16 @@ namespace moho
    */
   void CON_InputBox(const fa::vector<fa::string>& args);
 
-  // Added in our engine implementation (issue #412): runs the window system and the developer
-  // windows until `done`.
+  /**
+   * Added in our engine implementation (issue #412): runs the window system and the developer
+   * windows until `done`.
+   */
   void WINX_RunModal(const std::function<bool()>& done);
 
-  // The one log target: WWinLogWindow's constructor binds to it, and
-  // WINX_PrecreateLogWindow publishes the window through its `dialog`.
+  /**
+   * The one log target: WWinLogWindow's constructor binds to it, and
+   * WINX_PrecreateLogWindow publishes the window through its `dialog`.
+   */
   extern CWinLogTarget sLogWindowTarget;
 
   /**
@@ -501,6 +511,11 @@ namespace moho
     void ExitMainLoop() override;
 
     /**
+     * Added in our engine implementation (issue #881): asks first during a match (WSupComFrame.cpp).
+     */
+    void OnQuitRequested() override;
+
+    /**
      * Returns wxApp::m_keepGoing, the flag ExitMainLoop clears.
      */
     [[nodiscard]] bool KeepGoing() const
@@ -517,8 +532,10 @@ namespace moho
     }
   };
 
-  // The main frame: WIN_OkBox parents its message box on it, and
-  // CScApp::CreateAppFrame sets it to the WSupComFrame.
+  /**
+   * The main frame: WIN_OkBox parents its message box on it, and
+   * CScApp::CreateAppFrame sets it to the WSupComFrame.
+   */
   extern ShellWindow* sMainWindow;
 } // namespace moho
 

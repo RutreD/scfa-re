@@ -21,7 +21,7 @@ end
 --- Takes down a window that failed while it was filled, so FAF's own can stand in for it.
 function Abandon()
     if current then
-        current.root:Destroy()
+        current.Abandon()
         current = false
     end
 end
@@ -73,7 +73,8 @@ function Open(factions, onChosen)
     win.Later(function()
         local x0 = (kWidth - (table.getn(factions) - 1) * kStep - kCard) / 2
         for i, faction in factions do
-            local index, light = i, Vector.Palette(faction.key)
+            -- For the mouse, which comes after the loop: its own variables are nil by then.
+            local index, light, sound = i, Vector.Palette(faction.key), faction.sound
             local x, y = x0 + (i - 1) * kStep, 92
             local card = { light = light, over = false }
             cards[i] = card
@@ -99,7 +100,7 @@ function Open(factions, onChosen)
                 if event.Type == 'MouseEnter' then
                     card.over = true
                     Show()
-                    PlaySound(Sound({ Bank = 'Interface', Cue = faction.sound }))
+                    PlaySound(Sound({ Bank = 'Interface', Cue = sound }))
                 elseif event.Type == 'MouseExit' then
                     card.over = false
                     Show()

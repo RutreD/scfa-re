@@ -3,11 +3,11 @@
 #include "moho/effects/rendering/CEfxTrailEmitterTypeInfo.h"
 
 #include <cstdlib>
-#include <new>
 #include <typeinfo>
 
 #include "moho/effects/rendering/CEfxTrailEmitter.h"
 #include "moho/effects/rendering/CEffectImpl.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
@@ -57,10 +57,7 @@ namespace moho
 
   scfa::RRef CEfxTrailEmitterTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) CEfxTrailEmitter();
-    scfa::RRef out{};
-    scfa::RRef_CEfxTrailEmitter(&out, object);
-    return out;
+    return scfa::NewObjectRef<CEfxTrailEmitter>();
   }
 
   scfa::RRef CEfxTrailEmitterTypeInfo::CtrRef(

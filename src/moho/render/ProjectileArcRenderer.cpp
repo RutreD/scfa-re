@@ -27,7 +27,9 @@ namespace
   constexpr std::uint32_t kEntityIdKindMask = 0xF0000000u;
   constexpr std::uint32_t kEntityIdKindProjectile = 0x10000000u;
 
-  /** Trail quads are unmodulated; the tint comes from the solid-colour texture. */
+  /**
+   * Trail quads are unmodulated; the tint comes from the solid-colour texture.
+   */
   constexpr std::uint32_t kTrailVertexColor = 0xFFFFFFFFu;
 
   /**

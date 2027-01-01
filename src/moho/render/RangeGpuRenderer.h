@@ -37,7 +37,9 @@ namespace moho
   public:
     [[nodiscard]] static RangeGpuRenderer& Get();
 
-    /** `ren_GpuRanges` is on and the backend can draw this path (built on first use). */
+    /**
+     * `ren_GpuRanges` is on and the backend can draw this path (built on first use).
+     */
     [[nodiscard]] bool IsActive();
 
     /**
@@ -46,7 +48,9 @@ namespace moho
      */
     [[nodiscard]] bool Upload(RangeRenderer& renderer, std::span<const SRangeExtractionPayload> payloads);
 
-    /** Stencils payloads [first, first + count) of the last `Upload` as "Cast" does. */
+    /**
+     * Stencils payloads [first, first + count) of the last `Upload` as "Cast" does.
+     */
     void Cast(const RangeRenderer& renderer, const GeomCamera3& camera, std::uint32_t first, std::uint32_t count);
 
   private:

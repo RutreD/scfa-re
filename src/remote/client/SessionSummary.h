@@ -16,6 +16,8 @@ namespace moho
 
 namespace scfa::remote::client
 {
-  /** Called by `CWldSession::DoBeat` once a beat's packet is applied. */
+  /**
+   * Called by `CWldSession::DoBeat` once a beat's packet is applied.
+   */
   void NoteSessionBeat(moho::CWldSession& session, const moho::SSyncData& beat);
 } // namespace scfa::remote::client

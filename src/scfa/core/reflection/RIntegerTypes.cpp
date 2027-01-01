@@ -164,7 +164,12 @@ namespace
     TValue* const outValue
   ) noexcept
   {
-    using UnsignedValue = std::make_unsigned_t<TValue>;
+    // A long has 32 bits here, as on Windows (platform/NumberText.h).
+    using Held = std::conditional_t<
+      std::is_same_v<TValue, long>,
+      std::int32_t,
+      std::conditional_t<std::is_same_v<TValue, unsigned long>, std::uint32_t, TValue>>;
+    using UnsignedValue = std::make_unsigned_t<Held>;
 
     const char* cursor = text;
     bool isNegative = false;
@@ -214,7 +219,7 @@ namespace
       value = static_cast<UnsignedValue>(0u - value);
     }
 
-    *outValue = static_cast<TValue>(value);
+    *outValue = static_cast<TValue>(static_cast<Held>(value));
     return true;
   }
 

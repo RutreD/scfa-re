@@ -793,12 +793,15 @@ func (l *Launcher) Rejoin(uid, source, keyOf int, launcher bool, remote bool, pe
 	if err != nil {
 		return err
 	}
-	if p.handoff {
+	if p.handoff && (remote || keyOf > 0) {
 		return fmt.Errorf("player %d: %w", uid, seat.ErrHandoffRejoin)
 	}
 	local, ok := p.seat.(*seat.Seat)
 	if !ok {
 		return fmt.Errorf("player %d: rejoin needs a seat on this machine", uid)
+	}
+	if p.handoff {
+		return local.Rejoin("", source, 0, true) // it knows its seat and the other players itself
 	}
 	if len(peers) == 0 {
 		return fmt.Errorf("player %d: rejoin names no peers", uid)

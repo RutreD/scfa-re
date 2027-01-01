@@ -16,6 +16,7 @@ namespace LuaPlus
 namespace moho
 {
   class CameraImpl;
+  class RCamCamera;
   class STIMap;
 
   class RCamManager
@@ -46,7 +47,7 @@ namespace moho
     /**
      * Removes one camera pointer from the manager camera vector when present.
      */
-    void ForgetCamera(const CameraImpl* camera);
+    void ForgetCamera(const RCamCamera* camera);
 
     /**
      * Finds a camera by runtime name, scanning from newest to oldest entry.

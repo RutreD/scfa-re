@@ -31,50 +31,70 @@ namespace scfa::editor
     EdMapBrowser(const EdMapBrowser&) = delete;
     EdMapBrowser& operator=(const EdMapBrowser&) = delete;
 
-    /** Its ImGui window's name: a floating window (it doesn't dock), cut out of the game view's region like a popup. */
+    /**
+     * Its ImGui window's name: a floating window (it doesn't dock), cut out of the game view's region like a popup.
+     */
     static constexpr const char* kWindowName = "Maps###mapbrowser";
     void Show() noexcept
     {
       mOpen = true;
     }
-    /** Shown on its FAF vault tab. */
+    /**
+     * Shown on its FAF vault tab.
+     */
     void ShowVault() noexcept
     {
       mOpen = true;
       mSelectVault = true;
     }
-    /** The list's filter text (`/browser <filter>` in test runs). */
+    /**
+     * The list's filter text (`/browser <filter>` in test runs).
+     */
     void SetFilter(const std::string& text);
     [[nodiscard]] bool& Open() noexcept
     {
       return mOpen;
     }
-    /** Each frame, shown or not: a finished download mounted and opened. */
+    /**
+     * Each frame, shown or not: a finished download mounted and opened.
+     */
     void Update();
     void Draw();
-    /** Downloads a vault map (its folder name or link) and opens it; `/vaultmap <name>` in test runs. */
+    /**
+     * Downloads a vault map (its folder name or link) and opens it; `/vaultmap <name>` in test runs.
+     */
     void Download(const std::string& name);
     /**
      * A map from any folder on disk, by its `_scenario.lua`: the folder mounted where the scenario says its files are
      * (`/maps/<folder>/`), then opened; `/openfolder <file>` in test runs. Refused when another folder has that name.
      */
     void OpenFromDisk(const std::filesystem::path& scenarioFile);
-    /** The FAF login and vault search (its token file set by the app). */
+    /**
+     * The FAF login and vault search (its token file set by the app).
+     */
     [[nodiscard]] EdFafSession& Faf() noexcept
     {
       return mFaf;
     }
-    /** Test runs (`/vaultsearch <text>`): a search once logged in; its results go to the log. */
+    /**
+     * Test runs (`/vaultsearch <text>`): a search once logged in; its results go to the log.
+     */
     void AskSearch(const std::string& text);
-    /** Test runs (`/vaultquery <sort>,<players>,<size>,<ranked>`): the filters' choices by their index. */
+    /**
+     * Test runs (`/vaultquery <sort>,<players>,<size>,<ranked>`): the filters' choices by their index.
+     */
     void SetFilters(int sort, int players, int size, bool ranked);
-    /** The panel's "Open from a folder..." asked for a file (the app shows the dialog). */
+    /**
+     * The panel's "Open from a folder..." asked for a file (the app shows the dialog).
+     */
     [[nodiscard]] bool TakeOpenFileAsk() noexcept
     {
       return std::exchange(mOpenFileAsk, false);
     }
 
-    /** The start screen's pages, drawn in place: the maps on this computer and the FAF vault. */
+    /**
+     * The start screen's pages, drawn in place: the maps on this computer and the FAF vault.
+     */
     void DrawLocalPage()
     {
       DrawLocal();
@@ -83,7 +103,9 @@ namespace scfa::editor
     {
       DrawVault();
     }
-    /** Asked for the vault page (ShowVault), once. */
+    /**
+     * Asked for the vault page (ShowVault), once.
+     */
     [[nodiscard]] bool TakeSelectVault() noexcept
     {
       return std::exchange(mSelectVault, false);
@@ -100,21 +122,27 @@ namespace scfa::editor
       std::uint64_t& picture,
       std::string* disk = nullptr
     );
-    /** A vault map's thumbnail, 0 until fetched (asking fetches it). */
+    /**
+     * A vault map's thumbnail, 0 until fetched (asking fetches it).
+     */
     [[nodiscard]] std::uint64_t VaultThumbnail(
       const std::string& url
     )
     {
       return VaultPicture(url);
     }
-    /** The scenario of a vault map's folder when the game lists it here, else empty. */
+    /**
+     * The scenario of a vault map's folder when the game lists it here, else empty.
+     */
     [[nodiscard]] std::string ScenarioOfFolder(
       const std::string& folder
     ) const
     {
       return ListedScenario(folder);
     }
-    /** Opens a listed map (picks it in the play list and opens it). */
+    /**
+     * Opens a listed map (picks it in the play list and opens it).
+     */
     void OpenListedMap(
       const std::string& scenario
     )
@@ -141,7 +169,9 @@ namespace scfa::editor
     void MakePicture(Details& details);
     void DrawLocal();
     void DrawVault();
-    /** The scenario of a map folder the game lists (`/maps/<folder>/...`), or empty. */
+    /**
+     * The scenario of a map folder the game lists (`/maps/<folder>/...`), or empty.
+     */
     [[nodiscard]] std::string ListedScenario(const std::string& folder) const;
     void OpenMap(const std::string& scenario);
 
@@ -161,10 +191,14 @@ namespace scfa::editor
     bool mSelectVault = false;
     void DrawVaultSearch();
     void DrawVaultByName();
-    /** A link in the default browser; false (logged, and the panel shows the link instead) when it can't. */
+    /**
+     * A link in the default browser; false (logged, and the panel shows the link instead) when it can't.
+     */
     bool OpenLink(const std::string& url);
     bool mLinkFailed = false;
-    /** A vault map's thumbnail (its PNG decoded), 0 until fetched. */
+    /**
+     * A vault map's thumbnail (its PNG decoded), 0 until fetched.
+     */
     std::uint64_t VaultPicture(const std::string& url);
     EdFafSession mFaf;
     bool mFafResumed = false;
@@ -181,13 +215,17 @@ namespace scfa::editor
     char mFromText[16]{};
     char mToText[16]{};
     bool mShowQuery = false;
-    /** The saved queries ("Favorites"): name and query text, kept in the editor's folder (vault_queries.txt). */
+    /**
+     * The saved queries ("Favorites"): name and query text, kept in the editor's folder (vault_queries.txt).
+     */
     std::vector<std::pair<std::string, std::string>> mSavedQueries;
     bool mSavedQueriesRead = false;
     char mSaveQueryName[64]{};
     void ReadSavedQueries();
     void WriteSavedQueries() const;
-    /** The filters' row (DrawVaultSearch); true when a filter changed. */
+    /**
+     * The filters' row (DrawVaultSearch); true when a filter changed.
+     */
     bool DrawVaultFilters();
     [[nodiscard]] VaultQuery Query() const;
     int mSearchPages = 0;
@@ -196,9 +234,13 @@ namespace scfa::editor
     int mVaultSearchDrawnFrame = -10; // the last frame the vault's search bar was drawn: focused when it appears
     std::string mAskedSearch;
     std::map<std::string, std::uint64_t> mVaultPictures;
-    /** The links whose picture can't be had (shown as such, not as loading). */
+    /**
+     * The links whose picture can't be had (shown as such, not as loading).
+     */
     std::set<std::string> mVaultNoPicture;
-    /** A progress bar of the download under way (`width` -1 for the available width). */
+    /**
+     * A progress bar of the download under way (`width` -1 for the available width).
+     */
     void DrawDownloadProgress(float width);
   };
 } // namespace scfa::editor

@@ -67,8 +67,10 @@ namespace
     return *static_cast<const int*>(valuePtr);
   }
 
-  // `CUnitIterAllArmies`: the unit-family range of `EntityDB::mAllUnits`, every
-  // army.
+  /**
+   * `CUnitIterAllArmies`: the unit-family range of `EntityDB::mAllUnits`, every
+   * army.
+   */
   template <typename Fn>
   void ForEachAllArmyUnit(
     Sim* const sim,

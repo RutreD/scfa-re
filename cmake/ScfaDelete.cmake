@@ -15,7 +15,7 @@
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
 include_guard(GLOBAL)
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaCommandName.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaWriteFile.cmake")
@@ -134,7 +134,7 @@ function(_scfa_is_of_checkout out folder)
   if(NOT EXISTS "${folder}/CMakeCache.txt")
     return()
   endif()
-  file(STRINGS "${folder}/CMakeCache.txt" lines REGEX "^CMAKE_(HOME_DIRECTORY|CACHEFILE_DIR):")
+  file(STRINGS "${folder}/CMakeCache.txt" lines ENCODING UTF-8 REGEX "^CMAKE_(HOME_DIRECTORY|CACHEFILE_DIR):")
   foreach(name IN ITEMS HOME_DIRECTORY CACHEFILE_DIR)
     set(${name} "")
     if(";${lines};" MATCHES ";CMAKE_${name}:[A-Z]+=([^;]+);")

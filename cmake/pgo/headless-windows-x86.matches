@@ -1,0 +1,36 @@
+# Counted by cmake/ScfaPgoShare.cmake on 2026-12-31, windows x86, LLVM version 23.1.7.
+# Recorded on 2026-12-31 with 3 sim workers, from c88bac5d3 of 2026-12-31, each game as a player: 26902315 26881085 26930624 26943656 26883423 26989770 26928211 27004084.
+41 src/online/FafServerSession.cpp
+52 src/update/PhoneShareApk.cpp
+10 src/moho/app/NetDetailsLua.cpp
+31 src/moho/render/d3d/CD3DEffectTechnique.cpp
+0 src/moho/render/SimpleRenderWorldView.cpp
+0 src/moho/net/INetConnector.cpp
+9 src/moho/render/lights/LightGrid.cpp
+14 src/moho/task/CWaitForTask.cpp
+50 src/moho/lua/SCR_Math.cpp
+13 src/moho/audio/CSndVar.cpp
+5 src/moho/animation/CAniSkelTypeInfo.cpp
+5 src/moho/ai/IAiCommandDispatchTypeInfo.cpp
+7 src/moho/ai/ESearchTypeTypeInfo.cpp
+23 src/moho/unit/tasks/CUnitPatrolTask.cpp
+6 src/moho/unit/tasks/CUnitReclaimTaskTypeInfo.cpp
+12 src/moho/unit/tasks/CUnitReclaimTask.cpp
+0 src/moho/render/ID3DVertexStream.cpp
+1 src/moho/serialization/SBuildReserveInfo.cpp
+7 src/moho/unit/ECommandEventTypeInfo.cpp
+7 src/moho/sim/CArmyImplTypeInfo.cpp
+8 src/moho/console/CConAlias.cpp
+6 src/moho/entity/intel/CIntelPosHandleTypeInfo.cpp
+22 src/moho/entity/Shield.cpp
+1 src/moho/ui/EMauiScrollAxisTypeInfo.cpp
+11 src/moho/render/FrameLimiter.cpp
+3 src/moho/ui/UiTransitionLua.cpp
+2 src/moho/ui/CMauiHistogramTypeInfo.cpp
+19 src/moho/net/LauncherLink.cpp
+5 src/moho/net/CLocalClient.cpp
+55 src/moho/app/OutsideLaunch.cpp
+5 src/scfa/gal/ContextInterfaces.cpp
+4 src/remote/wire/PathLane.cpp
+120 src/headless/ReplayRunner.cpp
+11 src/editor/ui/EdProblems.cpp

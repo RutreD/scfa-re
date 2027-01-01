@@ -233,20 +233,28 @@ namespace moho
   public:
     SSTICommandVariableData mVarDat;
     CAiFormationInstance* mFormationInstance;
-    // Monotonic per-command serial taken from `Sim::mNextCommandSerial` (not mConstDat.cmd).
+    /**
+     * Monotonic per-command serial taken from `Sim::mNextCommandSerial` (not mConstDat.cmd).
+     */
     CmdId mInstanceSerial;
     bool mHasPublishedCommandEvent;
     bool mNeedsUpdate;
-    // Issued by a factory (the factory order path or its Lua binding); `CUnitMoveTask` reads it.
+    /**
+     * Issued by a factory (the factory order path or its Lua binding); `CUnitMoveTask` reads it.
+     */
     bool mFactoryIssued;
     Sim* mSim;
     SSTICommandConstantData mConstDat;
-    /// The units the command applies to: an `EntitySetTemplate<Unit>` (entries are each unit's
-    /// `Entity`), kept in entity-id order by the set's `Add` / `Remove`.
+    /**
+     * The units the command applies to: an `EntitySetTemplate<Unit>` (entries are each unit's
+     * `Entity`), kept in entity-id order by the set's `Add` / `Remove`.
+     */
     EntitySetTemplate<Unit> mUnitSet;
     CAiTarget mTarget;
     fa::vector<WeakPtr<CUnitCommand>> mCoordinatingOrders;
-    // Set once this command can start a coordinated attack; `IsDone` waits for it on every coordinated order.
+    /**
+     * Set once this command can start a coordinated attack; `IsDone` waits for it on every coordinated order.
+     */
     bool mCoordinationReady;
     /**
      * The ferry beacon this command spawned, held by the engine's intrusive

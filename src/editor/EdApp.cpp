@@ -97,6 +97,9 @@
 #include "editor/view/EdMapScene.h"
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/memory/MemoryRefusal.h"
+#include "scfa/core/utils/BackgroundLogFile.h"
+#include "scfa/gal/effects/EffectRuntime.h"
 #include "scfa/core/utils/Global.h"
 #include "moho/app/UserWorkerPool.h"
 #include "editor/doc/EdLookMoods.h"
@@ -115,6 +118,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/backends/common/ImageCodec.h"
 #include "scfa/gal/Device.hpp"
+#include "scfa/gal/DisplayPace.h"
 #include "scfa/gal/Error.hpp"
 #include "scfa/gal/RenderProfiler.h"
 #include "imgui.h"
@@ -146,10 +150,13 @@
 #include "moho/sim/Sim.h"
 #include "moho/terrain/splat/CWldSplat.h"
 #include "moho/ui/IUIManager.h"
+#include "moho/render/mappicture/MapPainter.h"
 #include <cstring>
 #include <ranges>
 
-// imgui_impl_win32.h leaves this declaration to the application.
+/**
+ * imgui_impl_win32.h leaves this declaration to the application.
+ */
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
 
 namespace moho
@@ -163,7 +170,9 @@ namespace scfa::editor
   {
     constexpr wchar_t kTitle[] = L"FAF Map Editor";
 
-    /** `%LOCALAPPDATA%\FAForever\Editor`, made when missing; empty when there's no such folder. */
+    /**
+     * `%LOCALAPPDATA%\FAForever\Editor`, made when missing; empty when there's no such folder.
+     */
     [[nodiscard]] std::filesystem::path EditorSettingsFolder()
     {
       const char* const localAppData = std::getenv("LOCALAPPDATA");
@@ -335,13 +344,17 @@ namespace scfa::editor
       return false;
     }
 
-    // The panels' scale the user chose (the toolbar's - / % / +), kept in layout.ini as [ScfaEditor][Ui] Scale=<x>
-    // ([FafEditor] before 2026-12-08, still read): read there at the first frame (-1 until then), the one in use
-    // written back.
+    /**
+     * The panels' scale the user chose (the toolbar's - / % / +), kept in layout.ini as [ScfaEditor][Ui] Scale=<x>
+     * ([FafEditor] before 2026-12-08, still read): read there at the first frame (-1 until then), the one in use
+     * written back.
+     */
     float gUiScaleRead = -1.0f;
     float gUiScaleNow = 1.0f;
-    // While the QA runs press buttons: Windows' file dialogs are modal and stop the frame loop, so they don't open
-    // (they answer as if cancelled).
+    /**
+     * While the QA runs press buttons: Windows' file dialogs are modal and stop the frame loop, so they don't open
+     * (they answer as if cancelled).
+     */
     bool gNoFileDialogs = false;
 
     void* UiSettingsOpen(
@@ -353,14 +366,18 @@ namespace scfa::editor
       return std::strcmp(name, "Ui") == 0 ? &gUiScaleRead : nullptr;
     }
 
-    // The theme the user chose (View > Theme), kept beside the scale as Theme=<name>: read at the first frame. The one
-    // on screen can differ: `/theme` (test runs) shows one without keeping it, as the other test options keep nothing.
+    /**
+     * The theme the user chose (View > Theme), kept beside the scale as Theme=<name>: read at the first frame. The one
+     * on screen can differ: `/theme` (test runs) shows one without keeping it, as the other test options keep nothing.
+     */
     std::string gThemeRead;
     std::string gThemeNow;
     std::string gThemeKept;
 
-    // The workspace shown last and the panels each one showed (Workspace=<key>, Panels.<key>=<ids>), as read at the
-    // first frame. A test run (gTestRun) writes these back unchanged, so it leaves the user's as they were.
+    /**
+     * The workspace shown last and the panels each one showed (Workspace=<key>, Panels.<key>=<ids>), as read at the
+     * first frame. A test run (gTestRun) writes these back unchanged, so it leaves the user's as they were.
+     */
     constexpr const char* kReviewOnlyLooks = "the Review workspace only looks (Alt+1 to edit)";
     std::string gWorkspaceRead;
     std::map<std::string, std::vector<std::string>> gPanelsRead;
@@ -428,22 +445,30 @@ namespace scfa::editor
       out->append("\n");
     }
 
-    // The window procedures the editor put in front of the game's, and what they replaced.
+    /**
+     * The window procedures the editor put in front of the game's, and what they replaced.
+     */
     WNDPROC gViewportProc = nullptr;
     WNDPROC gFrameProc = nullptr;
     bool gWindowClosing = false;
 
-    // The editor's panels: a child window of the game's frame under the game's viewport, with its own head on
-    // the device (moho::gAppBeforeDeviceCreate). The game draws its head 0 into the viewport, which the editor
-    // keeps over the middle of the dock layout; ImGui draws head 1 here, around it.
+    /**
+     * The editor's panels: a child window of the game's frame under the game's viewport, with its own head on
+     * the device (moho::gAppBeforeDeviceCreate). The game draws its head 0 into the viewport, which the editor
+     * keeps over the middle of the dock layout; ImGui draws head 1 here, around it.
+     */
     constexpr wchar_t kPanelWindowClass[] = L"ScfaMapEditorPanels";
     HWND gPanelWindow = nullptr;
-    /** Pop-out windows made with the device (settings.ini Popouts, `/nopopouts` none). */
+    /**
+     * Pop-out windows made with the device (settings.ini Popouts, `/nopopouts` none).
+     */
     int gPopoutHeads = 4;
     constexpr std::uint32_t kPanelHead = 1U;
 
-    // The window's menu bar (File, View, Play): outside the game's picture, so the game's interface keeps its
-    // whole area. Its commands go to the running app.
+    /**
+     * The window's menu bar (File, View, Play): outside the game's picture, so the game's interface keeps its
+     * whole area. Its commands go to the running app.
+     */
     enum EMenuCommand : UINT
     {
       kMenuExit = 1001,
@@ -472,7 +497,9 @@ namespace scfa::editor
       kMenuPackage = 1005,
       kMenuOpen = 1006,
       kMenuClearRecent = 1007,
-      /** File > Open Recent's maps (EdDocument::RecentMaps, at most kRecentMapsKept). */
+      /**
+       * File > Open Recent's maps (EdDocument::RecentMaps, at most kRecentMapsKept).
+       */
       kMenuFirstRecent = 3000,
       kMenuUndo = 1301,
       kMenuRedo = 1302,
@@ -489,13 +516,19 @@ namespace scfa::editor
      */
     bool gComposite = true;
     HWND gViewWindow = nullptr;
-    /** This frame's copy of the game's view (CopyGameView), for the panels' renderer; null when there is none. */
+    /**
+     * This frame's copy of the game's view (CopyGameView), for the panels' renderer; null when there is none.
+     */
     scfa::gal::RenderTarget* gViewSurface = nullptr;
-    /** The view's rectangle in the panels' window, and the panels' popups and floating windows over it. */
+    /**
+     * The view's rectangle in the panels' window, and the panels' popups and floating windows over it.
+     */
     RECT gViewRect{};
     std::vector<RECT> gOverView;
 
-    /** Whether a mouse message at `at` (the panels' window's client point) belongs to the 3D view under the panels. */
+    /**
+     * Whether a mouse message at `at` (the panels' window's client point) belongs to the 3D view under the panels.
+     */
     [[nodiscard]] bool MouseIsTheViews(
       const POINT at
     )
@@ -549,7 +582,9 @@ namespace scfa::editor
       return {};
     }
 
-    /** Whether this Windows user can list and write `folder`'s maps (another user's Documents can't). */
+    /**
+     * Whether this Windows user can list and write `folder`'s maps (another user's Documents can't).
+     */
     [[nodiscard]] bool VaultUsable(
       const std::filesystem::path& folder
     )
@@ -629,11 +664,17 @@ namespace scfa::editor
     void OnMenuCommand(UINT command);
     bool OnViewportMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
     [[nodiscard]] bool EditorViewOverPlay();
-    /** The window's close and File > Exit with unsaved changes: the question asked first; true when it was. */
+    /**
+     * The window's close and File > Exit with unsaved changes: the question asked first; true when it was.
+     */
     bool AskBeforeExit();
-    /** The title row's menu that Alt and this letter opens, or -1. */
+    /**
+     * The title row's menu that Alt and this letter opens, or -1.
+     */
     [[nodiscard]] int MenuIndexForKey(char key);
-    /** What a point of the frame (screen coordinates) is, by the title row's layout (own caption only). */
+    /**
+     * What a point of the frame (screen coordinates) is, by the title row's layout (own caption only).
+     */
     [[nodiscard]] EdHit FrameHit(HWND frame, LPARAM screenPoint);
     [[nodiscard]] bool SessionActive();
 
@@ -663,7 +704,9 @@ namespace scfa::editor
       return ::CallWindowProcW(gViewportProc, window, message, wParam, lParam);
     }
 
-    /** The panels' window: its input is ImGui's; a click takes the keyboard focus from the game. */
+    /**
+     * The panels' window: its input is ImGui's; a click takes the keyboard focus from the game.
+     */
     LRESULT CALLBACK PanelWindowProc(
       const HWND window,
       const UINT message,
@@ -727,7 +770,9 @@ namespace scfa::editor
       return ::DefWindowProcW(window, message, wParam, lParam);
     }
 
-    /** moho::gAppBeforeDeviceCreate: the panels' window, under the game's viewport, and its head. */
+    /**
+     * moho::gAppBeforeDeviceCreate: the panels' window, under the game's viewport, and its head.
+     */
     void AddPanelHead(
       scfa::gal::DeviceContext& context,
       void* const frameWindow
@@ -778,11 +823,8 @@ namespace scfa::editor
     }
 
     /**
-     * The top-level frame: closing it closes the editor. The game would hand a close to its Lua UI instead
-     * (an "are you sure" dialog from the main menu's scripts, which the editor never starts), so the loop is
-     * ended here and the app's Destroy takes the windows down.
+     * The resize band along a caption-less edge, and what a maximised window hides off-screen on each side.
      */
-    /** The resize band along a caption-less edge, and what a maximised window hides off-screen on each side. */
     [[nodiscard]] int FrameBorder(
       const HWND window
     )
@@ -826,7 +868,9 @@ namespace scfa::editor
                                  : EdHit::Client;
     }
 
-    /** What a point of the frame (screen coordinates) is, by the title row's layout. */
+    /**
+     * What a point of the frame (screen coordinates) is, by the title row's layout.
+     */
     [[nodiscard]] EdHit FrameHit(
       const HWND frame,
       const LPARAM screenPoint
@@ -927,6 +971,11 @@ namespace scfa::editor
       }
     }
 
+    /**
+     * The top-level frame: closing it closes the editor. The game would hand a close to its Lua UI instead
+     * (an "are you sure" dialog from the main menu's scripts, which the editor never starts), so the loop is
+     * ended here and the app's Destroy takes the windows down.
+     */
     LRESULT CALLBACK EditorFrameProc(
       const HWND window,
       const UINT message,
@@ -975,7 +1024,9 @@ namespace scfa::editor
       return ::CallWindowProcW(gFrameProc, window, message, wParam, lParam);
     }
 
-    /** UTF-8 to the window's text. */
+    /**
+     * UTF-8 to the window's text.
+     */
     [[nodiscard]] std::wstring Widen(
       const std::string& text
     )
@@ -1024,9 +1075,13 @@ namespace scfa::editor
         return mGame.AppDoSuppressWindowsKeys();
       }
 
-      /** An old menu id (WM_COMMAND from test runs) runs its command. */
+      /**
+       * An old menu id (WM_COMMAND from test runs) runs its command.
+       */
       void HandleMenuCommand(UINT command);
-      /** The title row's menu whose Alt letter is `key`, or -1. */
+      /**
+       * The title row's menu whose Alt letter is `key`, or -1.
+       */
       [[nodiscard]] int MenuForKey(
         const char key
       ) const
@@ -1134,7 +1189,9 @@ namespace scfa::editor
         }
       }
       std::string mViewStateFor;
-      /** The tools' working state (tools.ini in the settings folder; `/toolsfile <file>` in test runs). */
+      /**
+       * The tools' working state (tools.ini in the settings folder; `/toolsfile <file>` in test runs).
+       */
       std::filesystem::path mToolStateFile;
       std::string mToolStateSaved;
       double mToolStateCheckAt = 0.0;
@@ -1180,7 +1237,9 @@ namespace scfa::editor
       }
       double mViewStateCheckAt = 0.0;
       ViewState mViewStateSaved;
-      /** The style at the screen's DPI, before the user's UI scale; the scale in use on it. */
+      /**
+       * The style at the screen's DPI, before the user's UI scale; the scale in use on it.
+       */
       ImGuiStyle mBaseStyle;
       float mDpiScale = 1.0f;
       std::vector<EdTheme> mThemes;
@@ -1214,10 +1273,8 @@ namespace scfa::editor
       double mPropSwapUndoAt = 0.0;
 
       /**
-       * Before a frame: the scale read from layout.ini at the first frame into the toolbar's, `/uiscale <x>` (test
-       * runs) once, then any change applied (sizes from the DPI style, fonts by FontScaleMain) and marked for saving.
+       * The themes: the built-ins and the settings folder's `themes\*.lua` (a first run leaves an example there).
        */
-      /** The themes: the built-ins and the settings folder's `themes\*.lua` (a first run leaves an example there). */
       void LoadThemeList()
       {
         const std::filesystem::path settings = EditorSettingsFolder();
@@ -1288,7 +1345,9 @@ namespace scfa::editor
         }
       }
 
-      /** The newest change in the themes folder (its .lua files), to reload them when one changes. */
+      /**
+       * The newest change in the themes folder (its .lua files), to reload them when one changes.
+       */
       [[nodiscard]] std::filesystem::file_time_type ThemeFolderStamp() const
       {
         std::filesystem::file_time_type newest{};
@@ -1308,7 +1367,9 @@ namespace scfa::editor
           );
       }
 
-      /** Once a second: a theme file written, added or removed reloads them and puts the current one on again. */
+      /**
+       * Once a second: a theme file written, added or removed reloads them and puts the current one on again.
+       */
       void WatchThemes()
       {
         const double now = ImGui::GetTime();
@@ -1327,7 +1388,9 @@ namespace scfa::editor
         scfa::Logf("editor: themes reloaded");
       }
 
-      /** View > Theme: one command a theme (in the palette as "Theme: <name>"), reload, the folder. */
+      /**
+       * View > Theme: one command a theme (in the palette as "Theme: <name>"), reload, the folder.
+       */
       void RegisterThemeCommands()
       {
         for (std::size_t i = 0; i < 64; ++i) {
@@ -1386,6 +1449,10 @@ namespace scfa::editor
         );
       }
 
+      /**
+       * Before a frame: the scale read from layout.ini at the first frame into the toolbar's, `/uiscale <x>` (test
+       * runs) once, then any change applied (sizes from the DPI style, fonts by FontScaleMain) and marked for saving.
+       */
       void ApplyUiScale()
       {
         // The theme layout.ini names (read at the first frame), `/theme <name>` (test runs) once, then file changes.
@@ -1517,7 +1584,9 @@ namespace scfa::editor
         UpdateToolKeys();
       }
 
-      /** keys.ini rewritten with the keys now (Settings > Keys changed one). */
+      /**
+       * keys.ini rewritten with the keys now (Settings > Keys changed one).
+       */
       void SaveKeymap()
       {
         UpdateToolKeys();
@@ -1530,7 +1599,9 @@ namespace scfa::editor
         PostStatusMessage("Keys saved");
       }
 
-      /** The tool strip shows each tool's key (tool.N). */
+      /**
+       * The tool strip shows each tool's key (tool.N).
+       */
       void UpdateToolKeys()
       {
         std::vector<std::string> keys;
@@ -1678,7 +1749,9 @@ namespace scfa::editor
         mLastBackgroundFrame = std::chrono::steady_clock::now();
       }
 
-      /** One of a setting's values as a row of joined buttons, the one set filled; true when one was clicked. */
+      /**
+       * One of a setting's values as a row of joined buttons, the one set filled; true when one was clicked.
+       */
       bool SettingChoice(
         const char* const key,
         const std::vector<std::pair<const char*, const char*>>& choices
@@ -1709,7 +1782,9 @@ namespace scfa::editor
         return clicked;
       }
 
-      /** A page's heading and a setting's name over its control, with a line saying what it does. */
+      /**
+       * A page's heading and a setting's name over its control, with a line saying what it does.
+       */
       static void SettingsHeading(
         const char* const text
       )
@@ -2058,7 +2133,9 @@ namespace scfa::editor
         mRecoverable = ListAutosaves(mAutosaveRoot);
       }
 
-      /** Recover: the map's files backed up, the autosave's put in their place, the map opened. */
+      /**
+       * Recover: the map's files backed up, the autosave's put in their place, the map opened.
+       */
       void Recover(
         const EdAutosaveEntry& entry
       )
@@ -2155,7 +2232,9 @@ namespace scfa::editor
         }
       }
 
-      /** The user's looks: `<settings>\Looks` (or `/looksfolder <dir>` in test runs), three FAFME files a look. */
+      /**
+       * The user's looks: `<settings>\Looks` (or `/looksfolder <dir>` in test runs), three FAFME files a look.
+       */
       [[nodiscard]] static std::filesystem::path LooksFolder()
       {
         if (fa::vector<fa::string> value; moho::CFG_GetArgOption("/looksfolder", 1, &value) && !value.empty()) {
@@ -2194,7 +2273,9 @@ namespace scfa::editor
         return look;
       }
 
-      /** A look by id: a map's scenario path (its .scmap read through the game's files) or "mine:<name>". */
+      /**
+       * A look by id: a map's scenario path (its .scmap read through the game's files) or "mine:<name>".
+       */
       std::expected<Look, std::string> LoadLook(
         const std::string& id
       )
@@ -2283,7 +2364,9 @@ namespace scfa::editor
         return look;
       }
 
-      /** The Looks section's asks: try (no undo step), apply (one), revert, save the map's own, delete one. */
+      /**
+       * The Looks section's asks: try (no undo step), apply (one), revert, save the map's own, delete one.
+       */
       void UpdateLooks()
       {
         if (!mLooksListed) {
@@ -2477,10 +2560,8 @@ namespace scfa::editor
       }
 
       /**
-       * The Generate workspace's terrain graph, each frame while its panels are shown: it runs on the view's ground,
-       * and what it asks (a preview on the map, a build, taking the preview off) goes to the view.
+       * The copies of a world point under a symmetry about the map's middle (none: an empty function).
        */
-      /** The copies of a world point under a symmetry about the map's middle (none: an empty function). */
       LayoutImages LayoutImagesOf(
         const Symmetry symmetry,
         const int turns
@@ -2852,14 +2933,18 @@ namespace scfa::editor
       }
       std::set<std::string> mModMounted;
 
-      // Test in game (FAF Studio's unittest.lua): the unit under test and its dummy targets in the play, by SimLua
-      // lines (the editor's plays have cheats on); the sim reports the state once a second (EDUNITTEST live).
+      /**
+       * Test in game (FAF Studio's unittest.lua): the unit under test and its dummy targets in the play, by SimLua
+       * lines (the editor's plays have cheats on); the sim reports the state once a second (EDUNITTEST live).
+       */
       bool mUnitTestSpawned = false;
       bool mUnitTestRestart = false; // Restart: the play stopped, played again once it has
       int mUnitTestFrames = 0;
       int mUnitTestScript = 0; // `/unittestgame`: the step of the test run
 
-      /** Sim Lua, run by the SimLua console command. */
+      /**
+       * Sim Lua, run by the SimLua console command.
+       */
       static void SimLine(
         const std::string& lua
       )
@@ -2867,7 +2952,9 @@ namespace scfa::editor
         moho::CON_Execute(("SimLua " + lua).c_str());
       }
 
-      /** The unit and the targets for an enemy army near the first start, and the thread that reports them. */
+      /**
+       * The unit and the targets for an enemy army near the first start, and the thread that reports them.
+       */
       static void SpawnUnitTest(
         const std::string& unit
       )
@@ -2914,7 +3001,9 @@ namespace scfa::editor
         scfa::Logf("editor: test in game: %s and its targets asked for", id.c_str());
       }
 
-      /** A quick order for the unit under test. */
+      /**
+       * A quick order for the unit under test.
+       */
       static void UnitTestOrder(
         const std::string& order
       )
@@ -3123,7 +3212,9 @@ namespace scfa::editor
         }
       }
 
-      /** Each frame: the asks of the Unit lab's Test in game, the spawn once the play runs, the state, the orders. */
+      /**
+       * Each frame: the asks of the Unit lab's Test in game, the spawn once the play runs, the state, the orders.
+       */
       void DriveUnitTest()
       {
         EdUnitLabPanel& lab = mShell->UnitLab();
@@ -4039,7 +4130,9 @@ namespace scfa::editor
           }
         }
       }
-      // Named workspace layouts (FAF Studio's shell save / load layout): `layouts/<name>.ini` in the settings folder.
+      /**
+       * Named workspace layouts (FAF Studio's shell save / load layout): `layouts/<name>.ini` in the settings folder.
+       */
       std::filesystem::path mLayoutToLoad;
       bool mShowLayouts = false;
       char mLayoutName[64] = "";
@@ -4067,7 +4160,9 @@ namespace scfa::editor
         scfa::Logf("editor: layout saved to %s (%zu bytes)", file.string().c_str(), size);
         return static_cast<bool>(out);
       }
-      /** Window > Layouts...: save the panels as they are under a name, or load a saved one. */
+      /**
+       * Window > Layouts...: save the panels as they are under a name, or load a saved one.
+       */
       void DrawLayouts()
       {
         if (!mShowLayouts) {
@@ -4216,7 +4311,9 @@ namespace scfa::editor
       int mPlayCopyTestStage = 0;
       int mPlayCopyTestFrames = 0;
 
-      /** The Layout workspace: strokes follow the editor's symmetry, a template's symmetry becomes the editor's. */
+      /**
+       * The Layout workspace: strokes follow the editor's symmetry, a template's symmetry becomes the editor's.
+       */
       void DriveLayout()
       {
         EdLayoutPanel& panel = mShell->LayoutPanel();
@@ -4322,7 +4419,9 @@ namespace scfa::editor
         panel.SetStatus(status);
       }
 
-      /** What the start and resource generator checks against: the playable area, the heights, the sea. */
+      /**
+       * What the start and resource generator checks against: the playable area, the heights, the sea.
+       */
       LayoutGround LayoutGroundNow() const
       {
         LayoutGround g;
@@ -4342,7 +4441,9 @@ namespace scfa::editor
         return g;
       }
 
-      /** Whether a marker the generator made is still there (its name at its place). */
+      /**
+       * Whether a marker the generator made is still there (its name at its place).
+       */
       static bool GeneratedStill(
         const MapLayout::Generated& made,
         const SaveEntry& marker
@@ -4353,7 +4454,9 @@ namespace scfa::editor
           std::fabs(z - made.z) < 0.05f;
       }
 
-      /** The map's start positions (its ARMY_<n> start markers, in the order of its armies). */
+      /**
+       * The map's start positions (its ARMY_<n> start markers, in the order of its armies).
+       */
       std::vector<LayoutPoint> MapStarts() const
       {
         std::vector<LayoutPoint> out;
@@ -4368,7 +4471,9 @@ namespace scfa::editor
         return out;
       }
 
-      /** The resource markers that stay where they are (with Remove the old ones, not those the generator made). */
+      /**
+       * The resource markers that stay where they are (with Remove the old ones, not those the generator made).
+       */
       std::vector<LayoutPoint> StayingResources(
         const bool clear
       ) const
@@ -5002,7 +5107,9 @@ namespace scfa::editor
       }
       std::map<std::string, std::string> mAlphaOrigins; // a texture alpha copy (lower case game path) -> its original
 
-      /** Convert layers' textures (FAF Studio's texconv.lua): after the masks moved to `shader`. */
+      /**
+       * Convert layers' textures (FAF Studio's texconv.lua): after the masks moved to `shader`.
+       */
       void ConvertTextures(
         const std::string& shader,
         std::vector<std::string>& report
@@ -5035,6 +5142,10 @@ namespace scfa::editor
         scfa::Logf("editor: convert layers: textures for %s written", shader.c_str());
       }
 
+      /**
+       * The Generate workspace's terrain graph, each frame while its panels are shown: it runs on the view's ground,
+       * and what it asks (a preview on the map, a build, taking the preview off) goes to the view.
+       */
       void DriveGenerate()
       {
         EdGenerate& generate = mShell->Generate();
@@ -5350,7 +5461,8 @@ namespace scfa::editor
         log("after undo");
       }
 
-      /** `/looktest <map folder>,<sections>,<blend>,apply|revert|keep` (test runs): that map's look tried, then ended.
+      /**
+       * `/looktest <map folder>,<sections>,<blend>,apply|revert|keep` (test runs): that map's look tried, then ended.
        */
       void TestLooks()
       {
@@ -5434,7 +5546,9 @@ namespace scfa::editor
         }
       }
 
-      /** The graphics settings (Settings > Performance): each a choice of the engine's switch or its default. */
+      /**
+       * The graphics settings (Settings > Performance): each a choice of the engine's switch or its default.
+       */
       void DrawGraphicsSettings()
       {
         SettingLabel(
@@ -5638,7 +5752,9 @@ namespace scfa::editor
           " on the CPU." + text + (error.empty() ? "" : "\nLast GPU problem: " + error);
       }
 
-      /** The graphics settings that aren't "auto" put into the engine's switches (start, and each change). */
+      /**
+       * The graphics settings that aren't "auto" put into the engine's switches (start, and each change).
+       */
       void ApplyGraphicsSettings()
       {
         for (const std::string& command : mSettings.GraphicsCommands()) {
@@ -5731,7 +5847,9 @@ namespace scfa::editor
         PostStatusMessage("Diagnostics saved as " + file.string() + " (the path is on the clipboard)");
       }
 
-      /** Terrain > Flatten map: the whole map to one height (FAF Studio's), with the map's range beside it. */
+      /**
+       * Terrain > Flatten map: the whole map to one height (FAF Studio's), with the map's range beside it.
+       */
       void DrawFlatten()
       {
         constexpr const char* kTitle = "Flatten map";
@@ -5910,7 +6028,9 @@ namespace scfa::editor
         ImGui::EndPopup();
       }
 
-      /** The "Save changes?" question before unsaved changes are dropped: Save, Don't save, Cancel. */
+      /**
+       * The "Save changes?" question before unsaved changes are dropped: Save, Don't save, Cancel.
+       */
       void DrawUnsavedQuestion()
       {
         constexpr const char* kTitle = "Save changes?";
@@ -5956,7 +6076,9 @@ namespace scfa::editor
         }
       }
 
-      /** The question before the editor closes with unsaved changes (not in test runs); true when it was asked. */
+      /**
+       * The question before the editor closes with unsaved changes (not in test runs); true when it was asked.
+       */
       bool AskBeforeExit()
       {
         if ((gTestRun && !mAskInTests) || mDocument.GetState() != EdDocument::State::Open || !mDocument.Modified()) {
@@ -5970,7 +6092,9 @@ namespace scfa::editor
         return true;
       }
 
-      /** Whether the mouse is over the game's view (its own window, where ImGui doesn't see the mouse). */
+      /**
+       * Whether the mouse is over the game's view (its own window, where ImGui doesn't see the mouse).
+       */
       [[nodiscard]] bool MouseOverView() const
       {
         const HWND view = HandleOf(moho::ren_Viewport);
@@ -5980,7 +6104,9 @@ namespace scfa::editor
           ::PtInRect(&rect, cursor) && ImGui::GetCurrentContext() != nullptr && !ImGui::GetIO().WantCaptureMouse;
       }
 
-      /** F6 while a play runs: the editor's view in front of it, or the game's again. */
+      /**
+       * F6 while a play runs: the editor's view in front of it, or the game's again.
+       */
       void ToggleEditorView()
       {
         mShell->EditorViewInPlay() = !mShell->EditorViewInPlay();
@@ -5993,33 +6119,47 @@ namespace scfa::editor
 
     private:
       void SetUpImGui();
-      /** Every command of the editor and the title row's menus (design §3: one registry behind menus, keys and
-       * palette). */
+      /**
+       * Every command of the editor and the title row's menus (design §3: one registry behind menus, keys and
+       * palette).
+       */
       void RegisterCommands();
-      /** The own title row: Windows draws no caption (`/nativecaption` keeps Windows'), the frame's border dark. */
+      /**
+       * The own title row: Windows draws no caption (`/nativecaption` keeps Windows'), the frame's border dark.
+       */
       void SetUpWindowChrome(HWND frame);
       void UpdateTitle();
       void RenderPanels();
-      /** True when it re-made the device's heads (the view changed size): the frame's panels aren't drawn then. */
+      /**
+       * True when it re-made the device's heads (the view changed size): the frame's panels aren't drawn then.
+       */
       bool FitGameView();
       void ReadOpenCommandLine();
       void DriveOpens();
 
       EdCommands mCommands;
       std::vector<EdMenu> mMenus;
-      /** Each command's keys as registered (Settings > Keys resets to them), keys.ini, the Settings window. */
+      /**
+       * Each command's keys as registered (Settings > Keys resets to them), keys.ini, the Settings window.
+       */
       EdKeyDefaults mKeyDefaults;
       std::filesystem::path mKeysFile;
       bool mShowSettings = false;
-      /** Settings' page: 0 General, 1 Appearance, 2 Keys, 3 Viewport, 4 Performance. */
+      /**
+       * Settings' page: 0 General, 1 Appearance, 2 Keys, 3 Viewport, 4 Performance.
+       */
       int mSettingsPage = 0;
-      /** settings.ini (`/settingsfile <path>`: another, for test runs), and whether a change is written. */
+      /**
+       * settings.ini (`/settingsfile <path>`: another, for test runs), and whether a change is written.
+       */
       EdSettings mSettings;
       std::filesystem::path mSettingsFile;
       bool mSettingsWritable = true;
       bool mSettingsRead = false;
       std::vector<std::string> mSettingsProblems;
-      /** What settings.ini said at the start: the title row and renderer change from the next start. */
+      /**
+       * What settings.ini said at the start: the title row and renderer change from the next start.
+       */
       std::string mStartTitleBar;
       std::string mStartRenderer;
       std::chrono::steady_clock::time_point mLastBackgroundFrame = std::chrono::steady_clock::now();
@@ -6032,13 +6172,17 @@ namespace scfa::editor
       double mModifiedSince = -1.0;
       std::vector<EdAutosaveEntry> mRecoverable;
       bool mShowRecover = false;
-      // Looks: the map's own environment while one is tried, the looks read so far, the test switch.
+      /**
+       * Looks: the map's own environment while one is tried, the looks read so far, the test switch.
+       */
       std::optional<EdDocument::LookEnvironment> mLookOriginal;
       std::string mLookTriedId;
       std::string mLookTriedName;
       std::map<std::string, Look> mLookCache;
       bool mLooksListed = false;
-      /** `/lookthumbtest <folder>`: the looks whose pictures are made and written there, then logged. */
+      /**
+       * `/lookthumbtest <folder>`: the looks whose pictures are made and written there, then logged.
+       */
       std::vector<std::string> mLookThumbTest;
       bool mLookThumbTestQueued = false;
       int mLookThumbsForRows = 0; // pictures the Looks rows asked for since the queue last ran dry (logged then)
@@ -6064,12 +6208,16 @@ namespace scfa::editor
       int mErosionTestFrames = 0;
       int mEnvTestFrames = 0;
       int mLookTestFrames = 0;
-      // Find and replace objects: asked (Ctrl+F), the objects and types when it opened, the choices.
+      /**
+       * Find and replace objects: asked (Ctrl+F), the objects and types when it opened, the choices.
+       */
       bool mFindAsk = false;
       bool mFlattenAsk = false;
       bool mMirrorHalfAsk = false;
       EdMapScene::MirrorHalfOptions mMirrorHalf;
-      /** Edit > Mirror half the map (FAF Studio's dialogs_mirror.lua): the part copied and what follows it. */
+      /**
+       * Edit > Mirror half the map (FAF Studio's dialogs_mirror.lua): the part copied and what follows it.
+       */
       void DrawMirrorHalf()
       {
         constexpr const char* kTitle = "Mirror half the map";
@@ -6138,11 +6286,17 @@ namespace scfa::editor
       // The "Save changes?" question: what to do once answered.
       std::function<void()> mGuardProceed;
       bool mGuardAsk = false;
-      /** `/askunsaved`: a test run asks the question too (else test runs drop changes without asking). */
+      /**
+       * `/askunsaved`: a test run asks the question too (else test runs drop changes without asking).
+       */
       bool mAskInTests = false;
-      /** The key whose press ran a command in the view: its release doesn't reach the scene or the game. */
+      /**
+       * The key whose press ran a command in the view: its release doesn't reach the scene or the game.
+       */
       unsigned mSwallowKeyUp = 0;
-      /** The scenario path of each item File > Open Recent shows, by its place. */
+      /**
+       * The scenario path of each item File > Open Recent shows, by its place.
+       */
       std::vector<std::string> mRecentShown;
       std::wstring mBaseTitle;
       std::wstring mShownTitle;
@@ -6155,42 +6309,64 @@ namespace scfa::editor
       EdMapScene mScene{mDocument};
       std::chrono::steady_clock::time_point mLastFrame = std::chrono::steady_clock::now();
       EdShell* mShell = nullptr;
-      /** Camera bookmarks per map (lower-case path), for this run. */
+      /**
+       * Camera bookmarks per map (lower-case path), for this run.
+       */
       std::map<std::string, std::array<std::optional<EdMapScene::CameraPose>, 9>> mBookmarks;
-      /** Ids of commands made in a loop (EdCommand keeps its own copy; these keep the c_str()s alive meanwhile). */
+      /**
+       * Ids of commands made in a loop (EdCommand keeps its own copy; these keep the c_str()s alive meanwhile).
+       */
       std::vector<std::string> mCommandIds;
-      /** A file there while the editor runs: found at the start, the last run didn't end normally. */
+      /**
+       * A file there while the editor runs: found at the start, the last run didn't end normally.
+       */
       std::filesystem::path mRunMarker;
-      // `/openall`: every map opened in turn (the next to open, how many opened, the ones that did not).
+      /**
+       * `/openall`: every map opened in turn (the next to open, how many opened, the ones that did not).
+       */
       bool mOpenAll = false;
       std::size_t mOpenAllNext = 0;
       int mOpenAllOpened = 0;
       std::vector<std::string> mOpenAllFailed;
-      // `/roundtrip <folder>`: with every map opened, the save round trip into that folder.
+      /**
+       * `/roundtrip <folder>`: with every map opened, the save round trip into that folder.
+       */
       std::filesystem::path mRoundTripFolder;
       int mRoundTripOk = 0;
       int mRoundTripSameBytes = 0;
       int mRoundTripDiskFiles = 0;
       bool mRoundTripShown = false;
-      // `/saveas <folder>` with `/open`: the drawn map saved as that new folder, then the editor closes.
+      /**
+       * `/saveas <folder>` with `/open`: the drawn map saved as that new folder, then the editor closes.
+       */
       std::string mSaveAsFolder;
-      // `/symcheck <mode>[x<turns>][:repair]` with `/open`: the symmetry check on the drawn map (mode: the Tools
-      // panel's symmetry index), then the copy of the source part when asked; the editor stays open.
+      /**
+       * `/symcheck <mode>[x<turns>][:repair]` with `/open`: the symmetry check on the drawn map (mode: the Tools
+       * panel's symmetry index), then the copy of the source part when asked; the editor stays open.
+       */
       int mSymCheckMode = -1;
       int mSymCheckTurns = 3;
       bool mSymCheckRepair = false;
       int mSymCheckFrames = 0;
-      // `/heightexport <file>`, `/heightimport <file>` with `/open`: the drawn map's heights written to or
-      // read from that file once, as the Tools panel's buttons do; the editor stays open.
+      /**
+       * `/heightexport <file>`, `/heightimport <file>` with `/open`: the drawn map's heights written to or
+       * read from that file once, as the Tools panel's buttons do; the editor stays open.
+       */
       std::string mHeightExportFile;
       std::string mHeightImportFile;
       int mHeightFileFrames = 0;
-      // `/heightdialog` with `/open`: the Import button pressed once (its file dialog), for test runs.
+      /**
+       * `/heightdialog` with `/open`: the Import button pressed once (its file dialog), for test runs.
+       */
       bool mHeightDialog = false;
-      // `/newmap <folder>[,<size index>,<players>,<height>,<sea level or 0>]` (test runs): that new map made
-      // in the vault, mounted and opened; the editor stays open.
+      /**
+       * `/newmap <folder>[,<size index>,<players>,<height>,<sea level or 0>]` (test runs): that new map made
+       * in the vault, mounted and opened; the editor stays open.
+       */
       std::string mNewMapSpec;
-      // `/brush <mode>` and `/stamp <file>` (test runs): the terrain brush's mode and stamp image, set once.
+      /**
+       * `/brush <mode>` and `/stamp <file>` (test runs): the terrain brush's mode and stamp image, set once.
+       */
       int mBrushModeArg = -1;
       bool mStampSourceDone = false;
       bool mSymOptionsDone = false;
@@ -6204,26 +6380,42 @@ namespace scfa::editor
       bool mFlattenTestDone = false;
       int mFlattenTestFrames = 0;
       int mMaskStampFrames = 0;
-      // `/masklayer <1-8>` and `/maskrule <layer>,<low>,<high>` (test runs): the Texture tool on that layer;
-      // a height rule applied to the whole map once the map has been shown for 120 frames.
+      /**
+       * `/masklayer <1-8>` and `/maskrule <layer>,<low>,<high>` (test runs): the Texture tool on that layer;
+       * a height rule applied to the whole map once the map has been shown for 120 frames.
+       */
       int mMaskLayerArg = -1;
       std::string mMaskRuleArg;
-      // `/brushtest <mode>,<x>,<z>[,<seconds>]` (test runs): a scripted stroke of that height brush mode.
+      /**
+       * `/brushtest <mode>,<x>,<z>[,<seconds>]` (test runs): a scripted stroke of that height brush mode.
+       */
       std::string mBrushTestArg;
       int mBrushTestFrames = 0;
       int mMaskRuleFrames = 0;
       std::string mLayerNamesOf;
-      // `/layer <slot>,<albedo path>[,<size>]` with `/open` (test runs): one texture slot changed.
+      /**
+       * `/layer <slot>,<albedo path>[,<size>]` with `/open` (test runs): one texture slot changed.
+       */
       std::string mLayerArg;
-      /** The game's view shows nothing while a modal dialog of the panels is open (FitGameView). */
+      /**
+       * The game's view shows nothing while a modal dialog of the panels is open (FitGameView).
+       */
       bool mViewStepsAside = false;
-      /** The popups' rectangles (view pixels) the view's window region leaves out, as last set. */
+      /**
+       * The popups' rectangles (view pixels) the view's window region leaves out, as last set.
+       */
       std::vector<RECT> mViewHoles;
-      /** Frames run, for the stall line (the first ones load and are slow on purpose). */
+      /**
+       * Frames run, for the stall line (the first ones load and are slow on purpose).
+       */
       std::uint64_t mFramesRun = 0;
-      /** The game's head copied for the panels (CopyGameView), and its image for the draw lists. */
+      /**
+       * The game's head copied for the panels (CopyGameView), and its image for the draw lists.
+       */
       void CopyGameView();
-      /** The minimap's rectangle of the game's last frame into a target of its own, when it was drawn in that frame. */
+      /**
+       * The minimap's rectangle of the game's last frame into a target of its own, when it was drawn in that frame.
+       */
       void CopyMiniMap(
         scfa::gal::Device& device,
         moho::CD3DDevice& d3d,
@@ -6231,7 +6423,9 @@ namespace scfa::editor
       );
       moho::ID3DDeviceResources::RenderTargetHandle mMiniCopy;
       moho::ID3DRenderTarget::SurfaceHandle mMiniSurface;
-      // The copy a resize replaced: this frame's panels were built with its image, so it lives one frame more.
+      /**
+       * The copy a resize replaced: this frame's panels were built with its image, so it lives one frame more.
+       */
       moho::ID3DDeviceResources::RenderTargetHandle mMiniRetired;
       moho::ID3DRenderTarget::SurfaceHandle mMiniSurfaceRetired;
       int mMiniCopyWidth = 0;
@@ -6241,14 +6435,20 @@ namespace scfa::editor
       std::uint32_t mViewCopyWidth = 0;
       std::uint32_t mViewCopyHeight = 0;
       std::uint64_t mViewImage = 0;
-      /** The holes of the last frames, newest first (FitGameView). */
+      /**
+       * The holes of the last frames, newest first (FitGameView).
+       */
       std::deque<std::vector<RECT>> mHoleHistory;
       int mBrowseArg = -1;
-      // `/shader <name>` with `/open` (test runs): the map's terrain shader changed once it is shown.
+      /**
+       * `/shader <name>` with `/open` (test runs): the map's terrain shader changed once it is shown.
+       */
       std::string mShaderArg;
       std::string mPlayableAreaArg;
       std::string mMarkerToolArg;
-      /** `/framemarker <name>[@distance]` (test runs): the camera goes to that marker once the map is shown. */
+      /**
+       * `/framemarker <name>[@distance]` (test runs): the camera goes to that marker once the map is shown.
+       */
       std::string mFrameMarkerArg;
       bool mSelectUnitDone = false;
       int mFocusPanelFrames = 0;
@@ -6268,47 +6468,71 @@ namespace scfa::editor
       bool mPropEditArgDone = false;
       bool mAdaptiveArgDone = false;
       bool mAirGridArgDone = false;
-      /** Pictures of prop models for the Props list and the Properties panel. */
+      /**
+       * Pictures of prop models for the Props list and the Properties panel.
+       */
       EdPropThumbnails mPropThumbnails;
       int mRdCaptureFrame = -1;
       int mRdFrames = 0;
       int mReclaimFrames = 0;
       bool mReclaimLogged = false;
       int mLayerFileStep = 0;
-      /** `/waterset <on>,<level>,<deep>,<abyss>` (test runs): the sea set as one edit once the map is shown. */
+      /**
+       * `/waterset <on>,<level>,<deep>,<abyss>` (test runs): the sea set as one edit once the map is shown.
+       */
       std::string mWaterSetArg;
       bool mWaterDragging = false;
       WaterState mWaterBefore;
-      /** The scenario's water bodies as last read, and the undo step of an edit under way. */
+      /**
+       * The scenario's water bodies as last read, and the undo step of an edit under way.
+       */
       std::string mBodiesScenario;
       WaterBodiesRead mBodiesRead;
       bool mBodiesDragging = false;
       EdDocument::SaveSnapshot mBodiesBefore;
       bool mBrowserArg = false;
-      /** `/faflogin` and `/vaultsearch <text>` (test runs, '+' for spaces). */
+      /**
+       * `/faflogin` and `/vaultsearch <text>` (test runs, '+' for spaces).
+       */
       bool mFafLoginArg = false;
       std::string mVaultSearchArg;
       std::string mVaultQueryArg;
       std::filesystem::path mPendingFafTokenFile;
-      /** `/thumbdump <name>,<file>` (test runs): a prop thumbnail saved once it is made. */
+      /**
+       * `/thumbdump <name>,<file>` (test runs): a prop thumbnail saved once it is made.
+       */
       std::string mThumbDumpArg;
       int mThumbDumpFrames = 0;
-      /** `/openfolder <scenario file>` (test runs): a map opened from a folder anywhere on disk. */
+      /**
+       * `/openfolder <scenario file>` (test runs): a map opened from a folder anywhere on disk.
+       */
       std::string mOpenFolderArg;
       std::string mBrowserFilterArg;
       std::string mVaultMapArg;
-      /** `/waterbody <body>` (test runs, '+' for spaces): a body added as one edit once the map is shown. */
+      /**
+       * `/waterbody <body>` (test runs, '+' for spaces): a body added as one edit once the map is shown.
+       */
       std::string mWaterBodyArg;
-      /** `/waterpick <n>[,seed|outline]` or `/waterpick new` (test runs): a body chosen, and what a click in the view
-       * does. */
+      /**
+       * `/waterpick <n>[,seed|outline]` or `/waterpick new` (test runs): a body chosen, and what a click in the view
+       * does.
+       */
       std::string mWaterPickArg;
-      /** `/unittool <type>,<army>[,select]` (test runs). */
+      /**
+       * `/unittool <type>,<army>[,select]` (test runs).
+       */
       std::string mUnitToolArg;
-      /** `/decaltool <texture>[,select]` (test runs): the Decals tool with this texture. */
+      /**
+       * `/decaltool <texture>[,select]` (test runs): the Decals tool with this texture.
+       */
       std::string mDecalToolArg;
-      /** `/grid`, `/snap`, `/gridstep <units>` (test runs): the toolbar's grid settings, set once the map is shown. */
+      /**
+       * `/grid`, `/snap`, `/gridstep <units>` (test runs): the toolbar's grid settings, set once the map is shown.
+       */
       bool mGridArgsPending = true;
-      /** `/check` (test runs): the Check runs once the map is shown. */
+      /**
+       * `/check` (test runs): the Check runs once the map is shown.
+       */
       bool mCheckArgPending = true;
       /**
        * `/uiclicks "x,y;dx,y;..."` (test runs): clicks fed to the panels through ImGui's input queue, in the panels'
@@ -6320,18 +6544,26 @@ namespace scfa::editor
         float x;
         float y;
         bool doubleClick;
-        /** `^D`: a Ctrl+<key> for the view instead of a click. */
+        /**
+         * `^D`: a Ctrl+<key> for the view instead of a click.
+         */
         char key = 0;
-        /** `h<x>,<y>`: the pointer moved there, no button (a hover). */
+        /**
+         * `h<x>,<y>`: the pointer moved there, no button (a hover).
+         */
         bool hoverOnly = false;
       };
       std::vector<UiClick> mUiClicks;
       int mUiClickFrame = 0;
-      /** `/tipcheck`: the tooltip coverage check, then the editor closes. */
+      /**
+       * `/tipcheck`: the tooltip coverage check, then the editor closes.
+       */
       EdTipCheck mTipCheck;
       bool mTipCheckAsked = false;
-      // The QA runs (EdUiQa) and the self tests (EdSelfTests), from Help or `/clicksweep`, `/layoutcheck`,
-      // `/selftests`.
+      /**
+       * The QA runs (EdUiQa) and the self tests (EdSelfTests), from Help or `/clicksweep`, `/layoutcheck`,
+       * `/selftests`.
+       */
       EdUiQa mUiQa;
       EdSelfTests mSelfTests;
       bool mClickSweepAsked = false;
@@ -6356,7 +6588,9 @@ namespace scfa::editor
           return mShell->ShowPanelWindow(window, on);
         };
       }
-      /** The self tests (Help > Self tests): each goes through the editor's own operations and undo on the open map. */
+      /**
+       * The self tests (Help > Self tests): each goes through the editor's own operations and undo on the open map.
+       */
       void RegisterSelfTests()
       {
         // The budget's stress (Studio's perfstress.lua): 4000 markers over the map as one undo step, taken back after.
@@ -6712,30 +6946,45 @@ namespace scfa::editor
           scfa::Logf("editor: /palette %s", value[0].c_str());
         }
       }
-      // `/proptool <mode>,<blueprint>` and `/tool <index>` (test runs).
+      /**
+       * `/proptool <mode>,<blueprint>` and `/tool <index>` (test runs).
+       */
       std::string mPropToolArg;
       int mToolArg = -1;
       int mBrowseFrames = 0;
       std::string mStampArg;
-      /** The Tools panel's height field Import and Export: the file dialog, then the view. */
+      /**
+       * The Tools panel's height field Import and Export: the file dialog, then the view.
+       */
       void DriveHeightFiles();
       int mRoundTripFrames = 0;
-      // `/roundtripframes <n>` (test runs): /roundtrip and /saveas wait this many frames of the drawn map (180).
+      /**
+       * `/roundtripframes <n>` (test runs): /roundtrip and /saveas wait this many frames of the drawn map (180).
+       */
       int mRoundTripAfter = 180;
       void SaveDocument();
-      /** The Images panel's exports and imports, and the Mesh terrain panel's import. */
+      /**
+       * The Images panel's exports and imports, and the Mesh terrain panel's import.
+       */
       void DriveImagesAndMesh();
       std::string mModsMapSeen;
       const void* mRulesSeen = nullptr;
-      /** Save's question for a map outside the vault: write over it there, Save as, or nothing. */
+      /**
+       * Save's question for a map outside the vault: write over it there, Save as, or nothing.
+       */
       void DrawOverwriteAsk();
       bool mAskOverwrite = false;
-      /** File > Update the lobby picture on save (FAF Studio renders it on every save; the editor keeps it by default).
+      /**
+       * File > Update the lobby picture on save (FAF Studio renders it on every save; the editor keeps it by default).
        */
       bool mUpdatePreviewOnSave = false;
-      /** A new map's first save draws its lobby picture from the map (New made a plain one). */
+      /**
+       * A new map's first save draws its lobby picture from the map (New made a plain one).
+       */
       bool mPreviewOnFirstSave = false;
-      /** File > New sample map: once the new map is open, the Generate workspace's island graph builds its ground. */
+      /**
+       * File > New sample map: once the new map is open, the Generate workspace's island graph builds its ground.
+       */
       bool mSampleMapPending = false;
       bool mSampleBuildDue = false;
       std::string mFieldsTest;
@@ -6748,9 +6997,13 @@ namespace scfa::editor
       bool mMarkerTemplatesRead = false;
       std::string mGraphMap;       // the map the Generate graph was built on (or came with): saved beside it
       std::string mGraphOpenedFor; // the map whose own graph was looked for
-      /** Map > Resize. */
+      /**
+       * Map > Resize.
+       */
       void StartResize(const EdShell::ResizeRequest& request);
-      /** The view menu's place-here, focus, snap, set-army and move-to-group entries, at its point. */
+      /**
+       * The view menu's place-here, focus, snap, set-army and move-to-group entries, at its point.
+       */
       void RunViewMenuAction(
         const EdShell::ViewMenuPoint& at,
         const EdShell::ViewMenuAction& action
@@ -6797,10 +7050,15 @@ namespace scfa::editor
           action.arg.c_str()
         );
       }
-      /** Map > Regenerate preview: the lobby picture drawn anew from the heights, the sea and the markers. */
+      /**
+       * Map > Regenerate preview: the lobby picture drawn anew from the heights, the sea and the markers.
+       */
       [[nodiscard]] std::expected<std::string, std::string> RegeneratePreview();
-      /** The lobby preview painted at `side` (FAF Studio's preview.lua look): layers' colours, the map's sun, dots. */
-      /** What every picture of this map shares (heights and layer colours), kept while the look pictures are made. */
+      /**
+       * The lobby preview painted at `side` (FAF Studio's preview.lua look), by PaintPreview: layers' colours, the
+       * map's sun, dots. This is what every picture of this map shares (heights and layer colours), kept while the look
+       * pictures are made.
+       */
       struct PreviewGround
       {
         HeightImage heights;
@@ -6808,7 +7066,8 @@ namespace scfa::editor
         bool ready = false;
       };
       PreviewGround mLookThumbGround;
-      /** `lighting` (null: the map's) lights it; `ground` (null: read now) keeps the heights and colours between calls.
+      /**
+       * `lighting` (null: the map's) lights it; `ground` (null: read now) keeps the heights and colours between calls.
        */
       bool PaintPreview(
         int side,
@@ -6821,7 +7080,9 @@ namespace scfa::editor
         PreviewGround* ground = nullptr
       );
       std::array<std::array<float, 3>, 9> LayerColours();
-      /** File > Export the lobby preview at 512 px: painted afresh at that size, as a PNG. */
+      /**
+       * File > Export the lobby preview at 512 px: painted afresh at that size, as a PNG.
+       */
       [[nodiscard]] std::expected<std::string, std::string>
       ExportPaintedPreview(const std::filesystem::path& file, int side);
       void FinishResize();
@@ -6849,22 +7110,36 @@ namespace scfa::editor
         bool reopened = false;
       };
       std::optional<PendingResize> mResize;
-      // `/resizetest <width index>,<depth index>,<canvas|scale>,<anchor>,<folder>` with `/open` (test runs).
+      /**
+       * `/resizetest <width index>,<depth index>,<canvas|scale>,<anchor>,<folder>` with `/open` (test runs).
+       */
       std::string mResizeTestArg;
-      /** The material editor's Live Update and Apply, with the open map's slots. */
+      /**
+       * The material editor's Live Update and Apply, with the open map's slots.
+       */
       void DriveMaterialEditor();
       void ApplyMaterial(const EdMaterialEditor::Bake& bake);
-      /** The Layers panel's map-wide textures: its asks, and its rows' states (once a second). */
+      /**
+       * The Layers panel's map-wide textures: its asks, and its rows' states (once a second).
+       */
       void MapTexturesUpdate();
-      /** True when it made and set the texture (false with a status message saying why not). */
+      /**
+       * True when it made and set the texture (false with a status message saying why not).
+       */
       bool MakeMapTexture(MapTextureKind kind);
       void ClearMapTexture(MapTextureKind kind);
-      /** The Texture tool's Mask generator: starting points, the preview (when the rules change), Write. */
+      /**
+       * The Texture tool's Mask generator: starting points, the preview (when the rules change), Write.
+       */
       void MaskGenUpdate();
-      /** The rules' context: the heights (and the paint when a rule reads it). Or the error. */
+      /**
+       * The rules' context: the heights (and the paint when a rule reads it). Or the error.
+       */
       [[nodiscard]] std::expected<void, std::string>
       MaskGenContextOf(const std::vector<MaskGenRule>& rules, MaskGenContext& context);
-      /** The Images panel's previews: one a frame for the rows on screen, all dropped when the map was edited. */
+      /**
+       * The Images panel's previews: one a frame for the rows on screen, all dropped when the map was edited.
+       */
       std::uint64_t mImageThumbEdits = ~0ULL;
       void ImagesPanelThumbs()
       {
@@ -6967,7 +7242,9 @@ namespace scfa::editor
           scfa::Logf("editor: images: preview of %s %s", what.c_str(), image != 0U ? "made" : "not made");
         }
       }
-      /** Layers > Theme library: the shipped themes (read once) and the user's (themes.lua in the settings folder). */
+      /**
+       * Layers > Theme library: the shipped themes (read once) and the user's (themes.lua in the settings folder).
+       */
       std::vector<StrataTheme> mStrataThemes;
       bool mStrataThemesRead = false;
       std::filesystem::path StrataThemesFile() const
@@ -8340,12 +8617,6 @@ namespace scfa::editor
       }
       std::string mR9Marker;
       /**
-       * `/r10test` (test runs): the eighth comparison's features, each logged: the view's cursor for the tools and an
-       * area's parts; Generate into the map with each preset (then undone); the map's own textures listed; the picked
-       * areas with the markers (duplicated together, arranged, following a drag); with `/meshtest`, the mesh drawn as
-       * models, the height field hidden in Mesh only and the pointer on the mesh.
-       */
-      /**
        * `/r11test` (test runs): the brush cursors for each brush kind and the marker pin; the texture browser's stars,
        * recent and list view as read from the tools file (`/toolsfile`), then a star, a recent texture and the list
        * view set (the file keeps them for the next run).
@@ -8414,6 +8685,12 @@ namespace scfa::editor
           break;
         }
       }
+      /**
+       * `/r10test` (test runs): the eighth comparison's features, each logged: the view's cursor for the tools and an
+       * area's parts; Generate into the map with each preset (then undone); the map's own textures listed; the picked
+       * areas with the markers (duplicated together, arranged, following a drag); with `/meshtest`, the mesh drawn as
+       * models, the height field hidden in Mesh only and the pointer on the mesh.
+       */
       int mR10Stage = 0;
       int mR10Frames = 0;
       void DriveRoundTenTest()
@@ -8582,7 +8859,9 @@ namespace scfa::editor
           break;
         }
       }
-      /** Import / Export > Masks: the files' uses guessed by name, then read and written together. */
+      /**
+       * Import / Export > Masks: the files' uses guessed by name, then read and written together.
+       */
       void MaskImportUpdate()
       {
         EdTools& tools = mShell->Tools();
@@ -8699,7 +8978,9 @@ namespace scfa::editor
         tools.SetInteropStatus(status);
         scfa::Logf("editor: mask import: %s", status.c_str());
       }
-      /** Import / Export > Export package: the folder for Gaea / World Machine; the folder watch. */
+      /**
+       * Import / Export > Export package: the folder for Gaea / World Machine; the folder watch.
+       */
       std::map<std::string, long long> mPackageStamps;
       int mMeshAskFrames = 0; // `/meshask`
       bool mMeshImport2Done = false; // `/meshimport2`
@@ -9084,7 +9365,9 @@ namespace scfa::editor
         return std::to_string(written.size()) + " files in " + folder.string() + ": " + list +
           (error.empty() ? std::string() : " (" + error + ")");
       }
-      /** SC tools > Water: the asks, and Live's re-apply when the water level moved. */
+      /**
+       * SC tools > Water: the asks, and Live's re-apply when the water level moved.
+       */
       void WaterMasksUpdate();
       struct WaterApplied
       {
@@ -9099,19 +9382,25 @@ namespace scfa::editor
       int mWaterTestFrames = 0;
       int mWaterTestId = 0;
       int mMaskGenEvaluated = -1;
-      /** The map's overlay is the mask generator's (so taking it off leaves a graph node's mask alone). */
+      /**
+       * The map's overlay is the mask generator's (so taking it off leaves a graph node's mask alone).
+       */
       bool mMaskGenOverlay = false;
       int mMaskGenWait = 0;
       std::uint64_t mMaskGenImage = 0;
       std::string mMaskGenArg; // `/maskgen <preset>,<layer>[,add|sub][,free]`
       int mMaskGenFrames = 0;
-      /** The Stratum recipes: each layer's kind (once a second while the section is open), Paint the map. */
+      /**
+       * The Stratum recipes: each layer's kind (once a second while the section is open), Paint the map.
+       */
       void RecipesUpdate();
       int mRecipeFrame = 0;
       int mRecipeArg = -1; // `/recipe <style>` (test runs)
       int mRecipeArgFrames = 0;
       std::uint64_t mRecipeShowImage = 0;
-      /** The Layers panel's optimal tiles (once a second) and Texture sets (try, keep, back, apply). */
+      /**
+       * The Layers panel's optimal tiles (once a second) and Texture sets (try, keep, back, apply).
+       */
       void TexturesUpdate();
       [[nodiscard]] int TexturePixels(const std::string& path);
       [[nodiscard]] bool GameFileExists(const std::string& path);
@@ -9133,15 +9422,23 @@ namespace scfa::editor
       int mD2gFrames = 0;
       int mLayerOpFrames = 0;
       int mThemeArgFrames = 0;
-      /** Export (true) the slot's texture to a .dds, or import one into the map's folder and the slot. */
+      /**
+       * Export (true) the slot's texture to a .dds, or import one into the map's folder and the slot.
+       */
       void TransferMapTexture(MapTextureKind kind, bool exporting, const std::string& testFile);
-      /** The eight strata masks to or from one set of files (`name_1` .. `name_8`); a file dialog asks for the name. */
+      /**
+       * The eight strata masks to or from one set of files (`name_1` .. `name_8`); a file dialog asks for the name.
+       */
       void TransferAllMasks(bool exporting);
-      /** A derived unit's model from an OBJ, into its mod project (EdScm): what it wrote, or the error. */
+      /**
+       * A derived unit's model from an OBJ, into its mod project (EdScm): what it wrote, or the error.
+       */
       [[nodiscard]] std::expected<std::string, std::string>
       ImportUnitModel(const std::string& unit, const std::filesystem::path& obj);
       bool mMapTexturesStale[4]{};
-      /** The paint's textures: the heights, the masks and the layers' textures in one sum. */
+      /**
+       * The paint's textures: the heights, the masks and the layers' textures in one sum.
+       */
       [[nodiscard]] std::uint64_t PaintChecksum(std::uint64_t heights);
       [[nodiscard]] std::uint64_t HeightsChecksum();
       [[nodiscard]] static std::string LowerPath(std::string path);
@@ -9619,6 +9916,9 @@ namespace scfa::editor
       gTestRun = IsTestRunCommandLine();
       ImGuiIO& io = ImGui::GetIO();
       io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
+      // Lines and circles lie where they did before Dear ImGui 1.93, which moved them by half a pixel: our icons, plots
+      // and marks are drawn for that place. https://github.com/ocornut/imgui/issues/9504
+      io.ConfigDebugDrawListDefaultsToStrokeLegacy = true;
       const std::filesystem::path settings = EditorSettingsFolder();
       if (settings.empty()) {
         io.IniFilename = nullptr;
@@ -9875,7 +10175,7 @@ namespace scfa::editor
         recent.palette = false;
         c.Add(std::move(recent));
       }
-      add("file.exit", "Exit", "File", "Alt+F4", [this] {
+      add("file.exit", "Exit", "File", "Alt+F4, Ctrl+Shift+Q", [this] {
         if (!AskBeforeExit()) {
           mShell->RequestExit();
         }
@@ -9894,7 +10194,7 @@ namespace scfa::editor
       add("edit.redo", "Redo", "Edit", "Ctrl+Y, Ctrl+Shift+Z", [this] {
         (void)mScene.Redo();
       }, notReview);
-      add("edit.delete", "Delete selection", "Edit", "Delete", [this] {
+      add("edit.delete", "Delete selection", "Edit", "Delete, Ctrl+Backspace", [this] {
         mScene.DeleteSelected();
       }, canEdit);
       add("edit.cut", "Cut", "Edit", "Ctrl+X", [this] {
@@ -10044,7 +10344,7 @@ namespace scfa::editor
         mShowLayouts = true;
       }, {}, {}, "The panels as they are kept under a name, and loaded again (FAF Studio's save / load layout)");
       // Help: F1 the topic of the panel under the mouse (over the map view, the view's).
-      add("help.open", "Help", "Help", "F1", [this] {
+      add("help.open", "Help", "Help", "F1, Shift+/", [this] {
         mShell->OpenHelp(MouseOverView() ? std::string("view") : mShell->HelpTopicUnderMouse());
       }, {}, {}, "The help topic of the panel under the mouse");
       add("help.tour", "Tour", "Help", "", [this] {
@@ -10105,7 +10405,7 @@ namespace scfa::editor
         mScene.SetNamesShown(!mScene.NamesShown());
         PostStatusMessage(mScene.NamesShown() ? "Marker and area names shown in the view" : "Names in the view hidden");
       }, {}, {}, "The markers' and areas' names written beside them (all when close, the selected and hovered far)");
-      add("view.frame", "Frame the whole map", "View", "Home", [this] {
+      add("view.frame", "Frame the whole map", "View", "Home, Shift+F", [this] {
         mScene.FrameMap();
       }, mapOpen);
       // Q / E: the selected props turn under the Select tool, else the camera (the first that can run takes the key).
@@ -10167,7 +10467,7 @@ namespace scfa::editor
         }
         );
       }
-      add("play.pause", "Pause / resume", "Play", "Pause", [] {
+      add("play.pause", "Pause / resume", "Play", "Pause, Alt+Shift+B", [] {
         moho::CWldSession* const session = moho::WLD_GetActiveSession();
         if (session == nullptr) {
           return;
@@ -10348,14 +10648,14 @@ namespace scfa::editor
       RegisterThemeCommands();
 
       // Play
-      add("play.editorview", "Editor's view during a play", "Play", "F6", [this] {
+      add("play.editorview", "Editor's view during a play", "Play", "F6, Alt+Shift+V", [this] {
         ToggleEditorView();
       }, [this]() -> std::string {
         return mPlay.Active() ? "" : "no play is running";
       }, [this] {
         return mPlay.Active() && mShell->EditorViewInPlay();
       });
-      add("play.toggle", "Play", "Play", "F5", [this] {
+      add("play.toggle", "Play", "Play", "F5, Alt+Shift+G", [this] {
         if (mPlay.Active()) {
           mPlay.Stop();
         } else if (mPlay.CanPlay()) {
@@ -11745,6 +12045,7 @@ namespace scfa::editor
         const scfa::gal::RenderProfileScope profileGame("GameMain");
         const EdPerf::Scope perfGame("game frame (view, sound, sim)");
         mGame.Main();
+        scfa::gal::gShownScene.world = true; // the map is drawn, with or without a play
       }
       if (std::string report; EdPerf::Get().EndFrame(frameSeconds, report)) {
         scfa::Logf("editor: %s", report.c_str());
@@ -13693,7 +13994,9 @@ namespace scfa::editor
 
     namespace
     {
-      /** The height image dialog (defined with the other file dialogs below). */
+      /**
+       * The height image dialog (defined with the other file dialogs below).
+       */
       std::filesystem::path AskHeightFile(HWND owner, bool save);
     } // namespace
 
@@ -14480,7 +14783,7 @@ namespace scfa::editor
         use.ready = true;
       }
       const HeightImage& heights = use.heights;
-      PreviewOptions options;
+      moho::mappicture::PaintOptions options;
       const EdDocument::LookEnvironment look = mDocument.LookEnvironmentNow();
       options.water = look.water.enabled;
       options.waterLevel = look.water.elevation;
@@ -14535,7 +14838,7 @@ namespace scfa::editor
         options.ambient[i] = light.sunAmbience[i];
       }
       options.multiplier = light.multiplier;
-      pixels = PreviewPixels(heights, width, depth, options);
+      pixels = moho::mappicture::Paint({heights.width, heights.height, heights.words}, width, depth, options);
       dotCount = options.dots.size();
       return true;
     }
@@ -14667,7 +14970,9 @@ namespace scfa::editor
 
     namespace
     {
-      /** A Windows file dialog for one kind of file; empty when cancelled. */
+      /**
+       * A Windows file dialog for one kind of file; empty when cancelled.
+       */
       std::filesystem::path AskFile(
         const HWND owner,
         const bool save,
@@ -14695,7 +15000,9 @@ namespace scfa::editor
         return chosen != FALSE ? std::filesystem::path(path) : std::filesystem::path{};
       }
 
-      /** The Windows file dialog for a height image; empty when cancelled. */
+      /**
+       * The Windows file dialog for a height image; empty when cancelled.
+       */
       std::filesystem::path AskHeightFile(
         const HWND owner,
         const bool save
@@ -17235,6 +17542,9 @@ namespace scfa::editor
       if (context->GetHeadCount() <= static_cast<int>(kPanelHead) || ::IsIconic(HandleOf(mGame.supcomFrame)) != FALSE) {
         return;
       }
+      if (moho::D3D_GetDevice()->RebindFailed()) {
+        return; // no window has a picture to draw into until CD3DDevice::Paint has got the device back
+      }
       // The panels' head, drawn now and presented with the game's head at the game's next paint
       // (CD3DDevice::Paint presents every head).
       const scfa::gal::Head& head = context->GetHead(kPanelHead);
@@ -17590,7 +17900,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** `scfa::Die` writes the crash report and ends the process, as the game's WinMain sets it up. */
+    /**
+     * `scfa::Die` writes the crash report and ends the process, as the game's WinMain sets it up.
+     */
     void EditorDieHandler(
       const char* const message
     )
@@ -17653,6 +17965,7 @@ namespace scfa::editor
     scfa::SetThreadName(0xFFFFFFFFU, "Main");
     scfa::diag::InstallCrtDiagnosticHooks({});
     (void)scfa::SetDieHandler(&EditorDieHandler);
+    scfa::RefusalsEndTheProgram();
     const AccessibilityKeys accessibilityKeys;
 
     // Started without arguments (a double click): FAF's game data is found as FAF Studio's start finds it, FAF's
@@ -17701,6 +18014,8 @@ namespace scfa::editor
     } catch (const std::exception& error) {
       scfa::Die("Unhandled C++ error:\n\n%s", error.what());
     }
+    scfa::gal::effects::StopShaderWorkers();
+    scfa::StopBackgroundLog();
     return exitCode;
   }
 } // namespace scfa::editor

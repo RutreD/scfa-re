@@ -6,7 +6,6 @@
 #include <cstdint>
 #include <cstdlib>
 #include <list>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/containers/ReadArchive.h"
@@ -15,6 +14,7 @@
 #include "scfa/core/reflection/RListType.h"
 #include "moho/ai/CAiPathFinder.h"
 #include "moho/misc/Stats.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
@@ -104,10 +104,7 @@ const char* CAiPathFinderTypeInfo::GetName() const
  */
 scfa::RRef CAiPathFinderTypeInfo::NewRef()
 {
-  auto* const pathFinder = new (std::nothrow) CAiPathFinder();
-  scfa::RRef out{};
-  out = scfa::MakeRRef<moho::CAiPathFinder>(pathFinder);
-  return out;
+  return scfa::NewObjectRef<CAiPathFinder>();
 }
 
 /**

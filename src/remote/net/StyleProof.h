@@ -30,7 +30,9 @@ namespace scfa::remote::net
     ~StyleSigningKey();
   };
 
-  /** Fills `key` from `seed` and wipes the seed. */
+  /**
+   * Fills `key` from `seed` and wipes the seed.
+   */
   void MakeStyleSigningKey(StyleSeed& seed, StyleSigningKey& key) noexcept;
 
   [[nodiscard]] StyleSignature SignStyle(

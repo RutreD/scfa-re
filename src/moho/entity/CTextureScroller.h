@@ -18,6 +18,7 @@ namespace scfa
 namespace moho
 {
   class Entity;
+  class VTransform;
 
   /**
    * Runtime scroll-configuration payload stored by `CTextureScroller`.
@@ -43,14 +44,18 @@ namespace moho
     SScroller() noexcept;
 
     EScrollType mType;
-    // The `AddPingPongScroller` phase lengths; a manual scroller keeps its two speeds in the first two.
+    /**
+     * The `AddPingPongScroller` phase lengths; a manual scroller keeps its two speeds in the first two.
+     */
     float mPingSpeed1;
     float mPongSpeed1;
     float mPingSpeed2;
     float mPongSpeed2;
     moho::math::Vector2f mScroll1;
     moho::math::Vector2f mScroll2;
-    // `AddThreadScroller(sideDist, scrollMult)`.
+    /**
+     * `AddThreadScroller(sideDist, scrollMult)`.
+     */
     float mSideDist;
     float mScrollMult;
   };
@@ -104,6 +109,27 @@ namespace moho
   };
 
   /**
+   * Added in our engine implementation (sim_UnitTicksAhead): what one tick changes of a scroller and its entity.
+   */
+  struct SScrollState
+  {
+    std::uint8_t mDir[2];
+    std::int32_t mSpeed[2];
+    moho::math::Vector2f mBeatStart;
+    moho::math::Vector2f mBeatEnd;
+  };
+
+  /**
+   * One tick of `scroller` on plain values, for an entity that went from `lastTransform` to `curTransform`.
+   */
+  void SCROLL_Advance(
+    const SScroller& scroller,
+    const VTransform& curTransform,
+    const VTransform& lastTransform,
+    SScrollState& state
+  );
+
+  /**
    * Owns reflected metadata for `CTextureScroller`. Standalone data payload
    * (no reflected base -- `Init` never calls `AddBase`).
    */
@@ -123,7 +149,9 @@ namespace moho
 
     [[nodiscard]] const char* GetName() const override;
 
-    /** Sets `size_ = sizeof(CTextureScroller)`. */
+    /**
+     * Sets `size_ = sizeof(CTextureScroller)`.
+     */
     void Init() override;
   };
 

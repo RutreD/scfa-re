@@ -108,12 +108,11 @@ namespace
   )
   {
     lua_State* const activeState = callback.GetActiveCState();
-    const int savedTop = lua_gettop(activeState);
+    const LuaPlus::LuaStackTopGuard restoreTop(activeState);
     callback.PushStack(activeState);
     lua_pushlstring(activeState, path.c_str(), static_cast<size_t>(path.size()));
     lua_pushnumber(activeState, static_cast<lua_Number>(actionCode));
     lua_call(activeState, 2, 1);
-    lua_settop(activeState, savedTop);
   }
 
   struct ScrDiskWatcherTaskReflectionBootstrap
@@ -257,8 +256,10 @@ void ScrDiskWatcherTaskTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_ScrDiskWatcherTaskTypeInfo_1d07fe,
   moho::register_ScrDiskWatcherTaskTypeInfo

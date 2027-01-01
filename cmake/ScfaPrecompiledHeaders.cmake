@@ -17,12 +17,19 @@ function(scfa_precompile target)
   set(_headers
     <algorithm> <cmath> <cstddef> <cstdint> <cstdio> <cstdlib> <cstring>
     <limits> <new> <stdexcept> <string> <typeinfo> <vector>)
+  # With the compiler cache on Windows the text of the header names no folder, so that another checkout finds the
+  # objects: the compiler then looks for these in the folders of the command (cmake/ScfaCompilerCache.cmake).
+  set(_before "${PROJECT_SOURCE_DIR}/src/")
+  set(_after "")
+  if(SCFA_PCH_WITH_CACHE)
+    set(_before "<")
+    set(_after ">")
+    set_property(TARGET ${target} PROPERTY DISABLE_PRECOMPILE_HEADERS OFF)
+  endif()
   if(SCFA_PCH STREQUAL "ENGINE")
-    list(APPEND _headers
-      "${PROJECT_SOURCE_DIR}/src/scfa/core/reflection/Reflection.h"
-      "${PROJECT_SOURCE_DIR}/src/scfa/core/containers/String.h"
-      "${PROJECT_SOURCE_DIR}/src/scfa/core/utils/Global.h"
-      "${PROJECT_SOURCE_DIR}/src/scfa/core/utils/Logging.h")
+    foreach(_header reflection/Reflection.h containers/String.h utils/Global.h utils/Logging.h)
+      list(APPEND _headers "${_before}scfa/core/${_header}${_after}")
+    endforeach()
   endif()
   foreach(_header IN LISTS _headers)
     target_precompile_headers(${target} PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:${_header}>")

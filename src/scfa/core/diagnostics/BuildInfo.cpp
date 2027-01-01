@@ -2,8 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "scfa/core/diagnostics/BuildInfo.h"
 
-// Written by the scfa_build_info build step (cmake/ScfaBuildInfo.cmake). This is the
-// only file that includes it, so a new commit recompiles this file alone.
+// Written by the scfa_build_info build step. This file is compiled twice, with the commit for the programs that people
+// get and without one for all others (cmake/ScfaBuildInfo.cmake): only the first of them changes with a new commit.
 #include "faf/BuildInfoGenerated.h"
 
 namespace scfa::diag

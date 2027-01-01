@@ -2,11 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CUnitUpgradeTaskTypeInfo.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitUpgradeTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
@@ -70,8 +70,7 @@ namespace moho
 
   scfa::RRef CUnitUpgradeTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitUpgradeTask();
-    return MakeCUnitUpgradeTaskRef(task);
+    return scfa::NewObjectRef<CUnitUpgradeTask>();
   }
 
   scfa::RRef CUnitUpgradeTaskTypeInfo::CtrRef(

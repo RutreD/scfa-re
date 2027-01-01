@@ -34,6 +34,7 @@ namespace moho
 
   namespace slab_region
   {
+    // GUARDED(sim-parity): equal results, shown by FixedSlabPool.BasicAllocation.
 #if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT
     constexpr std::size_t kReserveBytes = 2uz << 30; // 2 GB virtual address space
 #else

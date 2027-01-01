@@ -3,6 +3,7 @@
 // The body tracker of the water simulation (src/moho/terrain/water/HullDisplacement.h): a body that stays at the pose
 // its bins were worked out from is only kept (Hold), one that moved goes through Update and emits the change. Pure C++.
 
+#include <algorithm>
 #include <cstdint>
 #include <limits>
 #include <vector>
@@ -12,6 +13,7 @@
 #include "moho/terrain/water/WaterSourceMask.h"
 #include "moho/terrain/water/HullDisplacement.h"
 #include "moho/terrain/water/HullFoot.h"
+#include "moho/terrain/water/WaterlineGrid.h"
 
 TEST(
   WaterBodyTracker,
@@ -94,6 +96,55 @@ TEST(
   EXPECT_FLOAT_EQ(BodyFoam(-0.5f, narrow), 0.5f * kBodyWashFoam);
   EXPECT_LT(BodyFoam(-0.5f, broad), BodyFoam(-0.5f, narrow));
   EXPECT_FLOAT_EQ(BodyFoam(-0.5f, broad), BodyFoam(-0.125f, broad) + BodyFoam(-0.375f, broad));
+}
+
+TEST(
+  WaterBodyTracker,
+  AShipOpensTheWakeAtItsShouldersWithoutDoublingTheSternTrail
+)
+{
+  using namespace moho::water;
+  HullFoot hull;
+  hull.nx = 4;
+  hull.nz = 12;
+  const float wash = WakeWashFoam(hull, 1.f, 1.f);
+  const auto still = HullWakeResponse(hull, 1.f, 1.f, 0.f, 0.f);
+  const auto slow = HullWakeResponse(hull, 1.f, 1.f, 1.f, 0.f);
+  const auto fast = HullWakeResponse(hull, 1.f, 1.f, 5.f, 0.f);
+  const auto turned = HullWakeResponse(hull, 1.f, 1.f, 0.f, -5.f);
+  const auto longShip = HullWakeResponse(hull, 1.f, 2.f, 5.f, 0.f);
+  EXPECT_FLOAT_EQ(still.push, 1.f);
+  EXPECT_FLOAT_EQ(still.Foam(0.f, 0.f, -1.f), wash);
+  EXPECT_FLOAT_EQ(still.Foam(0.f, 0.f, 1.f), kBodyBowFoam);
+  EXPECT_FLOAT_EQ(still.Offset(2.f, 1.f), 0.f);
+  EXPECT_FLOAT_EQ(fast.Offset(2.f, 0.f), 0.f);
+  EXPECT_GT(fast.Offset(2.f, 1.f), slow.Offset(2.f, 1.f));
+  EXPECT_FLOAT_EQ(fast.Offset(2.f, 1.f), -fast.Offset(2.f, -1.f));
+  EXPECT_FLOAT_EQ(fast.Offset(2.f, 1.f), turned.Offset(1.f, -2.f));
+  EXPECT_LE(fast.Offset(2.f, 4.f), kBodyRadius);
+  EXPECT_GT(fast.Foam(2.f, 1.f, 1.f), fast.Foam(2.f, 0.f, 1.f));
+  const auto narrow = HullWakeResponse(hull, 0.25f, 1.f, 5.f, 0.f);
+  EXPECT_LT(narrow.Offset(2.f, 0.75f), 0.f);
+  EXPECT_GE(narrow.Offset(2.f, 0.75f), -narrow.reach);
+  EXPECT_FLOAT_EQ(narrow.Offset(2.f, -0.5f), 0.f);
+  EXPECT_GT(narrow.Contact(4.f, 0.f, 1.f), fast.Contact(4.f, 0.f, 1.f));
+  EXPECT_FLOAT_EQ(fast.Contact(-4.f, 0.f, 1.f), 0.f);
+  EXPECT_FLOAT_EQ(fast.Contact(4.f, 0.f, -1.f), 0.f);
+  EXPECT_FLOAT_EQ(still.Contact(4.f, 0.f, 1.f), 0.f);
+  EXPECT_GT(fast.Contact(4.f, 1.f, 1.f), slow.Contact(4.f, 1.f, 1.f));
+  EXPECT_FLOAT_EQ(fast.Contact(4.f, 1.f, 1.f), turned.Contact(1.f, -4.f, 1.f));
+  EXPECT_FLOAT_EQ(fast.Contact(4.f, 1.f, 1.f), 2.f * fast.Contact(4.f, 1.f, 0.5f));
+  EXPECT_FLOAT_EQ(narrow.push, fast.push);
+  EXPECT_LT(slow.push, fast.push);
+  EXPECT_LT(longShip.push, fast.push);
+  EXPECT_LT(slow.Foam(4.f, 0.f, 1.f), fast.Foam(4.f, 0.f, 1.f));
+  EXPECT_LT(fast.Foam(-4.f, 0.f, -1.f), fast.Foam(-4.f, 2.f, -1.f));
+  EXPECT_LE(fast.Foam(-4.f, 2.f, -1.f), wash);
+  EXPECT_FLOAT_EQ(fast.Foam(-4.f, 2.f, -1.f), turned.Foam(2.f, 4.f, -1.f));
+  EXPECT_FLOAT_EQ(fast.Foam(-4.f, -2.f, -1.f), fast.Foam(-4.f, 2.f, -1.f));
+  EXPECT_FLOAT_EQ(fast.Foam(0.f, 0.f, 0.f), 0.f);
+  // A deferred water step carries the sum of the missed volume changes.
+  EXPECT_FLOAT_EQ(fast.Foam(-2.f, 1.f, -1.f), 2.f * fast.Foam(-2.f, 1.f, -0.5f));
 }
 
 TEST(
@@ -503,4 +554,133 @@ TEST(
   bins = {{2, 0, 3.0f}};
   EXPECT_TRUE(tracker.Update(&ship, bins, emit, false, false, 2U));
   EXPECT_EQ(changes, (std::vector<float>{-3.0f, 3.0f}));
+}
+
+TEST(
+  WaterlineGrid,
+  ACloseFormationCanUseAllRowsWithoutAliasingTheFirstOne
+)
+{
+  using namespace moho::water;
+  std::vector<WetBow> ships;
+  for (int z = 0; z < 8; ++z) {
+    for (int x = 0; x < 12; ++x) {
+      ships.push_back(
+        {(x - 5.5f) * 4.f,
+         (z - 3.5f) * 5.f,
+         0.f,
+         1.f,
+         2.f,
+         0.1f,
+         0.2f,
+         0.3f,
+         0.6f,
+         0.f,
+         0.f,
+         6.f,
+         0.3f,
+         0.25f,
+         0.1f,
+         1.f}
+      );
+    }
+  }
+  WaterlineGrid grid;
+  grid.Build(ships, 0.f, 0.f);
+  ASSERT_EQ(grid.used, 96U);
+  std::array<bool, WaterlineGrid::kCapacity> seen{};
+  for (const float cell : grid.cells) {
+    unsigned keys = static_cast<unsigned>(cell) & 0x1fffffU;
+    for (int i = 0; keys; ++i, keys >>= 7U) {
+      ASSERT_LT(i, 3);
+      const unsigned index = (keys & 127U) - 1U;
+      ASSERT_LT(index, grid.used);
+      seen[index] = true;
+    }
+  }
+  EXPECT_EQ(std::count(seen.begin(), seen.end(), true), 96);
+}
+
+TEST(
+  WaterlineGrid,
+  FullTileKeepsTheClosestHullsAndDoesNotWrap
+)
+{
+  using namespace moho::water;
+  WetBow bow{3.f, 4.f, 0.f, 1.f, 1.f, 0.25f, 0.5f, 0.5f, 0.f, 0.f, 0.f, 5.f, 0.5f, 0.5f, 0.25f, 1.f};
+  std::vector<WetBow> ships;
+  for (int i = 13; i > 0; --i) {
+    bow.x = 3.f + 0.1f * i;
+    ships.push_back(bow);
+  }
+  WaterlineGrid grid;
+  grid.Build(ships, 0.f, 0.f);
+  ASSERT_EQ(grid.used, 12U);
+  // The thirteenth hull straddles both seams at (3.75, 3.75).
+  // Each of the four cells rejects it and keeps the twelve closer hulls.
+  EXPECT_EQ(grid.overflow, 4U);
+  const unsigned mid = WaterlineGrid::kAcross / 2;
+  for (unsigned z = mid; z <= mid + 1; ++z) {
+    for (unsigned x = mid; x <= mid + 1; ++x) {
+      const unsigned slot = WaterlineGrid::kLists * (z * WaterlineGrid::kAcross + x);
+      EXPECT_LT(grid.cells[slot + 3], WaterlineGrid::kSplit);
+      for (unsigned list = 0; list < WaterlineGrid::kLists; ++list) {
+        unsigned keys = static_cast<unsigned>(grid.cells[slot + list]);
+        for (unsigned i = 3; i > 0; --i, keys >>= 7U)
+          EXPECT_EQ(keys & 127U, 3U * list + i);
+      }
+    }
+  }
+  EXPECT_FLOAT_EQ(grid.rows[0], 3.1f);
+  EXPECT_FLOAT_EQ(grid.rows[11 * 12], 4.2f);
+  EXPECT_FLOAT_EQ(grid.rows[6], 128.f * 65536.f + 255.f * 256.f + 255.f);
+}
+
+TEST(
+  WaterlineGrid,
+  KeepsContactAcrossASeamAndSkipsUnrelatedHulls
+)
+{
+  using namespace moho::water;
+  WetBow a{0.4f, 1.f, 0.f, 1.f, 2.f, 0.2f, 0.3f, 0.4f, 0.f, 0.f, 0.f, 1.f, 0.4f, 0.3f, 0.2f, 1.f};
+  WetBow b = a;
+  b.x = 7.1f;
+  std::vector<WetBow> boats{b, a};
+  WaterlineGrid grid;
+  grid.Build(boats, 0.f, 0.f);
+  ASSERT_EQ(grid.used, 2U);
+  // Both bows straddle the seam at z=0. The left one also straddles x=0.
+  // A 7.5 unit cell made the shader visit both at every point between them.
+  const auto firstList = [&](float x, float z) {
+    const auto ix = static_cast<unsigned>((x - grid.left) * 2.f / WaterlineGrid::kSpan);
+    const auto iz = static_cast<unsigned>((z - grid.top) * 2.f / WaterlineGrid::kSpan);
+    const unsigned slot = WaterlineGrid::kLists * ((iz / 2) * WaterlineGrid::kAcross + ix / 2);
+    EXPECT_GE(grid.cells[slot + 3], WaterlineGrid::kSplit);
+    const unsigned q = 2 * (iz % 2) + ix % 2;
+    return grid.cells[slot + q] - (q == 3 ? WaterlineGrid::kSplit : 0.f);
+  };
+  EXPECT_FLOAT_EQ(firstList(-0.1f, 0.1f), 1.f);
+  EXPECT_FLOAT_EQ(firstList(0.1f, -0.1f), 1.f);
+  EXPECT_FLOAT_EQ(firstList(7.1f, 0.1f), 2.f);
+  EXPECT_FLOAT_EQ(firstList(7.1f, -0.1f), 2.f);
+}
+
+TEST(
+  WaterlineGrid,
+  UsesOnlyTheHullsInEachQuarterOfASparseCell
+)
+{
+  using namespace moho::water;
+  WetBow bow{-1.5f, 1.6f, 0.f, 1.f, 1.f, 0.1f, 0.2f, 0.3f, 0.f, 0.f, 0.f, 5.f, 0.3f, 0.2f, 0.1f, 1.f};
+  std::vector<WetBow> ships{bow};
+  bow.x = 5.25f;
+  ships.push_back(bow);
+  WaterlineGrid grid;
+  grid.Build(ships, 0.f, 0.f);
+  ASSERT_EQ(grid.used, 2U);
+  const unsigned slot = WaterlineGrid::kLists * (WaterlineGrid::kAcross + 1) * (WaterlineGrid::kAcross / 2);
+  EXPECT_FLOAT_EQ(grid.cells[slot], 1.f);
+  EXPECT_FLOAT_EQ(grid.cells[slot + 1], 2.f);
+  EXPECT_FLOAT_EQ(grid.cells[slot + 2], 1.f);
+  EXPECT_FLOAT_EQ(grid.cells[slot + 3], WaterlineGrid::kSplit + 2.f);
 }

@@ -38,6 +38,64 @@ namespace
     EXPECT_EQ(Str("return string.len(12345) .. ''"), "5"); // numbers convert to strings for string functions
   }
 
+  /**
+   * The original's conversion gives 0x80000000 for NaN and for a number outside the int range.
+   */
+  TEST_F(
+    LuaStringLib,
+    NumbersOutsideTheIntRange
+  )
+  {
+    EXPECT_EQ(Str("return string.format('%d', 3e9)"), "-2147483648");
+    EXPECT_EQ(Str("return string.format('%d', -3e9)"), "-2147483648");
+    EXPECT_EQ(Str("return string.format('%d', 0/0)"), "-2147483648");
+    EXPECT_EQ(Str("return string.format('%x', 1/0)"), "0");
+    EXPECT_EQ(Str("return string.sub('hello', 3e9)"), "hello");
+    EXPECT_EQ(Str("return string.sub('hello', 1, 3e9)"), "");
+    EXPECT_EQ(Str("return string.rep('x', 3e9)"), "");
+    EXPECT_EQ(Num("return (1/0) | 1"), 1.0);
+  }
+
+  /**
+   * Texts are ordered by their bytes, and only the letters of ASCII are letters.
+   */
+  TEST_F(
+    LuaStringLib,
+    ABytesClassAndOrderAreThoseOfTheCLocale
+  )
+  {
+    EXPECT_EQ(
+      Str("return ('B' < 'a' and 'a' < 'b' and 'z' < '\\195\\164' and '\\127' < '\\128') and 'yes' or 'no'"), "yes"
+    );
+    const char* const all = R"(
+      local text = ''
+      for byte = 1, 255 do
+        local one = string.char(byte)
+        if string.%s then text = text .. byte .. ' ' end
+      end
+      return text)";
+    const auto which = [&](const char* const asked) {
+      std::string script = all;
+      script.replace(script.find("string.%s"), 9, asked);
+      return Str(script.c_str());
+    };
+    const auto range = [](const int first, const int last) {
+      std::string text;
+      for (int byte = first; byte <= last; ++byte) {
+        text += std::to_string(byte) + ' ';
+      }
+      return text;
+    };
+    EXPECT_EQ(which("string.upper(one) ~= one"), range('a', 'z'));
+    EXPECT_EQ(which("string.lower(one) ~= one"), range('A', 'Z'));
+    EXPECT_EQ(which("string.find(one, '%a')"), range('A', 'Z') + range('a', 'z'));
+    EXPECT_EQ(which("string.find(one, '%s')"), range('\t', '\r') + range(' ', ' '));
+    EXPECT_EQ(which("string.find(one, '%c')"), range(1, 31) + range(127, 127));
+    EXPECT_EQ(which("string.find(one, '%p')"), range('!', '/') + range(':', '@') + range('[', '`') + range('{', '~'));
+    EXPECT_EQ(which("string.find(one, '%w')"), range('0', '9') + range('A', 'Z') + range('a', 'z'));
+    EXPECT_EQ(which("string.find(one, '%x')"), range('0', '9') + range('A', 'F') + range('a', 'f'));
+  }
+
   TEST_F(
     LuaStringLib,
     ByteAndChar
@@ -95,7 +153,9 @@ namespace
     );
   }
 
-  // %q writes a string Lua can read back (5.0 addquoted: \" \\ \n escaped, \0 as \000).
+  /**
+   * %q writes a string Lua can read back (5.0 addquoted: \" \\ \n escaped, \0 as \000).
+   */
   TEST_F(
     LuaStringLib,
     FormatQuoted
@@ -110,8 +170,10 @@ namespace
     ));
   }
 
-  // Fork: %Q quotes with C escapes and \xNN for unprintable bytes, and %b<T> appends a
-  // number's raw little-endian bytes: F double, f float, d int32, w int16, b byte.
+  /**
+   * Fork: %Q quotes with C escapes and \xNN for unprintable bytes, and %b<T> appends a
+   * number's raw little-endian bytes: F double, f float, d int32, w int16, b byte.
+   */
   TEST_F(
     LuaStringLib,
     FormatForkConversions

@@ -18,9 +18,19 @@ namespace moho
    */
   inline std::atomic<bool> gSimExactArchive{false};
 
-  /** Counts exact saves, from 1; whoever sets gSimExactArchive to save bumps it first. */
+  /**
+   * The exact save being loaded has what decides which numbers SimBlockLane gives out next: each id set's room and
+   * number (`BVIntSet::MemberSerialize`), and whether a decal was walked over (`CDecalHandle::MemberSerialize`).
+   */
+  inline std::atomic<bool> gSimArchiveHasLaneState{true};
+
+  /**
+   * Counts exact saves, from 1; whoever sets gSimExactArchive to save bumps it first.
+   */
   inline std::atomic<std::uint32_t> gSimExactSaveCount{0u};
 
-  /** Set from the start of a keyframe restore until the driver's opening sync is over. */
+  /**
+   * Set from the start of a keyframe restore until the driver's opening sync is over.
+   */
   inline std::atomic<bool> gSimKeyframeRestoring{false};
 } // namespace moho

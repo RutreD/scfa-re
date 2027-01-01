@@ -15,8 +15,10 @@ namespace moho
 {
   class IWldTerrainRes;
 
-  // Soft vertex budget for CTesselator shore tessellation so skirt and decals retain headroom below kRectLimit
-  // (65000).
+  /**
+   * Soft vertex budget for CTesselator shore tessellation so skirt and decals retain headroom below kRectLimit
+   * (65000).
+   */
   inline constexpr std::int32_t kTerrainShoreVertexBudget = 58000;
 
   /**
@@ -141,18 +143,6 @@ namespace moho
     [[nodiscard]] std::int32_t GetSkirtVertexStart() const override;
 
     /**
-     * Primary vtable slot 8.
-     *
-     * Walks the same width/height-ratio tile grid as `Tesselate()`, and for
-     * every occupied tile descends `mSplitWorkQueue` to gather every
-     * split-work leaf overlapping the query rect
-     * `[queryXMin,queryXMax] x [queryZMin,queryZMax]` into
-     * `mCollisionRectLut` - either verbatim (cached leaf indices) or clipped
-     * against the rect when `ren_ClipDecals` requests it - reporting the
-     * touched `mCollisionRectLut` index delta plus the touched `mRectCache`
-     * vertex-index range.
-     */
-    /**
      * Added in our engine implementation (ren_TerrainDecalRefresh): remembers the end of the terrain's own mesh after
      * Rebuild and its skirt.
      */
@@ -183,6 +173,18 @@ namespace moho
      */
     [[nodiscard]] static std::int32_t LastRebuildPassCount() noexcept;
 
+    /**
+     * Primary vtable slot 8.
+     *
+     * Walks the same width/height-ratio tile grid as `Tesselate()`, and for
+     * every occupied tile descends `mSplitWorkQueue` to gather every
+     * split-work leaf overlapping the query rect
+     * `[queryXMin,queryXMax] x [queryZMin,queryZMax]` into
+     * `mCollisionRectLut` - either verbatim (cached leaf indices) or clipped
+     * against the rect when `ren_ClipDecals` requests it - reporting the
+     * touched `mCollisionRectLut` index delta plus the touched `mRectCache`
+     * vertex-index range.
+     */
     bool CollectClippedCollisionIndicesInRect(
       std::int32_t queryXMin,
       std::int32_t queryZMin,
@@ -193,6 +195,13 @@ namespace moho
       std::int32_t* outMinRectIndex,
       std::int32_t* outMaxRectIndex
     ) override;
+
+    /**
+     * Added in our engine implementation (ren_DecalTrim): takes the triangles that lie wholly outside a decal's square
+     * out of the index lane from `firstIndex` on, and returns how many indices are left there. `raised`: the decal's
+     * shader lifts its vertices onto the water, so a tilted one keeps them all.
+     */
+    std::uint32_t DropTrianglesOutsideDecal(std::int32_t firstIndex, const VMatrix4& toDecal, bool raised);
 
     /**
      * Returns the fixed terrain height quantization scale (1/128) bound into the
@@ -280,7 +289,9 @@ namespace moho
      */
     void AppendCollisionTriangleIndices(std::uint16_t i0, std::uint16_t i1, std::uint16_t i2);
 
-    /** Recursive quadtree tile step. */
+    /**
+     * Recursive quadtree tile step.
+     */
     [[nodiscard]] std::int32_t
     TesselateTile(std::int32_t x, std::int32_t z, std::int32_t tier, std::uint32_t* activePlaneMask);
 
@@ -311,17 +322,25 @@ namespace moho
     std::uint32_t mWorkFlags;
     CGeomSolid3 mGeomSolid;
     std::uint32_t mActivePlaneMask;
-    /** Added in our engine implementation (ren_ShadowGround): the ground outside the view that shades it is kept. */
+    /**
+     * Added in our engine implementation (ren_ShadowGround): the ground outside the view that shades it is kept.
+     */
     ShadowCasterRegion mShadowGround;
-    /** Added in our engine implementation: ShadowGroundCasts() at the last Rebuild. */
+    /**
+     * Added in our engine implementation: ShadowGroundCasts() at the last Rebuild.
+     */
     bool mShadowGroundCasts = false;
-    /** Added in our engine implementation: the two detail switches at the last Rebuild, and as its passes use them. */
+    /**
+     * Added in our engine implementation: the two detail switches at the last Rebuild, and as its passes use them.
+     */
     float mBuiltNearDetail = 1.0f;
     float mBuiltFarDetail = 1.0f;
     float mActiveNearDetail = 1.0f;
     float mActiveFarDetail = 1.0f;
-    /** Added in our engine implementation (ren_GeometryDebug): the view was on at the last Rebuild, which then kept
-     * the mesh's cells for its ground tint. */
+    /**
+     * Added in our engine implementation (ren_GeometryDebug): the view was on at the last Rebuild, which then kept
+     * the mesh's cells for its ground tint.
+     */
     bool mBuiltForDebugView = false;
     std::uint32_t mCornerSelectionMask;
     float mWaterElevation;

@@ -8,7 +8,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** The index after the value starting at `at`: a quoted string, a {...} table, or text up to a top-level comma. */
+    /**
+     * The index after the value starting at `at`: a quoted string, a {...} table, or text up to a top-level comma.
+     */
     [[nodiscard]] std::size_t ValueEnd(
       const std::string& text,
       std::size_t at
@@ -39,7 +41,9 @@ namespace scfa::editor
       return at;
     }
 
-    /** The index of the brace closing the one at `open` (strings skipped), or the text's end. */
+    /**
+     * The index of the brace closing the one at `open` (strings skipped), or the text's end.
+     */
     [[nodiscard]] std::size_t MatchBrace(
       const std::string& text,
       std::size_t open
@@ -80,7 +84,9 @@ namespace scfa::editor
       return text.substr(a, b - a);
     }
 
-    /** `key = value, ...` pairs of the table body between `from` and `to` (the braces excluded). */
+    /**
+     * `key = value, ...` pairs of the table body between `from` and `to` (the braces excluded).
+     */
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> Pairs(
       const std::string& text,
       std::size_t from,

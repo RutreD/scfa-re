@@ -7,11 +7,9 @@
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
-#if !SCFA_PLATFORM_WINDOWS
 #include <filesystem>
+#include <fstream>
 #include <system_error>
-#endif
 
 #include <Windows.h>
 #include <psapi.h>
@@ -75,7 +73,9 @@ namespace moho
       return names.empty() ? std::string("none") : names;
     }
 
-    /** Files and bytes directly in `directory`. */
+    /**
+     * Files and bytes directly in `directory`.
+     */
     void MeasureDirectory(
       const std::string& directory,
       std::uint32_t& files,
@@ -84,33 +84,19 @@ namespace moho
     {
       files = 0U;
       bytes = 0U;
-#if !SCFA_PLATFORM_WINDOWS
-      // The Linux client (issue #255).
       std::error_code error;
-      for (const auto& entry : std::filesystem::directory_iterator(directory, error)) {
+      for (const auto& entry : std::filesystem::directory_iterator(DISK_PathFromText(directory.c_str()), error)) {
         std::error_code entryError;
         if (entry.is_regular_file(entryError)) {
           ++files;
           bytes += static_cast<std::uint64_t>(entry.file_size(entryError));
         }
       }
-#else
-      WIN32_FIND_DATAA entry{};
-      const HANDLE search = ::FindFirstFileA((directory + "\\*").c_str(), &entry);
-      if (search == INVALID_HANDLE_VALUE) {
-        return;
-      }
-      do {
-        if ((entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0U) {
-          ++files;
-          bytes += (static_cast<std::uint64_t>(entry.nFileSizeHigh) << 32U) | entry.nFileSizeLow;
-        }
-      } while (::FindNextFileA(search, &entry) != FALSE);
-      ::FindClose(search);
-#endif
     }
 
-    /** Prints `text` to the console and the log, one line at a time. */
+    /**
+     * Prints `text` to the console and the log, one line at a time.
+     */
     void PrintRuntimeInfo(
       const std::string& text
     )

@@ -6,12 +6,14 @@
 
 #include "moho/render/lights/LightTexture.h"
 
-// How much a unit mesh glows, and in which colour, read from its textures the way its pixel shader reads them
-// (mesh.fx):
-//
-// (the channels: specular.r metal, .g roughness, .b glow, .a team mask; for the Seraphim the team mask is the albedo
-// alpha). The glow colour of a texel is its albedo, except where the team colour is the source. Pure functions on
-// decoded images (LightTexture.h), no engine headers.
+/**
+ * How much a unit mesh glows, and in which colour, read from its textures the way its pixel shader reads them
+ * (mesh.fx):
+ *
+ * (the channels: specular.r metal, .g roughness, .b glow, .a team mask; for the Seraphim the team mask is the albedo
+ * alpha). The glow colour of a texel is its albedo, except where the team colour is the source. Pure functions on
+ * decoded images (LightTexture.h), no engine headers.
+ */
 namespace moho::lights
 {
   struct MeshGlow
@@ -26,12 +28,16 @@ namespace moho::lights
     bool nuke = false;   // the fireball of a strategic missile detonation
   };
 
-  // `albedo` is required, `specular` may be null (a mesh without a specular map has no glow except the Seraphim albedo
-  // rule). The two images may have different sizes; they are compared by normalised texture coordinate.
+  /**
+   * `albedo` is required, `specular` may be null (a mesh without a specular map has no glow except the Seraphim albedo
+   * rule). The two images may have different sizes; they are compared by normalised texture coordinate.
+   */
   MeshGlow AnalyseMeshGlow(const Rgba8Image& albedo, const Rgba8Image* specular, std::string_view shader);
 
-  // The strength of the light a glow of this size makes: how much light the unit puts on its surroundings,
-  // 0..kMaxMeshIntensity.
+  /**
+   * The strength of the light a glow of this size makes: how much light the unit puts on its surroundings,
+   * 0..kMaxMeshIntensity.
+   */
   constexpr float kMaxMeshIntensity =
     0.85f; // was 0.8: a Seraphim structure with bright panels lit a white halo wider than itself
   constexpr float kMaxNukeMeshIntensity = 1.2f; // the fireball of a nuke is the brightest light there is
@@ -40,7 +46,9 @@ namespace moho::lights
   constexpr float kMinMeshGlowArea = 0.002f;
   float MeshLightIntensity(const MeshGlow& glow);
 
-  // Its radius, from the radius of the unit's bounding sphere: the glow reaches about one and a half body sizes, never
-  // less than 2 units.
+  /**
+   * Its radius, from the radius of the unit's bounding sphere: the glow reaches about one and a half body sizes, never
+   * less than 2 units.
+   */
   float MeshLightRadius(float sphereRadius, float maxRadius = kMaxUnitLightRadius);
 } // namespace moho::lights

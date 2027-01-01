@@ -212,7 +212,12 @@ namespace moho
         SNavGoal surfacingGoal(mUnit->GetFootprint().ToCellPos(mUnit->GetPosition()));
         surfacingGoal.mLayer = LAYER_Water;
         if (mUnit->AiCommandDispatch != nullptr) {
+          // Added in our engine implementation: a script of the surfacing can end the order and delete this task.
+          const bool* const destroyed = mDestroyFlag;
           mUnit->AiCommandDispatch->SetNewTargetLayer(surfacingGoal);
+          if (IsTaskDestroyed(destroyed)) {
+            return 1;
+          }
         }
         mTaskState = NextTaskState(mTaskState);
         return 1;
@@ -232,7 +237,9 @@ namespace moho
     case TASKSTATE_Starting: {
       if (!mIsStagingPlatform && mUnit->IsMobile()) {
         mUnloadGoal.aux4 = std::to_underlying(LAYER_Land);
-        NewMoveTask(mUnloadGoal, this, 0, mOwnerCommandLinkLane.GetObjectPtr(), 0);
+        if (!NewMoveTask(mUnloadGoal, this, 0, mOwnerCommandLinkLane.GetObjectPtr(), 0)) {
+          return 0;
+        }
       }
 
       mTaskState = NextTaskState(mTaskState);
@@ -240,6 +247,12 @@ namespace moho
     }
 
     case TASKSTATE_Processing: {
+      // Added in our engine implementation: a script of the detaching can end the order and delete this task. The units
+      // that left are still put on the ground.
+      Unit* const owner = mUnit;
+      const bool isStagingPlatform = mIsStagingPlatform;
+      const SNavGoal unloadGoal = mUnloadGoal;
+      const bool* const destroyed = mDestroyFlag;
       EntitySetTemplate<Unit> detachedUnits{};
       if (mLoadedUnits.Empty()) {
         detachedUnits = mUnit->AiTransport->TransportDetachAllUnits(false);
@@ -258,16 +271,21 @@ namespace moho
           if (mUnit->AiTransport->TransportDetachUnit(candidate)) {
             (void)detachedUnits.Add(candidate);
           }
+          if (IsTaskDestroyed(destroyed)) {
+            break;
+          }
         }
       }
 
-      if (!mIsStagingPlatform && mUnit->mIsAir) {
-        if (CUnitMotion* const motion = mUnit->UnitMotion; motion != nullptr) {
+      if (!isStagingPlatform && owner->mIsAir) {
+        if (CUnitMotion* const motion = owner->UnitMotion; motion != nullptr) {
           const moho::math::Vector3f zeroSteering{0.0f, 0.0f, 0.0f};
-          motion->SetTarget(mUnit->GetPosition(), zeroSteering, LAYER_Air);
+          motion->SetTarget(owner->GetPosition(), zeroSteering, LAYER_Air);
         }
 
-        mTaskState = NextTaskState(mTaskState);
+        if (!IsTaskDestroyed(destroyed)) {
+          mTaskState = NextTaskState(mTaskState);
+        }
         return 0;
       }
 
@@ -276,39 +294,39 @@ namespace moho
           continue;
         }
 
-        if (mIsStagingPlatform) {
+        if (isStagingPlatform) {
           if (detachedUnit->mIsAir && detachedUnit->UnitMotion != nullptr) {
             detachedUnit->UnitMotion->mHeight = scfa::pInf;
           }
           continue;
         }
 
-        const VTransform transportTransform = mUnit->GetTransform();
+        const VTransform transportTransform = owner->GetTransform();
         SOCellPos unloadCell{kInvalidCellPosComponent, kInvalidCellPosComponent};
 
         bool foundMeleeSpace = false;
-        if (mUnit->IsMobile()) {
-          const SFootprint& transportFootprint = mUnit->GetFootprint();
+        if (owner->IsMobile()) {
+          const SFootprint& transportFootprint = owner->GetFootprint();
           const int transportSize = std::max<int>(transportFootprint.mSizeX, transportFootprint.mSizeZ);
 
           if (transportSize > 1) {
             const SFootprint& unloadedFootprint = detachedUnit->GetFootprint();
             const int unloadedSize = std::max<int>(unloadedFootprint.mSizeX, unloadedFootprint.mSizeZ);
-            foundMeleeSpace = detachedUnit->HasMeleeSpaceAroundLargeTarget(mUnit, &unloadCell, 2 * unloadedSize);
+            foundMeleeSpace = detachedUnit->HasMeleeSpaceAroundLargeTarget(owner, &unloadCell, 2 * unloadedSize);
           } else {
-            foundMeleeSpace = detachedUnit->HasMeleeSpaceAroundSmallTarget(mUnit, &unloadCell);
+            foundMeleeSpace = detachedUnit->HasMeleeSpaceAroundSmallTarget(owner, &unloadCell);
           }
         } else {
-          foundMeleeSpace = detachedUnit->HasMeleeSpaceAroundSmallTarget(mUnit, &unloadCell);
+          foundMeleeSpace = detachedUnit->HasMeleeSpaceAroundSmallTarget(owner, &unloadCell);
         }
 
         moho::math::Vector3f unloadWorldPos{};
         if (foundMeleeSpace) {
-          unloadWorldPos = COORDS_ToWorldPos(mUnit->SimulationRef->mMapData, unloadCell, detachedUnit->GetFootprint());
+          unloadWorldPos = COORDS_ToWorldPos(owner->SimulationRef->mMapData, unloadCell, detachedUnit->GetFootprint());
         } else {
           unloadWorldPos = detachedUnit->GetPosition();
           scfa::Rect2f moveSkirt{0.0f, 0.0f, 0.0f, 0.0f};
-          const bool useWholeMap = mUnit->ArmyRef != nullptr && mUnit->ArmyRef->UseWholeMap();
+          const bool useWholeMap = owner->ArmyRef != nullptr && owner->ArmyRef->UseWholeMap();
           (void)PrepareMove(1, detachedUnit, &unloadWorldPos, &moveSkirt, useWholeMap);
         }
 
@@ -325,7 +343,7 @@ namespace moho
         detachedUnit->ReserveOgridRect(reservationRect);
       }
 
-      if (!mIsStagingPlatform) {
+      if (!isStagingPlatform) {
         for (Unit* detachedUnit : detachedUnits) {
           if (IsUsableDetachedUnit(detachedUnit)) {
             detachedUnit->FreeOgridRect();
@@ -333,14 +351,14 @@ namespace moho
         }
       }
 
-      if (mIsStagingPlatform || !mUnit->IsMobile()) {
+      if (isStagingPlatform || !owner->IsMobile()) {
         const SOCellPos unloadCell{
-          static_cast<std::int16_t>(mUnloadGoal.minX),
-          static_cast<std::int16_t>(mUnloadGoal.minZ),
+          static_cast<std::int16_t>(unloadGoal.minX),
+          static_cast<std::int16_t>(unloadGoal.minZ),
         };
-        const SFootprint& footprint = mUnit->GetFootprint();
+        const SFootprint& footprint = owner->GetFootprint();
         const moho::math::Vector3f unloadWorldPos = COORDS_ToWorldPos(
-          mUnit->SimulationRef->mMapData,
+          owner->SimulationRef->mMapData,
           unloadCell,
           static_cast<ELayer>(footprint.mOccupancyCaps),
           static_cast<int>(footprint.mSizeX),
@@ -359,10 +377,12 @@ namespace moho
         // UNIT_IssueCommand on the detached set itself with clearQueue = 1,
         // unconditionally -- no empty-selection guard and no Sim::IssueCommand
         // round trip.
-        (void)IssueCommandToSelectedUnits(mUnit->SimulationRef, detachedUnits, commandIssueData, true);
+        (void)IssueCommandToSelectedUnits(owner->SimulationRef, detachedUnits, commandIssueData, true);
       }
 
-      mTaskState = NextTaskState(mTaskState);
+      if (!IsTaskDestroyed(destroyed)) {
+        mTaskState = NextTaskState(mTaskState);
+      }
       return 0;
     }
 
@@ -429,6 +449,8 @@ namespace moho
 
 namespace
 {
-  // singleton.
+  /**
+   * singleton.
+   */
   moho::CUnitUnloadUnitsSerializer gCUnitUnloadUnitsSerializer;
 } // namespace

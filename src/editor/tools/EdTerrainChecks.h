@@ -33,7 +33,9 @@ namespace scfa::editor
     float z = 0.0f;
   };
 
-  /** The base areas and the ground under the resources. `heights`: the map's heights in units, a sample per unit. */
+  /**
+   * The base areas and the ground under the resources. `heights`: the map's heights in units, a sample per unit.
+   */
   [[nodiscard]] std::vector<CheckIssue> CheckTerrainGround(
     const field::Grid& heights,
     const std::vector<TerrainCheckPoint>& starts,

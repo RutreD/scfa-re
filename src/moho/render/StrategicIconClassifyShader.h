@@ -33,7 +33,9 @@
 
 namespace moho
 {
-  /** One unit's beat data (`IconSource` below). */
+  /**
+   * One unit's beat data (`IconSource` below).
+   */
   struct StrategicIconSourceRecord
   {
     enum Flags : std::uint32_t
@@ -65,7 +67,9 @@ namespace moho
   };
   static_assert(sizeof(StrategicIconSourceRecord) == 64, "StrategicIconSourceRecord must match IconSource");
 
-  /** The per-frame constant block (`ClassifyConstants` below). */
+  /**
+   * The per-frame constant block (`ClassifyConstants` below).
+   */
   struct StrategicIconClassifyConstants
   {
     enum Flags : std::uint32_t
@@ -95,12 +99,18 @@ namespace moho
   };
   static_assert(sizeof(StrategicIconClassifyConstants) % 16 == 0, "constant blocks are whole float4s");
 
-  /** Threads per group of `ClassifyIconsCS`, and of the single `CompactIconsCS` group (its ICON_COMPACT_THREADS). */
+  /**
+   * Threads per group of `ClassifyIconsCS`, and of the single `CompactIconsCS` group (its ICON_COMPACT_THREADS).
+   */
   inline constexpr std::uint32_t kIconClassifyGroupSize = 64U;
   inline constexpr std::uint32_t kIconCompactThreads = 1024U;
-  /** The `CompactIconsCS` group where a device runs fewer threads in a group: as many as Vulkan promises. */
+  /**
+   * The `CompactIconsCS` group where a device runs fewer threads in a group: as many as Vulkan promises.
+   */
   inline constexpr std::uint32_t kIconCompactFewerThreads = 128U;
-  /** `runOf` value of the hovered source (drawn after the four runs) and of a source that gets no icon. */
+  /**
+   * `runOf` value of the hovered source (drawn after the four runs) and of a source that gets no icon.
+   */
   inline constexpr std::uint32_t kIconHoveredRun = 4U;
   inline constexpr std::uint32_t kIconNoRun = 5U;
 
@@ -407,7 +417,9 @@ void CompactIconsCS(uint thread : SV_GroupIndex)
 }
 )hlsl";
 
-  /** The source with `CompactIconsCS` in a group of `threads` (ICON_COMPACT_THREADS), for a device that runs fewer. */
+  /**
+   * The source with `CompactIconsCS` in a group of `threads` (ICON_COMPACT_THREADS), for a device that runs fewer.
+   */
   [[nodiscard]] inline std::string StrategicIconClassifySourceCompacting(
     const std::uint32_t threads
   )

@@ -59,7 +59,9 @@ void CMessageDispatcher::RemoveReceiver(
   }
 }
 
-// Added in our engine implementation: the same for a linkage that may not be there; says whether it was.
+/**
+ * Added in our engine implementation: the same for a linkage that may not be there; says whether it was.
+ */
 bool CMessageDispatcher::DropReceiver(
   const unsigned int lower,
   const unsigned int upper,

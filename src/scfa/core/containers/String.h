@@ -6,10 +6,14 @@
 #include "legacy/containers/Vector.h"
 #include "platform/PlatformDefines.h"
 
+#include <string>
+
 namespace scfa
 {
-  /// Same text either way; the `res_LowerInPlace` console variable (registered in
-  /// moho/misc/FileWaitHandleSet.cpp).
+  /**
+   * Same text either way; the `res_LowerInPlace` console variable (registered in
+   * moho/misc/FileWaitHandleSet.cpp).
+   */
   extern bool str_LowerInPlace;
 
   using StrArg = const char*;
@@ -43,25 +47,64 @@ namespace scfa
    */
   fa::string STR_Utf8SubString(StrArg str, int pos, int len);
   /**
-   * Encodes one wide character into UTF-8 at `dest`, returning the first byte after written output or the original
-   * `dest` when `limit` blocks the write.
+   * Writes the one to four bytes of a code point at `dest` and returns the byte after them, or `dest` when `limit`
+   * leaves no room. A value above U+10FFFF is written as U+FFFD.
    */
-  char* STR_EncodeUtf8Char(char* dest, wchar_t chr, const char* limit);
+  char* STR_EncodeUtf8Char(char* dest, char32_t chr, const char* limit);
   /**
-   * Decodes one UTF-8 sequence from `str` into `dest` and returns a pointer to
-   * the first byte after the consumed sequence.
+   * Reads one code point from `str` into `dest`, never one above U+10FFFF, and returns the byte after it.
    */
-  const char* STR_DecodeUtf8Char(const char*, wchar_t&);
+  const char* STR_DecodeUtf8Char(const char* str, char32_t& dest);
   /**
-   * Encodes one wide-character string as UTF-8 via `STR_EncodeUtf8Char`,
-   * appending each codepoint until the terminating NUL.
+   * Added in our engine implementation: a code point in the units of a wide string, two when they have 16 bits and it
+   * is beyond U+FFFF.
    */
-  fa::string STR_WideToUtf8(const wchar_t*);
+  template <class Unit>
+  struct CodePointUnits
+  {
+    Unit data[2]{};
+    int count = 1;
+
+    explicit constexpr CodePointUnits(
+      const char32_t codePoint
+    )
+      : data{static_cast<Unit>(codePoint)}
+    {
+      if constexpr (sizeof(Unit) == sizeof(char16_t)) {
+        if (codePoint > 0xFFFF) {
+          data[0] = static_cast<Unit>(0xD800 + ((codePoint - 0x10000) >> 10));
+          data[1] = static_cast<Unit>(0xDC00 + (codePoint & 0x3FF));
+          count = 2;
+        }
+      }
+    }
+  };
   /**
-   * Decodes a UTF-8 byte string into a wide-character string via `STR_DecodeUtf8Char`, appending each codepoint until
-   * the terminating NUL.
+   * Added in our engine implementation: STR_WideToUtf8 and STR_Utf8ToWide for units of 16 or of 32 bits, so that every
+   * system can test both. Of a surrogate pair they make one code point, and a half alone stays what it is.
+   */
+  template <class Unit>
+  fa::string STR_UnitsToUtf8(const Unit* str);
+  template <class Unit>
+  std::basic_string<Unit> STR_Utf8ToUnits(StrArg str);
+  /**
+   * The UTF-8 text of a wide string.
+   */
+  fa::string STR_WideToUtf8(const wchar_t* str);
+  /**
+   * The wide string of a UTF-8 text.
    */
   std::wstring STR_Utf8ToWide(StrArg str);
+  /**
+   * GUARDED(sim-parity): the text of a path is UTF-8 on every system.
+   * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/files-and-paths.md#text-of-a-path
+   * - **Differs:** Windows takes a path in 16-bit letters, or as text in its code page, which lacks most letters.
+   * Linux, macOS and Android take the bytes.
+   * - **Right:** a file of any name is found.
+   * - **Use:** moho::DISK_PathText and moho::DISK_PathFromText. scfa::STR_PathTextToWide for a function of Windows.
+   * - **Never:** path.string(), or a function of Windows whose name ends in A.
+   * - **Test:** ScfaString.PathTextReadsUtf8ElseTheCodePage, LuaBaseLibOsio.Utf8PathsOutsideTheCodePage
+   */
 #if SCFA_PLATFORM_WINDOWS
   /**
    * Added in our engine implementation (issue #833): a path's text for the wide Windows calls. Paths are UTF-8; text
@@ -107,7 +150,9 @@ namespace scfa
   bool STR_StartsWithNoCase(StrArg str, StrArg start);
   bool STR_EqualsNoCaseN(StrArg lhs, StrArg rhs, std::size_t count);
   int STR_CompareNoCase(StrArg lhs, StrArg rhs);
-  /** Added in our engine implementation (dedicated-server plan WPL.15): the order NTFS keeps a directory's names in. */
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.15): the order NTFS keeps a directory's names in.
+   */
   [[nodiscard]] bool STR_FileNameOrderLess(StrArg lhs, StrArg rhs) noexcept;
   bool STR_ContainsNoCase(StrArg str, StrArg needle);
   bool STR_EqualsNoCase(StrArg lhs, StrArg rhs);

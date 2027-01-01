@@ -2,10 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CFactoryBuildTaskTypeInfo.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "moho/unit/tasks/CFactoryBuildTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
@@ -91,10 +91,7 @@ namespace moho
    */
   scfa::RRef CFactoryBuildTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CFactoryBuildTask();
-    scfa::RRef ref{};
-    ref = scfa::MakeRRef<moho::CFactoryBuildTask>(task);
-    return ref;
+    return scfa::NewObjectRef<CFactoryBuildTask>();
   }
 
   /**

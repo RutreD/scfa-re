@@ -6,7 +6,9 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Map;
 
-/** The desktop generator needs Java 25 and headless AWT. ART has neither. */
+/**
+ * The desktop generator needs Java 25 and headless AWT. ART has neither.
+ */
 final class MapGenerator {
     private MapGenerator() {}
 
@@ -24,7 +26,9 @@ final class MapGenerator {
         return home;
     }
 
-    /** LauncherLibrary serializes generation and checks the JAR against the release digest before calling. */
+    /**
+     * LauncherLibrary serializes generation and checks the JAR against the release digest before calling.
+     */
     static Process start(Context context, String jar, String name, String maps, String log) throws IOException {
         File home = runtime(context);
         String nativeDir = context.getApplicationInfo().nativeLibraryDir;

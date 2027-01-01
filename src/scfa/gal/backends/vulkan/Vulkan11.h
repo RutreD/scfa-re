@@ -23,9 +23,13 @@ namespace scfa::gal::vulkan
 {
   struct Functions;
 
-  /** The oldest Vulkan the backend runs on. */
+  /**
+   * The oldest Vulkan the backend runs on.
+   */
   inline constexpr std::uint32_t kOldestVulkan = VK_API_VERSION_1_1;
 
-  /** Puts this file's functions in `functions`, whose Vulkan 1.1 ones are loaded from `device`. */
+  /**
+   * Puts this file's functions in `functions`, whose Vulkan 1.1 ones are loaded from `device`.
+   */
   void StandInForVulkan13(Functions& functions, VkDevice device);
 } // namespace scfa::gal::vulkan

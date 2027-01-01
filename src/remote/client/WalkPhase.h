@@ -27,19 +27,27 @@ namespace scfa::remote::client
       float timePerDistance = 0.0f; // the clip's rate over the unit's MaxSpeed
     };
 
-    /// The shown clip time against the data's: `fromTime` < 0 when the data's bones hold no walk.
+    /**
+     * The shown clip time against the data's: `fromTime` < 0 when the data's bones hold no walk.
+     */
     struct SShift
     {
       float fromTime = -1.0f;
       float toTime = 0.0f;
     };
 
-    /// A step in which the unit moves less than this stands.
+    /**
+     * A step in which the unit moves less than this stands.
+     */
     static constexpr float kStandStep = 1.0e-4f;
-    /// While easing, the legs run at no less than half and no more than one and a half times their pace.
+    /**
+     * While easing, the legs run at no less than half and no more than one and a half times their pace.
+     */
     static constexpr float kEaseSlowest = 0.5f;
     static constexpr float kEaseFastest = 1.5f;
-    /// Clip times closer than this are the same pose.
+    /**
+     * Clip times closer than this are the same pose.
+     */
     static constexpr float kSameTime = 1.0e-3f;
 
     /**

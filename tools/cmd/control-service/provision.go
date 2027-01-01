@@ -61,16 +61,19 @@ type ProviderConfig struct {
 
 // RegionProvision says how to make hosts in one region.
 type RegionProvision struct {
-	Region     string   `yaml:"region"`
-	Provider   string   `yaml:"provider"`    // a provider's name
-	Location   string   `yaml:"location"`    // hetzner location, openstack availability zone, timeweb availability_zone
-	ServerType string   `yaml:"server_type"` // hetzner server type, openstack flavor id, timeweb preset id
-	Image      string   `yaml:"image"`       // the image (snapshot) with server-host and the game data on it
-	Network    string   `yaml:"network"`     // openstack network id
-	VolumeGB   int      `yaml:"volume_gb"`   // openstack: boot from a volume of this size (0: the flavor's disk)
-	SSHKeys    []string `yaml:"ssh_keys"`
-	MaxHosts   int      `yaml:"max_hosts"`  // the most machines the plane keeps here
-	WarmSpare  int      `yaml:"warm_spare"` // idle hosts kept ready
+	Region     string `yaml:"region"`
+	Provider   string `yaml:"provider"`    // a provider's name
+	Location   string `yaml:"location"`    // hetzner location, openstack availability zone, timeweb availability_zone
+	ServerType string `yaml:"server_type"` // hetzner server type, openstack flavor id, timeweb preset id
+	Image      string `yaml:"image"`       // the image (snapshot) with server-host and the game data on it
+	// GameVersion is FAF's version of the game data on that image, such as 3841: a room of another version waits for no
+	// machine here. 0: not said, and a room waits only while the region has no host yet.
+	GameVersion int      `yaml:"game_version"`
+	Network     string   `yaml:"network"`   // openstack network id
+	VolumeGB    int      `yaml:"volume_gb"` // openstack: boot from a volume of this size (0: the flavor's disk)
+	SSHKeys     []string `yaml:"ssh_keys"`
+	MaxHosts    int      `yaml:"max_hosts"`  // the most machines the plane keeps here
+	WarmSpare   int      `yaml:"warm_spare"` // idle hosts kept ready
 	// GamesPerHost is how many games one new host takes (its pool's max_games); default 2.
 	GamesPerHost    int     `yaml:"games_per_host"`
 	IdleMinutes     float64 `yaml:"idle_minutes"`     // a made host idle this long goes; default 20
@@ -308,6 +311,7 @@ type regionHost struct {
 	reachable bool
 	games     int // pool games + queued + running lobbies
 	free      int // games its pool can start now
+	version   int // its game version; 0: it doesn't say
 }
 
 func (pv *provisioner) regionHosts(region string) []regionHost {
@@ -318,8 +322,8 @@ func (pv *provisioner) regionHosts(region string) []regionHost {
 			continue
 		}
 		rh := regionHost{name: h.Name, made: strings.HasPrefix(h.Name, pv.cfg.Prefix) && p.h.cfg.Operator == provisionedOperator,
-			reachable: h.Reachable, games: h.PoolGames + h.PoolQueued + h.Lobbies}
-		if h.PlayerHosting {
+			reachable: h.Reachable, games: h.PoolGames + h.PoolQueued + h.Lobbies, version: h.GameVersion}
+		if h.PlayerHosting && pv.s.takesGames(h.Name) {
 			rh.free = max(h.PoolMaxGames-h.PoolGames-h.PoolQueued, 0)
 		}
 		out = append(out, rh)
@@ -327,17 +331,19 @@ func (pv *provisioner) regionHosts(region string) []regionHost {
 	return out
 }
 
-// demandRooms is the rooms the master reserved on this plane in the region.
-func (pv *provisioner) demandRooms(region string) int {
+// demandRooms is the rooms the master reserved on this plane in the region that a host with the game version can take;
+// 0 on either side: any.
+func (pv *provisioner) demandRooms(region string, version int) int {
 	if pv.s.master == nil {
 		return 0
 	}
+	rooms := 0
 	for _, d := range pv.s.master.Demand() {
-		if d.Region == region {
-			return d.Rooms
+		if d.Region == region && (version == 0 || d.GameVersion == 0 || d.GameVersion == version) {
+			rooms += d.Rooms
 		}
 	}
-	return 0
+	return rooms
 }
 
 // restore reads the machines this plane made back from their stored tokens after a start, so a machine its provider
@@ -432,7 +438,7 @@ func (pv *provisioner) tick(ctx context.Context, r RegionProvision) error {
 	}
 
 	// Capacity: what ready hosts can start now (any host of the region) and what the pending machines will add.
-	free, idleMade := 0, []string{}
+	free, idleMade, idleOld := 0, []string{}, []regionHost{}
 	since := map[string]time.Time{}
 	pv.mu.Lock()
 	for _, h := range hosts {
@@ -442,7 +448,9 @@ func (pv *provisioner) tick(ctx context.Context, r RegionProvision) error {
 		if _, ok := pv.draining[h.name]; ok && h.games > 0 {
 			delete(pv.draining, h.name) // it got a game after all: it stays
 		}
-		if _, ok := pv.draining[h.name]; !ok {
+		// A host whose game version isn't the image's takes none of the rooms a new machine is made for.
+		old := r.GameVersion != 0 && h.version != 0 && h.version != r.GameVersion
+		if _, ok := pv.draining[h.name]; !ok && !old {
 			free += h.free
 		}
 		if !h.made {
@@ -452,14 +460,18 @@ func (pv *provisioner) tick(ctx context.Context, r RegionProvision) error {
 			if _, ok := pv.idleSince[h.name]; !ok {
 				pv.idleSince[h.name] = now
 			}
-			idleMade = append(idleMade, h.name)
+			if old {
+				idleOld = append(idleOld, h)
+			} else {
+				idleMade = append(idleMade, h.name)
+			}
 			since[h.name] = pv.idleSince[h.name]
 		} else {
 			delete(pv.idleSince, h.name)
 		}
 	}
 	pv.mu.Unlock()
-	need := pv.demandRooms(r.Region)
+	need := pv.demandRooms(r.Region, r.GameVersion)
 	short := need - free - pending*r.GamesPerHost
 	want := 0
 	if short > 0 {
@@ -468,6 +480,7 @@ func (pv *provisioner) tick(ctx context.Context, r RegionProvision) error {
 	if spare := r.WarmSpare - len(idleMade) - pending; spare > want {
 		want = spare
 	}
+	full := want > r.MaxHosts-len(live)
 	want = min(want, r.MaxHosts-len(live))
 	if pv.s.master != nil && !pv.s.master.mayGrow() {
 		want = 0 // a suspended or banned operator's plane makes no machine (removal still runs)
@@ -477,66 +490,88 @@ func (pv *provisioner) tick(ctx context.Context, r RegionProvision) error {
 			return err
 		}
 	}
+	idle := func(name string) bool {
+		return now.Sub(since[name]) >= time.Duration(r.IdleMinutes*float64(time.Minute))
+	}
+	// An idle machine with older game data goes also while rooms wait, since it takes none of them, and at once when it
+	// holds a place that a new machine needs. It stays while a room of its own version is reserved here.
+	for _, h := range idleOld {
+		if pv.demandRooms(r.Region, h.version) > 0 {
+			pv.undrain([]string{h.name})
+		} else if full || idle(h.name) {
+			if err := pv.takeOut(ctx, prov, r, h.name, live, now.Sub(since[h.name])); err != nil {
+				return err
+			}
+		}
+	}
 	if want > 0 || short > 0 {
-		pv.undrainAll(hosts) // short again: whatever was being removed stays
+		pv.undrain(idleMade) // short again: whatever was being removed stays
 		return nil
 	}
 
-	// Idle made hosts beyond the warm spare go, the longest idle first, when nothing waits. A host is first marked as
-	// being removed (no new game goes to it), and deleted on a later tick, once a fresh read of it still shows no game:
-	// a game placed from a poll older than the mark shows up by then.
+	// Idle made hosts beyond the warm spare go, the longest idle first, when nothing waits.
 	sort.Slice(idleMade, func(i, j int) bool { return since[idleMade[i]].Before(since[idleMade[j]]) })
 	extra := len(idleMade) + pending - r.WarmSpare
-	settle := 3 * pv.s.cfg.Load().pollInterval()
 	for _, name := range idleMade {
 		if extra <= 0 {
 			break
 		}
-		if now.Sub(since[name]) < time.Duration(r.IdleMinutes*float64(time.Minute)) {
+		if !idle(name) {
 			continue
 		}
-		pv.mu.Lock()
-		marked, isDraining := pv.draining[name]
-		if !isDraining {
-			pv.draining[name] = time.Now()
-		}
-		pv.mu.Unlock()
 		extra--
-		if !isDraining {
-			log.Printf("provision %s: %s idle for %s, taking it out of placement", r.Region, name, now.Sub(since[name]).Round(time.Second))
-			continue
+		if err := pv.takeOut(ctx, prov, r, name, live, now.Sub(since[name])); err != nil {
+			return err
 		}
-		if time.Since(marked) < settle {
-			continue
+	}
+	return nil
+}
+
+// takeOut removes an idle machine in two steps. The host is first marked as being removed (no new game goes to it), and
+// its machine is deleted on a later tick, once a fresh read of it still shows no game: a game placed from a poll older
+// than the mark shows up by then.
+func (pv *provisioner) takeOut(ctx context.Context, prov Provider, r RegionProvision, name string, live []VM, idle time.Duration) error {
+	settle := 3 * pv.s.cfg.Load().pollInterval()
+	pv.mu.Lock()
+	marked, isDraining := pv.draining[name]
+	if !isDraining {
+		pv.draining[name] = time.Now()
+	}
+	pv.mu.Unlock()
+	if !isDraining {
+		log.Printf("provision %s: %s idle for %s, taking it out of placement", r.Region, name, idle.Round(time.Second))
+		return nil
+	}
+	if time.Since(marked) < settle {
+		return nil
+	}
+	if busy, err := pv.hostBusy(ctx, name); err != nil || busy {
+		pv.mu.Lock()
+		delete(pv.draining, name)
+		delete(pv.idleSince, name)
+		pv.mu.Unlock()
+		if err != nil {
+			log.Printf("provision %s: %s not removed, its state can't be read: %v", r.Region, name, err)
 		}
-		if busy, err := pv.hostBusy(ctx, name); err != nil || busy {
-			pv.mu.Lock()
-			delete(pv.draining, name)
-			delete(pv.idleSince, name)
-			pv.mu.Unlock()
-			if err != nil {
-				log.Printf("provision %s: %s not removed, its state can't be read: %v", r.Region, name, err)
-			}
-			continue
-		}
-		for _, vm := range live {
-			if vm.Name == name {
-				log.Printf("provision %s: removing %s", r.Region, name)
-				if err := pv.remove(ctx, prov, vm); err != nil {
-					return err
-				}
+		return nil
+	}
+	for _, vm := range live {
+		if vm.Name == name {
+			log.Printf("provision %s: removing %s", r.Region, name)
+			if err := pv.remove(ctx, prov, vm); err != nil {
+				return err
 			}
 		}
 	}
 	return nil
 }
 
-// undrainAll puts every host of the region being removed back into placement.
-func (pv *provisioner) undrainAll(hosts []regionHost) {
+// undrain puts hosts that are being removed back into placement.
+func (pv *provisioner) undrain(names []string) {
 	pv.mu.Lock()
 	defer pv.mu.Unlock()
-	for _, h := range hosts {
-		delete(pv.draining, h.name)
+	for _, name := range names {
+		delete(pv.draining, name)
 	}
 }
 

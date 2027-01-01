@@ -6,6 +6,7 @@
 
 #include "CNetTCPBuf.h"
 #include "Common.h"
+#include "remote/net/TcpSocket.h"
 #include "scfa/core/utils/Logging.h"
 
 using namespace moho;
@@ -34,7 +35,7 @@ INetTCPSocket* moho::NET_TCPConnect(
 
   const platform::net::Socket sock = platform::net::OpenSocket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
   if (sock == platform::net::kInvalidSocket) {
-    const fa::string hostName = NET_GetHostName(address);
+    const fa::string hostName = NET_GetDottedOctetFromUInt32(address);
     scfa::Logf(
       "NET_TCPConnect(%s:%d): socket() errors: %s",
       hostName.c_str(),
@@ -50,7 +51,7 @@ INetTCPSocket* moho::NET_TCPConnect(
   name.sin_addr.s_addr = htonl(address);
 
   if (platform::net::Connect(sock, name) == platform::net::kSocketError) {
-    const fa::string hostName = NET_GetHostName(address);
+    const fa::string hostName = NET_GetDottedOctetFromUInt32(address);
     scfa::Logf(
       "NET_TCPConnect(%s:%d): connect() errors: %s",
       hostName.c_str(),
@@ -61,10 +62,8 @@ INetTCPSocket* moho::NET_TCPConnect(
     return nullptr;
   }
 
-  const auto stream = new (std::nothrow) CNetTCPBuf(sock);
-  if (!stream) {
-    // FA/Moho behavior: allocation failure returns null without closing `sock`.
-    return nullptr;
-  }
-  return stream;
+  // Added in our engine implementation: a delayed live game sends nothing for minutes (see KeepAlive).
+  scfa::remote::net::tcp::KeepAlive(sock);
+
+  return platform::net::SocketOwner(sock).GiveTo<CNetTCPBuf>();
 }

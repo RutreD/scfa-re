@@ -63,11 +63,15 @@ namespace moho
     static scfa::RType* sType;
 
   public:
-    // The root item, the reverse of their declaration order; loads swap a new
-    // root in before the old one is deleted.
+    /**
+     * The root item, the reverse of their declaration order; loads swap a new
+     * root in before the old one is deleted.
+     */
     std::unique_ptr<StatItem> mItem;
-    // Built in place by the constructor: the lock handle, then the
-    // critical-section flag.
+    /**
+     * Built in place by the constructor: the lock handle, then the
+     * critical-section flag.
+     */
     fa::mutex mLock;
   };
 
@@ -80,7 +84,9 @@ namespace moho
    */
   void
   STAT_VisitItems(Stats<StatItem>& stats, const std::function<void(const fa::string& path, StatItem& item)>& visit);
-  /** Added in our engine implementation, server mode: the items `STAT_VisitItems` visits, in its order. */
+  /**
+   * Added in our engine implementation, server mode: the items `STAT_VisitItems` visits, in its order.
+   */
   void STAT_CollectItems(Stats<StatItem>& stats, std::vector<StatItem*>& out);
 #endif
 
@@ -246,11 +252,15 @@ namespace moho
     WalkTokenPath(CArmyStatItem* root, const fa::vector<fa::string>& tokens, bool allowCreate, bool* didCreate);
 
   public:
-    // The root item, the reverse of their declaration order; loads swap a new
-    // root in before the old one is deleted.
+    /**
+     * The root item, the reverse of their declaration order; loads swap a new
+     * root in before the old one is deleted.
+     */
     std::unique_ptr<CArmyStatItem> mItem;
-    // Built in place by the constructor: the lock handle, then the
-    // critical-section flag.
+    /**
+     * Built in place by the constructor: the lock handle, then the
+     * critical-section flag.
+     */
     fa::mutex mLock;
   };
 

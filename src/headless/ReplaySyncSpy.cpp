@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "lua/LuaBytes.h"
 #include "moho/entity/Entity.h"
 #include "moho/entity/EntityDb.h"
 #include "moho/entity/EntityId.h"
@@ -20,13 +21,7 @@ namespace scfa::headless
 {
   namespace
   {
-    // `LuaObject::ToByteStream`'s tags.
-    constexpr std::uint8_t kTagNumber = 0;
-    constexpr std::uint8_t kTagString = 1;
-    constexpr std::uint8_t kTagNil = 2;
-    constexpr std::uint8_t kTagBool = 3;
-    constexpr std::uint8_t kTagTableBegin = 4;
-    constexpr std::uint8_t kTagTableEnd = 5;
+    using namespace scfa::lua_bytes;
 
     constexpr std::uint32_t kSmallestNumberId = 1u << 20;
 

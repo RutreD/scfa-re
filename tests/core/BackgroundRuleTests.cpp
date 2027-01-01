@@ -69,8 +69,10 @@ TEST(
   EXPECT_EQ(NeedOf({.asking = true}), Need::Network);
 }
 
-// A replay's map comes while the player is away, and then the replay loads: the launcher sees the download's end a bit
-// later. A found match leads to its game in the same way.
+/**
+ * A replay's map comes while the player is away, and then the replay loads: the launcher sees the download's end a bit
+ * later. A found match leads to its game in the same way.
+ */
 TEST(
   BackgroundRule,
   OneThingLeadsToTheNext

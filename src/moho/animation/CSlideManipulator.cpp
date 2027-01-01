@@ -28,6 +28,7 @@
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/math/Vector3.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -949,15 +950,7 @@ int moho::cfunc_CSlideManipulatorBeenDestroyedL(
  */
 scfa::RRef moho::CSlideManipulatorTypeInfo::NewRef()
 {
-  auto* const storage = static_cast<CSlideManipulator*>(SCFA_PART_SLAB_RAW_NEW(CSlideManipulator, std::nothrow));
-  CSlideManipulator* object = nullptr;
-  if (storage) {
-    object = new (storage) CSlideManipulator();
-  }
-
-  scfa::RRef out{};
-  scfa::RRef_CSlideManipulator(&out, object);
-  return out;
+  return scfa::NewObjectRef<CSlideManipulator>();
 }
 
 /**

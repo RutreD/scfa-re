@@ -43,8 +43,10 @@ namespace moho::lights
 
   namespace
   {
-    // The table texel of cell (cx, cz): x = first light list texel, y = light list texels, z = first occluder list
-    // texel, w = occluder list texels.
+    /**
+     * The table texel of cell (cx, cz): x = first light list texel, y = light list texels, z = first occluder list
+     * texel, w = occluder list texels.
+     */
     const float* TableTexel(
       const LightGridImage& image,
       const std::uint32_t cx,
@@ -58,7 +60,9 @@ namespace moho::lights
       return &image.grid[cell * 4u];
     }
 
-    // The entries of a list of `texels` texels at `first`, up to `capacity`; entries are index + 1, zero ends a list.
+    /**
+     * The entries of a list of `texels` texels at `first`, up to `capacity`; entries are index + 1, zero ends a list.
+     */
     std::uint32_t ReadList(
       const LightGridImage& image,
       const float first,
@@ -83,6 +87,113 @@ namespace moho::lights
       }
       return n;
     }
+
+    /**
+     * Added in our engine implementation: the lights that cast shadows, listed in every coarse cell they reach, so a
+     * caster is held against those near it only. A place off the map counts to the cells at its edge.
+     */
+    class NearLights
+    {
+    public:
+      NearLights(
+        const std::vector<Light>& lights,
+        const std::size_t count,
+        const float originX,
+        const float originZ,
+        const float span
+      )
+        : mLights(lights)
+        , mOriginX(originX)
+        , mOriginZ(originZ)
+        , mInvCell(static_cast<float>(kSide) / std::max(span, 16.0f * static_cast<float>(kSide)))
+        , mFirst(kSide * kSide + 1U, 0U)
+      {
+        const auto each = [&](const auto& take) {
+          for (std::size_t i = 0; i < count; ++i) {
+            const Light& l = lights[i];
+            if (
+              !(l.radius > 0.0f) || l.radius > kMaxShadowLightRadius || !std::isfinite(l.pos[0]) ||
+              !std::isfinite(l.pos[1]) || !std::isfinite(l.pos[2])
+            ) {
+              continue;
+            }
+            const Cells cells = At(l.pos[0], l.pos[2], l.radius);
+            for (std::size_t z = cells.z0; z <= cells.z1; ++z) {
+              for (std::size_t x = cells.x0; x <= cells.x1; ++x) {
+                take(z * kSide + x, static_cast<std::uint32_t>(i));
+              }
+            }
+          }
+        };
+        each([&](const std::size_t cell, std::uint32_t) {
+          ++mFirst[cell + 1U];
+        });
+        for (std::size_t cell = 1; cell < mFirst.size(); ++cell) {
+          mFirst[cell] += mFirst[cell - 1U];
+        }
+        mList.resize(mFirst.back());
+        std::vector<std::uint32_t> next(mFirst.begin(), mFirst.end() - 1);
+        each([&](const std::size_t cell, const std::uint32_t light) {
+          mList[next[cell]++] = light;
+        });
+      }
+
+      /**
+       * Whether the ball of `radius` round `center` touches one of the lights.
+       */
+      [[nodiscard]] bool Touch(
+        const float (&center)[3],
+        const float radius
+      ) const
+      {
+        const Cells cells = At(center[0], center[2], radius);
+        for (std::size_t z = cells.z0; z <= cells.z1; ++z) {
+          for (std::size_t x = cells.x0; x <= cells.x1; ++x) {
+            const std::size_t cell = z * kSide + x;
+            for (std::size_t at = mFirst[cell]; at < mFirst[cell + 1U]; ++at) {
+              const Light& l = mLights[mList[at]];
+              const float dx = center[0] - l.pos[0];
+              const float dy = center[1] - l.pos[1];
+              const float dz = center[2] - l.pos[2];
+              const float reach = l.radius + radius;
+              if (dx * dx + dy * dy + dz * dz <= reach * reach) {
+                return true;
+              }
+            }
+          }
+        }
+        return false;
+      }
+
+    private:
+      static constexpr std::size_t kSide = 64;
+      struct Cells
+      {
+        std::size_t x0, x1, z0, z1;
+      };
+
+      [[nodiscard]] Cells At(
+        const float x,
+        const float z,
+        const float radius
+      ) const
+      {
+        const auto cell = [&](const float at) {
+          return static_cast<std::size_t>(std::clamp(at * mInvCell, 0.0f, static_cast<float>(kSide - 1U)));
+        };
+        const float reach = radius + 0.01f; // so rounding never leaves out a light that just touches
+        return {
+          cell(x - reach - mOriginX), cell(x + reach - mOriginX), cell(z - reach - mOriginZ), cell(z + reach - mOriginZ)
+        };
+      }
+
+      const std::vector<Light>& mLights;
+      float mOriginX;
+      float mOriginZ;
+      float mInvCell;
+      std::vector<std::uint32_t> mFirst; // where each cell's part of mList begins
+      std::vector<std::uint32_t> mList;
+    };
   } // namespace
 
   std::uint32_t LightGridImage::CellCount(
@@ -352,6 +463,7 @@ namespace moho::lights
         float radius;
       };
       std::vector<Candidate> chosen;
+      const NearLights nearLights(lights, requested, layout.originX, layout.originZ, std::max(spanX, spanZ));
       for (std::size_t o = 0; o < occluders->size(); ++o) {
         const Occluder& occluder = (*occluders)[o];
         const float radius = occluder.Radius();
@@ -361,19 +473,7 @@ namespace moho::lights
         ) {
           continue;
         }
-        bool relevant = false;
-        for (std::size_t i = 0; i < requested && !relevant; ++i) {
-          const Light& l = lights[i];
-          if (!(l.radius > 0.0f) || l.radius > kMaxShadowLightRadius || !std::isfinite(l.pos[0])) {
-            continue;
-          }
-          const float dx = occluder.center[0] - l.pos[0];
-          const float dy = occluder.center[1] - l.pos[1];
-          const float dz = occluder.center[2] - l.pos[2];
-          const float reach = l.radius + radius;
-          relevant = dx * dx + dy * dy + dz * dz <= reach * reach;
-        }
-        if (relevant) {
+        if (nearLights.Touch(occluder.center, radius)) {
           chosen.push_back(Candidate{o, radius});
         }
       }

@@ -68,7 +68,15 @@ namespace
           -- Under /gpgnet the room closes through the engine's ExitApplication, which calls ReturnToMenu itself.
           SafeQuit = function() exits = exits + 1 end,
           ReturnToMenu = function() returns = returns + 1 end,
-          FindListedGame = function(uid) return { uid = uid, seated = uid == 'own' } end,
+          FindListedGame = function(uid)
+              return uid ~= 'gone' and { uid = uid, title = 'Next', host = 'Other', seated = uid == 'own' } or nil
+          end,
+          Message = function(_, title, why) refused = title .. ': ' .. why end,
+          NextSteamJoin = function()
+              local asked = invite
+              invite = nil
+              if asked then return asked, asked.uid ~= 'gone' and { uid = asked.uid, title = 'Next', host = 'Other' } or nil end
+          end,
           SetText = function(_, text) lastText = text end,
       }, { __index = function() return noop end })
       function import(path)
@@ -150,6 +158,46 @@ namespace
           assert(returns == 2 and not pending and view.browser, game.uid)
           view.browser.Back()
       end
+      -- An invite accepted in Steam while in this lobby: asked before leaving it, and its password goes along.
+      function LOG() end
+      function FafOnline_Status() return { lobby = 'signedin', match = 'running', matchGame = '1' } end
+      escapes, pending, buttons, refused = 1, nil, {}, nil
+      TakeSteamInvite(view)
+      assert(not view.browser)
+      invite = { uid = '2', server = false, password = 'pw' }
+      TakeSteamInvite(view)
+      assert(view.browser and not pending and not invite)
+      -- A second one waits until the first is answered.
+      invite = { uid = '3', server = false, password = '' }
+      TakeSteamInvite(view)
+      assert(invite and invite.uid == '3')
+      buttons.Cancel()
+      TakeSteamInvite(view)
+      buttons['Leave and join']()
+      assert(pending.uid == '3' and pending.password == nil and not invite)
+      invite, escapes, pending = { uid = '2', server = false, password = 'pw' }, 1, nil
+      TakeSteamInvite(view)
+      buttons['Leave and join']()
+      assert(pending.uid == '2' and pending.password == 'pw' and pending.at == 100)
+      -- This lobby's own invite does nothing; a game that is gone says so and the lobby stays.
+      invite, pending = { uid = '1', server = false, password = '' }, nil
+      TakeSteamInvite(view)
+      assert(not view.browser and not refused)
+      invite = { uid = 'gone', server = false, password = '' }
+      TakeSteamInvite(view)
+      assert(not view.browser and not pending and refused and string.find(refused, 'Steam', 1, true), refused)
+      -- In a server's lobby, the FAF game this player was in before is another game.
+      function FafOnline_Status() return { lobby = 'signedin', match = 'running', matchGame = '1', serverGame = true } end
+      invite = { uid = '1', server = false, password = '' }
+      TakeSteamInvite(view)
+      assert(view.browser)
+      buttons['Leave and join']()
+      assert(pending.uid == '1')
+      -- A lobby FAF's client started: it says what to do and stays.
+      function FafOnline_Status() return { lobby = 'offline', match = 'idle' } end
+      invite, pending, refused = { uid = '2', server = false, password = '' }, nil, nil
+      TakeSteamInvite(view)
+      assert(not view.browser and not pending and string.find(refused, 'Leave the lobby', 1, true), refused)
     )LUA");
   }
 
@@ -207,6 +255,9 @@ namespace
       assert(said == 'In a lobby')
       said = nil
       menu:LoadMission()
+      assert(said == 'In a lobby')
+      said = nil
+      menu:LoadSkirmish()
       assert(said == 'In a lobby')
       -- A started game neither switches nor returns.
       menu:JoinGame({ uid = '3', started = true })
@@ -283,6 +334,227 @@ namespace
 
   TEST_F(
     LuaLauncherHostedMenu,
+    AnInviteFromSteamJoinsWithItsPasswordOnceTheGameIsListed
+  )
+  {
+    LoadLauncherLang();
+    Run(R"LUA(
+      function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          if string.find(path, 'gamecards.lua', 1, true) then
+              return { WhyNotJoinable = function() end, JoinAsObserver = function() end }
+          end
+          return { Low = function() return false end, Message = function() end, Clear = function() end,
+                   Request = function() end, Uid = function() end, Colors = {},
+                   Now = function() return room end,
+                   Dialog = function(_, spec) question, dialog = spec.children[1].text, spec end }
+      end
+      frontEnd = {}
+      function GetFrontEndData(key) return frontEnd[key] end
+      function SetFrontEndData(key, value) frontEnd[key] = value end
+      games, now = {}, 100
+      function FafOnline_Games() return games end
+      function FafOnline_ServerGames() return {} end
+      function FafOnline_Status() return { lobby = 'signedin', match = 'idle' } end
+      function GetSystemTimeSeconds() return now end
+      function FafOnline_TakeSteamJoin(look)
+          local asked = invite
+          if not look then invite = nil end
+          return asked
+      end
+      function LOG(text) logged = (logged or '') .. text end
+    )LUA");
+    Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua") + R"LUA(
+      local joined = {}
+      local menu = setmetatable({ lastStatus = { lobby = 'offline', match = 'idle' } }, Launcher)
+      menu.Join = function(self, game, password) table.insert(joined, game.uid .. '/' .. tostring(password)) end
+      menu.notify = { Add = function(_, kind, title, why) told = title end }
+      invite = { uid = '7', server = false, password = 'se cret' }
+      menu:TakePendingJoin() -- not signed in to FAF yet: left with the engine
+      assert(invite)
+      menu.lastStatus.lobby = 'signedin'
+      menu:TakePendingJoin() -- FAF's list doesn't have the game yet
+      now = 105
+      menu:TakePendingJoin()
+      assert(table.getn(joined) == 0 and not told and not invite)
+      games = { { uid = '7', password = true } }
+      -- The launcher was built again meanwhile (the check of the game files does that): the invite is still there.
+      menu = setmetatable({ lastStatus = menu.lastStatus, Join = menu.Join, notify = menu.notify }, Launcher)
+      menu:TakePendingJoin()
+      menu:TakePendingJoin()
+      assert(table.getn(joined) == 1 and joined[1] == '7/se cret', joined[1])
+      assert(not string.find(logged, 'cret', 1, true), 'the password is in the log')
+      -- A game without a password takes none along, whatever the invite says.
+      games = { { uid = '8', password = false } }
+      invite = { uid = '8', server = false, password = 'old' }
+      menu:TakePendingJoin()
+      assert(table.getn(joined) == 2 and joined[2] == '8/nil', joined[2])
+      -- One that never comes into the list is given up, and says so.
+      invite = { uid = '9', server = false, password = '' }
+      menu:TakePendingJoin()
+      now = 130
+      menu:TakePendingJoin()
+      assert(table.getn(joined) == 2 and told == 'Could not join from Steam', told)
+      -- A room, while the room server hasn't answered yet: waited for longer.
+      local rooms = 'connecting'
+      function FafOnline_Status() return { lobby = 'signedin', match = 'idle', rooms = rooms } end
+      function FafOnline_ServerGames() return {} end
+      now, invite, told = 200, { uid = 'room/ab12', server = true, password = 'code' }, nil
+      menu:TakePendingJoin()
+      now = 240
+      menu:TakePendingJoin()
+      assert(not told, told)
+      rooms = 'live' -- and the room isn't in its list
+      menu:TakePendingJoin()
+      assert(told == 'Could not join from Steam', told)
+      -- One left over from before a game that was played meanwhile isn't joined unasked.
+      invite, told = { uid = '7', server = false, password = 'x' }, nil
+      games = {}
+      menu:TakePendingJoin()
+      now, games = now + 300, { { uid = '7', password = true } }
+      menu:TakePendingJoin()
+      assert(table.getn(joined) == 2 and not told)
+      -- Join Game in Steam's friends list brings no password: it is asked for, not sent empty.
+      assert(not question)
+      games = { { uid = '7', title = 'Friends', password = true } }
+      invite = { uid = '7', server = false, password = '' }
+      menu:TakePendingJoin()
+      assert(table.getn(joined) == 2 and question == 'Password', joined[3])
+      -- In a room the player is asked first; the room they are in already is nothing to join.
+      question, room = nil, { id = 'ab12', state = 'open' }
+      invite = { uid = '7', server = false, password = 'pw' }
+      menu:TakePendingJoin()
+      assert(table.getn(joined) == 2 and question == 'Leave this lobby and switch games?', question)
+      local leave, left = dialog.children[4], nil
+      function FafOnline_RoomDo(what) left = what .. table.getn(joined) end
+      leave.onClick({ Close = function() end })
+      assert(table.getn(joined) == 3 and joined[3] == '7/pw', joined[3])
+      assert(left == 'leave2', left) -- before the join: the room server takes nobody who is in another room
+      question = nil
+      function FafOnline_ServerGames() return { { key = 'room/ab12', uid = 'room/ab12' } } end
+      invite = { uid = 'room/ab12', server = true, password = '' }
+      menu:TakePendingJoin()
+      assert(table.getn(joined) == 3 and not question, question)
+      room = nil
+      -- One that waited too long joins nothing and says so.
+      told, invite = nil, { uid = '7', server = false, password = '', late = true }
+      menu:TakePendingJoin()
+      assert(table.getn(joined) == 3 and told == 'Could not join from Steam', told)
+      -- Signed out: the player hears once that the invite waits for the sign-in, but not while the game signs in.
+      told, invite = nil, { uid = '7', server = false, password = 'pw' }
+      menu.lastStatus = { lobby = 'offline', signIn = 'working', match = 'idle' }
+      menu:TakePendingJoin()
+      now = now + 10
+      menu:TakePendingJoin()
+      assert(not told, told)
+      menu.lastStatus.signIn = 'signedout'
+      menu:TakePendingJoin()
+      assert(not told, told)
+      now = now + 5
+      menu:TakePendingJoin()
+      assert(told == 'An invite from Steam waits' and invite, told)
+      told, now = nil, now + 5
+      menu:TakePendingJoin()
+      assert(not told, told)
+      -- The player left FAF's lobby by hand: the accepted invite brings them back into it, and stays for then.
+      local retries, answers = 0, true
+      function FafOnline_RetryLobby() retries = retries + 1 return answers end
+      menu.lastStatus = { lobby = 'off', signIn = 'signedin', match = 'idle', lobbyPaused = true }
+      menu:TakePendingJoin()
+      assert(retries == 1 and invite and not told, retries)
+      -- One that waited too long doesn't, and without an invite nothing reconnects by itself.
+      invite.late = true
+      menu:TakePendingJoin()
+      invite = nil
+      menu:TakePendingJoin()
+      assert(retries == 1, retries)
+    )LUA");
+  }
+
+  /**
+   * The page's footer while FAF's lobby is left or lost: our servers' games stay listed, and the button reconnects.
+   */
+  TEST_F(
+    LuaLauncherHostedMenu,
+    TheFooterReconnectsWhileOtherGamesAreListed
+  )
+  {
+    LoadLauncherLang();
+    Run(R"LUA(
+      local function noop() end
+      function Anything()
+          return setmetatable({}, { __index = function(self, key)
+              if key == 'footerAction' then return nil end -- none is a state of its own
+              local made = Anything()
+              rawset(self, key, made)
+              return made
+          end, __call = function() return nil end })
+      end
+      texts = {}
+      theme = setmetatable({ Colors = { bad = 'bad', warn = 'warn', subtle = 'subtle', text = 'text', accent = 'accent' },
+          Low = function() return false end, Clicks = function(text) return text end,
+          SetText = function(control, text) texts[control] = text end }, { __index = function() return noop end })
+      function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          if string.find(path, 'theme.lua', 1, true) then return theme end
+          if string.find(path, 'gamecards.lua', 1, true) then
+              return { WhyNotJoinable = noop, StartsAgainOn = noop, OpenGames = function() return {} end }
+          end
+          if string.find(path, 'gamefilters.lua', 1, true) then
+              return { Passes = function() return true end, Active = function() return {} end }
+          end
+          return setmetatable({ PlayerFacts = function() return {} end, IsTest = function() return false end,
+              Base = noop, Region = noop, Possible = function() return true end,
+              MapTitle = function(map) return map end }, { __index = function() return noop end })
+      end
+      function GetFrontEndData() end
+      function SetFrontEndData() end
+      function GetSystemTimeSeconds() return 100 end
+      function FafOnline_Games() return {} end
+      function FafOnline_ServerGames() return listed end
+      function FafOnline_RetryLobby() return true end
+      function LOG() end
+      WARN = LOG
+    )LUA");
+    Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua") + R"LUA(
+      local room = { key = 'room/ab12', name = 'A room', state = 'lobby', kind = 'room', humans = 1, humanSeats = 4,
+          joinable = true, map = '', host = 'h' }
+      local function Footer(status, games, width, selected)
+          listed = games
+          local label, enabled = nil, nil
+          local view = Anything()
+          view.unavailable, view.serverChoices, view.regionChoices, view.kinds, view.filterBox = false, false, false, false, false
+          view.games = { IsHidden = function() return false end }
+          view.search = { edit = { GetText = function() return '' end }, Refresh = function() end }
+          view.filters = { kind = 'all' }
+          view.grid = setmetatable({ sort = {}, selectedKey = selected and 'server:room/ab12' or false, mode = 'list' },
+              { __index = function() return function() end end })
+          view.wide = function() return width >= 940 end
+          view.footer = {}
+          view.footerJoin = { SetLabel = function(_, text) label = text end, SetEnabled = function(_, on) enabled = on end }
+          local launcher = setmetatable({ online = view, lastStatus = status, pages = {}, profileLogin = 'Me',
+              roomFooter = false, resume = false, hosted = false }, Launcher)
+          launcher.FollowServerRequest = function() end
+          launcher.Resume = function() end
+          launcher.SetOpenGames = function() end
+          RefreshOnline(launcher)
+          return view.footerAction, label, enabled
+      end
+      local paused = { signIn = 'signedin', lobby = 'off', match = 'idle', login = 'Me', lobbyPaused = true, server = '' }
+      local failed = { signIn = 'signedin', lobby = 'failed', match = 'idle', login = 'Me', lobbyMessage = 'gone', server = '' }
+      for _, status in { paused, failed } do
+          local action, label, enabled = Footer(status, { room }, 1200)
+          assert(action == 'reconnect' and label == 'Reconnect now' and enabled == true, tostring(label))
+          -- A narrow window has no other Join than this one: it stays the selected game's.
+          action, label, enabled = Footer(status, { room }, 600, true)
+          assert(not action and label == 'Join' and enabled == true, tostring(label))
+          assert(not Footer(status, {}, 1200)) -- the empty list has its own button
+      end
+    )LUA");
+  }
+
+  TEST_F(
+    LuaLauncherHostedMenu,
     TheRestartPromptRefusesOnlyInsideAHostedMenu
   )
   {
@@ -320,6 +592,64 @@ namespace
           local refused = said and string.find(said, 'Leave the lobby', 1, true)
           assert(not warned and said and (refused and true or false) == hosted, tostring(warned))
       end
+    )LUA");
+  }
+
+  /**
+   * Options > Launcher music: the launcher has its music and its movie's sound only when they are wanted, whatever the
+   * music volume, which is the games' too.
+   */
+  TEST_F(
+    LuaLauncherHostedMenu,
+    TheLaunchersMusicFollowsItsOption
+  )
+  {
+    LoadLauncherLang();
+    Run(R"LUA(
+      function noop() end
+      options, playing = {}, {}
+      function import(path)
+          if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
+          if path == '/lua/user/prefs.lua' then return { GetOption = function(key) return options[key] end } end
+          return setmetatable({}, { __index = function() return noop end })
+      end
+      function LOG() end
+      function HasCommandLineArg() return false end
+      function Sound(params) return params.Cue end
+      function PlaySound(cue) assert(not playing[cue], cue .. ' twice') playing[cue] = true return cue end
+      function StopSound(cue) assert(playing[cue], cue) playing[cue] = nil end
+      function IsDestroyed(control) return control.destroyed == true end
+    )LUA");
+    Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua") + R"LUA(
+      local function Sounds() return (playing.Main_Menu and 'music ' or '') .. (playing.AMB_Menu_Loop and 'movie' or '') end
+      local hidden = false
+      local menu = setmetatable({ movie = {}, pages = {}, screen = false,
+          root = { IsHidden = function() return hidden end }, body = { Show = noop } }, Launcher)
+      menu.PlaceContent, menu.SetHomeEscape, menu.Refresh = noop, noop, noop
+      menu:ShowHome() -- never set: on
+      assert(Sounds() == 'music movie', Sounds())
+      menu:SetMusic(true) -- on already: once is enough
+      menu:SetMusic(false)
+      assert(Sounds() == '', Sounds())
+      options.scfa_menu_music = false
+      menu:ShowHome() -- back from a screen, and a new start: quiet
+      assert(Sounds() == '', Sounds())
+      menu:SetMusic(true)
+      assert(Sounds() == 'music movie', Sounds())
+      menu:ShowHome() -- FAF's profile screen left a profile without it
+      assert(Sounds() == '', Sounds())
+      -- Turned on where the launcher isn't on screen, it waits for the way back.
+      options.scfa_menu_music = true
+      menu.screen = {}
+      menu:SetMusic(true)
+      menu.screen, hidden = false, true
+      menu:SetMusic(true)
+      hidden, menu.root.destroyed = false, true
+      menu:SetMusic(true)
+      assert(Sounds() == '', Sounds())
+      menu.root.destroyed = false
+      menu:ShowHome()
+      assert(Sounds() == 'music movie', Sounds())
     )LUA");
   }
 } // namespace

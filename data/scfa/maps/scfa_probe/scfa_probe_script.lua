@@ -1,6 +1,6 @@
 --------------------------------------------------------------------------------
 -- scfa_probe_script.lua: the sim-speed probe of issue #779 (tools/simspeed/README.md).
--- Added in our engine implementation. A probe replay (tools/simspeed/mkprobe.py, or the game's own probe)
+-- Added in our engine implementation. A probe replay (src/headless/SimProbeReplay.h)
 -- holds no commands; this script orders everything, so every PC plays the same beats.
 --
 -- The probe adds units in steps and holds each step for a while. Per step it logs

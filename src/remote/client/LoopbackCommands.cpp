@@ -8,7 +8,9 @@
 
 namespace scfa::remote::client
 {
-  // The client manager's own messages: a client's driver slots never marshal these.
+  /**
+   * The client manager's own messages: a client's driver slots never marshal these.
+   */
   void CLoopbackCommandIntake::SetCommandSource(
     moho::CommandSourceId
   )
@@ -41,7 +43,9 @@ namespace scfa::remote::client
     ++mUnexpected;
   }
 
-  // The driver slots, as the session's lockstep driver takes them.
+  /**
+   * The driver slots, as the session's lockstep driver takes them.
+   */
   void CLoopbackCommandIntake::RequestPause()
   {
     std::int32_t cookie = 0;

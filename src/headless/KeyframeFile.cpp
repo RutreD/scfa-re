@@ -8,6 +8,7 @@
 #include <zstd.h>
 
 #include "moho/sim/SimKeyframe.h"
+#include "platform/OpenFile.h"
 
 namespace scfa::headless
 {
@@ -50,9 +51,9 @@ namespace scfa::headless
       Fail("zstd refuses its settings");
       return;
     }
-    if (fopen_s(&mFile, mPart.string().c_str(), "wb") != 0 || mFile == nullptr) {
-      mFile = nullptr;
-      Fail("cannot write " + mPart.string());
+    mFile = platform::OpenFile(mPart, "wb");
+    if (mFile == nullptr) {
+      Fail("cannot write " + platform::PathText(mPart));
       return;
     }
     // Without a buffer each write tells whether it reached the system, and none is left for the end.
@@ -89,9 +90,9 @@ namespace scfa::headless
     std::FILE* const file = std::exchange(mFile, nullptr);
     std::error_code error;
     if (std::fclose(file) != 0) {
-      Fail("cannot write " + mPart.string());
+      Fail("cannot write " + platform::PathText(mPart));
     } else if (std::filesystem::rename(mPart, path, error); error) {
-      Fail("cannot write " + path.string() + ": " + error.message());
+      Fail("cannot write " + platform::PathText(path) + ": " + error.message());
     } else {
       return true;
     }
@@ -116,7 +117,7 @@ namespace scfa::headless
         return Fail("packed it is larger than " + std::to_string(mLimits.packed) + " bytes");
       }
       if (std::fwrite(mOut.data(), 1u, out.pos, mFile) != out.pos) {
-        return Fail("cannot write " + mPart.string());
+        return Fail("cannot write " + platform::PathText(mPart));
       }
       mPacked += out.pos;
       if (end ? left == 0u : in.pos == in.size) {

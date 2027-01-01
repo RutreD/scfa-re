@@ -11,6 +11,7 @@ local WrapText = import('/lua/maui/text.lua').WrapText
 local Anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
+local Typing = import('/scfa/modules/lua/ui/typing.lua')
 local UiScale = import('/scfa/modules/lua/ui/uiscale.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -31,22 +32,12 @@ local function Build(parent, W, H, title, win, o)
     win.root = root
     LayoutHelpers.FillParent(root, frame)
     root.Depth:Set(frame:GetTopmostDepth() + 1)
-    -- The motion of the screen under it goes on when this one is gone.
-    local under = Anim.Attached()
-    Anim.Attach(root)
+    Anim.AttachOver(root)
     root.OnDestroy = function(self)
         for _, other in win.covers do
             if not IsDestroyed(other) then
                 other:Destroy()
             end
-        end
-        if under then
-            ForkThread(function()
-                WaitSeconds(0)
-                if not Anim.Attached() and not IsDestroyed(under) then
-                    Anim.Attach(under)
-                end
-            end)
         end
     end
     for other = 0, GetNumRootFrames() - 1 do
@@ -59,20 +50,29 @@ local function Build(parent, W, H, title, win, o)
             table.insert(win.covers, dark)
         end
     end
-    local cover = Widgets.Modal(root, W * kUnits, H * kUnits, { bare = true, dim = o.dim or '6b020507' })
+    local style = o.style
+    local cover = Widgets.Modal(root, W * kUnits, H * kUnits, { bare = not style, dim = o.dim or not style and '6b020507' or nil })
     local panel = cover.panel
-    local skin = Frame.Faction(UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef')
-    Frame.Attach(panel, 'holo', skin, 0)
-    local canvas = Glass.Canvas(panel, skin, { wheel = function(event) return win.OnWheel and win.OnWheel(event) end })
+    local skin = style and style.skin or Frame.Faction(UIUtil.GetCurrentSkinName and UIUtil.GetCurrentSkinName() or 'uef')
+    if not style then
+        Frame.Attach(panel, 'holo', skin, 0)
+    end
+    local canvas = Glass.Canvas(panel, skin, { wheel = function(event) return win.OnWheel and win.OnWheel(event) end, style = style })
     win.panel, win.canvas, win.W, win.H = panel, canvas, W, H
     win.fixed = {}
-    canvas.Open(W, H)
+    if not style then
+        canvas.Open(W, H)
+    end
     win.px = Glass.Px() -- of this window: one fitted to a small screen has its own scale
 
     local T = canvas.T
     title = LOC(title)
     --- The title and the cross in `win.fixed`; a window that changed its size (`win.W`) clears the list and draws them again.
     function win.Top()
+        if style then
+            style.Top(win, title)
+            return
+        end
         local shown = canvas.Text(win.fixed, win.W / 2, 47, title, kTitle, 'fff4fbfc', 'title', 'middle')
         local half = shown.Width() / Glass.Px() / 2 + 24
         local wide = math.min(win.W - 170, 900)
@@ -137,8 +137,8 @@ local function Parts(win)
         end)
     end
 
-    --- A switch with its words, its middle at y; a click calls `onSwitch(on)` with the other state. `wide` cuts the
-    --- words. Returns Set(on), SetText(text) and SetHidden(hidden).
+    --- A switch with its words, its middle at y; a click calls `onSwitch(on)` with the other state. `wide` is
+    --- their room: longer words get smaller, then are cut. Returns Set(on), SetText(text) and SetHidden(hidden).
     function win.Switch(x, y, label, onSwitch, wide)
         local looks, on, hidden = {}, false, false
         for i, state in { true, false } do
@@ -152,6 +152,14 @@ local function Parts(win)
             end)
         end
         local words = canvas.Text(fixed, x + 56, y + 5, label, 15.5, 'ffe6f0f2')
+        local function Words(text)
+            words:SetText(text)
+            if wide then
+                canvas.Fit(words, wide)
+                win.Fit(words, text, wide)
+            end
+        end
+        Words(label)
         local function Paint()
             looks[1]:SetHidden(hidden or not on)
             looks[2]:SetHidden(hidden or on)
@@ -172,7 +180,7 @@ local function Parts(win)
         return {
             area = area,
             Set = function(state) on = state and true or false Paint() end,
-            SetText = function(text) area._scfaLabel = text win.Fit(words, text, wide or 1000) end,
+            SetText = function(text) area._scfaLabel = text Words(text) end,
             SetHidden = function(state) hidden = state and true or false Paint() end,
         }
     end
@@ -284,16 +292,18 @@ end
 
 --- Opens a window of `W` x `H` design pixels over `parent` with `title`. `o.onEnter()` runs on Enter, `o.onCancel()` once
 --- when the player leaves it (Esc, the cross, win.Cancel()), `o.dim` is the cover's colour, `o.name` the root's name;
---- `o.stay` leaves the cross out and Esc does nothing.
+--- `o.stay` leaves the cross out and Esc does nothing; `o.style` draws it in the menus' look (launcher/menuglass.lua).
 --- Returns the window: `root`, `panel`, `canvas`, `fixed` (a list for parts that stay), and
 ---   Cancel()        leaves it as Esc does
 ---   Close(done)     fades it out, then destroys it and calls `done`; a second call does nothing
+---   Abandon()       destroys it at once: one that failed while it was filled, which takes every click
 ---   Later(paint)    runs `paint`, which adds parts after the window was opened (they keep its scale)
 ---   Head, Switch, Slider, Words, List  parts most windows have (above)
 ---   OnWheel(event)  set by the caller: a wheel turn no part of the window used
 function Open(parent, W, H, title, o)
     o = o or {}
     local win = { closed = false, covers = {} }
+    local GiveKeysBack = Typing.Take(parent)
     function win.Close(done)
         if win.closed then
             return
@@ -301,9 +311,18 @@ function Open(parent, W, H, title, o)
         win.closed = true
         RemoveInputCapture(win.root) -- the game takes keys again at once, not after the fade
         Anim.Leave(win.root)
+        GiveKeysBack()
         if done then
             done()
         end
+    end
+    function win.Abandon()
+        win.closed = true
+        if win.root and not IsDestroyed(win.root) then
+            RemoveInputCapture(win.root)
+            win.root:Destroy()
+        end
+        GiveKeysBack()
     end
     function win.Cancel()
         if not win.closed then
@@ -325,11 +344,7 @@ function Open(parent, W, H, title, o)
         Parts(win)
     end)
     if not ok then
-        -- nothing half built stays over the game: its cover takes every click
-        if win.root and not IsDestroyed(win.root) then
-            RemoveInputCapture(win.root)
-            win.root:Destroy()
-        end
+        win.Abandon()
         error(why, 0)
     end
     return win

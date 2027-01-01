@@ -15,7 +15,9 @@ namespace
 {
   constexpr std::int32_t kCountermeasureRangeCategory = std::to_underlying(moho::UWRC_Countermeasure);
 
-  /// The multiplier applied to `Defense.Shield.ShieldSize`.
+  /**
+   * The multiplier applied to `Defense.Shield.ShieldSize`.
+   */
   constexpr float kShieldDiameterToRadius = 0.5f;
 } // namespace
 

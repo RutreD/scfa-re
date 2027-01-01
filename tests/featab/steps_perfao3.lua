@@ -7,7 +7,7 @@ AB_PRESETS = {
 }
 local ON = { 'ren_AOSmoothReach 1.5', 'ren_AoContact 1', 'ren_TerrainShadows 1', 'ren_AOTapInterp 1' }
 AB_STEPS = {
-    { 'warm1', { 'ren_MaxFps 1000', 'ren_RenderScale 1', 'ren_Grass 1', 'ren_WeatherRampSeconds 0' }, 'mid' },
+    { 'warm1', { 'ren_MaxFps 1000', 'ren_RenderScale 1', 'ren_Grass 1', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0' }, 'mid' },
     { 'all_mid', {}, 'mid' },
     { 'nosmooth_mid', { 'ren_AOSmoothReach 0' }, 'mid' },
     { 'nocontact_mid', { ON[1], 'ren_AoContact 0' }, 'mid' },

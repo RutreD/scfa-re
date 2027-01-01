@@ -15,9 +15,9 @@
 // Added in our engine implementation, server mode (plan WP7.2): sound parameters on the wire.
 // Sim Lua makes them at run time (`Sound{Cue, Bank, LodCutoff}`), so unlike blueprints there
 // is no table either side could build at load. The server interns each (bank, cue, LOD cutoff,
-// RPC loop variable) on first use and sends the new entry on the reliable stream before any
-// event that names it; the client adds entries strictly in id order. Ids are per session and
-// never reused.
+// RPC loop variable) on first use and sends a client the entry on the reliable stream before any
+// event that names it; the client adds entries strictly in id order. The ids a client reads are
+// its own (SessionTables.h) and never reused.
 
 namespace scfa::remote::wire
 {
@@ -31,19 +31,20 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SSoundEntry& other) const noexcept = default;
   };
 
-  /** The server side: interning, and the reliable-stream record for a new entry. */
+  /**
+   * The server side: interning, and the reliable-stream record for a new entry.
+   */
   class CSoundTableWriter
   {
   public:
-    struct SInterned
-    {
-      std::uint32_t id = 0;
-      bool isNew = false; // the caller must send `WriteEntry(id)` before using `id`
-    };
-
-    [[nodiscard]] SInterned Intern(const SSoundEntry& entry);
-    /** Writes entry `id` (as `Intern` returned it) for `CSoundTableReader::ReadEntry`. */
-    void WriteEntry(std::uint32_t id, BitWriter& writer) const;
+    /**
+     * `entry`'s id, the next one when it is new.
+     */
+    [[nodiscard]] std::uint32_t Intern(const SSoundEntry& entry);
+    /**
+     * Writes entry `id` as `clientId` of a client's table, for `CSoundTableReader::ReadEntry`.
+     */
+    void WriteEntry(std::uint32_t id, std::uint32_t clientId, BitWriter& writer) const;
     [[nodiscard]] std::uint32_t Size() const noexcept
     {
       return static_cast<std::uint32_t>(mEntries.size());
@@ -54,14 +55,18 @@ namespace scfa::remote::wire
     std::vector<SSoundEntry> mEntries;
   };
 
-  /** The client side: entries arrive in id order; anything else is refused. */
+  /**
+   * The client side: entries arrive in id order; anything else is refused.
+   */
   class CSoundTableReader
   {
   public:
     static constexpr std::size_t kMaxNameBytes = 256;
     static constexpr std::uint32_t kMaxEntries = 1u << 16;
 
-    /** False (table unchanged) for a malformed record, an id out of order, or a full table. */
+    /**
+     * False (table unchanged) for a malformed record, an id out of order, or a full table.
+     */
     [[nodiscard]] bool ReadEntry(BitReader& reader);
     [[nodiscard]] const SSoundEntry* Find(std::uint32_t id) const noexcept;
     [[nodiscard]] std::uint32_t Size() const noexcept

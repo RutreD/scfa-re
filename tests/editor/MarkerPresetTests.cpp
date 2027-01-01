@@ -16,8 +16,10 @@ namespace
 {
   using scfa::editor::SaveEntry;
 
-  // As FAFME's ExportSelectedMarkers writes it (JsonUtility, pretty): a mass point, two linked land path nodes, a
-  // weather generator (a type the editor doesn't place) and a camera.
+  /**
+   * As FAFME's ExportSelectedMarkers writes it (JsonUtility, pretty): a mass point, two linked land path nodes, a
+   * weather generator (a type the editor doesn't place) and a camera.
+   */
   const char* const kFafme = R"({
     "Markers": [
         {

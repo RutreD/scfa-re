@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -19,8 +20,10 @@ namespace
   using moho::SRiverPoint;
   using moho::SRiverSegment;
 
-  // River A of the test map (tools/scenarios/water-rivers): a fall of 7.5 at (130, 76), a steep reach before it and
-  // after.
+  /**
+   * River A of the test map (tools/scenarios/water-rivers): a fall of 7.5 at (130, 76), a steep reach before it and
+   * after.
+   */
   SRiverDesc RiverA()
   {
     SRiverDesc desc;
@@ -196,7 +199,9 @@ namespace
     return fall;
   }
 
-  // Distance of a point of a strip past the lip line (downstream) and across the flow, from the middle of the lip.
+  /**
+   * Distance of a point of a strip past the lip line (downstream) and across the flow, from the middle of the lip.
+   */
   float AlongOf(
     const Emitter& fall,
     const Strip& s,
@@ -756,8 +761,10 @@ TEST(
 
 namespace
 {
-  // A camera at the origin looking down +z with a 90 degree field of view (row vectors, Direct3D depth 0..1, near 1,
-  // far 1000): clip = (x, y, z, 1) * M.
+  /**
+   * A camera at the origin looking down +z with a 90 degree field of view (row vectors, Direct3D depth 0..1, near 1,
+   * far 1000): clip = (x, y, z, 1) * M.
+   */
   void LookDownZ(
     float (&m)[16]
   )

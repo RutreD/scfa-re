@@ -10,26 +10,40 @@
 #include <cstdint>
 #include <string>
 
-// Rivers, render side (docs/modding/RIVERS.md, stages S3 and S4): the pure arithmetic of a river's flow (the speed
-// from the height gradient and the depth, the texel the water pixel shader reads, the two phases of the scrolled
-// normals) and the source patch of water2.fx that scrolls the normals along it. Render only: nothing here is read by
-// the sim. No engine types, so the host tests (tests/water/RiverFlowTests.cpp) compile it as it is; the flow texture of
-// a map's rivers and the shader variables are RiverFlowBind.h's.
+/**
+ * Rivers, render side (docs/modding/RIVERS.md, stages S3 and S4): the pure arithmetic of a river's flow (the speed
+ * from the height gradient and the depth, the texel the water pixel shader reads, the two phases of the scrolled
+ * normals) and the source patch of water2.fx that scrolls the normals along it. Render only: nothing here is read by
+ * the sim. No engine types, so the host tests (tests/water/RiverFlowTests.cpp) compile it as it is; the flow texture of
+ * a map's rivers and the shader variables are RiverFlowBind.h's.
+ */
 namespace moho::water
 {
-  /// The fastest visual speed of a river in world units a second (the B channel of the flow texture spans 0 .. this).
+  /**
+   * The fastest visual speed of a river in world units a second (the B channel of the flow texture spans 0 .. this).
+   */
   inline constexpr float kRiverMaxSpeed = 6.0f;
-  /// Manning's roughness of a natural channel.
+  /**
+   * Manning's roughness of a natural channel.
+   */
   inline constexpr float kRiverRoughness = 0.04f;
-  /// The shallowest water the speed formula takes (a ford is 0.04 deep: its flow is not zero).
+  /**
+   * The shallowest water the speed formula takes (a ford is 0.04 deep: its flow is not zero).
+   */
   inline constexpr float kRiverMinDepth = 0.05f;
-  /// How long one phase of the scrolled normals lasts, in game ticks (ten a second): three seconds.
+  /**
+   * How long one phase of the scrolled normals lasts, in game ticks (ten a second): three seconds.
+   */
   inline constexpr float kRiverPhaseTicks = 30.0f;
-  /// A river texel's alpha is at least this many of 255, so that "no river" (alpha 0) is its own value and a bilinear
-  /// tap at the edge of a river fades out over this range.
+  /**
+   * A river texel's alpha is at least this many of 255, so that "no river" (alpha 0) is its own value and a bilinear
+   * tap at the edge of a river fades out over this range.
+   */
   inline constexpr int kRiverTexelAlphaFloor = 16;
-  /// The shoreline cut-out of a river block is drawn at its level rounded to this fraction of a unit (the cells are
-  /// drawn grouped by level, one draw each).
+  /**
+   * The shoreline cut-out of a river block is drawn at its level rounded to this fraction of a unit (the cells are
+   * drawn grouped by level, one draw each).
+   */
   inline constexpr float kRiverShoreStep = 0.125f;
 
   [[nodiscard]] inline float RiverSmoothStep(
@@ -42,7 +56,9 @@ namespace moho::water
     return t * t * (3.0f - 2.0f * t);
   }
 
-  /** The visual speed of a river in world units a second: Manning's relation for an open channel. */
+  /**
+   * The visual speed of a river in world units a second: Manning's relation for an open channel.
+   */
   [[nodiscard]] inline float RiverSpeed(
     const float slope,
     const float depth,
@@ -57,7 +73,9 @@ namespace moho::water
     return std::min(v, kRiverMaxSpeed);
   }
 
-  /** How much white water a reach carries, 0 to 1: steep reaches (rapids) from a slope of 0.04. */
+  /**
+   * How much white water a reach carries, 0 to 1: steep reaches (rapids) from a slope of 0.04.
+   */
   [[nodiscard]] inline float RiverTurbulence(
     const float slope,
     const float depth,
@@ -69,17 +87,27 @@ namespace moho::water
     return std::clamp(steep + shallow, 0.0f, 1.0f);
   }
 
-  /// What one 2 x 2 block of the flow texture holds.
+  /**
+   * What one 2 x 2 block of the flow texture holds.
+   */
   struct SRiverFlowTexel
   {
-    /// Whether a river owns the block (alpha 0 in the texture where not).
+    /**
+     * Whether a river owns the block (alpha 0 in the texture where not).
+     */
     bool river = false;
-    /// Unit flow direction.
+    /**
+     * Unit flow direction.
+     */
     float dx = 0.0f;
     float dz = 0.0f;
-    /// World units a second, 0 .. kRiverMaxSpeed.
+    /**
+     * World units a second, 0 .. kRiverMaxSpeed.
+     */
     float speed = 0.0f;
-    /// 0 .. 1
+    /**
+     * 0 .. 1
+     */
     float turbulence = 0.0f;
   };
 
@@ -127,8 +155,10 @@ namespace moho::water
     return out;
   }
 
-  /// A texel as the 32 bits of an A8R8G8B8 texture (the shader reads r, g, b, a): the direction as `0.5 + 0.5 d`,
-  /// the speed over `kRiverMaxSpeed`, the turbulence over `kRiverTexelAlphaFloor .. 255`; all 0 without a river.
+  /**
+   * A texel as the 32 bits of an A8R8G8B8 texture (the shader reads r, g, b, a): the direction as `0.5 + 0.5 d`,
+   * the speed over `kRiverMaxSpeed`, the turbulence over `kRiverTexelAlphaFloor .. 255`; all 0 without a river.
+   */
   [[nodiscard]] inline std::uint32_t PackRiverFlowTexel(
     const SRiverFlowTexel& texel
   ) noexcept
@@ -151,8 +181,10 @@ namespace moho::water
     return (a << 24u) | (r << 16u) | (g << 8u) | b;
   }
 
-  /// The flow texture is read with smoothing: a texel without a river beside one that has gets its direction and speed
-  /// (alpha stays 0), or the current would turn toward nothing across the river's edge. `texels` is `width` x `height`.
+  /**
+   * The flow texture is read with smoothing: a texel without a river beside one that has gets its direction and speed
+   * (alpha stays 0), or the current would turn toward nothing across the river's edge. `texels` is `width` x `height`.
+   */
   inline void BleedRiverFlowTexels(
     const std::span<std::uint32_t> texels,
     const std::int32_t width,
@@ -186,7 +218,9 @@ namespace moho::water
     }
   }
 
-  /// The inverse of `PackRiverFlowTexel`, to the byte's precision.
+  /**
+   * The inverse of `PackRiverFlowTexel`, to the byte's precision.
+   */
   [[nodiscard]] inline SRiverFlowTexel UnpackRiverFlowTexel(
     const std::uint32_t bits
   ) noexcept
@@ -205,14 +239,18 @@ namespace moho::water
     return out;
   }
 
-  /// The two phases of the scrolled normals (the pixel shader's own arithmetic): each layer's coordinates are shifted
-  /// along the flow by `speed * t * period` for t = `t0` and `t1`, and the two reads are blended by a weight that is 0
-  /// at the instant a phase restarts, so nothing pops.
+  /**
+   * The two phases of the scrolled normals (the pixel shader's own arithmetic): each layer's coordinates are shifted
+   * along the flow by `speed * t * period` for t = `t0` and `t1`, and the two reads are blended by a weight that is 0
+   * at the instant a phase restarts, so nothing pops.
+   */
   struct SRiverPhase
   {
     float t0 = 0.0f;
     float t1 = 0.0f;
-    /// The weight of phase 0; phase 1 has `1 - w0`.
+    /**
+     * The weight of phase 0; phase 1 has `1 - w0`.
+     */
     float w0 = 0.0f;
   };
 
@@ -230,8 +268,10 @@ namespace moho::water
     return p;
   }
 
-  /// The levels of the vertices of a block (its four corners, or all nine): `valid[i]` says whether the river has a
-  /// value there; a vertex without one takes the mean of those that have, and without any `fallback`.
+  /**
+   * The levels of the vertices of a block (its four corners, or all nine): `valid[i]` says whether the river has a
+   * value there; a vertex without one takes the mean of those that have, and without any `fallback`.
+   */
   template <std::size_t N>
   inline int FillRiverBlockCorners(
     float (&level)[N],
@@ -256,7 +296,9 @@ namespace moho::water
     return count;
   }
 
-  /// The level of a block: the mean of its four corners.
+  /**
+   * The level of a block: the mean of its four corners.
+   */
   [[nodiscard]] inline float RiverBlockLevel(
     const float (&level)[4]
   ) noexcept
@@ -264,7 +306,9 @@ namespace moho::water
     return (level[0] + level[1] + level[2] + level[3]) * 0.25f;
   }
 
-  /// A level rounded to `kRiverShoreStep`.
+  /**
+   * A level rounded to `kRiverShoreStep`.
+   */
   [[nodiscard]] inline float RiverShoreLevel(
     const float level
   ) noexcept
@@ -272,12 +316,14 @@ namespace moho::water
     return std::floor(level / kRiverShoreStep + 0.5f) * kRiverShoreStep;
   }
 
-  /// The source patch of water2.fx for rivers: the vertex shaders keep the vertex's own height when the mesh being
-  /// drawn is a river's (`waterRiverParams.x`), and the pixel shader scrolls the normal layers along the flow texture,
-  /// in two phases, and adds the white water of steep and shallow reaches. It anchors on lines of the shipped shader
-  /// that the wave simulation patch leaves alone, so it applies to the shipped text and to the simulated one alike, and
-  /// it is a no-op at run time while `waterRiverParams` is all zero. Text in, text out; a text that does not carry the
-  /// anchors exactly once is left untouched.
+  /**
+   * The source patch of water2.fx for rivers: the vertex shaders keep the vertex's own height when the mesh being
+   * drawn is a river's (`waterRiverParams.x`), and the pixel shader scrolls the normal layers along the flow texture,
+   * in two phases, and adds the white water of steep and shallow reaches. It anchors on lines of the shipped shader
+   * that the wave simulation patch leaves alone, so it applies to the shipped text and to the simulated one alike, and
+   * it is a no-op at run time while `waterRiverParams` is all zero. Text in, text out; a text that does not carry the
+   * anchors exactly once is left untouched.
+   */
   struct RiverPatchResult
   {
     bool patched = false;
@@ -285,7 +331,9 @@ namespace moho::water
   };
   RiverPatchResult PatchWaterRivers(std::string& source);
 
-  /// The same for the detailed water (data/scfa/effects/water_hd.fx, the default on Direct3D 12 and Vulkan), which
-  /// is appended to a water2.fx that PatchWaterRivers changed: it draws with the same functions.
+  /**
+   * The same for the detailed water (data/scfa/effects/water_hd.fx, the default on Direct3D 12 and Vulkan), which
+   * is appended to a water2.fx that PatchWaterRivers changed: it draws with the same functions.
+   */
   RiverPatchResult PatchWaterDetailRivers(std::string& source);
 } // namespace moho::water

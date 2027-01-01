@@ -20,9 +20,13 @@ namespace scfa::gal::vulkan
 {
   namespace
   {
-    /** The colour and the depth format, VK_FORMAT_UNDEFINED for an attachment there isn't. */
+    /**
+     * The colour and the depth format, VK_FORMAT_UNDEFINED for an attachment there isn't.
+     */
     using Formats = std::pair<VkFormat, VkFormat>;
-    /** How a pass gets its colour, depth and stencil, their contents or a clear in their place, and what it keeps. */
+    /**
+     * How a pass gets its colour, depth and stencil, their contents or a clear in their place, and what it keeps.
+     */
     struct Loads
     {
       VkAttachmentLoadOp color = VK_ATTACHMENT_LOAD_OP_LOAD;
@@ -32,10 +36,14 @@ namespace scfa::gal::vulkan
 
       auto operator<=>(const Loads&) const = default;
     };
-    /** The colour and the depth view and the area's size. */
+    /**
+     * The colour and the depth view and the area's size.
+     */
     using Target = std::tuple<VkImageView, VkImageView, std::uint32_t, std::uint32_t>;
 
-    /** The device's passes. One per process, as the table (Vk()). */
+    /**
+     * The device's passes. One per process, as the table (Vk()).
+     */
     struct Passes
     {
       VkDevice device = VK_NULL_HANDLE;
@@ -43,7 +51,9 @@ namespace scfa::gal::vulkan
       std::map<VkImageView, VkFormat> views;
       std::map<std::pair<Formats, Loads>, VkRenderPass> renderPasses;
       std::map<Target, VkFramebuffer> framebuffers;
-      // The driver's functions behind the ones replaced here.
+      /**
+       * The driver's functions behind the ones replaced here.
+       */
       PFN_vkCreateImageView vkCreateImageView = nullptr;
       PFN_vkDestroyImageView vkDestroyImageView = nullptr;
       PFN_vkCreateGraphicsPipelines vkCreateGraphicsPipelines = nullptr;
@@ -116,7 +126,9 @@ namespace scfa::gal::vulkan
       return pass;
     }
 
-    /** The framebuffer that binds `target`'s views to `pass`. Call with the mutex held. */
+    /**
+     * The framebuffer that binds `target`'s views to `pass`. Call with the mutex held.
+     */
     VkFramebuffer FramebufferFor(
       const VkRenderPass pass,
       const Target& target
@@ -146,7 +158,9 @@ namespace scfa::gal::vulkan
       return framebuffer;
     }
 
-    /** Vulkan 1.0's stages for `stages`, or `none` for none: it has no name for that. */
+    /**
+     * Vulkan 1.0's stages for `stages`, or `none` for none: it has no name for that.
+     */
     VkPipelineStageFlags OldStages(
       const VkPipelineStageFlags2 stages,
       const VkPipelineStageFlags none
@@ -160,7 +174,9 @@ namespace scfa::gal::vulkan
       return (old != 0U) ? old : none;
     }
 
-    /** Vulkan 1.0's accesses for `access`. */
+    /**
+     * Vulkan 1.0's accesses for `access`.
+     */
     VkAccessFlags OldAccess(
       const VkAccessFlags2 access
     )

@@ -8,8 +8,10 @@
 
 namespace scfa::gal::vulkan
 {
-  // layout is COLOR_ATTACHMENT_OPTIMAL or DEPTH_STENCIL_ATTACHMENT_OPTIMAL.
-  // Current attachment views address mip 0 and layer 0 only.
+  /**
+   * layout is COLOR_ATTACHMENT_OPTIMAL or DEPTH_STENCIL_ATTACHMENT_OPTIMAL.
+   * Current attachment views address mip 0 and layer 0 only.
+   */
   inline VkImageMemoryBarrier2 AttachmentWriteBarrier(
     const VkImage image,
     const VkImageLayout layout,
@@ -39,8 +41,10 @@ namespace scfa::gal::vulkan
     return barrier;
   }
 
-  // The stages and accesses that use an image in `layout`, for one side of a layout change
-  // (`ren_VulkanPreciseBarriers`): as the source, the writes to make available; as the destination.
+  /**
+   * The stages and accesses that use an image in `layout`, for one side of a layout change
+   * (`ren_VulkanPreciseBarriers`): as the source, the writes to make available; as the destination.
+   */
   inline bool LayoutScope(
     const VkImageLayout layout,
     const bool source,
@@ -65,6 +69,10 @@ namespace scfa::gal::vulkan
       stages = VK_PIPELINE_STAGE_2_PRE_RASTERIZATION_SHADERS_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT |
         VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
       access = source ? VK_ACCESS_2_NONE : VK_ACCESS_2_SHADER_READ_BIT;
+      return true;
+    case VK_IMAGE_LAYOUT_GENERAL: // only targets that compute programs write (GpuBindings::writeTargets)
+      stages = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT;
+      access = VK_ACCESS_2_SHADER_WRITE_BIT;
       return true;
     case VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL:
       stages = VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT;

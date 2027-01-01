@@ -12,7 +12,9 @@ namespace scfa::gal::effects
 {
   namespace
   {
-    // The SPIR-V opcodes and enumerants used here (SPIR-V 1.x unified spec).
+    /**
+     * The SPIR-V opcodes and enumerants used here (SPIR-V 1.x unified spec).
+     */
     constexpr std::uint32_t kMagic = 0x07230203U;
     constexpr std::uint16_t kOpTypeInt = 21;
     constexpr std::uint16_t kOpTypeFloat = 22;

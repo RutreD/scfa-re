@@ -12,6 +12,7 @@
 
 namespace moho
 {
+  extern bool sim_EffectInputsOnDemand; // Added in our engine implementation
 
   class CEffectImpl : public IEffect
   {
@@ -75,10 +76,42 @@ namespace moho
     virtual void Interpolate();
 
     /**
+     * Added in our engine implementation (sim_EffectInputsOnDemand): makes what only drawing, a script or a save reads
+     * of an effect (its textures, their names, an emitter's curves) as its constructor would have. Once.
+     */
+    void NeedInputs() const
+    {
+      if (mInputs != EInputs::Made) {
+        const_cast<CEffectImpl*>(this)->MakeInputs();
+      }
+    }
+
+    /**
      * Returns cached reflection descriptor for `CEffectImpl`.
      */
     [[nodiscard]]
     static scfa::RType* StaticGetClass();
+
+  protected:
+    /**
+     * Added in our engine implementation: which inputs are still to be made (NeedInputs).
+     */
+    enum class EInputs : std::uint8_t
+    {
+      Made = 0,
+      NoCurves = 1, // the effect only runs out its lifetime: its curves stay empty
+      All = 2,
+    };
+
+    /**
+     * Makes the inputs from the blueprint; an effect that leaves nothing for later has none to make.
+     */
+    virtual void MakeInputs();
+
+    /**
+     * At the end of a constructor: whether the inputs wait for their first use.
+     */
+    void LeaveInputs();
 
   public:
     scfa::fastvector_n<float, 26> mParams;
@@ -87,6 +120,7 @@ namespace moho
     SEntAttachInfo mEntityInfo;
     std::uint8_t mNewAttachment;
     std::uint8_t mFidelities = 0x7u; // EFFECT_Fidelities of its blueprint; in the padding here, and not saved
+    EInputs mInputs = EInputs::Made; // in the padding too; a save makes the inputs first
     VMatrix4 mMatrix;
   };
 } // namespace moho

@@ -1,0 +1,35 @@
+# Added to collector.yaml when the server has a bucket (compose.bucket.yaml, README.md "Sim-speed reports in a
+# bucket"): the sim-speed reports players agreed to send (`faf.simspeed`, one per played game) also go to an
+# S3-compatible bucket (AWS, Cloudflare R2, MinIO), as gzip'd OTLP JSON under simspeed/<year>/<month>/<day>/. Desync and
+# crash records don't. Every record stays in received.jsonl too, so a bucket that is down loses nothing.
+#
+# The key comes from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY; it needs to write objects only. How long reports are
+# kept is the bucket's lifecycle rule.
+processors:
+  filter/simspeed:
+    error_mode: ignore
+    logs:
+      log_record: # a record that matches is dropped from this pipeline
+        - 'attributes["event.name"] != "faf.simspeed"'
+  # Reports of a few minutes share one object.
+  batch/bucket:
+    timeout: ${env:FAF_BUCKET_BATCH}
+
+exporters:
+  awss3:
+    s3uploader:
+      region: ${env:FAF_BUCKET_REGION}
+      s3_bucket: ${env:FAF_BUCKET}
+      s3_prefix: simspeed
+      s3_partition_format: "%Y/%m/%d"
+      endpoint: ${env:FAF_BUCKET_ENDPOINT}
+      s3_force_path_style: true
+      compression: gzip
+    marshaler: otlp_json
+
+service:
+  pipelines:
+    logs/simspeed:
+      receivers: [otlp]
+      processors: [filter/simspeed, batch/bucket]
+      exporters: [awss3]

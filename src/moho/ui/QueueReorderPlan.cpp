@@ -184,4 +184,53 @@ namespace moho::queue_reorder
     }
     return std::move(plan).Flatten();
   }
+
+  Plan PlanMoveBuildItem(
+    const std::int32_t factoryId,
+    const std::vector<std::vector<CmdId>>& items,
+    const std::size_t from,
+    const std::size_t to
+  )
+  {
+    Plan plan{};
+    if (from == to || from >= items.size() || to >= items.size() || items.front().empty()) {
+      return plan;
+    }
+
+    const CmdId inProduction = items.front().front();
+    std::vector<CmdId> moved = items[from];
+    std::erase(moved, inProduction);
+
+    // The orders that stay, and the one of them the moved ones go before.
+    std::vector<CmdId> queue;
+    std::vector<CmdId> staying;
+    std::size_t place = 0;
+    for (std::size_t i = 0; i < items.size(); ++i) {
+      if (i == to && to < from) {
+        place = std::max<std::size_t>(staying.size(), 1u);
+      }
+      for (const CmdId command : items[i]) {
+        queue.push_back(command);
+        if (std::ranges::find(moved, command) == moved.end()) {
+          staying.push_back(command);
+        }
+      }
+      if (i == to && to > from) {
+        place = staying.size();
+      }
+    }
+
+    std::vector<CmdId> after = staying;
+    after.insert(after.begin() + static_cast<std::ptrdiff_t>(place), moved.begin(), moved.end());
+    if (moved.empty() || after == queue) {
+      return plan;
+    }
+    for (const CmdId command : moved) {
+      plan.mSteps.push_back(Step{EStepKind::Insert, command, At(staying, place), {factoryId}});
+    }
+    for (const CmdId command : moved) {
+      plan.mSteps.push_back(Step{EStepKind::Remove, command, kAppend, {factoryId}});
+    }
+    return plan;
+  }
 } // namespace moho::queue_reorder

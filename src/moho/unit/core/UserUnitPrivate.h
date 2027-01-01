@@ -202,21 +202,22 @@ namespace
           break;
         }
 
-        UserCommandIssueHelper* const helperToInsert =
+        const UserCommandIssueHelper* const before =
           FindSessionCommandIssueHelperById(WLD_GetActiveSession(), pending.mIndex);
-        if (helperToInsert == nullptr) {
+        if (before == nullptr) {
           break;
         }
 
         WeakPtr<UserCommandIssueHelper>* insertionPoint = manager.resolvedLinks.begin();
-        while (insertionPoint != manager.resolvedLinks.end() && insertionPoint->GetObjectPtr() != helperToInsert) {
+        while (insertionPoint != manager.resolvedLinks.end() && insertionPoint->GetObjectPtr() != before) {
           ++insertionPoint;
         }
         if (insertionPoint == nullptr) {
           break;
         }
 
-        const WeakPtr<UserCommandIssueHelper> inserted(helperToInsert);
+        // Changed in our engine implementation: the new order, not a second copy of the one it goes before.
+        const WeakPtr<UserCommandIssueHelper> inserted(pending.mHelper);
         manager.resolvedLinks.InsertAt(insertionPoint, &inserted, &inserted + 1);
         break;
       }

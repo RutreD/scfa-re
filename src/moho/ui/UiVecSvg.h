@@ -2,10 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-// Added in our engine implementation: the SVG compiler of tools/ui-vec/vecpack.py in C++, for pictures the interface
-// builds while it runs (Lua-made SVG text). It understands the same SVG subset and makes the same layers, paints and
-// segments, so a runtime picture draws on the GPU exactly as a compiled one; anything outside the subset is refused
-// with a reason and the caller draws the picture as a texture instead.
+// Added in our engine implementation: compiles the interface's SVG pictures into layers, paints and segments that the
+// GPU draws at any size: the drawings of data/scfa/svg, the launcher's icons (UiDrawings.h) and what Lua writes while
+// the interface runs. It takes a part of SVG; anything else is refused with a reason, and the caller draws the picture
+// as a texture instead.
 
 #include <cstdint>
 #include <expected>
@@ -26,7 +26,9 @@ namespace moho
     bool operator==(const UiVecPointD&) const = default;
   };
 
-  /** A quadratic Bezier in picture units (a line has its middle as control point). */
+  /**
+   * A quadratic Bezier in picture units (a line has its middle as control point).
+   */
   struct UiVecQuadD
   {
     UiVecPointD p[3];
@@ -63,8 +65,10 @@ namespace moho
 
   inline constexpr double kUiVecTolerance = 1.0 / 64.0;
 
-  /** `text` (one SVG document) as layers and paints, or why it can't be; `name` only names it in the reason. With
-   *  `target` (x, y, width, height) the document's view box is stretched onto it and the picture is in its units. */
+  /**
+   * `text` (one SVG document) as layers and paints, or why it can't be; `name` only names it in the reason. With
+   * `target` (x, y, width, height) the document's view box is stretched onto it and the picture is in its units.
+   */
   [[nodiscard]] std::expected<UiVecCompiled, std::string> UiVecCompileSvg(
     std::string_view text,
     std::string_view name,
@@ -72,11 +76,15 @@ namespace moho
     const double* target = nullptr
   );
 
-  /** A pack (UiVecFormat.h) of `pictures`, sorted by name as the converter writes it; or why not (a point too far
-   *  outside its viewBox). */
+  /**
+   * A pack (UiVecFormat.h) of `pictures`, sorted by name; or why not (a point too far
+   * outside its viewBox).
+   */
   [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string>
   UiVecBuildPack(std::span<const std::pair<std::string, UiVecCompiled>> pictures);
-  /** The same, from names and pictures kept elsewhere. */
+  /**
+   * The same, from names and pictures kept elsewhere.
+   */
   [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string>
   UiVecBuildPack(std::span<const std::pair<std::string_view, const UiVecCompiled*>> pictures);
 } // namespace moho

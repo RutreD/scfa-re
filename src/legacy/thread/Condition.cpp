@@ -1,5 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// GUARDED(platform): all of this file:
+// https://github.com/Draiget/scfa-re/blob/master/docs/platforms/order/threads-and-memory.md#locks
 #include "legacy/thread/Condition.h"
 
 #include <limits>
@@ -66,7 +68,9 @@ namespace fa
     ::CloseHandle(AsHandle(mMutex));
   }
 
-  // boost's condition_impl::notify_all (Win32).
+  /**
+   * boost's condition_impl::notify_all (Win32).
+   */
   void condition::notify_all()
   {
     unsigned signals = 0;
@@ -99,7 +103,9 @@ namespace fa
     }
   }
 
-  // boost's condition_impl::enter_wait (Win32): register as blocked while the gate is open.
+  /**
+   * boost's condition_impl::enter_wait (Win32): register as blocked while the gate is open.
+   */
   void condition::EnterWait()
   {
     Acquire(mGate);
@@ -107,7 +113,9 @@ namespace fa
     ReleaseOne(mGate);
   }
 
-  // boost's condition_impl::do_wait (Win32).
+  /**
+   * boost's condition_impl::do_wait (Win32).
+   */
   void condition::DoWait()
   {
     Acquire(mQueue);

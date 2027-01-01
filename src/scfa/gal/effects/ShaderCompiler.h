@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "ModernHlsl.h"
+#include "SettledConstants.h"
 
 namespace scfa::gal::effects
 {
@@ -32,7 +33,9 @@ namespace scfa::gal::effects
     std::string messages; // errors, or warnings on success
   };
 
-  /** One input of a vertex shader's signature. */
+  /**
+   * One input of a vertex shader's signature.
+   */
   struct ShaderInput
   {
     enum class Component : std::uint8_t
@@ -52,7 +55,9 @@ namespace scfa::gal::effects
   class ShaderCompiler
   {
   public:
-    /** The process-wide compiler; loads DXC on first use. */
+    /**
+     * The process-wide compiler; loads DXC on first use.
+     */
     [[nodiscard]] static ShaderCompiler& Instance();
 
     ShaderCompiler(const ShaderCompiler&) = delete;
@@ -60,7 +65,9 @@ namespace scfa::gal::effects
 
     [[nodiscard]] bool Available() const noexcept;
 
-    /** Why DXC could not be loaded (empty when it was). */
+    /**
+     * Why DXC could not be loaded (empty when it was).
+     */
     [[nodiscard]] const std::string& LoadError() const noexcept;
 
     /**
@@ -85,7 +92,9 @@ namespace scfa::gal::effects
       const std::vector<std::wstring>& extraArguments
     ) const;
 
-    /** The input signature of a DXIL shader (empty when it cannot be read). */
+    /**
+     * The input signature of a DXIL shader (empty when it cannot be read).
+     */
     [[nodiscard]] std::vector<ShaderInput> ReflectInputs(const std::vector<std::uint8_t>& dxil) const;
 
     /**
@@ -94,7 +103,17 @@ namespace scfa::gal::effects
      */
     [[nodiscard]] std::uint64_t ReflectTextureSlots(const std::vector<std::uint8_t>& dxil) const;
 
-    /** A digest of the loaded compiler, for shader cache keys. */
+    /**
+     * Added in our engine implementation (ren_SettledShaders): the scalars and vectors a DXIL shader reads from the
+     * constant buffer at register b0, arrays, matrices and structs left out. `buffer` gets that buffer's name, empty
+     * for the globals.
+     */
+    [[nodiscard]] std::vector<ConstantVector>
+    ReflectConstants(const std::vector<std::uint8_t>& dxil, std::string& buffer) const;
+
+    /**
+     * A digest of the loaded compiler, for shader cache keys.
+     */
     [[nodiscard]] const std::string& Version() const noexcept;
 
   private:

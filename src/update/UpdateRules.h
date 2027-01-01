@@ -17,22 +17,34 @@
 
 namespace moho
 {
-  /** This engine's releases on GitHub, newest first. Fixed, so nothing outside the game can point it elsewhere. */
+  /**
+   * This engine's releases on GitHub, newest first. Fixed, so nothing outside the game can point it elsewhere.
+   */
   inline constexpr const char* kReleasesUrl = "https://api.github.com/repos/Draiget/scfa-re/releases?per_page=20";
 
-  /** "2026.11.016" and "2026.11.016-nightly": a build of a release itself, which installs others over it. */
+  /**
+   * "2026.11.016" and "2026.11.016-nightly": a build of a release itself, which installs others over it.
+   */
   [[nodiscard]] bool IsReleaseVersion(std::string_view version);
 
-  /** Whether release `a` came out before release `b`; a nightly comes before the release of its number. */
+  /**
+   * Whether release `a` came out before release `b`; a nightly comes before the release of its number.
+   */
   [[nodiscard]] bool IsOlderRelease(std::string_view a, std::string_view b);
 
-  /** Whether the staged release `tag` is of no use to the `running` build: both are releases, and it isn't newer. */
+  /**
+   * Whether the staged release `tag` is of no use to the `running` build: both are releases, and it isn't newer.
+   */
   [[nodiscard]] bool IsStaleStage(std::string_view tag, std::string_view running);
 
-  /** Where release files may come from: this engine's release downloads on GitHub, and nowhere else. */
+  /**
+   * Where release files may come from: this engine's release downloads on GitHub, and nowhere else.
+   */
   [[nodiscard]] bool AllowedReleaseUrl(std::string_view url);
 
-  /** release.json's entry with `field` == `value`: its file name and SHA-256 (lowercase). */
+  /**
+   * release.json's entry with `field` == `value`: its file name and SHA-256 (lowercase).
+   */
   [[nodiscard]] std::expected<std::pair<std::string, std::string>, std::string>
   ManifestFile(const scfa::online::JsonNode& manifest, const std::string& field, const std::string& value);
 
@@ -43,12 +55,14 @@ namespace moho
   [[nodiscard]] std::expected<std::string, std::string>
   ReleaseListsFile(const std::string& manifestText, std::string_view sha256);
 
-  /** What startup knows about how the game was started (moho/app/OutsideLaunch.cpp). */
+  /**
+   * What startup knows about how the game was started (moho/app/OutsideLaunch.cpp).
+   */
   struct OutsideLaunchFacts
   {
     bool handoff = false;       ///< `/scfahandoff`: a launcher hands the game its sign-in and the game to play
     bool gpgnet = false;        ///< `/gpgnet`: the FAF client's ICE adapter runs the lobby over GPGNet (legacy)
-    bool nativeNet = false;     ///< `/nativenet`: the game's own network, which a legacy launch can't use
+    bool nativeNet = false;     ///< `/nativenet`: the game's own network
     bool serverSession = false; ///< `/connectserver`: a game on our server, which takes over startup
     bool rejoin = false;        ///< `/rejoin`: back to a match after a crash (issue #275)
     bool testBuild = false;     ///< a build for the multiplayer test rigs (SCFA_EXTERNAL_LAUNCH_LINK)

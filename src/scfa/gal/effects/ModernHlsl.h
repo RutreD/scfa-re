@@ -38,10 +38,12 @@ namespace scfa::gal::effects
   {
     Vertex,
     Pixel,
-    // Added in our engine implementation (tessellation, Direct3D 12 and Vulkan):
-    // a pass that names a hull and a domain function draws its triangles as
-    // 3-point patches. Both are plain functions; GenerateModernHlsl writes the
-    // attributed entry points.
+    /**
+     * Added in our engine implementation (tessellation, Direct3D 12 and Vulkan):
+     * a pass that names a hull and a domain function draws its triangles as
+     * 3-point patches. Both are plain functions; GenerateModernHlsl writes the
+     * attributed entry points.
+     */
     Hull,
     Domain,
   };
@@ -53,7 +55,9 @@ namespace scfa::gal::effects
     Texture3D,
   };
 
-  /** A texture parameter's view in one dimension, on register t<slot>. */
+  /**
+   * A texture parameter's view in one dimension, on register t<slot>.
+   */
   struct TextureSlot
   {
     std::string parameter;
@@ -61,7 +65,9 @@ namespace scfa::gal::effects
     std::uint32_t slot = 0;
   };
 
-  /** One compiled entry point. */
+  /**
+   * One compiled entry point.
+   */
   struct ShaderEntry
   {
     ShaderStage stage = ShaderStage::Vertex;
@@ -71,7 +77,9 @@ namespace scfa::gal::effects
     std::string alphaTest{}; // Added in our engine implementation: "|alphatest(5,128)", the test its code has, or empty
   };
 
-  /** One member of a struct parameter, relative to the start of its element. */
+  /**
+   * One member of a struct parameter, relative to the start of its element.
+   */
   struct ConstantMember
   {
     std::uint32_t offset = 0;
@@ -84,7 +92,9 @@ namespace scfa::gal::effects
     ScalarType scalarType = ScalarType::Float;
   };
 
-  /** Where one parameter lives in $Globals (row-major packing, -Zpr). */
+  /**
+   * Where one parameter lives in $Globals (row-major packing, -Zpr).
+   */
   struct ConstantSlot
   {
     std::uint32_t parameter = 0;         // index into EffectDescription::parameters
@@ -106,15 +116,30 @@ namespace scfa::gal::effects
   {
     std::string hlsl;
     std::vector<TextureSlot> textures; // register t<slot>
-    // Samplers sit on register s<i> for EffectDescription::samplers[i].
+    /**
+     * Added in our engine implementation: how many textures the effect's texture array has, on the registers from
+     * kTextureListSlot on (Device::SetEffectTextureList); 0 without one.
+     */
+    std::uint32_t textureList = 0;
+    /**
+     * Samplers sit on register s<i> for EffectDescription::samplers[i].
+     */
     std::vector<ShaderEntry> entries;
     ConstantLayout constants;
     std::vector<std::string> notes;
   };
 
-  /** Registers the generated views and samplers stay below. */
+  /**
+   * Registers the generated views and samplers stay below.
+   */
   inline constexpr std::uint32_t kMaxTextureSlots = 64;
   inline constexpr std::uint32_t kMaxSamplerSlots = 64;
+
+  /**
+   * Added in our engine implementation: the registers of an effect's texture array, the last of the views'.
+   */
+  inline constexpr std::uint32_t kTextureListSlot = 16;
+  inline constexpr std::uint32_t kTextureListSize = kMaxTextureSlots - kTextureListSlot;
 
   /**
    * Generates the HLSL for `source` (the text `description` was parsed from)
@@ -122,6 +147,8 @@ namespace scfa::gal::effects
    */
   [[nodiscard]] ModernEffect GenerateModernHlsl(std::string_view source, EffectDescription& description);
 
-  /** HLSL packing of the numeric parameters, in declaration order. */
+  /**
+   * HLSL packing of the numeric parameters, in declaration order.
+   */
   [[nodiscard]] ConstantLayout ComputeConstantLayout(const EffectDescription& description);
 } // namespace scfa::gal::effects

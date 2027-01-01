@@ -17,8 +17,10 @@ namespace moho
 
   constexpr auto kPlayerUidBufSize = 16;
 
-  // Binary symbols in current FA read-clones resolve this layout as
-  // `moho::SNetPeer`.
+  /**
+   * Binary symbols in current FA read-clones resolve this layout as
+   * `moho::SNetPeer`.
+   */
   class SPeer : public TDatListItem<SPeer, void>
   {
   public:

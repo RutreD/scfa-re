@@ -12,6 +12,7 @@
 #include "scfa/core/utils/SharedPtrUtils.h"
 #include "moho/containers/TDatList.h"
 #include "moho/render/camera/VTransform.h"
+#include "moho/unit/UnitTickStamps.h"
 
 namespace scfa
 {
@@ -33,11 +34,13 @@ namespace moho
    */
   void POSE_SetKeepClientHandles(bool keep) noexcept;
   /**
-   * Whether `actor`'s poses are held for a client. Those of 11 bones always are, as each update
-   * has to take a new block from `SimBlockLane`, which decides the block the next formation gets.
+   * Whether `actor`'s poses are held for a client. On x86 those of 11 bones always are: when one is freed decides
+   * the address the next formation gets.
    */
   [[nodiscard]] bool POSE_HoldClientHandles(const CAniActor& actor) noexcept;
-  /** The mesh handles of the recon records, which no sim code reads. */
+  /**
+   * The mesh handles of the recon records, which no sim code reads.
+   */
   [[nodiscard]] bool POSE_KeepClientHandles() noexcept;
 
   class CAniPose;
@@ -87,8 +90,10 @@ namespace moho
   class CAniActor
   {
   public:
-    // Added in our engine implementation (sim_UnitParts, 64-bit): a unit's first actor sits in the
-    // block behind the unit (moho/core/PartSlab.h).
+    /**
+     * Added in our engine implementation (sim_UnitParts, 64-bit): a unit's first actor sits in the
+     * block behind the unit (moho/core/PartSlab.h).
+     */
     SCFA_PART_SLAB_ALLOCATED
 
     CAniActor() = default;
@@ -154,8 +159,10 @@ namespace moho
      */
     void UpdateManipulators(const VTransform& worldTransform);
 
-    /// Added in our engine implementation (sim_ParallelPose): true when `test` holds for every
-    /// enabled manipulator.
+    /**
+     * Added in our engine implementation (sim_ParallelPose): true when `test` holds for every
+     * enabled manipulator.
+     */
     [[nodiscard]] bool AllEnabledManipulators(bool (*test)(const IAniManipulator& manipulator)) const;
 
     /**
@@ -205,73 +212,129 @@ namespace moho
     std::shared_ptr<CAniPose> mPose;
     std::shared_ptr<CAniPose> mPriorPose;
     TDatList<IAniManipulator, void> mManipulatorsByPrecedence;
+
+    /**
+     * Added in our engine implementation (sim_PoseQueueKept): the bits of mPoseQueueKept.
+     */
+    static constexpr std::uint8_t kPoseQueueYes = 1u;     // every one can run in a pose job, also at the next steps
+    static constexpr std::uint8_t kPoseQueueStorage = 2u; // one reads the army's stored resources
+    static constexpr std::uint8_t kPoseQueueAim = 4u;     // the aim manipulators have no target and stand still
+    static constexpr std::uint8_t kPoseQueueArm = 8u;     // so does the builder arm, while its builder has no target
 #if SCFA_ARCH_64BIT
-    /// Kept so that asking does not read the pose, which a worker has just written; every
-    /// assignment of `mPose` is followed by RememberPoseLane.
-    bool mPoseInBinaryLane = false;
-    /// Added in our engine implementation (sim_PoseSteadySkip): `mPriorPose` holds the same pose as `mPose`
-    /// (bones, flags, world transform, scale), as the last full update left them.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): `mPriorPose` holds the same pose as `mPose`
+     * (bones, flags, world transform, scale), as the last full update left them.
+     */
     bool mPriorPoseMatches = false;
-    /// Added in our engine implementation (sim_PoseSteadySkip): how many enabled manipulators the
-    /// last full update ran.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): how many enabled manipulators the
+     * last full update ran.
+     */
     std::uint8_t mPoseRunCount = 0u;
-    /// Added in our engine implementation (sim_PoseSteadySkip): full (not skipped) pose updates so far; each
-    /// manipulator the last one ran holds it in `IAniManipulator::mPoseRunStamp`.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): full (not skipped) pose updates so far; each
+     * manipulator the last one ran holds it in `IAniManipulator::mPoseRunStamp`.
+     */
     std::uint32_t mFullPoseUpdates = 0u;
-    /// Added in our engine implementation (sim_PoseSteadySkip): `CAniPose::EditCount` of `mPose` and
-    /// `mPriorPose` when the last full update ended.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): `CAniPose::EditCount` of `mPose` and
+     * `mPriorPose` when the last full update ended.
+     */
     std::uint32_t mPoseEditStamp = 0u;
     std::uint32_t mPriorPoseEditStamp = 0u;
-    /// Added in our engine implementation (sim_PoseEditWatch): 0 while neither pose was written since the last
-    /// full update began to watch them (`mPoseWatched`); any counted write of either sets it.
+    /**
+     * Added in our engine implementation (sim_PoseEditWatch): 0 while neither pose was written since the last
+     * full update began to watch them (`mPoseWatched`); any counted write of either sets it.
+     */
     std::uint8_t mPoseEdited = 1u;
-    /// Added in our engine implementation (sim_PoseEditWatch): both poses' `mEditWatch`
-    /// point at `mPoseEdited`.
+    /**
+     * Added in our engine implementation (sim_PoseEditWatch): both poses' `mEditWatch`
+     * point at `mPoseEdited`.
+     */
     bool mPoseWatched = false;
-    /// Added in our engine implementation (sim_PoseEditWatch): `mPose`'s world transform
-    /// when the watch began.
+    /**
+     * Added in our engine implementation (sim_PoseEditWatch): `mPose`'s world transform
+     * when the watch began.
+     */
     VTransform mSteadyWorld{};
-    /// Added in our engine implementation (sim_PoseSleep): the last update was skipped as steady and nothing
-    /// that could end that has happened since (POSE_WakeActor clears it); what the steady tests read of the unit
-    /// when it fell asleep.
-    bool mPoseAsleep = false;
-    SPoseSleepInputs mPoseSleepInputs{};
-    /// Added in our engine implementation (sim_PoseSpare): the pose the last full update retired while a client
-    /// still held it; the next one writes the new pose into it once nobody else holds it. Never saved.
+    /**
+     * Added in our engine implementation (sim_PoseSpare): the pose the last full update retired while a client
+     * still held it; the next one writes the new pose into it once nobody else holds it. Never saved.
+     */
     std::shared_ptr<CAniPose> mSparePose;
+
+    /**
+     * The unit's turn reads and writes the fields below at every step, and the pose update, on a worker, the ones
+     * above: apart, so that neither takes the other's cache line, wherever in a line the actor begins.
+     */
+#if SCFA_ARCH_ARM64                                 // sim_PoseQueueKept
+    static constexpr std::size_t kCacheLine = 128u; // Apple's processors; others have 64
+#else
+    static constexpr std::size_t kCacheLine = 64u;
+#endif
+    std::byte mApart[kCacheLine - alignof(void*)]{};
+    /**
+     * Added in our engine implementation (sim_PoseSleep): the last update was skipped as steady and nothing
+     * that could end that has happened since (POSE_WakeActor clears it); what the steady tests read of the unit
+     * when it fell asleep.
+     */
+    bool mPoseAsleep = false;
+    /**
+     * An 11-bone pose, whose every update takes a number from `SimBlockLane`. Kept so that asking does not read the
+     * pose, which a worker has just written; RememberPoseLane follows wherever `mPose` gets another skeleton's pose.
+     */
+    bool mPoseInBinaryLane = false;
+    /**
+     * Added in our engine implementation (sim_PoseQueueKept): what a walk over the enabled manipulators found for the
+     * pose queue, kPoseQueue* bits; 0: walk. POSE_WakeActor clears it.
+     */
+    std::uint8_t mPoseQueueKept = 0u;
+    SPoseSleepInputs mPoseSleepInputs{};
     static constexpr std::uint8_t kPoseRunCountOverflow = 0xFFu;
 #endif
-    /// Added in our engine implementation (sim_PoseEditWatch): watch both poses (when no other actor watches
-    /// either); drop the watch.
+    /**
+     * Added in our engine implementation (sim_PoseEditWatch): watch both poses (when no other actor watches
+     * either); drop the watch.
+     */
     void WatchPoses() noexcept;
     void UnwatchPoses() noexcept;
     void RememberPoseLane() noexcept;
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseSpare): makes the spare pose `mPose` when no one else holds it and
-    /// it fits `mPriorPose`; otherwise the pose in `mPose` becomes the spare and `mPose` is left empty.
+    /**
+     * Added in our engine implementation (sim_PoseSpare): makes the spare pose `mPose` when no one else holds it and
+     * it fits `mPriorPose`; otherwise the pose in `mPose` becomes the spare and `mPose` is left empty.
+     */
     [[nodiscard]] bool TakeSparePose() noexcept;
-    /// Added in our engine implementation (sim_PoseSpareCheck): what differs between `mPose`, just started in a
-    /// reused object, and a newly made pose started the same way (`bone` gets its index); null when nothing does.
+    /**
+     * Added in our engine implementation (sim_PoseSpareCheck): what differs between `mPose`, just started in a
+     * reused object, and a newly made pose started the same way (`bone` gets its index); null when nothing does.
+     */
     [[nodiscard]] const char* ReusedPoseDifference(const VTransform& worldTransform, std::size_t* bone = nullptr) const;
 #endif
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseSleepCheck): the update under `worldTransform` would
-    /// be skipped as steady.
+    /**
+     * Added in our engine implementation (sim_PoseSleepCheck): the update under `worldTransform` would
+     * be skipped as steady.
+     */
     [[nodiscard]] bool WouldSkipAsSteady(
       const VTransform& worldTransform
     ) const
     {
       return mPriorPoseMatches && IsSteadyPoseStep(worldTransform);
     }
-    /// Added in our engine implementation (sim_PoseSleepCheck): why the update would not be skipped
-    /// (for the check log).
+    /**
+     * Added in our engine implementation (sim_PoseSleepCheck): why the update would not be skipped
+     * (for the check log).
+     */
     [[nodiscard]] const char* WhyNotSteady(const VTransform& worldTransform) const;
 #endif
 
   private:
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseSteadySkip): this update would give the pose of the last one
-    /// (see the definition).
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): this update would give the pose of the last one
+     * (see the definition).
+     */
     [[nodiscard]] bool IsSteadyPoseStep(const VTransform& worldTransform) const;
 #endif
   };
@@ -280,18 +343,40 @@ namespace moho
   extern bool sim_PoseSleep;
   extern bool sim_PoseSleepCheck;
 
-  /// Added in our engine implementation (sim_PoseSleep): something that a pose-asleep actor's steady test reads may
-  /// have changed (a manipulator made, destroyed, enabled or disabled, any script call on a manipulator, the weapon's.
+  static_assert(
+    offsetof(CAniActor, mPoseAsleep) >=
+        offsetof(CAniActor, mSparePose) + sizeof(CAniActor::mSparePose) + CAniActor::kCacheLine - alignof(void*) &&
+      offsetof(CAniActor, mSparePose) % alignof(void*) == 0u,
+    "no cache line holds a field the pose update writes and one the unit's turn reads"
+  );
+  static_assert(
+    offsetof(CAniActor, mPose) < offsetof(CAniActor, mSparePose) &&
+      offsetof(CAniActor, mPriorPoseMatches) < offsetof(CAniActor, mSparePose) &&
+      offsetof(CAniActor, mSteadyWorld) < offsetof(CAniActor, mSparePose) &&
+      offsetof(CAniActor, mPoseInBinaryLane) > offsetof(CAniActor, mPoseAsleep) &&
+      offsetof(CAniActor, mPoseQueueKept) > offsetof(CAniActor, mPoseAsleep) &&
+      offsetof(CAniActor, mPoseSleepInputs) > offsetof(CAniActor, mPoseAsleep),
+    "the pose update's fields come before mApart, the unit's turn's after it"
+  );
+
+  /**
+   * Added in our engine implementation (sim_PoseSleep): something that a pose-asleep actor's steady test reads may
+   * have changed (a manipulator made, destroyed, enabled or disabled, any script call on a manipulator, the weapon's.
+   */
   inline void POSE_WakeActor(
     CAniActor* const actor
   ) noexcept
   {
     if (actor != nullptr) {
       actor->mPoseAsleep = false;
+      actor->mPoseQueueKept = 0u; // Added in our engine implementation (sim_PoseQueueKept)
+      UNIT_NoteInputObject(&actor->mPoseEdited);
     }
   }
 
-  /// The dead / stunned / being-built bits a pose-asleep actor compares (the aim manipulator's steady test reads them).
+  /**
+   * The dead / stunned / being-built bits a pose-asleep actor compares (the aim manipulator's steady test reads them).
+   */
   [[nodiscard]] inline std::uint8_t POSE_SleepUnitBits(
     const bool dead,
     const bool stunned,

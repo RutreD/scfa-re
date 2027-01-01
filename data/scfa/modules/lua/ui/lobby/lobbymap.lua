@@ -1,4 +1,5 @@
--- The open lobby's map comes by itself when this player lacks it, as a match's does before the join (mapfetch.lua).
+-- The open lobby's map comes by itself when this player lacks it, as a match's does before the join (mapfetch.lua); in
+-- a LAN game from the host's computer first, which has the very map (lanshare.lua).
 -- FAF's lobby only tells the host that the map is missing. The lobby hook (/scfa/lua/ui/lobby/lobby.lua) calls Follow
 -- after each of FAF's UpdateGame; our lobby screen shows State where the map's picture is, FAF's gets the text by Show.
 --
@@ -17,7 +18,8 @@ local fetching = false -- a map's job hasn't ended yet, this one's or a stopped 
 
 --- `file` is the map of the lobby `of` now: fetches it unless the game has it, once for each time the host sets it.
 --- `of` has Open() -> whether that lobby still is, Say(text) for its chat on this computer, Show(text) for how far the
---- map is (or why it doesn't come), and Arrived() for when it is here.
+--- map is (or why it doesn't come), and Arrived() for when it is here; and, where the host gives files, FromHost(file,
+--- folder, show, wanted), which waits for the map: true, or false and why.
 function Follow(of, file)
     local key = string.lower(file)
     if current and current.of == of and current.key == key then
@@ -48,7 +50,17 @@ function Follow(of, file)
         end
         -- The host names the file: a map that is here isn't fetched over for a file it doesn't have.
         local here, why = ScfaLibrary_HasMap(folder), nil
-        if not here then
+        if not here and of.FromHost then
+            LOG('scfa-re lobby: the map ' .. file .. ' is not on this computer; getting it from the host')
+            of.Say(T('The map %s is not on this computer; getting it from the host.', folder))
+            fetching = true
+            here, why = of.FromHost(file, folder, Show, Wanted)
+            fetching = false
+            if not here and Wanted() then
+                LOG('scfa-re lobby: the map ' .. folder .. ' did not come from the host: ' .. tostring(why))
+            end
+        end
+        if not here and Wanted() then
             LOG('scfa-re lobby: the map ' .. file .. ' is not on this computer; getting it from FAF')
             of.Say(T('The map %s is not on this computer; getting it from FAF.', folder))
             local id

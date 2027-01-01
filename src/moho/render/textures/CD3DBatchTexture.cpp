@@ -4,7 +4,6 @@
 
 #include <bit>
 #include <cstdint>
-#include <new>
 #include <type_traits>
 
 #include "moho/misc/ID3DDeviceResources.h"
@@ -29,7 +28,9 @@ namespace
 
 namespace moho
 {
-  // Recursive, which takes it again.
+  /**
+   * Recursive, which takes it again.
+   */
   std::recursive_mutex sResourceLock{};
 
   void register_sResourceLock()
@@ -122,16 +123,13 @@ namespace moho
   {
     std::shared_ptr<CD3DBatchTexture> outTexture;
 
-    std::shared_ptr<SBatchTextureData> data(new (std::nothrow) SBatchTextureData());
-    if (!data) {
-      return outTexture;
-    }
+    std::shared_ptr<SBatchTextureData> data(new SBatchTextureData());
 
     if (!BuildBatchTextureDataFromRows(*data, width, height, dxt5Blocks, sourcePitchBytes)) {
       return outTexture;
     }
 
-    std::shared_ptr<CD3DRawBatchTexture> rawTexture(new (std::nothrow) CD3DRawBatchTexture(data, 0u));
+    std::shared_ptr<CD3DRawBatchTexture> rawTexture(new CD3DRawBatchTexture(data, 0u));
     outTexture = rawTexture;
     return outTexture;
   }
@@ -149,8 +147,10 @@ namespace
 
   BatchTextureResourceLockBootstrap gBatchTextureResourceLockBootstrap;
 
-  // Added in our engine implementation (dedicated-server plan WPL.4): sBatchTextureFromFile
-  // (CD3DBatchTexture.h).
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4): sBatchTextureFromFile
+   * (CD3DBatchTexture.h).
+   */
   [[maybe_unused]] const bool gBatchTextureFromFileSet =
     (moho::sBatchTextureFromFile = &moho::CD3DBatchTexture::FromFile, true);
 } // namespace

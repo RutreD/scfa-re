@@ -124,8 +124,10 @@ namespace moho
     void MemberSerialize(scfa::WriteArchive* archive) const;
 
   public:
-    // Borrowed from CWldMap; the session hands the loaded map's prop list
-    // straight over and Sim::Setup walks it to spawn each entry.
+    /**
+     * Borrowed from CWldMap; the session hands the loaded map's prop list
+     * straight over and Sim::Setup walks it to spawn each entry.
+     */
     CWldProps* mProps;
     fa::vector<fa::string> mStrVec;
     std::int32_t mInitSeed;

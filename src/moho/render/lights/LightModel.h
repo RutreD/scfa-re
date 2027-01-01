@@ -45,12 +45,14 @@ namespace moho::lights::model
     11600.0f; // the three limits are the earlier 6 / 400 / 8000 times 1.45, the factor the flash intensity grew by
               // (0.55 to 0.8): the same lights stay in the same class
 
-  // Quality levels (Options > Video > Dynamic Lights, cvar ren_DynLights).
-  //   Off     no lights
-  //   Low     only the very big ones: nukes and the biggest explosions
-  //   Medium  also the smaller big ones (T3 / experimental artillery, large explosions)
-  //   High    most lights: everything but tiny sparks and faint glows
-  //   Ultra   all of them
+  /**
+   * Quality levels (Options > Video > Dynamic Lights, cvar ren_DynLights).
+   *   Off     no lights
+   *   Low     only the very big ones: nukes and the biggest explosions
+   *   Medium  also the smaller big ones (T3 / experimental artillery, large explosions)
+   *   High    most lights: everything but tiny sparks and faint glows
+   *   Ultra   all of them
+   */
   enum Quality
   {
     kOff = 0,
@@ -93,7 +95,9 @@ namespace moho::lights::model
     return kMinor;
   }
 
-  // The lowest importance class a quality level lets through; kClassCount = nothing.
+  /**
+   * The lowest importance class a quality level lets through; kClassCount = nothing.
+   */
   constexpr int MinClassFor(
     const int quality
   )
@@ -152,8 +156,10 @@ namespace moho::lights::model
     // its gun and the ground around
     return Clamp(2.4f * size + 2.5f, 5.0f, 40.0f);
   }
-  // Per sprite, before the texture and ramp brightness. What a sprite emits follows its area: the energy is
-  // proportional to the size (with the radius, which is also proportional to it, the power follows the area).
+  /**
+   * Per sprite, before the texture and ramp brightness. What a sprite emits follows its area: the energy is
+   * proportional to the size (with the radius, which is also proportional to it, the power follows the area).
+   */
   inline float GlowEnergy(
     const float size
   )
@@ -176,8 +182,10 @@ namespace moho::lights::model
     return Clamp(0.28f + 0.2f * size, 0.28f, 0.60f);
   }
 
-  // A beam is a long bright line (laser, ion blast, a unit's build or reclaim ray): wider than a trail's thread,
-  // brighter than a trail.
+  /**
+   * A beam is a long bright line (laser, ion blast, a unit's build or reclaim ray): wider than a trail's thread,
+   * brighter than a trail.
+   */
   constexpr float BeamRadius(
     const float width
   )
@@ -191,8 +199,10 @@ namespace moho::lights::model
     return Clamp(1.4f + 0.6f * width, 1.4f, 1.9f);
   }
 
-  // A very big light is weakened (the same intensity over a ten times larger area is ten times the light), but not
-  // below a floor that grows with the radius: a nuke has to stay a nuke.
+  /**
+   * A very big light is weakened (the same intensity over a ten times larger area is ten times the light), but not
+   * below a floor that grows with the radius: a nuke has to stay a nuke.
+   */
   constexpr float WeakenFloor(
     const float radius
   )
@@ -213,7 +223,9 @@ namespace moho::lights::model
   // pops.
   constexpr float kFadeInSeconds = 0.08f;
   constexpr float kFadeOutSeconds = 0.30f;
-  // Big lights (a nuke flash covers the screen) cost a pixel evaluation everywhere: only the strongest few are kept.
+  /**
+   * Big lights (a nuke flash covers the screen) cost a pixel evaluation everywhere: only the strongest few are kept.
+   */
   constexpr float kBigLightRadius = 80.0f;
   constexpr int kMaxBigLights = 8;
   constexpr float kMinVisible = 0.02f; // colour x intensity below this adds nothing visible: the light is dropped

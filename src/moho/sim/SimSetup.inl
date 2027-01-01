@@ -218,7 +218,9 @@ Sim* Sim::Create(
   throw std::runtime_error(message.c_str());
 }
 
-/** Reverse-construction teardown. Stops the task stages. */
+/**
+ * Reverse-construction teardown. Stops the task stages.
+ */
 Sim::~Sim()
 {
   // Added in our engine implementation (issue #216): a dump still owed is taken while the state
@@ -227,6 +229,13 @@ Sim::~Sim()
 
   lights::SimLightsOnSimDestroyed(this); // Lua dynamic lights (visual only, docs/graphics/DYNAMIC_LIGHTS.md)
   environment::SimOnDestroyed(this);     // what its scripts asked of the map environment (visual only)
+
+#if SCFA_ARCH_64BIT
+  UNIT_ReportSplitTicks(); // sim_UnitComputeCheck
+  UNIT_ReportTicksAhead(); // sim_UnitTicksAhead
+  STEER_ReportAhead();     // sim_SteeringAhead
+  NAV_ReportAhead();       // sim_NavigatorsAhead
+#endif
 
   // Stop the three task stages (disk-watcher + two sim task stages).
   mDiskWatcherTaskStage.Teardown();

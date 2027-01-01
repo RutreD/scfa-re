@@ -3,6 +3,7 @@
 // ShieldRippleMath (src/moho/render/ShieldRippleMath.h): where a wave on a shield dome enters a dome that overlaps it
 // (ren_ShieldRipples), how far it has run by then, and how large a hit's wave is for its damage.
 
+#include <algorithm>
 #include <cmath>
 #include <gtest/gtest.h>
 
@@ -21,7 +22,9 @@ namespace
 
   constexpr float kPi = 3.14159265f;
 
-  // How far the point `direction` * radius from `ball`'s middle is from `other`'s surface.
+  /**
+   * How far the point `direction` * radius from `ball`'s middle is from `other`'s surface.
+   */
   float OffSurface(
     const Ball& ball,
     const float (&direction)[3],
@@ -60,8 +63,10 @@ namespace
     EXPECT_NEAR(Arc(up, up, 10.0f), 0.0f, 1.0e-3f);
   }
 
-  // The wave enters the other dome on the circle both surfaces share, on the hit's side, and the delay is the way
-  // the wave runs on the dome that was hit.
+  /**
+   * The wave enters the other dome on the circle both surfaces share, on the hit's side, and the delay is the way
+   * the wave runs on the dome that was hit.
+   */
   TEST(
     ShieldRippleMath,
     EntryLiesOnBothDomesNearestTheHit

@@ -103,7 +103,9 @@ namespace
     EXPECT_EQ(Str("return ran"), "UI_SelectByCategory AIR");
   }
 
-  // The mouse is where the last finger was, on the button itself.
+  /**
+   * The mouse is where the last finger was, on the button itself.
+   */
   TEST_F(
     LuaGriffKeys,
     SpreadAttackTakesTheOrdersOfTheUnitWithTheMost
@@ -140,8 +142,10 @@ namespace
     EXPECT_EQ(Str("return Names()"), "select_air");
   }
 
-  // Griff Enhanced: an action that acts where the mouse is runs at the next tap on the map, which FAF's ping mode
-  // takes.
+  /**
+   * Griff Enhanced: an action that acts where the mouse is runs at the next tap on the map, which FAF's ping mode
+   * takes.
+   */
   TEST_F(
     LuaGriffKeys,
     AnActionAtTheMouseWaitsForTheNextTap
@@ -181,8 +185,10 @@ namespace
     EXPECT_TRUE(Bool("return said == nil and Waiting() == false"));
   }
 
-  // A right click, a mouse's click and a change of the selection end FAF's command mode as a click of a ping does, not
-  // as a cancel: the action is the tap's alone, so none of them runs it.
+  /**
+   * A right click, a mouse's click and a change of the selection end FAF's command mode as a click of a ping does, not
+   * as a cancel: the action is the tap's alone, so none of them runs it.
+   */
   TEST_F(
     LuaGriffKeys,
     AnyOtherEndOfItsModePutsAWaitingActionAway
@@ -197,7 +203,9 @@ namespace
     EXPECT_TRUE(Bool("return ran == nil"));
   }
 
-  // The column of those actions is Griff Enhanced's: plain Griff shows none of them in the rail either.
+  /**
+   * The column of those actions is Griff Enhanced's: plain Griff shows none of them in the rail either.
+   */
   TEST_F(
     LuaGriffKeys,
     ActionsAtTheMouseAreGriffEnhancedsAlone
@@ -211,7 +219,9 @@ namespace
     EXPECT_EQ(Str("return Names()"), "copy_orders select_air");
   }
 
-  // FAF hides its UI while a mission's scene runs (griffhud.lua, Frame), and the panel lay over the prologue.
+  /**
+   * FAF hides its UI while a mission's scene runs (griffhud.lua, Frame), and the panel lay over the prologue.
+   */
   TEST_F(
     LuaGriffKeys,
     TheOpenPanelIsPutAwayOnce

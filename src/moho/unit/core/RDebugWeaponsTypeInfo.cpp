@@ -45,7 +45,7 @@ namespace moho
 
   scfa::RRef RDebugWeaponsTypeInfo::NewRef()
   {
-    return debug_reflection::NewRef<RDebugWeapons>(RDebugWeapons::sType);
+    return debug_reflection::NewRef<RDebugWeapons>();
   }
 
   scfa::RRef RDebugWeaponsTypeInfo::CtrRef(

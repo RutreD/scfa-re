@@ -138,7 +138,9 @@ namespace moho
 
   namespace
   {
-    /** The engine constructs exactly one `SelectionListener` for the process lifetime. */
+    /**
+     * The engine constructs exactly one `SelectionListener` for the process lifetime.
+     */
     SelectionListener& GlobalSelectionListener() noexcept
     {
       static SelectionListener sListener;

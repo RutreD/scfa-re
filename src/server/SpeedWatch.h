@@ -12,7 +12,9 @@
 
 namespace scfa::server
 {
-  /** A beat at speed +0. A beat that takes longer is speed -1 (`RATE_GameRateToSpeed` rounds down). */
+  /**
+   * A beat at speed +0. A beat that takes longer is speed -1 (`RATE_GameRateToSpeed` rounds down).
+   */
   inline constexpr float kSpeedZeroBeatMs = 100.0f;
 
   inline constexpr double kSpeedHoldSeconds = 15.0;
@@ -20,7 +22,9 @@ namespace scfa::server
   inline constexpr double kCalmHoldSeconds = 30.0;
   inline constexpr float kCalmShare = 0.85f;
 
-  /** `WLD_GetSimRate`'s scale: speed +0 is ten beats a second, and ten steps are ten times that. */
+  /**
+   * `WLD_GetSimRate`'s scale: speed +0 is ten beats a second, and ten steps are ten times that.
+   */
   [[nodiscard]] inline double SecondsPerBeat(
     const int speed
   )
@@ -28,7 +32,9 @@ namespace scfa::server
     return 0.1 / std::pow(10.0, speed * 0.1);
   }
 
-  /** The nearest speed step to a rate of beats, within what the game-speed controls allow. */
+  /**
+   * The nearest speed step to a rate of beats, within what the game-speed controls allow.
+   */
   [[nodiscard]] inline int SpeedOfBeatRate(
     const double beatsPerSecond
   )
@@ -62,7 +68,9 @@ namespace scfa::server
   class CSpeedWatch
   {
   public:
-    /** Warns when a beat takes `warnBeatMs` or more. */
+    /**
+     * Warns when a beat takes `warnBeatMs` or more.
+     */
     explicit CSpeedWatch(
       const float warnBeatMs
     )

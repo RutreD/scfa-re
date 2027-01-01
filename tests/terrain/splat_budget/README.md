@@ -10,12 +10,10 @@ allocator or bypass its container assertions. The target is excluded from the de
 scfa test release -R splat_budget
 ```
 
-The commands build x64 alone. For x86, with the README's toolchain requirements:
+On Windows, for the 32-bit game:
 
 ```powershell
-cmake --preset clang-x86-release
-cmake --build --preset clang-x86-release --target scfa_splat_budget_tests
-ctest --test-dir build/clang-x86-release -R '^splat_budget$' --output-on-failure
+scfa test shipped --target windows-x86 -R splat_budget
 ```
 
 No `build.ps1` copy/deploy step is needed. Normal engine runtime libraries must
@@ -37,6 +35,8 @@ Coverage:
   the live prefix intact, smaller-fidelity success retaining a larger failure,
   default/invalid views leaving backoff untouched, and thread-local isolation.
 - A view's budget snapshot remaining fixed until the next prepare call.
+- `CDecalManager::RemoveDecals`: a removal id ends a splat without an end tick
+  (as a game on our server may send) and leaves one with an end tick alone.
 
 These are native budget/container tests, not end-to-end terrain collector or
 atlas tests. Restart and sparse-output scenarios call the production budget

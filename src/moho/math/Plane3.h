@@ -24,7 +24,9 @@ namespace moho::math
       : Normal(normal)
       , Constant(constant)
     {}
-    /** The plane through `point` with `normal`. */
+    /**
+     * The plane through `point` with `normal`.
+     */
     constexpr Plane3(
       const Vector3<Real>& normal,
       const Vector3<Real>& point
@@ -32,7 +34,9 @@ namespace moho::math
       : Normal(normal)
       , Constant(normal.Dot(point))
     {}
-    /** The plane through three points, normal (p1 - p0) x (p2 - p0) normalised. */
+    /**
+     * The plane through three points, normal (p1 - p0) x (p2 - p0) normalised.
+     */
     Plane3(
       const Vector3<Real>& p0,
       const Vector3<Real>& p1,
@@ -42,7 +46,9 @@ namespace moho::math
       , Constant(Normal.Dot(p0))
     {}
 
-    /** Signed distance, positive on the normal's side (for a unit normal). */
+    /**
+     * Signed distance, positive on the normal's side (for a unit normal).
+     */
     [[nodiscard]] constexpr Real DistanceTo(
       const Vector3<Real>& point
     ) const noexcept
@@ -50,7 +56,9 @@ namespace moho::math
       return Normal.Dot(point) - Constant;
     }
 
-    /** +1 on the normal's side, -1 behind, 0 on the plane (and for NaN). */
+    /**
+     * +1 on the normal's side, -1 behind, 0 on the plane (and for NaN).
+     */
     [[nodiscard]] constexpr int WhichSide(
       const Vector3<Real>& point
     ) const noexcept

@@ -52,8 +52,10 @@ namespace
 
   constexpr float kMaxTextScale = 64.0f;
 
-  /** Added in our engine implementation: the shortened text of a control with SetEllipsis, kept until its text, width
-   *  or font change. Only such controls are here. */
+  /**
+   * Added in our engine implementation: the shortened text of a control with SetEllipsis, kept until its text, width
+   * or font change. Only such controls are here.
+   */
   struct STextEllipsis
   {
     std::string mSource;
@@ -63,7 +65,8 @@ namespace
   };
   std::map<const moho::CMauiText*, STextEllipsis> sTextEllipses;
 
-  /** The text cut to `width` with "..." after the last whole UTF-8 character that fits; the text itself when it fits.
+  /**
+   * The text cut to `width` with "..." after the last whole UTF-8 character that fits; the text itself when it fits.
    */
   void FitEllipsis(
     STextEllipsis& fit,
@@ -913,7 +916,9 @@ int moho::cfunc_CMauiTextSetEllipsis(
   return cfunc_CMauiTextSetEllipsisL(ResolveBindingState(luaContext));
 }
 
-/** Added in our engine implementation: `Text:SetEllipsis(bool)`; only the controls that ask pay for it. */
+/**
+ * Added in our engine implementation: `Text:SetEllipsis(bool)`; only the controls that ask pay for it.
+ */
 moho::CScrLuaInitForm* moho::func_CMauiTextSetEllipsis_LuaFuncDef()
 {
   static CScrLuaBinder binder(

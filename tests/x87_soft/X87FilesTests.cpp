@@ -23,7 +23,9 @@ namespace
 {
   using Texts = std::vector<std::string>;
 
-  /// Files in memory, with the failures a disk can have.
+  /**
+   * Files in memory, with the failures a disk can have.
+   */
   class MemoryFiles final : public Files
   {
   public:

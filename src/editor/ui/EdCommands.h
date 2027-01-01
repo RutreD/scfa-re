@@ -25,11 +25,15 @@ namespace scfa::editor
     std::function<void()> run;
     std::function<std::string()> why;
     std::function<bool()> checked;
-    /** False for the commands a menu makes one of per entry (each recent map): the palette leaves them out. */
+    /**
+     * False for the commands a menu makes one of per entry (each recent map): the palette leaves them out.
+     */
     bool palette = true;
   };
 
-  /** A menu entry: a command, a separator, or a submenu with fixed items or items made when it opens. */
+  /**
+   * A menu entry: a command, a separator, or a submenu with fixed items or items made when it opens.
+   */
   struct EdMenuItem
   {
     std::string command; // a command's id
@@ -39,7 +43,9 @@ namespace scfa::editor
     std::function<std::vector<EdMenuItem>()> provider; // a submenu filled when it opens (Open Recent)
   };
 
-  /** One menu of the title bar: its label (an `&` before the letter Alt opens it with) and entries. */
+  /**
+   * One menu of the title bar: its label (an `&` before the letter Alt opens it with) and entries.
+   */
   struct EdMenu
   {
     std::string label;
@@ -49,23 +55,39 @@ namespace scfa::editor
   class EdCommands
   {
   public:
-    /** Adds the command, or replaces the one with the same id; its keys are written canonically. */
+    /**
+     * Adds the command, or replaces the one with the same id; its keys are written canonically.
+     */
     void Add(EdCommand command);
     [[nodiscard]] const EdCommand* Find(std::string_view id) const;
-    /** Why it can't run now: empty when it can, "no such command" when there is none. */
+    /**
+     * Why it can't run now: empty when it can, "no such command" when there is none.
+     */
     [[nodiscard]] std::string WhyNot(std::string_view id) const;
     [[nodiscard]] bool Checked(std::string_view id) const;
-    /** Runs it when it can run; false, with nothing done, when it can't or doesn't exist. */
+    /**
+     * Runs it when it can run; false, with nothing done, when it can't or doesn't exist.
+     */
     bool Run(std::string_view id);
-    /** The command one of whose chords is `chord` (any spelling ParseChord takes), or null. */
+    /**
+     * The command one of whose chords is `chord` (any spelling ParseChord takes), or null.
+     */
     [[nodiscard]] const EdCommand* ForChord(std::string_view chord) const;
-    /** Every command with `chord`, in the registry's order: a key runs the first of them that can run now. */
+    /**
+     * Every command with `chord`, in the registry's order: a key runs the first of them that can run now.
+     */
     [[nodiscard]] std::vector<const EdCommand*> AllForChord(std::string_view chord) const;
-    /** Pairs of commands that share a chord, with the chord: Settings › Keys warns about each. */
+    /**
+     * Pairs of commands that share a chord, with the chord: Settings › Keys warns about each.
+     */
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> Clashes() const;
-    /** Gives the command other keys (Settings › Keys); false when there is no such command. */
+    /**
+     * Gives the command other keys (Settings › Keys); false when there is no such command.
+     */
     bool SetKeys(std::string_view id, std::string_view keys);
-    /** A title that follows the state ("Play" / "Stop"); false when there is no such command. */
+    /**
+     * A title that follows the state ("Play" / "Stop"); false when there is no such command.
+     */
     bool SetTitle(std::string_view id, std::string_view title);
     [[nodiscard]] const std::vector<EdCommand>& All() const noexcept
     {
@@ -81,9 +103,13 @@ namespace scfa::editor
    * "Shift+Control+S" give "Ctrl+Shift+S"; "del" gives "Delete"). Empty when it isn't one chord.
    */
   [[nodiscard]] std::string CanonicalChord(std::string_view chord);
-  /** Each chord of a command's keys, canonical; "Ctrl+Y, Ctrl+Shift+Z" gives two. Bad chords are left out. */
+  /**
+   * Each chord of a command's keys, canonical; "Ctrl+Y, Ctrl+Shift+Z" gives two. Bad chords are left out.
+   */
   [[nodiscard]] std::vector<std::string> SplitChords(std::string_view keys);
-  /** The keys written canonically, chords joined by ", ". */
+  /**
+   * The keys written canonically, chords joined by ", ".
+   */
   [[nodiscard]] std::string CanonicalKeys(std::string_view keys);
 
   /**
@@ -92,8 +118,12 @@ namespace scfa::editor
    */
   [[nodiscard]] int FuzzyScore(std::string_view query, std::string_view text);
 
-  /** The label without its `&` (the letter Alt opens it with): "&File" gives "File". */
+  /**
+   * The label without its `&` (the letter Alt opens it with): "&File" gives "File".
+   */
   [[nodiscard]] std::string MenuLabelText(std::string_view label);
-  /** The letter after the `&`, upper-case, or 0. */
+  /**
+   * The letter after the `&`, upper-case, or 0.
+   */
   [[nodiscard]] char MenuAccessKey(std::string_view label);
 } // namespace scfa::editor

@@ -10,11 +10,14 @@
 
 namespace
 {
+  using moho::CloudShadowPass;
   using moho::LightLayerOwner;
   using moho::LightLayerOwnerOf;
   using moho::LightLayerPass;
 
-  /** How often a view put each effect's light on the frame, and in how many full-size passes. */
+  /**
+   * How often a view put each effect's light on the frame, and in how many full-size passes.
+   */
   struct Drawn
   {
     int ambient = 0;
@@ -22,6 +25,9 @@ namespace
     int bounce = 0;
     int passes = 0;
     int frameCopies = 0;
+    int clouds = 0;           // the clouds' shadows, by whichever draw
+    int cloudPasses = 0;      // by one of their own
+    int lightAfterClouds = 0; // light a cloud's shadow should lie on
   };
 
   struct Effects
@@ -31,24 +37,43 @@ namespace
     bool lampsLit = false; // a lamp reaches the view
     bool bounce = false;
     bool bounceComes = true; // the view's own conditions for the call, which the layer can't ask
+    bool clouds = false;
+    bool fuse = true; // ren_LightFuse
+    bool hdr = true;  // the frame holds more than 1
   };
 
-  /** One view, with the calls and questions in the order of WRenViewport::RenderWorldView. */
+  /**
+   * One view, with the calls and questions in the order of WRenViewport::RenderWorldView.
+   */
   [[nodiscard]] Drawn DrawView(
     LightLayerPass& pass,
     const Effects& on
   )
   {
     Drawn drawn;
+    CloudShadowPass shadows;
+    const auto light = [&](int& term) {
+      ++term;
+      drawn.lightAfterClouds += drawn.clouds;
+    };
+    const auto layerDrawn = [&](const bool lampsInIt, const bool lampsFollow) { // LightLayer::Draw
+      if (on.fuse && !lampsFollow && (lampsInIt || on.hdr) && shadows.CanTake()) {
+        shadows.Take();
+        ++drawn.clouds;
+      }
+    };
     if (on.ambient) { // LightLayer::TakeAmbient
       pass.Finish();
       const LightLayerOwner owner = LightLayerOwnerOf({true, on.lamps, on.bounce});
       if (owner == LightLayerOwner::None) {
-        ++drawn.ambient;
+        light(drawn.ambient);
         ++drawn.passes;
       } else {
         pass.HoldAmbient(owner);
       }
+    }
+    if (on.fuse && (pass.HoldsAmbient() || (on.lamps && on.bounce))) { // LightLayer::WillDraw
+      shadows.Write(on.clouds, true);
     }
     bool lampsWait = false;
     if (on.lamps) { // LightLayer::LampsWait
@@ -63,11 +88,14 @@ namespace
       drawn.frameCopies += on.lampsLit ? 1 : 0; // ren_LightCopySkip 2
       if (pass.HoldsAmbient()) {
         pass.Finish();
-        ++drawn.ambient;
+        light(drawn.ambient);
         ++drawn.passes;
-        drawn.lamps += on.lampsLit ? 1 : 0;
+        if (on.lampsLit) {
+          light(drawn.lamps);
+        }
+        layerDrawn(on.lampsLit, false);
       } else if (on.lampsLit) {
-        ++drawn.lamps;
+        light(drawn.lamps);
         ++drawn.passes;
       }
     }
@@ -75,24 +103,40 @@ namespace
       const bool copied = pass.BounceNeedsFrameCopy(on.lamps && on.lampsLit); // LightLayer::NeedsFrameCopy
       drawn.frameCopies += copied ? 1 : 0;
       if (pass.Owner() == LightLayerOwner::Bounce && (on.lampsLit || pass.HoldsAmbient())) {
-        drawn.ambient += pass.HoldsAmbient() ? 1 : 0;
+        if (pass.HoldsAmbient()) {
+          light(drawn.ambient);
+        }
         EXPECT_EQ(copied, on.lamps && on.lampsLit); // lamps are put over a copy only
-        drawn.lamps += (on.lamps && on.lampsLit) ? 1 : 0;
+        if (on.lamps && on.lampsLit) {
+          light(drawn.lamps);
+        }
+        light(drawn.bounce);
+        layerDrawn(on.lampsLit, false);
+      } else {
+        light(drawn.bounce);
       }
-      ++drawn.bounce;
       ++drawn.passes;
       pass.Finish();
     }
     const LightLayerOwner owner = pass.Owner(); // LightLayer::EndView
     if (pass.HoldsAmbient()) {
-      ++drawn.ambient;
+      light(drawn.ambient);
       ++drawn.passes;
+      layerDrawn(false, owner == LightLayerOwner::Bounce && on.lamps);
     }
     pass.Finish();
     if (owner == LightLayerOwner::Bounce && on.lamps && on.lampsLit) {
-      ++drawn.lamps;
+      light(drawn.lamps);
       ++drawn.passes;
     }
+    if (!shadows.WrittenAhead()) { // SkySim::RenderCloudShadows
+      shadows.Write(on.clouds, false);
+    }
+    if (shadows.Finish()) {
+      ++drawn.clouds;
+      ++drawn.cloudPasses;
+    }
+    EXPECT_FALSE(shadows.CanTake() || shadows.WrittenAhead());
     return drawn;
   }
 } // namespace
@@ -177,4 +221,37 @@ TEST(
       EXPECT_EQ(pass.Owner(), LightLayerOwner::None) << set;
     }
   }
+}
+
+/**
+ * Whatever set of effects is on, and also when the bounce call stays out: the clouds' shadows once, over all light, and
+ * in the light layer's draw whenever that is the last one in a frame that can take them.
+ */
+TEST(
+  LightLayerPlan,
+  CloudShadowsOnceAndOverAllLight
+)
+{
+  int taken = 0;
+  for (int set = 0; set < 256; ++set) {
+    const auto bit = [set](const int which) {
+      return (set & (1 << which)) != 0;
+    };
+    const Effects on{bit(0), bit(1), bit(1) && bit(2), bit(3), bit(4), bit(5), bit(6), bit(7)};
+    LightLayerPass pass;
+    for (int view = 0; view < 2; ++view) {
+      const Drawn drawn = DrawView(pass, on);
+      EXPECT_EQ(drawn.clouds, on.clouds ? 1 : 0) << set;
+      EXPECT_EQ(drawn.lightAfterClouds, 0) << set;
+      if (!on.fuse) {
+        EXPECT_EQ(drawn.cloudPasses, drawn.clouds) << set;
+      }
+      const bool layer = on.bounce ? on.bounceComes && (on.ambient || on.lampsLit) : on.ambient && on.lamps;
+      if (on.fuse && layer && (on.hdr || on.lampsLit)) {
+        EXPECT_EQ(drawn.cloudPasses, 0) << set;
+        taken += drawn.clouds;
+      }
+    }
+  }
+  EXPECT_GT(taken, 0);
 }

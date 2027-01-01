@@ -197,7 +197,7 @@ This round makes the data each step writes smaller and keeps what the busy code 
 
 - An entity whose mesh, underlay, sounds and intel ranges did not change, and that has no attachments, sends a 124-byte record to the screen's data instead of the 272-byte whole one (`sim_SyncEntityDelta`).
 - Intel grids keep a bit per cell next to the cell counts, and the point tests read the bit, an eighth of the memory (`sim_IntelGridBits`).
-- Threat maps find a blip through a flat table and skip clearing rows that are already zero (`sim_ThreatBlipIndex`, `sim_ThreatZeroCells`); decals that every army already sees leave the per-step walk (`sim_DecalSettledSkip`).
+- Threat maps find a blip through a flat table and skip clearing rows that are already zero (`sim_ThreatBlipIndex`, `sim_ThreatZeroCells`); decals whose visibility can no longer change leave the per-step walk (`sim_DecalSettledSkip`).
 - On 64-bit, a bone's visible and interpolation flags share its first cache line, and a pose's busy fields move ahead of its bone array.
 
 Against the master before them (b054765fa's sim code), two paired tests of the 12-player game on one sim thread gave +5.6 % and +4.7 % more steps per second, with 5 % fewer cycles and 7-8 % fewer cycles waiting for memory. Every switch is in [Switches](../reference/SWITCHES.md).

@@ -28,12 +28,14 @@ namespace scfa::headless
     std::atomic<bool> gInstalled{false};
     std::string gInstallError;
 
-    // Runs once in the sim's Lua state. `rec(key, level)` is the C recorder; `level` is the
-    // writer's stack level seen from it (3 through `__newindex` and its handler, 2 through the
-    // `table.insert` wrapper). Every table in the
-    // sim shares one default metatable (empty in the game's Lua); a recorded table gets a copy
-    // of it plus a `__newindex`. Writes of nil (the engine clears `PausedBy` every beat) are not
-    // counted.
+    /**
+     * Runs once in the sim's Lua state. `rec(key, level)` is the C recorder; `level` is the
+     * writer's stack level seen from it (3 through `__newindex` and its handler, 2 through the
+     * `table.insert` wrapper). Every table in the
+     * sim shares one default metatable (empty in the game's Lua); a recorded table gets a copy
+     * of it plus a `__newindex`. Writes of nil (the engine clears `PausedBy` every beat) are not
+     * counted.
+     */
     constexpr const char* kInstallScript = R"lua(
 local rec = __scfa_sync_record
 local setmetatable, getmetatable, rawset, type, unpack = setmetatable, getmetatable, rawset, type, unpack
@@ -83,7 +85,9 @@ end
       }
     }
 
-    /** A script's path inside its archive ("lua/sim/score.lua"), or Lua's short name. */
+    /**
+     * A script's path inside its archive ("lua/sim/score.lua"), or Lua's short name.
+     */
     [[nodiscard]] std::string SourceName(
       const lua_Debug& frame
     )

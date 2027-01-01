@@ -8,12 +8,14 @@
 
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <mutex>
 #include <new>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/gal/effects/ShaderJobQueue.h"
 
 using scfa::gal::effects::RunShaderJob;
@@ -23,7 +25,9 @@ using scfa::gal::effects::ShaderTurn;
 
 namespace
 {
-  /** The marks of a CompiledEntry, whose header needs the engine. */
+  /**
+   * The marks of a CompiledEntry, whose header needs the engine.
+   */
   struct Entry
   {
     bool attempted = false;
@@ -94,6 +98,31 @@ TEST(
   }, [](const char*) {
     throw std::bad_alloc();
   }));
+}
+
+/**
+ * In the game a refused request ends the program (scfa/core/memory/MemoryRefusal.h), but not that of a shader.
+ */
+TEST(
+  GalShaderJobQueue,
+  AShaderWithoutMemoryIsLeftOutAndTheGameGoesOn
+)
+{
+  static int sEnds = 0;
+  sEnds = 0;
+  const std::uint32_t before = scfa::RefusedCount(scfa::RefusableRequest::Shader);
+  const scfa::WithRefusalRule game(scfa::RefusalRule([](const std::bad_alloc&) {
+    ++sEnds;
+  }, scfa::RefusalRule::kEverySize));
+  std::string told;
+  EXPECT_FALSE(RunShaderJob([] {
+    scfa::MemoryRefused::Throw(64);
+  }, [&told](const char* const what) {
+    told = what;
+  }));
+  EXPECT_EQ(told, "The system gave no memory: 64 bytes were asked for");
+  EXPECT_EQ(sEnds, 0);
+  EXPECT_EQ(scfa::RefusedCount(scfa::RefusableRequest::Shader), before + 1);
 }
 
 TEST(

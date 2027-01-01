@@ -10,6 +10,8 @@
 // next larger one through a 3x3 tent, and the largest is added onto the head. The sum of the levels is a glow that
 // falls off smoothly over a large part of the screen, around lights, explosions and shields, where the original
 // blur reaches a few pixels.
+// `ren_BloomLean` 2 (the source after a `#define WIDE_JOINED 1` line): the last step adds the original bloom as well
+// (t5), which then has no pass of its own onto the head.
 
 namespace moho
 {
@@ -23,6 +25,9 @@ cbuffer WideBloomConstants : register(b0)
 };
 
 Texture2D<float4> Glow : register(t4);
+#ifdef WIDE_JOINED
+Texture2D<float4> Bloom : register(t5);
+#endif
 SamplerState Linear : register(s0);
 
 float3 Tap(float2 uv)
@@ -89,17 +94,34 @@ float3 Tent(float2 position)
 
 float4 UpPS(float4 position : SV_Position) : SV_Target
 {
+#ifdef WIDE_JOINED
+    const float4 bloom = Bloom.SampleLevel(Linear, position.xy * Target.xy, 0); // GpuBlend::Sum
+    return float4(Tent(position.xy) * Params.x + bloom.rgb, bloom.a);
+#else
     return float4(Tent(position.xy), Params.x);
+#endif
+}
+
+// A glow that fills at most Params.z of the room up to white, its hue kept.
+float3 Held(float3 glow)
+{
+    const float top = max(glow.r, max(glow.g, glow.b));
+    const float room = max(Params.z, 1.0e-3);
+    return glow * (room * (1.0 - exp(-top / room)) / max(top, 1.0e-4));
 }
 
 // The last step over a frame the HDR pass mapped (GpuBlend::Screen): the glow, held to Params.z with its hue kept, fills
 // that much of the room between the pixel and white.
 float4 RoomPS(float4 position : SV_Position) : SV_Target
 {
-    const float3 glow = Tent(position.xy) * Params.x;
-    const float top = max(glow.r, max(glow.g, glow.b));
-    const float room = max(Params.z, 1.0e-3);
-    return float4(glow * (room * (1.0 - exp(-top / room)) / max(top, 1.0e-4)), 1.0);
+    const float3 glow = Held(Tent(position.xy) * Params.x);
+#ifdef WIDE_JOINED
+    // First the bloom into the room, then this into what it left: one blend with what both leave free together.
+    const float3 bloom = Held(Bloom.SampleLevel(Linear, position.xy * Target.xy, 0).rgb);
+    return float4(1.0 - (1.0 - bloom) * (1.0 - glow), 1.0);
+#else
+    return float4(glow, 1.0);
+#endif
 }
 )hlsl";
 } // namespace moho

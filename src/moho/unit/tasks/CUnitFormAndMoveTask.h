@@ -56,8 +56,7 @@ namespace moho
      * Allocates one form-move task when formation and dispatch navigator lanes
      * are valid, then forwards into constructor logic.
      */
-    [[nodiscard]] static CUnitFormAndMoveTask*
-    Create(CAiFormationInstance* formation, IAiCommandDispatchImpl* dispatchTask);
+    static void Create(CAiFormationInstance* formation, IAiCommandDispatchImpl* dispatchTask);
 
     /**
      * Returns active-task status when formation lane is valid and the unit has

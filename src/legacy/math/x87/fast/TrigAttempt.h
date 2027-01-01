@@ -35,7 +35,9 @@ namespace fa::x87::fast
     return SinOrCos<kAngles>(x, Trig::Cosine, v) && DecideFloatInRange(v, kSineMargin * kMarginScale, out);
   }
 
-  /// Sinf() and Cosf() of one operand from one reduction. False when either is undecided.
+  /**
+   * Sinf() and Cosf() of one operand from one reduction. False when either is undecided.
+   */
   template <int kMarginScale = 1, Angles kAngles = Angles::Any>
   [[nodiscard, gnu::always_inline]] inline bool SinCosf(
     const float x,
@@ -62,8 +64,8 @@ namespace fa::x87::fast
    *
    * A zero factor gives an exact zero, which no rounding decision accepts. Its sign is the operands': a
    * cosine keeps the bound relative to itself, so its approximation has the right one.
+   * @{
    */
-  /// @{
   template <int kMarginScale = 1, Angles kAngles = Angles::Any>
   [[nodiscard, gnu::always_inline]] inline bool SinTimesCos(
     const float sinArg,
@@ -96,8 +98,10 @@ namespace fa::x87::fast
       DecideFloatInRange(second * first, kSineProductMargin * kMarginScale, out);
   }
 
-  /// The product of two floats to 24 bits in a register. A float holds every one the kernel reduces, which costs two
-  /// conversions; the others are rounded as integers.
+  /**
+   * The product of two floats to 24 bits in a register. A float holds every one the kernel reduces, which costs two
+   * conversions; the others are rounded as integers.
+   */
   [[nodiscard, gnu::always_inline]] inline double Round24Angle(
     const double product
   ) noexcept
@@ -125,9 +129,13 @@ namespace fa::x87::fast
     out = static_cast<float>(product == 0.0 ? product : sine) * factor;
     return (product == 0.0 || factor == 0.0f) && Abs(factor) < __builtin_inff();
   }
-  /// @}
+  /**
+   * @}
+   */
 
-  /// sin(angle) times the inverse sine, to 24 bits. The sine of a blend's zero end is that zero.
+  /**
+   * sin(angle) times the inverse sine, to 24 bits. The sine of a blend's zero end is that zero.
+   */
   template <int kMarginScale>
   [[nodiscard, gnu::always_inline]] inline bool SlerpWeight(
     const double angle,

@@ -18,6 +18,7 @@
 #include "moho/entity/Entity.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/ui/EScrollTypeTypeInfo.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 namespace
 {
@@ -39,8 +40,7 @@ namespace
    */
   scfa::RRef NewTextureScrollerRef()
   {
-    auto* const object = new (std::nothrow) moho::CTextureScroller(nullptr);
-    return MakeTextureScrollerRef(object);
+    return scfa::NewObjectRef<moho::CTextureScroller>(nullptr);
   }
 
   /**
@@ -182,72 +182,69 @@ namespace moho
    * Advances one texture-scroll lane according to configured mode:
    * ping-pong stepping, manual UV drift, or motion-derived UV projection.
    */
-  void CTextureScroller::Tick()
+  void SCROLL_Advance(
+    const SScroller& scroller,
+    const VTransform& curTransform,
+    const VTransform& lastTransform,
+    SScrollState& state
+  )
   {
-    if (mEntity == nullptr) {
-      return;
-    }
-
-    SSTIEntityVariableData& entityData = mEntity->mVarDat;
-    switch (mScroller.mType) {
+    switch (scroller.mType) {
     case SCROLLTYPE_PingPong: {
       bool changed = false;
 
       for (std::int32_t axis = 0; axis < 2; ++axis) {
-        --mSpeed[axis];
-        if (mSpeed[axis] > 0) {
+        --state.mSpeed[axis];
+        if (state.mSpeed[axis] > 0) {
           continue;
         }
 
         changed = true;
-        const bool wasForward = mDir[axis] != 0u;
-        mDir[axis] = static_cast<std::uint8_t>(!wasForward);
+        const bool wasForward = state.mDir[axis] != 0u;
+        state.mDir[axis] = static_cast<std::uint8_t>(!wasForward);
 
         float phaseDuration = 0.0f;
         if (axis == 0) {
-          phaseDuration = wasForward ? mScroller.mPongSpeed1 : mScroller.mPingSpeed1;
+          phaseDuration = wasForward ? scroller.mPongSpeed1 : scroller.mPingSpeed1;
         } else {
-          phaseDuration = wasForward ? mScroller.mPongSpeed2 : mScroller.mPingSpeed2;
+          phaseDuration = wasForward ? scroller.mPongSpeed2 : scroller.mPingSpeed2;
         }
 
-        mSpeed[axis] = fa::FloorToIntX87(phaseDuration * 10.0f);
+        state.mSpeed[axis] = fa::FloorToIntX87(phaseDuration * 10.0f);
       }
 
       if (!changed) {
         return;
       }
 
-      const float scrollX = (mDir[0] != 0u) ? mScroller.mScroll1.x : mScroller.mScroll2.x;
-      const float scrollY = (mDir[1] != 0u) ? mScroller.mScroll1.y : mScroller.mScroll2.y;
-      entityData.mScrollBeatStart.x = scrollX;
-      entityData.mScrollBeatStart.y = scrollY;
-      entityData.mScrollBeatEnd.x = scrollX;
-      entityData.mScrollBeatEnd.y = scrollY;
+      const float scrollX = (state.mDir[0] != 0u) ? scroller.mScroll1.x : scroller.mScroll2.x;
+      const float scrollY = (state.mDir[1] != 0u) ? scroller.mScroll1.y : scroller.mScroll2.y;
+      state.mBeatStart.x = scrollX;
+      state.mBeatStart.y = scrollY;
+      state.mBeatEnd.x = scrollX;
+      state.mBeatEnd.y = scrollY;
       return;
     }
 
     case SCROLLTYPE_Manual: {
-      const float currentX = entityData.mScrollBeatEnd.x;
-      const float currentY = entityData.mScrollBeatEnd.y;
-      entityData.mScrollBeatStart.x = currentX;
-      entityData.mScrollBeatStart.y = currentY;
-      entityData.mScrollBeatEnd.x = currentX + mScroller.mPingSpeed1;
-      entityData.mScrollBeatEnd.y = currentY + mScroller.mPongSpeed1;
+      const float currentX = state.mBeatEnd.x;
+      const float currentY = state.mBeatEnd.y;
+      state.mBeatStart.x = currentX;
+      state.mBeatStart.y = currentY;
+      state.mBeatEnd.x = currentX + scroller.mPingSpeed1;
+      state.mBeatEnd.y = currentY + scroller.mPongSpeed1;
       return;
     }
 
     case SCROLLTYPE_MotionDerived: {
-      const bool positionChanged = entityData.mCurTransform.pos_ != entityData.mLastTransform.pos_;
-      if (!positionChanged && entityData.mCurTransform.orient_ == entityData.mLastTransform.orient_) {
+      const bool positionChanged = curTransform.pos_ != lastTransform.pos_;
+      if (!positionChanged && curTransform.orient_ == lastTransform.orient_) {
         return;
       }
 
-      const VTransform curTransform(entityData.mCurTransform);
-      const VTransform lastTransform(entityData.mLastTransform);
-
       const auto& cur = curTransform.orient_;
       const auto& last = lastTransform.orient_;
-      const float offset = mScroller.mSideDist;
+      const float offset = scroller.mSideDist;
 
       // Column 0 of the rotation matrix - the local X axis - scalar-first:
       // (1-2(y*y+z*z), 2(xy+wz), 2(xz-wy)). The previous spelling had every
@@ -282,7 +279,7 @@ namespace moho
       const float avgBasisZ =
         ((((cur.y * cur.z) - (cur.w * cur.x)) * 2.0f) + (((last.y * last.z) - (last.w * last.x)) * 2.0f)) * 0.5f;
 
-      const float scrollScale = mScroller.mScrollMult;
+      const float scrollScale = scroller.mScrollMult;
       const float scrollDeltaX =
         ((avgBasisY * leadDeltaZ) + (avgBasisZ * leadDeltaY) + (avgBasisX * leadDeltaX)) * scrollScale;
       const float scrollDeltaY =
@@ -299,18 +296,47 @@ namespace moho
         return;
       }
 
-      const float currentX = entityData.mScrollBeatEnd.x;
-      const float currentY = entityData.mScrollBeatEnd.y;
-      entityData.mScrollBeatStart.x = currentX;
-      entityData.mScrollBeatStart.y = currentY;
-      entityData.mScrollBeatEnd.x = currentX + scrollDeltaX;
-      entityData.mScrollBeatEnd.y = currentY + scrollDeltaY;
+      const float currentX = state.mBeatEnd.x;
+      const float currentY = state.mBeatEnd.y;
+      state.mBeatStart.x = currentX;
+      state.mBeatStart.y = currentY;
+      state.mBeatEnd.x = currentX + scrollDeltaX;
+      state.mBeatEnd.y = currentY + scrollDeltaY;
       return;
     }
 
     default:
       return;
     }
+  }
+
+  /**
+   * Runs `SCROLL_Advance` on this scroller and its entity.
+   */
+  void CTextureScroller::Tick()
+  {
+    if (mEntity == nullptr) {
+      return;
+    }
+
+    SSTIEntityVariableData& entityData = mEntity->mVarDat;
+    if (
+      mScroller.mType == SCROLLTYPE_MotionDerived &&
+      !(entityData.mCurTransform.pos_ != entityData.mLastTransform.pos_) &&
+      entityData.mCurTransform.orient_ == entityData.mLastTransform.orient_
+    ) {
+      return; // as SCROLL_Advance does: most of them stand still
+    }
+    SScrollState state{
+      {mDir[0], mDir[1]}, {mSpeed[0], mSpeed[1]}, entityData.mScrollBeatStart, entityData.mScrollBeatEnd
+    };
+    [[clang::always_inline]] SCROLL_Advance(mScroller, entityData.mCurTransform, entityData.mLastTransform, state);
+    mDir[0] = state.mDir[0];
+    mDir[1] = state.mDir[1];
+    mSpeed[0] = state.mSpeed[0];
+    mSpeed[1] = state.mSpeed[1];
+    entityData.mScrollBeatStart = state.mBeatStart;
+    entityData.mScrollBeatEnd = state.mBeatEnd;
   }
 
   /**

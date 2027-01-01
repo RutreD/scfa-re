@@ -8,7 +8,7 @@ What is in this package
   scfa-lua.nx2              fixes to FAF's interface Lua that FAF hasn't released yet; the engine
                             uses each file only while FAF's own file is the one it was made for
 
-The engine's own Lua, effects and interface textures are inside the exe. A scfa folder or
+The engine's own Lua, effects and interface files are inside the exe. A scfa folder or
 scfa-ui.nx2 left next to it by an older package is no longer used and can be deleted.
 
 Install

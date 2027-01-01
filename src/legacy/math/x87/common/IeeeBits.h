@@ -25,7 +25,9 @@ namespace fa::x87::detail
     return std::bit_cast<double>(bits);
   }
 
-  /// 2^n, -1022 <= n <= 1023.
+  /**
+   * 2^n, -1022 <= n <= 1023.
+   */
   [[nodiscard, gnu::always_inline]] inline double PowerOfTwo(
     const i64 n
   ) noexcept

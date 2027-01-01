@@ -5,9 +5,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
-#include <new>
 #include <typeinfo>
 
+#include "legacy/math/X87Math.h"
 #include "scfa/core/containers/ArchiveSerialization.h"
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
@@ -502,9 +502,9 @@ namespace moho
         // mode, i.e. round-to-nearest, not truncate). Y is carried through
         // untouched.
         const moho::math::Vector3f targetPosition = command->mTarget.GetTargetPosGun(false);
-        destination.x = static_cast<float>(std::lrintf(targetPosition.x));
+        destination.x = static_cast<float>(fa::RoundToInt(targetPosition.x));
         destination.y = targetPosition.y;
-        destination.z = static_cast<float>(std::lrintf(targetPosition.z));
+        destination.z = static_cast<float>(fa::RoundToInt(targetPosition.z));
       } else if (ShouldRecentreOnGoalCell(*mUnit, moveGoal)) {
         // Re-centre on the goal cell this task was constructed with, so a flier
         // settles on the middle of the cell it was sent to.
@@ -545,7 +545,13 @@ namespace moho
         blueprint != nullptr && blueprint->AI.NeedUnpack && mUnit->AiAttacker != nullptr
       ) {
         CAiTarget stopTarget{};
+        // Added in our engine implementation: a script of the weapons can end the order, which deletes this task while
+        // it is made.
+        const CTaskDestroyWatch watch(*this);
         mUnit->AiAttacker->SetDesiredTarget(&stopTarget);
+        if (IsTaskDestroyed(watch.Flag())) {
+          return;
+        }
       }
     }
 
@@ -646,7 +652,7 @@ namespace moho
    * Sets one navigator goal for the dispatch unit and allocates one
    * `CUnitMoveTask` child command task when navigator state is present.
    */
-  void NewMoveTask(
+  bool NewMoveTask(
     const SNavGoal& goal,
     CCommandTask* const dispatchTask,
     const std::uint8_t requiresTransportCategoryCheck,
@@ -655,20 +661,23 @@ namespace moho
   )
   {
     if (!dispatchTask || !dispatchTask->mUnit) {
-      return;
+      return true;
     }
 
     IAiNavigator* const navigator = dispatchTask->mUnit->AiNavigator;
     if (!navigator) {
-      return;
+      return true;
     }
 
     navigator->SetGoal(goal);
 
     // The constructor pushes itself onto the dispatch's task thread and stages
     // that thread, which is what suspends the caller until the move finishes.
-    (void)new (std::nothrow)
-      CUnitMoveTask(dispatchTask, goal, requiresTransportCategoryCheck, sourceCommand, moveVariant);
+    const CTaskThread* const thread = dispatchTask->mOwnerThread;
+    const CTask* const move =
+      new CUnitMoveTask(dispatchTask, goal, requiresTransportCategoryCheck, sourceCommand, moveVariant);
+    // The end of an order deletes every task above the unit's dispatcher, the new one first.
+    return thread == nullptr || thread->mTaskTop == move;
   }
 } // namespace moho
 

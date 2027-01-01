@@ -9,9 +9,11 @@
 #include "moho/sim/CSquad.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// CSquad registration runs from the earliest C++ initializer segment (binary
-// __xc_a) so the descriptor is preregistered before default-segment bootstrap
-// objects query CSquad RTTI during static initialization.
+/**
+ * CSquad registration runs from the earliest C++ initializer segment (binary
+ * __xc_a) so the descriptor is preregistered before default-segment bootstrap
+ * objects query CSquad RTTI during static initialization.
+ */
 namespace
 {
   [[nodiscard]] moho::CSquadTypeInfo* AcquireCSquadTypeInfo()

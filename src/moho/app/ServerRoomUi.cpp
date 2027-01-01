@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/ServerRoomUi.h"
 #include "platform/EnvNames.h"
+#include "platform/NumberText.h"
 
 #if SCFA_SERVER_MODE
 
@@ -9,6 +10,7 @@
 #include <cstdlib>
 #include <exception>
 #include <initializer_list>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -51,7 +53,8 @@ namespace
   using scfa::remote::net::ERoomSignal;
   using scfa::remote::net::SRoomSignal;
 
-  /** The participant's virtual connection, as the lobby Lua passes addresses: "a.b.c.d:port" (netlink/EngineLinks.h).
+  /**
+   * The participant's virtual connection, as the lobby Lua passes addresses: "a.b.c.d:port" (netlink/EngineLinks.h).
    */
   [[nodiscard]] std::string AddressText(
     const std::int32_t uid
@@ -68,9 +71,11 @@ namespace
     std::vector<std::string> args;
   };
 
-  // Plan WP12.2: what waits for the launcher's launcher link link. Started with /gpgnet and /connectserver, the game
-  // joins the server first and attaches to launcher link after; the server may launch before that link is up (seen: the
-  // launch came first and the launcher never heard `Launching`).
+  /**
+   * Plan WP12.2: what waits for the launcher's launcher link link. Started with /gpgnet and /connectserver, the game
+   * joins the server first and attaches to launcher link after; the server may launch before that link is up (seen: the
+   * launch came first and the launcher never heard `Launching`).
+   */
   std::vector<SLauncherMessage> sForLauncher;
   constexpr std::size_t kMaxForLauncher = 64;
   bool sInGameLauncherOwns = false; // Added in our engine implementation: SERVERROOM_StartForLauncher
@@ -83,7 +88,9 @@ namespace
     &net_ServerGames
   );
 
-  /** Sends what waits, in order, while the launcher's link takes it. */
+  /**
+   * Sends what waits, in order, while the launcher's link takes it.
+   */
   void FlushLauncher()
   {
     if (sForLauncher.empty()) {
@@ -134,8 +141,10 @@ namespace
   }
 
   class CServerRoomTask;
-  // Added in our engine implementation (in-game launcher): the session's lobby task, deleted when the session
-  // ends (SERVERROOM_End).
+  /**
+   * Added in our engine implementation (in-game launcher): the session's lobby task, deleted when the session
+   * ends (SERVERROOM_End).
+   */
   CServerRoomTask* sLobbyTask = nullptr;
 
   class CServerRoomTask final : public moho::CPullTask<CServerRoomTask>
@@ -155,22 +164,42 @@ namespace
 
     void PullTask();
 
+    [[nodiscard]] bool Launched() const noexcept
+    {
+      return mLaunched;
+    }
+
   private:
-    /** SCFA_SERVER_TEST_LOBBY (a test hook, unset for players): the lobby and the game played unattended. */
+    /**
+     * SCFA_SERVER_TEST_LOBBY (a test hook, unset for players): the lobby and the game played unattended.
+     */
     void TestLobby();
 
     void Apply(const SRoomSignal& signal);
-    /** Plan WP2.8, WPR.55: the server's `LaunchInfo` makes the session: this client's launch comes from it alone. */
+    /**
+     * Plan WP2.8, WPR.55: the server's `LaunchInfo` makes the session: this client's launch comes from it alone.
+     */
     void Launch(const std::vector<std::uint8_t>& message);
     void CreateLobby(const SRoomSignal& signal);
     [[nodiscard]] LuaPlus::LuaObject LobbyMethod(const char* name) const;
 
-    // What onlineprovider.lua's `CreateLobby` returned (FAF's lobby module), as `CLauncherLink::mLobbyObject`. On
-    // the heap and never freed: it must not outlive the Lua state at exit.
+    /**
+     * What onlineprovider.lua's `CreateLobby` returned (FAF's lobby module), as `CLauncherLink::mLobbyObject`. On
+     * the heap and never freed: it must not outlive the Lua state at exit.
+     */
     LuaPlus::LuaObject* mLobby = nullptr;
     std::int32_t mHostUid = 0;
     bool mLostSaid = false;
     bool mLaunched = false;
+    /**
+     * Issue #854: the lobby's server sent this player to the game server (`mGoTo`); then, `mGoing`, the channel to it
+     * opens.
+     */
+    void LeaveForGameServer();
+    void PollGameServer();
+    std::optional<scfa::remote::SServerConnectRequest> mGoTo;
+    bool mGoing = false;
+    bool mLaunchToldLauncher = false; // the closing lobby screen said `GameState Launching`
     bool mLobbyToldLauncher = false; // plan WP12.2: `GameState Lobby` once, as CLauncherLink::CreateLobby says it
     // TestLobby's clock: when the lobby was made, the last press, and when the game's session was first seen.
     std::chrono::steady_clock::time_point mTestLobbyAt{};
@@ -241,9 +270,94 @@ namespace
     );
   }
 
+  /**
+   * What the player sees while no lobby and no game is there: the in-game launcher's waiting window, when it started
+   * this session; `toGame`: on the way from the lobby to the game server. False when it can't be shown.
+   */
+  bool ShowLauncherWait(
+    LuaPlus::LuaState* const state,
+    const bool toGame
+  )
+  {
+    return sInGameLauncherOwns &&
+      moho::SCR_LuaDoString(
+             toGame ? "import('/scfa/modules/lua/ui/launcher/launcher.lua').ShowServerWait(true)"
+                    : "import('/scfa/modules/lua/ui/launcher/launcher.lua').ShowServerWait(false)",
+             state
+      );
+  }
+
+  /**
+   * FAF's front end for a game that a launcher outside started (gpgnet.lua).
+   */
+  void ShowPlainWait(
+    LuaPlus::LuaState* const state
+  )
+  {
+    try {
+      const LuaPlus::LuaObject gpgNetModule = moho::SCR_ImportLuaModule(state, "/lua/multiplayer/gpgnet.lua");
+      const LuaPlus::LuaObject createUi = moho::SCR_GetLuaTableField(state, gpgNetModule, "CreateUI");
+      if (!createUi.IsNil()) {
+        LuaPlus::LuaFunction<void> createUiFn(createUi);
+        createUiFn();
+      }
+    } catch (const std::exception& error) {
+      scfa::Warnf("SERVER LOBBY: no waiting screen: %s", error.what());
+    }
+  }
+
+  void CServerRoomTask::LeaveForGameServer()
+  {
+    const scfa::remote::SServerConnectRequest request = *std::exchange(mGoTo, std::nullopt);
+    scfa::Logf("SERVER LOBBY: the game is on the game server at %s; going there.", request.endpoint.c_str());
+    if (mLobby != nullptr) {
+      mLaunchToldLauncher = true;
+      moho::LOBBY_ServerSessionLaunched(); // the lobby's screen closes as a launched lobby's does
+      delete mLobby;
+      mLobby = nullptr;
+    }
+    moho::LOBBY_EndServerSessionLobby(); // as in SERVERROOM_End: nothing may pull from the old channel any more
+    if (LuaPlus::LuaState* const state = moho::USER_GetLuaState()) {
+      if (!ShowLauncherWait(state, true)) {
+        ShowPlainWait(state);
+      }
+    }
+    std::string error;
+    mGoing = scfa::remote::MoveServerSession(request, error);
+    if (!mGoing) {
+      scfa::Warnf("SERVER LOBBY: the game server can't be reached: %s", error.c_str());
+    }
+  }
+
+  void CServerRoomTask::PollGameServer()
+  {
+    std::string error;
+    constexpr auto kNoLobbyUi = [] { // this task goes on; no second one
+      return true;
+    };
+    switch (scfa::remote::PollServerSession(kNoLobbyUi, error)) {
+    case scfa::remote::EServerSessionStart::NotRequested:
+      return;
+    case scfa::remote::EServerSessionStart::Started:
+      mGoing = false;
+      return;
+    case scfa::remote::EServerSessionStart::Failed:
+      mGoing = false;
+      mLostSaid = true;
+      if (!sInGameLauncherOwns) { // the launcher sees that the session is gone and says so itself
+        moho::WIN_OkBox("Ack!", error.c_str());
+      }
+      return;
+    }
+  }
+
   void CServerRoomTask::PullTask()
   {
     FlushLauncher();
+    if (mGoing) {
+      PollGameServer();
+      return;
+    }
     SRoomSignal signal;
     while (scfa::remote::TakeServerLobbySignal(signal)) {
       try {
@@ -251,6 +365,10 @@ namespace
       } catch (const std::exception& error) {
         scfa::Warnf("SERVER LOBBY: signal %d failed: %s", static_cast<int>(signal.kind), error.what());
       }
+    }
+    if (mGoTo && !mLaunched) {
+      LeaveForGameServer();
+      return;
     }
     // The server's launch: its first game message is the configuration it launched (with or without a lobby before).
     if (!mLaunched) {
@@ -387,7 +505,7 @@ namespace
         LuaPlus::LuaObject player = it.GetValue();
         const LuaPlus::LuaObject owner = player.IsTable() ? player["OwnerID"] : LuaPlus::LuaObject{};
         const LuaPlus::LuaObject playerName = player.IsTable() ? player["PlayerName"] : LuaPlus::LuaObject{};
-        if (owner.IsString() && std::atoi(owner.GetString()) == uid && playerName.IsString()) {
+        if (owner.IsString() && platform::ReadInt(owner.GetString()) == uid && playerName.IsString()) {
           name = playerName.GetString();
         }
       }
@@ -427,14 +545,14 @@ namespace
     );
 
     auto sessionInfo = fa::auto_ptr<moho::SWldSessionInfo>(new moho::SWldSessionInfo());
-    sessionInfo->mIsBeingRecorded = false; // the server keeps the replay
+    sessionInfo->mReplayWanted = false; // the server keeps the replay
     sessionInfo->mIsReplay = false;
     sessionInfo->mIsMultiplayer = true;
     sessionInfo->mSourceId = build.localSourceId;
     sessionInfo->mMapName = build.mapName;
     sessionInfo->mLaunchInfo = std::static_pointer_cast<moho::LaunchInfoBase>(build.launchInfo);
     sessionInfo->mClientManager = nullptr; // the network driver makes its own (remote/client/NetworkSimDriver.h)
-    if (mLobby == nullptr) {
+    if (mLobby == nullptr && !mLaunchToldLauncher) {
       // Plan WP12.2: a match with no lobby: the launcher hears the launch as from a lobby (lobby.lua's GameLaunched
       // says it in the other case).
       TellLauncher("GameState", {"Launching"});
@@ -480,16 +598,33 @@ namespace
       connectToPeer(address.c_str(), signal.name.c_str(), uidText.c_str());
       return;
     }
+    case ERoomSignal::Handoff: {
+      scfa::remote::SServerConnectRequest request;
+      if (
+        auto made = scfa::remote::MakeServerConnectRequest(signal.text, signal.name, signal.uid, request);
+        !made || signal.uid != scfa::remote::ServerSessionUid()
+      ) {
+        scfa::Warnf(
+          "SERVER LOBBY: the way to the game server doesn't read: %s", made ? "another player's" : made.error().c_str()
+        );
+        return;
+      }
+      mGoTo = std::move(request); // once the signals are taken: this one came over the channel that ends
+      return;
+    }
+    case ERoomSignal::LaunchHeld:
     case ERoomSignal::LaunchRefused:
     case ERoomSignal::Launching: {
       const std::string text = signal.kind == ERoomSignal::Launching
         ? std::string("The game server is starting the match.")
-        : "The game server won't start this: " + signal.text + ".";
+        : signal.kind == ERoomSignal::LaunchHeld ? signal.text
+                                                 : "The game server won't start this: " + signal.text + ".";
       scfa::Logf("SERVER LOBBY: %s", text.c_str());
       // Plan WP2.14: after a refused launch the host's lobby must be put back first (FAF's TryLaunch flattened its game
       // info); our lobby hook's `ServerLaunchRefused` does that and says why. Without the hook: FAF's lobby.lua
       // `AddChatText(text)`; autolobby.lua has neither, which the log line covers.
-      if (signal.kind == ERoomSignal::LaunchRefused && mLobby != nullptr) {
+      // A held launch puts it back too: the lobby goes on until the game server is ready.
+      if (signal.kind != ERoomSignal::Launching && mLobby != nullptr) {
         if (LuaPlus::LuaObject restore = (*mLobby)["ServerLaunchRefused"]; restore.IsFunction()) {
           LuaPlus::LuaFunction<void> serverLaunchRefused(restore);
           serverLaunchRefused(text.c_str());
@@ -543,28 +678,12 @@ bool moho::SERVERROOM_Start()
   // Added in our engine implementation: a game the in-game launcher joined shows the launcher's waiting window again,
   // in the same place, until the lobby screen opens (launcher.lua's ShowServerJoinScreen), instead of FAF's empty
   // front end.
-  if (
-    sInGameLauncherOwns &&
-    SCR_LuaDoString(
-      "import('/scfa/modules/lua/ui/launcher/launcher.lua').ShowServerJoinScreen(nil, 'Opening the lobby', "
-      "'Connected to the game server; its lobby opens in a few seconds.')",
-      state
-    )
-  ) {
+  if (ShowLauncherWait(state, false)) {
     (void)new CServerRoomTask();
     scfa::Logf("SERVER LOBBY: waiting for the server's lobby signals.");
     return true;
   }
-  try {
-    const LuaPlus::LuaObject gpgNetModule = SCR_ImportLuaModule(state, "/lua/multiplayer/gpgnet.lua");
-    const LuaPlus::LuaObject createUi = SCR_GetLuaTableField(state, gpgNetModule, "CreateUI");
-    if (!createUi.IsNil()) {
-      LuaPlus::LuaFunction<void> createUiFn(createUi);
-      createUiFn();
-    }
-  } catch (const std::exception& error) {
-    scfa::Warnf("SERVER LOBBY: no waiting screen: %s", error.what());
-  }
+  ShowPlainWait(state);
   (void)new CServerRoomTask(); // runs every frame until the session ends (SERVERROOM_End), as CLauncherLink's
   scfa::Logf("SERVER LOBBY: waiting for the server's lobby signals.");
   return true;
@@ -579,6 +698,11 @@ bool moho::SERVERROOM_StartForLauncher()
 {
   sInGameLauncherOwns = true;
   return SERVERROOM_Start();
+}
+
+bool moho::SERVERROOM_Launched()
+{
+  return sLobbyTask != nullptr && sLobbyTask->Launched();
 }
 
 void moho::SERVERROOM_End()
@@ -602,7 +726,9 @@ void moho::SERVERROOM_End()
 
 namespace
 {
-  /** `/gpgnet` started the game: its waiting front end is up already (CScApp.cpp), only the task is new. */
+  /**
+   * `/gpgnet` started the game: its waiting front end is up already (CScApp.cpp), only the task is new.
+   */
   bool StartServerLobbyTask()
   {
     (void)new CServerRoomTask();

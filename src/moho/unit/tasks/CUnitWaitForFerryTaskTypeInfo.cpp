@@ -5,11 +5,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <new>
 #include <typeinfo>
 
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitWaitForFerryTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -70,8 +70,7 @@ namespace moho
 
   scfa::RRef CUnitWaitForFerryTaskTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) moho::CUnitWaitForFerryTask();
-    return MakeCUnitWaitForFerryTaskRef(object);
+    return scfa::NewObjectRef<moho::CUnitWaitForFerryTask>();
   }
 
   /**

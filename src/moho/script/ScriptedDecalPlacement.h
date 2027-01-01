@@ -8,7 +8,9 @@
 
 namespace moho
 {
-  /** The x/z corner a `CWldTerrainDecal` is placed at (its `mPosition`). */
+  /**
+   * The x/z corner a `CWldTerrainDecal` is placed at (its `mPosition`).
+   */
   struct ScriptedDecalCorner
   {
     float x;

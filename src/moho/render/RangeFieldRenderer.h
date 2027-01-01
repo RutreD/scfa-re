@@ -26,7 +26,9 @@ namespace moho
 
   extern int ren_RangeOnePass;
 
-  /** A world view as it lies in the target its depth was drawn into. */
+  /**
+   * A world view as it lies in the target its depth was drawn into.
+   */
   struct RangeFieldView
   {
     const GeomCamera3* camera = nullptr; ///< the one the depth was drawn with
@@ -47,18 +49,24 @@ namespace moho
      */
     [[nodiscard]] bool IsActive();
 
-    /** Until Draw, RenderRingBatch adds its rings to Field(). */
+    /**
+     * Until Draw, RenderRingBatch adds its rings to Field().
+     */
     void Begin()
     {
       mField.Begin();
       mCollecting = true;
     }
-    /** What was added stays for a later Draw, and RenderRingBatch draws its volumes again. */
+    /**
+     * What was added stays for a later Draw, and RenderRingBatch draws its volumes again.
+     */
     void Keep() noexcept
     {
       mCollecting = false;
     }
-    /** Whether what was added is worth the pass over `bounds`; if not, forgets it, and the volumes are to be drawn. */
+    /**
+     * Whether what was added is worth the pass over `bounds`; if not, forgets it, and the volumes are to be drawn.
+     */
     [[nodiscard]] bool Worthwhile(const RangeFieldBounds& bounds);
 
     [[nodiscard]] bool Collecting() const noexcept
@@ -70,7 +78,9 @@ namespace moho
       return mField;
     }
 
-    /** Draws what was added: over `bounds` of the ground, whose rings reach from `lowest` to `highest`. */
+    /**
+     * Draws what was added: over `bounds` of the ground, whose rings reach from `lowest` to `highest`.
+     */
     void Draw(const RangeFieldView& view, const RangeFieldBounds& bounds, float lowest, float highest);
 
   private:

@@ -10,7 +10,9 @@
 
 namespace scfa::editor
 {
-  /** A Wavefront OBJ model as read: positions, texture coordinates, normals and triangles of their corners. */
+  /**
+   * A Wavefront OBJ model as read: positions, texture coordinates, normals and triangles of their corners.
+   */
   struct ObjMesh
   {
     std::vector<std::array<float, 3>> positions;
@@ -23,10 +25,14 @@ namespace scfa::editor
       int normal = -1;
     };
     std::vector<std::array<Corner, 3>> triangles;
-    /** The `o` / `g` names in file order, and each triangle's (an index into them; -1 before the first). */
+    /**
+     * The `o` / `g` names in file order, and each triangle's (an index into them; -1 before the first).
+     */
     std::vector<std::string> groups;
     std::vector<int> triangleGroup;
-    /** The `usemtl` names in file order, and each triangle's (-1 before the first). */
+    /**
+     * The `usemtl` names in file order, and each triangle's (-1 before the first).
+     */
     std::vector<std::string> materials;
     std::vector<int> triangleMaterial;
     /**
@@ -36,7 +42,9 @@ namespace scfa::editor
     float uv2Size = 0.0f;
   };
 
-  /** Reads `v`, `vt`, `vn` and `f` lines (polygons fanned into triangles, negative indexes from the end). */
+  /**
+   * Reads `v`, `vt`, `vn` and `f` lines (polygons fanned into triangles, negative indexes from the end).
+   */
   [[nodiscard]] std::expected<ObjMesh, std::string> ParseObj(const std::string& text);
 
   /**
@@ -46,8 +54,10 @@ namespace scfa::editor
   [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string>
   ScmFromObj(const ObjMesh& mesh, const std::string& boneName, float scale, const std::string& info);
 
-  /** A bone of a skinned model: its parent (-1 the root, parents before children), its place and turn in the parent
-   * (rotation w, x, y, z), and the inverse bind pose (3 rows of 3, then the translation row) when known. */
+  /**
+   * A bone of a skinned model: its parent (-1 the root, parents before children), its place and turn in the parent
+   * (rotation w, x, y, z), and the inverse bind pose (3 rows of 3, then the translation row) when known.
+   */
   struct ScmBone
   {
     std::string name;
@@ -57,11 +67,17 @@ namespace scfa::editor
     std::array<float, 3> pos{};
     std::array<float, 4> rot{1.0f, 0.0f, 0.0f, 0.0f};
   };
-  /** Fills the inverse bind pose of every bone that has none, from its position and rotation (parents first). */
+  /**
+   * Fills the inverse bind pose of every bone that has none, from its position and rotation (parents first).
+   */
   void ScmBindPose(std::vector<ScmBone>& bones);
-  /** Where each bone is in the bind pose (model units). */
+  /**
+   * Where each bone is in the bind pose (model units).
+   */
   [[nodiscard]] std::vector<std::array<float, 3>> ScmBonePositions(const std::vector<ScmBone>& bones);
-  /** The same model with a skeleton: `positionBone[i]` is the bone of OBJ position i (missing: the root). */
+  /**
+   * The same model with a skeleton: `positionBone[i]` is the bone of OBJ position i (missing: the root).
+   */
   [[nodiscard]] std::expected<std::vector<std::uint8_t>, std::string> ScmFromObjSkinned(
     const ObjMesh& mesh,
     const std::vector<ScmBone>& bones,

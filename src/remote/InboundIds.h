@@ -90,12 +90,16 @@ namespace scfa::remote
     {
       return mDropped;
     }
-    /** The last dropped command's message name and the id that dropped it. */
+    /**
+     * The last dropped command's message name and the id that dropped it.
+     */
     [[nodiscard]] const std::string& LastDrop() const noexcept
     {
       return mLastDrop;
     }
-    /** Issued commands passed on whose target was a recon blip, by command type (plan WP5.12). */
+    /**
+     * Issued commands passed on whose target was a recon blip, by command type (plan WP5.12).
+     */
     [[nodiscard]] std::uint64_t BlipTargets(
       moho::EUnitCommandType type
     ) const noexcept
@@ -160,10 +164,14 @@ namespace scfa::remote
     }
 
   protected:
-    /** The id as `next` gets it, in place; false refuses it (the command is dropped). */
+    /**
+     * The id as `next` gets it, in place; false refuses it (the command is dropped).
+     */
     [[nodiscard]] virtual bool RewriteEntity(std::uint32_t& id) = 0;
     [[nodiscard]] virtual bool RewriteCommand(std::uint32_t& id) = 0;
-    /** Whether a command may name this id, as sent, as its target. */
+    /**
+     * Whether a command may name this id, as sent, as its target.
+     */
     [[nodiscard]] virtual bool AllowTarget(
       std::uint32_t id
     )
@@ -171,7 +179,9 @@ namespace scfa::remote
       (void)id;
       return true;
     }
-    /** Whether an unmarked Lua value is worth logging as an id (none by default). */
+    /**
+     * Whether an unmarked Lua value is worth logging as an id (none by default).
+     */
     [[nodiscard]] virtual bool LooksRenumbered(
       [[maybe_unused]] std::uint32_t value
     ) const
@@ -182,7 +192,9 @@ namespace scfa::remote
   private:
     using EntitySet = moho::BVSet<moho::EntId, moho::EntIdUniverse>;
 
-    // Each returns false, having counted and logged the drop, for an id that is refused.
+    /**
+     * Each returns false, having counted and logged the drop, for an id that is refused.
+     */
     [[nodiscard]] bool Entity(const char* message, std::uint32_t& id);
     [[nodiscard]] bool Command(const char* message, std::uint32_t& id);
     [[nodiscard]] bool Target(const char* message, moho::SSTITarget& target);
@@ -215,7 +227,9 @@ namespace scfa::remote
     const std::function<bool(std::uint32_t simId)>& known
   );
 
-  /** A client's commands from its view's ids to the sim's (the server's intake). */
+  /**
+   * A client's commands from its view's ids to the sim's (the server's intake).
+   */
   class CInboundIdTranslator final : public CCommandIdRewriter
   {
   public:
@@ -227,14 +241,18 @@ namespace scfa::remote
       , mMap(&map)
     {}
 
-    /** The view the commands come from (a client's army). */
+    /**
+     * The view the commands come from (a client's army).
+     */
     void SetMap(
       const CViewIdMap& map
     ) noexcept
     {
       mMap = &map;
     }
-    /** Asks whether the view holds an id that isn't renumbered, for a target. None: every target goes through. */
+    /**
+     * Asks whether the view holds an id that isn't renumbered, for a target. None: every target goes through.
+     */
     void SetHeldTest(
       std::function<bool(std::uint32_t id)> held
     )
@@ -255,14 +273,18 @@ namespace scfa::remote
     {
       return mMap->CommandToSim(id, id);
     }
-    /** A renumbered id is the map's to say. */
+    /**
+     * A renumbered id is the map's to say.
+     */
     [[nodiscard]] bool AllowTarget(
       const std::uint32_t id
     ) override
     {
       return !mHeld || mMap->MapsEntity(id) || mHeld(id);
     }
-    /** A blip or foreign projectile id of this view, as only a view id can be. */
+    /**
+     * A blip or foreign projectile id of this view, as only a view id can be.
+     */
     [[nodiscard]] bool LooksRenumbered(
       const std::uint32_t value
     ) const override

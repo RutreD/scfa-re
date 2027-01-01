@@ -1,0 +1,59 @@
+name: 4p-steam-links
+description: >
+  A game over Steam (docs/network/LAUNCHER_NATIVE_NETWORK.md, Steam links) with M28AI at its hardest. The host starts it
+  with /steamlinks and two players take it from the host's link; the fourth has Steam turned off and is linked over ICE.
+  Steam itself is a stand-in, so no Steam client is needed: build scfa_fake_steamclient and set
+  SCFA_STEAM_CLIENT_LIBRARY to its path and SCFA_FAKE_STEAM_ID=auto before mpemu. While the file SCFA_FAKE_STEAM_CUT
+  names exists, the stand-in carries nothing: create it in the game to see the links go on over ICE, delete it to see
+  them go back. SCFA_TEST_BIND: see 2p-contract-bridge.yaml. Do not click into the game windows.
+timeout: 40m
+
+mode: contract
+contract:
+  adapter: native
+  nativeBind: '%SCFA_TEST_BIND%'
+lobby: auto
+map: faf_re_lockstep
+gameOptions:
+  LockstepAI: m28aicheat
+  CheatMult: '5.9'
+  BuildMult: '5.9'
+  OmniCheat: 'on'
+  Victory: demoralization
+  GameSpeed: fast
+
+game:
+  exe: '%SCFA_TEST_EXE%'
+  init: init_mpemu_m28.lua
+  nosound: true
+  tile: true
+  window: { width: 1920, height: 1080 }
+  saveReplays: true
+
+players:
+  - { uid: 1, name: Host, faction: uef, args: ['/steamlinks', '/title', 'steam-host'] }
+  - { uid: 2, name: SteamA, faction: aeon, args: ['/title', 'steam-a'] }
+  - { uid: 3, name: SteamB, faction: cybran, args: ['/title', 'steam-b'] }
+  - { uid: 4, name: NoSteam, faction: seraphim, args: ['/con', 'net_Steam=0', '/title', 'steam-none'] }
+
+steps:
+  - start: all
+  - host: 1
+  - join: others
+  - waitState: { uids: all, state: Launching, timeout: 6m }
+  - wait: 12m
+
+expect:
+  allLaunched: true
+  noDesync: true
+  noCrash: true
+  logsAgree:
+    - { uids: all, pattern: 'mpemu-m28: launching with sim mod (M28AI v\d+ \S+)' }
+    - { uids: all, pattern: 'faf_re_lockstep: (handover .*|handed \d+ armies to the AI)' }
+  logsContain:
+    - { uids: [1], pattern: 'NETLINK: this game runs over Steam where both players have it' }
+    - { uids: [2, 3], pattern: 'the peer.s game runs over Steam' }
+    - { uids: [1, 2, 3], pattern: 'Steam: connected, the game goes over it' }
+    - { uids: [1, 2, 3], pattern: 'Steam: new game connections use its keys' }
+  logsAbsent:
+    - { uids: [4], pattern: 'Steam: connected' }

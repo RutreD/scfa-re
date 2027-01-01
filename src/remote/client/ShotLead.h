@@ -10,7 +10,9 @@
 
 namespace scfa::remote::client
 {
-  /** A led own unit this tick: its place in the data, and how far the screen shows it from there. */
+  /**
+   * A led own unit this tick: its place in the data, and how far the screen shows it from there.
+   */
   struct SLedOffset
   {
     moho::math::Vector3f dataPos{};
@@ -27,10 +29,14 @@ namespace scfa::remote::client
   class CShotLead
   {
   public:
-    /// A shot further than this from every led unit's place in the data isn't taken as theirs.
+    /**
+     * A shot further than this from every led unit's place in the data isn't taken as theirs.
+     */
     static constexpr float kFiredWithin = 12.0f;
 
-    /** The shot appeared at `at`: takes the lead of the nearest led unit. Returns whether one was near. */
+    /**
+     * The shot appeared at `at`: takes the lead of the nearest led unit. Returns whether one was near.
+     */
     bool Start(
       const moho::math::Vector3f& at,
       const std::span<const SLedOffset> units
@@ -50,13 +56,17 @@ namespace scfa::remote::client
       return found;
     }
 
-    /** One more shown tick. */
+    /**
+     * One more shown tick.
+     */
     void Advance() noexcept
     {
       ++mTicks;
     }
 
-    /** The shift of the shot's place this tick (`ago` 0) or the tick before (`ago` 1), fading over `fadeTicks`. */
+    /**
+     * The shift of the shot's place this tick (`ago` 0) or the tick before (`ago` 1), fading over `fadeTicks`.
+     */
     [[nodiscard]] moho::math::Vector3f Shift(
       const float fadeTicks,
       const std::int32_t ago = 0

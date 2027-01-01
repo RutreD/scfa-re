@@ -1,9 +1,9 @@
 """lobby.py: the lobby's sim-speed prediction (issue #779, sections 2 and 7.2) and the reference file it reads.
 
-usage: lobby.py mkref <results dir>... --out data/scfa/simspeed/reference.txt [--max N]
+usage: lobby.py mkref <results dir>... --out data/scfa/simspeed/reference.txt [--count N]
        lobby.py check <reference.txt> <curve.json>... [--players N] [--ai] [--size 1024]
 
-A results dir is one Replay parity job's results (tools/parity-data/shard.py with perf and load_trace): probe/<n>.lt
+A results dir is one Replay parity job's results (tools/replays with perf and load_trace): probe/<n>.lt
 and .log, three runs of the probe on that job's runner, and series/<id>.json.gz, the replays it played, with
 results.jsonl giving each one's verdict. mkref turns each passing replay into a reference: per dispatched beat the
 regular part of its dispatch time (the dispatch time less the collection the log joined to it) over the runner's
@@ -16,6 +16,7 @@ values this file computes, so the two stay the same model.
 import argparse
 import glob
 import gzip
+import hashlib
 import json
 import math
 import os
@@ -30,6 +31,7 @@ DIGITS = 90
 RATIO_SCALE = 200.0  # steps per doubling of the ratio: 0.35 %, finer than one beat's noise
 RATIO_OFFSET = DIGITS * DIGITS // 2
 SLOW_BEATS = 100  # 10 game seconds below +0 make a reference one that slows down
+SLACK = 1e-9  # distances this close are equal; rounding in sums of weights
 LOAD_EVERY = 10
 
 
@@ -146,22 +148,45 @@ def predict_beats(ref, curve):
 
 
 def pick(refs, players, ai, map_size, count=10):
+    """The count references most like the game as (index, weight), nearest first. References as far away as the last one
+    that fits share the places left, each with the same part of a weight: the weights sum to count (or to all there
+    are) and the file's order decides nothing."""
     def distance(r):
         size = abs(math.log2(map_size / r.map_size)) if map_size > 0 and r.map_size > 0 else 1.0
         return size + 0.25 * abs(players - r.players) + (1.0 if ai != r.ai else 0.0)
-    ranked = sorted(range(len(refs)), key=lambda i: distance(refs[i]))  # stable, as std::stable_sort
-    return ranked[:count]
+
+    ranked = sorted((distance(r), i) for i, r in enumerate(refs))
+    if not ranked or count <= 0:
+        return []
+    edge = ranked[min(count, len(ranked)) - 1][0]
+    nearer = [i for d, i in ranked if d < edge - SLACK]
+    at_edge = [i for d, i in ranked if abs(d - edge) <= SLACK]
+    shared = min(1.0, (count - len(nearer)) / len(at_edge))
+    return [(i, 1.0) for i in nearer] + [(i, shared) for i in at_edge]
 
 
 def lowest_held(capped, window=SLOW_BEATS):
-    """The lowest speed held for `window` beats: the smallest maximum over any window of that many beats; None for a
-    series shorter than the window."""
-    if len(capped) < window:
+    """The lowest speed held for `window` beats in a row: the smallest maximum over any window of that many beats. A
+    shorter series counts as one window, so it gives its maximum; None for one without beats."""
+    if not capped:
         return None
+    window = max(1, min(window, len(capped)))
     return min(max(capped[t:t + window]) for t in range(len(capped) - window + 1))
 
 
+def lowest_carrying(pairs, weight):
+    """The lowest value that at least `weight` of the (value, weight) pairs' weight lies at or below."""
+    total = 0.0
+    for value, w in sorted(pairs):
+        total += w
+        if total >= weight - SLACK:
+            return value
+    return max(v for v, _ in pairs)
+
+
 def evaluate(dispatch, speeds, requested, lag):
+    """One game's outcome from its beats and the speed it knows after each: a player's own, or for a whole game the
+    slowest player's beats and the lowest advertised speed."""
     capped, run, slow = [], 0, -1.0
     for t, s in enumerate(speeds):
         s = m.game_speed(requested, [s])
@@ -170,32 +195,46 @@ def evaluate(dispatch, speeds, requested, lag):
         if run == SLOW_BEATS and slow < 0:
             slow = (t + 1 - run) / 600.0
     speed = sorted(capped)[(len(capped) - 1) // 2] if capped else requested
-    lowest = min(speed, lowest_held(capped)) if len(capped) >= SLOW_BEATS else speed
-    return {"speed": speed,
-            "throughput": m.throughput(dispatch, requested, lag_ms=lag, follow_speed=True),
-            "p99": m.quantile(dispatch, 0.99), "slow": slow, "lowest": lowest,
-            "below": sum(1 for s in capped if s < 0) / len(capped) if capped else 0.0,
-            "minutes": len(capped) / 600.0}
+    lowest = lowest_held(capped) if capped else requested
+    return {
+        "speed": speed,
+        "throughput": m.throughput(dispatch, requested, lag_ms=lag, follow_speed=True, speeds=speeds),
+        "p99": m.quantile(dispatch, 0.99),
+        "slow": slow,
+        "lowest": lowest,
+        "below": sum(1 for s in capped if s < 0) / len(capped) if capped else 0.0,
+        "minutes": len(capped) / 600.0,
+    }
 
 
 def aggregate(outcomes, beyond):
+    """One prediction from the references' outcomes, each with its weight in the pick."""
     if not outcomes:
         return {"speed": 0, "throughput": 0.0, "p99": 0.0, "share": 0.0, "from": -1.0, "to": -1.0, "lowest": 0,
                 "below": 0.0, "slow_at": -1.0, "beyond": beyond}
-    speeds = sorted(o["speed"] for o in outcomes)
     slowed = [o for o in outcomes if o["slow"] >= 0]
-    minutes = [o["slow"] for o in slowed]
-    return {"speed": speeds[(len(speeds) - 1) // 2],
-            "lowest": min(o["lowest"] for o in outcomes),
-            "below": st.median(o["below"] for o in slowed) if slowed else 0.0,
-            "slow_at": st.median(o["slow"] / o["minutes"] if o["minutes"] > 0 else 0.0 for o in slowed)
-            if slowed else -1.0,
-            "throughput": st.median(o["throughput"] for o in outcomes),
-            "p99": st.median(o["p99"] for o in outcomes),
-            "share": len(minutes) / len(outcomes),
-            "from": m.quantile(minutes, 0.1) if minutes else -1.0,
-            "to": m.quantile(minutes, 0.9) if minutes else -1.0,
-            "beyond": beyond}
+    weight = sum(o["weight"] for o in outcomes)
+
+    def pairs(of, value):
+        return [(value(o), o["weight"]) for o in of]
+
+    def median(of, value):
+        return m.weighted_quantile(pairs(of, value), 0.5)
+
+    minutes = pairs(slowed, lambda o: o["slow"])
+    return {
+        "speed": lowest_carrying(pairs(outcomes, lambda o: o["speed"]), 0.5 * weight),  # the lower median
+        # half a game of the pick's weight: with whole weights the lowest of any game
+        "lowest": lowest_carrying(pairs(outcomes, lambda o: o["lowest"]), 0.5),
+        "below": median(slowed, lambda o: o["below"]) if slowed else 0.0,
+        "slow_at": median(slowed, lambda o: o["slow"] / o["minutes"] if o["minutes"] > 0 else 0.0) if slowed else -1.0,
+        "throughput": median(outcomes, lambda o: o["throughput"]),
+        "p99": median(outcomes, lambda o: o["p99"]),
+        "share": sum(o["weight"] for o in slowed) / weight,
+        "from": m.weighted_quantile(minutes, 0.1) if minutes else -1.0,
+        "to": m.weighted_quantile(minutes, 0.9) if minutes else -1.0,
+        "beyond": beyond,
+    }
 
 
 def predict(refs, curves, players, ai, map_size, requested=0, lag=500.0, count=10):
@@ -204,22 +243,28 @@ def predict(refs, curves, players, ai, map_size, requested=0, lag=500.0, count=1
     per = [[] for _ in curves]
     beyond = [False for _ in curves]
     game = []
-    for i in picked:
+    for i, weight in picked:
         r = refs[i]
         slowest = [0.0] * len(r.ratio)
         lowest = [m.MAX_SPEED] * len(r.ratio)
         for k, curve in enumerate(curves):
             beats = predict_beats(r, curve)
             speeds = m.advertised_speeds(beats)
-            per[k].append(evaluate(beats, speeds, requested, lag))
+            per[k].append(dict(evaluate(beats, speeds, requested, lag), weight=weight))
             if max(r.units) > curve.last_measured:
                 beyond[k] = True
             slowest = [max(a, b) for a, b in zip(slowest, beats)]
             lowest = [min(a, b) for a, b in zip(lowest, speeds)]
         if curves:
-            game.append(evaluate(slowest, lowest, requested, lag))
-    return {"players": [aggregate(per[k], beyond[k]) for k in range(len(curves))],
-            "game": aggregate(game, any(beyond)), "references": len(picked)}
+            # Every beat waits for the player slowest at it, but the game is paced by the lowest speed any player
+            # advertises from their own beats: the median of the slowest beats would be a player nobody is.
+            game.append(dict(evaluate(slowest, lowest, requested, lag), weight=weight))
+    return {
+        "players": [aggregate(per[k], beyond[k]) for k in range(len(curves))],
+        "game": aggregate(game, any(beyond)),
+        "references": min(count, len(refs)),
+        "games": len(picked),
+    }
 
 
 # ------------------------------------------------------------------------------------------------------- mkref
@@ -252,6 +297,14 @@ def verdicts(results_dir):
     return out
 
 
+def played_whole(row):
+    """Whether the replay was played to its last beat. Without `ended`, the log's line for a decided game: one in seven
+    ends with the last player leaving instead, and those are whole games too, long ones among them."""
+    if row.get("ended", True) or row.get("length") is None:
+        return True
+    return row.get("last_beat", -1) >= row["length"] - 2
+
+
 def reference_of(series, pc):
     """A Reference from a CI series and its runner's probe curve; None when the trace can't make one. A dispatch
     record can be missing for a beat taken outside the driver's loop; the reference holds the dispatched beats in
@@ -281,8 +334,18 @@ def reference_of(series, pc):
         collected.append(1 if gref[k] > 0 else 0)
     game = series.game or {}
     size = (game.get("map_size") or [0.0])[0]
-    return Reference(series.id, series.players or 0, series.m28 is not None, size, game.get("unit_cap") or 0,
-                     ratio, collected, units, heap)
+    # The armies the lobby counts, from the replay's header: series.players is the vault's count, without AI armies, and
+    # series.m28 knows one AI mod of many.
+    return Reference(
+        series.id, game["armies"], game["ai_armies"] > 0, size, game.get("unit_cap") or 0, ratio, collected, units, heap
+    )
+
+
+def sample(refs, count):
+    """`count` of the references, by a hash of their id: a fixed draw that looks at nothing about the games. Keeping
+    the games with the most units instead made the lobby promise slowdowns too often (issue #779)."""
+    ranked = sorted(refs, key=lambda r: hashlib.sha256(r.id.encode()).hexdigest())
+    return ranked[:count] if count else ranked
 
 
 def mkref(args):
@@ -299,27 +362,19 @@ def mkref(args):
             if row.get("verdict") != "pass":
                 skipped.append((s.id, "verdict %s" % row.get("verdict")))
                 continue
-            if not row.get("ended", True):
+            if not played_whole(row):
                 skipped.append((s.id, "the replay stopped before its end"))
+                continue
+            if "armies" not in s.game:
+                skipped.append((s.id, "no army counts"))
                 continue
             r = reference_of(s, pc)
             if r is None:
                 skipped.append((s.id, "trace"))
                 continue
             refs.append(r)
-    if args.per_bucket:
-        # The games with the most units of each bucket (map size, armies, AI): the late, large games are where a PC
-        # slows down, and a crowded bucket would otherwise only make the file larger.
-        buckets = {}
-        for r in refs:
-            buckets.setdefault((r.map_size, r.players, r.ai), []).append(r)
-        refs = []
-        for group in buckets.values():
-            group.sort(key=lambda r: -max(r.units))
-            refs += group[:args.per_bucket]
+    refs = sample(refs, args.count)
     refs.sort(key=lambda r: int(r.id) if r.id.isdigit() else r.id)
-    if args.max:
-        refs = refs[:args.max]
     write_references(refs, args.out, args.note or "")
     print("mkref: %d references, %d skipped" % (len(refs), len(skipped)))
     for what, why in skipped:
@@ -341,6 +396,17 @@ def scaled(curve, factor):
     return GameCurve(steps, curve.c * factor, curve.k * factor)
 
 
+def calibration_bins(rows, count=5):
+    """The rows by predicted share, in `count` bins of equal width: each holds its lower edge, the last one 1 too."""
+    bins = [[] for _ in range(count)]
+    for r in rows:
+        # SLACK: a share of 3 in 5 must not fall below 0.6 for its rounding
+        bins[max(0, min(count - 1, int(r["share"] * count + SLACK)))].append(r)
+    if sum(len(b) for b in bins) != len(rows):
+        raise ValueError("a prediction is in no bin, or in two")
+    return bins
+
+
 def validate(args):
     """Each reference game held out and predicted from the others for a PC's curve (and slower copies of it): the
     held-out game's own outcome is the model run on its own beats, so this measures what using similar games costs."""
@@ -357,7 +423,7 @@ def validate(args):
             pred = predict(others, [curve], held.players, held.ai, held.map_size, count=args.count)
             p = pred["players"][0]
             picked = pick(others, held.players, held.ai, held.map_size, args.count)
-            p_mean = st.median(st.mean(predict_beats(others[j], curve)) for j in picked)
+            p_mean = m.weighted_quantile([(st.mean(predict_beats(others[j], curve)), w) for j, w in picked], 0.5)
             rows.append({"factor": factor, "id": held.id, "slow": truth["slow"] >= 0, "share": p["share"],
                          "tp": truth["throughput"], "tp_pred": p["throughput"], "p99": truth["p99"],
                          "p99_pred": p["p99"], "mean": truth["mean"], "mean_pred": p_mean})
@@ -374,11 +440,12 @@ def validate(args):
             100 * st.median(me), 100 * m.quantile(me, 0.9)))
     lines += ["", "Calibration of the share: games by predicted share, and how many of them slowed down", "",
               "| predicted share | games | slowed down |", "|---|---|---|"]
-    for lo in (0.0, 0.2, 0.4, 0.6, 0.8):
-        rs = [r for r in rows if lo <= r["share"] < lo + 0.2 or (lo == 0.8 and r["share"] == 1.0)]
+    for k, rs in enumerate(calibration_bins(rows)):
         if rs:
-            lines.append("| %.0f-%.0f %% | %d | %.0f %% |" % (100 * lo, 100 * lo + 20, len(rs),
-                                                         100 * sum(r["slow"] for r in rs) / len(rs)))
+            lines.append(
+                "| %d-%d %% | %d | %.0f %% |"
+                % (20 * k, 20 * k + 20, len(rs), 100 * sum(r["slow"] for r in rs) / len(rs))
+            )
     text = "\n".join(lines)
     print(text)
     if args.out:
@@ -402,8 +469,7 @@ def main():
     a = sub.add_parser("mkref")
     a.add_argument("results", nargs="+")
     a.add_argument("--out", required=True)
-    a.add_argument("--max", type=int)
-    a.add_argument("--per-bucket", type=int, default=6, help="at most this many games per map size, armies and AI")
+    a.add_argument("--count", type=int, default=65, help="this many games, drawn by a hash of the id; 0 for all")
     a.add_argument("--note")
     b = sub.add_parser("check")
     b.add_argument("reference")

@@ -20,7 +20,9 @@ namespace moho::meshbones
    */
   extern bool ren_MeshBoneTexture;
 
-  /// Bones to one place of the patched effect's bone palette texture.
+  /**
+   * Bones to one place of the patched effect's bone palette texture.
+   */
   inline constexpr std::uint32_t kPlaceBones = 4;
 
   struct PatchResult
@@ -31,24 +33,38 @@ namespace moho::meshbones
     std::string error;
   };
 
-  /** Patches `source` (mesh.fx as it is about to be built); leaves it unchanged and says why when it can't. */
+  /**
+   * Patches `source` (mesh.fx as it is about to be built); leaves it unchanged and says why when it can't.
+   */
   PatchResult PatchMeshEffect(std::string& source);
 
-  /** A hash of the text the patch adds, for the name of the built effect's cache. */
+  /**
+   * A hash of the text the patch adds, for the name of the built effect's cache.
+   */
   [[nodiscard]] std::uint32_t PatchHash() noexcept;
 
-  /** Whether mesh.fx should be built with the patch now. */
+  /**
+   * Whether mesh.fx should be built with the patch now.
+   */
   [[nodiscard]] bool Wanted();
 
-  /** mesh.fx was built while the switch was `wanted`. */
+  /**
+   * mesh.fx was built while the switch was `wanted`.
+   */
   void SetBuilt(bool wanted);
 
-  /** The mesh.fx just built carries the patch, or not. */
+  /**
+   * The mesh.fx just built carries the patch, or not.
+   */
   void SetPatched(bool patched);
 
-  /** Bones to one place of the loaded mesh.fx's bone palette texture: `kPlaceBones` with the patch, else 1. */
+  /**
+   * Bones to one place of the loaded mesh.fx's bone palette texture: `kPlaceBones` with the patch, else 1.
+   */
   [[nodiscard]] std::uint32_t PlaceBones() noexcept;
 
-  /** Rebuilds mesh.fx when the switch no longer matches the built effect; true when it did. */
+  /**
+   * Rebuilds mesh.fx when the switch no longer matches the built effect; true when it did.
+   */
   bool ApplyLive();
 } // namespace moho::meshbones

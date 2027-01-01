@@ -9,8 +9,10 @@
 #include "moho/containers/BVIntSetTypeInfo.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// Make BVIntSet registration run before default-segment bootstrap objects that
-// query BVIntSet RTTI during static initialization.
+/**
+ * Make BVIntSet registration run before default-segment bootstrap objects that
+ * query BVIntSet RTTI during static initialization.
+ */
 namespace moho
 {
   void register_BVIntSetTypeInfo();

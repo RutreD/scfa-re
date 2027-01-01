@@ -32,7 +32,9 @@ namespace moho
       return std::max({ring.fill[1], ring.edges[1], ring.edges[3]});
     }
 
-    /** Nearer to the centre than this, nothing of the ring is there. */
+    /**
+     * Nearer to the centre than this, nothing of the ring is there.
+     */
     [[nodiscard]] float Innermost(
       const RangeFieldRing& ring
     )
@@ -46,7 +48,9 @@ namespace moho
       return nearest;
     }
 
-    /** The point's distance on the scale of the polygon's corner radius: the radius of the 45-gon it lies on. */
+    /**
+     * The point's distance on the scale of the polygon's corner radius: the radius of the 45-gon it lies on.
+     */
     [[nodiscard]] float PolygonDistance(
       const float x,
       const float z
@@ -144,6 +148,25 @@ namespace moho
       }
       return false;
     });
+  }
+
+  void RangeField::CoverEdges(
+    ScreenCover& cover,
+    const float lowest,
+    const float highest
+  ) const
+  {
+    for (const RangeFieldRing& ring : mRings) {
+      if (cover.IsWholeView()) {
+        return;
+      }
+      if (ring.edges[1] > ring.edges[0] || ring.edges[3] > ring.edges[2]) {
+        const float reach = Reach(ring);
+        const float low[3] = {ring.centerX - reach, lowest, ring.centerZ - reach};
+        const float high[3] = {ring.centerX + reach, highest, ring.centerZ + reach};
+        cover.AddBox(low, high);
+      }
+    }
   }
 
   bool RangeField::Build(

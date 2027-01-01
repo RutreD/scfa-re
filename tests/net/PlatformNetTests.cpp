@@ -52,7 +52,9 @@ namespace
     return ::WaitForSingleObject(event, timeoutMs) == WAIT_OBJECT_0;
   }
 
-  /// A socket bound to 127.0.0.1 on a free port, closed at the end of the test.
+  /**
+   * A socket bound to 127.0.0.1 on a free port, closed at the end of the test.
+   */
   struct BoundSocket
   {
     BoundSocket(
@@ -93,7 +95,9 @@ namespace
     net::EventHandle event;
   };
 
-  /// Receives until a datagram or stream bytes arrive (the event said they would).
+  /**
+   * Receives until a datagram or stream bytes arrive (the event said they would).
+   */
   int RecvSome(
     const net::Socket socket,
     char* const buffer,

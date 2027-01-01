@@ -36,7 +36,9 @@
 
 namespace scfa::online
 {
-  /** What the launcher hands the game to do. */
+  /**
+   * What the launcher hands the game to do.
+   */
   struct HandoffIntent
   {
     enum class Kind
@@ -64,10 +66,14 @@ namespace scfa::online
     std::string files;
   };
 
-  /** `/scfahandoff`'s address, which must be the loopback: 127.0.0.1:<port>. */
+  /**
+   * `/scfahandoff`'s address, which must be the loopback: 127.0.0.1:<port>.
+   */
   [[nodiscard]] std::expected<std::uint16_t, std::string> ParseHandoffAddress(std::string_view address);
 
-  /** The launcher's first answer: the token and the intent, or why it can't be used. */
+  /**
+   * The launcher's first answer: the token and the intent, or why it can't be used.
+   */
   [[nodiscard]] std::expected<std::pair<std::string, HandoffIntent>, std::string>
   ParseHandoffWelcome(const JsonNode& message);
 
@@ -86,16 +92,24 @@ namespace scfa::online
     [[nodiscard]] std::expected<HandoffIntent, std::string>
     Start(std::uint16_t port, const std::string& nonce, const std::string& version, std::chrono::milliseconds timeout);
 
-    /** The latest token the launcher gave. */
+    /**
+     * The latest token the launcher gave.
+     */
     [[nodiscard]] std::string Token() const;
 
-    /** Asks the launcher for a fresh token and waits for it (up to `timeout`); the latest one on a timeout. */
+    /**
+     * Asks the launcher for a fresh token and waits for it (up to `timeout`); the latest one on a timeout.
+     */
     [[nodiscard]] std::expected<std::string, std::string> FreshToken(std::chrono::milliseconds timeout);
 
-    /** Tells the launcher how far the game got. */
+    /**
+     * Tells the launcher how far the game got.
+     */
     void Report(std::string_view state, std::string_view detail = {});
 
-    /** Whether the launcher is still there. */
+    /**
+     * Whether the launcher is still there.
+     */
     [[nodiscard]] bool Connected() const noexcept
     {
       return mConnected.load();

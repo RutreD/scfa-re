@@ -92,11 +92,15 @@ namespace moho
 
   namespace
   {
-    // The 8-way step table of PathTables.cpp, the same steps the A* takes.
+    /**
+     * The 8-way step table of PathTables.cpp, the same steps the A* takes.
+     */
     constexpr std::int8_t kStepOffsetX[8] = {0, -1, 0, 1, -1, -1, 1, 1};
     constexpr std::int8_t kStepOffsetZ[8] = {-1, 0, 1, 0, -1, 1, 1, -1};
     constexpr std::uint8_t kStepGate[8] = {0u, 0u, 0u, 0u, 3u, 6u, 12u, 9u};
-    // The steps' costs in tenths of a cell: 10 straight, 14 diagonal.
+    /**
+     * The steps' costs in tenths of a cell: 10 straight, 14 diagonal.
+     */
     constexpr std::uint32_t kStepCostInt[8] = {10u, 10u, 10u, 10u, 14u, 14u, 14u, 14u};
 
     [[nodiscard]] bool RectsEqual(
@@ -107,7 +111,9 @@ namespace moho
       return lhs.x0 == rhs.x0 && lhs.z0 == rhs.z0 && lhs.x1 == rhs.x1 && lhs.z1 == rhs.z1;
     }
 
-    // Looked up by the queue's search address only, never walked: the order of this map reaches nothing.
+    /**
+     * Looked up by the queue's search address only, never walked: the order of this map reaches nothing.
+     */
     std::unordered_map<const void*, std::unique_ptr<CFlowFieldCache>>& Caches()
     {
       static std::unordered_map<const void*, std::unique_ptr<CFlowFieldCache>> caches;
@@ -155,7 +161,9 @@ namespace moho
     return (mCell[static_cast<std::size_t>(index)] & kCellOpen) != 0u;
   }
 
-  /// The cell's fixed answers, asked once: the footprint fits there (terrain and structures) and the bounds allow it.
+  /**
+   * The cell's fixed answers, asked once: the footprint fits there (terrain and structures) and the bounds allow it.
+   */
   bool CFlowField::IsOpen(
     const int index,
     IPathTraveler& traveler
@@ -183,7 +191,9 @@ namespace moho
     ++mPending;
   }
 
-  /// The window: the goal rect and `kWindowMargin` cells around it, inside the map.
+  /**
+   * The window: the goal rect and `kWindowMargin` cells around it, inside the map.
+   */
   void CFlowField::SetWindow()
   {
     const scfa::Rect2i& goal = mKey.goalOuter;

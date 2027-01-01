@@ -164,7 +164,9 @@ TEST(
 
 namespace
 {
-  /** Saves one blip's recon record and loads it back, in exact (multiplayer save) or retail mode. */
+  /**
+   * Saves one blip's recon record and loads it back, in exact (multiplayer save) or retail mode.
+   */
   moho::SPerArmyReconInfo RoundTripReconInfo(
     const moho::SPerArmyReconInfo& saved,
     const bool exact
@@ -219,9 +221,11 @@ TEST(
   EXPECT_EQ(retail.mFractionComplete, 0.5f);
 }
 
-// A record with nothing to publish still holds what the blip last showed; retail saves only
-// its flags, a multiplayer save keeps the rest, so the restored blip shows the same health
-// (issue #578).
+/**
+ * A record with nothing to publish still holds what the blip last showed; retail saves only
+ * its flags, a multiplayer save keeps the rest, so the restored blip shows the same health
+ * (issue #578).
+ */
 TEST(
   Existing_ReconScrollPacket,
   ExactArchiveKeepsAFlushedBlipsValues
@@ -245,9 +249,37 @@ TEST(
   EXPECT_EQ(retail.mFractionComplete, 0.0f);
 }
 
-// A jammer's fake blip stays fake through a save and load (a replay rewind, a rejoin); the blip
-// keeps these fields in another order than the type they are saved as. The bytes after it are
-// what the blip holds next, and must come back as they were.
+/**
+ * A unit whose script forces its other footprint says so in every copy of its record, also in one that moves when the
+ * packet's list grows.
+ */
+TEST(
+  ReconScrollPacket,
+  ACopiedRecordKeepsTheForcedFootprint
+)
+{
+  moho::SSTIEntityVariableData source;
+  source.mUsingAltFootprintSecondary = 1u;
+
+  const moho::SSTIEntityVariableData constructed(source);
+  EXPECT_EQ(constructed.mUsingAltFootprint, 0u);
+  EXPECT_EQ(constructed.mUsingAltFootprintSecondary, 1u);
+
+  moho::SSyncData packet;
+  packet.mEntityUpdates.push_back(moho::SEntityVariableUpdateEntry{});
+  packet.mEntityUpdates.back().mVariableData = source;
+  const std::size_t room = packet.mEntityUpdates.capacity();
+  while (packet.mEntityUpdates.capacity() == room) {
+    packet.mEntityUpdates.push_back(moho::SEntityVariableUpdateEntry{});
+  }
+  EXPECT_EQ(packet.mEntityUpdates.front().mVariableData.mUsingAltFootprintSecondary, 1u);
+}
+
+/**
+ * A jammer's fake blip stays fake through a save and load (a replay rewind, a rejoin); the blip
+ * keeps these fields in another order than the type they are saved as. The bytes after it are
+ * what the blip holds next, and must come back as they were.
+ */
 TEST(
   Existing_ReconScrollPacket,
   SaveAndLoadKeepAFakeBlipsConstantData
@@ -293,3 +325,52 @@ TEST(
     EXPECT_EQ(byte, 0xA5u);
   }
 }
+
+#if SCFA_ARCH_64BIT
+/**
+ * A blip keeps its records inside itself on 64 bits, in a vector on 32: both give the same records in the same order
+ * and let go of the meshes at the same moment, below and above the count that fits.
+ */
+TEST(
+  ReconRecords,
+  HoldTheRecordsOfTheVector
+)
+{
+  using moho::CReconRecords;
+  using moho::SPerArmyReconInfo;
+  for (const std::size_t count :
+       {std::size_t{0}, std::size_t{1}, CReconRecords::kInline, CReconRecords::kInline + 1u}) {
+    const auto pose = std::make_shared<int>(0);
+    SPerArmyReconInfo empty{};
+    empty.mHealth = 5.0f;
+    empty.mMesh = std::shared_ptr<moho::RScmResource>(pose, nullptr);
+    fa::vector<SPerArmyReconInfo> vector;
+    vector.resize(count, empty);
+    CReconRecords records;
+    records.resize(count, empty);
+    ASSERT_EQ(records.size(), vector.size());
+    EXPECT_EQ(pose.use_count(), static_cast<long>(2u + 2u * count));
+    for (std::size_t army = 0; army < count; ++army) {
+      vector[army].mReconFlags = records[army].mReconFlags = static_cast<std::uint32_t>(army * 3u + 1u);
+      vector[army].mMaxHealth = records[army].mMaxHealth = static_cast<float>(army);
+    }
+
+    const fa::vector<SPerArmyReconInfo> saved = records.ToVector();
+    CReconRecords loaded;
+    loaded.AssignFrom(saved);
+    ASSERT_EQ(saved.size(), vector.size());
+    ASSERT_EQ(loaded.size(), vector.size());
+    for (std::size_t army = 0; army < count; ++army) {
+      EXPECT_EQ(saved[army].mReconFlags, vector[army].mReconFlags);
+      EXPECT_EQ(loaded[army].mReconFlags, vector[army].mReconFlags);
+      EXPECT_EQ(loaded[army].mHealth, vector[army].mHealth);
+      EXPECT_EQ(loaded[army].mMaxHealth, vector[army].mMaxHealth);
+    }
+    EXPECT_EQ(pose.use_count(), static_cast<long>(2u + 4u * count));
+    records.clear();
+    loaded.clear();
+    EXPECT_EQ(loaded.size(), 0u);
+    EXPECT_EQ(pose.use_count(), static_cast<long>(2u + 2u * count));
+  }
+}
+#endif

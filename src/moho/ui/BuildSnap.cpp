@@ -24,7 +24,9 @@ namespace
   using moho::build_snap::Shift;
   using scfa::Rect2f;
 
-  /// How far past the edge of what is in the way the cursor may be, in cells.
+  /**
+   * How far past the edge of what is in the way the cursor may be, in cells.
+   */
   constexpr float kPastTheEdge = 1.5f;
 
   struct Candidate
@@ -110,7 +112,9 @@ namespace
     return table.IsTable() && table.GetN() > 0;
   }
 
-  /// A field of the blueprint's economy, 0 where it has none.
+  /**
+   * A field of the blueprint's economy, 0 where it has none.
+   */
   [[nodiscard]] float Economy(
     const LuaPlus::LuaObject& blueprint,
     const char* const field
@@ -124,7 +128,9 @@ namespace
     return value.IsNumber() ? static_cast<float>(value.GetNumber()) : 0.0f;
   }
 
-  /// A weapon that shoots. Generators and storages list the explosion of their death as one, which gains nothing.
+  /**
+   * A weapon that shoots. Generators and storages list the explosion of their death as one, which gains nothing.
+   */
   [[nodiscard]] bool HasGun(
     const LuaPlus::LuaObject& blueprint
   )
@@ -148,7 +154,9 @@ namespace
     return false;
   }
 
-  /// EnergyWeaponBuffCheck: a weapon whose shots cost energy.
+  /**
+   * EnergyWeaponBuffCheck: a weapon whose shots cost energy.
+   */
   [[nodiscard]] bool ShootsWithEnergy(
     const LuaPlus::LuaObject& blueprint
   )
@@ -167,7 +175,9 @@ namespace
     return false;
   }
 
-  /// MassActiveBuffCheck: what builds, upgrades or makes missiles.
+  /**
+   * MassActiveBuffCheck: what builds, upgrades or makes missiles.
+   */
   [[nodiscard]] bool Builds(
     const LuaPlus::LuaObject& blueprint
   )

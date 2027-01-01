@@ -14,7 +14,9 @@ namespace
 {
   constexpr std::string_view kPrefix = "neroxis_map_generator_";
 
-  /** One to three digits at `at`, moved past; the number, or -1. */
+  /**
+   * One to three digits at `at`, moved past; the number, or -1.
+   */
   int ReadNumber(
     const std::string_view text,
     std::size_t& at
@@ -29,7 +31,9 @@ namespace
     return at == start ? -1 : value;
   }
 
-  /** A UTF-8 path as std::filesystem takes it (a narrow string is the ANSI code page's on Windows). */
+  /**
+   * A UTF-8 path as std::filesystem takes it (a narrow string is the ANSI code page's on Windows).
+   */
   std::filesystem::path FromUtf8(
     const std::string& text
   )
@@ -164,7 +168,8 @@ std::expected<void, std::string> moho::mapgen::InstallGeneratedMap(
   constexpr std::string_view kWorkPrefix = ".scfa-map-";
   std::error_code error;
   for (fs::directory_iterator entry(maps, error), end; !error && entry != end; entry.increment(error)) {
-    if (entry->path().filename().string().starts_with(kWorkPrefix)) {
+    if (entry->path().filename().u8string().starts_with(fs::path(kWorkPrefix).u8string())) { // string() throws on a
+                                                                                             // foreign name
       std::error_code ignored;
       fs::remove_all(entry->path(), ignored);
     }

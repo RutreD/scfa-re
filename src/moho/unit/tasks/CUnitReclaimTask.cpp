@@ -8,7 +8,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/containers/ArchiveSerialization.h"
@@ -37,6 +36,7 @@
 #include "moho/unit/CUnitCommandQueue.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
+#include "platform/NanSign.h"
 #include "moho/sim/SimSharedField.h"
 
 namespace moho
@@ -220,17 +220,15 @@ namespace moho
 
     mTargetEntity.ResetFromObject(targetEntity);
 
-    mConsumptionData = new (std::nothrow) CEconRequest{};
-    if (mConsumptionData != nullptr) {
-      mConsumptionData->mRequested.energy = 0.0f;
-      mConsumptionData->mRequested.mass = 0.0f;
-      mConsumptionData->mGranted.energy = 0.0f;
-      mConsumptionData->mGranted.mass = 0.0f;
+    mConsumptionData = new CEconRequest{};
+    mConsumptionData->mRequested.energy = 0.0f;
+    mConsumptionData->mRequested.mass = 0.0f;
+    mConsumptionData->mGranted.energy = 0.0f;
+    mConsumptionData->mGranted.mass = 0.0f;
 
-      if (mUnit != nullptr && mUnit->ArmyRef != nullptr) {
-        if (CEconomy* const economyInfo = mUnit->ArmyRef->GetEconomy(); economyInfo != nullptr) {
-          mConsumptionData->mNode.ListLinkBefore(&economyInfo->mConsumptionData);
-        }
+    if (mUnit != nullptr && mUnit->ArmyRef != nullptr) {
+      if (CEconomy* const economyInfo = mUnit->ArmyRef->GetEconomy(); economyInfo != nullptr) {
+        mConsumptionData->mNode.ListLinkBefore(&economyInfo->mConsumptionData);
       }
     }
 
@@ -296,7 +294,11 @@ namespace moho
     ECommandEvent
   )
   {
+    const CTaskDestroyWatch watch(*this);
     SetReclaimScriptActive(false);
+    if (IsTaskDestroyed(watch.Flag())) {
+      return;
+    }
 
     Entity* commandTargetEntity = nullptr;
     if (mCommand != nullptr) {
@@ -311,6 +313,9 @@ namespace moho
       mUnit->FocusEntityRef.ResetFromObject(commandTargetEntity);
       if (mUnit->FocusEntityRef.GetObjectPtr() != nullptr) {
         (void)mUnit->RunScript(kOnAssignedFocusEntityScript);
+        if (IsTaskDestroyed(watch.Flag())) {
+          return;
+        }
       }
       mUnit->NeedSyncGameData = true;
       mUnit->mUnitVarDat.mWorkProgress = 0.0f;
@@ -327,6 +332,10 @@ namespace moho
    */
   int CUnitReclaimTask::TaskTick()
   {
+    // Added in our engine implementation: a script below can end the order, which deletes this task.
+    Unit* const owner = mUnit;
+    const bool* const destroyed = mDestroyFlag;
+
     Entity* targetEntity = mTargetEntity.GetObjectPtr();
     Unit* targetUnit = (targetEntity != nullptr) ? targetEntity->IsUnit() : nullptr;
 
@@ -334,6 +343,9 @@ namespace moho
       if (targetUnit != nullptr && targetEntity->IsBeingBuilt() && targetUnit->IsUnitState(UNITSTATE_NoReclaim)) {
         if (mHasStarted) {
           SetReclaimScriptActive(false);
+          if (IsTaskDestroyed(destroyed)) {
+            return -1;
+          }
         }
         *mDispatchResult = kAiResultRetryOrRetarget;
         return -1;
@@ -345,6 +357,9 @@ namespace moho
       ) {
         if (mHasStarted) {
           SetReclaimScriptActive(false);
+          if (IsTaskDestroyed(destroyed)) {
+            return -1;
+          }
         }
         *mDispatchResult = (targetEntity != nullptr) ? kAiResultRetryOrRetarget : kAiResultInvalidTarget;
         return -1;
@@ -359,6 +374,9 @@ namespace moho
         if (reconDB->ReconCanDetect(mTargetPosition, RECON_LOSNow) != RECON_None) {
           if (mHasStarted) {
             SetReclaimScriptActive(false);
+            if (IsTaskDestroyed(destroyed)) {
+              return -1;
+            }
           }
           *mDispatchResult = kAiResultRetryOrRetarget;
           return -1;
@@ -415,7 +433,9 @@ namespace moho
         (void)PrepareMove(1, mUnit, &moveTargetPosition, &moveSkirt, useWholeMap);
 
         const SOCellPos targetCell = mUnit->GetFootprint().ToCellPos(moveTargetPosition);
-        NewMoveTask(SNavGoal(targetCell), this, 0, nullptr, 0);
+        if (!NewMoveTask(SNavGoal(targetCell), this, 0, nullptr, 0)) {
+          return 0;
+        }
       }
 
       mTaskState = NextTaskState(mTaskState);
@@ -437,6 +457,9 @@ namespace moho
       if (contactDistance > maxReclaimDistance) {
         if (mHasStarted) {
           SetReclaimScriptActive(false);
+          if (IsTaskDestroyed(destroyed)) {
+            return -1;
+          }
         }
         *mDispatchResult = kAiResultRetryOrRetarget;
         return -1;
@@ -456,9 +479,15 @@ namespace moho
 
       if (IAiBuilder* const builder = mUnit->AiBuilder; builder != nullptr && targetEntity != nullptr) {
         builder->BuilderSetAimTarget(targetEntity->GetCurrentPosition());
+        if (IsTaskDestroyed(destroyed)) {
+          return 0;
+        }
       }
 
       SetReclaimScriptActive(true);
+      if (IsTaskDestroyed(destroyed)) {
+        return 0;
+      }
       mTaskState = NextTaskState(mTaskState);
       return 0;
     }
@@ -487,8 +516,9 @@ namespace moho
         return -1;
       }
 
-      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateReclaimingMask);
-      mUnit->SetFocusEntity(targetEntity);
+      // From here on the step is finished also when a script ends the order.
+      SIM_SharedWrite(owner->mUnitVarDat.mUnitStates, owner->mUnitVarDat.mUnitStates | kUnitStateReclaimingMask);
+      owner->SetFocusEntity(targetEntity);
 
       float reclaimHealthDelta = targetEntity->mVarDat.mMaxHealth / reclaimCosts.reclaimTime;
       if (std::as_const(*targetUnit).GetAttributes().regenRate > 0.0f) {
@@ -496,22 +526,25 @@ namespace moho
       }
 
       if (targetEntity->mVarDat.mHealth <= reclaimHealthDelta) {
-        if (!mUnit->IsUnitState(UNITSTATE_Guarding) && !mUnit->IsUnitState(UNITSTATE_AssistingCommander)) {
-          targetEntity->RunScriptUnit(kOnReclaimedScript, mUnit);
+        if (!owner->IsUnitState(UNITSTATE_Guarding) && !owner->IsUnitState(UNITSTATE_AssistingCommander)) {
+          targetEntity->RunScriptUnit(kOnReclaimedScript, owner);
 
           LuaPlus::LuaObject newEntityObject = targetEntity->RunScriptCreateWreckageProp(0.0f);
           targetEntity->Destroy();
-          if (newEntityObject.IsNil()) {
-            mTargetEntity.Set(nullptr);
-          } else {
-            mTargetEntity.Set(SCR_FromLua_EntityOpt(newEntityObject));
-            mUnit->SetFocusEntity(mTargetEntity.GetObjectPtr());
+          Entity* const wreck = newEntityObject.IsNil() ? nullptr : SCR_FromLua_EntityOpt(newEntityObject);
+          if (!IsTaskDestroyed(destroyed)) {
+            mTargetEntity.Set(wreck);
+          }
+          if (!newEntityObject.IsNil()) {
+            owner->SetFocusEntity(wreck);
           }
 
-          mTaskState = NextTaskState(mTaskState);
+          if (!IsTaskDestroyed(destroyed)) {
+            mTaskState = NextTaskState(mTaskState);
+          }
         }
       } else {
-        targetEntity->AdjustHealth(nullptr, -reclaimHealthDelta);
+        targetEntity->AdjustHealth(nullptr, platform::Minus(reclaimHealthDelta));
         if (targetUnit != nullptr) {
           SIM_SharedWrite(
             targetUnit->mUnitVarDat.mUnitStates, targetUnit->mUnitVarDat.mUnitStates | kUnitStateNoReclaimMask
@@ -539,9 +572,13 @@ namespace moho
         scfa::Warnf(kFailedReclaimCostWarning);
         return -1;
       }
+      // Nothing is reclaimed yet.
+      if (IsTaskDestroyed(destroyed)) {
+        return -1;
+      }
 
       const float reclaimRate = 1.0f / reclaimCosts.reclaimTime;
-      mReclaimRate = -reclaimRate;
+      mReclaimRate = platform::Minus(reclaimRate);
       if (reclaimCosts.reclaimEnergy >= 0.0f && reclaimCosts.reclaimMass >= 0.0f) {
         mReclaimPerSecond.energy = std::max(reclaimCosts.reclaimEnergy, 0.0f) * reclaimRate;
         mReclaimPerSecond.mass = std::max(reclaimCosts.reclaimMass, 0.0f) * reclaimRate;
@@ -567,17 +604,25 @@ namespace moho
       if (targetUnit != nullptr && contactDistance > mUnit->GetBlueprint()->Economy.MaxBuildDistance) {
         if (mHasStarted) {
           SetReclaimScriptActive(false);
+          if (IsTaskDestroyed(destroyed)) {
+            return -1;
+          }
         }
         *mDispatchResult = kAiResultRetryOrRetarget;
         return -1;
       }
 
       SetReclaimScriptActive(true);
+      if (IsTaskDestroyed(destroyed)) {
+        return 1;
+      }
 
       const float limitingRate = mConsumptionData->LimitingRate();
       float appliedFractionDelta = 0.0f;
       float reclaimWorkProgress = mUnit->mUnitVarDat.mWorkProgress;
       PausedPropReclaimOverride pausedOverride{};
+      float reclaimRate = mReclaimRate;
+      SEconValue reclaimPerSecond = mReclaimPerSecond;
       if (targetUnit != nullptr) {
         appliedFractionDelta = targetEntity->Materialize(mReclaimRate * limitingRate);
 
@@ -600,6 +645,8 @@ namespace moho
             mReclaimRate = -0.0000000099999999f;
             mReclaimPerSecond.energy = 0.0f;
             mReclaimPerSecond.mass = 0.0f;
+            reclaimRate = mReclaimRate;
+            reclaimPerSecond = mReclaimPerSecond;
           }
 
           appliedFractionDelta = propTarget->Materialize(mReclaimRate * limitingRate);
@@ -607,10 +654,11 @@ namespace moho
         }
       }
 
-      mUnit->mUnitVarDat.mWorkProgress = reclaimWorkProgress;
-      AwardReclaimedResources(mUnit, appliedFractionDelta, mReclaimRate, mReclaimPerSecond);
+      // What this tick reclaimed is paid also when the target's scripts ended the order.
+      owner->mUnitVarDat.mWorkProgress = reclaimWorkProgress;
+      AwardReclaimedResources(owner, appliedFractionDelta, reclaimRate, reclaimPerSecond);
 
-      if (pausedOverride.active) {
+      if (pausedOverride.active && !IsTaskDestroyed(destroyed)) {
         mReclaimRate = pausedOverride.savedReclaimRate;
         mReclaimPerSecond = pausedOverride.savedReclaimPerSecond;
         return 1;
@@ -738,7 +786,7 @@ namespace moho
     }
 
     const moho::math::Vector3f targetPos = const_cast<CAiTarget&>(target).GetTargetPosGun(false);
-    (void)new (std::nothrow) CUnitReclaimTask(parentTask, targetEntity, targetPos);
+    (void)new CUnitReclaimTask(parentTask, targetEntity, targetPos);
   }
 } // namespace moho
 

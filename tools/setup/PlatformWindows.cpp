@@ -11,7 +11,9 @@
 #include <ShlObj.h>
 #include <shobjidl.h>
 #include <objbase.h>
+#include <TlHelp32.h>
 
+#include <algorithm>
 #include <cstdio>
 #include <iostream>
 #include <iterator>
@@ -39,7 +41,9 @@ namespace scfa::setup
       return moho::PathToUtf8(std::filesystem::path(text));
     }
 
-    /** A string value from the registry, empty when there is none. */
+    /**
+     * A string value from the registry, empty when there is none.
+     */
     std::wstring RegistryString(
       HKEY root,
       const wchar_t* const path,
@@ -248,7 +252,8 @@ namespace scfa::setup
   }
 
   std::expected<std::vector<std::string>, std::string> CreateShortcuts(
-    const System& s
+    const System& s,
+    const ShortcutWanted& wanted
   )
   {
     std::error_code ignored;
@@ -260,7 +265,7 @@ namespace scfa::setup
     std::string failure;
     for (const KNOWNFOLDERID* const folder : {&FOLDERID_Desktop, &FOLDERID_Programs}) {
       const std::filesystem::path dir = KnownFolder(*folder);
-      if (dir.empty()) {
+      if (dir.empty() || !wanted(dir)) {
         continue;
       }
       IShellLinkW* link = nullptr;
@@ -297,6 +302,29 @@ namespace scfa::setup
     return links;
   }
 
+  std::filesystem::path FafClientPrefs()
+  {
+    const std::filesystem::path roaming = moho::PathFromEnv("APPDATA");
+    return roaming.empty() ? roaming : roaming / "Forged Alliance Forever" / "client.prefs";
+  }
+
+  bool FafClientRunning()
+  {
+    const HANDLE processes = ::CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (processes == INVALID_HANDLE_VALUE) {
+      return false;
+    }
+    PROCESSENTRY32W process{};
+    process.dwSize = sizeof(process);
+    bool running = false;
+    for (BOOL more = ::Process32FirstW(processes, &process); more && !running;
+         more = ::Process32NextW(processes, &process)) {
+      running = ::_wcsicmp(process.szExeFile, L"faf-client.exe") == 0;
+    }
+    ::CloseHandle(processes);
+    return running;
+  }
+
   void AfterInstall(
     const System& s,
     const bool shortcut
@@ -310,6 +338,38 @@ namespace scfa::setup
     std::printf("  %s %s\n", s.exeName.c_str(), LaunchArgs(s).c_str());
     std::printf("If the game crashes, it writes scfa_crash_<date>.txt next to the exe; please attach it, with the\n");
     std::printf("log, to an issue at https://github.com/Draiget/scfa-re/issues.\n");
+  }
+
+  std::string ReadHidden(
+    const std::string& question
+  )
+  {
+    std::printf("%s", question.c_str());
+    std::fflush(stdout);
+    const HANDLE input = ::GetStdHandle(STD_INPUT_HANDLE);
+    DWORD mode = 0;
+    std::string line;
+    if (::GetConsoleMode(input, &mode) == 0) {
+      std::getline(std::cin, line);
+    } else {
+      ::SetConsoleMode(input, (mode | ENABLE_LINE_INPUT) & ~static_cast<DWORD>(ENABLE_ECHO_INPUT));
+      wchar_t typed[512]{};
+      DWORD count = 0;
+      ::ReadConsoleW(input, typed, static_cast<DWORD>(std::size(typed) - 1), &count, nullptr);
+      ::SetConsoleMode(input, mode);
+      char utf8[1536]{};
+      const int size = ::WideCharToMultiByte(
+        CP_UTF8, 0, typed, static_cast<int>(count), utf8, static_cast<int>(std::size(utf8)), nullptr, nullptr
+      );
+      line.assign(utf8, static_cast<std::size_t>(std::max(size, 0)));
+      ::SecureZeroMemory(typed, sizeof(typed));
+      ::SecureZeroMemory(utf8, sizeof(utf8));
+    }
+    std::printf("\n");
+    while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) {
+      line.pop_back();
+    }
+    return line;
   }
 
   void PauseIfOwnConsole()

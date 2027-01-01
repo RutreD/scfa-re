@@ -73,7 +73,9 @@ namespace
     return 2;
   }
 
-  /** The words behind the command: each `--name value` once, the flags in `flags` without a value. */
+  /**
+   * The words behind the command: each `--name value` once, the flags in `flags` without a value.
+   */
   struct Line
   {
     std::map<std::string, std::string> values;
@@ -107,7 +109,9 @@ namespace
     return line;
   }
 
-  /** A path of UTF-8 text, on every system. */
+  /**
+   * A path of UTF-8 text, on every system.
+   */
   std::filesystem::path Path(
     const std::string& text
   )
@@ -115,7 +119,9 @@ namespace
     return {std::u8string(text.begin(), text.end())};
   }
 
-  /** The files of the two folders as they are now. */
+  /**
+   * The files of the two folders as they are now.
+   */
   Disk TheDisk(
     const std::string& source,
     const std::string& build

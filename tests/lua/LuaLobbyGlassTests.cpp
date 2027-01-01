@@ -124,6 +124,69 @@ namespace
 
   TEST_F(
     LuaLobbyGlass,
+    ASearchFieldTakesTheKeysOncePerPressOfItsShortcut
+  )
+  {
+    Run(R"(
+      platform = 'windows'
+      modules['/scfa/modules/lua/ui/launcher/look.lua'] = Load(lookSource)
+      text, focused, hidden, held = '', 0, false, false
+      modules['/lua/maui/edit.lua'].Edit = function()
+        local edit = modules['/lua/maui/group.lua'].Group()
+        function edit:GetText() return text end
+        function edit:GetFontHeight() return 14 end
+        function edit:AcquireFocus() focused = focused + 1 end
+        return edit
+      end
+      modules['/lua/ui/uiutil.lua'].SetupEditStd = function() end
+      theme = Load(themeSource)
+      local field = theme.TextField(nil, 200, 'Search')
+      function field:IsHidden() return hidden end
+      field:SetShortcut('Ctrl F', function() return held end)
+      field:OnFrame(0)
+      assert(focused == 0)
+      held = true
+      field:OnFrame(0)
+      field:OnFrame(0)
+      assert(focused == 1, 'the keys held down took the focus ' .. focused .. ' times')
+      held = false
+      field:OnFrame(0)
+      held = true
+      field:OnFrame(0)
+      assert(focused == 2)
+      -- On another page the field is hidden.
+      held, hidden = false, true
+      field:OnFrame(0)
+      held = true
+      field:OnFrame(0)
+      assert(focused == 2, 'a hidden field took the keys')
+    )");
+  }
+
+  TEST_F(
+    LuaLobbyGlass,
+    ControlsStayDarkOverAWhiteSpotOfTheBattleInBothLooks
+  )
+  {
+    // What is left of white behind a control's fill (0 to 255): its light text and icons need a dark ground.
+    Run(R"(
+      function OverWhite(system, name)
+        platform = system
+        local color = Load(lookSource).Colors()[name]
+        local alpha = tonumber(string.sub(color, 1, 2), 16) / 255
+        return tonumber(string.sub(color, 5, 6), 16) * alpha + 255 * (1 - alpha)
+      end
+    )");
+    for (const char* const system : {"windows", "android"}) {
+      for (const char* const name : {"field", "raised"}) {
+        const std::string call = std::string("return OverWhite('") + system + "', '" + name + "') < 110";
+        EXPECT_TRUE(Bool(call.c_str())) << system << " " << name;
+      }
+    }
+  }
+
+  TEST_F(
+    LuaLobbyGlass,
     TheAndroidLooksLaunchIsLightOnTheGlass
   )
   {

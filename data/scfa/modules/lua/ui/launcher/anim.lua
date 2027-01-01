@@ -45,6 +45,19 @@ local function ResetState()
     SyncMotionBoost()
 end
 
+--- Ends what still moves when no driver is left to step it: each tween at its end, as one that ran out. Dropped where
+--- it was, a list's rows would stay as transparent as they started.
+local function Land()
+    local left = tweens
+    ResetState()
+    for _, tween in left do
+        pcall(tween.apply, 1)
+        if tween.done then
+            pcall(tween.done)
+        end
+    end
+end
+
 local function DriverAlive()
     if not driver then
         return false
@@ -52,7 +65,7 @@ local function DriverAlive()
     local isDestroyed = rawget(_G, 'IsDestroyed')
     if isDestroyed and isDestroyed(driver) then
         driver = false
-        ResetState()
+        Land()
         return false
     end
     return true
@@ -157,12 +170,11 @@ function Attached()
     return DriverAlive() and driver.scfaRoot or nil
 end
 
---- Makes the driver on `root` (once; the launcher's root).
+--- Makes the driver on `root` (once; the launcher's root). What moves on the screen that had it moves on.
 function Attach(root)
     local isDestroyed = rawget(_G, 'IsDestroyed')
     local old = driver
     driver = false
-    ResetState()
     if old and (not isDestroyed or not isDestroyed(old)) then
         old:Destroy()
     end
@@ -179,8 +191,32 @@ function Attach(root)
     nextDriver.OnDestroy = function(self)
         if driver == self then
             driver = false
-            ResetState()
+            Land()
         end
+    end
+    if count > 0 or followerCount > 0 then
+        nextDriver:SetNeedsFrameUpdate(true)
+    end
+    SyncMotionBoost()
+end
+
+--- Attach for a window over another screen, which has its motion back when the window is gone.
+function AttachOver(root)
+    local under = Attached()
+    Attach(root)
+    if not under then
+        return
+    end
+    local own = driver
+    local OnDestroy = own.OnDestroy
+    own.OnDestroy = function(self)
+        OnDestroy(self)
+        ForkThread(function()
+            WaitSeconds(0)
+            if not Attached() and not IsDestroyed(under) then
+                Attach(under)
+            end
+        end)
     end
 end
 
@@ -259,12 +295,15 @@ function Follow(key, stepFn)
     return true
 end
 
+--- True when one was running.
 function StopFollow(key)
-    if followers[key] then
-        followers[key] = nil
-        followerCount = math.max(0, followerCount - 1)
-        StopDriverIfIdle()
+    if not followers[key] then
+        return false
     end
+    followers[key] = nil
+    followerCount = math.max(0, followerCount - 1)
+    StopDriverIfIdle()
+    return true
 end
 
 --- Critically-damped spring smooth scroll position in `[0, max]` driving `onApply(current)`.
@@ -414,6 +453,62 @@ function SmoothScroll(key, onApply, opts)
     end
 
     return scroller
+end
+
+--- Exponential inertial fling glide driven by `Follow(key, ...)`, frame-rate independent across 60/120+ Hz.
+--- `opts.getState()` returns `cur, minPos, maxPos, pxPerUnit`; `opts.apply(pos)` jumps immediately to `pos`.
+function Fling(key, velPx, opts)
+    StopFollow(key)
+    velPx = velPx or 0
+    local decel = opts.decel or 2.2
+    local minSpeed = opts.minSpeedPx or 25
+    local stopSpeed = opts.stopSpeedPx or 6
+    local externalTol = opts.externalTol or 0.001
+    if ReduceMotion() or math.abs(velPx) < minSpeed then
+        return false
+    end
+    if opts.animRoot then
+        Ensure(opts.animRoot)
+    else
+        local getFrame = rawget(_G, 'GetFrame')
+        if getFrame then
+            Ensure(getFrame(0))
+        end
+    end
+    local cur, minPos, maxPos, pxPerUnit = opts.getState()
+    if not pxPerUnit or pxPerUnit <= 0 or maxPos <= minPos then
+        return false
+    end
+    local vel = -velPx / pxPerUnit
+    local lastApplied = cur
+    Follow(key, function(dt)
+        local pos, lo, hi, scale = opts.getState()
+        if not scale or scale <= 0 or hi <= lo then
+            return false
+        end
+        if math.abs(pos - lastApplied) > externalTol then
+            return false
+        end
+        local decay = math.exp(-decel * dt)
+        local nextPos = pos + vel * (1 - decay) / decel
+        vel = vel * decay
+        local hitEdge = false
+        if nextPos <= lo then
+            nextPos = lo
+            hitEdge = true
+        elseif nextPos >= hi then
+            nextPos = hi
+            hitEdge = true
+        end
+        opts.apply(nextPos)
+        local appliedPos = opts.getState()
+        lastApplied = appliedPos or nextPos
+        if hitEdge or math.abs(vel) * scale <= stopSpeed then
+            return false
+        end
+        return true
+    end)
+    return true
 end
 
 --- How many tweens run (tests).

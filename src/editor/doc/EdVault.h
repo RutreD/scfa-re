@@ -15,10 +15,14 @@
 
 namespace scfa::editor
 {
-  /** Where the FAF vault serves its map archives (public; the FAF client downloads from here too). */
+  /**
+   * Where the FAF vault serves its map archives (public; the FAF client downloads from here too).
+   */
   constexpr const char kVaultMapUrl[] = "https://content.faforever.com/maps/";
 
-  /** A vault map named by its folder (`dualgap_adaptive.v0012`) and where its archive downloads from. */
+  /**
+   * A vault map named by its folder (`dualgap_adaptive.v0012`) and where its archive downloads from.
+   */
   struct VaultMapName
   {
     std::string folder;
@@ -31,7 +35,9 @@ namespace scfa::editor
    */
   [[nodiscard]] std::expected<VaultMapName, std::string> ParseVaultMapName(const std::string& text);
 
-  /** The zip reader, from scfa_online since the in-game launcher's mods page (src/online/Zip.h). */
+  /**
+   * The zip reader, from scfa_online since the in-game launcher's mods page (src/online/Zip.h).
+   */
   using online::ReadZip;
 
   /**
@@ -47,7 +53,9 @@ namespace scfa::editor
   [[nodiscard]] std::expected<void, std::string>
   InstallMapZip(const std::string& zip, const std::string& folder, const std::filesystem::path& mapsFolder);
 
-  /** One map download from the vault, on its own thread: download, then install into the vault's maps folder. */
+  /**
+   * One map download from the vault, on its own thread: download, then install into the vault's maps folder.
+   */
   class EdVaultDownload
   {
   public:
@@ -60,15 +68,21 @@ namespace scfa::editor
     };
 
     ~EdVaultDownload();
-    /** Starts it; false while another runs. */
+    /**
+     * Starts it; false while another runs.
+     */
     bool Start(const VaultMapName& map, const std::filesystem::path& mapsFolder);
     [[nodiscard]] State GetState() const noexcept
     {
       return mState.load();
     }
-    /** What it is doing, or why it failed. */
+    /**
+     * What it is doing, or why it failed.
+     */
     [[nodiscard]] std::string Message() const;
-    /** The map installed: its folder name and where it is on disk. */
+    /**
+     * The map installed: its folder name and where it is on disk.
+     */
     [[nodiscard]] const VaultMapName& Map() const noexcept
     {
       return mMap;
@@ -77,17 +91,23 @@ namespace scfa::editor
     {
       return mMapsFolder / mMap.folder;
     }
-    /** Bytes received so far. */
+    /**
+     * Bytes received so far.
+     */
     [[nodiscard]] std::uint64_t Received() const noexcept
     {
       return mReceived.load();
     }
-    /** The archive's size as the vault announced it, 0 until known. */
+    /**
+     * The archive's size as the vault announced it, 0 until known.
+     */
     [[nodiscard]] std::uint64_t Total() const noexcept
     {
       return mTotal.load();
     }
-    /** Back to Idle once the caller has taken the result. */
+    /**
+     * Back to Idle once the caller has taken the result.
+     */
     void Reset();
 
   private:

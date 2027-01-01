@@ -56,8 +56,7 @@ Group:     Set up this computer
 For:       A new machine, and a build that stopped in its first step.
 Runs:      Nothing that builds or changes anything. It looks for the programs,
            counts the hardware threads and the memory, measures the caches,
-           asks the toolchain file of the profile play about the compiler and
-           tools/ui-textures about what draws the interface's textures, and
+           asks the toolchain file of the profile play about the compiler, and
            looks for the game's files.
 Arguments: None.
 Example:   scfa health
@@ -98,6 +97,34 @@ Exit:      0, or 1 when something else has the script's name: then it
 
 ## Get the newest version
 
+### fetch
+
+Systems: Linux, macOS, Windows
+
+```text
+fetch: brings the build tools and libraries that this checkout names
+
+Group:     Get the newest version
+For:       Being ready before you need it, such as before a journey without a
+           network. Each command that builds does the same by itself, and
+           `update` ends with it.
+Runs:      Fetches what is older here than its row in
+           cmake/settings/tools.cmake: CMake, Ninja, ccache, Python, LLVM,
+           and the libraries of the game. A newer tool of
+           yours stays in use. Nothing goes into the system, and no
+           administrator is asked: the tools are in the cache that all your
+           checkouts share (`health` shows it).
+           Xcode and Visual Studio have installers of their own. On Windows,
+           in a terminal, it offers to start the one of Visual Studio.
+Arguments: --dry-run says what it would fetch.
+Example:   scfa fetch
+Time:      A second when nothing is new; else the downloads, with a compiler of
+           440 MB (macOS), 900 MB (Windows) or 2000 MB (Linux);
+           with the program zstd 280 MB on Windows, 1200 MB on Linux.
+Results:   The folders of the tools, for a build with plain cmake.
+Exit:      0, or 1 when something could not be fetched.
+```
+
 ### update
 
 Systems: Linux, macOS, Windows
@@ -115,6 +142,7 @@ Runs:      engine  switches this checkout to the target. The next `play` or
                    server. Mods you selected in the game stay selected.
            Without a part it does both. FAF's own game files are no part: the
            game brings them itself when it starts.
+           Then it does `fetch`: the tools and libraries of that version.
            It never touches what is yours: with changes that are not committed,
            commits that upstream does not have, or on a branch of your own it
            leaves the engine as it is, says why, and names the command to do it
@@ -148,10 +176,10 @@ Exit:      0 when all that was asked for is up to date, 1 when something was
 Systems: Linux, macOS, Windows
 
 ```text
-play dev|release|debug [game] [--processor <row>] [game options]: builds the game and starts it on FAF's files
+play dev|release|debug [game|server] [--processor <row>] [--map <map>] [--ais <number>] [game options]: builds the game and starts it on FAF's files
 
 Group:     Play
-For:       Playing this checkout's engine, or trying a change in the game.
+For:       Playing this checkout's engine, or trying a change in the game or in its server.
 Runs:      The search for the game's files (Forged Alliance, FAF's data folder
            and the vault), the build of the game and of the server that it
            starts for games on your own computer, and the game.
@@ -162,8 +190,15 @@ Arguments: dev      for daily work, to try a change: optimized, without
                     judge the speed
            debug    not optimized, so slow: to look for a fault. `debug`
                     starts the same build in a debugger
-           Behind it the game's. This command adds only what finds the game's files and
-           names the log, no option for the simulation, the network or speed:
+           server   starts a match at once in which a server on this computer
+                    runs the simulation, against computer players. It needs no
+                    sign-in, no lobby and no network: the server takes this
+                    game alone, on a free port, and ends with it. With --map,
+                    a map's folder name (scmp_019, Finn's Revenge, for two, by default), and --ais,
+                    0 to 15 computer players (default 1), as many as the map
+                    has starting points for beside yours
+           Behind it the game's. This command adds only what finds the game's files,
+           names the log and starts that server, no option for the simulation, the network or speed:
            the game's defaults are the set to play with. Which options are
            safe with other players, and when to add one:
            docs/reference/SWITCHES.md, "Options in a network game".
@@ -176,6 +211,7 @@ Arguments: dev      for daily work, to try a change: optimized, without
            SCFA_DATA_DIR and SCFA_VAULT_PATH; on Windows only SCFA_DATA_DIR,
            because FAF's client names the others in its fa_path.lua.
 Example:   scfa play release /windowed 1920 1080
+           scfa play dev server --map scmp_009 --ais 3
 Time:      Long in a new folder, where everything is built first; later only
            what changed. Ends when the game does.
 Results:   In build/<os>-<arch>-play, -dev or -debug: the programs of the game and its server,
@@ -196,8 +232,10 @@ build dev|release|debug [<part>...] [-D...]: builds, and starts nothing
 Group:     Change the engine
 For:       A build without starting it, for example after a change.
 Runs:      `cmake --preset`, which configures the build folder, then
-           `cmake --build --preset` with the parts. Both run every time, so a
-           preset that changed reaches a folder made before the change.
+           `cmake --build --preset` with the parts. The first runs every
+           time, so a preset that changed reaches a folder made before the
+           change; `dev` and `debug` leave it out when nothing that it reads
+           has changed.
 Arguments: How and which part: `scfa help` has the words. Without a part it
            builds the game and the server; `all` is every part that is built
            on this system; `changed` alone is the programs that the change
@@ -206,6 +244,7 @@ Arguments: How and which part: `scfa help` has the words. Without a part it
            `build profile headless` is the game that `profile` records with.
            What only tests need is built by `test <how> -N`, which then lists
            the tests and runs none.
+           --configure  has CMake configure the folder in any case
            -D<NAME>=<VALUE>, an option of the build that its folder keeps. An
            option that the preset sets itself, like SCFA_COMPILER_CACHE, comes
            back with the next command. What the toolchain file reads, like
@@ -358,13 +397,15 @@ Runs:      The tests of each part that `scfa help` names, all of them without a
            as many at a time as this computer has threads and memory for; the
            scripts and the recorded games follow, each also after one that
            failed. When something does not build, the build goes on with
-           the rest, and the tests that need it count as failed.
+           the rest, and the tests that need it count as failed. Before a build
+           `cmake --preset` configures its folder; only `dev` and `debug` leave
+           it out when nothing that it reads has changed.
 Arguments: dev      optimized, in the build folder of the game that `play dev`
                     starts: while you work
            release  optimized: what a change has to pass
            debug    not optimized, so slow: to look for a fault, or for one
                     that only one of the two builds has
-           memory, races and coverage have a help of their own:
+           memory, races, coverage and shipped have a help of their own:
                     scfa help test memory
            Behind it the parts, or `changed` alone: the C++ tests, of the rest
            what the change against upstream's master reaches, and after a
@@ -433,7 +474,7 @@ Group:     Look for faults
 For:       Finding code that no test runs, for example the lines you changed.
 Runs:      The build of the profile coverage, which counts how often each line
            runs; every test, one for each hardware thread at a time; and
-           tools/coverage/report.sh. What does not build and tests that fail
+           tools/coverage/Report.cmake. What does not build and tests that fail
            stop neither the rest nor the report.
 Arguments: ctest's, as for test. -R <regex> counts only those tests;
            --rerun-failed adds to the counts of the run before. -N only
@@ -522,14 +563,13 @@ Group:     Look for faults
 For:       A change to the simulation, a container, the network code or the
            replay code, before its pull request. A game in which this build
            differs from the players' own machines would desync.
-Runs:      The build of headless, the game without a window. Then the tools of
-           tools/parity-data: they choose the replays, get the game's files
-           from your Forged Alliance and the rest from FAF, play one replay
-           for each hardware thread at a time, and write the report. Forged
-           Alliance is found as by `play`; where FAF's own data is missing,
-           SCFA_FA_PATH names its folder. The tools run with your python3.
-           One that cannot unpack zstd gets the package that can, in
-           tmp/python of this checkout.
+Runs:      The build of headless, the game without a window. Then
+           scfa_replays (tools/replays): it chooses the replays, gets the
+           game's files from your Forged Alliance and the rest from FAF, plays
+           one replay for each hardware thread at a time, and writes the
+           report. It is built in half a minute, and again only when its own
+           files change. Forged Alliance is found as by `play`; where FAF's
+           own data is missing, SCFA_FA_PATH names its folder.
 Arguments: dev         the player of the games is optimized, without
                        optimization across files and without the recorded
                        profile: while you work
@@ -565,13 +605,23 @@ Arguments: dev         the player of the games is optimized, without
            both: cmake/settings/points.cmake. The last lines say what a run
            took, or why it saved none. `clean unused` and `clean cache`
            delete points.
+           --views <what>    Instead of the players' checksums it compares a
+                       server's game with the players' own: each game is
+                       played for nobody and once for each army, and has to
+                       be the same on every beat. After a change to the
+                       simulation, or to what a server sends. <what> is
+                       checksum: of the simulation
+                       oracle:   that, and what a server lets each army see
+                       packets:  that, and what a server sends each army;
+                                 it plays twice as many games
 Example:   scfa test release replays core
            scfa test debug replays 28257003 --around 2:12
 Time:      The build, then at least as long as the longest game. A line every
            half a minute shows how far each game is. The first run also downloads.
 Results:   In tmp/replays/dev, release or debug: report/report.md, results/results.jsonl, and the log
            of each replay that failed in results/logs. Those of a
-           stretch are in its folder stretch: stretch.jsonl and logs. The
+           stretch are in its folder stretch: stretch.jsonl and logs. Of
+           --views the folder views has the games that differ. The
            downloads stay in tmp/replays for the next run.
 Exit:      0 when every replay was compared and none failed that is not known
            to fail; else not 0, and the last lines say how to repeat only the
@@ -600,6 +650,34 @@ Results:   Each finding, with its file and line. `format` corrects the layout.
 Exit:      0 when nothing was found and every program ran, else 1.
 ```
 
+### test shipped
+
+Systems: Linux, macOS, Windows
+
+```text
+test shipped [<part>...] [ctest options]: runs the tests on the code that people download
+
+Group:     Look for faults
+For:       A change to the simulation, to the compiler or to its options. The
+           tests of `test release` leave out the optimization across files,
+           as it takes long, so a fault that only this brings out passes them.
+           GitHub runs it every night.
+Runs:      The build of every test with the settings of the game that people
+           download, in a folder of its own, then all of them.
+Arguments: ctest's options: -R <regex> runs the tests whose name matches,
+           --rerun-failed those that failed last time.
+           --target windows-x86, on Windows: the 32-bit game, which has code
+           of its own.
+Example:   scfa test shipped -R lua
+Time:      The first build takes longer than that of `test`: some seventy
+           programs hold the whole engine. Later ones take from the linker's
+           cache what did not change.
+Results:   In build/<os>-<arch>-shipped/Testing/Temporary: LastTest.log with
+           the output of every test, LastTestsFailed.log with the names of
+           those that failed.
+Exit:      0 when no test failed, else not 0.
+```
+
 ## Make it faster
 
 ### perf
@@ -624,7 +702,9 @@ Results:   tmp/perf/<date and time>-<letters>.txt, one for each run; the last
            lines name it. On macOS the calls of each thread as a tree and,
            under "Sort by top of stack", the functions by the time they took;
            on Linux only the functions, for all threads of one name together;
-           on Windows those of the main and of the sim thread, and the frames.
+           on Windows those of the main and of the sim thread, and the frames;
+           beside it the calls of every thread as .folded, for a flame graph or
+           for build/sampler-tool/scfa_sampler, which says who calls what.
 Exit:      The game's own status, or that of the step that failed; 1 when the
            game ended well and there is no report.
 ```
@@ -634,7 +714,7 @@ Exit:      The game's own status, or that of the step that failed; 1 when the
 Systems: Linux, macOS, Windows
 
 ```text
-profile [--store]: records what the game runs on this computer, and optimizes for it
+profile [--compare|--store [--released]]: records what the game runs on this computer, and optimizes for it
 
 Group:     Make it faster
 For:       A faster game on this computer. The compiler makes fast what
@@ -646,14 +726,22 @@ Runs:      The build of headless, the game without a window, with counters in
            which stays in the shared cache for every checkout. From then on
            `build`, `play`, `perf` and `test replays` take it by themselves, as
            long as it fits the code: `health` says which profile they use.
-Arguments: --store     records nothing: puts the profile of this computer into
-                       cmake/pgo, for a pull request
+Arguments: --compare   records nothing: builds headless as people get the game,
+                       once with the stored profile and once with the one of
+                       this computer, and plays games that were not recorded
+                       with both, in turns
+           --store     records nothing: puts the profile of this computer into
+                       cmake/pgo, for a pull request: only the same kind of
+                       processor and the same compiler take it
+           --released  behind --store: under the name that releases and every
+                       computer without a profile of its own take it by
 Example:   scfa profile
 Time:      The build, then one to several hours: the games run slower with the
            counters, one at a time. The first run also downloads.
 Results:   In the shared cache. The counts take at most 200 MB on the way, and
            are deleted after each game. The games' reports are in
-           tmp/replays/profile.
+           tmp/replays/profile. What --compare measured is printed and is in
+           tmp/replays/compare/compare.md.
 Exit:      0 when every game was compared and the profile is stored, else the
            status of the step that failed.
 ```
@@ -718,7 +806,7 @@ Runs:      First it shows what goes and how much space that frees, then it
            reports stay too: those in a build folder move to the checkout's
            folder.
 Arguments: mode...   only the build folders of these: play, dev, test,
-                     debug, coverage, profile, races, memory.
+                     debug, coverage, profile, races, memory, shipped.
            cache, unused and all are commands of their own:
            scfa help clean cache
            --dry-run, right after `clean`, shows all this and deletes nothing.

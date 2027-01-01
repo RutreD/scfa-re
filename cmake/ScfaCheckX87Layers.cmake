@@ -5,7 +5,7 @@
 #
 #   cmake -DROOT=<source tree> -P ScfaCheckX87Layers.cmake
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 scfa_glob_pattern(_root "${ROOT}")
 set(_doc "docs/development/X87_MATH.md, Compiler settings")
@@ -61,6 +61,8 @@ endif()
 # X87Math.cpp has the domain's bounds before the inverse angles and the power.
 set(_dispatched Acos Asin Pow Acosf Asinf)
 string(REGEX REPLACE "namespace testing.*" "" _public "${_public}")
+# The rules of namespace known are no routines: each way to a routine asks them itself.
+string(REGEX REPLACE "namespace known.*// namespace known" "" _public "${_public}")
 string(REGEX MATCHALL "[A-Z][A-Za-z0-9]+\\([^()]*\\) noexcept" _routines "${_public}")
 foreach(_routine IN LISTS _routines)
   string(REGEX REPLACE "\\(.*" "" _routine "${_routine}")
@@ -70,6 +72,42 @@ foreach(_routine IN LISTS _routines)
     list(APPEND _errors "${_routine}: X87MathSoft.h does not forward to it, so its callers take two more calls")
   endif()
 endforeach()
+
+# --- The fused multiply-add of x86-64 (sim_FmaMath) ---------------------------------------------
+# No option of the build names a processor (cmake/settings/never.cmake). One file gives the instruction to the functions
+# between its marks, and X87Math.cpp asks the processor before each call of them.
+file(GLOB_RECURSE _all "${_root}/src/legacy/math/*.h" "${_root}/src/legacy/math/*.cpp")
+foreach(_file IN LISTS _all)
+  file(RELATIVE_PATH _name "${_math}" "${_file}")
+  file(STRINGS "${_file}" _features REGEX "target[ \t]*\\(\"|__builtin_cpu_|_may_i_use_cpu_feature")
+  if(_features AND NOT _name STREQUAL "x87/X87SoftFma.cpp")
+    list(APPEND _errors "${_name}: names a processor's feature. Only x87/X87SoftFma.cpp may: the game starts on every "
+      "processor of its architecture, and X87Math.cpp asks the processor before it calls that file")
+  endif()
+endforeach()
+file(READ "${_math}/x87/X87SoftFma.cpp" _fma)
+set(_mark "\n#pragma clang attribute push(__attribute__((target(\"fma\"), internal_linkage)), apply_to = function)\n")
+string(FIND "${_fma}" "${_mark}" _push)
+string(FIND "${_fma}" "\n#pragma clang attribute pop\n" _pop)
+string(FIND "${_fma}" "#include \"legacy/math/x87/" _first)
+string(FIND "${_fma}" "#include \"legacy/math/x87/" _last REVERSE)
+string(FIND "${_fma}" "#include \"legacy/math/X87Soft.h\"" _public)
+if(_push EQUAL -1 OR _first LESS _push OR _last GREATER _pop)
+  list(APPEND _errors "X87SoftFma.cpp: a header of legacy/math/x87 is included outside the marks that give its "
+    "functions the fused multiply-add and internal linkage: the linker would keep one copy of a kernel for the whole "
+    "program, with the instruction or without")
+endif()
+if(_public EQUAL -1 OR _public GREATER _push)
+  list(APPEND _errors "X87SoftFma.cpp: X87Soft.h is not included before the marks: its routines, which the file "
+    "falls back to, would become functions of this file alone")
+endif()
+file(READ "${_math}/X87Math.cpp" _engine)
+string(REGEX REPLACE "FmaMathOn\\(\\)[^;{}]*{?[^;{}]*x87::fma::[A-Za-z0-9]+" "" _unasked "${_engine}")
+string(REGEX REPLACE "x87::fma::Usable\\(\\)" "" _unasked "${_unasked}")
+if(_unasked MATCHES "x87::fma::([A-Za-z0-9]+)")
+  list(APPEND _errors "X87Math.cpp: calls x87::fma::${CMAKE_MATCH_1} without FmaMathOn() before it: on a processor "
+    "without a fused multiply-add the game would stop at an instruction it does not have")
+endif()
 
 if(_errors)
   list(JOIN _errors "\n  " _errors)

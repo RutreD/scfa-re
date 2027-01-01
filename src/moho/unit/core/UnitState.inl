@@ -295,6 +295,11 @@ bool Unit::IsUnitState(
   if (bit >= 64u) {
     return false;
   }
+#if SCFA_ARCH_64BIT // sim_PathWorkLater
+  if (PATH_WorkWaits() && (kPathUnitStates >> bit & 1u) != 0u) {
+    PATH_FinishArmyWork(); // a path queue whose turn has passed still has to write it
+  }
+#endif
   // A path search running ahead on a sim worker reads this while the sim thread may write it (SimSharedField.h).
   return (SIM_SharedRead(mUnitVarDat.mUnitStates) & (1ull << bit)) != 0ull;
 }
@@ -332,7 +337,9 @@ scfa::core::FastVectorN<WeakPtr<Entity>, 20>& Unit::GetBlipsInRange(
 #if SCFA_ARCH_64BIT
 namespace
 {
-  /// Check mode (sim_TargetSkipAllyCellsCheck): the non-ally units of a full gather against those of the skipping one.
+  /**
+   * Check mode (sim_TargetSkipAllyCellsCheck): the non-ally units of a full gather against those of the skipping one.
+   */
   void CheckTargetSkip(
     const Unit& unit,
     const scfa::core::FastVectorN<CollisionResult, 10>& skipped,
@@ -498,9 +505,21 @@ void Unit::UpdateBlipsInRange()
  * guard-formation lanes, and marks this unit sync-dirty.
  */
 void Unit::SetGuardedUnit(
-  Unit* const guarded
+  Unit* guarded
 )
 {
+  // Added in our engine implementation: no unit closes a circle of assisting units with a factory in it, as the game's
+  // scripts follow a factory's chain to its end.
+  if (guarded != nullptr && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && AssistChainReaches(guarded, this)) {
+    bool hasFactory = IsInCategory("FACTORY");
+    for (Unit* next = guarded; next != this && !hasFactory; next = next->GetGuardedUnit()) {
+      hasFactory = next->IsInCategory("FACTORY");
+    }
+    if (hasFactory) {
+      guarded = nullptr;
+    }
+  }
+
   Unit* const oldGuardedUnit = GuardedUnitRef.GetObjectPtr();
   if (oldGuardedUnit != nullptr) {
     (void)oldGuardedUnit->GuardedByList.Remove(this);
@@ -508,12 +527,14 @@ void Unit::SetGuardedUnit(
   }
 
   GuardedUnitRef.Set(guarded);
+  UNIT_NoteOwnInput(*this);
 
   Unit* const newGuardedUnit = GuardedUnitRef.GetObjectPtr();
   if (newGuardedUnit != nullptr) {
     (void)newGuardedUnit->GuardedByList.Add(this);
 #if SCFA_ARCH_64BIT
     newGuardedUnit->mGuardedByHint = 1u; // sim_HotHints
+    UNIT_NoteOwnInput(*newGuardedUnit);
 #endif
     ClearGuardFormation(newGuardedUnit);
   }

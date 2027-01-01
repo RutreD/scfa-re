@@ -3,14 +3,22 @@
 #include "remote/client/ServerViewClient.h"
 
 #include <algorithm>
+#include <chrono>
+#include <condition_variable>
 #include <cstring>
+#include <deque>
+#include <mutex>
+#include <system_error>
+#include <thread>
 #include <utility>
 
 #include "moho/audio/HSound.h"
 #include "moho/audio/SAudioRequest.h"
+#include "moho/core/ThreadPlacement.h"
 #include "moho/render/CDecalTypes.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/SimDriver.h"
+#include "moho/sim/SimWorkerPool.h"
 #include "remote/ContentTables.h"
 #include "remote/ViewLanes.h"
 #include "remote/net/Datagram.h"
@@ -18,6 +26,8 @@
 #include "remote/wire/BeatState.h"
 #include "remote/wire/BitStream.h"
 #include "platform/NanSign.h"
+#include "scfa/core/profiling/Profiler.h"
+#include "scfa/core/utils/Logging.h"
 
 // Added in our engine implementation, server mode: see ServerViewClient.h.
 
@@ -83,7 +93,9 @@ namespace scfa::remote::client
     out.sounds = {};
     out.pausedBy = -1;
     out.ticked = -1;
+    out.stood = -1;
     out.paths = {};
+    out.movement = {};
     out.lanesSkipped = 0;
     for (std::size_t lane = 0; !reader.AtEnd(); ++lane) {
       const std::uint64_t size = reader.Varint();
@@ -111,8 +123,11 @@ namespace scfa::remote::client
         }
         out.pausedBy = state.pausedBy;
         out.ticked = state.ticked;
+        out.stood = state.stood;
       } else if (lane == 6u) {
         out.paths = span;
+      } else if (lane == 7u) {
+        out.movement = span;
       } else {
         ++out.lanesSkipped;
       }
@@ -139,6 +154,38 @@ namespace scfa::remote::client
     out.record = message.subspan(at);
     return !out.reset || out.record.empty();
   }
+
+  struct CServerViewClient::SAsyncDecoder
+  {
+    static constexpr std::size_t kMaxSpareFrames = 4u;
+
+    struct SJob
+    {
+      std::uint32_t beat = 0;
+      std::vector<std::uint8_t> own;
+      std::vector<std::uint8_t> team;
+    };
+
+    struct SResult
+    {
+      std::uint32_t beat = 0;
+      bool ok = false;
+      wire::SViewFrame merged;
+      std::uint64_t blipsLeftOut = 0;
+      double decodeMs = 0.0;
+      std::optional<SFrameHashes> held; // after a view that a server checks
+    };
+
+    std::mutex mutex;
+    std::condition_variable jobReady;
+    std::condition_variable resultReady;
+    bool stop = false;
+    bool busy = false;
+    std::deque<SJob> jobs;
+    std::deque<SResult> results;
+    std::vector<wire::SViewFrame> spareFrames;
+    std::thread thread;
+  };
 
   CServerViewClient::CServerViewClient(
     moho::RRuleGameRules& rules,
@@ -214,18 +261,8 @@ namespace scfa::remote::client
       return false;
     }
     const auto key = static_cast<std::uint32_t>(id);
-    if (const wire::SViewFrame* const shown = mRebuilder->Baseline(); shown != nullptr) {
-      const auto found = std::lower_bound(
-        shown->entities.begin(),
-        shown->entities.end(),
-        key,
-        [](const wire::SEntityRecord& record, const std::uint32_t at) {
-        return record.id < at;
-      }
-      );
-      if (found != shown->entities.end() && found->id == key) {
-        return true;
-      }
+    if (mRebuilder->HasEntity(key)) {
+      return true;
     }
     return orRemoved && std::binary_search(mPreviousIds.begin(), mPreviousIds.end(), key);
   }
@@ -252,14 +289,131 @@ namespace scfa::remote::client
     return true;
   }
 
+  void CServerViewClient::QueueDecode(
+    const std::uint32_t beat,
+    const std::span<const std::uint8_t> own,
+    const std::span<const std::uint8_t> team
+  )
+  {
+    if (mDecoderRefused) {
+      return; // `Apply` decodes the view
+    }
+    if (!mDecoder) {
+      auto started = std::make_unique<SAsyncDecoder>();
+      SAsyncDecoder* const decoder = started.get();
+      const auto decode = [this, decoder] {
+        SCFA_PROFILE_SET_THREAD_NAME("ViewDecode");
+        moho::PlaceNetworkThread();
+        for (;;) {
+          SAsyncDecoder::SJob job;
+          wire::SViewFrame target;
+          {
+            std::unique_lock<std::mutex> lock(decoder->mutex);
+            decoder->jobReady.wait(lock, [decoder] {
+              return decoder->stop || !decoder->jobs.empty();
+            });
+            if (decoder->stop) {
+              return;
+            }
+            job = std::move(decoder->jobs.front());
+            decoder->jobs.pop_front();
+            decoder->busy = true;
+            if (!decoder->spareFrames.empty()) {
+              target = std::move(decoder->spareFrames.back());
+              decoder->spareFrames.pop_back();
+            }
+          }
+          bool ok = false;
+          const auto start = std::chrono::steady_clock::now();
+          {
+            SCFA_PROFILE_ZONE_NAMED("AsyncDecode::MergeDecode");
+            ok = mMerger.Decode(job.own, job.team, mCodec, target);
+          }
+          const std::uint64_t blips = mMerger.BlipsLeftOut();
+          // Also after a view that didn't decode: the frames held then differ from the server's.
+          std::optional<SFrameHashes> held;
+          if (
+            wire::PeekFrameBaseline(job.own) == wire::kNoBaseline ||
+            ChecksBeat(job.beat, kCarriedCheckEveryBeats, mMerger.HeldRecords())
+          ) {
+            held = mMerger.HeldHashes();
+          }
+          const double decodeMs =
+            std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+          {
+            const std::lock_guard<std::mutex> lock(decoder->mutex);
+            decoder->busy = false;
+            decoder->results.push_back(SAsyncDecoder::SResult{job.beat, ok, std::move(target), blips, decodeMs, held});
+          }
+          decoder->resultReady.notify_one();
+        }
+      };
+      try {
+        moho::CheckWorkerStartLimit(0u);
+        decoder->thread = std::thread(decode);
+      } catch (const std::system_error& error) {
+        scfa::Warnf("server views: no thread to decode them (%s); the main thread does it", error.what());
+        mDecoderRefused = true;
+        return;
+      }
+      mDecoder = std::move(started);
+    }
+    SAsyncDecoder::SJob job;
+    job.beat = beat;
+    job.own.assign(own.begin(), own.end());
+    job.team.assign(team.begin(), team.end());
+    {
+      const std::lock_guard<std::mutex> lock(mDecoder->mutex);
+      // shortcut: unbounded queue if the main thread stalls far behind a fast server; normal play drains every beat.
+      mDecoder->jobs.push_back(std::move(job));
+    }
+    mDecoder->jobReady.notify_one();
+  }
+
+  bool CServerViewClient::IsDecodeReady(
+    const std::uint32_t beat
+  ) const noexcept
+  {
+    if (!mDecoder) {
+      return true;
+    }
+    const std::lock_guard<std::mutex> lock(mDecoder->mutex);
+    if (mDecoder->jobs.empty() && !mDecoder->busy) {
+      return true;
+    }
+    return std::any_of(
+      mDecoder->results.begin(), mDecoder->results.end(), [beat](const SAsyncDecoder::SResult& result) {
+      return result.beat == beat;
+    }
+    );
+  }
+
+  void CServerViewClient::StopDecoder() noexcept
+  {
+    if (!mDecoder) {
+      return;
+    }
+    {
+      const std::lock_guard<std::mutex> lock(mDecoder->mutex);
+      mDecoder->stop = true;
+    }
+    mDecoder->jobReady.notify_all();
+    if (mDecoder->thread.joinable()) {
+      mDecoder->thread.join();
+    }
+    mDecoder.reset();
+  }
+
   bool CServerViewClient::Apply(
     const SViewMessage& view,
     moho::SSyncData& packet
   )
   {
+    SCFA_PROFILE_ZONE_NAMED("ServerViewClient::Apply");
     ++mStats.views;
     // Army lane: every army's record, each against the one this client holds.
     if (!view.armies.empty()) {
+      SCFA_PROFILE_ZONE_NAMED("Apply::Armies");
       ++mStats.armyLanes;
       wire::BitReader reader(view.armies);
       std::vector<wire::SArmyRecord> decoded;
@@ -272,6 +426,7 @@ namespace scfa::remote::client
     }
     // Grid lane: the view's intel grids, each a delta against the copy this client holds.
     if (!view.grids.empty()) {
+      SCFA_PROFILE_ZONE_NAMED("Apply::Grids");
       ++mStats.gridLanes;
       wire::BitReader reader(view.grids);
       if (!wire::DecodeGridLane(reader, mGrids)) {
@@ -281,6 +436,7 @@ namespace scfa::remote::client
     // Pose lane (plan WP8.1): the bones the rebuilder puts on the units' client poses.
     mPoses.clear();
     if (view.hasPoses) {
+      SCFA_PROFILE_ZONE_NAMED("Apply::Poses");
       ++mStats.poseLanes;
       mStats.poseBytes += view.poses.size();
       wire::BitReader reader(view.poses);
@@ -298,9 +454,58 @@ namespace scfa::remote::client
         mPreviousIds.push_back(record.id);
       }
     }
-    wire::SViewFrame merged;
-    const bool applied = mMerger.Decode(view.own, view.team, mCodec, merged) &&
-      mRebuilder->ApplyFrame(std::move(merged), view.own.size() + view.team.size(), packet);
+    const auto recycle = [&](wire::SViewFrame&& frame) {
+      if (frame.entities.capacity() != 0u && mDecoder->spareFrames.size() < SAsyncDecoder::kMaxSpareFrames) {
+        mDecoder->spareFrames.push_back(std::move(frame));
+      }
+    };
+    bool mergedOk = false;
+    bool recycledMerged = false;
+    mDecodeMs = 0.0;
+    mAsyncHeld.reset();
+    if (mDecoder) {
+      SCFA_PROFILE_ZONE_NAMED("Apply::WaitDecode");
+      std::unique_lock<std::mutex> lock(mDecoder->mutex);
+      for (;;) {
+        mDecoder->resultReady.wait(lock, [this] {
+          return !mDecoder->results.empty() || (mDecoder->jobs.empty() && !mDecoder->busy);
+        });
+        if (mDecoder->results.empty()) {
+          break;
+        }
+        // Leave newer beats queued so an out-of-order/unqueued `Apply` cannot discard valid pending work.
+        if (mDecoder->results.front().beat > view.beat) {
+          break;
+        }
+        SAsyncDecoder::SResult result = std::move(mDecoder->results.front());
+        mDecoder->results.pop_front();
+        mAsyncBlipsLeftOut = result.blipsLeftOut;
+        if (result.beat == view.beat) {
+          recycle(std::move(mMerged));
+          mMerged = std::move(result.merged);
+          mergedOk = result.ok;
+          recycledMerged = true;
+          mDecodeMs = result.decodeMs;
+          mAsyncHeld = result.held;
+          break;
+        }
+        recycle(std::move(result.merged));
+      }
+    } else {
+      SCFA_PROFILE_ZONE_NAMED("Apply::MergeDecode");
+      mergedOk = mMerger.Decode(view.own, view.team, mCodec, mMerged);
+    }
+    bool applied = false;
+    if (mergedOk) {
+      SCFA_PROFILE_ZONE_NAMED("Apply::SwapInFrame");
+      applied = mRebuilder->SwapInFrame(mMerged, view.own.size() + view.team.size(), packet);
+    }
+    if (recycledMerged && mDecoder) {
+      // `SwapInFrame` swapped `mMerged` with `mShown`, so `mMerged` now holds the old frame buffer: reuse it.
+      const std::lock_guard<std::mutex> lock(mDecoder->mutex);
+      recycle(std::move(mMerged));
+      mMerged = {};
+    }
     mRebuilder->SetPoseLane(nullptr);
     if (!applied) {
       ++mStats.frameFailures;
@@ -308,19 +513,25 @@ namespace scfa::remote::client
     }
     ++mStats.applied;
     if (mFrameApplied) {
+      SCFA_PROFILE_ZONE_NAMED("Apply::FrameApplied");
       mFrameApplied(view, packet);
     }
     // The effects lane, after the frames whose entities it names. A view whose own frame came against nothing is
     // whole: the server takes this client to hold no effect then.
     const bool whole = wire::PeekFrameBaseline(view.own) == wire::kNoBaseline;
     if (mHosted) {
+      SCFA_PROFILE_ZONE_NAMED("Apply::EffectsBeginBeat");
       // Plan WP9.3: the entities hosted effects follow, as this frame left them, before the lane's ops.
-      mHosted->BeginBeat(view.beat, packet.mFocusArmy, mGrids);
+      mHosted->BeginBeat(static_cast<std::uint32_t>(packet.mCurTick), view.beat, packet.mFocusArmy, mGrids);
     }
-    if (!mEffects->Apply(view.effects, whole)) {
-      ++mStats.effectFailures;
+    {
+      SCFA_PROFILE_ZONE_NAMED("Apply::EffectsApply");
+      if (!mEffects->Apply(view.effects, whole, view.movement)) {
+        ++mStats.effectFailures;
+      }
     }
     if (mHosted) {
+      SCFA_PROFILE_ZONE_NAMED("Apply::EffectsEndBeat");
       // One tick of every effect, as the sim's manager ticks once a beat; its particles go with this view's packet.
       mHosted->EndBeat(&packet);
     }
@@ -328,13 +539,20 @@ namespace scfa::remote::client
     // descriptors before the units' updates resolve their queues, as a lockstep sim's beat does; the applier drops (and
     // counts) any record of a command this client wasn't sent.
     mStats.commandBytes += view.commands.size();
-    (void)mCommands->Apply(view.commands, packet);
-    ApplyDecalsAndSounds(view, packet);
+    {
+      SCFA_PROFILE_ZONE_NAMED("Apply::Commands");
+      (void)mCommands->Apply(view.commands, packet);
+    }
+    {
+      SCFA_PROFILE_ZONE_NAMED("Apply::DecalsAndSounds");
+      ApplyDecalsAndSounds(view, packet);
+    }
     return true;
   }
 
   CServerViewClient::~CServerViewClient()
   {
+    StopDecoder();
     for (const auto& [id, sound] : mLoops) {
       (void)sound->Destroy(1u);
     }
@@ -376,12 +594,10 @@ namespace scfa::remote::client
         info.mType = name(record->type);
         info.mIsSplat = record->splat ? 1u : 0u;
         info.mLODParam = record->lod;
-        // No end tick of its own: the server's lane removes the decal when the sim drops it at its end
-        // (`CDecalBuffer::CleanupTick`), by the sim's tick, which stops while the game is paused. The session's tick
-        // here is a display tick made from the beat (`CInterpBuffer::OnView`), which runs on through a pause, so with
-        // the sim's end tick every tread mark and footprint a game made after a pause was past its end when it came,
-        // and `CDecalManager::ProcessRemovals` faded it at once.
-        info.mStartTick = 0u;
+        // The sim's end tick (0: none), which the session's tick runs on the clock of (GameTick.h). One not later than
+        // this client's tick (an older server's game joined again, its clock ahead) is left out: the lane's removal
+        // ends the mark.
+        info.mStartTick = static_cast<std::int64_t>(record->startTick) > packet.mCurTick ? record->startTick : 0u;
         info.mObj = record->object;
         info.mArmy = record->army;
         info.mFidelity = record->fidelity;

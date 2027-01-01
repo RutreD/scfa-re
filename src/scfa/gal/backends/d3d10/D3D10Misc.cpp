@@ -7,7 +7,9 @@ namespace scfa::gal
   namespace
   {
 
-    // The container itself, not a view over it.
+    /**
+     * The container itself, not a view over it.
+     */
     using EffectMacroVector = fa::vector<EffectMacro>;
 
     // Defined later in this TU; used by the vector<void*>::_Insert_n grow lane below.

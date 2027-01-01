@@ -15,7 +15,9 @@ namespace scfa::editor
   {
     bool active = false;
     std::string unit; // blueprint id
-    /** A `.sca` game path (empty: the unit stands in its rest pose). */
+    /**
+     * A `.sca` game path (empty: the unit stands in its rest pose).
+     */
     std::string animation;
     bool playing = true;
     bool loop = true;
@@ -35,27 +37,43 @@ namespace scfa::editor
      */
     int lod = -1;
     std::vector<float> lodCutoffs;
-    /** Studio's viewer stage: the map's terrain, sky, water and border not drawn while the unit is shown. */
+    /**
+     * Studio's viewer stage: the map's terrain, sky, water and border not drawn while the unit is shown.
+     */
     bool stage = false;
-    /** Studio's light presets for the map (one undo step each): Map (the map's own, back), Noon, Evening, Overcast,
-     * Night, Icon. */
+    /**
+     * Studio's light presets for the map (one undo step each): Map (the map's own, back), Noon, Evening, Overcast,
+     * Night, Icon.
+     */
     std::string light = "Map";
-    /** Fire (Studio's Effects panel fires a projectile from the viewer's unit): the weapon whose projectile flies from
-     * the unit; `fire` asks for one shot (the view clears it). */
+    /**
+     * Fire (Studio's Effects panel fires a projectile from the viewer's unit): the weapon whose projectile flies from
+     * the unit; `fire` asks for one shot (the view clears it).
+     */
     int fireWeapon = 0;
     bool fire = false;
     std::string fireStatus;
-    /** Studio's camera presets for the unit: iso, front, side, back, top, fit (asked; the view clears it). */
+    /**
+     * Studio's camera presets for the unit: iso, front, side, back, top, fit (asked; the view clears it).
+     */
     std::string frame;
-    /** Bone picking: the bones of the shown mesh (filled by the view) and the picked one (-1 none), whose axes are
-     * drawn. */
+    /**
+     * Bone picking: the bones of the shown mesh (filled by the view) and the picked one (-1 none), whose axes are
+     * drawn.
+     */
     std::vector<std::string> boneNames;
     int bone = -1;
-    /** A floor grid around the unit on the empty stage. */
+    /**
+     * A floor grid around the unit on the empty stage.
+     */
     bool grid = true;
-    /** Studio's named team colours: Army (the army colour slider), Red, Blue, Green, Yellow, White, Black. */
+    /**
+     * Studio's named team colours: Army (the army colour slider), Red, Blue, Green, Yellow, White, Black.
+     */
     std::string colour = "Army";
-    /** Filled by the view: the animations the blueprint names, the animation's length, what happened. */
+    /**
+     * Filled by the view: the animations the blueprint names, the animation's length, what happened.
+     */
     std::vector<std::string> animations;
     float duration = 0.0f;
     std::string status;

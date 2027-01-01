@@ -16,8 +16,12 @@
 
 namespace platform::secret
 {
-  /** `plain` sealed so that only this OS user can open it; `description` is kept with it in clear. */
+  /**
+   * `plain` sealed so that only this OS user can open it; `description` is kept with it in clear.
+   */
   [[nodiscard]] std::expected<std::string, std::string> Seal(std::string_view plain, std::string_view description);
-  /** What Seal sealed; the error for a blob of another user or a broken one. */
+  /**
+   * What Seal sealed; the error for a blob of another user or a broken one.
+   */
   [[nodiscard]] std::expected<std::string, std::string> Open(std::string_view sealed);
 } // namespace platform::secret

@@ -4,3 +4,6 @@ half a text|int a;|int a;|1|0|not kept
 a mistake|int a;|int a;|0|1|not kept
 a word like it|// list.includesText|// list.includesText|0|0|kept
 an embedded file|asm(".incbin x");|asm(".incbin x");|0|0|not kept
+an embedded file in two literals|asm(".in" "cbin x");|asm(".in" "cbin x");|0|0|not kept
+an embedded file in two lines|asm(".in"\n  "cbin x");|asm(".in"\n  "cbin x");|0|0|not kept
+literals of another word|puts(".inc" "luded");|puts(".inc" "luded");|0|0|kept

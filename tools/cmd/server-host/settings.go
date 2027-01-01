@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -43,14 +46,16 @@ type AIType struct {
 
 // Settings is the catalog GET /api/v1/settings answers.
 type Settings struct {
-	Options    []Setting `json:"options"`
-	AI         []AIType  `json:"ai"`
-	MapOptions []Setting `json:"map_options"`
+	GameVersion int       `json:"game_version,omitempty"` // FAF's, of the game data its servers have; 0 from an older server
+	Options     []Setting `json:"options"`
+	AI          []AIType  `json:"ai"`
+	MapOptions  []Setting `json:"map_options"`
 }
 
 // rawSettings is --describe-settings' JSON: FAF's tables as they are.
 type rawSettings struct {
-	Lobby struct {
+	GameVersion int `json:"game_version"`
+	Lobby       struct {
 		Global []rawOption `json:"globalOpts"`
 		Team   []rawOption `json:"teamOptions"`
 		AI     []rawOption `json:"AIOpts"`
@@ -114,13 +119,35 @@ func convert(raw []rawOption, group string) []Setting {
 	return out
 }
 
+// withSpectatorDelay adds the option Spectator Delay when the server didn't describe it: a server program without the
+// scfa folder next to it knows FAF's options alone, but follows this one all the same.
+func withSpectatorDelay(rules []Setting) []Setting {
+	for _, s := range rules {
+		if s.Key == spectatorDelayOption {
+			return rules
+		}
+	}
+	s := Setting{Key: spectatorDelayOption, Label: "Spectator Delay", Group: "rules", Default: "600",
+		Help:   "How far behind the game spectators watch, so that nobody can tell a player what the enemy is doing now. Referees watch live.",
+		Values: []SettingValue{{Key: "0", Text: "Off", Help: "Spectators watch the game live."}}}
+	for _, minutes := range []int{1, 2, 5, 10, 15, 20, 30, 60} {
+		text := fmt.Sprintf("%d minutes", minutes)
+		if minutes == 1 {
+			text = "1 minute"
+		}
+		s.Values = append(s.Values, SettingValue{Key: strconv.Itoa(minutes * 60), Text: text,
+			Help: "Spectators see the game " + text + " late. When it is over, they get the rest at once."})
+	}
+	return append(rules, s)
+}
+
 func parseSettings(data []byte) (Settings, error) {
 	var raw rawSettings
 	if err := json.Unmarshal(data, &raw); err != nil {
 		return Settings{}, err
 	}
-	s := Settings{AI: []AIType{}, MapOptions: convert(raw.Map, "map")}
-	s.Options = append(convert(raw.Lobby.Global, "rules"), convert(raw.Lobby.Team, "teams")...)
+	s := Settings{GameVersion: raw.GameVersion, AI: []AIType{}, MapOptions: convert(raw.Map, "map")}
+	s.Options = append(withSpectatorDelay(convert(raw.Lobby.Global, "rules")), convert(raw.Lobby.Team, "teams")...)
 	s.Options = append(s.Options, convert(raw.Lobby.AI, "ai")...)
 	for _, a := range raw.AI {
 		key, _ := a["key"].(string)
@@ -149,6 +176,46 @@ type settingsSource struct {
 	mu         sync.Mutex
 	base       *Settings
 	byMap      map[string]Settings
+	version    atomic.Int64 // base's GameVersion, for whoever can't wait while the server describes it
+}
+
+// settingsEvery is how often the settings are read again: game data that was updated on a running host shows by then.
+const settingsEvery = time.Hour
+
+// gameVersion is the version of this host's game data, 0 while it isn't known.
+func (s *settingsSource) gameVersion() int {
+	if s == nil {
+		return 0
+	}
+	return int(s.version.Load())
+}
+
+// refresh reads the settings again; the ones before stay when the server doesn't describe them.
+func (s *settingsSource) refresh() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	base, err := s.describe("")
+	if err != nil {
+		log.Printf("settings: %v", err)
+		return
+	}
+	if was := s.version.Swap(int64(base.GameVersion)); was != int64(base.GameVersion) {
+		log.Printf("game version %d", base.GameVersion)
+	}
+	s.base, s.byMap = &base, nil
+}
+
+func (s *settingsSource) run(stop <-chan struct{}) {
+	t := time.NewTicker(settingsEvery)
+	defer t.Stop()
+	for {
+		s.refresh()
+		select {
+		case <-stop:
+			return
+		case <-t.C:
+		}
+	}
 }
 
 func (s *settingsSource) describe(optionsFile string) (Settings, error) {
@@ -192,6 +259,7 @@ func (s *settingsSource) get(m *Map) (Settings, error) {
 			return Settings{}, err
 		}
 		s.base = &base
+		s.version.Store(int64(base.GameVersion))
 	}
 	out := *s.base
 	out.MapOptions = []Setting{}

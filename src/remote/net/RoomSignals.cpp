@@ -3,6 +3,7 @@
 #include "remote/net/RoomSignals.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <utility>
 
@@ -70,7 +71,7 @@ namespace scfa::remote::net
     out.flags = reader.Byte();
     const std::uint64_t uid = reader.Varint();
     if (
-      !reader.Ok() || kind < std::to_underlying(ERoomSignal::Host) || kind > std::to_underlying(ERoomSignal::Notice) ||
+      !reader.Ok() || kind < std::to_underlying(ERoomSignal::Host) || kind > std::to_underlying(ERoomSignal::Handoff) ||
       uid > 0x7FFFFFFFu
     ) {
       return false;
@@ -125,6 +126,45 @@ namespace scfa::remote::net
     }
     scenario.assign(message.begin() + 1, message.end());
     return true;
+  }
+
+  bool ChangesLobbySetup(
+    const std::string_view type,
+    const std::span<const std::string> options
+  )
+  {
+    constexpr std::array<std::string_view, 11> kAlways = {
+      "SetColor",
+      "SlotAssigned",
+      "SlotMove",
+      "SwapPlayers",
+      "ClearSlot",
+      "SlotClosed",
+      "SlotClosedSpawnMex",
+      "ConvertPlayerToObserver",
+      "ConvertObserverToPlayer",
+      "ModsChanged",
+      "AutoTeams"
+    };
+    if (type == "GameOptions" || type == "PlayerOptions") {
+      // `BadMap` says whether the player has the map: their game sends it when the map's download ends.
+      return std::ranges::any_of(options, [game = type == "GameOptions"](const std::string& key) {
+        return game ? key != "Title" : key != "Ready" && key != "BadMap";
+      });
+    }
+    return std::ranges::find(kAlways, type) != kAlways.end();
+  }
+
+  std::vector<std::uint8_t> EncodeSetupChange()
+  {
+    return {kLobbySetupChange};
+  }
+
+  bool IsSetupChange(
+    const std::span<const std::uint8_t> message
+  )
+  {
+    return message.size() == 1u && message[0] == kLobbySetupChange;
   }
 
   std::string MapFolderOf(

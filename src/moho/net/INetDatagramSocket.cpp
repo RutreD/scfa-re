@@ -66,10 +66,5 @@ INetDatagramSocket* moho::NET_OpenDatagramSocket(
     return nullptr;
   }
 
-  const auto impl = new (std::nothrow) CNetDatagramSocketImpl(handler, sock);
-  if (!impl) {
-    // FA/Moho behavior: allocation failure returns null without closing `sock`.
-    return nullptr;
-  }
-  return impl;
+  return platform::net::SocketOwner(sock).GiveTo<CNetDatagramSocketImpl>(handler);
 }

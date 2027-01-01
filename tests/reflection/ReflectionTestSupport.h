@@ -21,7 +21,9 @@ namespace scfa
 
 namespace scfa_reflection_tests
 {
-  /** Expected archive bytes, built by hand from the documented format. */
+  /**
+   * Expected archive bytes, built by hand from the documented format.
+   */
   class Bytes
   {
   public:
@@ -58,7 +60,9 @@ namespace scfa_reflection_tests
       mBytes.push_back(token);
       return *this;
     }
-    /** `{` and a type handle seen for the first time: -1, the name, the version. */
+    /**
+     * `{` and a type handle seen for the first time: -1, the name, the version.
+     */
     Bytes& NewObject(
       const std::string_view typeName,
       const std::int32_t version
@@ -66,7 +70,9 @@ namespace scfa_reflection_tests
     {
       return Token('{').I32(-1).Str(typeName).I32(version);
     }
-    /** `{` and the index of a type handle already written. */
+    /**
+     * `{` and the index of a type handle already written.
+     */
     Bytes& KnownObject(
       const std::int32_t handleIndex
     )
@@ -102,7 +108,9 @@ namespace scfa_reflection_tests
     std::string mBytes;
   };
 
-  /** Lowercase hex of `bytes`, so a mismatch shows where the bytes differ. */
+  /**
+   * Lowercase hex of `bytes`, so a mismatch shows where the bytes differ.
+   */
   [[nodiscard]] std::string ToHex(const std::string& bytes);
 
   enum class WriterKind
@@ -111,23 +119,33 @@ namespace scfa_reflection_tests
     FastSink, // CreateFastBinaryWriteArchive into memory: the replay keyframe path
   };
 
-  /** A temporary folder for archive files, and the write/read runners. */
+  /**
+   * A temporary folder for archive files, and the write/read runners.
+   */
   class ArchiveFixture : public ::testing::Test
   {
   protected:
     ArchiveFixture();
     ~ArchiveFixture() override;
 
-    /** Runs `body` on a fresh write archive, closes it and returns the bytes it produced. */
+    /**
+     * Runs `body` on a fresh write archive, closes it and returns the bytes it produced.
+     */
     std::string Write(const std::function<void(scfa::WriteArchive&)>& body, WriterKind kind = WriterKind::Binary);
 
-    /** Runs `body` on a binary read archive over `bytes`. */
+    /**
+     * Runs `body` on a binary read archive over `bytes`.
+     */
     void Read(const std::string& bytes, const std::function<void(scfa::ReadArchive&)>& body);
 
-    /** Runs `body` on a text write archive and returns the text. */
+    /**
+     * Runs `body` on a text write archive and returns the text.
+     */
     static std::string WriteText(const std::function<void(scfa::WriteArchive&)>& body);
 
-    /** Runs `body` on a text read archive over `text`. */
+    /**
+     * Runs `body` on a text read archive over `text`.
+     */
     static void ReadText(const std::string& text, const std::function<void(scfa::ReadArchive&)>& body);
 
   private:

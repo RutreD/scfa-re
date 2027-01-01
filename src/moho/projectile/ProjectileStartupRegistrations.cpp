@@ -17,6 +17,7 @@
 #include "scfa/core/containers/WriteArchive.h"
 #include "scfa/core/utils/Global.h"
 #include "moho/console/CConCommand.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/unit/tasks/CAcquireTargetTask.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/SCR_FromLua.h"
@@ -54,9 +55,11 @@ namespace moho
 {
   bool dbg_Projectile = false;
   scfa::RType* CProjectileAttributes::sType = nullptr;
-  // Both halves' `sType` storage is `inline static` on the templates in
-  // moho/misc/ManyToOneBroadcaster.h now; this file only registers them
-  // (register_ManyToOne{Broadcaster,Listener}_EProjectileImpactEvent_TypeInfo).
+  /**
+   * Both halves' `sType` storage is `inline static` on the templates in
+   * moho/misc/ManyToOneBroadcaster.h now; this file only registers them
+   * (register_ManyToOne{Broadcaster,Listener}_EProjectileImpactEvent_TypeInfo).
+   */
   CScrLuaMetatableFactory<Projectile> CScrLuaMetatableFactory<Projectile>::sInstance{};
 } // namespace moho
 
@@ -728,6 +731,22 @@ namespace moho
   }
 
   /**
+   * Added in our engine implementation: a script error for an infinite or undefined number, which would spread from
+   * the projectile's movement to everything it touches.
+   */
+  static void RequireFinite(
+    LuaPlus::LuaState* const state,
+    const char* const helpText,
+    const moho::math::Vector3f& value
+  )
+  {
+    const bool finite = std::isfinite(value.x) && std::isfinite(value.y) && std::isfinite(value.z);
+    if (!finite && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
+      LuaPlus::LuaState::Error(state, "%s: the number is infinite or undefined", helpText);
+    }
+  }
+
+  /**
    * Reads `(projectile, location)` from Lua and rewrites projectile target data
    * to one ground target at the supplied world-space location.
    */
@@ -746,6 +765,7 @@ namespace moho
 
     LuaPlus::LuaObject locationObject(LuaPlus::LuaStackObject(state, 2));
     const moho::math::Vector3f location = SCR_FromLuaCopy<moho::math::Vector3f>(locationObject);
+    RequireFinite(state, kSetNewTargetGroundHelpText, location);
 
     CAiTarget newTarget{};
     newTarget.position = location;
@@ -796,7 +816,11 @@ namespace moho
     LuaPlus::LuaState* const state = ResolveBindingState(luaContext);
     const LuaPlus::LuaObject projectileObject(LuaPlus::LuaStackObject(state, 1));
     const Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
-    lua_pushnumber(luaContext, projectile->mAttributes.mMaxZigZag);
+    float maxZigZag = projectile->mAttributes.mMaxZigZag;
+    if (maxZigZag < 0.0f && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
+      maxZigZag = projectile->mAttributes.mBlueprint->Physics.MaxZigZag; // none of its own: the blueprint's applies
+    }
+    lua_pushnumber(luaContext, maxZigZag);
     return 1;
   }
 
@@ -828,7 +852,11 @@ namespace moho
     LuaPlus::LuaState* const state = ResolveBindingState(luaContext);
     const LuaPlus::LuaObject projectileObject(LuaPlus::LuaStackObject(state, 1));
     const Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
-    lua_pushnumber(luaContext, projectile->mAttributes.mZigZagFrequency);
+    float zigZagFrequency = projectile->mAttributes.mZigZagFrequency;
+    if (zigZagFrequency < 0.0f && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
+      zigZagFrequency = projectile->mAttributes.mBlueprint->Physics.ZigZagFrequency;
+    }
+    lua_pushnumber(luaContext, zigZagFrequency);
     return 1;
   }
 
@@ -912,6 +940,7 @@ namespace moho
     newTarget.position.x = static_cast<float>(lua_tonumber(luaContext, 2));
     newTarget.position.y = static_cast<float>(lua_tonumber(luaContext, 3));
     newTarget.position.z = static_cast<float>(lua_tonumber(luaContext, 4));
+    RequireFinite(state, "Projectile:SetNewTargetGroundXYZ", newTarget.position);
     newTarget.targetPoint = -1;
     newTarget.targetIsMobile = false;
 
@@ -1139,7 +1168,9 @@ namespace moho
       LuaPlus::LuaStackObject::TypeError(&accelerationArg, "number");
     }
 
-    projectile->mAcceleration = static_cast<float>(lua_tonumber(rawState, 2));
+    const float acceleration = static_cast<float>(lua_tonumber(rawState, 2));
+    RequireFinite(state, kSetAccelerationHelpText, {acceleration, 0.0f, 0.0f});
+    projectile->mAcceleration = acceleration;
     projectile->mLuaObj.PushStack(state);
     return 1;
   }
@@ -1196,7 +1227,7 @@ namespace moho
 
     LuaPlus::LuaObject projectileObject(LuaPlus::LuaStackObject(state, 1));
     Projectile* const projectile = SCR_FromLua_Projectile(projectileObject, state);
-    moho::math::Vector3f& ballisticAcceleration = projectile->mBallisticAcceleration;
+    moho::math::Vector3f ballisticAcceleration = projectile->mBallisticAcceleration;
 
     switch (argumentCount) {
     case 1: {
@@ -1227,6 +1258,8 @@ namespace moho
       break;
     }
 
+    RequireFinite(state, "Projectile:SetBallisticAcceleration", ballisticAcceleration);
+    projectile->mBallisticAcceleration = ballisticAcceleration;
     projectile->mLuaObj.PushStack(state);
     return 1;
   }
@@ -1332,7 +1365,9 @@ namespace moho
       LuaPlus::LuaStackObject::TypeError(&turnRateArg, "number");
     }
 
-    projectile->mTurnRateDegrees = static_cast<float>(lua_tonumber(rawState, 2));
+    const float turnRate = static_cast<float>(lua_tonumber(rawState, 2));
+    RequireFinite(state, kSetTurnRateHelpText, {turnRate, 0.0f, 0.0f});
+    projectile->mTurnRateDegrees = turnRate;
     projectile->mLuaObj.PushStack(state);
     return 1;
   }
@@ -1506,6 +1541,7 @@ namespace moho
       }
 
       const float speed = static_cast<float>(lua_tonumber(rawState, 2));
+      RequireFinite(state, kSetVelocityHelpText, {speed, 0.0f, 0.0f});
       moho::math::Vector3f::Normalize(&velocity);
       velocity.x *= speed;
       velocity.y *= speed;
@@ -1526,9 +1562,9 @@ namespace moho
       if (lua_type(rawState, 4) != LUA_TNUMBER) {
         LuaPlus::LuaStackObject::TypeError(&zArg, "number");
       }
-      velocity.z = static_cast<float>(lua_tonumber(rawState, 4));
-      velocity.x = velocityX;
-      velocity.y = velocityY;
+      const float velocityZ = static_cast<float>(lua_tonumber(rawState, 4));
+      RequireFinite(state, kSetVelocityHelpText, {velocityX, velocityY, velocityZ});
+      velocity = {velocityX, velocityY, velocityZ};
     }
 
     projectile->mLuaObj.PushStack(state);
@@ -1670,9 +1706,10 @@ namespace moho
     if (lua_type(rawState, 4) != LUA_TNUMBER) {
       LuaPlus::LuaStackObject::TypeError(&zArg, "number");
     }
-    projectile->mLocalAngularVelocity.z = static_cast<float>(lua_tonumber(rawState, 4));
-    projectile->mLocalAngularVelocity.x = localAngularVelocityX;
-    projectile->mLocalAngularVelocity.y = localAngularVelocityY;
+    const float localAngularVelocityZ = static_cast<float>(lua_tonumber(rawState, 4));
+    const moho::math::Vector3f angularVelocity{localAngularVelocityX, localAngularVelocityY, localAngularVelocityZ};
+    RequireFinite(state, kSetLocalAngularVelocityHelpText, angularVelocity);
+    projectile->mLocalAngularVelocity = angularVelocity;
 
     projectile->mLuaObj.PushStack(state);
     return 1;
@@ -2225,7 +2262,9 @@ namespace moho
     if (lua_type(rawState, 2) != LUA_TNUMBER) {
       LuaPlus::LuaStackObject::TypeError(&maxZigZagArg, "number");
     }
-    projectile->mAttributes.mMaxZigZag = static_cast<float>(lua_tonumber(rawState, 2));
+    const float maxZigZag = static_cast<float>(lua_tonumber(rawState, 2));
+    RequireFinite(state, kChangeMaxZigZagHelpText, {maxZigZag, 0.0f, 0.0f});
+    projectile->mAttributes.mMaxZigZag = maxZigZag;
     return 0;
   }
 
@@ -2279,7 +2318,9 @@ namespace moho
     if (lua_type(rawState, 2) != LUA_TNUMBER) {
       LuaPlus::LuaStackObject::TypeError(&zigZagFrequencyArg, "number");
     }
-    projectile->mAttributes.mZigZagFrequency = static_cast<float>(lua_tonumber(rawState, 2));
+    const float zigZagFrequency = static_cast<float>(lua_tonumber(rawState, 2));
+    RequireFinite(state, kChangeZigZagFrequencyHelpText, {zigZagFrequency, 0.0f, 0.0f});
+    projectile->mAttributes.mZigZagFrequency = zigZagFrequency;
     return 0;
   }
 

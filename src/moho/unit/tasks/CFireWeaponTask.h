@@ -14,11 +14,17 @@ namespace moho
   class Unit;
   class UnitWeapon;
 
+#if SCFA_ARCH_64BIT
+  extern bool sim_FireSleep;
+#endif
+
   class CFireWeaponTask : public CTask, public InstanceCounter<CFireWeaponTask>
   {
   public:
-    // Added in our engine implementation (sim_UnitParts, 64-bit): one made for a unit while its part scope is
-    // open sits in the block behind the unit (moho/core/PartSlab.h).
+    /**
+     * Added in our engine implementation (sim_UnitParts, 64-bit): one made for a unit while its part scope is
+     * open sits in the block behind the unit (moho/core/PartSlab.h).
+     */
     SCFA_PART_SLAB_ALLOCATED
     /**
      * Initializes a reflected fire-task object with null unit/weapon lanes.
@@ -41,6 +47,18 @@ namespace moho
      * a weapon fire when the task is ready.
      */
     int Execute() override;
+
+    /**
+     * Added in our engine implementation (sim_FireSleep): the steps left until the weapon may fire again. While the
+     * task waits them all in one go, its thread counts them and `mFireClock` holds the last one.
+     */
+    [[nodiscard]] std::int32_t FireClock() const noexcept;
+
+    /**
+     * Added in our engine implementation (sim_FireSleep): ends such a wait early, with the steps still left in
+     * `mFireClock`; the task runs at the next visit. Every early wake of its thread goes through here.
+     */
+    void RunNextStep();
 
     /**
      * Loads the reflected base task, weapon pointer, unit pointer, and fire

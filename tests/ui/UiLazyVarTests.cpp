@@ -12,7 +12,9 @@
 
 namespace
 {
-  // Whether the table `source` returns counts as holding `value` plainly.
+  /**
+   * Whether the table `source` returns counts as holding `value` plainly.
+   */
   bool Holds(
     const char* const source,
     const float value
@@ -34,8 +36,10 @@ namespace
     return holds;
   }
 
-  // Stand-ins for the engine's own OnDirty handler and for some other C function. Their bodies differ, as a linker
-  // may give two functions with the same code one address.
+  /**
+   * Stand-ins for the engine's own OnDirty handler and for some other C function. Their bodies differ, as a linker
+   * may give two functions with the same code one address.
+   */
   int EngineHook(
     lua_State*
   )
@@ -51,8 +55,10 @@ namespace
     return 1;
   }
 
-  // Whether a set of the table `source` returns would call no OnDirty handler; the script sees the two hooks above
-  // as the globals EngineHook (a closure with one upvalue, as the engine's is) and OtherHook.
+  /**
+   * Whether a set of the table `source` returns would call no OnDirty handler; the script sees the two hooks above
+   * as the globals EngineHook (a closure with one upvalue, as the engine's is) and OtherHook.
+   */
   bool CallsNothing(
     const std::string& source
   )

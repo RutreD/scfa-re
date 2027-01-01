@@ -43,7 +43,9 @@ namespace
     return text.str();
   }
 
-  /** A 129 x 129 map: a gentle slope from 20 to 30 units. */
+  /**
+   * A 129 x 129 map: a gentle slope from 20 to 30 units.
+   */
   TerrainGround Ground(
     const std::uint64_t revision = 1
   )

@@ -17,7 +17,9 @@ namespace
   const char kSecond[] = "second";
   const char kRow[] = "row";
 
-  /// A control's handler as UI_TapTarget reads it from Lua.
+  /**
+   * A control's handler as UI_TapTarget reads it from Lua.
+   */
   struct Handler
   {
     int id;
@@ -40,7 +42,9 @@ namespace
   constexpr Handler kOwn{2};
   constexpr Handler kWrapper{3};
 
-  /// As UI_TapTarget offers them: its rows are read only where it may be the one.
+  /**
+   * As UI_TapTarget offers them: its rows are read only where it may be the one.
+   */
   void Offer(
     Nearest& nearest,
     const char* const control,

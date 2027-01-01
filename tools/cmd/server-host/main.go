@@ -181,6 +181,7 @@ func main() {
 	}
 	settings := &settingsSource{serverBin: *serverBin, engineArgs: strings.Fields(*engineArgs), workDir: *runs}
 	m.settings = settings
+	go settings.run(stop)
 	// Player hosting's settings are kept in the runs folder between runs; the queue and requests are not.
 	m.poolFile = filepath.Join(*runs, "pool.json")
 	m.loadPool()

@@ -8,7 +8,9 @@
 
 namespace scfa::editor
 {
-  /** One terrain layer as the `.scmap` keeps it: albedo and normal map paths and their sizes. */
+  /**
+   * One terrain layer as the `.scmap` keeps it: albedo and normal map paths and their sizes.
+   */
   struct LayerSettings
   {
     std::string albedo;

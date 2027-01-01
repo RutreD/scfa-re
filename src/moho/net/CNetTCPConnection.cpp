@@ -134,11 +134,11 @@ void CNetTCPConnection::Close()
 }
 
 /**
- * Returns "host:port" textual identity for logs/debug.
+ * Returns "a.b.c.d:port" textual identity for logs/debug.
  */
 fa::string CNetTCPConnection::ToString()
 {
-  const auto host = NET_GetHostName(mAddr);
+  const auto host = NET_GetDottedOctetFromUInt32(mAddr);
   return scfa::STR_Printf("%s:%d", host.c_str(), mPort);
 }
 
@@ -220,13 +220,17 @@ void CNetTCPConnection::Pull()
     }
 
     if (polled == platform::net::ConnectPoll::kConnected) {
-      scfa::Logf("CNetTCPConnection<%s:%d>::Pull(): connection completed", NET_GetHostName(mAddr).c_str(), mPort);
+      scfa::Logf(
+        "CNetTCPConnection<%s:%d>::Pull(): connection completed", NET_GetDottedOctetFromUInt32(mAddr).c_str(), mPort
+      );
       mState = kNetStateEstablishing;
 
       CMessage connMade{EMatchLobbyMsg::LOBMSG_ConnMade};
       mInputStream.Write(connMade.mBuff);
     } else if (polled == platform::net::ConnectPoll::kFailed) {
-      scfa::Logf("CNetTCPConnection<%s:%d>::Pull(): connection broken", NET_GetHostName(mAddr).c_str(), mPort);
+      scfa::Logf(
+        "CNetTCPConnection<%s:%d>::Pull(): connection broken", NET_GetDottedOctetFromUInt32(mAddr).c_str(), mPort
+      );
       mState = kNetStateErrored;
       DispatchConnectionEvent(*this, EMatchLobbyMsg::LOBMSG_ConnFailed);
       DestroyedByHandler(*this, connector);
@@ -263,7 +267,7 @@ void CNetTCPConnection::Pull()
 
       scfa::Logf(
         "CNetTCPConnection<%s:%d>::Pull(): recv() errors: %s",
-        NET_GetHostName(mAddr).c_str(),
+        NET_GetDottedOctetFromUInt32(mAddr).c_str(),
         mPort,
         NET_GetWinsockErrorString()
       );
@@ -275,7 +279,9 @@ void CNetTCPConnection::Pull()
 
     mTimer.Reset();
     if (received == 0) {
-      scfa::Logf("CNetTCPConnection<%s:%d>::Pull(): stream has ended.", NET_GetHostName(mAddr).c_str(), mPort);
+      scfa::Logf(
+        "CNetTCPConnection<%s:%d>::Pull(): stream has ended.", NET_GetDottedOctetFromUInt32(mAddr).c_str(), mPort
+      );
       mInputStream.Close(scfa::Stream::ModeSend);
       mPullFailed = 1;
       break;
@@ -302,7 +308,7 @@ void CNetTCPConnection::Pull()
       scfa::Logf(
         "No listener for message type %d received from %s:%d.",
         mDatagram.GetType().raw(),
-        NET_GetHostName(mAddr).c_str(),
+        NET_GetDottedOctetFromUInt32(mAddr).c_str(),
         mPort
       );
     }
@@ -317,7 +323,7 @@ void CNetTCPConnection::Pull()
   if (mDatagram.HasInvalidLength()) {
     scfa::Logf(
       "CNetTCPConnection<%s:%d>::Pull(): corrupt message (type %u, size %u), dropping connection.",
-      NET_GetHostName(mAddr).c_str(),
+      NET_GetDottedOctetFromUInt32(mAddr).c_str(),
       mPort,
       static_cast<unsigned>(mDatagram.GetType().raw()),
       static_cast<unsigned>(mDatagram.GetSize())

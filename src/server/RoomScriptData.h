@@ -41,19 +41,29 @@ namespace scfa::server
     {
       return kind == EKind::String && text == value;
     }
-    /** The value under a string key of a table, or null. */
+    /**
+     * The value under a string key of a table, or null.
+     */
     [[nodiscard]] SLuaBytesValue* Field(std::string_view key) noexcept;
   };
 
-  /** Tables nested deeper than this aren't read (a lobby message is a few levels deep). */
+  /**
+   * Tables nested deeper than this aren't read (a lobby message is a few levels deep).
+   */
   constexpr int kLuaBytesMaxDepth = 32;
 
-  /** `bytes` hold exactly one value, as `ToByteStream` writes it (no key twice in a table). False for anything else. */
+  /**
+   * `bytes` hold exactly one value, as `ToByteStream` writes it (no key twice in a table). False for anything else.
+   */
   [[nodiscard]] bool ParseLuaBytes(std::span<const std::uint8_t> bytes, SLuaBytesValue& out);
-  /** Appends `value` in the same form. */
+  /**
+   * Appends `value` in the same form.
+   */
   void WriteLuaBytes(const SLuaBytesValue& value, std::vector<std::uint8_t>& out);
 
-  /** Option key, and the bytes of its value (one value in the form above) as the match sets it. */
+  /**
+   * Option key, and the bytes of its value (one value in the form above) as the match sets it.
+   */
   using SPinnedOptions = std::map<std::string, std::vector<std::uint8_t>>;
 
   /**
@@ -62,7 +72,9 @@ namespace scfa::server
    */
   [[nodiscard]] bool PinGameOptions(std::vector<std::uint8_t>& payload, const SPinnedOptions& pinned);
 
-  /** What `LimitPlayerScript` did. */
+  /**
+   * What `LimitPlayerScript` did.
+   */
   enum class EPlayerScript : std::uint8_t
   {
     Unchanged,
@@ -76,7 +88,9 @@ namespace scfa::server
    */
   [[nodiscard]] EPlayerScript LimitPlayerScript(std::vector<std::uint8_t>& payload);
 
-  /** Plan WP17.2: what the control service reads from one lobby message (who sits where, who is ready). */
+  /**
+   * Plan WP17.2: what the control service reads from one lobby message (who sits where, who is ready).
+   */
   struct SLobbyFacts
   {
     std::optional<bool> ready; // `{Type = 'PlayerOptions', Slot = n, Options = {Ready = ...}}`
@@ -88,8 +102,10 @@ namespace scfa::server
     // and an organised lobby's host has no swap (plan WP17.6's screen); only an organised lobby's slots are the
     // control service's.
     std::vector<std::pair<std::int32_t, int>> seats;
-    // (OwnerID, Country) from the same messages: the player's country code (the lobby's flag), as their own game set it
-    // from /country (FAF's lobby script); upper case, 2 or 3 letters. A slot without one says nothing.
+    /**
+     * (OwnerID, Country) from the same messages: the player's country code (the lobby's flag), as their own game set it
+     * from /country (FAF's lobby script); upper case, 2 or 3 letters. A slot without one says nothing.
+     */
     std::vector<std::pair<std::int32_t, std::string>> countries;
   };
   [[nodiscard]] SLobbyFacts ReadLobbyFacts(std::span<const std::uint8_t> payload);

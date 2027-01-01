@@ -53,10 +53,14 @@ namespace moho
 
     void ClearCursor();
 
-    // The tabs and the selected page.
+    /**
+     * The tabs and the selected page.
+     */
     void Draw();
 
-    // Notebook::GetSelection: the selected page, -1 when none.
+    /**
+     * Notebook::GetSelection: the selected page, -1 when none.
+     */
     [[nodiscard]] int GetSelection() const
     {
       return mSelection;
@@ -67,7 +71,9 @@ namespace moho
 
   private:
     int mSelection = -1;
-    // A selection made in code, which the tab bar is told on its next Draw.
+    /**
+     * A selection made in code, which the tab bar is told on its next Draw.
+     */
     int mSelectionRequest = -1;
 
     void SetSelection(int page);

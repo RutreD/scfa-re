@@ -1,11 +1,15 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// GUARDED(platform): all of this file:
+// https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/threads-and-programs.md#urgency-of-a-thread
 #include "moho/core/ThreadPlacement.h"
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -29,14 +33,19 @@
 #include <set>
 
 #include "moho/core/FastCores.h"
+#endif
+#if SCFA_PLATFORM_POSIX
 #include "platform/posix/SystemPosix.h"
 #endif
+#include "platform/NumberText.h"
 
 namespace moho
 {
   namespace
   {
-    // Placement used when neither `/threadplacement` nor the console variable says otherwise.
+    /**
+     * Placement used when neither `/threadplacement` nor the console variable says otherwise.
+     */
     constexpr int kDefaultThreadPlacement = 0;
 
     struct SLogicalCpu
@@ -45,11 +54,16 @@ namespace moho
       BYTE mNumber = 0;
     };
 
-    /// One physical core: its logical processors (SMT siblings), first one first.
+    /**
+     * One physical core: its logical processors (SMT siblings), first one first.
+     */
     struct SPhysicalCore
     {
       std::vector<SLogicalCpu> mLogical;
       DWORD mNode = 0;
+      std::uint8_t mEfficiencyClass = 0;
+      std::uint64_t mL3CacheBytes = 0;
+      std::uint32_t mL3Domain = 0;
     };
 
     struct SPlacementPlan
@@ -65,7 +79,9 @@ namespace moho
     SPlacementPlan sPlan;
     bool sProcessCpusLocked = false;
 
-    /// The `RelationProcessorCore` / `RelationNumaNode` records, or an empty buffer.
+    /**
+     * The `RelationProcessorCore` / `RelationNumaNode` records, or an empty buffer.
+     */
     [[nodiscard]] std::vector<unsigned char> QueryProcessorRelation(
       const LOGICAL_PROCESSOR_RELATIONSHIP relation
     )
@@ -116,7 +132,9 @@ namespace moho
       return text;
     }
 
-    /// Reads the topology and makes the plan; logs it once.
+    /**
+     * Reads the topology and makes the plan; logs it once.
+     */
     void BuildPlan()
     {
       // Only the processors this process may run on, in the group the process started in.
@@ -136,6 +154,7 @@ namespace moho
           return;
         }
         SPhysicalCore core;
+        core.mEfficiencyClass = record.Processor.EfficiencyClass;
         for (WORD g = 0; g < record.Processor.GroupCount; ++g) {
           const GROUP_AFFINITY& mask = record.Processor.GroupMask[g];
           multiGroup = multiGroup || mask.Group != 0;
@@ -168,8 +187,42 @@ namespace moho
           }
         }
       });
-      std::stable_sort(cores.begin(), cores.end(), [](const SPhysicalCore& a, const SPhysicalCore& b) {
-        return a.mNode < b.mNode;
+      // L3 cache size and domain of each core, so stacked-cache CCDs (AMD X3D) come first and threads share one L3.
+      std::uint32_t nextL3Domain = 0;
+      ForEachProcessorRecord(QueryProcessorRelation(RelationCache), [&](const auto& record) {
+        if (record.Relationship != RelationCache || record.Cache.Level != 3) {
+          return;
+        }
+        const std::uint32_t domain = nextL3Domain++;
+        const std::uint64_t bytes = record.Cache.CacheSize;
+        const WORD groupCount = record.Cache.GroupCount == 0 ? 1u : record.Cache.GroupCount;
+        const GROUP_AFFINITY* const masks =
+          record.Cache.GroupCount == 0 ? &record.Cache.GroupMask : record.Cache.GroupMasks;
+        for (WORD g = 0; g < groupCount; ++g) {
+          const GROUP_AFFINITY& mask = masks[g];
+          for (SPhysicalCore& core : cores) {
+            const SLogicalCpu& first = core.mLogical.front();
+            if (first.mGroup == mask.Group && (mask.Mask & (KAFFINITY{1} << first.mNumber)) != 0u) {
+              core.mL3CacheBytes = bytes;
+              core.mL3Domain = domain;
+            }
+          }
+        }
+      });
+
+      const auto rankOf = [](const SPhysicalCore& core) noexcept -> SPlacementCoreRank {
+        const SLogicalCpu& first = core.mLogical.front();
+        return {
+          .mNode = core.mNode,
+          .mEfficiencyClass = core.mEfficiencyClass,
+          .mL3CacheBytes = core.mL3CacheBytes,
+          .mL3Domain = core.mL3Domain,
+          .mGroup = first.mGroup,
+          .mFirstCpu = first.mNumber,
+        };
+      };
+      std::stable_sort(cores.begin(), cores.end(), [&](const SPhysicalCore& a, const SPhysicalCore& b) {
+        return PreferCoreForPlacement(rankOf(a), rankOf(b));
       });
 
       if (cores.size() < 4u) {
@@ -182,13 +235,12 @@ namespace moho
         return;
       }
 
-      // Core 0 takes most interrupts and DPCs: the dedicated threads start at core 1, and core 0 is
-      // the last physical core the workers get.
-      sPlan.mMain = cores[1].mLogical.front();
-      sPlan.mSim = cores[2].mLogical.front();
-      sPlan.mIssue = cores[3].mLogical.front();
-      sPlan.mWorkerCores.assign(cores.begin() + 4, cores.end());
-      sPlan.mWorkerCores.push_back(cores[0]);
+      // `PreferCoreForPlacement` already places hardware core 0 last inside its tier (it takes most interrupts
+      // and DPCs), so taking the front gives main/sim/issue the fastest cores and largest L3 domain.
+      sPlan.mMain = cores[0].mLogical.front();
+      sPlan.mSim = cores[1].mLogical.front();
+      sPlan.mIssue = cores[2].mLogical.front();
+      sPlan.mWorkerCores.assign(cores.begin() + 3, cores.end());
       sPlan.mValid = true;
 
       std::string workers;
@@ -200,20 +252,28 @@ namespace moho
         }
       }
       scfa::Logf(
-        "ThreadPlacement: mode %d, %zu physical cores / %d logical processors; main cpu %s, sim cpu %s, issue cpu %s "
-        "(their SMT siblings left idle); worker cores (sim workers from the left, user workers from the right, "
-        "siblings after '/'): %s",
+        "ThreadPlacement: mode %d, %zu physical cores / %d logical processors; main cpu %s (eff %u, L3 %llu KB), "
+        "sim cpu %s (eff %u, L3 %llu KB), issue cpu %s (eff %u, L3 %llu KB) (their SMT siblings left idle); "
+        "worker cores (sim workers from the left, user workers from the right, siblings after '/'): %s",
         sys_ThreadPlacement,
         cores.size(),
         logicalCount,
         FormatCpu(sPlan.mMain, multiGroup).c_str(),
+        static_cast<unsigned>(cores[0].mEfficiencyClass),
+        static_cast<unsigned long long>(cores[0].mL3CacheBytes / 1024u),
         FormatCpu(sPlan.mSim, multiGroup).c_str(),
+        static_cast<unsigned>(cores[1].mEfficiencyClass),
+        static_cast<unsigned long long>(cores[1].mL3CacheBytes / 1024u),
         FormatCpu(sPlan.mIssue, multiGroup).c_str(),
+        static_cast<unsigned>(cores[2].mEfficiencyClass),
+        static_cast<unsigned long long>(cores[2].mL3CacheBytes / 1024u),
         workers.c_str()
       );
     }
 
-    /// Several threads may ask at once: the first one to fill the setting in stores, the others take its value.
+    /**
+     * Several threads may ask at once: the first one to fill the setting in stores, the others take its value.
+     */
     [[nodiscard]] int ResolvePlacementMode()
     {
       std::atomic_ref<int> setting(sys_ThreadPlacement);
@@ -221,7 +281,7 @@ namespace moho
       if (mode < 0) {
         fa::vector<fa::string> args;
         const int resolved = CFG_GetArgOption("/threadplacement", 1u, &args) && !args.empty()
-          ? static_cast<int>(std::strtol(args[0].c_str(), nullptr, 10))
+          ? platform::ReadInt(args[0].c_str())
           : kDefaultThreadPlacement;
         if (setting.compare_exchange_strong(mode, resolved, std::memory_order_acq_rel, std::memory_order_acquire)) {
           mode = resolved;
@@ -230,7 +290,9 @@ namespace moho
       return mode;
     }
 
-    /// Worker `index` of a pool: one physical core per worker while cores last, then their siblings.
+    /**
+     * Worker `index` of a pool: one physical core per worker while cores last, then their siblings.
+     */
     [[nodiscard]] SLogicalCpu WorkerCpu(
       const bool simPool,
       const unsigned int index
@@ -252,7 +314,7 @@ namespace moho
     &sys_ThreadPlacement
   );
 
-  bool AssignProcessCpus(
+  std::expected<void, std::string> AssignProcessCpus(
     const char* const cpuList
   )
   {
@@ -261,21 +323,21 @@ namespace moho
     const unsigned long bitCount = sizeof(DWORD_PTR) * 8u;
     while (*cursor != '\0') {
       char* end = nullptr;
-      const unsigned long first = std::strtoul(cursor, &end, 10);
+      const unsigned long first = platform::ReadUnsigned(cursor, &end);
       if (end == cursor) {
-        return false;
+        return std::unexpected("not a list of CPUs");
       }
       unsigned long last = first;
       cursor = end;
       if (*cursor == '-') {
-        last = std::strtoul(cursor + 1, &end, 10);
+        last = platform::ReadUnsigned(cursor + 1, &end);
         if (end == cursor + 1) {
-          return false;
+          return std::unexpected("not a list of CPUs");
         }
         cursor = end;
       }
       if (last < first || last >= bitCount) {
-        return false;
+        return std::unexpected("not a list of CPUs");
       }
       for (unsigned long cpu = first; cpu <= last; ++cpu) {
         wanted |= DWORD_PTR{1} << cpu;
@@ -283,17 +345,32 @@ namespace moho
       if (*cursor == ',') {
         ++cursor;
       } else if (*cursor != '\0') {
-        return false;
+        return std::unexpected("not a list of CPUs");
       }
     }
-    if (wanted == 0 || !SetProcessCpus(wanted)) {
-      return false;
+    if (wanted == 0) {
+      return std::unexpected("not a list of CPUs");
+    }
+    if (!SetProcessCpus(wanted)) {
+#if SCFA_PLATFORM_POSIX // EAGAIN: the process has the CPUs, and a thread missing from the list may not have them
+      if (errno == EAGAIN) {
+        return std::unexpected(
+          "the list of this process's threads stayed incomplete, so a thread may not have these CPUs; start it again"
+        );
+      }
+      return std::unexpected(std::string("the system refused these CPUs: ") + std::strerror(errno));
+#else
+      return std::unexpected("not CPUs this process may run on");
+#endif
     }
     // Read back: inside a Windows job with its own CPU limit the call reports success and changes nothing,
     // and on Linux a CPU outside the container's set just drops out.
     DWORD_PTR processMask = 0;
     DWORD_PTR systemMask = 0;
-    return ::GetProcessAffinityMask(::GetCurrentProcess(), &processMask, &systemMask) && processMask == wanted;
+    if (!::GetProcessAffinityMask(::GetCurrentProcess(), &processMask, &systemMask) || processMask != wanted) {
+      return std::unexpected("not CPUs this process may run on");
+    }
+    return {};
   }
 
   void LockAssignedProcessCpus()
@@ -315,7 +392,9 @@ namespace moho
   {
     bool sys_FastCores = false; // on only once a device shows a gain; the ratings are logged either way
 
-    /// The threads that draw and simulate, by PlaceCurrentThread, while they run.
+    /**
+     * The threads that draw and simulate, by PlaceCurrentThread, while they run.
+     */
     struct GameThreads
     {
       std::mutex mutex;
@@ -328,7 +407,9 @@ namespace moho
       return *games;
     }
 
-    /// Counts the calling thread among them until it ends: the kernel gives an ended thread's id to a later one.
+    /**
+     * Counts the calling thread among them until it ends: the kernel gives an ended thread's id to a later one.
+     */
     void MarkGameThread()
     {
       struct Mark
@@ -405,8 +486,9 @@ namespace moho
     const bool lost = wanted != sWanted || found != sGiven;
     if (lost) {
       // Refused while Android leaves an app that isn't on the screen slow cores alone. The worker pools size themselves
-      // by it, so they start as many threads as the fast cores have room for.
-      if (!SetProcessCpus(wanted)) {
+      // by it, so they start as many threads as the fast cores have room for. When only another thread refused, this
+      // one has the cores, and the others are given theirs below.
+      if (!SetProcessCpus(wanted) && (platform::posix::ThreadCpuMask() & ~wanted) != 0) {
         sGiven = 0; // retry when Android lets the app use those CPUs again
         return;
       }
@@ -434,18 +516,46 @@ namespace moho
   }
 #endif
 
+  bool PreferCoreForPlacement(
+    const SPlacementCoreRank& a,
+    const SPlacementCoreRank& b
+  ) noexcept
+  {
+    if (a.mNode != b.mNode) {
+      return a.mNode < b.mNode;
+    }
+    if (a.mEfficiencyClass != b.mEfficiencyClass) {
+      return a.mEfficiencyClass > b.mEfficiencyClass;
+    }
+    if (a.mL3CacheBytes != b.mL3CacheBytes) {
+      return a.mL3CacheBytes > b.mL3CacheBytes;
+    }
+    if (a.mL3Domain != b.mL3Domain) {
+      return a.mL3Domain < b.mL3Domain;
+    }
+    const bool aIsCore0 = a.mGroup == 0u && a.mFirstCpu == 0u;
+    const bool bIsCore0 = b.mGroup == 0u && b.mFirstCpu == 0u;
+    if (aIsCore0 != bIsCore0) {
+      return !aIsCore0;
+    }
+    return false;
+  }
+
   SThreadPlacement PlacementFor(
     const EThreadRole role,
     const unsigned int index
   )
   {
+    if (role == EThreadRole::SimCollector) {
+      return {.mRole = role};
+    }
     const int mode = ResolvePlacementMode();
     if (mode != 1 && mode != 2) {
-      return {};
+      return {.mRole = role};
     }
     std::call_once(sPlanOnce, BuildPlan);
     if (!sPlan.mValid) {
-      return {};
+      return {.mRole = role};
     }
 
     SLogicalCpu cpu;
@@ -465,16 +575,29 @@ namespace moho
     case EThreadRole::UserWorker:
       cpu = WorkerCpu(false, index);
       break;
+    case EThreadRole::SimCollector:
+      break; // returned above
     }
-    return {.mMode = mode, .mGroup = cpu.mGroup, .mNumber = cpu.mNumber};
+    return {.mRole = role, .mMode = mode, .mGroup = cpu.mGroup, .mNumber = cpu.mNumber};
   }
 
   void PlaceCurrentThread(
     const SThreadPlacement& placement
   )
   {
+    [[maybe_unused]] const EThreadRole role = placement.mRole;
 #if SCFA_PLATFORM_ANDROID // KeepToFastCores sets their cores
-    MarkGameThread();
+    if (role != EThreadRole::SimCollector) {
+      MarkGameThread();
+    }
+#endif
+#if SCFA_PLATFORM_POSIX
+    const bool simulates =
+      role == EThreadRole::Sim || role == EThreadRole::SimWorker || role == EThreadRole::SimCollector;
+    (void)platform::posix::SetThreadWork(
+      simulates ? platform::posix::ThreadWork::Sim : platform::posix::ThreadWork::Frame
+    );
+    scfa::Logf("Thread %s", platform::posix::ThreadWorkText().c_str());
 #endif
     if (placement.mMode == 2) {
       GROUP_AFFINITY affinity{};
@@ -499,5 +622,21 @@ namespace moho
   )
   {
     PlaceCurrentThread(PlacementFor(role, index));
+  }
+
+  void PlaceNetworkThread() noexcept
+  {
+#if SCFA_PLATFORM_POSIX // the one function every system is asked through
+    const bool placed = platform::posix::SetThreadWork(platform::posix::ThreadWork::Frame);
+#else // Windows holds the frame and the simulation equal at normal priority
+    const bool placed = ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_NORMAL) != FALSE;
+#endif
+    static std::atomic<bool> sTold = false; // the reason is the system's rule for this process, so once says it all
+    if (!placed && !sTold.exchange(true)) {
+      try {
+        scfa::Warnf("The system refused a network thread the class of the frame: packets may wait behind other work");
+      } catch (...) { // a library's C code called this, and no error may reach it
+      }
+    }
   }
 } // namespace moho

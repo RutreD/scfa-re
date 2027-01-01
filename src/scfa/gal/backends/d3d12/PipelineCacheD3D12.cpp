@@ -6,16 +6,17 @@
 
 #include <Windows.h>
 
-#include <atomic>
-#include <cstdio>
 #include <cwchar>
 #include <iterator>
-#include <memory>
 #include <mutex>
+#include <optional>
 #include <thread>
+#include <utility>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/PipelineDiskCache.h"
+#include "scfa/gal/backends/common/SnapshotFile.h"
 
 namespace scfa::gal::d3d12
 {
@@ -24,13 +25,9 @@ namespace scfa::gal::d3d12
     constexpr const char* kFileName = "pipelines-d3d12.bin";
 
     /**
-     * The file writes run on detached threads (and the last one on the thread that closes the cache): each save
-     * numbers its snapshot, and a write whose snapshot is older than the one already on disk is dropped, so a slow
-     * writer can't put an older library over a newer one.
+     * Written on detached threads, and the last time on the thread that closes the cache.
      */
-    std::mutex gWriteMutex;
-    std::uint64_t gWrittenSnapshot = 0U; // under gWriteMutex
-    std::atomic<std::uint64_t> gNextSnapshot{0U};
+    backend::SnapshotFile gFile;
 
     [[nodiscard]] bool StartupFlagDisables()
     {
@@ -38,7 +35,10 @@ namespace scfa::gal::d3d12
       return commandLine != nullptr && std::wcsstr(commandLine, L"/nopipelinecache") != nullptr;
     }
 
-    [[nodiscard]] std::vector<std::uint8_t> ReadFileBytes(
+    /**
+     * @return The file, empty where there is none to use; nothing when it was refused memory (issue #1415).
+     */
+    [[nodiscard]] std::optional<std::vector<std::uint8_t>> ReadFileBytes(
       const std::string& path
     )
     {
@@ -52,7 +52,10 @@ namespace scfa::gal::d3d12
       }
       LARGE_INTEGER size{};
       if (::GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart < (512LL << 20)) {
-        bytes.resize(static_cast<std::size_t>(size.QuadPart));
+        if (!scfa::ResizeRefusable(scfa::RefusableRequest::CacheFile, bytes, static_cast<std::size_t>(size.QuadPart))) {
+          ::CloseHandle(file);
+          return std::nullopt;
+        }
         DWORD read = 0U;
         if (!::ReadFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &read, nullptr) || read != bytes.size()) {
           bytes.clear();
@@ -62,41 +65,8 @@ namespace scfa::gal::d3d12
       return bytes;
     }
 
-    /** Writes through a temporary file, so a crash mid-write leaves the old file. */
-    void WriteFileBytes(
-      const std::string& path,
-      const std::vector<std::uint8_t>& bytes,
-      const std::uint64_t snapshot
-    ) noexcept
-    {
-      const std::lock_guard<std::mutex> lock(gWriteMutex);
-      if (snapshot <= gWrittenSnapshot) {
-        return; // a newer library is on disk already
-      }
-      gWrittenSnapshot = snapshot;
-      // No allocation here: this runs on a detached thread, where an exception would end the process.
-      char temporary[MAX_PATH + 32]{};
-      const int length = std::snprintf(
-        temporary, sizeof(temporary), "%s.%lu.tmp", path.c_str(), static_cast<unsigned long>(::GetCurrentThreadId())
-      );
-      if (length <= 0 || static_cast<std::size_t>(length) >= sizeof(temporary)) {
-        return;
-      }
-      HANDLE const file = ::CreateFileA(temporary, GENERIC_WRITE, 0U, nullptr, CREATE_ALWAYS, 0U, nullptr);
-      if (file == INVALID_HANDLE_VALUE) {
-        return;
-      }
-      DWORD written = 0U;
-      const bool ok =
-        ::WriteFile(file, bytes.data(), static_cast<DWORD>(bytes.size()), &written, nullptr) && written == bytes.size();
-      ::CloseHandle(file);
-      if (!ok || !::MoveFileExA(temporary, path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        ::DeleteFileA(temporary);
-      }
-    }
-
     /**
-     * Temporary files a process left when it ended mid-write (`<file>.<thread id>.tmp`). Only ones untouched for ten
+     * Temporary files a process left when it ended mid-write (`<file>.<number>.tmp`). Only ones untouched for ten
      * minutes: another game process may be writing its own right now.
      */
     void RemoveStaleTemporaries(
@@ -154,7 +124,12 @@ namespace scfa::gal::d3d12
 
     mPath = directory + kFileName;
     RemoveStaleTemporaries(mPath);
-    mBlob = ReadFileBytes(mPath);
+    if (std::optional<std::vector<std::uint8_t>> bytes = ReadFileBytes(mPath); bytes.has_value()) {
+      mBlob = std::move(*bytes);
+    } else {
+      scfa::Warnf("D3D12: no memory to read pipeline cache %s; this session leaves it as it is", mPath.c_str());
+      mPath.clear(); // Save writes nothing
+    }
     HRESULT result = E_FAIL;
     if (!mBlob.empty()) {
       result = device1->CreatePipelineLibrary(mBlob.data(), mBlob.size(), IID_PPV_ARGS(&mLibrary));
@@ -167,6 +142,9 @@ namespace scfa::gal::d3d12
           static_cast<unsigned long>(result)
         );
         mBlob.clear();
+        if (result == E_OUTOFMEMORY) {
+          mPath.clear(); // the file is good: Save writes nothing over it (issue #1415)
+        }
       }
     }
     if (mLibrary == nullptr) {
@@ -177,7 +155,9 @@ namespace scfa::gal::d3d12
         return;
       }
     }
-    scfa::Logf("D3D12: pipeline cache %s (%zu KB)", mPath.c_str(), mBlob.size() / 1024U);
+    if (!mPath.empty()) {
+      scfa::Logf("D3D12: pipeline cache %s (%zu KB)", mPath.c_str(), mBlob.size() / 1024U);
+    }
   }
 
   void PipelineCache::Close() noexcept
@@ -189,9 +169,12 @@ namespace scfa::gal::d3d12
     const std::lock_guard<std::mutex> lock(mMutex);
     if (mLibrary != nullptr) {
       try {
+        const scfa::MayBeRefused without(scfa::RefusableRequest::CacheFile);
+        TakeFailedSave();
         if (mUnsaved != 0U) {
           mUnsaved = 0U;
-          Save(false); // the process may exit right after; write before returning
+          Save(); // the process may exit right after; write before returning
+          TakeFailedSave();
         }
         scfa::Logf("D3D12: pipeline cache: %u loaded, %u new", mLoaded, mStored);
       } catch (...) {}
@@ -238,21 +221,11 @@ namespace scfa::gal::d3d12
     PipelineName(key, name);
     // Fails for a name already taken (a key hash collision); that pipeline is just not kept.
     if (SUCCEEDED(mLibrary->StorePipeline(name, pipeline))) {
-      bool save = false;
-      {
-        const std::lock_guard<std::mutex> lock(mMutex);
-        ++mStored;
-        mLastStoreTick = ::GetTickCount64();
-        if (++mUnsaved >= kSaveEvery && !mSaving) {
-          mSaving = true;
-          mUnsaved = 0U;
-          save = true;
-        }
-      }
-      // Serialized outside the lock: a render-thread Load or Store never waits for a save.
-      if (save) {
-        Save(true);
-        mSaving = false;
+      std::unique_lock<std::mutex> lock(mMutex);
+      ++mStored;
+      mLastStoreTick = ::GetTickCount64();
+      if (++mUnsaved >= kSaveEvery && !mSaving) {
+        SaveBehind(lock);
       }
     }
   }
@@ -264,32 +237,52 @@ namespace scfa::gal::d3d12
     if (!lock.owns_lock()) {
       return;
     }
+    TakeFailedSave();
     if (
       mUnsaved == 0U || mLibrary == nullptr || mSaving || ::GetTickCount64() - mLastStoreTick < kQuietSeconds * 1000U
     ) {
       return;
     }
+    SaveBehind(lock);
+  }
+
+  void PipelineCache::SaveBehind(
+    std::unique_lock<std::mutex>& lock
+  ) noexcept
+  {
     mSaving = true;
     mUnsaved = 0U;
-    lock.unlock();
+    lock.unlock(); // a Load or Store never waits for a save
     // The library's serialization took 17 ms of a frame: it runs on a thread of its own, and Close waits for it.
     try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::CacheFile);
       std::thread([this] {
-        Save(false);
+        Save();
         mSaving = false;
       }).detach();
     } catch (...) {
+      gFile.NoteFailure();
       mSaving = false;
     }
   }
 
-  void PipelineCache::Save(
-    const bool inBackground
-  ) noexcept
+  void PipelineCache::TakeFailedSave()
   {
-    // Runs on pipeline workers too (Store): out of memory or no thread for the write skips this save, and the next
-    // store or quiet frame saves again, rather than the exception reaching the draw that takes the worker's pipeline.
+    if (!gFile.TakeFailure()) {
+      return;
+    }
+    ++mUnsaved;
+    mLastStoreTick = ::GetTickCount64(); // the next try waits its quiet seconds too
+    if (!mFailureLogged) {
+      mFailureLogged = true;
+      scfa::Warnf("D3D12: pipeline cache %s can't be written; it is tried again", mPath.c_str());
+    }
+  }
+
+  void PipelineCache::Save() noexcept
+  {
     try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::CacheFile);
       // The library is free-threaded: a worker can store a pipeline between the size and the copy, and Serialize
       // then refuses the smaller buffer. Measure again.
       for (int attempt = 0; attempt < 3; ++attempt) {
@@ -297,20 +290,16 @@ namespace scfa::gal::d3d12
         if (size == 0U || mPath.empty()) {
           return;
         }
-        auto bytes = std::make_shared<std::vector<std::uint8_t>>(size);
-        if (FAILED(mLibrary->Serialize(bytes->data(), size))) {
+        std::vector<std::uint8_t> bytes(size);
+        if (FAILED(mLibrary->Serialize(bytes.data(), size))) {
           continue;
         }
-        const std::uint64_t snapshot = ++gNextSnapshot;
-        if (inBackground) {
-          std::thread([path = mPath, bytes, snapshot] {
-            WriteFileBytes(path, *bytes, snapshot);
-          }).detach();
-        } else {
-          WriteFileBytes(mPath, *bytes, snapshot);
-        }
+        (void)gFile.Write(mPath, bytes, gFile.NextSnapshot());
         return;
       }
-    } catch (...) {}
+    } catch (...) {
+      // Out of memory: a failed save as any other.
+    }
+    gFile.NoteFailure();
   }
 } // namespace scfa::gal::d3d12

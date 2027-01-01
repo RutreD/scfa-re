@@ -13,7 +13,9 @@
 
 namespace platform::touch
 {
-  /// The length of (x, y), in double: float differences are widened first, as the comparisons with the slops want.
+  /**
+   * The length of (x, y), in double: float differences are widened first, as the comparisons with the slops want.
+   */
   [[nodiscard]] inline double Hypot(
     const double x,
     const double y
@@ -22,7 +24,9 @@ namespace platform::touch
     return std::sqrt(x * x + y * y);
   }
 
-  /// The int nearest to `value`, halves up (-2.5 gives -2), saturating; NaN gives 0.
+  /**
+   * The int nearest to `value`, halves up (-2.5 gives -2), saturating; NaN gives 0.
+   */
   [[nodiscard]] inline int Round(
     const float value
   )
@@ -40,7 +44,9 @@ namespace platform::touch
     return static_cast<int>(rounded);
   }
 
-  /// `value` towards zero as an int, saturating; NaN gives 0.
+  /**
+   * `value` towards zero as an int, saturating; NaN gives 0.
+   */
   [[nodiscard]] inline int ToInt(
     const float value
   )
@@ -57,7 +63,9 @@ namespace platform::touch
     return static_cast<int>(value);
   }
 
-  /// `value` towards zero as an int, saturating; NaN gives 0.
+  /**
+   * `value` towards zero as an int, saturating; NaN gives 0.
+   */
   [[nodiscard]] inline int ToInt(
     const double value
   )
@@ -74,7 +82,9 @@ namespace platform::touch
     return static_cast<int>(value);
   }
 
-  /// Whether two floats are the same number: NaN is NaN, and -0 is not 0.
+  /**
+   * Whether two floats are the same number: NaN is NaN, and -0 is not 0.
+   */
   [[nodiscard]] inline bool SameFloat(
     const float a,
     const float b
@@ -86,9 +96,13 @@ namespace platform::touch
     return a == b && std::signbit(a) == std::signbit(b);
   }
 
-  /// Times are milliseconds on one clock, the fingers' events' and the timer's.
+  /**
+   * Times are milliseconds on one clock, the fingers' events' and the timer's.
+   */
   using Millis = std::int64_t;
 
-  /// A time long before any other, which no "within so long" reaches.
+  /**
+   * A time long before any other, which no "within so long" reaches.
+   */
   constexpr Millis kLongAgo = std::numeric_limits<Millis>::min() / 2;
 } // namespace platform::touch

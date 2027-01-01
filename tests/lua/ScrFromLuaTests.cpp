@@ -20,7 +20,9 @@ namespace
   using scfa_lua_tests::Contains;
   using scfa_lua_tests::LuaFixture;
 
-  // Calls one converter with the object at stack index 1, whichever of the two signatures it has.
+  /**
+   * Calls one converter with the object at stack index 1, whichever of the two signatures it has.
+   */
   template <auto Converter>
   void Call(
     lua_State* const L

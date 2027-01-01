@@ -6,8 +6,10 @@ namespace scfa::editor
 {
   class EdCommands;
 
-  /** Opens the command palette (Ctrl+K, Ctrl+Shift+P, or the title row's search box) at the next frame, with `query`
-   * typed (test runs: `/palette <text>`). */
+  /**
+   * Opens the command palette (Ctrl+K, Ctrl+Shift+P, or the title row's search box) at the next frame, with `query`
+   * typed (test runs: `/palette <text>`).
+   */
   void OpenCommandPalette(const char* query = "");
   [[nodiscard]] bool CommandPaletteOpen();
 

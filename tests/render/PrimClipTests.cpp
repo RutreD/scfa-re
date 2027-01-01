@@ -44,6 +44,40 @@ namespace
     EXPECT_FLOAT_EQ(br.mV, 1.0f);
   }
 
+  /**
+   * At 150 % a unit is a pixel and a half: the sides move to whole pixels, neighbours stay neighbours, and a line of
+   * one unit is two pixels thick at every place.
+   */
+  TEST(
+    PrimClip,
+    SidesOfAQuadMoveOntoWholePixels
+  )
+  {
+    constexpr float kScale = 1.5f;
+    const auto snapped = [](const float left, const float right) {
+      std::array<Vertex, 4> quad{
+        MakeQuadVertex(left, left, 0.0f, 0.0f),
+        MakeQuadVertex(right, left, 1.0f, 0.0f),
+        MakeQuadVertex(right, right, 1.0f, 1.0f),
+        MakeQuadVertex(left, right, 0.0f, 1.0f)
+      };
+      moho::SnapQuadToPixels(quad[0], quad[1], quad[2], quad[3], kScale);
+      EXPECT_TRUE(moho::IsAxisAlignedQuad(quad[0], quad[1], quad[2], quad[3]));
+      EXPECT_FLOAT_EQ(quad[0].mX, quad[0].mY);
+      EXPECT_FLOAT_EQ(quad[2].mX, quad[2].mY);
+      EXPECT_FLOAT_EQ(quad[2].mU, 1.0f);
+      return std::array<float, 2>{quad[0].mX * kScale, quad[2].mX * kScale};
+    };
+    EXPECT_FLOAT_EQ(snapped(10.0f, 21.0f)[0], 15.0f);
+    EXPECT_FLOAT_EQ(snapped(10.0f, 21.0f)[1], 32.0f);
+    EXPECT_FLOAT_EQ(snapped(21.0f, 40.0f)[0], 32.0f);
+    for (const float place : {10.0f, 11.0f, 12.25f}) {
+      const auto line = snapped(place, place + 1.0f);
+      EXPECT_FLOAT_EQ(line[1] - line[0], 2.0f) << place;
+    }
+    EXPECT_FLOAT_EQ(snapped(11.0f, 11.0f)[0], snapped(11.0f, 11.0f)[1]);
+  }
+
   TEST(
     PrimClip,
     QuadOutsideClipIsRejected

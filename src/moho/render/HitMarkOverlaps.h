@@ -11,13 +11,16 @@
 
 namespace moho
 {
-  /** A mark for the search below: its middle, its radius and how far its ground goes (0: it takes no part). */
+  /**
+   * A mark for the search below: its middle, its radius and how far its ground goes (0: it takes no part).
+   */
   struct HitMarkDisc
   {
     float x;
     float z;
     float radius;
     float reach;
+    bool wide = false; // the burnt ground around a large blast shares soot with other patches, never with a crater
   };
 
   /**
@@ -126,6 +129,9 @@ namespace moho
           }
           metBy[j] = static_cast<std::uint32_t>(i);
           const HitMarkDisc& other = discs[j];
+          if (other.wide != disc.wide) {
+            continue;
+          }
           const float dx = other.x - disc.x;
           const float dz = other.z - disc.z;
           const float both = disc.reach + other.reach;

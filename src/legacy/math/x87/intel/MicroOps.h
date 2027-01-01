@@ -38,7 +38,9 @@ namespace fa::x87::detail
    */
   namespace microcode
   {
-    /// sign * m * 2^(e - 66), m in [2^66, 2^67) or 0.
+    /**
+     * sign * m * 2^(e - 66), m in [2^66, 2^67) or 0.
+     */
     struct Reg
     {
       bool neg = false;
@@ -46,7 +48,9 @@ namespace fa::x87::detail
       u128 m = 0;
     };
 
-    /// A result before its rounding: sign * (w + s) * 2^lsb, w an integer, s in [0, 1) nonzero iff sticky.
+    /**
+     * A result before its rounding: sign * (w + s) * 2^lsb, w an integer, s in [0, 1) nonzero iff sticky.
+     */
     struct Sum
     {
       bool neg = false;
@@ -55,7 +59,9 @@ namespace fa::x87::detail
       bool sticky = false;
     };
 
-    /// w * 2^lsb truncated toward zero to 67 bits; exact when w has no more.
+    /**
+     * w * 2^lsb truncated toward zero to 67 bits; exact when w has no more.
+     */
     [[nodiscard, gnu::always_inline]] constexpr Reg Truncate(
       const bool neg,
       const int lsb,
@@ -81,7 +87,9 @@ namespace fa::x87::detail
       return Truncate(v.neg, v.lsb, v.w);
     }
 
-    /// sign * m * 2^(e - 127) rounded to nearest, ties to even, at 64 bits; m has its top bit set.
+    /**
+     * sign * m * 2^(e - 127) rounded to nearest, ties to even, at 64 bits; m has its top bit set.
+     */
     [[nodiscard, gnu::always_inline]] constexpr Reg NearestTop(
       const bool neg,
       const int e,
@@ -96,7 +104,9 @@ namespace fa::x87::detail
       return rounded != 0 ? Reg{neg, e, static_cast<u128>(rounded) << 3} : Reg{neg, e + 1, u128{1} << 66};
     }
 
-    /// `v` rounded to nearest, ties to even, at 64 bits. The precondition of Truncate holds here too.
+    /**
+     * `v` rounded to nearest, ties to even, at 64 bits. The precondition of Truncate holds here too.
+     */
     [[nodiscard, gnu::always_inline]] constexpr Reg Nearest(
       const Sum& v
     ) noexcept
@@ -108,7 +118,9 @@ namespace fa::x87::detail
       return NearestTop(v.neg, v.lsb + 127 - leading, v.w << leading, v.sticky);
     }
 
-    /// `v` rounded once to the 64-bit register, the instruction's result; its sign flipped if `flip`.
+    /**
+     * `v` rounded once to the 64-bit register, the instruction's result; its sign flipped if `flip`.
+     */
     [[nodiscard]] inline Ext Deliver(
       const Sum& v,
       const bool flip
@@ -124,7 +136,9 @@ namespace fa::x87::detail
       return Sum{r.neg, r.e - 66, r.m, false};
     }
 
-    /// A finite nonzero register, extended denormals normalized.
+    /**
+     * A finite nonzero register, extended denormals normalized.
+     */
     [[nodiscard]] constexpr Reg Load(
       const Ext& v
     ) noexcept
@@ -148,7 +162,9 @@ namespace fa::x87::detail
       return WithSign(r, !r.neg);
     }
 
-    /// r * 2^power.
+    /**
+     * r * 2^power.
+     */
     [[nodiscard]] constexpr Reg Scaled(
       Reg r,
       const int power
@@ -158,7 +174,9 @@ namespace fa::x87::detail
       return r;
     }
 
-    /// r cut to its top 64 bits.
+    /**
+     * r cut to its top 64 bits.
+     */
     [[nodiscard]] constexpr Reg Cut64(
       Reg r
     ) noexcept
@@ -167,7 +185,9 @@ namespace fa::x87::detail
       return r;
     }
 
-    /// a + b exactly: a 128-bit window below the larger operand's top, the rest as sticky.
+    /**
+     * a + b exactly: a 128-bit window below the larger operand's top, the rest as sticky.
+     */
     [[nodiscard, gnu::always_inline]] constexpr Sum Add(
       const Reg& a,
       const Reg& b
@@ -194,7 +214,9 @@ namespace fa::x87::detail
       return Sum{big.neg, big.e - 126, big.neg == small.neg ? bw + s : bw - s - (rest ? 1 : 0), rest};
     }
 
-    /// a + b exactly, b an unrounded product below |a| / 4.
+    /**
+     * a + b exactly, b an unrounded product below |a| / 4.
+     */
     [[nodiscard]] constexpr Sum AddUnrounded(
       const Reg& a,
       const Sum& b
@@ -218,7 +240,9 @@ namespace fa::x87::detail
       return Truncate(Add(a, b));
     }
 
-    /// a * b: its top 127 or 128 bits, the rest as sticky.
+    /**
+     * a * b: its top 127 or 128 bits, the rest as sticky.
+     */
     [[nodiscard, gnu::always_inline]] constexpr Sum Product(
       const Reg& a,
       const Reg& b
@@ -239,7 +263,9 @@ namespace fa::x87::detail
       return Sum{a.neg != b.neg, a.e + b.e - 126, (hi << 122) | (low >> 6), (low & 63) != 0};
     }
 
-    /// a * b truncated to 67 bits.
+    /**
+     * a * b truncated to 67 bits.
+     */
     [[nodiscard, gnu::always_inline]] constexpr Reg Multiply(
       const Reg& a,
       const Reg& b
@@ -253,7 +279,9 @@ namespace fa::x87::detail
       return Reg{v.neg, v.lsb + 126 + high, high != 0 ? v.w >> 61 : v.w >> 60};
     }
 
-    /// a / b: its top 126 to 128 bits, the rest as sticky (b != 0).
+    /**
+     * a / b: its top 126 to 128 bits, the rest as sticky (b != 0).
+     */
     [[nodiscard]] constexpr Sum Quotient(
       const Reg& a,
       const Reg& b
@@ -263,7 +291,9 @@ namespace fa::x87::detail
       return Sum{a.neg != b.neg, a.e - b.e - 127, v.quotient, v.remainder != 0};
     }
 
-    /// a / b truncated to 67 bits (b != 0).
+    /**
+     * a / b truncated to 67 bits (b != 0).
+     */
     [[nodiscard]] constexpr Reg Divide(
       const Reg& a,
       const Reg& b
@@ -272,8 +302,10 @@ namespace fa::x87::detail
       return Truncate(Quotient(a, b));
     }
 
-    /// c[first] + c[first + step] q + c[first + 2 step] q^2 + ..., from the highest term: each product
-    /// truncated to 67 bits, each sum rounded at 64.
+    /**
+     * c[first] + c[first + step] q + c[first + 2 step] q^2 + ..., from the highest term: each product
+     * truncated to 67 bits, each sum rounded at 64.
+     */
     template <int N>
     [[nodiscard, gnu::always_inline]] constexpr Reg Horner(
       const Reg (&c)[N],
@@ -290,7 +322,9 @@ namespace fa::x87::detail
       return sum;
     }
 
-    /// c[0] q + c[1] q^2 + ... in two halves, q2 standing for q^2.
+    /**
+     * c[0] q + c[1] q^2 + ... in two halves, q2 standing for q^2.
+     */
     template <int N>
     [[nodiscard, gnu::always_inline]] constexpr Sum SplitSeries(
       const Reg (&c)[N],
@@ -301,7 +335,9 @@ namespace fa::x87::detail
       return Add(Multiply(Horner(c, q2, 0, 2), q), Multiply(Horner(c, q2, 1, 2), q2));
     }
 
-    /// A ROM constant: its 67-bit significand, without the flag that the ROM stores above it.
+    /**
+     * A ROM constant: its 67-bit significand, without the flag that the ROM stores above it.
+     */
     [[nodiscard]] constexpr Reg Rom(
       const u64 hi,
       const u64 lo,

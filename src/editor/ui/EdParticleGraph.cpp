@@ -52,7 +52,9 @@ namespace scfa::editor
       return name;
     }
 
-    /** The curve a Curve, Constant, Random Range or Over Time node holds on its own (its square's plot). */
+    /**
+     * The curve a Curve, Constant, Random Range or Over Time node holds on its own (its square's plot).
+     */
     bool OwnCurve(
       const GraphNode& node,
       EmitterCurve& out
@@ -79,7 +81,9 @@ namespace scfa::editor
       return true;
     }
 
-    /** A curve's plot in a rectangle: its band (the spread) and its line. */
+    /**
+     * A curve's plot in a rectangle: its band (the spread) and its line.
+     */
     void PlotCurve(
       ImDrawList* dl,
       const EmitterCurve& curve,

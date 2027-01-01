@@ -22,7 +22,9 @@ namespace scfa::netlink
     {
       return static_cast<std::uint16_t>(p[0] | (p[1] << 8));
     }
-    // Serial and sequence numbers wrap at 16 bits.
+    /**
+     * Serial and sequence numbers wrap at 16 bits.
+     */
     std::int32_t Diff16(
       const std::uint16_t a,
       const std::uint16_t b

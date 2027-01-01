@@ -58,7 +58,8 @@ namespace scfa::editor
       return m < 0 ? m + n : m;
     }
 
-    /** The image's RGBA at pixel (x, y) of a `size` image: its own pixel at the same size, else sampled at the centre.
+    /**
+     * The image's RGBA at pixel (x, y) of a `size` image: its own pixel at the same size, else sampled at the centre.
      */
     void Fetch(
       const TexImage& image,
@@ -103,7 +104,9 @@ namespace scfa::editor
       return image.channels == 1 ? c[0] : Luminance(c);
     }
 
-    /** Runs fn(y) for every row, on the machine's cores for big images. */
+    /**
+     * Runs fn(y) for every row, on the machine's cores for big images.
+     */
     template <class Fn>
     void ForRows(
       const int size,
@@ -165,7 +168,9 @@ namespace scfa::editor
       return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
     }
 
-    /** Gradient noise with `period` cells across the image, about -1 to 1, wrapping at the period. */
+    /**
+     * Gradient noise with `period` cells across the image, about -1 to 1, wrapping at the period.
+     */
     float Perlin(
       const float x,
       const float y,
@@ -190,8 +195,10 @@ namespace scfa::editor
       return Lerp(Lerp(n00, n10, u), Lerp(n01, n11, u), v) * 1.41421356f;
     }
 
-    /** Cells with one jittered point each, `period` across, wrapping: the nearest and second nearest distances and the
-     * cell. */
+    /**
+     * Cells with one jittered point each, `period` across, wrapping: the nearest and second nearest distances and the
+     * cell.
+     */
     void Cells(
       const float x,
       const float y,
@@ -386,7 +393,9 @@ namespace scfa::editor
       return def;
     }
 
-    /** A colour node of two inputs computed per channel. */
+    /**
+     * A colour node of two inputs computed per channel.
+     */
     template <class Op>
     EvalFn PerChannel2(
       Op op
@@ -409,7 +418,9 @@ namespace scfa::editor
       };
     }
 
-    /** A colour node of one input computed per channel (alpha kept unless `alphaToo`). */
+    /**
+     * A colour node of one input computed per channel (alpha kept unless `alphaToo`).
+     */
     template <class Op>
     EvalFn PerChannel1(
       Op op,

@@ -10,6 +10,7 @@ local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -193,7 +194,6 @@ local function Build(launcher)
         { 'paragraph', id = 'message', size = 13, color = C.subtle,
             at = { alignLeft = { 'body', 60 }, alignRight = { 'body', 60 }, alignTop = { 'body', 120 } } },
     } })
-    cover.Depth:Set(function() return launcher.root.Depth() + 600 end)
     local nodes = dialog.nodes
     local panel = cover.panel
     local body = nodes.body
@@ -268,7 +268,7 @@ function Profile:Poll()
                         self.errors[key] = T('Reading FAF\'s answer failed.')
                     end
                 else
-                    self.errors[key] = (state and state.message ~= '' and state.message) or
+                    self.errors[key] = (state and state.message ~= '' and EngineSays(state.message)) or
                         T("FAF's API didn't answer.")
                     LOG('LAUNCHER: profile: ' .. key .. ': ' .. tostring(self.errors[key]))
                 end

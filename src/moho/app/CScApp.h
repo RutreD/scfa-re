@@ -11,6 +11,7 @@
 #include "moho/app/IWinApp.h"
 #include "moho/app/AppRuntimeTypes.h"
 #include "moho/app/DefaultSize.h"
+#include "scfa/view/ResolveScreen.h"
 
 class ShellPoint;
 
@@ -51,8 +52,40 @@ namespace moho
   void APP_SetChosenDisplay(int number);
 
   /**
+   * @brief Whether full screen at a resolution leaves the display in its own mode, and the device fits the picture
+   * into the window that covers it ([issue 879](https://github.com/Draiget/scfa-re/issues/879)).
+   *
+   * With one head, on a renderer that can (scfa::gal::FitPass), unless `wnd_SwitchDisplayMode` is on. Else the display
+   * switches to the resolution. Never on macOS, where it is the size of the 3D picture alone, and on Android.
+   */
+  [[nodiscard]] bool APP_FitsResolution();
+
+  /**
+   * @brief What the plan of the screen is made from (scfa/view/ResolveScreen.h), but for the 3D resolution: the
+   * resolution that full screen has now, and who can bring it to the display.
+   */
+  void APP_AddResolution(scfa::view::ScreenChoices& choices, scfa::view::ScreenAbilities& can);
+
+  /**
+   * @brief The main window goes full screen at a resolution, or in Borderless window without one: the only place that
+   * decides whether the display switches to it (APP_FitsResolution) or the picture has it, from the next
+   * APP_FitFullscreenHeadToFrame on and also when the display changes. For one head.
+   * @param refreshHz The rate to switch the display to, 0 for the desktop's.
+   * @return True when the display is in a mode of the game's own now. Else the window still has to cover the display as
+   * it is (platform::window::SetDesktopFullscreen).
+   */
+  [[nodiscard]] bool APP_TakeResolution(ScreenExtent resolution, int refreshHz);
+
+  /**
+   * @brief On Windows, minimize a fitted fullscreen game on the only display when another program takes the
+   * keyboard. Elsewhere SDL and the window manager handle focus loss.
+   */
+  void APP_GiveWayToOtherPrograms();
+
+  /**
    * Added in our engine implementation (issue #566): after the main frame went borderless full screen, or its display
-   * changed, gives the device's head 0 and the viewport the frame's client size (the display's).
+   * changed, gives the viewport the frame's client size (the display's), and the device's head 0 too, or the resolution
+   * that is fitted into it (APP_TakeResolution).
    * @return False when the device did not take the size: the caller may try again.
    */
   bool APP_FitFullscreenHeadToFrame();
@@ -64,11 +97,14 @@ namespace moho
    */
   bool APP_BindDevice(CD3DDevice& device, scfa::gal::DeviceContext& context);
 
-  /** @brief Whether a mode of the game waits for the system to open or close a full-screen space (SC_PrimaryAdapter).
+  /**
+   * @brief Whether a mode of the game waits for the system to open or close a full-screen space (SC_PrimaryAdapter).
    */
   [[nodiscard]] bool APP_ModeWaits();
 
-  /** @brief Asks for the waiting mode again. It waits anew when the space is not settled yet. */
+  /**
+   * @brief Asks for the waiting mode again. It waits anew when the space is not settled yet.
+   */
   void APP_TakeUpWaitingMode();
 
   /**
@@ -78,7 +114,9 @@ namespace moho
    */
   void APP_LeaveModeWaiting(int tries, float milliseconds);
 
-  /** @brief Moves the game to the display that was chosen while a mode waited (SC_Display), once none waits. */
+  /**
+   * @brief Moves the game to the display that was chosen while a mode waited (SC_Display), once none waits.
+   */
   void APP_MoveDisplayIfDue();
 
   /**
@@ -89,12 +127,21 @@ namespace moho
   void APP_FollowDisplays();
 
   /**
+   * @brief The pictures a second that the display the window is on shows; 0 when not known.
+   *
+   * Costs a few comparisons when nothing changed, so each frame may ask.
+   */
+  [[nodiscard]] double APP_DisplayRate();
+
+  /**
    * @brief The game starts in full screen and its space is not open yet: the start's mode waits for it.
    * @param refused The system refused the space, so there is one more try.
    */
   void APP_WaitForFullscreenStart(bool refused);
 
-  /** @brief Whether the last APP_BindDevice failed. */
+  /**
+   * @brief Whether the device has nothing to draw into, as its last rebind failed (CD3DDevice::RebindFailed).
+   */
   [[nodiscard]] bool APP_DeviceUnbound();
 
   /**
@@ -166,8 +213,10 @@ public:
     [[nodiscard]]
     float Median() const;
 
-    /// Added in our engine implementation (`wld_FrameClock`): the mean of the
-    /// samples `Median` looks at.
+    /**
+     * Added in our engine implementation (`wld_FrameClock`): the mean of the
+     * samples `Median` looks at.
+     */
     [[nodiscard]] float Mean() const;
   };
 
@@ -220,18 +269,26 @@ public:
   bool AppDoSuppressWindowsKeys() const override;
 
 public:
-  // In FA complete-object layout. Constructor leaves this slot untouched.
+  /**
+   * In FA complete-object layout. Constructor leaves this slot untouched.
+   */
   std::uint32_t unknown40;
-  // (SPI_SETSCREENSAVEACTIVE value restored in Destroy).
+  /**
+   * (SPI_SETSCREENSAVEACTIVE value restored in Destroy).
+   */
   std::uint32_t usingScreensaver;
   std::uint8_t initialized;
   std::uint8_t isMinimized;
   std::uint8_t reserved4A[2];
   WSupComFrame* supcomFrame;
-  // The second head's frame, a WSupComFrame like the first
-  // (CreateAppFrame builds it through the same constructor).
+  /**
+   * The second head's frame, a WSupComFrame like the first
+   * (CreateAppFrame builds it through the same constructor).
+   */
   WSupComFrame* frame;
-  // First-frame timing gate
+  /**
+   * First-frame timing gate
+   */
   std::uint8_t firstFramePending;
   std::uint8_t reserved55[3];
   scfa::time::Timer curTime;

@@ -12,11 +12,15 @@
 
 namespace scfa::gal::vulkan
 {
-  /** What a recording has done with a buffer. Recordings are told apart by their serials, which begin with 1. */
+  /**
+   * What a recording has done with a buffer. Recordings are told apart by their serials, which begin with 1.
+   */
   class BufferOrder
   {
   public:
-    /** Whether work on the buffer may still go before recording `serial`: nothing in its own order touched it. */
+    /**
+     * Whether work on the buffer may still go before recording `serial`: nothing in its own order touched it.
+     */
     [[nodiscard]] bool MayGoAhead(
       const std::uint64_t serial
     ) const noexcept
@@ -24,7 +28,9 @@ namespace scfa::gal::vulkan
       return mInOrder != serial;
     }
 
-    /** A draw, a dispatch or a copy in recording `serial`'s own order works with the buffer. */
+    /**
+     * A draw, a dispatch or a copy in recording `serial`'s own order works with the buffer.
+     */
     void WorkInOrder(
       const std::uint64_t serial
     ) noexcept

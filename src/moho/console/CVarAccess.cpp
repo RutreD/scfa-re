@@ -60,8 +60,10 @@ namespace moho
       outText->assign_owned(formatted.c_str());
     }
 
-    // There is one `ren_FogOfWar` byte: `CWldSession::DoBeat` writes it every beat, and the renderer,
-    // `UserUnit::Tick` and `UserArmy::CanSeePoint` all read that same byte.
+    /**
+     * There is one `ren_FogOfWar` byte: `CWldSession::DoBeat` writes it every beat, and the renderer,
+     * `UserUnit::Tick` and `UserArmy::CanSeePoint` all read that same byte.
+     */
     bool RenderFogOfWarEnabled()
     {
       return moho::ren_FogOfWar;

@@ -27,7 +27,9 @@ namespace moho
      */
     IdleUnitSelector();
 
-    /** Nothing of its own: `mIdleSet` is destroyed as a member, then the `Listener` base unlinks the node. */
+    /**
+     * Nothing of its own: `mIdleSet` is destroyed as a member, then the `Listener` base unlinks the node.
+     */
     ~IdleUnitSelector();
 
     /**

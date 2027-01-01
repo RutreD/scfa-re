@@ -11,6 +11,23 @@ local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local LangUI = {
+    T = function(text, ...)
+        local m = Lang()
+        if m then return m.T(text, unpack(arg)) end
+        return arg.n > 0 and string.format(text, unpack(arg)) or text
+    end,
+    WidthChars = Glass.WidthChars,
+}
+
 local P = Vector.Parts
 local N = P.N
 local Argb = Glass.Argb
@@ -88,18 +105,19 @@ function Open(beat, lines, onClosed, replay)
     end
 
     -- Title and what happened.
-    local title = replay and 'Replay Out of Step' or 'Desync Detected'
+    local titleEn = replay and 'Replay Out of Step' or 'Desync Detected'
+    local title = replay and LangUI.T('Replay Out of Step') or LangUI.T('Desync Detected')
     Text(list, W / 2, 47, title, 27, 'fff4fbfc', 'title', 'middle')
     Picture(list, W / 2 - 284, 47 - 9.18 - 9, 568, 18, 7, 'dtitle', function()
-        return P.HoloTitle(T, W / 2, 47 - 27 * 0.34, 560, string.len(title) * 27 * 0.3 + 30)
+        return P.HoloTitle(T, W / 2, 47 - 27 * 0.34, 560, LangUI.WidthChars(title) * 27 * 0.3 + 30)
     end)
-    local head = replay and 'This replay no longer matches the recorded game.' or
-        'The players\226\128\153 games no longer agree.'
-    local said = replay and { 'From here the playback may show things that did not happen.',
-        'It usually means a different game version or mods than the match.',
-        'Go back to watch the match up to that point again.' } or
-        { 'From this point each player may see a different battle.', 'The game will most likely end on its own soon.',
-            'The replay keeps the moment it happened: its ID is below for a report.' }
+    local head = replay and LangUI.T('This replay no longer matches the recorded game.') or
+        LangUI.T('The players’ games no longer agree.')
+    local said = replay and { LangUI.T('From here the playback may show things that did not happen.'),
+        LangUI.T('It usually means a different game version or mods than the match.'),
+        LangUI.T('Go back to watch the match up to that point again.') } or
+        { LangUI.T('From this point each player may see a different battle.'), LangUI.T('The game will most likely end on its own soon.'),
+            LangUI.T('The replay keeps the moment it happened: its ID is below for a report.') }
     Picture(list, L - 2, 80, W - 84, 38, 3, 'dalert', function()
         return '<path d="' .. P.Box(L, 82, W - 88, 34, 5) .. '" fill="#ff5a4a" fill-opacity=".12" stroke="#ff5a4a" ' ..
             'stroke-opacity=".55"/><g transform="translate(' .. N(L + 12) .. ' 90)" fill="none" stroke="#ff8a7c" ' ..
@@ -111,7 +129,7 @@ function Open(beat, lines, onClosed, replay)
     end
 
     -- Diagnostic info: a section heading over a dark box.
-    local section = Text(list, L, 244, 'Diagnostic info', 14, Argb(T.glow), true)
+    local section = Text(list, L, 244, LangUI.T('Diagnostic info'), 14, Argb(T.glow), true)
     local px = Glass.Px()
     local hair = canvas.Solid(list, L, 239, 1, 1, 4, Argb(T.dim, 0.55))
     hair.Left:Set(function() return section.Right() + math.floor(14 * px) end)
@@ -123,16 +141,16 @@ function Open(beat, lines, onClosed, replay)
     end)
     local white = 'fff1f6f7'
     if replay then
-        Text(list, L + 18, by + 32, 'Playing with', 14, Argb(T.soft))
-        Text(list, L + 150, by + 32, 'game version ' .. tostring(version or '?'), 16, white, true)
+        canvas.Fit(Text(list, L + 18, by + 32, LangUI.T('Playing with'), 14, Argb(T.soft)), 124)
+        Text(list, L + 150, by + 32, LangUI.T('game version %s', tostring(version or '?')), 16, white, true)
     else
-        Text(list, L + 18, by + 32, 'Out of step', 14, Argb(T.soft))
+        canvas.Fit(Text(list, L + 18, by + 32, LangUI.T('Out of step'), 14, Argb(T.soft)), 124)
         local armies = Armies()
         local shown = math.min(2, table.getn(players))
         for i = 1, shown do
             local name = players[i]
             if i == shown and table.getn(players) > shown then
-                name = name .. ' and ' .. (table.getn(players) - shown) .. ' more'
+                name = LangUI.T('%s and %d more', name, table.getn(players) - shown)
             end
             local army = armies[players[i]]
             local y = by + 18 + (i - 1) * 26
@@ -143,14 +161,14 @@ function Open(beat, lines, onClosed, replay)
             Text(list, L + 174, by + 32 + (i - 1) * 26, name, 16, white, true)
         end
     end
-    Text(list, L + 18, by + 102, 'At', 14, Argb(T.soft))
-    Text(list, L + 150, by + 102, 'Beat ' .. tostring(beat or 0), 16, white, true)
-    Text(list, L + 262, by + 102, 'game time ' .. Clock(seconds), 15, Argb(T.soft))
-    Text(list, L + 18, by + 130, 'Replay', 14, Argb(T.soft))
-    Text(list, L + 150, by + 130, replayId and tostring(replayId) or 'not saved', 16, white, true)
+    Text(list, L + 18, by + 102, LangUI.T('At'), 14, Argb(T.soft))
+    Text(list, L + 150, by + 102, LangUI.T('Beat %s', tostring(beat or 0)), 16, white, true)
+    Text(list, L + 262, by + 102, LangUI.T('game time %s', Clock(seconds)), 15, Argb(T.soft))
+    Text(list, L + 18, by + 130, LangUI.T('Replay'), 14, Argb(T.soft))
+    Text(list, L + 150, by + 130, replayId and tostring(replayId) or LangUI.T('not saved'), 16, white, true)
 
     -- Copy: the facts as text for a report.
-    local report = title .. '\nBeat ' .. tostring(beat or 0) .. ' (game time ' .. Clock(seconds) .. ')\n' ..
+    local report = titleEn .. '\nBeat ' .. tostring(beat or 0) .. ' (game time ' .. Clock(seconds) .. ')\n' ..
         (replay and '' or ('Out of step: ' .. table.concat(players, ', ') .. '\n')) ..
         'Replay ID: ' .. tostring(replayId or 'not saved') .. '\nGame version: ' .. tostring(version or '?') ..
         (dump and ('\nDesync dump: ' .. dump) or '')
@@ -162,7 +180,7 @@ function Open(beat, lines, onClosed, replay)
         return '<path d="' .. P.Box(R - 104, by + 14, 90, 28, 5) .. '" fill="#04080a" fill-opacity=".7" stroke="#' ..
             T.dim .. '"/>'
     end)
-    local copyText = Text(list, R - 59, by + 33, 'Copy', 14, Argb(T.core), true, 'middle')
+    local copyText = canvas.Fit(Text(list, R - 59, by + 33, LangUI.T('Copy'), 14, Argb(T.core), true, 'middle'), 80)
     Area(list, R - 104, by + 14, 90, 28, 20, function(event)
         if event.Type == 'MouseEnter' then
             copyLit:Show()
@@ -170,7 +188,8 @@ function Open(beat, lines, onClosed, replay)
             copyLit:Hide()
         elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
             local copied = rawget(_G, 'CopyToClipboard') and CopyToClipboard(report)
-            copyText:SetText(copied ~= false and 'Copied' or 'Copy')
+            copyText:SetText(copied ~= false and LangUI.T('Copied') or LangUI.T('Copy'))
+            canvas.Fit(copyText, 80)
             LOG('DESYNC DIALOG: copied ' .. string.len(report) .. ' characters')
             return true
         end
@@ -178,7 +197,7 @@ function Open(beat, lines, onClosed, replay)
 
     -- Don't tell me again: a lit square when ticked.
     local cy = replay and H - 104 or H - 52
-    local quietText = replay and 'Don\226\128\153t tell me again for this replay' or 'Don\226\128\153t tell me any more'
+    local quietText = replay and LangUI.T('Don’t tell me again for this replay') or LangUI.T('Don’t tell me any more')
     local boxes = {}
     for _, on in { false, true } do
         local lit = on
@@ -194,7 +213,7 @@ function Open(beat, lines, onClosed, replay)
     end
     boxes[2]:Hide()
     Text(list, L + 28, cy + 4, quietText, 15, Argb(T.text))
-    Area(list, L - 4, cy - 15, string.len(quietText) * 8.2 + 40, 26, 20, function(event)
+    Area(list, L - 4, cy - 15, LangUI.WidthChars(quietText) * 8.2 + 40, 26, 20, function(event)
         if event.Type == 'ButtonPress' and event.Modifiers.Left then
             dialog.quiet = not dialog.quiet
             if dialog.quiet then boxes[1]:Hide() boxes[2]:Show() else boxes[2]:Hide() boxes[1]:Show() end
@@ -223,15 +242,15 @@ function Open(beat, lines, onClosed, replay)
     end
     if replay then
         local back = math.max(0, seconds - 30)
-        Button(R - 440, 206, 'Go Back to ' .. Clock(back), 18, function()
+        Button(R - 440, 206, LangUI.T('Go Back to %s', Clock(back)), 18, function()
             dialog:Close()
             if rawget(_G, 'ReplaySeek') then
                 ReplaySeek(back * 10)
             end
         end)
-        Button(R - 220, 220, 'Keep Watching', 19, function() dialog:Close() end)
+        Button(R - 220, 220, LangUI.T('Keep Watching'), 19, function() dialog:Close() end)
     else
-        Button(R - 220, 220, 'Keep Playing', 19, function() dialog:Close() end)
+        Button(R - 220, 220, LangUI.T('Keep Playing'), 19, function() dialog:Close() end)
     end
     LOG('DESYNC DIALOG: open (updated visuals), beat ' .. tostring(beat) .. (replay and ', replay' or ''))
     return dialog

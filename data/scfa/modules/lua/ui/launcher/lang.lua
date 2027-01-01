@@ -9,6 +9,15 @@
 
 local kTables = {
     ru = '/scfa/modules/lua/ui/launcher/lang/ru.lua',
+    de = '/scfa/modules/lua/ui/launcher/lang/de.lua',
+    fr = '/scfa/modules/lua/ui/launcher/lang/fr.lua',
+    es = '/scfa/modules/lua/ui/launcher/lang/es.lua',
+    it = '/scfa/modules/lua/ui/launcher/lang/it.lua',
+    pl = '/scfa/modules/lua/ui/launcher/lang/pl.lua',
+    cz = '/scfa/modules/lua/ui/launcher/lang/cz.lua',
+    cn = '/scfa/modules/lua/ui/launcher/lang/cn.lua',
+    tw = '/scfa/modules/lua/ui/launcher/lang/tw.lua',
+    ko = '/scfa/modules/lua/ui/launcher/lang/ko.lua',
 }
 
 --- The game's language code, lower case ('us' when it has none).
@@ -82,29 +91,48 @@ function Ordinal(n)
 end
 
 -- The lower-case letters with a capital two bytes long in UTF-8, as lead byte, then the second byte's range and what
--- is taken from it: Latin-1's à..þ (not ÷), Cyrillic's а..п, р..я and ѐ..џ.
+-- is taken from it: Latin-1's à..þ (not ÷), Latin Extended-A's Polish and Czech letters (ą..ž), Cyrillic's а..п,
+-- р..я and ѐ..џ.
 local kCapitals = {
     { lead = '\195', from = 160, to = 190, skip = 183, capital = function(b) return '\195' .. string.char(b - 32) end },
+    { lead = '\196', from = 129, to = 175, step = 2, capital = function(b) return '\196' .. string.char(b - 1) end },
+    { lead = '\196', from = 179, to = 183, step = 2, capital = function(b) return '\196' .. string.char(b - 1) end },
+    { lead = '\196', from = 186, to = 190, step = 2, capital = function(b) return '\196' .. string.char(b - 1) end },
+    { lead = '\197', from = 130, to = 136, step = 2, capital = function(b) return '\197' .. string.char(b - 1) end },
+    { lead = '\197', from = 139, to = 183, step = 2, capital = function(b) return '\197' .. string.char(b - 1) end },
+    { lead = '\197', from = 186, to = 190, step = 2, capital = function(b) return '\197' .. string.char(b - 1) end },
     { lead = '\208', from = 176, to = 191, capital = function(b) return '\208' .. string.char(b - 32) end },
     { lead = '\209', from = 128, to = 143, capital = function(b) return '\208' .. string.char(b + 32) end },
     { lead = '\209', from = 144, to = 159, capital = function(b) return '\208' .. string.char(b - 16) end },
 }
 
---- `text` in capitals, also the Latin-1 and Cyrillic letters, which string.upper leaves as they are in UTF-8.
+--- `text` in capitals, also the Latin-1, Latin Extended-A and Cyrillic letters, which string.upper leaves as they are in UTF-8.
 function Upper(text)
     local upper = string.upper(text or '')
-    if not string.find(upper, '[\195\208\209]') then
+    if not string.find(upper, '[\195\196\197\208\209]') then
         return upper
     end
-    return (string.gsub(upper, '([\195\208\209])([\128-\191])', function(lead, second)
+    return (string.gsub(upper, '([\195\196\197\208\209])([\128-\191])', function(lead, second)
         local b = string.byte(second)
         for _, range in kCapitals do
-            if lead == range.lead and b >= range.from and b <= range.to and b ~= range.skip then
+            if lead == range.lead and b >= range.from and b <= range.to and b ~= range.skip
+                and (not range.step or math.mod(b - range.from, range.step) == 0) then
                 return range.capital(b)
             end
         end
         return lead .. second
     end))
+end
+
+--- What the engine says in English (a status, why something didn't work: enginetext.lua) in the player's language.
+function EngineSays(text)
+    return import('/scfa/modules/lua/ui/launcher/enginetext.lua').Say(tostring(text))
+end
+
+--- How wide `text` is in Latin letters, for places sized by a text's length: a Cyrillic letter counts as 1.3, a
+--- Chinese or Korean one as two.
+function WidthChars(text)
+    return math.max(table.getn(Characters(text)), math.ceil(string.len(text or '') * 0.65))
 end
 
 --- The characters of the UTF-8 `text`, one by one, for loops that space or cut text by character.

@@ -116,7 +116,9 @@
 
 namespace scfa::editor
 {
-  /** The icon font (TrueType), embedded. */
+  /**
+   * The icon font (TrueType), embedded.
+   */
   [[nodiscard]] const unsigned char* IconFontData();
   [[nodiscard]] int IconFontSize();
 } // namespace scfa::editor

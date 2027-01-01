@@ -88,10 +88,12 @@ void EEmitterCurveTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: the emitter Lua bindings resolve EEmitterCurve
-// through scfa::LookupRType (ResolveEEmitterCurveType) to translate curve
-// names, so the descriptor must exist before that consumer runs. See
-// StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: the emitter Lua bindings resolve EEmitterCurve
+ * through scfa::LookupRType (ResolveEEmitterCurveType) to translate curve
+ * names, so the descriptor must exist before that consumer runs. See
+ * StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_EEmitterCurveTypeInfo_7704e0,
   moho::preregister_EEmitterCurveTypeInfo

@@ -11,8 +11,12 @@
 
 namespace scfa::online
 {
-  /** Every byte but letters, digits and `-_.~` as %XX (RFC 3986's unreserved set). */
+  /**
+   * Every byte but letters, digits and `-_.~` as %XX (RFC 3986's unreserved set).
+   */
   [[nodiscard]] std::string UrlEncode(const std::string& text);
-  /** An application/x-www-form-urlencoded body: `key=value&key=value`, both encoded. */
+  /**
+   * An application/x-www-form-urlencoded body: `key=value&key=value`, both encoded.
+   */
   [[nodiscard]] std::string FormBody(const std::vector<std::pair<std::string, std::string>>& fields);
 } // namespace scfa::online

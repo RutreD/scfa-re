@@ -31,7 +31,9 @@ public class ResetGraphicsActivity extends Activity {
             .show();
     }
 
-    /** Whether the player asked for it since the game did it last. It does it now, and the player is told. */
+    /**
+     * Whether the player asked for it since the game did it last. It does it now, and the player is told.
+     */
     static boolean takeRequest(Context context) {
         SharedPreferences start = start(context);
         boolean asked = start.getBoolean(ASKED, false);

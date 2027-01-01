@@ -13,21 +13,27 @@ namespace moho
   template <class T>
   struct TDatTreeItem
   {
-    /** One link of a circular list: an item's place among its siblings, or a list head. */
+    /**
+     * One link of a circular list: an item's place among its siblings, or a list head.
+     */
     struct Link
     {
       Link* mPrev;
       Link* mNext;
     };
 
-    /** An item's own link, with its parent and the item itself. */
+    /**
+     * An item's own link, with its parent and the item itself.
+     */
     struct Node : Link
     {
       T* mParent;
       T* mOwner;
     };
 
-    /** The item a sibling link belongs to (every link but a list head is a `Node`). */
+    /**
+     * The item a sibling link belongs to (every link but a list head is a `Node`).
+     */
     [[nodiscard]] static T* OwnerOf(
       Link* const link
     ) noexcept

@@ -20,10 +20,14 @@ namespace scfa::editor
   public:
     explicit EdUnitWizardPanel(EdModPanel& project);
     void Draw(bool& open);
-    /** What the checks and the id test ask of the game (set by the app). */
+    /**
+     * What the checks and the id test ask of the game (set by the app).
+     */
     std::function<bool(const std::string&)> gameHasUnit;
     std::function<bool(const std::string&)> gameFileExists;
-    /** Test runs (`/unitwiztest <template>,<faction>`): a unit made, written and checked in the open project. */
+    /**
+     * Test runs (`/unitwiztest <template>,<faction>`): a unit made, written and checked in the open project.
+     */
     std::string Test(const std::string& templateId, const std::string& faction);
 
   private:

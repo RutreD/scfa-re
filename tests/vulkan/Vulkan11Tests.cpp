@@ -23,7 +23,9 @@ namespace
     return (Handle)number; // a pointer on x64, an integer on x86
   }
 
-  /** What reached the driver. */
+  /**
+   * What reached the driver.
+   */
   struct Calls
   {
     std::uintptr_t made = 0U;       // the last handle given out
@@ -56,7 +58,9 @@ namespace
 
   const VkDevice kDevice = Numbered<VkDevice>(1U);
 
-  /** The table of a Vulkan 1.1 device, with the stand-ins in it. */
+  /**
+   * The table of a Vulkan 1.1 device, with the stand-ins in it.
+   */
   class Vulkan11Test : public ::testing::Test
   {
   protected:
@@ -165,7 +169,9 @@ namespace
       }
     }
 
-    /** A view with the handle `number`. */
+    /**
+     * A view with the handle `number`.
+     */
     static VkImageView View(
       const std::uintptr_t number,
       const VkFormat format
@@ -179,7 +185,9 @@ namespace
       return view;
     }
 
-    /** Begins a 64 by 32 pass that draws in the two, their contents loaded or cleared; the stencil's is loaded. */
+    /**
+     * Begins a 64 by 32 pass that draws in the two, their contents loaded or cleared; the stencil's is loaded.
+     */
     static void Draw(
       const VkImageView color,
       const VkImageView depth,

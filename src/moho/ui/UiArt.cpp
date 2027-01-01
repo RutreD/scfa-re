@@ -22,7 +22,9 @@ namespace moho::uiart
       double y = 0.0;
     };
 
-    /** One run of connected points; `closed` joins the last back to the first. */
+    /**
+     * One run of connected points; `closed` joins the last back to the first.
+     */
     struct Line
     {
       std::vector<Point> points;
@@ -54,7 +56,9 @@ namespace moho::uiart
       }
     }
 
-    /** A number in SVG's syntax ("-1.5", ".5", "1e-3", and "0.5.5" as two), without the C locale's help. */
+    /**
+     * A number in SVG's syntax ("-1.5", ".5", "1e-3", and "0.5.5" as two), without the C locale's help.
+     */
     bool ReadNumber(
       const std::string_view text,
       std::size_t& at,
@@ -112,7 +116,9 @@ namespace moho::uiart
       return true;
     }
 
-    /** An arc's flag: one character, '0' or '1', which may touch the next number ("a1 1 0 01.5 2"). */
+    /**
+     * An arc's flag: one character, '0' or '1', which may touch the next number ("a1 1 0 01.5 2").
+     */
     bool ReadFlag(
       const std::string_view text,
       std::size_t& at,
@@ -175,7 +181,9 @@ namespace moho::uiart
       return std::atan2(ux * vy - uy * vx, ux * vx + uy * vy);
     }
 
-    /** SVG's elliptical arc from `from` to `to` (the endpoint form, SVG 1.1 implementation notes F.6.5). */
+    /**
+     * SVG's elliptical arc from `from` to `to` (the endpoint form, SVG 1.1 implementation notes F.6.5).
+     */
     void AddArc(
       std::vector<Point>& points,
       const Point from,
@@ -232,7 +240,9 @@ namespace moho::uiart
       points.back() = to;
     }
 
-    /** SVG path data into runs of points. */
+    /**
+     * SVG path data into runs of points.
+     */
     std::expected<std::vector<Line>, std::string> ParsePath(
       const std::string_view d
     )
@@ -461,7 +471,9 @@ namespace moho::uiart
       return points;
     }
 
-    /** Each element's tag and attributes, from text such as `<path d="..." /><circle cx="12" ... />`. */
+    /**
+     * Each element's tag and attributes, from text such as `<path d="..." /><circle cx="12" ... />`.
+     */
     std::expected<Drawing, std::string> ParseElements(
       const std::string_view text
     )
@@ -856,8 +868,10 @@ namespace moho::uiart
     std::map<std::string, std::shared_ptr<const DeferredPicture>> sDeferred;
     std::map<std::string, std::string> sVecSources; // memory path -> vector pack name (RegisterVecSource)
 
-    // The pictures' memory: each request draws a new one (every size a panel rests at, every faction and scale), so
-    // past a budget the ones read or drawn longest ago are dropped; asked for again, they are drawn again.
+    /**
+     * The pictures' memory: each request draws a new one (every size a panel rests at, every faction and scale), so
+     * past a budget the ones read or drawn longest ago are dropped; asked for again, they are drawn again.
+     */
     std::size_t sBudgetBytes = sizeof(void*) == 4 ? std::size_t{96} << 20 : std::size_t{384} << 20;
     struct Use
     {

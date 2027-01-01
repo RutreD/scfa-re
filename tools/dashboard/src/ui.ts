@@ -10,7 +10,9 @@ const confirmTitle = byId<HTMLElement>("confirm-title");
 const confirmText = byId<HTMLElement>("confirm-text");
 const confirmOk = byId<HTMLButtonElement>("confirm-ok");
 
-/** A short note in the corner (an `aria-live` region): an op's answer, a refusal, a change. */
+/**
+ * A short note in the corner (an `aria-live` region): an op's answer, a refusal, a change.
+ */
 export function toast(tone: Tone, title: string, detail = ""): void {
   const close = h("button", { class: "toast-close", type: "button", "aria-label": "Dismiss" }, icon("x"));
   const node = h(
@@ -32,7 +34,9 @@ export function toast(tone: Tone, title: string, detail = ""): void {
   window.setTimeout(remove, tone === "bad" ? 9000 : 5000);
 }
 
-/** Asks before something that can't be undone; true when confirmed. */
+/**
+ * Asks before something that can't be undone; true when confirmed.
+ */
 export function confirmAction(title: string, text: string, okLabel: string): Promise<boolean> {
   confirmTitle.textContent = title;
   confirmText.textContent = text;
@@ -44,7 +48,9 @@ export function confirmAction(title: string, text: string, okLabel: string): Pro
   });
 }
 
-/** Copies text; falls back to a hidden text area where the clipboard API isn't allowed (plain http). */
+/**
+ * Copies text; falls back to a hidden text area where the clipboard API isn't allowed (plain http).
+ */
 export async function copyText(text: string): Promise<boolean> {
   try {
     await navigator.clipboard.writeText(text);
@@ -66,7 +72,9 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** A button that copies `text` and says so; `caption` is its visible word. */
+/**
+ * A button that copies `text` and says so; `caption` is its visible word.
+ */
 export function copyButton(text: string, label: string, caption = "Copy"): HTMLButtonElement {
   const button = h("button", { type: "button", class: "btn small copy", "aria-label": label }, icon("copy", "icon tiny"), h("span", {}, caption));
   button.addEventListener("click", () => {

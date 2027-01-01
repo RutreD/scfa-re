@@ -23,8 +23,8 @@ namespace fa
    * freed node goes to this allocator's free list for the next insert into the same tree. A tree's nodes
    * therefore sit close together in memory, which saves cache misses on large trees.
    *
-   * The first single-object allocation (the tree's head sentinel) comes from the heap, so an empty tree
-   * costs what it costs with `std::allocator`. Array allocations (n != 1) always go to the heap.
+   * An allocator that never handed out a node owns no memory. A slab's nodes are handed out front to back and
+   * are not touched before that. Array allocations (n != 1) always go to the heap.
    *
    * Copies get a fresh, empty pool, and two allocators compare equal only when they are the same object:
    * a node can only be freed by the allocator that handed it out. `rb_tree` moves and swaps the allocator
@@ -33,7 +33,7 @@ namespace fa
   template <class T, std::size_t SlabSize = 32>
   class local_slab_allocator
   {
-    static_assert(SlabSize > 0);
+    static_assert(SlabSize > 0 && SlabSize <= 0xFFFFu);
     static constexpr std::size_t FirstSlab = SlabSize < 4u ? SlabSize : 4u;
 
     struct FreeNode
@@ -41,7 +41,9 @@ namespace fa
       FreeNode* next;
     };
 
-    /// The header; `capacity` nodes follow it.
+    /**
+     * The header; `capacity` nodes follow it.
+     */
     struct alignas(
       alignof(T) > alignof(void*) ? alignof(T) : alignof(void*)
     ) Slab
@@ -122,30 +124,28 @@ namespace fa
     )
     {
       if (n != 1 || !slabsOn_) {
-        return static_cast<pointer>(::operator new(n * sizeof(T)));
+        return static_cast<pointer>(raw_new(n * sizeof(T)));
       }
-      if (head_ == nullptr && slabs_ == nullptr) {
-        head_ = static_cast<pointer>(::operator new(sizeof(T)));
+      // A freed node first, then the next unused node of the newest slab, then a new slab.
+      if (freeList_ != nullptr) {
+        FreeNode* const node = freeList_;
+        freeList_ = node->next;
         ++live_;
-        return head_;
+        return reinterpret_cast<pointer>(node);
       }
-      if (freeList_ == nullptr) {
-        static_assert(sizeof(T) >= sizeof(FreeNode), "a free node is stored in the node's own memory");
+      if (freshLeft_ == 0) {
         const std::size_t capacity =
           slabs_ == nullptr ? FirstSlab : (slabs_->capacity * 2u < SlabSize ? slabs_->capacity * 2u : SlabSize);
-        auto* const slab = static_cast<Slab*>(::operator new(sizeof(Slab) + capacity * sizeof(T)));
+        auto* const slab = static_cast<Slab*>(raw_new(sizeof(Slab) + capacity * sizeof(T)));
         slab->next = slabs_;
         slab->capacity = capacity;
         slabs_ = slab;
-        T* const elements = reinterpret_cast<T*>(slab + 1);
-        for (std::size_t i = capacity; i-- > 0;) {
-          freeList_ = ::new (static_cast<void*>(&elements[i])) FreeNode{freeList_};
-        }
+        fresh_ = reinterpret_cast<T*>(slab + 1);
+        freshLeft_ = static_cast<std::uint16_t>(capacity);
       }
-      FreeNode* const node = freeList_;
-      freeList_ = node->next;
+      --freshLeft_;
       ++live_;
-      return reinterpret_cast<pointer>(node);
+      return fresh_++;
     }
 
     void deallocate(
@@ -157,20 +157,17 @@ namespace fa
         return;
       }
       if (n != 1 || !slabsOn_) {
-        ::operator delete(p);
+        raw_delete(p);
         return;
       }
       --live_;
-      if (p == head_) {
-        ::operator delete(p);
-        head_ = nullptr;
-        return;
-      }
       static_assert(sizeof(T) >= sizeof(FreeNode), "a free node is stored in the node's own memory");
       freeList_ = ::new (static_cast<void*>(p)) FreeNode{freeList_};
     }
 
-    /** Slabs this allocator holds (walks the list; for tests). */
+    /**
+     * Slabs this allocator holds (walks the list; for tests).
+     */
     [[nodiscard]] std::size_t total_slabs() const noexcept
     {
       std::size_t count = 0;
@@ -180,7 +177,9 @@ namespace fa
       return count;
     }
 
-    /** Single objects handed out and not yet freed, the head included. */
+    /**
+     * Single objects handed out and not yet freed.
+     */
     [[nodiscard]] std::size_t active_allocations() const noexcept
     {
       return live_;
@@ -195,14 +194,12 @@ namespace fa
     {
       while (slabs_ != nullptr) {
         Slab* const next = slabs_->next;
-        ::operator delete(slabs_);
+        raw_delete(slabs_);
         slabs_ = next;
       }
-      if (head_ != nullptr) {
-        ::operator delete(head_);
-        head_ = nullptr;
-      }
       freeList_ = nullptr;
+      fresh_ = nullptr;
+      freshLeft_ = 0;
       live_ = 0;
     }
 
@@ -235,26 +232,59 @@ namespace fa
     }
 
   private:
+    /**
+     * Heap memory aligned for a slab, which is aligned for `T`.
+     */
+    [[nodiscard]] static void* raw_new(
+      const std::size_t bytes
+    )
+    {
+      if constexpr (alignof(Slab) > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+        return ::operator new(bytes, std::align_val_t{alignof(Slab)});
+      } else {
+        return ::operator new(bytes);
+      }
+    }
+
+    static void raw_delete(
+      void* const p
+    ) noexcept
+    {
+      if constexpr (alignof(Slab) > __STDCPP_DEFAULT_NEW_ALIGNMENT__) {
+        ::operator delete(p, std::align_val_t{alignof(Slab)});
+      } else {
+        ::operator delete(p);
+      }
+    }
+
     void take(
       local_slab_allocator& other
     ) noexcept
     {
       slabs_ = std::exchange(other.slabs_, nullptr);
       freeList_ = std::exchange(other.freeList_, nullptr);
-      head_ = std::exchange(other.head_, nullptr);
+      fresh_ = std::exchange(other.fresh_, nullptr);
       live_ = std::exchange(other.live_, 0u);
       slabsOn_ = other.slabsOn_;
+      freshLeft_ = std::exchange(other.freshLeft_, std::uint16_t{0});
     }
 
     Slab* slabs_ = nullptr;
     FreeNode* freeList_ = nullptr;
-    pointer head_ = nullptr;
+    /**
+     * The next node of the newest slab that was never handed out, and how many of them are left.
+     */
+    T* fresh_ = nullptr;
     std::uint32_t live_ = 0;
     bool slabsOn_ = true;
+    std::uint16_t freshLeft_ = 0;
   };
 
+  // GUARDED(sim-parity): equal results, shown by FaMap.RandomOpsMatchStdMap.
 #if SCFA_ARCH_64BIT
-  /** 64-bit trees use per-tree slabs (switch: `TreeSlabsEnabled`). */
+  /**
+   * 64-bit trees use per-tree slabs (switch: `TreeSlabsEnabled`).
+   */
   template <class T>
   using default_rb_allocator = local_slab_allocator<T, 32>;
 #else

@@ -52,7 +52,9 @@ namespace scfa
      */
     ~MemBuffer() noexcept = default;
 
-    /** Converting copy ctor (e.g. MemBuffer<char> -> MemBuffer<const char>). */
+    /**
+     * Converting copy ctor (e.g. MemBuffer<char> -> MemBuffer<const char>).
+     */
     template <class U>
       requires std::is_convertible_v<U*, type*>
     MemBuffer(
@@ -165,7 +167,9 @@ namespace scfa
       return *this;
     }
 
-    /** Converting assignment (e.g. MemBuffer<char> -> MemBuffer<const char>). */
+    /**
+     * Converting assignment (e.g. MemBuffer<char> -> MemBuffer<const char>).
+     */
     template <class U>
       requires std::is_convertible_v<U*, type*>
     MemBuffer& operator=(
@@ -178,7 +182,9 @@ namespace scfa
       return *this;
     }
 
-    /** Implicit conversion to raw pointer (begin). */
+    /**
+     * Implicit conversion to raw pointer (begin).
+     */
     operator type*() noexcept
     {
       return mBegin;
@@ -200,7 +206,9 @@ namespace scfa
       return mBegin;
     }
 
-    /** STL-like iterators. */
+    /**
+     * STL-like iterators.
+     */
     type* begin() noexcept
     {
       return mBegin;
@@ -218,7 +226,9 @@ namespace scfa
       return mEnd;
     }
 
-    /** Unchecked element access. */
+    /**
+     * Unchecked element access.
+     */
     type& operator[](
       std::size_t ind
     ) noexcept

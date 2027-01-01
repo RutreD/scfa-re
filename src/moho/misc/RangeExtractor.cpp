@@ -25,10 +25,12 @@
 
 namespace
 {
-  // The registry is `moho::sBlueprintExtractors`, a map of
-  // `pair<const fa::string, RangeExtractor*>` -- a raw pointer, so the
-  // `unique_ptr` this file used to hold was not a container substitution forced
-  // by the value type, it was an invented ownership model.
+  /**
+   * The registry is `moho::sBlueprintExtractors`, a map of
+   * `pair<const fa::string, RangeExtractor*>` -- a raw pointer, so the
+   * `unique_ptr` this file used to hold was not a container substitution forced
+   * by the value type, it was an invented ownership model.
+   */
   using BlueprintExtractorRegistry = fa::map<fa::string, moho::RangeExtractor*>;
 
   [[nodiscard]] BlueprintExtractorRegistry& GetBlueprintExtractorRegistry()
@@ -78,20 +80,6 @@ namespace
     RegisterExtractor(registry, "Omni", new moho::OmniExtractor());
     RegisterExtractor(registry, "CounterIntel", new moho::CounterIntelExtractor());
   }
-
-  /**
-   * Rebinds one runtime lane to the base `RangeExtractor` vtable tag.
-   */
-  /**
-   * No source line produces these: MSVC writes the vptr as part of ctor/dtor
-   * codegen, so there is nothing to call and nothing to invent a caller for.
-   * The addresses are kept here so they stay traceable.
-   *
-   *                      range category
-   *
-   * The a deleted overlay / a deleted overlay stand-ins these were written over
-   * are gone with them: a vptr fixup has no source line to model an object for.
-   */
 } // namespace
 
 namespace moho

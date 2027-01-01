@@ -13,7 +13,7 @@ AB_STEPS = {
     { 'top', {}, 'top' },
     { 'play', {}, 'play' },
     { 'play_none', { 'ren_GrassStones 0' }, 'play' },
-    { 'snow_play', { 'ren_GrassStones 1', 'ren_WeatherRampSeconds 0', 'ren_Weather 2' }, 'play' },
+    { 'snow_play', { 'ren_GrassStones 1', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 2' }, 'play' },
     { 'snow_low', {}, 'low' },
     { 'snow_near', {}, 'near' },
 }

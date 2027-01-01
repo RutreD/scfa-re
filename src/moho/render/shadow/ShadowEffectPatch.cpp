@@ -17,35 +17,37 @@ namespace moho::shadowfilter
 
     constexpr size_t npos = string::npos;
 
-    // The lookup both effects share. Tokens: @FILTER@ / @FILTER2@ (the parameters), @SIZE@ (shadow map size in texels,
-    // the non-atlas forms only), @BIAS@ (the receiver's constant bias, in depth units), @TAPS@ (tap count expression),
-    // @TILE@ (the move of the point `uv` into the texture), @TEXSIZE@ (the texture's size in texels) and @FETCH@ (one
-    // point sample of the depth in the shadow map's red channel at the texture coordinates `q`).
-    //
-    // The shadow map holds the light-space depth of the nearest thing to the light in R (cleared to 1 = nothing in the
-    // way) and 0 in G wherever that is a mesh; the ground is drawn into it as well (Shadow::RenderShadowMap, G is 1
-    // there). The ground's R is a depth like a mesh's only with the terrain effect patched here (PatchTerrainEffect,
-    // "the terrain depth"): the shipped TerrainDepthPS writes the clip-space z of a position its vertex shader has
-    // multiplied by HeightScale (1/128), so R reads 1/128 of the depth there. Every texel is a caster: a hill shades
-    // the ground behind it, and the ground against itself is held off by the receiver bias below. A lookup compares the
-    // receiver's depth with the casters' depth at several points of a
-    // rotated Vogel disk (equal-area spiral, golden angle). Each tap compares against the receiver depth moved along
-    // the receiver's plane (derived from the screen space derivatives of the shadow coordinates), so a wide kernel on a
-    // slope does not shadow its own surface. With a penumbra scale a first pass over the disk averages the depth of the
-    // casters in front of the receiver; the kernel radius then grows with the receiver-to-caster distance
-    // (percentage-closer soft shadows): contact shadows stay sharp, far ones soften.
-    //
-    // Cascades (ren_ShadowCascades): on Direct3D 12 and Vulkan the shadow texture can be an atlas of tiles, the finer
-    // ones covering less of the view (scfa/gal/effects/ShadowCascades.h). The effect layer gives the lookup
-    // `tex2Dtile`, `tex2Dtilesize` and `tex2Dtileload`: the lookup finds the tile that holds its centre once, and takes
-    // every tap in the texels of that tile, as offsets in the texture's own coordinates. (Offsets in the whole-view
-    // map's coordinates would read a finer tile at the whole-view map's texel size, and a point snap in those would
-    // miss the atlas's texel centres.) Without cascades, and on Direct3D 11, the tile is the identity and the texture
-    // is the map.
-    //
-    // The ground receives with its own, small bias (the epsilon its vertex shaders put on the shadow depth, less most
-    // of it, see ShadowLookup) and the receiver-plane term: a bias as large as a unit's leaves a lit strip between a
-    // unit's base and its shadow, where the caster's surface is closer to the ground than the bias.
+    /**
+     * The lookup both effects share. Tokens: @FILTER@ / @FILTER2@ (the parameters), @SIZE@ (shadow map size in texels,
+     * the non-atlas forms only), @BIAS@ (the receiver's constant bias, in depth units), @TAPS@ (tap count expression),
+     * @TILE@ (the move of the point `uv` into the texture), @TEXSIZE@ (the texture's size in texels) and @FETCH@ (one
+     * point sample of the depth in the shadow map's red channel at the texture coordinates `q`).
+     *
+     * The shadow map holds the light-space depth of the nearest thing to the light in R (cleared to 1 = nothing in the
+     * way) and 0 in G wherever that is a mesh; the ground is drawn into it as well (Shadow::RenderShadowMap, G is 1
+     * there). The ground's R is a depth like a mesh's only with the terrain effect patched here (PatchTerrainEffect,
+     * "the terrain depth"): the shipped TerrainDepthPS writes the clip-space z of a position its vertex shader has
+     * multiplied by HeightScale (1/128), so R reads 1/128 of the depth there. Every texel is a caster: a hill shades
+     * the ground behind it, and the ground against itself is held off by the receiver bias below. A lookup compares the
+     * receiver's depth with the casters' depth at several points of a
+     * rotated Vogel disk (equal-area spiral, golden angle). Each tap compares against the receiver depth moved along
+     * the receiver's plane (derived from the screen space derivatives of the shadow coordinates), so a wide kernel on a
+     * slope does not shadow its own surface. With a penumbra scale a first pass over the disk averages the depth of the
+     * casters in front of the receiver; the kernel radius then grows with the receiver-to-caster distance
+     * (percentage-closer soft shadows): contact shadows stay sharp, far ones soften.
+     *
+     * Cascades (ren_ShadowCascades): on Direct3D 12 and Vulkan the shadow texture can be an atlas of tiles, the finer
+     * ones covering less of the view (scfa/gal/effects/ShadowCascades.h). The effect layer gives the lookup
+     * `tex2Dtile`, `tex2Dtilesize` and `tex2Dtileload`: the lookup finds the tile that holds its centre once, and takes
+     * every tap in the texels of that tile, as offsets in the texture's own coordinates. (Offsets in the whole-view
+     * map's coordinates would read a finer tile at the whole-view map's texel size, and a point snap in those would
+     * miss the atlas's texel centres.) Without cascades, and on Direct3D 11, the tile is the identity and the texture
+     * is the map.
+     *
+     * The ground receives with its own, small bias (the epsilon its vertex shaders put on the shadow depth, less most
+     * of it, see ShadowLookup) and the receiver-plane term: a bias as large as a unit's leaves a lit strip between a
+     * unit's base and its shadow, where the caster's surface is closer to the ground than the bias.
+     */
     constexpr const char* kLookupCode = R"HLSL(
 // ---- FAF shadow filter (ShadowEffectPatch): filtered shadow-map lookup, see docs/graphics/SHADOW_FILTERING.md ----
 float4 @FILTER@;    // x taps (0 = shipped lookup), y radius (texels), z largest radius (texels), w penumbra scale (uv per depth unit)
@@ -182,8 +184,10 @@ float ShadowFilterLookup(float4 coords)
       return text;
     }
 
-    // `tileAware`: the lookup reads through the effect layer's tile helpers (Direct3D 12 and Vulkan); otherwise the
-    // texture is the map and the tile is the identity.
+    /**
+     * `tileAware`: the lookup reads through the effect layer's tile helpers (Direct3D 12 and Vulkan); otherwise the
+     * texture is the map and the tile is the identity.
+     */
     string BuildLookup(
       const string_view filter,
       const string_view filter2,
@@ -229,7 +233,9 @@ float ShadowFilterLookup(float4 coords)
       return n;
     }
 
-    // The effect files are CRLF on disk; every anchor below is written with LF.
+    /**
+     * The effect files are CRLF on disk; every anchor below is written with LF.
+     */
     void NormaliseLineEnds(
       string& s
     )
@@ -247,7 +253,9 @@ float ShadowFilterLookup(float4 coords)
       s = std::move(out);
     }
 
-    // The index of the ')' that closes the '(' at `open`, or npos.
+    /**
+     * The index of the ')' that closes the '(' at `open`, or npos.
+     */
     size_t MatchParen(
       const string& s,
       const size_t open
@@ -277,6 +285,79 @@ float ShadowFilterLookup(float4 coords)
         --b;
       }
       return s.substr(a, b - a);
+    }
+    /**
+     * Added in our engine implementation (ren_GroundSunOnce). The decals, splats and the snow drawn over the ground
+     * each worked the ground's sun term out again, per pixel and per layer: up to 24 reads of the shadow map each
+     * time, for a value that depends on the ground point alone. A pass of the ground's own triangles stores it once in
+     * the alpha of the picture of the ground's normals (which nothing read), and while ScfaGroundSun.x is set a lookup
+     * takes it from there: the shadow coordinates give the point, the point its pixel.
+     */
+    constexpr const char* kGroundSunParameters = R"HLSL(
+// ren_GroundSunOnce: x above 0.5 while the alpha of the ground's normals holds this frame's sun term of the ground.
+float4 ScfaGroundSun;
+// Takes the shadow coordinates a terrain vertex shader makes back to the point of the ground they were made of.
+float4x4 ScfaGroundSunMatrix;
+
+)HLSL";
+
+    constexpr const char* kGroundSunRead = R"HLSL(    if (ScfaGroundSun.x > 0.5)
+    {
+        // the pixel of this ground point, found as SampleScreen finds one for a vertex shader's position; read without
+        // gradients, as a caller may stand in a branch that only some pixels of a block take
+        float4 at = calculateHomogenousCoordinate(float4(mul(coords, ScfaGroundSunMatrix).xyz, 1.0));
+        at.xy *= ViewportScale;
+        at.xy += (ViewportOffset * at.w);
+        sun = tex2Dlod( NormalSampler, float4(at.xy / at.w, 0.0, 0.0) ).a;
+    }
+    else
+)HLSL";
+
+    /**
+     * The lights patch multiplies every `ShadowLookup(X.mShadow)` by the light field's sun term, per reader; the
+     * stored term is the lookup alone, so the coordinates go through a local.
+     */
+    constexpr const char* kGroundSunPass = R"HLSL(
+
+// ren_GroundSunOnce: the sun term of the ground alone, into the alpha of the picture of its normals.
+float4 ScfaGroundSunPS(VS_OUTPUT inV) : COLOR
+{
+    float4 coords = inV.mShadow;
+    return float4(0.0, 0.0, 0.0, ShadowLookup(coords));
+}
+
+technique TScfaGroundSun
+{
+    pass P0
+    {
+        AlphaState( AlphaBlend_Disable_Write_A )
+        DepthState( Depth_Enable_LessEqual_Write_None )
+        AlphaTestEnable = false;
+        VertexShader = compile vs_3_0 TerrainVS(true);
+        PixelShader = compile ps_3_0 ScfaGroundSunPS();
+    }
+}
+)HLSL";
+
+    /**
+     * Whether the stored sun term can be found again from shadow coordinates in this text: every vertex shader makes
+     * them the one way the engine's matrix undoes, and the helpers the read uses are the shipped ones.
+     */
+    bool GroundSunFits(
+      const string& s,
+      const string& anchor
+    )
+    {
+      const size_t coordinates = CountOccurrences(s, "ShadowMatrix);");
+      const size_t at = s.find(anchor);
+      const size_t position = s.find("float4 calculateHomogenousCoordinate(float4 inPos)");
+      const size_t screen = s.find("    inTex.xy *=  ViewportScale;\n    inTex.xy += (ViewportOffset * inTex.w);\n");
+      return coordinates >= 5 && CountOccurrences(s, ".w ) * 0.5;") == 2 * coordinates &&
+        CountOccurrences(s, ".z -= 0.01f;") == coordinates && position != npos && position < at && screen != npos &&
+        screen < at && s.find("sampler NormalSampler = sampler_state") < at &&
+        s.find("VS_OUTPUT TerrainVS( position_t p : POSITION0, uniform bool shadowed)") != npos &&
+        s.find("AlphaBlend_Disable_Write_A") != npos && s.find("Depth_Enable_LessEqual_Write_None") != npos &&
+        s.find("TScfaGroundSun") == npos;
     }
   } // namespace
 
@@ -443,12 +524,15 @@ float ShadowFilterLookup(float4 coords)
       "ShadowSampler",
       tileAware
     );
+    // Added in our engine implementation (ren_GroundSunOnce): see kGroundSunRead.
+    const bool groundSun = tileAware && GroundSunFits(s, anchor);
+    result.groundSun = groundSun;
     code += R"HLSL(
 // The sun term at a shadow coordinate (xy = uv, z = depth from the light): the filtered lookup, or the shipped one (the blurred G channel).
 float ShadowLookup(float4 coords)
 {
     float sun;
-    if (@COND@)
+@STORED@    if (@COND@)
     {
         // Both terrain vertex shaders move the shadow depth 0.01 towards the light ("put epsilon in vs": mShadow.z -= 0.01f), which the shipped
         // lookup never read (it takes the blurred G channel). The filtered lookup compares depths, so with it a ground point had to be 0.01
@@ -471,6 +555,11 @@ float ShadowLookup(float4 coords)
 
 )HLSL";
     code = Replace(code, "@COND@", "ShadowFilter.x > 0.5 && ShadowsEnabled == 1");
+    code = Replace(code, "@STORED@", groundSun ? kGroundSunRead : "");
+    if (groundSun) {
+      code.insert(code.find("// The sun term at a shadow coordinate"), kGroundSunParameters);
+      s += kGroundSunPass;
+    }
     s.insert(s.find(anchor), code);
 
     source = std::move(s);

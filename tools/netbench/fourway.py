@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Charts and tables of docs/measurements/NETWORK_MEASUREMENTS.md: the four ways to connect on the bench, next to the model.
 
-    fourway.py --model <netmodel check output>... --runs <bench.jsonl>... --images <folder> --tables <file.md>
+    fourway.py --model <scfa_netmodel check output>... --runs <bench.jsonl>... --images <folder> --tables <file.md>
 
-The model files come from `netmodel check` (tools/netmodel) over the bench sets of tools/netbench/run.py; the runs are
-the same JSON lines, read again for the timelines. Each setup keeps its colour in every chart.
+The model files come from `scfa_netmodel check` (tools/netmodel) over the bench sets of tools/netbench/run.py; the runs
+are the same JSON lines, read again for the timelines. Each setup keeps its colour in every chart.
 """
 
 from __future__ import annotations

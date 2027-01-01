@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/lua/SCR_FromLua.h"
+#include "moho/unit/core/UnitAttributes.h"
 #include "moho/unit/core/UserUnitPrivate.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/sim/PlannedFactoryProxy.h"
@@ -2592,6 +2593,68 @@ CScrLuaInitForm* moho::func_UserUnitClearSelectionBracketPositionOverride_LuaFun
   );
   return &binder;
 }
+
+namespace
+{
+  [[nodiscard]] const moho::UnitAttributes& AttributesOfFirstArgument(
+    LuaPlus::LuaState* const state
+  )
+  {
+    const LuaPlus::LuaObject object(LuaPlus::LuaStackObject(state, 1));
+    const moho::UserUnit* const unit = moho::SCR_FromLua_UserUnit(object, state);
+    return unit->GetAttributes();
+  }
+
+  int GetRegenRate(
+    lua_State* const luaContext
+  )
+  {
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(luaContext);
+    moho::SCR_ExpectExactArgs(state, 1, "UserUnit:GetRegenRate()");
+    const moho::UserUnit* const unit =
+      moho::SCR_FromLua_UserUnit(LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, 1)), state);
+    // An enemy's rate would show its veterancy and upgrades.
+    const moho::CWldSession* const session = moho::WLD_GetActiveSession();
+    const moho::UserArmy* const focusArmy = session != nullptr ? session->GetFocusArmy() : nullptr;
+    if (
+      focusArmy != nullptr && unit->mArmy != focusArmy &&
+      (unit->mArmy == nullptr || !focusArmy->IsAlly(unit->mArmy->mArmyIndex))
+    ) {
+      lua_pushnil(state->m_state);
+      return 1;
+    }
+    lua_pushnumber(state->m_state, unit->GetAttributes().regenRate);
+    return 1;
+  }
+
+  int IsCapturable(
+    lua_State* const luaContext
+  )
+  {
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(luaContext);
+    moho::SCR_ExpectExactArgs(state, 1, "UserUnit:IsCapturable()");
+    lua_pushboolean(state->m_state, AttributesOfFirstArgument(state).mCapturable ? 1 : 0);
+    return 1;
+  }
+
+  CScrLuaBinder gGetRegenRateBinder(
+    moho::SCR_UserLuaInitSet(),
+    "GetRegenRate",
+    &GetRegenRate,
+    &moho::CScrLuaMetatableFactory<moho::UserUnit>::Instance(),
+    "UserUnit",
+    "number UserUnit:GetRegenRate() - the health the unit gets back each second; nil for an enemy's unit. Engine "
+    "addition."
+  );
+  CScrLuaBinder gIsCapturableBinder(
+    moho::SCR_UserLuaInitSet(),
+    "IsCapturable",
+    &IsCapturable,
+    &moho::CScrLuaMetatableFactory<moho::UserUnit>::Instance(),
+    "UserUnit",
+    "boolean UserUnit:IsCapturable() - whether the unit can be captured now. Engine addition."
+  );
+} // namespace
 
 namespace
 {

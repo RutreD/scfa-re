@@ -33,7 +33,9 @@ namespace moho
   class CD3DBatchTexture;
   class CD3DPrimBatcher;
 
-  /// `ren_GpuProjectileIcons`: draw projectile icons through ProjectileIconRenderer when the backend can.
+  /**
+   * `ren_GpuProjectileIcons`: draw projectile icons through ProjectileIconRenderer when the backend can.
+   */
   extern int ren_GpuProjectileIcons;
 
   class ProjectileIconRenderer
@@ -41,13 +43,19 @@ namespace moho
   public:
     [[nodiscard]] static ProjectileIconRenderer& Get();
 
-    /** `ren_GpuProjectileIcons` is on and the backend can draw this path (creates it on first use). */
+    /**
+     * `ren_GpuProjectileIcons` is on and the backend can draw this path (creates it on first use).
+     */
     [[nodiscard]] bool IsActive();
 
-    /** Starts a view's icon list. */
+    /**
+     * Starts a view's icon list.
+     */
     void Begin(const void* viewKey);
 
-    /** Appends one icon: the quad `DrawQuad` would draw around `(centerX, centerY)` with `texture`. */
+    /**
+     * Appends one icon: the quad `DrawQuad` would draw around `(centerX, centerY)` with `texture`.
+     */
     void Add(
       const std::shared_ptr<CD3DBatchTexture>& texture,
       float centerX,
@@ -62,7 +70,9 @@ namespace moho
      */
     [[nodiscard]] bool Flush(CD3DPrimBatcher& batcher);
 
-    /** The CPU fallback: the pending icons as the original batcher quads, then empties the list. */
+    /**
+     * The CPU fallback: the pending icons as the original batcher quads, then empties the list.
+     */
     void DrawWithBatcher(CD3DPrimBatcher& batcher);
 
   private:
@@ -83,7 +93,9 @@ namespace moho
     std::uint32_t mSlotCapacity = 0U;
     std::vector<ViewStream> mStreams;
 
-    // The pending icons and the textures they use, by first use.
+    /**
+     * The pending icons and the textures they use, by first use.
+     */
     const void* mViewKey = nullptr;
     std::vector<ProjectileIconInstance> mPending;
     std::vector<std::shared_ptr<CD3DBatchTexture>> mTextures;

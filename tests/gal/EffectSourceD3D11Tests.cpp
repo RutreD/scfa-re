@@ -265,9 +265,11 @@ TEST(
   EXPECT_FALSE(HasNote(kept, "shader model 4.1 profiles"));
 }
 
-// fxc ignores a macro whose replacement names the macro itself, so `#define sqrt(x) sqrt(abs(x))` would do nothing on
-// Direct3D 11 (a NaN where Direct3D 9 gave a number: the black UEF shield). The domain intrinsics must be helper
-// functions defined before macros that do not name themselves.
+/**
+ * fxc ignores a macro whose replacement names the macro itself, so `#define sqrt(x) sqrt(abs(x))` would do nothing on
+ * Direct3D 11 (a NaN where Direct3D 9 gave a number: the black UEF shield). The domain intrinsics must be helper
+ * functions defined before macros that do not name themselves.
+ */
 TEST(
   GalEffectSourceD3D11,
   DomainIntrinsicsAreFunctionsNotSelfReferencingMacros
@@ -301,8 +303,10 @@ TEST(
   EXPECT_EQ(description.FindStruct("Cirrus"), nullptr);
 }
 
-// The original water2.fx (effects.scd, line 448) and FAF's copies before fa #6452: a local named like an effect
-// parameter reads the parameter in its own initializer, which only D3D9's compiler accepts.
+/**
+ * The original water2.fx (effects.scd, line 448) and FAF's copies before fa #6452: a local named like an effect
+ * parameter reads the parameter in its own initializer, which only D3D9's compiler accepts.
+ */
 TEST(
   GalEffectSourceD3D11,
   ALocalReadingTheParameterItShadowsIsRenamed
@@ -629,12 +633,14 @@ technique10 Separate
   EXPECT_TRUE(Contains(translated.source, "DestBlendAlpha = ONE;"));
 }
 
-// Suspected bug: a pass that enables D3D9's SEPARATEALPHABLENDENABLE keeps its own alpha factors in
-// the text the override layer writes (the test above, which the D3D11 backend compiles), but
-// ParseBlendState (EffectDescription.cpp) replaces every state's alpha factors with the colour
-// ones, so on Direct3D 12 and Vulkan the pass blends alpha with SRC_ALPHA / INV_SRC_ALPHA instead
-// of ZERO / ONE. No effect the game ships enables separate alpha (checked in FAF's effects.nx2), so
-// only a mod's effect would show it. Minimal input: the source of the test above.
+/**
+ * Suspected bug: a pass that enables D3D9's SEPARATEALPHABLENDENABLE keeps its own alpha factors in
+ * the text the override layer writes (the test above, which the D3D11 backend compiles), but
+ * ParseBlendState (EffectDescription.cpp) replaces every state's alpha factors with the colour
+ * ones, so on Direct3D 12 and Vulkan the pass blends alpha with SRC_ALPHA / INV_SRC_ALPHA instead
+ * of ZERO / ONE. No effect the game ships enables separate alpha (checked in FAF's effects.nx2), so
+ * only a mod's effect would show it. Minimal input: the source of the test above.
+ */
 TEST(
   GalEffectSourceD3D11,
   DISABLED_SeparateAlphaBlendingReachesTheEffectDescription

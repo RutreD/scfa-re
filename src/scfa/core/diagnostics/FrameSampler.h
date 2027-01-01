@@ -5,10 +5,20 @@
 namespace scfa::diag
 {
   /**
-   * Added in our engine implementation, debugging aid (off unless `SCFA_FRAME_SAMPLER=<ms>` is set): a thread samples
-   * the call stack of the thread that calls `FrameSamplerMark` about once a millisecond.
+   * Added in our engine implementation (Windows only): while this is not 0, a thread samples the call stack of the
+   * thread that calls `FrameSamplerMark` about once a millisecond, and the log says which functions the frames of this
+   * many milliseconds and more were busy with: a list for the longest frame, and every 30 seconds one for all of them.
+   * The console variable `dbg_FrameSampler` and Options > Video > Log the cause of stutter set it.
+   *
+   * `SCFA_FRAME_SAMPLER=<ms>` in the environment has the same from the start on, whatever this says, with a list for
+   * every such frame.
    */
-  void FrameSamplerMark();
+  inline int dbg_FrameSampler = 0;
+
+  /**
+   * A frame starts. `seen` false: the one that ends was not on the screen (minimized) and is left out.
+   */
+  void FrameSamplerMark(bool seen = true);
 
   /**
    * Added in our engine implementation, debugging aid: with `SCFA_FRAME_SAMPLER_DUMP=<path>` set as

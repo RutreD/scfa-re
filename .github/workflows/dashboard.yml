@@ -1,0 +1,37 @@
+name: Server dashboard
+
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - "tools/dashboard/**"
+      - ".github/workflows/dashboard.yml"
+      - ".github/actions/**"
+      - "cmake/settings/tools.cmake"
+      - "cmake/launch/checks/dashboard.cmake"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dashboard-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+cache-mode: none
+jobs:
+  build:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/tools
+        with:
+          more: node
+      - run: npm --prefix tools/dashboard ci --ignore-scripts --no-audit --no-fund
+      - run: npm --prefix tools/dashboard run build

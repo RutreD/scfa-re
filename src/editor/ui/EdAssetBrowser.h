@@ -28,13 +28,21 @@ namespace scfa::editor
 
     void Draw(bool& open);
 
-    /** Where favourites and recent are kept (empty: not kept, as in test runs). Read once when set. */
+    /**
+     * Where favourites and recent are kept (empty: not kept, as in test runs). Read once when set.
+     */
     void SetMarksFile(const std::filesystem::path& file);
-    /** The entries of a kind (listed the first time they are asked for). */
+    /**
+     * The entries of a kind (listed the first time they are asked for).
+     */
     [[nodiscard]] const std::vector<AssetEntry>& Entries(AssetKind kind);
-    /** What a click does (the tool's asset), and the entry used. */
+    /**
+     * What a click does (the tool's asset), and the entry used.
+     */
     void Pick(const AssetEntry& entry);
-    /** A tile dragged out and let go: the entry and where (the panels' window's pixels), taken once. */
+    /**
+     * A tile dragged out and let go: the entry and where (the panels' window's pixels), taken once.
+     */
     struct DropAsk
     {
       AssetEntry entry;
@@ -52,13 +60,17 @@ namespace scfa::editor
       out = mDrop;
       return true;
     }
-    /** An effect picked: its game path for the particle editor (taken once). */
+    /**
+     * An effect picked: its game path for the particle editor (taken once).
+     */
     [[nodiscard]] bool TakeEffectAsk(std::string& path);
     [[nodiscard]] AssetMarks& Marks() noexcept
     {
       return mMarks;
     }
-    /** Test runs: the shown kind and search. */
+    /**
+     * Test runs: the shown kind and search.
+     */
     void Show(
       const AssetKind kind,
       const std::string& search
@@ -73,7 +85,9 @@ namespace scfa::editor
       return mStatus;
     }
 
-    /** Test runs: the tiles' size and the list set and written to the marks file; that file. */
+    /**
+     * Test runs: the tiles' size and the list set and written to the marks file; that file.
+     */
     void SetViewForTest(
       const float tile,
       const bool list
@@ -102,7 +116,9 @@ namespace scfa::editor
     char mSearch[96] = {};
     bool mFavourites = false;
     bool mRecent = false;
-    /** The tiles' size (FAF Studio's thumbnail size, 40..110) and the list instead of tiles; kept in the marks file. */
+    /**
+     * The tiles' size (FAF Studio's thumbnail size, 40..110) and the list instead of tiles; kept in the marks file.
+     */
     float mTileSize = 76.0f;
     bool mListView = false;
     std::map<std::string, std::string> mFilters; // per kind: "<kind>.<facet>" -> value

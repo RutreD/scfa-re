@@ -54,10 +54,14 @@ namespace moho
    */
   void USER_StartSoundEarly();
 
-  /** Waits for the build USER_StartSoundEarly started, if any. */
+  /**
+   * Waits for the build USER_StartSoundEarly started, if any.
+   */
   void USER_FinishSoundEarly();
 
-  /** Whether the build USER_StartSoundEarly started may still be making audio engines. */
+  /**
+   * Whether the build USER_StartSoundEarly started may still be making audio engines.
+   */
   [[nodiscard]] bool USER_SoundBuildPending();
 
   /**
@@ -66,7 +70,9 @@ namespace moho
    */
   void USER_WithSound(std::function<void(IUserSoundManager*)> work);
 
-  /** After a change of the mounted files while the game runs: opens the sound and voice banks that came with them. */
+  /**
+   * After a change of the mounted files while the game runs: opens the sound and voice banks that came with them.
+   */
   void USER_OpenNewSoundBanks();
 
   static_assert(std::is_polymorphic<IUserSoundManager>::value, "IUserSoundManager must remain polymorphic");

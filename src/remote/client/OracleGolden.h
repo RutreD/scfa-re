@@ -21,6 +21,8 @@
 
 namespace scfa::remote::client
 {
-  /** Installs the check when the command line has `/oraclegolden <file>`; false otherwise. */
+  /**
+   * Installs the check when the command line has `/oraclegolden <file>`; false otherwise.
+   */
   bool InstallOracleGoldenFromCommandLine();
 } // namespace scfa::remote::client

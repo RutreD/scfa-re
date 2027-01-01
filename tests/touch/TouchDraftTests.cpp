@@ -3,6 +3,7 @@
 // Added in our engine implementation (issue #480): Griff's draft as the screen shows it
 // (src/platform/touch/Draft.h): what the game's numbers say, and which plan a finger is on.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
@@ -21,8 +22,10 @@ namespace
   using Place = std::array<float, 8>;
   using Values = std::array<float, Draft::kValues>;
 
-  /// The game's numbers: open, its building on a deposit or not, the counts, the resting finger on the map, then the
-  /// places of plans, line and aim.
+  /**
+   * The game's numbers: open, its building on a deposit or not, the counts, the resting finger on the map, then the
+   * places of plans, line and aim.
+   */
   Values Shown(
     const bool picksDeposit,
     const std::vector<Place>& plans,
@@ -54,7 +57,9 @@ namespace
     return values;
   }
 
-  /// A place: its number, its middle, the box its ground takes, its flags.
+  /**
+   * A place: its number, its middle, the box its ground takes, its flags.
+   */
   Place At(
     const int id,
     const float x,

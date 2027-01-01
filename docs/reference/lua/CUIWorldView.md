@@ -2,7 +2,7 @@
 
 # Lua: CUIWorldView
 
-1 function this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+2 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## CUIWorldView:IsInView
 
@@ -30,3 +30,19 @@ if view:IsInView(position) then
     local screen = view:Project(position)
 end
 ```
+
+## CUIWorldView:SetIgnoreUnits
+
+```lua
+CUIWorldView:SetIgnoreUnits( boolean ignore )
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/ui/CUIWorldViewEvents.cpp)*
+
+While it is on, no unit counts as under the cursor in this view, so orders go to the ground. Engine addition.
+
+For orders that go to the ground on purpose, such as a forced move, in place of a small `ui_SelectTolerance`.
+
+**Arguments**
+
+1. `boolean` **ignore**: true while units under the cursor don't count

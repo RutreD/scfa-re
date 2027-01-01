@@ -8,7 +8,7 @@ Where a sim tick's time went in October 2026, and what four speed-up experiments
 
 | Experiment | Result | On master |
 |---|---|---|
-| Reusing the pose object in place (`sim_RecyclePose`) | Same checksums, 5.3 MB lower peak memory, no clear speed change | Yes, on by default (PR #30), not for 11-bone poses |
+| Reusing the pose object in place (`sim_RecyclePose`) | Same checksums, 5.3 MB lower peak memory, no clear speed change | Yes, on by default (PR #30); on x86 not for 11-bone poses |
 | Pose updates on sim workers (`sim_ParallelPose`) | Crash in Lua | Yes, on by default, in a narrower form that keeps Lua on the sim thread |
 | Army ticks on sim workers (`sim_ParallelArmies`) | Desync at beat 500 | No |
 | Packed spatial grid cells and SIMD overlap tests (`sim_PackedOgrid`, `sim_SimdAABB`) | Under 0.1 % change in match time | No |
@@ -47,7 +47,7 @@ The crash and the desync below were not reproduced for this page. Their causes a
 - **Result in PR #27 (D3D12)**: every checksum matched over the whole replay. Peak working set went from 1767.94 MB to 1762.60 MB. Time went from 334.1 s to 338.9 s, which the author put down to measurement noise of about 1 %, and they suggested CPU caches and fast small-block allocators as the reason for no gain (not measured). They rolled the change back to keep the code minimal and kept it as a candidate for later memory work.
 - **Result in PR #30 (D3D9, on a later base)**: same replay, 308.01 s to 300.12 s (2.6 % less). The renderer and base differ, and the two results point in opposite directions, so neither settles the speed effect.
 - **How often it applies**: not measured since. An earlier trial (documented in `99a471490`) argued that the reuse "can never apply" in a real game, because every enemy army that sees a unit holds its poses through a recon blip, and sync and the user side hold them too. Its pose copy cost did not change. PR #27 instead describes the allocations as eliminated. The two accounts conflict for the game, and only a hit count would settle it. Headless now drops those handles, so poses stay unique there (`7bab2c935`). The game keeps them.
-- **Status**: on by default. Poses of exactly 11 bones are still allocated new (the `kBinaryLaneBones` check in `CAniActor::UpdateManipulators`), because when one is freed decides which memory block the next formation gets, and the sim can observe that (see Reused addresses in [Retail replay parity](../development/RETAIL_REPLAY_PARITY.md)).
+- **Status**: on by default. On x86, poses of exactly 11 bones are still allocated new (the `kBinaryLaneBones` check in `CAniActor::UpdateManipulators`), because when one is freed decides which memory block the next formation gets, and the sim can observe that. On x64 the order is kept by numbers instead (see Reused addresses in [Retail replay parity](../development/RETAIL_REPLAY_PARITY.md)).
 
 ### Pose updates on sim workers (`sim_ParallelPose`)
 
@@ -66,9 +66,13 @@ The crash and the desync below were not reproduced for this page. Their causes a
   ```
 
 - **Cause**: engineers and factories had started building. When a builder arm starts tracking, `TrackAimDirection` calls `unit->RunScript("OnStartBuilderTracking")`, and the Lua VM is single-threaded. A second problem: running the updates as a batch at the end of task stage A lets weapons and attached entities that tick later in that stage read old bone transforms.
-- **Status**: the trial was dropped. A later implementation (`4e71b4325`) is built to avoid both problems. Only units whose enabled manipulators are all Rotate, Slide, Slave, Animation or Storage, with no Lua waiter, are queued, so units with builder arm or aim manipulators stay on the sim thread. When last counted on 26954789, before 11-bone poses were also kept on the sim thread, 37.4M of 92.3M pose updates ran there, from these and any other units the filter keeps back.
+- **Status**: the trial was dropped. A later implementation (`4e71b4325`) is built to avoid both problems. At first only units whose enabled manipulators were all Rotate, Slide, Slave, Animation or Storage, with no Lua waiter, were queued. In that form, counted on 26954789, 37.4M of 92.3M pose updates ran on the sim thread, from units with builder arm or aim manipulators and any others the filter kept back. Since then more of them are queued:
 
-  A trial that queues these units on ticks with no target cut that to 13.4M, but has not shown a wall-time gain and is not merged. `GetBoneWorldTransform` and the pose accessors wait for that unit's job, and any engine call from Lua waits for all of them; not every direct read of `mPose` was audited for this page. When it landed, the x64 core and extended replay sets matched every checksum with it on, headless, as did one x86 replay.
+  - Units with an aim manipulator or a builder arm, on ticks where that has no target (`sim_ParallelPoseQuietAim`). In a trial this cut the 37.4M to 13.4M.
+  - Units with a builder arm that has a target, on ticks where the script function the arm may call is missing or empty (`sim_ParallelPoseBuilderArm`). Of the updates that only the arm kept on the sim thread, that is 58 % in 26943656 and 84 % in 28221755. In every other case the update and its script call run on the sim thread.
+  - On 64-bit builds, units with 11-bone poses (`sim_ParallelPoseBinaryLane`). On x86 they stay on the sim thread, because there the order in which their memory is taken can be observed by the sim.
+
+  Units with an aim manipulator that has a target stay on the sim thread. `GetBoneWorldTransform` and the pose accessors wait for that unit's job, and any engine call from Lua waits for all of them; not every direct read of `mPose` was audited for this page. When the first form landed, the x64 core and extended replay sets matched every checksum with it on, headless, as did one x86 replay.
 
   Replay 26954789 took 7.8 % less wall time in one off/on/on/off test (1307, 1152, 1134, 1173 s), and the two off runs differ by more than that gain. [Switches](../reference/SWITCHES.md) has the details.
 

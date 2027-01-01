@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 103 52 37" preserveAspectRatio="none">
+<defs>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+<linearGradient id="metalV" x2="0" y2="1">
+<stop offset="0" stop-color="#7b858c"/>
+<stop offset="0.32" stop-color="#343a3f"/>
+<stop offset="0.7" stop-color="#14171a"/>
+<stop offset="1" stop-color="#07090a"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<path d="M47.5 108.5L74.5 108.5L79.5 113.5L79.5 131.1L74.5 136.1L47.5 136.1L42.5 131.1L42.5 113.5L47.5 108.5Z" fill="#000000" stroke="none" opacity="0.6"/>
+<path d="M48.5 108.5L73.5 108.5L78.5 113.5L78.5 129.5L73.5 134.5L48.5 134.5L43.5 129.5L43.5 113.5L48.5 108.5Z" fill="url(#metalV)" stroke="none"/>
+<path d="M49.3 110.9L72.7 110.9L76.1 114.3L76.1 128.7L72.7 132.1L49.3 132.1L45.9 128.7L45.9 114.3L49.3 110.9Z" stroke-width="1" stroke-opacity="0.8" fill="url(#btnFace)" stroke="#ffc02e"/>
+<path d="M49.5 112.1H72.5" stroke-width="1" fill="#000000" stroke="#ffffff" opacity="0.26"/>
+<g transform="translate(45.16 111.4) scale(.72)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<g opacity="0.7">
+<path d="M2 2L12.400 8.400M42 2L31.600 8.400M2 26L12.400 19.600M42 26L31.600 19.600M22 0V2.400M22 28V25.600M3.400 14H8.400M40.600 14H35.600" stroke-width="1.3" fill="none" stroke="#ffff43"/>
+</g>
+<circle cx="22" cy="14" r="7.600" stroke-width="2" fill="none" stroke="#ffff43"/>
+<path d="M22 9.800V18.200M17.800 14H26.200" stroke-width="2.4" fill="none" stroke="#ffff43"/>
+</g>
+<g opacity="0.7">
+<path d="M2 2L12.400 8.400M42 2L31.600 8.400M2 26L12.400 19.600M42 26L31.600 19.600M22 0V2.400M22 28V25.600M3.400 14H8.400M40.600 14H35.600" stroke-width="1.3" fill="none" stroke="#ffff43"/>
+</g>
+<circle cx="22" cy="14" r="7.600" stroke-width="2" fill="none" stroke="#ffff43"/>
+<path d="M22 9.800V18.200M17.800 14H26.200" stroke-width="2.4" fill="none" stroke="#ffff43"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

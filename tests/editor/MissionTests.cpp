@@ -44,7 +44,9 @@ namespace scfa::editor
       }));
     }
 
-    /** Two stages: spawn and kill, then a line and a win. */
+    /**
+     * Two stages: spawn and kill, then a line and a win.
+     */
     Mission TwoStages()
     {
       Mission m;

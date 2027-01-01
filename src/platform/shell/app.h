@@ -8,35 +8,78 @@
 
 #include "platform/shell/event.h"
 
+namespace platform::window
+{
+  struct Event;
+}
+
 class ShellApp : public ShellEvtHandler
 {
 public:
   ShellApp();
   ~ShellApp() override;
 
-  // Called once the application object exists, before the engine's own loop starts.
+  /**
+   * Called once the application object exists, before the engine's own loop starts.
+   */
   virtual bool OnInit()
   {
     return true;
   }
-  // True while the window system has events queued.
+  /**
+   * True while the window system has events queued.
+   */
   virtual bool Pending();
-  // Delivers one queued event.
+  /**
+   * Delivers one queued event.
+   */
   virtual void Dispatch();
-  // The window library's idle pass: true while more idle work is wanted. Nothing here waits for idle time (the
-  // stand-in's windows are deleted by Destroy at once), so it returns false.
+  /**
+   * @brief Added in our engine implementation (issue #1413): delivers what a picture takes of the queued events.
+   *
+   * All of them, and of mouse moves that follow each other only the last (platform/shell/WaitingEvents.h).
+   *
+   * @return Whether any event waited.
+   */
+  virtual bool DispatchWaiting();
+  /**
+   * Delivers an event of the window system to the window it names, or a quit request to the running application.
+   *
+   * `Dispatch` calls it for each event it takes. Without a window or an application that it belongs to, nothing
+   * happens. On the thread of the windows.
+   */
+  static void Deliver(const platform::window::Event& event);
+  /**
+   * The window library's idle pass: true while more idle work is wanted. Nothing here waits for idle time (the
+   * stand-in's windows are deleted by Destroy at once), so it returns false.
+   */
   virtual bool ProcessIdle()
   {
     return false;
   }
-  // Asks the main loop to return: clears m_keepGoing, as the 2.4.2 window library does.
+  /**
+   * Asks the main loop to return: clears m_keepGoing, as the 2.4.2 window library does.
+   */
   virtual void ExitMainLoop();
-  // Called by the main loop once it has ended.
+  /**
+   * The player asks the program to end (platform/shell/QuitRequest.h, QuitBy::Program).
+   *
+   * A program may ask back first, or go on. By default the main loop ends.
+   */
+  virtual void OnQuitRequested()
+  {
+    ExitMainLoop();
+  }
+  /**
+   * Called by the main loop once it has ended.
+   */
   virtual int OnExit()
   {
     return 0;
   }
-  // The 2.4.2 window library: closing the last frame ends the loop. The window system's close event does that here.
+  /**
+   * The 2.4.2 window library: closing the last frame ends the loop. The window system's close event does that here.
+   */
   void SetExitOnFrameDelete(
     const bool exitOnFrameDelete
   )
@@ -47,10 +90,14 @@ public:
   {
     return m_exitOnFrameDelete;
   }
-  // The 2.4.2 window library frees its global state here; the shell deletes the application object.
+  /**
+   * The 2.4.2 window library frees its global state here; the shell deletes the application object.
+   */
   static void CleanUp();
 
-  // The function IMPLEMENT_APP_NO_MAIN registers to create the application (CreateApp).
+  /**
+   * The function IMPLEMENT_APP_NO_MAIN registers to create the application (CreateApp).
+   */
   using InitializerFunction = ShellApp* (*)();
   static void SetInitializerFunction(
     InitializerFunction function
@@ -64,7 +111,9 @@ public:
   }
 
 protected:
-  // The 2.4.2 window library App::m_keepGoing: the main loop runs while it is set.
+  /**
+   * The 2.4.2 window library App::m_keepGoing: the main loop runs while it is set.
+   */
   int m_keepGoing = TRUE;
   bool m_exitOnFrameDelete = true;
 
@@ -74,9 +123,11 @@ private:
 
 extern ShellApp* gShellApp;
 
-// The 2.4.2 window library's start for programs with their own main loop: creates the application through the
-// registered initializer and calls OnInit. The instance and command-line arguments are Windows';
-// `enterLoop` false is what the engine passes (WIN_AppExecute pumps events itself).
+/**
+ * The 2.4.2 window library's start for programs with their own main loop: creates the application through the
+ * registered initializer and calls OnInit. The instance and command-line arguments are Windows';
+ * `enterLoop` false is what the engine passes (WIN_AppExecute pumps events itself).
+ */
 using ShellInstanceHandle = void*;
 int ShellEntry(
   ShellInstanceHandle instance,
@@ -86,7 +137,9 @@ int ShellEntry(
   bool enterLoop = true
 );
 
-// The 2.4.2 window library: registers the application's creator, as AppInitializer does.
+/**
+ * The 2.4.2 window library: registers the application's creator, as AppInitializer does.
+ */
 class ShellAppInitializer
 {
 public:

@@ -10,6 +10,7 @@
 #include "scfa/core/containers/ArchiveSerialization.h"
 #include "moho/ai/IAiSteering.h"
 #include "moho/ai/NavRangeStop.h"
+#include "moho/path/PathAhead.h"
 #include "moho/task/CTaskThread.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/entity/Entity.h"
@@ -66,7 +67,9 @@ namespace
     return lhs.x0 < rhs.x1 && rhs.x0 < lhs.x1 && lhs.z0 < rhs.z1 && rhs.z0 < lhs.z1;
   }
 
-  // `fistp` (round to nearest), then `movsx word`.
+  /**
+   * `fistp` (round to nearest), then `movsx word`.
+   */
   [[nodiscard]] std::int32_t GridCoordFromWorldCenter(
     const float worldCoord,
     const std::uint8_t footprintSize
@@ -75,8 +78,10 @@ namespace
     return static_cast<std::int16_t>(std::lrintf(worldCoord - (static_cast<float>(footprintSize) * 0.5f)));
   }
 
-  // The goal anchor cell placed on the map surface by COORDS_ToWorldPos
-  // (terrain, or the water plane for non-seabed footprints).
+  /**
+   * The goal anchor cell placed on the map surface by COORDS_ToWorldPos
+   * (terrain, or the water plane for non-seabed footprints).
+   */
   [[nodiscard]] moho::math::Vector3f GoalCellToWorldPos(
     const Unit& unit,
     const SAiNavigatorGoal& goal
@@ -141,6 +146,21 @@ namespace
     // Both coordinates go through bare fistp (round to nearest), as in
     // SFootprint::ToCellPos.
     return footprint.ToCellPos(moho::math::Vector3f{placement.x, 0.0f, placement.z});
+  }
+
+  /**
+   * Whether the path navigator is in this state once its army's path queue had its turn of this tick.
+   */
+  [[nodiscard]] bool HasPathState(
+    const CAiPathNavigator* const navigator,
+    const EAiPathNavigatorState state
+  )
+  {
+    if (navigator == nullptr) {
+      return false;
+    }
+    PATH_BeforeNavigatorUse(*navigator); // Added in our engine implementation (sim_PathWorkLater)
+    return navigator->mState == state;
   }
 
   template <typename TObject>
@@ -310,6 +330,7 @@ moho::math::Vector3f CAiNavigatorLand::GetCurrentTargetPos() const
   if (!mPathNavigator) {
     return mUnit ? mUnit->GetPosition() : moho::math::Vector3f::Zero();
   }
+  PATH_BeforeNavigatorUse(*mPathNavigator); // Added in our engine implementation (sim_PathWorkLater)
   return mPathNavigator->GetTargetPos();
 }
 
@@ -323,12 +344,12 @@ moho::math::Vector3f CAiNavigatorLand::GetGoalPos() const
 
 bool CAiNavigatorLand::HasGoodPath() const
 {
-  return mPathNavigator && mPathNavigator->mState == AIPATHNAVSTATE_HasPath;
+  return HasPathState(mPathNavigator, AIPATHNAVSTATE_HasPath);
 }
 
 bool CAiNavigatorLand::FollowingLeader() const
 {
-  return mPathNavigator && mPathNavigator->mState == AIPATHNAVSTATE_FollowingLeader;
+  return HasPathState(mPathNavigator, AIPATHNAVSTATE_FollowingLeader);
 }
 
 void CAiNavigatorLand::IgnoreFormation(
@@ -336,6 +357,7 @@ void CAiNavigatorLand::IgnoreFormation(
 )
 {
   mIgnoreFormation = static_cast<std::uint8_t>(ignore);
+  NoteNavigatorInput();
 }
 
 bool CAiNavigatorLand::IsIgnoringFormation() const
@@ -398,14 +420,20 @@ void CAiNavigatorLand::Func1()
     return;
   }
 
+  PATH_BeforeNavigatorUse(*mPathNavigator); // Added in our engine implementation (sim_PathWorkLater)
   if (mPathNavigator->mLeaderBusy == 0u) {
+    NAV_AheadBeforeChange(*mPathNavigator); // Added in our engine implementation (sim_NavigatorsAhead)
     mPathNavigator->mRepathRequested = 1u;
   }
 }
 
 SNavPath* CAiNavigatorLand::GetNavPath() const
 {
-  return mPathNavigator ? mPathNavigator->GetPath() : nullptr;
+  if (mPathNavigator == nullptr) {
+    return nullptr;
+  }
+  PATH_BeforeNavigatorUse(*mPathNavigator); // Added in our engine implementation (sim_PathWorkLater)
+  return mPathNavigator->GetPath();
 }
 
 bool CAiNavigatorLand::NavigatorMakeIdle()
@@ -419,6 +447,7 @@ bool CAiNavigatorLand::NavigatorMakeIdle()
 
   if (mStatus != AINAVSTATUS_Idle) {
     mStatus = AINAVSTATUS_Idle;
+    NoteNavigatorInput();
   }
 
   if (mPathNavigator) {
@@ -525,6 +554,7 @@ int CAiNavigatorLand::Execute()
 
       steering->SetWaypoints(&targetPos, 1);
       mStatus = AINAVSTATUS_Steering;
+      NoteNavigatorInput();
     }
   }
 
@@ -562,6 +592,7 @@ void CAiNavigatorLand::ApplyGoalAndStartPathing(
   }
 
   mStatus = AINAVSTATUS_Thinking;
+  NoteNavigatorInput();
 
   if (mUnit && mPathNavigator) {
     mPathNavigator->SetCurrentPosition(mUnit->GetPosition());

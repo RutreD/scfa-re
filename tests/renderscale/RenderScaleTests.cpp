@@ -12,6 +12,7 @@
 #include <wrl/client.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -57,8 +58,11 @@ namespace
     CheckNear(RenderScaleFactorFor(0.75f), 0.75, 1e-6, "0.75 is 75 %");
     CheckNear(RenderScaleFactorFor(2.0f / 3.0f), 2.0 / 3.0, 1e-6, "0.67 is 67 %");
     CheckNear(RenderScaleFactorFor(0.5f), 0.5, 1e-6, "0.5 is 50 %");
-    CheckNear(RenderScaleFactorFor(0.2f), 0.5, 1e-6, "less than half is clamped to half");
-    CheckNear(RenderScaleFactorFor(3.0f), 1.0, 1e-6, "more than native is native");
+    CheckNear(RenderScaleFactorFor(0.33f), 1.0 / 3.0, 1e-6, "0.33 is a third");
+    CheckNear(RenderScaleFactorFor(0.2f), 1.0 / 3.0, 1e-6, "less than a third is clamped to a third");
+    CheckNear(RenderScaleFactorFor(1.25f), 1.25, 1e-6, "1.25 is 125 %");
+    CheckNear(RenderScaleFactorFor(1.0005f), 1.0, 1e-6, "next to native is native");
+    CheckNear(RenderScaleFactorFor(3.0f), 2.0, 1e-6, "more than twice is clamped to twice");
     CheckNear(RenderScaleFactorFor(std::numeric_limits<float>::quiet_NaN()), 1.0, 1e-6, "not a number is native");
 
     Check(RenderScaleExtent(1600, 0.5f) == 800, "1600 at 50 % is 800");
@@ -66,6 +70,7 @@ namespace
     Check(RenderScaleExtent(1600, 2.0f / 3.0f) == 1067, "1600 at 67 % rounds up to 1067");
     Check(RenderScaleExtent(900, 2.0f / 3.0f) == 600, "900 at 67 % is exactly 600");
     Check(RenderScaleExtent(3840, 0.75f) == 2880, "3840 at 75 % is 2880");
+    Check(RenderScaleExtent(1920, 1.25f) == 2400, "1920 at 125 % is 2400");
     Check(RenderScaleExtent(1, 0.5f) == 1, "never below 1");
     Check(RenderScaleExtent(0, 0.5f) == 1, "never below 1 (empty window)");
 
@@ -109,7 +114,8 @@ namespace
   {
     int width = 0;
     int height = 0;
-    std::vector<float> rgb; // 3 floats per pixel
+    std::vector<float> rgb;   // 3 floats per pixel
+    std::vector<float> alpha; // 1 per pixel, the glow bloom reads
     float& At(
       const int x,
       const int y,
@@ -138,6 +144,7 @@ namespace
     image.width = width;
     image.height = height;
     image.rgb.assign(static_cast<size_t>(width) * height * 3, fill);
+    image.alpha.assign(static_cast<size_t>(width) * height, 1.0f);
     return image;
   }
 
@@ -148,6 +155,7 @@ namespace
     ComPtr<ID3D11VertexShader> vertexShader;
     ComPtr<ID3D11PixelShader> upscale;
     ComPtr<ID3D11PixelShader> fast;
+    ComPtr<ID3D11PixelShader> shrink;
     ComPtr<ID3D11PixelShader> sharpen;
     ComPtr<ID3D11BlendState> blend;
     ComPtr<ID3D11RasterizerState> raster;
@@ -177,10 +185,11 @@ namespace
         }
         return SUCCEEDED(result);
       };
-      ComPtr<ID3DBlob> vs, ps0, ps1, ps2;
+      ComPtr<ID3DBlob> vs, ps0, ps1, ps2, ps3;
       if (
         !compile("ScaleVS", "vs_5_0", vs) || !compile("UpscalePS", "ps_5_0", ps0) ||
-        !compile("SharpenPS", "ps_5_0", ps1) || !compile("FastScalePS", "ps_5_0", ps2)
+        !compile("SharpenPS", "ps_5_0", ps1) || !compile("FastScalePS", "ps_5_0", ps2) ||
+        !compile("ShrinkPS", "ps_5_0", ps3)
       ) {
         return false;
       }
@@ -188,8 +197,9 @@ namespace
       device->CreatePixelShader(ps0->GetBufferPointer(), ps0->GetBufferSize(), nullptr, &upscale);
       device->CreatePixelShader(ps1->GetBufferPointer(), ps1->GetBufferSize(), nullptr, &sharpen);
       device->CreatePixelShader(ps2->GetBufferPointer(), ps2->GetBufferSize(), nullptr, &fast);
+      device->CreatePixelShader(ps3->GetBufferPointer(), ps3->GetBufferSize(), nullptr, &shrink);
       D3D11_BLEND_DESC blendDesc{};
-      blendDesc.RenderTarget[0].RenderTargetWriteMask = 0x07;
+      blendDesc.RenderTarget[0].RenderTargetWriteMask = 0x0F; // as RenderScalePass::EnsureProgram has it
       device->CreateBlendState(&blendDesc, &blend);
       D3D11_RASTERIZER_DESC rasterDesc{};
       rasterDesc.FillMode = D3D11_FILL_SOLID;
@@ -224,7 +234,7 @@ namespace
         rgba[i * 4 + 0] = image.rgb[i * 3 + 0];
         rgba[i * 4 + 1] = image.rgb[i * 3 + 1];
         rgba[i * 4 + 2] = image.rgb[i * 3 + 2];
-        rgba[i * 4 + 3] = 1.0f;
+        rgba[i * 4 + 3] = image.alpha[i];
       }
       D3D11_TEXTURE2D_DESC desc{};
       desc.Width = image.width;
@@ -300,14 +310,17 @@ namespace
           for (int c = 0; c < 3; ++c) {
             image.At(x, y, c) = row[x * 4 + c];
           }
+          image.alpha[static_cast<size_t>(y) * target.width + x] = row[x * 4 + 3];
         }
       }
       context->Unmap(staging.Get(), 0);
       return image;
     }
 
-    // Upscales the `source` rectangle of `input` into the `dest` rectangle of a fresh target of `outWidth` x
-    // `outHeight` (cleared to `clear`).
+    /**
+     * Upscales the `source` rectangle of `input` into the `dest` rectangle of a fresh target of `outWidth` x
+     * `outHeight` (cleared to `clear`).
+     */
     Image RunUpscale(
       const Image& input,
       const RenderScaleRect& source,
@@ -339,8 +352,10 @@ namespace
   // ---- the scene
   // -----------------------------------------------------------------------------------------------------------------------------
 
-  // The truth at full resolution: a flat grey left third, a ramp, a diagonal black/white edge and a thin dark line on
-  // white.
+  /**
+   * The truth at full resolution: a flat grey left third, a ramp, a diagonal black/white edge and a thin dark line on
+   * white.
+   */
   float Truth(
     const double x,
     const double y,
@@ -365,8 +380,10 @@ namespace
     return distance < 0.65 ? 0.1f : 1.0f;
   }
 
-  // Box-filtered render of the truth at `width` x `height` (what a rasteriser produces after anti-aliasing), 4x4
-  // samples per pixel, as a grey image.
+  /**
+   * Box-filtered render of the truth at `width` x `height` (what a rasteriser produces after anti-aliasing), 4x4
+   * samples per pixel, as a grey image.
+   */
   Image Render(
     const int width,
     const int height,
@@ -393,7 +410,9 @@ namespace
     return image;
   }
 
-  // Plain bilinear upscale of `source` to `width` x `height`, the baseline the upscaler has to beat.
+  /**
+   * Plain bilinear upscale of `source` to `width` x `height`, the baseline the upscaler has to beat.
+   */
   Image Bilinear(
     const Image& source,
     const int width,
@@ -527,7 +546,9 @@ namespace
     );
   }
 
-  // A view rectangle that does not start at the origin lands where it should, and nothing outside it is touched.
+  /**
+   * A view rectangle that does not start at the origin lands where it should, and nothing outside it is touched.
+   */
   void TestOffsetRectangle(
     Runner& runner
   )
@@ -664,7 +685,9 @@ TEST(
   TestArithmetic();
 }
 
-// ren_RenderScale 0, Automatic: the world keeps to about 1.5 million pixels on any screen.
+/**
+ * ren_RenderScale 0, Automatic: the world keeps to about 1.5 million pixels on any screen.
+ */
 TEST(
   RenderScale,
   AutomaticCapsThePixelsNotTheShare
@@ -681,13 +704,16 @@ TEST(
   }
   EXPECT_FLOAT_EQ(AutomaticRenderScale(1366.0f, 768.0f), 1.0f); // a small laptop
   EXPECT_NEAR(AutomaticRenderScale(1920.0f, 1080.0f), 0.851f, 0.001f);
-  // At 4K and more the render scale's own floor decides.
-  EXPECT_FLOAT_EQ(RenderScaleFactorFor(AutomaticRenderScale(3840.0f, 2160.0f)), 0.5f);
+  EXPECT_NEAR(RenderScaleFactorFor(AutomaticRenderScale(3840.0f, 2160.0f)), 0.425f, 0.001f);
+  // On an 8K display the render scale's own floor decides.
+  EXPECT_FLOAT_EQ(RenderScaleFactorFor(AutomaticRenderScale(7680.0f, 4320.0f)), 1.0f / 3.0f);
   EXPECT_FLOAT_EQ(AutomaticRenderScale(0.0f, 0.0f), 1.0f); // a window that isn't there yet
 }
 
-// Backdrop mode (src/moho/render/Backdrop.h): the launcher's battle behind its pages is drawn at fewer frames and a
-// smaller scale, never at more than the player's own settings, and unchanged when the mode is off.
+/**
+ * Backdrop mode (src/moho/render/Backdrop.h): the launcher's battle behind its pages is drawn at fewer frames and a
+ * smaller scale, never at more than the player's own settings, and unchanged when the mode is off.
+ */
 TEST(
   RenderScale,
   BackdropModeOnlyLowersTheCost
@@ -712,25 +738,48 @@ TEST(
   EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 1.0f, 0.5f), 0.5f);
   EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 0.5f, 0.75f), 0.5f); // the player's smaller scale stays
   EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 1.0f, 1.0f), 1.0f);  // ren_BackdropScale 1: the player's own
-  EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 1.0f, 0.1f), 0.5f);  // never under the render scale's own floor
+  EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 1.0f, 0.1f), 0.5f);  // ren_BackdropScale is a half at the least
   EXPECT_FLOAT_EQ(RenderScaleFactorFor(REN_BackdropScaleFor(true, 1.0f, 0.5f)), 0.5f);
+  EXPECT_FLOAT_EQ(REN_BackdropScaleFor(true, 1.0f / 3.0f, 0.5f), 1.0f / 3.0f); // the player's own 33 %
 }
 
-// Fast scaling stands in only for the light settings it replaces: FXAA or none, Sharpening Low or off, no TAA, no
-// grading, and not the diagnostic sharpness. Any scale below 1 may use it: a player who picks a small one wants speed.
+/**
+ * Fast enlarging stands in only for the light settings it replaces: FXAA or none, Sharpening Low or off, no TAA, and
+ * not the diagnostic sharpness. The pass grades the colours itself, so the grade doesn't matter. Any scale below 1 may
+ * use it: a player who picks a small one wants speed.
+ */
 TEST(
   RenderScale,
   FastScaleOnlyOverLightPostSettings
 )
 {
-  EXPECT_TRUE(CanUseFastScale(true, 0, 1, 0, 0.25f, 0.6f));
-  EXPECT_TRUE(CanUseFastScale(true, 0, 0, 0, 0, 0));
-  EXPECT_FALSE(CanUseFastScale(false, 0, 1, 0, 0.25f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 1, 1, 0, 0.25f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 0, 2, 0, 0.25f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 0, 1, 1, 0.25f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 0, 1, 0, 0.5f, 0.6f));
-  EXPECT_FALSE(CanUseFastScale(true, 0, 1, 0, 0.25f, -1.0f));
+  EXPECT_TRUE(CanUseFastScale(true, 0, 1, 0.25f, 0.6f));
+  EXPECT_TRUE(CanUseFastScale(true, 0, 0, 0, 0));
+  EXPECT_FALSE(CanUseFastScale(false, 0, 1, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 1, 1, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 2, 0.25f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 1, 0.5f, 0.6f));
+  EXPECT_FALSE(CanUseFastScale(true, 0, 1, 0.25f, -1.0f));
+}
+
+/**
+ * What the console's values make of the grade, for this pass and moho's PostRenderer alike.
+ */
+TEST(
+  RenderScale,
+  GradeValues
+)
+{
+  const auto expect = [](const ColourGradeValues& got, const float vibrance, const float contrast, const float film) {
+    EXPECT_FLOAT_EQ(got.vibrance, vibrance);
+    EXPECT_FLOAT_EQ(got.contrast, contrast);
+    EXPECT_FLOAT_EQ(got.film, film);
+  };
+  expect(ColourGradeFor(0, 0.25f, 0.15f, 0.85f), 0.0f, 0.0f, 0.0f);
+  expect(ColourGradeFor(1, 0.25f, 0.15f, 0.85f), 0.25f, 0.15f, 0.0f);
+  expect(ColourGradeFor(2, 0.25f, 0.15f, 0.85f), -0.25f, 0.15f, 0.85f);
+  expect(ColourGradeFor(1, 5.0f, -1.0f, 0.85f), 1.0f, 0.0f, 0.0f); // kept within what the shader takes
+  expect(ColourGradeFor(2, 0.25f, 2.0f, 0.0f), -0.25f, 1.0f, 0.01f);
 }
 
 class RenderScaleShaders : public ::testing::Test
@@ -745,6 +794,14 @@ protected:
 
   Runner runner;
 };
+
+TEST_F(
+  RenderScaleShaders,
+  Upscale33
+)
+{
+  TestUpscale(runner, scfa::gal::kSmallestRenderShare, "33 %");
+}
 
 TEST_F(
   RenderScaleShaders,
@@ -786,7 +843,104 @@ TEST_F(
   TestSharpen(runner);
 }
 
-// The pass reads only its own view's texels: an edge at the view's border keeps out the grey around it.
+/**
+ * Bloom takes the glow from the frame's alpha: it comes through both passes, each pixel with its nearest texel's.
+ */
+TEST_F(
+  RenderScaleShaders,
+  GlowComesThrough
+)
+{
+  Image in = MakeImage(4, 4, 0.5f);
+  in.alpha.assign(in.alpha.size(), 0.0f);
+  in.alpha[1 * 4 + 2] = 0.75f; // one glowing texel, at 2, 1
+  const RenderScaleRect source{0, 0, 4, 4};
+  const RenderScaleRect dest{0, 0, 8, 8};
+  const Image up = runner.RunUpscale(in, source, dest, 8, 8, 0.0f);
+  const Image sharp = runner.RunSharpen(up, dest, 0.5f);
+  for (const Image* const image : {&up, &sharp}) {
+    for (int y = 0; y < 8; ++y) {
+      for (int x = 0; x < 8; ++x) {
+        const float expected = x / 2 == 2 && y / 2 == 1 ? 0.75f : 0.0f;
+        EXPECT_FLOAT_EQ(image->alpha[static_cast<size_t>(y) * 8 + x], expected) << x << ", " << y;
+      }
+    }
+  }
+}
+
+/**
+ * A world drawn larger than its view: each pixel is the average of what it covers, held against the same sum here. The
+ * view is a part of both targets, so a texel or a pixel beside it that came in would show.
+ */
+TEST_F(
+  RenderScaleShaders,
+  ShrinkAveragesWhatAPixelCovers
+)
+{
+  ASSERT_TRUE(runner.shrink);
+  struct Case
+  {
+    RenderScaleRect source;
+    RenderScaleRect dest;
+  };
+  for (const Case& one : {
+         Case{{3, 2, 24, 16}, {1, 2, 12, 8}}, // 200 %
+         Case{{3, 2, 18, 12}, {1, 2, 12, 8}}, // 150 %
+         Case{{3, 2, 15, 10}, {1, 2, 12, 8}}, // 125 %
+         Case{{3, 2, 13, 9}, {1, 2, 12, 8}},  // a frame rate is held: any share
+         Case{{0, 0, 21, 13}, {0, 0, 12, 7}}, // rounded up, each side by itself
+       }) {
+    Image in = MakeImage(30, 20, 5.0f); // what lies beside the view
+    in.alpha.assign(in.alpha.size(), 5.0f);
+    for (int y = 0; y < one.source.height; ++y) {
+      for (int x = 0; x < one.source.width; ++x) {
+        const int at = (one.source.y + y) * in.width + one.source.x + x;
+        for (int c = 0; c < 3; ++c) {
+          in.At(one.source.x + x, one.source.y + y, c) = static_cast<float>((x * 7 + y * 13 + c * 5) % 17) / 16.0f;
+        }
+        in.alpha[static_cast<size_t>(at)] = static_cast<float>((x * 5 + y * 3) % 11) / 10.0f;
+      }
+    }
+    auto input = runner.Upload(in);
+    auto output = runner.Upload(MakeImage(16, 12, 0.75f));
+    runner.Draw(runner.shrink.Get(), input, output, BuildRenderScaleConstants(one.source, one.dest, 0.6f), one.dest);
+    const Image result = runner.Read(output);
+    const double across = static_cast<double>(one.source.width) / one.dest.width;
+    const double down = static_cast<double>(one.source.height) / one.dest.height;
+    for (int y = 0; y < one.dest.height; ++y) {
+      for (int x = 0; x < one.dest.width; ++x) {
+        double sum[4] = {};
+        for (int sy = 0; sy < one.source.height; ++sy) {
+          const double high = std::min((y + 1) * down, sy + 1.0) - std::max(y * down, static_cast<double>(sy));
+          for (int sx = 0; sx < one.source.width; ++sx) {
+            const double wide = std::min((x + 1) * across, sx + 1.0) - std::max(x * across, static_cast<double>(sx));
+            if (high <= 0.0 || wide <= 0.0) {
+              continue;
+            }
+            const double part = high * wide / (across * down);
+            const int column = one.source.x + sx;
+            const int row = one.source.y + sy;
+            for (int c = 0; c < 3; ++c) {
+              sum[c] += part * in.At(column, row, c);
+            }
+            sum[3] += part * in.alpha[static_cast<size_t>(row) * in.width + column];
+          }
+        }
+        const int px = one.dest.x + x;
+        const int py = one.dest.y + y;
+        for (int c = 0; c < 3; ++c) {
+          EXPECT_NEAR(result.At(px, py, c), sum[c], 0.002) << one.source.width << ": " << x << ", " << y;
+        }
+        EXPECT_NEAR(result.alpha[static_cast<size_t>(py) * result.width + px], sum[3], 0.002);
+      }
+    }
+    EXPECT_FLOAT_EQ(result.At(one.dest.x + one.dest.width, one.dest.y, 0), 0.75f); // beside the view
+  }
+}
+
+/**
+ * The pass reads only its own view's texels: an edge at the view's border keeps out the grey around it.
+ */
 TEST_F(
   RenderScaleShaders,
   FastScaleStaysInItsView
@@ -807,6 +961,9 @@ TEST_F(
     in.At(2, 1, c) = 0.0f;
     in.At(3, 1, c) = 1.0f;
   }
+  in.alpha.assign(in.alpha.size(), 0.5f); // the glow that bloom reads has the same edge
+  in.alpha[1 * 8 + 2] = 0.0f;
+  in.alpha[1 * 8 + 3] = 1.0f;
   auto input = runner.Upload(in);
   auto output = runner.Upload(MakeImage(10, 6, 0.75f));
   const RenderScaleRect dest{3, 2, 4, 2};
@@ -816,6 +973,9 @@ TEST_F(
   runner.Draw(runner.fast.Get(), input, output, block, dest);
   const Image result = runner.Read(output);
   for (int y : {2, 3}) {
+    for (int x = 3; x < 7; ++x) {
+      EXPECT_NEAR(result.alpha[static_cast<size_t>(y) * 10 + x], result.At(x, y, 0), 0.005f) << x << ", " << y;
+    }
     for (int c = 0; c < 3; ++c) {
       EXPECT_NEAR(result.At(2, y, c), 0.75f, 0.005f);
       EXPECT_NEAR(result.At(3, y, c), 0.0f, 0.005f);
@@ -824,5 +984,80 @@ TEST_F(
       EXPECT_NEAR(result.At(6, y, c), 1.0f, 0.005f);
       EXPECT_NEAR(result.At(7, y, c), 0.75f, 0.005f);
     }
+  }
+}
+
+/**
+ * The one pass grades the picture as the usual passes' last one does (ColourGrade.h), and leaves alpha, the glow,
+ * alone.
+ */
+TEST_F(
+  RenderScaleShaders,
+  FastScaleGradingMatchesPost
+)
+{
+  ASSERT_TRUE(runner.fast);
+  D3D11_SAMPLER_DESC desc{};
+  desc.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+  desc.AddressU = desc.AddressV = desc.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+  desc.MaxLOD = D3D11_FLOAT32_MAX;
+  ComPtr<ID3D11SamplerState> sampler;
+  ASSERT_TRUE(SUCCEEDED(runner.device->CreateSamplerState(&desc, &sampler)));
+  runner.context->PSSetSamplers(0, 1, sampler.GetAddressOf());
+
+  const float rgb[3] = {0.60f, 0.40f, 0.25f};
+  Image in = MakeImage(4, 4, 0.0f);
+  for (int y = 0; y < 4; ++y) {
+    for (int x = 0; x < 4; ++x) {
+      for (int c = 0; c < 3; ++c) {
+        in.At(x, y, c) = rgb[c];
+      }
+    }
+  }
+  in.alpha.assign(in.alpha.size(), 0.42f);
+  auto input = runner.Upload(in);
+  const RenderScaleRect rect{0, 0, 4, 4};
+
+  auto expectedGrade = [&](const ColourGradeValues& g) {
+    float c[3] = {rgb[0], rgb[1], rgb[2]};
+    if (g.vibrance != 0.0f || g.contrast != 0.0f) {
+      const float luma = c[0] * 0.299f + c[1] * 0.587f + c[2] * 0.114f;
+      const float sat = std::max({c[0], c[1], c[2]}) - std::min({c[0], c[1], c[2]});
+      const float scale = 1.0f + g.vibrance * (1.0f - sat);
+      for (float& ch : c) {
+        ch = std::clamp(luma + (ch - luma) * scale, 0.0f, 1.0f);
+        ch = ch + (ch * ch * (3.0f - 2.0f * ch) - ch) * g.contrast;
+      }
+    }
+    if (g.film > 0.0f) {
+      const float grey = c[0] * 0.2126f + c[1] * 0.7152f + c[2] * 0.0722f;
+      const float t = std::clamp((std::fabs(grey * 2.0f - 1.0f) - 0.5f) / 0.5f, 0.0f, 1.0f);
+      const float nearEnds = t * t * (3.0f - 2.0f * t);
+      const float scale = g.film * (1.0f - nearEnds / 3.0f);
+      const float lift = 0.015f * std::clamp(grey * 40.0f, 0.0f, 1.0f);
+      for (float& ch : c) {
+        ch = grey + (ch - grey) * scale;
+        ch = std::clamp(ch + (1.0f - ch) * lift, 0.0f, 1.0f);
+      }
+    }
+    return std::array<float, 3>{c[0], c[1], c[2]};
+  };
+
+  for (const int mode : {1, 2}) {
+    const ColourGradeValues g = ColourGradeFor(mode, 0.25f, 0.15f, 0.85f);
+    auto output = runner.Upload(MakeImage(4, 4, 0.0f));
+    auto block = BuildRenderScaleConstants(rect, rect, 0.0f);
+    block.params[1] = 1.0f / in.width;
+    block.params[2] = 1.0f / in.height;
+    block.grade[0] = g.vibrance;
+    block.grade[1] = g.contrast;
+    block.grade[2] = g.film;
+    runner.Draw(runner.fast.Get(), input, output, block, rect);
+    const Image result = runner.Read(output);
+    const auto want = expectedGrade(g);
+    for (int c = 0; c < 3; ++c) {
+      EXPECT_NEAR(result.At(1, 1, c), want[c], 0.005f) << "mode=" << mode << " c=" << c;
+    }
+    EXPECT_NEAR(result.alpha[1 * 4 + 1], 0.42f, 0.005f) << "mode=" << mode;
   }
 }

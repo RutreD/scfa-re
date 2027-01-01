@@ -1,0 +1,15 @@
+# Lets the collector of desync-server.yaml also put the sim-speed reports into a bucket (README.md, "Sim-speed reports
+# in a bucket"). Needs the faf-desync-bucket Secret and collector-bucket.yaml in the faf-desync-collector ConfigMap.
+spec:
+  template:
+    spec:
+      containers:
+        - name: collector
+          args: ["--config=/etc/faf/collector.yaml", "--config=/etc/faf/collector-bucket.yaml"]
+          envFrom: # a patch replaces this list
+            - secretRef: {name: faf-desync-tokens}
+            - secretRef: {name: faf-desync-bucket}
+          env:
+            - {name: FAF_BUCKET_BATCH, value: 5m}
+            # Storage that isn't AWS may refuse the SDK's extra checksum.
+            - {name: AWS_REQUEST_CHECKSUM_CALCULATION, value: when_required}

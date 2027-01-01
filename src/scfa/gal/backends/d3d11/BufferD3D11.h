@@ -45,7 +45,9 @@ namespace scfa::gal
       const char* kind
     );
 
-    /** Returns a pointer `offset` bytes in; `size` 0 means to the end. */
+    /**
+     * Returns a pointer `offset` bytes in; `size` 0 means to the end.
+     */
     [[nodiscard]] std::uint8_t* Lock(std::uint32_t offset, std::uint32_t size, MohoD3DLockFlags flags);
     void Unlock();
 
@@ -105,7 +107,9 @@ namespace scfa::gal
     {
       return mStorage.Get();
     }
-    /** 32-bit indices for gal index format 2, 16-bit otherwise (as SetBufferIndices on D3D10). */
+    /**
+     * 32-bit indices for gal index format 2, 16-bit otherwise (as SetBufferIndices on D3D10).
+     */
     [[nodiscard]] DXGI_FORMAT GetIndexFormat() const noexcept;
 
   private:
@@ -113,7 +117,9 @@ namespace scfa::gal
     BufferStorageD3D11 mStorage;
   };
 
-  /** One gal vertex format: its input layout and the stride of each stream. */
+  /**
+   * One gal vertex format: its input layout and the stride of each stream.
+   */
   class VertexFormatD3D11 final : public VertexFormat
   {
   public:

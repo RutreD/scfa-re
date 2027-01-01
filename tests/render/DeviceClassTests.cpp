@@ -3,7 +3,11 @@
 // The class of a device and what its new profiles start on (src/moho/render/DeviceClass.cpp, issue #666). No device and
 // no Lua.
 
+#include <algorithm>
+#include <iterator>
 #include <string>
+#include <string_view>
+#include <vector>
 #include <gtest/gtest.h>
 
 #include "moho/render/DeviceClass.h"
@@ -20,6 +24,7 @@ using moho::render::GpuFacts;
 using moho::render::InVisualPresets;
 using moho::render::SetsUpRayTracing;
 using moho::render::StartingOptionCount;
+using moho::render::FormerStartingStateKeys;
 using moho::render::StartingOptionKey;
 using moho::render::StartingPreset;
 using moho::render::StartingStateKey;
@@ -28,6 +33,8 @@ using moho::render::VisualPreset;
 namespace
 {
   constexpr std::uint64_t kMiB = 1024ULL * 1024ULL;
+  constexpr bool kPhone = true;
+  constexpr bool kComputer = false;
 
   struct Device
   {
@@ -110,6 +117,62 @@ namespace
     EXPECT_EQ(Classify(Computer(true, 128, 0, 0)).deviceClass, DeviceClass::Medium); // the system couldn't say
   }
 
+  /**
+   * Mesa's llvmpipe on a notebook whose card has no Vulkan driver, and WARP in a virtual machine: neither is a card,
+   * whatever memory it says it has, how many processors there are or whether the computer runs on a battery.
+   */
+  TEST(
+    DeviceClass,
+    AComputerWhoseProcessorDrawsIsTheLowest
+  )
+  {
+    Device notebook = Computer(false, 3917, 2, 3917);
+    notebook.gpu.software = true;
+    notebook.gpu.battery = true;
+    EXPECT_EQ(Classify(notebook).deviceClass, DeviceClass::Lowest);
+    EXPECT_EQ(Classify(notebook).reason, "the processor draws, no graphics card has a driver");
+    Device virtualMachine = Computer(true, 0, 16, 65536);
+    virtualMachine.gpu.software = true;
+    EXPECT_EQ(Classify(virtualMachine).deviceClass, DeviceClass::Lowest);
+    EXPECT_EQ(Classify(virtualMachine, static_cast<int>(DeviceClass::Medium)).deviceClass, DeviceClass::Medium);
+    // ren_LowPowerGpu 0 says that the card isn't weak.
+    EXPECT_EQ(
+      ClassifyDevice(notebook.facts, notebook.gpu, ClassifyGpu(notebook.gpu, 0), -1).deviceClass, DeviceClass::High
+    );
+    // Its profile from before the classes holds what the player had: nothing changes.
+    EXPECT_EQ(ClassOfOlderProfile(notebook.facts, notebook.gpu, ClassifyGpu(notebook.gpu, -1)), DeviceClass::Lowest);
+
+    // The emulator of a phone has a software renderer too, and is there to show the phone.
+    Device emulator = Phone();
+    emulator.gpu.tracesRays = false;
+    emulator.gpu.software = true;
+    EXPECT_EQ(Classify(emulator).reason, "phone or tablet, no ray tracing hardware");
+  }
+
+  TEST(
+    DeviceClass,
+    TheProcessorDrawsAQuarterOfTheWindowOnTheOriginalPreset
+  )
+  {
+    EXPECT_STREQ(StartingStateKey("render_scale", DeviceClass::Lowest, kComputer), "50");
+    EXPECT_STREQ(StartingStateKey("fps_limit", DeviceClass::Lowest, kComputer), "fps30");
+    EXPECT_EQ(StartingPreset(DeviceClass::Lowest, kComputer), VisualPreset::Original);
+    // The rest as a phone's, and every other class is the same on both.
+    for (std::size_t i = 0; i < StartingOptionCount(); ++i) {
+      const std::string_view option = StartingOptionKey(i);
+      if (option != "render_scale" && option != "fps_limit") {
+        EXPECT_STREQ(
+          StartingStateKey(option, DeviceClass::Lowest, kComputer),
+          StartingStateKey(option, DeviceClass::Lowest, kPhone)
+        ) << option;
+      }
+      for (const DeviceClass deviceClass : {DeviceClass::Low, DeviceClass::Medium, DeviceClass::High}) {
+        EXPECT_STREQ(StartingStateKey(option, deviceClass, kComputer), StartingStateKey(option, deviceClass, kPhone))
+          << option;
+      }
+    }
+  }
+
   TEST(
     DeviceClass,
     OtherwiseTheGraphicsCardDecidesAsBefore
@@ -173,13 +236,15 @@ namespace
 
   TEST(
     DeviceClass,
-    EveryClassStartsOnBalanced
+    EveryGraphicsChipStartsOnBalanced
   )
   {
-    EXPECT_EQ(StartingPreset(DeviceClass::Lowest), VisualPreset::Balanced);
-    EXPECT_EQ(StartingPreset(DeviceClass::Low), VisualPreset::Balanced);
-    EXPECT_EQ(StartingPreset(DeviceClass::Medium), VisualPreset::Balanced);
-    EXPECT_EQ(StartingPreset(DeviceClass::High), VisualPreset::Balanced);
+    EXPECT_EQ(StartingPreset(DeviceClass::Lowest, kPhone), VisualPreset::Balanced);
+    for (const bool handheld : {kPhone, kComputer}) {
+      EXPECT_EQ(StartingPreset(DeviceClass::Low, handheld), VisualPreset::Balanced);
+      EXPECT_EQ(StartingPreset(DeviceClass::Medium, handheld), VisualPreset::Balanced);
+      EXPECT_EQ(StartingPreset(DeviceClass::High, handheld), VisualPreset::Balanced);
+    }
   }
 
   TEST(
@@ -192,18 +257,31 @@ namespace
     EXPECT_EQ(Classify(weak).deviceClass, DeviceClass::Lowest);
     EXPECT_EQ(Classify(weak).reason, "phone or tablet, no ray tracing hardware");
     EXPECT_FALSE(SetsUpRayTracing(DeviceClass::Lowest));
-    EXPECT_EQ(Classify(Computer(true, 128, 4, 4096)).deviceClass, DeviceClass::Low); // a computer never is
+    EXPECT_EQ(Classify(Computer(true, 128, 4, 4096)).deviceClass, DeviceClass::Low); // a computer's chip never is
 
     // It draws as little as the Low class, on the game's own Low settings; the Low class keeps FAF's defaults.
     for (const char* const option : {"render_scale", "fps_limit", "scfa_menu_battle", "mainmenu_bgmovie"}) {
-      EXPECT_STREQ(StartingStateKey(option, DeviceClass::Lowest), StartingStateKey(option, DeviceClass::Low)) << option;
+      EXPECT_STREQ(
+        StartingStateKey(option, DeviceClass::Lowest, kPhone), StartingStateKey(option, DeviceClass::Low, kPhone)
+      ) << option;
     }
     for (const char* const option :
          {"fidelity_presets", "fidelity", "shadow_quality", "texture_level", "level_of_detail", "render_skydome"}) {
-      EXPECT_STRNE(StartingStateKey(option, DeviceClass::Lowest), StartingStateKey(option, DeviceClass::Low)) << option;
-      EXPECT_STREQ(StartingStateKey(option, DeviceClass::Low), StartingStateKey(option, DeviceClass::Medium)) << option;
+      EXPECT_STRNE(
+        StartingStateKey(option, DeviceClass::Lowest, kPhone), StartingStateKey(option, DeviceClass::Low, kPhone)
+      ) << option;
     }
-    EXPECT_STREQ(StartingStateKey("texture_level", DeviceClass::Lowest), "2"); // the mip levels left out
+    for (const char* const option : {"fidelity_presets", "shadow_quality", "level_of_detail", "render_skydome"}) {
+      EXPECT_STREQ(
+        StartingStateKey(option, DeviceClass::Low, kPhone), StartingStateKey(option, DeviceClass::Medium, kPhone)
+      ) << option;
+    }
+    // A computer draws the ground and water with the High shaders and whole textures, a phone with FAF's Medium ones.
+    EXPECT_STREQ(StartingStateKey("fidelity", DeviceClass::Low, kPhone), "1");
+    EXPECT_STREQ(StartingStateKey("fidelity", DeviceClass::Medium, kComputer), "2");
+    EXPECT_STREQ(StartingStateKey("texture_level", DeviceClass::Low, kPhone), "1");
+    EXPECT_STREQ(StartingStateKey("texture_level", DeviceClass::Medium, kComputer), "0");
+    EXPECT_STREQ(StartingStateKey("texture_level", DeviceClass::Lowest, kPhone), "2"); // the mip levels left out
   }
 
   TEST(
@@ -211,18 +289,57 @@ namespace
     ALowDeviceDrawsLessAndOthersStartAsBefore
   )
   {
-    EXPECT_STREQ(StartingStateKey("render_scale", DeviceClass::Low), "0");
-    EXPECT_STREQ(StartingStateKey("fps_limit", DeviceClass::Low), "fps60");
-    EXPECT_STREQ(StartingStateKey("scfa_menu_battle", DeviceClass::Low), "false");
-    EXPECT_STREQ(StartingStateKey("mainmenu_bgmovie", DeviceClass::Low), "false");
-    ASSERT_EQ(StartingOptionCount(), 10U);
+    EXPECT_STREQ(StartingStateKey("render_scale", DeviceClass::Low, kPhone), "0");
+    EXPECT_STREQ(StartingStateKey("render_scale", DeviceClass::Medium, kComputer), "-1"); // Default: at least Full HD
+    EXPECT_STREQ(StartingStateKey("render_scale", DeviceClass::High, kComputer), "-1");
+    EXPECT_STREQ(StartingStateKey("render_scale_highest", DeviceClass::Low, kPhone), "0"); // about 1.5 million pixels
+    EXPECT_STREQ(StartingStateKey("render_scale_highest", DeviceClass::High, kComputer), "100");
+    EXPECT_STREQ(StartingStateKey("fps_limit", DeviceClass::Low, kPhone), "fps60");
+    EXPECT_STREQ(StartingStateKey("scfa_menu_battle", DeviceClass::Low, kPhone), "false");
+    EXPECT_STREQ(StartingStateKey("mainmenu_bgmovie", DeviceClass::Low, kPhone), "false");
+    ASSERT_EQ(StartingOptionCount(), 11U);
     for (std::size_t i = 0; i < StartingOptionCount(); ++i) {
       const std::string_view option = StartingOptionKey(i);
-      EXPECT_STREQ(StartingStateKey(option, DeviceClass::Medium), StartingStateKey(option, DeviceClass::High))
-        << option;
+      EXPECT_STREQ(
+        StartingStateKey(option, DeviceClass::Medium, kComputer), StartingStateKey(option, DeviceClass::High, kComputer)
+      ) << option;
       EXPECT_FALSE(InVisualPresets(option)) << option; // the preset decides those
     }
-    EXPECT_EQ(StartingStateKey("frametime", DeviceClass::Low), nullptr);
+    EXPECT_EQ(StartingStateKey("frametime", DeviceClass::Low, kPhone), nullptr);
     EXPECT_EQ(StartingOptionKey(StartingOptionCount()), "");
+  }
+
+  /**
+   * What the releases started a new profile on. A profile holds it to this day, and it is no choice of the player's:
+   * each value is still the class's start, or FormerStartingStateKeys knows it. A release that changes a start adds its
+   * rows.
+   */
+  TEST(
+    DeviceClass,
+    EveryStartOfAReleaseIsStillKnown
+  )
+  {
+    struct Released
+    {
+      const char* option;
+      const char* keys[3]; // Low, Medium, High: Lowest came later
+    };
+    constexpr Released k2026_12_004[] = {
+      {"render_scale", {"0", "100", "100"}},
+      {"fps_limit", {"fps60", "off", "off"}},
+      {"scfa_menu_battle", {"false", "true", "true"}},
+      {"mainmenu_bgmovie", {"false", "true", "true"}},
+      {"fidelity", {"1", "1", "1"}}, // these two also in 2026.12.005
+      {"texture_level", {"1", "1", "1"}},
+    };
+    constexpr DeviceClass kClasses[] = {DeviceClass::Low, DeviceClass::Medium, DeviceClass::High};
+    for (const Released& released : k2026_12_004) {
+      for (std::size_t index = 0; index < std::size(kClasses); ++index) {
+        std::vector<std::string_view> known = FormerStartingStateKeys(released.option, kClasses[index]);
+        known.emplace_back(StartingStateKey(released.option, kClasses[index], kComputer));
+        EXPECT_NE(std::ranges::find(known, std::string_view(released.keys[index])), known.end())
+          << released.option << " started on " << released.keys[index] << " in class " << index;
+      }
+    }
   }
 } // namespace

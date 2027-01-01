@@ -5,7 +5,7 @@ AB_PRESETS = {
     mid = { 90, 1.0, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'warm1', { 'ren_MaxFps 1000', 'ren_RenderScale 1', 'ren_Grass 1', 'ren_WeatherRampSeconds 0' }, 'mid' },
+    { 'warm1', { 'ren_MaxFps 1000', 'ren_RenderScale 1', 'ren_Grass 1', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0' }, 'mid' },
     { 'mid', {}, 'mid' },
     { 'close', {}, 'close' },
     { 'mid2', {}, 'mid' },

@@ -1,0 +1,25 @@
+name: Take the compiled code of master
+description: >-
+  Gives the compiler cache (SCFA_COMPILER_CACHE) what the last build of this job on master has compiled: the configure
+  behind it says -DSCFA_COMPILER_CACHE=ON, and only what the change reaches is compiled. An object is found by the whole
+  text of its source, its command and its compiler, never by a name or a time. Not for a build that ships or that plays
+  recorded games: ActionsCacheRules.OnlyTheseJobsTakeCompiledCode. docs/development/COMMANDS.md, "GitHub's cache".
+inputs:
+  job:
+    description: Whose code, one word of small letters. Jobs with other options have other objects
+    required: true
+runs:
+  using: composite
+  steps:
+    # In the checkout, as a job in a container has two names for the folder of temporary files.
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: tmp/compiled-code
+        key: objects-${{ inputs.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: objects-${{ inputs.job }}-
+    - shell: bash
+      run: |- # zizmor: ignore[github-env] # the folder of the checkout and a number, nothing that a change names
+        mkdir -p tmp/compiled-code
+        echo "CCACHE_DIR=$PWD/tmp/compiled-code" >> "$GITHUB_ENV"
+        echo "COMPILED_CODE_SINCE=$(date +%s)" >> "$GITHUB_ENV"
+        CCACHE_DIR="$PWD/tmp/compiled-code" ccache --zero-stats

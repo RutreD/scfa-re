@@ -37,7 +37,7 @@ done
 repo="$(cd "$(dirname "$0")/../../.." && pwd -P)"
 
 if [ "$latest" = 1 ]; then
-  tag="$(curl --retry 5 --retry-all-errors -fsSIL -o /dev/null -w '%{url_effective}' https://github.com/Draiget/scfa-re/releases/latest | sed -n 's#.*/releases/tag/##p')"
+  tag="$(curl --retry 5 --retry-all-errors --speed-limit 1 --speed-time 300 -fsSIL -o /dev/null -w '%{url_effective}' https://github.com/Draiget/scfa-re/releases/latest | sed -n 's#.*/releases/tag/##p')"
   [ -n "$tag" ] || { echo "Couldn't read the latest release from GitHub." >&2; exit 1; }
   clone="$(dirname "$repo")/scfa-re-$tag"
   [ -d "$clone/.git" ] || git clone --recursive --branch "$tag" https://github.com/Draiget/scfa-re.git "$clone"

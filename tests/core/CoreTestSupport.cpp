@@ -13,8 +13,10 @@ namespace scfa_core_tests
 {
   namespace
   {
-    // `HandleAssertFailure` hands its message to the die handler and returns when none is set, so an engine
-    // assertion inside a test would pass unseen. This handler turns it into a test failure.
+    /**
+     * `HandleAssertFailure` hands its message to the die handler and returns when none is set, so an engine
+     * assertion inside a test would pass unseen. This handler turns it into a test failure.
+     */
     void FailOnEngineAssertion(
       const char* const message
     )

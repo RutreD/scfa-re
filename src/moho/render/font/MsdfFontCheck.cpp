@@ -31,9 +31,11 @@ namespace moho
         static_cast<std::uint32_t>(static_cast<std::uint8_t>(text[3]));
     }
 
-    // Outlines, metrics, names, layout and hinting. Hinting tables are allowed but never run: the cook loads
-    // outlines unhinted and FreeType is built with no bytecode interpreter. Variable-font tables stay out
-    // because that build ignores them, and bitmap and color tables because nothing here draws them.
+    /**
+     * Outlines, metrics, names, layout and hinting. Hinting tables are allowed but never run: the cook loads
+     * outlines unhinted and FreeType is built with no bytecode interpreter. Variable-font tables stay out
+     * because that build ignores them, and bitmap and color tables because nothing here draws them.
+     */
     constexpr std::uint32_t kAllowedTables[] = {
       Tag("cmap"), Tag("head"), Tag("hhea"), Tag("hmtx"), Tag("maxp"), Tag("name"), Tag("OS/2"), Tag("post"),
       Tag("glyf"), Tag("loca"), Tag("CFF "), Tag("cvt "), Tag("fpgm"), Tag("prep"), Tag("gasp"), Tag("hdmx"),
@@ -267,5 +269,15 @@ namespace moho
       }
     }
     return {};
+  }
+
+  bool MSDF_LoadCookedAtlas(
+    const void* bytes,
+    const std::size_t byteCount,
+    const SMsdfCookOptions& options,
+    SMsdfFontAtlas& out
+  )
+  {
+    return MSDF_LoadAtlas(bytes, byteCount, out) && MSDF_CheckCookedAtlas(out, options).has_value();
   }
 } // namespace moho

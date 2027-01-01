@@ -20,6 +20,7 @@
 #include "moho/unit/CUnitCommandQueue.h"
 #include "moho/entity/Entity.h"
 #include "moho/sim/CArmyImpl.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/ReconBlip.h"
 #include "moho/sim/COGrid.h"
 #include "moho/sim/Sim.h"
@@ -221,9 +222,11 @@ namespace
 
 namespace moho
 {
-  // Both listener subobjects' `sType` lanes and their weak-link-clearing
-  // constructors are `ManyToOneListener<TEvent>`'s own, in
-  // moho/misc/ManyToOneBroadcaster.h, rather than two copies here.
+  /**
+   * Both listener subobjects' `sType` lanes and their weak-link-clearing
+   * constructors are `ManyToOneListener<TEvent>`'s own, in
+   * moho/misc/ManyToOneBroadcaster.h, rather than two copies here.
+   */
   scfa::RType* CAcquireTargetTask::sType = nullptr;
   scfa::RType* CAcquireTargetTask::sPointerType = nullptr;
 
@@ -428,7 +431,11 @@ namespace moho
     ) {
       if (UnitWeapon::CanAttackTarget(weaponTarget, mWeapon) && weaponTarget->HasTarget()) {
         Entity* const weaponTargetEntity = weaponTarget->GetEntity();
-        if (!mAttacker->IsTargetExempt(weaponTargetEntity)) {
+        // Changed in our engine implementation: an idle unit whose weapon already has a target still gets its order.
+        if (
+          !mAttacker->IsTargetExempt(weaponTargetEntity) &&
+          !(SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && CheckAutoInitiate())
+        ) {
           return waitStatus;
         }
       }

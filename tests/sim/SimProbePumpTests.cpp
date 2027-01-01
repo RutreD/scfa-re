@@ -13,7 +13,9 @@ namespace
 {
   int gPumped = 0;
 
-  /** Runs each test on the main thread of a client whose event pump only counts its runs. */
+  /**
+   * Runs each test on the main thread of a client whose event pump only counts its runs.
+   */
   class SimProbePump : public ::testing::Test
   {
   protected:

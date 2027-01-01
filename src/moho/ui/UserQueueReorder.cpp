@@ -43,8 +43,10 @@ namespace moho
       }
     }
 
-    /// A local edit the sim hasn't confirmed yet that leaves the replicated payload stale (a drag just released, a type
-    /// change) or the order on its way out (a delete). Unit and count-up edits leave the payload as it is.
+    /**
+     * A local edit the sim hasn't confirmed yet that leaves the replicated payload stale (a drag just released, a type
+     * change) or the order on its way out (a delete). Unit and count-up edits leave the payload as it is.
+     */
     [[nodiscard]] bool HasPendingPayloadEdit(
       UserCommandIssueHelper& helper
     )
@@ -132,7 +134,9 @@ namespace moho
       return entity != nullptr ? entity->IsUserUnit() : nullptr;
     }
 
-    /// The unit's queue as the client shows it (pending local edits included), head first.
+    /**
+     * The unit's queue as the client shows it (pending local edits included), head first.
+     */
     [[nodiscard]] queue_reorder::UnitQueue ReadQueue(
       UserUnit& unit
     )
@@ -155,7 +159,9 @@ namespace moho
       return ui_QueueReorder && !session.IsReplay && !session.IsObserver();
     }
 
-    /// Whether an order can be sent again as a copy now (see BuildOrderCopy).
+    /**
+     * Whether an order can be sent again as a copy now (see BuildOrderCopy).
+     */
     [[nodiscard]] queue_reorder::CanCopyFn CanCopyIn(
       CWldSession& session
     )
@@ -243,7 +249,9 @@ namespace moho
       return count;
     }
 
-    /// A selected unit that doesn't hold a queued build joins it only when it can build it.
+    /**
+     * A selected unit that doesn't hold a queued build joins it only when it can build it.
+     */
     [[nodiscard]] bool CanJoinBuild(
       const UserUnit& unit,
       const SSTICommandIssueData& orderCopy

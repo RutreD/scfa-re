@@ -26,7 +26,9 @@ namespace
   using scfa::gal::vulkan::DecodedOnCpu;
   using scfa::gal::vulkan::HeldTextureFormat;
 
-  /** An 8x6 level BC encodes exactly: per 4x4 block two RGB565 colours, and alphas BC2 and BC3 keep as they are. */
+  /**
+   * An 8x6 level BC encodes exactly: per 4x4 block two RGB565 colours, and alphas BC2 and BC3 keep as they are.
+   */
   std::vector<std::uint8_t> ExactLevel(
     const DXGI_FORMAT format
   )
@@ -138,8 +140,10 @@ TEST(
   }
 }
 
-// DXGI's B4G4R4A4 names its channels from the low bits (B in 0-3, A in 12-15), Vulkan's B4G4R4A4_UNORM_PACK16 from the
-// high bits (B in 12-15, A in 0-3), so the view's swizzle has to read each channel where DXGI put it.
+/**
+ * DXGI's B4G4R4A4 names its channels from the low bits (B in 0-3, A in 12-15), Vulkan's B4G4R4A4_UNORM_PACK16 from the
+ * high bits (B in 12-15, A in 0-3), so the view's swizzle has to read each channel where DXGI put it.
+ */
 TEST(
   BlockCompressionCodec,
   A4444TextureReadsEachChannelWhereDxgiPutIt

@@ -35,10 +35,10 @@ namespace moho
     virtual void Tick(Sim* sim);
 
     /**
-     * Creates one reflected object through `typeInfo`, upcasts it to
-     * `RDebugOverlay`, and returns the typed object pointer.
+     * A new object of `typeInfo`, a type of an overlay, and never null: a refusal of its memory ends the game or
+     * throws, by the thread's RefusalRule.
      */
-    [[nodiscard]] static RDebugOverlay* NewPtr(scfa::RType& typeInfo);
+    [[nodiscard]] static RDebugOverlay& NewPtr(scfa::RType& typeInfo);
 
   public:
     static scfa::RType* sType;

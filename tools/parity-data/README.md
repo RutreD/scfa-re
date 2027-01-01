@@ -1,6 +1,6 @@
 # Replay parity in CI
 
-The [Replay parity workflow](../../.github/workflows/replay-parity.yml) plays FAF vault replays of one game version (3841 now, the one FAF plays; 3835 and 3840 by hand, `game_version`) on the Linux `headless` build and checks every checksum the live players recorded, as [tools/replay-parity](../replay-parity/README.md) does on Windows, with the same verdicts and the same rule for a desync that happened in the live game (the live players recorded different checksums at that beat and the sim's equals one of them, on the larger side or the smaller, so the live game had already split). The [Parity prewarm workflow](../../.github/workflows/parity-prewarm.yml) fills the caches it plays from. The tools here fetch the game files, replays and maps from FAF, strip them, split a run into jobs packed to their time limit, play each job's replays and merge the results.
+The [Replay parity workflow](../../.github/workflows/replay-parity.yml) plays FAF vault replays of one game version (3841 now, the one FAF plays; 3835 and 3840 by hand, `game_version`) on the Linux `headless` build and checks every checksum the live players recorded, as [tools/replay-parity](../replay-parity/README.md) does on Windows, with the same verdicts and the same rule for a desync that happened in the live game (the live players recorded different checksums at that beat and the sim's equals one of them, on the larger side or the smaller, so the live game had already split). The [Parity prewarm workflow](../../.github/workflows/parity-prewarm.yml) fills the caches it plays from. One C++ program, [`scfa_replays`](../replays/README.md), fetches the game files, replays and maps from FAF, strips them, splits a run into jobs packed to their time limit, plays each job's replays, merges the results, and makes the lists of replays and the charts. Here are the lists that it reads.
 
 ## The workflows
 
@@ -32,10 +32,11 @@ A cancelled run is resumed with `after_run` set to it, `resume` ticked, `set=all
 
 | Job | What it does |
 |---|---|
-| `plan` | The commit (the pull request's head, or `ref`), the core set one replay a shard (`plan.py --slots 1`), and the matrix of builds, flag sets and shards |
-| `data` | Restores the caches and gathers the core set's replays, maps and M28AI versions with the game files and the encrypted retail file into one artifact (`stage.py`): a cache saved on a Linux runner does not restore on a Windows one |
+| `plan` | The commit (the pull request's head, or `ref`), the core set one replay a shard (`scfa_replays plan --slots 1`), and the program itself for the other jobs, and the matrix of builds, flag sets and shards |
+| `data` | Restores the caches and gathers the core set's replays, maps and M28AI versions with the game files and the encrypted retail file into one artifact (`scfa_replays stage`): a cache saved on a Linux runner does not restore on a Windows one |
 | `build-linux`, `build-windows` | Build `headless` from the commit: Linux and Windows with the clang of [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake). They only restore caches; `windows-downloads`, which runs the workflow's own commit, saves the Windows dependency downloads and the LLVM installer |
-| `play` | One job per build, flag set and replay: decrypts the retail file and plays with `shard.py` (`--simworkers`, `--engine-args`) |
+| `replays-windows` | Builds `scfa_replays` for the jobs on Windows, from the workflow's own commit |
+| `play` | One job per build, flag set and replay: decrypts the retail file and plays with `scfa_replays shard` (`--simworkers`, `--engine-args`) |
 | `report` | One per build and flag set, failing on any new desync, crash, early stop or error |
 
 The play jobs run the pull request's build next to the decrypted retail archives, so the check starts only when someone with write access adds the label after reading the diff; a new push does not start it again (remove and add the label). It saves no cache, so a pull request's code never writes one that other runs read.
@@ -44,7 +45,9 @@ The play jobs run the pull request's build next to the decrypted retail archives
 
 `spy_check` (dedicated-server plan WPR.52) plays every replay through headless's view bench with Lua routing and the spy (`--view-bench --lua-routing --spy`): each beat every player's routed `Sync` is decoded as that player's client would and checked against who may see each key and id. A key or id outside its audience, a renumbered id sent raw, a view that did not decode or a fan-out guard flag gives the verdict `spy`, which fails the run, as a missing summary does. It adds about 60 % to each replay's time. The Replay check workflow always does this on linux-x64 with one sim worker (`SPY_PLATFORM`, `SPY_SIMWORKERS`), so every replay it plays is a spy game, and it stops before playing when its game version has no reviewed routing policy (`tools/sync-routing/policy/<version>.tsv` and `.review.txt`).
 
-`perf` also times every replay: each job plays one replay at a time (the plan packs shards for one slot), at `/simworkers perf_workers` (default 0, the sim thread alone), with headless `--tick-times` and `SCFA_LUAGC_TIMING=1`. Each result gets `perf`: beat mean, p50 to p99.9 and max in ms, the beats outside the 70-beat Lua collection, the collections' count and times, CPU seconds, peak resident memory and page faults (`shard.py`, `perf_summary`). The report job writes `perf.md` (also in the job summary), `perf.html` (charts per replay), `perf.json` and `perf.csv` (`perf_report.py`, replays with the verdict pass only); with `perf_base_run` (an earlier perf run's id) the replays both runs timed are compared. Runners differ in speed, so compare over many replays, or within one run. GitHub's runners expose no hardware counters (cache misses, memory trips): those come from fw0 runs. With `load_trace` too (and a `ref` whose headless has `--load-trace`), each passing replay also leaves its series in `results/series/<id>.json.gz` (beat and dispatch times, units and Lua heap every 10 beats, the collections, the CPU model and the lobby settings), and the report job checks the sim-speed model of issue 779 on them ([tools/simspeed](../simspeed/README.md)).
+`sim_workers` is the number of threads that help the sim (`/simworkers`, default 1), and `engine_args` gives headless more switches. A run with one worker says nothing about what only several threads do, such as units' ticks computed ahead: check that with `sim_workers` 4 and `engine_args` `/con sim_UnitTicksAheadMin=1;sim_ReconTickAheadMin=1`, which starts it from the first unit on.
+
+`perf` also times every replay: each job plays one replay at a time (the plan packs shards for one slot), at `/simworkers perf_workers` (default 0, the sim thread alone), with headless `--tick-times` and `SCFA_LUAGC_TIMING=1`. Each result gets `perf`: beat mean, p50 to p99.9 and max in ms, the beats outside the 70-beat Lua collection, the collections' count and times, CPU seconds, peak resident memory and page faults ([`Measure.h`](../replays/Measure.h)). The report job writes `perf.md` (also in the job summary), `perf.html` (charts per replay), `perf.json` and `perf.csv` (`scfa_replays perf-report`, replays with the verdict pass only); with `perf_base_run` (an earlier perf run's id) the replays both runs timed are compared. Runners differ in speed, so compare over many replays, or within one run. GitHub's runners expose no hardware counters (cache misses, memory trips): those come from fw0 runs. With `load_trace` too (and a `ref` whose headless has `--load-trace`), each passing replay also leaves its series in `results/series/<id>.json.gz` (beat and dispatch times, units and Lua heap every 10 beats, the collections, the CPU model and the lobby settings), and the report job checks the sim-speed model of issue 779 on them ([tools/simspeed](../simspeed/README.md)).
 
 Run both from master: caches saved on master are the ones every run reads. Anyone with write access to the repository can start them. The weekly prewarm fetches what is still missing and keeps the caches from expiring (GitHub drops a cache unused for 7 days): 3841's on Mondays, 3835's on Thursdays. Any other version needs a prewarm by hand before its run.
 
@@ -71,11 +74,12 @@ A pull request's workflow can read master's caches too, a fork's included, which
 | `PARITY_RETAIL_KEY` | `parity` environment secret | the file's passphrase |
 | `PARITY_RETAIL_ID` | `parity` environment variable | names the retail file, for example `v1`; change it when the file changes (only the jobs in the environment use it) |
 
-**Charts.** After a full run, update the run, the commit and the causes in `parity_chart.json`, then redraw the charts in `docs/images/` (the README and `docs/development/RETAIL_REPLAY_PARITY.md` show them). The script refuses a causes list that doesn't add up to the report's desyncs:
+**Charts.** After a full run, update the run, the commit and the causes in `parity_chart.json`, then redraw the charts in `docs/images/` (the README and `docs/development/RETAIL_REPLAY_PARITY.md` show them). The program refuses a causes list that doesn't add up to the report's desyncs:
 
 ```
 gh run download <run id> -R Draiget/scfa-re -n report -D tmp/parity-ci/run-<run id>/report
-python tools/parity-data/chart.py --report tmp/parity-ci/run-<run id>/report/report.json
+cmake -P tools/replays/Build.cmake
+build/replays-tool/scfa_replays charts --report tmp/parity-ci/run-<run id>/report/report.json
 ```
 
 ## The corpus
@@ -85,9 +89,10 @@ python tools/parity-data/chart.py --report tmp/parity-ci/run-<run id>/report/rep
 It is made from the FAF API, which needs a signed-in user:
 
 ```
-python corpus.py login                                  # prints a link and a code; tokens go to tmp/claude/
-python corpus.py export --first 26825749 --last 27067140 --out tmp/claude/export3835
-python corpus.py build --export tmp/claude/export3835 --retail-maps <pack>/fa/maps --top-maps 500 \
+cmake -P tools/replays/Build.cmake
+build/replays-tool/scfa_replays corpus login   # prints a link and a code; tokens go to tmp/claude/
+build/replays-tool/scfa_replays corpus export --first 26825749 --last 27067140 --out tmp/claude/export3835
+build/replays-tool/scfa_replays corpus build --export tmp/claude/export3835 --retail-maps <pack>/fa/maps --top-maps 500 \
   --out tools/parity-data/corpus/3835.tsv.gz
 ```
 
@@ -97,7 +102,7 @@ python corpus.py build --export tmp/claude/export3835 --retail-maps <pack>/fa/ma
 
 [corpus/3841.tsv.gz](corpus/3841.tsv.gz) is the same for game version 3841, the one FAF plays now (released on 13/11/2026), exported on 17/12/2026: ids 28,113,516 (the first replay recorded by the 3841 engine; 28,113,514 is still 3840, and a few later games by players who had not updated are 3840 too, which the prewarm's engine-version check leaves out) to 28,279,979 (the newest game then), 71,010 faf games in the export, 31,547 in the corpus (6,707 on retail maps, 21,441 on the top 500, 3,399 downloaded). `desynced/3841.txt` and `expected/3841.json` start empty.
 
-Failures that are not bugs of this engine are in `expected/<game version>.json` ([3835](expected/3835.json), [3840](expected/3840.json), [3841](expected/3841.json)), each with why: retail fails there too, the map reads the real-time clock, or the replay cannot be got. The report gives them the verdict `expected-desync` (or `expected-crash`, `expected-error`), leaves them out of the desync count and does not fail on them. A bug of ours does not belong in this file: fix it. A live game split needs no entry: when the players recorded different checksums and the sim equals one side, larger or smaller, the replay passes and the report lists the split. The sim's side is still checked to the end.
+Failures that are not bugs of this engine are in `expected/<game version>.json` ([3835](expected/3835.json), [3840](expected/3840.json), [3841](expected/3841.json)), each with why: retail fails there too, the map reads the real-time clock, or the replay cannot be got. A desync also has its `beat`, the first mismatched one: at any other beat it is a new failure, and the report names both. `"any"` is for a game whose beat is another at each run, and an entry without the field stops the report. The report gives them the verdict `expected-desync` (or `expected-crash`, `expected-error`), leaves them out of the desync count and does not fail on them. A bug of ours does not belong in this file: fix it. A live game split needs no entry: when the players recorded different checksums and the sim equals one side, larger or smaller, the replay passes and the report lists the split. The sim's side is still checked to the end.
 
 ## The pack
 
@@ -116,7 +121,7 @@ Headless never reads a texture, a sound or a movie, but it does ask whether some
 | `gamedata/*.nx2` | FAF's packages for the version, from FAF's updater |
 | `fa/gamedata/*.scd` | the retail archives: the one part FAF does not publish. Kept private: encrypted, behind a secret |
 | `fa/maps/X1CA_*/*_strings.lua` | the campaign maps' dialogue, in the retail file too: survival maps import it (`survival_horde_ee`, `xxx_survival`, `sh1r3_mycelium2_survival` and others), FAF's map vault does not serve the campaign maps, and without it the import errors in the sim and the replay desyncs (26830435 at beat 200). `init_ci.lua` mounts `fa/maps` at `/maps` |
-| `vault/` | empty; `shard.py` gives each replay a vault of its own with its map and M28AI version |
+| `vault/` | empty; `scfa_replays shard` gives each replay a vault of its own with its map and M28AI version |
 | `manifest.json` | game version, kept types, SHA-256 of every source file |
 
 The retail maps come from FAF's map vault like any other map: their `.scmap` and Lua files are the game's (x1mp_005 and scmp_009 compared file for file; FAF adds previews and leaves out the editor's `.raw` files), and 26902315 matches every checksum on FAF's x1mp_005. The retail archives FAF's init never mounts (`schook`, `moholua`, `mohodata`, `lua`, `editor`, `ambience`) are left out.
@@ -126,7 +131,7 @@ The retail maps come from FAF's map vault like any other map: their `.scmap` and
 For a new copy of the retail archives and campaign strings (they do not change between FAF versions; a file made before 31/10/2026 has no campaign strings and needs remaking):
 
 ```
-python make_pack.py retail --fa <game install> --out <dir>
+scfa_replays pack retail --fa <game install> --out <dir>
 tar -C <dir> -cf - . | xz -9 | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:KEY -out faf-parity-retail-v1.tar.xz.enc
 ```
 
@@ -139,21 +144,21 @@ When headless or the game data changes, check that the pack still holds every fi
 1. Trace a set of replays with headless `--disk-trace` ([SWITCHES.md](../../docs/reference/SWITCHES.md#headless)) and check which file types it reads:
 
    ```
-   python make_pack.py types runs/*.disk
+   scfa_replays pack types --traces runs/*.disk
    ```
 
-   `content types:` lists them; `NOT IN CONTENT_TYPES:` means headless read a type the pack would empty, so add it to `CONTENT_TYPES` first.
+   `content types:` lists them; `NOT IN CONTENT_TYPES:` means headless read a type the pack would empty, so add it to `ContentTypes` in [`Pack.cpp`](../replays/Pack.cpp) first.
 
 2. Build a whole pack from local data (with `--vault` and `--m28` also the vault maps and M28AI versions, to play from locally):
 
    ```
-   python make_pack.py build --fa <game install> --faf <FAF data folder> --init <FAF data folder>/bin/init_faf.lua --out <pack>
+   scfa_replays pack build --fa <game install> --faf <FAF data folder> --init <FAF data folder>/bin/init_faf.lua --out <pack>
    ```
 
 3. Check that every file the traces read is in the pack with its bytes:
 
    ```
-   python make_pack.py verify --pack <pack> --root <game install>/maps=fa/maps --root <vault>/maps=vault/maps runs/*.disk
+   scfa_replays pack verify --pack <pack> --root <game install>/maps=fa/maps --root <vault>/maps=vault/maps --traces runs/*.disk
    ```
 
 4. Play the replays on the pack (`/init <pack>/bin/init_ci.lua`) and compare their `--digests` files with the runs on the full data: they must be identical. On 29/10/2026 the core set's nine traced runs matched, digest file for digest file.

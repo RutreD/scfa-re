@@ -29,13 +29,20 @@ namespace scfa::diag
    */
   void InstallCrtDiagnosticHooks(const CrtDiagOptions& options = {});
 
-  /** Log file path beside the executable (scfa_diag.log). */
+  /**
+   * Log file path beside the executable (scfa_diag.log). Any thread and a crash handler may ask; every program's
+   * entry asks first, so that they only read it.
+   */
   const char* DiagLogPath();
 
-  /** Appends one line to scfa_diag.log; open/write/close, crash-safe. Format-checked by the compiler. */
+  /**
+   * Appends one line to scfa_diag.log; open/write/close, crash-safe. Format-checked by the compiler.
+   */
   [[gnu::format(printf, 1, 2)]] void DiagLine(const char* format, ...);
 
-  /** Captures and symbolises the current thread's stack into scfa_diag.log. */
+  /**
+   * Captures and symbolises the current thread's stack into scfa_diag.log.
+   */
   void DiagLogStack(const char* tag);
 
   /**
@@ -44,7 +51,9 @@ namespace scfa::diag
    */
   void DiagDescribeAddress(const void* address, char* out, std::size_t outBytes);
 
-  /** True when dbghelp is initialized for this process (lazy, once). */
+  /**
+   * True when dbghelp is initialized for this process (lazy, once).
+   */
   bool DiagSymbolsReady();
 
 } // namespace scfa::diag

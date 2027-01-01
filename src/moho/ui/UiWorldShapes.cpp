@@ -28,7 +28,9 @@ namespace
   constexpr const char* kGlobalLuaClassName = "<global>";
   constexpr const char* kUnknownColorFmt = "Invalid color: %s";
   constexpr lua_Number kDefaultThickness = 0.15f;
-  /// The patch's lower bound on a shape's thickness, in LOD units (`std::max(thickness / lod, 2.f)`).
+  /**
+   * The patch's lower bound on a shape's thickness, in LOD units (`std::max(thickness / lod, 2.f)`).
+   */
   constexpr float kMinimumThicknessLodUnits = 2.0f;
 
   /**
@@ -54,7 +56,9 @@ namespace
   RenderWorldPass sPass;
   float sRenderWorldFrameSeconds = 0.0f; // `delta_frame`
 
-  /** The patch's `ToVector` (include/utility.h): `{t[1], t[2], t[3]}`, zero for a non-table. */
+  /**
+   * The patch's `ToVector` (include/utility.h): `{t[1], t[2], t[3]}`, zero for a non-table.
+   */
   [[nodiscard]] moho::Vector3f ReadLuaVector(
     lua_State* const L,
     const int index
@@ -75,7 +79,9 @@ namespace
     return result;
   }
 
-  /** The head every draw function shares: false means `return 0`. */
+  /**
+   * The head every draw function shares: false means `return 0`.
+   */
   [[nodiscard]] bool EnterShapeCall(
     lua_State* const L,
     const char* const outsideMessage
@@ -105,7 +111,9 @@ namespace
 
   LastParsedColor sLastParsedColor;
 
-  /** `moho::TryConvertToColor` on `text`, or the engine's "Unknown color" error. */
+  /**
+   * `moho::TryConvertToColor` on `text`, or the engine's "Unknown color" error.
+   */
   [[nodiscard]] std::uint32_t ParseColorArgument(
     lua_State* const L,
     const char* const text
@@ -135,7 +143,9 @@ namespace
     return sPass.mCamera->viewport.ProjectViewportWidthRow2(point);
   }
 
-  /** At least two LOD units: the patch's `std::max(thickness / lod, 2.f)`. */
+  /**
+   * At least two LOD units: the patch's `std::max(thickness / lod, 2.f)`.
+   */
   [[nodiscard]] float ThicknessInLodUnits(
     const float thickness,
     const float lod
@@ -155,7 +165,9 @@ namespace
     record.mPoints[index][2] = point.z;
   }
 
-  /** Draws through the batcher now, as the patch does, or keeps the record for the GPU path. */
+  /**
+   * Draws through the batcher now, as the patch does, or keeps the record for the GPU path.
+   */
   void SubmitShape(
     const moho::WorldShapeRecord& record
   )
@@ -167,7 +179,9 @@ namespace
     }
   }
 
-  /** The patch's `Vector3f::normalized` (include/Maths.h): unchanged when the length is not positive. */
+  /**
+   * The patch's `Vector3f::normalized` (include/Maths.h): unchanged when the length is not positive.
+   */
   [[nodiscard]] moho::Vector3f NormalizedOrSame(
     const moho::Vector3f& v
   )
@@ -187,7 +201,9 @@ void moho::UI_SetRenderWorldFrameSeconds(
   sRenderWorldFrameSeconds = frameSeconds;
 }
 
-/** FAF FA-Binary-Patches (section/DrawFunc.cpp, CustomDraw, the end of `CUIWorldView::Render`). */
+/**
+ * FAF FA-Binary-Patches (section/DrawFunc.cpp, CustomDraw, the end of `CUIWorldView::Render`).
+ */
 void moho::CUIWorldView::RenderWorldShapes(
   CD3DPrimBatcher* const batcher
 )

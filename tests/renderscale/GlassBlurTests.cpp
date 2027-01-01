@@ -25,7 +25,9 @@ namespace
 {
   using Row = std::vector<double>;
 
-  /// Numbers with no pattern, the same each run.
+  /**
+   * Numbers with no pattern, the same each run.
+   */
   [[nodiscard]] Row Noise(
     const std::size_t count
   )
@@ -39,7 +41,9 @@ namespace
     return row;
   }
 
-  /// A filtered read at this place, in texels (texel i has its middle at i), clamped at the ends.
+  /**
+   * A filtered read at this place, in texels (texel i has its middle at i), clamped at the ends.
+   */
   [[nodiscard]] double Read(
     const Row& row,
     const double at
@@ -52,7 +56,9 @@ namespace
     return (row[left] * (1 - part)) + (row[right] * part);
   }
 
-  /// frame.fx's TBlurHorizontal along a row.
+  /**
+   * frame.fx's TBlurHorizontal along a row.
+   */
   [[nodiscard]] Row FrameBlur(
     const Row& row
   )
@@ -105,8 +111,10 @@ TEST(
   }
 }
 
-// ui_GlassFromWorld: the world's own picture lies in the top left of its target, and what is beside it is no part of
-// it.
+/**
+ * ui_GlassFromWorld: the world's own picture lies in the top left of its target, and what is beside it is no part of
+ * it.
+ */
 TEST(
   GlassBlur,
   APartIsReadLikeAPictureOfItsOwn

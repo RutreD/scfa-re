@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cstdint>
@@ -91,7 +92,9 @@ namespace
     std::string head;
     std::string body;
 
-    /** A header's value; empty without it. */
+    /**
+     * A header's value; empty without it.
+     */
     std::string Header(
       const std::string& name
     ) const
@@ -105,11 +108,15 @@ namespace
     }
   };
 
-  /** A connection to the share on 127.0.0.1, which takes one request after another. */
+  /**
+   * A connection to the share on 127.0.0.1, which takes one request after another.
+   */
   class Connection
   {
   public:
-    /** From `from`, another address of this computer's, when it names one. */
+    /**
+     * From `from`, another address of this computer's, when it names one.
+     */
     explicit Connection(
       const std::uint16_t port,
       const std::string& from = {}
@@ -145,7 +152,27 @@ namespace
       return mSocket != net::kInvalidSocket && net::SendAll(mSocket, request.data(), request.size());
     }
 
-    /** Whether the share closed the connection within `wait`. */
+    /**
+     * Takes `size` bytes of what comes and drops them.
+     */
+    bool Take(
+      std::size_t size
+    )
+    {
+      std::vector<char> bytes(64u << 10);
+      while (size > 0) {
+        const auto got = ::recv(mSocket, bytes.data(), static_cast<int>(std::min(size, bytes.size())), 0);
+        if (got <= 0) {
+          return false;
+        }
+        size -= static_cast<std::size_t>(got);
+      }
+      return true;
+    }
+
+    /**
+     * Whether the share closed the connection within `wait`.
+     */
     bool Closed(
       const std::chrono::milliseconds wait
     )
@@ -157,7 +184,9 @@ namespace
       return ::recv(mSocket, &byte, 1, 0) <= 0;
     }
 
-    /** The next answer, as long as its Content-Length says; status 0 when the share closed the connection instead. */
+    /**
+     * The next answer, as long as its Content-Length says; status 0 when the share closed the connection instead.
+     */
     Reply Read()
     {
       Reply reply;
@@ -185,10 +214,20 @@ namespace
       return read;
     }
 
-    /** Whether the share closes it, with nothing more to read: it waits for that. */
+    /**
+     * Whether the share closes it, with nothing more to read: it waits for that.
+     */
     bool Closed()
     {
       return mReceived.empty() && !More() && !mTimedOut;
+    }
+
+    /**
+     * Whether the last read ended without bytes and without the connection's end.
+     */
+    bool TimedOut() const
+    {
+      return mTimedOut;
     }
 
   private:
@@ -208,7 +247,9 @@ namespace
     bool mTimedOut = false;
   };
 
-  /** Sends `request` as it is on a connection of its own, which the share closes after its answer. */
+  /**
+   * Sends `request` as it is on a connection of its own, which the share closes after its answer.
+   */
   Reply Ask(
     const std::uint16_t port,
     const std::string& request
@@ -249,7 +290,9 @@ namespace
     return Ask(port, "POST " + target + " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n");
   }
 
-  /** A share of two files, one of them empty, on 127.0.0.1 and a free port, with the PIN 123456. */
+  /**
+   * A share of two files, one of them empty, on 127.0.0.1 and a free port, with the PIN 123456.
+   */
   class Share : public ::testing::Test
   {
   protected:
@@ -284,7 +327,9 @@ namespace
       ASSERT_NE(port, 0);
     }
 
-    /** prepare-download with the right PIN: the session for the downloads. */
+    /**
+     * prepare-download with the right PIN: the session for the downloads.
+     */
     std::string Session()
     {
       const Reply reply = Post(port, "/api/localsend/v2/prepare-download?pin=123456");
@@ -655,7 +700,9 @@ TEST_F(
   EXPECT_EQ(state.total, content.size());
 }
 
-// Another device on the network that asks without the PIN isn't the phone the launcher names.
+/**
+ * Another device on the network that asks without the PIN isn't the phone the launcher names.
+ */
 TEST_F(
   Share,
   OnlyAPhoneWithThePinIsNamed
@@ -672,7 +719,9 @@ TEST_F(
   EXPECT_FALSE(Session().empty());
 }
 
-// A device that keeps asking without the PIN doesn't hold the share open past its idle time.
+/**
+ * A device that keeps asking without the PIN doesn't hold the share open past its idle time.
+ */
 TEST_F(
   Share,
   RequestsWithoutThePinDontKeepItOpen
@@ -775,7 +824,9 @@ TEST_F(
   EXPECT_EQ(state.filesSent, 2);
 }
 
-// A connection held open would hold off the idle stop, so only the phone gets one: a file takes its session.
+/**
+ * A connection held open would hold off the idle stop, so only the phone gets one: a file takes its session.
+ */
 TEST_F(
   Share,
   EveryOtherAnswerEndsTheConnection
@@ -905,7 +956,9 @@ TEST_F(
   EXPECT_EQ(hostless.body.find("intent://"), std::string::npos);
 }
 
-// Every address of 127.0.0.0/8 is this computer's: another one stands for another device on the network.
+/**
+ * Every address of 127.0.0.0/8 is this computer's: another one stands for another device on the network.
+ */
 TEST_F(
   Share,
   FiveWrongPinsShutOutTheirAddressAlone
@@ -1038,18 +1091,21 @@ TEST_F(
 
 TEST_F(
   Share,
-  APortInUseIsAnError
+  ATakenPortGivesWayToAFreeOne
 )
 {
   Start();
+  const std::uint16_t taken = port;
   PhoneShare second;
   PhoneShareSettings same = settings;
-  same.port = port;
+  same.port = taken;
   const auto started = second.Start(same);
-  ASSERT_FALSE(started.has_value());
-  EXPECT_NE(started.error().find("can't be opened"), std::string::npos) << started.error();
-  EXPECT_FALSE(second.State().running);
-  // The first one still answers.
+  ASSERT_TRUE(started.has_value()) << started.error();
+  EXPECT_TRUE(second.State().running);
+  EXPECT_NE(second.State().port, taken);
+  // Both answer, each on its own port.
+  EXPECT_FALSE(Session().empty());
+  port = second.State().port;
   EXPECT_FALSE(Session().empty());
 }
 
@@ -1106,7 +1162,9 @@ TEST_F(
   EXPECT_GE(state.apkSent, apkBytes.size());
 }
 
-// The app's address counts wrong PINs as the page and the game files do: it is no way to try on.
+/**
+ * The app's address counts wrong PINs as the page and the game files do: it is no way to try on.
+ */
 TEST_F(
   Share,
   WrongPinsAtTheApkShutOutTheirAddress
@@ -1124,8 +1182,10 @@ TEST_F(
   EXPECT_FALSE(share.State().apkDownloaded);
 }
 
-// The launcher starts a new share for the game files, with a new PIN. The phone's browser may still ask for the APK
-// with the old one, as often as it likes: the app gets its files all the same.
+/**
+ * The launcher starts a new share for the game files, with a new PIN. The phone's browser may still ask for the APK
+ * with the old one, as often as it likes: the app gets its files all the same.
+ */
 TEST_F(
   Share,
   AnOldPinAskedAgainDoesntShutThePhoneOut
@@ -1140,8 +1200,150 @@ TEST_F(
   EXPECT_FALSE(Session().empty());
 }
 
-// A phone whose Wi-Fi dropped twice within the share's timeouts: sixteen lost connections, and the app's eight new
-// ones.
+namespace
+{
+  /**
+   * A share that holds each connection's thread as it ends, until the test is over.
+   */
+  class ShareThatHoldsEndedConnections : public Share
+  {
+  protected:
+    void SetUp() override
+    {
+      Share::SetUp();
+      settings.requestTime = std::chrono::minutes(10); // no open one ends by itself, however slow the machine
+      settings.ending = [this](const bool closed) {
+        if (closed == holdClosed) {
+          over.wait(false);
+        }
+      };
+    }
+
+    void TearDown() override
+    {
+      over = true;
+      over.notify_all();
+      Share::TearDown();
+    }
+
+    /**
+     * Opens a connection, sends `request` and reads the answer to its end; the connection stays open here.
+     */
+    void AskOnANewConnection(
+      const std::string& request,
+      const int status
+    )
+    {
+      SCOPED_TRACE(request);
+      connections.push_back(std::make_unique<Connection>(port, "127.0.0.1"));
+      ASSERT_TRUE(connections.back()->Send(request));
+      last = connections.back()->Read();
+      ASSERT_EQ(last.status, status) << "connection " << connections.size();
+    }
+
+    /**
+     * With one place left: the second one gets an answer only when the first has given its place up.
+     */
+    void AskTwice(
+      const std::string& request,
+      const int status
+    )
+    {
+      ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(request, status));
+      ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(request, status));
+    }
+
+    std::vector<std::unique_ptr<Connection>> connections;
+    Reply last;
+    /**
+     * Whether a connection is held once it is closed, or before, with its last answer out.
+     */
+    std::atomic<bool> holdClosed{false};
+    std::atomic<bool> over{false};
+  };
+} // namespace
+
+// Who has read an answer to its end may open the next connection at once: the one before no longer takes a place,
+// however long its thread still needs.
+TEST_F(
+  ShareThatHoldsEndedConnections,
+  AStrangersAnsweredConnectionTakesNoPlace
+)
+{
+  Start();
+  // All but one of the six that a stranger may have; none says a word.
+  for (int i = 0; i < 5; ++i) {
+    connections.push_back(std::make_unique<Connection>(port, "127.0.0.1"));
+  }
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/nothing"), 404));
+  ASSERT_NO_FATAL_FAILURE(AskTwice("nonsense\r\n\r\n", 400));
+  ASSERT_NO_FATAL_FAILURE(AskTwice("GET /" + std::string(9000, 'a'), 431));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/apk?pin=123456"), 404)); // no app to give
+  ASSERT_NO_FATAL_FAILURE(
+    AskTwice("POST /api/localsend/v2/prepare-download?pin=000000 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n", 401)
+  );
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/api/localsend/v2/download?sessionId=none&fileId=0"), 403));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/"), 200));
+}
+
+TEST_F(
+  ShareThatHoldsEndedConnections,
+  APhonesAnsweredConnectionTakesNoPlace
+)
+{
+  Write(folder / "scfa-re.apk", TestBytes(128));
+  settings.apkPath = folder / "scfa-re.apk";
+  Write(folder / "short.scd", "less than listed");
+  settings.files.push_back({"fa/gamedata/short.scd", folder / "short.scd", 1000});
+  Start();
+  const std::string prepare = "POST /api/localsend/v2/prepare-download?pin=123456 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+  ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(prepare, 200));
+  const auto json = scfa::online::ParseJson(last.body);
+  ASSERT_TRUE(json.has_value());
+  const std::string file = "/api/localsend/v2/download?sessionId=" + json->String("sessionId") + "&fileId=";
+  const std::string close = "Connection: close\r\n";
+  // All but one of the 28 that a phone may have, each open for its next file.
+  for (int i = 0; i < 27; ++i) {
+    ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(GetRequest(file + "1"), 200));
+  }
+  ASSERT_NO_FATAL_FAILURE(AskTwice(prepare, 200));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/?pin=123456", "User-Agent: Android\r\n"), 302));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/apk?pin=123456"), 200));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest("/apk?pin=123456", "Range: bytes=128-\r\n"), 416));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest(file + "0", close), 200));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest(file + "1", close), 200)); // empty: its head is all there is
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest(file + "0", close + "Range: bytes=300000-\r\n"), 416));
+  ASSERT_NO_FATAL_FAILURE(AskTwice(GetRequest(file + "9", close), 404));
+  // A file that became shorter ends without a whole answer, and the phone asks again at once.
+  holdClosed = true;
+  ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(GetRequest(file + "2"), 0));
+  EXPECT_FALSE(connections.back()->TimedOut());
+  // The other side: one that stays open takes the last place, and the next is refused.
+  ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(GetRequest(file + "0"), 200));
+  EXPECT_EQ(Connection(port, "127.0.0.1").Read().status, 503);
+}
+
+/**
+ * A phone that doesn't read its last answers gives their places up and opens more: the threads they hold have a limit
+ * of their own.
+ */
+TEST_F(
+  ShareThatHoldsEndedConnections,
+  AnsweredConnectionsHoldAtMost64Threads
+)
+{
+  Start();
+  const std::string prepare = "POST /api/localsend/v2/prepare-download?pin=123456 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n";
+  for (int i = 0; i < 64; ++i) {
+    ASSERT_NO_FATAL_FAILURE(AskOnANewConnection(prepare, 200));
+  }
+  EXPECT_EQ(Connection(port, "127.0.0.1").Read().status, 503);
+}
+
+/**
+ * A phone whose Wi-Fi dropped twice within the share's timeouts: sixteen lost connections, and the app's eight new
+ * ones.
+ */
 TEST_F(
   Share,
   APhoneBackFromTwoDropsGetsAllItsConnections
@@ -1390,6 +1592,55 @@ TEST_F(
   EXPECT_TRUE(share.State().apkDownloaded);
 }
 
+/**
+ * A connection that breaks off inside the first piece: the phone goes on from the byte that it got, not from the end of
+ * a piece (https://github.com/Draiget/scfa-re/issues/1065).
+ */
+TEST_F(
+  Share,
+  ApkResumedInsideAPieceMarksCompleted
+)
+{
+  const std::size_t size = 9u << 20;
+  Write(folder / "scfa-re.apk", std::string(size, 'A'));
+  settings.apkPath = folder / "scfa-re.apk";
+  Start();
+
+  constexpr std::size_t kGot = 64u << 10;
+  {
+    net::SocketHandle s = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    // Little room at this end, so that the first piece can't leave the share whole.
+    const int room = 16 << 10;
+    setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&room), sizeof(room));
+    const sockaddr_in to = net::MakeAddress("127.0.0.1", port);
+    ASSERT_EQ(connect(s, reinterpret_cast<const sockaddr*>(&to), sizeof(to)), 0);
+    const std::string req = "GET /apk?pin=123456 HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+    ASSERT_TRUE(net::SendAll(s, req.data(), req.size()));
+    std::string got;
+    std::size_t body = std::string::npos;
+    char buffer[4096];
+    while (body == std::string::npos || got.size() < body + kGot) {
+      const int n = ::recv(s, buffer, sizeof(buffer), 0);
+      ASSERT_GT(n, 0);
+      got.append(buffer, static_cast<std::size_t>(n));
+      if (const std::size_t end = got.find("\r\n\r\n"); body == std::string::npos && end != std::string::npos) {
+        body = end + 4;
+      }
+    }
+    net::CloseSocket(s);
+  }
+  EXPECT_FALSE(share.State().apkDownloaded);
+
+  const Reply rest = Get(port, "/apk?pin=123456", "Range: bytes=" + std::to_string(kGot) + "-\r\n");
+  EXPECT_EQ(rest.status, 206);
+  EXPECT_EQ(rest.body.size(), size - kGot);
+  // The share notes it just after its last byte has left.
+  for (int i = 0; i < 100 && !share.State().apkDownloaded; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  EXPECT_TRUE(share.State().apkDownloaded);
+}
+
 TEST(
   PhoneShareApk,
   RejectsHttp503ManifestWithoutDownloadingApk
@@ -1526,4 +1777,408 @@ TEST(
   EXPECT_EQ(server.ApkHits(), 2);
   EXPECT_EQ(fs::file_size(repaired->path), apkBytes.size());
   fs::remove_all(cache);
+}
+
+TEST(
+  PhoneShareTest,
+  PhysicalAdaptersOutrankVirtualAndVpnRoutes
+)
+{
+  using scfa::online::OrderPhoneShareAddresses;
+  using scfa::online::OwnNetwork;
+
+  const std::vector<OwnNetwork> networks = {
+    {0xC6336402, 24, true, true},   // 198.51.100.2: VPN default route
+    {0xCB007101, 20, false, true},  // 203.0.113.1: WSL virtual switch
+    {0xC000022A, 24, true, false},  // 192.0.2.42: physical Wi-Fi
+    {0x7F000001, 8, false, false},  // 127.0.0.1: loopback (filtered)
+    {0xA9FE0102, 16, false, false}, // link-local (filtered)
+    {0xC000022A, 24, true, false},  // duplicate
+  };
+  const std::vector<std::string> ordered = OrderPhoneShareAddresses(networks, "198.51.100.2");
+  ASSERT_EQ(ordered.size(), 3u);
+  EXPECT_EQ(ordered[0], "192.0.2.42");
+  EXPECT_EQ(ordered[1], "198.51.100.2");
+  EXPECT_EQ(ordered[2], "203.0.113.1");
+
+  const std::vector<OwnNetwork> physicals = {
+    {0xC6336405, 24, false, false}, // 198.51.100.5: physical without gateway
+    {0xC000020A, 24, true, false},  // 192.0.2.10: physical with gateway
+    {0xC000022A, 24, true, false},  // 192.0.2.42: physical primary
+  };
+  const std::vector<std::string> physicalOrdered = OrderPhoneShareAddresses(physicals, "192.0.2.42");
+  ASSERT_EQ(physicalOrdered.size(), 3u);
+  EXPECT_EQ(physicalOrdered[0], "192.0.2.42");
+  EXPECT_EQ(physicalOrdered[1], "192.0.2.10");
+  EXPECT_EQ(physicalOrdered[2], "198.51.100.5");
+}
+
+TEST_F(
+  Share,
+  SessionDoneAndCancelUpdateState
+)
+{
+  Start();
+  const Reply bad = Post(port, "/api/localsend/v2/done?sessionId=unknown");
+  EXPECT_EQ(bad.status, 403);
+
+  const std::string session = Session();
+  ASSERT_FALSE(session.empty());
+  EXPECT_FALSE(share.State().finished);
+  EXPECT_FALSE(share.State().cancelled);
+
+  const Reply cancelReply = Post(port, "/api/localsend/v2/cancel?sessionId=" + session);
+  EXPECT_EQ(cancelReply.status, 200);
+  EXPECT_TRUE(share.State().cancelled);
+  EXPECT_FALSE(share.State().finished);
+
+  const Reply doneReply = Post(port, "/api/localsend/v2/done?sessionId=" + session);
+  EXPECT_EQ(doneReply.status, 200);
+  EXPECT_TRUE(share.State().finished);
+  EXPECT_FALSE(share.State().cancelled);
+  EXPECT_FALSE(share.State().running);
+
+  // Starting a fresh share clears prior finished/cancelled state.
+  Start();
+  EXPECT_TRUE(share.State().running);
+  EXPECT_FALSE(share.State().finished);
+  EXPECT_FALSE(share.State().cancelled);
+}
+
+TEST_F(
+  Share,
+  SessionPlanUpdatesPlannedTotals
+)
+{
+  Start();
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=unknown&bytes=100&files=1").status, 403);
+
+  const std::string session = Session();
+  ASSERT_FALSE(session.empty());
+  EXPECT_FALSE(share.State().hasPlan);
+  EXPECT_EQ(share.State().plannedTotal, 0u);
+  EXPECT_EQ(share.State().plannedFiles, 0);
+
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=" + session + "&bytes=abc&files=1").status, 400);
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=" + session + "&files=1").status, 400);
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=" + session + "&bytes=100&files=-1").status, 400);
+  EXPECT_FALSE(share.State().hasPlan);
+  EXPECT_EQ(share.State().plannedTotal, 0u);
+  EXPECT_EQ(share.State().plannedFiles, 0);
+
+  const Reply planReply = Post(port, "/api/localsend/v2/plan?sessionId=" + session + "&bytes=26214400&files=1");
+  EXPECT_EQ(planReply.status, 200);
+  EXPECT_TRUE(share.State().hasPlan);
+  EXPECT_EQ(share.State().plannedTotal, 26214400u);
+  EXPECT_EQ(share.State().plannedFiles, 1);
+
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=" + session + "&bytes=bad").status, 400);
+  EXPECT_TRUE(share.State().hasPlan);
+  EXPECT_EQ(share.State().plannedTotal, 26214400u);
+  EXPECT_EQ(share.State().plannedFiles, 1);
+
+  const Reply updateReply = Post(port, "/api/localsend/v2/plan?sessionId=" + session + "&bytes=28000000&files=3");
+  EXPECT_EQ(updateReply.status, 200);
+  EXPECT_TRUE(share.State().hasPlan);
+  EXPECT_EQ(share.State().plannedTotal, 28000000u);
+  EXPECT_EQ(share.State().plannedFiles, 3);
+}
+
+TEST_F(
+  Share,
+  TwoSessionsKeepRunningUntilBothFinish
+)
+{
+  Start();
+  const std::string first = Session();
+  const std::string second = Session();
+  ASSERT_FALSE(first.empty());
+  ASSERT_FALSE(second.empty());
+  ASSERT_NE(first, second);
+
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=" + first + "&bytes=1000&files=2").status, 200);
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=" + second + "&bytes=2000&files=3").status, 200);
+  EXPECT_TRUE(share.State().hasPlan);
+  EXPECT_EQ(share.State().plannedTotal, 3000u);
+  EXPECT_EQ(share.State().plannedFiles, 5);
+
+  EXPECT_EQ(Post(port, "/api/localsend/v2/done?sessionId=" + first).status, 200);
+  EXPECT_TRUE(share.State().running);
+  EXPECT_FALSE(share.State().finished);
+
+  const Reply secondFile = Get(port, "/api/localsend/v2/download?sessionId=" + second + "&fileId=0");
+  EXPECT_EQ(secondFile.status, 200);
+  EXPECT_FALSE(secondFile.body.empty());
+
+  EXPECT_EQ(Post(port, "/api/localsend/v2/done?sessionId=" + second).status, 200);
+  EXPECT_TRUE(share.State().finished);
+  EXPECT_FALSE(share.State().running);
+}
+
+TEST_F(
+  Share,
+  CancelledSessionPlanDoesNotInflateRetryPlan
+)
+{
+  Start();
+  const std::string first = Session();
+  ASSERT_FALSE(first.empty());
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=" + first + "&bytes=1000&files=2").status, 200);
+  EXPECT_EQ(Post(port, "/api/localsend/v2/cancel?sessionId=" + first).status, 200);
+  EXPECT_TRUE(share.State().cancelled);
+  EXPECT_EQ(share.State().plannedTotal, 1000u);
+  EXPECT_EQ(share.State().plannedFiles, 2);
+
+  const std::string second = Session();
+  ASSERT_FALSE(second.empty());
+  ASSERT_NE(first, second);
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=" + second + "&bytes=2000&files=3").status, 200);
+  EXPECT_FALSE(share.State().cancelled);
+  EXPECT_EQ(share.State().plannedTotal, 2000u);
+  EXPECT_EQ(share.State().plannedFiles, 3);
+
+  EXPECT_EQ(Post(port, "/api/localsend/v2/done?sessionId=" + second).status, 200);
+  EXPECT_TRUE(share.State().finished);
+  EXPECT_FALSE(share.State().running);
+}
+
+TEST_F(
+  Share,
+  AResumedTransferCountsItsOwnBytesAgainstItsOwnPlan
+)
+{
+  Start();
+  const auto begin = [&](const std::uint64_t planned) {
+    const std::string session = Session();
+    EXPECT_EQ(
+      Post(port, "/api/localsend/v2/plan?sessionId=" + session + "&bytes=" + std::to_string(planned) + "&files=1")
+        .status,
+      200
+    );
+    return session;
+  };
+  const auto fetch = [&](const std::string& session, const std::size_t from) {
+    const std::string range = "Range: bytes=" + std::to_string(from) + "-\r\n";
+    EXPECT_EQ(Get(port, "/api/localsend/v2/download?sessionId=" + session + "&fileId=0", range).status, 206);
+  };
+  const std::string first = begin(200000);
+  fetch(first, content.size() - 200000);
+  EXPECT_EQ(share.State().plannedSent, 200000u);
+  EXPECT_EQ(Post(port, "/api/localsend/v2/cancel?sessionId=" + first).status, 200);
+
+  // The second try has 50000 bytes to bring: nothing of them is there yet, whatever the first one brought.
+  const std::string second = begin(50000);
+  EXPECT_EQ(share.State().plannedTotal, 50000u);
+  EXPECT_EQ(share.State().plannedSent, 0u);
+  fetch(second, content.size() - 20000);
+  EXPECT_EQ(share.State().plannedSent, 20000u);
+  EXPECT_EQ(share.State().sent, 220000u);
+
+  // Cancelled as well, it is still the only one shown.
+  EXPECT_EQ(Post(port, "/api/localsend/v2/cancel?sessionId=" + second).status, 200);
+  EXPECT_TRUE(share.State().cancelled);
+  EXPECT_EQ(share.State().plannedTotal, 50000u);
+  EXPECT_EQ(share.State().plannedSent, 20000u);
+
+  // A third one whose plan got lost doesn't show the old plan, which would stand still.
+  fetch(Session(), content.size() - 30000);
+  EXPECT_FALSE(share.State().hasPlan);
+  EXPECT_EQ(share.State().plannedTotal, 0u);
+  EXPECT_EQ(share.State().sent, 250000u);
+}
+
+TEST_F(
+  Share,
+  ANewSessionEndsTheAddresssOldOneThatSaidNothing
+)
+{
+  // The first try lost its Wi-Fi or had too little room, and the app never said that it ended.
+  Start();
+  const std::string first = Session();
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=" + first + "&bytes=1000&files=2").status, 200);
+  EXPECT_EQ(Get(port, "/api/localsend/v2/download?sessionId=" + first + "&fileId=0").status, 200);
+
+  const std::string second = Session();
+  EXPECT_FALSE(share.State().cancelled);
+  EXPECT_EQ(Post(port, "/api/localsend/v2/plan?sessionId=" + second + "&bytes=2000&files=3").status, 200);
+  EXPECT_EQ(share.State().plannedTotal, 2000u);
+  EXPECT_EQ(share.State().plannedFiles, 3);
+
+  EXPECT_EQ(Post(port, "/api/localsend/v2/done?sessionId=" + second).status, 200);
+  EXPECT_TRUE(share.State().finished);
+  EXPECT_FALSE(share.State().running);
+}
+
+TEST_F(
+  Share,
+  AnOldSessionsDownloadEndsWithItsConnection
+)
+{
+  // The computer still sends to the first try when the phone, back on its Wi-Fi, begins the second.
+  const std::uint64_t size = 64u << 20;
+  Write(folder / "long.sfd", "");
+  fs::resize_file(folder / "long.sfd", size);
+  settings.files.push_back({"fa/movies/long.sfd", folder / "long.sfd", size});
+  Start();
+  const auto wait = [](const auto& until) {
+    for (int i = 0; i < 200 && !until(); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    return until();
+  };
+  std::string second;
+  {
+    Connection stuck(port);
+    ASSERT_TRUE(stuck.Send(GetRequest("/api/localsend/v2/download?sessionId=" + Session() + "&fileId=2")));
+    ASSERT_TRUE(wait([&] {
+      return share.State().activeDownloads == 1;
+    }));
+    second = Session();
+    EXPECT_EQ(Post(port, "/api/localsend/v2/done?sessionId=" + second).status, 200);
+    EXPECT_FALSE(share.State().finished);
+    EXPECT_TRUE(share.State().running);
+  }
+  EXPECT_TRUE(wait([&] {
+    return !share.State().running;
+  }));
+  EXPECT_TRUE(share.State().finished);
+  EXPECT_EQ(share.State().stopped, "Transfer complete");
+}
+
+TEST_F(
+  Share,
+  APhonesEndWaitsForAnotherThatTakesTheApp
+)
+{
+  const std::uint64_t size = 64u << 20;
+  Write(folder / "scfa-re.apk", "");
+  fs::resize_file(folder / "scfa-re.apk", size);
+  settings.apkPath = folder / "scfa-re.apk";
+  Start();
+  const std::string session = Session();
+  const std::string post = " HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\n\r\n";
+  {
+    // The other phone takes the first pieces and then stops, so the app stays on its way. The share counts whole pieces
+    // of 1 MB: with nothing read, the first one ends only where the system's buffers hold so much.
+    Connection other(port, "127.0.0.2");
+    ASSERT_TRUE(other.Send(GetRequest("/apk?pin=123456")));
+    ASSERT_TRUE(other.Take(2u << 20));
+    for (int i = 0; i < 200 && share.State().apkSent == 0; ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+    ASSERT_GT(share.State().apkSent, 0u);
+    EXPECT_EQ(Post(port, "/api/localsend/v2/done?sessionId=" + session).status, 200);
+    EXPECT_TRUE(share.State().running);
+    EXPECT_FALSE(share.State().finished);
+  }
+  // Its connection broke off: it goes on with the rest, and then asks for the files.
+  {
+    Connection other(port, "127.0.0.2");
+    ASSERT_TRUE(other.Send(
+      GetRequest("/apk?pin=123456", "Connection: close\r\nRange: bytes=" + std::to_string(size - 1000) + "-\r\n")
+    ));
+    EXPECT_EQ(other.Read().status, 206);
+  }
+  EXPECT_TRUE(share.State().running);
+  std::string second;
+  {
+    Connection other(port, "127.0.0.2");
+    ASSERT_TRUE(other.Send("POST /api/localsend/v2/prepare-download?pin=123456" + post));
+    const auto json = scfa::online::ParseJson(other.Read().body);
+    ASSERT_TRUE(json.has_value());
+    second = json->String("sessionId");
+  }
+  EXPECT_FALSE(share.State().finished);
+  {
+    Connection other(port, "127.0.0.2");
+    ASSERT_TRUE(other.Send("POST /api/localsend/v2/done?sessionId=" + second + post));
+    EXPECT_EQ(other.Read().status, 200);
+  }
+  for (int i = 0; i < 200 && share.State().running; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  EXPECT_FALSE(share.State().running);
+  EXPECT_TRUE(share.State().finished);
+  EXPECT_EQ(share.State().stopped, "Transfer complete");
+}
+
+TEST_F(
+  Share,
+  APhoneThatCancelledAndTakesTheAppIsWaitedFor
+)
+{
+  Write(folder / "scfa-re.apk", "app");
+  settings.apkPath = folder / "scfa-re.apk";
+  settings.idle = std::chrono::seconds(2);
+  Start();
+  const std::string first = Session();
+  const std::string session = Session();
+  EXPECT_EQ(Post(port, "/api/localsend/v2/cancel?sessionId=" + first).status, 200);
+  EXPECT_EQ(Get(port, "/apk?pin=123456").body, "app");
+  EXPECT_EQ(Post(port, "/api/localsend/v2/done?sessionId=" + session).status, 200);
+  EXPECT_TRUE(share.State().running);
+  EXPECT_FALSE(share.State().finished);
+
+  // It never comes: the idle time ends the share, and what the other phone got is complete.
+  for (int i = 0; i < 200 && share.State().running; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+  }
+  EXPECT_FALSE(share.State().running);
+  EXPECT_TRUE(share.State().finished);
+}
+
+#if SCFA_PLATFORM_POSIX // SIGPIPE, which Windows does not have
+/**
+ * macOS refuses SO_NOSIGPIPE for a socket whose other side has closed already: a send there must fail all the same, and
+ * not end the program.
+ */
+TEST(
+  LinkSocket,
+  ASendToAConnectionThatClosedFirstFails
+)
+{
+  int ends[2] = {-1, -1};
+  ASSERT_EQ(::socketpair(AF_UNIX, SOCK_STREAM, 0, ends), 0);
+  net::CloseSocket(ends[1]);
+  net::NoSigPipe(ends[0]);
+  EXPECT_FALSE(net::SendAll(ends[0], "a", 1));
+  net::CloseSocket(ends[0]);
+}
+#endif
+
+TEST_F(
+  Share,
+  AShareThatEndedByItselfClosesItsPort
+)
+{
+  Start();
+  EXPECT_EQ(Post(port, "/api/localsend/v2/done?sessionId=" + Session()).status, 200);
+  ASSERT_FALSE(share.State().running);
+  bool refused = false;
+  for (int i = 0; i < 100 && !refused; ++i) {
+    refused = !Connection(port).Send(GetRequest("/"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  EXPECT_TRUE(refused);
+  EXPECT_EQ(share.State().stopped, "Transfer complete");
+}
+
+TEST_F(
+  Share,
+  AnotherPhoneOfTheSameAddressGoesOnWithItsSession
+)
+{
+  // Two phones behind a router have one address here: the second one's session mustn't end the first one's transfer.
+  Start();
+  const std::string first = Session();
+  const std::string second = Session();
+  EXPECT_EQ(Get(port, "/api/localsend/v2/download?sessionId=" + first + "&fileId=0").status, 200);
+
+  EXPECT_EQ(Post(port, "/api/localsend/v2/done?sessionId=" + second).status, 200);
+  EXPECT_TRUE(share.State().running);
+  EXPECT_FALSE(share.State().finished);
+
+  EXPECT_EQ(Post(port, "/api/localsend/v2/done?sessionId=" + first).status, 200);
+  EXPECT_TRUE(share.State().finished);
+  EXPECT_FALSE(share.State().running);
 }

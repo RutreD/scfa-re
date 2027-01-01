@@ -21,12 +21,11 @@ namespace platform::local
 {
   namespace
   {
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket (NewSocket)
+    // On macOS beside SO_NOSIGPIPE (NewSocket), which it refuses once the other side has closed.
     constexpr int kSendFlags = MSG_NOSIGNAL;
-#else
-    constexpr int kSendFlags = 0;
-#endif
-    /// How long a write waits for room before it gives the connection up (SocketStream::Write).
+    /**
+     * How long a write waits for room before it gives the connection up (SocketStream::Write).
+     */
     constexpr std::chrono::milliseconds kWriteLimit{2000};
 
     std::string ErrorText(
@@ -37,7 +36,9 @@ namespace platform::local
       return std::string(what) + " failed: " + std::strerror(code);
     }
 
-    /** A socket that never raises SIGPIPE when the other side has gone. */
+    /**
+     * A socket that never raises SIGPIPE when the other side has gone.
+     */
     int NewSocket()
     {
       const int fd = ::socket(AF_UNIX, SOCK_STREAM, 0);
@@ -77,7 +78,9 @@ namespace platform::local
       return address;
     }
 
-    /** Waits up to `wait` for `events` on `fd`: 1 ready, 0 not yet, -1 error (errno). */
+    /**
+     * Waits up to `wait` for `events` on `fd`: 1 ready, 0 not yet, -1 error (errno).
+     */
     int WaitFor(
       const int fd,
       const short events,

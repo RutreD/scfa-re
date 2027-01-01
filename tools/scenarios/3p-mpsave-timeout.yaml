@@ -39,4 +39,4 @@ expect:
     - { uids: [1, 2, 3], pattern: 'SAVE: multiplayer save vote \d+ ended: Not every player answered in time' }
   logsAbsent:
     - { uids: [1, 2, 3], pattern: 'SAVE: multiplayer save [0-9a-f]+ at beat' }
-    - { uids: [1, 2, 3], pattern: 'checksum does not match|mismatched' }
+    - { uids: [1, 2, 3], pattern: 'checksum does not match|[1-9][0-9]* mismatched' }

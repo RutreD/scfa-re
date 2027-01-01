@@ -10,9 +10,8 @@
 -- view, this UI and this file all stay. Ctrl-T hides the bar or shows it again.
 --
 -- The moments come from replay_events.lua. Sizes are in interface units (scaled with UI Scale); the look follows the
--- remastered interface's design (tools/ui-textures/design/replay.js), with the faction's light. The glass frame, buttons,
--- chips, groove and knob are the design's own pieces from scfa-ui.nx2 (remaster/frame.lua); without the archive the
--- bar draws them as plain rectangles.
+-- remastered interface's design, with the faction's light. The glass frame, buttons, chips, groove and knob are the
+-- design's own (remaster/frame.lua); where the engine can't draw them, plain rectangles.
 
 local UIUtil = import('/lua/ui/uiutil.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
@@ -29,6 +28,33 @@ local Scale = LayoutHelpers.ScaleNumber
 
 -- the bar's sizes, times and colours, in one table: Lua 5.0 allows a function 32 upvalues
 local K = {}
+do
+    local langMod
+    local function Lang()
+        if langMod == nil then
+            local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+            langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+        end
+        return langMod or nil
+    end
+    K.LangUI = {
+        T = function(text, ...)
+            local m = Lang()
+            if m then return m.T(text, unpack(arg)) end
+            return arg.n > 0 and string.format(text, unpack(arg)) or text
+        end,
+        N = function(count, one, other, ...)
+            local m = Lang()
+            if m and type(m.N) == 'function' then return m.N(count, one, other, unpack(arg)) end
+            return string.format(count == 1 and one or other, count, unpack(arg))
+        end,
+        Mark = function(text) return text end,
+        WidthChars = function(text)
+            local m = Lang()
+            return m and type(m.WidthChars) == 'function' and m.WidthChars(text) or string.len(text or '')
+        end,
+    }
+end
 K.BarWidth = 986
 K.SlimHeight = 38
 K.BarBottom = 8
@@ -59,7 +85,7 @@ K.FadeInSeconds = 0.15
 K.PinPref = 'scfa_replay_bar_pinned'
 K.AheadPref = 'scfa_replay_show_ahead' -- the eye: the replay's length and the moments still to come, hidden at first
 
--- The light of each faction, as the design's palettes (tools/ui-textures/design/kit.js, F).
+-- The light of each faction, as in the design (remaster/vector.lua, Palettes).
 K.Palettes = {
     uef = { core = 'f2fdff', glow = '8ed3de', dim = '6a98a2', tint = '0a161b', text = 'cfe6ea', soft = '8fb4bc', arrow = 'c9f6ff' },
     cybran = { core = 'ffb9ac', glow = 'ff2a1c', dim = 'a8382e', tint = '180909', text = 'f0d6d2', soft = 'c08c86', arrow = 'ffb238' },
@@ -95,11 +121,11 @@ K.Icons = {
     dot = '<circle cx="24" cy="24" r="19" fill="currentColor"/>',
 }
 K.Kinds = {
-    { key = 'x', title = "Experimentals", glyph = 'exp' },
-    { key = 'c', title = "Commanders lost", glyph = 'acu' },
-    { key = 'g', title = "Game enders", glyph = 'star' },
-    { key = 'n', title = "Nukes", glyph = 'nuke' },
-    { key = 't', title = "Tech levels", glyph = 'tech' },
+    { key = 'x', title = K.LangUI.Mark("Experimentals"), glyph = 'exp' },
+    { key = 'c', title = K.LangUI.Mark("Commanders lost"), glyph = 'acu' },
+    { key = 'g', title = K.LangUI.Mark("Game enders"), glyph = 'star' },
+    { key = 'n', title = K.LangUI.Mark("Nukes"), glyph = 'nuke' },
+    { key = 't', title = K.LangUI.Mark("Tech levels"), glyph = 'tech' },
 }
 K.Rank = { c = 5, g = 4, n = 3, x = 2, k = 1, t = 0 }
 K.Gold = 'ffd76a'     -- game enders
@@ -109,6 +135,7 @@ K.WaveColumn = 4      -- the wave's columns (units)
 
 local bar = false
 local status = false
+local ended = false
 local watcher = false
 local hidden = false
 
@@ -435,17 +462,72 @@ local function CreateStatus(parent, anchor)
     panel.Update = function(self, progress, delta)
         local back = progress.targetTick < progress.currentTick
         if progress.restarting then
-            title:SetText(LOCF("%s %s", back and "Going back to" or "Going to", FormatTicks(progress.targetTick)))
+            title:SetText(back and K.LangUI.T("Going back to %s", FormatTicks(progress.targetTick)) or K.LangUI.T("Going to %s", FormatTicks(progress.targetTick)))
             detail:SetText("")
             progressLine:Sweep(delta)
             FlatPanel.SetVisible(cancel, false)
         else
-            title:SetText(LOCF("%s %s", "Going to", FormatTicks(progress.targetTick)))
+            title:SetText(K.LangUI.T("Going to %s", FormatTicks(progress.targetTick)))
             detail:SetText(FormatTicks(progress.currentTick))
             progressLine:SetProgress(progress.progress)
             FlatPanel.SetVisible(cancel, true)
         end
     end
+
+    panel:SetShown(false)
+    return panel
+end
+
+-- Leaves the replay the way the score screen does: back to the program that started it, or to the main menu.
+local function Leave()
+    if HasCommandLineArg('/gpgnet') then
+        import('/lua/ui/dialogs/eschandler.lua').SafeQuit()
+    else
+        ExitGame()
+    end
+end
+
+-- The panel at the replay's end, in the place of the "Going to" one: nothing moves any more, which looks like a pause.
+local function CreateEnded(parent, anchor)
+    local glass = Frame.Has('card', Skin())
+    local pal = Palette()
+    local Wide, said = K.LangUI.WidthChars, K.LangUI.T("The replay has ended")
+    local leaveText, againText = K.LangUI.T("Leave"), K.LangUI.T("Watch again")
+    local leaveWidth = math.max(58, math.ceil(Wide(leaveText) * 5.7 + 23))
+    local againWidth = math.max(86, math.ceil(Wide(againText) * 5.7 + 23))
+    local panel = FlatPanel.FlatPanel(parent, "ReplayEnded", glass)
+    LayoutHelpers.SetDimensions(panel, math.max(380, math.ceil(Wide(said) * 7.5) + leaveWidth + againWidth + 46), 38)
+    LayoutHelpers.AtHorizontalCenterIn(panel, parent)
+    panel.Bottom:Set(function() return anchor.Top() - Scale(8) end)
+    panel.Depth:Set(K.BarDepth + 20)
+    if glass then
+        Frame.Attach(panel, 'card', Skin(), 0)
+    end
+
+    local title = UIUtil.CreateText(panel, said, 13, UIUtil.bodyFont)
+    title:SetColor(glass and 'ffffffff' or UIUtil.fontColor())
+    LayoutHelpers.AtLeftIn(title, panel, 12)
+    LayoutHelpers.AtVerticalCenterIn(title, panel)
+    title.Depth:Set(function() return panel.Depth() + 3 end)
+
+    local function Choice(text, width, onClick)
+        local button
+        if glass then
+            button = Button(panel, width, nil, nil, nil)
+            button.mLabel = Text(button, text, 10, pal.text)
+            LayoutHelpers.AtCenterIn(button.mLabel, button)
+        else
+            button = FlatTextButton(panel, text, 12)
+        end
+        LayoutHelpers.AtVerticalCenterIn(button, panel)
+        button.Depth:Set(function() return panel.Depth() + 3 end)
+        button.OnClick = onClick
+        return button
+    end
+    local leave = Choice(leaveText, leaveWidth, Leave)
+    LayoutHelpers.AtRightIn(leave, panel, 8)
+    local again = Choice(againText, againWidth, function() Seek(0) end)
+    again.Right:Set(function() return leave.Left() - Scale(6) end)
 
     panel:SetShown(false)
     return panel
@@ -557,7 +639,7 @@ function Create(keepMoments)
         bar.Height:Set(function() return Scale(K.SlimHeight + ExtraHeight() * state.open) end)
     end
 
-    -- the frame: smoked glass with the light along its edge, from the design's pieces when scfa-ui.nx2 has them
+    -- the frame: smoked glass with the light along its edge, as the design has it
     local frame = Frame.Attach(bar, 'tl', Skin(), 0)
     bar.mFrame = frame
     local glass = Rect(bar, frame and '00000000' or Alpha(pal.tint, 0xcc), 0)
@@ -582,9 +664,9 @@ function Create(keepMoments)
     row.Top:Set(function() return row.Bottom() - row.Height() end)
     row.Depth:Set(function() return bar.Depth() + 2 end)
 
-    local prev = Button(row, 22, 'prev', nil, "Previous key moment")
-    local play = Button(row, 27, 'pause', nil, "Play or pause")
-    local nextB = Button(row, 22, 'next', nil, "Next key moment")
+    local prev = Button(row, 22, 'prev', nil, K.LangUI.T("Previous key moment"))
+    local play = Button(row, 27, 'pause', nil, K.LangUI.T("Play or pause"))
+    local nextB = Button(row, 22, 'next', nil, K.LangUI.T("Next key moment"))
     LayoutHelpers.AtLeftIn(prev, row, 11)
     LayoutHelpers.AtVerticalCenterIn(prev, row)
     play.Left:Set(function() return prev.Right() + Scale(2) end)
@@ -608,12 +690,12 @@ function Create(keepMoments)
 
     -- Events is as wide as its label with room on both sides of its arrow, at the bar's right end; the eye sits just
     -- before it
-    local open = Button(row, 51, nil, "Events", "Keep the events view open, or close it")
+    local open = Button(row, 51, nil, K.LangUI.T("Events"), K.LangUI.T("Keep the events view open, or close it"))
     open.Width:Set(function() return open.mLabel.Width() + Scale(25) end)
     open.Left:Set(function() return row.Right() - Scale(8) - open.Width() end)
     LayoutHelpers.AtVerticalCenterIn(open, row)
 
-    local eye = Button(row, 24, 'eye', nil, "Show or hide what is still to come: the replay's length and the moments ahead")
+    local eye = Button(row, 24, 'eye', nil, K.LangUI.T("Show or hide what is still to come: the replay's length and the moments ahead"))
     eye.Left:Set(function() return open.Left() - Scale(3) - eye.Width() end)
     LayoutHelpers.AtVerticalCenterIn(eye, row)
     eye:SetOn(state.ahead)
@@ -627,7 +709,7 @@ function Create(keepMoments)
     state.played = 0
     state.playedTick = GameTick()
     state.away = false
-    local pin = Button(row, 24, 'pin', nil, "Keep the bar shown (else it hides after the first seconds until the mouse comes to the bottom)")
+    local pin = Button(row, 24, 'pin', nil, K.LangUI.T("Keep the bar shown (else it hides after the first seconds until the mouse comes to the bottom)"))
     pin.Left:Set(function() return eye.Left() - Scale(3) - pin.Width() end)
     LayoutHelpers.AtVerticalCenterIn(pin, row)
     pin:SetOn(state.keep)
@@ -726,8 +808,9 @@ function Create(keepMoments)
     local chips = {}
     local chipX = 11
     for _, kind in K.Kinds do
-        local width = 46 + string.len(kind.title) * 5.7
-        local chip = ViewPart(Button(view, width, kind.glyph, kind.title, "Show or hide these", true))
+        local label = K.LangUI.T(kind.title)
+        local width = 46 + K.LangUI.WidthChars(label) * 5.7
+        local chip = ViewPart(Button(view, width, kind.glyph, label, K.LangUI.T("Show or hide these"), true))
         LayoutHelpers.AtLeftTopIn(chip, view, chipX, 9)
         chip.mCount = Text(chip, "0", 10, pal.core, 7, true)
         LayoutHelpers.AtRightIn(chip.mCount, chip, 7)
@@ -742,7 +825,8 @@ function Create(keepMoments)
         chipX = chipX + width + 6
         table.insert(chips, chip)
     end
-    local graphChip = ViewPart(Button(view, 86, 'graph', "Army value", "Show both teams' army value over time", true))
+    local graphChip = ViewPart(Button(view, 86, 'graph', K.LangUI.T("Army value"), K.LangUI.T("Show both teams' army value over time"), true))
+    graphChip.Width:Set(function() return math.max(Scale(86), graphChip.mLabel.Width() + Scale(32)) end)
     LayoutHelpers.AtRightTopIn(graphChip, view, 11, 9)
     -- how far the replay has been read ahead (its furthest prepared keyframe), beside the graph's chip
     local readAhead = ViewPart(Text(view, '', 10, pal.soft))
@@ -798,7 +882,7 @@ function Create(keepMoments)
                 mark.Depth:Set(function() return lane.swatch.Depth() + 1 end)
             end
         end
-        lane.name = ViewPart(Text(view, p.name or ('Player ' .. i), 11, 'eef4f5', nil, true))
+        lane.name = ViewPart(Text(view, p.name or K.LangUI.T('Player %d', i), 11, 'eef4f5', nil, true))
         lane.name.Left:Set(function() return lane.swatch.Right() + Scale(5) end)
         lane.name.Top:Set(function() return LaneY(i) - lane.name.Height() / 2 end)
         lane.dash = ViewPart(Rect(view, Alpha(pal.dim, 0x5a), 2))
@@ -957,7 +1041,7 @@ function Create(keepMoments)
                 LayoutHelpers.AtCenterIn(label, tag)
             end
         end
-        local title = GraphPart(Text(view, "Army value", 10, pal.text, 5))
+        local title = GraphPart(Text(view, K.LangUI.T("Army value"), 10, pal.text, 5))
         title.Left:Set(view.Left() + Scale(15))
         title.Top:Set(base - height + Scale(2))
         for team = 1, teamCount do
@@ -966,7 +1050,7 @@ function Create(keepMoments)
             key.Width:Set(Scale(8))
             key.Height:Set(Scale(8))
             key.Top:Set(base - height + Scale(18 + (team - 1) * 16))
-            local name = GraphPart(Text(view, LOCF("Team %d", team), 10, 'ffffff', 5))
+            local name = GraphPart(Text(view, K.LangUI.T("Team %d", team), 10, 'ffffff', 5))
             name.Left:Set(view.Left() + Scale(28))
             name.Top:Set(key.Top() - Scale(2))
         end
@@ -990,17 +1074,17 @@ function Create(keepMoments)
         local p = players[laneOf[m.p]] or {}
         if m.k == 'c' then
             local by = m.by and players[laneOf[m.by]]
-            return "Commander lost", by and LOCF("Destroyed by %s", by.name) or "Destroyed"
+            return K.LangUI.T("Commander lost"), by and K.LangUI.T("Destroyed by %s", by.name) or K.LangUI.T("Destroyed")
         elseif m.k == 'x' or m.k == 'g' then
             local name = UnitName(m.u)
             if name then
-                return LOCF("%s finished", name), p.name or ''
+                return K.LangUI.T("%s finished", name), p.name or ''
             elseif m.k == 'g' then
-                return "Game ender finished", p.name or ''
+                return K.LangUI.T("Game ender finished"), p.name or ''
             end
-            return m.n > 1 and LOCF("%d experimentals finished", m.n) or "Experimental finished", p.name or ''
+            return m.n > 1 and K.LangUI.N(m.n, "%d experimental finished", "%d experimentals finished") or K.LangUI.T("Experimental finished"), p.name or ''
         elseif m.k == 'n' then
-            return "Nuclear launch", p.name or ''
+            return K.LangUI.T("Nuclear launch"), p.name or ''
         elseif m.k == 't' then
             -- the first of the match, or of the player's team, says so
             local first, teamFirst = true, true
@@ -1013,15 +1097,17 @@ function Create(keepMoments)
                     end
                 end
             end
-            local title = LOCF("First Tech %d factory", m.lv or 2)
+            local title
             if first then
-                title = LOCF("%s of the match", title)
+                title = K.LangUI.T("First Tech %d factory of the match", m.lv or 2)
             elseif teamFirst and teamCount > 1 then
-                title = LOCF("%s of team %d", title, p.team or 1)
+                title = K.LangUI.T("First Tech %d factory of team %d", m.lv or 2, p.team or 1)
+            else
+                title = K.LangUI.T("First Tech %d factory", m.lv or 2)
             end
             return title, p.name or ''
         end
-        return m.n > 1 and LOCF("%d experimentals lost", m.n) or "Experimental lost", p.name or ''
+        return m.n > 1 and K.LangUI.N(m.n, "%d experimental lost", "%d experimentals lost") or K.LangUI.T("Experimental lost"), p.name or ''
     end
     local function HideCard()
         if card then
@@ -1344,6 +1430,7 @@ function Create(keepMoments)
     restLine.Left:Set(function() return bar.Left() + bar.Width() / 2 end)
 
     status = CreateStatus(parent, bar)
+    ended = CreateEnded(parent, bar)
 
     -- Its own control, as a hidden bar has to be able to come back.
     watcher = Group(parent, "ReplayTimelineWatcher")
@@ -1360,6 +1447,8 @@ function Create(keepMoments)
     watcher.OnFrame = function(self, delta)
         Events.Poll()
         local progress = ReplaySeekProgress()
+        -- the recording has played to its end: the bar stays and says so, until the replay is moved back
+        local over = SessionIsGameOver() and not progress
         local tick = GameTick()
         local playhead = progress and progress.targetTick or tick
         if tick > state.playedTick then
@@ -1438,7 +1527,7 @@ function Create(keepMoments)
         if type(intro) ~= 'number' then
             intro = K.ShowSeconds
         end
-        state.away = not (state.keep or intro < 0 or state.played < intro or near or inside or state.want or
+        state.away = not (over or state.keep or intro < 0 or state.played < intro or near or inside or state.want or
             progress ~= nil or scrubber:IsDragging())
 
         -- SetHidden shows every child again, so it runs only on a change, and the view's parts follow it; the engine
@@ -1485,7 +1574,7 @@ function Create(keepMoments)
                 for _, t in keyframes or {} do
                     furthest = math.max(furthest, t)
                 end
-                scrubber.mReadAhead:SetText((furthest > playhead and state.ahead) and ('Reading ahead ' .. FormatTicks(furthest)) or '')
+                scrubber.mReadAhead:SetText((furthest > playhead and state.ahead) and K.LangUI.T('Reading ahead %s', FormatTicks(furthest)) or '')
             end
             if not scrubber:IsDragging() then
                 current:SetText(FormatTicks(playhead))
@@ -1552,12 +1641,17 @@ function Create(keepMoments)
         if progress then
             status:Update(progress, delta)
         end
+        ended:Fade(over and not hidden, delta, K.FadeSeconds)
     end
     bar.OnDestroy = function()
         HideCard()
         if status then
             status:Destroy()
             status = false
+        end
+        if ended then
+            ended:Destroy()
+            ended = false
         end
         if watcher then
             watcher:Destroy()
@@ -1628,6 +1722,7 @@ function ViewState()
         pin = bar.mPin and { bar.mPin.Left(), bar.mPin.Top(), bar.mPin.Right(), bar.mPin.Bottom() },
         totalRect = bar.mTotal and { bar.mTotal.Left(), bar.mTotal.Right() },
         groove = bar.mScrubber and { bar.mScrubber.Left(), bar.mScrubber.Right() },
+        ended = ended and not ended:IsHidden() or false,
         concealed = ScrubberState(), near = bar.mState.near, grid = table.concat(grid, ' ') }
 end
 

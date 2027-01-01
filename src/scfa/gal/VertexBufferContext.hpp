@@ -31,9 +31,11 @@ namespace scfa::gal
   public:
     std::uint32_t type_ = 0;
     std::uint32_t usage_ = 0;
-    // The buffer is `vertexCount_ * stride_` bytes (`CreateVertexBuffer`), and
-    // the stream setter binds `stride_` to `IASetVertexBuffers` and scales the
-    // start vertex by it.
+    /**
+     * The buffer is `vertexCount_ * stride_` bytes (`CreateVertexBuffer`), and
+     * the stream setter binds `stride_` to `IASetVertexBuffers` and scales the
+     * start vertex by it.
+     */
     std::uint32_t vertexCount_ = 0;
     std::uint32_t stride_ = 0;
   };

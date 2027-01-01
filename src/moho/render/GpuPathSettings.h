@@ -17,10 +17,14 @@
 
 namespace moho
 {
-  /** Whether a path whose console variable holds `setting` runs on the active backend. */
+  /**
+   * Whether a path whose console variable holds `setting` runs on the active backend.
+   */
   [[nodiscard]] bool GpuPathEnabled(int setting, std::uint32_t path, std::uint32_t requiredFeatures);
 
-  /** One line: every path's setting and what it resolves to on the active backend. */
+  /**
+   * One line: every path's setting and what it resolves to on the active backend.
+   */
   [[nodiscard]] std::string DescribeGpuPaths();
 
   /**
@@ -36,6 +40,8 @@ namespace moho
    */
   extern bool ren_PrepareDuringLoading;
 
-  /** The fog of war's GPU vision caster, for REN_PrepareGpuPaths (VisionRenderer.cpp). */
+  /**
+   * The fog of war's GPU vision caster, for REN_PrepareGpuPaths (VisionRenderer.cpp).
+   */
   bool REN_PrepareGpuVisionCaster();
 } // namespace moho

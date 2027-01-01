@@ -1,7 +1,7 @@
 # Reads each line `scfa <command>` with each flag of cmake/settings/flags.cmake at each place, as cmake/launch/scfa.cmake
 # does, and prints the lines that are read in another way than the flag's meaning says. It starts nothing. For the test
 # LineRules.AFlagMeansTheSameAtEachPlace, whose planted readers come with -DPLANT=<name>.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 cmake_path(SET SCFA_ROOT NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(SCFA_COMMAND scfa)
 set(SCFA_HOST linux-x64)
@@ -38,7 +38,7 @@ set(LINES
   "build dev game" "build dev game --target+linux-x64 -DONE=1" "test dev server" "test dev server --target+linux-x64 -R+lua"
   "test release replays 28013263" "play release game" "play release --target+linux-x64 /windowed 1920 1080"
   "debug debug" "debug debug /log a" "perf" "perf /nosound" "package" "package game --target+linux-x64 -DONE=1" "check" "check test"
-  "clean" "clean all" "format" "health" "path" "profile" "update" "update engine" "help" "help test")
+  "clean" "clean all" "format" "health" "path" "profile" "update" "update engine" "help" "help test" "play dev server")
 get_property(every GLOBAL PROPERTY SCFA_FLAGS_every)
 set(count 0)
 set(wrong "")

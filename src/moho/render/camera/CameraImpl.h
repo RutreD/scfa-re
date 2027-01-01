@@ -41,13 +41,17 @@ namespace moho
   {
     moho::math::Vector3f mCenter{};
     float mMaxRange = 0.0f;
-    /// Shake magnitude at the epicentre. Named `mMinMagnitude` until the
-    /// falloff was read: it interpolates from this field towards the other
-    /// magnitude with distance, so this field is what a listener standing on
-    /// the epicentre gets and is the LARGER of the two in normal use. The
-    /// `ShakeCamera` Lua binding passes its `maxIntensity` argument here.
+    /**
+     * Shake magnitude at the epicentre. Named `mMinMagnitude` until the
+     * falloff was read: it interpolates from this field towards the other
+     * magnitude with distance, so this field is what a listener standing on
+     * the epicentre gets and is the LARGER of the two in normal use. The
+     * `ShakeCamera` Lua binding passes its `maxIntensity` argument here.
+     */
     float mMagnitudeAtCenter = 0.0f;
-    /// Shake magnitude out at `mMaxRange`; the binding's `minIntensity`.
+    /**
+     * Shake magnitude out at `mMaxRange`; the binding's `minIntensity`.
+     */
     float mMagnitudeAtMaxRange = 0.0f;
     float mDuration = 0.0f;
   };
@@ -81,11 +85,15 @@ namespace moho
   class CameraTimeSource
   {
   public:
-    /// VTable slot 0, queried as `mTimeSources[mTimeSource]->Time()`.
+    /**
+     * VTable slot 0, queried as `mTimeSources[mTimeSource]->Time()`.
+     */
     virtual float Time() = 0;
 
-    /// VTable slot 1: the scalar-deleting destructor the `eh vector destructor iterator` lane in
-    /// `CameraImpl::~CameraImpl` dispatches through.
+    /**
+     * VTable slot 1: the scalar-deleting destructor the `eh vector destructor iterator` lane in
+     * `CameraImpl::~CameraImpl` dispatches through.
+     */
     virtual ~CameraTimeSource() = default;
   };
 
@@ -105,135 +113,92 @@ namespace moho
   public:
     virtual ~RCamCamera();
 
-    /// Slot 1.
     [[nodiscard]] virtual const char* CameraGetName() const = 0;
 
-    /// Slot 2.
     [[nodiscard]] virtual const GeomCamera3& CameraGetView() const = 0;
 
-    /// Slot 3.
     virtual void
     CameraSetViewport(const moho::math::Vector2f& viewportOrigin, const moho::math::Vector2f& viewportSize) = 0;
 
-    /// Slot 4.
     virtual void CameraGetViewport(moho::math::Vector2f& viewportOrigin, moho::math::Vector2f& viewportSize) const = 0;
 
-    /// Slot 5.
     [[nodiscard]] virtual moho::math::Vector2f Project(const moho::math::Vector3f& worldPoint) const = 0;
 
-    /// Slot 6.
     [[nodiscard]] virtual GeomLine3 Unproject(const moho::math::Vector2f& screenPoint) const = 0;
 
-    /// Slot 7.
     [[nodiscard]] virtual moho::math::Vector3f CameraScreenToSurface(const moho::math::Vector2f& screenPoint) const = 0;
 
-    /// Slot 8.
     virtual void CameraReset() = 0;
 
-    /// Slot 9.
     virtual void TargetNothing() = 0;
 
-    /// Slot 10.
     virtual void TargetLocation(const moho::math::Vector3f& position, float seconds) = 0;
 
-    /// Slot 11.
     virtual void TargetEntityBox(UserEntity* entity, float seconds) = 0;
 
-    /// Slot 12.
     virtual void TargetEntities(const WeakSet<UserEntity>& entities, bool trackEntities, float zoom, float seconds) = 0;
 
-    /// Slot 13.
     virtual void TargetBox(const moho::math::AxisAlignedBox3f& targetBox, float seconds) = 0;
 
-    /// Slot 14.
     virtual void
     TargetManual(const moho::math::Vector3f& position, float heading, float pitch, float zoom, float seconds) = 0;
 
-    /// Slot 15.
     [[nodiscard]] virtual UserEntity* GetTargetEntity() const = 0;
 
-    /// Slot 16.
     virtual void CameraFollow(const SCamFollowParams& followParams) = 0;
 
-    /// Slot 17.
     virtual void TargetNextEntity() = 0;
 
-    /// Slot 18.
     [[nodiscard]] virtual const moho::math::Vector3f& CameraGetOffset() const = 0;
 
-    /// Slot 19.
     [[nodiscard]] virtual float CameraGetTargetZoom() const = 0;
 
-    /// Slot 20.
     [[nodiscard]] virtual float GetMaxZoom() const = 0;
 
-    /// Slot 21.
     virtual void SetMaxZoomMult(float maxZoomMult) = 0;
 
-    /// Slot 22.
     [[nodiscard]] virtual float CameraGetZoom() const = 0;
 
-    /// Slot 23.
     [[nodiscard]] virtual float CameraGetPitch() const = 0;
 
-    /// Slot 24.
     [[nodiscard]] virtual float CameraGetHeading() const = 0;
 
-    /// Slot 25.
     virtual void CameraSetPitch(float pitchRadians) = 0;
 
-    /// Slot 26.
     virtual void CameraSetHeading(float headingRadians) = 0;
 
-    /// Slot 27.
     virtual void CameraSpin(const moho::math::Vector2f& spinDelta) = 0;
 
-    /// Slot 28.
     [[nodiscard]] virtual bool CameraIsRotated() const = 0;
 
-    /// Slot 29.
     virtual void CameraRevertRotation() = 0;
 
-    /// Slot 30.
     virtual void CameraSetPivot(const moho::math::Vector2f& pivot) = 0;
 
-    /// Slot 31.
     virtual void CameraZoom(float zoomDelta) = 0;
 
-    /// Slot 32.
     virtual void CameraPan(const moho::math::Vector2f& panDelta) = 0;
 
-    /// Slot 33.
     virtual void CameraSetOrtho(bool enabled) = 0;
 
-    /// Slot 34.
     [[nodiscard]] virtual bool CameraIsOrtho() = 0;
 
-    /// Slot 35.
     [[nodiscard]] virtual float LODMetric(const moho::math::Vector3f& offset) const = 0;
 
-    /// Slot 36.
     virtual void SetLODScale(float scale) = 0;
 
-    /// Slot 37.
     virtual void CanShake(bool canShake) = 0;
 
-    /// Slot 38.
     virtual void CameraShake(const SCamShakeParams& shakeParams) = 0;
 
-    /// Slot 39.
     [[nodiscard]] virtual scfa::core::FastVectorInline<WeakPtr<UserEntity>>& GetAllSoundEntitiesInFrustum() = 0;
 
-    /// Slot 40.
     [[nodiscard]] virtual scfa::core::FastVectorInline<WeakPtr<UserEntity>>* GetAllUnitsInFrustum() = 0;
 
-    /// Slot 41.
     [[nodiscard]] virtual scfa::core::FastVectorInline<WeakPtr<UserEntity>>* GetArmyUnitsInFrustum() = 0;
 
-    /// Slot 42.
     [[nodiscard]] virtual moho::math::AxisAlignedBox3f GetViewBox() const = 0;
 
-    /// Slot 43.
     [[nodiscard]] virtual moho::math::Vector3f GetTargetPosition() const = 0;
 
   protected:
@@ -247,8 +212,10 @@ namespace moho
   class CameraImpl : public RCamCamera, public CScriptEvent
   {
   public:
-    /// Cached reflection descriptor for `CameraImpl`, lazily resolved by
-    /// `StaticGetClass()`/`GetClass()`.
+    /**
+     * Cached reflection descriptor for `CameraImpl`, lazily resolved by
+     * `StaticGetClass()`/`GetClass()`.
+     */
     static scfa::RType* sType;
 
     [[nodiscard]] static scfa::RType* StaticGetClass();
@@ -566,6 +533,8 @@ namespace moho
     std::uint8_t mIsOrtho = 0;
     std::uint8_t mIsRotated = 0;
     std::uint8_t mRevertRotation = 0;
+    float mRevertHeadingVelocity = 0.0f;
+    float mRevertPitchVelocity = 0.0f;
     float mFarFov = 0.0f;
     float mFarPitch = 0.0f;
     float mCurrentPitch = 0.0f;
@@ -581,10 +550,14 @@ namespace moho
     std::int32_t mTargetType = 0;
     moho::math::Vector3f mTargetLocation{};
     moho::math::AxisAlignedBox3f mTargetBox{};
-    /// The entities the camera is framing or following. Each node's value is a
-    /// `WeakPtr` pushed onto its entity's chain: `push_back`, `clear`.
+    /**
+     * The entities the camera is framing or following. Each node's value is a
+     * `WeakPtr` pushed onto its entity's chain: `push_back`, `clear`.
+     */
     fa::list<WeakPtr<UserEntity>> mTargetEntities;
-    /// The entity being followed; a default iterator until the first target.
+    /**
+     * The entity being followed; a default iterator until the first target.
+     */
     fa::list<WeakPtr<UserEntity>>::iterator mActiveTarget;
     float mTargetTimeLeft = 0.0f;
     std::uint8_t mTargetTime = 0;
@@ -614,12 +587,14 @@ namespace moho
     float mFrustumCacheTimer = 0.0f;
     float mFrustumCacheZoomMark = 0.0f;
 
-    // The three frustum weak-entity lanes. The constructor points each lane's
-    // `mView` at its own `mInlineStorage[0]` sentinel; the destructor walks
-    // each lane in reverse and detaches every still-tracked weak entity owner
-    // before releasing heap-grown storage. They are plain aggregates, so the
-    // compiler emits neither construction nor destruction for them and that
-    // explicit wiring is real source.
+    /**
+     * The three frustum weak-entity lanes. The constructor points each lane's
+     * `mView` at its own `mInlineStorage[0]` sentinel; the destructor walks
+     * each lane in reverse and detaches every still-tracked weak entity owner
+     * before releasing heap-grown storage. They are plain aggregates, so the
+     * compiler emits neither construction nor destruction for them and that
+     * explicit wiring is real source.
+     */
     scfa::core::FastVectorN<WeakPtr<UserEntity>, 40> mFrustumLaneA;
     scfa::core::FastVectorN<WeakPtr<UserEntity>, 40> mFrustumLaneB;
     scfa::core::FastVectorN<WeakPtr<UserEntity>, 40> mArmyUnitsInFrustum;
@@ -762,6 +737,11 @@ namespace moho
    * Publishes Lua binder metadata for `CameraImpl:MoveTo`.
    */
   CScrLuaInitForm* func_CameraImplMoveTo_LuaFuncDef();
+
+  /**
+   * Added in our engine implementation: publishes `Camera:MoveToPosition(position, ...)`.
+   */
+  CScrLuaInitForm* func_CameraImplMoveToPosition_LuaFuncDef();
 
   /**
    * Unwraps raw Lua callback context and forwards to `cfunc_CameraImplResetL`.

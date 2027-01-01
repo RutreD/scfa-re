@@ -8,7 +8,7 @@
 // engine objects.
 
 #include <algorithm>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -28,8 +28,10 @@ namespace
 
   using namespace moho::water;
 
-  // The river's field as the engine's callback gives it: the level at a vertex is `level[body] - slope * x`, and a
-  // vertex further than `half + reach` from the row `centre` is out of the river's reach.
+  /**
+   * The river's field as the engine's callback gives it: the level at a vertex is `level[body] - slope * x`, and a
+   * vertex further than `half + reach` from the row `centre` is out of the river's reach.
+   */
   struct Field
   {
     float level[3] = {0.0f, 10.0f, 9.0f};
@@ -37,7 +39,9 @@ namespace
     float centre = 17.5f;
     float half = 3.0f;
     float reach = 100.0f;
-    // a lake: its level whatever the vertex, and no further than `lakeRings` rings
+    /**
+     * a lake: its level whatever the vertex, and no further than `lakeRings` rings
+     */
     bool lake = false;
     int lakeRings = 3;
   };
@@ -118,8 +122,10 @@ namespace
     }
   };
 
-  // A channel across the grid along x: wet rows z in [z0, z1] at level 10 (bed 5), a pit of ground 6 on both sides
-  // (below the level) as far as `pit` rows, then ground 20 (a bank).
+  /**
+   * A channel across the grid along x: wet rows z in [z0, z1] at level 10 (bed 5), a pit of ground 6 on both sides
+   * (below the level) as far as `pit` rows, then ground 20 (a bank).
+   */
   Grid Channel(
     const int z0,
     const int z1,
@@ -422,12 +428,10 @@ TEST(
   StockEffect
 )
 {
-  const char* const directory = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-  if (directory == nullptr || *directory == '\0') {
-    GTEST_SKIP() << "SCFA_STOCK_FX_DIR not set: the stock water2.fx checks are skipped";
+  const std::string stock = stock_effects::Read("water2.fx");
+  if (stock.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
-  std::string stock;
-  ASSERT_TRUE(ReadFile(std::string(directory) + "/water2.fx", stock));
   TestPatch(stock, "stock");
 }
 

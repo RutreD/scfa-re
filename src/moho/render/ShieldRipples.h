@@ -24,10 +24,11 @@ namespace moho
 
   /**
    * Added in our engine implementation (`ren_ShieldRipples`): a hit on a shield dome sends one ring over the whole
-   * dome, wider and brighter the more damage the hit did. Rings add up where they cross and cancel where one runs into
-   * another's trough, and a ring carries on into the allied domes that overlap the one hit, as the game shares the
-   * hit's damage with them. Client only: the hits are read from the impact entities the sim sends anyway, their damage
-   * from the health the dome lost. Direct3D 11, 12 and Vulkan.
+   * dome, wider and brighter the more damage the hit did, drawn as electric arcs (1), lightning (2), bolts from the hit
+   * (3) or light (4). Rings add up where they cross and cancel where one runs into another's trough, and a ring carries
+   * on into the allied domes that overlap the one hit, as the game shares the hit's damage with them. Client only: the
+   * hits are read from the impact entities the sim sends anyway, their damage from the health the dome lost. Direct3D
+   * 11, 12 and Vulkan.
    */
   class ShieldRipples
   {
@@ -36,13 +37,19 @@ namespace moho
 
     [[nodiscard]] bool IsActive();
 
-    /** An entity got its mesh (UserEntity::CreateMeshInstance): kept when it is a shield dome or a hit on one. */
+    /**
+     * An entity got its mesh (UserEntity::CreateMeshInstance): kept when it is a shield dome or a hit on one.
+     */
     void Add(const UserEntity& entity);
 
-    /** An entity's mesh is going away. */
+    /**
+     * An entity's mesh is going away.
+     */
     void Remove(const UserEntity& entity);
 
-    /** Draws the waves over the domes, into the bound colour and depth targets, after the shields themselves. */
+    /**
+     * Draws the waves over the domes, into the bound colour and depth targets, after the shields themselves.
+     */
     void Render(const GeomCamera3& camera, float waterLevel);
 
   private:
@@ -67,10 +74,14 @@ namespace moho
       bool told; // its first wave on another dome is in the log (ren_ShieldRipplesDebug)
     };
 
-    /** Turns the impact entities that came since the last frame into hits. */
+    /**
+     * Turns the impact entities that came since the last frame into hits.
+     */
     void Settle(float tick);
 
-    /** The game shares another shield's hits with this dome: its unit is of the kinds the game asks for. */
+    /**
+     * The game shares another shield's hits with this dome: its unit is of the kinds the game asks for.
+     */
     [[nodiscard]] static bool TakesSharedHits(Dome& dome);
 
     scfa::gal::Device* mDevice = nullptr;

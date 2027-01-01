@@ -41,14 +41,22 @@ namespace scfa::server
       std::string result;
     };
 
-    /** The packet of one beat, as the driver hands it over. */
+    /**
+     * The packet of one beat, as the driver hands it over.
+     */
     void ReadPacket(const moho::SSyncData& packet);
-    /** The beat's decoded sync table, when it has `Score` or `UserUnitEnhancements`. */
+    /**
+     * The beat's decoded sync table, when it has `Score` or `UserUnitEnhancements`.
+     */
     void ReadSync(const LuaPlus::LuaObject& sync);
-    /** `{"beat":..,"armies":[..]}` without braces around it, for a control reply; `players` by army (0-based). */
+    /**
+     * `{"beat":..,"armies":[..]}` without braces around it, for a control reply; `players` by army (0-based).
+     */
     [[nodiscard]] std::string Json(int beat, const std::vector<SPlayer>& players) const;
 
-    /** Issue #577: the army (0-based) is out of the game or reported defeated; false for one not seen yet. */
+    /**
+     * Issue #577: the army (0-based) is out of the game or reported defeated; false for one not seen yet.
+     */
     [[nodiscard]] bool IsOut(
       const std::size_t army
     ) const
@@ -56,7 +64,9 @@ namespace scfa::server
       return army < mArmies.size() && (mArmies[army].outOfGame || mArmies[army].defeated);
     }
 
-    /** For the tests. */
+    /**
+     * For the tests.
+     */
     [[nodiscard]] std::size_t Armies() const
     {
       return mArmies.size();
@@ -86,7 +96,9 @@ namespace scfa::server
     std::map<std::uint32_t, std::vector<std::string>> mEnhancements; // by unit, the last full table
   };
 
-  /** The army an entity id belongs to: its source bits (0x0FF00000), the army's 0-based index. */
+  /**
+   * The army an entity id belongs to: its source bits (0x0FF00000), the army's 0-based index.
+   */
   [[nodiscard]] constexpr std::size_t ArmyOfEntity(
     const std::uint32_t id
   ) noexcept

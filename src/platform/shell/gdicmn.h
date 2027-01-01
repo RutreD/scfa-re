@@ -67,7 +67,9 @@ public:
     , height(size.y)
   {}
 
-  // The 2.4.2 window library src/common/gdicmn.cpp: the right and bottom edges are outside.
+  /**
+   * The 2.4.2 window library src/common/gdicmn.cpp: the right and bottom edges are outside.
+   */
   bool Inside(
     const int cx,
     const int cy

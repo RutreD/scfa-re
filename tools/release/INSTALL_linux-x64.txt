@@ -1,14 +1,17 @@
 The engine's native Linux build (no Wine). Needs Linux x64 with the glibc of RHEL 9 or a newer one
 (Ubuntu 22.04, Debian 12, Mint 21, RHEL 9 and their successors; Fedora, Arch, SteamOS 3, openSUSE Tumbleweed), a Vulkan
 driver (Mesa or NVIDIA), FAF's game data and Forged Alliance itself.
-It plays with players on the rebuilt engine (Windows or Linux) over its own network links; it can't join
-games of the original ForgedAlliance.exe.
+Over its own network links it plays with players on the rebuilt engine. Started from FAF's own client it joins
+games of the original ForgedAlliance.exe too.
 
 What is in this package
   ForgedAlliance                 the engine (Vulkan)
+  server                         the game starts it to host a server game on this PC
   scfa-launch                    starts it with your Forged Alliance install and FAF's game data
+  faf-game-versions              the oldest and the newest game version of FAF that the engine plays
   libdxcompiler.so, libdxil.so   shader compiler; must stay next to ForgedAlliance
   libfaf-glibc-compat.so         a few C library functions the shader compiler needs on older systems
+  scfa-re.png                    the game's picture, for its window and for an entry in your menu (Icon=)
   scfa/lua/...                   the engine's own Lua hook files; must sit in a folder named scfa
                                  next to ForgedAlliance (the engine mounts it at /scfa)
   scfa-lua.nx2                   fixes to FAF's interface Lua that FAF hasn't released yet; the engine
@@ -27,9 +30,11 @@ scfa-launch finds Forged Alliance (FAF's fa_path.lua, then Steam's library folde
 doesn't find them. It writes its own fa_path.lua into a folder of ~/.local/share/scfa-re/init and leaves FAF's files
 alone.
 
-From a FAF client that starts the rebuilt engine (a test build of FAForever/downlords-faf-client#3599, or #3590 for returning after a crash),
-put ForgedAlliance in the client's bin folder as ForgedAlliance.exe, with the three .so files and
-scfa next to it.
+From FAF's own client: Settings, Forged Alliance, "Command Line Format for Executable":
+    "/home/<you>/scfa-engine/scfa-launch" %s
+with the folder written out, and the Java ICE Adapter. Games of FAF, FAF Beta and FAF Develop then run in this
+engine. More, and how to keep Wine for the other games:
+https://github.com/Draiget/scfa-re/blob/master/docs/network/LEGACY_GPGNET.md#linux
 
 A crash prints its stack to the terminal (or the desktop session's log); please attach it together with
 the log file from /log.

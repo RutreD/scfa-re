@@ -53,7 +53,9 @@
 
 namespace scfa_reflection_tests
 {
-  /** A small reflected value for the container templates: two ints written in order. */
+  /**
+   * A small reflected value for the container templates: two ints written in order.
+   */
   struct ReflPair
   {
     int first = 0;
@@ -131,7 +133,9 @@ namespace
   {
     const char* pointee;
     scfa::RType* type;
-    /** The type's checked slot upcast, when RRef has one: returns the slot or throws BadRefCast. */
+    /**
+     * The type's checked slot upcast, when RRef has one: returns the slot or throws BadRefCast.
+     */
     std::function<void*(const scfa::RRef&)> tryUpcast;
   };
 
@@ -162,8 +166,10 @@ namespace
     // clang-format on
   }
 
-  // Suspected gap on Linux: several pointer types (SimArmy*, Shield*, CDecalHandle*, CAcquireTargetTask*, ...) register
-  // lazily on their first GetPointerType call (e.g. Shield.cpp).
+  /**
+   * Suspected gap on Linux: several pointer types (SimArmy*, Shield*, CDecalHandle*, CAcquireTargetTask*, ...) register
+   * lazily on their first GetPointerType call (e.g. Shield.cpp).
+   */
   bool UnfinishedOnLinux(
     const scfa::RType* const type
   )

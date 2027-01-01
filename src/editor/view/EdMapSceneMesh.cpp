@@ -52,7 +52,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** A game texture as RGBA floats (at most 1024 across), sampled bilinearly with wrap. */
+    /**
+     * A game texture as RGBA floats (at most 1024 across), sampled bilinearly with wrap.
+     */
     struct MeshTexture
     {
       int w = 0;

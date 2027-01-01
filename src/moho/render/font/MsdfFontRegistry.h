@@ -16,7 +16,9 @@ namespace moho
    */
   void MSDF_RegisterFontFile(const char* path, const void* fontBytes, std::size_t byteCount);
 
-  /** `ren_ModFonts`: whether fonts from mods load at all. See docs/reference/SWITCHES.md. */
+  /**
+   * `ren_ModFonts`: whether fonts from mods load at all. See docs/reference/SWITCHES.md.
+   */
   extern bool ren_ModFonts;
 
   /**
@@ -31,9 +33,13 @@ namespace moho
    */
   [[nodiscard]] std::shared_ptr<const SMsdfFontAtlas> MSDF_FindAtlas(const char* faceName);
 
-  /** Whether a face name (any case) belongs to a font of the interface's own pack, under /scfa/fonts. */
+  /**
+   * Whether a face name (any case) belongs to a font of the interface's own pack, under /scfa/fonts.
+   */
   [[nodiscard]] bool MSDF_IsInterfaceFace(const char* faceName);
 
-  /** Lets the background thread finish its current font and stop. Safe to call more than once. */
+  /**
+   * Lets the background thread finish its current font and stop. Safe to call more than once.
+   */
   void MSDF_ShutdownFontRegistry();
 } // namespace moho

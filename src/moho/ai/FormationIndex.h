@@ -20,12 +20,14 @@ namespace moho
   class FormationFlatIndex
   {
   public:
-    /// Empties the table and sizes it for `expected` keys.
+    /**
+     * Empties the table and sizes it for `expected` keys.
+     */
     void Reset(
       const std::size_t expected
     )
     {
-      std::size_t capacity = 16u;
+      std::size_t capacity = 4u;
       while (capacity < expected * 2u) {
         capacity *= 2u;
       }
@@ -33,14 +35,18 @@ namespace moho
       mCount = 0u;
     }
 
-    /// Drops the storage.
+    /**
+     * Drops the storage.
+     */
     void Release() noexcept
     {
       std::vector<Slot>().swap(mSlots);
       mCount = 0u;
     }
 
-    /// The value of `key`, inserted value-initialised when absent (`inserted` says which).
+    /**
+     * The value of `key`, inserted value-initialised when absent (`inserted` says which).
+     */
     Value& Insert(
       const Key& key,
       bool& inserted
@@ -60,7 +66,9 @@ namespace moho
       return slot->mValue;
     }
 
-    /// The value of `key`, or null.
+    /**
+     * The value of `key`, or null.
+     */
     [[nodiscard]] Value* Find(
       const Key& key
     ) noexcept

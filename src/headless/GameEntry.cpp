@@ -6,13 +6,9 @@
 
 namespace
 {
-  // An x86 game is carried for now: no game was played yet with a 32-bit simulating copy among 64-bit ones.
-  [[nodiscard]] bool OwnExeSimulates() noexcept
-  {
-    return sizeof(void*) == 8 && scfa::headless::LIVE_Available();
-  }
-
-  // The game hands over to the replay player, and to the live lockstep player when this exe has it.
+  /**
+   * The game hands over to the replay player, and to the live lockstep player when this exe has it.
+   */
   const bool sRegistered =
-    (gGameReplayPlayerMain = &HEADLESS_Main, moho::SIMULATE_SetOwnExeSimulates(OwnExeSimulates()), true);
+    (gGameReplayPlayerMain = &HEADLESS_Main, moho::SIMULATE_SetOwnExeSimulates(scfa::headless::LIVE_Available()), true);
 } // namespace

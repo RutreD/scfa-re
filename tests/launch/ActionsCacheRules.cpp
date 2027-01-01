@@ -11,11 +11,17 @@
  *   Why: the replay check played with a stored `headless`, whose name left out a file that its sources are made from. A
  *   change of that file was checked with the program of before it.
  *   To change it: docs/development/COMMANDS.md, "GitHub's cache".
+ * GUARDED(parity): two workflows take compiled code from the cache, for what nobody plays and nobody gets.
+ *   Why: an object of other code in a release or in a replay check is a desync with every other player, or one that the
+ *   check does not see. The compiler cache keeps such objects out by the text of a source; these builds do not rely on
+ * it. To change it: the same page.
  */
 
 #include "Rules.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <iterator>
 #include <map>
 #include <regex>
 #include <set>
@@ -25,19 +31,30 @@
 
 namespace
 {
+  using rules::Breach;
   using rules::Breaches;
   using rules::Checkout;
+  using rules::Command;
   using rules::ExpectFound;
   using rules::ExpectKept;
+  using rules::kSource;
   using rules::Planted;
+  using rules::Read;
+  using rules::ReadCMake;
   using rules::Texts;
 
   constexpr const char* kSave = ".github/actions/save-cache/action.yml";
   constexpr const char* kAndroid = ".github/workflows/android-client.yml";
   constexpr const char* kFills = ".github/workflows/cache-downloads.yml";
+  constexpr const char* kDeletes = ".github/workflows/cache-entries.yml";
+  constexpr const char* kKinds = "cmake/settings/cache.cmake";
+  constexpr const char* kTake = "$/.github/actions/compiled-code";
+  constexpr const char* kKeep = "$/.github/actions/keep-compiled-code";
   constexpr const char* kWhy = "the cache of 10 GB fills with what nobody reads, and what each build reads goes first";
 
-  /** A step that reads or saves an entry: what it uses, its key and its paths, one behind the other. */
+  /**
+   * A step that reads or saves an entry: what it uses, its key and its paths, one behind the other.
+   */
   struct Entry
   {
     std::string file;
@@ -232,11 +249,13 @@ namespace
     return breaches;
   }
 
-  /** The mode of each workflow: `read` where a job touches the cache, `none` where none does, and `write` only in a job
+  /**
+   * The mode of each workflow: `read` where a job touches the cache, `none` where none does, and `write` only in a job
    * that saves through the one saving action, takes the commit of its run and is started by an event that nobody from
    * outside can cause on the default branch. It reads the one form in which the workflows are written, and refuses
    * another. What the modes allow:
-   * https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching */
+   * https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching
+   */
   Breaches CacheModes(
     const Texts& checkout
   )
@@ -248,6 +267,7 @@ namespace
       std::string mode;
       bool reads = false;
       bool saves = false;
+      bool savesFiles = false;
       bool other = false;
     };
     static const std::regex mode_of(R"(^( {4})?cache-mode: *([^#]*[^# ])? *(#.*)?$)");
@@ -255,16 +275,15 @@ namespace
     static const std::regex event(R"(^  ([a-z_]+): *(\[.*\] *)?(#.*)?$)");
     static const std::regex below(R"(^(    | *#))");
     static const std::regex uses(R"(^ +(- )?uses: *["']?([^"' ]+))");
-    static const std::regex saves(R"(^ +(- )?uses: *["']?\$/\.github/actions/save-cache)");
     static const std::regex ref(R"(^ +ref:)");
     static const std::set<std::string> ours = {"push", "pull_request", "schedule", "workflow_dispatch"};
     static const std::set<std::string> modes = {"read", "write", "none"};
-    const auto restores = [&](const std::string& used) { // itself, or an action of ours that does
-      if (!used.starts_with("$/")) {
-        return used.starts_with("actions/cache/restore@");
+    const auto does = [&](const std::string& used, const std::string& what) { // itself, or an action of ours that does
+      if (used.starts_with(what)) {
+        return true;
       }
-      const auto action = checkout.find(used.substr(2) + "/action.yml");
-      return action != checkout.end() && action->second.contains("uses: actions/cache/restore@");
+      const auto action = used.starts_with("$/") ? checkout.find(used.substr(2) + "/action.yml") : checkout.end();
+      return action != checkout.end() && action->second.contains("uses: " + what);
     };
     Breaches breaches;
     for (const auto& [file, text] : checkout) {
@@ -312,8 +331,13 @@ namespace
           jobs.push_back({found[1].str(), number});
         } else if (part == "jobs" && !jobs.empty()) {
           Job& job = jobs.back();
-          job.reads = job.reads || (std::regex_search(line, found, uses) && restores(found[2].str()));
-          job.saves = job.saves || std::regex_search(line, saves);
+          if (std::regex_search(line, found, uses)) {
+            job.reads = job.reads || does(found[2].str(), "actions/cache/restore@");
+            const bool saves = does(found[2].str(), "$/.github/actions/save-cache");
+            job.saves = job.saves || saves;
+            // That one saves nothing in a run that somebody started, the only one that has another commit.
+            job.savesFiles = job.savesFiles || (saves && found[2].str() != kKeep);
+          }
           job.other = job.other || std::regex_search(line, ref);
         }
       }
@@ -348,7 +372,7 @@ namespace
         if (!job.saves) {
           tell(job.line, name + " may write the cache and does not save", "Take cache-mode: write away from it.");
         }
-        if (job.other) {
+        if (job.other && job.savesFiles) {
           tell(job.line, name + " may write the cache and names a commit", "Let it take the commit of its run.");
         }
         if (!foreign.empty()) {
@@ -361,8 +385,149 @@ namespace
     return breaches;
   }
 
-  /** The lists behind `paths:` of a workflow, one for each event that has its own, and whether a form stands there that
-   * this rule cannot read. */
+  /**
+   * The rows of cmake/settings/cache.cmake against the steps that save: each kind has its row with who saves it, all
+   * rows together are below what GitHub gives, and the workflow that deletes starts behind each one that saves often.
+   */
+  Breaches KindsWithoutARow(
+    const Texts& checkout
+  )
+  {
+    static const std::regex row(
+      R"re((?:^|\n)scfa_cache_kind\(([a-z0-9-]+-) WRITER ((?:[a-z-]+\.yml ?)+)MOST ([0-9]+)([^\n]*))re"
+    );
+    static const std::regex named(R"(\b([a-z-]+): ([a-z0-9-]+)\n)");
+    struct Kind
+    {
+      std::set<std::string> writers;
+      bool replaced = false;
+    };
+    std::map<std::string, Kind> kinds;
+    int megabytes = 0;
+    Breaches breaches;
+    const auto list = checkout.find(kKinds);
+    const std::string text = list == checkout.end() ? "" : list->second;
+    for (std::sregex_iterator it(text.begin(), text.end(), row), end; it != end; ++it) {
+      Kind& kind = kinds[(*it)[1]];
+      kind.replaced = (*it)[4].str().contains("NEWEST_OF");
+      std::istringstream writers((*it)[2]);
+      for (std::string writer; writers >> writer;) {
+        kind.writers.insert(".github/workflows/" + writer);
+      }
+      megabytes += std::stoi((*it)[3]);
+    }
+    if (megabytes == 0 || megabytes > 10240) {
+      breaches.push_back(
+        {kKinds,
+         0,
+         "its rows allow " + std::to_string(megabytes) + " MB of 10240",
+         kWhy,
+         "Take room from another kind."}
+      );
+    }
+    std::map<std::string, std::set<std::string>> savers; // of each kind, also through an action of ours
+    const auto uses = [&](const std::string& action, const std::string& kind) {
+      for (const auto& [file, workflow] : checkout) {
+        if (file.starts_with(".github/workflows/") && workflow.contains("uses: " + action + "\n")) {
+          savers[kind].insert(file);
+        }
+      }
+    };
+    for (const Entry& entry : Entries(checkout)) {
+      if (!entry.uses.contains("actions/save-cache")) {
+        continue;
+      }
+      std::string kind = entry.key.substr(0, entry.key.find("${{"));
+      if (kind.empty()) { // game-hosting.yml: its first part comes from a step, which writes go-<system>
+        kind = "go-";
+      }
+      if (entry.file.starts_with(".github/actions/")) {
+        uses("$/" + entry.file.substr(0, entry.file.rfind('/')), kind);
+      } else {
+        savers[kind].insert(entry.file);
+      }
+    }
+    const auto deletes = checkout.find(kDeletes);
+    const std::string starts =
+      deletes == checkout.end() ? "" : deletes->second.substr(0, deletes->second.find("\njobs:"));
+    for (const auto& [kind, files] : savers) {
+      const auto known = kinds.find(kind);
+      if (known == kinds.end()) {
+        breaches.push_back(
+          {*files.begin(), 0, "it saves " + kind + ", which has no row", kWhy, "Add it to " + std::string(kKinds)}
+        );
+        continue;
+      }
+      if (files != known->second.writers) {
+        breaches.push_back(
+          {kKinds, 0, "the row of " + kind + " names other workflows than save it", kWhy, "Name each."}
+        );
+      }
+      for (const std::string& file : files) {
+        const auto saver = checkout.find(file);
+        const std::string name = saver->second.substr(0, saver->second.find('\n')).substr(6);
+        if (known->second.replaced && kind != "client-size-" && !starts.contains('"' + name + '"')) {
+          breaches.push_back(
+            {kDeletes, 0, "nothing deletes what " + name + " replaced", kWhy, "Name it behind `workflows:`."}
+          );
+        }
+      }
+    }
+    for (const auto& [kind, known] : kinds) {
+      if (!savers.contains(kind)) {
+        breaches.push_back({kKinds, 0, "nobody saves " + kind, kWhy, "Take its row away."});
+      }
+    }
+    return breaches;
+  }
+
+  /**
+   * A workflow that compiles through the cache takes the code by our action, saves by ours, and is one of two.
+   */
+  Breaches CompiledCodeElsewhere(
+    const Texts& checkout
+  )
+  {
+    static const std::set<std::string> known = {
+      ".github/workflows/linux-client.yml", ".github/workflows/asan.yml", ".github/workflows/android-client.yml"
+    };
+    constexpr const char* kDesync = "an object of other code there is a desync that nobody looks for";
+    const auto count = [](const std::string& text, const std::string& part) {
+      int times = 0;
+      for (std::size_t at = text.find(part); at != std::string::npos; at = text.find(part, at + 1)) {
+        ++times;
+      }
+      return times;
+    };
+    Breaches breaches;
+    for (const auto& [file, text] : checkout) {
+      if (!file.starts_with(".github/") || file.contains("compiled-code/")) {
+        continue;
+      }
+      const int takes = count(text, std::string("uses: ") + kTake + "\n");
+      const int configures = count(text, "-DSCFA_COMPILER_CACHE=ON");
+      const int keeps = count(text, std::string("uses: ") + kKeep + "\n");
+      if (!known.contains(file) && (takes + configures + keeps > 0 || text.contains("objects-${{"))) {
+        breaches.push_back({file, 0, "it takes compiled code from the cache", kDesync, "Compile everything there."});
+      } else if (takes != configures || takes != keeps) {
+        breaches.push_back(
+          {file,
+           0,
+           "it takes compiled code, configures for it and keeps it at different places",
+           "the build compiles everything, and nobody notices",
+           "Give each such job compiled-code, -DSCFA_COMPILER_CACHE=ON and keep-compiled-code."}
+        );
+      } else if (known.contains(file) && takes == 0) {
+        breaches.push_back({file, 0, "this rule no longer sees who takes compiled code", kDesync, "Mend this rule."});
+      }
+    }
+    return breaches;
+  }
+
+  /**
+   * The lists behind `paths:` of a workflow, one for each event that has its own, and whether a form stands there that
+   * this rule cannot read.
+   */
   std::pair<std::vector<std::vector<std::string>>, bool> Filters(
     const std::string& text
   )
@@ -504,15 +669,13 @@ namespace
       std::set<std::string> wanted{"CMakeLists.txt", "CMakePresets.json"};
       if (!of_libraries) {
         wanted.insert(docs.begin(), docs.end()); // cmake/ScfaBuildInfo.cmake, a step of nearly every program
-        wanted.insert(
-          {".gitmodules", "dependencies/ffmpeg", "dependencies/zlib-1.2.3", "dependencies/patches/x.patch"}
-        );
+        wanted.insert({".gitmodules", "dependencies/zlib", "dependencies/patches/x.patch"});
       }
       if (text.contains("runs-on: windows")) {
         wanted.insert("tests/CMakeLists.txt"); // cmake/ScfaPosix.cmake has the tests of the other systems
       }
-      if (file.ends_with("/macos-vulkan.yml") || file.ends_with("/windows-commands.yml")) {
-        wanted.erase("docs/reference/SWITCHES.md"); // their few programs do without the step
+      if (file.ends_with("/windows-commands.yml")) {
+        wanted.erase("docs/reference/SWITCHES.md"); // its few programs do without the step
       }
       if (!text.contains("-DSCFA_LINUX_CLIENT=ON") && !file.ends_with("/android-client.yml")) {
         wanted.erase("docs/images/logo.png"); // the icon of these two clients
@@ -535,6 +698,249 @@ namespace
             );
           }
         }
+      }
+    }
+    return breaches;
+  }
+
+  /**
+   * The words of the CMake files' variables, each with the file it stands in.
+   */
+  using Variables = std::map<std::string, std::vector<std::pair<std::string, std::string>>>;
+
+  /**
+   * The paths from the root that `word` of the CMake file `file` stands for, more than one for a list or a loop.
+   */
+  std::vector<std::string> PathsOf(
+    const std::string& word,
+    const std::string& file,
+    const Variables& variables,
+    const int depth = 0
+  )
+  {
+    namespace fs = std::filesystem;
+    static const std::regex variable(R"re(\$\{(\w+)\})re");
+    const std::string folder = "@/" + fs::path(file).parent_path().generic_string();
+    std::smatch found;
+    if (!std::regex_search(word, found, variable)) {
+      const std::string path = word.starts_with("@/") ? word : folder + "/" + word;
+      return {fs::path(path.substr(2)).lexically_normal().generic_string()};
+    }
+    std::vector<std::pair<std::string, std::string>> values;
+    const std::string name = found[1];
+    if (name == "PROJECT_SOURCE_DIR" || name == "CMAKE_SOURCE_DIR") {
+      values.emplace_back(file, "@");
+    } else if (name == "CMAKE_CURRENT_LIST_DIR" || name == "CMAKE_CURRENT_SOURCE_DIR") {
+      values.emplace_back(file, folder);
+    } else if (const auto known = variables.find(name); known != variables.end() && depth < 8) {
+      values = known->second;
+    }
+    std::vector<std::string> paths;
+    for (const auto& [where, value] : values) {
+      const std::string text = found.prefix().str() + value + found.suffix().str();
+      // A folder of its own file stays that, whoever uses the variable.
+      std::ranges::copy(
+        PathsOf(text, found[0] == word ? where : file, variables, depth + 1), std::back_inserter(paths)
+      );
+    }
+    return paths;
+  }
+
+  /**
+   * The text of a source as `checkout` has it, else as it is on the disk; null for a file that is not there.
+   */
+  const std::string* SourceText(
+    const Texts& checkout,
+    const std::string& path
+  )
+  {
+    static Texts read;
+    static std::set<std::string> absent;
+    if (const auto given = checkout.find(path); given != checkout.end()) {
+      return &given->second;
+    }
+    if (!read.contains(path) && !absent.contains(path)) {
+      if (std::filesystem::is_regular_file(kSource / path)) {
+        Read(read, path);
+      } else {
+        absent.insert(path);
+      }
+    }
+    const auto known = read.find(path);
+    return known == read.end() ? nullptr : &known->second;
+  }
+
+  /**
+   * `sources` and every file of ours that they include, one through the other, without those of the other systems.
+   */
+  std::set<std::string> WithIncludes(
+    const Texts& checkout,
+    std::vector<std::string> sources
+  )
+  {
+    static const std::regex elsewhere(R"re(/(posix|linux|macos|android)/|(Posix|Linux|Macos|Android)\w*\.\w+$)re");
+    static const std::regex include(R"re(^\s*#\s*include\s*["<]([^">]+)[">])re");
+    std::set<std::string> files;
+    while (!sources.empty()) {
+      const std::string path = sources.back();
+      sources.pop_back();
+      const std::string* const text =
+        files.contains(path) || std::regex_search(path, elsewhere) ? nullptr : SourceText(checkout, path);
+      if (text == nullptr) {
+        continue;
+      }
+      files.insert(path);
+      std::istringstream lines(*text);
+      for (std::string line; std::getline(lines, line);) {
+        std::smatch found;
+        if (!line.contains("include") || !std::regex_search(line, found, include)) {
+          continue;
+        }
+        const std::string name = found[1];
+        for (const std::string& folder :
+             {std::filesystem::path(path).parent_path().generic_string(),
+              std::string("src"),
+              std::string("tests"),
+              std::string("tools")}) {
+          const std::string file = std::filesystem::path(folder + "/" + name).lexically_normal().generic_string();
+          if (SourceText(checkout, file) != nullptr) {
+            sources.push_back(file);
+            break;
+          }
+        }
+      }
+    }
+    return files;
+  }
+
+  /**
+   * The build files of the tools and the lists of the engine's sources, which the other rules do not read.
+   */
+  const Texts& OtherBuildFiles()
+  {
+    static const Texts texts = [] {
+      Texts all;
+      for (const char* const part : {"tools", "src"}) {
+        Read(all, part, std::regex(R"re((.*/)?CMakeLists\.txt|.*\.cmake)re"));
+      }
+      return all;
+    }();
+    return texts;
+  }
+
+  /**
+   * Some workflows build a few programs and name the files that start them. A test that includes one more file then
+   * still passes, and a change of that file starts nothing (issue #1438).
+   *
+   * The programs' files come from the CMake files, and what they include from the sources themselves. Of what a program
+   * links besides, only the engine's parts are followed (cmake/ScfaEngineParts.cmake).
+   * macos-vulkan.yml is not here: other checks run the same tests for each change.
+   */
+  Breaches CompiledAndNotNamed(
+    const Texts& checkout
+  )
+  {
+    constexpr const char* kUnseen = "a change of that file can break these tests, and this workflow doesn't start";
+    /**
+     * It is not run there, and its rows for the simulation include 150 headers of it: with those the workflow would
+     * start for nearly every change. So only its own files count.
+     */
+    constexpr const char* kOnlyBuilt = "scfa_difffuzz";
+    Variables variables;
+    std::map<std::string, std::vector<std::pair<std::string, std::string>>> programs;
+    std::vector<Command> engineParts;
+    Texts buildFiles = checkout;
+    buildFiles.insert(OtherBuildFiles().begin(), OtherBuildFiles().end());
+    for (const auto& [file, text] : buildFiles) {
+      if (!file.ends_with("CMakeLists.txt") && !file.ends_with(".cmake")) {
+        continue;
+      }
+      for (const Command& command : ReadCMake(file, text)) {
+        if (command.name == "scfa_engine_parts") {
+          engineParts.push_back(command);
+          continue;
+        }
+        const bool program = command.name == "add_executable" || command.name == "target_sources";
+        const bool list = command.name == "list" && command.At(0) == "APPEND";
+        if (!program && !list && command.name != "set" && command.name != "foreach") {
+          continue;
+        }
+        auto& words = program ? programs[command.At(0)] : variables[command.At(list ? 1 : 0)];
+        for (std::size_t at = list ? 2 : 1; at < command.words.size(); ++at) {
+          words.emplace_back(file, command.At(at));
+        }
+      }
+    }
+    for (const Command& command : engineParts) {
+      bool folder = false;
+      for (std::size_t at = 1; at < command.words.size(); ++at) {
+        const std::string word = command.At(at);
+        if (word == "FOLDERS" || word == "FILES") {
+          folder = word == "FOLDERS";
+          continue;
+        }
+        for (const auto& [file, engine] : variables["SCFA_ENGINE_SOURCES"]) {
+          if (folder ? engine.starts_with(word + "/") : engine == word) {
+            programs[command.At(0)].emplace_back(file, engine);
+          }
+        }
+      }
+    }
+    static const std::regex source(R"re(.*\.(cpp|cc|c|mm|m))re");
+    static const std::regex target(R"re(--target ([^\n|&)]+))re");
+    static const std::regex check(R"re(scfa(\.cmd)? check ([\w-]+))re"); // which has the targets in a file of its own
+    Breaches breaches;
+    for (const char* const name :
+         {"graphics-tests.yml", "net-compat.yml", "release-checks.yml", "windows-commands.yml"}) {
+      const std::string workflow = std::string(".github/workflows/") + name;
+      const std::string& text = checkout.at(workflow);
+      std::string steps = text;
+      for (std::sregex_iterator it(text.begin(), text.end(), check), end; it != end; ++it) {
+        if (
+          const auto found = buildFiles.find("cmake/launch/checks/" + (*it)[2].str() + ".cmake");
+          found != buildFiles.end()
+        ) {
+          steps += found->second;
+        }
+      }
+      std::set<std::string> built;
+      for (std::sregex_iterator it(steps.begin(), steps.end(), target), end; it != end; ++it) {
+        std::istringstream words((*it)[1].str());
+        std::copy(std::istream_iterator<std::string>(words), {}, std::inserter(built, built.end()));
+      }
+      if (built.empty()) {
+        breaches.push_back({workflow, 0, "this rule no longer sees what it builds", kUnseen, "Mend this rule."});
+      }
+      const std::vector<std::vector<std::string>> filters = Filters(text).first;
+      std::map<std::string, std::string> missing; // the file and the first program that has it
+      for (const std::string& program : built) {
+        std::vector<std::string> sources;
+        for (const auto& [file, word] : programs[program]) {
+          for (const std::string& path : PathsOf(word, file, variables)) {
+            if (std::regex_match(path, source)) {
+              sources.push_back(path);
+            }
+          }
+        }
+        const std::set<std::string> files =
+          program == kOnlyBuilt ? std::set(sources.begin(), sources.end()) : WithIncludes(checkout, sources);
+        if (files.empty()) {
+          breaches.push_back(
+            {workflow, 0, "this rule no longer finds the sources of " + program, kUnseen, "Mend this rule."}
+          );
+        }
+        for (const std::string& file : files) {
+          if (!std::ranges::all_of(filters, [&](const std::vector<std::string>& filter) {
+            return Covers(filter, file);
+          })) {
+            missing.emplace(file, program);
+          }
+        }
+      }
+      for (const auto& [file, program] : missing) {
+        breaches.push_back(
+          {workflow, 0, "its filter leaves out " + file + " of " + program, kUnseen, "Add it under `paths:`."}
+        );
       }
     }
     return breaches;
@@ -639,6 +1045,65 @@ TEST(
 
 TEST(
   ActionsCacheRules,
+  EachEntryHasItsRow
+)
+{
+  ExpectKept(KindsWithoutARow);
+}
+
+TEST(
+  ActionsCacheRules,
+  EachEntryHasItsRow_FindsEach
+)
+{
+  const auto expect = [](const char* file, const std::string& from, const std::string& to, const std::string& part) {
+    SCOPED_TRACE(to);
+    ExpectFound(KindsWithoutARow, Planted(Checkout(), file, from, to), file, part);
+  };
+  expect(kKinds, "MOST 1500", "MOST 2500", "its rows allow 11205 MB of 10240");
+  expect(kKinds, "WRITER linux-client.yml asan.yml ", "WRITER asan.yml ", "the row of objects- names other workflows");
+  expect(kKinds, "scfa_cache_kind(retail- ", "scfa_cache_kind(other- ", "nobody saves other-");
+  const std::string save = "save-cache\n        with:\n          path: dependencies/.downloads\n          key: ";
+  expect(kFills, save + "deps-", save + "other-", "it saves other-, which has no row");
+  expect(kDeletes, "\"AddressSanitizer\", ", "", "nothing deletes what AddressSanitizer replaced");
+}
+
+TEST(
+  ActionsCacheRules,
+  OnlyTheseJobsTakeCompiledCode
+)
+{
+  ExpectKept(CompiledCodeElsewhere);
+}
+
+TEST(
+  ActionsCacheRules,
+  OnlyTheseJobsTakeCompiledCode_FindsEach
+)
+{
+  const auto expect = [](const char* file, const std::string& from, const std::string& to, const std::string& part) {
+    SCOPED_TRACE(to);
+    ExpectFound(CompiledCodeElsewhere, Planted(Checkout(), file, from, to), file, part);
+  };
+  constexpr const char* kCheck = ".github/workflows/replay-parity.yml";
+  constexpr const char* kPlain = "      - run: cmake --preset linux-clang-x64-release\n";
+  expect(
+    kCheck,
+    kPlain,
+    "      - run: cmake --preset linux-clang-x64-release -DSCFA_COMPILER_CACHE=ON\n",
+    "it takes compiled"
+  );
+  expect(kCheck, kPlain, "      - uses: $/.github/actions/compiled-code\n" + std::string(kPlain), "it takes compiled");
+  expect(
+    ".github/workflows/asan.yml",
+    "linux-clang-x64-asan -DSCFA_COMPILER_CACHE=ON",
+    "linux-clang-x64-asan",
+    "at different"
+  );
+}
+
+TEST(
+  ActionsCacheRules,
   WhatABuildReadsIsInItsFilter
 )
 {
@@ -697,7 +1162,7 @@ TEST(
   );
   expect(kAndroid, "      - \"dependencies/**\"\n", "      - \"dependencies/*\"\n", "leaves out dependencies/patches");
   expect(
-    kAndroid, "      - \"dependencies/**\"\n", "      - \"dependencies/patches/**\"\n", "leaves out dependencies/ffmpeg"
+    kAndroid, "      - \"dependencies/**\"\n", "      - \"dependencies/patches/**\"\n", "leaves out dependencies/zlib"
   );
   // The last pattern that fits decides, and a list may stand in one line.
   constexpr const char* kMemory = ".github/workflows/asan.yml";
@@ -715,4 +1180,67 @@ TEST(
     "leaves out tests/setup/CMakeLists.txt"
   );
   expect(".github/workflows/net-compat.yml", "      - \"CMakePresets.json\"\n", "", "leaves out CMakePresets.json");
+}
+
+TEST(
+  ActionsCacheRules,
+  WhatATestCompilesIsInItsFilter
+)
+{
+  ExpectKept(CompiledAndNotNamed);
+}
+
+TEST(
+  ActionsCacheRules,
+  WhatATestCompilesIsInItsFilter_FindsEach
+)
+{
+  constexpr const char* kWindows = ".github/workflows/windows-commands.yml";
+  constexpr const char* kGraphics = ".github/workflows/graphics-tests.yml";
+  constexpr const char* kAhead = "src/scfa/gal/backends/d3d12/ShowAhead.h";
+  constexpr const char* kTests = "tests/CMakeLists.txt";
+  const std::string line = std::string("      - \"") + kAhead + "\"\n";
+  const auto expect = [](const Texts& planted, const std::string& part) {
+    SCOPED_TRACE(part);
+    ExpectFound(CompiledAndNotNamed, planted, kWindows, part);
+  };
+  // Both programs with the header are named, and a file that none of them has is not asked for.
+  expect(Planted(Checkout(), kWindows, line, ""), std::string("leaves out ") + kAhead + " of scfa_draw_thread_tests");
+  for (const Breach& breach : CompiledAndNotNamed(Planted(Checkout(), kWindows, line, ""))) {
+    EXPECT_TRUE(breach.what.contains(kAhead)) << breach.what;
+  }
+  // A file that is included by one that is included, one behind a variable, and one more source of a program.
+  expect(
+    Planted(Checkout(), kWindows, "      - \"src/platform/PlatformDefines.h\"\n", ""),
+    "leaves out src/platform/PlatformDefines.h"
+  );
+  expect(
+    Planted(Checkout(), kWindows, "      - \"src/moho/math/**\"\n", ""),
+    "leaves out src/moho/math/GridPos.cpp of scfa_difffuzz"
+  );
+  expect(
+    Planted(Checkout(), kWindows, "      - \"tools/replays/**\"", "      - \"x\""), "leaves out tools/replays/Zip.cpp"
+  );
+  expect(
+    Planted(Checkout(), kTests, "render/BlockCoverTests.cpp", "render/BlockCoverTests.cpp render/LightLayerTests.cpp"),
+    "leaves out tests/render/LightLayerTests.cpp of scfa_draw_thread_tests"
+  );
+  // A part of the engine, by its folder and by its name.
+  ExpectFound(
+    CompiledAndNotNamed,
+    Planted(Checkout(), kGraphics, "      - \"src/scfa/gal/**\"\n", ""),
+    kGraphics,
+    "leaves out src/scfa/gal/D3DErrorToString.cpp of scfa_gal_tests"
+  );
+  ExpectFound(
+    CompiledAndNotNamed,
+    Planted(Checkout(), kGraphics, "      - \"src/scfa/view/ScreenSpaces.*\"\n", ""),
+    kGraphics,
+    "leaves out src/scfa/view/ScreenSpaces.cpp of scfa_gal_tests"
+  );
+  // What it can no longer read is no silent success.
+  expect(
+    Planted(Checkout(), kTests, "add_executable(scfa_draw_thread_tests", "add_library(scfa_draw_thread_tests"),
+    "no longer finds the sources of scfa_draw_thread_tests"
+  );
 }

@@ -1,11 +1,11 @@
 #!/bin/sh
 # Starts the rebuilt engine's Linux download (ForgedAlliance next to this script) with the game data of
 # a Forged Alliance install and of FAF's client, so nothing has to be copied by hand (issue #394; from
-# Julian Cooper's faf-re fork, tools/linux-build/package/faf-launch). A FAF client that starts the
-# engine itself passes its own /init and does not need this.
+# Julian Cooper's faf-re fork, tools/linux-build/package/faf-launch).
 #
 #   ./scfa-launch [--fa DIR] [--faf-data DIR] [--vault DIR] [--show] [--program FILE] [--under CMD]
 #                 [--] [game switches...]
+#   ./scfa-launch [the options above] [--else CMD] FAF'S/bin/ForgedAlliance.exe /init init.lua [game switches...]
 #
 # What the game needs, and where this looks for it (the first that is given or found wins):
 #
@@ -26,6 +26,11 @@
 # --show prints what it found and exits; it writes nothing and needs no built game.
 # --program FILE starts that build of the engine instead of the download's (scfa-re, Linux and macOS).
 # --under CMD starts the game under CMD, split at spaces: --under "lldb --", --under "gdb --args".
+#
+# The second form is FAF's Java client starting the game (its setting "Command Line Format for Executable" is
+# "/path/to/scfa-launch" %s; docs/network/LEGACY_GPGNET.md). The data folder is the one of that exe. A featured mod or a
+# game version that this engine does not play goes to CMD of --else, split at spaces, with FAF's exe and everything after
+# it: --else "wine". Without --else such a start ends with the reason, as tools/setup/FafWrap.h decides on Windows.
 set -eu
 
 self=$(readlink -f -- "$0" 2> /dev/null || printf '%s' "$0")
@@ -33,12 +38,31 @@ here=$(CDPATH='' cd -- "$(dirname -- "$self")" && pwd -P)
 program="$here/ForgedAlliance"
 me=$(basename -- "$0")
 
+# FAF's client shows its player the exit code alone, so a start from there needs a window for the reason.
+from_client=0
+show_window() { # TEXT
+  [ "$from_client" = 1 ] && [ -n "${DISPLAY-}${WAYLAND_DISPLAY-}" ] || return 0
+  if command -v zenity > /dev/null; then
+    zenity --error --no-markup --title "Forged Alliance (scfa-re)" --text "$1"
+  elif command -v kdialog > /dev/null; then
+    kdialog --title "Forged Alliance (scfa-re)" --error "$1"
+  elif command -v xmessage > /dev/null; then
+    xmessage -center "$1"
+  elif command -v notify-send > /dev/null; then
+    notify-send "Forged Alliance (scfa-re)" "$1"
+  fi > /dev/null 2>&1 || true
+}
+
 die() {
+  text=$1
   printf '%s: %s\n' "$me" "$1" >&2
   shift
   for line in "$@"; do
     printf '  %s\n' "$line" >&2
+    text="$text
+$line"
   done
+  show_window "$text"
   exit 1
 }
 
@@ -51,6 +75,7 @@ faf_data="${SCFA_DATA_DIR:-}"
 vault="${SCFA_VAULT_PATH:-}"
 show=0
 under=""
+other=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --fa)
@@ -91,6 +116,13 @@ while [ $# -gt 0 ]; do
     --under=*)
       under="${1#--under=}"; shift
       ;;
+    --else)
+      [ $# -ge 2 ] || die "--else needs a command"
+      other="$2"; shift 2
+      ;;
+    --else=*)
+      other="${1#--else=}"; shift
+      ;;
     -h | --help)
       usage; exit 0
       ;;
@@ -101,13 +133,60 @@ while [ $# -gt 0 ]; do
   esac
 done
 
-[ "$show" = 1 ] || [ -x "$program" ] || die "the game is missing: $program" "Unpack the whole download and start scfa-launch from it."
-
 # A value from a Lua `name = "value"` line (FAF's fa_path.lua).
 # shellcheck disable=SC2312 # no answer is what the callers look for
 lua_value() {
   sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*\"\\(.*\\)\"[[:space:]]*\$/\\1/p" "$2" 2> /dev/null | head -n 1
 }
+
+# --- A start from FAF's client --------------------------------------------------------------
+# The client has downloaded the mod's files, copied its init file to init.lua and written the version into fa_path.lua.
+mod=faf
+case "${1-}" in
+  /*/bin/ForgedAlliance.exe)
+    from_client=1
+    bin="${1%/*}"
+    why=""
+    mod=""
+    asked="$bin/${3-}"
+    if [ "${2-}" = /init ] && [ -f "$asked" ]; then
+      for name in faf fafbeta fafdevelop; do # ScfaLegacyGpgNet in src/moho/app/MohoVersion.rc
+        if [ "${3-}" = "init_$name.lua" ] || cmp -s "$asked" "$bin/init_$name.lua"; then
+          mod=$name
+          break
+        fi
+      done
+    fi
+    version=$(lua_value GameVersion "${bin%/*}/fa_path.lua")
+    case "$version" in "" | *[!0-9]*) version=0 ;; *) ;; esac
+    if [ ! -x "$program" ]; then
+      why="there is no engine at $program"
+    elif [ -z "$mod" ]; then
+      why="this engine takes only games of FAF, FAF Beta and FAF Develop from FAF's client"
+    elif [ -f "$here/faf-game-versions" ]; then # package.sh writes it; a build of one's own has none and plays all
+      read -r oldest latest < "$here/faf-game-versions"
+      if [ "$version" -lt "$oldest" ] || [ "$version" -gt "$latest" ]; then
+        why="the game version is $version and this engine plays $oldest to $latest"
+      fi
+    fi
+    if [ -n "$why" ]; then
+      if [ -n "$other" ]; then
+        printf "%s: FAF's exe, as %s\n" "$me" "$why" >&2
+        # shellcheck disable=SC2086 # split on purpose: a command and its options
+        exec $other "$@"
+      fi
+      die "This game can't be played here: $why." \
+        "After an update of FAF, look for a newer version of scfa-re. To play such games with the" \
+        "original game, name the command that starts it with --else in the FAF client's setting" \
+        "\"Command Line Format for Executable\", or put back what stood there before."
+    fi
+    faf_data="${bin%/*}"
+    shift 3
+    ;;
+  *) ;;
+esac
+
+[ "$show" = 1 ] || [ -x "$program" ] || die "the game is missing: $program" "Unpack the whole download and start scfa-launch from it."
 
 # A string from FAF's client.prefs (JSON), by key; good enough for the paths it holds.
 # shellcheck disable=SC2312 # no answer is what the callers look for
@@ -138,12 +217,17 @@ fi
   "folder (~/.faforever on Linux) when it first starts a game or replay. Install FAF's client" \
   "(https://faforever.com) and start a game or replay once, or pass the folder that holds" \
   "bin/init_faf.lua and gamedata/ with --faf-data DIR (or SCFA_DATA_DIR)."
-[ -f "$faf_data/bin/init_faf.lua" ] || die "FAF's init file is missing: $faf_data/bin/init_faf.lua" \
+[ -f "$faf_data/bin/init_$mod.lua" ] || die "FAF's init file is missing: $faf_data/bin/init_$mod.lua" \
   "FAF's client puts it there when it starts a game or replay; do that once," \
   "or name the folder that has it with --faf-data DIR."
+case "$mod" in # FAF's client downloads only the files of the mod it starts
+  fafbeta) archives=nx4 ;;
+  fafdevelop) archives=nx5 ;;
+  *) archives=nx2 ;;
+esac
 # shellcheck disable=SC2312 # the next line looks whether there is one
-nx2=$(find "$faf_data/gamedata" -maxdepth 1 -name '*.nx2' 2> /dev/null | head -n 1)
-[ -n "$nx2" ] || die "FAF's game data is missing: no *.nx2 files in $faf_data/gamedata" \
+found=$(find "$faf_data/gamedata" -maxdepth 1 -name "*.$archives" 2> /dev/null | head -n 1)
+[ -n "$found" ] || die "FAF's game data is missing: no *.$archives files in $faf_data/gamedata" \
   "FAF's client downloads them when it starts a game or replay; do that once," \
   "or name the folder that has them with --faf-data DIR."
 faf_data=$(CDPATH='' cd -- "$faf_data" && pwd -P) # links to it must not depend on the folder they are in
@@ -182,7 +266,8 @@ EOF
 fi
 [ -n "$fa" ] || die "the Forged Alliance install was not found." \
   "Pass its folder (the one with gamedata/, fonts/ and sounds/) with --fa DIR (or SCFA_FA_PATH)," \
-  "e.g. ~/.local/share/Steam/steamapps/common/Supreme Commander Forged Alliance."
+  "e.g. ~/.local/share/Steam/steamapps/common/Supreme Commander Forged Alliance." \
+  "If you own it on Steam and it isn't installed, scfa-re-setup --steam downloads it."
 fa_ok "$fa" || die "not a Forged Alliance install (no gamedata/ folder): $fa"
 fa=$(CDPATH='' cd -- "$fa" && pwd -P)
 
@@ -298,4 +383,4 @@ if command -v flock > /dev/null; then
 fi
 
 # shellcheck disable=SC2086 # split on purpose: a command and its options, or nothing
-exec $under "$program" /init "$init/bin/init_faf.lua" "$@"
+exec $under "$program" /init "$init/bin/init_$mod.lua" "$@"

@@ -1,7 +1,10 @@
 ﻿// scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include <array>
+#include <atomic>
 #include <cstddef>
+#include <cstdint>
 
 #include <memory>
 #include <string>
@@ -14,12 +17,15 @@
 #include "scfa/core/utils/NonCopyable.h"
 #include "INetConnection.h"
 #include "INetConnector.h"
+#include "LateAnswers.h"
 #include "legacy/containers/String.h"
 #include "SNetPacket.h"
 
 namespace moho
 {
-  // Forward declarations
+  /**
+   * Forward declarations
+   */
   class INetNATTraversalProvider;
   class CNetUDPConnector;
 
@@ -99,12 +105,23 @@ namespace moho
 
     [[nodiscard]] size_t UnsentBytes() override;
 
+    void SetPeerAcksQuickly(bool quickly) override;
+
+    /**
+     * Added in our engine implementation (issue #1472): whether the first resend waits for a peer that keeps its
+     * acknowledgements back, by its announcement or else by its answers so far.
+     */
+    [[nodiscard]] bool PeerAcksLate() const;
+
     bool ProcessKeepAlive(const SNetPacket* packet);
 
     bool ProcessGoodbye(const SNetPacket* packet);
 
     int64_t CalcResendDelay(const SNetPacket* packet) const;
     int64_t CalcResendDelayForCount(int resendCount) const;
+    [[nodiscard]] float QuickResendMs() const;
+    [[nodiscard]] float PatientResendMs() const;
+    [[nodiscard]] int ShippedResendMs(int resendCount) const;
 
     int GetSentTime(int64_t time);
 
@@ -140,16 +157,16 @@ namespace moho
     SNetPacket* ReadPacket();
 
     [[nodiscard]]
-    SNetPacket* NewConnectPacket() const;
+    SNetPacket& NewConnectPacket() const;
 
     [[nodiscard]]
-    SNetPacket* NewAnswerPacket() const;
+    SNetPacket& NewAnswerPacket() const;
 
     [[nodiscard]]
-    SNetPacket* NewGoodbyePacket() const;
+    SNetPacket& NewGoodbyePacket() const;
 
     [[nodiscard]]
-    SNetPacket* NewPacket(bool inherit, int size, EPacketType state) const;
+    SNetPacket& NewPacket(bool inherit, int size, EPacketType state) const;
 
     void SendPacket(SNetPacket* packet);
 
@@ -169,29 +186,52 @@ namespace moho
      * that offers it (NetPeerTransport.h).
      */
     [[nodiscard]] bool InGameChannel() const;
-    /** One game channel datagram from this connection's peer. Caller holds the connector lock. */
+    /**
+     * One game channel datagram from this connection's peer. Caller holds the connector lock.
+     */
     void ProcessGameChannelDatagram(const std::uint8_t* data, std::size_t size);
     /**
-     * Issue #805: what the game channel took from the peer and what it turned away, by reason, and its state; empty
-     * when the connection isn't on the channel. Caller holds the connector lock, or is the connection's destructor.
+     * Issue #805: what the game channel took from the peer and what it turned away, by reason, its state and what of
+     * the stream the peer has not acknowledged; empty when the peer never used the channel. Caller holds the connector
+     * lock, or is the connection's destructor.
      */
-    [[nodiscard]] std::string GameChannelReceiveSummary() const;
+    [[nodiscard]] std::string GameChannelReceiveSummary();
+    /**
+     * Issue #805: how much of the stream the peer has not acknowledged and how much was never sent, on shipped packets
+     * or the game channel; empty when nothing is left. Caller as above.
+     */
+    [[nodiscard]] std::string StreamLeftSummary();
 
   private:
+    /**
+     * Issue #1472: the peer has DATA packet `sequence`, which was resent. Its acknowledgement answers our serial
+     * `inResponseTo` (0: none), by which the connection counts a loss or a resend that came too soon.
+     */
+    void JudgeResend(std::uint16_t sequence, std::uint16_t inResponseTo);
     /**
      * Added in our engine implementation, issue #529 (net_DuplicateGapMs): the copy of a DATA packet still waiting for
      * its ack, with its first send's serial and answering nothing, without touching its resend timer or count.
      */
     void SendDuplicate(SNetPacket* packet, std::int64_t nowUs);
-    /** net_DuplicateGapMs: the copies that are due go out; ms to the next one, -1 for none. */
+    /**
+     * net_DuplicateGapMs: the copies that are due go out; ms to the next one, -1 for none.
+     */
     int SendDueDuplicates(std::int64_t nowUs);
-    /** Game channel: starts it when the transport offers it; whether the stream now goes on it. */
+    /**
+     * Game channel: starts it when the transport offers it; whether the stream now goes on it.
+     */
     bool StartGameChannel();
-    /** Game channel: SendData's established state; the next wake in ms. */
+    /**
+     * Game channel: SendData's established state; the next wake in ms.
+     */
     int GameChannelSendData(std::int64_t nowUs);
-    /** Stream bytes from the peer, in order (a DATA packet's payload, or the game channel's). */
+    /**
+     * Stream bytes from the peer, in order (a DATA packet's payload, or the game channel's).
+     */
     void ConsumeInputBytes(const char* data, std::size_t size);
-    /** The peer's end of stream (an empty DATA packet, or the game channel's end marker). */
+    /**
+     * The peer's end of stream (an empty DATA packet, or the game channel's end marker).
+     */
     void ConsumeEndOfInput();
 
     void AdoptPacket(const SNetPacket* packet);
@@ -270,6 +310,28 @@ namespace moho
     NetPacketTime mTimings[128];
     NetSpeeds mPings;
     float mPingTime{0.0f};
+    /**
+     * Issue #1472: `SetPeerAcksQuickly`. Set by the main thread, read by the connector's.
+     */
+    enum class EPeerAcks : std::uint8_t
+    {
+      Unknown, // the peer announced nothing: `mLateAnswers` says
+      Quick,
+      Late,
+    };
+    std::atomic<EPeerAcks> mPeerAcks{EPeerAcks::Unknown};
+    std::atomic<bool> mAnswersLate{false};
+    CLateAnswers mLateAnswers; // under the connector lock, as the sends below
+    /**
+     * Issue #1472: when each of the last DATA packets first left, and as which serial. More than a window (32) holds.
+     */
+    struct SFirstSend
+    {
+      std::int64_t mAtUs = 0;
+      std::uint16_t mSequenceNumber = 0;
+      std::uint16_t mSerialNumber = 0;
+    };
+    std::array<SFirstSend, 64> mFirstSends{};
     TDatList<SNetPacket, void> mEarlyPackets;
     uint32_t mMask{0};
     scfa::PipeStream mInputBuffer;
@@ -277,13 +339,17 @@ namespace moho
     bool mReceivedEndOfInput{false};
     bool mDispatchedEndOfInput{false};
     CMessage mMessage;
-    // Messages dispatched with no receiver registered; only the first few are
-    // logged, so a peer cannot flood the log.
+    /**
+     * Messages dispatched with no receiver registered; only the first few are
+     * logged, so a peer cannot flood the log.
+     */
     uint32_t mUnroutedMessageCount{0};
     bool mScheduleDestroy{false};
     bool mDestroyed{false};
     bool mClosed{false};
-    // Set once the locally injected LOBMSG_ConnMade has been dispatched.
+    /**
+     * Set once the locally injected LOBMSG_ConnMade has been dispatched.
+     */
     bool mDispatchedConnMade{false};
     int64_t mTotalBytesQueued{0};
     int64_t mTotalBytesSent{0};

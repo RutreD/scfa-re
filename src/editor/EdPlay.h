@@ -14,16 +14,22 @@
 
 namespace scfa::editor
 {
-  /** One entry of a Play setup list: the key the game's Lua takes ("rush", "uef") and the name shown. */
+  /**
+   * One entry of a Play setup list: the key the game's Lua takes ("rush", "uef") and the name shown.
+   */
   struct PlayChoice
   {
     std::string key;
     std::string name;
-    /** An AI mod's AI type: the mod's uid (the mod is loaded with it); empty for the game's own. */
+    /**
+     * An AI mod's AI type: the mod's uid (the mod is loaded with it); empty for the game's own.
+     */
     std::string mod;
   };
 
-  /** A sim mod the game data has (FAF's AllSelectableMods, not ui_only), and the AI types it brings. */
+  /**
+   * A sim mod the game data has (FAF's AllSelectableMods, not ui_only), and the AI types it brings.
+   */
   struct PlayMod
   {
     std::string uid;
@@ -31,7 +37,9 @@ namespace scfa::editor
     std::vector<PlayChoice> aiTypes;
   };
 
-  /** One lobby slot of a custom setup: empty, you, or an AI; and its team. */
+  /**
+   * One lobby slot of a custom setup: empty, you, or an AI; and its team.
+   */
   struct PlaySlot
   {
     enum class Role
@@ -41,46 +49,80 @@ namespace scfa::editor
       Ai,
     };
     Role role = Role::Empty;
-    /** The AI type (an index into `EdPlay::AiTypes()`) for an AI slot. */
+    /**
+     * The AI type (an index into `EdPlay::AiTypes()`) for an AI slot.
+     */
     int ai = 0;
-    /** 0 no team, else the team's number: armies of one team start allied (FAF's Team, this plus one). */
+    /**
+     * 0 no team, else the team's number: armies of one team start allied (FAF's Team, this plus one).
+     */
     int team = 0;
-    /** 0 random, else index + 1 into `EdPlay::Factions()` (an AI's; your own is the setup's faction). */
+    /**
+     * 0 random, else index + 1 into `EdPlay::Factions()` (an AI's; your own is the setup's faction).
+     */
     int faction = 0;
   };
 
-  /** How Play sets the session up. */
+  /**
+   * How Play sets the session up.
+   */
   struct PlaySetup
   {
-    /** Solo (false): only the player and the map's civilians, so no AI brain and no AI map analysis. */
+    /**
+     * Solo (false): only the player and the map's civilians, so no AI brain and no AI map analysis.
+     */
     bool withAi = false;
-    /** Index into `EdPlay::AiTypes()` for every other army. */
+    /**
+     * Index into `EdPlay::AiTypes()` for every other army.
+     */
     int ai = 0;
-    /** 0 random, else index + 1 into `EdPlay::Factions()`. */
+    /**
+     * 0 random, else index + 1 into `EdPlay::Factions()`.
+     */
     int faction = 0;
-    /** Fog of war as the game's "explored"; off is "none". */
+    /**
+     * Fog of war as the game's "explored"; off is "none".
+     */
     bool fog = true;
-    /** The player's start: an index into the scenario's first team (the lobby's slots); past its end, the first. */
+    /**
+     * The player's start: an index into the scenario's first team (the lobby's slots); past its end, the first.
+     */
     int slot = 0;
-    /** How many of the other slots get an AI (0: all of them), in slot order. */
+    /**
+     * How many of the other slots get an AI (0: all of them), in slot order.
+     */
     int aiCount = 0;
-    /** The game's "Prebuilt units" option: each army starts with a base. */
+    /**
+     * The game's "Prebuilt units" option: each army starts with a base.
+     */
     bool prebuilt = false;
-    /** The commanders there at once, without FAF's warp-in (3 s hidden, then 2.1 s of effect), and the camera over
-     * yours. */
+    /**
+     * The commanders there at once, without FAF's warp-in (3 s hidden, then 2.1 s of effect), and the camera over
+     * yours.
+     */
     bool quickStart = true;
-    /** The sim mods played with (uids); the chosen AI's own mod comes along anyway. */
+    /**
+     * The sim mods played with (uids); the chosen AI's own mod comes along anyway.
+     */
     std::vector<std::string> mods;
-    /** A custom setup, slot by slot (empty: the simple one above, your slot and the AI opponents). */
+    /**
+     * A custom setup, slot by slot (empty: the simple one above, your slot and the AI opponents).
+     */
     std::vector<PlaySlot> slots;
-    /** The game's Victory option: sandbox, demoralization, domination, eradication, decapitation. */
+    /**
+     * The game's Victory option: sandbox, demoralization, domination, eradication, decapitation.
+     */
     std::string victory = "sandbox";
     int unitCap = 500;
-    /** The cheating AIs' resource and build multiplier (FAF's CheatMult and BuildMult). */
+    /**
+     * The cheating AIs' resource and build multiplier (FAF's CheatMult and BuildMult).
+     */
     float cheatMult = 1.5f;
   };
 
-  /** A named setup: a built-in one or one the mapper saved. */
+  /**
+   * A named setup: a built-in one or one the mapper saved.
+   */
   struct PlayProfile
   {
     std::string name;
@@ -106,12 +148,16 @@ namespace scfa::editor
      */
     void FindMaps();
 
-    /** The scenario paths, in the list's order. */
+    /**
+     * The scenario paths, in the list's order.
+     */
     [[nodiscard]] const std::vector<std::string>& Maps() const noexcept
     {
       return mMaps;
     }
-    /** Each map's title ("Seton's Clutch"), or its folder name when the scenario gives none. */
+    /**
+     * Each map's title ("Seton's Clutch"), or its folder name when the scenario gives none.
+     */
     [[nodiscard]] const std::vector<std::string>& Titles() const noexcept
     {
       return mTitles;
@@ -120,7 +166,9 @@ namespace scfa::editor
     {
       return mSelected;
     }
-    /** Picks a map and takes the setup remembered for it, or the last one used. */
+    /**
+     * Picks a map and takes the setup remembered for it, or the last one used.
+     */
     void Select(int index);
 
     /**
@@ -128,46 +176,72 @@ namespace scfa::editor
      * one used, and one per map for the maps that keep their own. Read now and written at each Play.
      */
     void SetSetupsFile(std::string path);
-    /** The selected map keeps its own setup (else it plays with the last one used). */
+    /**
+     * The selected map keeps its own setup (else it plays with the last one used).
+     */
     [[nodiscard]] bool KeepsOwnSetup() const noexcept
     {
       return mKeepOwnSetup;
     }
     void SetKeepsOwnSetup(bool keep);
 
-    /** A session can start: none is loading or running. */
+    /**
+     * A session can start: none is loading or running.
+     */
     [[nodiscard]] bool CanPlay() const;
-    /** A session is loading or running. */
+    /**
+     * A session is loading or running.
+     */
     [[nodiscard]] bool Active() const;
-    /** What the session is doing, for the play bar. */
+    /**
+     * What the session is doing, for the play bar.
+     */
     [[nodiscard]] const char* StateText() const;
 
-    /** The game's AI types (FAF's /lua/ui/lobby/aitypes.lua) and factions (/lua/factions.lua). */
+    /**
+     * The game's AI types (FAF's /lua/ui/lobby/aitypes.lua) and factions (/lua/factions.lua).
+     */
     [[nodiscard]] const std::vector<PlayChoice>& AiTypes() const noexcept
     {
       return mAiTypes;
     }
-    /** The sim mods the game data has, AI mods among them (their AI types are in AiTypes, after the game's). */
+    /**
+     * The sim mods the game data has, AI mods among them (their AI types are in AiTypes, after the game's).
+     */
     [[nodiscard]] const std::vector<PlayMod>& Mods() const noexcept
     {
       return mMods;
     }
-    /** The mods the setup plays with: its own and the chosen AI's; a uid set as Lua text (`{ ['uid'] = true }`). */
+    /**
+     * The mods the setup plays with: its own and the chosen AI's; a uid set as Lua text (`{ ['uid'] = true }`).
+     */
     [[nodiscard]] std::vector<std::string> PlayedMods() const;
-    /** Sim mods every play adds (the turned-on editor mods with sim hooks; set by the app). */
+    /**
+     * Sim mods every play adds (the turned-on editor mods with sim hooks; set by the app).
+     */
     std::vector<std::string> extraSimMods;
-    /** After the setup's mods change: the game's rules for them built ahead on a thread, so the next Play is quick. */
+    /**
+     * After the setup's mods change: the game's rules for them built ahead on a thread, so the next Play is quick.
+     */
     void PrepareRules();
-    /** After a mod folder is mounted (a mod project's Test): the sim mods, and the AI types, found again. */
+    /**
+     * After a mod folder is mounted (a mod project's Test): the sim mods, and the AI types, found again.
+     */
     void FindModsAgain()
     {
       FindChoices();
     }
-    /** The profiles: the built-in ones, then the saved ones by name. */
+    /**
+     * The profiles: the built-in ones, then the saved ones by name.
+     */
     [[nodiscard]] std::vector<PlayProfile> Profiles() const;
-    /** The setup becomes the profile's (`slots` is how many start positions the map has, for the built-in ones). */
+    /**
+     * The setup becomes the profile's (`slots` is how many start positions the map has, for the built-in ones).
+     */
     void ApplyProfile(const std::string& name, int slots);
-    /** The setup as it is, saved as a profile of that name (written to play_setups.ini). */
+    /**
+     * The setup as it is, saved as a profile of that name (written to play_setups.ini).
+     */
     void SaveProfile(const std::string& name);
     [[nodiscard]] const std::vector<PlayChoice>& Factions() const noexcept
     {
@@ -190,7 +264,9 @@ namespace scfa::editor
     [[nodiscard]] bool FogHidden() const;
     void SetFogHidden(bool hidden);
 
-    /** Starts the selected map on the next frame. */
+    /**
+     * Starts the selected map on the next frame.
+     */
     void Play() noexcept
     {
       mPlayRequested = true;
@@ -205,13 +281,17 @@ namespace scfa::editor
     {
       mScenarioFor = std::move(scenarioFor);
     }
-    /** Ends the session on the next frame. */
+    /**
+     * Ends the session on the next frame.
+     */
     void Stop() noexcept
     {
       mStopRequested = true;
     }
 
-    /** Applies Play and Stop, and catches the session's own Exit; runs before the game's frame. */
+    /**
+     * Applies Play and Stop, and catches the session's own Exit; runs before the game's frame.
+     */
     void BeforeGameFrame();
 
     /**
@@ -225,14 +305,18 @@ namespace scfa::editor
      * place of FAF's coop mod.
      */
     [[nodiscard]] static std::expected<void, std::string> WriteCoopShim(const std::filesystem::path& modsFolder);
-    /** The command line's runs are over and asked for the editor to close. */
+    /**
+     * The command line's runs are over and asked for the editor to close.
+     */
     [[nodiscard]] bool QuitRequested() const noexcept
     {
       return mQuitRequested;
     }
 
   private:
-    /** A setup as remembered: AI and faction by key, so they survive a change of the game's lists. */
+    /**
+     * A setup as remembered: AI and faction by key, so they survive a change of the game's lists.
+     */
     struct StoredSetup
     {
       bool withAi = false;
@@ -244,7 +328,9 @@ namespace scfa::editor
       bool prebuilt = false;
       bool quickStart = true;
       std::vector<std::string> mods;
-      /** `you::0,ai:m28ai:2,empty::0`: role, AI key, team per slot. */
+      /**
+       * `you::0,ai:m28ai:2,empty::0`: role, AI key, team per slot.
+       */
       std::string slots;
       std::string victory = "sandbox";
       int unitCap = 500;
@@ -254,16 +340,24 @@ namespace scfa::editor
     void FindChoices();
     void ReadSetups();
     void WriteSetups() const;
-    /** At a Play started by the user: the setup becomes the last one, and the map's own if it keeps one. */
+    /**
+     * At a Play started by the user: the setup becomes the last one, and the map's own if it keeps one.
+     */
     void RememberSetup();
     [[nodiscard]] StoredSetup Store(const PlaySetup& setup) const;
     [[nodiscard]] PlaySetup Restore(const StoredSetup& stored) const;
-    /** "scmp_009" for the selected map (its folder name, lower case, without a .vNNNN version). */
+    /**
+     * "scmp_009" for the selected map (its folder name, lower case, without a .vNNNN version).
+     */
     [[nodiscard]] std::string SelectedKey() const;
-    /** Starts the session for one scenario with `mSetup`; false (and a warning) when it did not start. */
+    /**
+     * Starts the session for one scenario with `mSetup`; false (and a warning) when it did not start.
+     */
     bool StartSession(const std::string& scenario);
     void DriveCommandLineRuns();
-    /** Logs how long each phase of a session's start took (Preload, Loading, Initialize, ...). */
+    /**
+     * Logs how long each phase of a session's start took (Preload, Loading, Initialize, ...).
+     */
     void LogPhases();
 
     moho::EWldFrameAction mLastAction = moho::EWldFrameAction::Inactive;
@@ -271,7 +365,9 @@ namespace scfa::editor
     std::chrono::steady_clock::time_point mSessionStart{};
     std::chrono::steady_clock::time_point mMemoryCheckAt{};
     std::map<std::string, int> mInstanceCounts;
-    /** The memory map after the last play, to diff the next one against. */
+    /**
+     * The memory map after the last play, to diff the next one against.
+     */
     memmap::Snapshot mLastMemoryMap;
     std::uint32_t mTracePlay = 0; // `/memtrace`: the current play's number
 
@@ -288,7 +384,9 @@ namespace scfa::editor
     std::map<std::string, StoredSetup> mMapSetups;
     std::map<std::string, StoredSetup> mProfiles;
     bool mKeepOwnSetup = false;
-    /** The army the view had before it switched to the whole map. */
+    /**
+     * The army the view had before it switched to the whole map.
+     */
     int mPlayerArmy = 0;
     bool mWholeMap = false;
     bool mFogHidden = false;
@@ -305,7 +403,9 @@ namespace scfa::editor
     bool mAutoQuit = false;
     bool mAutoWholeMap = false;
     bool mAutoNoFog = false;
-    /** Quick start asked for this play: done once it is playing (the sim's commanders, then the camera). */
+    /**
+     * Quick start asked for this play: done once it is playing (the sim's commanders, then the camera).
+     */
     bool mQuickStartPending = false;
     bool mQuickStartSimSent = false;
     double mQuickStartUntil = 0.0;
@@ -317,7 +417,9 @@ namespace scfa::editor
     double mAutoStartAt = -1.0;
     bool mAutoExitApp = false;
     bool mExitAppSent = false;
-    /** `/playterrainpoke` (test runs): done once a play, where, and when to read the height again. */
+    /**
+     * `/playterrainpoke` (test runs): done once a play, where, and when to read the height again.
+     */
     bool mPokeDone = false;
     float mPokeX = 0.0f;
     float mPokeZ = 0.0f;
@@ -332,6 +434,8 @@ namespace scfa::editor
    */
   void InstallLoadingView(LuaPlus::LuaState* state);
 
-  /** "SCMP_009" for "/maps/scmp_009/SCMP_009_scenario.lua". */
+  /**
+   * "SCMP_009" for "/maps/scmp_009/SCMP_009_scenario.lua".
+   */
   [[nodiscard]] std::string MapDisplayName(const std::string& scenarioPath);
 } // namespace scfa::editor

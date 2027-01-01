@@ -3,11 +3,11 @@
 Calls a function in the **retail** `bin\2025.7.1\ForgedAlliance.exe` and the **recovered** C++ for it with the same random inputs, then compares every output word bit for bit. No replay, no engine startup. A full run of 40 targets × 1,000,000 iterations takes about a minute.
 
 ```
-tools\difffuzz\build.bat                 # builds build\difffuzz_release.exe + build\difffuzz_debug.exe
-                                         # (a worktree without dependencies\: set SCFA_DEPENDENCIES_DIR first)
-tools\difffuzz\build\difffuzz_release.exe                       # every target, 1e6 iterations
-tools\difffuzz\build\difffuzz_release.exe --filter SLERP,VecSet --iters 5000000
-tools\difffuzz\build\difffuzz_release.exe --list                # targets, retail VA, our source
+cmake --preset clang-x86-release
+cmake --build --preset clang-x86-release --target scfa_difffuzz # and with clang-x86-debug: both should agree
+scfa_difffuzz                                  # every target, 1e6 iterations
+scfa_difffuzz --filter SLERP,VecSet --iters 5000000
+scfa_difffuzz --list                           # targets, retail VA, our source
 ```
 
 | Option | Meaning |
@@ -32,7 +32,7 @@ Exit code: 0 when every selected target passes, 1 otherwise, 3 on a setup failur
 
 ## How it works
 
-- **Build** (`build.bat`): a standalone 32-bit console exe, built with `cl` from `vcvarsamd64_x86.bat`; it never touches `src\main.vcxproj`. The engine TUs under test are compiled **from `src`** (`moho\math\QuaternionMath.cpp`, `moho\math\Vector3f.cpp`, `legacy\math\X87Math.cpp`) with main.vcxproj's float-relevant Win32 switches: v143 defaults `/arch:SSE2 /fp:precise`, plus `/O2 /Oi` and the forced include `platform\X87SqrtCall.h` in Release, or `/Od /Ob1` in Debug. Both flavours are built and should agree. `src\sdk_mirror.cpp` holds verbatim copies of the two definitions that live in TUs too entangled to compile alone; each copy names its source lines, so keep it in sync.
+- **Build** (`difffuzz.cmake`): the target `scfa_difffuzz` of the 32-bit Windows build, a console program of its own. It compiles the engine sources under test **from `src`**, with the engine's compiler and options, and takes no engine library. The workflow for Windows builds it on each pull request that changes what it takes.
 - **Base address**: the exe links at `/BASE:0x10000000 /DYNAMICBASE:NO`. The retail image has no relocations, so it must sit at `0x00400000`. Process initialisation fills that range with NLS views and heaps, so `main` relaunches itself suspended, commits `0x00400000..+SizeOfImage` in the child with `VirtualAllocEx` before it initialises, and resumes it. The child adopts that allocation.
 - **Loader** (`src\pe_image.cpp`): copies the headers and sections and applies section protections (`.text` is `PAGE_EXECUTE_READ`). It never runs the entry point, TLS callbacks or CRT init, and never resolves imports. Every IAT slot points at a stub that prints `unresolved import DLL!name (called from retail 0x...)` and raises an SEH exception; the harness then reports `[CRASH]` for that target and moves on.
 - **Retail state the CRT would have set**: `global_mode_sse2` (0x01107030) is poked to the `--sse2` value (default 0: the game calls `_set_SSE2_enable(0)`, so the `_CI*` math entries take their x87 bodies). `__sse2_available` (0x01107034, read by `_ftol2`) is poked to 1, as the CRT init sets it on any SSE2 machine.
@@ -47,18 +47,18 @@ Exit code: 0 when every selected target passes, 1 otherwise, 3 on a setup failur
 
 `scfa_math_dump` runs the same targets without the retail image: each target's generator, with difffuzz's seed and per-target stream, and its `ours` function, linked against the engine's own objects (`scfa_engine` on Windows, `scfa_sim` on Linux) and built with their options. It hashes the inputs and outputs per block of 65,536 iterations (`src\dump_format.h`). `difffuzz --dump FILE` writes retail's outputs in the same format, and that file is the golden one, `tests\math_dump\golden.txt`: every platform must reproduce retail.
 
-- **After every build** (Windows x64, x86 and Linux), `scfa_math_dump --check tests/math_dump/golden.txt --iters 131072` runs: the first two blocks per target, about a second. A difference fails the build and names the target, the block, whether the inputs or the outputs differ, and the machine's CPU.
+- **After every build** (Windows x64, x86 and Linux), `scfa_math_dump --check tests/math_dump/golden.txt --iters 131072` runs: the first two blocks per target. It runs in parts side by side, one per processor and at most eight (`check_after_build.cmake`); what each part prints is in the build folder's `math-dump-check`. A difference fails the build and names the target, the block, whether the inputs or the outputs differ, and the machine's CPU.
 - **Other CPUs:** targets built on x87 transcendentals (`fpatan`, `fsin`, `f2xm1`, `fyl2x`) give what the CPU gives, as retail does on it; their last bit isn't fixed by IEEE. `tests/math_dump/cpu_variants.txt` lists the outputs a CPU gives for the golden file's inputs (first: `acos` blocks 0 and 1 on GitHub's AMD EPYC 9V45 runners); a block that matches a listed line prints `VARIANT` and passes. Add a line only for a block whose inputs hash matches and whose difference a named CPU explains.
-- **The `math_dump` test** (ctest) checks all 1,000,000 inputs per target, about 10 s.
-- **Regenerate the golden file only from retail:** `difffuzz_release.exe --dump <file>`, after difffuzz passes, keeping the file's header. A change to a generator changes the inputs, so it needs a new golden file.
-- **The values file** (plan WPL.26), `tests\math_dump\retail_values.txt`: retail's actual outputs for up to 64 inputs per target, one line each, `target iteration input-words -> output-words` in hex. Per target the first 16 inputs of its stream, then up to 24 whose inputs and up to 24 whose outputs hold a NaN, an infinity, a denormal, -0, 0x80000000 or 0x7FFFFFFF (a double, in an `(f64)` layout, is tested as a whole: a NaN, an infinity, a denormal or -0). `scfa_math_dump --values <file>` runs our function on each line's inputs, alone or with `--check`, after every build and in the `math_dump` test. A difference prints the input, retail's value and ours, so it needs neither the retail image nor Windows. A selected target with no line fails as `MISSING`. Write it with `difffuzz_release.exe --values <file>` and keep its header. A new target or a generator change needs a new values file, as it needs a new golden file.
+- **The `math_dump_<n>` tests** (ctest, in parts side by side, `cmake\ScfaTestParts.cmake`) check all 1,000,000 inputs per target. Each part takes every eighth target. One run with every target takes minutes: most of a row's time is building its map, height field or Lua table, not the function under test, so write such a builder without a branch per value and without an allocation per call where you can.
+- **Regenerate the golden file only from retail:** `scfa_difffuzz --dump <file>`, after difffuzz passes, keeping the file's header. A change to a generator changes the inputs, so it needs a new golden file.
+- **The values file** (plan WPL.26), `tests\math_dump\retail_values.txt`: retail's actual outputs for up to 64 inputs per target, one line each, `target iteration input-words -> output-words` in hex. Per target the first 16 inputs of its stream, then up to 24 whose inputs and up to 24 whose outputs hold a NaN, an infinity, a denormal, -0, 0x80000000 or 0x7FFFFFFF (a double, in an `(f64)` layout, is tested as a whole: a NaN, an infinity, a denormal or -0). `scfa_math_dump --values <file>` runs our function on each line's inputs, alone or with `--check`, after every build and in the `math_dump_<n>` tests. A difference prints the input, retail's value and ours, so it needs neither the retail image nor Windows. A selected target with no line fails as `MISSING`. Write it with `scfa_difffuzz --values <file>` and keep its header. A new target or a generator change needs a new values file, as it needs a new golden file.
 
 ```
 scfa_math_dump --check tests\math_dump\golden.txt          # exit 1 on a difference
 scfa_math_dump --values tests\math_dump\retail_values.txt  # retail's values, case by case
-difffuzz_release.exe --values retail_values.txt           # retail's values file (needs the retail image)
+scfa_difffuzz --values retail_values.txt           # retail's values file (needs the retail image)
 scfa_math_dump --out windows-x64.txt                       # the file itself, for diffing two platforms
-difffuzz_release.exe --dump retail.txt                    # retail's file (Windows x86, needs the retail image)
+scfa_difffuzz --dump retail.txt                    # retail's file (Windows x86, needs the retail image)
 ```
 
 | Option | Meaning |
@@ -67,6 +67,7 @@ difffuzz_release.exe --dump retail.txt                    # retail's file (Windo
 | `--out FILE` | write the hash lines to FILE; lines `target block input-hash output-hash` |
 | `--iters N`, `--seed S`, `--filter a,b` | as for difffuzz |
 | `--lines [--from N]` | write every iteration as `target iteration inputs -> outputs` (from iteration N on) instead of hashes |
+| `--log FILE` | write what the program prints to FILE |
 | `--strict-nan` | keep NaN payloads in the outputs (default: every NaN float output becomes `7FC00000`, and every NaN double, in an `(f64)` layout, `7FF8000000000000`) |
 
 To find a difference, compare the files: the input hash says whether the generator or the function differs, and the block number gives the range. Then run both sides with `--filter <target> --lines --from <block × 65536> --iters <(block + 1) × 65536>` and diff those.
@@ -96,7 +97,7 @@ The sixth wave (13 rows, 105 in all; plan WPR.21) covers what the sim still ran 
 
 The seventh wave (1 row, 106 in all; plan WPL.25) covers the integer floor and ceil sites. All 38 `static_cast<int>(std::floor/ceil(x))` sites in the sim folders were undefined for NaN and outside the int range. Retail does each one with the inline `frndint`/`fcompi`/`cmov`/`fistp` sequence (a few also with `cvttss2si`). They now call `fa::FloorToIntX87`, the new `fa::CeilToIntX87` (`cmova +1`, so a NaN ceils to 0x80000000) or `fa::TruncateToInt`. The row `CeilToIntX87` calls retail's standalone copy of the ceil sequence at 0x00425110.
 
-`build.bat` compiles `src/moho/collision/CColPrimitiveBase.cpp` and `src/moho/math/GeomQueries.cpp` for these rows; `src/engine_absent.cpp` stands in for the three engine definitions they reference but no row reaches (`VAxes3(quat)`, `scfa::HandleAssertFailure`, `scfa::STR_Printf`).
+`difffuzz.cmake` takes `src/moho/collision/CColPrimitiveBase.cpp` and `src/moho/math/GeomQueries.cpp` for these rows; `src/engine_absent.cpp` stands in for the three engine definitions they reference but no row reaches (`VAxes3(quat)`, `scfa::HandleAssertFailure`, `scfa::STR_Printf`).
 
 Rows whose engine function is in a TU this build cannot compile use a mirror in `sdk_mirror.cpp`; `scfa_math_dump` calls the engine's own definition instead (`ENGINE_OR_MIRROR` in `targets_math.cpp`), except for `RATE_GameRateToSpeed` and `ProjectBoxOntoAxis`, which the engine keeps in anonymous namespaces. New rows go at the end of `kTargets`: a row's random stream comes from its index.
 
@@ -105,7 +106,7 @@ Rows whose engine function is in a TU this build cannot compile use a mirror in 
 `difffuzz --spec <spec.bin>` (the file `tools/retail-recorder/spec.py` writes; `tools/retail-recorder/SPEC_FORMAT.md`) calls every **auto-callable** entry in the mapped image directly: a machine-code stub built per function at run time (`src/spec_stub.cpp`) places the generated argument words in the stack slots the spec names, calls the retail entry and stores the result (`src/spec_rows.cpp` selects the rows and generates the inputs, `src/spec_run.cpp` runs them). No hand-written thunk per function.
 
 ```
-difffuzz_release.exe --spec ..\retail-recorder\build\spec_all.bin --spec-iters 2000 --values spec_values.txt
+scfa_difffuzz --spec ..\retail-recorder\build\spec_all.bin --spec-iters 2000 --values spec_values.txt
 ```
 
 - **Auto-callable** means: every argument a scalar the Hex-Rays prototype and the asm agree on, placed on the stack (a plain cdecl function), and a non-void result. Unhashed (pointer/struct) arguments, register arguments (often an unmarked `this`), callee-pops-with-register-result and void functions are skipped with a reason. Of the 3,916-entry inventory spec, 346 rows qualify — the Hex-Rays pointer-as-int caveat (`SPEC_FORMAT.md`) explains the rest.
@@ -165,7 +166,7 @@ Field shapes: flat, random words, rolling, terraced, a 0/0xFFFF checkerboard, an
 3. **Target** (`src\targets_math.cpp`): write three small functions, then add one row to `kTargets`: `{name, VA, "our file + symbol", inWords, outWords, inLayout, outLayout, gen, retail, ours}`.
    - `gen(Rng&, u32* in)`: fill the input words. Use `GenFloat`, `GenVec3`, `GenVecPair` (near-parallel and antiparallel), `GenQuat`/`GenQuatPair`, `GenAngle` (includes ±π ± k ulp), `GenT` and `GenEdge` from `gen.cpp`.
    - `retail(in, out)` and `ours(in, out)`: unpack with `Load`, `Canary` the outputs, call the thunk or the recovered function, then pack *every* output into `out`: the return value, any in-place operands and any flags.
-4. If the recovered function is in another TU, add that `.cpp` to `SDK_SRCS` in `build.bat` when it compiles standalone. Otherwise mirror it in `sdk_mirror.cpp` with a comment naming the file and line range.
+4. If the recovered function is in another TU, add that `.cpp` to `difffuzz.cmake` when it compiles standalone. Otherwise mirror it in `sdk_mirror.cpp` with a comment naming the file and line range.
 
 ## Mismatch classes found so far (all fixed in src)
 

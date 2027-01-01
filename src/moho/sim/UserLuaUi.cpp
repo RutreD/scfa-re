@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/UserLuaPrivate.h"
 #include "moho/app/OnlineLauncher.h"
+#include "moho/ui/UiPlacement.h"
 
 #include <mutex>
 
@@ -57,7 +58,9 @@ namespace
   constexpr const char* kSetOverlayFiltersHelpText = "SetOverlayFilters(list)";
   constexpr const char* kTeamColorModeHelpText = "TeamColorMode(bool)";
 
-  // Help texts of the sim functions the user state registers too (moho/sim/Sim.cpp).
+  /**
+   * Help texts of the sim functions the user state registers too (moho/sim/Sim.cpp).
+   */
   constexpr const char* kGetTimeForProfileHelpText = "(OriginTime)";
   constexpr const char* kGetDepositsAroundPointHelpText = "(X, Z, Radius, Type)";
 
@@ -434,7 +437,9 @@ moho::CScrLuaInitForm* moho::func_GetMouseWorldPosUser_LuaFuncDef()
   return &binder;
 }
 
-/** Publishes the user-lane Lua binder definition for global `GetTimeForProfile`. */
+/**
+ * Publishes the user-lane Lua binder definition for global `GetTimeForProfile`.
+ */
 moho::CScrLuaInitForm* moho::func_GetTimeForProfileUser_LuaFuncDef()
 {
   static CScrLuaBinder binder(
@@ -509,8 +514,11 @@ int moho::cfunc_GetMouseScreenPosL(
     LuaPlus::LuaState::Error(state, kNoSessionStartedText);
   }
 
+  // Changed in our engine implementation (issue #1113): in units of the interface.
+  const moho::math::Vector2<float>& pixel = session->mCursorInfo.mMouseScreenPos;
+  const float pixels = UI_PixelsPerUnit();
   const LuaPlus::LuaObject screenPositionObject =
-    SCR_ToLua<moho::math::Vector2<float>>(state, session->mCursorInfo.mMouseScreenPos);
+    SCR_ToLua<moho::math::Vector2<float>>(state, moho::math::Vector2<float>(pixel.x / pixels, pixel.y / pixels));
   screenPositionObject.PushStack(state);
   return 1;
 }
@@ -737,7 +745,9 @@ moho::CScrLuaInitForm* moho::func_TeamColorMode_LuaFuncDef()
   return &binder;
 }
 
-/** A Lua bool turns the active user session's team-color mode on or off. */
+/**
+ * A Lua bool turns the active user session's team-color mode on or off.
+ */
 int moho::cfunc_TeamColorModeL(
   LuaPlus::LuaState* const state
 )

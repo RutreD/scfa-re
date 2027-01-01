@@ -4,6 +4,8 @@
 
 #include <utility>
 
+#include "scfa/core/profiling/Profiler.h"
+
 // Added in our engine implementation, server mode: see ViewMerge.h.
 
 namespace scfa::remote::client
@@ -20,27 +22,37 @@ namespace scfa::remote::client
     merged.beat = own.beat;
     merged.simRate = own.simRate;
     merged.serverMs = own.serverMs;
-    merged.entities.clear();
-    merged.entities.reserve(own.entities.size() + (team != nullptr ? team->entities.size() : 0u));
+    std::size_t count = 0;
+    const auto put = [&merged, &count](const wire::SEntityRecord& record) {
+      if (count < merged.entities.size()) {
+        merged.entities[count] = record;
+      } else {
+        merged.entities.push_back(record);
+      }
+      ++count;
+    };
     auto mine = own.entities.begin();
     if (team != nullptr) {
       // Both in ascending id order: one walk. The own frame wins an id both hold.
       for (const wire::SEntityRecord& record : team->entities) {
         while (mine != own.entities.end() && mine->id < record.id) {
-          merged.entities.push_back(*mine++);
+          put(*mine++);
         }
         if (mine != own.entities.end() && mine->id == record.id) {
-          merged.entities.push_back(*mine++);
+          put(*mine++);
           continue;
         }
         if (IsBlipOfArmy(record.id, army)) {
           ++blipsLeftOut;
           continue;
         }
-        merged.entities.push_back(record);
+        put(record);
       }
     }
-    merged.entities.insert(merged.entities.end(), mine, own.entities.end());
+    while (mine != own.entities.end()) {
+      put(*mine++);
+    }
+    merged.entities.resize(count);
   }
 
   bool CViewFrameMerger::Decode(
@@ -50,8 +62,12 @@ namespace scfa::remote::client
     wire::SViewFrame& merged
   )
   {
-    wire::SViewFrame ownFrame;
-    if (!mOwn.Decode(own, codec, ownFrame)) {
+    const wire::SViewFrame* ownFrame = nullptr;
+    {
+      SCFA_PROFILE_ZONE_NAMED("Merge::DecodeOwn");
+      ownFrame = mOwn.Decode(own, codec);
+    }
+    if (ownFrame == nullptr) {
       return false;
     }
     if (team.empty()) {
@@ -59,15 +75,42 @@ namespace scfa::remote::client
         mTeam = CClientFrameWindow{}; // cut from the team: what it held of the team's view goes
         mHasTeam = false;
       }
-      Merge(ownFrame, nullptr, mArmy, merged, mBlipsLeftOut);
+      SCFA_PROFILE_ZONE_NAMED("Merge::MergeOwnOnly");
+      Merge(*ownFrame, nullptr, mArmy, merged, mBlipsLeftOut);
       return true;
     }
-    wire::SViewFrame teamFrame;
-    if (!mTeam.Decode(team, codec, teamFrame)) {
+    const wire::SViewFrame* teamFrame = nullptr;
+    {
+      SCFA_PROFILE_ZONE_NAMED("Merge::DecodeTeam");
+      teamFrame = mTeam.Decode(team, codec);
+    }
+    if (teamFrame == nullptr) {
       return false;
     }
     mHasTeam = true;
-    Merge(ownFrame, &teamFrame, mArmy, merged, mBlipsLeftOut);
+    {
+      SCFA_PROFILE_ZONE_NAMED("Merge::MergeOwnAndTeam");
+      Merge(*ownFrame, teamFrame, mArmy, merged, mBlipsLeftOut);
+    }
     return true;
+  }
+
+  std::size_t CViewFrameMerger::HeldRecords() const noexcept
+  {
+    const wire::SViewFrame* const own = mOwn.NewestFrame();
+    const wire::SViewFrame* const team = mHasTeam ? mTeam.NewestFrame() : nullptr;
+    return (own != nullptr ? own->entities.size() : 0u) + (team != nullptr ? team->entities.size() : 0u);
+  }
+
+  SFrameHashes CViewFrameMerger::HeldHashes() const noexcept
+  {
+    SFrameHashes hashes;
+    if (const wire::SViewFrame* const own = mOwn.NewestFrame(); own != nullptr) {
+      hashes.own = HashOfFrame(*own);
+    }
+    if (const wire::SViewFrame* const team = mHasTeam ? mTeam.NewestFrame() : nullptr; team != nullptr) {
+      hashes.team = HashOfFrame(*team);
+    }
+    return hashes;
   }
 } // namespace scfa::remote::client

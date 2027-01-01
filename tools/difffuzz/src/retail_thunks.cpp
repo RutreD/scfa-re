@@ -147,8 +147,9 @@ namespace retail
   // 0x00A8DCD0 (_CIacos): operand in st(0), result in st(0). Dispatches on
   // `global_mode_sse2` (0x01107030) + MXCSR/x87-CW defaults to the SSE2 body
   // at 0x00AA7430 or the x87 one.
-  __declspec(naked) double __cdecl Acos(
-    double
+  __declspec(naked) void __cdecl Acos(
+    double,
+    double*
   )
   {
     __asm {
@@ -159,6 +160,8 @@ namespace retail
       fld qword ptr [esp + 20]
       mov eax, 0x00A8DCD0
       call eax
+      mov eax, dword ptr [esp + 28]
+      fstp qword ptr [eax]
       pop ebp
       pop edi
       pop esi
@@ -169,9 +172,10 @@ namespace retail
 
   // 0x00A8E06A (_CIfmod): `fld x; fld y; call` -> fmod(x, y) in st(0)
   // (NormalizeAngleSignedRadians, 0x0062FB59..0x0062FB62).
-  __declspec(naked) double __cdecl Fmod(
+  __declspec(naked) void __cdecl Fmod(
     double,
-    double
+    double,
+    double*
   )
   {
     __asm {
@@ -183,6 +187,8 @@ namespace retail
       fld qword ptr [esp + 28]
       mov eax, 0x00A8E06A
       call eax
+      mov eax, dword ptr [esp + 36]
+      fstp qword ptr [eax]
       pop ebp
       pop edi
       pop esi

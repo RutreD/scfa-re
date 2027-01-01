@@ -5,7 +5,7 @@
 #include <utility>
 #include <cstdint>
 #include <mutex>
-#include <new>
+#include <system_error>
 
 #include "CClientManagerImpl.h"
 #include "EClientMsg.h"
@@ -13,6 +13,8 @@
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/Stream.h"
 #include "scfa/core/utils/Logging.h"
+#include "moho/core/ThreadPlacement.h"
+#include "moho/sim/SimWorkerPool.h"
 #include "legacy/thread/Mutex.h"
 #include "legacy/thread/Thread.h"
 
@@ -228,7 +230,25 @@ void CReplayClient::Start()
   if (damaged) {
     scfa::Warnf("The replay is damaged after beat %u and ends there.", mQueuedBeat);
   }
-  if (damaged || (mReplayStream->mReadHead == mReplayStream->mReadEnd && mReplayStream->VirtAtEnd())) {
+  const bool atEnd = damaged || (mReplayStream->mReadHead == mReplayStream->mReadEnd && mReplayStream->VirtAtEnd());
+
+  // Added in our engine implementation: a refused thread left the program here. Nothing else waits for the data of a
+  // live replay, so it ends at the last beat that came.
+  bool refused = false;
+  if (!atEnd && mReplayThread == nullptr) {
+    try {
+      CheckNeededThread(ENeededThread::LiveReplay);
+      auto* const worker = new fa::thread(MakeReplayThreadCallback(this));
+      ReplaceReplayThread(mReplayThread, worker);
+    } catch (const std::system_error& error) {
+      scfa::Warnf(
+        "The system gave no thread to wait for the live replay (%s); it ends after beat %u.", error.what(), mQueuedBeat
+      );
+      refused = true;
+    }
+  }
+
+  if (atEnd || refused) {
     delete mReplayStream;
     mReplayStream = nullptr;
 
@@ -246,11 +266,6 @@ void CReplayClient::Start()
 
     Eject();
     return;
-  }
-
-  if (mReplayThread == nullptr) {
-    auto* const worker = new (std::nothrow) fa::thread(MakeReplayThreadCallback(this));
-    ReplaceReplayThread(mReplayThread, worker);
   }
 
   mReplayPollRequested = true;
@@ -306,6 +321,7 @@ void CReplayClient::SkipBeats(
 
 void CReplayClient::ReplayThread()
 {
+  PlaceNetworkThread();
   if (mManager == nullptr) {
     return;
   }

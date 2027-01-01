@@ -4,6 +4,7 @@
 
 #include <chrono>
 #include <cstdint>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <string>
@@ -28,11 +29,11 @@ namespace scfa::headless
   {
   public:
     /**
-     * Every `everyBeats` beats into `directory`; the files are deleted after measuring unless `keep`. With `index`:
-     * each saved file is added under the beat it restores.
+     * Every `everyBeats` beats into `directory` (UTF-8 text); the files are deleted after measuring unless `keep`. With
+     * `index`: each saved file is added under the beat it restores.
      */
     CReplayKeyframes(
-      std::string directory,
+      const std::string& directory,
       int everyBeats,
       bool keep,
       std::string label,
@@ -42,10 +43,14 @@ namespace scfa::headless
     CReplayKeyframes(const CReplayKeyframes&) = delete;
     CReplayKeyframes& operator=(const CReplayKeyframes&) = delete;
 
-    /** Main thread, after a beat's sync packet: asks for the next keyframe once it is due. */
+    /**
+     * Main thread, after a beat's sync packet: asks for the next keyframe once it is due.
+     */
     void OnBeat(moho::ISTIDriver& driver, const moho::Sim* sim, int beat);
 
-    /** One line: count, sizes, times, failures. */
+    /**
+     * One line: count, sizes, times, failures.
+     */
     [[nodiscard]] std::string Summary() const;
     [[nodiscard]] int Failures() const noexcept
     {
@@ -56,14 +61,17 @@ namespace scfa::headless
       return mPending;
     }
 
-    /** For the replay viewer's hidden process: each file gets its name only once complete, and nothing is measured. */
+    /**
+     * For the replay viewer's hidden process: each file gets its name only once complete, and nothing is measured.
+     */
     void SetPreparing(
       const bool preparing
     ) noexcept
     {
       mPreparing = preparing;
     }
-    /** Before any keyframe: the first comes at this beat. A later session of a `--seek` run goes on from what it has.
+    /**
+     * Before any keyframe: the first comes at this beat. A later session of a `--seek` run goes on from what it has.
      */
     void SetFirstBeat(
       const int beat
@@ -73,15 +81,19 @@ namespace scfa::headless
         mNextBeat = beat;
       }
     }
-    /** Each keyframe is packed as it is saved, and is there only when it is whole and within `limits`. It is kept and
-     * not measured: `<name>.bin.zst` (KeyframeFile.h). */
+    /**
+     * Each keyframe is packed as it is saved, and is there only when it is whole and within `limits`. It is kept and
+     * not measured: `<name>.bin.zst` (KeyframeFile.h).
+     */
     void SetPacked(
       const SKeyframeLimits& limits
     ) noexcept
     {
       mPacked = limits;
     }
-    /** Null unless keyframes are packed as they are saved. */
+    /**
+     * Null unless keyframes are packed as they are saved.
+     */
     [[nodiscard]] const SKeyframeLimits* PackLimits() const noexcept
     {
       return mPacked ? &*mPacked : nullptr;
@@ -91,17 +103,24 @@ namespace scfa::headless
       return mPreparing;
     }
 
-    // Called by the request.
+    /**
+     * Called by the request.
+     */
     void OnFailed(std::uint32_t beat, const std::string& error);
     void OnPacked(std::uint32_t beat, std::uint64_t rawBytes, std::uint64_t packedBytes, double saveSeconds);
     void OnPrepared(std::uint32_t beat, double saveSeconds);
-    void
-    OnSaved(std::uint32_t beat, const std::string& path, double saveSeconds, bool succeeded, const std::string& error);
+    void OnSaved(
+      std::uint32_t beat,
+      const std::filesystem::path& path,
+      double saveSeconds,
+      bool succeeded,
+      const std::string& error
+    );
 
   private:
     std::optional<SKeyframeLimits> mPacked;
     bool mPreparing = false;
-    std::string mDirectory;
+    std::filesystem::path mDirectory;
     std::string mLabel;
     int mEveryBeats;
     bool mKeep;

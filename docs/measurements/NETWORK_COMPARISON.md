@@ -383,7 +383,7 @@ $n_m$ is the number of stalls of 150 ms or more in minute $m$, $t_m$ the seconds
 
 ## The model against the lab
 
-The model of [NETWORK_MEASUREMENTS.md](NETWORK_MEASUREMENTS.md#the-model) predicts each lab game from its network: the delay of each home connection and the core, the lab's own jitter table, the loss and how it comes (one at a time or in runs), how many players, and whether datagrams may pass each other. `tools/netcompare/model_check.py` turns each game's `run.json` into the model's inputs, runs `netmodel predict` and sets the prediction against the game's summary; `tools/netcompare/model_charts.py` draws the two charts. The only figure taken from the lab is the server's time from a tick to its view (5.3 ms, from the clean 4-player game).
+The model of [NETWORK_MEASUREMENTS.md](NETWORK_MEASUREMENTS.md#the-model) predicts each lab game from its network: the delay of each home connection and the core, the lab's own jitter table, the loss and how it comes (one at a time or in runs), how many players, and whether datagrams may pass each other. `tools/netcompare/model_check.py` turns each game's `run.json` into the model's inputs, runs `scfa_netmodel predict` and sets the prediction against the game's summary; `tools/netcompare/model_charts.py` draws the two charts. The only figure taken from the lab is the server's time from a tick to its view (5.3 ms, from the clean 4-player game).
 
 | Setup | Order on screen, median: games within 2 times | Median model / lab | Time frozen: games within 2 times | Median model / lab |
 |---|---|---|---|---|

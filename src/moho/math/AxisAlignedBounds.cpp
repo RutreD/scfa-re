@@ -10,7 +10,9 @@
 #include "scfa/core/utils/Global.h"
 #include "platform/NanSign.h"
 
-// Engine helpers around moho::math::AxisAlignedBox3f.
+/**
+ * Engine helpers around moho::math::AxisAlignedBox3f.
+ */
 namespace moho
 {
   moho::math::AxisAlignedBox3f AxisAlignedBoundsFromBox(
@@ -46,7 +48,9 @@ namespace moho
 
   namespace
   {
-    // Smallest positive normal float.
+    /**
+     * Smallest positive normal float.
+     */
     constexpr float kRaySlabMinDirMagnitude = std::numeric_limits<float>::min();
 
     void ClipAxis(

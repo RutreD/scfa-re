@@ -13,6 +13,7 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -86,11 +87,18 @@ local function Duration(seconds)
     return string.format('%d:%02d', math.floor(seconds / 60), math.mod(seconds, 60))
 end
 
---- Plain text from FAF's descriptions (some carry HTML tags).
+--- Plain text from FAF's descriptions (some carry HTML tags or backslash-escaped quotes).
 local function Plain(text)
     text = string.gsub(tostring(text or ''), '<br%s*/?>', ' ')
     text = string.gsub(text, '<[^>]->', '')
+    text = string.gsub(text, "\\'", "'")
+    text = string.gsub(text, '\\"', '"')
     text = string.gsub(text, '&amp;', '&')
+    text = string.gsub(text, '&apos;', "'")
+    text = string.gsub(text, '&#39;', "'")
+    text = string.gsub(text, '&quot;', '"')
+    text = string.gsub(text, '&lt;', '<')
+    text = string.gsub(text, '&gt;', '>')
     return (string.gsub(text, '%s+', ' '))
 end
 
@@ -212,14 +220,14 @@ function FetchMap(view, mission, after)
                     { filter = 'folderName=="' .. mission.folder .. '"', ['page[size]'] = '1' })
             end
             if not id then
-                failure = T("FAF's map vault can't be asked: %s", tostring(why))
+                failure = T("FAF's map vault can't be asked: %s", EngineSays(why))
             else
                 local state = Wait(id, false)
                 local found = state and state.state == 'done' and state.data and state.data.data
                 local version = type(found) == 'table' and found[1]
                 url = version and version.attributes and version.attributes.downloadUrl
                 if not (state and state.state == 'done') then
-                    failure = T("FAF's map vault didn't answer: %s", tostring(state and state.message or T('no answer')))
+                    failure = T("FAF's map vault didn't answer: %s", EngineSays(state and state.message or T('no answer')))
                 elseif not url then
                     failure = T('FAF has no download of the map %s', mission.folder)
                 end
@@ -233,7 +241,7 @@ function FetchMap(view, mission, after)
             if not install or not state or state.state ~= 'done' then
                 local why = err or (state and state.message)
                 failure = T("the map %s didn't download: %s", mission.folder,
-                    (why and why ~= '') and tostring(why) or T("no answer from FAF's content server"))
+                    (why and why ~= '') and EngineSays(why) or T("no answer from FAF's content server"))
             end
         end
         Widgets.ForgetScenario(mission.folder)
@@ -316,6 +324,7 @@ local function MissionList(parent, opts)
             for _, text in { row.title, row.note, row.head, row.count, row.live, row.number } do
                 Theme.SetText(text, '')
             end
+            Theme.SetVisible(row.livePill, false)
             Theme.SetVisible(row.frame, false)
             Theme.SetVisible(row.mark, false)
             row.picture:ShowPath(nil)
@@ -340,8 +349,21 @@ local function MissionList(parent, opts)
         end
         Theme.SetText(row.note, note)
         Theme.SetColor(row.note, color or C.subtle)
+        Theme.SetVisible(row.note, not group and note ~= '')
+        if not group then
+            local hasNote = note ~= ''
+            if row.titleCentered ~= (not hasNote) then
+                row.titleCentered = not hasNote
+                if hasNote then
+                    LayoutHelpers.AtTopIn(row.title, row.face, small and 4 or 6)
+                else
+                    LayoutHelpers.AtVerticalCenterIn(row.title, row.face)
+                end
+            end
+        end
         local live = mission and opts.Live(item) or 0
         Theme.SetText(row.live, live > 0 and tostring(live) or '')
+        Theme.SetVisible(row.livePill, live > 0)
         local picture = mission and opts.Picture(item) or nil
         row.picture:ShowPath(picture)
         Theme.SetVisible(row.frame, not group)
@@ -369,6 +391,7 @@ local function MissionList(parent, opts)
         local face = Group(row) -- the row without the gap under it
         face:DisableHitTest()
         LayoutHelpers.FillParent(face, row.plate)
+        row.face = face
         local function Over() return row.Depth() + 3 end
         local side = rowHeight - 14
         row.frame = Theme.Panel(face, C.field, C.line, 'box')
@@ -383,15 +406,28 @@ local function MissionList(parent, opts)
         row.mark = Theme.Icon(row.frame, 'play', 16, C.accent)
         LayoutHelpers.AtCenterIn(row.mark, row.frame)
         row.mark.Depth:Set(Over)
-        row.live = Theme.Text(face, '', 12, C.accent, true)
-        LayoutHelpers.AtRightIn(row.live, face, 10)
-        LayoutHelpers.AtVerticalCenterIn(row.live, face)
-        row.live.Depth:Set(Over)
+        row.livePill = Theme.Panel(face, Theme.WithAlpha(C.accent, 0.16), Theme.WithAlpha(C.accent, 0.55), 'chip')
+        LayoutHelpers.SetHeight(row.livePill, 20)
+        LayoutHelpers.AtRightIn(row.livePill, face, 8)
+        LayoutHelpers.AtVerticalCenterIn(row.livePill, face)
+        row.livePill.Depth:Set(Over)
+        local liveDot = Theme.Dot(row.livePill, 6, C.good)
+        LayoutHelpers.AtLeftIn(liveDot, row.livePill, 6)
+        LayoutHelpers.AtVerticalCenterIn(liveDot, row.livePill)
+        row.live = Theme.Text(row.livePill, '', 11, C.accent, true)
+        row.live.Left:Set(function() return liveDot.Right() + Scale(4) end)
+        LayoutHelpers.AtVerticalCenterIn(row.live, row.livePill)
+        row.livePill.Width:Set(function()
+            return row.live.Width() > 0 and (liveDot.Width() + row.live.Width() + Scale(16)) or 0
+        end)
+        Theme.SetVisible(row.livePill, false)
         row.title = Theme.Cell(face, small and 12 or 13, C.text, true)
         row.note = Theme.Cell(face, 11, C.subtle)
         for text, down in { [row.title] = small and 4 or 6, [row.note] = small and 20 or 24 } do
             text.Left:Set(function() return row.frame.Right() + Scale(8) end)
-            text.Right:Set(function() return row.live.Left() - Scale(6) end)
+            text.Right:Set(function()
+                return row.livePill.Width() > 0 and (row.livePill.Left() - Scale(6)) or (face.Right() - Scale(8))
+            end)
             LayoutHelpers.AtTopIn(text, face, down)
             text.Depth:Set(Over)
         end
@@ -416,10 +452,12 @@ local function MissionList(parent, opts)
                 row.over = event.Type == 'MouseEnter'
                 PaintRow(row)
             elseif row.item and (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Left then
-                if row.item.kind == 'group' then
-                    opts.OnFold(row.item.group)
-                else
-                    opts.OnPick(row.item, event.Type == 'ButtonDClick')
+                local item = row.item
+                local clicks = Widgets.Clicks(event, list, item.group or item)
+                if clicks and item.kind == 'group' then
+                    opts.OnFold(item.group)
+                elseif clicks then
+                    opts.OnPick(item, clicks == 2)
                 end
                 return true
             end
@@ -476,7 +514,7 @@ local function MissionList(parent, opts)
     function list:Scrolled() return scroller:Scrolled() end
     function list:ScrollWheel(event) scroller:Wheel(event, 1.6) end
     function list:ScrollToFloat(first) scroller:Jump(first) end
-    list.mark = Widgets.ScrollMark(body, list)
+    list.mark = Widgets.ScrollMark(body, list, list)
     Theme.WheelArea(body, function(_, _, event) list:ScrollWheel(event) end)
     list.none = Theme.Text(body, T('No mission matches.'), 13, C.subtle)
     LayoutHelpers.AtLeftTopIn(list.none, body, 10, 8)
@@ -597,8 +635,9 @@ function Build(launcher, page)
         { Mark('Title'), low and 0.28 or 0.18, function(item) return item.title end, C.muted, least = 110 },
         { Mark('Players'), low and 0.15 or 0.08, function(item) return string.format('%d / %d', item.seats, item.maxPlayers) end,
             C.text, sort = function(item) return item.seats end },
-        { Mark('Avg. rating'), 0.10, function(item) return item.average and tostring(item.average) or '-' end, C.gold,
-            sort = function(item) return item.average end },
+        { Mark('Avg. rating'), 0.10, function(item)
+            return item.average and item.average > 0 and tostring(item.average) or '—'
+        end, C.gold, sort = function(item) return item.average and item.average > 0 and item.average or nil end },
         { Mark('Host'), 0.11, function(item) return item.host end, C.muted, least = 70 },
         { Mark('Lifetime'), 0.07, function(item) return GameCards.OpenFor(item) end, C.subtle,
             sort = function(item) return item.openSeconds end },
@@ -643,16 +682,22 @@ function Build(launcher, page)
     view.games.Left:Set(middle.Left)
     view.games.Right:Set(middle.Right)
     view.games.Top:Set(low and view.list.Top or function() return gamesCaption.Bottom() + Scale(8) end)
-    view.games.Bottom:Set(low and view.list.Bottom or function() return middle.Bottom() - Scale(26) end)
     Theme.SizeFromEdges(view.games)
     view.gamesNote = Theme.Text(middle, '', 13, C.subtle)
     view.gamesNote.Left:Set(function() return middle.Left() + Scale(10) end)
     view.gamesNote.Top:Set(function() return view.games.Top() + Scale(36) end)
-    view.status = Theme.Cell(middle, 12, C.muted)
+    view.status = Theme.Paragraph(middle, 12, C.muted)
+    view.status.maxLines = low and 3 or 2
     view.status.Left:Set(middle.Left)
     view.status.Right:Set(middle.Right)
     view.status.Bottom:Set(function() return middle.Bottom() - Scale(2) end)
-    view.hover = GameCards.HoverCard(body, launcher)
+    view.status.Top:Set(function() return view.status.Bottom() - view.status.Height() end)
+    view.list.Bottom:Set(function()
+        return low and (view.status.Top() - Scale(4)) or
+            (Wide() and listArea.Bottom() or listArea.Top() + math.floor(listArea.Height() * 0.5))
+    end)
+    view.games.Bottom:Set(low and view.list.Bottom or function() return view.status.Top() - Scale(6) end)
+    view.hover = GameCards.HoverCard(body, launcher, nil, middle)
 
     ----------------------------------------------------------------------------------------------------------------
     -- The chosen mission and the chosen game, a tab each.
@@ -745,7 +790,7 @@ function Build(launcher, page)
     view.facts = Theme.Cell(card, 12, C.muted)
     view.facts.Top:Set(function() return view.name.Bottom() + Scale(low and 2 or 4) end)
     view.story = Theme.Paragraph(card, 13, C.muted)
-    view.hostButton = Theme.Button(detail, T('Host this mission'), function() view:Host() end, 'primary',
+    view.hostButton = Theme.Button(detail, T('Host this mission'), function() view:AskPlace() end, 'primary',
         { icon = 'users', height = low and 36 or 40 })
     view.hostButton.Width:Set(function() return view.hostButton.Right() - view.hostButton.Left() end)
     -- Added in our engine implementation: the mission alone and offline (Launcher:PlayCoopAlone), beside Host.
@@ -846,8 +891,8 @@ function Build(launcher, page)
         { key = 'uef', name = 'UEF', index = 1 }, { key = 'aeon', name = 'Aeon', index = 2 },
         { key = 'cybran', name = 'Cybran', index = 3 },
     }
-    local kPlayerCounts = { { label = T('Any'), count = 0 }, { label = '1', count = 1 }, { label = '2', count = 2 },
-        { label = '3', count = 3 }, { label = '4', count = 4 }, { icon = 'star' } }
+    local kPlayerCounts = { { label = T('Any'), count = 0 }, { label = '1P', count = 1 }, { label = '2P', count = 2 },
+        { label = '3P', count = 3 }, { label = '4P', count = 4 }, { icon = 'star' } }
     view.playersShown = 0
     view.visibility = Prefs.GetFromCurrentProfile('scfa_campaign_visibility') == 'friends' and 'friends' or 'public'
     view.play = Group(detail)
@@ -898,12 +943,16 @@ function Build(launcher, page)
     end
     local factionCaption = PlayCaption(T('Your faction'), 0)
     local difficultyCaption = PlayCaption(T('Difficulty'), 63)
-    local joinCaption = PlayCaption(T('Who can join'), 120)
+    local joinCaption = PlayCaption(T('Who can join when hosting'), 120)
+    view.factionCaption = factionCaption
     view.factionButtons = {}
     for i, faction in kPlayFactions do
         local chosen = faction
         local button = Choice(view.play, i, table.getn(kPlayFactions), Under(factionCaption), 36, { label = faction.name },
             function()
+                if view.chosen and view.chosen.kind == 'mission' and (view.chosen.faction or '') ~= '' then
+                    return
+                end
                 Prefs.SetToCurrentProfile('LastFaction', chosen.index)
                 view:PaintPlay()
             end)
@@ -972,9 +1021,10 @@ function Build(launcher, page)
         view.starTip = Theme.Tip(detail, 220)
     end
     view.times = Widgets.VirtualList(detail, {
-        { Mark('Time'), 0.22, function(item) return item.time end, C.gold, sort = function(item) return item.seconds end },
-        { Mark('Players'), 0.50, function(item) return item.players end },
-        { Mark('Secondary'), 0.28, function(item) return item.secondary end, C.muted },
+        { Mark('Time'), 0.24, function(item) return item.time end, C.gold, sort = function(item) return item.seconds end },
+        { Mark('Players'), 0.62, function(item) return item.players end },
+        { Mark('All'), 0.14, function(item) return item.all and { 'star', C.gold } or nil end, C.gold,
+            kind = 'icon', icon = 'star', sort = function(item) return item.all and 1 or 0 end },
     }, function(item, double)
         if double then
             view:WatchRun(item)
@@ -990,13 +1040,35 @@ function Build(launcher, page)
     --- The choices' colours: the chosen one lit in its light, the others dim.
     function view:PaintPlay()
         local current = Prefs.GetFromCurrentProfile('LastFaction') or 1
+        local fixedFaction = self.chosen and self.chosen.kind == 'mission' and (self.chosen.faction or '') ~= '' and
+            self.chosen.faction or nil
+        if self.factionCaption then
+            Theme.SetText(self.factionCaption, fixedFaction and
+                (Theme.Upper(T('Your faction')) .. '  -  ' .. fixedFaction) or Theme.Upper(T('Your faction')))
+        end
         for _, button in self.factionButtons do
             local palette = Palette(button.faction.key)
-            local lit = current == button.faction.index
+            local lit = fixedFaction and (string.lower(fixedFaction) == button.faction.key) or
+                (not fixedFaction and current == button.faction.index)
             local glow, core, dim = 'ff' .. palette.glow, 'ff' .. palette.core, 'ff' .. palette.dim
-            button:SetColors(Theme.WithAlpha(glow, lit and 0.26 or (button.over and 0.12 or 0.04)),
-                lit and core or (button.over and glow or dim))
-            Theme.SetColor(button.text, lit and 'ffffffff' or ('ff' .. palette.soft))
+            if fixedFaction then
+                button:SetColors(Theme.WithAlpha(glow, lit and 0.16 or 0.02), lit and glow or Theme.WithAlpha(dim, 0.35))
+                Theme.SetColor(button.text, lit and C.text or C.subtle)
+                if button.icon then
+                    button.icon:SetAlpha(lit and 0.9 or 0.3)
+                end
+            else
+                button:SetColors(Theme.WithAlpha(glow, lit and 0.26 or (button.over and 0.12 or 0.04)),
+                    lit and core or (button.over and glow or dim))
+                Theme.SetColor(button.text, lit and 'ffffffff' or ('ff' .. palette.soft))
+                if button.icon then
+                    button.icon:SetAlpha(1)
+                end
+            end
+        end
+        if self.chips[1] and self.chosen and self.chosen.kind == 'mission' then
+            local chosenName = kPlayFactions[current] and kPlayFactions[current].name or 'UEF'
+            Theme.SetText(self.chips[1].value, fixedFaction or chosenName)
         end
         local function Light(button, lit)
             local rest = button.over and Theme.HoverOn(C.field) or C.field
@@ -1015,18 +1087,30 @@ function Build(launcher, page)
         for _, button in self.joinButtons do
             Light(button, self.visibility == button.key)
         end
+        local tipButton, tipText = nil, nil
         for _, button in self.countButtons do
-            if button.count then
+            if type(button.count) == 'number' then
                 Light(button, self.playersShown == button.count)
+                if button.over == true then
+                    tipButton = button
+                    tipText = button.count == 0 and T('Show runs of any team size.') or
+                        N(button.count, 'Show solo (%d player) runs.', 'Show %d-player runs.')
+                end
             else
                 Light(button, self.allObjectives)
-                if button.over and not self.starTip.said then
-                    self.starTip.said = true
-                    self.starTip:Say(T('Only runs that completed every objective.'), C.text, button)
-                elseif not button.over and self.starTip.said then
-                    self.starTip.said = false
-                    self.starTip:Quiet()
+                if button.over == true then
+                    tipButton = button
+                    tipText = T('Only runs that completed every objective.')
                 end
+            end
+        end
+        if self.starTip then
+            if tipButton and self.starTip.forButton ~= tipButton then
+                self.starTip.forButton = tipButton
+                self.starTip:Say(tipText, C.text, tipButton)
+            elseif not tipButton and self.starTip.forButton then
+                self.starTip.forButton = nil
+                self.starTip:Quiet()
             end
         end
     end
@@ -1042,7 +1126,7 @@ function Build(launcher, page)
         end
         local id, why = FafLibrary_Api(path, query)
         if not id then
-            view.failure = view.failure or (not quiet and tostring(why) or nil)
+            view.failure = view.failure or (not quiet and EngineSays(why) or nil)
             return
         end
         view.jobs[key] = { id = id, done = done, quiet = quiet }
@@ -1168,13 +1252,26 @@ function Build(launcher, page)
         self:Paint()
     end
 
-    --- Hosts the chosen mission. A map that isn't on this computer is downloaded first, and the mission is hosted once
-    --- it is in.
-    function view:Host()
+    --- With Steam running, asks how the players are linked first, in the host dialog's words; else hosts at once.
+    function view:AskPlace()
+        if not launcher:CanHostOverSteam() then
+            self:Host()
+            return
+        end
+        Widgets.Dropdown(self.hostButton, { { 'P2P (ICE)', key = 'faf' }, { 'P2P (Steam)', key = 'steam' } },
+            function(item)
+                self:Host(item.key == 'steam')
+            end)
+    end
+
+    --- Hosts the chosen mission, its players linked over Steam with `steam`. A map that isn't on this computer is
+    --- downloaded first, and the mission is hosted once it is in.
+    function view:Host(steam)
         local mission = self.chosen
         if not mission or (mission.folder or '') == '' then
             return
         end
+        self.overSteam = steam and true or nil -- the last pick, for a mission whose map is still coming too
         -- An older error would stand in the status line over this host's own progress or error.
         launcher.lastError = false
         if self.mapFetch then
@@ -1197,7 +1294,7 @@ function Build(launcher, page)
         launcher.lastError = false
         local function Start(chosen)
             local ok, why = launcher:PlayCoopAlone(chosen.folder)
-            self.statusText = ok and T('Starting %s...', chosen.name) or tostring(why)
+            self.statusText = ok and T('Starting %s...', chosen.name) or EngineSays(why)
             self.statusColor = ok and C.accent or C.bad
         end
         if self.mapFetch then
@@ -1240,8 +1337,8 @@ function Build(launcher, page)
 
     function view:HostNow(mission)
         local ok, why = launcher:HostRequest({ title = mission.name, map = mission.folder, mod = 'coop',
-            visibility = self.visibility or 'public' })
-        self.statusText = ok and T('Hosting %s...', mission.name) or tostring(why)
+            visibility = self.visibility or 'public', steam = self.overSteam })
+        self.statusText = ok and T('Hosting %s...', mission.name) or EngineSays(why)
         self.statusColor = ok and C.accent or C.bad
         LOG('LAUNCHER: co-op: host ' .. mission.name .. ' (' .. mission.folder .. '): ' .. tostring(ok) ..
             (ok and '' or (', ' .. tostring(why))))
@@ -1266,7 +1363,7 @@ function Build(launcher, page)
                 launcher:ShowPage('replays')
                 launcher.replaysView:WatchPath(job.path)
             else
-                self.statusText = T('The download failed: %s', tostring(job and job.message or T('no answer')))
+                self.statusText = T('The download failed: %s', EngineSays(job and job.message or T('no answer')))
                 self.statusColor = C.bad
             end
         end
@@ -1282,7 +1379,7 @@ function Build(launcher, page)
                 elseif job.quiet then
                     LOG('LAUNCHER: co-op: no answer for ' .. key .. ': ' .. tostring(state and state.message))
                 else
-                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
+                    self.failure = (state and state.message ~= '' and EngineSays(state.message)) or T("FAF's API didn't answer.")
                 end
                 if key == 'missions' then
                     self.loading = false
@@ -1299,7 +1396,7 @@ function Build(launcher, page)
         elseif item.kind == 'load' then
             return T('Saved games')
         elseif item.kind == 'film' then
-            return item.locked and T('Finish the campaign first') or T('Film')
+            return item.locked and T('Finish the campaign first') or T('Campaign film')
         end
         local best = item.id and self.own[item.id]
         if best then
@@ -1310,7 +1407,7 @@ function Build(launcher, page)
         elseif item.operation and item.operation.won then
             return T('Won: %s', T(kDifficultyNames[item.operation.won] or kDifficultyNames[1])), C.good
         end
-        return item.locked and T('Win the mission before it first') or T('Not won yet')
+        return item.locked and T('Win the mission before it first') or ''
     end
 
     --- A mission's picture from FAF's content server (nil until it is here): downloaded once, readable after the
@@ -1429,11 +1526,15 @@ function Build(launcher, page)
         end
         if self.chips[1] and mission and not film then
             local best = mission.id and self.own[mission.id] or {}
-            Theme.SetText(self.chips[1].value, (mission.faction or '') ~= '' and mission.faction or T('By the mission'))
+            local current = Prefs.GetFromCurrentProfile('LastFaction') or 1
+            local chosenName = kPlayFactions[current] and kPlayFactions[current].name or 'UEF'
+            Theme.SetText(self.chips[1].value, (mission.faction or '') ~= '' and mission.faction or chosenName)
             local alone = best.alone and Duration(best.alone) or
                 (operation and operation.won and T('Won: %s', T(kDifficultyNames[operation.won] or kDifficultyNames[1])))
-            Theme.SetText(self.chips[2].value, alone or T('Not won yet'))
-            Theme.SetText(self.chips[3].value, best.others and Duration(best.others) or T('Not won yet'))
+            Theme.SetText(self.chips[2].value, alone or '—')
+            Theme.SetColor(self.chips[2].value, alone and C.good or C.subtle)
+            Theme.SetText(self.chips[3].value, best.others and Duration(best.others) or '—')
+            Theme.SetColor(self.chips[3].value, best.others and C.good or C.subtle)
         end
 
         -- The story takes the lines that leave the completions a few rows; on a short screen the completions go, then
@@ -1526,9 +1627,11 @@ function Build(launcher, page)
         if launcher.hosted then
             line, color = T('You stay connected to the lobby. Switching games requires confirmation.'), C.accent
         elseif status.match == 'preparing' or status.match == 'running' then
-            line, color = status.matchMessage ~= '' and status.matchMessage or T('Starting the game'), C.accent
+            line, color = status.matchMessage ~= '' and EngineSays(status.matchMessage) or T('Starting the game'), C.accent
+        elseif launcher.modInstall then
+            line, color = launcher.modInstall.message, C.accent
         elseif status.match == 'failed' and (status.matchMessage or '') ~= '' then
-            line, color = status.matchMessage, C.bad
+            line, color = EngineSays(status.matchMessage), C.bad
         elseif launcher.lastError then
             line, color = launcher.lastError, C.bad
         elseif line == '' and self.failure and not self.missions then
@@ -1536,8 +1639,11 @@ function Build(launcher, page)
         elseif status.lobby ~= 'signedin' and count > 0 then
             line, color = T('The connection to FAF broke off: this list is from before.'), C.bad
         end
-        Theme.SetText(self.status, line)
-        Theme.SetColor(self.status, color)
+        local statusWidth = self.status.Width()
+        if self.statusShown ~= line or self.statusShownColor ~= color or self.statusWidth ~= statusWidth then
+            self.statusShown, self.statusShownColor, self.statusWidth = line, color, statusWidth
+            self.status:SetText(line, color)
+        end
         Theme.SetText(self.timesCaption, Theme.Upper(self.playersShown > 0 and
             N(self.playersShown, 'Fastest completions, %d player', 'Fastest completions, %d players') or
             T('Fastest completions')) .. (results and ('  -  ' .. table.getn(results)) or ''))

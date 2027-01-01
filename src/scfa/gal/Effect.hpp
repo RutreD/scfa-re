@@ -65,5 +65,21 @@ namespace scfa::gal
      * Releases device resources before a device reset.
      */
     virtual void OnLost() = 0;
+
+    /**
+     * Added in our engine implementation: how far the shaders of a technique are.
+     */
+    enum class TechniqueState
+    {
+      Missing,   ///< no such technique, or a shader of it doesn't compile
+      Preparing, ///< being compiled
+      Ready,
+    };
+
+    /**
+     * Added in our engine implementation: the state of technique `name`, without waiting; what is not compiled yet
+     * is asked for. A backend that can't tell says Missing.
+     */
+    [[nodiscard]] virtual TechniqueState CheckTechnique(const char* name);
   };
 } // namespace scfa::gal

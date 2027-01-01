@@ -18,10 +18,12 @@ namespace scfa::remote::net
 {
   namespace
   {
-    // Plan WP10.13: the hash and chain tables at most 2^16 entries each (zstd's level 3 takes 2^17 and 2^16), so a
-    // player's compressor holds about 1.5 MB at level 3 with the 256 KB window (`ZSTD_sizeof_CCtx`: 1529 KB; 1081 KB
-    // at level 1). Measured on an 8v8's saved stream (12,596 messages, 29.3 MB): 54.2 % of the bytes left against
-    // 54.1 % with level 3's own tables and 53.5 % with its 2 MB window.
+    /**
+     * Plan WP10.13: the hash and chain tables at most 2^16 entries each (zstd's level 3 takes 2^17 and 2^16), so a
+     * player's compressor holds about 1.5 MB at level 3 with the 256 KB window (`ZSTD_sizeof_CCtx`: 1529 KB; 1081 KB
+     * at level 1). Measured on an 8v8's saved stream (12,596 messages, 29.3 MB): 54.2 % of the bytes left against
+     * 54.1 % with level 3's own tables and 53.5 % with its 2 MB window.
+     */
     constexpr int kTableLogMax = 16;
   } // namespace
 

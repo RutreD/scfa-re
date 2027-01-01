@@ -13,13 +13,21 @@
 
 namespace scfa::remote
 {
-  /** `Entity::SetStrategicUnderlay`: the entity's underlay is now `path` (empty: none). */
+  /**
+   * `Entity::SetStrategicUnderlay`: the entity's underlay is now `path` (empty: none).
+   */
   void SetUnderlayPath(std::uint32_t entityId, const std::string& path);
-  /** Whether any entity has an underlay. Only the sim thread changes it; its workers may ask. */
+  /**
+   * Whether any entity has an underlay. Only the sim thread changes it; its workers may ask.
+   */
   [[nodiscard]] bool HasUnderlayPaths() noexcept;
-  /** A recon blip takes its unit's underlay. */
+  /**
+   * A recon blip takes its unit's underlay.
+   */
   void CopyUnderlayPath(std::uint32_t fromEntityId, std::uint32_t toEntityId);
-  /** The entity is gone. */
+  /**
+   * The entity is gone.
+   */
   void ForgetUnderlayPath(std::uint32_t entityId);
   /**
    * One reader's copy of the paths (plan WPR.35): every entity update of every view asks for its
@@ -30,7 +38,9 @@ namespace scfa::remote
   {
   public:
     void Refresh();
-    /** The entity's underlay path as of the last `Refresh`, or null. */
+    /**
+     * The entity's underlay path as of the last `Refresh`, or null.
+     */
     [[nodiscard]] const std::string* Find(
       const std::uint32_t entityId
     ) const

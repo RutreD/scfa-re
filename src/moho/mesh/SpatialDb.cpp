@@ -429,7 +429,9 @@ namespace
     }
   }
 
-  /// The leaf-level type and bounds tests of `SpatialShardData<T>::FindInVolumeFromData`.
+  /**
+   * The leaf-level type and bounds tests of `SpatialShardData<T>::FindInVolumeFromData`.
+   */
   template <class T>
   [[nodiscard]] bool VolumeLeafPasses(
     const moho::SpatialShardData<T>& data,
@@ -440,7 +442,9 @@ namespace
     return !SpatialShardDataHasNoRequestedType(data, type) && IntersectsShardVolumeBounds(volume, data.mBounds);
   }
 
-  /// The periodic bounds refresh `SpatialShardData<T>::FindInVolumeFromData` runs on a leaf that passed.
+  /**
+   * The periodic bounds refresh `SpatialShardData<T>::FindInVolumeFromData` runs on a leaf that passed.
+   */
   template <class T>
   [[nodiscard]] bool VolumeLeafNeedsRefresh(
     const moho::SpatialShardData<T>& data
@@ -470,8 +474,10 @@ namespace
     return true;
   }
 
-  /// Added in our engine implementation (`ren_ParallelCull`): a run of sibling leaves a parallel volume
-  /// query tests together.
+  /**
+   * Added in our engine implementation (`ren_ParallelCull`): a run of sibling leaves a parallel volume
+   * query tests together.
+   */
   template <class T>
   struct VolumeLeafGroup
   {
@@ -522,7 +528,9 @@ namespace
     &moho::ren_ParallelCull
   );
 
-  // Below this many leaf groups the query runs on the calling thread.
+  /**
+   * Below this many leaf groups the query runs on the calling thread.
+   */
   constexpr std::size_t kParallelCullMinGroups = 8u;
 
   /**
@@ -1655,9 +1663,11 @@ namespace moho
     return static_cast<std::int32_t>(destination.size());
   }
 
-  // MSVC emits one out-of-line body per (template, element type),
-  // pointer-only-differing pairs onto one address apiece, which is why the
-  // export names only one of them.
+  /**
+   * MSVC emits one out-of-line body per (template, element type),
+   * pointer-only-differing pairs onto one address apiece, which is why the
+   * export names only one of them.
+   */
   class WaveGenerator;
   class ShoreCell;
   class CWldTerrainDecal;

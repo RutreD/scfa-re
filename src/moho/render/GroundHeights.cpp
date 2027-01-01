@@ -14,7 +14,9 @@ namespace moho
 {
   namespace
   {
-    // The heights are uploaded again at most this often while the field changes (craters, foundations).
+    /**
+     * The heights are uploaded again at most this often while the field changes (craters, foundations).
+     */
     constexpr auto kUploadInterval = std::chrono::milliseconds(500);
     constexpr std::int32_t kMaxHeightSamples = 1025;
   } // namespace
@@ -77,12 +79,18 @@ namespace moho
     const std::uint16_t* const heights = field.GetArrayAt(0, 0);
     const auto rowLength = static_cast<std::size_t>(field.Width());
     std::size_t index = 0;
+    std::uint16_t lowest = 0xFFFFU;
+    std::uint16_t highest = 0U;
     for (std::int32_t z = 0; z < down; ++z) {
       const std::uint16_t* const row = heights + static_cast<std::size_t>(z * stride) * rowLength;
       for (std::int32_t x = 0; x < across; ++x, ++index) {
         packed[index >> 1U] |= static_cast<std::uint32_t>(row[x * stride]) << ((index & 1U) * 16U);
+        lowest = std::min(lowest, row[x * stride]);
+        highest = std::max(highest, row[x * stride]);
       }
     }
+    mLowest = static_cast<float>(lowest) * (1.0f / 128.0f);
+    mHighest = static_cast<float>(highest) * (1.0f / 128.0f);
     if (mBuffer == nullptr) {
       scfa::gal::GpuBufferDesc desc{};
       desc.name = "GroundHeights";

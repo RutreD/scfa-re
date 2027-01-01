@@ -39,7 +39,7 @@ do
         root.Depth:Set(function() return frame.Depth() + 5000 end)
         root:DisableHitTest()
         building = root
-        Anim.Attach(root)
+        Anim.AttachOver(root)
         local width, height = Widgets.FrameUnits()
         local cover = Widgets.Modal(root, math.min(1400, width - 80), math.min(860, height - 60))
         local panel = cover.panel

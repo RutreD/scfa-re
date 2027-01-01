@@ -54,7 +54,9 @@ namespace scfa::editor
     std::vector<LayoutParamDef> params;
   };
 
-  /** Every kind, in the panel's order. */
+  /**
+   * Every kind, in the panel's order.
+   */
   [[nodiscard]] const std::vector<LayoutKindInfo>& LayoutKinds();
   [[nodiscard]] const LayoutKindInfo& LayoutKindOf(LayoutKind kind);
   bool LayoutKindFromId(const std::string& id, LayoutKind& kind);
@@ -68,11 +70,15 @@ namespace scfa::editor
     std::array<std::uint8_t, 3> color{};
     std::map<std::string, float> p;
     std::vector<float> data; // rw * rh cells, row by row
-    /** The setting `key` (the kind's default when unset, 0 when the kind has none). */
+    /**
+     * The setting `key` (the kind's default when unset, 0 when the kind has none).
+     */
     [[nodiscard]] float P(const std::string& key) const;
   };
 
-  /** The drawing's grid: rw x rh cells of `cell` units, the corner at (ox, oz). */
+  /**
+   * The drawing's grid: rw x rh cells of `cell` units, the corner at (ox, oz).
+   */
   struct LayoutFrame
   {
     int rw = 0;
@@ -82,13 +88,19 @@ namespace scfa::editor
     float oz = 0.0f;
   };
 
-  /** A grid of `res` cells on the long side over the rectangle: square cells, centred on it. */
+  /**
+   * A grid of `res` cells on the long side over the rectangle: square cells, centred on it.
+   */
   [[nodiscard]] LayoutFrame LayoutFrameFor(int res, float x0, float z0, float x1, float z1);
 
-  /** The copies of a world point under the editor's symmetry, the point itself first. */
+  /**
+   * The copies of a world point under the editor's symmetry, the point itself first.
+   */
   using LayoutImages = std::function<std::vector<std::pair<float, float>>(float x, float z)>;
 
-  /** A stroke's undo record: the layer's cells before and after. */
+  /**
+   * A stroke's undo record: the layer's cells before and after.
+   */
   struct LayoutStroke
   {
     int layerId = 0;
@@ -96,7 +108,9 @@ namespace scfa::editor
     std::vector<float> after;
   };
 
-  /** How a picture becomes a layer (Studio's ImportImage): white is drawn, black is empty. */
+  /**
+   * How a picture becomes a layer (Studio's ImportImage): white is drawn, black is empty.
+   */
   struct LayoutPictureOptions
   {
     bool invert = false;  // black is drawn
@@ -109,7 +123,9 @@ namespace scfa::editor
     int channel = 0; // what is read (Studio's "Reads"): 0 brightness, 1 red, 2 green, 3 blue, 4 alpha
   };
 
-  /** A blob drawn on the Base layers: its centre in world units and its size in cells. */
+  /**
+   * A blob drawn on the Base layers: its centre in world units and its size in cells.
+   */
   struct LayoutBase
   {
     float x = 0.0f;
@@ -127,7 +143,9 @@ namespace scfa::editor
 
     MapLayout();
 
-    /** A fresh drawing over the rectangle (the playable area) with a layer of each `kinds` (default: the first six). */
+    /**
+     * A fresh drawing over the rectangle (the playable area) with a layer of each `kinds` (default: the first six).
+     */
     void New(int res, float x0, float z0, float x1, float z1, const std::vector<LayoutKind>& kinds = DefaultKinds());
     [[nodiscard]] static std::vector<LayoutKind> DefaultKinds();
 
@@ -151,13 +169,17 @@ namespace scfa::editor
     [[nodiscard]] const LayoutLayer* Layer(int i) const;
     [[nodiscard]] LayoutLayer* LayerById(int id);
 
-    // The generator's settings.
+    /**
+     * The generator's settings.
+     */
     float base = 25.0f;  // ground height (units)
     float water = 20.0f; // water level (units)
     int seed = 1;
     float weather = 0.0f; // 0..1: droplet erosion on top (gullies)
-    /** The markers the start and resource generator placed last (name and place): the next Place replaces those
-     * still there. */
+    /**
+     * The markers the start and resource generator placed last (name and place): the next Place replaces those
+     * still there.
+     */
     struct Generated
     {
       std::string name;
@@ -166,21 +188,27 @@ namespace scfa::editor
     };
     std::vector<Generated> generated;
     int selected = 0;
-    /** Goes up on every change: views and the graph's layout nodes compare it. */
+    /**
+     * Goes up on every change: views and the graph's layout nodes compare it.
+     */
     std::uint64_t revision = 1;
     void Touch() noexcept
     {
       ++revision;
     }
 
-    /** The editor's symmetry for strokes (none: a stroke paints only where it is). */
+    /**
+     * The editor's symmetry for strokes (none: a stroke paints only where it is).
+     */
     void SetImages(
       LayoutImages images
     )
     {
       mImages = std::move(images);
     }
-    /** The copies of a canvas point under the symmetry (canvas cells), the point itself first. */
+    /**
+     * The copies of a canvas point under the symmetry (canvas cells), the point itself first.
+     */
     [[nodiscard]] std::vector<std::pair<float, float>> BrushImages(
       const float cx,
       const float cz
@@ -192,17 +220,27 @@ namespace scfa::editor
     void ToWorld(float cx, float cz, float& x, float& z) const;
     void ToCell(float x, float z, float& cx, float& cz) const;
 
-    /** A layer of `kind` at the top of the list (a second one of a kind is numbered); its index, -1 when full. */
+    /**
+     * A layer of `kind` at the top of the list (a second one of a kind is numbered); its index, -1 when full.
+     */
     int AddLayer(LayoutKind kind, const std::string& name = {});
     bool RemoveLayer(int i);
-    /** Moves layer i up (dir 1: applied later) or down (dir -1). */
+    /**
+     * Moves layer i up (dir 1: applied later) or down (dir -1).
+     */
     bool MoveLayer(int i, int dir);
 
-    // Painting (canvas cells; every tool paints the symmetry's copies too). A stroke wraps them for undo.
+    /**
+     * Painting (canvas cells; every tool paints the symmetry's copies too). A stroke wraps them for undo.
+     */
     bool BeginStroke(int i);
-    /** False when nothing changed (no undo step then). */
+    /**
+     * False when nothing changed (no undo step then).
+     */
     bool EndStroke(LayoutStroke& out);
-    /** Puts a layer's cells back (undo / redo of a stroke). */
+    /**
+     * Puts a layer's cells back (undo / redo of a stroke).
+     */
     bool SetCells(int layerId, const std::vector<float>& data);
     void Dab(int i, float cx, float cz, float r, float hardness, float strength, bool erase);
     void Line(int i, float x0, float z0, float x1, float z1, float r, float hardness, float strength, bool erase);
@@ -218,22 +256,34 @@ namespace scfa::editor
      */
     int ImportPicture(int i, const std::vector<float>& grey, int w, int h, const LayoutPictureOptions& options);
 
-    /** Is anything drawn? */
+    /**
+     * Is anything drawn?
+     */
     [[nodiscard]] bool Drawn() const;
-    /** True when the drawing doesn't cover the rectangle (the playable area changed, another map). */
+    /**
+     * True when the drawing doesn't cover the rectangle (the playable area changed, another map).
+     */
     [[nodiscard]] bool Stale(float x0, float z0, float x1, float z1) const;
-    /** Fits the drawing to the rectangle at `res` cells: every layer resampled by world position. False: no change. */
+    /**
+     * Fits the drawing to the rectangle at `res` cells: every layer resampled by world position. False: no change.
+     */
     bool Refit(int res, float x0, float z0, float x1, float z1);
 
-    /** The blobs drawn on visible Base layers (cells of at least one half joined by their sides, 3 or more), the
-     * biggest first. */
+    /**
+     * The blobs drawn on visible Base layers (cells of at least one half joined by their sides, 3 or more), the
+     * biggest first.
+     */
     [[nodiscard]] std::vector<LayoutBase> BaseCentres() const;
 
-    /** The canvas picture: rw x rh RGBA, the visible layers over a dark ground; `only` >= 0 dims the others. */
+    /**
+     * The canvas picture: rw x rh RGBA, the visible layers over a dark ground; `only` >= 0 dims the others.
+     */
     void Pixels(std::vector<std::uint8_t>& rgba, int only = -1) const;
 
-    /** Starting drawings: duel, four, river, islands. Replaces the drawing; `symmetry` gets the one it is drawn in
-     * (rot2, mirror_xz, mirror_x). False for an unknown id. */
+    /**
+     * Starting drawings: duel, four, river, islands. Replaces the drawing; `symmetry` gets the one it is drawn in
+     * (rot2, mirror_xz, mirror_x). False for an unknown id.
+     */
     bool ApplyTemplate(const std::string& id, std::string& symmetry);
     struct TemplateInfo
     {
@@ -244,8 +294,10 @@ namespace scfa::editor
     };
     [[nodiscard]] static const std::vector<TemplateInfo>& Templates();
 
-    /** The drawing as JSON (cells run-length coded in 1/255 steps); "" when nothing is drawn and no marker was
-     * generated. */
+    /**
+     * The drawing as JSON (cells run-length coded in 1/255 steps); "" when nothing is drawn and no marker was
+     * generated.
+     */
     [[nodiscard]] std::string Save() const;
     [[nodiscard]] std::expected<void, std::string> Load(const std::string& text);
 
@@ -266,12 +318,16 @@ namespace scfa::editor
 
   struct LayoutBuildOptions
   {
-    /** The symmetrize op's mode for the result ("" or "none": as built), about (cx, cz). */
+    /**
+     * The symmetrize op's mode for the result ("" or "none": as built), about (cx, cz).
+     */
     std::string symmetry;
     float cx = 0.0f;
     float cz = 0.0f;
     int turns = 3; // rotn: the number of turns
-    /** 0..1: droplet erosion over the result before the symmetry (Studio's weathering: gullies). */
+    /**
+     * 0..1: droplet erosion over the result before the symmetry (Studio's weathering: gullies).
+     */
     float weather = 0.0f;
   };
 
@@ -287,10 +343,14 @@ namespace scfa::editor
     std::vector<field::Grid>* masks
   );
 
-  /** Layer i's mask on the grid of `like`: softened by its kind's soft edge, or plain. */
+  /**
+   * Layer i's mask on the grid of `like`: softened by its kind's soft edge, or plain.
+   */
   [[nodiscard]] std::expected<void, std::string>
   LayoutLayerMask(const MapLayout& layout, const field::Grid& like, int i, bool soft, field::Grid& out);
 
-  /** Whether layer i has cells above `level` (a water layer above 0.3 sets the water level). */
+  /**
+   * Whether layer i has cells above `level` (a water layer above 0.3 sets the water level).
+   */
   [[nodiscard]] bool LayoutLayerHas(const LayoutLayer& layer, float level);
 } // namespace scfa::editor

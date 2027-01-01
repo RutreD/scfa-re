@@ -10,7 +10,9 @@ namespace
 {
   using scfa::editor::LuaSpanKind;
 
-  /** The kind at the start of `piece` in `text`. */
+  /**
+   * The kind at the start of `piece` in `text`.
+   */
   LuaSpanKind KindAt(
     const std::string& text,
     const std::string& piece

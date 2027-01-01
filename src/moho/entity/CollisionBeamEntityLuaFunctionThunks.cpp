@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/entity/CollisionBeamEntity.h"
+#include "legacy/math/X87Math.h"
 #include "moho/effects/rendering/IEffect.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaClassBinder.h"
@@ -128,7 +129,7 @@ namespace moho
     if (lua_type(rawState, intervalArg.m_stackIndex) != 3) {
       intervalArg.TypeError("integer");
     }
-    beamEntity->mCollisionCheckInterval = static_cast<std::int32_t>(lua_tonumber(rawState, intervalArg.m_stackIndex));
+    beamEntity->mCollisionCheckInterval = fa::TruncateToInt(lua_tonumber(rawState, intervalArg.m_stackIndex));
 
     lua_pushstring(rawState, "BeamBone");
     lua_gettable(rawState, 2);

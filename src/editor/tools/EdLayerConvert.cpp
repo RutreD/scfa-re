@@ -19,7 +19,9 @@ namespace scfa::editor
       return (remapped & (1U << layer)) != 0;
     }
 
-    /** Whether a layer's strongest byte holds paint in its range (half range: bytes up to 127 mean nothing). */
+    /**
+     * Whether a layer's strongest byte holds paint in its range (half range: bytes up to 127 mean nothing).
+     */
     [[nodiscard]] bool HasPaint(
       const int strongest,
       const bool remapped
@@ -28,7 +30,9 @@ namespace scfa::editor
       return remapped ? strongest > 127 : strongest > 0;
     }
 
-    /** Whether a shader paints layer `layer` (0-7): its first `painted`. */
+    /**
+     * Whether a shader paints layer `layer` (0-7): its first `painted`.
+     */
     [[nodiscard]] bool Paints(
       const ShaderProfile& profile,
       const int layer

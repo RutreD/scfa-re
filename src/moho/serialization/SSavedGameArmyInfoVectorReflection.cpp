@@ -17,8 +17,10 @@ namespace
     return kNullOwner;
   }
 
-  // Forward decls so the append grow-path can route through the
-  // resize-with-fill helper below.
+  /**
+   * Forward decls so the append grow-path can route through the
+   * resize-with-fill helper below.
+   */
   void ResizeSavedGameArmyInfoVectorWithFill(
     fa::vector<moho::SSavedGameArmyInfo>& storage,
     std::size_t newSize,
@@ -253,8 +255,10 @@ scfa::RRef* scfa::RRef_SSavedGameArmyInfo(
   return outRef;
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_SSavedGameArmyInfoVectorTypeStartup_7c867d,
   scfa::preregister_SSavedGameArmyInfoVectorTypeStartup

@@ -17,7 +17,9 @@
 
 namespace
 {
-  // As FAForeverMapEditor's ExportLightingData writes it (JsonUtility, pretty).
+  /**
+   * As FAForeverMapEditor's ExportLightingData writes it (JsonUtility, pretty).
+   */
   const char* const kFafme = R"({
     "LightingMultiplier": 1.5,
     "SunDirection": {

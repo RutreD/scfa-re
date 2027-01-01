@@ -46,6 +46,7 @@ dependencies/zstd/
 dependencies/freetype/
 dependencies/msdfgen/
 dependencies/googletest/
+dependencies/flatbuffers/
 dependencies/DirectXTex/
 dependencies/imgui/
 dependencies/SDL3/

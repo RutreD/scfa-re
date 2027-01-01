@@ -17,8 +17,10 @@
 #include "scfa/core/utils/Logging.h"
 #include "moho/audio/AudioEngine.h"
 
-// Added in our engine implementation: helpers shared with the file these
-// functions came from.
+/**
+ * Added in our engine implementation: helpers shared with the file these
+ * functions came from.
+ */
 namespace
 {
   constexpr std::uint32_t kResolvePolicyMissingBank = 4u;

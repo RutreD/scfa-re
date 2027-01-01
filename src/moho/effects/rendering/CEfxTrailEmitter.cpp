@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/effects/rendering/CEfxTrailEmitter.h"
 #include "platform/Interlocked.h"
+#include "platform/NanSign.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -37,15 +38,19 @@
 
 namespace moho
 {
-  // Debug console flag defined in EffectLuaStartupRegistrations.cpp; when set,
-  // Tick draws a debug line per segment.
+  /**
+   * Debug console flag defined in EffectLuaStartupRegistrations.cpp; when set,
+   * Tick draws a debug line per segment.
+   */
   extern bool dbg_Trail;
 } // namespace moho
 
 namespace
 {
-  // Engine-stat handle for "Render_ActiveEmitters", resolved once on first
-  // tick.
+  /**
+   * Engine-stat handle for "Render_ActiveEmitters", resolved once on first
+   * tick.
+   */
   moho::StatItem* sEngineStatRenderActiveEmitters = nullptr;
 
   [[nodiscard]] float ProjectViewportDepthRow1(
@@ -143,22 +148,24 @@ namespace moho
     , mLastUpdate(0u)
   {
     mFidelities = EFFECT_Fidelities(blueprint);
-    // Size the effect parameter lanes: params -> 6 floats, textures -> 2 null
-    // slots, strings -> 2 empty.
-    mParams.resize(TRAIL_LASTPARAM, 0.0f);
-    mParticleTextures.resize(2, nullptr);
-    {
-      const fa::string emptyString;
-      mStrings.resize(2, emptyString);
-    }
+    mParams.resize(TRAIL_LASTPARAM, 0.0f); // 6 floats
 
     // Seed the emit position and blueprint-derived trail parameters.
     SetNParam(TRAIL_POSITION, position, 3);
     SetFloatParam(TRAIL_SCALE, 1.0f);
     SetFloatParam(TRAIL_LIFETIME, blueprint->Lifetime);
     SetFloatParam(TRAIL_LENGTH, blueprint->TrailLength);
-    OnInit(0, blueprint->RepeatTexture.c_str());
-    OnInit(1, blueprint->RampTexture.c_str());
+    LeaveInputs(); // the textures and names (MakeInputs)
+  }
+
+  void CEfxTrailEmitter::MakeInputs()
+  {
+    CEffectImpl::MakeInputs();
+    mParticleTextures.resize(2, nullptr);
+    const fa::string emptyString;
+    mStrings.resize(2, emptyString);
+    OnInit(0, mTrailBlueprint->RepeatTexture.c_str());
+    OnInit(1, mTrailBlueprint->RampTexture.c_str());
   }
 
   /**
@@ -330,7 +337,9 @@ namespace moho
     return false;
   }
 
-  /** Builds one STrail payload for tick index `tick` and pushes it into the sim particle buffer's trail lane. */
+  /**
+   * Builds one STrail payload for tick index `tick` and pushes it into the sim particle buffer's trail lane.
+   */
   void CEfxTrailEmitter::Tick(
     const std::int32_t tick
   )
@@ -377,6 +386,7 @@ namespace moho
 
     SWorldTrail trail{};
     trail.mSortOrder = mTrailBlueprint->SortOrder;
+    NeedInputs(); // sim_EffectInputsOnDemand: the first time a camera sees it
 
     // Retain the repeat texture (mParticleTextures[0]) and the ramp texture
     // (mParticleTextures[1]): the counted handles' release-old / retain-new
@@ -412,7 +422,7 @@ namespace moho
     trail.mLifetime = bp->TrailLength;
 
     const float life = mLife;
-    trail.mEmitterAge = -life;
+    trail.mEmitterAge = platform::Minus(life);
     trail.mSize = bp->StartSize;
     trail.mTypeTag = "TPolyTrail";
     trail.mBlendMode = bp->BlendMode;
@@ -443,7 +453,7 @@ namespace moho
    */
   void CEfxTrailEmitter::OnTick()
   {
-    if (EFFECT_LifetimeOnly() || !EFFECT_DrawnAt(mFidelities)) {
+    if (EFFECT_LifetimeOnly(mManager) || !EFFECT_DrawnAt(mFidelities)) {
       if (!ProcessLifetime()) {
         ++mTrailLength; // what `CalculateVisible` does for a trail no camera sees
       }
@@ -526,6 +536,8 @@ namespace moho
 
 namespace
 {
-  // singleton.
+  /**
+   * singleton.
+   */
   moho::CEfxTrailEmitterSerializer gCEfxTrailEmitterSerializer;
 } // namespace

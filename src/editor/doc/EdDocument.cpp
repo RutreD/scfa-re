@@ -56,7 +56,9 @@
 
 namespace scfa::editor
 {
-  /** One open on the worker thread: what it was given and what it made. */
+  /**
+   * One open on the worker thread: what it was given and what it made.
+   */
   struct EdDocument::Load
   {
     std::string scenarioPath;
@@ -70,12 +72,16 @@ namespace scfa::editor
     std::string tables;
     std::string options;
     std::string scenario;
-    /** CreateNew: what to make and where; the scenario's game path once made. */
+    /**
+     * CreateNew: what to make and where; the scenario's game path once made.
+     */
     bool create = false;
     NewMapSettings settings;
     std::filesystem::path createFolder;
     std::string createdScenario;
-    /** Set last by the worker; the main thread reads the rest only after seeing it. */
+    /**
+     * Set last by the worker; the main thread reads the rest only after seeing it.
+     */
     std::atomic<bool> done{false};
   };
 
@@ -92,7 +98,9 @@ namespace scfa::editor
       return text != nullptr ? text : "";
     }
 
-    /** The text without a leading localization tag (`<LOC key>`), which the game swaps for a translation. */
+    /**
+     * The text without a leading localization tag (`<LOC key>`), which the game swaps for a translation.
+     */
     [[nodiscard]] std::string WithoutLocTag(
       std::string text
     )
@@ -112,7 +120,9 @@ namespace scfa::editor
       return object.IsNumber() ? static_cast<int>(object.GetNumber()) : 0;
     }
 
-    /** Runs `path` with a fresh table as its globals (after the game's data helpers) and returns the table. */
+    /**
+     * Runs `path` with a fresh table as its globals (after the game's data helpers) and returns the table.
+     */
     [[nodiscard]] LuaPlus::LuaObject RunInTable(
       LuaPlus::LuaState* const state,
       const std::string& path
@@ -263,7 +273,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** A state of its own with the engine's bindings, as a session's (CWldSessionLoaderImpl.cpp). */
+    /**
+     * A state of its own with the engine's bindings, as a session's (CWldSessionLoaderImpl.cpp).
+     */
     std::unique_ptr<LuaPlus::LuaState> NewDocumentState()
     {
       auto lua = std::make_unique<LuaPlus::LuaState>(LuaPlus::LuaState::LIB_BASE);
@@ -288,7 +300,9 @@ namespace scfa::editor
       return {};
     }
 
-    /** The folder name without FAF's version suffix (`seton.v0003` -> `seton`). */
+    /**
+     * The folder name without FAF's version suffix (`seton.v0003` -> `seton`).
+     */
     [[nodiscard]] std::string BaseOfFolder(const std::string& folder);
   } // namespace
 
@@ -2085,7 +2099,9 @@ namespace scfa::editor
       return text;
     }
 
-    /** `text` with every `from` replaced by `to`, ignoring case. */
+    /**
+     * `text` with every `from` replaced by `to`, ignoring case.
+     */
     [[nodiscard]] std::string ReplaceNoCase(
       const std::string& text,
       const std::string& from,
@@ -2109,7 +2125,9 @@ namespace scfa::editor
       return out;
     }
 
-    /** The folder name without FAF's version suffix (`seton.v0003` -> `seton`). */
+    /**
+     * The folder name without FAF's version suffix (`seton.v0003` -> `seton`).
+     */
     [[nodiscard]] std::string WithoutVersion(
       const std::string& folder
     )

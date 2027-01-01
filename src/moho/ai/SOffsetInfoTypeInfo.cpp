@@ -9,9 +9,11 @@
 #include "moho/ai/CAiFormationInstance.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// SOffsetInfo registration runs from the earliest C++ initializer segment (binary
-// __xc_a) so the descriptor is preregistered before default-segment bootstrap
-// objects query SOffsetInfo RTTI during static initialization.
+/**
+ * SOffsetInfo registration runs from the earliest C++ initializer segment (binary
+ * __xc_a) so the descriptor is preregistered before default-segment bootstrap
+ * objects query SOffsetInfo RTTI during static initialization.
+ */
 namespace
 {
   [[nodiscard]] moho::SOffsetInfoTypeInfo* AcquireSOffsetInfoTypeInfo()

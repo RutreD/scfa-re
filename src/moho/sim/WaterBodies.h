@@ -12,10 +12,14 @@
 
 namespace moho
 {
-  /// The water level of a place with no water, as every reader of `STIMap`'s level uses it.
+  /**
+   * The water level of a place with no water, as every reader of `STIMap`'s level uses it.
+   */
   inline constexpr float kWaterBodyNoWater = -10000.0f;
 
-  /// Segments per span when a body's outline spline is turned into a polygon.
+  /**
+   * Segments per span when a body's outline spline is turned into a polygon.
+   */
   inline constexpr std::int32_t kWaterBodyOutlineSteps = 8;
 
   /**
@@ -24,8 +28,10 @@ namespace moho
    */
   [[nodiscard]] std::vector<float> WaterBodyOutlinePolygon(const std::vector<float>& points);
 
-  /// Added in our engine implementation: even-odd test of `(x, z)` against
-  /// `polygon` (`x, z` pairs).
+  /**
+   * Added in our engine implementation: even-odd test of `(x, z)` against
+   * `polygon` (`x, z` pairs).
+   */
   [[nodiscard]] bool WaterBodyPolygonContains(const std::vector<float>& polygon, float x, float z) noexcept;
 
   /**
@@ -36,15 +42,23 @@ namespace moho
    */
   struct SWaterBodyDesc
   {
-    /// The water level; ignored when `dry`.
+    /**
+     * The water level; ignored when `dry`.
+     */
     float elevation{0.0f};
-    /// Shading levels, as the map's `mWaterElevationDeep` and `mWaterElevationAbyss`.
+    /**
+     * Shading levels, as the map's `mWaterElevationDeep` and `mWaterElevationAbyss`.
+     */
     float deep{0.0f};
     float abyss{0.0f};
-    /// The fill admits a height-field vertex whose terrain is below this.
+    /**
+     * The fill admits a height-field vertex whose terrain is below this.
+     */
     float fillTo{0.0f};
-    /// World position inside the body; its nearest vertex starts the fill. Without a seed (only
-    /// allowed with an outline) every vertex inside the outline and below `fillTo` is the body's.
+    /**
+     * World position inside the body; its nearest vertex starts the fill. Without a seed (only
+     * allowed with an outline) every vertex inside the outline and below `fillTo` is the body's.
+     */
     bool hasSeed{true};
     float seedX{0.0f};
     float seedZ{0.0f};
@@ -55,9 +69,13 @@ namespace moho
      * library maths, so every machine gets the same vertices.
      */
     std::vector<float> outline;
-    /// No water: a dry area below a surrounding level (for example a polder below the sea).
+    /**
+     * No water: a dry area below a surrounding level (for example a polder below the sea).
+     */
     bool dry{false};
-    /// When set, the fill stays inside vertices `[x0, x1] x [z0, z1]`.
+    /**
+     * When set, the fill stays inside vertices `[x0, x1] x [z0, z1]`.
+     */
     bool hasBounds{false};
     std::int32_t x0{0};
     std::int32_t z0{0};
@@ -72,18 +90,26 @@ namespace moho
     SRiverDesc river;
   };
 
-  /// One filled body.
+  /**
+   * One filled body.
+   */
   struct SWaterBody
   {
-    /// `kWaterBodyNoWater` for a dry body. For a river the highest level of the river, so a reader that
-    /// takes it as "the body's level" stays inside the body's range; `LevelAt` has the level of a place.
+    /**
+     * `kWaterBodyNoWater` for a dry body. For a river the highest level of the river, so a reader that
+     * takes it as "the body's level" stays inside the body's range; `LevelAt` has the level of a place.
+     */
     float elevation{kWaterBodyNoWater};
-    /// The lowest and highest level of the body: both `elevation` unless it is a river.
+    /**
+     * The lowest and highest level of the body: both `elevation` unless it is a river.
+     */
     float levelMin{kWaterBodyNoWater};
     float levelMax{kWaterBodyNoWater};
     float deep{kWaterBodyNoWater};
     float abyss{kWaterBodyNoWater};
-    /// Cells it owns, and the rectangle of cells `[x0, x1) x [z0, z1)` holding them.
+    /**
+     * Cells it owns, and the rectangle of cells `[x0, x1) x [z0, z1)` holding them.
+     */
     std::uint32_t cellCount{0};
     std::int32_t x0{0};
     std::int32_t z0{0};
@@ -126,13 +152,17 @@ namespace moho
       return mVertexHeight - 1;
     }
 
-    /// Number of bodies; body numbers run from 1 to this.
+    /**
+     * Number of bodies; body numbers run from 1 to this.
+     */
     [[nodiscard]] std::size_t BodyCount() const noexcept
     {
       return mBodies.size();
     }
 
-    /// Body `number` (1-based).
+    /**
+     * Body `number` (1-based).
+     */
     [[nodiscard]] const SWaterBody& Body(
       std::uint8_t number
     ) const
@@ -140,23 +170,35 @@ namespace moho
       return mBodies[number - 1u];
     }
 
-    /// The body of a cell, clamped to the map; 0 for the sea.
+    /**
+     * The body of a cell, clamped to the map; 0 for the sea.
+     */
     [[nodiscard]] std::uint8_t BodyOfCell(std::int32_t x, std::int32_t z) const noexcept;
 
-    /// The body of a vertex, clamped to the map; 0 for the sea.
+    /**
+     * The body of a vertex, clamped to the map; 0 for the sea.
+     */
     [[nodiscard]] std::uint8_t BodyOfVertex(std::int32_t x, std::int32_t z) const noexcept;
 
-    /// The water level at world `(x, z)`: its cell's body's (a river's sloped surface, bilinear over the cell), else
-    /// `seaLevel`.
+    /**
+     * The water level at world `(x, z)`: its cell's body's (a river's sloped surface, bilinear over the cell), else
+     * `seaLevel`.
+     */
     [[nodiscard]] float LevelAt(float x, float z, float seaLevel) const noexcept;
 
-    /// The water level at vertex `(x, z)`: its body's (a river's level at the vertex), else `seaLevel`.
+    /**
+     * The water level at vertex `(x, z)`: its body's (a river's level at the vertex), else `seaLevel`.
+     */
     [[nodiscard]] float LevelOfVertex(std::int32_t x, std::int32_t z, float seaLevel) const noexcept;
 
-    /// The highest water level of any body.
+    /**
+     * The highest water level of any body.
+     */
     [[nodiscard]] float HighestLevel() const noexcept;
 
-    /// Whether any body is a river, and whether any river has a fall.
+    /**
+     * Whether any body is a river, and whether any river has a fall.
+     */
     [[nodiscard]] bool HasRivers() const noexcept
     {
       return mHasRivers;
@@ -166,7 +208,9 @@ namespace moho
       return !mFallCells.empty();
     }
 
-    /// The river of body `number` (1-based), null for a lake or the sea.
+    /**
+     * The river of body `number` (1-based), null for a lake or the sea.
+     */
     [[nodiscard]] const CWaterRiver* River(
       std::uint8_t number
     ) const noexcept
@@ -197,7 +241,9 @@ namespace moho
       return (mFallCells[index >> 3u] & (1u << (index & 7u))) != 0u;
     }
 
-    /// The unit flow direction of the river at world `(x, z)`; false where there is no river.
+    /**
+     * The unit flow direction of the river at world `(x, z)`; false where there is no river.
+     */
     [[nodiscard]] bool FlowAt(float x, float z, float& fx, float& fz) const noexcept;
 
     /**
@@ -206,8 +252,10 @@ namespace moho
      */
     [[nodiscard]] std::uint8_t BodyOfBlock(std::int32_t x, std::int32_t z) const noexcept;
 
-    /// Different for every `Build` in this process (a copy keeps it), so a renderer can tell
-    /// that the bodies it drew are no longer the map's.
+    /**
+     * Different for every `Build` in this process (a copy keeps it), so a renderer can tell
+     * that the bodies it drew are no longer the map's.
+     */
     [[nodiscard]] std::uint32_t Generation() const noexcept
     {
       return mGeneration;
@@ -222,10 +270,14 @@ namespace moho
     std::vector<std::uint8_t> mVertexBody;
     std::vector<std::uint8_t> mCellBody;
     std::vector<SWaterBody> mBodies;
-    /// Parallel to `mBodies`: the river of a body, null for a lake. Immutable, so a copy shares them.
+    /**
+     * Parallel to `mBodies`: the river of a body, null for a lake. Immutable, so a copy shares them.
+     */
     std::vector<std::shared_ptr<const CWaterRiver>> mRivers;
     bool mHasRivers{false};
-    /// One bit per cell: a fall of some river. Empty when no river has a fall.
+    /**
+     * One bit per cell: a fall of some river. Empty when no river has a fall.
+     */
     std::vector<std::uint8_t> mFallCells;
   };
 } // namespace moho

@@ -238,6 +238,7 @@ namespace scfa
        */
       void ClearTarget(const OutputContext* context) override;
       // Slot 37 is scfa::gal::Device::GetContext.
+
       /**
        * Derives native D3D clear-mask bits from caller booleans and dispatches one clear
        * with packed color/depth/stencil payload.
@@ -282,7 +283,9 @@ namespace scfa
        * Validates retained pipeline state and forwards one wireframe-mode toggle.
        */
       void SetWireframeState(bool enabled) override;
-      /** bool,bool Validates retained pipeline state and forwards color-write mask toggles. */
+      /**
+       * bool,bool Validates retained pipeline state and forwards color-write mask toggles.
+       */
       void SetColorWriteState(bool writeColor, bool writeAlpha) override;
       /**
        * Validates the topology and issues one indexed draw.
@@ -353,7 +356,9 @@ namespace scfa
        */
       std::shared_ptr<Effect> CreateEffectFromCachedBinary(const EffectContext& context);
 
-      /** Added in our engine implementation. */
+      /**
+       * Added in our engine implementation.
+       */
       [[nodiscard]] bool SupportsVertexTextureFormat(std::uint32_t textureFormat);
 
     public:

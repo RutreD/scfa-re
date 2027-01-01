@@ -1,6 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-// fa::sort and its pieces (src/legacy/algorithms/Sort.h), fa::remove and fa::remove_if
+// fa::sort and its pieces (src/legacy/algorithms/Sort.h), fa::remove
 // (Remove.h), against the std:: algorithms.
 
 #include <gtest/gtest.h>
@@ -299,28 +299,6 @@ TEST(
 
 TEST(
   FaRemove,
-  RemoveIfMatchesStdRemoveIf
-)
-{
-  std::mt19937 rng(9);
-  const auto odd = [](const int x) {
-    return (x & 1) != 0;
-  };
-  for (int round = 0; round < 3000; ++round) {
-    std::vector<int> v(rng() % 30u);
-    for (int& x : v) {
-      x = static_cast<int>(rng() % 10u);
-    }
-    std::vector<int> expected = v;
-    const auto expectedEnd = std::remove_if(expected.begin(), expected.end(), odd);
-    int* const end = fa::remove_if(v.data(), v.data() + v.size(), odd);
-    ASSERT_EQ(end - v.data(), expectedEnd - expected.begin()) << "round " << round;
-    ASSERT_TRUE(std::equal(v.data(), end, expected.begin())) << "round " << round;
-  }
-}
-
-TEST(
-  FaRemove,
   NothingAndEverything
 )
 {
@@ -331,16 +309,6 @@ TEST(
   EXPECT_EQ(fa::remove(same.data(), same.data() + 3, 4), same.data());
   int* const none = nullptr;
   EXPECT_EQ(fa::remove(none, none, 1), none);
-  EXPECT_EQ(
-    fa::remove_if(
-      none,
-      none,
-      [](int) {
-    return true;
-  }
-    ),
-    none
-  );
 }
 
 TEST(

@@ -260,7 +260,9 @@ namespace LuaPlus
 
 namespace scfa
 {
-  /** Byte offset of the `Base` subobject inside `Derived`; defined below. */
+  /**
+   * Byte offset of the `Base` subobject inside `Derived`; defined below.
+   */
   template <class Derived, class Base>
   [[nodiscard]] int BaseSubobjectOffset() noexcept;
 
@@ -377,7 +379,6 @@ namespace scfa
     virtual ~RObject() noexcept;
   };
 
-  // template<class T>
   class RRef
   {
   public:
@@ -713,9 +714,6 @@ namespace scfa
     static RRef* CurrentUIState(RRef* out);
   };
 
-  /**
-   * Global registries (original: func_GetRTypeMap / func_GetRTypeVec).
-   */
   /**
    * Lazily constructs and returns the global RTTI registry map.
    */
@@ -1486,9 +1484,11 @@ namespace scfa
     const char* mName;
     RType* mType;
     int mOffset;
-    /// Access flags: the reference editor lets a field be edited when
-    /// `(mFlags & 3) == 3`. Blueprint ids and source paths are registered as 1,
-    /// tunables as 3.
+    /**
+     * Access flags: the reference editor lets a field be edited when
+     * `(mFlags & 3) == 3`. Blueprint ids and source paths are registered as 1,
+     * tunables as 3.
+     */
     int mFlags;
     const char* mDesc;
 
@@ -1500,13 +1500,15 @@ namespace scfa
   class RType : public RObject
   {
   public:
-    // The two construct hooks are what let a type decide how its instances come
-    // into being across an archive, instead of being default-built and then
-    // filled in field by field. `CSndParams` is the clearest case: its save hook
-    // writes an `SParamKey` and clears the write-members flag, and its load hook
-    // reads that key back and returns the *shared* descriptor from
-    // `FindOrCreateSndParamsByKey`, so both sides of a sync stream keep pointing
-    // at one registered descriptor per (cue, bank, cutoff, rpc) tuple.
+    /**
+     * The two construct hooks are what let a type decide how its instances come
+     * into being across an archive, instead of being default-built and then
+     * filled in field by field. `CSndParams` is the clearest case: its save hook
+     * writes an `SParamKey` and clears the write-members flag, and its load hook
+     * reads that key back and returns the *shared* descriptor from
+     * `FindOrCreateSndParamsByKey`, so both sides of a sync stream keep pointing
+     * at one registered descriptor per (cue, bank, cutoff, rpc) tuple.
+     */
     using save_construct_args_func_t =
       void (*)(WriteArchive* archive, void* object, int version, RRef* ownerRef, SerSaveConstructArgsResult* result);
     using save_func_t = void (*)(WriteArchive*, void*, int, RRef*);
@@ -1825,7 +1827,9 @@ namespace scfa
       type->serSaveFunc_ = mSaveCallback;
     }
 
-    /** Reflection load callback that forwards archive-load flow into `T::MemberDeserialize`. */
+    /**
+     * Reflection load callback that forwards archive-load flow into `T::MemberDeserialize`.
+     */
     static void Deserialize(
       ReadArchive* const archive,
       void* const objectPtr,
@@ -2883,7 +2887,9 @@ namespace scfa
      */
     void SetCount(void* obj, int count) const override;
 
-    /** Records the element byte-size (16 = sizeof(std::vector<SimArmy*>)), version 1. */
+    /**
+     * Records the element byte-size (16 = sizeof(std::vector<SimArmy*>)), version 1.
+     */
     void Init() override;
 
   protected:
@@ -3033,8 +3039,10 @@ namespace scfa
     *outValue = std::static_pointer_cast<T>(tracked.sharedPtr);
     return this;
   }
-  // Declared ahead of its definition below: WritePointer names it with explicit template arguments, so it has to be
-  // visible where WritePointer is defined, not only where it is instantiated.
+  /**
+   * Declared ahead of its definition below: WritePointer names it with explicit template arguments, so it has to be
+   * visible where WritePointer is defined, not only where it is instantiated.
+   */
   template <class T>
   [[nodiscard]] RRef MakeRRef(T* value);
 
@@ -3099,17 +3107,6 @@ namespace scfa
     };
   } // namespace detail
 
-  /**
-   * The per-type reference builders are this template:
-   *
-   * A reference to `*value` as the object it really is. For a polymorphic
-   * `T` whose dynamic type is not `T` itself, the dynamic type is looked up
-   * (`detail::RecentRegisteredTypes`), asserted to derive from `T` (`"isDer"`,
-   * reflection.h line 458) and the pointer moved back to the start of the
-   * whole object; otherwise the reference is `{value, RTypeOf<T>()}` -- for a
-   * pointer `T` that is the pointee's `RPointerType`, the reference to a
-   * pointer slot.
-   */
   /**
    * Added in our engine implementation: fills a caller's type slot from the first lookup and returns it.
    */
@@ -3181,7 +3178,9 @@ namespace scfa
     return static_cast<TObject*>(upcast.mObj);
   }
 
-  /** The object a reflection reference to `object` points at. */
+  /**
+   * The object a reflection reference to `object` points at.
+   */
   template <class TObject>
   [[nodiscard]] void* CompleteObject(
     TObject* const object,
@@ -3438,6 +3437,12 @@ namespace scfa
     typeInfo->AddBase(baseField);
   }
 
+  /**
+   * A reference to `*value` as the object it really is. For a polymorphic `T` whose dynamic type is another, that type
+   * is looked up (`detail::RecentRegisteredTypes`), asserted to derive from `T`, and the pointer moved back to the
+   * start of the whole object. Otherwise it is `{value, RTypeOf<T>()}`, which for a pointer `T` is the reference to a
+   * pointer slot.
+   */
   template <class T>
   [[nodiscard]] RRef MakeRRef(
     T* const value

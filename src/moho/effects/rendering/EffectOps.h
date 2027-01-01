@@ -40,7 +40,9 @@ namespace moho
     Count
   };
 
-  /** The op's name as `--effect-ops` writes it. */
+  /**
+   * The op's name as `--effect-ops` writes it.
+   */
   [[nodiscard]] const char* EffectOpName(EEffectOp op) noexcept;
 
   /**
@@ -70,9 +72,12 @@ namespace moho
     std::uint32_t valueCount = 0;
     const SEfxCurve* curve = nullptr;
     const SCreateBeamParams* beam = nullptr;
-    /** `CreateLightParticle`: the armies (bit n: army n) whose intel shows it (`tEffectOpLightArmies`); all ones for a
-     * plain light. */
+    /**
+     * `CreateLightParticle`: the armies (bit n: army n) whose intel shows it (`tEffectOpLightArmies`); all ones for a
+     * plain light.
+     */
     std::uint32_t armies = ~0u;
+    bool landMovement = false; // CreateAttachedEmitter from the land movement block
   };
 
   /**
@@ -83,7 +88,9 @@ namespace moho
    */
   inline thread_local std::uint32_t tEffectOpLightArmies = ~0u;
 
-  /** `entity`'s id for `SEffectOpArgs`, -1 without one (a template so this header needs no `Entity`). */
+  /**
+   * `entity`'s id for `SEffectOpArgs`, -1 without one (a template so this header needs no `Entity`).
+   */
   template <class TEntity>
   [[nodiscard]] inline std::int32_t EffectOpEntity(
     const TEntity* const entity
@@ -92,7 +99,9 @@ namespace moho
     return entity != nullptr ? static_cast<std::int32_t>(entity->id_) : -1;
   }
 
-  /** Called on the thread that performs the op. */
+  /**
+   * Called on the thread that performs the op.
+   */
   using EffectOpHook = void (*)(EEffectOp op, const SEffectOpArgs& args);
   extern EffectOpHook gEffectOpHook;
 

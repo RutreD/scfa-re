@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 760" width="1280" height="760" role="img" aria-label="A part of the game says what it may use. An allowed use passes, a use across the border is refused with its line. 4,323 files are checked in 0.95 seconds, later looks take 0.15 seconds.">
+<defs><marker id="ok" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#3ddc97"/></marker><marker id="no" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ff6b6b"/></marker></defs>
+<rect width="1280" height="760" rx="24" fill="#0f1420"/>
+<text x="64" y="92" font-size="52" fill="#f2f5fb" font-weight="700" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">Draw the border once.</text>
+<text x="64" y="152" font-size="52" fill="#3ddc97" font-weight="700" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">It holds on every change.</text>
+<text x="64" y="204" font-size="26" fill="#a9b4cb" font-weight="400" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">Say in one small file what a part of the game may use.</text>
+<rect x="64" y="258" width="330" height="190" rx="14" fill="#182033" stroke="#2b3650" stroke-width="2"/>
+<text x="92" y="304" font-size="28" fill="#f2f5fb" font-weight="600" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">Finds the best path</text>
+<text x="92" y="340" font-size="28" fill="#f2f5fb" font-weight="600" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">between two players</text>
+<text x="92" y="384" font-size="22" fill="#6aa8ff" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve">src/netlink</text>
+<text x="92" y="418" font-size="22" fill="#a9b4cb" font-weight="400" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">17 files</text>
+<rect x="510" y="258" width="330" height="190" rx="14" fill="#182033" stroke="#3ddc97" stroke-width="4"/>
+<text x="538" y="304" font-size="28" fill="#f2f5fb" font-weight="600" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">Carries bytes safely</text>
+<text x="538" y="340" font-size="28" fill="#f2f5fb" font-weight="600" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">between computers</text>
+<text x="538" y="384" font-size="22" fill="#6aa8ff" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve">src/remote/net</text>
+<text x="538" y="418" font-size="22" fill="#a9b4cb" font-weight="400" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">28 files</text>
+<rect x="956" y="258" width="260" height="190" rx="14" fill="#182033" stroke="#2b3650" stroke-width="2"/>
+<text x="984" y="304" font-size="28" fill="#f2f5fb" font-weight="600" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">The simulation</text>
+<text x="984" y="340" font-size="28" fill="#f2f5fb" font-weight="600" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">of the battle</text>
+<text x="984" y="384" font-size="22" fill="#6aa8ff" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve">src/moho/sim</text>
+<path d="M398 353H500" stroke="#3ddc97" stroke-width="7" marker-end="url(#ok)"/><path d="M844 353H896" stroke="#ff6b6b" stroke-width="7"/><path d="M934 270V436" stroke="#ff6b6b" stroke-width="5" stroke-dasharray="12 9"/><path d="M888 333l36 40M924 333l-36 40" stroke="#ff6b6b" stroke-width="8" stroke-linecap="round"/>
+<text x="449" y="322" font-size="22" fill="#3ddc97" font-weight="600" text-anchor="middle" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">may use</text>
+<text x="884" y="300" font-size="20" fill="#ff6b6b" font-weight="600" text-anchor="middle" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">refused</text>
+<rect x="64" y="486" width="1152" height="112" rx="14" fill="#0a0e17" stroke="#2b3650" stroke-width="2"/>
+<text x="92" y="532" font-size="22" fill="#ff6b6b" font-weight="600" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve">src/remote/net/NetChannel.cpp:4:</text>
+<text x="92" y="570" font-size="21" fill="#f2f5fb" font-weight="400" text-anchor="start" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" xml:space="preserve">a file of the layer `remote/net` says `moho/sim/Sim.h`, a word that the layer avoids</text>
+<text x="64" y="678" font-size="50" fill="#f2f5fb" font-weight="700" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">4,323</text>
+<text x="64" y="714" font-size="22" fill="#a9b4cb" font-weight="400" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">files of the engine</text>
+<text x="356" y="678" font-size="50" fill="#f2f5fb" font-weight="700" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">0.95 s</text>
+<text x="356" y="714" font-size="22" fill="#a9b4cb" font-weight="400" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">the first look at all of it</text>
+<text x="648" y="678" font-size="50" fill="#3ddc97" font-weight="700" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">0.15 s</text>
+<text x="648" y="714" font-size="22" fill="#a9b4cb" font-weight="400" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">a look after a change</text>
+<text x="940" y="678" font-size="50" fill="#f2f5fb" font-weight="700" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">0</text>
+<text x="940" y="714" font-size="22" fill="#a9b4cb" font-weight="400" text-anchor="start" font-family="-apple-system, Segoe UI, Helvetica, Arial, sans-serif" xml:space="preserve">parts of the game to build</text>
+</svg>

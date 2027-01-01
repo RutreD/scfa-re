@@ -4,7 +4,7 @@ AB_PRESETS = {
     close = { 30, 0.9, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'green', { 'ren_CloudShadows 0', 'ren_WeatherRampSeconds 0', 'ren_Weather 2', 'ren_WeatherSnowDebug 2' }, 'close' },
+    { 'green', { 'ren_CloudShadows 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 2', 'ren_WeatherSnowDebug 2' }, 'close' },
     { 'ao0', { 'ren_Ao 0', 'ren_AmbientOcclusion 0' }, 'close' },
     { 'tshadow0', { 'ren_TerrainShadows 0' }, 'close' },
     { 'shadow0', { 'ren_Shadows 0' }, 'close' },

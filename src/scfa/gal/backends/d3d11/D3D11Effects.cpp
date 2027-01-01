@@ -47,7 +47,9 @@ namespace scfa::gal
       ThrowError(file, line, message);
     }
 
-    /** Reads one annotation of `owner` (a technique or a variable). */
+    /**
+     * Reads one annotation of `owner` (a technique or a variable).
+     */
     template <class Owner, class Read>
     bool ReadAnnotation(
       Owner* const owner,
@@ -619,8 +621,10 @@ namespace scfa::gal
     CheckHresult("EffectVariableD3D11.cpp", __LINE__, mVariable->SetRawValue(data, 0U, byteCount));
   }
 
-  // D3D9's scalar setters also fill a one-component vector (`float1`, which
-  // the effects use for many parameters); Effects 11's AsScalar() refuses one.
+  /**
+   * D3D9's scalar setters also fill a one-component vector (`float1`, which
+   * the effects use for many parameters); Effects 11's AsScalar() refuses one.
+   */
   void EffectVariableD3D11::SetFloat(
     const float value
   )

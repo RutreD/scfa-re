@@ -4,7 +4,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/containers/ReadArchive.h"
@@ -22,6 +21,7 @@
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "moho/sim/SimSharedField.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 namespace
 {
@@ -82,8 +82,7 @@ namespace moho
 
   scfa::RRef CUnitCarrierLandTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) moho::CUnitCarrierLand();
-    return MakeCUnitCarrierLandRef(object);
+    return scfa::NewObjectRef<moho::CUnitCarrierLand>();
   }
 
   /**

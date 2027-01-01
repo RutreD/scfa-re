@@ -5,19 +5,46 @@
 // sends carries a marker, and the capturing target keeps only those, so engine logging in the same process can't
 // change a result.
 
+#include "moho/app/TestInputLogTarget.h"
+#include "scfa/core/utils/BackgroundLogFile.h"
+#include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 
 #include <gtest/gtest.h>
 
+#include <atomic>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
+#include <fstream>
+#include <future>
+#include <iterator>
+#include <memory>
+#include <new>
 #include <regex>
 #include <sstream>
 #include <string>
+#include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
 namespace
 {
   constexpr const char* kMarker = "[logtest]";
+  constexpr char kTestInputLifecycleLine[] = "[logtest] scripted input target lifetime";
+  thread_local int tTestInputLifecycleReceipts = 0;
+
+  void CountTestInputLifecycleLine(
+    const char* line
+  )
+  {
+    if (std::string_view(line) == kTestInputLifecycleLine) {
+      ++tTestInputLifecycleReceipts;
+    }
+  }
 
   struct Seen
   {
@@ -27,7 +54,9 @@ namespace
     int previousDepth;
   };
 
-  /** Registered on construction (LogTarget(true)); keeps the messages that carry the marker. */
+  /**
+   * Registered on construction (LogTarget(true)); keeps the messages that carry the marker.
+   */
   class CapturingTarget final : public scfa::LogTarget
   {
   public:
@@ -56,6 +85,62 @@ namespace
     std::vector<Seen> mSeen;
   };
 
+  /**
+   * The next allocation of this thread fails once.
+   */
+  thread_local bool tFailAllocation = false;
+
+  void FailingAllocationHook(
+    const int op,
+    int,
+    ...
+  )
+  {
+    if (op == 0 && tFailAllocation) {
+      tFailAllocation = false;
+      throw std::bad_alloc{};
+    }
+  }
+
+  /**
+   * Short enough to be copied without an allocation: the first one after the throw is the log's note about it.
+   */
+  struct ShortError : std::exception
+  {
+    const char* what() const noexcept override
+    {
+      return "broken";
+    }
+  };
+
+  /**
+   * Throws for its line, with no memory left for the note about it.
+   */
+  class BrokenTarget final : public scfa::LogTarget
+  {
+  public:
+    BrokenTarget()
+      : scfa::LogTarget(true)
+    {}
+
+    void OnMessage(
+      scfa::LogSeverity,
+      const fa::string& message,
+      const fa::vector<fa::string>&,
+      int
+    ) override
+    {
+      if (!std::string(message.c_str()).contains(kMarker)) {
+        return;
+      }
+      ++mCalls;
+      tFailAllocation = true;
+      throw ShortError{};
+    }
+
+    int mCalls = 0;
+  };
+
   std::string Marked(
     const char* text
   )
@@ -80,6 +165,62 @@ namespace
     return out.str();
   }
 } // namespace
+
+TEST(
+  Logging,
+  TestInputLogTargetReceivesLinesOnlyWhileRegistered
+)
+{
+  using Target = moho::TestInputLogTarget<&CountTestInputLifecycleLine>;
+  tTestInputLifecycleReceipts = 0;
+  Target target;
+  const fa::string line(kTestInputLifecycleLine);
+
+  scfa::LogMessage(scfa::LogSeverity::Info, line);
+  ASSERT_EQ(tTestInputLifecycleReceipts, 0);
+  {
+    const Target::Registration registration(target);
+    scfa::LogMessage(scfa::LogSeverity::Debug, line);
+    EXPECT_EQ(tTestInputLifecycleReceipts, 1);
+  }
+  scfa::LogMessage(scfa::LogSeverity::Info, line);
+  ASSERT_EQ(tTestInputLifecycleReceipts, 1);
+
+  EXPECT_THROW(
+    {
+      const Target::Registration registration(target);
+      scfa::LogMessage(scfa::LogSeverity::Info, line);
+      EXPECT_EQ(tTestInputLifecycleReceipts, 2);
+      throw ShortError{};
+    },
+    ShortError
+  );
+  scfa::LogMessage(scfa::LogSeverity::Info, line);
+  EXPECT_EQ(tTestInputLifecycleReceipts, 2);
+}
+
+TEST(
+  Logging,
+  AWarningSeesTheRegisteredTargetAcrossThreads
+)
+{
+  using Target = moho::TestInputLogTarget<&CountTestInputLifecycleLine>;
+  Target target;
+  std::atomic<bool> ready{false};
+  int received = 0;
+  // Race detector workload. Only the logger's lock should publish the ring to the sender.
+  // A racy read can still deliver the warning, so a receipt alone cannot prove synchronization.
+  std::thread sender([&] {
+    ready.wait(false, std::memory_order_relaxed);
+    scfa::LogMessage(scfa::LogSeverity::Warn, fa::string(kTestInputLifecycleLine));
+    received = tTestInputLifecycleReceipts;
+  });
+  const Target::Registration registration(target);
+  ready.store(true, std::memory_order_relaxed);
+  ready.notify_one();
+  sender.join();
+  EXPECT_EQ(received, 1);
+}
 
 TEST(
   Logging,
@@ -110,6 +251,38 @@ TEST(
 
 TEST(
   Logging,
+  ALineThatCannotBeWrittenLeavesTheLogOpen
+)
+{
+#if __has_feature(thread_sanitizer)
+  GTEST_SKIP() << "cannot work here: ThreadSanitizer brings its own new and delete (src/scfa/core/utils/Global.cpp)";
+#endif
+  BrokenTarget broken;
+  CapturingTarget target;
+
+  scfa::SetMemHook(&FailingAllocationHook);
+  EXPECT_NO_THROW(scfa::Logf("%s lost", kMarker)) << "nothing depends on a line, so the game goes on without it";
+  scfa::SetMemHook(nullptr);
+
+  std::promise<void> written;
+  std::thread other([&written] {
+    scfa::Logf("%s from another thread", kMarker);
+    written.set_value();
+  });
+  if (written.get_future().wait_for(std::chrono::seconds(30)) != std::future_status::ready) {
+    // Nothing more can be logged, and no target can be taken away: the program cannot go on.
+    (void)std::fputs("HANG: the log stayed locked after a line that could not be written\n", stderr);
+    std::_Exit(1);
+  }
+  other.join();
+
+  ASSERT_EQ(target.mSeen.size(), 1u);
+  EXPECT_EQ(target.mSeen[0].message, Marked("from another thread"));
+  EXPECT_EQ(broken.mCalls, 1) << "the target that threw is still in the log";
+}
+
+TEST(
+  Logging,
   ScopedContextsTravelWithTheMessage
 )
 {
@@ -135,8 +308,10 @@ TEST(
   EXPECT_EQ(target.mSeen[3].context, (std::vector<std::string>{""}));
 }
 
-// The stream target writes each context label not yet shown on its own line, four spaces deeper per level, then
-// "<severity>: " and the message; later lines of the message line up under its first character.
+/**
+ * The stream target writes each context label not yet shown on its own line, four spaces deeper per level, then
+ * "<severity>: " and the message; later lines of the message line up under its first character.
+ */
 TEST(
   Logging,
   StreamTargetIndentsContextsAndContinuationLines
@@ -234,8 +409,10 @@ TEST(
   scfa::g_LogScopeDepthScale = savedScale;
 }
 
-// Microseconds since 1601 to local "HH:MM:SS.mmm". Time zones move whole minutes, so seconds and milliseconds are
-// fixed: 1970-01-01 00:00:45.678900 UTC prints ":45.678" wherever the test runs.
+/**
+ * Microseconds since 1601 to local "HH:MM:SS.mmm". Time zones move whole minutes, so seconds and milliseconds are
+ * fixed: 1970-01-01 00:00:45.678900 UTC prints ":45.678" wherever the test runs.
+ */
 TEST(
   Logging,
   FileTimeToStringPrintsLocalClockWithMilliseconds
@@ -244,4 +421,31 @@ TEST(
   constexpr long long kUnixEpochUs = 11644473600LL * 1000000LL;
   const std::string text = scfa::FileTimeToString(kUnixEpochUs + 45678900LL).c_str();
   EXPECT_TRUE(std::regex_match(text, std::regex(R"(\d\d:\d\d:45\.678)"))) << text;
+}
+
+/**
+ * Issue #913: the program ends the log's thread before its static objects go, and what they log is not lost.
+ */
+TEST(
+  BackgroundLog,
+  AMessageAfterTheStopIsWrittenByWhoLogsIt
+)
+{
+  const std::string path = ::testing::TempDir() + "background_log_stop.log";
+  const auto written = [&path] {
+    std::ifstream file(path);
+    return std::string(std::istreambuf_iterator<char>(file), {});
+  };
+  {
+    const std::unique_ptr<std::ostream> log(scfa::OpenBackgroundLogFile(path.c_str()));
+    ASSERT_NE(log, nullptr);
+    *log << "before\n";
+    scfa::StopBackgroundLog();
+    EXPECT_EQ(written(), "before\n");
+    *log << "after\n" << std::flush;
+    EXPECT_EQ(written(), "before\nafter\n");
+    scfa::StopBackgroundLog();
+  }
+  std::error_code ignored;
+  std::filesystem::remove(path, ignored);
 }

@@ -23,7 +23,9 @@ namespace scfa::editor
       std::string normal;
     };
 
-    /** Base, layers 1-7 (`at[i]` overriding `painted` for layer i + 1), layer 8, Upper. */
+    /**
+     * Base, layers 1-7 (`at[i]` overriding `painted` for layer i + 1), layer 8, Upper.
+     */
     std::vector<ShaderLayerRow> Rows(
       const Cell& base,
       const Cell& painted,
@@ -94,7 +96,9 @@ namespace scfa::editor
       return out;
     }
 
-    /** Terrain1xx / Terrain2xx, with or without B, from its name (FAF Studio's PbrInfo). */
+    /**
+     * Terrain1xx / Terrain2xx, with or without B, from its name (FAF Studio's PbrInfo).
+     */
     bool PbrProfile(
       const std::string& name,
       ShaderProfile& p

@@ -15,6 +15,11 @@ set(SCFA_X87_SOFT_SOURCES
   "${PROJECT_SOURCE_DIR}/src/legacy/math/x87/X87SoftArithmetic.cpp"
   "${PROJECT_SOURCE_DIR}/src/legacy/math/x87/X87SoftLogExp.cpp"
   "${PROJECT_SOURCE_DIR}/src/legacy/math/x87/X87SoftTrig.cpp")
+# sim_FmaMath: the fast paths once more, for an x86-64 processor with a fused multiply-add. ARM64 always has one, so the
+# four files above are all it needs.
+if(SCFA_ARCH_X64)
+  list(APPEND SCFA_X87_SOFT_SOURCES "${PROJECT_SOURCE_DIR}/src/legacy/math/x87/X87SoftFma.cpp")
+endif()
 set(SCFA_X87_TESTING_SOURCES "${PROJECT_SOURCE_DIR}/tests/x87_soft/X87SoftTesting.cpp")
 
 # The options are the rows FOR x87 of cmake/settings/fast.cmake.
@@ -72,7 +77,7 @@ function(scfa_x87_codegen_guards)
 
   # Before the simulation and the software compile, so every program that contains one is checked, whichever is built.
   file(GLOB_RECURSE _x87 CONFIGURE_DEPENDS "${_root}/src/legacy/math/x87/*.h" "${_root}/src/legacy/math/x87/*.cpp")
-  file(STRINGS "${CMAKE_BINARY_DIR}/x87-inputs.txt" _settings REGEX "\\.cmake$")
+  file(STRINGS "${CMAKE_BINARY_DIR}/x87-inputs.txt" _settings ENCODING UTF-8 REGEX "\\.cmake$")
   scfa_gate(scfa_x87_commands_gate
     COMMENT "Checking the settings of the software x87"
     COMMAND ${_commands}
@@ -84,7 +89,8 @@ function(scfa_x87_codegen_guards)
     COMMAND ${_layers}
     DEPENDS "${PROJECT_SOURCE_DIR}/cmake/ScfaCheckX87Layers.cmake" "${PROJECT_SOURCE_DIR}/cmake/ScfaGlob.cmake" ${_x87}
       "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math.h" "${PROJECT_SOURCE_DIR}/src/legacy/math/X87MathSoft.h"
-      "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Soft.h")
+      "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Soft.h" "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math.cpp"
+      "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Fma.h")
   list(TRANSFORM _sources PREPEND "${PROJECT_SOURCE_DIR}/")
   scfa_gate(scfa_x87_includes_gate
     COMMENT "Checking who includes the software x87"

@@ -29,6 +29,7 @@ namespace
         legacyWindowedLobby = nil
         prefs = {}
         executed = {}
+        heads = 1
       )");
     }
 
@@ -44,6 +45,7 @@ namespace
         end
         function SetPreference(key, value) prefs[key] = value end
         function ConExecute(cmd) table.insert(executed, cmd) end
+        function GetNumRootFrames() return heads end
         function import(path)
           if path == '/lua/user/prefs.lua' then
             return {
@@ -58,7 +60,6 @@ namespace
               end,
               GetOption = function(key)
                 if key == 'primary_adapter' then return fallbackPrimaryAdapter end
-                if key == 'secondary_adapter' then return 'disabled' end
                 return nil
               end,
             }
@@ -107,7 +108,7 @@ namespace
     SecondMonitorKeepsItsHead
   )
   {
-    Run("profileOptions.secondary_adapter = '1280,1024,60' ApplyIfInMenu()");
+    Run("heads = 2 profileOptions.secondary_adapter = '1280,1024,60' ApplyIfInMenu()");
     EXPECT_EQ(Num("return table.getn(executed)"), 0);
 
     Run("profileOptions.primary_adapter = 'borderless' ApplyIfInMenu()");
@@ -116,11 +117,17 @@ namespace
 
   TEST_F(
     LuaWindowedMenu,
-    ProfileWithoutSecondaryAdapterReadsItsDefault
+    AKeptSecondMonitorThatIsAwayLeavesNoMatchInTheMenusWindow
   )
   {
-    Run("profileOptions.secondary_adapter = nil prefs.scfa_windowed_menu_active = true RestoreForGame()");
+    // The engine made one head and opened the menu's window, as the second display wasn't there (#1043).
+    Run(R"(
+      profileOptions.secondary_adapter = '1280,1024,60'
+      prefs.scfa_windowed_menu_active = true
+      RestoreForGame()
+    )");
     EXPECT_EQ(Str("return executed[1]"), "SC_PrimaryAdapter 1920,1080,60");
+    EXPECT_FALSE(Bool("return prefs.scfa_windowed_menu_active"));
   }
 
   TEST_F(

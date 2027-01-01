@@ -14,7 +14,6 @@ on:
       - "README.md" # their links are checked with those of docs/
       - "CONTRIBUTING.md"
       - "tools/docs/**"
-      - "tools/release/changelog_draft.py"
       - ".github/actions/**"
       - "cmake/ScfaTools.cmake" # the Python of our action comes from it, through cmake/settings/tools.cmake
       - "cmake/settings/tools.cmake"
@@ -43,7 +42,7 @@ jobs:
   pages:
     name: Pages and website
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 20
     outputs:
       publish: ${{ steps.site.outputs.publish }}
@@ -69,7 +68,7 @@ jobs:
           if [ -n "$RELEASE" ]; then
             python tools/docs/build.py release "$RELEASE" --sha "$RELEASE"
           elif [ "$EVENT" != pull_request ]; then
-            python tools/docs/build.py next
+            python tools/docs/build.py next --unanswered-ok
           fi
           git add --all -- docs
           if git diff --cached --quiet; then
@@ -91,7 +90,7 @@ jobs:
           name: docs-site
           path: tmp/docs-site
           include-hidden-files: true
-          retention-days: 7
+          retention-days: 7 # a record: the site as this change makes it, to look at
       - if: steps.site.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
@@ -101,7 +100,7 @@ jobs:
         with:
           name: docs-pages
           path: ${{ runner.temp }}/docs-pages.patch
-          retention-days: 14
+          retention-days: 14 # a record: the generated pages, for a person to apply where no key may push
       # The branch rules let only admins and keys they allowed write to master, so the pages go in with the deploy
       # key of the secret DOCS_PUSH_KEY. Without it the patch above is what a person applies: git apply docs-pages.patch.
       - name: The pages into master
@@ -143,7 +142,7 @@ jobs:
     name: GitHub Pages
     needs: pages
     if: github.repository == 'Draiget/scfa-re' && needs.pages.outputs.publish == 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     permissions:
       pages: write # publishes the website

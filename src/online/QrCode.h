@@ -16,12 +16,18 @@ namespace scfa::online
 {
   struct QrCode
   {
-    /** Modules on a side: 17 + 4 * version. */
+    /**
+     * Modules on a side: 17 + 4 * version.
+     */
     int size = 0;
     int version = 0;
-    /** The data mask, 0 to 7. */
+    /**
+     * The data mask, 0 to 7.
+     */
     int mask = 0;
-    /** Row by row, 1 for a dark module. */
+    /**
+     * Row by row, 1 for a dark module.
+     */
     std::vector<std::uint8_t> modules;
 
     [[nodiscard]] bool Dark(
@@ -33,7 +39,9 @@ namespace scfa::online
     }
   };
 
-  /** The most bytes a code holds (version 9 at level M). */
+  /**
+   * The most bytes a code holds (version 9 at level M).
+   */
   inline constexpr std::size_t kQrMaxBytes = 180;
 
   /**

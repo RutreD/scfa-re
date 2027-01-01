@@ -59,7 +59,7 @@ namespace moho
     const SOCellPos& cell
   ) noexcept
   {
-    return fa::hash_value(static_cast<long>(static_cast<std::int32_t>(PackCellKey(cell))));
+    return fa::hash_value(static_cast<std::int32_t>(PackCellKey(cell)));
   }
 
   /**

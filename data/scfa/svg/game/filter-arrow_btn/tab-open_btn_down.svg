@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="183 135 52 37" preserveAspectRatio="none">
+<defs>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+<linearGradient id="metalV" x2="0" y2="1">
+<stop offset="0" stop-color="#7b858c"/>
+<stop offset="0.32" stop-color="#343a3f"/>
+<stop offset="0.7" stop-color="#14171a"/>
+<stop offset="1" stop-color="#07090a"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 1)">
+<g fill="#000000" stroke="none">
+<path d="M199 142.5L223 142.5L228 147.5L228 165.1L223 170.1L199 170.1L194 165.1L194 147.5L199 142.5Z" fill="#000000" stroke="none" opacity="0.6"/>
+<path d="M200 142.5L222 142.5L227 147.5L227 163.5L222 168.5L200 168.5L195 163.5L195 147.5L200 142.5Z" fill="url(#metalV)" stroke="none"/>
+<path d="M200.8 144.9L221.2 144.9L224.6 148.3L224.6 162.7L221.2 166.1L200.8 166.1L197.4 162.7L197.4 148.3L200.8 144.9Z" stroke-width="1" stroke-opacity="0.8" fill="url(#btnFace)" stroke="#c8ff4a"/>
+<path d="M201 146.1H221" stroke-width="1" fill="#000000" stroke="#ffffff" opacity="0.26"/>
+<g transform="translate(195.16 145.4) scale(.72)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<path d="M5 10.5H25V5L39 14L25 23V17.5H5Z" fill="#f0ff59" stroke="none"/>
+</g>
+<path d="M5 10.5H25V5L39 14L25 23V17.5H5Z" fill="#f0ff59" stroke="none"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

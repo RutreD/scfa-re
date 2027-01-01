@@ -58,7 +58,9 @@ namespace
     }
   }
 
-  /** The row vector (x, y, z, 1) times `m`. */
+  /**
+   * The row vector (x, y, z, 1) times `m`.
+   */
   void Transform(
     const Matrix& m,
     const float x,

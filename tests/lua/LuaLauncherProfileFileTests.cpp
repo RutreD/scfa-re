@@ -25,7 +25,9 @@ namespace
   class LuaProfileText : public scfa_lua_tests::LuaFixture
   {
   protected:
-    /** The JSON text of the table `source` returns. */
+    /**
+     * The JSON text of the table `source` returns.
+     */
     std::string TextOf(
       const std::string& source
     )
@@ -37,7 +39,9 @@ namespace
       return text ? *text : "error: " + text.error();
     }
 
-    /** Reads `text` into the global `read`; the error, or nothing. */
+    /**
+     * Reads `text` into the global `read`; the error, or nothing.
+     */
     std::string ReadText(
       const std::string& text
     )
@@ -138,7 +142,9 @@ namespace
       Run(source);
     }
 
-    /** The engine, FAF's Lua and the player's preferences, for an export or import from its button to its end. */
+    /**
+     * The engine, FAF's Lua and the player's preferences, for an export or import from its button to its end.
+     */
     void StandIns()
     {
       Run(R"(
@@ -261,9 +267,11 @@ namespace
     EXPECT_EQ(Str("return other.options.touch_scheme"), "griff");
   }
 
-  // FAF puts some of a profile's own values into console commands too, beside its options (its overlay filters and
-  // range rings: ConExecute(key .. ' ' .. tostring(value))), and the console runs what follows a ';' as a command of
-  // its own. A table goes into none whole: FAF's escaped notify messages stay.
+  /**
+   * FAF puts some of a profile's own values into console commands too, beside its options (its overlay filters and
+   * range rings: ConExecute(key .. ' ' .. tostring(value))), and the console runs what follows a ';' as a command of
+   * its own. A table goes into none whole: FAF's escaped notify messages stay.
+   */
   TEST_F(
     LuaLauncherProfileFile,
     AnImportLeavesOutWhatCouldEndACommandOutsideTheOptionsToo
@@ -426,7 +434,9 @@ namespace
     }
   }
 
-  /** An archive that lists the empty file `name`, which is all a lookup reads of one. */
+  /**
+   * An archive that lists the empty file `name`, which is all a lookup reads of one.
+   */
   void WriteArchive(
     const std::filesystem::path& path,
     const std::string& name

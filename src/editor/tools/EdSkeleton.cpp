@@ -76,7 +76,9 @@ namespace scfa::editor
       float x, z, d, t;
     };
 
-    /** Points along a -> b from d0 to len - d1, bowing by `bend` away from the hub (hub lanes bow left), shifted. */
+    /**
+     * Points along a -> b from d0 to len - d1, bowing by `bend` away from the hub (hub lanes bow left), shifted.
+     */
     std::vector<LanePt> LanePoints(
       const SkeletonConnection& conn,
       const SkeletonNode& hub,

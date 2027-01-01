@@ -32,13 +32,19 @@ namespace scfa::editor
   class EdImGuiRenderer
   {
   public:
-    /** Compiles the program and registers as ImGui's renderer; false when the device can't pull vertices. */
+    /**
+     * Compiles the program and registers as ImGui's renderer; false when the device can't pull vertices.
+     */
     [[nodiscard]] bool Init();
 
-    /** Releases every texture ImGui handed over and the GPU resources. */
+    /**
+     * Releases every texture ImGui handed over and the GPU resources.
+     */
     void Shutdown();
 
-    /** Draws one ImGui frame into the bound target. */
+    /**
+     * Draws one ImGui frame into the bound target.
+     */
     void Render(ImDrawData* drawData);
 
     /**
@@ -52,7 +58,9 @@ namespace scfa::editor
      */
     static constexpr std::uint64_t kGameViewImage = 3U;
     static void SetGameViewSource(scfa::gal::RenderTarget* (*source)());
-    /** A colour target as an image for `ImGui::Image` and the draw lists (its pointer with the low bit set). */
+    /**
+     * A colour target as an image for `ImGui::Image` and the draw lists (its pointer with the low bit set).
+     */
     static std::uint64_t TargetImage(
       scfa::gal::RenderTarget* target
     )

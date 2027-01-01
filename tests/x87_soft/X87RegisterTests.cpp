@@ -10,6 +10,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <limits>
 #include <vector>
 
@@ -49,7 +50,9 @@ namespace
     return {a.negative, a.exp - 63, Wide<kWords>(a.sig)};
   }
 
-  /// Whether the register is `expected` in its one form: normalized above the smallest exponent.
+  /**
+   * Whether the register is `expected` in its one form: normalized above the smallest exponent.
+   */
   template <int kWords>
   [[nodiscard]] bool Holds(
     const Ext& actual,
@@ -63,7 +66,9 @@ namespace
       SameValue(Value<kWords>(actual), expected);
   }
 
-  /// `exact` rounded to a register under precision control: `bits` wide, the extended exponent range.
+  /**
+   * `exact` rounded to a register under precision control: `bits` wide, the extended exponent range.
+   */
   template <int kWords>
   [[nodiscard]] bool HoldsRounded(
     const Ext& actual,
@@ -86,7 +91,9 @@ namespace
     return a.sig == b.sig && a.exp == b.exp && a.negative == b.negative && a.cls == b.cls;
   }
 
-  /// Register significands on both sides of, on and between the midpoints of a rounding to `bits` bits.
+  /**
+   * Register significands on both sides of, on and between the midpoints of a rounding to `bits` bits.
+   */
   [[nodiscard]] std::vector<u64> SignificandsAround(
     const int bits
   )
@@ -104,7 +111,9 @@ namespace
 
   constexpr detail::Precision kPrecisions[] = {detail::P24, detail::P53, detail::P64};
 
-  /// Significands at which the register's operations carry, cancel and tie.
+  /**
+   * Significands at which the register's operations carry, cancel and tie.
+   */
   constexpr u64 kSignificands[] = {
     kIntegerBit,
     kIntegerBit | 1,
@@ -121,7 +130,9 @@ namespace
 
 // ---- Loads ------------------------------------------------------------------------------------------
 
-/// Every exponent field with the fractions at a denormal's and a normal's edges.
+/**
+ * Every exponent field with the fractions at a denormal's and a normal's edges.
+ */
 TEST(
   X87Register,
   LoadsAreExact
@@ -219,7 +230,9 @@ TEST(
 
 // ---- Stores -----------------------------------------------------------------------------------------
 
-/// Every exponent the format holds and those around it, at the midpoints: one rounding, the denormals' included.
+/**
+ * Every exponent the format holds and those around it, at the midpoints: one rounding, the denormals' included.
+ */
 TEST(
   X87Register,
   StoresRoundOnce
@@ -263,7 +276,9 @@ TEST(
   }
 }
 
-/// `frndint`: every binade with a fraction, at its ties.
+/**
+ * `frndint`: every binade with a fraction, at its ties.
+ */
 TEST(
   X87Register,
   RoundToIntegerTakesTiesToEven
@@ -288,7 +303,9 @@ TEST(
 
 // ---- Rounding under precision control ---------------------------------------------------------------
 
-/// The three widths, a sticky remainder, and both ends of the exponent range.
+/**
+ * The three widths, a sticky remainder, and both ends of the exponent range.
+ */
 TEST(
   X87Register,
   RoundIsOneRounding
@@ -389,7 +406,9 @@ TEST(
   EXPECT_EQ(wrong, 0u);
 }
 
-/// The root r of a is right when a lies between the squares of r's two midpoints.
+/**
+ * The root r of a is right when a lies between the squares of r's two midpoints.
+ */
 TEST(
   X87Register,
   SqrtIsRoundedOnce
@@ -439,7 +458,9 @@ TEST(
   EXPECT_TRUE(SameRegister(detail::Sqrt(detail::kFld1, detail::P24), detail::kFld1));
 }
 
-/// `fscale` moves the exponent by the integer part of its second operand, and rounds only out of range.
+/**
+ * `fscale` moves the exponent by the integer part of its second operand, and rounds only out of range.
+ */
 TEST(
   X87Register,
   ScaleAddsTheIntegerPart
@@ -466,8 +487,11 @@ TEST(
   }
 }
 
-/// The masked responses to zeros, infinities and NaNs ([Intel SDM](
-/// https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html), volume 1, 4.8.3.5 and 8.5.1).
+/**
+ * The masked responses to zeros, infinities and NaNs ([Intel SDM](
+ * https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html), volume 1, 4.8.3 (part 5)
+ * and 8.5.1).
+ */
 TEST(
   X87Register,
   SpecialOperandsGiveTheMaskedResponses

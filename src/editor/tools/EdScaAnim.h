@@ -27,7 +27,9 @@ namespace scfa::editor
     float duration = 0.0f;
     std::vector<std::string> bones;
     std::vector<int> parents; // -1: none
-    /** The root's offset at the start (position and rotation). */
+    /**
+     * The root's offset at the start (position and rotation).
+     */
     ScaKey rootStart;
     struct Frame
     {
@@ -38,7 +40,9 @@ namespace scfa::editor
     std::vector<Frame> frames;
   };
 
-  /** Reads a `.sca`; the error for a file that isn't one. */
+  /**
+   * Reads a `.sca`; the error for a file that isn't one.
+   */
   [[nodiscard]] std::expected<void, std::string> ReadSca(const std::vector<std::uint8_t>& bytes, ScaAnimation& out);
 
   /**
@@ -47,7 +51,9 @@ namespace scfa::editor
    */
   [[nodiscard]] std::vector<ScaKey> SampleSca(const ScaAnimation& anim, float time, bool loop);
 
-  /** Where each bone is in the model (its keys chained through the parents), for drawing the skeleton. */
+  /**
+   * Where each bone is in the model (its keys chained through the parents), for drawing the skeleton.
+   */
   [[nodiscard]] std::vector<std::array<float, 3>>
   ScaBoneWorld(const ScaAnimation& anim, const std::vector<ScaKey>& keys);
 } // namespace scfa::editor

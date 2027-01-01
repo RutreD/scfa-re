@@ -37,9 +37,13 @@ namespace scfa::headless
       : mRouter(router)
     {}
 
-    /** Checks every view's payload of this beat. */
+    /**
+     * Checks every view's payload of this beat.
+     */
     void Check(const moho::Sim& sim);
-    /** What must stay 0. Unmarked ids are in `Summary`, for the policy's next audit. */
+    /**
+     * What must stay 0. Unmarked ids are in `Summary`, for the policy's next audit.
+     */
     [[nodiscard]] std::uint64_t Failures() const noexcept
     {
       return mUnknownKeys + mOutsideAudience + mRawRenumbered + mDecodeFailures;

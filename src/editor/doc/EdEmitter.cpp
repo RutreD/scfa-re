@@ -165,7 +165,9 @@ namespace scfa::editor
         return false;
       }
 
-      /** Whitespace and comments (`-- line`, `--[[ block ]]`). */
+      /**
+       * Whitespace and comments (`-- line`, `--[[ block ]]`).
+       */
       void Skip()
       {
         for (;;) {

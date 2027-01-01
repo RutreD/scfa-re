@@ -17,7 +17,9 @@
 
 namespace
 {
-  /** Zeroed storage in the place of the game's session, with only what setting the selection touches in it. */
+  /**
+   * Zeroed storage in the place of the game's session, with only what setting the selection touches in it.
+   */
   class SelectionSession
   {
   public:

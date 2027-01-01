@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <deque>
 #include <span>
+#include <vector>
 
 #include "remote/wire/EntityFrame.h"
 
@@ -15,9 +16,9 @@
 // lost frame costs freshness, never consistency. The server keeps the frames it sent from that
 // acknowledged one on, at most `kMaxFrames` of them; when the acknowledged frame falls out (or
 // none was acknowledged yet) the next frame goes in full. The client keeps the frames it decoded,
-// as many, and decodes each new one against the frame its header names; a whole frame drops the
-// older ones only when its id restarts, as acknowledgements arrive late and can name a frame
-// before it.
+// as many, and decodes each new one against the frame its header names; the frames older than that
+// one go, as the server never goes back to an older acknowledgement. A whole frame drops the older
+// ones only when its id restarts, as acknowledgements arrive late and can name a frame before it.
 
 namespace scfa::remote
 {
@@ -26,20 +27,28 @@ namespace scfa::remote
   class CServerFrameWindow
   {
   public:
-    /** The frame the next one is encoded against: the newest acknowledged one still kept, or null. */
+    /**
+     * The frame the next one is encoded against: the newest acknowledged one still kept, or null.
+     */
     [[nodiscard]] const wire::SViewFrame* Baseline() const noexcept;
 
-    /** `frame` went out (encoded against `Baseline()`); kept as a possible baseline. */
+    /**
+     * `frame` went out (encoded against `Baseline()`); kept as a possible baseline.
+     */
     void Sent(const wire::SViewFrame& frame);
 
-    /** The client acknowledged `frameId` (its newest decoded frame). Older acknowledgements are ignored. */
+    /**
+     * The client acknowledged `frameId` (its newest decoded frame). Older acknowledgements are ignored.
+     */
     void Ack(std::uint32_t frameId);
 
     [[nodiscard]] std::size_t Kept() const noexcept
     {
       return mFrames.size();
     }
-    /** Frames sent in full after the first: no acknowledged frame was left to encode against. */
+    /**
+     * Frames sent in full after the first: no acknowledged frame was left to encode against.
+     */
     [[nodiscard]] std::uint64_t FullFrames() const noexcept
     {
       return mFullFrames;
@@ -56,25 +65,59 @@ namespace scfa::remote
   {
   public:
     /**
-     * Decodes one frame against the kept frame its header names (or none for a full frame) and
-     * keeps it. False for a frame whose baseline is not kept, or that does not decode.
+     * Decodes one frame against the kept frame its header names (or none for a full frame) and keeps it: the kept
+     * frame, good until the next call, or null for a frame whose baseline is not kept or that does not decode.
      */
-    [[nodiscard]] bool
-    Decode(std::span<const std::uint8_t> bytes, const wire::SFrameCodec& codec, wire::SViewFrame& out);
+    [[nodiscard]] const wire::SViewFrame* Decode(std::span<const std::uint8_t> bytes, const wire::SFrameCodec& codec);
 
-    /** The newest frame decoded (what the client acknowledges), or `kNoBaseline`. */
+    /**
+     * The same with a copy of the frame in `out`.
+     */
+    [[nodiscard]] bool Decode(
+      const std::span<const std::uint8_t> bytes,
+      const wire::SFrameCodec& codec,
+      wire::SViewFrame& out
+    )
+    {
+      const wire::SViewFrame* const kept = Decode(bytes, codec);
+      if (kept == nullptr) {
+        return false;
+      }
+      out = *kept;
+      return true;
+    }
+
+    /**
+     * Frames kept: from the one the newest was decoded against on, once the acknowledgements come back.
+     */
+    [[nodiscard]] std::size_t Kept() const noexcept
+    {
+      return mFrames.size();
+    }
+
+    /**
+     * The newest frame decoded (what the client acknowledges), or `kNoBaseline`.
+     */
     [[nodiscard]] std::uint32_t Newest() const noexcept
     {
       return mFrames.empty() ? wire::kNoBaseline : mFrames.back().frameId;
     }
-    /** The newest frame kept, which the next frame is decoded against; null before one. For damage on purpose (WPR.31).
+    /**
+     * The newest frame kept, which the next frame is decoded against; null before one. For damage on purpose (WPR.31).
      */
     [[nodiscard]] wire::SViewFrame* NewestFrame() noexcept
     {
       return mFrames.empty() ? nullptr : &mFrames.back();
     }
+    [[nodiscard]] const wire::SViewFrame* NewestFrame() const noexcept
+    {
+      return mFrames.empty() ? nullptr : &mFrames.back();
+    }
 
   private:
-    std::deque<wire::SViewFrame> mFrames; // decoded, oldest first
+    void DropOldest();
+
+    std::deque<wire::SViewFrame> mFrames;    // decoded, oldest first
+    std::vector<wire::SEntityRecord> mSpare; // a dropped frame's records, which the next frame is written over
   };
 } // namespace scfa::remote

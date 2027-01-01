@@ -30,13 +30,17 @@ namespace scfa::remote::wire
     [[nodiscard]] static COrdinalTable Build(std::span<const std::string> names);
 
     [[nodiscard]] std::uint32_t Ordinal(std::string_view name) const;
-    /** Empty for an ordinal out of range. */
+    /**
+     * Empty for an ordinal out of range.
+     */
     [[nodiscard]] std::string_view Name(std::uint32_t ordinal) const noexcept;
     [[nodiscard]] std::uint32_t Size() const noexcept
     {
       return static_cast<std::uint32_t>(mNames.size());
     }
-    /** 64-bit FNV-1a over the count and every name with its terminator, in ordinal order. */
+    /**
+     * 64-bit FNV-1a over the count and every name with its terminator, in ordinal order.
+     */
     [[nodiscard]] std::uint64_t Hash() const noexcept
     {
       return mHash;
@@ -48,14 +52,18 @@ namespace scfa::remote::wire
     std::uint64_t mHash = 0;
   };
 
-  /** The tables a view frame refers into. */
+  /**
+   * The tables a view frame refers into.
+   */
   struct SContentTables
   {
     COrdinalTable blueprints;
     COrdinalTable meshes;
     COrdinalTable sounds;
 
-    /** Combines the three hashes in a fixed order. */
+    /**
+     * Combines the three hashes in a fixed order.
+     */
     [[nodiscard]] std::uint64_t Hash() const noexcept;
   };
 

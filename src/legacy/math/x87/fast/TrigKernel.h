@@ -66,7 +66,9 @@ namespace fa::x87::fast
     };
   }
 
-  /// Two rows at once: the sine's in the first lane, the cosine's in the second.
+  /**
+   * Two rows at once: the sine's in the first lane, the cosine's in the second.
+   */
   struct TrigRow2
   {
     Double2 one;
@@ -87,7 +89,9 @@ namespace fa::x87::fast
     return rows;
   }
 
-  /// The constants of Reduce() and the rows by quadrant.
+  /**
+   * The constants of Reduce() and the rows by quadrant.
+   */
   template <class Row>
   struct alignas(
     kTableAlignment
@@ -122,7 +126,9 @@ namespace fa::x87::fast
   inline constexpr TrigTable<TrigRow> kTrig =
     MakeTrigTable(SineRow(1.0), CosineRow(1.0), SineRow(-1.0), CosineRow(-1.0));
 
-  /// cos x = sin(x + pi/2): the second lane is one quadrant on.
+  /**
+   * cos x = sin(x + pi/2): the second lane is one quadrant on.
+   */
   inline constexpr TrigTable<TrigRow2> kTrig2 = MakeTrigTable(
     BothRows(SineRow(1.0), CosineRow(1.0)),
     BothRows(CosineRow(1.0), SineRow(-1.0)),
@@ -135,12 +141,16 @@ namespace fa::x87::fast
     "A row must fill cache lines of its own (docs/development/X87_MATH.md, Compiler settings)"
   );
 
-  /// The angles Reduce() takes. Beyond the upper end k * piLow needs more than 53 bits; below the lower one the sine
-  /// of x is x and the cosine 1, to more bits than a register has.
+  /**
+   * The angles Reduce() takes. Beyond the upper end k * piLow needs more than 53 bits; below the lower one the sine
+   * of x is x and the cosine 1, to more bits than a register has.
+   */
   constexpr double kReduceLimit = 0x1p30;
   constexpr double kReduceLeast = 0x1p-60;
 
-  /// kReduceLeast <= |x| < kReduceLimit, by the exponent.
+  /**
+   * kReduceLeast <= |x| < kReduceLimit, by the exponent.
+   */
   [[nodiscard, gnu::always_inline]] inline bool IsReducible(
     const double x
   ) noexcept
@@ -148,7 +158,9 @@ namespace fa::x87::fast
     return ((Bits(x) >> 52) & 0x7FF) - (1023 - 60) < 90;
   }
 
-  /// x = quadrant * (pi66 / 2) + angle, the angle rounded once.
+  /**
+   * x = quadrant * (pi66 / 2) + angle, the angle rounded once.
+   */
   struct ReducedAngle
   {
     double angle;
@@ -201,7 +213,9 @@ namespace fa::x87::fast
     return {static_cast<double>(rest) * (negative ? -0x1p-65 : 0x1p-65), quadrant};
   }
 
-  /// The angles a kernel answers; it returns false for the others.
+  /**
+   * The angles a kernel answers; it returns false for the others.
+   */
   enum class Angles
   {
     Any,  ///< Below 2^63, from where fsin leaves its operand.
@@ -214,7 +228,9 @@ namespace fa::x87::fast
     Cosine = 1, ///< cos x = sin(x + pi/2): one quadrant on.
   };
 
-  /// The result from the reduced angle and the quadrant's row or rows.
+  /**
+   * The result from the reduced angle and the quadrant's row or rows.
+   */
   template <class T, class Row>
   [[nodiscard, gnu::always_inline]] inline T EvaluateTrig(
     const T angle,
@@ -229,7 +245,9 @@ namespace fa::x87::fast
     return Fma(b * z, p, b);
   }
 
-  /// fsin or fcos of a value with at most 24 bits; false outside kAngles.
+  /**
+   * fsin or fcos of a value with at most 24 bits; false outside kAngles.
+   */
   template <Angles kAngles = Angles::Any>
   [[nodiscard, gnu::always_inline]] inline bool SinOrCos(
     const double x,
@@ -253,7 +271,9 @@ namespace fa::x87::fast
     return true;
   }
 
-  /// fsin and fcos of a value with at most 24 bits, in this order; false outside kAngles.
+  /**
+   * fsin and fcos of a value with at most 24 bits, in this order; false outside kAngles.
+   */
   template <Angles kAngles = Angles::Any>
   [[nodiscard, gnu::always_inline]] inline bool SinCos(
     const double x,

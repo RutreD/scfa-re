@@ -96,10 +96,12 @@ namespace
     return typeInfo;
   }
 
-  // Registration splices this helper into scfa::SerHelperBase::sNewHelpers;
-  // scfa::SerHelperBase::InitNewHelpers() later dispatches Init() on it from
-  // within the first ReadArchive/ WriteArchive construction. Its destructor
-  // (~SValuePairSerializer) runs at normal static-duration teardown.
+  /**
+   * Registration splices this helper into scfa::SerHelperBase::sNewHelpers;
+   * scfa::SerHelperBase::InitNewHelpers() later dispatches Init() on it from
+   * within the first ReadArchive/ WriteArchive construction. Its destructor
+   * (~SValuePairSerializer) runs at normal static-duration teardown.
+   */
   SValuePairSerializer gSValuePairSerializer;
 
 } // namespace
@@ -164,8 +166,10 @@ void moho::register_SValuePairTypeInfo()
   (void)preregister_SValuePairTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_SValuePairTypeInfo_95b24f,
   moho::register_SValuePairTypeInfo

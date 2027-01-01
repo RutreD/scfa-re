@@ -11,7 +11,12 @@
 # builds and copies the result into the FAF run folders. Visual Studio 2022
 # (Open Folder) and VS Code (CMake Tools) use the same presets.
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
+if(CMAKE_VERSION VERSION_LESS _scfa_release)
+  message(FATAL_ERROR "The build needs CMake ${_scfa_release} or newer, and this one is ${CMAKE_VERSION}.\n"
+    "`scfa build` brings the right one by itself. For a build of your own: scfa fetch, which says where it is")
+endif()
+cmake_minimum_required(VERSION ${_scfa_release})
 # CMake 4.5 advises against commands for a whole folder, such as add_compile_options, and our presets take a warning for
 # an error. The options of a build are for every target on purpose (cmake/settings), and the dependencies use them too.
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
@@ -34,12 +39,6 @@ option(SCFA_FLOWFIELD_PATHING "Build the experimental flow-field pathing" ON)
 if(SCFA_FLOWFIELD_PATHING)
   add_compile_definitions(SCFA_FLOWFIELD_PATHING=1)
 endif()
-
-# No source here or in a dependency has a C++20 module. A dependency that is written for CMake 3.28 or later, as SDL3 is,
-# would have its C++ files read for modules before each is compiled: that takes time, and puts options into a file that the
-# check of the settings (cmake/ScfaCheckSettings.cmake) does not let pass.
-# https://cmake.org/cmake/help/latest/variable/CMAKE_CXX_SCAN_FOR_MODULES.html
-set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 # What the build is for, before CMake asks for a configuration: cmake/settings/modes.cmake
 include("${CMAKE_CURRENT_LIST_DIR}/cmake/ScfaSettings.cmake")
@@ -64,7 +63,8 @@ include(cmake/ScfaPlatform.cmake)
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   message(FATAL_ERROR "This build expects clang-cl: use a preset from CMakePresets.json.")
 endif()
-# The Windows build has the x87 unit's routines only (src/legacy/math/X87Math64.asm, X87Math.cpp).
+# The Windows build computes on the x87 unit (src/legacy/math/X87Math64.asm, X87Math.cpp). On x64 it has the software's
+# routines beside it, for the fast paths (src/CMakeLists.txt), but never in the unit's place.
 if(NOT SCFA_ARCH_X87 OR SCFA_SOFT_X87)
   message(FATAL_ERROR "The Windows build runs the x87 math on the x87 unit: it targets x86 and x64, without SCFA_SOFT_X87.")
 endif()
@@ -112,6 +112,8 @@ option(SCFA_FETCH_DEPENDENCIES "Fetch and patch dependencies/ at configure time"
 if(SCFA_FETCH_DEPENDENCIES)
   include(ScfaDependencies)
 endif()
+include(ScfaLicences)
+scfa_write_licences(windows)
 if(DEFINED ENV{DXSDK_DIR})
   file(TO_CMAKE_PATH "$ENV{DXSDK_DIR}" _scfa_dxsdk_default)
 else()
@@ -189,6 +191,8 @@ add_subdirectory(src/netlink)
 add_subdirectory(src/online)
 # What the launcher and scfa-re-setup share to install and update the engine and FAF's game files (issue #648).
 add_subdirectory(src/update)
+# Forged Alliance's files from Steam, for scfa-re-setup (issue #1355).
+add_subdirectory(src/steampipe)
 
 # --- Engine -----------------------------------------------------------------------------
 add_subdirectory(src)

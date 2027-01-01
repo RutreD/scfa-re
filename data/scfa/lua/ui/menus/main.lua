@@ -74,5 +74,15 @@ do
             WARN("LAUNCHER: failed to load, FAF's main menu instead: " .. tostring(Launcher))
         end
         CreateFafMenu()
+        -- The launcher says it in a notice of its own.
+        local said, problem = pcall(function()
+            local title, why = import('/scfa/modules/lua/ui/failedgame.lua').Take()
+            if title then
+                import('/lua/ui/uiutil.lua').ShowInfoDialog(GetFrame(0), title .. '. ' .. why, '<LOC _OK>', nil, true)
+            end
+        end)
+        if not said then
+            WARN('The menu could not say why the game did not start: ' .. tostring(problem))
+        end
     end
 end

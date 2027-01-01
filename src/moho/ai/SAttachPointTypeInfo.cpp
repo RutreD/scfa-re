@@ -53,8 +53,10 @@ void moho::register_SAttachPointTypeInfo()
   (void)preregister_SAttachPointTypeInfoStartup();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_SAttachPointTypeInfo_1ad790,
   moho::register_SAttachPointTypeInfo

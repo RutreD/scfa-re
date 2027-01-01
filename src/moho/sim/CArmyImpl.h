@@ -37,7 +37,9 @@ namespace moho
 
   struct ArmyPool
   {
-    // The army's platoons, with inline storage for the first eight.
+    /**
+     * The army's platoons, with inline storage for the first eight.
+     */
     scfa::fastvector_n<CPlatoon*, 8> platoons;
   };
 
@@ -185,8 +187,10 @@ namespace moho
     void SerializePlatoons(scfa::WriteArchive* archive) const;
 
   public:
-    // The replicated IArmy payload (mConstDat / mVarDat, see IArmy.h) comes
-    // first. This class's own state starts here.
+    /**
+     * The replicated IArmy payload (mConstDat / mVarDat, see IArmy.h) comes
+     * first. This class's own state starts here.
+     */
     Sim* Simulation;
     CAiBrain* AiBrain;
     CAiReconDBImpl* AiReconDb;
@@ -195,7 +199,9 @@ namespace moho
     CInfluenceMap* InfluenceMap;
     PathQueue* PathFinder;
     ArmyPool PlatoonPool;
-    // One cached unit set per category bit index.
+    /**
+     * One cached unit set per category bit index.
+     */
     fa::vector<EntitySetTemplate<Unit>> UnitCategorySets;
     std::uint32_t UnitCategoryBaseIndex;
     std::uint32_t UnitCategoryMaxIndex;
@@ -206,6 +212,17 @@ namespace moho
     std::int32_t PathCapacityBoth;
     fa::string ArmyPlans;
     std::shared_ptr<void> UnknownShared220;
+    /**
+     * Added in our engine implementation (player handicap): what the army's units' production is multiplied by. Not
+     * saved: the session's launch says it, when the army is made and when it is loaded.
+     */
+    float ProductionScale = 1.0f;
+
+  private:
+    /**
+     * Sets `ProductionScale` from the session's income bonus for this army's player.
+     */
+    void ReadProductionScale();
   };
 
   /**

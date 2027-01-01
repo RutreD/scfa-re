@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "moho/net/CNetUDPConnector.h"
+#include "scfa/core/utils/Logging.h"
 
 namespace moho
 {
@@ -21,25 +22,41 @@ namespace moho
     {
       std::map<AddressKey, std::shared_ptr<INetPeerTransport>> transports;
       std::vector<SNetDeliveredDatagram> delivered;
+      std::uint64_t dropped = 0; // issue #805: what came while the queue was full
+    };
+
+    /**
+     * What came before a connector sent to the address.
+     */
+    struct Held
+    {
+      std::vector<SNetDeliveredDatagram> datagrams;
+      std::uint64_t dropped = 0;
     };
 
     constexpr std::size_t kMaxDelivered = 4096; // like the socket's receive buffer
     constexpr std::size_t kMaxHeld = 256;
 
-    // Built on first use and never destroyed: a connector's thread may use
-    // the table until it ends, and then deletes its connector, whose
-    // destructor forgets it here; both can happen while the process exits
-    // (the game's WinMain and the Linux client's main return without
-    // waiting for connector threads).
+    /**
+     * Built on first use and never destroyed: a connector's thread may use
+     * the table until it ends, and then deletes its connector, whose
+     * destructor forgets it here; both can happen while the process exits
+     * (the game's WinMain and the Linux client's main return without
+     * waiting for connector threads).
+     */
     struct TransportTable
     {
       std::mutex lock;
-      // Key nullptr: transports for every connector.
+      /**
+       * Key nullptr: transports for every connector.
+       */
       std::map<const CNetUDPConnector*, ConnectorEntry> connectors;
-      // For those: the connector that sent to the address first, and what
-      // arrived before it did.
+      /**
+       * For those: the connector that sent to the address first, and what
+       * arrived before it did.
+       */
       std::map<AddressKey, CNetUDPConnector*> anySender;
-      std::map<AddressKey, std::vector<SNetDeliveredDatagram>> held;
+      std::map<AddressKey, Held> held;
     };
 
     [[nodiscard]] TransportTable& Table()
@@ -48,8 +65,10 @@ namespace moho
       return *table;
     }
 
-    // The table's lock held. The connector's destructor forgets its entry
-    // first, so a connector found in the table is alive.
+    /**
+     * The table's lock held. The connector's destructor forgets its entry
+     * first, so a connector found in the table is alive.
+     */
     void QueueLocked(
       TransportTable& table,
       CNetUDPConnector* connector,
@@ -57,7 +76,11 @@ namespace moho
     )
     {
       const auto c = table.connectors.find(connector);
-      if (c == table.connectors.end() || c->second.delivered.size() >= kMaxDelivered) {
+      if (c == table.connectors.end()) {
+        return;
+      }
+      if (c->second.delivered.size() >= kMaxDelivered) {
+        ++c->second.dropped;
         return;
       }
       c->second.delivered.push_back(std::move(d));
@@ -156,9 +179,10 @@ namespace moho
           table.connectors[sender];
           const auto held = table.held.find(key);
           if (held != table.held.end()) {
-            for (SNetDeliveredDatagram& d : held->second) {
+            for (SNetDeliveredDatagram& d : held->second.datagrams) {
               QueueLocked(table, sender, std::move(d));
             }
+            table.connectors[sender].dropped += held->second.dropped;
             table.held.erase(held);
           }
         }
@@ -187,9 +211,11 @@ namespace moho
       const AddressKey key = std::make_pair(addrHost, portHost);
       const auto sender = table.anySender.find(key);
       if (sender == table.anySender.end()) {
-        std::vector<SNetDeliveredDatagram>& held = table.held[key];
-        if (held.size() < kMaxHeld) {
-          held.push_back(std::move(d));
+        Held& held = table.held[key];
+        if (held.datagrams.size() < kMaxHeld) {
+          held.datagrams.push_back(std::move(d));
+        } else {
+          ++held.dropped;
         }
         return;
       }
@@ -217,16 +243,26 @@ namespace moho
     const CNetUDPConnector* connector
   )
   {
-    TransportTable& table = Table();
-    std::lock_guard lock(table.lock);
-    for (auto it = table.anySender.begin(); it != table.anySender.end();) {
-      it = it->second == connector ? table.anySender.erase(it) : std::next(it);
+    std::uint64_t dropped = 0;
+    {
+      TransportTable& table = Table();
+      std::lock_guard lock(table.lock);
+      for (auto it = table.anySender.begin(); it != table.anySender.end();) {
+        it = it->second == connector ? table.anySender.erase(it) : std::next(it);
+      }
+      const auto c = table.connectors.find(connector);
+      if (c == table.connectors.end()) {
+        return;
+      }
+      dropped = c->second.dropped;
+      gNetPeerTransports.fetch_sub(static_cast<int>(c->second.transports.size()));
+      table.connectors.erase(c);
     }
-    const auto c = table.connectors.find(connector);
-    if (c == table.connectors.end()) {
-      return;
+    if (dropped != 0) {
+      scfa::Logf(
+        "NET: %llu datagrams from peers were dropped: too many waited for this game",
+        static_cast<unsigned long long>(dropped)
+      );
     }
-    gNetPeerTransports.fetch_sub(static_cast<int>(c->second.transports.size()));
-    table.connectors.erase(c);
   }
 } // namespace moho

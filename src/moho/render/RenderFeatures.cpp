@@ -39,6 +39,35 @@ namespace moho::render
     Api gActive = Api::D3D11;
     bool gActiveKnown = false;
 
+    /**
+     * Whether the device traces rays (inline ray queries); `unknown` while there is no device to ask.
+     */
+    bool TracesRays(
+      const bool unknown
+    )
+    {
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+      return device == nullptr ? unknown : (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U;
+    }
+
+    bool Offered(
+      const FeatureState& state,
+      const Api api
+    )
+    {
+      switch (state.needs) {
+      case StateNeeds::Compute:
+        return api == Api::D3D12 || api == Api::Vulkan;
+      case StateNeeds::RayTracing:
+        return (api == Api::D3D12 || api == Api::Vulkan) && TracesRays(true);
+      default:
+        return true;
+      }
+    }
+
+    /**
+     * The level nearest to `level`, at or below it, that the API and the device offer.
+     */
     int LimitLevel(
       const Feature& feature,
       const Api api,
@@ -48,10 +77,16 @@ namespace moho::render
       const int top = static_cast<int>(feature.states.size()) - 1;
       const int apiTop = feature.apis[static_cast<int>(api)].maxLevel;
       const int maxLevel = (apiTop >= 0) ? std::min(top, apiTop) : top;
-      return std::clamp(level, 0, std::max(0, maxLevel));
+      level = std::clamp(level, 0, std::max(0, maxLevel));
+      while (level > 0 && !Offered(feature.states[static_cast<std::size_t>(level)], api)) {
+        --level;
+      }
+      return level;
     }
 
-    // The default the feature registers for the API: the level of the Enhanced visual preset.
+    /**
+     * The default the feature registers for the API: the level of the Enhanced visual preset.
+     */
     int EnhancedLevel(
       const Feature& feature,
       const Api api
@@ -61,34 +96,40 @@ namespace moho::render
       return LimitLevel(feature, api, apiDefault >= 0 ? apiDefault : feature.defaultLevel);
     }
 
-    // Issue #553: -1 decides from the device whether the graphics card is a weak one, 0 and 1 force the answer (to
-    // test the other defaults, or for a card the rule misjudges).
+    /**
+     * Issue #553: -1 decides from the device whether the graphics card is a weak one, 0 and 1 force the answer (to
+     * test the other defaults, or for a card the rule misjudges).
+     */
     int ren_LowPowerGpu = -1;
     TConVar<int> gTConVar_ren_LowPowerGpu(
       "ren_LowPowerGpu",
       "Whether the engine treats the graphics card as a weak one, whose new profiles start on the Balanced visual "
-      "preset: -1 (the default) an integrated GPU, one with less than 2.5 GiB of its own memory, or a computer with a "
-      "battery (a laptop), 0 never, 1 always. "
+      "preset: -1 (the default) an integrated GPU, one with less than 2.5 GiB of its own memory, a software renderer, "
+      "or a computer with a battery (a laptop), 0 never, 1 always. "
       "Read once, when the render features are first asked for after the device starts, which is before /con runs: "
       "at startup use /lowpowergpu 0|1.",
       &ren_LowPowerGpu
     );
 
-    // Issue #666: -1 decides the device's class (DeviceClass.h) from the device, 0 to 3 force Lowest, Low, Medium or
-    // High.
+    /**
+     * Issue #666: -1 decides the device's class (DeviceClass.h) from the device, 0 to 3 force Lowest, Low, Medium or
+     * High.
+     */
     int ren_DeviceClass = -1;
     TConVar<int> gTConVar_ren_DeviceClass(
       "ren_DeviceClass",
       "The class of the device, which decides what a new profile's options start on: -1 (the default) from the device, "
-      "0 Lowest (a phone or tablet without ray tracing hardware), 1 Low (any other phone or tablet, or integrated "
-      "graphics beside 4 processors or fewer or less than 5 GiB of memory), 2 Medium (a weak graphics card or a "
-      "laptop, ren_LowPowerGpu), 3 High. Read once, as ren_LowPowerGpu is: at startup use /deviceclass "
-      "lowest|low|medium|high.",
+      "0 Lowest (a phone or tablet without ray tracing hardware, or a computer whose processor draws, as no graphics "
+      "card has a driver), 1 Low (any other phone or tablet, or integrated graphics beside 4 processors or fewer or "
+      "less than 5 GiB of memory), 2 Medium (a weak graphics card or a laptop, ren_LowPowerGpu), 3 High. Read once, as "
+      "ren_LowPowerGpu is: at startup use /deviceclass lowest|low|medium|high.",
       &ren_DeviceClass
     );
 
-    // The graphics card, read from the device the first time it can answer, the engine's verdict on it and the class of
-    // the whole device. Fixed from then on, so the defaults don't change under a running options screen.
+    /**
+     * The graphics card, read from the device the first time it can answer, the engine's verdict on it and the class of
+     * the whole device. Fixed from then on, so the defaults don't change under a running options screen.
+     */
     struct ActiveGpu
     {
       bool decided = false;
@@ -99,18 +140,24 @@ namespace moho::render
       DeviceClass olderProfile = DeviceClass::High; // ClassOfOlderProfile
     };
 
+#if SCFA_PLATFORM_ANDROID // what runs Android is a phone or a tablet
+    constexpr bool kHandheld = true;
+#else
+    constexpr bool kHandheld = false;
+#endif
+
     DeviceFacts ReadDevice()
     {
       DeviceFacts device;
-#if SCFA_PLATFORM_ANDROID // what runs Android is a phone or a tablet
-      device.handheld = true;
-#endif
+      device.handheld = kHandheld;
       device.processors = static_cast<int>(std::thread::hardware_concurrency());
       device.memory = platform::memory::Installed();
       return device;
     }
 
-    // /lowpowergpu and /deviceclass: the decision comes before the first frame, where /con would run.
+    /**
+     * /lowpowergpu and /deviceclass: the decision comes before the first frame, where /con would run.
+     */
     void ReadDeviceFlags()
     {
       static bool read = false;
@@ -161,6 +208,7 @@ namespace moho::render
       gpu.decided = true;
       gpu.facts.known = known;
       gpu.facts.integrated = info.integratedGpu;
+      gpu.facts.software = info.softwareRenderer;
       gpu.facts.dedicatedVideoMemory = info.dedicatedVideoMemory;
       gpu.facts.battery = platform::power::HasBattery();
       gpu.facts.tracesRays = info.rayTracingHardware;
@@ -173,7 +221,9 @@ namespace moho::render
         "render features: graphics card '%s' (%s, %llu MiB of its own memory%s), %d processors, %llu MiB of memory: "
         "new settings start on the %s class%s%s%s",
         gpu.adapter.c_str(),
-        gpu.facts.integrated ? "integrated" : "discrete",
+        gpu.facts.software       ? "software"
+          : gpu.facts.integrated ? "integrated"
+                                 : "discrete",
         static_cast<unsigned long long>(gpu.facts.dedicatedVideoMemory >> 20U),
         gpu.facts.battery ? ", computer with a battery" : "",
         facts.processors,
@@ -186,7 +236,9 @@ namespace moho::render
       return gpu;
     }
 
-    // The level of the state with key `key`, limited to the API; -1 when the feature has no such state.
+    /**
+     * The level of the state with key `key`, limited to the API; -1 when the feature has no such state.
+     */
     int LevelOfKey(
       const Feature& feature,
       const Api api,
@@ -204,8 +256,10 @@ namespace moho::render
       return -1;
     }
 
-    // The level preset `preset` gives the feature on the API: its table entry (VisualPreset.cpp), or the registered
-    // default when the preset leaves it there.
+    /**
+     * The level preset `preset` gives the feature on the API: its table entry (VisualPreset.cpp), or the registered
+     * default when the preset leaves it there.
+     */
     int PresetLevel(
       const Feature& feature,
       const Api api,
@@ -216,19 +270,21 @@ namespace moho::render
       return level >= 0 ? level : EnhancedLevel(feature, api);
     }
 
-    // What a profile that holds nothing for the feature gets on a device of the class: its place among the starting
-    // options (DeviceClass.cpp), or the level of the class's preset.
+    /**
+     * What a profile that holds nothing for the feature gets on a device of the class: its place among the starting
+     * options (DeviceClass.cpp), or the level of the class's preset.
+     */
     int StartingLevel(
       const Feature& feature,
       const Api api,
       const DeviceClass deviceClass
     )
     {
-      const VisualPreset preset = StartingPreset(deviceClass);
+      const VisualPreset preset = StartingPreset(deviceClass, kHandheld);
       if (feature.visualPreset) {
         return std::max(0, LevelOfKey(feature, api, VisualPresetKey(preset)));
       }
-      const int level = LevelOfKey(feature, api, StartingStateKey(feature.key, deviceClass));
+      const int level = LevelOfKey(feature, api, StartingStateKey(feature.key, deviceClass, kHandheld));
       return level >= 0 ? level : PresetLevel(feature, api, preset);
     }
 
@@ -240,8 +296,11 @@ namespace moho::render
       return StartingLevel(feature, api, Gpu().device.deviceClass);
     }
 
-    // { lowest = key, low = key, medium = key, high = key } for each option that doesn't start the same in every class:
-    // the registered features the API supports, then the game's own options of DeviceClass.cpp.
+    /**
+     * { lowest = key, low = key, medium = key, high = key, former = { class = { key, ... } } } for each option that
+     * doesn't start the same in every class: the registered features the API supports, then the game's own options of
+     * DeviceClass.cpp. `former`: what a class started on in earlier versions.
+     */
     LuaPlus::LuaObject StartingOptions(
       LuaPlus::LuaState* const state,
       const Api api
@@ -255,9 +314,19 @@ namespace moho::render
         }
         LuaPlus::LuaObject entry;
         entry.AssignNewTable(state, 0, 0);
+        LuaPlus::LuaObject former;
+        former.AssignNewTable(state, 0, 0);
         for (std::size_t index = 0; index < keys.size(); ++index) {
           entry.SetString(DeviceClassKey(static_cast<DeviceClass>(index)), keys[index].c_str());
+          LuaPlus::LuaObject list;
+          list.AssignNewTable(state, 0, 0);
+          int count = 0;
+          for (const std::string_view key : FormerStartingStateKeys(option, static_cast<DeviceClass>(index))) {
+            list.SetString(++count, std::string(key).c_str());
+          }
+          former.SetObject(DeviceClassKey(static_cast<DeviceClass>(index)), list);
         }
+        entry.SetObject("former", former);
         options.SetObject(option.c_str(), entry);
       };
       std::array<std::string, kDeviceClassCount> keys;
@@ -277,15 +346,17 @@ namespace moho::render
           continue;
         }
         for (std::size_t index = 0; index < keys.size(); ++index) {
-          keys[index] = StartingStateKey(option, static_cast<DeviceClass>(index));
+          keys[index] = StartingStateKey(option, static_cast<DeviceClass>(index), kHandheld);
         }
         add(option, keys);
       }
       return options;
     }
 
-    // The state key a profile holds for `key` in `saved` (the profile's options table), or "" when it holds none or
-    // the table is missing. Numbers are written as the options screen stores the numeric keys (0, -1, 3).
+    /**
+     * The state key a profile holds for `key` in `saved` (the profile's options table), or "" when it holds none or
+     * the table is missing. Numbers are written as the options screen stores the numeric keys (0, -1, 3).
+     */
     std::string HeldKey(
       const LuaPlus::LuaObject& saved,
       const char* const key
@@ -306,7 +377,9 @@ namespace moho::render
       return std::string();
     }
 
-    // The preset the profile's values (or the defaults it will get) match, for the preset entry's default.
+    /**
+     * The preset the profile's values (or the defaults it will get) match, for the preset entry's default.
+     */
     VisualPreset ProfilePreset(
       const Api api,
       const LuaPlus::LuaObject& saved
@@ -317,14 +390,14 @@ namespace moho::render
         if (feature.visualPreset || !InVisualPresets(feature.key) || !Supported(feature, api)) {
           continue;
         }
-        if (feature.needsRayTracing) {
-          scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-          if (device == nullptr || (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) == 0U) {
-            continue;
-          }
+        if (feature.needsRayTracing && !TracesRays(false)) {
+          continue;
         }
         PresetMatchEntry entry;
         entry.held = HeldKey(saved, feature.key.c_str());
+        if (const int level = LevelOfKey(feature, api, entry.held.c_str()); level >= 0) {
+          entry.held = feature.states[static_cast<std::size_t>(level)].key; // what it comes to on this device
+        }
         if (entry.held.empty()) {
           entry.held = feature.states[static_cast<std::size_t>(DefaultLevel(feature, api))].key;
         }
@@ -351,9 +424,12 @@ namespace moho::render
       return fallbackSet;
     }
 
-    // GetRenderFeatures([profileOptions]) -> { api = "d3d12", rayTracing = true, gpu = { ... }, startingPreset,
-    // device = { class, reason, olderProfile, options = { key = { lowest, low, medium, high }, ... } },
-    // features = { { key, title, tip, console, default, restart, states = { { text, key }, ... }, presets }.
+    /**
+     * GetRenderFeatures([profileOptions]) -> { api = "d3d12", rayTracing = true, gpu = { ... }, startingPreset,
+     * device = { class, reason, olderProfile, options = { key = { lowest, low, medium, high }, ... } },
+     * features = { { key, title, tip, console, default, restart, states = { { text, key, also }, ... }, standIns,
+     * presets }, ... }.
+     */
     int cfunc_GetRenderFeaturesL(
       LuaPlus::LuaState* const state
     )
@@ -369,9 +445,7 @@ namespace moho::render
       // later.
       result.SetString("api", ActiveApiKnown() ? ApiName(api) : "");
       // Whether the device traces rays (inline ray queries): the options that trace are shown only where it does.
-      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-      const bool rayTracing =
-        device != nullptr && (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureRayQuery) != 0U;
+      const bool rayTracing = TracesRays(false);
       result.SetBoolean("rayTracing", rayTracing);
       // The graphics card and the engine's verdict on it: a weak one (integrated, or little memory of its own) or a
       // laptop starts new profiles on the Balanced preset.
@@ -381,12 +455,13 @@ namespace moho::render
         gpuInfo.AssignNewTable(state, 0, 0);
         gpuInfo.SetString("adapter", gpu.adapter.c_str());
         gpuInfo.SetBoolean("integrated", gpu.facts.integrated);
+        gpuInfo.SetBoolean("software", gpu.facts.software);
         gpuInfo.SetBoolean("battery", gpu.facts.battery);
         gpuInfo.SetNumber("dedicatedMiB", static_cast<float>(gpu.facts.dedicatedVideoMemory >> 20U));
         gpuInfo.SetBoolean("lowPower", gpu.verdict.lowPower);
         gpuInfo.SetString("reason", gpu.verdict.reason.c_str());
         result.SetObject("gpu", gpuInfo);
-        result.SetString("startingPreset", VisualPresetKey(StartingPreset(gpu.device.deviceClass)));
+        result.SetString("startingPreset", VisualPresetKey(StartingPreset(gpu.device.deviceClass, kHandheld)));
         // The device's class, and the options that start by it: the options screen (optionslogic.lua) takes the
         // defaults of the game's own ones from here, and moves a profile from one class to another.
         LuaPlus::LuaObject deviceInfo;
@@ -437,7 +512,6 @@ namespace moho::render
         entry.SetString("after", feature.after.c_str());
         entry.SetBoolean("numericKeys", feature.numericKeys);
         entry.SetBoolean("restart", feature.needsRestart);
-        const int top = LimitLevel(feature, api, static_cast<int>(feature.states.size()) - 1);
         const int defaultLevel = DefaultLevel(feature, api);
         if (feature.visualPreset) {
           entry.SetBoolean("visualPreset", true);
@@ -462,16 +536,29 @@ namespace moho::render
         entry.SetString("formerKeyDropped", feature.formerKeyDropped.c_str());
         LuaPlus::LuaObject states;
         states.AssignNewTable(state, 0, 0);
-        for (int level = 0; level <= top; ++level) {
+        // The keys of the states left out here, with the key that stands in for each.
+        LuaPlus::LuaObject standIns;
+        standIns.AssignNewTable(state, 0, 0);
+        int stateIndex = 1;
+        for (int level = 0; level < static_cast<int>(feature.states.size()); ++level) {
+          const FeatureState& shown = feature.states[static_cast<std::size_t>(level)];
+          const int offered = LimitLevel(feature, api, level);
+          if (offered != level) {
+            standIns.SetString(shown.key.c_str(), feature.states[static_cast<std::size_t>(offered)].key.c_str());
+            continue;
+          }
           LuaPlus::LuaObject stateEntry;
           stateEntry.AssignNewTable(state, 0, 0);
-          stateEntry.SetString("text", feature.states[static_cast<std::size_t>(level)].text.c_str());
-          stateEntry.SetString("key", feature.states[static_cast<std::size_t>(level)].key.c_str());
-          stateEntry.SetString("value", feature.states[static_cast<std::size_t>(level)].value.c_str());
+          const std::string text = shown.detail != nullptr ? shown.text + shown.detail() : shown.text;
+          stateEntry.SetString("text", text.c_str());
+          stateEntry.SetString("key", shown.key.c_str());
+          stateEntry.SetString("value", shown.value.c_str());
+          stateEntry.SetString("also", shown.also.c_str());
           stateEntry.SetNumber("level", static_cast<float>(level));
-          states.SetObject(level + 1, stateEntry);
+          states.SetObject(stateIndex++, stateEntry);
         }
         entry.SetObject("states", states);
+        entry.SetObject("standIns", standIns);
         list.SetObject(listIndex++, entry);
       }
       result.SetObject("features", list);
@@ -630,6 +717,11 @@ namespace moho::render
     return PresetLevel(feature, api, preset);
   }
 
+  DeviceClass CurrentDeviceClass()
+  {
+    return Gpu().device.deviceClass;
+  }
+
   void DecideRayTracing()
   {
     const DeviceVerdict& device = Gpu().device;
@@ -672,8 +764,10 @@ namespace moho::render
 
 namespace
 {
-  // As the camera's definitions: a binder is built (and joins the User Lua init-form set) when something names it; this
-  // object does, before main, so that GetRenderFeatures exists in the user interface's Lua state.
+  /**
+   * As the camera's definitions: a binder is built (and joins the User Lua init-form set) when something names it; this
+   * object does, before main, so that GetRenderFeatures exists in the user interface's Lua state.
+   */
   struct RenderFeaturesLuaBootstrap
   {
     RenderFeaturesLuaBootstrap()

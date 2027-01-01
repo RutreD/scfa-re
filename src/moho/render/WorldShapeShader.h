@@ -39,7 +39,9 @@ namespace moho
     Circle = 2U, ///< `mPoints[0]` centre, `[1..4]` inner sine, outer cosine, outer sine, inner cosine axes
   };
 
-  /** One shape (`ShapeRecord` below). */
+  /**
+   * One shape (`ShapeRecord` below).
+   */
   struct WorldShapeRecord
   {
     float mPoints[8][3] = {};
@@ -49,7 +51,9 @@ namespace moho
   };
   static_assert(sizeof(WorldShapeRecord) == 112, "WorldShapeRecord must match ShapeRecord");
 
-  /** Quads each kind expands to. */
+  /**
+   * Quads each kind expands to.
+   */
   [[nodiscard]] constexpr std::uint32_t WorldShapeQuadCount(
     const WorldShapeKind kind
   ) noexcept

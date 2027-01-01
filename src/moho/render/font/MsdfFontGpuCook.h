@@ -21,10 +21,14 @@ namespace moho
    * batches below keep every dispatch short.
    */
 
-  /** `ren_GpuFontCook`: -1 where the backend has verified it (NVIDIA adapters for now), 1 wherever it has compute, 0
-   * never. */
+  /**
+   * `ren_GpuFontCook`: -1 where the backend has verified it (NVIDIA adapters for now), 1 wherever it has compute, 0
+   * never.
+   */
   extern int ren_GpuFontCook;
-  /** `ren_GpuFontCookCompare`: also cook each font on the CPU, ignore the cache, and log how far apart they are. */
+  /**
+   * `ren_GpuFontCookCompare`: also cook each font on the CPU, ignore the cache, and log how far apart they are.
+   */
   extern bool ren_GpuFontCookCompare;
 
   [[nodiscard]] bool MSDF_IsGpuCookAvailable();
@@ -35,13 +39,19 @@ namespace moho
    */
   [[nodiscard]] std::expected<void, std::string> MSDF_CookOnGpu(MsdfCookPlan& plan);
 
-  /** Runs one short batch of a waiting cook. Called once a frame; costs one load when there's none. */
+  /**
+   * Runs one short batch of a waiting cook. Called once a frame; costs one load when there's none.
+   */
   void MSDF_TickGpuCook();
 
-  /** Lets a waiting `MSDF_CookOnGpu` give up, for shutdown. */
+  /**
+   * Lets a waiting `MSDF_CookOnGpu` give up, for shutdown.
+   */
   void MSDF_CancelGpuCook();
 
-  /** Logs how two atlases of one font differ, per channel and in the shape they draw. */
+  /**
+   * Logs how two atlases of one font differ, per channel and in the shape they draw.
+   */
   void MSDF_LogAtlasComparison(
     const char* name,
     const SMsdfFontAtlas& gpu,

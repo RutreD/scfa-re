@@ -12,6 +12,7 @@
 #include <utility>
 #include <vector>
 
+#include "legacy/math/X87Math.h"
 #include "scfa/core/containers/ArchiveSerialization.h"
 #include "scfa/core/containers/String.h"
 #include "scfa/core/reflection/SerializationError.h"
@@ -370,7 +371,7 @@ namespace moho
     , mPriorPose(priorPose)
   {
     // 64-bit: the lane flag follows every assignment of mPose, this one too (the 32-bit check reads the pose itself,
-    // so it was right from the start); Unit::NotePoseLane copies it right after.
+    // so it was right from the start).
     RememberPoseLane();
   }
 
@@ -482,7 +483,7 @@ namespace moho
 #endif
   }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSpare
   bool CAniActor::TakeSparePose() noexcept
   {
     const CAniPose* const spare = mSparePose.get();
@@ -507,7 +508,7 @@ namespace moho
   }
 #endif
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSpareCheck
   const char* CAniActor::ReusedPoseDifference(
     const VTransform& worldTransform,
     std::size_t* const bone
@@ -593,7 +594,7 @@ namespace moho
 
   void CAniActor::UnwatchPoses() noexcept
   {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseEditWatch
     for (CAniPose* const pose : {mPose.get(), mPriorPose.get()}) {
       if (pose != nullptr && pose->mEditWatch == &mPoseEdited) {
         pose->mEditWatch = nullptr;
@@ -606,7 +607,7 @@ namespace moho
 
   void CAniActor::RememberPoseLane() noexcept
   {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_ParallelPoseBinaryLane
     mPoseInBinaryLane = mPose.get() != nullptr && mPose->mBones.size() == CAniPoseBoneArray::kBinaryLaneBones;
 #endif
   }
@@ -622,9 +623,9 @@ namespace moho
 #if SCFA_ARCH_64BIT
     // Added in our engine implementation (sim_PoseSteadySkip): when this update would give the pose the last one
     // gave, and the prior pose already holds that pose too, the swap, the copy, the reset and the manipulators
-    // would leave every pose, manipulator and weapon field as it is: none of it runs. Not for an 11-bone pose
-    // (each update has to take a new block from SimBlockLane), nor while a tool's hook watches every update.
-    const bool trackSteady = sim_PoseSteadySkip && !mPoseInBinaryLane;
+    // would leave every pose, manipulator and weapon field as it is: none of it runs. Not while a tool's hook watches
+    // every update.
+    const bool trackSteady = sim_PoseSteadySkip;
     const bool steady = trackSteady && IsSteadyPoseStep(worldTransform);
     if (steady && mPriorPoseMatches && gAniBoneWriteHook == nullptr && gAniPoseUpdatedHook == nullptr) {
       if (sim_PoseSleep && mPoseWatched) {
@@ -678,10 +679,13 @@ namespace moho
 #if SCFA_ARCH_64BIT
     bool reused = false; // Added in our engine implementation (sim_PoseSpareCheck)
 #endif
-    if (
-      sim_RecyclePose && mPose != nullptr && mPose.use_count() == 1 &&
-      mPose->mBones.size() != CAniPoseBoneArray::kBinaryLaneBones
-    ) {
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    const bool recyclable = true;
+#else
+    // The memory of an 11-bone pose's array decides the address of a later formation.
+    const bool recyclable = mPose == nullptr || mPose->mBones.size() != CAniPoseBoneArray::kBinaryLaneBones;
+#endif
+    if (sim_RecyclePose && recyclable && mPose != nullptr && mPose.use_count() == 1) {
       started =
         mPose->StartFromRest(*mPriorPose, worldTransform); // Added in our engine implementation (sim_PoseRestStart)
       if (!started) {
@@ -693,20 +697,19 @@ namespace moho
 #endif
     } else {
 #if SCFA_ARCH_64BIT
-      const bool laneBones = mPriorPose->mBones.size() == CAniPoseBoneArray::kBinaryLaneBones;
+      const SimBlockLane::CNumberTaken numberTaken; // by POSE_UpdateManipulators, for an 11-bone pose
       // Added in our engine implementation (sim_PoseSpare): someone else (a client's sync data, a recon record) still
       // holds the pose retired now, so the pose retired an update earlier is overwritten as above when it is free;
-      // the one retired now waits its turn. Not for an 11-bone pose (as above).
-      if (sim_PoseSpare && !laneBones && TakeSparePose()) {
+      // the one retired now waits its turn.
+      if (sim_PoseSpare && TakeSparePose()) {
         started = mPose->StartFromRest(*mPriorPose, worldTransform);
         if (!started) {
           mPose->OverwritePose(*mPriorPose);
         }
         reused = true;
-      } else if (sim_PoseDeltaRest && !laneBones) {
+      } else if (sim_PoseDeltaRest) {
         // Added in our engine implementation (sim_PoseDeltaRest): the pose and its use count in one block, so the
-        // recycle test above reads the pose's own first line instead of a separate count block. Not for an
-        // 11-bone pose (as above).
+        // recycle test above reads the pose's own first line instead of a separate count block.
         mPose = std::make_shared<CAniPose>(*mPriorPose);
       } else {
         mPose.reset(new CAniPose(*mPriorPose));
@@ -716,13 +719,15 @@ namespace moho
 #endif
     }
 
-    RememberPoseLane();
+    // The new pose has as many bones as the one it was copied from: no RememberPoseLane, whose write would take the
+    // cache line of the unit's turn to a worker.
     if (!started) {
       mPose->UpdateBones();
       mPose->SetWorldTransform(worldTransform);
     }
 #if SCFA_ARCH_64BIT
     if (sim_PoseSpareCheck && reused) {
+      const SimBlockLane::CNumberTaken numberTaken; // the check changes no list
       std::size_t bone = 0u;
       if (const char* const what = ReusedPoseDifference(worldTransform, &bone); what != nullptr) {
         static std::atomic<int> sReported{0};
@@ -780,7 +785,7 @@ namespace moho
         // Result discarded at the call site.
         (void)manipulator->ManipulatorUpdate();
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
         if (writesKnownAfter) {
           manipulator->mPoseWriteKind = POSE_PoseWriteKindAfter(*manipulator);
         }
@@ -817,7 +822,9 @@ namespace moho
   }
 
 #if SCFA_ARCH_64BIT
-  /** Added in our engine implementation (sim_PoseSteadySkip). */
+  /**
+   * Added in our engine implementation (sim_PoseSteadySkip).
+   */
   bool CAniActor::IsSteadyPoseStep(
     const VTransform& worldTransform
   ) const
@@ -873,7 +880,7 @@ namespace moho
   }
 #endif
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
   const char* CAniActor::WhyNotSteady(
     const VTransform& worldTransform
   ) const
@@ -921,7 +928,9 @@ namespace moho
 #if SCFA_ARCH_64BIT
   namespace
   {
-    /// sim_PoseSleep: a thread waiting on a manipulator changes whether its step is steady (it signals waiters).
+    /**
+     * sim_PoseSleep: a thread waiting on a manipulator changes whether its step is steady (it signals waiters).
+     */
     void WakeOnManipulatorWait(
       CTaskEvent* const event
     )
@@ -960,8 +969,9 @@ namespace moho
     const CAniActor& actor
   ) noexcept
   {
-#if SCFA_ARCH_64BIT
-    return gKeepClientPoseHandles || actor.mPoseInBinaryLane;
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    (void)actor;
+    return gKeepClientPoseHandles;
 #else
     return gKeepClientPoseHandles ||
       (actor.mPose.get() != nullptr && actor.mPose->mBones.size() == CAniPoseBoneArray::kBinaryLaneBones);
@@ -1037,7 +1047,7 @@ namespace moho
         boneArg.TypeError("integer");
       }
 
-      const int boneIndex = static_cast<int>(lua_tonumber(rawState, stackIndex));
+      const int boneIndex = fa::TruncateToInt(lua_tonumber(rawState, stackIndex));
       bool isInvalid = true;
       if (boneIndex >= -2) {
         const std::shared_ptr<const CAniSkel> skeleton = GetSkeleton();

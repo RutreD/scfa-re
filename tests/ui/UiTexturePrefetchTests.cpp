@@ -147,6 +147,31 @@ namespace
 
   TEST(
     UiMapPreviewCache,
+    ALargePictureTakesThePlaceOfAsManySmallOnesAsItWeighs
+  )
+  {
+    moho::UiMapPreviewCache<int> cache(10U);
+    int owner = 0;
+    const auto put = [&](const char* const path, const std::size_t bytes) {
+      cache.Put(&owner, path, std::make_shared<int>(1), bytes);
+    };
+    put("a", 3U);
+    put("b", 3U);
+    put("c", 3U);
+    put("large", 7U);
+    EXPECT_EQ(cache.Size(), 2U);
+    EXPECT_NE(cache.Find(&owner, "c"), nullptr);
+    EXPECT_NE(cache.Find(&owner, "large"), nullptr);
+    put("larger than all", 11U);
+    EXPECT_EQ(cache.Find(&owner, "larger than all"), nullptr);
+    EXPECT_EQ(cache.Size(), 2U) << "nothing leaves for a picture that doesn't fit";
+    put("large", 1U); // made again, smaller
+    put("d", 6U);
+    EXPECT_EQ(cache.Size(), 3U);
+  }
+
+  TEST(
+    UiMapPreviewCache,
     ClearsWhenOwnerTokenChangesOrCleared
   )
   {

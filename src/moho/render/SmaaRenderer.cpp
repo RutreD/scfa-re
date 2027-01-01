@@ -15,8 +15,10 @@ namespace moho
 {
   namespace
   {
-    // gal render target format 2: four 8-bit unorm channels (B8G8R8A8 or R8G8B8A8; the channels are addressed as r, g,
-    // b, a either way).
+    /**
+     * gal render target format 2: four 8-bit unorm channels (B8G8R8A8 or R8G8B8A8; the channels are addressed as r, g,
+     * b, a either way).
+     */
     constexpr std::uint32_t kEightBitFormat = 2U;
   } // namespace
 

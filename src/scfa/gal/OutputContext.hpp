@@ -67,6 +67,8 @@ namespace scfa::gal
    */
   [[nodiscard]] OutputContext* NewOutputContexts(std::uint32_t count);
 
-  /** Destroys and frees what `NewOutputContexts(count)` returned, with the same `count`. Null does nothing. */
+  /**
+   * Destroys and frees what `NewOutputContexts(count)` returned, with the same `count`. Null does nothing.
+   */
   void DeleteOutputContexts(OutputContext* contexts, std::uint32_t count) noexcept;
 } // namespace scfa::gal

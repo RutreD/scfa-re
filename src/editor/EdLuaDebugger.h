@@ -14,7 +14,9 @@ struct lua_Debug;
 
 namespace scfa::editor
 {
-  /** How the debugger goes on from a pause: to the next breakpoint, the next line, the next line here or above, out. */
+  /**
+   * How the debugger goes on from a pause: to the next breakpoint, the next line, the next line here or above, out.
+   */
   enum class EdStepMode
   {
     Run,
@@ -61,26 +63,38 @@ namespace scfa::editor
 
     static EdLuaDebugger& Get();
 
-    /** Links the hook's installer into the sim's Lua start-up (once, at the editor's start). */
+    /**
+     * Links the hook's installer into the sim's Lua start-up (once, at the editor's start).
+     */
     void Register();
 
-    // The editor's thread.
+    /**
+     * The editor's thread.
+     */
     void SetArmed(bool armed);
     [[nodiscard]] bool Armed() const;
-    /** Whether the play running now got the hook (it began armed). */
+    /**
+     * Whether the play running now got the hook (it began armed).
+     */
     [[nodiscard]] bool Hooked() const;
     void ToggleBreakpoint(const std::string& file, int line);
     [[nodiscard]] bool HasBreakpoint(std::string_view file, int line) const;
     [[nodiscard]] std::vector<Breakpoint> Breakpoints() const;
     void SetWatches(std::vector<std::string> watches);
     [[nodiscard]] Pause Snapshot() const;
-    /** Resumes a pause in that mode. */
+    /**
+     * Resumes a pause in that mode.
+     */
     void Resume(EdStepMode mode);
-    /** A play is stopping: any pause resumed, stepping ended and no more pauses this play, so the sim thread can
-     * finish. */
+    /**
+     * A play is stopping: any pause resumed, stepping ended and no more pauses this play, so the sim thread can
+     * finish.
+     */
     void Release();
 
-    // The sim's thread.
+    /**
+     * The sim's thread.
+     */
     void OnNewState(lua_State* state);
     void OnLine(lua_State* state, lua_Debug* ar);
 
@@ -98,7 +112,9 @@ namespace scfa::editor
     EdStepMode mMode = EdStepMode::Run;
     int mStepDepth = 0;
     bool mRegistered = false;
-    /** Released (a stop, the editor closing): no more pauses until the next play makes its Lua state. */
+    /**
+     * Released (a stop, the editor closing): no more pauses until the next play makes its Lua state.
+     */
     bool mReleased = false;
     bool mHooked = false;
   };

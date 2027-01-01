@@ -14,6 +14,7 @@
 #include <map>
 #include <mutex>
 #include <new>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -30,6 +31,7 @@
 #include "moho/animation/CAniSkel.h"
 #include "moho/client/Localization.h"
 #include "moho/command/SSTICommandIssueData.h"
+#include "moho/console/CConAlias.h"
 #include "moho/console/CConFunc.h"
 #include "moho/containers/SCoordsVec2.h"
 #include "moho/core/Thread.h"
@@ -60,6 +62,7 @@
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/UnitAttributes.h"
 #include "moho/unit/core/UserUnit.h"
+#include "platform/NumberText.h"
 
 using namespace moho;
 
@@ -85,19 +88,25 @@ bool moho::sPathDebuggerEnabled = false;
 int moho::rule_Paranoid = 0;
 float moho::rule_BlueprintReloadDelay = 0.5f;
 
-// Issue-thread pacing convars, read by `CSimDriver::ThreadRun`. `net_Lag` is
-// subtracted from how far ahead of the last executed beat the thread is
-// willing to run, so raising it issues beats earlier; the debug level gates
-// the thread's running/waiting/exiting trace.
+/**
+ * Issue-thread pacing convars, read by `CSimDriver::ThreadRun`. `net_Lag` is
+ * subtracted from how far ahead of the last executed beat the thread is
+ * willing to run, so raising it issues beats earlier; the debug level gates
+ * the thread's running/waiting/exiting trace.
+ */
 int moho::sim_IssueThreadDebugLevel = 0;
-// FAF's userInit.lua reports any change to it to moderators, so games run at
-// 500.
+/**
+ * FAF's userInit.lua reports any change to it to moderators, so games run at
+ * 500.
+ */
 float moho::net_Lag = 500.0f;
 
-// AI economy tuning convars referenced by `moho::CEconomy::Reset`. The
-// console-startup registration wires these up as `TConVar<float>` instances at
-// static-init time; the storage definitions live here alongside the other
-// engine convars.
+/**
+ * AI economy tuning convars referenced by `moho::CEconomy::Reset`. The
+ * console-startup registration wires these up as `TConVar<float>` instances at
+ * static-init time; the storage definitions live here alongside the other
+ * engine convars.
+ */
 float moho::ai_InitialEnergyCurrency = 0.0f;
 float moho::ai_InitialMassCurrency = 0.0f;
 float moho::ai_InitialEnergyCurrencyMax = 0.0f;
@@ -154,7 +163,7 @@ namespace
     const fa::string* token
   ) noexcept
   {
-    return std::atoi(TokenDataOrEmpty(token));
+    return platform::ReadInt(TokenDataOrEmpty(token));
   }
 
   [[nodiscard]]
@@ -170,7 +179,7 @@ namespace
     const fa::string* token
   ) noexcept
   {
-    return static_cast<float>(std::atof(TokenDataOrEmpty(token)));
+    return platform::ReadFloat(TokenDataOrEmpty(token));
   }
 
   [[nodiscard]]
@@ -747,7 +756,8 @@ void moho::RegisterConCommand(
 }
 
 /**
- * Removes one command from the global map and warns when the key is unknown.
+ * Removes one command from the global map and warns when the key is unknown. A command that was refused as a duplicate
+ * leaves the entry of the first one.
  */
 void moho::UnregisterConCommand(
   CConCommand& command
@@ -767,7 +777,9 @@ void moho::UnregisterConCommand(
     return;
   }
 
-  registry.commandsByName.erase(it);
+  if (it->second == &command) {
+    registry.commandsByName.erase(it);
+  }
 }
 
 /**
@@ -923,8 +935,15 @@ moho::CConCommand* moho::CON_FindCommand(
 
 namespace
 {
-  // Added in our engine implementation: constant-initialised, so static initialisation order can't reset it.
+  /**
+   * Added in our engine implementation: constant-initialised, so static initialisation order can't reset it.
+   */
   moho::UnknownCommandHandler gUnknownCommandHandler = nullptr;
+
+  /**
+   * Aliases and Lua can re-enter the void dispatcher. A receipt observes only failures on this thread.
+   */
+  constinit thread_local std::uint64_t tDispatchFailures = 0;
 } // namespace
 
 void moho::CON_SetUnknownCommandHandler(
@@ -939,6 +958,35 @@ moho::UnknownCommandHandler moho::CON_GetUnknownCommandHandler()
   return gUnknownCommandHandler;
 }
 
+bool moho::CON_IsVariable(
+  const char* const name
+)
+{
+  CConCommand* const command = CON_FindCommand(name);
+  return command != nullptr && dynamic_cast<CConFunc*>(command) == nullptr &&
+    dynamic_cast<CConAlias*>(command) == nullptr;
+}
+
+void moho::CON_ExecuteStartupCommands(
+  const std::string_view list,
+  const std::function<bool(const char* name)>& wanted
+)
+{
+  std::string line(list);
+  std::ranges::replace(line, '=', ' ');
+  for (const auto part : std::views::split(line, ';')) {
+    const std::string command(part.begin(), part.end());
+    const std::size_t first = command.find_first_not_of(" \t");
+    if (first == std::string::npos) {
+      continue;
+    }
+    const std::size_t last = command.find_first_of(" \t", first);
+    if (wanted(command.substr(first, last - first).c_str())) {
+      CON_Execute(command.c_str());
+    }
+  }
+}
+
 /**
  * Executes a semicolon-chain of console command text.
  */
@@ -947,9 +995,11 @@ void moho::ExecuteConsoleCommandText(
 )
 {
   if (commandText == nullptr || commandText[0] == '\0') {
+    ++tDispatchFailures;
     return;
   }
 
+  bool dispatched = false;
   fa::string pending(commandText);
   while (!pending.empty()) {
     fa::vector<fa::string> parsedTokens;
@@ -957,12 +1007,17 @@ void moho::ExecuteConsoleCommandText(
     CON_ParseCommand(pending.c_str(), parsedTokens, remainder);
 
     if (!parsedTokens.empty()) {
+      dispatched = true;
       CConCommand* const command = CON_FindCommand(parsedTokens[0].c_str());
       if (command != nullptr) {
         // A failing command is logged and the chain carries on (runtime_error).
         try {
           command->Handle(parsedTokens);
+          if (command->mSetNote != nullptr && parsedTokens.size() > 1) {
+            CON_Printf("%s", command->mSetNote);
+          }
         } catch (const fa::runtime_error& error) {
+          ++tDispatchFailures;
           scfa::Warnf("Failed to run console command %s: %s", commandText, error.what());
         }
       } else {
@@ -980,6 +1035,7 @@ void moho::ExecuteConsoleCommandText(
           gUnknownCommandHandler == nullptr || ::GetCurrentThreadId() != THREAD_GetMainThreadId() ||
           !gUnknownCommandHandler(parsedTokens)
         ) {
+          ++tDispatchFailures;
           CON_Printf("No such console command \"%s\"", parsedTokens[0].c_str());
         }
       }
@@ -989,6 +1045,9 @@ void moho::ExecuteConsoleCommandText(
       break;
     }
     pending = remainder;
+  }
+  if (!dispatched) {
+    ++tDispatchFailures;
   }
 }
 
@@ -1000,6 +1059,25 @@ void moho::CON_Execute(
 )
 {
   ExecuteConsoleCommandText(commandText);
+}
+
+void moho::CON_ExecuteLuaChunk(
+  const char* const scriptText,
+  LuaPlus::LuaState* const state
+)
+{
+  if (scriptText == nullptr || scriptText[0] == '\0' || !SCR_LuaDoString(scriptText, state)) {
+    ++tDispatchFailures;
+  }
+}
+
+bool moho::CON_TryExecute(
+  const char* commandText
+)
+{
+  const auto before = tDispatchFailures;
+  ExecuteConsoleCommandText(commandText);
+  return before == tDispatchFailures;
 }
 
 /**
@@ -1197,20 +1275,14 @@ void moho::CON_Debug_Crash(
 }
 
 /**
- * Throws `std::exception` with fixed debug text.
+ * Throws an exception with fixed debug text.
  */
 void moho::CON_Debug_Throw(
   const fa::vector<fa::string>& args
 )
 {
   (void)args;
-#if SCFA_PLATFORM_WINDOWS
-  throw std::exception("Hope you really wanted to do that...");
-#else
-  // Added in our engine implementation (dedicated-server plan WPL.5):
-  // std::exception has no message constructor outside MSVC's library.
   throw std::runtime_error("Hope you really wanted to do that...");
-#endif
 }
 
 /**
@@ -2137,7 +2209,10 @@ bool moho::ren_ShowSkeletons = false;
 bool moho::ren_TTerrainGlow = false;
 int moho::ren_TeamColorLookupCount = 32;
 bool moho::ren_Trees = false;
-float moho::ren_ViewError = 0.003000000026077032f;
+/**
+ * Added in our engine implementation: 0.004 (was 0.003) flickers less; FAF's interface sets the same in a game.
+ */
+float moho::ren_ViewError = 0.004f;
 
 namespace moho
 {

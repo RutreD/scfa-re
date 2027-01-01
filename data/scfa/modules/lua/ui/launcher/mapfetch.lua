@@ -3,6 +3,7 @@
 -- folder's name, as the engine gets a match's map before the game (LIBRARY_FetchMap). No sign-in is needed.
 
 local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
+EngineSays = import('/scfa/modules/lua/ui/launcher/lang.lua').EngineSays
 local Downloads = import('/scfa/modules/lua/ui/launcher/downloads.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 
@@ -50,10 +51,10 @@ end
 function Start(folder)
     if IsGenerated(folder) then
         local id, why = FafLibrary_GenerateMap({ name = folder })
-        return id, not id and T("the map %s isn't here and can't be made: %s", folder, tostring(why)) or nil
+        return id, not id and T("the map %s isn't here and can't be made: %s", folder, EngineSays(why)) or nil
     end
     local id, why = FafLibrary_InstallMap({ name = folder, forGame = true })
-    return id, not id and T("the map %s didn't download: %s", folder, tostring(why)) or nil
+    return id, not id and T("the map %s didn't download: %s", folder, EngineSays(why)) or nil
 end
 
 --- Waits for Start's job: true once the game sees the map, else false and why. `say(text)` hears how far it is.
@@ -75,10 +76,11 @@ function Finish(id, folder, say, wanted)
         why = T('the map files are missing')
     end
     if IsGenerated(folder) then
-        return false, T("the map %s wasn't made: %s", folder, why)
+        return false, T("the map %s wasn't made: %s", folder, EngineSays(why))
     elseif string.find(why, 'HTTP 404', 1, true) then
         return false, T("FAF's map vault has no map %s", folder)
     end
     -- The job's own words for a failed download start as this text does.
-    return false, T("the map %s didn't download: %s", folder, (string.gsub(why, "^the map didn't download: ", '')))
+    return false, T("the map %s didn't download: %s", folder,
+        EngineSays((string.gsub(why, "^the map didn't download: ", ''))))
 end

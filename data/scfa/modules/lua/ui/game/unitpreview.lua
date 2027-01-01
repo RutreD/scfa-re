@@ -9,6 +9,40 @@ local Shared = import('/scfa/modules/lua/sim/unitpreview.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local function T(text, ...)
+    local m = Lang()
+    if m then return m.T(text, unpack(arg)) end
+    return arg.n > 0 and string.format(text, unpack(arg)) or text
+end
+
+local function TranslateWhy(why)
+    if type(why) ~= 'string' or why == '' then
+        return ''
+    end
+    if why == 'a cost or build time: not seen in a fight' then
+        return T('a cost or build time: not seen in a fight')
+    elseif why == 'not put back in the preview' then
+        return T('not put back in the preview')
+    elseif why == 'the unit has no such weapon value' then
+        return T('the unit has no such weapon value')
+    elseif why == 'the unit has no such value' then
+        return T('the unit has no such value')
+    end
+    local _, _, val = string.find(why, '^changed again later: now (.+)$')
+    if val then
+        return T('changed again later: now %s', val)
+    end
+    return why
+end
+
 local panel = nil
 local kBeforeColor = 'ffff9a3c' -- the BEFORE copy's range ring
 local kAfterColor = 'ff3cd3ff'  -- the AFTER copy's
@@ -58,13 +92,13 @@ function Open(preview)
     panel.Top:Set(function() return root.Top() + Scale(150) end)
 
     local x = 18
-    local caption = Theme.Caption(panel, 'Changelog preview' .. (preview.version and ('  -  ' .. preview.version) or ''), C.accent)
+    local caption = Theme.Caption(panel, T('Changelog preview') .. (preview.version and ('  -  ' .. preview.version) or ''), C.accent)
     LayoutHelpers.AtLeftTopIn(caption, panel, x, 16)
     local name = Theme.Text(panel, (preview.name or preview.unit or '') .. '  -  ' .. string.upper(preview.unit or ''), 16,
         C.text, true)
     name.Left:Set(caption.Left)
     name.Top:Set(function() return caption.Bottom() + Scale(6) end)
-    local legend = Theme.Text(panel, 'BEFORE (top, orange ring): old values put back.  AFTER (bottom, cyan ring): as now.',
+    local legend = Theme.Text(panel, T('BEFORE (top, orange ring): old values put back.  AFTER (bottom, cyan ring): as now.'),
         11, C.muted)
     legend.Left:Set(caption.Left)
     legend.Top:Set(function() return name.Bottom() + Scale(6) end)
@@ -91,19 +125,19 @@ function Open(preview)
         state.Left:Set(function() return row.Left() + Scale(220) end)
         state.Right:Set(row.Right)
         LayoutHelpers.AtVerticalCenterIn(state, row)
-        Theme.SetText(state, item.shown and 'old value on BEFORE' or item.why or '')
+        Theme.SetText(state, item.shown and T('old value on BEFORE') or TranslateWhy(item.why))
         before = row
         rows = rows + 1
     end
     if rows == 0 then
-        local none = Theme.Text(panel, 'This change lists no values the preview can show.', 12, C.subtle)
+        local none = Theme.Text(panel, T('This change lists no values the preview can show.'), 12, C.subtle)
         none.Left:Set(caption.Left)
         none.Top:Set(function() return legend.Bottom() + Scale(12) end)
         before = none
     end
 
-    local back = Theme.Button(panel, 'Back to launcher', Back, 'primary', { icon = 'arrowLeft', width = 190 })
-    local restart = Theme.Button(panel, 'Restart fight', function()
+    local back = Theme.Button(panel, T('Back to launcher'), Back, 'primary', { icon = 'arrowLeft', width = 190 })
+    local restart = Theme.Button(panel, T('Restart fight'), function()
         SimCallback({ Func = 'ScfaPreviewRestart', Args = {} })
     end, 'secondary', { icon = 'refresh', width = 150 })
     local last = before

@@ -45,8 +45,10 @@ namespace moho
      */
     bool ManipulatorUpdate() override;
 
-    /// Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind` code of this type,
-    /// which writes no bone.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind` code of this type,
+     * which writes no bone.
+     */
     static constexpr std::uint8_t kPoseWriteNone = 0u;
 
     /**
@@ -100,10 +102,12 @@ namespace moho
     bool mCollisionCallbacksEnabled;
     bool mTerrainCollisionCheckEnabled;
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseSteadySkip), never saved: the world position of each watch
-    /// bone the last update tested (bit i of `mSteadyBoneMask` for watch slot i), with `mSteadyWatchCount` watch
-    /// slots then. `mSteadyValid` is false when that update returned early, called a script, or had more slots
-    /// than kept here.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip), never saved: the world position of each watch
+     * bone the last update tested (bit i of `mSteadyBoneMask` for watch slot i), with `mSteadyWatchCount` watch
+     * slots then. `mSteadyValid` is false when that update returned early, called a script, or had more slots
+     * than kept here.
+     */
     static constexpr std::uint32_t kSteadyBoneSlots = 8u;
     moho::math::Vector3f mSteadyBonePos[kSteadyBoneSlots]{};
     std::uint32_t mSteadyBoneMask = 0u;

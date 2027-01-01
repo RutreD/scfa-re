@@ -30,7 +30,9 @@ namespace
       "\ndescription = \"An AI\"\nui_only = false\n";
   }
 
-  /** The mod folders of one machine: location -> mod_info.lua text. */
+  /**
+   * The mod folders of one machine: location -> mod_info.lua text.
+   */
   [[nodiscard]] scfa::headless::ModInfoReader Folders(
     std::map<std::string, std::string> folders
   )

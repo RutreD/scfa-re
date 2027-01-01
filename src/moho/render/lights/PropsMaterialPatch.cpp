@@ -27,8 +27,10 @@ namespace moho::lights
     bool gBuilt = false;
     bool gBuiltWanted = false;
 
-    // The GGX lobe of the sun and the filtered environment reflection, as PBR() (mesh.fx) computes them, for a surface
-    // whose only material input is the gloss of the specular map.
+    /**
+     * The GGX lobe of the sun and the filtered environment reflection, as PBR() (mesh.fx) computes them, for a surface
+     * whose only material input is the gloss of the specular map.
+     */
     constexpr const char* kPropsCode = R"HLSL(
 // ---- FAF props material (PropsMaterialPatch.cpp, ren_PropsGgx, #512): PBR()'s sun lobe and filtered reflection ----
 void ScfaPropsGgx(float3 n, float3 viewDirection, float4 specular, float shadow, inout float3 phongAdditive, inout float3 phongMultiplicative)

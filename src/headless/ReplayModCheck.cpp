@@ -47,7 +47,9 @@ namespace scfa::headless
       return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.';
     }
 
-    /** `uid = "<text>"` at the start of `code`: the text, or false when something else starts there. */
+    /**
+     * `uid = "<text>"` at the start of `code`: the text, or false when something else starts there.
+     */
     [[nodiscard]] bool UidAssignment(
       std::string_view code,
       std::string& uid

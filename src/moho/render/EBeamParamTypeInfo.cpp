@@ -92,9 +92,11 @@ void EBeamParamTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: the beam Lua bindings resolve EBeamParam through
-// scfa::LookupRType (ResolveEBeamParamType) to translate parameter names, so
-// the descriptor must exist before that consumer runs. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: the beam Lua bindings resolve EBeamParam through
+ * scfa::LookupRType (ResolveEBeamParamType) to translate parameter names, so
+ * the descriptor must exist before that consumer runs. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_EBeamParamTypeInfo_770ac0,
   moho::preregister_EBeamParamTypeInfo

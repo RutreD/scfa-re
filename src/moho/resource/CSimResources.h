@@ -97,11 +97,15 @@ namespace moho
     fa::mutex lock_;
   };
 
-  /// Added in our engine implementation (sim_DepositIndex): a deposit list was written outside
-  /// `AddDeposit` (a load), so every thread rebuilds its deposit index.
+  /**
+   * Added in our engine implementation (sim_DepositIndex): a deposit list was written outside
+   * `AddDeposit` (a load), so every thread rebuilds its deposit index.
+   */
   void RES_NoteDepositsChanged() noexcept;
-  /// Added in our engine implementation (sim_PlaceCheckMemo): moves whenever any deposit list changes (see
-  /// RES_NoteDepositsChanged).
+  /**
+   * Added in our engine implementation (sim_PlaceCheckMemo): moves whenever any deposit list changes (see
+   * RES_NoteDepositsChanged).
+   */
   [[nodiscard]] std::uint32_t RES_DepositEpoch() noexcept;
 
   static_assert(std::is_polymorphic<ISimResources>::value, "ISimResources must remain polymorphic");

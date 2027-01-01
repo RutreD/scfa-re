@@ -4,11 +4,14 @@
 -- (searching, a match found, cancelled). A match found starts as any FAF game does (game_launch).
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
+local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Group = import('/lua/maui/group.lua').Group
+local UIUtil = import('/lua/ui/uiutil.lua')
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -19,11 +22,11 @@ local Scale = Theme.Scale
 local kFactions = { { 'uef', 'UEF' }, { 'aeon', 'Aeon' }, { 'cybran', 'Cybran' }, { 'seraphim', 'Seraphim' } }
 local kFactionsPref = 'scfa_mm_factions'
 
---- A queue's card: its size, where its parts stand (x positions of the three figures in `columns`) and their text sizes.
+--- A queue's card: its size and text layout; on desktop its width stretches to fill the full row symmetrically.
 local kCard = {
-    width = 380, height = 196, gap = 16, left = 20,
-    name = 20, nameTop = 18, kind = 12, kindTop = 52,
-    figure = 26, figureTop = 80, caption = 10, captionTop = 116, columns = { 20, 140, 260 },
+    minWidth = 320, height = 212, gap = 16, left = 20,
+    name = 20, nameTop = 18, kind = 12, kindTop = 50,
+    figure = 26, figureTop = 96, caption = 10, captionTop = 132,
     captions = { Mark('Searching'), Mark('Next round'), Mark('Your rating') },
 }
 --- In a low window (a phone's) two rows of three fit, each as wide as the page leaves it.
@@ -150,7 +153,7 @@ function FetchPool(name, onDone)
             include = 'mapVersion', ['page[size]'] = '1000' })
         local answer = id and WaitJob(id)
         if not answer or answer.state ~= 'done' or type(answer.data) ~= 'table' then
-            pool.why = tostring(why or (answer and answer.message) or T('no answer'))
+            pool.why = EngineSays(why or (answer and answer.message) or T('no answer'))
             WARN('LAUNCHER: the maps of the queue ' .. name .. ' couldn\'t be listed: ' .. pool.why)
             Finish('failed')
             return
@@ -224,7 +227,7 @@ function PoolNote(name)
     elseif pool.state == 'done' and pool.failed > 0 then
         return T("%d of its maps didn't download; a match on one gets it before the game starts", pool.failed)
     elseif pool.state == 'failed' then
-        return T("Its maps couldn't be listed (%s); a match gets its map before the game starts", tostring(pool.why))
+        return T("Its maps couldn't be listed (%s); a match gets its map before the game starts", EngineSays(pool.why))
     end
     return nil
 end
@@ -250,7 +253,9 @@ function Build(launcher, page)
         top = function() return title.Bottom() + Scale(26) end
     end
 
-    -- The factions the matchmaker may give: at least one, kept in the profile.
+    -- The factions the matchmaker may give: at least one, kept in the profile, each with its badge and faction light.
+    local Palette = import('/scfa/modules/lua/ui/remaster/vector.lua').Palette
+    local Signs = import('/scfa/modules/lua/ui/remaster/signs.lua')
     local factionsCaption = Theme.Caption(page, T('Factions you play'))
     LayoutHelpers.AtLeftIn(factionsCaption, page, 0)
     factionsCaption.Top:Set(top)
@@ -258,10 +263,29 @@ function Build(launcher, page)
     local before = nil
     for _, faction in kFactions do
         local key = faction[1]
-        local choice = Theme.Choice(page, faction[2], low and 88 or 120, function(self)
+        local choice = Theme.Choice(page, faction[2], low and 96 or 126, function(self)
             view:ToggleFaction(key)
         end)
         choice.key = key
+        local drawn = Signs.Badge(key, Scale(18))
+        local iconPath = drawn or UIUtil.UIFile('/faction_icon-sm/' .. key .. '_ico.dds')
+        if iconPath and (drawn or DiskGetFileInfo(iconPath)) then
+            choice.icon = Bitmap(choice, iconPath)
+            choice.icon:DisableHitTest()
+            LayoutHelpers.SetDimensions(choice.icon, 18, 18)
+            Theme.CenterPair(choice, choice.icon, choice.text, 6)
+        end
+        local palette = Palette(key)
+        local glow, core, dim, soft = 'ff' .. palette.glow, 'ff' .. palette.core, 'ff' .. palette.dim, 'ff' .. palette.soft
+        choice.Paint = function(self, over)
+            local lit = self.selected and true or false
+            self:SetColors(Theme.WithAlpha(glow, lit and 0.24 or (over and 0.12 or 0.04)),
+                lit and core or (over and glow or Theme.WithAlpha(dim, 0.55)))
+            Theme.SetColor(self.text, lit and 'ffffffff' or (over and soft or C.subtle))
+            if self.icon then
+                self.icon:SetAlpha(lit and 1 or (over and 0.8 or 0.42))
+            end
+        end
         if before then
             local after = before
             choice.Left:Set(function() return after.Right() + Scale(low and 6 or 8) end)
@@ -293,7 +317,7 @@ function Build(launcher, page)
         { icon = 'plus', width = 110, height = 30 })
     view.partyLeave = Theme.Button(view.party, T('Leave'), function()
         local ok, why = FafOnline_PartyLeave()
-        view.notice = (not ok) and T('You are still in the party: %s.', tostring(why)) or nil
+        view.notice = (not ok) and T('You are still in the party: %s.', EngineSays(why)) or nil
         view:Refresh()
     end, 'ghost', { icon = 'logout', width = 100, height = 30 })
     view.partyLeave.Right:Set(function() return view.party.Right() - Scale(10) end)
@@ -333,7 +357,7 @@ function Build(launcher, page)
         member.kick = Theme.Button(member, '', function()
             if member.id then
                 local ok, why = FafOnline_PartyKick(member.id)
-                view.notice = (not ok) and T('Not removed: %s.', tostring(why)) or nil
+                view.notice = (not ok) and T('Not removed: %s.', EngineSays(why)) or nil
                 view:Refresh()
             end
         end, 'ghost', { icon = 'close', width = 24, height = 24 })
@@ -387,12 +411,27 @@ function Build(launcher, page)
     view.empty.Top:Set(area.Top)
 
     local m = low and kLowCard or kCard
+    view.queueCount = import('/lua/lazyvar.lua').Create(4)
     local function PerRow()
-        return m.perRow or math.max(1, math.floor((area.Width() + Scale(m.gap)) / Scale(m.width + m.gap)))
+        if m.perRow then
+            return m.perRow
+        end
+        local maxFit = math.max(1, math.floor((area.Width() + Scale(m.gap)) / Scale(m.minWidth + m.gap)))
+        local count = view.queueCount() or 4
+        if count == 4 then
+            if maxFit >= 4 then return 4 end
+            if maxFit >= 2 then return 2 end
+            return 1
+        end
+        return math.min(math.max(1, count), math.min(4, maxFit))
+    end
+    local function CardWidth()
+        local cols = PerRow()
+        return math.floor((area.Width() - (cols - 1) * Scale(m.gap)) / cols)
     end
     --- From one card's left edge to the next one's.
     local function Pitch()
-        return m.width and Scale(m.width + m.gap) or math.floor((area.Width() + Scale(m.gap)) / m.perRow)
+        return CardWidth() + Scale(m.gap)
     end
 
     --- A queue's card: its name, kind, searching players, the countdown to its round, the player's rating, Search.
@@ -403,7 +442,7 @@ function Build(launcher, page)
         end
         card = Theme.Panel(area, C.raised, C.line)
         LayoutHelpers.SetHeight(card, m.height)
-        card.Width:Set(function() return m.width and Scale(m.width) or (Pitch() - Scale(m.gap)) end)
+        card.Width:Set(CardWidth)
         local slot = index - 1
         card.Left:Set(function() return area.Left() + math.mod(slot, PerRow()) * Pitch() end)
         card.Top:Set(function() return area.Top() + math.floor(slot / PerRow()) * Scale(m.height + m.gap) end)
@@ -415,27 +454,46 @@ function Build(launcher, page)
         card.edge.Width:Set(Scale(3))
         card.name = Theme.Title(card, '', m.name, C.text)
         LayoutHelpers.AtLeftTopIn(card.name, card, m.left, m.nameTop)
-        card.kind = Theme.Cell(card, m.kind, C.muted)
+        if low then
+            card.kind = Theme.Cell(card, m.kind, C.muted)
+        else
+            card.kind = Theme.Paragraph(card, m.kind, C.muted)
+            card.kind.maxLines = 2
+        end
         card.kind.Left:Set(function() return card.Left() + Scale(m.left) end)
         card.kind.Right:Set(function() return card.Right() - Scale(low and 8 or 16) end)
         card.kind.Top:Set(function() return card.Top() + Scale(m.kindTop) end)
+        local colShares = { 0, 0.36, 0.70 }
         for i, part in { 'players', 'pop', 'rating' } do
+            local colIndex = i
             local figure = Theme.Text(card, '', m.figure, part == 'rating' and C.gold or C.text, true)
-            LayoutHelpers.AtLeftTopIn(figure, card, m.columns[i], m.figureTop)
-            LayoutHelpers.AtLeftTopIn(Theme.Text(card, Theme.Upper(T(m.captions[i])), m.caption, C.muted, true), card, m.columns[i],
-                m.captionTop)
+            local cap = Theme.Text(card, Theme.Upper(T(m.captions[i])), m.caption, C.muted, true)
+            if low then
+                LayoutHelpers.AtLeftTopIn(figure, card, m.columns[colIndex], m.figureTop)
+                LayoutHelpers.AtLeftTopIn(cap, card, m.columns[colIndex], m.captionTop)
+            else
+                local function ColLeft()
+                    return card.Left() + Scale(m.left) + math.floor((card.Width() - Scale(m.left * 2)) * colShares[colIndex])
+                end
+                figure.Left:Set(ColLeft)
+                figure.Top:Set(function() return card.Top() + Scale(m.figureTop) end)
+                cap.Left:Set(ColLeft)
+                cap.Top:Set(function() return card.Top() + Scale(m.captionTop) end)
+            end
             card[part] = figure
         end
         card.button = Theme.Button(card, T('Search'), function()
             if card.queue then
                 view:Toggle(card.queue)
             end
-        end, 'primary', low and { width = 76, height = 32 } or { width = m.width - 40, icon = 'search', height = 34 })
+        end, 'secondary', low and { width = 76, height = 32 } or { icon = 'search', height = 36 })
         if low then
             LayoutHelpers.AtRightIn(card.button, card, 8)
             LayoutHelpers.AtBottomIn(card.button, card, 8)
         else
-            LayoutHelpers.AtLeftIn(card.button, card, 20)
+            card.button.Left:Set(function() return card.Left() + Scale(20) end)
+            card.button.Right:Set(function() return card.Right() - Scale(20) end)
+            card.button.Width:Set(function() return card.button.Right() - card.button.Left() end)
             LayoutHelpers.AtBottomIn(card.button, card, 16)
         end
         view.cards[index] = card
@@ -471,7 +529,7 @@ function Build(launcher, page)
         end
         Prefs.SetToCurrentProfile(kFactionsPref, now)
         local ok, why = FafOnline_SetFactions(now)
-        self.notice = (not ok) and T('FAF kept your factions as they were: %s.', tostring(why)) or nil
+        self.notice = (not ok) and T('FAF kept your factions as they were: %s.', EngineSays(why)) or nil
         self:Refresh()
     end
 
@@ -482,6 +540,15 @@ function Build(launcher, page)
             LOG('LAUNCHER: the search in ' .. queue.name .. ' that waited for its maps was cancelled')
             self:Refresh()
             return
+        end
+        -- FAF's usual files before all else: the menus built on them search.
+        if not queue.searching then
+            local going, why = launcher:LeaveForSearch(queue.name)
+            if going or why then
+                self.notice = why and EngineSays(why)
+                self:Refresh()
+                return
+            end
         end
         -- The queue's maps first (FetchPool), as FAF's client gets them before it searches: then a match found starts
         -- without waiting for its map. The search goes on by itself once they are here.
@@ -509,7 +576,7 @@ function Build(launcher, page)
         if launcher.updates and not queue.searching then
             local go, why = launcher.updates:BeforeMatch({ method = 'SearchQueue', args = { queue.name } })
             if not go then
-                self.notice = why
+                self.notice = why and EngineSays(why)
                 self:Refresh()
                 return
             elseif go == 'later' then
@@ -521,7 +588,7 @@ function Build(launcher, page)
             -- The matchmaker gives one of the factions picked here.
             FafOnline_SetFactions(self:Factions())
         end
-        self.notice = (not ok) and T("The search didn't change: %s.", tostring(why)) or nil
+        self.notice = (not ok) and T("The search didn't change: %s.", EngineSays(why)) or nil
         self:Refresh()
     end
 
@@ -538,7 +605,7 @@ function Build(launcher, page)
         else
             ok, why = FafOnline_PartyDecline(invite.id)
         end
-        self.notice = (not ok) and T('The invite stands: %s.', tostring(why)) or nil
+        self.notice = (not ok) and T('The invite stands: %s.', EngineSays(why)) or nil
         self:Refresh()
     end
 
@@ -571,7 +638,7 @@ function Build(launcher, page)
                         kind = 'player' },
                 }, function(item)
                     local ok, why = FafOnline_PartyInvite(item.id)
-                    view.notice = ok and nil or T('Not invited: %s.', tostring(why))
+                    view.notice = ok and nil or T('Not invited: %s.', EngineSays(why))
                     view.invited = ok and item.login or nil
                     Close()
                     view:Refresh()
@@ -608,7 +675,7 @@ function Build(launcher, page)
         elseif self.invited then
             hint = T('Invited %s; they join when they accept.', self.invited)
         else
-            hint = (party.note ~= '' and (party.note .. ' ') or '') .. T('Invite a friend to queue together.')
+            hint = (party.note ~= '' and (EngineSays(party.note) .. ' ') or '') .. T('Invite a friend to queue together.')
         end
         Theme.SetText(self.partyHint, hint)
         for slot, member in self.members do
@@ -697,7 +764,7 @@ function Build(launcher, page)
             text, color = T("Connect to FAF on Custom games first; the matchmaker is part of FAF's lobby."), C.warn
         elseif status.match == 'preparing' and (status.matchMessage or '') ~= '' then
             -- The match found is getting ready here (its map downloaded or made first): how far it is.
-            text, color, busy = status.matchMessage .. '...', C.good, true
+            text, color, busy = EngineSays(status.matchMessage) .. '...', C.good, true
         elseif info.state == 'found' then
             text, color, busy = T('Match found in %s. Starting the game...', (QueueInfo(info.matched or ''))), C.good, true
         elseif info.state == 'cancelled' then
@@ -711,7 +778,7 @@ function Build(launcher, page)
                 (poolNote and (' ' .. poolNote .. '.') or ''), C.accent, true
         elseif status.match == 'failed' and (status.matchMessage or '') ~= '' then
             -- The last match didn't start (its map couldn't be had, the game couldn't launch): why, until a new search.
-            text, color = status.matchMessage, C.bad
+            text, color = EngineSays(status.matchMessage), C.bad
         end
         if self.notice then
             text, color = self.notice, C.bad
@@ -738,16 +805,31 @@ function Build(launcher, page)
             end
             return a.name < b.name
         end)
+        local qCount = table.getn(queues)
+        if qCount > 0 and self.queueCount() ~= qCount then
+            self.queueCount:Set(qCount)
+        end
         for i, queue in queues do
             local card = Card(i)
             card.queue = queue
             local name, ratingType, kind, short = QueueInfo(queue.name)
             Theme.SetText(card.name, name)
-            Theme.SetText(card.kind, low and short or (kind .. '  -  ' .. T('%d vs %d', queue.teamSize, queue.teamSize)))
+            local kindText = low and short or (kind .. '  -  ' .. T('%d vs %d', queue.teamSize, queue.teamSize))
+            if low then
+                Theme.SetText(card.kind, kindText)
+            else
+                local kindWidth = card.kind.Width()
+                if card.kindShown ~= kindText or card.kindWidth ~= kindWidth then
+                    card.kindShown, card.kindWidth = kindText, kindWidth
+                    card.kind:SetText(kindText, C.muted)
+                end
+            end
             Theme.SetText(card.players, tostring(queue.players))
             Theme.SetText(card.pop, Clock(queue.popIn))
             local rating = me.ratings and me.ratings[ratingType]
-            Theme.SetText(card.rating, rating and tostring(math.floor(rating.rating or 0)) or '-')
+            local rated = rating and rating.rating ~= nil
+            Theme.SetText(card.rating, rated and tostring(math.floor(rating.rating)) or '—')
+            Theme.SetColor(card.rating, rated and C.gold or C.subtle)
             card.edge:SetSolidColor(queue.searching and C.good or C.accent)
             card:SetColors(queue.searching and Theme.WithAlpha(C.good, 0.14) or C.raised, queue.searching and C.good or C.line)
             card.button:SetLabel(queue.searching and (low and T('Stop') or T('Stop searching')) or

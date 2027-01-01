@@ -69,8 +69,22 @@ namespace moho
      */
     [[nodiscard]] bool IsPoseJobQuiet(const Unit& owner) const;
 
-    /// Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind` codes of this type: which
-    /// watch bones the update turns (heading bone first, then pitch bone).
+    /**
+     * Added in our engine implementation (sim_PoseQueueKept): IsPoseJobQuiet says yes at every step until the actor is
+     * woken or the builder has a target.
+     */
+    [[nodiscard]] bool IsPoseJobAtRest(const Unit& owner) const;
+
+    /**
+     * Added in our engine implementation (sim_ParallelPoseBuilderArm): whether the update of `owner`'s builder arm
+     * towards an aim target can run in a pose job: the script function it may call would do nothing, so none is called.
+     */
+    [[nodiscard]] bool IsPoseJobSilent(const Unit& owner) const;
+
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind` codes of this type: which
+     * watch bones the update turns (heading bone first, then pitch bone).
+     */
     static constexpr std::uint8_t kPoseWriteNone = 0u;
     static constexpr std::uint8_t kPoseWriteHeading = 1u;
     static constexpr std::uint8_t kPoseWritePitch = 2u;
@@ -82,8 +96,10 @@ namespace moho
      */
     [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
 
-    /// Added in our engine implementation (sim_PoseKindFast): `EvaluatePoseStep`'s result without its steady test
-    /// (no tracking step).
+    /**
+     * Added in our engine implementation (sim_PoseKindFast): `EvaluatePoseStep`'s result without its steady test
+     * (no tracking step).
+     */
     [[nodiscard]] std::uint8_t PoseWriteKind() const;
 
     /**
@@ -99,14 +115,18 @@ namespace moho
     void MemberSerialize(scfa::WriteArchive* archive) const;
 
   private:
-    /// The angle one tracking step stores and the tracking-state bits it returns.
+    /**
+     * The angle one tracking step stores and the tracking-state bits it returns.
+     */
     struct STrackAxisStep
     {
       float mNext;
       std::uint8_t mResult;
     };
 
-    /// Engine refactor: `UpdateTrackingAxis` without its store of the angle.
+    /**
+     * Engine refactor: `UpdateTrackingAxis` without its store of the angle.
+     */
     [[nodiscard]] STrackAxisStep NextTrackingAxisStep(
       const moho::math::Vector3f& targetDirection,
       const CAniPoseBone* watchBone,

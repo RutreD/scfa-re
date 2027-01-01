@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <numeric>
 #include <string>
@@ -19,7 +20,9 @@ namespace
   using scfa::headless::SProbeCurve;
   using scfa::headless::SSimSpeedReference;
 
-  /** lobby_vectors.synthetic(). */
+  /**
+   * lobby_vectors.synthetic().
+   */
   std::vector<SSimSpeedReference> Synthetic()
   {
     SSimSpeedReference a;
@@ -53,6 +56,20 @@ namespace
     return {a, b};
   }
 
+  /**
+   * lobby_vectors.tied(): 1003 is as similar to a 6-army AI game as 1002.
+   */
+  std::vector<SSimSpeedReference> Tied()
+  {
+    std::vector<SSimSpeedReference> refs = Synthetic();
+    refs.push_back(refs[1]);
+    refs[2].id = "1003";
+    for (float& ratio : refs[2].ratio) {
+      ratio = static_cast<float>(1.6 * static_cast<double>(ratio));
+    }
+    return refs;
+  }
+
   SProbeCurve Curve(
     const std::vector<std::pair<int, double>>& steps,
     const double gcBase,
@@ -73,7 +90,9 @@ namespace
     return Curve({{12, 0.8}, {510, 6.4}, {1510, 10.6}, {3010, 20.9}, {5010, 44.9}, {8010, 58.2}}, 3.0, 4e-8);
   }
 
-  /** Its 1510-unit step is faster than its 510-unit one, so the fit has to pool them. */
+  /**
+   * Its 1510-unit step is faster than its 510-unit one, so the fit has to pool them.
+   */
   SProbeCurve Slow()
   {
     return Curve({{12, 1.5}, {510, 14.0}, {1510, 13.0}, {3010, 46.0}, {5010, 99.0}, {8010, 140.0}}, 5.0, 9e-8);
@@ -114,9 +133,9 @@ TEST(
   EXPECT_EQ(std::accumulate(speeds.begin(), speeds.end(), 0), 5004);
   EXPECT_EQ(speeds[30], 12);
   EXPECT_EQ(speeds[1499], -2);
-  EXPECT_NEAR(scfa::headless::SIMSPEED_Throughput(beats, 0, 500.0), 0.941862677, 1e-6);
-  EXPECT_NEAR(scfa::headless::SIMSPEED_Throughput(beats, 5, 500.0), 1.437671794, 1e-6);
-  EXPECT_NEAR(scfa::headless::SIMSPEED_Throughput(beats, 0, 0.0), 0.608105073, 1e-6);
+  EXPECT_NEAR(scfa::headless::SIMSPEED_Throughput(beats, speeds, 0, 500.0), 0.941862677, 1e-6);
+  EXPECT_NEAR(scfa::headless::SIMSPEED_Throughput(beats, speeds, 5, 500.0), 1.437671794, 1e-6);
+  EXPECT_NEAR(scfa::headless::SIMSPEED_Throughput(beats, speeds, 0, 0.0), 0.608105073, 1e-6);
   EXPECT_NEAR(scfa::headless::SIMSPEED_Quantile(beats, 0.99), 144.755596867, 1e-6);
 }
 
@@ -204,14 +223,131 @@ TEST(
   game.players = 6;
   game.ai = true;
   game.mapSize = 1024.0;
-  EXPECT_EQ(scfa::headless::SIMSPEED_Pick(refs, game, 1), std::vector<std::size_t>{1});
+  auto picks = [&refs, &game](const std::size_t count) {
+    std::vector<std::size_t> out;
+    for (const scfa::headless::SSimSpeedPick& p : scfa::headless::SIMSPEED_Pick(refs, game, count)) {
+      EXPECT_EQ(p.weight, 1.0);
+      out.push_back(p.index);
+    }
+    return out;
+  };
+  EXPECT_EQ(picks(1), std::vector<std::size_t>{1});
   game.players = 2;
   game.ai = false;
   game.mapSize = 512.0;
-  EXPECT_EQ(scfa::headless::SIMSPEED_Pick(refs, game, 1), std::vector<std::size_t>{0});
+  EXPECT_EQ(picks(1), std::vector<std::size_t>{0});
   game.players = 4;
   game.mapSize = 1024.0;
-  EXPECT_EQ(scfa::headless::SIMSPEED_Pick(refs, game, 2), (std::vector<std::size_t>{0, 1}));
+  EXPECT_EQ(picks(2), (std::vector<std::size_t>{0, 1}));
+  EXPECT_TRUE(picks(0).empty());
+}
+
+TEST(
+  SimSpeedPredict,
+  EquallySimilarGamesShareTheLastPlaces
+)
+{
+  std::vector<SSimSpeedReference> refs = Tied();
+  scfa::headless::SSimSpeedGame game;
+  game.players = 6;
+  game.ai = true;
+  game.mapSize = 1024.0;
+  auto total = [&refs, &game](const std::size_t count) {
+    double sum = 0.0;
+    for (const scfa::headless::SSimSpeedPick& p : scfa::headless::SIMSPEED_Pick(refs, game, count)) {
+      sum += p.weight;
+    }
+    return sum;
+  };
+  const std::vector<scfa::headless::SSimSpeedPick> one = scfa::headless::SIMSPEED_Pick(refs, game, 1);
+  ASSERT_EQ(one.size(), 2u);
+  EXPECT_DOUBLE_EQ(one[0].weight, 0.5);
+  EXPECT_DOUBLE_EQ(one[1].weight, 0.5);
+  EXPECT_DOUBLE_EQ(total(1), 1.0);
+  EXPECT_DOUBLE_EQ(total(2), 2.0);
+  EXPECT_DOUBLE_EQ(total(3), 3.0);
+  EXPECT_DOUBLE_EQ(total(10), 3.0);
+
+  // The prediction (lobby_vectors.py), the same for every order of the file.
+  const SProbeCurve slow = Slow();
+  std::sort(refs.begin(), refs.end(), [](const SSimSpeedReference& a, const SSimSpeedReference& b) {
+    return a.id < b.id;
+  });
+  do {
+    const auto out = scfa::headless::SIMSPEED_Predict(refs, {&slow}, game, 1);
+    EXPECT_EQ(out.references, 1u);
+    EXPECT_EQ(out.games, 2u);
+    const scfa::headless::SSimSpeedPrediction& p = out.players[0];
+    EXPECT_EQ(p.speed, 0);
+    EXPECT_EQ(p.lowest, -4);
+    EXPECT_NEAR(p.belowShare, 0.285666667, 1e-9);
+    EXPECT_NEAR(p.slowAt, 0.714333333, 1e-9);
+    EXPECT_NEAR(p.throughput, 0.844658406, 1e-6);
+    EXPECT_NEAR(p.p99Ms, 188.182276, 1e-5);
+    EXPECT_NEAR(p.share, 1.0, 1e-9);
+    EXPECT_NEAR(p.fromMinute, 1.49183333, 1e-6);
+    EXPECT_NEAR(p.toMinute, 2.07983333, 1e-6);
+  } while (
+    std::next_permutation(refs.begin(), refs.end(), [](const SSimSpeedReference& a, const SSimSpeedReference& b) {
+    return a.id < b.id;
+  }));
+}
+
+TEST(
+  SimSpeedPredict,
+  LowestHeldIsASpeedHeldForAWholeWindow
+)
+{
+  std::vector<int> speeds(300, 0);
+  std::fill(speeds.begin() + 50, speeds.begin() + 200, -2);
+  std::fill(speeds.begin() + 100, speeds.begin() + 120, -5); // too short to count
+  EXPECT_EQ(scfa::headless::SIMSPEED_LowestHeld(speeds, 100, 0), -2);
+  // The median of these is -3, which the game never holds for two beats in a row.
+  speeds.clear();
+  for (int t = 0; t < 1000; ++t) {
+    speeds.push_back(t % 2 == 0 ? -3 : 0);
+  }
+  EXPECT_EQ(scfa::headless::SIMSPEED_LowestHeld(speeds, 100, 0), 0);
+  // Shorter than the window: the series is one window. Nothing at all: the caller's value.
+  std::vector<int> brief(90, -3);
+  brief[50] = -1;
+  EXPECT_EQ(scfa::headless::SIMSPEED_LowestHeld(brief, 100, 0), -1);
+  EXPECT_EQ(scfa::headless::SIMSPEED_LowestHeld({}, 100, 4), 4);
+}
+
+TEST(
+  SimSpeedPredict,
+  AGameIsPacedByItsLowestAdvertisedSpeed
+)
+{
+  // The slowest beats of a game take 150 ms, but they are different players' and none advertises less than +0.
+  const std::vector<double> beats(2000, 150.0);
+  EXPECT_NEAR(scfa::headless::SIMSPEED_Throughput(beats, std::vector<int>(2000, 0), 0, 500.0), 0.666666667, 1e-6);
+  EXPECT_NEAR(
+    scfa::headless::SIMSPEED_Throughput(beats, scfa::headless::SIMSPEED_AdvertisedSpeeds(beats), 0, 500.0),
+    0.631391410,
+    1e-6
+  );
+}
+
+TEST(
+  SimSpeedPredict,
+  WeightedQuantile
+)
+{
+  using scfa::headless::SSimSpeedWeighted;
+  const std::vector<double> values{4.0, 1.0, 9.0, 2.0};
+  std::vector<SSimSpeedWeighted> equal;
+  for (const double v : values) {
+    equal.push_back({v, 0.7});
+  }
+  for (const double q : {0.0, 0.1, 0.5, 0.9, 1.0}) {
+    EXPECT_NEAR(
+      scfa::headless::SIMSPEED_WeightedQuantile(equal, q), scfa::headless::SIMSPEED_Quantile(values, q), 1e-9
+    );
+  }
+  // A value that carries nearly all the weight is the median.
+  EXPECT_NEAR(scfa::headless::SIMSPEED_WeightedQuantile({{1.0, 0.1}, {5.0, 10.0}, {9.0, 0.1}}, 0.5), 5.0, 1e-9);
 }
 
 TEST(
@@ -344,6 +480,11 @@ TEST(
   EXPECT_EQ(scfa::headless::SIMSPEED_PermilleAtHeaviestStep(Fast()), 1718u);
   EXPECT_EQ(scfa::headless::SIMSPEED_PermilleAtHeaviestStep(Slow()), 714u);
   EXPECT_EQ(scfa::headless::SIMSPEED_PermilleAtHeaviestStep(SProbeCurve{}), 0u);
+
+  // A probe that the time limit ended after 1510 units is continued to where a whole one ends: 37.86 ms at 8000.
+  SProbeCurve shortened = Fast();
+  shortened.steps.resize(3);
+  EXPECT_EQ(scfa::headless::SIMSPEED_PermilleAtHeaviestStep(shortened), 2641u);
 
   // Games that ran twice as slow as the probe said halve it.
   scfa::headless::SSimSpeedCorrection twice;

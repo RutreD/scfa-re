@@ -7,9 +7,11 @@
 #include <cmath>
 #include <cstdint>
 
-// x86's rule for the NaN that an operation gives, written out (https://github.com/Draiget/scfa-re/issues/978): the
-// first operand that is a NaN goes on, and without one the operation gives FFC00000. On x86-64 the tests that use this
-// compare the rule with the processor, and on ARM64 the engine with the rule.
+/**
+ * x86's rule for the NaN that an operation gives, written out (https://github.com/Draiget/scfa-re/issues/978): the
+ * first operand that is a NaN goes on, and without one the operation gives FFC00000. On x86-64 the tests that use this
+ * compare the rule with the processor, and on ARM64 the engine with the rule.
+ */
 namespace nan_sign_tests
 {
   inline constexpr std::array<std::uint32_t, 12> kNumbers{

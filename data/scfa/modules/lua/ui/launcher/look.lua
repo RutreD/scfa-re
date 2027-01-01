@@ -86,7 +86,7 @@ function Choose(value)
             local ok, GameMenu = pcall(import, '/scfa/modules/lua/ui/game/gamemenu.lua')
             local options = ok and GameMenu.CurrentOptions and GameMenu.CurrentOptions()
             if options then
-                GameMenu.OpenOptions(options.view and options.view.tab == 'keys' and 'keys' or nil)
+                GameMenu.ReopenOptions(options.view and options.view.tab == 'keys' and 'keys' or nil)
             end
         end
     end)
@@ -114,29 +114,30 @@ end
 Light = kLight
 
 -- The colours of theme.lua's Colors in each look, from the mockup's launcher (tmp/claude/uiremaster/src/launcher.js
--- lnKit): Metal's dark glass and dimmed light, Modern's white veils on a near-black ground. battleDim darkens the
--- battle behind the launcher: the mockup's dark layer over the world (Metal's holo glass adds its own; Modern's is
--- its dark layer and side fade in one).
+-- lnKit): Metal's dark glass and dimmed light, Modern's near-black ground with greys on it. In both, field and raised
+-- are dark enough for their text and icons over a bright spot of the battle. battleDim darkens the battle behind the
+-- launcher: the mockup's dark layer over the world (Metal's holo glass adds its own; Modern's is its dark layer and
+-- side fade in one).
 local function MetalColors(light)
     return {
-        page = 'ff030608', rail = 'e004080a', bar = '00000000', panel = A(0.64, '04080a'), field = A(0.78, '04080a'),
-        raised = A(0.7, '04080a'), hover = A(0.16, light.glow), selected = A(0.2, light.glow),
-        line = A(0.55, light.dim), lineStrong = A(0.9, light.dim), accent = 'ff' .. light.glow,
+        page = 'ff030608', rail = 'e004080a', bar = A(0.62, '04080a'), panel = A(0.70, '04080a'), field = A(0.80, '04080a'),
+        raised = A(0.74, '04080a'), hover = A(0.16, light.glow), selected = A(0.2, light.glow),
+        line = A(0.32, light.dim), lineStrong = A(0.62, light.dim), accent = 'ff' .. light.glow,
         accentDeep = A(0.3, light.glow), accentHover = A(0.45, light.glow), text = 'ffe9f1f3', muted = 'ffb3c2c6',
         subtle = 'ff8fa0a5', good = 'ff8fe06a', warn = 'ffffc04a', bad = 'ffff5a4a', gold = 'ffe0b55a',
-        violet = 'ffa98bf5', clear = '00000000', battleDim = A(0.55, '020507'),
+        violet = 'ffa98bf5', clear = '00000000', battleDim = A(0.14, '020507'),
     }
 end
 
 local kColors = {
     metal = MetalColors(kLight),
     modern = {
-        page = 'ff03060a', rail = 'd105080b', bar = 'd105080b', panel = A(0.86, '0a1015'), field = A(0.06, 'ffffff'),
-        raised = A(0.07, 'ffffff'), hover = A(0.12, 'ffffff'), selected = A(0.14, kLight.glow),
+        page = 'ff03060a', rail = 'd105080b', bar = 'd105080b', panel = A(0.84, '0a1015'), field = A(0.72, '1e2328'),
+        raised = A(0.72, '20262a'), hover = A(0.12, 'ffffff'), selected = A(0.14, kLight.glow),
         line = A(0.09, 'ffffff'), lineStrong = A(0.16, 'ffffff'), accent = 'ff' .. kLight.glow,
-        accentDeep = 'ff' .. kLight.glow, accentHover = 'ffb4e4ec', text = 'ffe9f1f3', muted = 'ffb3c2c6',
+        accentDeep = 'ff6cb4c2', accentHover = 'ff86c9d6', text = 'ffe9f1f3', muted = 'ffb3c2c6',
         subtle = 'ff8fa0a5', good = 'ff8fe06a', warn = 'ffffc04a', bad = 'ffff6a5e', gold = 'ffe0b55a',
-        violet = 'ffa98bf5', clear = '00000000', battleDim = A(0.69, '03060a'),
+        violet = 'ffa98bf5', clear = '00000000', battleDim = A(0.14, '03060a'),
     },
 }
 
@@ -182,8 +183,8 @@ function PanelLayers(kind, fill, line, lit)
     end
     local layers = { layer }
     if lit and Metal() then
-        local tube = { l = 0, t = 0, r = 0, b = 0, cut = corner, line = 1, core = 'ff' .. Light.core,
-            glow = 'ff' .. Light.glow, intensity = 0.7, wash = 14, washColor = 'ff' .. Light.glow, washAlpha = 0.3 }
+        local tube = { l = 0, t = 0, r = 0, b = 0, cut = corner, line = 1, core = A(0.78, Light.core),
+            glow = 'ff' .. Light.glow, intensity = 0.35, wash = 8, washColor = 'ff' .. Light.glow, washAlpha = 0.14 }
         table.insert(layers, tube)
     elseif line and line ~= fill and string.sub(line, 1, 2) ~= '00' then
         layer.line = lit and 1.5 or 1

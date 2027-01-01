@@ -16,6 +16,7 @@
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/MemBufferStream.h"
 #include "scfa/core/utils/Logging.h"
+#include "lua/LuaGcSweepAfter.h"
 #include "lua/LuaObject.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/entity/EntityDb.h"
@@ -30,8 +31,8 @@ namespace moho
   namespace
   {
     std::vector<SSimFlatten> sFlattenLog;
-#if SCFA_ARCH_64BIT
-    std::vector<SimBlockLane::HeldBlock> sRestoredHeld;
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    std::vector<SimBlockLane::HeldNumber> sRestoredHeld;
 #endif
     std::unique_ptr<SSimKeyframeHeader> sRestore;
 
@@ -44,8 +45,10 @@ namespace moho
     std::unordered_map<std::uint64_t, void*> sRestoredBlocks;
     std::vector<SFormationPointer> sRestoredFormationPointers;
 
-    // An ACU upgrading when the keyframe was saved: the 'started' notify message its OnWorkBegin sent
-    // before then (lua/sim/units/ACUUnit.lua, Unit:SendNotifyMessage), in that message's fields.
+    /**
+     * An ACU upgrading when the keyframe was saved: the 'started' notify message its OnWorkBegin sent
+     * before then (lua/sim/units/ACUUnit.lua, Unit:SendNotifyMessage), in that message's fields.
+     */
     struct SRestoredEnhancement
     {
       std::string id;
@@ -141,38 +144,8 @@ namespace moho
       delete sRestoredUiData.exchange(data.release());
     }
 
+#if !SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
     constexpr std::size_t kUnheldBlockBytes = 2048u;
-
-#if SCFA_ARCH_64BIT
-    static_assert(kUnheldBlockBytes == SimBlockLane::kBlockBytes);
-
-    // A block's first word is a vtable when it held an object. The save and the restore run the same
-    // build, at another load address; this anchor turns such a word into an offset and back.
-    const char kImageAnchor = 0;
-    constexpr std::int64_t kImageReach = std::int64_t{1} << 30;
-    constexpr std::uint64_t kImageRelative = std::uint64_t{0xFAF0} << 48;
-
-    [[nodiscard]] std::uint64_t PackFirstWord(
-      const std::uint64_t word
-    ) noexcept
-    {
-      const std::int64_t offset = static_cast<std::int64_t>(word - reinterpret_cast<std::uintptr_t>(&kImageAnchor));
-      if (offset <= -kImageReach || offset >= kImageReach) {
-        return word;
-      }
-      return kImageRelative | (static_cast<std::uint64_t>(offset + kImageReach));
-    }
-
-    [[nodiscard]] std::uint64_t UnpackFirstWord(
-      const std::uint64_t word
-    ) noexcept
-    {
-      if ((word & (std::uint64_t{0xFFFF} << 48)) != kImageRelative) {
-        return word;
-      }
-      const std::int64_t offset = static_cast<std::int64_t>(word & ~(std::uint64_t{0xFFFF} << 48)) - kImageReach;
-      return reinterpret_cast<std::uintptr_t>(&kImageAnchor) + static_cast<std::uint64_t>(offset);
-    }
 #endif
   } // namespace
 
@@ -210,39 +183,15 @@ namespace moho
     header.flattens = sFlattenLog;
 
     const global_State* const lua = sim.mLuaState->m_state->l_G;
+    lua::FinishSweepAfter(lua);
     header.luaBlocks = lua->nblocks;
     header.luaThreshold = lua->GCthreshold;
 
-    header.laneBlocks.clear();
-    header.laneBytes.clear();
-    header.heldBlocks.clear();
+    header.laneNumbers.clear();
+    header.heldNumbers.clear();
     header.heldSizes.clear();
-    header.heldBytes.clear();
-#if SCFA_ARCH_64BIT
-    const auto packBlock = [](void* const block, std::uint8_t* const out) {
-      std::memcpy(out, block, SimBlockLane::kBlockBytes);
-      std::uint64_t firstWord = 0;
-      std::memcpy(&firstWord, out, sizeof(firstWord));
-      firstWord = PackFirstWord(firstWord);
-      std::memcpy(out, &firstWord, sizeof(firstWord));
-    };
-    const std::vector<void*>& freeBlocks = SimBlockLane::FreeBlocks();
-    header.laneBytes.resize(freeBlocks.size() * SimBlockLane::kBlockBytes);
-    std::uint8_t* out = header.laneBytes.data();
-    for (void* const block : freeBlocks) {
-      header.laneBlocks.push_back(reinterpret_cast<std::uintptr_t>(block));
-      packBlock(block, out);
-      out += SimBlockLane::kBlockBytes;
-    }
-    const std::vector<SimBlockLane::HeldBlock>& heldBlocks = SimBlockLane::HeldBlocks();
-    header.heldBytes.resize(heldBlocks.size() * SimBlockLane::kBlockBytes);
-    out = header.heldBytes.data();
-    for (const SimBlockLane::HeldBlock& held : heldBlocks) {
-      header.heldBlocks.push_back(reinterpret_cast<std::uintptr_t>(held.block));
-      header.heldSizes.push_back(held.bytes);
-      packBlock(held.block, out);
-      out += SimBlockLane::kBlockBytes;
-    }
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    header.laneNumbers = SimBlockLane::FreeNumbers();
 #endif
   }
 
@@ -254,49 +203,23 @@ namespace moho
 
     sRestoredBlocks.clear();
     sRestoredFormationPointers.clear();
-#if SCFA_ARCH_64BIT
-    const auto unpackBlock = [](const std::uint64_t saved, const std::uint8_t* const in) {
-      void* const block = ::operator new(SimBlockLane::kBlockBytes);
-      std::memcpy(block, in, SimBlockLane::kBlockBytes);
-      std::uint64_t firstWord = 0;
-      std::memcpy(&firstWord, in, sizeof(firstWord));
-      firstWord = UnpackFirstWord(firstWord);
-      std::memcpy(block, &firstWord, sizeof(firstWord));
-      sRestoredBlocks[saved] = block;
-      return block;
-    };
-    std::vector<void*> freeBlocks;
-    freeBlocks.reserve(header.laneBlocks.size());
-    const std::uint8_t* in = header.laneBytes.data();
-    if (header.laneBytes.size() == header.laneBlocks.size() * SimBlockLane::kBlockBytes) {
-      for (const std::uint64_t saved : header.laneBlocks) {
-        freeBlocks.push_back(unpackBlock(saved, in));
-        in += SimBlockLane::kBlockBytes;
-      }
-    }
-    SimBlockLane::SetFreeBlocks(std::move(freeBlocks));
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    SimBlockLane::SetFreeNumbers(std::move(header.laneNumbers));
     sRestoredHeld.clear();
-    in = header.heldBytes.data();
-    if (
-      header.heldBytes.size() == header.heldBlocks.size() * SimBlockLane::kBlockBytes &&
-      header.heldSizes.size() == header.heldBlocks.size()
-    ) {
-      for (std::size_t i = 0; i < header.heldBlocks.size(); ++i) {
+    if (header.heldSizes.size() == header.heldNumbers.size()) {
+      for (std::size_t i = 0; i < header.heldNumbers.size(); ++i) {
+        SimBlockLane::NoteUsed(header.heldNumbers[i]);
         sRestoredHeld.push_back(
-          SimBlockLane::HeldBlock{
-            nullptr, static_cast<std::size_t>(header.heldSizes[i]), unpackBlock(header.heldBlocks[i], in)
-          }
+          SimBlockLane::HeldNumber{nullptr, static_cast<std::size_t>(header.heldSizes[i]), header.heldNumbers[i]}
         );
-        in += SimBlockLane::kBlockBytes;
       }
     }
 #endif
-    header.laneBlocks.clear();
-    header.laneBytes.clear();
-    header.heldBlocks.clear();
+    header.laneNumbers.clear();
+    header.heldNumbers.clear();
     header.heldSizes.clear();
-    header.heldBytes.clear();
 
+    gSimArchiveHasLaneState.store(header.hasLaneState);
     sRestore = std::make_unique<SSimKeyframeHeader>(std::move(header));
     gSimExactArchive.store(true);
     gSimKeyframeRestoring.store(true);
@@ -325,6 +248,11 @@ namespace moho
         *pointer.slot = nullptr;
         continue;
       }
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+      // Null when the formation was gone in the saved game: the unit remembers only its number (SInfoCache).
+      const auto found = sRestoredBlocks.find(pointer.saved);
+      *pointer.slot = found != sRestoredBlocks.end() ? found->second : nullptr;
+#else
       void*& block = sRestoredBlocks[pointer.saved];
       if (block == nullptr) {
         // The block went back to the general allocator in the saved game. `Unit::GetFormationVector`
@@ -333,11 +261,12 @@ namespace moho
         std::memset(block, 0, kUnheldBlockBytes);
       }
       *pointer.slot = block;
+#endif
     }
     sRestoredFormationPointers.clear();
     sRestoredBlocks.clear();
-#if SCFA_ARCH_64BIT
-    SimBlockLane::AdoptHeldBlocks(std::move(sRestoredHeld));
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    SimBlockLane::AdoptHeldNumbers(std::move(sRestoredHeld));
     sRestoredHeld.clear();
 #endif
   }
@@ -371,11 +300,28 @@ namespace moho
       sim.mCommandSources[index].mTimeouts = header.timeouts[index];
     }
 
-    global_State* const lua = sim.mLuaState->m_state->l_G;
-    lua->nblocks = static_cast<lu_mem>(header.luaBlocks);
-    lua->GCthreshold = static_cast<lu_mem>(header.luaThreshold);
+    global_State* const heap = sim.mLuaState->m_state->l_G;
+    heap->nblocks = static_cast<lu_mem>(header.luaBlocks);
+    heap->GCthreshold = static_cast<lu_mem>(header.luaThreshold);
+    (void)lua::MarkLoadedHeap(sim.mLuaState); // lua_GcMarkAtLoad
 
     sFlattenLog = header.flattens;
+    sRestore.reset();
+  }
+
+  void SIM_DropKeyframeRestore()
+  {
+    if (sRestore == nullptr) {
+      return;
+    }
+    scfa::Logf("A game left before it was restored from beat %u; the next one starts as its own", sRestore->beat);
+    gSimExactArchive.store(false);
+    gSimKeyframeRestoring.store(false);
+    sRestoredBlocks.clear();
+    sRestoredFormationPointers.clear();
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    sRestoredHeld.clear();
+#endif
     sRestore.reset();
   }
 

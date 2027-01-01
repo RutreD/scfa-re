@@ -68,7 +68,9 @@ namespace
     return file;
   }
 
-  /** An 8x8x4 volume of B8G8R8A8 with one level, which WriteDds doesn't write. */
+  /**
+   * An 8x8x4 volume of B8G8R8A8 with one level, which WriteDds doesn't write.
+   */
   [[nodiscard]] Bytes VolumeFile()
   {
     std::uint32_t header[32] = {};
@@ -118,7 +120,9 @@ namespace
       }
     }
 
-    /** The first level's bytes of a 2D texture's first slice. */
+    /**
+     * The first level's bytes of a 2D texture's first slice.
+     */
     [[nodiscard]] Bytes FirstLevel(
       ID3D11Texture2D* const texture,
       const std::uint32_t rowBytes,
@@ -233,7 +237,9 @@ TEST_F(
   }
 }
 
-// The picture is Existing_ImageCodec.PictureD3dxFaultsOn's.
+/**
+ * The picture is Existing_ImageCodec.PictureD3dxFaultsOn's.
+ */
 TEST_F(
   D3dx11Texture,
   APictureTheDllFaultsOnBecomesATexture

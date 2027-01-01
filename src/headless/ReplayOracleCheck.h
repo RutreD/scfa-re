@@ -23,7 +23,7 @@
 // about: "beat army entities visible digest", the digest over every entity's id, publication,
 // mode, `CanViewSee` and `ViewShowsMesh`. Unfocused (-1) it asks about every army, as the server will; focused,
 // about the focus army only. Each army's lines from an unfocused run must equal its lines from
-// the run focused on it (scripts/server/oracle_digest_compare.py).
+// the run focused on it (tools/replays/Views.h).
 //
 // Every beat it also builds the spatial oracle (remote/SpatialOracle.h, plan WPR.44) and checks
 // that its set for each army it asks about (every army unfocused, the focus army otherwise)
@@ -34,19 +34,27 @@ namespace scfa::headless
   class CReplayOracleCheck final : public moho::CSyncObserver
   {
   public:
-    /** `digestPath` empty: no digest file. */
+    /**
+     * `digestPath` empty: no digest file.
+     */
     explicit CReplayOracleCheck(const std::string& digestPath);
     ~CReplayOracleCheck() override;
 
-    /** The digest file could be opened (always true without one). */
+    /**
+     * The digest file could be opened (always true without one).
+     */
     [[nodiscard]] bool IsOpen() const noexcept;
 
-    /** Runs after every `Sim::Sync` from now on (one check at a time). */
+    /**
+     * Runs after every `Sim::Sync` from now on (one check at a time).
+     */
     void Install();
     void Uninstall();
 
     [[nodiscard]] std::string Summary() const;
-    /** Entity-beats where the oracle and the sim disagree (should stay 0). */
+    /**
+     * Entity-beats where the oracle and the sim disagree (should stay 0).
+     */
     [[nodiscard]] std::uint64_t Failures() const noexcept;
 
   private:

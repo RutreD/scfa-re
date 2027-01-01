@@ -10,7 +10,7 @@ OLD = { 'ren_HdrEffectCover 0', 'ren_HdrShieldSoft 0', 'ren_HdrBloomRoom 0', 're
 NEW = { 'ren_HdrEffectCover 0.6', 'ren_HdrShieldSoft 0.4', 'ren_HdrBloomRoom 0.6', 'ren_DynLightsBright 0.7' }
 AB_STEPS = {
     -- every bloom and the lights on, as the Ultra preset has them; the interface off
-    { 'warm', { 'ren_Hdr 1', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_HdrAutoExposure 0', 'ren_Bloom 1',
+    { 'warm', { 'ren_Hdr 1', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_HdrAutoExposure 0', 'ren_Bloom 1',
         'ren_BloomWide 1', 'ren_HdrBloom 0.4', 'ren_DynLights 4', 'ren_CloudShadows 0',
         "UI_Lua import('/lua/ui/game/gamemain.lua').HideGameUI('on')" }, 'close' },
     { 'sand_old', OLD, 'close' },

@@ -21,7 +21,9 @@
 
 namespace scfa::remote::wire
 {
-  /** A grid as the client tests it: row-major, one byte per cell, 1 where it is visible. */
+  /**
+   * A grid as the client tests it: row-major, one byte per cell, 1 where it is visible.
+   */
   struct SGridBits
   {
     std::uint32_t width = 0;
@@ -31,9 +33,13 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SGridBits& other) const noexcept = default;
   };
 
-  /** Writes `current` as a delta against `baseline` (null: all hidden). False on a malformed grid. */
+  /**
+   * Writes `current` as a delta against `baseline` (null: all hidden). False on a malformed grid.
+   */
   [[nodiscard]] bool EncodeGridDelta(const SGridBits& current, const SGridBits* baseline, BitWriter& writer);
-  /** The words `EncodeGridDeltaInPlace` keeps a grid of this many cells in. */
+  /**
+   * The words `EncodeGridDeltaInPlace` keeps a grid of this many cells in.
+   */
   [[nodiscard]] constexpr std::size_t GridSeenWords(
     const std::size_t cells
   ) noexcept

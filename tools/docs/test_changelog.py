@@ -1,6 +1,7 @@
 """The changelog: entries from the commits' notes with their types, the pages made from a version's data, and that the
 pages in the repository are the ones their data makes."""
 
+import datetime as dt
 import os
 import sys
 import unittest
@@ -31,6 +32,44 @@ DATA = {
 
 def area(areas, name):
     return next(a["entries"] for a in areas if a["name"] == name)
+
+
+class Headings(unittest.TestCase):
+    def test_perf_is_speed_whatever_its_scope(self):
+        self.assertEqual(changelog.heading_for("perf(ui): icons draw in one call"), "Speed")
+
+    def test_scope_picks_the_heading(self):
+        self.assertEqual(changelog.heading_for("feat(launcher): a sound for a found match"), "Launcher")
+        self.assertEqual(changelog.heading_for("fix(sim): units stop at the edge"), "Gameplay")
+        self.assertEqual(
+            changelog.heading_for("fix(diagnostics,android): a crash leaves where"), "Crash and desync reports"
+        )
+
+    def test_unknown_scope_or_no_type_is_other(self):
+        self.assertEqual(changelog.heading_for("fix(weird): something"), changelog.OTHER)
+        self.assertEqual(changelog.heading_for("fix: something"), changelog.OTHER)
+        self.assertEqual(changelog.heading_for("Merge pull request #1"), changelog.OTHER)
+
+
+class NoteTypes(unittest.TestCase):
+    def test_a_leading_type_in_brackets_names_the_type(self):
+        self.assertEqual(changelog.split_type("[removed] The old menu.", "new"), ("removed", "The old menu."))
+        self.assertEqual(changelog.split_type("[Changed]\tIt waits.", "new"), ("changed", "It waits."))
+
+    def test_without_one_the_type_is_the_commits(self):
+        self.assertEqual(changelog.split_type("Shadows stay sharp.", "fixed"), ("fixed", "Shadows stay sharp."))
+        self.assertEqual(changelog.split_type("[sic] is no type.", "fixed"), ("fixed", "[sic] is no type."))
+
+
+class NextTag(unittest.TestCase):
+    def test_counts_releases_and_nightlies_of_the_month(self):
+        today = dt.datetime(2026, 12, 17, tzinfo=dt.timezone.utc)
+        tags = ["2026.12.003", "2026.12.004-nightly", "2026.11.016", "2026.12.17.001"]
+        self.assertEqual(changelog.next_tag(tags, today), "2026.12.005")
+
+    def test_first_of_the_month(self):
+        today = dt.datetime(2027, 1, 2, tzinfo=dt.timezone.utc)
+        self.assertEqual(changelog.next_tag(["2026.12.005"], today), "2027.01.001")
 
 
 class FromCommits(unittest.TestCase):
@@ -127,21 +166,6 @@ class Pages(unittest.TestCase):
         self.assertIn("| A sky. |", changelog.render_index([DATA]))
         self.assertIn("| Sky and speed. |", changelog.render_index([dict(DATA, summary="Sky and speed.")]))
 
-    def test_the_release_page_needs_no_file_of_the_repository(self):
-        text = changelog.render_body(DATA)
-        self.assertTrue(text.startswith("## What changed since 2026.12.004\n"))
-        self.assertIn("- ![New](https://img.shields.io/badge/New-1a7f37) **A sky.** With clouds.", text)
-        self.assertNotIn("badges/", text)
-        self.assertNotIn("abc1234", text)
-
-    def test_a_long_list_stops_and_links_its_page(self):
-        text = changelog.render_body(DATA, 150)
-        self.assertLess(len(text), 400)
-        self.assertRegex(text, r"\d more in \[the changelog\]\(.*/docs/changelog/2026\.12\.005\.md\)")
-
-    def test_a_version_without_notes_says_so(self):
-        self.assertIn("No player-facing changes.", changelog.render_body(dict(DATA, areas=[])))
-
 
 class PullRequestOfACommit(unittest.TestCase):
     def test_a_title_that_ends_with_a_number_gives_the_entry_its_pull_request(self):
@@ -193,7 +217,7 @@ class AfterARebase(unittest.TestCase):
             },
             {"name": "Interface", "entries": [{"type": "new", "text": "A panel.", "commits": ["f00f00f00"]}]},
         ]
-        made = changelog.carried(kept, fresh)
+        made = changelog.carried(kept, fresh, ["a1b2c3d4e5", "new1new1n", "f00f00f00"])
         self.assertEqual(
             [(area["name"], [(entry["text"], entry.get("commits")) for entry in area["entries"]]) for area in made],
             [
@@ -209,6 +233,60 @@ class AfterARebase(unittest.TestCase):
             ],
         )
 
+    def test_an_entry_given_to_a_commit_without_a_note_stays(self):
+        kept = [{"name": "Speed", "entries": [{"type": "faster", "text": "By --note.", "commits": ["a1b2c3d4e"]}]}]
+        self.assertEqual(changelog.carried(kept, [], ["a1b2c3d4e5"]), kept)
+
+
+class Unanswered(unittest.TestCase):
+    def waiting(self, message, files=("cmake/a.cmake",), **data):
+        data = dict({"areas": []}, **data)
+        return [why for _, _, why in changelog.unanswered(data, [("a1b2c3d4e", message, list(files))])]
+
+    def test_a_commit_without_a_note_waits_for_an_answer(self):
+        self.assertEqual(self.waiting("fix(release): the package has its textures"), ["no note"])
+        self.assertEqual(self.waiting("Some words of a contributor"), ["no note"])
+
+    def test_none_and_the_quiet_types_need_no_answer(self):
+        self.assertEqual(self.waiting("fix(ui): a\n\nPlayer-Note: none"), [])
+        self.assertEqual(self.waiting("docs(changelog): a", ["docs/changelog/next.md"]), [])
+
+    def test_a_quiet_type_that_changes_the_game_waits(self):
+        self.assertEqual(self.waiting("test(sim): a", ["tests/a.cpp", "src/a.cpp"]), ["no note"])
+
+    def test_a_note_that_a_bad_merge_of_the_data_lost_is_named(self):
+        message = "fix(ui): a\n\nPlayer-Note: [changed] It waits."
+        self.assertEqual(self.waiting(message), ["its note is not in the data"])
+        there = [{"name": "Interface", "entries": [{"type": "changed", "text": "It waits.", "commits": ["b2"]}]}]
+        self.assertEqual(self.waiting(message, areas=there), [])
+
+    def test_an_entry_with_its_hash_or_no_entry_answers_it(self):
+        reworded = [{"name": "Interface", "entries": [{"type": "new", "text": "Reworded.", "commits": ["a1b2c3d"]}]}]
+        self.assertEqual(self.waiting("feat(ui): a\n\nPlayer-Note: A.", areas=reworded), [])
+        self.assertEqual(self.waiting("build: a", no_entry=["a1b2c3d4e5"]), [])
+
+
+class Answers(unittest.TestCase):
+    COMMITS = (
+        ("a1b2c3d4e", "fix(linux): the package has its textures (#7)\n\nLong words.", []),
+        ("b2c3d4e5f", "build: a", []),
+    )
+
+    def test_a_note_becomes_the_entry_the_commit_would_have_made(self):
+        data = {"previous": "2026.12.004", "areas": []}
+        changelog.answer(data, self.COMMITS, [("a1b2c3d", "The menu has its pictures.")], ["b2c3d4e"])
+        self.assertEqual(
+            area(data["areas"], "Linux, macOS and Android"),
+            [{"type": "fixed", "text": "The menu has its pictures.", "commits": ["a1b2c3d4e"], "pulls": [7]}],
+        )
+        self.assertEqual(data["no_entry"], ["b2c3d4e5f"])
+        self.assertEqual(changelog.unanswered(data, self.COMMITS), [])
+
+    def test_a_commit_that_is_not_there_or_an_empty_note_stops_it(self):
+        for notes, no_entry in (([], ["fffffff"]), ([], [""]), ([("a1b2c3d", "none")], [])):
+            with self.assertRaises(SystemExit):
+                changelog.answer({"previous": "2026.12.004", "areas": []}, self.COMMITS, notes, no_entry)
+
 
 class NotReleasedYet(unittest.TestCase):
     def test_a_number_links_its_pull_request_and_code_and_links_stay(self):
@@ -216,10 +294,9 @@ class NotReleasedYet(unittest.TestCase):
         self.assertIn("([#479](%s/issues/479))" % changelog.REPO, made)
         self.assertIn("[#12](x), `#5` and <a href=\"y#1\">this</a>", made)
 
-    def test_the_page_of_a_version_links_the_numbers_and_the_release_page_keeps_them(self):
+    def test_the_page_of_a_version_links_the_numbers(self):
         data = dict(DATA, areas=[{"name": "Speed", "entries": [{"type": "faster", "text": "Big games (#7)."}]}])
         self.assertIn("[#7](%s/issues/7)" % changelog.REPO, changelog.render_page(data))
-        self.assertIn("Big games (#7).", changelog.render_body(data))
 
     def test_new_notes_are_added_to_their_areas_and_a_reworded_entry_is_kept(self):
         kept = [{"name": "Speed", "entries": [{"type": "faster", "text": "Reworded by hand.", "commits": ["a1"]}]}]

@@ -31,7 +31,7 @@ namespace moho
     mBoneNameToIndex.push_back(rootNameIndex);
 
     UpdateBoneBounds();
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
     BuildSubtreeMasks();
 #endif
   }

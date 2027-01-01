@@ -20,10 +20,14 @@ namespace scfa
 
     SHA256() noexcept;
 
-    /** Appends `size` bytes. */
+    /**
+     * Appends `size` bytes.
+     */
     void Update(const void* data, std::size_t size) noexcept;
 
-    /** The digest of everything appended so far; the hasher can keep going. */
+    /**
+     * The digest of everything appended so far; the hasher can keep going.
+     */
     [[nodiscard]] Digest Snapshot() const noexcept;
 
   private:

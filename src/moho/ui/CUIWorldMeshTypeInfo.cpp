@@ -59,8 +59,10 @@ void moho::register_CUIWorldMeshTypeInfoStartup()
   (void)Acquire();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CUIWorldMeshTypeInfoStartup_9897a7,
   moho::register_CUIWorldMeshTypeInfoStartup

@@ -22,7 +22,7 @@
 -- width and height in `at` size the node in units. A node may name one made after it: every node is made first, then placed. A text node's style names an entry of Styles (its size, colour and
 -- boldness), which size, color and bold in the node override. A 'custom' node runs make(parent, dialog) at its place in
 -- the list, for what the kinds don't cover. A 'list' node is the launcher's list (Widgets.VirtualList): its columns,
--- items, onPick(item, dialog) and opts as VirtualList takes them, placed by `at` like any node (give it left, right,
+-- items, onPick(item, dialog, double) and opts as VirtualList takes them, placed by `at` like any node (give it left, right,
 -- top and bottom, or a height); dialog.nodes[id]:SetItems(items) fills it again later. Later steps solve this layout
 -- in the engine. A 'group' node is an empty control holding its own children, placed inside it (fill = true sizes it from
 -- its edges; hit = true lets it take the mouse); a 'tabs' node is the launcher's tab row (tabs = { {key, label}, ... },
@@ -90,9 +90,9 @@ local kinds = {
     end,
     list = function(parent, spec, dialog)
         local onPick = spec.onPick
-        local list = Widgets.VirtualList(parent, spec.columns or {}, function(item)
+        local list = Widgets.VirtualList(parent, spec.columns or {}, function(item, double)
             if onPick then
-                onPick(item, dialog)
+                onPick(item, dialog, double)
             end
         end, spec.opts)
         if spec.height then

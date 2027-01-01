@@ -435,7 +435,9 @@ namespace
     EXPECT_EQ(Num("return ScfaLobbyApi.NumSlots()"), 16);
   }
 
-  // The room screen over it: the note in the picture's place, and the map as if it had always been there afterwards.
+  /**
+   * The room screen over it: the note in the picture's place, and the map as if it had always been there afterwards.
+   */
   TEST_F(
     LuaLobbyMap,
     TheRoomShowsHowFarItIsThenTheMap
@@ -453,6 +455,9 @@ namespace
       lobbyImports['/lua/ui/maputil.lua'] = MapUtil
       LOC = function(text) return text end
     )");
+    LoadModule("lobbyweather", std::string(SCFA_LAUNCHER_LUA_DIR) + "/../lobby/lobbyweather.lua");
+    Run("lobbyImports['/scfa/modules/lua/ui/lobby/lobbyweather.lua'] = lobbyweather");
+    Run("lobbyImports['/scfa/modules/lua/ui/room/mapmarks.lua'] = { Fit = function() end }");
     LoadModule("room", std::string(SCFA_LAUNCHER_LUA_DIR) + "/../room/roomview.lua");
     Run(R"(
       local Room
@@ -467,7 +472,7 @@ namespace
           IsHost = function() return false end }, { __index = ScfaLobbyApi }),
         mapName = {}, mapSizeText = {}, mapPlayers = {}, mapVersion = {}, mapDescription = {}, descriptionChars = 40,
         changeMap = { SetEnabled = function() end }, preview = picture,
-        mapNote = { SetText = function(self, text) self.text = text end }, mapAgain = {} }, Room)
+        mapWeather = {}, mapNote = { SetText = function(self, text) self.text = text end }, mapAgain = {} }, Room)
       picture.shows = 'the map before'
       SetMap(A) RunThreads() RunThreads()
       screen:RefreshMap() screen:RefreshMap()

@@ -8,6 +8,20 @@ do
     local fafOptions = actions.Options
     local fafKeyBindings = actions.KeyBindings
 
+    local langMod
+    local function Lang()
+        if langMod == nil then
+            local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+            langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+        end
+        return langMod or nil
+    end
+    local function T(text, ...)
+        local m = Lang()
+        if m then return m.T(text, unpack(arg)) end
+        return arg.n > 0 and string.format(text, unpack(arg)) or text
+    end
+
     -- In the Android app the menu is always the launcher's, as all its screens are.
     local function Wanted()
         if HasCommandLineArg('/fafmenu') then
@@ -43,14 +57,19 @@ do
         if tableID ~= 'singlePlayer' and tableID ~= 'replay' then
             local ok, available = pcall(function() return import('/scfa/modules/lua/ui/game/savevote.lua').Available() end)
             if ok and available then
-                table.insert(list, { action = 'ScfaSaveVote', label = 'Save game (every player agrees)' })
+                table.insert(list, { action = 'ScfaSaveVote', label = T('Save game (every player agrees)') })
             end
         end
+        local canReturn = GetEngineInfo and GetEngineInfo().CanReturnToLauncher
         for _, entry in (menus.main[tableID] or {}) do
             if not ranked or not entry.hideWhenRanked then
+                if canReturn and (entry.action == 'ExitSPGame' or entry.action == 'ExitMPGame') then
+                    table.insert(list, { action = 'ScfaExitToMenu', label = T('Exit to Menu') })
+                    canReturn = false
+                end
                 -- FAF says "Exit to Windows", which a phone has not.
                 if rawget(_G, 'ScfaLogs_Share') and (entry.action == 'ExitSPGame' or entry.action == 'ExitMPGame') then
-                    entry = { action = entry.action, label = 'Exit the game', disableOnGameOver = entry.disableOnGameOver }
+                    entry = { action = entry.action, label = T('Exit the game'), disableOnGameOver = entry.disableOnGameOver }
                 end
                 table.insert(list, entry)
             end
@@ -62,7 +81,7 @@ do
             if at > 1 and list[at - 1].action == 'Return' then
                 at = at - 1
             end
-            table.insert(list, at, { action = 'ScfaShareLogs', label = 'Share log' })
+            table.insert(list, at, { action = 'ScfaShareLogs', label = T('Share log') })
         end
         return list
     end
@@ -191,7 +210,7 @@ do
     local touchBuildContent = BuildContent
     function BuildContent(contentID)
         touchBuildContent(contentID)
-        if rawget(_G, 'Griff_Wanted') and Griff_Wanted() and controls.contentGroup then
+        if ((rawget(_G, 'Touch_Screen') and Touch_Screen()) or (rawget(_G, 'Griff_Wanted') and Griff_Wanted())) and controls.contentGroup then
             import('/scfa/modules/lua/ui/griff/opened.lua').Add(controls.contentGroup)
         end
     end
@@ -242,6 +261,22 @@ end
 -- otherwise takes such a game back to the launcher, as End Game and the score screen do). ScfaQuitToDesktop tells the
 -- engine's ExitApplication which it is.
 do
+    actions.ScfaExitToMenu = function()
+        local langOk, Lang = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        local prompt = (langOk and type(Lang) == 'table' and Lang.T) and Lang.T("Leave this game and return to the main menu?")
+            or "Leave this game and return to the main menu?"
+        UIUtil.QuickDialog(GetFrame(0), prompt,
+            "<LOC _Yes>", function()
+                if GetEngineInfo().CanReturnToLauncher then
+                    rawset(_G, 'ScfaQuitToDesktop', nil)
+                    EscapeHandler.SafeQuit()
+                end
+            end,
+            "<LOC _No>", nil,
+            nil, nil,
+            true,
+            {escapeButton = 2, enterButton = 1, worldCover = true})
+    end
     local function QuitToDesktop()
         rawset(_G, 'ScfaQuitToDesktop', true)
         EscapeHandler.SafeQuit()

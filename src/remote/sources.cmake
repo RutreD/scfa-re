@@ -20,7 +20,9 @@ set(SCFA_REMOTE_SOURCES
   remote/ViewPackets.cpp
   remote/ViewFrames.cpp
   remote/ViewLanes.cpp
+  remote/SyncPolicy.cpp
   remote/SyncRouting.cpp
+  remote/UnknownContacts.cpp
   remote/ViewAudit.cpp
   remote/ViewIdMap.cpp
   remote/ViewJobs.cpp
@@ -30,6 +32,7 @@ set(SCFA_REMOTE_SOURCES
   remote/FrameWindow.cpp
   remote/ArmyRecords.cpp
   remote/CommandRecords.cpp
+  remote/OwnPathGather.cpp
   remote/wire/ArmyLane.cpp
   remote/wire/LuaSyncLane.cpp
   remote/wire/BitStream.cpp
@@ -65,6 +68,7 @@ set(SCFA_REMOTE_CLIENT_SOURCES
   remote/client/RemoteClientManager.cpp
   remote/client/RemoteSimDriver.cpp
   remote/client/ServerConnect.cpp
+  remote/client/ServerLinkView.cpp
   remote/client/ServerRelayConnector.cpp
   remote/client/SessionSummary.cpp
   remote/client/SyncRebuilder.cpp
@@ -73,6 +77,8 @@ set(SCFA_REMOTE_CLIENT_SOURCES
   remote/client/NetworkSimDriver.cpp
   remote/client/OwnUnitPredictor.cpp
   remote/client/PredictRoute.cpp
+  remote/client/FirstTargets.cpp
   remote/client/GuessRoute.cpp
   remote/client/PredictMotion.cpp
+  remote/client/PredictSteering.cpp
 )

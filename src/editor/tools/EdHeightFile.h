@@ -10,7 +10,9 @@
 
 namespace scfa::editor
 {
-  /** A grid of 16-bit heights, row by row (the height field's words: 1/128 of a game unit). */
+  /**
+   * A grid of 16-bit heights, row by row (the height field's words: 1/128 of a game unit).
+   */
   struct HeightImage
   {
     int width = 0;
@@ -25,7 +27,9 @@ namespace scfa::editor
   [[nodiscard]] std::expected<HeightImage, std::string>
   ReadHeightImage(const std::filesystem::path& file, int expectWidth, int expectHeight);
 
-  /** How an import reads its file (FAF Studio's import options): an image's channel, a raw file's layout. */
+  /**
+   * How an import reads its file (FAF Studio's import options): an image's channel, a raw file's layout.
+   */
   struct HeightReadOptions
   {
     int channel = 0; // 0 grey (the image as it is), 1 red, 2 green, 3 blue, 4 alpha
@@ -36,7 +40,9 @@ namespace scfa::editor
     int rawWidth = 0;
     int rawHeight = 0;
   };
-  /** ReadHeightImage with those options (the defaults read as ReadHeightImage does). */
+  /**
+   * ReadHeightImage with those options (the defaults read as ReadHeightImage does).
+   */
   [[nodiscard]] std::expected<HeightImage, std::string> ReadHeightImageWith(
     const std::filesystem::path& file,
     int expectWidth,
@@ -44,7 +50,9 @@ namespace scfa::editor
     const HeightReadOptions& options
   );
 
-  /** Writes a 32-bit BGRA picture (B in the low byte) as a PNG; the error when it can't. */
+  /**
+   * Writes a 32-bit BGRA picture (B in the low byte) as a PNG; the error when it can't.
+   */
   [[nodiscard]] std::expected<void, std::string>
   WriteColourPng(const std::filesystem::path& file, int width, int height, const std::vector<std::uint32_t>& bgra);
   /**
@@ -60,7 +68,9 @@ namespace scfa::editor
   [[nodiscard]] std::expected<void, std::string>
   WriteFloatImage(const std::filesystem::path& file, int width, int height, const std::vector<float>& values);
 
-  /** How ResampleHeights reads between samples (FAF Studio's img_resample filters). */
+  /**
+   * How ResampleHeights reads between samples (FAF Studio's img_resample filters).
+   */
   enum class ResampleFilter
   {
     Bilinear,
@@ -70,10 +80,14 @@ namespace scfa::editor
   };
   [[nodiscard]] const char* ResampleFilterName(ResampleFilter filter) noexcept;
 
-  /** The image resampled to `width` x `height` samples, read between samples; corners map to corners. */
+  /**
+   * The image resampled to `width` x `height` samples, read between samples; corners map to corners.
+   */
   HeightImage
   ResampleHeights(const HeightImage& image, int width, int height, ResampleFilter filter = ResampleFilter::Bilinear);
 
-  /** Every height times `scale`, kept within 0..65535. */
+  /**
+   * Every height times `scale`, kept within 0..65535.
+   */
   void ScaleHeights(HeightImage& image, float scale);
 } // namespace scfa::editor

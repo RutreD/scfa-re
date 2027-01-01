@@ -46,7 +46,7 @@ namespace moho
 
   scfa::RRef RDebugNavSteeringTypeInfo::NewRef()
   {
-    return debug_reflection::NewRef<RDebugNavSteering>(RDebugNavSteering::sType);
+    return debug_reflection::NewRef<RDebugNavSteering>();
   }
 
   scfa::RRef RDebugNavSteeringTypeInfo::CtrRef(

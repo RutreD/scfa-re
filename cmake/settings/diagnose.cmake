@@ -60,6 +60,18 @@ scfa_setting(address-known compile "passes over the known faults that memory-ign
   MACOS "-- the known one is in the order of the initializers, at which AddressSanitizer looks on Linux only"
   ANDROID "-- as on macOS")
 
+# For each file with global data AddressSanitizer writes a function that takes the data back at the end of the program. On
+# macOS that one is registered with a function of the C++ runtime, which the software x87 must not call
+# (scfa_x87_soft_calls_gate in cmake/ScfaPosix.cmake), so the memory tests' game was not built at all. Without it a
+# library's global data stays known after the library was unloaded, and the tests unload none that is compiled here.
+# https://github.com/Draiget/scfa-re/issues/1455
+scfa_setting(address-globals compile "the software x87 calls nothing but the compiler's own support, here too" FOR everything
+  WHEN ASAN
+  WINDOWS "-- it computes on the x87 unit"
+  LINUX "-- the linker makes a table of the data there, and nothing is registered"
+  MACOS -fsanitize-address-destructor=none
+  ANDROID "-- as on Linux")
+
 scfa_setting(races compile "reports two threads that touch the same memory without order" FOR everything WHEN TSAN
   WINDOWS "-- clang-cl has no ThreadSanitizer"
   LINUX -fsanitize=thread -fno-omit-frame-pointer
@@ -70,6 +82,13 @@ scfa_setting(races-link link "the same" FOR everything WHEN TSAN
   LINUX -fsanitize=thread
   MACOS -fsanitize=thread
   ANDROID -fsanitize=thread)
+
+# A definition and no option, so that a game for people has none of it: src/moho/sim/SimWorkerOrder.h.
+scfa_setting(order-check compile "the sim's parallel phases can run their pieces in another order" FOR engine WHEN ORDER_CHECK
+  WINDOWS /DSCFA_WORKER_ORDER_CHECK
+  LINUX -DSCFA_WORKER_ORDER_CHECK
+  MACOS -DSCFA_WORKER_ORDER_CHECK
+  ANDROID -DSCFA_WORKER_ORDER_CHECK)
 
 scfa_setting(coverage compile "counts which lines the tests reach" FOR everything WHEN LINE_COUNTS
   WINDOWS -fprofile-instr-generate -fcoverage-mapping

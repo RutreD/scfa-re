@@ -21,11 +21,15 @@ namespace
   using namespace std::string_view_literals;
   using scfa_core_tests::PatternBytes;
 
-  /** A stream with no overrides: every slot is the base's. */
+  /**
+   * A stream with no overrides: every slot is the base's.
+   */
   class BareStream final : public scfa::Stream
   {};
 
-  /** A stream whose window the test sets, and whose virtual slots record what reached them. */
+  /**
+   * A stream whose window the test sets, and whose virtual slots record what reached them.
+   */
   class WindowStream final : public scfa::Stream
   {
   public:
@@ -102,7 +106,9 @@ namespace
     Value = 0x1234,
   };
 
-  /** Everything a MemBufferStream holds, from its own buffer: what a reader would get from offset 0. */
+  /**
+   * Everything a MemBufferStream holds, from its own buffer: what a reader would get from offset 0.
+   */
   std::string ContentOf(
     const scfa::MemBufferStream& stream
   )

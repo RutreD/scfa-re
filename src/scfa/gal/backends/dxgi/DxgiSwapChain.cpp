@@ -3,11 +3,14 @@
 #include "DxgiSwapChain.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "DxgiFactory.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/core/utils/Unreachable.h"
 #include "scfa/gal/Head.hpp"
+#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/RenderTargetContext.hpp"
 
 namespace scfa::gal::dxgi
 {
@@ -39,18 +42,44 @@ namespace scfa::gal::dxgi
     desc.width = head.mWidth;
     desc.height = head.mHeight;
     desc.format = DXGI_FORMAT_B8G8R8A8_UNORM;
-    desc.fullscreen = head.mWindowed;
+    // The game's window is a child of its frame, which DXGI never gives the screen: in full screen that frame covers
+    // the display, and the chain is a window's, with all that a window's may do.
+    const bool child = (::GetWindowLongPtrW(desc.window, GWL_STYLE) & WS_CHILD) != 0;
+    desc.fullscreen = MayTakeTheScreen(head.mWindowed, head.mFitted, child);
     desc.refreshHz = head.framesPerSecond;
     desc.usage = DXGI_USAGE_RENDER_TARGET_OUTPUT | DXGI_USAGE_SHADER_INPUT;
     desc.bufferCount = bufferCount;
     desc.allowFlipModel = allowFlipModel;
-    if (desc.width == 0U || desc.height == 0U) {
+    if (head.mFitted || desc.width == 0U || desc.height == 0U) {
       RECT client{};
       ::GetClientRect(desc.window, &client);
       desc.width = static_cast<std::uint32_t>(std::max<LONG>(client.right - client.left, 1));
       desc.height = static_cast<std::uint32_t>(std::max<LONG>(client.bottom - client.top, 1));
     }
     return desc;
+  }
+
+  bool HasOwnImage(
+    const Head& head,
+    const std::uint32_t chainWidth,
+    const std::uint32_t chainHeight
+  ) noexcept
+  {
+    return head.mFitted && (head.mWidth != chainWidth || head.mHeight != chainHeight);
+  }
+
+  bool HasTheImageItAsksFor(
+    const Head& head,
+    const SwapChainDesc& chain,
+    RenderTarget* const drawn,
+    const bool own
+  )
+  {
+    if (drawn == nullptr || own != HasOwnImage(head, chain.width, chain.height)) {
+      return false;
+    }
+    const RenderTargetContext& image = *drawn->GetContext();
+    return !own || (image.width_ == head.mWidth && image.height_ == head.mHeight);
   }
 
   bool IsWindowMinimized(
@@ -73,6 +102,7 @@ namespace scfa::gal::dxgi
   {
     Release();
     mDesc = desc;
+    mAskedImages = desc.bufferCount;
 
     HRESULT result = E_FAIL;
     IDXGIFactory2* const factory2 = factory.Get2();
@@ -89,11 +119,14 @@ namespace scfa::gal::dxgi
         }
 
         const bool wantTearing = factory.SupportsTearing() && !desc.fullscreen;
-        // Attempt 0: everything asked for; 1: without tearing. An attempt that would repeat the one before
-        // (nothing left to drop) is skipped.
-        for (int attempt = 0; attempt < 2 && mSwapChain == nullptr; ++attempt) {
+        // Exclusive full screen refuses a chain with the display's signal.
+        const bool wantSignal = desc.followsDisplay && !desc.fullscreen;
+        // Attempt 0: everything asked for; 1: without tearing; 2: without the display's signal either. An attempt
+        // that would repeat the one before (nothing left to drop) is skipped.
+        for (int attempt = 0; attempt < 3 && mSwapChain == nullptr; ++attempt) {
           const bool tearing = wantTearing && attempt < 1;
-          if (attempt == 1 && !wantTearing) {
+          const bool signal = wantSignal && attempt < 2;
+          if ((attempt == 1 && !wantTearing) || (attempt == 2 && !wantSignal)) {
             continue;
           }
 
@@ -111,7 +144,8 @@ namespace scfa::gal::dxgi
             (model == SwapModel::FlipDiscard) ? DXGI_SWAP_EFFECT_FLIP_DISCARD : DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL;
           chainDesc.AlphaMode = DXGI_ALPHA_MODE_IGNORE;
           chainDesc.Flags = DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH |
-            (tearing ? static_cast<UINT>(DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) : 0U);
+            (tearing ? static_cast<UINT>(DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING) : 0U) |
+            (signal ? static_cast<UINT>(DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) : 0U);
 
           DXGI_SWAP_CHAIN_FULLSCREEN_DESC fullscreenDesc{};
           fullscreenDesc.RefreshRate.Numerator = desc.refreshHz;
@@ -170,6 +204,18 @@ namespace scfa::gal::dxgi
       mDesc.bufferCount = chainDesc.BufferCount;
     }
 
+    ComPtr<IDXGISwapChain2> chain2;
+    if (
+      (mFlags & DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT) != 0U && SUCCEEDED(mSwapChain.As(&chain2)) &&
+      SUCCEEDED(chain2->SetMaximumFrameLatency(static_cast<UINT>(kFramesAheadMost)))
+    ) {
+      mDisplaySignal = chain2->GetFrameLatencyWaitableObject();
+      // It begins with one for each image it lets wait.
+      mSignals.Take([this](const std::chrono::milliseconds longest) {
+        return Signalled(longest);
+      });
+    }
+
     // The engine handles Alt+Enter itself (and D3D9 never saw it).
     static_cast<void>(factory.Get()->MakeWindowAssociation(desc.window, DXGI_MWA_NO_ALT_ENTER));
 
@@ -212,6 +258,10 @@ namespace scfa::gal::dxgi
       static_cast<void>(mSwapChain->GetFullscreenState(&fullscreen, nullptr));
     }
     UINT flags = PresentFlags(vsync, mAllowTearing, fullscreen != FALSE, mTearingDisabled);
+    // Before this image, whose own signal counts and can come before Present returns.
+    mSignals.BeforePicture([this](const std::chrono::milliseconds longest) {
+      return Signalled(longest);
+    });
 
     PresentResult present;
     present.result = mSwapChain->Present(vsync ? 1U : 0U, flags);
@@ -238,7 +288,52 @@ namespace scfa::gal::dxgi
       scfa::Warnf("DXGI: present skipped (HRESULT 0x%08lX)", static_cast<unsigned long>(present.result));
     }
     mLastPresent = present.status;
+    if (present.status != PresentStatus::Presented) {
+      mSignals.Gone(); // the images before it may never come to the display
+    }
+    if (mDisplaySignal != nullptr && present.status == PresentStatus::Presented) {
+      mSignals.Shown();
+    }
     return present;
+  }
+
+  bool SwapChain::Signalled(
+    const std::chrono::milliseconds longest
+  ) const noexcept
+  {
+    return mDisplaySignal != nullptr &&
+      ::WaitForSingleObject(mDisplaySignal, static_cast<DWORD>(longest.count())) == WAIT_OBJECT_0;
+  }
+
+  bool SwapChain::WaitsForDisplay(
+    const int allowed
+  )
+  {
+    return mSwapChain != nullptr && mDisplaySignal != nullptr && mLastPresent == PresentStatus::Presented &&
+      mSignals.MustWait(allowed, [this](const std::chrono::milliseconds longest) {
+      return Signalled(longest);
+    });
+  }
+
+  bool SwapChain::WaitForDisplay(
+    const int allowed
+  )
+  {
+    if (mSwapChain == nullptr || mDisplaySignal == nullptr) {
+      return false;
+    }
+    if (mLastPresent != PresentStatus::Presented) {
+      mSignals.Gone(); // nothing is on its way to the display
+      return false;
+    }
+    const DisplaySignals::Followed followed =
+      mSignals.WaitFor(allowed, [this](const std::chrono::milliseconds longest) {
+      return Signalled(longest);
+    });
+    if (followed == DisplaySignals::Followed::WentSilent) {
+      scfa::Warnf("DXGI: the display takes no images; its pace is not followed until it does");
+    }
+    return followed == DisplaySignals::Followed::Yes;
   }
 
   HRESULT SwapChain::Resize(
@@ -251,6 +346,7 @@ namespace scfa::gal::dxgi
     }
     const HRESULT result = mSwapChain->ResizeBuffers(0U, width, height, DXGI_FORMAT_UNKNOWN, mFlags);
     if (SUCCEEDED(result)) {
+      mSignals.Gone(); // the images that waited
       mDesc.width = width;
       mDesc.height = height;
     }
@@ -377,6 +473,11 @@ namespace scfa::gal::dxgi
         static_cast<void>(mSwapChain->SetFullscreenState(FALSE, nullptr));
       }
     }
+    if (mDisplaySignal != nullptr) {
+      static_cast<void>(::CloseHandle(mDisplaySignal));
+      mDisplaySignal = nullptr;
+    }
+    mSignals = {};
     mSwapChain.Reset();
     mExclusive = false;
     mModel = SwapModel::BltDiscard;

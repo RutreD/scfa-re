@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/ai/CAiAttackerImpl.h"
 #include "moho/unit/tasks/CUnitCallTransport.h"
 #include "legacy/math/X87Math.h"
 
@@ -7,7 +8,6 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/utils/Logging.h"
@@ -16,6 +16,7 @@
 #include "moho/math/QuaternionMath.h"
 #include "moho/path/SNavGoal.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SFootprint.h"
 #include "moho/sim/SOCellPos.h"
 #include "moho/unit/CUnitCommandQueue.h"
@@ -86,6 +87,10 @@ namespace moho
    */
   CUnitCallTransport::~CUnitCallTransport()
   {
+    // Added in our engine implementation: reported first, as a script below can end the order, which deletes the task
+    // that asked for this one.
+    *mDispatchResult = static_cast<EAiResult>(2 - static_cast<int>(mHasBeamupDestination));
+
     SIM_SharedWrite(
       mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskCallTransportPending
     );
@@ -109,7 +114,6 @@ namespace moho
       }
     }
 
-    *mDispatchResult = static_cast<EAiResult>(2 - static_cast<int>(mHasBeamupDestination));
     mTargetTransportUnit.UnlinkFromOwnerChain();
   }
 
@@ -168,7 +172,7 @@ namespace moho
       }
 
       mTaskState = NextTaskState(mTaskState);
-      NewMoveTask(SNavGoal(targetCell), this, 0, nullptr, 0);
+      (void)NewMoveTask(SNavGoal(targetCell), this, 0, nullptr, 0);
       return 1;
     }
 
@@ -190,8 +194,15 @@ namespace moho
 
         mSourceTransform = mUnit->GetTransform();
         mDestinationTransform = transport->TransportGetAttachBoneTransform(mUnit);
-        mUnit->StartTransportBeamUp(mTargetTransportUnit, transport->TransportGetAttachBone(mUnit));
-        SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskTeleporting);
+        Unit* const cargo = mUnit;
+        const bool* const destroyed = mDestroyFlag;
+        cargo->StartTransportBeamUp(mTargetTransportUnit, transport->TransportGetAttachBone(cargo));
+        SIM_SharedWrite(cargo->mUnitVarDat.mUnitStates, cargo->mUnitVarDat.mUnitStates | kUnitStateMaskTeleporting);
+        // Added in our engine implementation: the script found the slot taken and ended the order, so this task is
+        // deleted. The unit keeps the state: old recordings only play back with it.
+        if (IsTaskDestroyed(destroyed)) {
+          return 1;
+        }
         mTaskState = NextTaskState(mTaskState);
         return 1;
       }
@@ -206,10 +217,20 @@ namespace moho
 
     case TASKSTATE_Processing: {
       if (mBeamupTime <= 1.0f) {
-        (void)mUnit->RunScript("OnStopTransportBeamUp");
-        SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskTeleporting);
-        if (transport->TransportAttachUnit(mUnit)) {
-          mHasBeamupDestination = true;
+        // Added in our engine implementation: a script here or of the attaching can end the order and delete this task;
+        // the unit has arrived and is attached all the same.
+        Unit* const cargo = mUnit;
+        const bool* const destroyed = mDestroyFlag;
+        (void)cargo->RunScript("OnStopTransportBeamUp");
+        SIM_SharedWrite(cargo->mUnitVarDat.mUnitStates, cargo->mUnitVarDat.mUnitStates & ~kUnitStateMaskTeleporting);
+        if (transport->TransportAttachUnit(cargo)) {
+          if (!IsTaskDestroyed(destroyed)) {
+            mHasBeamupDestination = true;
+          }
+          // Added in our engine implementation: a loaded unit's weapons let go of their targets.
+          if (SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && cargo->AiAttacker != nullptr) {
+            cargo->AiAttacker->DropWeaponTargets();
+          }
         }
         return -1;
       }
@@ -361,7 +382,7 @@ namespace moho
     }
 
     if (transportUnit->AiTransport != nullptr) {
-      (void)new (std::nothrow) CUnitCallTransport(parentTask, transportUnit);
+      (void)new CUnitCallTransport(parentTask, transportUnit);
       return;
     }
 

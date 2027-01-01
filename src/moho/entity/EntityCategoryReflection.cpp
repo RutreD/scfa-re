@@ -13,6 +13,8 @@
 #include "scfa/core/reflection/BadRefCast.h"
 #include "scfa/core/utils/Global.h"
 #include "lua/LuaObject.h"
+#include "lua/LuaRuntimeTypes.h"
+#include "moho/console/CConCommand.h"
 #include "moho/containers/BVIntSet.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaClassBinder.h"
@@ -275,6 +277,41 @@ namespace moho
     return out;
   }
 
+  bool lua_QuickCategories = true;
+  TConVar<bool> gTConVar_lua_QuickCategories(
+    "lua_QuickCategories",
+    "The sum, difference or intersection of two categories in a script goes straight into the new category, without "
+    "copies in between (the same categories).",
+    &lua_QuickCategories
+  );
+
+  /**
+   * Added in our engine implementation (lua_QuickCategories): pushes the category that `operation` makes of the two:
+   * an empty one is made for the script first and gets the words itself.
+   */
+  static void PushCategoryOperation(
+    LuaPlus::LuaState* const state,
+    const EntityCategorySet* const lhs,
+    const EntityCategorySet* const rhs,
+    BVIntSet* (BVIntSet::* const operation)(BVIntSet*, const BVIntSet*) const
+  )
+  {
+    EntityCategorySet result{};
+    result.mUniverse = lhs->mUniverse;
+    LuaPlus::LuaObject out;
+    if (lua_QuickCategories) {
+      (void)func_NewEntityCategory(state, &out, &result);
+      auto* const made = static_cast<EntityCategorySet*>(static_cast<Udata*>(out.m_object.value.p)->Payload());
+      (void)(lhs->mBits.*operation)(&made->mBits, &rhs->mBits);
+    } else {
+      BVIntSet bits{};
+      (void)(lhs->mBits.*operation)(&bits, &rhs->mBits);
+      result.mBits = bits;
+      (void)func_NewEntityCategory(state, &out, &result);
+    }
+    out.PushStack(state);
+  }
+
   int cfunc_EntityCategory__add(
     lua_State* const luaContext
   )
@@ -294,12 +331,7 @@ namespace moho
     const LuaPlus::LuaObject rhsObject(LuaPlus::LuaStackObject(state, 2));
     EntityCategorySet* const rhs = func_GetCObj_EntityCategory(rhsObject);
 
-    EntityCategorySet result{};
-    (void)func_EntityCategoryAdd(lhs, &result, rhs);
-
-    LuaPlus::LuaObject out;
-    (void)func_NewEntityCategory(state, &out, &result);
-    out.PushStack(state);
+    PushCategoryOperation(state, lhs, rhs, &BVIntSet::Union);
     return 1;
   }
 
@@ -340,12 +372,7 @@ namespace moho
     const LuaPlus::LuaObject rhsObject(LuaPlus::LuaStackObject(state, 2));
     EntityCategorySet* const rhs = func_GetCObj_EntityCategory(rhsObject);
 
-    EntityCategorySet result{};
-    (void)EntityCategory::Sub(&result, lhs, rhs);
-
-    LuaPlus::LuaObject out;
-    (void)func_NewEntityCategory(state, &out, &result);
-    out.PushStack(state);
+    PushCategoryOperation(state, lhs, rhs, &BVIntSet::Subtract);
     return 1;
   }
 
@@ -386,12 +413,7 @@ namespace moho
     const LuaPlus::LuaObject rhsObject(LuaPlus::LuaStackObject(state, 2));
     EntityCategorySet* const rhs = func_GetCObj_EntityCategory(rhsObject);
 
-    EntityCategorySet result{};
-    (void)EntityCategory::Mul(&result, lhs, rhs);
-
-    LuaPlus::LuaObject out;
-    (void)func_NewEntityCategory(state, &out, &result);
-    out.PushStack(state);
+    PushCategoryOperation(state, lhs, rhs, &BVIntSet::Intersect);
     return 1;
   }
 
@@ -525,7 +547,9 @@ namespace moho
     return cfunc_EntityCategoryGetUnitListL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /** Validates a single `EntityCategory` argument, then walks every set ordinal in its bitset. */
+  /**
+   * Validates a single `EntityCategory` argument, then walks every set ordinal in its bitset.
+   */
   int cfunc_EntityCategoryGetUnitListL(
     LuaPlus::LuaState* const state
   )

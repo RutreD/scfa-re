@@ -42,14 +42,16 @@ namespace moho
     using CCommandTask::CCommandTask;
 
     /**
-     * Chooses melee-vs-ranged attack task allocation from dispatch unit state,
-     * then forwards into the corresponding dispatch-bound constructor lane.
+     * Chooses melee-vs-ranged attack task allocation from dispatch unit state, then forwards into the corresponding
+     * dispatch-bound constructor lane. Returns nothing: a script of the constructor can end the order, which deletes
+     * the new task at once.
      */
-    [[nodiscard]] static CAttackTargetTask*
-    Create(CCommandTask* dispatchTask, CAiTarget* target, CAiFormationInstance* formation);
+    static void Create(CCommandTask* dispatchTask, CAiTarget* target, CAiFormationInstance* formation);
 
-    /** Formation-respecting attack task allocation overload. */
-    [[nodiscard]] static CAttackTargetTask* CreateRespectFormation(
+    /**
+     * Formation-respecting attack task allocation overload.
+     */
+    static void CreateRespectFormation(
       CCommandTask* dispatchTask,
       CAiTarget* target,
       CAiFormationInstance* formation,
@@ -137,9 +139,10 @@ namespace moho
   private:
     /**
      * Refreshes formation/target-driven navigation goals, updates current
-     * attack position cache, and applies per-layer targeting movement.
+     * attack position cache, and applies per-layer targeting movement. False when a script ended the order, which
+     * deletes this task.
      */
-    void Update();
+    [[nodiscard]] bool Update();
 
     /**
      * Converts one world-space position to owner-footprint cell origin and
@@ -203,13 +206,16 @@ namespace moho
 
     /**
      * Updates owner attacker desired-target payload and relinks this task into
-     * the attacker event-list lane when the entity target changed.
+     * the attacker event-list lane when the entity target changed. False when a script ended the order, which deletes
+     * this task.
      */
     [[nodiscard]] bool UpdateAttacker(CAiTarget* desiredTarget);
 
   public:
-    // Are the bases: `CCommandTask`, the
-    // attacker-event listener and the command-event listener.
+    /**
+     * Are the bases: `CCommandTask`, the
+     * attacker-event listener and the command-event listener.
+     */
     CAiFormationInstance* mFormation;
     UnitWeapon* mWeapon;
     CAiTarget mTarget;

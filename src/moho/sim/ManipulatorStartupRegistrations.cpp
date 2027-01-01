@@ -52,13 +52,15 @@ namespace
   std::int32_t gRecoveredCScrLuaMetatableFactoryCStorageManipulatorIndex = 0;
   std::int32_t gRecoveredCScrLuaMetatableFactoryCThrustManipulatorIndex = 0;
 
-  // F59B34 (moho.manipulator_methods) is republished at a second list
-  // position by register_sim_SimInits_mForms_off_F59B34_mFactory. The
-  // CScrLuaClassBinder that owns that slot is already constructed (and
-  // self-linked via its own ctor) by register_sim_SimInits_mForms_offVariant9
-  // below, so this lane only needs to record/restore the prior list head -
-  // relinking the anchor itself is deliberately suppressed, see
-  // RegisterRecoveredSimInitLinkerLane.
+  /**
+   * F59B34 (moho.manipulator_methods) is republished at a second list
+   * position by register_sim_SimInits_mForms_off_F59B34_mFactory. The
+   * CScrLuaClassBinder that owns that slot is already constructed (and
+   * self-linked via its own ctor) by register_sim_SimInits_mForms_offVariant9
+   * below, so this lane only needs to record/restore the prior list head -
+   * relinking the anchor itself is deliberately suppressed, see
+   * RegisterRecoveredSimInitLinkerLane.
+   */
   moho::CScrLuaInitForm* gRecoveredSimLuaInitFormPrev_off_F59B34_mFactory = nullptr;
   moho::CScrLuaInitForm* gRecoveredSimLuaInitFormAnchor_off_F59B34_mFactory = nullptr;
 
@@ -414,7 +416,9 @@ namespace
 namespace moho
 {
 
-  /** Publishes `CUnitScriptTask`'s method table as `moho.ScriptTask_Methods`. */
+  /**
+   * Publishes `CUnitScriptTask`'s method table as `moho.ScriptTask_Methods`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant1()
   {
     static CScrLuaClassBinder binder(
@@ -427,7 +431,9 @@ namespace moho
     return &binder;
   }
 
-  /** Publishes `CAimManipulator`'s method table as `moho.AimManipulator`. */
+  /**
+   * Publishes `CAimManipulator`'s method table as `moho.AimManipulator`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant2()
   {
     static CScrLuaClassBinder binder(
@@ -474,7 +480,9 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryIAniManipulatorIndex>();
   }
 
-  /** Publishes `CBoneEntityManipulator`'s method table as `moho.BoneEntityManipulator`. */
+  /**
+   * Publishes `CBoneEntityManipulator`'s method table as `moho.BoneEntityManipulator`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant4()
   {
     static CScrLuaClassBinder binder(
@@ -512,7 +520,9 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCBoneEntityManipulatorIndex>();
   }
 
-  /** Publishes `CBuilderArmManipulator`'s method table as `moho.BuilderArmManipulator`. */
+  /**
+   * Publishes `CBuilderArmManipulator`'s method table as `moho.BuilderArmManipulator`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant6()
   {
     static CScrLuaClassBinder binder(
@@ -550,7 +560,9 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCBuilderArmManipulatorIndex>();
   }
 
-  /** Publishes `CCollisionManipulator`'s method table as `moho.CollisionManipulator`. */
+  /**
+   * Publishes `CCollisionManipulator`'s method table as `moho.CollisionManipulator`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant7()
   {
     static CScrLuaClassBinder binder(
@@ -588,7 +600,9 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCCollisionManipulatorIndex>();
   }
 
-  /** Publishes `CFootPlantManipulator`'s method table as `moho.FootPlantManipulator`. */
+  /**
+   * Publishes `CFootPlantManipulator`'s method table as `moho.FootPlantManipulator`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant8()
   {
     static CScrLuaClassBinder binder(
@@ -691,7 +705,9 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCAnimationManipulatorIndex>();
   }
 
-  /** Publishes `CRotateManipulator`'s method table as `moho.RotateManipulator`. */
+  /**
+   * Publishes `CRotateManipulator`'s method table as `moho.RotateManipulator`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant11()
   {
     static CScrLuaClassBinder binder(
@@ -729,7 +745,9 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCRotateManipulatorIndex>();
   }
 
-  /** Publishes `CSlaveManipulator`'s method table as `moho.SlaveManipulator`. */
+  /**
+   * Publishes `CSlaveManipulator`'s method table as `moho.SlaveManipulator`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant13()
   {
     static CScrLuaClassBinder binder(
@@ -767,7 +785,9 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCSlaveManipulatorIndex>();
   }
 
-  /** Publishes `CSlideManipulator`'s method table as `moho.SlideManipulator`. */
+  /**
+   * Publishes `CSlideManipulator`'s method table as `moho.SlideManipulator`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant15()
   {
     static CScrLuaClassBinder binder(
@@ -807,7 +827,9 @@ namespace moho
     return index;
   }
 
-  /** Publishes `CStorageManipulator`'s method table as `moho.StorageManipulator`. */
+  /**
+   * Publishes `CStorageManipulator`'s method table as `moho.StorageManipulator`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant17()
   {
     static CScrLuaClassBinder binder(
@@ -845,7 +867,9 @@ namespace moho
     return RegisterRecoveredFactoryIndex<&gRecoveredCScrLuaMetatableFactoryCStorageManipulatorIndex>();
   }
 
-  /** Publishes `CThrustManipulator`'s method table as `moho.ThrustManipulator`. */
+  /**
+   * Publishes `CThrustManipulator`'s method table as `moho.ThrustManipulator`.
+   */
   CScrLuaInitForm* register_sim_SimInits_mForms_offVariant19()
   {
     static CScrLuaClassBinder binder(

@@ -9,21 +9,37 @@ import { gb, meter } from "./parts.ts";
 import { colour, coreKey, cpuLoad, displayName, holderOf, nodeOf, nodesOf, plural, poolCpus, store } from "./store.ts";
 
 export interface MachineOptions {
-  /** "view": cells open their lobby; "pick": cells toggle. */
+  /**
+   * "view": cells open their lobby; "pick": cells toggle.
+   */
   mode: "view" | "pick";
-  /** Picking toggles a whole core (both siblings). */
+  /**
+   * Picking toggles a whole core (both siblings).
+   */
   wholeCores?: boolean;
-  /** The picked CPUs (pick mode). */
+  /**
+   * The picked CPUs (pick mode).
+   */
   selected?: () => ReadonlySet<number>;
-  /** Where the planner would put it. */
+  /**
+   * Where the planner would put it.
+   */
   planned?: () => ReadonlySet<number>;
-  /** The CPUs drawn as the pool; default: the host's pool. */
+  /**
+   * The CPUs drawn as the pool; default: the host's pool.
+   */
   pool?: () => ReadonlySet<number>;
-  /** Pick mode: CPUs turned on or off. */
+  /**
+   * Pick mode: CPUs turned on or off.
+   */
   onToggle?(cpus: number[], on: boolean): void;
-  /** Pick mode: per node "use all" and "none" buttons. */
+  /**
+   * Pick mode: per node "use all" and "none" buttons.
+   */
   nodeButtons?: boolean;
-  /** What a picked cell means, for the legend ("Picked", "In the pool"). */
+  /**
+   * What a picked cell means, for the legend ("Picked", "In the pool").
+   */
   pickedLabel?: string;
 }
 
@@ -152,7 +168,9 @@ export class MachineMap {
     );
   }
 
-  /** Redraws from the store (and the options' sets). */
+  /**
+   * Redraws from the store (and the options' sets).
+   */
   update(): void {
     const info = store.info;
     if (info === null) {

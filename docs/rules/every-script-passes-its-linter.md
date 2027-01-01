@@ -13,6 +13,9 @@ Nothing looked at them ([#871](https://github.com/Draiget/scfa-re/issues/871)), 
 - **New language:** a file in [`linters`](../../cmake/launch/linters), with its programs, their digests and settings. One that no program should look at: [`nothing.cmake`](../../cmake/launch/linters/nothing.cmake), with the reason.
 - **Old findings:** in a file of [`not-clean.txt`](../../cmake/launch/linters/not-clean.txt) only changed lines count. The list only gets shorter.
 - **Workflow YAML** is laid out by yamlfmt: [`programs`](../../cmake/launch/linters/programs).
+- **JavaScript of the workflows** passes TypeScript's type check, with the types in comments: [`javascript.cmake`](../../cmake/launch/linters/javascript.cmake). What it uses of GitHub and Node stands in [`types.d.ts`](../../.github/scripts/types.d.ts).
+- **Go:** `go vet`, staticcheck and gofmt look at all of it: [`game-hosting.yml`](../../.github/workflows/game-hosting.yml), with the version in [`go.mod`](../../tools/go.mod).
+- **Links** in Markdown: a test follows each to its file and heading.
 - **CMake and batch files** have no good linter: [`tests/launch`](../../tests/launch) has rules for the faults we had.
 
 ## Example
@@ -30,6 +33,7 @@ run $words # shellcheck disable=SC2086 # split on purpose
 - [`LintRules.NothingIsLeftOutWithoutAWord`](../../tests/launch/LintRules.cpp)
 - [`LintRules.EachCheckThatIsOffHasItsReason`](../../tests/launch/LintRules.cpp)
 - [`LintRules.NoCheckIsSwitchedOffForAllFiles`](../../tests/launch/LintRules.cpp)
+- [`GuideRules.EachLinkLeadsSomewhere`](../../tests/launch/GuideRules.cpp)
 
 ## Exception
 

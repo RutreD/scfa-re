@@ -29,10 +29,14 @@ namespace moho
    */
   [[nodiscard]] std::unique_lock<std::recursive_mutex> LockColorLuaState();
 
-  /** int idx Resolves one configured player color entry by index and decodes it into packed ARGB. */
+  /**
+   * int idx Resolves one configured player color entry by index and decodes it into packed ARGB.
+   */
   std::uint32_t GetPlayerColor(int idx);
 
-  /** int idx Resolves one configured army color entry by index and decodes it into packed ARGB. */
+  /**
+   * int idx Resolves one configured army color entry by index and decodes it into packed ARGB.
+   */
   std::uint32_t GetArmyColor(int idx);
 
   /**
@@ -56,7 +60,9 @@ namespace moho
    */
   int func_GetColorIndex(int packedColor);
 
-  // Underlying Lua function-definition publishers referenced by this thunk pack.
+  /**
+   * Underlying Lua function-definition publishers referenced by this thunk pack.
+   */
   CScrLuaInitForm* func_ListArmies_LuaFuncDef();
   CScrLuaInitForm* func_GetArmyBrain_LuaFuncDef();
   CScrLuaInitForm* func_SetArmyStart_LuaFuncDef();

@@ -6,7 +6,6 @@
 #include <utility>
 #include <cstdint>
 #include <cstdlib>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/containers/ArchiveSerialization.h"
@@ -142,6 +141,12 @@ namespace moho
    */
   CUnitUpgradeTask::~CUnitUpgradeTask()
   {
+    // Added in our engine implementation: reported first, as a script below can end the order, which deletes the task
+    // that asked for this one.
+    if (mDispatchResult != nullptr) {
+      *mDispatchResult = static_cast<EAiResult>(mTaskState == TASKSTATE_Processing ? 1 : 2);
+    }
+
     if (mUnit != nullptr) {
       mUnit->FocusEntityRef.ResetFromObject(nullptr);
       if (mUnit->FocusEntityRef.GetObjectPtr() != nullptr) {
@@ -167,10 +172,7 @@ namespace moho
           upgradedUnit->mUnitVarDat.mUnitStates, upgradedUnit->mUnitVarDat.mUnitStates & ~kUpgradeTargetHighMask
         );
       }
-      mBuildHelper.OnStopBuild(true);
-      if (mDispatchResult != nullptr) {
-        *mDispatchResult = static_cast<EAiResult>(1);
-      }
+      mBuildHelper.OnStopBuild(true, nullptr);
     } else {
       if (upgradedUnit != nullptr) {
         // Leaving it to the unit's destructor (run at the next entity purge)
@@ -184,12 +186,9 @@ namespace moho
         mUnit->ExecuteOccupyGround();
       }
 
-      mBuildHelper.OnStopBuild(false);
+      mBuildHelper.OnStopBuild(false, nullptr);
       if (mUnit != nullptr) {
         mUnit->mUnitVarDat.mSelectionInheritorId = static_cast<EntId>(ToRaw(EEntityIdSentinel::Invalid));
-      }
-      if (mDispatchResult != nullptr) {
-        *mDispatchResult = static_cast<EAiResult>(2);
       }
     }
 
@@ -198,7 +197,9 @@ namespace moho
 
   int CUnitUpgradeTask::TaskTick()
   {
-    auto finishOrContinueBuild = [this]() -> int {
+    // Added in our engine implementation: a script below can end the order, which deletes this task.
+    const bool* const destroyed = mDestroyFlag;
+    auto finishOrContinueBuild = [this, destroyed]() -> int {
       Unit* const focusUnit = mBuildHelper.mFocus.GetObjectPtr();
 
       // Under the restricted-upgrade path (notably restricted mex tier-up),
@@ -206,12 +207,14 @@ namespace moho
       // Fixed behavior: resolve `WeakPtr<Unit>` first and bail out on null.
       // Related: https://github.com/FAForever/FA-Binary-Patches/issues/125
       if (focusUnit == nullptr || focusUnit->IsDead()) {
-        mBuildHelper.OnStopBuild(false);
-        mTaskState = TASKSTATE_Preparing;
+        mBuildHelper.OnStopBuild(false, destroyed);
+        if (!IsTaskDestroyed(destroyed)) {
+          mTaskState = TASKSTATE_Preparing;
+        }
         return 10;
       }
 
-      if (mBuildHelper.UpdateWorkProgress(mDestroyFlag)) {
+      if (mBuildHelper.UpdateWorkProgress(destroyed)) {
         mTaskState = AdvanceTaskState(mTaskState);
         return -1;
       }
@@ -274,32 +277,51 @@ namespace moho
     // `operator new` + `Unit::Unit(params)` directly -- no
     // `Sim::CreateUnit` unit-cap gate, so an upgrade always proceeds even when
     // the army is at its cap.
+    Unit* const owner = mUnit;
     Unit* const upgradedUnit = new Unit(params);
-
-    mUpgradedUnit.ResetFromObject(upgradedUnit);
-    if (upgradedUnit == nullptr) {
-      return -1;
+    if (IsTaskDestroyed(destroyed)) {
+      upgradedUnit->ReleaseOccupyGround();
+      upgradedUnit->Destroy();
+      owner->ExecuteOccupyGround();
+      return 10;
     }
 
-    mUnit->mUnitVarDat.mSelectionInheritorId = upgradedUnit->id_;
-    mUnit->FocusEntityRef.ResetFromObject(upgradedUnit);
+    if (const int wait = BeginBuild(*upgradedUnit); wait != 0) {
+      return wait;
+    }
+
+    return finishOrContinueBuild();
+  }
+
+  int CUnitUpgradeTask::BeginBuild(
+    Unit& newUnit
+  )
+  {
+    const bool* const destroyed = mDestroyFlag;
+    mUpgradedUnit.ResetFromObject(&newUnit);
+
+    mUnit->mUnitVarDat.mSelectionInheritorId = newUnit.id_;
+    mUnit->FocusEntityRef.ResetFromObject(&newUnit);
     if (mUnit->FocusEntityRef.GetObjectPtr() != nullptr) {
       mUnit->RunScript("OnAssignedFocusEntity");
+      if (IsTaskDestroyed(destroyed)) {
+        return 10;
+      }
     }
     mUnit->NeedSyncGameData = true;
 
-    if (upgradedUnit->mUnitVarDat.mFireState != mUnit->mUnitVarDat.mFireState) {
-      upgradedUnit->mUnitVarDat.mFireState = mUnit->mUnitVarDat.mFireState;
-      upgradedUnit->mVarDat.mRequestRefreshUI = 1;
+    if (newUnit.mUnitVarDat.mFireState != mUnit->mUnitVarDat.mFireState) {
+      newUnit.mUnitVarDat.mFireState = mUnit->mUnitVarDat.mFireState;
+      newUnit.mVarDat.mRequestRefreshUI = 1;
     }
 
-    SIM_SharedWrite(
-      upgradedUnit->mUnitVarDat.mUnitStates, upgradedUnit->mUnitVarDat.mUnitStates | kUpgradeTargetHighMask
-    );
-    mBuildHelper.SetFocus(upgradedUnit);
+    SIM_SharedWrite(newUnit.mUnitVarDat.mUnitStates, newUnit.mUnitVarDat.mUnitStates | kUpgradeTargetHighMask);
+    mBuildHelper.SetFocus(&newUnit, destroyed);
+    if (IsTaskDestroyed(destroyed)) {
+      return 10;
+    }
     mTaskState = AdvanceTaskState(mTaskState);
-
-    return finishOrContinueBuild();
+    return 0;
   }
 
   CUnitUpgradeTask* CUnitUpgradeTask::Create(
@@ -307,7 +329,7 @@ namespace moho
     const RUnitBlueprint* const toBlueprint
   )
   {
-    return new (std::nothrow) CUnitUpgradeTask(dispatchTask, toBlueprint);
+    return new CUnitUpgradeTask(dispatchTask, toBlueprint);
   }
 
   int CUnitUpgradeTask::Execute()

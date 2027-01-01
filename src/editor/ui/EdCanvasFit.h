@@ -4,7 +4,9 @@
 
 namespace scfa::editor
 {
-  /** Where a node canvas looks: its zoom (1: the graph at the panels' size) and the graph's offset (graph units). */
+  /**
+   * Where a node canvas looks: its zoom (1: the graph at the panels' size) and the graph's offset (graph units).
+   */
   struct EdCanvasPlace
   {
     float zoom = 1.0f;

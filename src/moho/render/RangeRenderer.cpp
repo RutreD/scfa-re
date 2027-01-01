@@ -224,7 +224,9 @@ namespace
    */
   constexpr std::uint32_t kStencilSafeBatchLimit = 127u;
 
-  /** The "frame" effect's shader-variable slot for the fill/burn ring color. */
+  /**
+   * The "frame" effect's shader-variable slot for the fill/burn ring color.
+   */
   [[nodiscard]] moho::ShaderVar& GetFrameRangeColorShaderVar()
   {
     static moho::ShaderVar shaderVar{};
@@ -233,7 +235,9 @@ namespace
     return shaderVar;
   }
 
-  /** Modelled here as an explicit parameter rather than relying on caller register state. */
+  /**
+   * Modelled here as an explicit parameter rather than relying on caller register state.
+   */
   void DrawRangeRingBatch(
     const moho::GeomCamera3& cameraView,
     moho::RangeRenderer& rangeRenderer,
@@ -309,7 +313,9 @@ namespace
     bool farPlaneBelowSlab = false;
   };
 
-  /** cos(pi/45): the 45-gon's apothem, the radius of the circle it contains, per unit radius. */
+  /**
+   * cos(pi/45): the 45-gon's apothem, the radius of the circle it contains, per unit radius.
+   */
   constexpr float kRingTemplateApothem = 0.99756405f;
 
   [[nodiscard]] float Cross2(
@@ -321,7 +327,9 @@ namespace
     return ((a.x - o.x) * (b.y - o.y)) - ((a.y - o.y) * (b.x - o.x));
   }
 
-  /** False when the camera's inverse matrix gives no usable frustum (then nothing is culled). */
+  /**
+   * False when the camera's inverse matrix gives no usable frustum (then nothing is culled).
+   */
   [[nodiscard]] bool BuildRangeViewFootprint(
     const moho::GeomCamera3& camera,
     const float lowerHeight,
@@ -413,7 +421,9 @@ namespace
     return true;
   }
 
-  /** Distance from `center` to the footprint (0 inside it); infinite for an empty footprint. */
+  /**
+   * Distance from `center` to the footprint (0 inside it); infinite for an empty footprint.
+   */
   [[nodiscard]] float DistanceToFootprint(
     const RangeViewFootprint& footprint,
     const moho::math::Vector2f& center
@@ -480,7 +490,9 @@ namespace
     return true;
   }
 
-  /** Slack for the footprint's float error: the tests below only ever keep more than they need. */
+  /**
+   * Slack for the footprint's float error: the tests below only ever keep more than they need.
+   */
   [[nodiscard]] float CullMargin(
     const float radius
   ) noexcept
@@ -488,12 +500,18 @@ namespace
     return 0.1f + (0.001f * std::fabs(radius));
   }
 
-  /** Below this many fill payloads in view the coverage grid costs more than it saves. */
+  /**
+   * Below this many fill payloads in view the coverage grid costs more than it saves.
+   */
   constexpr std::size_t kCoverageMinFills = 16u;
-  /** Cells per side of the coverage grid, at most. */
+  /**
+   * Cells per side of the coverage grid, at most.
+   */
   constexpr std::int32_t kCoverageGridMax = 24;
 
-  /** An axis-aligned cell of the coverage grid, in (x, z). */
+  /**
+   * An axis-aligned cell of the coverage grid, in (x, z).
+   */
   struct CoverageCell
   {
     float minX;
@@ -524,7 +542,9 @@ namespace
     return std::sqrt((dx * dx) + (dz * dz));
   }
 
-  /** The cell lies entirely outside the (counter-clockwise, convex) footprint. */
+  /**
+   * The cell lies entirely outside the (counter-clockwise, convex) footprint.
+   */
   [[nodiscard]] bool CellOutsideFootprint(
     const CoverageCell& cell,
     const RangeViewFootprint& footprint
@@ -547,7 +567,9 @@ namespace
     return false;
   }
 
-  /** The payload's volume holds the whole cell's column: its 45-gon annulus contains the cell. */
+  /**
+   * The payload's volume holds the whole cell's column: its 45-gon annulus contains the cell.
+   */
   [[nodiscard]] bool PayloadHoldsCell(
     const moho::SRangeExtractionPayload& payload,
     const CoverageCell& cell
@@ -567,7 +589,9 @@ namespace
       DistanceToCell(cell, payload.centerX, payload.centerZ) >= payload.innerRadius + margin;
   }
 
-  /** The payload's volume may reach into the cell's column. */
+  /**
+   * The payload's volume may reach into the cell's column.
+   */
   [[nodiscard]] bool PayloadMayTouchCell(
     const moho::SRangeExtractionPayload& payload,
     const CoverageCell& cell
@@ -868,24 +892,39 @@ namespace
     const moho::GeomCamera3& cameraView = camera.CameraGetView();
     const float zoomScale = camera.CameraGetTargetZoom() / camera.GetMaxZoom();
 
-    // Added in our engine implementation (render scale): the world is drawn into a smaller target, so a band that is
-    // one pixel wide at the window's size is a fraction of a texel there and the rasteriser keeps only some of its
-    // pixels (the ring turns into dots). The band's thickness grows by 1 / scale to keep its width in source texels.
-    const float worldScale = moho::REN_GetWorldDrawScale();
-    const float scaledThickness = (worldScale > 0.0f && worldScale < 0.999f) ? 1.0f / worldScale : 1.0f;
-
-    const float innerThicknessOffset =
-      ((((innerRingParams.thicknessScalar * moho::range_InnerThicknessCoeff) * playableMapSpan) -
-        innerRingParams.radius) *
-         zoomScale +
+    float innerThicknessOffset =
+      (((innerRingParams.thicknessScalar * moho::range_InnerThicknessCoeff) * playableMapSpan) -
        innerRingParams.radius) *
-      scaledThickness;
-    const float outerThicknessOffset =
-      ((((outerRingParams.thicknessScalar * moho::range_OuterThicknessCoeff) * playableMapSpan) -
-        outerRingParams.radius) *
-         zoomScale +
+        zoomScale +
+      innerRingParams.radius;
+    float outerThicknessOffset =
+      (((outerRingParams.thicknessScalar * moho::range_OuterThicknessCoeff) * playableMapSpan) -
        outerRingParams.radius) *
-      scaledThickness;
+        zoomScale +
+      outerRingParams.radius;
+
+    // Added in our engine implementation (render scale): the world is drawn into a smaller target, so a band thinner
+    // than ~1.25 source texels can drop pixels and break into dots. Lift only bands below that floor instead of
+    // scaling every ring up by 1 / worldScale.
+    const float worldScale = moho::REN_GetWorldDrawScale();
+    if (worldScale > 0.0f && worldScale < 0.999f) {
+      const moho::math::Vector3f targetPos = camera.GetTargetPosition();
+      const moho::Vector4f& widthRow = cameraView.viewport.r[0];
+      const float frustumWidth =
+        (targetPos.x * widthRow.x) + (targetPos.y * widthRow.y) + (targetPos.z * widthRow.z) + widthRow.w;
+      const float viewportWidth = cameraView.viewport.r[3].z;
+      if (viewportWidth > 0.0f && frustumWidth > 0.0f) {
+        constexpr float kMinScaledRingTexels = 1.25f;
+        const float minSourceTexelWidth = (kMinScaledRingTexels * (frustumWidth / viewportWidth)) / worldScale;
+        if (std::isfinite(minSourceTexelWidth)) {
+          const auto clampFloor = [worldScale, minSourceTexelWidth](const float base) noexcept {
+            return base > 0.0f ? std::max(base, std::min(minSourceTexelWidth, base / worldScale)) : base;
+          };
+          innerThicknessOffset = clampFloor(innerThicknessOffset);
+          outerThicknessOffset = clampFloor(outerThicknessOffset);
+        }
+      }
+    }
 
     RangeExtractionPayloadVector fillPayloads;
     RangeExtractionPayloadVector edgePayloads;
@@ -2212,6 +2251,20 @@ namespace moho
     const bool shows = field.Field().AnyEdgeIn(mGatheredBounds);
     mShowsFor = shows ? 15 : 0;
     return shows || !range_ViewCull;
+  }
+
+  void RangeRenderer::CoverInView(
+    ScreenCover& cover
+  ) const
+  {
+    if (!mGathered || range_Fill) {
+      cover.AddWholeView();
+      return;
+    }
+    // over the volumes' whole height, which they cover even where their lines don't show
+    RangeFieldRenderer::Get().Field().CoverEdges(
+      cover, sRingTemplateLowerHeight - 1.0f, sRingTemplateUpperHeight + 1.0f
+    );
   }
 
   void RangeRenderer::RenderInView(

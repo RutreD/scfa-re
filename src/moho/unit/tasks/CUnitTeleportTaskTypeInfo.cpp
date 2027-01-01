@@ -5,11 +5,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <new>
 #include <typeinfo>
 
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitCallTeleport.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -72,8 +72,7 @@ namespace moho
 
   scfa::RRef CUnitTeleportTaskTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) moho::CUnitTeleportTask();
-    return MakeCUnitTeleportTaskRef(object);
+    return scfa::NewObjectRef<moho::CUnitTeleportTask>();
   }
 
   /**

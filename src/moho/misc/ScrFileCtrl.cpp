@@ -16,8 +16,10 @@
 
 namespace
 {
-  // ScrFileLine::mMarkerState is the row's image; -1 shows none. Draw paints them as
-  // shapes.
+  /**
+   * ScrFileLine::mMarkerState is the row's image; -1 shows none. Draw paints them as
+   * shapes.
+   */
   constexpr int kNoMarker = -1;
   constexpr int kCursorMarker = 0;
   constexpr int kCursorOnBreakpointMarker = 1;
@@ -25,8 +27,10 @@ namespace
   constexpr int kBreakpointMarker = 3;
   constexpr int kDisabledBreakpointMarker = 4;
 
-  // The marker column's picture: a red disc for a breakpoint (hollow when disabled), a yellow
-  // arrow for the cursor, over it when both.
+  /**
+   * The marker column's picture: a red disc for a breakpoint (hollow when disabled), a yellow
+   * arrow for the cursor, over it when both.
+   */
   void DrawMarker(
     const int marker,
     const ImVec2 origin,

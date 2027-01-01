@@ -32,31 +32,30 @@ A command builds with a preset of [`CMakePresets.json`](../../CMakePresets.json)
 | `android-arm64` | macOS, Linux or Windows, with the NDK and Java | the engine, the shader compiler and both archives. It has this computer's debug key; the workflow signs it with the project's |
 
 - **Settings.** The build presets `release-<package>` say what is in a package. How it is compiled stands in the `-release` presets that they are made from. The build stops when a setting is missing that makes the game fast ([`released.cmake`](../../cmake/settings/released.cmake)).
+- **Again.** Each package takes its settings anew. One without `--version` keeps the object files when the compiler and the SDK are still those that made them, so only what changed is compiled; one with the version of a release starts over.
 - **Systems.** [`support.cmake`](../../cmake/settings/support.cmake) says which pairs of system and architecture are built, and which are legacy: built with the same care, but without packages for single processors. `package` makes both and refuses any other.
 - **Processors.** The table [`processors.cmake`](../../cmake/settings/processors.cmake) says for which processors a system gets a package of its own, and why the other rows get none. The first row runs on every player's computer. Its package keeps the plain name, which FAF, the installer and the game's updates look for. Each other package has its row in the name. Without an option `package` makes one for each released row, `--processor <row>` makes only that one, and a row that is not released is refused. The workflow takes its jobs from the same table, through `package --list`.
 - **Version.** `--version <tag>` names the release; what gets built is this checkout, so check out the tag first. The command fails when the game reports another version. Without it the package shows what `git describe` says; one with a commit in that name never updates itself.
-- **Recorded games for macOS** are played with the program that the release job built. Apple gives several builds of clang one version: GitHub's image and a Mac at home can name the same one and still have two compilers.
+- **Recorded games for macOS** are played with the program that the release job built. The compiler is the same one everywhere, but the linker and the SDK come from Xcode, and GitHub's image and a Mac at home can have different ones.
 - **To add a package:** a configure and a build preset `release-<system>-<processor>`, `cmake/launch/release/<system>.cmake` with `scfa_release_pack`, its column in [`released.cmake`](../../cmake/settings/released.cmake), and a job in the workflow that calls the command.
 - **Guard.** [`ReleaseRules.cpp`](../../tests/launch/ReleaseRules.cpp) fails when a workflow or a script builds a released game in another way, or leaves out one of these looks.
 
 ## Settings you may change
 
-Give a CMake option once to `build`, as in `scfa build release -DSCFA_UI_TEXTURES=OFF`; the build folder keeps it. A variable of the environment holds for one run, or for all when your shell sets it.
+Give a CMake option once to `build`, as in `scfa build release -DSCFA_PCH=OFF`; the build folder keeps it. A variable of the environment holds for one run, or for all when your shell sets it.
 
 | Setting | Default | What for | Change it when | Price |
 |---|---|---|---|---|
 | `SCFA_CACHE_DIR`, option or variable | the system's folder for caches, see [Shared cache](../reference/SWITCHES.md#shared-cache) | downloads and slow steps that all checkouts share | another disk is larger or faster | `OFF` shares nothing: every checkout downloads and makes all of it again |
 | `SCFA_COMPILER_CACHE`, option | `OFF`; `ON` in the presets of the commands | the same objects without compiling them again, through [ccache](../reference/SWITCHES.md#compiler-cache) | you look for a fault of the cache itself | without it every checkout compiles everything |
-| `SCFA_UI_TEXTURES`, option | `AUTO` | the pictures of _Updated UI visuals_ | `ON` to have the configure stop when something for them is missing, `OFF` to leave them out | `OFF`: the game has none to show |
 | `SCFA_PCH`, option | `ENGINE` | the precompiled header of the engine's sources | `STD` or `OFF` to find a source that lacks an `#include` | the build takes longer |
 | `SCFA_SIM_ALONE`, option, Windows | `OFF` | a build folder for `headless` and the server alone: they compile the sources they link and not the client's too | you work on the server or the simulation and do not need the game from that folder. Give it to a folder of its own (`cmake --preset <name> -B build/<folder> -DSCFA_SIM_ALONE=ON`), and compare that folder with a usual one before you trust it: `scfa check --plan --same <usual folder>=<folder>` | that folder does not build the game, and no command or workflow uses it yet |
 | `SCFA_PROFILE`, `SCFA_PGO_PROFILE`, options | on in the presets of games; the file is chosen by itself | a faster game, optimized with counts of recorded games: [which file a build takes](../reference/SWITCHES.md#your-own-profile) | `-DSCFA_PGO_PROFILE=<file>` to compare two profiles, `-DSCFA_PROFILE=OFF` to measure without | without one the game is slower |
-| `SCFA_THINLTO`, `SCFA_WHOLE_PROGRAM_VTABLES`, options | on in the presets of games, off in those of tests | optimizing across files in the linker, and direct virtual calls: [what a released game is built with](../reference/SWITCHES.md#headless) | to measure what each brings; tests have ThinLTO off, because each of the many test programs would compile the engine again | `ON`: a longer link. `OFF`: a slower game |
 | `SCFA_WARNINGS_AS_ERRORS`, option | `ON` | a warning of the compiler in the engine's own code, or of the linker, stops the build | `OFF` for a compiler newer than the workflows', whose new warnings nobody has settled yet; the game stays the same | a warning that nobody reads; `scfa package` refuses it |
 | `SCFA_LLVM_ROOT`, `SCFA_MSVC_TOOLS_DIR`, `SCFA_WINSDK_DIR`, `SCFA_WINSDK_VERSION`, options | found on the computer | the tools on Windows | several versions are installed | none |
 | `SCFA_DATA_DIR`, `SCFA_VAULT_PATH`, variables | FAF's own folders | game files, maps and mods | they lie elsewhere | none |
 
-`SCFA_ASAN`, `SCFA_TSAN`, `SCFA_COVERAGE`, `SCFA_ENABLE_TRACY` and `SCFA_LINE_TABLES_ONLY` are switches of whole builds: take the command, `test memory`, `test races` or `test coverage`, or `build.ps1 -Profile` for Tracy.
+The other switches, of the optimization and of builds that look for faults, stand in [`modes.cmake`](../../cmake/settings/modes.cmake), each with what it is for, and below them which build has which. To measure what one of the optimizations brings, switch it off, as with `-DSCFA_THINLTO=OFF`. For the others take the command, such as `test memory` or `test races`, or `build.ps1 -Profile` for Tracy. [A replay with the pieces of a parallel phase in another order](PR_REPLAY_CHECK.md#with-the-pieces-of-a-parallel-phase-in-another-order) needs a `headless` of a build of the tests.
 
 ## Settings
 
@@ -130,7 +129,7 @@ Options in another build file stop `scfa check`. The few that cannot be rows, as
 | What | Where | Why |
 |---|---|---|
 | no `-march`, `-mfma`, `-mavx`, `/arch` but the one of a [processor](#processors), no `-ffast-math`, `-Ofast` and contraction | [`never.cmake`](../../cmake/settings/never.cmake), [`exact.cmake`](../../cmake/settings/exact.cmake); every build stops at one of them, on each system | the compiler or the processor would compute other bits |
-| the compiler, its version and the C library of Linux | [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake) | the math of the library and the code of the compiler reach the simulation. A build takes each from its `FLOOR` on; a release takes the one of `RELEASE` |
+| the compiler, its version and the C library of Linux | [`cmake/settings/tools.cmake`](../../cmake/settings/tools.cmake) | the math of the library and the code of the compiler reach the simulation. A build takes each from its `RELEASE` on; a release takes the one of `RELEASE` |
 | `SCFA_FLOWFIELD_PATHING` | [`CMakeLists.txt`](../../CMakeLists.txt) | it decides which code of the simulation is built |
 
 How one changes such a setting stands in that rule.

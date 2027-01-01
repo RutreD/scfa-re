@@ -33,7 +33,9 @@ namespace scfa::editor
       return text;
     }
 
-    /** A key's name as the editor writes it, from any usual spelling; empty when it isn't a key. */
+    /**
+     * A key's name as the editor writes it, from any usual spelling; empty when it isn't a key.
+     */
     [[nodiscard]] std::string KeyName(
       std::string_view key
     )

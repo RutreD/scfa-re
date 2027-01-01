@@ -88,7 +88,7 @@ func (m *manager) enqueueLocked(req CreateRequest, side, requestID, player strin
 		}
 	}
 	q := &QueueItem{ID: "q" + strconv.Itoa(m.nextQueue), Side: side, Kind: c.Kind, Name: name, Map: LobbyMap{mp.ID, mp.Name, mp.KM, mp.Players},
-		Seats: len(c.Seats), Estimate: estimateFor(len(c.Seats), mp.KM), Created: now.Format(time.RFC3339), req: req.clone(), requestID: requestID, created: now}
+		Seats: len(c.Seats), Estimate: estimateOf(&c, mp.KM), Created: now.Format(time.RFC3339), req: req.clone(), requestID: requestID, created: now}
 	if player != "" {
 		p := player
 		q.Player = &p
@@ -101,6 +101,13 @@ func (m *manager) enqueueLocked(req CreateRequest, side, requestID, player strin
 	m.nextQueue++
 	m.queue = append(m.queue, q)
 	return q, http.StatusOK, nil
+}
+
+// estimateOf is what a request's server will need.
+func estimateOf(req *CreateRequest, km int) Estimate {
+	n := need{players: len(req.Seats), km: km}
+	n.lobbyOnly(req.LobbyOnly)
+	return estimateFor(n.players, n.km)
 }
 
 // positionLocked is an item's place in its side's queue (1 first), 0 if it isn't queued; the caller holds mu.
@@ -132,6 +139,7 @@ func (q *QueueItem) need() need {
 		n.ports = 2
 	}
 	n.cpus, _ = parseCPUs(q.req.CPUs)
+	n.lobbyOnly(q.req.LobbyOnly)
 	return n
 }
 

@@ -30,9 +30,13 @@
 namespace platform
 {
 #if SCFA_ARCH_X86 || SCFA_ARCH_X64
-  /// MXCSR's control bits (rounding, FTZ, DAZ, exception masks); the low six are sticky flags.
+  /**
+   * MXCSR's control bits (rounding, FTZ, DAZ, exception masks); the low six are sticky flags.
+   */
   inline constexpr std::uint32_t kMxcsrControlMask = 0xFFC0u;
-  /// The Windows x64 game threads' MXCSR.
+  /**
+   * The Windows x64 game threads' MXCSR.
+   */
   inline constexpr std::uint32_t kSimMxcsr = 0x1F80u;
 
   [[nodiscard]] inline std::uint32_t ReadMxcsr() noexcept
@@ -49,7 +53,9 @@ namespace platform
 #endif
 
 #if SCFA_ARCH_ARM64
-  /// The simulation's FPCR: round to nearest, no flush-to-zero, no default NaN, no traps.
+  /**
+   * The simulation's FPCR: round to nearest, no flush-to-zero, no default NaN, no traps.
+   */
   inline constexpr std::uint64_t kSimFpcr = 0;
 
   [[nodiscard]] inline std::uint64_t ReadFpcr() noexcept
@@ -68,6 +74,16 @@ namespace platform
   /**
    * Loads the simulation's floating-point control state on the calling thread where the processor has one register for
    * it: FPCR on ARM64. x86's MXCSR is already the game's on every thread.
+   *
+   * GUARDED(sim-parity): each thread that computes for the simulation has its rounding mode.
+   * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/math/rounding.md#control-registers
+   * - **Differs:** x86 has a control word for x87 and MXCSR for SSE, ARM64 one FPCR for both, and a new thread starts
+   *   with the system's own.
+   * - **Right:** to nearest, 24 bits on x87, denormals kept.
+   * - **Use:** platform::SetUpSimulationThread for a new thread of the simulation; a job of the worker pool gets it
+   *   from SFpuControlState, too.
+   * - **Never:** _controlfp, _mm_setcsr or fesetround beside them.
+   * - **Test:** LinuxToolchain.NewThreadStartsAtDefaultFpcr, LinuxToolchain.NoFtzOrDazByDefault
    */
   inline void LoadSimFloatingPointControl() noexcept
   {
@@ -79,6 +95,15 @@ namespace platform
   /**
    * Added in our engine implementation: the Windows x64 C runtime's math functions (sin, cos, acos, asin, atan2, pow,
    * ...) take an FMA3 code path on processors that have FMA3.
+   *
+   * GUARDED(sim-parity): the functions of the Windows library take the same way on every processor.
+   * - **Place:**
+   *   https://github.com/Draiget/scfa-re/blob/master/docs/platforms/math/math-library.md#fma3-in-the-windows-library
+   * - **Differs:** on Windows x64 they have another code path for processors with FMA3, which rounds otherwise.
+   * - **Right:** the path without FMA3.
+   * - **Use:** this function at the start of each program that runs the simulation.
+   * - **Never:** a new program without it.
+   * - **Test:** CrtMathPath.BaselinePathAfterUseBaselineCrtMath, which only Windows x64 can fail
    */
   inline void UseBaselineCrtMath() noexcept
   {

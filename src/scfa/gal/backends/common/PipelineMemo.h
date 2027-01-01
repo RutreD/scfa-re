@@ -69,7 +69,9 @@ namespace scfa::gal
       entry.pipeline = pipeline;
     }
 
-    /** Required whenever the pipelines themselves are released. */
+    /**
+     * Required whenever the pipelines themselves are released.
+     */
     void Clear() noexcept
     {
       for (Entry& entry : mEntries) {

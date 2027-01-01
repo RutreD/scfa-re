@@ -29,10 +29,14 @@ namespace platform::posix::dxc
    */
   std::string Load(const std::vector<std::string>& directories, std::string& version);
 
-  /** DXC is loaded. */
+  /**
+   * DXC is loaded.
+   */
   bool Loaded();
 
-  /** IDxcCompiler3::Compile of UTF-8 `source` with `arguments` (DXC takes wchar_t on Linux too). */
+  /**
+   * IDxcCompiler3::Compile of UTF-8 `source` with `arguments` (DXC takes wchar_t on Linux too).
+   */
   Output Compile(std::string_view source, const std::vector<std::wstring>& arguments);
 
   /**

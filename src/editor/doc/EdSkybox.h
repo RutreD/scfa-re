@@ -9,7 +9,9 @@
 
 namespace scfa::editor
 {
-  /** A planet (a sky decal) as the `.scmap` keeps it: SkyDome's 0x28-byte upload record, ten floats. */
+  /**
+   * A planet (a sky decal) as the `.scmap` keeps it: SkyDome's 0x28-byte upload record, ten floats.
+   */
   struct SkyboxPlanet
   {
     float position[3] = {0.0f, 0.0f, 0.0f};
@@ -19,7 +21,9 @@ namespace scfa::editor
   };
   static_assert(sizeof(SkyboxPlanet) == 0x28, "a planet is SkyDome's 0x28-byte upload record");
 
-  /** A cirrus layer: one of SkyDome's four 20-byte records. */
+  /**
+   * A cirrus layer: one of SkyDome's four 20-byte records.
+   */
   struct SkyboxCirrusLayer
   {
     float frequency[2] = {0.0f, 0.0f};
@@ -61,9 +65,13 @@ namespace scfa::editor
     bool operator==(const SkyboxState& other) const;
   };
 
-  /** FAForeverMapEditor's sky file (`.scmskybox`, JsonUtility's dump of its SkyboxData). */
+  /**
+   * FAForeverMapEditor's sky file (`.scmskybox`, JsonUtility's dump of its SkyboxData).
+   */
   std::string SkyboxToScmskybox(const SkyboxState& sky);
-  /** A sky made for another map fitted to this one (FAF Studio's import): the dome centred on this map. */
+  /**
+   * A sky made for another map fitted to this one (FAF Studio's import): the dome centred on this map.
+   */
   float RescaleSkybox(SkyboxState& sky, float mapWidth, float mapDepth);
   [[nodiscard]] std::expected<void, std::string> SkyboxFromScmskybox(const std::string& text, SkyboxState& sky);
 } // namespace scfa::editor

@@ -12,7 +12,9 @@ namespace moho
 
 namespace scfa::editor
 {
-  /** A rectangle of height samples (inclusive), as the height tools change them. */
+  /**
+   * A rectangle of height samples (inclusive), as the height tools change them.
+   */
   struct HeightRect
   {
     int x0 = 0;
@@ -26,16 +28,22 @@ namespace scfa::editor
    * rendered terrain at once (the rectangles copied in and their normals redrawn, whatever its camera sees).
    */
   void LiveHeights(moho::CWldMap& sessionMap, const moho::CHeightField& edited, const std::vector<HeightRect>& rects);
-  /** No play: what is still queued is dropped and the sim hook taken away (a next play starts from its own files). */
+  /**
+   * No play: what is still queued is dropped and the sim hook taken away (a next play starts from its own files).
+   */
   void DropLiveHeights();
   /**
    * Water levels changed in the editor's view in front of a play: the sim's copy of them set at the start of its next
    * beat (WPE.41; the play's drawn water is set by the caller). What floats and what is under water follows them.
    */
   void LiveWaterLevels(bool enabled, float elevation, float deep, float abyss);
-  /** Test runs (`/playnoreseat`): the play's units left where they were on changed ground, to compare against. */
+  /**
+   * Test runs (`/playnoreseat`): the play's units left where they were on changed ground, to compare against.
+   */
   void SetLiveHeightsNoReseat(bool off) noexcept;
-  /** Test runs (`/playnopathdirty`): the play's path clusters left as they were over changed ground, to compare
-   * against. */
+  /**
+   * Test runs (`/playnopathdirty`): the play's path clusters left as they were over changed ground, to compare
+   * against.
+   */
   void SetLiveHeightsNoPathDirty(bool off) noexcept;
 } // namespace scfa::editor

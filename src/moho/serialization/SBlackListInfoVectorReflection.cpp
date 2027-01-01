@@ -20,7 +20,9 @@ namespace
     return &sInstance;
   }
 
-  /** `vector<SBlackListInfo>`'s load callback. */
+  /**
+   * `vector<SBlackListInfo>`'s load callback.
+   */
   void LoadSBlackListInfoVector(
     scfa::ReadArchive* const archive,
     void* const objectPtr,
@@ -191,8 +193,10 @@ void moho::register_SBlackListInfoVectorType()
   (void)register_SBlackListInfoVectorType_00();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_SBlackListInfoVectorType_00_ca9d53,
   moho::register_SBlackListInfoVectorType_00

@@ -5,6 +5,7 @@
 #include "moho/lua/CScrLuaInitForm.h"
 
 #include <new>
+#include <string_view>
 #include <typeinfo>
 
 #include "scfa/core/reflection/BadRefCast.h"
@@ -20,6 +21,19 @@ namespace
   constexpr const char* kPrefetchSetUpdateHelpText =
     "CPrefetchSet:Update({d3d_textures=..., batch_textures=..., models=..., anims=...})";
   constexpr const char* kPrefetchSetResetHelpText = "CPrefetchSet:Reset()";
+  constexpr const char* kExpectedPrefetchSetError = "A game object is required. (Did you use '.' where ':' belongs?)";
+
+  /**
+   * The kinds of pictures. Only a program that draws registers them; headless and the game server have nothing to
+   * load.
+   */
+  [[nodiscard]] bool IsPictureKind(
+    const char* const prefetchKind
+  ) noexcept
+  {
+    const std::string_view kind(prefetchKind != nullptr ? prefetchKind : "");
+    return kind == "d3d_textures" || kind == "batch_textures";
+  }
 
   template <moho::CScrLuaInitForm* (*Target)()>
   [[nodiscard]] moho::CScrLuaInitForm* ForwardPrefetchSetLuaRegistrationThunk() noexcept
@@ -91,7 +105,7 @@ namespace moho
 
       scfa::RType* const prefetchType = RES_FindPrefetchType(prefetchKind);
       if (!prefetchType) {
-        if (state) {
+        if (state && !IsPictureKind(prefetchKind)) {
           LuaPlus::LuaState::Error(
             state, "Unknown type of resource in prefetch set: %s", prefetchKind ? prefetchKind : "<null>"
           );
@@ -244,9 +258,8 @@ namespace moho
     LuaPlus::LuaObject tableArg(LuaPlus::LuaStackObject(state, 2));
     LuaPlus::LuaObject selfArg(LuaPlus::LuaStackObject(state, 1));
     CPrefetchSet* const prefetchSet = func_GetCObj_CPrefetchSet(selfArg);
-    SCFA_ASSERT(prefetchSet != nullptr);
     if (!prefetchSet) {
-      return 0;
+      LuaPlus::LuaState::Error(state, kExpectedPrefetchSetError);
     }
 
     prefetchSet->Update(tableArg, state);
@@ -294,9 +307,8 @@ namespace moho
 
     LuaPlus::LuaObject selfArg(LuaPlus::LuaStackObject(state, 1));
     CPrefetchSet* const prefetchSet = func_GetCObj_CPrefetchSet(selfArg);
-    SCFA_ASSERT(prefetchSet != nullptr);
     if (!prefetchSet) {
-      return 0;
+      LuaPlus::LuaState::Error(state, kExpectedPrefetchSetError);
     }
 
     prefetchSet->Reset();

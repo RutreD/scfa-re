@@ -1,0 +1,334 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sign-in to Steam (SteamSignInActivity), shown in portrait so the keyboard and secure keyboard leave the whole form visible. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/steam_backdrop"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#EB060B10"
+    android:padding="16dp">
+
+    <ScrollView
+        android:id="@+id/steam_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:clipToPadding="false"
+        android:overScrollMode="ifContentScrolls">
+
+        <LinearLayout
+            android:id="@+id/steam_card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_horizontal"
+            android:background="@drawable/panel"
+            android:orientation="vertical"
+            android:padding="18dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Setup.Title"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:letterSpacing="0.18"
+                android:text="@string/steam_title"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/steam_privacy"
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
+        </LinearLayout>
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:background="@color/line" />
+
+        <LinearLayout
+            android:id="@+id/steam_password_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView
+                style="@style/Setup.Section"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/steam_account_heading" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:labelFor="@+id/steam_name"
+                android:text="@string/steam_name"
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
+
+            <EditText
+                android:id="@+id/steam_name"
+                style="@style/Setup.Input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:autofillHints="username"
+                android:imeOptions="actionNext|flagNoExtractUi"
+                android:importantForAutofill="yes"
+                android:inputType="text"
+                android:minHeight="44dp"
+                android:saveEnabled="false"
+                android:singleLine="true" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:labelFor="@+id/steam_password"
+                android:text="@string/steam_password"
+                android:textColor="@color/muted"
+                android:textSize="12sp" />
+
+            <EditText
+                android:id="@+id/steam_password"
+                style="@style/Setup.Input"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:autofillHints="password"
+                android:imeOptions="actionDone|flagNoExtractUi"
+                android:importantForAutofill="yes"
+                android:inputType="textPassword"
+                android:minHeight="44dp"
+                android:saveEnabled="false"
+                android:singleLine="true" />
+        </LinearLayout>
+
+        <!-- Secondary view for players with Steam's app on a second device (tablets, another phone). -->
+        <LinearLayout
+            android:id="@+id/steam_qr_panel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/Setup.Section"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/steam_qr_heading" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:layout_width="132dp"
+                    android:layout_height="132dp"
+                    android:background="@color/raised">
+
+                    <ProgressBar
+                        android:id="@+id/steam_qr_waiting"
+                        style="@android:style/Widget.Material.ProgressBar"
+                        android:layout_width="32dp"
+                        android:layout_height="32dp"
+                        android:layout_gravity="center"
+                        android:indeterminateTint="@color/accent" />
+
+                    <ImageView
+                        android:id="@+id/steam_qr"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@string/steam_qr_hint"
+                        android:visibility="invisible" />
+
+                    <Button
+                        android:id="@+id/steam_new_code"
+                        style="@style/Setup.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_gravity="center"
+                        android:minHeight="36dp"
+                        android:paddingStart="10dp"
+                        android:paddingEnd="10dp"
+                        android:text="@string/steam_new_code"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
+                </FrameLayout>
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="14dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/steam_qr_hint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/steam_qr_hint"
+                        android:textColor="@color/muted"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/steam_copy_link"
+                        style="@style/Setup.Button"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="10dp"
+                        android:enabled="false"
+                        android:minHeight="34dp"
+                        android:paddingStart="12dp"
+                        android:paddingEnd="12dp"
+                        android:text="@string/steam_copy_link"
+                        android:textSize="11sp" />
+                </LinearLayout>
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- After the password: how Steam wants the sign-in confirmed. -->
+        <LinearLayout
+            android:id="@+id/steam_confirm"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:importantForAutofill="noExcludeDescendants"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <TextView
+                style="@style/Setup.Section"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/steam_confirm_heading" />
+
+            <TextView
+                android:id="@+id/steam_confirm_how"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:textColor="@color/text"
+                android:textSize="13sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <EditText
+                    android:id="@+id/steam_code"
+                    style="@style/Setup.Input"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="center"
+                    android:hint="@string/steam_code"
+                    android:imeOptions="actionDone|flagNoExtractUi|flagNoPersonalizedLearning"
+                    android:importantForAutofill="no"
+                    android:inputType="text|textCapCharacters|textNoSuggestions"
+                    android:maxLength="12"
+                    android:minHeight="44dp"
+                    android:saveEnabled="false"
+                    android:singleLine="true"
+                    android:textSize="16sp" />
+
+                <Button
+                    android:id="@+id/steam_confirm_open"
+                    style="@style/Setup.Button"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:minHeight="44dp"
+                    android:paddingStart="12dp"
+                    android:paddingEnd="12dp"
+                    android:text="@string/steam_open"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/steam_problem"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:textColor="@color/bad"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginBottom="12dp"
+            android:background="@color/line" />
+
+        <Button
+            android:id="@+id/steam_go"
+            style="@style/Setup.Button.Primary"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:enabled="false"
+            android:minHeight="44dp"
+            android:text="@string/steam_sign_in" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/steam_cancel"
+                style="@style/Setup.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="38dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@android:string/cancel" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1" />
+
+            <Button
+                android:id="@+id/steam_use_qr"
+                style="@style/Setup.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="38dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/steam_use_qr"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/steam_back"
+                style="@style/Setup.Button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minHeight="38dp"
+                android:paddingStart="14dp"
+                android:paddingEnd="14dp"
+                android:text="@string/steam_back"
+                android:visibility="gone" />
+        </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</FrameLayout>

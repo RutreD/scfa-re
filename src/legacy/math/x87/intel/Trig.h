@@ -13,7 +13,9 @@ namespace fa::x87::detail
 {
   namespace microcode
   {
-    /// (sin r - r) / r and (cos r - 1), in powers of r^2 from the first: |r| < 1/4.
+    /**
+     * (sin r - r) / r and (cos r - 1), in powers of r^2 from the first: |r| < 1/4.
+     */
     constexpr Reg kSineSeries[6] = {
       Rom(0x5, 0x5555555555555555, -3, true),
       Rom(0x4, 0x4444444444443e35, -7),
@@ -31,7 +33,9 @@ namespace fa::x87::detail
       Rom(0x4, 0x7a4f2483514c1af8, -29)
     };
 
-    /// The same two series for the distance from a table point.
+    /**
+     * The same two series for the distance from a table point.
+     */
     constexpr Reg kSineNear[4] = {
       Rom(0x5, 0x5555555555555445, -3, true),
       Rom(0x4, 0x4444444443a3fdb6, -7),
@@ -45,7 +49,9 @@ namespace fa::x87::detail
       Rom(0x6, 0x803988d56e3bff10, -16)
     };
 
-    /// sin and cos at the middles of [1/2, 1)'s eighths, then of [1/4, 1/2)'s sixteenths.
+    /**
+     * sin and cos at the middles of [1/2, 1)'s eighths, then of [1/4, 1/2)'s sixteenths.
+     */
     constexpr Reg kSinePoints[8] = {
       Rom(0x4, 0x4434312da70edd92, -1),
       Rom(0x5, 0x13ace073ce1aac13, -1),
@@ -67,7 +73,9 @@ namespace fa::x87::detail
       Rom(0x7, 0x2316fe3386a10d5a, -1)
     };
 
-    /// |x| = N pi/2 + r with pi/2 the ROM's: r exactly, and N mod 4.
+    /**
+     * |x| = N pi/2 + r with pi/2 the ROM's: r exactly, and N mod 4.
+     */
     struct Angle
     {
       Reg r;
@@ -90,8 +98,10 @@ namespace fa::x87::detail
       return {Truncate(false, -65, rest), n};
     }
 
-    /// sin and cos of a in [1/4, 1), from the table value at the middle b of a's interval and short
-    /// series in d = a - b.
+    /**
+     * sin and cos of a in [1/4, 1), from the table value at the middle b of a's interval and short
+     * series in d = a - b.
+     */
     struct NearTablePoint
     {
       Reg sineB;
@@ -118,7 +128,9 @@ namespace fa::x87::detail
         sineD = WithSign(Nearest(Add(distance, tail)), d.neg);
       }
 
-      /// p + (p (cos d - 1) + q s).
+      /**
+       * p + (p (cos d - 1) + q s).
+       */
       [[nodiscard]] inline Sum Combine(
         const Reg& p,
         const Reg& q,
@@ -137,10 +149,14 @@ namespace fa::x87::detail
       }
     };
 
-    /// Below 2^-68 an angle is its own sine and tangent, and its cosine is 1.
+    /**
+     * Below 2^-68 an angle is its own sine and tangent, and its cosine is 1.
+     */
     constexpr int kTinyAngleExp = -68;
 
-    /// sin(x) or cos(x) for finite nonzero |x| < 2^63.
+    /**
+     * sin(x) or cos(x) for finite nonzero |x| < 2^63.
+     */
     [[nodiscard]] inline Ext SineOrCosine(
       const Ext& x,
       const bool cosine
@@ -171,7 +187,9 @@ namespace fa::x87::detail
       return Deliver(v, negative);
     }
 
-    /// tan(x) for finite nonzero |x| < 2^63. The series run in one chain here, not in two halves.
+    /**
+     * tan(x) for finite nonzero |x| < 2^63. The series run in one chain here, not in two halves.
+     */
     [[nodiscard]] inline Ext Tangent(
       const Ext& x
     ) noexcept
@@ -199,8 +217,10 @@ namespace fa::x87::detail
     }
   } // namespace microcode
 
-  /// fsin / fcos / fptan's shared cases. Returns false when the instruction leaves the register
-  /// alone (|x| >= 2^63: C2 set) or the result is decided without the kernel (`out` holds it).
+  /**
+   * fsin / fcos / fptan's shared cases. Returns false when the instruction leaves the register
+   * alone (|x| >= 2^63: C2 set) or the result is decided without the kernel (`out` holds it).
+   */
   [[nodiscard]] inline bool TrigSpecial(
     const Ext& x,
     Ext& out,
@@ -245,7 +265,9 @@ namespace fa::x87::detail
     return x.exp >= 63 ? x : microcode::SineOrCosine(x, true);
   }
 
-  /// fptan. Returns false when |x| >= 2^63: nothing is pushed and ST0 is left as it was.
+  /**
+   * fptan. Returns false when |x| >= 2^63: nothing is pushed and ST0 is left as it was.
+   */
   [[nodiscard]] inline bool Fptan(
     const Ext& x,
     Ext& tangent

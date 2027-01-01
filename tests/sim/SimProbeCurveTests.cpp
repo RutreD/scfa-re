@@ -39,6 +39,39 @@ namespace
 
 TEST(
   SimProbeCurve,
+  GivesTheScoreOnFafsScale
+)
+{
+  scfa::headless::SProbeCurve curve = Sample();
+  EXPECT_DOUBLE_EQ(scfa::headless::PROBE_BeatAt(curve, 5000.0), 44.88);
+  EXPECT_NEAR(scfa::headless::PROBE_BeatAt(curve, 4000.0), 32.90, 1e-9);
+  EXPECT_EQ(scfa::headless::PROBE_FafCpuScore(curve), 224); // not 449, the beat in tenths of a ms
+  // A PC that needed too long: the last step's line goes on to 5,000 units.
+  curve.steps.resize(4);
+  EXPECT_NEAR(scfa::headless::PROBE_BeatAt(curve, 5000.0), 34.64, 1e-2);
+  EXPECT_EQ(scfa::headless::PROBE_FafCpuScore(curve), 173);
+  curve.steps.clear();
+  EXPECT_EQ(scfa::headless::PROBE_FafCpuScore(curve), 0); // FAF's lobby measures its own then
+}
+
+TEST(
+  SimProbeCurve,
+  AnOlderBuildsScoreIsPutOnFafsScale
+)
+{
+  scfa::headless::SProbeCurve curve = Sample();
+  for (const int old : {448, 449, 450}) {
+    EXPECT_EQ(scfa::headless::PROBE_CorrectedCpuScore(curve, old), 224);
+  }
+  for (const int other : {0, 136, 224, 446, 452}) { // none, FAF's own loop's, ours, and near the old one
+    EXPECT_EQ(scfa::headless::PROBE_CorrectedCpuScore(curve, other), other);
+  }
+  curve.steps.clear();
+  EXPECT_EQ(scfa::headless::PROBE_CorrectedCpuScore(curve, 0), 0);
+}
+
+TEST(
+  SimProbeCurve,
   ReadsBackAsWritten
 )
 {
@@ -91,8 +124,10 @@ TEST(
   EXPECT_FALSE(scfa::headless::PROBE_ParseCurve(scfa::headless::PROBE_FormatCurve(single), back));
 }
 
-// Every cut, as the names of the build and the CPU, both in the text, decide what any one cut hits. A cut in the last
-// number of a second or later step leaves the text of a whole curve, so it is accepted; every other one is refused.
+/**
+ * Every cut, as the names of the build and the CPU, both in the text, decide what any one cut hits. A cut in the last
+ * number of a second or later step leaves the text of a whole curve, so it is accepted; every other one is refused.
+ */
 TEST(
   SimProbeCurve,
   RefusesTextCutShortUnlessACurveIsLeft
@@ -154,4 +189,48 @@ TEST(
   other = curve;
   other.logicalCpus = curve.logicalCpus + 2;
   EXPECT_TRUE(scfa::headless::PROBE_CurveStale(other, curve.unixTime));
+}
+
+TEST(
+  SimProbeCurve,
+  StaleWhenAGameHasAnotherNumberOfWorkers
+)
+{
+  using scfa::headless::PROBE_WorkersChanged;
+  EXPECT_FALSE(PROBE_WorkersChanged({4, 8}, {4, 8}));
+  EXPECT_FALSE(PROBE_WorkersChanged({0, 0}, {0, 0}));
+  EXPECT_TRUE(PROBE_WorkersChanged({4, 8}, {0, 0})); // the game may now use two CPUs only
+  EXPECT_TRUE(PROBE_WorkersChanged({4, 8}, {4, 4})); // six CPUs: fewer threads for the Lua collections
+  EXPECT_TRUE(PROBE_WorkersChanged({0, 0}, {4, 8}));
+  EXPECT_FALSE(PROBE_WorkersChanged({}, {4, 8})); // measured by a build that didn't store them
+
+  // The system gave 1 of 4 and 2 of 8 threads.
+  EXPECT_FALSE(PROBE_WorkersChanged({1, 2, 4, 8}, {4, 8, 4, 8, false})); // a new start of the game: not asked yet
+  EXPECT_FALSE(PROBE_WorkersChanged({1, 2, 4, 8}, {1, 2, 4, 8, true}));
+  EXPECT_TRUE(PROBE_WorkersChanged({1, 2, 4, 8}, {4, 8, 4, 8, true})); // it gives all of them now
+  EXPECT_TRUE(PROBE_WorkersChanged({4, 8, 4, 8}, {3, 8, 4, 8, true}));
+  EXPECT_TRUE(PROBE_WorkersChanged({1, 2, 4, 8}, {2, 8, 2, 8, false})); // another setting
+  EXPECT_TRUE(PROBE_WorkersChanged({1, 2, 4, 8}, {4, 4, 4, 4, false}));
+  EXPECT_FALSE(PROBE_WorkersChanged({4, 8}, {4, 8, 4, 8, false})); // stored before the asked counts were
+  EXPECT_TRUE(PROBE_WorkersChanged({4, 8}, {2, 8, 2, 8, false}));
+}
+
+TEST(
+  SimProbeCurve,
+  AGamesWorkersAreWhatItsPoolsGave
+)
+{
+  using scfa::headless::PROBE_WorkersOf;
+  const auto same = [](const scfa::headless::SProbeWorkers& a, const scfa::headless::SProbeWorkers& b) {
+    return a.sim == b.sim && a.collections == b.collections && a.askedSim == b.askedSim &&
+      a.askedCollections == b.askedCollections && a.given == b.given;
+  };
+  EXPECT_TRUE(same(PROBE_WorkersOf({4, 4, true}, {8, 8, true}), {4, 8, 4, 8, true}));
+  EXPECT_TRUE(same(PROBE_WorkersOf({4, 2, true}, {8, 3, true}), {2, 3, 4, 8, true}));
+  EXPECT_TRUE(same(PROBE_WorkersOf({4, 4, false}, {8, 8, false}), {4, 8, 4, 8, false})); // no game yet
+  EXPECT_TRUE(same(PROBE_WorkersOf({4, 4, true}, {8, 8, false}), {4, 8, 4, 8, false}));  // no collection yet
+  EXPECT_TRUE(same(PROBE_WorkersOf({8, 5, true}, {4, 4, false}), {5, 5, 8, 8, true}));  // they run on the sim's workers
+  EXPECT_TRUE(same(PROBE_WorkersOf({8, 2, true}, {4, 4, false}), {2, 4, 8, 8, false})); // on their own, as those are 2
+  // No sim worker: the collections use no thread, and their pool is never asked for one.
+  EXPECT_TRUE(same(PROBE_WorkersOf({4, 0, true}, {8, 8, false}), {0, 0, 4, 8, true}));
 }

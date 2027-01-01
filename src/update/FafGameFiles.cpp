@@ -17,6 +17,7 @@
 #include "online/Json.h"
 #include "online/Url.h"
 #include "platform/PlatformDefines.h"
+#include "update/FafServers.h"
 #include "update/Utf8Path.h"
 
 namespace scfa::update
@@ -38,7 +39,9 @@ namespace scfa::update
       return text;
     }
 
-    /** Feeds `path`'s bytes to `update`; false when it can't be read. */
+    /**
+     * Feeds `path`'s bytes to `update`; false when it can't be read.
+     */
     template <class Update>
     bool ReadInPieces(
       const std::filesystem::path& path,
@@ -96,7 +99,9 @@ namespace scfa::update
       return out;
     }
 
-    /** The text's lines, a "\r\n" ending read as "\n". */
+    /**
+     * The text's lines, a "\r\n" ending read as "\n".
+     */
     std::vector<std::string_view> Lines(
       const std::string_view text
     )
@@ -262,6 +267,7 @@ namespace scfa::update
         if (file.url.empty()) {
           file.url = a->String("url");
         }
+        file.url = FileUrlFrom(apiBase, file.url);
         // Names and groups become paths: one plain name in one plain folder each.
         if (PlainName(file.group) && PlainName(file.name) && file.md5.size() == 32 && !file.url.empty()) {
           files.push_back(std::move(file));
@@ -272,6 +278,19 @@ namespace scfa::update
       return std::unexpected("FAF lists no files of " + mod + " " + version);
     }
     return files;
+  }
+
+  std::string FileUrlFrom(
+    const std::string& apiBase,
+    const std::string& url
+  )
+  {
+    for (const FafServer& server : FafServers()) {
+      if (apiBase == server.api) {
+        return ContentUrlOn(server, url);
+      }
+    }
+    return url;
   }
 
   int ModFilesVersion(

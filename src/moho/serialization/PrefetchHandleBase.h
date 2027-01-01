@@ -78,7 +78,9 @@ namespace moho
 
     PrefetchHandleBase() = default;
 
-    /** Adopts `data`, taken by value: the member is copied from the parameter, which is then released. */
+    /**
+     * Adopts `data`, taken by value: the member is copied from the parameter, which is then released.
+     */
     explicit PrefetchHandleBase(
       const std::shared_ptr<PrefetchData> data
     )

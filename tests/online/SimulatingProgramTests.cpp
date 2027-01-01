@@ -7,12 +7,24 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "online/SimulatingProgram.h"
+#include "platform/PlatformDefines.h"
+#include "platform/Process.h"
+
+#if SCFA_PLATFORM_LINUX && !SCFA_PLATFORM_ANDROID // prctl(PR_SET_CHILD_SUBREAPER) is Linux's alone
+#include <csignal>
+
+#include <sys/prctl.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 namespace
 {
@@ -31,7 +43,9 @@ namespace
     return spec;
   }
 
-  /** The value that follows `option` in `args`, or "<none>". */
+  /**
+   * The value that follows `option` in `args`, or "<none>".
+   */
   std::string After(
     const std::vector<std::string>& args,
     const std::string& option
@@ -84,6 +98,10 @@ TEST(
   spec.recording = "gpgnet://127.0.0.1:15000/4242/Player.SCFAreplay";
   const std::vector<std::string> args = scfa::online::SimulatingProgramArgs(spec);
   EXPECT_EQ(After(args, "--record"), spec.recording);
+  EXPECT_FALSE(Has(args, "--record-seal")); // Save Replay has nothing to copy there
+  spec.recording = "replays/LastGame.SCFAReplay";
+  spec.recordingSeal = "out/replay.seal";
+  EXPECT_EQ(After(scfa::online::SimulatingProgramArgs(spec), "--record-seal"), spec.recordingSeal);
   // Its log and output stay in its own folder.
   EXPECT_EQ(After(args, "/log"), scfa::online::SimulatingProgramLog(Spec()));
 }
@@ -108,6 +126,26 @@ TEST(
   EXPECT_EQ(std::ranges::find(own, std::string("--live-tunnel")), own.end());
   spec.tunnel = "127.0.0.1:50123";
   EXPECT_EQ(After(scfa::online::SimulatingProgramArgs(spec), "--live-tunnel"), "127.0.0.1:50123");
+}
+
+TEST(
+  SimulatingProgram,
+  ItMakesLinksOfItsOwnBesideTheGamesWhenTold
+)
+{
+  SimulatingProgramSpec spec = Spec();
+  spec.tunnel = "127.0.0.1:50123";
+  const std::vector<std::string> without = scfa::online::SimulatingProgramArgs(spec);
+  for (const char* const option : {"--live-own-links", "--live-ice-servers", "--live-relay"}) {
+    EXPECT_EQ(std::ranges::find(without, std::string(option)), without.end()) << option;
+  }
+  spec.ownLinks = true;
+  spec.iceServersFile = "out/ice.json";
+  spec.forceRelay = true;
+  const std::vector<std::string> args = scfa::online::SimulatingProgramArgs(spec);
+  EXPECT_NE(std::ranges::find(args, std::string("--live-own-links")), args.end());
+  EXPECT_NE(std::ranges::find(args, std::string("--live-relay")), args.end());
+  EXPECT_EQ(After(args, "--live-ice-servers"), "out/ice.json");
 }
 
 TEST(
@@ -148,3 +186,113 @@ TEST(
   ASSERT_FALSE(noMatch.has_value());
   EXPECT_NE(noMatch.error().find("no match file"), std::string::npos) << noMatch.error();
 }
+
+TEST(
+  SimulatingProgram,
+  ItIsToldWhichGameItEndsWith
+)
+{
+  const std::vector<std::string> args = scfa::online::SimulatingProgramArgs(Spec());
+#if SCFA_PLATFORM_POSIX
+  EXPECT_EQ(After(args, "--live-parent"), std::to_string(platform::process::CurrentProcessId()));
+#else
+  EXPECT_FALSE(Has(args, "--live-parent")); // the child's job object ends it
+#endif
+}
+
+#if SCFA_PLATFORM_POSIX && !SCFA_PLATFORM_ANDROID // a shell script stands for the program; an Android app starts none
+TEST(
+  SimulatingProgram,
+  ItStartsServesAndEndsWhenStopped
+)
+{
+  const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa simulating program test";
+  std::error_code ignored;
+  std::filesystem::remove_all(folder, ignored);
+  std::filesystem::create_directories(folder);
+  const std::filesystem::path script = folder / "stand-in.sh";
+  std::ofstream(script) << "#!/bin/sh\n"
+                           "for a in \"$@\"; do echo \"arg $a\"; done\n"
+                           "echo 'LIVE: hosting 1 carried player(s) at 127.0.0.1:27350'\n"
+                           "echo 'last words' >&2\n"
+                           "exec sleep 60\n";
+  std::filesystem::permissions(script, std::filesystem::perms::owner_all);
+  SimulatingProgramSpec spec = Spec();
+  spec.program = script.string();
+  spec.matchFile = (folder / "the match.lua").string();
+  std::ofstream(spec.matchFile) << "x";
+  spec.folder = (folder / "out").string();
+  spec.signalFolder = (folder / "out" / "signal").string();
+
+  const auto started = scfa::online::SimulatingProgram::Start(spec);
+  ASSERT_TRUE(started.has_value()) << started.error();
+  scfa::online::SimulatingProgram& program = **started;
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+  while ((!program.Serving() || program.LastOutputLine() != "last words") && std::chrono::steady_clock::now() < until) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  EXPECT_TRUE(program.Serving());
+  EXPECT_EQ(program.LastOutputLine(), "last words"); // both of its streams reach the file
+  EXPECT_TRUE(program.Running());
+  // A path with spaces is still one argument.
+  std::ifstream output(program.OutputFile());
+  bool matchSeen = false;
+  for (std::string line; std::getline(output, line);) {
+    matchSeen = matchSeen || line == "arg " + spec.matchFile;
+  }
+  EXPECT_TRUE(matchSeen);
+
+  program.Stop();
+  EXPECT_FALSE(program.Running());
+  std::filesystem::remove_all(folder, ignored);
+}
+#endif
+
+#if SCFA_PLATFORM_LINUX && !SCFA_PLATFORM_ANDROID // prctl(PR_SET_CHILD_SUBREAPER) is Linux's alone
+TEST(
+  ChildProcess,
+  EndsWhenTheProgramThatStartedItIsKilled
+)
+{
+  const std::filesystem::path folder = std::filesystem::temp_directory_path() / "scfa-child-parent-test";
+  std::error_code ignored;
+  std::filesystem::remove_all(folder, ignored);
+  std::filesystem::create_directories(folder);
+  const std::string log = (folder / "child.out").string();
+  // The child whose parent died becomes this test's, which can wait for it then.
+  ASSERT_EQ(::prctl(PR_SET_CHILD_SUBREAPER, 1), 0);
+  const pid_t game = ::fork();
+  ASSERT_GE(game, 0);
+  if (game == 0) {
+    const auto child =
+      platform::process::Child::Spawn("/bin/sh", {"-c", "echo started; exec sleep 60"}, folder.string(), log);
+    if (!child) {
+      ::_exit(1);
+    }
+    // Killed only once the child runs its own program: its request for the signal has been made by then.
+    for (int i = 0; i < 1000; ++i) {
+      if (std::filesystem::file_size(log, ignored) > 0 && !ignored) {
+        (void)::kill(::getpid(), SIGKILL);
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    ::_exit(1);
+  }
+  int status = 0;
+  ASSERT_EQ(::waitpid(game, &status, 0), game);
+  EXPECT_TRUE(WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+  // Other tests' programs may end here too: the one this test waits for is the one the signal ended.
+  bool ended = false;
+  const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+  while (!ended && std::chrono::steady_clock::now() < until) {
+    if (::waitpid(-1, &status, WNOHANG) > 0) {
+      ended = WIFSIGNALED(status) && WTERMSIG(status) == SIGTERM;
+      continue;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+  }
+  (void)::prctl(PR_SET_CHILD_SUBREAPER, 0);
+  EXPECT_TRUE(ended) << "no child was ended by SIGTERM within 10 s of its parent being killed";
+  std::filesystem::remove_all(folder, ignored);
+}
+#endif

@@ -30,7 +30,9 @@ namespace scfa::editor
   [[nodiscard]] std::vector<std::pair<float, float>>
   ScatterPoints(const ScatterOptions& options, const std::function<bool(float x, float z)>& accept);
 
-  /** The ground's slope in degrees from the heights a unit either side (dx = right - left, dz = below - above). */
+  /**
+   * The ground's slope in degrees from the heights a unit either side (dx = right - left, dz = below - above).
+   */
   [[nodiscard]] float SlopeDegrees(float left, float right, float above, float below);
 
   /**

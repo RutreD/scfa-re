@@ -40,6 +40,11 @@ type MasterConfig struct {
 	Regions []string `yaml:"regions"`  // regions to serve; empty: its hosts' regions
 	// HeartbeatSeconds is how often the capacity goes to the master; default 15.
 	HeartbeatSeconds float64 `yaml:"heartbeat_seconds"`
+	// Lobbies: rooms get a lobby of their own on a server as soon as they are made, and their game starts on a game
+	// server when the lobby launches (roomlobby.go).
+	Lobbies bool `yaml:"lobbies"`
+	// LobbyHosts are the hosts that run those lobbies, and no games; empty: every host runs both.
+	LobbyHosts []string `yaml:"lobby_hosts"`
 
 	key ed25519.PrivateKey
 }
@@ -62,6 +67,9 @@ func (m *MasterConfig) check(c *Config) error {
 	if m.key, err = opsig.LoadPrivate(c.file(m.KeyFile)); err != nil {
 		return err
 	}
+	if len(m.LobbyHosts) > 0 && !m.Lobbies {
+		return errors.New("lobby_hosts needs lobbies: true")
+	}
 	if m.HeartbeatSeconds <= 0 {
 		m.HeartbeatSeconds = 15
 	}
@@ -77,6 +85,35 @@ type RegionCapacity struct {
 	Provisioning int    `json:"provisioning"`  // machines being made
 	MaxHosts     int    `json:"max_hosts"`     // the most hosts it may run there (0: no provisioning)
 	CanProvision bool   `json:"can_provision"` // it makes machines there as demand asks
+	// What of Hosts and FreeGames has which of FAF's game versions; a host that doesn't say isn't in it.
+	GameVersions []VersionCapacity `json:"game_versions,omitempty"`
+	// ProvisionVersion is the game version of the machines it makes; 0: it doesn't say.
+	ProvisionVersion int `json:"provision_version,omitempty"`
+}
+
+// VersionCapacity is the part of a region's capacity that has one game version.
+type VersionCapacity struct {
+	Version   int `json:"version"`
+	Hosts     int `json:"hosts"`
+	FreeGames int `json:"free_games"`
+	// Lobbies: a room of this version can have a lobby of its own here.
+	Lobbies bool `json:"lobbies,omitempty"`
+}
+
+// add counts a host of a game version; games: it takes games, lobbies: it takes rooms' lobbies.
+func (rc *RegionCapacity) add(version, free int, games, lobbies bool) {
+	if version == 0 {
+		return
+	}
+	at, found := slices.BinarySearchFunc(rc.GameVersions, version, func(v VersionCapacity, want int) int { return v.Version - want })
+	if !found {
+		rc.GameVersions = slices.Insert(rc.GameVersions, at, VersionCapacity{Version: version})
+	}
+	if games {
+		rc.GameVersions[at].Hosts++
+		rc.GameVersions[at].FreeGames += free
+	}
+	rc.GameVersions[at].Lobbies = rc.GameVersions[at].Lobbies || lobbies
 }
 
 // PlaneReport is the heartbeat's body.
@@ -93,13 +130,18 @@ type Launch struct {
 	Map     string         `json:"map"`
 	Seats   []seatIn       `json:"seats"`
 	Options map[string]any `json:"options"`
+	// GameVersion is the players': only a host with that game data may take the room. 0: the master doesn't say.
+	GameVersion int `json:"game_version"`
+	// Lobby: start only the room's lobby, for the players there are and an open seat for each still to come.
+	Lobby bool `json:"lobby"`
 }
 
-// Demand is how many rooms of a region wait for a game, launched or not yet.
+// Demand is how many rooms of a region and game version wait for a game, launched or not yet.
 type Demand struct {
-	Region string `json:"region"`
-	Rooms  int    `json:"rooms"` // rooms reserved on this plane in the region, open or launching
-	Seats  int    `json:"seats"`
+	Region      string `json:"region"`
+	GameVersion int    `json:"game_version"` // 0: the master doesn't say
+	Rooms       int    `json:"rooms"`        // rooms reserved on this plane in the region, open or launching
+	Seats       int    `json:"seats"`
 }
 
 // Work is the master's answer to the long poll.
@@ -110,12 +152,13 @@ type Work struct {
 
 // launchRecord is a room this plane launched, kept so a launch the master sends again isn't made twice.
 type launchRecord struct {
-	Room      string `json:"room"`
-	Host      string `json:"host"`
-	RequestID string `json:"request_id"`
-	Key       string `json:"key"`
-	Reported  bool   `json:"reported"`
-	Created   string `json:"created"`
+	Room      string     `json:"room"`
+	Host      string     `json:"host"`
+	RequestID string     `json:"request_id"`
+	Key       string     `json:"key"`
+	Reported  bool       `json:"reported"`
+	Created   string     `json:"created"`
+	Lobby     *roomLobby `json:"lobby,omitempty"` // the request is the room's lobby, not its game
 }
 
 type masterLink struct {
@@ -131,9 +174,13 @@ type masterLink struct {
 	level    string
 	lastErr  string
 	inFlight map[string]bool
+	stop     context.CancelFunc
+	kept     map[string]bool // rooms whose lobby is looked after now (roomlobby.go)
 	// reported: rooms this plane answered for lately. A work answer the master computed just before it took the
 	// answer may still list the room; launching it again would make a second lobby nobody joins.
 	reported map[string]time.Time
+	// reportedLobby: that answer was for the room's lobby, so its game may be launched right after it.
+	reportedLobby map[string]bool
 	// joined is closed by the first heartbeat the master took: the master knows a plane only after its heartbeat,
 	// so the work poll waits for it.
 	joined   chan struct{}
@@ -142,8 +189,8 @@ type masterLink struct {
 
 func newMasterLink(s *server, cfg MasterConfig) *masterLink {
 	return &masterLink{s: s, cfg: cfg, client: &http.Client{Timeout: 15 * time.Second},
-		poll: &http.Client{Timeout: 60 * time.Second}, inFlight: map[string]bool{}, reported: map[string]time.Time{},
-		joined: make(chan struct{})}
+		poll: &http.Client{Timeout: 60 * time.Second}, inFlight: map[string]bool{}, kept: map[string]bool{}, reported: map[string]time.Time{},
+		reportedLobby: map[string]bool{}, joined: make(chan struct{})}
 }
 
 // call sends a signed request to the master and decodes a JSON answer into out (nil: ignore).
@@ -199,10 +246,19 @@ func (m *masterLink) capacity() []RegionCapacity {
 		if !h.Reachable || m.s.draining(h.Name) {
 			continue
 		}
+		games, lobbies := m.cfg.takes(h.Name)
+		if !games {
+			if h.PlayerHosting {
+				rc.add(h.GameVersion, 0, false, true)
+			}
+			continue
+		}
 		rc.Hosts++
 		if h.PlayerHosting {
+			free := max(h.PoolMaxGames-h.PoolGames-h.PoolQueued, 0)
 			rc.Games += h.PoolGames
-			rc.FreeGames += max(h.PoolMaxGames-h.PoolGames-h.PoolQueued, 0)
+			rc.FreeGames += free
+			rc.add(h.GameVersion, free, true, lobbies)
 		}
 	}
 	if pv := m.s.prov; pv != nil {
@@ -214,7 +270,7 @@ func (m *masterLink) capacity() []RegionCapacity {
 		for _, r := range pv.cfg.Regions {
 			if rc := by[r.Region]; rc != nil || len(m.cfg.Regions) == 0 || slices.Contains(m.cfg.Regions, r.Region) {
 				rc = get(r.Region)
-				rc.MaxHosts, rc.CanProvision = r.MaxHosts, true
+				rc.MaxHosts, rc.CanProvision, rc.ProvisionVersion = r.MaxHosts, true, r.GameVersion
 			}
 		}
 	}
@@ -265,12 +321,18 @@ func (m *masterLink) setErr(err error) {
 
 // run keeps the heartbeat and the work poll going until ctx ends.
 func (m *masterLink) run(ctx context.Context) {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	m.mu.Lock()
+	m.stop = stop
+	m.mu.Unlock()
 	go m.heartbeats(ctx)
 	select {
 	case <-ctx.Done():
 		return
 	case <-m.joined:
 	}
+	m.keepAll(ctx)
 	wait := 5 * time.Second
 	for ctx.Err() == nil {
 		err := m.workOnce(ctx)
@@ -355,18 +417,22 @@ func (m *masterLink) workOnce(ctx context.Context) error {
 		for room, at := range m.reported {
 			if time.Since(at) > reportedHold {
 				delete(m.reported, room)
+				delete(m.reportedLobby, room)
 			}
 		}
 		_, done := m.reported[l.Room]
-		busy := m.inFlight[l.Room] || done
-		m.inFlight[l.Room] = true
+		done = done && l.Lobby == m.reportedLobby[l.Room]
+		busy := m.inFlight[l.Room] || m.kept[l.Room] || done
+		if !busy { // marked only by who launches it, as only that takes the mark away
+			m.inFlight[l.Room] = true
+		}
 		m.mu.Unlock()
 		if !busy {
 			go func(l Launch) {
 				defer func() {
 					m.mu.Lock()
 					delete(m.inFlight, l.Room)
-					m.reported[l.Room] = time.Now()
+					m.reported[l.Room], m.reportedLobby[l.Room] = time.Now(), l.Lobby
 					m.mu.Unlock()
 				}()
 				m.launch(ctx, l)
@@ -403,7 +469,12 @@ func (m *masterLink) launch(ctx context.Context, l Launch) {
 	if err == nil {
 		var join map[string]string
 		join, err = m.follow(ctx, rec, l)
-		if err == nil {
+		if err == nil && l.Lobby {
+			if err = m.lobbyUp(ctx, rec, join); err == nil {
+				go m.keep(ctx, rec)
+				return
+			}
+		} else if err == nil {
 			err = m.report(ctx, l.Room, map[string]any{"state": "handed", "host": rec.Host, "request": rec.RequestID, "join": join})
 			if err == nil {
 				log.Printf("room %s: handed to the master on %s (request %s)", l.Room, rec.Host, rec.RequestID)
@@ -422,10 +493,19 @@ func (m *masterLink) launch(ctx context.Context, l Launch) {
 }
 
 func (m *masterLink) report(ctx context.Context, room string, body map[string]any) error {
+	_, err := m.reportState(ctx, room, body)
+	return err
+}
+
+// reportState reports and answers what the room is at the master now.
+func (m *masterLink) reportState(ctx context.Context, room string, body map[string]any) (string, error) {
 	cctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	_, err := m.call(cctx, m.client, http.MethodPost, "/api/v1/planes/"+url.PathEscape(m.cfg.Name)+"/rooms/"+url.PathEscape(room), body, nil)
-	return err
+	var ans struct {
+		State string `json:"state"`
+	}
+	_, err := m.call(cctx, m.client, http.MethodPost, "/api/v1/planes/"+url.PathEscape(m.cfg.Name)+"/rooms/"+url.PathEscape(room), body, &ans)
+	return ans.State, err
 }
 
 // launchRecordOf is the room's request on a host: the one made before, or a new one on the best host of its region.
@@ -434,26 +514,73 @@ func (m *masterLink) launchRecordOf(ctx context.Context, l Launch) (*launchRecor
 		return nil, fmt.Errorf("store: %w", err)
 	} else if ok {
 		var rec launchRecord
-		if json.Unmarshal([]byte(v), &rec) == nil {
+		if json.Unmarshal([]byte(v), &rec) == nil && (rec.Lobby != nil) == l.Lobby {
 			return &rec, nil
 		}
 	}
 	if len(l.Seats) == 0 || strings.TrimSpace(l.Map) == "" {
 		return nil, errors.New("a room needs a map and players")
 	}
+	seats := make([]seatIn, len(l.Seats))
+	for i, st := range l.Seats {
+		st.Kind = cmpOr(st.Kind, "human")
+		seats[i] = st
+	}
+	forward := map[string]any{"player": seats[0].Name, "map": l.Map, "seats": seats, "options": l.Options}
+	if l.Lobby {
+		forward["lobby_only"] = true
+	}
+	rec, err := m.place(ctx, l.Region, l.GameVersion, l.Lobby, forward)
+	if err != nil {
+		return nil, err
+	}
+	rec.Room = l.Room
+	if l.Lobby {
+		rec.Lobby = &roomLobby{Region: l.Region, GameVersion: l.GameVersion}
+	}
+	if err := m.save(ctx, rec); err != nil {
+		return nil, err
+	}
+	log.Printf("room %s: request %s on %s (%s, %d seats, lobby alone: %v)", l.Room, rec.RequestID, rec.Host, l.Map, len(seats), l.Lobby)
+	return rec, nil
+}
+
+// save keeps a room's record, so a start of this service goes on with it.
+func (m *masterLink) save(ctx context.Context, rec *launchRecord) error {
+	b, _ := json.Marshal(rec)
+	if err := m.s.store.Set(ctx, launchKey(rec.Room), string(b), requestTTL); err != nil {
+		return fmt.Errorf("store: %w", err)
+	}
+	return nil
+}
+
+// place sends a player's request to the best host of a region and game version that takes games, or rooms' lobbies.
+func (m *masterLink) place(ctx context.Context, region string, version int, lobby bool, forward map[string]any) (*launchRecord, error) {
 	type option struct {
 		p *poller
 		h HostState
 	}
 	opts := []option{}
+	others := []string{}
 	for _, p := range m.s.reg.all() {
 		h, _ := p.state()
-		if h.Region == l.Region && h.Reachable && h.PlayerHosting && !m.s.draining(h.Name) {
-			opts = append(opts, option{p, h})
+		if games, lobbies := m.cfg.takes(h.Name); (lobby && !lobbies) || (!lobby && !games) {
+			continue
 		}
+		if h.Region != region || !h.Reachable || !h.PlayerHosting || m.s.draining(h.Name) {
+			continue
+		}
+		if version != 0 && h.GameVersion != version {
+			others = append(others, fmt.Sprintf("%s has %s", h.Name, versionText(h.GameVersion)))
+			continue
+		}
+		opts = append(opts, option{p, h})
+	}
+	if len(opts) == 0 && len(others) > 0 {
+		return nil, fmt.Errorf("no host of region %s has game version %d: %s", region, version, strings.Join(others, ", "))
 	}
 	if len(opts) == 0 {
-		return nil, fmt.Errorf("no host of region %s takes games now", l.Region)
+		return nil, fmt.Errorf("no host of region %s takes games now", region)
 	}
 	sort.SliceStable(opts, func(i, j int) bool {
 		a, b := opts[i].h, opts[j].h
@@ -463,11 +590,6 @@ func (m *masterLink) launchRecordOf(ctx context.Context, l Launch) (*launchRecor
 		}
 		return a.Load < b.Load
 	})
-	seats := make([]seatIn, len(l.Seats))
-	for i, st := range l.Seats {
-		st.Kind = cmpOr(st.Kind, "human")
-		seats[i] = st
-	}
 	var lastErr error
 	for _, o := range opts {
 		var pool struct {
@@ -480,9 +602,12 @@ func (m *masterLink) launchRecordOf(ctx context.Context, l Launch) (*launchRecor
 			lastErr = err
 			continue
 		}
-		forward := map[string]any{"player": seats[0].Name, "map": l.Map, "seats": seats, "options": l.Options}
+		delete(forward, "code") // another host's
 		if pool.Pool.Access == "code" {
 			forward["code"] = pool.Pool.Code
+		}
+		if version != 0 { // the host refuses once more: its data may have changed since it was polled
+			forward["game_version"] = version
 		}
 		body, _ := json.Marshal(forward)
 		code, resp, err := o.p.h.call(ctx, http.MethodPost, "/api/v1/public/requests", body)
@@ -500,85 +625,106 @@ func (m *masterLink) launchRecordOf(ctx context.Context, l Launch) (*launchRecor
 			lastErr = fmt.Errorf("host %s: %s", o.p.h.cfg.Name, hostError(resp))
 			continue
 		}
-		rec := &launchRecord{Room: l.Room, Host: o.p.h.cfg.Name, RequestID: doc.Request.ID, Key: doc.Request.Key,
-			Created: time.Now().UTC().Format(time.RFC3339)}
-		b, _ := json.Marshal(rec)
-		if err := m.s.store.Set(ctx, launchKey(l.Room), string(b), requestTTL); err != nil {
-			return nil, fmt.Errorf("store: %w", err)
-		}
 		o.p.refreshSoon()
-		log.Printf("room %s: request %s on %s (%s, %d players)", l.Room, rec.RequestID, rec.Host, l.Map, len(seats))
-		return rec, nil
+		return &launchRecord{Host: o.p.h.cfg.Name, RequestID: doc.Request.ID, Key: doc.Request.Key,
+			Created: time.Now().UTC().Format(time.RFC3339)}, nil
 	}
-	return nil, fmt.Errorf("no host of region %s took the room: %v", l.Region, lastErr)
+	return nil, fmt.Errorf("no host of region %s took the room: %v", region, lastErr)
 }
 
 // launchWait is how long a room's request may take to give join lines (a map download or a queue included).
 var launchWait = 3 * time.Minute
 
-// follow waits for the request's lobby and answers each player's join line by FAF id, once every player of the
-// launch has one (a room handed back short of a line would leave that player out).
+// hostRequest is a host's answer about a request (server-host's RequestView), as far as a room needs it.
+type hostRequest struct {
+	State  string  `json:"state"`
+	Reason *string `json:"reason"`
+	Lobby  *struct {
+		ID    string `json:"id"`
+		Seats []struct {
+			UID  int    `json:"uid"`
+			Kind string `json:"kind"`
+			Open bool   `json:"open"`
+			Join string `json:"join"`
+		} `json:"seats"`
+	} `json:"lobby"`
+}
+
+// over says why a request came to nothing or is done; "" while it goes on.
+func (r *hostRequest) over() string {
+	switch r.State {
+	case "refused", "cancelled", "ended":
+		if r.Reason != nil {
+			return r.State + ": " + *r.Reason
+		}
+		return r.State
+	}
+	return ""
+}
+
+// join is the join line of every human seat by its FAF id, once the lobby is up; open: of the open seats too.
+func (r *hostRequest) join(open bool) map[string]string {
+	out := map[string]string{}
+	if r.Lobby == nil || (r.State != "lobby" && r.State != "starting" && r.State != "game") {
+		return out
+	}
+	for _, st := range r.Lobby.Seats {
+		if st.Kind == "human" && (open || !st.Open) && st.Join != "" {
+			out[strconv.Itoa(st.UID)] = st.Join
+		}
+	}
+	return out
+}
+
+// requestOf asks a request's host about it.
+func (m *masterLink) requestOf(ctx context.Context, rec *launchRecord) (*hostRequest, error) {
+	p := m.s.reg.get(rec.Host)
+	if p == nil {
+		return nil, fmt.Errorf("host %s is gone", rec.Host)
+	}
+	var doc struct {
+		Request hostRequest `json:"request"`
+	}
+	path := "/api/v1/public/requests/" + url.PathEscape(rec.RequestID) + "?key=" + url.QueryEscape(rec.Key)
+	if err := p.h.getJSON(ctx, path, &doc); err != nil {
+		return nil, err
+	}
+	return &doc.Request, nil
+}
+
+// follow waits for the request's lobby and answers each seat's join line by FAF id, once every player of the launch
+// has one, and with a lobby alone every open seat too (a room handed back short of a line would leave a player out).
 func (m *masterLink) follow(ctx context.Context, rec *launchRecord, l Launch) (map[string]string, error) {
 	deadline := time.Now().Add(launchWait)
-	want := []string{}
+	want, humans := []string{}, 0
 	for _, st := range l.Seats {
-		if cmpOr(st.Kind, "human") == "human" && st.UID > 0 {
-			want = append(want, strconv.Itoa(st.UID))
+		if cmpOr(st.Kind, "human") == "human" {
+			humans++
+			if st.UID > 0 {
+				want = append(want, strconv.Itoa(st.UID))
+			}
 		}
 	}
 	for {
-		p := m.s.reg.get(rec.Host)
-		if p == nil {
+		if m.s.reg.get(rec.Host) == nil {
 			return nil, fmt.Errorf("host %s is gone", rec.Host)
 		}
-		var doc struct {
-			Request struct {
-				State  string  `json:"state"`
-				Reason *string `json:"reason"`
-				Lobby  *struct {
-					Seats []struct {
-						UID  int    `json:"uid"`
-						Kind string `json:"kind"`
-						Open bool   `json:"open"`
-						Join string `json:"join"`
-					} `json:"seats"`
-				} `json:"lobby"`
-			} `json:"request"`
-		}
-		path := "/api/v1/public/requests/" + url.PathEscape(rec.RequestID) + "?key=" + url.QueryEscape(rec.Key)
-		err := p.h.getJSON(ctx, path, &doc)
+		state := ""
+		r, err := m.requestOf(ctx, rec)
 		if err == nil {
-			r := doc.Request
-			switch r.State {
-			case "refused", "cancelled", "ended":
-				why := r.State
-				if r.Reason != nil {
-					why += ": " + *r.Reason
-				}
+			state = r.State
+			if why := r.over(); why != "" {
 				return nil, fmt.Errorf("the host's request %s", why)
-			case "lobby", "starting", "game":
-				if r.Lobby != nil {
-					join := map[string]string{}
-					for _, st := range r.Lobby.Seats {
-						if st.Kind == "human" && !st.Open && st.Join != "" {
-							join[strconv.Itoa(st.UID)] = st.Join
-						}
-					}
-					missing := 0
-					for _, uid := range want {
-						if join[uid] == "" {
-							missing++
-						}
-					}
-					if len(join) > 0 && missing == 0 {
-						return join, nil
-					}
-				}
+			}
+			join := r.join(l.Lobby)
+			missing := slices.ContainsFunc(want, func(uid string) bool { return join[uid] == "" })
+			if len(join) > 0 && !missing && (!l.Lobby || len(join) >= humans) {
+				return join, nil
 			}
 		}
 		if time.Now().After(deadline) {
 			if err == nil {
-				err = fmt.Errorf("no join lines after %s (state %s)", launchWait, doc.Request.State)
+				err = fmt.Errorf("no join lines after %s (state %s)", launchWait, state)
 			}
 			return nil, err
 		}
@@ -588,6 +734,13 @@ func (m *masterLink) follow(ctx context.Context, rec *launchRecord, l Launch) (m
 		case <-time.After(2 * time.Second):
 		}
 	}
+}
+
+func versionText(version int) string {
+	if version == 0 {
+		return "one it doesn't say"
+	}
+	return strconv.Itoa(version)
 }
 
 func cmpOr(a, b string) string {

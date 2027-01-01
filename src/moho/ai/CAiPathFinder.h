@@ -113,8 +113,10 @@ namespace moho
   class CAiPathFinder : public IPathTraveler, public Broadcaster<const SNavPath&>
   {
   public:
-    // Added in our engine implementation (sim_TypePools): its own dense pool; always deleted as a CAiPathFinder (no
-    // virtual destructor)
+    /**
+     * Added in our engine implementation (sim_TypePools): its own dense pool; always deleted as a CAiPathFinder (no
+     * virtual destructor)
+     */
     SCFA_TYPE_POOLED(
       CAiPathFinder
     )
@@ -149,6 +151,16 @@ namespace moho
      * Queues one path search request and updates short rolling search-rect history.
      */
     void QueueSearch();
+
+    /**
+     * Added in our engine implementation (sim_PathAheadExpected): `QueueSearch` without the queue.
+     */
+    void SetUpSearch();
+
+    /**
+     * Added in our engine implementation (sim_PathAheadExpected): takes over what a search reads from `other`.
+     */
+    void CopySearchInputs(const CAiPathFinder& other);
 
     /**
      * Returns active footprint (alternate footprint while unit uses alternate footprint mode).
@@ -217,16 +229,22 @@ namespace moho
      */
     void GetResultCell(HPathCell* outCell) const override;
 
-    /// Added in our engine implementation (flow-field pathing): the goal, footprint and bounds this
-    /// search's field depends on.
+    /**
+     * Added in our engine implementation (flow-field pathing): the goal, footprint and bounds this
+     * search's field depends on.
+     */
     [[nodiscard]] bool GetFlowFieldKey(SFlowFieldKey& outKey) const override;
 
-    /// Added in our engine implementation (flow-field pathing): the footprint fit of `CanTraverseCell`,
-    /// without other units.
+    /**
+     * Added in our engine implementation (flow-field pathing): the footprint fit of `CanTraverseCell`,
+     * without other units.
+     */
     [[nodiscard]] bool CanTraverseCellStatic(const SOCellPos& cellPos) const override;
 
-    /// Added in our engine implementation (flow-field pathing): the goal arm of
-    /// `ShouldSearchRect` alone.
+    /**
+     * Added in our engine implementation (flow-field pathing): the goal arm of
+     * `ShouldSearchRect` alone.
+     */
     [[nodiscard]] bool ShouldSearchGoalRect(const scfa::Rect2i& rect) const override;
 
     /**
@@ -306,5 +324,10 @@ namespace moho
     const SFootprint* mAltFootprint;
     std::int32_t mPathLayerSelector; // RUnitBlueprintPhysics::MotionType
     void* mPathQueueProxy;           // army path queue/pathfinder object
+    /**
+     * Added in our engine implementation (sim_ParallelPathJobLinks): 1 + the number of its newest search run ahead.
+     * Not saved; it says nothing unless that search names this finder.
+     */
+    std::uint32_t mAheadJob = 0;
   };
 } // namespace moho

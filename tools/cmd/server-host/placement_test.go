@@ -158,11 +158,11 @@ func TestParseSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(s.Options) != 3 || s.Options[0].Default != "demoralization" || s.Options[0].Label != "Victory Condition" || s.Options[0].Values[0].Text != "Assassination" {
+	if len(s.Options) != 4 || s.Options[0].Default != "demoralization" || s.Options[0].Label != "Victory Condition" || s.Options[0].Values[0].Text != "Assassination" {
 		t.Fatalf("options %+v", s.Options)
 	}
-	if s.Options[1].Default != "250" || len(s.Options[1].Values) != 3 || s.Options[2].Group != "ai" || s.Options[2].Default != 1.5 {
-		t.Fatalf("plain values: %+v / %+v", s.Options[1], s.Options[2])
+	if s.Options[1].Default != "250" || len(s.Options[1].Values) != 3 || s.Options[2].Key != spectatorDelayOption || s.Options[3].Group != "ai" || s.Options[3].Default != 1.5 {
+		t.Fatalf("plain values: %+v / %+v", s.Options[1], s.Options[3])
 	}
 	if len(s.AI) != 1 || s.AI[0].Name != "AI: Adaptive" || len(s.MapOptions) != 1 || s.MapOptions[0].Default != float64(1) {
 		t.Fatalf("ai %+v map %+v", s.AI, s.MapOptions)

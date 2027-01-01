@@ -24,8 +24,10 @@ namespace moho
   {
     using BatchTextureHandle = std::shared_ptr<CD3DBatchTexture>;
 
-    // The atlas holds a shared handle to each of its textures, so an address here can't have been
-    // reused while the entry exists; Reset and the destructor, which free entries, clear the table.
+    /**
+     * The atlas holds a shared handle to each of its textures, so an address here can't have been
+     * reused while the entry exists; Reset and the destructor, which free entries, clear the table.
+     */
     struct AtlasCacheSlot
     {
       const CD3DTextureBatcher* mOwner;

@@ -86,7 +86,9 @@ void operator delete[](
 {
   ::operator delete(p);
 }
-// GoogleTest's stable_sort uses nothrow new; keep the replacement family paired.
+/**
+ * GoogleTest's stable_sort uses nothrow new; keep the replacement family paired.
+ */
 void* operator new(
   std::size_t size,
   const std::nothrow_t&
@@ -291,8 +293,10 @@ namespace scfa::gal::vulkan
     functions.vkFreeMemory = Native::Free;
     return functions;
   }
-  // Only exception transport is adapted; production callsites and control flow
-  // are the separately compiled production source. Error translation can itself run out of memory.
+  /**
+   * Only exception transport is adapted; production callsites and control flow
+   * are the separately compiled production source. Error translation can itself run out of memory.
+   */
   void CheckVk(
     const char*,
     int,
@@ -494,9 +498,11 @@ namespace
     {"oversized_host_vector", Fault::Vector, true, 96 * Native::MiB},
     {"oversized_device_vector", Fault::Vector, false, 96 * Native::MiB},
   };
-  // Calibrate on this standard library, including any map sentinel/proxy allocation.
-  // Reserving the vector outside the measured interval removes only publication
-  // growth; the actual Block construction and initial free-map insertion still run.
+  /**
+   * Calibrate on this standard library, including any map sentinel/proxy allocation.
+   * Reserving the vector outside the measured interval removes only publication
+   * growth; the actual Block construction and initial free-map insertion still run.
+   */
   struct AllocationCounts
   {
     std::size_t beforeNative, total;
@@ -707,8 +713,10 @@ namespace
   {
     Normal();
   }
-  // A mapping tells the caller to write in place, without waiting for the GPU's frames: DeviceVulkan::UpdateGpuBuffer
-  // moved the strategic icons of the frame the GPU still drew on such devices.
+  /**
+   * A mapping tells the caller to write in place, without waiting for the GPU's frames: DeviceVulkan::UpdateGpuBuffer
+   * moved the strategic icons of the frame the GPU still drew on such devices.
+   */
   TEST(
     VulkanAllocator,
     SharedMemoryIsMappedOnlyForACallerThatWritesIt

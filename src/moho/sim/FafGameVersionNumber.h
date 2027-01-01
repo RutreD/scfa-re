@@ -3,9 +3,10 @@
 //
 // Added in our engine implementation: the FAF game versions whose engine patches this engine
 // carries, as plain macros so the exe's version resource (moho/app/MohoVersion.rc) and
-// tools/release/release_manifest.py can read them. Code uses `moho::kFafGameVersionOldestSupported`
-// and `moho::kFafGameVersionLatest` (FafGameVersion.h). Raise the latest when a FAF release ships
-// engine patches; FafGameVersion.cpp's fix table says which.
+// tools/release/check/Manifest.cpp can read them. Code uses `moho::kFafGameVersionOldestSupported`
+// and `moho::kFafGameVersionLatest` (FafGameVersion.h). Raise the latest with each FAF
+// release, also one without engine patches (the CI check `faf-game` asks for it): the launcher and FAF's client
+// (tools/setup/FafWrap.h) keep a build out of games on a newer version. FafGameVersion.cpp's fix table has the patches.
 #pragma once
 
 #define SCFA_FAF_GAME_VERSION_OLDEST 3835
@@ -13,5 +14,7 @@
 
 #define SCFA_FAF_GAME_VERSION_TEXT_(value) #value
 #define SCFA_FAF_GAME_VERSION_TEXT(value) SCFA_FAF_GAME_VERSION_TEXT_(value)
-/// "3841": the version resource's FafGameVersion value.
+/**
+ * "3841": the version resource's FafGameVersion value.
+ */
 #define SCFA_FAF_GAME_VERSION_LATEST_TEXT SCFA_FAF_GAME_VERSION_TEXT(SCFA_FAF_GAME_VERSION_LATEST)

@@ -11,6 +11,18 @@ local Prefs = import('/lua/user/prefs.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 
+local langMod
+local function T(text, ...)
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    if langMod then
+        return langMod.T(text, unpack(arg))
+    end
+    return arg.n > 0 and string.format(text, unpack(arg)) or text
+end
+
 local kUnits = 0.8 -- the design's pixels are screen pixels at UI scale 1.25
 local kWidth, kHeight = 760, 190
 local kBar = kWidth - 100
@@ -18,17 +30,20 @@ local screen = false
 
 --- The panel's title and the line under it for `stage`; the line has the share in it when there is a measure.
 function Words(stage, progress)
-    local percent = progress >= 0 and string.format(': %d%%', math.floor(progress * 100)) or ''
+    local percent = progress >= 0 and math.floor(progress * 100)
     if stage == 'connecting' then
-        return LOC('<LOC rejoin_0010>Reconnecting to the game'), ''
+        return T('Going back to your match'), T('Asking the other players for your seat')
     elseif stage == 'transfer' then
-        return LOC('<LOC rejoin_0010>Reconnecting to the game'),
-            LOC('<LOC rejoin_0011>Reconnecting: receiving the game so far') .. percent
+        return T('Going back to your match'), percent and T('Step 1 of 2: receiving the game, %d%%', percent) or
+            T('Step 1 of 2: receiving the game')
     elseif stage == 'loading' then
-        return LOC('<LOC rejoin_0012>Rejoining the game: loading the map'), ''
+        return T('Going back to your match'), T('Step 2 of 2: loading the map')
+    elseif stage == 'spectating' then
+        return LOC('<LOC rejoin_0014>Waiting for the game: spectators watch it with a delay'),
+            LOC('<LOC rejoin_0015>It starts here by itself.')
     end
-    return LOC('<LOC rejoin_0010>Reconnecting to the game'),
-        LOC('<LOC rejoin_0013>Rejoining the game: catching up') .. percent
+    return T('Going back to your match'), percent and T('Catching up, %d%%', percent) or
+        T('Catching up')
 end
 
 --- Where the light is on the bar after `seconds` of a stage: its start and its length as shares of the bar. Without a
@@ -84,10 +99,26 @@ local function Away()
     screen = false
 end
 
---- `stage` is 'connecting', 'transfer', 'loading' or 'catchingUp', with `progress` 0 to 1 or negative when there is no
---- measure; '' takes the screen away.
+local said = false
+
+--- One line in the log for each step the player is shown, on this panel or the loading screen.
+local function Say(stage)
+    if said ~= stage then
+        said = stage
+        LOG('REJOIN: screen says ' .. stage .. ' (updated visuals)')
+    end
+end
+
+--- `stage` is 'connecting', 'transfer', 'loading' or 'catchingUp' ('spectating': a live game's replay that hasn't begun
+--- yet), with `progress` 0 to 1 or negative when there is no measure; '' takes the screen away.
 function Update(stage, progress)
-    if stage == '' or (stage == 'loading' and import('/scfa/modules/lua/ui/game/loadingglass.lua').Current()) then
+    if stage == '' then
+        said = false
+        Away()
+        return
+    end
+    Say(stage)
+    if stage == 'loading' and import('/scfa/modules/lua/ui/game/loadingglass.lua').Current() then
         Away()
         return
     end
@@ -96,7 +127,6 @@ function Update(stage, progress)
     end
     if screen.stage ~= stage then
         screen.stage, screen.since = stage, GetSystemTimeSeconds()
-        LOG('REJOIN: screen says ' .. stage .. ' (updated visuals)')
     end
     local title, words = Words(stage, progress)
     screen.title:SetText(title)
@@ -106,10 +136,10 @@ end
 
 local failed = false
 
---- Update in the updated look, else `old`, the screen the game had; also for the rest of a rejoin once this one failed,
---- so a player who comes back always sees what goes on.
+--- Update in any look, as the original game has no such screen to stay close to; `old`, the plain one, for the rest of a
+--- rejoin once this one failed, so a player who comes back always sees what goes on.
 function Show(stage, progress, old)
-    if not failed and import('/scfa/modules/lua/ui/game/glasswin.lua').Available() then
+    if not failed and rawget(_G, 'ScfaUi_Svg') ~= nil then
         local ok, why = pcall(Update, stage, progress)
         if ok then
             return

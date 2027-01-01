@@ -25,16 +25,20 @@ namespace moho
   extern float ren_ShoreErrorCoeff;
   extern float ren_maxViewError;
 
-  // FAF: how much of the view error a terrain node near the water level may keep, as a factor (the shipped game only
-  // refines nodes that cross the water level, by ren_ShoreErrorCoeff = 0.4). Zoomed out, a coarse node of a canyon or
-  // of a shallow, broken shore can bridge over the water (or sink under it) by the error the view allows (about a unit
-  // at 1000 units), and the water mask then cuts a square, straight-edged hole in the sea.
+  /**
+   * FAF: how much of the view error a terrain node near the water level may keep, as a factor (the shipped game only
+   * refines nodes that cross the water level, by ren_ShoreErrorCoeff = 0.4). Zoomed out, a coarse node of a canyon or
+   * of a shallow, broken shore can bridge over the water (or sink under it) by the error the view allows (about a unit
+   * at 1000 units), and the water mask then cuts a square, straight-edged hole in the sea.
+   */
   float ren_ShoreTessCoeff = 0.1f;
-  // The vertex shader of the terrain flattens every submerged vertex to the water level, so a coarse triangle with one
-  // dry and two submerged vertices is a ramp that stays above the water over its whole width: the water mask then cuts
-  // a band as wide as the node out of the sea. The error test cannot see it (it measures the real height error, not the
-  // flattened one), so a node that crosses the water level is refined until it is only this share of its view depth
-  // wide (0.002: two or three pixels).
+  /**
+   * The vertex shader of the terrain flattens every submerged vertex to the water level, so a coarse triangle with one
+   * dry and two submerged vertices is a ramp that stays above the water over its whole width: the water mask then cuts
+   * a band as wide as the node out of the sea. The error test cannot see it (it measures the real height error, not the
+   * flattened one), so a node that crosses the water level is refined until it is only this share of its view depth
+   * wide (0.002: two or three pixels).
+   */
   float ren_ShoreTessCell = 0.002f;
   static TConVar<float> gTConVar_ren_ShoreTessCell(
     "ren_ShoreTessCell",
@@ -44,10 +48,12 @@ namespace moho
     "smaller costs triangles along shores.",
     &ren_ShoreTessCell
   );
-  // Added in our engine implementation: how fine the ground's mesh is. The mesh is as fine as the height error a
-  // node may show allows, and that error is a fixed share of the view's width at the node (ren_maxViewError). These
-  // two divide it: the first where the view is narrow (the camera close), the second where it is wide (zoomed out),
-  // blended between kTerrainDetailNear and kTerrainDetailFar. 2 halves the error (more triangles), 0.5 doubles it.
+  /**
+   * Added in our engine implementation: how fine the ground's mesh is. The mesh is as fine as the height error a
+   * node may show allows, and that error is a fixed share of the view's width at the node (ren_maxViewError). These
+   * two divide it: the first where the view is narrow (the camera close), the second where it is wide (zoomed out),
+   * blended between kTerrainDetailNear and kTerrainDetailFar. 2 halves the error (more triangles), 0.5 doubles it.
+   */
   float ren_TerrainNearDetail = 1.0f;
   float ren_TerrainFarDetail = 1.0f;
   static TConVar<float> gTConVar_ren_TerrainNearDetail(
@@ -72,6 +78,17 @@ namespace moho
     "in the water when zoomed out and costs triangles along broken shores.",
     &ren_ShoreTessCoeff
   );
+  /**
+   * Added in our engine implementation: a decal takes the ground's triangles from its bounding box, in whole tiles.
+   */
+  bool ren_DecalTrim = true;
+  static TConVar<bool> gTConVar_ren_DecalTrim(
+    "ren_DecalTrim",
+    "Ground decals leave out the triangles of the ground that lie wholly outside their turned square, where they show "
+    "nothing. 0 draws every triangle of the tiles their bounding box touches. The picture is the same. Takes effect "
+    "when the view moves.",
+    &ren_DecalTrim
+  );
 } // namespace moho
 namespace moho
 {
@@ -89,14 +106,18 @@ namespace moho
     constexpr std::size_t kRectLookupMask = 0x1FFu;
     constexpr std::size_t kRectLimit = 65000u;
 
-    /// ren_TerrainNearDetail holds up to the first view width (times the LOD scale, as mesh LOD cutoffs are measured),
-    /// ren_TerrainFarDetail from the second.
+    /**
+     * ren_TerrainNearDetail holds up to the first view width (times the LOD scale, as mesh LOD cutoffs are measured),
+     * ren_TerrainFarDetail from the second.
+     */
     constexpr float kTerrainDetailNear = 100.0f;
     constexpr float kTerrainDetailFar = 400.0f;
     constexpr float kTerrainDetailMin = 0.1f;
     constexpr float kTerrainDetailMax = 8.0f;
 
-    /// Added in our engine implementation (ren_GeometryDebug): one cell of the mesh, for the debug view's ground tint.
+    /**
+     * Added in our engine implementation (ren_GeometryDebug): one cell of the mesh, for the debug view's ground tint.
+     */
     void NoteDebugGroundCell(
       const CHeightField& field,
       const std::int32_t cellX,
@@ -133,15 +154,19 @@ namespace moho
       return detail < kTerrainDetailMin ? kTerrainDetailMin : 1.0f;
     }
 
-    /// Added in our engine implementation (water bodies): the map the last `Rebuild`
-    /// tessellated, for its bodies.
+    /**
+     * Added in our engine implementation (water bodies): the map the last `Rebuild`
+     * tessellated, for its bodies.
+     */
     const STIMap* sTesselatorMap = nullptr;
 
-    // Added in our engine implementation (shore tessellation vertex budget): active shore-refinement parameters held
-    // uniformly across one Rebuild pass (both terrain TesselateTile and skirt TesselateData) so CollectDataInRect
-    // neighbor queries always match TesselateTile without T-junction cracks. Only scfa-re's extra shore refinement
-    // relaxes, and only when the current pass actually triggered extra shore splits; stock shore settings
-    // (ren_ShoreTessCell <= 0, ren_ShoreTessCoeff >= 1) and dry/inland views run unmodified in one pass.
+    /**
+     * Added in our engine implementation (shore tessellation vertex budget): active shore-refinement parameters held
+     * uniformly across one Rebuild pass (both terrain TesselateTile and skirt TesselateData) so CollectDataInRect
+     * neighbor queries always match TesselateTile without T-junction cracks. Only scfa-re's extra shore refinement
+     * relaxes, and only when the current pass actually triggered extra shore splits; stock shore settings
+     * (ren_ShoreTessCell <= 0, ren_ShoreTessCoeff >= 1) and dry/inland views run unmodified in one pass.
+     */
     constexpr float kCoarseShoreTessCell = 0.008f;
 
     struct ActiveShoreTessState
@@ -459,11 +484,15 @@ namespace moho
       tesselator.AppendCollisionTriangleIndices(p11, p22, p12);
     }
 
-    // Tighter than AddRect's own 65000-entry cap: leaves headroom so a skirt
-    // pass never itself pushes the cache to the hard limit mid-tile.
+    /**
+     * Tighter than AddRect's own 65000-entry cap: leaves headroom so a skirt
+     * pass never itself pushes the cache to the hard limit mid-tile.
+     */
     constexpr std::uint32_t kSkirtRectCountLimit = 0xFDE8u;
 
-    /** Builds one "skirt" rect per index in `sourceIndices`: same (x, z) as the sampled rect-cache entry. */
+    /**
+     * Builds one "skirt" rect per index in `sourceIndices`: same (x, z) as the sampled rect-cache entry.
+     */
     void AppendSkirtSampleRects(
       CTesselator& tesselator,
       const scfa::core::FastVectorN<std::uint16_t, 25>& sourceIndices,
@@ -1553,7 +1582,9 @@ namespace moho
     }
   }
 
-  /** Rejected cells return -1 immediately. */
+  /**
+   * Rejected cells return -1 immediately.
+   */
   std::int32_t CTesselator::TesselateTile(
     const std::int32_t x,
     const std::int32_t z,
@@ -1903,5 +1934,55 @@ namespace moho
       *outMinRectIndex = 0;
     }
     return *outAddedIndexCount > 0u;
+  }
+
+  std::uint32_t CTesselator::DropTrianglesOutsideDecal(
+    const std::int32_t firstIndex,
+    const VMatrix4& toDecal,
+    const bool raised
+  )
+  {
+    const auto first = static_cast<std::size_t>(firstIndex);
+    const std::size_t end = mCollisionRectLut.Size();
+    const auto all = static_cast<std::uint32_t>(end - first);
+    const Vector4f& alongX = toDecal.r[0];
+    const Vector4f& alongY = toDecal.r[1];
+    const Vector4f& alongZ = toDecal.r[2];
+    const Vector4f& origin = toDecal.r[3];
+    const bool tilted = alongY.x != 0.0f || alongY.z != 0.0f;
+    if (!ren_DecalTrim || (raised && tilted)) {
+      return all;
+    }
+
+    const float heightScale = GetHeightScale();
+    // Which sides of the decal's square, 0 to 1 both ways, a vertex lies beyond.
+    const auto sidesBeyond = [&](const Rect16& vertex) {
+      constexpr float kMargin = 1.0f / 512.0f; // for rounding; the decals' mask is empty from the border on
+      const auto x = static_cast<float>(vertex.xPos);
+      const auto y = static_cast<float>(vertex.xSize) * heightScale;
+      const auto z = static_cast<float>(vertex.zPos);
+      const float u = x * alongX.x + y * alongY.x + z * alongZ.x + origin.x;
+      const float v = x * alongX.z + y * alongY.z + z * alongZ.z + origin.z;
+      return (u < -kMargin ? 1U : 0U) | (u > 1.0f + kMargin ? 2U : 0U) | (v < -kMargin ? 4U : 0U) |
+        (v > 1.0f + kMargin ? 8U : 0U);
+    };
+    const Rect16* const vertices = GetRectCacheData();
+    std::uint16_t* const indices = GetCollisionIndexData();
+    std::size_t kept = first;
+    for (std::size_t at = first; at + 3U <= end; at += 3U) {
+      const std::array<std::uint16_t, 3> triangle{indices[at], indices[at + 1U], indices[at + 2U]};
+      if (
+        (sidesBeyond(vertices[triangle[0]]) & sidesBeyond(vertices[triangle[1]]) &
+         sidesBeyond(vertices[triangle[2]])) != 0U
+      ) {
+        continue;
+      }
+      std::ranges::copy(triangle, indices + kept);
+      kept += triangle.size();
+    }
+    mCollisionRectLut.resize(kept);
+    SCFA_PROFILE_COUNT("decal.triangles", (kept - first) / 3U);
+    SCFA_PROFILE_COUNT("decal.dropped", (end - kept) / 3U);
+    return static_cast<std::uint32_t>(kept - first);
   }
 } // namespace moho

@@ -71,7 +71,9 @@ namespace scfa::server
       }
     }
 
-    /** An op name as a path segment: lowercase letters and underscores. */
+    /**
+     * An op name as a path segment: lowercase letters and underscores.
+     */
     [[nodiscard]] bool ValidOp(
       std::string_view op
     ) noexcept

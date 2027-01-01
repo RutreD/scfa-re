@@ -1,7 +1,8 @@
 -- Remastered UI look (Options > Interface): FAF's save and load dialogs as the design draws them (windows.js saveWin()):
 -- the saved games with their owner and time, sorted by a click on a heading, the name to write or load, Delete, Cancel
--- and Save or Load. What a choice does stays FAF's (/lua/ui/dialogs/saveload.lua): it gets the same file record. Its
--- dialog for replays (/lua/ui/dialogs/replay.lua) is this window with the files of type 'Replay'.
+-- and Save or Load. The list is savelist.lua's; what a choice does stays FAF's (/lua/ui/dialogs/saveload.lua): it gets
+-- the same file record. Its dialog for replays (/lua/ui/dialogs/replay.lua) is this window with the files of type
+-- 'Replay'.
 
 local Dragger = import('/lua/maui/dragger.lua').Dragger
 local Edit = import('/lua/maui/edit.lua').Edit
@@ -11,6 +12,8 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local GlassWin = import('/scfa/modules/lua/ui/game/glasswin.lua')
+local SaveList = import('/scfa/modules/lua/ui/savelist.lua')
+local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 
 local P = Vector.Parts
 local Argb = Glass.Argb
@@ -29,7 +32,7 @@ end
 --- Takes down a window that failed while it was built, so the original dialog can stand in for it.
 function Abandon()
     if current then
-        current.root:Destroy()
+        current.Abandon()
         current = false
     end
 end
@@ -38,52 +41,13 @@ local function Error()
     PlaySound(Sound({ Cue = 'UI_Menu_Error_01', Bank = 'Interface' }))
 end
 
---- The saved games in `files` (GetSpecialFiles' record): a list of { owner, name, stamp, date }; only `mine` (a profile's
---- name) when given. `info(owner, name)` reads a file's record.
-function Collect(files, mine, info)
-    local list = {}
-    for owner, names in files do
-        if not mine or string.lower(owner) == string.lower(mine) then
-            for _, name in names do
-                local record = info(owner, name)
-                local t = record and record.WriteTime
-                table.insert(list, { owner = owner, name = name, stamp = record and record.TimeStamp or 0,
-                    date = t and string.format('%04d-%02d-%02d %02d:%02d', t.year, t.month, t.mday, t.hour, t.minute) or '' })
-            end
-        end
-    end
-    return list
-end
-
---- Sorts `list` by `field` ('name', 'owner' or 'stamp'); equal ones by their name, then owner.
-function Sort(list, field, ascending)
-    table.sort(list, function(a, b)
-        local x, y = a[field], b[field]
-        if field ~= 'stamp' then
-            x, y = string.lower(x), string.lower(y)
-        end
-        if x == y then
-            if a.name == b.name then
-                return a.owner < b.owner
-            end
-            return a.name < b.name
-        end
-        if ascending then
-            return x < y
-        end
-        return x > y
-    end)
-    return list
-end
-
 --- Opens it over `over`. `callback(fileInfo, root, kill)` runs on Save or Load and calls `kill(cancelled)` when it is done
 --- with the window; `exitBehavior(cancelled)` runs as it goes. Returns the window's control, with FAF's `cancelButton`.
 function Open(over, isLoad, callback, exitBehavior, fileType)
     fileType = fileType or 'SaveGame'
-    local data = GetSpecialFiles(fileType)
-    local me = Prefs.GetCurrentProfile().Name
+    local model = SaveList.Model(fileType, Prefs.GetCurrentProfile().Name, SaveList.Engine())
     local choice = isLoad and fileType ~= 'CampaignSave' -- FAF offers other profiles' files only here
-    local view = { mine = true, sort = 'stamp', ascending = false, top = 0, list = {}, picked = false }
+    local view = { mine = true, sort = 'stamp', ascending = false, top = 0, list = {} }
     local Choose, Delete, Update
 
     local replay = fileType == 'Replay'
@@ -111,6 +75,9 @@ function Open(over, isLoad, callback, exitBehavior, fileType)
         OnDestroy(self)
     end
 
+    local function Pick(entry)
+        model.Pick(entry, function(name) win.edit:SetText(name) end)
+    end
     local function Kill(cancelled)
         win.Close(function()
             if exitBehavior then
@@ -192,9 +159,9 @@ function Open(over, isLoad, callback, exitBehavior, fileType)
             function row.Paint()
                 local entry = row.entry
                 for key, look in row.looks do
-                    look:SetHidden(not entry or key ~= (view.picked == entry and 'on' or (row.over and 'over' or 'plain')))
+                    look:SetHidden(not entry or key ~= (model.picked == entry and 'on' or (row.over and 'over' or 'plain')))
                 end
-                row.name:SetColor(view.picked == entry and 'ffffffff' or 'ffeef4f5')
+                row.name:SetColor(model.picked == entry and 'ffffffff' or 'ffeef4f5')
             end
             function row.Set(entry)
                 row.entry = entry
@@ -207,13 +174,14 @@ function Open(over, isLoad, callback, exitBehavior, fileType)
                 if event.Type == 'MouseEnter' or event.Type == 'MouseExit' then
                     row.over = event.Type == 'MouseEnter'
                     row.Paint()
-                elseif event.Type == 'ButtonPress' and row.entry then
-                    view.picked = row.entry
-                    win.edit:SetText(row.entry.name)
-                    Update()
-                    return true
-                elseif event.Type == 'ButtonDClick' and row.entry then
-                    Choose()
+                elseif (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and row.entry then
+                    local clicks = Widgets.Clicks(event, win, row.entry.key)
+                    if clicks == 2 then
+                        Choose()
+                    elseif clicks then
+                        Pick(row.entry)
+                        Update()
+                    end
                     return true
                 end
             end)
@@ -273,8 +241,7 @@ function Open(over, isLoad, callback, exitBehavior, fileType)
                 if on and view.sort == 'owner' then
                     view.sort, view.ascending = 'stamp', false
                 end
-                view.picked = false
-                win.edit:SetText('')
+                Pick(false)
                 Update(true)
             end)
             switch.Set(true)
@@ -324,17 +291,9 @@ function Open(over, isLoad, callback, exitBehavior, fileType)
         end
         -- a typed name picks the row that has it
         edit.OnTextChanged = function(self, text)
-            if view.picked and view.picked.name == text then
-                return
+            if model.Typed(text) then
+                Update()
             end
-            view.picked = false
-            for _, entry in view.list do
-                if entry.name == text then
-                    view.picked = entry
-                    break
-                end
-            end
-            Update()
         end
         edit.OnEnterPressed = function(self)
             Choose()
@@ -347,9 +306,9 @@ function Open(over, isLoad, callback, exitBehavior, fileType)
 
         Update = function(again)
             if again then
-                view.list = Sort(Collect(data.files, view.mine and me or nil, function(owner, name)
-                    return GetSpecialFileInfo(owner, name, fileType)
-                end), view.sort, view.ascending)
+                model.SortBy(view.sort, view.ascending)
+                model.Mine(view.mine)
+                view.list = model.list
                 view.top = 0
             end
             view.top = math.max(0, math.min(Most(), view.top))
@@ -378,42 +337,34 @@ function Open(over, isLoad, callback, exitBehavior, fileType)
             end
         end
 
-        local function FileInfo()
-            local name = edit:GetText()
-            local owner = view.picked and view.picked.name == name and view.picked.owner or me
-            return { fspec = data.directory .. owner .. '/' .. name .. '.' .. data.extension, fname = name, profile = owner,
-                type = fileType }
-        end
         Choose = function()
-            local code = FilePicker.IsFilenameInvalid(edit:GetText())
+            local code = not model.picked and FilePicker.IsFilenameInvalid(edit:GetText()) -- a file has a name that works
             Say(code)
             if code then
                 Error()
                 return
             end
             edit:AbandonFocus() -- a question it asks takes Enter and Esc
-            ForkThread(callback, FileInfo(), root, Kill)
+            ForkThread(callback, model.Chosen(edit:GetText()), root, Kill)
         end
         Delete = function()
             edit:AbandonFocus()
-            if not view.picked then
+            if not model.picked then
                 UIUtil.QuickDialog(root, '<LOC file_0002>You must select a file to delete first.', '<LOC _Ok>', nil, nil, nil,
                     nil, nil, true, { worldCover = false, enterButton = 1, escapeButton = 1 })
                 return
             end
-            local gone = view.picked
+            local gone = model.picked
             UIUtil.QuickDialog(root, '<LOC file_0001>Are you sure you want to move this file to the recycle bin?',
                 '<LOC _Yes>', function()
                     if gone.name == Prefs.GetFromCurrentProfile(fileType) then
                         Prefs.SetToCurrentProfile(fileType, nil)
                     end
-                    RemoveSpecialFile(gone.owner, gone.name, fileType)
+                    model.Remove(gone)
                     if win.closed then
                         return
                     end
-                    data = GetSpecialFiles(fileType)
-                    view.picked = false
-                    edit:SetText('')
+                    Pick(false)
                     Update(true)
                 end, '<LOC _No>', nil, nil, nil, true, { worldCover = false, enterButton = 1, escapeButton = 2 })
         end

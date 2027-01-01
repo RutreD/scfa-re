@@ -23,13 +23,17 @@ namespace
 
   constexpr Box kView{0, 0, 1647, 768};
   constexpr Sizes kSizes{80, 120, 88};
-  /// FAF's panels on a phone at 1.6, about: the economy and the score along the top, the construction panel and the
-  /// orders along the bottom, a bar of buttons at the left edge.
+  /**
+   * FAF's panels on a phone at 1.6, about: the economy and the score along the top, the construction panel and the
+   * orders along the bottom, a bar of buttons at the left edge.
+   */
   const std::vector<Box> kPanels{{0, 0, 520, 110}, {1180, 0, 1647, 110}, {0, 560, 1647, 768}, {0, 230, 140, 400}};
 
-  /// A phone's numbers (73 mm across) at the HUD's factor 1.6: the handle's sizes (a finger on it 7 mm from its middle,
-  /// 7.5 mm from it to the units and to its arrow's tip), and what covers the map in a skirmish, about: FAF's panels as
-  /// measured and the rail's row.
+  /**
+   * A phone's numbers (73 mm across) at the HUD's factor 1.6: the handle's sizes (a finger on it 7 mm from its middle,
+   * 7.5 mm from it to the units and to its arrow's tip), and what covers the map in a skirmish, about: FAF's panels as
+   * measured and the rail's row.
+   */
   constexpr Sizes kUltra{73.64f, 78.9f, 78.9f};
   const std::vector<Box> kUltraCovers{
     {0, 4, 537, 116},       // the economy
@@ -46,9 +50,11 @@ namespace
     {290, 231, 405, 347},   // Attack
   };
 
-  /// The same on a smaller screen (65.3 mm) at the factor of a screen under 70 mm across, 1.67: FAF's panels grown from
-  /// the corners they hold to, the rail's row with the undo's pill, and the chat window open at its home (chat.lua:
-  /// FAF's 472 72 662 186 at 1.67).
+  /**
+   * The same on a smaller screen (65.3 mm) at the factor of a screen under 70 mm across, 1.67: FAF's panels grown from
+   * the corners they hold to, the rail's row with the undo's pill, and the chat window open at its home (chat.lua:
+   * FAF's 472 72 662 186 at 1.67).
+   */
   constexpr Sizes kSmall{82.33f, 88.21f, 88.21f};
   const std::vector<Box> kSmallCovers{
     {0, 4.2f, 560.5f, 121.1f},       // the economy
@@ -67,7 +73,9 @@ namespace
   };
   constexpr Box kSmallChat{788, 120, 1105, 310};
 
-  /// These covers and one more.
+  /**
+   * These covers and one more.
+   */
   std::vector<Box> With(
     std::vector<Box> covers,
     const Box& more
@@ -77,7 +85,9 @@ namespace
     return covers;
   }
 
-  /// A single unit at this place on the screen, as griff.lua reports it: its box is its size about its middle.
+  /**
+   * A single unit at this place on the screen, as griff.lua reports it: its box is its size about its middle.
+   */
   Box Unit(
     const float x,
     const float y,
@@ -87,8 +97,10 @@ namespace
     return Box{x - half, y - half, x + half, y + half};
   }
 
-  /// Whether a finger anywhere on the handle there would be on the free map: every point of a 2-pixel grid over its
-  /// disc is.
+  /**
+   * Whether a finger anywhere on the handle there would be on the free map: every point of a 2-pixel grid over its
+   * disc is.
+   */
   bool Clear(
     const FreeMap& free,
     const Spot& spot,
@@ -108,6 +120,34 @@ namespace
     return true;
   }
 } // namespace
+
+TEST(
+  GriffPlace,
+  WheelCanGrabALargeUnitButNeverTheSpaceBetweenMembers
+)
+{
+  moho::griff::place::RouteStarts route{FreeMap(kView, kPanels), {{400, 400}}, 45, Box{230, 240, 680, 500}};
+  EXPECT_TRUE(route.Hit(255, 260));
+  EXPECT_TRUE(route.Hit(610, 400));
+  EXPECT_FALSE(route.Hit(685, 400));
+  route.members.emplace_back(640, 400);
+  EXPECT_FALSE(route.Hit(520, 400));
+  EXPECT_TRUE(route.Hit(355, 400));
+  EXPECT_TRUE(route.Hit(675, 400));
+}
+
+TEST(
+  GriffPlace,
+  WheelDoesNotReachThroughPanelsOrOutsideTheMap
+)
+{
+  moho::griff::place::RouteStarts route{FreeMap(kView, kPanels), {{160, 300}, {600, 580}, {8, 160}}, 50, {}};
+  EXPECT_FALSE(route.Hit(125, 300)); // Finger over the rail.
+  EXPECT_FALSE(route.Hit(600, 550)); // Unit behind the construction panel.
+  EXPECT_FALSE(route.Hit(-1, 160));
+  EXPECT_TRUE(route.Hit(148, 300));
+  EXPECT_TRUE(route.Hit(0, 160));
+}
 
 TEST(
   GriffPlace,

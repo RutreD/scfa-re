@@ -51,7 +51,9 @@ namespace
   constexpr std::uint32_t kWorldMapFileMagic = 0x1A70614DU; // CWldMap::MapLoad's
   constexpr std::uint32_t kWorldMapFileVersion = 2U;
 
-  /// What one load of a map produced, for comparison.
+  /**
+   * What one load of a map produced, for comparison.
+   */
   struct SLoadedMap
   {
     bool loaded = false;
@@ -178,7 +180,9 @@ namespace
     EndProcess(kExitFatal);
   }
 
-  /** The common services every engine app sets up (`IWinApp::AppInitCommonServices`). */
+  /**
+   * The common services every engine app sets up (`IWinApp::AppInitCommonServices`).
+   */
   class TerrainCheckApp final : public moho::IWinApp
   {
   public:

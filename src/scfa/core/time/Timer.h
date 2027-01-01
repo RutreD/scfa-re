@@ -6,6 +6,15 @@
 
 namespace scfa::time
 {
+  /**
+   * GUARDED(platform): what measures, waits or draws asks this clock, and nothing of the game follows from it.
+   * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/time.md#clock-of-the-engine
+   * - **Differs:** each system has clocks of its own, with other steps, and some go back when the time is set.
+   * - **Right:** a clock that only goes forward.
+   * - **Use:** scfa::time::Timer. In a file of the simulation the line with this address stands before it.
+   * - **Never:** a decision of the simulation by it: the number of the tick says how late it is in the game.
+   * - **Test:** ScfaTimer.GetCycleNeverGoesBack
+   */
   class Timer
   {
   public:

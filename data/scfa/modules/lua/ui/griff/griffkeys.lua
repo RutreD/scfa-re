@@ -2,8 +2,9 @@
 -- rail's button Keys (griffhud.lua) opens this panel of them in FAF's own popup, and a tap runs one as its key does. A
 -- rest on one, FAF's right press, puts it in the rail as a button of its own or takes it out, and the profile keeps
 -- those. Each shows FAF's own words for it, those of its key list (F1). The panel leaves out what FAF's panels have a
--- button for or Griff a gesture, what acts where the mouse is, and what FAF's developers have keys for. Griff Enhanced
--- has some of those that act at the mouse too: they wait for the next tap on the map (WaitForTap).
+-- button for or Griff a gesture, what acts where the mouse is, and what FAF's developers have keys for, but for the
+-- performance panel (docs/playing/PERFORMANCE_PANEL.md), which a phone has no other way to. Griff Enhanced has some of
+-- those that act at the mouse too: they wait for the next tap on the map (WaitForTap).
 
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local CommandMode = import('/lua/ui/game/commandmode.lua')
@@ -13,63 +14,97 @@ local Popup = import('/lua/ui/controls/popups/popup.lua').Popup
 local Prefs = import('/lua/user/prefs.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, mod = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = (ok and type(mod) == 'table' and type(rawget(mod, 'T')) == 'function') and mod or false
+    end
+    return langMod or nil
+end
+
+local function T(text, ...)
+    local mod = Lang()
+    if mod then
+        return mod.T(text, unpack(arg))
+    end
+    if arg.n > 0 then
+        return string.format(text, unpack(arg))
+    end
+    return text
+end
+
+local function Mark(text)
+    return text
+end
+
+local function SplitLabel(raw)
+    local text = T(raw)
+    local nl = string.find(text, '\n', 1, true)
+    if nl then
+        return string.sub(text, 1, nl - 1), string.sub(text, nl + 1)
+    end
+    return text, false
+end
+
 --- The panel's columns: a heading, then FAF's actions (keyactions.lua), each with the two words its button says.
 local COLUMNS = {
-    {'Orders',
-        {'spreadattack', 'Spread', 'attack'},
-        {'filter_support_units_and_assist', 'Support', 'assist'},
-        {'filter_highest_engineer_and_assist', 'Best', 'engineers'},
-        {'soft_stop', 'Soft', 'stop'},
-        {'dock_damaged', 'Dock', 'damaged'},
-        {'load_transports_clear', 'Load', 'up'},
-        {'abort_navigation', 'End', 'path'},
-        {'create_build_template', 'Make', 'template'},
-        {'rename', 'Rename', 'unit'},
-        {'suicide', 'Self', 'destruct'},
+    {Mark('Orders'),
+        {'spreadattack', Mark('Spread\nattack')},
+        {'filter_support_units_and_assist', Mark('Support\nassist')},
+        {'filter_highest_engineer_and_assist', Mark('Best\nengineers')},
+        {'soft_stop', Mark('Soft\nstop')},
+        {'dock_damaged', Mark('Dock\ndamaged')},
+        {'load_transports_clear', Mark('Load\nup')},
+        {'abort_navigation', Mark('End\npath')},
+        {'create_build_template', Mark('Make\ntemplate')},
+        {'rename', Mark('Rename\nunit')},
+        {'suicide', Mark('Self\ndestruct')},
     },
-    {'Select',
-        {'select_all', 'All', 'units'},
-        {'select_all_onscreen', 'On', 'screen'},
-        {'select_all_units_of_same_type', 'Same', 'type'},
-        {'select_land', 'Land', 'units'},
-        {'select_air', 'Air', 'units'},
-        {'select_naval', 'Naval', 'units'},
-        {'select_engineers', 'All', 'engineers'},
-        {'select_all_factory_onscreen', 'All', 'factories'},
-        {'select_inview_idle_mex', 'Idle', 'mexes'},
-        {'select_all_radars', 'All', 'radars'},
+    {Mark('Select'),
+        {'select_all', Mark('All\nunits')},
+        {'select_all_onscreen', Mark('On\nscreen')},
+        {'select_all_units_of_same_type', Mark('Same\ntype')},
+        {'select_land', Mark('Land\nunits')},
+        {'select_air', Mark('Air\nunits')},
+        {'select_naval', Mark('Naval\nunits')},
+        {'select_engineers', Mark('All\nengineers')},
+        {'select_all_factory_onscreen', Mark('All\nfactories')},
+        {'select_inview_idle_mex', Mark('Idle\nmexes')},
+        {'select_all_radars', Mark('All\nradars')},
     },
-    {'Factories and parts',
-        {'select_next_land_factory', 'Land', 'factory'},
-        {'select_next_air_factory', 'Air', 'factory'},
-        {'select_next_naval_factory', 'Naval', 'factory'},
-        {'split_major_axis', 'Split', 'in two'},
-        {'split_into_groups_4', 'Split', 'by four'},
-        {'split_tech', 'Split', 'by tech'},
-        {'split_layer', 'Split', 'by layer'},
-        {'split_next', 'Next', 'part'},
-        {'revert_selection_set', 'Last', 'selected'},
+    {Mark('Factories and parts'),
+        {'select_next_land_factory', Mark('Land\nfactory')},
+        {'select_next_air_factory', Mark('Air\nfactory')},
+        {'select_next_naval_factory', Mark('Naval\nfactory')},
+        {'split_major_axis', Mark('Split\nin two')},
+        {'split_into_groups_4', Mark('Split\nby four')},
+        {'split_tech', Mark('Split\nby tech')},
+        {'split_layer', Mark('Split\nby layer')},
+        {'split_next', Mark('Next\npart')},
+        {'revert_selection_set', Mark('Last\nselected')},
     },
-    {'View and game',
-        {'track_unit', 'Follow', 'unit'},
-        {'reset_camera', 'Reset', 'view'},
-        {'cam_free', 'Free', 'view'},
-        {'toggle_lifebars', 'Life', 'bars'},
-        {'show_enemy_life', 'Enemy', 'life'},
-        {'toggle_reclaim_labels', 'Reclaim', 'labels'},
-        {'toggle_disconnect_screen', 'Network', 'state'},
-        {'decrease_game_speed', 'Game', 'slower'},
-        {'increase_game_speed', 'Game', 'faster'},
-        {'reset_game_speed', 'Normal', 'speed'},
+    {Mark('View and game'),
+        {'track_unit', Mark('Follow\nunit')},
+        {'reset_camera', Mark('Reset\nview')},
+        {'cam_free', Mark('Free\nview')},
+        {'toggle_lifebars', Mark('Life\nbars')},
+        {'show_enemy_life', Mark('Enemy\nlife')},
+        {'toggle_reclaim_labels', Mark('Reclaim\nlabels')},
+        {'toggle_disconnect_screen', Mark('Network\nstate')},
+        {'decrease_game_speed', Mark('Game\nslower')},
+        {'increase_game_speed', Mark('Game\nfaster')},
+        {'reset_game_speed', Mark('Normal\nspeed')},
+        {'show_fps', Mark('Speed\nand load')},
     },
 }
 --- Griff Enhanced's column: actions that act where the mouse is, each with what the player is told to tap for it.
-local AT_TAP = {'At the next tap',
-    {'copy_orders', 'Copy', 'orders', 'Tap the unit whose orders to copy'},
-    {'upgrade_structure', 'Upgrade', 'building', 'Tap the building to upgrade'},
-    {'cap', 'Cap', 'building', 'Tap the building to cap'},
-    {'set_target_priority', 'Target', 'this kind', 'Tap a unit of the kind to target first'},
-    {'split_mouse_axis', 'Split', 'by a line', 'Tap where the line through the middle goes'},
+local AT_TAP = {Mark('At the next tap'),
+    {'copy_orders', Mark('Copy\norders'), Mark('Tap the unit whose orders to copy')},
+    {'upgrade_structure', Mark('Upgrade\nbuilding'), Mark('Tap the building to upgrade')},
+    {'cap', Mark('Cap\nbuilding'), Mark('Tap the building to cap')},
+    {'set_target_priority', Mark('Target\nthis kind'), Mark('Tap a unit of the kind to target first')},
+    {'split_mouse_axis', Mark('Split\nby a line'), Mark('Tap where the line through the middle goes')},
 }
 --- The panel in FAF's pixels: a row holds an action's name over FAF's words for it and is as high as a finger needs.
 local COLUMN, ROW, GAP, MARGIN = 236, 40, 6, 18
@@ -112,7 +147,7 @@ end
 local function WhatToTap(name)
     for at = 2, table.getn(AT_TAP) do
         if AT_TAP[at][1] == name then
-            return AT_TAP[at][4]
+            return T(AT_TAP[at][3])
         end
     end
 end
@@ -174,11 +209,16 @@ function Run(name)
     Guarded(WhatToTap(name) and WaitForTap or Act, name)
 end
 
+--- Whether the player's touch scheme is Griff Enhanced.
+function Enhanced()
+    local options = Prefs.GetFromCurrentProfile('options')
+    return options and options.touch_scheme == 'griff_enhanced'
+end
+
 --- The panel's columns for the player's touch scheme.
 local function Columns()
     local columns = {unpack(COLUMNS)}
-    local options = Prefs.GetFromCurrentProfile('options')
-    if options and options.touch_scheme == 'griff_enhanced' then
+    if Enhanced() then
         table.insert(columns, AT_TAP)
     end
     return columns
@@ -195,8 +235,10 @@ function Pinned()
     end
     local pinned = {}
     for _, name in Prefs.GetFromCurrentProfile(PINNED) or FIRST_PINNED do
-        if words[name] and actions[name] then
-            table.insert(pinned, words[name])
+        local entry = words[name]
+        if entry and actions[name] then
+            local first, second = SplitLabel(entry[2])
+            table.insert(pinned, {entry[1], first, second})
         end
     end
     return pinned
@@ -235,7 +277,7 @@ end
 local function Row(content, entry, colour, words)
     local row = Bitmap(content)
     LayoutHelpers.SetDimensions(row, COLUMN, ROW)
-    local name = UIUtil.CreateText(row, entry[2] .. ' ' .. entry[3], 14, UIUtil.bodyFont)
+    local name = UIUtil.CreateText(row, string.gsub(T(entry[2]), '\n', ' '), 14, UIUtil.bodyFont)
     name:DisableHitTest()
     LayoutHelpers.AtLeftTopIn(name, row, 8, 4)
     local told = UIUtil.CreateText(row, '', 11, UIUtil.bodyFont)
@@ -287,15 +329,15 @@ function Open(changed)
         end
         open = popup
 
-        local title = UIUtil.CreateText(content, 'Keys', 20, UIUtil.titleFont)
+        local title = UIUtil.CreateText(content, T('Keys'), 20, UIUtil.titleFont)
         LayoutHelpers.AtLeftTopIn(title, content, MARGIN + 8, 8)
-        local help = UIUtil.CreateText(content, 'Tap: do it.  Hold: a button of its own at the left', 13, UIUtil.bodyFont)
+        local help = UIUtil.CreateText(content, T('Tap: do it.  Hold: a button of its own at the left'), 13, UIUtil.bodyFont)
         help:SetColor(QUIET)
         LayoutHelpers.AtRightTopIn(help, content, MARGIN + 8, 14)
 
         for index, column in shown do
             local left = MARGIN + (index - 1) * (COLUMN + GAP)
-            local heading = UIUtil.CreateText(content, column[1], 15, UIUtil.bodyFont)
+            local heading = UIUtil.CreateText(content, T(column[1]), 15, UIUtil.bodyFont)
             heading:SetColor(UIUtil.factionTextColor)
             LayoutHelpers.AtLeftTopIn(heading, content, left + 8, TITLE + 2)
             local line = 0

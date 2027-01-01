@@ -41,6 +41,7 @@
 
 #include <Windows.h>
 
+#include "moho/ui/GriffAttack.h"
 #include "moho/ui/GriffCameraClear.h"
 #include "moho/ui/GriffCamera.h"
 #include "moho/ui/GriffCrowd.h"
@@ -75,12 +76,16 @@
 #include "moho/ui/UiPrivate.h"
 #include "moho/unit/core/UserUnit.h"
 
-// The window system's touch host (src/platform/sdl/TouchSdl.h).
+/**
+ * The window system's touch host (src/platform/sdl/TouchSdl.h).
+ */
 namespace host = platform::window::touch;
 
 namespace moho
 {
-  // CWldSessionRender.cpp's: the size of the strategic icons (FAF's option strat_icon_scale).
+  /**
+   * CWldSessionRender.cpp's: the size of the strategic icons (FAF's option strat_icon_scale).
+   */
   extern float ui_StrategicIconScale;
 } // namespace moho
 
@@ -94,8 +99,10 @@ namespace
   using moho::touch::task::Places;
   using moho::touch::task::SignedCoordinate;
 
-  /// The session's selected units: the user units of its selection (CWldSession::GetSelection), as the PC's commands
-  /// take it.
+  /**
+   * The session's selected units: the user units of its selection (CWldSession::GetSelection), as the PC's commands
+   * take it.
+   */
   [[nodiscard]] std::vector<moho::UserUnit*> SelectedUnits(
     const moho::CWldSession& session
   )
@@ -109,7 +116,9 @@ namespace
     return units;
   }
 
-  /// The unit that is the whole selection, by its id; none where nothing or more is selected.
+  /**
+   * The unit that is the whole selection, by its id; none where nothing or more is selected.
+   */
   [[nodiscard]] std::optional<int> OnlySelected(
     const moho::CWldSession& session
   )
@@ -118,7 +127,9 @@ namespace
     return units.size() == 1 ? std::optional<int>(static_cast<int>(units.front()->mParams.mEntityId)) : std::nullopt;
   }
 
-  // TouchInput::kStep: a tap's step on its ladder.
+  /**
+   * TouchInput::kStep: a tap's step on its ladder.
+   */
   constexpr int kStepTap = 0;
   constexpr int kStepAgain = 1;
   constexpr int kStepAllOfType = 2;
@@ -127,7 +138,9 @@ namespace
   constexpr int kStepTypeInView = 5;
   constexpr int kStepGroupAgain = 6;
 
-  // TouchInput::kTap: what a tap was, for its ladder.
+  /**
+   * TouchInput::kTap: what a tap was, for its ladder.
+   */
   constexpr int kTapUi = 1;
   constexpr int kTapOwn = 2;
   constexpr int kTapGround = 3;
@@ -135,13 +148,17 @@ namespace
   constexpr int kTapOther = 5;
   constexpr int kTapGroup = 6;
 
-  // The stroke's ends (platform::touch::stroke::kEnd) that the game decides, and its flag for FAF's attack-move armed;
-  // griff.lua's StrokeKind answers the others.
+  /**
+   * The stroke's ends (platform::touch::stroke::kEnd) that the game decides, and its flag for FAF's attack-move armed;
+   * griff.lua's StrokeKind answers the others.
+   */
   constexpr int kEndPanel = 8;
   constexpr int kEndMinimap = 9;
   constexpr int kEndAttackMove = 64;
 
-  // What the game says to the touch layer (moho::griff::input::Said).
+  /**
+   * What the game says to the touch layer (moho::griff::input::Said).
+   */
   constexpr int kSaidTap = moho::griff::input::kSaidTap;
   constexpr int kSaidGroupStored = moho::griff::input::kSaidGroupStored;
   constexpr int kSaidCommitted = moho::griff::input::kSaidCommitted;
@@ -152,8 +169,10 @@ namespace
   constexpr int kSaidDraftRest = moho::griff::input::kSaidDraftRest;
   constexpr int kSaidDistributes = moho::griff::input::kSaidDistributes;
 
-  // The hints: griff.lua's Hint words them where FAF prints its own messages. The control groups' (10 to 12) come from
-  // their hook, the stroke's Cancelled from the touch layer.
+  /**
+   * The hints: griff.lua's Hint words them where FAF prints its own messages. The control groups' (10 to 12) come from
+   * their hook, the stroke's Cancelled from the touch layer.
+   */
   constexpr int kHintNoFreeResource = 1;
   constexpr int kHintTaken = 2;
   constexpr int kHintFull = 3;
@@ -168,12 +187,16 @@ namespace
   constexpr int kHintNotUndone = 15;
   constexpr int kHintNotDeleted = 16;
 
-  // A draft gesture's phase (TouchInput::kDraftShow, kDraftEnd, kDraftAbort).
+  /**
+   * A draft gesture's phase (TouchInput::kDraftShow, kDraftEnd, kDraftAbort).
+   */
   constexpr int kDraftShow = 0;
   constexpr int kDraftEnd = 1;
   constexpr int kDraftAbort = 2;
 
-  // The answer of TapKind in griff.lua.
+  /**
+   * The answer of TapKind in griff.lua.
+   */
   constexpr int kOwnUnit = 1;
   constexpr int kSelection = 2;
   constexpr int kUnitUnder = 4;
@@ -181,20 +204,28 @@ namespace
   constexpr int kMoveOrder = 16;
   constexpr int kMobileSelected = 32;
 
-  /// What a rest and a drag on the ground give with mobile units selected: FAF's formation, the right button's drag
-  /// (true, Griff v4), or a selection box, as with nothing selected (false). The user has not decided which yet
-  /// (2026-11-15): this is the one place that chooses. A selection without mobile units (factories alone) boxes either
-  /// way, and the rest's lift is FAF's right click there either way.
+  /**
+   * What a rest and a drag on the ground give with mobile units selected: FAF's formation, the right button's drag
+   * (true, Griff v4), or a selection box, as with nothing selected (false). The user has not decided which yet
+   * (2026-11-15): this is the one place that chooses. A selection without mobile units (factories alone) boxes either
+   * way, and the rest's lift is FAF's right click there either way.
+   */
   constexpr bool kRestDragGivesFormation = true;
 
-  /// The ring of the handle's rest whose lift gives FAF's Distribute orders (moho::griff::tap::RestLook): its drag is
-  /// the handle's route, a move, so the formation's.
+  /**
+   * The ring of the handle's rest whose lift gives FAF's Distribute orders (moho::griff::tap::RestLook): its drag is
+   * the handle's route, a move, so the formation's.
+   */
   constexpr moho::griff::tap::RestLook kRestDistribute = moho::griff::tap::RestLook::kFormation;
 
-  // griff.lua's yes and no for Ask, whose 0 is no answer.
+  /**
+   * griff.lua's yes and no for Ask, whose 0 is no answer.
+   */
   constexpr int kYes = 2;
 
-  // The answer of Pulls in griff.lua.
+  /**
+   * The answer of Pulls in griff.lua.
+   */
   constexpr int kPullsEnemies = 1;
   constexpr int kPullsWrecks = 2;
 
@@ -221,50 +252,74 @@ namespace
   constexpr char kLookBack[] = "UI_Lua import('/scfa/modules/lua/ui/griff/griff.lua').LookBack()";
   constexpr char kUndoBegin[] = "UI_Lua import('/scfa/modules/lua/ui/griff/griff.lua').UndoBegin()";
   constexpr char kUndoEnd[] = "UI_Lua import('/scfa/modules/lua/ui/griff/griff.lua').UndoEnd()";
-  /// FAF's key actions select_all_units_of_same_type and, with MOBILE for its ALLUNITS (a rough grab of the army,
-  /// not the base), select_all_onscreen.
+  /**
+   * FAF's key actions select_all_units_of_same_type and, with MOBILE for its ALLUNITS (a rough grab of the army,
+   * not the base), select_all_onscreen.
+   */
   constexpr char kAllOfType[] = "UI_ExpandCurrentSelection";
   constexpr char kAllMobile[] = "UI_SelectByCategory +inview MOBILE";
-  /// FAF's key action spreadattack, G (its shift_spreadattack, Shift-G, has the same): Distribute orders
-  /// (keyactions.lua).
+  /**
+   * FAF's key action spreadattack, G (its shift_spreadattack, Shift-G, has the same): Distribute orders
+   * (keyactions.lua).
+   */
   constexpr char kDistributeOrders[] =
     "UI_Lua import(\"/lua/ui/game/hotkeys/distribute-queue.lua\").DistributeOrders(true)";
 
   // --- What the touch layer has set, in the picture's pixels ---------------------------------------
 
   std::atomic<bool> gOn{false};
-  /// The handle's radius, how far from its middle a finger is on it, its room from the group's units, and how far from
-  /// its middle the tip of its arrow at a group elsewhere is.
+  /**
+   * The handle's radius, how far from its middle a finger is on it, its room from the group's units, and how far from
+   * its middle the tip of its arrow at a group elsewhere is.
+   */
   std::atomic<float> gRadius{0};
   std::atomic<float> gTouchRadius{0};
   std::atomic<float> gGap{0};
   std::atomic<float> gArrowReach{0};
-  /// The tap help's reach and what counts as a small control (TouchLayer.cpp kTapReachMm, kTapSmallMm).
+  /**
+   * The tap help's reach and what counts as a small control (TouchLayer.cpp kTapReachMm, kTapSmallMm).
+   */
   std::atomic<float> gTapReach{0};
   std::atomic<float> gTapSmallSide{0};
-  /// How far beside a unit a tap picks it: without troops selected, and with them.
+  /**
+   * How far beside a unit a tap picks it: without troops selected, and with them.
+   */
   std::atomic<float> gNearReach{0};
   std::atomic<float> gNearReachWithTroops{0};
-  /// Griff Enhanced's, nothing in plain Griff (moho::griff::input::Sizes): how far above a resting finger the draft's
-  /// plan stands, how far beside an enemy or a wreck a finger is on it, whether a drag takes a marked waypoint along,
-  /// whether a drag from a group's circle draws its route, and how far around a further tap finds a unit of another
-  /// kind.
+  /**
+   * Griff Enhanced's, nothing in plain Griff (moho::griff::input::Sizes): how far above a resting finger the draft's
+   * plan stands, how far beside an enemy or a wreck a finger is on it, whether a drag takes a marked waypoint along,
+   * whether a drag from a group's circle draws its route, and how far around a further tap finds a unit of another
+   * kind.
+   */
   std::atomic<float> gAimLift{0};
   std::atomic<float> gPull{0};
+  /**
+   * How far beside a building a route's line still attacks it (moho::griff::attack). 0: no route does.
+   */
+  std::atomic<float> gAttackReach{0};
   std::atomic<bool> gDragsWaypoints{false};
   std::atomic<bool> gDrawsFromGroups{false};
   std::atomic<float> gCrowdReach{0};
-  /// How near the view's edge a finger's box or waypoint moves the map on (moho::griff::edge). 0: nowhere.
+  /**
+   * How near the view's edge a finger's box or waypoint moves the map on (moho::griff::edge). 0: nowhere.
+   */
   std::atomic<float> gEdgeZone{0};
-  /// The speed a second under which the camera's glide stops.
+  /**
+   * The speed a second under which the camera's glide stops.
+   */
   std::atomic<float> gGlideStop{0};
-  /// How far from a finger the draft looks for a free deposit for an extractor.
+  /**
+   * How far from a finger the draft looks for a free deposit for an extractor.
+   */
   std::atomic<float> gDepositReach{0};
 
-  /// The touch layer's own pieces over the picture (moho::griff::input::SetCovers): the draft's tick and cross, and the
-  /// place of the undo's button a moment after it went (FAF's UI holds the button itself, and the rail's). A finger on
-  /// one is the touch layer's: the handle keeps clear of them, and nothing of the game's lies under them for a gesture,
-  /// as under FAF's panels.
+  /**
+   * The touch layer's own pieces over the picture (moho::griff::input::SetCovers): the draft's tick and cross, and the
+   * place of the undo's button a moment after it went (FAF's UI holds the button itself, and the rail's). A finger on
+   * one is the touch layer's: the handle keeps clear of them, and nothing of the game's lies under them for a gesture,
+   * as under FAF's panels.
+   */
   std::mutex gCoversMutex;
   std::vector<Box> gCovers;
 
@@ -287,9 +342,11 @@ namespace
     return Covered(static_cast<float>(x), static_cast<float>(y));
   }
 
-  /// What the player opened of FAF's that shows, as griff.lua reports it where it changed (opened.lua): its windows,
-  /// its popups, the multifunction panel's dropouts and the tabs' content, left, top, right and bottom of each in the
-  /// picture's pixels. The touch layer's pieces step aside from them (moho::griff::input::Opened).
+  /**
+   * What the player opened of FAF's that shows, as griff.lua reports it where it changed (opened.lua): its windows,
+   * its popups, the multifunction panel's dropouts and the tabs' content, left, top, right and bottom of each in the
+   * picture's pixels. The touch layer's pieces step aside from them (moho::griff::input::Opened).
+   */
   std::mutex gOpenedMutex;
   std::vector<float> gOpened;
 
@@ -297,7 +354,9 @@ namespace
 
   std::mutex gSaidMutex;
   std::deque<std::array<int, 3>> gSaid;
-  /// Who hears it (moho::griff::input::SetListener).
+  /**
+   * Who hears it (moho::griff::input::SetListener).
+   */
   std::atomic<void (*)()> gHeard{nullptr};
 
   void HeardTask(
@@ -309,7 +368,9 @@ namespace
     }
   }
 
-  /// The touch layer hears it in a task of its own (moho::griff::input::TakeSaid), after the task that says it.
+  /**
+   * The touch layer hears it in a task of its own (moho::griff::input::TakeSaid), after the task that says it.
+   */
   void Say(
     const int what,
     const int first,
@@ -337,8 +398,10 @@ namespace
     return capture != nullptr ? capture : UiRoot();
   }
 
-  /// The world view a press here comes to, the minimap's too, or none where the UI over it takes it: a press goes on to
-  /// the parents, past what does not take it, such as a marker on the map. None under the touch layer's own pieces.
+  /**
+   * The world view a press here comes to, the minimap's too, or none where the UI over it takes it: a press goes on to
+   * the parents, past what does not take it, such as a marker on the map. None under the touch layer's own pieces.
+   */
   [[nodiscard]] moho::CUIWorldView* WorldViewAt(
     const float x,
     const float y
@@ -357,7 +420,9 @@ namespace
     return nullptr;
   }
 
-  /// Whether a press here comes to the map itself: not to a panel over it, not to the minimap.
+  /**
+   * Whether a press here comes to the map itself: not to a panel over it, not to the minimap.
+   */
   [[nodiscard]] bool OnMap(
     const float x,
     const float y
@@ -367,8 +432,10 @@ namespace
     return view != nullptr && !view->IsMiniMap();
   }
 
-  /// Whether the fingers move the camera here: while the game goes on, and after its end on the map, which a replay
-  /// that is over, or a game the player stays in, still shows to be looked over.
+  /**
+   * Whether the fingers move the camera here: while the game goes on, and after its end on the map, which a replay
+   * that is over, or a game the player stays in, still shows to be looked over.
+   */
   [[nodiscard]] bool CameraAt(
     const int x,
     const int y
@@ -377,8 +444,10 @@ namespace
     return moho::UI_GamePlaying() || OnMap(static_cast<float>(x), static_cast<float>(y));
   }
 
-  /// The view whose camera the fingers move from here (src/moho/ui/GriffCamera.h): the right one of FAF's split screen
-  /// where the place is on it, else the main one, also on the minimap and on a panel over the map.
+  /**
+   * The view whose camera the fingers move from here (src/moho/ui/GriffCamera.h): the right one of FAF's split screen
+   * where the place is on it, else the main one, also on the minimap and on a panel over the map.
+   */
   [[nodiscard]] moho::griff::camera::View CameraViewAt(
     const int x,
     const int y
@@ -389,8 +458,10 @@ namespace
     return moho::griff::camera::ViewOfCamera(camera != nullptr ? camera->mName.c_str() : "");
   }
 
-  /// Whether a press here comes to a Checkbox of FAF's, which acts on the press (moho::griff::tap::DragPressesNothing):
-  /// the control under it or a parent whose Lua object has Checkbox's ToggleCheck (maui/checkbox.lua).
+  /**
+   * Whether a press here comes to a Checkbox of FAF's, which acts on the press (moho::griff::tap::DragPressesNothing):
+   * the control under it or a parent whose Lua object has Checkbox's ToggleCheck (maui/checkbox.lua).
+   */
   [[nodiscard]] bool PressComesToCheckbox(
     const float x,
     const float y
@@ -409,7 +480,9 @@ namespace
       );
   }
 
-  /// Whether FAF's Lua has armed a command mode, which the next click on the map gives. Only with the session's UI up.
+  /**
+   * Whether FAF's Lua has armed a command mode, which the next click on the map gives. Only with the session's UI up.
+   */
   [[nodiscard]] bool CommandModeArmed()
   {
     moho::UICommandModeData mode{};
@@ -417,23 +490,29 @@ namespace
     return !mode.mMode.empty();
   }
 
-  /// FAF's attack-move mode for the next click, as its orders panel's button arms it, where that button is offered for
-  /// the selection (griff.lua StartAttackMove): whether it is armed. With none armed before.
+  /**
+   * FAF's attack-move mode for the next click, as its orders panel's button arms it, where that button is offered for
+   * the selection (griff.lua StartAttackMove): whether it is armed. With none armed before.
+   */
   [[nodiscard]] bool ArmAttackMove()
   {
     moho::CON_Execute(kStartAttackMove);
     return CommandModeArmed();
   }
 
-  /// FAF's patrol mode for the next click, as its orders panel's button arms it (griff.lua StartPatrol): whether it is
-  /// armed.
+  /**
+   * FAF's patrol mode for the next click, as its orders panel's button arms it (griff.lua StartPatrol): whether it is
+   * armed.
+   */
   [[nodiscard]] bool ArmPatrol()
   {
     moho::CON_Execute(kStartPatrol);
     return CommandModeArmed();
   }
 
-  /// Runs a function of griff.lua, `format` with up to four numbers, as its console command.
+  /**
+   * Runs a function of griff.lua, `format` with up to four numbers, as its console command.
+   */
   void CallGriff(
     const char* const format,
     const int first,
@@ -449,8 +528,10 @@ namespace
     moho::CON_Execute(command);
   }
 
-  /// A hint of Griff's (kHint, with its number where it counts), where FAF prints its own messages (griff.lua Hint),
-  /// while the session's UI is up. On the game's thread.
+  /**
+   * A hint of Griff's (kHint, with its number where it counts), where FAF prints its own messages (griff.lua Hint),
+   * while the session's UI is up. On the game's thread.
+   */
   void Hint(
     const int kind,
     const int number = 0
@@ -463,8 +544,10 @@ namespace
 
   // --- The handle -------------------------------------------------------------------------------
 
-  /// A control's box as its layout last worked it out; false where it has not since it last changed. Only FAF's own use
-  /// works a layout out: from here it could come before FAF has laid the control out.
+  /**
+   * A control's box as its layout last worked it out; false where it has not since it last changed. Only FAF's own use
+   * works a layout out: from here it could come before FAF has laid the control out.
+   */
   [[nodiscard]] bool LaidOutBox(
     moho::CMauiControl* const control,
     Box& box
@@ -485,8 +568,10 @@ namespace
       cached(control->mRightLV, box.right) && cached(control->mBottomLV, box.bottom);
   }
 
-  /// The free map for the handle: the main map of this view, less what lies over it where the handle would hide it and
-  /// a finger on the handle would be another's: FAF's panels.
+  /**
+   * The free map for the handle: the main map of this view, less what lies over it where the handle would hide it and
+   * a finger on the handle would be another's: FAF's panels.
+   */
   [[nodiscard]] moho::griff::place::FreeMap FreeMapOver(
     const Box& view,
     moho::CUIWorldView** const mainMap = nullptr,
@@ -564,7 +649,9 @@ namespace
   struct Handle
   {
     bool shown = false;
-    /// Not beside the group, which is out of view or under a panel: the handle points at it.
+    /**
+     * Not beside the group, which is out of view or under a panel: the handle points at it.
+     */
     bool off = false;
     float x = 0;
     float y = 0;
@@ -573,24 +660,31 @@ namespace
     int count = 0;
   };
 
-  /// The groups' circles a finger's drag can start on, as large as they take it, with their groups' numbers
-  /// (moho::griff::groups::NumberOf), and whether one of them is the whole selection's.
+  /**
+   * The groups' circles a finger's drag can start on, as large as they take it, with their groups' numbers
+   * (moho::griff::groups::NumberOf), and whether one of them is the whole selection's.
+   */
   struct Circles
   {
     std::vector<moho::griff::groups::Icon> places;
     std::vector<std::uint64_t> numbers;
     bool selection = false;
+    moho::griff::place::RouteStarts routes;
   };
 
   std::mutex gHandleMutex;
   Handle gHandle;
   moho::griff::place::Cross gFree;
   Circles gCircles;
-  /// The group whose circle a finger took while Griff's own clicks ran, 0 for none: it is the selection once they are
-  /// over (FinishClicks), before any later task of the finger's.
+  /**
+   * The group whose circle a finger took while Griff's own clicks ran, 0 for none: it is the selection once they are
+   * over (FinishClicks), before any later task of the finger's.
+   */
   std::uint64_t gCircleWaits = 0;
 
-  /// The handle for the group whose units take `units` on the screen, about their middle (moho::griff::place::Place).
+  /**
+   * The handle for the group whose units take `units` on the screen, about their middle (moho::griff::place::Place).
+   */
   [[nodiscard]] Handle Place(
     const moho::griff::place::FreeMap& free,
     const int count,
@@ -630,30 +724,41 @@ namespace
     return 1;
   }
 
-  /// The selection as griff.lua reported it in this frame, for the handle once the frame is drawn. On the game's
-  /// thread.
+  /**
+   * The selection as griff.lua reported it in this frame, for the handle once the frame is drawn. On the game's
+   * thread.
+   */
   struct Selection
   {
+    bool direct = false;
     int count = 0;
     float middleX = 0;
     float middleY = 0;
     Box units;
-    /// The map's view; none when the report had none.
+    /**
+     * The map's view; none when the report had none.
+     */
     bool viewKnown = false;
     Box view;
   };
 
   Selection gSelection;
 
-  /// Griff Enhanced's taps in a crowd (src/moho/ui/GriffCrowd.h).
+  /**
+   * Griff Enhanced's taps in a crowd (src/moho/ui/GriffCrowd.h).
+   */
   struct Crowd
   {
     moho::griff::crowd::Choice choice;
-    /// The last tap that took a unit of another kind, by its number, and the unit that was selected before it, which
-    /// the ladder's next rung is for.
+    /**
+     * The last tap that took a unit of another kind, by its number, and the unit that was selected before it, which
+     * the ladder's next rung is for.
+     */
     int tap = 0;
     int before = 0;
-    /// Where the next one comes, which the handle keeps clear of.
+    /**
+     * Where the next one comes, which the handle keeps clear of.
+     */
     std::optional<moho::griff::crowd::FurtherTap> further;
   };
 
@@ -661,34 +766,56 @@ namespace
 
   // --- The draft: plans at world places --------------------------------------------------------
 
-  /// The draft, on the game's thread: from a build icon of FAF's construction panel (griff.lua BuildIconClicked) to the
-  /// tick, the cross or the two fingers' tap.
+  /**
+   * The draft, on the game's thread: from a build icon of FAF's construction panel (griff.lua BuildIconClicked) to the
+   * tick, the cross or the two fingers' tap.
+   */
   moho::griff::draft::Draft gDraft;
-  /// The blueprints of the draft's buildings by their ids, for FAF's own check of a place.
+  /**
+   * The blueprints of the draft's buildings by their ids, for FAF's own check of a place.
+   */
   std::unordered_map<std::string, moho::RUnitBlueprint*> gDraftBlueprints;
-  /// What a finger shows of what it would add: the line from the newest plan, each place with whether it is free; and
-  /// the plan a finger that rests would place, of the picked building, and whether its ground is taken there, where it
-  /// shows as FAF's ghost does over ground its check refuses.
+  /**
+   * What a finger shows of what it would add: the line from the newest plan, each place with whether it is free; and
+   * the plan a finger that rests would place, of the picked building, and whether its ground is taken there, where it
+   * shows as FAF's ghost does over ground its check refuses.
+   */
   std::vector<std::pair<moho::griff::draft::Place, bool>> gDraftLine;
   bool gAimShown = false;
   moho::griff::draft::Place gAim;
   bool gAimTaken = false;
-  /// The finger that rests is on the map, not on FAF's UI.
+  /**
+   * The finger that rests is on the map, not on FAF's UI.
+   */
   bool gAimOnMap = false;
-  /// The world place under the finger where the draft's move began.
+  /**
+   * The world place under the finger where the draft's move began.
+   */
   moho::griff::draft::Place gMoveFrom;
+  /**
+   * Which plans stand on taken ground (PlansTaken), of these plans, as it was found then.
+   */
+  struct TakenPlans
+  {
+    std::vector<moho::griff::draft::Plan> plans;
+    std::vector<bool> taken;
+    std::int64_t at = 0;
+  };
+  TakenPlans gTaken;
 
   // --- Clicks at world places: the tick's plans, the undo's orders given again ---------------------------------------
 
-  /// A step of Griff's own clicks, in a run: the clicks of a run go to the units selected for it (`select`, at the
-  /// run's first step; empty: the selection stays), each in FAF's mode for it (the call of griff.lua's that arms it).
-  /// A building (FAF's build mode, `builds`: the tick's, the undo's) is ordered at its world place without a click
-  /// (UI_BuildAt), added to what the units do or not (`shift`), which the tick's first that FAF orders replaces unless
-  /// all are appended. The undo's others are aimed: a step comes a frame after its cursor went to its place and its
-  /// mode was armed, once FAF's cursor knows what lies there (CursorAt): a click of the mode for its `way` with Shift
-  /// or without (`shift`), on an entity (`target`, a unit: `onUnit`) only while FAF's cursor picks it, at the place it
-  /// is then; or a removal, FAF's Shift+Ctrl right release on the waypoint of `command`, which takes it from its
-  /// `units`, only while FAF's cursor hovers that very command.
+  /**
+   * A step of Griff's own clicks, in a run: the clicks of a run go to the units selected for it (`select`, at the
+   * run's first step; empty: the selection stays), each in FAF's mode for it (the call of griff.lua's that arms it).
+   * A building (FAF's build mode, `builds`: the tick's, the undo's) is ordered at its world place without a click
+   * (UI_BuildAt), added to what the units do or not (`shift`), which the tick's first that FAF orders replaces unless
+   * all are appended. The undo's others are aimed: a step comes a frame after its cursor went to its place and its
+   * mode was armed, once FAF's cursor knows what lies there (CursorAt): a click of the mode for its `way` with Shift
+   * or without (`shift`), on an entity (`target`, a unit: `onUnit`) only while FAF's cursor picks it, at the place it
+   * is then; or a removal, FAF's Shift+Ctrl right release on the waypoint of `command`, which takes it from its
+   * `units`, only while FAF's cursor hovers that very command.
+   */
   struct ClickStep
   {
     bool removal = false;
@@ -705,17 +832,19 @@ namespace
     std::vector<int> units;
   };
 
-  /// The clicks that run (ClickStepTask), one a task, so that each sees what the one before did, and what comes after
-  /// the last of them (`finish`), also once the game is over. An aimed place the free map does not show gets the camera
-  /// first, as high and turned as it is, and its click after the next frame that drew it there. One that no frame
-  /// brought onto the free map is not clicked (`unreached`), nor is a step the clicks did not come to, as they ended
-  /// without a frame, a game or after a throw. An aimed step waits for FAF's cursor at most kClickFrames frames
-  /// (`aims`): a target it never picked is `missed`, a command it never hovered `unremoved`. The orders FAF's UI gave
-  /// for a step are counted (Griff_Ordered), up to the next one, which comes after its input: a step that gave none was
-  /// `refused`, as where the ground was taken meanwhile, one that gave an order on another entity than its target
-  /// `missed`. A removal is checked in its units' queues after its input. Units of a run that FAF selected as another
-  /// unit (a transport carrying them) are `leftOut`. How many releases and clicks were made (`acted`), and how many
-  /// orders FAF's UI gave while the clicks ran (`orders`).
+  /**
+   * The clicks that run (ClickStepTask), one a task, so that each sees what the one before did, and what comes after
+   * the last of them (`finish`), also once the game is over. An aimed place the free map does not show gets the camera
+   * first, as high and turned as it is, and its click after the next frame that drew it there. One that no frame
+   * brought onto the free map is not clicked (`unreached`), nor is a step the clicks did not come to, as they ended
+   * without a frame, a game or after a throw. An aimed step waits for FAF's cursor at most kClickFrames frames
+   * (`aims`): a target it never picked is `missed`, a command it never hovered `unremoved`. The orders FAF's UI gave
+   * for a step are counted (Griff_Ordered), up to the next one, which comes after its input: a step that gave none was
+   * `refused`, as where the ground was taken meanwhile, one that gave an order on another entity than its target
+   * `missed`. A removal is checked in its units' queues after its input. Units of a run that FAF selected as another
+   * unit (a transport carrying them) are `leftOut`. How many releases and clicks were made (`acted`), and how many
+   * orders FAF's UI gave while the clicks ran (`orders`).
+   */
   struct Clicks
   {
     std::vector<ClickStep> steps;
@@ -750,16 +879,22 @@ namespace
   };
 
   Clicks gClicks;
-  /// Griff's own clicks run, the draft's tick's or the undo's: the fingers rest meanwhile
-  /// (moho::griff::input::Clicking, ClicksRun), as a gesture's click between them would act with their selection, in
-  /// their mode, or move the camera they aim by.
+  /**
+   * Griff's own clicks run, the draft's tick's or the undo's: the fingers rest meanwhile
+   * (moho::griff::input::Clicking, ClicksRun), as a gesture's click between them would act with their selection, in
+   * their mode, or move the camera they aim by.
+   */
   std::atomic<bool> gClicking{false};
-  /// How many runs of Griff's own clicks have begun (moho::griff::input::ClickRuns): a gesture one came into gives
-  /// nothing more, also once they are over (TouchInput), as its input would act on what they did.
+  /**
+   * How many runs of Griff's own clicks have begun (moho::griff::input::ClickRuns): a gesture one came into gives
+   * nothing more, also once they are over (TouchInput), as its input would act on what they did.
+   */
   std::atomic<int> gClickRuns{0};
-  /// A step may wait for the next frame, in which FAF lays its panels out for the units just selected and the camera
-  /// moves: the frames' number (griff.lua counts each frame of the session's UI, Griff_Frame), the one the step waits
-  /// after, and since when it waits (0: it does not), for the clicks' patience.
+  /**
+   * A step may wait for the next frame, in which FAF lays its panels out for the units just selected and the camera
+   * moves: the frames' number (griff.lua counts each frame of the session's UI, Griff_Frame), the one the step waits
+   * after, and since when it waits (0: it does not), for the clicks' patience.
+   */
   bool gClicksWait = false;
   std::uint32_t gFrame = 0;
   std::uint32_t gClicksAfterFrame = 0;
@@ -767,15 +902,17 @@ namespace
 
   // --- What a gesture ordered: its undo ------------------------------------------------------------------------------
 
-  /// One of a unit's command queues as a gesture began, and what the gesture's orders did to it: its orders then (as
-  /// FAF's UI held them, each command by its own id) and those of them the sim had not taken yet (`unsynced`), its
-  /// newest edit as last seen (moho::griff::undo::TookOrder tells the queue an order went into by it), whether an order
-  /// of the gesture's went into it, the commands they put there (`given`), and whether one replaced it (FAF's Clear).
-  /// From the first that replaced it the sim runs the queue as it was until the sync reaches that order's beat
-  /// (`command`, `beat`), a network delay after the input: what the sim holds of it is read each frame until then
-  /// (`taken`, with the game's tick as of that read), and kept from then on (`landed`), also where the replacement left
-  /// the queue empty (a Stop) or the sim gave orders of its own after it (the attack-move's AggressiveMove); whether
-  /// the sim may have ticked between that read and the replacement's beat (`stale`, moho::griff::undo::Stale).
+  /**
+   * One of a unit's command queues as a gesture began, and what the gesture's orders did to it: its orders then (as
+   * FAF's UI held them, each command by its own id) and those of them the sim had not taken yet (`unsynced`), its
+   * newest edit as last seen (moho::griff::undo::TookOrder tells the queue an order went into by it), whether an order
+   * of the gesture's went into it, the commands they put there (`given`), and whether one replaced it (FAF's Clear).
+   * From the first that replaced it the sim runs the queue as it was until the sync reaches that order's beat
+   * (`command`, `beat`), a network delay after the input: what the sim holds of it is read each frame until then
+   * (`taken`, with the game's tick as of that read), and kept from then on (`landed`), also where the replacement left
+   * the queue empty (a Stop) or the sim gave orders of its own after it (the attack-move's AggressiveMove); whether
+   * the sim may have ticked between that read and the replacement's beat (`stale`, moho::griff::undo::Stale).
+   */
   struct Queue
   {
     std::vector<moho::griff::undo::Entry> before;
@@ -793,8 +930,10 @@ namespace
     bool stale = false;
   };
 
-  /// A unit as a gesture began: its own queue, a factory's rally route apart (UserUnit::GetFactoryCommandQueue: the
-  /// route the units it builds take on; its own holds what it builds), and the building it was building (its focus).
+  /**
+   * A unit as a gesture began: its own queue, a factory's rally route apart (UserUnit::GetFactoryCommandQueue: the
+   * route the units it builds take on; its own holds what it builds), and the building it was building (its focus).
+   */
   struct Stored
   {
     Queue own;
@@ -802,13 +941,15 @@ namespace
     int focus = moho::griff::undo::kNoTarget;
   };
 
-  /// The gesture whose orders are watched (WatchOrders to EndWatch), by its number (0: none): the selection's units as
-  /// it began (none for the tap ladder's attack-move, which `joins` the move's record and notes its orders there),
-  /// whether it is the draft's tick, which makes no group of its units (GroupOrdered), whether its orders went to units
-  /// it knew no queue of (not selected as it began), the units its Guards went to, the upgrades FAF ordered them for
-  /// those Guards (AssistsUpgrade), whether it ordered at all, whether an order of its waits on this client
-  /// (UserUnit::HoldOrder), in no queue the undo knows, so that it gets none, and the groups its orders took units from
-  /// (GroupOrdered).
+  /**
+   * The gesture whose orders are watched (WatchOrders to EndWatch), by its number (0: none): the selection's units as
+   * it began (none for the tap ladder's attack-move, which `joins` the move's record and notes its orders there),
+   * whether it is the draft's tick, which makes no group of its units (GroupOrdered), whether its orders went to units
+   * it knew no queue of (not selected as it began), the units its Guards went to, the upgrades FAF ordered them for
+   * those Guards (AssistsUpgrade), whether it ordered at all, whether an order of its waits on this client
+   * (UserUnit::HoldOrder), in no queue the undo knows, so that it gets none, and the groups its orders took units from
+   * (GroupOrdered).
+   */
   struct Watch
   {
     int number = 0;
@@ -826,17 +967,21 @@ namespace
   Watch gWatch;
   int gWatches = 0;
 
-  /// What a record's undo puts back: a gesture's orders, or what a gesture of Griff's own changed (Offer).
+  /**
+   * What a record's undo puts back: a gesture's orders, or what a gesture of Griff's own changed (Offer).
+   */
   using moho::griff::undo::Kept;
 
-  /// The last gesture that ordered, which the undo's button takes back: its number (0: none), whether the button asked
-  /// for its undo, which comes once the sim took the gesture and no clicks run, its units as it began with what its
-  /// orders did to their queues, whether it ordered units it knew no queue of, the units its Guards went to and the
-  /// upgrades FAF ordered for them; the watches it holds (the tap ladder's attack-move joins the move's) and the groups
-  /// their orders took units from, where an undo that takes all of it back puts them again
-  /// (moho::griff::groups::Book::Undone). One level: the next gesture's replaces it, and any other order ends it. A
-  /// record of Griff's own holds what its gesture changed instead (`kept`): the draft as it was, with its buildings'
-  /// blueprints; a control group's number and the units it held; a dragged waypoint's command and what it was aimed at.
+  /**
+   * The last gesture that ordered, which the undo's button takes back: its number (0: none), whether the button asked
+   * for its undo, which comes once the sim took the gesture and no clicks run, its units as it began with what its
+   * orders did to their queues, whether it ordered units it knew no queue of, the units its Guards went to and the
+   * upgrades FAF ordered for them; the watches it holds (the tap ladder's attack-move joins the move's) and the groups
+   * their orders took units from, where an undo that takes all of it back puts them again
+   * (moho::griff::groups::Book::Undone). One level: the next gesture's replaces it, and any other order ends it. A
+   * record of Griff's own holds what its gesture changed instead (`kept`): the draft as it was, with its buildings'
+   * blueprints; a control group's number and the units it held; a dragged waypoint's command and what it was aimed at.
+   */
   struct Record
   {
     int number = 0;
@@ -859,9 +1004,11 @@ namespace
   Record gRecord;
   int gRecords = 0;
 
-  /// The undo whose clicks run: its record, the orders it could not give again or take out, those it gave back or left
-  /// as the units' own without knowing it (moho::griff::undo::Plan::unsure), and the targets of the Guards it gives
-  /// back, for which FAF's assist-to-upgrade may order an upgrade as it did for the units' own Guards (AssistsUpgrade).
+  /**
+   * The undo whose clicks run: its record, the orders it could not give again or take out, those it gave back or left
+   * as the units' own without knowing it (moho::griff::undo::Plan::unsure), and the targets of the Guards it gives
+   * back, for which FAF's assist-to-upgrade may order an upgrade as it did for the units' own Guards (AssistsUpgrade).
+   */
   struct Undoing
   {
     Record record;
@@ -870,21 +1017,27 @@ namespace
     std::unordered_set<int> again;
   };
 
-  // What kSaidUndone says an undo did.
+  /**
+   * What kSaidUndone says an undo did.
+   */
   constexpr int kUndoneWhole = 0;
   constexpr int kUndoneInPart = 1;
   constexpr int kNotUndone = 2;
 
   Undoing gUndoing;
 
-  /// The undos whose clicks are over in the game's last few ticks, for FAF's assist-to-upgrade, which may order the
-  /// upgrade of a target of one of their Guards only after they said what they did (moho::griff::undo::Undones).
+  /**
+   * The undos whose clicks are over in the game's last few ticks, for FAF's assist-to-upgrade, which may order the
+   * upgrade of a target of one of their Guards only after they said what they did (moho::griff::undo::Undones).
+   */
   moho::griff::undo::Undones gUndone;
 
-  /// The commands of the Guards FAF's UI gave while Ctrl was down, in this game: FAF copies the queue of an engineer
-  /// such a Guard targets into the guarding units' (commandmode.lua OnGuardCopy, by its option
-  /// assist_to_copy_command_queue), which no finger and no click of the game's holds, a keyboard's may
-  /// (moho::griff::undo::Entry::answered).
+  /**
+   * The commands of the Guards FAF's UI gave while Ctrl was down, in this game: FAF copies the queue of an engineer
+   * such a Guard targets into the guarding units' (commandmode.lua OnGuardCopy, by its option
+   * assist_to_copy_command_queue), which no finger and no click of the game's holds, a keyboard's may
+   * (moho::griff::undo::Entry::answered).
+   */
   std::unordered_set<int> gGuardsWithCtrl;
 
   [[nodiscard]] std::int64_t Now()
@@ -893,11 +1046,15 @@ namespace
       .count();
   }
 
-  /// What the touch layer reads of the draft (moho::griff::input::DraftShown), as the last frame drew it.
+  /**
+   * What the touch layer reads of the draft (moho::griff::input::DraftShown), as the last frame drew it.
+   */
   std::mutex gDraftShownMutex;
   std::vector<float> gDraftShown{0};
 
-  // platform::touch::Draft's numbers: a plan's flags, and how many numbers come before the plans and for each.
+  /**
+   * platform::touch::Draft's numbers: a plan's flags, and how many numbers come before the plans and for each.
+   */
   constexpr float kPlanNewest = 1;
   constexpr float kPlanOnDeposit = 2;
   constexpr float kPlanTaken = 4;
@@ -905,7 +1062,14 @@ namespace
   constexpr std::size_t kDraftHead = 6;
   constexpr std::size_t kDraftItem = 8;
 
-  /// A map's view and its place on the picture: plans are projected through its camera, a finger's place unprojected.
+  /**
+   * Under and over every place of a map, for what is asked of it by its places alone.
+   */
+  constexpr float kEveryHeight = 10000;
+
+  /**
+   * A map's view and its place on the picture: plans are projected through its camera, a finger's place unprojected.
+   */
   struct MapView
   {
     moho::CUIWorldView* view = nullptr;
@@ -924,7 +1088,9 @@ namespace
     return true;
   }
 
-  /// The map a finger at this place is on: none where FAF's UI or the minimap takes it.
+  /**
+   * The map a finger at this place is on: none where FAF's UI or the minimap takes it.
+   */
   [[nodiscard]] bool MapAt(
     const int x,
     const int y,
@@ -934,7 +1100,9 @@ namespace
     return MapOf(WorldViewAt(static_cast<float>(x), static_cast<float>(y)), map);
   }
 
-  /// The main map of the reported view, whatever lies over a finger's place: a line or a move goes on under a panel.
+  /**
+   * The main map of the reported view, whatever lies over a finger's place: a line or a move goes on under a panel.
+   */
   [[nodiscard]] bool MainMap(
     MapView& map
   )
@@ -958,8 +1126,10 @@ namespace
     return false;
   }
 
-  /// A world place on the picture through the map's camera as it is (CUIWorldView:Project, which counts from the map's
-  /// corner).
+  /**
+   * A world place on the picture through the map's camera as it is (CUIWorldView:Project, which counts from the map's
+   * corner).
+   */
   [[nodiscard]] bool Project(
     const MapView& map,
     const float x,
@@ -977,7 +1147,9 @@ namespace
     return std::isfinite(screenX) && std::isfinite(screenY);
   }
 
-  /// The world place a click on the picture there lands on (UnProject, as FAF's own drags use it); false where none.
+  /**
+   * The world place a click on the picture there lands on (UnProject, as FAF's own drags use it); false where none.
+   */
   [[nodiscard]] bool Unproject(
     const MapView& map,
     const int screenX,
@@ -995,7 +1167,9 @@ namespace
     return true;
   }
 
-  /// The height of what a click there lands on: the ground, or the water over it.
+  /**
+   * The height of what a click there lands on: the ground, or the water over it.
+   */
   [[nodiscard]] float SurfaceAt(
     const float x,
     const float z
@@ -1010,8 +1184,10 @@ namespace
     return terrain->IsWaterEnabled() ? (std::max)(ground, terrain->GetWaterElevation()) : ground;
   }
 
-  /// FAF's own check of a building's place, the one its ghost turns red by: the structures and queued buildings it sees
-  /// there and the ground (USERUNIT_CanBeBuiltAt). Where it says no, FAF's click there orders nothing.
+  /**
+   * FAF's own check of a building's place, the one its ghost turns red by: the structures and queued buildings it sees
+   * there and the ground (USERUNIT_CanBeBuiltAt). Where it says no, FAF's click there orders nothing.
+   */
   [[nodiscard]] bool GroundFree(
     const moho::griff::draft::Building& building,
     const float x,
@@ -1029,8 +1205,27 @@ namespace
     );
   }
 
-  /// The deposits a building of this kind stands on, as FAF's build check knows them, in FAF's order: their middles,
-  /// not yet on the picture; none for a building that needs none.
+  /**
+   * Of each plan of the draft whether its ground is taken. Four parts of a frame ask it: the touch layer, the ghosts,
+   * their skirts and their rings. FAF's check is asked again when a plan changed, else once a beat of the sim, as what
+   * it sees changes no oftener: a large draft would hold up the frame otherwise.
+   */
+  [[nodiscard]] const std::vector<bool>& PlansTaken()
+  {
+    constexpr std::int64_t kBeat = 100;
+    const std::int64_t now = Now();
+    if (gTaken.plans != gDraft.Plans() || now - gTaken.at >= kBeat) {
+      gTaken.taken = gDraft.Taken(GroundFree);
+      gTaken.plans = gDraft.Plans();
+      gTaken.at = now;
+    }
+    return gTaken.taken;
+  }
+
+  /**
+   * The deposits a building of this kind stands on, as FAF's build check knows them, in FAF's order: their middles,
+   * not yet on the picture; none for a building that needs none.
+   */
   [[nodiscard]] std::vector<moho::griff::draft::Candidate> DepositsOf(
     const moho::griff::draft::Deposit kind
   )
@@ -1057,7 +1252,9 @@ namespace
     return candidates;
   }
 
-  /// The deposits a building of this kind stands on, with their middles on the picture.
+  /**
+   * The deposits a building of this kind stands on, with their middles on the picture.
+   */
   [[nodiscard]] std::vector<moho::griff::draft::Candidate> Deposits(
     const MapView& map,
     const moho::griff::draft::Deposit kind
@@ -1074,8 +1271,10 @@ namespace
     return candidates;
   }
 
-  /// A building's place for the touch layer: its middle on the picture and the box its skirt's corners take there, with
-  /// its number and flags (kDraftItem numbers).
+  /**
+   * A building's place for the touch layer: its middle on the picture and the box its skirt's corners take there, with
+   * its number and flags (kDraftItem numbers).
+   */
   void Show(
     std::vector<float>& shown,
     const MapView& map,
@@ -1112,8 +1311,10 @@ namespace
     shown.insert(shown.end(), {id, x, screenY, left, top, right, bottom, flags});
   }
 
-  /// The draft as this frame drew it, for the touch layer (moho::griff::input::DraftShown), which knows a finger on a
-  /// plan by it: whether it is open, whether its building stands on a deposit, how many plans.
+  /**
+   * The draft as this frame drew it, for the touch layer (moho::griff::input::DraftShown), which knows a finger on a
+   * plan by it: whether it is open, whether its building stands on a deposit, how many plans.
+   */
   void PublishDraft(
     const moho::griff::place::FreeMap& free,
     moho::CUIWorldView* const mainMap
@@ -1128,12 +1329,13 @@ namespace
     }
     if (gDraft.Open() && MapOf(mainMap, map)) {
       const std::vector<moho::griff::draft::Plan>& plans = gDraft.Plans();
+      const std::vector<bool>& taken = PlansTaken();
       for (std::size_t at = 0; at < plans.size(); ++at) {
         const moho::griff::draft::Plan& plan = plans[at];
         const moho::griff::draft::Building& building = gDraft.BuildingOf(plan);
         float flags = at + 1 == plans.size() ? kPlanNewest : 0;
         flags += building.deposit != moho::griff::draft::Deposit::kNone ? kPlanOnDeposit : 0;
-        flags += gDraft.Taken(plan, GroundFree) ? kPlanTaken : 0;
+        flags += taken[at] ? kPlanTaken : 0;
         const std::size_t before = shown.size();
         Show(shown, map, building, moho::griff::draft::Place{plan.x, plan.z}, static_cast<float>(plan.id), flags);
         // Its middle on the free map: a finger there is on the plan, not on a panel over it.
@@ -1159,24 +1361,28 @@ namespace
     gDraftShown = std::move(shown);
   }
 
-  // The flags of a place Griff_Plans gives griffmap.lua, which draws it as the ghost of FAF's build preview.
+  /**
+   * The flags of a place Griff_Plans gives griffmap.lua, which draws it as the ghost of FAF's build preview.
+   */
   constexpr int kGhostNewest = 1;
   constexpr int kGhostTaken = 2;
   constexpr int kGhostLine = 4;
   constexpr int kGhostAim = 8;
 
-  /// What the draft shows, while it is open: each plan, the line a finger draws from the newest and the plan a resting
-  /// finger would place, each `visit`ed with its building, its world place and its flags: the newest.
+  /**
+   * What the draft shows, while it is open: each plan, the line a finger draws from the newest and the plan a resting
+   * finger would place, each `visit`ed with its building, its world place and its flags: the newest.
+   */
   template <typename Visit>
   void EachShown(
     Visit&& visit
   )
   {
     const std::vector<moho::griff::draft::Plan>& plans = gDraft.Plans();
+    const std::vector<bool>& taken = PlansTaken();
     for (std::size_t at = 0; at < plans.size(); ++at) {
       const moho::griff::draft::Plan& plan = plans[at];
-      const int flags =
-        (at + 1 == plans.size() ? kGhostNewest : 0) + (gDraft.Taken(plan, GroundFree) ? kGhostTaken : 0);
+      const int flags = (at + 1 == plans.size() ? kGhostNewest : 0) + (taken[at] ? kGhostTaken : 0);
       visit(gDraft.BuildingOf(plan), moho::griff::draft::Place{plan.x, plan.z}, flags);
     }
     if (const moho::griff::draft::Plan* const start = gDraft.LineStart(); start != nullptr) {
@@ -1195,8 +1401,10 @@ namespace
   constexpr char kGhostHelp[] =
     "Griff_Ghost(blueprintId) - the mesh of a building of Griff's draft and its scale, for its ghost";
 
-  /// The draft as griffmap.lua draws it, each frame of the session's UI: what it shows (EachShown), at its place in the
-  /// world (on the ground or the water over it), its building's id apart, and its flags. Nothing without a draft.
+  /**
+   * The draft as griffmap.lua draws it, each frame of the session's UI: what it shows (EachShown), at its place in the
+   * world (on the ground or the water over it), its building's id apart, and its flags. Nothing without a draft.
+   */
   int Plans(
     lua_State* const lua
   )
@@ -1220,7 +1428,9 @@ namespace
     return 1;
   }
 
-  /// A blueprint of the draft's by its building's id; none for a building the draft does not hold.
+  /**
+   * A blueprint of the draft's by its building's id; none for a building the draft does not hold.
+   */
   [[nodiscard]] moho::RUnitBlueprint* DraftBlueprint(
     const std::string& id
   )
@@ -1229,7 +1439,9 @@ namespace
     return blueprint != gDraftBlueprints.end() ? blueprint->second : nullptr;
   }
 
-  /// A building's mesh, as FAF's build preview takes it (CBuildDragPreview): none where it has no level of detail.
+  /**
+   * A building's mesh, as FAF's build preview takes it (CBuildDragPreview): none where it has no level of detail.
+   */
   [[nodiscard]] moho::RMeshBlueprint* MeshOf(
     const moho::RUnitBlueprint* const blueprint
   )
@@ -1242,8 +1454,10 @@ namespace
     return mesh != nullptr && mesh->mLods.begin() != mesh->mLods.end() ? mesh : nullptr;
   }
 
-  /// A building of the draft's for its ghost: the mesh of its top level of detail and the building's scale, as FAF's
-  /// build preview takes them; nothing for a building the draft does not hold.
+  /**
+   * A building of the draft's for its ghost: the mesh of its top level of detail and the building's scale, as FAF's
+   * build preview takes them; nothing for a building the draft does not hold.
+   */
   int Ghost(
     lua_State* const lua
   )
@@ -1259,8 +1473,10 @@ namespace
     return 2;
   }
 
-  /// The draft for the build mode's skirts as the map's view draws (moho::griff::skirts::gDraft): the picked building's
-  /// mesh and what the draft shows (EachShown).
+  /**
+   * The draft for the build mode's skirts as the map's view draws (moho::griff::skirts::gDraft): the picked building's
+   * mesh and what the draft shows (EachShown).
+   */
   bool DraftSkirts(
     moho::griff::skirts::Draft& skirts
   )
@@ -1281,7 +1497,9 @@ namespace
     return true;
   }
 
-  /// The map's view asks for the draft's skirts from the game's start; without a draft it gets none.
+  /**
+   * The map's view asks for the draft's skirts from the game's start; without a draft it gets none.
+   */
   [[maybe_unused]] const bool gSkirtsAsked = (moho::griff::skirts::gDraft = &DraftSkirts, true);
 
   constexpr char kWaypointHelp[] =
@@ -1289,8 +1507,10 @@ namespace
     "units at this world place on the main map: its waypoint's half side and its order line's "
     "width, in world units";
 
-  /// What FAF's command graph draws at a world place for an order of `units` selected units, one waypoint after
-  /// another.
+  /**
+   * What FAF's command graph draws at a world place for an order of `units` selected units, one waypoint after
+   * another.
+   */
   int Waypoint(
     lua_State* const lua
   )
@@ -1335,13 +1555,17 @@ namespace
   void EndRecord();
   [[nodiscard]] bool Outwaited(std::int64_t since, std::int64_t now);
 
-  /// A tick that waits until no clicks run and no finger's drag holds FAF's dragger (DraftCommitTask): whether Plus
-  /// counted for it, plus one; 0: none.
+  /**
+   * A tick that waits until no clicks run and no finger's drag holds FAF's dragger (DraftCommitTask): whether Plus
+   * counted for it, plus one; 0: none.
+   */
   Argument gCommitAsked = 0;
 
-  /// FAF's Distribute orders that waits for a frame drawn with the cursor at the group's middle (DistributeTask): where
-  /// the cursor is, the frame it waits after, and since when (0: none waits). Meanwhile Griff holds the cursor, and the
-  /// pointer's leave that the handle's lift asked for waits (moho::touch::clicks::GriffHoldsCursor).
+  /**
+   * FAF's Distribute orders that waits for a frame drawn with the cursor at the group's middle (DistributeTask): where
+   * the cursor is, the frame it waits after, and since when (0: none waits). Meanwhile Griff holds the cursor, and the
+   * pointer's leave that the handle's lift asked for waits (moho::touch::clicks::GriffHoldsCursor).
+   */
   struct Distributing
   {
     POINT cursor{};
@@ -1353,27 +1577,35 @@ namespace
   void DistributeAfterFrame();
   void ScrollAtEdge();
 
-  /// No Distribute orders waits for its frame any more: the pointer's leave that waited for it comes now.
+  /**
+   * No Distribute orders waits for its frame any more: the pointer's leave that waited for it comes now.
+   */
   void StopDistributing()
   {
     gDistributing = Distributing{};
     moho::touch::clicks::CursorFreed();
   }
 
-  /// How FAF's panels along the view's edges are told (moho::griff::camera_clear::Rules), the pixels as parts of the
-  /// view's height: the pieces of a panel overlap by more than 0.4 % (3 of the phone's 768 lines, where FAF's unit view
-  /// lies 2 of them on its orders panel); a panel stands at an edge within 1 %, its brackets reach 2 % past it, and a
-  /// panel covers at most half of the view.
+  /**
+   * How FAF's panels along the view's edges are told (moho::griff::camera_clear::Rules), the pixels as parts of the
+   * view's height: the pieces of a panel overlap by more than 0.4 % (3 of the phone's 768 lines, where FAF's unit view
+   * lies 2 of them on its orders panel); a panel stands at an edge within 1 %, its brackets reach 2 % past it, and a
+   * panel covers at most half of the view.
+   */
   constexpr float kPanelOverlap = 0.004f;
   constexpr float kPanelTouch = 0.01f;
   constexpr float kPanelPast = 0.02f;
   constexpr float kPanelMost = 0.5f;
-  /// Frames between the measures of the panels' margins, each a walk over the UI of its own: they change only as panels
-  /// come.
+  /**
+   * Frames between the measures of the panels' margins, each a walk over the UI of its own: they change only as panels
+   * come.
+   */
   constexpr std::uint32_t kMarginFrames = 30;
   std::uint32_t gMarginsFrame = 0;
 
-  /// What the game's panels along the main map's view's edges cover of it, for the world camera's clamp.
+  /**
+   * What the game's panels along the main map's view's edges cover of it, for the world camera's clamp.
+   */
   void MeasureMargins(
     const Box& view,
     const std::vector<Box>& fafs
@@ -1415,7 +1647,9 @@ namespace
 
   // --- Griff's Esc: the cross -------------------------------------------------------------------------
 
-  /// Whether units are selected, as FAF's GetSelectedUnits has them.
+  /**
+   * Whether units are selected, as FAF's GetSelectedUnits has them.
+   */
   [[nodiscard]] bool Selected()
   {
     moho::CWldSession* const session = moho::WLD_GetActiveSession();
@@ -1426,23 +1660,31 @@ namespace
     return !units.empty();
   }
 
-  /// What Griff's Esc, the cross, puts away now (moho::griff::tap::EscapeFor): the draft, an armed command mode, the
-  /// selection.
+  /**
+   * What Griff's Esc, the cross, puts away now (moho::griff::tap::EscapeFor): the draft, an armed command mode, the
+   * selection.
+   */
   [[nodiscard]] moho::griff::tap::Escape EscapeNow()
   {
     return moho::griff::tap::EscapeFor(gDraft.Open(), CommandModeArmed(), Selected());
   }
 
-  /// Whether the cross shows, as each frame's work after its paint finds Esc (EscapeNow): griffhud.lua draws it by this
-  /// (Griff_Escapes) and the touch layer lays the view that takes its finger (moho::griff::input::Escapes).
+  /**
+   * Whether the cross shows, as each frame's work after its paint finds Esc (EscapeNow): griffhud.lua draws it by this
+   * (Griff_Escapes) and the touch layer lays the view that takes its finger (moho::griff::input::Escapes).
+   */
   std::atomic<bool> gEscapes{false};
 
-  /// The handle for the reported selection, and the free map's cross, after the frame's drawing: FAF's Lua changes
-  /// layouts in its frame.
+  /**
+   * The handle for the reported selection, and the free map's cross, after the frame's drawing: FAF's Lua changes
+   * layouts in its frame.
+   */
   void PlaceHandle();
 
-  /// After each frame's paint: the handle placed, then the touch layer reads it (moho::griff::input::SetListener), in a
-  /// task of its own.
+  /**
+   * After each frame's paint: the handle placed, then the touch layer reads it (moho::griff::input::SetListener), in a
+   * task of its own.
+   */
   void PlaceTask(
     const Argument
   )
@@ -1494,7 +1736,7 @@ namespace
         return;
       }
       moho::CUIWorldView* mainMap = nullptr;
-      const moho::griff::place::FreeMap free = FreeMapOver(selection.view, &mainMap);
+      moho::griff::place::FreeMap free = FreeMapOver(selection.view, &mainMap);
       const moho::griff::place::Cross cross = moho::griff::place::CrossAt(free, selection.view);
       Circles circles = drafting ? Circles{} : CirclesOver(free);
       Box units = selection.units;
@@ -1507,9 +1749,37 @@ namespace
         units = gCrowd.further->KeptClear(units, selection.middleX, selection.middleY, gCrowdReach.load());
       }
       // Where the selection is one group whose circle takes the drag, the handle would be the same thing twice.
-      const Handle handle = selection.count > 0 && !drafting && !circles.selection
+      const Handle handle = selection.count > 0 && !drafting && !circles.selection && !selection.direct
         ? Place(free, selection.count, selection.middleX, selection.middleY, units, selection.view)
         : Handle{};
+      if (selection.direct && selection.count > 0 && !drafting && !CommandModeArmed()) {
+        MapView map;
+        auto* const session = moho::WLD_GetActiveSession();
+        if (session != nullptr && MapOf(mainMap, map)) {
+          auto& routes = circles.routes;
+          routes.map = std::move(free);
+          routes.members.reserve(selection.count);
+          routes.reach = gTouchRadius.load();
+          const auto& selected = session->GetSelection();
+          if (selection.count == 1 && selected.Size() == 1) {
+            // A close-up factory or a tall experimental can be much larger than the touch radius.
+            routes.singleBody = selection.units;
+          }
+          for (moho::UserEntity* const entity : selected) {
+            auto* const unit = entity != nullptr ? entity->IsUserUnit() : nullptr;
+            if (unit == nullptr || unit->IsDead() || unit->GetAttachmentParent() != nullptr) {
+              continue;
+            }
+            auto seen = unit->GetInterpolatedPosition(session->mTimeSinceLastTick);
+            seen.y += moho::ShownIconLift(*unit, *map.view->GetCamera());
+            float x = 0;
+            float y = 0;
+            if (Project(map, seen.x, seen.y, seen.z, x, y) && map.box.Contains(x, y)) {
+              routes.members.emplace_back(x, y);
+            }
+          }
+        }
+      }
       if (drafting) {
         PublishDraft(free, mainMap);
       }
@@ -1541,13 +1811,16 @@ namespace
       selection.units = Box{number(4), number(5), number(6), number(7)};
       selection.viewKnown = true;
       selection.view = Box{number(8), number(9), number(10), number(11)};
+      selection.direct = lua_gettop(lua) >= 12 && lua_toboolean(lua, 12) != 0;
     }
     gSelection = selection;
     return 0;
   }
 
-  /// A frame of the session's UI (griff.lua, first each frame and apart from its report, which an error stops for the
-  /// game): the clicks' steps wait for frames by their number, so they never wait on the report.
+  /**
+   * A frame of the session's UI (griff.lua, first each frame and apart from its report, which an error stops for the
+   * game): the clicks' steps wait for frames by their number, so they never wait on the report.
+   */
   int Frame(
     lua_State*
   )
@@ -1562,7 +1835,9 @@ namespace
     return 0;
   }
 
-  /// What griff.lua answered last: the game's thread asks it and waits (Ask).
+  /**
+   * What griff.lua answered last: the game's thread asks it and waits (Ask).
+   */
   int gAnswer = 0;
 
   int Answer(
@@ -1575,15 +1850,19 @@ namespace
 
   // --- FAF's reach for a unit beside a tap ------------------------------------------------------
 
-  /// What Griff set FAF's ui_SelectTolerance to last, the half side of the square about the cursor in which the world
-  /// view picks a unit, and what it was before: the player's, as FAF's options set it, which goes back when Griff's
-  /// game ends.
+  /**
+   * What Griff set FAF's ui_SelectTolerance to last, the half side of the square about the cursor in which the world
+   * view picks a unit, and what it was before: the player's, as FAF's options set it, which goes back when Griff's
+   * game ends.
+   */
   bool gToleranceSet = false;
   float gTolerance = 0;
   float gPlayersTolerance = 0;
 
-  /// The console's command for the reach, in digits that it reads back as this very float: so the game knows its own
-  /// value at the next down, and the player's goes back as it was.
+  /**
+   * The console's command for the reach, in digits that it reads back as this very float: so the game knows its own
+   * value at the next down, and the player's goes back as it was.
+   */
   void ExecuteTolerance(
     const float value
   )
@@ -1591,7 +1870,9 @@ namespace
     moho::CON_Execute(("ui_SelectTolerance " + moho::griff::tap::FloatText(value)).c_str());
   }
 
-  /// FAF's own console variable, as a PC player sets it, and only when it changes.
+  /**
+   * FAF's own console variable, as a PC player sets it, and only when it changes.
+   */
   void SetTolerance(
     const float wanted
   )
@@ -1609,9 +1890,11 @@ namespace
     ExecuteTolerance(wanted);
   }
 
-  /// What a finger beside it means, as the selection's right click or an armed order is for it (`pulls`, griff.lua
-  /// Pulls), and FAF's cursor is on then (Griff Enhanced; moho::UI_SetCursorPull). From a finger's down to Griff's own
-  /// clicks, which are where they are.
+  /**
+   * What a finger beside it means, as the selection's right click or an armed order is for it (`pulls`, griff.lua
+   * Pulls), and FAF's cursor is on then (Griff Enhanced; moho::UI_SetCursorPull). From a finger's down to Griff's own
+   * clicks, which are where they are.
+   */
   void SetPull(
     const int pulls
   )
@@ -1619,13 +1902,16 @@ namespace
     moho::UI_SetCursorPull(gPull.load(), (pulls & kPullsEnemies) != 0, (pulls & kPullsWrecks) != 0);
   }
 
-  /// No draft any more on the game's side: its plans, its buildings, what a finger showed of it; the touch layer hears
-  /// it with the next read. The tick's clicks, which hold what they click, end by themselves.
+  /**
+   * No draft any more on the game's side: its plans, its buildings, what a finger showed of it; the touch layer hears
+   * it with the next read. The tick's clicks, which hold what they click, end by themselves.
+   */
   void ForgetDraft()
   {
     gDraft.Close();
     gDraftBlueprints.clear();
     gDraftLine.clear();
+    gTaken = TakenPlans{};
     gAimShown = false;
     gAimOnMap = false;
     const std::lock_guard<std::mutex> lock(gDraftShownMutex);
@@ -1686,8 +1972,10 @@ namespace
                                        "hint asks for its tick or cross first";
   constexpr char kDraftEndHelp[] = "Griff_DraftEnd() - Griff's empty draft ends, as an order mode is armed";
 
-  /// What goes into a console command when the draft is ticked (StartBuild): FAF's ids are letters, digits and
-  /// underscores.
+  /**
+   * What goes into a console command when the draft is ticked (StartBuild): FAF's ids are letters, digits and
+   * underscores.
+   */
   [[nodiscard]] bool PlainId(
     const char* const id
   )
@@ -1705,7 +1993,9 @@ namespace
     return true;
   }
 
-  /// What the draft takes of the blueprint `id`: its footprint, its skirt and the deposit it wants.
+  /**
+   * What the draft takes of the blueprint `id`: its footprint, its skirt and the deposit it wants.
+   */
   [[nodiscard]] moho::RUnitBlueprint* BlueprintBuilding(
     const char* const id,
     moho::griff::draft::Building& building
@@ -1742,8 +2032,10 @@ namespace
     return blueprint;
   }
 
-  /// The draft is open with this building picked: the next frame shows it, but a finger that comes before needs to know
-  /// at once.
+  /**
+   * The draft is open with this building picked: the next frame shows it, but a finger that comes before needs to know
+   * at once.
+   */
   void ShowDraftOpen(
     const moho::griff::draft::Building& picked
   )
@@ -1757,8 +2049,10 @@ namespace
     }
   }
 
-  /// A building of FAF's construction panel goes into the draft (griff.lua BuildIconClicked), not while Griff's own
-  /// clicks run, whose draft it is.
+  /**
+   * A building of FAF's construction panel goes into the draft (griff.lua BuildIconClicked), not while Griff's own
+   * clicks run, whose draft it is.
+   */
   int PickForDraft(
     lua_State* const lua
   )
@@ -1859,18 +2153,22 @@ namespace
     "Griff_HudPlaces(left, top, right, bottom, aside, ...) - where griffhud.lua drew Box, "
     "Plus, the undo's button, the draft's tick and cross and the tick with Plus's +";
 
-  /// How the touch layer has the rail's Box and Plus (platform::touch::Rail::Look, two bits each, Box's first: idle,
-  /// held, lit), a finger on the draft's tick, its cross, the undo's button and the tick with Plus's +
-  /// (moho::griff::input::kHudHeld), and the undo's button (moho::griff::input::kHudUndo: none, offered with the part
-  /// of its time left, waiting for its undo), for griffhud.lua, which draws them (moho::griff::input::SetHud).
+  /**
+   * How the touch layer has the rail's Box and Plus (platform::touch::Rail::Look, two bits each, Box's first: idle,
+   * held, lit), a finger on the draft's tick, its cross, the undo's button and the tick with Plus's +
+   * (moho::griff::input::kHudHeld), and the undo's button (moho::griff::input::kHudUndo: none, offered with the part
+   * of its time left, waiting for its undo), for griffhud.lua, which draws them (moho::griff::input::SetHud).
+   */
   std::atomic<int> gHudLooks{0};
   std::atomic<int> gUndoShown{0};
   std::atomic<float> gUndoLeft{0};
 
-  /// Where griffhud.lua drew what a finger takes on the touch layer's side, Box, Plus, the undo's button, the draft's
-  /// tick, its cross and the tick with Plus's +: left, top, right and bottom in the picture's pixels and 1 where
-  /// something the player opened of FAF's lies over it, or FAF's UI is hidden, for each
-  /// (moho::griff::input::HudPlaces); all 0 until it said.
+  /**
+   * Where griffhud.lua drew what a finger takes on the touch layer's side, Box, Plus, the undo's button, the draft's
+   * tick, its cross and the tick with Plus's +: left, top, right and bottom in the picture's pixels and 1 where
+   * something the player opened of FAF's lies over it, or FAF's UI is hidden, for each
+   * (moho::griff::input::HudPlaces); all 0 until it said.
+   */
   constexpr std::size_t kHudPlaces = 30;
   static_assert(
     kHudPlaces == moho::griff::input::kHudPiece * moho::griff::input::kHudPieces,
@@ -1911,7 +2209,9 @@ namespace
   constexpr char kOpenedHelp[] = "Griff_Opened(left, top, right, bottom, ...) - what the player opened of FAF's that "
                                  "shows, which Griff's pieces step aside from";
 
-  /// What the player opened of FAF's that shows now, four numbers a box; none: nothing.
+  /**
+   * What the player opened of FAF's that shows now, four numbers a box; none: nothing.
+   */
   int ReportOpened(
     lua_State* const lua
   )
@@ -1932,7 +2232,9 @@ namespace
 
   // --- The queues: what FAF's UI holds of the units' orders ----------------------------------------------------------
 
-  /// A unit of this game by its entity id, while it lives.
+  /**
+   * A unit of this game by its entity id, while it lives.
+   */
   [[nodiscard]] moho::UserUnit* UnitOf(
     const int id
   )
@@ -1943,7 +2245,9 @@ namespace
     return entity != nullptr ? entity->IsUserUnit() : nullptr;
   }
 
-  /// A command of this game's by its id, while a unit still has it in its queue.
+  /**
+   * A command of this game's by its id, while a unit still has it in its queue.
+   */
   [[nodiscard]] moho::UserCommandIssueHelper* CommandOf(
     const int id
   )
@@ -1959,7 +2263,9 @@ namespace
     return static_cast<int>(entity.mParams.mEntityId);
   }
 
-  /// A command's target for the undo's rules.
+  /**
+   * A command's target for the undo's rules.
+   */
   [[nodiscard]] moho::griff::undo::Aim AimOf(
     const moho::UserTarget& target
   )
@@ -1971,7 +2277,9 @@ namespace
     return entity != nullptr ? moho::griff::undo::Aim{.entity = IdOf(*entity)} : moho::griff::undo::Aim{.gone = true};
   }
 
-  /// One of a unit's command queues: its own, or a factory's rally route (none for other units).
+  /**
+   * One of a unit's command queues: its own, or a factory's rally route (none for other units).
+   */
   [[nodiscard]] moho::UserCommandQueue* CommandsOf(
     moho::UserUnit& unit,
     const bool route
@@ -1980,8 +2288,10 @@ namespace
     return route ? unit.GetFactoryCommandQueue() : unit.GetCommandQueue();
   }
 
-  /// A command of a queue as the undo reads it: by its own id, the engine's whole one; where FAF draws its waypoint,
-  /// which is where the entity it targets is for one on an entity; the building it builds.
+  /**
+   * A command of a queue as the undo reads it: by its own id, the engine's whole one; where FAF draws its waypoint,
+   * which is where the entity it targets is for one on an entity; the building it builds.
+   */
   [[nodiscard]] moho::griff::undo::Entry EntryOf(
     moho::UserCommandIssueHelper& helper
   )
@@ -2009,7 +2319,9 @@ namespace
     return entry;
   }
 
-  /// A queue's orders as FAF's UI holds them now: what the sim took, with the UI's edits it has not taken yet over it.
+  /**
+   * A queue's orders as FAF's UI holds them now: what the sim took, with the UI's edits it has not taken yet over it.
+   */
   [[nodiscard]] std::vector<moho::griff::undo::Entry> QueueOf(
     moho::UserCommandQueue* const commands
   )
@@ -2026,8 +2338,10 @@ namespace
     return queue;
   }
 
-  /// What the sim holds of a queue as of the last sync, without the UI's edits: its primary links, which the sync sets
-  /// from the unit's commands (ResyncUserCommandQueueLinks).
+  /**
+   * What the sim holds of a queue as of the last sync, without the UI's edits: its primary links, which the sync sets
+   * from the unit's commands (ResyncUserCommandQueueLinks).
+   */
   [[nodiscard]] std::vector<moho::griff::undo::Entry> HeldOf(
     moho::UserCommandQueue& commands
   )
@@ -2041,7 +2355,9 @@ namespace
     return queue;
   }
 
-  /// An edit of a queue's as FAF's UI made it (moho::griff::undo::Edit).
+  /**
+   * An edit of a queue's as FAF's UI made it (moho::griff::undo::Edit).
+   */
   [[nodiscard]] moho::griff::undo::Edit EditFrom(
     const moho::UserManagerHelperEntry& edit
   )
@@ -2063,7 +2379,9 @@ namespace
     return made;
   }
 
-  /// A queue's newest edit as FAF's UI made it, as long as the sim has not taken it (moho::griff::undo::Edit).
+  /**
+   * A queue's newest edit as FAF's UI made it, as long as the sim has not taken it (moho::griff::undo::Edit).
+   */
   [[nodiscard]] moho::griff::undo::Edit EditOf(
     const moho::UserCommandQueue& commands
   )
@@ -2071,8 +2389,10 @@ namespace
     return commands.issueQueue.empty() ? moho::griff::undo::Edit{} : EditFrom(commands.issueQueue.back());
   }
 
-  /// Whether the sync has reached a beat for a queue: no edit of that beat waits in the queue (UserUnit::Tick drops
-  /// them as the sync reaches their beat; a later replacing order of the gesture's clears them too).
+  /**
+   * Whether the sync has reached a beat for a queue: no edit of that beat waits in the queue (UserUnit::Tick drops
+   * them as the sync reaches their beat; a later replacing order of the gesture's clears them too).
+   */
   [[nodiscard]] bool SyncReached(
     const moho::UserCommandQueue& commands,
     const int command,
@@ -2099,15 +2419,19 @@ namespace
     return true;
   }
 
-  /// The game's tick as of the syncs applied so far (CWldSession::mGameTick, which a paused game holds); 0 without a
-  /// game.
+  /**
+   * The game's tick as of the syncs applied so far (CWldSession::mGameTick, which a paused game holds); 0 without a
+   * game.
+   */
   [[nodiscard]] int GameTick()
   {
     const moho::CWldSession* const session = moho::WLD_GetActiveSession();
     return session != nullptr ? session->mGameTick : 0;
   }
 
-  /// A read of what the sim holds of a replaced queue (`taken`), before its replacement landed.
+  /**
+   * A read of what the sim holds of a replaced queue (`taken`), before its replacement landed.
+   */
   void Read(
     moho::UserCommandQueue& commands,
     Queue& queue
@@ -2120,8 +2444,10 @@ namespace
     }
   }
 
-  /// What the sim holds of the queues the gesture's orders replaced, read each frame until the replacement landed: from
-  /// then on it is what the units still held when it did.
+  /**
+   * What the sim holds of the queues the gesture's orders replaced, read each frame until the replacement landed: from
+   * then on it is what the units still held when it did.
+   */
   void ReadTaken(
     std::unordered_map<int, Stored>& stored
   )
@@ -2147,8 +2473,10 @@ namespace
     }
   }
 
-  /// Whether the sim has taken what the UI ordered the units: none of their queues' edits is pending, so their queues
-  /// are the sim's (UserCommandQueue::issueQueue), a factory's own and its rally route alike.
+  /**
+   * Whether the sim has taken what the UI ordered the units: none of their queues' edits is pending, so their queues
+   * are the sim's (UserCommandQueue::issueQueue), a factory's own and its rally route alike.
+   */
   [[nodiscard]] bool SimTook(
     const std::unordered_map<int, Stored>& stored
   )
@@ -2168,7 +2496,9 @@ namespace
     });
   }
 
-  /// The selection's units as a gesture begins, for its undo: each queue's orders.
+  /**
+   * The selection's units as a gesture begins, for its undo: each queue's orders.
+   */
   [[nodiscard]] std::unordered_map<int, Stored> StoreSelection()
   {
     std::unordered_map<int, Stored> stored;
@@ -2200,8 +2530,10 @@ namespace
     return stored;
   }
 
-  /// An order of the watched gesture's went to a unit selected as it began: into the queue whose newest edit it is now
-  /// (moho::griff::undo::TookOrder), which it replaced if `clear`.
+  /**
+   * An order of the watched gesture's went to a unit selected as it began: into the queue whose newest edit it is now
+   * (moho::griff::undo::TookOrder), which it replaced if `clear`.
+   */
   void NoteOrder(
     const int id,
     Stored& kept,
@@ -2237,7 +2569,9 @@ namespace
     }
   }
 
-  /// The selection's units now.
+  /**
+   * The selection's units now.
+   */
   [[nodiscard]] std::vector<int> SelectedIds()
   {
     std::vector<int> ids;
@@ -2251,7 +2585,9 @@ namespace
     return ids;
   }
 
-  /// Units for griff.lua, a Lua list of their ids: {12,34}.
+  /**
+   * Units for griff.lua, a Lua list of their ids: {12,34}.
+   */
   [[nodiscard]] std::string UnitList(
     const std::vector<int>& units
   )
@@ -2265,22 +2601,30 @@ namespace
 
   // --- The groups: Supreme Commander 2's, of the units a gesture ordered or a factory order made ---------------------
 
-  /// Each of one's own mobile units' group (src/moho/ui/GriffGroups.h): the gesture that ordered it last, or the run of
-  /// the factory that made it where no gesture has ordered it since.
+  /**
+   * Each of one's own mobile units' group (src/moho/ui/GriffGroups.h): the gesture that ordered it last, or the run of
+   * the factory that made it where no gesture has ordered it since.
+   */
   moho::griff::groups::Book gGroups;
 
-  /// The factories one's own orders gave builds to (FAF's BuildFactory), with their runs: the units one makes one after
-  /// another of one kind while its queue does not run empty, one group each (moho::griff::groups::Runs).
+  /**
+   * The factories one's own orders gave builds to (FAF's BuildFactory), with their runs: the units one makes one after
+   * another of one kind while its queue does not run empty, one group each (moho::griff::groups::Runs).
+   */
   moho::griff::groups::Runs<moho::RUnitBlueprint> gRuns;
 
-  /// The group icons the last frame placed (Griff_Groups), each with its group's origin: a tap goes by them. And which
-  /// of them is the whole selection's, none but its group's units; -1 for none.
+  /**
+   * The group icons the last frame placed (Griff_Groups), each with its group's origin: a tap goes by them. And which
+   * of them is the whole selection's, none but its group's units; -1 for none.
+   */
   std::vector<moho::griff::groups::Icon> gIcons;
   std::vector<moho::griff::groups::Origin> gIconOrigins;
   int gIconOfSelection = -1;
 
-  /// The group the ladder's first tap selected by its icon, by that tap's number: its next rung selects it again and
-  /// brings the camera, wherever the icon has gone meanwhile.
+  /**
+   * The group the ladder's first tap selected by its icon, by that tap's number: its next rung selects it again and
+   * brings the camera, wherever the icon has gone meanwhile.
+   */
   int gGroupTap = 0;
   moho::griff::groups::Origin gGroupTapped;
 
@@ -2291,7 +2635,9 @@ namespace
     gIconOfSelection = -1;
   }
 
-  /// The game is over: its groups go.
+  /**
+   * The game is over: its groups go.
+   */
   void ForgetGroups()
   {
     gGroups.Clear();
@@ -2300,15 +2646,19 @@ namespace
     gGroupTap = 0;
   }
 
-  /// Griff Enhanced: there are icons a finger's drag may start on.
+  /**
+   * Griff Enhanced: there are icons a finger's drag may start on.
+   */
   bool DrawsFromIcons()
   {
     return gDrawsFromGroups.load() && !gIcons.empty();
   }
 
-  /// Griff Enhanced: the circles a finger's drag can start on: the icons with all of their reach on the free map, so
-  /// that a finger on a panel beside one is the panel's. The reach is a tap's while troops are selected, and for the
-  /// whole selection's, in whose place there is no handle, the handle's at least.
+  /**
+   * Griff Enhanced: the circles a finger's drag can start on: the icons with all of their reach on the free map, so
+   * that a finger on a panel beside one is the panel's. The reach is a tap's while troops are selected, and for the
+   * whole selection's, in whose place there is no handle, the handle's at least.
+   */
   Circles CirclesOver(
     const moho::griff::place::FreeMap& free
   )
@@ -2333,11 +2683,15 @@ namespace
     return circles;
   }
 
-  /// The side of a group's icon, in the strategic icons' pixels, which FAF's option strat_icon_scale scales: FAF's
-  /// largest unit icon's, a selected land unit's (its 16 at rest).
+  /**
+   * The side of a group's icon, in the strategic icons' pixels, which FAF's option strat_icon_scale scales: FAF's
+   * largest unit icon's, a selected land unit's (its 16 at rest).
+   */
   constexpr float kIconSide = 20;
 
-  /// One of the focus army's mobile units that lives: what a group holds.
+  /**
+   * One of the focus army's mobile units that lives: what a group holds.
+   */
   [[nodiscard]] bool Groupable(
     const moho::UserUnit& unit
   )
@@ -2348,8 +2702,10 @@ namespace
       blueprint != nullptr && blueprint->IsMobile();
   }
 
-  /// A watched gesture's order went to these units: those of them that a group holds are the gesture's group, and where
-  /// they were before goes with the watch, for its undo (Book::Undone).
+  /**
+   * A watched gesture's order went to these units: those of them that a group holds are the gesture's group, and where
+   * they were before goes with the watch, for its undo (Book::Undone).
+   */
   void GroupOrdered(
     const std::vector<int>& units
   )
@@ -2368,8 +2724,10 @@ namespace
     gWatch.earlier.insert(gWatch.earlier.end(), moved.begin(), moved.end());
   }
 
-  /// Each frame: the units the factories finished go to their runs' groups, before a factory whose queue is empty ends
-  /// its run (moho::griff::groups::Runs ends it once what the factory builds is finished).
+  /**
+   * Each frame: the units the factories finished go to their runs' groups, before a factory whose queue is empty ends
+   * its run (moho::griff::groups::Runs ends it once what the factory builds is finished).
+   */
   void KeepGroups()
   {
     for (const int id : gRuns.Built()) {
@@ -2411,8 +2769,10 @@ namespace
     }
   }
 
-  /// The colour the game draws one's own strategic icons in (CWldSession::RenderStrategicIcons): the army's, or FAF's
-  /// team colour where those are on; as a colour of FAF's UI, its hex digits.
+  /**
+   * The colour the game draws one's own strategic icons in (CWldSession::RenderStrategicIcons): the army's, or FAF's
+   * team colour where those are on; as a colour of FAF's UI, its hex digits.
+   */
   [[nodiscard]] std::string IconColour(
     const moho::CWldSession& session,
     const moho::UserArmy& army
@@ -2431,8 +2791,10 @@ namespace
                                  "count, all selected); answers how many, their side in the picture's pixels and the "
                                  "colour of one's own strategic icons";
 
-  /// Each frame of the session's UI (griffgroups.lua): the groups kept; then, with a table for them, the icons of the
-  /// groups the game draws strategic icons for, at their units' middle on the main map's view.
+  /**
+   * Each frame of the session's UI (griffgroups.lua): the groups kept; then, with a table for them, the icons of the
+   * groups the game draws strategic icons for, at their units' middle on the main map's view.
+   */
   int Groups(
     lua_State* const lua
   )
@@ -2529,8 +2891,10 @@ namespace
     return text != nullptr ? text : "";
   }
 
-  /// An entity's id as FAF's UI Lua gives it, a string of its digits (the game's Lua numbers would round the larger
-  /// ones); kNoTarget for none.
+  /**
+   * An entity's id as FAF's UI Lua gives it, a string of its digits (the game's Lua numbers would round the larger
+   * ones); kNoTarget for none.
+   */
   [[nodiscard]] int EntityIdOf(
     const std::string& text
   )
@@ -2541,7 +2905,9 @@ namespace
                                             : moho::griff::undo::kNoTarget;
   }
 
-  /// A list of entity ids as griff.lua gives it: their strings, with commas between.
+  /**
+   * A list of entity ids as griff.lua gives it: their strings, with commas between.
+   */
   [[nodiscard]] std::vector<int> EntityIdsOf(
     const std::string& text
   )
@@ -2560,8 +2926,10 @@ namespace
 
   void FinishUndo();
 
-  /// The undo of record `number` is over and did what `said` says (kUndoneWhole, kUndoneInPart, kNotUndone): the touch
-  /// layer hears it (kSaidUndone).
+  /**
+   * The undo of record `number` is over and did what `said` says (kUndoneWhole, kUndoneInPart, kNotUndone): the touch
+   * layer hears it (kSaidUndone).
+   */
   void SayUndone(
     const int number,
     const int said
@@ -2575,8 +2943,10 @@ namespace
     }
   }
 
-  /// The record goes: an undo the button asked for it that waits is not done, and the touch layer hears so, never that
-  /// it just went.
+  /**
+   * The record goes: an undo the button asked for it that waits is not done, and the touch layer hears so, never that
+   * it just went.
+   */
   void DropRecord()
   {
     if (gRecord.number != 0 && gRecord.asked) {
@@ -2585,8 +2955,10 @@ namespace
     gRecord = Record{};
   }
 
-  /// The undo's record is gone: an order came that no gesture's watch counted, or one whose undo would save nothing,
-  /// and only the last order counts; or what a record of Griff's own keeps would undo what came after its gesture.
+  /**
+   * The undo's record is gone: an order came that no gesture's watch counted, or one whose undo would save nothing,
+   * and only the last order counts; or what a record of Griff's own keeps would undo what came after its gesture.
+   */
   void EndRecord()
   {
     if (gRecord.number != 0) {
@@ -2595,8 +2967,10 @@ namespace
     }
   }
 
-  /// A record of Griff's own (Kept), which ordered nothing: the undo's button takes it back from now on, one level, as
-  /// a gesture's orders (EndWatch), and any order ends it as ever.
+  /**
+   * A record of Griff's own (Kept), which ordered nothing: the undo's button takes it back from now on, one level, as
+   * a gesture's orders (EndWatch), and any order ends it as ever.
+   */
   void Offer(
     Record record
   )
@@ -2607,14 +2981,18 @@ namespace
     Say(kSaidOrdered, gRecord.number, 0);
   }
 
-  /// Whether the record is a gesture's orders, which the tap ladder's attack-move in place of a move joins.
+  /**
+   * Whether the record is a gesture's orders, which the tap ladder's attack-move in place of a move joins.
+   */
   [[nodiscard]] bool OrdersRecorded()
   {
     return gRecord.number != 0 && gRecord.kept == Kept::kOrders;
   }
 
-  /// Whether FAF's capping may ring this unit for a Guard of engineers on it (capping.lua AssistToCap, 3835): a
-  /// structure that extracts mass, a radar, an omni sensor or an artillery structure, by its options.
+  /**
+   * Whether FAF's capping may ring this unit for a Guard of engineers on it (capping.lua AssistToCap, 3835): a
+   * structure that extracts mass, a radar, an omni sensor or an artillery structure, by its options.
+   */
   [[nodiscard]] bool CappingRings(
     const moho::UserEntity& unit
   )
@@ -2631,8 +3009,10 @@ namespace
     return in("STRUCTURE") && (in("MASSEXTRACTION") || in("RADAR") || in("OMNI") || in("ARTILLERY"));
   }
 
-  /// FAF's assist-to-upgrade (its options assist_to_upgrade and assist_to_upgrade_radar): its UI orders an extractor's
-  /// or a radar's upgrade a frame or more after a Guard on it (commandmode.lua OnGuardIssued forks UpgradeUnit, which.
+  /**
+   * FAF's assist-to-upgrade (its options assist_to_upgrade and assist_to_upgrade_radar): its UI orders an extractor's
+   * or a radar's upgrade a frame or more after a Guard on it (commandmode.lua OnGuardIssued forks UpgradeUnit, which.
+   */
   [[nodiscard]] bool AssistsUpgrade(
     const std::string& type,
     const bool clear,
@@ -2664,8 +3044,10 @@ namespace
     return undone;
   }
 
-  /// Of every order FAF's UI gives: a Guard given with Ctrl noted (gGuardsWithCtrl), its count for the clicks that run,
-  /// with the entity it targets.
+  /**
+   * Of every order FAF's UI gives: a Guard given with Ctrl noted (gGuardsWithCtrl), its count for the clicks that run,
+   * with the entity it targets.
+   */
   int Ordered(
     lua_State* const lua
   )
@@ -2738,8 +3120,10 @@ namespace
     "was stored, by Plus's append (or while FAF's option to steal from other control groups "
     "is On) or not: the ids of the units it held before and of those now";
 
-  /// A group stored by a rest on its slot (the hook of FAF's controlgroups.lua, after its hint): the touch layer buzzes
-  /// once.
+  /**
+   * A group stored by a rest on its slot (the hook of FAF's controlgroups.lua, after its hint): the touch layer buzzes
+   * once.
+   */
   int GroupStored(
     lua_State* const lua
   )
@@ -2777,7 +3161,9 @@ namespace
     kGroupStoredHelp
   );
 
-  /// Runs griff.lua's function, which answers by Griff_Answer; 0 when it did not.
+  /**
+   * Runs griff.lua's function, which answers by Griff_Answer; 0 when it did not.
+   */
   [[nodiscard]] int Ask(
     const char* const command
   )
@@ -2787,7 +3173,9 @@ namespace
     return gAnswer;
   }
 
-  /// Runs a call of griff.lua's of any length, such as one with a list of units.
+  /**
+   * Runs a call of griff.lua's of any length, such as one with a list of units.
+   */
   void CallGriffLine(
     const std::string& call
   )
@@ -2795,8 +3183,10 @@ namespace
     moho::CON_Execute((std::string(kGriffLua) + call).c_str());
   }
 
-  /// Whether the command mode armed is FAF's attack-move, as its orders panel's button arms it (griff.lua
-  /// AttackMoveArmed).
+  /**
+   * Whether the command mode armed is FAF's attack-move, as its orders panel's button arms it (griff.lua
+   * AttackMoveArmed).
+   */
   [[nodiscard]] bool AttackMoveArmed()
   {
     return CommandModeArmed() && Ask(kAttackMoveArmed) == kYes;
@@ -2804,8 +3194,10 @@ namespace
 
   // --- The watch over a gesture's orders -----------------------------------------------------------------------------
 
-  /// The watched gesture is over: if it ordered, it is the record the undo's button takes back from now on, one level,
-  /// and the touch layer hears of it (kSaidOrdered).
+  /**
+   * The watched gesture is over: if it ordered, it is the record the undo's button takes back from now on, one level,
+   * and the touch layer hears of it (kSaidOrdered).
+   */
   void EndWatch()
   {
     if (gWatch.number == 0) {
@@ -2830,8 +3222,10 @@ namespace
     Say(kSaidOrdered, gRecord.number, 0);
   }
 
-  /// A gesture that may order begins: what FAF's UI orders from now on is its own, until the watch with its number ends
-  /// (EndWatchTask), or the next gesture's begins.
+  /**
+   * A gesture that may order begins: what FAF's UI orders from now on is its own, until the watch with its number ends
+   * (EndWatchTask), or the next gesture's begins.
+   */
   [[nodiscard]] int WatchOrders(
     const bool join
   )
@@ -2861,7 +3255,9 @@ namespace
     }
   }
 
-  /// The watch ends after the input that the task running now gives: its clicks.
+  /**
+   * The watch ends after the input that the task running now gives: its clicks.
+   */
   void EndWatchAfterInput(
     const int watch
   )
@@ -2871,8 +3267,10 @@ namespace
     }
   }
 
-  /// A first finger came down here: what a rest of the gesture before it found is over (RestTask); on the map or the
-  /// minimap the camera's glide or flight stops.
+  /**
+   * A first finger came down here: what a rest of the gesture before it found is over (RestTask); on the map or the
+   * minimap the camera's glide or flight stops.
+   */
   void DownTask(
     const Argument places
   )
@@ -2902,8 +3300,10 @@ namespace
 
   // --- The clicks, on the game's thread ------------------------------------------------------
 
-  /// Shift's holders: a held Plus, and an action that Plus counts for, around its clicks. The key goes down with the
-  /// first and up with the last, so a held Plus stays held through the action.
+  /**
+   * Shift's holders: a held Plus, and an action that Plus counts for, around its clicks. The key goes down with the
+   * first and up with the last, so a held Plus stays held through the action.
+   */
   int gShiftHolders = 0;
 
   void HoldShift()
@@ -2913,8 +3313,10 @@ namespace
     }
   }
 
-  /// After Shift went up, in the task after its key: a command mode that orders with Shift used ends, as FAF ends it at
-  /// its next beat once Shift is up (griff.lua ShiftLetGo), which a paused game does not have.
+  /**
+   * After Shift went up, in the task after its key: a command mode that orders with Shift used ends, as FAF ends it at
+   * its next beat once Shift is up (griff.lua ShiftLetGo), which a paused game does not have.
+   */
   void ShiftLetGoTask(
     const Argument
   )
@@ -2938,7 +3340,9 @@ namespace
     }
   }
 
-  /// A mouse's click there, press and release.
+  /**
+   * A mouse's click there, press and release.
+   */
   void Click(
     const int button,
     const int x,
@@ -2949,7 +3353,9 @@ namespace
     host::TouchButton(button, FALSE, x, y);
   }
 
-  /// A click as a mouse's with Shift held, if `shift`, for the next action of a lit or held Plus.
+  /**
+   * A click as a mouse's with Shift held, if `shift`, for the next action of a lit or held Plus.
+   */
   void ClickWith(
     const bool shift,
     const int button,
@@ -2966,8 +3372,10 @@ namespace
     }
   }
 
-  /// The UI's click where a tap or a rest goes, with the tap help (moho::touch::clicks::ClickNear), with Shift's if
-  /// `shift`.
+  /**
+   * The UI's click where a tap or a rest goes, with the tap help (moho::touch::clicks::ClickNear), with Shift's if
+   * `shift`.
+   */
   void ClickUi(
     const bool shift,
     const float x,
@@ -2984,8 +3392,10 @@ namespace
     }
   }
 
-  /// Whether a tap here on the map meant a small control beside it, which the tap help clicks instead (UI_TapTarget):
-  /// as with the mouse scheme, a tap 2 mm beside a tech tab is the tab's.
+  /**
+   * Whether a tap here on the map meant a small control beside it, which the tap help clicks instead (UI_TapTarget):
+   * as with the mouse scheme, a tap 2 mm beside a tech tab is the tab's.
+   */
   [[nodiscard]] bool MeantSmallControl(
     const float x,
     const float y
@@ -2997,7 +3407,9 @@ namespace
       (targetX != x || targetY != y);
   }
 
-  /// Whether a tap here is on the world, the map's or the minimap's, and not on a small control beside it.
+  /**
+   * Whether a tap here is on the world, the map's or the minimap's, and not on a small control beside it.
+   */
   [[nodiscard]] bool TapsWorld(
     const int x,
     const int y
@@ -3007,7 +3419,9 @@ namespace
       !MeantSmallControl(static_cast<float>(x), static_cast<float>(y));
   }
 
-  /// Whether a tap here is the UI's: a panel's, the minimap's, or a small control's beside it.
+  /**
+   * Whether a tap here is the UI's: a panel's, the minimap's, or a small control's beside it.
+   */
   [[nodiscard]] bool UiTap(
     const int x,
     const int y
@@ -3017,8 +3431,10 @@ namespace
       MeantSmallControl(static_cast<float>(x), static_cast<float>(y));
   }
 
-  /// A tap of the touch layer's (moho::griff::input::SmartTap): where its finger was, the rail's bits, its step on the
-  /// ladder, the ladder's first tap, and its number for the answer.
+  /**
+   * A tap of the touch layer's (moho::griff::input::SmartTap): where its finger was, the rail's bits, its step on the
+   * ladder, the ladder's first tap, and its number for the answer.
+   */
   struct Tap
   {
     int x = 0;
@@ -3033,8 +3449,10 @@ namespace
   std::mutex gTapsMutex;
   std::deque<Tap> gTaps;
 
-  /// What a kStepTap was, for the ladder (TouchInput::TapLadder), and with Box counting, which the touch layer then
-  /// leaves to this answer.
+  /**
+   * What a kStepTap was, for the ladder (TouchInput::TapLadder), and with Box counting, which the touch layer then
+   * leaves to this answer.
+   */
   void AnswerTap(
     const Tap& tap,
     const int kind,
@@ -3045,7 +3463,9 @@ namespace
     Say(kSaidTap, tap.number, kind | used << 8);
   }
 
-  /// A group's units as the book holds them now, by its origin; none where it is no group any more.
+  /**
+   * A group's units as the book holds them now, by its origin; none where it is no group any more.
+   */
   [[nodiscard]] std::vector<int> GroupUnits(
     const moho::griff::groups::Origin& origin
   )
@@ -3056,8 +3476,10 @@ namespace
                                                                                              : std::vector<int>{};
   }
 
-  /// How a group's icon takes a tap (griff.lua SelectGroup): its units are the selection, or join it (Plus), or with
-  /// Box join it or, where all of them are selected, leave it, as Box's tap does with one's own unit.
+  /**
+   * How a group's icon takes a tap (griff.lua SelectGroup): its units are the selection, or join it (Plus), or with
+   * Box join it or, where all of them are selected, leave it, as Box's tap does with one's own unit.
+   */
   enum class GroupTap
   {
     kSelect = 0,
@@ -3065,8 +3487,10 @@ namespace
     kToggle = 2,
   };
 
-  /// A group by its icon (griff.lua SelectGroup), as `how` says, and with `camera` the camera goes to it as to a
-  /// control group selected twice. Nothing where it is no group any more.
+  /**
+   * A group by its icon (griff.lua SelectGroup), as `how` says, and with `camera` the camera goes to it as to a
+   * control group selected twice. Nothing where it is no group any more.
+   */
   void SelectGroup(
     const moho::griff::groups::Origin& origin,
     const GroupTap how,
@@ -3082,10 +3506,12 @@ namespace
     }
   }
 
-  /// A finger begins a route or a rest on a group's circle (moho::griff::input::TakeCircle): the group is the
-  /// selection, and as a selection that changes ends FAF's armed attack-move, one that is the group already stays as it
-  /// is. Where it is no group any more nothing is selected, so that the finger's route orders none of the units
-  /// selected before.
+  /**
+   * A finger begins a route or a rest on a group's circle (moho::griff::input::TakeCircle): the group is the
+   * selection, and as a selection that changes ends FAF's armed attack-move, one that is the group already stays as it
+   * is. Where it is no group any more nothing is selected, so that the finger's route orders none of the units
+   * selected before.
+   */
   void TakeCircleTask(
     const Argument circle
   )
@@ -3130,9 +3556,11 @@ namespace
     }
   }
 
-  /// One's own units that a finger on the map may mean, the nearest first as FAF's cursor measures it: those a click
-  /// can select with their bounds within `reach` of it. What is in a transport, a factory or a carrier is not there
-  /// for a click, nor is a planned factory.
+  /**
+   * One's own units that a finger on the map may mean, the nearest first as FAF's cursor measures it: those a click
+   * can select with their bounds within `reach` of it. What is in a transport, a factory or a carrier is not there
+   * for a click, nor is a planned factory.
+   */
   [[nodiscard]] std::vector<moho::griff::crowd::Unit> OwnUnitsAround(
     const float x,
     const float y,
@@ -3178,7 +3606,9 @@ namespace
     return units;
   }
 
-  /// One of one's own units is the selection, as after a click on it; false where it is no more.
+  /**
+   * One of one's own units is the selection, as after a click on it; false where it is no more.
+   */
   bool SelectOne(
     moho::CWldSession& session,
     const int id
@@ -3194,8 +3624,10 @@ namespace
     return true;
   }
 
-  /// Griff Enhanced: a further tap on the unit selected takes the nearest one of another kind under the finger, where
-  /// there is one; false where the tap is FAF's click.
+  /**
+   * Griff Enhanced: a further tap on the unit selected takes the nearest one of another kind under the finger, where
+   * there is one; false where the tap is FAF's click.
+   */
   [[nodiscard]] bool SelectNextInCrowd(
     const Tap& tap
   )
@@ -3220,8 +3652,10 @@ namespace
     return true;
   }
 
-  /// A tap where the finger was and the cursor has rested (TouchInput): FAF's click by what it lands on. The UI's
-  /// controls take it, with the tap help; a command mode that FAF's orders panel armed takes it (its attack-move too).
+  /**
+   * A tap where the finger was and the cursor has rested (TouchInput): FAF's click by what it lands on. The UI's
+   * controls take it, with the tap help; a command mode that FAF's orders panel armed takes it (its attack-move too).
+   */
   void TapByPlace(
     const Tap& tap
   )
@@ -3293,8 +3727,10 @@ namespace
     AnswerTap(tap, answer);
   }
 
-  /// A tap of the ladder above its first rung, by what its first tap was, whatever lies under this one: the UI's click
-  /// again where the first went, which the host makes the game's double click.
+  /**
+   * A tap of the ladder above its first rung, by what its first tap was, whatever lies under this one: the UI's click
+   * again where the first went, which the host makes the game's double click.
+   */
   void TapByStep(
     const Tap& tap
   )
@@ -3395,8 +3831,10 @@ namespace
     }
   }
 
-  /// Two fingers' tap: an armed command mode goes, as a right click puts it away; with none, the selection goes. Not
-  /// between Griff's own clicks, whose mode and selection it is.
+  /**
+   * Two fingers' tap: an armed command mode goes, as a right click puts it away; with none, the selection goes. Not
+   * between Griff's own clicks, whose mode and selection it is.
+   */
   void DeselectTask(
     const Argument
   )
@@ -3410,8 +3848,10 @@ namespace
     }
   }
 
-  /// Two fingers' second tap (moho::griff::input::ZoomPop, griff.lua), which on a panel or the minimap does nothing
-  /// more than the first. Not between Griff's own clicks, which aim by the camera.
+  /**
+   * Two fingers' second tap (moho::griff::input::ZoomPop, griff.lua), which on a panel or the minimap does nothing
+   * more than the first. Not between Griff's own clicks, which aim by the camera.
+   */
   void ZoomPopTask(
     const Argument places
   )
@@ -3427,7 +3867,9 @@ namespace
     }
   }
 
-  /// A hint of the touch layer's (moho::griff::input::Hint): its kind and number.
+  /**
+   * A hint of the touch layer's (moho::griff::input::Hint): its kind and number.
+   */
   void HintTask(
     const Argument places
   )
@@ -3439,8 +3881,10 @@ namespace
     }
   }
 
-  /// The camera to the selection; argument 1: a flight, else at once. Not while Griff's own clicks run, which aim by
-  /// it.
+  /**
+   * The camera to the selection; argument 1: a flight, else at once. Not while Griff's own clicks run, which aim by
+   * it.
+   */
   void ToGroupTask(
     const Argument fly
   )
@@ -3456,8 +3900,10 @@ namespace
 
   // --- The handle's rest: FAF's Distribute orders --------------------------------------------------------------------
 
-  /// The group's middle on the picture as griff.lua reported it in the last frame, the handle's group's (Report), where
-  /// it is on the main map: a cursor there is the map's.
+  /**
+   * The group's middle on the picture as griff.lua reported it in the last frame, the handle's group's (Report), where
+   * it is on the main map: a cursor there is the map's.
+   */
   [[nodiscard]] bool GroupMiddleOnMap(
     int& x,
     int& y
@@ -3469,8 +3915,10 @@ namespace
     return selection.count > 0 && OnMap(static_cast<float>(x), static_cast<float>(y));
   }
 
-  /// A finger rests on the handle (moho::griff::input::HandleRest, number `rest`): whether its lift gives FAF's
-  /// Distribute orders, with the cursor at the group's middle.
+  /**
+   * A finger rests on the handle (moho::griff::input::HandleRest, number `rest`): whether its lift gives FAF's
+   * Distribute orders, with the cursor at the group's middle.
+   */
   void HandleRestTask(
     const Argument rest
   )
@@ -3494,8 +3942,10 @@ namespace
     Say(kSaidDistributes, static_cast<int>(rest), distributes ? 1 : 0);
   }
 
-  /// The lift of the handle's rest that distributes (moho::griff::input::Distribute): the cursor goes to the group's
-  /// middle, where it stays for a drawn frame.
+  /**
+   * The lift of the handle's rest that distributes (moho::griff::input::Distribute): the cursor goes to the group's
+   * middle, where it stays for a drawn frame.
+   */
   void DistributeTask(
     const Argument
   )
@@ -3523,8 +3973,10 @@ namespace
     }
   }
 
-  /// After a frame drew the cursor at the group's middle: FAF's own key action G, Distribute orders, which takes the
-  /// selection's non-factory unit nearest the cursor's world place.
+  /**
+   * After a frame drew the cursor at the group's middle: FAF's own key action G, Distribute orders, which takes the
+   * selection's non-factory unit nearest the cursor's world place.
+   */
   void DistributeAfterFrame()
   {
     const Distributing waited = gDistributing;
@@ -3544,7 +3996,9 @@ namespace
 
   // --- Drags, the pan's glide and the pinch ---------------------------------------------------------
 
-  /// What a finger's drag pressed, for its end.
+  /**
+   * What a finger's drag pressed, for its end.
+   */
   enum class Drag
   {
     kNone,
@@ -3558,16 +4012,22 @@ namespace
   };
 
   Drag gDrag = Drag::kNone;
-  /// Griff Enhanced: what moves the map on while a finger's box, waypoint or draft is at the view's edge; none in any
-  /// other drag. A formation's drag only turns it, about a place that has to stay in view.
+  /**
+   * Griff Enhanced: what moves the map on while a finger's box, waypoint or draft is at the view's edge; none in any
+   * other drag. A formation's drag only turns it, about a place that has to stay in view.
+   */
   std::optional<moho::griff::edge::Scroll> gEdgeScroll;
 
-  /// The draft's drag under way, whose task shows it where the finger is; none in FAF's own drags.
+  /**
+   * The draft's drag under way, whose task shows it where the finger is; none in FAF's own drags.
+   */
   struct DraftDrag
   {
     void (*show)(Argument) = nullptr;
     Argument places = 0;
-    /// The finger's place, and whether the map has moved under it.
+    /**
+     * The finger's place, and whether the map has moved under it.
+     */
     int x = 0;
     int y = 0;
     bool scrolled = false;
@@ -3575,7 +4035,9 @@ namespace
 
   DraftDrag gDraftDrag;
 
-  /// The drag that has just begun moves the map at the view's edges.
+  /**
+   * The drag that has just begun moves the map at the view's edges.
+   */
   void StartEdgeScroll()
   {
     if (const float zone = gEdgeZone.load(); zone > 0) {
@@ -3583,9 +4045,11 @@ namespace
     }
   }
 
-  /// The map moves on for a finger here if it is at the view's edge, and whether it does: as by FAF's own scroll for a
-  /// mouse at the window's edge, with its option, but by the time that passed and slower where the finger only comes
-  /// near the edge.
+  /**
+   * The map moves on for a finger here if it is at the view's edge, and whether it does: as by FAF's own scroll for a
+   * mouse at the window's edge, with its option, but by the time that passed and slower where the finger only comes
+   * near the edge.
+   */
   bool PanAtEdge(
     moho::griff::edge::Scroll& scroll,
     const MapView& map,
@@ -3604,7 +4068,9 @@ namespace
     return true;
   }
 
-  /// A frame of the drag.
+  /**
+   * A frame of the drag.
+   */
   void ScrollAtEdge()
   {
     MapView map;
@@ -3634,13 +4100,19 @@ namespace
       host::MouseMove(x, y);
     }
   }
-  /// The watch over a formation's order, which its lift gives.
+  /**
+   * The watch over a formation's order, which its lift gives.
+   */
   int gFormationWatch = 0;
-  /// The views whose cameras a pan and a pinch move, and their glides.
+  /**
+   * The views whose cameras a pan and a pinch move, and their glides.
+   */
   moho::griff::camera::Fingers gCameraFingers;
 
-  /// The camera of `view` glides on at this velocity, in the picture's pixels a second (griff.lua Glide), or stays
-  /// where it is.
+  /**
+   * The camera of `view` glides on at this velocity, in the picture's pixels a second (griff.lua Glide), or stays
+   * where it is.
+   */
   void Glide(
     const int velocityX,
     const int velocityY,
@@ -3658,12 +4130,16 @@ namespace
     }
   }
 
-  /// The order whose waypoint a finger drags (Drag::kWaypoint), as it was before: the record of Griff's own that the
-  /// drag becomes.
+  /**
+   * The order whose waypoint a finger drags (Drag::kWaypoint), as it was before: the record of Griff's own that the
+   * drag becomes.
+   */
   Record gDragged;
 
-  /// FAF's drag aimed this order again (moho::griff::undo::gAimed). The finger's own drag says itself what it changed
-  /// (WaypointDraggedTask).
+  /**
+   * FAF's drag aimed this order again (moho::griff::undo::gAimed). The finger's own drag says itself what it changed
+   * (WaypointDraggedTask).
+   */
   void Aimed(
     const int command
   )
@@ -3678,8 +4154,10 @@ namespace
 
   [[maybe_unused]] const bool gAimedAsked = (moho::griff::undo::gAimed = &Aimed, true);
 
-  /// A waypoint's drag is over: where it aimed the order at something else, the undo's button aims it back, if what it
-  /// was on still lives.
+  /**
+   * A waypoint's drag is over: where it aimed the order at something else, the undo's button aims it back, if what it
+   * was on still lives.
+   */
   void WaypointDraggedTask(
     const Argument
   )
@@ -3703,8 +4181,10 @@ namespace
     }
   }
 
-  /// What the finger's drag pressed goes up here; a pan's camera glides on at the velocity, not while Griff's own
-  /// clicks run, which aim by the camera.
+  /**
+   * What the finger's drag pressed goes up here; a pan's camera glides on at the velocity, not while Griff's own
+   * clicks run, which aim by the camera.
+   */
   void EndDrag(
     const int x,
     const int y,
@@ -3750,7 +4230,9 @@ namespace
     gDrag = Drag::kNone;
   }
 
-  /// GiveUpDrag's waypoint: back where its order is, and then the button and Shift go up.
+  /**
+   * GiveUpDrag's waypoint: back where its order is, and then the button and Shift go up.
+   */
   void GiveUpWaypointTask(
     const Argument places
   )
@@ -3765,7 +4247,9 @@ namespace
     ReleaseShift();
   }
 
-  /// GiveUpDrag's formation.
+  /**
+   * GiveUpDrag's formation.
+   */
   void GiveUpFormationTask(
     const Argument places
   )
@@ -3794,9 +4278,11 @@ namespace
     }
   }
 
-  /// The finger's drag goes without its lift (moho::griff::input::DragGiveUp: a second finger on FAF's formation or on
-  /// a waypoint's drag, the system taking the fingers, a new first finger): FAF's formation is given up, not ordered,
-  /// and the waypoint stays where it was.
+  /**
+   * The finger's drag goes without its lift (moho::griff::input::DragGiveUp: a second finger on FAF's formation or on
+   * a waypoint's drag, the system taking the fingers, a new first finger): FAF's formation is given up, not ordered,
+   * and the waypoint stays where it was.
+   */
   void GiveUpDrag(
     const int x,
     const int y
@@ -3820,8 +4306,10 @@ namespace
     gDrag = Drag::kNone;
   }
 
-  /// A finger's drag (moho::griff::input::Drag): where it came down, where it is now, after a rest, the rail's bits,
-  /// its number.
+  /**
+   * A finger's drag (moho::griff::input::Drag): where it came down, where it is now, after a rest, the rail's bits,
+   * its number.
+   */
   struct DragStart
   {
     int x = 0;
@@ -3838,10 +4326,12 @@ namespace
 
   // --- A finger's rest on the map: a waypoint to delete, a formation's right button ----------------------------------
 
-  /// What a finger that rests on the map found (RestTask), until its gesture goes on: a waypoint of the selection's
-  /// orders, marked for deletion, with Shift held so that FAF draws its command graph and FAF's cursor on the waypoint
-  /// (`aimX`, `aimY`); or the ground, where FAF's right click is a plain move for the selection, where the rest's right
-  /// button gives a formation (at the drag that follows, or as a click at the lift); or nothing of either.
+  /**
+   * What a finger that rests on the map found (RestTask), until its gesture goes on: a waypoint of the selection's
+   * orders, marked for deletion, with Shift held so that FAF draws its command graph and FAF's cursor on the waypoint
+   * (`aimX`, `aimY`); or the ground, where FAF's right click is a plain move for the selection, where the rest's right
+   * button gives a formation (at the drag that follows, or as a click at the lift); or nothing of either.
+   */
   enum class Rest
   {
     kNone,
@@ -3852,8 +4342,10 @@ namespace
   struct Resting
   {
     Rest kind = Rest::kNone;
-    /// On the ground, whether the drag that follows is FAF's formation (kRestDragGivesFormation, with mobile units
-    /// selected).
+    /**
+     * On the ground, whether the drag that follows is FAF's formation (kRestDragGivesFormation, with mobile units
+     * selected).
+     */
     bool formation = false;
     int command = 0;
     int aimX = 0;
@@ -3862,7 +4354,9 @@ namespace
 
   Resting gRest;
 
-  /// The rest's gesture went on, or went: a marked waypoint's Shift goes up, and its mark with it; its ring goes.
+  /**
+   * The rest's gesture went on, or went: a marked waypoint's Shift goes up, and its mark with it; its ring goes.
+   */
   void ForgetRest()
   {
     if (gRest.kind == Rest::kWaypoint) {
@@ -3872,8 +4366,10 @@ namespace
     moho::griff::shown::Set(moho::griff::shown::kRest, {});
   }
 
-  /// The waypoint of the selection's orders nearest to a finger at this place on the map, within the tap help's reach:
-  /// one FAF draws in its command graph (moho::griff::undo::Removable), at the place it draws it.
+  /**
+   * The waypoint of the selection's orders nearest to a finger at this place on the map, within the tap help's reach:
+   * one FAF draws in its command graph (moho::griff::undo::Removable), at the place it draws it.
+   */
   [[nodiscard]] bool MarkWaypoint(
     const int x,
     const int y
@@ -3930,9 +4426,11 @@ namespace
     return true;
   }
 
-  /// How a resting finger's ring looks (moho::griff::tap::RestLook, griffmap.lua): what its drag gives, by what the
-  /// rest found, or nothing on a Checkbox of FAF's (`checkbox`). A waypoint that the drag takes along goes by the left
-  /// button's drag.
+  /**
+   * How a resting finger's ring looks (moho::griff::tap::RestLook, griffmap.lua): what its drag gives, by what the
+   * rest found, or nothing on a Checkbox of FAF's (`checkbox`). A waypoint that the drag takes along goes by the left
+   * button's drag.
+   */
   void ShowRest(
     const bool checkbox
   )
@@ -3942,8 +4440,10 @@ namespace
     moho::griff::shown::Set(moho::griff::shown::kRest, {static_cast<float>(look)});
   }
 
-  /// FAF's cursor is on nothing that it is only beside (SetPull), now and for the rest's gesture: a rest is for the
-  /// ground under the finger, a formation or a box beside an enemy too.
+  /**
+   * FAF's cursor is on nothing that it is only beside (SetPull), now and for the rest's gesture: a rest is for the
+   * ground under the finger, a formation or a box beside an enemy too.
+   */
   void EndPull(
     const int x,
     const int y
@@ -3958,8 +4458,10 @@ namespace
     }
   }
 
-  /// A finger rested here on the map (moho::griff::input::Rest), without Box: on a waypoint of the selection's orders
-  /// it is marked for deletion; on the ground, where FAF's right click is a plain move for the selection.
+  /**
+   * A finger rested here on the map (moho::griff::input::Rest), without Box: on a waypoint of the selection's orders
+   * it is marked for deletion; on the ground, where FAF's right click is a plain move for the selection.
+   */
   void RestTask(
     const Argument places
   )
@@ -3988,7 +4490,9 @@ namespace
     }
   }
 
-  /// The rest's gesture went without its lift or a drag: a second finger came, or the system took the fingers.
+  /**
+   * The rest's gesture went without its lift or a drag: a second finger came, or the system took the fingers.
+   */
   void RestGoneTask(
     const Argument
   )
@@ -3996,8 +4500,10 @@ namespace
     ForgetRest();
   }
 
-  /// Whether a press of `button` at the marked waypoint comes to it: FAF's cursor hovers it, and the press would not
-  /// pair with the press before it as the host's double click, which FAF's world view takes otherwise.
+  /**
+   * Whether a press of `button` at the marked waypoint comes to it: FAF's cursor hovers it, and the press would not
+   * pair with the press before it as the host's double click, which FAF's world view takes otherwise.
+   */
   [[nodiscard]] bool MarkedTakes(
     const int button
   )
@@ -4022,8 +4528,10 @@ namespace
   constexpr char kMarkedHelp[] = "Griff_Marked() - the waypoint a resting finger marked for deletion: x, y, z where "
                                  "FAF draws it, and whether FAF's cursor hovers it";
 
-  /// The marked waypoint (RestTask) for griffhud.lua, which marks it with FAF's Cancel icon while lifting would take it
-  /// out: where FAF draws it now (it goes with what its command targets).
+  /**
+   * The marked waypoint (RestTask) for griffhud.lua, which marks it with FAF's Cancel icon while lifting would take it
+   * out: where FAF draws it now (it goes with what its command targets).
+   */
   int Marked(
     lua_State* const lua
   )
@@ -4050,8 +4558,10 @@ namespace
   moho::CScrLuaBinder
     gMarkedBinder(moho::SCR_UserLuaInitSet(), "Griff_Marked", &Marked, nullptr, "<global>", kMarkedHelp);
 
-  /// Griff Enhanced: the waypoint that the rest marked goes with the finger, by FAF's own drag of it, the left button's
-  /// with Shift held, pressed where FAF's cursor hovers it.
+  /**
+   * Griff Enhanced: the waypoint that the rest marked goes with the finger, by FAF's own drag of it, the left button's
+   * with Shift held, pressed where FAF's cursor hovers it.
+   */
   [[nodiscard]] bool DragMarked(
     const DragStart& drag
   )
@@ -4081,8 +4591,10 @@ namespace
     return true;
   }
 
-  /// A finger's drag from where it came down, as the place wants it: on the map the middle button's, which pans the
-  /// camera, pressed where the finger is now so that the map does not jump by the slop it went; with Box.
+  /**
+   * A finger's drag from where it came down, as the place wants it: on the map the middle button's, which pans the
+   * camera, pressed where the finger is now so that the map does not jump by the slop it went; with Box.
+   */
   void DragTask(
     const Argument
   )
@@ -4162,7 +4674,9 @@ namespace
     }
   }
 
-  /// The drag ends at a place, with the velocity a pan glides on at (SignedCoordinate).
+  /**
+   * The drag ends at a place, with the velocity a pan glides on at (SignedCoordinate).
+   */
   void DragEndTask(
     const Argument places
   )
@@ -4174,7 +4688,9 @@ namespace
     }
   }
 
-  /// The drag goes without its lift, at a place (GiveUpDrag).
+  /**
+   * The drag goes without its lift, at a place (GiveUpDrag).
+   */
   void DragGiveUpTask(
     const Argument places
   )
@@ -4186,8 +4702,10 @@ namespace
     }
   }
 
-  /// The camera keeps what lies at a place under the fingers (griff.lua): from here on, at the pinch's start or when
-  /// one of two fingers lifted; and as they move.
+  /**
+   * The camera keeps what lies at a place under the fingers (griff.lua): from here on, at the pinch's start or when
+   * one of two fingers lifted; and as they move.
+   */
   void Pinch(
     const char* const format,
     const Argument places
@@ -4221,8 +4739,10 @@ namespace
     Pinch("Pinch(%d, %d, %d)", places);
   }
 
-  /// The fingers' lift ends the pinch griff.lua has (one that reached it), also one that the game's end came in the
-  /// middle of, while its session's UI is there to end it; the camera of its view glides on at the fingers' velocity.
+  /**
+   * The fingers' lift ends the pinch griff.lua has (one that reached it), also one that the game's end came in the
+   * middle of, while its session's UI is there to end it; the camera of its view glides on at the fingers' velocity.
+   */
   void PinchEndTask(
     const Argument places
   )
@@ -4240,8 +4760,10 @@ namespace
     }
   }
 
-  /// A finger rested and lifted: on a waypoint it marked (RestTask), FAF's removal of that order, as a PC player's
-  /// Shift+Ctrl right click on it, and a hint where FAF's cursor did not hover it then.
+  /**
+   * A finger rested and lifted: on a waypoint it marked (RestTask), FAF's removal of that order, as a PC player's
+   * Shift+Ctrl right click on it, and a hint where FAF's cursor did not hover it then.
+   */
   void RestTapTask(
     const Argument places
   )
@@ -4307,12 +4829,16 @@ namespace
 
   // --- A stroke's end ---------------------------------------------------------------------------
 
-  /// The stroke the game last answered for, and what a click at its end would order (platform::touch::stroke::kEnd):
-  /// the touch layer reads both at once.
+  /**
+   * The stroke the game last answered for, and what a click at its end would order (platform::touch::stroke::kEnd):
+   * the touch layer reads both at once.
+   */
   std::atomic<std::int64_t> gStrokeAnswer{0};
 
-  /// What FAF would order by a click at the stroke's end, once the hover's move has come to the world view, which picks
-  /// what is under the cursor at each event: a panel, the minimap, or what griff.lua says of FAF's right click there.
+  /**
+   * What FAF would order by a click at the stroke's end, once the hover's move has come to the world view, which picks
+   * what is under the cursor at each event: a panel, the minimap, or what griff.lua says of FAF's right click there.
+   */
   void StrokeAnswerTask(
     const Argument places
   )
@@ -4334,8 +4860,10 @@ namespace
     }
   }
 
-  /// The cursor hovers at the stroke's end, without a button: FAF shows its order cursor there and what is under it.
-  /// The answer comes in the task after the move's events. Not while Griff's own clicks run, whose cursor it is.
+  /**
+   * The cursor hovers at the stroke's end, without a button: FAF shows its order cursor there and what is under it.
+   * The answer comes in the task after the move's events. Not while Griff's own clicks run, whose cursor it is.
+   */
   void StrokeHoverTask(
     const Argument places
   )
@@ -4353,25 +4881,35 @@ namespace
 
   // --- A route ----------------------------------------------------------------------------------
 
-  /// Griff Enhanced: a stroke's points on the map, while a finger draws it.
+  /**
+   * Griff Enhanced: a stroke's points on the map, while a finger draws it.
+   */
   struct StrokePlaces
   {
     int stroke = 0;
     std::vector<moho::math::Vector3f> places;
-    /// The camera's view that the touch layer has the points on the glass by.
+    /**
+     * The camera's view that the touch layer has the points on the glass by.
+     */
     moho::GeomCamera3 view;
     std::optional<moho::griff::edge::Scroll> scroll;
-    /// The camera has moved since the stroke began: its points may be beyond the picture, or under what lies over the
-    /// map there now.
+    /**
+     * The camera has moved since the stroke began: its points may be beyond the picture, or under what lies over the
+     * map there now.
+     */
     bool moved = false;
-    /// The stroke came to the second view of a split screen, or the camera jumped away from it: from here on it is one
-    /// on the glass alone, which ends at the view's edge.
+    /**
+     * The stroke came to the second view of a split screen, or the camera jumped away from it: from here on it is one
+     * on the glass alone, which ends at the view's edge.
+     */
     bool onGlass = false;
   };
 
   StrokePlaces gStrokePlaces;
 
-  /// Whether this is the other view of a split screen, which has a camera of its own.
+  /**
+   * Whether this is the other view of a split screen, which has a camera of its own.
+   */
   [[nodiscard]] bool OnSecondView(
     moho::CUIWorldView* const view,
     const MapView& main
@@ -4380,7 +4918,9 @@ namespace
     return view != nullptr && view != main.view && !view->IsMiniMap();
   }
 
-  /// Where a place on the glass is on the map, through this view of it.
+  /**
+   * Where a place on the glass is on the map, through this view of it.
+   */
   [[nodiscard]] moho::math::Vector3f SurfaceThrough(
     const moho::GeomCamera3& view,
     const float x,
@@ -4396,41 +4936,304 @@ namespace
   struct RoutePoint
   {
     POINT glass{};
-    /// Where on the map the point was drawn, if the map has moved under the stroke since: its order is one for the
-    /// ground there, wherever the camera looks now.
-    std::optional<moho::math::Vector3f> place;
+    /**
+     * Where on the map a waypoint before the route's end was drawn: its order is one for the ground there, whatever
+     * stands on it and wherever the camera looks now. The end has none: it is a click on what is under the finger.
+     */
+    std::optional<moho::math::Vector3f> place = std::nullopt;
+    /**
+     * Of a route to the enemy (AttackOf): the unit attacked instead, and whether the place's order is an attack-move.
+     */
+    std::optional<int> target = std::nullopt;
+    bool attackMove = false;
   };
 
   struct Route
   {
     std::vector<RoutePoint> points;
     int rail = 0;
-    /// The stroke that drew it.
+    /**
+     * The stroke that drew it.
+     */
     int stroke = 0;
-    /// A loop: FAF's patrol, where it offers one.
+    /**
+     * A loop: FAF's patrol, where it offers one.
+     */
     bool patrol = false;
-    /// FAF's attack-move was armed as it began (its orders panel's button): each waypoint is an attack-move.
+    /**
+     * FAF's attack-move was armed as it began (its orders panel's button): each waypoint is an attack-move.
+     */
     bool attackMove = false;
+    /**
+     * How many of its steps' tasks are still to come, one for each point the stroke gave.
+     */
+    std::size_t tasks = 0;
+    /**
+     * One of its orders was given: the next is appended to it.
+     */
+    bool ordered = false;
   };
 
-  /// What the touch layer has given and the game's thread has not begun.
+  /**
+   * What the touch layer has given and the game's thread has not begun.
+   */
   std::mutex gRoutesMutex;
   std::deque<Route> gRoutes;
 
-  /// On the game's thread: the route whose steps run, a click each. Each step is a task of its own, so that it sees
-  /// what the click before it has done: an attack-move's or a patrol's mode, which FAF ends after an order that
-  /// replaces, comes back for the next.
+  /**
+   * On the game's thread: the route whose steps run, a click each. Each step is a task of its own, so that it sees
+   * what the click before it has done: an attack-move's or a patrol's mode, which FAF ends after an order that
+   * replaces, comes back for the next.
+   */
   Route gRoute;
   std::size_t gNextPoint = 0;
-  /// What pulls FAF's cursor at the route's end, as its stroke's label said it (SetPull); its waypoints before that are
-  /// where the finger went, whatever is beside them.
+  /**
+   * What pulls FAF's cursor at the route's end, as its stroke's label said it (SetPull); its waypoints before that are
+   * where the finger went, whatever is beside them.
+   */
   int gRoutePulls = 0;
   bool gRouteHoldsShift = false;
-  /// The watch over the route's orders, one undo for all of its clicks.
+  /**
+   * The watch over the route's orders, one undo for all of its clicks.
+   */
   int gRouteWatch = 0;
 
-  /// What a route gives: a stroke that ends on a panel other than the minimap gives nothing, which a hint says; on its
-  /// way, only what is on the map itself is a waypoint.
+  /**
+   * What a route's line makes of something these units may attack: the line meets it on the ground it takes, and
+   * beside that as far as a finger is out by. Without its range (RangeFrom).
+   */
+  [[nodiscard]] moho::griff::attack::Target TargetFor(
+    moho::UserUnit& unit,
+    const MapView& map
+  )
+  {
+    const moho::math::Vector3f at = unit.GetInterpolatedPosition(0.0f);
+    const float pixel = map.view->GetCamera()->CameraGetView().viewport.ProjectViewportWidthRow2(at);
+    scfa::Rect2f skirt{};
+    (void)unit.GetSkirt(&skirt);
+    moho::griff::attack::Target target;
+    target.id = IdOf(unit);
+    target.at = {at.x, at.z};
+    target.meets =
+      (std::max)(0.0f, pixel) * gAttackReach.load() + (std::min)(skirt.x1 - skirt.x0, skirt.z1 - skirt.z0) / 2;
+    return target;
+  }
+
+  /**
+   * From how far the first of these units can fire at it.
+   */
+  [[nodiscard]] float RangeFrom(
+    const std::vector<moho::UserUnit*>& attackers,
+    const moho::UserUnit& unit
+  )
+  {
+    float range = 0;
+    for (const moho::UserUnit* const attacker : attackers) {
+      range = (std::max)(range, attacker->RangeOn(unit));
+    }
+    return range;
+  }
+
+  /**
+   * Griff Enhanced: what a route orders that ends at the enemy (GriffAttack.h), with FAF's cursor on its end; none
+   * where it goes as drawn. `line`: where the stroke began, its waypoints and its end, on the main map.
+   */
+  [[nodiscard]] std::optional<moho::griff::attack::Plan> AttackOf(
+    const std::vector<moho::griff::attack::Place>& line,
+    const MapView& map
+  )
+  {
+    namespace attack = moho::griff::attack;
+    moho::CWldSession* const session = moho::WLD_GetActiveSession();
+    const moho::UserArmy* const army = session != nullptr ? session->GetFocusUserArmy() : nullptr;
+    if (gAttackReach.load() <= 0 || army == nullptr || line.size() < 2) {
+      return std::nullopt;
+    }
+    std::vector<moho::UserUnit*> attackers = SelectedUnits(*session);
+    std::erase_if(attackers, [](const moho::UserUnit* const unit) {
+      const moho::IUnit& bridge = *moho::GetIUnitBridge(unit);
+      return !bridge.IsMobile() || (bridge.GetAttributes().commandCapsMask & moho::RULEUCC_Attack) == 0;
+    });
+    if (attackers.empty()) {
+      return std::nullopt;
+    }
+    const auto isEnemys = [army](const moho::UserUnit& unit) {
+      return unit.mArmy != nullptr && army->IsEnemy(static_cast<std::uint32_t>(unit.mArmy->mArmyIndex));
+    };
+
+    attack::End end = attack::End::kGround;
+    std::optional<attack::Target> under;
+    moho::UserEntity* const hovered = session->CursorInfo().HoveredEntity();
+    moho::UserUnit* const unit = hovered != nullptr ? hovered->IsUserUnit() : nullptr;
+    if (unit == nullptr) {
+      // The ground, or a tree or a rock on it; but what FAF's right click there reclaims is meant.
+      moho::CommandModeData click{};
+      (void)func_GetRightMouseButtonAction(&click, &session->CursorInfo(), 0, session);
+      if (click.mCommandCaps != moho::RULEUCC_Move) {
+        return std::nullopt;
+      }
+    } else if (unit->mArmy == nullptr) {
+      return std::nullopt;
+    } else {
+      const bool friends = unit->mArmy == army || army->IsAlly(static_cast<std::uint32_t>(unit->mArmy->mArmyIndex));
+      const bool wall = unit->IsIdentified() && unit->IsInCategory("WALL");
+      under = TargetFor(*unit, map);
+      under->range = RangeFrom(attackers, *unit);
+      if (under->range <= 0) {
+        under.reset();
+      }
+      if (wall ? friends : !isEnemys(*unit) || !under.has_value()) {
+        return std::nullopt;
+      }
+      end = wall ? attack::End::kWall : attack::End::kEnemy;
+    }
+
+    float beside = 0;
+    moho::math::AxisAlignedBox3f around{
+      {line.front().x, -kEveryHeight, line.front().z}, {line.front().x, kEveryHeight, line.front().z}
+    };
+    const moho::GeomCamera3& camera = map.view->GetCamera()->CameraGetView();
+    for (const attack::Place& place : line) {
+      const float pixel = camera.viewport.ProjectViewportWidthRow2({place.x, SurfaceAt(place.x, place.z), place.z});
+      beside = (std::max)(beside, pixel * gAttackReach.load());
+      around.Min.x = (std::min)(around.Min.x, place.x);
+      around.Min.z = (std::min)(around.Min.z, place.z);
+      around.Max.x = (std::max)(around.Max.x, place.x);
+      around.Max.z = (std::max)(around.Max.z, place.z);
+    }
+    around.Min.x -= beside;
+    around.Min.z -= beside;
+    around.Max.x += beside;
+    around.Max.z += beside;
+    scfa::fastvector<moho::UserEntity*> found;
+    (void)session->GetEntitySpatialDbStorage()->CollectInBox(found, around);
+    std::vector<attack::Target> buildings;
+    for (moho::UserEntity* const entity : found) {
+      moho::UserUnit* const unit = entity->IsUserUnit();
+      // What is built onto another building, as its upgrade is, goes with it. A radar contact that nobody has seen yet
+      // is left out: the attacks shown would tell that it is a building.
+      if (
+        unit != nullptr && isEnemys(*unit) && unit->IsIdentified() && unit->IsInCategory("STRUCTURE") &&
+        !unit->IsInCategory("WALL") && unit->GetAttachmentParent() == nullptr && moho::UI_CursorPicks(*unit)
+      ) {
+        attack::Target target = TargetFor(*unit, map);
+        // The range is asked of each of the units, so only for what the line meets.
+        if (attack::MeetingOf(line, target.at).distance <= target.meets) {
+          target.range = RangeFrom(attackers, *unit);
+          buildings.push_back(target);
+        }
+      }
+    }
+    return attack::PlanOf(line, buildings, end, under);
+  }
+
+  constexpr char kAttackHelp[] =
+    "Griff_Attack(line, targets) - what a route along these world places (x and z of each, "
+    "from where it began to its end under the cursor) attacks: how many of its waypoints are "
+    "walked, how many targets, whose x, y, z come into targets, and whether an attack-move to "
+    "its end follows; nothing where it goes as drawn";
+
+  /**
+   * What the stroke that a finger draws attacks once it lifts, for the map to show (griffmap.lua).
+   */
+  int Attack(
+    lua_State* const lua
+  )
+  {
+    MapView map;
+    const moho::CWldSession* const session = moho::WLD_GetActiveSession();
+    if (!lua_istable(lua, 1) || !lua_istable(lua, 2) || session == nullptr || !MainMap(map)) {
+      return 0;
+    }
+    // As the lift decides it (BeginRouteTask): a route that ends on the second view goes as drawn.
+    const moho::math::Vector2f end = session->CursorInfo().mMouseScreenPos;
+    if (WorldViewAt(end.x, end.y) != map.view) {
+      return 0;
+    }
+    std::vector<float> numbers;
+    for (int at = 1;; ++at) {
+      lua_rawgeti(lua, 1, at);
+      const bool number = lua_isnumber(lua, -1) != 0;
+      numbers.push_back(static_cast<float>(lua_tonumber(lua, -1)));
+      lua_pop(lua, 1);
+      if (!number) {
+        break;
+      }
+    }
+    std::vector<moho::griff::attack::Place> line;
+    for (std::size_t at = 0; at + 2 < numbers.size(); at += 2) {
+      line.push_back({numbers[at], numbers[at + 1]});
+    }
+    const std::optional<moho::griff::attack::Plan> plan = AttackOf(line, map);
+    if (!plan.has_value()) {
+      return 0;
+    }
+    int at = 0;
+    for (const int id : plan->targets) {
+      const moho::math::Vector3f place = UnitOf(id)->GetInterpolatedPosition(0.0f);
+      for (const float lane : {place.x, place.y, place.z}) {
+        lua_pushnumber(lua, lane);
+        lua_rawseti(lua, 2, ++at);
+      }
+    }
+    lua_pushnumber(lua, static_cast<lua_Number>(plan->walked));
+    lua_pushnumber(lua, static_cast<lua_Number>(plan->targets.size()));
+    lua_pushboolean(lua, plan->goesOn ? 1 : 0);
+    return 3;
+  }
+
+  moho::CScrLuaBinder
+    gAttackBinder(moho::SCR_UserLuaInitSet(), "Griff_Attack", &Attack, nullptr, "<global>", kAttackHelp);
+
+  /**
+   * Griff Enhanced: the steps of the route that begins, where it ends at the enemy: its first waypoints, the attacks
+   * and the attack-move to its end (AttackOf). `end` is the end's place on the picture, on the main map `map`.
+   */
+  void AttackOnRoute(
+    const MapView& map,
+    const POINT end
+  )
+  {
+    // What is under the end now: the finger's last move may not have come to the cursor.
+    const moho::math::Vector2f glass(static_cast<float>(end.x), static_cast<float>(end.y));
+    SetPull(gRoutePulls);
+    map.view->UpdateSelection(glass);
+    SetPull(0);
+    const moho::math::Vector3f ground = map.view->GetCamera()->CameraScreenToSurface(glass);
+    std::vector<moho::griff::attack::Place> line;
+    // Where the stroke began, which is no waypoint of its own.
+    if (gStrokePlaces.stroke == gRoute.stroke && !gStrokePlaces.places.empty()) {
+      line.push_back({gStrokePlaces.places.front().x, gStrokePlaces.places.front().z});
+    }
+    const std::size_t start = line.size();
+    for (const RoutePoint& point : gRoute.points) {
+      const moho::math::Vector3f& place = point.place.has_value() ? *point.place : ground;
+      if (!moho::math::Vector3f::IsntNaN(place)) {
+        return;
+      }
+      line.push_back({place.x, place.z});
+    }
+    if (start == 0) {
+      // The plan counts waypoints from the second point on.
+      line.insert(line.begin(), line.front());
+    }
+    const std::optional<moho::griff::attack::Plan> plan = AttackOf(line, map);
+    if (!plan.has_value()) {
+      return;
+    }
+    gRoute.points.resize(plan->walked);
+    for (const int id : plan->targets) {
+      gRoute.points.push_back(RoutePoint{.target = id});
+    }
+    if (plan->goesOn) {
+      gRoute.points.push_back(RoutePoint{.glass = end, .place = ground, .attackMove = true});
+    }
+  }
+
+  /**
+   * What a route gives: a stroke that ends on a panel other than the minimap gives nothing, which a hint says; on its
+   * way, only what is on the map itself is a waypoint.
+   */
   void BeginRouteTask(
     const Argument
   )
@@ -4458,6 +5261,8 @@ namespace
         return;
       }
       gRoute.rail = given.rail;
+      gRoute.stroke = given.stroke;
+      gRoute.tasks = given.points.size();
       gRoute.patrol = given.patrol && Ask(kOffersPatrol) == kYes;
       gRoute.attackMove = !gRoute.patrol && AttackMoveArmed();
       MapView main;
@@ -4465,12 +5270,16 @@ namespace
         given.stroke == gStrokePlaces.stroke && gStrokePlaces.moved && !(MainMap(main) && OnSecondView(under, main));
       for (std::size_t at = 0; at + 1 < given.points.size(); ++at) {
         RoutePoint point = given.points[at];
-        const float x = static_cast<float>(point.glass.x);
-        const float y = static_cast<float>(point.glass.y);
-        if (moved) {
-          point.place = SurfaceThrough(gStrokePlaces.view, x, y);
+        MapView on;
+        if (!moved && !MapAt(point.glass.x, point.glass.y, on)) {
+          continue;
         }
-        if (moved ? moho::math::Vector3f::IsntNaN(*point.place) : OnMap(x, y)) {
+        point.place = SurfaceThrough(
+          moved ? gStrokePlaces.view : on.view->GetCamera()->CameraGetView(),
+          static_cast<float>(point.glass.x),
+          static_cast<float>(point.glass.y)
+        );
+        if (moho::math::Vector3f::IsntNaN(*point.place)) {
           gRoute.points.push_back(point);
         }
       }
@@ -4483,6 +5292,9 @@ namespace
       }
       gRoutePulls = gPull.load() > 0 && !gRoute.patrol ? Ask(kPulls) : 0;
       SetPull(0);
+      if (!gRoute.patrol && !gRoute.attackMove && MainMap(main) && under == main.view) {
+        AttackOnRoute(main, end);
+      }
       gRouteWatch = WatchOrders(false);
     } catch (const std::exception& exception) {
       scfa::Warnf("Griff: %s", exception.what());
@@ -4490,18 +5302,16 @@ namespace
     }
   }
 
-  /// The next waypoint: FAF's right click there, the first one replacing what the units were doing unless Plus counts,
-  /// the others appended (Shift, held to the route's end).
-  void RouteStepTask(
-    const Argument
-  )
+  /**
+   * The next waypoint, a move of the route's kind to the ground there, or its end, FAF's right click where the finger
+   * lifted: the first one replacing what the units were doing unless Plus counts, the others appended (Shift, held to
+   * the route's end). Of a route to the enemy the attack on the next target, or the attack-move to its end.
+   */
+  void RouteStep()
   {
-    if (gNextPoint >= gRoute.points.size()) {
-      return;
-    }
     const RoutePoint& next = gRoute.points[gNextPoint];
     const POINT point = next.glass;
-    const bool appended = gNextPoint > 0 || (gRoute.rail & kRailQueue) != 0;
+    const bool appended = gRoute.ordered || (gRoute.rail & kRailQueue) != 0;
     ++gNextPoint;
     try {
       if (gNextPoint == gRoute.points.size()) {
@@ -4511,9 +5321,16 @@ namespace
         HoldShift();
         gRouteHoldsShift = true;
       }
+      if (next.target.has_value()) {
+        // One that died since is no order, and the next is the first then.
+        moho::UserUnit* const target = UnitOf(*next.target);
+        gRoute.ordered = (target != nullptr && moho::UI_AttackOn(*target, appended)) || gRoute.ordered;
+        return;
+      }
+      gRoute.ordered = true;
       // A mode that FAF ended after a replacing order is armed again; where FAF offers no attack-move, a right click.
       if (next.place.has_value()) {
-        if (gRoute.patrol || gRoute.attackMove) {
+        if (gRoute.patrol || gRoute.attackMove || next.attackMove) {
           (void)(CommandModeArmed() || (gRoute.patrol ? ArmPatrol() : ArmAttackMove()));
         }
         moho::UI_OrderAt(next.place->x, next.place->y, next.place->z, appended);
@@ -4530,7 +5347,25 @@ namespace
     }
   }
 
-  /// After the last waypoint's input: Shift as it was, and the route's orders are one undo.
+  /**
+   * A step a task, and in the last one what is left: a route to the enemy may have more steps than its stroke gave
+   * waypoints.
+   */
+  void RouteStepTask(
+    const Argument
+  )
+  {
+    const std::size_t later = gRoute.tasks > 0 ? --gRoute.tasks : 0;
+    bool first = true;
+    while (gNextPoint < gRoute.points.size() && (first || later == 0)) {
+      first = false;
+      RouteStep();
+    }
+  }
+
+  /**
+   * After the last waypoint's input: Shift as it was, and the route's orders are one undo.
+   */
   void EndRouteTask(
     const Argument
   )
@@ -4538,6 +5373,15 @@ namespace
     if (gRouteHoldsShift) {
       ReleaseShift();
       gRouteHoldsShift = false;
+    }
+    // With Plus still held FAF keeps the patrol's or the attack-move's mode that the route armed, not the player: the
+    // next tap would be one too.
+    try {
+      if (gRoute.ordered && !gRoute.attackMove && gShiftHolders > 0 && CommandModeArmed()) {
+        moho::CON_Execute(kEndCommandMode);
+      }
+    } catch (const std::exception& exception) {
+      scfa::Warnf("Griff: %s", exception.what());
     }
     gRoute = Route{};
     gNextPoint = 0;
@@ -4548,7 +5392,9 @@ namespace
 
   // --- The draft's gestures ------------------------------------------------------------------------
 
-  /// What the draft says when a plan did not land.
+  /**
+   * What the draft says when a plan did not land.
+   */
   void SayPlaced(
     const moho::griff::draft::Placed placed
   )
@@ -4568,8 +5414,10 @@ namespace
     }
   }
 
-  /// A plan of the picked building for a finger at this place on the map: a deposit's building on the free deposit
-  /// nearest to it within reach, any other where the finger is, on FAF's grid.
+  /**
+   * A plan of the picked building for a finger at this place on the map: a deposit's building on the free deposit
+   * nearest to it within reach, any other where the finger is, on FAF's grid.
+   */
   void PlaceAt(
     const MapView& map,
     const int x,
@@ -4589,8 +5437,10 @@ namespace
     }
   }
 
-  /// Where PlaceAt would put a plan for a finger there, without putting it: false where it would put none. A building
-  /// that stands on no deposit has its place under the finger also where its ground is taken (`taken`).
+  /**
+   * Where PlaceAt would put a plan for a finger there, without putting it: false where it would put none. A building
+   * that stands on no deposit has its place under the finger also where its ground is taken (`taken`).
+   */
   [[nodiscard]] bool WouldPlace(
     const MapView& map,
     const int x,
@@ -4623,8 +5473,10 @@ namespace
     return true;
   }
 
-  /// A tap in the draft (TouchInput::kDraftTap): on the UI the UI's click, with the tap help; a lit Plus stays for the
-  /// tick (a held Plus is Shift as ever).
+  /**
+   * A tap in the draft (TouchInput::kDraftTap): on the UI the UI's click, with the tap help; a lit Plus stays for the
+   * tick (a held Plus is Shift as ever).
+   */
   void DraftTapTask(
     const Argument places
   )
@@ -4657,8 +5509,10 @@ namespace
     }
   }
 
-  /// The world place a finger's place stands for in a line or a move, through the main map, whatever lies over it
-  /// there; none while Griff's own clicks run.
+  /**
+   * The world place a finger's place stands for in a line or a move, through the main map, whatever lies over it
+   * there; none while Griff's own clicks run.
+   */
   [[nodiscard]] bool DraftPlaceUnder(
     const int x,
     const int y,
@@ -4669,7 +5523,9 @@ namespace
     return !ClicksRun() && gDraft.Open() && MainMap(map) && Unproject(map, x, y, place);
   }
 
-  /// The draft's line or move goes on with the finger here, at the view's edges too (ScrollAtEdge).
+  /**
+   * The draft's line or move goes on with the finger here, at the view's edges too (ScrollAtEdge).
+   */
   void DraftDragged(
     void (*const show)(Argument),
     const Argument places,
@@ -4689,8 +5545,10 @@ namespace
     gEdgeScroll.reset();
   }
 
-  /// A drag from the newest plan: the line to the finger shown (the moves coalesce), added where it lifted, or given
-  /// up.
+  /**
+   * A drag from the newest plan: the line to the finger shown (the moves coalesce), added where it lifted, or given
+   * up.
+   */
   void DraftLineTask(
     const Argument places
   )
@@ -4733,8 +5591,10 @@ namespace
     gDraftLine.clear();
   }
 
-  /// A drag from another plan: the whole draft follows the finger from where it came down (the first two words), by
-  /// whole world units; the moves coalesce, the end keeps it, a second finger puts it back.
+  /**
+   * A drag from another plan: the whole draft follows the finger from where it came down (the first two words), by
+   * whole world units; the moves coalesce, the end keeps it, a second finger puts it back.
+   */
   void DraftMoveTask(
     const Argument places
   )
@@ -4773,8 +5633,10 @@ namespace
     gDraft.MoveAbort();
   }
 
-  /// Where the plan of a finger that rests in the draft stands on the map's picture: under the finger, or with Griff
-  /// Enhanced above it, clear of the fingertip, as far as the map goes up.
+  /**
+   * Where the plan of a finger that rests in the draft stands on the map's picture: under the finger, or with Griff
+   * Enhanced above it, clear of the fingertip, as far as the map goes up.
+   */
   [[nodiscard]] int AimedY(
     const MapView& map,
     const int y
@@ -4783,8 +5645,10 @@ namespace
     return (std::max)(static_cast<int>(map.box.top), y - static_cast<int>(gAimLift.load()));
   }
 
-  /// A finger that rests in the draft on no plan: the plan its lift would place shown where it stands (AimedY), as it
-  /// moves (the moves coalesce), also where its ground is taken (WouldPlace); at the lift that plan.
+  /**
+   * A finger that rests in the draft on no plan: the plan its lift would place shown where it stands (AimedY), as it
+   * moves (the moves coalesce), also where its ground is taken (WouldPlace); at the lift that plan.
+   */
   void DraftAimTask(
     const Argument places
   )
@@ -4843,8 +5707,10 @@ namespace
     gAimOnMap = false;
   }
 
-  /// A finger rests in the draft, Griff's rest (moho::griff::input::DraftRest: its place and number): whether it is on
-  /// FAF's UI, where the rest is the panel's as outside the draft.
+  /**
+   * A finger rests in the draft, Griff's rest (moho::griff::input::DraftRest: its place and number): whether it is on
+   * FAF's UI, where the rest is the panel's as outside the draft.
+   */
   void DraftRestTask(
     const Argument places
   )
@@ -4860,8 +5726,10 @@ namespace
     Say(kSaidDraftRest, Coordinate(places, 2), onUi ? 1 : 0);
   }
 
-  /// Box over deposits with an extractor picked: every free deposit of its kind whose middle is in the box on the
-  /// picture gets a plan (FAF's own box is not pressed).
+  /**
+   * Box over deposits with an extractor picked: every free deposit of its kind whose middle is in the box on the
+   * picture gets a plan (FAF's own box is not pressed).
+   */
   void DraftBoxTask(
     const Argument places
   )
@@ -4898,18 +5766,28 @@ namespace
 
   // --- Clicks at world places: the tick's plans, the undo's orders given again ---------------------------------------
 
-  /// How many frames a click waits for the camera that went to its place.
+  /**
+   * How many frames a click waits for the camera that went to its place.
+   */
   constexpr int kClickFrames = 10;
-  /// How far inside the map and from any panel a click goes: FAF scrolls the view with a cursor on its edge pixel.
+  /**
+   * How far inside the map and from any panel a click goes: FAF scrolls the view with a cursor on its edge pixel.
+   */
   constexpr float kClickRoom = 2;
-  /// How long the clicks wait for a frame at most, in ms. Past it the frames do not come (griff.lua's stopped, the
-  /// touch layer in the back), and the clicks would hold the fingers, Shift, the selection and the camera for good.
+  /**
+   * How long the clicks wait for a frame at most, in ms. Past it the frames do not come (griff.lua's stopped, the
+   * touch layer in the back), and the clicks would hold the fingers, Shift, the selection and the camera for good.
+   */
   constexpr std::int64_t kClicksPatience = 2000;
-  /// How long a removal waits at most, in ms, for the sim to take a release whose waypoint FAF's cursor picks until
-  /// then: a network game takes it its lag later (FAF's 500 ms and a beat). The gesture's orders the undo waits for
-  /// without an end (TryUndo), as its fingers are free meanwhile.
+  /**
+   * How long a removal waits at most, in ms, for the sim to take a release whose waypoint FAF's cursor picks until
+   * then: a network game takes it its lag later (FAF's 500 ms and a beat). The gesture's orders the undo waits for
+   * without an end (TryUndo), as its fingers are free meanwhile.
+   */
   constexpr std::int64_t kSimPatience = 2000;
-  /// The camera to a world place, as high and turned as it is (griff.lua LookAt).
+  /**
+   * The camera to a world place, as high and turned as it is (griff.lua LookAt).
+   */
   void LookAt(
     const moho::griff::undo::Place& place
   )
@@ -4926,7 +5804,9 @@ namespace
     CallGriffLine(call);
   }
 
-  /// Whether a wait for a frame since `since` (0: none) has outlasted the clicks' patience.
+  /**
+   * Whether a wait for a frame since `since` (0: none) has outlasted the clicks' patience.
+   */
   [[nodiscard]] bool Outwaited(
     const std::int64_t since,
     const std::int64_t now
@@ -4935,7 +5815,9 @@ namespace
     return since != 0 && now - since > kClicksPatience;
   }
 
-  /// The next step comes after the next frame (PlaceTask).
+  /**
+   * The next step comes after the next frame (PlaceTask).
+   */
   void WaitForFrame()
   {
     gClicksWait = true;
@@ -4943,8 +5825,10 @@ namespace
     gClicksWaitSince = Now();
   }
 
-  /// Whether a press of the game's (`button`) at this pixel waits: it would make a double click with the press before
-  /// it, whoever gave that (a finger, the game), as the host's rule says (host::DoubleClickWait).
+  /**
+   * Whether a press of the game's (`button`) at this pixel waits: it would make a double click with the press before
+   * it, whoever gave that (a finger, the game), as the host's rule says (host::DoubleClickWait).
+   */
   [[nodiscard]] bool PressWaits(
     const int button,
     const int x,
@@ -4958,8 +5842,10 @@ namespace
     return true;
   }
 
-  /// The clicks begin after the next frame, in which FAF lays its panels out for the units just selected for them. The
-  /// camera holds still for them, which they aim by: a glide or a flight stops (griff.lua StopCamera).
+  /**
+   * The clicks begin after the next frame, in which FAF lays its panels out for the units just selected for them. The
+   * camera holds still for them, which they aim by: a glide or a flight stops (griff.lua StopCamera).
+   */
   void StartClicks(
     Clicks clicks
   )
@@ -4973,9 +5859,11 @@ namespace
     WaitForFrame();
   }
 
-  /// The clicks are over, or the game is: Shift as it was (the key down again first where a step lifted it for a frame,
-  /// whatever else holds it), the camera where it was, then the tick's or the undo's own end; and the group whose
-  /// circle a finger took meanwhile is the selection.
+  /**
+   * The clicks are over, or the game is: Shift as it was (the key down again first where a step lifted it for a frame,
+   * whatever else holds it), the camera where it was, then the tick's or the undo's own end; and the group whose
+   * circle a finger took meanwhile is the selection.
+   */
   void FinishClicks()
   {
     gClicking = false;
@@ -4999,8 +5887,10 @@ namespace
     }
   }
 
-  /// Whether Griff's own clicks run, for a task that would act between them, which then does nothing. Clicks that have
-  /// waited for a frame past their patience are over first, as their own end has them.
+  /**
+   * Whether Griff's own clicks run, for a task that would act between them, which then does nothing. Clicks that have
+   * waited for a frame past their patience are over first, as their own end has them.
+   */
   bool ClicksRun()
   {
     if (gClicking && gClicksWait && Outwaited(gClicksWaitSince.load(), Now())) {
@@ -5017,7 +5907,9 @@ namespace
     return gClicking;
   }
 
-  /// To the next step: what the one before waited for or aimed at goes with it.
+  /**
+   * To the next step: what the one before waited for or aimed at goes with it.
+   */
   void NextStep()
   {
     ++gClicks.next;
@@ -5026,8 +5918,10 @@ namespace
     gClicks.redrawn = false;
   }
 
-  /// The step is not made, and counted where it says why (`count`): no frame brought its place onto the free map
-  /// (unreached), FAF's cursor never picked its target (missed) or hovered its command (unremoved).
+  /**
+   * The step is not made, and counted where it says why (`count`): no frame brought its place onto the free map
+   * (unreached), FAF's cursor never picked its target (missed) or hovered its command (unremoved).
+   */
   void SkipStep(
     int& count
   )
@@ -5037,8 +5931,10 @@ namespace
     host::RunOnGameThread(&ClickStepTask, 0);
   }
 
-  /// A run's units selected at its first step (griff.lua UndoSelect). A run that gives orders back counts the units
-  /// left out; a removal's needs no selection but for the waypoints FAF's cursor prefers.
+  /**
+   * A run's units selected at its first step (griff.lua UndoSelect). A run that gives orders back counts the units
+   * left out; a removal's needs no selection but for the waypoints FAF's cursor prefers.
+   */
   [[nodiscard]] bool SelectRun(
     const ClickStep& step
   )
@@ -5059,7 +5955,9 @@ namespace
     return step.removal || !kept.empty();
   }
 
-  /// Whether a unit holds a command in one of its queues (as FAF's UI holds them, with the UI's edits over the sim's).
+  /**
+   * Whether a unit holds a command in one of its queues (as FAF's UI holds them, with the UI's edits over the sim's).
+   */
   [[nodiscard]] bool Holds(
     moho::UserUnit& unit,
     const moho::UserCommandIssueHelper* const helper
@@ -5069,7 +5967,9 @@ namespace
       moho::UserUnitManagerContainsCommandIssueHelper(unit.GetFactoryCommandQueue(), helper);
   }
 
-  /// Whether FAF's release took a command out of the units it went to: none holds it any more.
+  /**
+   * Whether FAF's release took a command out of the units it went to: none holds it any more.
+   */
   [[nodiscard]] bool TakenOut(
     const int command,
     const std::vector<int>& units
@@ -5098,8 +5998,10 @@ namespace
     return true;
   }
 
-  /// Whether FAF's cursor, which went to an aimed step's place a frame ago, is where the step wants it: on the command
-  /// a removal takes out, on the unit a click targets.
+  /**
+   * Whether FAF's cursor, which went to an aimed step's place a frame ago, is where the step wants it: on the command
+   * a removal takes out, on the unit a click targets.
+   */
   [[nodiscard]] bool CursorAt(
     const ClickStep& step
   )
@@ -5125,8 +6027,10 @@ namespace
 
   [[nodiscard]] std::string ArmCall(const moho::griff::undo::Click& click);
 
-  /// FAF's Shift+Ctrl right release where its cursor is, on the waypoint of `command`, which it takes from `units`
-  /// (Shift is held for the removals' run); the next task checks it.
+  /**
+   * FAF's Shift+Ctrl right release where its cursor is, on the waypoint of `command`, which it takes from `units`
+   * (Shift is held for the removals' run); the next task checks it.
+   */
   void Release(
     const int command,
     std::vector<int> units
@@ -5144,8 +6048,10 @@ namespace
     ++gClicks.acted;
   }
 
-  /// A removal's place where FAF's cursor hovers another command than the step's: one waypoint within the reach of
-  /// FAF's cursor of another, of the selection's units both.
+  /**
+   * A removal's place where FAF's cursor hovers another command than the step's: one waypoint within the reach of
+   * FAF's cursor of another, of the selection's units both.
+   */
   [[nodiscard]] bool TakeInstead(
     const int hovered
   )
@@ -5208,7 +6114,9 @@ namespace
     return true;
   }
 
-  /// What FAF orders for the step being made counts, up to the next one (ClickStepTask).
+  /**
+   * What FAF orders for the step being made counts, up to the next one (ClickStepTask).
+   */
   void CountOrders()
   {
     gClicks.counting = true;
@@ -5217,7 +6125,9 @@ namespace
     ++gClicks.acted;
   }
 
-  /// An aimed step's click where FAF's cursor is, at the aim, or its release there.
+  /**
+   * An aimed step's click where FAF's cursor is, at the aim, or its release there.
+   */
   void Act(
     const ClickStep& step
   )
@@ -5247,8 +6157,10 @@ namespace
     host::RunOnGameThread(&ClickStepTask, 0);
   }
 
-  /// The next step. First what the last one's input did: what FAF ordered for a click (until FAF orders by one, the
-  /// tick's next click is the run's first, which replaces), whether a release took its command out.
+  /**
+   * The next step. First what the last one's input did: what FAF ordered for a click (until FAF orders by one, the
+   * tick's next click is the run's first, which replaces), whether a release took its command out.
+   */
   void ClickStepTask(
     const Argument
   )
@@ -5433,11 +6345,15 @@ namespace
 
   // --- The tick: FAF's build mode and an order per plan --------------------------------------------------------------
 
-  /// The watch over the tick's orders: one undo for all of its clicks.
+  /**
+   * The watch over the tick's orders: one undo for all of its clicks.
+   */
   int gCommitWatch = 0;
 
-  /// The tick is over: its orders are one undo, FAF's build mode it left ended, the selection as the player had it, the
-  /// draft closed; the touch layer hears of plans no click ordered and of the rail's buttons the tick used.
+  /**
+   * The tick is over: its orders are one undo, FAF's build mode it left ended, the selection as the player had it, the
+   * draft closed; the touch layer hears of plans no click ordered and of the rail's buttons the tick used.
+   */
   void FinishCommit()
   {
     if (moho::UI_GamePlaying()) {
@@ -5454,7 +6370,9 @@ namespace
     ForgetDraft();
   }
 
-  /// The tick (argument 1: Plus counts): no plans, no engineers, or nothing that can be built says so.
+  /**
+   * The tick (argument 1: Plus counts): no plans, no engineers, or nothing that can be built says so.
+   */
   void DraftCommitTask(
     const Argument plus
   )
@@ -5513,8 +6431,10 @@ namespace
 
   // --- The undo: its button takes the last gesture's orders back -----------------------------------------------------
 
-  /// The call of griff.lua's that arms FAF's mode for an order given again: the construction panel's build mode for its
-  /// building.
+  /**
+   * The call of griff.lua's that arms FAF's mode for an order given again: the construction panel's build mode for its
+   * building.
+   */
   [[nodiscard]] std::string ArmCall(
     const moho::griff::undo::Click& click
   )
@@ -5525,15 +6445,19 @@ namespace
     return "Arm(" + std::to_string(static_cast<int>(click.way)) + ")";
   }
 
-  /// The undo's record, whose undo was not done and nothing of it clicked, holds as it was: the button offers it again
-  /// for its time, as the touch layer is told the record anew (Undo.ordered after Undo.undone).
+  /**
+   * The undo's record, whose undo was not done and nothing of it clicked, holds as it was: the button offers it again
+   * for its time, as the touch layer is told the record anew (Undo.ordered after Undo.undone).
+   */
   void OfferAgain()
   {
     gRecord.asked = false;
     Say(kSaidOrdered, gRecord.number, 0);
   }
 
-  /// The undo's clicks are over: FAF's mode they left ended, the selection the player had.
+  /**
+   * The undo's clicks are over: FAF's mode they left ended, the selection the player had.
+   */
   void FinishUndo()
   {
     const bool playing = moho::UI_GamePlaying();
@@ -5568,8 +6492,10 @@ namespace
     gUndoing = Undoing{};
   }
 
-  /// The undo's steps, once the sim took the gesture: of the record's units that live, each queue an order of the
-  /// gesture's went into (a factory's own and its rally route apart), as it began.
+  /**
+   * The undo's steps, once the sim took the gesture: of the record's units that live, each queue an order of the
+   * gesture's went into (a factory's own and its rally route apart), as it began.
+   */
   [[nodiscard]] std::vector<ClickStep> PlanUndoSteps(
     const Record& record,
     int& dropped,
@@ -5689,8 +6615,10 @@ namespace
     return steps;
   }
 
-  /// The undo the button asked for, once the sim took what the gesture ordered its units, so that its plan reads the
-  /// queues the sim holds (a paused game's after it resumed, a lagging one's its lag later).
+  /**
+   * The undo the button asked for, once the sim took what the gesture ordered its units, so that its plan reads the
+   * queues the sim holds (a paused game's after it resumed, a lagging one's its lag later).
+   */
   void TryUndo()
   {
     if (ClicksRun() || !gRecord.asked || gRecord.number == 0 || !moho::UI_GamePlaying() || gDrag != Drag::kNone) {
@@ -5738,8 +6666,10 @@ namespace
     StartClicks(std::move(clicks));
   }
 
-  /// The undo of a draft the cross or two fingers' tap dropped (Kept::kDraft): it is open again as it was, its builders
-  /// with it, and an order mode armed since the drop ends, as none stays armed while plans wait (griff.lua DraftBack).
+  /**
+   * The undo of a draft the cross or two fingers' tap dropped (Kept::kDraft): it is open again as it was, its builders
+   * with it, and an order mode armed since the drop ends, as none stays armed while plans wait (griff.lua DraftBack).
+   */
   void DraftBack()
   {
     Record record = std::move(gRecord);
@@ -5755,8 +6685,10 @@ namespace
     SayUndone(record.number, kUndoneWhole);
   }
 
-  /// The undo of a control group a rest stored over (Kept::kGroup): the units it held that live are the group again, as
-  /// FAF stores a selection (griff.lua GroupBack), at once, as nothing is clicked or ordered.
+  /**
+   * The undo of a control group a rest stored over (Kept::kGroup): the units it held that live are the group again, as
+   * FAF stores a selection (griff.lua GroupBack), at once, as nothing is clicked or ordered.
+   */
   void GroupBack()
   {
     Record record = std::move(gRecord);
@@ -5767,8 +6699,10 @@ namespace
     SayUndone(record.number, back ? kUndoneWhole : kNotUndone);
   }
 
-  /// The undo of a waypoint a finger dragged (Kept::kWaypoint): its order is aimed again at what it was, as FAF's drag
-  /// aims it, where the order still waits and the unit it was on, if any, lives.
+  /**
+   * The undo of a waypoint a finger dragged (Kept::kWaypoint): its order is aimed again at what it was, as FAF's drag
+   * aims it, where the order still waits and the unit it was on, if any, lives.
+   */
   void WaypointBack()
   {
     const Record record = std::move(gRecord);
@@ -5783,8 +6717,10 @@ namespace
     SayUndone(record.number, back ? kUndoneWhole : kNotUndone);
   }
 
-  /// The undo's button was tapped for record `number`: a gesture's orders taken back, now or once the tick's or another
-  /// undo's clicks are over; what a gesture of Griff's own changed put back at once.
+  /**
+   * The undo's button was tapped for record `number`: a gesture's orders taken back, now or once the tick's or another
+   * undo's clicks are over; what a gesture of Griff's own changed put back at once.
+   */
   void UndoTask(
     const Argument number
   )
@@ -5813,8 +6749,10 @@ namespace
     }
   }
 
-  /// The cross, or two fingers' tap in the draft: it goes, with nothing ordered, and one of plans enough is a record of
-  /// Griff's own (moho::griff::undo::DropSavesWork), which the undo's button brings back as it was.
+  /**
+   * The cross, or two fingers' tap in the draft: it goes, with nothing ordered, and one of plans enough is a record of
+   * Griff's own (moho::griff::undo::DropSavesWork), which the undo's button brings back as it was.
+   */
   void DraftDropTask(
     const Argument
   )
@@ -5844,8 +6782,10 @@ namespace
     }
   }
 
-  /// A tap on the cross, Griff's Esc (EscapeNow): the draft goes as the cross dropped it, else FAF's armed command mode
-  /// ends, else the selection goes, as FAF's HandleEsc puts them away.
+  /**
+   * A tap on the cross, Griff's Esc (EscapeNow): the draft goes as the cross dropped it, else FAF's armed command mode
+   * ends, else the selection goes, as FAF's HandleEsc puts them away.
+   */
   void EscapeTask(
     const Argument
   )
@@ -5862,8 +6802,10 @@ namespace
     }
   }
 
-  /// A draft gesture's task by its phase (TouchInput::kDraftShow, kDraftEnd, kDraftAbort): shown as the finger moves,
-  /// which coalesces, its end, or given up.
+  /**
+   * A draft gesture's task by its phase (TouchInput::kDraftShow, kDraftEnd, kDraftAbort): shown as the finger moves,
+   * which coalesces, its end, or given up.
+   */
   void RunDraft(
     const int phase,
     void (*show)(Argument),
@@ -5881,7 +6823,9 @@ namespace
     }
   }
 
-  /// A velocity for a task's argument (SignedCoordinate).
+  /**
+   * A velocity for a task's argument (SignedCoordinate).
+   */
   [[nodiscard]] int Velocity(
     const float pixelsASecond
   )
@@ -5907,6 +6851,7 @@ void moho::griff::input::SetGriff(
   gDepositReach.store(sizes.depositReach);
   gAimLift.store(sizes.aimLift);
   gPull.store(sizes.pull);
+  gAttackReach.store(sizes.attackReach);
   moho::griff::lasso::gLeastWidth.store(sizes.lasso);
   gDragsWaypoints.store(sizes.dragsWaypoints);
   gDrawsFromGroups.store(sizes.drawsFromGroups);
@@ -5960,6 +6905,15 @@ moho::griff::input::Handle moho::griff::input::HandleNow()
   handle.stroke = static_cast<int>(answer >> 32);
   handle.strokeEnd = static_cast<int>(answer & 0xFFFFFFFF);
   return handle;
+}
+
+bool moho::griff::input::OnSelectedUnit(
+  const int x,
+  const int y
+)
+{
+  const std::lock_guard<std::mutex> lock(gHandleMutex);
+  return gOn.load() && gCircles.routes.Hit(static_cast<float>(x), static_cast<float>(y));
 }
 
 std::uint64_t moho::griff::input::CircleAt(

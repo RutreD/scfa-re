@@ -142,7 +142,12 @@ namespace moho
       // on the receiving side. The retrieve task is created with an empty
       // tracked-unit set.
       EntitySetTemplate<Unit> emptyTracked{};
-      (void)CUnitCarrierRetrieve::Create(this, emptyTracked);
+      // Added in our engine implementation: a script of its start can end the order and delete this task.
+      const bool* const destroyed = mDestroyFlag;
+      CUnitCarrierRetrieve::Create(this, emptyTracked);
+      if (IsTaskDestroyed(destroyed)) {
+        return 1;
+      }
 
       mTaskState = TASKSTATE_Waiting;
       return 1;
@@ -169,10 +174,16 @@ namespace moho
       command.mOri = Zeroed<moho::math::Quaternionf>();
       command.unk4C = 1.0f;
 
-      (void)IssueCommandToSelectedUnits(mUnit->SimulationRef, mCarriedUnits, command, true);
+      // Added in our engine implementation: the old orders of the stored units end here, and their scripts can end this
+      // one, which deletes this task.
+      Unit* const carrier = mUnit;
+      const bool* const destroyed = mDestroyFlag;
+      (void)IssueCommandToSelectedUnits(carrier->SimulationRef, mCarriedUnits, command, true);
 
-      mTaskState = TASKSTATE_Starting;
-      mUnit->AiTransport->TransportResetReservation();
+      if (!IsTaskDestroyed(destroyed)) {
+        mTaskState = TASKSTATE_Starting;
+      }
+      carrier->AiTransport->TransportResetReservation();
       return 0;
     }
 
@@ -199,6 +210,7 @@ namespace moho
       unloadTransform.orient_.y = 0.0f;
       unloadTransform.orient_.z = 0.0f;
       unloadTransform.pos_ = moho::math::Vector3f{};
+      const bool* const destroyed = mDestroyFlag;
       mUnit->AiTransport->TransportRemoveFromStorage(next, unloadTransform);
 
       next->SetPendingTransform(unloadTransform, 1.0f);
@@ -206,7 +218,10 @@ namespace moho
       next->AdvanceCoords();
       // (memmove-compacting erase) -- the launched unit leaves the carried set,
       // so the next Starting tick launches the next one.
-      (void)mCarriedUnits.Remove(next);
+      // Added in our engine implementation: unless a script of the launch ended the order and deleted this task.
+      if (!IsTaskDestroyed(destroyed)) {
+        (void)mCarriedUnits.Remove(next);
+      }
 
       // The unloaded orientation's forward (+Z) axis -- (2(xz + wy), 2(yz -
       // wx), 1 - 2(x^2 + y^2)) -- scaled by Air.MaxAirspeed.

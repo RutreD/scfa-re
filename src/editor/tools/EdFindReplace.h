@@ -30,7 +30,9 @@ namespace scfa::editor
     FirstPart, // the symmetry's first part: the objects the others are copies of
   };
 
-  /** What the dialog does with the matches: Select matches, or Replace all (with a type, or deleting them). */
+  /**
+   * What the dialog does with the matches: Select matches, or Replace all (with a type, or deleting them).
+   */
   enum class FindAction
   {
     Select,
@@ -56,10 +58,14 @@ namespace scfa::editor
     int group = 0;
   };
 
-  /** Each kind's types with how many there are: kinds in order, then the most first, then by name. */
+  /**
+   * Each kind's types with how many there are: kinds in order, then the most first, then by name.
+   */
   [[nodiscard]] std::vector<FindTypeCount> CountFindTypes(const std::vector<FindObject>& objects);
 
-  /** The positions in `objects` of every one of this kind and type within `scope`. */
+  /**
+   * The positions in `objects` of every one of this kind and type within `scope`.
+   */
   [[nodiscard]] std::vector<int>
   FindMatches(const std::vector<FindObject>& objects, FindKind kind, const std::string& type, FindScope scope);
 
@@ -69,8 +75,12 @@ namespace scfa::editor
    */
   [[nodiscard]] bool InFirstPart(int width, int height, Symmetry symmetry, int turns, float x, float z);
 
-  /** "marker", "unit", "prop", "decal". */
+  /**
+   * "marker", "unit", "prop", "decal".
+   */
   [[nodiscard]] const char* FindKindName(FindKind kind) noexcept;
-  /** A type as the dialog shows it: a path's file name without its extension (`pine06`), else the type itself. */
+  /**
+   * A type as the dialog shows it: a path's file name without its extension (`pine06`), else the type itself.
+   */
   [[nodiscard]] std::string FindTypeLabel(FindKind kind, const std::string& type);
 } // namespace scfa::editor

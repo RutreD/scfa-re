@@ -245,7 +245,8 @@ namespace scfa::remote
       everything,
       fresh || std::exchange(client.commandsWhole, false),
       translate,
-      client.commandLane
+      client.commandLane,
+      idMaps && HeldFramesOn() ? RecognisedContacts(army) : std::span<const std::uint32_t>()
     );
     wire::EncodeCommandLane(client.commandLane, client.commandBytes);
     client.bytes += static_cast<std::uint32_t>(client.commandBytes.size());
@@ -279,6 +280,10 @@ namespace scfa::remote
           mClients[army].fresh = true;
         }
       }
+    }
+    if (wire::CSessionTableWriters* const session = SessionTables(); session != nullptr) {
+      mBeatEdits.Clear();
+      (void)session->WriteEdits(mBeatEdits);
     }
     if (mLuaRouting && mRouter == nullptr) {
       mRouter = std::make_unique<CSyncRouter>(armyCount);
@@ -553,6 +558,17 @@ namespace scfa::remote
     return owed;
   }
 
+  void CViewLanes::SendTables(
+    const std::size_t army
+  )
+  {
+    const wire::CClientTables* const tables = ClientTables(army);
+    wire::BitWriter record;
+    if (tables != nullptr && tables->WriteRecord(mClients[army].tablesHeld, mBeatEdits, record)) {
+      OnTablesRecord(army, record);
+    }
+  }
+
   void CViewLanes::Send(
     const std::size_t army
   )
@@ -562,16 +578,27 @@ namespace scfa::remote
     const auto view = static_cast<std::int32_t>(army);
     if (!HasView(view)) {
       client.grids.clear();
-      return; // no client
+      if (army < static_cast<std::size_t>(ArmyCount())) {
+        SendTables(army);
+      }
+      return; // no client, or one that gets its view later
     }
-    const bool check = ViewBeat() % kCheckEveryBeats == 0u;
+    wire::CClientTables* const tables = ClientTables(army);
     if (army >= static_cast<std::size_t>(ArmyCount())) {
-      // A team's view: its frame, once, for its players' messages.
+      // A team's view: its frame, once, for its players' messages. Not the observer view's: whoever watches it has
+      // tables of their own (`ClientTables`).
+      if (IsObserverSlot(army)) {
+        return;
+      }
       client.teamFrame.Clear();
-      if (!EncodeHeldFrame(view, client.teamFrame)) {
+      if (!EncodeHeldFrame(view, client.teamFrame, tables)) {
         ++client.failures;
       }
-      client.teamHash = check ? HeldFrameHash(view) : 0u;
+      // Any of its players whose frames are few enough together for a check finds the hash made.
+      client.teamHash.reset();
+      if (ChecksBeat(ViewBeat(), mCheckEvery, HeldCount(view))) {
+        client.teamHash = HeldFrameHash(view, tables);
+      }
       return;
     }
     bool ok = true;
@@ -583,7 +610,7 @@ namespace scfa::remote
 
     // Entity lanes: the view's frame against the one its client holds.
     wire::BitWriter frameWriter;
-    if (fresh ? EncodeWholeHeldFrame(view, frameWriter) : EncodeHeldFrame(view, frameWriter)) {
+    if (fresh ? EncodeWholeHeldFrame(view, frameWriter, tables) : EncodeHeldFrame(view, frameWriter, tables)) {
       client.bytes += static_cast<std::uint32_t>(frameWriter.Bytes().size());
     } else {
       ++client.failures;
@@ -669,10 +696,11 @@ namespace scfa::remote
           client.poseKeys,
           client.poseBeat++,
           client.owedPoses,
-          poseWriter
+          poseWriter,
+          tables
         );
       } else {
-        posesOk = Poses().EncodeView(blipView, client.poseUnitsNext, client.poseUnits, fresh, poseWriter);
+        posesOk = Poses().EncodeView(blipView, client.poseUnitsNext, client.poseUnits, fresh, poseWriter, tables);
       }
       if (posesOk && mPoseCheck) {
         CheckPoses(blipView, client, poseWriter);
@@ -723,26 +751,33 @@ namespace scfa::remote
       lanes.commands = &client.commandBytes;
       lanes.commandLane = &client.commandLane;
     }
+    // The team's frame goes once for all its players, except to one who holds none of it or watches everything.
+    const std::size_t teamSlot = TeamSlotOf(army);
+    const bool withTeam = teamSlot != army && !CutFromTeam(army);
+    lanes.teamEntities = withTeam ? HeldCount(static_cast<std::int32_t>(teamSlot)) : 0u;
     // A whole view carries its check, so a client that asked for one knows at once that it holds the right frames.
-    lanes.check = check || fresh;
-    lanes.frameHash = lanes.check ? HeldFrameHash(view) : 0u;
-    // The team's frame goes once for all its players, except to one who holds none of it.
-    wire::BitWriter wholeTeamFrame;
-    if (const std::size_t teamSlot = TeamSlotOf(army); teamSlot != army && !CutFromTeam(army)) {
+    lanes.check = fresh || ChecksBeat(ViewBeat(), mCheckEvery, HeldCount(view) + lanes.teamEntities);
+    lanes.frameHash = lanes.check ? HeldFrameHash(view, tables) : 0u;
+    wire::BitWriter ownTeamFrame;
+    if (withTeam) {
+      const auto team = static_cast<std::int32_t>(teamSlot);
+      const bool watches = IsObserverSlot(teamSlot);
       lanes.team = &mClients[teamSlot].teamFrame;
-      if (fresh) {
-        if (!EncodeWholeHeldFrame(static_cast<std::int32_t>(teamSlot), wholeTeamFrame)) {
+      if (fresh || watches) {
+        if (!(fresh ? EncodeWholeHeldFrame(team, ownTeamFrame, tables) : EncodeHeldFrame(team, ownTeamFrame, tables))) {
           ++client.failures;
           lanes.ok = false;
         }
-        lanes.team = &wholeTeamFrame;
+        lanes.team = &ownTeamFrame;
       }
-      lanes.teamEntities = HeldCount(static_cast<std::int32_t>(teamSlot));
-      // The team's view hashed itself only on a check's beat; between them a whole view hashes it here.
-      lanes.teamHash =
-        check ? mClients[teamSlot].teamHash : (fresh ? HeldFrameHash(static_cast<std::int32_t>(teamSlot)) : 0u);
+      // A whole view between two checks, or one who watches everything, finds no hash of the team's.
+      if (lanes.check) {
+        const std::optional<std::uint64_t>& made = mClients[teamSlot].teamHash;
+        lanes.teamHash = made && !watches ? *made : HeldFrameHash(team, tables);
+      }
       client.bytes += static_cast<std::uint32_t>(lanes.team->Bytes().size());
     }
+    SendTables(army);
     OnLanesEncoded(army, lanes);
   }
 } // namespace scfa::remote

@@ -129,8 +129,9 @@ namespace moho
   /**
    * Sets one navigator goal for `dispatchTask->mUnit`, then allocates and
    * constructs one `CUnitMoveTask` when navigator state is available.
+   * Added in our engine implementation: false when a script ended the order, which deletes the task that asked too.
    */
-  void NewMoveTask(
+  [[nodiscard]] bool NewMoveTask(
     const SNavGoal& goal,
     CCommandTask* dispatchTask,
     std::uint8_t requiresTransportCategoryCheck,

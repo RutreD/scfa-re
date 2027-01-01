@@ -38,7 +38,9 @@ namespace moho
    */
   extern bool sSimSoundsForClients;
 
-  /** Whether a sim of this program has a sound manager: only then does what it plays reach a view. */
+  /**
+   * Whether a sim of this program has a sound manager: only then does what it plays reach a view.
+   */
   [[nodiscard]] inline bool SimHasSounds()
   {
     return sSimSoundsForClients || (sSoundEnabled != nullptr && sSoundEnabled());

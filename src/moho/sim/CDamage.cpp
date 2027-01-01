@@ -385,8 +385,10 @@ namespace moho
     }
   }
 
-  // moho::IArmy::IsAlly is shadowed on CArmyImpl by the same-named cached-flag data
-  // member, so replicate the ally-bitset membership test.
+  /**
+   * moho::IArmy::IsAlly is shadowed on CArmyImpl by the same-named cached-flag data
+   * member, so replicate the ally-bitset membership test.
+   */
   [[nodiscard]] bool ArmyIsAlly(
     const CArmyImpl* const army,
     const std::uint32_t armyIndex
@@ -415,75 +417,80 @@ namespace moho
     return sphere.Radius >= length;
   }
 
-  // One shield the damage sphere intersects, paired with the amount that shield
-  // absorbs (from RunScriptOnGetDamageAbsorption). Element of the intrusive list
-  // SIM_DoDamage builds and func_DoDamageRing consumes.
-  struct SShieldDamageEntry
-  {
-    Shield* shield;
-    float absorption;
-  };
-
   /**
-   * Collects the shields that stand between `damage.mOrigin` and the outside world: for every live shield in
-   * `sim->mShields` whose collision volume the damage sphere (mRadius, falling back to mMaxRadius for ring damage).
+   * Whether `damage` reaches `shield` from outside of it. Runs no script and changes nothing.
    */
+  [[nodiscard]] bool DamageReachesShield(
+    const CDamage& damage,
+    const Shield* const shield
+  )
+  {
+    if (shield == nullptr) {
+      return false;
+    }
+    CColPrimitiveBase* const shieldShape = shield->CollisionExtents;
+    if (shieldShape == nullptr) {
+      return false;
+    }
+
+    if (!damage.mDamageFriendly) {
+      const Entity* const instigator = damage.mInstigator.GetObjectPtr();
+      const CArmyImpl* const shieldArmy = shield->ArmyRef;
+      if (instigator != nullptr && shieldArmy != nullptr) {
+        const CArmyImpl* const instigatorArmy = instigator->ArmyRef;
+        const std::uint32_t instigatorIndex =
+          instigatorArmy != nullptr ? static_cast<std::uint32_t>(instigatorArmy->mConstDat.mArmyIndex) : 0xFFFFFFFFu;
+        if (ArmyIsAlly(shieldArmy, instigatorIndex)) {
+          return false;
+        }
+      }
+    }
+
+    if (const moho::math::Sphere3f* const shieldSphere = shieldShape->GetSphere()) {
+      moho::math::Sphere3f containmentSphere{};
+      containmentSphere.Center = shieldSphere->Center;
+      containmentSphere.Radius = shieldSphere->Radius - 0.1f;
+      if (PointInsideSphere(damage.mOrigin, containmentSphere)) {
+        return false;
+      }
+    }
+
+    CollisionResult collisionScratch{};
+    moho::math::Sphere3f damageSphere{};
+    damageSphere.Center = damage.mOrigin;
+    damageSphere.Radius = damage.mRadius;
+    if (shieldShape->CollideSphere(&damageSphere, &collisionScratch)) {
+      return true;
+    }
+    if (damage.mMethod != CDamage_RING_EFFECT) {
+      return false;
+    }
+    damageSphere.Radius = damage.mMaxRadius;
+    return shieldShape->CollideSphere(&damageSphere, &collisionScratch);
+  }
+
   void SIM_DoDamage(
     Sim* const sim,
     fa::list<SShieldDamageEntry>& absorbingShields,
     const CDamage& damage
   )
   {
-    fa::list<Shield*> shieldSnapshot = sim->mShields;
-    for (Shield* const shield : shieldSnapshot) {
-      if (shield == nullptr) {
+    // Most damage reaches no shield, and up to the first one that it does reach no script can change the list. A script
+    // of a shield can: the walk goes on over the shields that stood in the list before it.
+    const fa::list<Shield*>& shields = sim->mShields;
+    auto first = shields.begin();
+    while (first != shields.end() && !DamageReachesShield(damage, *first)) {
+      ++first;
+    }
+    scfa::core::FastVectorN<Shield*, 64> rest{};
+    for (; first != shields.end(); ++first) {
+      rest.PushBack(*first);
+    }
+
+    for (Shield* const shield : rest) {
+      if (!DamageReachesShield(damage, shield)) {
         continue;
       }
-      CColPrimitiveBase* const shieldShape = shield->CollisionExtents;
-      if (shieldShape == nullptr) {
-        continue;
-      }
-
-      if (!damage.mDamageFriendly) {
-        Entity* const instigator = damage.mInstigator.GetObjectPtr();
-        if (instigator != nullptr) {
-          CArmyImpl* const shieldArmy = shield->ArmyRef;
-          if (shieldArmy != nullptr) {
-            CArmyImpl* const instigatorArmy = instigator->ArmyRef;
-            const std::uint32_t instigatorIndex = instigatorArmy != nullptr
-              ? static_cast<std::uint32_t>(instigatorArmy->mConstDat.mArmyIndex)
-              : 0xFFFFFFFFu;
-            if (ArmyIsAlly(shieldArmy, instigatorIndex)) {
-              continue;
-            }
-          }
-        }
-      }
-
-      if (const moho::math::Sphere3f* const shieldSphere = shieldShape->GetSphere()) {
-        moho::math::Sphere3f containmentSphere{};
-        containmentSphere.Center = shieldSphere->Center;
-        containmentSphere.Radius = shieldSphere->Radius - 0.1f;
-        if (PointInsideSphere(damage.mOrigin, containmentSphere)) {
-          continue;
-        }
-      }
-
-      CollisionResult collisionScratch{};
-      moho::math::Sphere3f damageSphere{};
-      damageSphere.Center = damage.mOrigin;
-      damageSphere.Radius = damage.mRadius;
-      bool intersects = shieldShape->CollideSphere(&damageSphere, &collisionScratch);
-      if (damage.mMethod == CDamage_RING_EFFECT && !intersects) {
-        moho::math::Sphere3f maxDamageSphere{};
-        maxDamageSphere.Center = damage.mOrigin;
-        maxDamageSphere.Radius = damage.mMaxRadius;
-        intersects = shieldShape->CollideSphere(&maxDamageSphere, &collisionScratch);
-      }
-      if (!intersects) {
-        continue;
-      }
-
       if (damage.mAmount <= 0.0f) {
         // Damage is already spent -- model as 0.0f (harmless, since
         // ComputeShieldedDamage starts every entity from mAmount and no amount

@@ -9,7 +9,9 @@
 
 namespace scfa::editor
 {
-  /** What a card says under its picture: the title (bold), a detail line, and a third line (when, or where). */
+  /**
+   * What a card says under its picture: the title (bold), a detail line, and a third line (when, or where).
+   */
   struct EdCardText
   {
     std::string title;
@@ -38,6 +40,8 @@ namespace scfa::editor
     bool picked = false
   );
 
-  /** A card's height for a picture this tall (the three lines under it). */
+  /**
+   * A card's height for a picture this tall (the three lines under it).
+   */
   [[nodiscard]] float KindCardHeight(float pictureHeight);
 } // namespace scfa::editor

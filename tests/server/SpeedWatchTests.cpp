@@ -27,7 +27,9 @@ namespace
   using scfa::server::SSpeedNews;
   using scfa::server::SSpeedSample;
 
-  /** Samples once a second over `[from, to)` and adds up what they reported. */
+  /**
+   * Samples once a second over `[from, to)` and adds up what they reported.
+   */
   struct SRun
   {
     int requestChanges = 0;

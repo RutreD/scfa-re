@@ -41,6 +41,21 @@ namespace {
         RegisterFeature(feature);
       }
       RegisterSwitch("foam", "Simulated foam", "ren_Foam");
+      {
+        Feature feature;
+        feature.key = "scale";
+        feature.title = "3D resolution";
+        feature.console = "ren_Scale";
+        feature.states = {
+          {"Default", "-1", "-1", &DefaultText},
+          {"100%", "100", "1"},
+          {"Traced", "rays", "1", nullptr, "ren_Rays 1", StateNeeds::RayTracing}
+        };
+        const std::string_view start = StartingStateKey(feature.key, DeviceClass::High);
+        feature.defaultLevel =
+          static_cast<int>(std::ranges::find(feature.states, start, &FeatureState::key) - feature.states.begin());
+        RegisterFeature(feature);
+      }
       render::Feature hills;
       hills.key = "hills";
       hills.title = "Hill Shadows";
@@ -83,7 +98,9 @@ end
 
 class Registry(unittest.TestCase):
     def setUp(self):
-        self.rows = {row["key"]: row for row in graphics.registered(SOURCE, {"kGlowDefault": 2}.get)}
+        self.rows = {
+            row["key"]: row for row in graphics.registered(SOURCE, {"kGlowDefault": 2}.get, {"scale": "-1"}.get)
+        }
 
     def test_a_feature_has_its_texts_states_and_the_default_a_constant_names(self):
         glow = self.rows["glow"]
@@ -98,10 +115,36 @@ class Registry(unittest.TestCase):
         self.assertEqual(self.rows["glow"]["defaults"], {"D3D11": "off"})
         self.assertEqual(self.rows["hills"]["renderers"], ["Vulkan"])
 
+    def test_a_state_with_a_function_for_its_text_and_a_default_named_elsewhere_are_read(self):
+        scale = self.rows["scale"]
+        states = [(state["text"], state["key"]) for state in scale["states"]]
+        self.assertEqual(states, [("Default", "-1"), ("100%", "100"), ("Traced", "rays")])
+        # a state's second command, and what it asks of the renderer
+        self.assertEqual(scale["consoles"], ["ren_Scale", "ren_Rays"])
+        needs = [state.get("needs", "") for state in scale["states"]]
+        self.assertEqual(needs, ["", "", "a graphics card that traces rays"])
+        self.assertEqual(scale["default"], "-1")
+
     def test_a_feature_filled_by_a_helper_is_read_from_the_helper_s_call(self):
         foam = self.rows["foam"]
         self.assertEqual((foam["title"], foam["console"], foam["default"]), ("Simulated foam", "ren_Foam", "1"))
         self.assertEqual(foam["renderers"], ["D3D11", "D3D12", "Vulkan"])
+
+
+class StartingKey(unittest.TestCase):
+    TABLE = """
+    constexpr StartingOption kStartingOptions[] = {
+      {"render_scale", {"0", "0", "-1", "-2"}, "50"},
+      {"fidelity", {"0", "1", "2", "3"}},
+    };
+    """
+
+    def test_it_is_the_strong_card_s_with_and_without_a_value_for_the_processor(self):
+        self.assertEqual(graphics.starting_key(self.TABLE, "render_scale"), "-2")
+        self.assertEqual(graphics.starting_key(self.TABLE, "fidelity"), "3")
+
+    def test_a_row_that_the_table_lacks_has_none(self):
+        self.assertIsNone(graphics.starting_key(self.TABLE, "glow"))
 
 
 class LuaRows(unittest.TestCase):

@@ -27,9 +27,13 @@ namespace scfa::editor
   class EdNodeCanvas
   {
   public:
-    /** The image a node shows under its pins (0: none). */
+    /**
+     * The image a node shows under its pins (0: none).
+     */
     using ThumbnailFn = std::function<std::uint64_t(const GraphNode&)>;
-    /** A short warning a node shows in its header's tooltip and as a red outline (empty: none). */
+    /**
+     * A short warning a node shows in its header's tooltip and as a red outline (empty: none).
+     */
     using WarningFn = std::function<std::string(const GraphNode&)>;
 
     void SetThumbnails(
@@ -38,7 +42,9 @@ namespace scfa::editor
     {
       mThumbnail = std::move(fn);
     }
-    /** Which node types keep the square under their pins (default: those with an output). */
+    /**
+     * Which node types keep the square under their pins (default: those with an output).
+     */
     using HasSquareFn = std::function<bool(const NodeType&)>;
     void SetHasSquare(
       HasSquareFn fn
@@ -46,7 +52,9 @@ namespace scfa::editor
     {
       mHasSquare = std::move(fn);
     }
-    /** Draws a node's own picture into the square (a curve's plot); true when it drew (else the thumbnail shows). */
+    /**
+     * Draws a node's own picture into the square (a curve's plot); true when it drew (else the thumbnail shows).
+     */
     using DrawSquareFn = std::function<bool(const GraphNode&, ImDrawList*, float x0, float y0, float x1, float y1)>;
     void SetDrawSquare(
       DrawSquareFn fn
@@ -61,7 +69,9 @@ namespace scfa::editor
       mWarning = std::move(fn);
     }
 
-    /** Draws into the rest of the current window; true while the graph changed this frame. */
+    /**
+     * Draws into the rest of the current window; true while the graph changed this frame.
+     */
     bool Draw(NodeGraph& graph);
 
     [[nodiscard]] const std::set<int>& Selection() const noexcept
@@ -75,17 +85,25 @@ namespace scfa::editor
     {
       mSelection = std::move(ids);
     }
-    /** What a move of `selection` drags: it and the nodes inside the frames in it. */
+    /**
+     * What a move of `selection` drags: it and the nodes inside the frames in it.
+     */
     [[nodiscard]] std::set<int> MoveSetFor(const NodeGraph& graph, const std::set<int>& selection) const;
-    /** Adds a node of the type at the canvas's centre (the palette panel's double-click or drop). */
+    /**
+     * Adds a node of the type at the canvas's centre (the palette panel's double-click or drop).
+     */
     int AddAtCentre(NodeGraph& graph, const std::string& type);
-    /** Frames everything at the next frame (a graph opened), and fits again on resizes until moved. */
+    /**
+     * Frames everything at the next frame (a graph opened), and fits again on resizes until moved.
+     */
     void FrameAll() noexcept
     {
       mFrameNext = true;
       mAutoFit = true;
     }
-    /** A palette panel's item being dragged is dropped here: the payload's id. */
+    /**
+     * A palette panel's item being dragged is dropped here: the payload's id.
+     */
     static constexpr const char* kPalettePayload = "SCFA_GRAPH_NODE";
 
   private:
@@ -107,7 +125,9 @@ namespace scfa::editor
 
     void DrawPalettePopup(NodeGraph& graph);
     bool PaletteList(NodeGraph& graph, const char* filter, float x, float y);
-    /** Fits the graph (or the selection) to the canvas; `readable`: no smaller than 60 %, centred on the selection. */
+    /**
+     * Fits the graph (or the selection) to the canvas; `readable`: no smaller than 60 %, centred on the selection.
+     */
     void Frame(const NodeGraph& graph, bool selectionOnly, bool readable);
 
     ThumbnailFn mThumbnail;
@@ -118,10 +138,14 @@ namespace scfa::editor
     float mPanX = 40.0f;
     float mPanY = 200.0f;
     float mZoom = 1.0f;
-    /** Pixels a graph unit at zoom 1 (Em(1): the panels' scale), and at the zoom now. */
+    /**
+     * Pixels a graph unit at zoom 1 (Em(1): the panels' scale), and at the zoom now.
+     */
     float mUnit = 1.0f;
     float mScale = 1.0f;
-    /** Fitted on open and resize until the view is moved (F fits again); the node count it last fitted. */
+    /**
+     * Fitted on open and resize until the view is moved (F fits again); the node count it last fitted.
+     */
     bool mAutoFit = true;
     std::size_t mFitNodes = 0;
     float mCanvasX = 0.0f;
@@ -133,10 +157,14 @@ namespace scfa::editor
     float mDragStartX = 0.0f;
     float mDragStartY = 0.0f;
     bool mRightMoved = false;
-    /** What a move drags: the selection and the nodes inside the frames in it. */
+    /**
+     * What a move drags: the selection and the nodes inside the frames in it.
+     */
     std::set<int> mMoving;
     PinHit mLinkFrom;
-    // The palette popup: where it opened (graph units) and the pin a new node links to.
+    /**
+     * The palette popup: where it opened (graph units) and the pin a new node links to.
+     */
     float mPopupX = 0.0f;
     float mPopupY = 0.0f;
     PinHit mPopupPin;
@@ -144,6 +172,8 @@ namespace scfa::editor
     bool mPopupFocus = false;
   };
 
-  /** A category's header colour (ImU32). */
+  /**
+   * A category's header colour (ImU32).
+   */
   std::uint32_t NodeCategoryColor(const std::string& category);
 } // namespace scfa::editor

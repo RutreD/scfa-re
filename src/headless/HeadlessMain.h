@@ -8,6 +8,8 @@
  */
 int HEADLESS_Main(int argc, char** argv);
 
-// Added in our engine implementation (replay timeline): set in the game's exe (GameEntry.cpp), and read by its WinMain,
-// for `/replaykeyframes`.
+/**
+ * Added in our engine implementation (replay timeline): set in the game's exe (GameEntry.cpp), and read by its WinMain,
+ * for `/replaykeyframes`.
+ */
 extern int (*gGameReplayPlayerMain)(int argc, char** argv);

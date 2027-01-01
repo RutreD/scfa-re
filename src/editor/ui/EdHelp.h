@@ -4,7 +4,9 @@
 
 namespace scfa::editor
 {
-  /** Whether the panels' help shows in full (View > Full help text), or as one line with the rest on hover. */
+  /**
+   * Whether the panels' help shows in full (View > Full help text), or as one line with the rest on hover.
+   */
   bool& FullHelpText();
 
   /**

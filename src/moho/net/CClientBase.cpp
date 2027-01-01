@@ -354,16 +354,15 @@ void CClientBase::Process(
 
     // Added in our engine implementation: the hash this client reports for that stream,
     // when it sent one. Our own acks describe our own copy, so there is nothing to
-    // compare. Issue #285: with announcements on (net_PeerFeatures), a report counts only
-    // from a peer that announced OrderStreamCheck; reports before its announcement are
-    // skipped. Off, the message's size says it, as before. The bytes sent don't change
-    // either way.
+    // compare. Issue #285: a peer that announced what it supports (net_PeerFeatures) counts
+    // only with OrderStreamCheck in it. From one that announced nothing, an older build or one
+    // with announcements off, the message's size says it. The bytes sent don't change either way.
     CommandStreamCheck* const streamCheck = mManager->mStreamCheck.get();
-    const bool reportAnnounced = net_PeerFeatures == 0 ||
-      (mManager->mPeerFeatures != nullptr &&
-       mManager->mPeerFeatures->PeerSupports(mIndex, EPeerFeature::OrderStreamCheck));
+    const CPeerFeatures* const features = net_PeerFeatures != 0 ? mManager->mPeerFeatures.get() : nullptr;
+    const bool reportCounts = features == nullptr || !features->PeerAnnounced(mIndex) ||
+      features->PeerSupports(mIndex, EPeerFeature::OrderStreamCheck);
     if (
-      streamCheck != nullptr && this != mManager->mLocalClient && reportAnnounced &&
+      streamCheck != nullptr && this != mManager->mLocalClient && reportCounts &&
       static_cast<std::size_t>(msg.GetMessageSize()) >=
         sizeof(uint8_t) + sizeof(int32_t) + CommandStreamCheck::kAckDigestBytes
     ) {
@@ -521,7 +520,9 @@ void CClientBase::ApplyIncomingGameSpeedRequest(
   }
 }
 
-/** The third parameter goes straight to `WriteSetCommandSourceMessage`, which reads and writes it as a dword. */
+/**
+ * The third parameter goes straight to `WriteSetCommandSourceMessage`, which reads and writes it as a dword.
+ */
 void CClientBase::UpdateState(
   const int beat,
   CommandSourceId* const lastEmittedSource,
@@ -544,6 +545,11 @@ void CClientBase::UpdateState(
   CMessage message{};
   mPipe.VirtFlush();
 
+  // Added in our engine implementation (issue #721): the turn a client speaks for a carried player in, from the message
+  // that names its source to the one that names the client's own again.
+  int carriedTurn = -1;
+  bool carriedTurnEmpty = false;
+
   while (static_cast<int32_t>(mDispatchedBeat - static_cast<uint32_t>(beat)) < 0) {
     if (mEjectPending) {
       int earliestEjectBeat = static_cast<int>(mQueuedBeat);
@@ -563,6 +569,7 @@ void CClientBase::UpdateState(
           if (mManager->mEjectedStayCarried && source < mManager->mBecameCarriedAtBeat.size()) {
             (void)mManager->mCarriedSources.Add(source);
             mManager->mBecameCarriedAtBeat[source].store(std::max(beat, 1), std::memory_order_relaxed);
+            mManager->mCarriedOrdersIn[source].store(0, std::memory_order_relaxed);
             continue;
           }
           WriteSetCommandSourceMessage(source, outPipe, lastEmittedSource);
@@ -590,6 +597,7 @@ void CClientBase::UpdateState(
         int32_t beatDelta = 0;
         reader.ReadExact(beatDelta);
         mDispatchedBeat += static_cast<uint32_t>(beatDelta);
+        carriedTurn = -1;
         break;
       }
 
@@ -601,6 +609,19 @@ void CClientBase::UpdateState(
         // Added in our engine implementation (issue #720): who speaks for a carried player serves it.
         if (mManager->mCarriedSources.Contains(claimedSource)) {
           mManager->mCarriedSpeaker[claimedSource].store(static_cast<std::int8_t>(mIndex), std::memory_order_relaxed);
+        }
+
+        // Issue #721: a carried player's source named again in its turn stands for an order that didn't go in, and a
+        // turn with nothing in it says the player has come to this client.
+        if (carriedTurn >= 0 && carriedTurn == claimedSource) {
+          mManager->CountCarriedOrder(claimedSource);
+          carriedTurnEmpty = false;
+        } else {
+          if (carriedTurn >= 0 && carriedTurnEmpty) {
+            mManager->NoteCarriedArrival(*this, static_cast<CommandSourceId>(carriedTurn));
+          }
+          carriedTurn = mManager->mCarriedSources.Contains(claimedSource) ? claimedSource : -1;
+          carriedTurnEmpty = true;
         }
 
         // Added in our engine implementation (issue #719): any client may speak for a carried player.
@@ -682,6 +703,13 @@ void CClientBase::UpdateState(
         }
 
         continue;
+      }
+
+      if (carriedTurn >= 0) {
+        carriedTurnEmpty = false;
+        if (op != ECmdStreamOp::CMDST_CommandSourceTerminated && op != ECmdStreamOp::CMDST_VerifyChecksum) {
+          mManager->CountCarriedOrder(static_cast<CommandSourceId>(carriedTurn));
+        }
       }
 
       if (hasCommandSource) {

@@ -21,8 +21,10 @@ namespace
   // ---------------------------------------------------------------------------------------------
   // Numbers
 
-  // lua_Number is a 4-byte float in this fork (TObject is 8 bytes), so a
-  // literal is rounded to single precision.
+  /**
+   * lua_Number is a 4-byte float in this fork (TObject is 8 bytes), so a
+   * literal is rounded to single precision.
+   */
   TEST_F(
     LuaLanguage,
     NumbersAreSinglePrecision
@@ -37,8 +39,10 @@ namespace
     EXPECT_EQ(Num("return 2E+2"), 200.0);
   }
 
-  // tostring is sprintf("%.14g") of the float widened to double
-  // (luaV_tostring).
+  /**
+   * tostring is sprintf("%.14g") of the float widened to double
+   * (luaV_tostring).
+   */
   TEST_F(
     LuaLanguage,
     NumberTextIsFourteenDigitsOfTheFloat
@@ -71,7 +75,9 @@ namespace
     EXPECT_TRUE(Bool("local nan = 0/0 return nan ~= nan"));
   }
 
-  // Unary minus still converts a numeric string (for it), as stock 5.0 does.
+  /**
+   * Unary minus still converts a numeric string (for it), as stock 5.0 does.
+   */
   TEST_F(
     LuaLanguage,
     UnaryMinusConvertsNumericStrings
@@ -82,8 +88,10 @@ namespace
     EXPECT_TRUE(Contains(ErrorOf("return -'abc'"), "perform arithmetic on"));
   }
 
-  // Suspected bug: numeric strings are read with the current C runtime's strtod, which takes hex
-  // and inf/nan spellings. Here they are 16, inf and a NaN.
+  /**
+   * Suspected bug: numeric strings are read with the current C runtime's strtod, which takes hex
+   * and inf/nan spellings. Here they are 16, inf and a NaN.
+   */
   TEST_F(
     LuaLanguage,
     DISABLED_NumericStringsReadLikeTheRetailCrt
@@ -95,8 +103,10 @@ namespace
     EXPECT_TRUE(Contains(ErrorOf("return -'0x10'"), "perform arithmetic on"));
   }
 
-  // Stock 5.0's Arith calls luaV_tonumber - its arithmetic fallback is
-  // luaT_gettmbyobj / callTMres / luaG_aritherror only.
+  /**
+   * Stock 5.0's Arith calls luaV_tonumber - its arithmetic fallback is
+   * luaT_gettmbyobj / callTMres / luaG_aritherror only.
+   */
   TEST_F(
     LuaLanguage,
     BinaryArithmeticDoesNotConvertStrings
@@ -108,8 +118,10 @@ namespace
     EXPECT_TRUE(Contains(ErrorOf("local x return x / 2"), "attempt to perform arithmetic on local `x' (a nil value)"));
   }
 
-  // Fork: a value with no name gets "<operation> expected but got <type>" where stock 5.0 says
-  // "attempt to <operation> a <type> value"; a named one keeps the stock wording.
+  /**
+   * Fork: a value with no name gets "<operation> expected but got <type>" where stock 5.0 says
+   * "attempt to <operation> a <type> value"; a named one keeps the stock wording.
+   */
   TEST_F(
     LuaLanguage,
     TypeErrorWording
@@ -121,10 +133,12 @@ namespace
     EXPECT_TRUE(Contains(ErrorOf("gt = {} return gt.missing()"), "attempt to call field `missing' (a nil value)"));
   }
 
-  // Fork: every type has a metatable (lua_open gives each tag its own empty default table), and
-  // indexing a value that is not a table falls back to that metatable when it has no __index -
-  // luaV_getnotable calls luaT_getmetatable and indexes the result. So reading a field of nil or
-  // of a number gives nil instead of an error. Calling nil still fails.
+  /**
+   * Fork: every type has a metatable (lua_open gives each tag its own empty default table), and
+   * indexing a value that is not a table falls back to that metatable when it has no __index -
+   * luaV_getnotable calls luaT_getmetatable and indexes the result. So reading a field of nil or
+   * of a number gives nil instead of an error. Calling nil still fails.
+   */
   TEST_F(
     LuaLanguage,
     IndexingNonTablesReadsTheirDefaultMetatable
@@ -137,9 +151,11 @@ namespace
     EXPECT_TRUE(Contains(ErrorOf("local x x()"), "attempt to call local `x' (a nil value)"));
   }
 
-  // Fork: values of different types order by type tag instead of raising - luaV_lessthan
-  // answers `setl` on the two tags (nil 0 < boolean 1 < number 3 < string 4 < table 5)
-  // before looking at the values.
+  /**
+   * Fork: values of different types order by type tag instead of raising - luaV_lessthan
+   * answers `setl` on the two tags (nil 0 < boolean 1 < number 3 < string 4 < table 5)
+   * before looking at the values.
+   */
   TEST_F(
     LuaLanguage,
     MixedTypesOrderByTag
@@ -155,9 +171,11 @@ namespace
     EXPECT_TRUE(Bool("return 'x' >= 5"));
   }
 
-  // Fork: `&`, `|`, `<<`, `>>` and `^` work on the 32-bit truncation of their operands and give the
-  // result back unsigned. The parser lowers a binary operator to opcode `OPR + OP_ADD`, so `^`
-  // (OPR_POW, the fifth after OPR_BAND) lands on the xor handler: `^` is not a power here.
+  /**
+   * Fork: `&`, `|`, `<<`, `>>` and `^` work on the 32-bit truncation of their operands and give the
+   * result back unsigned. The parser lowers a binary operator to opcode `OPR + OP_ADD`, so `^`
+   * (OPR_POW, the fifth after OPR_BAND) lands on the xor handler: `^` is not a power here.
+   */
   TEST_F(
     LuaLanguage,
     BitOperatorsTruncateToThirtyTwoBits
@@ -270,8 +288,10 @@ namespace
     EXPECT_EQ(Str("local t = {[1] = 'keyed', 'positional'} return t[1]"), "positional");
   }
 
-  // More items than one SETLIST flush carries (LFIELDS_PER_FLUSH), and a call in the last
-  // position expanding to all its results (SETLISTO).
+  /**
+   * More items than one SETLIST flush carries (LFIELDS_PER_FLUSH), and a call in the last
+   * position expanding to all its results (SETLISTO).
+   */
   TEST_F(
     LuaLanguage,
     LargeConstructorsAndOpenCalls
@@ -396,7 +416,9 @@ namespace
     EXPECT_EQ(Str("local s = 'abc' return s:upper()"), "ABC");
   }
 
-  // 5.0 varargs: `...` collects the extra arguments into the local table `arg`, with `n`.
+  /**
+   * 5.0 varargs: `...` collects the extra arguments into the local table `arg`, with `n`.
+   */
   TEST_F(
     LuaLanguage,
     VarargsGoIntoArg
@@ -498,8 +520,10 @@ namespace
     EXPECT_EQ(Num("local i = 0 repeat i = i + 1 if i == 3 then break end until false return i"), 3.0);
   }
 
-  // A function made in a block inside the loop keeps its local after `break`, also when later locals reuse the
-  // register: the break closes it first.
+  /**
+   * A function made in a block inside the loop keeps its local after `break`, also when later locals reuse the
+   * register: the break closes it first.
+   */
   TEST_F(
     LuaLanguage,
     BreakClosesLocalsCapturedInsideTheLoop
@@ -540,7 +564,9 @@ namespace
     );
   }
 
-  // Fork: `continue` is a keyword.
+  /**
+   * Fork: `continue` is a keyword.
+   */
   TEST_F(
     LuaLanguage,
     ContinueSkipsToTheNextIteration
@@ -608,8 +634,10 @@ namespace
     );
   }
 
-  // Fork: the message of a raised error has the stack traceback appended - luaG_errormsg calls the
-  // global `_TRACEBACK` (installed by luaopen_debug) with it.
+  /**
+   * Fork: the message of a raised error has the stack traceback appended - luaG_errormsg calls the
+   * global `_TRACEBACK` (installed by luaopen_debug) with it.
+   */
   TEST_F(
     LuaLanguage,
     ErrorsCarryATraceback
@@ -624,8 +652,10 @@ namespace
     EXPECT_EQ(Str("_TRACEBACK = nil local ok, e = pcall(error, 'bare') return e"), "bare");
   }
 
-  // Fork: lua_isstring is true for strings only, not for numbers, so error()
-  // adds no position to a number and passes it on as it is.
+  /**
+   * Fork: lua_isstring is true for strings only, not for numbers, so error()
+   * adds no position to a number and passes it on as it is.
+   */
   TEST_F(
     LuaLanguage,
     ErrorWithANumberGetsNoPosition
@@ -669,9 +699,11 @@ namespace
     );
   }
 
-  // Unbounded recursion stops at the call-info limit with "stack overflow"
-  // (luaD_growCI), and the state is usable afterwards - a second overflow reports the
-  // same.
+  /**
+   * Unbounded recursion stops at the call-info limit with "stack overflow"
+   * (luaD_growCI), and the state is usable afterwards - a second overflow reports the
+   * same.
+   */
   TEST_F(
     LuaLanguage,
     DeepRecursionOverflowsCleanly
@@ -687,8 +719,10 @@ namespace
     EXPECT_EQ(Num("local function d(n) if n == 0 then return 0 end return 1 + d(n - 1) end return d(1000)"), 1000.0);
   }
 
-  // Recursion through C (here a metamethod called from the VM through luaD_call) stops at the
-  // C-call limit with "C stack overflow", and the count is put back.
+  /**
+   * Recursion through C (here a metamethod called from the VM through luaD_call) stops at the
+   * C-call limit with "C stack overflow", and the count is put back.
+   */
   TEST_F(
     LuaLanguage,
     CStackOverflowIsCaughtAndRecovers

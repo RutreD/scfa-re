@@ -29,7 +29,9 @@
 
 namespace scfa::gal::effects
 {
-  /** One annotation (`< string name = "value"; int n = 3; >`). */
+  /**
+   * One annotation (`< string name = "value"; int n = 3; >`).
+   */
   struct Annotation
   {
     enum class Kind : std::uint8_t
@@ -68,7 +70,9 @@ namespace scfa::gal::effects
     Uint,
   };
 
-  /** One effect parameter: a non-static global of the effect source. */
+  /**
+   * One effect parameter: a non-static global of the effect source.
+   */
   struct Parameter
   {
     std::string name;
@@ -86,7 +90,9 @@ namespace scfa::gal::effects
     std::size_t end = 0;
   };
 
-  /** A member of a struct type (struct-typed parameters, such as sky.fx's aCirrus). */
+  /**
+   * A member of a struct type (struct-typed parameters, such as sky.fx's aCirrus).
+   */
   struct StructMember
   {
     std::string name;
@@ -105,8 +111,10 @@ namespace scfa::gal::effects
     std::vector<StructMember> members;
   };
 
-  // State values use the Direct3D 11 / 12 enumerator values (they are the
-  // same in both); Vulkan translates them.
+  /**
+   * State values use the Direct3D 11 / 12 enumerator values (they are the
+   * same in both); Vulkan translates them.
+   */
   struct BlendDesc
   {
     bool alphaToCoverage = false;
@@ -130,7 +138,9 @@ namespace scfa::gal::effects
 
   struct DepthStencilDesc
   {
-    /** Whether a draw with this state may change the depth or the stencil. */
+    /**
+     * Whether a draw with this state may change the depth or the stencil.
+     */
     [[nodiscard]] constexpr bool Writes() const noexcept
     {
       return (depthEnable && depthWrite) || stencilEnable;
@@ -145,7 +155,9 @@ namespace scfa::gal::effects
     StencilFaceDesc front;
     StencilFaceDesc back;
 
-    /** Every field packed into 56 bits (ops and funcs are 1..10 in D3D's numbering): a cache key. */
+    /**
+     * Every field packed into 56 bits (ops and funcs are 1..10 in D3D's numbering): a cache key.
+     */
     [[nodiscard]] std::uint64_t PackedKey() const noexcept
     {
       const auto face = [](const StencilFaceDesc& desc) {
@@ -177,7 +189,9 @@ namespace scfa::gal::effects
     bool antialiasedLineEnable = false;
   };
 
-  /** One sampler state and the texture parameter it reads. */
+  /**
+   * One sampler state and the texture parameter it reads.
+   */
   struct SamplerDesc
   {
     enum class Kind : std::uint8_t
@@ -191,8 +205,10 @@ namespace scfa::gal::effects
     std::string declaredType; // sampler, sampler2D, samplerCUBE, ...
     std::string texture;      // the parameter named by `Texture = <...>`
     Kind kind = Kind::Texture2D;
-    // Fields a sampler_state leaves out take the Direct3D 10/11 defaults, as
-    // the effect frameworks of those APIs (and so the D3D11 backend) give them.
+    /**
+     * Fields a sampler_state leaves out take the Direct3D 10/11 defaults, as
+     * the effect frameworks of those APIs (and so the D3D11 backend) give them.
+     */
     std::uint32_t filter = 0x15; // MIN_MAG_MIP_LINEAR
     std::uint8_t addressU = 3;   // CLAMP
     std::uint8_t addressV = 3;
@@ -216,7 +232,9 @@ namespace scfa::gal::effects
     std::uint8_t ref = 0;  // compared with the colour's alpha in 8-bit units
   };
 
-  /** `VertexShader = compile vs_4_1 Function( arguments )`. */
+  /**
+   * `VertexShader = compile vs_4_1 Function( arguments )`.
+   */
   struct ShaderReference
   {
     std::string function;
@@ -237,17 +255,21 @@ namespace scfa::gal::effects
     std::optional<AlphaTestDesc> alphaTest; // set when the Direct3D 9 pass enables alpha testing
     ShaderReference vertexShader;
     ShaderReference pixelShader;
-    // Added in our engine implementation: `HullShader = compile hs_5_0 Factors()` names
-    // a plain function `float4 Factors(T a, T b, T c)` returning the tessellation
-    // factors of the edges opposite a, b and c and of the inside;
-    // `DomainShader = compile ds_5_0 Place(...)` names
-    // `R Place(float3 weights, T a, T b, T c, uniform ...)`, which places one generated
-    // point (`weights` are its barycentric weights of a, b and c). T is the vertex
-    // shader's output struct.
+    /**
+     * Added in our engine implementation: `HullShader = compile hs_5_0 Factors()` names
+     * a plain function `float4 Factors(T a, T b, T c)` returning the tessellation
+     * factors of the edges opposite a, b and c and of the inside;
+     * `DomainShader = compile ds_5_0 Place(...)` names
+     * `R Place(float3 weights, T a, T b, T c, uniform ...)`, which places one generated
+     * point (`weights` are its barycentric weights of a, b and c). T is the vertex
+     * shader's output struct.
+     */
     ShaderReference hullShader;
     ShaderReference domainShader;
-    // Set by GenerateModernHlsl when the pass named a hull or domain function it couldn't wrap: the pass has
-    // neither then, and its vertex shader (which feeds a patch) draws nothing useful on its own.
+    /**
+     * Set by GenerateModernHlsl when the pass named a hull or domain function it couldn't wrap: the pass has
+     * neither then, and its vertex shader (which feeds a patch) draws nothing useful on its own.
+     */
     bool tessellationDropped = false;
 
     [[nodiscard]] bool Tessellated() const noexcept

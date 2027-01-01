@@ -379,7 +379,9 @@ namespace moho
 
   namespace
   {
-    // the render thread's: loaded and read there
+    /**
+     * the render thread's: loaded and read there
+     */
     std::shared_ptr<const UiVecPack> sVecPack;
     std::uint32_t sVecPackGeneration = 0u;
   } // namespace
@@ -402,7 +404,9 @@ namespace moho
     ++sVecPackGeneration;
   }
 
-  // The pack as a StructuredBuffer<uint> (UiVecPacks, t2), read field by field; the same arithmetic as above.
+  /**
+   * The pack as a StructuredBuffer<uint> (UiVecPacks, t2), read field by field; the same arithmetic as above.
+   */
   const char kUiVecHlsl[] = R"hlsl(
 StructuredBuffer<uint> UiVecPacks : register(t2);
 

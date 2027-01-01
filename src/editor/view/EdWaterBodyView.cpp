@@ -24,7 +24,9 @@ namespace scfa::editor
   {
     constexpr float kHeightWordScale = 1.0f / 128.0f;
 
-    /** The body number at the start of a "water body N ..." line, 0 when it has none. */
+    /**
+     * The body number at the start of a "water body N ..." line, 0 when it has none.
+     */
     std::size_t LineBody(
       const std::string& line
     )

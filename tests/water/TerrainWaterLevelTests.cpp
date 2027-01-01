@@ -7,7 +7,7 @@
 // balanced, no stacking.
 
 #include <cmath>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
@@ -100,19 +100,6 @@ namespace
     }
   }
 
-  bool ReadFile(
-    const std::string& path,
-    std::string& out
-  )
-  {
-    std::ifstream in(path, std::ios::binary);
-    if (!in) {
-      return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    return true;
-  }
-
   void TestRefusesUnknownText()
   {
     std::string nothing = "float4 main() { return 0; }";
@@ -170,13 +157,9 @@ namespace
   }
 
   void TestStock(
-    const std::string& dir
+    const std::string& original
   )
   {
-    std::string original;
-    if (!ReadFile(dir + "/terrain.fx", original)) {
-      GTEST_SKIP() << "no terrain.fx in SCFA_STOCK_FX_DIR";
-    }
     std::string text = original;
     const TerrainWaterLevelPatchResult r = PatchTerrainWaterLevels(text);
     if (!r.patched) {
@@ -235,9 +218,9 @@ TEST(
   PatchesStockEffect
 )
 {
-  const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-  if (dir == nullptr || *dir == '\0') {
-    GTEST_SKIP() << "SCFA_STOCK_FX_DIR not set: the stock terrain.fx checks are skipped";
+  const std::string original = stock_effects::Read("terrain.fx");
+  if (original.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
-  TestStock(dir);
+  TestStock(original);
 }

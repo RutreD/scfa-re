@@ -19,8 +19,10 @@ namespace moho
     FPFLAG_IgnoreStructures = 0x1,
   };
 
-  // OC_ANY = 0xFF is a bitmask sentinel; the underlying type must be unsigned
-  // 8-bit so 0xFF (255) is representable.
+  /**
+   * OC_ANY = 0xFF is a bitmask sentinel; the underlying type must be unsigned
+   * 8-bit so 0xFF (255) is representable.
+   */
   enum class EOccupancyCaps : std::uint8_t
   {
     OC_LAND = 0x1,

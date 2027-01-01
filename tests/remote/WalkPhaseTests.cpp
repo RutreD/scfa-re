@@ -18,7 +18,9 @@ namespace
   constexpr float kTimePerDistance = 0.5f; // a clip rate of 1 over a MaxSpeed of 2
   constexpr float kStep = 0.2f;            // a tick's walk at full speed
 
-  /// The data walking `step` per tick from `startTick` on; its clip time at `tick`.
+  /**
+   * The data walking `step` per tick from `startTick` on; its clip time at `tick`.
+   */
   [[nodiscard]] float DataTime(
     const int tick,
     const int startTick

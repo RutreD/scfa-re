@@ -111,7 +111,9 @@ namespace
     return g;
   }
 
-  /** A mountain field: ridged noise under a broad uplift, in world units (cell 1). */
+  /**
+   * A mountain field: ridged noise under a broad uplift, in world units (cell 1).
+   */
   static GridPtr Mountains(
     const int n,
     const int seed = 3,
@@ -139,8 +141,10 @@ namespace
     return Make("add", "", {{"a", rr}, {"b", pp}});
   }
 
-  /** The lab terrain: ridged fractal noise made of perlin (1 - |2p - 1|, without the lattice seams of the ridged op)
-   * with slopes like the stock maps (mean gradient 0.3), range about 10 .. 40. */
+  /**
+   * The lab terrain: ridged fractal noise made of perlin (1 - |2p - 1|, without the lattice seams of the ridged op)
+   * with slopes like the stock maps (mean gradient 0.3), range about 10 .. 40.
+   */
   static GridPtr LabTerrain(
     const int n,
     const double amplitude
@@ -257,7 +261,9 @@ namespace
     f.write(reinterpret_cast<const char*>(out.data()), static_cast<std::streamsize>(out.size()));
   }
 
-  /** Shaded relief with a hypsometric tint; the picture is scaled to at most 1024 wide by box sampling. */
+  /**
+   * Shaded relief with a hypsometric tint; the picture is scaled to at most 1024 wide by box sampling.
+   */
   static void DumpRelief(
     const std::string& path,
     const Grid& g,
@@ -610,8 +616,10 @@ namespace
   // ---- the map boundary
   // ---------------------------------------------------------------------------------------------------------------------------
 
-  /** Mean |h(edge) - h(edge + 1)| over the four sides (corners left out): a vertical wall or lip at the border shows up
-   * as a jump of this step. */
+  /**
+   * Mean |h(edge) - h(edge + 1)| over the four sides (corners left out): a vertical wall or lip at the border shows up
+   * as a jump of this step.
+   */
   static double EdgeStep(
     const Grid& g
   )
@@ -629,8 +637,10 @@ namespace
     return s / n;
   }
 
-  /** Mean change |after - before| of the outermost cells over the mean change of the cells 8 .. 12 in from the border:
-   * a ring that is left out (or hit twice as hard) breaks this. */
+  /**
+   * Mean change |after - before| of the outermost cells over the mean change of the cells 8 .. 12 in from the border:
+   * a ring that is left out (or hit twice as hard) breaks this.
+   */
   static double EdgeChangeRatio(
     const Grid& before,
     const Grid& after
@@ -654,7 +664,9 @@ namespace
     return (edge / ne) / std::max(1e-9, inner / ni);
   }
 
-  /** A hilly field with a tilt, so water and droplets run towards and over the borders. */
+  /**
+   * A hilly field with a tilt, so water and droplets run towards and over the borders.
+   */
   static GridPtr Tilted(
     const int n,
     const int seed,
@@ -715,8 +727,10 @@ namespace
     }
   }
 
-  /** The local brushes (erode, rain, deposit) at the map border: the stroke runs along the left and top edge of a
-   * tilted field. */
+  /**
+   * The local brushes (erode, rain, deposit) at the map border: the stroke runs along the left and top edge of a
+   * tilted field.
+   */
   static void TestBrushBoundary()
   {
     SetThreads(2);
@@ -789,8 +803,10 @@ namespace
   // the mountain.
 
 #ifdef OLD_BRUSH
-  // (building this test against the brush of commit 009f88a / ef5c44a for before / after numbers: the window rule it
-  // had)
+  /**
+   * (building this test against the brush of commit 009f88a / ef5c44a for before / after numbers: the window rule it
+   * had)
+   */
   namespace scfa::editor::field::erosion
   {
     inline void BrushWindow(
@@ -827,8 +843,10 @@ namespace
       return w;
     }
 
-    /** Smooth value noise 0..1 of feature size `scale` samples (a hash lattice with smoothstep blending: no periodic
-     * pattern a comb detector could lock onto). */
+    /**
+     * Smooth value noise 0..1 of feature size `scale` samples (a hash lattice with smoothstep blending: no periodic
+     * pattern a comb detector could lock onto).
+     */
     double ValueNoise(
       const double x,
       const double z,
@@ -853,8 +871,10 @@ namespace
       return a * (1.0 - fz) + b * fz;
     }
 
-    /** A round mountain: `height` over a base of 10, gaussian of `sigma` samples, centred on the field; `ripple` adds
-     * soft bumps (value noise of 24 and 10 samples, amplitude `ripple`). */
+    /**
+     * A round mountain: `height` over a base of 10, gaussian of `sigma` samples, centred on the field; `ripple` adds
+     * soft bumps (value noise of 24 and 10 samples, amplitude `ripple`).
+     */
     std::vector<float> RoundMountain(
       const int n,
       const double height,
@@ -875,7 +895,9 @@ namespace
       return h;
     }
 
-    /** A ridge along x (crest at the middle row) with a wavy crest and soft bumps. */
+    /**
+     * A ridge along x (crest at the middle row) with a wavy crest and soft bumps.
+     */
     std::vector<float> RidgeField(
       const int n,
       const double height,
@@ -895,7 +917,9 @@ namespace
       return h;
     }
 
-    /** A tilted plane with soft bumps (every point has the same slope: only the brush weights can make the profile). */
+    /**
+     * A tilted plane with soft bumps (every point has the same slope: only the brush weights can make the profile).
+     */
     std::vector<float> SlopeField(
       const int n,
       const double slope,
@@ -924,7 +948,9 @@ namespace
       int shape = 0; // 1: an elliptic mask weight (a shaped brush), 2: the same plus a 1e-3 perturbation
     };
 
-    /** The brush values of erosionbrush.lua. */
+    /**
+     * The brush values of erosionbrush.lua.
+     */
     er::HydroParams EditorParams()
     {
       er::HydroParams hp;
@@ -992,7 +1018,9 @@ namespace
       return cur;
     }
 
-    /** Dab centres along a horizontal line through (cx, cz), `count` of them `spacing` apart, centred on cx. */
+    /**
+     * Dab centres along a horizontal line through (cx, cz), `count` of them `spacing` apart, centred on cx.
+     */
     std::vector<std::pair<double, double>> Line(
       const double cx,
       const double cz,
@@ -1006,7 +1034,9 @@ namespace
       return v;
     }
 
-    /** Distance of (x, z) to the segment the dab centres lie on. */
+    /**
+     * Distance of (x, z) to the segment the dab centres lie on.
+     */
     double DistToCentres(
       const std::vector<std::pair<double, double>>& c,
       const int x,
@@ -1039,7 +1069,9 @@ namespace
       return std::sqrt(std::max(0.0, m2 - m * m)) / std::max(1e-12, m);
     }
 
-    /** Mean |laplacian| over the samples within `radius` of the dab centres: the high frequency relief. */
+    /**
+     * Mean |laplacian| over the samples within `radius` of the dab centres: the high frequency relief.
+     */
     double Roughness(
       const Words& w,
       const int n,
@@ -1505,8 +1537,10 @@ namespace
   // ---- variation, height preservation, conservation
   // ---------------------------------------------------------------------------------------------
 
-  /** How unevenly the erosion is spread over the map: the coefficient of variation of the mean |change| of 8 x 8 blocks
-   * (0 = every block is changed alike, the evenly spaced look of uniform rain and identical droplets). */
+  /**
+   * How unevenly the erosion is spread over the map: the coefficient of variation of the mean |change| of 8 x 8 blocks
+   * (0 = every block is changed alike, the evenly spaced look of uniform rain and identical droplets).
+   */
   static double RegionalVariation(
     const Grid& before,
     const Grid& after,
@@ -1548,8 +1582,10 @@ namespace
     return Sum(g.v);
   }
 
-  /** A noisy hillside: a tilted plane with gentle noise on it (what uniform rain and identical droplets turn into
-   * evenly spaced parallel rills). */
+  /**
+   * A noisy hillside: a tilted plane with gentle noise on it (what uniform rain and identical droplets turn into
+   * evenly spaced parallel rills).
+   */
   static GridPtr Hillside(
     const int n,
     const int seed
@@ -1740,7 +1776,9 @@ namespace
     }
   }
 
-  /** Mean |Laplacian| over the interior: how much fine relief (gullies, ridges) a terrain has. */
+  /**
+   * Mean |Laplacian| over the interior: how much fine relief (gullies, ridges) a terrain has.
+   */
   static double MeanAbsLaplacian(
     const Grid& g
   )
@@ -1756,7 +1794,9 @@ namespace
     return count > 0 ? sum / static_cast<double>(count) : 0.0;
   }
 
-  /** Share of the samples that moved by more than `limit` units. */
+  /**
+   * Share of the samples that moved by more than `limit` units.
+   */
   static double ShareMoved(
     const Grid& before,
     const Grid& after,
@@ -1781,7 +1821,9 @@ namespace
     return s / static_cast<double>(std::max<std::size_t>(1, before.v.size()));
   }
 
-  /** The droplet feedback rounds and the stream power law. */
+  /**
+   * The droplet feedback rounds and the stream power law.
+   */
   static void TestFeedbackAndHierarchy()
   {
     SetThreads(4);
@@ -1853,8 +1895,10 @@ namespace
   // ---- veins: the comb along crests and mound edges
   // ------------------------------------------------------------------------------------------------
 
-  /** Smooth mounds (a Gaussian each, slopes up to ~0.4 near the rim, relief 18): the droplets' flow diverges on every
-   * one of them, which is where the comb shows (rendered: radial fungus like ribs). */
+  /**
+   * Smooth mounds (a Gaussian each, slopes up to ~0.4 near the rim, relief 18): the droplets' flow diverges on every
+   * one of them, which is where the comb shows (rendered: radial fungus like ribs).
+   */
   static GridPtr Mounds(
     const int n
   )
@@ -1886,7 +1930,9 @@ namespace
     return g;
   }
 
-  /** Binomial blur of a field, `passes` times (variance passes / 2 per axis). */
+  /**
+   * Binomial blur of a field, `passes` times (variance passes / 2 per axis).
+   */
   static std::vector<float> BlurField(
     std::vector<float> v,
     const int w,
@@ -2108,8 +2154,10 @@ namespace
     // creep 0 is the old solver: the golden `droplet_creep0` carries the checksum `droplet` had before creep existed
   }
 
-  /** How much of the erosion of a smooth mountain lands on the crest, the upper and the lower flank (by height rank of
-   * the input): the erosion has to cover the slopes, not only the crest area. */
+  /**
+   * How much of the erosion of a smooth mountain lands on the crest, the upper and the lower flank (by height rank of
+   * the input): the erosion has to cover the slopes, not only the crest area.
+   */
   static void TestFlankShare()
   {
     SetThreads(4);
@@ -2208,8 +2256,10 @@ namespace
     }
   }
 
-  /** How well does a coarse run (every step-th sample, parameters scaled like erosion.lua's OpParams) predict the full
-   * resolution run? Prints the correlation of the height changes. */
+  /**
+   * How well does a coarse run (every step-th sample, parameters scaled like erosion.lua's OpParams) predict the full
+   * resolution run? Prints the correlation of the height changes.
+   */
   static void ScaleStudy(
     const std::string& name,
     const int n,

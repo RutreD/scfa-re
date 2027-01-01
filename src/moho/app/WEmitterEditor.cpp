@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <memory>
 #include <mutex>
 #include <string>
 
@@ -39,12 +40,16 @@
 
 namespace
 {
-  /** Smallest visible value span the curve editor will zoom down to. */
+  /**
+   * Smallest visible value span the curve editor will zoom down to.
+   */
   constexpr float kMinimumVisibleValueSpan = 0.1f;
 
   constexpr int kCurveKeyHandleSize = 5;
 
-  /** Drag buttons stored in WCurveEditor::mActiveDragButton. */
+  /**
+   * Drag buttons stored in WCurveEditor::mActiveDragButton.
+   */
   constexpr int kCurveDragNone = 0;
   constexpr int kCurveDragKey = 1;
   constexpr int kCurveDragTangent = 2;
@@ -95,7 +100,9 @@ namespace
     {"RampSelectionCurve", "", "Color/Alpha Ramp Selection", 0.0f, 1.0f, 0.0f, 0.0f},
   };
 
-  // The curves that open a tab; the others join the tab before them.
+  /**
+   * The curves that open a tab; the others join the tab before them.
+   */
   [[nodiscard]] bool OpensCurveTab(
     const int curve
   )
@@ -156,7 +163,9 @@ namespace
     return length >= 3u && std::string(fileName.c_str() + length - 3u) == ".bp";
   }
 
-  // The directory and the file name of a full path.
+  /**
+   * The directory and the file name of a full path.
+   */
   void SplitPath(
     const fa::string& path,
     fa::string& directory,
@@ -183,7 +192,9 @@ namespace
     return underscore == std::string::npos ? fa::string("") : fa::string(value.substr(0, underscore).c_str());
   }
 
-  // The editors still open, for WEmitterEditor::DestroyAll (WINX_Exit, as managedFrames).
+  /**
+   * The editors still open, for WEmitterEditor::DestroyAll (WINX_Exit, as managedFrames).
+   */
   std::vector<moho::WEmitterEditor*> gOpenEditors;
 } // namespace
 
@@ -316,10 +327,10 @@ void moho::WCurveEditor::WriteCurveScript(
 }
 
 void moho::WCurveEditor::ZoomValueAxisByWheel(
-  const int wheelRotation
+  const float wheelRotation
 )
 {
-  const float valueDelta = static_cast<float>(wheelRotation) / (mViewValueScale * 5.0f) * 0.5f;
+  const float valueDelta = wheelRotation / (mViewValueScale * 5.0f) * 0.5f;
   const float zoomedMin = mViewValueMin + valueDelta;
   const float zoomedMax = mViewValueMax - valueDelta;
   if (zoomedMax - zoomedMin < kMinimumVisibleValueSpan) {
@@ -458,7 +469,7 @@ void moho::WCurveEditor::DrawKeyEnvelopeSpan(
       toScreen(ProjectCurvePointToScreen(kCurveEnvelopeCurveValue, left)),
     };
     drawList.AddConvexPolyFilled(envelope, 6, kWhiteBrush);
-    drawList.AddPolyline(envelope, 6, kRedPen, ImDrawFlags_Closed, 1.0f);
+    drawList.AddPolyline(envelope, 6, kRedPen, 1.0f, ImDrawFlags_Closed);
   };
 
   const auto drawLine = [&](const CurveEnvelopeColumn& from, const CurveEnvelopeColumn& to) {
@@ -554,7 +565,7 @@ void moho::WCurveEditor::Draw(
     OnMouseUp();
   }
   if (hovered && io.MouseWheel != 0.0f) {
-    ZoomValueAxisByWheel(static_cast<int>(std::lround(io.MouseWheel * 120.0f)));
+    ZoomValueAxisByWheel(io.MouseWheel * 120.0f);
   }
 
   // A change above may have moved the view; the scales follow it before drawing.
@@ -1144,17 +1155,19 @@ void moho::WEmitterEditor::ShowFileDialog(
   mPickInFlight = purpose;
 
   // The callback keeps the answer's slot alive even if the editor closes first.
-  auto* const holder = new std::shared_ptr<PendingPick>(mPendingPick);
+  struct Asked
+  {
+    std::shared_ptr<PendingPick> pick;
+    platform::window::OwnDialog open;
+  };
+  auto* const holder = new Asked{.pick = mPendingPick, .open = {}};
   const SDL_DialogFileCallback callback =
     [](void* const userdata, const char* const* const fileList, const int filter) {
     (void)filter;
-    auto* const slot = static_cast<std::shared_ptr<PendingPick>*>(userdata);
-    {
-      std::lock_guard<std::mutex> guard((*slot)->lock);
-      (*slot)->path = (fileList != nullptr && fileList[0] != nullptr) ? fileList[0] : "";
-      (*slot)->answered = true;
-    }
-    delete slot;
+    const std::unique_ptr<Asked> asked(static_cast<Asked*>(userdata));
+    std::lock_guard<std::mutex> guard(asked->pick->lock);
+    asked->pick->path = (fileList != nullptr && fileList[0] != nullptr) ? fileList[0] : "";
+    asked->pick->answered = true;
   };
 
   const SDL_PropertiesID properties = SDL_CreateProperties();
@@ -1245,7 +1258,9 @@ void moho::WEmitterEditor::OnMenuCommand(
   }
 }
 
-/** Open Blueprint remembers the directory, file name and path, rejects names that are not *.bp. */
+/**
+ * Open Blueprint remembers the directory, file name and path, rejects names that are not *.bp.
+ */
 void moho::WEmitterEditor::OnFileChosen(
   const FilePick purpose,
   const fa::string& path
@@ -1411,7 +1426,9 @@ void moho::WEmitterEditor::HandleShortcuts()
   }
 }
 
-// The File, Options and LOD menus.
+/**
+ * The File, Options and LOD menus.
+ */
 void moho::WEmitterEditor::DrawMenuBar()
 {
   if (!ImGui::BeginMenuBar()) {

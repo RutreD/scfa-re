@@ -109,7 +109,9 @@ namespace
     EXPECT_TRUE(Bool("return warned == nil")) << Str("return tostring(warned)");
   }
 
-  // Griff Enhanced: two fingers' second tap brings the selection back and runs FAF's zoom-pop at the fingers' place.
+  /**
+   * Griff Enhanced: two fingers' second tap brings the selection back and runs FAF's zoom-pop at the fingers' place.
+   */
   TEST_F(
     LuaGriffCamera,
     TwoFingersSecondTapPopsAtTheirPlaceWithTheSelectionBack
@@ -144,7 +146,9 @@ namespace
     EXPECT_TRUE(Bool("return popped == 3"));
   }
 
-  // The jump to the selection, the group's double tap, leaves a cutscene's camera alone too.
+  /**
+   * The jump to the selection, the group's double tap, leaves a cutscene's camera alone too.
+   */
   TEST_F(
     LuaGriffCamera,
     TheJumpToTheGroupWaitsForTheCutscene
@@ -162,9 +166,11 @@ namespace
     EXPECT_TRUE(Bool("return camera.moves == 1 and camera.focus[1] == 30 and camera.focus[3] == 40"));
   }
 
-  // The selection's box on the screen, which the handle stands beside, holds a tall unit's body, not the ground about
-  // its feet alone. Here the camera leans: ten pixels a length across, and up eight for one of height, with the head
-  // shifted by two; what is 30 up or higher is behind it.
+  /**
+   * The selection's box on the screen, which the handle stands beside, holds a tall unit's body, not the ground about
+   * its feet alone. Here the camera leans: ten pixels a length across, and up eight for one of height, with the head
+   * shifted by two; what is 30 up or higher is behind it.
+   */
   TEST_F(
     LuaGriffCamera,
     ATallUnitsBoxHoldsItsBody
@@ -210,7 +216,9 @@ namespace
     );
   }
 
-  // The box as the engine gets it each frame, on a view that begins at (40, 30) of the picture.
+  /**
+   * The box as the engine gets it each frame, on a view that begins at (40, 30) of the picture.
+   */
   TEST_F(
     LuaGriffCamera,
     TheReportHoldsAllOfTheSelectionInThePicture
@@ -239,5 +247,35 @@ namespace
       for at = 1, 11 do table.insert(words, string.format('%.1f', box[at])) end)");
     // Two units about (200, 220) of the view, from the Colossus' head to the tank's right.
     EXPECT_EQ(Str("return table.concat(words, ' ')"), "2.0 240.0 250.0 105.0 171.6 345.5 275.5 40.0 30.0 1040.0 830.0");
+  }
+
+  TEST_F(
+    LuaGriffCamera,
+    WheelReceivesTheWholeSelectionWhileTheRouteFollowsMobiles
+  )
+  {
+    Run(R"(
+      view.Left, view.Top = function() return 0 end, function() return 0 end
+      view.Right, view.Bottom = function() return 1200 end, function() return 800 end
+      function view:Project(p) return {p[1],p[3]} end
+      files['/lua/ui/game/gamemain.lua'].gameUIHidden = false
+      categories = {MOBILE = 'mobile'}
+      factory = {GetPosition=function() return {300,0,320} end, GetBlueprint=function() return {} end}
+      tank = {GetPosition=function() return {100,0,150} end, GetBlueprint=function() return {} end}
+      selected = {factory,tank}
+      function GetSelectedUnits() return selected end
+      function EntityCategoryFilterDown(cat, units) return {tank} end
+      function Griff_Box(...) box=arg end
+      files['/scfa/modules/lua/ui/griff/griffmode.lua'] = {running=true, Active=function() return true end}
+      files['/scfa/modules/lua/ui/griff/griffwheel.lua'] = {
+          Create=function() end,
+          Frame=function(opened, hidden, delta, units) reported=units end
+      }
+      controls={}
+      Start(New())
+      Frame()
+    )");
+    EXPECT_TRUE(Bool("return box[1]==1 and box[2]==100 and box[3]==150 and box[12]==true"));
+    EXPECT_TRUE(Bool("return reported[1]==factory and reported[2]==tank"));
   }
 } // namespace

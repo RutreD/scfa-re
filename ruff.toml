@@ -1,7 +1,7 @@
 # All rules of https://docs.astral.sh/ruff/rules/ but those below. A rule that is wrong at one place is disabled there,
 # with the reason behind it.
 line-length = 120
-target-version = 'py39' # the oldest that tools/ui-textures runs on
+target-version = 'py39' # Apple's, the oldest that these programs meet
 
 [lint]
 select = ['ALL']

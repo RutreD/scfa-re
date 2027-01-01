@@ -42,7 +42,9 @@ namespace
 
     std::mutex hookBindingMutex;
     std::mutex singleStepMutex;
-    // Recursive: their sections call into preferences, Lua and the debug window.
+    /**
+     * Recursive: their sections call into preferences, Lua and the debug window.
+     */
     std::recursive_mutex breakpointMutex;
     std::recursive_mutex pausedQueueMutex;
 
@@ -431,7 +433,9 @@ void moho::SCR_EnableBreakpoint(
   }
 }
 
-/** bool Applies one enabled lane to every global breakpoint and persists preferences. */
+/**
+ * bool Applies one enabled lane to every global breakpoint and persists preferences.
+ */
 void moho::SCR_EnableAllBreakpoints(
   const bool enabled
 )

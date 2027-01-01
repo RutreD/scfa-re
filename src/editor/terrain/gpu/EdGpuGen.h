@@ -27,8 +27,10 @@ namespace scfa::editor::gpu::gen
   using field::Grid;
   using field::OpArgs;
 
-  /** Shape of an op's output, read like MakeOut of the CPU ops (`like`, else `a`, else width / height / cell / ox /
-   * oz). */
+  /**
+   * Shape of an op's output, read like MakeOut of the CPU ops (`like`, else `a`, else width / height / cell / ox /
+   * oz).
+   */
   struct Shape
   {
     int w = 0;
@@ -51,7 +53,9 @@ namespace scfa::editor::gpu::gen
     return it != a.in.end() ? it->second.get() : nullptr;
   }
 
-  /** false when the CPU op would refuse (it then reports the error itself): the GPU op answers Unsupported. */
+  /**
+   * false when the CPU op would refuse (it then reports the error itself): the GPU op answers Unsupported.
+   */
   inline bool ShapeOf(
     const OpArgs& a,
     Shape& s
@@ -100,7 +104,9 @@ namespace scfa::editor::gpu::gen
     return UploadBuffer(ex, *out, src->data(), src->size() * sizeof(T));
   }
 
-  /** The optional `mask` input as a field (or a one element dummy: every slot a kernel declares must be bound). */
+  /**
+   * The optional `mask` input as a field (or a one element dummy: every slot a kernel declares must be bound).
+   */
   struct MaskBind
   {
     Field field;
@@ -127,8 +133,10 @@ namespace scfa::editor::gpu::gen
     return UploadBuffer(ex, *m.dummy, &zero, 4);
   }
 
-  /** One dispatch of `unitsPerCell` * cells "octave evaluations" at most this big (a few ms on a discrete card, well
-   * below the 2 second driver reset on a weak one). */
+  /**
+   * One dispatch of `unitsPerCell` * cells "octave evaluations" at most this big (a few ms on a discrete card, well
+   * below the 2 second driver reset on a weak one).
+   */
   inline constexpr double kBandUnits = 2.5e7;
 
   /**
@@ -163,8 +171,10 @@ namespace scfa::editor::gpu::gen
     });
   }
 
-  /** Writes the affine map (see gen_noise.hlsli) of one octave into float table `tab` at record `o` (16 floats). false
-   * when the integer part does not fit exactly in a float. */
+  /**
+   * Writes the affine map (see gen_noise.hlsli) of one octave into float table `tab` at record `o` (16 floats). false
+   * when the integer part does not fit exactly in a float.
+   */
   inline bool PutMap(
     std::vector<float>& tab,
     const int o,
@@ -192,8 +202,10 @@ namespace scfa::editor::gpu::gen
     return true;
   }
 
-  /** The map of an octave at `freq` lattice units per world unit for a field starting at world (wox, woz) with `cell`
-   * spacing; (c, s) = turn of the octave's frame, (fox, foz) = its shift. */
+  /**
+   * The map of an octave at `freq` lattice units per world unit for a field starting at world (wox, woz) with `cell`
+   * spacing; (c, s) = turn of the octave's frame, (fox, foz) = its shift.
+   */
   inline bool PutOctaveMap(
     std::vector<float>& tab,
     const int o,
@@ -211,7 +223,9 @@ namespace scfa::editor::gpu::gen
     return PutMap(tab, o, c * px - s * pz + fox, s * px + c * pz + foz, c * st, -s * st, s * st, c * st);
   }
 
-  /** The same map skewed for simplex noise: lattice (u, v) -> (u + (u + v) F2, v + (u + v) F2). */
+  /**
+   * The same map skewed for simplex noise: lattice (u, v) -> (u + (u + v) F2, v + (u + v) F2).
+   */
   inline bool PutSimplexMap(
     std::vector<float>& tab,
     const int o,
@@ -241,7 +255,9 @@ namespace scfa::editor::gpu::gen
     );
   }
 
-  /** A fresh output grid of the op's shape. */
+  /**
+   * A fresh output grid of the op's shape.
+   */
   inline Grid NewGrid(
     const Shape& s
   )
@@ -249,7 +265,9 @@ namespace scfa::editor::gpu::gen
     return Grid(s.w, s.h, s.cell, s.ox, s.oz);
   }
 
-  /** True when the buffers the op needs fit the executor (an op holds at most MaxBytes). */
+  /**
+   * True when the buffers the op needs fit the executor (an op holds at most MaxBytes).
+   */
   inline bool Fits(
     Executor& ex,
     const std::uint64_t fieldCount,
@@ -259,8 +277,10 @@ namespace scfa::editor::gpu::gen
     return fieldCount * 4ull * static_cast<std::uint64_t>(fields) <= ex.MaxBytes();
   }
 
-  /** The common tail of a generator op: output field as UAV 0, banded dispatch of kernel `kernel`, download into a
-   * local grid (`out` is only written on success). */
+  /**
+   * The common tail of a generator op: output field as UAV 0, banded dispatch of kernel `kernel`, download into a
+   * local grid (`out` is only written on success).
+   */
   template <class P>
   [[nodiscard]] std::expected<OpResult, std::string> RunGenerator(
     Executor& ex,

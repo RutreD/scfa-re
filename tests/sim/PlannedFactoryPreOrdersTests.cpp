@@ -17,7 +17,9 @@
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/command/ClientOnlyIds.h"
 
-/// The manager is process-wide; every test starts and ends with it empty and the switch on.
+/**
+ * The manager is process-wide; every test starts and ends with it empty and the switch on.
+ */
 class PlannedFactoryTest : public ::testing::Test
 {
 protected:
@@ -309,6 +311,31 @@ TEST_F(
   EXPECT_FALSE(proxy->RemoveBuilder(10));
   EXPECT_TRUE(proxy->RemoveBuilder(11));
   EXPECT_EQ(proxy->FirstBuilderId(), 0u);
+}
+
+TEST_F(
+  PlannedFactoryTest,
+  MovedAndRemovedOrdersJoinTheirEqualNeighbours
+)
+{
+  auto* const proxy = Manager().AddProxy(10, 100, &mLandFactory, {0.0f, 0.0f, 0.0f});
+  using PreOrder = moho::PlannedUnitProxy::PreOrder;
+  proxy->AddPreOrder("uel0101", 5);
+  proxy->AddPreOrder("uel0103", 2);
+  proxy->AddPreOrder("uel0101", 1);
+  proxy->AddPreOrder("uel0104", 1);
+
+  proxy->MovePreOrder(3, 0);
+  EXPECT_EQ(proxy->mPreOrders, (std::vector<PreOrder>{{"uel0104", 1}, {"uel0101", 5}, {"uel0103", 2}, {"uel0101", 1}}));
+  // Out of the middle: the two rows around it become one, and the next move counts from there.
+  proxy->MovePreOrder(2, 3);
+  EXPECT_EQ(proxy->mPreOrders, (std::vector<PreOrder>{{"uel0104", 1}, {"uel0101", 6}, {"uel0103", 2}}));
+  proxy->MovePreOrder(2, 7);
+  EXPECT_EQ(proxy->mPreOrders.size(), 3u);
+
+  proxy->AddPreOrder("uel0101", 4);
+  EXPECT_TRUE(proxy->RemovePreOrderByIndex(2, 2));
+  EXPECT_EQ(proxy->mPreOrders, (std::vector<PreOrder>{{"uel0104", 1}, {"uel0101", 10}}));
 }
 
 TEST_F(

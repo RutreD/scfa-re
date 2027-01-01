@@ -17,7 +17,9 @@ const RANGES: [number, string][] = [
 ];
 
 const lobbyColours = new Map<string, number>();
-/** A lobby keeps its colour in every chart while the page is open. */
+/**
+ * A lobby keeps its colour in every chart while the page is open.
+ */
 export function lobbyColour(id: string): string {
   let index = lobbyColours.get(id);
   if (index === undefined) {
@@ -147,7 +149,9 @@ export function metricsView(): View {
   };
 }
 
-/** A lobby's own two charts (CPU cores against its CPUs, memory), fed from the host's metrics. */
+/**
+ * A lobby's own two charts (CPU cores against its CPUs, memory), fed from the host's metrics.
+ */
 export class LobbyCharts {
   readonly root: HTMLElement;
   private readonly cpu = new LineChart({ label: "The lobby's CPU, cores", format: coresText, height: 190 });

@@ -19,7 +19,9 @@ namespace moho
 {
   struct GeomCamera3;
   struct REmitterBlueprint;
-  /// One emitter curve per `EEmitterCurve` lane; also the inline capacity.
+  /**
+   * One emitter curve per `EEmitterCurve` lane; also the inline capacity.
+   */
   inline constexpr std::size_t kEmitterCurveCount = 21u;
 
   /**
@@ -145,8 +147,13 @@ namespace moho
     CEfxEmitter();
 
     /**
-     * Blueprint-driven emitter ctor. Chains the manager-bound `CEffectImpl` base ctor, fills `mCurves` with 21 default
-     * curves, sizes the param/texture/string lanes.
+     * Only the CreateAttachedEmitter operation, both locally and when hosted.
+     */
+    void NoteAttachment(std::int32_t entity, int bone);
+
+    /**
+     * Blueprint-driven emitter ctor. Chains the manager-bound `CEffectImpl` base ctor and seeds the param lane; the
+     * curves, textures and strings are made by MakeInputs.
      */
     CEfxEmitter(
       CEffectManagerImpl* manager,
@@ -155,25 +162,21 @@ namespace moho
       const REmitterBlueprint* blueprint
     );
 
+  protected:
+    /**
+     * The 21 curves, the two or three textures and their names, from the blueprint.
+     */
+    void MakeInputs() override;
+
   private:
     friend class CEffectSteps; // Added in our engine implementation (sim_EffectSteps): reads and writes mLife
 
-    scfa::fastvector_n<SEfxCurve, kEmitterCurveCount> mCurves;
+    std::int32_t mAttachedTo = -1;
+    int mAttachedBone = -1;
+    int mGroundGroup = 0;
     float mTotalEmissions;
     std::uint32_t mLife;
     EmitterType mEmitterType;
-    /**
-     * A `{start_, end_, capacity_, originalVec_}` head followed immediately by
-     * its own inline window of 21 curves.
-     *
-     * Capacity is exactly the fill count, so a well-formed emitter never leaves
-     * the inline window -- the destructor's heap arm is dead in practice and stays
-     * only because the container cannot know that.
-     *
-     * Formerly modelled as a hand-written four-pointer head plus a separate byte
-     * lane for the inline curves, with both constructors writing the four
-     * pointers by hand.
-     */
     REmitterBlueprint* mBlueprint;
     SWorldParticle mParticle;
     bool mValid;
@@ -182,5 +185,10 @@ namespace moho
     bool mVisible;
     std::uint32_t mLastUpdate;
     moho::math::Vector3f mPos;
+    /**
+     * Last, as the largest member and the one that only a drawn emitter reads: the rest of the effect stays close
+     * together. As many curves as the inline window holds, so they never leave it.
+     */
+    scfa::fastvector_n<SEfxCurve, kEmitterCurveCount> mCurves;
   };
 } // namespace moho

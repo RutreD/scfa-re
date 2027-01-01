@@ -22,7 +22,9 @@
 
 namespace
 {
-  /** Keeps the warnings about voices while it lives. */
+  /**
+   * Keeps the warnings about voices while it lives.
+   */
   class VoiceWarnings final : public scfa::LogTarget
   {
   public:
@@ -46,7 +48,9 @@ namespace
     std::vector<std::string> mSeen;
   };
 
-  /** The game's files with the voices of `us` alone, and the two Lua functions FAF's Localization.lua calls. */
+  /**
+   * The game's files with the voices of `us` alone, and the two Lua functions FAF's Localization.lua calls.
+   */
   class MissingVoices : public ::testing::Test
   {
   protected:
@@ -77,7 +81,9 @@ namespace
       std::filesystem::remove_all(mRoot, ignored);
     }
 
-    /** The text `source` returns, or the error it ends with. */
+    /**
+     * The text `source` returns, or the error it ends with.
+     */
     std::string Run(
       const std::string& source
     )

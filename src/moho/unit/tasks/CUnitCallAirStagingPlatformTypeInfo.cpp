@@ -69,10 +69,8 @@ namespace moho
 
   scfa::RRef CUnitCallAirStagingPlatformTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitCallAirStagingPlatform();
-    if (task) {
-      InitializeAirStagingState(task);
-    }
+    auto* const task = new CUnitCallAirStagingPlatform();
+    InitializeAirStagingState(task);
     return scfa::RRef{task, scfa::LookupRType(typeid(CUnitCallAirStagingPlatform))};
   }
 

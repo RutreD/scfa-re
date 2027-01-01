@@ -5,7 +5,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
-#include <new>
 
 #include <stdexcept>
 
@@ -377,10 +376,10 @@ namespace moho
    */
   void WaveGenerator::RefreshTextureHandlesAndSchedule()
   {
-    CParticleTexture* const newPrimaryTexture = new (std::nothrow) CParticleTexture(mPrimaryTexturePath.c_str());
+    CParticleTexture* const newPrimaryTexture = new CParticleTexture(mPrimaryTexturePath.c_str());
     AssignParticleTextureRef(mPrimaryTexture, newPrimaryTexture);
 
-    CParticleTexture* const newRampTexture = new (std::nothrow) CParticleTexture(mRampTexturePath.c_str());
+    CParticleTexture* const newRampTexture = new CParticleTexture(mRampTexturePath.c_str());
     AssignParticleTextureRef(mRampTexture, newRampTexture);
 
     const float nowSeconds = scfa::time::GetSystemTimer().ElapsedSeconds();
@@ -566,7 +565,7 @@ namespace moho
     }
 
     for (std::int32_t index = 0; index < generatorCount; ++index) {
-      WaveGenerator* const generator = new (std::nothrow) WaveGenerator(&mSpatialMeshInstance, formatVersion, reader);
+      WaveGenerator* const generator = new WaveGenerator(&mSpatialMeshInstance, formatVersion, reader);
 
       // Binary append shape: fast in-place store when storage is allocated and has
       // spare capacity, otherwise route through the grow lane by name. This is the

@@ -2,7 +2,8 @@
 -- the launcher. FAF's language() (/lua/system/Localization.lua) reads the new strings, picks the voices and keeps the
 -- choice; the launcher's Options page paints itself again after Apply, and FAF's main menu, which looks its text up
 -- once, is built again (uiscale.lua's rebuild). In a match FAF's game interface keeps the text it was built with, so
--- there the option still asks for a restart (optionslogic.lua sets it each time the options are listed). The menus'
+-- there the option is one that needs a restart (optionslogic.lua sets it each time the options are listed), which a
+-- match does not list (restart.lua). The menus'
 -- Lua lives until the game ends, so a language saved while they didn't show is taken up when they are built (CatchUp,
 -- from main.lua's CreateUI); a match makes its own Lua and reads the saved language (SessionInit.lua).
 
@@ -25,13 +26,24 @@ local function IsCurrent(chosen)
     return string.lower(chosen) == string.lower(tostring(rawget(_G, '__language') or ''))
 end
 
+local function SyncAndroid(chosen)
+    local setApp = rawget(_G, 'ScfaAndroid_SetAppLanguage')
+    if setApp and type(chosen) == 'string' and chosen ~= '' then
+        pcall(setApp, chosen)
+    end
+end
+
 local function Switch(chosen)
     local switch = rawget(_G, 'language')
     if not switch then
         return false
     end
     switch(chosen)
-    LOG('Language: now ' .. tostring(rawget(_G, '__language')))
+    local active = rawget(_G, '__language') or chosen
+    if IsCurrent(chosen) then -- one the game's files lack reads as English, which the app doesn't follow
+        SyncAndroid(active)
+    end
+    LOG('Language: now ' .. tostring(active))
     return true
 end
 
@@ -51,6 +63,7 @@ function OnChosen(key, value, startup)
         local chosen = pending
         pending = nil
         if IsCurrent(chosen) or NeedsRestart() then
+            SyncAndroid(chosen)
             return
         end
         if Switch(chosen) then

@@ -46,7 +46,7 @@ namespace moho
 
   scfa::RRef RDebugNavWaypointsTypeInfo::NewRef()
   {
-    return debug_reflection::NewRef<RDebugNavWaypoints>(RDebugNavWaypoints::sType);
+    return debug_reflection::NewRef<RDebugNavWaypoints>();
   }
 
   scfa::RRef RDebugNavWaypointsTypeInfo::CtrRef(

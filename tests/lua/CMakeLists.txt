@@ -14,61 +14,108 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaMetatableTests.cpp
   LuaOrdersHookTests.cpp
   LuaConstructionHookTests.cpp
+  LuaSelectionHookTests.cpp
+  LuaScoreHookTests.cpp
+  LuaRendererOptionTests.cpp
   LuaSpecialGridTests.cpp
   LuaParserTests.cpp
+  LuaArenaBufferTests.cpp
   LuaBaseLibTests.cpp
+  LuaEmptyMethodTests.cpp
+  LuaMemoryRefusalTests.cpp
   LuaStringLibTests.cpp
   LuaTableLibTests.cpp
+  LuaTableSortTests.cpp
+  LuaTableSortKeysTests.cpp
   LuaMathLibTests.cpp
   LuaDebugLibTests.cpp
+  LuaBadArgumentTests.cpp
   LuaObjectApiTests.cpp
   LuaSaveDialogTests.cpp
+  LuaWindowLookTests.cpp
   LuaChatSettingsTests.cpp
   LuaMissionLogTests.cpp
   LuaNotifyTests.cpp
   LuaLoadingScreenTests.cpp
+  LuaClientArmiesTests.cpp
+  LuaWaitingTests.cpp
+  LuaWatchedBattleChatTests.cpp
   LuaGlassLevelTests.cpp
+  LuaFrameCounterTests.cpp
   LuaHotbuildSetsTests.cpp
+  LuaKeyBindingsTests.cpp
+  LuaKeysPageTests.cpp
   LuaPanelMotionTests.cpp
   LuaBattleWindowsTests.cpp
+  LuaBenchmarkTests.cpp
   LuaWindowMotionTests.cpp
+  LuaPrefetchSetTests.cpp
   LuaSerializeTests.cpp
   LuaKeyframeTests.cpp
   LuaGcTests.cpp
+  LuaGcThreadsTests.cpp
+  LuaGcUpdateTests.cpp
   LuaGcIncrementalTests.cpp
   LuaLauncherIconsTests.cpp
   LuaLauncherLangTests.cpp
   ScrDebugHooksTests.cpp
   ScrMauiItemListTests.cpp
   LuaCrashDumpTests.cpp
+  LuaScriptEndTests.cpp
+  LuaScriptWatchTests.cpp
+  LuaTailDispatchTests.cpp
+  LuaJoinedOpsTests.cpp
+  LuaNameRecordsTests.cpp
+  LuaProfileTests.cpp
+  LuaQuickCategoriesTests.cpp
+  LuaQuickTablesTests.cpp
+  LuaShortWaysTests.cpp
+  LuaGlobalCacheTests.cpp
   LuaLauncherUpdatesTests.cpp
   LuaLauncherWidgetsTests.cpp
   LuaCountryTipTests.cpp
   LuaLauncherGeneratedMapTests.cpp
   LuaLauncherHostTests.cpp
   LuaLauncherDownloadsTests.cpp
+  LuaLauncherPhonePageTests.cpp
   LuaLauncherReplaysTests.cpp
+  LuaLauncherServersTests.cpp
   LuaLauncherPreloadTests.cpp
   LuaLauncherProfileFileTests.cpp
+  LuaLauncherReturnMatchTests.cpp
+  LuaLauncherRoomTests.cpp
   LuaLauncherNotifyTests.cpp
+  LuaLauncherBugReportTests.cpp
+  LuaLauncherSoftwareRendererTests.cpp
   LuaLauncherHostedMenuTests.cpp
   LuaLauncherOptionsLogTests.cpp
+  LuaLauncherFriendsTests.cpp
   LuaLauncherGameSortTests.cpp
+  LuaLauncherGameCountTests.cpp
+  LuaLauncherGameFiltersTests.cpp
   LuaLauncherObserveTests.cpp
   LuaUiKitTests.cpp
   LuaUiScaleTests.cpp
   ScrMauiBitmapTests.cpp
+  LuaLeaveLoadTests.cpp
   LuaServerFocusNoticeTests.cpp
+  LuaServerGameLostTests.cpp
+  LuaMapMarksTests.cpp
+  LuaMatchResultTests.cpp
+  LuaSmallKeyboardTests.cpp
   LuaMassFabsTests.cpp
   LuaWindowedMenuTests.cpp
   LuaLauncherModsTests.cpp
   LuaLobbyRoomTests.cpp
   LuaRoomAlertsTests.cpp
   LuaLobbyGlassTests.cpp
+  LuaGlassDialogTests.cpp
   LuaLobbyEntryTests.cpp
   LuaLobbySeatTests.cpp
   LuaLobbyKickTests.cpp
   LuaLobbyReloadTests.cpp
+  LuaLobbyRestoreTests.cpp
+  LuaOptionNamesTests.cpp
   LuaOptionsAdvancedTests.cpp
   LuaOptionsDeviceClassTests.cpp
   LuaPrefsMoveTests.cpp
@@ -78,6 +125,7 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaBuildModeHookTests.cpp
   LuaNanSignTests.cpp
   LuaGriffHudTests.cpp
+  LuaHudPlacesTests.cpp
   LuaGriffCameraTests.cpp
   LuaGriffDraftTests.cpp
   LuaGriffKeysTests.cpp
@@ -85,26 +133,40 @@ add_executable(scfa_lua_tests EXCLUDE_FROM_ALL
   LuaChatPlaceTests.cpp
   LuaReplayEventsTests.cpp
   LuaLobbyPingTests.cpp
+  LuaLobbyPatchNotesTests.cpp
+  LuaLateClickTests.cpp
   LuaLobbyEscTests.cpp
   LuaLobbyIceDebugTests.cpp
   LuaLobbySeatOrderTests.cpp
   LuaLobbyInvitationsTests.cpp
   LuaLobbyConnectionTestTests.cpp
   LuaLobbyInstantAssistTests.cpp
+  LuaLobbyHandicapTests.cpp
   LuaLobbyCarriedPlayersTests.cpp
+  LuaAutolobbyCarriedPlayersTests.cpp
   LuaLobbyServerModsTests.cpp
+  LuaLobbySpectatorDelayTests.cpp
+  LuaLobbyWeatherTests.cpp
   LuaMarkerPlateTests.cpp
   LuaSignsTests.cpp
+  LuaSkyWindowTests.cpp
+  LuaChromeTests.cpp
+  LuaLobbyLanFilesTests.cpp
+  LuaLanModTests.cpp
+  LanPackTests.cpp
   LuaLobbyMapTests.cpp
   LuaLauncherJoinModsTests.cpp
   LuaEscQuitTests.cpp
+  LuaFastBuiltinsTests.cpp
   LuaCampaignBriefingTests.cpp
   LuaCampaignTests.cpp
   LuaCoopHostTests.cpp
   LuaAiTargetTests.cpp
   LuaLanguageOptionTests.cpp
+  LuaAndroidLanguageTests.cpp
   LuaRegistryTests.cpp
   LuaRestrictionsTests.cpp
+  LuaScriptReadOnceTests.cpp
   ScrImportTests.cpp
   ScrMauiMovieTests.cpp
   ScrFromLuaTests.cpp
@@ -119,7 +181,13 @@ target_compile_definitions(scfa_lua_tests PRIVATE
   "SCFA_GAME_UI_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/modules/lua/ui/game\""
   "SCFA_USER_INIT_LUA=\"${PROJECT_SOURCE_DIR}/data/scfa/lua/userInit.lua\""
   "SCFA_HOOK_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/scfa/lua\""
-  "SCFA_FA_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/fa-lua\"")
+  "SCFA_FA_LUA_DIR=\"${PROJECT_SOURCE_DIR}/data/fa-lua\""
+  "SCFA_TEST_LUA_DIR=\"${CMAKE_CURRENT_LIST_DIR}\"")
 set_target_properties(scfa_lua_tests PROPERTIES FOLDER "Tests/Lua")
-add_test(NAME lua COMMAND scfa_lua_tests)
-set_tests_properties(lua PROPERTIES LABELS "Lua")
+include("${PROJECT_SOURCE_DIR}/cmake/ScfaTestParts.cmake")
+add_test(NAME lua COMMAND scfa_lua_tests "--gtest_filter=-LuaGcThreads.*:LuaGcUpdate.*:LuaGcDroppedCoroutines.*")
+# The collector that updates its marks: about five minutes, four threads each.
+scfa_add_test_in_parts(lua_gc 5 scfa_lua_tests "--gtest_filter=LuaGcUpdate.*:LuaGcDroppedCoroutines.*")
+# The sim's worker threads and the collector's bit arrays stay once a thread collected as the sim's: a program of its own.
+add_test(NAME lua_gc_threads COMMAND scfa_lua_tests --gtest_filter=LuaGcThreads.* --gtest_fail_if_no_test_selected)
+set_tests_properties(lua lua_gc_threads lua_gc_1 lua_gc_2 lua_gc_3 lua_gc_4 lua_gc_5 PROPERTIES LABELS "Lua")

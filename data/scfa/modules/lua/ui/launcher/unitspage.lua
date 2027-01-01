@@ -12,6 +12,7 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local Mark = Lang.Mark
 local Characters = Lang.Characters
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -346,14 +347,14 @@ function Build(launcher, page)
             notifier.OnCompleteCallback = function()
                 local done, err = pcall(function() view:Loaded(analyzer) end)
                 if not done then
-                    view.failure = tostring(err)
+                    view.failure = EngineSays(err)
                     WARN('LAUNCHER: units: ' .. tostring(err))
                 end
             end
             analyzer.FetchBlueprints({}, false, notifier)
         end)
         if not ok then
-            self.failure = tostring(why)
+            self.failure = EngineSays(why)
             WARN('LAUNCHER: units: the blueprints did not load: ' .. tostring(why))
         end
     end

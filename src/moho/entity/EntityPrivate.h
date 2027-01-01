@@ -117,18 +117,6 @@ namespace
   }
 
   /**
-   * The `Sound{}` userdata holds a `CSndParams*`, so what the reflection upcast
-   * yields is the *slot*, not the object - `func_GetCObj_CSndParams` is typed
-   * `CSndParams**` for exactly that reason, and every ground-truth caller
-   * dereferences it.
-   *
-   * A local resolver here used to upcast to the *object* type and hand back
-   * `upcast.mObj` undereferenced, so callers received the address of the
-   * pointer variable inside the Lua userdata block and read that block as if
-   * it were a CSndParams. Use the canonical accessor instead.
-   */
-
-  /**
    * Upcasts one reflected object reference to `RPropBlueprint` and returns
    * the typed pointer when compatible.
    */

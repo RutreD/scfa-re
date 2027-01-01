@@ -212,8 +212,7 @@ void lua_pushlstring(
 
   TString* const interned = luaS_newlstr(state, s, len);
   TObject* const top = state->top;
-  top->tt = static_cast<int>(interned->tt);
-  top->value.p = interned;
+  LuaSetWhole(top, static_cast<int>(interned->tt), LuaPointerWord(interned));
   api_incr_top(state);
 }
 
@@ -229,8 +228,7 @@ void lua_newtable(
 
   Table* const table = luaH_new(state, 0, 0);
   TObject* const top = state->top;
-  top->tt = static_cast<int>(table->tt);
-  top->value.p = table;
+  LuaSetWhole(top, static_cast<int>(table->tt), LuaPointerWord(table));
   api_incr_top(state);
 }
 
@@ -287,8 +285,7 @@ void lua_pushnumber(
 )
 {
   TObject* const top = state->top;
-  top->value.n = platform::NanToPc(static_cast<float>(n));
-  top->tt = LUA_TNUMBER;
+  LuaSetWholeNumber(top, platform::NanToPc(static_cast<float>(n)));
   api_incr_top(state);
 }
 
@@ -301,8 +298,7 @@ void lua_pushboolean(
 )
 {
   TObject* const top = state->top;
-  top->tt = LUA_TBOOLEAN;
-  top->value.b = (b != 0) ? 1 : 0;
+  LuaSetWhole(top, LUA_TBOOLEAN, (b != 0) ? 1u : 0u);
   api_incr_top(state);
 }
 
@@ -350,7 +346,7 @@ void lua_pushcclosure(
   luaC_checkGC(state);
 
   Closure* const closure = luaF_newCclosure(state, n);
-  closure->c.f = fn;
+  LuaSetCFunction(closure->c, fn);
   state->top -= n;
 
   for (int upvalueIndex = n - 1; upvalueIndex >= 0; --upvalueIndex) {
@@ -391,6 +387,7 @@ int lua_getgcthreshold(
   lua_State* const state
 )
 {
+  lua::FinishSweepAfter(state->l_G); // Added in our engine implementation: lua_GcSweepAfter
   return static_cast<int>(static_cast<std::uint32_t>(state->l_G->GCthreshold) >> 10);
 }
 
@@ -401,6 +398,7 @@ int lua_getgccount(
   lua_State* const state
 )
 {
+  lua::FinishSweepAfter(state->l_G); // Added in our engine implementation: lua_GcSweepAfter
   return static_cast<int>(static_cast<std::uint32_t>(state->l_G->nblocks) >> 10);
 }
 
@@ -424,6 +422,7 @@ void lua_setgcthreshold(
     }
     return;
   }
+  lua::FinishSweepAfter(globalState); // Added in our engine implementation: lua_GcSweepAfter
   if (static_cast<std::uint32_t>(newThreshold) <= 0x3FFFFFu) {
     globalState->GCthreshold = static_cast<std::uint32_t>(newThreshold) << 10;
   } else {
@@ -476,6 +475,10 @@ const char* aux_upvalue(
   const int upvalueIndex
 )
 {
+  if (upvalueIndex < 1) {
+    return nullptr; // the first upvalue is 1
+  }
+
   TObject* functionObject = nullptr;
   if (functionIndex <= 0) {
     functionObject = negindex(state, functionIndex);
@@ -614,6 +617,7 @@ void luaL_pushresult(
     return static_cast<TString*>(object->value.p)->len;
   }
 
+  LuaNoteUpvalueWritten(state, idx); // Added in our engine implementation
   if (luaV_tostring(state, object) == 0) {
     return 0;
   }
@@ -803,7 +807,9 @@ int lua_toboolean(
   return (object != nullptr && object->tt != LUA_TNIL && (object->tt != LUA_TBOOLEAN || object->value.b != 0)) ? 1 : 0;
 }
 
-/** Added in our engine implementation: the function a C function value calls. */
+/**
+ * Added in our engine implementation: the function a C function value calls.
+ */
 lua_CFunction lua_tocfunction(
   lua_State* const state,
   const int idx
@@ -892,7 +898,8 @@ int lua_checkstack(
 {
   constexpr int kMaxApiStackSlots = 0x800;
 
-  if (size + (state->top - state->base) > kMaxApiStackSlots) {
+  // In 64 bits: a huge size must not wrap round to one that fits.
+  if (static_cast<std::int64_t>(size) + (state->top - state->base) > kMaxApiStackSlots) {
     return 0;
   }
 
@@ -1095,7 +1102,7 @@ int lua_getn(
   TString* const nField = luaS_newlstr(state, "n", 1u);
   const TObject* const recorded = luaH_getstr(table, nField);
   if (recorded->tt == LUA_TNUMBER) {
-    return static_cast<int>(recorded->value.n);
+    return fa::TruncateToInt(recorded->value.n);
   }
 
   // Walk the array part back to its last non-nil slot. An empty or
@@ -1116,7 +1123,7 @@ int lua_getn(
     }
   }
 
-  return static_cast<int>(largest);
+  return fa::TruncateToInt(largest);
 }
 
 /**
@@ -1359,6 +1366,24 @@ void luaS_resize(
 }
 
 /**
+ * Added in our engine implementation (`lua_GcUpdate`): luaM_realloc for a new string, which goes into the log of new
+ * objects here: a call more in newlstr changes the machine code of the interpreter's loop, which inlines that.
+ */
+[[gnu::noinline]] void* LuaNewStringBlock(
+  lua_State* const state,
+  void* const block,
+  const lu_mem oldSize,
+  const lu_mem size,
+  const lu_mem accountedOldSize,
+  const lu_mem accountedSize
+)
+{
+  void* const string = luaM_realloc(state, block, oldSize, size, accountedOldSize, accountedSize);
+  lua::gc_log::Note(state->l_G, lua::gc_log::kStrings, static_cast<GCObject*>(string));
+  return string;
+}
+
+/**
  * Allocates one `TString`, copies payload bytes plus terminating NUL, links it into the string-table bucket chain, and
  * triggers table growth when string usage exceeds bucket count.
  */
@@ -1371,7 +1396,9 @@ void luaS_resize(
 {
   constexpr int kLuaStringTableMaxGrowth = 0x3FFFFFFE;
 
-  GCObject* const object = static_cast<GCObject*>(luaM_reallocblock(state, nullptr, {0u, 0u}, sizestring(length)));
+  const LuaBlockSize size = sizestring(length);
+  // Changed in our engine implementation: LuaNewStringBlock, which tells lua_GcUpdate about the string.
+  GCObject* const object = static_cast<GCObject*>(LuaNewStringBlock(state, nullptr, 0u, size.real, 0u, size.accounted));
   TString* const stringObject = &object->ts;
   stringObject->len = length;
   stringObject->hash = hashValue;

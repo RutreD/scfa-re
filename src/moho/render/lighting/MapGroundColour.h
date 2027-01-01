@@ -13,6 +13,8 @@ namespace moho::lighting
    */
   void NoteMapPreviewColour(const void* sheet, const std::uint8_t* dds, std::size_t size);
 
-  /** The ground colour of the map the active game plays on (linear); false when it is not known. */
+  /**
+   * The ground colour of the map the active game plays on (linear); false when it is not known.
+   */
   bool ActiveMapGroundColour(float (&out)[3]);
 } // namespace moho::lighting

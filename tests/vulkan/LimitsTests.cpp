@@ -13,6 +13,8 @@
 
 using scfa::gal::vulkan::CountDescriptors;
 using scfa::gal::vulkan::DescriptorCounts;
+using scfa::gal::vulkan::kLeastAfterBindDescriptors;
+using scfa::gal::vulkan::LayoutBeyondAfterBindLimits;
 using scfa::gal::vulkan::LayoutBeyondLimits;
 using scfa::gal::vulkan::SetBindings;
 
@@ -97,7 +99,9 @@ namespace
     return set;
   }
 
-  /** A hand-made copy of the ray-traced scene's set that DeviceVulkan::CreateLayouts makes with ray queries. */
+  /**
+   * A hand-made copy of the ray-traced scene's set that DeviceVulkan::CreateLayouts makes with ray queries.
+   */
   std::vector<VkDescriptorSetLayoutBinding> RaySceneSet()
   {
     return {
@@ -109,7 +113,9 @@ namespace
     };
   }
 
-  /** A hand-made copy of the effects' set 0 that DeviceVulkan::CreateLayouts makes: 64 textures, then 64 samplers. */
+  /**
+   * A hand-made copy of the effects' set 0 that DeviceVulkan::CreateLayouts makes: 64 textures, then 64 samplers.
+   */
   std::vector<VkDescriptorSetLayoutBinding> EffectTextureSet()
   {
     std::vector<VkDescriptorSetLayoutBinding> set;
@@ -173,6 +179,19 @@ TEST(
   EXPECT_EQ(LayoutBeyondLimits(limits, {Set(programs), Set(scene)}), "");
   // An empty set (the layout's unused set 1) holds nothing.
   EXPECT_EQ(LayoutBeyondLimits(limits, {Set(programs), {}, Set(scene)}), "");
+  // For programs that write targets, set 1 holds two storage images that compute sees.
+  const std::vector<VkDescriptorSetLayoutBinding> targets{
+    Binding(0U, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1U, VK_SHADER_STAGE_COMPUTE_BIT),
+    Binding(1U, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1U, VK_SHADER_STAGE_COMPUTE_BIT),
+  };
+  limits.maxPerStageDescriptorStorageImages = 1U;
+  limits.maxDescriptorSetStorageImages = 24U;
+  EXPECT_EQ(
+    LayoutBeyondLimits(limits, {Set(programs), Set(targets), Set(scene)}),
+    "2 storage images in a stage, where the device allows 1"
+  );
+  limits.maxPerStageDescriptorStorageImages = 4U;
+  EXPECT_EQ(LayoutBeyondLimits(limits, {Set(programs), Set(targets), Set(scene)}), "");
 }
 
 TEST(
@@ -205,6 +224,58 @@ TEST(
     LayoutBeyondLimits(limits, {Set(textures), Set(constants), Set(scene)}),
     "65 samplers in a stage, where the device allows 64"
   );
+}
+
+TEST(
+  VulkanLimits,
+  AfterBindPoolsTakeTheEffectsSetPastTheLimits
+)
+{
+  const std::vector<VkDescriptorSetLayoutBinding> textures = EffectTextureSet();
+  const std::vector<VkDescriptorSetLayoutBinding> constants{
+    Binding(0U, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1U, kGraphics)
+  };
+  const std::vector<VkDescriptorSetLayoutBinding> scene = RaySceneSet();
+  // As MoltenVK reports an Apple GPU: 16 samplers in a stage, 1024 and more with update-after-bind pools.
+  VkPhysicalDeviceLimits limits = MinimumLimits();
+  limits.maxPerStageDescriptorSampledImages = 128U;
+  limits.maxPerStageDescriptorStorageBuffers = 31U;
+  limits.maxPerStageDescriptorUniformBuffers = 31U;
+  limits.maxPerStageResources = 159U;
+  limits.maxDescriptorSetSamplers = 80U;
+  limits.maxDescriptorSetSampledImages = 640U;
+  limits.maxDescriptorSetStorageBuffers = 155U;
+  limits.maxDescriptorSetUniformBuffers = 155U;
+  VkPhysicalDeviceVulkan12Properties afterBind{};
+  afterBind.maxUpdateAfterBindDescriptorsInAllPools = 0x7FFFFFFFU;
+  afterBind.maxPerStageDescriptorUpdateAfterBindSamplers = 1024U;
+  afterBind.maxPerStageDescriptorUpdateAfterBindSampledImages = 1000000U;
+  afterBind.maxPerStageDescriptorUpdateAfterBindStorageBuffers = 1000000U;
+  afterBind.maxPerStageDescriptorUpdateAfterBindUniformBuffers = 1000000U;
+  afterBind.maxDescriptorSetUpdateAfterBindSamplers = 1024U;
+  const auto beyond = [&] {
+    return LayoutBeyondAfterBindLimits(limits, afterBind, Set(textures), Set(constants), Set(scene));
+  };
+  EXPECT_EQ(
+    LayoutBeyondLimits(limits, {Set(textures), Set(constants)}), "64 samplers in a stage, where the device allows 16"
+  );
+  EXPECT_EQ(beyond(), "") << "the ray-traced scene's sampler alone counts against the 16";
+
+  // The other sets keep to the plain limits.
+  limits.maxPerStageDescriptorStorageBuffers = 1U;
+  EXPECT_EQ(beyond(), "2 storage buffers in a stage, where the device allows 1");
+  limits.maxPerStageDescriptorStorageBuffers = 31U;
+  // All sets together keep to the greater of each pair, and to the resources of a stage.
+  afterBind.maxPerStageDescriptorUpdateAfterBindSamplers = 64U;
+  EXPECT_EQ(beyond(), "65 samplers in a stage, where the device allows 64");
+  afterBind.maxPerStageDescriptorUpdateAfterBindSamplers = 0U;
+  EXPECT_EQ(beyond(), "65 samplers in a stage, where the device allows 16") << "no such limits: the plain ones";
+  afterBind.maxPerStageDescriptorUpdateAfterBindSamplers = 1024U;
+  limits.maxPerStageResources = 130U;
+  EXPECT_EQ(beyond(), "131 resources in a stage, where the device allows 130");
+  limits.maxPerStageResources = 159U;
+  afterBind.maxUpdateAfterBindDescriptorsInAllPools = kLeastAfterBindDescriptors - 1U;
+  EXPECT_NE(beyond(), "") << "too few for a frame's pools";
 }
 
 TEST(

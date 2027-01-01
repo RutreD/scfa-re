@@ -46,11 +46,8 @@ namespace moho
   }
 
   /**
-   * Added in our engine implementation (`ren_HitMarks`): craters and burnt ground where weapons hit, kept for minutes.
-   * The game lays a scorch splat at each hit that fades within seconds; each one the player gets to see leaves a mark
-   * here. Client only: nothing of it is in the sim. Direct3D 12 and Vulkan.
+   * What a scorch leaves: the radius of its crater, and of burnt ground with no crater round that (0: none).
    */
-  /** What a scorch leaves: the radius of its crater, and of burnt ground with no crater round that (0: none). */
   struct HitMarkSize
   {
     float crater;
@@ -76,10 +73,14 @@ namespace moho
     return {std::min(kPlain + 0.3f * (burnt - kPlain), kLargest), 0.5f * across / kSootReach};
   }
 
-  /** No snow lies anywhere at a smaller amount than this (WeatherSnowCover in WeatherSnow.h). */
+  /**
+   * No snow lies anywhere at a smaller amount than this (WeatherSnowCover in WeatherSnow.h).
+   */
   inline constexpr float kHitMarkSnowLies = 0.25f;
 
-  /** Whether a mark last hit at the snow amount `snowAt` lies on the snow, and not on the ground under it. */
+  /**
+   * Whether a mark last hit at the snow amount `snowAt` lies on the snow, and not on the ground under it.
+   */
   [[nodiscard]] inline bool HitMarkOnSnow(
     const float snowAt
   )
@@ -104,10 +105,49 @@ namespace moho
     return (1.0f - buried) * (1.0f - 0.85f * snow * std::clamp((calmTicks - 300.0f) / 600.0f, 0.0f, 1.0f));
   }
 
+  /**
+   * How coarsely a layer of marks is shaded.
+   */
+  enum class HitMarkShading : std::uint8_t
+  {
+    EveryPixel,
+    AsTheGround, ///< by the tiles of ShadingRate.h, as the ground's own colour and decals are
+    InBlocks,    ///< one pixel of a block of 2x2, the one whose snow was worked out (SnowBlocks.h)
+  };
+
+  /**
+   * Added in our engine implementation (`ren_HitMarksRate`): `setting` is the switch, `tiles` whether ShadingRate has
+   * tiles this frame, `snowInBlocks` whether the snow was drawn in blocks, which the anti-aliasing then knows.
+   */
+  [[nodiscard]] constexpr HitMarkShading HitMarkShadingOf(
+    const int setting,
+    const bool onSnow,
+    const bool tiles,
+    const bool snowInBlocks
+  ) noexcept
+  {
+    if (setting <= 0 || !tiles) {
+      return HitMarkShading::EveryPixel;
+    }
+    if (!onSnow) {
+      return HitMarkShading::AsTheGround; // whole snow falls on them after
+    }
+    return snowInBlocks ? HitMarkShading::InBlocks : HitMarkShading::EveryPixel;
+  }
+
+  enum class HitMarkShaders : std::uint8_t;
+
+  /**
+   * Added in our engine implementation (`ren_HitMarks`): craters and burnt ground where weapons hit, kept for minutes.
+   * The game lays a scorch splat at each hit that fades within seconds; each one the player gets to see leaves a mark
+   * here. Client only: nothing of it is in the sim. Direct3D 12 and Vulkan.
+   */
   class HitMarks
   {
   public:
-    /** Which marks a pass draws: on the ground, before the snow covers it, or those made on snow that lay already. */
+    /**
+     * Which marks a pass draws: on the ground, before the snow covers it, or those made on snow that lay already.
+     */
     enum class Layer
     {
       Ground,
@@ -118,7 +158,14 @@ namespace moho
 
     [[nodiscard]] bool IsActive();
 
-    /** Whether the grass sees the marks on the ground among the decals and keeps off them (`ren_HitMarksGrass`). */
+    /**
+     * Whether `Render` takes the bound colour target itself for the ground's colour (`ren_HitMarksLean`).
+     */
+    [[nodiscard]] static bool ReadsFrame();
+
+    /**
+     * Whether the grass sees the marks on the ground among the decals and keeps off them (`ren_HitMarksGrass`).
+     */
     [[nodiscard]] bool ClearsGrass() const;
 
     /**
@@ -127,12 +174,19 @@ namespace moho
      */
     bool Add(const SDecalInfo& decal);
 
-    /** Picks the layer's marks the view shows; false when there is none, and nothing needs to be copied or drawn. */
+    /**
+     * Whether the view may show marks on the ground: Collect finds none where this is false.
+     */
+    [[nodiscard]] bool MayShowOnGround(const GeomCamera3& camera, const STIMap& map, int height) const;
+
+    /**
+     * Picks the layer's marks the view shows; false when there is none, and nothing needs to be copied or drawn.
+     */
     [[nodiscard]] bool Collect(Layer layer, const GeomCamera3& camera, const STIMap& map, int width, int height);
 
     /**
      * Draws the collected marks into the bound colour target on the ground the bound depth target shows, before the
-     * grass. `frame`: a copy of that colour target as it is now, for the ground's colour under the marks.
+     * grass. `frame`: that colour target itself where ReadsFrame(), else a copy, for the ground's colour under them.
      */
     void Render(
       const GeomCamera3& camera,
@@ -162,7 +216,9 @@ namespace moho
       bool live = false;
     };
 
-    /** Which marks' ground overlaps (HitMarkOverlaps), by place in mRecords, and which mark each place held then. */
+    /**
+     * Which marks' ground overlaps (HitMarkOverlaps), by place in mRecords, and which mark each place held then.
+     */
     struct Lists
     {
       std::vector<std::uint32_t> born;
@@ -170,20 +226,44 @@ namespace moho
       std::vector<std::uint32_t> listed;
     };
 
-    /** Drops the marks whose time is over, those of another game, and those a rewound replay hasn't made yet. */
+    /**
+     * A way the shaders are built (HitMarkShaders), made when it is first drawn with.
+     */
+    struct Programs
+    {
+      std::shared_ptr<scfa::gal::GpuProgram> draw;
+      std::shared_ptr<scfa::gal::GpuProgram> fill; // of mDepth
+      bool tried = false;
+    };
+
+    /**
+     * Picks the shaders by `ren_HitMarksLean` and what the device can do, the plain ones if those don't build.
+     */
+    [[nodiscard]] bool ChoosePrograms();
+
+    /**
+     * Whether one way's programs are there; the first call for it makes them.
+     */
+    [[nodiscard]] bool Build(HitMarkShaders shaders);
+
+    /**
+     * Drops the marks whose time is over, those of another game, and those a rewound replay hasn't made yet.
+     */
     void Tidy();
 
     void Remove(std::size_t index);
 
-    /** Keeps one more mark; with all places taken the crater longest unhit makes room. */
+    /**
+     * Keeps one more mark; with all places taken the crater longest unhit makes room.
+     */
     void Keep(const Record& made);
 
     scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
-    std::shared_ptr<scfa::gal::GpuProgram> mProgram;
-    std::shared_ptr<scfa::gal::GpuProgram> mDepthProgram;
+    std::array<Programs, 4> mPrograms; // by HitMarkShaders
+    HitMarkShaders mShaders{};         // this frame's
     std::shared_ptr<scfa::gal::GpuBuffer> mMarks;
-    std::shared_ptr<scfa::gal::GpuBuffer> mDepth; // the view's depth, a value per pixel, then the ground's colours
+    std::shared_ptr<scfa::gal::GpuBuffer> mDepth; // the view's depth per pixel (if not read in the draw), the colours
     std::uint32_t mDepthCapacity = 0U;
     std::vector<Record> mRecords; // a mark keeps its place while it lives; places of marks gone are in mFree
     std::vector<std::uint32_t> mFree;

@@ -14,7 +14,9 @@ namespace scfa::editor
 {
   class EdDocument;
 
-  /** The map's armies, unit groups, chains, areas and markers, for the mission's fields and checks. */
+  /**
+   * The map's armies, unit groups, chains, areas and markers, for the mission's fields and checks.
+   */
   [[nodiscard]] MissionFacts MissionFactsOf(const EdDocument& document);
 
   /**
@@ -28,9 +30,13 @@ namespace scfa::editor
     explicit EdMissionPanel(EdDocument& document);
     void DrawStagesPanel(bool& open, bool mapOpen);
     void DrawStringsPanel(bool& open, bool mapOpen);
-    /** Bases: the mission's BaseManagers (groups, engineers, switches) and their attacks (OpAI). */
+    /**
+     * Bases: the mission's BaseManagers (groups, engineers, switches) and their attacks (OpAI).
+     */
     void DrawBasesPanel(bool& open, bool mapOpen);
-    /** Platoons: the mission's platoon templates (a unit type per row) and order queues. */
+    /**
+     * Platoons: the mission's platoon templates (a unit type per row) and order queues.
+     */
     void DrawPlatoonsPanel(bool& open, bool mapOpen);
     /**
      * Run: a test play's progress (the stage it is in, the nodes it reached, a trigger dropped because its stage had
@@ -43,12 +49,16 @@ namespace scfa::editor
       const std::vector<std::string>& newTrace,
       const std::string* live = nullptr
     );
-    /** The newest state the play reported (the Live section). */
+    /**
+     * The newest state the play reported (the Live section).
+     */
     [[nodiscard]] const MissionLive& Live() const noexcept
     {
       return mLive;
     }
-    /** Bases > Define from area (FAF Studio's mbase.lua DefineFromArea): what the map gets (the app does it). */
+    /**
+     * Bases > Define from area (FAF Studio's mbase.lua DefineFromArea): what the map gets (the app does it).
+     */
     struct DefineBaseAsk
     {
       std::string name;
@@ -67,10 +77,14 @@ namespace scfa::editor
       ask = std::exchange(mDefineAsk, {});
       return true;
     }
-    /** Test runs (`/definebase <name>,<army>,<area>`): as the section's button. */
+    /**
+     * Test runs (`/definebase <name>,<army>,<area>`): as the section's button.
+     */
     [[nodiscard]] std::expected<void, std::string>
     DefineBaseFromArea(const std::string& name, const std::string& army, const std::string& area);
-    /** Play from a stage was pressed (the shell starts the open map). */
+    /**
+     * Play from a stage was pressed (the shell starts the open map).
+     */
     [[nodiscard]] bool TakePlayAsk() noexcept
     {
       const bool asked = mPlayAsked;
@@ -83,7 +97,9 @@ namespace scfa::editor
     }
 
   private:
-    /** An edit made now (a button): `before` is the mission as it was. */
+    /**
+     * An edit made now (a button): `before` is the mission as it was.
+     */
     void Edited(Mission before);
     void BeginField();
     void EndField(bool edited);
@@ -92,7 +108,9 @@ namespace scfa::editor
     [[nodiscard]] std::vector<MissionNode>* ListOf(Mission& m, int section, const std::vector<int>& path);
     [[nodiscard]] MissionNode* NodeAt(Mission& m, int section, const std::vector<int>& path);
 
-    /** The Platoons panel's builders view: an army's PlatoonBuilders listed, edited, added, deleted. */
+    /**
+     * The Platoons panel's builders view: an army's PlatoonBuilders listed, edited, added, deleted.
+     */
     void DrawBuilders();
     /**
      * Stages > Hand-written script (Studio's missionimport.lua): the map's own `_script.lua` read as text into an
@@ -125,7 +143,9 @@ namespace scfa::editor
     int mTimerScale = 0;
     MissionLive mLive;
     bool mHasLive = false;
-    /** Platoons: a template's or an order queue's used-by line, Copy, Rename (with its references), Assign to group. */
+    /**
+     * Platoons: a template's or an order queue's used-by line, Copy, Rename (with its references), Assign to group.
+     */
     void DrawPlatoonTools(bool templateKind, const std::string& name, const MissionFacts& facts);
     char mRenameTemplate[64] = "";
     char mRenameQueue[64] = "";

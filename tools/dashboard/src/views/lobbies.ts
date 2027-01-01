@@ -25,7 +25,9 @@ function cell(label: string, ...children: Child[]): HTMLTableCellElement {
   return h("td", { "data-label": label }, ...children);
 }
 
-/** The map's thumbnail: the host's preview when the page may load it (one host, or organisers through the service). */
+/**
+ * The map's thumbnail: the host's preview when the page may load it (one host, or organisers through the service).
+ */
 function thumbOf(lobby: Lobby): HTMLElement {
   const placeholder = (): HTMLElement => h("span", { class: "map-art tiny no-preview" }, h("span", { class: "map-art-size" }, isNumber(lobby.map?.km) ? `${lobby.map.km}` : "?"));
   if (store.mode === "service") {
@@ -45,7 +47,9 @@ function thumbOf(lobby: Lobby): HTMLElement {
   return art;
 }
 
-/** Through the service: the viewer's place in the lobby, if any. */
+/**
+ * Through the service: the viewer's place in the lobby, if any.
+ */
 function yourPlace(lobby: Lobby): Child {
   const you = lobby.service?.you;
   if (you === undefined || you === null) return null;
@@ -54,7 +58,9 @@ function yourPlace(lobby: Lobby): Child {
   return null;
 }
 
-/** The lobbies as table rows; `compact` leaves out the less needed columns (the overview). */
+/**
+ * The lobbies as table rows; `compact` leaves out the less needed columns (the overview).
+ */
 export function lobbyTable(lobbies: Lobby[], compact = false): HTMLElement {
   const viaService = store.mode === "service";
   const head = viaService ? ["Lobby", "Host", "State", "Map", "Players", ...(compact ? [] : ["Started", ""])] : ["Lobby", "State", "Map", "Players", "CPUs", "Use now", ...(compact ? [] : ["Started", ""])];
@@ -104,7 +110,7 @@ export function lobbyTable(lobbies: Lobby[], compact = false): HTMLElement {
               "div",
               { class: "state-cell" },
               stateChip(lobby.state),
-              lobby.phase === "game" && isNumber(lobby.beat) ? h("span", { class: "game-clock" }, clock(lobby.beat)) : null,
+              lobby.phase === "game" && isNumber(lobby.beat) ? h("span", { class: "game-clock" }, clock(lobby.tick ?? lobby.beat)) : null,
               lobby.state === "failed" && lobby.exit ? h("span", { class: "small bad-text" }, lobby.exit) : null,
               view?.stale === true ? h("span", { class: "small warn-text", title: "Its host didn't answer at the service's last look" }, "host not answering") : null,
             ),

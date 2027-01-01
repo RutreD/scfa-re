@@ -13,12 +13,18 @@ namespace moho::lights
    */
   extern int ren_WreckGlow;
 
-  /** Patches the wreck shaders in `source` (mesh.fx); unchanged, with the reason in `error`, when a line is missing. */
+  /**
+   * Patches the wreck shaders in `source` (mesh.fx); unchanged, with the reason in `error`, when a line is missing.
+   */
   [[nodiscard]] bool PatchWreckGlow(std::string& source, std::string& error);
 
-  /** mesh.fx was built with (true) or without the patch. */
+  /**
+   * mesh.fx was built with (true) or without the patch.
+   */
   void SetWreckGlowBuilt(bool wanted);
 
-  /** Rebuilds mesh.fx when the switch no longer matches the built effect; true when it did. */
+  /**
+   * Rebuilds mesh.fx when the switch no longer matches the built effect; true when it did.
+   */
   bool ApplyWreckGlowLive();
 } // namespace moho::lights

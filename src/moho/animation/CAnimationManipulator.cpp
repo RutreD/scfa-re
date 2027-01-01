@@ -18,6 +18,7 @@
 #include "scfa/core/containers/String.h"
 #include "legacy/containers/Vector.h"
 #include "legacy/math/X87Math.h"
+#include "moho/animation/AnimKernel.h"
 #include "moho/animation/CAniActor.h"
 #include "moho/animation/CAniSkel.h"
 #include "moho/animation/CAnimTexture.h"
@@ -27,20 +28,18 @@
 #include "moho/misc/WeakPtr.h"
 #include "moho/resource/RScaResource.h"
 #include "moho/script/CScriptEvent.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/animation/CAniPose.h"
 #include "moho/math/QuaternionMath.h"
 #include "moho/render/camera/VTransform.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
+#include "platform/NanSign.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "scfa/core/reflection/Reflection.h"
 #include "moho/console/CConCommand.h"
-
-#if SCFA_ARCH_X64
-#include <emmintrin.h>
-#endif
 
 namespace moho
 {
@@ -77,171 +76,6 @@ namespace moho
   );
 } // namespace moho
 
-#if SCFA_ARCH_X64
-namespace
-{
-  /// Added in our engine implementation (sim_AnimKernel): a transform per lane,
-  /// structure of arrays.
-  struct STransform4
-  {
-    __m128 w, x, y, z; // orientation (scalar first)
-    __m128 px, py, pz; // position
-  };
-
-  [[nodiscard]] inline STransform4 Compose4(
-    const STransform4& l,
-    const STransform4& r
-  ) noexcept
-  {
-    STransform4 o;
-    o.w = _mm_sub_ps(
-      _mm_sub_ps(_mm_sub_ps(_mm_mul_ps(l.w, r.w), _mm_mul_ps(l.x, r.x)), _mm_mul_ps(l.y, r.y)), _mm_mul_ps(l.z, r.z)
-    );
-    o.x = _mm_sub_ps(
-      _mm_add_ps(_mm_add_ps(_mm_mul_ps(l.z, r.y), _mm_mul_ps(l.w, r.x)), _mm_mul_ps(l.x, r.w)), _mm_mul_ps(l.y, r.z)
-    );
-    o.y = _mm_sub_ps(
-      _mm_add_ps(_mm_add_ps(_mm_mul_ps(l.x, r.z), _mm_mul_ps(l.w, r.y)), _mm_mul_ps(l.y, r.w)), _mm_mul_ps(l.z, r.x)
-    );
-    o.z = _mm_sub_ps(
-      _mm_add_ps(_mm_add_ps(_mm_mul_ps(l.y, r.x), _mm_mul_ps(l.w, r.z)), _mm_mul_ps(l.z, r.w)), _mm_mul_ps(l.x, r.y)
-    );
-
-    const __m128 two = _mm_set1_ps(2.0f);
-    const __m128 one = _mm_set1_ps(1.0f);
-    const __m128 twoX = _mm_mul_ps(r.x, two);
-    const __m128 twoY = _mm_mul_ps(r.y, two);
-    const __m128 twoZ = _mm_mul_ps(r.z, two);
-    const __m128 xw = _mm_mul_ps(r.w, twoX);
-    const __m128 wy = _mm_mul_ps(r.w, twoY);
-    const __m128 wz = _mm_mul_ps(r.w, twoZ);
-    const __m128 xx = _mm_mul_ps(r.x, twoX);
-    const __m128 xy = _mm_mul_ps(r.x, twoY);
-    const __m128 xz = _mm_mul_ps(r.x, twoZ);
-    const __m128 yy = _mm_mul_ps(r.y, twoY);
-    const __m128 yz = _mm_mul_ps(r.y, twoZ);
-    const __m128 zz = _mm_mul_ps(r.z, twoZ);
-    const __m128 m00 = _mm_sub_ps(one, _mm_add_ps(zz, yy));
-    const __m128 m01 = _mm_sub_ps(xy, wz);
-    const __m128 m02 = _mm_add_ps(xz, wy);
-    const __m128 m10 = _mm_add_ps(xy, wz);
-    const __m128 m11 = _mm_sub_ps(one, _mm_add_ps(zz, xx));
-    const __m128 m12 = _mm_sub_ps(yz, xw);
-    const __m128 m20 = _mm_sub_ps(xz, wy);
-    const __m128 m21 = _mm_add_ps(yz, xw);
-    const __m128 m22 = _mm_sub_ps(one, _mm_add_ps(yy, xx));
-    const __m128 zero = _mm_setzero_ps();
-    const auto row = [&](const __m128 a, const __m128 b, const __m128 c) {
-      __m128 t = _mm_add_ps(_mm_mul_ps(l.px, a), zero); // `0 + x` turns -0 into +0, as the scalar loop does
-      t = _mm_add_ps(_mm_mul_ps(l.py, b), t);
-      return _mm_add_ps(_mm_mul_ps(l.pz, c), t);
-    };
-    o.px = _mm_add_ps(r.px, row(m00, m01, m02));
-    o.py = _mm_add_ps(r.py, row(m10, m11, m12));
-    o.pz = _mm_add_ps(r.pz, row(m20, m21, m22));
-    return o;
-  }
-
-  [[nodiscard]] inline __m128 Select4(
-    const __m128 mask,
-    const __m128 ifSet,
-    const __m128 ifClear
-  ) noexcept
-  {
-    return _mm_or_ps(_mm_and_ps(mask, ifSet), _mm_andnot_ps(mask, ifClear));
-  }
-
-  /// `QuatLERP(q1, q2, out, amount)` per lane with `amount` already clamped (it is the same for every lane):
-  /// `QuatsNearEqual(q2, q1)` keeps q2, else the hemisphere flip, the blend and `NormalizeQuatInPlace`.
-  inline void Lerp4(
-    const STransform4& q1,
-    const STransform4& q2,
-    const float amount,
-    STransform4& out
-  ) noexcept
-  {
-    const __m128 absMask = _mm_castsi128_ps(_mm_set1_epi32(0x7FFFFFFF));
-    const __m128 eps = _mm_set1_ps(1.0e-6f);
-    const __m128 nearEqual = _mm_and_ps(
-      _mm_and_ps(
-        _mm_cmple_ps(_mm_and_ps(_mm_sub_ps(q2.x, q1.x), absMask), eps),
-        _mm_cmple_ps(_mm_and_ps(_mm_sub_ps(q2.y, q1.y), absMask), eps)
-      ),
-      _mm_and_ps(
-        _mm_cmple_ps(_mm_and_ps(_mm_sub_ps(q2.z, q1.z), absMask), eps),
-        _mm_cmple_ps(_mm_and_ps(_mm_sub_ps(q2.w, q1.w), absMask), eps)
-      )
-    );
-    const __m128 a = _mm_set1_ps(amount);
-    const __m128 oneMinus = _mm_set1_ps(1.0f - amount);
-    const __m128 dot = _mm_add_ps(
-      _mm_add_ps(_mm_add_ps(_mm_mul_ps(q2.w, q1.w), _mm_mul_ps(q2.x, q1.x)), _mm_mul_ps(q2.y, q1.y)),
-      _mm_mul_ps(q2.z, q1.z)
-    );
-    const __m128 flip =
-      _mm_and_ps(_mm_cmplt_ps(dot, _mm_setzero_ps()), _mm_castsi128_ps(_mm_set1_epi32(static_cast<int>(0x80000000u))));
-    const __m128 bw = _mm_add_ps(_mm_mul_ps(q2.w, oneMinus), _mm_mul_ps(a, _mm_xor_ps(q1.w, flip)));
-    const __m128 bx = _mm_add_ps(_mm_mul_ps(q2.x, oneMinus), _mm_mul_ps(a, _mm_xor_ps(q1.x, flip)));
-    const __m128 by = _mm_add_ps(_mm_mul_ps(q2.y, oneMinus), _mm_mul_ps(a, _mm_xor_ps(q1.y, flip)));
-    const __m128 bz = _mm_add_ps(_mm_mul_ps(q2.z, oneMinus), _mm_mul_ps(a, _mm_xor_ps(q1.z, flip)));
-    const __m128 length = _mm_sqrt_ps(
-      _mm_add_ps(_mm_add_ps(_mm_add_ps(_mm_mul_ps(bw, bw), _mm_mul_ps(bx, bx)), _mm_mul_ps(by, by)), _mm_mul_ps(bz, bz))
-    );
-    const __m128 keep = _mm_cmpgt_ps(length, eps); // false for NaN: the lanes are zeroed
-    const __m128 inv = _mm_div_ps(_mm_set1_ps(1.0f), length);
-    out.w = Select4(nearEqual, q2.w, _mm_and_ps(keep, _mm_mul_ps(bw, inv)));
-    out.x = Select4(nearEqual, q2.x, _mm_and_ps(keep, _mm_mul_ps(bx, inv)));
-    out.y = Select4(nearEqual, q2.y, _mm_and_ps(keep, _mm_mul_ps(by, inv)));
-    out.z = Select4(nearEqual, q2.z, _mm_and_ps(keep, _mm_mul_ps(bz, inv)));
-  }
-
-  /// Loads lane `lane` of a transform given as orientation (w, x, y, z) and position.
-  inline void SetLane(
-    float (&dst)[7][4],
-    const int lane,
-    const float* const orient,
-    const float* const pos
-  ) noexcept
-  {
-    for (int c = 0; c < 4; ++c) {
-      dst[c][lane] = orient[c];
-    }
-    for (int c = 0; c < 3; ++c) {
-      dst[4 + c][lane] = pos[c];
-    }
-  }
-
-  [[nodiscard]] inline STransform4 Load4(
-    const float (&src)[7][4]
-  ) noexcept
-  {
-    return {
-      _mm_loadu_ps(src[0]),
-      _mm_loadu_ps(src[1]),
-      _mm_loadu_ps(src[2]),
-      _mm_loadu_ps(src[3]),
-      _mm_loadu_ps(src[4]),
-      _mm_loadu_ps(src[5]),
-      _mm_loadu_ps(src[6])
-    };
-  }
-
-  inline void Store4(
-    const STransform4& t,
-    float (&dst)[7][4]
-  ) noexcept
-  {
-    _mm_storeu_ps(dst[0], t.w);
-    _mm_storeu_ps(dst[1], t.x);
-    _mm_storeu_ps(dst[2], t.y);
-    _mm_storeu_ps(dst[3], t.z);
-    _mm_storeu_ps(dst[4], t.px);
-    _mm_storeu_ps(dst[5], t.py);
-    _mm_storeu_ps(dst[6], t.pz);
-  }
-} // namespace
-#endif
-
 namespace
 {
   constexpr const char* kLuaExpectedRangeWarning = "%s\n  accepts %d to %d arguments, but received %d";
@@ -277,11 +111,13 @@ namespace
   constexpr const char* kSetDirectionalAnimHelpText = "AnimationManipulator:SetDirectionalAnim(bool)";
   constexpr const char* kPlayAnimHelpText = "AnimManipulator:PlayAnim(entity, animName, looping=false)";
 
-  // The SCA file header record, read in place from the loaded file bytes
-  // (pointer-free on-disk data, so the same layout on every architecture).
-  // `moho::SScaHeader` (RScaResource.h) describes the same record, but its
-  // +0x08/+0x10 names (boneCount/keysPerBone) are really the frame count and
-  // the bone-track count, as the frame stride shows.
+  /**
+   * The SCA file header record, read in place from the loaded file bytes
+   * (pointer-free on-disk data, so the same layout on every architecture).
+   * `moho::SScaHeader` (RScaResource.h) describes the same record, but its
+   * +0x08/+0x10 names (boneCount/keysPerBone) are really the frame count and
+   * the bone-track count, as the frame stride shows.
+   */
   struct AnimationClipHeader
   {
     char mMagic[4]; // "ANIM"
@@ -292,8 +128,10 @@ namespace
     std::uint32_t mBoneNameTableOffset; // from the header start; NUL-separated names
   };
 
-  // The loaded SCA image: `RScaResource::mStart` is the file header, `RScaResource::mEnd` the animation
-  // section (a 28-byte root transform, then the frames).
+  /**
+   * The loaded SCA image: `RScaResource::mStart` is the file header, `RScaResource::mEnd` the animation
+   * section (a 28-byte root transform, then the frames).
+   */
   [[nodiscard]] const AnimationClipHeader* ScaClipHeader(
     const moho::RScaResource& resource
   ) noexcept
@@ -301,7 +139,9 @@ namespace
     return reinterpret_cast<const AnimationClipHeader*>(resource.mStart);
   }
 
-  // Frame `index` of a clip: the animation section starts with a 28-byte root transform.
+  /**
+   * Frame `index` of a clip: the animation section starts with a 28-byte root transform.
+   */
   [[nodiscard]] const moho::SScaAnimKey* AnimationFrameKeys(
     const moho::RScaResource& resource,
     const std::uint32_t boneTrackCount,
@@ -929,7 +769,9 @@ namespace moho
     return cfunc_CAnimationManipulatorSetBoneEnabledL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /** Publishes the `CAnimationManipulator:SetBoneEnabled(bone, value, include_decscendants=true)` Lua binder. */
+  /**
+   * Publishes the `CAnimationManipulator:SetBoneEnabled(bone, value, include_decscendants=true)` Lua binder.
+   */
   CScrLuaInitForm* func_CAnimationManipulatorSetBoneEnabled_LuaFuncDef()
   {
     static CScrLuaBinder binder(
@@ -1217,8 +1059,9 @@ namespace moho
       // A directional animation runs backwards while the goal unit moves
       // against its own facing.
       float rate = manipulator.mRate;
-      if (manipulator.mDirectionalAnim) {
-        Unit* const unit = manipulator.mGoal.GetObjectPtr();
+      if (
+        Unit* const unit = manipulator.mDirectionalAnim ? manipulator.mGoal.GetObjectPtr() : nullptr; unit != nullptr
+      ) {
         // Added in our engine implementation (sim_ParallelPose): inside a queued pose job, the inputs
         // copied at queue time.
         const SPoseJobInputs* const jobInputs = POSE_JobInputsFor(unit);
@@ -1229,7 +1072,7 @@ namespace moho
         const float forwardY = 2.0f * (q.y * q.z - q.w * q.x);
         const float forwardZ = 1.0f - 2.0f * (q.x * q.x + q.y * q.y);
         if (0.0f > (((velocity.y * forwardY) + (velocity.z * forwardZ)) + (velocity.x * forwardX))) {
-          rate = -manipulator.mRate;
+          rate = platform::Minus(manipulator.mRate);
         }
       }
 
@@ -1264,6 +1107,15 @@ namespace moho
       if (manipulator.mLooping) {
         animationTime = duration != 0.0f ? WrapPositiveModulo(animationTime, duration) : 0.0f;
       } else {
+        // Added in our engine implementation: a rate worked out for a number of ticks ends the clip on the last of
+        // them, though the steps add up to a hair less.
+        constexpr float kRoundingShare = 1.0e-5f;
+        if (
+          rate > 0.0f && duration - animationTime < duration * kRoundingShare &&
+          SCFA_IsSimFixActive(EScfaSimFix::BalanceFixes)
+        ) {
+          animationTime = duration;
+        }
         float clamped = std::min(duration, animationTime);
         if (clamped < 0.0f) {
           clamped = 0.0f;
@@ -1273,8 +1125,10 @@ namespace moho
       return animationTime;
     }
 
-    /// `UpdateTriggeredState` without the signal: whether the clip is done at
-    /// `animationTime`.
+    /**
+     * `UpdateTriggeredState` without the signal: whether the clip is done at
+     * `animationTime`.
+     */
     [[nodiscard]] bool ShouldSignalAt(
       const CAnimationManipulator& manipulator,
       const float animationTime
@@ -1288,7 +1142,9 @@ namespace moho
       return missingAnimation || zeroRate || (!manipulator.mLooping && (reachedStart || reachedEnd));
     }
 
-    /// The clip position, in frames, of `animationTime`.
+    /**
+     * The clip position, in frames, of `animationTime`.
+     */
     [[nodiscard]] float FramePositionAt(
       const AnimationClipHeader& clip,
       const float animationTime
@@ -1297,7 +1153,7 @@ namespace moho
       return (static_cast<float>(clip.mFrameCount - 1u) / clip.mDurationSeconds) * animationTime;
     }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseSteadySkip
     [[nodiscard]] bool SameFloatBits(
       const float lhs,
       const float rhs
@@ -1321,7 +1177,9 @@ namespace moho
   }
 
 #if SCFA_ARCH_64BIT
-  /** Added in our engine implementation (sim_PoseSteadySkip). */
+  /**
+   * Added in our engine implementation (sim_PoseSteadySkip).
+   */
   bool CAnimationManipulator::IsPoseSteady() const
   {
     const std::uint8_t lastKind = mPoseWriteKind;
@@ -1554,14 +1412,14 @@ namespace moho
             const VTransform& boneLocal = bone.mLocalTransform;
             const float lo[4] = {boneLocal.orient_.w, boneLocal.orient_.x, boneLocal.orient_.y, boneLocal.orient_.z};
             const float lp[3] = {boneLocal.pos_.x, boneLocal.pos_.y, boneLocal.pos_.z};
-            SetLane(k0, static_cast<int>(lane), k0o, k0p);
-            SetLane(k1, static_cast<int>(lane), k1o, k1p);
-            SetLane(rest, static_cast<int>(lane), ro, rp);
-            SetLane(local, static_cast<int>(lane), lo, lp);
+            anim_kernel::SetLane(k0, static_cast<int>(lane), k0o, k0p);
+            anim_kernel::SetLane(k1, static_cast<int>(lane), k1o, k1p);
+            anim_kernel::SetLane(rest, static_cast<int>(lane), ro, rp);
+            anim_kernel::SetLane(local, static_cast<int>(lane), lo, lp);
           }
-          const STransform4 key0v = Load4(k0);
-          const STransform4 key1v = Load4(k1);
-          STransform4 key;
+          const anim_kernel::STransform4 key0v = anim_kernel::Load4(k0);
+          const anim_kernel::STransform4 key1v = anim_kernel::Load4(k1);
+          anim_kernel::STransform4 key;
           if (takeKey0) {
             key = key0v;
           } else if (takeKey1) {
@@ -1570,14 +1428,14 @@ namespace moho
             key.px = _mm_add_ps(key0v.px, _mm_mul_ps(_mm_sub_ps(key1v.px, key0v.px), lerpFrac));
             key.py = _mm_add_ps(key0v.py, _mm_mul_ps(_mm_sub_ps(key1v.py, key0v.py), lerpFrac));
             key.pz = _mm_add_ps(key0v.pz, _mm_mul_ps(_mm_sub_ps(key1v.pz, key0v.pz), lerpFrac));
-            Lerp4(key1v, key0v, amount, key); // QuatLERP(&key1.rotation, &key0.rotation, ...)
+            anim_kernel::Lerp4(key1v, key0v, amount, key); // QuatLERP(&key1.rotation, &key0.rotation, ...)
           }
-          STransform4 relative = Compose4(key, Load4(rest));
+          anim_kernel::STransform4 relative = anim_kernel::Compose4(key, anim_kernel::Load4(rest));
           relative.px = _mm_mul_ps(relative.px, scale);
           relative.py = _mm_mul_ps(relative.py, scale);
           relative.pz = _mm_mul_ps(relative.pz, scale);
           float out[7][4];
-          Store4(Compose4(relative, Load4(local)), out);
+          anim_kernel::Store4(anim_kernel::Compose4(relative, anim_kernel::Load4(local)), out);
           for (std::uint32_t lane = 0u; lane < lanes; ++lane) {
             VTransform result{};
             result.orient_.w = out[0][lane];

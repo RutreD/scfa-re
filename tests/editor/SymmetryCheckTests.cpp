@@ -118,7 +118,9 @@ namespace
     EXPECT_EQ(report.differing, 0) << "largest " << report.largest;
   }
 
-  // A field from a function of (x, z), with a little noise below the tolerance.
+  /**
+   * A field from a function of (x, z), with a little noise below the tolerance.
+   */
   template <typename F>
   std::vector<std::uint16_t> FieldOf(
     const int size,

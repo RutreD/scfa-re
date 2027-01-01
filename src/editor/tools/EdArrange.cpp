@@ -35,7 +35,9 @@ namespace scfa::editor
     };
     static_assert(sizeof(kOps) / sizeof(kOps[0]) == static_cast<std::size_t>(ArrangeOp::Count));
 
-    /** Evenly between the first and the last in the order of `along`; a tie keeps the given order. */
+    /**
+     * Evenly between the first and the last in the order of `along`; a tie keeps the given order.
+     */
     void Distribute(
       std::vector<float>& along
     )

@@ -14,6 +14,8 @@
 
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/utils/BackgroundLogFile.h"
+#include "scfa/gal/effects/EffectRuntime.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Error.hpp"
@@ -35,15 +37,20 @@
 #include <unistd.h>
 
 #include "platform/posix/SystemPosix.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
-// The MSVC CRT's copies of the command line (platform/posix/Win32Shim.cpp), which the engine reads.
+/**
+ * The MSVC CRT's copies of the command line (platform/posix/Win32Shim.cpp), which the engine reads.
+ */
 extern int __argc;
 extern char** __argv;
 
 namespace
 {
-  /// stdout and stderr into the system's log (logcat), line by line: an app's go nowhere on Android, and the
-  /// engine writes what it says before its log file exists (and where a report went) there.
+  /**
+   * stdout and stderr into the system's log (logcat), line by line: an app's go nowhere on Android, and the
+   * engine writes what it says before its log file exists (and where a report went) there.
+   */
   void LogStandardOutput()
   {
     int ends[2] = {-1, -1};
@@ -72,13 +79,17 @@ namespace
 } // namespace
 #endif
 
-// Set by headless/GameEntry.cpp, as in the Windows game (moho/app/WinMain.cpp defines it there).
+/**
+ * Set by headless/GameEntry.cpp, as in the Windows game (moho/app/WinMain.cpp defines it there).
+ */
 int (*gGameReplayPlayerMain)(int argc, char** argv) = nullptr;
 
 namespace
 {
-  /// WinMain's die handler (moho/app/WinMain.cpp): scfa::Die writes the crash report before it stops
-  /// the process with a breakpoint trap, a signal the fatal-signal hooks don't take.
+  /**
+   * WinMain's die handler (moho/app/WinMain.cpp): scfa::Die writes the crash report before it stops
+   * the process with a breakpoint trap, a signal the fatal-signal hooks don't take.
+   */
   void FatalErrorDieHandler(
     const char* const message
   )
@@ -88,13 +99,20 @@ namespace
     scfa::diag::HandleFatalPath(reportContext);
   }
 
-  /// The program, as WinMain runs it.
+  /**
+   * The program, as WinMain runs it.
+   */
   int RunClient()
   {
     // The replay viewer's hidden process (moho/sim/ReplayTimeline.cpp): this same program with
     // `/replaykeyframes` plays the replay with no window or device, as WinMain hands it over. It reads
     // its arguments from the command line itself, so it needs none here.
     if (gGameReplayPlayerMain != nullptr && moho::CFG_GetArgOption("/replaykeyframes", 0, nullptr)) {
+      return gGameReplayPlayerMain(0, nullptr);
+    }
+    // Added in our engine implementation (issue #720): the same for a game with carried players, where a simulating
+    // PC's game starts this program again to simulate and to serve the players (moho/app/SimulateStart.cpp).
+    if (gGameReplayPlayerMain != nullptr && moho::CFG_GetArgOption("--live-match", 0, nullptr)) {
       return gGameReplayPlayerMain(0, nullptr);
     }
 
@@ -105,6 +123,7 @@ namespace
     // `/heapcheck` is the MSVC CRT's heap validation, which POSIX has not.
     scfa::diag::InstallCrtDiagnosticHooks();
     scfa::SetDieHandler(&FatalErrorDieHandler);
+    scfa::RefusalsEndTheProgram();
 
     // The window system (platform/Window.h, SDL3) before anything makes a window.
     if (!platform::window::Init()) {
@@ -126,10 +145,14 @@ namespace
       exitCode = app.GetExitValue();
     } catch (const scfa::gal::Error& galError) {
       scfa::Die("GAL Exception: %s (%s:%d)", galError.what(), galError.GetFile(), galError.GetLine());
+    } catch (const std::bad_alloc& refusal) {
+      scfa::EndGameForRefusedMemory(refusal);
     } catch (const std::exception& exception) {
       scfa::Die("Unhandled C++ error:\n\n%s", exception.what());
     }
     platform::window::Shutdown();
+    scfa::gal::effects::StopShaderWorkers();
+    scfa::StopBackgroundLog();
     return exitCode;
   }
 } // namespace
@@ -152,11 +175,15 @@ int main(
   __argc = argc - 1;
   __argv = argv + 1;
   platform::posix::SetExecutablePath(__argv[0]);
-  // The user's folders, which the engine finds under HOME (platform/posix/Win32Shim.cpp): the app's folder on the
-  // shared storage, where the player can reach them, else its private one; temporary files in its cache. Set here,
-  // not by the app's Java: an emulator's ARM translation keeps an environment of its own for the library.
+  // The user's folders, which the engine finds under HOME (platform/posix/Win32Shim.cpp): the shared folder the player
+  // chose in the setup page (SCFA_ANDROID_HOME, set by GameActivity), else the app's folder on the shared storage, else
+  // its private one; temporary files in its cache. Set here, not by the app's Java: an emulator's ARM translation keeps
+  // an environment of its own for the library.
+  const char* const chosen = std::getenv("SCFA_ANDROID_HOME");
   const char* const shared = SDL_GetAndroidExternalStoragePath();
-  const char* const home = shared != nullptr ? shared : SDL_GetAndroidInternalStoragePath();
+  const char* const home = (chosen != nullptr && chosen[0] != '\0')
+    ? chosen
+    : (shared != nullptr ? shared : SDL_GetAndroidInternalStoragePath());
   if (home == nullptr) {
     std::fprintf(stderr, "The app has no folder for the player's files: %s\n", SDL_GetError());
     return 1;

@@ -4,8 +4,10 @@
 
 namespace
 {
-  // Constant-initialized, so this costs a TLS slot and nothing else - no
-  // dynamic initializer runs when a thread first touches it.
+  /**
+   * Constant-initialized, so this costs a TLS slot and nothing else - no
+   * dynamic initializer runs when a thread first touches it.
+   */
   thread_local moho::SBlueprintLoaderContext gBlueprintLoaderContext{};
 } // namespace
 

@@ -11,13 +11,6 @@
 namespace scfa::editor
 {
   /**
-   * The map's lighting as the `.scmap` keeps it and the terrain resource gives it (Get/SetLightingMultiplier,
-   * SunDirection, SunAmbience, SunColor, ShadowFillColor, SpecularColor, Bloom, FogInfo). The fog is
-   * FAForeverMapEditor's colour, start and end: SFogInfo's first five floats as WRenViewport::FogOn reads them (the
-   * colour packed from the first three, the start from the fourth, the end from the fifth), whatever their names
-   * say.
-   */
-  /**
    * The sun's direction as the Lighting panel shows it (the mockup's): its azimuth, the angle round the vertical from
    * +x towards +z, and its elevation above the horizon, both in degrees.
    */
@@ -40,7 +33,9 @@ namespace scfa::editor
     elevationDegrees = static_cast<float>(std::asin(std::clamp(y / length, -1.0, 1.0)) * 57.29577951308232);
   }
 
-  /** The unit direction for an azimuth and an elevation in degrees (SunAnglesOf's inverse). */
+  /**
+   * The unit direction for an azimuth and an elevation in degrees (SunAnglesOf's inverse).
+   */
   inline void SunDirectionOf(
     const float azimuthDegrees,
     const float elevationDegrees,
@@ -54,6 +49,13 @@ namespace scfa::editor
     direction[2] = static_cast<float>(std::cos(el) * std::sin(az));
   }
 
+  /**
+   * The map's lighting as the `.scmap` keeps it and the terrain resource gives it (Get/SetLightingMultiplier,
+   * SunDirection, SunAmbience, SunColor, ShadowFillColor, SpecularColor, Bloom, FogInfo). The fog is
+   * FAForeverMapEditor's colour, start and end: SFogInfo's first five floats as WRenViewport::FogOn reads them (the
+   * colour packed from the first three, the start from the fourth, the end from the fifth), whatever their names
+   * say.
+   */
   struct LightingState
   {
     float multiplier = 1.0f;
@@ -75,9 +77,13 @@ namespace scfa::editor
     }
   };
 
-  /** FAForeverMapEditor's lighting settings file (`.scmlighting`): JsonUtility's dump of its LightingData. */
+  /**
+   * FAForeverMapEditor's lighting settings file (`.scmlighting`): JsonUtility's dump of its LightingData.
+   */
   std::string LightingToScmlighting(const LightingState& lighting);
-  /** Reads a `.scmlighting` into `lighting` (every field it has); the error otherwise. */
+  /**
+   * Reads a `.scmlighting` into `lighting` (every field it has); the error otherwise.
+   */
   [[nodiscard]] std::expected<void, std::string>
   LightingFromScmlighting(const std::string& text, LightingState& lighting);
 

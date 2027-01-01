@@ -77,7 +77,9 @@ namespace scfa::remote
       return now.visible != held.visible || now.skipInterp != held.skipInterp;
     }
 
-    /** `now - held`, component by component; the flags are `now`'s. */
+    /**
+     * `now - held`, component by component; the flags are `now`'s.
+     */
     [[nodiscard]] wire::SPoseBone Difference(
       const wire::SPoseBone& held,
       const wire::SPoseBone& now
@@ -387,7 +389,9 @@ namespace scfa::remote
         &moho::IAniManipulator::mActorOrderLink>(const_cast<moho::TDatListItem<moho::IAniManipulator, void>*>(node));
     }
 
-    /** An animation manipulator the clients can play: enabled, a clip with frames, every bone of the pose on. */
+    /**
+     * An animation manipulator the clients can play: enabled, a clip with frames, every bone of the pose on.
+     */
     struct SLiveTrack
     {
       const moho::CAnimationManipulator* manipulator = nullptr;
@@ -1165,7 +1169,9 @@ namespace scfa::remote
 
   namespace
   {
-    /** `id`'s entry in what a client held last beat, for ascending ids: `at` starts at 0 and stays between calls. */
+    /**
+     * `id`'s entry in what a client held last beat, for ascending ids: `at` starts at 0 and stays between calls.
+     */
     [[nodiscard]] const CPoseTracker::SHeldPose* HeldBefore(
       const std::span<const CPoseTracker::SHeldPose> heldBefore,
       std::size_t& at,
@@ -1184,7 +1190,8 @@ namespace scfa::remote
     const std::span<const SHeldPose> held,
     const std::span<const SHeldPose> heldBefore,
     const bool fresh,
-    wire::BitWriter& out
+    wire::BitWriter& out,
+    wire::CClientTables* const tables
   ) const
   {
     thread_local std::vector<wire::SUnitPose> lane;
@@ -1198,7 +1205,7 @@ namespace scfa::remote
         lane.push_back(std::move(pose));
       }
     }
-    return wire::EncodePoseLane(lane, out);
+    return wire::EncodePoseLane(lane, out, tables);
   }
 
   std::span<const wire::SPoseBone> CPoseTracker::SentPose(
@@ -1231,12 +1238,13 @@ namespace scfa::remote
     const std::span<const float> priority,
     const std::uint32_t beat,
     std::vector<SOwedPose>& owed,
-    wire::BitWriter& out
+    wire::BitWriter& out,
+    wire::CClientTables* const tables
   ) const
   {
     if (budgetBytes == 0u) {
       owed.clear();
-      return EncodeView(view, held, heldBefore, fresh, out);
+      return EncodeView(view, held, heldBefore, fresh, out, tables);
     }
     // One candidate per held unit with something to send: its pose (whole or the changed bones), what it costs, and
     // where it goes in the order.
@@ -1244,8 +1252,10 @@ namespace scfa::remote
     {
       wire::SUnitPose pose;
       std::size_t bytes = 0;
-      // 0: the client must drop the unit's pose, or stop playing it; 1: it plays tracks while its client plays none of
-      // it; 2: owed past kOwedMaxBeats; 3: the rest
+      /**
+       * 0: the client must drop the unit's pose, or stop playing it; 1: it plays tracks while its client plays none of
+       * it; 2: owed past kOwedMaxBeats; 3: the rest
+       */
       int rank = 3;
       float key = 0.0f; // rank 2: -age; ranks 1 and 3: the camera order
       std::uint32_t since = 0;
@@ -1346,6 +1356,6 @@ namespace scfa::remote
     std::sort(lane.begin(), lane.end(), [](const wire::SUnitPose& a, const wire::SUnitPose& b) {
       return a.id < b.id;
     });
-    return wire::EncodePoseLane(lane, out);
+    return wire::EncodePoseLane(lane, out, tables);
   }
 } // namespace scfa::remote

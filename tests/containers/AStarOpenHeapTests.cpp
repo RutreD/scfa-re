@@ -154,7 +154,9 @@ namespace
     ASSERT_EQ(heap.FreeHandle(), reference.freeHandle) << "step " << step;
   }
 
-  /// `levels` distinct priorities, so most comparisons meet a tie.
+  /**
+   * `levels` distinct priorities, so most comparisons meet a tie.
+   */
   void RunSeeded(
     const unsigned seed,
     const int levels,

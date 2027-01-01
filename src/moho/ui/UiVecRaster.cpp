@@ -8,7 +8,9 @@
 #include <utility>
 #include <vector>
 
-// Added in our engine implementation: the CPU side of kUiVecHlsl's UiVecShade (UiVecPack.cpp), line for line.
+/**
+ * Added in our engine implementation: the CPU side of kUiVecHlsl's UiVecShade (UiVecPack.cpp), line for line.
+ */
 namespace moho
 {
   namespace
@@ -16,7 +18,9 @@ namespace moho
     constexpr float kFar = 1e30f;
     constexpr int kTile = 8;
 
-    // The normal distribution's integral up to x (an erf approximation good to about 1e-3), as UiVecPhi.
+    /**
+     * The normal distribution's integral up to x (an erf approximation good to about 1e-3), as UiVecPhi.
+     */
     float Phi(
       const float x
     )
@@ -28,7 +32,9 @@ namespace moho
       return 0.5f + 0.5f * (z < 0.0f ? -e : e);
     }
 
-    // How much of [0, t] the stripes cover: `height` at the start of every `period`.
+    /**
+     * How much of [0, t] the stripes cover: `height` at the start of every `period`.
+     */
     float Stripes(
       const float t,
       const float period,
@@ -51,7 +57,9 @@ namespace moho
       };
     }
 
-    // `src` over `dst`, both straight alpha.
+    /**
+     * `src` over `dst`, both straight alpha.
+     */
     UiVecColor Over(
       const UiVecColor& dst,
       const UiVecColor& src
@@ -70,8 +78,10 @@ namespace moho
       };
     }
 
-    // The layers of `picture` shaded at x, y; `distance(index, layer)` gives a layer's signed distance there (a fill's
-    // by its rule, a stroke's to its edge).
+    /**
+     * The layers of `picture` shaded at x, y; `distance(index, layer)` gives a layer's signed distance there (a fill's
+     * by its rule, a stroke's to its edge).
+     */
     template <typename Distance>
     UiVecColor Shade(
       const UiVecPack& pack,
@@ -200,8 +210,10 @@ namespace moho
       return q[0] == q[2] && q[2] == q[4] && q[1] == q[3] && q[3] == q[5];
     }
 
-    // One drawn segment of a layer in picture units, with its control points' box and, for a flat or square-ended
-    // stroke, the outward direction of each end a marker opens.
+    /**
+     * One drawn segment of a layer in picture units, with its control points' box and, for a flat or square-ended
+     * stroke, the outward direction of each end a marker opens.
+     */
     struct Segment
     {
       float p[6] = {};
@@ -308,7 +320,9 @@ namespace moho
       return sd;
     }
 
-    // How far x, y is from the segment's hull: no point of the curve is nearer.
+    /**
+     * How far x, y is from the segment's hull: no point of the curve is nearer.
+     */
     float HullDistance(
       const Segment& s,
       const float x,

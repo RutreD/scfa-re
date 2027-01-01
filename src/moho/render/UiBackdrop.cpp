@@ -26,7 +26,9 @@
 
 namespace moho
 {
-  // The bloom's blur strength; frame.fx multiplies every blur pass by it.
+  /**
+   * The bloom's blur strength; frame.fx multiplies every blur pass by it.
+   */
   extern float ren_BloomBlurKernelScale;
 
   int ui_GlassBlur = 1;
@@ -67,7 +69,8 @@ namespace moho
   static bool ui_GlassFromWorld = true;
   static TConVar<bool> gTConVar_ui_GlassFromWorld(
     "ui_GlassFromWorld",
-    "Remastered UI look on Android with Fast scaling: 1 (default) makes the glass's blur from the world's own picture, "
+    "Remastered UI look on Android with Fast enlarging: 1 (default) makes the glass's blur from the world's own "
+    "picture, "
     "before that is scaled up to the screen, so the screen is drawn in one go. 0 makes it from the screen, with the "
     "unit icons and rings behind the glass.",
     &ui_GlassFromWorld
@@ -75,7 +78,9 @@ namespace moho
 
   namespace
   {
-    // The frame passes' pretransformed vertex: position, 1/w and two texture coordinates.
+    /**
+     * The frame passes' pretransformed vertex: position, 1/w and two texture coordinates.
+     */
     constexpr int kFrameVertexFormat = 8;
     struct FrameVertex
     {
@@ -89,15 +94,29 @@ namespace moho
       float v1;
     };
     static_assert(sizeof(FrameVertex) == 0x20, "a frame vertex is eight floats");
-    // Vertices of two triangles per glass rectangle.
+    /**
+     * Vertices of two triangles per glass rectangle.
+     */
     constexpr int kRectVertices = 6;
     constexpr int kMinRectSheetVertices = 64 * kRectVertices;
 
-    // The bloom targets' format (CBloomRenderer::Init).
+    /**
+     * The bloom targets' format (CBloomRenderer::Init).
+     */
     constexpr int kTargetFormat = 2;
-    // Horizontal and vertical passes of frame.fx's 7-tap blur on the quarter-size copy: about the design's blur.
+    /**
+     * Horizontal and vertical passes of frame.fx's 7-tap blur on the quarter-size copy: about the design's blur, and
+     * the gentle one (UiBackdropArea::gentle).
+     */
     constexpr int kBlurPasses = 2;
-    // Height of the bands along a cut corner, in pixels.
+    constexpr int kGentleBlurPasses = 1;
+    /**
+     * How far the gentle blur's reads in the joined blur stand from the pixel, of the design's.
+     */
+    constexpr float kGentleBlurReach = 0.55f;
+    /**
+     * Height of the bands along a cut corner, in pixels.
+     */
     constexpr int kCornerStep = 2;
 
     struct Backdrop
@@ -109,13 +128,17 @@ namespace moho
       std::shared_ptr<ID3DRenderTarget> half;
       std::shared_ptr<ID3DRenderTarget> quarter[2];
       std::shared_ptr<ID3DRenderTarget> full;
-      // ui_GlassJoined's programs, made once for the device; none where they can't be made.
+      /**
+       * ui_GlassJoined's programs, made once for the device; none where they can't be made.
+       */
       bool programsTried = false;
       std::shared_ptr<scfa::gal::GpuProgram> quarterProgram;
       std::shared_ptr<scfa::gal::GpuProgram> blurProgram;
       CRenFrame blurFrame;
       CRenFrame copyFrame;
-      // Every glass rectangle's two triangles, refilled each frame.
+      /**
+       * Every glass rectangle's two triangles, refilled each frame.
+       */
       ID3DVertexSheet* rectSheet = nullptr;
       int rectSheetVertices = 0;
       bool blurredAhead = false; // `quarter[0]` holds this frame's blur already (REN_BlurUiBackdropAhead)
@@ -123,12 +146,16 @@ namespace moho
 
     std::mutex gAreasLock;
     std::vector<UiBackdropArea> gAreas;
-    // Frames drawn since the interface last reported its panels: a list nobody refreshes (the game's interface was
-    // taken down) is dropped after a few frames rather than blurring places where no panel is any more.
+    /**
+     * Frames drawn since the interface last reported its panels: a list nobody refreshes (the game's interface was
+     * taken down) is dropped after a few frames rather than blurring places where no panel is any more.
+     */
     int gFramesSinceSet = 0;
     constexpr int kStaleFrames = 4;
 
-    // Never destroyed: its targets must not be released after the device at exit.
+    /**
+     * Never destroyed: its targets must not be released after the device at exit.
+     */
     Backdrop& State()
     {
       static Backdrop* const state = new Backdrop();
@@ -212,12 +239,15 @@ namespace moho
       return true;
     }
 
-    // The blurred quarter of `part` of `screen` into `quarter[0]` in three passes (GlassBlur.h); false, with nothing
-    // drawn, where the device or the programs can't.
+    /**
+     * The blurred quarter of `part` of `screen` into `quarter[0]` in three passes (GlassBlur.h); false, with nothing
+     * drawn, where the device or the programs can't.
+     */
     bool BlurJoined(
       Backdrop& state,
       ID3DRenderTarget& screen,
-      const glass::PicturePart& part
+      const glass::PicturePart& part,
+      const bool gentle
     )
     {
       scfa::gal::Device& device = *state.device;
@@ -315,16 +345,20 @@ namespace moho
         );
       }
       const scfa::gal::RenderProfileScope profileBlur("GlassBlur");
-      draw(*state.blurProgram, quarter[0], quarter[1], 1.0f / static_cast<float>(width), 0, kBlurOffsets);
-      draw(*state.blurProgram, quarter[1], quarter[0], 0, 1.0f / static_cast<float>(height), kBlurOffsets);
+      const float reach = gentle ? kGentleBlurReach : 1.0f;
+      draw(*state.blurProgram, quarter[0], quarter[1], reach / static_cast<float>(width), 0, kBlurOffsets);
+      draw(*state.blurProgram, quarter[1], quarter[0], 0, reach / static_cast<float>(height), kBlurOffsets);
       return true;
     }
 
-    // The same blur through two halvings and frame.fx's passes: Direct3D 9, or ui_GlassJoined 0.
+    /**
+     * The same blur through two halvings and frame.fx's passes: Direct3D 9, or ui_GlassJoined 0.
+     */
     void BlurByFrameEffect(
       Backdrop& state,
       CD3DDevice& device,
-      ID3DRenderTarget& screen
+      ID3DRenderTarget& screen,
+      const bool gentle
     )
     {
       std::shared_ptr<CD3DDepthStencil> activeDepthStencil;
@@ -344,7 +378,7 @@ namespace moho
       const float bloomScale = ren_BloomBlurKernelScale;
       ren_BloomBlurKernelScale = 1.0f;
       const scfa::gal::RenderProfileScope profileBlur("GlassBlur");
-      for (int pass = 0; pass < kBlurPasses; ++pass) {
+      for (int pass = 0; pass < (gentle ? kGentleBlurPasses : kBlurPasses); ++pass) {
         device.SetRenderTarget1(state.quarter[1].get(), depthStencil, false, 0, 1.0f, 0);
         device.SetViewport(&origin, &quarterSize, 0.0f, 1.0f);
         state.blurFrame.mName = "TBlurHorizontal";
@@ -360,7 +394,9 @@ namespace moho
       ren_BloomBlurKernelScale = bloomScale;
     }
 
-    // Writes the rectangles as one triangle list; each corner reads the blur at its own place on the screen.
+    /**
+     * Writes the rectangles as one triangle list; each corner reads the blur at its own place on the screen.
+     */
     bool FillRectSheet(
       Backdrop& state,
       const std::vector<UiBackdropRect>& rects,
@@ -425,7 +461,9 @@ namespace moho
 
   namespace
   {
-    // Written by the render frame, read by the interface's Lua.
+    /**
+     * Written by the render frame, read by the interface's Lua.
+     */
     std::atomic<bool> gWorldDrawn{true};
   } // namespace
 
@@ -468,11 +506,13 @@ namespace moho
     if (head != 0 || ui_GlassBlur == 0 || !ui_GlassFromWorld || width <= 0 || height <= 0) {
       return;
     }
+    bool gentle = false;
     {
       const std::lock_guard<std::mutex> lock(gAreasLock);
       if (gAreas.empty()) {
         return;
       }
+      gentle = UI_GentleBackdrop(gAreas);
     }
     CD3DDevice* const device = D3D_GetDevice();
     const int headWidth = device->GetHeadWidth(static_cast<unsigned int>(head));
@@ -486,7 +526,7 @@ namespace moho
     state.device->GetContext(&bound);
     D3DVIEWPORT9 viewport{};
     state.device->GetViewport(&viewport);
-    state.blurredAhead = BlurJoined(state, world, glass::TopLeftPart(width, height, targetWidth, targetHeight));
+    state.blurredAhead = BlurJoined(state, world, glass::TopLeftPart(width, height, targetWidth, targetHeight), gentle);
     if (ID3DRenderTarget::SurfaceHandle blurred{}; state.blurredAhead) {
       state.quarter[0]->GetSurface(blurred);
       state.device->PrepareToRead(*blurred);
@@ -507,6 +547,7 @@ namespace moho
       return;
     }
     std::vector<UiBackdropRect> rects;
+    bool gentle = false;
     CD3DDevice* const device = D3D_GetDevice();
     const int width = device->GetHeadWidth(static_cast<unsigned int>(head));
     const int height = device->GetHeadHeight(static_cast<unsigned int>(head));
@@ -515,6 +556,7 @@ namespace moho
       if (++gFramesSinceSet > kStaleFrames) {
         gAreas.clear();
       }
+      gentle = UI_GentleBackdrop(gAreas);
       for (const UiBackdropArea& area : gAreas) {
         for (const UiBackdropRect& rect : UI_BackdropRects(area, width, height, kCornerStep)) {
           rects.push_back(rect);
@@ -538,8 +580,8 @@ namespace moho
     }
     // Text still waiting to be drawn belongs to the screen, and under the blur: it goes on before the targets change.
     MSDF_FlushPendingText();
-    if (!blurredAhead && !BlurJoined(state, *backBuffer, {})) {
-      BlurByFrameEffect(state, *device, *backBuffer);
+    if (!blurredAhead && !BlurJoined(state, *backBuffer, {}, gentle)) {
+      BlurByFrameEffect(state, *device, *backBuffer, gentle);
     }
     moho::math::Vector2i origin{0, 0};
     const scfa::gal::RenderProfileScope profileDraw("GlassDraw");

@@ -40,6 +40,7 @@ namespace scfa::gal
 namespace moho
 {
   struct GeomCamera3;
+  struct PackedParticles;
   struct SParticleBuffer;
 
   extern int ren_DynamicLights;
@@ -50,8 +51,11 @@ namespace moho
   public:
     [[nodiscard]] static DynamicLights& Get();
 
-    /** Gathers the beat's light sources; `tick` is the game tick the beat brings. */
-    void AddParticles(const SParticleBuffer& batch, int tick);
+    /**
+     * Gathers the beat's light sources; `tick` is the game tick the beat brings. With `packed`, the same batch sorted,
+     * each ramp is looked up once.
+     */
+    void AddParticles(const SParticleBuffer& batch, int tick, const PackedParticles* packed = nullptr);
 
     /**
      * `ren_DynamicLights` is on, the renderer is Direct3D 12 or Vulkan with compute, and the programs built. For the
@@ -59,16 +63,24 @@ namespace moho
      */
     [[nodiscard]] bool IsActive();
 
-    /** The lamps are on and their light can go into the light layer (ren_LightLayer). */
+    /**
+     * The lamps are on and their light can go into the light layer (ren_LightLayer).
+     */
     [[nodiscard]] bool JoinsLayer();
 
-    /** The lamps are on and the light of at least one of them reaches the view. */
+    /**
+     * The lamps are on and the light of at least one of them reaches the view.
+     */
     [[nodiscard]] bool InView(const GeomCamera3& camera, int width, int height);
 
-    /** Adds the lamps to the light layer's points; false when none of them reaches the view. */
+    /**
+     * Adds the lamps to the light layer's points; false when none of them reaches the view.
+     */
     [[nodiscard]] bool RenderInLayer(const GeomCamera3& camera, int x, int y, int width, int height);
 
-    /** How the lamps' light goes over a copy of the frame: LayerLampsOver's limits and falloff (LightLayerShader.h). */
+    /**
+     * How the lamps' light goes over a copy of the frame: LayerLampsOver's constants (LightLayerShader.h).
+     */
     static void OverLimits(float (&limits)[8]);
 
     /**
@@ -86,7 +98,9 @@ namespace moho
       scfa::gal::RenderTarget* frameCopy = nullptr
     );
 
-    /** One of this frame's lights: aged, moved and faded, colour times strength. */
+    /**
+     * One of this frame's lights: aged, moved and faded, colour times strength.
+     */
     struct LitLight
     {
       float position[3];
@@ -113,7 +127,9 @@ namespace moho
     };
 
   private:
-    /** IsActive() without the light layer's say. */
+    /**
+     * IsActive() without the light layer's say.
+     */
     [[nodiscard]] bool IsOn();
 
     struct RampColor

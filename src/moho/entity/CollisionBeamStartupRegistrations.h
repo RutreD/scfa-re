@@ -7,10 +7,14 @@
 
 namespace moho
 {
-  // Address-backed collision-beam debug toggle convar payload.
+  /**
+   * Address-backed collision-beam debug toggle convar payload.
+   */
   extern bool dbg_CollisionBeam;
 
-  // Address-backed collision-beam startup trigonometric cache values.
+  /**
+   * Address-backed collision-beam startup trigonometric cache values.
+   */
   extern float gCollisionBeamConeCosine;
   extern float gCollisionBeamConeAxisScaleX;
   extern float gCollisionBeamConeSine;

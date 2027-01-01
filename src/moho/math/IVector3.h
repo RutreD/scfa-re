@@ -73,7 +73,9 @@ namespace moho::math
     [[nodiscard]] constexpr bool operator==(const IVector3&) const noexcept = default;
     [[nodiscard]] constexpr auto operator<=>(const IVector3&) const noexcept = default;
 
-    // Reflection (moho/math/MathReflection.cpp).
+    /**
+     * Reflection (moho/math/MathReflection.cpp).
+     */
     void MemberDeserialize(scfa::ReadArchive* archive);
     void MemberSerialize(scfa::WriteArchive* archive) const;
   };

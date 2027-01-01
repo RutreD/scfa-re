@@ -11,6 +11,9 @@ local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Group = import('/lua/maui/group.lua').Group
 local Edit = import('/lua/maui/edit.lua').Edit
 local Icons = import('/scfa/modules/lua/ui/launcher/icons.lua').Icons
+if rawget(_G, 'ScfaUi_SetIcons') then
+    ScfaUi_SetIcons(Icons) -- for the pictures that the GPU draws (Bitmap:SetPicture)
+end
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local Look = import('/scfa/modules/lua/ui/launcher/look.lua')
 
@@ -56,6 +59,9 @@ Platform = Look.Platform
 function Scale(units)
     return LayoutHelpers.ScaleNumber(units)
 end
+
+--- How far Metal's window (a screen of the launcher, a lobby) stands from the screen's edges, in units: its light only.
+WindowMargin = 4
 
 -- A window with fewer layout units in height than this is low.
 local kLowWindow = 600
@@ -413,9 +419,8 @@ function Logo(parent, width, color)
     return logo
 end
 
--- The project's logo (docs/images/logo.png), made into textures by tools/ui-textures/build.py and shipped in
--- scfa-ui.nx2, smallest first.
-local kLogoSizes = { 32, 64, 128 }
+-- The project's logo (docs/images/logo.png), shipped in scfa-ui.nx2.
+local kLogoFile = '/scfa/textures/ui/launcher/logo.png'
 
 -- Drawn instead when a build has no scfa-ui.nx2: a hexagon in three pieces (its roof, and two lower walls with gaps
 -- between) around a shield (a roof over a hollow V), filled shapes on a 110 x 100 grid, traced from the logo.
@@ -425,35 +430,35 @@ local kEmblem = '<polygon fill="currentColor" stroke="none" points="55,5 100,31 
     '<polygon fill="currentColor" stroke="none" points="55,34 76,46 76,50 62,50 55,46 48,50 34,50 34,46"/>' ..
     '<polygon fill="currentColor" stroke="none" points="36,52 48,52 55,59 62,52 74,52 55,74"/>'
 
---- The project's logo, `size` units square, from the smallest texture at least as wide as it shows (so it is only
---- ever scaled down); the traced emblem in `color` when the textures aren't there.
+--- The project's logo, `size` units square, or the traced emblem in `color` when its file isn't there.
 function Emblem(parent, size, color)
     local px = Scale(size)
     local emblem = Bitmap(parent)
     emblem:DisableHitTest()
     local path = nil
-    for _, logoSize in kLogoSizes do
-        path = '/scfa/textures/ui/launcher/logo_' .. logoSize .. '.dds'
-        if logoSize >= px then
-            break
-        end
-    end
-    if not DiskGetFileInfo(path) then
+    if rawget(_G, 'ScfaUi_Svg') and DiskGetFileInfo(kLogoFile) then
+        -- one pixel larger on each side, the picture's border; the number behind the name is the size it is scaled to
+        path = ScfaUi_Svg(px + 2, px + 2, { { inset = 1, svg = string.format(
+            '<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d"><image href="%s#%d" width="%d" height="%d"/></svg>',
+            px, px, kLogoFile, px, px, px) } }, px, px)
+    else
         path = rawget(_G, 'ScfaUi_Icon') and ScfaUi_Icon(kEmblem, px, color or Colors.accent, 1, 110) or nil
     end
     Picture(emblem, path, px, color or Colors.accent)
     return emblem
 end
 
---- A filled circle, `size` units across. :SetDotColor(color) changes it.
+--- A filled circle, `size` units across. :SetDotColor(color[, line]) changes it; with `line` it has an outline.
 function Dot(parent, size, color)
     local px = Scale(size)
     local dot = Bitmap(parent)
     dot:DisableHitTest()
-    dot.SetDotColor = function(self, dotColor)
-        if self.dotColor ~= dotColor then
-            self.dotColor = dotColor
-            Picture(self, rawget(_G, 'ScfaUi_Box') and ScfaUi_Box(px, px, px / 2, dotColor) or nil, px, dotColor)
+    dot.SetDotColor = function(self, dotColor, line)
+        if self.dotColor ~= dotColor or self.dotLine ~= line then
+            self.dotColor, self.dotLine = dotColor, line
+            Picture(self, rawget(_G, 'ScfaUi_Box') and (line and
+                ScfaUi_Box(px, px, px / 2, dotColor, line, math.max(1, Scale(1.4))) or
+                ScfaUi_Box(px, px, px / 2, dotColor)) or nil, px, dotColor)
         end
     end
     dot:SetDotColor(color)
@@ -603,6 +608,11 @@ function Panel(parent, fill, line, kind)
     end
     panel:SetColors(fill or Colors.panel, line or Colors.line)
     return panel
+end
+
+--- The fill of a box over a list, whose rows would read through its text on a dialog's nearly opaque one.
+function Solid()
+    return Look.Metal() and 'ff04080a' or 'ff0c1318'
 end
 
 --- The colour `t` (0..1) of the way from a to b, both 'aarrggbb'; b when either isn't one.
@@ -942,6 +952,7 @@ function Button(parent, label, onClick, kind, opts)
     end
     button.enabled = true
     button.text = text
+    button.face = frame and Fonts.title or kind == 'primary' and Fonts.bold or Fonts.body -- its label's
     button.icon = icon
     button.frame = frame
     -- `ease`: the mouse came or went, so the light fades; any other paint puts it where it belongs at once.
@@ -953,23 +964,27 @@ function Button(parent, label, onClick, kind, opts)
             if not light then
                 frame:Set(frame.base .. (over and '_over' or ''))
             end
-            button:SetAlpha(button.enabled and 1 or 0.45, true)
+            -- Hide the glowing glass frame when disabled so disabled primary/danger buttons read unmistakably flat.
+            frame:Show(button.enabled and not button:IsHidden())
+            button:SetAlpha(1, true)
         end
         if light then
             light:Light(over, not ease)
         end
-        -- on RepaintAll's list only while lit: a page that left with the mouse on the button returns unlit
-        if over then
+        -- on RepaintAll's list while lit, or while a disabled glass frame must stay hidden across parent :Show()
+        if over or (frame and not button.enabled) then
             Paintable(button)
         elseif not button.brackets then
             Unpaintable(button)
         end
         if not button.enabled then
-            if not frame then
+            if frame then
+                button:SetColors(Colors.raised, Colors.line)
+            else
                 button:SetColors(kind == 'primary' and Colors.raised or style.fill,
                     kind == 'primary' and Colors.line or style.line)
             end
-            textColor = frame and style.text or Colors.subtle
+            textColor = Colors.subtle
         else
             button:SetColors(style.fill, style.line)
             if over and style.hoverText then
@@ -1328,6 +1343,27 @@ function TextField(parent, width, hint, iconName, maxChars)
     field.SetHint = function(self, text)
         SetText(hintText, text)
     end
+    --- Names the shortcut that takes the keys to this field, at its end while it is empty. `down()`: whether it is
+    --- held, asked each frame, so the player's own key bindings stay as they are.
+    field.SetShortcut = function(self, name, down)
+        local key = Text(field, name, 11, Colors.subtle)
+        LayoutHelpers.AtRightIn(key, field, 10)
+        LayoutHelpers.AtVerticalCenterIn(key, field)
+        local refresh, held = field.Refresh, false
+        field.Refresh = function(self)
+            refresh(self)
+            SetVisible(key, edit:GetText() == '')
+        end
+        field:SetNeedsFrameUpdate(true)
+        field.OnFrame = function(self)
+            local now = down()
+            if now and not held and not field:IsHidden() then
+                edit:AcquireFocus()
+            end
+            held = now
+        end
+        field:Refresh()
+    end
     edit.OnTextChanged = function(self, newText, oldText)
         field:Refresh()
         changed(newText)
@@ -1385,7 +1421,7 @@ function Checkbox(parent, label, onToggle)
             row:Paint(true)
         elseif event.Type == 'MouseExit' then
             row:Paint(false)
-        elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+        elseif (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Left then
             ClickSound()
             row.on = not row.on
             onToggle(row)
@@ -1438,7 +1474,7 @@ function Choice(parent, label, width, onPick)
             choice:Paint(true)
         elseif event.Type == 'MouseExit' then
             choice:Paint(false)
-        elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+        elseif (event.Type == 'ButtonPress' or event.Type == 'ButtonDClick') and event.Modifiers.Left then
             ClickSound()
             onPick(choice)
             return true

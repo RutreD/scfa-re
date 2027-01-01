@@ -23,6 +23,7 @@
 #endif
 
 #include <atomic>
+#include <charconv>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -47,10 +48,48 @@ namespace
     const char* out = nullptr;
     const char* check = nullptr;
     const char* values = nullptr;
+    const char* log = nullptr;
     bool lines = false;
     unsigned long long from = 0;
     bool strictNan = false;
+    u32 shards = 1;
+    u32 shard = 0;
   };
+
+  /**
+   * One of ctest's parts takes every shards-th target of AllTargets (../dump.cmake). The index in AllTargets
+   * stays, and with it the target's random stream.
+   */
+  [[nodiscard]] bool InPart(
+    const Options& opt,
+    const int target
+  )
+  {
+    return static_cast<u32>(target) % opt.shards == opt.shard;
+  }
+
+  /**
+   * GoogleTest's two variables. False when only one is set, one is no number, or the index is not below the total.
+   */
+  [[nodiscard]] bool ReadPart(
+    Options& opt
+  )
+  {
+    const char* const total = std::getenv("GTEST_TOTAL_SHARDS");
+    const char* const index = std::getenv("GTEST_SHARD_INDEX");
+    if (total == nullptr && index == nullptr) {
+      return true;
+    }
+    const auto number = [](const char* const text, u32& value) {
+      if (text == nullptr) {
+        return false;
+      }
+      const char* const end = text + std::strlen(text);
+      const auto [stop, error] = std::from_chars(text, end, value);
+      return error == std::errc{} && stop == end;
+    };
+    return number(total, opt.shards) && number(index, opt.shard) && opt.shard < opt.shards;
+  }
 
   const char* PlatformName()
   {
@@ -91,10 +130,12 @@ namespace
     return false;
   }
 
-  // The generator runs at the x87 default precision (53 bits) and our function
-  // in the simulation's (24 bits). On x86, clang converts the generator's
-  // 64-bit integers to double with x87 `fild`, so under 24 bits its inputs
-  // would differ from x64's. The x64 builds do nothing here.
+  /**
+   * The generator runs at the x87 default precision (53 bits) and our function
+   * in the simulation's (24 bits). On x86, clang converts the generator's
+   * 64-bit integers to double with x87 `fild`, so under 24 bits its inputs
+   * would differ from x64's. The x64 builds do nothing here.
+   */
   void GeneratorFpEnv() noexcept
   {
 #if defined(_PC_53)
@@ -108,8 +149,10 @@ namespace
 #endif
   }
 
-  /// The CPU's vendor and brand string from cpuid (leaf 0, leaves 0x80000002-4), e.g. "AuthenticAMD AMD EPYC 7763".
-  /// Only x86 has cpuid.
+  /**
+   * The CPU's vendor and brand string from cpuid (leaf 0, leaves 0x80000002-4), e.g. "AuthenticAMD AMD EPYC 7763".
+   * Only x86 has cpuid.
+   */
   std::string CpuName()
   {
 #if !SCFA_ARCH_X87
@@ -164,16 +207,20 @@ namespace
       "input-hash output-hash\" per {} iterations\n  --check  writes the same lines and compares them with GOLDEN "
       "(exit 1 on a difference)\n  --values runs our function on every \"target iteration inputs -> outputs\" line of "
       "VALUES\n           (retail's, from difffuzz --values) and compares the outputs (exit 1 on a difference)\n  "
+      "--log    "
+      "writes what the program prints to a file\n  "
       "--lines  writes every \"target iteration inputs -> outputs\" from iteration N on instead\n  --strict-nan  keeps "
       "NaN payloads in the outputs (not with --values: its NaNs are canonical)",
       difffuzz::kDumpBlock
     );
   }
 
-  // A call that never returns (a grid walk on an input it cannot finish) would
-  // hold the post-build check forever. RunOurs counts its calls; the watchdog
-  // ends the process with the target, iteration and input once one call has
-  // run for kHangSeconds.
+  /**
+   * A call that never returns (a grid walk on an input it cannot finish) would
+   * hold the post-build check forever. RunOurs counts its calls; the watchdog
+   * ends the process with the target, iteration and input once one call has
+   * run for kHangSeconds.
+   */
   constexpr int kHangSeconds = 60;
   std::atomic<unsigned long long> gCalls{0};
   std::atomic<const Target*> gTarget{nullptr};
@@ -205,7 +252,9 @@ namespace
     }).detach();
   }
 
-  /// Our function's outputs for one input, in the simulation's FP environment.
+  /**
+   * Our function's outputs for one input, in the simulation's FP environment.
+   */
   void RunOurs(
     const Target& tg,
     const u32* in,
@@ -230,9 +279,11 @@ namespace
     }
   }
 
-  /// Every line of the values file whose target matches the filter: our outputs
-  /// for its inputs against retail's. A selected target with no line fails too
-  /// (a new target needs a new values file). Returns the number of failures.
+  /**
+   * Every line of the values file whose target matches the filter: our outputs
+   * for its inputs against retail's. A selected target with no line fails too
+   * (a new target needs a new values file). Returns the number of failures.
+   */
   int CheckValues(
     const Options& opt
   )
@@ -280,7 +331,7 @@ namespace
         continue;
       }
       const Target& tg = targets[found->second];
-      if (!Matches(tg.name, opt.filter)) {
+      if (!Matches(tg.name, opt.filter) || !InPart(opt, found->second)) {
         continue;
       }
       u32 in[kMaxWords]{};
@@ -360,7 +411,7 @@ namespace
 
     int covered = 0;
     for (int t = 0; t < targetCount; ++t) {
-      if (!Matches(targets[t].name, opt.filter)) {
+      if (!Matches(targets[t].name, opt.filter) || !InPart(opt, t)) {
         continue;
       }
       if (casesPerTarget.contains(t)) {
@@ -386,7 +437,7 @@ namespace
     const Target* const targets = difffuzz::AllTargets(targetCount);
     for (int t = 0; t < targetCount; ++t) {
       const Target& tg = targets[t];
-      if (!Matches(tg.name, opt.filter)) {
+      if (!Matches(tg.name, opt.filter) || !InPart(opt, t)) {
         continue;
       }
       ++ran;
@@ -411,7 +462,9 @@ namespace
     }
   }
 
-  /// "target block" -> the rest of the line, for every line of a dump file.
+  /**
+   * "target block" -> the rest of the line, for every line of a dump file.
+   */
   [[nodiscard]] bool ReadDump(
     std::FILE* file,
     std::map<std::string, std::string>& lines
@@ -436,8 +489,10 @@ namespace
     return true;
   }
 
-  /// Every line this run wrote must be in the golden file with the same hashes.
-  /// Returns the number of differing or missing lines.
+  /**
+   * Every line this run wrote must be in the golden file with the same hashes.
+   * Returns the number of differing or missing lines.
+   */
   int Check(
     std::FILE* produced,
     const char* goldenPath
@@ -544,6 +599,8 @@ int main(
       opt.check = next();
     } else if (a == "--values") {
       opt.values = next();
+    } else if (a == "--log") {
+      opt.log = next();
     } else if (a == "--lines") {
       opt.lines = true;
     } else if (a == "--from") {
@@ -561,6 +618,16 @@ int main(
     (opt.check != nullptr && opt.lines) || (opt.values != nullptr && (opt.lines || opt.strictNan))
   ) {
     Usage();
+    return 2;
+  }
+
+  if (opt.log != nullptr && std::freopen(opt.log, "w", stdout) == nullptr) {
+    std::println(stderr, "scfa_math_dump: cannot write {}", opt.log);
+    return 3;
+  }
+
+  if (!ReadPart(opt)) {
+    std::println(stderr, "scfa_math_dump: GTEST_SHARD_INDEX must be a number below the number GTEST_TOTAL_SHARDS");
     return 2;
   }
 
@@ -587,11 +654,14 @@ int main(
   }
 
   int ran = 0;
+  int targetCount = 0;
+  (void)difffuzz::AllTargets(targetCount);
   Run(opt, out, ran);
   std::println(
-    "scfa_math_dump ({}): {} targets, {} iterations each, seed 0x{:X}{}",
+    "scfa_math_dump ({}): {} of {} targets, {} iterations each, seed 0x{:X}{}",
     PlatformName(),
     ran,
+    targetCount,
     opt.iters,
     opt.seed,
     opt.strictNan ? ", strict NaN" : ""

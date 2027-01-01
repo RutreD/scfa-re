@@ -76,7 +76,9 @@ namespace
     EXPECT_EQ(CutToDisplay({3840, 2160}, {}, 1.0f), (ScreenExtent{3840, 2160})); // display not known
   }
 
-  // A display right of a 1920-unit one: the window's pixels are units of the display it goes on.
+  /**
+   * A display right of a 1920-unit one: the window's pixels are units of the display it goes on.
+   */
   TEST(
     DefaultSize,
     AWindowIsCentredInItsDisplaysUnits
@@ -99,6 +101,22 @@ namespace
     EXPECT_EQ(FollowFrame(false, true), FrameFollow::LeaveFullscreen);
   }
 
+  /**
+   * A window manager that is slow, or has no full screen, gets no "windowed" written into the player's profile.
+   */
+  TEST(
+    FrameFollow,
+    AFrameThatNeverTookFullScreenWasNotTakenOutOfIt
+  )
+  {
+    using moho::FollowFrame;
+    using moho::FrameFollow;
+    EXPECT_EQ(FollowFrame(false, true, false), FrameFollow::Picture);
+    EXPECT_EQ(FollowFrame(false, true, true), FrameFollow::LeaveFullscreen);
+    EXPECT_EQ(FollowFrame(true, false, true), FrameFollow::EnterFullscreen);
+    EXPECT_EQ(FollowFrame(false, false, false), FrameFollow::Window);
+  }
+
   TEST(
     FrameFollow,
     ADeviceThatLostItsTargetsIsTriedAgain
@@ -111,7 +129,9 @@ namespace
     EXPECT_FALSE(FollowIsDone(FrameFollow::EnterFullscreen, FrameFollow::EnterFullscreen, false));
   }
 
-  // Alt+Enter twice while the space still opens: the second press asks for a window.
+  /**
+   * Alt+Enter twice while the space still opens: the second press asks for a window.
+   */
   TEST(
     WaitingMode,
     TheModeAskedForLastCounts
@@ -142,7 +162,9 @@ namespace
     EXPECT_FALSE(waiting.Take().has_value());
   }
 
-  // One request had used up its looks, and the player asked for something else.
+  /**
+   * One request had used up its looks, and the player asked for something else.
+   */
   TEST(
     WaitingMode,
     EachRequestHasItsOwnTries
@@ -158,7 +180,9 @@ namespace
     EXPECT_TRUE(waiting.TryLater(2));
   }
 
-  // SC_Display while a space opens or closes: the game moves to that display once, after the last mode.
+  /**
+   * SC_Display while a space opens or closes: the game moves to that display once, after the last mode.
+   */
   TEST(
     WaitingMode,
     ADisplayChosenMeanwhileOutlastsTheRequest
@@ -176,7 +200,9 @@ namespace
     EXPECT_FALSE(waiting.TakeDisplayMove());
   }
 
-  // The game leaves its space for another display, and macOS opens none there.
+  /**
+   * The game leaves its space for another display, and macOS opens none there.
+   */
   TEST(
     JudgeAnswer,
     ARefusalIsAskedOnceMoreAndThenTheGameFollowsItsWindow
@@ -191,7 +217,9 @@ namespace
     EXPECT_EQ(JudgeAnswer(FullscreenChange::Refused, true, true, false), AfterAnswer::GoWindowed);
   }
 
-  // Neither a window that gets no space nor a space that does not close changes the game's mode.
+  /**
+   * Neither a window that gets no space nor a space that does not close changes the game's mode.
+   */
   TEST(
     JudgeAnswer,
     AFinalRefusalLeavesAGameThatMatchesItsWindow
@@ -204,7 +232,9 @@ namespace
     EXPECT_EQ(JudgeAnswer(FullscreenChange::Refused, true, true, true), AfterAnswer::StayAsIs);
   }
 
-  // The game asked for a window, or for another display, and macOS closes the space later than SDL waits.
+  /**
+   * The game asked for a window, or for another display, and macOS closes the space later than SDL waits.
+   */
   TEST(
     FrameFollow,
     AModeThatWaitedForTheSpaceComesBeforeTheFrame
@@ -244,27 +274,9 @@ namespace
     EXPECT_FLOAT_EQ(PictureShare(3840, 2160, 3840, 2160).ofWindow, 1.0f);
     EXPECT_FLOAT_EQ(PictureShare(3840, 2160, 1920, 1080).ofWindow, 1.0f); // never more than the window
     EXPECT_FLOAT_EQ(PictureShare(0, 0, 3840, 2160).ofWindow, 1.0f);       // none chosen
-    // 1024x768 of a 3840x2160 display is less than the scaler takes: it draws half of each side.
-    EXPECT_LT(PictureShare(1024, 768, 3840, 2160).ofWindow, 0.5f);
-    EXPECT_FLOAT_EQ(scfa::gal::RenderScaleFactorFor(PictureShare(1024, 768, 3840, 2160).ofWindow), 0.5f);
-  }
-
-  TEST(
-    PictureSize,
-    WorksTogetherWithRenderResolution
-  )
-  {
-    using scfa::gal::PictureSizeShare;
-    using scfa::gal::RequestedRenderScale;
-    EXPECT_FLOAT_EQ(RequestedRenderScale(1.0f, PictureSizeShare{1.0f}, 3840.0f, 2160.0f), 1.0f);
-    EXPECT_FLOAT_EQ(
-      RequestedRenderScale(0.75f, PictureSizeShare{0.8f}, 3840.0f, 2160.0f), 0.6f
-    ); // a share of the picture chosen
-    const float automatic = scfa::gal::AutomaticRenderScale(3840.0f, 2160.0f);
-    EXPECT_FLOAT_EQ(RequestedRenderScale(0.0f, PictureSizeShare{1.0f}, 3840.0f, 2160.0f), automatic);
-    EXPECT_FLOAT_EQ(
-      RequestedRenderScale(0.0f, PictureSizeShare{0.3f}, 3840.0f, 2160.0f), 0.3f
-    ); // the smaller of the two
+    // 1024x768 of a 3840x2160 display is less than the scaler takes: it draws a third of each side.
+    EXPECT_LT(PictureShare(1024, 768, 3840, 2160).ofWindow, 1.0f / 3.0f);
+    EXPECT_FLOAT_EQ(scfa::gal::RenderScaleFactorFor(PictureShare(1024, 768, 3840, 2160).ofWindow), 1.0f / 3.0f);
   }
 
   TEST(
@@ -302,10 +314,43 @@ namespace
     EXPECT_EQ(unknown[2].refreshHz, 75);
   }
 
-  // Each size is listed once (`PictureSizes`), so the held old default key and the display's own 1024x768
-  // shared one row under `1024,768,60` — where that key means borderless, the size itself was unchoosable.
-  // `WithSizeRowRate` gives the size its own row under `1024,768,0` and the held key a row beside it, only
-  // where the profile holds it.
+  /**
+   * On Windows and Linux the display keeps its mode too, but Direct3D 9, wnd_SwitchDisplayMode and older builds switch
+   * it to what the key says: a size picked at 144 Hz must not come back as 60.
+   */
+  TEST(
+    PictureSizes,
+    ASizeThatTheDisplayMayBeSwitchedToHasARateOfTheDisplay
+  )
+  {
+    using platform::window::DisplayMode;
+    const std::vector<DisplayMode> modes = {
+      {2560, 1440, 144}, {2560, 1440, 60}, {1920, 1080, 144}, {1920, 1080, 60}, {1280, 720, 0}, {1024, 768, 60}
+    };
+    const auto rates = [](const std::vector<DisplayMode>& sizes) {
+      std::vector<int> of;
+      for (const DisplayMode& size : sizes) {
+        of.push_back(size.refreshHz);
+      }
+      return of;
+    };
+    const std::vector<DisplayMode> sizes = platform::window::PictureSizes(modes, {}, true);
+    EXPECT_EQ(rates(sizes), (std::vector<int>{144, 144, 0, 60})) << "0: the system tells none";
+    EXPECT_EQ(rates(platform::window::PictureSizes(modes, {1920, 1080, 75}, true)), (std::vector<int>{144, 75, 0, 60}))
+      << "the profile's own key stays";
+    // 1024x768 at 60 Hz has the key that FAF writes into every new profile.
+    EXPECT_EQ(rates(platform::window::WithSizeRowRate(sizes, 1024, 768, 0, {})), (std::vector<int>{144, 144, 0, 0}));
+    const std::vector<DisplayMode> faster =
+      platform::window::PictureSizes({{1024, 768, 75}, {1024, 768, 60}}, {}, true);
+    EXPECT_EQ(rates(platform::window::WithSizeRowRate(faster, 1024, 768, 0, {})), std::vector<int>{75});
+  }
+
+  /**
+   * Each size is listed once (`PictureSizes`), so the held old default key and the display's own 1024x768
+   * shared one row under `1024,768,60` — where that key means borderless, the size itself was unchoosable.
+   * `WithSizeRowRate` gives the size its own row under `1024,768,0` and the held key a row beside it, only
+   * where the profile holds it.
+   */
   TEST(
     PictureSizes,
     TheOldDefaultsSizeKeepsItsOwnRowBesideTheHeldKey
@@ -349,10 +394,12 @@ namespace
     EXPECT_EQ(inserted[2].refreshHz, 60);
   }
 
-  // The one reading of a `primary_adapter` text where the display keeps its mode
-  // (`EffectivePrimaryAdapter`, DefaultSize.h): startup and `SC_PrimaryAdapter` both act on its answer.
-  // The key `1024,768,60` is borderless at the display's own size with one head there, and that size everywhere
-  // else: two heads keep their sizes, and where full screen switches the display the key is a real mode.
+  /**
+   * The one reading of a `primary_adapter` text where the display keeps its mode
+   * (`EffectivePrimaryAdapter`, DefaultSize.h): startup and `SC_PrimaryAdapter` both act on its answer.
+   * The key `1024,768,60` is borderless at the display's own size with one head there, and that size everywhere
+   * else: two heads keep their sizes, and where full screen switches the display the key is a real mode.
+   */
   TEST(
     LegacyPictureDefault,
     TheKeyIsBorderlessWithOneHeadWhereTheDisplayKeepsItsMode
@@ -381,8 +428,10 @@ namespace
     EXPECT_EQ(moho::EffectivePrimaryAdapter("abc", true, true), "abc");
   }
 
-  // The label `SetupPrimaryAdapterSettings` (StartupClientHelpers.cpp) shows for a listed key, through the
-  // function it calls for it: the old default says what it does, with one head where the display keeps its mode.
+  /**
+   * The label `SetupPrimaryAdapterSettings` (StartupClientHelpers.cpp) shows for a listed key, through the
+   * function it calls for it: the old default says what it does, with one head where the display keeps its mode.
+   */
   TEST(
     LegacyPictureDefault,
     TheListedKeySaysItIsTheOldBorderlessDefault
@@ -401,11 +450,12 @@ namespace
     EXPECT_EQ(moho::LegacyPictureDefaultLabel("1024,768,60junk", true, true), "");
   }
 
-  // The one "one head" count: how many heads a start makes from the kept texts (`HeadsMadeAtStartup`), which
-  // startup acts on in `EffectivePrimaryAdapter` and the live count repeats afterwards (`OneHeadMade` in
-  // `SC_PrimaryAdapter` and the options list). A second adapter kept makes a second head only for a
-  // full-screen size; `windowed` and `borderless` make one head either way, and a second display there or not
-  // changes no row.
+  /**
+   * The one "one head" count: how many heads a start makes from the kept texts (`HeadsMadeAtStartup`), which
+   * startup acts on in `EffectivePrimaryAdapter` and the live count repeats afterwards (`OneHeadMade` in
+   * `SC_PrimaryAdapter` and the options list). A second adapter kept makes a second head only for a
+   * full-screen size and with a second display there; `windowed` and `borderless` make one head either way.
+   */
   TEST(
     LegacyPictureDefault,
     OneHeadIsTheHeadsThisStartMakes
@@ -436,7 +486,7 @@ namespace
       // kind, second adapter kept, second display there, heads made
       {PrimaryAdapterKind::Other, false, false, 1},
       {PrimaryAdapterKind::Other, false, true, 1},
-      {PrimaryAdapterKind::Other, true, false, 2},
+      {PrimaryAdapterKind::Other, true, false, 1},
       {PrimaryAdapterKind::Other, true, true, 2},
       {PrimaryAdapterKind::Windowed, false, false, 1},
       {PrimaryAdapterKind::Windowed, false, true, 1},
@@ -456,11 +506,10 @@ namespace
       );
       EXPECT_EQ(moho::OneHeadMade(testCase.heads), testCase.heads == 1);
     }
-    // The old default key through the startup reading, per row: a size with two heads, borderless with one,
-    // whatever the second display does.
+    // The old default key through the startup reading, per row: a size with two heads, borderless with one.
     EXPECT_EQ(
       moho::EffectivePrimaryAdapter("1024,768,60", OneHeadAtStartup(PrimaryAdapterKind::Other, true, false), true),
-      "1024,768,60"
+      "borderless"
     );
     EXPECT_EQ(
       moho::EffectivePrimaryAdapter("1024,768,60", OneHeadAtStartup(PrimaryAdapterKind::Other, true, true), true),

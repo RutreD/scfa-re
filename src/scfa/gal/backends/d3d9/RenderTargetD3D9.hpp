@@ -79,11 +79,13 @@ namespace scfa::gal
 
   public:
     RenderTargetContext context_{};
-    // `SetRenderTexture` stores the caller's texture and its
-    // `GetSurfaceLevel(texture, 0)` surface; the surface lane is then the
-    // object `GetDesc` and `GetDC` are dispatched on. Keep
-    // the two apart - handing D3DX the surface where a texture belongs faults
-    // inside the d3d9 draw, not at bind time.
+    /**
+     * `SetRenderTexture` stores the caller's texture and its
+     * `GetSurfaceLevel(texture, 0)` surface; the surface lane is then the
+     * object `GetDesc` and `GetDC` are dispatched on. Keep
+     * the two apart - handing D3DX the surface where a texture belongs faults
+     * inside the d3d9 draw, not at bind time.
+     */
     IDirect3DSurface9* surface_ = nullptr;
     IDirect3DTexture9* texture_ = nullptr;
   };

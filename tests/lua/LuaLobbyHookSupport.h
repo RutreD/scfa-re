@@ -22,6 +22,7 @@ namespace scfa_lua_tests
     function WARN() end
     function SPEW() end
     lobbyImports = {}
+    lobbyImports['/scfa/modules/lua/ui/windowlook.lua'] = { Open = function(_, open, ...) return open(unpack(arg)) end }
     function import(path) return lobbyImports[path] or {} end
     function HasCommandLineArg() return false end
     function GetCommandLineArg() return nil end
@@ -66,20 +67,30 @@ namespace scfa_lua_tests
     function refreshObserverList() end
   )";
 
-  /** Loads the prelude, then the hook as the engine appends it. */
+  /**
+   * Loads the prelude, then the hook as the engine appends it.
+   */
   class LuaLobbyHookFixture : public LuaFixture
   {
   protected:
-    /** Lua run after the prelude and before the hook: stand-ins for FAF's names the hook wraps as it loads. */
+    /**
+     * Lua run after the prelude and before the hook: stand-ins for FAF's names the hook wraps as it loads.
+     */
     virtual const char* BeforeHook() const
     {
       return "";
     }
 
+    /**
+     * After that Lua: modules (LoadModule) the hook asks for as it loads.
+     */
+    virtual void LoadModules() {}
+
     void SetUp() override
     {
       Run(kLobbyHookPrelude);
       Run(BeforeHook());
+      LoadModules();
       const std::string path = std::string(SCFA_HOOK_LUA_DIR) + "/ui/lobby/lobby.lua";
       std::ifstream in(path, std::ios::binary);
       ASSERT_TRUE(in.good()) << path;

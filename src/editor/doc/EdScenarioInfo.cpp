@@ -9,7 +9,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** Where `key = ` starts its value in `s` (the first such key as a whole word), or npos. */
+    /**
+     * Where `key = ` starts its value in `s` (the first such key as a whole word), or npos.
+     */
     std::size_t ValueStart(
       const std::string& s,
       const std::string& key,
@@ -44,7 +46,9 @@ namespace scfa::editor
       return std::string::npos;
     }
 
-    /** The end of the value starting at `at` (past a quoted string, or up to ',' / end of line / '}'). */
+    /**
+     * The end of the value starting at `at` (past a quoted string, or up to ',' / end of line / '}').
+     */
     std::size_t ValueEnd(
       const std::string& s,
       const std::size_t at
@@ -165,7 +169,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** The index past the end of the table opening at `open` ('{'), strings skipped; npos when it doesn't close. */
+    /**
+     * The index past the end of the table opening at `open` ('{'), strings skipped; npos when it doesn't close.
+     */
     std::size_t TableEnd(
       const std::string& s,
       const std::size_t open
@@ -193,7 +199,9 @@ namespace scfa::editor
       return std::string::npos;
     }
 
-    /** The standard configuration's table: [open, end) of its braces; false when the file has none. */
+    /**
+     * The standard configuration's table: [open, end) of its braces; false when the file has none.
+     */
     bool StandardTable(
       const std::string& s,
       std::size_t& open,
@@ -215,7 +223,9 @@ namespace scfa::editor
       return end != std::string::npos;
     }
 
-    /** `factions = {...}` directly inside [from, to): its key's start and its table's [open, end); false when none. */
+    /**
+     * `factions = {...}` directly inside [from, to): its key's start and its table's [open, end); false when none.
+     */
     bool FactionsIn(
       const std::string& s,
       const std::size_t from,

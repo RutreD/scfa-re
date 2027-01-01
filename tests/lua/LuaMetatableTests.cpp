@@ -117,10 +117,12 @@ namespace
     EXPECT_TRUE(Contains(ErrorOf("return 'a' + 'b'"), "perform arithmetic on"));
   }
 
-  // Fork: only the left operand's tag method is consulted when the left operand is not a table or
-  // userdata. luaT_gettmbyobj hands back the type's default metatable slot itself for every other
-  // tag, which is never nil, so the right operand's method is not looked at and the operation
-  // fails.
+  /**
+   * Fork: only the left operand's tag method is consulted when the left operand is not a table or
+   * userdata. luaT_gettmbyobj hands back the type's default metatable slot itself for every other
+   * tag, which is never nil, so the right operand's method is not looked at and the operation
+   * fails.
+   */
   TEST_F(
     LuaMetatable,
     LeftNonTableOperandHidesTheRightTagMethod
@@ -169,8 +171,10 @@ namespace
     EXPECT_EQ(Str(cat + "return c .. 'a' .. 'b'"), "T+ab"); // the right-hand strings join first
   }
 
-  // __eq runs only for two tables (or two userdata) that are not the same object and whose
-  // metamethods agree (5.0 luaV_equalval / get_compTM); ~= is its negation.
+  /**
+   * __eq runs only for two tables (or two userdata) that are not the same object and whose
+   * metamethods agree (5.0 luaV_equalval / get_compTM); ~= is its negation.
+   */
   TEST_F(
     LuaMetatable,
     EqualityTagMethod
@@ -247,9 +251,11 @@ namespace
     EXPECT_TRUE(Contains(ErrorOf("setmetatable({}, 5)"), "bad argument #2"));
   }
 
-  // Fork: luaopen_string makes the string table the default metatable of every
-  // string, and luaV_getnotable indexes through the metatable itself when it
-  // has no __index - so string methods resolve.
+  /**
+   * Fork: luaopen_string makes the string table the default metatable of every
+   * string, and luaV_getnotable indexes through the metatable itself when it
+   * has no __index - so string methods resolve.
+   */
   TEST_F(
     LuaMetatable,
     StringsIndexTheStringTable
@@ -262,9 +268,11 @@ namespace
     EXPECT_TRUE(Bool("return getmetatable('x') == string"));
   }
 
-  // Fork: lua_getmetatable always pushes a table and returns 1 - a value
-  // without a metatable of its own answers its type's shared default, one per
-  // type.
+  /**
+   * Fork: lua_getmetatable always pushes a table and returns 1 - a value
+   * without a metatable of its own answers its type's shared default, one per
+   * type.
+   */
   TEST_F(
     LuaMetatable,
     EveryValueHasAMetatable

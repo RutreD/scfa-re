@@ -15,7 +15,9 @@
  */
 namespace fa::x87::detail
 {
-  /// A routine's operand of several numbers.
+  /**
+   * A routine's operand of several numbers.
+   */
   template <int kCount>
   struct EngineLanes
   {
@@ -27,7 +29,9 @@ namespace fa::x87::detail
     }
   };
 
-  /// The same as the model takes it.
+  /**
+   * The same as the model takes it.
+   */
   template <int kCount>
   struct ModelLanes
   {
@@ -71,7 +75,9 @@ namespace fa::x87::detail
     return Turned(kModel(Turned(values)...));
   }
 
-  /// `kModel` of the engine's numbers, for the engine. An entry ends with this call and keeps nothing across it.
+  /**
+   * `kModel` of the engine's numbers, for the engine. An entry ends with this call and keeps nothing across it.
+   */
   template <auto kModel, typename... Values>
   [[nodiscard, gnu::always_inline]] inline auto Exact(
     const Values... values
@@ -84,7 +90,9 @@ namespace fa::x87::detail
     }
   }
 
-  /// A number that a model loads: the engine's as the unit holds it, or the unit's own.
+  /**
+   * A number that a model loads: the engine's as the unit holds it, or the unit's own.
+   */
   template <bool kOfEngine>
   [[nodiscard, gnu::always_inline]] inline float ToUnit(
     const float loaded
@@ -93,8 +101,10 @@ namespace fa::x87::detail
     return kOfEngine ? platform::NanToPc(loaded) : loaded;
   }
 
-  /// A number that a model stores. A model that stores several turns each one by itself, as the lanes it still has to
-  /// load may lie in the same memory.
+  /**
+   * A number that a model stores. A model that stores several turns each one by itself, as the lanes it still has to
+   * load may lie in the same memory.
+   */
   template <bool kOfEngine>
   [[nodiscard, gnu::always_inline]] inline float FromUnit(
     const float stored

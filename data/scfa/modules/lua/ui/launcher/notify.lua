@@ -10,6 +10,8 @@ local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
+local Bytes = import('/scfa/modules/lua/ui/launcher/downloads.lua').Bytes
+local Servers = import('/scfa/modules/lua/ui/launcher/servers.lua')
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -17,9 +19,14 @@ local Scale = Theme.Scale
 local kToastSeconds = 6
 local kMaxToasts = 3
 local kKeep = 30
+-- A match found: how often its chime plays, and the seconds from one to the next. The match starts by itself, and a
+-- player who waited a while for it looks elsewhere.
+local kMatchChimes = 3
+local kChimeSeconds = 1.5
 -- The notices worth a Windows notification while another app is in front: the ones the player answers. Update and
 -- game-file notices stay in the launcher; their text can hold file names and error details.
-local kDesktopKinds = { match = true, party = true, message = true, mention = true, friend = true, room = true }
+local kDesktopKinds = { match = true, party = true, message = true, mention = true, friend = true, room = true,
+    phone = true }
 
 local Notifier = {}
 Notifier.__index = Notifier
@@ -83,31 +90,60 @@ function Notifier:Toast(notice)
     if not root then
         return
     end
-    local toast = Theme.Panel(root, C.panel, C.lineStrong, 'pop')
+    local toast = Theme.Panel(root, Theme.Solid(), C.lineStrong, 'pop')
     Theme.Brackets(toast, C.accent)
     toast.Depth:Set(function() return root.Depth() + 300 end)
-    LayoutHelpers.SetDimensions(toast, 360, 74)
+    local width = math.min(Scale(440), root.Width() - Scale(48))
+    toast.Width:Set(width)
     toast.Right:Set(function() return root.Right() - Scale(24) end)
+    toast.Left:Set(function() return toast.Right() - width end)
+    toast.Top:Set(0)
+    toast.Bottom:Set(Scale(74))
     local icons = { friend = 'users', room = 'users', message = 'chat', mention = 'chat', match = 'play',
-        discord = 'chat' }
+        discord = 'chat', crash = 'bug' }
     local icon = Theme.Icon(toast, icons[notice.kind] or 'bell', 20, C.accent)
     LayoutHelpers.AtLeftTopIn(icon, toast, 14, 14)
+    local closeHit = Group(toast)
+    LayoutHelpers.SetDimensions(closeHit, 26, 26)
+    LayoutHelpers.AtRightTopIn(closeHit, toast, 6, 6)
+    closeHit.Depth:Set(function() return toast.Depth() + 35 end)
+    local closeIcon = Theme.Icon(closeHit, 'close', 14, C.subtle, 2.2)
+    LayoutHelpers.AtCenterIn(closeIcon, closeHit)
     local title = Theme.Cell(toast, 14, C.text, true)
     title.Left:Set(function() return icon.Right() + Scale(12) end)
-    title.Right:Set(function() return toast.Right() - Scale(14) end)
+    title.Right:Set(function() return closeHit.Left() - Scale(6) end)
     title.Top:Set(function() return toast.Top() + Scale(12) end)
     Theme.SetText(title, notice.title)
-    local text = Theme.Cell(toast, 12, C.muted)
+    local text = Theme.Paragraph(toast, 12, C.muted)
+    text.maxLines = 3
     text.Left:Set(title.Left)
-    text.Right:Set(title.Right)
+    text.Right:Set(function() return toast.Right() - Scale(14) end)
     text.Top:Set(function() return title.Bottom() + Scale(6) end)
-    Theme.SetText(text, notice.text)
+    text:SetText(notice.text or '', C.muted)
+    local hasBody = (notice.text or '') ~= ''
+    toast.boxHeight = hasBody and math.max(Scale(72), Scale(12 + 18 + 6 + 14) + text.Height()) or Scale(52)
     local notifier = self
+    closeHit.HandleEvent = function(control, event)
+        if event.Type == 'MouseEnter' then
+            closeIcon:SetIcon('close', C.text)
+            return true
+        elseif event.Type == 'MouseExit' then
+            closeIcon:SetIcon('close', C.subtle)
+            return true
+        elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+            Theme.ClickSound()
+            toast.ends = 0
+            notifier:ExpireToasts()
+            return true
+        end
+        return false
+    end
     Theme.HitArea(toast, function(control, event)
         if event.Type == 'ButtonPress' and event.Modifiers.Left then
             Theme.ClickSound()
             notifier:Act(notice)
             toast.ends = 0
+            notifier:ExpireToasts()
             return true
         end
         return false
@@ -124,10 +160,25 @@ end
 
 function Notifier:PlaceToasts()
     local root = self.launcher.root
-    for i, toast in self.toasts do
-        local index = i - 1
-        toast.Bottom:Set(function() return root.Bottom() - Scale(52 + index * 84) end)
+    local offset = Scale(46)
+    for _, toast in self.toasts do
+        local bottomOffset = offset
+        local boxH = toast.boxHeight or Scale(74)
+        toast.Top:Set(function() return root.Bottom() - bottomOffset - boxH end)
+        toast.Height:Set(boxH)
+        toast.Bottom:Set(function() return root.Bottom() - bottomOffset end)
+        offset = offset + boxH + Scale(10)
     end
+end
+
+--- Whether a notice of this kind is on screen.
+function Notifier:Shows(kind)
+    for _, toast in self.toasts do
+        if toast.kind == kind then
+            return true
+        end
+    end
+    return false
 end
 
 function Notifier:ExpireToasts()
@@ -307,12 +358,20 @@ function Notifier:PollMatch()
     else
         found = info.state == 'found' and self.matchState ~= 'found' and self.matchState ~= nil
     end
+    local now = GetSystemTimeSeconds()
     if found then
-        if Enabled('scfa_menu_match_sound') then
-            MatchFoundSound()
+        self.chimes = Enabled('scfa_menu_match_sound') and kMatchChimes or 0
+        self.chimeAt = now
+        if rawget(_G, 'FafOnline_BringToFront') then
+            FafOnline_BringToFront()
         end
         self:Add('match', T('Match found'), T('In %s: the game is starting.', tostring(info.matched or T('the matchmaker'))),
             function() self.launcher:ShowPage('matchmaking') end)
+    end
+    if (self.chimes or 0) > 0 and now >= self.chimeAt then
+        self.chimes = self.chimes - 1
+        self.chimeAt = now + kChimeSeconds
+        MatchFoundSound()
     end
     self.matchState = info.state or 'idle'
 end
@@ -363,13 +422,54 @@ function Notifier:ClearHistory()
     self:PaintBell()
 end
 
+function Notifier:PollPhoneShare()
+    if not rawget(_G, 'ScfaPhoneShare_State') then
+        return
+    end
+    local now = GetSystemTimeSeconds()
+    if self.phonePollAt and (now - self.phonePollAt) < 0.5 then
+        return
+    end
+    self.phonePollAt = now
+    local state = ScfaPhoneShare_State()
+    if not state then
+        self.phoneFinished = false
+        self.phoneApkDone = false
+        return
+    end
+    if state.finished then
+        if not self.phoneFinished then
+            self.phoneFinished = true
+            local phone = (state.phone and state.phone ~= '') and state.phone or T('the phone')
+            self:Add('phone', T('Transfer to phone complete'), T('%s sent to %s.', Bytes(state.sent), phone))
+        end
+    else
+        self.phoneFinished = false
+    end
+    if state.apkDownloaded then
+        if not self.phoneApkDone then
+            self.phoneApkDone = true
+            self:Add('phone', T('APK downloaded to phone'),
+                T('Install the app on your phone, then press Transfer game files.'))
+        end
+    else
+        self.phoneApkDone = false
+    end
+end
+
 function Notifier:Poll()
+    local okPhone, whyPhone = pcall(self.PollPhoneShare, self)
+    if not okPhone and not self.failed then
+        self.failed = true
+        WARN('LAUNCHER: notices: PollPhoneShare: ' .. tostring(whyPhone))
+    end
     local status = self.launcher.lastStatus
     -- Keyed on the account, not the lobby connection: a lobby that reconnects keeps what was seen.
     -- A sign-in from the FAF client's token has no login until the lobby's welcome; that is no account yet. Each FAF
-    -- server has a sign-in of its own, so the same login on another server is another account.
+    -- server has a sign-in of its own, so the same login on another server is another account; on another way to the
+    -- same server it is the same one.
     local login = status and status.signIn == 'signedin' and status.login or ''
-    local account = login ~= '' and ((status.server or '') .. '/' .. login) or nil
+    local account = login ~= '' and (Servers.Base(status.server) .. '/' .. login) or nil
     if self.account ~= account then
         if self.account then
             self:ClearHistory()

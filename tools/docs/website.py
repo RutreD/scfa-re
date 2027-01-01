@@ -64,6 +64,10 @@ MENU = (
     ("Switches", "reference/switches-by-area.html"),
     ("Graphics", "reference/graphics.html"),
 )
+# The project's page: it has the steps to install for each system, and its look is the one of style.css.
+PROJECT = "https://scfa.draiget.dev/"
+INSTALL = PROJECT + "#install-it"
+BANNER = "images/battle-clear-day.jpg"
 STATE_PAGES = {"sim": "lua-sim.html", "user": "lua-interface.html", "core": "lua-both.html", "init": "lua-startup.html"}
 MARK = (
     '<svg class="mark" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 '
@@ -92,6 +96,7 @@ catch(e){}</script>
 <button class="menu" type="button" aria-label="Pages">&#9776;</button>
 <a class="brand" href="%(root)sindex.html">scfa-re <span>docs</span></a>
 <nav class="sections">%(menu)s</nav>
+<a class="get" href="%(install)s">Install</a>
 <div class="find"><input type="search" placeholder="Search pages, Lua functions, switches   /" aria-label="Search">
 <div class="found" hidden></div></div>
 <button class="theme" type="button" aria-label="Light or dark">&#9680;</button>
@@ -127,6 +132,15 @@ def mermaid_source(versions):
     url = re.search(r"^  URL ([^\s)]+)", row[0], re.MULTILINE)[1]
     digest = bytes.fromhex(re.search(r"^  SHA256 any ([0-9a-f]{64})", row[0], re.MULTILINE)[1])
     return url.replace("<release>", row[1]), "sha256-" + base64.b64encode(digest).decode("ascii")
+
+
+def head():
+    """The commit of the checkout, None without git."""
+    try:
+        asked = subprocess.run(["git", "-C", ROOT, "rev-parse", "--verify", "HEAD"], capture_output=True, check=True)
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    return asked.stdout.decode("ascii").strip() or None
 
 
 def tracked():
@@ -228,6 +242,7 @@ class Site:
     def __init__(self, out):
         self.out = out
         self.repository = tracked()
+        self.commit = head()
         self.files = sorted(
             name[len("docs/") :] for name in self.repository or self.walked() if self.is_page_file(name)
         )
@@ -362,6 +377,7 @@ class Site:
             "states": " data-states='%s'" % esc(json.dumps({k: v[0] for k, v in lua_api.STATE_TITLES.items()}))
             if scripts
             else "",
+            "install": INSTALL,
             "repo": REPO,
             "mark": MARK,
             "wide": " wide" if wide else "",
@@ -419,11 +435,19 @@ class Site:
             (rows, "graphics options added", "reference/graphics.html"),
         ]
         body = [
-            '<section class="hero"><h1>scfa-re documentation</h1>',
+            '<section class="hero"><img class="banner" src="%s" alt=""><h1>scfa-re documentation</h1>'
+            % esc(link(BANNER)),
             (
                 "<p>Forged Alliance's engine rebuilt as C++ and maintained as a normal engine. These pages say what it "
                 "adds, how to use it, and how its parts work.</p>"
             ),
+            (
+                '<p class="start"><a class="big" href="%s"><b>How to install</b>'
+                "<span>Windows, Linux, macOS and Android</span></a>"
+                '<a href="%s">The project\'s page</a><a href="%s">The steps on GitHub</a>'
+                '<a href="%s">In Russian</a></p>'
+            )
+            % (INSTALL, PROJECT, esc(link("../README.md#install-a-release")), esc(link("../README.ru.md"))),
             '<div class="tiles">%s</div></section>'
             % "".join(
                 '<a class="tile" href="%s"><b>%d</b><span>%s</span></a>' % (to, number, esc(text))
@@ -442,7 +466,7 @@ class Site:
             anchor = markdown.slug(group["title"], seen)
             headings.append((2, group["title"], anchor))
             cards = "".join(
-                '<a class="card" href="%s"><b>%s</b><span class="kind %s">%s</span><p>%s</p></a>'
+                '<a class="card" href="%s"><span class="kind %s">%s</span><b>%s</b><p>%s</p></a>'
                 % (
                     esc(link(entry["file"])),
                     esc(entry["kind"]),
@@ -576,7 +600,14 @@ class Site:
     def function_html(self, entry, anchor, name, page, line):
         """One function's card: its call as the head, then what it does, arguments, return values and example."""
         state = lua_api.STATE_TITLES[entry["state"]][0]
-        source = "%s/blob/%s/%s%s" % (REPO, BRANCH, entry["file"], "#L%d" % line if line else "")
+        # The line was read from the checkout, so the link names its commit; without one, the file alone.
+        lined = line and self.commit
+        source = "%s/blob/%s/%s%s" % (
+            REPO,
+            self.commit if lined else BRANCH,
+            entry["file"],
+            "#L%d" % line if lined else "",
+        )
         uses = "https://github.com/search?q=%s&type=code" % urllib.parse.quote_plus(
             'repo:Draiget/scfa-re "%s"' % entry["name"]
         )

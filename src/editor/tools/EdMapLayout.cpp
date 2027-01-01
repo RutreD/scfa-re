@@ -31,7 +31,9 @@ namespace scfa::editor
     using field::Grid;
     using field::GridPtr;
 
-    /** Runs the field ops the generator chains, keeping each result alive for the next. */
+    /**
+     * Runs the field ops the generator chains, keeping each result alive for the next.
+     */
     struct Ops
     {
       std::string& error;
@@ -134,7 +136,9 @@ namespace scfa::editor
       }
     };
 
-    /** The plain mask of a layer on `like`'s grid: the cells spread over the map (bilinear). */
+    /**
+     * The plain mask of a layer on `like`'s grid: the cells spread over the map (bilinear).
+     */
     GridPtr RawMask(
       Ops& ops,
       const MapLayout& layout,
@@ -151,7 +155,9 @@ namespace scfa::editor
       return ops.Run("resample", a);
     }
 
-    /** A mask softened by `soft` units (at least a little more than a cell, so the cells don't show). */
+    /**
+     * A mask softened by `soft` units (at least a little more than a cell, so the cells don't show).
+     */
     GridPtr Soften(
       Ops& ops,
       const MapLayout& layout,

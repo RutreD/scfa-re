@@ -115,7 +115,9 @@ namespace moho
     std::int32_t mHeight;
     AvailableRectVector mRects;
     DynamicTextureSheetHandle mDynTexSheet;
-    /** Added in our engine implementation: copies a 32-bit picture's edge texels one texel outward. */
+    /**
+     * Added in our engine implementation: copies a 32-bit picture's edge texels one texel outward.
+     */
     void RepeatEdgesIntoGutter(int x, int z, int width, int height);
 
     TextureAtlasSet mMap;

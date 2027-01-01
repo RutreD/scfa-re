@@ -20,7 +20,9 @@
 
 namespace scfa::gal
 {
-  /** How this device's driver is to build a pipeline. */
+  /**
+   * How this device's driver is to build a pipeline.
+   */
   enum class PipelineBuildWay
   {
     Normal,
@@ -36,7 +38,9 @@ namespace scfa::gal
   class PipelineBuildWatch
   {
   public:
-    /** The memory a single build may take the process; the game itself takes less in that time. */
+    /**
+     * The memory a single build may take the process; the game itself takes less in that time.
+     */
     static constexpr std::size_t kTooMuchMemory = std::size_t{1536} << 20U;
 
     /**
@@ -47,11 +51,15 @@ namespace scfa::gal
 
     [[nodiscard]] PipelineBuildWay WayFor(const std::string& line) const;
 
-    /** Around the driver's build; `memory` is what the process has in use. One that ends is no more to blame for it. */
+    /**
+     * Around the driver's build; `memory` is what the process has in use. One that ends is no more to blame for it.
+     */
     void Begin(const std::string& line, std::size_t memory);
     void End(const std::string& line);
 
-    /** The driver couldn't build it: counts as a run that ended in it. */
+    /**
+     * The driver couldn't build it: counts as a run that ended in it.
+     */
     void Blame(const std::string& line);
 
     /**

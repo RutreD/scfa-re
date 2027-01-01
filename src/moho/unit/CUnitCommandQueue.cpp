@@ -14,10 +14,12 @@
 #include "scfa/core/containers/WriteArchive.h"
 #include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiTarget.h"
+#include "moho/ai/IAiCommandDispatchImpl.h"
 #include "moho/entity/Entity.h"
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
 #include "moho/unit/EUnitCommandQueueStatus.h"
+#include "moho/unit/UnitTickStamps.h"
 
 using namespace moho;
 
@@ -570,6 +572,10 @@ void moho::CUnitCommandQueue::MarkNeedsRefresh() noexcept
 #if SCFA_ARCH_64BIT
   if (mUnit != nullptr) {
     mUnit->NoteQueueChanged(!mCommandVec.empty()); // sim_QueueHint
+    if (!mCommandVec.empty()) {
+      AI_WakeCommandDispatch(*mUnit); // sim_DispatchSleep
+    }
+    UNIT_NoteSeenInput(*mUnit);
   }
 #endif
 }

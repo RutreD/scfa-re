@@ -105,9 +105,11 @@ namespace moho
     void DrawBackgroundImage(SHELL_DC& dc);
 
   public:
-    // Owned: the destructor deletes it, and OnPaint deletes and clears
-    // it once the device is presenting (load, store 0, then the virtual
-    // deleting destructor - slot 1, which makes it a Object).
+    /**
+     * Owned: the destructor deletes it, and OnPaint deletes and clears
+     * it once the device is presenting (load, store 0, then the virtual
+     * deleting destructor - slot 1, which makes it a Object).
+     */
     ShellBitmap* mBackgroundImage;
 
     DECLARE_EVENT_TABLE()

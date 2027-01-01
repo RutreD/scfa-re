@@ -102,8 +102,9 @@ SOURCE_ENDS = (".cpp", ".h", ".hpp", ".inl", ".mm")
 
 
 def checkout_sources(root):
-    """(path from the checkout's root, text) of every source file under its src/."""
-    for folder, _, names in os.walk(os.path.join(root, "src")):
+    """(path from the checkout's root, text) of every source file under its src/, in the same order on every system."""
+    for folder, folders, names in os.walk(os.path.join(root, "src")):
+        folders.sort()  # os.walk goes on in this order
         for name in sorted(names):
             if name.endswith(SOURCE_ENDS):
                 path = os.path.join(folder, name)
@@ -152,7 +153,11 @@ READ_TYPES = {
 def body_of(text, name):
     """The body of the function `name` in `text`: the last place the name is followed by arguments and a brace."""
     found = None
-    for match in re.finditer(r"\b%s\s*\(" % re.escape(name), text):
+    # The pattern starts with the name, not with a word boundary, so that the search can jump from one to the next.
+    for match in re.finditer(r"%s\s*\(" % re.escape(name), text):
+        before = text[match.start() - 1 : match.start()]
+        if before.isalnum() or before == "_":
+            continue
         close = close_of(text, match.end() - 1)
         if close < 0:
             continue
@@ -183,12 +188,16 @@ def read_types(body):
 def extract(files):
     """Every function registered in `files`, (path, text) pairs: {state, class, name, help, function, file, line,
     reads}, and the registrations whose name or class could not be read. `reads` is what the function's body reads
-    from the Lua stack (read_types), for a function whose help line gives names without types."""
-    calls, constants, texts = [], {}, {}
-    for path, text in files:
+    from the Lua stack (read_types), for a function whose help line gives names without types.
+
+    Several files can have a constant of one name, each with its own text: the one of the file that registers the
+    function counts, and only without one there that of another file, the first by path."""
+    calls, constants, own, texts = [], {}, {}, {}
+    for path, text in sorted(files):
         if '= "' in text or '=\n' in text:
             for name, value in CONSTANT_RE.findall(text):
                 constants.setdefault(name, literal(value))
+                own.setdefault((path, name), literal(value))
         if "CScrLuaBinder" not in text:
             continue
         texts[path] = text
@@ -197,19 +206,20 @@ def extract(files):
             if len(values) == 6:
                 calls.append((path, values, text.count("\n", 0, match.start()) + 1))
 
-    def text_of(value):
+    def text_of(path, value):
         found = literal(value)
         if found is None:
-            found = constants.get(value.split("::")[-1].strip())
+            name = value.split("::")[-1].strip()
+            found = own.get((path, name), constants.get(name))
         return found
 
     functions, unread = [], []
     for path, (init_set, name, function, _, group, doc), line in calls:
         entry = {
             "state": state_of(init_set),
-            "class": text_of(group),
-            "name": text_of(name),
-            "help": text_of(doc),
+            "class": text_of(path, group),
+            "name": text_of(path, name),
+            "help": text_of(path, doc),
             "function": re.sub(r"[&\s]", "", function).split("::")[-1],
             "file": path,
             "line": line,

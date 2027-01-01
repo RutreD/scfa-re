@@ -17,7 +17,9 @@ namespace scfa::headless
     constexpr std::size_t kOps = static_cast<std::size_t>(moho::EEffectOp::Count);
     static_assert(kOps <= 32);
 
-    // The counts are atomic: an op may come from a sim worker. The recorder locks for itself.
+    /**
+     * The counts are atomic: an op may come from a sim worker. The recorder locks for itself.
+     */
     std::atomic<std::uint64_t> sCounts[kOps];
     std::atomic<bool> sRecording{false}; // spares the recorder's work when only counting
 
@@ -35,7 +37,9 @@ namespace scfa::headless
       }
     }
 
-    /** The value at `fraction` of the sorted `values` (nearest rank). */
+    /**
+     * The value at `fraction` of the sorted `values` (nearest rank).
+     */
     [[nodiscard]] std::uint32_t Percentile(
       const std::vector<std::uint32_t>& sorted,
       const double fraction

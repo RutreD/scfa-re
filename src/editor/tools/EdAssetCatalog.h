@@ -56,13 +56,19 @@ namespace scfa::editor
     const char* id;
     const char* label;
   };
-  /** The facets a kind filters by, in the browser's order. */
+  /**
+   * The facets a kind filters by, in the browser's order.
+   */
   [[nodiscard]] const std::vector<AssetFacet>& AssetFacets(AssetKind kind);
-  /** The values a facet has in the entries, sorted. */
+  /**
+   * The values a facet has in the entries, sorted.
+   */
   [[nodiscard]] std::vector<std::string>
   AssetFacetValues(const std::vector<AssetEntry>& entries, const std::string& facet);
 
-  /** Favourites and recently used, by `kind:key`; kept as text (a line each: `f kind:key` or `r kind:key`). */
+  /**
+   * Favourites and recently used, by `kind:key`; kept as text (a line each: `f kind:key` or `r kind:key`).
+   */
   class AssetMarks
   {
   public:
@@ -71,9 +77,13 @@ namespace scfa::editor
     [[nodiscard]] static std::string Id(const AssetEntry& entry);
     [[nodiscard]] bool Favourite(const AssetEntry& entry) const;
     void ToggleFavourite(const AssetEntry& entry);
-    /** Used now: first in the recent list (once). */
+    /**
+     * Used now: first in the recent list (once).
+     */
     void Used(const AssetEntry& entry);
-    /** Its place in the recent list (0 the latest), or -1. */
+    /**
+     * Its place in the recent list (0 the latest), or -1.
+     */
     [[nodiscard]] int RecentRank(const AssetEntry& entry) const;
     [[nodiscard]] std::string Save() const;
     void Load(const std::string& text);
@@ -94,19 +104,24 @@ namespace scfa::editor
     bool onlyFavourites = false;
     bool recent = false; // only the recently used, the latest first
   };
-  /** The entries passing the query, by index: favourites first, then in list order (recent: the latest first). */
+  /**
+   * The entries passing the query, by index: favourites first, then in list order (recent: the latest first).
+   */
   [[nodiscard]] std::vector<std::size_t>
   FindAssets(const std::vector<AssetEntry>& entries, const AssetQuery& query, const AssetMarks& marks);
 
   // ---- entries from what the editor lists
   [[nodiscard]] AssetEntry UnitAsset(const EdUnitInfo& unit);
-  /** A prop blueprint (`/env/evergreen/props/trees/pine06_prop.bp`): environment from its folder, type from its words.
+  /**
+   * A prop blueprint (`/env/evergreen/props/trees/pine06_prop.bp`): environment from its folder, type from its words.
    */
   [[nodiscard]] AssetEntry PropAsset(const std::string& blueprint);
   [[nodiscard]] AssetEntry DecalAsset(const DecalTexture& texture);
   [[nodiscard]] AssetEntry MarkerAsset(const MarkerType& type);
   [[nodiscard]] AssetEntry TextureAsset(const LayerTexture& texture);
-  /** A game effect file (`/effects/emitters/x_emit.bp`): faction and what it's for from its name, its file kind. */
+  /**
+   * A game effect file (`/effects/emitters/x_emit.bp`): faction and what it's for from its name, its file kind.
+   */
   [[nodiscard]] AssetEntry EffectAsset(const std::string& path);
 
   /**

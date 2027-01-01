@@ -20,7 +20,6 @@ namespace moho
 {
   class CUnitCommand;
   class Entity;
-  class IAiCommandDispatchImpl;
   struct RUnitBlueprint;
   class Unit;
 
@@ -64,6 +63,12 @@ namespace moho
     int Execute() override;
 
     /**
+     * Added in our engine implementation: the part of the step that sets the factory to its new unit;
+     * returns the frames to wait, 0 to go on in the same step.
+     */
+    [[nodiscard]] int BeginBuild(Unit& newUnit);
+
+    /**
      * Deserializes the factory-build task lanes in binary order: command-task base, dispatch pointer, blueprint
      * pointer, helper, rally unit, counters, and command weak lane.
      */
@@ -81,24 +86,24 @@ namespace moho
     [[nodiscard]] static CFactoryBuildTask*
     Create(CCommandTask* dispatchTask, const RUnitBlueprint* blueprint, CUnitCommand* command, Unit* rallyPointUnit);
 
-    /**
-     * Transfers pending build commands from factory to the newly built unit.
-     */
-    void InheritCommandsTo(Unit* builtUnit);
-
-    /**
-     * Transfers the factory's queued build commands to the newly built unit without the leading-Move suppression of
-     * InheritCommandsTo (the no-transport-guard path).
-     */
-    void InheritQueuedCommandsTo(Entity* builtUnit);
-
   public:
     CBuildTaskHelper mBuildHelper;
     std::int32_t mBuildCount;
     bool mHasCommand;
     WeakPtr<CUnitCommand> mCommand;
-    IAiCommandDispatchImpl* mDispatch;
+    CCommandTask* mDispatch; // the task that started this one: a dispatch, or the guard task of an assisting unit
     const RUnitBlueprint* mBlueprint;
     WeakPtr<Unit> mRallyPointUnit;
   };
+
+  /**
+   * Added in our engine implementation: the last unit of the chain `unit` assists, or the last new one when the chain
+   * leads back to a unit already in it.
+   */
+  [[nodiscard]] Unit* LastGuardedUnit(Unit* unit);
+
+  /**
+   * Added in our engine implementation: whether the chain that `unit` assists has `other` in it, or `unit` is `other`.
+   */
+  [[nodiscard]] bool AssistChainReaches(Unit* unit, const Unit* other);
 } // namespace moho

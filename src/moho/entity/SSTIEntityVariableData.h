@@ -77,8 +77,10 @@ namespace moho
      */
     SSTIEntityVariableData();
 
-    /// Added in our engine implementation: asks for a payload whose plain fields are left for an
-    /// assignment to write.
+    /**
+     * Added in our engine implementation: asks for a payload whose plain fields are left for an
+     * assignment to write.
+     */
     struct SUnfilled
     {};
     explicit SSTIEntityVariableData(SUnfilled);
@@ -100,12 +102,6 @@ namespace moho
     SSTIEntityVariableData& operator=(const SSTIEntityVariableData& rhs);
 
     /**
-     * Copies one variable payload lane from this object into `destination`
-     * and returns the destination pointer.
-     */
-    SSTIEntityVariableData* cpy(SSTIEntityVariableData* destination) const;
-
-    /**
      * Deserializes replicated variable payload lanes using reflection RTTI.
      * Rejects serializer versions older than 2.
      */
@@ -119,12 +115,18 @@ namespace moho
 
     [[nodiscard]] bool UsesUnderwaterReconGrid() const noexcept;
 
-    // Changed in our engine implementation: every member the short sync record reads
-    // (SSTIEntityHotData) sits in the first 152 bytes. The field x phase recording (109-mfp) showed the sync step
-    // reading a line of its own only for the scroll lanes and the attachment-id list: with those moved in front, a
-    // step's sync of an unattached entity reads fewer cache lines.
+    /**
+     * Changed in our engine implementation: every member the short sync record reads
+     * (SSTIEntityHotData) sits in the first 152 bytes. The field x phase recording (109-mfp) showed the sync step
+     * reading a line of its own only for the scroll lanes and the attachment-id list: with those moved in front, a
+     * step's sync of an unattached entity reads fewer cache lines.
+     */
     ELayer mLayerMask;
     std::uint8_t mUsingAltFootprint;
+    /**
+     * A script forces the second footprint (`Unit:ForceAltFootprint`). Changed in our engine implementation: every copy
+     * of the record takes it along.
+     */
     std::uint8_t mUsingAltFootprintSecondary;
     std::uint8_t mVisibilityHidden;
     VTransform mCurTransform;
@@ -137,29 +139,33 @@ namespace moho
     std::uint8_t mIsBeingBuilt;
     std::uint8_t mIsDead;
     std::uint8_t mRequestRefreshUI;
+    /**
+     * Would tell a kill from an ordinary death. Nothing sets it, so a copy of the record starts with 0 too.
+     */
     std::uint8_t mDestroyedByKill;
     float mFractionComplete;
     float mCurImpactValue;
     EUserEntityVisibilityMode mVisibilityMode;
     moho::math::Vector3f mScale;
-    moho::math::Vector2f mScrollBeatStart;
-    moho::math::Vector2f mScrollBeatEnd;
-    std::shared_ptr<RScmResource> mScmResource;
-    scfa::fastvector_n<SSTIEntityAttachInfo, 1> mAuxValueVector;
-    CSndParams* mAmbientSound;
-    CSndParams* mRumbleSound;
-    /** Set by `Entity::Kill` so the client can tell a kill from an ordinary death. */
     /**
      * Texture-scroll UV at the start and at the end of the beat.
      * `UserEntity::GetInterpolatedScroll` renders
      * `start + (end - start) * alpha`, which is why every `Entity` mutator
      * shifts the end lane into the start lane before writing a new end.
      */
+    moho::math::Vector2f mScrollBeatStart;
+    moho::math::Vector2f mScrollBeatEnd;
+    std::shared_ptr<RScmResource> mScmResource;
+    scfa::fastvector_n<SSTIEntityAttachInfo, 1> mAuxValueVector;
+    CSndParams* mAmbientSound;
+    CSndParams* mRumbleSound;
     EntityAttributes mIntelAttributes;
   };
 
 #if SCFA_ARCH_64BIT
-  // In 64-bit builds the short record's members fit in the first 152 bytes.
+  /**
+   * In 64-bit builds the short record's members fit in the first 152 bytes.
+   */
   static_assert(offsetof(SSTIEntityVariableData, mScrollBeatEnd) + sizeof(moho::math::Vector2f) <= 152);
 #endif
 

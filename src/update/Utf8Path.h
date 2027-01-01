@@ -13,10 +13,16 @@
 
 namespace moho
 {
-  /** A path from UTF-8 text; bytes that aren't UTF-8 don't throw. */
+  /**
+   * A path from UTF-8 text; bytes that aren't UTF-8 don't throw.
+   */
   [[nodiscard]] std::filesystem::path PathFromUtf8(std::string_view text);
-  /** A path as UTF-8 text; a name no text has doesn't throw. */
+  /**
+   * A path as UTF-8 text; a name no text has doesn't throw.
+   */
   [[nodiscard]] std::string PathToUtf8(const std::filesystem::path& path);
-  /** A path an environment variable holds; empty when it isn't set. */
+  /**
+   * A path an environment variable holds; empty when it isn't set.
+   */
   [[nodiscard]] std::filesystem::path PathFromEnv(const char* name);
 } // namespace moho

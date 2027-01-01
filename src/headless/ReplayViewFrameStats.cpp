@@ -21,11 +21,15 @@ namespace scfa::headless
 {
   namespace
   {
-    /** The fields a record names other entities in (the spy's reference check). */
+    /**
+     * The fields a record names other entities in (the spy's reference check).
+     */
     constexpr const char* kSpyFields[7] =
       {"attachment parent", "attachment", "creator", "selection inheritor", "focus", "guarded unit", "target blip"};
 
-    /** The codec `--wire-stats` uses: positions over the map, no dead reckoning. */
+    /**
+     * The codec `--wire-stats` uses: positions over the map, no dead reckoning.
+     */
     [[nodiscard]] remote::wire::SFrameCodec MakeCodec(
       const float mapSizeX,
       const float mapSizeZ
@@ -355,10 +359,13 @@ namespace scfa::headless
       std::snprintf(
         text,
         sizeof(text),
-        "\n  spy: %llu records held, %llu outside the view, %llu orphans; %llu references, not held:",
+        "\n  spy: %llu records held, %llu outside the view, %llu orphans, %llu of contacts never seen, %llu that tell "
+        "what they mustn't; %llu references, not held:",
         static_cast<unsigned long long>(mSpyRecords),
         static_cast<unsigned long long>(mSpyOutside),
         static_cast<unsigned long long>(mSpyOrphans),
+        static_cast<unsigned long long>(mSpyUnknown),
+        static_cast<unsigned long long>(mSpyTold),
         static_cast<unsigned long long>(mSpyReferences)
       );
       summary += text;
@@ -372,6 +379,18 @@ namespace scfa::headless
           static_cast<unsigned long long>(mSpyUnheld[field])
         );
         summary += text;
+      }
+      for (std::size_t kind = 0; kind < mSpyOutsideKinds.size(); ++kind) {
+        if (mSpyOutsideKinds[kind] != 0u) {
+          std::snprintf(
+            text,
+            sizeof(text),
+            "\n    outside the view, ids 0x%zx.......: %llu",
+            kind,
+            static_cast<unsigned long long>(mSpyOutsideKinds[kind])
+          );
+          summary += text;
+        }
       }
       for (const std::string& example : mSpyExamples) {
         summary += "\n    " + example;
@@ -456,7 +475,16 @@ namespace scfa::headless
       }
     };
 
+    const moho::CArmyImpl* const own = army < sim.mArmiesList.size() ? sim.mArmiesList[army] : nullptr;
+    const auto allied = [army, own](const std::uint32_t source) {
+      return source == army || (own != nullptr && own->mVarDat.mAllies.Contains(source));
+    };
+
     // Every record must be one the oracle lets this view have.
+    if (mSpyProps.size() <= army) {
+      mSpyProps.resize(army + 1u);
+    }
+    CSpyHeldProps& props = mSpyProps[army];
     std::unordered_set<std::uint32_t> ids;
     ids.reserve(held.entities.size());
     for (const remote::wire::SEntityRecord& record : held.entities) {
@@ -465,6 +493,7 @@ namespace scfa::headless
       std::uint32_t simId = record.id;
       if (map != nullptr && !map->EntityToSim(record.id, simId)) {
         ++mSpyOutside;
+        ++mSpyOutsideKinds[record.id >> 28u];
         example("record without a sim id", record.id, record.id);
         continue;
       }
@@ -475,15 +504,42 @@ namespace scfa::headless
       }
       if (entity == nullptr) {
         ++mSpyOrphans;
+        if ((simId >> 28u) == 2u && !props.MayHoldGone(simId)) {
+          ++mSpyOutside;
+          ++mSpyOutsideKinds[2];
+          example("prop gone from the sim, new to the view", record.id, simId);
+        }
         continue;
       }
-      if (
-        !remote::ResolveViewVisibility(sim, viewArmy, *entity).published || !remote::CanViewSee(sim, viewArmy, *entity)
-      ) {
+      const remote::SEntityFacts facts = remote::ReadEntityFacts(*entity);
+      if (!props.MayHold(simId, facts, remote::CanViewSee(sim, viewArmy, facts))) {
         ++mSpyOutside;
+        ++mSpyOutsideKinds[simId >> 28u];
         example("record outside the view", record.id, simId);
       }
+      if (map != nullptr && record.isUnit && (simId >> 28u) == 3u && entity->BluePrint != nullptr) {
+        const std::uint32_t blueprint = mTables->blueprints.Ordinal(entity->BluePrint->mBlueprintId.c_str());
+        const std::uint32_t standIn = StandIns().For(blueprint);
+        constexpr std::uint32_t kNone = remote::wire::COrdinalTable::kNone;
+        if (remote::ViewMayKnow(record, 0u)) {
+          if (record.blueprint != blueprint) {
+            ++mSpyTold;
+            example("seen contact under another blueprint", record.id, simId);
+          }
+        } else if (!allied((simId >> 20u) & 0xFFu)) {
+          ++mSpyUnknown;
+          remote::wire::SEntityRecord hidden = record;
+          remote::HideUnknownContact(hidden, StandIns());
+          hidden.blueprint = standIn;
+          if (standIn == kNone || !(hidden == record)) {
+            ++mSpyTold;
+            example("unknown contact that tells", record.id, simId);
+          }
+        }
+      }
     }
+
+    props.EndBeat();
 
     // Every entity a record names must be one the client holds.
     const auto reference = [&](const std::size_t field, const std::uint32_t owner, const std::uint32_t named) {

@@ -25,7 +25,9 @@
 
 namespace scfa::online
 {
-  /** What Discord shows under the player's name; empty fields are left out. */
+  /**
+   * What Discord shows under the player's name; empty fields are left out.
+   */
   struct DiscordActivity
   {
     std::string state;          ///< the line under details: "Hosting", "Waiting", "Playing"
@@ -43,23 +45,35 @@ namespace scfa::online
     bool operator==(const DiscordActivity&) const = default;
   };
 
-  /** FAF's Discord application, the one FAF's Java client shows its games under (its application.yml). */
+  /**
+   * FAF's Discord application, the one FAF's Java client shows its games under (its application.yml).
+   */
   inline constexpr const char* kFafDiscordApplicationId = "464069837237518357";
 
-  /** Where the Discord app listens on this platform, in the order to try them. */
+  /**
+   * Where the Discord app listens on this platform, in the order to try them.
+   */
   [[nodiscard]] std::vector<std::string> DiscordAddresses();
 
-  /** One frame of Discord's local RPC: opcode, length (little-endian 32-bit each), the JSON body. */
+  /**
+   * One frame of Discord's local RPC: opcode, length (little-endian 32-bit each), the JSON body.
+   */
   [[nodiscard]] std::string DiscordFrame(std::uint32_t opcode, const std::string& json);
 
-  /** The SET_ACTIVITY command; no activity clears what the player shows. */
+  /**
+   * The SET_ACTIVITY command; no activity clears what the player shows.
+   */
   [[nodiscard]] std::string
   DiscordActivityCommand(const std::optional<DiscordActivity>& activity, unsigned long pid, const std::string& nonce);
 
-  /** The join secret for a FAF game, as FAF's Java client writes it ({"gameId":<uid>}), so its players can join too. */
+  /**
+   * The join secret for a FAF game, as FAF's Java client writes it ({"gameId":<uid>}), so its players can join too.
+   */
   [[nodiscard]] std::string DiscordJoinSecret(const std::string& gameUid);
 
-  /** The FAF game a join secret names (its uid's digits); nothing for a secret of another form. */
+  /**
+   * The FAF game a join secret names (its uid's digits); nothing for a secret of another form.
+   */
   [[nodiscard]] std::optional<std::string> DiscordJoinGame(const std::string& secret);
 
   class DiscordPresence
@@ -72,7 +86,9 @@ namespace scfa::online
       Connected, ///< Discord said READY
     };
 
-    /** `addresses` empty: DiscordAddresses(). */
+    /**
+     * `addresses` empty: DiscordAddresses().
+     */
     explicit DiscordPresence(std::string applicationId, std::vector<std::string> addresses = {});
     ~DiscordPresence();
 
@@ -82,10 +98,14 @@ namespace scfa::online
     void SetLog(std::function<void(const char*)> log);
 
     void Start();
-    /** Clears what the player shows (when connected) and ends the thread. */
+    /**
+     * Clears what the player shows (when connected) and ends the thread.
+     */
     void Stop();
 
-    /** What to show; nothing clears it. Sent when it changes, and again after Discord comes back. */
+    /**
+     * What to show; nothing clears it. Sent when it changes, and again after Discord comes back.
+     */
     void SetActivity(std::optional<DiscordActivity> activity);
 
     /**
@@ -94,11 +114,15 @@ namespace scfa::online
      */
     void SetAcceptJoins(bool accept);
 
-    /** The join secrets of Join clicks since the last call, oldest first. */
+    /**
+     * The join secrets of Join clicks since the last call, oldest first.
+     */
     [[nodiscard]] std::vector<std::string> TakeJoinSecrets();
 
     [[nodiscard]] State GetState() const;
-    /** The Discord user READY named; empty before. */
+    /**
+     * The Discord user READY named; empty before.
+     */
     [[nodiscard]] std::string UserName() const;
 
   private:

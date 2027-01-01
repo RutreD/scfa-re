@@ -31,11 +31,17 @@ namespace scfa::editor
     bool user = false;
   };
 
-  /** The themes of a `Themes = { ... }` (or `UserThemes = { ... }`) table; the error otherwise. */
+  /**
+   * The themes of a `Themes = { ... }` (or `UserThemes = { ... }`) table; the error otherwise.
+   */
   [[nodiscard]] std::expected<void, std::string>
   ParseStrataThemes(const std::string& text, const char* tableName, std::vector<StrataTheme>& out);
-  /** The user's themes as a `UserThemes = { ... }` table that ParseStrataThemes reads back. */
+  /**
+   * The user's themes as a `UserThemes = { ... }` table that ParseStrataThemes reads back.
+   */
   [[nodiscard]] std::string WriteStrataThemes(const std::vector<StrataTheme>& themes);
-  /** An id from a name: `user_` and its letters and digits, lower case, others as `_`. */
+  /**
+   * An id from a name: `user_` and its letters and digits, lower case, others as `_`.
+   */
   [[nodiscard]] std::string StrataThemeId(const std::string& name);
 } // namespace scfa::editor

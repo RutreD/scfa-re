@@ -139,8 +139,10 @@ void moho::register_CAiSteeringImplTypeInfo()
   CAiSteeringImpl::sType = typeInfo;
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CAiSteeringImplTypeInfo_8b6b3f,
   moho::register_CAiSteeringImplTypeInfo

@@ -14,7 +14,9 @@
 
 namespace scfa::gal::vulkan
 {
-  /** What becomes of the result of a call a frame stands on. */
+  /**
+   * What becomes of the result of a call a frame stands on.
+   */
   enum class FrameFailure : std::uint8_t
   {
     None,  // it succeeded
@@ -37,7 +39,9 @@ namespace scfa::gal::vulkan
     return setUp ? FrameFailure::End : FrameFailure::Throw;
   }
 
-  /** What the program ends with: the cause (`resultName`, VulkanCore.h's ResultName), the call and its line. */
+  /**
+   * What the program ends with: the cause (`resultName`, VulkanCore.h's ResultName), the call and its line.
+   */
   inline std::string FrameEndMessage(
     const VkResult result,
     const char* const resultName,

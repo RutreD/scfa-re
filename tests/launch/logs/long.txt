@@ -1,0 +1,125 @@
+[1/4] Building CXX object CMakeFiles/scfa_sim.dir/src/moho/sim/Army.cpp.o
+FAILED: [code=1] CMakeFiles/scfa_sim.dir/src/moho/sim/Army.cpp.o
+clang++ -DNDEBUG -O2 -c src/moho/sim/Army.cpp -o CMakeFiles/scfa_sim.dir/src/moho/sim/Army.cpp.o
+src/moho/sim/Army.cpp:1:7: warning: unused variable [1]
+src/moho/sim/Army.cpp:2:7: warning: unused variable [2]
+src/moho/sim/Army.cpp:3:7: warning: unused variable [3]
+src/moho/sim/Army.cpp:4:7: warning: unused variable [4]
+src/moho/sim/Army.cpp:5:7: warning: unused variable [5]
+src/moho/sim/Army.cpp:6:7: warning: unused variable [6]
+src/moho/sim/Army.cpp:7:7: warning: unused variable [7]
+src/moho/sim/Army.cpp:8:7: warning: unused variable [8]
+src/moho/sim/Army.cpp:9:7: warning: unused variable [9]
+src/moho/sim/Army.cpp:10:7: warning: unused variable [10]
+src/moho/sim/Army.cpp:11:7: warning: unused variable [11]
+src/moho/sim/Army.cpp:12:7: warning: unused variable [12]
+src/moho/sim/Army.cpp:13:7: warning: unused variable [13]
+src/moho/sim/Army.cpp:14:7: warning: unused variable [14]
+src/moho/sim/Army.cpp:15:7: warning: unused variable [15]
+src/moho/sim/Army.cpp:16:7: warning: unused variable [16]
+src/moho/sim/Army.cpp:17:7: warning: unused variable [17]
+src/moho/sim/Army.cpp:18:7: warning: unused variable [18]
+src/moho/sim/Army.cpp:19:7: warning: unused variable [19]
+src/moho/sim/Army.cpp:20:7: warning: unused variable [20]
+src/moho/sim/Army.cpp:21:7: warning: unused variable [21]
+src/moho/sim/Army.cpp:22:7: warning: unused variable [22]
+src/moho/sim/Army.cpp:23:7: warning: unused variable [23]
+src/moho/sim/Army.cpp:24:7: warning: unused variable [24]
+src/moho/sim/Army.cpp:25:7: warning: unused variable [25]
+src/moho/sim/Army.cpp:26:7: warning: unused variable [26]
+src/moho/sim/Army.cpp:27:7: warning: unused variable [27]
+src/moho/sim/Army.cpp:28:7: warning: unused variable [28]
+src/moho/sim/Army.cpp:29:7: warning: unused variable [29]
+src/moho/sim/Army.cpp:30:7: warning: unused variable [30]
+src/moho/sim/Army.cpp:31:7: warning: unused variable [31]
+src/moho/sim/Army.cpp:32:7: warning: unused variable [32]
+src/moho/sim/Army.cpp:33:7: warning: unused variable [33]
+src/moho/sim/Army.cpp:34:7: warning: unused variable [34]
+src/moho/sim/Army.cpp:35:7: warning: unused variable [35]
+src/moho/sim/Army.cpp:36:7: warning: unused variable [36]
+src/moho/sim/Army.cpp:37:7: warning: unused variable [37]
+src/moho/sim/Army.cpp:38:7: warning: unused variable [38]
+src/moho/sim/Army.cpp:39:7: warning: unused variable [39]
+src/moho/sim/Army.cpp:40:7: warning: unused variable [40]
+src/moho/sim/Army.cpp:90:9: error: unknown type name 'Strng'
+src/moho/sim/Army.cpp:91:3: note: here [91]
+src/moho/sim/Army.cpp:92:3: note: here [92]
+src/moho/sim/Army.cpp:93:3: note: here [93]
+src/moho/sim/Army.cpp:94:3: note: here [94]
+src/moho/sim/Army.cpp:95:3: note: here [95]
+src/moho/sim/Army.cpp:96:3: note: here [96]
+src/moho/sim/Army.cpp:97:3: note: here [97]
+src/moho/sim/Army.cpp:98:3: note: here [98]
+src/moho/sim/Army.cpp:99:3: note: here [99]
+src/moho/sim/Army.cpp:100:3: note: here [100]
+src/moho/sim/Army.cpp:101:3: note: here [101]
+src/moho/sim/Army.cpp:102:3: note: here [102]
+src/moho/sim/Army.cpp:103:3: note: here [103]
+src/moho/sim/Army.cpp:104:3: note: here [104]
+src/moho/sim/Army.cpp:105:3: note: here [105]
+src/moho/sim/Army.cpp:106:3: note: here [106]
+src/moho/sim/Army.cpp:107:3: note: here [107]
+src/moho/sim/Army.cpp:108:3: note: here [108]
+src/moho/sim/Army.cpp:109:3: note: here [109]
+src/moho/sim/Army.cpp:110:3: note: here [110]
+1 error generated.
+[2/4] Linking CXX executable scfa_lua_tests
+FAILED: [code=1] scfa_lua_tests
+clang++ main.o -o scfa_lua_tests
+ld.lld: warning: symbol 1 is defined twice
+ld.lld: warning: symbol 2 is defined twice
+ld.lld: warning: symbol 3 is defined twice
+ld.lld: warning: symbol 4 is defined twice
+ld.lld: warning: symbol 5 is defined twice
+ld.lld: warning: symbol 6 is defined twice
+ld.lld: warning: symbol 7 is defined twice
+ld.lld: warning: symbol 8 is defined twice
+ld.lld: warning: symbol 9 is defined twice
+ld.lld: warning: symbol 10 is defined twice
+ld.lld: warning: symbol 11 is defined twice
+ld.lld: warning: symbol 12 is defined twice
+ld.lld: warning: symbol 13 is defined twice
+ld.lld: warning: symbol 14 is defined twice
+ld.lld: warning: symbol 15 is defined twice
+ld.lld: warning: symbol 16 is defined twice
+ld.lld: warning: symbol 17 is defined twice
+ld.lld: warning: symbol 18 is defined twice
+ld.lld: warning: symbol 19 is defined twice
+ld.lld: warning: symbol 20 is defined twice
+ld.lld: warning: symbol 21 is defined twice
+ld.lld: warning: symbol 22 is defined twice
+ld.lld: warning: symbol 23 is defined twice
+ld.lld: warning: symbol 24 is defined twice
+ld.lld: warning: symbol 25 is defined twice
+ld.lld: warning: symbol 26 is defined twice
+ld.lld: warning: symbol 27 is defined twice
+ld.lld: warning: symbol 28 is defined twice
+ld.lld: warning: symbol 29 is defined twice
+ld.lld: warning: symbol 30 is defined twice
+ld.lld: warning: symbol 31 is defined twice
+ld.lld: warning: symbol 32 is defined twice
+ld.lld: warning: symbol 33 is defined twice
+ld.lld: warning: symbol 34 is defined twice
+ld.lld: warning: symbol 35 is defined twice
+ld.lld: error: undefined symbol: Entity::Destroy()
+>>> referenced by main.o:(1)
+>>> referenced by main.o:(2)
+>>> referenced by main.o:(3)
+>>> referenced by main.o:(4)
+>>> referenced by main.o:(5)
+>>> referenced by main.o:(6)
+>>> referenced by main.o:(7)
+>>> referenced by main.o:(8)
+>>> referenced by main.o:(9)
+>>> referenced by main.o:(10)
+>>> referenced by main.o:(11)
+>>> referenced by main.o:(12)
+>>> referenced by main.o:(13)
+>>> referenced by main.o:(14)
+>>> referenced by main.o:(15)
+>>> referenced by main.o:(16)
+>>> referenced by main.o:(17)
+>>> referenced by main.o:(18)
+>>> referenced by main.o:(19)
+>>> referenced by main.o:(20)
+ninja: build stopped: cannot make progress due to previous errors.

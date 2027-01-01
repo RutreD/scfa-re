@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <tuple>
 #include <utility>
 
 #include "legacy/containers/RbTree.h"
@@ -14,23 +15,10 @@
 namespace fa
 {
   /**
-   * \brief Owning MSVC8-layout `std::map`.
+   * Ordered map with unique keys.
    *
-   * All red-black mechanics live in `detail::rb_tree` (RbTree.h), which this
-   * container shares with `fa::set`; the only difference between the two is
-   * the traits' key extractor - `set` extracts the value itself, `map` extracts
-   * `value_type::first`.
-   *
-   * The container is the `{_Myhead, _Mysize}` pair with the comparator
-   * empty-base-optimised away.
-   *
-   * Iterator stepping is documented on `detail::rb_increment` /
-   * `detail::rb_decrement`.
-   *
-   * Note: this container used to be a non-owning inspection facade with an
-   * `adopt(header, size)` factory. Adopting foreign tree memory is unsound now
-   * that the container frees what it holds, so `adopt` and the raw-header
-   * constructor are gone; nothing in `src/ **` referenced them.
+   * All red-black mechanics live in `detail::rb_tree` (RbTree.h), which `fa::set` shares; the map's key is
+   * `value_type::first`. Iterator stepping is described at `detail::rb_iterator` and `detail::rb_prev`.
    */
   template <
     class Key,
@@ -73,10 +61,6 @@ namespace fa
       : tree_(alloc)
     {}
 
-    /**
-     * MSVC8 `_Tree::_Tree(const _Myt&)`: a fresh empty tree plus a `_Copy`
-     * walk of the source, shared with `fa::set` through `rb_tree`.
-     */
     map(
       const map& o
     )
@@ -153,29 +137,8 @@ namespace fa
       return tree_.empty();
     }
 
-    /** Header sentinel pointer (for low-level diagnostics). */
-    [[nodiscard]] const void* header_ptr() const noexcept
-    {
-      return tree_.header();
-    }
-
-    /** Checks the header self-link invariants (non-exhaustive). */
-    [[nodiscard]] bool basic_sanity() const noexcept
-    {
-      const node_type* const head = tree_.header();
-      if (head == nullptr || head->isNil == 0) {
-        return false;
-      }
-      const bool emptyTree = head->parent == head && head->left == head && head->right == head;
-      return emptyTree ? tree_.size() == 0 : tree_.size() != 0;
-    }
-
     // ---- iteration --------------------------------------------------------
 
-    /**
-     * The map-header initialisers for the seven `RRuleGameRulesImpl` blueprint
-     * tables: seat the sentinel head, self-link it and zero the size.
-     */
     [[nodiscard]] iterator begin() noexcept
     {
       return iterator(tree_.leftmost());
@@ -204,17 +167,6 @@ namespace fa
 
     // ---- lookup -----------------------------------------------------------
 
-    /**
-     * `UiKeyActionMap`/`fa::map<UiKeyMask, fa::string>::find` --
-     * `gUiKeyActionMap` (`moho/ui/UiRuntimeTypes.cpp:1394`). Sole confirmed
-     * caller in this sweep is `moho::CUIKeyHandler::OnKeyDown`
-     * (`moho/ui/UiRuntimeTypes.h`/`.cpp`), which looks up the packed
-     * shift/ctrl/alt/keycode chord and runs the bound command string through
-     * `moho::CON_Execute` on a hit.
-     */
-    /**
-     * `fa::map<fa::string, float>::find` -- `Unit:: ArmorMultipliers` in `moho/unit/core/Unit.h`.
-     */
     [[nodiscard]] iterator find(
       const key_type& k
     )
@@ -228,18 +180,16 @@ namespace fa
       return const_iterator(tree_.find_node(k));
     }
 
-    /**
-     * `rb_tree::count` (RbTree.h) carries this method's real address (a `fa::set<fa::string>` instantiation -- the same
-     * shared `_Tree::count` member `map` and `set` both compile down to).
-     */
     [[nodiscard]] size_type count(
       const key_type& k
     ) const
     {
-      return tree_.count(k);
+      return tree_.count_unique(k);
     }
 
-    /** C++20 membership test: the same node walk as `find(k) != end()`. */
+    /**
+     * C++20 membership test: the same node walk as `find(k) != end()`.
+     */
     [[nodiscard]] bool contains(
       const key_type& k
     ) const
@@ -273,62 +223,64 @@ namespace fa
       return const_iterator(tree_.upper_bound_node(k));
     }
 
-    /**
-     * `rb_tree::equal_range` (RbTree.h) carries this method's real addresses (a `fa::set<std::uint32_t>` instantiation
-     * -- the same shared `_Tree::equal_range` member `map` and `set` both compile down to).
-     */
     [[nodiscard]] std::pair<iterator, iterator> equal_range(
       const key_type& k
     )
     {
-      const std::pair<node_type*, node_type*> range = tree_.equal_range(k);
+      const auto range = tree_.equal_range_unique(k);
       return {iterator(range.first), iterator(range.second)};
     }
     [[nodiscard]] std::pair<const_iterator, const_iterator> equal_range(
       const key_type& k
     ) const
     {
-      const std::pair<node_type*, node_type*> range = tree_.equal_range(k);
+      const auto range = tree_.equal_range_unique(k);
       return {const_iterator(range.first), const_iterator(range.second)};
     }
 
-    /** Reference to the mapped value; asserts when the key is missing. */
+    /**
+     * Reference to the mapped value; asserts when the key is missing.
+     */
     [[nodiscard]] mapped_type& at(
       const key_type& k
     )
     {
-      node_type* const n = tree_.find_node(k);
-      assert(!detail::rb_is_nil(n) && "fa::map::at: key not found");
-      return n->value.second;
+      detail::rb_links* const n = tree_.find_node(k);
+      assert(n != tree_.header() && "fa::map::at: key not found");
+      return static_cast<node_type*>(n)->value.second;
     }
     [[nodiscard]] const mapped_type& at(
       const key_type& k
     ) const
     {
-      const node_type* const n = tree_.find_node(k);
-      assert(!detail::rb_is_nil(n) && "fa::map::at: key not found");
-      return n->value.second;
+      const detail::rb_links* const n = tree_.find_node(k);
+      assert(n != tree_.header() && "fa::map::at: key not found");
+      return static_cast<const node_type*>(n)->value.second;
     }
 
-    /** Mapped value pointer, or nullptr when the key is absent. */
+    /**
+     * Mapped value pointer, or nullptr when the key is absent.
+     */
     [[nodiscard]] mapped_type* try_get(
       const key_type& k
     ) noexcept
     {
-      node_type* const n = tree_.find_node(k);
-      return detail::rb_is_nil(n) ? nullptr : std::addressof(n->value.second);
+      detail::rb_links* const n = tree_.find_node(k);
+      return n == tree_.header() ? nullptr : std::addressof(static_cast<node_type*>(n)->value.second);
     }
     [[nodiscard]] const mapped_type* try_get(
       const key_type& k
     ) const noexcept
     {
-      const node_type* const n = tree_.find_node(k);
-      return detail::rb_is_nil(n) ? nullptr : std::addressof(n->value.second);
+      const detail::rb_links* const n = tree_.find_node(k);
+      return n == tree_.header() ? nullptr : std::addressof(static_cast<const node_type*>(n)->value.second);
     }
 
     // ---- modifiers --------------------------------------------------------
 
-    /** Destroys every node and restores the empty header links. */
+    /**
+     * Destroys every node and restores the empty header links.
+     */
     void clear() noexcept
     {
       tree_.clear();
@@ -346,7 +298,9 @@ namespace fa
       return {iterator(result.first), result.second};
     }
 
-    /** Hinted unique insert; a useless hint costs one extra comparison. */
+    /**
+     * Hinted unique insert; a useless hint costs one extra comparison.
+     */
     iterator insert(
       const_iterator hint,
       const value_type& v
@@ -365,54 +319,52 @@ namespace fa
     }
 
     /**
-     * Locates the lower bound for `k`; when that cursor is `end()` or holds a
-     * greater key, inserts `value_type(k, mapped_type())` at the located gap.
-     * Returns a reference to the mapped value either way.
-     */
-    /**
-     * Matches this member's find-then-conditional-insert-then-return-reference shape exactly: `where = lower_bound(k)`,
-     * `where == end() || comp(k, where->first)` miss test, `insert(hint, value_type(k, mapped_type()))` on a miss.
+     * Reference to the mapped value of `k`. A missing key is inserted at the gap its lower bound names, with a
+     * value-initialised mapped value.
      */
     mapped_type& operator[](
       const key_type& k
     )
     {
-      iterator where = lower_bound(k);
-      if (where == end() || tree_.key_comp()(k, where->first)) {
-        where = insert(const_iterator(where), value_type(k, mapped_type()));
+      if constexpr (tree_type::one_search) {
+        // One search, and the value is built in its node.
+        return tree_.find_or_emplace(k, std::piecewise_construct, std::forward_as_tuple(k), std::tuple<>())
+          .first->value.second;
+      } else {
+        iterator where = lower_bound(k);
+        if (where == end() || tree_.key_comp()(k, where->first)) {
+          where = insert(const_iterator(where), value_type(k, mapped_type()));
+        }
+        return where->second;
       }
-      return where->second;
     }
 
-    /** Unlinks the node under `pos`, frees it and returns a cursor on the following element. */
+    /**
+     * Unlinks the node under `pos`, frees it and returns a cursor on the following element.
+     */
     iterator erase(
       const_iterator pos
     )
     {
-      return iterator(tree_.erase_node(pos.node()));
+      return iterator(tree_.erase_node(pos.links()));
     }
 
-    /**
-     * This is NOT actually `UiKeyRepeatMap::erase(const key_type&)`'s own Kept here only as a record of that fact; it
-     * is not evidence for this method's own code shape.
-     */
     size_type erase(
       const key_type& k
     )
     {
-      return tree_.erase(k);
+      return tree_.erase_unique(k);
     }
 
     /**
-     * Erases `[first, last)` and returns a cursor on the first survivor. The whole-tree fast path and the
-     * `erase(_First++)` walk both live on `rb_tree::erase_range` - see the address block there.
+     * Erases `[first, last)` and returns a cursor on the first survivor.
      */
     iterator erase(
       const_iterator first,
       const_iterator last
     )
     {
-      return iterator(tree_.erase_range(first.node(), last.node()));
+      return iterator(tree_.erase_range(first.links(), last.links()));
     }
 
     void swap(
@@ -427,13 +379,8 @@ namespace fa
   };
 
   /**
-   * MSVC8's `std::multimap`: the same `_Tree` as `map`, instantiated with
-   * `_Multi = true`, so the only differences are the insert (equivalent keys
-   * are allowed and land in insertion order) and the absence of `operator[]`
-   * and `at`. Same head, same node.
-   *
-   * `CAiReconDBImpl::mBlipMap` (`multimap<moho::SReconKey, moho::ReconBlip*>`,
-   * ordered on the key's `sourceEntityId`) is the instantiation this models.
+   * Ordered map that keeps equal keys, in insertion order; it has no `operator[]` and no `at`.
+   * `CAiReconDBImpl::mBlipMap` is one.
    */
   template <
     class Key,
@@ -588,7 +535,9 @@ namespace fa
       return tree_.count(k);
     }
 
-    /** C++20 membership test: the same node walk as `find(k) != end()`. */
+    /**
+     * C++20 membership test: the same node walk as `find(k) != end()`.
+     */
     [[nodiscard]] bool contains(
       const key_type& k
     ) const
@@ -624,11 +573,13 @@ namespace fa
       const key_type& k
     )
     {
-      const std::pair<node_type*, node_type*> range = tree_.equal_range(k);
+      const auto range = tree_.equal_range(k);
       return {iterator(range.first), iterator(range.second)};
     }
 
-    /** Always inserts; equal keys keep insertion order. See `rb_tree::insert_equal`. */
+    /**
+     * Always inserts; equal keys keep insertion order. See `rb_tree::insert_equal`.
+     */
     iterator insert(
       const value_type& v
     )
@@ -636,8 +587,7 @@ namespace fa
       return iterator(tree_.insert_equal(v));
     }
     /**
-     * The `_Multi` hinted insert (`rb_tree::insert_hint_equal`). This used to route through the unique hint insert,
-     * which tests the hint strictly and falls back to `insert_unique`.
+     * Hinted insert: an equal key may go on either side of the hint (`rb_tree::insert_hint_equal`).
      */
     iterator insert(
       const_iterator hint,
@@ -651,14 +601,14 @@ namespace fa
       const_iterator pos
     )
     {
-      return iterator(tree_.erase_node(pos.node()));
+      return iterator(tree_.erase_node(pos.links()));
     }
     iterator erase(
       const_iterator first,
       const_iterator last
     )
     {
-      return iterator(tree_.erase_range(first.node(), last.node()));
+      return iterator(tree_.erase_range(first.links(), last.links()));
     }
     size_type erase(
       const key_type& k

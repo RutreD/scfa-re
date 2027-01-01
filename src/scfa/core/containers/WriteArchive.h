@@ -215,7 +215,9 @@ namespace scfa
    */
   WriteArchive* CreateFastBinaryWriteArchive(const std::shared_ptr<std::FILE>& file);
 
-  /** Added in our engine implementation: where a fast archive's bytes go instead of a file. */
+  /**
+   * Added in our engine implementation: where a fast archive's bytes go instead of a file.
+   */
   class WriteArchiveSink
   {
   public:
@@ -223,7 +225,9 @@ namespace scfa
     [[nodiscard]] virtual bool Write(const void* bytes, std::size_t byteCount) = 0;
   };
 
-  /** The same, into a sink that outlives the archive. */
+  /**
+   * The same, into a sink that outlives the archive.
+   */
   WriteArchive* CreateFastBinaryWriteArchive(WriteArchiveSink& sink);
 
   /**

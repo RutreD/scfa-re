@@ -8,7 +8,9 @@ namespace scfa::editor
 {
   namespace
   {
-    // ScmapEditor.TerrainTexture's fields in its order, the object's closing brace at `indent`.
+    /**
+     * ScmapEditor.TerrainTexture's fields in its order, the object's closing brace at `indent`.
+     */
     std::string LayerObject(
       const LayerSettings& layer,
       const std::string& indent

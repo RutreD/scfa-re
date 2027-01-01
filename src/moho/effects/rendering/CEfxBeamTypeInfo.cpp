@@ -3,11 +3,11 @@
 #include "moho/effects/rendering/CEfxBeamTypeInfo.h"
 
 #include <cstdlib>
-#include <new>
 #include <typeinfo>
 
 #include "moho/effects/rendering/CEfxBeam.h"
 #include "moho/effects/rendering/CEffectImpl.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -64,7 +64,7 @@ namespace moho
 
   scfa::RRef CEfxBeamTypeInfo::NewRef()
   {
-    return MakeCEfxBeamRef(new (std::nothrow) CEfxBeam());
+    return scfa::NewObjectRef<CEfxBeam>();
   }
 
   scfa::RRef CEfxBeamTypeInfo::CtrRef(

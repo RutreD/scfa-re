@@ -14,7 +14,7 @@ AB_STEPS = {
     { 'ss_close', { 'ren_DynamicLights 1' }, 'close' },
     { 'modern_dyn4', { 'ren_DynamicLights 0', 'ren_ModernLighting 1', 'ren_DynLights 4' }, 'mid' },
     { 'modern_off', { 'ren_DynLights 0' }, 'mid' },
-    { 'rs70_ss', { 'ren_ModernLighting 0', 'ren_RenderScale 70', 'ren_DynamicLights 1' }, 'mid' },
+    { 'rs70_ss', { 'ren_ModernLighting 0', 'ren_RenderScale 0.7', 'ren_DynamicLights 1' }, 'mid' },
     { 'rs70_off', { 'ren_DynamicLights 0' }, 'mid' },
-    { 'rs100_off', { 'ren_RenderScale 100' }, 'mid' },
+    { 'rs100_off', { 'ren_RenderScale 1' }, 'mid' },
 }

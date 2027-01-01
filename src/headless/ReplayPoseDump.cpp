@@ -27,11 +27,15 @@ namespace scfa::headless
   {
     constexpr double kOverDistance = 0.05; // world units: a drawn bone this far off is a visible difference
     constexpr double kOverDegrees = 2.0;
-    // A pose kept out of sight: its played bones stop at the quantised value of what was drawn, no further apart.
+    /**
+     * A pose kept out of sight: its played bones stop at the quantised value of what was drawn, no further apart.
+     */
     constexpr double kKeptDistance = 0.01;
     constexpr double kKeptDegrees = 0.5;
-    // The poses' world transforms this far apart: the cause is where they stand (above the position quantiser's
-    // 1/64 a side, up to 0.027 across).
+    /**
+     * The poses' world transforms this far apart: the cause is where they stand (above the position quantiser's
+     * 1/64 a side, up to 0.027 across).
+     */
     constexpr double kWorldCause = 0.03;
     constexpr float kSamples[3] = {0.0f, 0.5f, 1.0f};
 
@@ -70,7 +74,9 @@ namespace scfa::headless
       return Distance(pa, pb);
     }
 
-    /** Degrees between two rotations (w, x, y, z), either sign. */
+    /**
+     * Degrees between two rotations (w, x, y, z), either sign.
+     */
     [[nodiscard]] double Degrees(
       const float* const a,
       const float* const b
@@ -108,7 +114,9 @@ namespace scfa::headless
       out.rot[3] = transform.orient_.z;
     }
 
-    /** The bones of the pose `unit` ends its beat with, under the pose's world transform. */
+    /**
+     * The bones of the pose `unit` ends its beat with, under the pose's world transform.
+     */
     [[nodiscard]] std::span<const CReplayPoseDump::SDrawnBone> EndPose(
       const CReplayPoseDump::SDrawnUnit& unit
     ) noexcept
@@ -116,7 +124,9 @@ namespace scfa::headless
       return std::span(unit.local).subspan(unit.hasPose ? unit.bones : 0u);
     }
 
-    /** How far two poses of as many bones are apart at most. */
+    /**
+     * How far two poses of as many bones are apart at most.
+     */
     struct SApart
     {
       double distance = 0.0;
@@ -296,9 +306,8 @@ namespace scfa::headless
       }
     }
     client.rebuilder->SetPoseLane(view.hasPoses ? &client.poses : nullptr);
-    remote::wire::SViewFrame merged;
-    const bool applied = client.merger.Decode(view.own, view.team, client.codec, merged) &&
-      client.rebuilder->ApplyFrame(std::move(merged), view.own.size() + view.team.size(), packet);
+    const bool applied = client.merger.Decode(view.own, view.team, client.codec, client.merged) &&
+      client.rebuilder->SwapInFrame(client.merged, view.own.size() + view.team.size(), packet);
     client.rebuilder->SetPoseLane(nullptr);
     if (!applied) {
       ++client.framesBad;

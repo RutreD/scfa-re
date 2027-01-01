@@ -18,6 +18,7 @@
 #include "legacy/containers/String.h"
 #include "moho/sim/CSimConCommand.h"
 #include "platform/NanSign.h"
+#include "platform/NumberText.h"
 
 namespace moho
 {
@@ -63,26 +64,22 @@ namespace moho
       } else if constexpr (std::is_same_v<T, int>) {
         char* endPtr = nullptr;
         errno = 0;
-        const long parsed = std::strtol(token.c_str(), &endPtr, 10);
+        const int parsed = platform::ReadInt(token.c_str(), &endPtr);
         if (endPtr == token.c_str() || (endPtr && *endPtr != '\0') || errno == ERANGE) {
           return false;
         }
-        if (
-          parsed < static_cast<long>(std::numeric_limits<int>::min()) ||
-          parsed > static_cast<long>(std::numeric_limits<int>::max())
-        ) {
-          return false;
-        }
-        outValue = static_cast<int>(parsed);
+        outValue = parsed;
         return true;
       } else if constexpr (std::is_same_v<T, float>) {
         char* endPtr = nullptr;
         errno = 0;
-        const float parsed = std::strtof(token.c_str(), &endPtr);
-        if (endPtr == token.c_str() || (endPtr && *endPtr != '\0') || errno == ERANGE) {
+        const double read = platform::ReadNumber(token.c_str(), &endPtr);
+        const float parsed = platform::NanFromPc(static_cast<float>(read));
+        const bool outside = errno == ERANGE || std::isinf(parsed) != std::isinf(read) || (parsed == 0) != (read == 0);
+        if (endPtr == token.c_str() || (endPtr && *endPtr != '\0') || outside) {
           return false;
         }
-        outValue = platform::NanFromPc(parsed);
+        outValue = parsed;
         return true;
       } else if constexpr (std::is_same_v<T, std::uint8_t>) {
         int parsed = 0;

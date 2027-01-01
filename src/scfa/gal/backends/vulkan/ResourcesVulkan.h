@@ -32,7 +32,9 @@ namespace scfa::gal
   class TextureVulkan final : public Texture
   {
   public:
-    /** `contentsFromEngine`: an engine-filled texture, whose CPU copy starts as zeros. */
+    /**
+     * `contentsFromEngine`: an engine-filled texture, whose CPU copy starts as zeros.
+     */
     TextureVulkan(
       const TextureContext& context,
       vulkan::TrackedImage image,
@@ -84,17 +86,22 @@ namespace scfa::gal
     int mLockedFlags = 0;
   };
 
-  /** A colour target: an owned image, or a swap chain's images (the acquired one is current). */
+  /**
+   * A colour target: an owned image, or a swap chain's images (the acquired one is current).
+   */
   class RenderTargetVulkan final : public RenderTarget
   {
   public:
     struct Buffer
     {
       vulkan::TrackedImage image;
-      VkImageView view = VK_NULL_HANDLE; // attachment and sampled view
+      VkImageView view = VK_NULL_HANDLE;   // attachment and sampled view
+      std::vector<VkImageView> levelViews; // of a target that compute programs write, where it has several mip levels
     };
 
-    /** `swapChainIndex`: the device's swap chain this target shows, or -1. */
+    /**
+     * `swapChainIndex`: the device's swap chain this target shows, or -1.
+     */
     RenderTargetVulkan(std::vector<Buffer> buffers, DXGI_FORMAT dxgiFormat, int swapChainIndex);
     ~RenderTargetVulkan() override;
 
@@ -148,7 +155,9 @@ namespace scfa::gal
     {
       return mView;
     }
-    /** The depth aspect for shaders, when the target was created readable and the format can be sampled. */
+    /**
+     * The depth aspect for shaders, when the target was created readable and the format can be sampled.
+     */
     [[nodiscard]] VkImageView SampledView() const noexcept
     {
       return mSampledView;
@@ -161,7 +170,9 @@ namespace scfa::gal
     VkImageView mSampledView = VK_NULL_HANDLE;
   };
 
-  /** Cube targets stay empty, as on D3D10, D3D11 and D3D12. */
+  /**
+   * Cube targets stay empty, as on D3D10, D3D11 and D3D12.
+   */
   class CubeRenderTargetVulkan final : public CubeRenderTarget
   {
   public:
@@ -174,7 +185,9 @@ namespace scfa::gal
     CubeRenderTargetContext mContext;
   };
 
-  /** Buffer storage with D3D9 lock semantics (see BufferStorageD3D12). */
+  /**
+   * Buffer storage with D3D9 lock semantics (see BufferStorageD3D12).
+   */
   class BufferStorageVulkan
   {
   public:
@@ -186,29 +199,42 @@ namespace scfa::gal
 
     [[nodiscard]] std::uint8_t* Lock(std::uint32_t offset, std::uint32_t size, MohoD3DLockFlags flags);
     void Unlock();
-    /** Device::ReleaseBufferCopy: frees the CPU copy of a static buffer, once it's on the GPU. */
+    /**
+     * Device::ReleaseBufferCopy: frees the CPU copy of a static buffer, once it's on the GPU.
+     */
     void ReleaseCopy() noexcept;
-    /** Device::CopyLockedRangeOnly. */
+    /**
+     * Device::CopyLockedRangeOnly.
+     */
     void CopyLockedRangeOnly() noexcept
     {
       mLockedRangeOnly = true;
     }
 
-    /** The buffer and offset draws read from. */
+    /**
+     * The buffer and offset draws read from.
+     */
     void PrepareForDraw(DeviceVulkan& device, VkBuffer& outBuffer, VkDeviceSize& outOffset);
     [[nodiscard]] std::uint32_t ByteWidth() const noexcept
     {
       return mByteWidth;
     }
-    /** Device::CopyWrittenOnly (ren_CopyWrittenOnly). */
-    void MarkWrittenOnly() noexcept
+    /**
+     * Device::CopyWrittenOnly (ren_CopyWrittenOnly).
+     */
+    void MarkWrittenOnly(
+      const bool writtenOnly
+    ) noexcept
     {
-      mCopyWrittenOnly = true;
+      mCopyWrittenOnly = writtenOnly;
     }
-    /** How many leading bytes a fresh copy needs: those written since the last discard for a marked buffer, else all.
+    /**
+     * How many leading bytes a fresh copy needs: those written since the last discard for a marked buffer, else all.
      */
     [[nodiscard]] std::uint32_t WrittenCopyBytes() const noexcept;
-    /** A static buffer, for a GPU copy into it; nullptr for a dynamic buffer (upload memory). */
+    /**
+     * A static buffer, for a GPU copy into it; nullptr for a dynamic buffer (upload memory).
+     */
     [[nodiscard]] vulkan::TrackedBuffer* CopyDestination() noexcept
     {
       return mDynamic ? nullptr : &mBuffer;

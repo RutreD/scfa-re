@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -94,11 +95,17 @@ const provisionYAML = "provision:\n  interval_seconds: 3600\n  providers:\n    -
 // planeEnv is a control service with a provisioner on an in-memory cloud; its clock is the test's.
 func planeEnv(t *testing.T, extra string, files map[string]string) (*env, *memProvider, *time.Time) {
 	t.Helper()
+	return planeEnvOf(t, nil, extra, files)
+}
+
+// planeEnvOf is planeEnv with configured hosts of its own.
+func planeEnvOf(t *testing.T, hosts map[string]*fakeHost, extra string, files map[string]string) (*env, *memProvider, *time.Time) {
+	t.Helper()
 	f := map[string]string{"boot.tmpl": "#!/bin/sh\r\nNAME={{.Name}} REGION={{.Region}} TOKEN={{.Token}} CONTROL={{.Control}}\r\n"} // CRLF, as on Windows
 	for k, v := range files {
 		f[k] = v
 	}
-	e := newEnv(t, nil, envOpts{store: testStore(t), files: f, extraYAML: "registration:\n  heartbeat_seconds: 60\n" + provisionYAML + extra})
+	e := newEnv(t, hosts, envOpts{store: testStore(t), files: f, extraYAML: "registration:\n  heartbeat_seconds: 60\n" + provisionYAML + extra})
 	cfg := e.s.cfg.Load()
 	pv, err := newProvisioner(e.s, cfg.Provision, "plane1")
 	if err != nil {
@@ -390,6 +397,8 @@ type fakeMaster struct {
 	beats    []PlaneReport
 	launches []Launch
 	reports  map[string]map[string]any
+	said     []string // every report's room and state, in order
+	state    string   // what the rooms are after a report; empty: the answer doesn't say
 	nonces   map[string]bool
 	early    int // work polls before the first heartbeat (the real master answers them 404)
 }
@@ -441,8 +450,10 @@ func (f *fakeMaster) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/v1/planes/plane1/rooms/"):
 		var rep map[string]any
 		_ = json.Unmarshal(body, &rep)
-		f.reports[strings.TrimPrefix(r.URL.Path, "/api/v1/planes/plane1/rooms/")] = rep
-		_, _ = io.WriteString(w, `{"ok":true}`)
+		room := strings.TrimPrefix(r.URL.Path, "/api/v1/planes/plane1/rooms/")
+		f.reports[room] = rep
+		f.said = append(f.said, fmt.Sprint(room, " ", rep["state"]))
+		_, _ = io.WriteString(w, `{"ok":true,"state":"`+f.state+`"}`)
 	default:
 		w.WriteHeader(404)
 	}
@@ -517,6 +528,135 @@ func TestMasterLinkLaunchesARoom(t *testing.T) {
 	}
 	if st := e.s.master.state(); st["status"] != "active" || st["level"] != "community" {
 		t.Fatalf("link state: %v", st)
+	}
+}
+
+func TestARoomGoesOnlyToAHostWithItsGameVersion(t *testing.T) {
+	priv, pemBytes, err := opsig.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	seats := []seatIn{{UID: uidPlayerA, Name: "PlayerA"}, {UID: uidPlayerB, Name: "PlayerB"}}
+	fm := &fakeMaster{t: t, pub: priv.Public().(ed25519.PublicKey), reports: map[string]map[string]any{}, nonces: map[string]bool{},
+		launches: []Launch{{Room: "new", Region: "eu", Map: "scmp_009", Seats: seats, GameVersion: 3841},
+			{Room: "none", Region: "eu", Map: "scmp_009", Seats: seats, GameVersion: 3839}}}
+	fm.srv = httptest.NewServer(fm)
+	t.Cleanup(fm.srv.Close)
+	// The idle host has older game data, one says nothing of its data, and the busy one is the one that fits.
+	older, silent, fits := newFakeHost(t, 10), newFakeHost(t, 20), newFakeHost(t, 90)
+	older.gameVersion, fits.gameVersion = 3840, 3841
+	hosts := map[string]*fakeHost{"eu-old": older, "eu-silent": silent, "eu-new": fits}
+	for _, h := range hosts {
+		h.poolEnabled, h.autoLobby = true, true
+	}
+	e := newEnv(t, hosts, envOpts{store: testStore(t), files: map[string]string{"op.key": string(pemBytes)},
+		extraYAML: "master:\n  url: " + fm.srv.URL + "\n  name: plane1\n  key_file: op.key\n  heartbeat_seconds: 0.05\n"})
+	eventually(t, "the hosts polled", func() bool {
+		for name := range hosts {
+			if m := hostNamed(e, name); m == nil || m["reachable"] != true {
+				return false
+			}
+		}
+		return true
+	})
+	if err := e.s.startPlane(e.s.cfg.Load()); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, "both rooms answered", func() bool {
+		fm.mu.Lock()
+		defer fm.mu.Unlock()
+		return fm.reports["new"] != nil && fm.reports["none"] != nil
+	})
+	fm.mu.Lock()
+	taken, refused, beat := fm.reports["new"], fm.reports["none"], fm.beats[len(fm.beats)-1]
+	fm.mu.Unlock()
+	if taken["state"] != "handed" || taken["host"] != "eu-new" {
+		t.Fatalf("a room of 3841: %v", taken)
+	}
+	if why := fmt.Sprint(refused["error"]); refused["state"] != "failed" || !strings.Contains(why, "game version 3839") || !strings.Contains(why, "eu-old has 3840") {
+		t.Fatalf("a room that no host fits: %v", refused)
+	}
+	fits.mu.Lock()
+	asked := fmt.Sprint(fits.requests[0]["game_version"])
+	fits.mu.Unlock()
+	if asked != "3841" {
+		t.Fatalf("the host was asked for game version %s", asked)
+	}
+	for name, h := range map[string]*fakeHost{"eu-old": older, "eu-silent": silent} {
+		h.mu.Lock()
+		if len(h.requests) != 0 {
+			t.Errorf("%s was asked for a game", name)
+		}
+		h.mu.Unlock()
+	}
+	want := []VersionCapacity{{Version: 3840, Hosts: 1, FreeGames: 4}, {Version: 3841, Hosts: 1, FreeGames: 4}}
+	got := beat.Regions[0]
+	got.GameVersions[1].FreeGames = 4 // a request that was seen meanwhile takes one
+	if got.Hosts != 3 || !slices.Equal(got.GameVersions, want) {
+		t.Fatalf("heartbeat: %+v", got)
+	}
+}
+
+func TestProvisionerCountsOnlyHostsOfTheImagesGameVersion(t *testing.T) {
+	for _, c := range []struct{ host, machines int }{{3840, 1}, {3841, 0}, {0, 0}} {
+		h := newFakeHost(t, 10)
+		h.poolEnabled, h.gameVersion = true, c.host
+		e, mem, _ := planeEnvOf(t, map[string]*fakeHost{"eu-1": h}, "", nil)
+		eventually(t, "the host polled", func() bool { m := hostNamed(e, "eu-1"); return m != nil && m["reachable"] == true })
+		r := e.s.prov.cfg.Regions[0]
+		r.WarmSpare, r.GameVersion = 0, 3841
+		e.s.master = &masterLink{status: "active", demand: []Demand{{Region: "eu", Rooms: 1}}, inFlight: map[string]bool{}, demandAt: time.Now()}
+		if err := e.s.prov.tick(context.Background(), r); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(mem.names()); n != c.machines {
+			t.Errorf("a room of 3841 and a host with %d: %d machines, want %d", c.host, n, c.machines)
+		}
+	}
+}
+
+// A new image has newer game data: the machine with the old data makes room for one that can take the rooms.
+func TestProvisionerReplacesAMachineWithOldGameData(t *testing.T) {
+	e, mem, _ := planeEnv(t, "", nil)
+	pv := e.s.prov
+	r := pv.cfg.Regions[0]
+	r.MaxHosts, r.GameVersion = 1, 3840
+	tick := func() {
+		t.Helper()
+		if err := pv.tick(context.Background(), r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tick()
+	first := mem.names()[0]
+	host := newFakeHost(t, 10)
+	host.poolEnabled, host.gameVersion = true, 3840
+	hostURL, _ := url.Parse(host.srv.URL)
+	body := map[string]any{"name": first, "url": "http://203.0.113.99:" + hostURL.Port(), "token": host.token, "region": "eu"}
+	if code, out := e.do(nil, http.MethodPost, "/api/v1/register/host", body, operatorHdr(tokenOf(t, mem.data[first]))); code != 200 {
+		t.Fatalf("registration: %d %v", code, out)
+	}
+	eventually(t, "the made host polled", func() bool { m := hostNamed(e, first); return m != nil && m["reachable"] == true })
+
+	r.GameVersion = 3841
+	// A room of the old version is still reserved here: its machine stays, although a new one is wanted too.
+	e.s.master = &masterLink{status: "active", inFlight: map[string]bool{}, demandAt: time.Now(),
+		demand: []Demand{{Region: "eu", GameVersion: 3840, Rooms: 1}, {Region: "eu", GameVersion: 3841, Rooms: 1}}}
+	tick()
+	if e.s.draining(first) || len(mem.names()) != 1 {
+		t.Fatalf("a machine whose rooms wait was taken out: %v", mem.names())
+	}
+	// Only the new version's room is left: the idle machine goes at once, since max_hosts leaves no other place.
+	e.s.master.demand = e.s.master.demand[1:]
+	tick()
+	if !e.s.draining(first) {
+		t.Fatal("the machine with old game data kept the only place")
+	}
+	time.Sleep(200 * time.Millisecond)
+	tick() // removed after a fresh read
+	tick() // its place is free
+	if names := mem.names(); len(names) != 1 || names[0] == first {
+		t.Fatalf("no machine with the new game data: %v", names)
 	}
 }
 

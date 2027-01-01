@@ -2,11 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/AppPrivate.h"
 #include "moho/app/CScApp.h"
+#include "moho/app/FrameSpaces.h"
 #include "moho/app/NetworkPanel.h"
+#include "moho/render/PerformanceHooks.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/render/GeometryDebug.h"
 #include "platform/Window.h"
-
-#include <cmath>
 
 // ---------------------------------------------------------------------------
 // WD3DViewport
@@ -176,7 +177,9 @@ namespace
     return false;
   }
 
-  // The window procedure's mouse messages, for the network panel (NetworkPanel.h).
+  /**
+   * The window procedure's mouse messages, for the network panel (NetworkPanel.h).
+   */
   [[nodiscard]] unsigned MouseMessageOf(
     const platform::window::Event& event
   )
@@ -215,8 +218,10 @@ namespace
     }
   }
 
-  // The game window's events: the main frame's, or its native child's, the viewport on Windows, where the window system
-  // names the child for the mouse over it (and, since the frame hands it on, for the wheel).
+  /**
+   * The game window's events: the main frame's, or its native child's, the viewport on Windows, where the window system
+   * names the child for the mouse over it (and, since the frame hands it on, for the wheel).
+   */
   [[nodiscard]] bool IsGameWindowEvent(
     const platform::window::Event& event
   )
@@ -240,12 +245,17 @@ namespace
    * before the UI does.
    */
   bool ViewportEventFilter(
-    const platform::window::Event& event
+    platform::window::Event& event
   )
   {
     using platform::window::EventType;
     if (!IsGameWindowEvent(event)) {
       return false;
+    }
+
+    // Added in our engine implementation (issue #879): from here on a place counts in the picture's pixels.
+    if (!moho::APP_MouseToPicture(event)) {
+      return true;
     }
 
     // Added in our engine implementation (issue #322): Ctrl+Shift+F11 flips the network
@@ -272,14 +282,14 @@ namespace
       return true;
     }
 
-    // Added in our engine implementation: Shift+F11 steps the net graph through its levels (net_Graph 0-3); FAF's key
+    // Added in our engine implementation: Shift+F11 opens the performance panel on the tab Network; FAF's key
     // maps leave it free (F11 is its connectivity screen, Alt+F11 its frame stats).
     if (
       event.type == EventType::KeyDown && event.virtualKey == VK_F11 && !event.repeat &&
       (event.modifiers & platform::window::kModifierShift) != 0 &&
       (event.modifiers & (platform::window::kModifierControl | platform::window::kModifierAlt)) == 0
     ) {
-      moho::NETGRAPH_Step();
+      moho::perfpanel::ToggleNetwork();
       return true;
     }
 
@@ -299,12 +309,16 @@ namespace
     // to the panel, with the release that ends them; the game never sees them. Moves still
     // reach the game.
     if (const unsigned message = MouseMessageOf(event); message != 0) {
-      int clientWidth = 0;
-      int clientHeight = 0;
-      platform::window::GetBounds(event.window, nullptr, nullptr, &clientWidth, &clientHeight);
-      const int wheel = event.type == EventType::MouseWheel ? static_cast<int>(std::lround(event.wheel * 120.0f)) : 0;
+      // Both panels know their places as they were drawn: with the interface, in the window's pixels (issue #1113).
+      const float drawn = moho::UI_PictureEnlargement();
+      const float x = static_cast<float>(event.x) * drawn;
+      const float y = static_cast<float>(event.y) * drawn;
+      // Added in our engine implementation (ren_PerformancePanel): its tabs and its keys, and nothing else of it.
+      if (moho::perfpanel::OnMouse(message, x, y)) {
+        return true;
+      }
       return moho::NETPANEL_OnMouse(
-        platform::window::NativeHandle(event.window), message, event.x, event.y, clientWidth, clientHeight, wheel
+        platform::window::NativeHandle(event.window), message, static_cast<int>(x), static_cast<int>(y), event.wheel
       );
     }
     return false;

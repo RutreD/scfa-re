@@ -45,7 +45,9 @@ namespace scfa::editor
                               : std::filesystem::path("effects");
     }
 
-    /** The file's name without `.bp` (and the `_emit` the game's files end in). */
+    /**
+     * The file's name without `.bp` (and the `_emit` the game's files end in).
+     */
     std::string BaseName(
       const std::string& path
     )

@@ -17,8 +17,10 @@
 
 namespace
 {
-  // Resolve the distinct class RTTI key used by the original helper;
-  // integer aliases at other callsites must not redirect it to int's type.
+  /**
+   * Resolve the distinct class RTTI key used by the original helper;
+   * integer aliases at other callsites must not redirect it to int's type.
+   */
   [[nodiscard]] scfa::RType* CachedEntIdType()
   {
     static scfa::RType* sCachedType = nullptr;

@@ -21,7 +21,9 @@ namespace
   constexpr float kZone = 60;
   constexpr std::int64_t kFrame = 20;
 
-  /// A finger that stays at a place for this long, a frame every 20 ms: how far the map went.
+  /**
+   * A finger that stays at a place for this long, a frame every 20 ms: how far the map went.
+   */
   [[nodiscard]] Pan Stay(
     Scroll& scroll,
     std::int64_t& now,

@@ -26,12 +26,16 @@ namespace scfa::online
     std::string webSocketUrl = "wss://chat.faforever.com";
     std::string userAgent = "scfa-re-client";
     std::vector<std::string> channels{"#aeolus"};
-    /** How many lines of each channel's history to ask for, and to keep. */
+    /**
+     * How many lines of each channel's history to ask for, and to keep.
+     */
     std::size_t historyLines = 200;
     std::size_t keepLines = 1000;
   };
 
-  /** One line of a channel: someone's message, an action ("/me"), or what happened (joined, left, a notice). */
+  /**
+   * One line of a channel: someone's message, an action ("/me"), or what happened (joined, left, a notice).
+   */
   struct FafChatLine
   {
     std::string from;
@@ -54,7 +58,9 @@ namespace scfa::online
       Failed,
     };
 
-    /** The chat's token ("<value>" of the user service's answer); asked on the chat's own thread. */
+    /**
+     * The chat's token ("<value>" of the user service's answer); asked on the chat's own thread.
+     */
     using TokenSource = std::function<std::expected<std::string, std::string>()>;
 
     explicit FafChat(FafChatSettings settings = {});
@@ -62,9 +68,13 @@ namespace scfa::online
     FafChat(const FafChat&) = delete;
     FafChat& operator=(const FafChat&) = delete;
 
-    /** Where lines for a log go ("chat: ..."); never a token. */
+    /**
+     * Where lines for a log go ("chat: ..."); never a token.
+     */
     void SetLog(std::function<void(const char*)> log);
-    /** Signs in as `nick` on a thread of its own; GetState says how it goes. */
+    /**
+     * Signs in as `nick` on a thread of its own; GetState says how it goes.
+     */
     void Connect(TokenSource token, std::string nick);
     void Disconnect();
 
@@ -73,26 +83,42 @@ namespace scfa::online
       return mState.load();
     }
     [[nodiscard]] std::string Message() const;
-    /** The nick in use (with "_" added when the wanted one was taken). */
+    /**
+     * The nick in use (with "_" added when the wanted one was taken).
+     */
     [[nodiscard]] std::string Nick() const;
-    /** The channels joined, in the order they were joined. */
+    /**
+     * The channels joined, in the order they were joined.
+     */
     [[nodiscard]] std::vector<std::string> Channels() const;
-    /** A channel's lines from `from` on (0: its first kept line); `total` the number of lines it ever had. */
+    /**
+     * A channel's lines from `from` on (0: its first kept line); `total` the number of lines it ever had.
+     */
     [[nodiscard]] std::vector<FafChatLine>
     Lines(const std::string& channel, std::size_t from, std::size_t& total) const;
-    /** Who is in a channel (prefixes such as @ kept), sorted. */
+    /**
+     * Who is in a channel (prefixes such as @ kept), sorted.
+     */
     [[nodiscard]] std::vector<std::string> Users(const std::string& channel) const;
-    /** The channel's topic, or empty. */
+    /**
+     * The channel's topic, or empty.
+     */
     [[nodiscard]] std::string Topic(const std::string& channel) const;
 
-    /** Says `text` in a channel ("/me x" as an action). False with why when not signed in or empty. */
+    /**
+     * Says `text` in a channel ("/me x" as an action). False with why when not signed in or empty.
+     */
     std::expected<void, std::string> Say(const std::string& channel, const std::string& text);
     std::expected<void, std::string> Join(const std::string& channel);
     std::expected<void, std::string> Part(const std::string& channel);
-    /** A private conversation with `nick` among the channels (named after them), with nothing said yet. */
+    /**
+     * A private conversation with `nick` among the channels (named after them), with nothing said yet.
+     */
     void OpenPrivate(const std::string& nick);
 
-    /** One IRC line taken apart: tags, the sender's nick, the command and its parameters (the trailing one last). */
+    /**
+     * One IRC line taken apart: tags, the sender's nick, the command and its parameters (the trailing one last).
+     */
     struct IrcMessage
     {
       std::map<std::string, std::string> tags;

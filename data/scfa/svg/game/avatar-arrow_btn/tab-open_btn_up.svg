@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1828 387 12 37" preserveAspectRatio="none">
+<defs>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<path d="M1840 387h-7l-4 4v30l4 4h7z" fill="url(#btnFace)" stroke="$dim"/>
+<path d="M1837.6 399v14l-5-7z" fill="$arrow" stroke="none"/>
+</g>
+</g>
+</svg>

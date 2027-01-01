@@ -21,9 +21,11 @@
 
 namespace
 {
-  /// One live global_State. The engine runs a handful of VMs at a time (user
-  /// UI, sim, lobby, and short-lived ones such as blueprint loading), so a
-  /// small fixed table scanned linearly is enough.
+  /**
+   * One live global_State. The engine runs a handful of VMs at a time (user
+   * UI, sim, lobby, and short-lived ones such as blueprint loading), so a
+   * small fixed table scanned linearly is enough.
+   */
   struct GcEventLogEntry
   {
     std::atomic<const global_State*> state{nullptr};
@@ -122,7 +124,27 @@ void lua::GcEventLogCountRealloc(
 namespace
 {
   std::atomic<std::uint64_t> gSimCollections{0};
+  std::atomic<bool> gMeasureSimCollections{false};
+  std::atomic<std::uint64_t> gSimMarkNanoseconds{0};
+  std::atomic<std::uint64_t> gSimSweepNanoseconds{0};
+  std::atomic<std::uint64_t> gSimBlocks{0};
 } // namespace
+
+void lua::GcMeasureSimCollections(
+  const bool on
+) noexcept
+{
+  gMeasureSimCollections.store(on, std::memory_order_relaxed);
+}
+
+lua::SGcSimTimes lua::GcSimTimes() noexcept
+{
+  SGcSimTimes out;
+  out.markNanoseconds = gSimMarkNanoseconds.load(std::memory_order_relaxed);
+  out.sweepNanoseconds = gSimSweepNanoseconds.load(std::memory_order_relaxed);
+  out.blocks = gSimBlocks.load(std::memory_order_relaxed);
+  return out;
+}
 
 void lua::GcCountSimCollection() noexcept
 {
@@ -214,7 +236,9 @@ namespace
     return static_cast<int>(index);
   }
 
-  /// Totals over every timed collection (sim thread only, so no locking).
+  /**
+   * Totals over every timed collection (sim thread only, so no locking).
+   */
   struct GcTimingTotals
   {
     unsigned collections = 0;
@@ -254,11 +278,15 @@ lua::GcTimer::GcTimer(
 ) noexcept
 {
   (void)globalState;
-  if (GcTimingEnabled() && moho::IsSimThread()) {
+  const bool logs = GcTimingEnabled();
+  if ((logs || gMeasureSimCollections.load(std::memory_order_relaxed)) && moho::IsSimThread()) {
     mBlocks = nblocks;
     mLast = QpcNow();
-    tCurrentGcTimer = this;
-    mAb = ApplyAbSetting(gGcTimingTotals.collections);
+    mLogs = logs;
+    if (logs) {
+      tCurrentGcTimer = this;
+      mAb = ApplyAbSetting(gGcTimingTotals.collections);
+    }
   }
 }
 
@@ -324,6 +352,18 @@ void lua::GcTimer::Lap(
 lua::GcTimer::~GcTimer()
 {
   if (mLast == 0) {
+    return;
+  }
+  if (gMeasureSimCollections.load(std::memory_order_relaxed)) {
+    constexpr double kNanosecondsPerMs = 1.0e6;
+    const double sweepMs = QpcToMs(mPhaseTicks[kSweep]) + QpcToMs(mPhaseTicks[kFinalize]);
+    gSimMarkNanoseconds.fetch_add(
+      static_cast<std::uint64_t>(QpcToMs(mPhaseTicks[kMark]) * kNanosecondsPerMs), std::memory_order_relaxed
+    );
+    gSimSweepNanoseconds.fetch_add(static_cast<std::uint64_t>(sweepMs * kNanosecondsPerMs), std::memory_order_relaxed);
+    gSimBlocks.fetch_add(mBlocks, std::memory_order_relaxed);
+  }
+  if (!mLogs) {
     return;
   }
   if (tCurrentGcTimer == this) {

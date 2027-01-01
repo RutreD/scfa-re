@@ -11,6 +11,7 @@
 #include "moho/entity/Shield.h"
 #include "moho/sim/ReconBlip.h"
 #include "moho/unit/core/Unit.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
 namespace moho
 {
@@ -58,7 +59,7 @@ namespace moho
         block = mPool.Allocate(size);
       }
       if (block == nullptr) {
-        throw std::bad_alloc();
+        scfa::MemoryRefused::Throw(size);
       }
       return block;
     }

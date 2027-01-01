@@ -40,20 +40,32 @@ namespace scfa::remote
     IRelayChannel(const IRelayChannel&) = delete;
     IRelayChannel& operator=(const IRelayChannel&) = delete;
     virtual ~IRelayChannel();
-    /** Sends one whole `Lobby` frame (kind, varint uid it is for, message), reliably and in order. */
+    /**
+     * Sends one whole `Lobby` frame (kind, varint uid it is for, message), reliably and in order.
+     */
     virtual void SendLobbyFrame(std::span<const std::uint8_t> frame) = 0;
-    /** Bytes sent that the server hasn't acknowledged, to all participants together; 0 when unknown. */
+    /**
+     * Bytes sent that the server hasn't acknowledged, to all participants together; 0 when unknown.
+     */
     [[nodiscard]] virtual std::uint64_t UnackedBytes() const
     {
       return 0u;
     }
-    /** The next `Lobby` frame from the server (kind, varint uid it is from, message), if any. */
+    /**
+     * The next `Lobby` frame from the server (kind, varint uid it is from, message), if any.
+     */
     [[nodiscard]] virtual bool TakeLobbyFrame(std::vector<std::uint8_t>& frame) = 0;
-    /** False once the channel is gone for good. */
+    /**
+     * False once the channel is gone for good.
+     */
     [[nodiscard]] virtual bool Up() const = 0;
-    /** Participants whose connection ends now (the server said they left), appended to `uids`. */
+    /**
+     * Participants whose connection ends now (the server said they left), appended to `uids`.
+     */
     virtual void TakeGone(std::vector<std::int32_t>& uids) = 0;
-    /** The connector on this channel is gone (its lobby was destroyed): a lobby started again may have a new one. */
+    /**
+     * The connector on this channel is gone (its lobby was destroyed): a lobby started again may have a new one.
+     */
     virtual void ConnectorGone() {}
 
   private:
@@ -69,11 +81,17 @@ namespace scfa::remote
   class CMatchLobbyInbox
   {
   public:
-    /** A whole `Lobby` frame: kind, varint uid it is from, message. */
+    /**
+     * A whole `Lobby` frame: kind, varint uid it is from, message.
+     */
     void Push(std::vector<std::uint8_t> frame);
-    /** The next frame from a participant, unless a signal comes first. */
+    /**
+     * The next frame from a participant, unless a signal comes first.
+     */
     [[nodiscard]] bool TakeLobbyFrame(std::vector<std::uint8_t>& frame);
-    /** The next signal, if it comes first; a malformed one is dropped. */
+    /**
+     * The next signal, if it comes first; a malformed one is dropped.
+     */
     [[nodiscard]] bool TakeSignal(net::SRoomSignal& signal);
     [[nodiscard]] std::uint64_t DroppedSignals() const noexcept
     {
@@ -105,8 +123,10 @@ namespace scfa::remote
     void SelectEvent(HANDLE ev) override;
     moho::SSendStampWindow SnapshotSendStamps(std::int32_t since) override;
 
-    /** The uid a connection to this address reaches: the engine address's, or 0 (nobody: the server signals) for any
-     * other. */
+    /**
+     * The uid a connection to this address reaches: the engine address's, or 0 (nobody: the server signals) for any
+     * other.
+     */
     [[nodiscard]] static std::int32_t UidForAddress(u_long address, u_short port) noexcept;
 
     /**
@@ -115,7 +135,9 @@ namespace scfa::remote
      */
     void ChannelGone() noexcept;
 
-    /** Frames that came with no use: malformed, or from a uid this side has rejected. */
+    /**
+     * Frames that came with no use: malformed, or from a uid this side has rejected.
+     */
     [[nodiscard]] std::uint64_t DroppedFrames() const noexcept
     {
       return mDropped;
@@ -131,11 +153,17 @@ namespace scfa::remote
 
     IRelayChannel* mChannel; // null once the channel is gone
     std::map<std::int32_t, std::unique_ptr<CRelayConnection>> mConnections;
-    // Lost connections replaced before the lobby scheduled their destroy (Connect); freed once it did.
+    /**
+     * Lost connections replaced before the lobby scheduled their destroy (Connect); freed once it did.
+     */
     std::vector<std::unique_ptr<CRelayConnection>> mRetired;
-    // Participants the server said left and not heard from since.
+    /**
+     * Participants the server said left and not heard from since.
+     */
     std::vector<std::int32_t> mGoneUids;
-    // Frames from participants this side hasn't accepted yet, kept in order until `Accept` or `Reject`.
+    /**
+     * Frames from participants this side hasn't accepted yet, kept in order until `Accept` or `Reject`.
+     */
     std::map<std::int32_t, std::deque<std::vector<std::uint8_t>>> mPending;
     std::vector<std::int32_t> mRejected;
     std::vector<std::int32_t> mGone;

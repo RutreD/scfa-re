@@ -375,10 +375,18 @@ namespace scfa::remote::client
     }
   }
 
+  std::optional<bool> KnownReady(
+    const moho::CClientBase& client
+  )
+  {
+    return dynamic_cast<const CRosterClient*>(&client) != nullptr ? std::nullopt : std::optional(client.IsReady());
+  }
+
   bool CRemoteClientManager::IsEveryoneReady()
   {
-    // A server session: the server holds the game until everyone has loaded, so this side is ready once it has.
-    return mStandIn != nullptr ? mStandIn->IsEveryoneReady() : mReady;
+    // A server session: the game's first beat is held until everyone has loaded. Until then the session shows its
+    // notice that it waits for the others.
+    return mStandIn != nullptr ? mStandIn->IsEveryoneReady() : mReady && mGameBegan;
   }
 
   void CRemoteClientManager::SetSimRate(

@@ -7,6 +7,7 @@
 #include <cstring>
 #include <new>
 
+#include "legacy/math/X87Math.h"
 #include "scfa/core/containers/String.h"
 #include "lua/LuaTableIterator.h"
 #include "moho/console/CConAlias.h"
@@ -150,7 +151,9 @@ namespace moho
     return &sGameColorsObject;
   }
 
-  /** int idx Resolves one configured player color entry by index and decodes it into packed ARGB. */
+  /**
+   * int idx Resolves one configured player color entry by index and decodes it into packed ARGB.
+   */
   std::uint32_t GetPlayerColor(
     const int idx
   )
@@ -160,7 +163,9 @@ namespace moho
     return ResolvePlayerColorByIndex(colorState, idx);
   }
 
-  /** int idx Resolves one configured army color entry by index and decodes it into packed ARGB. */
+  /**
+   * int idx Resolves one configured army color entry by index and decodes it into packed ARGB.
+   */
   std::uint32_t GetArmyColor(
     const int idx
   )
@@ -339,7 +344,7 @@ namespace moho
       colorIndexArg.TypeError("integer");
     }
 
-    const int colorIndex = static_cast<int>(lua_tonumber(rawState, 2));
+    const int colorIndex = static_cast<int>(fa::TruncateToInt64(lua_tonumber(rawState, 2)));
     const std::uint32_t packedColor = GetPlayerColor(colorIndex);
     army->mVarDat.mPlayerColorBgra = packedColor;
     army->mVarDat.mArmyColorBgra = packedColor;

@@ -66,8 +66,10 @@ namespace
     }
   };
 
-  // Passes datagrams to the other connector, losing `loss` of the game channel's (never the handshake's: the shipped
-  // handshake repeats itself every second, which would only slow the test).
+  /**
+   * Passes datagrams to the other connector, losing `loss` of the game channel's (never the handshake's: the shipped
+   * handshake repeats itself every second, which would only slow the test).
+   */
   struct Pipe final : INetPeerTransport
   {
     CNetUDPConnector* to = nullptr;
@@ -341,4 +343,68 @@ TEST(
   EXPECT_NE(after.find("channel connected"), std::string::npos) << after;
   ab->RemoveReceiver(kMessageType, kMessageType + 1, &atA);
   EXPECT_TRUE(net_test::EndConnected(a, ab, b, ba));
+}
+
+TEST(
+  Net_GameChannel,
+  AMessageWrittenJustBeforeTheCloseArrives
+)
+{
+  // A returning player is refused with one message, and the link is closed at once. The message still waited out
+  // net_SendDelay when the end of the stream went, so the player was only told that nobody answered.
+  ASSERT_TRUE(NET_Init()) << "NET_Init failed";
+  net_GameChannel = 1;
+  const auto delay = net_SendDelay;
+  net_SendDelay = 200;
+  auto* a = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
+  auto* b = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
+  ASSERT_NE(a, nullptr);
+  ASSERT_NE(b, nullptr);
+  auto toB = std::make_shared<Pipe>();
+  toB->to = b;
+  toB->fromAddr = kAddrA;
+  toB->fromPort = 1;
+  toB->initiator = true;
+  auto toA = std::make_shared<Pipe>();
+  toA->to = a;
+  toA->fromAddr = kAddrB;
+  toA->fromPort = 2;
+  NET_SetPeerTransport(a, kAddrB, 2, toB);
+  NET_SetPeerTransport(b, kAddrA, 1, toA);
+  INetConnection* ab = a->Connect(kAddrB, 2);
+  INetConnection* ba = b->Accept(kAddrA, 1);
+  Arrivals atA;
+  ab->PushReceiver(kMessageType, kMessageType + 1, &atA);
+  const auto say = [&](const char* const text) {
+    CMessage m(MessageType(static_cast<std::uint8_t>(kMessageType)));
+    m.Append(text, std::strlen(text));
+    ba->Write(m);
+  };
+  const auto pumpUntil = [&](const std::size_t count) {
+    const Clock::time_point until = Clock::now() + std::chrono::seconds(10);
+    while (Clock::now() < until && atA.Count() < count) {
+      a->Pull();
+      b->Pull();
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+  };
+  say("first");
+  b->Push();
+  pumpUntil(1u);
+  EXPECT_EQ(atA.Count(), 1u);
+  {
+    fa::recursive_mutex::scoped_lock lock{b->lock_};
+    EXPECT_TRUE(static_cast<CNetUDPConnection*>(ba)->InGameChannel());
+  }
+
+  say("refused");
+  ba->Close();
+  pumpUntil(2u);
+  {
+    std::lock_guard lock(atA.mutex);
+    EXPECT_EQ(atA.got, (std::vector<std::string>{"first", "refused"}));
+  }
+  ab->RemoveReceiver(kMessageType, kMessageType + 1, &atA);
+  EXPECT_TRUE(net_test::EndConnected(a, ab, b, ba));
+  net_SendDelay = delay;
 }

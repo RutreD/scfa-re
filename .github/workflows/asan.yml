@@ -27,17 +27,21 @@ on:
       - 'tools/difffuzz/**'
       - 'tools/setup/**'
       - 'tools/release-sign/**'
-      - 'tools/release/linux/elf_glibc_versions.py'
+      - 'tools/release/check/**' # scfa_launch_tests compiles it
+      - 'tools/replays/**' # and this one
+      - 'tools/frames/**'
+      - 'tools/code-compare/**'
+      - 'tools/sampler/**'
+      - 'tools/netmodel/**' # scfa_netmodel_tests
       - 'tools/fa-lua/**'
       - 'tools/sync-routing/**'
-      - 'tools/ui-textures/**'
-      - 'tools/ui-vec/**'
       - 'launch/windows/test-memory.cmd'
       - 'launch/double-click.cmd'
       - 'scfa.cmd'
       - 'data/scfa/lua/**'
       - 'data/scfa/modules/lua/**'
       - 'data/scfa/effects/water_hd.fx'
+      - 'data/scfa/simspeed/**'
       - 'data/fa-lua/**'
   schedule:
     - cron: '30 1 * * *'
@@ -52,16 +56,19 @@ permissions:
   contents: read
 
 concurrency:
-  group: asan-${{ inputs.ref || github.ref }}
-  cancel-in-progress: true
+  # The run of the night has a group of its own, so that no push takes its place in the queue.
+  group: asan-${{ inputs.ref || github.ref }}${{ github.event_name == 'schedule' && '-nightly' || '' }}
+  # Master's pushes each finish, and the newest one waits: on a busy day, cancelling left none that did.
+  cancel-in-progress: false
 
 cache-mode: read
 jobs:
   tests:
+    cache-mode: write # what it compiled, from master's runs
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # The pinned toolchain's system (LINUX image in cmake/settings/tools.cmake).
-    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     timeout-minutes: 120
     steps:
       # git for the checkout, zstd for the caches the runner's own jobs compress with it.
@@ -73,15 +80,25 @@ jobs:
       # The pinned toolchain, with the sanitizer runtime.
       - run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          bash tools/linux/toolchain.sh
+          # An older commit that somebody chose knows no such option, and compiles everything.
+          if [ -f cmake/settings/cache.cmake ]; then set -- --cache; fi
+          bash tools/linux/toolchain.sh "$@"
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dependencies/.downloads
           key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
           restore-keys: deps-
-      - run: cmake --preset linux-clang-x64-asan
+      - uses: $/.github/actions/compiled-code
+        if: hashFiles('cmake/settings/cache.cmake') != ''
+        with:
+          job: asan
+      - run: cmake --preset linux-clang-x64-asan -DSCFA_COMPILER_CACHE=ON
       # The default build, every GoogleTest program (scfa_tests, cmake/ScfaTests.cmake) and headless.
       - run: cmake --build build/linux-clang-x64-asan --target all scfa_tests headless
+      - uses: $/.github/actions/keep-compiled-code
+        if: hashFiles('cmake/settings/cache.cmake') != ''
+        with:
+          job: asan
       - name: ctest with AddressSanitizer
         env:
           ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:abort_on_error=0:print_summary=1
@@ -91,7 +108,7 @@ jobs:
   # As a person runs it: the code that only Windows compiles, and the engine's blocks there.
   windows:
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: windows-2022
+    runs-on: windows-2025
     defaults:
       run:
         shell: pwsh

@@ -21,7 +21,9 @@ namespace x87check
 {
   using Word = std::uint64_t;
 
-  /// The most operands a routine takes (the slerp blend) and the most results it stores.
+  /**
+   * The most operands a routine takes (the slerp blend) and the most results it stores.
+   */
   constexpr std::size_t kMaxOperands = 11;
   using Operands = std::array<Word, kMaxOperands>; ///< Bit patterns, a float's in the low half.
   using Results = std::array<Word, 4>;
@@ -52,7 +54,9 @@ namespace x87check
     return std::bit_cast<Word>(value);
   }
 
-  /// The ranges the game's operands come from, for the share of calls the fast path leaves undecided.
+  /**
+   * The ranges the game's operands come from, for the share of calls the fast path leaves undecided.
+   */
   struct Range
   {
     double low;
@@ -111,7 +115,9 @@ namespace x87check
       out = {ToWord(std::apply(kExact, Unpack(in, std::index_sequence_for<Args...>{})))};
     }
 
-    /// The routine as the engine calls it, for operands and a result with the unit's NaNs (platform/NanSign.h).
+    /**
+     * The routine as the engine calls it, for operands and a result with the unit's NaNs (platform/NanSign.h).
+     */
     template <R (*kEngine)(Args...) noexcept>
     static void Engine(
       const Operands& in,
@@ -136,7 +142,9 @@ namespace x87check
   template <class R, class... Args>
   Signature<R, Args...> SignatureOf(R (*)(Args...) noexcept);
 
-  /// The slerp blend's operands in order: q1[4], rhs[4], angle, oneMinusT, t.
+  /**
+   * The slerp blend's operands in order: q1[4], rhs[4], angle, oneMinusT, t.
+   */
   template <class Blend>
   bool RunSlerp(
     const Operands& in,
@@ -217,7 +225,9 @@ namespace x87check
     .game = {__VA_ARGS__}, .undecidedPerMillion = BUDGET                                                               \
   }
 
-  /// Every routine with a fast path.
+  /**
+   * Every routine with a fast path.
+   */
   inline constexpr Routine kRoutines[] = {
     SCFA_X87_ROUTINE(Sinf, 5, kAngle),
     SCFA_X87_ROUTINE(Cosf, 5, kAngle),
@@ -263,7 +273,9 @@ namespace x87check
     return z ^ (z >> 31);
   }
 
-  /// Case `index` of the routine with every operand uniform over the game's range.
+  /**
+   * Case `index` of the routine with every operand uniform over the game's range.
+   */
   [[nodiscard]] inline Operands GameCase(
     const Routine& routine,
     const Word index

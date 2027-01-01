@@ -58,8 +58,10 @@ void moho::register_IAiReconDBTypeInfo()
   (void)AcquireIAiReconDBTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_IAiReconDBTypeInfo_254042,
   moho::register_IAiReconDBTypeInfo

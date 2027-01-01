@@ -15,7 +15,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** "Terrain" and three digits, maybe a B: the numbered shaders (EdShaderSlots). */
+    /**
+     * "Terrain" and three digits, maybe a B: the numbered shaders (EdShaderSlots).
+     */
     bool Numbered(
       const std::string& shader
     )
@@ -31,7 +33,9 @@ namespace scfa::editor
       return shader.size() == 10 || (shader.size() == 11 && shader[10] == 'B');
     }
 
-    /** A field at world (x, z), bilinear, clamped at its edges. */
+    /**
+     * A field at world (x, z), bilinear, clamped at its edges.
+     */
     float Sample(
       const field::Grid& grid,
       const float x,

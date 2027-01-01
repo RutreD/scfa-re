@@ -26,6 +26,7 @@ namespace scfa::core
       T* const capacityEnd
     ) noexcept
     {
+      // GUARDED(sim-parity): equal results, shown by ScfaFastVectorLegacy.InlineOriginKeepsItsCapacityHeader.
 #if SCFA_ARCH_X86
       std::memcpy(static_cast<void*>(inlineOrigin), &capacityEnd, sizeof(capacityEnd));
 #else
@@ -39,6 +40,7 @@ namespace scfa::core
       T* const inlineOrigin
     ) noexcept
     {
+      // GUARDED(sim-parity): equal results, shown by ScfaFastVectorLegacy.InlineOriginKeepsItsCapacityHeader.
 #if SCFA_ARCH_X86
       T* capacityEnd = nullptr;
       std::memcpy(&capacityEnd, static_cast<const void*>(inlineOrigin), sizeof(capacityEnd));
@@ -88,9 +90,11 @@ namespace scfa::core
      * came from; never mix in `new T[]` / `delete[]`, which for a non-trivially
      * destructible `T` hides an element-count cookie in front of the block.
      */
-#if SCFA_ARCH_64BIT
-    /// `moho::SimBlockLane`'s account of `unsigned int` storage. Null where no
-    /// sim is linked.
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    /**
+     * `moho::SimBlockLane`'s account of `unsigned int` storage. Null where no
+     * sim is linked.
+     */
     inline void (*gUIntStorageAllocated)(const void*, std::size_t) = nullptr;
     inline void (*gUIntStorageFreed)(const void*) = nullptr;
 #endif
@@ -101,7 +105,7 @@ namespace scfa::core
     )
     {
       T* const block = static_cast<T*>(::operator new(count * sizeof(T)));
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
       if constexpr (std::is_same_v<T, unsigned int>) {
         if (gUIntStorageAllocated != nullptr) {
           gUIntStorageAllocated(block, count * sizeof(T));
@@ -116,7 +120,7 @@ namespace scfa::core
       T* const block
     ) noexcept
     {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
       if constexpr (std::is_same_v<T, unsigned int>) {
         if (gUIntStorageFreed != nullptr) {
           gUIntStorageFreed(block);
@@ -172,7 +176,9 @@ namespace scfa::core
   class FastVector
   {
   protected:
-    // Element size in bytes; for void treat as 1 to allow math in bytes.
+    /**
+     * Element size in bytes; for void treat as 1 to allow math in bytes.
+     */
     static constexpr size_t elem_ = std::is_void_v<T> ? 1 : sizeof(T);
 
     static size_t index_of(
@@ -280,7 +286,9 @@ namespace scfa::core
       return start_;
     }
 
-    /** Random access operators (no bounds checks). */
+    /**
+     * Random access operators (no bounds checks).
+     */
     T& operator[](
       const size_t idx
     ) noexcept
@@ -294,7 +302,9 @@ namespace scfa::core
       return *ptr_at(const_cast<T*>(start_), idx);
     }
 
-    /** Front/back (UB if empty; mirrors std::vector behavior without checks). */
+    /**
+     * Front/back (UB if empty; mirrors std::vector behavior without checks).
+     */
     T& Front() noexcept
     {
       return *start_;
@@ -312,39 +322,52 @@ namespace scfa::core
       return *(end_ - 1);
     }
 
-    /** Iterator accessors. */
-    /** begin iterator */
+    /**
+     * begin iterator
+     */
     iterator begin() noexcept
     {
       return start_;
     }
-    /** end iterator */
+    /**
+     * end iterator
+     */
     iterator end() noexcept
     {
       return end_;
     }
-    /** const begin iterator */
+    /**
+     * const begin iterator
+     */
     const_iterator begin() const noexcept
     {
       return start_;
     }
-    /** const end iterator */
+    /**
+     * const end iterator
+     */
     const_iterator end() const noexcept
     {
       return end_;
     }
-    /** cbegin iterator */
+    /**
+     * cbegin iterator
+     */
     const_iterator cbegin() const noexcept
     {
       return start_;
     }
-    /** cend iterator */
+    /**
+     * cend iterator
+     */
     const_iterator cend() const noexcept
     {
       return end_;
     }
 
-    /** reverse iterators */
+    /**
+     * reverse iterators
+     */
     reverse_iterator rbegin() noexcept
     {
       return reverse_iterator(end_);
@@ -370,7 +393,9 @@ namespace scfa::core
       return const_reverse_iterator(start_);
     }
 
-    // STL-compatible aliases used by runtime code.
+    /**
+     * STL-compatible aliases used by runtime code.
+     */
     [[nodiscard]] size_type size() const noexcept
     {
       return Size();
@@ -534,7 +559,9 @@ namespace scfa::core
       return first;
     }
 
-    /** Destroys every element; keeps the storage. */
+    /**
+     * Destroys every element; keeps the storage.
+     */
     void Clear() noexcept
     {
       detail::DestroyRange(start_, end_);
@@ -688,7 +715,9 @@ namespace scfa::core
       ResetInline_();
     }
 
-    /// A heap block `ReleaseHeapStorage` handed over: the block and the end of its live elements.
+    /**
+     * A heap block `ReleaseHeapStorage` handed over: the block and the end of its live elements.
+     */
     struct ReleasedBlock
     {
       T* begin = nullptr;
@@ -711,7 +740,9 @@ namespace scfa::core
       return released;
     }
 
-    /// Destroys the elements of a block `ReleaseHeapStorage` handed over and frees it.
+    /**
+     * Destroys the elements of a block `ReleaseHeapStorage` handed over and frees it.
+     */
     static void FreeReleasedBlock(
       const ReleasedBlock& released
     ) noexcept
@@ -1043,10 +1074,14 @@ namespace scfa::core
   {
     using Base = FastVectorInline<T>;
 
-    // Element size in bytes (void is not a valid element, but keep generic math)
+    /**
+     * Element size in bytes (void is not a valid element, but keep generic math)
+     */
     static constexpr size_t ElemSize = std::is_void_v<T> ? 1 : sizeof(T);
 
-    // Compute index of pointer p relative to base in elements
+    /**
+     * Compute index of pointer p relative to base in elements
+     */
     static size_t index_of(
       const T* base,
       const T* p
@@ -1055,7 +1090,9 @@ namespace scfa::core
       return static_cast<size_t>(p - base);
     }
 
-    // Get pointer at element index from base
+    /**
+     * Get pointer at element index from base
+     */
     static T* ptr_at(
       T* base,
       size_t idx
@@ -1066,15 +1103,12 @@ namespace scfa::core
 
   public:
     /**
-     * The inline window is raw, suitably aligned storage -- not `T[N]`. Only
-     * `[start_, end_)` ever holds objects, exactly as in the shipped container:
-     * a slot past `end_` is bytes, whether it sits here or on the heap. That is
-     * what makes non-trivial elements (`WeakPtr<T>`, `SOffsetInfo`, strings)
-     * safe: an abandoned inline slot after a heap grow is not a live object
-     * whose destructor would run a second time.
+     * The inline window is raw, suitably aligned storage -- not `T[N]`. Only `[start_, end_)` ever holds objects,
+     * exactly as in the shipped container: a slot past `end_` is bytes, whether it sits here or on the heap. That is
+     * what makes non-trivial elements (`WeakPtr<T>`, `SOffsetInfo`, strings) safe: an abandoned inline slot after a
+     * heap grow is not a live object whose destructor would run a second time. A spilled vector stores a native
+     * capacity pointer in the abandoned inline window, even when its live inline payload is smaller than one.
      */
-    // A spilled vector stores a native capacity pointer in the abandoned
-    // inline window, even when its live inline payload is smaller than one.
     union InlineWindow
     {
       InlineWindow() noexcept {}
@@ -1133,18 +1167,8 @@ namespace scfa::core
     }
 
     /**
-     * For `FastVectorN<unsigned int, 2>`, releases heap storage when active and
-     * rebinds lanes back to inline storage metadata.
-     */
-    /**
-     * Copies another vector's elements into this one's own storage: seat the
-     * lanes on this object's inline block, then `AssignFrom` the source. An
-     * implicitly-generated copy would duplicate the raw pointer lanes and leave
-     * the copy aliasing the source's inline buffer.
-     */
-    /**
-     * Binds the copy to its own one-slot inline window, then copies the source
-     * through AssignFrom, allocating only when the source outgrows it.
+     * Copies the elements into this vector's own storage: its inline window, or a heap block only when the source
+     * outgrows that. The copy the compiler makes would share the source's inline buffer.
      */
     FastVectorN(
       const FastVectorN& other
@@ -1226,7 +1250,9 @@ namespace scfa::core
       return *this;
     }
 
-    /** Ensure capacity is at least newSize elements. */
+    /**
+     * Ensure capacity is at least newSize elements.
+     */
     void Grow(
       size_t newSize
     )
@@ -1514,7 +1540,9 @@ namespace scfa::core
       return this;
     }
 
-    // Reset to inline storage and copy from a plain FastVector view
+    /**
+     * Reset to inline storage and copy from a plain FastVector view
+     */
     void ResetFrom(
       const FastVector<T>& src
     )
@@ -1523,7 +1551,9 @@ namespace scfa::core
       CopyFromRaw_(src.start_, static_cast<size_t>(src.end_ - src.start_));
     }
 
-    // Reset to inline storage and copy from another FastVectorN
+    /**
+     * Reset to inline storage and copy from another FastVectorN
+     */
     void ResetFrom(
       const FastVectorN<T, N>& src
     )
@@ -1631,10 +1661,6 @@ namespace scfa::core
      * live objects, so this is assignment (not construction). Returns the
      * final (lowest) destination pointer written.
      */
-    /**
-     * Assigns the two `Vec3f` lanes and sort-key/weight floats directly, then calls
-     * `scfa::fastvector_uint::cpy` for `mCategory.mWords` per element.
-     */
     static T* CopyBackwardAssign(
       const T* last,
       T* resultLast,
@@ -1715,11 +1741,9 @@ namespace scfa::core
     }
 
     /**
-     * Copy 'count' elements from raw memory; expand to exact-fit heap if count > N
-     */
-    /**
-     * The destroy-after-copy order matters and is why this is one body rather than two: the source range may alias the
-     * destination when a vector is rebound to its own inline buffer.
+     * Copies `count` elements from raw memory, into a heap block of that size when there are more than N. The order
+     * (copy, then destroy) matters: the source may alias the destination when a vector is rebound to its own inline
+     * buffer.
      */
     void CopyFromRaw_(
       const T* src,
@@ -1767,7 +1791,9 @@ namespace scfa::core
       this->capacity_ = p + count;
     }
 
-    /** Reallocate to exactly newCap elements; preserve contents. */
+    /**
+     * Reallocate to exactly newCap elements; preserve contents.
+     */
     void GrowToCapacity(
       size_t newCap
     )
@@ -2124,7 +2150,9 @@ namespace scfa::core
 
 namespace scfa
 {
-  // Binary symbols use scfa::fastvector / scfa::fastvector_n.
+  /**
+   * Binary symbols use scfa::fastvector / scfa::fastvector_n.
+   */
   template <class T>
   using fastvector = core::FastVector<T>;
 

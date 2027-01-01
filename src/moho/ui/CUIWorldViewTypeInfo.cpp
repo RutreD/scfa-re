@@ -77,8 +77,10 @@ void moho::register_CUIWorldViewTypeInfoStartup()
   (void)AcquireCUIWorldViewTypeInfo();
 }
 
-// Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run this descriptor registration ahead of every
+ * consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CUIWorldViewTypeInfoStartup_086dca0,
   moho::register_CUIWorldViewTypeInfoStartup

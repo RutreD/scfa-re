@@ -113,7 +113,7 @@ func (s *server) submitRequest(w http.ResponseWriter, r *http.Request, cfg *Conf
 			continue
 		}
 		row := hostPlacement{Host: p.h.cfg.Name, Region: h.Region, Load: h.Load}
-		if !h.Reachable || !h.PlayerHosting || s.draining(p.h.cfg.Name) {
+		if !h.Reachable || !h.PlayerHosting || s.draining(p.h.cfg.Name) || !s.takesGames(p.h.cfg.Name) {
 			reasons = append(reasons, p.h.cfg.Name+": doesn't take players' games now")
 			row.Reason = "doesn't take players' games now"
 			rows = append(rows, row)

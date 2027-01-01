@@ -14,15 +14,19 @@
 // With `SCFA_LIGHT_LAYER` defined, and the helpers of RayPointsShader.h and LightLayerShader.h in front, `LightsCS`
 // adds the light to the points of the light layer (`ren_LightLayer`) instead, which draws it.
 
+#include "moho/render/lights/NightLimitShader.h"
+
 namespace moho
 {
   inline constexpr int kDynamicLightSlots = 96;
-  // Added in our engine implementation (ren_DynamicLightTiles): the view in tiles, one bit each, a row in two words.
+  /**
+   * Added in our engine implementation (ren_DynamicLightTiles): the view in tiles, one bit each, a row in two words.
+   */
   inline constexpr int kDynamicLightTileColumns = 64;
   inline constexpr int kDynamicLightTileRows = 40;
   inline constexpr int kDynamicLightTileWords = kDynamicLightTileRows * 2;
 
-  inline constexpr char kDynamicLightsShaderSource[] = R"hlsl(
+  inline constexpr char kDynamicLightsShaderSource[] = SCFA_NIGHT_LIMIT_HLSL R"hlsl(
 cbuffer LightConstants : register(b0)
 {
     row_major float4x4 InverseViewProjection; // without the camera's position: world = p.xyz / p.w + Eye.xyz (EyeRelative.h)
@@ -34,6 +38,7 @@ cbuffer LightConstants : register(b0)
     float4 Lights[192]; // per light: position and radius; colour times intensity, unused
     uint4 DrawTiles[20];    // one bit per tile of the view (64 across, a row in two words): a light can change its pixels
     uint4 ComputeTiles[20]; // those tiles and the ones around them: their samples are computed
+    float4 Night;           // how much more light open ground has at noon than now, per colour (0: day); unused
 #ifdef SCFA_LIGHT_LAYER
     float4 RayGrid;         // the layer's points (RayPointsShader.h)
 #endif
@@ -229,7 +234,9 @@ float4 LightsCompositePS(float4 position : SV_Position) : SV_Target
 
 // With a copy of the frame: the light on the pixel's own colour, filling the room between it and white smoothly and
 // never more than Params.z of it, so bright ground does not turn white under a flash and the effect stays visible. Held
-// to Limits.x of the pixel's own brightness as the terrain's lights are, so it stays in step with the exposure.
+// to Limits.x of the pixel's own brightness as the terrain's lights are, so it stays in step with the exposure. By
+// night the pixel is dark because its light is gone: a light shines on the colour it has at noon and may take it there
+// (NightLimit), a faint one less so, which leaves the ground between the lights dark.
 float4 LightsOverPS(float4 position : SV_Position) : SV_Target
 {
     const bool unlit = SkipUnlitTile(position);
@@ -238,12 +245,18 @@ float4 LightsOverPS(float4 position : SV_Position) : SV_Target
     if (unlit && any(light > 0.0)) {
         return float4(1.0, 0.0, 1.0, 1.0); // check picture: a skipped pixel that has light
     }
-    const float3 added = lit * light;
-    const float top = max(added.x, max(added.y, added.z));
     const float litTop = max(lit.x, max(lit.y, lit.z));
+    float3 own = lit * (1.0 + Night.rgb);
+    float ownTop = max(own.x, max(own.y, own.z));
+    own *= min(max(litTop, 0.8) / max(ownTop, 0.0001), 1.0); // what glows by itself is no brighter by day
+    ownTop = min(ownTop, max(litTop, 0.8));
+    const float glow = max(light.x, max(light.y, light.z));
+    const float2 limit = NightLimit(ownTop, litTop);
+    const float3 added = NightColour(lerp(lit, own, glow / (glow + 2.0)) * light, limit.y);
+    const float top = max(added.x, max(added.y, added.z));
     const float share = Limits.x / (1.0 + Limits.w * litTop * litTop);
-    const float room = min(Params.z * max(Params.w - litTop, 0.0), share * max(litTop, 0.2));
-    const float fill = room * (1.0 - exp(-top / max(room, 0.001)));
+    const float room = min(Params.z * max(Params.w - litTop, 0.0), max(share * max(litTop, 0.2), limit.x - litTop));
+    const float fill = NightFill(top, room, limit.y);
     return float4(lit + added * (fill / max(top, 0.0001)), 1.0);
 }
 )hlsl";

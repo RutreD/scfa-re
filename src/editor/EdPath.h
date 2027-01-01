@@ -7,7 +7,9 @@
 
 namespace scfa::editor
 {
-  /** A path from UTF-8 text (std::filesystem::u8path, deprecated in C++20). */
+  /**
+   * A path from UTF-8 text (std::filesystem::u8path, deprecated in C++20).
+   */
   [[nodiscard]] inline std::filesystem::path PathFromUtf8(
     const std::string& text
   )

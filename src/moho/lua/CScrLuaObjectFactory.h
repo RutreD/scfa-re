@@ -201,7 +201,9 @@ namespace moho
      */
     LuaPlus::LuaObject Get(LuaPlus::LuaState* state);
 
-    /** Added in our engine implementation: after a saved game's Lua state is loaded into `state`. */
+    /**
+     * Added in our engine implementation: after a saved game's Lua state is loaded into `state`.
+     */
     static std::size_t RebindLoadedFactoryObjects(LuaPlus::LuaState* state);
 
   protected:
@@ -235,7 +237,9 @@ namespace moho
     }
 
   private:
-    /** Chains to `CScrLuaObjectFactory`, which claims the next factory-object index. */
+    /**
+     * Chains to `CScrLuaObjectFactory`, which claims the next factory-object index.
+     */
     CScrLuaMetatableFactory() = default;
   };
 

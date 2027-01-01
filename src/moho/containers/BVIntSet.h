@@ -50,9 +50,13 @@ namespace moho
   {
     static scfa::RType* sType;
 
-    // Word index (32 values per word) of the first represented block.
+    /**
+     * Word index (32 values per word) of the first represented block.
+     */
     unsigned int mFirstWordIndex{0};
-    // Packed presence bits in contiguous 32-value words.
+    /**
+     * Packed presence bits in contiguous 32-value words.
+     */
     scfa::core::FastVectorN<unsigned int, 2> mWords{};
 
     /**

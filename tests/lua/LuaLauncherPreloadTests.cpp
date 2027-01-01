@@ -38,6 +38,7 @@ namespace
       end
       function LOG() end
       function WARN() end
+      function ForkThread() end
     )LUA");
     Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua") + R"LUA(
       local function Fake(hosted)

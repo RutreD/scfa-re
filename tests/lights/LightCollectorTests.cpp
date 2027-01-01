@@ -7,14 +7,18 @@
 // Build: cmake --build --preset clang-x64-release --target scfa_light_tests
 // Run:   build\clang-x64-release\tests\scfa_light_tests.exe   (exit code = failures)
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
+#include <string_view>
 #include <vector>
 
+#include "../StockEffects.h"
 #include "moho/render/lights/LightCollector.h"
 #include "moho/render/lights/LightModel.h"
+#include "moho/render/lights/SharedBeams.h"
 
 namespace
 {
@@ -42,7 +46,9 @@ namespace
     return std::fabs(a - b) <= eps;
   }
 
-  // A CreateLightParticle flash: constant size, no motion.
+  /**
+   * A CreateLightParticle flash: constant size, no motion.
+   */
   Emission Flash(
     const float size,
     const float birth = 0.0f,
@@ -58,7 +64,9 @@ namespace
     return e;
   }
 
-  // sizes taken from the calibration table in LightModel.h
+  /**
+   * sizes taken from the calibration table in LightModel.h
+   */
   constexpr float kNukeSize = 300.0f;
   constexpr float kT3Size = 20.0f;
   constexpr float kT2Size = 5.0f;
@@ -151,9 +159,12 @@ namespace
     CHECK(c.Stored() == 2); // nuke and T3 stay
     c.SetQuality(model::kLow);
     CHECK(c.Stored() == 1);
-    c.SetQuality(model::kOff);
-    CHECK(c.Stored() == 0);
+    c.SetQuality(model::kOff); // kept for a switch back on in a paused game, where no new light comes
+    CHECK(c.Stored() == 1);
+    c.Add(Flash(kNukeSize));
+    CHECK(c.Stored() == 1);
     c.SetQuality(99); // clamped to Ultra
+    CHECK(c.Stored() == 1);
     CHECK(c.Quality() == model::kUltra);
     c.SetQuality(-3);
     CHECK(c.Quality() == model::kOff);
@@ -637,16 +648,84 @@ namespace
     c.Update(5.0f, 16, out);
     CHECK(out.empty());
   }
+
+  /**
+   * Beams that end at one place share their light; one that ends out of the others' reach keeps all of it.
+   */
+  void TestSharedBeams()
+  {
+    using moho::lights::BeamEnd;
+    std::vector<float> shares;
+    moho::lights::SharesOfBeams({}, shares);
+    CHECK(shares.empty());
+    std::vector<BeamEnd> ends(20, BeamEnd{{10.0f, 1.0f, 10.0f}, 5.0f, 1.0f});
+    ends.push_back({{40.0f, 1.0f, 10.0f}, 5.0f, 1.0f});
+    moho::lights::SharesOfBeams(ends, shares);
+    CHECK(shares.size() == ends.size());
+    float sum = 0.0f;
+    for (std::size_t i = 0; i < 20; ++i) {
+      sum += shares[i];
+    }
+    CHECK(std::abs(sum - std::sqrt(20.0f)) < 0.01f);
+    CHECK(shares[20] == 1.0f);
+    // as one beam wanders off, its share grows without a jump and reaches the whole at the edge of the light
+    float last = 0.0f;
+    for (int step = 0; step <= 50; ++step) {
+      const float away = 0.12f * static_cast<float>(step);
+      moho::lights::SharesOfBeams({{{0.0f, 0.0f, 0.0f}, 5.0f, 1.0f}, {{0.0f, 0.0f, away}, 5.0f, 1.0f}}, shares);
+      CHECK(shares[0] == shares[1]);
+      CHECK(step == 0 ? std::abs(shares[0] - std::sqrt(0.5f)) < 0.001f : shares[0] >= last && shares[0] - last < 0.02f);
+      last = shares[0];
+    }
+    CHECK(last == 1.0f);
+    // the order of the list does not matter, and ends apart along any axis are apart
+    moho::lights::SharesOfBeams(
+      {{{9.0f, 0.0f, 0.0f}, 5.0f, 1.0f},
+       {{0.0f, 9.0f, 0.0f}, 5.0f, 1.0f},
+       {{0.0f, 0.0f, 9.0f}, 5.0f, 1.0f},
+       {{9.0f, 1.0f, 0.0f}, 5.0f, 1.0f}},
+      shares
+    );
+    CHECK(shares[1] == 1.0f && shares[2] == 1.0f && shares[0] == shares[3] && shares[0] < 0.8f);
+    // twenty build beams on the place a laser hits take little from it; the laser dims them as one of them would
+    ends.assign(20, BeamEnd{{0.0f, 0.0f, 0.0f}, 5.0f, 1.0f});
+    ends.push_back({{0.0f, 0.0f, 0.0f}, 5.0f, 20.0f});
+    moho::lights::SharesOfBeams(ends, shares);
+    CHECK(std::abs(shares[20] - std::sqrt(0.5f)) < 0.01f);
+    CHECK(std::abs(shares[0] - 1.0f / std::sqrt(21.0f)) < 0.01f);
+    // hundreds in one place: each counts a bounded number of the others
+    ends.assign(1000, BeamEnd{{0.0f, 0.0f, 0.0f}, 5.0f, 1.0f});
+    moho::lights::SharesOfBeams(ends, shares);
+    CHECK(std::all_of(shares.begin(), shares.end() - 64, [](const float share) {
+      return share <= 0.13f && share >= 0.08f;
+    }));
+  }
 } // namespace
 
-int RunGridTests(int& checks);       // LightGridTests.cpp
-int RunPatchTests(int& checks);      // LightEffectPatchTests.cpp
-int RunTextureTests(int& checks);    // LightTextureTests.cpp
-int RunMeshTests(int& checks);       // LightMeshEmissionTests.cpp
-int RunWaterLevelTests(int& checks); // LightWaterLevelTests.cpp
+int RunGridTests(int& checks);            // LightGridTests.cpp
+int RunPatchTests(int& checks);           // LightEffectPatchTests.cpp
+int RunStockPatchTests(int& checks);      // the same file, on the game's own effect files
+int RunTextureTests(int& checks);         // LightTextureTests.cpp
+int RunMeshTests(int& checks);            // LightMeshEmissionTests.cpp
+int RunWaterLevelTests(int& checks);      // LightWaterLevelTests.cpp
+int RunStockWaterLevelTests(int& checks); // the same file, on the game's own effect files
 
-int main()
+// With --stock only the checks on the game's own effect files, a test of its own in ctest.
+int main(
+  const int argc,
+  const char* const* const argv
+)
 {
+  if (argc > 1 && std::string_view(argv[1]) == "--stock") {
+    if (stock_effects::Read("mesh.fx").empty()) {
+      std::printf("skipped: %s\n", stock_effects::kNoFolder);
+      return stock_effects::kSkipped;
+    }
+    gFailures += RunStockPatchTests(gChecks);
+    gFailures += RunStockWaterLevelTests(gChecks);
+    std::printf("%d checks, %d failures\n", gChecks, gFailures);
+    return gFailures == 0 ? 0 : 1;
+  }
   TestModelClasses();
   TestOffIsFree();
   TestQualityGate();
@@ -667,6 +746,7 @@ int main()
   TestTrackedLights();
   TestTrackedMotionAtFrameRate();
   TestGain();
+  TestSharedBeams();
   TestManyLightsInPool();
   TestClear();
   gFailures += RunGridTests(gChecks);

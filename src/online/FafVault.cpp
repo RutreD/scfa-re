@@ -23,7 +23,9 @@ namespace scfa::online
 {
   namespace
   {
-    /** The `included` resources of a JSON:API answer, by "type/id". */
+    /**
+     * The `included` resources of a JSON:API answer, by "type/id".
+     */
     using Included = std::map<std::string, const JsonNode*>;
 
     Included IndexIncluded(
@@ -42,7 +44,9 @@ namespace scfa::online
       return out;
     }
 
-    /** A resource's to-one relationship, resolved through `included`; null when absent. */
+    /**
+     * A resource's to-one relationship, resolved through `included`; null when absent.
+     */
     const JsonNode* One(
       const JsonNode& resource,
       const char* const name,
@@ -59,7 +63,9 @@ namespace scfa::online
       return found != included.end() ? found->second : nullptr;
     }
 
-    /** A resource's to-many relationship, resolved through `included` (those it lists that are there). */
+    /**
+     * A resource's to-many relationship, resolved through `included` (those it lists that are there).
+     */
     std::vector<const JsonNode*> Many(
       const JsonNode& resource,
       const char* const name,
@@ -91,7 +97,9 @@ namespace scfa::online
       return attributes != nullptr ? *attributes : kNone;
     }
 
-    /** A member that may be a number or a text holding one. */
+    /**
+     * A member that may be a number or a text holding one.
+     */
     double NumberOf(
       const JsonNode& node,
       const char* const key,
@@ -154,6 +162,11 @@ namespace scfa::online
       }
       return root;
     }
+
+    /**
+     * What means something in an RSQL filter, even in quotes.
+     */
+    constexpr std::string_view kRsqlSigns = "\"\\*;(),'";
 
     std::string Query(
       const std::vector<std::pair<std::string, std::string>>& parameters
@@ -229,7 +242,7 @@ namespace scfa::online
   {
     std::string out;
     for (const char c : text) {
-      if (std::string("\"\\*;(),'").find(c) == std::string::npos) {
+      if (!kRsqlSigns.contains(c)) {
         out += c;
       }
     }
@@ -278,7 +291,8 @@ namespace scfa::online
 
   namespace
   {
-    /** A date bound as the API takes it: a bare YYYY-MM-DD widened to the day's start (or end); "" when it's neither.
+    /**
+     * A date bound as the API takes it: a bare YYYY-MM-DD widened to the day's start (or end); "" when it's neither.
      */
     std::string DateBound(
       const std::string& text,
@@ -292,7 +306,9 @@ namespace scfa::online
       return IsoSeconds(value) > 0 ? value : std::string();
     }
 
-    /** One of `allowed`, upper-cased; "" for anything else. */
+    /**
+     * One of `allowed`, upper-cased; "" for anything else.
+     */
     std::string OneOf(
       const std::string& text,
       const std::initializer_list<const char*> allowed
@@ -552,6 +568,23 @@ namespace scfa::online
     return replayBase + "/" + digits;
   }
 
+  std::string ReplayFileUrl(
+    const std::string& contentBase,
+    const std::string& id
+  )
+  {
+    std::uint64_t game = 0;
+    const auto [end, error] = std::from_chars(id.data(), id.data() + id.size(), game);
+    if (error != std::errc{} || end != id.data() + id.size()) {
+      return {};
+    }
+    std::string url = contentBase + "/replays/";
+    for (const std::uint64_t part : {100'000'000u, 1'000'000u, 10'000u, 100u}) {
+      url += std::to_string(game / part % 100) + "/";
+    }
+    return url + std::to_string(game) + ".fafreplay";
+  }
+
   std::string MapContentUrl(
     const std::string& contentBase,
     const std::string& folder,
@@ -594,12 +627,22 @@ namespace scfa::online
   )
   {
     std::vector<std::string> clauses{"latestVersion.hidden==\"false\""};
-    std::istringstream words(RsqlSafe(query.name));
+    const auto has = [](const std::string& field, const std::string& text) {
+      return field + "==\"*" + text + "*\"";
+    };
+    // A character that RSQL has a use for parts a word: "Ann's" finds the mod as "Ann" and "s", but not as "Anns".
+    std::string name = query.name;
+    std::ranges::replace_if(name, [](const char c) {
+      return kRsqlSigns.contains(c);
+    }, ' ');
+    std::istringstream words(name);
     for (std::string word; words >> word;) {
-      clauses.push_back("displayName==\"*" + word + "*\"");
+      clauses.push_back(
+        "(" + has("displayName", word) + "," + has("author", word) + "," + has("uploader.login", word) + ")"
+      );
     }
     if (const std::string author = RsqlSafe(query.author); !author.empty()) {
-      clauses.push_back("(author==\"*" + author + "*\",uploader.login==\"*" + author + "*\")");
+      clauses.push_back("(" + has("author", author) + "," + has("uploader.login", author) + ")");
     }
     if (query.type == "UI" || query.type == "SIM") {
       clauses.push_back("latestVersion.type==\"" + query.type + "\"");

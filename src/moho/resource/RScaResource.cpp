@@ -8,7 +8,9 @@
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
 #include "scfa/core/utils/SharedPtrUtils.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/misc/FileWaitHandleSet.h"
+#include "moho/resource/FileNames.h"
 #include "moho/resource/ResourceManager.h"
 #include "moho/serialization/PrefetchHandleBase.h"
 
@@ -96,6 +98,38 @@ namespace moho
     }
   }
 
+  bool ScaFileHoldsAll(
+    const char* const bytes,
+    const std::size_t size
+  ) noexcept
+  {
+    if (size < sizeof(SScaHeader)) {
+      return false;
+    }
+    SScaHeader header;
+    std::memcpy(&header, bytes, sizeof(header));
+    // The header's first count is that of the frames, its second that of the bones in one (CAnimationManipulator.cpp).
+    const std::uint32_t frames = header.boneCount;
+    const std::uint32_t tracks = header.keysPerBone;
+    if (!resource_file::HoldsNames(bytes, size, header.field_14, tracks)) {
+      return false;
+    }
+    if (frames == 0u && header.version >= 5u) {
+      return true; // nobody reads what would follow
+    }
+    const std::uint64_t firstFrame = std::uint64_t{header.animDataOffset} + sizeof(SScaAnimDataHeader);
+    if (firstFrame > size) {
+      return false;
+    }
+    // The names are in the file, so there are no more bones than it has bytes, and this product fits.
+    const std::uint64_t frameBytes = 8u + std::uint64_t{tracks} * sizeof(SScaAnimKey);
+    // The duration decides which frame is read, so it has to be a number, and none below zero.
+    constexpr std::uint32_t kInfinityBits = 0x7F800000u;
+    constexpr std::uint32_t kMinusZeroBits = 0x80000000u;
+    const bool durationIsOne = header.field_0C < kInfinityBits || header.field_0C == kMinusZeroBits;
+    return frames <= (size - firstFrame) / frameBytes && (frames == 0u || durationIsOne);
+  }
+
   /**
    * Reads an SCA animation file from disk via DISK_ReadFile, copies the buffer into the resource, and applies a
    * quaternion rotation fixup for files with version < 5.
@@ -107,6 +141,10 @@ namespace moho
     scfa::MemBuffer<char> fileData = DISK_ReadFile(filename);
 
     if (!fileData.mBegin) {
+      return false;
+    }
+    if (!ScaFileHoldsAll(fileData.mBegin, fileData.Size())) {
+      scfa::Warnf("The animation %s is damaged: its header names more than the file has. It is not loaded.", filename);
       return false;
     }
 

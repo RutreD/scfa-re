@@ -24,7 +24,9 @@ namespace moho
   public:
     [[nodiscard]] static SmaaRenderer& Get();
 
-    /** On for this frame: `ren_Fxaa` is 2, and the renderer and the programs allow it. */
+    /**
+     * On for this frame: `ren_Fxaa` is 2, and the renderer and the programs allow it.
+     */
     [[nodiscard]] bool IsActive();
 
     /**
@@ -33,7 +35,9 @@ namespace moho
      */
     void Render(scfa::gal::RenderTarget& copy, int width, int height);
 
-    /** Frees the working targets and programs (a device reset or exit). */
+    /**
+     * Frees the working targets and programs (a device reset or exit).
+     */
     void Release();
 
   private:

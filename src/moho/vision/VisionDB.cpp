@@ -16,8 +16,10 @@ using namespace moho;
 
 namespace moho
 {
-  /// Added in our engine implementation: switch for the chain tail/predecessor hints (see
-  /// gChainTails). Live.
+  /**
+   * Added in our engine implementation: switch for the chain tail/predecessor hints (see
+   * gChainTails). Live.
+   */
   bool wld_VisionChainHints = true;
   TConVar<bool> gTConVar_wld_VisionChainHints(
     "wld_VisionChainHints",
@@ -25,8 +27,10 @@ namespace moho
     &wld_VisionChainHints
   );
 
-  /// Added in our engine implementation: switch for NewHandle's identical-entry shortcut (see
-  /// gLastNewEntry). Live.
+  /**
+   * Added in our engine implementation: switch for NewHandle's identical-entry shortcut (see
+   * gLastNewEntry). Live.
+   */
   bool wld_VisionRepeatInsert = true;
   TConVar<bool> gTConVar_wld_VisionRepeatInsert(
     "wld_VisionRepeatInsert",
@@ -100,7 +104,9 @@ namespace
     return (entry.mIsReal && entry.mVisible) ? EVisionEntryResult::Circle : EVisionEntryResult::Descend;
   }
 
-  /// `VisionDB::TryAdd`'s depth-first walk, into any vector-like accumulator.
+  /**
+   * `VisionDB::TryAdd`'s depth-first walk, into any vector-like accumulator.
+   */
   template <class Accumulator>
   void AccumulateVisibleCircles(
     Accumulator& accumulator,
@@ -124,8 +130,10 @@ namespace
     }
   }
 
-  // Parallel fog-of-war collection: expand the top of the tree until there are this many
-  // independent subtrees, and run them in chunks of this many.
+  /**
+   * Parallel fog-of-war collection: expand the top of the tree until there are this many
+   * independent subtrees, and run them in chunks of this many.
+   */
   constexpr std::size_t kVisionParallelMinSubtrees = 64u;
   constexpr std::size_t kVisionParallelTargetSubtrees = 512u;
   constexpr std::size_t kVisionParallelGrain = 32u;
@@ -189,7 +197,9 @@ namespace
     gLastNewEntry = SLastNewEntry{};
   }
 
-  /// The last node of the chain `parent` contains, from the hint when it is still true.
+  /**
+   * The last node of the chain `parent` contains, from the hint when it is still true.
+   */
   [[nodiscard]] VisionDB::Entry* ChainTailHint(
     const VisionDB::Entry* const parent
   ) noexcept
@@ -204,7 +214,9 @@ namespace
     return it->second;
   }
 
-  /// The node of `parent`'s chain that links to `entry`, from the hint when it is still true.
+  /**
+   * The node of `parent`'s chain that links to `entry`, from the hint when it is still true.
+   */
   [[nodiscard]] VisionDB::Entry* ChainPreviousHint(
     const VisionDB::Entry* const parent,
     const VisionDB::Entry* const entry
@@ -588,7 +600,9 @@ void VisionDB::Init(
   GenerateQuadTree(root, halfSize, 0, 1);
 }
 
-/** Recursively subdivides `parent` into four quadrant child nodes (NW, SW, NE, SE) when `level < maxLevel`. */
+/**
+ * Recursively subdivides `parent` into four quadrant child nodes (NW, SW, NE, SE) when `level < maxLevel`.
+ */
 void VisionDB::GenerateQuadTree(
   Entry* const parent,
   const moho::math::Vector2f& size,

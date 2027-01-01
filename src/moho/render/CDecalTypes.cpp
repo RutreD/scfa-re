@@ -31,9 +31,11 @@ namespace
   struct SDecalInfoSerializer : scfa::SerSaveLoadHelper<moho::SDecalInfo>
   {};
 
-  // compiler-generated dynamic initializer for this global runs the real
-  // `scfa::SerSaveLoadHelper<SDecalInfo>` ctor and registers the real destructor
-  // via `atexit`.
+  /**
+   * compiler-generated dynamic initializer for this global runs the real
+   * `scfa::SerSaveLoadHelper<SDecalInfo>` ctor and registers the real destructor
+   * via `atexit`.
+   */
   SDecalInfoSerializer gSDecalInfoSerializer;
 
   // `DestroySDecalInfoRange`/`DestroySDecalInfoRangeThiscallAdapter`/`ClearSDecalInfoVectorUsedRange`
@@ -59,7 +61,9 @@ namespace moho
 {
   scfa::RType* SDecalInfo::sType = nullptr;
 
-  /** Releases one decal-info payload. */
+  /**
+   * Releases one decal-info payload.
+   */
   SDecalInfo::~SDecalInfo() = default;
 
   /**

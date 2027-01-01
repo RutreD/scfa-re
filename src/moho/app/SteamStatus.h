@@ -14,17 +14,86 @@
  * SCFA_STEAM_OVERLAY_LIBRARY a stand-in overlay).
  */
 
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace scfa::online
+{
+  struct SteamFriend;
+}
+
+namespace scfa::netlink
+{
+  class ISidePathSource;
+}
+
 namespace moho
 {
-  /** Leaves Steam alone in this process: the map editor, which runs the game's app inside it, isn't the game. */
+  /**
+   * Leaves Steam alone in this process: the map editor, which runs the game's app inside it, isn't the game.
+   */
   void STEAM_Disable();
 
-  /** At start, after the profile is read and before the graphics device (CScApp::Init). */
+  /**
+   * At start, after the profile is read and before the graphics device (CScApp::Init).
+   */
   void STEAM_Start();
 
-  /** Each frame (CScApp::Main); works once a second: the option turned on or off, Steam's messages, a retry. */
+  /**
+   * Each frame (CScApp::Main); works once a second: the option turned on or off, Steam's messages, a retry.
+   */
   void STEAM_Frame();
 
-  /** At exit (CScApp::Destroy): Steam no longer shows the game. */
+  /**
+   * The connections to other players over Steam (online/SteamNetwork.h) for the game's links; null with /nosteam, in
+   * test runs without a stand-in and with net_Steam 0. Any thread, as what it returns.
+   */
+  [[nodiscard]] std::shared_ptr<scfa::netlink::ISidePathSource> STEAM_Network();
+
+  /**
+   * "ready", "starting", "failed" or "off": whether a game can run over Steam now. Starts Steam's networking.
+   */
+  [[nodiscard]] std::string STEAM_NetworkState();
+
+  /**
+   * Whether a Steam client is connected now.
+   */
+  [[nodiscard]] bool STEAM_Connected();
+
+  /**
+   * The player's Steam friends who are online (online/SteamInvites.h); nothing while Steam isn't connected.
+   */
+  [[nodiscard]] std::optional<std::vector<scfa::online::SteamFriend>> STEAM_Friends();
+
+  /**
+   * Sends the friend an invite with this text (SteamInviteText); false when Steam didn't take it.
+   */
+  [[nodiscard]] bool STEAM_InviteFriend(std::uint64_t person, const std::string& text);
+
+  /**
+   * What Steam shows friends about the player's game (its rich presence); empty: only that they play.
+   */
+  void STEAM_ShowGame(const std::map<std::string, std::string>& values);
+
+  /**
+   * A friend's invite the player accepted in Steam, or a friend they joined there.
+   */
+  struct SteamJoin
+  {
+    std::string friendName; ///< empty: not known
+    std::string text;
+  };
+  /**
+   * Those since the last call.
+   */
+  [[nodiscard]] std::vector<SteamJoin> STEAM_TakeJoins();
+
+  /**
+   * At exit (CScApp::Destroy): Steam no longer shows the game.
+   */
   void STEAM_Stop();
 } // namespace moho

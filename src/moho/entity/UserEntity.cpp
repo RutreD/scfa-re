@@ -32,7 +32,9 @@
 
 namespace
 {
-  // Spatial-db routing classes chosen from packed entity-id family.
+  /**
+   * Spatial-db routing classes chosen from packed entity-id family.
+   */
   constexpr std::uint32_t kSpatialDbClassLandLike = 0x100u;
   constexpr std::uint32_t kSpatialDbClassProjectile = 0x400u;
   constexpr std::uint32_t kSpatialDbClassProp = 0x200u;
@@ -286,7 +288,7 @@ namespace moho
    * Applies one replicated variable-data snapshot, refreshes mesh/pose and
    * spatial-db state, then updates fog-of-war vision handle tracking.
    */
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SyncEntityDelta
   void UserEntity::UpdateEntityHotData(
     const SSTIEntityHotData& payload
   )
@@ -296,6 +298,20 @@ namespace moho
     UpdateEntityData(whole);
   }
 #endif
+
+  namespace
+  {
+    /**
+     * Added in our engine implementation (ren_WaterMirror): what floats on the water shows in it
+     * (MeshInstance::isReflected).
+     */
+    [[nodiscard]] std::uint8_t MirroredInWater(
+      const SSTIEntityVariableData& data
+    )
+    {
+      return data.mLayerMask == LAYER_Water ? 2U : 0U;
+    }
+  } // namespace
 
   void UserEntity::UpdateEntityData(
     const SSTIEntityVariableData& variableData
@@ -395,7 +411,7 @@ namespace moho
 
     if (mMeshInstance != nullptr) {
       if (update.mScaleChanged) {
-        mMeshInstance->scale = mVariableData.mScale;
+        mMeshInstance->SetScale(mVariableData.mScale);
       }
 
       mMeshInstance->scroll1 = variableData.mScrollBeatStart;
@@ -447,9 +463,11 @@ namespace moho
     }
 
     if (mMeshInstance != nullptr) {
+      mMeshInstance->isReflected = MirroredInWater(mVariableData);
       mMeshInstance->fractionCompleteParameter = mVariableData.mFractionComplete;
       const float maxHealth = mVariableData.mMaxHealth;
       mMeshInstance->fractionHealthParameter = (maxHealth > 0.0f) ? (mVariableData.mHealth / maxHealth) : 1.0f;
+      FarTrees::Changed(*mMeshInstance); // also for the scroll values that ApplyEntityDataUpdate wrote
     }
 
     if (!console::RenderFogOfWarEnabled() || mSession == nullptr) {
@@ -593,8 +611,9 @@ namespace moho
     );
 
     if (mMeshInstance) {
-      mMeshInstance->isReflected = 0;
+      mMeshInstance->isReflected = MirroredInWater(mVariableData);
       if (IsUserUnit() == nullptr) {
+        FarTrees::Get().Add(*mMeshInstance);                                            // ren_FarTrees
         WreckGround::Get().Add(*this, static_cast<std::int32_t>(mParams.mTickCreated)); // ren_WreckGround
         ShieldRipples::Get().Add(*this);                                                // ren_ShieldRipples
       }

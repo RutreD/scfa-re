@@ -23,12 +23,16 @@ namespace moho
 
   extern bool net_ShowPanel;
 
-  // "relayed (relay/host)", "direct (host/srflx)", or "-" while not connected: the
-  // panel's path column, also used by the tray icon (#321).
+  /**
+   * "relayed (relay/host)", "direct (host/srflx)", or "-" while not connected: the
+   * panel's path column, also used by the tray icon (#321).
+   */
   [[nodiscard]] std::string NETPANEL_PathText(const SNetlinkPeerInfo& peer);
 
-  // The panel's scale from Menu Settings' scfa_menu_ice_scale (a percent; 0, unset or not finite follows ui_scale) and
-  // the profile's ui_scale (1 when unset); each clamped to what its option offers.
+  /**
+   * The panel's scale from Menu Settings' scfa_menu_ice_scale (a percent; 0, unset or not finite follows ui_scale) and
+   * the profile's ui_scale (1 when unset); each clamped to what its option offers.
+   */
   [[nodiscard]] inline float NETPANEL_Scale(
     const std::optional<double> panelPercent,
     const std::optional<double> uiScale
@@ -43,7 +47,9 @@ namespace moho
   struct SNetworkPanelLayout
   {
     static constexpr int kLogLines = 18;
-    // In addition to the title and tabs: two gaps, the path, a gap, the log controls and the footer.
+    /**
+     * In addition to the title and tabs: two gaps, the path, a gap, the log controls and the footer.
+     */
     static constexpr int kExtraRows = 6;
 
     float fit;
@@ -58,7 +64,9 @@ namespace moho
     }
   };
 
-  // Use a full log page as the height reference on every tab. Live data only changes the rows we draw.
+  /**
+   * Use a full log page as the height reference on every tab. Live data only changes the rows we draw.
+   */
   [[nodiscard]] inline SNetworkPanelLayout NETPANEL_Layout(
     const float availableWidth,
     const float availableHeight,
@@ -89,7 +97,9 @@ namespace moho
     int last; // exclusive
   };
 
-  // Lists start at the top, the log at its newest line. The list can shrink between a scroll and the next draw.
+  /**
+   * Lists start at the top, the log at its newest line. The list can shrink between a scroll and the next draw.
+   */
   [[nodiscard]] inline SNetworkPanelPage NETPANEL_Page(
     const int total,
     const int pageRows,
@@ -104,24 +114,26 @@ namespace moho
     return {scroll, limit, first, first + count};
   }
 
-  // Draws the panel when net_ShowPanel is on. The batcher's projection is the
-  // head's screen space (REN_DebugStuff sets it). Render thread.
+  /**
+   * Draws the panel when net_ShowPanel is on. The batcher's projection is the
+   * head's screen space (REN_DebugStuff sets it). Render thread.
+   */
   void NETPANEL_Draw(CD3DPrimBatcher* batcher, float headWidth, float headHeight);
 
-  // Plan WP10.10: a server-mode game's bytes from the server by lane, right-aligned to `right` from `top`, where the
-  // lockstep driver draws its network stats (ren_ShowNetworkStats). Nothing before the game's first view.
+  /**
+   * Plan WP10.10: a server-mode game's bytes from the server by lane, right-aligned to `right` from `top`, where the
+   * lockstep driver draws its network stats (ren_ShowNetworkStats). Nothing before the game's first view.
+   */
   void NETPANEL_DrawServerLanes(CD3DPrimBatcher* batcher, float right, float top);
 
-  // Flips net_ShowPanel (the key). Any thread.
+  /**
+   * Flips net_ShowPanel (the key). Any thread.
+   */
   void NETPANEL_Toggle();
 
-  // Added in our engine implementation: the net graph's level, 0-3 (console net_Graph, NetDetailsLua.cpp); the UI's
-  // netgraph.lua draws it. NETGRAPH_Step goes to the next level (Shift+F11).
-  extern int net_Graph;
-  void NETGRAPH_Step();
-
-  // A mouse message for the game window (WD3DViewport::MSWWindowProc): `x`, `y` in client pixels of a `clientWidth` x
-  // `clientHeight` client area, `wheel` the WM_MOUSEWHEEL delta.
-  [[nodiscard]] bool
-  NETPANEL_OnMouse(void* window, unsigned message, int x, int y, int clientWidth, int clientHeight, int wheel);
+  /**
+   * A mouse message for the game window (WD3DViewport::MSWWindowProc): `x`, `y` in the picture's pixels, `notches`
+   * the wheel's turn as the system gave it: a touchpad's are far below one.
+   */
+  [[nodiscard]] bool NETPANEL_OnMouse(void* window, unsigned message, int x, int y, float notches);
 } // namespace moho

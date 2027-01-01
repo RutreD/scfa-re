@@ -17,14 +17,9 @@
 namespace fa
 {
   /**
-   * \brief Owning MSVC8-layout `std::set`.
+   * Ordered set of unique keys.
    *
-   * All red-black mechanics live in `detail::rb_tree` (RbTree.h), which this
-   * container shares with `fa::map`; the key extractor is the identity, so
-   * `value_type` is the key itself.
-   *
-   * The container is the `{_Myhead, _Mysize}` pair with the comparator
-   * empty-base-optimised away.
+   * All red-black mechanics live in `detail::rb_tree` (RbTree.h), which `fa::map` shares; the value is the key.
    */
   template <class Key, class Less = std::less<Key>, class Alloc = default_rb_allocator<Key>>
   class set
@@ -44,7 +39,9 @@ namespace fa
     using reference = const value_type&;
     using const_reference = const value_type&;
 
-    /** Set elements are immutable, so both cursors are the const iterator. */
+    /**
+     * Set elements are immutable, so both cursors are the const iterator.
+     */
     using const_iterator = detail::rb_iterator<traits, true>;
     using iterator = const_iterator;
 
@@ -63,8 +60,7 @@ namespace fa
     {}
 
     /**
-     * VC8's `_Tree(_Iter _First, _Iter _Last)`: an empty tree, then
-     * `insert(_First, _Last)`.
+     * An empty set, then `insert(first, last)`.
      */
     template <class InputIt>
     set(
@@ -88,10 +84,6 @@ namespace fa
       insert(init.begin(), init.end());
     }
 
-    /**
-     * Stands a fresh empty tree up and copies every key across through `_Copy`. `UserUnit::AddToSelectionSet` uses it
-     * to snapshot a unit's selection-set names before mutating the target's.
-     */
     set(
       const set& o
     )
@@ -169,9 +161,9 @@ namespace fa
     }
 
     // -------- lookup --------
+
     /**
-     * Runs the `_Lbound` descent and confirms the landed key is not ordered
-     * after the probe, returning `end()` when the key is absent.
+     * Cursor on `k`, or `end()` when the key is absent.
      */
     [[nodiscard]] iterator find(
       const key_type& k
@@ -180,18 +172,16 @@ namespace fa
       return iterator(tree_.find_node(k));
     }
 
-    /**
-     * `rb_tree::count` (RbTree.h) carries this method's real address
-     * (`fa::set<fa::string>`) -- see that citation for the full evidence trail.
-     */
     [[nodiscard]] size_type count(
       const key_type& k
     ) const
     {
-      return tree_.count(k);
+      return tree_.count_unique(k);
     }
 
-    /** C++20 membership test: the same node walk as `find(k) != end()`. */
+    /**
+     * C++20 membership test: the same node walk as `find(k) != end()`.
+     */
     [[nodiscard]] bool contains(
       const key_type& k
     ) const
@@ -212,15 +202,11 @@ namespace fa
       return iterator(tree_.upper_bound_node(k));
     }
 
-    /**
-     * `rb_tree::equal_range` (RbTree.h) carries this method's real addresses (`fa::set<std::uint32_t>`) -- see that
-     * citation for the full evidence trail.
-     */
     [[nodiscard]] std::pair<iterator, iterator> equal_range(
       const key_type& k
     ) const
     {
-      const std::pair<typename tree_type::node_type*, typename tree_type::node_type*> range = tree_.equal_range(k);
+      const auto range = tree_.equal_range_unique(k);
       return {iterator(range.first), iterator(range.second)};
     }
 
@@ -246,8 +232,7 @@ namespace fa
     }
 
     /**
-     * VC8's `_Tree::insert(_Iter _First, _Iter _Last)`: `insert(*_First)` per element. `*first` may convert to
-     * `value_type`.
+     * Inserts each element of `[first, last)`; `*first` may convert to `value_type`.
      */
     template <class InputIt>
     void insert(
@@ -271,37 +256,31 @@ namespace fa
     }
 
     /**
-     * Unlinks the node under `pos`, repairs the black-height deficit, frees the node and returns a cursor on the
-     * following element. Emitted via `InfluenceGrid::RemoveEntry`'s `entries.erase(it)`.
+     * Unlinks the node under `pos`, frees it and returns a cursor on the following element.
      */
     iterator erase(
       iterator pos
     )
     {
-      return iterator(tree_.erase_node(pos.node()));
+      return iterator(tree_.erase_node(pos.links()));
     }
 
-    /**
-     * `rb_tree::erase(const key_type&)` (RbTree.h) carries this method's real addresses (`fa::set<std::uint32_t>`) --
-     * see that citation for the full evidence trail.
-     */
     size_type erase(
       const key_type& k
     )
     {
-      return tree_.erase(k);
+      return tree_.erase_unique(k);
     }
 
     /**
-     * Erases `[first, last)` and returns a cursor on the first survivor. The whole-tree fast path and the
-     * `erase(_First++)` walk both live on `rb_tree::erase_range` - see the address block there.
+     * Erases `[first, last)` and returns a cursor on the first survivor.
      */
     iterator erase(
       iterator first,
       iterator last
     )
     {
-      return iterator(tree_.erase_range(first.node(), last.node()));
+      return iterator(tree_.erase_range(first.links(), last.links()));
     }
 
     void swap(
@@ -316,22 +295,11 @@ namespace fa
   };
 
   /**
-   * \brief Owning MSVC8-layout `std::multiset`.
+   * Ordered set that keeps equal keys, in insertion order.
    *
-   * The same `_Tree` as `set`, instantiated with `_Multi = true`: equivalent
-   * keys are allowed and land in insertion order, and the hinted insert takes
-   * the non-strict `_Multi` branch that falls back to `insert_equal`. Same
-   * head, same node.
-   *
-   * Unlike `set`, `iterator` hands out `value_type&`, because VC8's did:
-   * Dinkumware's `_Tree::iterator` stayed mutable for the set containers until
-   * VC10 made it the const iterator, and engine code wrote the non-key half of
-   * an element through it. The spatial database does exactly that -- it stores
-   * the moved entry's box and owning leaf lane through the entry's iterator.
-   * Changing the key that way is as undefined here as it was then.
-   *
-   * `moho::SpatialMap<T>` (moho/mesh/SpatialDb.h) is the instantiation this
-   * models.
+   * Unlike `set`, `iterator` hands out `value_type&`: engine code writes the part of an element that is not its key
+   * through it. `moho::SpatialMap<T>` (moho/mesh/SpatialDb.h) stores a moved entry's box and leaf that way. Changing
+   * the key through it is undefined.
    */
   template <class Key, class Less = std::less<Key>, class Alloc = default_rb_allocator<Key>>
   class multiset
@@ -462,8 +430,7 @@ namespace fa
     }
 
     /**
-     * Always inserts; equivalent keys keep insertion order. See `rb_tree::insert_equal`, which carries the
-     * `_Tree::insert` body this returns `.first` of.
+     * Always inserts; equal keys keep insertion order (`rb_tree::insert_equal`).
      */
     iterator insert(
       const value_type& v
@@ -473,8 +440,7 @@ namespace fa
     }
 
     /**
-     * The `_Multi` hinted insert. See `rb_tree::insert_hint_equal`, which
-     * carries the body.
+     * Hinted insert: an equal key may go on either side of the hint (`rb_tree::insert_hint_equal`).
      */
     iterator insert(
       const_iterator hint,
@@ -488,14 +454,14 @@ namespace fa
       const_iterator pos
     )
     {
-      return iterator(tree_.erase_node(pos.node()));
+      return iterator(tree_.erase_node(pos.links()));
     }
     iterator erase(
       const_iterator first,
       const_iterator last
     )
     {
-      return iterator(tree_.erase_range(first.node(), last.node()));
+      return iterator(tree_.erase_range(first.links(), last.links()));
     }
 
     void clear() MSVC8_SET_NOEXCEPT

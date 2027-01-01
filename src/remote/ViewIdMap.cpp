@@ -158,6 +158,7 @@ namespace scfa::remote
   )
   {
     for (const std::uint32_t simId : simIds) {
+      mContactSeen.erase(simId);
       if (const auto found = mEntityToView.find(simId); found != mEntityToView.end()) {
         mGrace.push_back({mBeat + kInboundGraceBeats, found->second, simId, false});
         mGraceEntities[simId] = found->second;
@@ -165,6 +166,21 @@ namespace scfa::remote
         mEntityToView.erase(found);
       }
     }
+  }
+
+  bool CViewIdMap::NoteContact(
+    const std::uint32_t simId,
+    const bool seen
+  )
+  {
+    const auto [found, first] = mContactSeen.try_emplace(simId, seen);
+    if (first || found->second || !seen) {
+      return false;
+    }
+    // Its old view id still translates inbound for the grace beats: an order given on the unknown contact counts.
+    RetireEntities(std::span<const std::uint32_t>(&simId, 1u));
+    mContactSeen[simId] = true;
+    return true;
   }
 
   void CViewIdMap::RetireCommands(

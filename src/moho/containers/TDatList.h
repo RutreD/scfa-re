@@ -36,9 +36,13 @@ namespace moho
     using type = T;
     using item_t = TDatListItem<type, U>;
 
-    /// The first link, which is the **next** link (see the warning above).
+    /**
+     * The first link, which is the **next** link (see the warning above).
+     */
     item_t* mPrev;
-    /// The second link, which is the **prev** link (see the warning above).
+    /**
+     * The second link, which is the **prev** link (see the warning above).
+     */
     item_t* mNext;
 
     /**
@@ -423,9 +427,6 @@ namespace moho
       : base{}
     {}
 
-    /**
-     * Begin/end as node iterators.
-     */
     /**
      * Builds node-iterator begin cursor from head `mNext`.
      */

@@ -17,6 +17,13 @@ namespace scfa::gal
    */
   Effect::~Effect() = default;
 
+  Effect::TechniqueState Effect::CheckTechnique(
+    const char*
+  )
+  {
+    return TechniqueState::Missing;
+  }
+
   /**
    * Installs the abstract effect-variable vtable.
    */

@@ -24,8 +24,10 @@ namespace moho
     public InstanceCounter<CAiNavigatorImpl>
   {
   public:
-    // Added in our engine implementation (sim_UnitParts, 64-bit): a unit's own one sits in the
-    // block behind the unit (moho/core/PartSlab.h).
+    /**
+     * Added in our engine implementation (sim_UnitParts, 64-bit): a unit's own one sits in the
+     * block behind the unit (moho/core/PartSlab.h).
+     */
     SCFA_PART_SLAB_ALLOCATED
 
     CAiNavigatorImpl();
@@ -81,6 +83,11 @@ namespace moho
 
   public:
     static scfa::RType* sType;
+
+    /**
+     * Call after a change of `mStatus` or `mIgnoreFormation`, which the unit's tick reads.
+     */
+    void NoteNavigatorInput() const noexcept;
 
     Unit* mUnit;
     std::uint8_t mIgnoreFormation;

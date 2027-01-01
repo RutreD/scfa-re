@@ -33,8 +33,10 @@
 
 #include "editor/terrain/EdFieldCore.h"
 
-/** Returns the error of `expr` (a std::expected) from the enclosing function, which returns a std::expected too: a row
- * of device calls stops at the first one that fails, with its message. */
+/**
+ * Returns the error of `expr` (a std::expected) from the enclosing function, which returns a std::expected too: a row
+ * of device calls stops at the first one that fails, with its message.
+ */
 #define SCFA_GPU_TRY(...)                                                                                              \
   do {                                                                                                                 \
     if (auto scfaGpuTry = (__VA_ARGS__); !scfaGpuTry)                                                                  \
@@ -54,8 +56,10 @@ namespace scfa::editor::gpu
   // ---- kernels
   // -------------------------------------------------------------------------------------------------------------------------------
 
-  /** One compute shader. The table kKernels (EdGpuShaders.generated.h) is generated; a kernel is found by name with
-   * FindKernel. */
+  /**
+   * One compute shader. The table kKernels (EdGpuShaders.generated.h) is generated; a kernel is found by name with
+   * FindKernel.
+   */
   struct KernelInfo
   {
     const char* name;   // the file name without .hlsl
@@ -71,16 +75,22 @@ namespace scfa::editor::gpu
     u64 hash;  // FNV-1a of source: the key of the compiled-shader caches
   };
 
-  /** The generated kernel `name`, or null. */
+  /**
+   * The generated kernel `name`, or null.
+   */
   [[nodiscard]] const KernelInfo* FindKernel(const char* name);
-  /** Number of generated kernels. */
+  /**
+   * Number of generated kernels.
+   */
   [[nodiscard]] int KernelCount();
   [[nodiscard]] const KernelInfo& KernelAt(int index);
 
   // ---- resources
   // -----------------------------------------------------------------------------------------------------------------------------
 
-  /** A buffer or texture on the device. The fields are read-only for everyone but the Executor that made it. */
+  /**
+   * A buffer or texture on the device. The fields are read-only for everyone but the Executor that made it.
+   */
   class Resource
   {
   public:
@@ -101,8 +111,10 @@ namespace scfa::editor::gpu
     }
   };
 
-  /** The resources of one dispatch by slot (null = unbound). A resource must not appear as SRV and UAV of the same
-   * dispatch. */
+  /**
+   * The resources of one dispatch by slot (null = unbound). A resource must not appear as SRV and UAV of the same
+   * dispatch.
+   */
   struct Bindings
   {
     const Resource* srv[kMaxSrv] = {};
@@ -142,27 +154,41 @@ namespace scfa::editor::gpu
   public:
     virtual ~Executor() = default;
     [[nodiscard]] virtual const char* Name() const = 0;
-    /** A structured buffer of `count` elements of `stride` bytes (a multiple of 4). */
+    /**
+     * A structured buffer of `count` elements of `stride` bytes (a multiple of 4).
+     */
     virtual std::expected<std::unique_ptr<Resource>, std::string> CreateBuffer(u32 count, u32 stride) = 0;
-    /** An R32_FLOAT texture, shader resource and unordered access. */
+    /**
+     * An R32_FLOAT texture, shader resource and unordered access.
+     */
     virtual std::expected<std::unique_ptr<Resource>, std::string> CreateTexture(u32 w, u32 h) = 0;
     virtual std::expected<void, std::string> Upload(Resource& r, const void* data, std::size_t bytes) = 0;
-    /** Waits for the device (with a time limit) and copies the resource into `data` (bytes <= r.Bytes()). */
+    /**
+     * Waits for the device (with a time limit) and copies the resource into `data` (bytes <= r.Bytes()).
+     */
     virtual std::expected<void, std::string> Download(Resource& r, void* data, std::size_t bytes) = 0;
-    /** `cb`/`cbBytes`: the constant buffer b0 (bytes a multiple of 16, at most 4096; null when the kernel has none). */
+    /**
+     * `cb`/`cbBytes`: the constant buffer b0 (bytes a multiple of 16, at most 4096; null when the kernel has none).
+     */
     virtual std::expected<void, std::string>
     Dispatch(const KernelInfo& k, Groups groups, const void* cb, u32 cbBytes, const Bindings& b) = 0;
-    /** Submits everything queued and waits for it (with a time limit). `gpuMs` (may be null) = device time of the work
-     * since the last Sync, or the wall time when unknown. */
+    /**
+     * Submits everything queued and waits for it (with a time limit). `gpuMs` (may be null) = device time of the work
+     * since the last Sync, or the wall time when unknown.
+     */
     virtual std::expected<void, std::string> Sync(double* gpuMs) = 0;
-    /** Largest total size of resources one op may hold (a fraction of the video memory). */
+    /**
+     * Largest total size of resources one op may hold (a fraction of the video memory).
+     */
     [[nodiscard]] virtual u64 MaxBytes() const = 0;
     [[nodiscard]] virtual bool SupportsTextures() const
     {
       return true;
     }
-    /** True once the device was removed / reset / timed out: the caller reports it with Lease::Fail and stops using the
-     * GPU. */
+    /**
+     * True once the device was removed / reset / timed out: the caller reports it with Lease::Fail and stops using the
+     * GPU.
+     */
     [[nodiscard]] virtual bool DeviceLost() const
     {
       return false;
@@ -191,38 +217,58 @@ namespace scfa::editor::gpu
   {
   public:
     virtual ~Backend() = default;
-    /** What is known now; `probe` = try to create the device first when that has not been tried (blocks while another
-     * thread uses the device). */
+    /**
+     * What is known now; `probe` = try to create the device first when that has not been tried (blocks while another
+     * thread uses the device).
+     */
     virtual BackendInfo Info(bool probe) = 0;
-    /** false when the backend is known not to work (not compiled in, creation failed, marked failed): ops skip the GPU
-     * without taking the lock. */
+    /**
+     * false when the backend is known not to work (not compiled in, creation failed, marked failed): ops skip the GPU
+     * without taking the lock.
+     */
     virtual bool MayWork() = 0;
-    /** Takes the lock and returns the executor (creating the device on first use), or null (busy / unavailable; `err`
-     * says why). Pair with Release(). */
+    /**
+     * Takes the lock and returns the executor (creating the device on first use), or null (busy / unavailable; `err`
+     * says why). Pair with Release().
+     */
     virtual Executor* Acquire(bool wait, bool& busy, std::string& err) = 0;
     virtual void Release() = 0;
-    /** The device is unusable: every later Acquire returns null until Reset. Does not release the device objects (they
-     * may be stuck). */
+    /**
+     * The device is unusable: every later Acquire returns null until Reset. Does not release the device objects (they
+     * may be stuck).
+     */
     virtual void MarkFailed(const std::string& why) = 0;
-    /** Forgets a failure and the device so the next use creates a new one. */
+    /**
+     * Forgets a failure and the device so the next use creates a new one.
+     */
     virtual void Reset() = 0;
   };
 
-  /** Where the backend writes its log lines (shader compile errors, device creation, failures). EdGpuLua.cpp points it
-   * at the engine's log; null = no log. */
+  /**
+   * Where the backend writes its log lines (shader compile errors, device creation, failures). EdGpuLua.cpp points it
+   * at the engine's log; null = no log.
+   */
   using LogFn = void (*)(const char* line);
   void SetLogSink(LogFn fn);
 
-  /** The process-wide backend (Direct3D 11 on Windows). */
+  /**
+   * The process-wide backend (Direct3D 11 on Windows).
+   */
   [[nodiscard]] Backend& CurrentBackend();
-  /** Tests: use `b` instead (null restores the real one). */
+  /**
+   * Tests: use `b` instead (null restores the real one).
+   */
   void SetBackendForTest(Backend* b);
-  /** The adapter the game's Direct3D 11 device runs on (0 = unknown): the backend prefers the same vendor / device.
-   * Call from the thread that owns the game's device. */
+  /**
+   * The adapter the game's Direct3D 11 device runs on (0 = unknown): the backend prefers the same vendor / device.
+   * Call from the thread that owns the game's device.
+   */
   void SetPreferredAdapter(u32 vendorId, u32 deviceId);
 
-  /** RAII access to the backend: holds its lock while alive. Not copyable. A thread that already holds a Lease gets
-   * none (no nested use). */
+  /**
+   * RAII access to the backend: holds its lock while alive. Not copyable. A thread that already holds a Lease gets
+   * none (no nested use).
+   */
   class Lease
   {
   public:
@@ -250,7 +296,8 @@ namespace scfa::editor::gpu
     {
       return err_;
     }
-    /** Reports a failure the device is to blame for (device removed, timeout): the backend stays off for the session.
+    /**
+     * Reports a failure the device is to blame for (device removed, timeout): the backend stays off for the session.
      */
     void Fail(const std::string& why);
 
@@ -264,7 +311,9 @@ namespace scfa::editor::gpu
   // ---- helpers on top of an Executor
   // ---------------------------------------------------------------------------------------------------------
 
-  /** w * h floats on the device. */
+  /**
+   * w * h floats on the device.
+   */
   struct Field
   {
     std::unique_ptr<Resource> buf;
@@ -285,25 +334,39 @@ namespace scfa::editor::gpu
   };
 
   [[nodiscard]] std::expected<void, std::string> MakeField(Executor& ex, int w, int h, Field& out);
-  /** Uploads w * h floats. */
+  /**
+   * Uploads w * h floats.
+   */
   [[nodiscard]] std::expected<void, std::string> UploadField(Executor& ex, Field& f, const float* data);
   [[nodiscard]] std::expected<void, std::string> DownloadField(Executor& ex, Field& f, float* data);
-  /** MakeField + UploadField of a grid. */
+  /**
+   * MakeField + UploadField of a grid.
+   */
   [[nodiscard]] std::expected<void, std::string> UploadGrid(Executor& ex, const field::Grid& g, Field& out);
-  /** Downloads into `g`, which must have the field's size. */
+  /**
+   * Downloads into `g`, which must have the field's size.
+   */
   [[nodiscard]] std::expected<void, std::string> DownloadGrid(Executor& ex, Field& f, field::Grid& g);
-  /** A buffer of floats / uints (weights, counters): count elements of 4 bytes. */
+  /**
+   * A buffer of floats / uints (weights, counters): count elements of 4 bytes.
+   */
   [[nodiscard]] std::expected<void, std::string> MakeBuffer(Executor& ex, u32 count, std::unique_ptr<Resource>& out);
   [[nodiscard]] std::expected<void, std::string>
   UploadBuffer(Executor& ex, Resource& r, const void* data, std::size_t bytes);
-  /** Sets every 4 byte word of a buffer to `pattern` (0 = zero floats / zero counters; uploads a host array: for set-up
-   * between iterations, not for use inside a loop). */
+  /**
+   * Sets every 4 byte word of a buffer to `pattern` (0 = zero floats / zero counters; uploads a host array: for set-up
+   * between iterations, not for use inside a loop).
+   */
   [[nodiscard]] std::expected<void, std::string> FillBuffer(Executor& ex, Resource& r, u32 pattern);
-  /** An R32_FLOAT texture holding a field (copied on the device with the buf_to_tex kernel). */
+  /**
+   * An R32_FLOAT texture holding a field (copied on the device with the buf_to_tex kernel).
+   */
   [[nodiscard]] std::expected<void, std::string>
   MakeTextureFromField(Executor& ex, const Field& f, std::unique_ptr<Resource>& tex);
 
-  /** Two fields of one size; kernels read Src() and write Dst(), Flip() swaps them. */
+  /**
+   * Two fields of one size; kernels read Src() and write Dst(), Flip() swaps them.
+   */
   struct PingPong
   {
     Field f[2];
@@ -331,12 +394,16 @@ namespace scfa::editor::gpu
     }
   };
 
-  /** Groups needed to cover w x h (x, y) threads with kernel k; the error when that is more than the hardware's group
-   * count. */
+  /**
+   * Groups needed to cover w x h (x, y) threads with kernel k; the error when that is more than the hardware's group
+   * count.
+   */
   [[nodiscard]] std::expected<Groups, std::string> GroupsFor(const KernelInfo& k, u32 w, u32 h);
 
-  /** Dispatches kernel k over a w x h grid with the constant buffer `params` (a struct of 4 byte members, size a
-   * multiple of 16). */
+  /**
+   * Dispatches kernel k over a w x h grid with the constant buffer `params` (a struct of 4 byte members, size a
+   * multiple of 16).
+   */
   template <class T>
   [[nodiscard]] std::expected<void, std::string> DispatchGrid(
     Executor& ex,
@@ -355,7 +422,9 @@ namespace scfa::editor::gpu
     return ex.Dispatch(k, *g, &params, static_cast<u32>(sizeof(T)), b);
   }
 
-  /** A dispatch of a kernel without a constant buffer. */
+  /**
+   * A dispatch of a kernel without a constant buffer.
+   */
   [[nodiscard]] std::expected<void, std::string>
   DispatchGridNoCb(Executor& ex, const KernelInfo& k, u32 w, u32 h, const Bindings& b);
 
@@ -380,8 +449,10 @@ namespace scfa::editor::gpu
     IterStats* stats = nullptr
   );
 
-  /** Next batch size from the batch just measured (exposed for the test): `ms` for `batch` iterations, target
-   * `targetMs`, `remaining` iterations left. */
+  /**
+   * Next batch size from the batch just measured (exposed for the test): `ms` for `batch` iterations, target
+   * `targetMs`, `remaining` iterations left.
+   */
   [[nodiscard]] u32 NextBatch(u32 batch, double ms, double targetMs, u32 remaining);
 
 } // namespace scfa::editor::gpu

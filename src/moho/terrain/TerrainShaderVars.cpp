@@ -5,6 +5,7 @@
 #include "scfa/gal/EffectVariable.hpp"
 #include "moho/render/ID3DTextureSheet.h"
 #include "moho/render/d3d/RD3DTextureResource.h"
+#include "moho/render/textures/CD3DBatchTexture.h"
 
 namespace moho
 {
@@ -107,6 +108,21 @@ namespace moho
   {
     static TerrainShaderVarSet shaderVars{};
     return shaderVars;
+  }
+
+  void BindTerrainWithoutShadows(
+    TerrainShaderVarSet& shaderVars
+  )
+  {
+    const std::uint32_t shadowsEnabled = 0U;
+    SetShaderVarPtr(shaderVars.shadowsEnabled, &shadowsEnabled, 4U);
+
+    // kept, as the cache of plain colours holds no owner: without one the texture would be made again each frame
+    static const std::shared_ptr<CD3DBatchTexture> lit = CD3DBatchTexture::FromSolidColor(0xFFFFFFFFU);
+    CD3DBatchTexture::TextureSheetHandle sheet;
+    moho::math::Vector2f uvScale{};
+    moho::math::Vector2f uvBorder{};
+    (void)shaderVars.shadowTexture.GetTexture(lit->GetTextureSheet(sheet, uvScale, uvBorder));
   }
 
   void BindTextureShaderVar(

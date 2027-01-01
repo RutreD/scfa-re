@@ -1,9 +1,12 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/sim/FafGameVersion.h"
 #include "moho/unit/core/UnitLuaPrivate.h"
+#include "legacy/math/X87Math.h"
 #include "moho/ai/CAiSteeringImpl.h"
 #include "moho/entity/EntityDb.h"
 #include "moho/sim/SimSharedField.h"
+#include "platform/NumberText.h"
 
 namespace
 {
@@ -188,7 +191,7 @@ namespace
     }
 
     char* end = nullptr;
-    const long value = std::strtol(lexical, &end, 10);
+    const int value = platform::ReadInt(lexical, &end);
     if (end != lexical && end != nullptr && *end == '\0' && value >= 0 && value <= 2) {
       outFireState = static_cast<std::int32_t>(value);
       return true;
@@ -385,7 +388,7 @@ int moho::cfunc_UnitEnableManipulatorsL(
       boneIndexArg.TypeError("integer");
     }
 
-    const int boneIndex = static_cast<int>(lua_tonumber(rawState, 2));
+    const int boneIndex = fa::TruncateToInt(lua_tonumber(rawState, 2));
     unit->AniActor->EnableBoneIndex(enabled, boneIndex);
     return 0;
   }
@@ -588,7 +591,7 @@ int moho::cfunc_ToggleFireStateL(
     LuaPlus::LuaStackObject::TypeError(&currentFireStateArg, "integer");
   }
 
-  const std::int32_t currentFireState = static_cast<std::int32_t>(lua_tonumber(rawState, 2));
+  const std::int32_t currentFireState = fa::TruncateToInt(lua_tonumber(rawState, 2));
   EFireState nextFireState = static_cast<EFireState>((currentFireState + 1) % 3);
 
   if (unitsObject.IsTable()) {
@@ -782,7 +785,10 @@ int moho::cfunc_UnitSetPausedL(
 
   const LuaPlus::LuaStackObject pausedArg(state, 2);
   const bool paused = pausedArg.GetBoolean();
-  unit->SetPaused(paused);
+  // The script object can outlive its unit; then there is nothing to set.
+  if (unit != nullptr) {
+    unit->SetPaused(paused);
+  }
 
   return 0;
 }
@@ -827,7 +833,10 @@ int moho::cfunc_UnitSetConsumptionActiveL(
 
   const LuaPlus::LuaStackObject activeArg(state, 2);
   const bool isActive = activeArg.GetBoolean();
-  unit->SetConsumptionActive(isActive);
+  // The script object can outlive its unit; then there is nothing to set.
+  if (unit != nullptr) {
+    unit->SetConsumptionActive(isActive);
+  }
 
   return 1;
 }
@@ -1541,28 +1550,26 @@ int moho::cfunc_UnitSetStatL(
     statNameArg.TypeError("string");
   }
 
-  StatItem* const statItem = unit->GetStat(statName);
+  StatItem* statItem = unit->GetStat(statName);
+  // Added in our engine implementation: a stat the unit doesn't have yet is made, and only a number is stored.
+  if (SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
+    if (lua_type(rawState, 3) != LUA_TNUMBER) {
+      LuaPlus::LuaStackObject(state, 3).TypeError("number");
+    }
+    if (statItem == nullptr) {
+      constexpr int kWholeNumber = 0;
+      statItem = unit->GetStat(statName, kWholeNumber);
+    }
+  }
   if (statItem == nullptr) {
     lua_pushboolean(rawState, 1);
     return 1;
   }
 
   if (lua_type(rawState, 3) == LUA_TNUMBER) {
-    const LuaPlus::LuaStackObject valueArg(state, 3);
-    if (lua_type(rawState, 3) != LUA_TNUMBER) {
-      valueArg.TypeError("integer");
-    }
 
-    const std::int32_t value = static_cast<std::int32_t>(lua_tonumber(rawState, 3));
+    const std::int32_t value = fa::TruncateToInt(lua_tonumber(rawState, 3));
     (void)StorePrimaryStatBitsAtomic(statItem, &value);
-    return 0;
-  }
-
-  if (lua_type(rawState, 3) == LUA_TNUMBER) {
-    const LuaPlus::LuaStackObject valueArg(state, 3);
-    const float value = static_cast<float>(valueArg.ToNumber());
-    std::int32_t valueBits = std::bit_cast<std::int32_t>(value);
-    (void)StorePrimaryStatBitsAtomic(statItem, &valueBits);
     return 0;
   }
 
@@ -1642,7 +1649,10 @@ int moho::cfunc_UnitSetProductionActiveL(
 
   const LuaPlus::LuaStackObject activeArg(state, 2);
   const bool isActive = activeArg.GetBoolean();
-  unit->SetProductionActive(isActive);
+  // The script object can outlive its unit; then there is nothing to set.
+  if (unit != nullptr) {
+    unit->SetProductionActive(isActive);
+  }
   return 1;
 }
 
@@ -1996,7 +2006,7 @@ int moho::cfunc_UnitSetStunnedL(
 
   // `fmul dword [10.0f]` on the float lua_Number, rounded to single precision
   // by the sim's `_PC_24` control word, then truncated by `_ftol2`.
-  unit->mUnitVarDat.mStunTicks = static_cast<std::int32_t>(static_cast<float>(lua_tonumber(rawState, 2)) * 10.0f);
+  unit->mUnitVarDat.mStunTicks = fa::TruncateToInt(static_cast<float>(lua_tonumber(rawState, 2)) * 10.0f);
   AI_WakeSteering(unit);
   return 0;
 }

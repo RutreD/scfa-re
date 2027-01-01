@@ -10,11 +10,13 @@ local Edit = import('/lua/maui/edit.lua').Edit
 local Group = import('/lua/maui/group.lua').Group
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
+local WrapText = import('/lua/maui/text.lua').WrapText
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local OptionsPage = import('/scfa/modules/lua/ui/launcher/optionspage.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
+local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 
 local P = Vector.Parts
 local N = P.N
@@ -31,7 +33,8 @@ local kTabIcons = {
     '<path d="M3 4h18v12H3zM9 20h6M12 16v4"/>',
     '<path d="M4 9.5v5h3.5L13 19V5L7.5 9.5zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>',
 }
-local kHint = 'Point at an option to see what it does.'
+local kHintStep = 18 -- between two lines of the hint
+local kHint = Lang.Mark('Point at an option to see what it does.')
 
 local Px, Argb = Glass.Px, Glass.Argb
 
@@ -80,24 +83,23 @@ local function Rows(section)
             table.insert(rows, { k = 'st', item = item })
         elseif item.type == 'slider' and custom.min and custom.max then
             table.insert(rows, { k = 'sl', item = item })
+        elseif item.type == 'button' and custom.text and item.update then
+            table.insert(rows, { k = 'bt', item = item })
         end
     end
     return rows
 end
 
--- The rows of every tab whose option title or help holds `query` (lower case), under a heading for each tab.
+-- The rows of every tab whose option title or help holds `query`, under a heading for each tab.
 local function SearchRows(data, tabs, query)
     local rows = {}
     for _, key in tabs do
         local section = data[key]
         local found = {}
         for _, r in Rows(section) do
-            if r.k ~= 'h' then
-                local title = string.lower(LOC(r.item.title or ''))
-                local help = string.lower(OptionsPage.Help(r.item) or '')
-                if string.find(title, query, 1, true) or string.find(help, query, 1, true) then
-                    table.insert(found, r)
-                end
+            if r.k ~= 'h' and (OptionsPage.TitleHolds(r.item, query)
+                or OptionsPage.Holds(OptionsPage.Help(r.item) or '', query)) then
+                table.insert(found, r)
             end
         end
         if table.getn(found) > 0 then
@@ -124,14 +126,6 @@ local function SliderText(item, value)
         return string.format('%.2f', value or 0)
     end
     return tostring(math.floor((value or 0) + 0.5))
-end
-
-local function OnLike(key)
-    return key == true or key == 1 or (type(key) == 'string' and (string.lower(key) == 'on' or string.lower(key) == 'true'))
-end
-
-local function OffLike(key)
-    return key == false or key == 0 or (type(key) == 'string' and (string.lower(key) == 'off' or string.lower(key) == 'false'))
 end
 
 local function StateIndex(item, value)
@@ -190,7 +184,6 @@ function Build(panel, dialog, onPlace)
     local scroll = nil -- Glass.ScrollArea handle for the options list
     local lastGeom = nil
     local points = {} -- where the rows' parts are, in window design pixels (unscrolled), by option key
-    local hintText
 
     local frame = Frame.Attach(panel, 'holo', skin, 0)
     local Layout, PaintRows, OnWheel -- made below; the areas call them
@@ -199,21 +192,68 @@ function Build(panel, dialog, onPlace)
     local Depth, Pin, Picture, Solid = canvas.Depth, canvas.Pin, canvas.Picture, canvas.Solid
     local Text, Area, Clear = canvas.Text, canvas.Area, canvas.Clear
 
-    -- The hint line: the option's help, cut to the line's width (the whole text is FAF's tooltip).
-    local hintWidth = 0
-    local function Hint(text)
-        if hintText then
-            hintText:SetText(OptionsPage.FitLine(hintText, text ~= '' and text or kHint, hintWidth))
+    -- The hint under the list: the option's whole help, wrapped. The list leaves room for `hint.rows` lines of it; a longer
+    -- text grows up over the list's end, or hangs from its top when the row it is about (`rowY`, unscrolled) is there.
+    local hint = { rows = 1, width = 0, lines = {}, longest = {} } -- longest: the widest help in screen pixels, by UI scale
+    local function Hint(text, rowY)
+        if not hint.text or not lastGeom then
+            return
+        end
+        Clear(hint.lines)
+        local g = lastGeom
+        local lines = WrapText(text ~= '' and text or Lang.T(kHint), hint.width, function(piece)
+            return hint.text:GetStringAdvance(piece)
+        end)
+        local most = math.max(1, math.floor((g.lh + 40) / kHintStep) + hint.rows - 1)
+        while table.getn(lines) > most do
+            table.remove(lines)
+        end
+        local count = table.getn(lines)
+        local y = g.bot - 18 - (math.max(count, hint.rows) - 1) * kHintStep
+        local d = nil
+        if count > hint.rows then
+            local top = y - 25
+            if rowY and rowY - (scroll and scroll:ScrollPos() or 0) + g.RH > top then
+                top = g.top
+                y = top + 25
+            end
+            d = 42
+            Solid(hint.lines, g.L + 1, top, W - 46, count * kHintStep + 20, 40, 'f6060b0e')
+            Solid(hint.lines, g.L + 8, top == g.top and top + count * kHintStep + 19 or top, W - 60, 1, 41, Argb(T.dim, 0.6))
+        end
+        for i, line in lines do
+            Text(hint.lines, g.L + 50, y + (i - 1) * kHintStep, line, 14.5, Argb(T.soft), false, nil, d)
         end
     end
 
+    -- Made ready for the window's size. How many lines of help the list leaves room for: what the longest one takes, no
+    -- more than three, and one while the window is so low that the list needs the room.
+    function hint.Ready(layer)
+        Clear(hint.lines)
+        -- draws nothing itself: it has the hint's font, for measuring
+        hint.text = Text(layer, 0, 0, '', 14.5, Argb(T.soft))
+        local px = Px()
+        hint.width = math.floor((W - 44 - 20 - 50) * px)
+        if not hint.longest[px] then
+            local wide = 0
+            for _, key in tabs do
+                for _, row in Rows(data[key]) do
+                    wide = math.max(wide, row.k ~= 'h' and hint.text:GetStringAdvance(OptionsPage.Help(row.item) or '') or 0)
+                end
+            end
+            hint.longest[px] = wide
+        end
+        local room = math.floor((H - 102 - 129 - 46 - 4 * 39 - 8) / kHintStep) + 1
+        -- lines end at words, so they hold a little less than their width
+        hint.rows = math.max(1, math.min(3, room, math.ceil(hint.longest[px] * 1.07 / math.max(1, hint.width))))
+    end
 
     -- The list's geometry for the window's size (metal.js options()).
     local function Geometry()
         local g = {}
         g.L, g.R = 22, W - 22
         g.top, g.bot = 129, H - 102
-        g.lh = g.bot - g.top - 46
+        g.lh = g.bot - g.top - 46 - (hint.rows - 1) * kHintStep
         g.per = math.max(3, math.floor((g.lh - 8) / 39))
         g.RH = math.min(46, (g.lh - 8) / g.per)
         g.cols = W >= 1400 and 2 or 1
@@ -332,11 +372,11 @@ function Build(panel, dialog, onPlace)
         local pt = { row = { x0 + 40, mid - 6 }, cells = {}, bars = {}, arrows = {} }
         points[item.key] = pt
         rText(list, x0, mid + 5.5, title, 17, lockedWhy and Argb(T.soft) or 'ffe6f0f2')
-        local help = lockedWhy and LOC(lockedWhy) or OptionsPage.Help(item) or ''
+        local help = lockedWhy and OptionsPage.Text(lockedWhy) or OptionsPage.Help(item) or ''
         -- a press on a locked row or its control says why nothing changes
         local function Refuse()
             if lockedWhy then
-                Warn(LOC(lockedWhy), x0, yy, g)
+                Warn(OptionsPage.Text(lockedWhy), x0, yy, g)
             end
         end
         -- The whole row shows the hint; the control's own areas lie over it.
@@ -348,7 +388,7 @@ function Build(panel, dialog, onPlace)
             if event.Type == 'MouseEnter' then
                 hover.row = item.key
                 Lit(true)
-                Hint(help)
+                Hint(help, yy)
             elseif event.Type == 'MouseExit' then
                 if hover.row == item.key then
                     hover.row = nil
@@ -364,7 +404,7 @@ function Build(panel, dialog, onPlace)
             if event.Type == 'MouseEnter' then
                 hover.row = item.key
                 Lit(true)
-                Hint(help)
+                Hint(help, yy)
             elseif event.Type == 'MouseExit' then
                 if hover.row == item.key then
                     hover.row = nil
@@ -384,7 +424,7 @@ function Build(panel, dialog, onPlace)
             if r.pill then
                 -- The switch shows off on the left and on, lit, on the right, whatever order the option lists them in.
                 local order = { 1, 2 }
-                if OnLike(states[1].key) and OffLike(states[2].key) then
+                if OptionsPage.OrderedStates(item)[1] ~= states[1] then
                     order = { 2, 1 }
                 end
                 v = order[1] == v and 1 or 2
@@ -408,7 +448,7 @@ function Build(panel, dialog, onPlace)
                     local on = v == j + 1
                     local color = on and (j > 0 and 'ff04090b' or 'ffffffff') or Argb(T.soft)
                     local state = states[order[j + 1]]
-                    rText(list, x + j * w + w / 2, mid + 5, LOC(state.text), 14.5, color, true, 'middle')
+                    rText(list, x + j * w + w / 2, mid + 5, OptionsPage.StateName(state), 14.5, color, true, 'middle')
                     table.insert(pt.cells, { x + j * w + w / 2, mid })
                     rArea(list, x + j * w, mid - h / 2, w, h, 16, function(event)
                         Over(event)
@@ -444,7 +484,7 @@ function Build(panel, dialog, onPlace)
                     end
                     return s
                 end)
-                rText(list, c2, mid + 2.5, LOC(states[v].text), 15.5, 'ffffffff', true, 'middle')
+                rText(list, c2, mid + 2.5, OptionsPage.StateName(states[v]), 15.5, 'ffffffff', true, 'middle')
                 -- each bar picks its own state, the strip under the name divided between them
                 for j = 0, count - 1 do
                     local pick = j + 1
@@ -479,6 +519,15 @@ function Build(panel, dialog, onPlace)
                     end)
                 end
             end
+        elseif r.k == 'bt' then
+            local w = 180
+            rcanvas.Button(list, x1 - w, mid - 15, w, 30, OptionsPage.Text(item.custom.text), 15, function()
+                if lockedWhy then
+                    Refuse()
+                elseif not view:Press(item) then
+                    Warn(Lang.T('Apply or revert your changes first.'), x0, yy, g)
+                end
+            end, lockedWhy and { color = Argb(T.soft) } or nil)
         else
             local custom = item.custom
             local lo, hi = custom.min, custom.max
@@ -525,6 +574,7 @@ function Build(panel, dialog, onPlace)
             end
             Show(value)
             local dragging = false
+            local preview = item.update
             local function At(mx)
                 local q = math.max(0, math.min(1, (mx - (rowPanel.Left() + (sx - ox0) * px)) / (cwid * px)))
                 local v = lo + q * (hi - lo)
@@ -541,15 +591,15 @@ function Build(panel, dialog, onPlace)
                     dragging = At(event.MouseX)
                     AddInputCapture(self)
                     Show(dragging)
-                    if item.update then
-                        pcall(item.update, nil, dragging)
+                    if preview then
+                        pcall(preview, nil, dragging)
                     end
                     return true
                 elseif event.Type == 'MouseMotion' and dragging then
                     dragging = At(event.MouseX)
                     Show(dragging)
-                    if item.update then
-                        pcall(item.update, nil, dragging)
+                    if preview then
+                        pcall(preview, nil, dragging)
                     end
                     return true
                 elseif event.Type == 'ButtonRelease' and dragging then
@@ -586,7 +636,8 @@ function Build(panel, dialog, onPlace)
         local rows = CurrentRows()
         for _, r in rows do
             local states = r.item.custom and r.item.custom.states
-            r.pill = r.k == 'st' and table.getn(states) == 2 and Fits(LOC(states[1].text)) and Fits(LOC(states[2].text))
+            r.pill = r.k == 'st' and table.getn(states) == 2 and Fits(OptionsPage.StateName(states[1]))
+                and Fits(OptionsPage.StateName(states[2]))
         end
         local placed, totalH = ColumnSplit(rows, g)
         -- inside the list, left of every row's own area
@@ -619,6 +670,9 @@ function Build(panel, dialog, onPlace)
         end
     end
 
+    view.root = panel
+    view.Repaint = view.Paint
+
     OnWheel = function(event)
         return scroll and scroll:OnWheel(event) or true
     end
@@ -642,7 +696,7 @@ function Build(panel, dialog, onPlace)
     dialog.search = search -- for tests
     local searchHint
     search.OnTextChanged = function(self, new, old)
-        local query = string.lower(new or '')
+        local query = new or ''
         if searchHint then
             if query == '' then searchHint:Show() else searchHint:Hide() end
         end
@@ -672,6 +726,7 @@ function Build(panel, dialog, onPlace)
             scroll = nil
         end
         Clear(layer)
+        hint.Ready(layer)
         local g = Geometry()
         if lastGeom then
             view.scroll = view.scroll * g.RH / lastGeom.RH -- the same row at the top: a row's height goes with the window's
@@ -683,8 +738,9 @@ function Build(panel, dialog, onPlace)
             canvas.Open(W, H)
         end
         -- Title with its lines (holoTitle)
-        Text(layer, cx0, 47, LOC('<LOC _Options>Options'), 27, 'fff4fbfc', 'title', 'middle')
-        local tw = string.len('Options') * 27 * 0.3 + 30
+        local title = LOC('<LOC _Options>Options')
+        Text(layer, cx0, 47, title, 27, 'fff4fbfc', 'title', 'middle')
+        local tw = canvas.WidthChars(title) * 27 * 0.3 + 30
         local half = math.min(W - 160, 900) / 2
         Picture(layer, cx0 - half - 4, 47 - 9.18 - 8, 2 * half + 8, 16, 7, 'title', function()
             return P.HoloTitle(T, cx0, 47 - 27 * 0.34, 2 * half, tw)
@@ -722,7 +778,7 @@ function Build(panel, dialog, onPlace)
         end)
         canvas.Pin(search, sx + 36, sy + 9, kSearchW - 46, 20)
         canvas.Depth(search, 14)
-        searchHint = Text(layer, sx + 38, sy + 23, 'Search options', 15, Argb(T.soft, 0.7))
+        searchHint = Text(layer, sx + 38, sy + 23, Lang.T('Search options'), 15, Argb(T.soft, 0.7))
         if search:GetText() ~= '' then
             searchHint:Hide()
         end
@@ -744,18 +800,17 @@ function Build(panel, dialog, onPlace)
                 Clear(warning)
             end,
         })
-        -- The hint line.
-        Solid(layer, g.L + 8, g.bot - 43, W - 44 - 36, 1, 3, Argb(T.dim, 0.35))
-        Picture(layer, g.L + 22, g.bot - 34, 22, 22, 4, 'info', function()
-            return '<g transform="translate(' .. N(g.L + 24) .. ' ' .. N(g.bot - 32) .. ') scale(.75)" fill="none" stroke="#' ..
+        -- The hint's place: its lines come from Hint().
+        local hintTop = g.top + g.lh
+        Solid(layer, g.L + 8, hintTop + 3, W - 44 - 36, 1, 3, Argb(T.dim, 0.35))
+        Picture(layer, g.L + 22, hintTop + 12, 22, 22, 4, 'info', function()
+            return '<g transform="translate(' .. N(g.L + 24) .. ' ' .. N(hintTop + 14) .. ') scale(.75)" fill="none" stroke="#' ..
                 T.glow .. '" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7v1.6"/></g>'
         end)
-        hintText = Text(layer, g.L + 50, g.bot - 18, kHint, 14.5, Argb(T.soft))
-        hintWidth = math.floor((g.R - 20 - g.L - 50) * Px())
         -- Reset, Ok, Cancel, Apply.
         local bw = math.min(189, (W - 66 - 42) / 4)
         local b0 = cx0 - (bw * 4 + 42) / 2
-        local labels = { 'Reset', 'Ok', 'Cancel', 'Apply' }
+        local labels = { Lang.T('Reset'), Lang.T('OK'), Lang.T('Cancel'), Lang.T('Apply') }
         local actions = {
             function() view:Defaults() end,
             function()
@@ -767,7 +822,7 @@ function Build(panel, dialog, onPlace)
         }
         for i, label in labels do
             local index = i
-            canvas.Button(layer, b0 + (i - 1) * (bw + 14), H - 82, bw, 50, LOC(label), 19, function() actions[index]() end)
+            canvas.Button(layer, b0 + (i - 1) * (bw + 14), H - 82, bw, 50, label, 19, function() actions[index]() end)
         end
         -- The grip in the lower right corner.
         Picture(layer, W - 50, H - 50, 46, 46, 7, 'grip', function()
@@ -820,6 +875,7 @@ function Build(panel, dialog, onPlace)
     dialog.ScrollPos = function() return scroll and scroll:ScrollPos() or 0 end
     dialog.Laid = function() return laid end
     dialog.Hovered = function() return hover.row end
+    dialog.Hint = Hint
     dialog.ShowTab = function(key)
         if view.data[key] then
             view.tab = key

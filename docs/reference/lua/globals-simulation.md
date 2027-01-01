@@ -75,7 +75,7 @@ Removes a light. A light on an entity also ends by itself when the entity dies.
 DrawScreenTable( number x, number y, table rows, [Color color], [number size] )
 ```
 
-*Simulation · since next release · [source](../../../src/moho/sim/SimDebugTextLua.cpp)*
+*Simulation · since 2026.12.005 · [source](../../../src/moho/sim/SimDebugTextLua.cpp)*
 
 Debug lines pinned at screen pixels x, y, drawn this tick; each row a string or { label, value }
 
@@ -103,7 +103,7 @@ DrawScreenTable(40, 200, {
 DrawWorldText( Vector position, string | number | boolean text, Color color, [number size] )
 ```
 
-*Simulation · since next release · [source](../../../src/moho/sim/SimDebugTextLua.cpp)*
+*Simulation · since 2026.12.005 · [source](../../../src/moho/sim/SimDebugTextLua.cpp)*
 
 A debug label at a point on the map, drawn this tick
 
@@ -133,7 +133,7 @@ end)
 ResetEnvironment()
 ```
 
-*Simulation · since next release · [source](../../../src/moho/render/environment/EnvironmentLua.cpp)*
+*Simulation · since 2026.12.005 · [source](../../../src/moho/render/environment/EnvironmentLua.cpp)*
 
 Takes back everything SetEnvironment asked on this side.
 
@@ -148,7 +148,7 @@ Takes back everything the sim's scripts asked with `SetEnvironment`: the map's e
 SetEnvironment( table environment )
 ```
 
-*Simulation · since next release · [source](../../../src/moho/render/environment/EnvironmentLua.cpp)*
+*Simulation · since 2026.12.005 · [source](../../../src/moho/render/environment/EnvironmentLua.cpp)*
 
 Asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.
 

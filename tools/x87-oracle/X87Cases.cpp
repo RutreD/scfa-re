@@ -87,8 +87,10 @@ namespace x87_reference
       }
     }
 
-    // The recorded bits are a PC's. A routine takes and gives numbers as the engine holds them, with the other sign for
-    // a NaN on ARM64 (platform/NanSign.h).
+    /**
+     * The recorded bits are a PC's. A routine takes and gives numbers as the engine holds them, with the other sign for
+     * a NaN on ARM64 (platform/NanSign.h).
+     */
     template <class T>
     [[nodiscard]] T Argument(
       const std::uint64_t bits
@@ -118,7 +120,9 @@ namespace x87_reference
       : std::is_same_v<T, double>                          ? 'd'
                                                            : 'u';
 
-    /// A routine that takes scalars and returns one: its kinds and its call come from its type.
+    /**
+     * A routine that takes scalars and returns one: its kinds and its call come from its type.
+     */
     template <auto Member, class Function>
     struct Scalar;
     template <auto Member, class R, class... A>
@@ -148,7 +152,9 @@ namespace x87_reference
       return {name, Call::kInputs, Call::kOutputs, Call::Evaluate};
     }
 
-    /// `Count` floats from `in[First]` on.
+    /**
+     * `Count` floats from `in[First]` on.
+     */
     template <std::size_t First, std::size_t Count>
     [[nodiscard]] std::array<float, Count> Floats(
       const Inputs& in
@@ -172,7 +178,9 @@ namespace x87_reference
       }
     }
 
-    // q1[4], rhs[4], angle, oneMinusT, t
+    /**
+     * q1[4], rhs[4], angle, oneMinusT, t
+     */
     void EvaluateSlerp(
       const Implementation& x87,
       const Inputs& in,
@@ -187,7 +195,9 @@ namespace x87_reference
       Put(lanes, out);
     }
 
-    // vector[3], maxLength, lengthSq
+    /**
+     * vector[3], maxLength, lengthSq
+     */
     void EvaluateScaleMaxLength(
       const Implementation& x87,
       const Inputs& in,
@@ -200,7 +210,9 @@ namespace x87_reference
       Put(lanes, out);
     }
 
-    // vector[3], lengthSq, length
+    /**
+     * vector[3], lengthSq, length
+     */
     void EvaluateScaleToLength(
       const Implementation& x87,
       const Inputs& in,
@@ -214,7 +226,9 @@ namespace x87_reference
       Put(lanes, out);
     }
 
-    // vector[3], scale
+    /**
+     * vector[3], scale
+     */
     void EvaluateScale(
       const Implementation& x87,
       const Inputs& in,
@@ -227,7 +241,9 @@ namespace x87_reference
       Put(lanes, out);
     }
 
-    // vector[3], target[3], the vector's squared length
+    /**
+     * vector[3], target[3], the vector's squared length
+     */
     void EvaluateScaleToLengthOf(
       const Implementation& x87,
       const Inputs& in,
@@ -241,7 +257,9 @@ namespace x87_reference
       Put(lanes, out);
     }
 
-    // box[15], axis[3]
+    /**
+     * box[15], axis[3]
+     */
     void EvaluateBoxRadius(
       const Implementation& x87,
       const Inputs& in,
@@ -304,7 +322,9 @@ namespace x87_reference
       Put((x87.*Member)(Register(in, 0), Register(in, 2)), out);
     }
 
-    // The constants fldln2 and fldlg2 load, rounded to nearest.
+    /**
+     * The constants fldln2 and fldlg2 load, rounded to nearest.
+     */
     constexpr Extended kLn2{0xB17217F7D1CF79ACull, 0x3FFE};
     constexpr Extended kLg2{0x9A209A84FBCFF799ull, 0x3FFD};
 
@@ -318,7 +338,9 @@ namespace x87_reference
       Put(x87.fyl2x(Y, Register(in, 0)), out);
     }
 
-    // fpatan on the operands asin and acos form from x; both implementations take the same ones.
+    /**
+     * fpatan on the operands asin and acos form from x; both implementations take the same ones.
+     */
     template <bool Cosine>
     void EvaluateArcOperands(
       const Implementation& x87,
@@ -331,7 +353,9 @@ namespace x87_reference
       Put(Cosine ? x87.fpatan(root, Fld(x)) : x87.fpatan(Fld(x), root), out);
     }
 
-    /// The register atan2f rounds, then the float it stores.
+    /**
+     * The register atan2f rounds, then the float it stores.
+     */
     void EvaluateArctangent(
       const Implementation& x87,
       const Inputs& in,
@@ -399,7 +423,9 @@ namespace x87_reference
 
     // ---- the inputs ---------------------------------------------------------------------------
 
-    /// splitmix64's finalizer (https://doi.org/10.1145/2714064.2660195).
+    /**
+     * splitmix64's finalizer (https://doi.org/10.1145/2714064.2660195).
+     */
     [[nodiscard]] std::uint64_t Mix(
       std::uint64_t z
     ) noexcept
@@ -409,7 +435,9 @@ namespace x87_reference
       return z ^ (z >> 31);
     }
 
-    /// Integer operations and exact float ones only, so every compiler and CPU forms the same input.
+    /**
+     * Integer operations and exact float ones only, so every compiler and CPU forms the same input.
+     */
     [[nodiscard]] float CorpusFloat(
       const std::uint64_t r
     ) noexcept
@@ -488,12 +516,18 @@ namespace x87_reference
 
   namespace
   {
-    /// How far from a halfway value a result still counts, in units of the 64th bit.
+    /**
+     * How far from a halfway value a result still counts, in units of the 64th bit.
+     */
     constexpr std::int64_t kEdgeWindow = 32;
-    /// Where |y/x| leaves [2^-9, 2^9], one unit of a result near pi/2 or pi covers several ratios of floats.
+    /**
+     * Where |y/x| leaves [2^-9, 2^9], one unit of a result near pi/2 or pi covers several ratios of floats.
+     */
     constexpr int kDenseExponent = 9;
 
-    /// One halfway value, its tangent, and the pairs of floats around it.
+    /**
+     * One halfway value, its tangent, and the pairs of floats around it.
+     */
     class ArctangentEdge
     {
     public:
@@ -570,7 +604,9 @@ namespace x87_reference
         }
       }
 
-      /// Tries all 2^23 significands of x: for each, only the y nearest to x times the tangent can be close enough.
+      /**
+       * Tries all 2^23 significands of x: for each, only the y nearest to x times the tangent can be close enough.
+       */
       void VisitEverySignificand(
         const std::function<void(const Inputs&)>& visit
       ) const
@@ -605,7 +641,9 @@ namespace x87_reference
         }
       }
 
-      /// Visits (p 2^exponent, q) when its result is this halfway value within the window.
+      /**
+       * Visits (p 2^exponent, q) when its result is this halfway value within the window.
+       */
       void Offer(
         const std::uint64_t p,
         const std::uint64_t q,
@@ -632,7 +670,9 @@ namespace x87_reference
       int mTangentExponent;
     };
 
-    /// The halfway value of an index: 25 significant bits, the last one set.
+    /**
+     * The halfway value of an index: 25 significant bits, the last one set.
+     */
     struct Halfway
     {
       std::uint64_t significand;
@@ -757,7 +797,9 @@ namespace x87_reference
       return 0;
     }
 
-    /// The two y that hold `factor`, with x beside them; 1 and the largest significand where there are none.
+    /**
+     * The two y that hold `factor`, with x beside them; 1 and the largest significand where there are none.
+     */
     void FormBounds(
       const fa::x87::testing::Internal& factor,
       const Extended x,
@@ -778,7 +820,9 @@ namespace x87_reference
       }
     }
 
-    /// @pre x is a positive normal number.
+    /**
+     * @pre x is a positive normal number.
+     */
     void FormLogarithmBounds(
       const Extended x,
       const std::function<void(const Inputs&)>& visit
@@ -789,7 +833,9 @@ namespace x87_reference
       }
     }
 
-    /// Both pairs of y for x = 2^exponent: around the whole number, then around one unit less.
+    /**
+     * Both pairs of y for x = 2^exponent: around the whole number, then around one unit less.
+     */
     void FormPowerBounds(
       const int exponent,
       const std::function<void(const Inputs&)>& visit
@@ -808,7 +854,9 @@ namespace x87_reference
       FormBounds({high, 7, 63 - zeros - (single ? 1 : 0), exponent < 0}, x, visit);
     }
 
-    /// x = 1 + d or 1 - d: d a random number of a binade from 2^-63, and 2^-64 below 1, up to 1/8.
+    /**
+     * x = 1 + d or 1 - d: d a random number of a binade from 2^-63, and 2^-64 below 1, up to 1/8.
+     */
     [[nodiscard]] Extended RandomNearOne(
       const std::uint64_t index
     ) noexcept
@@ -1105,7 +1153,9 @@ namespace x87_reference
 
   namespace
   {
-    /// The hexadecimal digits of a field: 'h' has 16 bits, 'd' and 'q' 64, the others 32.
+    /**
+     * The hexadecimal digits of a field: 'h' has 16 bits, 'd' and 'q' 64, the others 32.
+     */
     [[nodiscard]] int HexDigits(
       const char kind
     ) noexcept
@@ -1154,7 +1204,9 @@ namespace x87_reference
 
   namespace
   {
-    /// The words of the next line that is neither empty nor a comment.
+    /**
+     * The words of the next line that is neither empty nor a comment.
+     */
     class Lines
     {
     public:
@@ -1164,7 +1216,9 @@ namespace x87_reference
         : mRest(text)
       {}
 
-      /// @return False at the end of the text.
+      /**
+       * @return False at the end of the text.
+       */
       [[nodiscard]] bool Next(
         std::vector<std::string_view>& words
       )
@@ -1210,7 +1264,9 @@ namespace x87_reference
       return code == std::errc{} && end == word.data() + word.size();
     }
 
-    /// A value of a routine's field, which holds no more bits than the field's kind.
+    /**
+     * A value of a routine's field, which holds no more bits than the field's kind.
+     */
     [[nodiscard]] bool ParseField(
       const std::string_view word,
       const char kind,
@@ -1310,8 +1366,10 @@ namespace x87_reference
 
   namespace
   {
-    /// `fptan` takes operands below 2^63. From there up it leaves the operand in its place and pushes no 1.0, so the
-    /// recorder would read the wrong registers. Infinities and NaNs are refused with them.
+    /**
+     * `fptan` takes operands below 2^63. From there up it leaves the operand in its place and pushes no 1.0, so the
+     * recorder would read the wrong registers. Infinities and NaNs are refused with them.
+     */
     [[nodiscard]] bool InDomain(
       const Routine& routine,
       const Inputs& in

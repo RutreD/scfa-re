@@ -32,6 +32,7 @@
 #include "moho/unit/CUnitCommand.h"
 #include "moho/unit/CUnitCommandQueue.h"
 #include "moho/unit/core/Unit.h"
+#include "moho/unit/UnitTickStamps.h"
 
 using namespace moho;
 
@@ -526,6 +527,9 @@ void CAiBuilderImpl::BuilderSetAimTarget(
 )
 {
   mAimTarget = target;
+  if (mOwnerUnit != nullptr) {
+    UNIT_NoteOwnInput(*mOwnerUnit); // its arm turns to it
+  }
   // `Vector3::CompareArrays` (a memcmp) against the zero vector -- a bitwise
   // "differs from zero" test, not a length test.
   if (mOwnerUnit && target != moho::math::Vector3f::Zero()) {
@@ -543,6 +547,9 @@ void CAiBuilderImpl::BuilderSetOnTarget(
 )
 {
   mIsOnTarget = static_cast<std::uint8_t>(onTarget);
+  if (mOwnerUnit != nullptr) {
+    UNIT_NoteOwnInput(*mOwnerUnit);
+  }
 }
 
 bool CAiBuilderImpl::BuilderGetOnTarget() const

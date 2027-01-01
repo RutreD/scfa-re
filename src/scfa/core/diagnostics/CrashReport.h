@@ -3,21 +3,30 @@
 #ifndef SCFA_CORE_DIAGNOSTICS_CRASHREPORT_H
 #define SCFA_CORE_DIAGNOSTICS_CRASHREPORT_H
 
+#include <atomic>
 #include <cstddef>
 #include <cstdio>
 #include <string_view>
+
+#include "platform/ProgramFolder.h"
 
 struct _EXCEPTION_POINTERS;
 
 namespace scfa::diag
 {
 
-  /** Fault context handed to crash-section writers. */
+  /**
+   * Fault context handed to crash-section writers.
+   */
   struct CrashSectionInfo
   {
-    /** SEH exception address, null on non-SEH fatal paths. */
+    /**
+     * SEH exception address, null on non-SEH fatal paths.
+     */
     const void* faultAddress = nullptr;
-    /** Access-violation target address (read/write), null otherwise. */
+    /**
+     * Access-violation target address (read/write), null otherwise.
+     */
     const void* accessTarget = nullptr;
   };
 
@@ -37,23 +46,35 @@ namespace scfa::diag
    */
   constexpr int kAfterModulesPriority = 500;
 
-  /** Registers one extra report section (max 8, priority order). */
+  /**
+   * Registers one extra report section (max 8, priority order).
+   */
   void AddCrashSection(const char* name, CrashSectionWriter writer, int priority = kAfterModulesPriority);
 
   struct CrashReportContext
   {
-    /** SEH exception being handled, or null for non-SEH fatal paths. */
+    /**
+     * SEH exception being handled, or null for non-SEH fatal paths.
+     */
     _EXCEPTION_POINTERS* exceptionInfo = nullptr;
-    /** Non-SEH cause: engine Die() message, "std::terminate", "pure virtual call"... */
+    /**
+     * Non-SEH cause: engine Die() message, "std::terminate", "pure virtual call"...
+     */
     const char* reason = nullptr;
   };
 
-  /** Added in our engine implementation: beside a report, the crash window's "Send report" was pressed. */
+  /**
+   * Added in our engine implementation: beside a report, the crash window's "Send report" was pressed.
+   */
   inline constexpr char kCrashSendMarker[] = ".send";
-  /** Added in our engine implementation: beside a report, it was sent (moho/sim/CrashUpload.h). */
+  /**
+   * Added in our engine implementation: beside a report, it was sent (moho/sim/CrashUpload.h).
+   */
   inline constexpr char kCrashSentMarker[] = ".sent";
 
-  /** Added in our engine implementation: what the crash window does about sending its report. */
+  /**
+   * Added in our engine implementation: what the crash window does about sending its report.
+   */
   enum class ECrashReportSending
   {
     Offer,     ///< a "Send report" button
@@ -61,32 +82,39 @@ namespace scfa::diag
     Never,     ///< nothing offered or sent
   };
 
-  /** Added in our engine implementation: set once at startup (moho::TELEMETRY_Startup), read by the crash window. */
+  /**
+   * Added in our engine implementation: set once at startup (moho::TELEMETRY_Startup), read by the crash window.
+   */
   inline ECrashReportSending sCrashReportSending = ECrashReportSending::Offer;
 
   /**
    * @brief Where the program at `path` writes its reports and its log on Linux, macOS and Android.
    *
-   * @return its own folder with the '/' at the end. The current folder for a program inside a Mac app, which is signed
-   *   and which a file more would break: the app's launcher starts it in the folder of the logs
-   *   (tools/release/macos/launcher.sh). The current folder also when `path` names none.
+   * @return the folder of platform::ProgramFolder, with the '/' at the end. The current folder where that has none: for
+   *   the program inside the packaged Mac app, whose launcher starts it in the folder of the logs
+   *   (tools/release/macos/launcher.sh), and when `path` names no folder.
    */
   [[nodiscard]] constexpr std::string_view ReportFolderOf(
     const std::string_view path
   ) noexcept
   {
-    const std::size_t slash = path.rfind('/');
-    const std::string_view folder = slash == std::string_view::npos ? std::string_view{} : path.substr(0, slash + 1);
-    return folder.empty() || folder.ends_with(".app/Contents/MacOS/") ? std::string_view("./") : folder;
+    const std::string_view folder = platform::ProgramFolder(path);
+    return folder.empty() ? std::string_view("./") : folder;
   }
 
-  /** Report file path: `<exe dir>\scfa_crash_YYYYMMDD_HHMMSS.txt` (per crash). */
+  /**
+   * Report file path: `<exe dir>\scfa_crash_YYYYMMDD_HHMMSS.txt` (per crash).
+   */
   const char* CrashReportPath();
 
-  /** Stable copy of the newest report: `<exe dir>\scfa_crash_latest.txt`. */
+  /**
+   * Stable copy of the newest report: `<exe dir>\scfa_crash_latest.txt`.
+   */
   const char* CrashLatestReportPath();
 
-  /** Minidump path: this run's report stem with `.dmp` (mirrored to latest). */
+  /**
+   * Minidump path: this run's report stem with `.dmp` (mirrored to latest).
+   */
   const char* CrashDumpPath();
 
   /**
@@ -101,7 +129,9 @@ namespace scfa::diag
    */
   void WriteEnvironmentReport(std::FILE* sink);
 
-  /** Added in our engine implementation (issue #216): the report's loaded-module list on its own. */
+  /**
+   * Added in our engine implementation (issue #216): the report's loaded-module list on its own.
+   */
   void WriteModuleList(std::FILE* sink);
 
   /**
@@ -116,7 +146,40 @@ namespace scfa::diag
    */
   bool WriteCrashMinidump(_EXCEPTION_POINTERS* exceptionInfo);
 
-  /** Added in our engine implementation, debugging aid (default off): a sim Lua script error was just logged. */
+  /**
+   * Added in our engine implementation (FreezeWatch.h): starts `<exe dir>\scfa_freeze_YYYYMMDD_HHMMSS.txt` with the
+   * build and the system. `path` gets its name; false when it can't be written. Windows only, as the next.
+   */
+  bool BeginFreezeReport(char* path, std::size_t bytes, int silentSeconds);
+
+  /**
+   * Added in our engine implementation. The first look names modules and offsets alone, and so waits for no lock that
+   * a frozen thread may hold for good; the second names the functions.
+   */
+  enum class FreezeLook
+  {
+    First,
+    Second,
+  };
+
+  /**
+   * Added in our engine implementation: adds each thread's stack and processor time, the window's thread first.
+   */
+  void AddFreezeStacks(const char* path, unsigned long windowThread, FreezeLook look);
+
+  /**
+   * Added in our engine implementation: adds the loaded modules. Last, as it may wait for a lock of a frozen thread.
+   */
+  void AddFreezeModules(const char* path);
+
+  /**
+   * Added in our engine implementation: adds that the window responds again.
+   */
+  void EndFreezeReport(const char* path, int silentSeconds);
+
+  /**
+   * Added in our engine implementation, debugging aid (default off): a sim Lua script error was just logged.
+   */
   void NoteSimLuaError(const char* message);
 
   /**
@@ -132,6 +195,14 @@ namespace scfa::diag
   void ShowCrashReportDialog(const char* reportPath);
 
   /**
+   * Added in our engine implementation (net_KeepSimulating): from `seconds` on, while the program with this process id
+   * runs, a crash ends the game without the dialog: that program starts a new window as soon as this process is gone.
+   * The dialog still comes when that program would end as well (WatchedProgram::EndsWithWatched). The report is written
+   * all the same. 0 for the id: the dialog comes again.
+   */
+  void LeaveCrashDialogOut(unsigned long programId, double seconds = 0.0);
+
+  /**
    * Added in our engine implementation (dedicated-server plan WPR.12): the
    * dialog the fatal path shows after writing the report and the minidump.
    * CrashReportDialog.cpp sets it to ShowCrashReportDialog during static
@@ -140,6 +211,15 @@ namespace scfa::diag
    */
   using CrashReportDialogHook = void (*)(const char* reportPath);
   extern CrashReportDialogHook sCrashReportDialog;
+
+  /**
+   * Called on the reporting thread with true before a report reads the stacks and their symbols, and with false after
+   * one that the game goes on from (a failed assertion's, a frozen window's). Between them nothing else may use
+   * DbgHelp, which takes one call at a time. The frame sampler (FrameSampler.cpp, left out of headless) sets it when it
+   * starts.
+   */
+  using CrashReportHook = void (*)(bool writing) noexcept;
+  inline constinit std::atomic<CrashReportHook> gCrashReportHook{nullptr};
 
 } // namespace scfa::diag
 

@@ -31,17 +31,23 @@
 #include <float.h>
 #include <commctrl.h>
 #include <objbase.h>
-#include <TlHelp32.h>
 
 #include "legacy/thread/Mutex.h"
 #include "CWaitHandleSet.h"
 #include "CScApp.h"
+#include "FrameSpaces.h"
+#include "TestInputLaunchPath.h"
+#include "TestInputSession.h"
+#include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/core/time/Timer.h"
 #include "IWinApp.h"
 #include "legacy/containers/Vector.h"
 #include "AppRuntimeTypes.h"
+#include "moho/app/MainDisplay.h"
+#include "moho/app/PictureFirst.h"
 #include "moho/app/WEmitterEditor.h"
 #include "moho/misc/EventPump.h"
 #include "moho/misc/FileWaitHandleSet.h"
@@ -49,12 +55,18 @@
 #include "moho/ui/TouchLayer.h"
 #include "moho/misc/TimeBar.h"
 #include "moho/render/d3d/CD3DDevice.h"
+#include "moho/render/WRenViewport.h"
+#include "moho/ui/UiRuntimeTypes.h"
+#include "scfa/gal/DisplayPace.h"
 #include "moho/resource/ResourceManager.h"
 #include "moho/core/Thread.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "moho/console/CConCommand.h"
 #include "platform/Window.h"
+#if SCFA_PLATFORM_POSIX
+#include "platform/posix/SystemPosix.h"
+#endif
 #include "platform/sdl/TestInput.h"
 
 #ifdef _MSC_VER
@@ -330,19 +342,6 @@ namespace
     return static_cast<int>(rounded) + ((value < rounded) ? -1 : 0);
   }
 
-  /**
-   * Added in our engine implementation: one event of the window system (platform/Window.h), through the application
-   * shell, without waiting.
-   */
-  bool DispatchPendingMessage()
-  {
-    if (!gShellApp->Pending()) {
-      return false;
-    }
-    gShellApp->Dispatch();
-    return true;
-  }
-
   DWORD ComputeWaitTimeoutMs()
   {
     const float remainingMs = wakeupTimerDur - ProbeWakeTimerMs();
@@ -379,41 +378,6 @@ namespace
   }
 
   [[maybe_unused]] constexpr WORD kCrashDialogTemplateId = 0x7A;
-  /**
-   * Suspends every thread of this process except the calling one, so a crash report can walk their stacks without them
-   * moving. Counterpart to `ResumeSiblingThreads` semantics: callers must terminate the process afterwards.
-   */
-  void SuspendSiblingThreadsForCrashReport()
-  {
-    const HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
-    if (snapshot == INVALID_HANDLE_VALUE) {
-      return;
-    }
-
-    THREADENTRY32 threadEntry{};
-    threadEntry.dwSize = sizeof(threadEntry);
-    if (::Thread32First(snapshot, &threadEntry) == FALSE) {
-      ::CloseHandle(snapshot);
-      return;
-    }
-
-    const DWORD processId = ::GetCurrentProcessId();
-    const DWORD currentThreadId = ::GetCurrentThreadId();
-    do {
-      if (threadEntry.th32OwnerProcessID != processId || threadEntry.th32ThreadID == currentThreadId) {
-        continue;
-      }
-
-      HANDLE threadHandle = ::OpenThread(THREAD_SUSPEND_RESUME, FALSE, threadEntry.th32ThreadID);
-      if (threadHandle != nullptr) {
-        (void)::SuspendThread(threadHandle);
-        ::CloseHandle(threadHandle);
-      }
-    } while (::Thread32Next(snapshot, &threadEntry) != FALSE);
-
-    ::CloseHandle(snapshot);
-  }
-
   void TryReportFault(
     _EXCEPTION_POINTERS* const exceptionInfo
   )
@@ -495,7 +459,9 @@ namespace
     }
   }
 
-  /** The crash record's second home, written with a bare `FILE*` that is closed before this function returns. */
+  /**
+   * The crash record's second home, written with a bare `FILE*` that is closed before this function returns.
+   */
   void WriteCrashRecordLine(
     const char* const format,
     ...
@@ -584,6 +550,12 @@ namespace
       );
     }
 
+    if (!scfa::diag::DiagSymbolsReady()) { // dbghelp walks the stack too, and ends the program without memory
+      scfa::Logf("CRASH callstack: in the crash report; there is no memory for the symbols.");
+      WriteCrashRecordLine("CRASH callstack: in the crash report; there is no memory for the symbols.");
+      return;
+    }
+
     std::uintptr_t stackFrames[64]{};
     std::uint32_t frameCount = moho::PLAT_GetCallStack(exceptionInfo->ContextRecord, 64, stackFrames);
     if (frameCount == 0u) {
@@ -649,6 +621,7 @@ namespace
     // The full report first, before anything that can block or fail: all
     // threads, registers, modules, log tail. Everything after this line is
     // best-effort.
+    (void)scfa::BeginTheEnd(); // Added in our engine implementation (issue #1415): for the dump and the dialog too
     scfa::diag::CrashReportContext reportContext{};
     reportContext.exceptionInfo = exceptionInfo;
     (void)scfa::diag::WriteCrashReport(reportContext);
@@ -658,7 +631,12 @@ namespace
     LogCrashSummaryAndCallstack(exceptionInfo);
 
     if (moho::sMainWindow != nullptr) {
-      (void)::DestroyWindow(reinterpret_cast<HWND>(static_cast<std::uintptr_t>(moho::sMainWindow->GetHandle())));
+      const HWND window = reinterpret_cast<HWND>(static_cast<std::uintptr_t>(moho::sMainWindow->GetHandle()));
+      // Changed in our engine implementation: only its own thread may destroy a window, and a crash of the sim's would
+      // leave the game in front. Its own thread hides it then, when it still answers.
+      if (::DestroyWindow(window) == FALSE) {
+        (void)::ShowWindowAsync(window, SW_HIDE);
+      }
     }
 
     if (moho::CFG_GetArgOption("/bugreport", 0, nullptr)) {
@@ -667,7 +645,6 @@ namespace
       // callback used to do.
       moho::PLAT_CreateGameLogForReport();
       PLAT_CreateDxdiagForReport();
-      SuspendSiblingThreadsForCrashReport();
       TryReportFault(exceptionInfo);
     }
 
@@ -780,50 +757,6 @@ void moho::WIN_SetMainWindow(
   sMainWindow = mainWindow;
 }
 
-namespace
-{
-  // Added in our engine implementation: `/testinput <file>`, a test run's scripted input
-  // (platform/sdl/TestInput.h). Its console steps run through CON_Execute, and every logged line
-  // reaches its waits.
-  class TestInputLogTarget final : public scfa::LogTarget
-  {
-  public:
-    TestInputLogTarget()
-      : scfa::LogTarget(true)
-    {}
-
-    void OnMessage(
-      const scfa::LogSeverity level,
-      const fa::string& message,
-      const fa::vector<fa::string>& context,
-      const int previousDepth
-    ) override
-    {
-      (void)level;
-      (void)context;
-      (void)previousDepth;
-      platform::window::test::NoteLogLine(message.c_str());
-    }
-  };
-
-  void RunTestInputCommand(
-    const char* const command
-  )
-  {
-    moho::CON_Execute(command);
-  }
-
-  void StartTestInput()
-  {
-    fa::vector<fa::string> args;
-    if (!moho::CFG_GetArgOption("/testinput", 1, &args) || args.empty()) {
-      return;
-    }
-    static TestInputLogTarget sLogTarget; // registered for the rest of the process
-    (void)platform::window::test::Start(args[0].c_str(), &RunTestInputCommand);
-  }
-} // namespace
-
 /**
  * Drives app bootstrap, frame pumping, and shutdown around the IWinApp interface.
  */
@@ -873,6 +806,9 @@ void moho::WIN_AppExecute(
   }
 
   THREAD_SetAffinity(true);
+#if SCFA_PLATFORM_POSIX
+  (void)platform::posix::SetThreadWork(platform::posix::ThreadWork::Frame);
+#endif
   ::InitCommonControls();
   ::CoInitialize(nullptr);
   PLAT_Init();
@@ -887,7 +823,16 @@ void moho::WIN_AppExecute(
   // the flag this loop runs on.
   gShellApp->SetExitOnFrameDelete(true);
   ShellGetApp().SetKeepGoing();
-  StartTestInput();
+  TestInputSession testInputSession;
+  StartTestInputFromLaunchArgs([&testInputSession](const char* scriptPath) {
+    testInputSession.Start([scriptPath] {
+      const platform::window::test::ScriptWindows windows{
+        sMainWindow ? sMainWindow->GetPlatformWindow() : nullptr,
+        ren_Viewport ? ren_Viewport->GetPlatformWindow() : nullptr
+      };
+      return platform::window::test::Start(scriptPath, &CON_TryExecute, windows);
+    });
+  });
 
   platform::SetX87PrecisionControl(_PC_24); // _controlfp(0x20000, 0x30000)
 
@@ -895,17 +840,20 @@ void moho::WIN_AppExecute(
   bool acceptNewEvent = true;
   for (;;) {
     while (acceptNewEvent) {
+      moho::D3D_BeginFrame(); // Added in our engine implementation (issue #1413)
       ::SleepEx(0, TRUE);
       WIN_GetBeforeEventsStage().UserFrame();
+      // Added in our engine implementation (issue #879): a frame starts here, with the mouse's messages.
+      APP_MakeScreenSpaces();
+      (void)APP_MainDisplay(); // another display is logged when the game comes to it
       acceptNewEvent = false;
     }
 
-    // Changed in our engine implementation: taking the message is the check, as a second
-    // PeekMessage per pass was 7 % of an uncapped frame. TheApp->Dispatch() could also block, see
-    // there.
-    if (DispatchPendingMessage()) {
+    // Changed in our engine implementation (issue #1413): what waits is taken in one go, with the last of a run of
+    // mouse moves alone, so the picture below shows what is under the mouse now.
+    scfa::gal::gInputTaken = std::chrono::steady_clock::now();
+    if (gShellApp->DispatchWaiting()) {
       success = true;
-      continue;
     }
 
     // Added in our engine implementation: another display, size or rate reaches the options' lists.
@@ -919,7 +867,9 @@ void moho::WIN_AppExecute(
     WSupComFrame::FollowDisplay();
     // Added in our engine implementation: where the frame's WM_PAINT would come, after the
     // messages and before idle.
-    if (moho::D3D_RunDirectPaint()) {
+    if (
+      moho::PictureFirst(&moho::D3D_RunDirectPaint, &moho::D3D_TakePainted, &moho::CMauiItemList::TellRowsUnderMouse)
+    ) {
       success = true;
     }
 
@@ -956,38 +906,40 @@ void moho::WIN_AppExecute(
     WIN_GetWaitHandleSet()->MsgWaitEx(moho::D3D_IsDirectPaintPending() ? 0u : timeoutMs);
   }
 
-  app->Destroy();
-  WINX_Exit();
-  PLAT_Exit();
+  testInputSession.CloseThenTearDownApp([app] {
+    app->Destroy();
+    WINX_Exit();
+    PLAT_Exit();
 
-  // Drain what the teardown queued, then let wx go.
-  if (gShellApp != nullptr) {
-    bool moreIdle = true;
-    for (;;) {
-      if (gShellApp->Pending()) {
-        gShellApp->Dispatch();
-        moreIdle = true;
-        continue;
+    // Drain what the teardown queued, then let wx go.
+    if (gShellApp != nullptr) {
+      bool moreIdle = true;
+      for (;;) {
+        if (gShellApp->Pending()) {
+          gShellApp->Dispatch();
+          moreIdle = true;
+          continue;
+        }
+        if (!moreIdle) {
+          break;
+        }
+        moreIdle = gShellApp->ProcessIdle();
       }
-      if (!moreIdle) {
-        break;
-      }
-      moreIdle = gShellApp->ProcessIdle();
+      gShellApp->OnExit();
+      ShellApp::CleanUp();
     }
-    gShellApp->OnExit();
-    ShellApp::CleanUp();
-  }
 
 #if SCFA_PLATFORM_WINDOWS
-  if (sWindowHook != nullptr) {
-    ::UnhookWindowsHookEx(sWindowHook);
-    sWindowHook = nullptr;
-  }
+    if (sWindowHook != nullptr) {
+      ::UnhookWindowsHookEx(sWindowHook);
+      sWindowHook = nullptr;
+    }
 #endif
 
-  RES_Exit();
-  platform::window::Shutdown();
-  sSupComApp = nullptr;
+    RES_Exit();
+    platform::window::Shutdown();
+    sSupComApp = nullptr;
+  });
 }
 
 /**
@@ -1115,8 +1067,10 @@ fa::string moho::WIN_GetClipboardText()
 
 namespace
 {
-  // Added in our engine implementation (dedicated-server plan WPL.4, WPR.12):
-  // WIN_OkBox's box (moho/misc/WinPlatform.cpp), MB_SETFOREGROUND.
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4, WPR.12):
+   * WIN_OkBox's box (moho/misc/WinPlatform.cpp), MB_SETFOREGROUND.
+   */
   void ShowOkBox(
     const scfa::StrArg caption,
     const scfa::StrArg text
@@ -1129,8 +1083,10 @@ namespace
 
   [[maybe_unused]] const bool gOkBoxPresenterSet = (moho::sOkBoxPresenter = &ShowOkBox, true);
 
-  // Added in our engine implementation (dedicated-server plan WPL.4): sAppExitMainLoop, what cfunc_EndLoggingStatsL
-  // (moho/misc/StatItem.cpp) did before the move.
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4): sAppExitMainLoop, what cfunc_EndLoggingStatsL
+   * (moho/misc/StatItem.cpp) did before the move.
+   */
   void AppExitMainLoop()
   {
     if (gShellApp != nullptr) {
@@ -1140,8 +1096,10 @@ namespace
 
   [[maybe_unused]] const bool gAppExitMainLoopSet = (moho::sAppExitMainLoop = &AppExitMainLoop, true);
 
-  // Added in our engine implementation (dedicated-server plan WPL.4): the event pump
-  // CSimDriver::PerformNextEvent (moho/sim/SimDriver.cpp) ran before the move.
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4): the event pump
+   * CSimDriver::PerformNextEvent (moho/sim/SimDriver.cpp) ran before the move.
+   */
   void AppPumpEvents()
   {
     // The game's windowless replay player (/replaykeyframes) has no shell: nothing to pump.
@@ -1166,8 +1124,10 @@ namespace
 
   [[maybe_unused]] const bool gAppPumpEventsSet = (moho::APP_SetEventPump(&AppPumpEvents), true);
 
-  // Added in our engine implementation (dedicated-server plan WPL.4): sAppPumpStep, the loop body of
-  // PausedMainThread::WaitUntilResumedAndDelete (moho/misc/PausedThread.cpp) before the move.
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4): sAppPumpStep, the loop body of
+   * PausedMainThread::WaitUntilResumedAndDelete (moho/misc/PausedThread.cpp) before the move.
+   */
   bool AppPumpStep(
     bool& processIdle
   )
@@ -1182,7 +1142,7 @@ namespace
     platform::tools::RenderAll();
     // Added in our engine implementation: a test run's scripted input goes on while the
     // debugger holds the thread.
-    platform::window::test::Tick();
+    platform::window::test::TickWhilePaused();
     if (processIdle && gShellApp != nullptr) {
       processIdle = gShellApp->ProcessIdle();
     }

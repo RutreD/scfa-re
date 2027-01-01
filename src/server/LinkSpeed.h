@@ -65,7 +65,9 @@ namespace scfa::server
      */
     static constexpr double kSilentSeconds = 2.0;
 
-    /** `speed`: the speed the game runs at now; `asked`: the speed requested. Returns the limits that changed. */
+    /**
+     * `speed`: the speed the game runs at now; `asked`: the speed requested. Returns the limits that changed.
+     */
     std::vector<SLinkNews> Update(
       const double now,
       const int speed,
@@ -135,7 +137,9 @@ namespace scfa::server
       return news;
     }
 
-    /** The lowest link limit and whose; nothing when no link holds the game. */
+    /**
+     * The lowest link limit and whose; nothing when no link holds the game.
+     */
     [[nodiscard]] std::optional<std::pair<int, std::int32_t>> Slowest() const
     {
       std::optional<std::pair<int, std::int32_t>> slowest;
@@ -147,7 +151,9 @@ namespace scfa::server
       return slowest;
     }
 
-    /** Whether the seat's link is stalled now (it confirmed nothing over its last window). */
+    /**
+     * Whether the seat's link is stalled now (it confirmed nothing over its last window).
+     */
     [[nodiscard]] bool Stalled(
       const std::int32_t uid
     ) const

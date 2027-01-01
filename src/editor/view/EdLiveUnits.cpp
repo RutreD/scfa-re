@@ -23,7 +23,9 @@ namespace scfa::editor
     bool gHidden = false;
     bool gWasHidden = false;
 
-    /** The units' entities, each with the action. */
+    /**
+     * The units' entities, each with the action.
+     */
     template <class Action>
     void EachUnit(
       Action&& action

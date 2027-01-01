@@ -68,8 +68,10 @@ namespace
     ownerUnit->RunScript(kOnFerryPointSetScriptName);
   }
 
-  // IsInCategory("FACTORY"), a non-null AiBuilder, then IsMobile -- the flag is set only when
-  // it returns false.
+  /**
+   * IsInCategory("FACTORY"), a non-null AiBuilder, then IsMobile -- the flag is set only when
+   * it returns false.
+   */
   [[nodiscard]] bool IsStationaryFactoryWithBuilder(
     const moho::Unit* const unit
   )
@@ -82,11 +84,19 @@ namespace
     moho::WeakPtr<moho::Unit>& ferryUnitRef
   )
   {
+    // Added in our engine implementation: units that assist each other in a circle have no factory at the end, so the
+    // walk ends without one there instead of never.
+    moho::EntitySetTemplate<moho::Unit> visited{};
     while (true) {
       moho::Unit* const ferryUnit = ferryUnitRef.GetObjectPtr();
       if (ferryUnit == nullptr) {
         break;
       }
+      if (visited.Contains(ferryUnit)) {
+        ferryUnitRef.Set(nullptr);
+        break;
+      }
+      (void)visited.Add(ferryUnit);
 
       if (ferryUnit->IsInCategory(kFactoryCategoryName)) {
         return;
@@ -98,7 +108,9 @@ namespace
     }
   }
 
-  // Owns the teardown of one local route-command vector.
+  /**
+   * Owns the teardown of one local route-command vector.
+   */
   struct ScopedRouteCommandVector
   {
     fa::vector<moho::WeakPtr<moho::CUnitCommand>> commands{};
@@ -204,12 +216,18 @@ namespace moho
     }
 
     const moho::math::Vector3f beaconPos = headCommand->mTarget.GetTargetPosGun(false);
-    mBeacon.Set(
-      CUnitCommand::CreateFerryBeacon(
-        beaconBlueprint, *headCommand, mUnit->ArmyRef, beaconPos.x, beaconPos.y, beaconPos.z
-      )
+    // Added in our engine implementation: a script of the new beacon can end the order, which deletes this task while
+    // it is made.
+    Unit* const ownerUnit = mUnit;
+    const CTaskDestroyWatch watch(*this);
+    Unit* const beacon = CUnitCommand::CreateFerryBeacon(
+      beaconBlueprint, *headCommand, ownerUnit->ArmyRef, beaconPos.x, beaconPos.y, beaconPos.z
     );
-    RunOwnerFerryPointSetScript(mUnit);
+    if (IsTaskDestroyed(watch.Flag())) {
+      return;
+    }
+    mBeacon.Set(beacon);
+    RunOwnerFerryPointSetScript(ownerUnit);
   }
 
   /**
@@ -244,8 +262,12 @@ namespace moho
       mPos = targetUnit->GetPosition();
     }
 
+    // Added in our engine implementation: the script can end the order, which deletes this task while it is made.
+    const CTaskDestroyWatch watch(*this);
     RunOwnerFerryPointSetScript(mUnit);
-    mTaskState = TASKSTATE_Complete;
+    if (!IsTaskDestroyed(watch.Flag())) {
+      mTaskState = TASKSTATE_Complete;
+    }
   }
 
   /**
@@ -274,7 +296,7 @@ namespace moho
    * Allocates one ferry-task object and forwards dispatch-position context
    * into in-place construction.
    */
-  CUnitFerryTask* CUnitFerryTask::CreateFromDispatch(
+  void CUnitFerryTask::CreateFromDispatch(
     IAiCommandDispatchImpl* const dispatch,
     const moho::math::Vector3f& ferryPosition
   )
@@ -283,14 +305,14 @@ namespace moho
     auto guard = std::unique_ptr<CUnitFerryTask, void (*)(CUnitFerryTask*)>(raw, [](CUnitFerryTask* p) {
       ::operator delete(p);
     });
-    return std::construct_at(guard.release(), dispatch, ferryPosition);
+    std::construct_at(guard.release(), dispatch, ferryPosition);
   }
 
   /**
    * Allocates one ferry-task object and forwards constructor arguments into
    * in-place construction.
    */
-  CUnitFerryTask* CUnitFerryTask::Create(
+  void CUnitFerryTask::Create(
     CCommandTask* parentTask,
     Unit* targetUnit
   )
@@ -299,7 +321,7 @@ namespace moho
     auto guard = std::unique_ptr<CUnitFerryTask, void (*)(CUnitFerryTask*)>(raw, [](CUnitFerryTask* p) {
       ::operator delete(p);
     });
-    return std::construct_at(guard.release(), parentTask, targetUnit);
+    std::construct_at(guard.release(), parentTask, targetUnit);
   }
 
   /**
@@ -396,7 +418,9 @@ namespace moho
     }
   }
 
-  /** Reports whether a transportable unit is about to head for this ferry. */
+  /**
+   * Reports whether a transportable unit is about to head for this ferry.
+   */
   bool CUnitFerryTask::HasNewUnit()
   {
     Unit* const ferryUnit = mFerryUnit.GetObjectPtr();
@@ -461,7 +485,7 @@ namespace moho
     FilterTransportableUnits(transportables);
 
     if (!transportables.Empty()) {
-      (void)CUnitLoadUnits::Create(mDispatch, &transportables);
+      CUnitLoadUnits::Create(mDispatch, &transportables);
       return true;
     }
 
@@ -479,7 +503,9 @@ namespace moho
     return true;
   }
 
-  /** Materializes the command list describing this ferry's route. */
+  /**
+   * Materializes the command list describing this ferry's route.
+   */
   void CUnitFerryTask::GetUnitCommands(
     fa::vector<WeakPtr<CUnitCommand>>& outCommands
   )
@@ -539,7 +565,9 @@ namespace moho
     }
   }
 
-  /** Waiting-phase worker: advances the ferry along its route. */
+  /**
+   * Waiting-phase worker: advances the ferry along its route.
+   */
   void CUnitFerryTask::MoveToNextRoutePoint()
   {
     ScopedRouteCommandVector routeCommands{};
@@ -561,8 +589,9 @@ namespace moho
         ) {
           const moho::math::Vector3f pickupPos = pickupCommand->mTarget.GetTargetPosGun(false);
           const SNavGoal goal(mUnit->GetFootprint().ToCellPos(pickupPos));
-          NewMoveTask(goal, mDispatch, 0, pickupCommand, 0);
-          ++mCommandIndex;
+          if (NewMoveTask(goal, mDispatch, 0, pickupCommand, 0)) {
+            ++mCommandIndex;
+          }
           return;
         }
       } else {
@@ -573,7 +602,9 @@ namespace moho
     mTaskState = TASKSTATE_Starting;
   }
 
-  /** Starting-phase worker: unloads cargo at the current route point. */
+  /**
+   * Starting-phase worker: unloads cargo at the current route point.
+   */
   void CUnitFerryTask::IssueUnloadAtRoutePoint()
   {
     ScopedRouteCommandVector routeCommands{};
@@ -605,7 +636,9 @@ namespace moho
     mTaskState = TASKSTATE_Processing;
   }
 
-  /** Processing-phase worker: heads back to the previous route point. */
+  /**
+   * Processing-phase worker: heads back to the previous route point.
+   */
   void CUnitFerryTask::MoveToPreviousRoutePoint()
   {
     if (mCommandIndex > 0) {
@@ -630,7 +663,7 @@ namespace moho
       if (routeCommand != nullptr) {
         const moho::math::Vector3f targetPos = routeCommand->mTarget.GetTargetPosGun(false);
         const SNavGoal goal(mUnit->GetFootprint().ToCellPos(targetPos));
-        NewMoveTask(goal, mDispatch, 0, routeCommand, 0);
+        (void)NewMoveTask(goal, mDispatch, 0, routeCommand, 0);
         return;
       }
 
@@ -668,9 +701,9 @@ namespace moho
     // (1 == LAYER_Land when nothing is waiting, 0 == LAYER_None otherwise).
     goal.mLayer = transportables.Empty() ? LAYER_Land : LAYER_None;
 
-    NewMoveTask(goal, mDispatch, 0, nullptr, 1);
-
-    mTaskState = TASKSTATE_Preparing;
+    if (NewMoveTask(goal, mDispatch, 0, nullptr, 1)) {
+      mTaskState = TASKSTATE_Preparing;
+    }
   }
 
   /**
@@ -729,7 +762,12 @@ namespace moho
           const moho::math::Vector3f surfaceProbePos = commandTarget.GetTargetPosGun(false);
           warpTransform.pos_.y = mUnit->SimulationRef->mMapData->GetSurface(surfaceProbePos);
 
+          // Added in our engine implementation: a script of the beacon can end the order and delete this task.
+          const bool* const destroyed = mDestroyFlag;
           beaconUnit->Warp(warpTransform);
+          if (IsTaskDestroyed(destroyed)) {
+            return 1;
+          }
         }
 
         mPos = beaconUnit->GetPosition();
@@ -749,7 +787,7 @@ namespace moho
       if (mUnit->mVarDat.mLayerMask == LAYER_Air) {
         SNavGoal goal(mUnit->GetFootprint().ToCellPos(mPos));
         goal.mLayer = LAYER_Land;
-        NewMoveTask(goal, mDispatch, 0, nullptr, 1);
+        (void)NewMoveTask(goal, mDispatch, 0, nullptr, 1);
       }
 
       return 10;

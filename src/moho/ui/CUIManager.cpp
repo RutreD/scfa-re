@@ -1,12 +1,15 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/render/UiBackdrop.h"
+#include "moho/ui/UiMapPreviewCache.h"
 #include "moho/ui/CUIManager.h"
+#include "moho/ui/UiPlacement.h"
 #include "scfa/core/profiling/Profiler.h"
 
 #include <Windows.h>
 
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <new>
 #include <vector>
@@ -23,10 +26,16 @@
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/console/TConVarbool.h"
 #include "moho/lua/CScrLuaInitForm.h"
+#include "moho/lua/CScrLuaObjectFactory.h"
+#include "moho/app/FrameSpaces.h"
 #include "moho/app/UserWorkerPool.h"
 #include "platform/Window.h"
+#include "scfa/gal/LongFrameLog.h"
+#include "moho/sim/CWldSession.h"
+#include "moho/ui/EMauiKeyCodeTypeInfo.h"
 #include "moho/ui/TouchMouse.h"
 #include "moho/ui/UiBusy.h"
+#include "moho/ui/UiGameEvents.h"
 #include "moho/ui/UiDisplayScale.h"
 #include "moho/ui/UiShapeFallback.h"
 #include "moho/ui/UiTransition.h"
@@ -181,9 +190,13 @@ namespace
     &ui_EngineStatsOnDemand
   );
 
-  /// Counts UI frames from 1, so a stamp of 0 (a light userdata of null) never matches.
+  /**
+   * Counts UI frames from 1, so a stamp of 0 (a light userdata of null) never matches.
+   */
   std::uintptr_t sEngineStatsFrame = 1U;
-  /// The UI state whose `__EngineStats` is the proxy; null while the plain table is published.
+  /**
+   * The UI state whose `__EngineStats` is the proxy; null while the plain table is published.
+   */
   LuaPlus::LuaState* sEngineStatsProxyState = nullptr;
 
   int EngineStatsProxyIndex(
@@ -237,7 +250,9 @@ namespace
     lua_settop(L, top);
   }
 
-  /** Once a UI frame: the proxy when ui_EngineStatsOnDemand is on, else the whole tree as the original does. */
+  /**
+   * Once a UI frame: the proxy when ui_EngineStatsOnDemand is on, else the whole tree as the original does.
+   */
   void UpdateEngineStatsForLua(
     LuaPlus::LuaState* const state
   )
@@ -258,6 +273,17 @@ namespace
     }
     sEngineStatsProxyState = nullptr;
     PublishEngineStatsToLua(state);
+  }
+
+  /**
+   * The mouse cursor in the pixels of the picture that a head's window shows, or outside it.
+   */
+  [[nodiscard]] scfa::view::Point MouseInPicture(
+    const ShellWindow& window
+  )
+  {
+    const ShellPoint mouse = window.ScreenToClient(ShellGetMousePosition());
+    return moho::APP_ScreenSpaces().ToPicture({mouse.x, mouse.y});
   }
 } // namespace
 
@@ -407,15 +433,14 @@ bool moho::CUIManager::SetNewLuaState(
     moho::CMauiFrame* const frameView = frame.get();
     frameView->mRenderPass = 8;
 
-    // Sized from the input window, not the host: both GetClientSize calls go
-    // through `mInputWindows`.
-    const int width = mInputWindows[head]->GetClientSize().x;
-    const int height = mInputWindows[head]->GetClientSize().y;
+    // Changed in our engine implementation (issue #879): sized as the head's picture, which OnResize gives later too;
+    // the original asked the input window, whose pixels can be more.
+    const int width = D3D_GetDevice()->GetHeadWidth(static_cast<unsigned int>(head));
+    const int height = D3D_GetDevice()->GetHeadHeight(static_cast<unsigned int>(head));
 
-    CScriptLazyVar_float::SetValue(&frameView->mLeftLV, 0.0f);
-    CScriptLazyVar_float::SetValue(&frameView->mTopLV, 0.0f);
-    CScriptLazyVar_float::SetValue(&frameView->mWidthLV, static_cast<float>(width));
-    CScriptLazyVar_float::SetValue(&frameView->mHeightLV, static_cast<float>(height));
+    frameView->SetBounds(
+      static_cast<float>(width) / UI_PixelsPerUnit(), static_cast<float>(height) / UI_PixelsPerUnit()
+    );
 
     if (frameView->mEventHandler != nullptr) {
       // Pushed, then told which window it is on: wheel events arrive in screen
@@ -473,6 +498,39 @@ void moho::CUIManager::ClearFrames()
   SetFrameLuaState(nullptr);
 }
 
+namespace
+{
+  /**
+   * Added in our engine implementation: tells the interface when Shift, Ctrl or Alt goes down or up during a game, by
+   * gamemain.lua's `OnModifierKeysChanged(shift, ctrl, alt)` when it has one. While the window has no
+   * focus, or the player types into a text box, none counts as down.
+   */
+  void TellUiOfModifierKeys(
+    LuaPlus::LuaState* const state
+  )
+  {
+    static std::array<bool, 3> sDown{};
+    if (state == nullptr || moho::WLD_GetFrameAction() != moho::EWldFrameAction::Playing) {
+      return;
+    }
+    const std::array<bool, 3> down{
+      moho::MAUI_KeyIsDown(moho::MKEY_SHIFT),
+      moho::MAUI_KeyIsDown(moho::MKEY_CONTROL),
+      moho::MAUI_KeyIsDown(moho::MKEY_ALT)
+    };
+    if (down == sDown) {
+      return;
+    }
+    sDown = down;
+    moho::UI_CallGameEvent(state, "OnModifierKeysChanged", [&down](lua_State* const luaState) {
+      for (const bool key : down) {
+        lua_pushboolean(luaState, key ? 1 : 0);
+      }
+      return 3;
+    });
+  }
+} // namespace
+
 void moho::CUIManager::UpdateFrameRate(
   const float deltaSeconds
 )
@@ -481,6 +539,7 @@ void moho::CUIManager::UpdateFrameRate(
   // FAF instrumentation (SCFA_GPU_PROFILE): the tick's time, and the UI Lua state's
   // allocations and size, for the whole frame and for its OnFrame callbacks apart.
   const scfa::gal::CpuProfileScope profileTick("UiTick");
+  const scfa::gal::FramePartScope part(scfa::gal::FramePart::Interface); // Added in our engine implementation
   // Added in our engine implementation (ui_KeyStateMemo): each frame looks at the keyboard anew, whoever took
   // messages from the system since the last.
   platform::window::NoteEventsTaken();
@@ -505,6 +564,7 @@ void moho::CUIManager::UpdateFrameRate(
       const scfa::gal::CpuProfileScope profileFallbacks("UiShapeFallbacks");
       UI_RunShapeFallbacks();
     }
+    UI_TakeMapPictures(); // Added in our engine implementation (ui_SharpMapPictures)
     SCFA_PROFILE_COUNT("ui.lua.allocs.onframe", onFrameAllocations.Blocks());
     SCFA_PROFILE_COUNT("ui.lua.allocbytes.onframe", onFrameAllocations.Bytes());
   }
@@ -516,6 +576,7 @@ void moho::CUIManager::UpdateFrameRate(
   // Added in our engine implementation (UI scaling and DPI): tells the UI when the window's
   // display scale changed.
   UI_NoteDisplayScale(mLuaState);
+  TellUiOfModifierKeys(mLuaState);
 
   if (mLuaState != nullptr) {
     UpdateEngineStatsForLua(mLuaState);
@@ -530,11 +591,13 @@ void moho::CUIManager::UpdateFrameRate(
       mGCTime -= 5.0f;
       if (incremental != nullptr) {
         const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+        const scfa::gal::FramePartScope partGc(scfa::gal::FramePart::ScriptCleanup);
         lua::IncrementalGcPeriodicRequest(incremental);
       } else if (ui_IdleGC) {
         sPendingUiGc = true;
       } else if (mLuaState->m_state != nullptr) {
         const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+        const scfa::gal::FramePartScope partGc(scfa::gal::FramePart::ScriptCleanup);
         lua_setgcthreshold(mLuaState->m_state, 0);
       }
     }
@@ -543,6 +606,7 @@ void moho::CUIManager::UpdateFrameRate(
         sPendingUiGcSeconds += deltaSeconds;
       } else {
         const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+        const scfa::gal::FramePartScope partGc(scfa::gal::FramePart::ScriptCleanup);
         lua::IncrementalGcFrameStep(incremental, deltaSeconds);
       }
     }
@@ -572,6 +636,7 @@ void moho::UI_ProcessIdleGC()
     if (CUIManager* const uiMgr = static_cast<CUIManager*>(UI_GetManager()); uiMgr != nullptr) {
       if (uiMgr->mLuaState != nullptr && lua::IncrementalGcUsed(uiMgr->mLuaState->m_state)) {
         const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+        const scfa::gal::FramePartScope partGc(scfa::gal::FramePart::ScriptCleanup);
         lua::IncrementalGcFrameStep(uiMgr->mLuaState->m_state, seconds);
       }
     }
@@ -583,6 +648,7 @@ void moho::UI_ProcessIdleGC()
   if (CUIManager* const uiMgr = static_cast<CUIManager*>(UI_GetManager())) {
     if (uiMgr->mLuaState != nullptr && uiMgr->mLuaState->m_state != nullptr) {
       const scfa::gal::CpuProfileScope profileGc("UiGc"); // FAF instrumentation
+      const scfa::gal::FramePartScope partGc(scfa::gal::FramePart::ScriptCleanup);
       lua_setgcthreshold(uiMgr->mLuaState->m_state, 0);
     }
   }
@@ -593,6 +659,7 @@ bool moho::CUIManager::DoBeat()
   SCFA_PROFILE_ZONE_NAMED("UI::Beat");
   const scfa::gal::CpuProfileScope profileBeat("UiBeat"); // FAF instrumentation
   UI_FactoryCommandQueueHandlerBeat();
+  UI_SelectedOrdersBeat(mLuaState); // Added in our engine implementation
   return UI_LuaBeat();
 }
 
@@ -642,8 +709,41 @@ void moho::CUIManager::OnResize(
     return;
   }
 
-  frame->SetBounds(width, height);
-  MAUI_OnApplicationResize(frameIdx, width, height);
+  const float pixels = UI_PixelsPerUnit();
+  frame->SetBounds(static_cast<float>(width) / pixels, static_cast<float>(height) / pixels);
+  MAUI_OnApplicationResize(
+    frameIdx, frame->Layout(CMauiControl::kLayoutWidth), frame->Layout(CMauiControl::kLayoutHeight)
+  );
+}
+
+void moho::CUIManager::SetPixelsPerUnit(
+  const std::optional<float> pixels
+)
+{
+  UI_SetPixelsPerUnit(pixels);
+  FitFramesToHeads();
+}
+
+void moho::CUIManager::SetPictureEnlargement(
+  const float enlargement
+)
+{
+  UI_SetPictureEnlargement(enlargement);
+  FitFramesToHeads();
+}
+
+void moho::CUIManager::FitFramesToHeads()
+{
+  const float pixels = UI_PixelsPerUnit();
+  CD3DDevice* const device = D3D_GetDevice();
+  for (std::size_t head = 0; device != nullptr && head < mFrames.Size(); ++head) {
+    if (const std::shared_ptr<CMauiFrame>& frame = mFrames[head]; frame) {
+      frame->SetBounds(
+        static_cast<float>(device->GetHeadWidth(static_cast<unsigned int>(head))) / pixels,
+        static_cast<float>(device->GetHeadHeight(static_cast<unsigned int>(head))) / pixels
+      );
+    }
+  }
 }
 
 void moho::CUIManager::SetUIControlsAlpha(
@@ -754,8 +854,8 @@ void moho::CUIManager::DrawHead(
   UI_DrawBusyIndicator(
     head,
     *primBatcher,
-    static_cast<float>(busyDevice->GetHeadWidth(static_cast<unsigned int>(head))),
-    static_cast<float>(busyDevice->GetHeadHeight(static_cast<unsigned int>(head)))
+    static_cast<float>(busyDevice->GetHeadWidth(static_cast<unsigned int>(head))) / UI_PixelsPerUnit(),
+    static_cast<float>(busyDevice->GetHeadHeight(static_cast<unsigned int>(head))) / UI_PixelsPerUnit()
   );
 
   primBatcher->Flush();
@@ -770,15 +870,12 @@ void moho::CUIManager::GetControlAtCursor(
 {
   // The out-parameters are written only on a hit; the callers initialise
   // them (DebugMouseOverControl does).
-  const ShellPoint mouse = ShellGetMousePosition();
   for (std::size_t head = 0; head < mInputWindows.Size(); ++head) {
-    int x = mouse.x;
-    int y = mouse.y;
-    mInputWindows[head]->ScreenToClient(&x, &y);
-
-    int width = 0;
-    int height = 0;
-    mInputWindows[head]->GetClientSize(&width, &height);
+    const auto [pictureX, pictureY] = MouseInPicture(*mInputWindows[head]);
+    const int x = static_cast<int>(static_cast<float>(pictureX) * UI_PicturePixelAsDrawn());
+    const int y = static_cast<int>(static_cast<float>(pictureY) * UI_PicturePixelAsDrawn());
+    const int width = D3D_GetDevice()->GetHeadWidth(static_cast<unsigned int>(head));
+    const int height = D3D_GetDevice()->GetHeadHeight(static_cast<unsigned int>(head));
 
     if (ShellRect(ShellPoint(0, 0), ShellSize(width, height)).Inside(x, y)) {
       *outControl = CMauiControl::GetTopmostControl(mFrames[head].get(), static_cast<float>(x), static_cast<float>(y));
@@ -792,11 +889,8 @@ void moho::CUIManager::GetControlAtCursor(
 
 void moho::CUIManager::DumpControlsUnderMouse()
 {
-  const ShellPoint mouse = ShellGetMousePosition();
   for (std::size_t head = 0; head < mInputWindows.Size(); ++head) {
-    int localX = mouse.x;
-    int localY = mouse.y;
-    mInputWindows[head]->ScreenToClient(&localX, &localY);
+    const auto [localX, localY] = MouseInPicture(*mInputWindows[head]);
 
     scfa::Logf("\n\n--- Control dump for head #%d at cursor %d, %d", static_cast<int>(head), localX, localY);
 
@@ -830,10 +924,11 @@ void moho::CUIManager::DebugMouseOverControl(
   const std::shared_ptr<CD3DBatchTexture> texture = CD3DBatchTexture::FromSolidColor(0xFFFF00FFu);
   primBatcher->SetTexture(texture);
 
-  const float left = control->Layout(moho::CMauiControl::kLayoutLeft);
-  const float right = control->Layout(moho::CMauiControl::kLayoutRight);
-  const float top = control->Layout(moho::CMauiControl::kLayoutTop);
-  const float bottom = control->Layout(moho::CMauiControl::kLayoutBottom);
+  const UiPlacement placement = UI_PlacementOf(control);
+  const float left = control->Layout(moho::CMauiControl::kLayoutLeft) * placement.mScale + placement.mX;
+  const float right = control->Layout(moho::CMauiControl::kLayoutRight) * placement.mScale + placement.mX;
+  const float top = control->Layout(moho::CMauiControl::kLayoutTop) * placement.mScale + placement.mY;
+  const float bottom = control->Layout(moho::CMauiControl::kLayoutBottom) * placement.mScale + placement.mY;
 
   const Vector3f topLeft{left, top, 0.0f};
   const Vector3f widthAxis{right - left, 0.0f, 0.0f};

@@ -21,7 +21,9 @@ namespace x87ref
   using u64 = std::uint64_t;
   using u128 = unsigned __int128;
 
-  /// An unsigned integer of 64 * kWords bits. An operation whose result does not fit ends the program.
+  /**
+   * An unsigned integer of 64 * kWords bits. An operation whose result does not fit ends the program.
+   */
   template <int kWords>
   struct Wide
   {
@@ -36,7 +38,9 @@ namespace x87ref
       word[1] = static_cast<u64>(value >> 64);
     }
 
-    /// The number of bits up to the highest one set; 0 for zero.
+    /**
+     * The number of bits up to the highest one set; 0 for zero.
+     */
     [[nodiscard]] constexpr int Length() const noexcept
     {
       for (int i = kWords - 1; i >= 0; --i) {
@@ -54,7 +58,9 @@ namespace x87ref
       return index >= 0 && index < 64 * kWords && ((word[index / 64] >> (index % 64)) & 1) != 0;
     }
 
-    /// Whether a bit below `index` is set.
+    /**
+     * Whether a bit below `index` is set.
+     */
     [[nodiscard]] constexpr bool AnyBelow(
       const int index
     ) const noexcept
@@ -68,7 +74,9 @@ namespace x87ref
       return false;
     }
 
-    /// The value, which must fit.
+    /**
+     * The value, which must fit.
+     */
     [[nodiscard]] constexpr u128 Low() const noexcept
     {
       Require(Length() <= 128);
@@ -125,7 +133,9 @@ namespace x87ref
       return out;
     }
 
-    /// @pre a >= b.
+    /**
+     * @pre a >= b.
+     */
     [[nodiscard]] friend constexpr Wide operator-(
       const Wide& a,
       const Wide& b
@@ -185,7 +195,9 @@ namespace x87ref
     }
   };
 
-  /// The real number +-magnitude * 2^lsb.
+  /**
+   * The real number +-magnitude * 2^lsb.
+   */
   template <int kWords>
   struct Dyadic
   {
@@ -208,7 +220,9 @@ namespace x87ref
     return a;
   }
 
-  /// The magnitude in units of 2^lsb. @pre lsb <= a.lsb.
+  /**
+   * The magnitude in units of 2^lsb. @pre lsb <= a.lsb.
+   */
   template <int kWords>
   [[nodiscard]] constexpr Wide<kWords> InUnits(
     const Dyadic<kWords>& a,
@@ -218,7 +232,9 @@ namespace x87ref
     return a.IsZero() ? Wide<kWords>{} : a.magnitude << (a.lsb - lsb);
   }
 
-  /// The lower of the two units; a zero has none.
+  /**
+   * The lower of the two units; a zero has none.
+   */
   template <int kWords>
   [[nodiscard]] constexpr int CommonLsb(
     const Dyadic<kWords>& a,
@@ -238,7 +254,9 @@ namespace x87ref
     return InUnits(a, lsb) <=> InUnits(b, lsb);
   }
 
-  /// Whether a and b are the same real number; both zeros are.
+  /**
+   * Whether a and b are the same real number; both zeros are.
+   */
   template <int kWords>
   [[nodiscard]] constexpr bool SameValue(
     const Dyadic<kWords>& a,
@@ -248,7 +266,9 @@ namespace x87ref
     return CompareMagnitudes(a, b) == 0 && (a.IsZero() || a.negative == b.negative);
   }
 
-  /// a + b, exactly. An exact zero has a's sign.
+  /**
+   * a + b, exactly. An exact zero has a's sign.
+   */
   template <int kWords>
   [[nodiscard]] constexpr Dyadic<kWords> operator+(
     const Dyadic<kWords>& a,
@@ -304,7 +324,9 @@ namespace x87ref
 
   constexpr int kNoLowestBit = INT_MIN / 2;
 
-  /// The number of low bits a rounding to `bits` significant bits and to multiples of 2^lowest drops.
+  /**
+   * The number of low bits a rounding to `bits` significant bits and to multiples of 2^lowest drops.
+   */
   template <int kWords>
   [[nodiscard]] constexpr int DroppedBits(
     const Dyadic<kWords>& a,
@@ -315,7 +337,9 @@ namespace x87ref
     return std::max({0, a.magnitude.Length() - bits, a.IsZero() ? 0 : lowest - a.lsb});
   }
 
-  /// a cut toward zero to `bits` significant bits.
+  /**
+   * a cut toward zero to `bits` significant bits.
+   */
   template <int kWords>
   [[nodiscard]] constexpr Dyadic<kWords> TruncateTo(
     const Dyadic<kWords>& a,
@@ -326,7 +350,9 @@ namespace x87ref
     return {a.negative, a.lsb + dropped, a.magnitude >> dropped};
   }
 
-  /// a rounded once to nearest, ties to even, to `bits` significant bits and to multiples of 2^lowest.
+  /**
+   * a rounded once to nearest, ties to even, to `bits` significant bits and to multiples of 2^lowest.
+   */
   template <int kWords>
   [[nodiscard]] constexpr Dyadic<kWords> RoundTo(
     const Dyadic<kWords>& a,
@@ -341,7 +367,9 @@ namespace x87ref
     return {a.negative, a.lsb + dropped, kept + Wide<kWords>(up ? 1 : 0)};
   }
 
-  /// An IEEE 754 binary interchange format.
+  /**
+   * An IEEE 754 binary interchange format.
+   */
   struct Format
   {
     int fractionBits;
@@ -351,7 +379,9 @@ namespace x87ref
     {
       return (1 << (exponentBits - 1)) - 1;
     }
-    /// The exponent of the smallest denormal.
+    /**
+     * The exponent of the smallest denormal.
+     */
     [[nodiscard]] constexpr int LowestBit() const noexcept
     {
       return 1 - Bias() - fractionBits;
@@ -368,7 +398,9 @@ namespace x87ref
   constexpr Format kBinary32{23, 8};
   constexpr Format kBinary64{52, 11};
 
-  /// The value of a finite number's bits.
+  /**
+   * The value of a finite number's bits.
+   */
   template <int kWords>
   [[nodiscard]] constexpr Dyadic<kWords> Decode(
     const u64 bits,
@@ -383,7 +415,9 @@ namespace x87ref
     };
   }
 
-  /// a rounded once to the format, to nearest, ties to even: its denormals below, infinity above.
+  /**
+   * a rounded once to the format, to nearest, ties to even: its denormals below, infinity above.
+   */
   template <int kWords>
   [[nodiscard]] constexpr u64 Encode(
     const Dyadic<kWords>& a,
@@ -423,7 +457,9 @@ namespace x87ref
     return Decode<kWords>(std::bit_cast<std::uint32_t>(value), kBinary32);
   }
 
-  /// The operands of the random checks: a fixed sequence, the same on every host.
+  /**
+   * The operands of the random checks: a fixed sequence, the same on every host.
+   */
   class Sequence
   {
   public:
@@ -433,7 +469,9 @@ namespace x87ref
       : mState(seed)
     {}
 
-    /// [SplitMix64](https://doi.org/10.1145/2660193.2660195).
+    /**
+     * [SplitMix64](https://doi.org/10.1145/2660193.2660195).
+     */
     [[nodiscard]] constexpr u64 Next() noexcept
     {
       u64 z = mState += 0x9E3779B97F4A7C15ull;
@@ -442,7 +480,9 @@ namespace x87ref
       return z ^ (z >> 31);
     }
 
-    /// An integer in [low, high].
+    /**
+     * An integer in [low, high].
+     */
     [[nodiscard]] constexpr int Between(
       const int low,
       const int high
@@ -451,7 +491,9 @@ namespace x87ref
       return low + static_cast<int>(Next() % static_cast<u64>(high - low + 1));
     }
 
-    /// 128 bits, half the time long runs of equal ones, where carries travel and ties occur.
+    /**
+     * 128 bits, half the time long runs of equal ones, where carries travel and ties occur.
+     */
     [[nodiscard]] constexpr u128 Pattern() noexcept
     {
       const u128 random = static_cast<u128>(Next()) << 64 | Next();
@@ -486,8 +528,10 @@ namespace x87ref
     NearestEven,
   };
 
-  /// A float to an integer as `frndint` and `fistp m32` store it: the integer indefinite outside int32's range.
-  /// @pre `bits` is not a NaN.
+  /**
+   * A float to an integer as `frndint` and `fistp m32` store it: the integer indefinite outside int32's range.
+   * @pre `bits` is not a NaN.
+   */
   [[nodiscard]] constexpr std::int32_t ToInt32(
     const std::uint32_t bits,
     const IntegerRounding rounding

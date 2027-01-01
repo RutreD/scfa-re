@@ -22,15 +22,19 @@ namespace moho
 
 namespace moho::griff::skirts
 {
-  /// FAF's build preview's colours (CWldSessionTypes.cpp SelectBuildPreviewColor): a place it takes, which is also the
-  /// colour of a structure's skirt, and one it refuses; and a building's that gains adjacency, and of the structure it
-  /// gains it from (CUIWorldView.cpp DrawBuildDragAdjacencyHighlights).
+  /**
+   * FAF's build preview's colours (CWldSessionTypes.cpp SelectBuildPreviewColor): a place it takes, which is also the
+   * colour of a structure's skirt, and one it refuses; and a building's that gains adjacency, and of the structure it
+   * gains it from (CUIWorldView.cpp DrawBuildDragAdjacencyHighlights).
+   */
   constexpr std::uint32_t kFree = 0xD800D800u;
   constexpr std::uint32_t kRefused = 0xD8D80000u;
   constexpr std::uint32_t kAdjacent = 0xFF00FF00u;
 
-  /// A building of the draft's: its blueprint, its place in the world and its colour, kFree or kRefused, kAdjacent once
-  /// a structure lit it (Light).
+  /**
+   * A building of the draft's: its blueprint, its place in the world and its colour, kFree or kRefused, kAdjacent once
+   * a structure lit it (Light).
+   */
   struct Building
   {
     const moho::RUnitBlueprint* blueprint = nullptr;
@@ -40,16 +44,20 @@ namespace moho::griff::skirts
     std::uint32_t color = kFree;
   };
 
-  /// The draft as the map's view draws it: the mesh of the building picked, as far out as which a structure shows its
-  /// skirt, as for the building of FAF's build mode; and the draft's buildings.
+  /**
+   * The draft as the map's view draws it: the mesh of the building picked, as far out as which a structure shows its
+   * skirt, as for the building of FAF's build mode; and the draft's buildings.
+   */
   struct Draft
   {
     const moho::RMeshBlueprint* mesh = nullptr;
     std::vector<Building> buildings;
   };
 
-  /// The colour of a structure's skirt beside the draft's buildings, by the rule FAF's build mode colours it with
-  /// beside its build drag's meshes (DrawBuildDragAdjacencyHighlights): bright where it lights a building.
+  /**
+   * The colour of a structure's skirt beside the draft's buildings, by the rule FAF's build mode colours it with
+   * beside its build drag's meshes (DrawBuildDragAdjacencyHighlights): bright where it lights a building.
+   */
   template <typename Gains>
   [[nodiscard]] std::uint32_t Light(
     std::vector<Building>& buildings,
@@ -65,7 +73,9 @@ namespace moho::griff::skirts
     return kFree;
   }
 
-  /// What Griff gives of its draft as the map's view and the range renderer draw, on the game's thread: false without a
-  /// draft.
+  /**
+   * What Griff gives of its draft as the map's view and the range renderer draw, on the game's thread: false without a
+   * draft.
+   */
   inline bool (*gDraft)(Draft& draft) = nullptr;
 } // namespace moho::griff::skirts

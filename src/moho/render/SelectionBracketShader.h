@@ -29,7 +29,9 @@
 
 namespace moho
 {
-  /** One entity's brackets (`BracketInstance` below). */
+  /**
+   * One entity's brackets (`BracketInstance` below).
+   */
   struct SelectionBracketInstance
   {
     float mGroundCorners[4][3] = {}; ///< the box's ground corners 0, 1, 5, 4 (the order the quads are drawn in)

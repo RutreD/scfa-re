@@ -3,9 +3,11 @@
 // Added in our engine implementation: the Direct3D 12 gal device.
 
 #include "DeviceD3D12.h"
+#include "ShowAhead.h"
 #include "platform/EnvNames.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <bit>
 #include <cctype>
@@ -18,6 +20,7 @@
 #include <string>
 #include <thread>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 #include <d3dcompiler.h>
@@ -33,6 +36,7 @@
 #include "scfa/gal/backends/common/RuntimeInfo.h"
 #include "scfa/gal/backends/d3d11/D3D11VertexLayouts.h"
 #include "scfa/gal/backends/d3d11/EffectSourceD3D11.h"
+#include "scfa/gal/DxgiAdapterInfo.h"
 #include "scfa/gal/backends/dxgi/DxgiFormats.h"
 #include "scfa/gal/CubeRenderTargetContext.hpp"
 #include "scfa/gal/CursorContext.hpp"
@@ -46,8 +50,11 @@
 #include "scfa/gal/effects/ShadowCascades.h"
 #include "scfa/gal/effects/TextureFiltering.h"
 #include "scfa/gal/Error.hpp"
+#include "scfa/gal/FrameCounters.h"
+#include "scfa/gal/FramePacing.h"
 #include "scfa/gal/Head.hpp"
 #include "scfa/gal/IndexBufferContext.hpp"
+#include "scfa/gal/LongFrameLog.h"
 #include "scfa/gal/PipelineDefer.h"
 #include "scfa/gal/PlacedResources.h"
 #include "scfa/gal/RenderProfiler.h"
@@ -69,8 +76,10 @@ namespace scfa::gal
       const char* value;
     };
 
-    // The Direct3D 10 effect dialect: DeviceD3D10::CreateEffect's twenty
-    // macros, plus one naming this backend.
+    /**
+     * The Direct3D 10 effect dialect: DeviceD3D10::CreateEffect's twenty
+     * macros, plus one naming this backend.
+     */
     constexpr MacroPair kInjectedMacros[] = {
       {"technique", "technique10"},
       {"VERSION", "DIRECT3D10"},
@@ -95,7 +104,9 @@ namespace scfa::gal
       {"DIRECT3D12", "1"},
     };
 
-    // D3D10's primitive topology per gal token.
+    /**
+     * D3D10's primitive topology per gal token.
+     */
     constexpr D3D_PRIMITIVE_TOPOLOGY kTopologyByToken[15] = {
       D3D_PRIMITIVE_TOPOLOGY_UNDEFINED,
       D3D_PRIMITIVE_TOPOLOGY_POINTLIST,
@@ -154,8 +165,10 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       return commandLine.contains(needle);
     }
 
-    /// Added in our engine implementation (ren_PrepareDeviceEarly): the device
-    /// D3D12_PrepareDeviceEarly is creating.
+    /**
+     * Added in our engine implementation (ren_PrepareDeviceEarly): the device
+     * D3D12_PrepareDeviceEarly is creating.
+     */
     struct SEarlyDevice
     {
       std::mutex lock;
@@ -164,14 +177,18 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       LUID adapter{};
     };
 
-    // Never destroyed: a builder still joinable at exit would terminate the process.
+    /**
+     * Never destroyed: a builder still joinable at exit would terminate the process.
+     */
     SEarlyDevice& EarlyDevice()
     {
       static auto* const early = new SEarlyDevice();
       return *early;
     }
 
-    /// The device made early for `adapter`, once its builder is done, or null; one for another adapter is released.
+    /**
+     * The device made early for `adapter`, once its builder is done, or null; one for another adapter is released.
+     */
     [[nodiscard]] Microsoft::WRL::ComPtr<ID3D12Device> TakeEarlyDevice(
       const LUID& adapter
     )
@@ -191,7 +208,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       return device;
     }
 
-    /** The command a DRED breadcrumb records, for the device-removed report. */
+    /**
+     * The command a DRED breadcrumb records, for the device-removed report.
+     */
     [[nodiscard]] const char* BreadcrumbOpName(
       const D3D12_AUTO_BREADCRUMB_OP op
     ) noexcept
@@ -270,7 +289,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       }
     }
 
-    /** Appends the bytes of plain values to a cache key. */
+    /**
+     * Appends the bytes of plain values to a cache key.
+     */
     class KeyWriter
     {
     public:
@@ -392,7 +413,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       visit(rasterizer.antialiasedLineEnable);
     }
 
-    /** The stages of a listed pipeline's entry points. */
+    /**
+     * The stages of a listed pipeline's entry points.
+     */
     constexpr effects::ShaderStage kListStages[4] = {
       effects::ShaderStage::Vertex,
       effects::ShaderStage::Pixel,
@@ -456,7 +479,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     }
   } // namespace
 
-  /** Holds off upload-pressure submissions while a draw is being prepared. */
+  /**
+   * Holds off upload-pressure submissions while a draw is being prepared.
+   */
   struct DeviceD3D12::DrawPreparation
   {
     explicit DrawPreparation(
@@ -477,11 +502,15 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     bool& mFlag;
   };
 
-  /** Per-effect data this backend keeps on the EffectProgram. */
+  /**
+   * Per-effect data this backend keeps on the EffectProgram.
+   */
   struct DeviceD3D12::ProgramState
   {
     D3D12_GPU_DESCRIPTOR_HANDLE samplers{};
-    int samplerAnisotropy = -1; // effects::gTextureAnisotropy the table was made for (ren_TextureAnisotropy)
+    int samplerAnisotropy = -1; // effects::gTextureAnisotropy the tables were made for (ren_TextureAnisotropy)
+    int samplerDetail = -1;     // effects::gTextureDetail `samplers` is of (ren_TaaSharp)
+    std::array<D3D12_GPU_DESCRIPTOR_HANDLE, effects::kTextureDetails> samplersByDetail{};
     std::int32_t viewportParameter = -1;
     float lastViewport[4]{-1.0f, -1.0f, -1.0f, -1.0f};
     std::int32_t shadowCascadeParameter = -1; // scfa_ShadowCascades (ren_ShadowCascades)
@@ -497,9 +526,12 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     std::uint64_t tableFrame = ~0ULL;
     std::uint64_t tableEpoch = ~0ULL;
     std::uint64_t textureVersion = 0;
+    std::uint64_t tableList = 0;                // the texture list the table holds (mTextureListVersion); 0 for none
     const RenderTarget* tableSurface = nullptr; // the colour target bound when the table was built
     const DepthStencilTarget* tableDepth =
-      nullptr; // and the depth target (a sampled depth is a null view while it is the output)
+      nullptr;                    // and the depth target (a sampled depth is a null view while a pass writes it)
+    bool tableOwnDepth = false;   // a binding is that depth target itself, so whether the pass may read it counts
+    bool tableReadsDepth = false; // and whether the pass the table was built for could
     D3D12_GPU_DESCRIPTOR_HANDLE table{};
     std::vector<effects::TextureBinding> tableBindings;
   };
@@ -508,8 +540,10 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   {
     const effects::TextureBinding kNoTextureBinding{};
 
-    // A slot's handles are copied only when they changed: each copy is an atomic increment, and a
-    // decal draw keeps all but a few of its effect's textures.
+    /**
+     * A slot's handles are copied only when they changed: each copy is an atomic increment, and a
+     * decal draw keeps all but a few of its effect's textures.
+     */
     void KeepBinding(
       effects::TextureBinding& slot,
       const effects::TextureBinding& binding
@@ -541,8 +575,12 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
 
   void DeviceD3D12::Shutdown() noexcept
   {
+    EndBackgroundWork();
     if (mQueue != nullptr && mFence != nullptr && mRealList != nullptr) {
       try {
+        try {
+          WaitUntilShown();
+        } catch (...) {}
         static_cast<void>(mList->Close());
         mRecorder.Drain();
         // Let the GPU finish everything recorded and submitted.
@@ -553,13 +591,17 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     }
     outputContext_ = OutputContext();
     mHeadOutputContexts.clear();
+    mWindowImages.clear();
+    mFit.Release();
     mPass = BoundPass{};
     for (StreamBinding& stream : mStreams) {
       stream = StreamBinding{};
     }
     mIndexBuffer.reset();
     mSwapChains.clear();
+    ReleaseShadingRates();
     ReleaseRayTracing();
+    mReleaser.Stop();
     mGarbage.clear();
     WaitForPendingPipelines();
     mPipelineCache.Close();
@@ -567,6 +609,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     mPipelines.clear();
     mBlitPipelines.clear();
     mPipelineState.reset();
+    SetEffectTextureList(nullptr, 0U);
     mCursor.Destroy();
     mUpload.Release();
     mPlacedTextures.Release();
@@ -595,6 +638,11 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       ::CloseHandle(mFenceEvent);
       mFenceEvent = nullptr;
     }
+    if (mShowEvent != nullptr) {
+      ::CloseHandle(mShowEvent);
+      mShowEvent = nullptr;
+    }
+    mShownAhead = false;
     mInfoQueue.Reset();
     mDevice.Reset();
     mFactory.Release();
@@ -842,15 +890,56 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     );
   }
 
+  dxgi::SwapChainDesc DeviceD3D12::DescribeChain(
+    const Head& head
+  ) const
+  {
+    // Direct3D 12 has only the flip model.
+    dxgi::SwapChainDesc desc = dxgi::DescribeHeadChain(head, d3d12::kFramesInFlight, true);
+    // With vsync every image is shown in turn, so more of them would only add frames between the input and the screen,
+    // and in exclusive full screen no desktop keeps one.
+    if (gD3D12SwapImages > 0 && !mDeviceContext.mVSync && !desc.fullscreen) {
+      desc.bufferCount = static_cast<std::uint32_t>(std::clamp(gD3D12SwapImages, 2, 8));
+    }
+    desc.followsDisplay = mDeviceContext.mVSync && FollowsDisplay(gFramesAhead) && !desc.fullscreen;
+    return desc;
+  }
+
+  void DeviceD3D12::FollowSwapImages()
+  {
+    constexpr std::uint32_t kFollowsDisplay = 1U << 16U; // beside the number of images
+    mRecoverHeads.resize(mSwapChains.size(), false);
+    mAskedImages.resize(mSwapChains.size());
+    const auto words = [](const std::uint32_t images, const bool followsDisplay) {
+      return images | (followsDisplay ? kFollowsDisplay : 0U);
+    };
+    for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
+      const dxgi::SwapChainDesc desc = DescribeChain(mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex)));
+      const dxgi::SwapChain& chain = *mSwapChains[headIndex];
+      if (
+        mAskedImages[headIndex].MustAsk(
+          words(chain.AskedImages(), chain.AskedToFollowDisplay()),
+          words(desc.bufferCount, desc.followsDisplay),
+          !dxgi::IsWindowMinimized(desc.window)
+        )
+      ) {
+        mRecoverHeads[headIndex] = true;
+        mRecoverRequested = true;
+      }
+    }
+  }
+
   void DeviceD3D12::CreateSwapChains(
     const DeviceContext& context
   )
   {
+    if (gFrameCounters.on) {
+      mDisplayBaseline = {};
+    }
     mSwapChains.clear();
     for (int headIndex = 0; headIndex < context.GetHeadCount(); ++headIndex) {
       const Head& head = context.GetHead(static_cast<std::uint32_t>(headIndex));
-      // `Head::mWindowed` is a full-screen flag (see DescribeHeadChain); Direct3D 12 has only the flip model.
-      const dxgi::SwapChainDesc desc = dxgi::DescribeHeadChain(head, d3d12::kFramesInFlight, true);
+      const dxgi::SwapChainDesc desc = DescribeChain(head);
       auto swapChain = std::make_unique<dxgi::SwapChain>();
       CheckHresult("DeviceD3D12.cpp", __LINE__, swapChain->Create(mFactory, mQueue.Get(), desc));
       if (!swapChain->IsFlipModel()) {
@@ -874,6 +963,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   {
     mHeadOutputContexts.clear();
     mHeadOutputContexts.resize(mSwapChains.size());
+    mWindowImages.assign(mSwapChains.size(), nullptr);
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
       const dxgi::SwapChain& swapChain = *mSwapChains[headIndex];
       std::vector<RenderTargetD3D12::Buffer> buffers;
@@ -889,19 +979,29 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         buffers.push_back(std::move(buffer));
       }
       OutputContext& output = mHeadOutputContexts[headIndex];
-      auto* const target = new RenderTargetD3D12(std::move(buffers), &swapChain);
-      output.surface.reset(target);
-      const RenderTargetContext* const targetContext = target->GetContext();
+      output.surface.reset(new RenderTargetD3D12(std::move(buffers), &swapChain));
+      const RenderTargetContext image = *output.surface->GetContext();
+      if (
+        const Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
+        dxgi::HasOwnImage(head, image.width_, image.height_)
+      ) {
+        mFit.Prepare(*this);
+        mWindowImages[headIndex] = std::move(output.surface);
+        const RenderTargetContext picture(head.mWidth, head.mHeight, image.format_);
+        output.surface = CreateRenderTarget(&picture);
+      }
+      const RenderTargetContext* const targetContext = output.surface->GetContext();
       // Changed in our engine implementation: readable by shaders, for ren_Ao
       // (GpuBindings::readBoundDepth).
       const DepthStencilTargetContext depthContext(targetContext->width_, targetContext->height_, 3U, true);
       output.depthStencil = CreateDepthStencilTarget(&depthContext);
       scfa::Logf(
-        "D3D12: head %u back buffer target %p (%ux%u)",
+        "D3D12: head %u back buffer target %p (%ux%u%s)",
         static_cast<unsigned>(headIndex),
-        target,
+        output.surface.get(),
         targetContext->width_,
-        targetContext->height_
+        targetContext->height_,
+        mWindowImages[headIndex] != nullptr ? ", fitted into the window at present" : ""
       );
     }
     BindDefaultOutput();
@@ -925,6 +1025,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   {
     outputContext_ = OutputContext();
     mHeadOutputContexts.clear();
+    mWindowImages.clear();
     mTargetsDirty = true;
     DrainGpu();
   }
@@ -932,6 +1033,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   void DeviceD3D12::DrainGpu() noexcept
   {
     try {
+      WaitUntilShown();
       // Twice: the targets just released retire with the recording serial,
       // and the second submission collects what the first one retired.
       Submit(true);
@@ -945,6 +1047,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     } catch (...) {
       scfa::Warnf("D3D12: draining the GPU failed");
     }
+    // A swap chain can't be resized while the thread still holds one of its images.
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    mReleaser.Stop();
   }
 
   void DeviceD3D12::CheckAvailableFormats(
@@ -1092,6 +1197,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
 
     CreateDevice();
     CreateQueueAndFrames();
+    CreateShadingRates();
     CreateRayTracing();
     CreateRootSignature();
     mPipelineCache.Open(mDevice.Get(), effects::ShaderCacheDirectory());
@@ -1099,10 +1205,13 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     CreateSwapChains(*context);
     CreateBuiltInPipelines();
     CreateGpuDrivenObjects();
+    if (mRateTile != 0U && (mGpuFeatures & kGpuFeatureCompute) != 0U) {
+      mGpuFeatures |= kGpuFeatureShadingRates | (mLargeRates ? kGpuFeatureLargeShadingRates : 0U);
+    }
     if (mRayQuery) {
       // An empty scene, so every effect draw has one to bind until the renderer hands its own.
       mGpuFeatures |= kGpuFeatureRayQuery;
-      BuildRayScene();
+      BuildRayScene(false);
     }
 
     std::fill(std::begin(mStreamFrequencies), std::end(mStreamFrequencies), 0);
@@ -1140,6 +1249,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     out.deviceId = adapter.desc.DeviceId;
     out.dedicatedVideoMemory = adapter.desc.DedicatedVideoMemory;
     out.sharedSystemMemory = adapter.desc.SharedSystemMemory;
+    out.softwareRenderer = IsSoftwareAdapter(adapter.desc.VendorId, adapter.desc.DeviceId, adapter.desc.Flags);
 
     // The user-mode driver version; DXGI reports it for the IDXGIDevice interface.
     LARGE_INTEGER driverVersion{};
@@ -1248,6 +1358,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     mList->SetGraphicsRootSignature(mRootSignature.Get());
     mTargetsDirty = true;
     mFrameStateDirty = true;
+    if (mCoarseShading != CoarseShading::Off) {
+      ApplyCoarseShading(); // a new list shades every pixel until told
+    }
   }
 
   void DeviceD3D12::CheckDeviceHresult(
@@ -1480,7 +1593,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   void DeviceD3D12::Submit(
     const bool wait
   )
-  {
+  try {
     FlushBarriers();
     const std::uint64_t serial = ++mSubmittedSerial;
     ExecuteRecorded(serial, "command list close");
@@ -1498,6 +1611,11 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     // frame slot comes round again and its last submission has completed.
     CheckHresult("DeviceD3D12.cpp", __LINE__, mList->Reset(mFrames[mFrameIndex].allocator.Get(), nullptr));
     BindFrameState();
+  } catch (const OutOfMemory& error) {
+    // The list is closed by now: whoever can do without one upload can't draw on, so this is no OutOfMemory to them.
+    throw Error(error);
+  } catch (const std::bad_alloc&) {
+    throw Error("DeviceD3D12.cpp", __LINE__, "out of memory while submitting");
   }
 
   void DeviceD3D12::ExecuteRecorded(
@@ -1557,6 +1675,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       mPass.constantsCpu = previous.constantsCpu;
       mPass.constantsBytes = previous.constantsBytes;
       mPass.constantsSerial = previous.constantsSerial;
+      mPass.settledPixel = previous.settledPixel; // made for these constants, not for the parameters of now
     }
   }
 
@@ -1566,6 +1685,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   {
     if (serial == 0U || mFence->GetCompletedValue() >= serial) {
       return;
+    }
+    if (mShowPending && serial >= mShownSerial) {
+      WaitUntilShown(); // the signal stands behind the present, whose thread may need this one's window
     }
     CheckDeviceHresult(__LINE__, mFence->SetEventOnCompletion(serial, mFenceEvent), "fence wait");
     // A removed device signals every fence (the completed value reads as
@@ -1592,7 +1714,8 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     if (completed < mSubmittedSerial) {
       mMostInFlight = std::max(mMostInFlight, mSubmittedSerial - completed);
     }
-    mUpload.Retire(completed);
+    std::vector<ComPtr<ID3D12Resource>> released;
+    mUpload.Retire(completed, released);
     std::size_t kept = 0U;
     for (std::size_t index = 0U; index < mGarbage.size(); ++index) {
       Garbage& garbage = mGarbage[index];
@@ -1610,7 +1733,10 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
             break;
           }
         }
-        continue; // the resource reference drops with the entry
+        if (garbage.resource != nullptr) {
+          released.push_back(std::move(garbage.resource));
+        }
+        continue; // a shared range drops with the entry
       }
       if (kept != index) {
         mGarbage[kept] = std::move(garbage);
@@ -1618,6 +1744,13 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       ++kept;
     }
     mGarbage.resize(kept);
+    // The driver frees a texture's or a buffer's memory in its last Release, which can take milliseconds. The card is
+    // done with these, and a placed one gives its range back under the heaps' own lock.
+    if (!released.empty() && gReleaseThread) {
+      mReleaser.Give([resources = std::make_shared<std::vector<ComPtr<ID3D12Resource>>>(std::move(released))] {
+        resources->clear();
+      });
+    }
   }
 
   d3d12::UploadAllocation DeviceD3D12::AllocateUpload(
@@ -1672,6 +1805,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     ) {
       return;
     }
+    if (((resource.state | state) & D3D12_RESOURCE_STATE_DEPTH_WRITE) != 0) {
+      SCFA_PROFILE_COUNT("d3d12.depth.layouts", 1);
+    }
     D3D12_RESOURCE_BARRIER barrier{};
     barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     barrier.Transition.pResource = resource.resource.Get();
@@ -1722,10 +1858,25 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   }
 
   void DeviceD3D12::CopyWrittenOnly(
-    VertexBuffer& buffer
+    VertexBuffer& buffer,
+    const bool writtenOnly
   )
   {
-    static_cast<VertexBufferD3D12&>(buffer).Storage().MarkWrittenOnly();
+    static_cast<VertexBufferD3D12&>(buffer).Storage().MarkWrittenOnly(writtenOnly);
+  }
+
+  void DeviceD3D12::SetEffectTextureList(
+    const std::shared_ptr<Texture>* const textures,
+    const std::uint32_t count
+  )
+  {
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    const std::uint32_t kept = std::min(count, effects::kTextureListSize);
+    for (std::uint32_t index = 0U; index < std::max(kept, mTextureListCount); ++index) {
+      mTextureList[index] = index < kept ? textures[index] : nullptr;
+    }
+    mTextureListCount = kept;
+    ++mTextureListVersion;
   }
 
   void DeviceD3D12::CopyLockedRangeOnly(
@@ -1740,6 +1891,11 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   )
   {
     static_cast<IndexBufferD3D12&>(buffer).Storage().CopyLockedRangeOnly();
+  }
+
+  bool DeviceD3D12::SamplesBoundDepth() const noexcept
+  {
+    return gD3D12DepthShared > 1;
   }
 
   bool DeviceD3D12::CopyDepthStencil(
@@ -2314,6 +2470,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     const TextureContext* const context
   )
   {
+    const FramePartScope part(FramePart::TextureLoad);
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
     D3D12_HEAP_PROPERTIES heap{};
     heap.Type = D3D12_HEAP_TYPE_DEFAULT;
@@ -2545,8 +2702,15 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     depthDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
     const D3D12_CPU_DESCRIPTOR_HANDLE depthView = mDsvPool.Allocate();
     mDevice->CreateDepthStencilView(resource.resource.Get(), &depthDesc, depthView);
+    D3D12_CPU_DESCRIPTOR_HANDLE readOnlyView{};
     D3D12_CPU_DESCRIPTOR_HANDLE shaderView{};
     if (sampled) {
+      depthDesc.Flags = D3D12_DSV_FLAG_READ_ONLY_DEPTH;
+      if (formats.depthView == DXGI_FORMAT_D24_UNORM_S8_UINT) {
+        depthDesc.Flags |= D3D12_DSV_FLAG_READ_ONLY_STENCIL;
+      }
+      readOnlyView = mDsvPool.Allocate();
+      mDevice->CreateDepthStencilView(resource.resource.Get(), &depthDesc, readOnlyView);
       D3D12_SHADER_RESOURCE_VIEW_DESC view{};
       view.Format = formats.shaderView;
       view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
@@ -2556,7 +2720,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       mDevice->CreateShaderResourceView(resource.resource.Get(), &view, shaderView);
     }
     return std::shared_ptr<DepthStencilTarget>(
-      new DepthStencilTargetD3D12(*context, std::move(resource), depthView, shaderView, formats.depthView)
+      new DepthStencilTargetD3D12(*context, std::move(resource), depthView, readOnlyView, shaderView, formats.depthView)
     );
   }
 
@@ -2598,6 +2762,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       ThrowError("DeviceD3D12.cpp", __LINE__, "Dest   texture is missing");
     }
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    WaitUntilShown();
     auto* const target = static_cast<TextureD3D12*>(destination.get());
     RenderTargetD3D12::Buffer& buffer = static_cast<RenderTargetD3D12*>(source.get())->Current();
     Transition(buffer.resource, D3D12_RESOURCE_STATE_COPY_SOURCE);
@@ -2621,6 +2786,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       ThrowError("DeviceD3D12.cpp", __LINE__, "Dest   texture is missing");
     }
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    WaitUntilShown();
     auto* const sourceTarget = static_cast<RenderTargetD3D12*>(source.get());
     auto* const destinationTarget = static_cast<RenderTargetD3D12*>(destination.get());
     const RenderTargetContext* const sourceContext = sourceTarget->GetContext();
@@ -2895,6 +3061,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   )
   {
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    WaitUntilShown();
     imaging::Image image;
     ReadTexture(static_cast<RenderTargetD3D12*>(renderTarget.get())->Current().resource, image);
     CheckHresult(
@@ -2993,6 +3160,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       return;
     }
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    WaitUntilShown();
     const bool force = mRecoverRequested;
     mRecoverRequested = false;
     // Only the heads whose chain refused to present are made again by force.
@@ -3009,23 +3177,20 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         const Head& requested = context->GetHead(static_cast<std::uint32_t>(headIndex));
         Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
         head.mWindowed = requested.mWindowed;
+        head.mFitted = requested.mFitted;
         head.mWidth = requested.mWidth;
         head.mHeight = requested.mHeight;
         head.framesPerSecond = requested.framesPerSecond;
       }
     }
 
-    // What each chain has to do. Vsync is only the present interval: when no
-    // chain changes (a vsync or anti-aliasing option, a resolution set again)
-    // the back buffers stay as they are and nothing is released or flushed.
+    // What each chain has to do. When no chain changes (an anti-aliasing option, a resolution set again) the back
+    // buffers stay as they are and nothing is released or flushed. A chain that begins or ends to follow the display
+    // with vertical sync is made again between two frames (FollowSwapImages).
     std::vector<dxgi::SwapChainDesc> wanted;
     bool anyChange = force;
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
-      wanted.push_back(
-        dxgi::DescribeHeadChain(
-          mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex)), d3d12::kFramesInFlight, true
-        )
-      );
+      wanted.push_back(DescribeChain(mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex))));
       const dxgi::SwapChainDesc& desc = wanted.back();
       const dxgi::ResetAction action = dxgi::PlanReset(
         mSwapChains[headIndex]->State(),
@@ -3033,7 +3198,13 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         dxgi::IsWindowMinimized(desc.window),
         false
       );
-      anyChange = anyChange || action != dxgi::ResetAction::None;
+      anyChange = anyChange || action != dxgi::ResetAction::None || headIndex >= mHeadOutputContexts.size() ||
+        !dxgi::HasTheImageItAsksFor(
+                    mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex)),
+                    desc,
+                    mHeadOutputContexts[headIndex].surface.get(),
+                    mWindowImages[headIndex] != nullptr
+        );
     }
     if (!anyChange) {
       scfa::Logf(
@@ -3061,6 +3232,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         CheckDeviceHresult(__LINE__, result, "swap chain reset");
       }
       if (action != dxgi::ResetAction::None) {
+        if (headIndex == 0U && gFrameCounters.on) {
+          mDisplayBaseline = {}; // The first display may start a new sequence here.
+        }
         const dxgi::ChainState state = mSwapChains[headIndex]->State();
         scfa::Logf(
           "D3D12: head %u swap chain %s to %ux%u %s",
@@ -3085,6 +3259,8 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   {
     // 1 = "needs a Reset": CD3DDevice::Paint then rebinds the context, which
     // builds the swap chains again (see PresentSwapChains).
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    WaitUntilShown();
     return mRecoverRequested ? 1 : 0;
   }
 
@@ -3197,8 +3373,8 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
 
   void DeviceD3D12::DumpBackBufferIfDue()
   {
-    // Diagnostics: with SCFA_GAL_DUMP_DIR set, head 0's back buffer is written
-    // there as a BMP every SCFA_GAL_DUMP_SECONDS (default 10) seconds.
+    // Diagnostics: with SCFA_GAL_DUMP_DIR set, what head 0's window shows next is
+    // written there as a BMP every SCFA_GAL_DUMP_SECONDS (default 10) seconds.
     static const char* const directory = std::getenv(SCFA_ENV("GAL_DUMP_DIR"));
     if (directory == nullptr || directory[0] == 0 || mHeadOutputContexts.empty()) {
       return;
@@ -3235,13 +3411,113 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       (intervalMs > 0L) ? dumpIndex++ : static_cast<unsigned long>((now - mFirstDumpTick) / 1000U)
     );
     imaging::Image image;
-    ReadTexture(static_cast<RenderTargetD3D12*>(mHeadOutputContexts.front().surface.get())->Current().resource, image);
+    ReadTexture(ShownImages(0U).Current().resource, image);
     WriteBmp(path, image);
+  }
+
+  std::shared_ptr<RenderTarget> DeviceD3D12::FitHead(
+    const std::uint32_t head
+  )
+  {
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    if (head >= mWindowImages.size() || mWindowImages[head] == nullptr) {
+      return nullptr;
+    }
+    mFit.DrawEarly(*this, head, *mHeadOutputContexts[head].surface, mWindowImages[head]);
+    return mWindowImages[head];
   }
 
   void DeviceD3D12::Present()
   {
     const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    if (mShownAhead) {
+      WaitUntilShown();
+      mShownAhead = false;
+      TakeUpRecorderSettings();
+      FollowSwapImages();
+      return;
+    }
+    FinishFrame(false);
+  }
+
+  bool DeviceD3D12::EndFrame(
+    const bool paced
+  )
+  {
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    mFramePacingLog.NoteDrawn(gInputTaken);
+    if (mShownAhead || mSwapChains.empty()) {
+      return false;
+    }
+    d3d12::ShowAheadState state;
+    state.setting = gD3D12ShowAhead;
+    state.threaded = mRecorder.Threaded();
+    state.paced = paced;
+    state.vsync = mDeviceContext.mVSync;
+    for (const std::unique_ptr<dxgi::SwapChain>& swapChain : mSwapChains) {
+      state.fullscreen = state.fullscreen || swapChain->State().fullscreen;
+    }
+    state.measured = gFrameCounters.on || mFramePacingLog.Enabled();
+    if (!d3d12::ShowsAhead(state)) {
+      return false;
+    }
+    if (mShowEvent == nullptr) {
+      mShowEvent = ::CreateEventA(nullptr, FALSE, FALSE, nullptr);
+      if (mShowEvent == nullptr) {
+        return false;
+      }
+    }
+    FinishFrame(true);
+    return true;
+  }
+
+  void DeviceD3D12::ShowOnDrawThread(
+    void* const device,
+    const bool executed
+  ) noexcept
+  {
+    auto& self = *static_cast<DeviceD3D12*>(device);
+    for (std::size_t headIndex = 0U; headIndex < self.mShowResults.size(); ++headIndex) {
+      self.mShowResults[headIndex] = executed ? self.mSwapChains[headIndex]->Present(false)
+                                              : dxgi::PresentResult{S_OK, dxgi::PresentStatus::Skipped};
+    }
+    self.mShowDone.store(true, std::memory_order_release);
+    static_cast<void>(::SetEvent(self.mShowEvent));
+  }
+
+  void DeviceD3D12::WaitUntilShown()
+  {
+    if (!mShowPending) {
+      return;
+    }
+    {
+      const CpuProfileScope profileDrain("DrawThreadWait"); // render profile: waiting for the draw thread's replay
+      const FramePartScope partDrain(FramePart::DrawThread);
+      mRecorder.Publish();
+      while (!mShowDone.load(std::memory_order_acquire)) {
+        const DWORD woken = ::MsgWaitForMultipleObjectsEx(1U, &mShowEvent, 100U, QS_SENDMESSAGE, MWMO_INPUTAVAILABLE);
+        if (woken != WAIT_OBJECT_0) {
+          // Should the present be asking this thread's window something, the question is answered here.
+          MSG message;
+          static_cast<void>(::PeekMessageA(&message, nullptr, 0U, 0U, PM_NOREMOVE | PM_QS_SENDMESSAGE));
+        }
+      }
+    }
+    if (!std::exchange(mShowPending, false)) {
+      return; // a message answered above came here as well and saw it through
+    }
+    CheckDeviceHresult(__LINE__, mRecorder.TakeError(), "command list replay");
+    mRecoverHeads.resize(mSwapChains.size(), false);
+    mHeadRecoveries.resize(mSwapChains.size(), 0U);
+    for (std::size_t headIndex = 0U; headIndex < mShowResults.size(); ++headIndex) {
+      NotePresented(headIndex, mShowResults[headIndex]);
+    }
+  }
+
+  void DeviceD3D12::FinishFrame(
+    const bool ahead
+  )
+  {
     ++mFrameNumber;
     mPipelineCache.OnFrame();
     {
@@ -3264,37 +3540,152 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         mTracing = true;
       }
     }
+    for (std::size_t headIndex = 0U; headIndex < mWindowImages.size(); ++headIndex) {
+      if (mWindowImages[headIndex] != nullptr) {
+        mFit.DrawLast(*this, headIndex, *mHeadOutputContexts[headIndex].surface, mWindowImages[headIndex]);
+      }
+    }
     DumpBackBufferIfDue();
     LogDebugMessages();
     LogMemoryIfDue();
 
     EndProfileFrame();
-    for (OutputContext& output : mHeadOutputContexts) {
-      Transition(
-        static_cast<RenderTargetD3D12*>(output.surface.get())->Current().resource, D3D12_RESOURCE_STATE_PRESENT
-      );
+    for (std::size_t headIndex = 0U; headIndex < mHeadOutputContexts.size(); ++headIndex) {
+      Transition(ShownImages(headIndex).Current().resource, D3D12_RESOURCE_STATE_PRESENT);
     }
     FlushBarriers();
+    if (mFramePacingLog.Enabled()) {
+      mFramePacingLog.EndCard(*mList);
+    }
     CheckDeviceHresult(__LINE__, mList->Close(), "command list close");
     mList->Execute();
-    // The frame is shown from this thread, after everything recorded for it has reached the queue.
-    {
-      const CpuProfileScope profileDrain("DrawThreadWait"); // render profile: waiting for the draw thread's replay
-      mRecorder.Drain();
-    }
-    CheckDeviceHresult(__LINE__, mRecorder.TakeError(), "command list replay");
-
-    {
-      const CpuProfileScope profilePresent("PresentCall"); // render profile: inside the swap chain's Present
-      PresentSwapChains();
+    if (ahead) {
+      // Shown by the draw thread, behind the list it has just executed.
+      mShowResults.assign(mSwapChains.size(), dxgi::PresentResult{});
+      mShowDone.store(false, std::memory_order_relaxed);
+      mList->Call(&DeviceD3D12::ShowOnDrawThread, this);
+      mShownSerial = mSubmittedSerial + 1U;
+      mShowPending = true;
+      mShownAhead = true;
+    } else {
+      ShowFromFrameThread();
     }
     const std::uint64_t serial = ++mSubmittedSerial;
     CheckDeviceHresult(__LINE__, mList->Signal(serial), "queue signal");
     mFrames[mFrameIndex].serial = serial;
     static_cast<void>(CarryBoundPass());
-    // gD3D12DrawThread, taken up between frames: nothing is recorded and waiting here.
-    mRecorder.Drain();
-    mRecorder.SetThreaded(gD3D12DrawThread > 0);
+    if (!ahead) {
+      // gD3D12DrawThread, taken up between frames: nothing is recorded and waiting here.
+      mRecorder.Drain();
+      TakeUpRecorderSettings();
+    }
+
+    // The next frame slot: wait for the GPU to finish what it last recorded.
+    mFrameIndex = (mFrameIndex + 1U) % d3d12::kFramesInFlight;
+    ++mFrameCount;
+    {
+      const CpuProfileScope profileWait("GpuFrameWait"); // render profile: waiting for the GPU to free a frame slot
+      const FramePartScope partWait(FramePart::CardWait);
+      // The time the frame thread stands still for the card (ren_RenderScaleFps reads it); a wait for the display in
+      // Present is not part of it.
+      mFramePacingLog.NoteWaitBegin(serial, mFrames[mFrameIndex].serial, mFence->GetCompletedValue());
+      const std::chrono::steady_clock::time_point waitStart = std::chrono::steady_clock::now();
+      WaitForSerial(mFrames[mFrameIndex].serial);
+      NoteFramePresented(waitStart - std::exchange(mCardWaited, {}));
+      mFramePacingLog.NoteWaitEnd(mFence->GetCompletedValue());
+    }
+    if (!ahead) {
+      FollowSwapImages(); // else by the next Present
+    }
+    CollectCompleted();
+    CheckHresult("DeviceD3D12.cpp", __LINE__, mFrames[mFrameIndex].allocator->Reset());
+    mFrames[mFrameIndex].views.Reset();
+    BeginRecording();
+    if (mFramePacingLog.Enable(mDevice.Get(), mQueue.Get(), static_cast<float>(gD3D12SlowFrameLog))) {
+      mFramePacingLog.BeginCard(*mList);
+    }
+    EndPipelineSettleFrame();
+    BuildListedPipelines();
+    gPipelineListBuilding = gPipelineList && (mPipelineList.Next() != nullptr || !mListedPipelines.empty());
+    if (mSkippedDraws != 0U) {
+      static int logged = 0;
+      if (logged++ < 10) {
+        scfa::Warnf("D3D12: %u draw(s) skipped in frame %u (pass without shaders)", mSkippedDraws, mFrameNumber);
+      }
+      mSkippedDraws = 0U;
+    }
+  }
+
+  void DeviceD3D12::WaitForDisplay()
+  {
+    const std::lock_guard<std::recursive_mutex> lock(mMutex);
+    if (!mDeviceContext.mVSync || mSwapChains.empty()) {
+      return;
+    }
+    mDisplayWait.Run([this](const int allowed) {
+      dxgi::SwapChain& swapChain = *mSwapChains.front();
+      if (swapChain.WaitsForDisplay(allowed)) {
+        WaitForCardBeforeDisplay(allowed);
+      }
+      const CpuProfileScope profileWait("DisplayWait"); // render profile: waiting for the display to take an image
+      const FramePartScope partPresent(FramePart::Present);
+      const DisplayWaitScope displayWait;
+      mFramePacingLog.NoteDisplayWaitBegin();
+      const bool followed = swapChain.WaitForDisplay(allowed);
+      mFramePacingLog.NoteDisplayWaitEnd();
+      return followed;
+    });
+  }
+
+  void DeviceD3D12::WaitForCardBeforeDisplay(
+    const int allowed
+  )
+  {
+    const CpuProfileScope profileWait("GpuFrameWait");
+    const FramePartScope partWait(FramePart::CardWait);
+    const std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    const auto back = static_cast<std::uint32_t>(std::clamp(allowed, 1, static_cast<int>(d3d12::kFramesInFlight)));
+    WaitForSerial(mFrames[(mFrameIndex + d3d12::kFramesInFlight - back) % d3d12::kFramesInFlight].serial);
+    const std::chrono::steady_clock::duration waited = std::chrono::steady_clock::now() - start;
+    mCardWaited += waited;
+    mFramePacingLog.NoteEarlyCardWait(waited);
+  }
+
+  void DeviceD3D12::ShowFromFrameThread()
+  {
+    // After everything recorded for the frame has reached the queue.
+    {
+      const CpuProfileScope profileDrain("DrawThreadWait"); // render profile: waiting for the draw thread's replay
+      const FramePartScope partDrain(FramePart::DrawThread);
+      mRecorder.Drain();
+    }
+    CheckDeviceHresult(__LINE__, mRecorder.TakeError(), "command list replay");
+
+    mFramePacingLog.NoteSubmitted();
+    mFramePacingLog.NotePresentBegin();
+    {
+      const CpuProfileScope profilePresent("PresentCall"); // render profile: inside the swap chain's Present
+      const FramePartScope partPresent(FramePart::Present);
+      const DisplayWaitScope displayWait;
+      PresentSwapChains();
+    }
+    const bool panelOpen = gFrameCounters.on;
+    const DisplayFrameSample display = mFramePacingLog.NotePresentEnd(
+      mSwapChains.empty() ? nullptr : mSwapChains.front().get(), mDeviceContext.mVSync, panelOpen
+    );
+    if (panelOpen) {
+      // The panel clears displayedKnown on reopening so the closed interval cannot count.
+      const DisplayFrameStep step =
+        DisplayedFramesBetween(gFrameCounters.displayedKnown ? mDisplayBaseline : DisplayFrameSample{}, display);
+      mDisplayBaseline = step.baseline;
+      gFrameCounters.displayed += step.count;
+      gFrameCounters.displayedKnown = step.baseline.Valid();
+    }
+  }
+
+  void DeviceD3D12::TakeUpRecorderSettings()
+  {
+    mRecorder.SetThreaded(d3d12::DrawThreadWanted(gD3D12DrawThread, d3d12::UsableCpus()));
     mRecorder.SetFiltering(gD3D12StateFilter > 0);
     if (mRecorder.Timed() && (mFrameNumber % 600U) == 0U) {
       const d3d12::CommandRecorder::Timing timing = mRecorder.TakeTiming();
@@ -3334,32 +3725,15 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         scfa::Logf("D3D12 command list calls a frame by kind: %s", kinds.c_str());
       }
     }
+  }
 
-    // The next frame slot: wait for the GPU to finish what it last recorded.
-    mFrameIndex = (mFrameIndex + 1U) % d3d12::kFramesInFlight;
-    ++mFrameCount;
-    {
-      const CpuProfileScope profileWait("GpuFrameWait"); // render profile: waiting for the GPU to free a frame slot
-      // The time the frame thread stands still for the card (ren_RenderScaleFps reads it); a wait for the display in
-      // Present is not part of it.
-      const std::chrono::steady_clock::time_point waitStart = std::chrono::steady_clock::now();
-      WaitForSerial(mFrames[mFrameIndex].serial);
-      NoteFramePresented(waitStart);
-    }
-    CollectCompleted();
-    CheckHresult("DeviceD3D12.cpp", __LINE__, mFrames[mFrameIndex].allocator->Reset());
-    mFrames[mFrameIndex].views.Reset();
-    BeginRecording();
-    EndPipelineSettleFrame();
-    BuildListedPipelines();
-    gPipelineListBuilding = gPipelineList && (mPipelineList.Next() != nullptr || !mListedPipelines.empty());
-    if (mSkippedDraws != 0U) {
-      static int logged = 0;
-      if (logged++ < 10) {
-        scfa::Warnf("D3D12: %u draw(s) skipped in frame %u (pass without shaders)", mSkippedDraws, mFrameNumber);
-      }
-      mSkippedDraws = 0U;
-    }
+  RenderTargetD3D12& DeviceD3D12::ShownImages(
+    const std::size_t headIndex
+  ) const
+  {
+    const std::shared_ptr<RenderTarget>& images =
+      mWindowImages[headIndex] != nullptr ? mWindowImages[headIndex] : mHeadOutputContexts[headIndex].surface;
+    return static_cast<RenderTargetD3D12&>(*images);
   }
 
   void DeviceD3D12::PresentSwapChains()
@@ -3370,33 +3744,44 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
       const std::unique_ptr<dxgi::SwapChain>& swapChain = mSwapChains[headIndex];
       const dxgi::PresentResult present = swapChain->Present(vsync);
-      switch (present.status) {
-      case dxgi::PresentStatus::Presented:
-      case dxgi::PresentStatus::Occluded: // success: nothing is shown and Present did not wait
-        mHeadRecoveries[headIndex] = 0U;
-        break;
-      case dxgi::PresentStatus::Skipped:
-        break; // the frame is dropped, the next one goes through
-      case dxgi::PresentStatus::InvalidCall:
-        // The chain refuses even a plain present: build it again through the
-        // engine's own Reset (TestCooperativeLevel), a few times at most.
-        if (++mHeadRecoveries[headIndex] <= 3U) {
-          scfa::Warnf(
-            "D3D12: head %u's swap chain refuses to present (0x%08lX); it is rebuilt",
-            static_cast<unsigned>(headIndex),
-            static_cast<unsigned long>(present.result)
-          );
-          mRecoverHeads[headIndex] = true;
-          mRecoverRequested = true;
-        } else {
-          CheckDeviceHresult(__LINE__, present.result, "present");
-        }
-        break;
-      case dxgi::PresentStatus::DeviceLost:
-      case dxgi::PresentStatus::Failed:
-        CheckDeviceHresult(__LINE__, present.result, "present");
-        break;
+      if (vsync && headIndex == 0U && present.status == dxgi::PresentStatus::Presented) {
+        mDisplayWait.Shown();
       }
+      NotePresented(headIndex, present);
+    }
+  }
+
+  void DeviceD3D12::NotePresented(
+    const std::size_t headIndex,
+    const dxgi::PresentResult& present
+  )
+  {
+    switch (present.status) {
+    case dxgi::PresentStatus::Presented:
+    case dxgi::PresentStatus::Occluded: // success: nothing is shown and Present did not wait
+      mHeadRecoveries[headIndex] = 0U;
+      break;
+    case dxgi::PresentStatus::Skipped:
+      break; // the frame is dropped, the next one goes through
+    case dxgi::PresentStatus::InvalidCall:
+      // The chain refuses even a plain present: build it again through the
+      // engine's own Reset (TestCooperativeLevel), a few times at most.
+      if (++mHeadRecoveries[headIndex] <= 3U) {
+        scfa::Warnf(
+          "D3D12: head %u's swap chain refuses to present (0x%08lX); it is rebuilt",
+          static_cast<unsigned>(headIndex),
+          static_cast<unsigned long>(present.result)
+        );
+        mRecoverHeads[headIndex] = true;
+        mRecoverRequested = true;
+      } else {
+        CheckDeviceHresult(__LINE__, present.result, "present");
+      }
+      break;
+    case dxgi::PresentStatus::DeviceLost:
+    case dxgi::PresentStatus::Failed:
+      CheckDeviceHresult(__LINE__, present.result, "present");
+      break;
     }
   }
 
@@ -3462,13 +3847,31 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     }
   }
 
-  void DeviceD3D12::BindTargets()
+  bool DeviceD3D12::WritesDepth(
+    const effects::DepthStencilDesc& state
+  ) noexcept
+  {
+    return (state.depthEnable && state.depthWrite) || state.stencilEnable;
+  }
+
+  D3D12_RESOURCE_STATES DeviceD3D12::DepthReadState(
+    const DepthStencilTargetD3D12& depth
+  ) noexcept
+  {
+    return gD3D12DepthShared > 0 && depth.ReadOnlyView().ptr != 0U ? kShaderRead | D3D12_RESOURCE_STATE_DEPTH_READ
+                                                                   : kShaderRead;
+  }
+
+  void DeviceD3D12::BindTargets(
+    const bool writesDepth
+  )
   {
     D3D12_CPU_DESCRIPTOR_HANDLE renderTarget{};
     D3D12_CPU_DESCRIPTOR_HANDLE depthStencil{};
     std::uint32_t width = 0U;
     std::uint32_t height = 0U;
     if (outputContext_.surface != nullptr) {
+      WaitUntilShown();
       auto* const target = static_cast<RenderTargetD3D12*>(outputContext_.surface.get());
       RenderTargetD3D12::Buffer& buffer = target->Current();
       Transition(buffer.resource, D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -3478,8 +3881,14 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     }
     if (outputContext_.depthStencil != nullptr) {
       auto* const depth = static_cast<DepthStencilTargetD3D12*>(outputContext_.depthStencil.get());
-      Transition(depth->Resource(), D3D12_RESOURCE_STATE_DEPTH_WRITE);
-      depthStencil = depth->DepthView();
+      // Moving the depth between drawing and reading costs the card time over the whole target, so a draw that leaves
+      // it as it is draws with it as the last reader left it (gD3D12DepthShared).
+      if (!writesDepth && (depth->Resource().state & D3D12_RESOURCE_STATE_DEPTH_READ) != 0) {
+        depthStencil = depth->ReadOnlyView();
+      } else {
+        Transition(depth->Resource(), D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        depthStencil = depth->DepthView();
+      }
       if (width == 0U) {
         width = depth->GetContext()->width_;
         height = depth->GetContext()->height_;
@@ -3688,11 +4097,23 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     // cached by content).
     if (state.samplerAnisotropy != effects::gTextureAnisotropy) {
       state.samplerAnisotropy = effects::gTextureAnisotropy;
-      std::vector<effects::SamplerDesc> samplers = program.Description().samplers;
-      for (effects::SamplerDesc& sampler : samplers) {
-        sampler = effects::WithTextureAnisotropy(sampler);
+      state.samplerDetail = -1;
+      state.samplersByDetail = {};
+    }
+    const int detail = std::clamp(effects::gTextureDetail, 0, effects::kTextureDetails - 1);
+    if (state.samplerDetail != detail) {
+      state.samplerDetail = detail;
+      D3D12_GPU_DESCRIPTOR_HANDLE& known = state.samplersByDetail[static_cast<std::size_t>(detail)];
+      if (known.ptr == 0U) {
+        // A heap that is nearly full keeps its room for the tables no pass can do without.
+        const bool full = detail > 0 && mSamplerHeap.Remaining() < 4U * effects::kMaxSamplerSlots;
+        std::vector<effects::SamplerDesc> samplers = program.Description().samplers;
+        for (effects::SamplerDesc& sampler : samplers) {
+          sampler = full ? effects::WithTextureAnisotropy(sampler) : effects::WithTextureFiltering(sampler);
+        }
+        known = SamplerTable(samplers);
       }
-      state.samplers = SamplerTable(samplers);
+      state.samplers = known;
     }
     return state;
   }
@@ -3788,10 +4209,17 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     // don't read keeps the table. The version is left as it is, so every later pass checks its own registers
     // against the table again.
     bool keepTable = false;
+    const bool readsDepth = SamplesBoundDepth() && !WritesDepth(bound.state.depthStencil);
+    const bool sameDepthUse = !state.tableOwnDepth || state.tableReadsDepth == readsDepth;
+    // Added in our engine implementation: a pass that reads the effect's texture array needs the latest list in it.
+    const bool readsList = program.Modern().textureList != 0U &&
+      (PassTextureSlots(bound.vertexShader, bound.pixelShader, bound.hullShader, bound.domainShader) >>
+       effects::kTextureListSlot) != 0U;
+    const bool staleList = readsList && state.tableList != mTextureListVersion;
     if (
-      gUsedTextureTable && state.tableFrame == mFrameCount && state.tableEpoch == mArenaEpoch &&
-      state.tableSurface == outputContext_.surface.get() && state.tableDepth == outputContext_.depthStencil.get() &&
-      state.textureVersion != parameters.TextureVersion()
+      gUsedTextureTable && !staleList && sameDepthUse && state.tableFrame == mFrameCount &&
+      state.tableEpoch == mArenaEpoch && state.tableSurface == outputContext_.surface.get() &&
+      state.tableDepth == outputContext_.depthStencil.get() && state.textureVersion != parameters.TextureVersion()
     ) {
       keepTable = UsedTextureBindingsKept(
         program,
@@ -3803,9 +4231,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     // The texture table: rebuilt when a binding changed or the frame moved on.
     if (
       !keepTable &&
-      (state.tableFrame != mFrameCount || state.tableEpoch != mArenaEpoch ||
+      (staleList || state.tableFrame != mFrameCount || state.tableEpoch != mArenaEpoch ||
        state.textureVersion != parameters.TextureVersion() || state.tableSurface != outputContext_.surface.get() ||
-       state.tableDepth != outputContext_.depthStencil.get())
+       state.tableDepth != outputContext_.depthStencil.get() || !sameDepthUse)
     ) {
       const auto& slots = program.Modern().textures;
       const auto& slotParameters = program.TextureSlotParameters();
@@ -3815,6 +4243,8 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       const D3D12_GPU_DESCRIPTOR_HANDLE table = AllocateTable(effects::kMaxTextureSlots, cpu);
       const UINT increment = mFrames[mFrameIndex].views.Increment();
       std::uint32_t written = 0U;
+      state.tableOwnDepth = false;
+      state.tableReadsDepth = readsDepth;
       for (std::size_t index = 0U; index < slots.size() && index < effects::kMaxTextureSlots; ++index) {
         const effects::TextureSlot& slot = slots[index];
         const std::int32_t parameter = slotParameters[index];
@@ -3847,10 +4277,14 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
           }
           view = static_cast<RenderTargetD3D12*>(binding.renderTarget.get())->Current().shaderResourceView;
         } else if (binding.depthStencil != nullptr && slot.dimension == effects::TextureDimension::Texture2D) {
-          // A sampled depth target (EffectVariable::SetDepthStencil). Never the one bound as the depth output.
-          const D3D12_CPU_DESCRIPTOR_HANDLE depthView =
-            static_cast<DepthStencilTargetD3D12*>(binding.depthStencil.get())->ShaderView();
-          if (binding.depthStencil.get() != outputContext_.depthStencil.get() && depthView.ptr != 0U) {
+          // A sampled depth target (EffectVariable::SetDepthStencil). The one bound as the depth output only for a pass
+          // that leaves it as it is (SamplesBoundDepth).
+          const auto* const depth = static_cast<DepthStencilTargetD3D12*>(binding.depthStencil.get());
+          const D3D12_CPU_DESCRIPTOR_HANDLE depthView = depth->ShaderView();
+          const bool own = binding.depthStencil.get() == outputContext_.depthStencil.get();
+          state.tableOwnDepth = state.tableOwnDepth || own;
+          const bool apart = !own || (readsDepth && depth->ReadOnlyView().ptr != 0U);
+          if (apart && depthView.ptr != 0U) {
             view = depthView;
           } else {
             KeepBinding(bindings[index], kNoTextureBinding);
@@ -3867,14 +4301,9 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         KeepBinding(bindings[index], binding);
         written = static_cast<std::uint32_t>(index + 1U);
       }
-      if (written < effects::kMaxTextureSlots) {
-        D3D12_CPU_DESCRIPTOR_HANDLE rest = cpu;
-        rest.ptr += static_cast<SIZE_T>(written) * increment;
-        mDevice->CopyDescriptorsSimple(
-          effects::kMaxTextureSlots - written, rest, mNullViewRun, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
-        );
-      }
+      WriteTableRest(cpu, written, readsList);
       state.table = table;
+      state.tableList = readsList ? mTextureListVersion : 0U;
       state.tableFrame = mFrameCount;
       state.tableEpoch = mArenaEpoch;
       state.textureVersion = parameters.TextureVersion();
@@ -3903,12 +4332,16 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       bound.constantsCpu = state.constantsCpu;
       bound.constantsBytes = static_cast<std::uint32_t>(constants.size());
       bound.constantsSerial = state.constantsSerial;
+      if (effects::gSettledShaders != 0 && bound.valid && entries.pixel >= 0) {
+        bound.settledPixel = program.SettledPixel(static_cast<std::uint32_t>(entries.pixel), mFrameCount);
+      }
     }
 
     bound.textures = state.table;
     bound.tableFrame = state.tableFrame;
     bound.tableEpoch = state.tableEpoch;
     bound.sampled = &state.tableBindings;
+    bound.readsList = readsList;
     bound.samplers = state.samplers;
     bound.techniqueIndex = technique;
     bound.passIndex = pass;
@@ -3929,6 +4362,39 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
   }
 
   void DeviceD3D12::UnbindPass() {}
+
+  void DeviceD3D12::WriteTableRest(
+    const D3D12_CPU_DESCRIPTOR_HANDLE cpu,
+    std::uint32_t written,
+    const bool list
+  )
+  {
+    const UINT increment = mFrames[mFrameIndex].views.Increment();
+    const auto nulls = [&](const std::uint32_t until) {
+      if (written < until) {
+        D3D12_CPU_DESCRIPTOR_HANDLE rest = cpu;
+        rest.ptr += static_cast<SIZE_T>(written) * increment;
+        mDevice->CopyDescriptorsSimple(until - written, rest, mNullViewRun, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+        written = until;
+      }
+    };
+    if (list) {
+      nulls(effects::kTextureListSlot);
+      for (std::uint32_t index = 0U; index < mTextureListCount; ++index, ++written) {
+        const auto* const texture = static_cast<const TextureD3D12*>(mTextureList[index].get());
+        const bool flat = texture != nullptr && !texture->IsCube() && !texture->IsVolume();
+        D3D12_CPU_DESCRIPTOR_HANDLE to = cpu;
+        to.ptr += static_cast<SIZE_T>(written) * increment;
+        mDevice->CopyDescriptorsSimple(
+          1U,
+          to,
+          flat ? texture->View() : mNullViews[static_cast<int>(effects::TextureDimension::Texture2D)],
+          D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV
+        );
+      }
+    }
+    nulls(effects::kMaxTextureSlots);
+  }
 
   void DeviceD3D12::TransitionSampled(
     const std::vector<effects::TextureBinding>& bindings
@@ -3954,7 +4420,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       } else if (binding.depthStencil != nullptr) {
         auto* const depth = static_cast<DepthStencilTargetD3D12*>(binding.depthStencil.get());
         if (depth->ShaderView().ptr != 0U && depth->DepthView().ptr != mBoundDepthStencil.ptr) {
-          Transition(depth->Resource(), kShaderRead);
+          Transition(depth->Resource(), DepthReadState(*depth));
         }
       }
     }
@@ -3990,6 +4456,11 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     inputs.renderFormat = renderFormat;
     inputs.depthFormat = depthFormat;
     inputs.topologyType = topologyType;
+    if (pass.settledPixel != nullptr && mSolidPixelShader.empty()) {
+      if (ID3D12PipelineState* const settled = SettledPipelineFor(inputs, pass)) {
+        return settled;
+      }
+    }
     if (gPipelineMemo) {
       if (ID3D12PipelineState* const known = mPipelineMemo.Find(inputs)) {
         return known;
@@ -3997,8 +4468,15 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
     }
 
     std::string key = PipelineKey(inputs);
+    // A draw that has to wait for its pipeline is left out of this frame.
+    const auto leaveOut = [&]() -> ID3D12PipelineState* {
+      mPipelineDeferred = true;
+      NotePipelineMissing(mPipelineWaits, key);
+      return nullptr;
+    };
     auto found = mPipelines.find(key);
     if (found != mPipelines.end()) {
+      NotePipelineBuilt(mPipelineWaits, key, found->second != nullptr, "Direct3D 12");
       mPipelineMemo.Store(inputs, found->second.Get());
       return found->second.Get();
     }
@@ -4012,20 +4490,19 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       }
       // A draw that can't wait (a thumbnail, a bake) waits for the worker instead of being skipped.
       if (defer && pending->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-        mPipelineDeferred = true;
-        return nullptr;
+        return leaveOut();
       }
       const PipelineSettleTimer settleTimer; // ren_PipelineSettle: a wait for the worker counts
       ComPtr<ID3D12PipelineState> built = TakeBuiltPipeline(pending->second);
       builds->erase(pending);
+      NotePipelineBuilt(mPipelineWaits, key, built != nullptr, "Direct3D 12");
       return mPipelines.emplace(std::move(key), built).first->second.Get();
     }
     if (defer && mPendingPipelines.size() >= MaxPendingPipelines()) {
       CollectFinishedPipelines(mPendingPipelines, mPipelines); // finished builds free their slots
     }
     if (defer && mPendingPipelines.size() >= MaxPendingPipelines()) {
-      mPipelineDeferred = true;
-      return nullptr; // the workers are busy: asked again next frame
+      return leaveOut(); // the workers are busy: asked again next frame
     }
 
     std::shared_ptr<PipelineJob> job = MakePipelineJob(inputs, pass);
@@ -4033,13 +4510,54 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
       mPipelineList.Add(DescribePipeline(inputs, pass));
     }
     if (defer) {
-      mPendingPipelines.emplace(std::move(key), BuildInBackground(std::move(job)));
-      mPipelineDeferred = true;
-      return nullptr;
+      mPendingPipelines.emplace(key, BuildInBackground(std::move(job)));
+      return leaveOut();
     }
     const PipelineSettleTimer settleTimer; // ren_PipelineSettle: an in-place build counts
     // A failure is cached too, so a broken pass costs one attempt.
-    return mPipelines.emplace(std::move(key), BuildPipeline(*job)).first->second.Get();
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> pipeline = BuildPipeline(*job);
+    NotePipelineBuilt(mPipelineWaits, key, pipeline != nullptr, "Direct3D 12");
+    return mPipelines.emplace(std::move(key), std::move(pipeline)).first->second.Get();
+  }
+
+  ID3D12PipelineState* DeviceD3D12::SettledPipelineFor(
+    const PipelineInputs& inputs,
+    const BoundPass& pass
+  )
+  {
+    PipelineInputs settled;
+    std::memcpy(static_cast<void*>(&settled), &inputs, sizeof(settled)); // its padding is compared too
+    settled.pixelKey = pass.settledPixel->key;
+    if (gPipelineMemo) {
+      if (ID3D12PipelineState* const known = mPipelineMemo.Find(settled)) {
+        return known;
+      }
+    }
+    std::string key = PipelineKey(settled);
+    if (const auto found = mPipelines.find(key); found != mPipelines.end()) {
+      if (found->second != nullptr) {
+        mPipelineMemo.Store(settled, found->second.Get());
+      }
+      return found->second.Get();
+    }
+    if (const auto pending = mSettledPipelines.find(key); pending != mSettledPipelines.end()) {
+      if (pending->second.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+        return nullptr;
+      }
+      ComPtr<ID3D12PipelineState> built = TakeBuiltPipeline(pending->second);
+      mSettledPipelines.erase(pending);
+      return mPipelines.emplace(std::move(key), std::move(built)).first->second.Get();
+    }
+    constexpr std::size_t kAtOnce = 2; // beside a game that is running
+    if (mSettledPipelines.size() >= kAtOnce) {
+      CollectFinishedPipelines(mSettledPipelines, mPipelines); // of passes that are not drawn any more
+    }
+    if (mSettledPipelines.size() < kAtOnce) {
+      BoundPass with = pass;
+      with.pixelShader = pass.settledPixel;
+      mSettledPipelines.emplace(std::move(key), BuildInBackground(MakePipelineJob(settled, with)));
+    }
+    return nullptr;
   }
 
   struct DeviceD3D12::PipelineJob
@@ -4393,7 +4911,7 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
 
   void DeviceD3D12::WaitForPendingPipelines() noexcept
   {
-    for (auto* const builds : {&mPendingPipelines, &mListedPipelines}) {
+    for (auto* const builds : {&mPendingPipelines, &mListedPipelines, &mSettledPipelines}) {
       for (auto& [key, pending] : *builds) {
         if (pending.valid()) {
           pending.wait();
@@ -4440,9 +4958,28 @@ float4 SolidPS(float4 position : SV_Position) : SV_Target0 { return float4(1, 0,
         mViewport.MaxZ
       );
     }
-    BindTargets();
+    const bool writesDepth = WritesDepth(mPass.state.depthStencil);
+    if (!writesDepth && mPass.sampled != nullptr && SamplesBoundDepth()) {
+      // Before the bind, which draws with the depth as the last reader left it.
+      for (const effects::TextureBinding& binding : *mPass.sampled) {
+        if (binding.depthStencil != nullptr && binding.depthStencil == outputContext_.depthStencil) {
+          auto* const depth = static_cast<DepthStencilTargetD3D12*>(binding.depthStencil.get());
+          if (depth->ReadOnlyView().ptr != 0U) {
+            Transition(depth->Resource(), DepthReadState(*depth));
+          }
+        }
+      }
+    }
+    BindTargets(writesDepth);
     if (mPass.sampled != nullptr) {
       TransitionSampled(*mPass.sampled);
+    }
+    if (mPass.readsList) {
+      for (std::uint32_t index = 0U; index < mTextureListCount; ++index) {
+        if (mTextureList[index] != nullptr) {
+          Transition(static_cast<TextureD3D12*>(mTextureList[index].get())->Resource(), kShaderRead);
+        }
+      }
     }
     mPipelineDeferred = false;
     ID3D12PipelineState* const pipeline = PipelineFor(mPass, topologyType);

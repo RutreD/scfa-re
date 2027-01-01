@@ -18,7 +18,9 @@ namespace
   class LuaParser : public scfa_lua_tests::LuaFixture
   {
   protected:
-    /** The load error of `source`; a test failure when it loads. */
+    /**
+     * The load error of `source`; a test failure when it loads.
+     */
     std::string LoadError(
       const std::string& source
     )
@@ -44,7 +46,9 @@ namespace
     EXPECT_EQ(Num(R"(return string.len("\0\0\0"))"), 3.0);
   }
 
-  // Fork: `\xNN` is an escape; a `\x` without a hex digit is a plain x.
+  /**
+   * Fork: `\xNN` is an escape; a `\x` without a hex digit is a plain x.
+   */
   TEST_F(
     LuaParser,
     HexEscapes
@@ -72,8 +76,10 @@ namespace
     EXPECT_EQ(Num("return --[[inline]] 4"), 4.0);
   }
 
-  // Fork additions in luaX_lex: `!=` spells `~=`, `#` starts a comment
-  // anywhere, and a UTF-8 byte-order mark is skipped.
+  /**
+   * Fork additions in luaX_lex: `!=` spells `~=`, `#` starts a comment
+   * anywhere, and a UTF-8 byte-order mark is skipped.
+   */
   TEST_F(
     LuaParser,
     ForkLexicalAdditions
@@ -87,8 +93,10 @@ namespace
     EXPECT_TRUE(Contains(LoadError("\xEF\xBBreturn 1"), "invalid character"));
   }
 
-  // Fork: `0x` literals of up to eight hex digits, read as an integer and
-  // stored as a float.
+  /**
+   * Fork: `0x` literals of up to eight hex digits, read as an integer and
+   * stored as a float.
+   */
   TEST_F(
     LuaParser,
     NumberLiterals
@@ -105,8 +113,10 @@ namespace
     EXPECT_EQ(Num("return .25"), 0.25);
   }
 
-  // Fork: a constructor may open with `&<hash size>` and a second `&<array size>`. The hints
-  // only size the table.
+  /**
+   * Fork: a constructor may open with `&<hash size>` and a second `&<array size>`. The hints
+   * only size the table.
+   */
   TEST_F(
     LuaParser,
     ConstructorSizeHints
@@ -196,8 +206,10 @@ namespace
     EXPECT_EQ(Num("return loadstring('return 1 + 1')()"), 2.0);
   }
 
-  // Nesting past LUA_MAXPARSERLEVEL (200) and past the 200 locals / 32 upvalues of one function
-  // fails with a "too many" message instead of overflowing anything.
+  /**
+   * Nesting past LUA_MAXPARSERLEVEL (200) and past the 200 locals / 32 upvalues of one function
+   * fails with a "too many" message instead of overflowing anything.
+   */
   TEST_F(
     LuaParser,
     CompileLimits
@@ -239,7 +251,9 @@ namespace
     EXPECT_EQ(Num(fewLocals + "return v149 + v0"), 149.0);
   }
 
-  // Many constants and a long function body: the constant table and code vector grow.
+  /**
+   * Many constants and a long function body: the constant table and code vector grow.
+   */
   TEST_F(
     LuaParser,
     LargeChunksCompile
@@ -253,8 +267,10 @@ namespace
     EXPECT_EQ(Num(source), 3000.0);
   }
 
-  // Every prefix of a valid program, and many byte-level mutations of it, must load or fail with
-  // a message; none may crash or escape as an exception.
+  /**
+   * Every prefix of a valid program, and many byte-level mutations of it, must load or fail with
+   * a message; none may crash or escape as an exception.
+   */
   TEST_F(
     LuaParser,
     TruncatedAndMutatedChunksNeverCrash

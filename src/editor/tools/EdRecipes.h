@@ -54,7 +54,9 @@ namespace scfa::editor
     const char* format;
   };
   [[nodiscard]] const std::vector<RecipeKnobInfo>& RecipeKnobList();
-  /** The knobs' names as FAF Studio's graph files keep them, in RecipeKnobList's order ("cliff", "rock", ...). */
+  /**
+   * The knobs' names as FAF Studio's graph files keep them, in RecipeKnobList's order ("cliff", "rock", ...).
+   */
   [[nodiscard]] const std::vector<const char*>& RecipeKnobKeys();
 
   struct RecipeStyle
@@ -68,10 +70,14 @@ namespace scfa::editor
     bool erosion = false;  // rock, dirt and wet ground read off the water's work (erosion paint)
   };
   [[nodiscard]] const std::vector<RecipeStyle>& RecipeStyles();
-  /** The defaults with a style's own values on top. */
+  /**
+   * The defaults with a style's own values on top.
+   */
   [[nodiscard]] RecipeKnobs RecipeKnobsOf(int style);
 
-  /** The map's numbers: the height range, the sea, and the land heights' percentiles (0..100). */
+  /**
+   * The map's numbers: the height range, the sea, and the land heights' percentiles (0..100).
+   */
   struct RecipeStats
   {
     float hmin = 0.0f;
@@ -80,15 +86,23 @@ namespace scfa::editor
     bool hasWater = false;
     std::array<float, 101> pct{};
   };
-  /** From the heights (any number of them): land = above the water when the map has water and at least 3 % is above
-   * it. */
+  /**
+   * From the heights (any number of them): land = above the water when the map has water and at least 3 % is above
+   * it.
+   */
   [[nodiscard]] RecipeStats RecipeStatsOf(const std::vector<float>& heights, float water, bool waterOn);
-  /** The height at land percentile p (0..1). */
+  /**
+   * The height at land percentile p (0..1).
+   */
   [[nodiscard]] float RecipeHeightAt(const RecipeStats& stats, float p);
-  /** The 0..100 percentiles of values (a 1024-bin histogram); false when there are none. */
+  /**
+   * The 0..100 percentiles of values (a 1024-bin histogram); false when there are none.
+   */
   bool RecipePercentiles(const std::vector<float>& values, std::array<float, 101>& out);
 
-  /** Which layer holds which kind: byKind[kind] the layers (lowest first); base the base layer's kind. */
+  /**
+   * Which layer holds which kind: byKind[kind] the layers (lowest first); base the base layer's kind.
+   */
   struct RecipePlan
   {
     int cap = 8;           // the highest layer the shader paints
@@ -104,7 +118,9 @@ namespace scfa::editor
       return !byKind[static_cast<std::size_t>(kind)].empty();
     }
   };
-  /** `kinds[layer]`: the kind of each layer's texture (Unknown: none or not used); layer 0 is the base. */
+  /**
+   * `kinds[layer]`: the kind of each layer's texture (Unknown: none or not used); layer 0 is the base.
+   */
   [[nodiscard]] RecipePlan
   PlanRecipe(const std::array<GroundKind, 9>& kinds, const std::array<bool, 9>& textured, int cap, bool biplanar);
 
@@ -115,7 +131,8 @@ namespace scfa::editor
     bool base = false;
     bool off = false; // not painted (the style, or nothing to paint on this map): its layers are cleared
   };
-  /** The kinds bottom to top (grass, dirt, wet, sand, rock, dark rock, high rock, snow) and the priority (top first).
+  /**
+   * The kinds bottom to top (grass, dirt, wet, sand, rock, dark rock, high rock, snow) and the priority (top first).
    */
   [[nodiscard]] const std::array<GroundKind, 8>& RecipeOrder();
   [[nodiscard]] const std::array<GroundKind, 8>& RecipePriority();
@@ -148,16 +165,6 @@ namespace scfa::editor
   );
 
   /**
-   * Erosion paint (FAF Studio's erosionpaint.lua): the paint read off what the water did, as a World Machine or Gaea
-   * project paints its map. Three masks on the heights' grid, made from the heights (a solver-free stand-in): wear
-   * (rockiness), deposit (topographic wetness on flat ground) and flow (drainage). Each is cut at a SHARE of the map
-   * with an edge `edge` of its range wide, so it means the same on any map. Rock becomes the cliffs by slope plus the
-   * worn ground, dirt the settled sediment on flat ground, wet ground the drainage network; their second layers take
-   * bands of the same masks (the strongest wear, the thickest sediment, the channel core; a third rock the convex steep
-   * ground; a second grass the ridge tops) instead of noise. Replaces `selection[kind]` for the kinds that have layers
-   * and fills `variants[{kind, n}]`: the share of the kind's region its (n + 1)th layer takes.
-   */
-  /**
    * ResolveRecipe's two halves. The first: each kind's selection on the heights' grid (a kind with layers, not off, not
    * the base; on a B shader's side layers only steep ground) and, for erosion paint.
    */
@@ -181,6 +188,16 @@ namespace scfa::editor
     std::string& error
   );
 
+  /**
+   * Erosion paint (FAF Studio's erosionpaint.lua): the paint read off what the water did, as a World Machine or Gaea
+   * project paints its map. Three masks on the heights' grid, made from the heights (a solver-free stand-in): wear
+   * (rockiness), deposit (topographic wetness on flat ground) and flow (drainage). Each is cut at a SHARE of the map
+   * with an edge `edge` of its range wide, so it means the same on any map. Rock becomes the cliffs by slope plus the
+   * worn ground, dirt the settled sediment on flat ground, wet ground the drainage network; their second layers take
+   * bands of the same masks (the strongest wear, the thickest sediment, the channel core; a third rock the convex steep
+   * ground; a second grass the ridge tops) instead of noise. Replaces `selection[kind]` for the kinds that have layers
+   * and fills `variants[{kind, n}]`: the share of the kind's region its (n + 1)th layer takes.
+   */
   [[nodiscard]] std::expected<void, std::string> RecipeErosionSelections(
     MaskGenContext& context,
     const RecipePlan& plan,
@@ -189,7 +206,9 @@ namespace scfa::editor
     std::map<std::pair<int, int>, std::vector<float>>& variants
   );
 
-  /** The value `share` (0..1) of the values lie above. */
+  /**
+   * The value `share` (0..1) of the values lie above.
+   */
   [[nodiscard]] float RecipeValueAbove(const std::vector<float>& values, float share);
 
   /**

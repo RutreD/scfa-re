@@ -9,7 +9,9 @@
 
 namespace
 {
-  // 9 x 9 samples (8 x 8 cells): flat at 10 units, a wall of 20 units along x = 4.
+  /**
+   * 9 x 9 samples (8 x 8 cells): flat at 10 units, a wall of 20 units along x = 4.
+   */
   std::vector<std::uint16_t> Field()
   {
     std::vector<std::uint16_t> heights(81, static_cast<std::uint16_t>(10 * 128));

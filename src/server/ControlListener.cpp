@@ -118,7 +118,9 @@ namespace scfa::server
       return false;
     }
 
-    /** A number, true, false or null; numbers as whole values (ids and uids). */
+    /**
+     * A number, true, false or null; numbers as whole values (ids and uids).
+     */
     [[nodiscard]] bool ReadScalar(
       std::string_view text,
       std::size_t& at,

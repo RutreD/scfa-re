@@ -4,26 +4,38 @@
 
 #include <string_view>
 
+#include "scfa/gal/Device.hpp"
 #include "scfa/gal/PipelineDefer.h"
+#include "scfa/gal/RenderTarget.hpp"
+#include "scfa/gal/RenderTargetContext.hpp"
 #include "scfa/gal/RenderProfiler.h"
 #include "moho/console/CConCommand.h"
+#include "moho/mesh/MeshDepthFirst.h"
 #include "moho/render/HiddenUnitsShader.h"
+#include "moho/render/ShadowCascadeFit.h"
 #include "moho/render/lights/LightBinding.h"
+#include "moho/render/lighting/ModernLighting.h"
 
 namespace moho
 {
 
   class IWldTerrainRes;
 
-  // Active render-time terrain resource accessor (defined in WxRuntimeTypes.cpp)
-  // — returns `sWldMap->mTerrainRes` or nullptr when no map/terrain.
+  /**
+   * Active render-time terrain resource accessor (defined in WxRuntimeTypes.cpp)
+   * — returns `sWldMap->mTerrainRes` or nullptr when no map/terrain.
+   */
   [[nodiscard]] IWldTerrainRes* REN_GetTerrainRes();
 
-  // Mesh-pass inclusion flags read by MeshRenderer::Batch.
+  /**
+   * Mesh-pass inclusion flags read by MeshRenderer::Batch.
+   */
   bool ren_MeshSkinned = true;
   bool ren_MeshStatic = true;
 
-  // Shadow depth bias read by MeshRenderer::ConfigureShader's shadow lane.
+  /**
+   * Shadow depth bias read by MeshRenderer::ConfigureShader's shadow lane.
+   */
   float ren_ShadowBias = 0.005f;
 
   ShadowCasterRegion gShadowCasterRegion{};
@@ -51,6 +63,11 @@ namespace moho
   bool ren_WreckLod = true;
   float ren_WreckLodPixels = 1.0f;
   /**
+   * Added in our engine implementation: `ren_FarTeamColour`. A unit whose far LOD has a texture without team colour is
+   * drawn with its nearer LOD there (MeshLOD::teamColourLod), so it doesn't lose its colour when the camera zooms out.
+   */
+  bool ren_FarTeamColour = true;
+  /**
    * Added in our engine implementation: `ren_MeshParallelBucket`. What MeshRenderer::Batch decides for each
    * gathered mesh alone (its place between ticks, detail level, fade, the frustum and shadow-caster tests) runs
    * on the user worker pool; the buckets are then filled in the gathered order, as the serial walk fills them.
@@ -74,6 +91,12 @@ namespace moho
     &ren_MeshAutoLodPixels
   );
 
+  TConVar<bool> gTConVar_ren_FarTeamColour(
+    "ren_FarTeamColour",
+    "Keep a unit's near model where its far one has no team colour, as the Mantis's (1, the default), or draw the far "
+    "model (0).",
+    &ren_FarTeamColour
+  );
   TConVar<bool> gTConVar_ren_WreckLod(
     "ren_WreckLod",
     "Draw wrecks for as long as they can be seen, with fewer triangles the smaller they are (1, the default), or drop "
@@ -140,8 +163,10 @@ namespace moho
   {
     MeshRenderer* gMeshRendererInstance = nullptr;
 
-    /// Added in our engine implementation (water bodies): the level the next mirrored passes
-    /// reflect at, when set.
+    /**
+     * Added in our engine implementation (water bodies): the level the next mirrored passes
+     * reflect at, when set.
+     */
     bool sMirrorElevationSet = false;
     float sMirrorElevation = 0.0f;
   } // namespace
@@ -221,6 +246,7 @@ namespace moho
     anisotropiclookupTex.reset();
     insectlookupTex.reset();
     ResetInstanceBatches(instances);
+    mOwnPass.clear();
     meshes.clear();
 
     // FAF: the default-pool buffers the hardware batches share go too; a
@@ -240,6 +266,7 @@ namespace moho
     insectlookupTex.reset();
     ResetInstanceBatches(instances);
     instances.ListUnlink();
+    mOwnPass.clear();
     meshes.clear();
 
     // FAF: see Reset.
@@ -350,7 +377,9 @@ namespace moho
     return CreateMeshInstance(gameTick, color, scale, isStaticPose, mesh);
   }
 
-  /** Constructs the mesh-render shader-var set, registering every variable against the `"mesh"` effect file. */
+  /**
+   * Constructs the mesh-render shader-var set, registering every variable against the `"mesh"` effect file.
+   */
   MeshShaderVarSet::MeshShaderVarSet()
   {
     RegisterShaderVar("anisotropicTexture", &anisotropicTexture, "mesh");
@@ -671,6 +700,7 @@ namespace moho
       if (sv.shadowFill.Exists()) {
         SetShaderVarMem(sv.shadowFill, 3, &shadowFillColor.x);
       }
+      lighting::BindModernMapLight("mesh", sunColor, sunAmbience, shadowFillColor, lightingMultiplier);
 
       CWaterShaderProperties* const waterProperties = terrainRes->GetWaterShaderProperties();
       if (sv.surfaceElevation.Exists()) {
@@ -700,6 +730,13 @@ namespace moho
       if (sv.shadowFill.Exists()) {
         SetShaderVarMem(sv.shadowFill, 3, &meshEnvironment.mFallbackShadowFillColor.x);
       }
+      lighting::BindModernMapLight(
+        "mesh",
+        meshEnvironment.mFallbackSunDiffuseColor,
+        meshEnvironment.mFallbackSunAmbientColor,
+        meshEnvironment.mFallbackShadowFillColor,
+        meshEnvironment.mFallbackLightMultiplier
+      );
       if (sv.surfaceElevation.Exists()) {
         sv.surfaceElevation.SetFloat(surfaceElevation);
       }
@@ -814,6 +851,72 @@ namespace moho
         material.mShaderIndex = effect->GetIntegerAnnotation(material.mShaderAnnotation, fa::string("renderStage"), 0);
       }
       return material.mShaderIndex;
+    }
+
+    /**
+     * Whether a pass with `meshFlags` draws the materials of `renderStage`.
+     */
+    [[nodiscard]] constexpr bool DrawnInPass(
+      const std::int32_t meshFlags,
+      const std::int32_t renderStage
+    ) noexcept
+    {
+      return meshFlags == 0 || meshFlags == 2 ||
+        ((renderStage & meshFlags & 0x30) != 0 && (renderStage & meshFlags & 0x0C) != 0);
+    }
+
+    /**
+     * Added in our engine implementation: a batch as the choice of a depth-first technique sees it.
+     */
+    [[nodiscard]] depthfirst::BatchSize SizeInView(
+      const MeshBatchBucket& bucket,
+      const MeshBatch& batch,
+      const GeomCamera3& camera
+    )
+    {
+      const MeshInstance& first = *bucket.second.front();
+      const Vector4f& plane = camera.viewport.r[1];
+      const Vector3f& place = first.interpolatedPosition;
+      const float distance = place.x * plane.x + place.y * plane.y + place.z * plane.z + plane.w;
+      return {
+        bucket.second.size(),
+        autolod::PixelsAcross(first.sphere.Radius, distance, MeshAutoLodPixels(camera)),
+        static_cast<std::uint32_t>(std::max(batch.DrawnTriangles(), 0))
+      };
+    }
+
+    /**
+     * The bucket's hardware batch, set to the triangles the bucket is drawn with.
+     */
+    [[nodiscard]] std::shared_ptr<MeshBatch> BatchOf(
+      const MeshBatchBucket& bucket
+    )
+    {
+      std::shared_ptr<MeshBatch> batch;
+      MeshLOD* const lod = MeshBatchEntryLod(bucket);
+      if (MeshBatchEntryIsSkinned(bucket)) {
+        lod->GetSkinnedBatch(batch);
+      } else {
+        lod->GetStaticBatch(batch);
+      }
+      if (batch) {
+        batch->SelectAutoLevel(bucket.first.mAutoLevel);
+      }
+      return batch;
+    }
+
+    /**
+     * depthfirst::OwnPassKey for the targets bound now.
+     */
+    [[nodiscard]] std::uint64_t OwnPassKeyNow(
+      CD3DEffect& effect
+    )
+    {
+      scfa::gal::OutputContext bound;
+      scfa::gal::Device::GetInstance()->GetContext(&bound);
+      const scfa::gal::RenderTargetContext* const target =
+        bound.surface != nullptr ? bound.surface->GetContext() : nullptr;
+      return depthfirst::OwnPassKey(effect, target != nullptr ? target->format_ : 0U);
     }
   } // namespace
 
@@ -1047,7 +1150,9 @@ namespace moho
 
   namespace
   {
-    // mesh.fx's depth technique of an ordinary mesh: the clip-space z as a colour, no alpha test
+    /**
+     * mesh.fx's depth technique of an ordinary mesh: the clip-space z as a colour, no alpha test
+     */
     constexpr const char* kPlainDepthTechnique = "Depth";
 
     /**
@@ -1110,23 +1215,14 @@ namespace moho
     RenderDepth(camera, meshes, true);
   }
 
-  void MeshRenderer::RenderDepth(
-    const GeomCamera3& camera,
-    MeshBatchBucketTree& meshMap,
-    const bool unitsOnly
+  CD3DEffect* MeshRenderer::BeginDepthPass(
+    const GeomCamera3& camera
   )
   {
-    // Nothing to draw when the batch tree is empty.
-    if (meshMap.empty()) {
-      return;
-    }
-
     // Bind only the depth-pass shader-constant lane: frame time, LOD basis, and
     // the view/projection matrices. RenderDepth does NOT call ConfigureShader
     // and never mirrors (no water-plane reflection of the view matrix).
     MeshShaderVarSet& sv = GetMeshShaderVars();
-
-    CD3DDevice* const device = D3D_GetDevice();
 
     // Frame time: fold the frame counter into a float, add the accumulated delta
     // frame, then wrap into the shader time window (fmod by 36000). Identical to
@@ -1157,8 +1253,25 @@ namespace moho
     }
 
     // Select the "mesh" effect as the device's current effect.
+    CD3DDevice* const device = D3D_GetDevice();
     CD3DEffect* const meshEffect = device->GetResources()->FindEffect("mesh");
     device->SetCurEffect(meshEffect);
+    return meshEffect;
+  }
+
+  void MeshRenderer::RenderDepth(
+    const GeomCamera3& camera,
+    MeshBatchBucketTree& meshMap,
+    const bool unitsOnly
+  )
+  {
+    // Nothing to draw when the batch tree is empty.
+    if (meshMap.empty()) {
+      return;
+    }
+
+    CD3DDevice* const device = D3D_GetDevice();
+    CD3DEffect* const meshEffect = BeginDepthPass(camera);
 
     MeshTextureShaderVarSet& tv = GetMeshTextureShaderVars();
 
@@ -1222,6 +1335,70 @@ namespace moho
     }
   }
 
+  void MeshRenderer::RenderDepthAhead(
+    const std::int32_t meshFlags,
+    const GeomCamera3& camera
+  )
+  {
+    mOwnPass.clear();
+    if (meshes.empty()) {
+      return;
+    }
+    // A pipeline the driver has not built yet is built on a worker; until then those units' depth comes after the
+    // ground.
+    const scfa::gal::PipelineDeferScope deferPipelines;
+    CD3DDevice* const device = D3D_GetDevice();
+    CD3DEffect* const meshEffect = BeginDepthPass(camera);
+
+    struct Found
+    {
+      const MeshBatchBucket* bucket;
+      const char* technique;
+      float area;
+    };
+    static std::vector<Found> sFound;
+    static std::vector<float> sAreas;
+    sFound.clear();
+    sAreas.clear();
+    for (const MeshBatchBucket& bucket : meshes) {
+      // See RecycleBatchBuckets: an empty bucket's LOD may be released.
+      if (bucket.second.empty()) {
+        continue;
+      }
+      MeshMaterial& material = MeshBatchEntryLod(bucket)->mat;
+      if (!DrawnInPass(meshFlags, ResolveMaterialRenderStage(meshEffect, material))) {
+        continue;
+      }
+      const std::shared_ptr<MeshBatch> batch = BatchOf(bucket);
+      if (!batch) {
+        continue;
+      }
+      const depthfirst::BatchSize size = SizeInView(bucket, *batch, camera);
+      const fa::string& name = material.mShaderAnnotation;
+      if (const char* const technique = depthfirst::AheadFor(*meshEffect, {name.c_str(), name.size()}, size)) {
+        sFound.push_back({&bucket, technique, depthfirst::Area(size)});
+        sAreas.push_back(sFound.back().area);
+      }
+    }
+    if (sFound.empty()) {
+      return;
+    }
+    const float least = depthfirst::LeastOfLargest(sAreas, depthfirst::kMostAhead);
+    const std::uint64_t key = OwnPassKeyNow(*meshEffect);
+    for (const Found& found : sFound) {
+      if (found.area < least || mOwnPass.size() >= depthfirst::kMostAhead) {
+        continue;
+      }
+      // One whose own pass was never drawn draws it in its place this time, over the ground.
+      mOwnPass.push_back(found.bucket);
+      const std::shared_ptr<MeshBatch> batch = BatchOf(*found.bucket);
+      if (batch && batch->mOwnPassDrawn.Has(key)) {
+        device->SelectTechnique(found.technique);
+        batch->Render(found.bucket->second, false);
+      }
+    }
+  }
+
   /**
    * Draws one mesh batch tree with optional shadow state. Selects the "mesh" effect, binds the whole per-pass
    * shader-constant lane (ConfigureShader), then walks the batch-bucket RB-tree in key order.
@@ -1233,7 +1410,10 @@ namespace moho
     MeshBatchBucketTree& meshMap
   )
   {
-    if (meshMap.empty()) {
+    const bool mirrored = (meshFlags == 2);
+    // Added in our engine implementation (ren_FarTrees): the view's own batch has the far trees beside it.
+    const bool withFarTrees = ren_FarTrees && !mirrored && &meshMap == &meshes;
+    if (meshMap.empty() && !withFarTrees) {
       return;
     }
     // Added in our engine implementation (ren_AsyncPipelines): these draws repeat every frame, so one can wait a
@@ -1248,33 +1428,18 @@ namespace moho
     CD3DDevice* const device = D3D_GetDevice();
     CD3DEffect* const meshEffect = device->GetResources()->FindEffect("mesh");
     device->SetCurEffect(meshEffect);
-    const bool mirrored = (meshFlags == 2);
     ConfigureShader(camera, shadow, mirrored);
-
-    // Per-pass stage filter selectors.
-    const std::int32_t stageMaskHigh = meshFlags & 0x30;
-    const std::int32_t stageMaskLow = meshFlags & 0x0C;
 
     MeshTextureShaderVarSet& tv = GetMeshTextureShaderVars();
 
-    // Walk the batch-bucket map in key order.
-    for (const MeshBatchBucket& bucket : meshMap) {
-      // A recycled bucket can sit empty over a released mesh; see
-      // RecycleBatchBuckets. Skip it before touching its LOD.
-      if (bucket.second.empty()) {
-        continue;
-      }
-      MeshLOD* const lod = MeshBatchEntryLod(bucket);
-      MeshMaterial& material = lod->mat;
-
+    // Selects a material's technique and binds its textures. False when this pass leaves the material out.
+    const auto selectMaterial = [&](MeshMaterial& material) {
       // Resolve + cache the material render stage on first use.
       const std::int32_t renderStage = ResolveMaterialRenderStage(meshEffect, material);
 
       // Pass stage filter.
-      const bool passesStageFilter = meshFlags == 0 || meshFlags == 2 ||
-        (((renderStage & stageMaskHigh) != 0) && ((renderStage & stageMaskLow) != 0));
-      if (!passesStageFilter) {
-        continue;
+      if (!DrawnInPass(meshFlags, renderStage)) {
+        return false;
       }
 
       // Select this material's technique for the pass (before the environment
@@ -1305,20 +1470,58 @@ namespace moho
       tv.lookupTexture.GetTexture(material.mLookupSheet);
       tv.secondaryTexture.GetTexture(material.mSecondarySheet);
       tv.normalsTexture.GetTexture(material.mNormalsSheet);
+      return true;
+    };
+
+    // Added in our engine implementation (ren_MeshDepthAhead): the next of `mOwnPass`, which are in this order too.
+    auto own = !mirrored && &meshMap == &meshes ? mOwnPass.cbegin() : mOwnPass.cend();
+    const std::uint64_t ownKey = own != mOwnPass.cend() ? OwnPassKeyNow(*meshEffect) : 0U;
+
+    // Walk the batch-bucket map in key order.
+    for (const MeshBatchBucket& bucket : meshMap) {
+      // A recycled bucket can sit empty over a released mesh; see
+      // RecycleBatchBuckets. Skip it before touching its LOD.
+      if (bucket.second.empty()) {
+        continue;
+      }
+      MeshLOD* const lod = MeshBatchEntryLod(bucket);
+      if (!selectMaterial(lod->mat)) {
+        continue;
+      }
+      if (own != mOwnPass.cend() && *own == &bucket) {
+        ++own;
+        if (const std::shared_ptr<MeshBatch> batch = BatchOf(bucket)) {
+          const std::uint32_t leftOut = scfa::gal::gDeferredDraws;
+          batch->Render(bucket.second, false);
+          if (scfa::gal::gDeferredDraws == leftOut) {
+            batch->mOwnPassDrawn.Note(ownKey);
+          }
+        }
+        continue;
+      }
 
       // Draw the bucket's instances through the LOD's lazily-built hardware mesh
       // batch (skinned for static-pose buckets, static otherwise). The
       // shared_ptr handle keeps the batch retained for the draw call.
-      std::shared_ptr<MeshBatch> batchHandle;
-      if (MeshBatchEntryIsSkinned(bucket)) {
-        lod->GetSkinnedBatch(batchHandle);
-      } else {
-        lod->GetStaticBatch(batchHandle);
-      }
-      if (batchHandle) {
-        batchHandle->SelectAutoLevel(bucket.first.mAutoLevel);
+      if (const std::shared_ptr<MeshBatch> batchHandle = BatchOf(bucket)) {
+        // Added in our engine implementation (ren_TreeDepthFirst, ren_UnitDepthFirst): a copy of the
+        // technique may write the depth first.
+        if (!mirrored) {
+          const depthfirst::BatchSize size = SizeInView(bucket, *batchHandle, camera);
+          const fa::string& name = lod->mat.mShaderAnnotation;
+          if (const char* const copy = depthfirst::TechniqueFor(*meshEffect, {name.c_str(), name.size()}, size)) {
+            device->SelectTechnique(copy);
+          }
+        }
         batchHandle->Render(bucket.second, mirrored);
       }
+    }
+    if (withFarTrees) {
+      FarTrees::Get().ForEachChosen(camera, [&](MeshLOD& lod, HardwareMeshBatch& batch, const FarTrees::Kind& kind) {
+        if (selectMaterial(lod.mat)) {
+          batch.RenderRecords(kind.chosen.data(), kind.chosenCount);
+        }
+      });
     }
   }
 
@@ -1439,7 +1642,9 @@ namespace moho
 
   namespace
   {
-    /// Under this many pixels across, a wreck past its blueprint's distance stays out of the ray-traced scene.
+    /**
+     * Under this many pixels across, a wreck past its blueprint's distance stays out of the ray-traced scene.
+     */
     constexpr float kFarWreckPixels = 16.0f;
 
     /**
@@ -1481,6 +1686,13 @@ namespace moho
       // counted copy per instance.
       const Mesh* const mesh = instance.mesh.get();
       const float lastCutoff = mesh->GetMaxCutoff();
+      // Added in our engine implementation (ren_FarTrees): FarTrees draws the trees past their last distance.
+      if (
+        ren_FarTrees && instance.farTrees != nullptr && autoLodPixels > 0.0f && lastCutoff > 0.0f &&
+        distance > lastCutoff
+      ) {
+        return nullptr;
+      }
       // Added in our engine implementation (ren_WreckLod): a wreck too far for its blueprint keeps its last LOD.
       const bool farWreck =
         ren_WreckLod && mesh->isWreck && autoLodPixels > 0.0f && lastCutoff > 0.0f && distance > lastCutoff;
@@ -1519,7 +1731,7 @@ namespace moho
       if (gShadowCasterRegion.active && !gShadowCasterRegion.MayShadow(instance.sphere)) {
         return nullptr;
       }
-      return lod;
+      return ren_FarTeamColour && lod->teamColourLod != nullptr ? lod->teamColourLod : lod;
     }
   } // namespace
 
@@ -1536,6 +1748,7 @@ namespace moho
   )
   {
     // Clear last frame's buckets and reset the renderer frame lanes.
+    mOwnPass.clear();
     RecycleBatchBuckets(meshes);
     // This pass stores `gameTick` and clears the batched-count lane; both are
     // reused as frame-scoped scratch.
@@ -1706,6 +1919,7 @@ namespace moho
     const std::vector<SavedBucket>& saved
   )
   {
+    mOwnPass.clear();
     RecycleBatchBuckets(meshes);
     instanceListSize = gameTick;
     instanceListStateFlags = 0u;
@@ -1733,6 +1947,28 @@ namespace moho
     PrepareBonePalettes();
   }
 
+  void MeshRenderer::LeaveOutCovered(
+    const ShadowTileCovered& covered
+  )
+  {
+    if (covered.count == 0) {
+      return;
+    }
+    for (auto& bucket : meshes) {
+      MeshBatchInstanceVector& instances = bucket.second;
+      MeshInstance** const kept =
+        std::remove_if(instances.begin(), instances.end(), [&](const MeshInstance* const instance) {
+        // One that a single camera sees is in no other tile.
+        const moho::math::Sphere3f& sphere = instance->sphere;
+        return instance->visibilityCamera == nullptr &&
+          covered.Holds(sphere.Center.x, sphere.Center.y, sphere.Center.z, sphere.Radius);
+      });
+      const auto left = static_cast<std::size_t>(kept - instances.begin());
+      instanceListStateFlags -= static_cast<std::uint32_t>(instances.size() - left);
+      instances.resize(left);
+    }
+  }
+
   float MeshAutoLodPixels(
     const GeomCamera3& viewCamera
   ) noexcept
@@ -1749,15 +1985,21 @@ namespace moho
     const scfa::gal::CpuProfileScope profileBones("MeshBones");
 
     HardwareMeshBatch::BeginBonePalettes();
+    const bool unskinnedToo = HardwareMeshBatch::PreparesRecords();
     for (const MeshBatchBucket& bucket : meshes) {
       // See RecycleBatchBuckets: an empty bucket's LOD may be released.
-      if (bucket.second.empty() || !MeshBatchEntryIsSkinned(bucket)) {
+      const bool skinned = MeshBatchEntryIsSkinned(bucket);
+      if (bucket.second.empty() || (!skinned && !unskinnedToo)) {
         continue;
       }
 
       // Every LOD batch is a HardwareMeshBatch (BuildHardwareMeshBatchForLod).
       std::shared_ptr<MeshBatch> batchHandle;
-      MeshBatchEntryLod(bucket)->GetSkinnedBatch(batchHandle);
+      if (skinned) {
+        MeshBatchEntryLod(bucket)->GetSkinnedBatch(batchHandle);
+      } else {
+        MeshBatchEntryLod(bucket)->GetStaticBatch(batchHandle);
+      }
       if (batchHandle) {
         static_cast<HardwareMeshBatch*>(batchHandle.get())->PrepareBonePalettes(bucket.second);
       }
@@ -1791,7 +2033,9 @@ namespace moho
     }
   } // namespace
 
-  /** Added in our engine implementation. */
+  /**
+   * Added in our engine implementation.
+   */
   void MeshRenderer::SetDistanceFog(
     const bool enabled,
     const scfa::gal::Matrix* const projection,

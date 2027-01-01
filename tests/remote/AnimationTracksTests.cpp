@@ -28,8 +28,10 @@ namespace
   constexpr std::uint32_t kFrames = 5;
   constexpr float kDuration = 1.0f;
 
-  /// A one-track clip, made in memory: the header the readers take (+0x08 frames, +0x0C length, +0x10 tracks), then
-  /// the animation section: a 28-byte root transform and per frame an 8-byte prefix and one 28-byte key.
+  /**
+   * A one-track clip, made in memory: the header the readers take (+0x08 frames, +0x0C length, +0x10 tracks), then
+   * the animation section: a 28-byte root transform and per frame an 8-byte prefix and one 28-byte key.
+   */
   struct SClipBytes
   {
     std::vector<char> header = std::vector<char>(0x20, 0);

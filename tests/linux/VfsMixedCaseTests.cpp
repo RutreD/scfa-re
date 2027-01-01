@@ -51,7 +51,9 @@ namespace
       std::ofstream(path) << text;
     }
 
-    /** init_faf.lua's MountModContent: `MountDirectory(dir .. "/" .. mod, "/mods/" .. mod)`, mod lowered. */
+    /**
+     * init_faf.lua's MountModContent: `MountDirectory(dir .. "/" .. mod, "/mods/" .. mod)`, mod lowered.
+     */
     [[nodiscard]] moho::CVFSImpl* MountLikeFaf() const
     {
       fa::vector<moho::SVFSMountPoint> mounts;
@@ -106,8 +108,10 @@ namespace
     delete vfs;
   }
 
-  // The reporter's check through the Lua functions themselves: DiskFindFiles, then DiskGetFileInfo's
-  // SizeBytes for each listed file.
+  /**
+   * The reporter's check through the Lua functions themselves: DiskFindFiles, then DiskGetFileInfo's
+   * SizeBytes for each listed file.
+   */
   TEST_F(
     VfsMixedCase,
     DiskFindFilesFromLua

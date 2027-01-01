@@ -11,9 +11,10 @@
 -- opening shot: the camera low over a start position as its commander warps in, rising and turning to show the base.
 --
 -- Whatever needs the front end (a lobby, a campaign, a replay, a FAF or server game) first ends the battle, also while
--- it loads: Leave keeps the action, the game ends (ExitGame), and the front end's launcher runs it (TakePending); a
--- FAF match the engine starts asks EndForMatch. Off: Options > Battle behind the launcher, /nomenubattle; on in a
--- test only with /menubattle (the tests' /nomovie turns it off, as it turns off the menu movie).
+-- it loads: Leave keeps the action, the game ends (ExitGame), and the front end's launcher runs it (TakePending); no
+-- other battle starts before that (Phase). A FAF match the engine starts asks EndForMatch. Off: Options > Battle
+-- behind the launcher, /nomenubattle; on in a test only with /menubattle (the tests' /nomovie turns it off, as it
+-- turns off the menu movie).
 --
 -- Silent by default: the battle's weapons, explosions and voices (the World and VO volumes) are turned down while it
 -- runs and its battle and peace music (FAF's UserMusic) don't play; the launcher's own menu music and clicks stay.
@@ -206,11 +207,33 @@ end
 --- volumes back if a battle left them down.
 function OnOtherGameUI()
     RestoreSound()
+    if rawget(_G, 'ScfaAudio_KeepLauncherMusicOnExit') then
+        ScfaAudio_KeepLauncherMusicOnExit(false)
+    end
+    if rawget(_G, 'ScfaAudio_SetLauncherMusic') then
+        ScfaAudio_SetLauncherMusic(false)
+    end
 end
 
 local function Starts()
     local value = FrontEndData(kStartsKey)
     return type(value) == 'table' and value or { started = 0, failed = 0, shown = false }
+end
+
+--- The front end's launcher, after a game that failed and before FrontEnd: whether that was the battle, which nobody
+--- asked for (`loading` stays set while it runs, and whoever ends it clears that). Two that broke after they were shown
+--- and the launcher stops starting it, as with one that never shows.
+function Broke()
+    if not loading then
+        return false
+    end
+    local starts = Starts()
+    if starts.shown then
+        starts.broke = (starts.broke or 0) + 1
+        SetFrontEndData(kStartsKey, starts)
+        WARN('MENU BATTLE: its simulation broke (' .. starts.broke .. ' times)')
+    end
+    return true
 end
 
 --- Whether the game running now is the launcher's battle.
@@ -227,6 +250,23 @@ end
 --- Whether the battle is loading behind the launcher (the user Lua state, from Start until the front end is back).
 function Loading()
     return loading
+end
+
+--- What the battle is doing: 'leaving' (one action is kept, from Leave until the front end's launcher takes it, also
+--- while the menus are built again), 'running', 'loading' or 'idle'.
+function Phase()
+    if FrontEndData(kPendingKey) then
+        return 'leaving'
+    elseif InBattle() then
+        return 'running'
+    end
+    return loading and 'loading' or 'idle'
+end
+
+--- Whether the menus can be built again now: nothing is kept for the next ones, and no battle loads.
+function Settled()
+    local phase = Phase()
+    return phase == 'idle' or phase == 'running'
 end
 
 --- Whether the launcher is being built over the battle's load (launcher.lua's Build and CreateUI ask).
@@ -262,17 +302,29 @@ function Backdrop(on)
     ConExecute('ren_Backdrop ' .. (on and '1' or '0'))
 end
 
---- Whether a battle may start: wanted, and not failed twice already.
-function MayStart()
-    -- Never while a FAF match is underway: a launcher shown just before a handed-over game's launch asks a moment
-    -- later, when that game's lobby may already be up, and the battle's session would end it.
-    -- (A failed match is over, as for the engine.)
+--- Whether a FAF match is underway: a launcher shown just before a handed-over game's launch asks a moment later, when
+--- that game's lobby may already be up, and the battle's session would end it. (A failed match is over, as for the
+--- engine.)
+function MatchUnderway()
     local status = rawget(_G, 'FafOnline_Status') and FafOnline_Status() or {}
     local match = status.match or 'idle'
-    if match ~= 'idle' and match ~= 'failed' then
+    return match ~= 'idle' and match ~= 'failed'
+end
+
+--- Whether the launcher on the front end is one with a battle: wanted, not failed twice already, no FAF match.
+function Expected()
+    local starts = Starts()
+    return not MatchUnderway() and Wanted() and starts.failed < 2 and (starts.broke or 0) < 2
+end
+
+--- Whether a battle may start now. Asked when its start is planned and once more when it is due, as the player may have
+--- chosen something in between: no game runs or loads, and no action is kept.
+function MayStart()
+    local active, loads = rawget(_G, 'SessionIsActive'), rawget(_G, 'WorldIsLoading')
+    if active and active() or loads and loads() then
         return false
     end
-    return Wanted() and Starts().failed < 2
+    return Phase() == 'idle' and Expected()
 end
 
 --- Starts the battle (from the front end's launcher). False when it can't.
@@ -326,8 +378,21 @@ function Start()
     starts.shown = false
     SetFrontEndData(kStartsKey, starts)
     LOG('MENU BATTLE: starting on ' .. kMap)
-    LaunchSinglePlayerSession({ playerName = playerName, createReplay = false, scenarioInfo = scenario,
+    if not SoundWanted() then
+        Silence()
+    end
+    local keep = rawget(_G, 'ScfaAudio_KeepLauncherMusicOnExit')
+    if keep then
+        keep(true)
+    end
+    local ok, err = pcall(LaunchSinglePlayerSession, { playerName = playerName, createReplay = false, scenarioInfo = scenario,
         teamInfo = teamInfo, scenarioMods = import('/lua/mods.lua').GetCampaignMods(scenario) })
+    if not ok then
+        if keep then
+            keep(false)
+        end
+        error(err)
+    end
     return true
 end
 
@@ -345,38 +410,63 @@ function KeptPage()
 end
 
 --- In the battle, or while it loads: keeps launcher:<method>(unpack(args)) for the front end's launcher and ends the
---- battle (true then); otherwise false, and the caller goes on.
+--- battle (true then); otherwise false, and the caller goes on. While it ends already, the newer action is kept.
 function Leave(method, args)
-    if not (InBattle() or loading) then
+    -- The player's last choice counts: a game that waits for a check of the game files is not started after it. A
+    -- window over the page (OpenScreen) is no such choice.
+    local launcher = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+    if method ~= 'ShowPage' and launcher and launcher.updates then
+        launcher.updates:DropWaiting()
+    end
+    local phase = Phase()
+    if phase == 'idle' then
         return false
     end
     SetFrontEndData(kPendingKey, { method = method, args = args or {} })
+    if phase == 'leaving' then
+        LOG('MENU BATTLE: ' .. tostring(method) .. ' takes the place of what it ends for')
+        return true
+    end
     LOG('MENU BATTLE: ending it for ' .. tostring(method) .. (loading and not InBattle() and ' (still loading)' or ''))
     loading = false -- asked for: not a battle that failed to show
     EndSound()
     Backdrop(false)
+    if rawget(_G, 'ScfaAudio_KeepLauncherMusicOnExit') then
+        ScfaAudio_KeepLauncherMusicOnExit(true)
+    end
     ExitGame()
     return true
 end
 
---- The kept action, once (the front end's launcher asks): { method, args } or nil.
-function TakePending()
+--- The kept action, once: { method, args }, or nil. `launcher` is the one that carries it out; an action that it doesn't
+--- have is dropped.
+function TakePending(launcher)
     local action = FrontEndData(kPendingKey)
-    if type(action) == 'table' and action.method then
-        SetFrontEndData(kPendingKey, false)
-        return action
+    if not action then
+        return nil
     end
-    return nil
+    SetFrontEndData(kPendingKey, false)
+    if type(action) ~= 'table' or type(action.args) ~= 'table' or type(launcher[action.method or '']) ~= 'function' then
+        WARN('MENU BATTLE: dropped what it ended for: ' .. tostring(type(action) == 'table' and action.method or action))
+        return nil
+    end
+    return action
 end
 
 --- The engine: a FAF match is about to start; the battle goes first, also while it loads (never a player's game).
 function EndForMatch()
+    SetFrontEndData(kPendingKey, false)
     if InBattle() or loading then
-        SetFrontEndData(kPendingKey, false)
         LOG('MENU BATTLE: ending it for a FAF match')
         loading = false
         EndSound()
         Backdrop(false)
+        if rawget(_G, 'ScfaAudio_KeepLauncherMusicOnExit') then
+            ScfaAudio_KeepLauncherMusicOnExit(false)
+        end
+        if rawget(_G, 'ScfaAudio_SetLauncherMusic') then
+            ScfaAudio_SetLauncherMusic(false)
+        end
         ExitGame()
     end
 end
@@ -405,6 +495,8 @@ local function HoldLoadEnd()
     return busy
 end
 rawset(_G, 'ScfaHoldLoadEnd', HoldLoadEnd)
+-- The engine asks: Cmd+Q ends the game while this battle loads, but not while a match does.
+rawset(_G, 'ScfaMenuBattleLoads', Loading)
 
 --- The gamemain hook, in place of FAF's loading screen while the battle loads: the launcher, as it was.
 function OnLoadingDialog()

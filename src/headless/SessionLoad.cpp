@@ -48,6 +48,9 @@ namespace scfa::headless
       if (stop != nullptr && stop->load(std::memory_order_relaxed)) {
         return std::unexpected("stopped while the map loaded");
       }
+      if (moho::WLD_MapReaderRefusedSeconds() > moho::kMostMapReaderRefusedSeconds) {
+        return std::unexpected("the system gives no thread that loads the map");
+      }
       ::Sleep(5);
     }
 

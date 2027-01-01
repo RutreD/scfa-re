@@ -73,8 +73,10 @@ void moho::register_CMauiScrollbarTypeInfoStartup()
   (void)AcquireCMauiScrollbarTypeInfo();
 }
 
-// Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run this descriptor registration ahead of every
+ * consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CMauiScrollbarTypeInfoStartup_7a0360,
   moho::register_CMauiScrollbarTypeInfoStartup

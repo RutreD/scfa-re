@@ -13,7 +13,9 @@
 
 namespace platform::touch::screen_size
 {
-  // What the system says of its display, each a short side.
+  /**
+   * What the system says of its display, each a short side.
+   */
   struct Display
   {
     int activeModePixels = 0;  // the display mode in use
@@ -23,14 +25,18 @@ namespace platform::touch::screen_size
     int logicalDpi = 0;        // and its density
   };
 
-  // How much larger a phone's panel is than its logical screen, which runs small: the S22 Ultra's by a fifth, in all of
-  // its resolutions. Without this the S22 Ultra in FHD+ at its panel's density would be wrong: 1080 pixels at 501 dpi
-  // make 55 mm, which is nearer the logical 61 than the true 73 is. With it the choice holds for a panel from 1.0 to
-  // 1.3 times the logical size at a mode of 3/4 of the largest, and from 0.8 to 1.5 times at 1/2.
+  /**
+   * How much larger a phone's panel is than its logical screen, which runs small: the S22 Ultra's by a fifth, in all of
+   * its resolutions. Without this the S22 Ultra in FHD+ at its panel's density would be wrong: 1080 pixels at 501 dpi
+   * make 55 mm, which is nearer the logical 61 than the true 73 is. With it the choice holds for a panel from 1.0 to
+   * 1.3 times the logical size at a mode of 3/4 of the largest, and from 0.8 to 1.5 times at 1/2.
+   */
   constexpr double kPanelPerLogical = 1.15;
   constexpr double kMmPerInch = 25.4;
 
-  // The short side in mm; 0 where the system said nothing to go by.
+  /**
+   * The short side in mm; 0 where the system said nothing to go by.
+   */
   [[nodiscard]] inline double ShortSideMm(
     const Display& display
   )

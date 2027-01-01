@@ -36,7 +36,9 @@ namespace scfa::editor
     {
       mCacheFolder = folder;
     }
-    /** How many pictures came from the cache and how many were written to it, this run. */
+    /**
+     * How many pictures came from the cache and how many were written to it, this run.
+     */
     [[nodiscard]] int CacheHits() const noexcept
     {
       return mCacheHits;
@@ -45,15 +47,23 @@ namespace scfa::editor
     {
       return mCacheWrites;
     }
-    /** The picture of a prop blueprint (`/env/.../x_prop.bp`) as an ImTextureID, or 0 until its sheet exists. */
+    /**
+     * The picture of a prop blueprint (`/env/.../x_prop.bp`) as an ImTextureID, or 0 until its sheet exists.
+     */
     [[nodiscard]] std::uint64_t Get(const std::string& blueprintPath);
 
-    /** Starts up to `count` of the pictures asked for since (needs the game's rules and the device). */
+    /**
+     * Starts up to `count` of the pictures asked for since (needs the game's rules and the device).
+     */
     void Pump(int count);
 
-    /** Drops every picture (the device went away, or the editor closes). */
+    /**
+     * Drops every picture (the device went away, or the editor closes).
+     */
     void Clear();
-    /** Test runs (`/thumbdump`): the first made thumbnail whose blueprint has `name` in it, saved as a 32-bit .bmp. */
+    /**
+     * Test runs (`/thumbdump`): the first made thumbnail whose blueprint has `name` in it, saved as a 32-bit .bmp.
+     */
     bool Save(const std::string& name, const std::string& file, std::string& blueprint);
 
     [[nodiscard]] std::size_t Count() const noexcept

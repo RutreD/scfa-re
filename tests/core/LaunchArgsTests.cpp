@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "moho/app/TestInputLaunchPath.h"
 #include "moho/misc/StartupHelpers.h"
 
 namespace
@@ -67,6 +68,19 @@ TEST_F(
 
 TEST_F(
   LaunchArgsTest,
+  TheNextGameHasNoWayBackOfTheMatchBefore
+)
+{
+  moho::CFG_SetLaunchArgs({"/rejoinkeyfile", "seat.key", "/rejoinoffer", "/rejoin", "2=1", "0", "0"});
+  ASSERT_TRUE(moho::CFG_GetArgOption("/rejoinoffer", 0, nullptr));
+  moho::CFG_ClearLaunchArgs();
+  for (const char* const option : {"/rejoinkeyfile", "/rejoinoffer", "/rejoin"}) {
+    EXPECT_FALSE(moho::CFG_GetArgOption(option, 0, nullptr)) << option;
+  }
+}
+
+TEST_F(
+  LaunchArgsTest,
   ASecondMatchReplacesTheFirstOnesSwitches
 )
 {
@@ -76,4 +90,39 @@ TEST_F(
   ASSERT_TRUE(moho::CFG_GetArgOption("/gpgnet", 1, &values));
   EXPECT_STREQ(values[0].c_str(), "127.0.0.1:2");
   EXPECT_FALSE(moho::CFG_GetArgOption("/mean", 1, nullptr));
+}
+
+TEST_F(
+  LaunchArgsTest,
+  TestInputDispatchesOnceForAPresentOptionEvenWithoutAPath
+)
+{
+  struct TestInputLaunchCase
+  {
+    std::vector<std::string> launchArgs;
+    std::vector<std::string> expectedPaths;
+  };
+
+  const TestInputLaunchCase cases[]{
+    {{"/nosound"}, {}},
+    {{"/testinput"}, {""}},
+    {{"/TESTINPUT", ""}, {""}},
+    {{"/testinput", "script.txt"}, {"script.txt"}},
+    {{"/testinput", "/script.txt"}, {"/script.txt"}},
+    {{"/testinput", "/tmp/input scripts/test.txt"}, {"/tmp/input scripts/test.txt"}},
+    {{"/testinput", R"(C:\input scripts\test.txt)"}, {R"(C:\input scripts\test.txt)"}},
+    {{"/testinput", "C:/test.txt"}, {"C:/test.txt"}},
+    {{"/testinput", R"(\\server\share\test.txt)"}, {R"(\\server\share\test.txt)"}},
+  };
+
+  for (const auto& [launchArgs, expectedPaths] : cases) {
+    SCOPED_TRACE(testing::PrintToString(launchArgs));
+    moho::CFG_SetLaunchArgs(launchArgs);
+    std::vector<std::string> startedPaths;
+    moho::StartTestInputFromLaunchArgs([&startedPaths](const char* path) {
+      ASSERT_NE(path, nullptr);
+      startedPaths.emplace_back(path);
+    });
+    EXPECT_EQ(startedPaths, expectedPaths);
+  }
 }

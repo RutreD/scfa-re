@@ -4,14 +4,13 @@
 # For:       A change to the simulation, a container, the network code or the
 #            replay code, before its pull request. A game in which this build
 #            differs from the players' own machines would desync.
-# Runs:      The build of headless, the game without a window. Then the tools of
-#            tools/parity-data: they choose the replays, get the game's files
-#            from your Forged Alliance and the rest from FAF, play one replay
-#            for each hardware thread at a time, and write the report. Forged
-#            Alliance is found as by `play`; where FAF's own data is missing,
-#            SCFA_FA_PATH names its folder. The tools run with your python3.
-#            One that cannot unpack zstd gets the package that can, in
-#            tmp/python of this checkout.
+# Runs:      The build of headless, the game without a window. Then
+#            scfa_replays (tools/replays): it chooses the replays, gets the
+#            game's files from your Forged Alliance and the rest from FAF, plays
+#            one replay for each hardware thread at a time, and writes the
+#            report. It is built in half a minute, and again only when its own
+#            files change. Forged Alliance is found as by `play`; where FAF's
+#            own data is missing, SCFA_FA_PATH names its folder.
 # Arguments: dev         the player of the games is optimized, without
 #                        optimization across files and without the recorded
 #                        profile: while you work
@@ -47,19 +46,29 @@
 #            both: cmake/settings/points.cmake. The last lines say what a run
 #            took, or why it saved none. `clean unused` and `clean cache`
 #            delete points.
+#            --views <what>    Instead of the players' checksums it compares a
+#                        server's game with the players' own: each game is
+#                        played for nobody and once for each army, and has to
+#                        be the same on every beat. After a change to the
+#                        simulation, or to what a server sends. <what> is
+#                        checksum: of the simulation
+#                        oracle:   that, and what a server lets each army see
+#                        packets:  that, and what a server sends each army;
+#                                  it plays twice as many games
 # Example:   scfa test release replays core
 #            scfa test debug replays 28257003 --around 2:12
 # Time:      The build, then at least as long as the longest game. A line every
 #            half a minute shows how far each game is. The first run also downloads.
 # Results:   In tmp/replays/dev, release or debug: report/report.md, results/results.jsonl, and the log
 #            of each replay that failed in results/logs. Those of a
-#            stretch are in its folder stretch: stretch.jsonl and logs. The
+#            stretch are in its folder stretch: stretch.jsonl and logs. Of
+#            --views the folder views has the games that differ. The
 #            downloads stay in tmp/replays for the next run.
 # Exit:      0 when every replay was compared and none failed that is not known
 #            to fail; else not 0, and the last lines say how to repeat only the
 #            others.
 
-set(SCFA_NEEDS python3)
+set(SCFA_NEEDS curl) # for what scfa_replays gets from FAF
 
 include("${SCFA_ROOT}/cmake/launch/replays.cmake")
 
@@ -67,6 +76,18 @@ function(scfa_test_replays kind)
   scfa_build_of(profile play "${kind}")
   set(words ${ARGN})
   scfa_read_stretch("test replays" first last games ${words})
+  set(views "")
+  if("--views" IN_LIST games) # its value stands behind it, or the line would have been refused
+    list(FIND games --views at)
+    list(REMOVE_AT games ${at})
+    list(GET games ${at} views)
+    list(REMOVE_AT games ${at})
+    if(NOT views MATCHES "^(checksum|oracle|packets)$")
+      scfa_refuse("test replays" "--views takes checksum, oracle or packets, not \"${views}\".")
+    elseif(NOT first STREQUAL "")
+      scfa_refuse("test replays" "--views compares whole games, so no stretch goes with it.")
+    endif()
+  endif()
   set(set core)
   set(ids "")
   if(games MATCHES "^(core|extended)$")
@@ -93,6 +114,12 @@ function(scfa_test_replays kind)
   scfa_build_target("${profile}" headless)
   scfa_build_folder("${profile}" folder)
   scfa_jobs(replays slots)
+  if(views)
+    math(EXPR slots "(${slots} + 1) / 2") # each game has threads that help it, as a server's has
+    scfa_play_views("${kind}" "${views}" "${set}" "${ids}" ${slots} "${folder}/${SCFA_HEADLESS}" "${forged_alliance}"
+      "${version}" "test ${kind} replays --views ${views}")
+    return()
+  endif()
   scfa_play_replays("${kind}" "${set}" "${ids}" ${slots} "${folder}/${SCFA_HEADLESS}" "" "${forged_alliance}" "${version}"
     "test ${kind} replays" ${first} ${last})
 endfunction()

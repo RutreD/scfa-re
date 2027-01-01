@@ -55,8 +55,10 @@ namespace scfa::headless
     std::atomic<int> gSampleDone{0};
     SFloatingPointState gSampledState{};
 
-    /// The interrupted thread's floating-point control state from its signal frame; false where
-    /// the frame holds none.
+    /**
+     * The interrupted thread's floating-point control state from its signal frame; false where
+     * the frame holds none.
+     */
     [[nodiscard]] bool ReadFrameState(
       const ucontext_t& context,
       SFloatingPointState& state
@@ -327,7 +329,9 @@ namespace scfa::headless
       return ids;
     }
 
-    /** Suspends, reads the floating-point context, resumes; nothing allocates in between. */
+    /**
+     * Suspends, reads the floating-point context, resumes; nothing allocates in between.
+     */
     [[nodiscard]] bool SampleThread(
       const HANDLE thread,
       unsigned& controlWord,

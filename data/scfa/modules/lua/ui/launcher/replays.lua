@@ -9,9 +9,11 @@ local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local Servers = import('/scfa/modules/lua/ui/launcher/servers.lua')
 local Prefs = import('/lua/user/prefs.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -59,12 +61,13 @@ local function Available()
     return rawget(_G, 'FafLibrary_LocalReplays') ~= nil
 end
 
---- The public address used by FAF's replay download service. Keep the ID as text.
+--- The public address used by FAF's replay download service. Keep the ID as text. A link is for everybody, so it has
+--- the usual address also when this game reaches the server at another one.
 function VaultReplayLink(item, server)
     if not item.available or type(item.id) ~= 'string' or not string.find(item.id, '^[1-9]%d*$') then
         return nil
     end
-    local host = server == 'test' and 'https://replay.faforever.xyz/' or 'https://replay.faforever.com/'
+    local host = Servers.IsTest(server) and 'https://replay.faforever.xyz/' or 'https://replay.faforever.com/'
     return host .. item.id
 end
 
@@ -160,6 +163,15 @@ local function TeamsText(teams, hidden)
         table.insert(parts, table.concat(names, ', ') .. ((team.won and not hidden) and (' ' .. T('(won)')) or ''))
     end
     return table.concat(parts, '  ' .. T('vs') .. '  ')
+end
+
+local function CleanMapName(name, folder)
+    local text = name and name ~= '' and name or folder or ''
+    local _, _, ver, tail = string.find(folder or text, 'neroxis_map_generator_([%d%.]+)_([%w]+)')
+    if ver then
+        return 'Neroxis ' .. ver .. ' (' .. string.sub(tail, 1, 6) .. ')'
+    end
+    return (string.gsub(text, '^[Nn]eroxis [Mm]ap [Gg]enerator%s*', 'Neroxis '))
 end
 
 local function AverageRating(players)
@@ -402,7 +414,7 @@ function Build(launcher, page)
 
     -- The list on the left, the details on the right.
     local listArea, details = Widgets.ListAndDetails(page, top, view.search, low and 360 or 400,
-        { under = 16, between = 20, foot = low and 36 or 34 })
+        { under = 16, between = 20, foot = low and 36 or 34, backing = true })
     view.details = details
     -- Under the toolbar, or under the filters while they show (set again when that changes).
     function view:PlaceList()
@@ -475,9 +487,12 @@ function Build(launcher, page)
             end
             return item.validity == 'VALID' and { T('Rated'), C.good } or { T('Unrated'), C.bad }
         end, kind = 'badge' },
-        { Mark('Map'), low and 0.26 or 0.13, function(item) return item.mapName end, C.muted },
+        { Mark('Map'), low and 0.26 or 0.13, function(item) return CleanMapName(item.mapName, item.map) end, C.muted },
         { Mark('Teams'), 0.29, function(item) return TeamsText(Teams(item.players), view:Hidden(item)) end, C.muted },
-        { Mark('Avg'), 0.08, function(item) return tostring(AverageRating(item.players) or '') end, C.gold },
+        { Mark('Avg'), 0.08, function(item)
+            local avg = AverageRating(item.players)
+            return (avg and avg > 0) and tostring(avg) or '—'
+        end, C.gold },
         { Mark('Length'), 0.09, function(item)
             return view:Hidden(item) and kHiddenLength or Length(item.seconds)
         end, C.muted },
@@ -520,7 +535,7 @@ function Build(launcher, page)
     view.footer.Bottom:Set(function() return page.Bottom() - Scale(6) end)
     view.next = Theme.Button(page, '', function()
         view:SearchVault(view.vaultPage + 1)
-    end, 'ghost', { icon = 'chevronRight', width = 34, height = low and 32 or 26 })
+    end, 'ghost', { icon = 'arrowRight', width = 34, height = low and 32 or 26 })
     view.next.Right:Set(listArea.Right)
     view.next.Bottom:Set(page.Bottom)
     view.pageText = Theme.Text(page, '', 12, C.muted)
@@ -1247,7 +1262,7 @@ function Build(launcher, page)
             self:Refresh()
         end)
         if not ok then
-            self.status, self.statusColor = T("Can't watch it: %s", tostring(why)), C.bad
+            self.status, self.statusColor = T("Can't watch it: %s", EngineSays(why)), C.bad
             self:Refresh()
         end
     end
@@ -1281,11 +1296,11 @@ function Build(launcher, page)
                     self.vaultTotal = job.totalRecords or 0
                     self.vaultList:ResetScroll()
                     -- A name typed in part: whose games these are.
-                    self.status, self.statusColor = job.message or '', C.subtle
+                    self.status, self.statusColor = EngineSays(job.message or ''), C.subtle
                     LOG('LAUNCHER: replay vault page ' .. self.vaultPage .. ' of ' .. self.vaultPages .. ', ' ..
                         table.getn(job.items) .. ' games' .. ((job.message or '') ~= '' and (': ' .. job.message) or ''))
                 else
-                    self.status = T('The search failed: %s', tostring(job and job.message or T('no answer')))
+                    self.status = T('The search failed: %s', EngineSays(job and job.message or T('no answer')))
                     self.statusColor = C.bad
                     WARN('LAUNCHER: ' .. self.status)
                 end
@@ -1328,7 +1343,7 @@ function Build(launcher, page)
                         self:Watch()
                     end
                 else
-                    self.status = T('The download failed: %s', tostring(job and job.message or T('no answer')))
+                    self.status = T('The download failed: %s', EngineSays(job and job.message or T('no answer')))
                     self.statusColor = C.bad
                     WARN('LAUNCHER: ' .. self.status)
                 end
@@ -1539,6 +1554,8 @@ function Build(launcher, page)
             local items = {}
             if not rawget(_G, 'FafOnline_Games') or status.signIn ~= 'signedin' then
                 empty = T('Sign in to FAF to see live replays.')
+            elseif status.lobbyPaused then
+                empty = T('Disconnected from the FAF lobby. Press Reconnect to go back online.')
             elseif status.lobby ~= 'signedin' then
                 empty = T('Waiting for the FAF lobby connection.')
             else

@@ -8,7 +8,9 @@
 
 namespace moho
 {
-  /** Added in our engine implementation: what the game and its launcher have under way, for BackgroundRule. */
+  /**
+   * Added in our engine implementation: what the game and its launcher have under way, for BackgroundRule.
+   */
   struct UnderWay
   {
     bool here = false;        ///< the player is in the app
@@ -19,15 +21,19 @@ namespace moho
     bool downloading = false; ///< the launcher downloads or unpacks
   };
 
-  /** Added in our engine implementation: what has to go on when the player leaves the app (platform/Background.h). */
+  /**
+   * Added in our engine implementation: what has to go on when the player leaves the app (platform/Background.h).
+   */
   class BackgroundRule
   {
   public:
     using Clock = std::chrono::steady_clock;
 
-    /// One thing leads to the next: a tap to the load it asks for, which waits for the battle behind the launcher to
-    /// end, a map's download to the replay that needs it, a match to its game. So the game goes on for this long after
-    /// the last of them, and after the player left. Android shows a service's notification only after ten seconds.
+    /**
+     * One thing leads to the next: a tap to the load it asks for, which waits for the battle behind the launcher to
+     * end, a map's download to the replay that needs it, a match to its game. So the game goes on for this long after
+     * the last of them, and after the player left. Android shows a service's notification only after ten seconds.
+     */
     static constexpr std::chrono::seconds kLeadsOn{8};
 
     [[nodiscard]] platform::background::Need NeedOf(

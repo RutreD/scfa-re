@@ -63,7 +63,9 @@ namespace moho
      */
     void Set(const moho::math::Quaternionf& quat, const moho::math::Vector3f& vec);
 
-    /** Identity. */
+    /**
+     * Identity.
+     */
     static VMatrix4 Identity()
     {
       VMatrix4 m{};
@@ -79,7 +81,9 @@ namespace moho
      */
     static const VMatrix4 sIdentity;
 
-    /** Set translation (last row). */
+    /**
+     * Set translation (last row).
+     */
     void SetTranslation(
       float tx,
       float ty,
@@ -89,15 +93,21 @@ namespace moho
       r[3] = {tx, ty, tz, 1.0f};
     }
 
-    /** Get translation (last row). */
+    /**
+     * Get translation (last row).
+     */
     [[nodiscard]]
     Vector4f GetTranslationRow() const
     {
       return r[3];
     }
 
+// GUARDED(sim-parity):
+// https://github.com/Draiget/scfa-re/blob/master/docs/platforms/math/simd.md#intrinsics-beside-the-owner
 #if MOHO_USE_SSE2
-    /** Compile-time splat: Lane is template immediate for _mm_shuffle_ps. */
+    /**
+     * Compile-time splat: Lane is template immediate for _mm_shuffle_ps.
+     */
     template <int Lane>
     static MOHO_FORCEINLINE __m128 splat(
       __m128 v
@@ -116,7 +126,7 @@ namespace moho
       const VMatrix4& M
     )
     {
-#if MOHO_USE_SSE2
+#if MOHO_USE_SSE2 // math/simd#intrinsics-beside-the-owner
       const __m128 a = _mm_loadu_ps(&vRow.x);
       const __m128 m0 = _mm_loadu_ps(&M.r[0].x);
       const __m128 m1 = _mm_loadu_ps(&M.r[1].x);
@@ -150,7 +160,7 @@ namespace moho
     )
     {
       VMatrix4 r{};
-#if MOHO_USE_SSE2
+#if MOHO_USE_SSE2 // math/simd#intrinsics-beside-the-owner
       const __m128 b0 = _mm_loadu_ps(&B.r[0].x);
       const __m128 b1 = _mm_loadu_ps(&B.r[1].x);
       const __m128 b2 = _mm_loadu_ps(&B.r[2].x);
@@ -184,7 +194,7 @@ namespace moho
     )
     {
       VMatrix4 T{};
-#if MOHO_USE_SSE2
+#if MOHO_USE_SSE2 // math/simd#intrinsics-beside-the-owner
       __m128 row0 = _mm_loadu_ps(&M.r[0].x);
       __m128 row1 = _mm_loadu_ps(&M.r[1].x);
       __m128 row2 = _mm_loadu_ps(&M.r[2].x);

@@ -72,7 +72,6 @@ namespace
     unsigned int count = 0;
     archive->ReadCount(&count);
 
-    // The array's own resize: on x64 an array of 11 bones is a block of SimBlockLane's size, freed as one.
     auto& vec = *static_cast<moho::CAniPoseBoneArray*>(objectPtr);
     const moho::CAniPoseBone fill = MakeDefaultCAniPoseBone();
     vec.resize(static_cast<std::size_t>(count), fill);

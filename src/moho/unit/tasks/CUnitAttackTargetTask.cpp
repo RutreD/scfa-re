@@ -123,23 +123,21 @@ namespace moho
    * Chooses melee-vs-ranged attack task allocation from dispatch unit state,
    * then forwards into the corresponding dispatch-bound constructor lane.
    */
-  CAttackTargetTask* CAttackTargetTask::Create(
+  void CAttackTargetTask::Create(
     CCommandTask* const dispatchTask,
     CAiTarget* const target,
     CAiFormationInstance* const formation
   )
   {
     if (dispatchTask != nullptr && dispatchTask->mUnit != nullptr && dispatchTask->mUnit->mIsMelee) {
-      return CUnitMeleeAttackTargetTask::Create(dispatchTask, target, formation);
+      CUnitMeleeAttackTargetTask::Create(dispatchTask, target, formation);
+      return;
     }
 
-    void* const storage = ::operator new(sizeof(CUnitAttackTargetTask), std::nothrow);
-    if (!storage) {
-      return nullptr;
-    }
+    void* const storage = ::operator new(sizeof(CUnitAttackTargetTask));
 
     try {
-      return ::new (storage) CUnitAttackTargetTask(dispatchTask, target, formation, true, false);
+      ::new (storage) CUnitAttackTargetTask(dispatchTask, target, formation, true, false);
     } catch (...) {
       ::operator delete(storage);
       throw;
@@ -150,7 +148,7 @@ namespace moho
    * Formation-respecting dispatch: melee units go through `CUnitMeleeAttackTargetTask::CreateRespectFormation`; ranged
    * units get a `CUnitAttackTargetTask` with `ignoreFormation=false` and the caller's overcharge-weapon toggle.
    */
-  CAttackTargetTask* CAttackTargetTask::CreateRespectFormation(
+  void CAttackTargetTask::CreateRespectFormation(
     CCommandTask* const dispatchTask,
     CAiTarget* const target,
     CAiFormationInstance* const formation,
@@ -158,16 +156,14 @@ namespace moho
   )
   {
     if (dispatchTask != nullptr && dispatchTask->mUnit != nullptr && dispatchTask->mUnit->mIsMelee) {
-      return CUnitMeleeAttackTargetTask::CreateRespectFormation(dispatchTask, target, formation);
+      CUnitMeleeAttackTargetTask::CreateRespectFormation(dispatchTask, target, formation);
+      return;
     }
 
-    void* const storage = ::operator new(sizeof(CUnitAttackTargetTask), std::nothrow);
-    if (!storage) {
-      return nullptr;
-    }
+    void* const storage = ::operator new(sizeof(CUnitAttackTargetTask));
 
     try {
-      return ::new (storage) CUnitAttackTargetTask(dispatchTask, target, formation, false, enableOverchargeWeapon);
+      ::new (storage) CUnitAttackTargetTask(dispatchTask, target, formation, false, enableOverchargeWeapon);
     } catch (...) {
       ::operator delete(storage);
       throw;
@@ -277,7 +273,13 @@ namespace moho
             weapon != nullptr && weapon->mWeaponBlueprint != nullptr && weapon->mWeaponBlueprint->OverChargeWeapon != 0u
           ) {
             mWeapon = weapon;
+            // Added in our engine implementation: the script can end the order, which deletes this task while it is
+            // made.
+            const CTaskDestroyWatch watch(*this);
             (void)weapon->RunScript("OnEnableWeapon");
+            if (IsTaskDestroyed(watch.Flag())) {
+              return;
+            }
             break;
           }
         }
@@ -289,8 +291,13 @@ namespace moho
     UpdatePos();
 
     if (unit->IsUnitState(UNITSTATE_Immobile) && unit->GetBlueprint()->AI.NeedUnpack && attacker != nullptr) {
+      // Added in our engine implementation: a script of the weapons can end the order just the same.
+      const CTaskDestroyWatch watch(*this);
       CAiTarget clearTarget{};
       attacker->SetDesiredTarget(&clearTarget);
+      if (IsTaskDestroyed(watch.Flag())) {
+        return;
+      }
     }
 
     const RUnitBlueprint* const blueprint = unit->GetBlueprint();
@@ -540,22 +547,27 @@ namespace moho
    * Refreshes formation/target-driven navigation goals, updates current
    * attack position cache, and applies per-layer targeting movement.
    */
-  void CUnitAttackTargetTask::Update()
+  bool CUnitAttackTargetTask::Update()
   {
     CCommandTask* const commandTask = static_cast<CCommandTask*>(this);
     Unit* const unit = commandTask->mUnit;
     if (unit == nullptr) {
-      return;
+      return true;
     }
 
     CAiAttackerImpl* const attacker = unit->AiAttacker;
     const RUnitBlueprint* const blueprint = unit->GetBlueprint();
+    // Added in our engine implementation: the scripts below can end the order and delete this task.
+    const CTaskDestroyWatch watch(*this);
 
     if (
       unit->IsUnitState(UNITSTATE_Immobile) && blueprint != nullptr && blueprint->AI.NeedUnpack && attacker != nullptr
     ) {
       CAiTarget clearTarget{};
       attacker->SetDesiredTarget(&clearTarget);
+      if (IsTaskDestroyed(watch.Flag())) {
+        return false;
+      }
     }
 
     if (mFormation != nullptr) {
@@ -598,6 +610,9 @@ namespace moho
           if (attacker->GetTargetWeapon(&mTarget) != nullptr) {
             SCoordsVec2 formationPosition{};
             mFormation->GetFormationPosition(&formationPosition, unit, nullptr);
+            if (IsTaskDestroyed(watch.Flag())) {
+              return false;
+            }
 
             const moho::math::Vector3f weaponGoalPosition{formationPosition.x, 0.0f, formationPosition.z};
             SetWeaponGoal(weaponGoalPosition, attacker->GetTargetWeapon(&mTarget));
@@ -623,7 +638,7 @@ namespace moho
         const moho::math::Vector3f targetPosition = mTarget.GetTargetPosGun(false);
         SetWeaponGoal(targetPosition, attacker->GetTargetWeapon(&mTarget));
         mIsGrounded = 0u;
-        return;
+        return true;
       }
 
       if (mHasMobileTarget == 0u) {
@@ -659,6 +674,7 @@ namespace moho
     }
 
     mIsGrounded = 0u;
+    return true;
   }
 
   /**
@@ -777,17 +793,26 @@ namespace moho
       if (newTargetHasLiveEntity) {
         CAiTarget* const desiredTarget = attacker->GetDesiredTarget();
         if (desiredTarget != nullptr && desiredTarget->HasTarget()) {
-          (void)UpdateAttacker(&mTarget);
+          if (!UpdateAttacker(&mTarget)) {
+            return;
+          }
         }
       } else {
+        // Added in our engine implementation: a script of the weapons can end the order and delete this task.
+        const CTaskDestroyWatch watch(*this);
         attacker->OnWeaponHaltFire();
+        if (IsTaskDestroyed(watch.Flag())) {
+          return;
+        }
 
         CAiTarget clearTarget{};
         clearTarget.targetType = EAiTargetType::AITARGET_None;
         clearTarget.targetEntity.ClearLinkState();
         clearTarget.targetPoint = -1;
         clearTarget.targetIsMobile = false;
-        (void)UpdateAttacker(&clearTarget);
+        if (!UpdateAttacker(&clearTarget)) {
+          return;
+        }
       }
     }
 
@@ -805,7 +830,7 @@ namespace moho
   {
     CAiAttackerImpl* const attacker = static_cast<moho::CCommandTask*>(this)->mUnit->AiAttacker;
     if (attacker == nullptr) {
-      return false;
+      return true;
     }
 
     // 's caller lane calls CAiTarget::HasSameTargetEntity here, and that
@@ -822,10 +847,14 @@ namespace moho
       desiredTarget->HasSameTargetEntity(*currentDesiredTarget)
     ) {
       attacker->ResetReportingState();
-      return false;
+      return true;
     }
 
+    const CTaskDestroyWatch watch(*this);
     attacker->SetDesiredTarget(desiredTarget);
+    if (IsTaskDestroyed(watch.Flag())) {
+      return false;
+    }
     attacker->AddListener(this);
     return true;
   }
@@ -960,6 +989,9 @@ namespace moho
       return -1;
     }
 
+    // Added in our engine implementation: the scripts of a shot can end the order and delete this task, as a unit
+    // that explodes by firing does.
+    const bool* const destroyed = commandTask->mDestroyFlag;
     switch (commandTask->mTaskState) {
     case TASKSTATE_Preparing: {
       CUnitCommand* const command = mCommand;
@@ -988,16 +1020,21 @@ namespace moho
           surfaceGoal.mLayer = LAYER_Water;
           if (unit->AiCommandDispatch != nullptr) {
             unit->AiCommandDispatch->SetNewTargetLayer(surfaceGoal);
+            if (IsTaskDestroyed(destroyed)) {
+              return 0;
+            }
           }
         }
 
-        Update();
-        commandTask->mTaskState = TASKSTATE_Processing;
+        if (Update()) {
+          commandTask->mTaskState = TASKSTATE_Processing;
+        }
         return 0;
       }
 
-      (void)UpdateAttacker(&mTarget);
-      commandTask->mTaskState = TASKSTATE_Complete;
+      if (UpdateAttacker(&mTarget)) {
+        commandTask->mTaskState = TASKSTATE_Complete;
+      }
       return 0;
 
     case TASKSTATE_Starting:
@@ -1006,8 +1043,9 @@ namespace moho
       }
 
       if (!attacker->IsTooClose(&mTarget)) {
-        Update();
-        commandTask->mTaskState = TASKSTATE_Processing;
+        if (Update()) {
+          commandTask->mTaskState = TASKSTATE_Processing;
+        }
         return 0;
       }
 
@@ -1052,7 +1090,7 @@ namespace moho
             navigator->IgnoreFormation(true);
           }
 
-          Update();
+          (void)Update();
           return 1;
         }
       }
@@ -1064,7 +1102,7 @@ namespace moho
         }
 
         if (navigator->GetStatus() == AINAVSTATUS_Idle) {
-          Update();
+          (void)Update();
         }
         return 1;
       }
@@ -1080,7 +1118,7 @@ namespace moho
         }
 
         if (navigator != nullptr && navigator->GetStatus() == AINAVSTATUS_Idle) {
-          Update();
+          (void)Update();
           return 1;
         }
 
@@ -1110,7 +1148,7 @@ namespace moho
         }
 
         if (navigator->GetStatus() == AINAVSTATUS_Idle) {
-          Update();
+          (void)Update();
         }
         return 1;
       }
@@ -1125,14 +1163,18 @@ namespace moho
         navigator->IgnoreFormation(true);
       }
 
-      (void)UpdateAttacker(&mTarget);
+      if (!UpdateAttacker(&mTarget)) {
+        return 1;
+      }
 
       if (mWeapon == nullptr) {
         return -2;
       }
 
       mWeapon->SetTarget(&mTarget);
-      commandTask->mTaskState = TASKSTATE_Complete;
+      if (!IsTaskDestroyed(destroyed)) {
+        commandTask->mTaskState = TASKSTATE_Complete;
+      }
       return 1;
     }
 
@@ -1176,19 +1218,22 @@ namespace moho
         return -2;
       }
 
-      if (!mWeapon->RunScriptBool("CanWeaponFire")) {
+      if (!mWeapon->RunScriptBool("CanWeaponFire") || IsTaskDestroyed(destroyed)) {
         return 10;
       }
 
       if (HasEntityMoved(*unit) && unit->IsMobile() && mWeapon->mAimReachable == 0u) {
-        Update();
-        commandTask->mTaskState = TASKSTATE_Processing;
+        if (Update()) {
+          commandTask->mTaskState = TASKSTATE_Processing;
+        }
         return 1;
       }
 
       if (mWeapon->mEnabled != 0u && UnitWeapon::CanFire(mWeapon, &mTarget)) {
         mWeapon->Fire();
-        commandTask->mTaskState = TASKSTATE_5;
+        if (!IsTaskDestroyed(destroyed)) {
+          commandTask->mTaskState = TASKSTATE_5;
+        }
         return 10;
       }
 

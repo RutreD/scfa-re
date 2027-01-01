@@ -13,6 +13,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "headless/SpyHeldProps.h"
 #include "remote/FrameWindow.h"
 #include "remote/ViewFrames.h"
 #include "remote/wire/IntelGridDelta.h"
@@ -39,7 +40,8 @@
 // be one the oracle lets that view have (`ResolveViewVisibility` publishes it and `CanViewSee`
 // passes; a record the sim no longer has is an orphan, WP7.7), and every entity a record names
 // (attachment parent and children, a unit's creator, selection inheritor, focus, guarded unit and
-// target blip) must be one the client holds. Each miss is a violation, counted by kind.
+// target blip) must be one the client holds. A destroyed prop, still in the sim or an orphan, must
+// be one the view held the beat before (SpyHeldProps.h). Each miss is a violation, counted by kind.
 
 namespace scfa::headless
 {
@@ -63,7 +65,9 @@ namespace scfa::headless
     void Uninstall();
 
     [[nodiscard]] std::string Summary() const;
-    /** Frames that did not encode, or decoded to another frame (should stay 0). */
+    /**
+     * Frames that did not encode, or decoded to another frame (should stay 0).
+     */
     [[nodiscard]] std::uint64_t Failures() const noexcept
     {
       std::uint64_t unheld = 0;
@@ -71,16 +75,20 @@ namespace scfa::headless
         unheld += count;
       }
       return mEncodeFailures + mRoundTripFailures + mGridFailures + mIdFailures + mChannelFailures + mSpyOutside +
-        unheld;
+        mSpyTold + unheld;
     }
 
-    /** The spy client's checks (`--spy`). */
+    /**
+     * The spy client's checks (`--spy`).
+     */
     void EnableSpy() noexcept
     {
       mSpyOn = true;
     }
 
-    /** The simulated channel (`--view-loss`, `--view-ack-delay`); off at 0 % loss and 0 beats. */
+    /**
+     * The simulated channel (`--view-loss`, `--view-ack-delay`); off at 0 % loss and 0 beats.
+     */
     void SetChannel(
       std::uint32_t lossPercent,
       std::uint32_t ackDelayBeats
@@ -100,7 +108,9 @@ namespace scfa::headless
     void SendOverChannel(std::size_t army, const remote::wire::SViewFrame& frame, std::uint32_t beat);
     void Spy(const moho::Sim& sim, std::size_t army, const remote::wire::SViewFrame& held);
 
-    /** One view's simulated channel. */
+    /**
+     * One view's simulated channel.
+     */
     struct SChannel
     {
       remote::CServerFrameWindow server;
@@ -138,9 +148,13 @@ namespace scfa::headless
     std::vector<SChannel> mChannels;    // per army
     std::uint64_t mChannelFailures = 0; // frames that arrived and did not decode to the frame sent
     bool mSpyOn = false;
+    std::vector<CSpyHeldProps> mSpyProps; // per army
     std::uint64_t mSpyRecords = 0;
     std::uint64_t mSpyOutside = 0; // records the oracle does not let the view have
+    std::array<std::uint64_t, 16> mSpyOutsideKinds{}; // by the id's family
     std::uint64_t mSpyOrphans = 0; // records the sim no longer has
+    std::uint64_t mSpyUnknown = 0; // records of contacts the view's army never saw
+    std::uint64_t mSpyTold = 0;    // of those, that tell what the unit is; and seen ones that don't
     std::uint64_t mSpyReferences = 0;
     std::array<std::uint64_t, 7> mSpyUnheld{}; // by field: names an entity the client does not hold
     std::vector<std::string> mSpyExamples;

@@ -6,7 +6,7 @@ Records the calls the original `ForgedAlliance.exe` makes to chosen functions wh
 - `launcher.cpp`: `recorder.exe <out.txt> <timeout-s> <game-log|-> <exe> [args...]` starts the game minimized, loads the DLL once the window is idle (loading it into the process while suspended crashed in the thread pool and the CRT), and ends the game at the parity hook's `over=true` heartbeat or the timeout.
 - `build.bat`: builds both with MSVC for x86 into `build\`.
 
-A run, with the init file the replay parity runner generates next to the exe (`init_file_for` in `tools/replay-parity/parity.py`):
+A run, with the init file the replay parity runner generates next to the exe (`WriteHomeInit` in `tools/replays/HomeGame.cpp`):
 
 ```
 recorder.exe out.txt 1500 game.log C:\ProgramData\FAForever\bin\ForgedAlliance.exe /init init_parity.lua /nobugreport /replay <id>.scfareplay /replayid <id> /nosound /nomovie /windowed 640 480 /log game.log

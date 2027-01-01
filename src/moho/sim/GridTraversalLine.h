@@ -54,4 +54,15 @@ namespace moho
    * True once the walk has stepped past the segment end on either axis.
    */
   [[nodiscard]] bool IsGridTraversalBeyondEnd(const GridTraversalLine& line) noexcept;
+
+  /**
+   * Added in our engine implementation: whether an edge can get past the end `x1` or `z1` of a line. None gets past one
+   * this far out, or past NaN: a walk that steps toward it only would never end.
+   */
+  [[nodiscard]] constexpr bool GridTraversalReaches(
+    const float end
+  ) noexcept
+  {
+    return end < 2147483648.0f;
+  }
 } // namespace moho

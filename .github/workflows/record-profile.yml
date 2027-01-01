@@ -1,0 +1,135 @@
+name: Record profiles
+
+# Records the profiles of cmake/pgo again, on GitHub's machines: a build takes from one which code recorded games ran
+# often (docs/reference/SWITCHES.md, "Your own profile"). A maintainer starts it when a release warns that a profile has
+# aged, or before a raise of the compiler lands. Each job is `scfa profile` as at home: every beat of the games is compared,
+# and one that differs ends the job. Then it plays games that were not recorded with the old and the new profile in turns.
+#
+# It writes nothing to the repository: the artifact holds the files of cmake/pgo for a pull request.
+# The profile of Windows x86 is recorded by hand (SWITCHES.md, "The 32-bit profile").
+on:
+  workflow_dispatch:
+    inputs:
+      systems:
+        description: What to record for (JSON list of linux-x64, windows-x64, macos-arm64; Android takes that of macOS)
+        default: '["linux-x64", "windows-x64", "macos-arm64"]'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: record-profile
+  cancel-in-progress: false
+
+cache-mode: read
+jobs:
+  # The encrypted retail archives: the cache was saved on Linux and does not restore on the other systems. The key stays
+  # with the jobs that record.
+  retail:
+    if: github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-26.04
+    # For PARITY_RETAIL_ID, this environment's variable. No deployment: the secrets and variables come without one.
+    environment:
+      name: parity
+      deployment: false
+    steps:
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: retail.enc
+          key: retail-${{ vars.PARITY_RETAIL_ID }}
+          fail-on-cache-miss: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: retail
+          path: retail.enc
+          retention-days: 1 # a hand-over: the jobs that record read it
+
+  record:
+    needs: retail
+    if: github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master'
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ${{ fromJSON(inputs.systems) }}
+    name: record (${{ matrix.system }})
+    runs-on: ${{ matrix.system == 'windows-x64' && 'windows-2025' || matrix.system == 'macos-arm64' && 'xcode-27' || 'ubuntu-26.04' }}
+    container: ${{ matrix.system == 'linux-x64' && 'ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f' || '' }}
+    timeout-minutes: 350 # GitHub ends a job after 360
+    # PARITY_RETAIL_KEY is this environment's secret, given to master only.
+    environment:
+      name: parity
+      deployment: false
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # git for the checkout, zstd for the caches the runner's own jobs compress with it, the others for the command.
+      - if: matrix.system == 'linux-x64'
+        run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd curl openssl python3
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.system == 'linux-x64'
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          bash tools/linux/toolchain.sh --client # the headers that SDL needs for windows
+      - if: matrix.system == 'windows-x64'
+        uses: $/.github/actions/windows-build
+      - if: matrix.system == 'macos-arm64'
+        uses: $/.github/actions/tools
+        with:
+          more: llvm
+      - if: matrix.system == 'macos-arm64'
+        uses: $/.github/actions/python
+      - if: matrix.system != 'windows-x64' # windows-build has them
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
+          restore-keys: deps-
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: retail
+          path: tmp/retail
+      # To a file and then unpacked by CMake, as in replay-check.yml: Windows' tar hung on the pipe from openssl.
+      - env:
+          KEY: ${{ secrets.PARITY_RETAIL_KEY }}
+        timeout-minutes: 10
+        run: |
+          KEY="$(printf '%s' "$KEY" | tr -d '[:space:]')"; export KEY
+          cd tmp/retail
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY -in retail.enc -out retail.tar.xz
+          cmake -E tar xf retail.tar.xz
+          rm retail.enc retail.tar.xz
+          test -d fa/gamedata
+      - name: Record
+        id: record
+        timeout-minutes: 190 # macOS took 118; the comparison has its time too
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then scfa=./scfa.cmd; else scfa=./scfa; fi
+          export SCFA_FA_PATH="$PWD/tmp/retail/fa"
+          "$scfa" profile
+      - name: Compare
+        timeout-minutes: 150 # macOS: two builds of 42 minutes each and six rounds of four
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then scfa=./scfa.cmd; else scfa=./scfa; fi
+          export SCFA_FA_PATH="$PWD/tmp/retail/fa"
+          "$scfa" profile --compare
+          { echo "### $SYSTEM"; cat tmp/replays/compare/compare.md; } >> "$GITHUB_STEP_SUMMARY"
+      # Hours of games are not lost to what comes after them.
+      - name: Store
+        if: ${{ !cancelled() && steps.record.outcome == 'success' }}
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then scfa=./scfa.cmd; else scfa=./scfa; fi
+          "$scfa" profile --store --released
+          git status --short -- cmake/pgo
+      - if: ${{ !cancelled() && steps.record.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: profile-${{ matrix.system }}
+          path: |
+            cmake/pgo
+            tmp/replays/compare/compare.md
+          retention-days: 30 # a record: whoever stores the profiles takes them from here

@@ -10,11 +10,14 @@
 
 #include "CArmyStats.h"
 
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <float.h>
 #include <limits>
+#include <map>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -30,7 +33,6 @@
 #include "scfa/core/streams/FileStream.h"
 #include "scfa/core/streams/MemBufferStream.h"
 #include "scfa/core/utils/Logging.h"
-#include "legacy/containers/Set.h"
 #include "lua/LuaObject.h"
 #include "moho/ai/CAiBrain.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
@@ -46,6 +48,7 @@
 #include "legacy/algorithms/Sort.h"
 #include "legacy/thread/Mutex.h"
 #include "platform/NanSign.h"
+#include "platform/NumberText.h"
 
 namespace
 {
@@ -75,7 +78,7 @@ namespace
     default: {
       fa::string value;
       item->SetValueCopy(&value);
-      return platform::NanFromPc(static_cast<float>(std::atof(value.c_str())));
+      return platform::ReadFloat(value.c_str());
     }
     }
   }
@@ -161,6 +164,15 @@ namespace
   /**
    * Added in our engine implementation: the map is keyed on blueprint pointers, so it walks in heap-address order,
    * which is not the same on Linux and Windows (or between allocators).
+   *
+   * GUARDED(sim-parity): a map with pointers as keys is walked in an order that no address decides.
+   * - **Place:**
+   *   https://github.com/Draiget/scfa-re/blob/master/docs/platforms/order/containers-and-sorting.md#pointers-as-keys-of-a-map
+   * - **Differs:** each system's memory gives other addresses.
+   * - **Right:** the order of the blueprints' numbers.
+   * - **Use:** a copy sorted by the number, as here.
+   * - **Never:** a walk over a std::map or fa::set of pointers whose order can be seen.
+   * - **Test:** ArmyStats.ASumDoesNotDependOnAddresses
    */
   [[nodiscard]] fa::vector<std::pair<const moho::RUnitBlueprint*, float>> BlueprintStatsInOrdinalOrder(
     const moho::ArmyBlueprintStatTree& tree
@@ -180,13 +192,13 @@ namespace
   }
 
   void CollectBlueprintStatKeys(
-    fa::set<const moho::RUnitBlueprint*>& outKeys,
+    std::map<std::int32_t, const moho::RUnitBlueprint*>& outKeys,
     const moho::CArmyStatItem* const item
   )
   {
     for (const auto& entry : item->mBlueprintStats) {
       if (entry.first != nullptr) {
-        outKeys.insert(entry.first);
+        outKeys.emplace(entry.first->mBlueprintOrdinal, entry.first);
       }
     }
   }
@@ -219,22 +231,6 @@ namespace
   )
   {
     return stats.GetStat(statPath)->GetFloat(false);
-  }
-
-  // --- shared red-black erase mechanics --------------------------------------
-  //
-  // The per-blueprint stat map (`std::map<const RUnitBlueprint*, float>`) and the
-  // stat-path name index (`std::map<fa::string, CArmyStatItem*>`) are two
-  // instantiations of one MSVC8 `std::_Tree`, so the erase rebalance below is
-  // written once and shared by both node families through the `RotateRb*`
-  // overload set.
-
-  template <class TNode>
-  [[nodiscard]] bool IsRbNil(
-    const TNode* const node
-  ) noexcept
-  {
-    return node == nullptr || node->isNil != 0u;
   }
 
   /**
@@ -401,7 +397,7 @@ namespace moho
     // and so the table's pairs() order.
     for (const auto& entry : BlueprintStatsInOrdinalOrder(mBlueprintStats)) {
       const RUnitBlueprint* const blueprint = entry.first;
-      const fa::string value = scfa::STR_Printf("%.2f", entry.second);
+      const std::string value = platform::NumberText("%.2f", entry.second);
       blueprints.SetString(blueprint->mBlueprintId.c_str(), value.c_str());
     }
 
@@ -581,7 +577,9 @@ namespace moho
     // Both members build their own header sentinel and zero their own size.
   }
 
-  /** Explicitly tears down the trigger list, then returns. */
+  /**
+   * Explicitly tears down the trigger list, then returns.
+   */
   CArmyStats::~CArmyStats()
   {
     // Added in our engine implementation: the economy's stat cache
@@ -709,12 +707,12 @@ namespace moho
     CArmyStatItem* const damageDealt = GetItem("Units_TotalDamageDealt");
     CArmyStatItem* const damageReceived = GetItem("Units_TotalDamageReceive");
 
-    fa::set<const RUnitBlueprint*> blueprintKeys;
+    std::map<std::int32_t, const RUnitBlueprint*> blueprintKeys; // by their numbers, see BlueprintStatsInOrdinalOrder
     CollectBlueprintStatKeys(blueprintKeys, unitsActive);
     CollectBlueprintStatKeys(blueprintKeys, enemiesKilled);
 
     AppendMsvcString(xml, scfa::STR_Printf("%s    <UnitStats>\n", indentText));
-    for (const RUnitBlueprint* const blueprint : blueprintKeys) {
+    for (const RUnitBlueprint* const blueprint : std::views::values(blueprintKeys)) {
       const RUnitBlueprint* const unitBlueprint = blueprint;
       const EntityCategorySet* const unitCategory = ResolveStatsCategory(rules, blueprint->mBlueprintId.c_str());
 
@@ -811,11 +809,15 @@ namespace moho
     return item;
   }
 
-  // Added in our engine implementation (dedicated-server plan WPL.4), declared
-  // in CArmyStats.h.
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4), declared
+   * in CArmyStats.h.
+   */
   SnapshotDirectoryPrompt sSnapshotDirectoryPrompt = nullptr;
 
-  /** Writes one army snapshot to `<snapshotDir>/SnapShot<N>.txt` and mirrors it to the engine log. */
+  /**
+   * Writes one army snapshot to `<snapshotDir>/SnapShot<N>.txt` and mirrors it to the engine log.
+   */
   void CArmyStats::DumpStats()
   {
     // Both tables are materialized on the frame per call and are NUL-terminated

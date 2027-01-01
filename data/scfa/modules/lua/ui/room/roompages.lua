@@ -15,6 +15,26 @@ local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, mod = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = (ok and type(mod) == 'table' and type(rawget(mod, 'T')) == 'function') and mod or false
+    end
+    return langMod or nil
+end
+
+local function T(text, ...)
+    local mod = Lang()
+    if mod then
+        return mod.T(text, unpack(arg))
+    end
+    if arg.n > 0 then
+        return string.format(text, unpack(arg))
+    end
+    return text
+end
+
 local function Strip(text)
     return (string.gsub(LOC(text or ''), '%s+$', ''))
 end
@@ -170,11 +190,11 @@ local function OptionItems(view)
             end
         end
     end
-    Add('Game', options.globalOpts)
-    Add('Teams', options.teamOptions)
-    Add('AI', options.AIOpts)
+    Add(T('Game'), options.globalOpts)
+    Add(T('Teams'), options.teamOptions)
+    Add(T('AI'), options.AIOpts)
     if view.scenario and view.scenario.options then
-        Add('This map', view.scenario.options)
+        Add(T('This map'), view.scenario.options)
     end
     return items
 end
@@ -182,31 +202,31 @@ end
 function OpenOptions(view)
     local api = view.api
     local host = api.IsHost()
-    local page = Page(view.root, 'Game options', host and 'Pick a value to change it for everyone' or
-        'The host sets these')
+    local page = Page(view.root, T('Game options'), host and T('Pick a value to change it for everyone') or
+        T('The host sets these'))
     page.onlyChanged = false
     local body = page.body
     local low = Theme.Low()
-    page.search = Theme.TextField(body, low and 260 or 320, 'Search the options', 'search', 40)
+    page.search = Theme.TextField(body, low and 260 or 320, T('Search the options'), 'search', 40)
     LayoutHelpers.AtLeftTopIn(page.search, body, 0, 0)
     page.search:OnChange(function()
         page:ResetScroll()
         page:Refresh()
     end)
-    page.onlyBox = Theme.Checkbox(body, 'Only changed', function(box)
+    page.onlyBox = Theme.Checkbox(body, T('Only changed'), function(box)
         page.onlyChanged = box.on
         page:ResetScroll()
         page:Refresh()
     end)
     page.onlyBox.Left:Set(function() return page.search.Right() + Scale(20) end)
     LayoutHelpers.AtVerticalCenterIn(page.onlyBox, page.search)
-    page.defaults = Theme.Button(body, 'All to defaults', function() page:Defaults() end, 'ghost',
+    page.defaults = Theme.Button(body, T('All to defaults'), function() page:Defaults() end, 'ghost',
         { width = 170, icon = 'refresh' })
     page.defaults.Right:Set(body.Right)
     page.defaults.Top:Set(page.search.Top)
     Theme.SetVisible(page.defaults, host)
     -- FAF's own dialog stays one click away (presets, the map dialog's own pages).
-    page.faf = Theme.Button(body, 'FAF\'s dialog', function()
+    page.faf = Theme.Button(body, T("FAF's dialog"), function()
         page:Destroy()
         api.OpenAdvanced()
     end, 'ghost', { width = 150, icon = 'external' })
@@ -245,7 +265,7 @@ function OpenOptions(view)
         row.value.Right:Set(row.Right)
         LayoutHelpers.AtVerticalCenterIn(row.value, row)
     end, function(row, item)
-        Theme.SetText(row.section, item.firstOfSection and string.upper(item.section) or '')
+        Theme.SetText(row.section, item.firstOfSection and Theme.Upper(item.section) or '')
         Theme.SetText(row.label, item.label)
         Theme.SetColor(row.label, item.isDefault and C.text or C.accent)
         Theme.SetText(row.help, item.help)
@@ -273,8 +293,8 @@ function OpenOptions(view)
         end
         self.items = items
         self.changed = changed
-        Theme.SetText(self.note, (host and 'Pick a value to change it for everyone' or 'The host sets these') ..
-            '  -  ' .. changed .. ' changed from the defaults')
+        Theme.SetText(self.note, T('%s  -  %d changed from the defaults',
+            host and T('Pick a value to change it for everyone') or T('The host sets these'), changed))
         self:PaintRows()
     end
 
@@ -315,11 +335,11 @@ local function ModItems(api, chosen)
             author = tostring(mod.author or ''), description = tostring(mod.description or ''), ui = mod.ui_only and true or false,
             icon = Widgets.ModIcon(mod), on = chosen[uid] and true or false }
         if mod.enabled == false then
-            item.why = 'turned off by its own files'
+            item.why = T('turned off by its own files')
         elseif not item.ui and not api.EveryoneHasMod(uid) then
-            item.why = 'someone in the lobby doesn\'t have it'
+            item.why = T("someone in the lobby doesn't have it")
         elseif api.ModMissingDependencies(uid) then
-            item.why = 'needs a mod that isn\'t installed'
+            item.why = T("needs a mod that isn't installed")
         end
         table.insert(items, item)
     end
@@ -335,7 +355,7 @@ end
 function OpenMods(view)
     local api = view.api
     local host = api.IsHost()
-    local page = Page(view.root, 'Mods', '')
+    local page = Page(view.root, T('Mods'), '')
     page.kind = 'game'
     -- The choice being made, from the lobby's: uid -> true.
     page.chosen = {}
@@ -344,17 +364,17 @@ function OpenMods(view)
     end
     local body = page.body
     local low = Theme.Low()
-    page.tabs = Widgets.Tabs(body, { { 'game', 'Game mods' }, { 'ui', 'Interface mods' } }, function(key)
+    page.tabs = Widgets.Tabs(body, { { 'game', T('Game mods') }, { 'ui', T('Interface mods') } }, function(key)
         page.kind = key
         page:ResetScroll()
         page:Refresh()
     end)
     LayoutHelpers.AtLeftTopIn(page.tabs, body, 0, 0)
     page.tabs.Right:Set(function() return body.Right() - Scale(300) end)
-    page.apply = Theme.Button(body, 'Apply', function() page:Apply() end, 'primary', { width = 140, icon = 'check' })
+    page.apply = Theme.Button(body, T('Apply'), function() page:Apply() end, 'primary', { width = 140, icon = 'check' })
     page.apply.Right:Set(body.Right)
     page.apply.Top:Set(page.tabs.Top)
-    page.faf = Theme.Button(body, 'FAF\'s manager', function()
+    page.faf = Theme.Button(body, T("FAF's manager"), function()
         page:Destroy()
         api.OpenMods()
     end, 'ghost', { width = 150, icon = 'external' })
@@ -395,7 +415,7 @@ function OpenMods(view)
         row.about.Left:Set(row.name.Left)
         row.about.Right:Set(row.name.Right)
         row.about.Top:Set(function() return row.Top() + Scale(low and 26 or 30) end)
-        row.box = Theme.Checkbox(row, 'On', function(box)
+        row.box = Theme.Checkbox(row, T('On'), function(box)
             if row.item then
                 page.chosen[row.item.uid] = box.on or nil
                 page:Refresh()
@@ -420,7 +440,7 @@ function OpenMods(view)
         local canPick = not item.why and (item.ui or host)
         Theme.SetVisible(row.box, canPick)
         Theme.SetVisible(row.why, not canPick)
-        Theme.SetText(row.why, item.why or 'the host picks game mods')
+        Theme.SetText(row.why, item.why or T('the host picks game mods'))
         row.box:SetOn(page.chosen[item.uid] and true or false)
     end)
 
@@ -444,13 +464,13 @@ function OpenMods(view)
         self.tabs:Set(self.kind, { game = gameOn .. '/' .. games, ui = uiOn .. '/' .. uis })
         local text
         if self.kind == 'game' then
-            text = host and 'Game mods change the game for everyone in it; each player needs them installed.' or
-                'Game mods change the game for everyone; the host picks them.'
+            text = host and T('Game mods change the game for everyone in it; each player needs them installed.') or
+                T('Game mods change the game for everyone; the host picks them.')
         else
-            text = 'Interface mods change only your own screen; nobody else needs them.'
+            text = T('Interface mods change only your own screen; nobody else needs them.')
         end
         if table.getn(items) == 0 then
-            text = text .. '  No mods of this kind are installed; the launcher\'s Mods page gets them from FAF\'s vault.'
+            text = text .. '  ' .. T("No mods of this kind are installed; the launcher's Mods page gets them from FAF's vault.")
         end
         self.say:SetText(text, C.muted)
         self:PaintRows()

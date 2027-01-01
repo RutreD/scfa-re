@@ -25,11 +25,15 @@ namespace scfa::editor
     std::int64_t time = 0;        // when it was written, seconds since 1970
   };
 
-  /** autosave.txt's text for an entry, and back (false when a key it needs is missing). */
+  /**
+   * autosave.txt's text for an entry, and back (false when a key it needs is missing).
+   */
   [[nodiscard]] std::string AutosaveNote(const EdAutosaveEntry& entry);
   bool ReadAutosaveNote(std::string_view text, EdAutosaveEntry& entry);
 
-  /** Every autosave under `root` (folders with an autosave.txt), newest first. */
+  /**
+   * Every autosave under `root` (folders with an autosave.txt), newest first.
+   */
   [[nodiscard]] std::vector<EdAutosaveEntry> ListAutosaves(const std::filesystem::path& root);
 
   /**
@@ -39,7 +43,9 @@ namespace scfa::editor
   [[nodiscard]] bool
   AutosaveDue(double now, bool modified, double lastAutosave, double lastInput, double interval, double idle);
 
-  /** The files of a map folder a backup or an autosave carries: the .scmap and the .lua files. */
+  /**
+   * The files of a map folder a backup or an autosave carries: the .scmap and the .lua files.
+   */
   [[nodiscard]] std::vector<std::filesystem::path> MapFolderFiles(const std::filesystem::path& folder);
 
   /**
@@ -49,7 +55,9 @@ namespace scfa::editor
   [[nodiscard]] std::expected<std::filesystem::path, std::string>
   BackupMapFolder(const std::filesystem::path& folder, const std::filesystem::path& root, int keep);
 
-  /** The backups beyond the newest `keep` of `backups` (names sort by time): the ones to remove. */
+  /**
+   * The backups beyond the newest `keep` of `backups` (names sort by time): the ones to remove.
+   */
   [[nodiscard]] std::vector<std::filesystem::path>
   BackupsToRemove(std::vector<std::filesystem::path> backups, int keep);
 
@@ -60,6 +68,8 @@ namespace scfa::editor
   [[nodiscard]] std::expected<std::filesystem::path, std::string>
   RestoreAutosave(const EdAutosaveEntry& entry, const std::filesystem::path& backupRoot, int keep);
 
-  /** Removes an autosave's folder (after a save, "Don't save", or Discard). */
+  /**
+   * Removes an autosave's folder (after a save, "Don't save", or Discard).
+   */
   void RemoveAutosave(const std::filesystem::path& folder);
 } // namespace scfa::editor

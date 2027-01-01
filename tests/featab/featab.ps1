@@ -1,16 +1,24 @@
-# -Prefs <name>: a preferences file next to Game.prefs to run with (a copy with other options; the profile of the player is not touched)
+# The game runs in a user profile of its own (tools/cmd/isolated-run, built here with go), away from the player's files.
+# -Prefs <file>: a preferences file whose copy it starts with
 # Needs a copy of the engine folder with the two scene hooks (tests/lights/ingame/hooks: append simInit.lua and gamemain.lua to
 # <bin>\scfa\lua\simInit.lua and <bin>\scfa\lua\ui\game\gamemain.lua); set SCFA_BIN (FAF_BIN before 2026-12-08) to that folder.
 # usage: featab.ps1 -Api d3d12 -Exe main_x64_lrfix -Scene static|nuke|scan -Tag t1 [-Steps steps_static.lua] [-Tx 0 -Ty 0 -Tz 0] [-PauseAt 0] [-Hold 6] [-Start 14]
 # Frames go to out\featab_<tag>_<api>\, steps.csv lists "step,label,frameIndexAtStepStart" (frames are 1 per second).
 param([string]$Api = 'd3d12', [string]$Exe = 'main_x64_lrfix', [string]$Scene = 'static', [string]$Tag = 't1', [string]$Steps = 'steps_static.lua',
       [double]$Tx = 0, [double]$Ty = 0, [double]$Tz = 0, [double]$PauseAt = 0, [int]$Hold = 6, [int]$Start = 14, [int]$Timeout = 420, [int]$Width = 1600, [int]$Height = 900, [int]$Focus = 0, [int]$Select = 0, [string]$Map = '/maps/adaptive_acid_lakes.v0004/adaptive_acid_lakes_scenario.lua', [string]$ExtraCon = '', [string]$Prefs = '', [string[]]$ExtraArgs = @())
-$bin = if ($env:SCFA_BIN) { $env:SCFA_BIN } elseif ($env:FAF_BIN) { $env:FAF_BIN } else { 'C:\ProgramData\FAForever\bin_x64' } # the folder with the exe and its scfa: use a private copy, the script writes the scene scripts into $bin\scfa\lua\test
-$logs = 'C:\ProgramData\FAForever\logs'
+# the folder with the exe and its scfa; the script writes the scene scripts into $bin\scfa\lua\test
+$bin = if ($env:SCFA_BIN) { $env:SCFA_BIN } else { $env:FAF_BIN }
+if (-not $bin -or [IO.Path]::GetFullPath($bin) -like (Join-Path $env:ProgramData 'FAForever\*')) {
+    throw 'Set SCFA_BIN to a private copy of the engine folder: the scene scripts are written into it.'
+}
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $test = "$bin\scfa\lua\test"
-$out = if ($env:FEATAB_OUT) { $env:FEATAB_OUT } else { "$here\..\..\out" }
+$out = [IO.Path]::GetFullPath($(if ($env:FEATAB_OUT) { $env:FEATAB_OUT } else { "$here\..\..\out" }))
 $dump = "$out\featab_${Tag}_$Api"
+$user = "$out\featab_user_${Tag}_${Api}_$(Get-Date -Format 'yyyyMMdd_HHmmss')" # each game has one of its own
+$isolated = "$out\isolated-run.exe"
+Push-Location "$here\..\..\tools"; & go build -o $isolated ./cmd/isolated-run; Pop-Location
+if ($LASTEXITCODE -ne 0) { throw 'isolated-run does not build, the game is not started' }
 Remove-Item $dump -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory $dump -Force | Out-Null
 foreach ($f in 'dynlights_test.lua', 'dynlights_camera.lua') { if (Test-Path "$test\$f") { Copy-Item "$test\$f" "$test\$f.bak_featab" -Force } }
@@ -30,13 +38,16 @@ $env:SCFA_CRASH_NO_DIALOG = '1'
 $env:SCFA_GAL_DUMP_DIR = $dump
 $env:SCFA_GAL_DUMP_SECONDS = $(if ($env:FEATAB_DUMP) { $env:FEATAB_DUMP } else { '1' })
 if ($env:FEATAB_DUMP_MS) { $env:SCFA_GAL_DUMP_MS = $env:FEATAB_DUMP_MS } else { $env:SCFA_GAL_DUMP_MS = $null }
-$log = "$logs\featab_${Tag}_$Api.log"
+$log = "$out\featab_${Tag}_$Api.log"
 Remove-Item $log -ErrorAction SilentlyContinue
-$prefsArgs = if ($Prefs) { @('/prefs', $Prefs) } else { @() }
-$p = Start-Process -FilePath "$bin\$Exe.exe" -WorkingDirectory $bin -PassThru -ArgumentList (@(
-  '/init', 'C:/ProgramData/FAForever/bin/init_faf.lua', '/nobugreport', '/log', $log, "/$Api", '/windowed', "$Width", "$Height", '/nomovie', '/nosound',
-  '/seed', '7', '/noai', '/faction', '1', '/map', $Map,
-  '/con', 'ren_DynLights=0' + $ExtraCon) + $prefsArgs + $ExtraArgs)
+$isolatedArgs = @('-root', $user) + $(if ($Prefs) { @('-prefs', $Prefs) } else { @() })
+$gameArgs = $isolatedArgs + @('--', "$bin\$Exe.exe", '/init', 'C:/ProgramData/FAForever/bin/init_faf.lua',
+    '/nobugreport', '/log', $log, "/$Api", '/windowed', "$Width", "$Height", '/nomovie', '/nosound',
+    '/seed', '7', '/noai', '/faction', '1', '/map', $Map, '/con', "ren_DynLights=0$ExtraCon") + $ExtraArgs
+# Start-Process joins them with spaces
+$gameArgs = $gameArgs | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }
+$runLog = "$out\featab_${Tag}_$Api.run"
+$p = Start-Process -FilePath $isolated -PassThru -NoNewWindow -RedirectStandardOutput $runLog -ArgumentList $gameArgs
 $deadline = (Get-Date).AddSeconds($Timeout)
 $state = 'timeout'
 $seen = 0

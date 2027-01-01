@@ -18,7 +18,9 @@
 
 namespace scfa::gal::dxgi
 {
-  /** What a Present result means for the frame loop. */
+  /**
+   * What a Present result means for the frame loop.
+   */
   enum class PresentStatus : std::uint8_t
   {
     Presented,   // on its way to the screen
@@ -72,7 +74,22 @@ namespace scfa::gal::dxgi
       : 0U;
   }
 
-  /** Where one head's swap chain stands, or where the device context wants it. */
+  /**
+   * Whether DXGI is asked for exclusive full screen: it refuses that for a child window, and a chain that was made for
+   * it goes without tearing, without more images than a window needs and without the display's signal.
+   */
+  [[nodiscard]] constexpr bool MayTakeTheScreen(
+    const bool fullscreen,
+    const bool fitted,
+    const bool childWindow
+  ) noexcept
+  {
+    return fullscreen && !fitted && !childWindow;
+  }
+
+  /**
+   * Where one head's swap chain stands, or where the device context wants it.
+   */
   struct ChainState
   {
     std::uint32_t width = 0;
@@ -89,8 +106,9 @@ namespace scfa::gal::dxgi
   };
 
   /**
-   * What a Reset has to do to one chain. Vsync is only the present interval and never part of this. `minimized` keeps
-   * the chain as it is: a minimised window has no client area to resize to.
+   * What a Reset has to do to one chain. Vsync is never part of this: a device whose chains
+   * follow the display with it (SwapChainDesc::followsDisplay) forces the new chain. `minimized` keeps the chain as it
+   * is: a minimised window has no client area to resize to.
    */
   [[nodiscard]] constexpr ResetAction PlanReset(
     const ChainState& current,
@@ -118,7 +136,9 @@ namespace scfa::gal::dxgi
                                                                               : ResetAction::None;
   }
 
-  /** The Present retries without tearing at most once before the chain is called broken. */
+  /**
+   * The Present retries without tearing at most once before the chain is called broken.
+   */
   [[nodiscard]] constexpr bool ShouldRetryWithoutTearing(
     const PresentStatus status,
     const UINT flags
@@ -126,4 +146,38 @@ namespace scfa::gal::dxgi
   {
     return status == PresentStatus::InvalidCall && (flags & DXGI_PRESENT_ALLOW_TEARING) != 0U;
   }
+
+  /**
+   * Added in our engine implementation (issue #1413): a chain that differs from what is wanted now is asked for once.
+   * Where the driver refuses it the one before it comes back, and that must not be made anew at every present.
+   */
+  class AskOnce
+  {
+  public:
+    /**
+     * @param has What the chain was asked for, `wanted` what it would be asked for now.
+     * @param possible Whether it can be made now; a try is not used up otherwise.
+     *
+     * @return Whether to make the chain anew.
+     */
+    [[nodiscard]] constexpr bool MustAsk(
+      const std::uint32_t has,
+      const std::uint32_t wanted,
+      const bool possible
+    ) noexcept
+    {
+      if (has == wanted) {
+        mTried = wanted;
+        return false;
+      }
+      if (mTried == wanted || !possible) {
+        return false;
+      }
+      mTried = wanted;
+      return true;
+    }
+
+  private:
+    std::uint32_t mTried = ~0U;
+  };
 } // namespace scfa::gal::dxgi

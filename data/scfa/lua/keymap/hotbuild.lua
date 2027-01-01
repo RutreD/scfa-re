@@ -1,7 +1,37 @@
 -- Engine hook (data/scfa, mounted at /scfa): appended to FAF's /lua/keymap/hotbuild.lua.
 --
 -- Hotbuild sets (/scfa/modules/lua/ui/game/hotbuildsets.lua): what a press of a set's key does. It is here because it
--- shares FAF's cycle: the row of pictures, the time after which it starts over, and the Shift and Alt versions.
+-- shares FAF's cycle: the row of pictures, the time after which it starts over, and the Shift and Alt versions. So do
+-- the taps on a build icon in the touch scheme Griff Enhanced (docs/playing/TOUCH_CONTROLS.md).
+
+--- The build icon of `id` was tapped, with builders selected: the building to plan. The first tap's is the icon's own,
+--- and each further one's within FAF's cycle time that of the next tech (hotbuildsets.lua TechsOf).
+function ScfaTap(id)
+    local selection = GetSelectedUnits()
+    local _, _, buildable = GetUnitCommandData(selection)
+    local techs = import('/scfa/modules/lua/ui/game/hotbuildsets.lua').TechsOf(id,
+        EntityCategoryGetUnitList(ModifyBuildables(buildable, selection)), unitkeygroups)
+    local count = table.getn(techs)
+    hideCycleMap()
+    if count == 1 then
+        -- What ended the last cycle's time with the row above: the next tap on its icon starts over.
+        cyclePos = 0
+        return id
+    end
+    cycleUnits(count, id, techs, selection)
+    -- FAF's place for the row, three quarters down the screen, is over the panel's tabs on a phone or a tablet. In FAF's
+    -- left layout the panel is a column beside the row, which stays there.
+    local panel = Construction.controls.constructionGroup
+    cycleMap.Top:Set(function()
+        local own = GetFrame(0).Bottom() * .75
+        if panel.Right() <= cycleMap.Left() or panel.Left() >= cycleMap.Right() then
+            return own
+        end
+        return math.min(own, panel.Top() - cycleMap.Height())
+    end)
+    hotbuildCyclePreview()
+    return techs[cyclePos]
+end
 
 --- The key of `set` was pressed: selected engineers take its next row, factories build the row of their layer and tech.
 function ScfaPress(set)

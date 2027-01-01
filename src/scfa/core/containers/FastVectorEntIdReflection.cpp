@@ -6,14 +6,17 @@
 #include <cstdint>
 #include <typeinfo>
 
-#include "scfa/core/containers/FastVectorUIntReflection.h"
 #include "scfa/core/containers/String.h"
 #include "scfa/core/utils/Global.h"
 #include "moho/command/SSTITarget.h"
 
 namespace
 {
-  // Its serializer is bound to EntIdValue's RTTI key.
+  constexpr auto kInvalidEntId = static_cast<moho::EntId>(0xF0000000u);
+
+  /**
+   * Its serializer is bound to EntIdValue's RTTI key.
+   */
   [[nodiscard]] scfa::RType* CachedEntIdType()
   {
     static scfa::RType* cached = nullptr;
@@ -45,12 +48,12 @@ namespace
     unsigned int count = 0;
     archive->ReadCount(&count);
 
-    constexpr unsigned int kInvalidEntIdFill = 0xF0000000u;
-    scfa::FastVectorUIntResize(&kInvalidEntIdFill, count, storage);
-
     scfa::RType* const entIdType = CachedEntIdType();
     const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
+    // As its own type: `SimBlockLane` keeps an account of `unsigned int` storage, and this one never tells it when it
+    // goes.
     auto& elements = *static_cast<scfa::core::FastVectorInline<moho::EntId>*>(storage);
+    elements.resize(count, kInvalidEntId);
     for (unsigned int i = 0; i < count; ++i) {
       archive->Read(entIdType, elements.Data() + (i), owner);
     }
@@ -176,6 +179,6 @@ void scfa::RFastVectorType<moho::EntId>::SetCount(
   const int count
 ) const
 {
-  constexpr unsigned int kInvalidEntIdFill = 0xF0000000u;
-  scfa::FastVectorUIntResize(&kInvalidEntIdFill, static_cast<unsigned int>(count), obj);
+  auto& elements = *static_cast<scfa::core::FastVectorInline<moho::EntId>*>(obj);
+  elements.resize(static_cast<std::size_t>(count), kInvalidEntId);
 }

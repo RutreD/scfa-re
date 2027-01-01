@@ -16,7 +16,9 @@
 
 namespace platform::touch::host_queue
 {
-  /// A task for the game's thread, and the number it takes (two places of the picture, src/moho/ui/TouchTaskPlaces.h).
+  /**
+   * A task for the game's thread, and the number it takes (two places of the picture, src/moho/ui/TouchTaskPlaces.h).
+   */
   using Task = void (*)(std::uint64_t argument);
 
   struct Entry
@@ -27,31 +29,36 @@ namespace platform::touch::host_queue
     bool idle = false;   // the idle task's place: it runs what PushIdle last gave
   };
 
-  /// The tasks that wait, one wake each in SDL's queue: a wake takes the oldest, so the tasks keep the order they were
-  /// given in among themselves and with what SDL queued between them. Any thread may give; the game's thread takes. A
-  /// `wake` puts a wake in SDL's queue, under the queue's lock, so that tasks two threads give at once have their wakes
-  /// in their own order; it says whether it could (SDL's events may not be there yet), and a task without its wake is
-  /// not kept: nothing would run it.
+  /**
+   * The tasks that wait, one wake each in SDL's queue: a wake takes the oldest, so the tasks keep the order they were
+   * given in among themselves and with what SDL queued between them. Any thread may give; the game's thread takes. A
+   * `wake` puts a wake in SDL's queue, under the queue's lock, so that tasks two threads give at once have their wakes
+   * in their own order; it says whether it could. SDL's queue may be full (issue #1337) or not there yet: then the
+   * task waits all the same, and its wake follows with one of the next events (GiveOwedWakes).
+   */
   class Queue
   {
   public:
-    /// Puts `task` after everything given before it.
+    /**
+     * Puts `task` after everything given before it.
+     */
     template <class Wake>
-    bool Push(
+    void Push(
       const Task task,
       const std::uint64_t argument,
       Wake&& wake
     )
     {
       const std::lock_guard<std::mutex> lock(mMutex);
-      mEntries.push_back(Entry{task, argument, false, false});
-      return Woken(wake);
+      Put(Entry{task, argument, false, false}, wake);
     }
 
-    /// The same, in place of the last thing given where that is this task's from PushNewest and still waits, as Windows
-    /// coalesces mouse moves: then it takes that place and needs no wake of its own.
+    /**
+     * The same, in place of the last thing given where that is this task's from PushNewest and still waits, as Windows
+     * coalesces mouse moves: then it takes that place and needs no wake of its own.
+     */
     template <class Wake>
-    bool PushNewest(
+    void PushNewest(
       const Task task,
       const std::uint64_t argument,
       Wake&& wake
@@ -60,16 +67,17 @@ namespace platform::touch::host_queue
       const std::lock_guard<std::mutex> lock(mMutex);
       if (!mEntries.empty() && mEntries.back().newest && mEntries.back().task == task) {
         mEntries.back().argument = argument;
-        return true;
+        return;
       }
-      mEntries.push_back(Entry{task, argument, true, false});
-      return Woken(wake);
+      Put(Entry{task, argument, true, false}, wake);
     }
 
-    /// `task` runs once nothing else waits: what was given before it and what came after it, and where it is given
-    /// outside the game's events (a frame's Lua, before the frame's paint) that frame's paint too.
+    /**
+     * `task` runs once nothing else waits: what was given before it and what came after it, and where it is given
+     * outside the game's events (a frame's Lua, before the frame's paint) that frame's paint too.
+     */
     template <class Wake>
-    bool PushIdle(
+    void PushIdle(
       const Task task,
       const std::uint64_t argument,
       Wake&& wake
@@ -78,16 +86,16 @@ namespace platform::touch::host_queue
       const std::lock_guard<std::mutex> lock(mMutex);
       mIdleTask = task;
       mIdleArgument = argument;
-      if (mIdleWaits) {
-        return true;
+      if (!mIdleWaits) {
+        mIdleWaits = true;
+        Put(Entry{nullptr, 0, false, true}, wake);
       }
-      mEntries.push_back(Entry{nullptr, 0, false, true});
-      mIdleWaits = Woken(wake);
-      return mIdleWaits;
     }
 
-    /// For one wake: the task to run, if any. Where the idle task's turn comes while others wait behind it, it goes
-    /// behind them again with a new wake.
+    /**
+     * For one wake: the task to run, if any. Where the idle task's turn comes while others wait behind it, it goes
+     * behind them again with a new wake.
+     */
     template <class Wake>
     [[nodiscard]] bool Take(
       Entry& taken,
@@ -105,8 +113,7 @@ namespace platform::touch::host_queue
         return true;
       }
       if (!mEntries.empty()) {
-        mEntries.push_back(entry);
-        mIdleWaits = Woken(wake);
+        Put(entry, wake);
         return false;
       }
       mIdleWaits = false;
@@ -114,7 +121,23 @@ namespace platform::touch::host_queue
       return mIdleTask != nullptr;
     }
 
-    /// How many tasks wait, the idle task's place among them.
+    /**
+     * The wakes SDL's queue had no room for: at each of its events, which leaves a place behind.
+     */
+    template <class Wake>
+    void GiveOwedWakes(
+      Wake&& wake
+    )
+    {
+      const std::lock_guard<std::mutex> lock(mMutex);
+      while (mOwedWakes > 0 && wake()) {
+        --mOwedWakes;
+      }
+    }
+
+    /**
+     * How many tasks wait, the idle task's place among them.
+     */
     [[nodiscard]] std::size_t Waiting() const
     {
       const std::lock_guard<std::mutex> lock(mMutex);
@@ -122,37 +145,45 @@ namespace platform::touch::host_queue
     }
 
   private:
-    /// The wake of the entry just put last, under the lock; without it the entry goes again.
+    /**
+     * The entry behind the others, with its wake or a wake owed, under the lock. Any wake takes the oldest entry, so
+     * it doesn't matter which entry's is owed.
+     */
     template <class Wake>
-    bool Woken(
+    void Put(
+      const Entry& entry,
       Wake& wake
     )
     {
-      if (wake()) {
-        return true;
+      mEntries.push_back(entry);
+      if (!wake()) {
+        ++mOwedWakes;
       }
-      mEntries.pop_back();
-      return false;
     }
 
     mutable std::mutex mMutex;
     std::deque<Entry> mEntries;
+    std::size_t mOwedWakes = 0; // how many of the entries have no wake in SDL's queue
     Task mIdleTask = nullptr;
     std::uint64_t mIdleArgument = 0;
     bool mIdleWaits = false;
   };
 
-  /// Windows' double click for a window whose class has CS_DBLCLKS, as Windows gives it: a press of
-  /// the same button within kTime of the last and within half of kDistance of it each way is the second of a double
-  /// click, and the press after that is one of its own. Times in milliseconds of a clock that only goes forward.
+  /**
+   * Windows' double click for a window whose class has CS_DBLCLKS, as Windows gives it: a press of
+   * the same button within kTime of the last and within half of kDistance of it each way is the second of a double
+   * click, and the press after that is one of its own. Times in milliseconds of a clock that only goes forward.
+   */
   class DoubleClicks
   {
   public:
     static constexpr std::uint32_t kTime = 500; // GetDoubleClickTime
     static constexpr int kDistance = 4;         // SM_CXDOUBLECLK, SM_CYDOUBLECLK
 
-    /// How long a press of `button` at x, y at `now` would still be a double click with the last press; 0 where it
-    /// would be a press of its own.
+    /**
+     * How long a press of `button` at x, y at `now` would still be a double click with the last press; 0 where it
+     * would be a press of its own.
+     */
     [[nodiscard]] std::uint32_t Wait(
       const int button,
       const int x,
@@ -169,7 +200,9 @@ namespace platform::touch::host_queue
       return kTime + 1 - (now - mTime);
     }
 
-    /// A press of `button` at x, y at `now`: 2 where it is the second of a double click, else 1.
+    /**
+     * A press of `button` at x, y at `now`: 2 where it is the second of a double click, else 1.
+     */
     [[nodiscard]] int Press(
       const int button,
       const int x,
@@ -189,7 +222,9 @@ namespace platform::touch::host_queue
     }
 
   private:
-    // The host's buttons count from 0, its left one.
+    /**
+     * The host's buttons count from 0, its left one.
+     */
     static constexpr int kNoPress = -1; // no press a next one could double
 
     int mButton = kNoPress;

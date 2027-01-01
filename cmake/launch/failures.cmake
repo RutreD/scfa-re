@@ -8,19 +8,24 @@
 # - anything else: the last lines
 #
 # With SCFA_FAILURES_BRIEF set to a number, as in the short output, each failure is one line, and so many at most.
-# Else the first SCFA_FAILURES_SHOWN stand there whole, a long one with its first and last lines; the others are counted.
+# Else the first SCFA_FAILURES_SHOWN stand there whole, a long one with its first and last lines and the first error of
+# its compiler, linker or googletest; the others are counted.
 # Files that stop at the same line of a header count as one failure.
 #
 # tests/launch/FailuresTests.cpp compares what it prints for the logs in tests/launch/logs.
 
 if(CMAKE_SCRIPT_MODE_FILE STREQUAL CMAKE_CURRENT_LIST_FILE)
-  cmake_minimum_required(VERSION 3.25)
+  include("${CMAKE_CURRENT_LIST_DIR}/../ScfaPolicy.cmake" NO_POLICY_SCOPE)
 endif()
 
 set(SCFA_FAILURES_SHOWN 3)
 set(SCFA_FAILURE_FIRST_LINES 35)
 set(SCFA_FAILURE_LAST_LINES 15) # where a program that is no googletest says why it failed
+set(SCFA_FAILURE_ERROR_LINES 8) # of a check of googletest: what it expected and what it found
 math(EXPR SCFA_FAILURE_LINES "${SCFA_FAILURE_FIRST_LINES} + ${SCFA_FAILURE_LAST_LINES}")
+
+# A line of googletest that says where a check failed.
+set(SCFA_FAILED_CHECK "^(.*[A-Za-z]+[:(][0-9]+[):0-9]*):? (Failure|error: (Value of|Expected|Failed|Failure)).*$")
 
 # Sets <out> to the one line of a failure that says most: the failed tests of a googletest program and where, else the
 # first line with an error in it, else the last one. The arguments are its lines, as scfa_failures keeps them.
@@ -38,7 +43,7 @@ function(_scfa_telling_line out)
     set(last "${line}")
     if(line MATCHES "FAILED  . ([^ ]+\\.[^ ,]+)( \\(.*)?$")
       list(APPEND names "${CMAKE_MATCH_1}")
-    elseif(line MATCHES "^(.*[A-Za-z]+[:(][0-9]+[):0-9]*):? (Failure|error: (Value of|Expected|Failure)).*$" AND NOT place)
+    elseif(line MATCHES "${SCFA_FAILED_CHECK}" AND NOT place)
       string(REGEX REPLACE "^.*[/\\\\${backslash}]|:$" "" place "${CMAKE_MATCH_1}")
     elseif(line MATCHES "^SUMMARY: |[Uu]ndefined symbol|duplicate symbol|unresolved external") # says more than the first
       set(error "${line}")
@@ -113,9 +118,54 @@ macro(_scfa_end_failure)
       if(count GREATER SCFA_FAILURE_LINES)
         math(EXPR rest "${count} - ${SCFA_FAILURE_LINES}")
         math(EXPR last "${count} - ${SCFA_FAILURE_LAST_LINES}")
+        # What a build or a test failed at stays, however much was said before it.
+        set(middle "")
+        if(NOT kind STREQUAL "build")
+          list(SUBLIST lines ${SCFA_FAILURE_FIRST_LINES} ${rest} _left_out)
+          set(before 0)
+          foreach(_line IN LISTS _left_out)
+            if(_line MATCHES "${SCFA_FAILED_CHECK}")
+              math(EXPR rest "${rest} - ${before}")
+              if(before GREATER 0)
+                list(APPEND middle "(${before} lines left out)")
+              endif()
+              list(SUBLIST _left_out ${before} ${SCFA_FAILURE_ERROR_LINES} _left_out) # ends where the list does
+              list(APPEND middle ${_left_out})
+              list(LENGTH _left_out before)
+              math(EXPR rest "${rest} - ${before}")
+              break()
+            endif()
+            math(EXPR before "${before} + 1")
+          endforeach()
+        else()
+          list(SUBLIST lines ${SCFA_FAILURE_FIRST_LINES} ${rest} _left_out)
+          set(_error "${place}")
+          if(NOT _error)
+            foreach(_line IN LISTS lines)
+              if(_line MATCHES "^[^ ].*(error|ERROR)( [A-Z]+[0-9]+)?: |^Undefined symbols|undefined reference to ")
+                set(_error "${_line}")
+                break()
+              endif()
+            endforeach()
+          endif()
+          if(_error)
+            list(FIND _left_out "${_error}" before)
+            list(FIND lines "${_error}" _at)
+            if(_at LESS last AND before GREATER_EQUAL 0 AND NOT _at LESS SCFA_FAILURE_FIRST_LINES)
+              math(EXPR rest "${rest} - ${before} - 1")
+              if(before GREATER 0)
+                list(APPEND middle "(${before} lines left out)")
+              endif()
+              list(APPEND middle "${_error}")
+            endif()
+          endif()
+        endif()
+        if(rest GREATER 0)
+          list(APPEND middle "(${rest} lines left out)")
+        endif()
         list(SUBLIST lines ${last} -1 last)
         list(SUBLIST lines 0 ${SCFA_FAILURE_FIRST_LINES} lines)
-        list(APPEND lines "(${rest} lines left out)" ${last})
+        list(APPEND lines ${middle} ${last})
       endif()
       list(JOIN lines "\n" _text)
       string(APPEND text "${title}\n${_text}\n\n")

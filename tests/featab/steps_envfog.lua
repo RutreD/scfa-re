@@ -6,7 +6,7 @@ AB_PRESETS = {
 }
 AB_STEPS = {
     -- no snow or rain left from the player's own setting, and the exposure fixed, so only the fog changes
-    { 'noon', { 'ren_DayNight 2', 'ren_DayNightHour 12', 'ren_WeatherRampSeconds 0', 'ren_Weather 0',
+    { 'noon', { 'ren_DayNight 2', 'ren_DayNightHour 12', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 0',
         'ren_HdrAutoExposure 0' }, 'low' },
     { 'before_sunrise', { 'ren_DayNightHour 5.6' }, 'low' },
     { 'sunrise', { 'ren_DayNightHour 6.5' }, 'low' },

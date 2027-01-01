@@ -7,6 +7,7 @@
 #include <typeinfo>
 
 #include "moho/effects/rendering/CEfxEmitter.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -75,10 +76,7 @@ namespace moho
    */
   scfa::RRef CEfxEmitterTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) CEfxEmitter();
-    scfa::RRef ref{};
-    scfa::RRef_CEfxEmitter(&ref, object);
-    return ref;
+    return scfa::NewObjectRef<CEfxEmitter>();
   }
 
   /**

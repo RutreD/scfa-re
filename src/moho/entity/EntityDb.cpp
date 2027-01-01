@@ -23,7 +23,6 @@
 #include "scfa/core/reflection/Reflection.h"
 #include "Entity.h"
 #include "moho/entity/EntityId.h"
-#include "legacy/containers/Tree.h"
 #include "moho/console/CConCommand.h"
 #include "moho/containers/BVIntSet.h"
 #include "moho/entity/Prop.h"
@@ -33,8 +32,11 @@
 #include "moho/sim/CArmyImpl.h"
 #include "moho/sim/IdPool.h"
 #include "moho/sim/Sim.h"
+#include "moho/task/CTaskThread.h"
 #include "moho/unit/core/Unit.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
+#include "scfa/core/utils/Logging.h"
 
 namespace moho
 {
@@ -53,7 +55,9 @@ namespace moho
 
     CEntityDbBoundedPropQueueNode& operator=(const CEntityDbBoundedPropQueueNode&) noexcept = default;
 
-    /** Builds one bounded-prop queue node value from its four logical fields. */
+    /**
+     * Builds one bounded-prop queue node value from its four logical fields.
+     */
     CEntityDbBoundedPropQueueNode(
       const std::int32_t priority,
       const std::int32_t boundedTick,
@@ -84,8 +88,10 @@ namespace moho
 
 namespace
 {
-  // Packed EntId layout used by family/source allocation:
-  // [31..28]=family, [27..20]=source index, [19..0]=serial.
+  /**
+   * Packed EntId layout used by family/source allocation:
+   * [31..28]=family, [27..20]=source index, [19..0]=serial.
+   */
   constexpr moho::EEntityIdBitMask kEntityIdFamilySourceMask =
     moho::EEntityIdBitMask::Family | moho::EEntityIdBitMask::Source;
   constexpr std::uint32_t kEntityIdFamilySourceMaskRaw = moho::ToMask(kEntityIdFamilySourceMask);
@@ -163,11 +169,7 @@ namespace
       return;
     }
 
-#if SCFA_PLATFORM_WINDOWS
-    statItem->AddPrimaryBits(delta);
-#else
-    statItem->mPrimaryValueBits += static_cast<std::int32_t>(delta);
-#endif
+    statItem->AddPrimaryBits(static_cast<std::int32_t>(delta));
   }
 
   /**
@@ -245,66 +247,6 @@ namespace
     const scfa::RRef owner{};
     archive->ReadPointer(&entitySet, &owner);
     return entitySet;
-  }
-
-  [[nodiscard]] moho::CEntityDbAllUnitsNode* TreeLowerBound(
-    moho::CEntityDbAllUnitsNode* const head,
-    const std::uint32_t lowerBoundKey
-  ) noexcept
-  {
-    return fa::lower_bound_node<moho::CEntityDbAllUnitsNode, &moho::CEntityDbAllUnitsNode::isNil>(
-      head, lowerBoundKey, [](const auto& node, const std::uint32_t key) {
-      return node.key < key;
-    }
-    );
-  }
-
-  [[nodiscard]] moho::CEntityDbAllUnitsNode* FindExactEntityNodeOrHead(
-    moho::CEntityDbAllUnitsNode* const head,
-    const std::uint32_t entityId
-  ) noexcept
-  {
-    if (head == nullptr) {
-      return nullptr;
-    }
-
-    moho::CEntityDbAllUnitsNode* const node = TreeLowerBound(head, entityId);
-    if (node == nullptr || node == head || node->key != entityId) {
-      return head;
-    }
-    return node;
-  }
-
-  [[nodiscard]] moho::CEntityDbAllUnitsNode* NextNodeInAllUnitsTree(
-    moho::CEntityDbAllUnitsNode* node
-  ) noexcept
-  {
-    if (node == nullptr || node->isNil != 0u) {
-      return node;
-    }
-
-    moho::CEntityDbAllUnitsNode* childOrParent = node->right;
-    if (childOrParent == nullptr) {
-      return nullptr;
-    }
-
-    if (childOrParent->isNil != 0u) {
-      for (moho::CEntityDbAllUnitsNode* next = node->parent; next != nullptr && next->isNil == 0u;
-           next = next->parent) {
-        if (node != next->right) {
-          return next;
-        }
-        node = next;
-      }
-      return (node != nullptr) ? node->parent : nullptr;
-    }
-
-    moho::CEntityDbAllUnitsNode* next = childOrParent->left;
-    while (next != nullptr && next->isNil == 0u) {
-      childOrParent = next;
-      next = next->left;
-    }
-    return childOrParent;
   }
 
   void PurgeRegisteredEntitySets(
@@ -396,14 +338,7 @@ namespace
    */
   scfa::RRef EntityDbTypeInfo::NewRef()
   {
-    moho::EntityDB* entityDb = nullptr;
-    if (void* const storage = ::operator new(sizeof(moho::EntityDB), std::nothrow); storage != nullptr) {
-      entityDb = new (storage) moho::EntityDB();
-    }
-
-    scfa::RRef out{};
-    out = scfa::MakeRRef<moho::EntityDB>(entityDb);
-    return out;
+    return scfa::NewObjectRef<moho::EntityDB>();
   }
 
   /**
@@ -541,10 +476,8 @@ namespace
       std::uint32_t key = 0;
       archive->ReadUInt(&key);
 
-      moho::IdPool pool{};
-      archive->Read(idPoolType, &pool, owner);
-
-      (void)map->insert(fa::map<std::uint32_t, moho::IdPool>::value_type(key, std::move(pool)));
+      // Read in its place, as a copy would lose the room of its sets' words.
+      archive->Read(idPoolType, &(*map)[key], owner);
     }
   }
 
@@ -591,8 +524,7 @@ namespace
 namespace moho
 {
   /**
-   * `mIdPoolTree`'s sentinel-head allocate/self-link/isNil=1 sequence, is now `fa::map<std::uint32_t, IdPool>`'s own
-   * default constructor -- see the `buy_head()` citation on that member in RbTree.h.
+   * `mIdPoolTree` gets its header from the default constructor of `fa::map<std::uint32_t, IdPool>`.
    */
   EntityDB::EntityDB()
   {
@@ -619,6 +551,15 @@ namespace moho
   void EntityDB::Purge()
   {
     PurgeRegisteredEntitySets(*this);
+#if SCFA_ARCH_64BIT // sim_IdleEntitySets
+    if (sim_EntitySubsetsCheck) {
+      for (auto* node = mIdleEntitySets.mNext; node != &mIdleEntitySets; node = node->mNext) {
+        if (!static_cast<EntitySetBase*>(node)->Empty()) {
+          scfa::Warnf("SUBSETS-CHECK: an entity set that counts as empty holds an entity");
+        }
+      }
+    }
+#endif
 
     // The value and the successor both come out of the node before it is freed,
     // and the entity is destroyed only after the walk has moved on: `~Entity`
@@ -680,16 +621,7 @@ namespace moho
     }
 
     EntityDB* const entityDb = sim->mEntityDB;
-    CEntityDbAllUnitsNode* leftMost = entityDb->AllUnitsHead();
-    if (leftMost == nullptr) {
-      return;
-    }
-
-    for (CEntityDbAllUnitsNode* node = leftMost->parent; node != nullptr && node->isNil == 0u; node = node->left) {
-      leftMost = node;
-    }
-
-    mItr = leftMost;
+    mItr = entityDb->mAllUnits.begin().node();
     mEnd = entityDb->AllUnitsEnd();
     if (mItr != mEnd) {
       mCur = EntityDB::UnitFromAllUnitsNode(mItr);
@@ -718,7 +650,7 @@ namespace moho
     const std::uint32_t sourceIndex
   ) const
   {
-    return TreeLowerBound(AllUnitsHead(), sourceIndex << kEntityIdSourceShift);
+    return mAllUnits.lower_bound(sourceIndex << kEntityIdSourceShift).node();
   }
 
   /**
@@ -727,7 +659,7 @@ namespace moho
    */
   CEntityDbAllUnitsNode* EntityDB::AllUnitsEnd() const
   {
-    return TreeLowerBound(AllUnitsHead(), kAllUnitsUnitTypeBoundaryKey);
+    return mAllUnits.lower_bound(kAllUnitsUnitTypeBoundaryKey).node();
   }
 
   /**
@@ -737,38 +669,43 @@ namespace moho
     CEntityDbAllUnitsNode* node
   ) noexcept
   {
-    return NextNodeInAllUnitsTree(node);
+    if (node == nullptr) {
+      return nullptr;
+    }
+    return (++fa::map<std::uint32_t, Entity*>::const_iterator(node)).node();
   }
 
   Unit* EntityDB::UnitFromAllUnitsNode(
     const CEntityDbAllUnitsNode* const node
   ) noexcept
   {
-    if (node == nullptr || node->unitListNode == nullptr) {
+    if (node == nullptr || node->value.second == nullptr) {
       return nullptr;
     }
 
-    auto* const entitySubobject = static_cast<Entity*>(node->unitListNode);
-    return static_cast<Unit*>(entitySubobject);
-  }
-
-  CEntityDbAllUnitsNode* EntityDB::AllUnitsHead() const noexcept
-  {
-    return static_cast<CEntityDbAllUnitsNode*>(const_cast<void*>(mAllUnits.header_ptr()));
+    return static_cast<Unit*>(node->value.second);
   }
 
   /**
-   * Resolves one entity id against the all-units tree.
+   * The entity stored under an id, or null. Added in our engine implementation (`sim_EntityFlatLists`): the id of a
+   * unit or of a recon blip is searched in its flat list, which holds what the tree holds for that family.
    */
   Entity* EntityDB::FindEntityById(
     const std::uint32_t entityId
   ) const noexcept
   {
-    CEntityDbAllUnitsNode* const node = FindExactEntityNodeOrHead(AllUnitsHead(), entityId);
-    if (node == nullptr || node == AllUnitsHead()) {
-      return nullptr;
+    if (sim_EntityFlatLists) {
+      switch (entityId >> 28) {
+      case 0x0u:
+        return mFlatUnits.Find(entityId);
+      case 0x3u:
+        return mFlatBlips.Find(entityId);
+      default:
+        break;
+      }
     }
-    return static_cast<Entity*>(node->unitListNode);
+    Entity* const* const entity = mAllUnits.try_get(entityId);
+    return entity != nullptr ? *entity : nullptr;
   }
 
   /**
@@ -794,7 +731,7 @@ namespace moho
     if (CEntityFlatList* const flat = FlatListOf(entityId); flat != nullptr) {
       flat->Insert(entityId, nullptr);
     }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SubsetUnitCap
     mUnitCaps.Insert(entityId, nullptr);
 #endif
     return entityId;
@@ -803,7 +740,8 @@ namespace moho
   bool sim_EntityFlatLists = true;
   TConVar<bool> gTConVar_sim_EntityFlatLists(
     "sim_EntityFlatLists",
-    "Walks over all units and recon blips read flat lists instead of the entity-id tree (same order).",
+    "Walks over all units and recon blips, and the search for one of them by its id, read flat lists instead of the "
+    "entity-id tree (same order, same answers).",
     &sim_EntityFlatLists
   );
 
@@ -839,7 +777,7 @@ namespace moho
       return; // the tree keeps its entry too
     }
     ++mVersion;
-    mEntries.insert(mEntries.begin() + static_cast<std::ptrdiff_t>(place), SEntry{id, entity});
+    mEntries.insert(mEntries.begin() + static_cast<std::ptrdiff_t>(place), SEntry{id, kOrdinalUnread, entity});
   }
 
   void CEntityFlatList::Assign(
@@ -849,7 +787,15 @@ namespace moho
   {
     if (const std::size_t place = PlaceOf(id); place < mEntries.size() && mEntries[place].mId == id) {
       mEntries[place].mEntity = entity;
+      mEntries[place].mOrdinal = kOrdinalUnread;
     }
+  }
+
+  std::uint32_t CEntityFlatList::ReadOrdinal(
+    const Entity* const entity
+  ) noexcept
+  {
+    return entity != nullptr && entity->BluePrint != nullptr ? entity->BluePrint->mBlueprintOrdinal : kOrdinalUnread;
   }
 
   void CEntityFlatList::Erase(
@@ -862,7 +808,7 @@ namespace moho
     }
   }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SubsetUnitCap
   CUnitCapLists::SArmy* CUnitCapLists::ArmyOf(
     const std::uint32_t id
   ) noexcept
@@ -966,7 +912,7 @@ namespace moho
   }
 #endif
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SubsetUnitCap
   void SIM_NoteUnitCostState(
     Entity* const unit
   ) noexcept
@@ -1000,7 +946,7 @@ namespace moho
     if (CEntityFlatList* const flat = FlatListOf(id); flat != nullptr) {
       flat->Assign(id, entity);
     }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SubsetUnitCap
     mUnitCaps.Assign(id, entity);
 #endif
   }
@@ -1019,7 +965,7 @@ namespace moho
     if (CEntityFlatList* const flat = FlatListOf(releasedId); flat != nullptr) {
       flat->Erase(releasedId);
     }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SubsetUnitCap
     mUnitCaps.Erase(releasedId);
 #endif
 
@@ -1211,6 +1157,27 @@ namespace moho
     set.ListLinkBefore(&mRegisteredEntitySets);
   }
 
+  bool sim_IdleEntitySets = true;
+  TConVar<bool> gTConVar_sim_IdleEntitySets(
+    "sim_IdleEntitySets",
+    "64-bit: the entity set of a patrolling unit joins the sets that every tick clears of destroyed entities only when "
+    "an entity goes into it (same sim; sim_EntitySubsetsCheck compares).",
+    &sim_IdleEntitySets
+  );
+
+  void EntityDB::RegisterIdleEntitySet(
+    EntitySetBase& set
+  ) noexcept
+  {
+#if SCFA_ARCH_64BIT
+    if (sim_IdleEntitySets) {
+      set.ListLinkBefore(&mIdleEntitySets);
+      return;
+    }
+#endif
+    RegisterEntitySet(set);
+  }
+
   void EntityDB::SerEntities(
     scfa::ReadArchive* const archive
   )
@@ -1238,7 +1205,7 @@ namespace moho
       if (CEntityFlatList* const flat = FlatListOf(entityId); flat != nullptr) {
         flat->Insert(entityId, entity);
       }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SubsetUnitCap
       mUnitCaps.Insert(entityId, entity);
 #endif
     }
@@ -1295,6 +1262,11 @@ namespace moho
     for (auto* node = mRegisteredEntitySets.mNext; node != &mRegisteredEntitySets; node = node->mNext) {
       archive->WritePointer(static_cast<EntitySetBase*>(node), scfa::TrackedPointerState::Unowned, NullOwnerRef());
     }
+#if SCFA_ARCH_64BIT // sim_IdleEntitySets: a loaded game has them all with the others
+    for (auto* node = mIdleEntitySets.mNext; node != &mIdleEntitySets; node = node->mNext) {
+      archive->WritePointer(static_cast<EntitySetBase*>(node), scfa::TrackedPointerState::Unowned, NullOwnerRef());
+    }
+#endif
 
     archive->WritePointer(static_cast<EntitySetBase*>(nullptr), scfa::TrackedPointerState::Unowned, NullOwnerRef());
   }

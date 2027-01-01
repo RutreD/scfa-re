@@ -6,9 +6,11 @@
 
 namespace moho
 {
-  // The four range flags start zeroed: every range-ring pass is off until the
-  // console or a profile turns it on. `ren_Ranges` starts on, and both
-  // thickness coefficients start at 0.0009765625f (1/1024).
+  /**
+   * The four range flags start zeroed: every range-ring pass is off until the
+   * console or a profile turns it on. `ren_Ranges` starts on, and both
+   * thickness coefficients start at 0.0009765625f (1/1024).
+   */
   bool range_RenderSelected = false;
   bool range_RenderHighlighted = false;
   bool range_RenderBuild = false;
@@ -17,13 +19,19 @@ namespace moho
   float range_OuterThicknessCoeff = 0.0009765625f;
   bool ren_Ranges = true;
 
-  // Additive, defaults off.
+  /**
+   * Additive, defaults off.
+   */
   bool range_RenderSelectedAtCursor = false;
 
-  // Additive, defaults off.
+  /**
+   * Additive, defaults off.
+   */
   bool range_RenderReclaimAtCursor = false;
 
-  // Additive, defaults off.
+  /**
+   * Additive, defaults off.
+   */
   bool range_RenderHoveredAttack = false;
 
   bool range_StencilFlush = true;
@@ -35,8 +43,10 @@ namespace moho
 
 namespace
 {
-  // Every description pointer in this family resolves to the empty string in
-  // the image.
+  /**
+   * Every description pointer in this family resolves to the empty string in
+   * the image.
+   */
   constexpr const char* kRangeConVarNoDescription = "";
 
   moho::TConVar<bool>

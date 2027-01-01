@@ -19,7 +19,9 @@
 
 namespace scfa::gal::dxgi
 {
-  /** One output (monitor) of an adapter and the modes it offers. */
+  /**
+   * One output (monitor) of an adapter and the modes it offers.
+   */
   struct OutputInfo
   {
     Microsoft::WRL::ComPtr<IDXGIOutput> output;
@@ -27,7 +29,9 @@ namespace scfa::gal::dxgi
     std::vector<DXGI_MODE_DESC> modes; // every mode listed for `Factory::ModeFormat()`
   };
 
-  /** One adapter, as `IDXGIFactory1::EnumAdapters1` lists it. */
+  /**
+   * One adapter, as `IDXGIFactory1::EnumAdapters1` lists it.
+   */
   struct AdapterInfo
   {
     Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
@@ -38,9 +42,13 @@ namespace scfa::gal::dxgi
     {
       return (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0U;
     }
-    /** The adapter's description as UTF-8 for the log. */
+    /**
+     * The adapter's description as UTF-8 for the log.
+     */
     [[nodiscard]] std::string Name() const;
-    /** Refresh rate in whole hertz for one mode; 0 when the mode leaves it open. */
+    /**
+     * Refresh rate in whole hertz for one mode; 0 when the mode leaves it open.
+     */
     [[nodiscard]] static std::uint32_t RefreshHz(const DXGI_MODE_DESC& mode) noexcept;
   };
 
@@ -58,7 +66,9 @@ namespace scfa::gal::dxgi
     Factory(const Factory&) = delete;
     Factory& operator=(const Factory&) = delete;
 
-    /** Creates the factory. Returns the failing HRESULT, or S_OK. */
+    /**
+     * Creates the factory. Returns the failing HRESULT, or S_OK.
+     */
     HRESULT Create();
 
     /**
@@ -74,7 +84,9 @@ namespace scfa::gal::dxgi
      * switch, `DeviceContext::mAdapter`) when the command line chose it.
      */
     [[nodiscard]] std::uint32_t ChooseAdapter(std::int32_t contextAdapter) const;
-    /** Every adapter's name, as `ChooseAdapter` matches them. */
+    /**
+     * Every adapter's name, as `ChooseAdapter` matches them.
+     */
     void GetAdapterNames(std::vector<std::string>& outNames) const;
 
     [[nodiscard]] IDXGIFactory1* Get() const noexcept

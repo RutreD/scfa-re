@@ -37,7 +37,9 @@ namespace
     return reinterpret_cast<const moho::IEffect*>(0x20000u + n * 0x100u);
   }
 
-  /** One call the applier made. */
+  /**
+   * One call the applier made.
+   */
   struct SCall
   {
     std::string what; // "create", "change", "destroy", "light"
@@ -48,7 +50,9 @@ namespace
     std::string ramp;
   };
 
-  /** Records each call; holds the entities in `holds` (and `removed`, for `orRemoved`); refuses `missing`. */
+  /**
+   * Records each call; holds the entities in `holds` (and `removed`, for `orRemoved`); refuses `missing`.
+   */
   class CRecordingTarget final : public IEffectLaneTarget
   {
   public:
@@ -113,7 +117,9 @@ namespace
     }
   };
 
-  /** A server's encoder and one view's names: each beat's lane as that view's client gets it (every op). */
+  /**
+   * A server's encoder and one view's names: each beat's lane as that view's client gets it (every op).
+   */
   struct SServer
   {
     CEffectOpEncoder encoder;

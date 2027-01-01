@@ -1,16 +1,11 @@
 -- Remastered UI look (Options > Interface, option key scfa_ui_remaster: false, 'replay' or true; false by default, so
 -- games and replays keep FAF's classic look until the player chooses it, issue #712, except in the Android app, where
--- it is on): the in-game interface drawn with
--- the remastered textures. Every faction gets the same machined-metal parts; a faction changes only the colour of the
--- light. Panels keep their size and place, so the layouts don't change: a texture the game asks for is looked
--- up under /scfa/textures/ui/remaster/<skin>/ first, then /scfa/textures/ui/remaster/common/, and the game's own
--- texture is used when neither has it. With the option off nothing here changes what the game draws.
---
--- The textures are made from the design by tools/ui-textures (README.md there).
+-- it is on): the in-game interface drawn as vectors in one design. Every faction gets the same machined-metal parts; a
+-- faction changes only the colour of the light. Panels keep their size and place, so the layouts don't change: the game
+-- asks for its own textures, and a bitmap that gets one shows the design's drawing in its place (chrome.lua). With the
+-- option off nothing here changes what the game draws.
 
 local Prefs = import('/lua/user/prefs.lua')
-
-local root = '/scfa/textures/ui/remaster/'
 
 -- The option's value (false, 'replay' or true), read once and then kept by OnChosen; nil until first read.
 local chosen = nil
@@ -68,7 +63,6 @@ function OnPingsChosen(value, startup)
     end
 end
 
--- What each looked-up name resolved to, per skin: a path, or false for "the game's own".
 --- The design's bold face (Exo 2, packed into scfa-ui.nx2 under fonts/) when the archive has it, else the game's own.
 --- FAF's /lua/ui/game/replay_timeline.lua calls this too (issue #712): keep its arguments and result.
 function BoldFont()
@@ -76,30 +70,6 @@ function BoldFont()
         return 'Exo 2 Bold'
     end
     return 'Arial Bold'
-end
-
-local cache = {}
-
---- The remastered texture for `filespec` (a name relative to a skin's texture folder, such as
---- '/game/resource-panel/resources_panel_bmp.dds') in `skin`, or nil when there is none or the option is off.
-function Lookup(filespec, skin)
-    if not Enabled() or type(filespec) ~= 'string' then
-        return nil
-    end
-    local key = (skin or '') .. filespec
-    local found = cache[key]
-    if found == nil then
-        found = false
-        local candidates = { root .. (skin or 'uef') .. filespec, root .. 'common' .. filespec }
-        for _, path in candidates do
-            if DiskGetFileInfo(path) then
-                found = path
-                break
-            end
-        end
-        cache[key] = found
-    end
-    return found or nil
 end
 
 -- A game's interface is up (not the menus, not the loading screen).
@@ -130,7 +100,6 @@ function OnChosen(value, startup)
         if On(value) == was then
             return
         end
-        cache = {}
         if GameUiActive() then
             local UIUtil = import('/lua/ui/uiutil.lua')
             UIUtil.UpdateCurrentSkin({})

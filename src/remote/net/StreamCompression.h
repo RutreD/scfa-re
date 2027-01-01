@@ -27,11 +27,17 @@ struct ZSTD_DCtx_s;
 namespace scfa::remote::net
 {
   inline constexpr std::uint64_t kCompressionFormat = 1;
-  /** The window a server's compressor keeps (256 KB), unless the client's decoder takes less. */
+  /**
+   * The window a server's compressor keeps (256 KB), unless the client's decoder takes less.
+   */
   inline constexpr int kCompressionWindowLog = 18;
-  /** The largest window a client's decoder takes (1 MB): a server can't make a client hold more. */
+  /**
+   * The largest window a client's decoder takes (1 MB): a server can't make a client hold more.
+   */
   inline constexpr int kDecompressionWindowLogMax = 20;
-  /** zstd's smallest window. */
+  /**
+   * zstd's smallest window.
+   */
   inline constexpr int kCompressionWindowLogMin = 10;
   /**
    * Messages shorter than this go as they are: they gain nothing (a 2-byte `Beat`-sized message would grow by the tag,
@@ -39,22 +45,32 @@ namespace scfa::remote::net
    */
   inline constexpr std::size_t kCompressMinBytes = 32;
 
-  /** The offer: `ESeatMessage::CompressOffer`, the format, the decoder's largest window. */
+  /**
+   * The offer: `ESeatMessage::CompressOffer`, the format, the decoder's largest window.
+   */
   [[nodiscard]] std::vector<std::uint8_t> WriteCompressOffer(int maxWindowLog = kDecompressionWindowLogMax);
-  /** The decoder's largest window from an offer; empty when it isn't one of a format this end knows. */
+  /**
+   * The decoder's largest window from an offer; empty when it isn't one of a format this end knows.
+   */
   [[nodiscard]] std::optional<int> ReadCompressOffer(const std::uint8_t* data, std::size_t size) noexcept;
 
-  /** One player channel's compressor: the server's end. */
+  /**
+   * One player channel's compressor: the server's end.
+   */
   class CStreamCompressor
   {
   public:
-    /** `level`: zstd's (1 fastest; 3 the server's default). `windowLog`: at most the client's offer. */
+    /**
+     * `level`: zstd's (1 fastest; 3 the server's default). `windowLog`: at most the client's offer.
+     */
     CStreamCompressor(int level, int windowLog);
     ~CStreamCompressor();
     CStreamCompressor(const CStreamCompressor&) = delete;
     CStreamCompressor& operator=(const CStreamCompressor&) = delete;
 
-    /** False when zstd couldn't be set up; then nothing is compressed. */
+    /**
+     * False when zstd couldn't be set up; then nothing is compressed.
+     */
     [[nodiscard]] bool Ok() const noexcept
     {
       return mContext != nullptr;
@@ -66,7 +82,9 @@ namespace scfa::remote::net
      */
     [[nodiscard]] bool Compress(const void* data, std::size_t size, std::vector<std::uint8_t>& out);
 
-    /** What zstd holds for this channel (`ZSTD_sizeof_CCtx`). */
+    /**
+     * What zstd holds for this channel (`ZSTD_sizeof_CCtx`).
+     */
     [[nodiscard]] std::size_t MemoryBytes() const noexcept;
 
   private:

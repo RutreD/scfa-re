@@ -8,6 +8,8 @@
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <!-- FAF's sign-in, its vaults and the games online. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Whether a download from Steam would use mobile data (SetupActivity.metered). -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- KeepRunning: what the player left behind goes on, with the screen off too. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
@@ -16,6 +18,18 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Hearing a computer's share announce itself (PcShare.Finder): many phones drop multicast without this lock. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <!-- A computer's share and the players on the same network: since Android 17 the player is asked (LocalNetwork). -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+    <!-- Optional: only requested when the player picks a shared folder outside app data so files survive reinstalls. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <!-- Optional: only requested when the player taps Scan QR to read the PC's Share to phone code in-app. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- Lets the Steam sign-in page launch the official Steam app directly to approve or read a Steam Guard code. -->
+    <queries>
+        <package android:name="com.valvesoftware.android.steam.community" />
+    </queries>
 
     <application
         android:label="${appLabel}"
@@ -26,6 +40,7 @@
         android:enableOnBackInvokedCallback="false"
         android:hardwareAccelerated="true"
         android:usesCleartextTraffic="true"
+        android:localeConfig="@xml/locales_config"
         android:theme="@style/Setup">
 
         <!-- The phone's game modes, which the engine acts on itself (GameActivity.gameMode). -->
@@ -81,6 +96,35 @@
             android:taskAffinity="${applicationId}.files"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.NoDisplay" />
+
+        <!-- Separate process trampoline used by Options > Game files so the game exits cleanly first. -->
+        <activity
+            android:name=".RestartToSetupActivity"
+            android:exported="false"
+            android:process=":restart"
+            android:taskAffinity="${applicationId}.restart"
+            android:excludeFromRecents="true"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Setup"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|density|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- In-app Camera2 + ZXing QR scanner for the PC's Share to phone code. -->
+        <activity
+            android:name=".QrScanActivity"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:theme="@style/Setup"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|density|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
+
+        <!-- Full-screen portrait Steam sign-in page so SetupActivity stays landscape and secure keyboards have room. -->
+        <activity
+            android:name=".SteamSignInActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="sensorPortrait"
+            android:theme="@style/Setup"
+            android:windowSoftInputMode="adjustResize|stateHidden"
+            android:configChanges="layoutDirection|locale|grammaticalGender|fontScale|fontWeightAdjustment|density|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation" />
 
         <!-- Android has no kind of service for a game: dataSync is for transfers and ends after six hours a day. -->
         <service

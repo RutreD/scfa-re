@@ -572,8 +572,8 @@ CScrLuaInitForm* moho::func_ReconBlipIsKnownFake_LuaFuncDef()
 /**
  * Constructs serializer-load baseline state for `ReconBlip`.
  */
-// Every initialiser is empty, zero or reads the source unit, so the order changes nothing.
 #pragma clang diagnostic push
+// Every initialiser is empty, zero or reads the source unit, so the order changes nothing.
 #pragma clang diagnostic ignored "-Wreorder-ctor"
 ReconBlip::ReconBlip(
   Sim* const sim
@@ -979,9 +979,9 @@ moho::TConVar<bool> gTConVar_sim_BlipBusyHint(
 bool moho::sim_BlipHotFlags = true;
 moho::TConVar<bool> gTConVar_sim_BlipHotFlags(
   "sim_BlipHotFlags",
-  "64-bit: a recon blip keeps its fake flag and whether its unit name is empty beside its source link, so the recon "
-  "checks read no further line for them; and the per-step refresh skips the server's underlay path copy (two ids) "
-  "when there are no paths (same sim).",
+  "64-bit: a recon blip keeps its fake flag and whether it holds its unit's name as it is now beside its source link, "
+  "so the recon checks read no further line for them; and the per-step refresh skips the server's underlay path copy "
+  "(two ids) when there are no paths (same sim).",
   &moho::sim_BlipHotFlags
 );
 #endif
@@ -1045,7 +1045,7 @@ void ReconBlip::RebuildKnownByArmies() noexcept
 {
 #if SCFA_ARCH_64BIT
   mFakeHot = mUnitConstDat.mFake; // sim_BlipHotFlags: the loaded flag
-  mNameKnownEmpty = 0u;
+  mNameCurrent = 0u;
   mKnownByArmies = 0u;
   mReconSynced = 0u;
   mSumValid = 0u;
@@ -1081,6 +1081,9 @@ void ReconBlip::DestroyIfUnused()
   if (sourceUnit) {
     for (ReconBlip** it = sourceUnit->mReconBlips.begin(); it != sourceUnit->mReconBlips.end();) {
       if (*it == this) {
+#if SCFA_ARCH_64BIT
+        mNameCurrent = 0u; // sim_BlipHotFlags: out of the list, it would miss the unit's next name
+#endif
         it = sourceUnit->mReconBlips.erase(it);
       } else {
         ++it;
@@ -1242,7 +1245,7 @@ void moho::ApplyAlliedBlipUnitOverrides(
   }
 }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SyncUnitDelta
 bool moho::UpdateAlliedBlipDeltaSync(
   const std::optional<SAlliedBlipOverrides>& allied,
   SAllyDeltaSyncState& state,
@@ -1427,8 +1430,10 @@ void ReconBlip::UpdateVisibility()
     static_cast<std::uint8_t>(focusArmy != -1 && mReconDat[static_cast<std::size_t>(focusArmy)].mNeedsFlush != 0u);
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   PreregisterReconBlipPointerType_a752bd,
   PreregisterReconBlipPointerType

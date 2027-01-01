@@ -13,7 +13,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** The image as RGBA floats, then each smaller level the 2 x 2 average of the one above. */
+    /**
+     * The image as RGBA floats, then each smaller level the 2 x 2 average of the one above.
+     */
     std::vector<TexImage> MipChain(
       const TexImage& image
     )

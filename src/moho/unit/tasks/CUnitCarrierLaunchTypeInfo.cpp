@@ -3,10 +3,10 @@
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitCarrierLaunchTypeInfo.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "moho/unit/tasks/CUnitCarrierLaunch.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
@@ -86,10 +86,7 @@ namespace moho
    */
   scfa::RRef CUnitCarrierLaunchTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitCarrierLaunch();
-    scfa::RRef ref{};
-    ref = scfa::MakeRRef<moho::CUnitCarrierLaunch>(task);
-    return ref;
+    return scfa::NewObjectRef<CUnitCarrierLaunch>();
   }
 
   /**

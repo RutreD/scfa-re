@@ -156,27 +156,11 @@ endfunction()
 
 # ---- Does it still fit the code? ----
 
-# Sets <key> to what the answer depends on: the profile and the commit. An edit that is not committed yet changes a few
-# functions, and to ask again after each one would cost seconds at every build.
-function(_scfa_profile_question key profile)
-  file(SHA256 "${profile}" digest)
-  execute_process(COMMAND git rev-parse HEAD WORKING_DIRECTORY "${SCFA_ROOT}" OUTPUT_VARIABLE commit
-    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
-  set(${key} "${digest} ${commit}" PARENT_SCOPE)
-endfunction()
-
 # Sets <out> to how many of a hundred functions of <profile> the build in <folder> found when it was last asked, and to
 # "" when it was not asked for this commit.
 function(scfa_known_share out folder profile)
-  set(${out} "" PARENT_SCOPE)
-  set(file "${SCFA_ROOT}/${folder}/pgo/shares.txt")
-  if(EXISTS "${file}" AND EXISTS "${profile}")
-    _scfa_profile_question(key "${profile}")
-    file(STRINGS "${file}" lines REGEX "^${key} ")
-    if(lines MATCHES " ([0-9]+)$")
-      set(${out} "${CMAKE_MATCH_1}" PARENT_SCOPE)
-    endif()
-  endif()
+  scfa_pgo_known_share(found "${SCFA_ROOT}/${folder}" "${profile}")
+  set(${out} "${found}" PARENT_SCOPE)
 endfunction()
 
 # Sets <used> to the profile for <folder>, and <kind> to `own` or `stored`: the first that fits the code, as far as that is
@@ -227,24 +211,8 @@ endfunction()
 # Sets <share> to how many of a hundred functions of <profile> the build in <folder>, which is configured, finds. It asks
 # the compiler once for each commit. "" when nobody wrote down what the recording found.
 function(_scfa_ask_share share folder profile)
-  scfa_known_share(found "${folder}" "${profile}")
-  if(found STREQUAL "")
-    scfa_jobs(build jobs)
-    scfa_pgo_share(found "${SCFA_ROOT}/${folder}" "${profile}" ${jobs})
-    if(NOT found STREQUAL "")
-      _scfa_profile_question(key "${profile}")
-      string(REGEX REPLACE " .*$" "" digest "${key}")
-      set(file "${SCFA_ROOT}/${folder}/pgo/shares.txt")
-      set(lines "")
-      if(EXISTS "${file}")
-        file(STRINGS "${file}" lines)
-        list(FILTER lines EXCLUDE REGEX "^${digest} ")
-      endif()
-      list(APPEND lines "${key} ${found}")
-      list(JOIN lines "\n" lines)
-      file(WRITE "${file}" "${lines}\n")
-    endif()
-  endif()
+  scfa_jobs(build jobs)
+  scfa_pgo_ask_share(found "${SCFA_ROOT}/${folder}" "${profile}" "${jobs}")
   set(${share} "${found}" PARENT_SCOPE)
 endfunction()
 
@@ -267,8 +235,8 @@ function(scfa_profile_fits fits folder profile)
   set(${fits} FALSE PARENT_SCOPE)
 endfunction()
 
-# Stops when the profile that the release in <folder> was configured with fits too few functions, and says how many it
-# fits. What people download is not to become slower without a word, as a build of one's own may.
+# Stops when the profile that the release in <folder> was configured with fits too few functions, says how many it fits,
+# and warns when it has aged. What people download is not to become slower without a word, as a build of one's own may.
 function(scfa_profile_of_release folder)
   if(SCFA_DRY_RUN)
     return()
@@ -282,14 +250,21 @@ function(scfa_profile_of_release folder)
   _scfa_ask_share(share "${folder}" "${profile}")
   if(share STREQUAL "")
     message("Not released: beside ${profile} is no .matches, so nothing tells whether it still fits. \
-${SCFA_COMMAND} profile --store writes both.")
+${SCFA_COMMAND} profile --store --released writes both.")
     scfa_exit(1)
     return()
   endif()
   scfa_print("${share} % of the functions of ${profile} are found. At least ${SCFA_PGO_FUNCTIONS_FOUND} % are needed.")
   if(share LESS SCFA_PGO_FUNCTIONS_FOUND)
-    message("Not released: the profile has to be recorded again, with ${SCFA_COMMAND} profile and profile --store.")
+    message("Not released: the profile has to be recorded again, with ${SCFA_COMMAND} profile and profile --store --released.")
     scfa_exit(1)
+  elseif(share LESS SCFA_PGO_FUNCTIONS_FRESH)
+    set(note "The profile has aged, below ${SCFA_PGO_FUNCTIONS_FRESH} %: the game takes some percent more time than with a \
+new one. How to record it: docs/reference/SWITCHES.md, \"Your own profile\".")
+    scfa_print("${note}")
+    if(DEFINED ENV{GITHUB_ACTIONS}) # else it stands among thousands of lines
+      message("::warning title=The game's profile::${share} % of the functions of ${profile} are found. ${note}")
+    endif()
   endif()
 endfunction()
 

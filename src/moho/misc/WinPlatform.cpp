@@ -1,5 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+// GUARDED(platform): all of this file:
+// https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/threads-and-programs.md#call-stack
+
 // Added in our engine implementation (dedicated-server plan WPL.4, WPL.5, WPR.11): the
 // Windows platform services the simulation uses - symbol-handler init, crash-report
 // attachment paths, call stacks and their formatting, the last Win32 error as text, and
@@ -29,8 +32,10 @@
 #include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Vector.h"
 
-// Added in our engine implementation: helpers shared with the file these
-// functions came from.
+/**
+ * Added in our engine implementation: helpers shared with the file these
+ * functions came from.
+ */
 using moho::AppendWideRangePreservingOverlap;
 using moho::AppendWideSubstringRangeClamped;
 using moho::AssignWideStringFromNullTerminatedInput;

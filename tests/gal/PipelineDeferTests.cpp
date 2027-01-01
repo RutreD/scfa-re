@@ -4,6 +4,7 @@
 // list as soon as the list is full, not only when a draw asks for its key again, and a build that threw becomes a
 // null pipeline instead of an exception in the draw that takes it. ren_PipelineSettle: after the world's pipelines were
 // all replaced, draws build in place for two frames, up to the time budget, with more builds at once past it.
+// ren_PipelineWaitLog (scfa/gal/PipelineWaits.h): the time a draw was left out for want of its pipeline.
 
 #include <gtest/gtest.h>
 
@@ -15,6 +16,7 @@
 #include <unordered_map>
 
 #include "scfa/gal/PipelineDefer.h"
+#include "scfa/gal/PipelineWaits.h"
 
 namespace
 {
@@ -37,7 +39,9 @@ namespace
     return promise.get_future();
   }
 
-  /** Puts the settle state and the switches back after a test. */
+  /**
+   * Puts the settle state and the switches back after a test.
+   */
   class SettleState
   {
   public:
@@ -138,7 +142,9 @@ TEST(
   EXPECT_EQ(scfa::gal::gPipelineSettleFramesLeft.load(), 0);
 }
 
-// wld_GraphicsWait reads the draws that waited for their pipeline in the frame before.
+/**
+ * wld_GraphicsWait reads the draws that waited for their pipeline in the frame before.
+ */
 TEST(
   GalPipelineDefer,
   AFrameEndKeepsItsDeferredDrawsForTheNext
@@ -211,4 +217,89 @@ TEST(
   scfa::gal::gAsyncPipelines = false;
   const scfa::gal::PipelineDeferScope scope;
   EXPECT_FALSE(scfa::gal::PipelinesMayDefer()) << "ren_AsyncPipelines 0 builds in place anyway";
+}
+
+namespace
+{
+  /**
+   * `milliseconds` after the start, in frame `frame`.
+   */
+  scfa::gal::PipelineWaits::Moment At(
+    const int milliseconds,
+    const std::uint32_t frame
+  )
+  {
+    return {scfa::gal::PipelineWaits::Clock::time_point{} + std::chrono::milliseconds(milliseconds), frame};
+  }
+} // namespace
+
+TEST(
+  GalPipelineWaits,
+  CountFromTheFirstFrameWithoutToTheFirstWithThePipeline
+)
+{
+  scfa::gal::PipelineWaits waits;
+  EXPECT_FALSE(waits.Drawn("never missed", At(0, 0)).has_value());
+  waits.LeftOut("tank", At(0, 0));
+  waits.LeftOut("ship", At(10, 0));
+  waits.LeftOut("tank", At(16, 1));
+  waits.LeftOut("tank", At(32, 2));
+  EXPECT_TRUE(waits.Any());
+  EXPECT_DOUBLE_EQ(waits.Drawn("tank", At(48, 3)).value_or(-1.0), 48.0);
+  EXPECT_FALSE(waits.Drawn("tank", At(64, 4)).has_value()) << "only its first draw had waited";
+  EXPECT_DOUBLE_EQ(waits.Drawn("ship", At(30, 2)).value_or(-1.0), 20.0);
+  EXPECT_FALSE(waits.Any());
+  EXPECT_EQ(waits.Count(), 2U);
+  EXPECT_DOUBLE_EQ(waits.Mean(), 34.0);
+  EXPECT_DOUBLE_EQ(waits.Longest(), 48.0);
+}
+
+TEST(
+  GalPipelineWaits,
+  TimeOutOfViewIsNoWaitAndAStalledFrameIs
+)
+{
+  scfa::gal::PipelineWaits waits;
+  // the camera moved on, and the pipeline was there long before the draw came back
+  waits.LeftOut("tank", At(0, 0));
+  EXPECT_FALSE(waits.Drawn("tank", At(5000, 300)).has_value());
+  EXPECT_EQ(waits.Count(), 0U);
+  EXPECT_EQ(waits.OutOfView(), 1U);
+
+  // back in view and still not built: the wait begins anew
+  waits.LeftOut("ship", At(0, 0));
+  waits.LeftOut("ship", At(5000, 300));
+  EXPECT_DOUBLE_EQ(waits.Drawn("ship", At(5030, 302)).value_or(-1.0), 30.0);
+  EXPECT_EQ(waits.OutOfView(), 2U);
+
+  // one frame of three seconds: the player looked at the gap all the time
+  waits.LeftOut("plane", At(0, 0));
+  EXPECT_DOUBLE_EQ(waits.Drawn("plane", At(3000, 1)).value_or(-1.0), 3000.0);
+}
+
+TEST(
+  GalPipelineWaits,
+  AFailedBuildAndASwitchTurnedOffLeaveNothingBehind
+)
+{
+  const bool before = scfa::gal::gPipelineWaitLog;
+  scfa::gal::PipelineWaits waits;
+  scfa::gal::gPipelineWaitLog = false;
+  scfa::gal::NotePipelineMissing(waits, "tank");
+  EXPECT_FALSE(waits.Any()) << "off: nothing is noted";
+
+  scfa::gal::gPipelineWaitLog = true;
+  scfa::gal::NotePipelineMissing(waits, "tank");
+  scfa::gal::NotePipelineBuilt(waits, "tank", false, "test");
+  EXPECT_FALSE(waits.Any());
+  EXPECT_EQ(waits.Count(), 0U) << "nothing was drawn with it";
+
+  scfa::gal::NotePipelineMissing(waits, "tank");
+  scfa::gal::NotePipelineBuilt(waits, "tank", true, "test");
+  EXPECT_EQ(waits.Count(), 1U);
+  scfa::gal::gPipelineWaitLog = false;
+  scfa::gal::NotePipelineBuilt(waits, "ship", true, "test");
+  EXPECT_FALSE(waits.Any());
+  EXPECT_EQ(waits.Count(), 0U) << "turned on again it counts anew";
+  scfa::gal::gPipelineWaitLog = before;
 }

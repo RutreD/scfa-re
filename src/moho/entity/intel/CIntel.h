@@ -69,7 +69,9 @@ namespace moho
      */
     CIntel();
 
-    // Compiler-generated teardown of the nine owning handle slots.
+    /**
+     * Compiler-generated teardown of the nine owning handle slots.
+     */
     ~CIntel();
 
     /**
@@ -116,9 +118,11 @@ namespace moho
     static void BoolFieldInit(CIntelToggleState* toggleState);
 
   public:
-    // Indexed by EIntel: slot 0 is unused; Vision through CloakField occupy
-    // slots 1 through 8. Owned handles are destroyed in reverse array order, as
-    // in Entity's teardown.
+    /**
+     * Indexed by EIntel: slot 0 is unused; Vision through CloakField occupy
+     * slots 1 through 8. Owned handles are destroyed in reverse array order, as
+     * in Entity's teardown.
+     */
     IntelHandle mIntelHandles[kHandleCount];
 
     /**
@@ -141,9 +145,11 @@ namespace moho
     };
 
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_IntelSettledSkip): what the last ForceUpdate left. While the position
-    /// stays bit-equal and the tick is before `mSettledDue` (the first tick an enabled handle's periodic refresh
-    /// comes due), ForceUpdate would change nothing. Valid only while nothing else touched a handle.
+    /**
+     * Added in our engine implementation (sim_IntelSettledSkip): what the last ForceUpdate left. While the position
+     * stays bit-equal and the tick is before `mSettledDue` (the first tick an enabled handle's periodic refresh
+     * comes due), ForceUpdate would change nothing. Valid only while nothing else touched a handle.
+     */
     moho::math::Vector3f mSettledPos{};
     std::int32_t mSettledDue = 0;
     std::uint8_t mSettledValid = 0u;

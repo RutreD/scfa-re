@@ -33,4 +33,4 @@ digest=${answer#*"
 case $digest in *[!0-9a-f]*) exit 1 ;; *) ;; esac
 [ ${#digest} -ge 32 ] || exit 1
 echo "$digest" > "$SCFA_COMPILE_TEXT" || exit # ScfaCompile.sh compares it with that of the text it compiles
-echo "$digest"
+echo "$digest$SCFA_COMPILE_CONFIGURED"        # and what clang takes from its configuration files

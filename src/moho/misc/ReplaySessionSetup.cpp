@@ -45,15 +45,19 @@
 #include "moho/sim/FafGameVersion.h"
 #include "moho/sim/WldSessionInfo.h"
 
-// Added in our engine implementation: helpers shared with the file these
-// functions came from.
+/**
+ * Added in our engine implementation: helpers shared with the file these
+ * functions came from.
+ */
 namespace
 {
   using moho::ELinkStreamMode;
 
-  // Added in our engine implementation: /noversioncheck at runtime. The in-game launcher turns it on, so its
-  // replays screen also plays replays older than the oldest FAF game version this engine models, or naming none,
-  // with the nearest version's engine patches. Off by default: the original game refuses them.
+  /**
+   * Added in our engine implementation: /noversioncheck at runtime. The in-game launcher turns it on, so its
+   * replays screen also plays replays older than the oldest FAF game version this engine models, or naming none,
+   * with the nearest version's engine patches. Off by default: the original game refuses them.
+   */
   bool rep_PlayAnyVersion = false;
   moho::TConVar<bool> gTConVar_rep_PlayAnyVersion(
     "rep_PlayAnyVersion",
@@ -107,7 +111,7 @@ namespace
 
     moho::INetTCPSocket* socket = moho::NET_TCPConnect(address, port);
     if (socket == nullptr) {
-      const fa::string hostName = moho::NET_GetHostName(address);
+      const fa::string hostName = moho::NET_GetDottedOctetFromUInt32(address);
       scfa::Logf("NET_TCPConnect(%s:%d) errors.", hostName.c_str(), static_cast<int>(port));
       return {};
     }
@@ -251,6 +255,18 @@ std::unique_ptr<scfa::Stream> moho::VCR_OpenLinkStreamURI(
   return OpenLinkStreamURI(uri, mode);
 }
 
+bool moho::VCR_LiveStreamReady(
+  scfa::Stream& stream
+)
+{
+  char first = 0;
+  if (stream.ReadNonBlocking(&first, 1u) == 1u) {
+    scfa::UnGetByteChecked(stream, static_cast<signed char>(first));
+    return true;
+  }
+  return stream.VirtAtEnd();
+}
+
 namespace moho
 {
   /**
@@ -295,7 +311,9 @@ namespace moho
 
   namespace
   {
-    /// The local client's name: localised by the user side when there is one.
+    /**
+     * The local client's name: localised by the user side when there is one.
+     */
     [[nodiscard]] fa::string ReplayLocalClientName()
     {
       if (sReplayLocalClientName != nullptr) {
@@ -306,9 +324,6 @@ namespace moho
       return name;
     }
   } // namespace
-
-  bool gVcrScanReplayLength = false;
-  [[maybe_unused]] std::int32_t gVcrReplayBeats = 0;
 
   std::int32_t VCR_ScanReplayBeats(
     scfa::Stream& stream
@@ -347,7 +362,8 @@ namespace moho
     const scfa::StrArg filename,
     fa::string* const failureReason,
     std::unique_ptr<scfa::Stream>* const commandStream,
-    const int skipBeats
+    const int skipBeats,
+    std::int32_t* const beats
   )
   {
     const auto refuse = [failureReason](const fa::string& reason) {
@@ -372,7 +388,9 @@ namespace moho
       return refuse("The file could not be opened.");
     }
 
-    return VCR_SetupReplaySessionFromStream(std::move(replayStream), filename, failureReason, commandStream, skipBeats);
+    return VCR_SetupReplaySessionFromStream(
+      std::move(replayStream), filename, failureReason, commandStream, skipBeats, beats
+    );
   }
 
   /**
@@ -384,7 +402,8 @@ namespace moho
     const scfa::StrArg filename,
     fa::string* const failureReason,
     std::unique_ptr<scfa::Stream>* const commandStream,
-    const int skipBeats
+    const int skipBeats,
+    std::int32_t* const beats
   )
   {
     const auto refuse = [failureReason](const fa::string& reason) {
@@ -400,6 +419,7 @@ namespace moho
     std::shared_ptr<LaunchInfoNew> launchInfo;
     BVIntSet replayCommandSources{};
     fa::string replayMapName{};
+    int recordedGameVersion = 0;
     try {
       scfa::BinaryReader replayReader(replayStream.get());
       fa::string replayVersion{};
@@ -407,7 +427,7 @@ namespace moho
 
       // This engine plays every FAF game version it models, each with that version's engine
       // patches, so a replay is accepted when its build lies in that range.
-      int recordedGameVersion = SCFA_ParseReplayGameVersion(replayVersion.view());
+      recordedGameVersion = SCFA_ParseReplayGameVersion(replayVersion.view());
       if (recordedGameVersion > kFafGameVersionLatest) {
         // Added in our engine implementation: a newer FAF release plays like a live game on its data, with every
         // patch this engine carries, so a release that changes only Lua never stops its replays.
@@ -479,7 +499,6 @@ namespace moho
           );
         }
       }
-      SCFA_SetReplayGameVersion(recordedGameVersion);
 
       fa::string ignoredString{};
       replayReader.ReadString(&ignoredString);
@@ -558,15 +577,16 @@ namespace moho
       return refuse(scfa::STR_Printf("The file is damaged (%s).", error.what()));
     }
 
-    if (gVcrScanReplayLength && replayStream != nullptr) {
-      gVcrReplayBeats = VCR_ScanReplayBeats(*replayStream);
+    if (beats != nullptr) {
+      *beats = VCR_ScanReplayBeats(*replayStream);
     }
 
     fa::auto_ptr<SWldSessionInfo> sessionInfo(new SWldSessionInfo());
     sessionInfo->mMapName = replayMapName;
     (void)CopyLaunchInfoBasePtr(&sessionInfo->mLaunchInfo, launchInfo);
-    sessionInfo->mIsBeingRecorded = false;
+    sessionInfo->mReplayWanted = false;
     sessionInfo->mIsReplay = true;
+    sessionInfo->mReplayGameVersion = recordedGameVersion;
     sessionInfo->mIsMultiplayer = false;
     sessionInfo->mSourceId = kInvalidSourceIndex;
     if (commandStream != nullptr) {

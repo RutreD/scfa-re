@@ -1,9 +1,8 @@
 name: 2p-legacy-jar
 description: >
-  The legacy GPGNet launch (docs/network/LEGACY_GPGNET.md): FAF Develop, two shipped
+  The legacy GPGNet launch (docs/network/LEGACY_GPGNET.md): a FAF game, two shipped
   faf-ice-adapter.jar instances started and driven as FAF's Java client does,
-  one original game and one test build of ours, which takes /gpgnet only for
-  init_fafdevelop.lua. The matchmaker's lobby, which launches by itself; our
+  one original game and one test build of ours. The matchmaker's lobby, which launches by itself; our
   game's log shows the legacy notice. GAME_EXE is the test build (build.ps1
   -Name ...); nativeDir is a read-only copy of the client's natives folder.
 timeout: 10m
@@ -21,7 +20,7 @@ contract:
 
 game:
   exe: '%ProgramData%\FAForever\bin\ForgedAlliance.exe'
-  init: init_fafdevelop.lua
+  init: init_faf.lua
   launch: gpgnet
   nosound: true
   tile: true

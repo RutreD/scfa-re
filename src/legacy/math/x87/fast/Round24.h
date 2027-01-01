@@ -9,11 +9,15 @@
 
 namespace fa::x87::fast
 {
-  /// The bits a 24-bit significand drops from a double's, and the midpoint among them.
+  /**
+   * The bits a 24-bit significand drops from a double's, and the midpoint among them.
+   */
   constexpr u64 kDropped = (u64{1} << 29) - 1;
   constexpr u64 kMidpoint = u64{1} << 28;
 
-  /// v to 24 bits, for a normal v known not to be a midpoint.
+  /**
+   * v to 24 bits, for a normal v known not to be a midpoint.
+   */
   [[nodiscard, gnu::always_inline]] inline double Round24Decided(
     const double v
   ) noexcept
@@ -21,7 +25,9 @@ namespace fa::x87::fast
     return FromBits((Bits(v) + kMidpoint) & ~kDropped);
   }
 
-  /// The same for a v that is a normal float in size: by way of a float, it never leaves the vector registers.
+  /**
+   * The same for a v that is a normal float in size: by way of a float, it never leaves the vector registers.
+   */
   [[nodiscard, gnu::always_inline]] inline double Round24AsFloat(
     const double v
   ) noexcept
@@ -44,7 +50,9 @@ namespace fa::x87::fast
     return FromBits((bits + (kMidpoint - 1) + ((bits >> 29) & 1)) & ~kDropped);
   }
 
-  /// hi + lo to 24 bits, ties to even; hi normal, |lo| <= ulp(hi) / 2.
+  /**
+   * hi + lo to 24 bits, ties to even; hi normal, |lo| <= ulp(hi) / 2.
+   */
   [[nodiscard, gnu::always_inline]] inline double Round24Sum(
     const double hi,
     const double lo

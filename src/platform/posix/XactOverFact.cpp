@@ -44,8 +44,10 @@ namespace
   class SoundBankOverFact;
   class WaveBankOverFact;
 
-  // FACT object -> its wrapper, for notifications. FACT calls the notification callback from its
-  // own threads too, so the maps are locked.
+  /**
+   * FACT object -> its wrapper, for notifications. FACT calls the notification callback from its
+   * own threads too, so the maps are locked.
+   */
   struct Wrappers
   {
     std::mutex mutex;
@@ -120,8 +122,10 @@ namespace
       (void)FACTCue_Stop(mCue, static_cast<std::uint32_t>(stopFlags));
     }
 
-    // A stopped cue reports XACT_CUESTATE_STOPPED alone. FACT keeps FACT_STATE_PREPARED set on a cue it stops before it
-    // played (a play the instance limit refused, a Stop on a preloaded cue).
+    /**
+     * A stopped cue reports XACT_CUESTATE_STOPPED alone. FACT keeps FACT_STATE_PREPARED set on a cue it stops before it
+     * played (a play the instance limit refused, a Stop on a preloaded cue).
+     */
     std::int32_t __stdcall GetState(
       std::int32_t* const outState
     ) override
@@ -180,8 +184,10 @@ namespace
     FACTCue* const mCue;
   };
 
-  // A play that went through clears FACT's prepared state; one refused by an instance limit is stopped while still
-  // prepared (FACTCue_Play returns before clearing it).
+  /**
+   * A play that went through clears FACT's prepared state; one refused by an instance limit is stopped while still
+   * prepared (FACTCue_Play returns before clearing it).
+   */
   bool WasRefused(
     FACTCue* const cue
   )
@@ -193,7 +199,9 @@ namespace
     return (state & FACT_STATE_STOPPED) != 0u && (state & FACT_STATE_PREPARED) != 0u;
   }
 
-  // A cue the engine asked for gets a wrapper; a fire-and-forget play (no out pointer) doesn't.
+  /**
+   * A cue the engine asked for gets a wrapper; a fire-and-forget play (no out pointer) doesn't.
+   */
   std::int32_t WrapCue(
     const std::uint32_t result,
     FACTCue* const cue,
@@ -248,7 +256,9 @@ namespace
       return WrapCue(result, cue, outCue);
     }
 
-    // XACT fails a play its instance limit refuses (XACTENGINE_E_INSTANCELIMITFAILTOPLAY) and hands back no cue.
+    /**
+     * XACT fails a play its instance limit refuses (XACTENGINE_E_INSTANCELIMITFAILTOPLAY) and hands back no cue.
+     */
     std::int32_t __stdcall Play(
       const std::uint16_t cueIndex,
       const std::uint32_t flags,
@@ -306,7 +316,9 @@ namespace
 
   // --- Notifications ---------------------------------------------------------------------------
 
-  // The engine's callback. XACT has one engine per process here, as on Windows.
+  /**
+   * The engine's callback. XACT has one engine per process here, as on Windows.
+   */
   std::atomic<XACT_NOTIFICATION_CALLBACK> gEngineCallback{nullptr};
 
   template <typename Wrapper, typename Fact>
@@ -376,7 +388,9 @@ namespace
     callback(&copy);
   }
 
-  // A descriptor the engine registers names wrappers; FACT wants its own objects.
+  /**
+   * A descriptor the engine registers names wrappers; FACT wants its own objects.
+   */
   FACTNotificationDescription ToFact(
     const moho::AudioNotificationDesc& description
   )
@@ -421,7 +435,9 @@ namespace
     return ok ? 1 : 0;
   }
 
-  // Every read above has finished when it returns.
+  /**
+   * Every read above has finished when it returns.
+   */
   std::int32_t FACTCALL ReadResult(
     void* const file,
     FACTOverlapped* const overlapped,
@@ -485,7 +501,9 @@ namespace
       return static_cast<std::int32_t>(FACTAudioEngine_GetRendererCount(mEngine, outRendererCount));
     }
 
-    // XACT_RENDERER_DETAILS and FACTRendererDetails are the same: two UTF-16 strings and a BOOL.
+    /**
+     * XACT_RENDERER_DETAILS and FACTRendererDetails are the same: two UTF-16 strings and a BOOL.
+     */
     std::int32_t __stdcall GetRendererDetails(
       const std::uint16_t rendererIndex,
       void* const outRendererDetails
@@ -585,7 +603,9 @@ namespace
       return static_cast<std::int32_t>(result);
     }
 
-    // The engine's parameters are XACT_STREAMING_PARAMETERS, FACT's own structure.
+    /**
+     * The engine's parameters are XACT_STREAMING_PARAMETERS, FACT's own structure.
+     */
     std::int32_t __stdcall CreateStreamingWaveBank(
       const void* const streamingParams,
       moho::IXACTWaveBank** const outWaveBank
@@ -601,7 +621,9 @@ namespace
       return static_cast<std::int32_t>(result);
     }
 
-    // The engine plays waves only through cues.
+    /**
+     * The engine plays waves only through cues.
+     */
     std::int32_t __stdcall PrepareWave(
       std::uint32_t,
       const char*,
@@ -677,7 +699,9 @@ namespace
       (void)FACTAudioEngine_Stop(mEngine, category, static_cast<std::uint32_t>(flags));
     }
 
-    // XACT's volume chain; FACT's own call compounds the categories below (FactCategoryVolumes.h).
+    /**
+     * XACT's volume chain; FACT's own call compounds the categories below (FactCategoryVolumes.h).
+     */
     std::int32_t __stdcall SetVolume(
       const std::uint16_t category,
       const float volume

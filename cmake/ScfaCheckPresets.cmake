@@ -3,7 +3,8 @@
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
 #
 # Configures each preset of this system, also those of the tests, the coverage and the profiles, and looks whether the
-# engine has its settings there (cmake/ScfaCheckSettings.cmake). It compiles nothing. A new preset is found by its name.
+# engine has its settings there (cmake/ScfaCheckSettings.cmake) and whether the plan takes something of this computer that
+# no other has (cmake/ScfaCheckPlanPaths.cmake). It compiles nothing. A new preset is found by its name.
 #
 #   cmake -DWORK=<folder> [-DANDROID=ON] -P cmake/ScfaCheckPresets.cmake
 #
@@ -19,7 +20,7 @@
 # 32 bits of the system's random source, about 4,000,000,000 names, and only two starts that draw the same one within the
 # same moment would meet.
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 if(NOT WORK)
@@ -74,12 +75,20 @@ if(DEFINED WORKER)
     set(log "${WORK}/${preset}.log")
     string(TIMESTAMP begin "%s")
     message(NOTICE "${preset}: configures")
-    execute_process(COMMAND "${CMAKE_COMMAND}" --preset "${preset}" -B "${WORK}/${preset}"
+    set(more "")
+    if(preset STREQUAL "clang-x86-release-pgogen") # it needs a library that LLVM's archive has not, and nothing links here:
+      set(more "-DSCFA_PROFILE_RUNTIME=${WORK}/none.lib") # docs/reference/SWITCHES.md, "The 32-bit profile"
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" --preset "${preset}" -B "${WORK}/${preset}" ${more}
       WORKING_DIRECTORY "${ROOT}" RESULT_VARIABLE status OUTPUT_FILE "${log}" ERROR_FILE "${log}")
     if(status EQUAL 0)
       message(NOTICE "${preset}: looks at the settings")
       execute_process(COMMAND "${CMAKE_COMMAND}" --build "${WORK}/${preset}" --target engine_check
         WORKING_DIRECTORY "${ROOT}" RESULT_VARIABLE status OUTPUT_FILE "${log}.check" ERROR_FILE "${log}.check")
+    endif()
+    if(status EQUAL 0 AND EXISTS "${WORK}/${preset}/build.ninja")
+      execute_process(COMMAND "${CMAKE_COMMAND}" "-DBUILD=${WORK}/${preset}" -P "${ROOT}/cmake/ScfaCheckPlanPaths.cmake"
+        WORKING_DIRECTORY "${ROOT}" RESULT_VARIABLE status OUTPUT_FILE "${log}.paths" ERROR_FILE "${log}.paths")
     endif()
     string(TIMESTAMP end "%s")
     math(EXPR seconds "${end} - ${begin}")
@@ -165,7 +174,7 @@ foreach(preset IN LISTS presets)
   endif()
   if(NOT EXISTS "${WORK}/${preset}.right")
     list(APPEND wrong "${preset}")
-    foreach(log IN ITEMS "${WORK}/${preset}.log" "${WORK}/${preset}.log.check")
+    foreach(log IN ITEMS "${WORK}/${preset}.log" "${WORK}/${preset}.log.check" "${WORK}/${preset}.log.paths")
       if(EXISTS "${log}")
         file(READ "${log}" text)
         message(NOTICE "\n---- ${preset} ----\n${text}")

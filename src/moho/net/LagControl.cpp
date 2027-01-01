@@ -19,16 +19,26 @@ namespace moho
   {
     using Clock = std::chrono::steady_clock;
 
-    // 30 s of beats at the normal rate; the 99th percentile of them is the 3rd largest.
+    /**
+     * 30 s of beats at the normal rate; the 99th percentile of them is the 3rd largest.
+     */
     constexpr std::size_t kWindowBeats = 300;
-    // Fewer than this and the delay stays at net_Lag.
+    /**
+     * Fewer than this and the delay stays at net_Lag.
+     */
     constexpr std::size_t kMinSamples = 100;
-    // Above half the round trip: jitter, a lost beat's repair, the sender's own scheduling.
+    /**
+     * Above half the round trip: jitter, a lost beat's repair, the sender's own scheduling.
+     */
     constexpr float kMarginMs = 100.0f;
-    // It comes down this much at a time, at most every kDropEveryMs; it rises to its target at once.
+    /**
+     * It comes down this much at a time, at most every kDropEveryMs; it rises to its target at once.
+     */
     constexpr float kDropStepMs = 25.0f;
     constexpr std::int64_t kDropEveryMs = 2000;
-    // How often the target is worked out again.
+    /**
+     * How often the target is worked out again.
+     */
     constexpr std::int64_t kRecomputeEveryMs = 500;
 
     struct State

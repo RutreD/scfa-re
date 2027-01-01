@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
@@ -167,6 +168,7 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			"cpus":      a.m.cpusWithLobbies(), "lobbies": a.liveLobbies(), "ai": aiKeys,
 			"nodes": a.m.nodes(), "links": a.m.links(), // plan WP17.16
 			"rtt_echo": a.rttEcho, "rtt_echo_counts": a.echoCounts(),
+			"game_version": a.settings.gameVersion(), // issue #855; 0 while it isn't known
 		}})
 	case p == "/api/v1/maps" && r.Method == http.MethodGet:
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "maps": a.mapList("/api/v1/maps/")})
@@ -238,6 +240,13 @@ func (a *api) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			a.lobbyLog(w, r, id, false)
 		case sub == "log/stream" && r.Method == http.MethodGet:
 			a.lobbyLog(w, r, id, true)
+		case sub == "launch" && r.Method == http.MethodGet:
+			text, err := a.m.launchOf(id)
+			if err != nil {
+				fail(w, http.StatusNotFound, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "launch": text})
 		default:
 			a.proxy(w, r, id, "/"+sub)
 		}
@@ -340,13 +349,14 @@ func (a *api) public(w http.ResponseWriter, r *http.Request, rest string) {
 		a.serveSettings(w, r)
 	case rest == "requests" && r.Method == http.MethodPost:
 		var body RequestBody
-		dec := json.NewDecoder(io.LimitReader(r.Body, 64<<10))
+		dec := json.NewDecoder(io.LimitReader(r.Body, 2*maxLaunch)) // a launch's text grows in JSON
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&body); err != nil {
 			fail(w, http.StatusBadRequest, fmt.Errorf("body: %w", err))
 			return
 		}
 		ip := clientIP(r)
+		body.service = a.authorized(r) && (body.LobbyOnly || body.Launch != "")
 		v, status, err := a.m.submitRequest(body, ip)
 		if err != nil {
 			log.Printf("request from %s (%s) refused (%d): %v", strings.TrimSpace(body.Player), ip, status, err)
@@ -472,6 +482,20 @@ func (a *api) proxy(w http.ResponseWriter, r *http.Request, id, sub string) {
 		fail(w, http.StatusNotFound, fmt.Errorf("lobby %s isn't running", id))
 		return
 	}
+	// The options an organiser changes in the lobby (the op set_options): the host's record of it follows.
+	var set struct {
+		Options string `json:"options"`
+	}
+	if r.Method == http.MethodPost && sub == "/api/v1/ops/set_options" {
+		body, err := io.ReadAll(io.LimitReader(r.Body, 64<<10))
+		if err != nil {
+			fail(w, http.StatusBadRequest, fmt.Errorf("body: %w", err))
+			return
+		}
+		_ = json.Unmarshal(body, &set) // the lobby's server answers what is wrong with it
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		r.ContentLength = int64(len(body))
+	}
 	target := &url.URL{Scheme: "http", Host: "127.0.0.1:" + strconv.Itoa(port)}
 	rp := &httputil.ReverseProxy{
 		Rewrite: func(pr *httputil.ProxyRequest) {
@@ -487,6 +511,9 @@ func (a *api) proxy(w http.ResponseWriter, r *http.Request, id, sub string) {
 		ModifyResponse: func(resp *http.Response) error {
 			for _, h := range []string{"Access-Control-Allow-Origin", "Access-Control-Allow-Headers", "Access-Control-Allow-Methods", "Access-Control-Max-Age", "Vary"} {
 				resp.Header.Del(h) // the host's own CORS headers stand
+			}
+			if set.Options != "" && resp.StatusCode == http.StatusOK {
+				a.m.optionsSet(id, set.Options)
 			}
 			return nil
 		},

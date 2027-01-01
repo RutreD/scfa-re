@@ -78,8 +78,10 @@ SCFA_PREREGISTER_INIT(
   moho::register_RD3DTextureResourceTypeInfo
 )
 
-// Moved from moho/resource/ResourceReflectionHelpers.cpp (plan WPL.4): the reflected
-// types of the render device's texture resources, which only render code resolves.
+/**
+ * Moved from moho/resource/ResourceReflectionHelpers.cpp (plan WPL.4): the reflected
+ * types of the render device's texture resources, which only render code resolves.
+ */
 namespace moho::resource_reflection
 {
   namespace

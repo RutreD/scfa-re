@@ -12,6 +12,9 @@
                           touching waters, a dry polder, the contour of each water's own level, the fetch of small lakes, the shore fields against a brute-force
                           reference, the window centre, the source gate against the shader): the real shader on WARP over synthetic maps, exit 1 when one fails;
                           WATERSIMLAB_ONLY=fetch,brute,centre,parity,basins,dry,beach,gate runs a part
+  watersimlab.py dry      the steps that leave the tiles of land out (WaterDryTiles.h) against whole steps, with the
+                          window at rest and moving: the captures have to be the same to the last bit, exit 1 when
+                          they aren't
   watersimlab.py strip    DIR [-o out.png] [--crop x0,y0,x1,y1]   the look images of a run, side by side
   watersimlab.py impact   [--size 6] [--impacts 1] [--gap 0.25] [--seconds 8] [--legacy] [--capillary 100] [--damping 100] [--out DIR]
                           open sea, impacts at the middle: runs the lab and prints the numbers of the splash (ringing of the middle, volume, energy,
@@ -25,6 +28,7 @@
 The captures are the format of the in-game recorder (tools/waterrec.py reads them too).
 """
 import argparse
+import filecmp
 import math
 import os
 import subprocess
@@ -49,6 +53,22 @@ def run(terrain='coast', seconds=40.0, start=20.0, every=4.0, out=OUT, src=SRC, 
     cmd += list(extra)
     subprocess.run(cmd, check=True)
     return out
+
+
+def dry():
+    wrong = 0
+    for terrain in ('coast', 'bay', 'beach'):
+        for scroll in ('0', '1'):
+            dirs = [os.path.join(LAB_ROOT, 'lab_dry', f'{terrain}_{scroll}_{way}') for way in ('whole', 'left')]
+            for way, out in enumerate(dirs):
+                extra = ('--n', '1024', '--scroll', scroll, '--dry', str(way))
+                run(terrain, 6.0, 0.5, 0.5, out, look=0, extra=extra)
+            names = sorted(f for f in os.listdir(dirs[0]) if f.startswith('rec_'))
+            _, differ, unread = filecmp.cmpfiles(dirs[0], dirs[1], names, shallow=False)
+            differ += unread
+            print(f'{terrain}, scroll {scroll}: {len(names)} captures, {len(differ)} differ')
+            wrong += len(differ) + (not names)
+    return 1 if wrong else 0
 
 
 def distance_to_land(land, n):
@@ -448,6 +468,7 @@ def main():
     t = sub.add_parser('selftest')
     t.add_argument('--terrain', default='coast')
     sub.add_parser('gate')
+    sub.add_parser('dry')
     d = sub.add_parser('domains')
     d.add_argument('--src', default=SRC)
     s = sub.add_parser('strip')
@@ -503,6 +524,8 @@ def main():
         cmd_metrics(a.dir)
     elif a.cmd == 'gate':
         sys.exit(cmd_gate())
+    elif a.cmd == 'dry':
+        sys.exit(dry())
     elif a.cmd == 'domains':
         sys.exit(cmd_domains(a.src))
     elif a.cmd == 'selftest':

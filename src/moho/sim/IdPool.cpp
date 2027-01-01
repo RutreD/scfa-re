@@ -184,9 +184,9 @@ void IdPool::MemberDeserialize(
     archive->ReadUInt(&slots);
     mSubRes2.Reset();
     for (std::uint32_t slot = 0; slot < slots; ++slot) {
-      BVIntSet snapshot{};
-      archive->Read(scfa::CachedLookup<BVIntSet>(BVIntSet::sType), &snapshot, NullOwnerRef());
-      mSubRes2.PushSnapshot(snapshot);
+      // Read in its place, as a copy would lose the room of its words.
+      archive->Read(scfa::CachedLookup<BVIntSet>(BVIntSet::sType), &mSubRes2.mData[mSubRes2.mEnd], NullOwnerRef());
+      mSubRes2.mEnd = (mSubRes2.mEnd + 1) % kHistoryCapacity;
     }
   }
 }
@@ -211,8 +211,7 @@ void IdPool::MemberSerialize(
     }
     archive->WriteUInt(slots);
     for (int index = mSubRes2.mStart; index != mSubRes2.mEnd; index = (index + 1) % kHistoryCapacity) {
-      BVIntSet snapshot = mSubRes2.mData[index];
-      archive->Write(scfa::CachedLookup<BVIntSet>(BVIntSet::sType), &snapshot, NullOwnerRef());
+      archive->Write(scfa::CachedLookup<BVIntSet>(BVIntSet::sType), &mSubRes2.mData[index], NullOwnerRef());
     }
     return;
   }

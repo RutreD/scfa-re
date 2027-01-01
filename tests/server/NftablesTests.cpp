@@ -47,7 +47,9 @@ namespace
     EXPECT_EQ(scfa::server::NftablesElementText(Ip("2001:db8:aa:bb:1:2:3:4")), "2001:db8:aa:bb::/64");
   }
 
-  // Issue #160: IPv6 addresses go into their own set by /64; one /64 is one element.
+  /**
+   * Issue #160: IPv6 addresses go into their own set by /64; one /64 is one element.
+   */
   TEST(
     Nftables,
     Ipv6ListedByPrefix

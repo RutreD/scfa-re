@@ -13,7 +13,7 @@
 # init files of its own, in %LocalAppData%\scfa-re\init: they fix those two folders and run FAF's for all else. FAF's
 # files and the game data change together, also when the game installs an update and starts again: a copy would be old.
 # The exit status is the program's.
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/ScfaDelete.cmake")
 
 function(fail)
@@ -168,9 +168,11 @@ get_filename_component(program "${program}" ABSOLUTE)
 string(REPLACE " " ";" under "${under}")
 if(under)
   list(GET under 0 first)
-  find_program(found "${first}" NO_CACHE)
-  if(NOT found)
-    fail("${first} is not installed: `scfa health` says how to get it.")
+  if(NOT first MATCHES "/") # else a program of the checkout, by its path from the current folder
+    find_program(found "${first}" NO_CACHE)
+    if(NOT found)
+      fail("${first} is not installed: `scfa health` says how to get it.")
+    endif()
   endif()
 endif()
 # A quoted variable is one argument, whatever is in it. Only the variables' names are read as code.

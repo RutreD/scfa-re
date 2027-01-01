@@ -117,20 +117,26 @@ namespace scfa::remote::client
     std::int32_t& lastBeamsBeat
   );
 
-  /** What the game's session lends the effects a client hosts. Either may be empty (no camera: nothing is drawn). */
+  /**
+   * What the game's session lends the effects a client hosts. Either may be empty (no camera: nothing is drawn).
+   */
   struct SEffectHostWorld
   {
     std::function<void(fa::vector<moho::GeomCamera3>&)> cameras; // the session's cameras now, copied
     std::function<moho::STIMap*()> map;                          // the session's map, or null
   };
 
-  /** One entity of the client's world as the hosted effects read it (moho::IEffectFollowTarget). */
+  /**
+   * One entity of the client's world as the hosted effects read it (moho::IEffectFollowTarget).
+   */
   class CClientFollowTarget final : public moho::IEffectFollowTarget
   {
   public:
     static constexpr int kHistorySamples = 25; // `PositionHistory::kSampleCount`
 
-    /** What a beat's frame left of the entity (`CSyncRebuilder::FindHeld`). */
+    /**
+     * What a beat's frame left of the entity (`CSyncRebuilder::FindHeld`).
+     */
     struct SState
     {
       moho::VTransform current; // the sim's `mCurTransform` in its effect tick: the beat before the one shown
@@ -152,9 +158,13 @@ namespace scfa::remote::client
      * `current` goes in after the old one.
      */
     void Update(const SState& state);
-    /** The client no longer holds it: the effects that follow it end (`Dying`). Its last state stays. */
+    /**
+     * The client no longer holds it: the effects that follow it end (`Dying`). Its last state stays.
+     */
     void MarkGone() noexcept;
-    /** Plan WP9.5: a collision beam's length (`CollisionBeamEntity::mLastBeamLength`). */
+    /**
+     * Plan WP9.5: a collision beam's length (`CollisionBeamEntity::mLastBeamLength`).
+     */
     void LearnBeamLength(float length) const noexcept;
     [[nodiscard]] bool HasBeamLength() const noexcept
     {
@@ -212,7 +222,9 @@ namespace scfa::remote::client
     mutable float mBeamLength = 0.0f;
   };
 
-  /** What `CClientEffects` did, over the whole session. */
+  /**
+   * What `CClientEffects` did, over the whole session.
+   */
   struct SHostedEffectCounts
   {
     std::uint64_t beats = 0;
@@ -249,7 +261,9 @@ namespace scfa::remote::client
     CClientEffects(const CClientEffects&) = delete;
     CClientEffects& operator=(const CClientEffects&) = delete;
 
-    /** `ended(id)` for each effect that ended by itself (the applier's `Ended`). */
+    /**
+     * `ended(id)` for each effect that ended by itself (the applier's `Ended`).
+     */
     void SetEndedHandler(
       std::function<void(std::uint32_t)> ended
     )
@@ -271,17 +285,19 @@ namespace scfa::remote::client
     }
 
     /**
-     * Before a view's effects lane: its beat, the focus army, the view's grids (as the client holds them after this
-     * view), and the targets refreshed from the frame just applied (gone ones marked).
+     * Before a view's effects lane: its sim tick and beat, the focus army, the view's grids (as the client holds them
+     * after this view), and the targets refreshed from the frame just applied (gone ones marked).
      */
-    void BeginBeat(std::uint32_t beat, int focusArmy, const std::vector<wire::SGridSlot>& grids);
+    void BeginBeat(std::uint32_t tick, std::uint32_t beat, int focusArmy, const std::vector<wire::SGridSlot>& grids);
     /**
      * After it: one tick of every effect, the purge (each effect that ended by itself is reported), and the particle
      * buffer into `packet` (null: dropped).
      */
     void EndBeat(moho::SSyncData* packet);
 
-    /** Spans recorded during the last `EndBeat` for own/led units, ready to rebase at display time. */
+    /**
+     * Spans recorded during the last `EndBeat` for own/led units, ready to rebase at display time.
+     */
     [[nodiscard]] std::vector<SHostedEffectSpan> TakeLastSpans() noexcept
     {
       return std::move(mLastSpans);
@@ -290,7 +306,9 @@ namespace scfa::remote::client
     {
       return mCounts;
     }
-    /** Effects alive now, and the entities they follow. */
+    /**
+     * Effects alive now, and the entities they follow.
+     */
     [[nodiscard]] std::size_t Alive() const noexcept;
     [[nodiscard]] std::size_t Targets() const noexcept
     {
@@ -305,7 +323,9 @@ namespace scfa::remote::client
      * destroys until its `DestroyEffect` returns (so an effect tick observer can still ask).
      */
     [[nodiscard]] bool ServerId(const moho::IEffect* effect, std::uint32_t& id) const;
-    /** Whether an effect with the server's id `id` is hosted now. */
+    /**
+     * Whether an effect with the server's id `id` is hosted now.
+     */
     [[nodiscard]] bool Hosts(
       const std::uint32_t id
     ) const noexcept
@@ -313,12 +333,13 @@ namespace scfa::remote::client
       return mEffects.contains(id);
     }
 
-    // moho::IEffectHost
+    /**
+     * moho::IEffectHost
+     */
     [[nodiscard]] moho::SParticleBuffer* ParticleBuffer() override;
     [[nodiscard]] std::uint32_t CurTick() const override
     {
-      // The sim's tick counts the beats it ticked: the beat less those the server said it didn't (plan WP9.5).
-      return mBeat - mUntickedBeats;
+      return mTick;
     }
     [[nodiscard]] const fa::vector<moho::GeomCamera3>& Cameras() const override
     {
@@ -332,7 +353,9 @@ namespace scfa::remote::client
     [[nodiscard]] float WaterElevationAt(float x, float z) const override;
     [[nodiscard]] float TerrainElevationAt(float x, float z) const override;
 
-    // IEffectLaneTarget
+    /**
+     * IEffectLaneTarget
+     */
     [[nodiscard]] bool HoldsEntity(std::int32_t entity, bool orRemoved) const override;
     [[nodiscard]] bool Create(
       std::uint32_t id,
@@ -346,16 +369,19 @@ namespace scfa::remote::client
     void Unticked() override
     {
       mUnticked = true;
-      ++mUntickedBeats;
       ++mCounts.untickedBeats;
     }
 
   private:
     using TargetPtr = std::shared_ptr<CClientFollowTarget>;
 
-    /** The target of a client entity id (made on first use), or null when the client doesn't hold it. */
+    /**
+     * The target of a client entity id (made on first use), or null when the client doesn't hold it.
+     */
     [[nodiscard]] TargetPtr Target(std::int32_t entity, bool orRemoved);
-    /** Fills `out` from the rebuilder's view of `id`; false when it holds none. */
+    /**
+     * Fills `out` from the rebuilder's view of `id`; false when it holds none.
+     */
     [[nodiscard]] bool ReadState(std::uint32_t id, bool orRemoved, CClientFollowTarget::SState& out) const;
     [[nodiscard]] moho::IEffect* Find(std::uint32_t id) const;
 
@@ -366,16 +392,18 @@ namespace scfa::remote::client
     std::unique_ptr<moho::CHostedEffectManager> mManager;
     std::function<void(std::uint32_t)> mEnded;
     LeadFn mLead;
-    // By server id and back; looked up only (their order reaches nothing).
+    /**
+     * By server id and back; looked up only (their order reaches nothing).
+     */
     std::unordered_map<std::uint32_t, moho::IEffect*> mEffects;
     std::unordered_map<const moho::IEffect*, std::uint32_t> mIds;
     std::unordered_map<std::uint32_t, TargetPtr> mTargets; // by client entity id, while held
     std::shared_ptr<moho::SParticleBuffer> mParticles;
     std::vector<SHostedEffectSpan> mLastSpans; // recorded during `EndBeat` for rebasing at display time
     fa::vector<moho::GeomCamera3> mCameras;
-    std::uint32_t mBeat = 0;
-    bool mUnticked = false;           // this beat's lane said the sim didn't tick (`Unticked`)
-    std::uint32_t mUntickedBeats = 0; // such beats, over the session
+    std::uint32_t mTick = 0; // the sim's tick of this beat (GameTick.h)
+    std::uint32_t mBeat = 0; // and the server's beat, which `mLead` counts in
+    bool mUnticked = false;  // this beat's lane said the sim didn't tick (`Unticked`)
     int mFocusArmy = -1;
     const std::vector<wire::SGridSlot>* mGrids = nullptr;
     moho::STIMap* mMap = nullptr;

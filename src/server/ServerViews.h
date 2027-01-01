@@ -53,7 +53,9 @@ namespace scfa::server
   class CServerNet;
   class CEffectOpRecorder;
 
-  /** The `GameInfo` message for a player (remote/net/GameLinks.h). */
+  /**
+   * The `GameInfo` message for a player (remote/net/GameLinks.h).
+   */
   [[nodiscard]] std::vector<std::uint8_t>
   MakeGameInfo(float mapSizeX, float mapSizeZ, std::int32_t army, std::uint32_t source, bool fogOfWar);
 
@@ -97,7 +99,9 @@ namespace scfa::server
   class CServerViews final : public remote::CViewLanes
   {
   public:
-    /** `players`: army to uid. `teams`: one view per team and each player's own units (remote/ViewPackets.h). */
+    /**
+     * `players`: army to uid. `teams`: one view per team and each player's own units (remote/ViewPackets.h).
+     */
     CServerViews(
       const remote::wire::SContentTables& tables,
       moho::RRuleGameRules& rules,
@@ -111,11 +115,15 @@ namespace scfa::server
     ~CServerViews() override;
 
     void Install();
-    /** Added in our engine implementation: a test tool; every view message's beat, army, size and hash go to this
-     * file as CSV, so two hosts of one game can be compared. */
+    /**
+     * Added in our engine implementation: a test tool; every view message's beat, army, size and hash go to this
+     * file as CSV, so two hosts of one game can be compared.
+     */
     [[nodiscard]] bool WriteViewDigests(const std::string& path);
-    /** Added in our engine implementation: a test tool; the frames carry the beat's time instead of this host's
-     * clock, the one field of a view that differs between two hosts of one game. */
+    /**
+     * Added in our engine implementation: a test tool; the frames carry the beat's time instead of this host's
+     * clock, the one field of a view that differs between two hosts of one game.
+     */
     void UseBeatClock() noexcept
     {
       mBeatClock = true;
@@ -134,32 +142,44 @@ namespace scfa::server
      * recorded from now on (this sets `gEffectOpHook`).
      */
     void EnableEffectOps(bool route = true);
-    /** Call with the sim stopped. */
+    /**
+     * Call with the sim stopped.
+     */
     void Uninstall();
-    /** What the effects lanes carried, for the console; empty without `EnableEffectOps`. After `Uninstall`. */
+    /**
+     * What the effects lanes carried, for the console; empty without `EnableEffectOps`. After `Uninstall`.
+     */
     [[nodiscard]] std::string EffectReport() const;
-    /** Plan WP5.14: what the command-records lanes carried; empty without `EnableCommandRecords`. After `Uninstall`. */
+    /**
+     * Plan WP5.14: what the command-records lanes carried; empty without `EnableCommandRecords`. After `Uninstall`.
+     */
     [[nodiscard]] std::string CommandReport() const;
 
     [[nodiscard]] std::uint64_t Failures() const noexcept
     {
       return mFailures;
     }
-    /** #178: the game speed the frames carry (the requested sim rate), from any thread. */
+    /**
+     * #178: the game speed the frames carry (the requested sim rate), from any thread.
+     */
     void SetFrameSimRate(
       const int rate
     ) noexcept
     {
       mFrameSimRate.store(rate, std::memory_order_relaxed);
     }
-    /** Plan WP15.4: the pause counts to show the players; before `Install`. */
+    /**
+     * Plan WP15.4: the pause counts to show the players; before `Install`.
+     */
     void SetPauseBook(
       std::shared_ptr<const CPauseBook> book
     )
     {
       mPauseBook = std::move(book);
     }
-    /** What the views have been made of so far, for the console. */
+    /**
+     * What the views have been made of so far, for the console.
+     */
     [[nodiscard]] std::string LaneReport() const;
     /**
      * Issue #190, from any thread: player `uid`'s view gets the game's score history at the next beat's sync
@@ -176,9 +196,13 @@ namespace scfa::server
      * itself and may become a carried one later.
      */
     void SleepArmy(std::size_t army);
-    /** Issue #723, on the sim's thread (the beat hook): `army`'s views are built from this beat on, the first whole. */
+    /**
+     * Issue #723, on the sim's thread (the beat hook): `army`'s views are built from this beat on, the first whole.
+     */
     void WakeArmy(std::size_t army);
-    /** Issue #723, before `Install`: called on the sim's thread with each beat, before the beat's views are built. */
+    /**
+     * Issue #723, before `Install`: called on the sim's thread with each beat, before the beat's views are built.
+     */
     void SetBeatHook(
       std::function<void(std::uint32_t beat)> hook
     )
@@ -188,22 +212,32 @@ namespace scfa::server
 
   protected:
     void OnBeatChanges(moho::Sim& sim, const moho::SSyncData& packet) override;
-    /** Last beat's views are over, so the id maps are quiet: the players' commands go in, and whoever left loses their
-     * view. */
+    /**
+     * Last beat's views are over, so the id maps are quiet: the players' commands go in, and whoever left loses their
+     * view.
+     */
     void OnBeatStarting() override;
     void OnLanesEncoded(std::size_t army, const SLanes& lanes) override;
-    /** Plan WP11: each beat's Lua lane goes as its own `LuaSync` message once `Sim::Sync` has routed the beat's table.
+    /**
+     * Plan WP11: each beat's Lua lane goes as its own `LuaSync` message once `Sim::Sync` has routed the beat's table.
      */
     void OnLuaRouterMade(remote::CSyncRouter& router) override;
     void OnLuaRouterBeat(moho::Sim& sim, remote::CSyncRouter& router) override;
-    /** Plan WP11 step 4: the beat's new session-table entries go to every player before the beat's views. */
+    /**
+     * Plan WP11 step 4: a player's new session-table entries go before the beat's view that names them.
+     */
+    void OnTablesRecord(std::size_t army, const remote::wire::BitWriter& record) override;
     void OnViewFrames(moho::Sim& sim) override;
     void OnViewsFinished() override;
 
   private:
-    /** The beat's decals and sounds lanes for each player (wire/DecalSoundLanes.h), on the sim thread. */
+    /**
+     * The beat's decals and sounds lanes for each player (wire/DecalSoundLanes.h), on the sim thread.
+     */
     void GatherDecalsAndSounds(moho::Sim& sim);
-    /** #795: each player's own land units with a planned path (wire/PathLane.h), on the sim thread. */
+    /**
+     * #795: each player's own land units with a planned path (wire/PathLane.h), on the sim thread.
+     */
     void GatherOwnPaths(moho::Sim& sim);
 
     std::shared_ptr<const CPauseBook> mPauseBook;
@@ -216,7 +250,9 @@ namespace scfa::server
     std::vector<std::size_t> mLuaResyncs; // plan WP14.1: returning players' views, for the next `OnLuaRouterBeat`
     std::mutex mScoreLock;
     std::vector<std::int32_t> mScoreHistories; // issue #190: players owed the score history (`SendScoreHistory`)
-    // Issue #538, under mScoreLock: the game's end for the next `OnLuaRouterBeat` (`EndGame`).
+    /**
+     * Issue #538, under mScoreLock: the game's end for the next `OnLuaRouterBeat` (`EndGame`).
+     */
     std::optional<std::vector<std::pair<std::int32_t, std::string>>> mGameEnd;
     std::uint32_t mViewMask = 0u;
     std::uint32_t mAsleep = 0u; // `SleepArmy`: registered armies whose views are not built yet
@@ -231,11 +267,13 @@ namespace scfa::server
     std::atomic<std::uint64_t> mCommandLanes{0}; // lanes with any record
     std::atomic<int> mFrameSimRate{0};
     std::chrono::steady_clock::time_point mStart = std::chrono::steady_clock::now();
-    std::atomic<std::uint64_t> mTableBytes{0}; // one player's share
+    std::atomic<std::uint64_t> mTableBytes{0}; // summed over the players
     std::atomic<std::uint64_t> mTableRecords{0};
-    remote::wire::CSessionTableWriters mSessionTables; // one for every view (`EnableSessionTables`)
-    // Plan WP9.1 step 3 (`EnableEffectOps`). `mEffectBeat` is written on the sim thread in `OnViewFrames`, before the
-    // beat's views start, and only read by them; each player's names and lane are its own job's.
+    remote::wire::CSessionTableWriters mSessionTables; // what every view's records name (`EnableSessionTables`)
+    /**
+     * Plan WP9.1 step 3 (`EnableEffectOps`). `mEffectBeat` is written on the sim thread in `OnViewFrames`, before the
+     * beat's views start, and only read by them; each player's names and lane are its own job's.
+     */
     struct SEffectReceiver
     {
       CEffectLaneNames names; // every op to every view
@@ -255,8 +293,10 @@ namespace scfa::server
     std::uint64_t mEffectOpsTaken = 0;
     std::uint64_t mEffectOpBytes = 0; // the beats' ops once (without names), as every view gets them
     std::uint32_t mEffectMaxBeatBytes = 0;
-    // The decals and sounds lanes: written on the sim thread in `OnViewFrames`, before the beat's views start, and
-    // only read by them, as the effects lane.
+    /**
+     * The decals and sounds lanes: written on the sim thread in `OnViewFrames`, before the beat's views start, and
+     * only read by them, as the effects lane.
+     */
     struct SDecalCache
     {
       std::uint32_t created = 0;
@@ -289,6 +329,7 @@ namespace scfa::server
     std::uint64_t mSplatsMade = 0;   // by the sim, once each
     std::int32_t mBeatPausedBy = -1; // the beat's `Sim::mPausedByCommandSource`, as the decals
     bool mBeatTicked = true;         // whether the sim ticked in the beat, for its state lane
+    std::int32_t mBeatStood = 0;     // beats so far the sim didn't tick (`mCurBeat - mCurTick`), likewise
     // #795, the path lane: the paths are gathered on the sim thread in `OnViewFrames`, as the decals; each player's
     // sender (what its client holds) is its own job's.
     std::array<std::vector<remote::wire::SUnitPath>, remote::wire::CDecalRoutes::kArmies> mOwnPaths;

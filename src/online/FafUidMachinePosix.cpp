@@ -32,7 +32,9 @@ namespace scfa::online
       }
     }
 
-    /** What `command` prints through the shell, trimmed; "invalid" when it can't start. */
+    /**
+     * What `command` prints through the shell, trimmed; "invalid" when it can't start.
+     */
     std::string Run(
       const char* const command
     )
@@ -51,7 +53,9 @@ namespace scfa::online
       return out;
     }
 
-    /** The first group of `pattern` in `text`, else "invalid". */
+    /**
+     * The first group of `pattern` in `text`, else "invalid".
+     */
     std::string Match(
       const std::string& text,
       const char* const pattern
@@ -78,7 +82,9 @@ namespace scfa::online
       return text;
     }
 
-    /** A DMI file, else the same name under /sys/class/virtual (faf-uid's fallback). */
+    /**
+     * A DMI file, else the same name under /sys/class/virtual (faf-uid's fallback).
+     */
     std::string Dmi(
       const std::string& name
     )
@@ -90,7 +96,9 @@ namespace scfa::online
       return value;
     }
 
-    /** jsoncpp's asString for what lsblk prints: a string as it is, null "", a number or bool as text. */
+    /**
+     * jsoncpp's asString for what lsblk prints: a string as it is, null "", a number or bool as text.
+     */
     std::string AsString(
       const JsonNode* const node
     )
@@ -128,7 +136,9 @@ namespace scfa::online
       return false;
     }
 
-    /** The serial number of the disk that holds "/", from lsblk. */
+    /**
+     * The serial number of the disk that holds "/", from lsblk.
+     */
     std::string RootDiskSerial()
     {
       const auto parsed = ParseJson(Run("lsblk --json -o SERIAL,NAME,MOUNTPOINT"));

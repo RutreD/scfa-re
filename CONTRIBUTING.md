@@ -8,8 +8,32 @@ Thanks for helping. This engine has one job above all others: play every game ex
 - Say when you start, so nobody else does the same work: comment "working on this" on the issue, or open a draft PR early. Check open issues and draft PRs before you begin. If you stop, say so, so someone else can take it over.
 - One topic per pull request. A bug fix, a refactor and a new switch are three PRs.
 - The engine is licensed under `AGPL-3.0-or-later` ([LEGAL.md](LEGAL.md)). A pull request gives your change under that license and lets the maintainer license it under another free or open-source license later ([Contributions](LEGAL.md#contributions)). Code from another project says where it comes from and under which license.
-- The checks in `.github/workflows` run only in Draiget/scfa-re: in a fork they are skipped, so a fork's pushes use none of its Actions minutes and need none of this repository's secrets. A pull request here runs them.
+- To try a check in your fork, open `Actions`, select the workflow, then choose `Run workflow` and your branch. A fork's pushes skip these checks. Run `scfa format` to format your changed lines before you push.
 - Build and run it yourself, on x64 and x86: [Build](README.md#build). `.\build.ps1 -Arch both` builds both. A pull request whose description says it was not built, or not run, is closed without review.
+
+### Workflows you cannot run by hand in a fork
+
+- **AddressSanitizer**: looks at upstream `master` alone, after a merge and every night. `scfa test memory` runs the same tests on your computer.
+- **Change plan**: needs the build graphs from upstream master.
+- **Commit titles**: checks titles using the pull request's base branch.
+- **Docs**: uses the site's deploy key and publishes to GitHub Pages.
+- **Cache entries**: deletes replaced entries of the upstream cache.
+- **Downloads for the cache**: fills and cleans the cache on upstream master.
+- **Format**: checks changed lines using the pull request's base branch.
+- **Guards**: reads and removes review labels on upstream pull requests.
+- **Nightly release**: uses upstream parity results and can publish releases.
+- **Nightly retry**: reruns failed upstream nightly jobs.
+- **PR labels**: sets labels on upstream pull requests.
+- **PR sim impact**: checks the PR description from the base branch.
+- **Parity prewarm**: fills the replay cache and uses protected game data.
+- **Playtest labels**: labels the FAF Develop reports of the upstream issues.
+- **Record profiles**: plays recorded games for the profiles that releases take, with protected game data.
+- **Replay check**: needs the replay label or a maintainer's manual run and protected game data.
+- **Replay parity**: uses the upstream replay cache and protected game data.
+- **Scam comments**: hides comments on upstream issues and pull requests.
+- **Shipped form**: opens and closes the upstream issue about builds that fail on master.
+- **Sign a release**: signs an upstream release with the project's key.
+- **Tool updates**: updates the upstream issue that tracks new tool releases.
 
 ## Build, test and check with the commands
 
@@ -29,6 +53,8 @@ One file in [`docs/rules`](docs/rules) for each, and **its name is the rule**, s
 - [A change to a check needs a maintainer](docs/rules/a-change-to-a-check-needs-a-maintainer.md)
 - [A command deletes for good](docs/rules/a-command-deletes-for-good.md)
 - [A command says what it does and guesses nothing](docs/rules/a-command-says-what-it-does-and-guesses-nothing.md)
+- [A document links what changes](docs/rules/a-document-links-what-changes.md)
+- [A module stays within its declared architecture](docs/rules/a-module-stays-within-its-declared-architecture.md): where a file goes, and what it may use.
 - [A program prints only what one acts on](docs/rules/a-program-prints-only-what-one-acts-on.md)
 - [A rule file is named by its rule](docs/rules/a-rule-file-is-named-by-its-rule.md)
 - [A rule is short, structured and linked](docs/rules/a-rule-is-short-structured-and-linked.md)
@@ -37,9 +63,12 @@ One file in [`docs/rules`](docs/rules) for each, and **its name is the rule**, s
 - [A warning stops the build](docs/rules/a-warning-stops-the-build.md)
 - [Every build setting stands in `cmake/settings`](docs/rules/every-build-setting-stands-in-cmake-settings.md)
 - [Every command serves every system or says why](docs/rules/every-command-serves-every-system-or-says-why.md)
+- [Every default key is on a small keyboard](docs/rules/every-default-key-is-on-a-small-keyboard.md)
 - [Every gain stays and the cause is cured](docs/rules/every-gain-stays-and-the-cause-is-cured.md)
+- **[Every platform difference has one owner and a mark](docs/rules/every-platform-difference-has-one-owner-and-a-mark.md)**: where a system, processor, compiler or library could change a result. [The list](docs/platforms/README.md).
 - [Every possible optimization is on by default](docs/rules/every-possible-optimization-is-on-by-default.md)
 - [Every program fails early, loudly and never stalls](docs/rules/every-program-fails-early-loudly-and-never-stalls.md)
+- [Every raise brings its new abilities](docs/rules/every-raise-brings-its-new-abilities.md)
 - [Every script passes its linter](docs/rules/every-script-passes-its-linter.md)
 - **[Every version stands in one file](docs/rules/every-version-stands-in-one-file.md)**: `cmake/settings/tools.cmake`, for tools, libraries, images and SDKs.
 - [No compiler option may change simulation results](docs/rules/no-compiler-option-may-change-simulation-results.md)
@@ -53,7 +82,7 @@ One file in [`docs/rules`](docs/rules) for each, and **its name is the rule**, s
 Reviewing a change means checking it, and the maintainers can't test every pull request from scratch. So every pull request brings its own proof:
 
 1. **Evidence for every change.** The template's **Evidence** section says, for each change, what shows the problem and what shows the change fixes it: a replay ID and the beat it goes wrong at, log lines, a crash stack, before/after screenshots or a video for UI and rendering, the test that covers it. A change with no evidence behind it is taken out of the PR or the PR is closed. "Should work" is not evidence.
-2. **Replays on x64 and x86, for sim code only.** A pull request that touches code the sim runs, shared containers included, plays the core set from [docs/development/PR_REPLAY_CHECK.md](docs/development/PR_REPLAY_CHECK.md) on both architectures and lists every replay in the **Testing** table, failures included ([Sim parity](#sim-parity-the-rule-that-decides-most-reviews), rule 5). The `PR sim impact` check fails with fewer than 3 different replays on x64 or on x86. Everything else needs no replays: UI and its Lua, rendering, audio, movies, lobby and network, replay controls, tools, build files, documentation. Its proof is the Evidence section.
+2. **Replays on x64 and x86, for sim code only.** A pull request that touches code the sim runs, shared containers included, plays the core set from [docs/development/PR_REPLAY_CHECK.md](docs/development/PR_REPLAY_CHECK.md) on both architectures and lists every replay in the **Testing** table, failures included ([Sim parity](#sim-parity-the-rule-that-decides-most-reviews), rule 5). The `PR sim impact` check fails with fewer than 3 different replays on x64 or on x86. Everything else needs no replays: UI and its Lua, rendering, audio, movies, lobby and network, replay controls, tools, build files, documentation. Its proof is the Evidence section. One build change does need them: another compiler version or other optimisation, floating-point or CPU options, as they change the machine code of the simulation.
 
 ## Sim parity: the rule that decides most reviews
 
@@ -108,9 +137,19 @@ scfa format
 
 It fetches that clang-format by its digest, once, and leaves the one of your computer alone. New files are included once `git add` knows them.
 
+A comment above a declaration is a block, also when it is one line long:
+
+```cpp
+/**
+ * How many threads this process has.
+ */
+```
+
+Not `/** ... */` on one line, `///` or `//`. Notes inside a function stay `//`, and a comment beside a member stays `///<`.
+
 ### Language level
 
-The code is C++23. Windows builds use clang-cl with Microsoft's standard library. Linux builds use an older clang and its libc++, the row `LINUX llvm` of [`cmake/settings/tools.cmake`](cmake/settings/tools.cmake), which has less of the C++23 library. Use only what both have; the Linux jobs fail otherwise.
+The code is C++23. Each system compiles it with the standard library of its own compiler, in the versions of [`tools.cmake`](cmake/settings/tools.cmake): Microsoft's on Windows, libc++ on Linux, macOS and Android, which has less of the C++23 library. Use only what all have; the jobs of the others fail otherwise.
 
 Prefer the C++23 spelling where it fits:
 
@@ -120,13 +159,13 @@ Prefer the C++23 spelling where it fits:
 - An explicit object parameter (`template <class Self> auto& Get(this Self& self)`) instead of a const and a mutable copy of the same method, or a CRTP base.
 - A function that can fail returns `std::expected<T, std::string>` (`std::expected<void, std::string>` when there is no value), not a `bool` and an error out-parameter: the engine's own code does this throughout. Success text that the old message parameter also carried goes in the value (`std::expected<std::string, std::string>`). `std::optional`'s `and_then`, `transform` and `or_else`. `std::ranges::to`. `if consteval`.
 
-That libc++ lacks `std::flat_map`, `std::move_only_function`, `std::generator`, `std::stacktrace`, `std::out_ptr`, `std::bind_back`, `std::spanstream`, `std::ranges::contains`, `std::ranges::fold_left`, and `views::zip`, `views::enumerate`, `views::chunk` and `views::stride`. That clang lacks `[[assume]]`. It does support explicit object parameters but leaves `__cpp_explicit_this_parameter` undefined, so don't test that macro.
+[libc++'s status page](https://libcxx.llvm.org/Status/Cxx23.html) says which release brought what. No release has `std::move_only_function`, `std::generator`, `std::stacktrace`, `std::spanstream` and `views::chunk` yet. The NDK's and Xcode's libc++ is older than the one for Linux: `views::zip`, `views::enumerate`, `views::stride` and `std::ranges::fold_left` came late and may lack there.
 
 Keep `SCFA_UNREACHABLE`, which reports an error and carries on. For a point no input can reach, such as the end of a switch that returns for every value of an enum the engine itself produces, use `SCFA_UNREACHABLE()` (`scfa/core/utils/Unreachable.h`): `std::unreachable()` in release builds, a report and an abort otherwise. Never use it where the value can come from a replay, the network, Lua or a file.
 
 ### Platform guards
 
-Platform code tests the macros in [src/platform/PlatformDefines.h](src/platform/PlatformDefines.h), never the compilers' own (`_WIN32`, `__linux__`, `__ANDROID__`, `__APPLE__`): `#if SCFA_PLATFORM_WINDOWS` and `#if SCFA_PLATFORM_POSIX`. Code that every POSIX system shares (the SDL window layer, `src/platform/posix/`, sockets, threads) tests `SCFA_PLATFORM_POSIX`, so the macOS port gets it too. `SCFA_PLATFORM_LINUX`, `SCFA_PLATFORM_MACOS` and `SCFA_PLATFORM_ANDROID` (Android, which is Linux to the other macros: what its C library, bionic, has or lacks) are only for something one system has, named in a comment on the same line: `#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS sets SO_NOSIGPIPE`. The `platform-macros` check fails a pull request that adds a line breaking this; run it before pushing with `python .github/scripts/platform_macros.py --diff origin/master HEAD`.
+Platform code tests the macros in [src/platform/PlatformDefines.h](src/platform/PlatformDefines.h), never the compilers' own (`_WIN32`, `__linux__`, `__ANDROID__`, `__APPLE__`): `#if SCFA_PLATFORM_WINDOWS` and `#if SCFA_PLATFORM_POSIX`. Code that every POSIX system shares (the SDL window layer, `src/platform/posix/`, sockets, threads) tests `SCFA_PLATFORM_POSIX`, so the macOS port gets it too. `SCFA_PLATFORM_LINUX`, `SCFA_PLATFORM_MACOS` and `SCFA_PLATFORM_ANDROID` (Android, which is Linux to the other macros: what its C library, bionic, has or lacks) are only for something one system has, named in a comment on the same line: `#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS sets SO_NOSIGPIPE`. The `platform-macros` check fails a pull request that adds a line breaking this; run it before pushing with `cmake -P cmake/gates/Check.cmake platform-macros origin/master HEAD`.
 
 ## Writing tests
 
@@ -139,7 +178,7 @@ Use **GoogleTest (GTest)** for all unit and integration tests. Do not roll custo
   - Register the executable with `add_test(NAME <name> COMMAND <target>)`.
   - Set IDE grouping: `set_target_properties(<target> PROPERTIES FOLDER "Tests/<Subgroup>")`.
   - Label tests for CTest selection: `set_tests_properties(<name> PROPERTIES LABELS "<Label>")`.
-  - The `scfa_tests` target builds every executable of the engine build that links `gtest` or `gtest_main` ([cmake/ScfaTests.cmake](cmake/ScfaTests.cmake)), so a new test needs no list entry. Standalone test projects such as `tests/particles/upload_host` are built on their own.
+  - The `scfa_tests` target builds every executable of the engine build that links `gtest` or `gtest_main` ([cmake/ScfaTests.cmake](cmake/ScfaTests.cmake)), so a new test needs no list entry.
 - **Existing tests group**: All existing test suites converted from custom harnesses belong to the `Existing` group (suite names prefixed with `Existing_`, CTest label `Existing`, CMake folder `Tests/Existing`, and grouped under the `existing_tests` custom build target). New tests should define clear suite names for their module without the `Existing_` prefix.
 - **Running tests** ([all commands](README.md#one-command-for-each-task)):
   | Command | Builds and runs |
@@ -159,6 +198,8 @@ Use **GoogleTest (GTest)** for all unit and integration tests. Do not roll custo
 ### How to connect a check
 
 Before a push, `scfa check` runs what the workflows of a pull request run on GitHub. For "passed" to be true, it has to know every one of them. A workflow that it does not know, or a part that is left out without a word, comes back as GitHub's red cross, after the author was told that all is well. So every workflow in `.github/workflows` that a pull request starts has a file of the same name in [`cmake/launch/checks`](cmake/launch/checks), added in the same pull request as the workflow. The workflow [`check-files.yml`](.github/workflows/check-files.yml) fails without it and says which file to create.
+
+Add `workflow_dispatch:` under `on:` to let contributors run the check by hand. Use the `scfa_check_condition` from [`workflows.cmake`](cmake/launch/workflows.cmake) as the job's `if:`. It allows the configured events upstream and only a manual run in a fork. For a job with a secret or write permissions, require `github.repository == 'Draiget/scfa-re'` instead.
 
 The file says what it needs, then runs the workflow's own commands. This one belongs to a workflow `example.yml`:
 
@@ -218,7 +259,7 @@ feat(lua): GetDepositsAroundPoint in the UI state
 docs(switches): sim_Workers takes effect on the next dispatch
 ```
 
-The body says why, and for a fix to match the original game, what shows the difference: a replay and the beat, a log, a side-by-side comparison. Check your titles before pushing (with Node.js):
+The body says why, and for a fix to match the original game, what shows the difference: a replay and the beat, a log, a side-by-side comparison. Check your titles before pushing (with Node.js, from `RELEASE` of [`tools.cmake`](cmake/settings/tools.cmake) on):
 
 ```powershell
 node .github/scripts/commit-lint.js --range origin/master..HEAD
@@ -231,7 +272,7 @@ Commits made before this rule use an older `Area: sentence` style; they stay as 
 
 ### Player notes
 
-Each release carries short notes for players, which FAF Develop's lobby changelog shows. They come from `Player-Note:` lines in the commit messages since the previous release (`tools/release/nightly_notes.py`). A `feat`, `fix` or `perf` commit that changes `src/` or `data/` ends with one:
+Each release carries short notes for players, which FAF Develop's lobby changelog shows. They come from `Player-Note:` lines in the commit messages since the previous release (`tools/release/check/ReleaseNotes.h`). A `feat`, `fix` or `perf` commit that changes `src/` or `data/` ends with one:
 
 ```
 fix(render): shadows no longer flicker when zooming out
@@ -240,6 +281,8 @@ Player-Note: Shadows no longer flicker when you zoom out.
 ```
 
 Write one when players will notice the change in the game: what they see or hear, the UI or controls, how units and the game behave, multiplayer and connections, a crash or desync that no longer happens, or a speed-up they can feel. One plain sentence, without file, function or switch names. When players won't notice it (a refactor, logging, a change behind a switch that is off by default), write `Player-Note: none`, which the release leaves out. Other commit types need no line.
+
+A commit without a line is not forgotten: `python tools/docs/build.py next`, which writes the page of [what no release has yet](docs/changelog/next.md), names each one since the last release until somebody has read it and given it an entry (`--note <commit> "text"`) or said that players won't notice it (`--no-entry <commit>`). It asks about every type but `docs`, `test`, `ci` and `style`, and about those too when they change `src/` or `data/`. A `Player-Note: none` in the commit saves the question.
 
 The [changelog](docs/changelog/README.md) lists each note with a type: **new** for a `feat` commit, **fixed** for a `fix`, **faster** for a `perf`. When that says it wrong, open the note with the type in brackets: `Player-Note: [changed] Queue editing is off until you turn it on in Options.` or `Player-Note: [removed] ...`. A change that people who write mods or Lua will notice (a new or changed engine function, a console variable, a file format) gets an `Api-Note:` line the same way, with the names in it; the changelog lists these under "Lua API and mods".
 
@@ -252,4 +295,6 @@ The [changelog](docs/changelog/README.md) lists each note with a type: **new** f
 
 ## Reporting bugs
 
-Open an issue with what you did, what happened, what retail does instead, the build (x86/x64, renderer) and, if you can, a replay ID or a short video. For a desync, the replay ID and the beat it desyncs at are the most useful things you can give.
+For a problem in a game with the game type FAF Develop, use the [FAF Develop report](https://github.com/Draiget/scfa-re/issues/new?template=faf-develop.yml) form: it asks for the replay ID, the game log and the build, and labels the issue.
+
+For anything else, open an issue with what you did, what happened, what retail does instead, the build (x86/x64, renderer) and, if you can, a replay ID or a short video. For a desync, the replay ID and the beat it desyncs at are the most useful things you can give.

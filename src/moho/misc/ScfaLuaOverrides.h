@@ -15,7 +15,7 @@ namespace moho
    * Added in our engine implementation: FAF UI Lua that scfa-re ships before FAF releases it.
    *
    * `scfa-lua.nx2` next to the executable (data/fa-lua in the repository, written by
-   * tools/fa-lua/refresh.py) holds whole replacements for FAF files and a manifest.txt that pairs
+   * tools/fa-lua/Refresh.cmake) holds whole replacements for FAF files and a manifest.txt that pairs
    * each one with the SHA-256 of the FAF file it was made from. A replacement is used only while
    * the FAF file the init file mounted is exactly that file, so a FAF release that changes the
    * file, or takes our change, wins without anyone updating anything. Only UI Lua can be replaced
@@ -23,7 +23,9 @@ namespace moho
    */
   inline constexpr const char* kScfaLuaArchiveName = "scfa-lua.nx2";
 
-  /** One manifest.txt line: `<sha256 hex> <game path> <entry in the archive> [notes...]`. */
+  /**
+   * One manifest.txt line: `<sha256 hex> <game path> <entry in the archive> [notes...]`.
+   */
   struct SScfaLuaManifestEntry
   {
     std::string mBaseDigest;  // lowercase hex, 64 characters
@@ -39,10 +41,14 @@ namespace moho
   [[nodiscard]] std::vector<SScfaLuaManifestEntry>
   SCFALUA_ParseManifest(std::string_view text, std::vector<std::string>* problems);
 
-  /** True for a lowercase game path that may be replaced: UI Lua under /lua/ui/ or /lua/keymap/. */
+  /**
+   * True for a lowercase game path that may be replaced: UI Lua under /lua/ui/ or /lua/keymap/.
+   */
   [[nodiscard]] bool SCFALUA_IsReplaceablePath(std::string_view loweredMountedPath);
 
-  /** Lowercase hex SHA-256 of `size` bytes. */
+  /**
+   * Lowercase hex SHA-256 of `size` bytes.
+   */
   [[nodiscard]] std::string SCFALUA_DigestHex(const void* data, std::size_t size);
 
   /**

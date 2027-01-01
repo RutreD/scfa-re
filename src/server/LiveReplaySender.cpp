@@ -2,11 +2,14 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "server/LiveReplaySender.h"
 #include "remote/net/TcpSocket.h"
+#include "moho/core/ThreadPlacement.h"
+#include "moho/sim/SimWorkerPool.h"
 
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <string_view>
+#include <system_error>
 #include <utility>
 
 // Added in our engine implementation, dedicated server: see LiveReplaySender.h.
@@ -19,7 +22,9 @@ namespace scfa::server
     constexpr int kRetrySeconds = 5;
     constexpr std::size_t kChunkBytes = 64u * 1024u;
 
-    /** A connected TCP socket to `host:port`, or `kNoSocket`. */
+    /**
+     * A connected TCP socket to `host:port`, or `kNoSocket`.
+     */
     [[nodiscard]] remote::net::tcp::Socket Connect(
       const SLauncherLinkAddress& to
     )
@@ -27,7 +32,9 @@ namespace scfa::server
       return remote::net::tcp::Connect(to.host, to.port);
     }
 
-    /** All of `data` or false (a closed connection, an error). Waits up to a second at a time so `stop` is heard. */
+    /**
+     * All of `data` or false (a closed connection, an error). Waits up to a second at a time so `stop` is heard.
+     */
     [[nodiscard]] bool SendAll(
       const remote::net::tcp::Socket socket,
       const std::uint8_t* data,
@@ -105,11 +112,19 @@ namespace scfa::server
     Stop();
   }
 
-  void CLiveReplaySender::Start()
+  bool CLiveReplaySender::Start()
   {
-    mThread = std::thread([this] {
-      Run();
-    });
+    try {
+      moho::CheckWorkerStartLimit(0u);
+      mThread = std::thread([this] {
+        Run();
+      });
+      return true;
+    } catch (const std::system_error& error) {
+      Say(std::string("live replay: not sent, the system gave no thread for it (") + error.what() + ")");
+      mDone.store(true, std::memory_order_relaxed); // nothing the server has to wait for at the end
+      return false;
+    }
   }
 
   void CLiveReplaySender::Stop()
@@ -136,6 +151,7 @@ namespace scfa::server
 
   void CLiveReplaySender::Run()
   {
+    moho::PlaceNetworkThread();
     const std::string where = mTo.host + ":" + std::to_string(mTo.port) + mTo.path;
     std::vector<std::uint8_t> chunk;
     for (int attempt = 1; attempt <= kAttempts && !mStop.load(std::memory_order_relaxed); ++attempt) {
@@ -150,6 +166,7 @@ namespace scfa::server
         }
         continue;
       }
+      remote::net::tcp::KeepAlive(socket); // the first bytes go out only after the delay
       // The engine's write request: 'P', then the path with its NUL (`Stream::Write(const fa::string&)`).
       std::vector<std::uint8_t> request;
       request.push_back(static_cast<std::uint8_t>('P'));

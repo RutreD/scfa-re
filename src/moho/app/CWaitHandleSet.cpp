@@ -6,6 +6,7 @@
 #include <new>
 #include <stdexcept>
 #include "legacy/thread/Mutex.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
 using namespace moho;
 
@@ -108,7 +109,7 @@ HANDLE* CWaitHandle::AppendHandle(
 
   // Byte-size overflow check for operator new
   if (newCap && (0xFFFFFFFFu / newCap) < sizeof(HANDLE)) {
-    throw std::bad_alloc();
+    scfa::MemoryRefused::ThrowForMany(newCap, sizeof(HANDLE));
   }
 
   const auto newBegin = static_cast<HANDLE*>(operator new(newCap * sizeof(HANDLE)));

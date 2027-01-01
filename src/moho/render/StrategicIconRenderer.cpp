@@ -52,7 +52,9 @@ namespace moho
   namespace
   {
     constexpr std::uint32_t kVerticesPerIcon = 6U * StrategicIconInstance::kLayerCount;
-    // A view not drawn for this many draws gives its buffer back.
+    /**
+     * A view not drawn for this many draws gives its buffer back.
+     */
     constexpr std::uint64_t kStreamIdleDraws = 600U;
 
     struct SlotRecord

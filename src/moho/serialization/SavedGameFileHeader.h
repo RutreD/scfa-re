@@ -6,9 +6,11 @@
 
 namespace moho
 {
-  // Compatibility aliases:
-  // - canonical layout owner: `SSaveGameFileHeader` in `SaveGameFileHeader.h`
-  // - this header is retained for legacy include paths/symbol names.
+  /**
+   * Compatibility aliases:
+   * - canonical layout owner: `SSaveGameFileHeader` in `SaveGameFileHeader.h`
+   * - this header is retained for legacy include paths/symbol names.
+   */
   constexpr std::uint32_t kSavedGameFileMagic = kSaveGameFileHeaderMagic;
   constexpr std::uint32_t kSavedGameFileVersion = kSaveGameFileHeaderVersion;
   constexpr std::size_t kSavedGameFileHeaderSize = kSaveGameFileHeaderSize;

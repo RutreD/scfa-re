@@ -11,9 +11,11 @@
 #include "moho/math/Vector2.h"
 #include "moho/math/Vector3.h"
 
-// Added in our engine implementation (dedicated-server plan WPR.21): the
-// geometry queries the engine calls (intersection, distance and containment of
-// segments, lines, boxes, spheres and circles).
+/**
+ * Added in our engine implementation (dedicated-server plan WPR.21): the
+ * geometry queries the engine calls (intersection, distance and containment of
+ * segments, lines, boxes, spheres and circles).
+ */
 namespace moho::math
 {
   /**

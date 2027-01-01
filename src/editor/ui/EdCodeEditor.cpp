@@ -74,7 +74,9 @@ namespace scfa::editor
       return 0;
     }
 
-    /** A tooltip-like window at a screen point that never takes the keyboard (the code input keeps it). */
+    /**
+     * A tooltip-like window at a screen point that never takes the keyboard (the code input keeps it).
+     */
     bool BeginFloat(
       const char* const id,
       const ImVec2 at
@@ -87,7 +89,9 @@ namespace scfa::editor
       return ImGui::Begin(id, nullptr, kFlags);
     }
 
-    /** A signature with the `argument`-th parameter (0-based; -1: none) in the accent of a call's name. */
+    /**
+     * A signature with the `argument`-th parameter (0-based; -1: none) in the accent of a call's name.
+     */
     void DrawSignature(
       const EdLuaApiEntry& entry,
       const int argument
@@ -127,7 +131,9 @@ namespace scfa::editor
       }
     }
 
-    // Colours as VS Code's dark theme has them, which most mappers know.
+    /**
+     * Colours as VS Code's dark theme has them, which most mappers know.
+     */
     ImU32 ColourOf(
       const LuaSpanKind kind
     )
@@ -154,7 +160,9 @@ namespace scfa::editor
       }
     }
 
-    /** The spans of the last text coloured (again only when the text changed). */
+    /**
+     * The spans of the last text coloured (again only when the text changed).
+     */
     struct Cache
     {
       std::size_t hash = 0;

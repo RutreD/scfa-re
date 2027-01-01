@@ -18,7 +18,9 @@ namespace scfa::remote::wire
   class BitWriter
   {
   public:
-    /** Appends the low `bitCount` bits of `value` (0 to 32 bits). */
+    /**
+     * Appends the low `bitCount` bits of `value` (0 to 32 bits).
+     */
     void WriteBits(std::uint32_t value, int bitCount);
     void WriteBool(
       bool value
@@ -26,15 +28,25 @@ namespace scfa::remote::wire
     {
       WriteBits(value ? 1u : 0u, 1);
     }
-    /** 7 data bits per group, high bit set while more groups follow (1 to 5 groups). */
+    /**
+     * 7 data bits per group, high bit set while more groups follow (1 to 5 groups).
+     */
     void WriteVarUint(std::uint32_t value);
-    /** The float's exact bit pattern: for values the UI shows as numbers (§7.2). */
+    /**
+     * The float's exact bit pattern: for values the UI shows as numbers (§7.2).
+     */
     void WriteFloatExact(float value);
-    /** Appends these bytes whole, in one go where this writer stands on a byte edge. */
+    /**
+     * Appends these bytes whole, in one go where this writer stands on a byte edge.
+     */
     void WriteBytes(std::span<const std::uint8_t> bytes);
-    /** Appends all of `other`'s bits, wherever this writer stands. */
+    /**
+     * Appends all of `other`'s bits, wherever this writer stands.
+     */
     void Append(const BitWriter& other);
-    /** Empty again; keeps the storage. */
+    /**
+     * Empty again; keeps the storage.
+     */
     void Clear() noexcept
     {
       mBytes.clear();
@@ -64,17 +76,23 @@ namespace scfa::remote::wire
       : mBytes(bytes)
     {}
 
-    /** The next `bitCount` bits (0 to 32); 0 and failed once the buffer is exhausted. */
+    /**
+     * The next `bitCount` bits (0 to 32); 0 and failed once the buffer is exhausted.
+     */
     [[nodiscard]] std::uint32_t ReadBits(int bitCount) noexcept;
     [[nodiscard]] bool ReadBool() noexcept
     {
       return ReadBits(1) != 0u;
     }
-    /** Fails on a sixth group or a fifth group carrying more than 4 data bits. */
+    /**
+     * Fails on a sixth group or a fifth group carrying more than 4 data bits.
+     */
     [[nodiscard]] std::uint32_t ReadVarUint() noexcept;
     [[nodiscard]] float ReadFloatExact() noexcept;
 
-    /** Marks the stream failed (a decoder found the data inconsistent). */
+    /**
+     * Marks the stream failed (a decoder found the data inconsistent).
+     */
     void Fail() noexcept
     {
       mFailed = true;

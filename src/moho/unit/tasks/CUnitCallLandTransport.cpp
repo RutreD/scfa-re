@@ -1,5 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/ai/CAiAttackerImpl.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/unit/tasks/CUnitCallLandTransport.h"
 #include "legacy/math/X87Math.h"
 
@@ -60,6 +62,10 @@ namespace moho
    */
   CUnitCallLandTransport::~CUnitCallLandTransport()
   {
+    // Added in our engine implementation: reported first, as a script below can end the order, which deletes the task
+    // that asked for this one.
+    *mDispatchResult = static_cast<EAiResult>(2 - static_cast<int>(mHasBeamupDestination));
+
     if (mIsOccupying) {
       mUnit->FreeOgridRect();
       mIsOccupying = false;
@@ -88,7 +94,6 @@ namespace moho
       }
     }
 
-    *mDispatchResult = static_cast<EAiResult>(2 - static_cast<int>(mHasBeamupDestination));
     mTargetTransportUnit.UnlinkFromOwnerChain();
   }
 
@@ -169,7 +174,7 @@ namespace moho
         mUnit->ReserveOgridRect(pickupRect);
         mTaskState = NextTaskState(mTaskState);
         mIsOccupying = true;
-        NewMoveTask(SNavGoal(pickupCell), this, 0, nullptr, 0);
+        (void)NewMoveTask(SNavGoal(pickupCell), this, 0, nullptr, 0);
       }
       return 10;
     }
@@ -182,8 +187,15 @@ namespace moho
 
         mSourceTransform = mUnit->GetTransform();
         mDestinationTransform = transport->TransportGetAttachBoneTransform(mUnit);
-        mUnit->StartTransportBeamUp(mTargetTransportUnit, transport->TransportGetAttachBone(mUnit));
-        SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates | kUnitStateMaskTeleporting);
+        Unit* const cargo = mUnit;
+        const bool* const destroyed = mDestroyFlag;
+        cargo->StartTransportBeamUp(mTargetTransportUnit, transport->TransportGetAttachBone(cargo));
+        SIM_SharedWrite(cargo->mUnitVarDat.mUnitStates, cargo->mUnitVarDat.mUnitStates | kUnitStateMaskTeleporting);
+        // Added in our engine implementation: the script found the slot taken and ended the order, so this task is
+        // deleted. The unit keeps the state: old recordings only play back with it.
+        if (IsTaskDestroyed(destroyed)) {
+          return 1;
+        }
         mTaskState = NextTaskState(mTaskState);
       }
       return 1;
@@ -212,10 +224,20 @@ namespace moho
         return 1;
       }
 
-      (void)mUnit->RunScript("OnStopTransportBeamUp");
-      SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskTeleporting);
-      if (transport->TransportAttachUnit(mUnit)) {
-        mHasBeamupDestination = true;
+      // Added in our engine implementation: a script here or of the attaching can end the order and delete this task;
+      // the unit has arrived and is attached all the same.
+      Unit* const cargo = mUnit;
+      const bool* const destroyed = mDestroyFlag;
+      (void)cargo->RunScript("OnStopTransportBeamUp");
+      SIM_SharedWrite(cargo->mUnitVarDat.mUnitStates, cargo->mUnitVarDat.mUnitStates & ~kUnitStateMaskTeleporting);
+      if (transport->TransportAttachUnit(cargo)) {
+        if (!IsTaskDestroyed(destroyed)) {
+          mHasBeamupDestination = true;
+        }
+        // Added in our engine implementation: a loaded unit's weapons let go of their targets.
+        if (SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && cargo->AiAttacker != nullptr) {
+          cargo->AiAttacker->DropWeaponTargets();
+        }
       }
       return -1;
     }

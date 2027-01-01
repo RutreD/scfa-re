@@ -62,7 +62,9 @@ namespace
     EXPECT_FALSE(plan.Has(GroundKind::Snow));
   }
 
-  /** An island: the sea at 20, a beach rising gently, a steep hill and a peak at about 90. */
+  /**
+   * An island: the sea at 20, a beach rising gently, a steep hill and a peak at about 90.
+   */
   std::shared_ptr<field::Grid> Island(
     const int side
   )

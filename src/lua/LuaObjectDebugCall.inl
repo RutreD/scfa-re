@@ -80,7 +80,7 @@ bool checkopenop(
   constexpr unsigned int kOpReturn = 0x1Fu;
   constexpr unsigned int kOpSetList = 0x24u;
 
-  const Instruction instruction = proto->code[pc + 1];
+  const Instruction instruction = lua::joined_ops::Plain(proto->code[pc + 1]);
   const unsigned int opcode = static_cast<unsigned int>(instruction) & kLuaOpcodeMask;
   if (opcode >= kOpCall) {
     if (opcode <= kOpReturn) {
@@ -164,7 +164,7 @@ const char* getfuncname(
     instructionIndex = static_cast<int>(callerFrame->savedpc - callerProto->code);
   }
 
-  const Instruction instruction = callerProto->code[instructionIndex];
+  const Instruction instruction = lua::joined_ops::Plain(callerProto->code[instructionIndex]);
   const int opcode = static_cast<int>(instruction & 0x3Fu);
   if (opcode != kOpCall && opcode != kOpTailCall) {
     return nullptr;
@@ -187,7 +187,9 @@ constexpr unsigned kLuaFieldsPerFlushM1 = 0x1Fu; // LFIELDS_PER_FLUSH - 1
 constexpr unsigned kLuaOpJmp = 0x18u;            // OP_JMP opcode (24)
 constexpr unsigned kLuaOpReturn = 0x1Fu;         // OP_RETURN opcode (31)
 
-// Bits of a `luaP_opmodes` entry: (T<<7)|(A<<6)|(B<<4)|(C<<2)|opmode.
+/**
+ * Bits of a `luaP_opmodes` entry: (T<<7)|(A<<6)|(B<<4)|(C<<2)|opmode.
+ */
 enum LuaOpModeBits : unsigned char
 {
   kLuaOpModeMask = 0x03, // low 2 bits: iABC=0 / iABx=1 / iAsBx=2
@@ -204,7 +206,9 @@ enum LuaOpMode : unsigned char
   kLuaIAsBx = 2
 };
 
-// luaP_opmodes[op] for LuaPlus 1081.
+/**
+ * luaP_opmodes[op] for LuaPlus 1081.
+ */
 constexpr unsigned char kLuaOpModes[39] = {
   0x24, 0x61, 0x20, 0x24, 0x20, 0x61, 0x34, 0x41, 0x00, 0x18, 0x20, 0x34, 0x38,
   0x38, 0x38, 0x38, 0x38, 0x38, 0x38, 0x38, 0x38, 0x24, 0x24, 0x34, 0x02, 0x98,
@@ -295,7 +299,16 @@ Instruction luaG_symbexec(
     return 0;
   }
 
-  const Instruction* const code = pt->code;
+  const struct
+  {
+    const Instruction* words;
+    Instruction operator[](
+      const int at
+    ) const noexcept
+    {
+      return lua::joined_ops::Plain(words[at]);
+    }
+  } code{pt->code};
   if ((code[pt->sizecode - 1] & 0x3Fu) != kLuaOpReturn) {
     return 0;
   }
@@ -423,7 +436,7 @@ Instruction luaG_symbexec(
             return 0;
           }
           if (upvalues != 0) {
-            const Instruction* pseudo = &code[upvalues + pc];
+            const Instruction* pseudo = &pt->code[upvalues + pc];
             for (;;) {
               const int pseudoOp = static_cast<int>(*pseudo & 0x3Fu);
               if (pseudoOp != 4 && pseudoOp != 0) { // GETUPVAL / MOVE only
@@ -997,7 +1010,9 @@ struct WrapFile
   std::uint8_t reserved[3];
 };
 #if SCFA_ARCH_X86
-// Lua memory accounting charges this payload at this size on every build (LuaMemAccounting.cpp).
+/**
+ * Lua memory accounting charges this payload at this size on every build (LuaMemAccounting.cpp).
+ */
 static_assert(sizeof(WrapFile) == 0x8);
 #endif
 
@@ -1038,13 +1053,15 @@ public:
 
 constexpr int kLuaRefUserdataTypeTag = LUA_TUSERDATA;
 constexpr int kLuaIoUpvalueEnvIndex = lua_upvalueindex(1);
-// The line-iterator closure carries three upvalues, and both places that
-// build it push them in the same order: the "FILE*" metatable first (held
-// only to keep it alive), then the file, then the close-on-eof flag. The
-// binary reads the file at -10003 and the flag at -10004, which is upvalues
-// 2 and 3 - reading them as 1 and 2 handed the metatable to
-// TryUpcast_WrapFile, and `for line in handle:lines()` threw BadRefCast
-// "can't convert null to WrapFile" on the first iteration.
+/**
+ * The line-iterator closure carries three upvalues, and both places that
+ * build it push them in the same order: the "FILE*" metatable first (held
+ * only to keep it alive), then the file, then the close-on-eof flag. The
+ * binary reads the file at -10003 and the flag at -10004, which is upvalues
+ * 2 and 3 - reading them as 1 and 2 handed the metatable to
+ * TryUpcast_WrapFile, and `for line in handle:lines()` threw BadRefCast
+ * "can't convert null to WrapFile" on the first iteration.
+ */
 constexpr int kLuaIoReadlineFileUpvalueIndex = lua_upvalueindex(2);
 constexpr int kLuaIoReadlineCloseOnEofUpvalueIndex = lua_upvalueindex(3);
 constexpr std::size_t kLuaIoReadChunkSize = 0x200;

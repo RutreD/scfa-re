@@ -47,8 +47,10 @@ namespace moho
      */
     bool ManipulatorUpdate() override;
 
-    /// Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
-    /// codes of this type.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
+     * codes of this type.
+     */
     static constexpr std::uint8_t kPoseWriteNone = 0u;
     static constexpr std::uint8_t kPoseWriteTurn = 1u;
 
@@ -59,7 +61,9 @@ namespace moho
     [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
 
   private:
-    /// The rotation and signal one update step leaves; `mValid` false where the update returns before any write.
+    /**
+     * The rotation and signal one update step leaves; `mValid` false where the update returns before any write.
+     */
     struct SSlaveStep
     {
       moho::math::Quaternionf mRotation;
@@ -67,8 +71,10 @@ namespace moho
       bool mValid;
     };
 
-    /// Engine refactor: the step of `ManipulatorUpdate` without its stores, the
-    /// source bone read from `sourcePose`.
+    /**
+     * Engine refactor: the step of `ManipulatorUpdate` without its stores, the
+     * source bone read from `sourcePose`.
+     */
     [[nodiscard]] SSlaveStep NextSlaveStep(CAniPose* sourcePose) const;
 
   public:

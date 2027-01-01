@@ -59,7 +59,9 @@ namespace
     return ~crc;
   }
 
-  /** The fields a local header and its central directory record share, from "version needed" on. */
+  /**
+   * The fields a local header and its central directory record share, from "version needed" on.
+   */
   void PutCommon(
     std::string& out,
     const std::uint32_t crc,

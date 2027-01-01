@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="223 144 97 117" preserveAspectRatio="none">
+<defs>
+</defs>
+<g transform="matrix(1 0 0 1 0 1)">
+<g fill="#000000" stroke="none">
+<rect x="229" y="167" width="20" height="18" fill="#000000" fill-opacity="0" stroke="none"/>
+<g transform="translate(232 170) scale(0.58333)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<path d="M9 3h6l-1 7 4 3v2H6v-2l4-3zM12 15v7" stroke-width="1.4" fill="$arrow-down" stroke="$arrow-down"/>
+</g>
+<path d="M9 3h6l-1 7 4 3v2H6v-2l4-3zM12 15v7" stroke-width="1.4" fill="$arrow-down" stroke="$arrow-down"/>
+</g>
+</g>
+</g>
+</g>
+<g transform="matrix(1 0 0 1 0 1)">
+<g fill="#000000" stroke="none">
+<rect x="256" y="167" width="20" height="18" fill="#000000" fill-opacity="0" stroke="none"/>
+<g transform="translate(259 170) scale(0.58333)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<path d="M4 4l16 16M20 4L4 20" stroke-width="3" fill="none" stroke="$arrow-down"/>
+</g>
+<path d="M4 4l16 16M20 4L4 20" stroke-width="3" fill="none" stroke="$arrow-down"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

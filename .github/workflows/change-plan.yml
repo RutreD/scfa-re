@@ -29,7 +29,7 @@ jobs:
   # On the runner, which has gh, jq and unzip: the container of the Linux builds has none of them.
   graphs:
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,14 +66,14 @@ jobs:
         with:
           name: plan-graphs
           path: graphs
-          retention-days: 1
+          retention-days: 1 # a hand-over: the job `plan` reads them
 
   # In the container of the Linux builds, with their compiler: the planner is four files of C++23.
   plan:
     if: github.repository == 'Draiget/scfa-re'
     needs: graphs
-    runs-on: ubuntu-24.04
-    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    runs-on: ubuntu-26.04
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     timeout-minutes: 20
     outputs:
       state: ${{ steps.plan.outputs.state }}
@@ -122,13 +122,13 @@ jobs:
           path: |
             plan.json
             plan.txt
-          retention-days: 14
+          retention-days: 14 # a record: what the planner would have left out, to compare with what failed
 
   # Always evaluated: what did not finish is no plan.
   gate:
     if: always() && github.repository == 'Draiget/scfa-re'
     needs: [graphs, plan]
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - name: A plan was made, or the base has no planner

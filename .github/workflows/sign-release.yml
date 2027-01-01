@@ -1,0 +1,77 @@
+name: Sign a release
+
+# Signs the release.json of a release that went out without release.json.sig. The game's updater and setup refuse such a
+# release, so nobody can install it with them. A maintainer starts it with the release's tag and the Nightly release run
+# that built its files. It signs only what that run built: each file that release.json names has to be in the run's
+# artifacts, with the same SHA-256. It changes no file of the release. tools/release/README.md.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release to sign
+        required: true
+      run_id:
+        description: The Nightly release run that built its files (its artifacts stay for 7 days)
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: sign-release
+  cancel-in-progress: false
+
+cache-mode: none
+jobs:
+  sign:
+    if: github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: write # adds the signature to the release
+      actions: read # the files that the run built
+    env:
+      TAG: ${{ inputs.tag }}
+      RUN: ${{ inputs.run_id }}
+    steps:
+      # Another workflow's artifacts, or those of a branch, may hold anything.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          built=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" --jq '.path + " " + .head_branch + " " + .head_repository.full_name')
+          if [ "$built" != ".github/workflows/nightly-release.yml master $GITHUB_REPOSITORY" ]; then
+            echo "::error::Run $RUN is no Nightly release run of master: $built"
+            exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: zip-*
+          path: zips
+          merge-multiple: true
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tools
+          path: release-tools
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p release.json
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
+          jq -e --arg tag "$TAG" --arg commit "$commit" '.tag == $tag and .commit == $commit' release.json
+          # The exes that also ship on their own come out of the packages, as in nightly-release.yml.
+          for z in "zips/scfa-engine-$TAG-x64.zip" "zips/scfa-engine-$TAG-x86.zip"; do unzip -j -o "$z" 'main*.exe' -d zips; done
+          jq -er '.files | to_entries[] | "\(.value.sha256)  \(.key)"' release.json > expected.txt
+          (cd zips && sha256sum --check --strict ../expected.txt)
+      - env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }} # zizmor: ignore[secrets-outside-env] # the repository has no environments
+        run: |
+          chmod +x release-tools/scfa-release-sign
+          release-tools/scfa-release-sign -in release.json -out release.json.sig
+          release-tools/scfa-release-sign -verify -in release.json -sig release.json.sig
+      # An existing signature stays: without --clobber the upload is refused.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" release.json.sig -R "$GITHUB_REPOSITORY"

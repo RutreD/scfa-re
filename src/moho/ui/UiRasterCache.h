@@ -40,14 +40,18 @@ namespace moho
       int h = 0;
     };
 
-    /** A piece waiting to be drawn into the texture: its slot, and what the caller keeps to draw it. */
+    /**
+     * A piece waiting to be drawn into the texture: its slot, and what the caller keeps to draw it.
+     */
     struct Queued
     {
       Slot slot;
       std::uint32_t payload = 0u;
     };
 
-    /** A piece Find returned as in the texture, held by its caller; Touch tells whether it still is. */
+    /**
+     * A piece Find returned as in the texture, held by its caller; Touch tells whether it still is.
+     */
     struct Ticket
     {
       std::uint32_t handle = 0u; // where the cache keeps its piece
@@ -62,10 +66,14 @@ namespace moho
      */
     [[nodiscard]] bool Find(std::string_view key, int w, int h, Slot& slot, bool& queue, Ticket* ticket = nullptr);
 
-    /** A ticket's piece seen this frame, as Find would: true while it is still in the texture at the same slot. */
+    /**
+     * A ticket's piece seen this frame, as Find would: true while it is still in the texture at the same slot.
+     */
     [[nodiscard]] bool Touch(const Ticket& ticket);
 
-    /** After Find said `queue`: what the caller keeps (an index into its own list) to draw the piece later. */
+    /**
+     * After Find said `queue`: what the caller keeps (an index into its own list) to draw the piece later.
+     */
     void QueueDraw(std::string_view key, std::uint32_t payload);
 
     /**
@@ -74,13 +82,19 @@ namespace moho
      */
     [[nodiscard]] const std::vector<Queued>& Place(bool& startedOver);
 
-    /** After the queued pieces were drawn into the texture: they are read from it from now on. */
+    /**
+     * After the queued pieces were drawn into the texture: they are read from it from now on.
+     */
     void Drawn();
 
-    /** Forgets everything (a new device, the cache turned off). */
+    /**
+     * Forgets everything (a new device, the cache turned off).
+     */
     void Clear();
 
-    /** The texture's side now: kSize, or kLargeSize once it grew. */
+    /**
+     * The texture's side now: kSize, or kLargeSize once it grew.
+     */
     [[nodiscard]] int Side() const
     {
       return mSide;
@@ -109,7 +123,9 @@ namespace moho
       mForgetMovesEpoch = moves;
     }
 
-    /** A piece of this many pixels may be kept in a texture of `side`: up to a sixteenth of it, and narrower. */
+    /**
+     * A piece of this many pixels may be kept in a texture of `side`: up to a sixteenth of it, and narrower.
+     */
     [[nodiscard]] static constexpr bool FitsIn(
       const int side,
       const int w,
@@ -119,7 +135,9 @@ namespace moho
       return w > 0 && h > 0 && w <= side - 2 && h <= side - 2 && w * h <= side / 4 * (side / 4);
     }
 
-    /** The same for the texture as it is now: a grown one keeps larger pieces (a window's frame, a big picture). */
+    /**
+     * The same for the texture as it is now: a grown one keeps larger pieces (a window's frame, a big picture).
+     */
     [[nodiscard]] bool Fits(
       const int w,
       const int h
@@ -128,7 +146,9 @@ namespace moho
       return FitsIn(mSide, w, h);
     }
 
-    /** How full it is: texel rows its shelves take, and what the pieces seen in the last few frames would need. */
+    /**
+     * How full it is: texel rows its shelves take, and what the pieces seen in the last few frames would need.
+     */
     struct Usage
     {
       int rows = 0;
@@ -154,7 +174,9 @@ namespace moho
       mPlaceWhileResting = place;
     }
 
-    /** The texture started over twice in a short while: it doesn't start over again until this ends. */
+    /**
+     * The texture started over twice in a short while: it doesn't start over again until this ends.
+     */
     [[nodiscard]] bool Resting() const
     {
       return mFrame < mRestUntil;
@@ -179,8 +201,10 @@ namespace moho
 
     [[nodiscard]] bool Allocate(int w, int h, Slot& slot);
 
-    // Keys run to a few hundred bytes (a shape's whole record): hashed eight bytes at a time, and looked up as the
-    // caller's bytes without copying them into a string first.
+    /**
+     * Keys run to a few hundred bytes (a shape's whole record): hashed eight bytes at a time, and looked up as the
+     * caller's bytes without copying them into a string first.
+     */
     struct KeyHash
     {
       using is_transparent = void;
@@ -199,8 +223,10 @@ namespace moho
     };
 
     std::unordered_map<std::string, Entry, KeyHash, KeyEqual> mEntries;
-    // A ticket names its piece by a place here and the serial given when the piece took it; a forgotten piece's place
-    // is handed on with a new serial, so its tickets end without a look at memory that was freed.
+    /**
+     * A ticket names its piece by a place here and the serial given when the piece took it; a forgotten piece's place
+     * is handed on with a new serial, so its tickets end without a look at memory that was freed.
+     */
     struct Handle
     {
       Entry* entry = nullptr; // stays at its address in the map until erased
@@ -215,11 +241,15 @@ namespace moho
     std::vector<std::string> mQueuedKeys;
     std::vector<Queued> mQueued;
     std::uint32_t mFrame = 1u;
-    // changes whenever a held entry may have moved (start over, cleared); process-wide, so a cache made anew (a new
-    // device) never repeats an older one's
+    /**
+     * changes whenever a held entry may have moved (start over, cleared); process-wide, so a cache made anew (a new
+     * device) never repeats an older one's
+     */
     std::uint32_t mEpoch = NextEpoch();
     [[nodiscard]] static std::uint32_t NextEpoch();
-    // shelves: rows of pieces of about one height, filled left to right
+    /**
+     * shelves: rows of pieces of about one height, filled left to right
+     */
     struct Shelf
     {
       int y = 0;

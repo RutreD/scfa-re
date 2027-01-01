@@ -1,14 +1,13 @@
 # Added in our engine implementation (dedicated-server plan WPL.13): the scfa_sim functions that may call a host libm
 # transcendental (cmake/gates/MathCalls.h). One "symbol demangled-function" per line; the reason
-# above each group. A new call fails the Linux build until it is reviewed here.
+# above each group. A new call fails the build of every system until it is reviewed here. A name of Windows is translated,
+# so a function stands here once; only one with types of the standard library has another line for Windows.
 
 # legacy/math/X87Math: in the domain the engine's x87 bodies run (X87Math64.S); the host CRT is reached only for asin's NaN
 # and for pow's zero, infinite and NaN operands (IEEE-defined results). asinf, expf and logf use the
 # engine's legacy/math/Libm.cpp (plan WPL.11) and are not listed: a host call there fails.
 asin fa::asin(double)
 pow fa::pow(double, double)
-# powf: the sim driver's wall-clock pacing only (SimDriver.cpp, the beat rate from the sim rate).
-pow fa::powf(float, float)
 # powf: the skew clock's tick length and display factor (SimDriver.cpp), wall-clock pacing and a log
 # line; nothing it computes reaches the sim.
 powf (anonymous namespace)::ApplySharedStart((anonymous namespace)::SkewClock&, int, int, moho::CClientManagerImpl&)
@@ -29,31 +28,56 @@ sin scfa::remote::wire::YawToQuaternion(unsigned int)
 cos scfa::remote::wire::YawToQuaternion(unsigned int)
 cos scfa::remote::wire::ApplyOrientationReckoning(scfa::remote::wire::SEntityRecord&, scfa::remote::wire::SEntityRecord const&, std::__1::span<unsigned int const, 18446744073709551615ul>, unsigned int, scfa::remote::wire::SReckoningScheme const&, scfa::remote::wire::SFrameCodec const&)
 # remote/client: the client rebuilding sync packets from the wire (runs on the client, not the sim).
-acos scfa::remote::client::CSyncRebuilder::ApplyFrame(scfa::remote::wire::SViewFrame, unsigned long, moho::SSyncData&, std::__1::chrono::time_point<std::__1::chrono::steady_clock, std::__1::chrono::duration<long long, std::__1::ratio<1l, 1000000000l> > >)
+acos scfa::remote::client::CSyncRebuilder::SwapInFrame(scfa::remote::wire::SViewFrame&, unsigned long, moho::SSyncData&, std::__1::chrono::time_point<std::__1::chrono::steady_clock, std::__1::chrono::duration<long long, std::__1::ratio<1l, 1000000000l> > >)
 # The client's prediction of its own units (OwnUnitPredictor.h, docs/servers/CLIENT_SERVER.md): where the screen shows the
 # player's units ahead of the server's data; runs on the client only and moves nothing but the picture.
 atan2f scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
 cosf scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
 sinf scfa::remote::client::COwnUnitPredictor::Raw(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, scfa::remote::client::SSynthTransform&) const
+atan2f scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+cosf scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
 expf scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+sinf scfa::remote::client::COwnUnitPredictor::Display(unsigned int, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
 expf scfa::remote::client::COwnUnitPredictor::DisplayHover(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+atan2f scfa::remote::client::COwnUnitPredictor::DisplaySteered(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+cosf scfa::remote::client::COwnUnitPredictor::DisplaySteered(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+expf scfa::remote::client::COwnUnitPredictor::DisplaySteered(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+sinf scfa::remote::client::COwnUnitPredictor::DisplaySteered(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::SSynthTransform&, scfa::remote::client::SSynthTransform&)
+atan2f scfa::remote::client::COwnUnitPredictor::SteeredLead(scfa::remote::client::COwnUnitPredictor::SUnit&, float, int, bool&) const
+atan2f scfa::remote::client::COwnUnitPredictor::KeepTravel(scfa::remote::client::COwnUnitPredictor::SUnit const&, float, float, float, float, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+cosf scfa::remote::client::COwnUnitPredictor::KeepTravel(scfa::remote::client::COwnUnitPredictor::SUnit const&, float, float, float, float, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+sinf scfa::remote::client::COwnUnitPredictor::KeepTravel(scfa::remote::client::COwnUnitPredictor::SUnit const&, float, float, float, float, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+tanf scfa::remote::client::COwnUnitPredictor::KeepTravel(scfa::remote::client::COwnUnitPredictor::SUnit const&, float, float, float, float, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&) const
+atan2f scfa::remote::client::COwnUnitPredictor::RawSteered(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, float, scfa::remote::client::SSynthTransform&) const
+cosf scfa::remote::client::COwnUnitPredictor::RawSteered(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, float, scfa::remote::client::SSynthTransform&) const
+sinf scfa::remote::client::COwnUnitPredictor::RawSteered(scfa::remote::client::COwnUnitPredictor::SUnit const&, int, float, scfa::remote::client::SSynthTransform&) const
 expf scfa::remote::client::COwnUnitPredictor::LeadAt(unsigned int, int, scfa::remote::client::SSynthTransform&) const
 # The same prediction measuring when the server's data first shows a unit acting on an order (its heading's change).
+atan2f scfa::remote::client::COwnUnitPredictor::SteadyBefore(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
+atan2f scfa::remote::client::COwnUnitPredictor::SideStillOpen(scfa::remote::client::COwnUnitPredictor::SUnit const&, scfa::remote::client::COwnUnitPredictor::SGoal const&) const
+atan2f scfa::remote::client::COwnUnitPredictor::LeadTowards(scfa::remote::client::COwnUnitPredictor::SUnit const&, float, int) const
 atan2f scfa::remote::client::COwnUnitPredictor::FirstChangedStep(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
 atan2f scfa::remote::client::COwnUnitPredictor::ReactedSince(scfa::remote::client::COwnUnitPredictor::SUnit const&, int) const
 # The same prediction turning a unit's drawn facing to its drawn step and holding the step to it (issue #795), and the
 # heading of a quaternion it reads for that (no longer inlined once it had more callers): the picture only.
-atan2f scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
-cosf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
-sinf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
-tanf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
+atan2f scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
+cosf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
+sinf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
+tanf scfa::remote::client::COwnUnitPredictor::FaceDrawnStep(scfa::remote::client::COwnUnitPredictor::SUnit&, int, float, scfa::remote::client::SSynthTransform const&, scfa::remote::client::SSynthTransform&)
 atan2f scfa::remote::client::(anonymous namespace)::YawOf(scfa::remote::client::(anonymous namespace)::SQuat const&)
+# The simulation's steering rule as the same prediction plays it (PredictSteering.h), and followed in the server's data.
+atan2f scfa::remote::client::COwnUnitPredictor::FollowSteering(scfa::remote::client::COwnUnitPredictor::SUnit&, scfa::remote::client::COwnUnitPredictor::SGoal const&) const
+cosf scfa::remote::client::StartSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&)
+sinf scfa::remote::client::StartSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&)
+atan2f scfa::remote::client::StepSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&, std::__1::function<bool (float, float)> const&)
+cosf scfa::remote::client::StepSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&, std::__1::function<bool (float, float)> const&)
+sinf scfa::remote::client::StepSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&, std::__1::function<bool (float, float)> const&)
 # The client's trace of one own unit's prediction (net_ClientPredictTrace): the facings it logs.
 atan2f scfa::remote::client::CNetworkSimDriver::PredictOwnUnits(moho::SSyncData&, scfa::remote::client::SBeatStamp const&, std::__1::vector<scfa::remote::client::SHostedEffectSpan, std::__1::allocator<scfa::remote::client::SHostedEffectSpan> > const&)
 # The client's beat clock: the beat rate the server's sim rate implies, for pacing and skew stats.
 pow scfa::remote::client::CBeatClock::ExpectedBeatsPerSecond() const
 # The client's display model (DisplayModel.h): `WLD_GetSimRate`'s skew factor, for tests and the probe's report.
-pow scfa::remote::client::RunDisplayModel(std::__1::span<scfa::remote::client::SViewArrival const, 18446744073709551615ul>, scfa::remote::client::EDisplayPolicy, scfa::remote::client::SInterpConfig const&, double, bool)
+pow scfa::remote::client::RunDisplayModel(std::__1::span<scfa::remote::client::SViewArrival const, 18446744073709551615ul>, scfa::remote::client::EDisplayPolicy, scfa::remote::client::SInterpConfig const&, double, bool, std::__1::span<scfa::remote::client::SLongFrame const, 18446744073709551615ul>, bool)
 
 # Render matrices (scfa::gal::Math without D3DX) and the weapon debug overlay: drawing only.
 cosf scfa::gal::Math::rotationAxis(moho::VMatrix4*, moho::math::Vector3<float> const*, float)
@@ -66,3 +90,34 @@ cosf scfa::gal::Math::rotationAxisZ(moho::VMatrix4*, float)
 sinf scfa::gal::Math::rotationAxisZ(moho::VMatrix4*, float)
 cosf moho::RDebugWeapons::Tick(moho::Sim*)
 sinf moho::RDebugWeapons::Tick(moho::Sim*)
+
+# Functions of the lines above with types of the standard library, whose names are others on Windows: x64, then x86.
+acos scfa::remote::client::CSyncRebuilder::SwapInFrame(scfa::remote::wire::SViewFrame&, unsigned long, moho::SSyncData&, std::chrono::time_point<std::chrono::steady_clock, std::chrono::duration<long, std::ratio<1, 1000000000>>>)
+pow scfa::remote::client::RunDisplayModel(std::span<scfa::remote::client::SViewArrival const, -1>, scfa::remote::client::EDisplayPolicy, scfa::remote::client::SInterpConfig const&, double, bool, std::span<scfa::remote::client::SLongFrame const, -1>, bool)
+atan2f scfa::remote::client::StepSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&, std::function<bool __cdecl(float, float)> const&)
+cosf scfa::remote::client::StepSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&, std::function<bool __cdecl(float, float)> const&)
+sinf scfa::remote::client::StepSteering(scfa::remote::client::SSteering&, scfa::remote::client::SPredictMotion const&, float, scfa::remote::client::SSteerTarget const&, std::function<bool __cdecl(float, float)> const&)
+cos scfa::remote::wire::ApplyOrientationReckoning(scfa::remote::wire::SEntityRecord&, scfa::remote::wire::SEntityRecord const&, std::span<unsigned int const, -1>, unsigned int, scfa::remote::wire::SReckoningScheme const&, scfa::remote::wire::SFrameCodec const&)
+atan2 scfa::remote::wire::QuantizeYaw(std::array<float, 4> const&)
+acos scfa::remote::client::CSyncRebuilder::SwapInFrame(scfa::remote::wire::SViewFrame&, unsigned int, moho::SSyncData&, std::chrono::time_point<std::chrono::steady_clock, std::chrono::duration<long, std::ratio<1, 1000000000>>>)
+pow scfa::remote::client::RunDisplayModel(std::span<scfa::remote::client::SViewArrival const, 4294967295>, scfa::remote::client::EDisplayPolicy, scfa::remote::client::SInterpConfig const&, double, bool, std::span<scfa::remote::client::SLongFrame const, 4294967295>, bool)
+cos scfa::remote::wire::ApplyOrientationReckoning(scfa::remote::wire::SEntityRecord&, scfa::remote::wire::SEntityRecord const&, std::span<unsigned int const, 4294967295>, unsigned int, scfa::remote::wire::SReckoningScheme const&, scfa::remote::wire::SFrameCodec const&)
+
+# Not inlined on x86 of Windows: a part of StartSteering and StepSteering above, and the std::exp(float) of the headers,
+# which OwnUnitPredictor above calls. The other systems name the function that calls that one, so they still see a new call.
+cosf scfa::remote::client::(anonymous namespace)::Alignment(float, scfa::remote::client::SSteerTarget const&, float)
+sinf scfa::remote::client::(anonymous namespace)::Alignment(float, scfa::remote::client::SSteerTarget const&, float)
+expf exp(float)
+
+# Not inlined with AddressSanitizer on Windows: parts of functions of the lines above. The sim driver's clocks
+# (ApplySharedStart, GetSyncData), the labels of RDebugWeapons::Tick, the camera's projection
+# (VEC_D3DProjectionMatrixFOV) and the client's prediction. Only those call them, and the other systems still name them.
+powf (anonymous namespace)::SkewDisplayFactor(float)
+powf (anonymous namespace)::TickMs(int)
+cosf (anonymous namespace)::BuildWeaponLabelOffset(float, float)
+sinf (anonymous namespace)::BuildWeaponLabelOffset(float, float)
+tanf (anonymous namespace)::BuildD3DProjectionMatrixFov(float, float, float, float, float)
+cosf scfa::remote::client::(anonymous namespace)::AboutUp(float)
+sinf scfa::remote::client::(anonymous namespace)::AboutUp(float)
+cosf scfa::remote::client::(anonymous namespace)::Along(float)
+sinf scfa::remote::client::(anonymous namespace)::Along(float)

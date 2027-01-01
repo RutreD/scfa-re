@@ -32,28 +32,44 @@ namespace moho
   public:
     [[nodiscard]] static GroundInterface& Get();
 
-    /** `ren_GroundInterface` is on and the renderer reads the bound depth in a dispatch. */
+    /**
+     * `ren_GroundInterface` is on and the renderer reads the bound depth in a dispatch.
+     */
     [[nodiscard]] bool IsActive();
 
-    /** Starts a view on `head` at (`x`, `y`), `width` by `height`: nothing is kept from the last one. */
+    /**
+     * Starts a view on `head` at (`x`, `y`), `width` by `height`: nothing is kept from the last one.
+     */
     void BeginView(int head, int x, int y, int width, int height);
 
-    /** The terrain is drawn and rings are wanted: keeps its depth. False: draw the rings now, as ever. */
+    /**
+     * The terrain is drawn and rings are wanted: keeps its depth. False: draw the rings now, as ever.
+     */
     [[nodiscard]] bool KeepTerrain();
 
-    /** Units, buildings and trees are drawn, the grass is not: marks where they stand over the kept terrain. */
+    /**
+     * Units, buildings and trees are drawn, the grass is not: marks where they stand over the kept terrain.
+     */
     void MarkUnits(const GeomCamera3& camera);
 
-    /** Just before the grass: the depth without it, for the rings and the overlay. */
+    /**
+     * Just before the grass: the depth without it, for the rings and the overlay.
+     */
     void KeepBelowGrass();
 
-    /** Puts `frame`, a copy of the view from before the rings, back where `MarkUnits` found something standing. */
+    /**
+     * Puts `frame`, a copy of the view from before the rings, back where `MarkUnits` found something standing.
+     */
     void RestoreUnits(scfa::gal::RenderTarget& frame);
 
-    /** The device's targets go (a reset, a new size): made again when next wanted. */
+    /**
+     * The device's targets go (a reset, a new size): made again when next wanted.
+     */
     void ReleaseTargets();
 
-    /** While it lives, the view draws against the depth below the grass; without grass, against the frame's own. */
+    /**
+     * While it lives, the view draws against the depth below the grass; without grass, against the frame's own.
+     */
     class DepthScope
     {
     public:

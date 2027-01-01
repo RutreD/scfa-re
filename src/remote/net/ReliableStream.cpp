@@ -9,7 +9,9 @@ namespace scfa::remote::net
 {
   namespace
   {
-    // Consumed bytes are dropped from the front of a buffer in steps of at least this.
+    /**
+     * Consumed bytes are dropped from the front of a buffer in steps of at least this.
+     */
     constexpr std::size_t kCompactStep = 64 * 1024;
 
     void WriteChunk(

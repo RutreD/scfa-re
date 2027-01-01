@@ -3,8 +3,11 @@
 #include "moho/sim/CWldSessionPrivate.h"
 #include "platform/EnvNames.h"
 #include "moho/sim/PlannedFactoryProxy.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UnitBars.h"
+#include "moho/render/camera/StrategicIconGroup.h"
 #include "platform/NanSign.h"
+#include "platform/NumberText.h"
 #include <ranges>
 
 /**
@@ -23,12 +26,16 @@ fa::vector<SFormationPreviewGhost> gFormationPreviews;
 // a plain forward declaration here would name an unrelated, permanently
 // incomplete type in *this* (global-scope) anonymous namespace instead.
 
-// They are `fa::vector` members, so the addresses now sit on the template in
-// `legacy/containers/Vector.h` and the call sites just use the container:
+/**
+ * They are `fa::vector` members, so the addresses now sit on the template in
+ * `legacy/containers/Vector.h` and the call sites just use the container:
+ */
 namespace moho
 {
 
-  // Projectile strategic-icon CVars. None of these existed in the tree.
+  /**
+   * Projectile strategic-icon CVars. None of these existed in the tree.
+   */
   float UI_StrategicProjectileLOD = 128.0f;
   bool UI_RenProjectileIcons = true;
   bool UI_RenProjectileGlow = true;
@@ -38,16 +45,20 @@ namespace moho
   float UI_RenProjectileGlowPeriod = 2.0f;
   float UI_CurGlowTime = 0.0f;
 
-  // Read once per deposit by `CWldSession::RenderResources`.
+  /**
+   * Read once per deposit by `CWldSession::RenderResources`.
+   */
   float UI_ResourceLODCutoff = 75.0f;
 
-  // Strategic-icon and unit-bar console variables. None of these existed in the
-  // tree; every address below is the absolute operand of the instruction that
-  // reads it. An earlier note here said they all ship zeroed and left the
-  // console/UI layer to write them. Shipping them zeroed turned the whole pass
-  // off - `ui_RenderIcons` false is the gate that drops every collected
-  // strategic icon, and a 0.0f `ui_LifebarLOD` can never exceed the current
-  // zoom, so no unit bar was ever collected either.
+  /**
+   * Strategic-icon and unit-bar console variables. None of these existed in the
+   * tree; every address below is the absolute operand of the instruction that
+   * reads it. An earlier note here said they all ship zeroed and left the
+   * console/UI layer to write them. Shipping them zeroed turned the whole pass
+   * off - `ui_RenderIcons` false is the gate that drops every collected
+   * strategic icon, and a 0.0f `ui_LifebarLOD` can never exceed the current
+   * zoom, so no unit bar was ever collected either.
+   */
   bool ui_RenderUnitBars = true;
   bool ui_RenderIcons = true;
   float ui_lifebarHeight = 0.125f;
@@ -74,13 +85,17 @@ namespace moho
   std::uint32_t ui_ProgressBarColor = 0xFFFF9900u;
   fa::string ui_CustomNameFont("Arial");
   bool ui_ForceLifbarsOnEnemy = false;
-  // Added in our engine implementation: bars only on units that have something to tell (moho/ui/UnitBars.h).
+  /**
+   * Added in our engine implementation: bars only on units that have something to tell (moho/ui/UnitBars.h).
+   */
   bool ui_LifebarOnlyDamaged = false;
   bool ui_AlwaysRenderStrategicIcons = false;
 
-  // FAF FA-Binary-Patches #147 (Scale projectile/deposit/strategic icons): screen-size multipliers
-  // of the strategic-view icons. `ui_StrategicIconScale` is FAF's older strategic-icon scale that
-  // #147 rewrote; the deposit and projectile scales are new in #147.
+  /**
+   * FAF FA-Binary-Patches #147 (Scale projectile/deposit/strategic icons): screen-size multipliers
+   * of the strategic-view icons. `ui_StrategicIconScale` is FAF's older strategic-icon scale that
+   * #147 rewrote; the deposit and projectile scales are new in #147.
+   */
   float ui_StrategicIconScale = 1.0f;
   float ui_DepositIconScale = 1.0f;
   float ui_ProjectileIconScale = 1.0f;
@@ -102,25 +117,31 @@ namespace moho
     &ui_ProjectileIconScale
   );
 
-  // Added in our engine implementation: the original draws a unit's strategic icon at its feet. A body leans away from
-  // the view's middle in perspective, so there the icon slides off it while the map is dragged.
+  /**
+   * Added in our engine implementation: the original draws a unit's strategic icon at its feet. A body leans away from
+   * the view's middle in perspective, so there the icon slides off it while the map is dragged.
+   */
   bool ui_StrategicIconsOnBody = true;
 
   TConVar<bool> gTConVar_ui_StrategicIconsOnBody(
     "ui_StrategicIconsOnBody",
-    "Strategic icons sit on the middle of their unit's body, so they stay on it across the view. 0 puts them at its "
-    "feet, as in the original game.",
+    "Strategic icons sit on the middle of their unit's body, so they stay on it across the view; a building's icon is "
+    "always at its feet. 0 puts every icon there, as in the original game.",
     &ui_StrategicIconsOnBody
   );
 
-  // Per-army team-color palette, distinct from `StrategicIconAux`'s own
-  // Self/Ally/Enemy/Neutral relation colors: `RenderUnitIcon` indexes this one
-  // directly by the icon's owning army's `mArmyIndex` (as FAF's
-  // TeamColorModeRenderer patch does). 32 entries, as the patch's `int Colors[32]`;
-  // `TeamColorMode(string)` fills it (cfunc_TeamColorModeL).
+  /**
+   * Per-army team-color palette, distinct from `StrategicIconAux`'s own
+   * Self/Ally/Enemy/Neutral relation colors: `RenderUnitIcon` indexes this one
+   * directly by the icon's owning army's `mArmyIndex` (as FAF's
+   * TeamColorModeRenderer patch does). 32 entries, as the patch's `int Colors[32]`;
+   * `TeamColorMode(string)` fills it (cfunc_TeamColorModeL).
+   */
   std::uint32_t teamcolors[kTeamColorPaletteSize]{};
 
-  // Entity ids carry their family in the top nibble; 0x1_______ is a projectile.
+  /**
+   * Entity ids carry their family in the top nibble; 0x1_______ is a projectile.
+   */
   constexpr std::uint32_t kEntityFamilyMask = 0xF0000000u;
   constexpr std::uint32_t kEntityFamilyProjectile = 0x10000000u;
   constexpr std::uint32_t kProjectileIconColor = 0xFFFFFFFFu;
@@ -130,12 +151,25 @@ namespace moho
   namespace
   {
 
-    // Forward-declared here (rather than defined) because the process-global
-    // singleton lane below only ever holds a pointer; `StrategicIconAux` itself
-    // is defined later in this same `moho`-scoped anonymous namespace, next to
-    // `CWldSession::RenderStrategicIcons`'s callee cluster.
+    /**
+     * Forward-declared here (rather than defined) because the process-global
+     * singleton lane below only ever holds a pointer; `StrategicIconAux` itself
+     * is defined later in this same `moho`-scoped anonymous namespace, next to
+     * `CWldSession::RenderStrategicIcons`'s callee cluster.
+     */
     struct StrategicIconAux;
     StrategicIconAux* gStrategicIconAuxiliary = nullptr;
+
+    /**
+     * Whether the icon shows what the entity is: not a radar contact that was never identified.
+     */
+    [[nodiscard]] bool IsIdentified(
+      const UserUnit* const unit
+    ) noexcept
+    {
+      // The bit `PickUnitStrategicIconTexture` names `kHasBlueprintIconDataMask`
+      return unit == nullptr || (unit->mIntelStateFlags & 0x10u) != 0u;
+    }
 
     /**
      * One classified entity in the strategic-icon pass. `CWldSession::RenderStrategicIcons` fills one of these per
@@ -152,17 +186,29 @@ namespace moho
       std::shared_ptr<CD3DBatchTexture> mIconTexture;
       std::shared_ptr<CD3DBatchTexture> mPausedTexture;
       std::shared_ptr<CD3DBatchTexture> mStunnedTexture;
-      /// Own or allied unit: the only ones whose icon blinks while fresh.
+      /**
+       * Own or allied unit: the only ones whose icon blinks while fresh.
+       */
       bool mIsFriendly = false;
-      /// Draw the pause/toggle-off overlay over the icon.
+      /**
+       * Draw the pause/toggle-off overlay over the icon.
+       */
       bool mShowPausedOverlay = false;
-      /// Draw the stunned overlay over the icon.
+      /**
+       * Draw the stunned overlay over the icon.
+       */
       bool mShowStunnedOverlay = false;
-      /// The unit's mesh is already on screen, so only the overlays are drawn.
+      /**
+       * The unit's mesh is already on screen, so only the overlays are drawn.
+       */
       bool mSuppressBaseIcon = false;
-      /// Formation-preview ghost rather than a live unit.
+      /**
+       * Formation-preview ghost rather than a live unit.
+       */
       bool mIsFormationGhost = false;
-      /// Added in our engine implementation: how far the bars and labels go up with the icon (`BarLift`).
+      /**
+       * Added in our engine implementation: how far the bars and labels go up with the icon (`BarLift`).
+       */
       float mBarLift = 0.0f;
       // Is alignment padding, not a member: neither the copy
       // constructor nor `operator=` copies it.
@@ -195,7 +241,9 @@ namespace moho
       CWldSession* mSession = nullptr;
       CD3DPrimBatcher* mBatcher = nullptr;
       const GeomCamera3* mCamera = nullptr;
-      /// Sub-tick interpolant for this frame; it drives the lifebar's fuel-empty blink.
+      /**
+       * Sub-tick interpolant for this frame; it drives the lifebar's fuel-empty blink.
+       */
       float mTickFraction = 0.0f;
       std::shared_ptr<CD3DBatchTexture> mWhiteTexture;
       fa::vector<std::shared_ptr<CD3DBatchTexture>> mGenericIcons;
@@ -231,8 +279,10 @@ namespace moho
       void LoadPauseAndStunnedRestTextures(CWldSession* session);
     };
 
-    /// Added in our engine implementation: the run of `StrategicIconAux` a
-    /// classified unit is stored in.
+    /**
+     * Added in our engine implementation: the run of `StrategicIconAux` a
+     * classified unit is stored in.
+     */
     enum class EStrategicIconRun : std::uint8_t
     {
       Ground,
@@ -240,16 +290,12 @@ namespace moho
       HighPriority,
       Selected,
       Lifebar,
-      /// The single hovered-unit slot (see `sHoveredStrategicIcon`), drawn after the four runs.
+      /**
+       * The single hovered-unit slot (see `sHoveredStrategicIcon`), drawn after the four runs.
+       */
       Hovered,
     };
 
-    /**
-     * Added in our engine implementation: stores one classified unit in its run, attaching its
-     * texture handles: the picked icon, and the paused/stunned overlays its flags ask for. `icon`
-     * is null for a lifebar record, which carries no textures. These are the same handles, in the
-     * same runs and order, that the serial classification stored directly.
-     */
     /**
      * Classification copies the hovered unit's icon data into it instead of a
      * run - the last hovered entry wins - and the pass draws it after the four
@@ -258,6 +304,12 @@ namespace moho
      */
     UnitIconData sHoveredStrategicIcon{};
 
+    /**
+     * Added in our engine implementation: stores one classified unit in its run, attaching its
+     * texture handles: the picked icon, and the paused/stunned overlays its flags ask for. `icon`
+     * is null for a lifebar record, which carries no textures. These are the same handles, in the
+     * same runs and order, that the serial classification stored directly.
+     */
     void StoreStrategicIcon(
       StrategicIconAux& aux,
       const EStrategicIconRun run,
@@ -325,8 +377,10 @@ namespace moho
       EStrategicIconRun mRun;
     };
 
-    /// Added in our engine implementation: `ui_ParallelIcons`, user-side. Build strategic icons
-    /// on CUserWorkerPool.
+    /**
+     * Added in our engine implementation: `ui_ParallelIcons`, user-side. Build strategic icons
+     * on CUserWorkerPool.
+     */
     bool ui_ParallelIcons = true;
 
     TConVar<bool> gTConVar_ui_ParallelIcons(
@@ -336,8 +390,10 @@ namespace moho
       &ui_ParallelIcons
     );
 
-    /// Added in our engine implementation: `ui_IconRecords`, user-side. Classify strategic icons from
-    /// per-entity records.
+    /**
+     * Added in our engine implementation: `ui_IconRecords`, user-side. Classify strategic icons from
+     * per-entity records.
+     */
     bool ui_IconRecords = true;
 
     TConVar<bool> gTConVar_ui_IconRecords(
@@ -370,22 +426,30 @@ namespace moho
         kBusy = 1U << 7U,                    ///< `mUnitVarDat.mIsBusy`
         kBeingBuilt = 1U << 8U,              ///< `IsBeingBuilt()`
         kSkipWhenMeshVisible = 1U << 9U,
-        kHighPriority = 1U << 10U, ///< sort priority below 'A'
+        kHighPriority = 1U << 10U, ///< `IsHighPriorityStrategicIcon`
         kAir = 1U << 11U,          ///< a unit whose blueprint can fly
       };
 
-      /// Null when the classifier drops this entry before reading anything per-frame.
+      /**
+       * Null when the classifier drops this entry before reading anything per-frame.
+       */
       UserEntity* mEntity = nullptr;
       const REntityBlueprint* mBlueprint = nullptr;
       const RMeshBlueprint* mMesh = nullptr;
-      /// `GetInterpolatedTransform`'s inputs.
+      /**
+       * `GetInterpolatedTransform`'s inputs.
+       */
       moho::math::Vector3f mLastPosition{};
       moho::math::Vector3f mCurrentPosition{};
       float mImpact = 0.0f;
-      /// The icon `PickUnitStrategicIconTexture` picks for an unhovered unit, unselected and selected.
+      /**
+       * The icon `PickUnitStrategicIconTexture` picks for an unhovered unit, unselected and selected.
+       */
       const std::shared_ptr<CD3DBatchTexture>* mIcon = nullptr;
       const std::shared_ptr<CD3DBatchTexture>* mSelectedIcon = nullptr;
-      /// The same for a hovered unit (`Over` / `SelectedOver`, or the highlighted generic icon).
+      /**
+       * The same for a hovered unit (`Over` / `SelectedOver`, or the highlighted generic icon).
+       */
       const std::shared_ptr<CD3DBatchTexture>* mHoveredIcon = nullptr;
       const std::shared_ptr<CD3DBatchTexture>* mHoveredSelectedIcon = nullptr;
       std::uint16_t mFlags = 0U;
@@ -398,8 +462,10 @@ namespace moho
       }
     };
 
-    /// Added in our engine implementation (`ui_IconRecords`): one camera's records, valid
-    /// while its key holds.
+    /**
+     * Added in our engine implementation (`ui_IconRecords`): one camera's records, valid
+     * while its key holds.
+     */
     struct StrategicIconSourceSet
     {
       const CameraImpl* mCamera = nullptr;
@@ -410,8 +476,10 @@ namespace moho
       bool mTeamColorMode = false;
       std::vector<StrategicIconSource> mSources;
 
-      // Added in our engine implementation (`ren_GpuIconClassify`): the GPU form of `mSources`,
-      // and the selection as one bit per source. Each version changes whenever its array does.
+      /**
+       * Added in our engine implementation (`ren_GpuIconClassify`): the GPU form of `mSources`,
+       * and the selection as one bit per source. Each version changes whenever its array does.
+       */
       std::vector<StrategicIconSourceRecord> mGpuSources;
       std::uint64_t mGpuSourcesVersion = 0U;
       std::vector<std::uint32_t> mSelectionBits;
@@ -423,7 +491,9 @@ namespace moho
       std::uint64_t mHoveredBuiltFor = ~0ull;
     };
 
-    // Below this many units the serial pass is cheaper than a dispatch.
+    /**
+     * Below this many units the serial pass is cheaper than a dispatch.
+     */
     constexpr std::size_t kParallelIconMinUnits = 1024u;
     constexpr std::size_t kParallelIconChunk = 512u;
 
@@ -539,7 +609,9 @@ namespace moho
       }
     }
 
-    /** Picks the strategic-icon texture for one classified unit. */
+    /**
+     * Picks the strategic-icon texture for one classified unit.
+     */
     [[nodiscard]] const std::shared_ptr<CD3DBatchTexture>& PickUnitStrategicIconTexture(
       const StrategicIconAux& aux,
       const UnitIconData& iconData,
@@ -574,19 +646,29 @@ namespace moho
       }
       return iconData.mBlueprint->mStrategicIconRest;
     }
-    /** `TELEPORTBEACON` category the teleport-beacon splat/icon branch tests for. */
+    /**
+     * `TELEPORTBEACON` category the teleport-beacon splat/icon branch tests for.
+     */
     const fa::string kCommandSplatTeleportBeaconCategory("TELEPORTBEACON", 14u);
 
-    /** Default (non-teleport) command-splat line colour, `0x80800000`. */
+    /**
+     * Default (non-teleport) command-splat line colour, `0x80800000`.
+     */
     constexpr std::uint32_t kCommandSplatDefaultColor = 0x80800000u;
 
-    /** Same-army teleport-beacon command-splat line colour, `0x809040A0`. */
+    /**
+     * Same-army teleport-beacon command-splat line colour, `0x809040A0`.
+     */
     constexpr std::uint32_t kCommandSplatTeleportColor = 0x809040A0u;
 
-    /** Half-width of the beveled command-splat line ribbon, in world units (`0.1`). */
+    /**
+     * Half-width of the beveled command-splat line ribbon, in world units (`0.1`).
+     */
     constexpr float kCommandSplatLineHalfWidth = 0.1f;
 
-    /** Half-extent of the flat command-splat icon billboard, in world units (`1.0`). */
+    /**
+     * Half-extent of the flat command-splat icon billboard, in world units (`1.0`).
+     */
     constexpr float kCommandSplatIconHalfExtent = 1.0f;
 
     /**
@@ -925,7 +1007,9 @@ namespace moho
      */
     constexpr float kLifebarRowGap = 2.0f;
 
-    /** Every bar sits on an opaque black backdrop (`0FF000000h`). */
+    /**
+     * Every bar sits on an opaque black backdrop (`0FF000000h`).
+     */
     constexpr std::uint32_t kLifebarBackdropColor = 0xFF000000u;
 
     /**
@@ -933,10 +1017,14 @@ namespace moho
      */
     constexpr float kLifebarMinFillHeight = 2.0f;
 
-    /** The drop shadow under a label is offset one pixel down-right. */
+    /**
+     * The drop shadow under a label is offset one pixel down-right.
+     */
     constexpr float kLabelShadowOffset = 1.0f;
 
-    /** Label drop shadow colour. */
+    /**
+     * Label drop shadow colour.
+     */
     constexpr std::uint32_t kLabelShadowColor = 0xFF000000u;
 
     /**
@@ -1081,8 +1169,9 @@ namespace moho
       // NDC to whole pixels, Y flipped, same mapping the resource splats use.
       const float inverseClipW = 1.0f / clipW;
       const float anchorScreenX = std::floor(((clipX * inverseClipW) - -1.0f) * aux.mViewportWidth * 0.5f);
-      const float anchorScreenY =
-        std::floor(((((clipY * inverseClipW) - -1.0f) * (-0.0f - aux.mViewportHeight)) * 0.5f) + aux.mViewportHeight);
+      const float anchorScreenY = std::floor(
+        ((((clipY * inverseClipW) - -1.0f) * platform::Minus(aux.mViewportHeight)) * 0.5f) + aux.mViewportHeight
+      );
 
       const float halfBarWidth = barWidth * 0.5f;
       const float barLeft = anchorScreenX - halfBarWidth;
@@ -1414,13 +1503,16 @@ namespace moho
       float mScreenY = 0.0f;
       std::uint32_t mColor = 0u;
       bool mVisible = true;
-      /// The identified underlay to draw under the icon, or null (the entity's own handle).
+      /**
+       * The identified underlay to draw under the icon, or null (the entity's own handle).
+       */
       const std::shared_ptr<CD3DBatchTexture>* mUnderlay = nullptr;
     };
 
     /**
      * Added in our engine implementation (`ui_StrategicIconsOnBody`): how high the middle of a unit's collision box is
-     * above its feet (where weapons aim). 0 for a radar contact that isn't identified: no body is drawn.
+     * above its feet (where weapons aim). 0 for a radar contact that isn't identified, as no body is drawn, and for a
+     * building: players line them up, so a tall one's icon must not leave the row or ring it stands in.
      */
     [[nodiscard]] float BodyMiddle(
       const UserEntity& entity,
@@ -1429,7 +1521,7 @@ namespace moho
     {
       const UserUnit* const asUnit = entity.IsUserUnit();
       constexpr std::uint32_t kHasBlueprintIconDataMask = 0x10u;
-      if (asUnit != nullptr && (asUnit->mIntelStateFlags & kHasBlueprintIconDataMask) == 0u) {
+      if (asUnit != nullptr && ((asUnit->mIntelStateFlags & kHasBlueprintIconDataMask) == 0u || !asUnit->IsMobile())) {
         return 0.0f;
       }
       return std::max(blueprint.mCollisionOffsetY + (blueprint.mSizeY * 0.5f), 0.0f);
@@ -1547,8 +1639,10 @@ namespace moho
       }
     }
 
-    /// Added in our engine implementation: `EmitUnitIconQuads` straight into the batcher, one
-    /// `SetTexture` per quad.
+    /**
+     * Added in our engine implementation: `EmitUnitIconQuads` straight into the batcher, one
+     * `SetTexture` per quad.
+     */
     void EmitUnitIcon(
       const UnitIconData& icon,
       const UnitIconPlacement& placement,
@@ -1671,7 +1765,9 @@ namespace moho
       return complete;
     }
 
-    /** Added in our engine implementation (`ren_GpuIcons`): phase 3.5 through `StrategicIconRenderer`. */
+    /**
+     * Added in our engine implementation (`ren_GpuIcons`): phase 3.5 through `StrategicIconRenderer`.
+     */
     [[nodiscard]] bool DrawStrategicIconsOnGpu(
       StrategicIconRenderer& renderer,
       const StrategicIconAux& aux,
@@ -1837,7 +1933,7 @@ namespace moho
         if (::getenv_s(&length, value, sizeof(value), SCFA_ENV("ICON_GPU_CHECK")) != 0 || length == 0u) {
           return 0u;
         }
-        return static_cast<std::uint32_t>(std::max(0, std::atoi(value)));
+        return static_cast<std::uint32_t>(std::max(0, platform::ReadInt(value)));
       }();
       return sInterval;
     }
@@ -1932,7 +2028,9 @@ namespace moho
       return (row.x * target.x) + (row.y * target.y) + (row.z * target.z) + row.w;
     }
 
-    /** The furthest zoom at which a mesh may still be drawn without its icon. */
+    /**
+     * The furthest zoom at which a mesh may still be drawn without its icon.
+     */
     [[nodiscard]] float MaxZoomFade(
       const CameraImpl& camera
     )
@@ -1960,7 +2058,9 @@ namespace moho
     constexpr std::uint32_t kIntelHealthValidMask = 0x08u;
     constexpr std::uint32_t kHasBlueprintIconDataMask = 0x10u;
 
-    /** Whether the player sees the mesh of what has this icon: it is in sight now, or a building seen before. */
+    /**
+     * Whether the player sees the mesh of what has this icon: it is in sight now, or a building seen before.
+     */
     [[nodiscard]] bool MeshStandsForIcon(
       const UserUnit* const unit,
       const REntityBlueprint& blueprint
@@ -2075,8 +2175,10 @@ namespace moho
         return drawn ? StrategicIconLift(*icon.mUnit, *icon.mBlueprint) : 0.0f;
       }
 
-      // Added in our engine implementation (`ui_ParallelIcons`): the classification below reads each entity and writes
-      // only that entity's interpolation cache and its own icon record.
+      /**
+       * Added in our engine implementation (`ui_ParallelIcons`): the classification below reads each entity and writes
+       * only that entity's interpolation cache and its own icon record.
+       */
       template <class Store>
       void Classify(
         const WeakPtr<UserEntity>& ref,
@@ -2215,8 +2317,7 @@ namespace moho
           return;
         }
 
-        // Sort-priority byte < 'A' always wins the high-priority run.
-        if (blueprint->mStrategicIconSortPriority < static_cast<std::uint8_t>('A')) {
+        if (IsHighPriorityStrategicIcon(blueprint->mStrategicIconSortPriority, IsIdentified(asUnit))) {
           store(EStrategicIconRun::HighPriority, iconData, &icon);
           return;
         }
@@ -2228,7 +2329,9 @@ namespace moho
         }
       }
 
-      // Added in our engine implementation (`ui_IconRecords`): `classify` split in two.
+      /**
+       * Added in our engine implementation (`ui_IconRecords`): `classify` split in two.
+       */
       void Describe(
         const WeakPtr<UserEntity>& ref,
         StrategicIconSource& source
@@ -2291,7 +2394,10 @@ namespace moho
         // `classify`'s skip test.
         const bool stunned = asUnit != nullptr && asUnit->mUnitVarDat.mStunTicks != 0;
         set(MeshStandsForIcon(asUnit, *blueprint) && !paused && !stunned, StrategicIconSource::kSkipWhenMeshVisible);
-        set(blueprint->mStrategicIconSortPriority < static_cast<std::uint8_t>('A'), StrategicIconSource::kHighPriority);
+        set(
+          IsHighPriorityStrategicIcon(blueprint->mStrategicIconSortPriority, IsIdentified(asUnit)),
+          StrategicIconSource::kHighPriority
+        );
 
         source.mEntity = entity;
         source.mBlueprint = blueprint;
@@ -2311,8 +2417,10 @@ namespace moho
         source.mHoveredSelectedIcon = &PickUnitStrategicIconTexture(aux, probe, true, selectedVariantEligible, true);
       }
 
-      // Added in our engine implementation (`ren_GpuIconClassify`): the GPU form of one record - `describe`'s flags and
-      // endpoints, `PlaceUnitIcon`'s colour up to the blink test, the identified underlay.
+      /**
+       * Added in our engine implementation (`ren_GpuIconClassify`): the GPU form of one record - `describe`'s flags and
+       * endpoints, `PlaceUnitIcon`'s colour up to the blink test, the identified underlay.
+       */
       void DescribeGpu(
         const StrategicIconSource& source,
         StrategicIconSourceRecord& record,
@@ -2501,8 +2609,10 @@ namespace moho
         }
       }
 
-      // Added in our engine implementation (`ui_IconRecords`): brings this view's
-      // records up to date.
+      /**
+       * Added in our engine implementation (`ui_IconRecords`): brings this view's
+       * records up to date.
+       */
       void UpdateSources()
       {
         static std::vector<StrategicIconSourceSet> sSourceSets;
@@ -2581,7 +2691,9 @@ namespace moho
         });
       }
 
-      // `classify` or, with `ui_IconRecords`, its record-based form, for entry `i` of the list.
+      /**
+       * `classify` or, with `ui_IconRecords`, its record-based form, for entry `i` of the list.
+       */
       template <class Store>
       void ClassifyAt(
         const std::size_t i,
@@ -2595,8 +2707,10 @@ namespace moho
         }
       }
 
-      // Added in our engine implementation (`ren_GpuIconClassify`): the four icon runs classified, placed and drawn on
-      // the GPU (StrategicIconClassifyShader.h) from the records' GPU form.
+      /**
+       * Added in our engine implementation (`ren_GpuIconClassify`): the four icon runs classified, placed and drawn on
+       * the GPU (StrategicIconClassifyShader.h) from the records' GPU form.
+       */
       bool DrawClassifiedOnGpu(
         std::optional<scfa::gal::RenderProfileScope>& profilePhase
       )
@@ -2834,7 +2948,9 @@ namespace moho
         return drawnByClassifier;
       }
 
-      // The CPU path: classifies the frustum list and draws the icon quads.
+      /**
+       * The CPU path: classifies the frustum list and draws the icon quads.
+       */
       void ClassifyAndDraw(
         std::optional<scfa::gal::RenderProfileScope>& profilePhase
       )
@@ -3027,8 +3143,10 @@ namespace moho
         }
       }
 
-      // While a formation is being placed, every participant's strategic icon is drawn at the slot the formation
-      // assigned it, as a ghost under its own technique.
+      /**
+       * While a formation is being placed, every participant's strategic icon is drawn at the slot the formation
+       * assigned it, as a ghost under its own technique.
+       */
       void DrawFormationPreviews()
       {
         CFormation* const formation = session.mCurFormation;
@@ -3231,7 +3349,9 @@ namespace moho
     primBatcher->Flush();
   }
 
-  /** Draws a screen-space icon at every visible projectile and advances the shared icon glow timer. */
+  /**
+   * Draws a screen-space icon at every visible projectile and advances the shared icon glow timer.
+   */
   void CWldSession::RenderProjectileIcons(
     CameraImpl* const camera,
     CD3DPrimBatcher* const primBatcher,
@@ -3478,10 +3598,14 @@ namespace moho
   }
   namespace
   {
-    /** "/env/common/splats/mass_strategic.dds" - literal. */
+    /**
+     * "/env/common/splats/mass_strategic.dds" - literal.
+     */
     constexpr const char* kMassStrategicSplat = "/env/common/splats/mass_strategic.dds";
 
-    /** "/env/common/splats/hydrocarbon_strategic.dds" - literal. */
+    /**
+     * "/env/common/splats/hydrocarbon_strategic.dds" - literal.
+     */
     constexpr const char* kHydrocarbonStrategicSplat = "/env/common/splats/hydrocarbon_strategic.dds";
 
     /**
@@ -3630,26 +3754,38 @@ namespace moho
   }
   namespace
   {
-    // The economy lanes below are per-tick rates and the overlay shows them per
-    // second; the sim runs ten ticks a second.
+    /**
+     * The economy lanes below are per-tick rates and the overlay shows them per
+     * second; the sim runs ten ticks a second.
+     */
     constexpr float kEconOverlayTicksPerSecond = 10.0f;
 
-    // Inside this magnitude the rate is printed with one decimal, outside it as
-    // a whole number.
+    /**
+     * Inside this magnitude the rate is printed with one decimal, outside it as
+     * a whole number.
+     */
     constexpr float kEconOverlayDecimalCutoff = 10.0f;
 
-    // Opaque black - the drop-shadow pass.
+    /**
+     * Opaque black - the drop-shadow pass.
+     */
     constexpr std::uint32_t kEconOverlayShadowColor = 0xFF000000u;
 
-    // Unmodulated white - the bar slices carry their own texture colour.
+    /**
+     * Unmodulated white - the bar slices carry their own texture colour.
+     */
     constexpr std::uint32_t kEconOverlayBarColor = 0xFFFFFFFFu;
 
-    // The shadow pass is offset one pixel right and down.
+    /**
+     * The shadow pass is offset one pixel right and down.
+     */
     constexpr float kEconOverlayShadowOffset = 1.0f;
 
-    // `/lua/ui/game/econoverlayparams.lua` lanes, in the order the import reads
-    // them. Each is left at its previous value when the key is absent, so the
-    // initial values are the ones the shipped .data holds.
+    /**
+     * `/lua/ui/game/econoverlayparams.lua` lanes, in the order the import reads
+     * them. Each is left at its previous value when the key is absent, so the
+     * initial values are the ones the shipped .data holds.
+     */
     std::uint32_t gEconOverlayPositiveColor = 0xFF00D800u;
     std::uint32_t gEconOverlayNegativeColor = 0xFFD80000u;
     std::shared_ptr<CD3DBatchTexture> gEconOverlayLeftTexture{};
@@ -3660,7 +3796,7 @@ namespace moho
     float gEconOverlayEnergyTopOffset = 0.0f;
     float gEconOverlayMassTopOffset = 14.0f;
 
-    bool gEconOverlayParamsImported = false;
+    float gEconOverlayPixels = 0.0f; // the interface's size that the parameters were read at; 0 before the first
     CD3DFont* gEconOverlayFont = nullptr;
 
     /**
@@ -3677,6 +3813,11 @@ namespace moho
       }
 
       LuaPlus::LuaObject params = module["EconOverlayParams"];
+      // Added in our engine implementation (issue #1113): the overlay is drawn in pixels, whose number for the
+      // interface's size our hook of that file tells.
+      if (const LuaPlus::LuaObject sized = module["ParamsInPixels"]; sized.IsFunction()) {
+        params = LuaPlus::LuaFunction<LuaPlus::LuaObject>(sized).Call_Obj();
+      }
       if (!params.IsTable()) {
         return;
       }
@@ -3778,9 +3919,13 @@ namespace moho
       return;
     }
 
-    if (!gEconOverlayParamsImported) {
+    if (const float pixels = UI_PixelsPerUnit(); gEconOverlayPixels != pixels) {
       ImportEconOverlayParams();
-      gEconOverlayParamsImported = true;
+      gEconOverlayPixels = pixels;
+      if (gEconOverlayFont != nullptr) {
+        (void)gEconOverlayFont->ReleaseReference();
+        gEconOverlayFont = nullptr;
+      }
     }
 
     if (gEconOverlayFont == nullptr) {

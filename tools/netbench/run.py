@@ -49,6 +49,8 @@ CONFIGS: dict[str, dict] = {
     # All three together (the new defaults), on each carrier.
     "tuned": {"carrier": "plain", "flush": 1, **FAST, **RATE},
     "lane-tuned": {"carrier": "lane", "redundancy": 2, "flush": 1, **FAST, **RATE},
+    # The same towards a player of the original game, which acknowledges after up to 25 ms (issue #1472).
+    "old-peer": {"carrier": "plain", "flush": 1, "net_FastAckDelay": 25, **FAST, **RATE},
     # The game channel (net_GameChannel) between our builds, with the beat flush.
     "channel": {"carrier": "channel", "flush": 1, **FAST, **RATE},
     # The game channel's repeats (net_GameChannelRepeats, net_GameChannelRepeatMs): none, 2, and 5 at a 60 ms first gap.

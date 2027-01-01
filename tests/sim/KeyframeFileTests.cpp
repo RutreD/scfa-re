@@ -35,7 +35,9 @@ namespace
   using scfa::headless::CKeyframeFile;
   using scfa::headless::SKeyframeLimits;
 
-  /** Bytes that do not get smaller when they are packed, the same in each run. */
+  /**
+   * Bytes that do not get smaller when they are packed, the same in each run.
+   */
   std::string Noise(
     const std::size_t size
   )
@@ -59,7 +61,9 @@ namespace
     return {std::istreambuf_iterator<char>(in), {}};
   }
 
-  /** What is in the packed bytes, or what is wrong with them after "error: ". */
+  /**
+   * What is in the packed bytes, or what is wrong with them after "error: ".
+   */
   std::string Unpacked(
     const std::string& packed
   )
@@ -74,7 +78,9 @@ namespace
   }
 
 #if !SCFA_PLATFORM_WINDOWS
-  /** While it lives, the system stops each file of this program at `bytes`. Windows has nothing like it. */
+  /**
+   * While it lives, the system stops each file of this program at `bytes`. Windows has nothing like it.
+   */
   class CFileLimit
   {
   public:
@@ -117,13 +123,17 @@ namespace
       fs::remove_all(mFolder, ignored);
     }
 
-    /** Whether the folder has neither the file nor a part of it. */
+    /**
+     * Whether the folder has neither the file nor a part of it.
+     */
     [[nodiscard]] bool NothingIsThere() const
     {
       return fs::is_empty(mFolder);
     }
 
-    /** Saves `bytes` in pieces, as an archive does, and does not look at what a write says. */
+    /**
+     * Saves `bytes` in pieces, as an archive does, and does not look at what a write says.
+     */
     [[nodiscard]] bool Save(
       const std::string& bytes,
       const SKeyframeLimits& limits,
@@ -163,8 +173,10 @@ namespace
     EXPECT_TRUE(NothingIsThere());
   }
 
-  // The viewer's hidden copy packs beside its sim. More bytes than the thread may be behind with, so that the writer
-  // has to wait for it too.
+  /**
+   * The viewer's hidden copy packs beside its sim. More bytes than the thread may be behind with, so that the writer
+   * has to wait for it too.
+   */
   TEST_F(
     KeyframeFile,
     PacksTheSameOnAThreadOfItsOwn
@@ -203,7 +215,9 @@ namespace
     EXPECT_TRUE(NothingIsThere());
   }
 
-  /** A header as a long game has it: what it holds of the sim's memory is most of its size. */
+  /**
+   * A header as a long game has it: what it holds of the sim's memory is most of its size.
+   */
   moho::SSimKeyframeHeader Header()
   {
     moho::SSimKeyframeHeader header{};
@@ -214,21 +228,33 @@ namespace
     header.flattens = {{1, 2, 3, 4, 5.5f}};
     header.luaBlocks = 1ull << 40;
     header.luaThreshold = 1ull << 41;
-    header.laneBlocks = {7, 8, 9};
     const std::string noise = Noise(300'000);
-    header.laneBytes.assign(noise.begin(), noise.end());
-    header.heldBlocks = {0x1000};
+    header.laneNumbers.resize(noise.size() / sizeof(std::uint64_t));
+    std::memcpy(header.laneNumbers.data(), noise.data(), noise.size());
+    header.heldNumbers = {0x1000};
     header.heldSizes = {64};
-    header.heldBytes = {5, 6, 7};
     return header;
   }
 
-  // SimKeyframeHeader.cpp's. A change of what follows the header takes the next one.
-  constexpr std::uint32_t kVersion = 8;
+  /**
+   * SimKeyframeHeader.cpp's. A change of what follows the header takes the next one.
+   */
+  constexpr std::uint32_t kVersion = 10;
+  /**
+   * Without what the archive now has for SimBlockLane's list.
+   */
+  constexpr std::uint32_t kVersionWithoutLaneState = 9;
+  /**
+   * It also has the bytes of the blocks behind the numbers.
+   */
+  constexpr std::uint32_t kVersionWithBlocks = 8;
 
-  /** Its bytes in the order that saved games have, spelled out here, so that no change of the writer goes unseen. */
+  /**
+   * Its bytes in the order that saved games have, spelled out here, so that no change of the writer goes unseen.
+   */
   std::string Bytes(
-    const moho::SSimKeyframeHeader& header
+    const moho::SSimKeyframeHeader& header,
+    const std::uint32_t version = kVersion
   )
   {
     std::string bytes;
@@ -239,21 +265,28 @@ namespace
       add(static_cast<std::uint32_t>(values.size()));
       bytes.append(reinterpret_cast<const char*>(values.data()), values.size() * sizeof(values[0]));
     };
-    add(std::uint32_t{0x4B465246}, kVersion, header.beat, header.tick, header.pausedBy, header.commandSource);
+    add(std::uint32_t{0x4B465246}, version, header.beat, header.tick, header.pausedBy, header.commandSource);
     add(header.singleStep, header.gameEnded, header.gameOver, header.context, header.hashes);
     list(header.timeouts);
     list(header.flattens);
     add(header.luaBlocks, header.luaThreshold);
-    list(header.laneBlocks);
-    list(header.laneBytes);
-    list(header.heldBlocks);
+    const auto blockBytes = [&] {
+      if (version == kVersionWithBlocks) {
+        list(std::vector<std::uint8_t>{5, 6, 7});
+      }
+    };
+    list(header.laneNumbers);
+    blockBytes();
+    list(header.heldNumbers);
     list(header.heldSizes);
-    list(header.heldBytes);
+    blockBytes();
     return bytes;
   }
 
-  // `test replays` keeps a point only when nothing else stands beside it, and the header's bytes count like all others.
-  // It once went through a file of its own, which no limit saw.
+  /**
+   * `test replays` keeps a point only when nothing else stands beside it, and the header's bytes count like all others.
+   * It once went through a file of its own, which no limit saw.
+   */
   TEST_F(
     KeyframeFile,
     TakesTheHeaderWithoutAFileBesideIt
@@ -263,7 +296,7 @@ namespace
     CKeyframeFile file(mPath);
     ASSERT_TRUE(moho::SIM_WriteKeyframeHeader(file, header));
     EXPECT_EQ(std::distance(fs::directory_iterator(mFolder), fs::directory_iterator()), 1);
-    EXPECT_GT(file.RawBytes(), header.laneBytes.size());
+    EXPECT_GT(file.RawBytes(), header.laneNumbers.size() * sizeof(std::uint64_t));
     ASSERT_TRUE(file.Write("body", 4));
     ASSERT_TRUE(file.Commit(mPath));
 
@@ -280,19 +313,20 @@ namespace
     EXPECT_EQ(Unpacked(Read(mPath)), Read(plain) + "body");
     EXPECT_EQ(again.tick, header.tick);
     EXPECT_TRUE(again.gameOver);
-    EXPECT_EQ(again.laneBytes, header.laneBytes);
+    EXPECT_EQ(again.laneNumbers, header.laneNumbers);
     EXPECT_EQ(again.heldSizes, header.heldSizes);
   }
 
-  // What follows the header has other fields in another version, and would be read into the wrong ones.
+  /**
+   * What follows the header has other fields in another version, and would be read into the wrong ones.
+   */
   TEST_F(
     KeyframeFile,
     OfAnotherVersionIsRefused
   )
   {
-    const std::string bytes = Bytes(Header());
     const auto isRead = [&](const std::uint32_t version) {
-      std::string changed = bytes;
+      std::string changed = Bytes(Header(), version);
       std::memcpy(changed.data() + sizeof(std::uint32_t), &version, sizeof(version));
       const fs::path path = mFolder / "header";
       std::ofstream(path, std::ios::binary) << changed;
@@ -307,8 +341,34 @@ namespace
       return read;
     };
     EXPECT_TRUE(isRead(kVersion));
-    EXPECT_FALSE(isRead(kVersion - 1)) << "a point from an older build, without what the body holds now";
+    EXPECT_TRUE(isRead(kVersionWithoutLaneState)) << "a game saved by an older build could not be loaded";
+    EXPECT_TRUE(isRead(kVersionWithBlocks)) << "a game saved by an older build could not be loaded";
+    EXPECT_FALSE(isRead(kVersionWithBlocks - 1)) << "a point from an older build, without what the body holds now";
     EXPECT_FALSE(isRead(kVersion + 1));
+  }
+
+  /**
+   * A game saved before the list held numbers has addresses there, which serve as numbers.
+   */
+  TEST_F(
+    KeyframeFile,
+    KeepsTheListOfAnOlderVersion
+  )
+  {
+    const moho::SSimKeyframeHeader header = Header();
+    const fs::path path = mFolder / "older";
+    for (const std::uint32_t version : {kVersionWithBlocks, kVersionWithoutLaneState, kVersion}) {
+      std::ofstream(path, std::ios::binary | std::ios::trunc) << Bytes(header, version);
+      std::FILE* file = nullptr;
+      ASSERT_EQ(fopen_s(&file, path.string().c_str(), "rb"), 0);
+      moho::SSimKeyframeHeader read{};
+      EXPECT_TRUE(moho::SIM_ReadKeyframeHeader(file, read));
+      std::fclose(file);
+      EXPECT_EQ(read.laneNumbers, header.laneNumbers);
+      EXPECT_EQ(read.heldNumbers, header.heldNumbers);
+      EXPECT_EQ(read.heldSizes, header.heldSizes);
+      EXPECT_EQ(read.hasLaneState, version == kVersion) << "how the archive behind the header is read";
+    }
   }
 
   TEST_F(
@@ -426,8 +486,10 @@ namespace
     }
   }
 
-  // The disk is full, or the system stops the file: the write that fails may be the last one, whose result an archive's
-  // destructor drops.
+  /**
+   * The disk is full, or the system stops the file: the write that fails may be the last one, whose result an archive's
+   * destructor drops.
+   */
   TEST_F(
     KeyframeFile,
     IsNotThereAfterAWriteThatFailed

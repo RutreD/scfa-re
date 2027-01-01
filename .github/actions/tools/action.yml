@@ -1,20 +1,27 @@
 name: Versions of the tools
 description: >-
-  What cmake/settings/tools.cmake names, for the steps after this one. On a Mac it also chooses the newest Xcode that has the clang of that file.
+  Installs the CMake and Ninja of cmake/settings/tools.cmake, whatever the computer brings, and gives the other versions
+  there to the steps after this one. It chooses no Xcode: the configure does, by cmake/ScfaXcode.cmake.
   docs/development/TOOLCHAINS.md
 inputs:
   commit:
     description: Takes the versions of this commit, which the checkout has or can fetch; its file is only read. Without it, the commit of the workflow
     default: ""
+  more:
+    description: More tools of the file to install, such as "ccache node", or llvm on a Mac
+    default: ""
 outputs:
   windows-llvm:
     description: The LLVM that builds for Windows
     value: ${{ steps.read.outputs.windows-llvm }}
+  windows-msvc:
+    description: The MSVC whose headers and libraries a build for Windows takes, empty for a commit from before its row
+    value: ${{ steps.read.outputs.windows-msvc }}
   linux-image:
     description: The container that builds for Linux
     value: ${{ steps.read.outputs.linux-image }}
   windows-llvm-sha256:
-    description: The digest of its installer
+    description: The digest of its archive, the .tar.zst
     value: ${{ steps.read.outputs.windows-llvm-sha256 }}
   android-ndk:
     description: The NDK that builds for Android
@@ -22,6 +29,9 @@ outputs:
   android-ndk-sha256:
     description: The digest of its archive for Linux
     value: ${{ steps.read.outputs.android-ndk-sha256 }}
+  java:
+    description: The Java that Gradle runs on, empty for a commit from before its row
+    value: ${{ steps.read.outputs.java }}
   python:
     description: The Python of the scripts
     value: ${{ steps.read.outputs.python }}
@@ -34,6 +44,18 @@ outputs:
 runs:
   using: composite
   steps:
+    # The CMake of the computer runs this one step. https://github.com/Draiget/scfa-re/issues/1103
+    - shell: bash
+      env:
+        TOOLS: cmake ninja ${{ inputs.more }}
+      run: >-
+        cmake "-DTOOLS=$TOOLS" "-DFOLDER=$RUNNER_TEMP/build-tools" "-DPATHS=$GITHUB_PATH"
+        "-DVARIABLES=$GITHUB_ENV"
+        -P "$GITHUB_ACTION_PATH/../../../cmake/ScfaJobTools.cmake"
+    - shell: bash
+      env:
+        USED: cmake ninja ${{ inputs.more }}
+      run: cmake "-DUSED=$USED" -P "$GITHUB_ACTION_PATH/../../../cmake/ScfaJobTools.cmake"
     - id: read
       shell: bash
       env:

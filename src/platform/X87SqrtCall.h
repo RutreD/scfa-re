@@ -23,6 +23,15 @@
  * under both precision settings. Dropping /Oi instead (`/Oi-`) is worse: the
  * optimizer then keeps call results on the x87 stack and rounds follow-on
  * arithmetic to 24 bits, which broke log/log10 parity in the same test.
+ *
+ * GUARDED(sim-parity): a square root of the 32-bit build rounds as the x87 control word says.
+ * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/math/rounding.md#square-root-on-x86
+ * - **Differs:** the compiler puts the SSE instruction in place of the call, and that one does not read the control
+ *   word.
+ * - **Right:** the call.
+ * - **Use:** std::sqrt; cmake/settings/exact.cmake gives this header to every file.
+ * - **Never:** an option that brings the instruction back.
+ * - **Test:** cmake/ScfaCheckSettings.cmake, at each build
  */
 #if SCFA_ARCH_X86
 #pragma clang diagnostic push

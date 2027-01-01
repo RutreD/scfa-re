@@ -28,11 +28,17 @@ namespace scfa::online
       kPong = 4,
     };
 
-    /// The reference library's frame buffer; a longer frame is a broken stream.
+    /**
+     * The reference library's frame buffer; a longer frame is a broken stream.
+     */
     constexpr std::uint32_t kMaxFrameBody = 64 * 1024;
-    /// Discord takes 5 activity updates in 20 s; one at most every 4 s stays under that while players come and go.
+    /**
+     * Discord takes 5 activity updates in 20 s; one at most every 4 s stays under that while players come and go.
+     */
     constexpr auto kActivityGap = std::chrono::seconds(4);
-    /// Join clicks kept until the game takes them (TakeJoinSecrets); more are dropped.
+    /**
+     * Join clicks kept until the game takes them (TakeJoinSecrets); more are dropped.
+     */
     constexpr std::size_t kMaxPendingJoins = 8;
     constexpr auto kReadyWait = std::chrono::seconds(10);
     constexpr auto kFirstRetry = std::chrono::milliseconds(500);

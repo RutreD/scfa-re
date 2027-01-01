@@ -3,6 +3,7 @@
 #include "remote/FrameWindow.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "remote/wire/BitStream.h"
 
@@ -51,10 +52,15 @@ namespace scfa::remote
     mFrames.erase(mFrames.begin(), found); // older frames are no baseline any more
   }
 
-  bool CClientFrameWindow::Decode(
+  void CClientFrameWindow::DropOldest()
+  {
+    mSpare = std::move(mFrames.front().entities);
+    mFrames.pop_front();
+  }
+
+  const wire::SViewFrame* CClientFrameWindow::Decode(
     const std::span<const std::uint8_t> bytes,
-    const wire::SFrameCodec& codec,
-    wire::SViewFrame& out
+    const wire::SFrameCodec& codec
   )
   {
     const std::uint32_t baselineId = wire::PeekFrameBaseline(bytes);
@@ -64,16 +70,19 @@ namespace scfa::remote
         return frame.frameId == baselineId;
       });
       if (found == mFrames.end()) {
-        return false;
+        return nullptr;
       }
       baseline = &*found;
     }
+    // A big map's frame is megabytes (every tree and wreck is a record), so it's written over a dropped one's records:
+    // a fresh buffer of that size each beat costs more than the decoding.
     wire::BitReader reader(bytes);
     wire::SViewFrame decoded{};
+    decoded.entities = std::exchange(mSpare, {});
     if (!wire::DecodeFrame(reader, baseline, codec, decoded)) {
-      return false;
+      mSpare = std::move(decoded.entities);
+      return nullptr;
     }
-    out = decoded;
     if (baseline == nullptr && !mFrames.empty() && decoded.frameId <= mFrames.back().frameId) {
       // A whole frame whose id restarts replaces all the client held (plan WP13.6: a player moved to the observer view
       // gets that view's frames, which start at 1). One whose id goes on leaves the older frames: the server sends
@@ -81,16 +90,19 @@ namespace scfa::remote
       // before the whole frames that followed it.
       mFrames.clear();
     }
+    // The server took an acknowledgement of the baseline, and takes no older one after it: what came before is done.
+    while (baselineId != wire::kNoBaseline && mFrames.front().frameId < baselineId) {
+      DropOldest();
+    }
+    while (mFrames.size() >= kMaxFrames) {
+      DropOldest();
+    }
     // Kept in id order: a frame that arrives late still goes before newer ones.
     const auto at = std::upper_bound(
       mFrames.begin(), mFrames.end(), decoded.frameId, [](const std::uint32_t id, const wire::SViewFrame& frame) {
       return id < frame.frameId;
     }
     );
-    mFrames.insert(at, std::move(decoded));
-    while (mFrames.size() > kMaxFrames) {
-      mFrames.pop_front();
-    }
-    return true;
+    return &*mFrames.insert(at, std::move(decoded));
   }
 } // namespace scfa::remote

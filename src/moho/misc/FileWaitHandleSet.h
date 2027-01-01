@@ -297,7 +297,9 @@ namespace moho
    */
   [[nodiscard]] bool DISK_AccessTraceOn();
 
-  /** Added in our engine implementation: writes `kind path` to the access trace when one is set. */
+  /**
+   * Added in our engine implementation: writes `kind path` to the access trace when one is set.
+   */
   void DISK_TraceAccess(const char* kind, scfa::StrArg path);
 
   /**

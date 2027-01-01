@@ -18,7 +18,9 @@
 
 namespace
 {
-  // SCMP_001's ARMY_9, as the game wrote it (two of its units).
+  /**
+   * SCMP_001's ARMY_9, as the game wrote it (two of its units).
+   */
   const char* const kGroup = R"(GROUP {
                 orders = '',
                 platoon = '',

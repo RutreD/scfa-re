@@ -29,9 +29,13 @@ namespace scfa::remote::net
   };
   inline constexpr std::uint8_t kCarryTunnelChannels = 3;
 
-  /// A simulating program and its game's tunnel put the other player's id before each lockstep datagram.
+  /**
+   * A simulating program and its game's tunnel put the other player's id before each lockstep datagram.
+   */
   inline constexpr std::size_t kCarryTunnelHead = sizeof(std::int32_t);
-  /// The largest datagram a tunnel carries: the seat channel's are at most 1200 bytes, the lockstep ones 512.
+  /**
+   * The largest datagram a tunnel carries: the seat channel's are at most 1200 bytes, the lockstep ones 512.
+   */
   inline constexpr std::size_t kCarryTunnelMost = 1400;
 
   class CCarryTunnel
@@ -47,19 +51,31 @@ namespace scfa::remote::net
       std::uint64_t dropped = 0; // taken with nobody on this PC to give them to, or malformed
     };
 
-    /** `local`: the address this PC's programs reach each other at (the loopback one unless sockets are held). */
+    /**
+     * `local`: the address this PC's programs reach each other at (the loopback one unless sockets are held).
+     */
     CCarryTunnel(const IpAddress& local, Send send);
 
-    /** A simulating PC: the endpoint its program sends the other programs' datagrams to. */
+    /**
+     * A simulating PC: the endpoint its program sends the other programs' datagrams to.
+     */
     [[nodiscard]] std::expected<SEndpoint, std::string> OpenLockstep();
-    /** A simulating PC: the carried players' datagrams go to its program's seat port. */
+    /**
+     * A simulating PC: the carried players' datagrams go to its program's seat port.
+     */
     void ServeSeats(const SEndpoint& seats);
-    /** A carried PC: the endpoint its game joins to reach simulating player `hostUid`'s program. */
+    /**
+     * A carried PC: the endpoint its game joins to reach simulating player `hostUid`'s program.
+     */
     [[nodiscard]] std::expected<SEndpoint, std::string> OpenSeat(std::int32_t hostUid);
 
-    /** One datagram that came over the lobby link from player `fromUid`'s game. */
+    /**
+     * One datagram that came over the lobby link from player `fromUid`'s game.
+     */
     void Take(std::int32_t fromUid, ECarryTunnelChannel channel, std::span<const std::uint8_t> datagram);
-    /** Sends on what this PC's programs wrote since the last call. */
+    /**
+     * Sends on what this PC's programs wrote since the last call.
+     */
     void Pump();
 
     [[nodiscard]] const SStats& Stats() const noexcept

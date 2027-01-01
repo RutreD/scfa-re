@@ -622,7 +622,9 @@ namespace scfa::gal
    */
   EffectContext::~EffectContext() = default;
 
-  /** Looks up `name` in this context's effect-macro vector lane. */
+  /**
+   * Looks up `name` in this context's effect-macro vector lane.
+   */
   void EffectContext::DefineMacro(
     const char* const name,
     const char* const value

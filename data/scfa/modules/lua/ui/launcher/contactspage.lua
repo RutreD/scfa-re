@@ -8,6 +8,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -135,7 +136,7 @@ function Build(launcher, page)
         if item and item.id and rawget(_G, 'FafOnline_PartyInvite') then
             local ok, why = FafOnline_PartyInvite(item.id)
             self.statusText = ok and (Login(item) and T('Invited %s to your party; Matchmaking shows it.', Login(item)) or
-                T('Invited them to your party; Matchmaking shows it.')) or T('Not invited: %s', tostring(why))
+                T('Invited them to your party; Matchmaking shows it.')) or T('Not invited: %s', EngineSays(why))
             self:Paint()
         end
     end
@@ -177,7 +178,7 @@ function Build(launcher, page)
         else
             said = on and T('%s is now a foe.', name) or T('%s is no longer a foe.', name)
         end
-        self.statusText = ok and said or T("FAF's lobby didn't take it: %s", tostring(why))
+        self.statusText = ok and said or T("FAF's lobby didn't take it: %s", EngineSays(why))
         LOG('LAUNCHER: contacts: ' .. kind .. ' ' .. tostring(item.id) .. ' ' .. tostring(on) .. ': ' .. tostring(ok))
         self:Paint()
     end

@@ -96,87 +96,153 @@
 
 namespace platform::touch
 {
-  /// The mouse's buttons as the host numbers them (host::Button).
+  /**
+   * The mouse's buttons as the host numbers them (host::Button).
+   */
   constexpr int kButtonLeft = 0;
   constexpr int kButtonRight = 1;
   constexpr int kButtonMiddle = 2;
-  /// A wheel's notch, as Windows counts it.
+  /**
+   * A wheel's notch, as Windows counts it.
+   */
   constexpr int kWheelDelta = 120;
 
   class TouchInput final : public Fingers
   {
   public:
-    /// What the fingers do, on the thread that calls this class.
+    /**
+     * What the fingers do, on the thread that calls this class.
+     */
     class Mouse
     {
     public:
       virtual ~Mouse() = default;
 
       virtual void Move(float x, float y) = 0;
-      /// `button`: kButtonLeft and the rest. A press where a building's ghost waits only puts the ghost there, whatever
-      /// this class knows of the ghost by then, which may be behind the game.
+      /**
+       * `button`: kButtonLeft and the rest. A press where a building's ghost waits only puts the ghost there, whatever
+       * this class knows of the ghost by then, which may be behind the game.
+       */
       virtual void Button(int button, bool down, float x, float y) = 0;
-      /// A finger rested: the right button goes down until it lifts, which Button lets go, unless the finger only reads
-      /// what the game shows for it.
+      /**
+       * A finger rested: the right button goes down until it lifts, which Button lets go, unless the finger only reads
+       * what the game shows for it.
+       */
       virtual void RestPress(float x, float y) = 0;
-      /// A tap, a click of the left button, which the game's UI may give to a small control beside it.
+      /**
+       * A tap, a click of the left button, which the game's UI may give to a small control beside it.
+       */
       virtual void Tap(float x, float y) = 0;
-      /// A tap near a building's ghost: it places the building where the ghost is, unless the game's UI is there or
-      /// under the finger, and is a tap at the finger then.
+      /**
+       * A tap near a building's ghost: it places the building where the ghost is, unless the game's UI is there or
+       * under the finger, and is a tap at the finger then.
+       */
       virtual void TapNearGhost(float fingerX, float fingerY, float ghostX, float ghostY) = 0;
-      /// A line of buildings begins here, where the ghost is: the left button as a mouse presses it, which Button lets
-      /// go. The game draws the line to wherever the cursor goes until then.
+      /**
+       * A line of buildings begins here, where the ghost is: the left button as a mouse presses it, which Button lets
+       * go. The game draws the line to wherever the cursor goes until then.
+       */
       virtual void StartLine(float x, float y) = 0;
-      /// Gives up the line begun with StartLine, with nothing built.
+      /**
+       * Gives up the line begun with StartLine, with nothing built.
+       */
       virtual void CancelLine() = 0;
-      /// `delta` in kWheelDelta's units, positive towards the screen.
+      /**
+       * `delta` in kWheelDelta's units, positive towards the screen.
+       */
       virtual void Wheel(int delta, float x, float y) = 0;
-      /// A finger stayed: it does something else now, which the user should feel.
+      /**
+       * A finger stayed: it does something else now, which the user should feel.
+       */
       virtual void Held() = 0;
-      /// Whether a building's ghost waits to be placed.
+      /**
+       * Whether a building's ghost waits to be placed.
+       */
       [[nodiscard]] virtual bool Placing() = 0;
-      /// In kLeaveMilliseconds the pointer leaves what it is over.
+      /**
+       * In kLeaveMilliseconds the pointer leaves what it is over.
+       */
       virtual void LeaveSoon() = 0;
-      /// A finger came: the pointer stays, whatever LeaveSoon said, also if the leave is on its way to the game.
+      /**
+       * A finger came: the pointer stays, whatever LeaveSoon said, also if the leave is on its way to the game.
+       */
       virtual void Stay() = 0;
-      /// Calls Timer after this long, in place of the time set before.
+      /**
+       * Calls Timer after this long, in place of the time set before.
+       */
       virtual void StartTimer(Millis milliseconds) = 0;
       virtual void StopTimer() = 0;
 
-      /// Griff: a first finger came down here: on the map or the minimap the camera's glide stops, and FAF's reach for
-      /// a unit beside a tap is set for what is selected (`box`: the rail's Box counts, which picks units).
+      /**
+       * Griff: a first finger came down here: on the map or the minimap the camera's glide stops, and FAF's reach for
+       * a unit beside a tap is set for what is selected (`box`: the rail's Box counts, which picks units).
+       */
       virtual void GriffDown(float x, float y, bool box) = 0;
-      /// Griff: a tap that the game decides by what is under it, where the finger was and the cursor has rested, or by
-      /// the ladder's `step` (kStep): kStepTap is decided by its place, as Tap on the game's UI.
+      /**
+       * Griff: a tap that the game decides by what is under it, where the finger was and the cursor has rested, or by
+       * the ladder's `step` (kStep): kStepTap is decided by its place, as Tap on the game's UI.
+       */
       virtual void SmartTap(float x, float y, int rail, int step, float baseX, float baseY, int tap) = 0;
-      /// Griff: the ring of a finger that rests, shown about this place or gone.
+      /**
+       * Griff: the ring of a finger that rests, shown about this place or gone.
+       */
       virtual void Ring(bool shown, float x, float y) = 0;
-      /// Griff: no unit is selected any more.
+      /**
+       * Griff: no unit is selected any more.
+       */
       virtual void Deselect() = 0;
-      /// Griff: a quick tap of two fingers right after another that let the selection go (kLadderMilliseconds),
-      /// between them here: with Griff Enhanced the selection comes back and the camera pops out or in here; else as
-      /// Deselect.
+      /**
+       * Griff: a quick tap of two fingers right after another that let the selection go (kLadderMilliseconds),
+       * between them here: with Griff Enhanced the selection comes back and the camera pops out or in here; else as
+       * Deselect.
+       */
       virtual void TwoAgain(float x, float y) = 0;
-      /// Griff: whether the handle over the selection is under this place.
+      /**
+       * Griff: whether the handle over the selection is under this place.
+       */
       [[nodiscard]] virtual bool OnGriff(float x, float y) = 0;
-      /// Griff Enhanced: the number of the group whose circle is under this place, 0 where there is none. Not asked
-      /// while Box counts, whose drag is a box.
+      /**
+       * The wheel replaces the floating handle with a drag from an already selected unit.
+       */
+      [[nodiscard]] virtual bool OnSelectedUnit(
+        float,
+        float
+      )
+      {
+        return false;
+      }
+      /**
+       * Griff Enhanced: the number of the group whose circle is under this place, 0 where there is none. Not asked
+       * while Box counts, whose drag is a box.
+       */
       [[nodiscard]] virtual std::uint64_t OnCircle(float x, float y) = 0;
-      /// Griff Enhanced: the stroke that begins is this group's (OnCircle's number): its units are the selection.
+      /**
+       * Griff Enhanced: the stroke that begins is this group's (OnCircle's number): its units are the selection.
+       */
       virtual void TakeCircle(std::uint64_t circle) = 0;
-      /// Griff: a tap on the handle, which takes the camera to the selection.
+      /**
+       * Griff: a tap on the handle, which takes the camera to the selection.
+       */
       virtual void GriffTap() = 0;
-      /// Griff: the handle's rest number `rest` (kRestMilliseconds on the handle, within the slop): the game says
-      /// whether its lift gives FAF's Distribute orders (Distributes).
+      /**
+       * Griff: the handle's rest number `rest` (kRestMilliseconds on the handle, within the slop): the game says
+       * whether its lift gives FAF's Distribute orders (Distributes).
+       */
       virtual void HandleRest(int rest) = 0;
-      /// Griff: the lift of a handle's rest that the game said distributes: FAF's Distribute orders, its key action
-      /// G.
+      /**
+       * Griff: the lift of a handle's rest that the game said distributes: FAF's Distribute orders, its key action
+       * G.
+       */
       virtual void Distribute() = 0;
-      /// Griff: a route from the handle, `count` waypoints, each FAF's right click there, the last on what is there;
-      /// all but the first with Shift, the first too with kRailQueue; with FAF's attack-move armed attack-moves.
-      /// One beyond the view's edges, over which the map went on (StrokeOnMap), is an order for the ground there.
+      /**
+       * Griff: a route from the handle, `count` waypoints, each an order for the ground there, also beyond the view's
+       * edges, over which the map went on (StrokeOnMap), and the last FAF's right click on what is there; all but the
+       * first with Shift, the first too with kRailQueue; with FAF's attack-move armed attack-moves.
+       */
       virtual void Route(const float* xs, const float* ys, int count, int rail, bool patrol) = 0;
-      /// Griff: the stroke as far as it goes, for the screen: its points (count 0: none, and the handle is free again).
+      /**
+       * Griff: the stroke as far as it goes, for the screen: its points (count 0: none, and the handle is free again).
+       */
       virtual void StrokeShown(
         const float* xs,
         const float* ys,
@@ -186,150 +252,258 @@ namespace platform::touch
         const float* waypointYs,
         int waypoints
       ) = 0;
-      /// Griff Enhanced: a frame with the finger here at a stroke of `count` points, which go with the map they were
-      /// drawn on: where the camera moved, as the game moves it on for a finger at the view's edge, they are where it
-      /// shows their places now, and true. Otherwise false, and nothing changed.
+      /**
+       * Griff Enhanced: a frame with the finger here at a stroke of `count` points, which go with the map they were
+       * drawn on: where the camera moved, as the game moves it on for a finger at the view's edge, they are where it
+       * shows their places now, and true. Otherwise false, and nothing changed.
+       */
       [[nodiscard]] virtual bool StrokeOnMap(float x, float y, float* xs, float* ys, int count) = 0;
-      /// Griff: the cursor hovers here for the stroke, so that the game shows and says what its end is on.
+      /**
+       * Griff: the cursor hovers here for the stroke, so that the game shows and says what its end is on.
+       */
       virtual void StrokeHover(float x, float y) = 0;
-      /// Griff: a stroke or FAF's formation was given up before it gave anything, which the user should see.
+      /**
+       * Griff: a stroke or FAF's formation was given up before it gave anything, which the user should see.
+       */
       virtual void StrokeGivenUp() = 0;
-      /// Griff: the rail's buttons that count now, kRail bits.
+      /**
+       * Griff: the rail's buttons that count now, kRail bits.
+       */
       [[nodiscard]] virtual int Rail() = 0;
-      /// Griff: an action used these of the rail's buttons: one that was on for the next action goes off.
+      /**
+       * Griff: an action used these of the rail's buttons: one that was on for the next action goes off.
+       */
       virtual void RailUsed(int rail) = 0;
-      /// Griff: a drag begins where the finger came down (`rested`: after a rest), which the game makes what the place
-      /// wants: on the map a pan of the camera, from where the finger is now (`nowX`, `nowY`); with kRailBox.
+      /**
+       * Griff: a drag begins where the finger came down (`rested`: after a rest), which the game makes what the place
+       * wants: on the map a pan of the camera, from where the finger is now (`nowX`, `nowY`); with kRailBox.
+       */
       virtual void GriffDrag(float x, float y, float nowX, float nowY, bool rested, int rail, int drag) = 0;
-      /// Griff: what GriffDrag pressed goes up here; a pan's camera glides on at this velocity (pixels a second).
+      /**
+       * Griff: what GriffDrag pressed goes up here; a pan's camera glides on at this velocity (pixels a second).
+       */
       virtual void GriffDragEnd(float x, float y, float velocityX, float velocityY) = 0;
-      /// Griff: what GriffDrag pressed goes without a finger's lift, here: FAF's formation is given up, not ordered, as
-      /// a route is that no finger lifted, and a waypoint goes back; any other drag ends as at a lift, without a pan's
-      /// glide.
+      /**
+       * Griff: what GriffDrag pressed goes without a finger's lift, here: FAF's formation is given up, not ordered, as
+       * a route is that no finger lifted, and a waypoint goes back; any other drag ends as at a lift, without a pan's
+       * glide.
+       */
       virtual void GriffDragGiveUp(float x, float y) = 0;
-      /// Griff: a rest without a drag: on a panel FAF's right click there (kRailQueue with Shift); on the map what the
-      /// rest found (GriffRest): its waypoint deleted, or the ground's right click, else nothing.
+      /**
+       * Griff: a rest without a drag: on a panel FAF's right click there (kRailQueue with Shift); on the map what the
+       * rest found (GriffRest): its waypoint deleted, or the ground's right click, else nothing.
+       */
       virtual void RestTap(float x, float y, int rail) = 0;
-      /// Griff: a finger rests here, without Box: the game marks a waypoint of the selection's orders under it for
-      /// deletion, or on the ground with a selection makes the rest the right button's.
+      /**
+       * Griff: a finger rests here, without Box: the game marks a waypoint of the selection's orders under it for
+       * deletion, or on the ground with a selection makes the rest the right button's.
+       */
       virtual void GriffRest(float x, float y) = 0;
-      /// Griff: the resting finger's gesture went without its lift or a drag: a second finger, the system, the clicks.
+      /**
+       * Griff: the resting finger's gesture went without its lift or a drag: a second finger, the system, the clicks.
+       */
       virtual void GriffRestGone() = 0;
-      /// Griff: the camera follows fingers: `start` takes what lies at this place as what stays under it; then the
-      /// camera keeps it there.
+      /**
+       * Griff: the camera follows fingers: `start` takes what lies at this place as what stays under it; then the
+       * camera keeps it there.
+       */
       virtual void Pinch(bool start, float x, float y, float distance) = 0;
-      /// Griff: the fingers have left the camera, which glides on at this velocity (pixels a second).
+      /**
+       * Griff: the fingers have left the camera, which glides on at this velocity (pixels a second).
+       */
       virtual void PinchEnd(float velocityX, float velocityY) = 0;
-      /// Griff: whether the draft is open, as the game says now: a finger that comes down makes plans.
+      /**
+       * Griff: whether the draft is open, as the game says now: a finger that comes down makes plans.
+       */
       [[nodiscard]] virtual bool Drafting() = 0;
-      /// Griff: the number of the draft's plan a finger here is on as the screen shows it, the newest first; 0: none.
+      /**
+       * Griff: the number of the draft's plan a finger here is on as the screen shows it, the newest first; 0: none.
+       */
       [[nodiscard]] virtual int DraftPlan(float x, float y) = 0;
-      /// Griff: whether the plan numbered `plan` is the draft's newest, from which a drag draws a line.
+      /**
+       * Griff: whether the plan numbered `plan` is the draft's newest, from which a drag draws a line.
+       */
       [[nodiscard]] virtual bool DraftNewest(int plan) = 0;
-      /// Griff: whether the plan numbered `plan` stands on a deposit: it neither starts a line nor moves with the
-      /// draft.
+      /**
+       * Griff: whether the plan numbered `plan` stands on a deposit: it neither starts a line nor moves with the
+       * draft.
+       */
       [[nodiscard]] virtual bool DraftOnDeposit(int plan) = 0;
-      /// Griff: whether the draft's building stands on a deposit: with Box a drag is a box over deposits.
+      /**
+       * Griff: whether the draft's building stands on a deposit: with Box a drag is a box over deposits.
+       */
       [[nodiscard]] virtual bool DraftPicksDeposit() = 0;
-      /// Griff: a tap in the draft where the finger came down, on the plan numbered `plan` (0: none): the game removes
-      /// that plan, places one there, or on FAF's UI gives the UI's click, with the tap help.
+      /**
+       * Griff: a tap in the draft where the finger came down, on the plan numbered `plan` (0: none): the game removes
+       * that plan, places one there, or on FAF's UI gives the UI's click, with the tap help.
+       */
       virtual void DraftTap(float x, float y, int plan) = 0;
-      /// Griff: the line from the newest plan to here: shown, added where the finger lifted, or given up (kDraft).
+      /**
+       * Griff: the line from the newest plan to here: shown, added where the finger lifted, or given up (kDraft).
+       */
       virtual void DraftLine(int phase, float x, float y) = 0;
-      /// Griff: the whole draft follows a finger from where it came down to here: shown, kept, or put back (kDraft).
+      /**
+       * Griff: the whole draft follows a finger from where it came down to here: shown, kept, or put back (kDraft).
+       */
       virtual void DraftMove(int phase, float fromX, float fromY, float x, float y) = 0;
-      /// Griff: a finger rests here in the draft: the plan its lift places shown, that plan placed, or gone.
+      /**
+       * Griff: a finger rests here in the draft: the plan its lift places shown, that plan placed, or gone.
+       */
       virtual void DraftAim(int phase, float x, float y) = 0;
-      /// Griff: a finger in the draft rests here, Griff's rest: the game says whether it is on FAF's UI, by `rest`
-      /// (DraftRestOnUi), where it is the panel's rest as outside the draft.
+      /**
+       * Griff: a finger in the draft rests here, Griff's rest: the game says whether it is on FAF's UI, by `rest`
+       * (DraftRestOnUi), where it is the panel's rest as outside the draft.
+       */
       virtual void DraftRest(float x, float y, int rest) = 0;
-      /// Griff: Box over deposits from one corner to the other: shown as the finger moves, given where it lifted, or
-      /// gone.
+      /**
+       * Griff: Box over deposits from one corner to the other: shown as the finger moves, given where it lifted, or
+       * gone.
+       */
       virtual void DraftBox(int phase, float x0, float y0, float x1, float y1) = 0;
-      /// Griff: two fingers' tap in the draft: it goes, with nothing ordered.
+      /**
+       * Griff: two fingers' tap in the draft: it goes, with nothing ordered.
+       */
       virtual void DraftDrop() = 0;
-      /// Griff: whether Griff's own clicks run, the draft's tick's or the undo's, as the game says now: a finger
-      /// that comes down then rests, as its gesture would act between those clicks.
+      /**
+       * Griff: whether Griff's own clicks run, the draft's tick's or the undo's, as the game says now: a finger
+       * that comes down then rests, as its gesture would act between those clicks.
+       */
       [[nodiscard]] virtual bool Clicking() = 0;
-      /// Griff: how many runs of Griff's own clicks have begun: a gesture that one began in is given up, as
-      /// Griff's own clicks take FAF's mode, the selection, Shift and the cursor from its first click on.
+      /**
+       * Griff: how many runs of Griff's own clicks have begun: a gesture that one began in is given up, as
+       * Griff's own clicks take FAF's mode, the selection, Shift and the cursor from its first click on.
+       */
       [[nodiscard]] virtual int ClickRuns() = 0;
     };
 
-    /// Griff: the rail's buttons, as Mouse::Rail has them. FAF's orders panel has the attack-move.
+    /**
+     * Griff: the rail's buttons, as Mouse::Rail has them. FAF's orders panel has the attack-move.
+     */
     static constexpr int kRailBox = 1;
     static constexpr int kRailQueue = 2;
-    /// Griff: a tap's step on the ladder (Mouse::SmartTap).
+    /**
+     * Griff: a tap's step on the ladder (Mouse::SmartTap).
+     */
     static constexpr int kStepTap = 0;
-    /// The ladder's first click on the game's UI again, which the game makes its double click there.
+    /**
+     * The ladder's first click on the game's UI again, which the game makes its double click there.
+     */
     static constexpr int kStepAgain = 1;
-    /// All of the selected type on the map (FAF's key action select_all_units_of_same_type).
+    /**
+     * All of the selected type on the map (FAF's key action select_all_units_of_same_type).
+     */
     static constexpr int kStepAllOfType = 2;
-    /// An attack-move at the first tap's place, in place of its move.
+    /**
+     * An attack-move at the first tap's place, in place of its move.
+     */
     static constexpr int kStepAttackMove = 3;
-    /// All of one's own mobile units on the screen.
+    /**
+     * All of one's own mobile units on the screen.
+     */
     static constexpr int kStepAllMobile = 4;
-    /// All of the selected unit's type on the screen (FAF's key action select_all_onscreen for the type), as the game's
-    /// double click on it: the first tap's selection brings FAF's panels up, which can cover where it was.
+    /**
+     * All of the selected unit's type on the screen (FAF's key action select_all_onscreen for the type), as the game's
+     * double click on it: the first tap's selection brings FAF's panels up, which can cover where it was.
+     */
     static constexpr int kStepTypeInView = 5;
-    /// The group the first tap's icon selected, again, and the camera to it, as a control group's double click (the
-    /// game knows the group by the first tap).
+    /**
+     * The group the first tap's icon selected, again, and the camera to it, as a control group's double click (the
+     * game knows the group by the first tap).
+     */
     static constexpr int kStepGroupAgain = 6;
-    /// Griff: a draft gesture's phase (Mouse::DraftLine and the others).
+    /**
+     * Griff: a draft gesture's phase (Mouse::DraftLine and the others).
+     */
     static constexpr int kDraftShow = 0;
     static constexpr int kDraftEnd = 1;
     static constexpr int kDraftAbort = 2;
-    /// Griff: what a kStepTap was, as the game answers it (Mouse::SmartTap); 0 until it has.
+    /**
+     * Griff: what a kStepTap was, as the game answers it (Mouse::SmartTap); 0 until it has.
+     */
     static constexpr int kTapUi = 1;
     static constexpr int kTapOwn = 2;
     static constexpr int kTapGround = 3;
     static constexpr int kTapEmpty = 4;
     static constexpr int kTapOther = 5;
-    /// A group's icon, which selected the group.
+    /**
+     * A group's icon, which selected the group.
+     */
     static constexpr int kTapGroup = 6;
-    /// Griff: how long a finger rests before its ring shows and the game hears of the rest: its drag is no pan then,
-    /// but a formation, a box, or the mark of a waypoint given up.
+    /**
+     * Griff: how long a finger rests before its ring shows and the game hears of the rest: its drag is no pan then,
+     * but a formation, a box, or the mark of a waypoint given up.
+     */
     static constexpr Millis kRestMilliseconds = 300;
-    /// Griff: how long a finger rests on the map in the draft before the plan it would place shows under it.
+    /**
+     * Griff: how long a finger rests on the map in the draft before the plan it would place shows under it.
+     */
     static constexpr Millis kDraftRestMilliseconds = 400;
-    /// Griff: how far a finger may wander and still stay, for a tap, a rest and a stroke's tap on the handle.
+    /**
+     * Griff: how far a finger may wander and still stay, for a tap, a rest and a stroke's tap on the handle.
+     */
     static constexpr float kGriffSlopMm = 2.5f;
-    /// Griff: the tap ladder's next tap, this soon after the last one's lift and this near it; and two fingers' next
-    /// tap (Mouse::TwoAgain), wherever it is.
+    /**
+     * Griff: the tap ladder's next tap, this soon after the last one's lift and this near it; and two fingers' next
+     * tap (Mouse::TwoAgain), wherever it is.
+     */
     static constexpr Millis kLadderMilliseconds = 350;
     static constexpr float kLadderMm = 6;
-    /// Griff: two fingers whose distance, middle and each finger's own place since the two began move less than this
-    /// are still a tap.
+    /**
+     * Griff: two fingers whose distance, middle and each finger's own place since the two began move less than this
+     * are still a tap.
+     */
     static constexpr float kTwoFingersStillMm = 1.5f;
-    /// Griff: a lift counts where the finger was this long before it: fingers wobble as they lift.
+    /**
+     * Griff: a lift counts where the finger was this long before it: fingers wobble as they lift.
+     */
     static constexpr Millis kSettleLiftMilliseconds = 50;
-    /// Griff: the camera glides on only after a move this soon before the lift, at this much of the finger's speed.
+    /**
+     * Griff: the camera glides on only after a move this soon before the lift, at this much of the finger's speed.
+     */
     static constexpr Millis kGlideMilliseconds = 70;
     static constexpr float kGlideSpeed = 0.9f;
-    /// Griff: the cursor hovers at a stroke's end at most this often.
+    /**
+     * Griff: the cursor hovers at a stroke's end at most this often.
+     */
     static constexpr Millis kHoverMilliseconds = 100;
 
-    /// How long a finger stays before it holds the button.
+    /**
+     * How long a finger stays before it holds the button.
+     */
     static constexpr Millis kHoldMilliseconds = 350;
-    /// How long two fingers may stay for a tap: with Griff from the first of them.
+    /**
+     * How long two fingers may stay for a tap: with Griff from the first of them.
+     */
     static constexpr Millis kTwoFingerTapMilliseconds = 350;
-    /// How long the cursor rests before a click. The game looks for what is under the cursor once a frame, and a quick
-    /// tap can be over before a slow frame has seen where it landed.
+    /**
+     * How long the cursor rests before a click. The game looks for what is under the cursor once a frame, and a quick
+     * tap can be over before a slow frame has seen where it landed.
+     */
     static constexpr Millis kSettleMilliseconds = 120;
-    /// How long the pointer stays after the last finger: a click is yet to come (kSettleMilliseconds), and frames to
-    /// see it.
+    /**
+     * How long the pointer stays after the last finger: a click is yet to come (kSettleMilliseconds), and frames to
+     * see it.
+     */
     static constexpr Millis kLeaveMilliseconds = 300;
-    /// Two clicks this close, and near each other, are the game's double click.
+    /**
+     * Two clicks this close, and near each other, are the game's double click.
+     */
     static constexpr Millis kDoubleTapMilliseconds = 400;
 
-    /// Where a click goes. The game's double click wants the same few pixels, which two taps of a finger do not hit, so
-    /// a click soon after the last and near it goes where that went.
+    /**
+     * Where a click goes. The game's double click wants the same few pixels, which two taps of a finger do not hit, so
+     * a click soon after the last and near it goes where that went.
+     */
     class ClickPlace
     {
     public:
-      /// A click here now; whether it comes soon after the last and near it.
+      /**
+       * A click here now; whether it comes soon after the last and near it.
+       */
       bool ClickedAt(float x, float y, Millis time, float slop);
-      /// Whether a click here now would be the game's double click with the last.
+      /**
+       * Whether a click here now would be the game's double click with the last.
+       */
       [[nodiscard]] bool Recent(float x, float y, Millis time, float slop) const;
 
       [[nodiscard]] float X() const
@@ -348,26 +522,36 @@ namespace platform::touch
       float mY = 0;
     };
 
-    /// Griff's tap ladder: a tap within kLadderMilliseconds of the last tap's lift and kLadderMm of it climbs a rung,
-    /// by what the ladder's first tap was, whatever lies under this one: after a tap that selected one's own unit, all
-    /// of its type on the screen, then on the map; after a plain move, an attack-move there; after a tap on nothing
-    /// with nothing selected, all one's own mobile units on the screen; after a tap on a group's icon, the group again
-    /// with the camera to it, as a control group's double click. The last three end the ladder. A tap on the game's UI
-    /// is clicked again where the first went, as the game's double click wants it, within its own reach and time. Plus
-    /// and Box keep a tap off the ladder, as do a drag, a rest, a stroke and two fingers.
+    /**
+     * Griff's tap ladder: a tap within kLadderMilliseconds of the last tap's lift and kLadderMm of it climbs a rung,
+     * by what the ladder's first tap was, whatever lies under this one: after a tap that selected one's own unit, all
+     * of its type on the screen, then on the map; after a plain move, an attack-move there; after a tap on nothing
+     * with nothing selected, all one's own mobile units on the screen; after a tap on a group's icon, the group again
+     * with the camera to it, as a control group's double click. The last three end the ladder. A tap on the game's UI
+     * is clicked again where the first went, as the game's double click wants it, within its own reach and time. Plus
+     * and Box keep a tap off the ladder, as do a drag, a rest, a stroke and two fingers.
+     */
     class TapLadder
     {
     public:
-      /// The step of a tap here, lifted at `lift`, with these of the rail's buttons counting; it is the last tap from
-      /// now on. `reach`: kLadderMm in pixels; `uiReach`: how near the UI's double click wants the second click.
+      /**
+       * The step of a tap here, lifted at `lift`, with these of the rail's buttons counting; it is the last tap from
+       * now on. `reach`: kLadderMm in pixels; `uiReach`: how near the UI's double click wants the second click.
+       */
       int Next(float x, float y, Millis lift, int rail, float reach, float uiReach);
-      /// The game says what the ladder's first tap, number `tap`, was.
+      /**
+       * The game says what the ladder's first tap, number `tap`, was.
+       */
       void Answered(int tap, int kind);
-      /// Whether a finger down here at `time`, with these of the rail's buttons counting, may become the ladder's next
-      /// tap.
+      /**
+       * Whether a finger down here at `time`, with these of the rail's buttons counting, may become the ladder's next
+       * tap.
+       */
       [[nodiscard]] bool Climbing(float x, float y, Millis time, int rail, float reach) const;
 
-      /// Another gesture came between: the next tap starts a ladder.
+      /**
+       * Another gesture came between: the next tap starts a ladder.
+       */
       void Clear()
       {
         mLast = false;
@@ -389,15 +573,21 @@ namespace platform::touch
       }
 
     private:
-      /// Box and Plus make a tap theirs: it climbs no ladder.
+      /**
+       * Box and Plus make a tap theirs: it climbs no ladder.
+       */
       [[nodiscard]] static bool OffLadder(int rail);
 
-      /// Whether there is a last tap to climb from.
+      /**
+       * Whether there is a last tap to climb from.
+       */
       bool mLast = false;
       Millis mLift = 0;
       float mX = 0;
       float mY = 0;
-      /// The ladder's first tap: where it was, what it was (kTap, 0 until the game says), its rung and its number.
+      /**
+       * The ladder's first tap: where it was, what it was (kTap, 0 until the game says), its rung and its number.
+       */
       float mBaseX = 0;
       float mBaseY = 0;
       int mKind = 0;
@@ -405,96 +595,164 @@ namespace platform::touch
       int mTap = 0;
     };
 
-    /// `slop`: how far a finger may wander in the screen's pixels and still count as staying.
+    /**
+     * `slop`: how far a finger may wander in the screen's pixels and still count as staying.
+     */
     TouchInput(Mouse& mouse, float slop);
     TouchInput(const TouchInput&) = delete;
     TouchInput& operator=(const TouchInput&) = delete;
 
-    /// The touch scheme Griff in place of the mouse, for the gestures that begin after this.
+    /**
+     * The touch scheme Griff in place of the mouse, for the gestures that begin after this.
+     */
     void SetGriff(bool griff);
-    /// The screen's pixels in a mm on the glass, by which Griff measures its gestures.
+    /**
+     * The screen's pixels in a mm on the glass, by which Griff measures its gestures.
+     */
     void SetMillimetre(float pixels);
-    /// How far a finger may wander and still stay, in the screen's pixels, when their size changes.
+    /**
+     * How far a finger may wander and still stay, in the screen's pixels, when their size changes.
+     */
     void SetSlop(float slop);
-    /// The screen's size in its pixels, which a ghost does not leave.
+    /**
+     * The screen's size in its pixels, which a ghost does not leave.
+     */
     void SetScreen(float width, float height);
 
-    /// Griff: the game says what tap number `tap` was (kTap), for the ladder.
+    /**
+     * Griff: the game says what tap number `tap` was (kTap), for the ladder.
+     */
     void TapAnswered(int tap, int kind);
-    /// Griff: what the last taps ordered was taken back (the undo's button): the next tap climbs no ladder from it.
+    /**
+     * Griff: what the last taps ordered was taken back (the undo's button): the next tap climbs no ladder from it.
+     */
     void ClearLadder();
-    /// Griff: the game made a pan of drag number `drag`, which only it can tell from a panel's drag or the minimap's: a
-    /// second finger turns that drag into two fingers, and so does one that came before the word.
+    /**
+     * Griff: the game made a pan of drag number `drag`, which only it can tell from a panel's drag or the minimap's: a
+     * second finger turns that drag into two fingers, and so does one that came before the word.
+     */
     void Panned(int drag, Millis time);
-    /// Griff: the game made FAF's formation of drag number `drag`, after a rest on the ground, or takes a waypoint
-    /// along with it: a second finger gives it up, nothing ordered, and so does one that came before the word, now.
+    /**
+     * Griff: the game made FAF's formation of drag number `drag`, after a rest on the ground, or takes a waypoint
+     * along with it: a second finger gives it up, nothing ordered, and so does one that came before the word, now.
+     */
     void Formation(int drag);
-    /// Griff: FAF stored a control group (a right press on its slot): whether the device buzzes for it now, so that
-    /// each stored group is felt once.
+    /**
+     * Griff: FAF stored a control group (a right press on its slot): whether the device buzzes for it now, so that
+     * each stored group is felt once.
+     */
     bool StoreBuzzes();
-    /// Griff: the game says that the lift of the handle's rest number `rest` gives FAF's Distribute orders: its ring
-    /// shows and buzzes and the label above the finger says FAF's own words, while the finger stays within the slop.
+    /**
+     * Griff: the game says that the lift of the handle's rest number `rest` gives FAF's Distribute orders: its ring
+     * shows and buzzes and the label above the finger says FAF's own words, while the finger stays within the slop.
+     */
     void Distributes(int rest);
-    /// Griff Enhanced: the game drew a frame: a stroke's points go with the map (Mouse::StrokeOnMap), and it goes on
-    /// where the map moved under a finger that rests on the glass.
+    /**
+     * Griff Enhanced: the game drew a frame: a stroke's points go with the map (Mouse::StrokeOnMap), and it goes on
+     * where the map moved under a finger that rests on the glass.
+     */
     void Frame(Millis time);
-    /// Griff: the game says that the finger of the draft's rest number `rest` is on FAF's UI: its rest is the panel's,
-    /// as outside the draft, whose lift is FAF's right click there and whose slide the panel's drag.
+    /**
+     * Griff: the game says that the finger of the draft's rest number `rest` is on FAF's UI: its rest is the panel's,
+     * as outside the draft, whose lift is FAF's right click there and whose slide the panel's drag.
+     */
     void DraftRestOnUi(int rest);
 
     void Down(int id, float x, float y, Millis time, bool first) override;
     void Move(int id, float x, float y) override;
     void Moved(Millis time) override;
     void Up(int id, Millis time, bool last) override;
-    /// The system says that a finger which lifted was a palm, with another still down: it is as if it had not come
-    /// down, when nothing has shown yet of what the two do.
+    /**
+     * The system says that a finger which lifted was a palm, with another still down: it is as if it had not come
+     * down, when nothing has shown yet of what the two do.
+     */
     void Forget(int id, Millis time) override;
-    /// The system took the fingers. What is held goes up, as a mouse's would, so a right button that a finger held
-    /// gives its order; no gesture comes of what is left of them. A line builds nothing that the finger did not finish.
+    /**
+     * The system took the fingers. What is held goes up, as a mouse's would, so a right button that a finger held
+     * gives its order; no gesture comes of what is left of them. A line builds nothing that the finger did not finish.
+     */
     void Cancel() override;
-    /// The time from Mouse::StartTimer has passed.
+    /**
+     * The time from Mouse::StartTimer has passed.
+     */
     void Timer();
 
   private:
     enum class State
     {
-      /// No finger.
+      /**
+       * No finger.
+       */
       kNone,
-      /// One finger, and nothing shown yet of what it does.
+      /**
+       * One finger, and nothing shown yet of what it does.
+       */
       kPending,
-      /// One finger holds `mPressed`.
+      /**
+       * One finger holds `mPressed`.
+       */
       kPressed,
-      /// One finger, a building's ghost waiting, and nothing shown yet of what the finger does.
+      /**
+       * One finger, a building's ghost waiting, and nothing shown yet of what the finger does.
+       */
       kPlacePending,
-      /// One finger takes the ghost along.
+      /**
+       * One finger takes the ghost along.
+       */
       kPlaceDragging,
-      /// One finger stayed on the ghost: when it moves, it draws a line of buildings from there.
+      /**
+       * One finger stayed on the ghost: when it moves, it draws a line of buildings from there.
+       */
       kPlaceLineReady,
-      /// One finger draws a line of buildings.
+      /**
+       * One finger draws a line of buildings.
+       */
       kPlaceLine,
-      /// Griff: one finger rested; when it moves, it draws a selection box.
+      /**
+       * Griff: one finger rested; when it moves, it draws a selection box.
+       */
       kRested,
-      /// Griff: one finger draws a route from the handle over the selection.
+      /**
+       * Griff: one finger draws a route from the handle over the selection.
+       */
       kStroke,
-      /// Griff's draft: one finger, and nothing shown yet of what it does.
+      /**
+       * Griff's draft: one finger, and nothing shown yet of what it does.
+       */
       kDraftPending,
-      /// Griff's draft: one finger draws a line of plans from the newest.
+      /**
+       * Griff's draft: one finger draws a line of plans from the newest.
+       */
       kDraftLine,
-      /// Griff's draft: one finger moves the whole draft.
+      /**
+       * Griff's draft: one finger moves the whole draft.
+       */
       kDraftMove,
-      /// Griff's draft: one finger rested on no plan, and the plan its lift places shows under it.
+      /**
+       * Griff's draft: one finger rested on no plan, and the plan its lift places shows under it.
+       */
       kDraftAim,
-      /// Griff's draft: one finger draws a box over deposits.
+      /**
+       * Griff's draft: one finger draws a box over deposits.
+       */
       kDraftBox,
-      /// Two fingers, and nothing shown yet of what they do.
+      /**
+       * Two fingers, and nothing shown yet of what they do.
+       */
       kTwoPending,
       kPanning,
       kZooming,
-      /// Griff: two fingers move and zoom the camera.
+      /**
+       * Griff: two fingers move and zoom the camera.
+       */
       kPinching,
-      /// Griff: one finger left of a pinch moves the camera on.
+      /**
+       * Griff: one finger left of a pinch moves the camera on.
+       */
       kPinchPan,
-      /// Fingers left of a gesture that is over.
+      /**
+       * Fingers left of a gesture that is over.
+       */
       kSpent,
     };
 
@@ -514,133 +772,209 @@ namespace platform::touch
       }
     };
 
-    /// Griff: a route's waypoints, about one per this many mm, and its corners within this; a stroke's points this far
-    /// apart.
+    /**
+     * Griff: a route's waypoints, about one per this many mm, and its corners within this; a stroke's points this far
+     * apart.
+     */
     static constexpr float kWaypointMm = 15;
     static constexpr float kCornerMm = 2.5f;
     static constexpr float kStrokePointMm = 1;
     static constexpr int kStrokePoints = 2048;
     static constexpr int kMaxWaypoints = 32;
-    /// Griff: the moves that the settled lift and a stroke's trim to it look back over.
+    /**
+     * Griff: the moves that the settled lift and a stroke's trim to it look back over.
+     */
     static constexpr int kTrail = 8;
     static constexpr int kTrimPoints = 12;
-    /// Griff: how much of the last velocity each move keeps.
+    /**
+     * Griff: how much of the last velocity each move keeps.
+     */
     static constexpr float kVelocityKept = 0.6f;
-    /// How far above the finger, in slops, a ghost starts that nothing has put anywhere yet.
+    /**
+     * How far above the finger, in slops, a ghost starts that nothing has put anywhere yet.
+     */
     static constexpr float kGhostAboveSlops = 12;
-    /// How far from a ghost, in slops, a tap is still a tap on it.
+    /**
+     * How far from a ghost, in slops, a tap is still a tap on it.
+     */
     static constexpr float kGhostReachSlops = 6;
-    /// The wheel for two fingers twice as far apart: cam_ZoomAmount's default is 0.4 notches' worth.
+    /**
+     * The wheel for two fingers twice as far apart: cam_ZoomAmount's default is 0.4 notches' worth.
+     */
     static constexpr double kWheelPerDoubling = kWheelDelta / 0.4;
     static constexpr double kLog2 = std::numbers::ln2;
-    /// What a waiting click does instead of a button.
+    /**
+     * What a waiting click does instead of a button.
+     */
     static constexpr int kNoClick = -1;
     static constexpr int kGriffTap = -3;
     static constexpr int kDraftTap = -4;
 
-    /// How far a finger may wander and still stay: Griff's own for its gestures, the system's for the mouse's.
+    /**
+     * How far a finger may wander and still stay: Griff's own for its gestures, the system's for the mouse's.
+     */
     [[nodiscard]] float Slop() const;
-    /// Griff: whether a second finger waits for the game's word on the first one's drag, which goes on: the word
-    /// takes it. A drag Griff's own clicks came into is given up instead, and the finger with it.
+    /**
+     * Griff: whether a second finger waits for the game's word on the first one's drag, which goes on: the word
+     * takes it. A drag Griff's own clicks came into is given up instead, and the finger with it.
+     */
     bool TakeWaiting();
     void StartTwo(int id, float x, float y, Millis time);
-    /// Griff: a second finger turns a pan into two fingers, which move the camera themselves. Only a drag that the game
-    /// has said is a pan: on a panel or the minimap the left button drags, and the map is not the fingers' to pinch.
+    /**
+     * Griff: a second finger turns a pan into two fingers, which move the camera themselves. Only a drag that the game
+     * has said is a pan: on a panel or the minimap the left button drags, and the map is not the fingers' to pinch.
+     */
     void TwoOfPan(int id, float x, float y, Millis time);
-    /// Griff: a second finger gives FAF's formation up, nothing ordered, as it gives a route up; both rest until they
-    /// lift.
+    /**
+     * Griff: a second finger gives FAF's formation up, nothing ordered, as it gives a route up; both rest until they
+     * lift.
+     */
     void GiveUpFormation();
     void StartOneFinger(int id, float x, float y, Millis time);
     void StartPending(int id, float x, float y, Millis time);
-    /// Griff: a finger came down in the draft, maybe on a plan; taps do not climb the ladder.
+    /**
+     * Griff: a finger came down in the draft, maybe on a plan; taps do not climb the ladder.
+     */
     void StartDraft(int id, float x, float y, Millis time);
-    /// Griff: a finger came down on the handle. Nothing goes to the game until it lifts but the cursor's hover.
+    /**
+     * Griff: a finger came down on the handle. Nothing goes to the game until it lifts but the cursor's hover.
+     */
     void StartStroke(int id, float x, float y, Millis time);
-    /// Griff: the stroke's finger rested on the handle: the game says whether its lift gives FAF's Distribute
-    /// orders.
+    /**
+     * Griff: the stroke's finger rested on the handle: the game says whether its lift gives FAF's Distribute
+     * orders.
+     */
     void RestOnHandle();
-    /// Griff: the stroke's finger left the slop: no rest on the handle any more, and what one showed goes. Whether the
-    /// ring and the label went, so that the screen says the route's meaning now.
+    /**
+     * Griff: the stroke's finger left the slop: no rest on the handle any more, and what one showed goes. Whether the
+     * ring and the label went, so that the screen says the route's meaning now.
+     */
     bool LeaveHandleRest();
-    /// Griff: the finger the handle left to the ladder (mOnHandle) rests or leaves the slop: only a lift climbs the
-    /// ladder, and the finger is the handle's from where it came down, as one that came after the ladder's time. So is
-    /// a finger on a group's circle (mCircle), for its group.
+    /**
+     * Griff: the finger the handle left to the ladder (mOnHandle) rests or leaves the slop: only a lift climbs the
+     * ladder, and the finger is the handle's from where it came down, as one that came after the ladder's time. So is
+     * a finger on a group's circle (mCircle), for its group.
+     */
     void TakeForHandle();
     void StartPlacing(int id, float x, float y, Millis time);
-    /// A gesture goes on: a finger is down, and what it does is not over.
+    /**
+     * A gesture goes on: a finger is down, and what it does is not over.
+     */
     [[nodiscard]] bool Live() const;
-    /// Griff: whether Griff's own clicks came into the gesture: they run, or one of their runs began since its first
-    /// finger came down.
+    /**
+     * Griff: whether Griff's own clicks came into the gesture: they run, or one of their runs began since its first
+     * finger came down.
+     */
     [[nodiscard]] bool ClicksCame();
-    /// Griff: Griff's own clicks came into the gesture (ClicksCame): it is given up, and nothing more of it goes to the
-    /// game; its fingers rest until they lift.
+    /**
+     * Griff: Griff's own clicks came into the gesture (ClicksCame): it is given up, and nothing more of it goes to the
+     * game; its fingers rest until they lift.
+     */
     void GiveUpForClicks();
     void EndGesture();
-    /// Griff: the first finger rests (kRestMilliseconds). With Box a rest is none: no ring, nothing to feel, and its
-    /// lift is Box's tap on the map.
+    /**
+     * Griff: the first finger rests (kRestMilliseconds). With Box a rest is none: no ring, nothing to feel, and its
+     * lift is Box's tap on the map.
+     */
     void StartRest();
     void BringCursorBackToGhost();
     void StartTakingGhost();
-    /// On the screen, or the ghost would wait there for the finger to come all the way back.
+    /**
+     * On the screen, or the ghost would wait there for the finger to come all the way back.
+     */
     void MoveGhost();
     [[nodiscard]] bool StartedOnGhost() const;
     void StartLine();
     void GiveUpLine();
-    /// The game takes a finger's press to put the ghost there, unless it lands on its UI.
+    /**
+     * The game takes a finger's press to put the ghost there, unless it lands on its UI.
+     */
     void TapWhilePlacing();
     void Press(int button, float x, float y);
-    /// Griff: a drag from where the finger came down, which the game makes a pan, a box or a panel's drag, with these
-    /// of the rail's buttons counting for it.
+    /**
+     * Griff: a drag from where the finger came down, which the game makes a pan, a box or a panel's drag, with these
+     * of the rail's buttons counting for it.
+     */
     void StartGriffDrag(bool rested, Millis time, int rail);
     void StartGriffDrag(bool rested, Millis time);
-    /// Griff: a rest and no drag: on a panel the right click; on the map nothing, as the finger changed its mind.
-    /// Either way the rail counted for it (Rail), but Plus not for the draft's rest on FAF's UI (mRestInDraft).
+    /**
+     * Griff: a rest and no drag: on a panel the right click; on the map nothing, as the finger changed its mind.
+     * Either way the rail counted for it (Rail), but Plus not for the draft's rest on FAF's UI (mRestInDraft).
+     */
     void RestTap();
-    /// Griff: the rail's buttons that count for the first finger's tap or rest now, Box as it counted at the finger's
-    /// down.
+    /**
+     * Griff: the rail's buttons that count for the first finger's tap or rest now, Box as it counted at the finger's
+     * down.
+     */
     [[nodiscard]] int FingerRail();
-    /// `glide`: the finger lifted, and a pan that moved until then glides on.
+    /**
+     * `glide`: the finger lifted, and a pan that moved until then glides on.
+     */
     void ReleasePressed(bool glide, Millis time);
     void HideRing();
-    /// Griff: a rest the game heard of goes without its lift or a drag: what it found is over (a waypoint's mark).
+    /**
+     * Griff: a rest the game heard of goes without its lift or a drag: what it found is over (a waypoint's mark).
+     */
     void RestGone();
-    /// Griff: a finger in the draft passed the slop: with Box and a building on deposits a box over them, from wherever
-    /// it came down; from the newest plan a line; from another plan the whole draft moves; from nothing.
+    /**
+     * Griff: a finger in the draft passed the slop: with Box and a building on deposits a box over them, from wherever
+     * it came down; from the newest plan a line; from another plan the whole draft moves; from nothing.
+     */
     void StartDraftDrag(Millis time);
-    /// Griff: the finger of a draft gesture lifted: what it gives counts where the finger was a moment before.
+    /**
+     * Griff: the finger of a draft gesture lifted: what it gives counts where the finger was a moment before.
+     */
     void FinishDraftGesture(Millis time);
-    /// Griff: a draft gesture given up, by a second finger or the system: nothing comes of it, a move puts the plans
-    /// back.
+    /**
+     * Griff: a draft gesture given up, by a second finger or the system: nothing comes of it, a move puts the plans
+     * back.
+     */
     void GiveUpDraftGesture();
     void StartTrail(float x, float y, Millis time);
     void AddTrail(Millis time);
     void Trail(float x, float y, Millis time);
-    /// Where a finger lifting at `time` counts as having lifted: its slot in the trail, the newest sample at least
-    /// kSettleLiftMilliseconds before `time`, else the oldest kept.
+    /**
+     * Where a finger lifting at `time` counts as having lifted: its slot in the trail, the newest sample at least
+     * kSettleLiftMilliseconds before `time`, else the oldest kept.
+     */
     [[nodiscard]] int Settled(Millis time) const;
     void StartFollowing(Finger& finger, Millis time);
-    /// The followed finger's velocity, smoothed over its moves.
+    /**
+     * The followed finger's velocity, smoothed over its moves.
+     */
     void Follow(Millis time);
     void StartPinch();
     void StartPinchPan(Finger& left, Millis time);
-    /// `glide`: the last finger lifted, and the camera glides on if it moved until then.
+    /**
+     * `glide`: the last finger lifted, and the camera glides on if it moved until then.
+     */
     void EndPinch(bool glide, Millis time);
     void AddStrokePoint(float x, float y);
-    /// Griff: the stroke follows the finger, a point a mm once it has left the handle's middle by one; the screen shows
-    /// it.
+    /**
+     * Griff: the stroke follows the finger, a point a mm once it has left the handle's middle by one; the screen shows
+     * it.
+     */
     void StrokeTo(float x, float y, Millis time);
-    /// The cursor at the stroke's end, at most each kHoverMilliseconds, and the last place when the time has come.
+    /**
+     * The cursor at the stroke's end, at most each kHoverMilliseconds, and the last place when the time has come.
+     */
     void Hover(float x, float y, Millis time);
     [[nodiscard]] int StrokeWaypoints();
     void ShowStroke();
     void HideStroke();
     void GiveUpStroke();
-    /// Cuts the stroke back to its point nearest the settled lift, which takes its place.
+    /**
+     * Cuts the stroke back to its point nearest the settled lift, which takes its place.
+     */
     void TrimStrokeTo(float x, float y);
-    /// Griff: the finger lifted from its stroke: within the slop FAF's Distribute orders where the handle's rest said
-    /// so, else a tap on the handle; or what the stroke gives where the finger was a moment before: a route.
+    /**
+     * Griff: the finger lifted from its stroke: within the slop FAF's Distribute orders where the handle's rest said
+     * so, else a tap on the handle; or what the stroke gives where the finger was a moment before: a route.
+     */
     void FinishStroke(Millis time);
-    /// A click `rested` milliseconds after the cursor came there, now or when it has settled.
+    /**
+     * A click `rested` milliseconds after the cursor came there, now or when it has settled.
+     */
     void Click(int button, float x, float y, Millis rested, Millis time);
     void FinishClick();
     void StartPanning();
@@ -655,18 +989,26 @@ namespace platform::touch
     State mState = State::kNone;
     Finger mFirst;
     Finger mSecond;
-    /// Where the gesture began: the first finger's place, or the point between two.
+    /**
+     * Where the gesture began: the first finger's place, or the point between two.
+     */
     float mStartX = 0;
     float mStartY = 0;
     float mStartDistance = 0;
     Millis mStartTime = 0;
-    /// When the gesture's first finger came down.
+    /**
+     * When the gesture's first finger came down.
+     */
     Millis mFirstDown = 0;
-    /// Griff: when the last gesture lifted, if it was two fingers' tap that let the selection go, else long ago; and
-    /// the same of the gesture before the one that goes on.
+    /**
+     * Griff: when the last gesture lifted, if it was two fingers' tap that let the selection go, else long ago; and
+     * the same of the gesture before the one that goes on.
+     */
     Millis mTwoLift = kLongAgo;
     Millis mTwoBefore = kLongAgo;
-    /// Where the second finger came down, and where the first was then.
+    /**
+     * Where the second finger came down, and where the first was then.
+     */
     float mSecondX = 0;
     float mSecondY = 0;
     float mFirstAtTwoX = 0;
@@ -674,112 +1016,167 @@ namespace platform::touch
     int mPressed = 0;
     float mWheelDistance = 0;
     double mWheelRemainder = 0;
-    /// Where the fingers were when the zoom began: moving on from there together makes it a pan.
+    /**
+     * Where the fingers were when the zoom began: moving on from there together makes it a pan.
+     */
     float mZoomX = 0;
     float mZoomY = 0;
     float mZoomDistance = 0;
-    /// Where a building's ghost is, once a finger has put it somewhere.
+    /**
+     * Where a building's ghost is, once a finger has put it somewhere.
+     */
     bool mGhostPlaced = false;
     float mGhostX = 0;
     float mGhostY = 0;
-    /// A building went up where the ghost is, and neither has moved since: a tap there would only place it again.
+    /**
+     * A building went up where the ghost is, and neither has moved since: a tap there would only place it again.
+     */
     bool mGhostUsed = false;
-    /// Where the finger that takes the ghost along last was.
+    /**
+     * Where the finger that takes the ghost along last was.
+     */
     float mGhostFingerX = 0;
     float mGhostFingerY = 0;
-    /// Where the ghost was when the line began, for a line given up.
+    /**
+     * Where the ghost was when the line began, for a line given up.
+     */
     float mLineStartX = 0;
     float mLineStartY = 0;
-    /// Two fingers came down over a ghost, and took the cursor from it.
+    /**
+     * Two fingers came down over a ghost, and took the cursor from it.
+     */
     bool mGhostToRestore = false;
-    /// A click that waits for the cursor to settle: kNoClick, or what it does.
+    /**
+     * A click that waits for the cursor to settle: kNoClick, or what it does.
+     */
     int mClickButton = kNoClick;
     float mClickX = 0;
     float mClickY = 0;
     ClickPlace mLastClick;
     float mScreenWidth = std::numeric_limits<float>::max();
     float mScreenHeight = std::numeric_limits<float>::max();
-    /// Griff: the touch scheme is on; the screen's pixels in a mm, and its slop in them.
+    /**
+     * Griff: the touch scheme is on; the screen's pixels in a mm, and its slop in them.
+     */
     bool mGriff = false;
     float mMillimetre = 10;
     float mGriffSlop = kGriffSlopMm * 10;
-    /// Griff: the rail's buttons as they counted for a waiting tap when its finger lifted (FingerRail), and when it
-    /// lifted.
+    /**
+     * Griff: the rail's buttons as they counted for a waiting tap when its finger lifted (FingerRail), and when it
+     * lifted.
+     */
     int mClickRail = 0;
     Millis mClickLift = 0;
     TapLadder mLadder;
-    /// Griff: the rail's Box as it counted when the first finger came down: FAF's reach for a unit beside the finger
-    /// was set for it (Mouse::GriffDown), so the finger's tap and rest are Box's by it, not by Box at their lift.
+    /**
+     * Griff: the rail's Box as it counted when the first finger came down: FAF's reach for a unit beside the finger
+     * was set for it (Mouse::GriffDown), so the finger's tap and rest are Box's by it, not by Box at their lift.
+     */
     int mFingerBox = 0;
-    /// Griff: the first finger came down on the handle, which left it to the ladder as that may climb; and so did a
-    /// waiting tap's finger. A tap of it that does not climb after all is the handle's; a rest of it or a move past the
-    /// slop is the handle's gesture, never the map's (TakeForHandle).
+    /**
+     * Griff: the first finger came down on the handle, which left it to the ladder as that may climb; and so did a
+     * waiting tap's finger. A tap of it that does not climb after all is the handle's; a rest of it or a move past the
+     * slop is the handle's gesture, never the map's (TakeForHandle).
+     */
     bool mOnHandle = false;
+    bool mOnSelection = false;
     bool mClickOnHandle = false;
-    /// Griff Enhanced: the group whose circle the first finger came down on (Mouse::OnCircle), 0 for none: its quick
-    /// lift is a tap as any, a rest or a move past the slop the handle's gesture with that group (TakeForHandle).
+    /**
+     * Griff Enhanced: the group whose circle the first finger came down on (Mouse::OnCircle), 0 for none: its quick
+     * lift is a tap as any, a rest or a move past the slop the handle's gesture with that group (TakeForHandle).
+     */
     std::uint64_t mCircle = 0;
-    /// Griff: what the finger holds is a drag the game pressed (Mouse::GriffDrag), not `mPressed`; it may be a pan.
+    /**
+     * Griff: what the finger holds is a drag the game pressed (Mouse::GriffDrag), not `mPressed`; it may be a pan.
+     */
     bool mPressedGriff = false;
     bool mMayPan = false;
-    /// Griff: the last drag's number (Mouse::GriffDrag), and whether the game has said that it made a pan of it
-    /// (Panned) or FAF's formation (Formation).
+    /**
+     * Griff: the last drag's number (Mouse::GriffDrag), and whether the game has said that it made a pan of it
+     * (Panned) or FAF's formation (Formation).
+     */
     int mDrag = 0;
     bool mPanned = false;
     bool mFormation = false;
-    /// Griff: a second finger that came while the game had not said what the first one's drag is: no gesture's until
-    /// the word comes (Panned, Formation), which takes it as it takes a finger that comes after it; none comes for a
-    /// box or a panel's drag, and it waits for its lift. Not `mSecond`, whose lift would end the drag.
+    /**
+     * Griff: a second finger that came while the game had not said what the first one's drag is: no gesture's until
+     * the word comes (Panned, Formation), which takes it as it takes a finger that comes after it; none comes for a
+     * box or a panel's drag, and it waits for its lift. Not `mSecond`, whose lift would end the drag.
+     */
     Finger mWaiting;
-    /// Griff: two fingers that began where the first had travelled already, as on a pan: their lift is no tap of two.
+    /**
+     * Griff: two fingers that began where the first had travelled already, as on a pan: their lift is no tap of two.
+     */
     bool mNoTapOfTwo = false;
-    /// Griff: a rest's ring is shown; the game heard of the rest, and not yet how its gesture went on
-    /// (Mouse::GriffRest).
+    /**
+     * Griff: a rest's ring is shown; the game heard of the rest, and not yet how its gesture went on
+     * (Mouse::GriffRest).
+     */
     bool mRing = false;
     bool mRestSaid = false;
-    /// Griff: the last rest that lifted rang, and so buzzed, for the group its right press may store (StoreBuzzes).
+    /**
+     * Griff: the last rest that lifted rang, and so buzzed, for the group its right press may store (StoreBuzzes).
+     */
     bool mRestRang = false;
-    /// Griff: the first finger's last places with their times, the oldest overwritten: its down first.
+    /**
+     * Griff: the first finger's last places with their times, the oldest overwritten: its down first.
+     */
     std::array<float, kTrail> mTrailX{};
     std::array<float, kTrail> mTrailY{};
     std::array<Millis, kTrail> mTrailTime{};
     int mTrailNext = 0;
     int mTrailCount = 0;
-    /// Griff: the finger that moves the camera, where it last was and when, and its velocity in pixels a second.
+    /**
+     * Griff: the finger that moves the camera, where it last was and when, and its velocity in pixels a second.
+     */
     Finger* mFollowed = nullptr;
     float mFollowX = 0;
     float mFollowY = 0;
     Millis mFollowTime = 0;
     float mVelocityX = 0;
     float mVelocityY = 0;
-    /// Griff: the stroke from the handle, in the screen's pixels, and how far the finger has gone from its start.
+    /**
+     * Griff: the stroke from the handle, in the screen's pixels, and how far the finger has gone from its start.
+     */
     std::array<float, kStrokePoints> mStrokeX{};
     std::array<float, kStrokePoints> mStrokeY{};
     int mStrokeCount = 0;
     float mStrokeFar = 0;
     std::array<float, kMaxWaypoints> mWaypointX{};
     std::array<float, kMaxWaypoints> mWaypointY{};
-    /// Griff: when the cursor last hovered for the stroke, and whether a hover waits for its time.
+    /**
+     * Griff: when the cursor last hovered for the stroke, and whether a hover waits for its time.
+     */
     Millis mHoverAt = 0;
     bool mHoverWaits = false;
-    /// Griff: the handle's rest (kRestMilliseconds of the stroke's finger within the slop): whether its time runs,
-    /// which has the timer until then, the number of the last rest the game was asked about (Mouse::HandleRest), and
-    /// whether the game said that its lift gives FAF's Distribute orders (Distributes), for which the ring and the
-    /// label show.
+    /**
+     * Griff: the handle's rest (kRestMilliseconds of the stroke's finger within the slop): whether its time runs,
+     * which has the timer until then, the number of the last rest the game was asked about (Mouse::HandleRest), and
+     * whether the game said that its lift gives FAF's Distribute orders (Distributes), for which the ring and the
+     * label show.
+     */
     bool mHandleRestWaits = false;
     int mHandleRests = 0;
     bool mDistributes = false;
-    /// Griff's draft: the plan the finger came down on (0: none), and the one a waiting tap was on.
+    /**
+     * Griff's draft: the plan the finger came down on (0: none), and the one a waiting tap was on.
+     */
     int mDraftPlan = 0;
     int mClickPlan = 0;
-    /// Griff's draft: whether the finger's rest asked the game if it is on FAF's UI (Mouse::DraftRest), and the
-    /// number of the last such question, of 16 bits as the game's task takes it.
+    /**
+     * Griff's draft: whether the finger's rest asked the game if it is on FAF's UI (Mouse::DraftRest), and the
+     * number of the last such question, of 16 bits as the game's task takes it.
+     */
     bool mDraftRestAsked = false;
     int mDraftRests = 0;
-    /// Griff's draft: the finger's rest is the panel's on FAF's UI (DraftRestOnUi), whose lift and slide use none of
-    /// the rail, as the draft's taps there do: a lit Plus stays for the tick (a held one is Shift for them as ever).
+    /**
+     * Griff's draft: the finger's rest is the panel's on FAF's UI (DraftRestOnUi), whose lift and slide use none of
+     * the rail, as the draft's taps there do: a lit Plus stays for the tick (a held one is Shift for them as ever).
+     */
     bool mRestInDraft = false;
-    /// Griff: how many runs of Griff's own clicks had begun when the gesture's first finger came down (ClicksCame).
+    /**
+     * Griff: how many runs of Griff's own clicks had begun when the gesture's first finger came down (ClicksCame).
+     */
     int mClickRuns = 0;
   };
 } // namespace platform::touch

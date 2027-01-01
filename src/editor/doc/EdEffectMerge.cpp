@@ -60,7 +60,9 @@ namespace scfa::editor
       return out + "'";
     }
 
-    /** The changed entries as a merge, or the edited text whole as a replacement. */
+    /**
+     * The changed entries as a merge, or the edited text whole as a replacement.
+     */
     EffectModBlueprint Build(
       const std::string& kind,
       const std::string& gameText,

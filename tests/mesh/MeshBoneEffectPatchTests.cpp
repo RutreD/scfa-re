@@ -14,7 +14,7 @@
 #include <gtest/gtest.h>
 
 #include "moho/mesh/MeshBoneEffectPatch.h"
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 
 namespace
 {
@@ -30,7 +30,9 @@ namespace
     return n;
   }
 
-  // The parts of mesh.fx the patch looks at, with the same text.
+  /**
+   * The parts of mesh.fx the patch looks at, with the same text.
+   */
   const char* kMinimal = R"FX(
 #define BONE_MAXIMUM            80
 typedef uint4 anim_t;
@@ -175,15 +177,10 @@ TEST(
   StockMeshEffect
 )
 {
-  const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-  if (dir == nullptr || *dir == '\0') {
-    GTEST_SKIP() << "SCFA_STOCK_FX_DIR is not set";
+  const std::string original = stock_effects::Read("mesh.fx");
+  if (original.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
-  std::ifstream file(std::string(dir) + "/mesh.fx", std::ios::binary);
-  if (!file) {
-    GTEST_SKIP() << "no mesh.fx in SCFA_STOCK_FX_DIR";
-  }
-  const std::string original((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
   std::string source = original;
   const moho::meshbones::PatchResult result = moho::meshbones::PatchMeshEffect(source);
   ASSERT_TRUE(result.patched) << result.error;

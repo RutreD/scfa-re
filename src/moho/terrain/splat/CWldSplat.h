@@ -6,6 +6,8 @@
 #include <cstdint>
 
 #include <memory>
+#include <unordered_map>
+#include <vector>
 #include "legacy/containers/Map.h"
 #include "legacy/containers/Vector.h"
 #include "moho/mesh/SpatialDb.h"
@@ -37,10 +39,14 @@ namespace moho
    */
   extern bool ren_SplatAtlasFix;
 
-  /// A new terrain splat atlas: 2048x2048 with `ren_SplatAtlasFix`.
+  /**
+   * A new terrain splat atlas: 2048x2048 with `ren_SplatAtlasFix`.
+   */
   [[nodiscard]] CD3DTextureBatcher* REN_NewSplatTextureBatcher();
 
-  /// Clears a terrain splat atlas, for a pass that restarts after CWldSplat::AtlasMiss::Restart.
+  /**
+   * Clears a terrain splat atlas, for a pass that restarts after CWldSplat::AtlasMiss::Restart.
+   */
   void REN_ResetSplatTextureBatcher(CD3DTextureBatcher* batcher);
 
   /**
@@ -115,8 +121,29 @@ namespace moho
     SplatVertex mSplatVertices[4];
     std::shared_ptr<CD3DBatchTexture> mTex;
 
+    /**
+     * Added in our engine implementation: the cells of the SplatStackGrid it is in, the last ones included.
+     */
+    struct StackCells
+    {
+      enum class In : std::uint8_t
+      {
+        Nowhere,
+        Cells,
+        Wide
+      };
+      std::int16_t x0 = 0;
+      std::int16_t z0 = 0;
+      std::int16_t x1 = 0;
+      std::int16_t z1 = 0;
+      In in = In::Nowhere;
+    };
+    StackCells mStackCells;
+
   private:
-    /** Added in our engine implementation: what the corners in mSplatVertices were made from, bit for bit. */
+    /**
+     * Added in our engine implementation: what the corners in mSplatVertices were made from, bit for bit.
+     */
     struct CornerSource
     {
       std::uint32_t place[2]{};
@@ -128,6 +155,57 @@ namespace moho
       [[nodiscard]] bool operator==(const CornerSource&) const = default;
     };
     CornerSource mCornerSource;
+  };
+
+  /**
+   * Added in our engine implementation (`ren_SplatStack`): the splats by small cells of the map, each in those that the
+   * inner half of its box lies over. A new splat is held against the ones there (SplatBudget.h, FindSplatStackKeeper).
+   * The decals' SpatialDB is made for a view: one of its cells holds thousands of an army's tread marks, and a search
+   * for one place there goes through all of them.
+   */
+  class SplatStackGrid
+  {
+  public:
+    /**
+     * By its box as it is now; one that is in already stays where it is.
+     */
+    void Add(CWldSplat& splat);
+
+    /**
+     * Nothing for one that is not in.
+     */
+    void Remove(CWldSplat& splat);
+
+    /**
+     * Appends every splat whose inner half holds this place, and those it lies a hair beside.
+     */
+    void Collect(float x, float z, std::vector<CWldSplat*>& under) const;
+
+    /**
+     * Takes all of them out, `splats` being those that may be in.
+     */
+    void Clear(const fa::vector<CWldSplat*>& splats);
+
+  private:
+    /**
+     * The inner half of a splat's box. A crowded cell has hundreds, and a look into each splat costs far more.
+     */
+    struct Spot
+    {
+      float x;
+      float z;
+      float halfX;
+      float halfZ;
+      CWldSplat* splat;
+    };
+
+    static void TakeOut(std::vector<Spot>& spots, const CWldSplat* splat);
+
+    std::unordered_map<std::uint32_t, std::vector<Spot>> mCells;
+    /**
+     * The ones over too many cells to be in each.
+     */
+    std::vector<Spot> mWide;
   };
 
   /**
@@ -154,94 +232,66 @@ namespace moho
      * three call sites had to downcast to `CDecalManager` instead -- a
      * workaround that only held because there is a single implementing class.
      */
-    /// Slot 1.
+
     [[nodiscard]] virtual float GetLodThreshold(std::int32_t lodIndex) const = 0;
 
-    /// Slot 2.
     virtual void Load(scfa::BinaryReader& reader, unsigned int version) = 0;
 
-    /// Slot 3.
     virtual void Save(scfa::BinaryWriter& writer) = 0;
 
-    /// Slot 4.
     [[nodiscard]] virtual std::int32_t GetDecalCount() const = 0;
 
-    /// Slot 5.
     [[nodiscard]] virtual CWldTerrainDecal* GetDecal(std::int32_t index) const = 0;
 
-    /// Slot 6.
     [[nodiscard]] virtual CWldTerrainDecal* FindDecalByIndex(std::uint32_t decalIndex) const = 0;
 
-    /// Slot 7.
     [[nodiscard]] virtual CWldTerrainDecal* LoadDecal(CWldTerrainDecal* decal) = 0;
 
-    /// Slot 8.
     [[nodiscard]] virtual CWldTerrainDecal* NewDecal(std::int32_t decalIndex) = 0;
 
-    /// Slot 9.
     virtual void DestroyDecal(CWldTerrainDecal* decal) = 0;
 
-    /// Slot 10.
     [[nodiscard]] virtual std::int32_t GetDecalGroupCount() const = 0;
 
-    /// Slot 11.
     [[nodiscard]] virtual CDecalGroup* GetDecalGroup(std::int32_t index) const = 0;
 
-    /// Slot 12.
     [[nodiscard]] virtual CDecalGroup* FindGroupBySplatIndex(std::uint32_t splatIndex) const = 0;
 
-    /// Slot 13.
     virtual CDecalGroup* LoadDecalGroup(CDecalGroup* group) = 0;
 
-    /// Slot 14.
     virtual std::int32_t DestroyDecalGroup(CDecalGroup* group) = 0;
 
-    /// Slot 15.
     [[nodiscard]] virtual std::int32_t GetSplatCount() const = 0;
 
-    /// Slot 16.
     [[nodiscard]] virtual CWldSplat* GetSplat(std::int32_t index) const = 0;
 
-    /// Slot 17.
     virtual bool
     NewSplatAt(const moho::math::Vector3f& position, EWldTerrainDecalType type, const fa::string& name) = 0;
 
-    /// Slot 18.
     virtual void AddSplat(CWldTerrainDecal* decal) = 0;
 
-    /// Slot 19.
     virtual void MoveDecalToFront(CWldTerrainDecal* decal) = 0;
 
-    /// Slot 20.
     virtual void MoveDecalTowardBack(CWldTerrainDecal* decal) = 0;
 
-    /// Slot 21.
     virtual void MoveDecalTowardFront(CWldTerrainDecal* decal) = 0;
 
-    /// Slot 22.
     virtual void AddDecals(const fa::vector<SDecalInfo>& decals) = 0;
 
-    /// Slot 23.
     virtual void RemoveDecals(const fa::vector<std::uint32_t>& decalHandles) = 0;
 
-    /// Slot 24.
     virtual void ProcessRemovals(std::int32_t tick) = 0;
 
-    /// Slot 25.
     virtual std::int32_t
     EntitiesInView(GeomCamera3* camera, scfa::fastvector<CWldTerrainDecal*>& entities, bool ignoreDecalLod) = 0;
 
-    /// Slot 26.
     virtual std::int32_t
     PropsInView(GeomCamera3* camera, scfa::fastvector<CWldTerrainDecal*>& props, bool ignoreDecalLod) = 0;
 
-    /// Slot 27.
     virtual void MarkPendingChanges() = 0;
 
-    /// Slot 28.
     [[nodiscard]] virtual bool HasPendingChanges() const = 0;
 
-    /// Slot 29.
     virtual void ClearPendingChanges() = 0;
   };
 
@@ -395,7 +445,8 @@ namespace moho
 
     /**
      * Scans all active decals for each requested runtime handle and marks
-     * matching decals for deferred removal.
+     * matching decals for deferred removal. Added in our engine implementation: a handle no decal has ends the splat
+     * that has it, when that splat has no end tick of its own.
      */
     void RemoveDecals(const fa::vector<std::uint32_t>& decalHandles) override;
 
@@ -487,5 +538,14 @@ namespace moho
     IWldTerrainRes* mWldTerrain;
     float mLodThresholds[10]; // decal-area decile LOD histogram
     std::uint8_t mDidSomething;
+
+  private:
+    /**
+     * Added in our engine implementation: the splats are in mStackGrid while `ren_SplatStack` is on.
+     */
+    void UpdateStackGrid();
+
+    SplatStackGrid mStackGrid;
+    bool mStackGridOn = false;
   };
 } // namespace moho

@@ -4,6 +4,7 @@
 
 #include <cstring>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Global.h"
 
 using namespace scfa;
@@ -22,6 +23,18 @@ namespace
   constexpr const char* kAvailInAssertExpr = "mZStream.avail_in is 0";
   constexpr int kAvailInAssertLine = 157;
   constexpr const char* kAvailInAssertSource = __FILE__;
+
+  /**
+   * Added in our engine implementation (issue #1415): zlib tells of refused memory with a number.
+   */
+  void ThrowWhenRefused(
+    const int result
+  )
+  {
+    if (result == Z_MEM_ERROR) {
+      MemoryRefused::Throw(0); // zlib does not say how much it asked for
+    }
+  }
 } // namespace
 
 /**
@@ -59,14 +72,16 @@ ZLibOutputFilterStream::ZLibOutputFilterStream(
   std::memset(&mZStream, 0, sizeof(mZStream));
 
   if (operation == FLOP_Inflate) {
-    if (inflateInit2_(&mZStream, -14, "1.2.3", sizeof(z_stream)) != Z_OK) {
+    if (const int result = inflateInit2(&mZStream, -14); result != Z_OK) {
+      ThrowWhenRefused(result);
       throw std::runtime_error(kInflateInitFailedMessage);
     }
     return;
   }
 
   if (operation == FLOP_Deflate) {
-    if (deflateInit2_(&mZStream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -14, 8, 0, "1.2.3", sizeof(z_stream)) != Z_OK) {
+    if (const int result = deflateInit2(&mZStream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -14, 8, 0); result != Z_OK) {
+      ThrowWhenRefused(result);
       throw std::runtime_error(kDeflateInitFailedMessage);
     }
     return;
@@ -126,6 +141,7 @@ void ZLibOutputFilterStream::DoWrite(
         }
         throw std::runtime_error(kExcessDataAfterEndUpperMessage);
       }
+      ThrowWhenRefused(result); // the window of what is unpacked is asked for at its first use
       throw std::runtime_error(kDeflateWriteFailedMessage);
     }
 

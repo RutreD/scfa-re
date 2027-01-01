@@ -35,6 +35,7 @@
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/particles/CWorldParticles.h"
 #include "moho/particles/ParticleRenderBuckets.h"
+#include "moho/particles/ParticleTrim.h"
 #include "moho/particles/SWorldBeam.h"
 #include "moho/resource/CParticleTexture.h"
 
@@ -42,7 +43,7 @@ namespace moho
 {
   extern bool ren_Beams;
   extern bool efx_BeamCullAtDraw; // CEfxBeam.cpp
-}
+} // namespace moho
 
 namespace
 {
@@ -370,17 +371,7 @@ namespace moho
     BindBeamTextureShaderVar(GetParticleTexture0ShaderVar(), texture0);
     BindBeamTextureShaderVar(GetParticleTexture1ShaderVar(), texture1);
 
-    std::string techniqueName(tag.data(), tag.size());
-    techniqueName += ResolveParticleTechniqueSuffix(blendMode, true, kParticleSelectTechniqueWithDragAssertLine);
-    if (version == ParticleTechnique::LowResolution) {
-      techniqueName += "_LR";
-    } else if (version == ParticleTechnique::Vertices) {
-      techniqueName += "_XV";
-    }
-    if (effectcover::UsesTwin(blendMode)) {
-      techniqueName += effectcover::kTwinSuffix;
-    }
-
+    const std::string techniqueName = TechniqueName(version);
     CD3DDevice* const device = D3D_GetDevice();
     if (device == nullptr) {
       return false;
@@ -393,6 +384,82 @@ namespace moho
     }
     device->SelectTechnique(techniqueName.c_str());
     return true;
+  }
+
+  std::string SParticleRenderBucket::TechniqueName(
+    const ParticleTechnique version
+  ) const
+  {
+    std::string name(tag.data(), tag.size());
+    name += ResolveParticleTechniqueSuffix(blendMode, true, kParticleSelectTechniqueWithDragAssertLine);
+    if (version == ParticleTechnique::LowResolution) {
+      name += "_LR";
+    } else if (version == ParticleTechnique::Vertices) {
+      name += "_XV";
+    }
+    if (effectcover::UsesTwin(blendMode)) {
+      name += effectcover::kTwinSuffix;
+    }
+    return name;
+  }
+
+  ShaderVar& GetParticleMergeRunsShaderVar()
+  {
+    static ShaderVar shaderVar{};
+    static const bool initialized = RegisterShaderVar("ScfaMergeRuns", &shaderVar, "particle") != nullptr;
+    (void)initialized;
+    return shaderVar;
+  }
+
+  bool SelectMergedParticleTechnique(
+    const char* const technique,
+    const float* const runs,
+    const std::uint32_t runCount
+  )
+  {
+    CD3DDevice* const device = D3D_GetDevice();
+    ShaderVar& variable = GetParticleMergeRunsShaderVar();
+    if (device == nullptr || !variable.Exists()) {
+      return false;
+    }
+    variable.mEffectVariable->SetVectorArray(runCount / 2U, runs);
+    device->SelectTechnique(technique);
+    return true;
+  }
+
+  ShaderVar& GetParticleShapesShaderVar()
+  {
+    static ShaderVar shaderVar{};
+    static const bool initialized = RegisterShaderVar("ScfaTrimHulls", &shaderVar, "particle") != nullptr;
+    (void)initialized;
+    return shaderVar;
+  }
+
+  bool SetParticleShapes(
+    const float* const shapes,
+    const std::uint32_t count
+  )
+  {
+    ShaderVar& variable = GetParticleShapesShaderVar();
+    if (!variable.Exists()) {
+      return false;
+    }
+    variable.mEffectVariable->SetVectorArray(count * particletrim::kVectors, shapes);
+    return true;
+  }
+
+  void SetParticleTrimView(
+    const float width,
+    const float height
+  )
+  {
+    static ShaderVar variable{};
+    static const bool initialized = RegisterShaderVar("ScfaTrimView", &variable, "particle") != nullptr;
+    (void)initialized;
+    if (variable.Exists()) {
+      const float half[4] = {0.5f * width, 0.5f * height, 0.0f, 0.0f};
+      variable.mEffectVariable->SetVector(half);
+    }
   }
 
   /**
@@ -846,8 +913,10 @@ namespace moho
 {
   namespace
   {
-    /// Fetches the first stream of `sheet` through its typed virtual
-    /// `GetVertStream(0)` slot.
+    /**
+     * Fetches the first stream of `sheet` through its typed virtual
+     * `GetVertStream(0)` slot.
+     */
     [[nodiscard]] ID3DVertexStream* FetchPrimaryVertexStream(
       CD3DVertexSheet* const sheet
     )

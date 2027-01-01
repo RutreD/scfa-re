@@ -50,7 +50,7 @@ namespace
         -- The controls Griff makes: what it does in a frame is their OnFrame.
         controls = {}
         local hud = setmetatable({
-          Frame = function(opened, delta, anchors, hidden, colour, queues) shows = queues end,
+          Frame = function(opened, delta, anchors, hidden, queues) shows = queues end,
         }, StandIn)
         local files = {
           ['/lua/maui/group.lua'] = {
@@ -93,8 +93,10 @@ namespace
     }
   };
 
-  // A plan queued behind an order that never ends is never built. An engineer's assist, FAF's Guard, ends for the order
-  // behind it once it has nothing to help with; an idle builder builds the plans at once, with the tick as well.
+  /**
+   * A plan queued behind an order that never ends is never built. An engineer's assist, FAF's Guard, ends for the order
+   * behind it once it has nothing to help with; an idle builder builds the plans at once, with the tick as well.
+   */
   TEST_F(
     LuaGriffDraft,
     PlansFollowOrdersThatEnd
@@ -114,8 +116,10 @@ namespace
     EXPECT_TRUE(Bool("return PlansCanFollow({Unit('Patrol'), Unit('Repair')})")) << "one builder gets to them";
   }
 
-  // A mode that takes the next click on the map, an order's or a ping's, which the key actions wait in too: the draft
-  // would take the tap in its place.
+  /**
+   * A mode that takes the next click on the map, an order's or a ping's, which the key actions wait in too: the draft
+   * would take the tap in its place.
+   */
   TEST_F(
     LuaGriffDraft,
     ADraftWithPlansComesBeforeAModeThatTakesTheNextTap
@@ -164,7 +168,9 @@ namespace
     EXPECT_FALSE(Bool("return shows")) << "the draft ended";
   }
 
-  // GetCommandQueue makes a table of each unit's orders: the frame asks a few times a second, not at each frame.
+  /**
+   * GetCommandQueue makes a table of each unit's orders: the frame asks a few times a second, not at each frame.
+   */
   TEST_F(
     LuaGriffDraft,
     TheBuildersOrdersAreAskedAFewTimesASecond
@@ -175,7 +181,9 @@ namespace
     EXPECT_LE(Num("return asked"), 5);
   }
 
-  // Orders that fail to be read cost the tick with Plus alone, as each of Griff's pieces: the HUD still has its frames.
+  /**
+   * Orders that fail to be read cost the tick with Plus alone, as each of Griff's pieces: the HUD still has its frames.
+   */
   TEST_F(
     LuaGriffDraft,
     OrdersThatFailToBeReadCostTheTickWithPlusAlone
@@ -190,8 +198,10 @@ namespace
     EXPECT_EQ(Num("return asked"), 0);
   }
 
-  // Griff Enhanced: beside what FAF's cursor counts as on it (moho::UI_SetCursorPull; Griff.cpp kPullsEnemies 1,
-  // kPullsWrecks 2), by the orders FAF offers the selection, or by the one armed.
+  /**
+   * Griff Enhanced: beside what FAF's cursor counts as on it (moho::UI_SetCursorPull; Griff.cpp kPullsEnemies 1,
+   * kPullsWrecks 2), by the orders FAF offers the selection, or by the one armed.
+   */
   TEST_F(
     LuaGriffDraft,
     WhatPullsTheCursorGoesByTheOrder

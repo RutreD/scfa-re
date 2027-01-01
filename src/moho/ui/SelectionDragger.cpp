@@ -30,6 +30,8 @@
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/terrain/splat/CWldSplat.h"
+#include "moho/ui/UiGameEvents.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/UserUnit.h"
 #include "platform/touch/Numbers.h"
@@ -48,10 +50,14 @@ namespace
    */
   constexpr float kSelectionRectBorderHalfWidthPixels = 1.0f;
 
-  /** Translucent black fill of the rubber-band rectangle. */
+  /**
+   * Translucent black fill of the rubber-band rectangle.
+   */
   constexpr std::uint32_t kSelectionRectFillColor = 0x30000000u;
 
-  /** Near-opaque white frame around the rubber-band rectangle. */
+  /**
+   * Near-opaque white frame around the rubber-band rectangle.
+   */
   constexpr std::uint32_t kSelectionRectBorderColor = 0xA0FFFFFFu;
 
   /**
@@ -92,6 +98,7 @@ namespace
   {
     batcher.SetTexture(moho::CD3DBatchTexture::FromSolidColor(kSelectionRectBorderColor));
     const std::vector<moho::griff::lasso::Point>& points = line.Points();
+    const float halfWidth = kSelectionRectBorderHalfWidthPixels / moho::UI_PicturePixelAsDrawn();
     for (std::size_t at = 0; at < points.size(); ++at) {
       const moho::griff::lasso::Point& from = points[at];
       const moho::griff::lasso::Point& to = points[(at + 1) % points.size()];
@@ -99,8 +106,8 @@ namespace
       if (length <= 0) {
         continue;
       }
-      const float acrossX = -(to.y - from.y) / length * kSelectionRectBorderHalfWidthPixels;
-      const float acrossY = (to.x - from.x) / length * kSelectionRectBorderHalfWidthPixels;
+      const float acrossX = -(to.y - from.y) / length * halfWidth;
+      const float acrossY = (to.x - from.x) / length * halfWidth;
       batcher.DrawQuad(
         moho::Vector3f(from.x + acrossX, from.y + acrossY, 0.0f),
         moho::Vector3f(to.x + acrossX, to.y + acrossY, 0.0f),
@@ -112,8 +119,8 @@ namespace
   }
 
   /**
-   * Added in our engine implementation (issue #480): whether the lasso goes around this unit, by the middle of its
-   * body, where its strategic icon is.
+   * Added in our engine implementation (issue #480): whether the lasso goes around this unit, by the place of its
+   * strategic icon: the middle of its body, or a building's feet.
    */
   [[nodiscard]] bool LassoTakes(
     const moho::griff::lasso::Line& line,
@@ -152,8 +159,8 @@ namespace
     for (auto it = selection.begin(); it != selection.end();) {
       // Added in our engine implementation (`ui_FactoryPreOrders`): a box never takes a planned
       // factory; a click does.
-      auto* const unit = static_cast<moho::UserUnit*>(*it);
-      if (session.CanSelectUnit(unit) && !moho::PlannedFactoryManager::IsPlannedProxyUnit(unit)) {
+      moho::UserEntity* const entity = *it;
+      if (session.CanSelectUnit(entity) && !moho::PlannedFactoryManager::IsPlannedProxyUnit(entity->IsUserUnit())) {
         ++it;
       } else {
         it = selection.Erase(it);
@@ -347,8 +354,10 @@ namespace moho
 
   namespace
   {
-    /// Added in our engine implementation (`ui_TransportPreOrders`): adds to `out` the focus army's
-    /// living carried units whose drop hologram lies in `solid`.
+    /**
+     * Added in our engine implementation (`ui_TransportPreOrders`): adds to `out` the focus army's
+     * living carried units whose drop hologram lies in `solid`.
+     */
     void AddCargoHologramUnits(
       const CGeomSolid3& solid,
       CWldSession& session,
@@ -413,6 +422,7 @@ namespace moho
       } else {
         // At least one dragged entity was new: select the union.
         draggedSelection.Add(currentSelection.begin(), currentSelection.end());
+        UI_FilterBoxSelection(mSess->mState, draggedSelection); // Added in our engine implementation
         mSess->SetSelection(draggedSelection);
       }
     } else {
@@ -475,15 +485,14 @@ namespace moho
         AddCargoHologramUnits(selectionSolid, *mSess, resultSelection);
       }
 
+      UI_FilterBoxSelection(mSess->mState, resultSelection); // Added in our engine implementation
       mSess->SetSelection(resultSelection);
     }
   }
 
   /**
-   * Initializes 2D dragger endpoint lanes from the shared invalid-screen
-   * sentinel and clears stretch activity state.
+   * Scalar-deleting-destructor variant.
    */
-  /** Scalar-deleting-destructor variant. */
   SelectionDragger2D* SelectionDragger2D::DeleteWithFlag(
     const std::uint8_t deleteFlags
   ) noexcept
@@ -495,6 +504,10 @@ namespace moho
     return this;
   }
 
+  /**
+   * Initializes 2D dragger endpoint lanes from the shared invalid-screen
+   * sentinel and clears stretch activity state.
+   */
   SelectionDragger2D::SelectionDragger2D(
     CameraImpl* const camera,
     CWldSession* const session
@@ -611,12 +624,13 @@ namespace moho
     batcher->SetTexture(CD3DBatchTexture::FromSolidColor(kSelectionRectFillColor));
     DrawSelectionRectQuad(*batcher, left, bottom, right, top);
 
-    constexpr float kEdge = kSelectionRectBorderHalfWidthPixels;
+    // Changed in our engine implementation: as thin in a picture that is enlarged to its window (InterfaceInWindow).
+    const float edge = kSelectionRectBorderHalfWidthPixels / UI_PicturePixelAsDrawn();
     batcher->SetTexture(CD3DBatchTexture::FromSolidColor(kSelectionRectBorderColor));
-    DrawSelectionRectQuad(*batcher, left - kEdge, top + kEdge, right + kEdge, top - kEdge);
-    DrawSelectionRectQuad(*batcher, left - kEdge, bottom + kEdge, right + kEdge, bottom - kEdge);
-    DrawSelectionRectQuad(*batcher, left - kEdge, bottom - kEdge, left + kEdge, top + kEdge);
-    DrawSelectionRectQuad(*batcher, right - kEdge, bottom - kEdge, right + kEdge, top + kEdge);
+    DrawSelectionRectQuad(*batcher, left - edge, top + edge, right + edge, top - edge);
+    DrawSelectionRectQuad(*batcher, left - edge, bottom + edge, right + edge, bottom - edge);
+    DrawSelectionRectQuad(*batcher, left - edge, bottom - edge, left + edge, top + edge);
+    DrawSelectionRectQuad(*batcher, right - edge, bottom - edge, right + edge, top + edge);
   }
 
   /**
@@ -652,7 +666,9 @@ namespace moho
     return mLine != nullptr && mLine->Loops() ? mLine.get() : nullptr;
   }
 
-  /** Chains the `SelectionDragger` base constructor, installs this class's own vtable. */
+  /**
+   * Chains the `SelectionDragger` base constructor, installs this class's own vtable.
+   */
   SelectionDragger3D::SelectionDragger3D(
     CameraImpl* const camera,
     CWldSession* const session

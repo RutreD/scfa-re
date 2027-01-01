@@ -27,7 +27,9 @@ namespace scfa::editor
       return text;
     }
 
-    /** `url` (https) into `body`; false with `error`. `received` follows the bytes as they come. */
+    /**
+     * `url` (https) into `body`; false with `error`. `received` follows the bytes as they come.
+     */
     std::expected<void, std::string> HttpGet(
       const std::string& url,
       std::string& body,

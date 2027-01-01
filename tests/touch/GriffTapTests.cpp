@@ -21,7 +21,9 @@ namespace
   constexpr int kBox = moho::griff::tap::kRailBox;
   constexpr int kPlus = moho::griff::tap::kRailQueue;
 
-  /// As FAF's console reads a float (ParseFloatToken).
+  /**
+   * As FAF's console reads a float (ParseFloatToken).
+   */
   float Read(
     const std::string& text
   )
@@ -29,7 +31,9 @@ namespace
     return static_cast<float>(std::atof(text.c_str()));
   }
 
-  /// A control of FAF's UI as the game walks it for a drag's press: its parent, and whether it is a Checkbox.
+  /**
+   * A control of FAF's UI as the game walks it for a drag's press: its parent, and whether it is a Checkbox.
+   */
   struct Control
   {
     const Control* parent;

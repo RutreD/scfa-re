@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
+#include <functional>
 #include <random>
 #include <stdexcept>
 #include <string>
@@ -16,6 +17,7 @@
 #include <vector>
 
 #include "legacy/containers/String.h"
+#include "scfa/core/utils/Global.h"
 
 namespace
 {
@@ -31,7 +33,9 @@ namespace
     return out;
   }
 
-  /** The invariants every fa::string keeps, whatever its contents. */
+  /**
+   * The invariants every fa::string keeps, whatever its contents.
+   */
   [[nodiscard]] ::testing::AssertionResult IsWellFormed(
     const fa::string& s
   )
@@ -293,8 +297,8 @@ TEST(
         ref = piece;
         break;
       case 15:
-        s.reverse();
-        std::reverse(ref.begin(), ref.end());
+        s.assign(ref.size(), 'r');
+        ref.assign(ref.size(), 'r');
         break;
       case 16: {
         const std::size_t from = Pick(rng, ref.size() + 2);
@@ -465,18 +469,6 @@ TEST(
 
 TEST(
   FaString,
-  AssignInplaceOnlyWithinTheCapacity
-)
-{
-  fa::string s("abc");
-  EXPECT_TRUE(s.assign_inplace("0123456789ABCDE"));
-  EXPECT_EQ(s.view(), "0123456789ABCDE");
-  EXPECT_FALSE(s.assign_inplace("0123456789ABCDEF"));
-  EXPECT_EQ(s.view(), "0123456789ABCDE");
-}
-
-TEST(
-  FaString,
   OwnedAssignmentsGiveExactCapacities
 )
 {
@@ -498,6 +490,276 @@ TEST(
 
 TEST(
   FaString,
+  CopiesOfEveryLengthPairMatchStdString
+)
+{
+  // Both sides inline, in a block, and a short text left in a block.
+  for (std::size_t from = 0; from <= 40; ++from) {
+    for (std::size_t to = 0; to <= 40; ++to) {
+      for (int shrunk = 0; shrunk < 2; ++shrunk) {
+        const std::string sourceText = Text(to, 'k');
+        fa::string source(Text(shrunk != 0 ? 60 : to, 'k').c_str());
+        if (shrunk != 0) {
+          source.erase(to); // the text is short, the block stays
+        }
+        ASSERT_EQ(source.view(), sourceText);
+
+        fa::string target(Text(from).c_str());
+        const std::size_t capacityBefore = target.capacity();
+        const char* const storageBefore = target.c_str();
+        target = source;
+        ASSERT_EQ(target.view(), sourceText) << from << " <- " << to;
+        ASSERT_TRUE(IsWellFormed(target));
+        if (to <= capacityBefore && to != 0) {
+          // What fits stays in the storage the string had.
+          ASSERT_EQ(target.c_str(), storageBefore) << from << " <- " << to;
+          ASSERT_EQ(target.capacity(), capacityBefore);
+        }
+        ASSERT_NE(target.c_str(), source.c_str());
+
+        const fa::string copied(source);
+        ASSERT_EQ(copied.view(), sourceText);
+        ASSERT_TRUE(IsWellFormed(copied));
+        ASSERT_EQ(copied.capacity(), to <= 15 ? 15u : to); // a copy takes no more than the text needs
+        ASSERT_TRUE(copied == source);
+        ASSERT_FALSE(copied < source);
+      }
+    }
+  }
+}
+
+TEST(
+  FaString,
+  ZeroedStorageReadsAsEmpty
+)
+{
+  // Engine structs are cleared as raw memory before their strings are built; such a string reads as empty.
+  alignas(fa::string) unsigned char raw[sizeof(fa::string)] = {};
+  const fa::string& zeroed = *reinterpret_cast<const fa::string*>(raw);
+  const fa::string empty;
+  EXPECT_FALSE(zeroed.basic_sanity());
+  EXPECT_TRUE(zeroed.empty());
+  EXPECT_STREQ(zeroed.data(), "");
+  EXPECT_STREQ(zeroed.c_str(), "");
+  EXPECT_EQ(zeroed.view(), std::string_view{});
+  EXPECT_TRUE(zeroed == empty);
+  EXPECT_TRUE(empty == zeroed);
+  EXPECT_TRUE(zeroed == "");
+  EXPECT_TRUE(zeroed == std::string_view{});
+  EXPECT_FALSE(zeroed == "a");
+  EXPECT_EQ(zeroed.compare(""), 0);
+  EXPECT_LT(zeroed.compare("a"), 0);
+  EXPECT_FALSE(zeroed < empty);
+  EXPECT_TRUE(zeroed < fa::string("a"));
+  EXPECT_TRUE(zeroed.to_std().empty());
+  EXPECT_EQ(zeroed[0], '\0');
+  EXPECT_EQ(zeroed.size(), 0u);
+  EXPECT_FALSE(empty < zeroed);
+  EXPECT_TRUE(zeroed.equals_no_case(""));
+  EXPECT_FALSE(zeroed.equals_no_case("a"));
+  EXPECT_EQ(zeroed.find('a'), fa::string::npos);
+  EXPECT_EQ(zeroed.find(std::string_view{"a"}), fa::string::npos);
+  EXPECT_FALSE(zeroed.contains('a'));
+  EXPECT_TRUE(zeroed.starts_with(std::string_view{}));
+  EXPECT_FALSE(zeroed.ends_with('a'));
+  EXPECT_TRUE(zeroed.substr(0, 4).empty());
+  // The engine hashes a string through its view.
+  EXPECT_EQ(std::hash<std::string_view>{}(zeroed.view()), std::hash<std::string_view>{}(empty.view()));
+
+  const fa::string copied(zeroed);
+  EXPECT_TRUE(copied.empty());
+  EXPECT_TRUE(IsWellFormed(copied));
+  const fa::scoped_string scopedCopy(zeroed);
+  EXPECT_TRUE(scopedCopy.empty());
+  EXPECT_TRUE(IsWellFormed(scopedCopy));
+  for (const char* const before : {"", "short", "text that is longer than fifteen"}) {
+    SCOPED_TRACE(before);
+    fa::string assigned(before);
+    assigned = zeroed;
+    EXPECT_TRUE(assigned.empty());
+    EXPECT_TRUE(IsWellFormed(assigned));
+
+    fa::string piece(before);
+    piece.assign(zeroed, 0);
+    EXPECT_TRUE(piece.empty());
+    EXPECT_TRUE(IsWellFormed(piece));
+
+    fa::string reset(before);
+    reset.reset_and_assign(zeroed);
+    EXPECT_TRUE(reset.empty());
+    EXPECT_TRUE(IsWellFormed(reset));
+
+    fa::string owned(before);
+    owned.assign_owned(zeroed.view());
+    EXPECT_TRUE(owned.empty());
+    EXPECT_TRUE(IsWellFormed(owned));
+
+    fa::string appended(before);
+    appended += zeroed;
+    EXPECT_EQ(appended.view(), std::string_view{before});
+    EXPECT_TRUE(IsWellFormed(appended));
+    EXPECT_EQ((appended + zeroed).view(), std::string_view{before});
+    EXPECT_EQ((zeroed + appended).view(), std::string_view{before});
+  }
+}
+
+TEST(
+  FaString,
+  ZeroedStorageTakesAText
+)
+{
+  // The other direction: a text assigned into storage that was cleared and never built.
+  for (const std::size_t n : {0u, 1u, 15u, 16u, 100u}) {
+    SCOPED_TRACE(n);
+    const std::string text = Text(n);
+    const fa::string source(text.data(), n);
+    {
+      alignas(fa::string) unsigned char raw[sizeof(fa::string)] = {};
+      fa::string& target = *reinterpret_cast<fa::string*>(raw);
+      target = source;
+      EXPECT_EQ(target.view(), text);
+      EXPECT_TRUE(IsWellFormed(target));
+      target.~string();
+    }
+    {
+      alignas(fa::string) unsigned char raw[sizeof(fa::string)] = {};
+      fa::string& target = *reinterpret_cast<fa::string*>(raw);
+      target.assign(text.data(), n);
+      EXPECT_EQ(target.view(), text);
+      // An empty text leaves cleared storage as it is.
+      EXPECT_TRUE(n == 0u || IsWellFormed(target));
+      target.~string();
+    }
+    {
+      alignas(fa::string) unsigned char raw[sizeof(fa::string)] = {};
+      fa::string& target = *reinterpret_cast<fa::string*>(raw);
+      target = text.c_str();
+      EXPECT_EQ(target.view(), text);
+      // An empty text leaves cleared storage as it is.
+      EXPECT_TRUE(n == 0u || IsWellFormed(target));
+      target.~string();
+    }
+  }
+}
+
+namespace
+{
+  /**
+   * The bytes the engine's allocator counts as taken; exact for large blocks.
+   */
+  [[nodiscard]] std::size_t LiveHeapBytes()
+  {
+    scfa::HeapStats stats{};
+    scfa::GetHeapInfo(&stats);
+    return stats.inUse + stats.inSmallBlocks;
+  }
+} // namespace
+
+// A short assign onto a long string used to write the characters over the pointer to its block,
+// which nothing freed afterwards.
+TEST(
+  FaString,
+  ShortAssignOverALongStringLosesNoBlock
+)
+{
+#if __has_feature(thread_sanitizer)
+  GTEST_SKIP() << "cannot work here: ThreadSanitizer brings its own new and delete (src/scfa/core/utils/Global.cpp)";
+#endif
+  constexpr std::size_t kLong = 4u << 20;
+  const std::string longText(kLong, 'x');
+  const std::size_t before = LiveHeapBytes();
+  {
+    fa::string s(longText.data(), longText.size());
+    EXPECT_GE(LiveHeapBytes(), before + kLong / 2);
+    s.assign("short", 5);
+    EXPECT_EQ(s.view(), "short");
+    EXPECT_TRUE(IsWellFormed(s));
+  }
+  EXPECT_LT(LiveHeapBytes(), before + kLong / 2) << "the long block is still taken";
+  {
+    fa::string s(longText.data(), longText.size());
+    s.assign(s.c_str() + 7, 3); // a short piece of itself
+    EXPECT_EQ(s.view(), "xxx");
+  }
+  EXPECT_LT(LiveHeapBytes(), before + kLong / 2);
+}
+
+/**
+ * assign_owned released the old text before it copied the new one, so a piece of the string
+ * itself was read after the free (a heap string) or after its first byte was cleared (inline).
+ */
+TEST(
+  FaString,
+  OwnedAssignOfAPieceOfItself
+)
+{
+  for (const std::size_t length : {8u, 15u, 40u, 200u}) {
+    for (const std::size_t from : {0u, 1u, 5u}) {
+      for (const std::size_t count : {0u, 1u, 3u, 15u, 16u, 30u, 190u}) {
+        if (from + count > length) {
+          continue;
+        }
+        SCOPED_TRACE(::testing::Message() << "length " << length << " from " << from << " count " << count);
+        const std::string text = Text(length);
+        fa::string s(text.c_str());
+        s.assign_owned(s.view().substr(from, count));
+        EXPECT_EQ(s.view(), text.substr(from, count));
+        EXPECT_TRUE(IsWellFormed(s));
+
+        fa::string viaAssign(text.c_str());
+        viaAssign.assign(viaAssign.c_str() + from, count);
+        EXPECT_EQ(viaAssign.view(), text.substr(from, count));
+        EXPECT_TRUE(IsWellFormed(viaAssign));
+
+        fa::string viaStrong(text.c_str());
+        viaStrong.assign_owned_strong(viaStrong.view().substr(from, count));
+        EXPECT_EQ(viaStrong.view(), text.substr(from, count));
+      }
+      SCOPED_TRACE(::testing::Message() << "length " << length << " tail from " << from);
+      const std::string text = Text(length);
+      fa::string viaChars(text.c_str());
+      viaChars = viaChars.c_str() + from;
+      EXPECT_EQ(viaChars.view(), text.substr(from));
+    }
+  }
+}
+
+/**
+ * replace moved the tail before it read the replacement, so a replacement taken from the string
+ * itself was read from where it no longer stood.
+ */
+TEST(
+  FaString,
+  ReplaceWithAPieceOfItself
+)
+{
+  std::mt19937 rng(91);
+  for (int step = 0; step < 4000; ++step) {
+    const std::string text = Text(Pick(rng, 40), static_cast<char>('a' + rng() % 20u));
+    fa::string s(text.c_str());
+    s.reserve(text.size() + Pick(rng, 40));
+    const std::size_t pos = Pick(rng, text.size());
+    const std::size_t count = Pick(rng, 10);
+    const std::size_t from = Pick(rng, text.size());
+    const std::size_t length = Pick(rng, text.size() - from);
+    SCOPED_TRACE(
+      ::testing::Message() << "step " << step << " '" << text << "' replace(" << pos << ", " << count << ") with ["
+                           << from << ", +" << length << ")"
+    );
+    std::string ref = text;
+    const std::size_t removed = std::min(count, ref.size() - pos);
+    const bool fits = ref.size() - removed + length <= s.capacity();
+    ASSERT_EQ(s.replace(pos, count, s.view().substr(from, length)), fits);
+    if (fits) {
+      ref.replace(pos, count, text.substr(from, length));
+    }
+    ASSERT_EQ(s.view(), ref);
+    ASSERT_TRUE(IsWellFormed(s));
+  }
+}
+
+TEST(
+  FaString,
   TidyKeepsAPrefixInline
 )
 {
@@ -505,10 +767,6 @@ TEST(
   s.tidy(true, 5u);
   EXPECT_EQ(s.view(), Text(5));
   EXPECT_TRUE(s.is_sso());
-  s.eos(2u);
-  EXPECT_EQ(s.view(), Text(2));
-  s.eos(100u);
-  EXPECT_EQ(s.size(), 15u);
 }
 
 TEST(
@@ -528,6 +786,43 @@ TEST(
   EXPECT_EQ(c.view(), "q");
   EXPECT_EQ(static_cast<std::string_view>(c), "q");
   EXPECT_EQ(fa::string("ab")[1], 'b');
+}
+
+TEST(
+  FaString,
+  ZeroAndHighBytesAreOrdinaryCharacters
+)
+{
+  std::mt19937 rng(11);
+  const auto bytes = [&rng](const std::size_t n) {
+    static constexpr char kBytes[] = {'\0', 'a', '\x7F', '\x80', '\xD0', '\xFF'};
+    std::string out;
+    for (std::size_t i = 0; i < n; ++i) {
+      out.push_back(kBytes[rng() % sizeof(kBytes)]);
+    }
+    return out;
+  };
+  for (int step = 0; step < 5000; ++step) {
+    SCOPED_TRACE(step);
+    // Short ones differ early or are prefixes of each other; long ones have a block of their own.
+    std::string refA = bytes(rng() % 4u + (step % 2 == 0 ? 0u : 16u));
+    const std::string refB = (rng() % 3u) == 0u ? refA.substr(0, rng() % (refA.size() + 1u)) : bytes(rng() % 20u);
+    fa::string a;
+    fa::string b;
+    a.assign_owned(std::string_view{refA});
+    b.assign_owned(std::string_view{refB});
+    ASSERT_EQ(a.view(), refA);
+    ASSERT_EQ(a == b, refA == refB);
+    ASSERT_EQ(a < b, refA < refB);
+    ASSERT_EQ(a.compare(b.view()) < 0, refA.compare(refB) < 0);
+    ASSERT_EQ(a.compare(b.view()) > 0, refA.compare(refB) > 0);
+    const fa::string copy(a);
+    ASSERT_EQ(copy.view(), refA);
+    ASSERT_TRUE(a.append(b.data(), b.size()));
+    refA += refB;
+    ASSERT_EQ(a.view(), refA);
+    ASSERT_EQ(a.c_str()[a.size()], '\0');
+  }
 }
 
 TEST(

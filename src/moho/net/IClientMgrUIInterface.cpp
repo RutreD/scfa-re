@@ -80,11 +80,13 @@ namespace moho
    * Added in our engine implementation (issue #275): no-op default (see the
    * header).
    */
-  void IClientMgrUIInterface::NoteRejoinOffer(
+  bool IClientMgrUIInterface::NoteRejoinOffer(
     const fa::string&,
     const fa::string&
   )
-  {}
+  {
+    return true;
+  }
 
   /**
    * Added in our engine implementation: no-op default (see the header).

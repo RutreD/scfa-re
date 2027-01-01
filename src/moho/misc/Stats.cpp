@@ -3,7 +3,9 @@
 #include "Stats.h"
 using namespace moho;
 
-// Provide an out-of-class definition for the pure virtual to act as key function.
+/**
+ * Provide an out-of-class definition for the pure virtual to act as key function.
+ */
 template <class TItem>
 void Stats<TItem>::Delete(
   const char* /*statPath*/

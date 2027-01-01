@@ -70,20 +70,23 @@ namespace moho
 
     [[nodiscard]]
     static const CDecalHandle* FromListNode(const CDecalHandleListNode* node) noexcept;
-#if SCFA_ARCH_64BIT
-    [[nodiscard]] static CDecalHandle* FromActiveNode(CDecalActiveNode* node) noexcept;
-#endif
 
   public:
     CDecalHandleListNode mListNode;
     SDecalInfo mInfo;
-    /// Added in our engine implementation (sim_DecalSettledSkip): linked into `CDecalBuffer::mActiveHead` while
-    /// the decal's visibility can still change; next to the flags the walk reads, so a visit reads one cache line.
-#if SCFA_ARCH_64BIT
-    CDecalActiveNode mActiveNode;
+    /**
+     * Added in our engine implementation (sim_DecalSettledSkip): its place in `CDecalBuffer::mActive`, if it still has
+     * one there.
+     */
+#if SCFA_ARCH_64BIT // sim_DecalSettledSkip
+    std::uint32_t mActivePlace = 0u;
 #endif
     std::uint32_t mArmyVisibilityFlags;
     std::uint8_t mVisibleInFocus;
+    /**
+     * Added in our engine implementation: `CleanupTick` has walked over it (`SimBlockLane::NoteNewDecals`).
+     */
+    bool mWalked = false;
     std::uint32_t mCreatedAtTick;
   };
 

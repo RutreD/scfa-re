@@ -174,13 +174,15 @@ namespace moho
     void UpdateDecalBuffer();
 
   private:
-    // The per-head sky render dispatcher compiles with a `this` that is
-    // actually a WRenViewport, not a SkyDome (its body reads WRenViewport
-    // fields mHead, mScreenPos, mScreenSize, mCam — all far beyond SkyDome's
-    // 0x224 layout). It is modeled as moho::WRenViewport::RenderSkyDome, which
-    // drives the private atmosphere/decal/cirrus/cumulus passes below. The
-    // original private access of those passes is preserved by granting
-    // WRenViewport friendship rather than widening them to public.
+    /**
+     * The per-head sky render dispatcher compiles with a `this` that is
+     * actually a WRenViewport, not a SkyDome (its body reads WRenViewport
+     * fields mHead, mScreenPos, mScreenSize, mCam — all far beyond SkyDome's
+     * 0x224 layout). It is modeled as moho::WRenViewport::RenderSkyDome, which
+     * drives the private atmosphere/decal/cirrus/cumulus passes below. The
+     * original private access of those passes is preserved by granting
+     * WRenViewport friendship rather than widening them to public.
+     */
     friend class WRenViewport;
 
     /**
@@ -260,7 +262,9 @@ namespace moho
     std::shared_ptr<CD3DVertexFormat> mDomeFormat;
     std::shared_ptr<scfa::gal::VertexBuffer> mDomeVertBuf;
     std::shared_ptr<scfa::gal::IndexBuffer> mDomeIndexBuf;
-    // They are GAL texture handles, not the owning resource wrappers.
+    /**
+     * They are GAL texture handles, not the owning resource wrappers.
+     */
     std::shared_ptr<scfa::gal::Texture> mHorizonLookupTex;
     std::shared_ptr<scfa::gal::VertexBuffer> mDecalVertBuf1;
     std::shared_ptr<scfa::gal::IndexBuffer> mDecalIndexBuf;

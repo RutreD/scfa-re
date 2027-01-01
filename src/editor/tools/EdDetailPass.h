@@ -33,24 +33,34 @@ namespace scfa::editor
     float scaleMin = 1.0f; // share of the model's size (decals: of decalSize)
     float scaleMax = 1.0f;
     float decalSize = 0.0f;
-    /** Clustering: noise of `clusterSize` units whose top `clusterShare` of the map takes the density. */
+    /**
+     * Clustering: noise of `clusterSize` units whose top `clusterShare` of the map takes the density.
+     */
     float clusterSize = 70.0f;
     float clusterShare = 0.5f;
-    /** Along the water (stones): the drainage network between these flow values; 0, 0: no. */
+    /**
+     * Along the water (stones): the drainage network between these flow values; 0, 0: no.
+     */
     float flowFrom = 0.0f;
     float flowTo = 0.0f;
-    /** The paths that exist (prop blueprints or decal textures). */
+    /**
+     * The paths that exist (prop blueprints or decal textures).
+     */
     std::vector<std::string> entries;
   };
 
-  /** The environments with their props and decals (Studio's Sets): id and label. */
+  /**
+   * The environments with their props and decals (Studio's Sets): id and label.
+   */
   struct DetailEnvironment
   {
     const char* id;
     const char* label;
   };
   [[nodiscard]] const std::vector<DetailEnvironment>& DetailEnvironments();
-  /** The environment a map most likely is, from its layers' textures (`/env/<name>/...`); "evergreen" when unsure. */
+  /**
+   * The environment a map most likely is, from its layers' textures (`/env/<name>/...`); "evergreen" when unsure.
+   */
   [[nodiscard]] std::string GuessDetailEnvironment(const std::vector<std::string>& layerTextures);
 
   /**
@@ -62,11 +72,15 @@ namespace scfa::editor
     const std::function<std::string(const std::string&, const std::string&)>& findProp,
     const std::function<bool(const std::string&)>& exists
   );
-  /** A blueprint path among `blueprints` in `/env/<group>/` named `<name>_prop.bp` (any case), or empty. */
+  /**
+   * A blueprint path among `blueprints` in `/env/<group>/` named `<name>_prop.bp` (any case), or empty.
+   */
   [[nodiscard]] std::string
   FindEnvironmentProp(const std::vector<std::string>& blueprints, const std::string& group, const std::string& name);
 
-  /** What a run asks: the environment, the density multiplier, the seed, the classes (empty: all), under the water. */
+  /**
+   * What a run asks: the environment, the density multiplier, the seed, the classes (empty: all), under the water.
+   */
   struct DetailRun
   {
     std::string environment = "evergreen";
@@ -76,14 +90,20 @@ namespace scfa::editor
     std::vector<std::string> only;
   };
 
-  /** How many of a class a map of `area` square units gets at `density` (at least 1). */
+  /**
+   * How many of a class a map of `area` square units gets at `density` (at least 1).
+   */
   [[nodiscard]] int DetailCount(const DetailClass& c, double area, float density);
 
-  /** The class's density mask on the heights' grid (the mask generator's noise, flow and grow rules). */
+  /**
+   * The class's density mask on the heights' grid (the mask generator's noise, flow and grow rules).
+   */
   [[nodiscard]] std::expected<void, std::string>
   DetailDensity(MaskGenContext& context, const DetailClass& c, int seed, field::Grid& out);
 
-  /** One thing on a map, for Measure: a prop (blueprint) or a decal (texture, size), where. */
+  /**
+   * One thing on a map, for Measure: a prop (blueprint) or a decal (texture, size), where.
+   */
   struct DetailThing
   {
     std::string path;
@@ -92,7 +112,9 @@ namespace scfa::editor
     float z = 0.0f;
     float size = 0.0f;
   };
-  /** What Measure found per class: how many, per 1,000 square units, the mean slope under them, the mean decal size. */
+  /**
+   * What Measure found per class: how many, per 1,000 square units, the mean slope under them, the mean decal size.
+   */
   struct DetailMeasure
   {
     std::string id;

@@ -42,10 +42,10 @@ namespace moho
     ~CUnitCarrierRetrieve() override;
 
     /**
-     * Allocates one retrieve-task and forwards constructor arguments into in-place construction. On
-     * allocation failure returns `nullptr`.
+     * Allocates one retrieve-task and forwards constructor arguments into in-place construction. Returns nothing: a
+     * script of the constructor can end the order, which deletes the new task at once.
      */
-    static CUnitCarrierRetrieve* Create(CCommandTask* parentTask, const EntitySetTemplate<Unit>& trackedUnits);
+    static void Create(CCommandTask* parentTask, const EntitySetTemplate<Unit>& trackedUnits);
 
     /**
      * Executes one carrier-retrieve task tick. Pre-switch guard returns -1 (task complete) on dead carrier or on

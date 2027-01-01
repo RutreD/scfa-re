@@ -24,29 +24,29 @@ namespace moho
 
   namespace
   {
-    // Film grade: dull colours lose this much of their saturation (strong ones, such as team colours, little).
-    constexpr float kFilmVibrance = -0.25f;
-
-    /** PostShader.h's `Size` and `Params`. */
+    /**
+     * PostShader.h's `Size` and `Params`.
+     */
     void FillConstants(
       float (&constants)[12],
       const int width,
       const int height
     )
     {
-      const bool grade = ren_Grade != 0;
-      const bool film = ren_Grade == 2;
+      const scfa::gal::ColourGradeValues grade = REN_ColourGrade();
       constants[0] = 1.0f / static_cast<float>(width);
       constants[1] = 1.0f / static_cast<float>(height);
       constants[2] = static_cast<float>(width);
       constants[3] = static_cast<float>(height);
       constants[4] = ren_Sharpen > 0.0f ? std::min(ren_Sharpen, 1.0f) : -1.0f;
-      constants[5] = film ? kFilmVibrance : (grade ? std::clamp(ren_GradeVibrance, -1.0f, 1.0f) : 0.0f);
-      constants[6] = grade ? std::clamp(ren_GradeContrast, 0.0f, 1.0f) : 0.0f;
-      constants[7] = film ? std::clamp(ren_GradeColour, 0.01f, 1.5f) : 0.0f;
+      constants[5] = grade.vibrance;
+      constants[6] = grade.contrast;
+      constants[7] = grade.film;
     }
 
-    /** The pass over the copy; `direct` (ren_OutputDirect): alpha too, as the head has none of the picture yet. */
+    /**
+     * The pass over the copy; `direct` (ren_OutputDirect): alpha too, as the head has none of the picture yet.
+     */
     [[nodiscard]] std::shared_ptr<scfa::gal::GpuProgram> MakeProgram(
       scfa::gal::Device& device,
       const char* const name,
@@ -72,8 +72,9 @@ namespace moho
 
   TConVar<int> gTConVar_ren_OutputDirect(
     "ren_OutputDirect",
-    "ren_Taa: 1 (the default) hands the picture from the HDR tone curve to the anti-aliasing and from there to "
-    "sharpening and grading without copying the window's picture in between; 0 copies it before each.",
+    "1 (the default) hands the picture from the anti-aliasing (ren_Taa, or FXAA) to sharpening and grading, and with "
+    "ren_Taa from the HDR tone curve to the anti-aliasing, without copying the window's picture; 0 copies it before "
+    "each.",
     &ren_OutputDirect
   );
 
@@ -108,6 +109,11 @@ namespace moho
     "Share of an S-curve mixed in by ren_Grade, 0 to 1 (0.15 by default): darker shadows, brighter highlights.",
     &ren_GradeContrast
   );
+
+  scfa::gal::ColourGradeValues REN_ColourGrade() noexcept
+  {
+    return scfa::gal::ColourGradeFor(ren_Grade, ren_GradeVibrance, ren_GradeContrast, ren_GradeColour);
+  }
 
   PostRenderer& PostRenderer::Get()
   {

@@ -18,7 +18,9 @@ namespace
 
   using Inverse = std::array<float, 16>;
 
-  /** The eye-relative inverse view-projection of a camera looking down by `pitch`, turned round its axis by `roll`. */
+  /**
+   * The eye-relative inverse view-projection of a camera looking down by `pitch`, turned round its axis by `roll`.
+   */
   [[nodiscard]] Inverse MakeInverse(
     const float pitch,
     const float roll,
@@ -54,7 +56,9 @@ namespace
     return m;
   }
 
-  /** The share of its length by which the direction through a pixel's centre points up, as the sky's shader has it. */
+  /**
+   * The share of its length by which the direction through a pixel's centre points up, as the sky's shader has it.
+   */
   [[nodiscard]] float RiseOf(
     const Inverse& m,
     const int x,
@@ -74,7 +78,9 @@ namespace
     return b / std::sqrt(a * a + b * b + c * c);
   }
 
-  /** The first row from which on every pixel points down by more than `drop`. */
+  /**
+   * The first row from which on every pixel points down by more than `drop`.
+   */
   [[nodiscard]] int FirstRowUnder(
     const Inverse& m,
     const int height,
@@ -133,8 +139,10 @@ TEST(
   });
 }
 
-// A pixel under the clouds' rows blends samples that all point down, and a pixel in them reads no sample past the
-// march.
+/**
+ * A pixel under the clouds' rows blends samples that all point down, and a pixel in them reads no sample past the
+ * march.
+ */
 TEST(
   SkyRowsTests,
   TheCloudsReadOnlySamplesThatWereMarched
@@ -162,7 +170,9 @@ TEST(
   });
 }
 
-// Looking straight down there is neither sky nor cloud; looking up there is sky in every row.
+/**
+ * Looking straight down there is neither sky nor cloud; looking up there is sky in every row.
+ */
 TEST(
   SkyRowsTests,
   StraightDownAndUp
@@ -178,7 +188,9 @@ TEST(
   EXPECT_EQ(up.cloudSamples, 270);
 }
 
-// A matrix that is not a view's (not a number) leaves the whole view to the sky.
+/**
+ * A matrix that is not a view's (not a number) leaves the whole view to the sky.
+ */
 TEST(
   SkyRowsTests,
   ABrokenMatrixCutsNothing

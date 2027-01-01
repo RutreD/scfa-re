@@ -179,7 +179,9 @@ namespace scfa::editor
       return a;
     }
 
-    /** The lines after an objective was made: its name, the stage's group, the reminder. */
+    /**
+     * The lines after an objective was made: its name, the stage's group, the reminder.
+     */
     Lines ObjTail(
       const MissionValues& n,
       const MissionEmit& C
@@ -228,7 +230,9 @@ namespace scfa::editor
       return lines;
     }
 
-    /** A callback's body: the stage guard, then the children; `fork` puts it in its own thread. */
+    /**
+     * A callback's body: the stage guard, then the children; `fork` puts it in its own thread.
+     */
     Lines CallbackBody(
       const MissionValues& n,
       const MissionEmit& C,
@@ -1026,8 +1030,10 @@ namespace scfa::editor
       return out;
     }
 
-    /** The lines of a list of nodes: an emitter that fails, or (strict / raw) a node whose lines don't compile, is left
-     * out with a comment and a WARN; a test run traces each node it reaches. */
+    /**
+     * The lines of a list of nodes: an emitter that fails, or (strict / raw) a node whose lines don't compile, is left
+     * out with a comment and a WARN; a test run traces each node it reaches.
+     */
     Lines EmitList(
       const std::vector<MissionNode>& list,
       MissionEmit C,
@@ -1305,7 +1311,9 @@ namespace scfa::editor
       }
     }
 
-    /** The bases' start functions (Studio's mbase Compile): a base that can't be generated only warns when started. */
+    /**
+     * The bases' start functions (Studio's mbase Compile): a base that can't be generated only warns when started.
+     */
     Lines CompileBases(
       const Mission& m
     )
@@ -1433,7 +1441,9 @@ namespace scfa::editor
         body + kFinish;
     }
 
-    /** CompileMission, but never a script that doesn't load: a last resort stub when the whole text doesn't compile. */
+    /**
+     * CompileMission, but never a script that doesn't load: a last resort stub when the whole text doesn't compile.
+     */
     std::string SafeCompile(
       const Mission& mission,
       const MissionCompileOptions& options
@@ -1493,7 +1503,9 @@ namespace scfa::editor
       out += indent + "]";
     }
 
-    // String-aware reading of the mission file: text (Raw Lua, dialogue lines) may hold braces and brackets.
+    /**
+     * String-aware reading of the mission file: text (Raw Lua, dialogue lines) may hold braces and brackets.
+     */
     std::size_t SkipString(
       const std::string& t,
       std::size_t at
@@ -1509,7 +1521,9 @@ namespace scfa::editor
       return t.size();
     }
 
-    /** The balanced {...} or [...] that starts at `at` (strings skipped); empty when it doesn't close. */
+    /**
+     * The balanced {...} or [...] that starts at `at` (strings skipped); empty when it doesn't close.
+     */
     std::string Balanced(
       const std::string& t,
       const std::size_t at
@@ -1535,7 +1549,9 @@ namespace scfa::editor
       return {};
     }
 
-    /** Where `key`'s value starts in an object's own level (not inside a nested value); npos when absent. */
+    /**
+     * Where `key`'s value starts in an object's own level (not inside a nested value); npos when absent.
+     */
     std::size_t ValueAt(
       const std::string& object,
       const std::string& key
@@ -1614,7 +1630,9 @@ namespace scfa::editor
       return at == std::string::npos ? std::string() : Balanced(object, at);
     }
 
-    /** The {...} items of a [...] array. */
+    /**
+     * The {...} items of a [...] array.
+     */
     std::vector<std::string> Items(
       const std::string& array
     )

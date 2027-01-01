@@ -42,7 +42,9 @@ namespace
     ComPtr<ID3D11ComputeShader> load;
   };
 
-  /** A WARP device with the load shader; without a shader where d3d11.dll, WARP or d3dcompiler_47.dll is missing. */
+  /**
+   * A WARP device with the load shader; without a shader where d3d11.dll, WARP or d3dcompiler_47.dll is missing.
+   */
   Warp MakeWarp()
   {
     Warp warp;
@@ -100,7 +102,9 @@ namespace
     return warp;
   }
 
-  /** `count` random blocks of `format`, three of every eight with one of the cases that choose the arithmetic. */
+  /**
+   * `count` random blocks of `format`, three of every eight with one of the cases that choose the arithmetic.
+   */
   std::vector<std::uint8_t> RandomBlocks(
     const DXGI_FORMAT format,
     const std::uint32_t count,
@@ -134,7 +138,9 @@ namespace
     return blocks;
   }
 
-  /** WARP's texels of `blocks`, a `width` x `height` level of `format`: R8G8B8A8, `width` * 4 bytes a row. */
+  /**
+   * WARP's texels of `blocks`, a `width` x `height` level of `format`: R8G8B8A8, `width` * 4 bytes a row.
+   */
   std::vector<std::uint8_t> DecodeOnWarp(
     const Warp& warp,
     const DXGI_FORMAT format,

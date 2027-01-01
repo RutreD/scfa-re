@@ -12,7 +12,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** Skips whitespace and Lua comments (`-- ...`, `--[[ ... ]]`, the saves' `--[[ ]]--` banners) from `at`. */
+    /**
+     * Skips whitespace and Lua comments (`-- ...`, `--[[ ... ]]`, the saves' `--[[ ]]--` banners) from `at`.
+     */
     std::size_t SkipSpace(
       const std::string& text,
       std::size_t at
@@ -38,7 +40,9 @@ namespace scfa::editor
       }
     }
 
-    /** The end of a quoted string starting at `at` (its quote), past the closing quote. */
+    /**
+     * The end of a quoted string starting at `at` (its quote), past the closing quote.
+     */
     std::size_t SkipString(
       const std::string& text,
       std::size_t at
@@ -55,7 +59,9 @@ namespace scfa::editor
       return text.size();
     }
 
-    /** The matching closer of the bracket at `at` ('{' or '('), skipping strings and comments; npos if none. */
+    /**
+     * The matching closer of the bracket at `at` ('{' or '('), skipping strings and comments; npos if none.
+     */
     std::size_t MatchBracket(
       const std::string& text,
       std::size_t at
@@ -84,7 +90,9 @@ namespace scfa::editor
       return std::string::npos;
     }
 
-    /** `['key']`, `["key"]` or a bare `key` at `at`; the name, and `at` past it. */
+    /**
+     * `['key']`, `["key"]` or a bare `key` at `at`; the name, and `at` past it.
+     */
     bool ReadKey(
       const std::string& text,
       std::size_t& at,
@@ -114,7 +122,9 @@ namespace scfa::editor
       return !key.empty();
     }
 
-    /** A value's text from `at` to the ',' or '}' that ends it at its own depth; `at` left on that character. */
+    /**
+     * A value's text from `at` to the ',' or '}' that ends it at its own depth; `at` left on that character.
+     */
     std::string ReadValue(
       const std::string& text,
       std::size_t& at
@@ -142,7 +152,9 @@ namespace scfa::editor
       return text.substr(start, end - start);
     }
 
-    /** The entries `['name'] = { ['key'] = value, ... },` between `open` ('{') and `close`. */
+    /**
+     * The entries `['name'] = { ['key'] = value, ... },` between `open` ('{') and `close`.
+     */
     std::expected<void, std::string> ParseEntries(
       const std::string& text,
       const std::size_t open,
@@ -218,7 +230,9 @@ namespace scfa::editor
       }
     }
 
-    /** The block `<name> = {` (after `after`), its braces and its entries' indent. */
+    /**
+     * The block `<name> = {` (after `after`), its braces and its entries' indent.
+     */
     bool FindBlock(
       const std::string& text,
       const std::regex& opening,
@@ -800,7 +814,9 @@ namespace scfa::editor
   }
   namespace
   {
-    // The function the editor keeps in a map's script for its effect decorations, between these two lines.
+    /**
+     * The function the editor keeps in a map's script for its effect decorations, between these two lines.
+     */
     constexpr const char* kEffectsBegin = "-- Map editor: effect decorations (markers of type 'Effect'). Written by "
                                           "the editor; edit the markers, not this.\n";
     constexpr const char* kEffectsEnd = "-- Map editor: end of effect decorations\n";
@@ -900,7 +916,9 @@ namespace scfa::editor
       return text;
     }
 
-    // A string value's text: 'x' as the saves write a bare string, else the value's own wrapper (STRING( 'x' )).
+    /**
+     * A string value's text: 'x' as the saves write a bare string, else the value's own wrapper (STRING( 'x' )).
+     */
     std::string StringText(
       const std::string& old,
       const std::string& value

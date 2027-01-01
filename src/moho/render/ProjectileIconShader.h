@@ -23,7 +23,9 @@
 
 namespace moho
 {
-  /** One projectile icon (`IconRecord` below). */
+  /**
+   * One projectile icon (`IconRecord` below).
+   */
   struct ProjectileIconInstance
   {
     float mCenter[2] = {};     ///< the floored projected point
@@ -32,7 +34,9 @@ namespace moho
   };
   static_assert(sizeof(ProjectileIconInstance) == 20, "ProjectileIconInstance must match IconRecord");
 
-  /** One texture's atlas rectangle (`IconSlot` below). */
+  /**
+   * One texture's atlas rectangle (`IconSlot` below).
+   */
   struct ProjectileIconSlot
   {
     float mUv[4] = {}; ///< atlas origin (xy) and extent (zw), as CD3DPrimBatcher::SetTexture keeps them

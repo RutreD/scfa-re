@@ -33,7 +33,9 @@ namespace scfa::editor::memmap
 
     using NtQueryInformationThreadFn = LONG(NTAPI*)(HANDLE, ULONG, void*, ULONG, ULONG*);
 
-    /** The allocation base of every Win32 heap's pieces (segments and large blocks), to its heap. */
+    /**
+     * The allocation base of every Win32 heap's pieces (segments and large blocks), to its heap.
+     */
     void MapHeaps(
       std::map<std::uintptr_t, std::uintptr_t>& owner,
       Snapshot& snapshot
@@ -70,7 +72,9 @@ namespace scfa::editor::memmap
       }
     }
 
-    /** The allocation base of every thread's stack. */
+    /**
+     * The allocation base of every thread's stack.
+     */
     std::set<std::uintptr_t> StackBases(
       unsigned long& threads
     )

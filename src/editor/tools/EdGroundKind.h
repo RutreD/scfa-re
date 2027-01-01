@@ -29,14 +29,20 @@ namespace scfa::editor
   {
     GroundKind kind = GroundKind::Unknown;
     float confidence = 0.0f; // 0..0.95
-    /** By name: a plain rock word with no dark or light word, so the colour may say which rock. */
+    /**
+     * By name: a plain rock word with no dark or light word, so the colour may say which rock.
+     */
     bool plainRock = false;
-    /** By name: the score of grass and of sand (the pair names and colours mix up). */
+    /**
+     * By name: the score of grass and of sand (the pair names and colours mix up).
+     */
     float grassScore = 0.0f;
     float sandScore = 0.0f;
   };
 
-  /** Lower case English name ("grass", "dark rock", ...); "unknown". */
+  /**
+   * Lower case English name ("grass", "dark rock", ...); "unknown".
+   */
   [[nodiscard]] const char* GroundKindName(GroundKind kind) noexcept;
   [[nodiscard]] bool IsRockKind(GroundKind kind) noexcept;
 
@@ -46,9 +52,13 @@ namespace scfa::editor
    */
   [[nodiscard]] GroundGuess GroundKindOfName(std::string_view path);
 
-  /** What an average colour (0..1) says: near white snow, green grass, tan sand, brown dirt, grey rock ... */
+  /**
+   * What an average colour (0..1) says: near white snow, green grass, tan sand, brown dirt, grey rock ...
+   */
   [[nodiscard]] GroundGuess GroundKindOfColour(float r, float g, float b);
 
-  /** Both together: a clear name wins; the colour says which rock, settles grass against sand, or decides alone. */
+  /**
+   * Both together: a clear name wins; the colour says which rock, settles grass against sand, or decides alone.
+   */
   [[nodiscard]] GroundGuess GroundKindOf(std::string_view path, const float* averageRgb);
 } // namespace scfa::editor

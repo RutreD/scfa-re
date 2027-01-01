@@ -17,7 +17,9 @@ namespace scfa::gal
 {
   namespace
   {
-    // gal render target format 7: two 16-bit unorm channels (occlusion, view depth / far).
+    /**
+     * gal render target format 7: two 16-bit unorm channels (occlusion, view depth / far).
+     */
     constexpr std::uint32_t kOcclusionFormat = 7U;
 
     D3DVIEWPORT9 MakeViewport(

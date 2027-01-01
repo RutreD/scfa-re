@@ -6,6 +6,7 @@
 #include <typeinfo>
 
 #include "moho/sim/CRandomStream.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 namespace
 {
@@ -15,11 +16,7 @@ namespace
    */
   [[nodiscard]] scfa::RRef NewRef()
   {
-    auto* const stream = new (std::nothrow) moho::CRandomStream();
-
-    scfa::RRef ref{};
-    scfa::AssignCRandomStreamRef(&ref, stream);
-    return ref;
+    return scfa::NewObjectRef<moho::CRandomStream>();
   }
 
   /**

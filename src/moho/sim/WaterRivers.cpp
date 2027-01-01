@@ -22,7 +22,9 @@ namespace moho
     constexpr float kLevelStep = 1.0f / kRiverLevelQuantum;
     constexpr float kCoordinateLimit = 100000.0f;
 
-    /// `value` truncated toward the cell below it and clamped to `[0, count - 1]`; NaN gives 0.
+    /**
+     * `value` truncated toward the cell below it and clamped to `[0, count - 1]`; NaN gives 0.
+     */
     [[nodiscard]] std::int32_t ClampedCell(
       const float value,
       const std::int32_t count
@@ -37,8 +39,10 @@ namespace moho
       return static_cast<std::int32_t>(value);
     }
 
-    /// One component of the open uniform Catmull-Rom spline between `p1` and `p2` (the formula of
-    /// `WaterBodyOutlinePolygon`).
+    /**
+     * One component of the open uniform Catmull-Rom spline between `p1` and `p2` (the formula of
+     * `WaterBodyOutlinePolygon`).
+     */
     [[nodiscard]] float CatmullRom(
       const float p0,
       const float p1,

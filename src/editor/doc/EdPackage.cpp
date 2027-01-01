@@ -33,7 +33,9 @@ namespace scfa::editor
       Put16(out, value >> 16);
     }
 
-    /** Raw deflate (no zlib header), as zip's method 8 wants; empty when it fails. */
+    /**
+     * Raw deflate (no zlib header), as zip's method 8 wants; empty when it fails.
+     */
     std::string Deflate(
       const std::string& data
     )

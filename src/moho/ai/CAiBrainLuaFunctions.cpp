@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "legacy/math/X87Math.h"
 #include "moho/ai/CAiBrainLuaPrivate.h"
 #include <utility>
 
@@ -115,8 +116,10 @@ namespace
   constexpr const char* kAiBrainCheckBlockingTerrainName = "CheckBlockingTerrain";
   constexpr const char* kAiBrainCheckBlockingTerrainArcNone = "none";
   constexpr const char* kAiBrainCheckBlockingTerrainArcLow = "low";
-  // The cumulative sum {0.707, 1.0, 0.707, 0.0} is a half-sine arc-height
-  // profile.
+  /**
+   * The cumulative sum {0.707, 1.0, 0.707, 0.0} is a half-sine arc-height
+   * profile.
+   */
   constexpr float kAiBrainCheckBlockingTerrainArcSteps[] = {0.707f, 0.293f, -0.293f, -0.707f};
   constexpr float kAiBrainCheckBlockingTerrainStartYLift = 1.0f;
   constexpr float kAiBrainCheckBlockingTerrainEndYLift = 0.5f;
@@ -154,8 +157,10 @@ namespace
   constexpr const char* kAiBrainSetUpAttackVectorsToArmyHelpText = "CAiBrain:SetUpAttackVectorsToArmy()";
   constexpr const char* kAiBrainPickBestAttackVectorName = "PickBestAttackVector";
   constexpr const char* kAiBrainPickBestAttackVectorHelpText = "CAiBrain:PickBestAttackVector()";
-  // Binary string literals: the arg-count Warnf and the two user-callback error
-  // strings emitted by CAiBrain::PickBestAttackVector.
+  /**
+   * Binary string literals: the arg-count Warnf and the two user-callback error
+   * strings emitted by CAiBrain::PickBestAttackVector.
+   */
   constexpr const char* kAiBrainPickBestAttackVectorArgCountWarning =
     "CAiBrain::PickBestAttackVector failed: 6 or 8 arguments are expected, but 7 given.";
   constexpr const char* kAiBrainBuildPlatoonName = "BuildPlatoon";
@@ -443,7 +448,7 @@ int moho::cfunc_CAiBrainSetArmyStatL(
       valueArg.TypeError("integer");
     }
 
-    const std::int32_t intValue = static_cast<std::int32_t>(lua_tonumber(rawState, 3));
+    const std::int32_t intValue = fa::TruncateToInt(lua_tonumber(rawState, 3));
     if (CArmyStatItem* const statItem = ResolveCachedArmyStatPath(armyStats, statName); statItem != nullptr) {
       statItem->SynchronizeAsInt();
       (void)platform::AtomicExchange(&statItem->mPrimaryValueBits, intValue);
@@ -518,7 +523,7 @@ int moho::cfunc_CAiBrainAddArmyStatL(
       valueArg.TypeError("integer");
     }
 
-    const std::int32_t intDelta = static_cast<std::int32_t>(lua_tonumber(rawState, 3));
+    const std::int32_t intDelta = fa::TruncateToInt(lua_tonumber(rawState, 3));
     if (CArmyStatItem* const statItem = ResolveCachedArmyStatPath(armyStats, statName); statItem != nullptr) {
       statItem->SynchronizeAsInt();
       (void)statItem->AddPrimaryBits(intDelta);
@@ -592,7 +597,7 @@ int moho::cfunc_CAiBrainSetGreaterOfL(
       valueArg.TypeError("integer");
     }
 
-    const std::int32_t intValue = static_cast<std::int32_t>(lua_tonumber(rawState, 3));
+    const std::int32_t intValue = fa::TruncateToInt(lua_tonumber(rawState, 3));
     SetArmyStatIntToGreaterOf(armyStats, statName, intValue);
   } else if (lua_type(rawState, 3) == LUA_TNUMBER) {
     const float floatValue = valueArg.GetNumber();
@@ -850,6 +855,9 @@ int moho::cfunc_CAiBrainCreateUnitNearSpotL(
   fa::string blueprintName;
   scfa::STR_InitFilename(&blueprintName, unitName);
   RUnitBlueprint* const blueprint = sim->mRules->GetUnitBlueprint(RResId(blueprintName));
+  if (blueprint == nullptr) {
+    LuaPlus::LuaState::Error(state, "Unit name passed is invalid");
+  }
 
   COGrid* const grid = sim->mOGrid;
 
@@ -914,7 +922,9 @@ CScrLuaInitForm* moho::func_CAiBrainCreateUnitNearSpot_LuaFuncDef()
   return &binder;
 }
 
-/** `brain:CreateResourceBuildingNearest(structureName, posX, posY)` worker. */
+/**
+ * `brain:CreateResourceBuildingNearest(structureName, posX, posY)` worker.
+ */
 int moho::cfunc_CAiBrainCreateResourceBuildingNearestL(
   LuaPlus::LuaState* const state
 )

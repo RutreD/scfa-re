@@ -41,7 +41,9 @@ namespace moho
      */
     static void UpdateOrientation(const moho::math::Vector3f& mouseWorldPos, CFormation* formation);
 
-    /** Rebuilds this formation's own participant-tracking set from `selection`. */
+    /**
+     * Rebuilds this formation's own participant-tracking set from `selection`.
+     */
     void ChooseFormation(
       const moho::math::Vector3f& mouseWorldPos,
       WeakSet<UserUnit>& selection,
@@ -66,14 +68,18 @@ namespace moho
       bool useLastQueuedDestination
     );
 
-    /** Lua-facing re-finalize: only fires once more than one formation script is available. */
+    /**
+     * Lua-facing re-finalize: only fires once more than one formation script is available.
+     */
     void LuaFinalize();
 
   public:
-    /// The units taking part in the drag formation: `ChooseFormation` adds each
-    /// unit it visits (`this` pushed as the set), and `Finalize` walks them to
-    /// build the `CFormationInstance`'s unit list. `Reset()` clears it and
-    /// `~CFormation()` destroys it as a member.
+    /**
+     * The units taking part in the drag formation: `ChooseFormation` adds each
+     * unit it visits (`this` pushed as the set), and `Finalize` walks them to
+     * build the `CFormationInstance`'s unit list. `Reset()` clears it and
+     * `~CFormation()` destroys it as a member.
+     */
     WeakSet<UserUnit> mParticipants;
     IFormationInstance* mCurInstance;
     bool mReady;

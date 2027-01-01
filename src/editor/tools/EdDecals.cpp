@@ -45,7 +45,9 @@ namespace scfa::editor
       to[2] = from.z;
     }
 
-    /** Puts a state's fields on a decal, touching the textures only when their names change (setting one loads it). */
+    /**
+     * Puts a state's fields on a decal, touching the textures only when their names change (setting one loads it).
+     */
     void Apply(
       moho::CWldTerrainDecal& decal,
       const DecalState& state

@@ -50,7 +50,9 @@ namespace scfa::editor::field
     const int kDx[8] = {-1, 1, 0, 0, -1, 1, -1, 1};
     const int kDz[8] = {0, 0, -1, 1, -1, -1, 1, 1};
 
-    /** Puts the chosen result into `out` and the others into the extra outputs. */
+    /**
+     * Puts the chosen result into `out` and the others into the extra outputs.
+     */
     std::expected<void, std::string> Emit(
       const OpArgs& a,
       Grid& out,
@@ -81,8 +83,10 @@ namespace scfa::editor::field
       return Grid(g.w, g.h, g.cell, g.ox, g.oz, fill);
     }
 
-    /** Buffers of Slide kept between calls (one call per iteration of an outer loop must not allocate and clear 12 MB
-     * every time). */
+    /**
+     * Buffers of Slide kept between calls (one call per iteration of an outer loop must not allocate and clear 12 MB
+     * every time).
+     */
     struct SlideScratch
     {
       std::vector<float> next, share, moved, surf;

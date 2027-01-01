@@ -34,11 +34,13 @@ namespace
     {-1.0f, 1.0f, 1.0f},
   }};
 
-  // The winding matters: CastBoundaryCW/CCW select faces by cull mode, while
-  // vision.fx and range.fx leave D3DRS_TWOSIDEDSTENCILMODE on (BeginTechnique,
-  // never resets it). The reversed winding this table used to have sent the
-  // box's far faces through the leaked CCW stencil ops, so the Boundary pass
-  // blacked out the whole playable area once fog of war had drawn a frame.
+  /**
+   * The winding matters: CastBoundaryCW/CCW select faces by cull mode, while
+   * vision.fx and range.fx leave D3DRS_TWOSIDEDSTENCILMODE on (BeginTechnique,
+   * never resets it). The reversed winding this table used to have sent the
+   * box's far faces through the leaked CCW stencil ops, so the Boundary pass
+   * blacked out the whole playable area once fog of war had drawn a frame.
+   */
   constexpr std::array<std::uint16_t, 36> kUnitBoxIndices = {{
     4, 1, 0, 1, 4, 5, 5, 2, 1, 2, 5, 6, 6, 3, 2, 3, 6, 7, 0, 3, 7, 7, 4, 0, 7, 5, 4, 7, 6, 5, 0, 2, 3, 0, 1, 2,
   }};

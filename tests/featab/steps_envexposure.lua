@@ -5,7 +5,7 @@ AB_PRESETS = {
     far = { 260, 1.0, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'normal', { 'ren_HdrContrast 1', 'ren_HdrSaturation 1', 'ren_Weather 0', 'ren_WeatherRampSeconds 0',
+    { 'normal', { 'ren_HdrContrast 1', 'ren_HdrSaturation 1', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0',
         'ren_HdrAutoExposure 0' }, 'close' },
     { 'soft', { 'ren_HdrContrast 0.85' }, 'close' },
     { 'strong', { 'ren_HdrContrast 1.15' }, 'close' },

@@ -41,4 +41,4 @@ expect:
     - { uids: [2], pattern: 'PEERS: client \d+:OursA announced features' }
     - { uids: [1, 2], pattern: 'PEERS: everyone supports OrderStreamCheck: yes' }
   logsAbsent:
-    - { uids: [1, 2], pattern: 'checksum does not match|mismatched' }
+    - { uids: [1, 2], pattern: 'checksum does not match|[1-9][0-9]* mismatched' }

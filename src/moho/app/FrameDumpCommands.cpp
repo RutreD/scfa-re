@@ -19,10 +19,14 @@
 
 namespace
 {
-  /// Help text of the `dump_Frames` console command.
+  /**
+   * Help text of the `dump_Frames` console command.
+   */
   constexpr const char* kConsoleStartupConDumpFramesDescription = "Toggle dumping of video frames.";
 
-  /// Help text of the `dump_Frame` console command.
+  /**
+   * Help text of the `dump_Frame` console command.
+   */
   constexpr const char* kConsoleStartupConDumpFrameDescription =
     "Dump a single video frame. A directory can be specified, otherwise it will prompt for one.";
 
@@ -75,7 +79,9 @@ namespace moho
     return accepted;
   }
 
-  /** The `dump_Frames` console toggle. While dumping is armed it disarms and reports the frame it stopped at. */
+  /**
+   * The `dump_Frames` console toggle. While dumping is armed it disarms and reports the frame it stopped at.
+   */
   void DUMP_Frames(
     const fa::vector<fa::string>& /*args*/
   )

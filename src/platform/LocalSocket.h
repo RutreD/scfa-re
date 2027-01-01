@@ -23,7 +23,9 @@
 
 namespace platform::local
 {
-  /** One open connection. Not shared between threads: one thread reads and writes it. */
+  /**
+   * One open connection. Not shared between threads: one thread reads and writes it.
+   */
   class Stream
   {
   public:
@@ -43,20 +45,28 @@ namespace platform::local
     Read(void* into, std::size_t max, std::chrono::milliseconds wait) = 0;
   };
 
-  /** Connects to the program listening at `address`; the error when none is there or it refuses. */
+  /**
+   * Connects to the program listening at `address`; the error when none is there or it refuses.
+   */
   [[nodiscard]] std::expected<std::unique_ptr<Stream>, std::string> Connect(const std::string& address);
 
-  /** Listens at `address` for one client at a time (tests). */
+  /**
+   * Listens at `address` for one client at a time (tests).
+   */
   class Listener
   {
   public:
     virtual ~Listener() = default;
 
-    /** The next client, waiting up to `wait`; null when none came in that time. */
+    /**
+     * The next client, waiting up to `wait`; null when none came in that time.
+     */
     [[nodiscard]] virtual std::expected<std::unique_ptr<Stream>, std::string>
     Accept(std::chrono::milliseconds wait) = 0;
   };
 
-  /** Starts listening at `address`; on POSIX a file left there by an earlier run is replaced. */
+  /**
+   * Starts listening at `address`; on POSIX a file left there by an earlier run is replaced.
+   */
   [[nodiscard]] std::expected<std::unique_ptr<Listener>, std::string> Listen(const std::string& address);
 } // namespace platform::local

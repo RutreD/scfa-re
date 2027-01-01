@@ -18,15 +18,23 @@ namespace scfa::editor
     std::string texture;
     std::string ramp;
     float position[3] = {0.0f, 0.0f, 0.0f};
-    /** The texture's turn; the waves travel at angle - 90 degrees (SCMP_001's 1408). */
+    /**
+     * The texture's turn; the waves travel at angle - 90 degrees (SCMP_001's 1408).
+     */
     float angle = 0.0f;
     float velocity[3] = {0.0f, 0.0f, 0.0f};
     float lifetime[2] = {0.0f, 0.0f};
-    /** Seconds between waves, picked between these. */
+    /**
+     * Seconds between waves, picked between these.
+     */
     float period[2] = {0.0f, 0.0f};
-    /** A wave's size when it starts and when it ends. */
+    /**
+     * A wave's size when it starts and when it ends.
+     */
     float scale[2] = {1.0f, 1.0f};
-    /** The texture's animation frames (FAFME's FrameCount), its frame rate range, and its strips (StripCount). */
+    /**
+     * The texture's animation frames (FAFME's FrameCount), its frame rate range, and its strips (StripCount).
+     */
     float frameCount = 1.0f;
     float frameRate[2] = {1.0f, 1.0f};
     float stripCount = 1.0f;
@@ -34,15 +42,21 @@ namespace scfa::editor
     bool operator==(const WaveRecord& other) const;
   };
 
-  /** The wave system's section of a `.scmap`: a count, then each generator. */
+  /**
+   * The wave system's section of a `.scmap`: a count, then each generator.
+   */
   std::string WaveRecordsToBytes(const std::vector<WaveRecord>& waves);
   bool WaveRecordsFromBytes(const std::string& bytes, std::vector<WaveRecord>& waves);
 
-  /** FAForeverMapEditor's waves file (`.scmwaves`, JsonUtility's dump of its WaveData): game coordinates, radians. */
+  /**
+   * FAForeverMapEditor's waves file (`.scmwaves`, JsonUtility's dump of its WaveData): game coordinates, radians.
+   */
   std::string WavesToScmwaves(const std::vector<WaveRecord>& waves);
   [[nodiscard]] std::expected<std::vector<WaveRecord>, std::string> WavesFromScmwaves(const std::string& text);
 
-  /** What a generator of a kind gets (first parameter set): ranges are min, max. */
+  /**
+   * What a generator of a kind gets (first parameter set): ranges are min, max.
+   */
   struct WavePattern
   {
     std::string name;
@@ -59,11 +73,15 @@ namespace scfa::editor
     float stripCount = 1.0f;
   };
 
-  /** The editor's own patterns, measured from the retail maps' generators (SCMP_001). */
+  /**
+   * The editor's own patterns, measured from the retail maps' generators (SCMP_001).
+   */
   const std::vector<WavePattern>& BuiltInWavePatterns();
   [[nodiscard]] std::expected<std::vector<WavePattern>, std::string> ParseWavePatterns(const std::string& lua);
 
-  /** A place on the shore: where a wave starts and the way to the shore (radians, game x/z: 0 is +x, pi/2 is +z). */
+  /**
+   * A place on the shore: where a wave starts and the way to the shore (radians, game x/z: 0 is +x, pi/2 is +z).
+   */
   struct ShorePoint
   {
     float x = 0.0f;
@@ -85,10 +103,14 @@ namespace scfa::editor
     float rangeDegrees
   );
 
-  /** About `density` (0 to 1) of the points, none closer than `spacing` to another, picked by `seed`. */
+  /**
+   * About `density` (0 to 1) of the points, none closer than `spacing` to another, picked by `seed`.
+   */
   std::vector<ShorePoint>
   PickShorePoints(std::vector<ShorePoint> points, float density, float spacing, std::uint32_t seed);
 
-  /** A generator of `pattern` at a point, on the water, travelling to the shore; `seed` varies its speed and scale. */
+  /**
+   * A generator of `pattern` at a point, on the water, travelling to the shore; `seed` varies its speed and scale.
+   */
   WaveRecord MakeShoreWave(const WavePattern& pattern, const ShorePoint& point, float waterLevel, std::uint32_t& seed);
 } // namespace scfa::editor

@@ -63,13 +63,17 @@ namespace scfa::gal
       std::int32_t bottom = 0;
     };
 
-    /** Nothing is known about the list any more: it was reset or closed, or a call changed state behind this. */
+    /**
+     * Nothing is known about the list any more: it was reset or closed, or a call changed state behind this.
+     */
     void Forget() noexcept
     {
       *this = RepeatedState{};
     }
 
-    /** New descriptor heaps: tables and addresses set against the old ones no longer stand. The signatures do. */
+    /**
+     * New descriptor heaps: tables and addresses set against the old ones no longer stand. The signatures do.
+     */
     void ForgetRootArguments() noexcept
     {
       for (Root* const root : {&mGraphics, &mCompute}) {
@@ -79,7 +83,9 @@ namespace scfa::gal
       }
     }
 
-    /** A root signature. Another one drops every argument set under the old one, as the list itself does. */
+    /**
+     * A root signature. Another one drops every argument set under the old one, as the list itself does.
+     */
     [[nodiscard]] bool RootSignature(
       const bool compute,
       const void* const signature
@@ -95,7 +101,9 @@ namespace scfa::gal
       return false;
     }
 
-    /** One root argument: a constant buffer or shader resource address, or a descriptor table's handle. */
+    /**
+     * One root argument: a constant buffer or shader resource address, or a descriptor table's handle.
+     */
     [[nodiscard]] bool SetRootArgument(
       const bool compute,
       const unsigned index,
@@ -115,7 +123,9 @@ namespace scfa::gal
       return false;
     }
 
-    /** The pipeline state; graphics and compute share the one the list holds. */
+    /**
+     * The pipeline state; graphics and compute share the one the list holds.
+     */
     [[nodiscard]] bool Pipeline(
       const void* const pipeline
     ) noexcept
@@ -140,7 +150,9 @@ namespace scfa::gal
       return false;
     }
 
-    /** Four floats, compared bit by bit; null (the API's default factor) is passed on and leaves it unknown. */
+    /**
+     * Four floats, compared bit by bit; null (the API's default factor) is passed on and leaves it unknown.
+     */
     [[nodiscard]] bool BlendFactor(
       const float* const factor
     ) noexcept
@@ -169,7 +181,9 @@ namespace scfa::gal
       return false;
     }
 
-    /** Null (no index buffer) is passed on and leaves it unknown. */
+    /**
+     * Null (no index buffer) is passed on and leaves it unknown.
+     */
     [[nodiscard]] bool IndexBuffer(
       const IndexBinding* const binding
     ) noexcept
@@ -218,7 +232,9 @@ namespace scfa::gal
       return repeats;
     }
 
-    /** One viewport, compared bit by bit; any other count is passed on and leaves it unknown. */
+    /**
+     * One viewport, compared bit by bit; any other count is passed on and leaves it unknown.
+     */
     [[nodiscard]] bool Viewports(
       const unsigned count,
       const Viewport* const viewports
@@ -236,7 +252,9 @@ namespace scfa::gal
       return false;
     }
 
-    /** One scissor rectangle; any other count is passed on and leaves it unknown. */
+    /**
+     * One scissor rectangle; any other count is passed on and leaves it unknown.
+     */
     [[nodiscard]] bool Scissors(
       const unsigned count,
       const Scissor* const rects

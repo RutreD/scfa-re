@@ -7,20 +7,22 @@
 #                 game (0xC0000005), which is what the bisect searches for.
 # Optionally captures the fault under cdb when the run dies.
 #
-# usage: run_one.ps1 -Spec <spec.bin> -Out <table.txt> [-Capture <cdb.txt>] [-TimeoutSec 900] [-Tag <label>] [-MaxAttempts 3]
+# usage: run_one.ps1 -Spec <spec.bin> -Out <table.txt> [-Capture <cdb.txt>] [-TimeoutSec 900] [-Tag <label>]
+#        [-MaxAttempts 3] [-Game <ForgedAlliance.exe>]
 param(
-  [Parameter(Mandatory = $true)][string]$Spec,
-  [Parameter(Mandatory = $true)][string]$Out,
-  [string]$Capture = "",
-  [int]$TimeoutSec = 900,
-  [string]$Tag = "run",
-  [switch]$Probe,
-  [int]$MaxAttempts = 3
+    [Parameter(Mandatory = $true)][string]$Spec,
+    [Parameter(Mandatory = $true)][string]$Out,
+    [string]$Capture = "",
+    [int]$TimeoutSec = 900,
+    [string]$Tag = "run",
+    [switch]$Probe,
+    [int]$MaxAttempts = 3,
+    [string]$Game = 'C:\ProgramData\FAForever\bin\ForgedAlliance.exe', # the original game: the hooks fit no other
+    [string]$IsolatedRun = "" # tools/cmd/isolated-run, built; without it this script builds it
 )
 $ErrorActionPreference = 'Continue'
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $recorder = Join-Path $here 'build\recorder.exe'
-$game = 'C:\ProgramData\FAForever\bin\ForgedAlliance.exe'
 $replay = 'G:\projects\faf-main\tmp\parity\pool\26902315.scfareplay'
 $work = Join-Path $here 'bisect'
 New-Item -ItemType Directory -Force $work | Out-Null
@@ -43,35 +45,54 @@ if ($Probe) {
   Remove-Item Env:\RETAIL_RECORDER_PROBE -ErrorAction SilentlyContinue
   Remove-Item Env:\RETAIL_RECORDER_JOURNAL -ErrorAction SilentlyContinue
 }
+# The game runs in a user profile of its own, from a copy of its folder; exit code 97 means that it was not started.
+if ($IsolatedRun -eq "") {
+    $IsolatedRun = Join-Path $here 'build\isolated-run.exe'
+    Push-Location (Join-Path $here '..'); & go build -o $IsolatedRun ./cmd/isolated-run; Pop-Location
+    if ($LASTEXITCODE -ne 0) { throw 'isolated-run does not build, the game is not started' }
+}
+$stamp = Get-Date -Format 'yyyyMMdd_HHmmss'
+$original = @('-game', $Game, '--')
+function Isolated([string]$start) { return @('-root', (Join-Path $work "user_${Tag}_${stamp}_$start")) + $original }
+$gameArgs = '{game} /windowed 640 480 /init init_parity.lua /nobugreport /nosound /nomovie /replay'.Split(' ')
+$gameArgs += @($replay, '/replayid', '26902315', '/log', $gameLog)
+
 function CountHeartbeats([string]$logPath) {
   if (-not (Test-Path $logPath)) { return 0 }
   return (Select-String -Path $logPath -Pattern 'PARITY heartbeat' -SimpleMatch:$false -ErrorAction SilentlyContinue | Measure-Object).Count
 }
 
 for ($attempt = 1; $attempt -le $MaxAttempts; ++$attempt) {
-  & $recorder $Out $TimeoutSec $gameLog $game /init init_parity.lua /nobugreport /replay $replay /replayid 26902315 /nosound /nomovie /windowed 640 480 /log $gameLog 2>&1 | Tee-Object -Variable recorderOut | Out-Null
-  $code = $LASTEXITCODE
-  "[$Tag] exit=$code spec=$Spec attempt=$attempt" | Write-Host
-  # A timeout with zero heartbeats never reached the sim: the map loader
-  # stalled (observed even with no hooks installed). Retry from a clean
-  # process state rather than reporting a false verdict.
-  if ($code -eq 124 -and $attempt -lt $MaxAttempts -and (CountHeartbeats $gameLog) -eq 0) {
-    "[$Tag] loader stall (no heartbeats); killing leftovers and retrying" | Write-Host
-    Get-Process -Name ForgedAlliance, recorder -ErrorAction SilentlyContinue |
-      Where-Object { $_.StartTime -gt (Get-Date).AddMinutes(-60) } | Stop-Process -Force -ErrorAction SilentlyContinue
-    Start-Sleep 3
-    continue
-  }
-  break
+    $isolated = Isolated $attempt
+    & $IsolatedRun @isolated $recorder $Out $TimeoutSec $gameLog @gameArgs 2>&1 |
+        Tee-Object -Variable recorderOut | Out-Null
+    $code = $LASTEXITCODE
+    if ($code -eq 97) { throw "the game was not started: $recorderOut" }
+    "[$Tag] exit=$code spec=$Spec attempt=$attempt" | Write-Host
+    # A timeout with zero heartbeats never reached the sim: the map loader
+    # stalled (observed even with no hooks installed). Retry from a clean
+    # process state rather than reporting a false verdict.
+    if ($code -eq 124 -and $attempt -lt $MaxAttempts -and (CountHeartbeats $gameLog) -eq 0) {
+        "[$Tag] loader stall (no heartbeats); killing leftovers and retrying" | Write-Host
+        Get-Process -Name ForgedAlliance, recorder -ErrorAction SilentlyContinue |
+            Where-Object { $_.Path -eq $recorder -or $_.Path -like "$work\*" } | # never the player's own game
+            Stop-Process -Force -ErrorAction SilentlyContinue
+        Start-Sleep 3
+        continue
+    }
+    break
 }
 if ($code -ne 0 -and $code -ne 124 -and $Capture -ne "" -and (Test-Path 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x86\cdb.exe')) {
-  # cdb -c with nested quotes mangles under PowerShell; a command file does not.
-  # .logopen keeps the kv/dds dump on disk even though `q` kills the pipe early.
-  $cdbCmd = Join-Path $work "cdb_cmd_$Tag.txt"
-  $cdbLog = Join-Path $work "cdb_log_$Tag.txt"
-  Set-Content -Path $cdbCmd -Value ".logopen $cdbLog", 'sxe -c "g" av', 'g', 'r', 'kv 25', 'dds esp L30', 'q'
-  & 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x86\cdb.exe' -g -G -cf $cdbCmd -o $recorder $Out 300 - $game /init init_parity.lua /nobugreport /replay $replay /replayid 26902315 /nosound /nomovie /windowed 640 480 /log $gameLog 2>&1 | Out-File -Encoding utf8 $Capture
-  "[capture] $Capture" | Write-Host
+    # cdb -c with nested quotes mangles under PowerShell; a command file does not.
+    # .logopen keeps the kv/dds dump on disk even though `q` kills the pipe early.
+    $cdbCmd = Join-Path $work "cdb_cmd_$Tag.txt"
+    $cdbLog = Join-Path $work "cdb_log_$Tag.txt"
+    Set-Content -Path $cdbCmd -Value ".logopen $cdbLog", 'sxe -c "g" av', 'g', 'r', 'kv 25', 'dds esp L30', 'q'
+    $cdb = 'C:\Program Files (x86)\Windows Kits\10\Debuggers\x86\cdb.exe'
+    $isolated = Isolated 'capture'
+    & $IsolatedRun @isolated $cdb -g -G -cf $cdbCmd -o $recorder $Out 300 - @gameArgs 2>&1 |
+        Out-File -Encoding utf8 $Capture
+    "[capture] $Capture" | Write-Host
 }
 # classify: 0xC0000005 (unsigned 3221225477) or its signed form -1073741819
 if ($code -eq 3221225477 -or $code -eq -1073741819) { "CRASH" } elseif ($code -eq 0 -or $code -eq 124) { "OK" } else { "OTHER:$code" }

@@ -7,6 +7,7 @@
 #include "platform/PlatformDefines.h"
 #include "scfa/core/diagnostics/BuildInfo.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -61,7 +62,9 @@ std::string scfa::headless::PROBE_CpuModel()
 
 namespace
 {
-  /** A field of the curve text: its separators replaced, so a CPU name can't split it. */
+  /**
+   * A field of the curve text: its separators replaced, so a CPU name can't split it.
+   */
   [[nodiscard]] std::string CurveField(
     std::string text
   )
@@ -91,8 +94,10 @@ namespace
     }
   }
 
-  /** A number of the curve text within [low, high]; nan, inf and anything out of range are refused, as other players
-   * send this text. */
+  /**
+   * A number of the curve text within [low, high]; nan, inf and anything out of range are refused, as other players
+   * send this text.
+   */
   [[nodiscard]] bool ToNumber(
     const std::string& text,
     double& out,
@@ -108,11 +113,20 @@ namespace
     return end != nullptr && *end == '\0' && std::isfinite(out) && out >= low && out <= high;
   }
 
-  // Limits of a curve the parser accepts: the probe writes 6 steps of at most 8,000 units.
+  /**
+   * Limits of a curve the parser accepts: the probe writes 6 steps of at most 8,000 units.
+   */
   constexpr std::size_t kMaxCurveText = 4096;
   constexpr std::size_t kMaxCurveSteps = 32;
   constexpr double kMaxStepUnits = 1.0e6;
   constexpr double kMaxStepMs = 1.0e5;
+
+  /**
+   * FAF's score for each ms of the regular beat at 5,000 units. On three PCs it was between 3.3 (a Core i9 desktop) and
+   * 7.5 (a Xeon Gold server), so 5 was about 1.5 times off at most (tools/simspeed/README.md).
+   */
+  constexpr double kFafScoreUnits = 5000.0;
+  constexpr double kFafScorePerMs = 5.0;
 } // namespace
 
 std::string scfa::headless::PROBE_FormatCurve(
@@ -193,6 +207,47 @@ bool scfa::headless::PROBE_ParseCurve(
   return true;
 }
 
+double scfa::headless::PROBE_BeatAt(
+  const SProbeCurve& curve,
+  const double units
+)
+{
+  const std::vector<SProbeCurveStep>& steps = curve.steps;
+  if (steps.size() < 2) {
+    return steps.empty() ? 0.0 : steps.front().meanMs;
+  }
+  std::size_t i = 1;
+  while (i + 1 < steps.size() && steps[i].units < units) {
+    ++i;
+  }
+  const SProbeCurveStep& a = steps[i - 1];
+  const SProbeCurveStep& b = steps[i];
+  const double span = static_cast<double>(b.units - a.units);
+  const double t = span > 0.0 ? (units - a.units) / span : 0.0;
+  return a.meanMs + t * (b.meanMs - a.meanMs);
+}
+
+int scfa::headless::PROBE_FafCpuScore(
+  const SProbeCurve& curve
+)
+{
+  if (curve.steps.empty()) {
+    return 0;
+  }
+  constexpr double kMost = 100000.0;
+  return static_cast<int>(std::clamp(std::round(PROBE_BeatAt(curve, kFafScoreUnits) * kFafScorePerMs), 1.0, kMost));
+}
+
+int scfa::headless::PROBE_CorrectedCpuScore(
+  const SProbeCurve& curve,
+  const int stored
+)
+{
+  // The text the curve is stored as rounds its times, so the old number can be one off.
+  const double old = PROBE_BeatAt(curve, kFafScoreUnits) * 10.0;
+  return !curve.steps.empty() && std::abs(stored - old) <= 1.5 ? PROBE_FafCpuScore(curve) : stored;
+}
+
 bool scfa::headless::PROBE_CurveStale(
   const SProbeCurve& curve,
   const std::int64_t nowUnix
@@ -201,4 +256,33 @@ bool scfa::headless::PROBE_CurveStale(
   return curve.build != CurveField(PROBE_Build()) || curve.cpu != CurveField(PROBE_CpuModel()) ||
     curve.logicalCpus != static_cast<int>(std::thread::hardware_concurrency()) ||
     nowUnix - curve.unixTime > kStaleSeconds || nowUnix < curve.unixTime;
+}
+
+scfa::headless::SProbeWorkers scfa::headless::PROBE_WorkersOf(
+  const SProbePool& sim,
+  const SProbePool& collector
+)
+{
+  // The collections run on their own pool while that has, or will ask for, more threads than there are sim workers.
+  // Without a sim worker they use no thread (GetActiveGcPool), and their own pool is never asked for any.
+  const bool ownPool = sim.has != 0u && collector.has > sim.has;
+  return {
+    static_cast<int>(sim.has),
+    sim.has == 0u ? 0 : static_cast<int>(std::max(sim.has, collector.has)),
+    static_cast<int>(sim.asked),
+    static_cast<int>(std::max(sim.asked, collector.asked)),
+    sim.known && (!ownPool || collector.known)
+  };
+}
+
+bool scfa::headless::PROBE_WorkersChanged(
+  const SProbeWorkers& measured,
+  const SProbeWorkers& game
+)
+{
+  const auto changed = [&game](const int had, const int hadAsked, const int has, const int asks) {
+    return had >= 0 && ((hadAsked >= 0 ? hadAsked : had) != (asks >= 0 ? asks : has) || (game.given && had != has));
+  };
+  return changed(measured.sim, measured.askedSim, game.sim, game.askedSim) ||
+    changed(measured.collections, measured.askedCollections, game.collections, game.askedCollections);
 }

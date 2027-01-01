@@ -19,6 +19,16 @@ namespace moho
 
 namespace scfa::remote
 {
+  /**
+   * Which cheat and debug ops the players of a game may send.
+   */
+  enum class ESeatCheats : std::uint8_t
+  {
+    Off,
+    Units,  // cheats are on: units and props are made, moved and destroyed, and the game goes step by step
+    WithLua // the server trusts its players' Lua too: debug commands (SimLua among them) and calls of Lua functions
+  };
+
   class ISeat
   {
   public:
@@ -28,16 +38,37 @@ namespace scfa::remote
      */
     [[nodiscard]] virtual bool ReceiveCommand(moho::CMessage& message, std::int32_t* beat = nullptr) = 0;
 
-    /** The player has loaded the game. */
+    /**
+     * Issue #721: false while the player's commands are to wait, as nothing here can put them in.
+     */
+    [[nodiscard]] virtual bool TakesCommands()
+    {
+      return true;
+    }
+
+    /**
+     * Issue #721: a command of this seat's player that didn't go in, refused or dropped: one that has its number.
+     */
+    virtual void SkipCommand() {}
+
+    /**
+     * The player has loaded the game.
+     */
     virtual void MarkLoaded() = 0;
 
-    /** The player is out of the game for good. */
+    /**
+     * The player is out of the game for good.
+     */
     virtual void LeaveGame() = 0;
 
-    /** The player's client index in the session, for the roster; below 0: it has none and isn't listed. */
+    /**
+     * The player's client index in the session, for the roster; below 0: it has none and isn't listed.
+     */
     [[nodiscard]] virtual std::int32_t SeatIndex() const = 0;
 
-    /** The command sources the player may issue for, ascending. */
+    /**
+     * The command sources the player may issue for, ascending.
+     */
     [[nodiscard]] virtual std::vector<std::uint8_t> SeatSources() const = 0;
 
   protected:

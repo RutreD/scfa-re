@@ -20,7 +20,9 @@ namespace scfa::core
 
     constexpr TssPtr() noexcept = default;
 
-    /** Deletes the current thread's value, if any. */
+    /**
+     * Deletes the current thread's value, if any.
+     */
     ~TssPtr() noexcept
     {
       reset(nullptr);
@@ -29,13 +31,17 @@ namespace scfa::core
     TssPtr(const TssPtr&) = delete;
     TssPtr& operator=(const TssPtr&) = delete;
 
-    /** The current thread's value (may be null). */
+    /**
+     * The current thread's value (may be null).
+     */
     T* get() const noexcept
     {
       return Slot();
     }
 
-    /** Replaces the current thread's value and deletes the previous one with `Deleter`. */
+    /**
+     * Replaces the current thread's value and deletes the previous one with `Deleter`.
+     */
     void reset(
       T* const value = nullptr
     ) noexcept
@@ -58,14 +64,18 @@ namespace scfa::core
     }
 
   private:
-    /** The current thread's slot; never freed, see the class comment. */
+    /**
+     * The current thread's slot; never freed, see the class comment.
+     */
     static T*& Storage() noexcept
     {
       static thread_local T** const slot = new T*(nullptr);
       return *slot;
     }
 
-    /** Deletes the thread's value when the thread ends; the slot stays, empty. */
+    /**
+     * Deletes the thread's value when the thread ends; the slot stays, empty.
+     */
     struct ThreadExit
     {
       ~ThreadExit() noexcept

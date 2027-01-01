@@ -291,11 +291,15 @@ namespace moho
      */
     void GetFerryBeacons(EntitySetTemplate<Unit>& outBeacons);
 
-    /** Snaps `pos` to the terrain/water surface. */
+    /**
+     * Snaps `pos` to the terrain/water surface.
+     */
     [[nodiscard]] fa::vector<WeakPtr<CUnitCommand>>
     AggressiveMoveToLocation(moho::math::Vector3f& pos, ESquadClass squadClass);
 
-    /** Snaps `pos` to the terrain/water surface. */
+    /**
+     * Snaps `pos` to the terrain/water surface.
+     */
     [[nodiscard]] fa::vector<WeakPtr<CUnitCommand>>
     UnloadUnitsAtLocation(const EntityCategorySet* category, moho::math::Vector3f& pos);
 

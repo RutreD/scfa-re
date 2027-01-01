@@ -17,15 +17,21 @@ namespace moho
   {
     using Clock = std::chrono::steady_clock;
 
-    // 5%: from the start of one save to the next is at least twenty times as long as the save took.
+    /**
+     * 5%: from the start of one save to the next is at least twenty times as long as the save took.
+     */
     static constexpr int kTimePerSaveTime = 20;
-    // At normal speed.
+    /**
+     * At normal speed.
+     */
     static constexpr int kTicksPerSecond = 10;
 
     Clock::time_point asked{};
     double seconds = 0.0;
 
-    /** Ticks from the last keyframe to the next: `configured`, or more after a slow save, the 5% at normal speed. */
+    /**
+     * Ticks from the last keyframe to the next: `configured`, or more after a slow save, the 5% at normal speed.
+     */
     [[nodiscard]] std::int32_t MinimumTicks(
       const std::int32_t configured
     ) const

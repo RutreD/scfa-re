@@ -23,7 +23,9 @@ namespace moho
   namespace slab_region
   {
     static std::uintptr_t gBase = 0;
-    // Set once the reservation is attempted; Owns reads gBase only after it, without reserving anything itself.
+    /**
+     * Set once the reservation is attempted; Owns reads gBase only after it, without reserving anything itself.
+     */
     static std::atomic<bool> gReserved{false};
     static INIT_ONCE gInitOnce = INIT_ONCE_STATIC_INIT;
     static SRWLOCK gLock = SRWLOCK_INIT;
@@ -36,6 +38,7 @@ namespace moho
       PVOID*
     ) noexcept
     {
+      // GUARDED(sim-parity): equal results, shown by FixedSlabPool.BasicAllocation.
 #if SCFA_PLATFORM_WINDOWS
       void* const base = ::VirtualAlloc(nullptr, kReserveBytes, MEM_RESERVE, PAGE_NOACCESS);
       gBase = reinterpret_cast<std::uintptr_t>(base);
@@ -177,7 +180,7 @@ namespace moho
         slab = CreateNewSlab();
         if (slab == nullptr) {
           ::ReleaseSRWLockExclusive(&mLock);
-          throw std::bad_alloc();
+          return nullptr;
         }
         LinkSlab(mActiveSlab, slab);
         ++mActiveSlabCount;

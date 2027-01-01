@@ -67,11 +67,9 @@ type GameConfig struct {
 	// Args are appended to every instance's command line.
 	Args []string `yaml:"args"`
 	// Prefs is the preferences template each instance gets its own copy of.
-	// Empty uses the user's Game.prefs; "shared" makes every instance use
-	// Game.prefs itself (they then all rewrite it on exit). The engine takes
-	// /prefs as a file name inside seat.PrefsDir(), never a path, so copies are
-	// placed there as mpemu-p<uid>.prefs and moved into the run directory
-	// when the run ends.
+	// Empty copies the user's Game.prefs; "none" starts with empty preferences.
+	// Every instance has a user profile of its own in the run directory (tools/isolate),
+	// so its copy, replays and saves never touch the player's files.
 	Prefs string `yaml:"prefs"`
 	// NoSound passes /nosound (several instances fighting over one audio
 	// device is a common source of noise in multi-instance runs).
@@ -321,6 +319,9 @@ func (c *Config) Normalize() error {
 	}
 	if c.Game.Prefs == "" {
 		c.Game.Prefs = filepath.Join(seat.PrefsDir(), "Game.prefs")
+	}
+	if c.Game.Prefs == "shared" {
+		return fmt.Errorf("game.prefs: \"shared\" is gone, as it let test games write the player's Game.prefs; leave it out for a copy, or say \"none\"")
 	}
 	if c.Game.Window.Width <= 0 || c.Game.Window.Height <= 0 {
 		// Big enough for the operator's ui_scale 1.25 (1024x768 renders the

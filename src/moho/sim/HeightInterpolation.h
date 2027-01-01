@@ -10,7 +10,9 @@
  */
 namespace moho::height
 {
-  /// Four neighboring heights (16-bit samples over 128) and the position between them.
+  /**
+   * Four neighboring heights (16-bit samples over 128) and the position between them.
+   */
   struct Sample
   {
     float h00;
@@ -21,9 +23,11 @@ namespace moho::height
     float fracZ;
   };
 
-  /// True when float operations give the x87's PC24 result: both fractions are zero or in [2^-32, 1]. A height is a
-  /// multiple of 2^-7 below 512 and such a fraction a multiple of 2^-55, so every nonzero intermediate is a multiple of
-  /// 2^-117 below 2^11. That is always a normal float, where one float operation rounds as one PC24 operation does.
+  /**
+   * True when float operations give the x87's PC24 result: both fractions are zero or in [2^-32, 1]. A height is a
+   * multiple of 2^-7 below 512 and such a fraction a multiple of 2^-55, so every nonzero intermediate is a multiple of
+   * 2^-117 below 2^11. That is always a normal float, where one float operation rounds as one PC24 operation does.
+   */
   [[nodiscard]] inline bool FloatsRoundAlike(
     const Sample& s
   ) noexcept
@@ -34,7 +38,9 @@ namespace moho::height
     return inside(s.fracX) && inside(s.fracZ);
   }
 
-  /// `fa::BilinearHeight` step by step in float operations; only where FloatsRoundAlike holds.
+  /**
+   * `fa::BilinearHeight` step by step in float operations; only where FloatsRoundAlike holds.
+   */
   [[nodiscard]] inline float InterpolateInFloat(
     const Sample& s
   ) noexcept
@@ -54,8 +60,10 @@ namespace moho::height
     return fa::BilinearHeight(s.h00, s.h01, s.h10, s.h11, s.fracX, s.fracZ);
   }
 
-  /// `top` less the interpolated height. The original keeps that height on the x87 stack; where FloatsRoundAlike holds
-  /// it is a float already, so storing it changes nothing.
+  /**
+   * `top` less the interpolated height. The original keeps that height on the x87 stack; where FloatsRoundAlike holds
+   * it is a float already, so storing it changes nothing.
+   */
   [[nodiscard]] inline float SubtractFrom(
     const float top,
     const Sample& s

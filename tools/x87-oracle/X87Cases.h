@@ -26,7 +26,9 @@ namespace x87_reference
 {
   using Extended = fa::x87::testing::Extended;
 
-  /// Every x87 routine as a function pointer: the software's, or the x87 unit's.
+  /**
+   * Every x87 routine as a function pointer: the software's, or the x87 unit's.
+   */
   struct Implementation
   {
     decltype(&msvc8_x87_sinf) sinf;
@@ -57,18 +59,24 @@ namespace x87_reference
     decltype(&msvc8_x87_scale_vector_to_length_of) scaleVectorToLengthOf;
     decltype(&msvc8_x87_box_radius_on_axis) boxRadiusOnAxis;
     decltype(&msvc8_x87_vector_length_zyx) vectorLengthZyx;
-    /// @name The bare instructions on whole registers; of two operands, y comes first.
-    /// @{
+    /**
+     * @name The bare instructions on whole registers; of two operands, y comes first.
+     * @{
+     */
     Extended (*fsin)(Extended x);
     Extended (*fcos)(Extended x);
     Extended (*fptan)(Extended x);
     Extended (*f2xm1)(Extended x);
     Extended (*fyl2x)(Extended y, Extended x);
     Extended (*fpatan)(Extended y, Extended x);
-    /// @}
+    /**
+     * @}
+     */
   };
 
-  /// legacy/math/x87.
+  /**
+   * legacy/math/x87.
+   */
   extern const Implementation kSoftware;
 
   inline constexpr std::size_t kMaxInputs = 18;
@@ -98,20 +106,30 @@ namespace x87_reference
   };
 
   [[nodiscard]] std::span<const Routine> Routines() noexcept;
-  /// Whether it gives its inputs to one x87 instruction and nothing else, so that no change to the game's code alters
-  /// the result: whole registers in, a whole register out.
+  /**
+   * Whether it gives its inputs to one x87 instruction and nothing else, so that no change to the game's code alters
+   * the result: whole registers in, a whole register out.
+   */
   [[nodiscard]] bool IsInstruction(const Routine& routine) noexcept;
 
-  /// How the inputs of a set are formed from a case's index.
+  /**
+   * How the inputs of a set are formed from a case's index.
+   */
   enum class Source
   {
-    /// The index is the bits of a float: all 2^32, widened for a routine that takes a double.
+    /**
+     * The index is the bits of a float: all 2^32, widened for a routine that takes a double.
+     */
     EveryFloat,
-    /// Every bit pattern of a float as one argument of two, the other a constant the game uses there.
+    /**
+     * Every bit pattern of a float as one argument of two, the other a constant the game uses there.
+     */
     EveryFloatWithConstant,
-    /// Every 24-bit significand at every exponent of a range: each block holds one exponent and sign. That is what
-    /// a register holds after a float is loaded, or after a product or quotient at 24-bit precision, whose exponents
-    /// go beyond a float's.
+    /**
+     * Every 24-bit significand at every exponent of a range: each block holds one exponent and sign. That is what
+     * a register holds after a float is loaded, or after a product or quotient at 24-bit precision, whose exponents
+     * go beyond a float's.
+     */
     EveryRegister24,
     /**
      * Every pair of floats whose `fpatan` lands within 32 units of the 64th bit of a value halfway between two
@@ -136,7 +154,9 @@ namespace x87_reference
      * LogarithmBoundsOfPowers has the powers of two: few of their products come near a boundary.
      */
     LogarithmBounds,
-    /// The same two y for random doubles x, a quarter of them next to 1. A sample.
+    /**
+     * The same two y for random doubles x, a quarter of them next to 1. A sample.
+     */
     LogarithmBoundsOfDoubles,
     /**
      * Every normal power of two 2^E of a register but 1. Its logarithm is the whole number E, but the procedure's sum
@@ -150,18 +170,24 @@ namespace x87_reference
      * random 64-bit x spread evenly over the binades of |x - 1|, which are a sample.
      */
     LogarithmBoundsNearOne,
-    /// Random floats x, one in 16 a power of two, each with 16 random 64-bit y at any double's exponent. A sample.
+    /**
+     * Random floats x, one in 16 a power of two, each with 16 random 64-bit y at any double's exponent. A sample.
+     */
     LogarithmProducts,
     /**
      * Operands with every significant bit random: 53 for a double, 64 for a register. Their exponents are those
      * from which the routine still computes something. A sample.
      */
     FullWidth,
-    /// A mixed counter picks each input: ranges the game uses, powers of two, denormals, any bits. A sample.
+    /**
+     * A mixed counter picks each input: ranges the game uses, powers of two, denormals, any bits. A sample.
+     */
     Corpus,
   };
 
-  /// A fixed sequence of inputs of one routine, cut into blocks that each have a digest.
+  /**
+   * A fixed sequence of inputs of one routine, cut into blocks that each have a digest.
+   */
   struct CaseSet
   {
     std::string_view name;
@@ -175,19 +201,27 @@ namespace x87_reference
     std::size_t constantLane = 0; ///< EveryFloatWithConstant: which of the two arguments is the constant.
     float constant = 0.0f;        ///< EveryFloatWithConstant: its value.
 
-    /// Whether each index is one case. The sources of pairs form theirs a block at a time.
+    /**
+     * Whether each index is one case. The sources of pairs form theirs a block at a time.
+     */
     [[nodiscard]] bool IsIndexed() const noexcept
     {
       return source == Source::EveryFloat || source == Source::EveryFloatWithConstant ||
         source == Source::EveryRegister24 || source == Source::FullWidth || source == Source::Corpus;
     }
-    /// @pre `IsIndexed()`. For every source: ForEachCase.
+    /**
+     * @pre `IsIndexed()`. For every source: ForEachCase.
+     */
     void Form(std::uint64_t index, Inputs& in) const noexcept;
-    /// Calls `visit` with the inputs of each case of a block, in a fixed order. @pre Not `IsIndexed()`.
+    /**
+     * Calls `visit` with the inputs of each case of a block, in a fixed order. @pre Not `IsIndexed()`.
+     */
     void FormBlock(std::uint32_t block, const std::function<void(const Inputs&)>& visit) const;
   };
 
-  /// Calls `visit` with the inputs of each case of a block, in the order its digest takes them.
+  /**
+   * Calls `visit` with the inputs of each case of a block, in the order its digest takes them.
+   */
   template <typename Visit>
   void ForEachCase(
     const CaseSet& set,
@@ -207,12 +241,18 @@ namespace x87_reference
     }
   }
 
-  /// Every set, in the order the tools name and compare them.
+  /**
+   * Every set, in the order the tools name and compare them.
+   */
   [[nodiscard]] std::span<const CaseSet> CaseSets();
-  /// @return The set of that name, which lives as long as the program, or null when there is none.
+  /**
+   * @return The set of that name, which lives as long as the program, or null when there is none.
+   */
   [[nodiscard]] const CaseSet* FindCaseSet(std::string_view name);
 
-  /// The digest of one block's outputs. A step is a bijection of the state, so one changed word always changes it.
+  /**
+   * The digest of one block's outputs. A step is a bijection of the state, so one changed word always changes it.
+   */
   class Digest
   {
   public:
@@ -247,41 +287,63 @@ namespace x87_reference
    */
   void ForEachInParallel(std::uint32_t count, const std::function<void(std::uint32_t)>& task);
 
-  /// `routine(inputs)`, for a message.
+  /**
+   * `routine(inputs)`, for a message.
+   */
   [[nodiscard]] std::string Describe(const Routine& routine, const Inputs& in);
-  /// Where a block's inputs start, for a message.
+  /**
+   * Where a block's inputs start, for a message.
+   */
   [[nodiscard]] std::string DescribeBlock(const CaseSet& set, std::uint32_t block);
-  /// Values in hexadecimal, each as wide as its kind, with a space between.
+  /**
+   * Values in hexadecimal, each as wide as its kind, with a space between.
+   */
   [[nodiscard]] std::string Hex(std::string_view kinds, std::span<const std::uint64_t> values);
 
-  /// @name Digest file: `set <name> <blocks> <cases per block>`, then the blocks' digests in order.
-  /// @{
+  /**
+   * @name Digest file: `set <name> <blocks> <cases per block>`, then the blocks' digests in order.
+   * @{
+   */
   struct StoredDigests
   {
     const CaseSet* set = nullptr;
     std::vector<std::uint64_t> blocks;
   };
   [[nodiscard]] std::string FormatDigests(const CaseSet& set, std::span<const std::uint64_t> blocks);
-  /// @return Nothing and a reason in `error` for a malformed file, or one an emulated x87 unit wrote.
+  /**
+   * @return Nothing and a reason in `error` for a malformed file, or one an emulated x87 unit wrote.
+   */
   [[nodiscard]] std::optional<std::vector<StoredDigests>> ParseDigests(std::string_view text, std::string& error);
-  /// @}
+  /**
+   * @}
+   */
 
-  /// @name Hard-case file: `routine <name>`, then one line per case: its inputs, `=`, its outputs.
-  /// @{
+  /**
+   * @name Hard-case file: `routine <name>`, then one line per case: its inputs, `=`, its outputs.
+   * @{
+   */
   struct HardCase
   {
     const Routine* routine = nullptr;
     Inputs in{};
     Outputs out{};
-    /// False until an Intel CPU gave the outputs (`?` in the file).
+    /**
+     * False until an Intel CPU gave the outputs (`?` in the file).
+     */
     bool recorded = false;
   };
   [[nodiscard]] std::string FormatHardCases(std::span<const HardCase> cases);
-  /// @return Nothing and a reason in `error` for a malformed file, or one an emulated x87 unit wrote.
+  /**
+   * @return Nothing and a reason in `error` for a malformed file, or one an emulated x87 unit wrote.
+   */
   [[nodiscard]] std::optional<std::vector<HardCase>> ParseHardCases(std::string_view text, std::string& error);
-  /// @}
+  /**
+   * @}
+   */
 
-  /// The line a file recorded without an Intel x87 unit starts with; both parsers refuse it.
+  /**
+   * The line a file recorded without an Intel x87 unit starts with; both parsers refuse it.
+   */
   inline constexpr std::string_view kRehearsalLine = "rehearsal: not recorded on an Intel x87 unit";
 
   [[nodiscard]] std::optional<std::string> ReadFile(const char* path);

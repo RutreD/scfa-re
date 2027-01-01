@@ -36,7 +36,9 @@ namespace
     return words;
   }
 
-  /** One stroke of `steps` brush steps along a line, recorded in `history` as the editor records one. */
+  /**
+   * One stroke of `steps` brush steps along a line, recorded in `history` as the editor records one.
+   */
   void Stroke(
     std::vector<std::uint16_t>& words,
     HeightHistory& history,

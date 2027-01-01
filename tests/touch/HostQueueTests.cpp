@@ -15,18 +15,24 @@
 
 namespace
 {
-  /// The game's events as the host meets them: SDL's queue, with a wake for each task and the system's own events
-  /// between them, and the engine's queue the host's input goes to (QueueEvent), which NextEvent takes before SDL's
-  /// next event, as src/platform/sdl/WindowSdl.cpp has it.
+  /**
+   * The game's events as the host meets them: SDL's queue, with a wake for each task and the system's own events
+   * between them, and the engine's queue the host's input goes to (QueueEvent), which NextEvent takes before SDL's
+   * next event, as src/platform/sdl/WindowSdl.cpp has it.
+   */
   struct Game
   {
     platform::touch::host_queue::Queue queue;
     std::deque<std::string> sdl;
     std::deque<std::string> engine;
-    std::string seen; // what the engine got, in its order
+    std::string seen;     // what the engine got, in its order
+    std::size_t room = 9; // how many events SDL's queue holds
 
     bool Wake()
     {
+      if (sdl.size() >= room) {
+        return false;
+      }
       sdl.push_back("wake");
       return true;
     }
@@ -57,7 +63,9 @@ namespace
         return Wake();
       });
     }
-    /// The system's own event, such as a key of a keyboard.
+    /**
+     * The system's own event, such as a key of a keyboard.
+     */
     void Other(
       const std::string& name
     )
@@ -70,7 +78,9 @@ namespace
     {
       seen += seen.empty() ? name : " " + name;
     }
-    /// The engine's events until nothing waits: its queue first, then SDL's next event; a wake runs its task.
+    /**
+     * The engine's events until nothing waits: its queue first, then SDL's next event; a wake runs its task.
+     */
     void Run()
     {
       for (;;) {
@@ -84,6 +94,9 @@ namespace
         }
         const std::string next = sdl.front();
         sdl.pop_front();
+        queue.GiveOwedWakes([this] {
+          return Wake();
+        });
         if (next != "wake") {
           Got(next);
           continue;
@@ -115,7 +128,9 @@ namespace
     kThird,
   };
 
-  /// A task that gives one input.
+  /**
+   * A task that gives one input.
+   */
   void Gives(
     const std::uint64_t input
   )
@@ -123,7 +138,9 @@ namespace
     gGame->engine.push_back(kInputs[input]);
   }
 
-  /// A drag's start: its press and a move, as Griff's DragTask gives them.
+  /**
+   * A drag's start: its press and a move, as Griff's DragTask gives them.
+   */
   void Drag(
     std::uint64_t
   )
@@ -139,7 +156,9 @@ namespace
     gGame->engine.push_back("release");
   }
 
-  /// A task that gives an input and then a task of its own, which goes after what was given before it.
+  /**
+   * A task that gives an input and then a task of its own, which goes after what was given before it.
+   */
   void GivesAThenB(
     std::uint64_t
   )
@@ -278,22 +297,49 @@ TEST(
 
 TEST(
   HostQueue,
-  ATaskWithoutItsWakeIsNotKept
+  AReleaseGivenWhileTheQueueIsFullStillComes
 )
 {
-  // Before SDL's events are there: nothing waits for a wake that never comes, and the next task takes its own.
+  // Issue #1337: the press has come, and the release finds SDL's queue full. What is given after it stays behind it.
   Game game;
   gGame = &game;
-  EXPECT_FALSE(game.queue.Push(&Gives, kA, [] {
-    return false;
-  }));
-  EXPECT_FALSE(game.queue.PushIdle(&Gives, kIdle, [] {
-    return false;
-  }));
+  game.Give(&Gives, kPress);
+  game.Run();
+  while (game.sdl.size() < game.room) {
+    game.Other("key");
+  }
+  game.Give(&Gives, kRelease);
+  game.GiveNewest(&Gives, kFirst);
+  game.GiveNewest(&Gives, kSecond);
+  EXPECT_EQ(game.queue.Waiting(), std::size_t{2});
+  game.Run();
+  EXPECT_EQ(game.seen, std::string("press key key key key key key key key key release second"));
   EXPECT_EQ(game.queue.Waiting(), std::size_t{0});
+}
+
+TEST(
+  HostQueue,
+  AnOwedWakeIsGivenOnce
+)
+{
+  Game game;
+  gGame = &game;
+  game.room = 1;
+  game.Other("key");
+  game.Give(&Gives, kA);
+  game.GiveIdle(&Gives, kIdle);
   game.Give(&Gives, kB);
   game.Run();
-  EXPECT_EQ(game.seen, std::string("b"));
+  EXPECT_EQ(game.seen, std::string("key a b idle"));
+  // Nothing is owed any more: the next event brings no wake with it.
+  game.room = 9;
+  game.Other("key");
+  game.Run();
+  EXPECT_EQ(game.queue.Waiting(), std::size_t{0});
+  game.Give(&Gives, kC);
+  EXPECT_EQ(game.sdl.size(), std::size_t{1});
+  game.Run();
+  EXPECT_EQ(game.seen, std::string("key a b idle key c"));
 }
 
 TEST(

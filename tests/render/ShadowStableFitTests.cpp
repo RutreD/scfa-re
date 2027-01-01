@@ -9,11 +9,15 @@
 #include <gtest/gtest.h>
 
 #include <cmath>
+#include <cstdio>
+#include <limits>
 #include <random>
 
 namespace
 {
-  // The corner is a whole number of texels, within what a float can hold at this distance.
+  /**
+   * The corner is a whole number of texels, within what a float can hold at this distance.
+   */
   [[nodiscard]] bool OnGrid(
     const float value,
     const float extent,
@@ -97,9 +101,11 @@ TEST(
   EXPECT_LT(held, wide / 5.0f) << "zooming in gives the resolution back";
 }
 
-// Added in our engine implementation (ren_ShadowCascades): a world point looked up through any tile that
-// holds it lands on the texel that tile drew it into, and a tile answers only inside its own viewport,
-// clear of the gutter.
+/**
+ * Added in our engine implementation (ren_ShadowCascades): a world point looked up through any tile that
+ * holds it lands on the texel that tile drew it into, and a tile answers only inside its own viewport,
+ * clear of the gutter.
+ */
 TEST(
   ShadowCascadeFit,
   TilesMapTheWholeViewCoordinateOntoTheirViewport
@@ -158,4 +164,101 @@ TEST(
     moho::FitShadowCascadeLookup(base, wide, 1028.0f, 4.0f, 1016.0f, 2048.0f, 5.0f);
   EXPECT_EQ(clipped.box[0], 0.0f);
   EXPECT_EQ(clipped.box[1], 0.0f);
+}
+
+/**
+ * ren_ShadowTileOnce: a point is looked up in the finest tile that answers for it, up to `margin` texels to each side.
+ * Whatever such a lookup can reach in a tile must have been drawn there, or be out of reach of what was left out.
+ */
+TEST(
+  ShadowCascadeFit,
+  NothingLeftOutOfATileCanBeSeenInIt
+)
+{
+  const float content = 1016.0f;
+  std::mt19937 rng(11);
+  const auto pick = [&](const float from, const float to) {
+    return std::uniform_real_distribution<float>(from, to)(rng);
+  };
+  int leftOut = 0;
+  int nearby = 0;
+  for (int round = 0; round < 60; ++round) {
+    const float margin = pick(5.0f, 17.0f);
+    // The finer tiles, finest first, then the whole view; each around the one before, the last ones clipped by it.
+    const moho::ShadowStableBox base{0.0f, pick(300.0f, 900.0f), 0.0f, pick(300.0f, 900.0f)};
+    moho::ShadowStableBox boxes[4]{};
+    boxes[3] = base;
+    const float middleX = pick(0.0f, base.maxX);
+    const float middleY = pick(0.0f, base.maxY);
+    for (int tile = 0; tile < 3; ++tile) {
+      const float half = pick(20.0f, 60.0f) * static_cast<float>(1 << tile);
+      boxes[tile] = {middleX - half, middleX + pick(0.5f, 1.0f) * half, middleY - half * 0.7f, middleY + half};
+    }
+    moho::ShadowCascadeLookup lookups[4]{};
+    moho::ShadowTileCovered covered[4]{};
+    for (int tile = 0; tile < 4; ++tile) {
+      lookups[tile] = moho::FitShadowCascadeLookup(base, boxes[tile], 4.0f, 4.0f, content, 2048.0f, margin);
+      covered[tile] = {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}};
+      for (int finer = 0; finer < tile; ++finer) {
+        covered[tile].Add(boxes[finer], boxes[tile], content, margin);
+      }
+    }
+    EXPECT_EQ(covered[0].count, 0);
+    for (int i = 0; i < 4000; ++i) {
+      const float x = pick(base.minX, base.maxX);
+      const float y = pick(base.minY, base.maxY);
+      const float u = (x - base.minX) / (base.maxX - base.minX);
+      const float v = (base.maxY - y) / (base.maxY - base.minY);
+      int answers = 0;
+      while (answers < 4) {
+        const float* const box = lookups[answers].box;
+        if (u >= box[0] && v >= box[1] && u <= box[2] && v <= box[3]) {
+          break;
+        }
+        ++answers;
+      }
+      if (answers == 4) {
+        continue; // at the map's edge: nothing is looked up
+      }
+      const moho::ShadowStableBox& drawn = boxes[answers];
+      const float reachX = margin * (drawn.maxX - drawn.minX) / content;
+      const float reachY = margin * (drawn.maxY - drawn.minY) / content;
+      // A caster beside the point, near enough for the tile's lookup to touch it every other time.
+      const float radius = pick(0.2f, 6.0f);
+      const float shadow = radius * moho::ShadowTileCovered::kReach;
+      const float casterX = x + pick(-2.0f, 2.0f) * (reachX + shadow);
+      const float casterY = y + pick(-2.0f, 2.0f) * (reachY + shadow);
+      const bool touched = std::abs(casterX - x) < reachX + shadow && std::abs(casterY - y) < reachY + shadow;
+      const bool out = covered[answers].Holds(casterX, 50.0f, casterY, radius);
+      leftOut += out ? 1 : 0;
+      nearby += touched ? 1 : 0;
+      ASSERT_FALSE(out && touched) << "round " << round << ", tile " << answers << ", at " << x << ", " << y;
+    }
+  }
+  std::printf("%d casters left out, %d near enough to be seen\n", leftOut, nearby);
+  EXPECT_GT(leftOut, 1000);
+  EXPECT_GT(nearby, 10000);
+}
+
+TEST(
+  ShadowCascadeFit,
+  LeavesOutWhatAFinerTileHoldsWhole
+)
+{
+  const moho::ShadowStableBox whole{0.0f, 1000.0f, 0.0f, 1000.0f};
+  // A light that looks along (1, -1, 0): the light's x is the world's z, its y runs against the slope.
+  moho::ShadowTileCovered covered{{0.0f, 0.0f, 1.0f, 0.0f}, {0.5f, 0.5f, 0.0f, 100.0f}};
+  EXPECT_FALSE(covered.Holds(0.0f, 0.0f, 500.0f, 1.0f)); // no finer tile
+  covered.Add({400.0f, 600.0f, 400.0f, 600.0f}, whole, 1000.0f, 10.0f);
+  ASSERT_EQ(covered.count, 1); // the box less 12 units on each side: 412 to 588
+  EXPECT_TRUE(covered.Holds(600.0f, 200.0f, 500.0f, 10.0f));
+  EXPECT_FALSE(covered.Holds(600.0f, 200.0f, 420.0f, 10.0f));
+  EXPECT_FALSE(covered.Holds(600.0f, 200.0f, 443.0f, 10.0f)); // a flat tree's model reaches 3.05 radii
+  EXPECT_TRUE(covered.Holds(600.0f, 200.0f, 445.0f, 10.0f));
+  EXPECT_FALSE(covered.Holds(600.0f, -40.0f, 500.0f, 10.0f)); // the light's y is 380
+  EXPECT_FALSE(covered.Holds(600.0f, 200.0f, 500.0f, 100.0f));
+  const float nothing = std::numeric_limits<float>::quiet_NaN();
+  EXPECT_FALSE(covered.Holds(nothing, nothing, nothing, nothing));
+  covered.Add({700.0f, 710.0f, 700.0f, 710.0f}, whole, 1000.0f, 10.0f);
+  EXPECT_EQ(covered.count, 1); // nothing is left of so small a tile
 }

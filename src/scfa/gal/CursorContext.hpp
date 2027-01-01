@@ -40,5 +40,10 @@ namespace scfa::gal
     std::int32_t hotspotX_ = 0;
     std::int32_t hotspotY_ = 0;
     std::shared_ptr<Texture> texture_;
+    /**
+     * Added in our engine implementation (issue #879): how many of the display's pixels one of the picture's is wide
+     * (scfa::view::ScreenSpaces::Enlargement), as the window system draws the cursor over the enlarged picture.
+     */
+    float enlargement_ = 1.0f;
   };
 } // namespace scfa::gal

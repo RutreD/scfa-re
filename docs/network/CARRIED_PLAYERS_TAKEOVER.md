@@ -2,7 +2,7 @@
 
 In a game where only some players' PCs simulate (issue #717), a carried player's PC gets views from a simulating player and sends its orders through it. When a simulating player leaves, the game should not shrink for good: a carried player's PC takes a seat among the simulating players and simulates from then on (issue #725). This page says how that works, what was measured, and what is not done.
 
-It exists in the lab player only (`headless --live-match`, built with `SCFA_HEADLESS_LIVE=ON` on Linux; on Windows the target `headless_live`, or the game exe started with the same switches). A game window does not offer it yet.
+It exists in the lab player only (`headless --live-match`, built with `SCFA_HEADLESS_LIVE=ON` on Linux; on Windows the target `headless_live`; or the game's own exe on Windows, Linux and macOS, started with the same switches). A game window does not offer it yet.
 
 ## Summary
 

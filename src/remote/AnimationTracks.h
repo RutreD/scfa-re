@@ -33,11 +33,15 @@ namespace scfa::remote
   [[nodiscard]] bool PoseTracksSwitch() noexcept;
   void SetPoseTracksSwitch(bool on) noexcept;
 
-  /** `srv_PoseStillFirst` (the server's and headless' `--pose-still-first <0|1>`, default 1): under a pose budget. */
+  /**
+   * `srv_PoseStillFirst` (the server's and headless' `--pose-still-first <0|1>`, default 1): under a pose budget.
+   */
   [[nodiscard]] bool PoseStillFirstSwitch() noexcept;
   void SetPoseStillFirstSwitch(bool on) noexcept;
 
-  /** An animation bound to a skeleton, as `CAnimationManipulator::SetAnimationResource` binds it. */
+  /**
+   * An animation bound to a skeleton, as `CAnimationManipulator::SetAnimationResource` binds it.
+   */
   struct SAnimBinding
   {
     std::shared_ptr<moho::RScaResource> resource;
@@ -45,21 +49,29 @@ namespace scfa::remote
     std::uint32_t frames = 0;
     float duration = 0.0f;
 
-    /** A clip with frames: one that writes bones. */
+    /**
+     * A clip with frames: one that writes bones.
+     */
     [[nodiscard]] bool Plays() const noexcept
     {
       return resource != nullptr && frames != 0u;
     }
   };
 
-  /** `resource` (may be null) bound to `skeleton`'s bones by the clip's bone names. */
+  /**
+   * `resource` (may be null) bound to `skeleton`'s bones by the clip's bone names.
+   */
   [[nodiscard]] SAnimBinding
   BindAnimation(std::shared_ptr<moho::RScaResource> resource, const moho::CAniSkel& skeleton);
 
-  /** A clip's length in seconds, 0 without a clip. */
+  /**
+   * A clip's length in seconds, 0 without a clip.
+   */
   [[nodiscard]] float AnimationDuration(const moho::RScaResource* resource) noexcept;
 
-  /** Beats a track's `ramp` keeps changing its step for (a unit speeding up or slowing down for about a second). */
+  /**
+   * Beats a track's `ramp` keeps changing its step for (a unit speeding up or slowing down for about a second).
+   */
   inline constexpr std::uint32_t kTrackRampBeats = 10;
 
   /**
@@ -69,7 +81,9 @@ namespace scfa::remote
   [[nodiscard]] float
   TrackTimeAt(float time, float step, float ramp, std::uint32_t beats, bool looping, float duration) noexcept;
 
-  /** One track to play: an animation, how it plays, and its time this beat. */
+  /**
+   * One track to play: an animation, how it plays, and its time this beat.
+   */
   struct SPlayedTrack
   {
     const SAnimBinding* binding = nullptr;

@@ -15,10 +15,10 @@
 
 #include <gtest/gtest.h>
 
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include "moho/render/HdrShader.h"
 #include "moho/render/lighting/ModernLighting.h"
-#include "moho/render/TemporalAAShader.h"
+#include "scfa/gal/upscale/TemporalUpscalerShader.h"
 #include "moho/render/WideBloomShader.h"
 #include "moho/render/WeatherD3D9.h"
 #include "moho/render/WeatherShader.h"
@@ -31,23 +31,6 @@
 namespace
 {
   using namespace moho::lighting;
-
-  bool ReadStock(
-    const char* name,
-    std::string& out
-  )
-  {
-    const char* const dir = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-    if (dir == nullptr || *dir == '\0') {
-      return false;
-    }
-    std::ifstream in(std::string(dir) + "/" + name, std::ios::binary);
-    if (!in) {
-      return false;
-    }
-    out.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
-    return true;
-  }
 
   std::size_t Count(
     const std::string& s,
@@ -112,9 +95,9 @@ TEST(
   StockMeshKeepsTheOtherPatchesAnchors
 )
 {
-  std::string text;
-  if (!ReadStock("mesh.fx", text)) {
-    GTEST_SKIP() << "no mesh.fx in SCFA_STOCK_FX_DIR";
+  std::string text = stock_effects::Read("mesh.fx");
+  if (text.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
   const std::string original = text;
   const PatchResult r = PatchMeshLighting(text);
@@ -136,6 +119,25 @@ TEST(
   EXPECT_FALSE(PatchMeshLighting(again).patched);
   EXPECT_EQ(again, text);
 
+  // trees and rocks: the near ones and the far ones, each reading the shadow map once
+  const std::size_t lookups = Count(text, "ComputeShadow( vertex.shadow, hiDefShadows)");
+  const PatchResult props = PatchPropLighting(text);
+  ASSERT_TRUE(props.patched) << props.error;
+  EXPECT_EQ(props.sites, 4);
+  EXPECT_EQ(Count(text, "color = ScfaModernProp("), 4u);
+  EXPECT_EQ(Count(text, "scfaPropLight.x > 0.5 && vertex.material.w < 0.5"), 4u);
+  EXPECT_EQ(Count(text, "if (maskAlbedo || glow || scfaPropLight.x < 0.5) { environment = "), 1u);
+  EXPECT_EQ(Count(text, "float scfaPropShadow = ComputeShadow( vertex.shadow, hiDefShadows);"), 3u);
+  EXPECT_EQ(Count(text, "float scfaPropShadow = ComputeShadow(vertex.shadow, true);"), 1u);
+  EXPECT_EQ(Count(text, "ComputeShadow( vertex.shadow, hiDefShadows)"), lookups);
+  EXPECT_LT(text.find("float3 ScfaEnvironment("), text.find("float3 ScfaModernProp("));
+  EXPECT_LT(text.find("float3 ScfaModernProp("), text.find("color = ScfaModernProp("));
+  EXPECT_EQ(Braces(text), Braces(original));
+  EXPECT_FALSE(PatchPropLighting(text).patched);
+  std::string unlit = original;
+  EXPECT_FALSE(PatchPropLighting(unlit).patched); // needs the units' lighting first
+  EXPECT_EQ(unlit, original);
+
   // the shadow filter and the dynamic lights continue from this text
   std::string shadowed = text;
   const moho::shadowfilter::PatchResult shadow = moho::shadowfilter::PatchMeshEffect(shadowed, true);
@@ -151,9 +153,9 @@ TEST(
   StockTerrainKeepsTheOtherPatchesAnchors
 )
 {
-  std::string text;
-  if (!ReadStock("terrain.fx", text)) {
-    GTEST_SKIP() << "no terrain.fx in SCFA_STOCK_FX_DIR";
+  std::string text = stock_effects::Read("terrain.fx");
+  if (text.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
   const std::string original = text;
   // the water levels run first in the chain
@@ -167,9 +169,11 @@ TEST(
     const PatchResult r = PatchTerrainLighting(*source);
     ASSERT_TRUE(r.patched) << r.error;
     EXPECT_EQ(r.sites, 2);
-    EXPECT_EQ(Count(*source, "ScfaModernGround(inNormal, -viewDirection"), 1u);
-    EXPECT_EQ(Count(*source, "color = ScfaModernGround(n, v, albedo, F0"), 1u);
+    EXPECT_EQ(Count(*source, "ScfaModernGround(inNormal, worldTerrain.xy, -viewDirection"), 1u);
+    EXPECT_EQ(Count(*source, "color = ScfaModernGround(n, inV.mTexWT.xy, v, albedo, F0"), 1u);
     EXPECT_EQ(Braces(*source), Braces(before));
+    // the creases know where the pixel lies in the picture of normals
+    EXPECT_EQ(Count(*source, "scfaNormalAt = inTex.xy / inTex.w;"), 1u);
     // the modern colour comes after the classic one and before the water's tint, in both functions
     const std::size_t lit = source->find("// calculate the lit pixels\nfloat4 CalculateLighting(");
     ASSERT_NE(lit, std::string::npos);
@@ -191,8 +195,10 @@ TEST(
   }
 }
 
-// The snow pass is appended to terrain.fx only when the file has every name it reads (WeatherSnow.h): a missing one
-// would break every ground shader of an effect compiled as one program.
+/**
+ * The snow pass is appended to terrain.fx only when the file has every name it reads (WeatherSnow.h): a missing one
+ * would break every ground shader of an effect compiled as one program.
+ */
 TEST(
   WeatherSnowFits,
   NeedsEveryNameThePassReads
@@ -211,7 +217,9 @@ TEST(
   EXPECT_FALSE(moho::WeatherSnowFits(""));
 }
 
-// Each name the pass reads appears in it, so the list cannot fall behind the shader.
+/**
+ * Each name the pass reads appears in it, so the list cannot fall behind the shader.
+ */
 TEST(
   WeatherSnowFits,
   ListsNamesThePassUses
@@ -235,8 +243,10 @@ TEST(
   }
 }
 
-// Automatic exposure: the meter writes one exposure the tone map reads, eased from the last frame's within its
-// limits, and the interface drawn in the world keeps the exposure without it.
+/**
+ * Automatic exposure: the meter writes one exposure the tone map reads, eased from the last frame's within its
+ * limits, and the interface drawn in the world keeps the exposure without it.
+ */
 TEST(
   HdrAutoExposure,
   MetersOnceAndLeavesTheInterfaceAlone
@@ -256,7 +266,9 @@ TEST(
   EXPECT_EQ(hdr.find("lerp(mapped, saturate(light),"), std::string_view::npos);
 }
 
-// The bloom spreads light above white before the exposure and the curve, from the float frame, not the display value.
+/**
+ * The bloom spreads light above white before the exposure and the curve, from the float frame, not the display value.
+ */
 TEST(
   HdrBloom,
   SpreadsLightBeforeTheCurve
@@ -270,7 +282,7 @@ TEST(
   // With a share set, it fills that much of the room the exposed pixel leaves up to white, and no more.
   EXPECT_NE(hdr.find("room = Auto.w * max(1.0 - max(light.r, max(light.g, light.b)), 0.0);"), std::string_view::npos);
   // Bloom goes into the light before the curve, but the interface blends towards the picture without it.
-  EXPECT_LT(hdr.find("light += glow;"), hdr.find("mapped = AcesFit(light * 1.1)"));
+  EXPECT_LT(hdr.find("light += glow;"), hdr.find("mapped = FilmCurve(light)"));
   EXPECT_NE(hdr.find("const float3 plain = pow(display, 2.2) * Params.x;"), std::string_view::npos);
   EXPECT_NE(hdr.find("mapped = lerp(mapped, saturate(plain), Second.Load("), std::string_view::npos);
   EXPECT_EQ(hdr.find("plain +="), std::string_view::npos);
@@ -280,7 +292,9 @@ TEST(
   EXPECT_NE(wide.find("pow(clamp(Glow.SampleLevel(Linear, at, 0).rgb, 0.0, 64.0), 2.2)"), std::string_view::npos);
 }
 
-// The strategic view settles the automatic exposure at none, inside the easing, so zooming doesn't make it jump.
+/**
+ * The strategic view settles the automatic exposure at none, inside the easing, so zooming doesn't make it jump.
+ */
 TEST(
   HdrExposure,
   SettlesAtNoneInTheStrategicView
@@ -292,41 +306,46 @@ TEST(
   EXPECT_LT(target, hdr.find("exposure = lerp(last.x, target,"));
 }
 
-// The glow amount in alpha is blended over frames with the colour: taken from this frame alone, thin glowing lines
-// blinked in the bloom with the sub-pixel offset.
+/**
+ * The glow amount in alpha is blended over frames with the colour: taken from this frame alone, thin glowing lines
+ * blinked in the bloom with the sub-pixel offset.
+ */
 TEST(
   TemporalAAShader,
   BlendsTheGlowAmount
 )
 {
-  const std::string_view taa(moho::kTemporalAAShaderSource);
+  const std::string_view taa(scfa::gal::kTemporalAAShaderSource);
   EXPECT_NE(taa.find("clamp(history.a, glowRange.x, glowRange.y)"), std::string_view::npos);
   EXPECT_EQ(taa.find("float4(result, drawn.a)"), std::string_view::npos);
 }
 
-// The snow undoes the HDR pass's two curves: both shaders carry the same constants, and each curve given the snow's
-// inverse of a value gives that value back.
+/**
+ * The snow undoes the HDR pass's two curves: both shaders carry the same constants, and each curve given the snow's
+ * inverse of a value gives that value back.
+ */
 TEST(
   WeatherSnowFits,
   UndoesTheHdrCurves
 )
 {
   const std::string_view hdr(moho::kHdrShaderSource);
-  EXPECT_NE(hdr.find("(x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)"), std::string_view::npos);
-  EXPECT_NE(hdr.find("AcesFit(light * 1.1)"), std::string_view::npos);
+  EXPECT_NE(hdr.find("x * (8.7364 * x + 0.6491) / (x * (8.4619 * x + 2.0395) + 1.0)"), std::string_view::npos);
+  EXPECT_NE(hdr.find("mapped = FilmCurve(light);"), std::string_view::npos);
   EXPECT_NE(hdr.find("min(x, knee) + span * (1.0 - exp(-over / span))"), std::string_view::npos);
   const std::string_view snow(moho::kWeatherSnowSource);
-  for (const std::string_view inverse :
-       {"2.51 - 2.43 * t", "0.03 - 0.59 * t", "0.56 * a * t", "/ (2.0 * a) / 1.1", "- span * log(1.0 - over / span)"}) {
+  for (const std::string_view inverse : {
+         "8.7364 - 8.4619 * t", "0.6491 - 2.0395 * t", "4.0 * a * t", "/ (2.0 * a)", "- span * log(1.0 - over / span)"
+       }) {
     EXPECT_NE(snow.find(inverse), std::string_view::npos) << inverse;
   }
-  const auto aces = [](const double x) {
-    return x * (2.51 * x + 0.03) / (x * (2.43 * x + 0.59) + 0.14);
+  const auto film = [](const double x) {
+    return x * (8.7364 * x + 0.6491) / (x * (8.4619 * x + 2.0395) + 1.0);
   };
-  const auto acesInverse = [](const double t) {
-    const double a = 2.51 - 2.43 * t;
-    const double b = 0.03 - 0.59 * t;
-    return (-b + std::sqrt(b * b + 0.56 * a * t)) / (2.0 * a) / 1.1;
+  const auto filmInverse = [](const double t) {
+    const double a = 8.7364 - 8.4619 * t;
+    const double b = 0.6491 - 2.0395 * t;
+    return (-b + std::sqrt(b * b + 4.0 * a * t)) / (2.0 * a);
   };
   const double knee = 0.6;
   const double span = 1.0 - knee;
@@ -337,13 +356,15 @@ TEST(
     return std::min(t, knee) - span * std::log(1.0 - std::max(t - knee, 0.0) / span);
   };
   for (double t = 0.05; t < 0.97; t += 0.05) {
-    EXPECT_NEAR(aces(acesInverse(t) * 1.1), t, 1.0e-6) << t;
+    EXPECT_NEAR(film(filmInverse(t)), t, 1.0e-6) << t;
     EXPECT_NEAR(rollOff(rollOffInverse(t)), t, 1.0e-6) << t;
   }
 }
 
-// Added in our engine implementation: the snow on units writes its colour through the same curve function as the
-// ground's snow, with the curve the surface pass is given, so a snowed roof matches the snowed ground beside it.
+/**
+ * Added in our engine implementation: the snow on units writes its colour through the same curve function as the
+ * ground's snow, with the curve the surface pass is given, so a snowed roof matches the snowed ground beside it.
+ */
 TEST(
   WeatherSnowFits,
   UnitSnowSharesTheGroundsCurve
@@ -362,8 +383,10 @@ TEST(
   );
 }
 
-// The snow's tint is widened by what the curve's slope narrows it by, at most 1.5 times: not at all below the
-// roll-off's knee, and the film curve's slope is its true derivative.
+/**
+ * The snow's tint is widened by what the curve's slope narrows it by, at most 1.5 times: not at all below the
+ * roll-off's knee, and the film curve's slope is its true derivative.
+ */
 TEST(
   WeatherSnowFits,
   TintFollowsTheCurvesSlope
@@ -372,20 +395,18 @@ TEST(
   const std::string_view snow(moho::kWeatherSnowSource);
   for (const std::string_view line :
        {"slope = 1.0 - over / span;",
-        "slope = 1.1 * ((5.02 * y + 0.03) * d - n * (4.86 * y + 0.59)) / (d * d);",
+        "slope = ((17.4728 * y + 0.6491) * d - n * (16.9238 * y + 2.0395)) / (d * d);",
         "float gain = clamp(brightness / max(linearBrightness * slope, 1.0e-4), 1.0, 1.5);",
         "float3 tinted = max(brightness + (target - brightness) * gain, 0.0);"}) {
     EXPECT_NE(snow.find(line), std::string_view::npos) << line;
   }
-  const auto film = [](const double light) {
-    const double y = 1.1 * light;
-    return y * (2.51 * y + 0.03) / (y * (2.43 * y + 0.59) + 0.14);
+  const auto film = [](const double y) {
+    return y * (8.7364 * y + 0.6491) / (y * (8.4619 * y + 2.0395) + 1.0);
   };
-  const auto filmSlope = [](const double light) {
-    const double y = 1.1 * light;
-    const double n = y * (2.51 * y + 0.03);
-    const double d = y * (2.43 * y + 0.59) + 0.14;
-    return 1.1 * ((5.02 * y + 0.03) * d - n * (4.86 * y + 0.59)) / (d * d);
+  const auto filmSlope = [](const double y) {
+    const double n = y * (8.7364 * y + 0.6491);
+    const double d = y * (8.4619 * y + 2.0395) + 1.0;
+    return ((17.4728 * y + 0.6491) * d - n * (16.9238 * y + 2.0395)) / (d * d);
   };
   for (double light = 0.05; light < 3.0; light += 0.05) {
     const double h = 1.0e-5;
@@ -407,8 +428,10 @@ TEST(
   }
 }
 
-// Snow on units takes the sun's shadow from meshes nearer the sun and is lit with the ground snow pass's formula (the
-// map's light and shadow fill), so a shaded roof matches shaded ground snow; the open-sun reference takes the fill too.
+/**
+ * Snow on units takes the sun's shadow from meshes nearer the sun and is lit with the ground snow pass's formula (the
+ * map's light and shadow fill), so a shaded roof matches shaded ground snow; the open-sun reference takes the fill too.
+ */
 TEST(
   WeatherSnowFits,
   UnitSnowTakesTheSunsShadow
@@ -434,8 +457,10 @@ TEST(
   }
 }
 
-// Lit snow written through the snow colour's curve inverse comes back from the HDR pass's per-channel curve within 6
-// of 255 on every channel, for knees 0.2 to 0.9, the film curve and exposures 0.5 to 2.
+/**
+ * Lit snow written through the snow colour's curve inverse comes back from the HDR pass's per-channel curve within 6
+ * of 255 on every channel, for knees 0.2 to 0.9, the film curve and exposures 0.5 to 2.
+ */
 TEST(
   WeatherSnowFits,
   LitSnowComesBackThroughTheCurve
@@ -457,13 +482,13 @@ TEST(
       slope = 1.0 - over / span;
     } else {
       const double t = std::min(brightness, 0.98);
-      const double a = 2.51 - 2.43 * t;
-      const double b = 0.03 - 0.59 * t;
-      linear = (-b + std::sqrt(b * b + 0.56 * a * t)) / (2.0 * a) / 1.1;
-      const double y = 1.1 * linear;
-      const double n = y * (2.51 * y + 0.03);
-      const double d = y * (2.43 * y + 0.59) + 0.14;
-      slope = 1.1 * ((5.02 * y + 0.03) * d - n * (4.86 * y + 0.59)) / (d * d);
+      const double a = 8.7364 - 8.4619 * t;
+      const double b = 0.6491 - 2.0395 * t;
+      linear = (-b + std::sqrt(b * b + 4.0 * a * t)) / (2.0 * a);
+      const double y = linear;
+      const double n = y * (8.7364 * y + 0.6491);
+      const double d = y * (8.4619 * y + 2.0395) + 1.0;
+      slope = ((17.4728 * y + 0.6491) * d - n * (16.9238 * y + 2.0395)) / (d * d);
     }
     const double gain = std::clamp(brightness / std::max(linear * slope, 1.0e-4), 1.0, 1.5);
     Rgb out{};
@@ -480,8 +505,8 @@ TEST(
       const double span = std::max(1.0 - knee, 1.0e-3);
       mapped = std::min(light, knee) + span * (1.0 - std::exp(-std::max(light - knee, 0.0) / span));
     } else {
-      const double y = light * 1.1;
-      mapped = y * (2.51 * y + 0.03) / (y * (2.43 * y + 0.59) + 0.14);
+      const double y = light;
+      mapped = y * (8.7364 * y + 0.6491) / (y * (8.4619 * y + 2.0395) + 1.0);
     }
     return std::pow(std::clamp(mapped, 0.0, 1.0), 1.0 / 2.2);
   };
@@ -501,8 +526,10 @@ TEST(
   }
 }
 
-// A stone's shadow on lying snow is as dark as any other shadow there: the factor takes open snow to what the snow pass
-// lights shaded snow with, also through the curves the HDR pass puts after it. The light is a warm low sun's.
+/**
+ * A stone's shadow on lying snow is as dark as any other shadow there: the factor takes open snow to what the snow pass
+ * lights shaded snow with, also through the curves the HDR pass puts after it. The light is a warm low sun's.
+ */
 TEST(
   WeatherSnowFits,
   ShadowOnSnowIsTheSnowsOwn
@@ -538,8 +565,10 @@ TEST(
   }
 }
 
-// Wet ground is matte: the mirror of the sky and the sharp glint of the sun belong to puddles alone, on every renderer,
-// and puddles stand only on level ground. The highlight between them is broad and capped.
+/**
+ * Wet ground is matte: the mirror of the sky and the sharp glint of the sun belong to puddles alone, on every renderer,
+ * and puddles stand only on level ground. The highlight between them is broad and capped.
+ */
 TEST(
   WeatherWetGround,
   OnlyPuddlesMirror
@@ -571,7 +600,33 @@ TEST(
   EXPECT_NE(old.find("* 0.03 * WeatherWetLook.z * (1.0 - pool)"), std::string_view::npos);
 }
 
-// Snow lies by the land's slope: a decal's relief on level ground leaves no bare ring in it.
+/**
+ * While it rains the sun in a lake is a broad soft patch behind clouds: a narrow, bright highlight on the tilted water
+ * breaks up into hard white shapes. Only what the rain adds is drawn, and it comes and goes with the wetness.
+ */
+TEST(
+  WeatherRainOnWater,
+  SunIsASoftPatch
+)
+{
+  const std::string_view surface(moho::kWeatherShaderSource);
+  const std::size_t begin = surface.find("float3 WaterReflection(");
+  ASSERT_NE(begin, std::string_view::npos);
+  const std::string_view mirror = surface.substr(begin, surface.find("\n}\n", begin) - begin);
+  EXPECT_NE(mirror.find("const float a2 = 0.3 * 0.3 * 0.3 * 0.3;"), std::string_view::npos);
+  EXPECT_NE(mirror.find("sun * (bright / (1.0 + 6.0 * bright))"), std::string_view::npos);
+  EXPECT_NE(mirror.find("(1.0 - 0.6 * saturate(MapAmbience.w * 1.4))"), std::string_view::npos);
+  EXPECT_EQ(mirror.find("SceneColour"), std::string_view::npos);
+  const std::size_t pass = surface.find("void WaterRainCS(");
+  ASSERT_NE(pass, std::string_view::npos);
+  EXPECT_NE(
+    surface.find("max(WaterReflection(n, -dir) - flat, 0.0) * SunColor.w * saturate(", pass), std::string_view::npos
+  );
+}
+
+/**
+ * Snow lies by the land's slope: a decal's relief on level ground leaves no bare ring in it.
+ */
 TEST(
   WeatherSnowFits,
   DecalReliefKeepsNoSnowOff
@@ -582,8 +637,10 @@ TEST(
   EXPECT_NE(snow.find("WeatherSnowCover(p, laid, "), std::string_view::npos);
 }
 
-// The snow's tessellated twin reads every name on its list, and the list holds every outside name the twin reads, so
-// a terrain.fx or terrain_tess.fx without one keeps the flat snow pass instead of failing the whole build.
+/**
+ * The snow's tessellated twin reads every name on its list, and the list holds every outside name the twin reads, so
+ * a terrain.fx or terrain_tess.fx without one keeps the flat snow pass instead of failing the whole build.
+ */
 TEST(
   WeatherSnowTessFits,
   ListsNamesTheTwinUses
@@ -621,9 +678,11 @@ TEST(
   }
 }
 
-// Where the ground's tessellation ends, the snow's twin rises by less than the depth buffer can tell from the ground,
-// and rounding dropped triangles of it on the hillsides: those patches are pulled a hair towards the camera, after
-// everything else has read the position.
+/**
+ * Where the ground's tessellation ends, the snow's twin rises by less than the depth buffer can tell from the ground,
+ * and rounding dropped triangles of it on the hillsides: those patches are pulled a hair towards the camera, after
+ * everything else has read the position.
+ */
 TEST(
   WeatherSnowTessFits,
   StaysOverTheGroundItLiesOn
@@ -648,8 +707,10 @@ TEST(
   EXPECT_NE(source.find("return (nearest - longest < TerrainTessFadeEnd) ? 1.0 : 0.0;"), std::string_view::npos);
 }
 
-// A face the ground's normal picture calls sheer keeps that smooth normal, levelled to the horizon, and a short one
-// leans to up; the mesh's flat facet stands in only where the picture holds no normal at all.
+/**
+ * A face the ground's normal picture calls sheer keeps that smooth normal, levelled to the horizon, and a short one
+ * leans to up; the mesh's flat facet stands in only where the picture holds no normal at all.
+ */
 TEST(
   WeatherSnowFits,
   KeepsTheGroundsNormalOnSheerFaces
@@ -664,18 +725,21 @@ TEST(
   EXPECT_NE(snow.find("hasMap ? normalize(lerp(mappedUp, float3(0, 1, 0), soften))"), std::string_view::npos);
 }
 
-// The bank just above the water stays bare, in the ground's snow pass and in the pass that paints snow where that
-// one does not reach, by the same band and weight, so the two agree along a shore.
+/**
+ * The strip the waves wash stays bare, however flat the shore, in the ground's snow pass and in the pass that paints
+ * snow where that one does not reach, by the same band and weight, so the two agree along a shore.
+ */
 TEST(
   WeatherSnowFits,
-  LeavesTheBankAboveTheWaterBare
+  LeavesTheWashedStripAtTheWaterBare
 )
 {
   const std::string_view snow(moho::kWeatherSnowSource);
+  EXPECT_NE(snow.find("static const float WeatherSnowShoreWidth = 3.5;"), std::string_view::npos);
   EXPECT_NE(snow.find("static const float WeatherSnowShoreBand = 1.2;"), std::string_view::npos);
-  EXPECT_NE(snow.find("(p.y - WaterElevation - 0.05) / WeatherSnowShoreBand"), std::string_view::npos);
+  EXPECT_NE(snow.find("clamp(WeatherSnowShoreWidth * tilt, 0.2, WeatherSnowShoreBand)"), std::string_view::npos);
   EXPECT_NE(snow.find("- shore * 1.3) / 0.2"), std::string_view::npos);
   const std::string_view surface(moho::kWeatherShaderSource);
-  EXPECT_NE(surface.find("(p.y - Box.x - 0.05) / 1.2) * (1.0 - onUnit)"), std::string_view::npos);
+  EXPECT_NE(surface.find("clamp(3.5 * tilt, 0.2, 1.2)) * (1.0 - onUnit)"), std::string_view::npos);
   EXPECT_NE(surface.find("- shore * 1.3) / 0.2"), std::string_view::npos);
 }

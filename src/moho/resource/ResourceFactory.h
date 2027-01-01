@@ -26,18 +26,18 @@ namespace moho
     virtual void Init() = 0;
 
     /**
-     * Slot 1. `ResourceManager::LoadRequest` calls it with the request's type
+     * `ResourceManager::LoadRequest` calls it with the request's type
      * when nothing was prefetched.
      */
     virtual std::shared_ptr<void> Load(scfa::StrArg path, const scfa::RType* type) = 0;
 
     /**
-     * Slot 2. The prefetch thread calls it with `mPrefetchType`.
+     * The prefetch thread calls it with `mPrefetchType`.
      */
     virtual std::shared_ptr<void> Preload(scfa::StrArg path, const scfa::RType* type) = 0;
 
     /**
-     * Slot 3. `ResourceManager::LoadRequest` calls it when the prefetch thread
+     * `ResourceManager::LoadRequest` calls it when the prefetch thread
      * already produced `prefetchData`.
      */
     virtual std::shared_ptr<void> LoadFrom(
@@ -47,9 +47,13 @@ namespace moho
       const scfa::RType* prefetchType
     ) = 0;
 
-    /** What `Load` produces; the manager's registration key. */
+    /**
+     * What `Load` produces; the manager's registration key.
+     */
     const scfa::RType* mResourceType = nullptr;
-    /** What `Preload` produces and `LoadFrom` consumes. */
+    /**
+     * What `Preload` produces and `LoadFrom` consumes.
+     */
     const scfa::RType* mPrefetchType = nullptr;
 
   protected:
@@ -113,7 +117,9 @@ namespace moho
       return LoadFromImpl(path, std::static_pointer_cast<T>(prefetchData));
     }
 
-    /** Slot 4, pure here; the concrete factory's loader. */
+    /**
+     * Slot 4, pure here; the concrete factory's loader.
+     */
     virtual std::shared_ptr<T> LoadImpl(scfa::StrArg path) = 0;
 
     virtual std::shared_ptr<T> PreloadImpl(
@@ -188,8 +194,8 @@ namespace moho
     ~CScmResourceFactory() = default;
 
     /**
-     * Reads one SCM file and wraps it in an `RScmResource`; files shorter than
-     * the 0x30-byte header load as nothing.
+     * Reads one SCM file and wraps it in an `RScmResource`; a file shorter than
+     * its header says loads as nothing.
      */
     std::shared_ptr<RScmResource> LoadImpl(scfa::StrArg path) override;
   };

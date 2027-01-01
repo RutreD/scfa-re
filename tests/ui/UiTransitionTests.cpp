@@ -17,7 +17,9 @@ namespace
   using moho::UiEase;
   using moho::UiEaseValue;
 
-  // Reads the transition table that `source` returns, as Control:Transition does.
+  /**
+   * Reads the transition table that `source` returns, as Control:Transition does.
+   */
   bool ReadSpec(
     const char* const source,
     moho::UiTransitionSpec& spec,

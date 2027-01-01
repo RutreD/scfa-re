@@ -12,18 +12,24 @@ namespace scfa::editor
 {
   namespace
   {
-    /** A Lua value as far as the tables go: a string or number (its text), or a table of values. */
+    /**
+     * A Lua value as far as the tables go: a string or number (its text), or a table of values.
+     */
     struct Value
     {
       std::string atom;
       bool isTable = false;
       std::vector<Value> items;
-      /** Where it is in the text: from its first character to past its last. */
+      /**
+       * Where it is in the text: from its first character to past its last.
+       */
       std::size_t start = 0;
       std::size_t end = 0;
     };
 
-    /** Reads `_tables.lua`'s simple Lua: comments, numbers, quoted strings, nested tables, commas and semicolons. */
+    /**
+     * Reads `_tables.lua`'s simple Lua: comments, numbers, quoted strings, nested tables, commas and semicolons.
+     */
     class Reader
     {
     public:
@@ -114,7 +120,9 @@ namespace scfa::editor
       std::size_t mAt = 0;
     };
 
-    /** Each top-level `name = value`: its name, where its value starts and ends, and the value. */
+    /**
+     * Each top-level `name = value`: its name, where its value starts and ends, and the value.
+     */
     struct Assignment
     {
       std::string name;
@@ -200,7 +208,9 @@ namespace scfa::editor
       return text + "}";
     }
 
-    /** Per-army tables one army a line, as the template lays them out (the line is the army's number). */
+    /**
+     * Per-army tables one army a line, as the template lays them out (the line is the army's number).
+     */
     std::string ArmyText(
       const std::vector<std::vector<std::string>>& armies,
       const bool hydro
@@ -404,7 +414,9 @@ namespace scfa::editor
       return span;
     }
 
-    /** A number after `name =` inside text[from, to), or `otherwise`. */
+    /**
+     * A number after `name =` inside text[from, to), or `otherwise`.
+     */
     int NumberAfter(
       const std::string& text,
       const std::size_t from,

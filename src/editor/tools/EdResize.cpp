@@ -122,7 +122,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** The group with its units moved, those outside dropped (its members' order kept). */
+    /**
+     * The group with its units moved, those outside dropped (its members' order kept).
+     */
     void ResizeGroup(
       UnitGroup& group,
       const ResizeGeometry& g,

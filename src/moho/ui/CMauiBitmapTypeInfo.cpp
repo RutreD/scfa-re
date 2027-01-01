@@ -73,8 +73,10 @@ void moho::register_CMauiBitmapTypeInfoStartup()
   (void)AcquireCMauiBitmapTypeInfo();
 }
 
-// Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run this descriptor registration ahead of every
+ * consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   CMauiBitmapTypeInfoStartupPreregister,
   moho::register_CMauiBitmapTypeInfoStartup

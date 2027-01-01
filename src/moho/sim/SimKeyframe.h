@@ -24,7 +24,9 @@ namespace moho
 {
   class Sim;
 
-  /** One `Sim::FlattenMapRect` stamp: the clamped rect and the height written into it. */
+  /**
+   * One `Sim::FlattenMapRect` stamp: the clamped rect and the height written into it.
+   */
   struct SSimFlatten
   {
     std::int32_t x0;
@@ -59,16 +61,20 @@ namespace moho
     // a hole takes its next entry elsewhere, so the restored sim has to collect when the game did.
     std::uint64_t luaBlocks = 0;
     std::uint64_t luaThreshold = 0;
-    // The free list of SimBlockLane in its order: each block's address in the saved game, and what
-    // it held (kBlockBytes each). A unit's cached formation pointer can name such a block, and
-    // `Unit::GetFormationVector` reads through it. Empty on x86, which has no such list.
-    std::vector<std::uint64_t> laneBlocks;
-    std::vector<std::uint8_t> laneBytes;
-    // The blocks live storage holds there: the block's address, and what the
-    // block held. They go back to the list when the storage goes.
-    std::vector<std::uint64_t> heldBlocks;
+    /**
+     * The list of SimBlockLane in its order: the next formation, projectile or 11-bone pose takes its last number.
+     * Empty on x86, which has no such list.
+     */
+    std::vector<std::uint64_t> laneNumbers;
+    /**
+     * The archive itself has more for that list (`gSimArchiveHasLaneState`): false for a save of version 8 or 9.
+     */
+    bool hasLaneState = true;
+    /**
+     * Only in those: the numbers live storage holds there, and the storage's size.
+     */
+    std::vector<std::uint64_t> heldNumbers;
     std::vector<std::uint64_t> heldSizes;
-    std::vector<std::uint8_t> heldBytes;
   };
 
   /**
@@ -78,8 +84,8 @@ namespace moho
   inline std::atomic<std::int32_t> gSimBeatOrigin{0};
 
   /**
-   * Room for a keyframe packed by `compress2`: above zlib 1.2.3's `compressBound` (0.1% over the size
-   * plus 12 bytes), which both architectures link (issue #406).
+   * Room for a keyframe packed by `compress2`: above what zlib's `compressBound` asks for, which is less
+   * than 0.1% over the size.
    */
   [[nodiscard]] constexpr unsigned long SIM_KeyframePackBound(
     const unsigned long size
@@ -88,21 +94,31 @@ namespace moho
     return size + (size >> 9) + 64u;
   }
 
-  /** Forgets the stamps of the previous game. */
+  /**
+   * Forgets the stamps of the previous game.
+   */
   void SIM_ResetFlattenLog();
 
-  /** Remembers one stamp for the next keyframe's header. Sim thread. */
+  /**
+   * Remembers one stamp for the next keyframe's header. Sim thread.
+   */
   void SIM_NoteFlatten(const SSimFlatten& flatten);
 
-  /** Fills `header` from the sim, between beats, on the sim's thread. */
+  /**
+   * Fills `header` from the sim, between beats, on the sim's thread.
+   */
   void SIM_CaptureKeyframeHeader(const Sim& sim, SSimKeyframeHeader& header);
 
   [[nodiscard]] bool SIM_WriteKeyframeHeader(std::FILE* file, const SSimKeyframeHeader& header);
-  /** The same bytes, for a file that is packed while it is saved. */
+  /**
+   * The same bytes, for a file that is packed while it is saved.
+   */
   [[nodiscard]] bool SIM_WriteKeyframeHeader(scfa::WriteArchiveSink& out, const SSimKeyframeHeader& header);
   [[nodiscard]] bool SIM_ReadKeyframeHeader(std::FILE* file, SSimKeyframeHeader& header);
 
-  /** The compression of the keyframes the replay viewer keeps. */
+  /**
+   * The compression of the keyframes the replay viewer keeps.
+   */
   constexpr int kSimKeyframeZstdLevel = 3;
 
   /**
@@ -112,21 +128,25 @@ namespace moho
   void SIM_BeginKeyframeRestore(SSimKeyframeHeader header);
 
   /**
-   * While restoring: a formation, projectile or pose array now at `block` had the address `saved`
-   * in the saved game. These share SimBlockLane's blocks, so a stale formation pointer can name any.
+   * While restoring: a formation now at `block` had the number `saved` in the saved game (SimBlockLane). On x86 a
+   * formation, projectile or pose array, which had that address: a stale formation pointer can name any of them.
    */
   void SIM_NoteKeyframeBlock(std::uint64_t saved, void* block);
 
-  /** While restoring: `*slot` is a cached formation pointer that held `saved` in the saved game. */
+  /**
+   * While restoring: `*slot` is a cached formation pointer that held `saved` in the saved game.
+   */
   void SIM_NoteKeyframeFormationPointer(void** slot, std::uint64_t saved);
 
   /**
-   * After the archive: gives the cached formation pointers their new values. Two that were equal
+   * After the archive: gives the cached formation pointers their new values. On x86 two that were equal
    * stay equal, and one that names a block nothing holds now gets a block of its own.
    */
   void SIM_ResolveKeyframeFormationPointers();
 
-  /** The header of the restore in progress, or null. */
+  /**
+   * The header of the restore in progress, or null.
+   */
   [[nodiscard]] const SSimKeyframeHeader* SIM_KeyframeRestore() noexcept;
 
   /**
@@ -134,6 +154,12 @@ namespace moho
    * it changes is put back here: the beat, the checksum and the hash ring.
    */
   void SIM_FinishKeyframeRestore(Sim& sim);
+
+  /**
+   * Added in our engine implementation: ends a restore whose sim never got as far, once that sim is gone. The next game
+   * would take the saved one's beat and checksums otherwise. Does nothing when no restore is left.
+   */
+  void SIM_DropKeyframeRestore();
 
   /**
    * On the session's thread, before its first `OnSync` after a restore: adds to its `Sync` what the sim publishes once

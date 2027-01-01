@@ -23,7 +23,9 @@ namespace scfa::remote::net
 
   using ChannelKey = std::array<std::uint8_t, kKeySize>;
 
-  /** One key per direction. The two ends swap them: one's send is the other's receive. */
+  /**
+   * One key per direction. The two ends swap them: one's send is the other's receive.
+   */
   struct ChannelKeys
   {
     ChannelKey send{};
@@ -49,6 +51,8 @@ namespace scfa::remote::net
     std::uint8_t* plain
   ) noexcept;
 
-  /** Overwrites key material so it does not linger in freed memory. */
+  /**
+   * Overwrites key material so it does not linger in freed memory.
+   */
   void WipeKey(ChannelKey& key) noexcept;
 } // namespace scfa::remote::net

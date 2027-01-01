@@ -10,6 +10,8 @@
 #include <cstdlib>
 #include <memory>
 #include <optional>
+#include <utility>
+#include <vector>
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/DepthStencilTarget.hpp"
@@ -27,6 +29,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/particles/ParticleEffectPatch.h"
+#include "moho/particles/ParticleLowResChoice.h"
 #include "moho/particles/ParticleRenderBuckets.h"
 #include "moho/render/CRenFrame.h"
 #include "moho/render/RenderFeatures.h"
@@ -42,6 +45,7 @@ namespace moho
   float ren_ParticleLowResMinMpix = 150.0f;
   float ren_ParticleLowResMinOverdraw = 14.0f;
   float ren_ParticleLowResMinViewport = 5.0f;
+  int ren_ParticleLowResAhead = 1;
   int ren_SoftParticles = 1;
   float ren_SoftParticleScale = 1.0f;
   float ren_ParticleDiscard = -1.0f;
@@ -66,9 +70,11 @@ namespace moho
       &ren_ParticleLowResSize
     );
 
-    // The Options > Video entry (render features registry): Full / Half / Quarter resolution are ren_ParticleLowRes 0,
-    // 1, 2. Live, no restart: the particle effect is patched whenever it loads on the Direct3D 10 effect dialect, the
-    // console variable only decides whether the passes run.
+    /**
+     * The Options > Video entry (render features registry): Full / Half / Quarter resolution are ren_ParticleLowRes 0,
+     * 1, 2. Live, no restart: the particle effect is patched whenever it loads on the Direct3D 10 effect dialect, the
+     * console variable only decides whether the passes run.
+     */
     const bool gRegisteredFeature = [] {
       using render::Api;
       render::Feature feature;
@@ -121,21 +127,27 @@ namespace moho
       &ren_ParticleDiscard
     );
 
-    // Added in our engine implementation: SoftParams.z from ren_ParticleDiscard; auto (-1) is just under 1/255,
-    // which only reaches a patched effect (the variable exists only there).
+    /**
+     * Added in our engine implementation: SoftParams.z from ren_ParticleDiscard; auto (-1) is just under 1/255,
+     * which only reaches a patched effect (the variable exists only there).
+     */
     float DiscardStrength() noexcept
     {
       return ren_ParticleDiscard < 0.0f ? 0.0039f : std::min(ren_ParticleDiscard, 1.0f);
     }
 
-    // The soft edge of each ren_SoftParticles level (0 is off): a part of the particle's half size, up to a distance in
-    // world units along the view axis.
+    /**
+     * The soft edge of each ren_SoftParticles level (0 is off): a part of the particle's half size, up to a distance in
+     * world units along the view axis.
+     */
     constexpr float kSoftDistance[3] = {0.0f, 1.0f, 3.0f};
     constexpr float kSoftSizePart[3] = {0.0f, 0.25f, 0.5f};
 
-    // Options > Video: Off / Low / High are ren_SoftParticles 0, 1, 2. Live; the patched particle effect carries the
-    // shaders whatever the level, the level decides whether the scene depth is copied and bound for the particle pass
-    // and how wide the fade is.
+    /**
+     * Options > Video: Off / Low / High are ren_SoftParticles 0, 1, 2. Live; the patched particle effect carries the
+     * shaders whatever the level, the level decides whether the scene depth is copied and bound for the particle pass
+     * and how wide the fade is.
+     */
     const bool gRegisteredSoftFeature = [] {
       using render::Api;
       render::Feature feature;
@@ -189,6 +201,14 @@ namespace moho
       &ren_ParticleLowResMinOverdraw
     );
 
+    TConVar<int> gTConVar_ren_ParticleLowResAhead(
+      "ren_ParticleLowResAhead",
+      "Which particle buckets ren_ParticleLowRes takes is worked out before the particles are drawn, so all the others "
+      "are drawn gathered, merged and trimmed (ren_ParticleBatch, ren_ParticleMerge, ren_ParticleTrim) on a large view "
+      "too. The picture stays the same. 1 (the default); 0 draws every bucket it might take buffer by buffer.",
+      &ren_ParticleLowResAhead
+    );
+
     [[nodiscard]] bool EnvironmentValue(
       const char* const name,
       double& value
@@ -203,7 +223,9 @@ namespace moho
       return true;
     }
 
-    // The effect variables of the patched particle.fx (ParticleEffectPatch.cpp).
+    /**
+     * The effect variables of the patched particle.fx (ParticleEffectPatch.cpp).
+     */
     struct Variables
     {
       ShaderVar params;
@@ -268,9 +290,9 @@ namespace moho
       std::uint32_t sceneCopyHeight = 0U;
       std::uint32_t sceneCopyFormat = 0U;
       bool copyFailed = false;
-      bool sceneCopyFresh = false;                   // sceneCopy holds the scene depth of this RenderEffects call
+      bool sceneCopyFresh = false;                    // sceneCopy holds the scene depth of this RenderEffects call
       std::weak_ptr<scfa::gal::Effect> checkedEffect; // the effect whose techniques were looked up last
-      bool checkedOk = false;                        // and whether it has the passes of the patch
+      bool checkedOk = false;                         // and whether it has the passes of the patch
       std::uint32_t lowWidth = 0U;
       std::uint32_t lowHeight = 0U;
       std::uint32_t accumFormat = 0U;
@@ -301,8 +323,12 @@ namespace moho
                           // 2*s*scale/d pixels wide
       std::optional<scfa::gal::RenderProfileScope> accumScope; // SCFA_GPU_PROFILE: the accumulation draws of a run
       std::uint32_t runs = 0U;
-      // SCFA_PARTICLE_LOWRES_DEBUG: what this call found and took (large quads' pixels by the estimate, composite
-      // rectangles).
+      bool ahead = false; // TakesBucket was asked for the buckets of this call, and `taken` are those it said yes to
+      std::vector<std::pair<const SParticleRenderBucket*, LargeQuadStats>> taken;
+      /**
+       * SCFA_PARTICLE_LOWRES_DEBUG: what this call found and took (large quads' pixels by the estimate, composite
+       * rectangles).
+       */
       float callLargePixels = 0.0f;
       float callRectPixels = 0.0f;
       std::uint32_t callBuckets = 0U;
@@ -343,7 +369,9 @@ namespace moho
       return envSize > 0.0f ? envSize : ren_ParticleLowResSize;
     }
 
-    // Muzzle flashes (small, short-lived billboards) are pulled toward the camera by this fraction of their half size.
+    /**
+     * Muzzle flashes (small, short-lived billboards) are pulled toward the camera by this fraction of their half size.
+     */
     [[nodiscard]] float FlashPull()
     {
       static const float pull = [] {
@@ -353,11 +381,15 @@ namespace moho
       return pull;
     }
 
-    // The largest half size (world units) and the longest lifetime (game ticks) of a particle that is pulled.
+    /**
+     * The largest half size (world units) and the longest lifetime (game ticks) of a particle that is pulled.
+     */
     constexpr float kFlashHalfSize = 2.5f;
     constexpr float kFlashLifetimeTicks = 6.0f;
 
-    // Millions of pixels the viewport needs before the low-resolution path runs at all.
+    /**
+     * Millions of pixels the viewport needs before the low-resolution path runs at all.
+     */
     [[nodiscard]] float MinViewportMpix()
     {
       static const float envViewport = [] {
@@ -367,12 +399,16 @@ namespace moho
       return envViewport >= 0.0f ? envViewport : ren_ParticleLowResMinViewport;
     }
 
-    // Begin calls so far, and the call before which the per-particle estimate is still wanted (EstimateWanted).
+    /**
+     * Begin calls so far, and the call before which the per-particle estimate is still wanted (EstimateWanted).
+     */
     std::uint64_t sBeginCalls = 0U;
     std::uint64_t sEstimateWantedUntil = 0U;
     bool sEstimateReleased = true;
 
-    // The soft particles level, 0 to 2.
+    /**
+     * The soft particles level, 0 to 2.
+     */
     [[nodiscard]] int SoftLevel()
     {
       static const int envLevel = [] {
@@ -382,7 +418,9 @@ namespace moho
       return std::clamp(envLevel >= 0 ? envLevel : ren_SoftParticles, 0, 2);
     }
 
-    // The longest soft edge in world units (0: off).
+    /**
+     * The longest soft edge in world units (0: off).
+     */
     [[nodiscard]] float SoftDistance()
     {
       static const float envScale = [] {
@@ -393,15 +431,23 @@ namespace moho
       return kSoftDistance[SoftLevel()] * std::max(scale, 0.0f);
     }
 
-    // The effect patch (PatchWanted / ApplyLive): the viewport the low-resolution path could use. Until a particle pass
-    // has measured the viewport it draws into, the back buffer's size stands in (a head of the device context; unknown
-    // counts as big enough, which patches, as before); after that the viewports of the last 600 passes decide, so a
-    // second, smaller view does not drop the patch and a resize to a big window takes it again.
+    /**
+     * The effect patch (PatchWanted / ApplyLive): the viewport the low-resolution path could use. Until a particle pass
+     * has measured the viewport it draws into, the back buffer's size stands in (a head of the device context; unknown
+     * counts as big enough, which patches, as before); after that the viewports of the last 600 passes decide, so a
+     * second, smaller view does not drop the patch and a resize to a big window takes it again.
+     */
     bool sViewportMeasured = false;
     std::uint64_t sBigViewportUntil = 0U;
-    // What the particle effect in use was built for: the last answers of PatchWanted and VerticesWanted.
+    /**
+     * What the particle effect in use was built for: the last answers of PatchWanted and those below it.
+     */
     bool sBuiltWanted = false;
     bool sBuiltVertices = false;
+    bool sBuiltMerge = false;
+    bool sBuiltTrim = false;
+    bool sBuiltRamp = false;
+    bool sBuiltCoarse = false;
 
     [[nodiscard]] bool ViewportCanTakeLowRes()
     {
@@ -420,8 +466,10 @@ namespace moho
       return static_cast<float>(head.mWidth) * static_cast<float>(head.mHeight) >= MinViewportMpix() * 1.0e6f;
     }
 
-    // Whether the particle effect should have the patch now: the soft particles are on, or the low-resolution path is
-    // on and the viewport can take it. SCFA_NO_RENDER_ADDITIONS=1 and /noparticlelowres leave the effect alone.
+    /**
+     * Whether the particle effect should have the patch now: the soft particles are on, or the low-resolution path is
+     * on and the viewport can take it. SCFA_NO_RENDER_ADDITIONS=1 and /noparticlelowres leave the effect alone.
+     */
     [[nodiscard]] bool PatchWantedNow()
     {
       static const bool noLowRes =
@@ -432,8 +480,10 @@ namespace moho
       return SoftDistance() > 0.0f || ren_ParticleDiscard > 0.0f || (Mode() > 0 && ViewportCanTakeLowRes());
     }
 
-    // Called by every particle pass before it decides anything: with the low-resolution path on, remembers whether the
-    // viewport is one it could use.
+    /**
+     * Called by every particle pass before it decides anything: with the low-resolution path on, remembers whether the
+     * viewport is one it could use.
+     */
     void NoteViewport(
       const int mode
     )
@@ -456,8 +506,10 @@ namespace moho
       }
     }
 
-    // Whether the effect has the full-screen passes of the patch. Looked up once per effect object: a lookup by name
-    // walks the effect's techniques, and every particle pass of every view asks.
+    /**
+     * Whether the effect has the full-screen passes of the patch. Looked up once per effect object: a lookup by name
+     * walks the effect's techniques, and every particle pass of every view asks.
+     */
     [[nodiscard]] bool HasPatchTechniques(
       State& state,
       CD3DEffect& effect
@@ -518,11 +570,15 @@ namespace moho
       state.depthReady = false;
     }
 
-    // Render target formats of the backends' table (DxgiFormats.cpp): B8G8R8A8 and R16G16B16A16_FLOAT.
+    /**
+     * Render target formats of the backends' table (DxgiFormats.cpp): B8G8R8A8 and R16G16B16A16_FLOAT.
+     */
     constexpr std::uint32_t kByteTargetFormat = 2U;
     constexpr std::uint32_t kFloatTargetFormat = 9U;
 
-    // The low-resolution targets for this viewport; false when they cannot be made.
+    /**
+     * The low-resolution targets for this viewport; false when they cannot be made.
+     */
     bool EnsureTargets(
       State& state,
       const std::uint32_t scale,
@@ -593,8 +649,21 @@ namespace moho
       );
     }
 
-    // The soft particles keep the copy bound from the first bucket that needs it to the end of the call, whatever the
-    // low-resolution passes do.
+    /**
+     * What the shaders read as the scene depth: the copy, or the depth target itself where a draw may read it (the
+     * particle pass writes no depth).
+     */
+    std::shared_ptr<scfa::gal::DepthStencilTarget> SceneDepth(
+      const State& state
+    )
+    {
+      return state.device->SamplesDepth(state.saved.depthStencil) ? state.saved.depthStencil : state.sceneCopy;
+    }
+
+    /**
+     * The soft particles keep it bound from the first bucket that needs it to the end of the call, whatever the
+     * low-resolution passes do.
+     */
     void BindSceneDepth(
       State& state,
       const bool bind
@@ -603,17 +672,22 @@ namespace moho
       Variables& vars = GetVariables();
       if (vars.sceneDepth.Exists()) {
         vars.sceneDepth.mEffectVariable->SetDepthStencil(
-          bind || state.softBound ? state.sceneCopy : std::shared_ptr<scfa::gal::DepthStencilTarget>()
+          bind || state.softBound ? SceneDepth(state) : std::shared_ptr<scfa::gal::DepthStencilTarget>()
         );
       }
     }
 
-    // A sampled copy of the scene depth: the depth buffer itself stays a depth output (sampling it would move it
-    // between states for every run).
+    /**
+     * A sampled copy of the scene depth where the depth buffer itself has to stay a depth output (sampling it would
+     * move it between states for every run).
+     */
     bool CopySceneDepth(
       State& state
     )
     {
+      if (state.device->SamplesDepth(state.saved.depthStencil)) {
+        return true;
+      }
       if (state.sceneCopyFresh) {
         return true; // the soft particles took it already in this call; the particle pass writes no depth
       }
@@ -686,8 +760,10 @@ namespace moho
       );
     }
 
-    // The farthest scene depth of each low-resolution pixel's footprint, into the depth target (once per RenderEffects
-    // call).
+    /**
+     * The farthest scene depth of each low-resolution pixel's footprint, into the depth target (once per RenderEffects
+     * call).
+     */
     bool DownsampleDepth(
       State& state
     )
@@ -792,11 +868,42 @@ namespace moho
       return sBuiltVertices;
     }
 
+    bool MergeWanted()
+    {
+      sBuiltMerge = ParticleMergeWanted();
+      return sBuiltMerge;
+    }
+
+    bool TrimWanted()
+    {
+      sBuiltTrim = ParticleTrimWanted();
+      return sBuiltTrim;
+    }
+
+    bool RampWanted()
+    {
+      sBuiltRamp = ParticleRampWanted();
+      return sBuiltRamp;
+    }
+
+    bool CoarseWanted()
+    {
+      sBuiltCoarse = ParticleCoarseWanted();
+      return sBuiltCoarse;
+    }
+
     bool ApplyLive()
     {
       const bool wanted = PatchWantedNow();
       const bool vertices = ParticleVerticesWanted(); // turned off, their techniques may stay: nothing selects them
-      if (wanted == sBuiltWanted && (!vertices || sBuiltVertices)) {
+      const bool merge = ParticleMergeWanted();
+      const bool trim = ParticleTrimWanted();
+      const bool ramp = ParticleRampWanted();
+      const bool coarse = ParticleCoarseWanted();
+      if (
+        wanted == sBuiltWanted && ramp == sBuiltRamp && (!vertices || sBuiltVertices) && (!merge || sBuiltMerge) &&
+        (!trim || sBuiltTrim) && (!coarse || sBuiltCoarse)
+      ) {
         return false;
       }
       scfa::gal::Device* const galDevice = scfa::gal::Device::GetInstance();
@@ -808,6 +915,10 @@ namespace moho
       }
       sBuiltWanted = wanted; // set first: a failed rebuild must not repeat every frame
       sBuiltVertices = vertices;
+      sBuiltMerge = merge;
+      sBuiltTrim = trim;
+      sBuiltRamp = ramp;
+      sBuiltCoarse = coarse;
       const auto started = std::chrono::steady_clock::now();
       const bool rebuilt = static_cast<CD3DDeviceResources*>(resources)->ReloadEffectNamed("particle");
       scfa::Logf(
@@ -835,6 +946,8 @@ namespace moho
       state.softActive = false;
       state.softBound = false;
       state.sceneCopyFresh = false;
+      state.ahead = false;
+      state.taken.clear();
       const int mode = Mode();
       const float softDistance = SoftDistance();
       NoteViewport(mode); // before any early return: it is what decides whether the effect gets the patch at all
@@ -930,8 +1043,10 @@ namespace moho
       return true;
     }
 
-    // Soft particles: copies the scene depth once per call (shared with the low-resolution path) and binds it to the
-    // particle effect. A copy that fails turns them off.
+    /**
+     * Soft particles: copies the scene depth once per call (shared with the low-resolution path) and binds it to the
+     * particle effect. A copy that fails turns them off.
+     */
     static void EnsureSoftDepth()
     {
       State& state = GetState();
@@ -958,11 +1073,10 @@ namespace moho
       BindSceneDepth(state, true);
     }
 
-    // Whether one bucket whose large quads are estimated as `stats` is worth the cost of its passes: it must hold
-    // `ren_ParticleLowResMinMpix` million pixels of large quads (the fill saved has to exceed the fixed cost of the.
-    static bool WorthIt(
-      const LargeQuadStats& stats
-    )
+    /**
+     * What a bucket's large quads have to come to before its passes are worth their cost, on the call's viewport.
+     */
+    static Price CurrentPrice()
     {
       static const float envMinimum = [] {
         double value = 0.0;
@@ -974,24 +1088,19 @@ namespace moho
       }();
       const float minimum = envMinimum >= 0.0f ? envMinimum : ren_ParticleLowResMinMpix;
       const float overdraw = envOverdraw >= 0.0f ? envOverdraw : ren_ParticleLowResMinOverdraw;
-      if (stats.count == 0U || stats.pixels < minimum * 1.0e6f) {
-        return false;
-      }
-      if (overdraw <= 0.0f) {
-        return true;
-      }
       const State& state = GetState();
-      const float width = std::max(
-        std::min(stats.right, static_cast<float>(state.savedViewport.Width)) - std::max(stats.left, 0.0f), 1.0f
-      );
-      const float height = std::max(
-        std::min(stats.bottom, static_cast<float>(state.savedViewport.Height)) - std::max(stats.top, 0.0f), 1.0f
-      );
-      return stats.pixels >= overdraw * width * height;
+      return {
+        minimum * 1.0e6f,
+        overdraw,
+        static_cast<float>(state.savedViewport.Width),
+        static_cast<float>(state.savedViewport.Height)
+      };
     }
 
-    // Opens the accumulation of one bucket whose large quads are estimated as `stats`: switches to the accumulation
-    // target. False (nothing changed): the scene depth could not be copied, draw the bucket as ever.
+    /**
+     * Opens the accumulation of one bucket whose large quads are estimated as `stats`: switches to the accumulation
+     * target. False (nothing changed): the scene depth could not be copied, draw the bucket as ever.
+     */
     static bool BeginAccumulate(
       const LargeQuadStats& stats
     )
@@ -1046,8 +1155,10 @@ namespace moho
       return true;
     }
 
-    // Composites the accumulation onto the scene, over the rectangle of the large quads that BeginAccumulate was
-    // given, and restores the scene target and every quad (mode 0).
+    /**
+     * Composites the accumulation onto the scene, over the rectangle of the large quads that BeginAccumulate was
+     * given, and restores the scene target and every quad (mode 0).
+     */
     static void Composite()
     {
       State& state = GetState();
@@ -1086,7 +1197,9 @@ namespace moho
       SetMode(state, 0);
     }
 
-    // SCFA_PARTICLE_LOWRES_DEBUG: describes one bucket with large quads now and then.
+    /**
+     * SCFA_PARTICLE_LOWRES_DEBUG: describes one bucket with large quads now and then.
+     */
     static void NoteBucket(
       const SParticleRenderBucket& bucket,
       const LargeQuadStats& stats
@@ -1141,9 +1254,19 @@ namespace moho
       // classes, textures) stays that of the full-resolution pass. (One composite for several buckets drew every small
       // quad over every large one, which moved the picture.)
       LargeQuadStats stats;
-      ParticleBucketLargeStats(bucket, state.gate, frameValue + frameAlpha, stats);
-      NoteBucket(bucket, stats);
-      if (!WorthIt(stats) || !BeginAccumulate(stats)) {
+      bool takes = false;
+      if (state.ahead) {
+        const auto found = std::find_if(state.taken.begin(), state.taken.end(), [&bucket](const auto& one) {
+          return one.first == &bucket;
+        });
+        takes = found != state.taken.end();
+        stats = takes ? found->second : stats;
+      } else {
+        ParticleBucketLargeStats(bucket, state.gate, frameValue + frameAlpha, stats);
+        NoteBucket(bucket, stats);
+        takes = Pays(stats, CurrentPrice());
+      }
+      if (!takes || !BeginAccumulate(stats)) {
         DrawParticleBucket(bucket, ParticleDrawPass::Normal);
         return true;
       }
@@ -1160,6 +1283,31 @@ namespace moho
     {
       const State& state = GetState();
       return state.active && state.lowActive && ParticleLowResEligible(bucket);
+    }
+
+    bool TakesBucket(
+      SParticleRenderBucket& bucket,
+      const float frameValue,
+      const float frameAlpha
+    )
+    {
+      if (ren_ParticleLowResAhead <= 0) {
+        return true;
+      }
+      State& state = GetState();
+      state.ahead = true;
+      const Price price = CurrentPrice();
+      if (!PrepareParticleBucket(bucket, frameValue) || !CanPay(ParticleBucketCount(bucket), price)) {
+        return false;
+      }
+      LargeQuadStats stats;
+      ParticleBucketLargeStats(bucket, state.gate, frameValue + frameAlpha, stats);
+      NoteBucket(bucket, stats);
+      if (!Pays(stats, price)) {
+        return false;
+      }
+      state.taken.emplace_back(&bucket, stats);
+      return true;
     }
 
     void End()

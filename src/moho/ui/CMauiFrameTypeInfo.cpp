@@ -87,8 +87,10 @@ void moho::register_CMauiFrameTypeInfoStartup()
   (void)AcquireCMauiFrameTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CMauiFrameTypeInfoStartup_050fa0,
   moho::register_CMauiFrameTypeInfoStartup

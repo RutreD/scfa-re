@@ -10,20 +10,18 @@ How FAF players get from today's unchanged FAF client to games where the engine 
 
 ## Stage 1: the legacy launch (built, being tested)
 
-FAF's unchanged Java client starts the engine for FAF Develop games through its usual GPGNet and Java ICE adapter, by a wrapper set as the client's executable decorator ([LEGACY_GPGNET.md](LEGACY_GPGNET.md)). The engine says in the lobby that the adapter carries the game, with no promise about connection speed or performance.
+FAF's unchanged Java client starts the engine for FAF, FAF Beta and FAF Develop games through its usual GPGNet and Java ICE adapter, by a wrapper in the client's setting "Command Line Format for Executable" ([LEGACY_GPGNET.md](LEGACY_GPGNET.md)). Setup offers to set it, and the wrapper is in the x64 package. The engine says in the lobby that the adapter carries the game, with no promise about connection speed or performance.
 
-Needs nothing from FAF. Costs the player one setting.
+Needs nothing from FAF. Costs the player one answer in setup.
 
-**Passed when**, on FAF Develop with the real client:
+**Passed when**, on FAF and FAF Develop with the real client:
 
-1. Custom games hosted and joined with our engine on every seat, and mixed with the original exe; matchmaker games where FAF Develop has a queue.
+1. Custom games hosted and joined with our engine on every seat, and mixed with the original exe; matchmaker games.
 2. Games run to their end with no desync. Results and the replay reach FAF (the replay in the vault, the game's result on the player's page).
 3. The notice shows and closes, by itself and by its X.
-4. With the decorator set, other featured mods start FAF's exe exactly as without it, and FAF Develop replays play in the engine.
-5. Refusals tell the player why: an unsigned copy, another featured mod.
+4. With the setting, other featured mods and game versions the engine doesn't have start FAF's exe with the same arguments as without it, and replays play in the engine.
+5. Refusals tell the player why.
 6. Rig scenario `2p-legacy-jar` passes in CI-like runs, alongside the unit tests.
-
-**Then:** ship `scfa-faf-wrap.exe` in the release archive and let scfa-re-setup offer to set the decorator, so players don't copy files by hand.
 
 ## Stage 2: the engine's own network behind FAF's client
 
@@ -46,7 +44,7 @@ What only the client can do, offered once stages 1 and 2 have a record of real g
 1. **No version stamp for our exe**: #3591 again, or the same check in another form. Then FAF's file list can carry our exe as `ForgedAlliance.exe` for FAF Develop, and the wrapper goes.
 2. **The handoff** ([LAUNCHER_HANDOFF.md](LAUNCHER_HANDOFF.md)): the client hands the game its sign-in and the game to play, and runs no adapter for it. This is the end state: the engine owns its network and its lobby connection.
 3. **Return to a match after a crash**, which needs whoever holds the lobby connection to replay `JoinGame` and `ConnectToPeer` to the restarted game ([LAUNCHER_NATIVE_NETWORK.md](LAUNCHER_NATIVE_NETWORK.md#when-the-game-crashes-in-a-match)).
-4. **Featured mods beyond FAF Develop**, one at a time, each with its own replay parity record.
+4. **Featured mods beyond FAF, FAF Beta and FAF Develop**, one at a time, each with its own replay parity record.
 
 Until FAF takes these, our own build of the client (which has the handoff) remains the way to try them.
 

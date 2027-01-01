@@ -16,6 +16,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "moho/ai/CAiBrain.h"
 #include "moho/ai/IAiNavigator.h"
+#include "moho/ai/SteeringAhead.h"
 #include "moho/console/CConCommand.h"
 #include "moho/console/CVarAccess.h"
 #include "moho/math/QuaternionMath.h"
@@ -28,6 +29,8 @@
 #include "moho/sim/COGrid.h"
 #include "moho/sim/CSimConVarBase.h"
 #include "moho/sim/SFootprint.h"
+#include "moho/sim/SimSharedField.h"
+#include "platform/NanSign.h"
 #include "moho/sim/Sim.h"
 #include "moho/task/CTaskThread.h"
 #include "moho/unit/core/Unit.h"
@@ -79,7 +82,9 @@ namespace
     return (static_cast<std::uint8_t>(value) & static_cast<std::uint8_t>(flag)) != 0u;
   }
 
-  // `moho::NormalizeVectorInto` by value.
+  /**
+   * `moho::NormalizeVectorInto` by value.
+   */
   [[nodiscard]] moho::math::Vector3f NormalizedOrZero(
     const moho::math::Vector3f& source
   ) noexcept
@@ -89,7 +94,9 @@ namespace
     return out;
   }
 
-  // The con-var instance's value, read raw.
+  /**
+   * The con-var instance's value, read raw.
+   */
   [[nodiscard]] float ReadSteeringAirTolerance(
     Sim* const sim
   )
@@ -268,25 +275,6 @@ namespace
   // moho::func_IsSourceUnit is defined at namespace-moho file scope below so
   // COGrid::UnitIsBlocked can invoke it cross-TU by name.
 
-  [[nodiscard]] float ComputeCollisionQueryRadius(
-    const Unit& owner,
-    const CAiPathSpline* path
-  ) noexcept
-  {
-    const RUnitBlueprint* const blueprint = owner.GetBlueprint();
-    if (!blueprint) {
-      return 0.0f;
-    }
-
-    const float unitRadius = std::max(blueprint->mSizeX, blueprint->mSizeZ);
-    const std::size_t pathNodeCount = path ? path->nodes.size() : 0u;
-    const float pathTravelDistance = static_cast<float>(pathNodeCount) * blueprint->Physics.MaxSpeed * 0.1f;
-    const float brakingDistance = (blueprint->Physics.MaxAcceleration > 0.0f)
-      ? (blueprint->Physics.MaxSpeed * blueprint->Physics.MaxSpeed) / (blueprint->Physics.MaxAcceleration * 2.0f)
-      : 0.0f;
-    return pathTravelDistance + brakingDistance + unitRadius;
-  }
-
   [[nodiscard]] bool ShouldIgnoreBrakingForCollisionPair(
     const Unit& first,
     const Unit& second
@@ -296,12 +284,11 @@ namespace
       return false;
     }
 
-    const CFormationInstance* const firstFormation = first.mInfoCache.mFormationLayer;
-    if (!firstFormation) {
+    if (!first.mInfoCache.HasFormation()) {
       return false;
     }
 
-    return firstFormation == second.mInfoCache.mFormationLayer;
+    return first.mInfoCache.FormationKey() == second.mInfoCache.FormationKey();
   }
 
   [[nodiscard]] moho::math::Vector3f ResolvePathProbePosition(
@@ -397,177 +384,69 @@ namespace
     }
   }
 
-  void PredictCollisionForSteerings(
-    IAiSteering* primarySteering,
-    Unit* primaryUnit,
-    Unit* secondaryUnit,
-    IAiSteering* secondarySteering
+  /**
+   * Compares the ways of `holder` and `other` and writes what they meet with into the record of `holder`.
+   */
+  void PredictContact(
+    Unit& holder,
+    Unit& other
   )
   {
-    if (!primaryUnit || !secondaryUnit || !secondarySteering) {
+    CAiSteeringImpl& steering = *static_cast<CAiSteeringImpl*>(holder.AiSteering);
+    const CAiPathSpline* const holderPath = steering.mPath;
+    const CAiPathSpline* const otherPath = other.AiSteering->GetPath();
+    if (!holderPath && !otherPath) {
       return;
     }
 
-    CAiPathSpline* const secondaryPath = secondarySteering->GetPath();
-    CAiPathSpline* const primaryPath = primarySteering ? primarySteering->GetPath() : nullptr;
-    std::uint32_t secondaryStartNode = secondaryPath ? secondaryPath->mCurrentNodeIndex : 0u;
-    std::uint32_t primaryStartNode = primaryPath ? primaryPath->mCurrentNodeIndex : 0u;
-    if (!secondaryPath && !primaryPath) {
-      return;
+    SCollisionInfo& info = steering.mCollisionInfo;
+    if (info.mUnit.GetObjectPtr() == &other) {
+      STEER_NoteRecord(holder);
+      ResetCollisionInfo(info);
     }
 
-    SCollisionInfo* const collisionInfo = secondarySteering->GetColInfo();
-    if (!collisionInfo) {
-      return;
-    }
-
-    if (collisionInfo->mUnit.GetObjectPtr() == secondaryUnit) {
-      ResetCollisionInfo(*collisionInfo);
-    }
-
-    const bool ignoreBraking = ShouldIgnoreBrakingForCollisionPair(*primaryUnit, *secondaryUnit);
-    const std::int32_t tickBase =
-      (primaryUnit->SimulationRef != nullptr) ? static_cast<std::int32_t>(primaryUnit->SimulationRef->mCurTick) : 0;
-
-    // `secondarySteering` owns the collision record and its path walks
-    // `primaryUnit`; `primarySteering`'s path walks `secondaryUnit`, the unit
-    // being recorded. Each walk starts from its own unit's live
-    // position, which is what a unit without a path keeps for the whole scan.
-    moho::math::Vector3f primaryPos = primaryUnit->GetPosition();
-    moho::math::Vector3f secondaryPos = secondaryUnit->GetPosition();
-    moho::math::Vector3f prevPrimaryPos = primaryPos;
-    moho::math::Vector3f prevSecondaryPos = secondaryPos;
-    moho::math::Vector3f primaryVelocity = moho::math::Vector3f::Zero();
-    moho::math::Vector3f secondaryVelocity = moho::math::Vector3f::Zero();
-
-    const auto distanceSq = [](const moho::math::Vector3f& lhs, const moho::math::Vector3f& rhs) noexcept {
-      const float dx = lhs.x - rhs.x;
-      const float dy = lhs.y - rhs.y;
-      const float dz = lhs.z - rhs.z;
-      return ((dz * dz) + (dy * dy)) + (dx * dx);
-    };
-
-    std::int32_t pathStep = 0;
-    while (true) {
-      if (collisionInfo->mCollisionType == COLLISIONTYPE_1 && collisionInfo->mTickGate < (pathStep + tickBase)) {
-        break;
-      }
-
-      if (secondaryPath) {
-        const std::uint32_t index = secondaryStartNode + static_cast<std::uint32_t>(pathStep);
-        if (index >= secondaryPath->mNodeCount) {
-          return;
-        }
-
-        const CPathPoint* const node = secondaryPath->TryGetNode(index);
-        if (!node) {
-          return;
-        }
-
-        primaryPos = node->mPosition;
-        primaryVelocity = (pathStep == 0) ? primaryUnit->GetVelocity() : (primaryPos - prevPrimaryPos);
-        prevPrimaryPos = primaryPos;
-      }
-
-      if (primaryPath) {
-        const std::uint32_t index = primaryStartNode + static_cast<std::uint32_t>(pathStep);
-        if (index >= primaryPath->mNodeCount) {
-          return;
-        }
-
-        const CPathPoint* const node = primaryPath->TryGetNode(index);
-        if (!node) {
-          return;
-        }
-
-        secondaryPos = node->mPosition;
-        secondaryVelocity = (pathStep == 0) ? secondaryUnit->GetVelocity() : (secondaryPos - prevSecondaryPos);
-        prevSecondaryPos = secondaryPos;
-      }
-
-      if (
-        UnitsWillCollide(
-          primaryVelocity, *secondaryUnit, *primaryUnit, primaryPos, secondaryPos, secondaryVelocity, ignoreBraking
-        )
-      ) {
-        const float existingCollisionDistSq =
-          collisionInfo->mUnit.GetObjectPtr() != nullptr ? distanceSq(primaryPos, collisionInfo->mPos) : 9999.0f;
-        const float newCollisionDistSq = distanceSq(primaryPos, secondaryPos);
-        if (existingCollisionDistSq > newCollisionDistSq) {
-          collisionInfo->mCollisionType = COLLISIONTYPE_1;
-          collisionInfo->mPos = secondaryPos;
-          collisionInfo->mUnit.Set(secondaryUnit);
-          collisionInfo->mTickGate = pathStep + tickBase;
-          AI_WakeSteering(primaryUnit); // the record is its steering's
-          return;
-        }
-      }
-
-      pathStep += 3;
+    const std::int32_t tick = holder.SimulationRef ? static_cast<std::int32_t>(holder.SimulationRef->mCurTick) : 0;
+    SContactRecord record{info.mUnit.GetObjectPtr(), info.mPos, info.mCollisionType, info.mTickGate};
+    if (
+      STEER_FindContact(
+        {&holder, holderPath, holderPath ? holderPath->mCurrentNodeIndex : 0u},
+        {&other, otherPath, otherPath ? otherPath->mCurrentNodeIndex : 0u},
+        tick,
+        record
+      )
+    ) {
+      STEER_NoteRecord(holder);
+      info.mCollisionType = record.mType;
+      info.mPos = record.mPos;
+      info.mUnit.Set(&other);
+      info.mTickGate = record.mTickGate;
+      AI_WakeSteering(&holder); // the record is its steering's
     }
   }
 
   /**
    * Candidate gather of `CAiSteeringImpl::CheckCollisions` (ahead of this). Sphere-queries the occupation grid around
-   * the owner and sorts the unit hits, in grid order.
+   * the owner, in grid order.
    */
-  void CollectCollisionCandidates(
-    CAiSteeringImpl& steering,
-    scfa::core::FastVectorN<Unit*, 10>& preferred,
-    scfa::core::FastVectorN<Unit*, 10>& deferred
+  void CollectUnitsNearPath(
+    const CAiSteeringImpl& steering,
+    scfa::core::FastVectorN<Unit*, 20>& units
   )
   {
     Unit* const owner = steering.mOwnerUnit;
-    if (!owner || !owner->SimulationRef || !owner->SimulationRef->mOGrid) {
+    if (!owner->SimulationRef || !owner->SimulationRef->mOGrid) {
       return;
     }
 
-    // Sphere {owner position, query radius}, unit mask 0x100, through
-    // COGrid::ForAllEntitiesIterator.
-    const float queryRadius = ComputeCollisionQueryRadius(*owner, steering.mPath);
-    const moho::math::Sphere3f querySphere{owner->GetPosition(), queryRadius};
+    const moho::math::Sphere3f querySphere{owner->GetPosition(), STEER_LookRadius(*owner, steering.mPath)};
     scfa::core::FastVectorN<CollisionResult, 20> collisions{};
     owner->SimulationRef->mOGrid->ForAllEntitiesIterator(collisions, ENTITYTYPE_Unit, querySphere);
-
-    // Every hit, in grid order.
     for (const CollisionResult& hit : collisions) {
       Entity* const entity = hit.sourceEntity;
       Unit* const candidate = entity ? entity->IsUnit() : nullptr;
-      if (!candidate) {
-        continue;
+      if (candidate && !func_IsSourceUnit(2, *owner, candidate) && candidate->AiSteering) {
+        units.PushBack(candidate);
       }
-
-      if (func_IsSourceUnit(2, *owner, candidate)) {
-        continue;
-      }
-
-      IAiSteering* const candidateSteering = candidate->AiSteering;
-      if (!candidateSteering) {
-        continue;
-      }
-
-      CAiPathSpline* const candidatePath = candidateSteering->GetPath();
-      if (candidatePath && candidatePath->mPathType == PT_2) {
-        continue;
-      }
-
-      // Same army (Entity::ArmyRef) and the candidate does not
-      // outrank the owner, so the candidate yields. The call is
-      // candidate->IsHigherPriorityThan(owner).
-      if (candidate->ArmyRef == owner->ArmyRef && !candidate->IsHigherPriorityThan(owner)) {
-        deferred.PushBack(candidate);
-        continue;
-      }
-
-      // The owner only yields to a unit on a path or one that can fly.
-      if (!candidatePath) {
-        const RUnitBlueprint* const candidateBlueprint = candidate->GetBlueprint();
-        if (!candidateBlueprint || !candidateBlueprint->Air.CanFly) {
-          continue;
-        }
-      }
-
-      preferred.PushBack(candidate);
     }
   }
 
@@ -687,7 +566,7 @@ namespace
       const float sideFacing =
         ((side.y * awayFromCollider.y) + (side.z * awayFromCollider.z)) + (side.x * awayFromCollider.x);
       if (!(sideFacing > 0.0f)) {
-        side = {-0.0f - side.x, -0.0f - side.y, -0.0f - side.z};
+        side = {platform::Minus(side.x), platform::Minus(side.y), platform::Minus(side.z)};
       }
 
       if (headingAlignment > kConeCos) {
@@ -926,6 +805,143 @@ bool moho::func_IsSourceUnit(
   return owner.IsHigherPriorityThan(candidate);
 }
 
+float moho::STEER_LookRadius(
+  const Unit& owner,
+  const CAiPathSpline* const path
+) noexcept
+{
+  const RUnitBlueprint* const blueprint = owner.GetBlueprint();
+  if (!blueprint) {
+    return 0.0f;
+  }
+
+  const float unitRadius = std::max(blueprint->mSizeX, blueprint->mSizeZ);
+  const std::size_t pathNodeCount = path ? path->nodes.size() : 0u;
+  const float pathTravelDistance = static_cast<float>(pathNodeCount) * blueprint->Physics.MaxSpeed * 0.1f;
+  const float brakingDistance = (blueprint->Physics.MaxAcceleration > 0.0f)
+    ? (blueprint->Physics.MaxSpeed * blueprint->Physics.MaxSpeed) / (blueprint->Physics.MaxAcceleration * 2.0f)
+    : 0.0f;
+  return pathTravelDistance + brakingDistance + unitRadius;
+}
+
+ELookRole moho::STEER_LookRole(
+  const Unit& owner,
+  const Unit& candidate,
+  const CAiPathSpline* const path
+) noexcept
+{
+  if (path && path->mPathType == PT_2) {
+    return ELookRole::None;
+  }
+
+  // Same army (Entity::ArmyRef) and the candidate does not outrank the owner, so the candidate yields. The call is
+  // candidate->IsHigherPriorityThan(owner).
+  if (candidate.ArmyRef == owner.ArmyRef && !candidate.IsHigherPriorityThan(&owner)) {
+    return ELookRole::Yields;
+  }
+
+  // The owner only yields to a unit on a path or one that can fly.
+  if (!path) {
+    const RUnitBlueprint* const blueprint = candidate.GetBlueprint();
+    if (!blueprint || !blueprint->Air.CanFly) {
+      return ELookRole::None;
+    }
+  }
+  return ELookRole::Yielded;
+}
+
+bool moho::STEER_FindContact(
+  const SContactSide& holder,
+  const SContactSide& other,
+  const std::int32_t tick,
+  SContactRecord& record
+) noexcept
+{
+  const Unit& holderUnit = *holder.mUnit;
+  const Unit& otherUnit = *other.mUnit;
+  const bool ignoreBraking = ShouldIgnoreBrakingForCollisionPair(holderUnit, otherUnit);
+
+  // Each walk starts from its own unit's live position, which is what a unit without a path keeps for the whole scan.
+  moho::math::Vector3f holderPos = holderUnit.GetPosition();
+  moho::math::Vector3f otherPos = otherUnit.GetPosition();
+  moho::math::Vector3f prevHolderPos = holderPos;
+  moho::math::Vector3f prevOtherPos = otherPos;
+  moho::math::Vector3f holderVelocity = moho::math::Vector3f::Zero();
+  moho::math::Vector3f otherVelocity = moho::math::Vector3f::Zero();
+
+  const auto distanceSq = [](const moho::math::Vector3f& lhs, const moho::math::Vector3f& rhs) noexcept {
+    const float dx = lhs.x - rhs.x;
+    const float dy = lhs.y - rhs.y;
+    const float dz = lhs.z - rhs.z;
+    return ((dz * dz) + (dy * dy)) + (dx * dx);
+  };
+
+  for (std::int32_t pathStep = 0;; pathStep += 3) {
+    if (record.mType == COLLISIONTYPE_1 && record.mTickGate < (pathStep + tick)) {
+      return false;
+    }
+
+    if (holder.mPath) {
+      const CPathPoint* const node = holder.mPath->TryGetNode(holder.mNode + static_cast<std::uint32_t>(pathStep));
+      if (!node) {
+        return false;
+      }
+      holderPos = node->mPosition;
+      holderVelocity = (pathStep == 0) ? holderUnit.GetVelocity() : (holderPos - prevHolderPos);
+      prevHolderPos = holderPos;
+    }
+
+    if (other.mPath) {
+      const CPathPoint* const node = other.mPath->TryGetNode(other.mNode + static_cast<std::uint32_t>(pathStep));
+      if (!node) {
+        return false;
+      }
+      otherPos = node->mPosition;
+      otherVelocity = (pathStep == 0) ? otherUnit.GetVelocity() : (otherPos - prevOtherPos);
+      prevOtherPos = otherPos;
+    }
+
+    if (UnitsWillCollide(holderVelocity, otherUnit, holderUnit, holderPos, otherPos, otherVelocity, ignoreBraking)) {
+      const float knownDistanceSq = record.mUnit != nullptr ? distanceSq(holderPos, record.mPos) : 9999.0f;
+      if (knownDistanceSq > distanceSq(holderPos, otherPos)) {
+        record = {&otherUnit, otherPos, COLLISIONTYPE_1, pathStep + tick};
+        return true;
+      }
+    }
+  }
+}
+
+void moho::STEER_LookAmong(
+  CAiSteeringImpl& steering,
+  Unit* const* const units,
+  const std::size_t count
+)
+{
+  Unit& owner = *steering.mOwnerUnit;
+  scfa::core::FastVectorN<Unit*, 10> preferred;
+  scfa::core::FastVectorN<Unit*, 10> deferred;
+  for (std::size_t i = 0; i < count; ++i) {
+    Unit* const candidate = units[i];
+    switch (STEER_LookRole(owner, *candidate, candidate->AiSteering->GetPath())) {
+    case ELookRole::Yielded:
+      preferred.PushBack(candidate);
+      break;
+    case ELookRole::Yields:
+      deferred.PushBack(candidate);
+      break;
+    default:
+      break;
+    }
+  }
+
+  for (Unit* const candidate : preferred) {
+    PredictContact(owner, *candidate);
+  }
+  for (Unit* const candidate : deferred) {
+    PredictContact(*candidate, owner);
+  }
+}
+
 scfa::RType* CAiSteeringImpl::sType = nullptr;
 
 namespace
@@ -978,6 +994,7 @@ CAiSteeringImpl::CAiSteeringImpl(
 
 CAiSteeringImpl::~CAiSteeringImpl()
 {
+  STEER_BeforeOther(); // sim_SteeringAhead
   Stop();
   if (mPath) {
     delete mPath;
@@ -1145,7 +1162,12 @@ CUnitMotion* CAiSteeringImpl::SetWaypoints(
 {
   AI_WakeSteering(mOwnerUnit);
   const int clampedCount = (waypoints != nullptr) ? std::clamp(waypointCount, 0, 4) : 0;
-  mWaypointCount = clampedCount;
+  if (clampedCount > 0) {
+    STEER_NoteWaypoint(*this); // sim_SteeringAhead
+  } else {
+    STEER_BeforeChange(*this);
+  }
+  SIM_SharedWrite(mWaypointCount, clampedCount); // SimSharedField.h
 
   // Sim-log trace of the waypoint list.
   Sim* const sim = (mOwnerUnit != nullptr) ? mOwnerUnit->SimulationRef : nullptr;
@@ -1158,13 +1180,14 @@ CUnitMotion* CAiSteeringImpl::SetWaypoints(
       sim->Logf(", <%f,%f>", static_cast<double>(waypoints[i].x), static_cast<double>(waypoints[i].z));
     }
   }
-  mCurrentWaypointIndex = 0;
+  SIM_SharedWrite(mCurrentWaypointIndex, 0);
   if (sim != nullptr) {
     sim->Logf(")\n");
   }
 
   if (clampedCount > 0) {
-    mNeedsWaypointRefresh = 1;
+    SIM_SharedWrite(mNeedsWaypointRefresh, 1u);
+    STEER_WaypointsSet(*this);
     return mUnitMotion;
   }
 
@@ -1181,7 +1204,7 @@ CUnitMotion* CAiSteeringImpl::SetWaypoints(
     UpdateMotionPathPointers(*this);
   }
 
-  mNeedsWaypointRefresh = 0;
+  SIM_SharedWrite(mNeedsWaypointRefresh, 0u);
   return mUnitMotion;
 }
 
@@ -1228,6 +1251,10 @@ void CAiSteeringImpl::SetCol(
   const moho::math::Vector3f& position
 )
 {
+  STEER_BeforeChange(*this);
+  if (mOwnerUnit) {
+    STEER_NoteRecord(*mOwnerUnit);
+  }
   mCollisionInfo.mCollisionType = type;
   mCollisionAvoidTarget = position;
   AI_WakeSteering(mOwnerUnit);
@@ -1242,7 +1269,8 @@ void CAiSteeringImpl::CalcAtTopSpeed1(
   const bool enabled
 )
 {
-  mTopSpeedFromCalc1 = static_cast<std::uint8_t>(enabled);
+  STEER_NoteWaypoint(*this); // sim_SteeringAhead
+  SIM_SharedWrite(mTopSpeedFromCalc1, static_cast<std::uint8_t>(enabled));
   ApplyTopSpeedPolicy(*this);
 }
 
@@ -1250,7 +1278,8 @@ void CAiSteeringImpl::CalcAtTopSpeed2(
   const bool enabled
 )
 {
-  mTopSpeedFromCalc2 = static_cast<std::uint8_t>(enabled);
+  STEER_NoteWaypoint(*this); // sim_SteeringAhead
+  SIM_SharedWrite(mTopSpeedFromCalc2, static_cast<std::uint8_t>(enabled));
   ApplyTopSpeedPolicy(*this);
 }
 
@@ -1258,15 +1287,16 @@ void CAiSteeringImpl::UseTopSpeed(
   const bool enabled
 )
 {
-  mForceTopSpeed = static_cast<std::uint8_t>(enabled);
+  STEER_NoteWaypoint(*this); // sim_SteeringAhead
+  SIM_SharedWrite(mForceTopSpeed, static_cast<std::uint8_t>(enabled));
 }
 
 int CAiSteeringImpl::GetVal() const
 {
-  if (mForceTopSpeed != 0) {
-    return mTopSpeedFromCalc1 != 0;
+  if (SIM_SharedRead(mForceTopSpeed) != 0) { // SimSharedField.h
+    return SIM_SharedRead(mTopSpeedFromCalc1) != 0;
   }
-  return mTopSpeedFromCalc2 != 0;
+  return SIM_SharedRead(mTopSpeedFromCalc2) != 0;
 }
 
 moho::math::Vector3f CAiSteeringImpl::TrySnapPosToWaypoint(
@@ -1306,11 +1336,15 @@ moho::math::Vector3f CAiSteeringImpl::TrySnapPosToWaypoint(
 void CAiSteeringImpl::Stop()
 {
   if (mPath) {
+    STEER_BeforeChange(*this);
     const bool hadRemaining = mPath->mCurrentNodeIndex < mPath->nodes.size();
     delete mPath;
     mPath = nullptr;
 
     mCollisionAvoidTarget = moho::math::Vector3f::Zero();
+    if (mOwnerUnit) {
+      STEER_NoteRecord(*mOwnerUnit);
+    }
     ResetCollisionInfo(mCollisionInfo);
 
     if (hadRemaining) {
@@ -1333,11 +1367,24 @@ void CAiSteeringImpl::UpdatePath(
   const bool allowContinuation
 )
 {
+  STEER_BeforeChange(*this);
+  if (mOwnerUnit) {
+    STEER_NoteRecord(*mOwnerUnit);
+  }
   ResetCollisionInfo(mCollisionInfo);
 
   if (!mPath) {
     mPath = new CAiPathSpline();
   }
+
+#if SCFA_ARCH_64BIT
+  if (
+    steering_ahead::gPhase == steering_ahead::EPhase::Walk &&
+    steering_ahead::TakePath(*this, pathMode, destination, allowContinuation)
+  ) {
+    return; // added in our engine implementation (sim_SteeringAhead)
+  }
+#endif
 
   if (!mOwnerUnit || mOwnerUnit->IsDead() || mOwnerUnit->IsBeingBuilt() || mOwnerUnit->DestroyQueued()) {
     return;
@@ -1353,7 +1400,9 @@ void CAiSteeringImpl::UpdatePath(
   }
 }
 
-/** Skips dead, being-built, destroy-queued and submerged owners, clears the collision state. */
+/**
+ * Skips dead, being-built, destroy-queued and submerged owners, clears the collision state.
+ */
 void CAiSteeringImpl::CheckCollisions()
 {
   if (!mOwnerUnit) {
@@ -1367,24 +1416,18 @@ void CAiSteeringImpl::CheckCollisions()
     return;
   }
 
+#if SCFA_ARCH_64BIT
+  ++steering_ahead::gLooks;
+  if (steering_ahead::gPhase == steering_ahead::EPhase::Walk && steering_ahead::TakeLook(*this)) {
+    return; // added in our engine implementation (sim_SteeringAhead)
+  }
+#endif
+  STEER_BeforeChange(*this);
+  STEER_NoteRecord(*mOwnerUnit);
   ResetCollisionInfo(mCollisionInfo);
-  scfa::core::FastVectorN<Unit*, 10> preferred;
-  scfa::core::FastVectorN<Unit*, 10> deferred;
-  CollectCollisionCandidates(*this, preferred, deferred);
-
-  for (Unit* candidate : preferred) {
-    if (!candidate || !candidate->AiSteering) {
-      continue;
-    }
-    PredictCollisionForSteerings(candidate->AiSteering, mOwnerUnit, candidate, this);
-  }
-
-  for (Unit* candidate : deferred) {
-    if (!candidate || !candidate->AiSteering) {
-      continue;
-    }
-    PredictCollisionForSteerings(this, candidate, mOwnerUnit, candidate->AiSteering);
-  }
+  scfa::core::FastVectorN<Unit*, 20> units;
+  CollectUnitsNearPath(*this, units);
+  STEER_LookAmong(*this, units.begin(), units.size());
 }
 
 bool CAiSteeringImpl::ProcessSplineMovement()
@@ -1586,7 +1629,9 @@ namespace
     &sim_SteeringSleep
   );
 
-  /// Whether every run of the task from now on changes nothing until something calls `AI_WakeSteering`.
+  /**
+   * Whether every run of the task from now on changes nothing until something calls `AI_WakeSteering`.
+   */
   [[nodiscard]] bool IsSteeringIdle(
     const CAiSteeringImpl& steering
   ) noexcept
@@ -1607,11 +1652,16 @@ namespace
       !unit->IsUnitState(UNITSTATE_Immobile) && unit->mUnitVarDat.mStunTicks == 0;
   }
 
-  /// sim_TaskSleepCheck: a task that asked to sleep runs on, and must still have nothing to do unless it was woken.
+  /**
+   * sim_TaskSleepCheck: a task that asked to sleep runs on, and must still have nothing to do unless it was woken.
+   */
   [[gnu::noinline]] void CheckSteeringAsleep(
     const CAiSteeringImpl& steering
   ) noexcept
   {
+    if (steering_ahead::gPhase == steering_ahead::EPhase::Walk) {
+      steering_ahead::TurnBegins(steering);
+    }
     CTaskThread* const thread = steering.mOwnerThread;
     if (thread == nullptr || !thread->mCheckAsleep || IsSteeringIdle(steering)) {
       return;
@@ -1626,13 +1676,18 @@ namespace
     thread->mCheckAsleep = false;
   }
 
-  /// Never inlined, like the check: `Execute` keeps the shape its stored build profile was recorded with.
+  /**
+   * Never inlined, like the check: `Execute` keeps the shape its stored build profile was recorded with.
+   */
   [[gnu::noinline]] void SleepIfIdle(
     const CAiSteeringImpl& steering
   ) noexcept
   {
     if (sim_SteeringSleep && IsSteeringIdle(steering)) {
       TaskSleepRequest(steering.mOwnerThread);
+    }
+    if (steering_ahead::gPhase == steering_ahead::EPhase::Walk) {
+      steering_ahead::TurnEnds(steering);
     }
   }
 } // namespace

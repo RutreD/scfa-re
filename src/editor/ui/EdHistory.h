@@ -7,7 +7,9 @@
 
 namespace scfa::editor
 {
-  /** A row of the History panel: a step (or the map as opened), where it sits, and whether it is done now. */
+  /**
+   * A row of the History panel: a step (or the map as opened), where it sits, and whether it is done now.
+   */
   struct EdHistoryRow
   {
     std::string label;
@@ -22,6 +24,8 @@ namespace scfa::editor
   [[nodiscard]] std::vector<EdHistoryRow>
   HistoryRows(const std::vector<std::string>& undo, const std::vector<std::string>& redo);
 
-  /** How to reach `target` from `current`: negative, that many Undos; positive, that many Redos. */
+  /**
+   * How to reach `target` from `current`: negative, that many Undos; positive, that many Redos.
+   */
   [[nodiscard]] int StepsTo(int current, int target);
 } // namespace scfa::editor

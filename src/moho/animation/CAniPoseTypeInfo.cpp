@@ -8,6 +8,7 @@
 
 #include "scfa/core/reflection/BadRefCast.h"
 #include "moho/animation/CAniPose.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
@@ -74,7 +75,7 @@ namespace
     pose.mBones.mOriginal = &pose.mBones.mInlineStorage;
 
     pose.mMaxOffset = 0.0f;
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_PoseDeltaRest
     // The engine's own fields have no constructor here either: the load writes through mEditWatch (ForgetKnownState
     // -> NoteEdited), so a stale pointer in the raw storage is a crash.
     pose.mKnownState = 0u;
@@ -135,10 +136,8 @@ void CAniPoseTypeInfo::Init()
  */
 scfa::RRef CAniPoseTypeInfo::NewRef()
 {
-  auto* const pose = static_cast<CAniPose*>(::operator new(sizeof(CAniPose), std::nothrow));
-  if (pose) {
-    InitializeDefaultPoseStorage(*pose);
-  }
+  auto* const pose = static_cast<CAniPose*>(::operator new(sizeof(CAniPose)));
+  InitializeDefaultPoseStorage(*pose);
 
   return MakePoseRef(pose);
 }
@@ -151,13 +150,7 @@ scfa::RRef CAniPoseTypeInfo::CpyRef(
   scfa::RRef* const sourceRef
 )
 {
-  auto* const pose = static_cast<CAniPose*>(::operator new(sizeof(CAniPose), std::nothrow));
-  if (pose) {
-    const CAniPose* const source = TryUpcastCAniPoseOrThrow(*sourceRef);
-    new (pose) CAniPose(*source);
-  }
-
-  return MakePoseRef(pose);
+  return scfa::CopyObjectRef(*TryUpcastCAniPoseOrThrow(*sourceRef));
 }
 
 /**
@@ -223,8 +216,10 @@ void moho::register_CAniPoseTypeInfoStartup()
   (void)AcquireCAniPoseTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CAniPoseTypeInfoStartup_e9036b,
   moho::register_CAniPoseTypeInfoStartup

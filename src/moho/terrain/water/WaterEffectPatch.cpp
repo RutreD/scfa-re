@@ -16,17 +16,21 @@ namespace moho::water
 
     constexpr size_t npos = string::npos;
 
-    // The two lookups of HighFidelityPS and the function the filter goes in front of.
+    /**
+     * The two lookups of HighFidelityPS and the function the filter goes in front of.
+     */
     constexpr string_view kReflectionLookup = "float4 unitReflections = tex2D(ReflectionSampler, refractionPos);";
     constexpr string_view kRefractionLookup = "float4 refractedPixels = tex2D(RefractionSampler, refractionPos);";
     constexpr string_view kPixelShader = "float4 HighFidelityPS(";
     constexpr string_view kResult = "returnPixels.rgb = water;";
 
-    // What the replaced lines call. All of it is declared before HighFidelityPS, after the samplers.
-    //
-    // ScfaFootprint: the size in uv of one screen pixel of the lookup position, per axis, limited so a wild normal
-    // cannot smear a reflection across the screen. The tap offsets are in units of that footprint: a rotated grid (4
-    // taps) and the same plus four between them (8).
+    /**
+     * What the replaced lines call. All of it is declared before HighFidelityPS, after the samplers.
+     *
+     * ScfaFootprint: the size in uv of one screen pixel of the lookup position, per axis, limited so a wild normal
+     * cannot smear a reflection across the screen. The tap offsets are in units of that footprint: a rotated grid (4
+     * taps) and the same plus four between them (8).
+     */
     constexpr const char* kDeclarations = R"HLSL(
 // ---- FAF water quality (WaterEffectPatch): filtered reflection and refraction lookups, see docs/WATER_QUALITY.md ----
 float3 scfa_WaterFilter = float3(0, 0, 0); // reflection taps (0, 4, 8), refraction taps (0, 4), shoreline blend (0, 1)

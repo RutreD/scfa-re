@@ -3231,7 +3231,7 @@
    "name": "DrawScreenTable",
    "help": "DrawScreenTable(x, y, rows, [color], [size]) - debug lines pinned at screen pixels x, y, drawn this tick; each row a string or { label, value }",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "x",
@@ -3272,7 +3272,7 @@
    "name": "DrawWorldText",
    "help": "DrawWorldText(position, text, color, [size]) - a debug label at a point on the map, drawn this tick",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "position",
@@ -5350,7 +5350,7 @@
    "name": "ResetEnvironment",
    "help": "ResetEnvironment() - takes back everything SetEnvironment asked on this side.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [],
    "signature": "help",
@@ -5710,7 +5710,7 @@
    "name": "SetEnvironment",
    "help": "SetEnvironment(table) - asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "environment",
@@ -10251,7 +10251,7 @@
    "state": "sim",
    "class": "CSlideManipulator",
    "name": "SetGoal",
-   "help": "RotateManipulator:SetGoal(self, degrees)",
+   "help": "CSlideManipulator:SetGoal(goal_x, goal_y, goal_z)",
    "origin": "game",
    "arguments": [
     {
@@ -10272,7 +10272,7 @@
    "state": "sim",
    "class": "CSlideManipulator",
    "name": "SetSpeed",
-   "help": "RotateManipulator:SetSpeed(self, degrees_per_second)",
+   "help": "CSlideManipulator:SetSpeed(speed)",
    "origin": "game",
    "arguments": [
     {
@@ -12246,7 +12246,7 @@
    "state": "sim",
    "class": "Projectile",
    "name": "SetAcceleration",
-   "help": "CSlideManipulator:SetAcceleration(acc)",
+   "help": "Projectile:SetAcceleration(accel)",
    "origin": "game",
    "arguments": [
     {
@@ -15379,7 +15379,7 @@
    "name": "SetWeaponBusy",
    "help": "UnitWeapon:SetWeaponBusy(busy)",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "busy",
@@ -15683,8 +15683,26 @@
      "type": "FileName"
     }
    ],
-   "returns": [],
-   "signature": "faf",
+   "returns": [
+    {
+     "name": "saved",
+     "type": "boolean"
+    },
+    {
+     "name": "why",
+     "type": "string",
+     "text": "a sentence for the player when `saved` is false",
+     "optional": true
+    }
+   ],
+   "signature": "notes",
+   "example": "local saved, why = CopyCurrentReplay(profile, 'my best game')\nif saved == false then\n    WARN(why)\nend",
+   "changed": [
+    {
+     "since": "2026.12.008",
+     "text": "copies the match that played last from the file it was recorded to, also when `/savereplay` chose that file. Before, it copied the profile's LastGame file, which could be an older match. It returns false when that match has no file on this computer or is still being recorded."
+    }
+   ],
    "file": "src/moho/sim/UserLuaFiles.cpp"
   },
   {
@@ -15777,7 +15795,7 @@
    "state": "user",
    "class": null,
    "name": "DecreaseBuildCountInQueue",
-   "help": "DecreaseBuildCountInQueue(queueIndex, count)",
+   "help": "DecreaseBuildCountInQueue(queueIndex, count, [factory]) - the factory on show, or the given one (engine addition)",
    "origin": "game",
    "arguments": [
     {
@@ -16212,6 +16230,30 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafGameFiles_InstallMod",
+   "help": "bool, string FafGameFiles_InstallMod(mod) - downloads and installs a featured mod's latest files alongside the loaded FAF game files (FafGameFiles_State).",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "mod",
+     "type": "string"
+    }
+   ],
+   "returns": [
+    {
+     "type": "bool"
+    },
+    {
+     "type": "string"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/LauncherUpdates.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafGameFiles_Prepare",
    "help": "bool FafGameFiles_Prepare(mod, version, modVersion) - readies FAF's game files of that version (FafGameFiles_State).",
    "origin": "scfa-re",
@@ -16362,6 +16404,25 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafLibrary_BugReportInfo",
+   "help": "table FafLibrary_BugReportInfo() - what a bug report attaches: {files, sends, crash, offer}.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [],
+   "returns": [
+    {
+     "name": "info",
+     "type": "table",
+     "text": "`files` (a list of `{name=, size=}`), `sends` (false when reports are only saved), `crash` (the time of the newest crash that wasn't sent, or an empty string) and `offer` (whether to ask about that crash)"
+    }
+   ],
+   "signature": "notes",
+   "text": "What a bug report would attach. The first call also starts keeping this run's log for one.",
+   "file": "src/moho/app/LauncherLibrary.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafLibrary_DeleteReview",
    "help": "number, string FafLibrary_DeleteReview{kind=, review=} - takes the player's review off FAF.",
    "origin": "scfa-re",
@@ -16487,7 +16548,7 @@
    "name": "FafLibrary_HasFetchedMod",
    "help": "bool FafLibrary_HasFetchedMod(uid) - whether an earlier replay left that mod in the app's cache.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "uid",
@@ -16974,10 +17035,57 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafLibrary_SendBugReport",
+   "help": "number, string FafLibrary_SendBugReport{what=, contact=, player=, attach=} - sends a bug report with the logs and the last crashes to this engine's developers.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "report",
+     "type": "table",
+     "text": "`what`, `contact`, `player` and `attach` (whether the logs and crashes go along)"
+    }
+   ],
+   "returns": [
+    {
+     "name": "id",
+     "type": "number",
+     "text": "the job's number for `FafLibrary_Job`, whose data is `{number=, sent=}` and whose path is the packed report; nil when the request can't be made"
+    },
+    {
+     "name": "why",
+     "type": "string",
+     "text": "the reason when `id` is nil"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/app/LauncherLibrary.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafLibrary_ShowBugReports",
+   "help": "bool FafLibrary_ShowBugReports() - opens the folder of the bug reports that weren't sent.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [],
+   "returns": [
+    {
+     "name": "opened",
+     "type": "boolean",
+     "text": "whether the folder opened; always false on Android"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/app/LauncherLibrary.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafLibrary_StopJob",
    "help": "FafLibrary_StopJob(id: number) - ends a download or a generated map's making that nobody wants any more.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "id",
@@ -16995,7 +17103,7 @@
    "name": "FafLibrary_TakeSharedMods",
    "help": "table FafLibrary_TakeSharedMods() - the UI mods the app took from a computer into the mods folder; their list, nil without any.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -17070,7 +17178,7 @@
    "name": "FafLibrary_UseFetchedMods",
    "help": "FafLibrary_UseFetchedMods(uids) - the mods in the app's cache that the replay just launched needs, until it ends.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "uids",
@@ -17128,7 +17236,7 @@
    "name": "FafOnline_Avatar",
    "help": "string, string FafOnline_Avatar(login) - the address of the picture FAF gave a player and its tip; nothing without.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "login",
@@ -17149,6 +17257,53 @@
     }
    ],
    "signature": "notes",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_BringToFront",
+   "help": "FafOnline_BringToFront() - brings the game's window up, or has its taskbar entry flash.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_CanHostServerGame",
+   "help": "bool, string FafOnline_CanHostServerGame() - whether this game can start a server on this computer, or why not.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "bool"
+    },
+    {
+     "type": "string"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_CanSteamInvite",
+   "help": "bool FafOnline_CanSteamInvite() - whether Steam friends can be invited to the lobby or room this player is in now.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "bool"
+    }
+   ],
+   "signature": "help",
    "file": "src/moho/app/OnlineLauncher.cpp"
   },
   {
@@ -17229,6 +17384,25 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_DisconnectLobby",
+   "help": "bool, string FafOnline_DisconnectLobby() - disconnects from FAF's lobby while keeping the sign-in token.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "bool"
+    },
+    {
+     "type": "string"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_FeaturedModFiles",
    "help": "bool, string FafOnline_FeaturedModFiles(mod) - whether the game can play on that featured mod (with a restart).",
    "origin": "scfa-re",
@@ -17273,7 +17447,7 @@
    "name": "FafOnline_GameListReady",
    "help": "bool FafOnline_GameListReady() - whether FAF's lobby has supplied the first game list, even an empty one.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -17295,7 +17469,7 @@
    "returns": [
     {
      "type": "table",
-     "text": "the games, each with its `mods`, `teams` and `players`"
+     "text": "the games, each with its `mods` and its `teams`, whose `players` have `login` and, once the lobby told us about them, `id`, `rating`, `games`, `country`, `clan`, `friend` and `foe`"
     }
    ],
    "signature": "notes",
@@ -17304,8 +17478,20 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_GiveUpRunningMatch",
+   "help": "FafOnline_GiveUpRunningMatch() - the player won't return to that match.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_Host",
-   "help": "bool, string FafOnline_Host{title, map, mod, password, visibility, ratingMin, ratingMax, enforceRating} - hosts a P2P game on FAF.",
+   "help": "bool, string FafOnline_Host{title, map, mod, password, visibility, ratingMin, ratingMax, enforceRating, steam} - hosts a P2P game on FAF; with steam, players who have Steam too are linked over it.",
    "origin": "scfa-re",
    "since": "2026.11.016",
    "arguments": [
@@ -17454,7 +17640,7 @@
    "name": "FafOnline_LiveReplay",
    "help": "bool, string FafOnline_LiveReplay([uid, checkOnly]) - check, start, poll or cancel a live replay.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "uid",
@@ -17482,6 +17668,37 @@
     }
    ],
    "signature": "notes",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_MakeRoom",
+   "help": "bool, string FafOnline_MakeRoom{name, map, region, players, code} - a room in which players gather for a game on our servers.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "options",
+     "type": "table",
+     "fields": [
+      "name",
+      "map",
+      "region",
+      "players",
+      "code"
+     ]
+    }
+   ],
+   "returns": [
+    {
+     "type": "bool"
+    },
+    {
+     "type": "string"
+    }
+   ],
+   "signature": "help",
    "file": "src/moho/app/OnlineLauncher.cpp"
   },
   {
@@ -17766,6 +17983,18 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_PutRunningMatch",
+   "help": "FafOnline_PutRunningMatch() - not now: the match stays on screen but isn't asked about again.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_Queues",
    "help": "table FafOnline_Queues() - FAF's matchmaker queues and this player's search.",
    "origin": "scfa-re",
@@ -17832,7 +18061,7 @@
    "name": "FafOnline_RestartGame",
    "help": "bool, string FafOnline_RestartGame([check]) - starts the game again on the files it was started on (options that take effect at a start), or with check only says whether it could; quit this one after.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "check",
@@ -17894,7 +18123,7 @@
    "state": "user",
    "class": null,
    "name": "FafOnline_RetryLobby",
-   "help": "bool FafOnline_RetryLobby() - connects to FAF's lobby again now, when the connection failed.",
+   "help": "bool FafOnline_RetryLobby() - connects to FAF's lobby again now, when the connection failed or was disconnected.",
    "origin": "scfa-re",
    "since": "2026.11.016",
    "arguments": [],
@@ -17950,6 +18179,74 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_ReturnToMatch",
+   "help": "bool, string FafOnline_ReturnToMatch() - goes back to that match, or says why not.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "bool"
+    },
+    {
+     "type": "string"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_Room",
+   "help": "table FafOnline_Room() - the room server's regions and the room this player is in, or nil without a room server.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "table"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_RoomDo",
+   "help": "FafOnline_RoomDo(what) - in the player's room: 'ready', 'notready', 'start', 'leave' or 'forget'.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "what",
+     "type": "string"
+    }
+   ],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_RunningMatch",
+   "help": "table|nil FafOnline_RunningMatch() - the match the player's game crashed in, and whether they can return to it.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "table|nil"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_Search",
    "help": "bool, string FafOnline_Search(queue, on) - starts or stops searching in a matchmaker queue.",
    "origin": "scfa-re",
@@ -17985,7 +18282,7 @@
    "state": "user",
    "class": null,
    "name": "FafOnline_Server",
-   "help": "table FafOnline_Server() - the FAF server played on (name, title) and the servers there are, each with the account its kept sign-in is for.",
+   "help": "table FafOnline_Server() - the FAF server played on (name, title) and the servers there are, each with the account its kept sign-in is for. A name with '-ru' is the same server through FAF's relay in Russia.",
    "origin": "scfa-re",
    "since": "2026.11.016",
    "arguments": [],
@@ -18133,7 +18430,7 @@
    "state": "user",
    "class": null,
    "name": "FafOnline_SetServer",
-   "help": "bool, string FafOnline_SetServer(name) - plays on FAF's main or test server from now on.",
+   "help": "bool, string FafOnline_SetServer(name) - plays on FAF's main or test server from now on ('main', 'test'), or on it through FAF's relay in Russia ('main-ru', 'test-ru').",
    "origin": "scfa-re",
    "since": "2026.11.016",
    "arguments": [
@@ -18237,6 +18534,68 @@
   {
    "state": "user",
    "class": null,
+   "name": "FafOnline_SteamFriends",
+   "help": "table|nil FafOnline_SteamFriends() - the player's Steam friends who are online, {{id, name, playing}, ...}, those in the game first; nil while Steam isn't connected.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "table|nil"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_SteamInvite",
+   "help": "bool, string, bool, bool FafOnline_SteamInvite(id: string) - invites that Steam friend to the lobby or room this player is in, or says why not; then whether its password went along, and whether the friend is asked for it.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "id",
+     "type": "string"
+    }
+   ],
+   "returns": [
+    {
+     "type": "bool"
+    },
+    {
+     "type": "string"
+    },
+    {
+     "type": "bool"
+    },
+    {
+     "type": "bool"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_SteamState",
+   "help": "string FafOnline_SteamState() - 'ready', 'starting', 'failed' or 'off': whether a game can run over Steam now.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "string"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "FafOnline_StopHostedGame",
    "help": "FafOnline_StopHostedGame() - takes the hosted game off the list and ends its server.",
    "origin": "scfa-re",
@@ -18252,7 +18611,7 @@
    "name": "FafOnline_SwitchTo",
    "help": "bool, string FafOnline_SwitchTo(mod) - mounts that featured mod's game files in place of the current ones, with no new start; the menus' Lua has to be built anew after.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "mod",
@@ -18307,6 +18666,28 @@
     }
    ],
    "signature": "notes",
+   "file": "src/moho/app/OnlineLauncher.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "FafOnline_TakeSteamJoin",
+   "help": "table|nil FafOnline_TakeSteamJoin([look: bool]) - the game of the invite the player accepted in Steam last, once (with look it stays): {uid, server, password, friend, late}, late when it waited too long to be joined.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "look",
+     "type": "bool",
+     "optional": true
+    }
+   ],
+   "returns": [
+    {
+     "type": "table|nil"
+    }
+   ],
+   "signature": "help",
    "file": "src/moho/app/OnlineLauncher.cpp"
   },
   {
@@ -18568,6 +18949,28 @@
   {
    "state": "user",
    "class": null,
+   "name": "GetConsoleVariable",
+   "help": "value GetConsoleVariable(name) - a console variable's value, a number or a boolean; nil when there is none of that name. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "name",
+     "type": "string",
+     "text": "the variable's name, as in the console"
+    }
+   ],
+   "returns": [
+    {
+     "name": "value"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/sim/UserLuaQueries.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "GetCurrentUIState",
    "help": "state GetCurrentUIState() - returns 'splash', 'frontend' or 'game' depending on the current state of the ui",
    "origin": "game",
@@ -18663,7 +19066,7 @@
    "state": "user",
    "class": null,
    "name": "GetEngineInfo",
-   "help": "table GetEngineInfo() - the engine running the UI: Name 'faf-re', Version (release or nightly tag), Commit, TestedGameVersions (the FAF game versions its replay checks play), OldestGameVersion and LatestGameVersion (the FAF game versions whose engine patches it carries), FafClientStart (FAF's client started this game or replay). Absent on the original executable.",
+   "help": "table GetEngineInfo() - the engine running the UI: Name 'faf-re', Version (release or nightly tag), Commit, TestedGameVersions (the FAF game versions its replay checks play), OldestGameVersion and LatestGameVersion (the FAF game versions whose engine patches it carries), CanReturnToLauncher (active launcher match), FafClientStart (FAF's client started this game or replay). Absent on the original executable.",
    "origin": "scfa-re",
    "since": "2026.11.014",
    "arguments": [],
@@ -18684,7 +19087,7 @@
    "name": "GetEnvironment",
    "help": "table GetEnvironment() - the hour, daylight, weather, fog and exposure being drawn now, whether the map has an environment file, and what the map and the scripts ask (asked).",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -18697,6 +19100,29 @@
    "text": "Describes what is drawn now: the hour, the light, the weather, and the factors on the player's fog, haze and exposure.",
    "example": "local now = GetEnvironment()\nif now.night and now.weather == 'storm' then\n    LOG('a stormy night, hour ' .. now.hour)\nend",
    "file": "src/moho/render/environment/EnvironmentUserLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "GetFactoryQueue",
+   "help": "queue GetFactoryQueue(unit) - what a factory has queued, as a list of { id, count }, without showing it; empty when it has nothing. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "unit",
+     "type": "UserUnit",
+     "text": "the factory"
+    }
+   ],
+   "returns": [
+    {
+     "name": "queue"
+    }
+   ],
+   "signature": "notes",
+   "text": "`GetCurrentFactoryForQueueDisplay` and `SetCurrentFactoryForQueueDisplay` keep answering for the factory on show.",
+   "file": "src/moho/sim/UserLuaQueries.cpp"
   },
   {
    "state": "user",
@@ -19069,7 +19495,7 @@
    "name": "GetReclaimZoomThreshold",
    "help": "number GetReclaimZoomThreshold() - Camera zoom threshold below which props (trees, rocks, wrecks) can be picked for reclaim. Absent on the original executable.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -19115,7 +19541,7 @@
    "name": "GetReplayMomentLines",
    "help": "table, bool GetReplayMomentLines(from) - the replay's key moments found ahead of the viewer, as lines of text, from line `from` (1 if not given) on, empty when nothing prepares the replay ahead; and whether more can come (the hidden process still runs). Absent on the original executable.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "from",
@@ -19175,7 +19601,7 @@
    "state": "user",
    "class": null,
    "name": "GetRolloverInfo",
-   "help": "rolloverInfo GetRolloverInfo()",
+   "help": "rolloverInfo GetRolloverInfo([unit]) - the details of the unit under the mouse. Engine addition: with a unit of the player or an ally (of anyone for an observer), its details; nil for other units.",
    "origin": "game",
    "arguments": [],
    "returns": [
@@ -19344,6 +19770,13 @@
     }
    ],
    "signature": "faf",
+   "example": "local data = GetSpecialFiles('Replay')\nfor profile, names in data.files do\n    for i, name in names do\n        LOG(profile, name, data.info[profile][i].SizeBytes)\n    end\nend",
+   "changed": [
+    {
+     "since": "2026.12.007",
+     "text": "the table also has `info`: by profile, at each name's place in `files`, the record that `GetSpecialFileInfo` returns for that file. A window that shows dates needs no call for each file."
+    }
+   ],
    "file": "src/moho/sim/UserLuaFiles.cpp"
   },
   {
@@ -19365,6 +19798,33 @@
    ],
    "signature": "faf",
    "file": "src/moho/sim/UserLuaFiles.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "GetSurfaceHeight",
+   "help": "number GetSurfaceHeight(x, z) - the height of the ground or of the water above it; nil outside a game. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "x",
+     "type": "number",
+     "text": "the place's x on the map"
+    },
+    {
+     "name": "z",
+     "type": "number",
+     "text": "the place's z on the map"
+    }
+   ],
+   "returns": [
+    {
+     "type": "number"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/sim/UserLuaQueries.cpp"
   },
   {
    "state": "user",
@@ -19395,6 +19855,33 @@
    ],
    "signature": "faf",
    "file": "src/moho/sim/UserLuaSession.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "GetTerrainHeight",
+   "help": "number GetTerrainHeight(x, z) - the ground's height at a place of the map, under any water; nil outside a game. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "x",
+     "type": "number",
+     "text": "the place's x on the map"
+    },
+    {
+     "name": "z",
+     "type": "number",
+     "text": "the place's z on the map"
+    }
+   ],
+   "returns": [
+    {
+     "type": "number"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/sim/UserLuaQueries.cpp"
   },
   {
    "state": "user",
@@ -19521,6 +20008,39 @@
   {
    "state": "user",
    "class": null,
+   "name": "GetUnitsByCategory",
+   "help": "units GetUnitsByCategory(expression, onlyIdle = false, onlyInView = false) - the player's own units of a category, without selecting them; an empty table when there are none. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "expression",
+     "type": "string",
+     "text": "category names: a space between two asks for both, a comma for either, such as `LAND MOBILE, NAVAL`"
+    },
+    {
+     "name": "onlyIdle",
+     "type": "boolean",
+     "text": "true for units without orders only"
+    },
+    {
+     "name": "onlyInView",
+     "type": "boolean",
+     "text": "true for units on the screen only"
+    }
+   ],
+   "returns": [
+    {
+     "name": "units"
+    }
+   ],
+   "signature": "notes",
+   "text": "The units are those `UISelectionByCategory` would select; the selection stays as it is.",
+   "file": "src/moho/sim/UserCommandLuaFunctions.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "GetValidAttackingUnits",
    "help": "table GetValidAttackingUnits() - return a table of the currently selected units",
    "origin": "game",
@@ -19604,6 +20124,25 @@
    ],
    "returns": [],
    "signature": "notes",
+   "file": "src/moho/ui/Griff.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "Griff_Attack",
+   "help": "Griff_Attack(line, targets) - what a route along these world places (x and z of each, from where it began to its end under the cursor) attacks: how many of its waypoints are walked, how many targets, whose x, y, z come into targets, and whether an attack-move to its end follows; nothing where it goes as drawn",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "line"
+    },
+    {
+     "name": "targets"
+    }
+   ],
+   "returns": [],
+   "signature": "help",
    "file": "src/moho/ui/Griff.cpp"
   },
   {
@@ -20233,7 +20772,7 @@
    "state": "user",
    "class": null,
    "name": "IncreaseBuildCountInQueue",
-   "help": "DecreaseBuildCountInQueue(queueIndex, count)",
+   "help": "IncreaseBuildCountInQueue(queueIndex, count, [factory]) - the factory on show, or the given one (engine addition)",
    "origin": "game",
    "arguments": [
     {
@@ -20777,6 +21316,45 @@
   {
    "state": "user",
    "class": null,
+   "name": "IssueBlueprintCommandToUnits",
+   "help": "IssueBlueprintCommandToUnits(units, command, blueprintId, count, clear = false) - IssueBlueprintCommand for these units of the player; the selection stays as it is. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "units",
+     "type": "UserUnit[]",
+     "text": "units of the player's army; others are left out"
+    },
+    {
+     "name": "command",
+     "type": "string",
+     "text": "the order, such as `UNITCOMMAND_BuildFactory`"
+    },
+    {
+     "name": "blueprintId",
+     "type": "string",
+     "text": "what to build"
+    },
+    {
+     "name": "count",
+     "type": "number",
+     "text": "how many"
+    },
+    {
+     "name": "clear",
+     "type": "boolean",
+     "text": "true to drop the orders they have"
+    }
+   ],
+   "returns": [],
+   "signature": "notes",
+   "text": "FAF's Lua has a function of the same name that selects the units for a moment; it can keep the engine's when there is one.",
+   "file": "src/moho/sim/UserCommandLuaFunctions.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "IssueCommand",
    "help": "IssueCommand(command,[string],[clear])",
    "origin": "game",
@@ -20804,7 +21382,7 @@
    "state": "user",
    "class": null,
    "name": "IssueDockCommand",
-   "help": "IssueDockCommand(clear)",
+   "help": "IssueDockCommand(clear, [units]) - sends the selected aircraft, or the given ones of the player (engine addition), to repair",
    "origin": "game",
    "arguments": [
     {
@@ -21007,6 +21585,39 @@
   {
    "state": "user",
    "class": null,
+   "name": "MoveItemInBuildQueue",
+   "help": "boolean MoveItemInBuildQueue(from, to, [factory]) - moves an item of the queue of the factory on show, or of the given one, to another item's place; the unit in production stays first. False when nothing was sent. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "from",
+     "type": "integer",
+     "text": "the item to move, from 1"
+    },
+    {
+     "name": "to",
+     "type": "integer",
+     "text": "the item whose place it takes, from 1"
+    },
+    {
+     "name": "factory",
+     "type": "UserUnit",
+     "text": "a factory in place of the one on show"
+    }
+   ],
+   "returns": [
+    {
+     "type": "boolean"
+    }
+   ],
+   "signature": "notes",
+   "text": "An item is a run of orders for one unit type, a row of `GetFactoryQueue`. The unit in production keeps its progress and stays first: an item moved to row 1 comes right behind it, and when row 1 is moved, only the orders after that unit go. The move is sent as orders that the original game knows, so it works in games with other players on it. False in a replay, for a factory of another army, for rows that hold an upgrade, and when nothing would change.",
+   "file": "src/moho/sim/UserLuaUnits.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "OpenURL",
    "help": "OpenURL(string) - open the default browser window to the specified URL",
    "origin": "game",
@@ -21150,7 +21761,7 @@
    "state": "user",
    "class": null,
    "name": "PostDragger",
-   "help": "PostDragger(originFrame, keycode, dragger)\nMake 'dragger' the active dragger from a particular frame. You can pass nil to cancel the current dragger.",
+   "help": "PostDragger(originFrame, keycode, dragger, [owner])\nMake 'dragger' the active dragger from a particular frame. You can pass nil to cancel the current dragger. The drag ends without a callback when the control 'owner' is destroyed.",
    "origin": "game",
    "arguments": [
     {
@@ -21483,7 +22094,7 @@
    "name": "ResetEnvironment",
    "help": "ResetEnvironment() - takes back everything SetEnvironment asked on this side.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [],
    "signature": "help",
@@ -21515,6 +22126,161 @@
   {
    "state": "user",
    "class": null,
+   "name": "ScfaAndroid_OpenGameFiles",
+   "help": "bool, string ScfaAndroid_OpenGameFiles() - requests reopening Android's Game files setup screen after the game exits.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [],
+   "returns": [
+    {
+     "name": "ok",
+     "type": "boolean",
+     "text": "true when the app accepted the restart request"
+    },
+    {
+     "name": "why",
+     "type": "string",
+     "text": "the reason when it did not; nil otherwise"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/app/NetworkTray.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaAndroid_SetAppLanguage",
+   "help": "bool, string ScfaAndroid_SetAppLanguage(code) - updates Android's per-app locale to match the game language.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "code",
+     "type": "string"
+    }
+   ],
+   "returns": [
+    {
+     "type": "bool"
+    },
+    {
+     "type": "string"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/NetworkTray.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaAndroid_StartupLanguage",
+   "help": "string, bool ScfaAndroid_StartupLanguage() - returns Android UI language code and whether setup explicitly overrode it.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "string"
+    },
+    {
+     "type": "bool"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/NetworkTray.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaAudio_KeepLauncherMusicOnExit",
+   "help": "void ScfaAudio_KeepLauncherMusicOnExit(keep) - keeps launcher menu music alive across the next StopAllSounds call.",
+   "origin": "scfa-re",
+   "since": "2027.01.001",
+   "arguments": [
+    {
+     "name": "keep"
+    }
+   ],
+   "returns": [
+    {
+     "name": "void"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/audio/CUserSoundManager.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaAudio_SetLauncherMusic",
+   "help": "bool ScfaAudio_SetLauncherMusic(on) - starts (idempotent) or stops the launcher menu music outside Lua VM lifetime.",
+   "origin": "scfa-re",
+   "since": "2027.01.001",
+   "arguments": [
+    {
+     "name": "on"
+    }
+   ],
+   "returns": [
+    {
+     "type": "bool"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/audio/CUserSoundManager.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaBenchmark_Measure",
+   "help": "table ScfaBenchmark_Measure(on) - true begins to count frames; false ends that and returns { frames, seconds, fps, lowFps (what 99 % of the frames reach), longestMs, cardWait (the share of the time spent waiting for the graphics card, below 0 when not measured), worldShare, limit = 'card', 'processor', 'display' or 'unknown', hidden (the window was minimized or the game held meanwhile, so the numbers say nothing), renderer, card }, or nothing when no frames were being counted.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "on",
+     "type": "boolean"
+    }
+   ],
+   "returns": [
+    {
+     "type": "table"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/render/Benchmark.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaBenchmark_Start",
+   "help": "bool ScfaBenchmark_Start() - a benchmark begins: until ScfaBenchmark_Stop or the game's end there is no frame rate limit and no vertical sync, and the render resolution doesn't follow the frame rate. False without a renderer.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "bool"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/render/Benchmark.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaBenchmark_Stop",
+   "help": "ScfaBenchmark_Stop() - the benchmark ends: the player's frame rate limit and vertical sync are back.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/render/Benchmark.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "ScfaDisk_FileInfo",
    "help": "FileInfo|false ScfaDisk_FileInfo(path) - the engine's DiskGetFileInfo, never cached.",
    "origin": "game",
@@ -21534,10 +22300,68 @@
   {
    "state": "user",
    "class": null,
+   "name": "ScfaLanShare_Give",
+   "help": "ScfaLanShare_Give(kind, files) - gives players on this network the map ('map') or sim mods ('mods') whose folders hold these files, {id = file}, instead of what was given of that kind (ScfaLanShare_State).",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "kind",
+     "type": "string",
+     "text": "`'map'` or `'mods'`"
+    },
+    {
+     "name": "files",
+     "type": "table",
+     "text": "a file in each folder to give, by the name it gets: `{ map = '/maps/x/x_scenario.lua' }`"
+    }
+   ],
+   "returns": [],
+   "signature": "notes",
+   "file": "src/moho/app/LanShare.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaLanShare_State",
+   "help": "table|nil ScfaLanShare_State(kind) - {state = 'packing', 'ready' or 'stopped', why, port, key, kib = {id = its files' KiB}, names = {id = a mod's name}, refused = {id = why}}; nil while nothing of that kind is given.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "kind",
+     "type": "string",
+     "text": "`'map'` or `'mods'`"
+    }
+   ],
+   "returns": [
+    {
+     "type": "table | nil",
+     "text": "`state` (`'packing'`, `'ready'` or `'stopped'`), `why`, `port`, `key`, `kib`, `names` and `refused`; nil while nothing of that kind is given"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/app/LanShare.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaLanShare_Stop",
+   "help": "ScfaLanShare_Stop() - gives nothing any more; a transfer under way ends.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/app/LanShare.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "ScfaLibrary_HasMap",
    "help": "bool ScfaLibrary_HasMap(folder) - whether the game can see the map's files.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "folder",
@@ -21576,23 +22400,6 @@
    ],
    "signature": "notes",
    "file": "src/moho/app/NetworkTray.cpp"
-  },
-  {
-   "state": "user",
-   "class": null,
-   "name": "ScfaNet_Graph",
-   "help": "table ScfaNet_Graph() - the net graph's numbers now: net_Graph's level, and the lockstep driver's beats and waits or a server game's view buffer, lanes and prediction.",
-   "origin": "scfa-re",
-   "since": "next release",
-   "arguments": [],
-   "returns": [
-    {
-     "type": "table",
-     "text": "`net_Graph`'s level and the numbers of the game's kind: beats and waits in a lockstep game, view buffer, lanes and prediction in a server game"
-    }
-   ],
-   "signature": "notes",
-   "file": "src/moho/app/NetDetailsLua.cpp"
   },
   {
    "state": "user",
@@ -21640,7 +22447,7 @@
    "name": "ScfaNet_ReconnectPeer",
    "help": "bool ScfaNet_ReconnectPeer(id) - request a reconnect for one native link using its text ID from ScfaNet_Links.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "id",
@@ -21663,7 +22470,7 @@
    "name": "ScfaPhoneShare_ApkState",
    "help": "table ScfaPhoneShare_ApkState() - {state, path, name, source, error, received, total}.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -21680,7 +22487,7 @@
    "name": "ScfaPhoneShare_CancelApk",
    "help": "ScfaPhoneShare_CancelApk() - stops an active APK download, keeping the .part file for resume.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [],
    "signature": "help",
@@ -21692,7 +22499,7 @@
    "name": "ScfaPhoneShare_PrepareApk",
    "help": "bool ScfaPhoneShare_PrepareApk() - finds a local/cached APK or downloads the latest release APK from GitHub.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -21771,14 +22578,14 @@
    "state": "user",
    "class": null,
    "name": "ScfaPhoneShare_State",
-   "help": "table ScfaPhoneShare_State() - {running, apkOnly, stopped, port, pin, phone, sent, filesSent, total, files, hasApk, apkSize, apkSent, apkDownloaded, announcing, addresses}.",
+   "help": "table ScfaPhoneShare_State() - {running, apkOnly, stopped, port, pin, phone, sent, filesSent, total, files, hasApk, apkSize, apkSent, apkDownloaded, activeDownloads, idleSeconds, finished, cancelled, hasPlan, plannedTotal, plannedSent, plannedFiles, announcing, addresses}.",
    "origin": "scfa-re",
    "since": "2026.12.004",
    "arguments": [],
    "returns": [
     {
      "type": "table",
-     "text": "`running`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `announcing` and `addresses`"
+     "text": "`running`, `apkOnly`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `hasApk`, `apkSize`, `apkSent`, `apkDownloaded`, `activeDownloads`, `idleSeconds`, `finished`, `cancelled`, `hasPlan`, `plannedTotal`, `plannedSent`, `plannedFiles`, `announcing` and `addresses`"
     }
    ],
    "signature": "notes",
@@ -21802,7 +22609,7 @@
    "name": "ScfaProfile_Answer",
    "help": "table ScfaProfile_Answer() - what became of the last file dialog, once: {chosen=, why=, data=}; nil until then.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -21820,7 +22627,7 @@
    "name": "ScfaProfile_Export",
    "help": "bool, string ScfaProfile_Export(name, table) - asks where to save a profile; ScfaProfile_Answer() says when it is.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "name",
@@ -21854,7 +22661,7 @@
    "name": "ScfaProfile_Import",
    "help": "bool, string ScfaProfile_Import() - asks for a saved profile; ScfaProfile_Answer() has it then.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -21877,7 +22684,7 @@
    "name": "ScfaProfile_Platform",
    "help": "string ScfaProfile_Platform() - 'windows', 'linux', 'macos' or 'android'.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -21887,6 +22694,22 @@
    ],
    "signature": "notes",
    "file": "src/moho/app/LauncherProfile.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaRenderers",
+   "help": "table ScfaRenderers() - the graphics_api values this build can start, such as {'d3d9', 'd3d11', 'd3d12', 'vulkan'}.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "table"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/app/RendererChoice.cpp"
   },
   {
    "state": "user",
@@ -22178,7 +23001,7 @@
    "name": "ScfaSimProbe_Parse",
    "help": "table ScfaSimProbe_Parse(text) - a probe curve's text as a table (build, cpu, cpus, time, seconds, gcBase, gcPerByte, steps), or nil.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "text",
@@ -22201,7 +23024,7 @@
    "name": "ScfaSimProbe_Start",
    "help": "bool ScfaSimProbe_Start() - measures this PC's sim speed in the background.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22216,14 +23039,14 @@
    "state": "user",
    "class": null,
    "name": "ScfaSimProbe_State",
-   "help": "table ScfaSimProbe_State() - the sim-speed probe: running, step, steps, elapsed, finished, outcome, curve, stale.",
+   "help": "table ScfaSimProbe_State() - the sim-speed probe: running, step, steps, elapsed, finished, outcome, curve, cpuScore, stale.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
      "type": "table",
-     "text": "`running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve` and `stale`"
+     "text": "`running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve`, `cpuScore` and `stale`"
     }
    ],
    "signature": "notes",
@@ -22233,14 +23056,18 @@
    "state": "user",
    "class": null,
    "name": "ScfaSimSpeed_Busy",
-   "help": "bool ScfaSimSpeed_Busy() - a sim-speed prediction is being made; ask ScfaSimSpeed_Predict again when it is done.",
+   "help": "bool, bool ScfaSimSpeed_Busy() - a sim-speed prediction is being made; and one is being made or finished. Ask ScfaSimSpeed_Predict again when it is done.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
      "type": "boolean",
-     "text": "true while a prediction is being made"
+     "text": "true while a prediction is still to come, but not while only its estimates are being replaced"
+    },
+    {
+     "type": "boolean",
+     "text": "true while anything is being worked out, the exact figures included"
     }
    ],
    "signature": "notes",
@@ -22250,14 +23077,14 @@
    "state": "user",
    "class": null,
    "name": "ScfaSimSpeed_NoteGame",
-   "help": "ScfaSimSpeed_NoteGame(game) - the game now starting (players, ai, mapSize), so its end refines this PC's curve.",
+   "help": "ScfaSimSpeed_NoteGame(game) - the game now starting (players, ai, mapSize, map, simMods), so its end refines this PC's curve.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "game",
      "type": "table",
-     "text": "`players`, `ai` and `mapSize` of the game that starts"
+     "text": "`players`, `ai`, `mapSize`, `map` (the map's file) and `simMods` (how many active mods change the sim) of the game that starts"
     }
    ],
    "returns": [],
@@ -22270,7 +23097,7 @@
    "name": "ScfaSimSpeed_Predict",
    "help": "table ScfaSimSpeed_Predict(game) - the sim speed the players' probe curves predict for a game (count, curves, players, ai, mapSize, requested, lag), from similar reference games; nil without them.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "game",
@@ -22281,7 +23108,7 @@
    "returns": [
     {
      "type": "table",
-     "text": "the prediction; nil without reference games"
+     "text": "the prediction, or `pending` while it is being made; `estimates` is true while its `throughput` and `p99` are only near the exact ones (`ui_SimSpeedCompact`), and `finishing` while those are still to come; `refused` is true when the system gave no thread for what is still to come, so ask again a little later; nil without reference games"
     }
    ],
    "signature": "notes",
@@ -22291,14 +23118,14 @@
    "state": "user",
    "class": null,
    "name": "ScfaUi_Backdrop",
-   "help": "ScfaUi_Backdrop(areas[, controls]) - the glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels, and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.",
+   "help": "ScfaUi_Backdrop(areas[, controls]) - the glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in units of the interface (gentle 1: a weaker blur, for all of them), and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "areas",
      "type": "table",
-     "text": "a list of `{ left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft }` in screen pixels, one for each glass panel"
+     "text": "a list of `{ left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft }` in units of the interface, one for each glass panel"
     }
    ],
    "returns": [
@@ -22321,7 +23148,7 @@
     {
      "name": "widthPixels",
      "type": "number",
-     "text": "the box's width in screen pixels, 1 to 4096"
+     "text": "the box's width in units of the interface, 1 to 4096"
     },
     {
      "name": "heightPixels",
@@ -22347,7 +23174,7 @@
     {
      "name": "borderWidth",
      "type": "number",
-     "text": "the border's width in pixels",
+     "text": "the border's width in units",
      "optional": true
     }
    ],
@@ -22368,7 +23195,7 @@
    "name": "ScfaUi_BusyBox",
    "help": "ScfaUi_BusyBox(control, text, remastered, lightArgb) - where the box the engine shows while the window stalls hangs (under control; the screen's top middle when nil), its words and its look.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "control",
@@ -22427,7 +23254,7 @@
     {
      "name": "borderWidth",
      "type": "number",
-     "text": "the border's width in pixels",
+     "text": "the border's width in units",
      "optional": true
     }
    ],
@@ -22446,7 +23273,7 @@
    "name": "ScfaUi_Edges",
    "help": "changed, shown, gone = ScfaUi_Edges(controls, out[, ownerKey, owner]) - for each shown control whose layout reads, seven entries in out (control, left, top, right, bottom, depth, alpha); changed when out held other values; gone counts destroyed controls and, with ownerKey, those whose field ownerKey is no longer owner.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "controls",
@@ -22497,7 +23324,7 @@
    "name": "ScfaUi_FrameOnChange",
    "help": "ScfaUi_FrameOnChange(control, most) - calls control's OnFrame only when a control ScfaUi_Edges read changed or was shown or hidden, at least once in most + 1 frames, and in the next frame; 0 calls it every frame again.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "control",
@@ -22518,9 +23345,9 @@
    "state": "user",
    "class": null,
    "name": "ScfaUi_GraphBars",
-   "help": "bool ScfaUi_GraphBars() - whether ui_GraphBars is on: the net graph draws its bars as one GPU shape list per lane.",
+   "help": "bool ScfaUi_GraphBars() - whether ui_GraphBars is on: Bitmap:SetBars bars are drawn as one GPU shape list per lane.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22547,7 +23374,7 @@
     {
      "name": "sizePixels",
      "type": "number",
-     "text": "the picture's width and height in screen pixels"
+     "text": "the picture's width and height in units of the interface"
     },
     {
      "name": "color",
@@ -22580,10 +23407,38 @@
   {
    "state": "user",
    "class": null,
+   "name": "ScfaUi_InterfaceSize",
+   "help": "number|nil ScfaUi_InterfaceSize([pixels]) - a unit of the interface is so many pixels of the picture from here on, 1 by default: root frames, layouts, events and the world view's functions count in units. Nil where Lua enlarges the interface itself (ui_EngineUnits 0). Absent on the original executable.",
+   "origin": "scfa-re",
+   "since": "2027.01.001",
+   "arguments": [
+    {
+     "name": "pixels",
+     "type": "number",
+     "text": "the pixels of a unit from here on, 0.25 to 10; only asks without it",
+     "optional": true
+    }
+   ],
+   "returns": [
+    {
+     "type": "number",
+     "text": "the pixels of a unit now; nil while `ui_EngineUnits` is off"
+    },
+    {
+     "type": "boolean",
+     "text": "false when the switch went off and the size is still the engine's"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/sim/UserLuaSession.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "ScfaUi_LoadingInfo",
    "help": "table ScfaUi_LoadingInfo() - the game that is loading: { replay, multiplayer, saved, player = this player's name, scenario = its scenario table, armies = { each army's setup, in order } }; nil when no game loads.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22599,7 +23454,7 @@
    "name": "ScfaUi_NativeLayout",
    "help": "bool ScfaUi_NativeLayout() - whether ui.lua solves the layout of its builds in the engine (ui_NativeLayout).",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22616,7 +23471,7 @@
    "name": "ScfaUi_QuietFrames",
    "help": "bool ScfaUi_QuietFrames([wake]) - whether ui_QuietFrames leaves out calls now; wake = true counts a change only Lua knows of, so every control that asked (ScfaUi_FrameOnChange) is called in the next frame.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "wake",
@@ -22637,10 +23492,27 @@
   {
    "state": "user",
    "class": null,
-   "name": "ScfaUi_ShapeScale",
-   "help": "number ScfaUi_ShapeScale([scale]) - screen pixels per design unit for every Bitmap:SetShapes layer (the interface's scale), set when given.",
+   "name": "ScfaUi_SetIcons",
+   "help": "ScfaUi_SetIcons(icons) - the launcher's icons, SVG elements by name, for Bitmap:SetPicture('icon_<name>').",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "icons",
+     "type": "table"
+    }
+   ],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/ui/UiArtLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
+   "name": "ScfaUi_ShapeScale",
+   "help": "number ScfaUi_ShapeScale([scale]) - units of the interface per design unit for every Bitmap:SetShapes layer (the scale that Lua multiplies by), set when given.",
+   "origin": "scfa-re",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "scale",
@@ -22664,7 +23536,7 @@
    "name": "ScfaUi_ShapesActive",
    "help": "bool ScfaUi_ShapesActive() - whether Bitmap:SetShapes layers are drawn on this renderer; without it a bitmap draws its texture instead.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -22681,7 +23553,7 @@
    "name": "ScfaUi_SolveLayout",
    "help": "bool ScfaUi_SolveLayout(rules, inputs, scale, out) - the edges of a ui.lua build solved in one call: 19 rule numbers per node, the root's 6 and 4 inputs per node, 6 numbers per node into out.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "rules",
@@ -22719,12 +23591,12 @@
    "name": "ScfaUi_Svg",
    "help": "string ScfaUi_Svg(widthPixels, heightPixels, layers) - SVG documents drawn at that size, each blurred and faded on its own and laid over each other, as a texture path.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "widthPixels",
      "type": "number",
-     "text": "the picture's width in screen pixels"
+     "text": "the picture's width in units of the interface"
     },
     {
      "name": "heightPixels",
@@ -23207,7 +24079,7 @@
    "name": "SetEnvironment",
    "help": "SetEnvironment(table) - asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "environment",
@@ -23636,7 +24508,7 @@
    "name": "Touch_ReadsRightButton",
    "help": "Touch_ReadsRightButton(handler) - whether a control's handler of a click reads the right button (event.Modifiers.Right), so that a finger's rest on the control is a right click also while its tip shows. False for what is no script function. Engine addition (issue #480).",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "handler",
@@ -23709,6 +24581,34 @@
   {
    "state": "user",
    "class": null,
+   "name": "Touch_SetMenuBoxes",
+   "help": "Touch_SetMenuBoxes(left, top, right, bottom, ...) - screen-pixel boxes of open in-game dialogs and panels whose touch gestures use menu fingers (tap, slider drag, scroll/fling) instead of game fingers.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "left"
+    },
+    {
+     "name": "top"
+    },
+    {
+     "name": "right"
+    },
+    {
+     "name": "bottom"
+    },
+    {
+     "name": "..."
+    }
+   ],
+   "returns": [],
+   "signature": "help",
+   "file": "src/moho/ui/TouchMenus.cpp"
+  },
+  {
+   "state": "user",
+   "class": null,
    "name": "Touch_SetScheme",
    "help": "Touch_SetScheme(scheme) - how a touch screen's fingers play from now on: 'griff' (the touch scheme Griff), 'griff_enhanced' (Griff with what is being tried out in it), 'mouse' (a finger as the mouse) or 'off' (SDL's mouse, as on a desktop). Griff's pieces in FAF's UI come with the next game's UI. Engine addition (issue #480).",
    "origin": "scfa-re",
@@ -23731,7 +24631,7 @@
    "name": "Touch_TipShown",
    "help": "Touch_TipShown(shown, rightClicks) - whether a hover tip shows, FAF's tooltip or the launcher's tip: one that a finger held on the screen stays after the lift until the next finger comes, and the rest that read it clicks nothing, unless the right click of the tip's control does something of its own (rightClicks). Engine addition (issue #480).",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "shown",
@@ -24189,10 +25089,44 @@
   {
    "state": "user",
    "class": "CLobby",
+   "name": "FetchFromPeer",
+   "help": "id|nil, why = CLobby.FetchFromPeer(self, uid, {kind = 'map' or 'mod', port, key, file, name, title, kib}) - gets a map or sim mod that this player gives on the local network (ScfaLanShare_Give); a job for FafLibrary_Job.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "uid",
+     "type": "string",
+     "text": "the player who gives it, as `GetPeers` has the id"
+    },
+    {
+     "name": "asked",
+     "type": "table",
+     "text": "`kind` (`'map'` or `'mod'`), the player's `port` and `key`, `file` (the share's name for it), `name` (the map's folder or the mod's uid), `title` (a mod's name) and `kib` (what the player agreed to, in KiB of its files)"
+    }
+   ],
+   "returns": [
+    {
+     "name": "id",
+     "type": "number | nil",
+     "text": "a job for `FafLibrary_Job`; nil when it can't start"
+    },
+    {
+     "name": "why",
+     "type": "string",
+     "text": "the reason when it can't"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/net/MatchLobbyLanFiles.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CLobby",
    "name": "GetCarryPlan",
    "help": "table CLobby.GetCarryPlan(self) - who simulates and who is carried in the game this lobby would launch.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -24423,7 +25357,7 @@
    "name": "SetCarriedPlayers",
    "help": "CLobby.SetCarriedPlayers(self, on) - the lobby host's choice of a game in which only the fastest PCs simulate.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "on",
@@ -24434,6 +25368,22 @@
    "returns": [],
    "signature": "notes",
    "text": "Turns the mode on or off for this lobby, as the game option Carried Players does. Only the host's game makes the plan: in another player's game the call changes nothing. `net_CarriedPlayers 1` on the host turns the mode on whatever this says.",
+   "file": "src/moho/net/MatchLobbyCarry.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CLobby",
+   "name": "SetOwnPrograms",
+   "help": "CLobby.SetOwnPrograms(self, on) - the lobby host's choice of a game that every PC simulates in a program of its own.",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "on"
+    }
+   ],
+   "returns": [],
+   "signature": "help",
    "file": "src/moho/net/MatchLobbyCarry.cpp"
   },
   {
@@ -24529,7 +25479,7 @@
    "name": "SetBars",
    "help": "Bitmap:SetBars(bars|nil) - filled rectangles drawn as GPU shapes where the GPU can, five values each: left, top, width, height in screen pixels from the bitmap's top-left, and a colour; replaces a SetPlot graph",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "bars",
@@ -24654,7 +25604,7 @@
    "name": "SetPicture",
    "help": "bool Bitmap:SetPicture(name|nil[, color[, strokeScale]]) - a picture of the interface's vector pack drawn by the GPU in place of the texture, `color` its currentColor, its strokes `strokeScale` times as wide; false when it can't be (no pack, no such picture, no GPU path): the texture stays",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "name",
@@ -24701,7 +25651,7 @@
    "name": "SetPlot",
    "help": "Bitmap:SetPlot(values|nil, top, lineColor, lineWidth[, fillColor[, slots]]) - a line graph across the bitmap drawn as GPU shapes where the GPU can: values spread evenly, the last at the right edge over `slots` places, `top` at the top; widths in design units",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "values",
@@ -24747,7 +25697,7 @@
    "name": "SetShapes",
    "help": "Bitmap:SetShapes(layers|nil[, scale]) - vector layers drawn in place of the texture where the GPU can, each { kind = 'box'|'line'|'circle', l, t, r, b, w, h, cut, round, notch, fill, scan, line, core, glow, halo, haloBlur, intensity, wash, washColor, washAlpha, washBlur, edge, edgeColor, shadow, shadowAlpha, shadowDrop, alpha, points, anchor }, lengths in design units times scale",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "layers",
@@ -25034,7 +25984,7 @@
    "name": "GetClip",
    "help": "bool Control:GetClip() -- return whether child controls are clipped to this control's bounds",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -25119,6 +26069,37 @@
   {
    "state": "user",
    "class": "CMauiControl",
+   "name": "GetScreenRect",
+   "help": "left, top, right, bottom = Control:GetScreenRect() - where the control is on the screen, in units of the interface, its placement and those of the controls above it included",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [],
+   "returns": [
+    {
+     "name": "left",
+     "type": "number",
+     "text": "units of the interface from the window's left edge"
+    },
+    {
+     "name": "top",
+     "type": "number",
+     "text": "units from the window's top edge"
+    },
+    {
+     "name": "right",
+     "type": "number"
+    },
+    {
+     "name": "bottom",
+     "type": "number"
+    }
+   ],
+   "signature": "notes",
+   "file": "src/moho/ui/UiTransitionLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CMauiControl",
    "name": "Hide",
    "help": "Control:Hide() -- stop rendering and hit testing the control",
    "origin": "game",
@@ -25185,7 +26166,7 @@
    "name": "IsTransitioning",
    "help": "bool Control:IsTransitioning() - whether a transition of this control runs",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [],
    "returns": [
     {
@@ -25238,7 +26219,7 @@
    "name": "SetClip",
    "help": "Control:SetClip(bool) -- clip child quads and lines (and axis-aligned glyphs) to this control's bounds",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "clip",
@@ -25248,6 +26229,22 @@
    ],
    "returns": [],
    "signature": "notes",
+   "file": "src/moho/ui/CMauiControl.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CMauiControl",
+   "name": "SetDrawApart",
+   "help": "Control:SetDrawApart(apart) - true: a new draw begins with this control. For one that changes often, so that what is drawn before it can stay the last frame's (ui_DrawApart)",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "apart"
+    }
+   ],
+   "returns": [],
+   "signature": "help",
    "file": "src/moho/ui/CMauiControl.cpp"
   },
   {
@@ -25272,7 +26269,7 @@
    "name": "SetHideTransition",
    "help": "Control:SetHideTransition(spec|nil) - the transition Hide() plays before the control leaves the screen; IsHidden() is true at once",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "spec",
@@ -25284,6 +26281,25 @@
    "signature": "notes",
    "example": "panel:SetShowTransition({ alpha = { 0, 1 }, seconds = 0.15 })\npanel:SetHideTransition({ alpha = { 1, 0 }, seconds = 0.1 })\npanel:Hide()  -- fades out; panel:IsHidden() is true at once",
    "file": "src/moho/ui/UiTransitionLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CMauiControl",
+   "name": "SetKeepHidden",
+   "help": "Control:SetKeepHidden(keep) - true: showing the parent leaves this control hidden when a script hid it, and showing this control while its parent is hidden lets it appear together with the parent",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "keep",
+     "type": "boolean",
+     "text": "true to stay hidden when the parent is shown"
+    }
+   ],
+   "returns": [],
+   "signature": "notes",
+   "text": "`Show` on a parent shows its children too, also one the script has hidden itself. With this set, such a child stays hidden until `Show` is called on the child.",
+   "file": "src/moho/ui/CMauiControl.cpp"
   },
   {
    "state": "user",
@@ -25336,6 +26352,37 @@
   {
    "state": "user",
    "class": "CMauiControl",
+   "name": "SetPlacement",
+   "help": "Control:SetPlacement(scale, x, y) - the control and its children are drawn at their layout times scale plus x, y (units of the interface), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: events and drags reach them with points in it",
+   "origin": "scfa-re",
+   "since": "2026.12.007",
+   "arguments": [
+    {
+     "name": "scale",
+     "type": "number",
+     "text": "the size, 0.1 to 10; 1 is the layout's"
+    },
+    {
+     "name": "x",
+     "type": "number",
+     "text": "units of the interface to the right, added after the scaling from the window's left edge"
+    },
+    {
+     "name": "y",
+     "type": "number",
+     "text": "units down, added after the scaling from the window's top edge"
+    }
+   ],
+   "returns": [],
+   "signature": "notes",
+   "text": "The layout stays as it is: `Left`, `Top` and what hangs on them don't change, so the control's own script goes on as before. The control and everything under it are drawn elsewhere and at another size, and the mouse finds them there. Placements of controls inside each other add up. It lasts until it is set again; `SetPlacement(1, 0, 0)` ends it.",
+   "example": "panel:SetPlacement(1.5, -0.5 * panel.Left(), -0.5 * panel.Top())",
+   "example_text": "The panel at half again its size, with its top left corner where it was.",
+   "file": "src/moho/ui/UiTransitionLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CMauiControl",
    "name": "SetRenderPass",
    "help": "int SetRenderPass()",
    "origin": "game",
@@ -25359,7 +26406,7 @@
    "name": "SetShowTransition",
    "help": "Control:SetShowTransition(spec|nil) - the transition Show() plays (see Transition)",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "spec",
@@ -25388,7 +26435,7 @@
    "name": "Transition",
    "help": "Control:Transition(spec) - fades, slides or scales the control and its children as drawn, in the engine: { alpha, x, y, scale, scalex, scaley (one side alone; each a target, or { from, to }), seconds = 0.2, delay = 0, ease = 'out' ('linear', 'in', 'inout', 'back'), notify = false (calls OnTransitionDone(self, leaving) at the end) }. Layout and hit test stay.",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "spec",
@@ -26700,7 +27747,7 @@
    "name": "SetEllipsis",
    "help": "Text:SetEllipsis(bool) - with SetClipToWidth, a text wider than the control ends in '...' at the last whole character that fits, instead of being cut through a letter",
    "origin": "scfa-re",
-   "since": "next release",
+   "since": "2026.12.005",
    "arguments": [
     {
      "name": "on",
@@ -27379,6 +28426,25 @@
   {
    "state": "user",
    "class": "CUIWorldView",
+   "name": "SetIgnoreUnits",
+   "help": "SetIgnoreUnits(bool) - while it is on, no unit counts as under the cursor in this view, so orders go to the ground. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "ignore",
+     "type": "boolean",
+     "text": "true while units under the cursor don't count"
+    }
+   ],
+   "returns": [],
+   "signature": "notes",
+   "text": "For orders that go to the ground on purpose, such as a forced move, in place of a small `ui_SelectTolerance`.",
+   "file": "src/moho/ui/CUIWorldViewEvents.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CUIWorldView",
    "name": "ShowConvertToPatrolCursor",
    "help": "bool moho.UIWorldView:ShowConvertToPatrolCursor()",
    "origin": "game",
@@ -27602,6 +28668,45 @@
    ],
    "returns": [],
    "signature": "faf",
+   "file": "src/moho/render/camera/CameraImpl.cpp"
+  },
+  {
+   "state": "user",
+   "class": "CameraImpl",
+   "name": "MoveToPosition",
+   "help": "Camera:MoveToPosition(position, [seconds], [zoom], [heading], [pitch]) - moves there and keeps the zoom, heading and pitch that aren't given. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [
+    {
+     "name": "position",
+     "type": "Vector",
+     "text": "the place to look at"
+    },
+    {
+     "name": "seconds",
+     "type": "number",
+     "text": "how long the move takes; 0 or left out: at once"
+    },
+    {
+     "name": "zoom",
+     "type": "number",
+     "text": "the new zoom"
+    },
+    {
+     "name": "heading",
+     "type": "number",
+     "text": "the new heading, in radians"
+    },
+    {
+     "name": "pitch",
+     "type": "number",
+     "text": "the new pitch, in radians"
+    }
+   ],
+   "returns": [],
+   "signature": "notes",
+   "text": "What is nil or left out stays as it is.",
    "file": "src/moho/render/camera/CameraImpl.cpp"
   },
   {
@@ -28306,6 +29411,22 @@
   {
    "state": "user",
    "class": "UserUnit",
+   "name": "GetRegenRate",
+   "help": "number UserUnit:GetRegenRate() - the health the unit gets back each second; nil for an enemy's unit. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "number"
+    }
+   ],
+   "signature": "help",
+   "file": "src/moho/unit/core/UserUnitLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": "UserUnit",
    "name": "GetSelectionSets",
    "help": "table GetSelectionSets() -- get table of all selection sets unit belongs to",
    "origin": "game",
@@ -28451,6 +29572,22 @@
     }
    ],
    "signature": "faf",
+   "file": "src/moho/unit/core/UserUnitLua.cpp"
+  },
+  {
+   "state": "user",
+   "class": "UserUnit",
+   "name": "IsCapturable",
+   "help": "boolean UserUnit:IsCapturable() - whether the unit can be captured now. Engine addition.",
+   "origin": "scfa-re",
+   "since": "2026.12.006",
+   "arguments": [],
+   "returns": [
+    {
+     "type": "boolean"
+    }
+   ],
+   "signature": "help",
    "file": "src/moho/unit/core/UserUnitLua.cpp"
   },
   {

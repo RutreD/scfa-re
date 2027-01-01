@@ -21,7 +21,9 @@ import { hostMaps, pageHead, type View } from "./common.ts";
 const PLAN_DEBOUNCE_MS = 250;
 const REQUEST_MS = 5000;
 const MAX_OBSERVERS = 32;
-/** The host picker's value for placement by the players' ping. */
+/**
+ * The host picker's value for placement by the players' ping.
+ */
 const BY_PING = "@ping";
 
 type Kind = "tournament" | "custom";
@@ -38,7 +40,9 @@ const STEPS: [Step, string, string][] = [
 interface ObserverDraft {
   name: string;
   referee: boolean;
-  /** Through the control service: the observer's FAF id (a tournament's observers need it). */
+  /**
+   * Through the control service: the observer's FAF id (a tournament's observers need it).
+   */
   uid: string;
 }
 
@@ -46,15 +50,26 @@ export function createView(): View {
   const root = byId<HTMLElement>("view-create");
 
   // ---------------------------------------------------------------- state
-  /** Through the control service: an organised lobby on the host picked, or the least loaded one that fits. */
+
+  /**
+   * Through the control service: an organised lobby on the host picked, or the least loaded one that fits.
+   */
   let svc = false;
-  /** The tournament whose lists apply ("" = outside tournaments). */
+  /**
+   * The tournament whose lists apply ("" = outside tournaments).
+   */
   let tournamentId = "";
-  /** The host picked ("" = the least loaded that fits when it's made, or by ping with byPing). */
+  /**
+   * The host picked ("" = the least loaded that fits when it's made, or by ping with byPing).
+   */
   let hostChoice = "";
-  /** Through the service, no host picked: the one whose worst player ping is lowest rather than the least loaded. */
+  /**
+   * Through the service, no host picked: the one whose worst player ping is lowest rather than the least loaded.
+   */
   let byPing = false;
-  /** Where the service would place it by ping now (POST /api/v1/placement), or why it couldn't say. */
+  /**
+   * Where the service would place it by ping now (POST /api/v1/placement), or why it couldn't say.
+   */
   let pingPlacement: ServicePlacement | null = null;
   let pingError = "";
   let pingLoading = false;
@@ -70,7 +85,6 @@ export function createView(): View {
   let settingsFallback = false;
   const chosen = new Map<string, SettingKey>();
   let observers: ObserverDraft[] = [];
-  let observerDelay = 0;
   let countdown = 10;
   // The content policy (plan WP17.8): "" leaves the server's default (warn); UI mods "any" (not judged), "none" or "list".
   let contentCheck: "" | ContentCheck = "";
@@ -99,7 +113,10 @@ export function createView(): View {
   };
 
   // ---------------------------------------------------------------- the host the form reads from
-  /** Through the service: the host picked, else the least loaded one answering (the maps, settings and plan come from it). */
+
+  /**
+   * Through the service: the host picked, else the least loaded one answering (the maps, settings and plan come from it).
+   */
   const formHostName = (): string => (hostChoice !== "" ? hostChoice : (reachableHosts()[0]?.name ?? ""));
   const formApi = (): HostApi | null => {
     if (!svc) return store.api;
@@ -112,7 +129,9 @@ export function createView(): View {
     const chosen = svc ? tournament() : undefined;
     return chosen === undefined ? null : { allowed: chosen.players ?? [], list: `${chosen.name}'s player list` };
   };
-  /** Who may watch a tournament's lobby: its observers and organisers. */
+  /**
+   * Who may watch a tournament's lobby: its observers and organisers.
+   */
   const observerIds = (): number[] | null => {
     const chosen = svc ? tournament() : undefined;
     return chosen === undefined ? null : [...(chosen.observers ?? []), ...(chosen.organisers ?? [])];
@@ -152,7 +171,9 @@ export function createView(): View {
   const startOver = h("button", { type: "button", class: "btn ghost" }, "Start over");
   const headSub = h("span", {}, "A tournament lobby the organiser runs, or a custom one a player hosts. Every step can be changed again before Create.");
   const layout = h("div", { class: "create-layout" }, h("div", { class: "create-main" }, stepper, ...panels.values(), footer), summary);
-  /** Through the service, for a viewer who may not make lobbies: why, instead of the flow. */
+  /**
+   * Through the service, for a viewer who may not make lobbies: why, instead of the flow.
+   */
   const refusal = h("div", { hidden: true });
   root.replaceChildren(pageHead("Create lobby", headSub, startOver, h("a", { class: "btn", href: "#/lobbies" }, "Cancel")), refusal, layout);
   back.addEventListener("click", () => go(STEPS[Math.max(0, stepIndex() - 1)]?.[0] ?? "map"));
@@ -175,7 +196,9 @@ export function createView(): View {
     window.scrollTo({ top: 0 });
   }
 
-  /** Why a step isn't done yet, or "". */
+  /**
+   * Why a step isn't done yet, or "".
+   */
   function stepProblem(id: Step): string {
     switch (id) {
       case "map":
@@ -332,7 +355,9 @@ export function createView(): View {
     h("div", { class: "form-block" }, h("div", { class: "block-head" }, h("h2", {}, "Map"), galleryNote), gallery.root),
   );
 
-  /** The tournament and host pickers, through the service. */
+  /**
+   * The tournament and host pickers, through the service.
+   */
   function renderWhere(): void {
     kindBlock.hidden = svc;
     whereBlock.hidden = !svc;
@@ -375,7 +400,9 @@ export function createView(): View {
           : `When you create it, the service tries the hosts that have the map, least loaded first, until one has room. Maps, settings and the estimate here are ${source}.`;
   }
 
-  /** Where it goes, in a few words. */
+  /**
+   * Where it goes, in a few words.
+   */
   function hostWords(): string {
     return hostChoice !== "" ? hostChoice : byPing ? "lowest worst ping" : "least loaded";
   }
@@ -540,8 +567,6 @@ export function createView(): View {
   const minutesInput = h("input", { id: "create-minutes", type: "number", min: 1, max: 1440, inputmode: "numeric" });
   const observerRows = h("div", { class: "observer-rows" });
   const observerAdd = h("button", { type: "button", class: "btn small" }, icon("plus", "icon tiny"), "Add an observer");
-  const delayInput = h("input", { id: "create-delay", type: "number", min: 0, max: 3600, inputmode: "numeric" });
-  const delayField = h("div", { class: "field narrow-field" }, h("label", { for: "create-delay" }, "Delay for observers (seconds)"), delayInput, h("span", { class: "dim small" }, "Referees always watch live."));
   const startHelp = h("p", { class: "dim small section-help" });
   const contentSelect = h(
     "select",
@@ -585,10 +610,6 @@ export function createView(): View {
     lobbyMinutes = Math.max(1, Math.round(Number(minutesInput.value) || 60));
     renderSummary();
   });
-  delayInput.addEventListener("input", () => {
-    observerDelay = Math.max(0, Math.min(3600, Math.round(Number(delayInput.value) || 0)));
-    renderSummary();
-  });
   observerAdd.addEventListener("click", () => {
     if (observers.length >= MAX_OBSERVERS) return;
     observers.push({ name: "", referee: false, uid: "" });
@@ -615,10 +636,9 @@ export function createView(): View {
         "div",
         { class: "form-block" },
         h("div", { class: "block-head" }, h("h2", {}, "Observers"), h("span", { class: "dim small" }, `up to ${MAX_OBSERVERS}`)),
-        h("p", { class: "dim small section-help" }, "Each gets a watch line of their own: a live replay of the game. Casters watch with the delay; referees watch live."),
+        h("p", { class: "dim small section-help" }, "Each gets a watch line of their own: a live replay of the game. Casters watch as far behind as the setting Spectator Delay says; referees watch live."),
         observerRows,
         observerAdd,
-        delayField,
       ),
     ),
   );
@@ -664,7 +684,6 @@ export function createView(): View {
       }),
     );
     observerAdd.disabled = observers.length >= MAX_OBSERVERS;
-    delayField.hidden = !observers.some((observer) => !observer.referee);
     renderSummary();
     renderStepper();
     renderFooter();
@@ -692,7 +711,9 @@ export function createView(): View {
   });
   const pickedRow = h("div", { class: "picked-row" }, pickedLine, clearPicks);
   const fullHead = h("h3", { class: "sub-head" }, "If it doesn't fit now");
-  /** Through the service: where it goes, in words (no machine map: the service gives no host's CPUs). */
+  /**
+   * Through the service: where it goes, in words (no machine map: the service gives no host's CPUs).
+   */
   const serviceWhere = h("div", { class: "service-where", hidden: true });
   panels.get("placement")?.append(
     h(
@@ -703,7 +724,9 @@ export function createView(): View {
     ),
   );
 
-  /** Through the service, by ping: the hosts with their worst player ping, in the order the service would try them. */
+  /**
+   * Through the service, by ping: the hosts with their worst player ping, in the order the service would try them.
+   */
   const pingBox = h("div", { class: "ping-placement", "aria-live": "polite" });
 
   function pingNote(row: ServicePlacementHost, picked: string | undefined): Child {
@@ -769,7 +792,9 @@ export function createView(): View {
     );
   }
 
-  /** Asks the service where the lobby would go by ping now; nothing is made. */
+  /**
+   * Asks the service where the lobby would go by ping now; nothing is made.
+   */
   async function loadPing(): Promise<void> {
     const control = service.api;
     const map = selectedMap();
@@ -1045,7 +1070,7 @@ export function createView(): View {
           h("dt", {}, "Open for"),
           h("dd", {}, `${lobbyMinutes} minutes`),
           h("dt", {}, "Observers"),
-          h("dd", {}, observers.length === 0 ? "none" : observers.map((observer, i) => `${observer.name.trim() || `Observer ${i + 1}`}${svc && observer.uid.trim() !== "" ? ` (uid ${observer.uid.trim()})` : ""}${observer.referee ? " (referee)" : ""}`).join(", ") + (observers.some((observer) => !observer.referee) && observerDelay > 0 ? ` · ${observerDelay} s delay` : "")),
+          h("dd", {}, observers.length === 0 ? "none" : observers.map((observer, i) => `${observer.name.trim() || `Observer ${i + 1}`}${svc && observer.uid.trim() !== "" ? ` (uid ${observer.uid.trim()})` : ""}${observer.referee ? " (referee)" : ""}`).join(", ")),
         ),
       ),
       reviewSection(
@@ -1138,7 +1163,6 @@ export function createView(): View {
     else request.cores = coresFixed > 0 ? coresFixed : (plan?.estimate.suggested_cores ?? 1);
     if (observers.length > 0) {
       request.observers = observers.map((observer) => (observer.referee ? { name: observer.name.trim(), referee: true } : { name: observer.name.trim() }));
-      request.observer_delay_seconds = observers.some((observer) => !observer.referee) ? observerDelay : 0;
     }
     if (plan !== null && !plan.fits) {
       if (force) request.force = true;
@@ -1170,7 +1194,9 @@ export function createView(): View {
     }
   }
 
-  /** The control service's lobby body for the form as it stands. */
+  /**
+   * The control service's lobby body for the form as it stands.
+   */
   function serviceRequest(map: MapInfo): ServiceNewLobby {
     const request: ServiceNewLobby = {
       name: name.trim() || `${tournament()?.name ?? "Organised lobby"} on ${map.name ?? map.id}`,
@@ -1192,15 +1218,16 @@ export function createView(): View {
         const uid = Number(observer.uid.trim());
         return { name: observer.name.trim() || `Observer ${index + 1}`, ...(observer.uid.trim() !== "" && uid > 0 ? { uid } : {}), ...(observer.referee ? { referee: true } : {}) };
       });
-      request.observer_delay_seconds = observers.some((observer) => !observer.referee) ? observerDelay : 0;
     }
     if (force && hostChoice !== "" && plan !== null && !plan.fits) request.force = true;
     if (byPing && hostChoice === "") request.placement = "ping";
     return request;
   }
 
-  /** `POST /api/v1/lobbies` on the control service: organised, on the host picked, the least loaded one that fits, or
-   * the one with the lowest worst player ping. */
+  /**
+   * `POST /api/v1/lobbies` on the control service: organised, on the host picked, the least loaded one that fits, or
+   * the one with the lowest worst player ping.
+   */
   async function createThroughService(map: MapInfo): Promise<void> {
     const control = service.api;
     if (control === null) return;
@@ -1253,12 +1280,16 @@ export function createView(): View {
     renderSummary();
   }
 
-  /** The UI mods named in "Only these": trimmed, without blanks or repeats. */
+  /**
+   * The UI mods named in "Only these": trimmed, without blanks or repeats.
+   */
   function uiModList(): string[] {
     return [...new Set(uiModsText.split(",").map((uid) => uid.trim()).filter((uid) => uid !== ""))];
   }
 
-  /** The form's content policy as the request's fields; nothing for the server's defaults. */
+  /**
+   * The form's content policy as the request's fields; nothing for the server's defaults.
+   */
   function contentPolicy(): { content_check?: ContentCheck; ui_mods?: string[] } {
     return {
       ...(contentCheck !== "" ? { content_check: contentCheck } : {}),
@@ -1273,7 +1304,6 @@ export function createView(): View {
     nameTouched = false;
     chosen.clear();
     observers = [];
-    observerDelay = 0;
     countdown = 10;
     lobbyMinutes = 60;
     auto = true;
@@ -1295,7 +1325,6 @@ export function createView(): View {
     uiModsInput.value = "";
     uiModsInput.hidden = true;
     minutesInput.value = "60";
-    delayInput.value = "0";
     nameInput.value = "";
     renderObservers();
     renderFull();
@@ -1308,11 +1337,12 @@ export function createView(): View {
 
   countdownInput.value = "10";
   minutesInput.value = "60";
-  delayInput.value = "0";
   renderObservers();
   renderFull();
 
-  /** Through the service, for a viewer who may not make lobbies: what they can do instead. */
+  /**
+   * Through the service, for a viewer who may not make lobbies: what they can do instead.
+   */
   function renderRefusal(): boolean {
     const me = service.me;
     const allowed = !svc || canOrganise(me, "") || (me?.tournaments ?? []).some((item) => canOrganise(me, item.id));

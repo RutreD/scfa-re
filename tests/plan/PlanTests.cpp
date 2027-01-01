@@ -27,7 +27,9 @@ namespace
 
   const char* const kEngine = "src/CMakeFiles/scfa_engine.dir/";
 
-  /** A build statement that compiles `source` of the checkout into `object`. */
+  /**
+   * A build statement that compiles `source` of the checkout into `object`.
+   */
   std::string Compile(
     const std::string& target,
     const std::string& object,
@@ -80,7 +82,9 @@ namespace
       includes += "\n";
     }
 
-    /** A test that ctest knows; without `known` only its own file names the program, as before the program is built. */
+    /**
+     * A test that ctest knows; without `known` only its own file names the program, as before the program is built.
+     */
     void Test(
       const std::string& name,
       const std::string& program,
@@ -123,7 +127,9 @@ namespace
     return kEngine + path + ".obj";
   }
 
-  /** The engine as Windows builds it, with or without the programs that only server mode has. */
+  /**
+   * The engine as Windows builds it, with or without the programs that only server mode has.
+   */
   Build Engine()
   {
     Build build;
@@ -1113,7 +1119,9 @@ namespace
     }
   }
 
-  /** A disk on which every file was written at `usual`, but those in `at`. */
+  /**
+   * A disk on which every file was written at `usual`, but those in `at`.
+   */
   Disk DiskOf(
     const std::map<std::string, std::int64_t>& at,
     const std::vector<std::string>& files = {},

@@ -30,6 +30,9 @@ namespace moho
   class LaunchInfoBase;
   class CScrLuaInitForm;
   struct SWldSessionInfo;
+  class CMatchStart;
+  class CWldSession;
+  struct SMatchRecording;
 
   /**
    * Opens and validates one saved-game file, then loads the serialized
@@ -66,38 +69,54 @@ namespace moho
   };
 
   /**
-   * Added in our engine implementation: `OpenLinkStreamURI` (ReplaySessionSetup.cpp) for the
-   * client's session startup, which writes the replay it records through the same function.
-   */
-  /**
    * Added in our engine implementation: the header of a replay, for what records one (`VCR_CreateReplay`, the
    * dedicated server).
    */
   void VCR_WriteReplayHeader(scfa::Stream& stream, const SWldSessionInfo& sessionInfo);
 
+  /**
+   * Added in our engine implementation: `OpenLinkStreamURI` (ReplaySessionSetup.cpp) for the
+   * client's session startup, which writes the replay it records through the same function.
+   */
   [[nodiscard]] std::unique_ptr<scfa::Stream> VCR_OpenLinkStreamURI(scfa::StrArg uri, ELinkStreamMode mode);
 
-  /**
-   * Opens the replay sink for one session, writes the replay header, and hands the stream back for `SIM_CreateDriver`
-   * to record into.
-   */
   /**
    * Added in our engine implementation: where a session's replay goes: `/savereplay`'s target, or `name` in the
    * profile's replay folder, which is made when missing (throws when it can't be).
    */
   [[nodiscard]] fa::string VCR_ReplayTarget(scfa::StrArg name);
 
-  [[nodiscard]] fa::auto_ptr<scfa::Stream> VCR_CreateReplay(const SWldSessionInfo* sessionInfo, scfa::StrArg name);
+  /**
+   * Opens the replay sink for a session that wants one, writes the replay header, and hands the stream back for
+   * `SIM_CreateDriver` to record into. `matchStart` holds the recording for Save Replay until the session has its
+   * driver. The session's `mIsBeingRecorded` says what came of it: one that can't be opened stops no match.
+   */
+  [[nodiscard]] fa::auto_ptr<scfa::Stream>
+  VCR_CreateReplay(SWldSessionInfo& sessionInfo, scfa::StrArg name, CMatchStart& matchStart);
+
+  /**
+   * Added in our engine implementation (issue #1486): its second half, from `sink`, which `recording` describes. A sink
+   * that refuses the replay's first bytes is the same as none: the match isn't recorded (null), or only in memory for
+   * its saves and for a player who comes back.
+   */
+  [[nodiscard]] std::unique_ptr<scfa::Stream> VCR_BeginReplay(
+    std::unique_ptr<scfa::Stream> sink,
+    std::shared_ptr<SMatchRecording> recording,
+    const SWldSessionInfo& sessionInfo,
+    CMatchStart& matchStart
+  );
 
   /**
    * Loads replay file payload, reconstructs `LaunchInfoNew`, and creates one replay `SWldSessionInfo` bootstrap object.
-   * Added in our engine implementation: when the replay is refused.
+   * Added in our engine implementation: `failureReason`, when the replay is refused, and `beats`, the replay's length,
+   * which is read only when asked for.
    */
   [[nodiscard]] fa::auto_ptr<SWldSessionInfo> VCR_SetupReplaySession(
     scfa::StrArg filename,
     fa::string* failureReason = nullptr,
     std::unique_ptr<scfa::Stream>* commandStream = nullptr,
-    int skipBeats = 0
+    int skipBeats = 0,
+    std::int32_t* beats = nullptr
   );
 
   /**
@@ -109,15 +128,15 @@ namespace moho
     scfa::StrArg filename,
     fa::string* failureReason,
     std::unique_ptr<scfa::Stream>* commandStream,
-    int skipBeats = 0
+    int skipBeats = 0,
+    std::int32_t* beats = nullptr
   );
 
   /**
-   * Added in our engine implementation (replay timeline): set, `VCR_SetupReplaySession` also reads the
-   * replay's length into `gVcrReplayBeats`.
+   * Added in our engine implementation: a live game's stream has its first bytes, or has ended. Never waits.
    */
-  extern bool gVcrScanReplayLength;
-  extern std::int32_t gVcrReplayBeats;
+  [[nodiscard]] bool VCR_LiveStreamReady(scfa::Stream& stream);
+
   /**
    * Added in our engine implementation (replay timeline): sums the stream's beats from here to its end,
    * and comes back here.
@@ -150,6 +169,12 @@ namespace moho
    * Builds one single-player `SWldSessionInfo` from Lua launch payload.
    */
   [[nodiscard]] fa::auto_ptr<SWldSessionInfo> WLD_SetupSessionInfo(const LuaPlus::LuaObject& launchData);
+
+  /**
+   * Added in our engine implementation: the launch that plays `session`'s game again from its start. It asks for a
+   * replay when that launch did, also when its file couldn't be written (issue #1487).
+   */
+  [[nodiscard]] fa::auto_ptr<SWldSessionInfo> WLD_SetupRestart(const CWldSession& session);
 
   /**
    * Added in our engine implementation (the map editor, src/editor): when set, `WLD_SetupSessionInfo`
@@ -294,11 +319,16 @@ namespace moho
    */
   CScrLuaInitForm* func_GetSessionClients_LuaFuncDef();
 
-  class CWldSession;
 
   /**
    * Added in our engine implementation (multiplayer saves, issue #575): the header a save of `session` starts
    * with (map, focus army, army names, scenario info text, launch info), as `InternalSaveGame` builds it.
    */
   [[nodiscard]] SSavedGameHeader SESSION_BuildSavedGameHeader(CWldSession* session);
+
+  /**
+   * Added in our engine implementation (issue #275): the lobby's `ScfaRejoinWait`, how many seconds the match waits for
+   * one player, all absences together. 300 in a lobby without it; 0: the disconnection delay decides. Main thread.
+   */
+  [[nodiscard]] int SESSION_RejoinWaitSeconds(const CWldSession& session);
 } // namespace moho

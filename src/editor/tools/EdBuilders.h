@@ -22,13 +22,19 @@ namespace scfa::editor
     void Set(const std::string& key, const std::string& value);
   };
 
-  /** The builders of a `PlatoonBuilders` text; the error when its Builders table can't be followed. */
+  /**
+   * The builders of a `PlatoonBuilders` text; the error when its Builders table can't be followed.
+   */
   [[nodiscard]] std::expected<std::vector<MissionBuilder>, std::string> ParseBuilders(const std::string& text);
 
-  /** The `PlatoonBuilders` text for these builders (as the saves lay the table out). */
+  /**
+   * The `PlatoonBuilders` text for these builders (as the saves lay the table out).
+   */
   [[nodiscard]] std::string FormatBuilders(const std::vector<MissionBuilder>& builders);
 
-  /** The top-level items of a Lua table's text (`{ a, 'b', { c } }`), each as written; empty for no table. */
+  /**
+   * The top-level items of a Lua table's text (`{ a, 'b', { c } }`), each as written; empty for no table.
+   */
   [[nodiscard]] std::vector<std::string> LuaTableItems(const std::string& table);
 
   /**
@@ -44,7 +50,9 @@ namespace scfa::editor
   bool ParseBuilderCall(const std::string& text, BuilderCall& out);
   [[nodiscard]] std::string FormatBuilderCall(const BuilderCall& call);
 
-  /** A new builder with the fields the game's PBM reads, for a platoon template, at a base's location. */
+  /**
+   * A new builder with the fields the game's PBM reads, for a platoon template, at a base's location.
+   */
   [[nodiscard]] MissionBuilder
   NewBuilder(const std::string& name, const std::string& platoonTemplate, const std::string& location);
 } // namespace scfa::editor

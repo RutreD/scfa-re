@@ -21,7 +21,9 @@ namespace moho
   class Sim;
   struct CMessage;
 
-  /** What a settled vote means for the game, for whoever acts on it (ejects the odd player, or leaves). */
+  /**
+   * What a settled vote means for the game, for whoever acts on it (ejects the odd player, or leaves).
+   */
   struct SStateVoteNews
   {
     std::int32_t beat = 0;
@@ -37,13 +39,19 @@ namespace moho
    */
   void SIM_StartStateVote(std::span<const std::int32_t> sources);
 
-  /** The settled votes that found a differing state, since the last call. Any thread. */
+  /**
+   * The settled votes that found a differing state, since the last call. Any thread.
+   */
   [[nodiscard]] std::vector<SStateVoteNews> SIM_TakeStateVoteNews();
 
-  /** Sim thread: whether this game votes on its state. */
+  /**
+   * Sim thread: whether this game votes on its state.
+   */
   [[nodiscard]] bool SIM_StateVoteOn() noexcept;
 
-  /** Sim thread, from `Sim::VerifyChecksum`: a state report within the beats the sim still has hashes of. */
+  /**
+   * Sim thread, from `Sim::VerifyChecksum`: a state report within the beats the sim still has hashes of.
+   */
   void SIM_StateVoteReport(
     Sim& sim,
     std::int32_t beat,
@@ -52,7 +60,9 @@ namespace moho
     const scfa::MD5Digest& ours
   );
 
-  /** Sim thread, from `Sim::OnCommandSourceTerminated`: a player left the game. */
+  /**
+   * Sim thread, from `Sim::OnCommandSourceTerminated`: a player left the game.
+   */
   void SIM_StateVoteSourceLeft(Sim& sim, std::int32_t source);
 
   /**
@@ -68,6 +78,8 @@ namespace moho
    */
   [[nodiscard]] bool SIM_StateVoteAfterDecode(const CMessage& message, std::vector<char>& late);
 
-  /** Test only: at this beat the player's game takes one random number more, so its state leaves the others'. */
+  /**
+   * Test only: at this beat the player's game takes one random number more, so its state leaves the others'.
+   */
   extern std::atomic<std::int32_t> gSimTestAlterBeat;
 } // namespace moho

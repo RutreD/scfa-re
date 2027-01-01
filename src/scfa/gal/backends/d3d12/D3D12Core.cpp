@@ -10,6 +10,7 @@
 #include <mutex>
 #include <string>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/gal/PlacedResources.h"
 #include "scfa/gal/backends/common/BackendErrors.h"
 
@@ -156,6 +157,20 @@ namespace scfa::gal::d3d12
     const std::uint64_t completedSerial
   ) noexcept
   {
+    try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::ReleaseList);
+      std::vector<ComPtr<ID3D12Resource>> released;
+      Retire(completedSerial, released);
+    } catch (...) {
+      // No memory for the list: the pages stay until the next call.
+    }
+  }
+
+  void UploadAllocator::Retire(
+    const std::uint64_t completedSerial,
+    std::vector<ComPtr<ID3D12Resource>>& released
+  )
+  {
     for (const std::unique_ptr<Page>& page : mPages) {
       if (page->busy && page->lastSerial <= completedSerial && page.get() != mCurrent) {
         page->busy = false;
@@ -172,23 +187,17 @@ namespace scfa::gal::d3d12
     // of the session, which a 32-bit process cannot afford.
     std::uint64_t idleKept = 0U;
     const std::uint64_t idleReserve = static_cast<std::uint64_t>(std::max(gUploadIdleMB, 0)) << 20U;
-    mPages.erase(
-      std::remove_if(
-        mPages.begin(),
-        mPages.end(),
-        [&](const std::unique_ptr<Page>& page) {
+    std::erase_if(mPages, [&](std::unique_ptr<Page>& page) {
       if (page->busy || page.get() == mCurrent) {
         return false;
       }
       if (page->size > kPageSize || idleKept + page->size > idleReserve) {
+        released.push_back(std::move(page->resource));
         return true;
       }
       idleKept += page->size;
       return false;
-    }
-      ),
-      mPages.end()
-    );
+    });
   }
 
   std::uint64_t UploadAllocator::TakeAllocatedBytes() noexcept
@@ -378,7 +387,9 @@ namespace scfa::gal::d3d12
     }
   }
 
-  /** Gives a shared buffer's range back when the last draw that may read it has finished. */
+  /**
+   * Gives a shared buffer's range back when the last draw that may read it has finished.
+   */
   class SharedBufferAllocator::RangeOwner final : public IUnknown
   {
   public:
@@ -538,9 +549,14 @@ namespace scfa::gal::d3d12
     std::atomic<std::uint64_t> heapBytes{0};
     std::atomic<std::uint64_t> usedBytes{0};
 
-    /** Takes `size` bytes at `alignment` from a heap, making one when none has room. */
+    /**
+     * Takes `size` bytes at `alignment` from a heap, making one when none has room.
+     */
     [[nodiscard]] Heap* Take(std::uint64_t size, std::uint64_t alignment, std::uint64_t& outOffset);
-    void Give(Heap* heap, std::uint64_t offset, std::uint64_t size);
+    /**
+     * The heap when it is empty and one more than is kept, for the caller to let go of without the lock.
+     */
+    [[nodiscard]] std::unique_ptr<Heap> Give(Heap* heap, std::uint64_t offset, std::uint64_t size);
   };
 
   PlacedHeapAllocator::State::Heap* PlacedHeapAllocator::State::Take(
@@ -601,7 +617,7 @@ namespace scfa::gal::d3d12
     return heaps.back().get();
   }
 
-  void PlacedHeapAllocator::State::Give(
+  std::unique_ptr<PlacedHeapAllocator::State::Heap> PlacedHeapAllocator::State::Give(
     Heap* const heap,
     const std::uint64_t offset,
     const std::uint64_t size
@@ -631,15 +647,21 @@ namespace scfa::gal::d3d12
         return h->used == 0U;
       });
       if (empty > 1) {
-        heaps.erase(std::find_if(heaps.begin(), heaps.end(), [heap](const std::unique_ptr<Heap>& h) {
+        const auto entry = std::find_if(heaps.begin(), heaps.end(), [heap](const std::unique_ptr<Heap>& h) {
           return h.get() == heap;
-        }));
+        });
+        std::unique_ptr<Heap> gone = std::move(*entry);
+        heaps.erase(entry);
         heapBytes -= kPlacedHeapSize;
+        return gone;
       }
     }
+    return nullptr;
   }
 
-  /** Gives a placed resource's range back when the resource, which holds it as private data, goes. */
+  /**
+   * Gives a placed resource's range back when the resource, which holds it as private data, goes.
+   */
   class PlacedHeapAllocator::RangeOwner final : public IUnknown
   {
   public:
@@ -681,9 +703,11 @@ namespace scfa::gal::d3d12
     {
       const ULONG left = --mReferences;
       if (left == 0U) {
+        // An emptied heap goes after the lock: the driver takes its time, and a new texture would wait for it.
+        std::unique_ptr<State::Heap> emptied;
         {
           const std::lock_guard<std::mutex> lock(mState->mutex);
-          mState->Give(mHeap, mOffset, mSize);
+          emptied = mState->Give(mHeap, mOffset, mSize);
         }
         mState->usedBytes -= mSize;
         delete this;
@@ -762,7 +786,7 @@ namespace scfa::gal::d3d12
       )
     ) {
       const std::lock_guard<std::mutex> lock(mState->mutex);
-      mState->Give(heap, offset, info.SizeInBytes);
+      static_cast<void>(mState->Give(heap, offset, info.SizeInBytes));
       return false;
     }
     auto* const owner = new RangeOwner(mState, heap, offset, info.SizeInBytes);

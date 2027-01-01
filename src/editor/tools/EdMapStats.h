@@ -35,9 +35,13 @@ namespace scfa::editor
     double mass = 0.0;
     double energy = 0.0;
   };
-  /** Each thing counted for the start nearest to it (ties to the first). */
+  /**
+   * Each thing counted for the start nearest to it (ties to the first).
+   */
   [[nodiscard]] std::vector<StatStart> PerStart(std::vector<StatStart> starts, const std::vector<StatThing>& things);
-  /** Highest minus lowest over the starts: mass points, and reclaim mass. */
+  /**
+   * Highest minus lowest over the starts: mass points, and reclaim mass.
+   */
   struct StatSpread
   {
     int mass = 0;
@@ -52,7 +56,9 @@ namespace scfa::editor
    */
   [[nodiscard]] float SnapFootprint(float value, int size) noexcept;
 
-  /** Why a unit wouldn't fit where it is placed (empty: it fits), from what the view measured there. */
+  /**
+   * Why a unit wouldn't fit where it is placed (empty: it fits), from what the view measured there.
+   */
   struct FitFacts
   {
     bool structure = false;

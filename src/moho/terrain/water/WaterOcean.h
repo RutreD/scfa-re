@@ -35,7 +35,9 @@ namespace moho::water
    */
   extern int ren_WaterOcean;
 
-  /** Whether the water effect should carry the ocean patch when it is built (the switch, on an API that has it). */
+  /**
+   * Whether the water effect should carry the ocean patch when it is built (the switch, on an API that has it).
+   */
   bool OceanWanted(scfa::gal::DeviceApi api);
 
   /**
@@ -44,13 +46,19 @@ namespace moho::water
    */
   bool ApplyOceanLive();
 
-  /** The ocean runs: switched on, and the water effect has its patch. */
+  /**
+   * The ocean runs: switched on, and the water effect has its patch.
+   */
   bool OceanActive();
 
-  /** The water effect was built while the ocean was `wanted` (OceanWanted), and has the ocean patch or not. */
+  /**
+   * The water effect was built while the ocean was `wanted` (OceanWanted), and has the ocean patch or not.
+   */
   void SetOceanPatched(bool wanted, bool patched);
 
-  /** A surface hull this frame (WaterMeshFeed): the ocean keeps the water around it at the sea's level. */
+  /**
+   * A surface hull this frame (WaterMeshFeed): the ocean keeps the water around it at the sea's level.
+   */
   void OceanNoteHull(float x, float z, float radius);
 
   /**
@@ -79,13 +87,19 @@ namespace moho::water
     float centreZ
   );
 
-  /** Switches the ocean off in the effect (no water, the simulation off). */
+  /**
+   * Switches the ocean off in the effect (no water, the simulation off).
+   */
   void OceanOff();
 
   void ReleaseOcean();
 
-  /** water2.fx after PatchWaterSimulation: the grid lift, the normals and the whitecaps of the ocean. */
+  /**
+   * water2.fx after PatchWaterSimulation: the grid lift, the normals and the whitecaps of the ocean.
+   */
   SimPatchResult PatchWaterOcean(std::string& source);
-  /** water_hd.fx after PatchWaterDetail: the normals and the whitecaps of the ocean in WaterHdPS. */
+  /**
+   * water_hd.fx after PatchWaterDetail: the normals and the whitecaps of the ocean in WaterHdPS.
+   */
   SimPatchResult PatchWaterDetailOcean(std::string& source);
 } // namespace moho::water

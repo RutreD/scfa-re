@@ -17,6 +17,7 @@
 #include "moho/entity/Entity.h"
 #include "moho/entity/EntityDb.h"
 #include "moho/entity/EntityId.h"
+#include "moho/sim/CArmyImpl.h"
 #include "moho/sim/SSTIArmyVariableData.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/SimDriver.h"
@@ -46,7 +47,9 @@ namespace scfa::remote
     constexpr std::uint32_t kNone = 0xF0000000u;  // the sim's invalid entity id (`EntityId.h`)
     constexpr std::uint32_t kNoOwn = 0xFFFFFFFFu; // `SHeldView::ownSlot`: the view's record is the world's
 
-    /** References `unheld` says the view holds no record of become the sim's "none" (plan WP5.12). */
+    /**
+     * References `unheld` says the view holds no record of become the sim's "none" (plan WP5.12).
+     */
     template <class Unheld>
     void ClearRecordReferences(
       wire::SEntityRecord& record,
@@ -78,7 +81,9 @@ namespace scfa::remote
       (void)record.unit.detail.Assign(detail);
     }
 
-    /** Whether the view's record differs from the world's: ids to renumber, or names it cannot hold. */
+    /**
+     * Whether the view's record differs from the world's: ids to renumber, or names it cannot hold.
+     */
     template <class Unheld>
     [[nodiscard]] bool NeedsOwnRecord(
       const wire::SEntityRecord& record,
@@ -98,7 +103,9 @@ namespace scfa::remote
       return std::any_of(record.appearance.attachments.begin(), record.appearance.attachments.end(), differs);
     }
 
-    /** One bit of a 64-bit filter for a sim id. */
+    /**
+     * One bit of a 64-bit filter for a sim id.
+     */
     [[nodiscard]] constexpr std::uint64_t ReferenceBit(
       const std::uint32_t id
     ) noexcept
@@ -106,7 +113,9 @@ namespace scfa::remote
       return std::uint64_t{1} << ((id * 0x9E3779B1u) >> 26u);
     }
 
-    /** A filter of the sim ids `record` names: a false hit only costs a look at the record. */
+    /**
+     * A filter of the sim ids `record` names: a false hit only costs a look at the record.
+     */
     [[nodiscard]] std::uint64_t ReferenceFilter(
       const wire::SEntityRecord& record
     ) noexcept
@@ -153,6 +162,22 @@ namespace scfa::remote
     };
     for (wire::SEntityRecord& record : frame.entities) {
       ClearRecordReferences(record, unheld);
+    }
+  }
+
+  void CViewFrames::HideUnknownContacts(
+    const std::size_t slot,
+    wire::SViewFrame& frame,
+    CViewIdMap& map
+  ) const
+  {
+    for (wire::SEntityRecord& record : frame.entities) {
+      if (record.isUnit && map.MapsEntity(record.id)) {
+        (void)map.NoteContact(record.id, ViewMayKnow(record, mContactAllies[slot]));
+        if (map.IsUnknownContact(record.id)) {
+          HideUnknownContact(record, mStandIns);
+        }
+      }
     }
   }
 
@@ -383,6 +408,34 @@ namespace scfa::remote
       }
     }
     held.candidates.insert(held.candidates.end(), builder.TouchedIds().begin(), builder.TouchedIds().end());
+
+    // Plan WP5.9: the view's own ids. A command is the view's own when its top byte is one of
+    // the command sources allowed to command the view's army (`UserCommandIssue.cpp:372` packs
+    // the client's source there).
+    // With teams an army's map is its team's, which that team's view has moved on already.
+    const std::size_t mapSlot = TeamSlotOf(army);
+    CViewIdMap& map = *mIdMaps[mapSlot];
+    if (mapSlot == army) {
+      AdvanceIdMap(army, map);
+    }
+    const CViewIdMap::OwnCommandTest isOwnCommand = OwnCommands(army);
+
+    // A contact seen for the first time gets a new view id, and the records that name it follow: here the view's own,
+    // and in a player's view those that name one of their team's.
+    held.recognised.clear();
+    for (const std::uint32_t id : held.candidates) {
+      std::uint32_t slot = 0;
+      if (!map.MapsEntity(id) || !builder.FindSlot(id, slot) || held.keep[slot] == 0u) {
+        continue;
+      }
+      const wire::SEntityRecord& world = builder.RecordAt(slot);
+      if (world.isUnit && map.NoteContact(id, ViewMayKnow(world, mContactAllies[army]))) {
+        held.recognised.push_back(id);
+      }
+    }
+    for (const std::uint32_t id : RecognisedContacts(army)) {
+      membership |= ReferenceBit(id);
+    }
     if (membership != 0u) {
       for (std::size_t i = 0; i < held.referrers.size();) {
         const std::uint32_t slot = held.referrers[i];
@@ -401,17 +454,6 @@ namespace scfa::remote
     }
     std::sort(held.candidates.begin(), held.candidates.end());
     held.candidates.erase(std::unique(held.candidates.begin(), held.candidates.end()), held.candidates.end());
-
-    // Plan WP5.9: the view's own ids. A command is the view's own when its top byte is one of
-    // the command sources allowed to command the view's army (`UserCommandIssue.cpp:372` packs
-    // the client's source there).
-    // With teams an army's map is its team's, which that team's view has moved on already.
-    const std::size_t mapSlot = TeamSlotOf(army);
-    CViewIdMap& map = *mIdMaps[mapSlot];
-    if (mapSlot == army) {
-      AdvanceIdMap(army, map);
-    }
-    const CViewIdMap::OwnCommandTest isOwnCommand = OwnCommands(army);
 
     // In ascending sim id order, as a whole frame hands out new view ids.
     // A player cut from their team holds nothing of its view any more.
@@ -492,6 +534,9 @@ namespace scfa::remote
         continue;
       }
       wire::SEntityRecord next = world;
+      if (map.IsUnknownContact(id)) {
+        HideUnknownContact(next, mStandIns);
+      }
       ClearRecordReferences(next, unheld);
       map.TranslateRecord(next, isOwnCommand);
       if (!wasSent) {
@@ -502,6 +547,14 @@ namespace scfa::remote
         held.created.push_back(&created);
       } else if (own != kNoOwn) {
         wire::SEntityRecord& record = held.own[own];
+        if (record.id != next.id) {
+          // Renumbered (`NoteContact`): to the client the unknown contact goes and the unit comes.
+          held.removed.push_back(record.id);
+          record = std::move(next);
+          held.created.push_back(&record);
+          builder.UnwatchRecord(slot);
+          continue;
+        }
         const std::uint32_t fields = wire::ChangedFields(record, next);
         if (fields != 0u) {
           const wire::SEntityRecord& before = held.before.push_back(std::move(record));
@@ -576,6 +629,7 @@ namespace scfa::remote
     });
     ClearUnheldReferences(whole);
     AdvanceIdMap(army, *held.checkMap);
+    HideUnknownContacts(army, whole, *held.checkMap);
     held.checkMap->Translate(whole, isOwnCommand);
 
     std::vector<const wire::SEntityRecord*> kept;
@@ -600,7 +654,7 @@ namespace scfa::remote
     }
     wire::BitWriter heldBytes;
     wire::BitWriter wholeBytes;
-    const bool heldOk = EncodeHeldFrame(static_cast<std::int32_t>(army), heldBytes);
+    const bool heldOk = EncodeHeldFrame(static_cast<std::int32_t>(army), heldBytes, nullptr);
     const bool wholeOk =
       wire::EncodeFrame(whole, held.haveCheckPrevious ? &held.checkPrevious : nullptr, mCodec, wholeBytes);
     if (
@@ -615,12 +669,10 @@ namespace scfa::remote
     held.haveCheckPrevious = true;
   }
 
-  bool CViewFrames::EncodeHeldFrame(
-    const std::int32_t army,
-    wire::BitWriter& writer
-  ) const
+  wire::SFrameChanges CViewFrames::HeldChanges(
+    const SHeldView& held
+  ) const noexcept
   {
-    const SHeldView& held = mHeld[static_cast<std::size_t>(army)];
     wire::SFrameChanges changes{};
     changes.frameId = held.frameId;
     changes.baselineId = held.baselineId;
@@ -631,6 +683,16 @@ namespace scfa::remote
     changes.removed = held.removed;
     changes.created = held.created;
     changes.changed = held.changed;
+    return changes;
+  }
+
+  bool CViewFrames::EncodeHeldFrame(
+    const std::int32_t army,
+    wire::BitWriter& writer,
+    wire::CClientTables* const tables
+  ) const
+  {
+    const SHeldView& held = mHeld[static_cast<std::size_t>(army)];
     if (mViewDump != nullptr && mViewDumpEvery != 2000u && held.beat <= mViewDumpUntil) {
       // The dump in detail: what this frame says changed, so two runs show which record and field they differ in.
       std::string line = std::format(
@@ -659,12 +721,13 @@ namespace scfa::remote
       }
       std::println(mViewDump, "{}", line);
     }
-    return wire::EncodeFrameChanges(changes, mCodec, writer);
+    return wire::EncodeFrameChanges(HeldChanges(held), mCodec, writer, tables);
   }
 
   bool CViewFrames::EncodeWholeHeldFrame(
     const std::int32_t army,
-    wire::BitWriter& writer
+    wire::BitWriter& writer,
+    wire::CClientTables* const tables
   ) const
   {
     const auto slot = static_cast<std::size_t>(army);
@@ -687,19 +750,23 @@ namespace scfa::remote
     if (records.size() != held.count) {
       return false;
     }
-    wire::SFrameChanges changes{};
-    changes.frameId = held.frameId;
+    wire::SFrameChanges changes = HeldChanges(held);
+    if (tables != nullptr) {
+      // The beat's new sounds and names are numbered in the order of its changes here too: a carried player's other
+      // hosts, which send it only the changes, must come to the same ids for it to go on from theirs (issue #721).
+      wire::BitWriter unsent;
+      (void)wire::EncodeFrameChanges(changes, mCodec, unsent, tables);
+    }
     changes.baselineId = wire::kNoBaseline;
-    changes.beat = held.beat;
-    changes.simRate = mFrameSimRate;
-    changes.serverMs = mFrameServerMs;
-    changes.entityCount = held.count;
+    changes.removed = {};
     changes.created = records;
-    return wire::EncodeFrameChanges(changes, mCodec, writer);
+    changes.changed = {};
+    return wire::EncodeFrameChanges(changes, mCodec, writer, tables);
   }
 
   std::uint64_t CViewFrames::HeldFrameHash(
-    const std::int32_t army
+    const std::int32_t army,
+    const wire::CClientTables* const tables
   ) const
   {
     const auto slot = static_cast<std::size_t>(army);
@@ -709,7 +776,7 @@ namespace scfa::remote
     for (std::uint32_t recordSlot = 0; recordSlot < held.sent.size(); ++recordSlot) {
       if (held.sent[recordSlot] != 0u) {
         hash += wire::HashRecord(
-          held.ownSlot[recordSlot] != kNoOwn ? held.own[held.ownSlot[recordSlot]] : builder.RecordAt(recordSlot)
+          held.ownSlot[recordSlot] != kNoOwn ? held.own[held.ownSlot[recordSlot]] : builder.RecordAt(recordSlot), tables
         );
       }
     }
@@ -917,6 +984,36 @@ namespace scfa::remote
     };
   }
 
+  namespace
+  {
+    /**
+     * The session table ids a record holds, for the dump: sounds, underlay, custom name, range visuals. With `tables`
+     * as its client numbers them.
+     */
+    [[nodiscard]] std::string TableIdsText(
+      const wire::SEntityRecord& record,
+      const wire::CClientTables* const tables
+    )
+    {
+      const auto sound = [tables](const std::uint32_t id) {
+        return tables != nullptr ? tables->KnownSound(id) : id;
+      };
+      const auto name = [tables](const std::uint32_t id) {
+        return tables != nullptr ? tables->KnownName(id) : id;
+      };
+      const wire::SAppearance& look = record.appearance;
+      std::string text =
+        std::format("s{:x},{:x} u{:x}", sound(look.ambientSound), sound(look.rumbleSound), name(look.underlay));
+      if (record.isUnit) {
+        text += std::format(" n{:x}", name(record.unit.detail->customName));
+        for (const wire::SUnitWeapon& weapon : record.unit.detail->weapons) {
+          text += std::format(" w{:x},{:x}", name(weapon.minRangeVisual), name(weapon.maxRangeVisual));
+        }
+      }
+      return text;
+    }
+  } // namespace
+
   void CViewFrames::DumpViews()
   {
     // Each army's client: its own view, with its team's less the blips of its own units. Props only as a sum, as there
@@ -970,13 +1067,14 @@ namespace scfa::remote
             const wire::SEntityRecord& mine = own != kNoOwn ? held.own[own] : record;
             std::println(
               mViewDump,
-              "{} {} {:08x} {:016x} as {:08x} {:016x}",
+              "{} {} {:08x} {:016x} as {:08x} {:016x} tables {}",
               mViewBeat,
               army,
               id,
               static_cast<unsigned long long>(hash),
               mine.id,
-              static_cast<unsigned long long>(wire::HashRecord(mine))
+              static_cast<unsigned long long>(wire::HashRecord(mine, ClientTables(army))),
+              TableIdsText(mine, ClientTables(army))
             );
           } else {
             std::println(mViewDump, "{} {} {:08x} {:016x}", mViewBeat, army, id, static_cast<unsigned long long>(hash));
@@ -1079,6 +1177,25 @@ namespace scfa::remote
     }
   }
 
+  void CViewFrames::ShareClientTables()
+  {
+    const auto armies = static_cast<std::size_t>(ArmyCount());
+    const std::size_t known = mClientTables.size();
+    while (mClientTables.size() < ViewSlots()) {
+      mClientTables.push_back(std::make_shared<wire::CClientTables>(*mSession));
+    }
+    for (std::size_t army = 0; army < armies; ++army) {
+      std::shared_ptr<wire::CClientTables>& tables = mClientTables[army];
+      const std::size_t team = TeamSlotOf(army);
+      const bool shares = team != army && !CutFromTeam(army) && !WatchesEverything(army);
+      if (shares && army >= known) {
+        tables = mClientTables[team];
+      } else if (!shares && tables.use_count() > 1) {
+        tables = std::make_shared<wire::CClientTables>(*tables); // the numbers it has stay
+      }
+    }
+  }
+
   void CViewFrames::OnViewPackets(
     moho::Sim& sim
   )
@@ -1103,6 +1220,26 @@ namespace scfa::remote
       mPreviousFrames.emplace_back();
       mHavePrevious.push_back(false);
       mWithheld.push_back(0u);
+    }
+    if (mSession != nullptr) {
+      ShareClientTables();
+    }
+    if (!mStandIns.Built() && sim.mRules != nullptr) {
+      mStandIns.Build(*sim.mRules, mTables);
+    }
+    // Whose units are contacts to each view: a team's view has the allies of all its armies.
+    mContactAllies.assign(armyCount, 0u);
+    for (std::size_t view = 0; view < armyCount; ++view) {
+      const auto armies = static_cast<std::size_t>(ArmyCount());
+      const std::uint32_t own = view < armies ? (view < 32u ? std::uint32_t{1} << view : 0u) : TeamMask(view - armies);
+      for (std::size_t army = 0; army < sim.mArmiesList.size() && army < 32u; ++army) {
+        if (const moho::CArmyImpl* const member = sim.mArmiesList[army]; ((own >> army) & 1u) != 0u) {
+          mContactAllies[view] |= std::uint32_t{1} << army;
+          for (std::uint32_t ally = 0; member != nullptr && ally < 32u; ++ally) {
+            mContactAllies[view] |= member->mVarDat.mAllies.Contains(ally) ? std::uint32_t{1} << ally : 0u;
+          }
+        }
+      }
     }
     // The frames built before this beat become the previous ones (in `buildFrame`, which also
     // lets go of the older ones). A view's frame exists once it has been built (its id comes from
@@ -1324,6 +1461,7 @@ namespace scfa::remote
           // packs the client's source there).
           CViewIdMap& map = *mIdMaps[army];
           AdvanceIdMap(army, map);
+          HideUnknownContacts(army, frame, map);
           const moho::BVIntSet* sources = nullptr;
           if (army < packet.mArmyUpdates.size()) {
             sources = &packet.mArmyUpdates[army].mValidCommandSources;

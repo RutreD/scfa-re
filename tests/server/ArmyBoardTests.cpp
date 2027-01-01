@@ -9,8 +9,10 @@
 #include "moho/sim/SimDriver.h"
 #include "server/ArmyBoard.h"
 
-// Plan WP17.15: the dashboard's armies from a beat's packet (the commander and the sync's Score are proven on fw0 in a
-// real game, tmp/server/fw0/srvarmies.sh, as they need blueprints and a Lua state).
+/**
+ * Plan WP17.15: the dashboard's armies from a beat's packet (the commander and the sync's Score are proven on fw0 in a
+ * real game, tmp/server/fw0/srvarmies.sh, as they need blueprints and a Lua state).
+ */
 TEST(
   ArmyBoard,
   EntityIdsCarryTheirArmy

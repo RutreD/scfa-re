@@ -12,7 +12,9 @@ namespace moho::lighting
 {
   namespace
   {
-    // The direction a texel at face coordinates (u, v) in -1..1 looks along, by the Direct3D cube face layout.
+    /**
+     * The direction a texel at face coordinates (u, v) in -1..1 looks along, by the Direct3D cube face layout.
+     */
     void FaceDirection(
       const int face,
       const float u,
@@ -42,7 +44,9 @@ namespace moho::lighting
       }
     }
 
-    // 8-bit sRGB-ish value to linear light (2.2), once
+    /**
+     * 8-bit sRGB-ish value to linear light (2.2), once
+     */
     const std::array<double, 256>& LinearTable()
     {
       static const std::array<double, 256> table = [] {

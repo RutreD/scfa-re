@@ -9,13 +9,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "platform/Window.h"
 #include "platform/sdl/TestInput.h"
 
+#include "platform/shell/WaitingEvents.h"
 #include "platform/shell/app.h"
 #include "platform/shell/dc.h"
 #include "platform/shell/event.h"
@@ -23,6 +26,7 @@
 #include "platform/shell/mouse.h"
 #include "platform/shell/string.h"
 #include "platform/shell/window.h"
+#include "platform/shell/WheelRest.h"
 
 static ShellBrush sBlackBrush;
 ShellBrush* gShellBlackBrush = &sBlackBrush;
@@ -202,12 +206,18 @@ const ShellSize kShellDefaultSize(-1, -1);
 
 namespace
 {
-  // The window that gets its top-level window's keyboard and mouse events (Window::SetFocus).
+  /**
+   * The window that gets its top-level window's keyboard and mouse events (Window::SetFocus).
+   */
   ShellWindow* sFocusWindow = nullptr;
-  // The Window of each window system window (top-level windows and native children), for
-  // delivering its events.
+  /**
+   * The Window of each window system window (top-level windows and native children), for
+   * delivering its events.
+   */
   std::unordered_map<void*, ShellWindow*> sNativeWindows;
-  // Whether one of the program's windows has the keyboard, and the frame told it got it.
+  /**
+   * Whether one of the program's windows has the keyboard, and the frame told it got it.
+   */
   bool sAppActive = false;
   ShellWindow* sActivatedFrame = nullptr;
 
@@ -649,8 +659,10 @@ void ShellTopLevelWindow::SetTitle(
 
 namespace
 {
-  // The window a native window's input goes to: the focused window when it is this one or one of
-  // its children sharing it (the game's viewport), else its first such child, else itself.
+  /**
+   * The window a native window's input goes to: the focused window when it is this one or one of
+   * its children sharing it (the game's viewport), else its first such child, else itself.
+   */
   [[nodiscard]] ShellWindow* InputTarget(
     ShellWindow* const top
   )
@@ -669,8 +681,10 @@ namespace
     return top;
   }
 
-  // The window a native window's keys and text go to. Windows sends them to the focus window (the game's viewport, a
-  // native child of the frame on Windows), but the window system gives the keyboard only to top-level windows.
+  /**
+   * The window a native window's keys and text go to. Windows sends them to the focus window (the game's viewport, a
+   * native child of the frame on Windows), but the window system gives the keyboard only to top-level windows.
+   */
   [[nodiscard]] ShellWindow* KeyTarget(
     ShellWindow* const top
   )
@@ -682,6 +696,8 @@ namespace
     }
     return InputTarget(top);
   }
+
+  constexpr float kWheelUnits = 120.0f; // WM_MOUSEWHEEL's units in a notch
 
   // True when a handler took the event (ran and didn't Skip it), as ProcessEvent reports it.
   bool Deliver(
@@ -696,17 +712,41 @@ namespace
     return false;
   }
 
-  // The 2.4.2 window library's m_lastKeydownProcessed (wxWindow::MSWWindowProc): WM_KEYDOWN stores
-  // whether its key-down handlers took the key, and
-  // the next WM_CHAR, when that is set, only clears it and is not delivered. So a key the game acts
-  // on at key-down types nothing: Enter opens the chat (CUIKeyHandler::OnKeyDown doesn't skip it),
-  // and its character must not then reach the chat's new, empty edit box, whose OnEnterPressed closes
-  // the window again (issue #488). Each key-down sets it anew; the character after it
-  // (DeliverCharForKey's, or SDL's text event) consumes it.
-  bool sLastKeyDownProcessed = false;
+  /**
+   * The 2.4.2 window library's m_lastKeydownProcessed (wxWindow::MSWWindowProc): WM_KEYDOWN stores
+   * whether its key-down handlers took the key, and
+   * the next WM_CHAR, when that is set, only clears it and is not delivered. So a key the game acts
+   * on at key-down types nothing: Enter opens the chat (CUIKeyHandler::OnKeyDown doesn't skip it),
+   * and its character must not then reach the chat's new, empty edit box, whose OnEnterPressed closes
+   * the window again (issue #488). Each key-down sets it anew; the character after it
+   * (DeliverCharForKey's, or SDL's text event) consumes it. Added in our engine implementation: only the character of
+   * that press is dropped. Its release, a character for another window and a change of focus end the wait for it, or
+   * the next text loses its first letter.
+   */
+  struct ProcessedKey
+  {
+    void* window = nullptr;
+    int virtualKey = 0;
+  };
 
-  // Native children follow their parent's moves (their screen origin) and, as Frame::OnSize did
-  // for a frame's only child, fill its client area when it is the only child.
+  std::optional<ProcessedKey> sProcessedKey;
+
+  /**
+   * Added in our engine implementation: the part of a wheel's movement that made no whole unit yet, in WM_MOUSEWHEEL's
+   * units (120 a notch), and the window it was made over.
+   */
+  struct WindowWheelRest
+  {
+    void* window = nullptr;
+    platform::shell::WheelRest units;
+  };
+
+  WindowWheelRest sWheelRest;
+
+  /**
+   * Native children follow their parent's moves (their screen origin) and, as Frame::OnSize did
+   * for a frame's only child, fill its client area when it is the only child.
+   */
   void FollowParent(
     ShellWindow* const top,
     const bool resized
@@ -770,6 +810,7 @@ namespace
     ShellWindow* const target = KeyTarget(top);
     ShellKeyEvent event(type);
     event.m_keyCode = keyCode;
+    event.m_typedText = source.type == platform::window::EventType::Text;
     FillModifiers(source.modifiers, event.m_controlDown, event.m_shiftDown, event.m_altDown, event.m_metaDown);
     event.m_controlDown = event.m_controlDown || controlOverride;
     // WM_KEYDOWN's wParam and lParam: the virtual key, and bit 30 when the key was already down.
@@ -778,8 +819,10 @@ namespace
     return Deliver(target, event);
   }
 
-  // A character event for a key: dropped when the key-down before it was processed (see
-  // sLastKeyDownProcessed), which it consumes.
+  /**
+   * A character event for a key: dropped when the key-down before it was processed (see
+   * sProcessedKey), which it consumes.
+   */
   void DeliverChar(
     ShellWindow* const top,
     const long keyCode,
@@ -787,22 +830,29 @@ namespace
     const bool controlOverride
   )
   {
-    if (sLastKeyDownProcessed) {
-      sLastKeyDownProcessed = false;
+    if (
+      const std::optional<ProcessedKey> processed = std::exchange(sProcessedKey, std::nullopt);
+      processed && processed->window == source.window
+    ) {
       return;
     }
     (void)DeliverKey(top, SHELL_EVT_CHAR, keyCode, source, controlOverride);
   }
 
-  // The 2.4.2 window library (src/msw/window.cpp) sends a char event for a key Windows gives no WM_CHAR for, with its
-  // window-library code, besides the key-down; and turns WM_CHAR 1..26 (Ctrl+letter) into the code with ControlDown.
+  /**
+   * The 2.4.2 window library (src/msw/window.cpp) sends a char event for a key Windows gives no WM_CHAR for, with its
+   * window-library code, besides the key-down; and turns WM_CHAR 1..26 (Ctrl+letter) into the code with ControlDown.
+   */
   void DeliverCharForKey(
     ShellWindow* const top,
     const platform::window::Event& source
   )
   {
     const int virtualKey = source.virtualKey;
-    const bool control = (source.modifiers & platform::window::kModifierControl) != 0;
+    // Added in our engine implementation: AltGr comes as Ctrl and Alt, and types a letter instead of copying or
+    // cutting.
+    const bool control = (source.modifiers & platform::window::kModifierControl) != 0 &&
+      (source.modifiers & platform::window::kModifierAlt) == 0;
     switch (virtualKey) {
     case VK_BACK:
       DeliverChar(top, SHELL_KEY_BACK, source, false);
@@ -842,6 +892,12 @@ namespace
     if (source.type == EventType::Quit) {
       if (gShellApp != nullptr) {
         gShellApp->ExitMainLoop(); // what App::DoMessage did on WM_QUIT
+      }
+      return;
+    }
+    if (source.type == EventType::QuitRequested) {
+      if (gShellApp != nullptr) {
+        gShellApp->OnQuitRequested();
       }
       return;
     }
@@ -919,6 +975,7 @@ namespace
     case EventType::FocusLost: {
       // WM_ACTIVATEAPP: the keyboard came to the program or left it. A move between its own
       // windows (the frame and its viewport, a developer window) is neither.
+      sProcessedKey.reset();
       const bool active = source.type == EventType::FocusGained || platform::window::HasKeyboardFocus();
       if (active == sAppActive) {
         return;
@@ -995,17 +1052,36 @@ namespace
         break;
       }
       return;
-    case EventType::MouseWheel:
-      DeliverMouse(top, source, SHELL_EVT_MOUSEWHEEL);
+    case EventType::MouseWheel: {
+      if (source.wheel == 0.0f) {
+        return; // a turn sideways
+      }
+      if (sWheelRest.window != source.window) {
+        sWheelRest = {source.window, {}};
+      }
+      const int whole = sWheelRest.units.Take(source.wheel * kWheelUnits);
+      if (whole == 0) {
+        return; // the scripts take a turn of nothing for one down
+      }
+      platform::window::Event turned = source;
+      turned.wheel = static_cast<float>(whole) / kWheelUnits;
+      DeliverMouse(top, turned, SHELL_EVT_MOUSEWHEEL);
       return;
+    }
     case EventType::KeyDown: {
       // The 2.4.2 window library HandleKeyDown: the window-library code of a special key, else the virtual key itself.
       const int code = ShellKeyFromVirtualKey(source.virtualKey);
-      sLastKeyDownProcessed = DeliverKey(top, SHELL_EVT_KEY_DOWN, code != 0 ? code : source.virtualKey, source, false);
+      sProcessedKey.reset();
+      if (DeliverKey(top, SHELL_EVT_KEY_DOWN, code != 0 ? code : source.virtualKey, source, false)) {
+        sProcessedKey = {source.window, source.virtualKey};
+      }
       DeliverCharForKey(top, source);
       return;
     }
     case EventType::KeyUp: {
+      if (sProcessedKey && sProcessedKey->virtualKey == source.virtualKey) {
+        sProcessedKey.reset();
+      }
       const int code = ShellKeyFromVirtualKey(source.virtualKey);
       DeliverKey(top, SHELL_EVT_KEY_UP, code != 0 ? code : source.virtualKey, source, false);
       return;
@@ -1036,7 +1112,7 @@ void ShellFillMouseEvent(
     // CMauiEventMapper takes it back to the client with ScreenToClient.
     target.ClientToScreen(&event.m_x, &event.m_y);
     // WM_MOUSEWHEEL: 120 per notch, three lines each (the Windows default).
-    event.m_wheelRotation = static_cast<int>(std::lround(source.wheel * 120.0f));
+    event.m_wheelRotation = static_cast<int>(std::lround(source.wheel * kWheelUnits));
     event.m_wheelDelta = 120;
     event.m_linesPerAction = 3;
   }
@@ -1051,8 +1127,59 @@ void ShellApp::Dispatch()
 {
   platform::window::Event event;
   if (platform::window::PollEvent(event)) {
-    DeliverWindowEvent(event);
+    Deliver(event);
   }
+}
+
+bool ShellApp::DispatchWaiting()
+{
+  struct Source
+  {
+    bool HasEvents() const
+    {
+      return platform::window::HasEvents();
+    }
+    bool Poll(
+      platform::window::Event& event
+    ) const
+    {
+      return platform::window::PollEvent(event);
+    }
+    bool IsMove(
+      const platform::window::Event& event
+    ) const
+    {
+      return event.type == platform::window::EventType::MouseMove;
+    }
+    bool SameWindow(
+      const platform::window::Event& one,
+      const platform::window::Event& other
+    ) const
+    {
+      return one.window == other.window;
+    }
+    platform::shell::NextEvent After(
+      const platform::window::Event& event
+    ) const
+    {
+      if (platform::window::NextEventMoves(event.window)) {
+        return platform::shell::NextEvent::Move;
+      }
+      return Holds() ? platform::shell::NextEvent::Other : platform::shell::NextEvent::None;
+    }
+    bool Holds() const
+    {
+      return platform::window::HoldsEvents();
+    }
+  };
+  return platform::shell::TakeWaitingEvents<platform::window::Event>(Source{}, &ShellApp::Deliver);
+}
+
+void ShellApp::Deliver(
+  const platform::window::Event& event
+)
+{
+  DeliverWindowEvent(event);
 }
 
 void ShellApp::CleanUp()
@@ -1290,6 +1417,7 @@ int ShellKeyToVirtualKey(
     return VK_SHIFT;
   case SHELL_KEY_CONTROL:
     return VK_CONTROL;
+  case SHELL_KEY_ALT: // Added in our engine implementation: the name Alt answers as Menu does
   case SHELL_KEY_MENU:
     return VK_MENU;
   case SHELL_KEY_PAUSE:

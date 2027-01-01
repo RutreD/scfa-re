@@ -29,7 +29,9 @@ namespace scfa::editor
   {
     void (*gFafLog)(const char*) = nullptr;
 
-    /** A line to the editor's log, when it set one (SetFafLog). */
+    /**
+     * A line to the editor's log, when it set one (SetFafLog).
+     */
     void FafLog(
       const char* const format,
       ...
@@ -46,7 +48,9 @@ namespace scfa::editor
       gFafLog(line);
     }
 
-    /** `included`'s resource of this type and id, or null. */
+    /**
+     * `included`'s resource of this type and id, or null.
+     */
     const JsonNode* Included(
       const JsonNode& root,
       const JsonNode* const reference
@@ -78,7 +82,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** Text for a quoted RSQL value: quotes and backslashes left out. */
+    /**
+     * Text for a quoted RSQL value: quotes and backslashes left out.
+     */
     std::string Unquoted(
       const std::string& text
     )
@@ -92,7 +98,9 @@ namespace scfa::editor
       return out;
     }
 
-    /** "YYYY-MM-DD", checked. */
+    /**
+     * "YYYY-MM-DD", checked.
+     */
     bool IsDate(
       const std::string& text
     )

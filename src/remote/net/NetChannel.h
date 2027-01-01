@@ -57,26 +57,40 @@ namespace scfa::remote::net
   struct ChannelConfig
   {
     std::size_t maxDatagramSize = kMaxDatagramSize;
-    /** Reliable bytes sent past the peer's acked prefix at most. */
+    /**
+     * Reliable bytes sent past the peer's acked prefix at most.
+     */
     std::size_t maxReliableInFlight = 256 * 1024;
-    /** Out-of-order reliable bytes the receiver holds at most; later ones come back. */
+    /**
+     * Out-of-order reliable bytes the receiver holds at most; later ones come back.
+     */
     std::size_t receiveWindow = 1024 * 1024;
     std::size_t maxMessageSize = 16 * 1024 * 1024;
-    /** Unreliable messages waiting either way at most; past it they are dropped. */
+    /**
+     * Unreliable messages waiting either way at most; past it they are dropped.
+     */
     std::size_t maxUnreliableQueued = 1024;
     std::size_t maxDatagramsPerPoll = 64;
-    /** The first sequence number sent (1 in use; tests start near the end). */
+    /**
+     * The first sequence number sent (1 in use; tests start near the end).
+     */
     std::uint32_t firstSequence = 1;
-    /** SendRedundant: how many later datagrams repeat each message (0: none). */
+    /**
+     * SendRedundant: how many later datagrams repeat each message (0: none).
+     */
     std::uint32_t redundancy = 2;
-    /** With nothing new to send, unacked redundant messages (and reliable repeats) go again this often. */
+    /**
+     * With nothing new to send, unacked redundant messages (and reliable repeats) go again this often.
+     */
     std::uint64_t redundantRepeatUs = 30'000;
     /**
      * SendReliable: how many times each newly sent range goes again while it is unacked, redundantRepeatUs after it
      * was sent, then twice that later, four times and so on (0: none, the stream relies on loss detection alone).
      */
     std::uint32_t reliableRepeats = 0;
-    /** Reliable repeats only while at most this many reliable bytes are in flight (a beat is tens of bytes). */
+    /**
+     * Reliable repeats only while at most this many reliable bytes are in flight (a beat is tens of bytes).
+     */
     std::uint64_t reliableRepeatMaxInFlight = 4096;
     /**
      * Reliable repeats only for this long after the channel starts and after each datagram counted lost, so a clean
@@ -114,7 +128,9 @@ namespace scfa::remote::net
      */
     std::uint64_t resendAfterSilenceUs = 0;
     std::uint64_t ackDelayUs = 10'000;
-    /** The most ack delay a peer's report may take off an RTT sample; added to the RTO. */
+    /**
+     * The most ack delay a peer's report may take off an RTT sample; added to the RTO.
+     */
     std::uint64_t maxAckDelayUs = 25'000;
     std::uint64_t keepaliveIntervalUs = 250'000;
     std::uint64_t timeoutUs = 10'000'000;
@@ -172,27 +188,50 @@ namespace scfa::remote::net
 
   enum class ChannelState
   {
-    /** Nothing received yet. */
+    /**
+     * Nothing received yet.
+     */
     Connecting,
     Connected,
-    /** Nothing arrived for timeoutUs. */
+    /**
+     * Nothing arrived for timeoutUs.
+     */
     TimedOut,
-    /** The peer broke the protocol, or the sequence ran out. */
+    /**
+     * The peer broke the protocol, or the sequence ran out.
+     */
     Failed,
   };
 
   enum class ReceiveResult
   {
     Accepted,
-    /** Seen before: a duplicate on the path or a replay. */
+    /**
+     * Seen before: a duplicate on the path or a replay.
+     */
     Duplicate,
-    /** Behind the receive window. */
+    /**
+     * Behind the receive window.
+     */
     TooOld,
     Malformed,
-    /** Keys are set and the tag does not match, or the datagram is not sealed. */
+    /**
+     * Keys are set and the tag does not match, or the datagram is not sealed.
+     */
     Unauthenticated,
-    /** The channel has timed out or failed. */
+    /**
+     * The channel has timed out or failed.
+     */
     Closed,
+  };
+
+  /**
+   * A path's round trip as its answers gave it.
+   */
+  struct SRoundTrip
+  {
+    std::uint64_t smoothedUs = 0;
+    std::uint64_t lowestUs = 0; // the path with empty queues
   };
 
   struct ChannelStats
@@ -201,8 +240,10 @@ namespace scfa::remote::net
     std::uint64_t bytesSent = 0;
     std::uint64_t ackOnlySent = 0;
     std::uint64_t keepalivesSent = 0;
-    /** Issue #529: datagrams carrying reliable stream bytes (new, resent, repeated or copied), and those carrying
-     * only unreliable messages. With ackOnlySent and keepalivesSent they say what a link's datagrams are. */
+    /**
+     * Issue #529: datagrams carrying reliable stream bytes (new, resent, repeated or copied), and those carrying
+     * only unreliable messages. With ackOnlySent and keepalivesSent they say what a link's datagrams are.
+     */
     std::uint64_t reliableDatagramsSent = 0;
     std::uint64_t unreliableOnlySent = 0;
     std::uint64_t datagramsReceived = 0;
@@ -213,39 +254,63 @@ namespace scfa::remote::net
     std::uint64_t unauthenticatedDropped = 0;
     std::uint64_t unreliableDropped = 0;
 
-    /** Ack-eliciting datagrams the peer acked, and those counted lost. */
+    /**
+     * Ack-eliciting datagrams the peer acked, and those counted lost.
+     */
     std::uint64_t datagramsAcked = 0;
     std::uint64_t datagramsLost = 0;
-    /** Counted lost, then acked after all: moved from datagramsLost to datagramsAcked. */
+    /**
+     * Counted lost, then acked after all: moved from datagramsLost to datagramsAcked.
+     */
     std::uint64_t spuriousLosses = 0;
-    /** The reordering allowance now: datagrams, and eighths of an RTT. */
+    /**
+     * The reordering allowance now: datagrams, and eighths of an RTT.
+     */
     std::uint32_t reorderThreshold = 0;
     std::uint32_t reorderTimeEighths = 9;
-    /** Issue #529: times the allowance went back to its start (`ChannelConfig::reorderPersist`). */
+    /**
+     * Issue #529: times the allowance went back to its start (`ChannelConfig::reorderPersist`).
+     */
     std::uint64_t reorderResets = 0;
 
-    /** Redundant lane: messages sent, repeats sent, messages that ran out of
-     * repeats before an ack, and on the receiving side repeats dropped. */
+    /**
+     * Redundant lane: messages sent, repeats sent, messages that ran out of
+     * repeats before an ack, and on the receiving side repeats dropped.
+     */
     std::uint64_t redundantSent = 0;
     std::uint64_t redundantRepeats = 0;
     std::uint64_t redundantUnacked = 0;
     std::uint64_t redundantReceived = 0;
     std::uint64_t redundantDuplicates = 0;
     std::uint64_t reliableBytesResent = 0;
-    /** Reliable bytes sent again as repeats (ChannelConfig::reliableRepeats). */
+    /**
+     * Reliable bytes sent again as repeats (ChannelConfig::reliableRepeats).
+     */
     std::uint64_t reliableBytesRepeated = 0;
-    /** Issue #529: reliable bytes sent again as timeout copies (ChannelConfig::timeoutCopyUs). */
+    /**
+     * Issue #529: reliable bytes sent again as timeout copies (ChannelConfig::timeoutCopyUs).
+     */
     std::uint64_t reliableBytesCopied = 0;
-    /** Times a datagram ended a silence of resendAfterSilenceUs and everything in flight went again. */
+    /**
+     * Times a datagram ended a silence of resendAfterSilenceUs and everything in flight went again.
+     */
     std::uint64_t silenceRecoveries = 0;
-    /** Whether reliable repeats are on now (reliableRepeatHoldUs). */
+    /**
+     * Whether reliable repeats are on now (reliableRepeatHoldUs).
+     */
     bool reliableRepeatsActive = false;
-    /** Issue #529: times the repeats stopped because the loss rose while they were on (reliableRepeatMaxLossRise). */
+    /**
+     * Issue #529: times the repeats stopped because the loss rose while they were on (reliableRepeatMaxLossRise).
+     */
     std::uint64_t reliableRepeatLossStops = 0;
-    /** Issue #529: of those, times the loss stayed up without them, so they came back at once (the link's own loss). */
+    /**
+     * Issue #529: of those, times the loss stayed up without them, so they came back at once (the link's own loss).
+     */
     std::uint64_t reliableRepeatLossResumes = 0;
-    /** Lost share of the last 256 ack-eliciting datagrams resolved (acked or counted lost;
-     * a later spurious ack does not change it). */
+    /**
+     * Lost share of the last 256 ack-eliciting datagrams resolved (acked or counted lost;
+     * a later spurious ack does not change it).
+     */
     double lossRecent = 0.0;
     /**
      * Issue #529: of those 256, the ones resolved at least two minimum round trips ago (250 ms at least), the share
@@ -254,7 +319,9 @@ namespace scfa::remote::net
      * state of 130 KB sent at once, is counted half lost within a round trip, before the late acks show it was not.
      */
     double lossRecentConfirmed = 0.0;
-    /** Peer sequences skipped and not (yet) filled by a late arrival: inbound loss. */
+    /**
+     * Peer sequences skipped and not (yet) filled by a late arrival: inbound loss.
+     */
     std::uint64_t inboundMissing = 0;
     std::uint64_t inboundReordered = 0;
 
@@ -262,17 +329,33 @@ namespace scfa::remote::net
     std::uint64_t rttSmoothedUs = 0;
     std::uint64_t rttVarUs = 0;
     std::uint64_t rttMinUs = 0;
-    /** The least round trip of the last 10 s or of the last drain (congestionDelayTargetUs); 0 before a sample. */
+    /**
+     * The least round trip of the last 10 s or of the last drain (congestionDelayTargetUs); 0 before a sample.
+     */
     std::uint64_t rttBaseUs = 0;
     std::uint64_t rttSamples = 0;
+    /**
+     * What the owner may show: none before the first answer, as rttSmoothedUs is a guess until then
+     * (ChannelConfig::initialRttUs).
+     */
+    [[nodiscard]] std::optional<SRoundTrip> RoundTrip() const noexcept
+    {
+      return rttSamples != 0 ? std::optional(SRoundTrip{rttSmoothedUs, rttMinUs}) : std::nullopt;
+    }
     std::uint64_t rtoUs = 0;
-    /** Resend timeouts in a row now (each doubles the timeout, up to 6), and timeouts in all. */
+    /**
+     * Resend timeouts in a row now (each doubles the timeout, up to 6), and timeouts in all.
+     */
     std::uint32_t rtoBackoff = 0;
     std::uint64_t rtoTimeouts = 0;
-    /** Plan WP10.7: the congestion window now (bytes; 0 without congestion control) and its cuts. */
+    /**
+     * Plan WP10.7: the congestion window now (bytes; 0 without congestion control) and its cuts.
+     */
     std::uint64_t congestionWindow = 0;
     std::uint64_t congestionCuts = 0;
-    /** congestionDelayTargetUs: cuts for a queue past twice the target, and drains to measure the base again. */
+    /**
+     * congestionDelayTargetUs: cuts for a queue past twice the target, and drains to measure the base again.
+     */
     std::uint64_t congestionDelayCuts = 0;
     std::uint64_t congestionDrains = 0;
   };
@@ -291,20 +374,28 @@ namespace scfa::remote::net
      */
     bool SetKeys(const ChannelKeys& keys);
 
-    /** False when larger than maxMessageSize, or the channel is closed. */
+    /**
+     * False when larger than maxMessageSize, or the channel is closed.
+     */
     bool SendReliable(const void* data, std::size_t size);
-    /** False when it does not fit one datagram, the queue is full, or the channel is closed. */
+    /**
+     * False when it does not fit one datagram, the queue is full, or the channel is closed.
+     */
     bool SendUnreliable(const void* data, std::size_t size);
     /**
      * An unreliable message that later datagrams repeat until one carrying it is acked (ChannelConfig::redundancy).
      * Arrives through TakeUnreliable, at most once. False when it does not fit one datagram or the channel is closed.
      */
     bool SendRedundant(const void* data, std::size_t size);
-    /** The largest unreliable message one datagram carries. */
+    /**
+     * The largest unreliable message one datagram carries.
+     */
     [[nodiscard]] std::size_t MaxUnreliableSize() const noexcept;
 
-    ReceiveResult Receive(const void* data, std::size_t size, std::uint64_t nowUs);
-    /** Appends the datagrams to send now to `out`. */
+    [[nodiscard]] ReceiveResult Receive(const void* data, std::size_t size, std::uint64_t nowUs);
+    /**
+     * Appends the datagrams to send now to `out`.
+     */
     void Poll(std::uint64_t nowUs, std::vector<std::vector<std::uint8_t>>& out);
 
     bool TakeReliable(
@@ -323,9 +414,13 @@ namespace scfa::remote::net
     {
       return mStats;
     }
-    /** Time since the last datagram accepted (or since the first Poll before any). */
+    /**
+     * Time since the last datagram accepted (or since the first Poll before any).
+     */
     [[nodiscard]] std::uint64_t SinceLastReceivedUs(std::uint64_t nowUs) const noexcept;
-    /** Reliable bytes queued and not yet acked by the peer. */
+    /**
+     * Reliable bytes queued and not yet acked by the peer.
+     */
     [[nodiscard]] std::uint64_t ReliableUnacked() const noexcept
     {
       return mSender.Unacked();
@@ -365,8 +460,10 @@ namespace scfa::remote::net
       bool sent = false;
     };
 
-    // Appends lane chunks to `out` within `budget`: new messages, then repeats
-    // of unacked ones (newest first) unless `newOnly`.
+    /**
+     * Appends lane chunks to `out` within `budget`: new messages, then repeats
+     * of unacked ones (newest first) unless `newOnly`.
+     */
     void WriteLane(ByteWriter& out, std::size_t budget, bool newOnly, std::vector<std::uint32_t>& carried);
     [[nodiscard]] bool HasLaneRepeats() const noexcept;
     void LaneAcked(const std::vector<std::uint32_t>& sequences);
@@ -387,7 +484,9 @@ namespace scfa::remote::net
       std::vector<AckBlock>& acks
     ) const;
     void ProcessAcks(const DatagramHeader& header, const std::vector<AckBlock>& blocks, std::uint64_t nowUs);
-    /** Acks every sequence top - i with bit i set in `bits` (i < span). */
+    /**
+     * Acks every sequence top - i with bit i set in `bits` (i < span).
+     */
     bool AckDown(
       std::uint32_t top,
       std::uint64_t bits,
@@ -420,7 +519,9 @@ namespace scfa::remote::net
     ChannelStats mStats;
     std::optional<ChannelKeys> mKeys;
 
-    // Sending.
+    /**
+     * Sending.
+     */
     std::uint32_t mNextSequence = 1;
     std::deque<SentDatagram> mSent; // ack-eliciting datagrams not yet acked, by sequence
     std::uint32_t mLargestAcked = 0;
@@ -433,8 +534,10 @@ namespace scfa::remote::net
     std::uint64_t mOutstanding = 0; // reliable bytes in datagrams neither acked nor counted lost (the window's measure)
     double mSlowStartEnd = 1.0e18;
     std::uint64_t mLastCutUs = 0;
-    // congestionDelayTargetUs: the current 10 s period of round trips (its start and least sample), and the drain
-    // that holds the window at its least until mDrainUntilUs (its least sample).
+    /**
+     * congestionDelayTargetUs: the current 10 s period of round trips (its start and least sample), and the drain
+     * that holds the window at its least until mDrainUntilUs (its least sample).
+     */
     std::uint64_t mBasePeriodStartUs = 0;
     std::uint64_t mBasePeriodMinUs = 0;
     std::uint64_t mDrainUntilUs = 0;
@@ -447,8 +550,10 @@ namespace scfa::remote::net
     std::size_t mRecentNext = 0;
     std::size_t mRecentCount = 0;
     std::size_t mRecentLost = 0;
-    // Issue #529: of those lost, the ones whose late ack came while they were still in the window
-    // (lossRecentConfirmed).
+    /**
+     * Issue #529: of those lost, the ones whose late ack came while they were still in the window
+     * (lossRecentConfirmed).
+     */
     std::vector<bool> mRecentSpurious;
     std::size_t mRecentSpuriousCount = 0;
     std::vector<std::uint64_t> mRecentResolvedUs; // when each slot's datagram was acked or counted lost
@@ -471,7 +576,9 @@ namespace scfa::remote::net
     std::uint64_t mLostSeen = 0;       // datagramsLost when Poll last looked
     std::uint64_t mLastLaneRepeatUs = 0;
 
-    // Receiving.
+    /**
+     * Receiving.
+     */
     ReceiveWindow mWindow;
     std::uint64_t mNewestReceivedUs = 0;
     std::uint64_t mLastReceivedUs = 0;

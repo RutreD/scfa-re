@@ -17,6 +17,7 @@
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/sim/SSTICommandSource.h"
+#include "platform/NumberText.h"
 
 // Added in our engine implementation: see LaunchInfoBuilder.h. The body is the
 // launch-info half of `CMatchLobby::LaunchGame`. `CLaunchRoster` repeats the
@@ -26,8 +27,10 @@ namespace moho
 {
   namespace
   {
-    // Client indices (0..255) and command source ids (0..254; 0xFF is "none") are single bytes
-    // on the wire.
+    /**
+     * Client indices (0..255) and command source ids (0..254; 0xFF is "none") are single bytes
+     * on the wire.
+     */
     constexpr std::int32_t kMaxLaunchClients = 0x100;
     constexpr std::size_t kMaxLaunchCommandSources = 0xFF;
     constexpr std::uint32_t kInvalidCommandSourceId = 0xFFu;
@@ -43,7 +46,7 @@ namespace moho
     )
     {
       const char* const ownerIdStr = ownerIdObject.GetString();
-      return std::atoi(ownerIdStr ? ownerIdStr : "");
+      return platform::ReadInt(ownerIdStr ? ownerIdStr : "");
     }
 
     [[nodiscard]] SLaunchCarried* FindCarried(
@@ -59,7 +62,9 @@ namespace moho
       return nullptr;
     }
 
-    /** A carried player's command source, appended to `commandSources` the first time. */
+    /**
+     * A carried player's command source, appended to `commandSources` the first time.
+     */
     [[nodiscard]] std::uint32_t AssignCarriedSource(
       SLaunchCarried& carried,
       const char* const name,
@@ -76,7 +81,9 @@ namespace moho
       return carried.commandSource;
     }
 
-    /** The owner ids of the config's human players and observers. */
+    /**
+     * The owner ids of the config's human players and observers.
+     */
     [[nodiscard]] std::vector<std::int32_t> HumanOwners(
       const LuaPlus::LuaObject& dat
     )
@@ -393,7 +400,7 @@ namespace moho
       const LuaPlus::LuaObject timeoutObj = gameOptions["Timeouts"];
       if (timeoutObj.IsString()) {
         const char* const timeoutStr = timeoutObj.GetString();
-        timeouts = std::atoi(timeoutStr ? timeoutStr : "");
+        timeouts = platform::ReadInt(timeoutStr ? timeoutStr : "");
       }
     }
 

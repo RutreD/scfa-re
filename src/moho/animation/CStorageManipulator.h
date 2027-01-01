@@ -59,8 +59,10 @@ namespace moho
      */
     bool ManipulatorUpdate() override;
 
-    /// Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
-    /// codes of this type.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
+     * codes of this type.
+     */
     static constexpr std::uint8_t kPoseWriteNone = 0u;
     static constexpr std::uint8_t kPoseWriteOffset = 1u;
 
@@ -71,7 +73,9 @@ namespace moho
     [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
 
   private:
-    /// Engine refactor: the blend of `ManipulatorUpdate` without its store.
+    /**
+     * Engine refactor: the blend of `ManipulatorUpdate` without its store.
+     */
     [[nodiscard]] moho::math::Vector3f BlendedOffset(const SPoseJobInputs* jobInputs) const;
 
   public:
@@ -97,18 +101,28 @@ namespace moho
      */
     [[nodiscard]] scfa::RType* GetClass() const override;
 
-    /// Cached reflected type descriptor.
+    /**
+     * Cached reflected type descriptor.
+     */
     static scfa::RType* sType;
 
-    /// The unit whose army economy drives the offset. Null on an instance
-    /// built by the reflection construction paths, until deserialization
-    /// binds one.
+    /**
+     * The unit whose army economy drives the offset. Null on an instance
+     * built by the reflection construction paths, until deserialization
+     * binds one.
+     */
     Unit* mUnit;
-    /// The offset used when the tracked storage is empty.
+    /**
+     * The offset used when the tracked storage is empty.
+     */
     moho::math::Vector3f mMax;
-    /// The offset used when the tracked storage is full.
+    /**
+     * The offset used when the tracked storage is full.
+     */
     moho::math::Vector3f mMin;
-    /// The offset actually applied this tick, eased toward the target.
+    /**
+     * The offset actually applied this tick, eased toward the target.
+     */
     moho::math::Vector3f mCur;
     EEconResource mResourceType;
   };

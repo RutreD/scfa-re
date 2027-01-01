@@ -16,29 +16,45 @@ export interface Seat {
   gone?: boolean;
   away?: boolean;
   ping_ms?: number | null;
-  /** In the lobby: "yes", "no", or "" before the player's lobby set it. */
+  /**
+   * In the lobby: "yes", "no", or "" before the player's lobby set it.
+   */
   ready?: string;
-  /** The lobby slot the host's lobby gave it; 0 before. */
+  /**
+   * The lobby slot the host's lobby gave it; 0 before.
+   */
   slot?: number;
-  /** The player's country code (the lobby's flag, from their game's /country), upper case; "" or absent when unknown. */
+  /**
+   * The player's country code (the lobby's flag, from their game's /country), upper case; "" or absent when unknown.
+   */
   country?: string;
-  /** Where the player's game last joined from ("ip:port"); only for those who run the lobby. */
+  /**
+   * Where the player's game last joined from ("ip:port"); only for those who run the lobby.
+   */
   address?: string;
   speed_limit?: number | null;
   camera_updates?: number;
   backlog_kb?: number;
   behind_beats?: number;
-  /** "" before the launch, then "loading", "rules", "loaded". */
+  /**
+   * "" before the launch, then "loading", "rules", "loaded".
+   */
   load?: string;
-  /** "same", "differs", "missing", or "" before the verdict. */
+  /**
+   * "same", "differs", "missing", or "" before the verdict.
+   */
   content?: string;
-  /** "allowed", "outside", "missing", or "" before the verdict. */
+  /**
+   * "allowed", "outside", "missing", or "" before the verdict.
+   */
   mods?: string;
   ui_mods?: string[];
   [key: string]: unknown;
 }
 
-/** A request to watch that waits for the organiser: the token it asked with and where it came from. */
+/**
+ * A request to watch that waits for the organiser: the token it asked with and where it came from.
+ */
 export interface ObserverRequest {
   token: string;
   from: string;
@@ -51,13 +67,20 @@ export interface Status {
   host?: number;
   started?: boolean;
   beat?: number;
+  tick?: number;
   paused?: boolean;
   seats?: Seat[];
-  /** The configured start-when-ready countdown in seconds; 0 or absent when off. */
+  /**
+   * The configured start-when-ready countdown in seconds; 0 or absent when off.
+   */
   start_when_ready_seconds?: number;
-  /** Seconds left of a running countdown; present only while one runs. */
+  /**
+   * Seconds left of a running countdown; present only while one runs.
+   */
   countdown_seconds?: number;
-  /** In the game, with observers: the requests to watch that wait for the organiser's answer, oldest first. */
+  /**
+   * In the game, with observers: the requests to watch that wait for the organiser's answer, oldest first.
+   */
   observers_waiting?: ObserverRequest[];
   [key: string]: unknown;
 }
@@ -69,21 +92,29 @@ export interface Resource {
 }
 
 export interface Army {
-  /** The army's number, from 1. */
+  /**
+   * The army's number, from 1.
+   */
   army: number;
   name?: string | null;
   team?: number | null;
-  /** 1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim. */
+  /**
+   * 1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim.
+   */
   faction?: number | null;
   human?: boolean | null;
-  /** Humans only. */
+  /**
+   * Humans only.
+   */
   uid?: number | null;
   score?: number | null;
   mass?: Resource | null;
   energy?: Resource | null;
   units?: { count?: number | null; cap?: number | null } | null;
   acu?: { alive?: boolean | null; health?: number | null; max_health?: number | null; enhancements?: string[] | null } | null;
-  /** The sim's result once known, e.g. "victory 10". */
+  /**
+   * The sim's result once known, e.g. "victory 10".
+   */
   result?: string | null;
   [key: string]: unknown;
 }
@@ -91,6 +122,7 @@ export interface Army {
 export interface Armies {
   ok: true;
   beat?: number;
+  tick?: number;
   armies: Army[];
   [key: string]: unknown;
 }
@@ -99,27 +131,41 @@ export interface Armies {
 
 export interface HostCpu {
   id: number;
-  /** Hyperthread siblings share a core id. */
+  /**
+   * Hyperthread siblings share a core id.
+   */
   core?: number | null;
   socket?: number | null;
-  /** Busy % over the last second, 0..100. */
+  /**
+   * Busy % over the last second, 0..100.
+   */
   load?: number | null;
-  /** Busy % over the last 10 s, 0..100. */
+  /**
+   * Busy % over the last 10 s, 0..100.
+   */
   load10?: number | null;
-  /** Ids of the lobbies pinned to this CPU. */
+  /**
+   * Ids of the lobbies pinned to this CPU.
+   */
   lobbies?: string[] | null;
-  /** Its NUMA node. */
+  /**
+   * Its NUMA node.
+   */
   node?: number | null;
 }
 
-/** A NUMA node: its CPUs and the memory next to them. */
+/**
+ * A NUMA node: its CPUs and the memory next to them.
+ */
 export interface HostNode {
   id: number;
   cpus: number[];
   memory_mb?: { total?: number | null; free?: number | null } | null;
 }
 
-/** A network link with its speed and live traffic. */
+/**
+ * A network link with its speed and live traffic.
+ */
 export interface HostLink {
   name: string;
   speed_mbps?: number | null;
@@ -135,25 +181,33 @@ export interface HostInfo {
   nodes?: HostNode[];
   links?: HostLink[];
   lobbies?: number;
-  /** AI personalities a seat may take (the settings catalog's `ai` replaces it). */
+  /**
+   * AI personalities a seat may take (the settings catalog's `ai` replaces it).
+   */
   ai?: string[];
   [key: string]: unknown;
 }
 
-/** A placement warning: `severity` info, warn or error (an error needs `force` to start anyway). */
+/**
+ * A placement warning: `severity` info, warn or error (an error needs `force` to start anyway).
+ */
 export interface PlacementWarning {
   code: string;
   severity: "info" | "warn" | "error" | string;
   text: string;
 }
 
-/** A lobby's server process, sampled every 2 s. */
+/**
+ * A lobby's server process, sampled every 2 s.
+ */
 export interface Usage {
   cpu_cores?: number | null;
   rss_mb?: number | null;
 }
 
-/** What a game of that many players on a map that big needs. */
+/**
+ * What a game of that many players on a map that big needs.
+ */
 export interface Estimate {
   players?: number | null;
   km?: number | null;
@@ -166,31 +220,43 @@ export interface Estimate {
   basis?: string | null;
 }
 
-/** `POST /api/v1/plan`'s answer: where a game would go and what's wrong with it; nothing is started. */
+/**
+ * `POST /api/v1/plan`'s answer: where a game would go and what's wrong with it; nothing is started.
+ */
 export interface Plan {
   estimate: Estimate;
   cores: number;
   cpus: number[];
   nodes: number[];
-  /** No error-level warning. */
+  /**
+   * No error-level warning.
+   */
   fits: boolean;
   warnings: PlacementWarning[];
 }
 
-/** Which capacity a game uses: the player-hosting pool, or the CPUs outside it (the operator's). */
+/**
+ * Which capacity a game uses: the player-hosting pool, or the CPUs outside it (the operator's).
+ */
 export type Side = "pool" | "operator";
 
-/** Players and map size, and either `cores` (0 or absent: the suggestion) or `cpus` by hand. */
+/**
+ * Players and map size, and either `cores` (0 or absent: the suggestion) or `cpus` by hand.
+ */
 export interface PlanRequest {
   players: number;
   km: number;
   cores?: number;
   cpus?: number[];
-  /** The host's default is "operator". */
+  /**
+   * The host's default is "operator".
+   */
   side?: Side;
 }
 
-/** A setting's value key: a string or a number, sent back as given. */
+/**
+ * A setting's value key: a string or a number, sent back as given.
+ */
 export type SettingKey = string | number;
 
 export interface SettingValue {
@@ -199,13 +265,17 @@ export interface SettingValue {
   help?: string | null;
 }
 
-/** One of FAF's lobby options, or a map's own. */
+/**
+ * One of FAF's lobby options, or a map's own.
+ */
 export interface SettingOption {
   key: string;
   label?: string | null;
   help?: string | null;
   default?: SettingKey | null;
-  /** rules, units, teams, ai, other. */
+  /**
+   * rules, units, teams, ai, other.
+   */
   group?: string | null;
   values: SettingValue[];
 }
@@ -219,7 +289,9 @@ export interface SettingAi {
 export interface Settings {
   options: SettingOption[];
   ai: SettingAi[];
-  /** Empty for a map without its own options (adaptive maps have them). */
+  /**
+   * Empty for a map without its own options (adaptive maps have them).
+   */
   map_options: SettingOption[];
 }
 
@@ -231,11 +303,17 @@ export interface MapInfo {
   km?: number | null;
   players?: number | null;
   description?: string | null;
-  /** "fa" (the game's own maps) or "vault". */
+  /**
+   * "fa" (the game's own maps) or "vault".
+   */
   source?: string | null;
-  /** Each start spot (ARMY_n of the map's markers) as [x, z], 0..1 over the map's size, in army order. */
+  /**
+   * Each start spot (ARMY_n of the map's markers) as [x, z], 0..1 over the map's size, in army order.
+   */
   spawns?: [number, number][] | null;
-  /** Where the map's preview image is, relative to the host's address; absent when the map has none. */
+  /**
+   * Where the map's preview image is, relative to the host's address; absent when the map has none.
+   */
   preview?: string | null;
 }
 
@@ -253,7 +331,9 @@ export interface Hint {
 }
 
 export interface LobbySeat {
-  /** The seat's number, which is also its start spot (ARMY_n). */
+  /**
+   * The seat's number, which is also its start spot (ARMY_n).
+   */
   seat: number;
   kind: "human" | "ai" | string;
   name?: string | null;
@@ -261,20 +341,30 @@ export interface LobbySeat {
   ai?: string | null;
   faction?: number | null;
   team?: number | null;
-  /** Humans: the switches their game starts with to join. */
+  /**
+   * Humans: the switches their game starts with to join.
+   */
   join?: string | null;
 }
 
-/** Someone who watches a lobby's game as a live replay. */
+/**
+ * Someone who watches a lobby's game as a live replay.
+ */
 export interface LobbyObserver {
   name?: string | null;
-  /** A referee watches with no delay. */
+  /**
+   * A referee watches with no delay.
+   */
   referee?: boolean | null;
-  /** The switches the game opens the live replay with: `/replay gpgnet://<host>:<port>/<token>`. */
+  /**
+   * The switches the game opens the live replay with: `/replay gpgnet://<host>:<port>/<token>`.
+   */
   watch?: string | null;
 }
 
-/** tournament: the operator sets everything and nobody hosts; custom: seat 1 hosts in their own lobby screen. */
+/**
+ * tournament: the operator sets everything and nobody hosts; custom: seat 1 hosts in their own lobby screen.
+ */
 export type LobbyKind = "tournament" | "custom";
 
 export interface LobbyMapRef {
@@ -284,58 +374,93 @@ export interface LobbyMapRef {
   players?: number | null;
 }
 
-/** What the server does with a player whose game content (blueprints, sim mods) or UI mods aren't the match's. */
+/**
+ * What the server does with a player whose game content (blueprints, sim mods) or UI mods aren't the match's.
+ */
 export type ContentCheck = "off" | "warn" | "refuse";
 
 export interface Lobby {
   id: string;
   name?: string | null;
-  /** starting, lobby, game, ended, failed, stopped. */
+  /**
+   * starting, lobby, game, ended, failed, stopped.
+   */
   state: string;
   kind?: LobbyKind | string | null;
-  /** operator, or pool (a player's request on the pool's CPUs). */
+  /**
+   * operator, or pool (a player's request on the pool's CPUs).
+   */
   side?: Side | string | null;
-  /** The player request it came from (a pool game), or null. */
+  /**
+   * The player request it came from (a pool game), or null.
+   */
   request?: string | null;
   map?: LobbyMapRef | null;
-  /** The game and map options it started with (`set_options` changes later aren't in it). */
+  /**
+   * The game and map options it started with (and what `set_options` changed through its host).
+   */
   options?: Record<string, SettingKey> | null;
   cpus?: number[] | null;
   port?: number | null;
   pid?: number | null;
   created?: string | null;
-  /** When it went into the queue, if it waited there. */
+  /**
+   * When it went into the queue, if it waited there.
+   */
   queued_at?: string | null;
   started_at?: string | null;
   control?: string | null;
   start_when_ready?: number | null;
-  /** The content policy it was made with: "off", "warn" or "refuse"; absent is the server's default (warn). */
+  /**
+   * The content policy it was made with: "off", "warn" or "refuse"; absent is the server's default (warn).
+   */
   content_check?: ContentCheck | null;
-  /** The UI mods it allows; absent: not judged; empty: none. */
+  /**
+   * The UI mods it allows; absent: not judged; empty: none.
+   */
   ui_mods?: string[] | null;
   seats?: LobbySeat[] | null;
   hint?: Hint | null;
   phase?: string | null;
   beat?: number | null;
-  /** How the process exited, for a failed lobby. */
+  tick?: number | null;
+  /**
+   * How the process exited, for a failed lobby.
+   */
   exit?: string | null;
   observers?: LobbyObserver[] | null;
-  /** How far behind the game non-referee observers watch. */
+  /**
+   * How far behind the game non-referee observers watch.
+   */
   observer_delay_seconds?: number | null;
-  /** The second port observers watch from; only with observers. */
+  /**
+   * Its request fixed the delay: the lobby option Spectator Delay can't change it.
+   */
+  observer_delay_fixed?: boolean;
+  /**
+   * The second port observers watch from; only with observers.
+   */
   observe_port?: number | null;
-  /** The NUMA nodes its CPUs are on. */
+  /**
+   * The NUMA nodes its CPUs are on.
+   */
   nodes?: number[] | null;
-  /** The placement's warnings when it was made. */
+  /**
+   * The placement's warnings when it was made.
+   */
   warnings?: PlacementWarning[] | null;
   usage?: Usage | null;
-  /** Through the control service: the service's view of the lobby (its host, who runs it, the viewer's place). */
+  /**
+   * Through the control service: the service's view of the lobby (its host, who runs it, the viewer's place).
+   */
   service?: ServiceLobby | null;
   [key: string]: unknown;
 }
 
 export interface NewObserver {
-  /** Up to 40 characters; empty gives "Observer N". */
+  /**
+   * Up to 40 characters; empty gives "Observer N".
+   */
   name: string;
   referee?: boolean;
 }
@@ -350,84 +475,130 @@ export interface NewSeat {
   name?: string;
   uid?: number;
   ai?: string;
-  /** 1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim, 5 random. */
+  /**
+   * 1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim, 5 random.
+   */
   faction: number;
-  /** 1 = no team, 2.. = team 1.. (FAF's numbering). */
+  /**
+   * 1 = no team, 2.. = team 1.. (FAF's numbering).
+   */
   team: number;
 }
 
 export interface NewLobby {
   name: string;
   map: string;
-  /** The host's default follows `control`: organiser -> tournament, player -> custom. */
+  /**
+   * The host's default follows `control`: organiser -> tournament, player -> custom.
+   */
   kind?: LobbyKind;
-  /** Game and map options together, any subset; the rest are their defaults. */
+  /**
+   * Game and map options together, any subset; the rest are their defaults.
+   */
   options: Record<string, SettingKey>;
   seats: NewSeat[];
   control: "player" | "organiser";
   start_when_ready: number;
-  /** The content policy: absent leaves the server's default (warn). */
+  /**
+   * The content policy: absent leaves the server's default (warn).
+   */
   content_check?: ContentCheck;
-  /** The UI mods a player may run: absent, not judged; empty, none. */
+  /**
+   * The UI mods a player may run: absent, not judged; empty, none.
+   */
   ui_mods?: string[];
   lobby_minutes: number;
   cpus: number[] | "auto";
   cores?: number;
-  /** At most 32. */
+  /**
+   * At most 32.
+   */
   observers?: NewObserver[];
-  /** 0..3600; referees watch without it. */
+  /**
+   * 0..3600; referees watch without it.
+   */
   observer_delay_seconds?: number;
-  /** Start despite an error-level placement warning (without it such a lobby answers 409). */
+  /**
+   * Start despite an error-level placement warning (without it such a lobby answers 409).
+   */
   force?: boolean;
-  /** When it doesn't fit now, wait in the operator queue (202 with the queue item) instead of a 409. */
+  /**
+   * When it doesn't fit now, wait in the operator queue (202 with the queue item) instead of a 409.
+   */
   queue?: boolean;
 }
 
-/** What waits in a queue for room: an operator lobby made with "queue if full", or a player's request. */
+/**
+ * What waits in a queue for room: an operator lobby made with "queue if full", or a player's request.
+ */
 export interface QueueItem {
   id: string;
   side: Side | string;
   kind?: LobbyKind | string | null;
   name?: string | null;
-  /** The requesting player (pool items); null for the operator's. */
+  /**
+   * The requesting player (pool items); null for the operator's.
+   */
   player?: string | null;
   map?: LobbyMapRef | null;
   seats?: number | null;
   estimate?: Estimate | null;
-  /** 1 = next on its side. */
+  /**
+   * 1 = next on its side.
+   */
   position?: number | null;
-  /** games (the pool's game limit), cores, memory, network or ports; "" when it fits and starts next. */
+  /**
+   * games (the pool's game limit), cores, memory, network or ports; "" when it fits and starts next.
+   */
   waiting_for?: string | null;
-  /** The player request it is, for a pool item. */
+  /**
+   * The player request it is, for a pool item.
+   */
   request?: string | null;
   created?: string | null;
   [key: string]: unknown;
 }
 
-/** `POST /api/v1/lobbies`: the lobby started, or (with `queue: true`) the queue item it waits as. */
+/**
+ * `POST /api/v1/lobbies`: the lobby started, or (with `queue: true`) the queue item it waits as.
+ */
 export interface Created {
   lobby: Lobby | null;
   queued: QueueItem | null;
 }
 
-/** Capacity for games players ask for (requests): the CPUs, limits, defaults and access. */
+/**
+ * Capacity for games players ask for (requests): the CPUs, limits, defaults and access.
+ */
 export interface Pool {
   enabled: boolean;
-  /** Whole cores' CPUs, by NUMA node; operator lobbies' Auto doesn't pick them. */
+  /**
+   * Whole cores' CPUs, by NUMA node; operator lobbies' Auto doesn't pick them.
+   */
   cpus: number[];
   nodes: number[];
-  /** Games at once. */
+  /**
+   * Games at once.
+   */
   max_games: number;
-  /** The largest player count of one game. */
+  /**
+   * The largest player count of one game.
+   */
   max_players: number;
-  /** Cores per game: 0 = from map size and players. */
+  /**
+   * Cores per game: 0 = from map size and players.
+   */
   cores: number;
   lobby_minutes: number;
   access: "open" | "code" | string;
   code: string;
-  /** Default game options of player games; the player's request goes over them. */
+  /**
+   * Default game options of player games; the player's request goes over them.
+   */
   options: Record<string, SettingKey>;
-  /** The longest the pool's queue gets before requests are refused. */
+  /**
+   * The longest the pool's queue gets before requests are refused.
+   */
   max_queue: number;
 }
 
@@ -441,34 +612,46 @@ export interface PoolUsage {
 export interface PoolView {
   pool: Pool;
   usage: PoolUsage;
-  /** After a change: what to know about it (`pool_overlap`: an operator lobby still runs on CPUs given to the pool). */
+  /**
+   * After a change: what to know about it (`pool_overlap`: an operator lobby still runs on CPUs given to the pool).
+   */
   warnings: PlacementWarning[];
 }
 
-/** The map cache's limits: its size, and the days a map no game used stays (0: no age limit). */
+/**
+ * The map cache's limits: its size, and the days a map no game used stays (0: no age limit).
+ */
 export interface MapCacheSettings {
   max_bytes: number;
   max_days: number;
 }
 
-/** One map in the cache: downloaded from FAF's vault for a player's game. */
+/**
+ * One map in the cache: downloaded from FAF's vault for a player's game.
+ */
 export interface CachedMap {
   folder: string;
   bytes: number;
   downloaded: string;
   last_used: string;
-  /** A running lobby, a queued game or a downloading request uses it: it isn't removed. */
+  /**
+   * A running lobby, a queued game or a downloading request uses it: it isn't removed.
+   */
   in_use: boolean;
 }
 
-/** A download from FAF's vault in progress; `total` 0 while unknown. */
+/**
+ * A download from FAF's vault in progress; `total` 0 while unknown.
+ */
 export interface MapDownload {
   folder: string;
   done: number;
   total: number;
 }
 
-/** `GET /api/v1/maps/cache`: the host's maps from FAF's vault. */
+/**
+ * `GET /api/v1/maps/cache`: the host's maps from FAF's vault.
+ */
 export interface MapCacheView {
   dir: string;
   settings: MapCacheSettings;
@@ -477,14 +660,22 @@ export interface MapCacheView {
   downloads: MapDownload[];
 }
 
-/** `PUT /api/v1/pool`: any subset; turning it off with `drop_queue` also refuses what waits. */
+/**
+ * `PUT /api/v1/pool`: any subset; turning it off with `drop_queue` also refuses what waits.
+ */
 export type PoolUpdate = Partial<Pool> & { drop_queue?: boolean };
 
-/** `GET /api/v1/metrics`: the host's history, a sample every 2 s; each series lines up with `t` (null: no sample). */
+/**
+ * `GET /api/v1/metrics`: the host's history, a sample every 2 s; each series lines up with `t` (null: no sample).
+ */
 export interface Metrics {
-  /** Unix seconds. */
+  /**
+   * Unix seconds.
+   */
   t: number[];
-  /** Whole-machine busy %. */
+  /**
+   * Whole-machine busy %.
+   */
   cpu: (number | null)[];
   mem_used_mb: (number | null)[];
   net: Record<string, { in_kbps: (number | null)[]; out_kbps: (number | null)[] }>;
@@ -492,7 +683,9 @@ export interface Metrics {
   lobbies: Record<string, { cpu_cores: (number | null)[]; rss_mb: (number | null)[] }>;
 }
 
-/** One line of a log: its text, with the time and level when the line says them. */
+/**
+ * One line of a log: its text, with the time and level when the line says them.
+ */
 export interface LogLine {
   text: string;
   time?: string | null;
@@ -520,7 +713,9 @@ export class ApiError extends Error {
   }
 }
 
-/** The answer's JSON, or `ok: false` when its body isn't JSON (a proxy's error page, say). */
+/**
+ * The answer's JSON, or `ok: false` when its body isn't JSON (a proxy's error page, say).
+ */
 async function readAnswer(response: Response): Promise<Answer> {
   try {
     return (await response.json()) as Answer;
@@ -605,7 +800,9 @@ function settingsQuery(mapId?: string): string {
 const LEVEL = /\b(TRACE|DEBUG|INFO|WARN(?:ING)?|ERROR|FATAL|PANIC)\b/;
 const TIME = /^(\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?|\d{2}:\d{2}:\d{2}(?:\.\d+)?)\s*/;
 
-/** A log line from the host: a string (time and level read from its start) or an object with text/line and fields. */
+/**
+ * A log line from the host: a string (time and level read from its start) or an object with text/line and fields.
+ */
 export function logLineFrom(raw: unknown): LogLine {
   if (raw !== null && typeof raw === "object") {
     const item = raw as Record<string, unknown>;
@@ -637,7 +834,9 @@ function series(raw: unknown, length: number): (number | null)[] {
   });
 }
 
-/** The metrics answer, every series as long as `t` (the host's object may come bare or under `metrics`). */
+/**
+ * The metrics answer, every series as long as `t` (the host's object may come bare or under `metrics`).
+ */
 function metricsFrom(answer: Answer): Metrics {
   const raw = (answer.metrics !== null && typeof answer.metrics === "object" ? answer.metrics : answer) as Record<string, unknown>;
   const t = (Array.isArray(raw.t) ? raw.t : []).filter((value): value is number => typeof value === "number");
@@ -712,7 +911,9 @@ export class ServerApi {
     return headers;
   }
 
-  /** `GET /api/v1/status`: the lobby or the game, with its seats. `signal` gives up on it (a time limit, say). */
+  /**
+   * `GET /api/v1/status`: the lobby or the game, with its seats. `signal` gives up on it (a time limit, say).
+   */
   async status(signal?: AbortSignal): Promise<Status> {
     const response = await fetch(`${this.base}/api/v1/status`, { headers: this.headers(false), signal });
     const body = await readAnswer(response);
@@ -794,14 +995,18 @@ export class HostApi {
     return requestJson(this.base, this.token, method, path, body, signal);
   }
 
-  /** `GET /api/v1/host`. Anything but a server-host (a lone server's `--rest`, say) answers 404. */
+  /**
+   * `GET /api/v1/host`. Anything but a server-host (a lone server's `--rest`, say) answers 404.
+   */
   async host(signal?: AbortSignal): Promise<HostInfo> {
     const answer = await this.request("GET", "/api/v1/host", undefined, signal);
     const host = (answer.host ?? {}) as HostInfo;
     return { ...host, cpus: Array.isArray(host.cpus) ? host.cpus : [] };
   }
 
-  /** `GET /api/v1/maps`, with each map's start spots and preview. */
+  /**
+   * `GET /api/v1/maps`, with each map's start spots and preview.
+   */
   async maps(signal?: AbortSignal): Promise<MapInfo[]> {
     const answer = await this.request("GET", "/api/v1/maps", undefined, signal);
     return Array.isArray(answer.maps) ? (answer.maps as MapInfo[]) : [];
@@ -816,35 +1021,47 @@ export class HostApi {
     return /^https?:\/\//.test(map.preview) ? map.preview : `${this.base}${map.preview.startsWith("/") ? "" : "/"}${map.preview}`;
   }
 
-  /** `GET /api/v1/hint`: how many cores a game of that many players on a map that big needs. */
+  /**
+   * `GET /api/v1/hint`: how many cores a game of that many players on a map that big needs.
+   */
   async hint(players: number, km: number, signal?: AbortSignal): Promise<Hint> {
     const query = `players=${encodeURIComponent(String(players))}&km=${encodeURIComponent(String(km))}`;
     return (await this.request("GET", `/api/v1/hint?${query}`, undefined, signal)) as Hint;
   }
 
-  /** `GET /api/v1/lobbies`. */
+  /**
+   * `GET /api/v1/lobbies`.
+   */
   async lobbies(signal?: AbortSignal): Promise<Lobby[]> {
     const answer = await this.request("GET", "/api/v1/lobbies", undefined, signal);
     return Array.isArray(answer.lobbies) ? (answer.lobbies as Lobby[]) : [];
   }
 
-  /** `POST /api/v1/lobbies`: starts a lobby's server, or with `queue: true` queues it when it doesn't fit (202). */
+  /**
+   * `POST /api/v1/lobbies`: starts a lobby's server, or with `queue: true` queues it when it doesn't fit (202).
+   */
   async createLobby(lobby: NewLobby): Promise<Created> {
     const answer = await this.request("POST", "/api/v1/lobbies", lobby);
     return { lobby: (answer.lobby as Lobby | undefined) ?? null, queued: (answer.queued as QueueItem | undefined) ?? null };
   }
 
-  /** `DELETE /api/v1/lobbies/<id>`: stops its server; it stays listed as stopped. */
+  /**
+   * `DELETE /api/v1/lobbies/<id>`: stops its server; it stays listed as stopped.
+   */
   async stopLobby(id: string): Promise<Lobby> {
     return (await this.request("DELETE", `/api/v1/lobbies/${encodeURIComponent(id)}`)).lobby as Lobby;
   }
 
-  /** `DELETE /api/v1/lobbies/<id>?forget=1`: takes a stopped or failed lobby off the list. */
+  /**
+   * `DELETE /api/v1/lobbies/<id>?forget=1`: takes a stopped or failed lobby off the list.
+   */
   async forgetLobby(id: string): Promise<void> {
     await this.request("DELETE", `/api/v1/lobbies/${encodeURIComponent(id)}?forget=1`);
   }
 
-  /** `POST /api/v1/plan`: where a game would go on that side, its estimate and warnings; nothing is started. */
+  /**
+   * `POST /api/v1/plan`: where a game would go on that side, its estimate and warnings; nothing is started.
+   */
   async plan(request: PlanRequest, signal?: AbortSignal): Promise<Plan> {
     const plan = (await this.request("POST", "/api/v1/plan", request, signal)).plan as Partial<Plan> | undefined;
     return {
@@ -857,67 +1074,93 @@ export class HostApi {
     };
   }
 
-  /** `GET /api/v1/settings[?map=<id>]`: FAF's lobby options, the AIs, and the map's own options. */
+  /**
+   * `GET /api/v1/settings[?map=<id>]`: FAF's lobby options, the AIs, and the map's own options.
+   */
   async settings(mapId?: string, signal?: AbortSignal): Promise<Settings> {
     return settingsFrom((await this.request("GET", `/api/v1/settings${settingsQuery(mapId)}`, undefined, signal)).settings as Partial<Settings> | undefined);
   }
 
-  /** `GET /api/v1/pool`: the player-hosting pool and its live use. */
+  /**
+   * `GET /api/v1/pool`: the player-hosting pool and its live use.
+   */
   async pool(signal?: AbortSignal): Promise<PoolView> {
     return poolFrom(await this.request("GET", "/api/v1/pool", undefined, signal));
   }
 
-  /** `PUT /api/v1/pool`: changes any part of it; the answer is the pool as it is now. */
+  /**
+   * `PUT /api/v1/pool`: changes any part of it; the answer is the pool as it is now.
+   */
   async setPool(update: PoolUpdate): Promise<PoolView> {
     return poolFrom(await this.request("PUT", "/api/v1/pool", update));
   }
 
-  /** `GET /api/v1/maps/cache`: the maps downloaded from FAF's vault, the downloads and the limits (404: no cache). */
+  /**
+   * `GET /api/v1/maps/cache`: the maps downloaded from FAF's vault, the downloads and the limits (404: no cache).
+   */
   async mapCache(signal?: AbortSignal): Promise<MapCacheView> {
     return mapCacheFrom(await this.request("GET", "/api/v1/maps/cache", undefined, signal));
   }
 
-  /** `PUT /api/v1/maps/cache`: the cache's limits, applied at once. */
+  /**
+   * `PUT /api/v1/maps/cache`: the cache's limits, applied at once.
+   */
   async setMapCache(settings: MapCacheSettings): Promise<MapCacheView> {
     return mapCacheFrom(await this.request("PUT", "/api/v1/maps/cache", settings));
   }
 
-  /** `POST /api/v1/maps/cache/<folder>`: downloads a vault map ahead of a game. */
+  /**
+   * `POST /api/v1/maps/cache/<folder>`: downloads a vault map ahead of a game.
+   */
   async fetchVaultMap(folder: string): Promise<MapCacheView> {
     return mapCacheFrom(await this.request("POST", `/api/v1/maps/cache/${encodeURIComponent(folder)}`));
   }
 
-  /** `DELETE /api/v1/maps/cache/<folder>`: removes a cached map no game uses. */
+  /**
+   * `DELETE /api/v1/maps/cache/<folder>`: removes a cached map no game uses.
+   */
   async removeCachedMap(folder: string): Promise<MapCacheView> {
     return mapCacheFrom(await this.request("DELETE", `/api/v1/maps/cache/${encodeURIComponent(folder)}`));
   }
 
-  /** `GET /api/v1/queue`: both sides' queued items, each with its position on its side. */
+  /**
+   * `GET /api/v1/queue`: both sides' queued items, each with its position on its side.
+   */
   async queue(signal?: AbortSignal): Promise<QueueItem[]> {
     return queueFrom((await this.request("GET", "/api/v1/queue", undefined, signal)).queue);
   }
 
-  /** `DELETE /api/v1/queue/<id>`: takes it out of the queue (a player's request is refused). */
+  /**
+   * `DELETE /api/v1/queue/<id>`: takes it out of the queue (a player's request is refused).
+   */
   async cancelQueued(id: string): Promise<void> {
     await this.request("DELETE", `/api/v1/queue/${encodeURIComponent(id)}`);
   }
 
-  /** `POST /api/v1/queue/<id>/up`: one place earlier on its side. */
+  /**
+   * `POST /api/v1/queue/<id>/up`: one place earlier on its side.
+   */
   async moveUp(id: string): Promise<void> {
     await this.request("POST", `/api/v1/queue/${encodeURIComponent(id)}/up`);
   }
 
-  /** `GET /api/v1/metrics?seconds=`: the host's history, a sample every 2 s, up to an hour back. */
+  /**
+   * `GET /api/v1/metrics?seconds=`: the host's history, a sample every 2 s, up to an hour back.
+   */
   async metrics(seconds: number, signal?: AbortSignal): Promise<Metrics> {
     return metricsFrom(await this.request("GET", `/api/v1/metrics?seconds=${encodeURIComponent(String(Math.round(seconds)))}`, undefined, signal));
   }
 
-  /** `GET /api/v1/logs/host?lines=`: the host's own log, the last lines. */
+  /**
+   * `GET /api/v1/logs/host?lines=`: the host's own log, the last lines.
+   */
   async hostLog(lines: number, signal?: AbortSignal): Promise<LogLine[]> {
     return logLinesFrom(await this.request("GET", `/api/v1/logs/host?lines=${encodeURIComponent(String(lines))}`, undefined, signal));
   }
 
-  /** `GET /api/v1/lobbies/<id>/log?lines=`: that lobby's server log, also after it ended. */
+  /**
+   * `GET /api/v1/lobbies/<id>/log?lines=`: that lobby's server log, also after it ended.
+   */
   async lobbyLog(id: string, lines: number, signal?: AbortSignal): Promise<LogLine[]> {
     return logLinesFrom(await this.request("GET", `/api/v1/lobbies/${encodeURIComponent(id)}/log?lines=${encodeURIComponent(String(lines))}`, undefined, signal));
   }
@@ -930,12 +1173,16 @@ export class HostApi {
     await this.logStream(`/api/v1/lobbies/${encodeURIComponent(id)}/log/stream`, onLine, signal, onOpen);
   }
 
-  /** `GET /api/v1/logs/host/stream`: the host's new log lines as they come. */
+  /**
+   * `GET /api/v1/logs/host/stream`: the host's new log lines as they come.
+   */
   async hostLogStream(onLine: (line: LogLine) => void, signal: AbortSignal, onOpen?: () => void): Promise<void> {
     await this.logStream("/api/v1/logs/host/stream", onLine, signal, onOpen);
   }
 
-  /** A log stream: each event's data is one line (plain text; a JSON object with `line` or `text` is read too). */
+  /**
+   * A log stream: each event's data is one line (plain text; a JSON object with `line` or `text` is read too).
+   */
   private async logStream(path: string, onLine: (line: LogLine) => void, signal: AbortSignal, onOpen?: () => void): Promise<void> {
     const response = await fetch(`${this.base}${path}`, { headers: { Authorization: `Bearer ${this.token}` }, signal });
     if (!response.ok || response.body === null) throw new ApiError(`log stream: HTTP ${response.status}`, response.status);
@@ -956,12 +1203,16 @@ export class HostApi {
     });
   }
 
-  /** The lobby's own server API, proxied by the host with the host's token. */
+  /**
+   * The lobby's own server API, proxied by the host with the host's token.
+   */
   lobbyApi(id: string): ServerApi {
     return new ServerApi(`${this.base}/api/v1/lobbies/${encodeURIComponent(id)}`, this.token);
   }
 
-  /** The host a lobby runs on, for its maps and settings: this one (through the control service, the lobby's own). */
+  /**
+   * The host a lobby runs on, for its maps and settings: this one (through the control service, the lobby's own).
+   */
   lobbyHost(_id: string): HostApi {
     return this;
   }
@@ -969,7 +1220,9 @@ export class HostApi {
 
 // ---------------------------------------------------------------- the public request API (players, no admin token)
 
-/** `GET /api/v1/public/pool`: what a player may ask for. */
+/**
+ * `GET /api/v1/public/pool`: what a player may ask for.
+ */
 export interface PublicPool {
   enabled: boolean;
   access: "open" | "code" | string;
@@ -979,14 +1232,19 @@ export interface PublicPool {
   queue: { length: number; games: number; max_games: number };
 }
 
-/** The lobby a request became, as its player sees it, with every human seat's join line. */
+/**
+ * The lobby a request became, as its player sees it, with every human seat's join line.
+ */
 export interface PublicLobby {
   id: string;
   name?: string | null;
-  /** starting, lobby, game, ended, failed, stopped. */
+  /**
+   * starting, lobby, game, ended, failed, stopped.
+   */
   state: string;
   phase?: string | null;
   beat?: number | null;
+  tick?: number | null;
   map?: LobbyMapRef | null;
   seats?: LobbySeat[] | null;
   options?: Record<string, SettingKey> | null;
@@ -995,25 +1253,39 @@ export interface PublicLobby {
 
 export interface RequestSeat {
   kind: "human" | "ai";
-  /** Seat 1 (the host) defaults to the request's `player`; other humans to "Player N". */
+  /**
+   * Seat 1 (the host) defaults to the request's `player`; other humans to "Player N".
+   */
   name?: string;
   ai?: string;
-  /** The start spot (ARMY_n), from 1; without it seats take spots in order. */
+  /**
+   * The start spot (ARMY_n), from 1; without it seats take spots in order.
+   */
   seat?: number;
-  /** 1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim, 5 random. */
+  /**
+   * 1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim, 5 random.
+   */
   faction?: number;
-  /** 1 = no team, 2.. = team 1.. (FAF's numbering). */
+  /**
+   * 1 = no team, 2.. = team 1.. (FAF's numbering).
+   */
   team?: number;
 }
 
 export interface NewRequest {
-  /** The player's name, 1..40 characters; seat 1, who hosts. */
+  /**
+   * The player's name, 1..40 characters; seat 1, who hosts.
+   */
   player: string;
   map: string;
   seats: RequestSeat[];
-  /** Over the pool's defaults. */
+  /**
+   * Over the pool's defaults.
+   */
   options?: Record<string, SettingKey>;
-  /** The access code, when the pool asks for one. */
+  /**
+   * The access code, when the pool asks for one.
+   */
   code?: string;
 }
 
@@ -1021,17 +1293,25 @@ export type RequestState = "downloading" | "queued" | "starting" | "lobby" | "ga
 
 export interface GameRequest {
   id: string;
-  /** The requester's secret for following and cancelling it; only in the answer to the POST. */
+  /**
+   * The requester's secret for following and cancelling it; only in the answer to the POST.
+   */
   key?: string;
   state: RequestState | string;
-  /** Its place in the pool's queue while queued. */
+  /**
+   * Its place in the pool's queue while queued.
+   */
   position?: number | null;
   player?: string | null;
   created?: string | null;
-  /** Why it was refused or cancelled. */
+  /**
+   * Why it was refused or cancelled.
+   */
   reason?: string | null;
   lobby?: PublicLobby | null;
-  /** While downloading: the host fetches the map from FAF's vault (bytes; total 0 while unknown). */
+  /**
+   * While downloading: the host fetches the map from FAF's vault (bytes; total 0 while unknown).
+   */
   download?: MapDownload | null;
   [key: string]: unknown;
 }
@@ -1059,7 +1339,9 @@ export class RequestApi {
     return requestJson(this.base, null, method, `/api/v1/public${path}`, body, signal);
   }
 
-  /** `GET /api/v1/public/pool`. */
+  /**
+   * `GET /api/v1/public/pool`.
+   */
   async pool(signal?: AbortSignal): Promise<PublicPool> {
     const answer = await this.request("GET", "/pool", undefined, signal);
     const raw = (answer.pool !== null && typeof answer.pool === "object" ? answer.pool : answer) as Partial<PublicPool>;
@@ -1074,35 +1356,47 @@ export class RequestApi {
     };
   }
 
-  /** `GET /api/v1/public/maps`. */
+  /**
+   * `GET /api/v1/public/maps`.
+   */
   async maps(signal?: AbortSignal): Promise<MapInfo[]> {
     const answer = await this.request("GET", "/maps", undefined, signal);
     return Array.isArray(answer.maps) ? (answer.maps as MapInfo[]) : [];
   }
 
-  /** The address of a map's preview image on the public API (an `<img>` may load it as is). */
+  /**
+   * The address of a map's preview image on the public API (an `<img>` may load it as is).
+   */
   previewUrl(map: MapInfo): string | null {
     if (typeof map.preview !== "string" || map.preview === "") return null;
     const path = map.preview.startsWith("/api/v1/public/") ? map.preview : `/api/v1/public/maps/${encodeURIComponent(map.id)}/preview.png`;
     return /^https?:\/\//.test(path) ? path : `${this.base}${path}`;
   }
 
-  /** `GET /api/v1/public/settings[?map=<id>]`. */
+  /**
+   * `GET /api/v1/public/settings[?map=<id>]`.
+   */
   async settings(mapId?: string, signal?: AbortSignal): Promise<Settings> {
     return settingsFrom((await this.request("GET", `/settings${settingsQuery(mapId)}`, undefined, signal)).settings as Partial<Settings> | undefined);
   }
 
-  /** `POST /api/v1/public/requests`: the answer carries the key that follows it. */
+  /**
+   * `POST /api/v1/public/requests`: the answer carries the key that follows it.
+   */
   async create(request: NewRequest, signal?: AbortSignal): Promise<GameRequest> {
     return requestFrom((await this.request("POST", "/requests", request, signal)).request);
   }
 
-  /** `GET /api/v1/public/requests/<id>?key=`. */
+  /**
+   * `GET /api/v1/public/requests/<id>?key=`.
+   */
   async get(id: string, key: string, signal?: AbortSignal): Promise<GameRequest> {
     return requestFrom((await this.request("GET", `/requests/${encodeURIComponent(id)}?key=${encodeURIComponent(key)}`, undefined, signal)).request);
   }
 
-  /** `DELETE /api/v1/public/requests/<id>?key=`: cancels it while it waits or before the game. */
+  /**
+   * `DELETE /api/v1/public/requests/<id>?key=`: cancels it while it waits or before the game.
+   */
   async cancel(id: string, key: string): Promise<GameRequest> {
     return requestFrom((await this.request("DELETE", `/requests/${encodeURIComponent(id)}?key=${encodeURIComponent(key)}`)).request);
   }

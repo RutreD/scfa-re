@@ -7,6 +7,7 @@
 
 #include "moho/entity/intel/CIntel.h"
 #include "moho/entity/intel/CIntelPosHandle.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 namespace
@@ -55,8 +56,7 @@ namespace moho
 
   scfa::RRef CIntelTypeInfo::NewRef()
   {
-    CIntel* const object = new (std::nothrow) CIntel();
-    return MakeCIntelRef(object);
+    return scfa::NewObjectRef<CIntel>();
   }
 
   scfa::RRef CIntelTypeInfo::CtrRef(

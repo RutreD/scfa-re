@@ -4,6 +4,7 @@ import android.content.ContentProvider;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.database.MatrixCursor;
@@ -16,7 +17,9 @@ import android.util.Base64;
 import java.io.File;
 import java.io.IOException;
 
-/** Read-only game data and one-use replay tokens for the signed Android client. */
+/**
+ * Read-only game data and one-use replay tokens for the signed Android client.
+ */
 public final class StatusProvider extends ContentProvider {
     static final ReplayRequest.Token TOKEN = new ReplayRequest.Token();
     // SHA-256 of the signer of FAForever.Client_1.1.0_android_arm64.apk, encoded as Base64.
@@ -24,12 +27,19 @@ public final class StatusProvider extends ContentProvider {
     private static final String SIGNER = "AdJBnwsltXxT368hQUjyV0JFaQvzemB3S3rBCbDJ1aA=";
 
     static boolean allowed(Context context, String caller) {
-        return ReplayRequest.CLIENT.equals(caller) && context.getPackageManager().hasSigningCertificate(
-            caller, Base64.decode(SIGNER, Base64.DEFAULT), PackageManager.CERT_INPUT_SHA256);
+        if (!ReplayRequest.CLIENT.equals(caller)) {
+            return false;
+        }
+        PackageManager packages = context.getPackageManager();
+        return ReplayRequest.trusted(
+            packages.hasSigningCertificate(caller, Base64.decode(SIGNER, Base64.DEFAULT), PackageManager.CERT_INPUT_SHA256),
+            (context.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+            packages.checkSignatures(context.getPackageName(), caller) == PackageManager.SIGNATURE_MATCH);
     }
 
     static String installed(Context context) {
         synchronized (GameFiles.class) {
+            GameFiles.finishImports(context);
             if (!GameFiles.ready(context, GameFiles.Kind.FAF)) {
                 return "";
             }

@@ -6,15 +6,20 @@
 #include "scfa/gal/RenderProfiler.h"
 #include "lua/LuaGcIncremental.h"
 #include "moho/console/TConVarbool.h"
+#include "platform/PlatformDefines.h"
 #include "platform/Window.h"
-#include <array>
+#if SCFA_PLATFORM_WINDOWS
+#include "platform/windows/KeyboardRead.h"
+#endif
 #include <cstddef>
 #include <cstdint>
 #include <utility>
 
 namespace moho
 {
-  // Added in our engine implementation: read once, when the front end's Lua state is made (USER_GetLuaState).
+  /**
+   * Added in our engine implementation: read once, when the front end's Lua state is made (USER_GetLuaState).
+   */
   bool lua_IncrementalGC = true;
   TConVar<bool> gTConVar_lua_IncrementalGC(
     "lua_IncrementalGC",
@@ -26,13 +31,15 @@ namespace moho
 
 namespace moho
 {
-  // Added in our engine implementation: on Windows the keyboard is read once after messages were taken from the
-  // system, in place of a system call for each key a frame asks about (the world views alone ask for some eighteen).
-  bool ui_KeyStateMemo = false;
+  /**
+   * Added in our engine implementation: on Windows the keyboard is read once after messages were taken from the
+   * system, in place of a system call for each key a frame asks about (the world views alone ask for some eighteen).
+   */
+  bool ui_KeyStateMemo = true;
   TConVar<bool> gTConVar_ui_KeyStateMemo(
     "ui_KeyStateMemo",
-    "Interface, Windows: 1 reads the whole keyboard once after messages were taken from the system and answers every "
-    "key check from that; 0 (default, until checked with a real keyboard) asks the system on every check.",
+    "Interface, Windows: 1 (default) reads the whole keyboard once after messages were taken from the system and "
+    "answers every key check from that; 0 asks the system on every check.",
     &ui_KeyStateMemo
   );
 
@@ -47,23 +54,18 @@ namespace moho
 
 namespace
 {
-  /** Whether `virtualKey` is down for this thread, as GetKeyState tells it. */
+  /**
+   * Whether `virtualKey` is down for this thread, as GetKeyState tells it.
+   */
   bool KeyStateDown(
     const int virtualKey
   )
   {
 #if SCFA_PLATFORM_WINDOWS
     if (moho::ui_KeyStateMemo && virtualKey >= 0 && virtualKey <= 255) {
-      thread_local std::uint64_t tTaken = ~std::uint64_t{0};
-      thread_local bool tRead = false;
-      thread_local std::array<std::uint8_t, 256> tKeys{};
-      const std::uint64_t taken = platform::window::EventsTakenCount();
-      if (taken != tTaken) {
-        tTaken = taken;
-        tRead = ::GetKeyboardState(tKeys.data()) != FALSE;
-      }
-      if (tRead) {
-        const bool down = (tKeys[static_cast<std::size_t>(virtualKey)] & 0x80u) != 0u;
+      thread_local platform::window::KeyboardRead tKeys;
+      if (tKeys.Refresh(platform::window::EventsTakenCount())) {
+        const bool down = tKeys.IsDown(virtualKey);
         if (moho::ui_KeyStateMemoVerify) {
           const bool asked = ::GetKeyState(virtualKey) < 0;
           if (asked != down) {
@@ -141,23 +143,29 @@ namespace
 
 } // namespace
 
-/// The dragger that owns the mouse until it is released or replaced. A
-/// weak link, so a dragger that deletes itself drops out of it.
+/**
+ * The dragger that owns the mouse until it is released or replaced. A
+ * weak link, so a dragger that deletes itself drops out of it.
+ */
 moho::WeakPtr<IMauiDragger> sCurrentDragger{};
+moho::WeakPtr<moho::CMauiControl> sCurrentDraggerOwner{};
 std::int32_t sCurrentDraggerKeycode = 0;
 std::uint8_t sMouseIsCaptured = 0;
+const moho::CMauiEventMapper* sMouseCaptureOwner = nullptr;
 std::uint8_t sMouseIsScrubbing = 0;
 POINT sMouseMoveStart{};
 POINT sMouseScrubDelta{};
 bool sInvertMidMouseScrub = false;
 POINT sMouseScrubAnchor{};
-// Added in our engine implementation: where the latest
-// SetCursorPos(sMouseScrubAnchor) actually put the cursor, re-read after every
-// warp. Under DPI scaling, or when the anchor falls outside the window's
-// ClipCursor rect, the cursor lands elsewhere, and not always on the same spot;
-// measuring against the requested anchor counted that gap as mouse motion on
-// every warp (a tiny drag spun the camera by hundreds of pixels). Where the
-// warp lands exactly, this equals the anchor and nothing changes.
+/**
+ * Added in our engine implementation: where the latest
+ * SetCursorPos(sMouseScrubAnchor) actually put the cursor, re-read after every
+ * warp. Under DPI scaling, or when the anchor falls outside the window's
+ * ClipCursor rect, the cursor lands elsewhere, and not always on the same spot;
+ * measuring against the requested anchor counted that gap as mouse motion on
+ * every warp (a tiny drag spun the camera by hundreds of pixels). Where the
+ * warp lands exactly, this equals the anchor and nothing changes.
+ */
 POINT sMouseScrubLanded{};
 
 fa::vector<moho::WeakPtr<moho::CMauiControl>> sInputCapture;
@@ -192,7 +200,9 @@ float moho::ui_FootprintMinThickness = 2.0f;
 float moho::cam_DefaultMiniLOD = 1.8f;
 bool moho::ui_WindowedAlwaysShowsCursor = false;
 bool moho::ui_DragSelect2D = true;
-// Byte-verified shipped defaults.
+/**
+ * Byte-verified shipped defaults.
+ */
 float moho::ui_KeyboardPanSpeed = 90.0f;
 float moho::ui_KeyboardPanAccelerateMultiplier = 4.0f;
 float moho::ui_KeyboardRotateSpeed = 10.0f;
@@ -1126,7 +1136,7 @@ LuaPlus::LuaState* moho::USER_GetLuaState()
 
   gUserLuaState->m_taskStage = sUserStage;
 
-  ScrDiskWatcherTask* const diskWatcherTask = new (std::nothrow) ScrDiskWatcherTask(gUserLuaState);
+  ScrDiskWatcherTask* const diskWatcherTask = new ScrDiskWatcherTask(gUserLuaState);
   AttachTaskToStage(diskWatcherTask, sUserStage, true);
 
   RunLuaInitFormSetIfPresent("Core", gUserLuaState);
@@ -1228,8 +1238,8 @@ void moho::UI_NoteGameOver()
  */
 void moho::MAUI_OnApplicationResize(
   const std::int32_t frameIdx,
-  const std::int32_t width,
-  const std::int32_t height
+  const float width,
+  const float height
 )
 {
   (void)InvokeUiLuaCallback(
@@ -1570,6 +1580,7 @@ namespace
    *
    * The doc string is empty in every one of them.
    */
+
   /**
    * Publishes CMauiBitmap's method table as `moho.bitmap_methods`.
    */
@@ -2145,6 +2156,8 @@ namespace
       (void)::moho::func_CMauiControlIsHidden_LuaFuncDef();
       (void)::moho::func_CMauiControlGetRenderPass_LuaFuncDef();
       (void)::moho::func_CMauiControlSetRenderPass_LuaFuncDef();
+      (void)::moho::func_CMauiControlSetDrawApart_LuaFuncDef();  // Added in our engine implementation
+      (void)::moho::func_CMauiControlSetKeepHidden_LuaFuncDef(); // Added in our engine implementation
       // FAF community binary-patch addition, not part of the original 2007
       // registration sequence -- see cfunc_CUIWorldViewSetCustomRender.
       (void)::moho::func_CUIWorldViewSetCustomRender_LuaFuncDef();
@@ -2293,6 +2306,7 @@ namespace
       (void)::moho::func_CUIWorldViewLockInput_LuaFuncDef();
       (void)::moho::func_CUIWorldViewIsInputLocked_LuaFuncDef();
       (void)::moho::func_CUIWorldViewSetHighlightEnabled_LuaFuncDef();
+      (void)::moho::func_CUIWorldViewSetIgnoreUnits_LuaFuncDef(); // Added in our engine implementation
       (void)::moho::func_InternalCreateWldUIProvider_LuaFuncDef();
       (void)::moho::func_InternalCreateWorldMesh_LuaFuncDef();
       (void)::moho::func_CLuaWldUIProviderDestroy_LuaFuncDef();
@@ -2332,17 +2346,23 @@ namespace moho
 {
   namespace
   {
-    // The "no water plane" sentinel elevation the skirt lift falls back to when
-    // the map has water disabled - low enough that the max() below always picks
-    // the terrain instead.
+    /**
+     * The "no water plane" sentinel elevation the skirt lift falls back to when
+     * the map has water disabled - low enough that the max() below always picks
+     * the terrain instead.
+     */
     constexpr float kNoWaterElevation = -10000.0f;
 
-    // The terrain clearance a skirt outline is lifted by so it does not z-fight
-    // the ground it is drawn on.
+    /**
+     * The terrain clearance a skirt outline is lifted by so it does not z-fight
+     * the ground it is drawn on.
+     */
     constexpr float kSkirtTerrainClearance = 0.1f;
 
-    // The outline's world thickness at unit view depth; divided by the point's
-    // post-projection W to keep the on-screen width constant.
+    /**
+     * The outline's world thickness at unit view depth; divided by the point's
+     * post-projection W to keep the on-screen width constant.
+     */
     constexpr float kSkirtThicknessAtUnitDepth = 0.15000001f;
   } // namespace
 

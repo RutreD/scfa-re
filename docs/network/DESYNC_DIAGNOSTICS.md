@@ -108,17 +108,18 @@ desync-diff serve --host 0.0.0.0 --port 4319 --prefix /dumps --out /srv/faf-dump
 | `--host` | `127.0.0.1` | Address to listen on |
 | `--port` | `4319` | Port |
 | `--prefix` | `/dumps` | Path the dumps are read under; uploads are taken at any path |
-| `--out` | `received-dumps` | Storage folder; each dump goes to `<out>/<game id>/<name>.tar.gz`, each crash report to `<out>/<game id>/<name>.txt.gz` |
+| `--out` | `received-dumps` | Storage folder; each dump goes to `<out>/<game id>/<name>.tar.gz`, each crash report to `<out>/<game id>/<name>.txt.gz`, each bug report to `<out>/bugs/<name>.zip` |
 | `--token` | `FAF_UPLOAD_TOKEN` | Required `Authorization: Bearer` token for uploads; empty accepts any |
 | `--read-token` | `FAF_READ_TOKEN` | Required token for reads (`Authorization: Bearer` or `?token=`); empty lets anyone read |
 | `--max-mb` | 64 | Largest body accepted |
 
 Uploads are answered with:
 
-- 201 for a stored dump or crash report, with its path;
+- 201 for a stored dump, crash report or bug report, with its path;
 - 401 for a wrong token;
-- 400 for a name that is neither, or a body that doesn't fit its name: `header.json` missing from a dump's archive, or a crash report that isn't gzip'd text starting with the report's title or unpacks to more than 16 MB;
-- 413 for an empty or oversized body.
+- 400 for a name that is none of these, or a body that doesn't fit its name: `header.json` missing from a dump's archive, or a crash report that isn't gzip'd text starting with the report's title or unpacks to more than 16 MB, or a bug report that isn't a zip whose `report.txt` starts with its title or unpacks to more than 128 MB;
+- 413 for an empty or oversized body;
+- 507 for a bug report when those stored take 2 GB together: delete the ones that were read. Dumps and crash reports are still taken.
 
 A crash report never starts a compare.
 
@@ -166,9 +167,9 @@ What the client needs from the game:
 
 ## Crash reports
 
-A game that crashes writes `scfa_crash_<YYYYMMDD_HHMMSS>.txt` beside the exe (`_assert` before `.txt` for a failed assertion's report, after which the game went on), and on Windows shows the crash window. Its "Send report" button leaves `<report>.send` beside the report: the player's consent for this one report. Nothing is sent from the crashing process.
+A game that crashes writes `scfa_crash_<YYYYMMDD_HHMMSS>.txt` beside the exe, on macOS beside `scfa_client.app` or, for the installed app, in `~/Library/Logs/scfa-re` (`_assert` before `.txt` for a failed assertion's report, after which the game went on), and on Windows shows the crash window. Its "Send report" button leaves `<report>.send` beside the report: the player's consent for this one report. Nothing is sent from the crashing process.
 
-A FAF client passes `/nobugreport` on every start and `/telemetry` only for a player who opted in. Started with `/nobugreport` and without `/telemetry`, or with `/notelemetry`, the game sends nothing at all and the crash window has no "Send report"; with `/telemetry` the window asks nothing and marks the report itself ("Sent on next start").
+A FAF client passes `/nobugreport` on every start and `/telemetry` only for a player who opted in. Started with `/nobugreport` and without `/telemetry`, or with `/notelemetry`, the game sends no desync or crash record and the crash window has no "Send report"; with `/telemetry` the window asks nothing and marks the report itself ("Sent on next start").
 
 On the next start the game sends, newest first and at most five at a time, each report from the last 14 days that has `<report>.send`, or every unsent one when it runs with `/telemetry`; with `/notelemetry`, or `/nobugreport` without `/telemetry`, none. Linux and Android show no crash window (the report's path goes to stderr), so only `/telemetry` sends theirs. Headless and the game server send none. Each report goes through the same scrub as a dump (tokens `[redact]`, the user's folder `<user>`), then:
 
@@ -176,6 +177,36 @@ On the next start the game sends, newest first and at most five at a time, each 
 - to the collector as one `faf.crash` record (severity 17, `ERROR`). Its fields are `faf.game.id`, `faf.crash.kind` (`crash` or `assert`), `faf.crash.reason` (the exception, or the engine's reason), `faf.crash.signature`, `faf.crash.map`, `faf.crash.stamp`, `faf.crash.file`, `faf.crash.url` and `faf.crash.bytes`. The signature is up to five function names from the top of the crashing thread's stack, joined by ` < `, for grouping the same crash.
 
 `<report>.sent`, holding the upload's name, marks it done once it is queued; an upload that fails (no network, a server error) waits in the outbox like a dump and goes out at a later start. The report stays on the player's disk. The game log says `Crash reports: scfa_crash_... queued as crash_...`, then the upload's HTTP status as for a dump.
+
+## Sim-speed reports
+
+A player who agrees (`/telemetrysimspeed` or `telemetry_SimSpeed 1`, off by default) sends one `faf.simspeed` record after each played game: this PC's sim-speed curve and how the game's beats ran ([fields](../reference/SWITCHES.md#sim-speed-reports)). The collector takes it like any record. With [`collector-bucket.yaml`](../../tools/desync-server/README.md#sim-speed-reports-in-a-bucket) it also goes to an S3-compatible bucket.
+
+A FAF client passes `/telemetrysimspeed` for a player who opted in; beside its `/nobugreport`, and without `/telemetry`, the game then sends these reports and nothing else. With `/notelemetry` it sends nothing.
+
+A client that uploads to a service of its own passes `/simspeedreport <file>` instead and uploads that file after the game; the engine then sends nothing.
+
+## Bug reports from the launcher
+
+The bug icon in the launcher's top bar opens **Report a bug** (`data/scfa/modules/lua/ui/launcher/bugreport.lua`): the player writes what went wrong, leaves a contact if they want an answer, and presses **Send bug report**. No sign-in is needed. After a crash whose report wasn't sent, the next start shows a notice that opens the same dialog, once per crash; there the words may stay empty.
+
+One zip goes to the dump receiver as `bug_<YYYYMMDD_HHMMSS>_<8 hex>.zip` (UTC), which keeps it under `<out>/bugs/`; the eight digits are the number the player is shown. In it:
+
+| File | What |
+|---|---|
+| `report.txt` | the words, the contact, the FAF login when signed in, the build, the graphics API and card, and the files that went along |
+| `environment.txt` | a crash report's build, process and system part, with the command line |
+| `log.txt` | this run's log since the launcher came up, the last 1 MB, also without `/log` |
+| `crash/` | the three newest crash reports of the last two weeks, each with its `.dmp` |
+| `logs/` | the `/log` file and the two newest beside it that share its first name (`game.previous.log`), the last 2 MB of each, and `scfa_diag.log`; the game keeps the last run's log under that name at each start, so a report after a crash or a freeze has it |
+
+The box **Attach the logs and the last crashes** leaves out the last three. Texts go through the same scrub as a dump, and user names with spaces go too; in a `.dmp` the user's folder name and the token are overwritten in place. A `.dmp` still holds the threads' stacks.
+
+A report that can't be sent stays in the launcher's data folder under `bugreports` (the five newest), and the dialog offers to open it. With `/notelemetry` it is only saved. `/nobugreport`, which our own setup's shortcut has, stops neither the notice after a crash nor the button: only the player's press of Send sends anything. A crash report that went along is marked `.sent`, so it isn't sent a second time.
+
+A report goes to our server over `https`, also from Linux, macOS and Android, where the other records use plain `http`. It goes on when the dialog is closed; a notice then says how it went.
+
+The receiver has to know this kind of upload: one from before it answers 400, and the player is told the report wasn't sent. Update the server before the release that has the button.
 
 ## Checking a setup locally
 

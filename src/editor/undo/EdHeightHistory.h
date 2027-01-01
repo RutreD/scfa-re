@@ -23,34 +23,50 @@ namespace scfa::editor
   public:
     static constexpr int kTile = 32;
 
-    /** Forgets everything; the field is `width` x `height` samples. */
+    /**
+     * Forgets everything; the field is `width` x `height` samples.
+     */
     void Reset(int width, int height, std::size_t budgetBytes = 256uz << 20);
 
-    /** A stroke starts. */
+    /**
+     * A stroke starts.
+     */
     void BeginStroke();
 
-    /** Before the stroke writes `rect` of `heights`: keeps the tiles it covers as they are, once each. */
+    /**
+     * Before the stroke writes `rect` of `heights`: keeps the tiles it covers as they are, once each.
+     */
     void BeforeWrite(const T* heights, const SampleRect& rect);
 
-    /** The stroke ended: keeps its tiles' new heights and makes it the newest undo step (redo is cleared). */
+    /**
+     * The stroke ended: keeps its tiles' new heights and makes it the newest undo step (redo is cleared).
+     */
     void EndStroke(const T* heights);
-    /** Whether the last EndStroke kept a stroke (false when it changed nothing). */
+    /**
+     * Whether the last EndStroke kept a stroke (false when it changed nothing).
+     */
     [[nodiscard]] bool LastStrokeKept() const noexcept
     {
       return mLastKept;
     }
 
-    /** Writes the newest stroke's old heights back; the rectangles it wrote go to `changed`. */
+    /**
+     * Writes the newest stroke's old heights back; the rectangles it wrote go to `changed`.
+     */
     bool Undo(T* heights, std::vector<SampleRect>& changed);
 
-    /** Writes the newest undone stroke's new heights back. */
+    /**
+     * Writes the newest undone stroke's new heights back.
+     */
     bool Redo(T* heights, std::vector<SampleRect>& changed);
 
     [[nodiscard]] std::size_t UndoCount() const noexcept
     {
       return mUndo.size();
     }
-    /** The newest undo step: how many of its samples it changed (before differs from after). */
+    /**
+     * The newest undo step: how many of its samples it changed (before differs from after).
+     */
     [[nodiscard]] std::size_t NewestChangedSamples() const
     {
       std::size_t changed = 0;
@@ -63,7 +79,9 @@ namespace scfa::editor
       }
       return changed;
     }
-    /** Each sample of the newest undo step: `f(before, after)` (a stroke's statistics). */
+    /**
+     * Each sample of the newest undo step: `f(before, after)` (a stroke's statistics).
+     */
     template <typename F>
     void ForEachNewest(
       F&& f
@@ -85,7 +103,9 @@ namespace scfa::editor
     {
       return mStroking;
     }
-    /** Forgets the undone strokes (another kind of edit came after them). */
+    /**
+     * Forgets the undone strokes (another kind of edit came after them).
+     */
     void ClearRedo()
     {
       mRedo.clear();
@@ -123,8 +143,12 @@ namespace scfa::editor
 
   extern template class TileHistory<std::uint16_t>;
   extern template class TileHistory<std::uint64_t>;
-  /** The height field's history: its 16-bit words. */
+  /**
+   * The height field's history: its 16-bit words.
+   */
   using HeightHistory = TileHistory<std::uint16_t>;
-  /** The stratum masks' history: one texel's eight layer weights as one 64-bit word (byte k is stratum k). */
+  /**
+   * The stratum masks' history: one texel's eight layer weights as one 64-bit word (byte k is stratum k).
+   */
   using MaskHistory = TileHistory<std::uint64_t>;
 } // namespace scfa::editor

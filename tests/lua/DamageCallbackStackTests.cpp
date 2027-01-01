@@ -17,8 +17,10 @@
 
 namespace
 {
-  // Only supplies an object identity. Callback lookup, argument setup, the Lua
-  // parser/VM, error unwind and the RunScript wrappers are production code.
+  /**
+   * Only supplies an object identity. Callback lookup, argument setup, the Lua
+   * parser/VM, error unwind and the RunScript wrappers are production code.
+   */
   class CallbackObject : public moho::CScriptObject
   {
   public:
@@ -101,6 +103,26 @@ namespace
       CheckSentinel();
     }
     Run("assert(callbacks.absorptionCalls == 64)");
+  }
+
+  /**
+   * The transport's attach and detach callbacks.
+   */
+  TEST_F(
+    DamageCallbackStack,
+    StringAndUnitErrorsRestoreExistingCallerStack
+  )
+  {
+    Run(
+      "callbacks.attachCalls = 0; callbacks.OnTransportAttach = function(self, bone, unit) "
+      "self.attachCalls = self.attachCalls + 1; assert(bone == 'Bone' and unit == nil); error('attach failed') end"
+    );
+    lua_pushnumber(state.GetCState(), 314.0f);
+    for (int i = 0; i < 64; ++i) {
+      object.RunScriptStringUnit("OnTransportAttach", "Bone", nullptr);
+      CheckSentinel();
+    }
+    Run("assert(callbacks.attachCalls == 64)");
   }
 
   TEST_F(
@@ -262,7 +284,9 @@ namespace
     EXPECT_EQ(standardExceptionCalls, 2);
   }
 
-  // scfa::Die ends the process; this handler turns it into an exception the test can catch.
+  /**
+   * scfa::Die ends the process; this handler turns it into an exception the test can catch.
+   */
   struct DieCalled : std::runtime_error
   {
     using std::runtime_error::runtime_error;
@@ -287,8 +311,10 @@ namespace
     return nullptr;
   }
 
-  // Keeps the warnings the first failed Lua allocation writes (#534); that report is made once per
-  // process, so the target lives as long as the process and every out-of-memory test checks it.
+  /**
+   * Keeps the warnings the first failed Lua allocation writes (#534); that report is made once per
+   * process, so the target lives as long as the process and every out-of-memory test checks it.
+   */
   class AllocationReportTarget final : public scfa::LogTarget
   {
   public:
@@ -330,8 +356,10 @@ namespace
     return false;
   }
 
-  // #533: an out-of-memory error while creating a script object stops the game at once, instead of
-  // leaving the object without its script table for the next engine call to fault on.
+  /**
+   * #533: an out-of-memory error while creating a script object stops the game at once, instead of
+   * leaving the object without its script table for the next engine call to fault on.
+   */
   class ScriptFactoryOutOfMemory : public DamageCallbackStack
   {
   protected:

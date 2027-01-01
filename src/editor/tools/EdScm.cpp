@@ -134,7 +134,9 @@ namespace scfa::editor
       }
     }
 
-    /** 'X' up to four bytes before a 32-byte boundary, then the section's tag: its data starts on the boundary. */
+    /**
+     * 'X' up to four bytes before a 32-byte boundary, then the section's tag: its data starts on the boundary.
+     */
     void Section(
       std::vector<std::uint8_t>& out,
       const char (&tag)[5]

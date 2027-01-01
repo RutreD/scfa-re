@@ -23,10 +23,12 @@
 #include "moho/resource/RScmResource.h"
 #include "moho/resource/SScmFile.h"
 
-// The unit and projectile meshes that glow (docs/graphics/DYNAMIC_LIGHTS.md, "Sources of light"): the glow of a mesh is
-// read from its albedo and specular maps the way its pixel shader reads them (LightMeshEmission.h), once per mesh LOD;
-// every visible instance of a glowing LOD is one light at the centre of the instance's bounding sphere, in the colour
-// of the glow (the army colour where the army colour glows).
+/**
+ * The unit and projectile meshes that glow (docs/graphics/DYNAMIC_LIGHTS.md, "Sources of light"): the glow of a mesh is
+ * read from its albedo and specular maps the way its pixel shader reads them (LightMeshEmission.h), once per mesh LOD;
+ * every visible instance of a glowing LOD is one light at the centre of the instance's bounding sphere, in the colour
+ * of the glow (the army colour where the army colour glows).
+ */
 namespace moho::lights
 {
   namespace
@@ -56,8 +58,10 @@ namespace moho::lights
 
     void ReadNames(const RMeshBlueprintLOD& lod, char (&albedo)[260], char (&specular)[260], char (&shader)[64]);
 
-    // Wreckage is a crowd of small low boxes after a fight: it shades nothing worth the room in the cells' caster lists
-    // (a full list is cut differently in each cell and draws lit squares).
+    /**
+     * Wreckage is a crowd of small low boxes after a fight: it shades nothing worth the room in the cells' caster lists
+     * (a full list is cut differently in each cell and draws lit squares).
+     */
     bool IsWreckage(
       const MeshLOD& lod
     )
@@ -101,9 +105,11 @@ namespace moho::lights
       return true;
     }
 
-    // The oriented box of an instance as an occluder. The box is the engine's (MeshInstance::box, from the mesh
-    // resource's own bounds); a box that is not finite, not positive, or far from the instance's sphere is replaced by
-    // a box inside the sphere.
+    /**
+     * The oriented box of an instance as an occluder. The box is the engine's (MeshInstance::box, from the mesh
+     * resource's own bounds); a box that is not finite, not positive, or far from the instance's sphere is replaced by
+     * a box inside the sphere.
+     */
     std::uint32_t gInstanceReasons[5] =
       {}; // diagnostics: taken, hidden, dissolved, radius out of range, box replaced by the fallback
 
@@ -161,8 +167,10 @@ namespace moho::lights
       gOccluders.push_back(o);
     }
 
-    // Copies the three names out of a blueprint LOD (not every LOD the renderer batches has one: the engine makes some
-    // itself, for shields and the like; those have no blueprint copy and are skipped before this).
+    /**
+     * Copies the three names out of a blueprint LOD (not every LOD the renderer batches has one: the engine makes some
+     * itself, for shields and the like; those have no blueprint copy and are skipped before this).
+     */
     void ReadNames(
       const RMeshBlueprintLOD& lod,
       char (&albedo)[260],

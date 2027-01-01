@@ -36,13 +36,19 @@ namespace scfa::server
     CObserverListener(const CObserverListener&) = delete;
     CObserverListener& operator=(const CObserverListener&) = delete;
 
-    /** Listens and starts the thread. */
+    /**
+     * Listens and starts the thread.
+     */
     [[nodiscard]] std::expected<void, std::string> Start(const remote::net::SEndpoint& at);
     void Stop();
 
-    /** From any thread: a token an observer may watch with (the match file's, or one the organiser approved). */
+    /**
+     * From any thread: a token an observer may watch with (the match file's, or one the organiser approved).
+     */
     void AllowToken(std::string token);
-    /** Plan WP13.2: a referee's token (the match file's `MatchReferees`): it watches with no delay. */
+    /**
+     * Plan WP13.2: a referee's token (the match file's `MatchReferees`): it watches with no delay.
+     */
     void AllowReferee(std::string token);
     void RefuseToken(std::string token);
     /**
@@ -64,17 +70,23 @@ namespace scfa::server
      * answered, its observer leaves, or 5 minutes pass): for a page opened after the `TakeRequests` report.
      */
     [[nodiscard]] std::vector<SRequest> Waiting() const;
-    /** Watching now. */
+    /**
+     * Watching now.
+     */
     [[nodiscard]] std::size_t Observers() const noexcept
     {
       return mObservers.load(std::memory_order_relaxed);
     }
-    /** The game's replay is finished and every observer has had all of it (or none is watching). */
+    /**
+     * The game's replay is finished and every observer has had all of it (or none is watching).
+     */
     [[nodiscard]] bool AllSent() const noexcept
     {
       return mAllSent.load(std::memory_order_relaxed);
     }
-    /** Lines worth the console: who started watching, a refused request, who has seen it all. */
+    /**
+     * Lines worth the console: who started watching, a refused request, who has seen it all.
+     */
     [[nodiscard]] std::vector<std::string> TakeNews();
 
   private:

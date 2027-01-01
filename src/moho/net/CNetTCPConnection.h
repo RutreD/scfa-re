@@ -59,7 +59,9 @@ namespace moho
      */
     void Write(NetDataSpan* data) override;
 
-    /** Added in our engine implementation: what `Write` took and the socket hasn't. */
+    /**
+     * Added in our engine implementation: what `Write` took and the socket hasn't.
+     */
     [[nodiscard]] size_t UnsentBytes() override;
 
     /**
@@ -119,7 +121,9 @@ namespace moho
     std::uint8_t mPushFailed{0};
     std::uint8_t mPullFailed{0};
     std::uint8_t mScheduleDestroy{0};
-    // Set once the locally injected LOBMSG_ConnMade has been dispatched.
+    /**
+     * Set once the locally injected LOBMSG_ConnMade has been dispatched.
+     */
     std::uint8_t mDispatchedConnMade{0};
   };
 } // namespace moho

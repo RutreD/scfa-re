@@ -246,7 +246,9 @@ namespace
     ExpectEachIsFound(kNevers, kUpdate);
   }
 
-  /** The help, the refusal and --dry-run speak of the same parts: the words of one list. */
+  /**
+   * The help, the refusal and --dry-run speak of the same parts: the words of one list.
+   */
   Breaches PartsWithoutHelpOrFunction(
     const Texts& texts
   )

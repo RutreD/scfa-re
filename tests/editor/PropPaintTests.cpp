@@ -11,7 +11,9 @@ namespace
 {
   using scfa::editor::PropPaintEntry;
 
-  // As FAFME's ExportPropsSet writes it (JsonUtility, pretty).
+  /**
+   * As FAFME's ExportPropsSet writes it (JsonUtility, pretty).
+   */
   const char* const kFafme = R"({
     "PaintProps": [
         {

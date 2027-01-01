@@ -15,10 +15,14 @@
 
 namespace scfa::server
 {
-  /** The autosaves kept: the newest, and the one before in case the newest was cut short. */
+  /**
+   * The autosaves kept: the newest, and the one before in case the newest was cut short.
+   */
   inline constexpr std::size_t kAutosavesKept = 2;
 
-  /** The finished saves in `dir` (`.scfamp`; a save still being written ends in `.NEW`), newest first. */
+  /**
+   * The finished saves in `dir` (`.scfamp`; a save still being written ends in `.NEW`), newest first.
+   */
   [[nodiscard]] inline std::vector<std::filesystem::path> AutosavesNewestFirst(
     const std::filesystem::path& dir
   )
@@ -52,7 +56,9 @@ namespace scfa::server
     return out;
   }
 
-  /** Removes all but the newest `keep` saves in `dir`; a file that can't go stays (the next autosave tries again). */
+  /**
+   * Removes all but the newest `keep` saves in `dir`; a file that can't go stays (the next autosave tries again).
+   */
   inline void KeepNewestAutosaves(
     const std::filesystem::path& dir,
     const std::size_t keep

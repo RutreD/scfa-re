@@ -21,7 +21,9 @@
 
 namespace moho
 {
-  // Added in our engine implementation: see GroundInterface.h.
+  /**
+   * Added in our engine implementation: see GroundInterface.h.
+   */
   static int ren_GroundInterface = 1;
 
   namespace

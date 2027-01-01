@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"fmt"
@@ -125,6 +126,20 @@ func TestUploadCompareAndRead(t *testing.T) {
 	}
 }
 
+// A dump that could not be written is an error for the game that sent it, not a 201.
+func TestADumpThatCannotBeStoredIsRefused(t *testing.T) {
+	out := t.TempDir()
+	if err := os.WriteFile(filepath.Join(out, "424242"), nil, 0o644); err != nil { // a file where the folder goes
+		t.Fatal(err)
+	}
+	s := &server{options: options{prefix: "/dumps", out: out, token: "up", readToken: "rd", maxMB: 64}}
+	rec := request(t, s, "POST", "/dumps", fakeDump(t, 0, "12000.0 0x463b8000"), map[string]string{
+		"Authorization": "Bearer up", "X-FAF-Dump": "desync_424242_beat300_army0.tar.gz"})
+	if rec.Code != 500 {
+		t.Fatalf("a dump that was not stored: %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestCompareSameDumpExitsZero(t *testing.T) {
 	a := fakeDump(t, 0, "1.0 0x3f800000")
 	read := func(string) ([]byte, error) { return a, nil }
@@ -220,5 +235,74 @@ func TestCrashUploadIsStoredAndRead(t *testing.T) {
 	rec = request(t, s, "GET", "/dumps/424242/crash_424242_20261217_101500_0a1b2c3d.txt.gz?token=rd", nil, nil)
 	if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), windows) {
 		t.Fatalf("download: %d", rec.Code)
+	}
+}
+
+func zipFiles(t *testing.T, files map[string]string) []byte {
+	t.Helper()
+	var data bytes.Buffer
+	archive := zip.NewWriter(&data)
+	for name, text := range files {
+		w, err := archive.Create(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(text)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := archive.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return data.Bytes()
+}
+
+func TestBugReportIsStoredAndRead(t *testing.T) {
+	out := t.TempDir()
+	s := &server{options: options{prefix: "/dumps", out: out, token: "up", readToken: "rd", maxMB: 64}}
+	upload := func(name string, body []byte) *httptest.ResponseRecorder {
+		return request(t, s, "POST", "/dumps", body, map[string]string{"Authorization": "Bearer up", "X-FAF-Dump": name})
+	}
+	const name = "bug_20261225_190000_0a1b2c3d.zip"
+	report := zipFiles(t, map[string]string{"report.txt": "=== scfa-re bug report ===\nBuild     : x\n", "log.txt": "INFO: hi\n"})
+	if rec := upload(name, report); rec.Code != 201 || rec.Body.String() != `{"stored": "`+name+`", "url": "/dumps/bugs/`+name+`"}` {
+		t.Fatalf("report: %d %s", rec.Code, rec.Body)
+	}
+	for _, c := range []struct {
+		name string
+		body []byte
+	}{
+		{"bug_20261225_190001_0a1b2c3d.zip", []byte("not a zip")},
+		{"bug_20261225_190002_0a1b2c3d.zip", zipFiles(t, map[string]string{"log.txt": "INFO: hi\n"})},
+		{"bug_20261225_190003_0a1b2c3d.zip", zipFiles(t, map[string]string{"report.txt": "hello"})},
+		{"bug_20261225_190004_0a1b2c3d.zip", zipFiles(t, map[string]string{"report.txt": "=== scfa-re bug report ===\n",
+			"log.txt": strings.Repeat("x", maxUnpackedMB<<20)})},
+		{"bug_20261225_190005_0A1B2C3D.zip", report},
+		{"bug_../x_20261225_190006_0a1b2c3d.zip", report},
+		{"crash_local_20261225_190007_0a1b2c3d.txt.gz", report},
+	} {
+		if rec := upload(c.name, c.body); rec.Code != 400 {
+			t.Errorf("%s: %d %s", c.name, rec.Code, rec.Body)
+		}
+	}
+	if entries, _ := os.ReadDir(filepath.Join(out, "bugs")); len(entries) != 1 {
+		t.Errorf("%d files stored", len(entries))
+	}
+	size := int64(len(report))
+	if folder := filepath.Join(out, "bugs"); bugsFull(folder, 10, size+10) || !bugsFull(folder, 11, size+10) || bugsFull(folder+"x", 1, 1) {
+		t.Error("the folder's limit")
+	}
+	if rec := request(t, s, "GET", "/dumps/?token=rd", nil, nil); !strings.Contains(rec.Body.String(), `bugs</a>: 1 bug report(s)`) {
+		t.Fatalf("list: %s", rec.Body)
+	}
+	if rec := request(t, s, "GET", "/dumps/bugs/?token=rd", nil, nil); !strings.Contains(rec.Body.String(), name+"</a> (") {
+		t.Fatalf("folder: %s", rec.Body)
+	}
+	rec := request(t, s, "GET", "/dumps/bugs/"+name+"?token=rd", nil, nil)
+	if rec.Code != 200 || !bytes.Equal(rec.Body.Bytes(), report) || rec.Header().Get("Content-Type") != "application/zip" {
+		t.Fatalf("download: %d %s", rec.Code, rec.Header())
+	}
+	if rec := request(t, s, "GET", "/dumps/bugs/"+name, nil, nil); rec.Code != 401 {
+		t.Fatalf("read without a token: %d", rec.Code)
 	}
 }

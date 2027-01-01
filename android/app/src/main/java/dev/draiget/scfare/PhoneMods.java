@@ -8,20 +8,28 @@ import java.io.File;
  * tests need no phone.
  */
 final class PhoneMods {
-    /** Where the game keeps the player's mods, in the app's folder. */
+    /**
+     * Where the game keeps the player's mods, in the app's folder.
+     */
     private static final String OWN = "Documents/My Games/Gas Powered Games/Supreme Commander Forged Alliance/mods";
     private static final String SHARED = "shared-mods";
-    /** The player's own that a transfer's were to take the place of, while a start that was cut off left them there. */
+    /**
+     * The player's own that a transfer's were to take the place of, while a start that was cut off left them there.
+     */
     private static final String ASIDE = SHARED + ".replaced";
 
     private PhoneMods() {}
 
-    /** Where a transfer's mods wait. */
+    /**
+     * Where a transfer's mods wait.
+     */
     static File shared(File home) {
         return new File(home, SHARED);
     }
 
-    /** Whether the player has mods, UI mods or others, or a transfer's wait. A list with no mod beside it is none. */
+    /**
+     * Whether the player has mods, UI mods or others, or a transfer's wait. A list with no mod beside it is none.
+     */
     static boolean any(File home) {
         return hasFolder(new File(home, OWN)) || hasFolder(shared(home)) || hasFolder(new File(home, ASIDE));
     }

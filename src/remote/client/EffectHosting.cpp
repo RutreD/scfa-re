@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "scfa/core/containers/String.h"
+#include "scfa/core/profiling/Profiler.h"
 #include "moho/animation/CAniPose.h"
 #include "moho/effects/rendering/CEfxBeam.h"
 #include "moho/effects/rendering/CEfxEmitter.h"
@@ -44,7 +45,9 @@ namespace scfa::remote::client
       return a.pos_ == b.pos_ && a.orient_ == b.orient_;
     }
 
-    /** Whether two transforms match closely enough that rebasing would be a no-op (handles `q` == `-q`). */
+    /**
+     * Whether two transforms match closely enough that rebasing would be a no-op (handles `q` == `-q`).
+     */
     [[nodiscard]] bool NearlySameTransform(
       const moho::VTransform& a,
       const moho::VTransform& b
@@ -61,7 +64,9 @@ namespace scfa::remote::client
         nearf(a.orient_.y, b.orient_.y * sign, 1e-5f) && nearf(a.orient_.z, b.orient_.z * sign, 1e-5f);
     }
 
-    /** Rebase a world-space point from `baked` space onto `target` space. */
+    /**
+     * Rebase a world-space point from `baked` space onto `target` space.
+     */
     [[nodiscard]] moho::math::Vector3f RebasePoint(
       const moho::math::Vector3f& point,
       const moho::VTransform& bakedInv,
@@ -75,7 +80,9 @@ namespace scfa::remote::client
       return out;
     }
 
-    /** Rotate a direction/tangent vector from `baked` orientation into `target` orientation (no translation). */
+    /**
+     * Rotate a direction/tangent vector from `baked` orientation into `target` orientation (no translation).
+     */
     [[nodiscard]] moho::math::Vector3f RebaseDirection(
       const moho::math::Vector3f& direction,
       moho::VTransform bakedInv,
@@ -87,7 +94,9 @@ namespace scfa::remote::client
       return RebasePoint(direction, bakedInv, target);
     }
 
-    /** The values an op carries, as a vector (`count` of them from `at`), or null when it has fewer. */
+    /**
+     * The values an op carries, as a vector (`count` of them from `at`), or null when it has fewer.
+     */
     [[nodiscard]] const float* Values(
       const wire::SEffectLaneOp& op,
       const std::size_t at,
@@ -565,6 +574,45 @@ namespace scfa::remote::client
     return field != nullptr ? field->GetElevation(x, z) : 0.0f;
   }
 
+  namespace
+  {
+    void FillFollowState(
+      const std::uint32_t id,
+      const CSyncRebuilder::SHeldView& view,
+      const std::uint32_t beat,
+      const std::function<bool(std::uint32_t, std::uint32_t, moho::VTransform&, moho::VTransform&)>& lead,
+      CClientFollowTarget::SState& out
+    )
+    {
+      const moho::SSTIEntityVariableData& data = *view.data;
+      // In the sim's effect tick an entity is still where the last beat left it (`mCurTransform`, before the tick's
+      // `AdvanceCoords`) and moves to where this beat shows it. One the last frame removed stays where it was last
+      // shown.
+      out.current = view.removed ? data.mCurTransform : data.mLastTransform;
+      out.pending = data.mCurTransform;
+      out.dataCurrent = out.current;
+      out.dataPending = out.pending;
+      out.velocityScale =
+        std::isfinite(data.mCurImpactValue) && data.mCurImpactValue > 0.0f ? data.mCurImpactValue : 1.0f;
+      out.mesh = data.mScmResource;
+      out.scale = data.mScale;
+      out.blueprint = view.blueprint;
+      out.pose = view.removed ? std::shared_ptr<moho::CAniPose>() : view.pose;
+      out.entityId = id;
+      out.isUnit = view.isUnit;
+      // An own unit drawn ahead of the data: its effects go where the screen will draw it when this beat is shown.
+      if (lead && view.isUnit && !view.removed) {
+        moho::VTransform last;
+        moho::VTransform cur;
+        if (lead(id, beat, last, cur)) {
+          out.current = last;
+          out.pending = cur;
+          out.led = true;
+        }
+      }
+    }
+  } // namespace
+
   bool CClientEffects::ReadState(
     const std::uint32_t id,
     const bool orRemoved,
@@ -575,31 +623,7 @@ namespace scfa::remote::client
     if (!mRebuilder.FindHeld(id, orRemoved, view) || view.data == nullptr) {
       return false;
     }
-    const moho::SSTIEntityVariableData& data = *view.data;
-    // In the sim's effect tick an entity is still where the last beat left it (`mCurTransform`, before the tick's
-    // `AdvanceCoords`) and moves to where this beat shows it. One the last frame removed stays where it was last shown.
-    out.current = view.removed ? data.mCurTransform : data.mLastTransform;
-    out.pending = data.mCurTransform;
-    out.dataCurrent = out.current;
-    out.dataPending = out.pending;
-    out.velocityScale =
-      std::isfinite(data.mCurImpactValue) && data.mCurImpactValue > 0.0f ? data.mCurImpactValue : 1.0f;
-    out.mesh = data.mScmResource;
-    out.scale = data.mScale;
-    out.blueprint = view.blueprint;
-    out.pose = view.removed ? std::shared_ptr<moho::CAniPose>() : view.pose;
-    out.entityId = id;
-    out.isUnit = view.isUnit;
-    // An own unit drawn ahead of the data: its effects go where the screen will draw it when this beat is shown.
-    if (mLead && view.isUnit && !view.removed) {
-      moho::VTransform last;
-      moho::VTransform cur;
-      if (mLead(id, mBeat, last, cur)) {
-        out.current = last;
-        out.pending = cur;
-        out.led = true;
-      }
-    }
+    FillFollowState(id, view, mBeat, mLead, out);
     return true;
   }
 
@@ -618,8 +642,11 @@ namespace scfa::remote::client
     CClientFollowTarget::SState state;
     CSyncRebuilder::SHeldView view;
     const bool live = mRebuilder.FindHeld(id, false, view) && view.data != nullptr;
-    if (!ReadState(id, orRemoved, state)) {
+    if (!live && (!orRemoved || !ReadState(id, true, state))) {
       return nullptr;
+    }
+    if (live) {
+      FillFollowState(id, view, mBeat, mLead, state);
     }
     auto target = std::make_shared<CClientFollowTarget>();
     target->Update(state);
@@ -641,12 +668,14 @@ namespace scfa::remote::client
   }
 
   void CClientEffects::BeginBeat(
+    const std::uint32_t tick,
     const std::uint32_t beat,
     const int focusArmy,
     const std::vector<wire::SGridSlot>& grids
   )
   {
     ++mCounts.beats;
+    mTick = tick;
     mBeat = beat;
     mFocusArmy = focusArmy;
     mGrids = &grids;
@@ -683,66 +712,72 @@ namespace scfa::remote::client
       std::size_t p0 = 0;
       std::size_t t0 = 0;
       std::size_t b0 = 0;
-      mManager->TickTracked([&](const moho::IEffectFollowTarget*, const moho::IEffectFollowTarget*) {
-        if (mParticles) {
-          p0 = mParticles->mParticles.size();
-          t0 = mParticles->mTrails.size();
-          b0 = mParticles->mBeams.size();
-        } else {
-          p0 = t0 = b0 = 0;
-        }
-      }, [&](const moho::IEffectFollowTarget* const start, const moho::IEffectFollowTarget* const end) {
-        if (!mParticles) {
-          return;
-        }
-        const std::size_t p1 = mParticles->mParticles.size();
-        const std::size_t t1 = mParticles->mTrails.size();
-        const std::size_t b1 = mParticles->mBeams.size();
-        if (p1 == p0 && t1 == t0 && b1 == b0) {
-          return;
-        }
-        const auto* const startTarget = static_cast<const CClientFollowTarget*>(start);
-        if (shouldTrack(startTarget)) {
-          SHostedEffectSpan span;
-          span.entityId = startTarget->EntityId();
-          span.firstParticle = static_cast<std::uint32_t>(p0);
-          span.particleCount = static_cast<std::uint32_t>(p1 - p0);
-          span.firstTrail = static_cast<std::uint32_t>(t0);
-          span.trailCount = static_cast<std::uint32_t>(t1 - t0);
-          span.firstBeam = static_cast<std::uint32_t>(b0);
-          span.beamCount = static_cast<std::uint32_t>(b1 - b0);
-          span.beamEnd = false;
-          span.velocityScale = startTarget->PendingVelocityScale();
-          span.bakedLast = startTarget->Current();
-          span.bakedCur = startTarget->Pending();
-          if (startTarget->IsLed()) {
-            span.hasData = true;
-            span.dataLast = startTarget->DataCurrent();
-            span.dataCur = startTarget->DataPending();
+      {
+        SCFA_PROFILE_ZONE_NAMED("EffectsEndBeat::TickTracked");
+        mManager->TickTracked([&](const moho::IEffectFollowTarget*, const moho::IEffectFollowTarget*) {
+          if (mParticles) {
+            p0 = mParticles->mParticles.size();
+            t0 = mParticles->mTrails.size();
+            b0 = mParticles->mBeams.size();
+          } else {
+            p0 = t0 = b0 = 0;
           }
-          mLastSpans.push_back(span);
-        }
-        if (b1 > b0) {
-          const auto* const endTarget = static_cast<const CClientFollowTarget*>(end);
-          if (shouldTrack(endTarget)) {
+        }, [&](const moho::IEffectFollowTarget* const start, const moho::IEffectFollowTarget* const end) {
+          if (!mParticles) {
+            return;
+          }
+          const std::size_t p1 = mParticles->mParticles.size();
+          const std::size_t t1 = mParticles->mTrails.size();
+          const std::size_t b1 = mParticles->mBeams.size();
+          if (p1 == p0 && t1 == t0 && b1 == b0) {
+            return;
+          }
+          const auto* const startTarget = static_cast<const CClientFollowTarget*>(start);
+          if (shouldTrack(startTarget)) {
             SHostedEffectSpan span;
-            span.entityId = endTarget->EntityId();
+            span.entityId = startTarget->EntityId();
+            span.firstParticle = static_cast<std::uint32_t>(p0);
+            span.particleCount = static_cast<std::uint32_t>(p1 - p0);
+            span.firstTrail = static_cast<std::uint32_t>(t0);
+            span.trailCount = static_cast<std::uint32_t>(t1 - t0);
             span.firstBeam = static_cast<std::uint32_t>(b0);
             span.beamCount = static_cast<std::uint32_t>(b1 - b0);
-            span.beamEnd = true;
-            span.bakedLast = endTarget->Current();
-            span.bakedCur = endTarget->Pending();
-            if (endTarget->IsLed()) {
+            span.beamEnd = false;
+            span.velocityScale = startTarget->PendingVelocityScale();
+            span.bakedLast = startTarget->Current();
+            span.bakedCur = startTarget->Pending();
+            if (startTarget->IsLed()) {
               span.hasData = true;
-              span.dataLast = endTarget->DataCurrent();
-              span.dataCur = endTarget->DataPending();
+              span.dataLast = startTarget->DataCurrent();
+              span.dataCur = startTarget->DataPending();
             }
             mLastSpans.push_back(span);
           }
-        }
-      });
+          if (b1 > b0) {
+            const auto* const endTarget = static_cast<const CClientFollowTarget*>(end);
+            if (shouldTrack(endTarget)) {
+              SHostedEffectSpan span;
+              span.entityId = endTarget->EntityId();
+              span.firstBeam = static_cast<std::uint32_t>(b0);
+              span.beamCount = static_cast<std::uint32_t>(b1 - b0);
+              span.beamEnd = true;
+              span.bakedLast = endTarget->Current();
+              span.bakedCur = endTarget->Pending();
+              if (endTarget->IsLed()) {
+                span.hasData = true;
+                span.dataLast = endTarget->DataCurrent();
+                span.dataCur = endTarget->DataPending();
+              }
+              mLastSpans.push_back(span);
+            }
+          }
+        });
+      }
     }
-    mManager->PurgeDestroyedEffects();
+    {
+      SCFA_PROFILE_ZONE_NAMED("EffectsEndBeat::PurgeDestroyedEffects");
+      mManager->PurgeDestroyedEffects();
+    }
     mCounts.mostAlive = std::max<std::uint64_t>(mCounts.mostAlive, mEffects.size());
     if (!mParticles) {
       return;
@@ -811,6 +846,9 @@ namespace scfa::remote::client
         effect = op.op == EEffectOp::CreateAttachedEmitter
           ? mManager->HostAttachedEmitter(std::move(target), op.bone, bp, op.army)
           : mManager->HostEmitterOnEntity(std::move(target), bp, op.army);
+        if (effect && op.landMovement && op.op == EEffectOp::CreateAttachedEmitter) {
+          static_cast<moho::CEfxEmitter*>(effect)->NoteAttachment(op.entity, op.bone);
+        }
       }
       break;
     }

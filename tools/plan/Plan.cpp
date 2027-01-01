@@ -127,7 +127,9 @@ namespace scfa::plan
       return JsonArray(std::move(items));
     }
 
-    /** Follows changed files through one graph, to everything that is made of them or reads them. */
+    /**
+     * Follows changed files through one graph, to everything that is made of them or reads them.
+     */
     class Walk
     {
     public:
@@ -161,7 +163,9 @@ namespace scfa::plan
         return found == mIds.end() ? -1 : found->second;
       }
 
-      /** The build statements that read `node`. */
+      /**
+       * The build statements that read `node`.
+       */
       [[nodiscard]] const std::vector<int>& Users(
         const int node
       ) const
@@ -169,7 +173,9 @@ namespace scfa::plan
         return mUsers[node];
       }
 
-      /** Whether anything in the graph reads `node`. */
+      /**
+       * Whether anything in the graph reads `node`.
+       */
       [[nodiscard]] bool IsRead(
         const int node
       ) const
@@ -177,7 +183,9 @@ namespace scfa::plan
         return !mUsers[node].empty();
       }
 
-      /** The folders and files that a program reads when it runs and that hold `path`. */
+      /**
+       * The folders and files that a program reads when it runs and that hold `path`.
+       */
       [[nodiscard]] std::vector<int> ReadAtRunTime(
         const std::string& path
       ) const
@@ -192,7 +200,9 @@ namespace scfa::plan
         return folders;
       }
 
-      /** Reaches everything behind `node`, which stands for the changed file `origin`. */
+      /**
+       * Reaches everything behind `node`, which stands for the changed file `origin`.
+       */
       void From(
         const int node,
         const std::string& origin
@@ -225,7 +235,9 @@ namespace scfa::plan
         return node >= 0 && mFrom[node] != kNot;
       }
 
-      /** From the changed file to `node`, each step a file that is made of the one before or reads it. */
+      /**
+       * From the changed file to `node`, each step a file that is made of the one before or reads it.
+       */
       [[nodiscard]] std::vector<std::string> Chain(
         int node
       ) const
@@ -303,7 +315,9 @@ namespace scfa::plan
       std::vector<std::string> replayWhy;
       std::vector<Flag> flags;
       std::vector<std::string> notes;
-      /** The changed files that reach a test here that runs. */
+      /**
+       * The changed files that reach a test here that runs.
+       */
       std::set<std::string> executed;
     };
 
@@ -630,7 +644,9 @@ namespace scfa::plan
       return JsonArray(std::move(items));
     }
 
-    /** Checks an object's members against the keys it may have; `needed` must all be there. */
+    /**
+     * Checks an object's members against the keys it may have; `needed` must all be there.
+     */
     void CheckKeys(
       const JsonNode& node,
       const std::string& where,

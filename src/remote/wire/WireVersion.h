@@ -17,7 +17,9 @@
 
 namespace scfa::remote::wire
 {
-  /** Bumped when the handshake or the datagram framing changes. */
+  /**
+   * Bumped when the handshake or the datagram framing changes.
+   */
   inline constexpr std::uint16_t kProtocolVersion = 1;
 
   enum class ELane : std::uint8_t
@@ -63,7 +65,9 @@ namespace scfa::remote::wire
 
   [[nodiscard]] const char* LaneName(ELane lane) noexcept;
 
-  /** What each side sends first. */
+  /**
+   * What each side sends first.
+   */
   struct SWireHello
   {
     std::uint16_t protocolVersion = kProtocolVersion;
@@ -71,10 +75,14 @@ namespace scfa::remote::wire
     std::uint64_t contentHash = 0;
 
     void Encode(BitWriter& writer) const;
-    /** Empty on a malformed hello; a hello from a newer build with more lanes decodes. */
+    /**
+     * Empty on a malformed hello; a hello from a newer build with more lanes decodes.
+     */
     [[nodiscard]] static std::optional<SWireHello> Decode(BitReader& reader);
   };
 
-  /** Empty when the two can play together, otherwise why not (for the player and the log). */
+  /**
+   * Empty when the two can play together, otherwise why not (for the player and the log).
+   */
   [[nodiscard]] std::optional<std::string> WireIncompatibility(const SWireHello& local, const SWireHello& remote);
 } // namespace scfa::remote::wire

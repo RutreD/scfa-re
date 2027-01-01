@@ -124,14 +124,18 @@ namespace moho
 
     WaterShaderNumericState mNumericState{};
 
-    // Shader parameter strings - array of 4.
+    /**
+     * Shader parameter strings - array of 4.
+     */
     fa::string mShaderNames[4]{};
 
     fa::string mWaterCubemap{};
     fa::string mWaterRamp{};
 
-    // Six texture-sheet handles.
-    // Confirmed by: releaseTextures() iterating mTextures[0..5].
+    /**
+     * Six texture-sheet handles.
+     * Confirmed by: releaseTextures() iterating mTextures[0..5].
+     */
     mutable std::shared_ptr<ID3DTextureSheet> mTextures[6]{};
 
   private:

@@ -30,6 +30,8 @@
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/math/Vector3.h"
+#include "moho/sim/SimBlockLane.h"
+#include "moho/unit/UnitTickStamps.h"
 
 namespace moho
 {
@@ -90,9 +92,6 @@ namespace moho
    */
   [[nodiscard]] bool UnitIsBlockedAt(const moho::math::Vector3f& worldPosition, Unit* unit, int mode);
 
-  /** The engine's collision "mass" proxy for a unit: blueprint average density folded over the bounding-box volume. */
-  [[nodiscard]] float BlueprintCollisionMass(const RUnitBlueprint& blueprint) noexcept;
-
   /**
    * The footprint-flag gate the collision resolver applies before handing a separation impulse to `pushed`: the
    * receiving unit either carries no footprint flags at all, or it and `against` both ignore structures.
@@ -140,11 +139,13 @@ namespace moho
    */
   struct SExtraUnitDataPair
   {
-    // For an attacker unit, one pair per weapon: `key` is that weapon's
-    // `UnitWeapon::mBone` and `value` is its target entity's id, or
-    // `EEntityIdSentinel::Invalid` when it has none. For a transport carrying a
-    // teleport beacon, a single pair of `{-1, beacon id}`. See
-    // `Unit::GetExtraData`, which is what fills these.
+    /**
+     * For an attacker unit, one pair per weapon: `key` is that weapon's
+     * `UnitWeapon::mBone` and `value` is its target entity's id, or
+     * `EEntityIdSentinel::Invalid` when it has none. For a transport carrying a
+     * teleport beacon, a single pair of `{-1, beacon id}`. See
+     * `Unit::GetExtraData`, which is what fills these.
+     */
     std::int32_t key;
     std::int32_t value;
   };
@@ -179,11 +180,50 @@ namespace moho
      */
     void MemberDeserialize(scfa::ReadArchive* archive, int version, const scfa::RRef& ownerRef);
 
-    // `SInfoCacheSerializer::Init`; see
-    // `moho/unit/core/SInfoCacheReflection.cpp`.
+    /**
+     * `SInfoCacheSerializer::Init`; see
+     * `moho/unit/core/SInfoCacheReflection.cpp`.
+     */
     static scfa::RType* sType;
 
+    /**
+     * The formation the unit had at its last refresh, to be compared with another unit's; empty for none. On x64 the
+     * pointer does not tell: a game that was loaded has none for a formation freed since (SimBlockLane).
+     */
+    [[nodiscard]] auto FormationKey() const noexcept
+    {
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+      return mFormationNumber;
+#else
+      return mFormationLayer;
+#endif
+    }
+
+    /**
+     * Whether the unit had a formation at its last refresh.
+     */
+    [[nodiscard]] bool HasFormation() const noexcept
+    {
+      return FormationKey() != decltype(FormationKey()){};
+    }
+
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    /**
+     * Whether `mFormationLayer` can be read: a formation can be freed before the unit's next refresh.
+     */
+    [[nodiscard]] bool FormationIsAlive() const noexcept
+    {
+      return mFormationLayer != nullptr && SimBlockLane::NumberOf(mFormationLayer) == mFormationNumber;
+    }
+#endif
+
     CFormationInstance* mFormationLayer;
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    /**
+     * Added in our engine implementation: `mFormationLayer`'s number in SimBlockLane, 0 without a formation.
+     */
+    std::uint64_t mFormationNumber = 0u;
+#endif
     WeakPtr<Unit> mFormationLeadRef;
     float mFormationTopSpeed;
     float mFormationDistanceMetric;
@@ -204,8 +244,10 @@ namespace moho
      */
     SSTIUnitConstantData();
 
-    /// Added in our engine implementation: holds the given fields and allocates no stats root,
-    /// for saving and loading another type's copy of them.
+    /**
+     * Added in our engine implementation: holds the given fields and allocates no stats root,
+     * for saving and loading another type's copy of them.
+     */
     SSTIUnitConstantData(std::uint8_t buildStateTag, std::shared_ptr<Stats<StatItem>> statsRoot, std::uint8_t fake);
 
     /**
@@ -291,8 +333,10 @@ namespace moho
    */
   struct SSTIUnitVariableData
   {
-    /// Added in our engine implementation: asks for a payload whose plain fields are left for
-    /// the caller to write.
+    /**
+     * Added in our engine implementation: asks for a payload whose plain fields are left for
+     * the caller to write.
+     */
     struct SUnfilled
     {};
     explicit SSTIUnitVariableData(SUnfilled);
@@ -341,7 +385,9 @@ namespace moho
      */
     void MemberSerialize(scfa::WriteArchive* archive);
 
-    // Changed in our engine implementation: states and flags first.
+    /**
+     * Changed in our engine implementation: states and flags first.
+     */
     fa::string mCustomName;
     std::uint64_t mUnitStates;
     std::uint32_t mScriptbits;
@@ -367,24 +413,30 @@ namespace moho
     std::int32_t mNukeSiloStorageCount;
     std::int32_t mTacticalSiloMaxStorageCount;
     std::int32_t mNukeSiloMaxStorageCount;
-    /// Id of the entity that takes this unit's selection over when it dies, or
-    /// the `0xF0000000` sentinel when there is none. `~UserUnit` (reading this
-    /// field) is its only known consumer: it resolves the id,
-    /// adds that entity to the current selection and hands it this unit's
-    /// selection-set names. Points the opposite way from `mCreator`.
+    /**
+     * Id of the entity that takes this unit's selection over when it dies, or
+     * the `0xF0000000` sentinel when there is none. `~UserUnit` (reading this
+     * field) is its only known consumer: it resolves the id,
+     * adds that entity to the current selection and hands it this unit's
+     * selection-set names. Points the opposite way from `mCreator`.
+     */
     EntId mSelectionInheritorId;
     SSTIUnitEconomyPair mProduced;
     SSTIUnitEconomyPair mResourcesSpent;
     SSTIUnitEconomyPair mMaintainenceCost;
-    // Changed in our engine implementation: both pose handles ahead of the three ids,
-    // so in a unit they share a cache line the step reads anyway; the sync step read the next line for mSharedPose
-    // alone (field x phase 109-mfp).
+    /**
+     * Changed in our engine implementation: both pose handles ahead of the three ids,
+     * so in a unit they share a cache line the step reads anyway; the sync step read the next line for mSharedPose
+     * alone (field x phase 109-mfp).
+     */
     std::shared_ptr<CAniPose> mPriorSharedPose;
     std::shared_ptr<CAniPose> mSharedPose;
     EntId mFocusUnit;
     EntId mGuardedUnit;
     EntId mTargetBlip;
-    // Inline storage for eight commands.
+    /**
+     * Inline storage for eight commands.
+     */
     scfa::fastvector_n<CmdId, 8> mCommands;
     scfa::fastvector_n<CmdId, 8> mBuildQueue;
     scfa::fastvector_n<UnitWeaponInfo, 1> mWeaponInfo;
@@ -403,8 +455,10 @@ namespace moho
   {
     SUnitVariableUpdateEntry() = default;
 
-    /// Added in our engine implementation (`sim_SyncBuildOnce`): the record of `entityId`
-    /// with a copy of `data`.
+    /**
+     * Added in our engine implementation (`sim_SyncBuildOnce`): the record of `entityId`
+     * with a copy of `data`.
+     */
     SUnitVariableUpdateEntry(
       const EntId entityId,
       const SSTIUnitVariableData& data
@@ -413,8 +467,10 @@ namespace moho
       , mVariableData(data)
     {}
 
-    /// Added in our engine implementation (`sim_SyncBuildOnce`): the record of `entityId` whose
-    /// payload is written later.
+    /**
+     * Added in our engine implementation (`sim_SyncBuildOnce`): the record of `entityId` whose
+     * payload is written later.
+     */
     SUnitVariableUpdateEntry(
       const EntId entityId,
       const SSTIUnitVariableData::SUnfilled unfilled
@@ -466,8 +522,10 @@ namespace moho
     void ApplyTo(SSTIUnitVariableData& data) const;
   };
 
-  /// Added in our engine implementation (sim_SyncUnitDelta, 64-bit): one record of
-  /// `SSyncData::mUnitHotUpdates`.
+  /**
+   * Added in our engine implementation (sim_SyncUnitDelta, 64-bit): one record of
+   * `SSyncData::mUnitHotUpdates`.
+   */
   struct SUnitHotUpdateEntry
   {
     EntId mEntityId = 0;
@@ -475,20 +533,25 @@ namespace moho
     SSTIUnitHotData mData;
   };
 
-  /// Added in our engine implementation (sim_SyncUnitDelta): a unit whose large sync members are unchanged
-  /// since its last whole record sends `SUnitHotUpdateEntry` instead. Tools that read packets turn it off
-  /// with BlockSyncUnitDelta.
+  /**
+   * Added in our engine implementation (sim_SyncUnitDelta): a unit whose large sync members are unchanged
+   * since its last whole record sends `SUnitHotUpdateEntry` instead. Tools that read packets turn it off
+   * with BlockSyncUnitDelta.
+   */
   extern bool sim_SyncUnitDelta;
-  /// Added in our engine implementation: logs every hot record whose unsent members differ from the
-  /// unit's last whole record.
+  /**
+   * Added in our engine implementation: logs every hot record whose unsent members differ from the
+   * unit's last whole record.
+   */
   extern bool sim_SyncUnitDeltaCheck;
-  /// Added in our engine implementation (sim_QueueHint): the unit's queue hint byte decides whether its queues
-  /// are read (Unit.cpp).
+  /**
+   * Added in our engine implementation (sim_QueueHint): the unit's queue hint byte decides whether its queues
+   * are read (Unit.cpp).
+   */
   extern bool sim_QueueHint;
-  /// Added in our engine implementation (sim_PoseLaneMirror): units keep a copy of their actor's
-  /// pose-lane flag (Unit.cpp).
-  extern bool sim_PoseLaneMirror;
-  /// For packet readers other than the game's own session (headless tools, the dedicated server).
+  /**
+   * For packet readers other than the game's own session (headless tools, the dedicated server).
+   */
   void BlockSyncUnitDelta() noexcept;
   [[nodiscard]] bool SyncUnitDeltaBlocked() noexcept;
 #endif
@@ -503,18 +566,24 @@ namespace moho
 #pragma clang diagnostic ignored "-Wunnecessary-virtual-specifier"
 #endif
 #endif
-  // `final` was added in our engine implementation: nothing derives from it, and calls through a
-  // `Unit*` need no vtable.
+  /**
+   * `final` was added in our engine implementation: nothing derives from it, and calls through a
+   * `Unit*` need no vtable.
+   */
   class Unit final : public IUnit, public Entity, public InstanceCounter<Unit>
   {
 #if SCFA_ARCH_64BIT
   public:
-    /// Added in our engine implementation (`sim_UnitParts`): the block behind every unit that its
-    /// parts are placed in.
+    /**
+     * Added in our engine implementation (`sim_UnitParts`): the block behind every unit that its
+     * parts are placed in.
+     */
     static constexpr std::size_t kPartBytes = 4096u;
-    /// Added in our engine implementation (`sim_UnitLineAlign`, 64-bit): units start on a cache line, and their
-    /// part block starts on the first line after the unit. Read once, at the first unit allocation, so every unit
-    /// is freed the way it was allocated.
+    /**
+     * Added in our engine implementation (`sim_UnitLineAlign`, 64-bit): units start on a cache line, and their
+     * part block starts on the first line after the unit. Read once, at the first unit allocation, so every unit
+     * is freed the way it was allocated.
+     */
     static constexpr std::size_t kLineBytes = 64u;
     [[nodiscard]] static bool LineAligned() noexcept;
     [[nodiscard]] static std::size_t PartOffset() noexcept
@@ -522,16 +591,20 @@ namespace moho
       return LineAligned() ? (sizeof(Unit) + kLineBytes - 1u) & ~(kLineBytes - 1u)
                            : (sizeof(Unit) + 15u) & ~std::size_t{15u};
     }
-    /// Bytes of one unit with its part block (`size` is `sizeof(Unit)`).
+    /**
+     * Bytes of one unit with its part block (`size` is `sizeof(Unit)`).
+     */
     [[nodiscard]] static std::size_t BlockBytes(
       const std::size_t size
     ) noexcept
     {
       return LineAligned() ? PartOffset() + kPartBytes : size + kPartBytes;
     }
-    /// Added in our engine implementation (`sim_UnitParts`): where the next part goes in that block (null: none).
-    /// Parts made after the constructor for this unit (weapons, AI parts, bone manipulators) open it with
-    /// `SUnitPartScope`.
+    /**
+     * Added in our engine implementation (`sim_UnitParts`): where the next part goes in that block (null: none).
+     * Parts made after the constructor for this unit (weapons, AI parts, bone manipulators) open it with
+     * `SUnitPartScope`.
+     */
     char* mPartNext = nullptr;
     [[nodiscard]] char* PartEnd() noexcept
     {
@@ -545,16 +618,6 @@ namespace moho
         return ::operator new(BlockBytes(size), std::align_val_t{kLineBytes});
       }
       return Entity::operator new(size + kPartBytes);
-    }
-    static void* operator new(
-      const std::size_t size,
-      const std::nothrow_t tag
-    ) noexcept
-    {
-      if (LineAligned()) {
-        return ::operator new(BlockBytes(size), std::align_val_t{kLineBytes}, tag);
-      }
-      return Entity::operator new(size + kPartBytes, tag);
     }
     static void operator delete(
       void* const block,
@@ -612,12 +675,16 @@ namespace moho
     explicit Unit(const SUnitConstructionParams& params);
 
     friend class Sim;
-    // CUnitCommand::CreateFerryBeacon constructs its beacon with this same
-    // private constructor - `operator new` followed by a direct call,
-    // not through Sim::CreateUnit.
+    /**
+     * CUnitCommand::CreateFerryBeacon constructs its beacon with this same
+     * private constructor - `operator new` followed by a direct call,
+     * not through Sim::CreateUnit.
+     */
     friend class CUnitCommand;
-    // CUnitUpgradeTask does the same for the upgraded unit, bypassing
-    // Sim::CreateUnit's unit-cap gate.
+    /**
+     * CUnitUpgradeTask does the same for the upgraded unit, bypassing
+     * Sim::CreateUnit's unit-cap gate.
+     */
     friend class CUnitUpgradeTask;
 
   public:
@@ -868,9 +935,12 @@ namespace moho
      */
     void SyncInterface(SSyncData* syncData) override;
 
-    /// Added in our engine implementation (`sim_ParallelSyncWalk`, on a sim worker): what `Sync` does after
-    /// `RefreshSyncBlock` up to queueing the records, for a unit whose `Sync` touches nothing but itself.
-    void PrepareSyncWalk(SSyncWalkResult& result);
+    /**
+     * Added in our engine implementation (`sim_ParallelSyncWalk`, on a sim worker): what `Sync` does after
+     * `RefreshSyncBlock` up to queueing the records, for a unit whose `Sync` touches nothing but itself. With
+     * `withAttached` (sim_SyncWalkWide) also for one that has entities attached to it.
+     */
+    void PrepareSyncWalk(SSyncWalkResult& result, bool withAttached = false);
 
     bool IsUnitState(EUnitState) const override;
 
@@ -1075,11 +1145,22 @@ namespace moho
     void SetPoses(const std::shared_ptr<CAniPose>& priorSharedPose, const std::shared_ptr<CAniPose>& sharedPose);
 
     /**
+     * Added in our engine implementation (`POSE_SetKeepClientHandles`): lets go of the poses only a client would read.
+     */
+    void DropUnreadPoses();
+
+    /**
      * Tests whether `blueprint` is present in this unit's effective build
      * category set after army and per-unit build restrictions are applied.
      */
     [[nodiscard]]
     bool CanBuild(const RUnitBlueprint* blueprint) const;
+
+    /**
+     * Added in our engine implementation: true when neither the army's nor the unit's restrictions forbid the
+     * blueprint. An upgrade needn't be on the unit's own build list, as `CanBuild` asks.
+     */
+    [[nodiscard]] bool MayBuild(const RUnitBlueprint* blueprint) const;
 
     /**
      * Checks whether this unit's army economy can start a build lane given
@@ -1180,8 +1261,8 @@ namespace moho
     IFormationInstance* GetFormation() const;
 
     /**
-     * Returns true when both units are not attacking and share the same
-     * non-null formation-layer pointer in `SInfoCache`.
+     * Returns true when both units are not attacking and share a formation
+     * (`SInfoCache::FormationKey`).
      */
     [[nodiscard]]
     bool IsSameFormationLayerWith(const Unit* other) const;
@@ -1217,6 +1298,14 @@ namespace moho
       float reach,
       bool useWholeMap
     );
+
+    /**
+     * Added in our engine implementation (`EScfaSimFix::BuildFromReach`): whether this unit can stand with its corner
+     * in `cell`, by the checks of `PrepareMove`, and walk from there to (`toX`, `toZ`) as far as the ground goes: no
+     * cliff or shore between. What stands on the ground doesn't count.
+     */
+    [[nodiscard]]
+    bool CanBuildFromCell(const SOCellPos& cell, float toX, float toZ, bool useWholeMap);
 
     /**
      * Scans perimeter candidate cells around `target` using this unit footprint, filters by occupancy/pathability
@@ -1281,6 +1370,10 @@ namespace moho
      * When this unit has no guard formation yet but has guarded units and a blueprint-defined guard-formation script.
      */
     void UpdateGuardFormation();
+    /**
+     * The rare part of UpdateGuardFormation, out of the way of every unit's tick.
+     */
+    [[gnu::noinline]] void MakeGuardFormation();
 
     /**
      * Primary vtable slot 20 (Entity subobject). Per-tick motion driver: refreshes animation manipulators, updates the
@@ -1289,7 +1382,9 @@ namespace moho
     int MotionTick() override;
 
   public:
-    // Changed in our engine implementation: the members every tick reads, side by side.
+    /**
+     * Changed in our engine implementation: the members every tick reads, side by side.
+     */
     CUnitCommandQueue* CommandQueue;
     CAiSiloBuildImpl* AiSiloBuild;
     CEconStorage* mExtraStorage;
@@ -1301,18 +1396,15 @@ namespace moho
     bool ConsumptionActive;
     bool ProductionActive;
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseLaneMirror): `AniActor->mPoseInBinaryLane`, kept beside
-    /// `AniActor` (padding before ResourceConsumed) so the sync and the recon refresh decide whether to hold client
-    /// pose handles without reading the actor. Only a new actor, SetPoses and a load change the actor's value (a
-    /// pose update copies the pose it replaces), and each of them calls NotePoseLane.
-    bool mPoseInBinaryLane = false;
-    /// Added in our engine implementation (sim_QueueHint), in the same padding: bit 1, the command queue may need a
-    /// sync refresh; bit 2, the factory queue may be dirty; bit 4, the command queue may hold commands. Every write
-    /// of the queue's refresh flag (which follows every change of its commands) sets bit 1 and sets bit 4 exactly as
-    /// the queue then is; every write of the factory flag sets bit 2; the sync clears bits 1 and 2 once it has seen
-    /// both flags clear. Bit 8 (sim_EconomyEventHint): the economy-event list may hold events; every link of an event
-    /// sets it, the motion tick clears it when it finds the list empty. A new unit and a load start with all four
-    /// set.
+    /**
+     * Added in our engine implementation (sim_QueueHint), in the same padding: bit 1, the command queue may need a
+     * sync refresh; bit 2, the factory queue may be dirty; bit 4, the command queue may hold commands. Every write
+     * of the queue's refresh flag (which follows every change of its commands) sets bit 1 and sets bit 4 exactly as
+     * the queue then is; every write of the factory flag sets bit 2; the sync clears bits 1 and 2 once it has seen
+     * both flags clear. Bit 8 (sim_EconomyEventHint): the economy-event list may hold events; every link of an event
+     * sets it, the motion tick clears it when it finds the list empty. A new unit and a load start with all four
+     * set.
+     */
     std::uint8_t mQueueHint = 15u;
 #endif
     float ResourceConsumed;
@@ -1325,13 +1417,17 @@ namespace moho
     bool NeedSyncGameData;
     bool mNeedsKillCleanup;
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_UnitFlagLists): this unit is in Sim::mBeatAccumulated (it added
-    /// to mProduced or mResourcesSpent since the last start of a tick). Kept beside the flags above (resource
-    /// management and the sync read it every tick), in what was padding before mCreationTick.
+    /**
+     * Added in our engine implementation (sim_UnitFlagLists): this unit is in Sim::mBeatAccumulated (it added
+     * to mProduced or mResourcesSpent since the last start of a tick). Kept beside the flags above (resource
+     * management and the sync read it every tick), in what was padding before mCreationTick.
+     */
     bool mInBeatAccumulated = false;
-    /// Added in our engine implementation (sim_SyncUnitDelta): 1 once a whole record of this unit went out and
-    /// its large sync members have not been reachable for writing since. Cleared by the non-const GetAttributes,
-    /// the custom name, the sync-block refresh, queue snapshot rebuilds and interface creation.
+    /**
+     * Added in our engine implementation (sim_SyncUnitDelta): 1 once a whole record of this unit went out and
+     * its large sync members have not been reachable for writing since. Cleared by the non-const GetAttributes,
+     * the custom name, the sync-block refresh, queue snapshot rebuilds and interface creation.
+     */
     std::uint8_t mSyncColdSent = 0;
 #endif
     std::int32_t mCreationTick;
@@ -1341,8 +1437,10 @@ namespace moho
     EntitySetTemplate<Unit> GuardedByList;
     class CAiAttackerImpl* AiAttacker;
     scfa::DList<CEconomyEvent> mEconomyEventListHead;
-    // The formation cache in one line: every mobile unit's PreMotion reads and writes it, and the two plain
-    // pointers that sat before the event list fill the rest of that line.
+    /**
+     * The formation cache in one line: every mobile unit's PreMotion reads and writes it, and the two plain
+     * pointers that sat before the event list fill the rest of that line.
+     */
     SInfoCache mInfoCache;
     IAiNavigator* AiNavigator;
     IAiSteering* AiSteering;
@@ -1367,9 +1465,13 @@ namespace moho
     WeakPtr<Unit> AssignedTransportRef;
     WeakPtr<Entity> TargetBlipEntityRef;
     moho::math::Vector3f GuardedPos;
-    /// The units guarding this one: an `EntitySetTemplate<Unit>` (the serializer's type), kept
-    /// in entity-id order by the set's `Add` / `Remove`.
-    // Tested in Sim::AdvanceBeat, cleared by Unit::KillCleanup
+    /**
+     * The units guarding this one: an `EntitySetTemplate<Unit>` (the serializer's type), kept
+     * in entity-id order by the set's `Add` / `Remove`.
+     */
+    /**
+     * Tested in Sim::AdvanceBeat, cleared by Unit::KillCleanup
+     */
     std::int32_t PriorityBoost;
     class IAiCommandDispatchImpl* AiCommandDispatch;
     IAiTransport* AiTransport;
@@ -1388,38 +1490,56 @@ namespace moho
      * storage window and leaves the lane empty for range updates.
      */
     std::int32_t mBlipLastUpdateTick;
-    // Returned by Unit::GetReconBlipList.
+#if SCFA_ARCH_64BIT // sim_TargetGatherSlots
+    /**
+     * Added in our engine implementation (sim_TargetGatherSlots): the step for which the unit last noted a search for
+     * targets, and its place among that step's notes. Not saved: a loaded unit's next search gathers by itself.
+     */
+    std::uint32_t mGatherTick = 0u;
+    std::uint32_t mGatherSlot = 0u;
+#endif
+    /**
+     * Returned by Unit::GetReconBlipList.
+     */
     scfa::core::FastVectorN<ReconBlip*, 2> mReconBlips;
     std::int32_t CaptorCount;
 #if SCFA_ARCH_64BIT
   public:
-    /// Added in our engine implementation (sim_PoseLaneMirror): copies `AniActor->mPoseInBinaryLane`
-    /// (false without an actor).
-    void NotePoseLane() noexcept;
-    /// `POSE_HoldClientHandles(*AniActor)` (AniActor not null) from the unit's own copy of the actor's lane flag.
-    [[nodiscard]] bool HoldsClientPoseHandles() const noexcept;
-    /// Added in our engine implementation (sim_QueueHint): the command queue wrote its refresh flag; `hasCommands`
-    /// is what it holds now.
+    /**
+     * Added in our engine implementation (sim_QueueHint): the command queue wrote its refresh flag; `hasCommands`
+     * is what it holds now.
+     */
     void NoteQueueChanged(bool hasCommands) noexcept;
-    /// Added in our engine implementation (sim_EconomyEventHint, 64-bit): an event was linked into
-    /// mEconomyEventListHead.
+    /**
+     * Added in our engine implementation (sim_EconomyEventHint, 64-bit): an event was linked into
+     * mEconomyEventListHead.
+     */
     void NoteEconomyEvent() noexcept
     {
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_QueueHint
       std::atomic_ref<std::uint8_t>(mQueueHint).fetch_or(8u, std::memory_order_relaxed);
+      UNIT_NoteOwnInput(*this);
 #endif
     }
-    /// Added in our engine implementation (sim_QueueHint): the factory queue
-    /// wrote its dirty flag.
+    /**
+     * Added in our engine implementation (sim_QueueHint): the factory queue
+     * wrote its dirty flag.
+     */
     void NoteFactoryQueueDirty() noexcept;
-    /// Added in our engine implementation (sim_QueueHint): false only when the command queue
-    /// is known to be empty.
+    /**
+     * Added in our engine implementation (sim_QueueHint): false only when the command queue
+     * is known to be empty.
+     */
     [[nodiscard]] bool QueueMayHaveCommands() const noexcept;
-    /// Added in our engine implementation (sim_QueueHint): the command or factory queue
-    /// needs a sync refresh.
+    /**
+     * Added in our engine implementation (sim_QueueHint): the command or factory queue
+     * needs a sync refresh.
+     */
     [[nodiscard]] bool QueueNeedsSyncRefresh() const noexcept;
-    /// Added in our engine implementation (sim_QueueHint): the sync has handled
-    /// both queues' flags.
+    /**
+     * Added in our engine implementation (sim_QueueHint): the sync has handled
+     * both queues' flags.
+     */
     void ClearQueueSyncHint() noexcept;
     void NoteSyncColdChanged() noexcept
     {
@@ -1430,11 +1550,15 @@ namespace moho
 #endif
 
   public:
-    /// Added in our engine implementation (sim_UnitFlagLists): call after adding to mProduced or mResourcesSpent; the
-    /// next tick then clears this unit's accumulators instead of walking every unit to clear them.
+    /**
+     * Added in our engine implementation (sim_UnitFlagLists): call after adding to mProduced or mResourcesSpent; the
+     * next tick then clears this unit's accumulators instead of walking every unit to clear them.
+     */
     void NoteBeatAccumulated() noexcept;
-    /// Added in our engine implementation (sim_UnitFlagLists): call after setting mNeedsKillCleanup; the next
-    /// kill-cleanup pass then visits this unit's id instead of walking every unit for the flag.
+    /**
+     * Added in our engine implementation (sim_UnitFlagLists): call after setting mNeedsKillCleanup; the next
+     * kill-cleanup pass then visits this unit's id instead of walking every unit for the flag.
+     */
     void NoteKillCleanup() noexcept;
   };
 
@@ -3010,9 +3134,11 @@ namespace moho
   };
 
 #if SCFA_ARCH_64BIT
-  /// Added in our engine implementation (`sim_UnitParts`, 64-bit): while alive, the classes marked
-  /// SCFA_PART_SLAB_ALLOCATED that are made take their memory from the block behind `unit` (no unit, or a full block:
-  /// the heap).
+  /**
+   * Added in our engine implementation (`sim_UnitParts`, 64-bit): while alive, the classes marked
+   * SCFA_PART_SLAB_ALLOCATED that are made take their memory from the block behind `unit` (no unit, or a full block:
+   * the heap).
+   */
   struct SUnitPartScope
   {
     explicit SUnitPartScope(

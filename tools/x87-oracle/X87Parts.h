@@ -60,14 +60,18 @@ namespace x87_reference
    */
   inline constexpr std::uint64_t kCasesPerMachine = 16'000'000'000;
 
-  /// One machine's share: it takes every `count`-th block of each set, from the `index`-th, counted from 1.
+  /**
+   * One machine's share: it takes every `count`-th block of each set, from the `index`-th, counted from 1.
+   */
   struct Part
   {
     std::uint32_t index = 1;
     std::uint32_t count = 1;
   };
 
-  /// Reads `<i>/<n>`: decimal digits only, 1 <= i <= n.
+  /**
+   * Reads `<i>/<n>`: decimal digits only, 1 <= i <= n.
+   */
   [[nodiscard]] inline std::optional<Part> ParsePart(
     const std::string_view text
   ) noexcept
@@ -85,7 +89,9 @@ namespace x87_reference
     return part;
   }
 
-  /// The blocks of a set that a part takes, ascending.
+  /**
+   * The blocks of a set that a part takes, ascending.
+   */
   [[nodiscard]] inline std::vector<std::uint32_t> BlocksOf(
     const CaseSet& set,
     const Part part

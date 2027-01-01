@@ -6,6 +6,9 @@
 // archive), stored as <out>/<game id>/<name>, and answered 201. Once a game has dumps from two
 // armies, they are compared and the report goes to <out>/<game id>/report.txt.
 //
+// A crash report (crash_....txt.gz) is stored the same way, and a player's bug report from the launcher
+// (bug_....zip) under <out>/bugs/.
+//
 // Reading: GET <prefix>/ lists the games, <prefix>/<game id>/ a game's files, and
 // <prefix>/<game id>/<file> downloads one (a dump or report.txt). With --read-token set, a read
 // needs "Authorization: Bearer <read token>" or "?token=<read token>"; the upload token (which
@@ -17,6 +20,7 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
@@ -44,7 +48,62 @@ var (
 	// A crash report the engine sends on the start after a crash (src/moho/sim/CrashUpload.h):
 	// crash_<game id or "local">_<YYYYMMDD_HHMMSS>[_assert]_<8 hex>.txt.gz, the report's text gzip'd.
 	crashName = regexp.MustCompile(`^crash_([A-Za-z0-9_.-]+?)_(\d{8}_\d{6})(_assert)?_([0-9a-f]{8})\.txt\.gz$`)
+	// A player's bug report from the launcher (src/moho/app/BugReport.h): bug_<YYYYMMDD_HHMMSS>_<8 hex>.zip.
+	bugName = regexp.MustCompile(`^bug_\d{8}_\d{6}_[0-9a-f]{8}\.zip$`)
 )
+
+// bugFolder holds the bug reports, which belong to no game.
+const bugFolder = "bugs"
+
+// maxBugsMB caps what the bug reports take together: the upload token ships with the game, and a full disk would stop
+// the desync dumps too. The next report is refused then, and the player keeps the file.
+const maxBugsMB = 2048
+
+// bugsFull reports whether a report of `more` bytes would go past `limit` bytes in the folder.
+func bugsFull(folder string, more, limit int64) bool {
+	entries, _ := os.ReadDir(folder)
+	for _, entry := range entries {
+		if info, err := entry.Info(); err == nil {
+			more += info.Size()
+		}
+	}
+	return more > limit
+}
+
+// checkBug checks an uploaded bug report: a zip whose report.txt starts as the launcher's do, not a zip bomb.
+func checkBug(data []byte) error {
+	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return fmt.Errorf("not a bug report: %v", err)
+	}
+	var unpacked uint64
+	found := false
+	for _, file := range archive.File {
+		if file.UncompressedSize64 > maxUnpackedMB<<20 {
+			return fmt.Errorf("not a bug report: unpacks to more than %d MB", maxUnpackedMB)
+		}
+		if unpacked += file.UncompressedSize64; unpacked > maxUnpackedMB<<20 {
+			return fmt.Errorf("not a bug report: unpacks to more than %d MB", maxUnpackedMB)
+		}
+		if file.Name != "report.txt" {
+			continue
+		}
+		reader, err := file.Open()
+		if err != nil {
+			return fmt.Errorf("not a bug report: %v", err)
+		}
+		head, err := io.ReadAll(io.LimitReader(reader, 64))
+		reader.Close()
+		if err != nil {
+			return fmt.Errorf("not a bug report: %v", err)
+		}
+		found = strings.HasPrefix(string(head), "=== scfa-re bug report ===")
+	}
+	if !found {
+		return errors.New("not a bug report: no report.txt with the report's title")
+	}
+	return nil
+}
 
 // maxCrashMB caps what one crash report may unpack to; real ones are a few hundred KB.
 const maxCrashMB = 16
@@ -229,12 +288,13 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 	name := r.Header.Get("X-FAF-Dump")
 	match := dumpName.FindStringSubmatch(name)
 	crash := crashName.FindStringSubmatch(name)
-	if match == nil && crash == nil {
+	bug := bugName.MatchString(name)
+	if match == nil && crash == nil && !bug {
 		reply(w, http.StatusBadRequest, "X-FAF-Dump is not a dump name: "+pyRepr(name))
 		return
 	}
 	// "." and ".." fit the name pattern but would put the file beside or above the storage folder.
-	if game := append(match, crash...)[1]; game == "." || game == ".." {
+	if game := append(append(match, crash...), "", "")[1]; game == "." || game == ".." {
 		reply(w, http.StatusBadRequest, "X-FAF-Dump names no game: "+pyRepr(name))
 		return
 	}
@@ -249,7 +309,16 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if crash != nil {
-		s.storeCrash(w, name, crash[1], data)
+		s.storeReport(w, "crash", name, crash[1], data, checkCrash)
+		return
+	}
+	if bug {
+		if bugsFull(filepath.Join(s.out, bugFolder), length, maxBugsMB<<20) {
+			reply(w, http.StatusInsufficientStorage, "no room for bug reports")
+			log.Printf("bug report %s refused: the folder %s holds %d MB, delete what was read", name, bugFolder, maxBugsMB)
+			return
+		}
+		s.storeReport(w, "bug", name, bugFolder, data, checkBug)
 		return
 	}
 	header, err := checkDump(data)
@@ -260,7 +329,8 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 	game := match[1]
 	folder := filepath.Join(s.out, game)
 	path := filepath.Join(folder, name)
-	if err := os.MkdirAll(folder, 0o755); err == nil {
+	err = os.MkdirAll(folder, 0o755)
+	if err == nil {
 		err = writeReplace(path, data)
 	}
 	if err != nil {
@@ -280,9 +350,9 @@ func (s *server) upload(w http.ResponseWriter, r *http.Request) {
 	replyKind(w, http.StatusCreated, body, "application/json")
 }
 
-// storeCrash keeps a crash report as <out>/<game id>/<name>, beside the game's desync dumps; no compare.
-func (s *server) storeCrash(w http.ResponseWriter, name, game string, data []byte) {
-	if err := checkCrash(data); err != nil {
+// storeReport keeps a crash or bug report as <out>/<game>/<name>, a crash beside the game's desync dumps; no compare.
+func (s *server) storeReport(w http.ResponseWriter, kind, name, game string, data []byte, check func([]byte) error) {
+	if err := check(data); err != nil {
 		reply(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -297,7 +367,7 @@ func (s *server) storeCrash(w http.ResponseWriter, name, game string, data []byt
 		log.Printf("storing %s: %v", path, err)
 		return
 	}
-	log.Printf("stored crash report %s (%d bytes)", path, len(data))
+	log.Printf("stored %s report %s (%d bytes)", kind, path, len(data))
 	body := fmt.Sprintf(`{"stored": %s, "url": %s}`, pyJSONString(name), pyJSONString(s.prefix+"/"+game+"/"+name))
 	replyKind(w, http.StatusCreated, body, "application/json")
 }
@@ -341,7 +411,7 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 		var rows strings.Builder
 		for _, game := range games {
 			entries, _ := os.ReadDir(filepath.Join(s.out, game))
-			dumps, crashes, report := 0, 0, false
+			dumps, crashes, bugs, report := 0, 0, 0, false
 			for _, entry := range entries {
 				if dumpName.MatchString(entry.Name()) {
 					dumps++
@@ -349,7 +419,14 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 				if crashName.MatchString(entry.Name()) {
 					crashes++
 				}
+				if bugName.MatchString(entry.Name()) {
+					bugs++
+				}
 				report = report || entry.Name() == "report.txt"
+			}
+			if bugs > 0 {
+				fmt.Fprintf(&rows, `<li><a href="%s/%s/%s">%s</a>: %d bug report(s)</li>`, prefix, game, suffix, html.EscapeString(game), bugs)
+				continue
 			}
 			link := ""
 			if report {
@@ -403,6 +480,9 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	kind := "application/gzip"
+	if bugName.MatchString(name) {
+		kind = "application/zip"
+	}
 	if name == "report.txt" {
 		kind = "text/plain; charset=utf-8"
 	} else {
@@ -414,9 +494,9 @@ func (s *server) read(w http.ResponseWriter, r *http.Request) {
 	w.Write(body)
 }
 
-// storedName says whether a game folder's file is one the server keeps: a dump, a crash report or the compare's report.
+// storedName says whether a folder's file is one the server keeps: a dump, a crash or bug report, or the compare's report.
 func storedName(name string) bool {
-	return dumpName.MatchString(name) || crashName.MatchString(name) || name == "report.txt"
+	return dumpName.MatchString(name) || crashName.MatchString(name) || bugName.MatchString(name) || name == "report.txt"
 }
 
 func page(w http.ResponseWriter, title, content string) {

@@ -19,7 +19,9 @@
 
 namespace scfa::update
 {
-  /** One GitHub release that carries an APK, a signed release.json, and its release.json.sig. */
+  /**
+   * One GitHub release that carries an APK, a signed release.json, and its release.json.sig.
+   */
   struct ApkReleaseAsset
   {
     std::string tag;
@@ -28,7 +30,9 @@ namespace scfa::update
     std::vector<std::pair<std::string, std::string>> apks; ///< (asset name, browser_download_url)
   };
 
-  /** A release.json verified against the project's Ed25519 release signing key for an Android APK. */
+  /**
+   * A release.json verified against the project's Ed25519 release signing key for an Android APK.
+   */
   struct VerifiedApkRelease
   {
     std::string tag;
@@ -38,7 +42,9 @@ namespace scfa::update
     std::string signature;
   };
 
-  /** A cached APK whose companion release.json, signature, tag.txt and SHA-256 all checked out. */
+  /**
+   * A cached APK whose companion release.json, signature, tag.txt and SHA-256 all checked out.
+   */
   struct VerifiedCachedApk
   {
     std::string tag;
@@ -79,7 +85,9 @@ namespace scfa::update
     const moho::Ed25519Key& key = moho::kReleaseSigningKey
   );
 
-  /** Writes release.json, release.json.sig and tag.txt atomically and deletes older .apk files in `cacheFolder`. */
+  /**
+   * Writes release.json, release.json.sig and tag.txt atomically and deletes older .apk files in `cacheFolder`.
+   */
   [[nodiscard]] std::expected<void, std::string>
   SaveCachedApkMetadata(const std::filesystem::path& cacheFolder, const VerifiedApkRelease& release);
 

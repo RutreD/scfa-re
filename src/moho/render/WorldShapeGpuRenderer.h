@@ -31,7 +31,9 @@ namespace moho
 {
   class CD3DPrimBatcher;
 
-  /// `ren_GpuShapes`: draw FAF's UI_Draw* world shapes through WorldShapeGpuRenderer when the backend can.
+  /**
+   * `ren_GpuShapes`: draw FAF's UI_Draw* world shapes through WorldShapeGpuRenderer when the backend can.
+   */
   extern int ren_GpuShapes;
 
   /**
@@ -45,7 +47,9 @@ namespace moho
   public:
     [[nodiscard]] static WorldShapeGpuRenderer& Get();
 
-    /** `ren_GpuShapes` is on and the backend can draw this path (creates it on first use). */
+    /**
+     * `ren_GpuShapes` is on and the backend can draw this path (creates it on first use).
+     */
     [[nodiscard]] bool IsActive();
 
     /**

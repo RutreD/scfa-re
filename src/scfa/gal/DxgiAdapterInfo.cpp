@@ -29,7 +29,9 @@ namespace scfa::gal
       return result;
     }
 
-    /** "a.b.c.d" from the 64-bit user-mode driver version DXGI and D3D9 both report. */
+    /**
+     * "a.b.c.d" from the 64-bit user-mode driver version DXGI and D3D9 both report.
+     */
     [[nodiscard]] std::string DriverVersionText(
       const std::uint64_t version
     )
@@ -95,6 +97,12 @@ namespace scfa::gal
       out.deviceId = desc.DeviceId;
       out.dedicatedVideoMemory = desc.DedicatedVideoMemory;
       out.sharedSystemMemory = desc.SharedSystemMemory;
+      Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter1;
+      DXGI_ADAPTER_DESC1 desc1{};
+      if (SUCCEEDED(adapter->QueryInterface(IID_PPV_ARGS(adapter1.GetAddressOf())))) {
+        (void)adapter1->GetDesc1(&desc1);
+      }
+      out.softwareRenderer = IsSoftwareAdapter(desc.VendorId, desc.DeviceId, desc1.Flags);
     }
     out.driverVersion = DriverVersionOf(adapter).c_str();
     FillBudget(adapter, out);
@@ -131,5 +139,16 @@ namespace scfa::gal
       return true;
     }
     return false;
+  }
+
+  bool IsSoftwareAdapter(
+    const std::uint32_t vendorId,
+    const std::uint32_t deviceId,
+    const std::uint32_t flags
+  ) noexcept
+  {
+    constexpr std::uint32_t kMicrosoft = 0x1414U;
+    constexpr std::uint32_t kBasicRenderDriver = 0x008CU; // WARP
+    return (flags & DXGI_ADAPTER_FLAG_SOFTWARE) != 0U || (vendorId == kMicrosoft && deviceId == kBasicRenderDriver);
   }
 } // namespace scfa::gal

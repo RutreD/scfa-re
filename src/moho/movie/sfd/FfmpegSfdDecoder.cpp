@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "FfmpegSfdDecoder.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include <algorithm>
 #include <cmath>
 #include <stdexcept>
@@ -95,7 +96,7 @@ namespace moho::sfd
         throw std::runtime_error("Required FFmpeg decoder unavailable");
       Codec result(avcodec_alloc_context3(decoder));
       if (!result)
-        throw std::bad_alloc();
+        scfa::MemoryRefused::Throw(0);
       Check(avcodec_parameters_to_context(result.get(), parameters), "codec parameters");
       result->thread_count = 2;
       Check(avcodec_open2(result.get(), decoder, nullptr), "open decoder");
@@ -247,7 +248,7 @@ namespace moho::sfd
     impl.reset();
     auto state = std::make_unique<Impl>();
     if (!state->frame || !state->packet)
-      throw std::bad_alloc();
+      scfa::MemoryRefused::Throw(0);
     AVFormatContext* format = nullptr;
     const int opened = avformat_open_input(&format, filename, av_find_input_format("mpeg"), nullptr);
     state->format.reset(format);

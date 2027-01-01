@@ -57,6 +57,27 @@ namespace scfa::gal::effects::text
     return out;
   }
 
+  std::string WithoutComments(
+    const std::string_view source
+  )
+  {
+    std::string out;
+    out.reserve(source.size());
+    for (std::size_t at = 0U; at < source.size(); ++at) {
+      const std::string_view two = source.substr(at, 2U);
+      if (two == "//") {
+        at = std::min(source.find('\n', at), source.size());
+        out += '\n';
+      } else if (two == "/*") {
+        at = std::min(source.find("*/", at + 2U), source.size() - 1U) + 1U;
+        out += ' ';
+      } else {
+        out += source[at];
+      }
+    }
+    return out;
+  }
+
   bool IsIdentifierChar(
     const char c
   ) noexcept

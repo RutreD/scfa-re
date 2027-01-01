@@ -21,6 +21,7 @@
 #include "moho/containers/TDatList.h"
 #include "moho/misc/CDiskWatch.h"
 #include "moho/resource/RResId.h"
+#include "platform/LoaderLift.h"
 
 namespace scfa
 {
@@ -70,7 +71,8 @@ namespace moho
     RResId mId;
     const scfa::RType* mType;
     bool mLoading;
-    bool mReloadPending; // the file changed while it was loading
+    platform::LoaderId mLoader; // the thread that loads it, while mLoading
+    bool mReloadPending;        // the file changed while it was loading
     std::weak_ptr<void> mResource;
     bool mLoadFailed;
     std::weak_ptr<PrefetchData> mPrefetch;
@@ -92,7 +94,9 @@ namespace moho
     }
   };
 
-  // The record itself is the element.
+  /**
+   * The record itself is the element.
+   */
   using ResourceRecordSet = fa::set<ResourceRecord, ResourceRecordLess>;
 
   /**
@@ -184,7 +188,9 @@ namespace moho
      */
     void PrefetchThread();
 
-    /** Added in our engine implementation: the worker of `PrefetchResourceSoon`. */
+    /**
+     * Added in our engine implementation: the worker of `PrefetchResourceSoon`.
+     */
     void PrefetchSoonThread();
 
     /**

@@ -2,7 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/terrain/TerrainFactory.h"
 
-#include <new>
+#include <algorithm>
+#include <memory>
 
 #include "scfa/core/utils/SharedPtrUtils.h"
 #include "scfa/core/utils/Logging.h"
@@ -13,49 +14,28 @@
 
 namespace moho
 {
-  namespace
+  std::int32_t TERRAIN_Fidelity() noexcept
   {
-    // It used to be modelled here as `InitializeIRenTerrainVTableReturnLane`
-    // over an `IRenTerrain` layout stand-in, whose vtable pointer was forged by
-    // taking the vptr of an unrelated local probe class -- so had anything ever
-    // called it, it would have installed the wrong vtable.
-
-    template <typename T>
-    [[nodiscard]] TerrainCommon* AllocateTerrainNoThrow()
-    {
-      void* const storage = ::operator new(sizeof(T), std::nothrow);
-      if (storage == nullptr) {
-        return nullptr;
-      }
-
-      return new (storage) T();
-    }
-  } // namespace
+    return std::clamp<std::int32_t>(graphics_Fidelity, kLowTerrainFidelity, kHighTerrainFidelity);
+  }
 
   /**
-   * Allocates one terrain renderer variant from `graphics_Fidelity`,
-   * logs the selected fidelity path, and returns the constructed base pointer.
+   * Makes the terrain renderer for `graphics_Fidelity`. Changed in our engine implementation (issue #1415): there
+   * always is one, a number beyond the levels takes the nearest.
    */
-  TerrainCommon* IRenTerrain::Create()
+  std::unique_ptr<TerrainCommon> IRenTerrain::Create()
   {
-    TerrainCommon* result = nullptr;
-    const char* selectedPath = nullptr;
-
-    if (graphics_Fidelity == kLowTerrainFidelity) {
-      result = AllocateTerrainNoThrow<LowFidelityTerrain>();
-      selectedPath = "building low fidelity terrain";
-    } else if (graphics_Fidelity == kMediumTerrainFidelity) {
-      result = AllocateTerrainNoThrow<MediumFidelityTerrain>();
-      selectedPath = "building medium fidelity terrain";
-    } else if (graphics_Fidelity == kHighTerrainFidelity) {
-      result = AllocateTerrainNoThrow<HighFidelityTerrain>();
-      selectedPath = "building high fidelity terrain";
-    } else {
-      return nullptr;
+    const std::int32_t fidelity = TERRAIN_Fidelity();
+    if (fidelity == kLowTerrainFidelity) {
+      scfa::Logf("building low fidelity terrain");
+      return std::make_unique<LowFidelityTerrain>();
     }
-
-    scfa::Logf(selectedPath);
-    return result;
+    if (fidelity == kMediumTerrainFidelity) {
+      scfa::Logf("building medium fidelity terrain");
+      return std::make_unique<MediumFidelityTerrain>();
+    }
+    scfa::Logf("building high fidelity terrain");
+    return std::make_unique<HighFidelityTerrain>();
   }
 
   /**

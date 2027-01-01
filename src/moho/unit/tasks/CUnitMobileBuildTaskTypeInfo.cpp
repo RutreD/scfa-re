@@ -9,6 +9,7 @@
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/ECommandEvent.h"
 #include "moho/unit/tasks/CUnitMobileBuildTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
@@ -91,10 +92,7 @@ namespace moho
    */
   scfa::RRef CUnitMobileBuildTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitMobileBuildTask();
-    scfa::RRef ref{};
-    ref = scfa::MakeRRef<moho::CUnitMobileBuildTask>(task);
-    return ref;
+    return scfa::NewObjectRef<CUnitMobileBuildTask>();
   }
 
   /**

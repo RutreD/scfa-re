@@ -878,7 +878,9 @@ namespace moho
     return pendingCount;
   }
 
-  /// The first of the last `unshown` lines of a history of `lineCount`; all of it when more weren't shown.
+  /**
+   * The first of the last `unshown` lines of a history of `lineCount`; all of it when more weren't shown.
+   */
   [[nodiscard]] constexpr std::size_t FirstUnshownLogLine(
     const std::size_t lineCount,
     const std::size_t unshown

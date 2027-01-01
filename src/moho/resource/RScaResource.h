@@ -95,6 +95,13 @@ namespace moho
    */
   void TurnNansOfScaFile(char* begin, char* end);
 
+  /**
+   * Added in our engine implementation (https://github.com/Draiget/scfa-re/issues/1000): whether the `size` bytes of a
+   * `.sca` hold all that its header names: the bones' names, the root's transform and every frame, and its duration is
+   * one.
+   */
+  [[nodiscard]] bool ScaFileHoldsAll(const char* bytes, std::size_t size) noexcept;
+
   // ============================================================================
   // RScaResource
   // ============================================================================

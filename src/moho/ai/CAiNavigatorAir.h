@@ -70,6 +70,12 @@ namespace moho
     [[nodiscard]]
     bool FollowingLeader() const override;
 
+    /**
+     * What `FollowingLeader` answers for a unit in a formation that `leader` leads.
+     */
+    [[nodiscard]]
+    static bool FollowsLeader(const Unit& unit, const Unit* leader) noexcept;
+
     void IgnoreFormation(bool ignore) override;
 
     [[nodiscard]]

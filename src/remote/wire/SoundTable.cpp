@@ -41,27 +41,28 @@ namespace scfa::remote::wire
     }
   } // namespace
 
-  CSoundTableWriter::SInterned CSoundTableWriter::Intern(
+  std::uint32_t CSoundTableWriter::Intern(
     const SSoundEntry& entry
   )
   {
     const auto key = std::make_tuple(entry.bank, entry.cue, entry.lodCutoff, entry.rpcLoop);
     if (const auto it = mIds.find(key); it != mIds.end()) {
-      return {it->second, false};
+      return it->second;
     }
     const auto id = static_cast<std::uint32_t>(mEntries.size());
     mIds.emplace(key, id);
     mEntries.push_back(entry);
-    return {id, true};
+    return id;
   }
 
   void CSoundTableWriter::WriteEntry(
     const std::uint32_t id,
+    const std::uint32_t clientId,
     BitWriter& writer
   ) const
   {
     const SSoundEntry& entry = mEntries.at(id);
-    writer.WriteVarUint(id);
+    writer.WriteVarUint(clientId);
     WriteString(writer, entry.bank);
     WriteString(writer, entry.cue);
     WriteString(writer, entry.lodCutoff);

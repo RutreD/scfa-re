@@ -14,6 +14,7 @@
 #include "scfa/core/time/Timer.h"
 #include "scfa/core/utils/Logging.h"
 #include "INetConnection.h"
+#include "PeerFeatures.h"
 #include "moho/misc/DiagnosticBudget.h"
 #include "NetConVars.h"
 
@@ -161,21 +162,33 @@ void CNetClient::ReceiveMessage(
     return;
   }
 
-  // Added in our engine implementation (issue #275): when every client can
-  // rejoin, the seat stays held. A restart of the peer replaces this link, and
-  // the Connectivity dialog can still eject it. With a retail client in the
-  // game, nothing changes.
-  if (mManager->mPeerFeatures->EveryoneSupports(*mManager, EPeerFeature::Rejoin)) {
-    // A player who quits says goodbye, and that link ends cleanly (`LOBMSG_ConnLostEof`): they
-    // left, as in any game. Only a link that was lost keeps the seat for them.
-    if (message->GetType().raw() == std::to_underlying(EMatchLobbyMsg::LOBMSG_ConnLostErrored)) {
-      mManager->mPeerFeatures->NoteRejoinLost(mIndex);
-      scfa::Logf("REJOIN: link to client %d:%s lost, seat held", mIndex, mNickname.c_str());
-      return;
-    }
+  if (!HoldsSeat(*message)) {
+    CClientBase::Process(*message);
   }
+}
 
-  CClientBase::Process(*message);
+/**
+ * Added in our engine implementation: see the declaration.
+ */
+bool CNetClient::HoldsSeat(
+  CMessage& message
+)
+{
+  // A restart of the peer replaces this link, and the Connectivity dialog can still eject it. With a retail client in
+  // the game, nothing changes. A player who quits says goodbye, and that link ends cleanly (`LOBMSG_ConnLostEof`): they
+  // left, as in any game. Only a link that was lost keeps the seat for them, and one that a try to come back ends with
+  // before the player plays again: another try may work.
+  const std::uint8_t type = message.GetType().raw();
+  const bool lost = type == std::to_underlying(EMatchLobbyMsg::LOBMSG_ConnLostErrored);
+  const bool tryEnded = type == std::to_underlying(EMatchLobbyMsg::LOBMSG_ConnLostEof) && !mEjected && !mEjectPending &&
+    mManager->mAdmission.seat != mIndex && mManager->mPeerFeatures->ComingBack(mIndex);
+  if ((!lost && !tryEnded) || !mManager->mPeerFeatures->CanComeBack(*mManager, mIndex)) {
+    return false;
+  }
+  mManager->mPeerFeatures->NoteRejoinLost(mIndex);
+  REJOIN_NoteTryEnded(*this);
+  scfa::Logf("REJOIN: link to client %d:%s lost, seat held", mIndex, mNickname.c_str());
+  return true;
 }
 
 /**
@@ -196,6 +209,9 @@ void CNetClient::ReplaceConnection(
   }
 
   mConnection = connection;
+  if (mManager->mPeerFeatures->PeerAnnounced(mIndex)) {
+    mConnection->SetPeerAcksQuickly(mManager->mPeerFeatures->PeerSupports(mIndex, EPeerFeature::FastAck));
+  }
   auto* const dispatcher = static_cast<CMessageDispatcher*>(mConnection);
   dispatcher->PushReceiver(MSGTYPE_SimBase, MSGTYPE_SimEnd, this);
   dispatcher->PushReceiver(MSGTYPE_ClientBase, MSGTYPE_ClientEnd, this);

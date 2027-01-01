@@ -1,8 +1,14 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/unit/SurfaceMotionMath.h"
+#include "moho/unit/UnitTickAhead.h"
+#include "moho/ai/SteeringAhead.h"
+#include "moho/unit/UnitTickCapture.h"
 #include "moho/lua/ScrLuaUserData.h"
+#include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/SimPrivate2.h"
 #include "moho/sim/SimConVarAccess.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/render/environment/EnvironmentLua.h"
 #include "moho/render/lights/SimLights.h"
 #include "moho/entity/EntityMemoryManager.h"
@@ -12,23 +18,30 @@
 
 #include <utility>
 #include <mutex>
+#include <system_error>
 #include <thread>
 
 #include "platform/NanSign.h"
-#include "platform/X87Precision.h"
+#include "platform/SimulationThread.h"
+#include "platform/NumberText.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
 namespace moho
 {
 
-  /// Added in our engine implementation: the light recon refreshes before the heavy army run
-  /// next to its ReconTick.
+  /**
+   * Added in our engine implementation: the light recon refreshes before the heavy army run
+   * next to its ReconTick.
+   */
   extern bool sim_ReconOverlap;
 } // namespace moho
 
 namespace
 {
-  /// Plan WPL.18: one table's keys in `lua_next` order, `depth` levels down into tables under string keys (at the top
-  /// level only into `moho`). Other keys print as their number or type, never as an address.
+  /**
+   * Plan WPL.18: one table's keys in `lua_next` order, `depth` levels down into tables under string keys (at the top
+   * level only into `moho`). Other keys print as their number or type, never as an address.
+   */
   void DumpLuaTableKeys(
     lua_State* const state,
     std::FILE* const out,
@@ -60,7 +73,9 @@ namespace
     }
   }
 
-  /// Plan WPL.18: the globals' `pairs()` order and that of the `moho` class tables.
+  /**
+   * Plan WPL.18: the globals' `pairs()` order and that of the `moho` class tables.
+   */
   void DumpLuaPairsOrder(
     lua_State* const state,
     const char* const path
@@ -246,15 +261,23 @@ namespace
   constexpr const char* kSetArmyColorInvalidArmyText = "Unknown army %i";
   constexpr const char* kDbgUsageText = "usage: %s [name]";
 
-  /// Pushed to Sim::Printf when fewer than five tokens are given.
+  /**
+   * Pushed to Sim::Printf when fewer than five tokens are given.
+   */
   constexpr const char* kDebugSetPlayableRectUsageText = "usage: DebugSetPlayableRect x0 y0 x1 y1";
-  /// Pushed to Sim::Printf when `STIMap::SetPlayableMapRect` refuses the
-  /// rect.
+  /**
+   * Pushed to Sim::Printf when `STIMap::SetPlayableMapRect` refuses the
+   * rect.
+   */
   constexpr const char* kDebugSetPlayableRectInvalidText = "Tried to set an invalid playable rectangle";
-  /// The Sim-Lua mirror `scfa::STR_Printf` builds.
+  /**
+   * The Sim-Lua mirror `scfa::STR_Printf` builds.
+   */
   constexpr const char* kDebugSetPlayableRectSyncFormat = "SyncPlayableRect({ x0=%s, x1=%s, y0=%s, y1=%s })";
 
-  /// Pushed to Sim::Printf when the amount argument is missing.
+  /**
+   * Pushed to Sim::Printf when the amount argument is missing.
+   */
   constexpr const char* kDamageUnitUsageText = "Syntax: DamageUnit <amount>";
   constexpr const char* kDamageUnitDamageType = "Debug";
   constexpr const char* kDbgAvailableOverlaysText = "Available overlays";
@@ -593,7 +616,9 @@ namespace
     return nullptr;
   }
 
-  // Same pattern as `Unit::PredictAheadBomb`'s earlier fix.
+  /**
+   * Same pattern as `Unit::PredictAheadBomb`'s earlier fix.
+   */
   VTransform BuildUnitSpawnTransform(
     const SCoordsVec2& pos,
     const float heading
@@ -676,7 +701,9 @@ namespace moho
      */
     explicit PathPreviewFinder(CArmyImpl* owningArmy) noexcept;
 
-    // moho::IPathTraveler overrides.
+    /**
+     * moho::IPathTraveler overrides.
+     */
     [[nodiscard]] const SFootprint* GetFootprint() const override;
     [[nodiscard]] bool CanTraverseCell(const SOCellPos& cellPos) const override;
     [[nodiscard]] bool IsInBounds(const SOCellPos& fromCell, const SOCellPos& toCell, float* edgeCost) const override;
@@ -1073,7 +1100,7 @@ namespace
     }
 
     char* end = nullptr;
-    const long parsed = std::strtol(text.c_str(), &end, 10);
+    const int parsed = platform::ReadInt(text.c_str(), &end);
     if (end == text.c_str() || (end && *end != '\0') || parsed < 0) {
       return false;
     }
@@ -1220,7 +1247,9 @@ namespace
     return entity.mVarDat.mIsDead == 0u && entity.DestroyQueuedFlag == 0u && entity.mOnDestroyDispatched == 0u;
   }
 
-  // Every walk below goes forward from the head, as `Sim::dbg` does for both rings.
+  /**
+   * Every walk below goes forward from the head, as `Sim::dbg` does for both rings.
+   */
   [[nodiscard]] auto RegisteredDebugOverlayClasses()
   {
     return GetDbgOverlays().owners_member<RDebugOverlayClass, &RDebugOverlayClass::mOverlayClassLink>();
@@ -1288,13 +1317,6 @@ namespace
     }
 
     return nullptr;
-  }
-
-  [[nodiscard]] RDebugOverlay* CreateDebugOverlayInstance(
-    scfa::RType& overlayType
-  )
-  {
-    return RDebugOverlay::NewPtr(overlayType);
   }
 
   void RemoveDebugOverlayInstance(

@@ -28,7 +28,9 @@ namespace scfa::remote::client
         static_cast<std::uint32_t>(cell.z);
     }
 
-    /** To the nearest cell, ties to even, as the sim's footprints round (RUnitBlueprint::GetFootprintRect). */
+    /**
+     * To the nearest cell, ties to even, as the sim's footprints round (RUnitBlueprint::GetFootprintRect).
+     */
     [[nodiscard]] std::int32_t Round(
       const float value
     ) noexcept
@@ -36,7 +38,9 @@ namespace scfa::remote::client
       return static_cast<std::int16_t>(std::lrintf(value));
     }
 
-    /** The origin cell of a footprint centred at a world point, as the sim places one. */
+    /**
+     * The origin cell of a footprint centred at a world point, as the sim places one.
+     */
     [[nodiscard]] SCell OriginAt(
       const float x,
       const float z,
@@ -180,6 +184,9 @@ namespace scfa::remote::client
         }
       }
     }
+    if (request.expanded != nullptr) {
+      *request.expanded = expanded;
+    }
     const std::int32_t end = reached >= 0 ? reached : nearest;
     if (end == 0) {
       return ERouteResult::None;
@@ -224,6 +231,20 @@ namespace scfa::remote::client
     return ERouteResult::Nearest;
   }
 
+  bool SameOriginCell(
+    const std::int32_t sizeX,
+    const std::int32_t sizeZ,
+    const float ax,
+    const float az,
+    const float bx,
+    const float bz
+  ) noexcept
+  {
+    const float halfX = static_cast<float>(sizeX) * 0.5f;
+    const float halfZ = static_cast<float>(sizeZ) * 0.5f;
+    return Round(ax - halfX) == Round(bx - halfX) && Round(az - halfZ) == Round(bz - halfZ);
+  }
+
   void StructureCells(
     const std::int32_t sizeX,
     const std::int32_t sizeZ,
@@ -259,7 +280,9 @@ namespace scfa::remote::client
 
   namespace
   {
-    // The sim's occupancy caps (moho::EOccupancyCaps); GuessRoute.cpp checks they agree.
+    /**
+     * The sim's occupancy caps (moho::EOccupancyCaps); GuessRoute.cpp checks they agree.
+     */
     constexpr std::uint8_t kCapLand = 0x1u;
     constexpr std::uint8_t kCapSeabed = 0x2u;
     constexpr std::uint8_t kCapSub = 0x4u;
@@ -290,5 +313,44 @@ namespace scfa::remote::client
       left = static_cast<std::uint8_t>(left & ~kCapWater);
     }
     return left;
+  }
+
+  bool PassesStructures(
+    const std::int32_t sizeX,
+    const std::int32_t sizeZ,
+    const float fromX,
+    const float fromZ,
+    const std::vector<std::array<float, 2>>& way,
+    const CellsTaken& taken
+  )
+  {
+    constexpr float kBeside = 2.0f; // cells to each side of the unit
+    const float reachX = static_cast<float>(sizeX) * 0.5f + kBeside;
+    const float reachZ = static_cast<float>(sizeZ) * 0.5f + kBeside;
+    float x = fromX;
+    float z = fromZ;
+    for (const std::array<float, 2>& point : way) {
+      const float dx = point[0] - x;
+      const float dz = point[1] - z;
+      const int steps = std::max(1, static_cast<int>(std::ceil(std::sqrt(dx * dx + dz * dz))));
+      for (int step = 0; step <= steps; ++step) {
+        const float part = static_cast<float>(step) / static_cast<float>(steps);
+        const float atX = x + dx * part;
+        const float atZ = z + dz * part;
+        if (
+          taken(
+            {static_cast<std::int32_t>(std::floor(atX - reachX)),
+             static_cast<std::int32_t>(std::floor(atZ - reachZ)),
+             static_cast<std::int32_t>(std::ceil(atX + reachX)),
+             static_cast<std::int32_t>(std::ceil(atZ + reachZ))}
+          )
+        ) {
+          return true;
+        }
+      }
+      x = point[0];
+      z = point[1];
+    }
+    return false;
   }
 } // namespace scfa::remote::client

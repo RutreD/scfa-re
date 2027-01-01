@@ -25,7 +25,9 @@ namespace
 
   constexpr float kScale = 1.0f / 128.0f;
 
-  /** A 65 x 65 map: a cone 40 units high with a ripple, in height words. */
+  /**
+   * A 65 x 65 map: a cone 40 units high with a ripple, in height words.
+   */
   std::vector<std::uint16_t> Cone()
   {
     std::vector<std::uint16_t> words(65 * 65);

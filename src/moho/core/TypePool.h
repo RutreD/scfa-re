@@ -28,6 +28,11 @@ namespace moho
   {
   public:
     explicit CTypePool(std::size_t blockSize) noexcept;
+    /**
+     * @param wanted The class's own switch in place of sim_TypePools.
+     * @param chunkBlocks How many blocks the pool takes at once.
+     */
+    CTypePool(std::size_t blockSize, const bool& wanted, std::size_t chunkBlocks) noexcept;
 
     [[nodiscard]] void* Allocate(std::size_t size);
     void Free(void* block) noexcept;
@@ -37,11 +42,15 @@ namespace moho
     MemoryPool* mPool = nullptr;               // never freed: objects of static owners die after every destructor
     int mState = -1;                           // -1 not decided, 0 off, 1 on
     std::size_t mBlockSize = 0u;
+    const bool* mWanted = nullptr;
+    std::size_t mChunkBlocks = 0u;
   };
 } // namespace moho
 
-#if SCFA_ARCH_64BIT
-/// Gives `Type` its own CTypePool (see above). Put it in the class's public section.
+#if SCFA_ARCH_64BIT // sim_TypePools
+/**
+ * Gives `Type` its own CTypePool (see above). Put it in the class's public section.
+ */
 #define SCFA_TYPE_POOLED(Type)                                                                                         \
   static ::moho::CTypePool& TypePool() noexcept                                                                        \
   {                                                                                                                    \
@@ -52,23 +61,11 @@ namespace moho
   {                                                                                                                    \
     return TypePool().Allocate(size);                                                                                  \
   }                                                                                                                    \
-  static void* operator new(std::size_t size, const std::nothrow_t&) noexcept                                          \
-  {                                                                                                                    \
-    try {                                                                                                              \
-      return TypePool().Allocate(size);                                                                                \
-    } catch (...) {                                                                                                    \
-      return nullptr;                                                                                                  \
-    }                                                                                                                  \
-  }                                                                                                                    \
   static void* operator new(std::size_t, void* where) noexcept                                                         \
   {                                                                                                                    \
     return where;                                                                                                      \
   }                                                                                                                    \
   static void operator delete(void* block) noexcept                                                                    \
-  {                                                                                                                    \
-    TypePool().Free(block);                                                                                            \
-  }                                                                                                                    \
-  static void operator delete(void* block, const std::nothrow_t&) noexcept                                             \
   {                                                                                                                    \
     TypePool().Free(block);                                                                                            \
   }                                                                                                                    \

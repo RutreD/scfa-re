@@ -23,14 +23,22 @@
 
 namespace moho
 {
-  /** What a download says while it runs, and how it is stopped. Every member is optional. */
+  /**
+   * What a download says while it runs, and how it is stopped. Every member is optional.
+   */
   struct DownloadWatch
   {
-    /** The bytes of the whole file so far: what the part held when it went on, and what came since. */
+    /**
+     * The bytes of the whole file so far: what the part held when it went on, and what came since.
+     */
     std::atomic<std::uint64_t>* received = nullptr;
-    /** The whole file's size, once an answer said it; else 0. */
+    /**
+     * The whole file's size, once an answer said it; else 0.
+     */
     std::atomic<std::uint64_t>* total = nullptr;
-    /** Set from another thread: the download ends at its next read or within 100 ms of a wait ("stopped"). */
+    /**
+     * Set from another thread: the download ends at its next read or within 100 ms of a wait ("stopped").
+     */
     const std::atomic<bool>* stop = nullptr;
     /**
      * Before each wait: why the last try failed and when the next one goes. Once a try brings bytes again: an empty
@@ -44,15 +52,25 @@ namespace moho
     long* refusal = nullptr;
   };
 
-  /** How patient a download is. */
+  /**
+   * How patient a download is.
+   */
   struct DownloadPolicy
   {
-    /** A read that brings nothing for this long fails the try (a link that went dead without a word). */
+    /**
+     * A read that brings nothing for this long fails the try (a link that went dead without a word).
+     */
     int idleTimeoutMs = 30000;
-    /** Tries in a row that bring no byte before the download gives up. */
+    /**
+     * Tries in a row that bring no byte before the download gives up.
+     */
     int quietTries = 8;
     std::chrono::milliseconds firstWait{2000};
     std::chrono::milliseconds longestWait{30000};
+    /**
+     * More bytes than this end the download, whatever the server sends or says; 0: as many as come.
+     */
+    std::uint64_t most = 0;
   };
 
   /**
@@ -67,6 +85,8 @@ namespace moho
     const DownloadPolicy& policy = {}
   );
 
-  /** Removes `part` and the identity kept beside it. */
+  /**
+   * Removes `part` and the identity kept beside it.
+   */
   void DOWNLOAD_DropPart(const std::filesystem::path& part);
 } // namespace moho

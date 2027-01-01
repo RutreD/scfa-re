@@ -51,6 +51,21 @@ namespace
      "add_dependencies",
      {"engine_check"},
      "a build with other options would go through unseen"},
+    {"cmake/ScfaCodegen.cmake",
+     "scfa_check_settings",
+     "_scfa_check_profile",
+     {},
+     "a profile that no longer fits would be noticed on some ways to build and not on others"},
+    {"cmake/ScfaCodegen.cmake",
+     "_scfa_check_profile",
+     "add_dependencies",
+     {"profile_check"},
+     "a profile that no longer fits would be noticed on some ways to build and not on others"},
+    {"cmake/ScfaApplySettings.cmake",
+     "",
+     "message",
+     {"FATAL_ERROR", "*cannot read*"},
+     "a profile that LLVM cannot read would stop the configure with the bare words of a tool"},
     {"CMakeLists.txt", "", "scfa_check_settings", {}, "a build with other options would go through unseen"},
     {"CMakeLists.txt",
      "",
@@ -62,14 +77,19 @@ namespace
 
   // ---- Which presets have them ----
 
-  /** A preset that turns a switch by itself, against its mode: each one with its reason. */
+  /**
+   * A preset that turns a switch by itself, against its mode: each one with its reason.
+   */
   const std::map<std::string, std::set<std::string>> kOwnSwitches{
     {"clang-x64-release-server", {"SCFA_PROFILE", "SCFA_RELEASED"}}, // the profile is of the game without server mode
-    {"android-x64-release", {"SCFA_RELEASED"}},                      // only emulators run it, so nobody gets it
-    {"release-base", {"SCFA_WARNINGS_AS_ERRORS"}},                   // no package without it, whatever the folder says
+    {"clang-x86-release-server", {"SCFA_PROFILE", "SCFA_RELEASED"}},
+    {"android-x64-release", {"SCFA_RELEASED"}},    // only emulators run it, so nobody gets it
+    {"release-base", {"SCFA_WARNINGS_AS_ERRORS"}}, // no package without it, whatever the folder says
   };
 
-  /** CMake only prints its warnings, in the middle of hundreds of lines, unless the preset makes errors of them. */
+  /**
+   * CMake only prints its warnings, in the middle of hundreds of lines, unless the preset makes errors of them.
+   */
   Breaches PresetsThatPassWarningsOfCMake(
     const Texts& texts
   )
@@ -97,7 +117,8 @@ namespace
     return breaches;
   }
 
-  /** Each preset <system>-release builds what people get, has a twin -plain for comparing, and no preset decides alone.
+  /**
+   * Each preset <system>-release builds what people get, has a twin -plain for comparing, and no preset decides alone.
    */
   Breaches PresetsThatDecideAlone(
     const Texts& texts
@@ -150,7 +171,9 @@ namespace
 
   // ---- That the options stand in one place ----
 
-  /** Options of the compiler or the linker outside cmake/settings, by file, with why they cannot stand there. */
+  /**
+   * Options of the compiler or the linker outside cmake/settings, by file, with why they cannot stand there.
+   */
   struct Elsewhere
   {
     std::regex file;
@@ -187,6 +210,7 @@ namespace
          R"(-Wall|-W(undef-prefix|error=undef-prefix).*|-Wno-nonportable-include-path)",
          "for the two libraries that read Microsoft's headers, which the strict rows stop at"},
         {R"(src/CMakeLists\.txt)", R"(-Wno-everything)", "one file reads FFmpeg's headers, which are full of warnings"},
+        {R"(cmake/ScfaGates\.cmake)", R"(/EHsc)", "a program for the build alone, which reports by exceptions"},
         {R"(tests/.*)", R"(.*)", "a test names what it looks for, and nobody plays it"},
       };
       std::vector<Elsewhere> made;
@@ -215,7 +239,9 @@ namespace
     return std::regex_match(file, check) && !std::regex_search(text, gives);
   }
 
-  /** Each option that a file of the build names is a row of cmake/settings, or stands in the list above. */
+  /**
+   * Each option that a file of the build names is a row of cmake/settings, or stands in the list above.
+   */
   Breaches OptionsInOtherPlaces(
     const Texts& texts
   )
@@ -263,11 +289,13 @@ namespace
     return breaches;
   }
 
-  // Others build a release tag of this repository for their players with
-  //   cmake --preset clang-x64-release -DSCFA_EXPECT_VERSION=<tag> -DSCFA_UI_TEXTURES=ON
-  //   cmake --build --preset clang-x64-release --target scfa_main
-  // on a clean Windows with LLVM, Visual Studio's libraries, ninja, pillow and numpy. They learn of a new name only
-  // when their release fails, and of a setting that moved out of the preset never.
+  /**
+   * Others build a release tag of this repository for their players with
+   *   cmake --preset clang-x64-release -DSCFA_EXPECT_VERSION=<tag>
+   *   cmake --build --preset clang-x64-release --target scfa_main
+   * on a clean Windows with LLVM, Visual Studio's libraries and ninja. They learn of a new name only
+   * when their release fails, and of a setting that moved out of the preset never.
+   */
   const std::vector<Need> kCallOfOthers{
     {"cmake/ScfaBuildInfo.cmake",
      "",
@@ -427,7 +455,9 @@ namespace
     return breaches;
   }
 
-  /** Classes of ours with a base I<Name> that the engine does not declare: it is a library's interface. */
+  /**
+   * Classes of ours with a base I<Name> that the engine does not declare: it is a library's interface.
+   */
   Breaches SharedInterfaces(
     const Texts& texts
   )
@@ -517,7 +547,9 @@ namespace
     return breaches;
   }
 
-  /** The brace that opens the class or function around `from`; npos when there is none. */
+  /**
+   * The brace that opens the class or function around `from`; npos when there is none.
+   */
   std::size_t BraceAround(
     const std::string& text,
     std::size_t from
@@ -533,7 +565,9 @@ namespace
     return from;
   }
 
-  /** Every name behind the colon of a class: what some class of the engine implements or extends. */
+  /**
+   * Every name behind the colon of a class: what some class of the engine implements or extends.
+   */
   std::set<std::string> Implemented(
     const Texts& texts
   )
@@ -693,9 +727,12 @@ namespace
     static const std::regex cast(
       R"((static|reinterpret)(_pointer)?_cast<[^<>]*\b(CD3DDynamicTextureSheet|RD3DTextureResource)\b[^<>]*>)"
     );
-    // The first makes that resource itself; the second is for masks, which `Finalize` has replaced by dynamic ones.
+    // The first two get it from the resource manager by its own type, whose factory makes no other class; the third is
+    // for masks, which `Finalize` has replaced by dynamic ones.
     static const std::map<std::string, std::size_t> right{
-      {"src/moho/render/d3d/CD3DDeviceResources.cpp", 1}, {"src/moho/terrain/CWldTerrainRes.cpp", 1}
+      {"src/moho/render/d3d/CD3DDeviceResources.cpp", 1},
+      {"src/moho/render/UnitReadAhead.cpp", 1},
+      {"src/moho/terrain/CWldTerrainRes.cpp", 1}
     };
     Breaches breaches;
     for (const auto& [file, text] : texts) {
@@ -743,20 +780,21 @@ namespace
     "it computes on the x87 unit",
     "it has a profile of its own",
     "it is for ARM64 only",
-    "it warns about LLVM 18's library that writes the counts, stripped like the C++ one, and a warning stops the link",
+    "it warns about LLVM's library that writes the counts, stripped like the C++ one, and a warning stops the link",
     "lld-link sees it in the objects",
-    "none is recorded, and the 64-bit one does not fit",
     "only Android's programs for the checks have a static C library",
     "only emulators run it",
     "part of -O3",
-    "the 64-bit profile does not know its functions",
     "the compiler does it for ELF programs only",
+    "the interpreter is one large function there",
     "the next row, a Debug build links with /INCREMENTAL, which excludes it",
     "the profile is its own",
     "the row before does it",
   };
 
-  /** An optimization that is left out for another reason than those, without the issue of the fault behind it. */
+  /**
+   * An optimization that is left out for another reason than those, without the issue of the fault behind it.
+   */
   Breaches FaultsWithoutAnIssue(
     const Texts& texts
   )
@@ -811,10 +849,9 @@ namespace
     const auto finds = [](const std::string& file, const std::string& from, const std::string& to) {
       ExpectFound(FaultsWithoutAnIssue, Planted(Checkout(), file, from, to), file, "no issue is named");
     };
-    const std::string unrecorded =
-      "\"-- none is recorded, and the 64-bit one does not fit (cmake/settings/fast.cmake)\"";
-    finds(released, unrecorded, "\"-- recorded games go out of step\"");
-    finds(released, unrecorded, "\"-- it crashes (docs/reference/SWITCHES.md)\"");
+    const std::string profile = "scfa_released(PROFILE \"optimized for what recorded games ran\"\n";
+    finds(released, profile, profile + "  WINDOWS+X86 \"-- recorded games go out of step\"\n");
+    finds(released, profile, profile + "  WINDOWS+X86 \"-- it crashes (docs/reference/SWITCHES.md)\"\n");
     finds(
       released,
       "THINLTO \"optimized across files\"\n",
@@ -822,12 +859,17 @@ namespace
     );
     finds(fast, "  WINDOWS -flto=thin\n", "  WINDOWS+X86 \"-- other results\"\n  WINDOWS -flto=thin\n");
     const Texts named = Planted(
-      Checkout(), released, unrecorded, "\"-- its games go out of step (https://github.com/Draiget/scfa-re/issues/1)\""
+      Checkout(),
+      released,
+      profile,
+      profile + "  WINDOWS+X86 \"-- its games go out of step (https://github.com/Draiget/scfa-re/issues/1)\"\n"
     );
     EXPECT_TRUE(FaultsWithoutAnIssue(named).empty());
   }
 
-  /** Pairs of a system and a processor that people get, though nobody has played the recorded games with them. */
+  /**
+   * Pairs of a system and a processor that people get, though nobody has played the recorded games with them.
+   */
   Breaches PairsThatNobodyPlayed(
     const Texts& texts
   )
@@ -874,7 +916,9 @@ namespace
     EXPECT_TRUE(PairsThatNobodyPlayed({{file, games + "\"4 5 6 (https://example.org/x)\")\n"}}).empty());
   }
 
-  /** On Android SCFA_PLATFORM_LINUX is on as well: a condition says whether that system is meant too. */
+  /**
+   * On Android SCFA_PLATFORM_LINUX is on as well: a condition says whether that system is meant too.
+   */
   Breaches LinuxThatForgetsAndroid(
     const Texts& texts
   )
@@ -985,7 +1029,9 @@ namespace
     }
   }
 
-  // The script plants a missing answer, two that are as good as each other and an unknown value in each dimension.
+  /**
+   * The script plants a missing answer, two that are as good as each other and an unknown value in each dimension.
+   */
   TEST(
     OptimizeRules,
     TheRowsOfTheSettingsAnswerForEachSystem
@@ -995,7 +1041,9 @@ namespace
     EXPECT_NE(said.find("cmake/settings is right"), std::string::npos) << said;
   }
 
-  /** Each profile in cmake/pgo without the file that says what the compiler found in it when it was recorded. */
+  /**
+   * Each profile in cmake/pgo without the file that says what the compiler found in it when it was recorded.
+   */
   Breaches ProfilesNobodyCanCompare(
     const Texts& texts
   )
@@ -1036,6 +1084,94 @@ namespace
     ExpectFound(ProfilesNobodyCanCompare, texts, profile, beside);
     texts.erase(beside);
     ExpectFound(ProfilesNobodyCanCompare, texts, profile, beside);
+  }
+
+  constexpr const char* kTools = "cmake/settings/tools.cmake";
+
+  /**
+   * Each profile that a release takes and that another major version of LLVM recorded than the one that builds it.
+   */
+  Breaches ProfilesOfAnotherCompiler(
+    const Texts& texts
+  )
+  {
+    static const std::regex row(R"(\nscfa_tool\(([A-Z]+) llvm RELEASE ([0-9]+)\.)");
+    static const std::regex system(R"(-(windows|linux|macos)[-.])");
+    static const std::regex other(R"(clang-[0-9]+\.matches$)");
+    static const std::regex recorded(R"(LLVM version ([0-9]+)\.)");
+    std::map<std::string, std::string, std::less<>> compilers;
+    const std::string& tools = texts.at(kTools);
+    for (std::sregex_iterator it(tools.begin(), tools.end(), row), end; it != end; ++it) {
+      compilers.emplace((*it)[1], (*it)[2]);
+    }
+    Breaches breaches;
+    for (const auto& [file, text] : texts) {
+      // one for another compiler has that one in its name (scfa_processor_profile_name)
+      if (!file.starts_with("cmake/pgo/") || !file.ends_with(".matches") || std::regex_search(file, other)) {
+        continue;
+      }
+      std::smatch named;
+      std::smatch by;
+      std::string wanted;
+      if (std::regex_search(file, named, system)) {
+        std::string upper = named[1];
+        std::ranges::transform(upper, upper.begin(), [](const unsigned char letter) {
+          return static_cast<char>(std::toupper(letter));
+        });
+        if (const auto compiler = compilers.find(upper); compiler != compilers.end()) {
+          wanted = compiler->second;
+        }
+      }
+      if (wanted.empty() || !std::regex_search(text, by, recorded) || by[1] != wanted) {
+        breaches.push_back(
+          {file,
+           1,
+           wanted.empty() ? "for a system whose compiler " + std::string(kTools) + " does not name"
+                          : "not recorded by LLVM " + wanted + ", which builds this system's game",
+           "another major version splits and inlines functions otherwise, so part of the counts fits nothing and the "
+           "game "
+           "gets slower without a word",
+           "Record it again with the new compiler, `scfa profile` and `profile --store --released`, in the pull "
+           "request that "
+           "raises it"}
+        );
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    OptimizeRules,
+    EachStoredProfileIsOfTheCompilerThatBuildsTheGame
+  )
+  {
+    Texts texts;
+    Read(texts, "cmake/pgo");
+    Read(texts, "cmake/settings");
+    const Breaches breaches = ProfilesOfAnotherCompiler(texts);
+    EXPECT_TRUE(breaches.empty()) << Tell(breaches);
+    // a raised compiler, for each system by itself
+    for (const auto& [system, profile] : std::map<std::string, std::string>{
+           {"WINDOWS", "cmake/pgo/headless-windows-x64.matches"},
+           {"LINUX", "cmake/pgo/headless-linux-x64.matches"},
+           {"MACOS", "cmake/pgo/headless-macos-arm64.matches"}
+         }) {
+      Texts planted = texts;
+      std::string& tools = planted[kTools];
+      const std::string start = "scfa_tool(" + system + " llvm RELEASE ";
+      ASSERT_NE(tools.find(start), std::string::npos) << system;
+      tools.insert(tools.find(start) + start.size(), "9");
+      ExpectFound(ProfilesOfAnotherCompiler, planted, profile, "not recorded by LLVM 9");
+      EXPECT_EQ(ProfilesOfAnotherCompiler(planted).size(), system == "WINDOWS" ? 2u : 1u) << system;
+    }
+    Texts planted = texts;
+    planted["cmake/pgo/headless-linux-x64.matches"] = "1 src/a.cpp\n";
+    ExpectFound(ProfilesOfAnotherCompiler, planted, "cmake/pgo/headless-linux-x64.matches", "not recorded by LLVM");
+    planted = texts;
+    planted["cmake/pgo/headless-macos-apple-m4-appleclang-21.matches"] = "# LLVM version 21.0.0.\n";
+    EXPECT_TRUE(ProfilesOfAnotherCompiler(planted).empty()) << "one that is only for another compiler";
+    planted["cmake/pgo/headless-beos-x64.matches"] = "# LLVM version 23.1.7.\n";
+    ExpectFound(ProfilesOfAnotherCompiler, planted, "cmake/pgo/headless-beos-x64.matches", "does not name");
   }
 
   constexpr const char* kKnownFaults = "cmake/settings/memory-ignored.txt";
@@ -1110,7 +1246,83 @@ namespace
     return breaches;
   }
 
-  /** On macOS ThreadSanitizer looks at the order of locks and speaks of it only with both of these options. */
+  constexpr const char* kFaultsOfMacOs = "tests/memory/KnownFaultsOfMacOs.cpp";
+
+  /**
+   * AddressSanitizer passes over a read in macOS itself by the name of the function that is wrong, and by no more.
+   */
+  Breaches MacOsPassedOverTooWide(
+    const Texts& texts
+  )
+  {
+    static const std::regex said(R"rx("([^"\\]*)(\\n)?")rx");
+    static const std::regex narrow(R"(interceptor_via_fun:\w+)");
+    Breaches breaches;
+    for (const auto& [file, text] : texts) {
+      if (file != kFaultsOfMacOs && file.ends_with(".cpp") && text.contains("__asan_default_suppressions()")) {
+        breaches.push_back(
+          {file,
+           1,
+           "a second place of what AddressSanitizer passes over in macOS",
+           "a program with both does not link",
+           std::string("Add its line to ") + kFaultsOfMacOs}
+        );
+      }
+    }
+    const std::string& list = texts.at(kFaultsOfMacOs);
+    const std::size_t begin = list.find("return \"");
+    if (begin == std::string::npos || !list.contains("scfa-re/issues/")) {
+      breaches.push_back(
+        {kFaultsOfMacOs,
+         1,
+         "no list, or none with an issue",
+         "nobody learns what is passed over",
+         "Mend it or this rule"}
+      );
+      return breaches;
+    }
+    for (std::sregex_iterator it(list.begin() + static_cast<std::ptrdiff_t>(begin), list.end(), said), end; it != end;
+         ++it) {
+      const std::string entry = (*it)[1].str();
+      if (!std::regex_match(entry, narrow)) {
+        breaches.push_back(
+          {kFaultsOfMacOs,
+           1,
+           entry + " is more than one function",
+           "a fault of ours that passes there stays, and `scfa test memory` says that all is well",
+           "Name the one function of the system, `interceptor_via_fun:<its name>`, and its issue in the comment"}
+        );
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    OptimizeRules,
+    TheMemoryTestsPassOverOneFunctionOfMacOs
+  )
+  {
+    Texts texts = Checkout();
+    Read(texts, "tests/memory");
+    const Breaches breaches = MacOsPassedOverTooWide(texts);
+    EXPECT_TRUE(breaches.empty()) << Tell(breaches);
+    const std::string known = "interceptor_via_fun:pdf_lexer_scan";
+    for (const std::string wide :
+         {"interceptor_name:strndup", "interceptor_via_lib:CoreGraphics", "interceptor_via_fun:*"}) {
+      Texts planted = texts;
+      std::string& list = planted[kFaultsOfMacOs];
+      ASSERT_NE(list.find(known), std::string::npos);
+      list.replace(list.find(known), known.size(), wide);
+      ExpectFound(MacOsPassedOverTooWide, planted, kFaultsOfMacOs, wide + " is more than one function");
+    }
+    Texts planted = texts;
+    planted["tests/core/Other.cpp"] = "const char* __asan_default_suppressions() { return 0; }";
+    ExpectFound(MacOsPassedOverTooWide, planted, "tests/core/Other.cpp", "a second place");
+  }
+
+  /**
+   * On macOS ThreadSanitizer looks at the order of locks and speaks of it only with both of these options.
+   */
   constexpr std::array kLockOrderOptions = {"detect_deadlocks=1", "ignore_noninstrumented_modules=0"};
 
   Breaches LockOrderUnsaid(
@@ -1282,7 +1494,9 @@ namespace
     return breaches;
   }
 
-  /** What gives the linker the runtime of AddressSanitizer on Windows in an order in which no program links. */
+  /**
+   * What gives the linker the runtime of AddressSanitizer on Windows in an order in which no program links.
+   */
   Breaches RuntimeInTheWrongPlace(
     const Texts& texts
   )
@@ -1537,7 +1751,9 @@ namespace
     );
   }
 
-  /** The sources of these tests and the list of those that also run in a build that looks for wrong memory. */
+  /**
+   * The sources of these tests and the list of those that also run in a build that looks for wrong memory.
+   */
   const Texts& LaunchTests()
   {
     static const Texts texts = [] {
@@ -1548,14 +1764,18 @@ namespace
     return texts;
   }
 
-  /** ctest counts the program as one test, so a case that lost its name there would be missed by nobody. */
+  /**
+   * ctest counts the program as one test, so a case that lost its name there would be missed by nobody.
+   */
   Breaches NativeCasesWithoutTheirNames(
     const Texts& tests
   )
   {
     constexpr const char* kList = "tests/launch/CMakeLists.txt";
     constexpr const char* kUnseen = "the memory job no longer runs it, and stays green";
-    static const std::regex native(R"(/(CompileProgramTests|GateTests|X87RegistersTests)\.cpp$)");
+    static const std::regex native(
+      R"(/(CompileProgramTests|GateTests|ReleaseCheckTests|ReleaseNotesTests|SourceGateTests|X87RegistersTests)\.cpp$)"
+    );
     static const std::regex test(R"(\bTEST(?:_F)?\(\s*(\w+),\s*(\w+)\s*\))");
     static const std::regex name(R"(\n  (\w+\.\w+)(?=\n))");
     Breaches breaches;

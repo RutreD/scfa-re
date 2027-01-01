@@ -15,7 +15,10 @@
 #   * Patches (dependencies/patches): applied in order onto a fresh baseline. A
 #     stamp file in each tree records the patches (and their hashes) it carries,
 #     so a re-run does nothing and a changed patch re-creates the tree from its
-#     baseline. A tree without a stamp (one made before this script) is adopted
+#     baseline. A second record, .scfa-tree, has the digest of a download as this
+#     script left it: one that is no longer like that holds somebody's edits, and
+#     is moved to dependencies/.downloads/<name>.kept-<8 letters> and not deleted.
+#     A tree without a stamp (one made before this script) is adopted
 #     as it is when its last patch is already applied (line endings aside),
 #     patched when it is the baseline, and re-created from the baseline otherwise.
 #
@@ -26,21 +29,20 @@
 #
 # SCFA_DEPENDENCIES_ONLY, a list of names (dxsdk for the DirectX SDK), limits a run to those;
 # the Linux build (cmake/ScfaPosix.cmake) names its own list. For example:
-#   cmake -DSCFA_DEPENDENCIES_ONLY="zlib-1.2.3;monocypher" -P cmake/ScfaDependencies.cmake
+#   cmake -DSCFA_DEPENDENCIES_ONLY="zlib;monocypher" -P cmake/ScfaDependencies.cmake
 # A run without it takes what Windows needs, and with SCFA_DEPENDENCIES_OF_ALL=ON also what only Linux, macOS and Android
 # do. SCFA_DEPENDENCIES_BUT, such a list too, leaves those out.
 #
-# FFmpeg (dependencies/ffmpeg, Draiget/ffmpeg-mirror) is the unmodified source of its release
-# with a faf/ CMake build; src/CMakeLists.txt compiles it into static libraries
-# (see docs/graphics/SCFA_SFD_COMPATIBILITY.md).
+# FFmpeg, whose sources nobody changes, is not in dependencies/ but once for all checkouts (cmake/ScfaSources.cmake).
 
 if(CMAKE_SCRIPT_MODE_FILE)
-  cmake_minimum_required(VERSION 3.25)  # standalone (cmake -P): no project policies yet
+  include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 endif()
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaLegacyNames.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaDownloads.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGitVariables.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaLibraryFolder.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaSources.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaTools.cmake")
 
 get_filename_component(_scfa_root "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
@@ -127,6 +129,45 @@ function(_scfa_delete_tree dir)
   file(REMOVE_RECURSE "${_old}")
 endfunction()
 
+# Records what the tree of a download is now, so that _scfa_retire_tree tells an edit from what this script made.
+function(_scfa_record_tree dir)
+  _scfa_folder_sha256(_sha256 "${dir}")
+  file(WRITE "${dir}/.scfa-tree" "${_sha256}\n")
+endfunction()
+
+# Makes room for a new tree of the download <name>. One that somebody changed since this script made it, or that has no
+# record of how it was (from before 2026-12-29), is kept under another name, which `scfa disk` lists.
+# https://github.com/Draiget/scfa-re/issues/885
+function(_scfa_retire_tree name)
+  set(_dir "${SCFA_DEPENDENCIES_DIR}/${name}")
+  if(NOT EXISTS "${_dir}")
+    return()
+  endif()
+  set(_was "")
+  if(EXISTS "${_dir}/.scfa-tree")
+    file(STRINGS "${_dir}/.scfa-tree" _was LIMIT_COUNT 1)
+  endif()
+  _scfa_folder_sha256(_is "${_dir}")
+  if(_is STREQUAL _was)
+    _scfa_delete_tree("${_dir}")
+    return()
+  endif()
+  string(REPLACE "/" "-" _kept "${name}")
+  string(RANDOM LENGTH 8 ALPHABET "abcdefghijklmnopqrstuvwxyz0123456789" _random)
+  set(_kept "${_scfa_downloads}/${_kept}.kept-${_random}")
+  file(MAKE_DIRECTORY "${_scfa_downloads}")
+  file(RENAME "${_dir}" "${_kept}" RESULT _failed)
+  if(_failed)
+    message(FATAL_ERROR "Dependencies: ${_dir} has to be replaced, and another program uses it: ${_failed}")
+  endif()
+  if(_was STREQUAL "")
+    set(_why "nothing says whether it held changes")
+  else()
+    set(_why "it held changes")
+  endif()
+  message(NOTICE "NOTE: dependencies/${name} is replaced, and ${_why}; it is kept as ${_kept}")
+endfunction()
+
 # Re-creates a tree from its baseline: a fresh extraction for a download, a
 # hard reset and clean for a submodule. What a submodule holds besides its
 # patch stamp (edits and new files, its patches' changes among them) goes into
@@ -161,7 +202,7 @@ function(_scfa_rebaseline name kind)
       message(FATAL_ERROR "Dependencies: could not reset dependencies/${name}: ${_scfa_git_output}")
     endif()
   else()
-    _scfa_delete_tree("${_dir}")
+    _scfa_retire_tree(${name})
     _scfa_download_tree(${name})
   endif()
 endfunction()
@@ -231,6 +272,9 @@ function(scfa_dependency_patches name kind)
     endif()
     message(STATUS "Dependencies: applied ${_patch}")
   endforeach()
+  if(NOT kind STREQUAL "submodule")
+    _scfa_record_tree("${_dir}")
+  endif()
   file(WRITE "${_stamp}" "${_want}")
 endfunction()
 
@@ -344,14 +388,19 @@ endfunction()
 # --- Downloads ------------------------------------------------------------------------
 # What each one is, its address and its digest: its row in cmake/settings/tools.cmake.
 
-# Sets <out> to one SHA-256 for the names and the contents of all files in <folder>.
+# Sets <out> to one SHA-256 for the names and the contents of all files in <folder>, without this script's own records.
 function(_scfa_folder_sha256 out folder)
   scfa_glob_pattern(_pattern "${folder}")
   file(GLOB_RECURSE _files LIST_DIRECTORIES FALSE RELATIVE "${folder}" "${_pattern}/*")
+  list(FILTER _files EXCLUDE REGEX "^[.](scfa|faf)-(download|patches|tree)$")
   list(SORT _files)
   set(_all "")
   foreach(_file IN LISTS _files)
-    file(SHA256 "${folder}/${_file}" _sha256)
+    if(IS_SYMLINK "${folder}/${_file}") # it can name a folder, or nothing
+      file(READ_SYMLINK "${folder}/${_file}" _sha256)
+    else()
+      file(SHA256 "${folder}/${_file}" _sha256)
+    endif()
     string(APPEND _all "${_sha256}  ${_file}\n")
   endforeach()
   string(SHA256 _all "${_all}")
@@ -416,6 +465,7 @@ function(_scfa_download_tree name)
   endif()
   # Before the tree gets its name: a configure that is killed in between would leave one that no new pin replaces.
   file(WRITE "${_tree}/.scfa-download" "${_library_SHA256}\n")
+  _scfa_record_tree("${_tree}")
   file(RENAME "${_tree}" "${SCFA_DEPENDENCIES_DIR}/${name}")
   file(REMOVE_RECURSE "${_scratch}")
 endfunction()
@@ -447,10 +497,88 @@ function(scfa_dependency_download name)
     endif()
     _scfa_note_missing(${name})
     message(STATUS "Dependencies: ${name} is not of the archive that is pinned now; extracting it again")
-    _scfa_delete_tree("${_dir}")
+    _scfa_retire_tree(${name})
   endif()
   _scfa_note_missing(${name})
   _scfa_download_tree(${name})
+endfunction()
+
+# Sets <out> to whether dependencies/<name> is only what an earlier commit had there as a submodule: git leaves its files
+# when a checkout goes on to a commit without it, and shows them as new ones then. Its repository stays in .git/modules,
+# from which git brings the files back for an earlier commit. With a change in it, it is not: that may be somebody's work.
+function(_scfa_former_submodule out name)
+  set(${out} OFF PARENT_SCOPE)
+  set(dir "${SCFA_DEPENDENCIES_DIR}/${name}")
+  if(NOT EXISTS "${dir}/.git" OR IS_DIRECTORY "${dir}/.git")
+    return()
+  endif()
+  file(STRINGS "${dir}/.git" text ENCODING UTF-8 LIMIT_COUNT 1)
+  if(NOT text MATCHES "^gitdir: .*/modules/dependencies/${name}$")
+    return()
+  endif()
+  # Empty when the checkout around it has no submodule there now. Not with _scfa_git, which hides that checkout from git.
+  execute_process(COMMAND "${SCFA_GIT}" -C "${dir}" rev-parse --show-superproject-working-tree
+    RESULT_VARIABLE failed OUTPUT_VARIABLE around ERROR_QUIET)
+  if(failed OR NOT around STREQUAL "")
+    return()
+  endif()
+  _scfa_git("${dir}" failed status --porcelain)
+  if(NOT failed AND _scfa_git_output STREQUAL "")
+    set(${out} ON PARENT_SCOPE)
+  endif()
+endfunction()
+
+# Brings the sources of the library <name>, which no patch changes, to where scfa_source_folder says.
+function(scfa_dependency_source name)
+  if((SCFA_DEPENDENCIES_ONLY AND NOT name IN_LIST SCFA_DEPENDENCIES_ONLY) OR name IN_LIST SCFA_DEPENDENCIES_BUT)
+    return()
+  endif()
+  _scfa_former_submodule(_former ${name})
+  if(_former)
+    _scfa_note_missing(${name})
+    message(STATUS "Dependencies: dependencies/${name} of an earlier commit goes")
+    _scfa_delete_tree("${SCFA_DEPENDENCIES_DIR}/${name}")
+  endif()
+  scfa_library_of(_library ${name})
+  scfa_source_folder(_folder ${name} _entry)
+  if(_entry)
+    scfa_cache_use("source-${name}" "${_entry}")
+  endif()
+  if(EXISTS "${_folder}/.scfa-download")
+    return()
+  endif()
+  _scfa_note_missing(${name})
+  scfa_use_download(${name} "${_library_FILE}" "${_library_SHA256}")
+  get_filename_component(_place "${_folder}" DIRECTORY)
+  if(_entry)
+    scfa_cache_lock("${_entry}")
+  endif()
+  if(NOT EXISTS "${_folder}/.scfa-download") # another checkout can have made it meanwhile
+    set(_made "")
+    if(_entry)
+      scfa_cache_begin(_made "${_entry}")
+    endif()
+    if(NOT _made)
+      string(REGEX REPLACE "/([^/]+)$" "/.\\1" _made "${_place}")
+      file(REMOVE_RECURSE "${_made}" "${_place}")
+    endif()
+    file(MAKE_DIRECTORY "${_made}")
+    _scfa_unpack("${_made}/unpacked" "${_library_FILE}" "${_library_SHA256}" "" "" ${_library_URLS})
+    file(RENAME "${_made}/unpacked/${_library_FOLDER}" "${_made}/${name}")
+    file(REMOVE_RECURSE "${_made}/unpacked")
+    file(WRITE "${_made}/${name}/.scfa-download" "${_library_SHA256}\n") # builds look at it (cmake/ScfaBuildOnce.cmake)
+    if(_entry)
+      scfa_cache_finish(_failed "${_entry}")
+      if(_failed)
+        message(FATAL_ERROR "Dependencies: the shared cache does not take ${name}: ${_failed}")
+      endif()
+    else()
+      file(RENAME "${_made}" "${_place}")
+    endif()
+  endif()
+  if(_entry)
+    scfa_cache_unlock("${_entry}")
+  endif()
 endfunction()
 
 # --- DirectX SDK (June 2010) -----------------------------------------------------------
@@ -530,11 +658,11 @@ function(_scfa_dependencies)
   scfa_library_folder(_folder zstd zstd SCFA_ZSTD_DIR)
   scfa_library_folder(_folder googletest googletest SCFA_GTEST_DIR)
   scfa_dependency_dxsdk()
-  scfa_dependency_submodule(zlib-1.2.3)
+  scfa_dependency_submodule(zlib)
   scfa_dependency_submodule(FX11)
   scfa_dependency_submodule(vulkan)
-  scfa_dependency_submodule(ffmpeg)
   scfa_dependency_download(dxc)
+  scfa_dependency_source(ffmpeg)
   scfa_dependency_download(libjuice)
   scfa_dependency_download(libplum)
   scfa_dependency_download(libdatachannel)
@@ -542,6 +670,7 @@ function(_scfa_dependencies)
   scfa_dependency_download(plog)
   scfa_dependency_download(mbedtls)
   scfa_dependency_download(monocypher)
+  scfa_dependency_download(xz)
   scfa_dependency_download(DirectXTex)
   scfa_dependency_download(imgui)
   scfa_dependency_download(SDL3)
@@ -561,7 +690,8 @@ function(_scfa_dependencies)
     scfa_dependency_download(dxc-directx-headers)
     # Android only.
     scfa_dependency_download(libarchive)
-    scfa_dependency_download(xz)
+    # Only for our own checks (tools/architecture-guard), which name it.
+    scfa_dependency_download(flatbuffers)
   endif()
   if(freetype)
     scfa_dependency_download(freetype)
@@ -579,7 +709,6 @@ function(_scfa_dependencies)
     scfa_dependency_download(googletest)
   endif()
 
-  scfa_dependency_patches(zlib-1.2.3 submodule)
   scfa_dependency_patches(libplum download)
   scfa_dependency_patches(libjuice download)
   scfa_dependency_patches(libdatachannel download)
@@ -608,7 +737,7 @@ endfunction()
 # fails instead of waiting when another process writes it.
 function(_scfa_init_submodules)
   set(names ${ARGN})
-  list(FILTER names INCLUDE REGEX "^(zlib-1\\.2\\.3|FX11|vulkan|ffmpeg)$")
+  list(FILTER names INCLUDE REGEX "^(zlib|FX11|vulkan)$")
   _scfa_git("${_scfa_root}" failed rev-parse --git-common-dir)
   if(names AND NOT failed)
     _scfa_git_path(common "${_scfa_root}" "${_scfa_git_output}")

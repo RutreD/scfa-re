@@ -70,12 +70,16 @@ namespace scfa::remote
     CViewPackets();
     ~CViewPackets() override;
 
-    /** The armies the last beat was built for (the sim's army count). */
+    /**
+     * The armies the last beat was built for (the sim's army count).
+     */
     [[nodiscard]] std::int32_t ArmyCount() const noexcept
     {
       return mArmySlots;
     }
-    /** The views the last beat was built for: one per army, then one per team with `EnableTeams`. */
+    /**
+     * The views the last beat was built for: one per army, then one per team with `EnableTeams`.
+     */
     [[nodiscard]] std::size_t ViewSlots() const noexcept
     {
       return mPackets.size();
@@ -112,7 +116,9 @@ namespace scfa::remote
     {
       return mTeamsOn;
     }
-    /** The team view of an army's view; the army's own without teams. */
+    /**
+     * The team view of an army's view; the army's own without teams.
+     */
     [[nodiscard]] std::size_t TeamSlotOf(
       const std::size_t army
     ) const noexcept
@@ -121,26 +127,43 @@ namespace scfa::remote
         ? static_cast<std::size_t>(mArmySlots + mTeamOfArmy[army])
         : army;
     }
-    /** How many teams there are. */
+    /**
+     * How many teams there are.
+     */
     [[nodiscard]] std::size_t TeamCount() const noexcept
     {
       return mTeams.size();
     }
-    /** A team's view slot. */
+    /**
+     * A team's view slot.
+     */
     [[nodiscard]] std::size_t TeamSlot(
       const std::size_t team
     ) const noexcept
     {
       return static_cast<std::size_t>(mArmySlots) + team;
     }
-    /** The armies that share a team's id map, with or without views still, and whether or not cut from it since. */
+    /**
+     * The armies that share a team's id map, with or without views still, and whether or not cut from it since.
+     */
     [[nodiscard]] const std::vector<std::int32_t>& TeamMembers(
       const std::size_t team
     ) const noexcept
     {
       return mTeams[team].members;
     }
-    /** The team's armies that are still in it, one bit each. */
+    /**
+     * Whether a view is the observer view (`EnableObserverView`), which each player who watches it gets on their own.
+     */
+    [[nodiscard]] bool IsObserverSlot(
+      const std::size_t slot
+    ) const noexcept
+    {
+      return mObserverTeam >= 0 && slot == TeamSlot(static_cast<std::size_t>(mObserverTeam));
+    }
+    /**
+     * The team's armies that are still in it, one bit each.
+     */
     [[nodiscard]] std::uint32_t TeamMask(
       const std::size_t team
     ) const noexcept
@@ -180,27 +203,35 @@ namespace scfa::remote
     {
       mSkipCivilians = true;
     }
-    /** Builds views only for the armies of these bits from the next beat on: a game server's players. */
+    /**
+     * Builds views only for the armies of these bits from the next beat on: a game server's players.
+     */
     void SetViewArmies(
       const std::uint32_t armies
     ) noexcept
     {
       mViewArmies = armies;
     }
-    /** Whether the last beat built `army`'s view. */
+    /**
+     * Whether the last beat built `army`'s view.
+     */
     [[nodiscard]] bool HasView(
       std::int32_t army
     ) const
     {
       return mHasView[static_cast<std::size_t>(army)] != 0u;
     }
-    /** Wall time spent building views since the start, in seconds (`AddBuildTime`). */
+    /**
+     * Wall time spent building views since the start, in seconds (`AddBuildTime`).
+     */
     [[nodiscard]] double BuildSeconds() const noexcept
     {
       return mBuildSeconds;
     }
 
-    /** The steps of a beat's views on the sim thread, in order, timed with `EnablePhaseTimes`. */
+    /**
+     * The steps of a beat's views on the sim thread, in order, timed with `EnablePhaseTimes`.
+     */
     enum class EViewPhase : std::uint8_t
     {
       Read,       // the change set read once for every view
@@ -221,8 +252,10 @@ namespace scfa::remote
       Lua,        // the Lua lane
       Count
     };
-    /** One step's time over every beat: its wall time; for a step done one view at a time, the sum and the slowest
-     * view's. */
+    /**
+     * One step's time over every beat: its wall time; for a step done one view at a time, the sum and the slowest
+     * view's.
+     */
     struct SPhaseTime
     {
       double wall = 0.0;
@@ -230,7 +263,9 @@ namespace scfa::remote
       double viewMax = 0.0;
       double teamViews = 0.0; // the team views' share of `viewSum`
     };
-    /** Times each step of the views from the next beat on (headless's `--view-bench`). */
+    /**
+     * Times each step of the views from the next beat on (headless's `--view-bench`).
+     */
     void EnablePhaseTimes() noexcept
     {
       mPhaseTimesOn = true;
@@ -256,26 +291,34 @@ namespace scfa::remote
     {
       mDirectUpdates = direct;
     }
-    /** With direct updates: plain entities and props share `records` (not owned). */
+    /**
+     * With direct updates: plain entities and props share `records` (not owned).
+     */
     void SetSharedRecords(
       CSharedEntityRecords* const records
     ) noexcept
     {
       mSharedRecords = records;
     }
-    /** Before the first beat: `BlipSights` lists each beat's changes. */
+    /**
+     * Before the first beat: `BlipSights` lists each beat's changes.
+     */
     void TrackBlipSights() noexcept
     {
       mTrackSights = true;
     }
-    /** Before the first beat: `BlipSights` also tells what the armies of these bits see while they have no view. */
+    /**
+     * Before the first beat: `BlipSights` also tells what the armies of these bits see while they have no view.
+     */
     void SetSightArmies(
       const std::uint32_t armies
     ) noexcept
     {
       mSightArmies = armies;
     }
-    /** The last beat's direct updates for `army`, in the change set's id order. */
+    /**
+     * The last beat's direct updates for `army`, in the change set's id order.
+     */
     [[nodiscard]] const std::vector<SDirectUpdate>& Direct(
       const std::int32_t army
     ) const
@@ -283,7 +326,9 @@ namespace scfa::remote
       return mDirect[static_cast<std::size_t>(army)];
     }
 
-    /** The last beat's entity lanes for `army`, in the change set's id order. */
+    /**
+     * The last beat's entity lanes for `army`, in the change set's id order.
+     */
     [[nodiscard]] const moho::SSyncData& Packet(
       std::int32_t army
     ) const
@@ -294,14 +339,18 @@ namespace scfa::remote
   protected:
     void OnBeatChanges(moho::Sim& sim, const moho::SSyncData& packet) override;
 
-    /** The views' packets of a sealed beat are ready (`Packet`). */
+    /**
+     * The views' packets of a sealed beat are ready (`Packet`).
+     */
     virtual void OnViewPackets(
       moho::Sim& sim
     )
     {
       (void)sim;
     }
-    /** In `OnViewPackets`, with `TrackBlipSights`: the blips whose unit other views see than last beat. */
+    /**
+     * In `OnViewPackets`, with `TrackBlipSights`: the blips whose unit other views see than last beat.
+     */
     [[nodiscard]] const std::vector<SBlipSight>& BlipSights() const noexcept
     {
       return mBlipSights;
@@ -319,7 +368,9 @@ namespace scfa::remote
     static constexpr std::uint32_t kNoVisions = 0xFFFFFFFFu;
     static constexpr std::size_t kBlipViews = 32; // `kMaxViews`
 
-    /** What the views' clients hold of one entity beyond its packed data; a bit per view. */
+    /**
+     * What the views' clients hold of one entity beyond its packed data; a bit per view.
+     */
     struct SEntityViews
     {
       std::uint32_t created = 0;             // the views' `mInterfaceCreated`
@@ -329,7 +380,9 @@ namespace scfa::remote
       std::uint32_t seeing = 0;              // with `TrackBlipSights`, a blip: the views that see its unit
     };
 
-    /** One changed entity as every view reads it: read once a beat, written back after the views. */
+    /**
+     * One changed entity as every view reads it: read once a beat, written back after the views.
+     */
     struct SChangedView
     {
       SDirectUpdate::STarget target;
@@ -350,14 +403,18 @@ namespace scfa::remote
       std::uint32_t firstBlipRecord = 0;
     };
 
-    /** One team's view. */
+    /**
+     * One team's view.
+     */
     struct STeam
     {
       std::vector<std::int32_t> members;
       std::uint32_t mask = 0; // `members` not cut from it, one bit each
       bool observer = false;  // plan WP13.6: the view of everything (army -1); `members` are the players watching it
     };
-    /** Plan WP13.6: the observer view's slot bit, while a player watches it. */
+    /**
+     * Plan WP13.6: the observer view's slot bit, while a player watches it.
+     */
     [[nodiscard]] std::uint32_t ObserverBit() const noexcept
     {
       return mObserverTeam >= 0 && mWatching != 0u
@@ -365,33 +422,55 @@ namespace scfa::remote
         : 0u;
     }
 
-    /** The teams from who's allied with whom now. */
+    /**
+     * The teams from who's allied with whom now.
+     */
     void BuildTeams(const moho::Sim& sim);
-    /** Cuts from its team every army no longer a mutual ally of the rest; warns once when two teams become allies. */
+    /**
+     * Cuts from its team every army no longer a mutual ally of the rest; warns once when two teams become allies.
+     */
     void CheckTeams(const moho::Sim& sim);
-    /** The first army still in a team: whose sight shows the team what isn't any member's own. */
+    /**
+     * The first army still in a team: whose sight shows the team what isn't any member's own.
+     */
     [[nodiscard]] std::int32_t TeamLead(const STeam& team) const noexcept;
-    /** What a view does with an entity: the oracle's answer for an army's view, or as the section above says. */
+    /**
+     * What a view does with an entity: the oracle's answer for an army's view, or as the section above says.
+     */
     [[nodiscard]] SViewVisibility
     VisibilityFor(const moho::Sim& sim, std::int32_t view, const SEntityFacts& facts) const;
-    /** The army whose recon record a view shows of a blip: its own, or the first of its team that has one. */
+    /**
+     * The army whose recon record a view shows of a blip: its own, or the first of its team that has one.
+     */
     [[nodiscard]] std::int32_t ReconArmyFor(std::int32_t view, const SEntityFacts& facts) const noexcept;
 
-    /** Fills `mChanged` from the change set; the views only read the sim from here on. */
+    /**
+     * Fills `mChanged` from the change set; the views only read the sim from here on.
+     */
     void ReadChangedEntities(moho::Sim& sim);
-    /** The range `army`'s view last copied from a blip's creator (`SyncForView`), read before the views run. */
+    /**
+     * The range `army`'s view last copied from a blip's creator (`SyncForView`), read before the views run.
+     */
     [[nodiscard]] bool ViewVision(const SChangedView& changed, std::size_t army, std::uint32_t& vision) const;
-    /** Which of a blip's updates each view gets. */
+    /**
+     * Which of a blip's updates each view gets.
+     */
     void MatchBlipViews(moho::Sim& sim, SChangedView& changed);
-    /** What the views changed goes into `mEntityViews`. */
+    /**
+     * What the views changed goes into `mEntityViews`.
+     */
     void WriteChangedEntities();
 
     void SyncForView(moho::Sim& sim, std::int32_t army, SChangedView& changed, moho::SSyncData& out);
 
   protected:
-    /** A new beat's views are about to be built. */
+    /**
+     * A new beat's views are about to be built.
+     */
     virtual void OnBeatStarting() {}
-    /** Plan WP13.6: `army`'s player watches the observer view from this beat on; their client needs it whole. */
+    /**
+     * Plan WP13.6: `army`'s player watches the observer view from this beat on; their client needs it whole.
+     */
     virtual void OnWatchingEverything(
       std::size_t army
     )
@@ -399,15 +478,20 @@ namespace scfa::remote
       (void)army;
     }
 
-    /** Adds the time from this beat's start to now to `BuildSeconds` (once the views are built). */
+    /**
+     * Adds the time from this beat's start to now to `BuildSeconds` (once the views are built).
+     */
     void AddBuildTime() noexcept
     {
       mBuildSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - mBuildStart).count();
     }
-    /** With phase times: the time since the last mark (or the beat's start) goes to `phase`, with the views' own times.
+    /**
+     * With phase times: the time since the last mark (or the beat's start) goes to `phase`, with the views' own times.
      */
     void MarkPhase(EViewPhase phase) noexcept;
-    /** With phase times: runs `work` and records its time as view `slot`'s in the step under way. */
+    /**
+     * With phase times: runs `work` and records its time as view `slot`'s in the step under way.
+     */
     template <class Work>
     void TimeView(
       const std::size_t slot,
@@ -422,14 +506,18 @@ namespace scfa::remote
       work();
       mViewSeconds[slot] = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     }
-    /** The facts of `Entities()[index]`, read this beat. */
+    /**
+     * The facts of `Entities()[index]`, read this beat.
+     */
     [[nodiscard]] const SEntityFacts& ChangedFacts(
       const std::size_t index
     ) const noexcept
     {
       return mChanged[index].facts;
     }
-    /** The views that keep an entity with these facts (`ViewsThatSee`, by slot), one bit each. */
+    /**
+     * The views that keep an entity with these facts (`ViewsThatSee`, by slot), one bit each.
+     */
     [[nodiscard]] std::uint32_t ViewsKeeping(const moho::Sim& sim, const SEntityFacts& facts) const;
 
   private:

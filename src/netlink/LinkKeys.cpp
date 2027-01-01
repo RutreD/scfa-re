@@ -12,7 +12,9 @@ namespace scfa::netlink
 {
   namespace
   {
-    // Keeps these hashes apart from every other use of the same primitives.
+    /**
+     * Keeps these hashes apart from every other use of the same primitives.
+     */
     constexpr char kDomain[] = "faf-netlink-lane-keys-1";
     constexpr std::uint8_t kLabelOffererSends = 1;
     constexpr std::uint8_t kLabelAnswererSends = 2;

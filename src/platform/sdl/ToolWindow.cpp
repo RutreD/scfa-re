@@ -5,8 +5,10 @@
 #include "platform/sdl/ToolWindow.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -14,11 +16,16 @@
 #include "imgui.h"
 #include "imgui_impl_sdl3.h"
 #include "imgui_impl_sdlrenderer3.h"
+#include "imgui_internal.h"
 
 #include "scfa/core/utils/Logging.h"
+#include "platform/PrivateClipboard.h"
 #include "platform/Window.h"
+#include "platform/sdl/MouseButtonEdge.h"
+#include "platform/sdl/TestInput.h"
 #include "platform/sdl/ToolWindowOwner.h"
 #include "platform/sdl/WindowSdlPlatform.h"
+#include "platform/sdl/scripted-input/Dispatch.h"
 
 namespace platform::tools
 {
@@ -27,8 +34,10 @@ namespace platform::tools
     std::vector<ToolWindow*> gToolWindows;
     bool gHookInstalled = false;
 
-    // A font with more than ImGui's built-in Latin glyphs, for log lines and Lua sources in other
-    // scripts: the first of the system's that exists. ImGui 1.92 makes glyphs as they are drawn.
+    /**
+     * A font with more than ImGui's built-in Latin glyphs, for log lines and Lua sources in other
+     * scripts: the first of the system's that exists. ImGui 1.92 makes glyphs as they are drawn.
+     */
     void AddSystemFont(
       ImGuiIO& io
     )
@@ -54,17 +63,25 @@ namespace platform::tools
       }
       (void)io.Fonts->AddFontDefault();
     }
-    // A frame at most this often while the window gets input, and for content changes alone.
+    /**
+     * A frame at most this often while the window gets input, and for content changes alone.
+     */
     constexpr Uint64 kInputFrameMs = 16u;
     constexpr Uint64 kContentFrameMs = 100u;
-    // How long after an event the window keeps the input rate: ImGui's tooltip delay (0.4 s by
-    // default) and hover states need frames with no event of their own.
+    /**
+     * How long after an event the window keeps the input rate: ImGui's tooltip delay (0.4 s by
+     * default) and hover states need frames with no event of their own.
+     */
     constexpr Uint64 kInputSettleMs = 1000u;
-    // ImGui applies a scroll request or a new layout one frame after the one that asked.
+    /**
+     * ImGui applies a scroll request or a new layout one frame after the one that asked.
+     */
     constexpr int kContentFrames = 2;
 
-    // Whether SDL minimizes this window as soon as another one takes the keyboard: full screen in a display mode of its
-    // own. Not on Wayland, and on X11 not under a Wayland desktop, where a mode is only made to look like one.
+    /**
+     * Whether SDL minimizes this window as soon as another one takes the keyboard: full screen in a display mode of its
+     * own. Not on Wayland, and on X11 not under a Wayland desktop, where a mode is only made to look like one.
+     */
     [[nodiscard]] bool MinimizesOnFocusLoss(
       SDL_Window* const window
     )
@@ -78,14 +95,160 @@ namespace platform::tools
       const std::string_view driver = SDL_GetCurrentVideoDriver();
       return driver != "wayland" && (driver != "x11" || SDL_getenv("WAYLAND_DISPLAY") == nullptr);
     }
+
+    /**
+     * The SDL backend's capture choice for the current context, rebuilt from public state because it
+     * offers a setter and no getter: it captures only on the drivers it also marks
+     * PlatformHasViewports, EnabledAfterDrag on X11 and Enabled elsewhere. Read from this context's
+     * own IO, so each context gets its own choice back.
+     */
+    [[nodiscard]] ImGui_ImplSDL3_MouseCaptureMode OriginalMouseCaptureMode()
+    {
+      if ((ImGui::GetIO().BackendFlags & ImGuiBackendFlags_PlatformHasViewports) == 0) {
+        return ImGui_ImplSDL3_MouseCaptureMode_Disabled;
+      }
+      const char* const driver = SDL_GetCurrentVideoDriver();
+      if (driver != nullptr && std::string_view(driver) == "x11") {
+        return ImGui_ImplSDL3_MouseCaptureMode_EnabledAfterDrag;
+      }
+      return ImGui_ImplSDL3_MouseCaptureMode_Enabled;
+    }
+  } // namespace
+
+  // The tool receives its events after submission, sometimes after the script has already stopped.
+  // Only a scripted tool owns this storage. Other windows take the ordinary ImGui path.
+  struct ToolWindow::ScriptedMouse
+  {
+    std::vector<SDL_MouseButtonEvent> pending;
+    std::array<Uint64, 3> delivered{};
+    int throughRelease = 0;
+    bool suppressed = false;
+
+    [[nodiscard]] bool Take(
+      const SDL_MouseButtonEvent& press
+    )
+    {
+      const auto it = std::lower_bound(
+        pending.begin(), pending.end(), press.timestamp, [](const SDL_MouseButtonEvent& item, const Uint64 timestamp) {
+        return item.timestamp < timestamp;
+      }
+      );
+      if (it == pending.end() || !window::sdl::SameMouseButtonEdge(*it, press)) {
+        return false;
+      }
+      // SDL preserves order. Skip earlier deliveries without shifting a run of clicks.
+      if (it + 1 == pending.end()) {
+        pending.clear();
+      } else {
+        it->type = SDL_EVENT_FIRST;
+      }
+      return true;
+    }
+
+    /**
+     * `before`: how many events waited for the tool's next frame before ImGui got this one.
+     */
+    void Follow(
+      const SDL_MouseButtonEvent& button,
+      const int before
+    )
+    {
+      if (button.button >= SDL_BUTTON_LEFT && button.button <= SDL_BUTTON_RIGHT) {
+        auto& stamp = delivered[button.button - SDL_BUTTON_LEFT];
+        if (stamp && !button.down) {
+          // The backend tests for a drag at one point. A lone up with no drag can never start
+          // one. Let the next physical click take capture at once in that case.
+          constexpr std::array buttons{ImGuiMouseButton_Left, ImGuiMouseButton_Middle, ImGuiMouseButton_Right};
+          const auto& waiting = ImGui::GetCurrentContext()->InputEventsQueue;
+          const int queued = waiting.Size;
+          // The button that ImGui lets go need not be SDL's: on a Mac a left click with Control is a right one.
+          int released = buttons[button.button - SDL_BUTTON_LEFT];
+          if (queued > before && waiting.back().Type == ImGuiInputEventType_MouseButton) {
+            released = waiting.back().MouseButton.Button;
+          }
+          if (queued > 1 || ImGui::IsMouseDragging(released, 1.0f)) {
+            throughRelease = queued;
+          }
+        }
+        stamp = button.down && Take(button) ? button.timestamp : 0;
+      }
+      UpdateCapture();
+    }
+
+    void AfterFrame(
+      const ImGuiContext& context
+    )
+    {
+      // NewFrame moves a prefix to the trail. Later arrivals must not extend the wait.
+      throughRelease = std::clamp(throughRelease - context.InputEventsTrail.Size, 0, context.InputEventsQueue.Size);
+      if (!throughRelease) {
+        UpdateCapture();
+      }
+    }
+
+    void UpdateCapture()
+    {
+      // The SDL backend checks capture before ImGui consumes input. On X11 it can still see the old drag.
+      const bool active = throughRelease || std::ranges::any_of(delivered, [](const Uint64 stamp) {
+        return stamp != 0;
+      });
+      if (active != suppressed) {
+        ImGui_ImplSDL3_SetMouseCaptureMode(
+          active ? ImGui_ImplSDL3_MouseCaptureMode_Disabled : OriginalMouseCaptureMode()
+        );
+        suppressed = active;
+      }
+    }
+  };
+
+  namespace
+  {
+    /**
+     * A real release still belongs to the physical key. Only cancellation of a
+     * delivered script press needs to lift a sided key in addition to its mask.
+     */
+    struct ToolModifier
+    {
+      SDL_Keycode key;
+      SDL_Keymod left;
+      SDL_Keymod right;
+      ImGuiKey mask;
+      ImGuiKey side;
+    };
+
+    constexpr ToolModifier kToolModifiers[] = {
+      {SDLK_LSHIFT, SDL_KMOD_LSHIFT, SDL_KMOD_RSHIFT, ImGuiMod_Shift, ImGuiKey_LeftShift},
+      {SDLK_LCTRL, SDL_KMOD_LCTRL, SDL_KMOD_RCTRL, ImGuiMod_Ctrl, ImGuiKey_LeftCtrl},
+      {SDLK_LALT, SDL_KMOD_LALT, SDL_KMOD_RALT, ImGuiMod_Alt, ImGuiKey_LeftAlt},
+    };
+
+    void ClearToolModifiers(
+      ImGuiContext* const context,
+      const SDL_Keymod delivered,
+      const SDL_Keymod ended,
+      const SDL_Keycode cancelled
+    )
+    {
+      ImGuiContext* const prior = ImGui::GetCurrentContext();
+      ImGui::SetCurrentContext(context);
+      auto& io = ImGui::GetIO();
+      for (const auto& modifier : kToolModifiers) {
+        if (modifier.key == cancelled || (ended & delivered & modifier.left) != 0) {
+          io.AddKeyEvent(modifier.mask, (delivered & modifier.right) != 0);
+        }
+        if (modifier.key == cancelled) {
+          io.AddKeyEvent(modifier.side, false);
+        }
+      }
+      ImGui::SetCurrentContext(prior);
+    }
   } // namespace
 
   // The window system's hook (WindowSdlPlatform.h): an event for a tool window goes to its ImGui.
   bool HandleToolEvent(
-    const void* const sdlEvent
+    SDL_Event& event
   )
   {
-    const auto& event = *static_cast<const SDL_Event*>(sdlEvent);
     SDL_Window* const window = SDL_GetWindowFromEvent(&event);
     if (window == nullptr) {
       return false;
@@ -100,9 +263,50 @@ namespace platform::tools
       }
       ImGuiContext* const previous = ImGui::GetCurrentContext();
       ImGui::SetCurrentContext(tool->mContext);
+      const int before = tool->mContext->InputEventsQueue.Size;
       // The release of the key that closes the window too: until ImGui hears of it, the key is held for it.
-      (void)ImGui_ImplSDL3_ProcessEvent(&event);
+      const bool processed = ImGui_ImplSDL3_ProcessEvent(&event);
+      if (
+        processed && tool->mScriptedMouse &&
+        (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP)
+      ) {
+        tool->mScriptedMouse->Follow(event.button, before);
+      }
       const bool isKey = event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP;
+      namespace steps = platform::window::test::steps;
+      if (auto* const script = isKey && processed ? steps::Receiving() : nullptr) {
+        // Retire only the delivered side and its aggregate. Sending an ordinary up
+        // through FollowClosingKey would operate the tool on a refused release.
+        const auto cancel =
+          [](const SDL_WindowID id, const SDL_Keycode key, const SDL_Scancode scan, const SDL_Keymod delivered) {
+          auto* const target = SDL_GetWindowFromID(id);
+          for (auto* const owner : gToolWindows) {
+            if (!target || owner->mWindow != target) {
+              continue;
+            }
+            if (owner->mClosingKey == scan) {
+              owner->mClosingKey = 0;
+            }
+            ClearToolModifiers(owner->mContext, delivered, SDL_KMOD_NONE, key);
+            return;
+          }
+        };
+        tool->mScriptModifiers = steps::ObserveToolModifier(*script, event.key, cancel);
+      }
+      if (processed && event.type == SDL_EVENT_KEY_UP) {
+        auto& pending = tool->mPendingMask;
+        const auto& key = event.key;
+        if (
+          pending.timestamp && key.timestamp == pending.timestamp && key.key == pending.key && key.which == 0 &&
+          key.raw == 0 && !key.repeat && !key.down
+        ) {
+          // The last admitted up is the last use of this mask in the tool's SDL queue.
+          if (pending.ended) {
+            ClearToolModifiers(tool->mContext, key.mod, pending.ended, SDLK_UNKNOWN);
+          }
+          pending = {};
+        }
+      }
       const bool closed = isKey && tool->FollowClosingKey(event.key);
       ImGui::SetCurrentContext(previous);
       if (closed) {
@@ -150,21 +354,98 @@ namespace platform::tools
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+    // Lines and circles lie where they did before Dear ImGui 1.93. https://github.com/ocornut/imgui/issues/9504
+    io.ConfigDebugDrawListDefaultsToStrokeLegacy = true;
     // An idle window isn't drawn, so a blinking caret would stop in whichever phase it was.
     io.ConfigInputTextCursorBlink = false;
     ImGui::StyleColorsDark();
     // SDL_SOFTWARE_RENDERER samples SDL_RenderGeometry with nearest-neighbor filtering,
-    // whereas ImGui's baked line textures require bilinear filtering (otherwise 1px lines
-    // such as InputText carets get a stray pixel hook at one end).
+    // whereas ImGui's smooth lines are textures that require bilinear filtering (otherwise 1px lines
+    // such as InputText carets get a stray pixel hook at one end). Without them lines have hard edges.
     io.Fonts->Flags |= ImFontAtlasFlags_NoBakedLines;
-    ImGui::GetStyle().AntiAliasedLinesUseTex = false;
     AddSystemFont(io);
     (void)ImGui_ImplSDL3_InitForSDLRenderer(mWindow, mRenderer);
+    // The SDL backend bypasses the main window's clipboard. Keep its own callbacks
+    // per context so it still owns the lifetime of any desktop text it returns.
+    auto& clipboard = ImGui::GetPlatformIO();
+    mReadDesktopClipboard = clipboard.Platform_GetClipboardTextFn;
+    mWriteDesktopClipboard = clipboard.Platform_SetClipboardTextFn;
+    clipboard.Platform_ClipboardUserData = this;
+    clipboard.Platform_GetClipboardTextFn = [](ImGuiContext* context) -> const char* {
+      if (const char* const text = window::PrivateClipboardText()) {
+        return text;
+      }
+      const auto* const owner = static_cast<ToolWindow*>(ImGui::GetPlatformIO().Platform_ClipboardUserData);
+      return owner->mReadDesktopClipboard ? owner->mReadDesktopClipboard(context) : nullptr;
+    };
+    clipboard.Platform_SetClipboardTextFn = [](ImGuiContext* context, const char* text) {
+      (void)window::WriteWindowClipboard(text, [context, text] {
+        const auto* const owner = static_cast<ToolWindow*>(ImGui::GetPlatformIO().Platform_ClipboardUserData);
+        if (!owner->mWriteDesktopClipboard) {
+          return false;
+        }
+        owner->mWriteDesktopClipboard(context, text);
+        return true;
+      });
+    };
     (void)ImGui_ImplSDLRenderer3_Init(mRenderer);
     ImGui::SetCurrentContext(previous);
 
     if (!gHookInstalled) {
       platform::window::sdl::SetToolEventHook(&HandleToolEvent);
+      window::test::SetToolPressHook([](const window::test::ToolPress change, const SDL_MouseButtonEvent& press) {
+        using window::test::ToolPress;
+        auto* const target = SDL_GetWindowFromID(press.windowID);
+        for (auto* const tool : gToolWindows) {
+          if (tool->mWindow != target) {
+            continue;
+          }
+          auto& mouse = tool->mScriptedMouse;
+          if (change == ToolPress::Prepare) {
+            // Allocate before changing device state, never while SDL is invoking callbacks.
+            if (!mouse) {
+              mouse = std::make_unique<ScriptedMouse>();
+            }
+            auto& pending = mouse->pending;
+            if (pending.size() == pending.capacity()) {
+              pending.reserve(pending.size() * 2 + 1);
+            }
+          } else if (change == ToolPress::Queued) {
+            mouse->pending.push_back(press);
+          } else if (
+            mouse && !mouse->Take(press) && mouse->delivered[press.button - SDL_BUTTON_LEFT] == press.timestamp
+          ) {
+            // SDL refused even the cleanup up. End only the tool's copy of this press.
+            // Do not change any device state or turn the refusal into successful input.
+            SDL_Event release{};
+            release.button = press;
+            release.button.type = SDL_EVENT_MOUSE_BUTTON_UP;
+            release.button.down = false;
+            (void)HandleToolEvent(release);
+          }
+          return;
+        }
+      });
+      const auto queued = [](const SDL_KeyboardEvent& up, const SDL_Keymod mask) {
+        auto* const target = SDL_GetWindowFromID(up.windowID);
+        for (auto* const tool : gToolWindows) {
+          if (tool->mWindow == target) {
+            tool->mPendingMask = {up.timestamp, up.key, mask};
+            return;
+          }
+        }
+      };
+      const auto ended = [](const SDL_Keymod released) {
+        for (auto* const tool : gToolWindows) {
+          const auto observed = std::exchange(tool->mScriptModifiers, 0);
+          if (released & observed) {
+            ClearToolModifiers(tool->mContext, observed, released, SDLK_UNKNOWN);
+          }
+          auto& pending = tool->mPendingMask;
+          pending.ended |= pending.relayed & released;
+        }
+      };
+      window::test::steps::SetToolMaskHooks({queued, ended});
       gHookInstalled = true;
     }
     gToolWindows.push_back(this);
@@ -219,11 +500,13 @@ namespace platform::tools
     }
   }
 
-  // The window closes as the key comes up, not as it goes down. The keyboard then goes to the game, and SDL forgets the
-  // keys that are held when it does: a key still down would repeat there as one just pressed, open the window again,
-  // and so on for as long as it is held. For the same reason a key that repeats here, held since it opened the window,
-  // does not close it. Only Windows tells SDL's first event of such a key from a press (WindowSdlWindows.cpp);
-  // elsewhere one held for just one repeat does close it.
+  /**
+   * The window closes as the key comes up, not as it goes down. The keyboard then goes to the game, and SDL forgets the
+   * keys that are held when it does: a key still down would repeat there as one just pressed, open the window again,
+   * and so on for as long as it is held. For the same reason a key that repeats here, held since it opened the window,
+   * does not close it. Only Windows tells SDL's first event of such a key from a press (WindowSdlWindows.cpp);
+   * elsewhere one held for just one repeat does close it.
+   */
   bool ToolWindow::FollowClosingKey(
     const SDL_KeyboardEvent& key
   )
@@ -333,6 +616,9 @@ namespace platform::tools
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    if (mScriptedMouse && mScriptedMouse->throughRelease) {
+      mScriptedMouse->AfterFrame(*mContext);
+    }
 
     const ImGuiViewport* const viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);

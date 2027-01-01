@@ -1,5 +1,5 @@
--- Remastered UI look (Options > Interface): FAF's confirmation dialog in a game (UIUtil.QuickDialog: quit, exit,
--- surrender, an alliance offer) as a glass window. FAF's dialog stays underneath as it is (its text, its buttons'
+-- Remastered UI look (Options > Interface): FAF's confirmation dialog (UIUtil.QuickDialog: quit, exit, surrender,
+-- an alliance offer, leaving a lobby) as a glass window. FAF's dialog stays underneath as it is (its text, its buttons'
 -- clicks, Enter and Esc, what the caller gets back); only its frame is left out, and the glass plate and buttons are
 -- drawn over it, each glass button pressing FAF's.
 
@@ -55,11 +55,23 @@ function Dress(popup, frames, labels)
         for _, b in buttons do
             local button = b.button
             button:Hide()
-            canvas.Button(list, x, y, bw, kButtonHeight, LOC(b.label or ''), n == 3 and 14 or 15, function()
+            local size = n == 3 and 14 or 15
+            local shown = canvas.Button(list, x, y, bw, kButtonHeight, LOC(b.label or ''), size, function()
                 if not IsDestroyed(button) then
                     button:OnClick()
                 end
             end, { c = 7, inset = 5, color = 'ffeef8fa' })
+            -- a caller may change FAF's label later (its display settings question counts the seconds on the button)
+            local label = button.label
+            local SetText = label and label.SetText
+            if SetText then
+                label.SetText = function(self, text)
+                    SetText(self, text)
+                    if not IsDestroyed(shown) then
+                        shown:SetText(text)
+                    end
+                end
+            end
             x = x + bw + kButtonGap
         end
     end

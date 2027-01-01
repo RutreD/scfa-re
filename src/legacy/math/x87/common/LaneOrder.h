@@ -10,8 +10,10 @@
 
 namespace fa::x87::detail
 {
-  /// Whether `kLanes` floats stored at `out` in order start inside those at `in`: a stored lane is then read
-  /// as a later operand.
+  /**
+   * Whether `kLanes` floats stored at `out` in order start inside those at `in`: a stored lane is then read
+   * as a later operand.
+   */
   template <std::size_t kLanes>
   [[nodiscard, gnu::always_inline]] inline bool StoresAheadOfReads(
     const float* const out,

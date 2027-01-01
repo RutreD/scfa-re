@@ -12,6 +12,8 @@
 
 #include <dxc/dxcapi.h>
 
+#include "platform/posix/KeptSignalHandlers.h"
+
 namespace
 {
   struct Library
@@ -22,10 +24,14 @@ namespace
   };
 
   Library gLibrary;
+  platform::posix::KeptSignalHandlers gSignals; // as they were before DXC first compiled
+  std::once_flag gSignalsRead;
   std::mutex gLoadMutex;
 
-  // A compiler and utils object per thread, as on Windows: one object must not be used by two
-  // threads at once, separate ones compile in parallel.
+  /**
+   * A compiler and utils object per thread, as on Windows: one object must not be used by two
+   * threads at once, separate ones compile in parallel.
+   */
   struct ThreadDxc
   {
     CComPtr<IDxcUtils> utils;
@@ -72,9 +78,14 @@ namespace
     buffer.Size = source.size();
     buffer.Encoding = DXC_CP_UTF8;
 
+    // DXC takes the fatal signals when it first compiles; the crash report needs them.
+    std::call_once(gSignalsRead, [] {
+      gSignals.Read();
+    });
     CComPtr<IDxcResult> result;
     const HRESULT hr =
       dxc->dxc->Compile(&buffer, pointers.data(), static_cast<UINT32>(pointers.size()), nullptr, IID_PPV_ARGS(&result));
+    (void)gSignals.TakeBackFrom(reinterpret_cast<const void*>(gLibrary.create));
     if (FAILED(hr) || result == nullptr) {
       char message[64]{};
       std::snprintf(message, sizeof(message), "IDxcCompiler3::Compile failed (0x%08X)", static_cast<unsigned>(hr));

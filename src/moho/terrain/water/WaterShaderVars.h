@@ -39,8 +39,10 @@ namespace moho
   [[nodiscard]] ShaderVar& GetWater2SunColorShaderVar();
   [[nodiscard]] ShaderVar& GetWater2SunGlowShaderVar();
   [[nodiscard]] ShaderVar& GetWater2TerrainScaleShaderVar();
-  /// Added in our engine implementation: `water2/scfa_WaterFilter` (float3: reflection taps, refraction taps,
-  /// shoreline blend), declared by WaterEffectPatch; absent from the shipped effect.
+  /**
+   * Added in our engine implementation: `water2/scfa_WaterFilter` (float3: reflection taps, refraction taps,
+   * shoreline blend), declared by WaterEffectPatch; absent from the shipped effect.
+   */
   [[nodiscard]] ShaderVar& GetWater2WaterFilterShaderVar();
 
   /**

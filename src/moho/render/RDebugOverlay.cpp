@@ -24,31 +24,21 @@ namespace moho
   {}
 
   /**
-   * Creates one reflected object through `typeInfo`, upcasts it to
-   * `RDebugOverlay`, and returns the typed object pointer.
+   * Changed in our engine implementation (issue #1415): a new object of `typeInfo`, a type of an overlay. Never without
+   * one: a type that makes something else ends the game, and so does a refusal of the memory.
    */
-  RDebugOverlay* RDebugOverlay::NewPtr(
+  RDebugOverlay& RDebugOverlay::NewPtr(
     scfa::RType& typeInfo
   )
   {
-    if (typeInfo.newRefFunc_ == nullptr) {
-      return nullptr;
+    if (sType == nullptr) {
+      sType = scfa::LookupRType(typeid(RDebugOverlay));
     }
-
-    const scfa::RRef source = typeInfo.newRefFunc_();
-
-    scfa::RType* overlayType = sType;
-    if (overlayType == nullptr) {
-      overlayType = scfa::LookupRType(typeid(RDebugOverlay));
-      sType = overlayType;
+    const scfa::RRef made = typeInfo.newRefFunc_ != nullptr ? typeInfo.newRefFunc_() : scfa::RRef{};
+    const scfa::RRef overlay = scfa::REF_UpcastPtr(made, sType);
+    if (overlay.mObj == nullptr) {
+      scfa::Die("%s makes no debug overlay", typeInfo.GetName());
     }
-
-    const scfa::RRef upcast = scfa::REF_UpcastPtr(source, overlayType);
-    if (upcast.mObj == nullptr) {
-      scfa::HandleAssertFailure("invariant broken: result", 540, __FILE__);
-      return nullptr;
-    }
-
-    return static_cast<RDebugOverlay*>(upcast.mObj);
+    return *static_cast<RDebugOverlay*>(overlay.mObj);
   }
 } // namespace moho

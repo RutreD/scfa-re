@@ -97,6 +97,11 @@ namespace moho
 
     void Sync(SSyncData*) override;
 
+    /**
+     * Whether its last step left it in place: such a prop leaves the dirty list once it is synced.
+     */
+    [[nodiscard]] bool IsAtRest() const noexcept;
+
     float GetUniformScale() const override;
 
     bool IsMobile() const override;

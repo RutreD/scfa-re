@@ -3,17 +3,19 @@
 # measurements. The form of a row is explained in docs/development/BUILDING.md, "Settings".
 
 # ---- Which stored profile a system takes: files in cmake/pgo, recorded with `scfa profile` ----
-# A row of cmake/settings/processors.cmake can name one of its own. A file that is not there yet: the build goes without
-# and says so, and cmake/settings/released.cmake decides whether people get it.
+# A row of cmake/settings/processors.cmake can name one of its own. A file that is named here and is not there stops each
+# configure, so a system without a recording gets a "-- <reason>", and cmake/settings/released.cmake decides whether
+# people get it.
 scfa_stored_profile(
   WINDOWS headless-windows-x64.profdata
   LINUX headless-linux-x64.profdata
   MACOS headless-macos-arm64.profdata
   ANDROID headless-macos-arm64.profdata # the same processor family and the same software x87
   ANDROID+X64 "-- only emulators run it (cmake/settings/processors.cmake)"
-  # Microsoft writes the size of a pointer into the name of a function: 1,048 of the 10,652 in the profile have the same
-  # name in a 32-bit build, with 3.7 % of the counts. Nobody recorded one of its own yet.
-  WINDOWS+X86 "-- the 64-bit profile does not know its functions (https://learn.microsoft.com/cpp/build/reference/decorated-names)")
+  # Microsoft writes the size of a pointer into the name of a function
+  # (https://learn.microsoft.com/cpp/build/reference/decorated-names): about one in six of those in the 64-bit profile has
+  # the same name in a 32-bit build, with less than a tenth of the counts.
+  WINDOWS+X86 headless-windows-x86.profdata)
 
 # ---- The compiler ----
 
@@ -76,6 +78,17 @@ scfa_setting(profile-quiet compile "code that changed since the recording is no 
   MACOS -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin
   ANDROID -Wno-profile-instr-unprofiled -Wno-profile-instr-out-of-date -Wno-backend-plugin)
 
+# An instruction of the Lua interpreter ends in a jump to the next one's function through a table (lua_TailDispatch). The
+# profile says which of them follow, and the compiler compared each target with those first and copied them in, one into
+# the other: a multiplication took 3,836 instructions in place of 35, and a game with AIs 1 % more in all. Without that
+# part of the profile, which only this file goes without, the same game takes 4 % fewer than with one large function.
+set(SCFA_INTERPRETER_SOURCES lua/LuaObject.cpp) # below src
+scfa_setting(interpreter-jumps compile "an instruction of the Lua interpreter jumps to the next without guessing it"
+  FOR interpreter WHEN PROFILE
+  X64 -mllvm=-disable-vp
+  ARM64 -mllvm=-disable-vp
+  X86 "-- the interpreter is one large function there (https://github.com/Draiget/scfa-re/blob/master/src/lua/LuaExecuteTail.inl)")
+
 scfa_setting(cold-code compile "code that no recorded game ran stands apart from the hot code" FOR everything WHEN PROFILE
   WINDOWS "-- the compiler does it for ELF programs only (https://clang.llvm.org/docs/ClangCommandLineReference.html#cmdoption-clang-fsplit-machine-functions)"
   LINUX -fsplit-machine-functions
@@ -106,6 +119,7 @@ scfa_setting(record compile "counts what the code does, for a new profile" FOR e
   ANDROID -fprofile-generate -fcoverage-compilation-dir=.)
 scfa_setting(record-link link "the same" FOR everything WHEN PROFILE_COUNTS
   WINDOWS /INCLUDE:__llvm_profile_runtime
+  WINDOWS+X86 /INCLUDE:___llvm_profile_runtime
   LINUX -fprofile-generate
   MACOS -fprofile-generate
   ANDROID -fprofile-generate)
@@ -131,7 +145,7 @@ scfa_setting(optimize-link link "the linker optimizes as much as the compiler" F
 
 # GUARDED(behaviour): a class of the engine that shares an interface with a dynamic library is seen as shared.
 #   Why: else the engine's implementation is taken for the only one, and a call to the library's object runs it.
-#   Evidence: tried with clang 21: without the mark the library's object got the engine's function.
+#   Evidence: without the mark the library's object got the engine's function.
 #   Guard: https://github.com/Draiget/scfa-re/blob/master/tests/launch/OptimizeRules.cpp
 #   To change it: an interface with __declspec(uuid), so each of COM, is seen as shared on Windows, and so are the
 #     classes of std. Mark another one [[clang::lto_visibility_public]].
@@ -190,7 +204,7 @@ scfa_setting(drop-unused-release link "the same, for Windows" FOR everything WHE
 scfa_setting(fold-equal link "equal functions are one" FOR everything WHEN OPTIMIZED UNLESS CALL_HASH LINE_COUNTS
   WINDOWS /OPT:ICF
   LINUX -Wl,--icf=safe
-  LINUX+RECORD "-- it warns about LLVM 18's library that writes the counts, stripped like the C++ one, and a warning stops the link (cmake/ScfaLinuxLibcxx.cmake)"
+  LINUX+RECORD "-- it warns about LLVM's library that writes the counts, stripped like the C++ one, and a warning stops the link (cmake/ScfaLinuxLibcxx.cmake)"
   MACOS "-- Apple's linker does it by itself (https://keith.github.io/xcode-man-pages/ld.1.html#no_deduplicate)"
   ANDROID -Wl,--icf=safe)
 

@@ -8,6 +8,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
@@ -15,7 +16,9 @@ namespace
 {
   using namespace scfa::editor;
 
-  /** A smooth tiling pattern with alpha (block compression keeps smooth images close). */
+  /**
+   * A smooth tiling pattern with alpha (block compression keeps smooth images close).
+   */
   TexImage Pattern(
     const int size
   )
@@ -36,7 +39,9 @@ namespace
     return image;
   }
 
-  /** The worst channel difference between the DDS's top level, decoded to BGRA, and the image. */
+  /**
+   * The worst channel difference between the DDS's top level, decoded to BGRA, and the image.
+   */
   float Worst(
     const std::vector<std::uint8_t>& dds,
     const TexImage& image,

@@ -59,9 +59,10 @@ namespace moho
 
     /**
      * Added in our engine implementation (issue #275): a launcher asked (`/rejoinoffer`), and this client could come
-     * back to this game. `seats` is `playerId=source,...`. No-op in the base.
+     * back to this game. `seats` is `playerId=source,...`. False while the match's options, which say how long it waits
+     * for a player, aren't there yet: the caller asks again. The base takes it and does nothing.
      */
-    virtual void NoteRejoinOffer(const fa::string& localSource, const fa::string& seats);
+    [[nodiscard]] virtual bool NoteRejoinOffer(const fa::string& localSource, const fa::string& seats);
   };
 
   /**
@@ -94,7 +95,7 @@ namespace moho
      */
     void NoteOrdersDiffer(const fa::string& sender, const fa::string& reporter, bool selfReport, bool stopped) override;
 
-    void NoteRejoinOffer(const fa::string& localSource, const fa::string& seats) override;
+    [[nodiscard]] bool NoteRejoinOffer(const fa::string& localSource, const fa::string& seats) override;
   };
 
   /**

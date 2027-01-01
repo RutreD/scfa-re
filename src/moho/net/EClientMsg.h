@@ -11,28 +11,44 @@ namespace moho
    */
   enum class EClientMsg : uint8_t
   {
-    /** Client beat ACK (`clientIndex`, `queuedBeat`). */
+    /**
+     * Client beat ACK (`clientIndex`, `queuedBeat`).
+     */
     CLIMSG_Ack = 50,
 
-    /** Remote latest dispatched beat update. */
+    /**
+     * Remote latest dispatched beat update.
+     */
     CLIMSG_Dispatched = 51,
 
-    /** Remote latest available beat update. */
+    /**
+     * Remote latest available beat update.
+     */
     CLIMSG_Available = 52,
 
-    /** Ready notification. */
+    /**
+     * Ready notification.
+     */
     CLIMSG_Ready = 53,
 
-    /** Eject request (`targetIndex`, `afterBeat`); the sender is the requester. */
+    /**
+     * Eject request (`targetIndex`, `afterBeat`); the sender is the requester.
+     */
     CLIMSG_Eject = 54,
 
-    /** Chat relay payload bytes. */
+    /**
+     * Chat relay payload bytes.
+     */
     CLIMSG_ReceiveChat = 55,
 
-    /** Adjustable sim-speed update. */
+    /**
+     * Adjustable sim-speed update.
+     */
     CLIMSG_AdjustSimSpeed = 56,
 
-    /** Generic int parameter from client manager. */
+    /**
+     * Generic int parameter from client manager.
+     */
     CLIMSG_IntParam = 57,
 
     /**

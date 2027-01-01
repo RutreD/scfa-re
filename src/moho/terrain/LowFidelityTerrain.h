@@ -83,10 +83,6 @@ namespace moho
     void DrawWaterLine(std::int32_t gameTick, float deltaSeconds) override;
 
     /**
-     * Issues one terrain-skirt indexed draw for the low-fidelity terrain path
-     * when terrain/skirt flags are enabled and skirt index lanes are valid.
-     */
-    /**
      * Primary vtable slot 11. Issues the water surface pass for this frame through the active WaterSurface fidelity.
      */
     void DrawWaterTerrain(
@@ -96,6 +92,10 @@ namespace moho
       std::shared_ptr<ID3DRenderTarget> reflectionTexture
     ) override;
 
+    /**
+     * Issues one terrain-skirt indexed draw for the low-fidelity terrain path
+     * when terrain/skirt flags are enabled and skirt index lanes are valid.
+     */
     void DrawTerrainSkirt() override;
 
     /**

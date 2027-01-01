@@ -13,7 +13,9 @@
 
 namespace moho
 {
-  /** Straight-alpha colour, 0 to 1. */
+  /**
+   * Straight-alpha colour, 0 to 1.
+   */
   struct UiVecColor
   {
     float r = 1.0f;
@@ -22,7 +24,9 @@ namespace moho
     float a = 1.0f;
   };
 
-  /** `picture` at x, y (picture units) with `aa` picture units per pixel, as UiVecShade: every segment read. */
+  /**
+   * `picture` at x, y (picture units) with `aa` picture units per pixel, as UiVecShade: every segment read.
+   */
   [[nodiscard]] UiVecColor UiVecShadePixel(
     const UiVecPack& pack,
     const UiVecPicture& picture,

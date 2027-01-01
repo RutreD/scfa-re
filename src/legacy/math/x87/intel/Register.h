@@ -19,9 +19,11 @@ namespace fa::x87::detail
     NaN,
   };
 
-  /// An x87 register. Finite: value = sig * 2^(exp - 63), sig with bit 63 set (an extended
-  /// denormal has exp == kMinExp and bit 63 clear). NaN: sig is the payload with bit 63 set,
-  /// bit 62 the quiet bit.
+  /**
+   * An x87 register. Finite: value = sig * 2^(exp - 63), sig with bit 63 set (an extended
+   * denormal has exp == kMinExp and bit 63 clear). NaN: sig is the payload with bit 63 set,
+   * bit 62 the quiet bit.
+   */
   struct Ext
   {
     u64 sig = 0;
@@ -35,7 +37,9 @@ namespace fa::x87::detail
   constexpr u64 kIntegerBit = 0x8000000000000000ull;
   constexpr u64 kQuietBit = 0x4000000000000000ull;
 
-  /// The precision-control widths the routines use.
+  /**
+   * The precision-control widths the routines use.
+   */
   enum Precision : int
   {
     P24 = 24,
@@ -57,7 +61,9 @@ namespace fa::x87::detail
     return Ext{kIntegerBit, kMaxExp + 1, negative, Class::Infinity};
   }
 
-  /// The real indefinite: what an invalid operation leaves (0xFFC00000 once stored as a float).
+  /**
+   * The real indefinite: what an invalid operation leaves (0xFFC00000 once stored as a float).
+   */
   [[nodiscard]] constexpr Ext Indefinite() noexcept
   {
     return Ext{kIntegerBit | kQuietBit, kMaxExp + 1, true, Class::NaN};
@@ -103,7 +109,9 @@ namespace fa::x87::detail
     return a.cls == Class::NaN && (a.sig & kQuietBit) == 0;
   }
 
-  /// The x87's choice between two NaN operands (at least one is a NaN; Intel SDM vol.
+  /**
+   * The x87's choice between two NaN operands (at least one is a NaN; Intel SDM vol.
+   */
   [[nodiscard]] constexpr Ext PropagateNaN(
     const Ext a,
     const Ext b

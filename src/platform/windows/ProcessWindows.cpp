@@ -6,10 +6,13 @@
 #include "platform/Process.h"
 
 #include "platform/CommandLineQuote.h"
+#include "platform/windows/OwnedProcess.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdlib>
 #include <thread>
+#include <utility>
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -51,7 +54,9 @@ namespace platform::process
       return out;
     }
 
-    /** One argument as CommandLineToArgvW reads it back (platform/CommandLineQuote.h). */
+    /**
+     * One argument as CommandLineToArgvW reads it back (platform/CommandLineQuote.h).
+     */
     void AppendQuoted(
       std::wstring& line,
       const std::wstring& argument
@@ -195,6 +200,14 @@ namespace platform::process
     return true;
   }
 
+  bool CanStart(
+    const std::string& program
+  )
+  {
+    const DWORD attributes = ::GetFileAttributesW(Widen(program).c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+  }
+
   std::expected<void, std::string> Start(
     const std::string& program,
     const std::vector<std::string>& args
@@ -220,17 +233,138 @@ namespace platform::process
     return {};
   }
 
+  SStartCalls gStartCalls;
+
+  OwnedProcess::OwnedProcess(
+    OwnedProcess&& other
+  ) noexcept
+    : mProcess(std::exchange(other.mProcess, nullptr))
+    , mJob(std::exchange(other.mJob, nullptr))
+  {}
+
+  OwnedProcess& OwnedProcess::operator=(
+    OwnedProcess&& other
+  ) noexcept
+  {
+    std::swap(mProcess, other.mProcess);
+    std::swap(mJob, other.mJob);
+    return *this;
+  }
+
+  OwnedProcess::~OwnedProcess()
+  {
+    if (mProcess != nullptr) {
+      End(1);
+      ::CloseHandle(mProcess);
+    }
+    if (mJob != nullptr) {
+      ::CloseHandle(mJob);
+    }
+  }
+
+  void OwnedProcess::End(
+    const unsigned exitCode
+  ) noexcept
+  {
+    if (mJob != nullptr) {
+      (void)::TerminateJobObject(mJob, exitCode);
+    }
+    (void)::TerminateProcess(mProcess, exitCode); // also one that a refused step left out of the job
+  }
+
+  std::expected<OwnedProcess, std::string> OwnedProcess::Start(
+    SOwnedStart how
+  )
+  {
+    const auto refused = [](const char* const what) {
+      return std::unexpected(std::string(what) + "error " + std::to_string(::GetLastError()));
+    };
+    constexpr const char* kUntied = "the system can't end it with this program, ";
+    OwnedProcess made;
+    if (!how.outlives) {
+      made.mJob = gStartCalls.makeJob(nullptr, nullptr);
+      JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+      limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+      if (
+        made.mJob == nullptr ||
+        gStartCalls.setJob(made.mJob, JobObjectExtendedLimitInformation, &limits, sizeof(limits)) == FALSE
+      ) {
+        return refused(kUntied);
+      }
+    }
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    if (how.output != nullptr) {
+      startup.dwFlags = STARTF_USESTDHANDLES;
+      startup.hStdOutput = how.output;
+      startup.hStdError = how.errors != nullptr ? how.errors : how.output;
+    }
+    PROCESS_INFORMATION info{};
+    if (
+      gStartCalls.start(
+        how.program.empty() ? nullptr : how.program.c_str(),
+        how.line.data(),
+        nullptr,
+        nullptr,
+        how.output != nullptr ? TRUE : FALSE,
+        CREATE_NO_WINDOW | CREATE_SUSPENDED | how.priority,
+        nullptr,
+        how.folder.empty() ? nullptr : how.folder.c_str(),
+        &startup,
+        &info
+      ) == FALSE
+    ) {
+      return refused("");
+    }
+    made.mProcess = info.hProcess;
+    std::string why;
+    if (made.mJob != nullptr && gStartCalls.putInJob(made.mJob, made.mProcess) == FALSE) {
+      why = refused(kUntied).error();
+    } else if (gStartCalls.letRun(info.hThread) == static_cast<DWORD>(-1)) {
+      why = refused("it can't be let run, ").error();
+    }
+    ::CloseHandle(info.hThread);
+    if (!why.empty()) {
+      // It never ran, and is gone, with its hold on `output`, before the caller hears of it.
+      made.End(1);
+      (void)::WaitForSingleObject(made.mProcess, 10'000);
+      return std::unexpected(std::move(why));
+    }
+    return made;
+  }
+
+  namespace
+  {
+    /**
+     * `program` and its arguments, as one program started without a shell.
+     */
+    [[nodiscard]] SOwnedStart StartOf(
+      const std::string& program,
+      const std::vector<std::string>& args
+    )
+    {
+      SOwnedStart how;
+      how.program = Widen(program);
+      AppendQuoted(how.line, how.program);
+      for (const std::string& argument : args) {
+        how.line += L' ';
+        AppendQuoted(how.line, Widen(argument));
+      }
+      return how;
+    }
+  } // namespace
+
   struct Child::SNative
   {
-    HANDLE process = nullptr;
-    HANDLE job = nullptr;
+    OwnedProcess program;
   };
 
   std::expected<std::unique_ptr<Child>, std::string> Child::Spawn(
     const std::string& program,
     const std::vector<std::string>& args,
     const std::string& workingFolder,
-    const std::string& logFile
+    const std::string& logFile,
+    const bool outlives
   )
   {
     SECURITY_ATTRIBUTES inherit{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
@@ -240,57 +374,17 @@ namespace platform::process
     if (log == INVALID_HANDLE_VALUE) {
       return std::unexpected("couldn't write " + logFile + " (error " + std::to_string(::GetLastError()) + ")");
     }
-    const std::wstring wideProgram = Widen(program);
-    std::wstring line;
-    AppendQuoted(line, wideProgram);
-    for (const std::string& argument : args) {
-      line += L' ';
-      AppendQuoted(line, Widen(argument));
-    }
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    startup.dwFlags = STARTF_USESTDHANDLES;
-    startup.hStdInput = nullptr;
-    startup.hStdOutput = log;
-    startup.hStdError = log;
-    // The job ends the server with this program, however this one ends (closing its last handle ends what's in it).
-    HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
-    if (job != nullptr) {
-      JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-      limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-      (void)::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
-    }
-    PROCESS_INFORMATION info{};
-    const std::wstring wideFolder = Widen(workingFolder);
-    const BOOL started = ::CreateProcessW(
-      wideProgram.c_str(),
-      line.data(),
-      nullptr,
-      nullptr,
-      TRUE,
-      CREATE_NO_WINDOW | CREATE_SUSPENDED,
-      nullptr,
-      workingFolder.empty() ? nullptr : wideFolder.c_str(),
-      &startup,
-      &info
-    );
-    const DWORD error = ::GetLastError();
+    SOwnedStart how = StartOf(program, args);
+    how.folder = Widen(workingFolder);
+    how.output = log;
+    how.outlives = outlives;
+    auto started = OwnedProcess::Start(std::move(how));
     ::CloseHandle(log);
     if (!started) {
-      if (job != nullptr) {
-        ::CloseHandle(job);
-      }
-      return std::unexpected("couldn't start " + program + " (error " + std::to_string(error) + ")");
+      return std::unexpected("couldn't start " + program + " (" + started.error() + ")");
     }
-    if (job != nullptr) {
-      (void)::AssignProcessToJobObject(job, info.hProcess);
-    }
-    ::ResumeThread(info.hThread);
-    ::CloseHandle(info.hThread);
     std::unique_ptr<Child> child(new Child());
-    child->mNative = std::make_unique<SNative>();
-    child->mNative->process = info.hProcess;
-    child->mNative->job = job;
+    child->mNative = std::make_unique<SNative>(std::move(*started));
     return child;
   }
 
@@ -298,11 +392,12 @@ namespace platform::process
   {
     if (mNative) {
       Stop(std::chrono::milliseconds(0));
-      if (mNative->job != nullptr) {
-        ::CloseHandle(mNative->job);
-      }
-      ::CloseHandle(mNative->process);
     }
+  }
+
+  long long Child::Id() const
+  {
+    return mNative ? ::GetProcessId(mNative->program.Process()) : 0;
   }
 
   bool Child::Running()
@@ -311,7 +406,10 @@ namespace platform::process
       return false;
     }
     DWORD code = 0;
-    if (::WaitForSingleObject(mNative->process, 0) == WAIT_OBJECT_0 && ::GetExitCodeProcess(mNative->process, &code)) {
+    if (
+      ::WaitForSingleObject(mNative->program.Process(), 0) == WAIT_OBJECT_0 &&
+      ::GetExitCodeProcess(mNative->program.Process(), &code)
+    ) {
       mExitCode = static_cast<int>(code);
       return false;
     }
@@ -327,8 +425,10 @@ namespace platform::process
     }
     // A console program in a job of its own gets no Ctrl+Break from here: it is ended, with the server's exit code
     // for a stop (the server writes its replay as it goes).
-    (void)::TerminateProcess(mNative->process, 3);
-    (void)::WaitForSingleObject(mNative->process, static_cast<DWORD>(wait.count()));
+    mNative->program.End(3);
+    // That only begins the end. Until it is over, the program holds its files.
+    constexpr std::chrono::milliseconds kLeast = std::chrono::seconds(10);
+    (void)::WaitForSingleObject(mNative->program.Process(), static_cast<DWORD>(std::max(wait, kLeast).count()));
     (void)Running();
   }
 
@@ -349,57 +449,19 @@ namespace platform::process
     (void)::SetHandleInformation(outRead, HANDLE_FLAG_INHERIT, 0);
     (void)::SetHandleInformation(errRead, HANDLE_FLAG_INHERIT, 0);
 
-    std::wstring line;
-    AppendQuoted(line, Widen(program));
-    for (const std::string& argument : args) {
-      line += L' ';
-      AppendQuoted(line, Widen(argument));
-    }
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    startup.dwFlags = STARTF_USESTDHANDLES;
-    startup.hStdInput = nullptr;
-    startup.hStdOutput = outWrite;
-    startup.hStdError = errWrite;
-    PROCESS_INFORMATION info{};
-    const std::wstring wideProgram = Widen(program);
-    // A job holds the program and whatever it starts: on a timeout the whole tree ends, so no grandchild keeps the
-    // pipes (and the reads below) open. Closing the job's handle ends what is left in it too.
-    HANDLE job = ::CreateJobObjectW(nullptr, nullptr);
-    if (job != nullptr) {
-      JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-      limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-      (void)::SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof(limits));
-    }
-    const BOOL started = ::CreateProcessW(
-      wideProgram.c_str(),
-      line.data(),
-      nullptr,
-      nullptr,
-      TRUE,
-      CREATE_NO_WINDOW | CREATE_SUSPENDED,
-      nullptr,
-      nullptr,
-      &startup,
-      &info
-    );
-    const DWORD startError = ::GetLastError();
-    if (started) {
-      if (job != nullptr) {
-        (void)::AssignProcessToJobObject(job, info.hProcess);
-      }
-      (void)::ResumeThread(info.hThread);
-    }
+    // Whatever the program starts ends with it on a timeout, so no grandchild keeps the pipes (and the reads below)
+    // open.
+    SOwnedStart how = StartOf(program, args);
+    how.output = outWrite;
+    how.errors = errWrite;
+    auto started = OwnedProcess::Start(std::move(how));
     // Only the child holds the write ends now, so the reads below end when it does.
     ::CloseHandle(outWrite);
     ::CloseHandle(errWrite);
     if (!started) {
       ::CloseHandle(outRead);
       ::CloseHandle(errRead);
-      if (job != nullptr) {
-        ::CloseHandle(job);
-      }
-      return std::unexpected("couldn't start " + program + " (error " + std::to_string(startError) + ")");
+      return std::unexpected("couldn't start " + program + " (" + started.error() + ")");
     }
     Output output;
     std::thread outReader([&] {
@@ -408,24 +470,15 @@ namespace platform::process
     std::thread errReader([&] {
       Drain(errRead, output.err);
     });
-    const DWORD waited = ::WaitForSingleObject(info.hProcess, static_cast<DWORD>(timeout.count()));
+    const DWORD waited = ::WaitForSingleObject(started->Process(), static_cast<DWORD>(timeout.count()));
     if (waited != WAIT_OBJECT_0) {
-      if (job != nullptr) {
-        (void)::TerminateJobObject(job, 1);
-      } else {
-        (void)::TerminateProcess(info.hProcess, 1);
-      }
-      (void)::WaitForSingleObject(info.hProcess, 5000);
+      started->End(1);
+      (void)::WaitForSingleObject(started->Process(), 5000);
     }
     outReader.join();
     errReader.join();
-    if (job != nullptr) {
-      ::CloseHandle(job);
-    }
     DWORD code = 1;
-    (void)::GetExitCodeProcess(info.hProcess, &code);
-    ::CloseHandle(info.hThread);
-    ::CloseHandle(info.hProcess);
+    (void)::GetExitCodeProcess(started->Process(), &code);
     ::CloseHandle(outRead);
     ::CloseHandle(errRead);
     if (waited != WAIT_OBJECT_0) {

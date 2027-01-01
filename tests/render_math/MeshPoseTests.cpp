@@ -10,7 +10,7 @@
 
 TEST(
   MeshPose,
-  LosingSightFreezesOnlyTheRenderedPose
+  LosingSightFreezesTheMeshAtTheEndPoseAndOnlyReadsIt
 )
 {
   moho::SpatialDB<moho::MeshInstance> db;
@@ -29,8 +29,8 @@ TEST(
   EXPECT_EQ(sharedPose->mLocalTransform.pos_.x, 368.5f);
   EXPECT_EQ(sharedPose->mBones.begin()->mLocalTransform.pos_.y, 2.0f);
   EXPECT_EQ(sharedPose->mBones.begin()->mCompositeDirty, 0u);
-  EXPECT_EQ(mesh.curPose->mLocalTransform.pos_.x, 368.0f);
-  EXPECT_EQ(mesh.curPose->mBones.begin()->mLocalTransform.pos_.y, 1.5f);
+  EXPECT_EQ(mesh.curPose->mLocalTransform.pos_.x, 368.5f);
+  EXPECT_EQ(mesh.curPose->mBones.begin()->mLocalTransform.pos_.y, 2.0f);
 
   mesh.currInterpolant = 0.5f;
   mesh.poseStill = 1u;
@@ -40,8 +40,47 @@ TEST(
   EXPECT_EQ(mesh.poseStill, 0u);
 }
 
-// Added in our engine implementation (issue #783): after a sync the unit's spatial box also holds the box the screen
-// shows until the next render, so the hover pick finds a moving unit where it is drawn; a box many stances old doesn't.
+/**
+ * Issue #1437: a building first seen as a memory is locked in the sync that makes its mesh, before any blend.
+ */
+TEST(
+  MeshPose,
+  AMeshLockedBeforeItsFirstBlendStandsAtItsPlaceInItsPose
+)
+{
+  moho::SpatialDB<moho::MeshInstance> db;
+  moho::MeshInstance mesh({1.0f, 1.0f, 1.0f}, &db, 0, 0, true, {});
+  const auto pose = std::make_shared<moho::CAniPose>(*mesh.curPose);
+  pose->mLocalTransform.pos_ = {100.0f, 20.0f, 300.0f};
+  pose->mBones.begin()->mVisible = 0u;
+  ASSERT_TRUE(mesh.ApplyStance(mesh.startTransform, mesh.endTransform, true, pose, pose));
+
+  mesh.LockPose(true);
+  const moho::VTransform& bone = mesh.curPose->mBones.begin()->GetCompositeTransform();
+  EXPECT_EQ(bone.pos_.x, 100.0f + mesh.curPose->mBones.begin()->mLocalTransform.pos_.x);
+  EXPECT_EQ(bone.pos_.z, 300.0f + mesh.curPose->mBones.begin()->mLocalTransform.pos_.z);
+  EXPECT_EQ(mesh.curPose->mBones.begin()->mVisible, 0u);
+
+  // Another army's view of the same mesh, which remembers the building in another pose; without one it keeps this.
+  const auto otherPose = std::make_shared<moho::CAniPose>(*pose);
+  otherPose->mBones.begin()->mVisible = 1u;
+  ASSERT_TRUE(mesh.ApplyStance(mesh.startTransform, mesh.endTransform, true, otherPose, otherPose));
+  EXPECT_EQ(mesh.isLocked, 1u);
+  EXPECT_EQ(mesh.curPose->mBones.begin()->mVisible, 1u);
+  ASSERT_TRUE(mesh.ApplyStance(mesh.startTransform, mesh.endTransform, true, nullptr, nullptr));
+  EXPECT_EQ(mesh.curPose->mBones.begin()->mVisible, 1u);
+
+  // Without poses in the stance the mesh keeps the one it has.
+  mesh.LockPose(false);
+  ASSERT_TRUE(mesh.ApplyStance(mesh.startTransform, mesh.endTransform, true, nullptr, nullptr));
+  mesh.LockPose(true);
+  EXPECT_EQ(mesh.curPose->mLocalTransform.pos_.x, 100.0f);
+}
+
+/**
+ * Added in our engine implementation (issue #783): after a sync the unit's spatial box also holds the box the screen
+ * shows until the next render, so the hover pick finds a moving unit where it is drawn; a box many stances old doesn't.
+ */
 TEST(
   MeshPose,
   SpatialBoxHoldsTheDrawnBoxWhileItIsAFewStancesOld

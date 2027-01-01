@@ -14,7 +14,9 @@ namespace fa::x87::detail
     constexpr Reg kPi = Rom(0x6, 0x487ed5110b4611a6, 1); // pi truncated to 67 bits
     constexpr Reg kHalfPi = Rom(0x6, 0x487ed5110b4611a6, 0);
 
-    /// atan(n / 32) for n = 0..32.
+    /**
+     * atan(n / 32) for n = 0..32.
+     */
     constexpr Reg kAtanTable[33] = {
       Reg{},
       Rom(0x7, 0xff556eea5d892a14, -6),
@@ -51,8 +53,10 @@ namespace fa::x87::detail
       Rom(0x6, 0x487ed5110b4611a6, -1)
     };
 
-    /// The odd series' coefficients c3, c5, c7 and c9 for |r| <= 1/64, the remainder beside a table
-    /// entry.
+    /**
+     * The odd series' coefficients c3, c5, c7 and c9 for |r| <= 1/64, the remainder beside a table
+     * entry.
+     */
     constexpr Reg kAtanShortSeries[4] = {
       Rom(0x5, 0x55555555555535f0, -2, true),
       Rom(0x6, 0x666666664208b016, -3),
@@ -60,7 +64,9 @@ namespace fa::x87::detail
       Rom(0x7, 0x1b83f4133889b2f0, -4)
     };
 
-    /// The odd series' coefficients c3, c5, ..., c13 for |r| < 3/64, used without a table entry.
+    /**
+     * The odd series' coefficients c3, c5, ..., c13 for |r| < 3/64, used without a table entry.
+     */
     constexpr Reg kAtanLongSeries[6] = {
       Rom(0x5, 0x5555555555555543, -2, true),
       Rom(0x6, 0x6666666666616b73, -3),
@@ -70,7 +76,9 @@ namespace fa::x87::detail
       Rom(0x4, 0xe403be3e3c725aa0, -4)
     };
 
-    /// atan(y / x) for finite nonzero y and x, in the quadrant of (x, y).
+    /**
+     * atan(y / x) for finite nonzero y and x, in the quadrant of (x, y).
+     */
     [[nodiscard]] inline Ext Fpatan(
       const Ext& y,
       const Ext& x
@@ -164,8 +172,10 @@ namespace fa::x87::detail
   constexpr Ext kQuarterPi64 = Finite(false, -1, 0xC90FDAA22168C235ull);
   constexpr Ext kThreeQuarterPi64 = Finite(false, 1, 0x96CBE3F9990E91A8ull);
 
-  /// fpatan: arctan(y / x) in the quadrant of (x, y), with Intel's values for zeros and
-  /// infinities (no invalid case).
+  /**
+   * fpatan: arctan(y / x) in the quadrant of (x, y), with Intel's values for zeros and
+   * infinities (no invalid case).
+   */
   [[nodiscard]] inline Ext Fpatan(
     const Ext& y,
     const Ext& x

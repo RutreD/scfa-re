@@ -18,7 +18,9 @@ namespace scfa::editor
       return degrees * kPi / 180.0f;
     }
 
-    /** Studio's small generator (its numbers stay below 2^24). */
+    /**
+     * Studio's small generator (its numbers stay below 2^24).
+     */
     struct Rng
     {
       long s;
@@ -59,7 +61,9 @@ namespace scfa::editor
       return std::atan(std::sqrt(hx * hx + hz * hz)) * 180.0f / kPi;
     }
 
-    /** A resource sits in the middle of a build cell (the game's saves: x.5). */
+    /**
+     * A resource sits in the middle of a build cell (the game's saves: x.5).
+     */
     float Snap(
       const float v
     )

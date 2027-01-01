@@ -14,8 +14,10 @@
 
 namespace
 {
-  // Each test uses its own value type: a TssPtr type has one slot per thread, and the main thread's slot
-  // outlives a test.
+  /**
+   * Each test uses its own value type: a TssPtr type has one slot per thread, and the main thread's slot
+   * outlives a test.
+   */
   template <int Tag>
   struct Counted
   {

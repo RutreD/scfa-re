@@ -7,18 +7,30 @@
 #include <cstdint>
 #include <initializer_list>
 #include <limits>
+#include <memory>
+#include <random>
 #include <thread>
 #include <vector>
 
 #include "scfa/core/containers/FastVector.h"
+#include "moho/render/CDecalTypes.h"
+#include "moho/sim/CWldMap.h"
+#include "moho/sim/STIMap.h"
 #include "moho/terrain/SplatBudget.h"
 #include "moho/terrain/splat/CWldSplat.h"
+
+namespace moho
+{
+  extern int ren_SplatStack; // CWldSplat.cpp
+} // namespace moho
 
 namespace
 {
   using Vertex = moho::CWldSplat::SplatVertex;
 
-  // Do not let a failing assertion contaminate another test's render-thread state.
+  /**
+   * Do not let a failing assertion contaminate another test's render-thread state.
+   */
   struct ScopedBackoff
   {
     moho::splat_detail::AllocationBackoff previous = moho::splat_detail::Backoff();
@@ -121,8 +133,10 @@ namespace
     }
   }
 
-  // The collectors restart an atlas walk by clearing output, not by preparing a new view or releasing its storage.
-  // Exercise that storage/budget contract at every growth boundary; this is not a call to UpdateRenderContext itself.
+  /**
+   * The collectors restart an atlas walk by clearing output, not by preparing a new view or releasing its storage.
+   * Exercise that storage/budget contract at every growth boundary; this is not a call to UpdateRenderContext itself.
+   */
   template <std::size_t N>
   void CheckAtlasRestartStorage()
   {
@@ -398,7 +412,9 @@ TEST(
 
 namespace
 {
-  // A square footprint of side 2 * half round (x, z) that starts to fade at `removeTick`.
+  /**
+   * A square footprint of side 2 * half round (x, z) that starts to fade at `removeTick`.
+   */
   moho::SplatFootprint Square(
     const float x,
     const float z,
@@ -410,7 +426,9 @@ namespace
     return {x - half, z - half, x + half, z + half, removeTick, counts};
   }
 
-  // The index FindSplatStackKeeper picks for a new splat of side 2 * half round (x, z).
+  /**
+   * The index FindSplatStackKeeper picks for a new splat of side 2 * half round (x, z).
+   */
   std::ptrdiff_t Keeper(
     const std::vector<moho::SplatFootprint>& footprints,
     const float x,
@@ -538,4 +556,285 @@ TEST(
   EXPECT_EQ(Keeper(small, 0.0f, 0.0f, 3, 2.0f), -1);
   // The same three under a scorch of their own size do.
   EXPECT_EQ(Keeper(small, 0.0f, 0.0f, 3, 0.5f), 2);
+}
+
+namespace
+{
+  /**
+   * A splat's corners take their heights from the map, so the manager needs a terrain to add one.
+   */
+  std::unique_ptr<moho::IWldTerrainRes> SplatTerrain()
+  {
+    std::unique_ptr<moho::IWldTerrainRes> terrain(moho::WLD_CreateHeadlessTerrainRes());
+    terrain->mMap = new moho::STIMap(64u, 64u);
+    return terrain;
+  }
+
+  /**
+   * Adds one splat without a texture, with the removal id `object` and the end tick `endTick` (0: none).
+   */
+  void AddSplat(
+    moho::CDecalManager& manager,
+    const std::uint32_t object,
+    const std::uint32_t endTick
+  )
+  {
+    moho::SDecalInfo info;
+    info.mPos = moho::math::Vector3f(32.0f, 0.0f, 32.0f);
+    info.mSize = moho::math::Vector3f(2.0f, 1.0f, 2.0f);
+    info.mIsSplat = 1u;
+    info.mStartTick = endTick;
+    info.mObj = object;
+    fa::vector<moho::SDecalInfo> added;
+    added.push_back(info);
+    manager.AddDecals(added);
+  }
+
+  void Remove(
+    moho::CDecalManager& manager,
+    const std::uint32_t object
+  )
+  {
+    fa::vector<std::uint32_t> removed;
+    removed.push_back(object);
+    manager.RemoveDecals(removed);
+  }
+
+  void RunTicks(
+    moho::CDecalManager& manager,
+    const std::int32_t first,
+    const std::int32_t last
+  )
+  {
+    for (std::int32_t tick = first; tick <= last; ++tick) {
+      manager.ProcessRemovals(tick);
+    }
+  }
+} // namespace
+
+TEST(
+  SplatRemoval,
+  ARemovalEndsASplatWithoutAnEndTick
+)
+{
+  const auto terrain = SplatTerrain();
+  moho::CDecalManager manager(terrain.get());
+  AddSplat(manager, 7u, 0u);
+  AddSplat(manager, 8u, 0u);
+  RunTicks(manager, 1, 200);
+  ASSERT_EQ(manager.GetSplatCount(), 2);
+
+  Remove(manager, 7u);
+  manager.ProcessRemovals(201);
+  ASSERT_EQ(manager.GetSplatCount(), 2); // it fades before it goes
+  EXPECT_LT(manager.GetSplat(0)->mCurrentAlpha, 1.0f);
+  RunTicks(manager, 202, 300);
+  ASSERT_EQ(manager.GetSplatCount(), 1);
+  EXPECT_EQ(manager.GetSplat(0)->mDecalHandle, 8);
+  EXPECT_EQ(manager.GetSplat(0)->mCurrentAlpha, 1.0f);
+
+  Remove(manager, 8u);
+  RunTicks(manager, 301, 400);
+  EXPECT_EQ(manager.GetSplatCount(), 0);
+}
+
+TEST(
+  SplatRemoval,
+  ARemovalDoesNotEndASplatBeforeItsOwnEndTick
+)
+{
+  const auto terrain = SplatTerrain();
+  moho::CDecalManager manager(terrain.get());
+  AddSplat(manager, 7u, 100u);
+
+  Remove(manager, 7u);
+  RunTicks(manager, 1, 100);
+  ASSERT_EQ(manager.GetSplatCount(), 1);
+  EXPECT_EQ(manager.GetSplat(0)->mRemoveTick, 100);
+  EXPECT_EQ(manager.GetSplat(0)->mCurrentAlpha, 1.0f);
+  RunTicks(manager, 101, 200);
+  EXPECT_EQ(manager.GetSplatCount(), 0);
+}
+
+TEST(
+  SplatRemoval,
+  AnUnknownIdChangesNothing
+)
+{
+  const auto terrain = SplatTerrain();
+  moho::CDecalManager manager(terrain.get());
+  AddSplat(manager, 7u, 0u);
+
+  Remove(manager, 9u);
+  RunTicks(manager, 1, 200);
+  ASSERT_EQ(manager.GetSplatCount(), 1);
+  EXPECT_EQ(manager.GetSplat(0)->mRemoveTick, 0);
+  EXPECT_EQ(manager.GetSplat(0)->mCurrentAlpha, 1.0f);
+}
+
+TEST(
+  SplatRemoval,
+  MarksThatGoLeaveTheOthersInTheirOrder
+)
+{
+  const auto terrain = SplatTerrain();
+  moho::CDecalManager manager(terrain.get());
+  // Every third stays, the others end at two different times.
+  for (std::uint32_t object = 1; object <= 300; ++object) {
+    AddSplat(manager, object, object % 3 == 0 ? 0u : 100u * (object % 3));
+  }
+  RunTicks(manager, 1, 150);
+  ASSERT_EQ(manager.GetSplatCount(), 200);
+  RunTicks(manager, 151, 250);
+  ASSERT_EQ(manager.GetSplatCount(), 100);
+  for (std::int32_t at = 0; at < 100; ++at) {
+    EXPECT_EQ(manager.GetSplat(at)->mDecalHandle, 3 * (at + 1));
+  }
+}
+
+namespace
+{
+  /**
+   * Sets the limit for piled-up marks for one test.
+   */
+  struct StackLimit
+  {
+    explicit StackLimit(
+      const int limit
+    )
+    {
+      moho::ren_SplatStack = limit;
+    }
+    ~StackLimit()
+    {
+      moho::ren_SplatStack = 0;
+    }
+  };
+
+  /**
+   * What CDecalManager has to hold, by a look at every mark for each new one.
+   */
+  struct MarksByHand
+  {
+    struct Mark
+    {
+      std::int32_t object;
+      moho::SplatFootprint box;
+      std::int32_t army;
+      float alpha;
+    };
+    std::vector<Mark> marks;
+
+    void Add(
+      const Mark& mark,
+      const int limit
+    )
+    {
+      const std::ptrdiff_t keeper = mark.box.removeTick <= 0
+        ? -1
+        : moho::FindSplatStackKeeper(mark.box, marks.size(), limit, [&](const std::size_t at) {
+        moho::SplatFootprint box = marks[at].box;
+        box.counts = box.removeTick > 0 && marks[at].alpha >= 0.5f && marks[at].army == mark.army;
+        return box;
+      });
+      if (keeper < 0) {
+        marks.push_back(mark);
+        return;
+      }
+      Mark& longest = marks[static_cast<std::size_t>(keeper)];
+      longest.box.removeTick = std::max(longest.box.removeTick, mark.box.removeTick);
+      longest.alpha = 1.0f;
+    }
+
+    void Tick(
+      const std::int32_t tick
+    )
+    {
+      std::erase_if(marks, [tick](Mark& mark) {
+        if (mark.box.removeTick > 0 && tick > mark.box.removeTick) {
+          mark.alpha = std::max(0.0f, mark.alpha - 0.03f);
+        }
+        return mark.alpha == 0.0f;
+      });
+    }
+  };
+} // namespace
+
+TEST(
+  SplatStack,
+  TheManagerKeepsTheMarksThatALookAtEachOneWould
+)
+{
+  const auto terrain = SplatTerrain();
+  moho::CDecalManager manager(terrain.get());
+  MarksByHand byHand;
+  moho::SpatialDB<moho::CWldTerrainDecal> elsewhere; // for the marks that only say how large they are
+  std::mt19937 random(7);
+  const auto between = [&random](const float least, const float most) {
+    return std::uniform_real_distribution<float>(least, most)(random);
+  };
+  std::int32_t object = 0;
+  int dropped = 0;
+  constexpr int kMarks = 12; // a round
+  for (int round = 1; round <= 1200; ++round) {
+    // As many ticks a round as marks, so that no two marks end at the same one: of two that last equally long,
+    // either may stay.
+    const std::int32_t tick = round * kMarks;
+    // Off and on again in the middle, as the player may: the marks laid meanwhile count from then on.
+    const StackLimit limit(round > 500 && round <= 600 ? 0 : 3);
+    fa::vector<moho::SDecalInfo> added;
+    for (int mark = 0; mark < kMarks; ++mark) {
+      ++object;
+      moho::SDecalInfo info;
+      const float size = object % 97 == 0 ? 40.0f : between(0.5f, 6.0f);
+      info.mPos = moho::math::Vector3f(between(-2.0f, 30.0f), 0.0f, between(20.0f, 40.0f));
+      info.mSize = moho::math::Vector3f(size, 1.0f, size * between(0.5f, 1.0f));
+      info.mIsSplat = 1u;
+      info.mStartTick = object % 50 == 0 ? 0u : static_cast<std::uint32_t>(tick + 20 * kMarks + mark);
+      info.mObj = static_cast<std::uint32_t>(object);
+      info.mArmy = static_cast<std::uint32_t>(object % 2);
+      added.push_back(info);
+    }
+    for (const moho::SDecalInfo& info : added) {
+      moho::CWldSplat box(&elsewhere, terrain.get());
+      box.mScale = info.mSize;
+      box.mPosition = info.mPos;
+      box.mOrientation = info.mRot;
+      box.Update();
+      const std::size_t before = byHand.marks.size();
+      byHand.Add(
+        {.object = static_cast<std::int32_t>(info.mObj),
+         .box =
+           {box.mBoundsMinX,
+            box.mBoundsMinZ,
+            box.mBoundsMaxX,
+            box.mBoundsMaxZ,
+            static_cast<std::int32_t>(info.mStartTick),
+            true},
+         .army = static_cast<std::int32_t>(info.mArmy),
+         .alpha = 1.0f},
+        moho::ren_SplatStack
+      );
+      dropped += byHand.marks.size() == before ? 1 : 0;
+    }
+    manager.AddDecals(added);
+    manager.ProcessRemovals(tick);
+    byHand.Tick(tick);
+
+    ASSERT_EQ(manager.GetSplatCount(), static_cast<std::int32_t>(byHand.marks.size())) << "tick " << tick;
+    for (std::size_t at = 0; at < byHand.marks.size(); ++at) {
+      const moho::CWldSplat* const splat = manager.GetSplat(static_cast<std::int32_t>(at));
+      ASSERT_EQ(splat->mDecalHandle, byHand.marks[at].object) << "tick " << tick;
+      ASSERT_EQ(splat->mRemoveTick, byHand.marks[at].box.removeTick) << "tick " << tick;
+    }
+  }
+  EXPECT_GT(dropped, 500) << "the scene has to pile marks up";
+
+  // A sim that replaces the last one takes all of them, and the next marks begin anew.
+  const StackLimit limit(3);
+  manager.RemoveAllDecals();
+  for (std::uint32_t mark = 1; mark <= 5; ++mark) {
+    AddSplat(manager, mark, 5000u + mark);
+  }
+  EXPECT_EQ(manager.GetSplatCount(), 3);
 }

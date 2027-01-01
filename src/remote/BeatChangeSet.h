@@ -19,13 +19,19 @@
 
 namespace scfa::remote
 {
-  /** One entity of the change set. */
+  /**
+   * One entity of the change set.
+   */
   struct SChangedEntity
   {
     moho::Entity* entity = nullptr;
-    /** Its id, read while the walk has the entity at hand: sorting by it then reads no entity. */
+    /**
+     * Its id, read while the walk has the entity at hand: sorting by it then reads no entity.
+     */
     std::uint32_t id = 0;
-    /** `mRequestRefreshUI` as the walk found it: `Entity::Sync` clears it after the packet copy. */
+    /**
+     * `mRequestRefreshUI` as the walk found it: `Entity::Sync` clears it after the packet copy.
+     */
     bool requestRefreshUI = false;
   };
 
@@ -48,7 +54,9 @@ namespace scfa::remote
     {
       return mSealed;
     }
-    /** The sealed beat (`Sim::mCurBeat` when its walk ended). */
+    /**
+     * The sealed beat (`Sim::mCurBeat` when its walk ended).
+     */
     [[nodiscard]] std::uint32_t Beat() const noexcept
     {
       return mBeat;
@@ -61,14 +69,18 @@ namespace scfa::remote
     {
       mEveryEntity = true;
     }
-    /** Whether the last sealed beat holds every entity (`RequestEveryEntity`). */
+    /**
+     * Whether the last sealed beat holds every entity (`RequestEveryEntity`).
+     */
     [[nodiscard]] bool EveryEntitySealed() const noexcept
     {
       return mEveryEntitySealed;
     }
 
   protected:
-    /** A beat was sealed: `Entities()` is its change set and `packet` its packet. */
+    /**
+     * A beat was sealed: `Entities()` is its change set and `packet` its packet.
+     */
     virtual void OnBeatChanges(
       moho::Sim& sim,
       const moho::SSyncData& packet

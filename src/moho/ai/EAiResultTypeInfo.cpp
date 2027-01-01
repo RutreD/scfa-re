@@ -13,12 +13,8 @@ using namespace moho;
 
 namespace
 {
-  // singleton (self-registering via `__xc_a`; see the per-instantiation address
-  // list on scfa::PrimitiveSerHelper in Reflection.h for the
-  // real-ctor/atexit-target evidence).
   /**
-   * Default-constructs `scfa::SerHelperBase`, installs the
-   * `PrimitiveSerHelper<EAiResult,int>` vtable.
+   * Registers itself at start-up, and the template's own destructor takes it out of its list.
    */
   scfa::PrimitiveSerHelper<moho::EAiResult, int> gEAiResultPrimitiveSerializer;
 

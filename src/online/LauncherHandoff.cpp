@@ -15,7 +15,9 @@ namespace scfa::online
 {
   namespace
   {
-    /** No message of the protocol comes near this; a longer line means the other side isn't the launcher. */
+    /**
+     * No message of the protocol comes near this; a longer line means the other side isn't the launcher.
+     */
     constexpr std::size_t kMaxLine = 64 * 1024;
 
     link::SocketHandle AsSocket(
@@ -34,7 +36,9 @@ namespace scfa::online
       });
     }
 
-    /** Takes every full line out of `pending`. */
+    /**
+     * Takes every full line out of `pending`.
+     */
     std::vector<std::string> TakeLines(
       std::string& pending
     )

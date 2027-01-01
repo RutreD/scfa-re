@@ -4,7 +4,9 @@
 
 namespace moho
 {
-  /** @brief What the game does after its frame got another size where full screen is a space (macOS). */
+  /**
+   * @brief What the game does after its frame got another size where full screen is a space (macOS).
+   */
   enum class FrameFollow
   {
     Window,          ///< a window was resized: the picture takes its size, and the size is saved
@@ -20,19 +22,25 @@ namespace moho
    * for a very large window, and saved its size and place for the next start.
    * @param frameFullscreen The window system shows the frame full screen.
    * @param gameFullscreen The game's display mode is full screen (`Head::mWindowed`).
+   * @param frameTookIt The frame has been full screen since the game asked for it. One that never was, because the
+   * window manager is slow or knows no full screen, was not taken out of it by the player: the picture fits the frame
+   * it has.
    */
   [[nodiscard]] constexpr FrameFollow FollowFrame(
     const bool frameFullscreen,
-    const bool gameFullscreen
+    const bool gameFullscreen,
+    const bool frameTookIt = true
   ) noexcept
   {
-    if (frameFullscreen == gameFullscreen) {
+    if (frameFullscreen == gameFullscreen || (gameFullscreen && !frameTookIt)) {
       return gameFullscreen ? FrameFollow::Picture : FrameFollow::Window;
     }
     return frameFullscreen ? FrameFollow::EnterFullscreen : FrameFollow::LeaveFullscreen;
   }
 
-  /** @brief What the game does about its frame once a change of it has settled. */
+  /**
+   * @brief What the game does about its frame once a change of it has settled.
+   */
   enum class FollowStep
   {
     FitWindow,     ///< give the picture the window's size, and save the size

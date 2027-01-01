@@ -13,7 +13,9 @@
 
 namespace scfa::gal::vulkan
 {
-  /** What a pass begins with in place of its attachments' old contents. */
+  /**
+   * What a pass begins with in place of its attachments' old contents.
+   */
   struct PassClear
   {
     VkImageAspectFlags aspects = 0U; ///< colour, depth, stencil: the ones cleared; the others keep their contents
@@ -21,7 +23,9 @@ namespace scfa::gal::vulkan
     VkClearDepthStencilValue depthStencil{};
   };
 
-  /** How a pass that begins with `clear` (null: with everything as it was) gets one of its aspects. */
+  /**
+   * How a pass that begins with `clear` (null: with everything as it was) gets one of its aspects.
+   */
   [[nodiscard]] inline VkAttachmentLoadOp LoadOpFor(
     const PassClear* const clear,
     const VkImageAspectFlagBits aspect
@@ -31,7 +35,9 @@ namespace scfa::gal::vulkan
                                                                  : VK_ATTACHMENT_LOAD_OP_LOAD;
   }
 
-  /** What a pass does with an attachment's memory; `cleared` is what a VK_ATTACHMENT_LOAD_OP_CLEAR gives it. */
+  /**
+   * What a pass does with an attachment's memory; `cleared` is what a VK_ATTACHMENT_LOAD_OP_CLEAR gives it.
+   */
   struct PassOps
   {
     VkAttachmentLoadOp load = VK_ATTACHMENT_LOAD_OP_LOAD;
@@ -46,7 +52,9 @@ namespace scfa::gal::vulkan
   class ImageContents
   {
   public:
-    /** All of the image is `value` now, which its memory doesn't hold yet. */
+    /**
+     * All of the image is `value` now, which its memory doesn't hold yet.
+     */
     void Clear(
       const VkClearValue& value
     ) noexcept
@@ -55,7 +63,9 @@ namespace scfa::gal::vulkan
       mStored = false;
     }
 
-    /** A pass over all of the image begins, whose first draw writes this attachment or leaves it as it is. */
+    /**
+     * A pass over all of the image begins, whose first draw writes this attachment or leaves it as it is.
+     */
     [[nodiscard]] PassOps BeginPass(
       const bool written
     ) noexcept
@@ -72,26 +82,34 @@ namespace scfa::gal::vulkan
       return {VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE, value};
     }
 
-    /** Something else than the clear is in the image, and in its memory. */
+    /**
+     * Something else than the clear is in the image, and in its memory.
+     */
     void Overwritten() noexcept
     {
       mCleared.reset();
       mStored = true;
     }
 
-    /** The memory holds the clear now. */
+    /**
+     * The memory holds the clear now.
+     */
     void Stored() noexcept
     {
       mStored = true;
     }
 
-    /** Whether the memory lacks what the image holds, `Cleared()`: a use other than a pass needs it there first. */
+    /**
+     * Whether the memory lacks what the image holds, `Cleared()`: a use other than a pass needs it there first.
+     */
     [[nodiscard]] bool OnlyNoted() const noexcept
     {
       return !mStored;
     }
 
-    /** What all of the image is since a clear, if nothing was drawn or copied over it. */
+    /**
+     * What all of the image is since a clear, if nothing was drawn or copied over it.
+     */
     [[nodiscard]] const std::optional<VkClearValue>& Cleared() const noexcept
     {
       return mCleared;
@@ -102,7 +120,9 @@ namespace scfa::gal::vulkan
     bool mStored = true;
   };
 
-  /** Whether `area` is all of a pass of this size, which alone a load operation can clear. */
+  /**
+   * Whether `area` is all of a pass of this size, which alone a load operation can clear.
+   */
   [[nodiscard]] inline bool CoversPass(
     const VkRect2D& area,
     const std::uint32_t width,

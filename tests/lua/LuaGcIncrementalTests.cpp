@@ -3,12 +3,15 @@
 // The incremental collector the two UI Lua states are created with (src/lua/LuaGcIncremental.h): cycles in steps,
 // weak tables, barriers against changes between steps, allocation pacing, the hand-over of the displayed state.
 
+#include <algorithm>
 #include <map>
 #include <memory>
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
 
+#include "lua/LuaArena.h"
+#include "lua/LuaError.h"
 #include "lua/LuaGcIncremental.h"
 #include "lua/LuaGcSwitches.h"
 #include "lua/LuaObject.h"
@@ -28,7 +31,9 @@ namespace
   using LuaPlus::LuaObject;
   using LuaPlus::LuaState;
 
-  /// Runs `source` in `state` and returns its first result (nil when it returns nothing); an error fails the test.
+  /**
+   * Runs `source` in `state` and returns its first result (nil when it returns nothing); an error fails the test.
+   */
   LuaObject RunIn(
     LuaState& state,
     const std::string& source
@@ -47,10 +52,33 @@ namespace
     return result;
   }
 
-  /// Every test runs with `lua_GcPrefetch` on and off: off, marking has no queue and no trail of the C++-held values.
+#if INTPTR_MAX != INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
+  /**
+   * For one test the memory range all Lua states share has room: what the tests before it took may have brought the
+   * range near its end, and then a frame step starts a cycle of its own.
+   */
+  struct RoomInTheRange
+  {
+    const std::uint32_t pressure = lua::gArenaPressure.exchange(0u);
+    const std::uint32_t refusals = lua::gArenaRefusals;
+
+    ~RoomInTheRange()
+    {
+      lua::gArenaPressure = pressure;
+      lua::gArenaRefusals = refusals;
+    }
+  };
+#endif
+
+  /**
+   * Every test runs with `lua_GcPrefetch` on and off: off, marking has no queue and no trail of the C++-held values.
+   */
   class IncrementalGc : public ::testing::TestWithParam<bool>
   {
   protected:
+#if INTPTR_MAX != INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
+    RoomInTheRange mRoom;
+#endif
     std::unique_ptr<LuaState> mState = std::make_unique<LuaState>(LuaState::LIB_BASE, true);
 
     void SetUp() override
@@ -103,14 +131,18 @@ namespace
       return lua::IncrementalGcGetStats(L());
     }
 
-    /// No allocation step until asked: the cycle is driven by the test alone.
+    /**
+     * No allocation step until asked: the cycle is driven by the test alone.
+     */
     void HoldAllocationSteps()
     {
       lua::IncrementalGcFullCycle(L());
       L()->l_G->GCthreshold = 0xFFFFFFFFu;
     }
 
-    /// Steps of `work` units until the cycle under way ends; the number of steps it took.
+    /**
+     * Steps of `work` units until the cycle under way ends; the number of steps it took.
+     */
     int FinishCycle(
       const std::size_t work
     )
@@ -125,7 +157,9 @@ namespace
       return steps;
     }
 
-    /// Weak tables with collectable and non-collectable entries; `CheckWeak` reads them after a collection.
+    /**
+     * Weak tables with collectable and non-collectable entries; `CheckWeak` reads them after a collection.
+     */
     void BuildWeak()
     {
       Run(R"(
@@ -157,8 +191,10 @@ namespace
     return std::string(info.param ? "On" : "Off");
   });
 
-  // A state asks for the collector when it is made; a plain one keeps the shipped collector, whose objects are never
-  // black, so its barriers never fire.
+  /**
+   * A state asks for the collector when it is made; a plain one keeps the shipped collector, whose objects are never
+   * black, so its barriers never fire.
+   */
   TEST_P(
     IncrementalGc,
     OnlyAStateCreatedForItUsesIt
@@ -206,8 +242,106 @@ namespace
     );
   }
 
-  // The UI manager's request starts a cycle once the heap has grown a quarter over what the last cycle left alive, or
-  // the twelfth time in a row; a cycle, however it began, starts the count again.
+#if INTPTR_MAX != INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
+  /**
+   * The range every Lua state shares is 2 GB at most: garbage goes before it is full, not after the game failed.
+   */
+  TEST_P(
+    IncrementalGc,
+    AFillingMemoryRangeStartsACollection
+  )
+  {
+    constexpr std::size_t kReserved = 2uz << 30;
+    EXPECT_EQ(lua::ArenaPressureAt(kReserved / 4u * 3u, kReserved), 0u);
+    EXPECT_EQ(lua::ArenaPressureAt(kReserved / 32u * 25u, kReserved), 1u);
+    EXPECT_EQ(lua::ArenaPressureAt(kReserved - 1u, kReserved), 7u);
+    EXPECT_EQ(lua::ArenaPressureAt(kReserved, kReserved), lua::kArenaAllTaken);
+
+    const std::uint32_t refusalsBefore = lua::gArenaRefusals.load();
+    const auto frame = [this](const float seconds = 1.0f / 60.0f) {
+      lua::IncrementalGcFrameStep(L(), seconds);
+      L()->l_G->GCthreshold = 0xFFFFFFFFu; // the test alone starts cycles
+    };
+    HoldAllocationSteps();
+    frame();
+    ASSERT_EQ(Stats().pressureCycles, 0u) << "room is left";
+
+    // Near the end: a cycle starts, once for each step the range grew.
+    lua::gArenaPressure = 1;
+    frame();
+    EXPECT_NE(Phase(), lua::IncrementalGcPhase::Pause);
+    EXPECT_EQ(Stats().pressureCycles, 1u);
+    lua::gArenaPressure = 2; // it grew on while that one runs: the next one follows it
+    frame();
+    EXPECT_EQ(Stats().pressureCycles, 1u);
+    FinishCycle(1u << 20);
+    frame();
+    EXPECT_EQ(Stats().pressureCycles, 2u);
+    FinishCycle(1u << 20);
+    frame();
+    EXPECT_EQ(Phase(), lua::IncrementalGcPhase::Pause) << "the range has not grown since";
+
+    // All of it taken: this frame frees everything it can.
+    const auto junk = [this] {
+      Run("local junk = {} for i = 1, 20000 do junk[i] = {i} end");
+    };
+    const lu_mem live = L()->l_G->nblocks;
+    junk();
+    ASSERT_GT(L()->l_G->nblocks, live + 1000000u);
+    lua::gArenaPressure = lua::kArenaAllTaken;
+    frame();
+    EXPECT_LT(L()->l_G->nblocks, live + 100000u);
+    EXPECT_EQ(Phase(), lua::IncrementalGcPhase::Pause);
+    EXPECT_EQ(Stats().pressureCycles, 3u);
+
+    // The range stays taken from now on, so the heap's own growth has to start the next cycles.
+    Run("local grown = {} for i = 1, 4500000 do grown[i] = i end"); // a table of 64 MB
+    lua::gArenaPressure = lua::kArenaAllTaken;                      // the real range grew for it and stored its own
+    ASSERT_GT(L()->l_G->nblocks, live + (60u << 20u));
+    frame();
+    EXPECT_NE(Phase(), lua::IncrementalGcPhase::Pause);
+    EXPECT_EQ(Stats().pressureCycles, 4u);
+    FinishCycle(1u << 20);
+    EXPECT_LT(L()->l_G->nblocks, live + 100000u);
+    frame();
+    EXPECT_EQ(Stats().pressureCycles, 4u);
+
+    // A refused allocation: a whole cycle in the next frame, at most once in half a minute.
+    static ReallocFunction sShipped = nullptr;
+    sShipped = L()->l_G->reallocFunc;
+    lua_pushcfunction(L(), [](lua_State* const state) -> int {
+      state->l_G->reallocFunc = [](void*, int, int, void*, const char*, unsigned int) -> void* {
+        return nullptr;
+      };
+      try {
+        lua_newtable(state);
+      } catch (const lua_MemError&) {
+        state->l_G->reallocFunc = sShipped;
+        throw;
+      }
+      return 0;
+    });
+    EXPECT_NE(LuaCallProtected(L(), 0, 0), 0);
+    L()->l_G->reallocFunc = sShipped;
+    lua_settop(L(), 0);
+    EXPECT_EQ(lua::gArenaRefusals.load(), refusalsBefore + 1u);
+    frame(31.0f);
+    junk();
+    lua::gArenaPressure = lua::kArenaAllTaken;
+    ++lua::gArenaRefusals;
+    const std::uint64_t cycles = Stats().pressureCycles;
+    frame();
+    EXPECT_EQ(Stats().pressureCycles, cycles) << "the first refusal ran one just now";
+    frame(31.0f);
+    EXPECT_LT(L()->l_G->nblocks, live + 100000u);
+    EXPECT_EQ(Stats().pressureCycles, cycles + 1u);
+  }
+#endif
+
+  /**
+   * The UI manager's request starts a cycle once the heap has grown a quarter over what the last cycle left alive, or
+   * the twelfth time in a row; a cycle, however it began, starts the count again.
+   */
   TEST_P(
     IncrementalGc,
     APeriodicRequestWaitsForGrowthOrTheTwelfthAsk
@@ -266,8 +400,10 @@ namespace
     EXPECT_LT(L()->l_G->nblocks, live + live / 4u);
   }
 
-  // The UI manager's count of passed requests starts again after a whole collection and after a cycle the heap's
-  // threshold began, and both leave the live size the next request compares with.
+  /**
+   * The UI manager's count of passed requests starts again after a whole collection and after a cycle the heap's
+   * threshold began, and both leave the live size the next request compares with.
+   */
   TEST_P(
     IncrementalGc,
     AFullOrThresholdCycleStartsThePeriodicCountAgain
@@ -307,8 +443,10 @@ namespace
     FinishCycle(1u << 20);
   }
 
-  // A state no cycle has run in yet compares with its size when it was made, so the first request collects what
-  // loading left behind.
+  /**
+   * A state no cycle has run in yet compares with its size when it was made, so the first request collects what
+   * loading left behind.
+   */
   TEST(
     IncrementalGcFirstRequest,
     AStateThatHasGrownSinceItWasMadeStartsItsFirstCycleAtOnce
@@ -359,7 +497,9 @@ namespace
     FinishCycle(1u << 16);
   }
 
-  // Tables, closures and upvalues rewritten between steps, with step sizes from tiny to large, survive intact.
+  /**
+   * Tables, closures and upvalues rewritten between steps, with step sizes from tiny to large, survive intact.
+   */
   TEST_P(
     IncrementalGc,
     ChangesBetweenStepsSurvive
@@ -462,7 +602,9 @@ namespace
     return count;
   }
 
-  // Every kind of store while a cycle marks leaves no black object holding a white one, which the sweep would free.
+  /**
+   * Every kind of store while a cycle marks leaves no black object holding a white one, which the sweep would free.
+   */
   TEST_P(
     IncrementalGc,
     NoStoreLeavesABlackObjectHoldingAWhiteOne
@@ -502,7 +644,9 @@ namespace
     EXPECT_TRUE(Bool("for i = 1, 60 do if holders[i].get()[1] ~= serial then return false end end return true"));
   }
 
-  // A state that gets no frames collects through its allocations alone, as Lua 5.1's allocation debt drives it.
+  /**
+   * A state that gets no frames collects through its allocations alone, as Lua 5.1's allocation debt drives it.
+   */
   TEST_P(
     IncrementalGc,
     AllocationAloneKeepsTheHeapBounded
@@ -524,7 +668,9 @@ namespace
   }
 
 #if SCFA_PLATFORM_WINDOWS
-  // The front end keeps collecting when the session's state takes over the frames, the cycle it was in included.
+  /**
+   * The front end keeps collecting when the session's state takes over the frames, the cycle it was in included.
+   */
   TEST(
     IncrementalGcDisplayed,
     FrontEndKeepsCollectingAfterTheSessionTakesOver
@@ -584,8 +730,10 @@ namespace
     lua::IncrementalGcSetDisplayed(nullptr);
   }
 
-  // Coroutines with open upvalues survive steps between resumes, and a closure keeps its open upvalue's value after
-  // the suspended coroutine it points into is collected.
+  /**
+   * Coroutines with open upvalues survive steps between resumes, and a closure keeps its open upvalue's value after
+   * the suspended coroutine it points into is collected.
+   */
   TEST_P(
     IncrementalGc,
     CoroutinesWithOpenUpvaluesSurviveSteps
@@ -633,7 +781,9 @@ namespace
     EXPECT_EQ(Num("return orphan()"), 42.0);
   }
 
-  /// A C function whose one upvalue it replaces (with its argument) or returns: lua_replace of a table.
+  /**
+   * A C function whose one upvalue it replaces (with its argument) or returns: lua_replace of a table.
+   */
   int SwapUpvalue(
     lua_State* const L
   )
@@ -647,8 +797,10 @@ namespace
     return 1;
   }
 
-  // The lobby's hazard: a table moved by lua_replace during the sweep, after the sweep passed it, is scanned by the
-  // next cycle, so what it holds stays alive.
+  /**
+   * The lobby's hazard: a table moved by lua_replace during the sweep, after the sweep passed it, is scanned by the
+   * next cycle, so what it holds stays alive.
+   */
   TEST_P(
     IncrementalGc,
     LuaReplaceDuringTheSweepIsScannedNextCycle
@@ -725,7 +877,9 @@ namespace
     EXPECT_EQ(late.GetByName("t").GetByName("n").GetNumber(), 9.0);
   }
 
-  // table.insert's length fast path gives the same answers with lua_FastTableLength on and off while cycles run.
+  /**
+   * table.insert's length fast path gives the same answers with lua_FastTableLength on and off while cycles run.
+   */
   TEST_P(
     IncrementalGc,
     TableLengthFastPathAgreesDuringCycles
@@ -763,7 +917,9 @@ namespace
     EXPECT_EQ(answers[0], answers[1]);
   }
 
-  /// The table a global of `state` holds.
+  /**
+   * The table a global of `state` holds.
+   */
   Table* GlobalTable(
     LuaState& state,
     const char* const name
@@ -785,9 +941,11 @@ namespace
     return table != nullptr && (table->marked & lua::igc::kBlack) != 0u;
   }
 
-  // Weak tables stay black once traversed, so a store into one after that must send it back through its barrier: the
-  // strong side of a new entry is kept, its weak side is cleared when nothing else holds it, at every moment between
-  // the traversal and the atomic phase (the checks before it included).
+  /**
+   * Weak tables stay black once traversed, so a store into one after that must send it back through its barrier: the
+   * strong side of a new entry is kept, its weak side is cleared when nothing else holds it, at every moment between
+   * the traversal and the atomic phase (the checks before it included).
+   */
   TEST_P(
     IncrementalGc,
     WeakTablesStoredIntoAfterTheirTraversal
@@ -875,7 +1033,9 @@ namespace
     EXPECT_EQ(Stats().userdataWalks, 0u);
   }
 
-  // A weak table made strong after its traversal keeps what it holds, and one made weak loses it a cycle later.
+  /**
+   * A weak table made strong after its traversal keeps what it holds, and one made weak loses it a cycle later.
+   */
   TEST_P(
     IncrementalGc,
     WeakModeChangedDuringACycle
@@ -909,7 +1069,9 @@ namespace
     EXPECT_TRUE(Bool("for i = 1, 50 do if becomesWeak[i] ~= nil then return false end end return true"));
   }
 
-  // The check before the atomic phase leaves it only the weak tables with something to remove.
+  /**
+   * The check before the atomic phase leaves it only the weak tables with something to remove.
+   */
   TEST_P(
     IncrementalGc,
     AtomicPhaseClearsOnlyTheWeakTablesWithDeadEntries
@@ -939,7 +1101,9 @@ namespace
       return true)"));
   }
 
-  // A table too big for one step is traversed in pieces; stores into it while that goes on lose nothing.
+  /**
+   * A table too big for one step is traversed in pieces; stores into it while that goes on lose nothing.
+   */
   TEST_P(
     IncrementalGc,
     BigTablesAreTraversedInPieces
@@ -991,7 +1155,9 @@ namespace
       return weak == 6000 + added)"));
   }
 
-  // Keys of `t[k] = nil` entries that died are forgotten in pieces after the atomic phase, before anything is freed.
+  /**
+   * Keys of `t[k] = nil` entries that died are forgotten in pieces after the atomic phase, before anything is freed.
+   */
   TEST_P(
     IncrementalGc,
     DeadRemovedKeysAreForgottenBeforeTheSweep
@@ -1052,7 +1218,9 @@ namespace
       return true)"));
   }
 
-  /// A userdata payload whose destructor (the finalizer) reports the id it was given.
+  /**
+   * A userdata payload whose destructor (the finalizer) reports the id it was given.
+   */
   struct CountedPayload
   {
     int id = 0;
@@ -1102,7 +1270,9 @@ namespace
     }
   };
 
-  /// A new userdata with a finalizer, stored as `table[id]` when `table` is given; otherwise only `out` holds it.
+  /**
+   * A new userdata with a finalizer, stored as `table[id]` when `table` is given; otherwise only `out` holds it.
+   */
   void NewCounted(
     LuaState& state,
     LuaObject* const table,
@@ -1121,8 +1291,10 @@ namespace
     }
   }
 
-  // Finalizers run once each, for exactly the userdata nothing holds, whether a userdata was made before the check
-  // that precedes the atomic phase or during it, dropped next to others or alone, or held again only from C++.
+  /**
+   * Finalizers run once each, for exactly the userdata nothing holds, whether a userdata was made before the check
+   * that precedes the atomic phase or during it, dropped next to others or alone, or held again only from C++.
+   */
   TEST_P(
     IncrementalGc,
     FinalizersRunOnceForExactlyTheUnreachedUserdata
@@ -1198,7 +1370,9 @@ namespace
     FinalizedIds().clear();
   }
 
-  /// Black userdata of `g` whose metatable is white.
+  /**
+   * Black userdata of `g` whose metatable is white.
+   */
   int BlackUserdataWithWhiteMetatable(
     const global_State* const g
   )
@@ -1212,7 +1386,9 @@ namespace
     return count;
   }
 
-  // A new userdata stored into a black upvalue is marked at once, and its metatable before the program goes on.
+  /**
+   * A new userdata stored into a black upvalue is marked at once, and its metatable before the program goes on.
+   */
   TEST_P(
     IncrementalGc,
     AUserdataStoredIntoABlackUpvalueHasItsMetatableMarkedAtOnce
@@ -1255,8 +1431,10 @@ namespace
     EXPECT_TRUE(mState->GetGlobals().GetByName("u").GetMetaTable().IsTable());
   }
 
-  // The second walk over the values C++ holds prefetches from the first one's trail and marks the same things, with
-  // LuaObjects made and destroyed in between.
+  /**
+   * The second walk over the values C++ holds prefetches from the first one's trail and marks the same things, with
+   * LuaObjects made and destroyed in between.
+   */
   TEST_P(
     IncrementalGc,
     LuaObjectRootsSurviveAsTheirListChanges
@@ -1305,8 +1483,10 @@ namespace
     }
   }
 
-  // A requested cycle advances a little every frame and takes the same time at any frame rate: longer than the wait
-  // for the next 5-second request, which starts nothing while the cycle runs.
+  /**
+   * A requested cycle advances a little every frame and takes the same time at any frame rate: longer than the wait
+   * for the next 5-second request, which starts nothing while the cycle runs.
+   */
   TEST_P(
     IncrementalGc,
     FramesSpreadARequestedCycleOverTheSameTimeAtAnyFrameRate
@@ -1347,7 +1527,9 @@ namespace
     lua::IncrementalGcSetDisplayed(nullptr);
   }
 
-  // A state closed in the middle of a cycle tears down as the shipped one does.
+  /**
+   * A state closed in the middle of a cycle tears down as the shipped one does.
+   */
   TEST(
     IncrementalGcTeardown,
     CloseWithACycleUnderWay

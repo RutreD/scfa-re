@@ -37,7 +37,9 @@ namespace scfa::editor
     constexpr const char* kPopular = "home.popular";
     constexpr const char* kTyped = "home.search";
 
-    /** A section's heading: the mockup's small dimmed capitals (.hm-sh h2). */
+    /**
+     * A section's heading: the mockup's small dimmed capitals (.hm-sh h2).
+     */
     void Heading(
       const char* const text
     )
@@ -54,7 +56,9 @@ namespace scfa::editor
       ImGui::Dummy(ImVec2(0.0f, Em(2.0f)));
     }
 
-    /** A title inside a card: the text's size, bold, bright. */
+    /**
+     * A title inside a card: the text's size, bold, bright.
+     */
     void Subheading(
       const char* const text
     )
@@ -64,7 +68,9 @@ namespace scfa::editor
       ImGui::PopFont();
     }
 
-    /** A kind's colour (0xRRGGBB) at this opacity. */
+    /**
+     * A kind's colour (0xRRGGBB) at this opacity.
+     */
     ImU32 KindU32(
       const unsigned int rgb,
       const float alpha = 1.0f
@@ -73,7 +79,9 @@ namespace scfa::editor
       return IM_COL32((rgb >> 16) & 0xFFU, (rgb >> 8) & 0xFFU, rgb & 0xFFU, static_cast<int>(alpha * 255.0f));
     }
 
-    /** The mockup's text-1: between the bright and the dimmed text. */
+    /**
+     * The mockup's text-1: between the bright and the dimmed text.
+     */
     ImU32 SoftInkU32()
     {
       const ImVec4 text = ImGui::GetStyleColorVec4(ImGuiCol_Text);
@@ -83,7 +91,9 @@ namespace scfa::editor
       );
     }
 
-    /** Text in a font and size, cut at `right`. */
+    /**
+     * Text in a font and size, cut at `right`.
+     */
     void TextAt(
       ImDrawList* const dl,
       ImFont* const font,
@@ -149,7 +159,9 @@ namespace scfa::editor
       return clicked;
     }
 
-    /** The rows of the left column sit nearly touching (.hm-nav gap: .1rem). */
+    /**
+     * The rows of the left column sit nearly touching (.hm-nav gap: .1rem).
+     */
     void PushNavSpacing()
     {
       ImGui::PushStyleVar(
@@ -157,7 +169,9 @@ namespace scfa::editor
       );
     }
 
-    /** The mockup's small check (.hm-check): an accent box with a tick, the words dimmed. */
+    /**
+     * The mockup's small check (.hm-check): an accent box with a tick, the words dimmed.
+     */
     bool SmallCheck(
       const char* const id,
       const char* const label,
@@ -190,7 +204,6 @@ namespace scfa::editor
             .data(),
           3,
           ImGui::GetColorU32(AccentText()),
-          ImDrawFlags_None,
           std::max(1.5f, s * 0.14f)
         );
       } else {
@@ -206,7 +219,9 @@ namespace scfa::editor
       return clicked;
     }
 
-    /** Seconds since a file or folder changed, or a negative when it can't be read. */
+    /**
+     * Seconds since a file or folder changed, or a negative when it can't be read.
+     */
     double SecondsSinceChanged(
       const std::string& path
     )

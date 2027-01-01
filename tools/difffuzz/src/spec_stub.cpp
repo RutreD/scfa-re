@@ -27,9 +27,10 @@ namespace difffuzz
 {
   namespace spec
   {
-    // Register encodings for the mod/rm and SIB-free forms used below.
-    constexpr unsigned kRegEax = 0, kRegEcx = 1, kRegEdx = 2, kRegEbx = 3, kRegEsp = 4, kRegEbp = 5, kRegEsi = 6,
-                       kRegEdi = 7;
+    /**
+     * Register encodings for the mod/rm and SIB-free forms used below.
+     */
+    constexpr unsigned kRegEax = 0, kRegEbx = 3;
 
     int BuildStub(
       const Entry& entry,

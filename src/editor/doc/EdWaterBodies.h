@@ -16,25 +16,37 @@ namespace scfa::editor
    */
   struct WaterBody
   {
-    /** No water: dry ground below a surrounding level (a polder). Needs `fillTo`. */
+    /**
+     * No water: dry ground below a surrounding level (a polder). Needs `fillTo`.
+     */
     bool dry = false;
     bool hasElevation = true;
     float elevation = 0.0f;
-    /** The fill takes ground below this; the level when left out. */
+    /**
+     * The fill takes ground below this; the level when left out.
+     */
     bool hasFillTo = false;
     float fillTo = 0.0f;
-    /** Shading levels below the water; the sea's distances below it when left out. */
+    /**
+     * Shading levels below the water; the sea's distances below it when left out.
+     */
     bool hasDeep = false;
     float deep = 0.0f;
     bool hasAbyss = false;
     float abyss = 0.0f;
-    /** Where the fill starts (world x, z); an outline alone may stand without one. */
+    /**
+     * Where the fill starts (world x, z); an outline alone may stand without one.
+     */
     bool hasSeed = true;
     float seedX = 0.0f;
     float seedZ = 0.0f;
-    /** A closed curve the fill stays inside: its control points (world x, z), 3 or more. */
+    /**
+     * A closed curve the fill stays inside: its control points (world x, z), 3 or more.
+     */
     std::vector<std::pair<float, float>> outline;
-    /** The fill stays inside height-field vertices [x0, x1] x [z0, z1]. */
+    /**
+     * The fill stays inside height-field vertices [x0, x1] x [z0, z1].
+     */
     bool hasBounds = false;
     int x0 = 0;
     int z0 = 0;
@@ -53,16 +65,24 @@ namespace scfa::editor
   struct WaterBodiesRead
   {
     std::vector<WaterBody> bodies;
-    /** The scenario has a `WaterBodies` table. */
+    /**
+     * The scenario has a `WaterBodies` table.
+     */
     bool present = false;
-    /** The scenario's text doesn't read (no `ScenarioInfo = {...}`, or a broken table); `bodies` is then empty. */
+    /**
+     * The scenario's text doesn't read (no `ScenarioInfo = {...}`, or a broken table); `bodies` is then empty.
+     */
     std::string error;
   };
 
-  /** The water bodies of a `_scenario.lua` text. */
+  /**
+   * The water bodies of a `_scenario.lua` text.
+   */
   WaterBodiesRead ReadWaterBodies(const std::string& scenario);
 
-  /** One body as the scenario writes it: `{ Elevation = 30, Seed = { 512, 512 } }`. */
+  /**
+   * One body as the scenario writes it: `{ Elevation = 30, Seed = { 512, 512 } }`.
+   */
   std::string WaterBodyText(const WaterBody& body);
 
   /**

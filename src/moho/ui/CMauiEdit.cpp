@@ -4,9 +4,10 @@
 #include "platform/NanSign.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
+#include "moho/render/font/MsdfTextGpuRenderer.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiShape.h"
 #include "platform/Window.h"
 
@@ -182,7 +183,7 @@ namespace
     const char* cursor = start;
     float clippedAdvance = 0.0f;
     while (cursor != nullptr) {
-      wchar_t decoded = 0;
+      char32_t decoded = 0;
       const char* const next = scfa::STR_DecodeUtf8Char(cursor, decoded);
       clippedAdvance += font->GetCharAdvance(decoded);
       const float dynamicWidth = edit->Layout(moho::CMauiControl::kLayoutWidth);
@@ -240,7 +241,7 @@ namespace
       while (true) {
         const char* const previous = scfa::STR_PreviousUtf8Char(threshold, start);
 
-        wchar_t decoded = 0;
+        char32_t decoded = 0;
         const char* const next = scfa::STR_DecodeUtf8Char(previous, decoded);
         clippedAdvance += edit->mFont->GetCharAdvance(decoded);
         const float dynamicWidth = edit->Layout(moho::CMauiControl::kLayoutWidth);
@@ -1958,26 +1959,16 @@ void moho::CMauiEdit::PlaceTextInput(
   const bool always
 )
 {
-  if (sMainWindow == nullptr) {
-    return;
-  }
-  // The window's display scale is part of the key: SDL takes the area in window units, which change
-  // with it while the box's pixels don't.
-  static std::array<int, 5> sLastArea{};
-  platform::window::Handle const window = sMainWindow->GetPlatformWindow();
-  const float left = Layout(kLayoutLeft);
-  const float top = Layout(kLayoutTop);
-  const std::array<int, 5> area{
-    static_cast<int>(left),
-    static_cast<int>(top),
-    static_cast<int>(Layout(kLayoutRight) - left),
-    static_cast<int>(Layout(kLayoutBottom) - top),
-    static_cast<int>(platform::window::DisplayScale(window) * 1000.0f)
-  };
-  if (always || area != sLastArea) {
-    sLastArea = area;
-    platform::window::SetTextInputArea(window, area[0], area[1], area[2], area[3]);
-  }
+  const UiPlacement placement = UI_PlacementOf(this);
+  const math::Vector2f first = placement.ToScreen(Layout(kLayoutLeft), Layout(kLayoutTop));
+  const math::Vector2f last = placement.ToScreen(Layout(kLayoutRight), Layout(kLayoutBottom));
+  APP_PlaceTextInput(
+    {static_cast<int>(first.x),
+     static_cast<int>(first.y),
+     static_cast<int>(last.x - first.x),
+     static_cast<int>(last.y - first.y)},
+    always
+  );
 }
 
 void moho::MAUI_UpdateTyping(
@@ -1992,6 +1983,22 @@ void moho::MAUI_UpdateTyping(
     platform::window::SetTyping(sMainWindow->GetPlatformWindow(), typing, false);
   }
 }
+
+namespace moho
+{
+  /**
+   * Added in our engine implementation.
+   */
+  bool ui_CaretApart = true;
+
+  TConVar<bool> gTConVar_ui_CaretApart(
+    "ui_CaretApart",
+    "Interface: 1 (default) draws the blinking caret of a text box in a draw of its own, so the interface around it is "
+    "still the last frame's and is drawn from its layer (ui_DrawLayers); 0 draws it together with its neighbours, "
+    "which are then drawn anew each frame.",
+    &ui_CaretApart
+  );
+} // namespace moho
 
 /**
  * Draws edit background, clipped text runs, selection highlight, drop shadow,
@@ -2076,11 +2083,22 @@ void moho::CMauiEdit::DoRender(
     return;
   }
 
-  const fa::string caretPrefix = scfa::STR_Utf8SubString(mText.c_str(), clipStart, caretPosition - clipStart);
-  const float caretX = left + font->GetAdvance(caretPrefix.c_str(), 0);
+  // the text is drawn in one piece, or cut where the selection starts and ends, where the caret stands then
+  const bool selected = selectedEnd > selectedStart;
+  const fa::string drawnWithCaret =
+    scfa::STR_Utf8SubString(mText.c_str(), clipStart, (selected ? caretPosition : clipEnd) - clipStart);
+  const float caretX = left + font->PlaceInInterface(drawnWithCaret.c_str(), caretPosition - clipStart);
   const float caretBottom = top + font->mAscent + font->mDescent;
   const std::uint32_t caretColor = mCaretColor | (mCaretCycleCurrentAlpha << 24u);
+  // a blinking caret has another opacity each frame: in a draw of its own, what is around it stays the same draw
+  const bool apart = ui_CaretApart && mCaretCycleOnAlpha != mCaretCycleOffAlpha;
+  if (apart) {
+    MSDF_FlushPendingText();
+  }
   DrawSolidColorQuad(primBatcher, mForegroundColor, caretX, top, caretX + 1.0f, caretBottom, caretColor);
+  if (apart) {
+    MSDF_FlushPendingText();
+  }
 }
 
 /**
@@ -2159,15 +2177,15 @@ bool moho::CMauiEdit::EscPressed()
 }
 
 /**
- * Types one character: builds the two-wide-character buffer `{ch, 0}`, converts it to UTF-8 and hands it to
- * `ReplaceSelection`, which drops the current selection and inserts the text in its place.
+ * Types one character: `ReplaceSelection` drops the current selection and inserts the character's UTF-8 in its place.
  */
 void moho::CMauiEdit::InsertChar(
-  const wchar_t character
+  const char32_t character
 )
 {
-  const wchar_t characterBuffer[2] = {character, L'\0'};
-  ReplaceSelection(scfa::STR_WideToUtf8(characterBuffer));
+  char text[5]{};
+  scfa::STR_EncodeUtf8Char(text, character, text + 4);
+  ReplaceSelection(text);
 }
 
 /**
@@ -2482,7 +2500,7 @@ void moho::CMauiEdit::HandleClickEvent(
 
   const float localMouseX = eventData->mMousePos.x - Layout(kLayoutLeft);
   fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
-  const int nearestCharacterIndex = mFont->GetNearestCharacterIndex(clippedText.c_str(), localMouseX);
+  const int nearestCharacterIndex = mFont->CharacterInInterface(clippedText.c_str(), localMouseX);
 
   if (eventData->mEventType == MET_ButtonPress) {
     func_PostDragger(GetRootFrame(), static_cast<IMauiDragger*>(this), eventData);
@@ -2503,14 +2521,16 @@ void moho::CMauiEdit::HandleClickEvent(
   SetCaretPosition(selectionEnd);
 }
 
-/** IMauiDragger slot 1: maps the current mouse X to the nearest character index in the clipped text. */
+/**
+ * IMauiDragger slot 1: maps the current mouse X to the nearest character index in the clipped text.
+ */
 void moho::CMauiEdit::DragMove(
   const SMauiEventData* const eventData
 )
 {
   const float localMouseX = eventData->mMousePos.x - Layout(kLayoutLeft);
   fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
-  const int caretIndex = mFont->GetNearestCharacterIndex(clippedText.c_str(), localMouseX) + mClipOffset;
+  const int caretIndex = mFont->CharacterInInterface(clippedText.c_str(), localMouseX) + mClipOffset;
 
   const int dragStart = mDragStart;
   if (caretIndex == dragStart) {
@@ -2545,6 +2565,14 @@ void moho::CMauiEdit::HandleKeyEvent(
 {
   const int keyCode = eventData->mKeyCode;
 
+  // Added in our engine implementation: letters whose number is also a special key's, and letters typed with AltGr.
+  if (MAUI_TypesCharacter(*eventData)) {
+    if (!RunScriptOnCharPressedThunk(this, keyCode)) {
+      InsertChar(static_cast<char32_t>(keyCode));
+    }
+    return;
+  }
+
   auto processDefaultKeyPath = [&]() {
     if ((eventData->mModifiers & MEM_Ctrl) != 0u) {
       constexpr int kCtrlCChar = 3;
@@ -2572,7 +2600,7 @@ void moho::CMauiEdit::HandleKeyEvent(
       // Script gets first refusal on the character; returning true means it
       // handled the key itself and nothing is typed.
       if (!RunScriptOnCharPressedThunk(this, keyCode)) {
-        InsertChar(static_cast<wchar_t>(static_cast<std::uint16_t>(keyCode)));
+        InsertChar(static_cast<char32_t>(keyCode));
       }
       return;
     }
@@ -2756,7 +2784,7 @@ void moho::CMauiEdit::DragRelease(
   const float releaseX = eventData->mMousePos.x - left;
 
   fa::string clippedText = scfa::STR_Utf8SubString(mText.c_str(), mClipOffset, mClipLength);
-  const int releaseCaret = mFont->GetNearestCharacterIndex(clippedText.c_str(), releaseX) + mClipOffset;
+  const int releaseCaret = mFont->CharacterInInterface(clippedText.c_str(), releaseX) + mClipOffset;
 
   if (releaseCaret == mDragStart) {
     mSelectionStart = 0;
@@ -2793,6 +2821,9 @@ void moho::CMauiEdit::SetText(
   SetEditClipOffsetRight(this, 0);
 
   if (!mTextChangeCallbackInProgress) {
+    if (sMainWindow != nullptr && Maui_CurrentFocusControl.GetObjectPtr() == this) {
+      platform::window::ResetTyping(sMainWindow->GetPlatformWindow());
+    }
     mTextChangeCallbackInProgress = true;
     TextChanged(mText, previousText);
     mTextChangeCallbackInProgress = false;
@@ -2815,6 +2846,9 @@ void moho::CMauiEdit::ClearText()
   mSelectionEnd = 0;
 
   if (!mTextChangeCallbackInProgress) {
+    if (sMainWindow != nullptr && Maui_CurrentFocusControl.GetObjectPtr() == this) {
+      platform::window::ResetTyping(sMainWindow->GetPlatformWindow());
+    }
     mTextChangeCallbackInProgress = true;
     TextChanged(mText, previousText);
     mTextChangeCallbackInProgress = false;

@@ -35,7 +35,9 @@ namespace
     bytes.append(reinterpret_cast<const char*>(&value), sizeof(value));
   }
 
-  /** The payload after the technique name: texture path, count, nine floats per decal. */
+  /**
+   * The payload after the technique name: texture path, count, nine floats per decal.
+   */
   std::string Payload(
     const int decals
   )
@@ -90,8 +92,10 @@ TEST(
   }
 }
 
-// Before version 0x3C a batch has no technique name in the stream; it reads as
-// "Decal", and writes it out, so a legacy batch saves in the current form.
+/**
+ * Before version 0x3C a batch has no technique name in the stream; it reads as
+ * "Decal", and writes it out, so a legacy batch saves in the current form.
+ */
 TEST(
   RenderCartographic,
   LegacyBatchDefaultsToTheDecalTechnique
@@ -106,7 +110,9 @@ TEST(
   EXPECT_EQ(Written(batch), std::string("Decal") + '\0' + legacy);
 }
 
-// Reading again replaces the batch (Read calls Shutdown first), and a copy keeps every decal.
+/**
+ * Reading again replaces the batch (Read calls Shutdown first), and a copy keeps every decal.
+ */
 TEST(
   RenderCartographic,
   ReadReplacesAndCopyKeepsTheDecals

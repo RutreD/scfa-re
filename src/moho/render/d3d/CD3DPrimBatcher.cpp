@@ -2,8 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "CD3DPrimBatcher.h"
 
+#include "moho/render/HeadDraws.h"
 #include "moho/render/d3d/PrimClip.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
+#include "scfa/gal/DrawStatistics.h"
 #include "scfa/gal/RenderProfiler.h"
 
 #include <algorithm>
@@ -33,12 +35,15 @@
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/sim/STIMap.h"
 #include "moho/ui/CUIManager.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiRuntimeTypes.h"
 
 namespace moho
 {
-  // Added in our engine implementation: small uncompressed pictures (the interface's SVG art) share one 32-bit atlas
-  // instead of each binding a sheet of its own, which ended the batch at every picture.
+  /**
+   * Added in our engine implementation: small uncompressed pictures (the interface's SVG art) share one 32-bit atlas
+   * instead of each binding a sheet of its own, which ended the batch at every picture.
+   */
   bool ren_UiRgbaAtlas = true;
 
   namespace
@@ -107,14 +112,18 @@ namespace
   constexpr std::uint32_t kRectEdgeSubdivisionCount = 10u;
   constexpr float kRectEdgeSubdivisionStep = 1.0f / 10.0f;
   constexpr float kRectTerrainBias = 0.1f;
-  // FAF FA-Binary-Patches (hooks/HDraw.cpp): 48 segments instead of the shipped
-  // 20, and the angle step 2*pi/48.
+  /**
+   * FAF FA-Binary-Patches (hooks/HDraw.cpp): 48 segments instead of the shipped
+   * 20, and the angle step 2*pi/48.
+   */
   constexpr std::uint32_t kOvalSegmentCount = moho::kDrawOvalSegmentCount;
   constexpr float kOvalAngleStep = 0.1308996939f;
-  // FAF FA-Binary-Patches (section/DrawCircleSetColor.cpp, hooks/HDraw.cpp): the colour and the
-  // band half width became the globals CIRCLE_COLOR and THICKNESS, which UI_DrawCircle
-  // overwrites. These are the globals' initial values; UI_DrawCircle changes them through
-  // DRAW_SetCircleStyle, and the build-assist circle draws with whatever it set last.
+  /**
+   * FAF FA-Binary-Patches (section/DrawCircleSetColor.cpp, hooks/HDraw.cpp): the colour and the
+   * band half width became the globals CIRCLE_COLOR and THICKNESS, which UI_DrawCircle
+   * overwrites. These are the globals' initial values; UI_DrawCircle changes them through
+   * DRAW_SetCircleStyle, and the build-assist circle draws with whatever it set last.
+   */
   constexpr std::uint32_t kOvalBandColor = 0xFF00D800u;
   constexpr float kOvalBandHalfWidth = 0.1f;
   std::uint32_t sCircleBandColor = kOvalBandColor;
@@ -222,7 +231,9 @@ namespace moho
     runtime->mPrimitives.reserve(kPrimQueueCapacity);
   }
 
-  /** Destroys the three vertex sheets and the index sheet through their typed `Destroy` virtuals. */
+  /**
+   * Destroys the three vertex sheets and the index sheet through their typed `Destroy` virtuals.
+   */
   CD3DPrimBatcher::~CD3DPrimBatcher()
   {
     for (CD3DVertexSheet* const sheet : mVertexSheets) {
@@ -254,6 +265,26 @@ namespace moho
   }
 
   /**
+   * Whether `view` only enlarges by `pixels` and moves by whole pixels, as for the interface and a panel that was
+   * moved.
+   */
+  [[nodiscard]] static bool ShowsUnits(
+    const VMatrix4& view,
+    const float pixels
+  ) noexcept
+  {
+    constexpr float kRounding = 0.01f; // of a shift that Lua counted in units
+    VMatrix4 units = UI_IdentityMatrix();
+    units.r[0].x = pixels;
+    units.r[1].y = pixels;
+    units.r[3].x = view.r[3].x;
+    units.r[3].y = view.r[3].y;
+    return std::memcmp(&view, &units, sizeof(units)) == 0 &&
+      std::fabs(view.r[3].x - std::round(view.r[3].x)) < kRounding &&
+      std::fabs(view.r[3].y - std::round(view.r[3].y)) < kRounding;
+  }
+
+  /**
    * Flushes queued primitives when needed, then updates the current view matrix
    * and marks the composite matrix lane as dirty.
    */
@@ -270,6 +301,8 @@ namespace moho
 
     runtime->mViewMatrix = matrix;
     runtime->mResetComposite = 1;
+    // Added in our engine implementation (issue #1113): the interface drawn larger or smaller than its units.
+    mPixelsPerUnit = UI_PixelsPerUnit() != 1.0f && ShowsUnits(matrix, UI_PixelsPerUnit()) ? UI_PixelsPerUnit() : 0.0f;
   }
 
   /**
@@ -310,27 +343,6 @@ namespace moho
     runtime->mProjectionMatrix = camera.projection;
     runtime->mResetComposite = 1;
   }
-
-  /*
-   * Empties one `shared_ptr<CD3DBatchTexture>` lane in place and drops one strong owner reference from the detached
-   * control block.
-   *
-   * It is `reset()`, not `~shared_ptr()`: it *stores* null into `px` and `pn.pi_`
-   * before touching the counters, which is boost 1.34.1's
-   * `this_type().swap(*this)`. The release path is `sp_counted_base::release()`
-   * with `weak_release()` inlined into it.
-   *
-   * Callers call `handle.reset()`.
-   */
-
-  /*
-   * Empties one `shared_ptr<CD3DDynamicTextureSheet>` lane in place and drops one strong owner reference from the
-   * detached control block.
-   *
-   * The same as the batch-texture reset above, one per lane. Both are `handle.reset()` here.
-   *
-   * Callers call `handle.reset()`.
-   */
 
   bool CD3DPrimBatcher::UseRgbaAtlas(
     const std::shared_ptr<CD3DBatchTexture>& texture
@@ -501,7 +513,8 @@ namespace moho
     const Vertex& topLeft,
     const Vertex& topRight,
     const Vertex& bottomRight,
-    const Vertex& bottomLeft
+    const Vertex& bottomLeft,
+    const QuadClip clip
   )
   {
     auto* const runtime = this;
@@ -534,7 +547,7 @@ namespace moho
     const Vertex* quadTr = &topRight;
     const Vertex* quadBr = &bottomRight;
     const Vertex* quadBl = &bottomLeft;
-    if (runtime->mHasClipRect) {
+    if (clip == QuadClip::Apply && runtime->mHasClipRect) {
       if (!IsAxisAlignedQuad(topLeft, topRight, bottomRight, bottomLeft)) {
         std::array<Vertex, 8> clippedPoly{};
         const std::size_t polyCount =
@@ -562,6 +575,20 @@ namespace moho
       if (!ClipAxisAlignedQuad(clippedTl, clippedTr, clippedBr, clippedBl, runtime->mClipRect, true)) {
         return;
       }
+      quadTl = &clippedTl;
+      quadTr = &clippedTr;
+      quadBr = &clippedBr;
+      quadBl = &clippedBl;
+    }
+
+    // Added in our engine implementation (issue #1113): whole units are not whole pixels at 125 or 150 %, and a side
+    // between two pixels is blurred.
+    if (mPixelsPerUnit != 0.0f && IsAxisAlignedQuad(*quadTl, *quadTr, *quadBr, *quadBl)) {
+      clippedTl = *quadTl;
+      clippedTr = *quadTr;
+      clippedBr = *quadBr;
+      clippedBl = *quadBl;
+      SnapQuadToPixels(clippedTl, clippedTr, clippedBr, clippedBl, mPixelsPerUnit);
       quadTl = &clippedTl;
       quadTr = &clippedTr;
       quadBr = &clippedBr;
@@ -945,7 +972,21 @@ namespace moho
 
     std::int32_t primitiveType = static_cast<std::int32_t>(runtime->mMode);
     CD3DDevice* const device = D3D_GetDevice();
+    const std::uint32_t drawsBefore = scfa::gal::PendingDrawStatistics().drawCalls;
     (void)device->DrawTriangleList(&vertexSheetView, &indexSheetView, &primitiveType);
+    // Added in our engine implementation (ren_HdrBeginRect): the interface frames under the world say where they are.
+    if (HeadDraws& headDraws = HeadDraws::Get(); headDraws.Watching()) {
+      moho::math::Vector2i position{};
+      moho::math::Vector2i size{};
+      float nearest = 0.0f;
+      float farthest = 1.0f;
+      device->GetView(&position, &size, &nearest, &farthest);
+      const ScreenRect view{position.x, position.y, position.x + size.x, position.y + size.y};
+      headDraws.Note(
+        scfa::gal::PendingDrawStatistics().drawCalls - drawsBefore,
+        PointsCover(&runtime->mComposite.r[0].x, runtime->mVertices.data(), runtime->mVertices.size(), view)
+      );
+    }
 
     runtime->mVertices.clear();
     runtime->mPrimitives.clear();
@@ -1098,7 +1139,9 @@ namespace moho
     }
   }
 
-  /** Draws one filled oval band (48 quads with FAF's segment patch) from inner/outer axis pairs, in `color`. */
+  /**
+   * Draws one filled oval band (48 quads with FAF's segment patch) from inner/outer axis pairs, in `color`.
+   */
   void DRAW_Oval(
     CD3DPrimBatcher* const primBatcher,
     const Vector3f& center,
@@ -1162,7 +1205,9 @@ namespace moho
     sCircleBandColor = color;
   }
 
-  /** Draws a `2 * bandHalfWidth` wide ring of `radius` around `center` in the plane whose normal is `normal`. */
+  /**
+   * Draws a `2 * bandHalfWidth` wide ring of `radius` around `center` in the plane whose normal is `normal`.
+   */
   void DRAW_Circle(
     CD3DPrimBatcher* const primBatcher,
     const Vector3f& center,
@@ -1332,7 +1377,7 @@ namespace moho
   }
 
   /**
-   * Builds per-head UI orthographic matrices from the input-window client size and
+   * Builds per-head UI orthographic matrices from the head's size and
    * applies UI alpha multiplier from the owning CUIManager.
    */
   void CD3DPrimBatcher::SetToViewport(
@@ -1350,14 +1395,14 @@ namespace moho
       return;
     }
 
-    ShellWindow* const inputWindow = manager.mInputWindows[headIndex];
-    if (inputWindow == nullptr) {
+    if (manager.mInputWindows[headIndex] == nullptr) {
       return;
     }
 
-    int width = 0;
-    int height = 0;
-    inputWindow->GetClientSize(&width, &height);
+    // Changed in our engine implementation (issue #879): the size of the head's picture. The original asked the input
+    // window, which can have more pixels.
+    const int width = D3D_GetDevice()->GetHeadWidth(static_cast<unsigned int>(head));
+    const int height = D3D_GetDevice()->GetHeadHeight(static_cast<unsigned int>(head));
     if (width <= 0 || height <= 0) {
       return;
     }
@@ -1377,7 +1422,11 @@ namespace moho
     };
 
     SetProjectionMatrix(projection);
-    SetViewMatrix(UI_IdentityMatrix());
+    // Added in our engine implementation (issue #1113): the interface counts in units, each this many pixels.
+    VMatrix4 units = UI_IdentityMatrix();
+    units.r[0].x = UI_PixelsPerUnit();
+    units.r[1].y = UI_PixelsPerUnit();
+    SetViewMatrix(units);
     this->mAlphaMultiplier = manager.mUIControlsAlpha;
   }
 } // namespace moho

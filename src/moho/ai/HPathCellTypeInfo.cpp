@@ -9,9 +9,11 @@
 #include "moho/ai/CAiPathFinder.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// HPathCell registration runs from the earliest C++ initializer segment (binary
-// __xc_a) so the descriptor is preregistered before default-segment bootstrap
-// objects query HPathCell RTTI during static initialization.
+/**
+ * HPathCell registration runs from the earliest C++ initializer segment (binary
+ * __xc_a) so the descriptor is preregistered before default-segment bootstrap
+ * objects query HPathCell RTTI during static initialization.
+ */
 namespace
 {
   [[nodiscard]] moho::HPathCellTypeInfo* AcquireHPathCellTypeInfo()

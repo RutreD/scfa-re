@@ -304,7 +304,7 @@ namespace moho
 
     if (!candidateUnits.Empty()) {
       mUnit->AiTransport->TransportUnreserveUnattachedSpots();
-      (void)CUnitLoadUnits::Create(mDispatchTask, &candidateUnits);
+      CUnitLoadUnits::Create(mDispatchTask, &candidateUnits);
       return;
     }
 
@@ -386,8 +386,9 @@ namespace moho
    */
   void CUnitAssistMoveTask::IssueMoveTaskAndComplete()
   {
-    NewMoveTask(mMoveGoal, mDispatchTask, 0, nullptr, 0);
-    mTaskState = TASKSTATE_Complete;
+    if (NewMoveTask(mMoveGoal, mDispatchTask, 0, nullptr, 0)) {
+      mTaskState = TASKSTATE_Complete;
+    }
   }
 
   /**

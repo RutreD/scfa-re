@@ -5,12 +5,12 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/utils/Global.h"
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitLoadUnits.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -105,10 +105,7 @@ namespace moho
 
   scfa::RRef CUnitLoadUnitsTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitLoadUnits();
-    scfa::RRef out{};
-    (void)scfa::RRef_CUnitLoadUnits(&out, task);
-    return out;
+    return scfa::NewObjectRef<CUnitLoadUnits>();
   }
 
   scfa::RRef CUnitLoadUnitsTypeInfo::CtrRef(

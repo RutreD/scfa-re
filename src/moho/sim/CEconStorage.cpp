@@ -5,6 +5,7 @@
 #include <new>
 #include <typeinfo>
 
+#include "legacy/math/X87Math.h"
 #include "scfa/core/containers/ArchiveSerialization.h"
 #include "scfa/core/containers/WriteArchive.h"
 #include "scfa/core/reflection/Reflection.h"
@@ -76,8 +77,8 @@ namespace moho
   )
   {
     SEconStoragePair& maxStorage = mEconomy->mTotals.mMaxStorage;
-    maxStorage.ENERGY += static_cast<std::int64_t>(mAmt.energy) * direction;
-    maxStorage.MASS += static_cast<std::int64_t>(mAmt.mass) * direction;
+    maxStorage.ENERGY += fa::TruncateToInt64(mAmt.energy) * direction;
+    maxStorage.MASS += fa::TruncateToInt64(mAmt.mass) * direction;
   }
 
   /**

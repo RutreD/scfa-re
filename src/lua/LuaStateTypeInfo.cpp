@@ -40,8 +40,10 @@ void LuaStateTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: publish the descriptor before any consumer calls
-// scfa::LookupRType(typeid(LuaState)). See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: publish the descriptor before any consumer calls
+ * scfa::LookupRType(typeid(LuaState)). See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_LuaStateTypeInfo_bea040,
   LuaPlus::register_LuaStateTypeInfo

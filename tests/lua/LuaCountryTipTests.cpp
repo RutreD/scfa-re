@@ -275,7 +275,9 @@ namespace
       )");
     }
 
-    /// Runs a module of data/scfa/modules/lua/ui, with `more` after its last line, where its locals can be reached.
+    /**
+     * Runs a module of data/scfa/modules/lua/ui, with `more` after its last line, where its locals can be reached.
+     */
     void Module(
       const std::string& path,
       const std::string& more = {}
@@ -310,7 +312,9 @@ namespace
     }
   }
 
-  // A page with room for some lines shows a longer text elsewhere in full: the options' help beside its row (#1074).
+  /**
+   * A page with room for some lines shows a longer text elsewhere in full: the options' help beside its row (#1074).
+   */
   TEST_F(
     LuaCountryTip,
     AParagraphSaysWhetherItsTextFitted
@@ -509,8 +513,10 @@ namespace
     EXPECT_TRUE(Bool("return tip.destroyed"));
   }
 
-  // A game with carried players (lobby.lua's ScfaLobbyApi.CarryPart and CarryNote): the row of a carried player says
-  // so in its sim speed cell, and the cell's tip begins with the player's part in the game.
+  /**
+   * A game with carried players (lobby.lua's ScfaLobbyApi.CarryPart and CarryNote): the row of a carried player says
+   * so in its sim speed cell, and the cell's tip begins with the player's part in the game.
+   */
   TEST_F(
     LuaCountryTip,
     ACarriedPlayersRowSaysCarriedAndItsSimSpeedTipSaysWhoCarriesIt
@@ -541,6 +547,7 @@ namespace
         CarryNote = function(slot) return parts[slot] == 'carried' and 'Carried by Ann.' or 'Simulates and carries Bob.' end,
       } }, Room.View)
       rows = {}
+      view.rows = rows
       for slot = 1, 2 do
         rows[slot] = Place(Room.NewRow(view, page, slot, 'wide'), 100, 60 + 40 * slot, 900, 38)
         view:PaintSlot(rows[slot])
@@ -565,6 +572,97 @@ namespace
     EXPECT_TRUE(Bool("return rows[2].parts.cpuText.shownColor ~= Theme.Colors.accent"));
   }
 
+  /**
+   * UpdateBenchmark in lobby.lua sends a PC's curve only with a score beside it, and both come from the engine.
+   */
+  TEST_F(
+    LuaCountryTip,
+    TheLobbysCpuScoreIsTheEnginesForItsCurve
+  )
+  {
+    Module("lobby/simspeed.lua");
+    Run(R"(
+      SimSpeed = modules['/scfa/modules/lua/ui/lobby/simspeed.lua']
+      function ScfaSimSpeed_Predict() end
+      state = { running = false, curve = 'text', cpuScore = 224 }
+      function ScfaSimProbe_State() return state end
+      function GetPreference() return 449 end
+    )");
+    EXPECT_EQ(Str("return tostring(SimSpeed.LocalValue())"), "224");
+    EXPECT_EQ(Str("return SimSpeed.LocalCurve()"), "text");
+    Run("state = { running = false }");
+    EXPECT_EQ(Str("return tostring(SimSpeed.LocalValue())"), "nil");
+  }
+
+  /**
+   * The lowest speed is one held for 10 seconds, so a game that swings around its middle speed can hold none below it.
+   */
+  TEST_F(
+    LuaCountryTip,
+    TheSimSpeedTextNeverSaysAGameDropsToASpeedAboveItsMiddleOne
+  )
+  {
+    Module("lobby/simspeed.lua");
+    Run(R"(
+      SimSpeed = modules['/scfa/modules/lua/ui/lobby/simspeed.lua']
+      function Estimate(speed, lowest)
+        return { known = true, speed = speed, lowest = lowest, share = 0.5, from = 2, to = 5, slowAt = 0.5, below = 0.6,
+          throughput = 0.8, p99 = 150 }
+      end
+      function First(p) return string.gsub(SimSpeed.Describe(p, 10), '\n.*', '') end
+    )");
+    EXPECT_EQ(
+      Str("return (First(Estimate(0, -3)))"),
+      "Estimate: +0, dropping as low as -3; below +0 for about 60% of the game, starting in the middle of the game "
+      "(first slowdown in minute 2 to 5)."
+    );
+    EXPECT_EQ(Str("return SimSpeed.Short(Estimate(0, -3))"), "-3..+0");
+    EXPECT_EQ(
+      Str("return (First(Estimate(-3, -1)))"),
+      "Estimate: -3; below +0 for about 60% of the game, starting in the middle of the game (first slowdown in minute "
+      "2 "
+      "to 5)."
+    );
+    EXPECT_EQ(Str("return SimSpeed.Short(Estimate(-3, -1))"), "-3");
+    EXPECT_EQ(Str("return SimSpeed.Headline(Estimate(-3, -1))"), "Sim speed estimate: -3");
+  }
+
+  /**
+   * The first answer's estimates can be a tenth off, so they aren't shown; the lobby asks again for the exact figures.
+   */
+  TEST_F(
+    LuaCountryTip,
+    TheSimSpeedTextLeavesEstimatesOutUntilTheyAreExact
+  )
+  {
+    Module("lobby/simspeed.lua");
+    Run(R"(
+      SimSpeed = modules['/scfa/modules/lua/ui/lobby/simspeed.lua']
+      function One()
+        return { known = true, speed = 0, lowest = 0, share = 0, from = -1, to = -1, slowAt = -1, below = 0,
+          throughput = 0.8, p99 = 150 }
+      end
+      function ScfaSimSpeed_Predict(ask)
+        asked = ask
+        return { references = 10, games = 10, estimates = quick, finishing = quick, game = One(), players = { One(), One() } }
+      end
+      function ScfaSimProbe_State() return {} end
+      function ScfaSimSpeed_Busy() return false, quick end
+      info = { GameOptions = {}, PlayerOptions = { [1] = { Human = true, PlayerName = 'Ann' }, [3] = { Human = true, PlayerName = 'Bob' } } }
+      function Shown(p) return string.find(SimSpeed.Describe(p, 10), 'the slowest 1 in 100', 1, true) ~= nil end
+      quick = true
+      first = SimSpeed.Predict(info, 16)
+      waits, finishes = SimSpeed.Busy(), SimSpeed.Busy(first.finishing)
+      quick = false
+      second = SimSpeed.Predict(info, 16)
+    )");
+    EXPECT_TRUE(Bool("return first.finishing and not Shown(first.bySlot[1]) and not Shown(first.bySlot[3])"));
+    EXPECT_TRUE(Bool("return not Shown(first.game)"));
+    EXPECT_TRUE(Bool("return waits == false and finishes == true"));
+    EXPECT_TRUE(Bool("return Shown(second.bySlot[1]) and Shown(second.bySlot[3]) and Shown(second.game)"));
+    EXPECT_TRUE(Bool("return not second.finishing and SimSpeed.Busy(second.finishing) == false"));
+  }
+
   TEST_F(
     LuaCountryTip,
     ALobbyRowsFlagSaysItAndKeepsTheRowsMouse
@@ -584,6 +682,7 @@ namespace
       } }, Room.View)
       function view:OpenSlotMenu(slot) menu = slot end
       rows = {}
+      view.rows = rows
       for slot = 1, 2 do
         rows[slot] = Place(Room.NewRow(view, page, slot, 'wide'), 100, 60 + 40 * slot, 900, 38)
         view:PaintSlot(rows[slot])
@@ -593,13 +692,13 @@ namespace
     )");
     EXPECT_EQ(Tips(), "Germany");
     // The row stays lit, which also keeps the rows' order while the mouse is there (LobbyView:RowOrder).
-    EXPECT_TRUE(Bool("return rows[1].over and rows[1].fill == Theme.HoverOn(Theme.Colors.selected)"));
+    EXPECT_TRUE(Bool("return view.pointedSlot == 1 and rows[1].fill == Theme.HoverOn(Theme.Colors.selected)"));
     Run("Click('Right')");
     EXPECT_EQ(Num("return menu"), 1.0);
     EXPECT_EQ(Tips(), "") << "the tip would lie over the menu";
     Run("MoveOnto(rows[2].parts.flag)");
     EXPECT_EQ(Tips(), "France");
-    EXPECT_TRUE(Bool("return not rows[1].over and rows[2].over"));
+    EXPECT_TRUE(Bool("return view.pointedSlot == 2 and rows[1].fill == Theme.Colors.selected"));
 
     Run("info.PlayerOptions[2] = Seat('Cid', '3', 'zz') view:PaintSlot(rows[2]) Frame()");
     EXPECT_EQ(Tips(), "") << "another player in the same row";

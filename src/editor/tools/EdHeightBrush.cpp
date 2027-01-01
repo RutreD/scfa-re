@@ -13,19 +13,27 @@ namespace scfa::editor
 {
   namespace
   {
-    // Raise and Lower at full strength, in game units a second; Noise's amplitude likewise.
+    /**
+     * Raise and Lower at full strength, in game units a second; Noise's amplitude likewise.
+     */
     constexpr float kRaiseUnitsPerSecond = 30.0f;
     constexpr float kNoiseUnitsPerSecond = 15.0f;
-    // Smooth and Flatten at full strength close this share of the gap each second (capped at all of it).
+    /**
+     * Smooth and Flatten at full strength close this share of the gap each second (capped at all of it).
+     */
     constexpr float kBlendPerSecond = 8.0f;
-    // Sharpen grows the ground's detail by this share of its difference from the blur each second at full strength:
-    // it feeds on its own result, so Smooth's rate would multiply the relief some fifty times a second.
+    /**
+     * Sharpen grows the ground's detail by this share of its difference from the blur each second at full strength:
+     * it feeds on its own result, so Smooth's rate would multiply the relief some fifty times a second.
+     */
     constexpr float kSharpenPerSecond = 1.5f;
     constexpr float kErodeStepsPerSecond = 60.0f;
     constexpr float kWordsPerUnit = 128.0f;
     constexpr double kTwoPi = 6.283185307179586;
-    // N-way turns: copies are written this many samples past the brush's edge, since the heights a copy
-    // reads between samples (and their own turned-back samples) reach that far.
+    /**
+     * N-way turns: copies are written this many samples past the brush's edge, since the heights a copy
+     * reads between samples (and their own turned-back samples) reach that far.
+     */
     constexpr float kTurnRim = 2.0f;
 
     [[nodiscard]] bool NeedsSquare(
@@ -46,7 +54,9 @@ namespace scfa::editor
     float gCentreOffsetX = 0.0f;
     float gCentreOffsetZ = 0.0f;
 
-    /** The copies of a point under `symmetry` about the map's middle, for samples (T int) and the brush (T float). */
+    /**
+     * The copies of a point under `symmetry` about the map's middle, for samples (T int) and the brush (T float).
+     */
     template <typename T>
     int CopiesAboutMiddle(
       const Symmetry symmetry,
@@ -121,7 +131,9 @@ namespace scfa::editor
       return n;
     }
 
-    /** The copies about the symmetry's centre (SetSymmetryCentreOffset): moved to the middle, copied, moved back. */
+    /**
+     * The copies about the symmetry's centre (SetSymmetryCentreOffset): moved to the middle, copied, moved back.
+     */
     template <typename T>
     int Copies(
       const Symmetry symmetry,
@@ -175,8 +187,10 @@ namespace scfa::editor
       return 1.0f - u * u * (3.0f - 2.0f * u);
     }
 
-    // FAF Studio's smooth value noise (EdBrush.h, terrain.lua): one hashed value in -1..1 per lattice point, blended
-    // with a smoothstep between them; a function of the sample and the seed only.
+    /**
+     * FAF Studio's smooth value noise (EdBrush.h, terrain.lua): one hashed value in -1..1 per lattice point, blended
+     * with a smoothstep between them; a function of the sample and the seed only.
+     */
     [[nodiscard]] float LatticeNoise(
       const int x,
       const int z,
@@ -216,7 +230,9 @@ namespace scfa::editor
       return top + (bottom - top) * tz;
     }
 
-    /** Up to four octaves of ValueNoise, each half the cell and `roughness` as strong, kept in -1..1. */
+    /**
+     * Up to four octaves of ValueNoise, each half the cell and `roughness` as strong, kept in -1..1.
+     */
     [[nodiscard]] float SmoothNoise(
       const int x,
       const int z,
@@ -242,7 +258,9 @@ namespace scfa::editor
       return norm > 0.0f ? total / norm : 0.0f;
     }
 
-    // FAF Studio's procedural brush shapes (brushes.lua), in doubles.
+    /**
+     * FAF Studio's procedural brush shapes (brushes.lua), in doubles.
+     */
     [[nodiscard]] double ShapeSmooth(
       const double a,
       const double b,
@@ -291,7 +309,9 @@ namespace scfa::editor
         0.15 * ShapeValueNoise(x * 8.0 + 1.0, z * 8.0 + 11.0);
     }
 
-    /** A fixed value in [-1, 1] per sample, so Noise gives every member of a group the same change. */
+    /**
+     * A fixed value in [-1, 1] per sample, so Noise gives every member of a group the same change.
+     */
     [[maybe_unused]] [[nodiscard]] float SampleNoise(
       const int x,
       const int z
@@ -313,7 +333,9 @@ namespace scfa::editor
       return x >= rect.x0 && x <= rect.x1 && z >= rect.z0 && z <= rect.z1;
     }
 
-    /** The rectangle each centre's brush covers, clipped to the map; empty ones left out. */
+    /**
+     * The rectangle each centre's brush covers, clipped to the map; empty ones left out.
+     */
     std::vector<SampleRect> RectsAround(
       const int width,
       const int height,
@@ -338,12 +360,16 @@ namespace scfa::editor
       return rects;
     }
 
-    /** A copy of a rectangle of heights plus one sample around it, read as they were before a step. */
+    /**
+     * A copy of a rectangle of heights plus one sample around it, read as they were before a step.
+     */
     struct Snapshot
     {
       SampleRect area;
       std::vector<std::uint16_t> words;
-      /** Smooth and Sharpen: the area blurred (BlurSnapshot); empty for the other modes. */
+      /**
+       * Smooth and Sharpen: the area blurred (BlurSnapshot); empty for the other modes.
+       */
       std::vector<float> blurred;
       [[nodiscard]] float Blurred(
         const int sx,
@@ -365,7 +391,9 @@ namespace scfa::editor
       }
     };
 
-    /** A box blur of half width `kr` over a w x h grid, the edge samples repeated (FAF Studio's BoxBlur). */
+    /**
+     * A box blur of half width `kr` over a w x h grid, the edge samples repeated (FAF Studio's BoxBlur).
+     */
     void BoxBlur(
       const std::vector<float>& src,
       const int w,
@@ -452,7 +480,9 @@ namespace scfa::editor
       return snapshots;
     }
 
-    /** The stamp's value (0..1) at offset (dx, dz) from the brush's centre, over the brush's square; 0 outside. */
+    /**
+     * The stamp's value (0..1) at offset (dx, dz) from the brush's centre, over the brush's square; 0 outside.
+     */
     [[nodiscard]] float StampAt(
       const HeightStamp& stamp,
       const float rawDx,
@@ -487,7 +517,9 @@ namespace scfa::editor
       return value / 65535.0f;
     }
 
-    /** Whether the limits let the brush change this sample (read before the step). */
+    /**
+     * Whether the limits let the brush change this sample (read before the step).
+     */
     [[nodiscard]] bool WithinLimits(
       const Snapshot& snapshot,
       const int sx,
@@ -510,8 +542,10 @@ namespace scfa::editor
       return true;
     }
 
-    /** The brush's new height for one sample, from the heights before the step; (dx, dz) from its nearest copy's
-     * centre. */
+    /**
+     * The brush's new height for one sample, from the heights before the step; (dx, dz) from its nearest copy's
+     * centre.
+     */
     [[nodiscard]] float BrushedHeight(
       const Snapshot& snapshot,
       const int sx,
@@ -647,7 +681,9 @@ namespace scfa::editor
       return weight;
     }
 
-    /** The brush's weight at offset (dx, dz) from its centre in its own frame: its shape, turned, cut at the radius. */
+    /**
+     * The brush's weight at offset (dx, dz) from its centre in its own frame: its shape, turned, cut at the radius.
+     */
     [[nodiscard]] float ShapeWeight(
       const HeightBrush& brush,
       const float dx,
@@ -677,7 +713,9 @@ namespace scfa::editor
       return std::clamp(BrushShapeAt(brush.shape, static_cast<float>(u), static_cast<float>(v)), 0.0f, 1.0f);
     }
 
-    /** Shapes and stamps aren't round: they are read in the cursor copy's frame (CursorFrameWeight). */
+    /**
+     * Shapes and stamps aren't round: they are read in the cursor copy's frame (CursorFrameWeight).
+     */
     [[nodiscard]] bool ReadsCursorFrame(
       const HeightBrush& brush
     )
@@ -685,7 +723,9 @@ namespace scfa::editor
       return brush.shape != BrushShape::Round || brush.mode == HeightBrushMode::Stamp;
     }
 
-    /** A shaped brush's (or a stamp's) weight for a sample's group and the offset it was read at. */
+    /**
+     * A shaped brush's (or a stamp's) weight for a sample's group and the offset it was read at.
+     */
     [[nodiscard]] float CursorFrameWeight(
       const int sx,
       const int sz,
@@ -732,7 +772,9 @@ namespace scfa::editor
       return best;
     }
 
-    /** True if the sample is within `reach` of a centre. */
+    /**
+     * True if the sample is within `reach` of a centre.
+     */
     [[nodiscard]] bool NearACentre(
       const int sx,
       const int sz,
@@ -750,7 +792,9 @@ namespace scfa::editor
       return false;
     }
 
-    /** True if no rectangle before `r` holds the sample (each sample is handled once). */
+    /**
+     * True if no rectangle before `r` holds the sample (each sample is handled once).
+     */
     [[nodiscard]] bool FirstRectHolding(
       const std::vector<SampleRect>& rects,
       const std::size_t r,
@@ -766,7 +810,9 @@ namespace scfa::editor
       return true;
     }
 
-    /** A small fast generator (SplitMix64) for the droplets: the same seed, the same step. */
+    /**
+     * A small fast generator (SplitMix64) for the droplets: the same seed, the same step.
+     */
     struct DropletRandom
     {
       std::uint64_t state;
@@ -777,7 +823,9 @@ namespace scfa::editor
         z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
         return z ^ (z >> 31);
       }
-      /** 0 to 1. */
+      /**
+       * 0 to 1.
+       */
       float Unit()
       {
         return static_cast<float>(Next() >> 40) / 16777216.0f;
@@ -959,8 +1007,10 @@ namespace scfa::editor
 
     namespace erosion = scfa::editor::field::erosion;
 
-    // Studio puts down an erosion dab every so often along a stroke; here a step lasts a frame, so a dab's rounds of
-    // droplets and its deposit (the brush's ero settings) follow the step's time as if 15 dabs a second were put down.
+    /**
+     * Studio puts down an erosion dab every so often along a stroke; here a step lasts a frame, so a dab's rounds of
+     * droplets and its deposit (the brush's ero settings) follow the step's time as if 15 dabs a second were put down.
+     */
     constexpr double kErosionDabsPerSecond = 15.0;
 
     [[nodiscard]] int ErosionModeOf(
@@ -970,7 +1020,9 @@ namespace scfa::editor
       return mode == HeightBrushMode::Rain ? 1 : (mode == HeightBrushMode::Deposit ? 2 : 0);
     }
 
-    /** How far from its centre an erosion step can write: the brush, Rain's reach past it, and the window's rim. */
+    /**
+     * How far from its centre an erosion step can write: the brush, Rain's reach past it, and the window's rim.
+     */
     [[nodiscard]] float ErosionReach(
       const HeightBrush& brush
     )
@@ -1176,7 +1228,9 @@ namespace scfa::editor
       }
     }
 
-    /** N-way turns: see ApplyHeightBrush. */
+    /**
+     * N-way turns: see ApplyHeightBrush.
+     */
     void ApplyTurned(
       std::uint16_t* const heights,
       const int width,

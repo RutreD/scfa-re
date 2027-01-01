@@ -29,7 +29,9 @@ namespace moho
       std::uint32_t nextSerial = 1u;
       std::uint32_t generation = 0u;
       std::uint64_t clock = 0u;
-      // the render thread's pack and where each serial sits in it
+      /**
+       * the render thread's pack and where each serial sits in it
+       */
       std::shared_ptr<const UiVecPack> pack;
       std::uint32_t packGeneration = ~0u;
       std::unordered_map<std::uint32_t, int> index;
@@ -41,7 +43,9 @@ namespace moho
       return pictures;
     }
 
-    // whether `picture` packs: its points within half its view box outside it
+    /**
+     * whether `picture` packs: its points within half its view box outside it
+     */
     bool Packs(
       const std::string& name,
       const UiVecCompiled& picture

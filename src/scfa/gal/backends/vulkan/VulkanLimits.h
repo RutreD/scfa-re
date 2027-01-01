@@ -17,7 +17,9 @@
 
 namespace scfa::gal::vulkan
 {
-  /** A descriptor set layout's bindings, as its VkDescriptorSetLayoutCreateInfo names them. */
+  /**
+   * A descriptor set layout's bindings, as its VkDescriptorSetLayoutCreateInfo names them.
+   */
   struct SetBindings
   {
     const VkDescriptorSetLayoutBinding* bindings = nullptr;
@@ -25,8 +27,8 @@ namespace scfa::gal::vulkan
   };
 
   /**
-   * The descriptors that one stage sees or that a layout holds, of the four kinds DeviceVulkan's layouts have
-   * (sampled images, samplers, storage and uniform buffers), each as its limits count it. Storage images, texel
+   * The descriptors that one stage sees or that a layout holds, of the five kinds DeviceVulkan's layouts have
+   * (sampled images, samplers, storage and uniform buffers, storage images), each as its limits count it. Texel
    * buffers and input attachments, which those layouts don't have, are not counted, nor the ray-traced scene's
    * acceleration structure, whose limits are VkPhysicalDeviceAccelerationStructurePropertiesKHR's.
    */
@@ -36,9 +38,12 @@ namespace scfa::gal::vulkan
     std::uint32_t samplers = 0U;
     std::uint32_t storageBuffers = 0U;
     std::uint32_t uniformBuffers = 0U;
+    std::uint32_t storageImages = 0U;
   };
 
-  /** The descriptors of `sets` that a stage of `stages` sees, counted as the limits count them. */
+  /**
+   * The descriptors of `sets` that a stage of `stages` sees, counted as the limits count them.
+   */
   inline DescriptorCounts CountDescriptors(
     const std::initializer_list<SetBindings> sets,
     const VkShaderStageFlags stages
@@ -70,6 +75,9 @@ namespace scfa::gal::vulkan
         case VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:
           counts.uniformBuffers += binding.descriptorCount;
           break;
+        case VK_DESCRIPTOR_TYPE_STORAGE_IMAGE:
+          counts.storageImages += binding.descriptorCount;
+          break;
         default:
           break;
         }
@@ -78,7 +86,9 @@ namespace scfa::gal::vulkan
     return counts;
   }
 
-  /** What a pipeline layout of `sets` holds beyond the device's `limits`. */
+  /**
+   * What a pipeline layout of `sets` holds beyond the device's `limits`.
+   */
   inline std::string LayoutBeyondLimits(
     const VkPhysicalDeviceLimits& limits,
     const std::initializer_list<SetBindings> sets
@@ -107,7 +117,11 @@ namespace scfa::gal::vulkan
       if (seen.uniformBuffers > limits.maxPerStageDescriptorUniformBuffers) {
         return beyond("uniform buffers in a stage", seen.uniformBuffers, limits.maxPerStageDescriptorUniformBuffers);
       }
-      const std::uint32_t resources = seen.sampledImages + seen.storageBuffers + seen.uniformBuffers;
+      if (seen.storageImages > limits.maxPerStageDescriptorStorageImages) {
+        return beyond("storage images in a stage", seen.storageImages, limits.maxPerStageDescriptorStorageImages);
+      }
+      const std::uint32_t resources =
+        seen.sampledImages + seen.storageBuffers + seen.uniformBuffers + seen.storageImages;
       if (resources > limits.maxPerStageResources) {
         return beyond("resources in a stage", resources, limits.maxPerStageResources);
       }
@@ -125,10 +139,56 @@ namespace scfa::gal::vulkan
     if (held.uniformBuffers > limits.maxDescriptorSetUniformBuffers) {
       return beyond("uniform buffers in the layout", held.uniformBuffers, limits.maxDescriptorSetUniformBuffers);
     }
+    if (held.storageImages > limits.maxDescriptorSetStorageImages) {
+      return beyond("storage images in the layout", held.storageImages, limits.maxDescriptorSetStorageImages);
+    }
     return {};
   }
 
-  /** Whether a compute work group of `size` threads, as the module declares it, fits the device's `limits`. */
+  /**
+   * The descriptors a device's update-after-bind pools must be able to hold in all: some 15 pools of AllocateSet's.
+   */
+  inline constexpr std::uint32_t kLeastAfterBindDescriptors = 1U << 20U;
+
+  /**
+   * What the effects' layout holds beyond the device's limits when set 0 (`textures`) comes from an update-after-bind
+   * pool: Vulkan then counts only the other sets against `limits`, and all of them against the greater of each pair.
+   */
+  inline std::string LayoutBeyondAfterBindLimits(
+    const VkPhysicalDeviceLimits& limits,
+    const VkPhysicalDeviceVulkan12Properties& afterBind,
+    const SetBindings& textures,
+    const SetBindings& constants,
+    const SetBindings& scene
+  )
+  {
+    if (afterBind.maxUpdateAfterBindDescriptorsInAllPools < kLeastAfterBindDescriptors) {
+      return "more update-after-bind descriptors than the device's " +
+        std::to_string(afterBind.maxUpdateAfterBindDescriptorsInAllPools);
+    }
+    std::string beyond = LayoutBeyondLimits(limits, {constants, scene});
+    if (!beyond.empty()) {
+      return beyond;
+    }
+    const auto raise = [](std::uint32_t& limit, const std::uint32_t other) {
+      limit = std::max(limit, other);
+    };
+    // maxPerStageResources stays: a pipeline's layout keeps to it with every kind of pool.
+    VkPhysicalDeviceLimits raised = limits;
+    raise(raised.maxPerStageDescriptorSamplers, afterBind.maxPerStageDescriptorUpdateAfterBindSamplers);
+    raise(raised.maxPerStageDescriptorSampledImages, afterBind.maxPerStageDescriptorUpdateAfterBindSampledImages);
+    raise(raised.maxPerStageDescriptorStorageBuffers, afterBind.maxPerStageDescriptorUpdateAfterBindStorageBuffers);
+    raise(raised.maxPerStageDescriptorUniformBuffers, afterBind.maxPerStageDescriptorUpdateAfterBindUniformBuffers);
+    raise(raised.maxDescriptorSetSamplers, afterBind.maxDescriptorSetUpdateAfterBindSamplers);
+    raise(raised.maxDescriptorSetSampledImages, afterBind.maxDescriptorSetUpdateAfterBindSampledImages);
+    raise(raised.maxDescriptorSetStorageBuffers, afterBind.maxDescriptorSetUpdateAfterBindStorageBuffers);
+    raise(raised.maxDescriptorSetUniformBuffers, afterBind.maxDescriptorSetUpdateAfterBindUniformBuffers);
+    return LayoutBeyondLimits(raised, {textures, constants, scene});
+  }
+
+  /**
+   * Whether a compute work group of `size` threads, as the module declares it, fits the device's `limits`.
+   */
   inline bool WorkGroupFits(
     const VkPhysicalDeviceLimits& limits,
     const std::uint32_t (&size)[3]

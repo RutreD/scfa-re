@@ -15,9 +15,20 @@ namespace moho
   namespace
   {
     constexpr std::uint32_t kHeaderMagic = 0x4B465246u; // "FRFK"
-    constexpr std::uint32_t kHeaderVersion = 8u;
+    constexpr std::uint32_t kHeaderVersion = 10u;
+    /**
+     * Without `SSimKeyframeHeader::hasLaneState`. Version 8 is the same but for what follows.
+     */
+    constexpr std::uint32_t kHeaderVersionWithoutLaneState = 9u;
+    /**
+     * It also has what the blocks behind the numbers of SimBlockLane held, and their addresses for numbers. An address
+     * names one block, so it serves as a number.
+     */
+    constexpr std::uint32_t kHeaderVersionWithBlocks = 8u;
 
-    // A keyframe's header is read from a file; a length past this is not one.
+    /**
+     * A keyframe's header is read from a file; a length past this is not one.
+     */
     constexpr std::uint32_t kMaxListLength = 64u * 1024u * 1024u;
 
     template <typename T>
@@ -108,8 +119,8 @@ namespace moho
       WriteValue(out, header.tick) && WriteValue(out, header.pausedBy) && WriteValue(out, header.commandSource) &&
       WriteValue(out, flags) && WriteValue(out, header.context) && WriteValue(out, header.hashes) &&
       WriteList(out, header.timeouts) && WriteList(out, header.flattens) && WriteValue(out, header.luaBlocks) &&
-      WriteValue(out, header.luaThreshold) && WriteList(out, header.laneBlocks) && WriteList(out, header.laneBytes) &&
-      WriteList(out, header.heldBlocks) && WriteList(out, header.heldSizes) && WriteList(out, header.heldBytes);
+      WriteValue(out, header.luaThreshold) && WriteList(out, header.laneNumbers) &&
+      WriteList(out, header.heldNumbers) && WriteList(out, header.heldSizes);
   }
 
   bool SIM_WriteKeyframeHeader(
@@ -129,17 +140,22 @@ namespace moho
     std::uint32_t magic = 0;
     std::uint32_t version = 0;
     std::uint8_t flags[3]{};
+    std::vector<std::uint8_t> blockBytes;
+    const auto readBlockBytes = [&] {
+      return version != kHeaderVersionWithBlocks || ReadList(file, blockBytes);
+    };
     if (
-      !ReadValue(file, magic) || magic != kHeaderMagic || !ReadValue(file, version) || version != kHeaderVersion ||
-      !ReadValue(file, header.beat) || !ReadValue(file, header.tick) || !ReadValue(file, header.pausedBy) ||
-      !ReadValue(file, header.commandSource) || !ReadValue(file, flags) || !ReadValue(file, header.context) ||
-      !ReadValue(file, header.hashes) || !ReadList(file, header.timeouts) || !ReadList(file, header.flattens) ||
-      !ReadValue(file, header.luaBlocks) || !ReadValue(file, header.luaThreshold) ||
-      !ReadList(file, header.laneBlocks) || !ReadList(file, header.laneBytes) || !ReadList(file, header.heldBlocks) ||
-      !ReadList(file, header.heldSizes) || !ReadList(file, header.heldBytes)
+      !ReadValue(file, magic) || magic != kHeaderMagic || !ReadValue(file, version) ||
+      version < kHeaderVersionWithBlocks || version > kHeaderVersion || !ReadValue(file, header.beat) ||
+      !ReadValue(file, header.tick) || !ReadValue(file, header.pausedBy) || !ReadValue(file, header.commandSource) ||
+      !ReadValue(file, flags) || !ReadValue(file, header.context) || !ReadValue(file, header.hashes) ||
+      !ReadList(file, header.timeouts) || !ReadList(file, header.flattens) || !ReadValue(file, header.luaBlocks) ||
+      !ReadValue(file, header.luaThreshold) || !ReadList(file, header.laneNumbers) || !readBlockBytes() ||
+      !ReadList(file, header.heldNumbers) || !ReadList(file, header.heldSizes) || !readBlockBytes()
     ) {
       return false;
     }
+    header.hasLaneState = version > kHeaderVersionWithoutLaneState;
     header.singleStep = flags[0] != 0u;
     header.gameEnded = flags[1] != 0u;
     header.gameOver = flags[2] != 0u;

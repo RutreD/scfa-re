@@ -4,7 +4,9 @@
 
 namespace moho
 {
-  /** Below this an aircraft is low on fuel, as FAF's selection panel has it (lua/ui/game/construction.lua). */
+  /**
+   * Below this an aircraft is low on fuel, as FAF's selection panel has it (lua/ui/game/construction.lua).
+   */
   inline constexpr float kUnitBarsLowFuel = 0.2f;
 
   /**

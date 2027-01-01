@@ -28,19 +28,27 @@ namespace moho
   extern bool ui_QueueReorder;
   extern bool ui_QueueTakeFirstKeepsRest;
 
-  /// True when queue editing is on for this session (not a replay or an observer) and `commandId` is an order of the
-  /// session's command graph - what a Shift+Alt+right-click on it acts on.
+  /**
+   * True when queue editing is on for this session (not a replay or an observer) and `commandId` is an order of the
+   * session's command graph - what a Shift+Alt+right-click on it acts on.
+   */
   bool QUEUE_IsQueueOrder(CWldSession& session, CmdId commandId);
 
-  /// Shift+Alt+right-click on order `chosenId` for the current selection. False when nothing
-  /// was sent (no session, an observer, an order that can't be copied, nothing would change).
+  /**
+   * Shift+Alt+right-click on order `chosenId` for the current selection. False when nothing
+   * was sent (no session, an observer, an order that can't be copied, nothing would change).
+   */
   bool QUEUE_TakeCommandFirst(CWldSession& session, CmdId chosenId);
 
-  /// Order `movedId` dropped on order `targetId`. False when nothing was sent.
+  /**
+   * Order `movedId` dropped on order `targetId`. False when nothing was sent.
+   */
   bool QUEUE_MoveCommandToTarget(CWldSession& session, CmdId movedId, CmdId targetId);
 
-  /// A dragged order released with Alt held at screen point (`screenX`, `screenY`): when it lands
-  /// on another order node of `graph`, reorders as `QUEUE_MoveCommandToTarget`. True when sent.
+  /**
+   * A dragged order released with Alt held at screen point (`screenX`, `screenY`): when it lands
+   * on another order node of `graph`, reorders as `QUEUE_MoveCommandToTarget`. True when sent.
+   */
   bool QUEUE_DropCommandOnNode(
     CWldSession& session,
     const UICommandGraph& graph,
@@ -50,9 +58,13 @@ namespace moho
     CmdId movedId
   );
 
-  /// UI Lua `QueueTakeFirst(commandId)` - `QUEUE_TakeCommandFirst` for the selection; true when sent.
+  /**
+   * UI Lua `QueueTakeFirst(commandId)` - `QUEUE_TakeCommandFirst` for the selection; true when sent.
+   */
   CScrLuaInitForm* func_QueueTakeFirst_LuaFuncDef();
 
-  /// UI Lua `QueueMoveCommand(commandId, targetCommandId)` - `QUEUE_MoveCommandToTarget`; true when sent.
+  /**
+   * UI Lua `QueueMoveCommand(commandId, targetCommandId)` - `QUEUE_MoveCommandToTarget`; true when sent.
+   */
   CScrLuaInitForm* func_QueueMoveCommand_LuaFuncDef();
 } // namespace moho

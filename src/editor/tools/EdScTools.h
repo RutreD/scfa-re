@@ -34,7 +34,9 @@ namespace scfa::editor
     bool autoApply = false; // re-apply when a marker moved
   };
 
-  /** A marker a pad can belong to: a start (`ARMY_n`), a mass or a hydrocarbon point. */
+  /**
+   * A marker a pad can belong to: a start (`ARMY_n`), a mass or a hydrocarbon point.
+   */
   struct PadMarker
   {
     std::string name;
@@ -66,10 +68,14 @@ namespace scfa::editor
    */
   [[nodiscard]] std::vector<Pad> CollectPads(const std::vector<PadMarker>& markers, const PadSettings& settings);
 
-  /** What the pads were made from: changes when a marker moves or a setting changes (not when the ground does). */
+  /**
+   * What the pads were made from: changes when a marker moves or a setting changes (not when the ground does).
+   */
   [[nodiscard]] std::string PadSignature(const std::vector<Pad>& pads, const PadSettings& settings);
 
-  /** The last Apply's change: its rect of samples (inclusive) and the height it added there (map units). */
+  /**
+   * The last Apply's change: its rect of samples (inclusive) and the height it added there (map units).
+   */
   struct PadResult
   {
     int x0 = 0, z0 = 0, x1 = -1, z1 = -1;
@@ -95,10 +101,14 @@ namespace scfa::editor
     const PadResult& previous,
     PadResult& result
   );
-  /** A result taken off again; returns the samples changed. */
+  /**
+   * A result taken off again; returns the samples changed.
+   */
   int RemovePads(std::uint16_t* heights, int width, int height, float scale, const PadResult& result);
 
-  /** The unit classes the slope report counts for: their footprint (window) in cells. */
+  /**
+   * The unit classes the slope report counts for: their footprint (window) in cells.
+   */
   struct SlopeClass
   {
     const char* name;
@@ -106,7 +116,9 @@ namespace scfa::editor
   };
   [[nodiscard]] const std::vector<SlopeClass>& SlopeClasses();
 
-  /** The share (0..1) of the ground each unit class can't cross: its slope rating over `limit` (0.75 for land). */
+  /**
+   * The share (0..1) of the ground each unit class can't cross: its slope rating over `limit` (0.75 for land).
+   */
   [[nodiscard]] std::vector<float>
   BlockedShares(const std::uint16_t* heights, int width, int height, float scale, float limit);
 
@@ -118,11 +130,15 @@ namespace scfa::editor
     float margin = 0.03f;
     float strength = 1.0f;
   };
-  /** The steepest neighbour difference clamped to the limit (slope_limit, quantised); returns the samples changed. */
+  /**
+   * The steepest neighbour difference clamped to the limit (slope_limit, quantised); returns the samples changed.
+   */
   [[nodiscard]] std::expected<int, std::string>
   LimitSlopes(std::uint16_t* heights, int width, int height, float scale, const SlopeLimitSettings& settings);
 
-  /** The grade along a route: its length, steepest and mean grade, the share over the limit and where. */
+  /**
+   * The grade along a route: its length, steepest and mean grade, the share over the limit and where.
+   */
   struct RampReport
   {
     float length = 0.0f;
@@ -141,7 +157,9 @@ namespace scfa::editor
     };
     std::vector<Run> runs; // the stretches over the limit
   };
-  /** Sampled every `step` units, the grade (rise over `run` units, centred) along the polyline. */
+  /**
+   * Sampled every `step` units, the grade (rise over `run` units, centred) along the polyline.
+   */
   [[nodiscard]] RampReport RampProfile(
     const std::uint16_t* heights,
     int width,

@@ -9,7 +9,7 @@ AB_PRESETS = {
     south = { 45, 0.6, 3.14, 0, 0 }, play = { 60, 1.1, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'dry', { 'ren_CloudShadows 0', 'ren_HdrAutoExposure 0', 'ren_DayNight 0', 'ren_WeatherRampSeconds 0',
+    { 'dry', { 'ren_CloudShadows 0', 'ren_HdrAutoExposure 0', 'ren_DayNight 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0',
         'ren_Weather 0', "UI_Lua import('/lua/ui/game/gamemain.lua').HideGameUI('on')" }, 'west' },
     { 'setin', { 'ren_Weather 1' }, 'west' }, { 'rain', {}, 'west' }, { 'rain_on', {}, 'west' },
     { 'stop', { 'ren_WeatherRampSeconds 2000', 'ren_Weather 0' }, 'west' }, { 'fading', {}, 'west' },

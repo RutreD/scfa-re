@@ -7,7 +7,9 @@
 
 namespace moho
 {
-  /// Added in our engine implementation: whether the walks below load ahead.
+  /**
+   * Added in our engine implementation: whether the walks below load ahead.
+   */
   extern bool sim_WalkMemo;
 
   /**
@@ -25,7 +27,9 @@ namespace moho
       mAt = 0u;
     }
 
-    /// Notes `object` and returns what came `ahead` places behind it last time, or null.
+    /**
+     * Notes `object` and returns what came `ahead` places behind it last time, or null.
+     */
     [[nodiscard]] const void* Visit(
       const void* const object,
       const std::size_t ahead
@@ -43,7 +47,9 @@ namespace moho
       return nullptr;
     }
 
-    /// Asks for the cache lines at `offsets` behind `object`.
+    /**
+     * Asks for the cache lines at `offsets` behind `object`.
+     */
     template <std::size_t N>
     static void Load(
       const void* const object,

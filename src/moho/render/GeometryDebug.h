@@ -27,10 +27,14 @@ namespace moho::geomdebug
 {
   extern bool ren_GeometryDebug;
 
-  /// Levels with a colour of their own: the model's own triangles, then generated levels 1 to 4 (4 and coarser).
+  /**
+   * Levels with a colour of their own: the model's own triangles, then generated levels 1 to 4 (4 and coarser).
+   */
   inline constexpr std::size_t kLevelColors = 5;
 
-  /** What one frame drew, as the panel shows it. */
+  /**
+   * What one frame drew, as the panel shows it.
+   */
   struct FrameStats
   {
     std::uint32_t meshDraws = 0;                            // draw calls of models
@@ -48,7 +52,9 @@ namespace moho::geomdebug
     bool groundMadeCoarser = false;                         // the detail asked for did not fit its vertices
   };
 
-  /** The switches the panel names, as they are when it is drawn. */
+  /**
+   * The switches the panel names, as they are when it is drawn.
+   */
   struct Settings
   {
     bool autoLod = false;
@@ -61,18 +67,24 @@ namespace moho::geomdebug
     bool wireframe = false;
   };
 
-  /** One row of the panel: its text and, when not 0, the colour of the square drawn before it. */
+  /**
+   * One row of the panel: its text and, when not 0, the colour of the square drawn before it.
+   */
   struct Line
   {
     std::string text;
     std::uint32_t swatch = 0;
   };
 
-  /// The team colour of a model drawn at `level` (0: its own triangles), also the legend's squares.
+  /**
+   * The team colour of a model drawn at `level` (0: its own triangles), also the legend's squares.
+   */
   [[nodiscard]] std::uint32_t LevelColor(std::size_t level) noexcept;
 
-  /** One cell of the ground's mesh: its corner on the height map, its width in height samples, and its corners' heights
-   * (at x and z, then x + size, then both, then z + size). */
+  /**
+   * One cell of the ground's mesh: its corner on the height map, its width in height samples, and its corners' heights
+   * (at x and z, then x + size, then both, then z + size).
+   */
   struct GroundCell
   {
     std::uint16_t x = 0;
@@ -81,13 +93,19 @@ namespace moho::geomdebug
     std::array<float, 4> heights{};
   };
 
-  /// The colour step of a ground cell `size` height samples wide: 0 for 1, then 2, 4, 8, and 4 for 16 or more.
+  /**
+   * The colour step of a ground cell `size` height samples wide: 0 for 1, then 2, 4, 8, and 4 for 16 or more.
+   */
   [[nodiscard]] std::size_t GroundCellLevel(std::uint32_t size) noexcept;
 
-  /** The panel's rows: the legend, then what `stats` counted under `settings`. */
+  /**
+   * The panel's rows: the legend, then what `stats` counted under `settings`.
+   */
   [[nodiscard]] std::vector<Line> BuildLines(const FrameStats& stats, const Settings& settings);
 
-  /// The frame being counted; only written while the view is on.
+  /**
+   * The frame being counted; only written while the view is on.
+   */
   extern FrameStats gFrame;
 
   inline void NoteMeshDraw(
@@ -134,11 +152,15 @@ namespace moho::geomdebug
     }
   }
 
-  /** The ground's mesh was made again: its vertices, and whether the detail asked for had to give way to fit them. */
+  /**
+   * The ground's mesh was made again: its vertices, and whether the detail asked for had to give way to fit them.
+   */
   void NoteGroundMesh(std::uint32_t vertices, bool madeCoarser) noexcept;
 
-  /** The ground's mesh for `camera` is being made again: its cells follow through NoteGroundCell. Forgets every
-   * camera's cells while the view is off. */
+  /**
+   * The ground's mesh for `camera` is being made again: its cells follow through NoteGroundCell. Forgets every
+   * camera's cells while the view is off.
+   */
   void BeginGroundCells(const GeomCamera3* camera);
 
   void AddGroundCell(const GroundCell& cell);
@@ -152,17 +174,25 @@ namespace moho::geomdebug
     }
   }
 
-  /** Tints the ground by its cells' widths and draws their edges, over the finished view: the cells made for
-   * `meshCamera`, the camera the view's world passes used, as `camera` sees them. */
+  /**
+   * Tints the ground by its cells' widths and draws their edges, over the finished view: the cells made for
+   * `meshCamera`, the camera the view's world passes used, as `camera` sees them.
+   */
   void DrawGround(CD3DPrimBatcher* batcher, const GeomCamera3* meshCamera, const GeomCamera3& camera);
 
-  /** Hides the strategic icons while the view is on and puts them back when it goes off; called every frame. */
+  /**
+   * Hides the strategic icons while the view is on and puts them back when it goes off; called every frame.
+   */
   void SyncIcons() noexcept;
 
-  /** Flips the view; the hotkey's and the console's. */
+  /**
+   * Flips the view; the hotkey's and the console's.
+   */
   void Toggle();
 
-  /** Draws the panel, its top left corner at (`left`, `top`) and its text `scale` times 10 points, and begins the next
-   * frame's counts. */
+  /**
+   * Draws the panel, its top left corner at (`left`, `top`) and its text `scale` times 10 points, and begins the next
+   * frame's counts.
+   */
   void Draw(CD3DPrimBatcher* batcher, float left, float top, float scale);
 } // namespace moho::geomdebug

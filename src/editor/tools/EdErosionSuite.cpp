@@ -12,7 +12,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** The settings every solver shares: they add variation and keep the terrain's character. */
+    /**
+     * The settings every solver shares: they add variation and keep the terrain's character.
+     */
     std::vector<ErosionParam> Shared()
     {
       return {

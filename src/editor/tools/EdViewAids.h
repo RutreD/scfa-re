@@ -8,7 +8,9 @@
 
 namespace scfa::editor
 {
-  /** Game units in a kilometre on the game's scale (a 20 km map is 1024 units). */
+  /**
+   * Game units in a kilometre on the game's scale (a 20 km map is 1024 units).
+   */
   constexpr float kUnitsPerKm = 51.2f;
 
   /**
@@ -23,6 +25,8 @@ namespace scfa::editor
    */
   std::vector<std::uint8_t> SlopeBands(const std::uint16_t* heights, int width, int height, float heightScale);
 
-  /** "123.4 units, 2.41 km" for a measured distance. */
+  /**
+   * "123.4 units, 2.41 km" for a measured distance.
+   */
   std::string DistanceText(float units);
 } // namespace scfa::editor

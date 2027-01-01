@@ -12,6 +12,7 @@
 
 #include <memory>
 
+#include "moho/render/RayKernels.h"
 #include "moho/render/RayPoints.h"
 
 namespace scfa::gal
@@ -54,11 +55,15 @@ namespace moho
       int height
     );
 
-    /** This light goes into the light layer (ren_LightLayer) when its call comes with another effect's. */
+    /**
+     * This light goes into the light layer (ren_LightLayer) when its call comes with another effect's.
+     */
     [[nodiscard]] bool JoinsLayer();
 
   private:
-    /** Traces into the light layer and draws it, the lamps included; false when no other effect's light is in it. */
+    /**
+     * Traces into the light layer and draws it, the lamps included; false when no other effect's light is in it.
+     */
     [[nodiscard]] bool RenderInLayer(
       const GeomCamera3& camera,
       scfa::gal::RenderTarget& frame,
@@ -70,19 +75,23 @@ namespace moho
       int height
     );
 
-    /** The programs that trace on a coarser grid (ren_RayPoints), made when a view first needs them. */
-    [[nodiscard]] bool PreparePointPrograms();
+    /**
+     * The pass that brings a coarser grid's points (ren_RayPoints) to the frame, made when a view first needs it.
+     */
+    [[nodiscard]] bool PreparePointComposite();
+
+    /**
+     * The kernel for `points`, without the rays and reads the switches leave out; null when it can't be made.
+     */
+    [[nodiscard]] scfa::gal::GpuProgram* KernelFor(RayKernelPoints points);
 
     scfa::gal::Device* mDevice = nullptr;
     bool mSupported = false;
-    std::shared_ptr<scfa::gal::GpuProgram> mCompute;
     std::shared_ptr<scfa::gal::GpuProgram> mComposite;
     RayPointBuffer mTerms;
-    std::shared_ptr<scfa::gal::GpuProgram> mPointCompute;
+    RayKernels mKernels;
     std::shared_ptr<scfa::gal::GpuProgram> mPointComposite;
-    bool mPointProgramsTried = false;
-    std::shared_ptr<scfa::gal::GpuProgram> mLayerCompute;
-    bool mLayerProgramTried = false;
+    bool mPointCompositeTried = false;
     RayPointBuffer mPointTerms;
     RayPointLog mPointLog;
     std::uint32_t mPointFrame = 0U;

@@ -16,6 +16,7 @@ namespace
   constexpr const char* kAndroid = "cmake/launch/release/android.cmake";
   constexpr const char* kMac = "cmake/launch/release/macos.cmake";
   constexpr const char* kTypeface = "the interface would show another typeface and say nothing";
+  constexpr const char* kLicences = "the licences of the libraries ask for their text with each copy of the game";
   constexpr const char* kNightly = ".github/workflows/nightly-release.yml";
   constexpr const char* kSlower =
     "the game that people download would be built with other settings than those that are tested and fastest, and "
@@ -25,12 +26,22 @@ namespace
     {kRelease,
      "scfa_release_package",
      "scfa_run_logged",
-     {"cmake", "--fresh", "--preset", "${preset}"},
+     {"cmake", "${anew}", "--preset", "${preset}"},
      "a setting of an earlier call, or a compiler that has been replaced since, would stay in a release"},
+    {kRelease,
+     "scfa_release_anew",
+     "set",
+     {"${out}", "--fresh"},
+     "a setting of an earlier call, or a compiler that has been replaced since, would stay in a release"},
+    {kRelease,
+     "scfa_release_anew",
+     "scfa_remove",
+     {"${folder}/CMakeCache.txt"},
+     "a setting of an earlier call would stay in a package that keeps its object files"},
     {kRelease,
      "scfa_package",
      "scfa_run",
-     {"tools/release/check_version.py", "--tag", "${tag}", "${programs}"},
+     {"tools/release/Release.cmake", "version", "${tag}", "${programs}"},
      "a game that does not report its release never updates itself"},
     {kRelease,
      "scfa_release_processors",
@@ -81,7 +92,7 @@ namespace
     {kWindows,
      "scfa_release_pack",
      "scfa_run",
-     {"tools/release/check_embedded_data.py", "--data", "data/scfa"},
+     {"tools/release/Release.cmake", "embedded-data"},
      "the game could hold other data than the sources"},
     {kLinux,
      "scfa_release_pack",
@@ -91,13 +102,21 @@ namespace
     {kLinux,
      "scfa_release_pack",
      "scfa_run",
-     {"tools/release/linux/elf_glibc_versions.py", "--report"},
+     {"tools/release/Release.cmake", "glibc", "report"},
      "the installer would not start on the oldest systems that players have"},
     {kAndroid,
      "scfa_release_pack",
      "scfa_release_has",
      {"lib/arm64-v8a/libscfa_client.so", "lib/arm64-v8a/libdxcompiler.so", "assets/engine/scfa-lua.nx2"},
      "Gradle packs what it finds, and does not say what it did not find"},
+    {kWindows, "scfa_release_pack", "scfa_release_has_licences", {"${folder}/licenses", "windows"}, kLicences},
+    {kLinux, "scfa_release_pack", "scfa_release_has_licences", {"${folder}/licenses", "linux"}, kLicences},
+    {kAndroid, "scfa_release_pack", "scfa_release_has_licences", {"${folder}/assets/licenses", "android"}, kLicences},
+    {kMac,
+     "scfa_release_pack",
+     "scfa_release_has_licences",
+     {"${folder}/${app}.app/Contents/Resources/licenses", "macos"},
+     kLicences},
     {kAndroid, "scfa_release_pack", "scfa_release_has_typeface", {"assets/engine/scfa-ui.nx2"}, kTypeface},
     {kLinux, "scfa_release_pack", "scfa_release_has_typeface", {"scfa-ui.nx2"}, kTypeface},
     {kMac, "scfa_release_pack", "scfa_release_has_typeface", {"${app}.app/Contents/Resources/scfa-ui.nx2"}, kTypeface},
@@ -146,7 +165,9 @@ namespace
     ExpectEveryWordCounts(kNeeds);
   }
 
-  /** The files that make or publish a package: those that name one, and each script that such a file names. */
+  /**
+   * The files that make or publish a package: those that name one, and each script that such a file names.
+   */
   std::set<std::string> FilesOfReleases(
     const Texts& texts
   )
@@ -180,7 +201,9 @@ namespace
     return releases;
   }
 
-  /** Each line of those files that builds something by itself. */
+  /**
+   * Each line of those files that builds something by itself.
+   */
   Breaches BuildsBesideTheCommand(
     const Texts& texts
   )
@@ -252,7 +275,9 @@ namespace
     }
   }
 
-  /** What is wrong with the presets release-<package>, from which the packages are made. */
+  /**
+   * What is wrong with the presets release-<package>, from which the packages are made.
+   */
   Breaches PresetsThatAreNoRelease(
     const Texts& texts
   )
@@ -281,7 +306,7 @@ namespace
         tell(name, "lets a warning of the compiler pass", "Set \"SCFA_WARNINGS_AS_ERRORS\": \"ON\" in release-base");
       }
       // What is in the package. How it is compiled stands in the presets that it inherits, which the tests use too.
-      static const std::set<std::string> contents{"SCFA_POSIX_CLIENT", "SCFA_UI_TEXTURES"};
+      static const std::set<std::string> contents{"SCFA_POSIX_CLIENT"};
       if (const auto* const variables = preset.Get("cacheVariables")) {
         for (const auto& variable : variables->members) {
           if (!contents.contains(variable.first)) {
@@ -347,7 +372,9 @@ namespace
     );
   }
 
-  /** The systems whose packages the workflow does not make for every row of cmake/settings/processors.cmake. */
+  /**
+   * The systems whose packages the workflow does not make for every row of cmake/settings/processors.cmake.
+   */
   Breaches PackagesWithoutAJob(
     const Texts& texts
   )
@@ -378,11 +405,11 @@ namespace
     if (calls == 0) {
       tell("no job calls `scfa package`");
     }
-    // A Mac's image has several Xcodes, and a package with a version stops with another one than RELEASE.
+    // The package is compiled by our pinned tools, which this action brings; the configure finds the Xcode by itself.
     const std::size_t mac = workflow.find("fromJSON(needs.plan.outputs.macos)");
     const std::size_t made = workflow.find("scfa package", mac);
     if (mac == std::string::npos || workflow.find("/.github/actions/tools", mac) >= made) {
-      tell("the Mac job does not choose the Xcode of the releases before it makes the package");
+      tell("the Mac job does not bring the pinned tools before it makes the package");
     }
     for (const auto& [name, preset] : presets.byName) {
       if (!name.starts_with("release-") || name == "release-base") {
@@ -420,9 +447,9 @@ namespace
     expect(kNightly, "package $env:WORDS.Split(\" \")", "package game", "a job types `scfa package game` itself");
     expect(
       kNightly,
-      "      - uses: $/.github/actions/tools\n",
-      "      - uses: $/.github/actions/python\n",
-      "choose the Xcode"
+      "      - uses: $/.github/actions/tools\n        with:\n",
+      "      - uses: $/.github/actions/python\n        with:\n",
+      "bring the pinned tools"
     );
     for (const std::string system : {"windows", "linux", "android", "macos"}) {
       expect(
@@ -433,5 +460,307 @@ namespace
       );
     }
     expect(kPresets, R"("name": "release-linux-x64")", R"("name": "release-bsd-x64")", "for bsd");
+  }
+
+  /**
+   * The lines of each job of the workflow that releases, without comments, by the job's name.
+   */
+  std::map<std::string, std::string> JobsOf(
+    const Texts& texts
+  )
+  {
+    static const std::regex head(R"(  ([a-z-]+):)");
+    std::map<std::string, std::string> jobs;
+    std::string* job = nullptr;
+    const std::string& workflow = texts.at(kNightly);
+    for (const auto& [number, line] : Lines(workflow.substr(std::min(workflow.find("\njobs:"), workflow.size())))) {
+      if (std::smatch match; std::regex_match(line, match, head)) {
+        job = &jobs[match[1]];
+      } else if (job != nullptr && line.find_first_not_of(' ') != line.find('#')) {
+        *job += line + "\n";
+      }
+    }
+    return jobs;
+  }
+
+  /**
+   * Two texts of a job of which the first has to come before the second; "" for one that only has to be there.
+   */
+  struct Step
+  {
+    const char* job;
+    const char* first;
+    const char* then;
+    const char* why;
+  };
+
+  constexpr const char* kDirty = "2026.11.016 went out as \"-dirty\", and such a game never updates itself";
+  constexpr const char* kUnseen = "a package that nobody looked at would be signed and reach players";
+  constexpr const char* kNotFafs = "FAF's changelog takes what a release changes for its players from this file";
+  constexpr const char* kPhone =
+    "the phone installs an app over the last one only when both have the project's signature";
+  constexpr const char* kWithout = "a release without this package is none for the players who need it";
+  constexpr const char* kNewest = "FAF takes main_x64.exe: one for newer processors would not start for the others";
+
+  const std::vector<Step> kSteps{
+    {"build", "--version $env:TAG --fa-lua build/fa-lua-refreshed", "", kDirty},
+    {"build-linux", "--version \"$TAG\" --fa-lua build/fa-lua-refreshed", "", kDirty},
+    {"build-android", "--version \"$TAG\" --fa-lua build/fa-lua-refreshed", "", kDirty},
+    {"build-macos", "--version \"$TAG\" --fa-lua build/fa-lua-refreshed", "", kDirty},
+    {"plan",
+     "await release({ github, context, core });",
+     "HOLD: ${{ steps.tests.outputs.hold }}",
+     "a nightly would go out although the tests on the code that people download failed"},
+    {"plan",
+     "if [ \"$HOLD\" != false ]; then skip=true; fi",
+     "echo \"skip=$skip\"",
+     "the answer about the tests on the code that people download would change nothing"},
+    {"plan", ".words", "", "the packages of an older commit would be made with the words of this one"},
+    {"release", "run: cmake -P tools/release/Release.cmake unproved ", "release-sign", kUnseen},
+    {"release", "run: cmake -P tools/release/Release.cmake version ", "release-sign", kUnseen},
+    {"release", "run: cmake -P tools/release/Release.cmake embedded-data ", "release-sign", kUnseen},
+    {"release", "release-sign", "gh release create", "the game installs no update without a signature"},
+    {"release", "embedded-data zips/scfa-engine-*-x64*.zip zips/scfa-engine-*-x86*.zip", "", kUnseen},
+    {"release", "needs.plan.result == 'success'", "    needs:", kWithout},
+    {"release", "needs.build.result == 'success'", "    needs:", kWithout},
+    {"release", "needs.build-linux.result == 'success'", "    needs:", kWithout},
+    {"release", "needs.check-linux.result == 'success'", "    needs:", kWithout},
+    {"release", "needs.build-android.result == 'success'", "    needs:", kWithout},
+    {"release", " build, build-linux, check-linux, build-android, build-macos]", "    steps:", kWithout},
+    {"release", "for z in \"scfa-engine-$TAG-x64.zip\" \"scfa-engine-$TAG-x86.zip\"; do unzip", "", kNewest},
+    {"build-android", "secrets.SCFA_ANDROID_KEYSTORE_BASE64", "", kPhone},
+    {"build-android", "apksigner\" sign", "apksigner\" verify", kPhone},
+    {"build-android", "name: zip-${{ matrix.name }}", "", kWithout},
+    {"release", "scfa-engine-*.apk main", "gh release create", kWithout},
+    {"release", "\"${apk[@]}\" zips/main", "", kWithout},
+    {"plan", "git cat-file -e \"$sha:tools/release/faf/$tag.md\"", "", kNotFafs},
+    {"plan", "FAF_DEVELOP: ${{ inputs.faf_develop", "", kNotFafs},
+    {"release", "Release.cmake faf-draft sha=\"$SHA\"", "Release.cmake faf-notes ", kNotFafs},
+    {"release", "Release.cmake faf-notes ", "sha256sum", kNotFafs},
+    {"release", "scfa-re-setup* faf-notes.* > SHA256SUMS.txt", "Release.cmake manifest", kNotFafs},
+    {"release", " zips/faf-notes.* player-notes.md", "", kNotFafs},
+    {"release",
+     "Release.cmake manifest zips/release.json",
+     "Release.cmake notes zips notes.md player-notes.md",
+     "the notes say from the list with which versions of FAF's game the release was tested"},
+    {"release",
+     "Release.cmake notes zips notes.md player-notes.md",
+     "--notes-file notes.md",
+     "a release would go out without what it changed"},
+  };
+
+  /**
+   * What a job may not have.
+   */
+  struct NotInJob
+  {
+    const char* job;
+    const char* text;
+    const char* why;
+  };
+
+  const std::vector<NotInJob> kNotInJobs{
+    {"build", "data/fa-lua", kDirty},
+    {"build-linux", "data/fa-lua", kDirty},
+    {"build-android", "data/fa-lua", kDirty},
+    {"build-macos", "data/fa-lua", kDirty},
+    {"build-macos", "continue-on-error", "the run has to show that the Mac app failed"},
+    {"retry", "build-macos", "a second attempt after a failed Mac app would publish the release again"},
+    {"release", "needs.build-macos.result", "a failed Mac app would stop the release for everybody else"},
+  };
+
+  /**
+   * Where the workflow leaves out or turns around a step of a release.
+   */
+  Breaches StepsOfAReleaseThatAreMissing(
+    const Texts& texts
+  )
+  {
+    std::map<std::string, std::string> jobs = JobsOf(texts);
+    Breaches breaches;
+    const auto tell = [&](const std::string& job, const std::string& what, const char* why) {
+      breaches.push_back(
+        {kNightly,
+         LineAt(texts.at(kNightly), texts.at(kNightly).find("\n  " + job + ":\n") + 1),
+         job + ": " + what,
+         why,
+         "Put it back. If the job does the same in another way now, change the row in tests/launch/ReleaseRules.cpp"}
+      );
+    };
+    for (const Step& step : kSteps) {
+      const std::string& job = jobs[step.job];
+      const std::size_t first = job.find(step.first);
+      if (first == std::string::npos) {
+        tell(step.job, std::string("no ") + step.first, step.why);
+      } else if (*step.then != 0 && (!job.contains(step.then) || job.find(step.then) < first)) {
+        tell(step.job, std::string(step.first) + " does not come before " + step.then, step.why);
+      }
+    }
+    for (const NotInJob& row : kNotInJobs) {
+      if (jobs[row.job].contains(row.text)) {
+        tell(row.job, std::string("has ") + row.text, row.why);
+      }
+    }
+    // What the command made is what goes out.
+    static const std::regex path(
+      R"re(\n +(?:path: |apk=")?(\S*(?:scfa-engine-|scfa-re-setup|scfa-release-sign)\S*)(?=\n))re"
+    );
+    for (const char* const name : {"build", "build-linux", "build-android", "build-macos"}) {
+      const std::string& job = jobs[name];
+      for (std::sregex_iterator at(job.begin(), job.end(), path), end; at != end; ++at) {
+        if (!(*at)[1].str().starts_with("tmp/release/")) {
+          tell(
+            name, (*at)[1].str() + " is not in tmp/release", "a file that `scfa package` did not look into would go out"
+          );
+        }
+      }
+    }
+    return breaches;
+  }
+
+  /**
+   * The files that the programs of the nightly load, by themselves or through others, and that an old commit lacks.
+   */
+  Breaches FilesThatAnOlderCommitLacks(
+    const Texts& texts
+  )
+  {
+    static const std::regex loaded(R"re("\$\{CMAKE_CURRENT_(?:FUNCTION_)?LIST_DIR\}/([^"$]+\.cmake)")re");
+    const std::string& workflow = texts.at(kNightly);
+    Breaches breaches;
+    for (const std::string program : {"tools/release/Release.cmake", "tools/fa-lua/Refresh.cmake"}) {
+      const std::size_t begin = workflow.find("git checkout --quiet \"$GITHUB_WORKFLOW_SHA\" -- " + program + " ");
+      if (begin == std::string::npos) {
+        breaches.push_back(
+          {kNightly, 1, "fetches no " + program + " for an older commit", kUnseen, "Put the step that fetches it back"}
+        );
+        continue;
+      }
+      const std::string fetched = workflow.substr(begin, workflow.find("\n          fi\n", begin) - begin) + "\n";
+      std::set<std::string> seen;
+      std::vector<std::string> files{program};
+      while (!files.empty()) {
+        const std::string file = files.back();
+        files.pop_back();
+        if (!seen.insert(file).second) {
+          continue;
+        }
+        if (!std::regex_search(
+              fetched, std::regex("\\s" + std::regex_replace(file, std::regex("[.]"), "[.]") + "\\s")
+            )) {
+          breaches.push_back(
+            {kNightly,
+             LineAt(workflow, begin),
+             "a release of an older commit does not get " + file,
+             program + " loads it, so its job would stop there",
+             "Add it to the files that `git checkout` takes there"}
+          );
+        }
+        const std::string& text = texts.at(file);
+        for (std::sregex_iterator at(text.begin(), text.end(), loaded), end; at != end; ++at) {
+          files.push_back(
+            (std::filesystem::path(file).parent_path() / (*at)[1].str()).lexically_normal().generic_string()
+          );
+        }
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    ReleaseRules,
+    AReleaseOfAnOlderCommitGetsTheWholeProgram
+  )
+  {
+    ExpectKept(FilesThatAnOlderCommitLacks);
+  }
+
+  TEST(
+    ReleaseRules,
+    AReleaseOfAnOlderCommitGetsTheWholeProgram_FindsEachMistake
+  )
+  {
+    // One that Release.cmake loads, two that such a file loads, and one that comes new.
+    const std::string fetch = "cmake/ScfaPolicy.cmake cmake/ScfaSmallTool.cmake cmake/ScfaTools.cmake \\\n";
+    const std::string rest = "              cmake/ScfaXcode.cmake cmake/settings/tools.cmake ";
+    for (const std::string file : {"cmake/ScfaPolicy.cmake", "cmake/ScfaXcode.cmake", "cmake/settings/tools.cmake"}) {
+      std::string less = fetch + rest;
+      less.erase(less.find(file), file.size() + 1);
+      ExpectFound(FilesThatAnOlderCommitLacks, Planted(Checkout(), kNightly, fetch + rest, less), kNightly, file);
+    }
+    const std::string more = "\ninclude(\"${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake\")\n";
+    ExpectFound(
+      FilesThatAnOlderCommitLacks,
+      Planted(Checkout(), "cmake/ScfaSmallTool.cmake", "", more),
+      kNightly,
+      "cmake/ScfaGlob.cmake"
+    );
+    ExpectFound(
+      FilesThatAnOlderCommitLacks,
+      Planted(Checkout(), kNightly, "cmake/ScfaNetwork.cmake \\\n", "\\\n"),
+      kNightly,
+      "cmake/ScfaNetwork.cmake"
+    );
+    for (const std::string program : {"tools/release/Release.cmake", "tools/fa-lua/Refresh.cmake"}) {
+      ExpectFound(
+        FilesThatAnOlderCommitLacks,
+        Planted(Checkout(), kNightly, "\"$GITHUB_WORKFLOW_SHA\" -- " + program, "x"),
+        kNightly,
+        "no " + program
+      );
+    }
+  }
+
+  TEST(
+    ReleaseRules,
+    TheWorkflowTakesEachStepOfARelease
+  )
+  {
+    ExpectKept(StepsOfAReleaseThatAreMissing);
+  }
+
+  TEST(
+    ReleaseRules,
+    TheWorkflowTakesEachStepOfARelease_FindsEachThatIsMissing
+  )
+  {
+    // The workflow with `from` replaced in one job, wherever it stands there; without it, `to` goes to the job's start.
+    const auto planted = [](const std::string& job, const std::string& from, const std::string& to) {
+      std::string workflow = Checkout().at(kNightly);
+      const std::string head = "\n  " + job + ":\n";
+      const std::size_t begin = workflow.find(head, workflow.find("\njobs:"));
+      static const std::regex next(R"(\n  [a-z-]+:\n)");
+      std::smatch match;
+      const std::string rest = begin == std::string::npos ? "" : workflow.substr(begin + head.size() - 1);
+      std::string own = std::regex_search(rest, match, next) ? match.prefix().str() : rest;
+      const std::string behind = rest.substr(own.size());
+      if (from.empty()) {
+        own.insert(1, to);
+      }
+      EXPECT_TRUE(from.empty() || own.contains(from)) << job << " has no longer " << from;
+      for (std::size_t at = 0; !from.empty() && (at = own.find(from, at)) != std::string::npos; at += to.size()) {
+        own.replace(at, from.size(), to);
+      }
+      return Texts{{kNightly, workflow.substr(0, begin + head.size() - 1) + own + behind}};
+    };
+    const auto expect = [](const Texts& texts, const std::string& part) {
+      ExpectFound(StepsOfAReleaseThatAreMissing, texts, kNightly, part);
+    };
+    for (const Step& step : kSteps) {
+      SCOPED_TRACE(std::string(step.job) + " " + step.first);
+      expect(planted(step.job, step.first, "x"), std::string("no ") + step.first);
+      if (*step.then != 0) {
+        const std::string turned = std::string("    x: ") + step.then + "\n"; // stands before the first now
+        expect(planted(step.job, "", turned), std::string(step.first) + " does not come before " + step.then);
+      }
+    }
+    for (const NotInJob& row : kNotInJobs) {
+      SCOPED_TRACE(std::string(row.job) + " " + row.text);
+      expect(planted(row.job, "", std::string("    x: ") + row.text + "\n"), std::string("has ") + row.text);
+    }
+    expect(
+      planted("build", "tmp/release/scfa-engine-*.zip", "build/scfa-engine-*.zip"),
+      "build/scfa-engine-*.zip is not in tmp/release"
+    );
   }
 } // namespace

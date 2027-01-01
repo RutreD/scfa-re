@@ -13,7 +13,9 @@ namespace scfa::editor
   {
     constexpr std::size_t kCount = static_cast<std::size_t>(kAtlasTile) * kAtlasTile;
 
-    /** A BGRA picture whose brightness is `f(x, z)` (0..255 grey). */
+    /**
+     * A BGRA picture whose brightness is `f(x, z)` (0..255 grey).
+     */
     template <typename F>
     std::vector<std::uint8_t> Grey(
       F f

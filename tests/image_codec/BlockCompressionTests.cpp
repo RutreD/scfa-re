@@ -24,7 +24,9 @@ namespace
   constexpr std::uint16_t kRed565 = 0xF800U;
   constexpr std::uint16_t kBlue565 = 0x001FU;
 
-  /** A colour block whose texel i takes index i % 4. */
+  /**
+   * A colour block whose texel i takes index i % 4.
+   */
   std::array<std::uint8_t, 8> ColourBlock(
     const std::uint16_t c0,
     const std::uint16_t c1
@@ -42,7 +44,9 @@ namespace
     };
   }
 
-  /** A block of one colour: every texel takes index 0. */
+  /**
+   * A block of one colour: every texel takes index 0.
+   */
   std::array<std::uint8_t, 8> SolidBlock(
     const std::uint16_t colour
   )
@@ -52,7 +56,9 @@ namespace
     return block;
   }
 
-  /** The texels of one decoded 4x4 level. */
+  /**
+   * The texels of one decoded 4x4 level.
+   */
   std::vector<Texel> DecodeBlock(
     const DXGI_FORMAT format,
     const std::vector<std::uint8_t>& block

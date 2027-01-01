@@ -21,7 +21,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** Splits ImGui's format at its number: the name before it, the number and what follows it. */
+    /**
+     * Splits ImGui's format at its number: the name before it, the number and what follows it.
+     */
     void SplitFormat(
       const char* const format,
       std::string& name,
@@ -61,7 +63,9 @@ namespace scfa::editor
       value = p;
     }
 
-    /** The share of the track a value fills (logarithmic when asked). */
+    /**
+     * The share of the track a value fills (logarithmic when asked).
+     */
     [[nodiscard]] float Share(
       const double value,
       const double min,
@@ -225,7 +229,7 @@ namespace scfa::editor
             ImVec2(std::min(right, frame.Max.x), frame.Max.y),
             AccentU32(alpha),
             rounding,
-            share >= 0.999f ? ImDrawFlags_RoundCornersAll : ImDrawFlags_RoundCornersLeft
+            share >= 0.999f ? ImDrawFlags_RoundAll : ImDrawFlags_RoundLeft
           );
         }
       }
@@ -235,7 +239,6 @@ namespace scfa::editor
           frame.Max,
           ImGui::GetColorU32(hovered || g.ActiveId == id ? ImGuiCol_TextDisabled : ImGuiCol_Border),
           rounding,
-          0,
           style.FrameBorderSize
         );
       }
@@ -661,7 +664,7 @@ namespace scfa::editor
       ImVec2(box1.x - border, box1.y - border),
       ImGui::GetColorU32(hovered || open ? ImGuiCol_FrameBgHovered : ImGuiCol_FrameBg),
       std::max(0.0f, style.FrameRounding - border),
-      ImDrawFlags_RoundCornersRight
+      ImDrawFlags_RoundRight
     );
     const ImVec2 chevron = ImGui::CalcTextSize(ICON_CHEVRON);
     const ImVec4 bright = style.Colors[ImGuiCol_Text];

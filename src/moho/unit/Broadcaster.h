@@ -63,7 +63,9 @@ namespace moho
       }
     }
 
-    /// Cached reflection descriptor for this instantiation.
+    /**
+     * Cached reflection descriptor for this instantiation.
+     */
     inline static scfa::RType* sType = nullptr;
 
     scfa::DList<listener_type> mListeners;

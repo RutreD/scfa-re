@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "legacy/algorithms/Sort.h"
 #include "legacy/containers/Vector.h"
 #include "moho/sim/SConditionTriggerTypes.h"
 
@@ -10,6 +11,7 @@
 #include <new>
 #include <string>
 #include <typeinfo>
+#include <utility>
 
 #include <memory>
 #include "scfa/core/containers/ArchiveSerialization.h"
@@ -25,6 +27,7 @@
 #include "scfa/core/reflection/RSharedPointerType.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "legacy/thread/Mutex.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 namespace
 {
@@ -114,8 +117,7 @@ namespace
 
     static scfa::RRef NewRef()
     {
-      moho::STrigger* const object = new (std::nothrow) moho::STrigger();
-      return MakeSTriggerRef(object);
+      return scfa::NewObjectRef<moho::STrigger>();
     }
 
     static scfa::RRef CtrRef(
@@ -368,8 +370,19 @@ namespace
       return;
     }
 
-    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
+    // By the blueprints' numbers, not by their addresses: the same state gives the same bytes on every computer.
+    fa::vector<std::pair<UnitBlueprintWeightMap::key_type, float>> entries;
+    entries.reserve(source->size());
     for (const auto& entry : *source) {
+      entries.push_back(std::pair<UnitBlueprintWeightMap::key_type, float>(entry.first, entry.second));
+    }
+    fa::sort(entries.data(), entries.data() + entries.size(), [](const auto& lhs, const auto& rhs) {
+      return rhs.first != nullptr &&
+        (lhs.first == nullptr || lhs.first->mBlueprintOrdinal < rhs.first->mBlueprintOrdinal);
+    });
+
+    const scfa::RRef owner = ownerRef ? *ownerRef : scfa::RRef{};
+    for (const auto& entry : entries) {
       archive->WritePointer(entry.first, scfa::TrackedPointerState::Unowned, owner);
       archive->WriteFloat(entry.second);
     }
@@ -488,7 +501,7 @@ namespace
     scfa::SerConstructResult* const constructResult
   )
   {
-    auto* const stats = new (std::nothrow) moho::Stats<moho::CArmyStatItem>();
+    auto* const stats = new moho::Stats<moho::CArmyStatItem>();
     if (constructResult == nullptr) {
       SCFA_NONVIRTUAL_DESTROY(delete stats);
       return;
@@ -696,7 +709,9 @@ namespace moho
     (void)gETriggerOperatorTypeInfo;
   }
 
-  /** Forces the self-registering `scfa::PrimitiveSerHelper<ETriggerOperator, int>` global to link in. */
+  /**
+   * Forces the self-registering `scfa::PrimitiveSerHelper<ETriggerOperator, int>` global to link in.
+   */
   void register_ETriggerOperatorPrimitiveSerializer()
   {
     (void)gETriggerOperatorPrimitiveSerializer;

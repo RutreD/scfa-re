@@ -28,7 +28,9 @@ namespace
     return out.c_str();
   }
 
-  /** The stamp ring is 98 KB, so tests keep it on the heap. */
+  /**
+   * The stamp ring is 98 KB, so tests keep it on the heap.
+   */
   std::unique_ptr<moho::SSendStampBuffer> NewRing()
   {
     return std::make_unique<moho::SSendStampBuffer>();
@@ -47,7 +49,9 @@ namespace
     return stamp;
   }
 
-  /** Little-endian bytes of `value`, as the launcher link socket sends numbers. */
+  /**
+   * Little-endian bytes of `value`, as the launcher link socket sends numbers.
+   */
   std::string Le32(
     const std::uint32_t value
   )
@@ -129,7 +133,9 @@ TEST(
   EXPECT_EQ(ring->size(), 0u);
 }
 
-// One slot always stays free: a full ring holds cap - 1 stamps, and each write past that drops the oldest.
+/**
+ * One slot always stays free: a full ring holds cap - 1 stamps, and each write past that drops the oldest.
+ */
 TEST(
   NetStamps,
   RingKeepsTheNewestCapMinusOneStamps
@@ -153,7 +159,9 @@ TEST(
   EXPECT_EQ(other->Get(0).timestampUs, 11u);
 }
 
-// GetBetween(now, span): the stamps at or after now - span, in order; the window keeps now - span and now.
+/**
+ * GetBetween(now, span): the stamps at or after now - span, in order; the window keeps now - span and now.
+ */
 TEST(
   NetStamps,
   WindowHoldsTheStampsOfTheLastSpan
@@ -202,8 +210,10 @@ TEST(
   EXPECT_EQ(window.items[0].payloadSizeBytes, 6u);
 }
 
-// Four samples over [1000, 1400) us with a 100 us averaging window: each sample is the bytes of the last 100 us
-// in bytes per second (x 10,000), then the inner samples are averaged with their neighbours' original values.
+/**
+ * Four samples over [1000, 1400) us with a 100 us averaging window: each sample is the bytes of the last 100 us
+ * in bytes per second (x 10,000), then the inner samples are averaged with their neighbours' original values.
+ */
 TEST(
   NetStamps,
   BandwidthSeriesAveragesTheLastWindowAndSmoothsInnerSamples
@@ -263,8 +273,10 @@ TEST(
   }
 }
 
-// One launcher link argument: a type byte (0 number, 1 string, 2 data) and an int32, or a uint32 length and that many
-// bytes.
+/**
+ * One launcher link argument: a type byte (0 number, 1 string, 2 data) and an int32, or a uint32 length and that many
+ * bytes.
+ */
 TEST(
   NetStamps,
   SocketArgumentsDecodeByType

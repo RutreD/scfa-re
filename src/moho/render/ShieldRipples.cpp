@@ -39,9 +39,8 @@ namespace moho
 
     TConVar<int> gTConVar_ren_ShieldRipples(
       "ren_ShieldRipples",
-      "A hit on a shield dome sends a wave over it and the domes overlapping it (1); 0 off, the default. Direct3D 11, "
-      "12 "
-      "and Vulkan",
+      "A hit on a shield dome sends a wave over it and the domes overlapping it: 1 electric arcs, 2 a lightning ring, "
+      "3 bolts from the hit, 4 a ring of light; 0 off, the default. Direct3D 11, 12 and Vulkan",
       &ren_ShieldRipples
     );
     TConVar<float> gTConVar_ren_ShieldRipplesStrength(
@@ -111,7 +110,9 @@ namespace moho
       return shader;
     }
 
-    /** A dome is its own entity drawn with a shield shader; a unit's personal shield is the unit's mesh. */
+    /**
+     * A dome is its own entity drawn with a shield shader; a unit's personal shield is the unit's mesh.
+     */
     [[nodiscard]] Kind KindOf(
       const UserEntity& entity,
       const std::string_view shader
@@ -131,7 +132,8 @@ namespace moho
       return Kind::Dome;
     }
 
-    /** The mesh is as high as it is wide. A flattened shield (the Czar's) is left to the game: the waves run on a ball.
+    /**
+     * The mesh is as high as it is wide. A flattened shield (the Czar's) is left to the game: the waves run on a ball.
      */
     [[nodiscard]] bool IsRound(
       const UserEntity& entity
@@ -177,7 +179,9 @@ namespace moho
       return {0.5f, 0.76f, 1.0f};
     }
 
-    /** The ball a dome or an impact stands for; no radius when the entity has no place yet. */
+    /**
+     * The ball a dome or an impact stands for; no radius when the entity has no place yet.
+     */
     [[nodiscard]] shieldripple::Ball BallOf(
       const UserEntity& entity,
       const MeshInstance& mesh
@@ -220,7 +224,9 @@ namespace moho
       return entity.mArmy != nullptr ? entity.mArmy->mArmyIndex : -1;
     }
 
-    /** A wave crosses a small dome in about a second and a half, the largest in about three. */
+    /**
+     * A wave crosses a small dome in about a second and a half, the largest in about three.
+     */
     [[nodiscard]] float SpeedOn(
       const float radius
     )
@@ -228,7 +234,9 @@ namespace moho
       return 9.0f + 0.35f * radius;
     }
 
-    /** How long a wave of middling size is on a dome, front to back: its ring and the trough behind it. */
+    /**
+     * How long a wave of middling size is on a dome, front to back: its ring and the trough behind it.
+     */
     [[nodiscard]] float LengthOn(
       const float radius
     )
@@ -600,6 +608,9 @@ namespace moho
       std::copy(tint.begin(), tint.end(), std::begin(record.tint));
       record.tint[3] = static_cast<float>(sWaves.size());
       record.more[0] = static_cast<float>(count);
+      record.more[1] = static_cast<float>(std::clamp(ren_ShieldRipples, 1, 4));
+      // in game time, so they stand still while the game is paused; short enough for a float to stay exact
+      record.more[2] = std::fmod(tick * 0.1f, 600.0f);
       sDomes.push_back(record);
       sWaves.insert(sWaves.end(), waves.begin(), waves.begin() + static_cast<std::ptrdiff_t>(count));
     }

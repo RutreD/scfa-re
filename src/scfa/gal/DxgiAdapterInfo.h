@@ -27,4 +27,10 @@ namespace scfa::gal
    * (Direct3D 9).
    */
   bool FillDxgiAdapterMemoryByPciId(std::uint32_t vendorId, std::uint32_t deviceId, DeviceRuntimeInfo& out);
+
+  /**
+   * Whether the processor draws on the adapter with these PCI ids and DXGI_ADAPTER_DESC1::Flags. The flag alone doesn't
+   * say it: without a driver for the graphics card WARP is the adapter of the display, by the same ids and without it.
+   */
+  [[nodiscard]] bool IsSoftwareAdapter(std::uint32_t vendorId, std::uint32_t deviceId, std::uint32_t flags) noexcept;
 } // namespace scfa::gal

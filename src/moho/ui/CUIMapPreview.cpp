@@ -2,12 +2,22 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ui/UiPrivate.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <exception>
 #include <mutex>
 #include <string>
+#include <unordered_set>
+#include <utility>
+#include <vector>
 
 #include "moho/misc/FileWaitHandleSet.h"
+#include "moho/render/mappicture/MapPictureSharpen.h"
+#include "moho/render/mappicture/MapPictureWork.h"
 #include "moho/ui/UiMapPreviewCache.h"
+#include "moho/ui/UiPlacement.h"
 
 namespace
 {
@@ -18,7 +28,9 @@ namespace
   std::mutex sPreviewCacheMutex;
   moho::UiMapPreviewCache<moho::ID3DTextureSheet> sPreviewCache{};
 
-  /** The key of the map file as it is now; empty, which the cache doesn't keep, when it isn't there. */
+  /**
+   * The key of the map file as it is now; empty, which the cache doesn't keep, when it isn't there.
+   */
   [[nodiscard]] std::string PreviewKey(
     const char* const mapPath
   )
@@ -30,6 +42,87 @@ namespace
     const std::uint64_t written =
       (static_cast<std::uint64_t>(info.mLastWriteTime.dwHighDateTime) << 32U) | info.mLastWriteTime.dwLowDateTime;
     return moho::UiMapPreviewKey(mapPath, info.mFileSize, written);
+  }
+
+  /**
+   * Added in our engine implementation: the sharp pictures of maps shown larger than their stored ones.
+   */
+  bool ui_SharpMapPictures = true;
+
+  moho::TConVar<bool> gTConVar_ui_SharpMapPictures(
+    "ui_SharpMapPictures",
+    "Interface: 1 (default) draws a map's picture that is shown larger than the 256 pixels stored in the map file with "
+    "the map's own cliffs and shores, as sharp as its place on the display; 0 stretches the stored picture.",
+    &ui_SharpMapPictures
+  );
+
+  /**
+   * Every live map preview, and the maps whose stored picture stays (it shows something else than the ground). Both and
+   * the workshop belong to the main thread.
+   */
+  [[clang::no_destroy]] std::vector<moho::CUIMapPreview*> sPreviews;
+  [[clang::no_destroy]] std::unordered_set<std::string> sKeptAsStored;
+
+  /**
+   * A whole file of the game by its path, from any thread.
+   */
+  [[nodiscard]] bool ReadGameFile(
+    const std::string& path,
+    std::vector<char>& out
+  )
+  {
+    moho::FWaitHandleSet* const files = moho::FILE_GetWaitHandleSet();
+    if (files == nullptr || files->mHandle == nullptr) {
+      return false;
+    }
+    fa::string found;
+    (void)files->mHandle->FindFile(&found, path.c_str(), nullptr);
+    if (found.empty()) {
+      return false;
+    }
+    const scfa::MemBuffer<char> bytes = moho::DISK_ReadFile(found.c_str());
+    if (bytes.mBegin == nullptr || bytes.mEnd == bytes.mBegin) {
+      return false;
+    }
+    out.assign(bytes.mBegin, bytes.mEnd);
+    return true;
+  }
+
+  /**
+   * Stopped before the end by UI_ClearMapPreviewCache, which D3D_Exit calls.
+   */
+  [[clang::no_destroy]] moho::mappicture::Workshop sWorkshop(ReadGameFile);
+
+  /**
+   * A texture with these pixels, `side` squared; null when the device gives none.
+   */
+  [[nodiscard]] std::shared_ptr<moho::ID3DTextureSheet> MakeSheet(
+    const std::vector<std::uint32_t>& pixels,
+    const int side
+  )
+  {
+    moho::CD3DDevice* const device = moho::D3D_GetDevice();
+    moho::ID3DDeviceResources* const resources = device != nullptr ? device->GetResources() : nullptr;
+    if (resources == nullptr || pixels.size() != static_cast<std::size_t>(side) * static_cast<std::size_t>(side)) {
+      return {};
+    }
+    moho::ID3DDeviceResources::DynamicTextureSheetHandle sheet;
+    (void)resources->CreateDynamicTextureSheet2(sheet, side, side, 2);
+    std::uint32_t pitch = 0;
+    void* bits = nullptr;
+    if (!sheet || !sheet->Lock(&pitch, &bits) || bits == nullptr) {
+      return {};
+    }
+    const std::size_t row = static_cast<std::size_t>(side) * sizeof(std::uint32_t);
+    for (int y = 0; y < side; ++y) {
+      std::memcpy(
+        static_cast<char*>(bits) + static_cast<std::size_t>(y) * pitch,
+        pixels.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(side),
+        row
+      );
+    }
+    (void)sheet->Unlock();
+    return sheet;
   }
 } // namespace
 
@@ -46,6 +139,7 @@ moho::CUIMapPreview::CUIMapPreview(
   : CMauiControl(luaObject, parent, "mappreview")
 {
   mTexture = {};
+  sPreviews.push_back(this);
 }
 
 /**
@@ -54,6 +148,7 @@ moho::CUIMapPreview::CUIMapPreview(
  */
 moho::CUIMapPreview::~CUIMapPreview()
 {
+  std::erase(sPreviews, this);
   mTexture = {};
 }
 
@@ -82,7 +177,7 @@ bool moho::CUIMapPreview::SetTexture(
   const char* const texturePath
 )
 {
-  mTexture = {};
+  ClearTexture();
 
   if (texturePath == nullptr || texturePath[0] == '\0') {
     return false;
@@ -107,7 +202,7 @@ bool moho::CUIMapPreview::SetTextureFromMap(
   const char* const mapPath
 )
 {
-  mTexture = {};
+  ClearTexture();
 
   if (mapPath == nullptr || mapPath[0] == '\0') {
     return false;
@@ -119,6 +214,8 @@ bool moho::CUIMapPreview::SetTextureFromMap(
   }
 
   const std::string key = ownerToken != nullptr ? PreviewKey(mapPath) : std::string();
+  mMapPath = mapPath;
+  mMapKey = key;
   if (ownerToken != nullptr) {
     std::lock_guard<std::mutex> lock(sPreviewCacheMutex);
     if (std::shared_ptr<ID3DTextureSheet> cached = sPreviewCache.Find(ownerToken, key)) {
@@ -134,7 +231,9 @@ bool moho::CUIMapPreview::SetTextureFromMap(
 
   if (mTexture && ownerToken != nullptr) {
     std::lock_guard<std::mutex> lock(sPreviewCacheMutex);
-    sPreviewCache.Put(ownerToken, key, mTexture);
+    moho::math::Vector3f size{};
+    (void)mTexture->GetDimensions(&size);
+    sPreviewCache.Put(ownerToken, key, mTexture, static_cast<std::size_t>(size.x * size.y) * sizeof(std::uint32_t));
   }
 
   return mTexture.get() != nullptr;
@@ -142,8 +241,105 @@ bool moho::CUIMapPreview::SetTextureFromMap(
 
 void moho::UI_ClearMapPreviewCache() noexcept
 {
+  // The sharp pictures lose what they show with the device: the stored ones stand in until they are made again.
+  sWorkshop.Stop();
+  for (CUIMapPreview* const preview : sPreviews) {
+    preview->DropSharpPicture();
+  }
   std::lock_guard<std::mutex> lock(sPreviewCacheMutex);
   sPreviewCache.Clear();
+}
+
+void moho::UI_TakeMapPictures()
+{
+  static bool sharpBefore = ui_SharpMapPictures;
+  const bool switched = std::exchange(sharpBefore, ui_SharpMapPictures) != ui_SharpMapPictures;
+  for (CUIMapPreview* const preview : sPreviews) {
+    if (switched) {
+      preview->LookChanged();
+    }
+    preview->TakeSharpPicture();
+  }
+}
+
+void moho::CUIMapPreview::DropSharpPicture()
+{
+  mOrder.reset();
+  mSharp = {};
+  mSharpSide = 0;
+  LookChanged();
+}
+
+void moho::CUIMapPreview::ChooseSharpPicture(
+  const int stored,
+  const float covered
+)
+{
+  const int side = ui_SharpMapPictures && !mMapKey.empty() ? mappicture::SideFor(stored, covered) : 0;
+  if (side == mSharpSide) {
+    return;
+  }
+  mSharpSide = side;
+  mOrder.reset();
+  if (side == 0 || sKeptAsStored.contains(mMapKey)) {
+    mSharp = {};
+    return;
+  }
+  CD3DDevice* const device = D3D_GetDevice();
+  {
+    std::lock_guard<std::mutex> lock(sPreviewCacheMutex);
+    if (auto made = sPreviewCache.Find(device->GetResources(), mMapKey + '|' + std::to_string(side))) {
+      mSharp = std::move(made);
+      return;
+    }
+  }
+  if (WLD_IsLoading()) {
+    mAskOnceLoaded = true; // the disk and the processors are the game's now
+    mSharpSide = 0;
+    return;
+  }
+  // Until it is there, the picture of the size before stays, or the stored one.
+  try {
+    mOrder = sWorkshop.Ask(mMapPath, side);
+  } catch (const std::exception& error) {
+    scfa::Warnf("No thread to make the picture of %s sharp: %s", mMapPath.c_str(), error.what());
+  }
+}
+
+void moho::CUIMapPreview::TakeSharpPicture()
+{
+  if (mAskOnceLoaded && !WLD_IsLoading()) {
+    mAskOnceLoaded = false;
+    LookChanged();
+  }
+  if (mOrder && WLD_IsLoading()) { // a game starts while the picture is being made
+    mOrder.reset();
+    mAskOnceLoaded = true;
+    mSharpSide = 0;
+    return;
+  }
+  using State = mappicture::Order::State;
+  const State state = mOrder ? mOrder->state.load(std::memory_order_acquire) : State::Waiting;
+  if (state == State::Waiting) {
+    return;
+  }
+  if (const CD3DDevice* const device = D3D_GetDevice(); device == nullptr || !device->TakesTextures()) {
+    return; // the picture waits until the device is back
+  }
+  const std::shared_ptr<mappicture::Order> order = std::move(mOrder);
+  mSharp = state == State::Ready ? MakeSheet(order->pixels, order->side) : nullptr;
+  if (mSharp) {
+    std::lock_guard<std::mutex> lock(sPreviewCacheMutex);
+    sPreviewCache.Put(
+      D3D_GetDevice()->GetResources(),
+      mMapKey + '|' + std::to_string(order->side),
+      mSharp,
+      order->pixels.size() * sizeof(std::uint32_t)
+    );
+  } else if (state == State::Refused) {
+    sKeptAsStored.insert(mMapKey);
+  }
+  LookChanged();
 }
 
 /**
@@ -152,6 +348,9 @@ void moho::UI_ClearMapPreviewCache() noexcept
 void moho::CUIMapPreview::ClearTexture()
 {
   mTexture = {};
+  mMapPath.clear();
+  mMapKey.clear();
+  DropSharpPicture();
 }
 
 /**
@@ -189,7 +388,10 @@ void moho::CUIMapPreview::DoRender(
     bottom = bottom - pad;
   }
 
-  primBatcher->SetTexture(mTexture);
+  ChooseSharpPicture(
+    static_cast<int>(dimensions.x), (std::max)(right - left, bottom - top) * UI_PlacementOf(this).mScale
+  );
+  primBatcher->SetTexture(mSharp ? mSharp : mTexture);
 
   // The alpha byte comes from SetAlpha like every other control's; the colour stays white.
   const std::uint32_t vertexColor = 0x00FFFFFFu | (mVertexAlpha & 0xFF000000u);

@@ -24,7 +24,9 @@ namespace moho::console_trail
 
     using SubKey = std::array<std::uint8_t, 32>;
 
-    /// A key for one purpose and step, keyed by the line's secret.
+    /**
+     * A key for one purpose and step, keyed by the line's secret.
+     */
     [[nodiscard]] SubKey DeriveSubKey(
       const LineSecret& secret,
       const char* const domain,

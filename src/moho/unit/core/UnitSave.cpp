@@ -64,8 +64,10 @@ namespace
     return destination;
   }
 
-  // Lazy reflected-type caches used by SSTIUnitVariableData::MemberDeserialize. EntId's distinct class RTTI is
-  // represented by EntIdValue while runtime id fields retain their integer aliases.
+  /**
+   * Lazy reflected-type caches used by SSTIUnitVariableData::MemberDeserialize. EntId's distinct class RTTI is
+   * represented by EntIdValue while runtime id fields retain their integer aliases.
+   */
   [[nodiscard]] scfa::RType* CachedEntIdType()
   {
     static scfa::RType* cached = nullptr;
@@ -239,8 +241,8 @@ void SSTIUnitVariableData::MemberSerialize(
 /**
  * Initializes one unit variable-data payload to default sim-sync values.
  */
-// Every initialiser is a constant or a copy, so the order changes nothing.
 #pragma clang diagnostic push
+// Every initialiser is a constant or a copy, so the order changes nothing.
 #pragma clang diagnostic ignored "-Wreorder-ctor"
 SSTIUnitVariableData::SSTIUnitVariableData()
   : mCreator(static_cast<EntId>(0xF0000000u))
@@ -896,10 +898,6 @@ namespace moho
       archive->ReadPointerOwned(&actor, &ownerRef);
       CAniActor* const prior = AniActor;
       AniActor = actor;
-#if SCFA_ARCH_64BIT
-      NotePoseLane(); // Added in our engine implementation (sim_PoseLaneMirror): the loaded actor's poses are read by
-                      // now
-#endif
       delete prior;
     }
 

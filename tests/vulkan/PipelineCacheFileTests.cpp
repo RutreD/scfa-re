@@ -46,7 +46,9 @@ namespace
       return mFolder.string() + "/";
     }
 
-    /** A cache file: the header for `properties`, then `payload` bytes. */
+    /**
+     * A cache file: the header for `properties`, then `payload` bytes.
+     */
     void WriteCache(
       const VkPhysicalDeviceProperties& properties,
       const std::size_t payload

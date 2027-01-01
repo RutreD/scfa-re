@@ -17,9 +17,11 @@ namespace difffuzz
   constexpr unsigned long long kDumpBlock = 65536ull;
   constexpr std::uint64_t kHashSeed = 1469598103934665603ull; // FNV-1a offset basis
 
-  /// True for a layout whose every field is a double (`x(f64) y(f64)`, as acos's and fmod's are): each pair of
-  /// words, low word first, is one value. A layout that mixes doubles with other fields is taken word by word, as
-  /// before #630; no target has one, and pairing its words would need the fields' positions.
+  /**
+   * True for a layout whose every field is a double (`x(f64) y(f64)`, as acos's and fmod's are): each pair of
+   * words, low word first, is one value. A layout that mixes doubles with other fields is taken word by word, as
+   * before #630; no target has one, and pairing its words would need the fields' positions.
+   */
   [[nodiscard]] inline bool AllDoubles(
     const char* layout
   ) noexcept
@@ -42,7 +44,9 @@ namespace difffuzz
     return true;
   }
 
-  /// True for a target whose outputs are doubles (AllDoubles of its output layout).
+  /**
+   * True for a target whose outputs are doubles (AllDoubles of its output layout).
+   */
   [[nodiscard]] inline bool DoubleOutputs(
     const char* outLayout
   ) noexcept
@@ -50,7 +54,9 @@ namespace difffuzz
     return AllDoubles(outLayout);
   }
 
-  /// Whether output word `i` belongs to a NaN: the float in that word, or with `doubles` the double of its pair.
+  /**
+   * Whether output word `i` belongs to a NaN: the float in that word, or with `doubles` the double of its pair.
+   */
   [[nodiscard]] inline bool NanOutput(
     const std::uint32_t* words,
     const int i,
@@ -65,13 +71,15 @@ namespace difffuzz
     return (high & 0x7FF00000u) == 0x7FF00000u && ((high & 0x000FFFFFu) | words[low]) != 0;
   }
 
-  /// Without --strict-nan every NaN output becomes the default quiet
-  /// NaN, as difffuzz tallies NaN-payload-only differences instead of failing
-  /// them: which operand's payload an operation keeps follows the x87/SSE
-  /// split and the compiler's operand order, which no source change pins down.
-  /// A double is replaced only when the whole value is a NaN: its low word is
-  /// part of the significand, and a float NaN's shape there is an ordinary
-  /// number (#630).
+  /**
+   * Without --strict-nan every NaN output becomes the default quiet
+   * NaN, as difffuzz tallies NaN-payload-only differences instead of failing
+   * them: which operand's payload an operation keeps follows the x87/SSE
+   * split and the compiler's operand order, which no source change pins down.
+   * A double is replaced only when the whole value is a NaN: its low word is
+   * part of the significand, and a float NaN's shape there is an ordinary
+   * number (#630).
+   */
   inline void CanonicalizeNans(
     std::uint32_t* words,
     const int count,
@@ -94,7 +102,9 @@ namespace difffuzz
     }
   }
 
-  /// One target's running hashes; Add once per iteration.
+  /**
+   * One target's running hashes; Add once per iteration.
+   */
   struct BlockDump
   {
     std::uint64_t inHash = kHashSeed;
@@ -112,8 +122,10 @@ namespace difffuzz
       return hash;
     }
 
-    /// Hashes iteration `done` (0-based) and writes the block's line after its
-    /// last iteration or after iteration `iters - 1`.
+    /**
+     * Hashes iteration `done` (0-based) and writes the block's line after its
+     * last iteration or after iteration `iters - 1`.
+     */
     void Add(
       std::FILE* out,
       const char* name,
@@ -142,11 +154,13 @@ namespace difffuzz
     }
   };
 
-  // The values file (plan WPL.26): retail's actual outputs for a few dozen
-  // inputs per target, one line each, `target iteration in-words -> out-words`
-  // in hex (the format of scfa_math_dump --lines). difffuzz --values writes it
-  // from retail and scfa_math_dump --values runs our function on each line's
-  // inputs, so a difference names the input and both values.
+  /**
+   * The values file (plan WPL.26): retail's actual outputs for a few dozen
+   * inputs per target, one line each, `target iteration in-words -> out-words`
+   * in hex (the format of scfa_math_dump --lines). difffuzz --values writes it
+   * from retail and scfa_math_dump --values runs our function on each line's
+   * inputs, so a difference names the input and both values.
+   */
   inline void WriteValueLine(
     std::FILE* out,
     const char* name,
@@ -168,8 +182,10 @@ namespace difffuzz
     std::println(out, "");
   }
 
-  /// A word worth a recorded case: a float NaN, infinity, denormal or -0, or
-  /// an integer at the int range's edges (the x87 integer indefinite).
+  /**
+   * A word worth a recorded case: a float NaN, infinity, denormal or -0, or
+   * an integer at the int range's edges (the x87 integer indefinite).
+   */
   [[nodiscard]] inline bool IsSpecialWord(
     const std::uint32_t word
   ) noexcept
@@ -179,8 +195,10 @@ namespace difffuzz
     return exponent == 0x7F800000u || (exponent == 0 && mantissa != 0) || word == 0x80000000u || word == 0x7FFFFFFFu;
   }
 
-  /// A double worth a recorded case: a NaN, infinity, denormal or -0 (its low
-  /// word is part of the significand, so it isn't tested as a float, #630).
+  /**
+   * A double worth a recorded case: a NaN, infinity, denormal or -0 (its low
+   * word is part of the significand, so it isn't tested as a float, #630).
+   */
   [[nodiscard]] inline bool IsSpecialDouble(
     const std::uint32_t low,
     const std::uint32_t high
@@ -191,10 +209,12 @@ namespace difffuzz
     return exponent == 0x7FF00000u || (exponent == 0 && mantissa) || (high == 0x80000000u && low == 0);
   }
 
-  /// Which iterations of a target's stream go into the values file: the first
-  /// kValuesFirst, then up to kValuesSpecial whose inputs hold a special word
-  /// and up to kValuesSpecial whose (retail) outputs do. Words of a layout of
-  /// doubles are tested in pairs (IsSpecialDouble).
+  /**
+   * Which iterations of a target's stream go into the values file: the first
+   * kValuesFirst, then up to kValuesSpecial whose inputs hold a special word
+   * and up to kValuesSpecial whose (retail) outputs do. Words of a layout of
+   * doubles are tested in pairs (IsSpecialDouble).
+   */
   struct ValueSampler
   {
     static constexpr int kValuesFirst = 16;

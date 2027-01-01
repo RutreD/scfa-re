@@ -44,7 +44,9 @@ namespace scfa::core
       return mChunks[index >> kChunkLog2][index & (kChunkSize - 1u)];
     }
 
-    /** Grows to `size` elements; it never shrinks. New elements are default-made. */
+    /**
+     * Grows to `size` elements; it never shrinks. New elements are default-made.
+     */
     void grow_to(
       const std::size_t size
     )

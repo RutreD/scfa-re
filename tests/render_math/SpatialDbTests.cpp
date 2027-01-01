@@ -30,7 +30,9 @@ namespace
   constexpr std::uint32_t kProjectile = moho::ENTITYTYPE_Projectile;
   constexpr std::uint32_t kEntity = moho::ENTITYTYPE_Entity;
 
-  /** One registered object, as the oracle sees it. */
+  /**
+   * One registered object, as the oracle sees it.
+   */
   struct SOracleEntry
   {
     moho::MeshInstance* owner = nullptr;
@@ -205,8 +207,10 @@ TEST_F(
   }
 }
 
-// A box collect returns the units whose box touches the query box, edges included, inside the map grid and in
-// the overflow lane.
+/**
+ * A box collect returns the units whose box touches the query box, edges included, inside the map grid and in
+ * the overflow lane.
+ */
 TEST_F(
   SpatialDbFixture,
   BoxCollectFindsTheTouchingUnits
@@ -224,7 +228,9 @@ TEST_F(
   EXPECT_EQ(CollectInBox(everything), ExpectedOfType(kUnit));
 }
 
-// Unregistering takes an entry out of every collect; moving it re-seats it where its new box lies.
+/**
+ * Unregistering takes an entry out of every collect; moving it re-seats it where its new box lies.
+ */
 TEST_F(
   SpatialDbFixture,
   UnregisterAndMoveKeepTheCollectsExact
@@ -249,9 +255,11 @@ TEST_F(
   }
 }
 
-// A small move inside one cell only grows the cell's bounds (UpdateBounds): the entry
-// stays found at its new place, and at the old one only where the old box still
-// touches the query.
+/**
+ * A small move inside one cell only grows the cell's bounds (UpdateBounds): the entry
+ * stays found at its new place, and at the old one only where the old box still
+ * touches the query.
+ */
 TEST_F(
   SpatialDbFixture,
   SmallMoveStaysFoundAtItsNewPlace
@@ -267,8 +275,10 @@ TEST_F(
   EXPECT_TRUE(CollectInBox(moho::math::AxisAlignedBox3f({99.0f, 1.0f, 99.0f}, {101.5f, 2.0f, 100.5f})).empty());
 }
 
-// Entries registered without bounds wait in the database's own map; a collect hands them back whatever type it
-// asks for.
+/**
+ * Entries registered without bounds wait in the database's own map; a collect hands them back whatever type it
+ * asks for.
+ */
 TEST_F(
   SpatialDbFixture,
   EntriesWithoutBoundsAreCollectedForAnyType
@@ -285,8 +295,10 @@ TEST_F(
   EXPECT_EQ(Collect(kProp), prop);
 }
 
-// The map's order: entries that never fade first, ascending, then fading ones
-// by descending cutoff.
+/**
+ * The map's order: entries that never fade first, ascending, then fading ones
+ * by descending cutoff.
+ */
 TEST(
   SpatialEntryOrder,
   NeverFadingFirstThenLongestFadeFirst

@@ -32,9 +32,13 @@ namespace moho
 {
   namespace
   {
-    /// The water quad's vertex format: x, y, z, u, v (`HighFidelityWater::InitVerts`).
+    /**
+     * The water quad's vertex format: x, y, z, u, v (`HighFidelityWater::InitVerts`).
+     */
     constexpr int kWaterVertexFormatToken = 3;
-    /// 16-bit indices: at most this many quads (4 vertices each) per sheet.
+    /**
+     * 16-bit indices: at most this many quads (4 vertices each) per sheet.
+     */
     constexpr std::size_t kQuadsPerChunk = 16000u;
 
     struct SWaterVertex
@@ -47,15 +51,21 @@ namespace moho
     };
     static_assert(sizeof(SWaterVertex) == 0x14, "the water quad's vertex is 0x14 bytes");
 
-    /// One run of texels of one water along a texel row.
+    /**
+     * One run of texels of one water along a texel row.
+     */
     struct SRun
     {
-      /// The rectangle in world units: a run of blocks of one water (two units high), or one cell of a river.
+      /**
+       * The rectangle in world units: a run of blocks of one water (two units high), or one cell of a river.
+       */
       std::int32_t x0;
       std::int32_t x1;
       std::int32_t z0;
       std::int32_t z1;
-      /// The heights of the four corners (a river's cell; the others use the water's level).
+      /**
+       * The heights of the four corners (a river's cell; the others use the water's level).
+       */
       float y[4];
     };
 
@@ -77,15 +87,19 @@ namespace moho
       std::shared_ptr<ID3DRenderTarget> emptyTarget;
     };
 
-    /// Never destroyed: the sheets it holds must not outlive the device at exit.
+    /**
+     * Never destroyed: the sheets it holds must not outlive the device at exit.
+     */
     SState& State()
     {
       static SState* const state = new SState();
       return *state;
     }
 
-    /// The banks of a map's rivers and lakes (WaterBanks.h): the vertices the renderer adds to their water. Made once
-    /// for a map's bodies (the console variable is read then) and never changed after that.
+    /**
+     * The banks of a map's rivers and lakes (WaterBanks.h): the vertices the renderer adds to their water. Made once
+     * for a map's bodies (the console variable is read then) and never changed after that.
+     */
     struct SBanks
     {
       struct SGrown
@@ -100,9 +114,13 @@ namespace moho
       std::int32_t width{0};
       std::int32_t blocksX{0};
       std::int32_t blocksZ{0};
-      /// The grown vertices, by vertex. Empty when no vertex was grown.
+      /**
+       * The grown vertices, by vertex. Empty when no vertex was grown.
+       */
       std::vector<SGrown> grown;
-      /// Per 2 x 2 block, the body a block that no body owns joins.
+      /**
+       * Per 2 x 2 block, the body a block that no body owns joins.
+       */
       std::vector<std::uint8_t> blockBody;
 
       [[nodiscard]] const SGrown* Find(
@@ -120,18 +138,24 @@ namespace moho
       }
     };
 
-    /// What `water::GrowBanks` asks of a map's bodies: the level of the water of a body at a vertex beside it.
+    /**
+     * What `water::GrowBanks` asks of a map's bodies: the level of the water of a body at a vertex beside it.
+     */
     struct SBankField
     {
       const CWaterBodies* bodies{nullptr};
       const float* terrain{nullptr};
       std::int32_t width{0};
-      /// World units past a river's half width, cells from a lake's water.
+      /**
+       * World units past a river's half width, cells from a lake's water.
+       */
       float reach{0.0f};
     };
 
-    /// A river's own level field where it has one (the sim's, quantised), else the level of the nearest point of the
-    /// centreline (the way the field is made, carried on past its support).
+    /**
+     * A river's own level field where it has one (the sim's, quantised), else the level of the nearest point of the
+     * centreline (the way the field is made, carried on past its support).
+     */
     bool BankLevel(
       const void* const context,
       const std::uint8_t body,
@@ -277,8 +301,10 @@ namespace moho
       return banks;
     }
 
-    /// The grown vertices of `map`'s bodies, null when there are none (the switch off, nothing to grow). The first
-    /// reader of a map makes them; after that a read is one atomic load, as every block of the map asks.
+    /**
+     * The grown vertices of `map`'s bodies, null when there are none (the switch off, nothing to grow). The first
+     * reader of a map makes them; after that a read is one atomic load, as every block of the map asks.
+     */
     const SBanks* GrownBanks(
       const STIMap& map
     )
@@ -301,8 +327,10 @@ namespace moho
       return banks->grown.empty() ? nullptr : banks;
     }
 
-    /// The body of the block whose first corner is vertex `(x, z)`, with the banks of the rivers and lakes: the sim's,
-    /// and for a block that no body owns the one that grew over it.
+    /**
+     * The body of the block whose first corner is vertex `(x, z)`, with the banks of the rivers and lakes: the sim's,
+     * and for a block that no body owns the one that grew over it.
+     */
     std::uint8_t BlockBody(
       const STIMap& map,
       const std::int32_t x,

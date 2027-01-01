@@ -33,7 +33,9 @@ namespace scfa::server
     bool cheatsEnabled = false;
   };
 
-  /** Reads them from the start of a replay; fails when the header is short or isn't a replay's. */
+  /**
+   * Reads them from the start of a replay; fails when the header is short or isn't a replay's.
+   */
   [[nodiscard]] std::expected<SRecordedOptions, std::string>
   ReadRecordedOptions(const std::uint8_t* replay, std::size_t size);
 
@@ -52,37 +54,51 @@ namespace scfa::server
       std::int32_t serverSource = -1
     );
 
-    /** The bytes of the stream up to the end of beat `resumeBeat`: the old replay's part the new replay keeps. */
+    /**
+     * The bytes of the stream up to the end of beat `resumeBeat`: the old replay's part the new replay keeps.
+     */
     [[nodiscard]] std::size_t ResumeOffset() const noexcept
     {
       return mResumeOffset;
     }
 
-    /** The beats recorded past `resumeBeat`, up to the last whole one (a beat cut off by the stop is left out). */
+    /**
+     * The beats recorded past `resumeBeat`, up to the last whole one (a beat cut off by the stop is left out).
+     */
     [[nodiscard]] std::int32_t BeatsToPlay() const noexcept
     {
       return mLastBeat - mResumeBeat;
     }
 
-    /** The ops kept for the seats, all beats together. */
+    /**
+     * The ops kept for the seats, all beats together.
+     */
     [[nodiscard]] std::size_t OpCount() const noexcept;
 
-    /** Called from the seat's beat hook (CServerClient::SetBeatHook): the seat's ops of the beat being queued. */
+    /**
+     * Called from the seat's beat hook (CServerClient::SetBeatHook): the seat's ops of the beat being queued.
+     */
     void Deliver(remote::CServerClient& seat, std::int32_t queuedBeat);
 
-    /** The server's own pauses and resumes after `resumeBeat`. */
+    /**
+     * The server's own pauses and resumes after `resumeBeat`.
+     */
     [[nodiscard]] std::size_t ServerOpCount() const noexcept
     {
       return mServerOps.size();
     }
 
-    /** The recording ends paused by the server: the new server resumes once it has caught up. */
+    /**
+     * The recording ends paused by the server: the new server resumes once it has caught up.
+     */
     [[nodiscard]] bool EndsPausedByServer() const noexcept
     {
       return mEndsPausedByServer;
     }
 
-    /** True until every seat has had the last recorded beat (or was ended on the way). */
+    /**
+     * True until every seat has had the last recorded beat (or was ended on the way).
+     */
     [[nodiscard]] bool CatchingUp() const noexcept
     {
       return mSeatsDone.load(std::memory_order_acquire) < mOps.size();

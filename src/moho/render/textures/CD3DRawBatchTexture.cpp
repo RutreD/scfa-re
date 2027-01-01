@@ -9,7 +9,9 @@
 
 namespace
 {
-  // The layout size of a picture: its own size inside the border, or the finer picture's layout size.
+  /**
+   * The layout size of a picture: its own size inside the border, or the finer picture's layout size.
+   */
   std::uint32_t LayoutSize(
     const std::uint32_t pixels,
     const std::uint32_t layout,

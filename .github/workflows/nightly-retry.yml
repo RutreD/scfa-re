@@ -16,7 +16,7 @@ cache-mode: none
 jobs:
   retry:
     if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       actions: write # the re-run
     steps:

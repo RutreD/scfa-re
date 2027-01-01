@@ -28,7 +28,9 @@
 
 namespace scfa::gal::imaging
 {
-  /** A decoded image: every subresource, tightly packed. */
+  /**
+   * A decoded image: every subresource, tightly packed.
+   */
   struct Image
   {
     struct Subresource
@@ -53,7 +55,9 @@ namespace scfa::gal::imaging
     std::vector<Subresource> subresources; // array slice major: [slice * mipLevels + mip]
     std::vector<std::uint8_t> bytes;
 
-    /** Lays out empty storage for the given shape. */
+    /**
+     * Lays out empty storage for the given shape.
+     */
     void Allocate(
       DXGI_FORMAT imageFormat,
       std::uint32_t imageWidth,
@@ -63,14 +67,18 @@ namespace scfa::gal::imaging
     );
   };
 
-  /** How D3DX fits the file into the decoded top level. */
+  /**
+   * How D3DX fits the file into the decoded top level.
+   */
   enum class ResizeFilter : std::uint32_t
   {
     Default = 0, // D3DX11's default: an 18x18 image going to BC3 is stretched over 20x20
     None = 1,    // D3DX11_FILTER_NONE: the image keeps its size, the rest is transparent black
   };
 
-  // Hashed as raw bytes into the decode cache key: keep every field 4 bytes, so no padding.
+  /**
+   * Hashed as raw bytes into the decode cache key: keep every field 4 bytes, so no padding.
+   */
   struct DecodeOptions
   {
     std::uint32_t skipMipLevels = 0;          // texture quality: top levels to drop (TextureQuality.h)
@@ -81,7 +89,9 @@ namespace scfa::gal::imaging
     ResizeFilter filter = ResizeFilter::Default;
   };
 
-  /** D3DX11_IMAGE_FILE_FORMAT values. */
+  /**
+   * D3DX11_IMAGE_FILE_FORMAT values.
+   */
   enum class FileFormat : int
   {
     Bmp = 0,
@@ -124,14 +134,18 @@ namespace scfa::gal::imaging
   class ImageCodec
   {
   public:
-    /** The process-wide codec: D3DX11 on a WARP device when both are there, DirectXTex otherwise. */
+    /**
+     * The process-wide codec: D3DX11 on a WARP device when both are there, DirectXTex otherwise.
+     */
     [[nodiscard]] static ImageCodec* Instance();
 
     ~ImageCodec();
     ImageCodec(const ImageCodec&) = delete;
     ImageCodec& operator=(const ImageCodec&) = delete;
 
-    /** Decodes a texture file (DDS, PNG, BMP, JPG, TGA ...). */
+    /**
+     * Decodes a texture file (DDS, PNG, BMP, JPG, TGA ...).
+     */
     HRESULT Decode(const void* data, std::size_t bytes, const DecodeOptions& options, Image& outImage);
 
     /**
@@ -140,7 +154,9 @@ namespace scfa::gal::imaging
      */
     HRESULT GetImageSize(const void* data, std::size_t bytes, std::uint32_t& outWidth, std::uint32_t& outHeight);
 
-    /** How this thread's last Decode got its image (diagnostics: "direct", "cache", "d3dx", ...). */
+    /**
+     * How this thread's last Decode got its image (diagnostics: "direct", "cache", "d3dx", ...).
+     */
     [[nodiscard]] static const char* LastDecodeRoute() noexcept;
 
     /**
@@ -150,10 +166,14 @@ namespace scfa::gal::imaging
     HRESULT Encode(const Image& image, FileFormat format, std::vector<std::uint8_t>& outBytes);
     HRESULT EncodeToFile(const Image& image, FileFormat format, const char* path);
 
-    /** The image's levels (one 2D slice or six cube faces) as a DDS file, without D3DX11. */
+    /**
+     * The image's levels (one 2D slice or six cube faces) as a DDS file, without D3DX11.
+     */
     static HRESULT WriteDds(const Image& image, std::vector<std::uint8_t>& outBytes);
 
-    /** Added in our engine implementation: a TGA file as an uncompressed DDS, for loaders that don't read TGA. */
+    /**
+     * Added in our engine implementation: a TGA file as an uncompressed DDS, for loaders that don't read TGA.
+     */
     [[nodiscard]] static bool TgaAsDds(const void* data, std::size_t bytes, std::vector<std::uint8_t>& outDds);
 
     /**
@@ -162,7 +182,9 @@ namespace scfa::gal::imaging
      */
     static void PreferOwnDds(bool prefer) noexcept;
 
-    /** gal image file format (BMP, JPG, PNG, PNG, DDS) -> FileFormat. */
+    /**
+     * gal image file format (BMP, JPG, PNG, PNG, DDS) -> FileFormat.
+     */
     [[nodiscard]] static FileFormat FromGalFormat(int galFormat) noexcept;
 
   private:
@@ -170,7 +192,9 @@ namespace scfa::gal::imaging
 
     ImageCodec() = default;
     [[nodiscard]] bool Load();
-    /** d3dx11_43.dll's exports and a WARP device; nullptr without them. */
+    /**
+     * d3dx11_43.dll's exports and a WARP device; nullptr without them.
+     */
     [[nodiscard]] static std::unique_ptr<State> LoadD3dx();
     [[nodiscard]] bool UsesD3dx() const noexcept;
     HRESULT DecodeFull(const void* data, std::size_t bytes, const DecodeOptions& options, Image& outImage);

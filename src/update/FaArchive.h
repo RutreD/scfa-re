@@ -22,10 +22,14 @@
 
 namespace scfa::update
 {
-  /** Forged Alliance's folders the game reads (FAF's init_faf.lua mounts them from fa_path.lua), not Windows' bin. */
+  /**
+   * Forged Alliance's folders the game reads (FAF's init_faf.lua mounts them from fa_path.lua), not Windows' bin.
+   */
   inline constexpr std::array<std::string_view, 5> kFaFolders = {"gamedata", "fonts", "sounds", "movies", "maps"};
 
-  /** Where a file of an archive lies: below `root`, in Forged Alliance's `folder`, at `rest`. */
+  /**
+   * Where a file of an archive lies: below `root`, in Forged Alliance's `folder`, at `rest`.
+   */
   struct FaPlace
   {
     std::string root;   ///< the folders above the game's folder, '/'-separated; empty at the archive's top
@@ -41,7 +45,9 @@ namespace scfa::update
    */
   [[nodiscard]] std::optional<FaPlace> FaPlaceOf(std::string_view path);
 
-  /** An archive's entries one after the other, as a reader of its format gives them. */
+  /**
+   * An archive's entries one after the other, as a reader of its format gives them.
+   */
   class ArchiveEntries
   {
   public:
@@ -53,7 +59,9 @@ namespace scfa::update
       bool encrypted = false;            ///< its data needs a password
     };
 
-    /** Why the archive can't be read. */
+    /**
+     * Why the archive can't be read.
+     */
     struct Failure
     {
       std::string reason;
@@ -61,13 +69,19 @@ namespace scfa::update
     };
 
     virtual ~ArchiveEntries() = default;
-    /** The next entry; nothing past the last; why the archive can't be read. */
+    /**
+     * The next entry; nothing past the last; why the archive can't be read.
+     */
     [[nodiscard]] virtual std::expected<std::optional<Entry>, Failure> Next() = 0;
-    /** The current entry's next bytes, into `buffer`: how many, 0 at its end. */
+    /**
+     * The current entry's next bytes, into `buffer`: how many, 0 at its end.
+     */
     [[nodiscard]] virtual std::expected<std::size_t, std::string> Read(std::span<char> buffer) = 0;
   };
 
-  /** How unpacking ended. */
+  /**
+   * How unpacking ended.
+   */
   struct FaUnpack
   {
     enum class End
@@ -86,12 +100,18 @@ namespace scfa::update
     std::string reason;
   };
 
-  /** What unpacking asks of its caller. */
+  /**
+   * What unpacking asks of its caller.
+   */
   struct FaUnpackHooks
   {
-    /** Asked after each entry and each piece of data: shows the progress, says whether to go on. */
+    /**
+     * Asked after each entry and each piece of data: shows the progress, says whether to go on.
+     */
     std::function<bool()> goOn;
-    /** The bytes it may still write: the device's free room less what the device keeps. */
+    /**
+     * The bytes it may still write: the device's free room less what the device keeps.
+     */
     std::function<std::uint64_t()> room;
   };
 

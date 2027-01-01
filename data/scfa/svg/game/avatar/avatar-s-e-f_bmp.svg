@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="1835 375 67 62" preserveAspectRatio="none">
+<defs>
+<linearGradient id="gloss" x2="0" y2="1">
+<stop offset="0" stop-color="#fff" stop-opacity="0.22"/>
+<stop offset="1" stop-color="#fff" stop-opacity="0"/>
+</linearGradient>
+<clipPath id="avfac">
+<path d="M1849.5 385.5L1877.5 385.5L1883.5 391.5L1883.5 419.5L1877.5 425.5L1849.5 425.5L1843.5 419.5L1843.5 391.5L1849.5 385.5Z"/>
+</clipPath>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+<linearGradient id="metalV" x2="0" y2="1">
+<stop offset="0" stop-color="#7b858c"/>
+<stop offset="0.32" stop-color="#343a3f"/>
+<stop offset="0.7" stop-color="#14171a"/>
+<stop offset="1" stop-color="#07090a"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<path d="M1847 382L1880 382L1888 390L1888 422.6L1880 430.6L1847 430.6L1839 422.6L1839 390L1847 382Z" fill="#000000" stroke="none" opacity="0.6"/>
+<path d="M1848 382L1879 382L1887 390L1887 421L1879 429L1848 429L1840 421L1840 390L1848 382Z" fill="url(#metalV)" stroke="none"/>
+<path d="M1848.8 384.4L1878.2 384.4L1884.6 390.8L1884.6 420.2L1878.2 426.6L1848.8 426.6L1842.4 420.2L1842.4 390.8L1848.8 384.4Z" stroke-width="1" fill="url(#btnFace)" stroke="$rim"/>
+<path d="M1849 385.6H1878" stroke-width="1" fill="#000000" stroke="#ffffff" opacity="0.26"/>
+<clipPath id="avfac" fill="#000000" stroke="none">
+<path d="M1849.5 385.5L1877.5 385.5L1883.5 391.5L1883.5 419.5L1877.5 425.5L1849.5 425.5L1843.5 419.5L1843.5 391.5L1849.5 385.5Z" fill="#000000" stroke="none"/>
+</clipPath>
+<g clip-path="url(#avfac)">
+<path d="M1840 382h47v19.74h-47Z" fill="url(#gloss)" stroke="none" opacity="0.5"/>
+</g>
+<g >
+<path d="M1872 410L1884 410L1888 414L1888 426L1884 430L1872 430L1868 426L1868 414L1872 410Z" fill-opacity=".94" stroke-opacity=".6" stroke-width="1" fill="#07090b" stroke="#d9f6ff"/>
+</g>
+</g>
+</g>
+</svg>

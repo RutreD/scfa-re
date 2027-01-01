@@ -30,11 +30,15 @@ namespace scfa::editor
 
   namespace
   {
-    // gal's 32-bit BGRA texture format (DXGI_FORMAT_B8G8R8A8_UNORM, backends/dxgi/DxgiFormats.cpp).
+    /**
+     * gal's 32-bit BGRA texture format (DXGI_FORMAT_B8G8R8A8_UNORM, backends/dxgi/DxgiFormats.cpp).
+     */
     constexpr std::uint32_t kTextureFormatBgra8 = 2U;
 
-    // Bindings follow scfa/gal/GpuDriven.h (b0, t0..t1, t4, s0), so DXC builds the same source
-    // for Direct3D 12 (DXIL) and Vulkan (SPIR-V).
+    /**
+     * Bindings follow scfa/gal/GpuDriven.h (b0, t0..t1, t4, s0), so DXC builds the same source
+     * for Direct3D 12 (DXIL) and Vulkan (SPIR-V).
+     */
     constexpr char kImGuiShaderSource[] = R"hlsl(
 cbuffer ImGuiConstants : register(b0)
 {
@@ -104,13 +108,17 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
     static_assert(sizeof(ImDrawVert) == 20U, "the shader's ImGuiVertex is 20 bytes");
     static_assert(sizeof(ImDrawIdx) == 4U, "the shader reads 32-bit indices (cmake/deps/imgui)");
 
-    /** One texture ImGui asked for, kept in `ImTextureData::BackendUserData`. */
+    /**
+     * One texture ImGui asked for, kept in `ImTextureData::BackendUserData`.
+     */
     struct TextureEntry
     {
       std::shared_ptr<scfa::gal::Texture> texture;
     };
 
-    /** Copies ImGui's RGBA pixels into the BGRA texture, the whole level. */
+    /**
+     * Copies ImGui's RGBA pixels into the BGRA texture, the whole level.
+     */
     void Upload(
       scfa::gal::Texture& texture,
       ImTextureData& source
@@ -130,7 +138,9 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
       }
       (void)texture.Unlock(0);
     }
-    /** The editor's own images (CreateImage), by their ImTextureID. */
+    /**
+     * The editor's own images (CreateImage), by their ImTextureID.
+     */
     std::unordered_map<std::uint64_t, std::shared_ptr<scfa::gal::Texture>>& OwnImages()
     {
       static std::unordered_map<std::uint64_t, std::shared_ptr<scfa::gal::Texture>> images;
@@ -355,9 +365,7 @@ float4 ImGuiPS(ImGuiPixel input) : SV_Target
     for (const ImDrawList* const list : drawData->CmdLists) {
       for (const ImDrawCmd& command : list->CmdBuffer) {
         if (command.UserCallback != nullptr) {
-          if (command.UserCallback != ImDrawCallback_ResetRenderState) {
-            command.UserCallback(list, &command);
-          }
+          command.UserCallback(list, &command); // it can leave any state behind: each call below brings all of its own
           continue;
         }
         if (

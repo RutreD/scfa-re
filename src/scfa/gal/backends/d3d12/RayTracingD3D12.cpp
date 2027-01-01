@@ -14,6 +14,7 @@
 #include <cstring>
 
 #include "scfa/core/utils/Logging.h"
+#include "scfa/gal/DxgiAdapterInfo.h"
 #include "scfa/gal/backends/common/BackendErrors.h"
 #include "scfa/gal/effects/RayTracedShadows.h"
 
@@ -132,6 +133,13 @@ namespace scfa::gal
       scfa::Logf("D3D12: ray tracing off (ren_RayTracing -1 at device creation)");
       return;
     }
+    // Windows' software renderer says it can trace, but that of Windows Server 2025 (10.0.26100) divides by zero when
+    // it builds a scene without instances, which is what each start begins with. It would be too slow for rays anyway.
+    const DXGI_ADAPTER_DESC1& adapter = mFactory.Adapters()[mAdapterIndex].desc;
+    if (IsSoftwareAdapter(adapter.VendorId, adapter.DeviceId, adapter.Flags)) {
+      scfa::Logf("D3D12: ray tracing off (software renderer)");
+      return;
+    }
     D3D12_FEATURE_DATA_D3D12_OPTIONS5 options5{};
     D3D12_FEATURE_DATA_SHADER_MODEL shaderModel{D3D_SHADER_MODEL_6_5};
     const bool tier =
@@ -173,6 +181,7 @@ namespace scfa::gal
     mRayBuiltRecords.clear();
     mRayBuiltTextures.clear();
     mRayBuiltChanges = ~0ULL;
+    mRaySceneAge = RaySceneAge{};
     mRayAttributes = d3d12::TrackedResource{};
     mRayAttributesBytes = 0U;
     mRayAttributesUsed = 0U;
@@ -424,9 +433,17 @@ namespace scfa::gal
     if (unchanged) {
       return true;
     }
-    WriteRayRecords();
-    mRayTablesFrame = ~0ULL; // the table changes with the list
-    if (!BuildRayScene()) {
+    // Added in our engine implementation (ren_RayRefit): the same pieces a small step on. The records and the textures
+    // stay as they are.
+    const bool refit = mTlasAddress != 0U && mRaySceneAge.MayFit() && mRayBuiltChanges == mRayGeometryChanges &&
+      !mRayInstanceDescs.empty() && mRayBuiltDescs.size() == mRayInstanceDescs.size() &&
+      mRayBuiltRecords == mRayRecords && mRayBuiltTextures == mRayTextures &&
+      RayPiecesOnlyMoved(mRayBuiltDescs.data(), mRayInstanceDescs.data(), mRayInstanceDescs.size());
+    if (!refit) {
+      WriteRayRecords();
+      mRayTablesFrame = ~0ULL; // the table changes with the list
+    }
+    if (!BuildRayScene(refit)) {
       mRayBuiltChanges = ~0ULL;
       return false;
     }
@@ -582,7 +599,9 @@ namespace scfa::gal
     }
   }
 
-  bool DeviceD3D12::BuildRayScene()
+  bool DeviceD3D12::BuildRayScene(
+    const bool refit
+  )
   {
     const auto count = static_cast<std::uint32_t>(mRayInstanceDescs.size());
     const std::uint64_t descBytes = std::max<std::uint64_t>(1U, count) * sizeof(D3D12_RAYTRACING_INSTANCE_DESC);
@@ -598,12 +617,26 @@ namespace scfa::gal
     build.Inputs.NumDescs = count;
     build.Inputs.DescsLayout = D3D12_ELEMENTS_LAYOUT_ARRAY;
     build.Inputs.InstanceDescs = upload.gpu;
-    D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO prebuild{};
-    mDevice5->GetRaytracingAccelerationStructurePrebuildInfo(&build.Inputs, &prebuild);
-    const std::uint64_t needed = AlignUp(std::max<std::uint64_t>(prebuild.ResultDataMaxSizeInBytes, 256U), 256U);
-    // Scratch first: a failure after the old scene was retired would leave a freed address bound.
-    if (!EnsureRayScratch(prebuild.ScratchDataSizeInBytes)) {
-      return false;
+    std::uint64_t needed = 0U;
+    if (refit) {
+      build.Inputs.Flags |= D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE |
+        D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_PERFORM_UPDATE;
+      build.SourceAccelerationStructureData = mTlasAddress; // in place
+      if (!EnsureRayScratch(mRayRefitScratchBytes)) {
+        return false;
+      }
+    } else {
+      if (gRayRefits > 0) {
+        build.Inputs.Flags |= D3D12_RAYTRACING_ACCELERATION_STRUCTURE_BUILD_FLAG_ALLOW_UPDATE;
+      }
+      D3D12_RAYTRACING_ACCELERATION_STRUCTURE_PREBUILD_INFO prebuild{};
+      mDevice5->GetRaytracingAccelerationStructurePrebuildInfo(&build.Inputs, &prebuild);
+      needed = AlignUp(std::max<std::uint64_t>(prebuild.ResultDataMaxSizeInBytes, 256U), 256U);
+      mRayRefitScratchBytes = prebuild.UpdateScratchDataSizeInBytes;
+      // Scratch first: a failure after the old scene was retired would leave a freed address bound.
+      if (!EnsureRayScratch(prebuild.ScratchDataSizeInBytes)) {
+        return false;
+      }
     }
     if (mTlas.resource == nullptr || mTlasBytes < needed) {
       // The new buffer first: when it can't be made, the old scene stays bound (the lookups don't trace it).
@@ -626,13 +659,18 @@ namespace scfa::gal
     RayBuildBarrier(mTlas.resource.Get());
     RayBuildBarrier(mRayScratch.resource.Get());
     FlushBarriers();
-    MarkDraw("ray scene build");
+    MarkDraw(refit ? "ray scene refit" : "ray scene build");
     mList4->BuildRaytracingAccelerationStructure(&build, 0U, nullptr);
     FinishDraw();
     RayBuildBarrier(mTlas.resource.Get());
     FlushBarriers();
     mTlasAddress = mTlas.resource->GetGPUVirtualAddress();
     mRayInstanceCount = count;
+    if (refit) {
+      ++mRaySceneAge.fitted;
+    } else {
+      mRaySceneAge.Built();
+    }
     return true;
   }
 } // namespace scfa::gal

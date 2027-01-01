@@ -9,8 +9,10 @@
 
 namespace moho
 {
-  /// Added in our engine implementation: whether a new unit places its parts in the block behind
-  /// it (64-bit builds).
+  /**
+   * Added in our engine implementation: whether a new unit places its parts in the block behind
+   * it (64-bit builds).
+   */
   extern bool sim_UnitParts;
 
   /**
@@ -26,16 +28,22 @@ namespace moho
   public:
     [[nodiscard]] static void* Allocate(std::size_t size);
     static void Free(void* block) noexcept;
-    /// Closes any scope left open on this thread (a script error that jumped past a scope's end); each sim tick starts
-    /// with it.
+    /**
+     * Closes any scope left open on this thread (a script error that jumped past a scope's end); each sim tick starts
+     * with it.
+     */
     static void ResetThread() noexcept;
-    /// Closes the open scope if it moves `cursor` (its owner is going away).
+    /**
+     * Closes the open scope if it moves `cursor` (its owner is going away).
+     */
     static void ForgetCursor(char** cursor) noexcept;
 
     class CScope
     {
     public:
-      /// Opens `[next, end)` (null: none) on this thread; every allocation moves `next` itself.
+      /**
+       * Opens `[next, end)` (null: none) on this thread; every allocation moves `next` itself.
+       */
       CScope(char*& next, char* end) noexcept;
       ~CScope();
       CScope(const CScope&) = delete;
@@ -48,25 +56,13 @@ namespace moho
   };
 } // namespace moho
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_UnitParts
 #define SCFA_PART_SLAB_ALLOCATED                                                                                       \
   static void* operator new(std::size_t size)                                                                          \
   {                                                                                                                    \
     return ::moho::CPartSlab::Allocate(size);                                                                          \
   }                                                                                                                    \
-  static void* operator new(std::size_t size, const std::nothrow_t&) noexcept                                          \
-  {                                                                                                                    \
-    try {                                                                                                              \
-      return ::moho::CPartSlab::Allocate(size);                                                                        \
-    } catch (...) {                                                                                                    \
-      return nullptr;                                                                                                  \
-    }                                                                                                                  \
-  }                                                                                                                    \
   static void operator delete(void* block) noexcept                                                                    \
-  {                                                                                                                    \
-    ::moho::CPartSlab::Free(block);                                                                                    \
-  }                                                                                                                    \
-  static void operator delete(void* block, const std::nothrow_t&) noexcept                                             \
   {                                                                                                                    \
     ::moho::CPartSlab::Free(block);                                                                                    \
   }                                                                                                                    \

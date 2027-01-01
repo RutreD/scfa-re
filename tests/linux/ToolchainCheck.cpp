@@ -32,7 +32,9 @@ namespace
   }
 #endif
 
-  // The thread's floating-point control state, printed.
+  /**
+   * The thread's floating-point control state, printed.
+   */
   std::string FloatingPointControl()
   {
 #if SCFA_ARCH_X64
@@ -42,7 +44,9 @@ namespace
 #endif
   }
 
-  // Out of line, so the conversion happens at run time on the value passed.
+  /**
+   * Out of line, so the conversion happens at run time on the value passed.
+   */
   [[gnu::noinline]] int ToInt(
     const float value
   )
@@ -50,8 +54,10 @@ namespace
     return static_cast<int>(value);
   }
 
-  // Kept out of line so the compiler sees a*b+c as one expression it could
-  // contract; with -ffp-contract=off it must round the product first.
+  /**
+   * Kept out of line so the compiler sees a*b+c as one expression it could
+   * contract; with -ffp-contract=off it must round the product first.
+   */
   [[gnu::noinline]] double MulAdd(
     const double a,
     const double b,
@@ -89,8 +95,10 @@ TEST(
   EXPECT_LT(static_cast<char>(0xFF), 0);
 }
 
-// 1 + 2^-30 squared minus (1 + 2^-29): exactly 2^-60 with a fused
-// multiply-add, 0 with the product rounded to double first.
+/**
+ * 1 + 2^-30 squared minus (1 + 2^-29): exactly 2^-60 with a fused
+ * multiply-add, 0 with the product rounded to double first.
+ */
 TEST(
   LinuxToolchain,
   NoFmaContraction
@@ -145,9 +153,11 @@ TEST(
 }
 
 #if SCFA_PLATFORM_MACOS_ARM64
-// A new thread starts at FPCR 0 even when its creator runs with flush-to-zero (FPCR.FZ, bit 24)
-// and default NaN (bit 25): the kernel gives it the default, not the creator's value. The engine
-// relies on it instead of wrapping thread creation (platform/FpControl.h).
+/**
+ * A new thread starts at FPCR 0 even when its creator runs with flush-to-zero (FPCR.FZ, bit 24)
+ * and default NaN (bit 25): the kernel gives it the default, not the creator's value. The engine
+ * relies on it instead of wrapping thread creation (platform/FpControl.h).
+ */
 TEST(
   LinuxToolchain,
   NewThreadStartsAtDefaultFpcr
@@ -164,10 +174,12 @@ TEST(
   EXPECT_EQ(seen, platform::kSimFpcr);
 }
 #elif SCFA_ARCH_ARM64
-// Linux (Android) gives a new thread its creator's FPCR, as POSIX's pthread_create gives it the
-// creator's floating-point environment. The engine's threads start at 0 because the threads that
-// start them run at 0 (the main thread from platform/posix/FpEnvPosix.cpp), and every simulation
-// thread loads it again (platform/FpControl.h).
+/**
+ * Linux (Android) gives a new thread its creator's FPCR, as POSIX's pthread_create gives it the
+ * creator's floating-point environment. The engine's threads start at 0 because the threads that
+ * start them run at 0 (the main thread from platform/posix/FpEnvPosix.cpp), and every simulation
+ * thread loads it again (platform/FpControl.h).
+ */
 TEST(
   LinuxToolchain,
   NewThreadInheritsFpcr
@@ -186,9 +198,11 @@ TEST(
 }
 #endif
 
-// Float-to-int conversions that are out of range saturate, and NaN gives 0, with
-// -fno-strict-float-cast-overflow on every target (the x86-64 build's cvttss2si sequence and
-// ARM64's fcvtzs agree): code that needs the x87's 0x80000000 calls fa::TruncateToInt.
+/**
+ * Float-to-int conversions that are out of range saturate, and NaN gives 0, with
+ * -fno-strict-float-cast-overflow on every target (the x86-64 build's cvttss2si sequence and
+ * ARM64's fcvtzs agree): code that needs the x87's 0x80000000 calls fa::TruncateToInt.
+ */
 TEST(
   LinuxToolchain,
   FloatToIntSaturates

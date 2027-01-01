@@ -24,8 +24,10 @@
 namespace scfa
 {
 #if !SCFA_PLATFORM_WINDOWS
-  // Linux (the dedicated server and headless): an executable there carries no resources, so nothing
-  // is embedded and the loose files are used, as the header says for an exe without the resource.
+  /**
+   * Linux (the dedicated server and headless): an executable there carries no resources, so nothing
+   * is embedded and the loose files are used, as the header says for an exe without the resource.
+   */
   std::wstring EmbeddedDxcDirectory()
   {
     return {};
@@ -38,7 +40,9 @@ namespace scfa
 #else
   namespace
   {
-    /** A resource of type RCDATA in the executable, or an empty view. */
+    /**
+     * A resource of type RCDATA in the executable, or an empty view.
+     */
     [[nodiscard]] std::string_view FindEmbedded(
       const wchar_t* const name
     )
@@ -65,7 +69,9 @@ namespace scfa
       return hash;
     }
 
-    /** %LOCALAPPDATA%\scfa-re\<name>-<hash of bytes>\, created; empty on failure. */
+    /**
+     * %LOCALAPPDATA%\scfa-re\<name>-<hash of bytes>\, created; empty on failure.
+     */
     [[nodiscard]] std::wstring CopyFolder(
       const wchar_t* const name,
       const std::string_view bytes
@@ -146,7 +152,9 @@ namespace scfa
       return ok;
     }
 
-    /** Each regular file of a tar archive: its name and bytes. */
+    /**
+     * Each regular file of a tar archive: its name and bytes.
+     */
     template <typename Visit>
     [[nodiscard]] bool ForEachTarFile(
       const std::vector<char>& tar,

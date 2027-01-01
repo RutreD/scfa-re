@@ -20,7 +20,9 @@ namespace moho
   class CHeightField;
   struct GeomCamera3;
 
-  /** `ren_HiddenUnits`: 0 off, 1 an outline, 2 an outline over a darkened shape (the default). */
+  /**
+   * `ren_HiddenUnits`: 0 off, 1 an outline, 2 an outline over a darkened shape (the default).
+   */
   extern int ren_HiddenUnits;
 
   /**
@@ -36,21 +38,28 @@ namespace moho
   public:
     [[nodiscard]] static HiddenUnits& Get();
 
-    /** On for this frame: the switch asks for it, and the renderer and the program allow it. */
+    /**
+     * On for this frame: the switch asks for it, and the renderer and the program allow it.
+     */
     [[nodiscard]] bool IsActive();
 
     /**
      * Paints the hidden units of the view at (`x`, `y`), `width` by `height`, into `head`. Called with the terrain
-     * drawn and no mesh yet, and with the mesh renderer's batch made for `camera`; the head and the view's viewport
-     * are bound again when it returns. `field` is the map's ground, which tells a buried part from a hidden unit.
+     * drawn and of the meshes only the depth written ahead of it (ren_MeshDepthAhead), and with the mesh renderer's
+     * batch made for `camera`; the head and the view's viewport are bound again when it returns. `field` is the map's
+     * ground, which tells a buried part from a hidden unit.
      */
     void Render(const GeomCamera3& camera, CHeightField& field, int head, int x, int y, int width, int height);
 
-    /** The device's targets go (a reset, a new size): made again when next wanted. */
+    /**
+     * The device's targets go (a reset, a new size): made again when next wanted.
+     */
     void ReleaseTargets();
 
   private:
-    // Which units of a view are asked next whether the ground hides them.
+    /**
+     * Which units of a view are asked next whether the ground hides them.
+     */
     struct ViewRound
     {
       int head;

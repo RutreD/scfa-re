@@ -243,7 +243,9 @@ namespace moho
       ((a.x0 >= b.x0 && b.x1 >= a.x1) || (b.x0 >= a.x0 && a.x1 >= b.x1));
   }
 
-  /** Draws every mobile unit in the camera frustum with a translucent skirt outline (0xD800D800). */
+  /**
+   * Draws every mobile unit in the camera frustum with a translucent skirt outline (0xD800D800).
+   */
   void DrawBuildDragAdjacencyHighlights(
     CBuildDragPreview& buildDrag,
     CD3DPrimBatcher* const batcher,

@@ -39,7 +39,9 @@ namespace scfa::gal
       nullptr,
     };
 
-    // The formatter in use; null until the first request.
+    /**
+     * The formatter in use; null until the first request.
+     */
     MeshFormatter* sCurHardwareVertexFormatter = nullptr;
 
     /**

@@ -26,8 +26,10 @@
 extern "C++" {
 namespace side_marks
 {
-  // During a collection that marks in the bitmap. Per thread: the user VM collects on another thread
-  // with the shipped marks meanwhile.
+  /**
+   * During a collection that marks in the bitmap. Per thread: the user VM collects on another thread
+   * with the shipped marks meanwhile.
+   */
   inline thread_local bool sActive = false;
   inline bool sDirty = false; // bits may be set (a collection did not reach End)
   inline std::uintptr_t sBase = 0;
@@ -45,7 +47,9 @@ namespace side_marks
     return true;
   }
 
-  /// Marks `object`; true when it was not marked before.
+  /**
+   * Marks `object`; true when it was not marked before.
+   */
   [[nodiscard]] inline bool TestAndSet(
     GCObject* const object
   ) noexcept
@@ -63,7 +67,9 @@ namespace side_marks
     return true;
   }
 
-  /// The mark of `object` in this collection (bit 0 for objects outside the range).
+  /**
+   * The mark of `object` in this collection (bit 0 for objects outside the range).
+   */
   [[nodiscard]] inline bool Test(
     const GCObject* const object
   ) noexcept
@@ -85,7 +91,9 @@ namespace side_marks
     }
   }
 
-  /// A set bit, for an object inside the range (false outside it: the header holds that mark).
+  /**
+   * A set bit, for an object inside the range (false outside it: the header holds that mark).
+   */
   [[nodiscard]] inline bool MarkedInRange(
     const GCObject* const object
   ) noexcept
@@ -94,7 +102,9 @@ namespace side_marks
     return index < sBits && (sWords[index >> 6] & (std::uint64_t{1} << (index & 63u))) != 0u;
   }
 
-  /// The sweep's rule (sweeplist with limit 0, FAF's weak-mode mask) with the bitmap's mark.
+  /**
+   * The sweep's rule (sweeplist with limit 0, FAF's weak-mode mask) with the bitmap's mark.
+   */
   [[nodiscard]] inline bool KeptBySweep(
     const GCObject* const object
   ) noexcept
@@ -102,12 +112,60 @@ namespace side_marks
     return (object->gch.marked & 0xF9u) != 0u || Test(object);
   }
 
-  /// Starts a collection that marks in the bitmap; false when this one cannot (then nothing changed).
+  /**
+   * The heaps the sim thread swept: what it keeps between two collections (lua_GcCleanLists, lua_GcLeafSkip,
+   * lua_GcSweepSkipLive) is about them. Written by the sim thread, and by whoever closes one.
+   */
+  inline std::array<std::atomic<const global_State*>, 8> sHeaps{};
+  inline std::atomic<bool> sMoreHeaps{false}; // than fit: from then on every heap counts as one of them
+
+  [[nodiscard]] inline bool Knows(
+    const global_State* const g
+  ) noexcept
+  {
+    return sMoreHeaps.load(std::memory_order_relaxed) || std::ranges::any_of(sHeaps, [g](const auto& heap) {
+      return heap.load(std::memory_order_relaxed) == g;
+    });
+  }
+
+  inline void NoteHeap(
+    const global_State* const g
+  ) noexcept
+  {
+    if (Knows(g)) {
+      return;
+    }
+    for (std::atomic<const global_State*>& heap : sHeaps) {
+      if (heap.load(std::memory_order_relaxed) == nullptr) {
+        heap.store(g, std::memory_order_relaxed);
+        return;
+      }
+    }
+    sMoreHeaps.store(true, std::memory_order_relaxed);
+  }
+
+  /**
+   * `g` closes.
+   */
+  inline void ForgetHeap(
+    const global_State* const g
+  ) noexcept
+  {
+    for (std::atomic<const global_State*>& heap : sHeaps) {
+      if (heap.load(std::memory_order_relaxed) == g) {
+        heap.store(nullptr, std::memory_order_relaxed);
+      }
+    }
+  }
+
+  /**
+   * Starts a collection that marks in the bitmap; false when this one cannot (then nothing changed).
+   */
   [[nodiscard]] bool Begin(
     lua_State* const state
   )
   {
-#if INTPTR_MAX == INT32_MAX
+#if INTPTR_MAX == INT32_MAX // lua_GcSideMarks
     (void)state;
     return false;
 #else
@@ -134,11 +192,14 @@ namespace side_marks
     sBits = bits;
     sActive = true;
     sDirty = true;
+    NoteHeap(g);
     return true;
 #endif
   }
 
-  /// After the sweep: clears the bits for the next collection.
+  /**
+   * After the sweep: clears the bits for the next collection.
+   */
   void End() noexcept
   {
     if (!sActive) {
@@ -150,7 +211,9 @@ namespace side_marks
     sDirty = false;
   }
 
-  /// `reallymarkobject` after the mark is set: links what has something to traverse into the gray list.
+  /**
+   * `reallymarkobject` after the mark is set: links what has something to traverse into the gray list.
+   */
   inline void Gray(
     GCState* const st,
     GCObject* const object
@@ -187,7 +250,9 @@ namespace side_marks
     }
   }
 
-  /// `if (!ismarked(o)) reallymarkobject(st, o)` for an object of unknown type.
+  /**
+   * `if (!ismarked(o)) reallymarkobject(st, o)` for an object of unknown type.
+   */
   inline void MarkObject(
     GCState* const st,
     GCObject* const object
@@ -198,7 +263,9 @@ namespace side_marks
     }
   }
 
-  /// The same for a value: a string's own tag says it has nothing to traverse, so it is not read.
+  /**
+   * The same for a value: a string's own tag says it has nothing to traverse, so it is not read.
+   */
   inline void MarkValue(
     GCState* const st,
     const TObject& slot
@@ -229,10 +296,13 @@ namespace side_marks
    */
   namespace leaf
   {
-#if INTPTR_MAX != INT32_MAX
+#if INTPTR_MAX != INT32_MAX // lua_GcLeafSkip
     constexpr std::size_t kBits = (std::size_t{2} << 30) >> 4;
-    inline std::uint64_t* sWords = nullptr; // kBits / 64 words
-    inline std::uintptr_t sBase = 0;
+    /**
+     * kBits / 64 words, taken once; another thread's first write to a table may come at that moment.
+     */
+    inline std::atomic<std::uint64_t*> sWords{nullptr};
+    inline std::uintptr_t sBase = 0; // set before `sWords`
     inline std::atomic<bool> sValid{false};
     inline bool sActive = false;              // this collection sets and uses bits (sim thread)
     inline const Table* sMetatable = nullptr; // the metatable a bit stands for
@@ -244,14 +314,21 @@ namespace side_marks
     inline std::array<Candidate, 8> sCandidates{}; // empty-list tables by metatable, this collection
     inline std::uint64_t sSkipped = 0;
     inline std::uint64_t sSet = 0;
-    // One past the highest word a bit was ever set in since the last clear (sim thread): a clear zeroes only the
-    // words below it, so the 16 MB reserve is committed only as far as the Lua range reaches.
+    /**
+     * One past the highest word a bit was ever set in since the last clear (sim thread): a clear zeroes only the
+     * words below it, so the 16 MB reserve is committed only as far as the Lua range reaches.
+     */
     inline std::size_t sWordsUsed = 0;
 
-    /// Zeroes every word that can hold a set bit (sim thread; stores on other threads only clear bits).
+    /**
+     * Zeroes every word that can hold a set bit (sim thread; another thread may be clearing one meanwhile).
+     */
     inline void ZeroUsed() noexcept
     {
-      std::memset(sWords, 0, sWordsUsed * sizeof(std::uint64_t));
+      std::uint64_t* const words = sWords.load(std::memory_order_relaxed);
+      for (std::size_t word = 0; word < sWordsUsed; ++word) {
+        std::atomic_ref<std::uint64_t>(words[word]).store(0u, std::memory_order_relaxed);
+      }
       sWordsUsed = 0;
     }
 
@@ -266,9 +343,13 @@ namespace side_marks
       const void* const object
     ) noexcept
     {
+      std::uint64_t* const words = sWords.load(std::memory_order_acquire);
+      if (words == nullptr) {
+        return false;
+      }
       const std::size_t index = Index(object);
-      return sWords != nullptr && index < kBits &&
-        (std::atomic_ref<std::uint64_t>(sWords[index >> 6]).load(std::memory_order_relaxed) &
+      return index < kBits &&
+        (std::atomic_ref<std::uint64_t>(words[index >> 6]).load(std::memory_order_relaxed) &
          (std::uint64_t{1} << (index & 63u))) != 0u;
     }
 
@@ -277,8 +358,9 @@ namespace side_marks
     ) noexcept
     {
       const std::size_t index = Index(object);
-      if (sWords != nullptr && index < kBits) {
-        (void)std::atomic_ref<std::uint64_t>(sWords[index >> 6])
+      std::uint64_t* const words = sWords.load(std::memory_order_relaxed);
+      if (words != nullptr && index < kBits) {
+        (void)std::atomic_ref<std::uint64_t>(words[index >> 6])
           .fetch_or(std::uint64_t{1} << (index & 63u), std::memory_order_relaxed);
         if ((index >> 6) >= sWordsUsed) {
           sWordsUsed = (index >> 6) + 1u;
@@ -292,32 +374,37 @@ namespace side_marks
     {
       if (Test(object)) {
         const std::size_t index = Index(object);
-        (void)std::atomic_ref<std::uint64_t>(sWords[index >> 6])
+        (void)std::atomic_ref<std::uint64_t>(sWords.load(std::memory_order_relaxed)[index >> 6])
           .fetch_and(~(std::uint64_t{1} << (index & 63u)), std::memory_order_relaxed);
       }
     }
 
-    /// Any thread: the bits may name freed tables.
+    /**
+     * Any thread: the bits may name freed tables.
+     */
     inline void Invalidate() noexcept
     {
       sValid.store(false, std::memory_order_relaxed);
     }
 
-    /// At the start of a sim collection with the side marks and lists.
+    /**
+     * At the start of a sim collection with the side marks and lists.
+     */
     void Begin() noexcept
     {
       sActive = moho::lua_GcLeafSkip;
       if (!sActive) {
         return;
       }
-      if (sWords == nullptr) {
+      if (sWords.load(std::memory_order_relaxed) == nullptr) {
         std::size_t bytes = 0;
         lua::ArenaUsedRange(sBase, bytes);
-        sWords = static_cast<std::uint64_t*>(lua::LargeBufferAllocate(kBits / 8u)); // zeroed, never freed
-        if (sWords == nullptr) {
+        auto* const words = static_cast<std::uint64_t*>(lua::LargeBufferAllocate(kBits / 8u)); // zeroed, never freed
+        if (words == nullptr) {
           sActive = false;
           return;
         }
+        sWords.store(words, std::memory_order_release);
       }
       if (!sValid.exchange(true, std::memory_order_relaxed)) {
         ZeroUsed();
@@ -328,7 +415,9 @@ namespace side_marks
       sSet = 0;
     }
 
-    /// A non-weak table whose traversal found nothing to list.
+    /**
+     * A non-weak table whose traversal found nothing to list.
+     */
     inline void NoteEmpty(
       const Table* const h
     ) noexcept
@@ -356,8 +445,10 @@ namespace side_marks
       ++smallest->tables;
     }
 
-    /// At the end of the mark: the metatable for the next collection is the one most such tables
-    /// share; if it changes, every bit is dropped.
+    /**
+     * At the end of the mark: the metatable for the next collection is the one most such tables
+     * share; if it changes, every bit is dropped.
+     */
     void End() noexcept
     {
       if (!sActive) {
@@ -430,12 +521,14 @@ namespace side_marks
    */
   namespace lists
   {
-#if INTPTR_MAX != INT32_MAX
+#if INTPTR_MAX != INT32_MAX // lua_GcCleanLists
     constexpr std::uint32_t kInvalid = 0xFFFFFFu;
     constexpr std::uint32_t kEmpty = 0xFFFFFEu;
     constexpr std::uint32_t kMaxOffset = 0xFFFFFDu;
-    // An entry is a value's 32 pointer bits (8-aligned) with its kind in the low 3 bits: what the
-    // value's tag says, so graying it needs no read of the object.
+    /**
+     * An entry is a value's 32 pointer bits (8-aligned) with its kind in the low 3 bits: what the
+     * value's tag says, so graying it needs no read of the object.
+     */
     constexpr std::uint32_t kString = 0u;
     constexpr std::uint32_t kTable = 1u;
     constexpr std::uint32_t kClosure = 2u; // C or Lua: both keep gclist at cl.c.gclist
@@ -468,13 +561,17 @@ namespace side_marks
     inline bool sPrefetchGray = true; // lua_GcCleanListsPrefetch, read at Begin
     inline bool sLookAhead = false;   // lua_GcReplayLookAhead, read at Begin
     inline lu_byte sGeneration = 0; // of sCurrent; 0: no buffer yet
+    inline std::atomic<bool> sStale{false};   // a collection that kept no lists went between
+    inline const global_State* sOf = nullptr; // the heap of the last collection that kept lists
     inline lu_byte sNextGeneration = 0;
     using Buffer = std::vector<std::uint32_t, lua::LargeBufferAllocator<std::uint32_t>>;
     inline Buffer sCurrent;
     inline Buffer sNext;
-    // A clean table's list stays where it is, and new lists are appended to sCurrent; only when more
-    // than half of sCurrent is garbage (lists of tables since written or freed) does a collection
-    // copy every list it uses into sNext, in traversal order, under a new generation.
+    /**
+     * A clean table's list stays where it is, and new lists are appended to sCurrent; only when more
+     * than half of sCurrent is garbage (lists of tables since written or freed) does a collection
+     * copy every list it uses into sNext, in traversal order, under a new generation.
+     */
     inline bool sCompacting = false;
     inline std::size_t sLive = 0;     // entries the running collection's tables use
     inline std::size_t sLiveLast = 0; // the same for the last collection
@@ -490,10 +587,14 @@ namespace side_marks
     inline Counts sCounts;
     inline long sReported = 0;
     inline long sCollection = 0;
-    /// Check mode: tables replayed with no list, by metatable (for the leaf-skip measurement).
+    /**
+     * Check mode: tables replayed with no list, by metatable (for the leaf-skip measurement).
+     */
     inline std::unordered_map<const Table*, std::uint64_t> sLeafMetatables;
     inline const Table* sDefaultMetatable = nullptr;
-    /// Check mode: a hash of everything in a table's slots (numbers included), by table.
+    /**
+     * Check mode: a hash of everything in a table's slots (numbers included), by table.
+     */
     inline std::unordered_map<const Table*, std::uint64_t> sContent;
     inline std::uint64_t sContentChanged = 0;
 
@@ -511,7 +612,7 @@ namespace side_marks
     {
       h->gcListLow = static_cast<lu_byte>(offset & 0xFFu);
       h->gcListHigh = static_cast<std::uint16_t>(offset >> 8);
-      h->gcFlags = static_cast<lu_byte>(sNextGeneration << 1); // clean, listed in the new buffer
+      h->gcFlags = static_cast<lu_byte>(sNextGeneration << 1); // clean, listed in the new buffer; clears bit 7
     }
 
     [[nodiscard]] inline std::uint32_t Encode(
@@ -522,7 +623,9 @@ namespace side_marks
       return lua::PointerBits(pointer) | tag;
     }
 
-    /// The slot walk's operations on a table that is not weak, in its order.
+    /**
+     * The slot walk's operations on a table that is not weak, in its order.
+     */
     template <class Op>
     inline void ForEachOp(
       Table* const h,
@@ -551,7 +654,9 @@ namespace side_marks
       }
     }
 
-    /// Check mode: a child lua_GcLeafSkip did not traverse must have had nothing to do.
+    /**
+     * Check mode: a child lua_GcLeafSkip did not traverse must have had nothing to do.
+     */
     void CheckLeaf(
       Table* const h
     )
@@ -576,7 +681,9 @@ namespace side_marks
       }
     }
 
-    /// One operation, as the slot walk performs it (MarkValue / the removed-key note).
+    /**
+     * One operation, as the slot walk performs it (MarkValue / the removed-key note).
+     */
     inline void Run(
       GCState* const st,
       const std::uint32_t entry
@@ -624,7 +731,9 @@ namespace side_marks
       }
     }
 
-    /// The bitmap's fields, read once per replayed table (lua_GcReplayKernel).
+    /**
+     * The bitmap's fields, read once per replayed table (lua_GcReplayKernel).
+     */
     struct Marks
     {
       std::uintptr_t base;
@@ -693,7 +802,17 @@ namespace side_marks
       }
     }
 
-    void Begin() noexcept
+    /**
+     * Any thread: that collection may have emptied weak slots without a word to the tables' lists.
+     */
+    inline void Invalidate() noexcept
+    {
+      sStale.store(true, std::memory_order_relaxed);
+    }
+
+    void Begin(
+      const global_State* const g
+    ) noexcept
     {
       sActive = moho::lua_GcCleanLists;
       if (!sActive) {
@@ -702,20 +821,27 @@ namespace side_marks
       sCheck = moho::lua_GcCleanListsCheck;
       sPrefetchGray = moho::lua_GcCleanListsPrefetch;
       sLookAhead = moho::lua_GcReplayLookAhead;
-      sCompacting = sGeneration == 0u || sCurrent.size() > 2u * sLiveLast + 65536u;
+      const bool another = std::exchange(sOf, g) != g; // whose tables may name a generation that has come round again
+      const bool stale = sStale.exchange(false, std::memory_order_relaxed) || another;
+      sCompacting = stale || sGeneration == 0u || sCurrent.size() > 2u * sLiveLast + 65536u;
       if (sCompacting) {
-        sNextGeneration = static_cast<lu_byte>(sGeneration % 127u + 1u);
+        sNextGeneration = static_cast<lu_byte>(sGeneration % kTableListBuffers + 1u);
         sNext.clear();
         sNext.reserve(sLiveLast + sLiveLast / 8u + 4096u);
       } else {
         sNextGeneration = sGeneration;
+      }
+      if (stale) {
+        sGeneration = 0; // no table's list counts: each is recorded from its slots
       }
       sLive = 0;
       sCounts = Counts{};
       ++sCollection;
     }
 
-    /// After the mark: the new buffer becomes the current one.
+    /**
+     * After the mark: the new buffer becomes the current one.
+     */
     void End() noexcept
     {
       if (!sActive) {
@@ -777,8 +903,10 @@ namespace side_marks
       }
     }
 
-    /// A removed-key node whose key the last collection found dead (ForgetDeadRemovedKeys) is no
-    /// longer one: the slot walk skips it, and so does the replay. Nothing else changes a listed table.
+    /**
+     * A removed-key node whose key the last collection found dead (ForgetDeadRemovedKeys) is no
+     * longer one: the slot walk skips it, and so does the replay. Nothing else changes a listed table.
+     */
     [[nodiscard]] inline bool StillRemoved(
       const std::uint32_t entry
     ) noexcept
@@ -824,7 +952,9 @@ namespace side_marks
       return hash;
     }
 
-    /// Check mode: a table taken as unwritten whose slots changed anyway (numbers too).
+    /**
+     * Check mode: a table taken as unwritten whose slots changed anyway (numbers too).
+     */
     void CheckContent(
       const Table* const h,
       const bool clean
@@ -879,7 +1009,9 @@ namespace side_marks
       }
     }
 
-    /// Traverses a table that is not weak from its list, or from its slots while recording one.
+    /**
+     * Traverses a table that is not weak from its list, or from its slots while recording one.
+     */
     void Traverse(
       GCState* const st,
       Table* const h
@@ -887,7 +1019,10 @@ namespace side_marks
     {
       const lu_byte flags = h->gcFlags;
       const std::uint32_t offset = Offset(h);
-      if ((flags & kDirty) == 0u && (flags >> 1) == sGeneration && sGeneration != 0u && offset != kInvalid) {
+      if (
+        (flags & kDirty) == 0u && ((flags >> 1) & kTableListBuffers) == sGeneration && sGeneration != 0u &&
+        offset != kInvalid
+      ) {
         if (offset == kEmpty) {
           ++sCounts.empty;
           if (sCheck) {
@@ -1029,7 +1164,11 @@ namespace side_marks
 #else
     inline bool sActive = false;
     inline const Table* sDefaultMetatable = nullptr;
-    inline void Begin() noexcept {}
+    inline void Invalidate() noexcept {}
+    inline void Begin(
+      const global_State* const
+    ) noexcept
+    {}
     inline void End() noexcept {}
     inline void Traverse(
       GCState* const,
@@ -1039,7 +1178,18 @@ namespace side_marks
 #endif
   } // namespace lists
 
-  /// `traversetable`.
+  /**
+   * Any thread, before a sweep without the side marks: what they keep by table no longer describes the heap.
+   */
+  inline void Invalidate() noexcept
+  {
+    lists::Invalidate();
+    leaf::Invalidate();
+  }
+
+  /**
+   * `traversetable`.
+   */
   void TraverseTable(
     GCState* const st,
     Table* const h
@@ -1124,7 +1274,9 @@ namespace side_marks
     }
   }
 
-  /// `traverseproto`.
+  /**
+   * `traverseproto`.
+   */
   void TraverseProto(
     GCState* const st,
     Proto* const f
@@ -1156,7 +1308,9 @@ namespace side_marks
     }
   }
 
-  /// `traversecclosure`.
+  /**
+   * `traversecclosure`.
+   */
   void TraverseCClosure(
     GCState* const st,
     CClosure* const cl
@@ -1167,7 +1321,9 @@ namespace side_marks
     }
   }
 
-  /// `traverselclosure`; upvalues keep their header mark (see above).
+  /**
+   * `traverselclosure`; upvalues keep their header mark (see above).
+   */
   void TraverseLClosure(
     GCState* const st,
     LClosure* const cl
@@ -1182,11 +1338,15 @@ namespace side_marks
       if (upvalue != nullptr && upvalue->marked == 0) {
         MarkValue(st, upvalue->value);
         upvalue->marked = 1u;
+      } else if (upvalue != nullptr && NamedUpvalues::IsOpen(upvalue)) {
+        st->named->Note(upvalue);
       }
     }
   }
 
-  /// `traversestack`, stack trim included.
+  /**
+   * `traversestack`, stack trim included.
+   */
   void TraverseStack(
     lua_State* const L1,
     GCState* const st
@@ -1226,7 +1386,9 @@ namespace side_marks
   {
     constexpr std::size_t kAhead = 6u;
 
-    /// The last walk on this thread, for SCFA_LUAGC_TIMING (Report).
+    /**
+     * The last walk on this thread, for SCFA_LUAGC_TIMING (Report).
+     */
     inline thread_local std::size_t tWalked = 0;
     inline thread_local long long tTicks = 0;
     inline thread_local bool tFresh = false;
@@ -1273,7 +1435,9 @@ namespace side_marks
       tFresh = true;
     }
 
-    /// SCFA_LUAGC_TIMING: one line about the last root walk on this thread.
+    /**
+     * SCFA_LUAGC_TIMING: one line about the last root walk on this thread.
+     */
     inline void Report() noexcept
     {
       if (lua::GcTimer::Current() == nullptr || !tFresh) {
@@ -1289,7 +1453,9 @@ namespace side_marks
     }
   } // namespace root_prefetch
 
-  /// `LuaPlusGCFunction`: the root LuaState's LuaObjects.
+  /**
+   * `LuaPlusGCFunction`: the root LuaState's LuaObjects.
+   */
   void MarkLuaPlusObjects(
     GCState* const st
   )
@@ -1311,7 +1477,9 @@ namespace side_marks
     });
   }
 
-  /// `propagatemarks`.
+  /**
+   * `propagatemarks`.
+   */
   void Propagate(
     GCState* const st
   )
@@ -1355,7 +1523,9 @@ namespace side_marks
     }
   }
 
-  /// `markroot`.
+  /**
+   * `markroot`.
+   */
   void MarkRoot(
     GCState* const st,
     lua_State* const state
@@ -1378,7 +1548,9 @@ namespace side_marks
     }
   }
 
-  /// `cleartablekeys`: a string key is marked (kept), any other unmarked key goes.
+  /**
+   * `cleartablekeys`: a string key is marked (kept), any other unmarked key goes.
+   */
   void ClearTableKeys(
     GCObject* tableList
   )
@@ -1402,7 +1574,9 @@ namespace side_marks
     }
   }
 
-  /// `cleartablevalues`: a string value is marked (kept), any other unmarked value goes.
+  /**
+   * `cleartablevalues`: a string value is marked (kept), any other unmarked value goes.
+   */
   void ClearTableValues(
     GCObject* tableList
   )
@@ -1441,7 +1615,9 @@ namespace side_marks
     }
   }
 
-  /// `sweeplist(list, nullptr, state, 0)`: a survivor's header is written only if it carries bit 0.
+  /**
+   * `sweeplist(list, nullptr, state, 0)`: a survivor's header is written only if it carries bit 0.
+   */
   int SweepList(
     GCObject** const listHeadLink,
     lua_State* const state

@@ -23,7 +23,9 @@ namespace
 
   // ---- The root ----
 
-  /** All that the root holds, and why it cannot be elsewhere. */
+  /**
+   * All that the root holds, and why it cannot be elsewhere.
+   */
   const std::map<std::string, std::string> kRoot{
     {".clang-format", "clang-format looks for it from the source upwards"},
     {".clang-tidy", "clang-tidy looks for it from the source upwards"},
@@ -39,6 +41,7 @@ namespace
     {"LEGAL.md", "whoever takes the code sees it"},
     {"LICENSE", "GitHub reads it there"},
     {"README.md", "GitHub shows it"},
+    {"README.ru.md", "README.md in Russian, which links to it beside itself"},
     {"build.ps1", "builds x86, the editor and FAF's folder, which no command does yet"},
     {"ruff.toml", "ruff looks for it from the script upwards"},
     {"run_tracy.bat", "gets the Tracy profiler, which is no part of the project"},
@@ -46,7 +49,9 @@ namespace
     {kCmd, "the command, for cmd and PowerShell"},
   };
 
-  /** The names of all that git tracks, without a text: a file in the root may be of any kind. */
+  /**
+   * The names of all that git tracks, without a text: a file in the root may be of any kind.
+   */
   const Texts& Tracked()
   {
     static const Texts names = [] {
@@ -120,7 +125,9 @@ namespace
 
   // ---- The two files ----
 
-  /** Lines of the two files that do more than to find CMake and to hand on what was typed. */
+  /**
+   * Lines of the two files that do more than to find CMake and to hand on what was typed.
+   */
   Breaches LogicInTheStarters(
     const Texts& texts
   )
@@ -221,13 +228,12 @@ namespace
     {".github/workflows/check-files.yml", "builds only the rules"},
     {".github/workflows/linux-client.yml",
      "one step for each line of its check, cmake/launch/checks/linux-client.cmake"},
-    {".github/workflows/macos-vulkan.yml", "builds only one test"},
+    {".github/workflows/macos-vulkan.yml", "builds only the tests that a Mac answers in its own way"},
     {".github/workflows/net-compat.yml", "one step for each line of its check"},
     {".github/workflows/release-checks.yml", "one step for each line of its check"},
     {".github/workflows/replay-check.yml", "builds the commit that somebody chose"},
     {".github/workflows/replay-parity.yml", "builds the commit that somebody chose"},
     {".github/workflows/windows-commands.yml", "builds only the rules"},
-    {"tools/coverage/report.sh", "`scfa coverage` starts it"},
     {"tools/test-lua-arena.sh", "a program of a few files, without the engine"},
   };
 
@@ -235,7 +241,7 @@ namespace
   {
     static const Texts texts = [] {
       const std::regex kind(
-        R"(.*\.(bat|cmd|cmake|command|cpp|gradle|h|js|json|kts|md|ps1|py|sh|toml|txt|ya?ml)|.*(Dockerfile[^/]*|/scfa-launch)|scfa|\.gitattributes)"
+        R"(.*\.(bat|cmd|cmake|command|cpp|gradle|h|js|json|kts|md|ps1|py|sh|tmpl|toml|txt|ya?ml)|(.*/)?([^./]+|Dockerfile[^/]*)|\.gitattributes)"
       );
       Texts all;
       for (const auto& [file, none] : Tracked()) {
@@ -327,6 +333,117 @@ namespace
     ExpectFound(SecondWays, texts, "tools/test-lua-arena.sh", "it builds no more");
   }
 
+  // ---- The scripts that are left ----
+
+  constexpr const char* kScripts = "docs/development/SCRIPTS.md";
+
+  /**
+   * Its ending says it, or a first line that names the program to start it with.
+   */
+  bool IsAScript(
+    const std::string& file,
+    const std::string& text
+  )
+  {
+    static const std::regex script(R"(.*\.(bat|cmd|command|ps1|py|sh))");
+    static const std::regex other(R"(.*\.(cmake|js))"); // the command itself, and what is not listed
+    return std::regex_match(file, script) || (text.starts_with("#!") && !std::regex_match(file, other));
+  }
+
+  /**
+   * Scripts that no row of the page names, and paths of the page without a script.
+   */
+  Breaches ScriptsWithoutARow(
+    const Texts& texts
+  )
+  {
+    static const std::regex row(R"(\| (\[`[^|]+) \|( [^|]+ \|){3,4})");
+    static const std::regex path(R"((\[)?`([^`]+)`)"); // a link, or the name of a file in the folder before it
+    Breaches breaches;
+    std::set<std::string> named;
+    const auto page = texts.find(kScripts);
+    for (const auto& [number, line] : Lines(page == texts.end() ? "" : page->second)) {
+      std::smatch cells;
+      if (!std::regex_match(line, cells, row)) {
+        continue;
+      }
+      const std::string files = cells[1];
+      std::string folder;
+      for (std::sregex_iterator it(files.begin(), files.end(), path), end; it != end; ++it) {
+        const bool isLink = (*it)[1].matched;
+        const std::string place = (isLink ? "" : folder) + (*it)[2].str();
+        bool any = false;
+        if (isLink && place.ends_with('/')) {
+          folder = place;
+          any = place != "launch/" && std::next(it) != end && !(*std::next(it))[1].matched; // its names follow
+        }
+        for (const auto& [file, text] : texts) {
+          if ((file == place || (place == "launch/" && file.starts_with(place))) && IsAScript(file, text)) {
+            named.insert(file);
+            any = true;
+          }
+        }
+        if (!any) {
+          breaches.push_back(
+            {kScripts,
+             number,
+             "no script is at " + place,
+             "the page tells what is left, and whoever looks for this one finds nothing",
+             "Take the path out of its row"}
+          );
+        }
+      }
+    }
+    for (const auto& [file, text] : texts) {
+      if (IsAScript(file, text) && !named.contains(file)) {
+        breaches.push_back(
+          {file,
+           1,
+           "a script without a row in " + std::string(kScripts),
+           "it needs its language on each computer, and nobody knows later who still uses it",
+           "Make it a command or a program in C++. One that cannot be either gets a row with the reason: " +
+             std::string(kRule)}
+        );
+      }
+    }
+    return breaches;
+  }
+
+  TEST(
+    EntryRules,
+    EachScriptHasItsRow
+  )
+  {
+    ExpectKept([](const Texts&) {
+      return ScriptsWithoutARow(Everything());
+    });
+  }
+
+  TEST(
+    EntryRules,
+    EachScriptHasItsRow_FindsEach
+  )
+  {
+    // Two lie in a folder that the page names, and the last has no ending.
+    for (const char* const file :
+         {"scripts/new.py", "tools/new/run.ps1", "tools/netbench/new.py", "tools/netbench/run.sh", "tools/new/start"}) {
+      Texts texts = Everything();
+      texts[file] = "#!/bin/sh\n";
+      ExpectFound(ScriptsWithoutARow, texts, file, "without a row");
+    }
+    for (const char* const file : {"tools/test-lua-arena.sh", "tools/netbench/report.py"}) {
+      Texts texts = Everything();
+      texts.erase(file);
+      ExpectFound(ScriptsWithoutARow, texts, kScripts, std::string("no script is at ") + file);
+    }
+    ExpectFound(
+      ScriptsWithoutARow,
+      Planted(Everything(), kScripts, "`capture.ps1` `analyze.ps1` `diffimage.ps1`", ""),
+      kScripts,
+      "no script is at tools/scenarios/ring-gpu/"
+    );
+  }
+
   // ---- Places ----
 
   /**
@@ -343,7 +460,9 @@ namespace
     });
   }
 
-  /** Texts that name the command where it is not, or a file to double-click that is not there. */
+  /**
+   * Texts that name the command where it is not, or a file to double-click that is not there.
+   */
   Breaches PlacesThatAreNotThere(
     const Texts& texts
   )
@@ -444,7 +563,9 @@ namespace
 
   // ---- Calls ----
 
-  /** Scripts, workflows and guides that call the command by its path with a word that it does not know. */
+  /**
+   * Scripts, workflows and guides that call the command by its path with a word that it does not know.
+   */
   Breaches CallsOfNoCommand(
     const Texts& texts
   )
@@ -558,7 +679,9 @@ namespace
 
   // ---- The workflows ----
 
-  /** Workflows that miss a change of the command, and what the one that types it has lost. */
+  /**
+   * Workflows that miss a change of the command, and what the one that types it has lost.
+   */
   Breaches WorkflowsThatMissTheCommand(
     const Texts& texts
   )
@@ -588,7 +711,7 @@ namespace
     const auto typed = texts.find(kTyped);
     const std::string text = typed == texts.end() ? "" : typed->second;
     for (const char* const part :
-         {"\n  pull_request:\n", "ubuntu-", "macos-", "windows-", "tests/launch/on-each-system.cmake"}) {
+         {"\n  pull_request:\n", "ubuntu-", "xcode-", "windows-", "tests/launch/on-each-system.cmake"}) {
       if (!text.contains(part)) {
         breaches.push_back(
           {kTyped,
@@ -632,7 +755,7 @@ namespace
       windows,
       "not for scfa.cmd"
     );
-    ExpectFound(WorkflowsThatMissTheCommand, Planted(Checkout(), typed, "macos-26, ", ""), typed, "it lost macos-");
+    ExpectFound(WorkflowsThatMissTheCommand, Planted(Checkout(), typed, "xcode-27, ", ""), typed, "it lost xcode-");
     ExpectFound(
       WorkflowsThatMissTheCommand,
       Planted(Checkout(), typed, "  pull_request:\n", "  pull_request:\n    paths: [src/**]\n"),

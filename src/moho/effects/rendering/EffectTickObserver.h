@@ -25,7 +25,9 @@ namespace moho
     NotVisible, // an emitter made only if a camera sees it (`EFFECT_CREATEIFVISIBLE`) that none saw
   };
 
-  /** One effect's tick: what it put in the particle buffer, and where an emitter is (no random in it). */
+  /**
+   * One effect's tick: what it put in the particle buffer, and where an emitter is (no random in it).
+   */
   struct SEffectTick
   {
     std::uint32_t particles = 0;
@@ -40,18 +42,26 @@ namespace moho
   class IEffectTickObserver
   {
   public:
-    /** After each `OnTick` of an emitter, a trail or a beam (also one that ended in it). */
+    /**
+     * After each `OnTick` of an emitter, a trail or a beam (also one that ended in it).
+     */
     virtual void OnEffectTicked(const IEffect& effect, const SEffectTick& tick) = 0;
-    /** An effect ends itself, just before its `DestroyEffect`. */
+    /**
+     * An effect ends itself, just before its `DestroyEffect`.
+     */
     virtual void OnEffectEnding(const IEffect& effect, EEffectEnd why) = 0;
-    /** `DestroyEffect`, for every reason, once per call (on the thread that commits it). */
+    /**
+     * `DestroyEffect`, for every reason, once per call (on the thread that commits it).
+     */
     virtual void OnEffectDestroyed(const IEffect& effect) = 0;
 
   protected:
     ~IEffectTickObserver() = default;
   };
 
-  /** Null in the game. */
+  /**
+   * Null in the game.
+   */
   extern IEffectTickObserver* gEffectTickObserver;
 
   /**

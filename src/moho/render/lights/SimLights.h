@@ -20,11 +20,15 @@ namespace moho
 // Sim thread only.
 namespace moho::lights
 {
-  // A new light. With an entity it follows that entity bone (`bone` < 0: the entity's own transform); without one it
-  // stays at `world`. Returns the handle (never 0).
+  /**
+   * A new light. With an entity it follows that entity bone (`bone` < 0: the entity's own transform); without one it
+   * stays at `world`. Returns the handle (never 0).
+   */
   std::uint32_t SimLightCreate(Sim* sim, Entity* entity, int bone, const float (&world)[3]);
 
-  // False when the handle is unknown (destroyed, or its entity died).
+  /**
+   * False when the handle is unknown (destroyed, or its entity died).
+   */
   bool SimLightSetColour(Sim* sim, std::uint32_t id, float r, float g, float b, float radius, float intensity);
   bool
   SimLightSetOffset(Sim* sim, std::uint32_t id, float x, float y, float z); // bone-local (or world, without an entity)
@@ -34,12 +38,18 @@ namespace moho::lights
   bool SimLightSetSpot(Sim* sim, std::uint32_t id, float dx, float dy, float dz, float coneDegrees);
   bool SimLightDestroy(Sim* sim, std::uint32_t id);
 
-  // Writes this tick records; drops the lights whose entity is gone. Called once per sim tick after the effects ticked.
+  /**
+   * Writes this tick records; drops the lights whose entity is gone. Called once per sim tick after the effects ticked.
+   */
   void SimLightsTick(Sim* sim);
 
-  // The sim is going away: forget its lights.
+  /**
+   * The sim is going away: forget its lights.
+   */
   void SimLightsOnSimDestroyed(Sim* sim);
 
-  // Number of live lights of the sim (diagnostics, tests).
+  /**
+   * Number of live lights of the sim (diagnostics, tests).
+   */
   std::uint32_t SimLightCount(Sim* sim);
 } // namespace moho::lights

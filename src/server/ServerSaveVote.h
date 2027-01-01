@@ -82,7 +82,9 @@ namespace scfa::server
       return std::nullopt;
     }
 
-    /** A voter's answer; ignored from anyone else, after the vote, or once they answered. */
+    /**
+     * A voter's answer; ignored from anyone else, after the vote, or once they answered.
+     */
     void Answer(
       const std::int32_t uid,
       const bool yes
@@ -103,7 +105,9 @@ namespace scfa::server
       }
     }
 
-    /** A player left the game or lost the connection: a vote they are in can't be unanimous. */
+    /**
+     * A player left the game or lost the connection: a vote they are in can't be unanimous.
+     */
     void Left(
       const std::int32_t uid
     )
@@ -119,7 +123,9 @@ namespace scfa::server
       }
     }
 
-    /** True once, when every voter has said yes: the caller saves now and reports with `Saved`. */
+    /**
+     * True once, when every voter has said yes: the caller saves now and reports with `Saved`.
+     */
     [[nodiscard]] bool Tick(
       const double now
     )
@@ -148,7 +154,9 @@ namespace scfa::server
       return false;
     }
 
-    /** How the save went: `fileOrWhy` is the save's file name, or why it failed. */
+    /**
+     * How the save went: `fileOrWhy` is the save's file name, or why it failed.
+     */
     void Saved(
       const bool ok,
       const std::string& fileOrWhy
@@ -165,7 +173,9 @@ namespace scfa::server
       mChanged = true;
     }
 
-    /** The state to send when it changed since the last call; none otherwise. */
+    /**
+     * The state to send when it changed since the last call; none otherwise.
+     */
     [[nodiscard]] std::optional<remote::SSaveVoteState> TakeChange()
     {
       if (!mChanged) {

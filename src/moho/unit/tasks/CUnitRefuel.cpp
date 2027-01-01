@@ -31,12 +31,16 @@
 
 namespace
 {
-  // Fuel is treated as "full" slightly below 1.0 so a tick of consumption
-  // while docked cannot push the task back out of its completion test.
+  /**
+   * Fuel is treated as "full" slightly below 1.0 so a tick of consumption
+   * while docked cannot push the task back out of its completion test.
+   */
   constexpr float kRefuelCompleteFuelRatio = 0.99f;
-  // Cosine of the largest heading error tolerated before the platform is
-  // allowed to grab the unit; a landing unit must be nearly aligned with the
-  // attach facing (land units skip the test entirely).
+  /**
+   * Cosine of the largest heading error tolerated before the platform is
+   * allowed to grab the unit; a landing unit must be nearly aligned with the
+   * attach facing (land units skip the test entirely).
+   */
   constexpr float kAttachFacingAlignment = 0.95f;
 
   [[nodiscard]] moho::ETaskState NextTaskState(
@@ -60,7 +64,9 @@ namespace
     return unit.mVarDat.mHealth == unit.mVarDat.mMaxHealth;
   }
 
-  /** Local +Z ("forward") of an orientation, in world space. */
+  /**
+   * Local +Z ("forward") of an orientation, in world space.
+   */
   [[nodiscard]] moho::math::Vector3f OrientationForwardAxis(
     const moho::math::Quaternionf& orientation
   ) noexcept
@@ -330,7 +336,12 @@ namespace moho
           SIM_SharedWrite(
             unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~(1ull << UNITSTATE_ForceSpeedThrough)
           );
+          // Added in our engine implementation: a script of the landing's start can end the order and delete this task.
+          const bool* const destroyed = mDestroyFlag;
           IAiCommandDispatchImpl::IssueCarrierLandTask(platform, this);
+          if (IsTaskDestroyed(destroyed)) {
+            return 0;
+          }
           mTaskState = NextTaskState(mTaskState);
           mHasTransportReservation = true;
           return 0;
@@ -359,6 +370,7 @@ namespace moho
         VTransform launchTransform{
           moho::math::Vector3f{0.0f, 0.0f, 0.0f}, moho::math::Quaternionf{1.0f, 0.0f, 0.0f, 0.0f}
         };
+        const bool* const destroyed = mDestroyFlag;
         if (transport != nullptr) {
           transport->TransportRemoveFromStorage(unit, launchTransform);
         }
@@ -377,7 +389,10 @@ namespace moho
           unit->UnitMotion->SetImmediateVelocity(launchVelocity, launchTransform.orient_);
         }
 
-        mTaskState = NextTaskState(mTaskState);
+        // Added in our engine implementation: unless a script of the launch ended the order and deleted this task.
+        if (!IsTaskDestroyed(destroyed)) {
+          mTaskState = NextTaskState(mTaskState);
+        }
         return 1;
       }
 
@@ -441,7 +456,9 @@ namespace moho
 
       SNavGoal goal = SingleCellGoalAt(attachPosition, unit->GetFootprint());
       goal.mLayer = LAYER_Land;
-      NewMoveTask(goal, this, 0, nullptr, 0);
+      if (!NewMoveTask(goal, this, 0, nullptr, 0)) {
+        return 1;
+      }
 
       if (unit->UnitMotion != nullptr) {
         unit->UnitMotion->mHeight = attachPosition.y;
@@ -472,7 +489,9 @@ namespace moho
           unit->UnitMotion->mHeight = scfa::pInf;
         }
 
-        if (transport->TransportAttachUnit(unit)) {
+        const bool* const destroyed = mDestroyFlag;
+        // Added in our engine implementation: a script of the attaching can end the order and delete this task.
+        if (transport->TransportAttachUnit(unit) && !IsTaskDestroyed(destroyed)) {
           mTaskState = NextTaskState(mTaskState);
           mHasTransportReservation = false;
         }
@@ -486,13 +505,19 @@ namespace moho
       // detaches it and a move task lifts it back into the air layer.
       if (unit->mUnitVarDat.mFuelRatio > kRefuelCompleteFuelRatio && IsRepairedForUndock(*unit)) {
         if (transport != nullptr) {
+          const bool* const destroyed = mDestroyFlag;
           transport->TransportDetachUnit(unit);
+          // Added in our engine implementation: a script of the detaching ended the order and deleted this task.
+          if (IsTaskDestroyed(destroyed)) {
+            return 10;
+          }
         }
 
         SNavGoal goal = SingleCellGoalAt(unit->GetPosition(), unit->GetFootprint());
         goal.mLayer = LAYER_Air;
-        NewMoveTask(goal, this, 0, nullptr, 0);
-        mTaskState = NextTaskState(mTaskState);
+        if (NewMoveTask(goal, this, 0, nullptr, 0)) {
+          mTaskState = NextTaskState(mTaskState);
+        }
       }
       return 10;
 

@@ -4,6 +4,7 @@
 
 #include "moho/console/CConCommand.h"
 #include "moho/core/MemoryPool.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
 namespace moho
 {
@@ -38,7 +39,9 @@ namespace moho
       std::atomic_flag& mFlag;
     };
 
-    // Blocks per chunk: about 64 KB of objects, at least 64 of them.
+    /**
+     * Blocks per chunk: about 64 KB of objects, at least 64 of them.
+     */
     [[nodiscard]] std::size_t ChunkBlocks(
       const std::size_t blockSize
     ) noexcept
@@ -51,7 +54,17 @@ namespace moho
   CTypePool::CTypePool(
     const std::size_t blockSize
   ) noexcept
+    : CTypePool(blockSize, sim_TypePools, ChunkBlocks(blockSize))
+  {}
+
+  CTypePool::CTypePool(
+    const std::size_t blockSize,
+    const bool& wanted,
+    const std::size_t chunkBlocks
+  ) noexcept
     : mBlockSize(blockSize)
+    , mWanted(&wanted)
+    , mChunkBlocks(chunkBlocks)
   {}
 
   void* CTypePool::Allocate(
@@ -59,18 +72,31 @@ namespace moho
   )
   {
     if (size == mBlockSize) {
-      const CSpin lock(mLock);
-      if (mState < 0) {
-        mState = sim_TypePools ? 1 : 0;
+      std::size_t refused = 0; // told without the lock: a game that ends there would leave the others spinning on it
+      {
+        const CSpin lock(mLock);
+        if (mState < 0) {
+          if (*mWanted) {
+            const scfa::WithRefusalRule throwing{scfa::RefusalRule()};
+            try {
+              mPool = new MemoryPool(mBlockSize, mChunkBlocks);
+            } catch (const scfa::MemoryRefused& refusal) {
+              refused = refusal.Bytes();
+            }
+          }
+          if (refused == 0) { // else the next request asks again
+            mState = mPool != nullptr ? 1 : 0;
+          }
+        }
         if (mState == 1) {
-          mPool = new MemoryPool(mBlockSize, ChunkBlocks(mBlockSize));
+          if (void* const block = mPool->Allocate()) {
+            return block;
+          }
+          refused = size;
         }
       }
-      if (mState == 1) {
-        if (void* const block = mPool->Allocate()) {
-          return block;
-        }
-        throw std::bad_alloc();
+      if (refused != 0) {
+        scfa::MemoryRefused::Throw(refused);
       }
     }
     return ::operator new(size);

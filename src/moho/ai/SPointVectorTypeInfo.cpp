@@ -334,9 +334,11 @@ void moho::register_SPointVectorVectorTypeStartup()
 
 namespace
 {
-  // `SPointVectorSerializer` is now a genuine namespace-scope global
-  // (declared above), so its constructor already runs unconditionally at
-  // static-init time; this bootstrap no longer needs to force it.
+  /**
+   * `SPointVectorSerializer` is now a genuine namespace-scope global
+   * (declared above), so its constructor already runs unconditionally at
+   * static-init time; this bootstrap no longer needs to force it.
+   */
   struct SPointVectorTypeInfoBootstrap
   {
     SPointVectorTypeInfoBootstrap()

@@ -3,13 +3,16 @@
 #include "moho/render/WideBloomRenderer.h"
 
 #include <algorithm>
+#include <string>
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/GpuDriven.h"
 #include "moho/console/CConCommand.h"
+#include "moho/render/EffectCover.h"
 #include "moho/render/ID3DRenderTarget.h"
+#include "moho/render/LeanBloom.h"
 #include "moho/render/WideBloomShader.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/math/IVector2.h"
@@ -37,7 +40,9 @@ namespace moho
 
   namespace
   {
-    // The bloom targets' format (CBloomRenderer::Init).
+    /**
+     * The bloom targets' format (CBloomRenderer::Init).
+     */
     constexpr int kGlowTargetFormat = 2;
   } // namespace
 
@@ -130,12 +135,49 @@ namespace moho
     return true;
   }
 
+  bool WideBloomRenderer::Joins(
+    const int glowWidth,
+    const int glowHeight,
+    const float room
+  )
+  {
+    if (!LeanBloom::Get().JoinsWide() || !IsActive()) {
+      return false;
+    }
+    if (!mJoinedTried) {
+      mJoinedTried = true;
+      const std::string source = std::string("#define WIDE_JOINED 1\n") + kWideBloomShaderSource;
+      scfa::gal::GpuProgramDesc desc{};
+      desc.source = source.c_str();
+      desc.sourceBytes = source.size();
+      desc.vertexEntry = "WideVS";
+      desc.depthTest = false;
+      desc.depthWrite = false;
+      desc.cullBackFaces = false;
+      desc.sampler = scfa::gal::GpuSampler::LinearClamp;
+      desc.name = "BloomWideJoined";
+      desc.pixelEntry = "UpPS";
+      desc.blend = scfa::gal::GpuBlend::Sum;
+      desc.colorWriteMask = 0x0FU; // the bloom's alpha is added to the head's, as its own pass does
+      mJoinedUp = mDevice->CreateGpuProgram(desc);
+      desc.name = "BloomWideJoinedRoom";
+      desc.pixelEntry = "RoomPS";
+      desc.blend = scfa::gal::GpuBlend::Screen;
+      desc.colorWriteMask = 0x07U;
+      mJoinedRoom = mDevice->CreateGpuProgram(desc);
+    }
+    // The bloom's own pass keeps to the room only where frame.fx has the technique for it, so it is asked as well.
+    return mJoinedUp != nullptr && mJoinedRoom != nullptr && glowWidth > 1 && glowHeight > 1 &&
+      EnsureLevels(glowWidth, glowHeight) && (room <= 0.0f || effectcover::BindBloomRoom(room));
+  }
+
   void WideBloomRenderer::Render(
     const int head,
     const std::shared_ptr<ID3DRenderTarget>& glow,
     const int glowWidth,
     const int glowHeight,
-    const float room
+    const float room,
+    const bool joined
   )
   {
     if (!mSupported || !glow || glowWidth <= 1 || glowHeight <= 1 || !EnsureLevels(glowWidth, glowHeight)) {
@@ -152,6 +194,11 @@ namespace moho
     std::shared_ptr<CD3DDepthStencil> activeDepthStencil;
     ID3DDepthStencil* const depthStencil = device->GetDepthStencil(activeDepthStencil).get();
 
+    ID3DRenderTarget::SurfaceHandle bloom{}; // read by the joined last pass
+    if (joined) {
+      (void)glow->GetSurface(bloom);
+    }
+
     // One full-target triangle from `source` (`sourceWidth` by `sourceHeight`) into the bound
     // target (`width` by `height`) with `program`.
     const auto pass = [&](
@@ -162,7 +209,8 @@ namespace moho
                         const int width,
                         const int height,
                         const float weight,
-                        const float threshold
+                        const float threshold,
+                        const bool withBloom = false
                       ) {
       ID3DRenderTarget::SurfaceHandle surface{};
       (void)source->GetSurface(surface);
@@ -191,6 +239,7 @@ namespace moho
       draw.bindings.constants = constants;
       draw.bindings.constantBytes = sizeof(constants);
       draw.bindings.targets[0] = surface.get();
+      draw.bindings.targets[1] = withBloom ? bloom.get() : nullptr;
       draw.vertexCountPerInstance = 3U;
       draw.instanceCount = 1U;
       mDevice->DrawGpuProgram(draw);
@@ -218,19 +267,22 @@ namespace moho
       pass(mUp.get(), smaller.target, smaller.width, smaller.height, larger.width, larger.height, 1.0f, 0.0f);
     }
 
-    // Onto the head: the average of the four levels, times the strength.
+    // Onto the head: the average of the four levels, times the strength; with ren_BloomLean 2 and the bloom itself.
     device->SetRenderTarget2(head, false, 0, 1.0f, 0);
     const int headWidth = device->GetHeadWidth(static_cast<unsigned int>(head));
     const int headHeight = device->GetHeadHeight(static_cast<unsigned int>(head));
+    const std::shared_ptr<scfa::gal::GpuProgram>& last =
+      joined ? (room > 0.0f ? mJoinedRoom : mJoinedUp) : (room > 0.0f ? mRoom : mUp);
     pass(
-      room > 0.0f ? mRoom.get() : mUp.get(),
+      last.get(),
       mLevels[0].target,
       mLevels[0].width,
       mLevels[0].height,
       headWidth,
       headHeight,
       std::min(ren_BloomWide, 2.0f) / static_cast<float>(kLevels),
-      0.0f
+      0.0f,
+      joined
     );
 
     device->SetViewport(&savedPos, &savedSize, savedMinZ, savedMaxZ);

@@ -355,6 +355,53 @@ ForkThread(function()
         WaitSeconds(60)
         return
     end
+    if AB_SCENE == 'firstunits' then
+        -- eight factories of four factions build six kinds of unit each, one every few seconds and none seen before: what the
+        -- first unit of a kind costs the frame that draws it (ren_UnitReadAhead)
+        WaitUntil(16)
+        brainA:GiveStorage('MASS', 1000000)
+        brainA:GiveStorage('ENERGY', 10000000)
+        brainA:GiveResource('MASS', 1000000)
+        brainA:GiveResource('ENERGY', 10000000)
+        local land = { ue = { '0103', '0201', '0202', '0205', '0303', '0304' }, ua = { '0103', '0201', '0202', '0205', '0303', '0304' },
+            ur = { '0103', '0107', '0202', '0205', '0303', '0304' }, xs = { '0103', '0201', '0202', '0205', '0303', '0304' } }
+        local air = { '0101', '0102', '0103', '0204', '0303', '0304' }
+        for i, faction in ipairs(FACTIONS) do
+            for j, kinds in ipairs({ land[faction], air }) do
+                local fx, fz = AB_TX - 42 + (i - 1) * 28, AB_TZ - 14 + (j - 1) * 28
+                local factory = CreateUnitHPR(faction .. 'b030' .. j, brainA.Name, fx, GetTerrainHeight(fx, fz), fz, 0, 0, 0)
+                Say(string.format('FIRST factory %sb030%d: %s', faction, j, tostring(factory ~= nil)))
+                if factory then
+                    local queued = 0
+                    for k, kind in ipairs(kinds) do
+                        local id = faction .. (j == 1 and 'l' or 'a') .. kind
+                        local bp = __blueprints[id]
+                        if bp then
+                            -- every kind takes about as long, so the factories bring a new one every half second
+                            if queued == 0 then factory:SetBuildRate(bp.Economy.BuildTime / 4) end
+                            IssueBuildFactory({ factory }, id, 1)
+                            queued = queued + 1
+                        end
+                    end
+                    ForkThread(function()
+                        local seen = 0
+                        while seen < queued and not factory.Dead do
+                            local unit = factory.UnitBeingBuilt
+                            if unit and not unit.FirstSeen then
+                                unit.FirstSeen = true
+                                seen = seen + 1
+                                factory:SetBuildRate(unit:GetBlueprint().Economy.BuildTime / 4)
+                                Say(string.format('FIRST unit %s', unit.UnitId or unit:GetUnitId()))
+                            end
+                            WaitTicks(1)
+                        end
+                    end)
+                end
+                WaitTicks(5)
+            end
+        end
+        return
+    end
     if AB_SCENE == 'orders' then
         -- slow tanks on patrol, one with an attack order on an immortal building, one assisted by an engineer: with everything selected and
         -- Shift held (orders_input.txt) their order lines cross the ground the camera looks at (AB_TX, AB_TZ)

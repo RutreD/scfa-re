@@ -14,13 +14,17 @@ namespace fa::x87::detail
   {
     constexpr Reg kLn2 = Rom(0x5, 0x8b90bfbe8e7bcd5e, -1);
 
-    /// The terms of 2^d - 1 after d ln 2, d the distance from a table point: even powers, then odd.
+    /**
+     * The terms of 2^d - 1 after d ln 2, d the distance from a table point: even powers, then odd.
+     */
     constexpr Reg kExpNearEven[3] =
       {Rom(0x4, 0x0000000000000000, -1), Rom(0x5, 0x55555555397fffd4, -5), Rom(0x5, 0xb05c3dd3901cea50, -10)};
     constexpr Reg kExpNearOdd[3] =
       {Rom(0x5, 0x555555555555584f, -3), Rom(0x4, 0x44444444250ced0c, -7), Rom(0x6, 0x806988938f4f2318, -13)};
 
-    /// The terms after t + t^2 / 2 of e^t - 1, t = x ln 2, |x| < 1/4: even powers, then odd.
+    /**
+     * The terms after t + t^2 / 2 of e^t - 1, t = x ln 2, |x| < 1/4: even powers, then odd.
+     */
     constexpr Reg kExpEven[5] = {
       Rom(0x5, 0x555555555555558b, -5),
       Rom(0x5, 0xb05b05b05afd42f4, -10),
@@ -36,7 +40,9 @@ namespace fa::x87::detail
       Rom(0x6, 0xba8b65b40f9c0ce8, -26)
     };
 
-    /// 2^c - 1 for c = 66/128, 70/128, ..., 126/128, then 33/128, 35/128, ..., 63/128; below, for -c.
+    /**
+     * 2^c - 1 for c = 66/128, 70/128, ..., 126/128, then 33/128, 35/128, ..., 63/128; below, for -c.
+     */
     constexpr Reg kExpPositivePoints[32] = {
       Rom(0x6, 0xdfb23c651a2ef221, -2), Rom(0x7, 0x5feb564267c8bf6f, -2), Rom(0x7, 0xe2f336cf4e62105d, -2),
       Rom(0x4, 0x346ccda249764072, -1), Rom(0x4, 0x78d74c8abb9b15cc, -1), Rom(0x4, 0xbec14fef2727c5cf, -1),
@@ -69,7 +75,9 @@ namespace fa::x87::detail
       Rom(0x4, 0x8041035735be183c, -2, true), Rom(0x4, 0x9ff6c57a12a08945, -2, true)
     };
 
-    /// 2^x - 1 for 0 < |x| < 1.
+    /**
+     * 2^x - 1 for 0 < |x| < 1.
+     */
     [[nodiscard]] inline Ext ExpMinusOne(
       const Ext& x
     ) noexcept
@@ -101,7 +109,9 @@ namespace fa::x87::detail
     }
   } // namespace microcode
 
-  /// f2xm1: 2^x - 1 for |x| <= 1. Beyond it the instruction is undefined; Intel leaves the operand.
+  /**
+   * f2xm1: 2^x - 1 for |x| <= 1. Beyond it the instruction is undefined; Intel leaves the operand.
+   */
   [[nodiscard]] inline Ext F2xm1(
     const Ext& x
   ) noexcept

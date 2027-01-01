@@ -55,7 +55,7 @@ expect:
     - { uids: [1, 2, 3], pattern: 'ignoring issue of cmd id' }
     - { uids: [2], suffix: '-rejoin', pattern: 'ignoring issue of cmd id' }
     - { uids: [1, 3], pattern: 'has been abandoned by all players' }
-    - { uids: [1, 3], pattern: 'checksum does not match|mismatched' }
+    - { uids: [1, 3], pattern: 'checksum does not match|[1-9][0-9]* mismatched' }
     - { uids: [1, 3], pattern: 'rejoin-test: order back \d+ from source [13] ' }
-    - { uids: [2], suffix: '-rejoin', pattern: 'checksum does not match|mismatched' }
+    - { uids: [2], suffix: '-rejoin', pattern: 'checksum does not match|[1-9][0-9]* mismatched' }
     - { uids: [2], suffix: '-rejoin', pattern: 'REJOIN: refused' }

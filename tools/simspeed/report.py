@@ -2,7 +2,7 @@
 
 usage: report.py --out <dir> <results dir or series file>...
 
-Reads every *.json.gz series file below the given paths (tools/parity-data/shard.py --perf --load-trace writes them
+Reads every *.json.gz series file below the given paths (scfa_replays shard --perf --load-trace writes them
 to <results>/series), or a local run's <base>.tt / <base>.lt / <base>.log triple (headless --tick-times,
 --load-trace and SCFA_LUAGC_TIMING=1) given as <base>.lt.
 
@@ -171,7 +171,7 @@ def cross_cpu(series):
 
 
 def probe_curves(paths):
-    """The probe runs shard.py --load-trace plays before its replays (<results>/probe/<n>.lt and .log, cpu.txt):
+    """The probe runs `shard --load-trace` plays before its replays (<results>/probe/<n>.lt and .log, cpu.txt):
     one merged curve per CPU model."""
     runs = {}
     for p in paths:

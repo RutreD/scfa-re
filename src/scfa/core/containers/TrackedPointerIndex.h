@@ -56,7 +56,9 @@ namespace scfa
       }
     }
 
-    /** `key` must not be in the index. */
+    /**
+     * `key` must not be in the index.
+     */
     Entry& Insert(
       const RRef& key,
       const WriteArchive::TrackedPointerRecord& record
@@ -105,7 +107,9 @@ namespace scfa
       std::uint32_t tag = 0u;
     };
 
-    /** The addresses themselves, not `std::hash`: Microsoft's goes over them byte by byte. */
+    /**
+     * The addresses themselves, not `std::hash`: Microsoft's goes over them byte by byte.
+     */
     [[nodiscard]] static std::uint64_t Hash(
       const RRef& key
     ) noexcept

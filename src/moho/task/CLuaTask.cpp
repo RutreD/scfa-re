@@ -7,7 +7,6 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstdlib>
-#include <new>
 #include <string>
 #include <typeinfo>
 
@@ -198,7 +197,9 @@ namespace
 {
   moho::ILuaThreadRouting* sThreadRouting = nullptr;
 
-  /** Around one resume of a thread that belongs to one player. */
+  /**
+   * Around one resume of a thread that belongs to one player.
+   */
   struct SThreadRoutingScope
   {
     moho::ILuaThreadRouting* routing;
@@ -340,14 +341,12 @@ int moho::cfunc_WaitForL(
   }
 
   CLuaTask* const luaTask = state->m_luaTask;
-  CWaitForTask* const waitTask = new (std::nothrow) CWaitForTask(eventObject);
-  if (waitTask != nullptr) {
-    CTaskThread* const taskThread = luaTask->mOwnerThread;
-    waitTask->mAutoDelete = true;
-    waitTask->mOwnerThread = taskThread;
-    waitTask->mSubtask = taskThread->mTaskTop;
-    taskThread->mTaskTop = waitTask;
-  }
+  CWaitForTask* const waitTask = new CWaitForTask(eventObject);
+  CTaskThread* const taskThread = luaTask->mOwnerThread;
+  waitTask->mAutoDelete = true;
+  waitTask->mOwnerThread = taskThread;
+  waitTask->mSubtask = taskThread->mTaskTop;
+  taskThread->mTaskTop = waitTask;
 
   lua_pushnumber(state->m_state, 0.0);
   (void)lua_gettop(state->m_state);
@@ -806,8 +805,10 @@ void CLuaTaskTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CLuaTaskTypeInfo_2cbdf6,
   moho::register_CLuaTaskTypeInfo

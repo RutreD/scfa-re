@@ -26,7 +26,9 @@ namespace scfa::editor
   };
   inline constexpr int kMapTextureKinds = 4;
 
-  /** How a slot's texture packs the map-wide data. */
+  /**
+   * How a slot's texture packs the map-wide data.
+   */
   enum class MapTexturePack : std::uint8_t
   {
     None,
@@ -37,7 +39,8 @@ namespace scfa::editor
     Macro,    // the Upper albedo of TTerrain, TTerrainXP(Ext), Terrain000 / 050: rgb = colour, a = how much
   };
 
-  /** Where a kind goes for a shader: the slot (0..9), whether its normal-map path (else its albedo), and the packing.
+  /**
+   * Where a kind goes for a shader: the slot (0..9), whether its normal-map path (else its albedo), and the packing.
    */
   struct MapTextureTarget
   {
@@ -51,7 +54,9 @@ namespace scfa::editor
   };
   [[nodiscard]] MapTextureTarget MapTextureTargetOf(const std::string& shader, MapTextureKind kind);
 
-  /** What the lighting texture is made from: the sun, its softness, the occlusion, the sea. */
+  /**
+   * What the lighting texture is made from: the sun, its softness, the occlusion, the sea.
+   */
   struct MapTextureOptions
   {
     float azimuth = 315.0f; // degrees towards the sun, 0 = +x, 90 = +z (SunAnglesOf)
@@ -80,10 +85,13 @@ namespace scfa::editor
     int size
   );
 
-  /** The water's depth over the ground, 0 on land to 1 at the abyss (the lighting texture's red). */
+  /**
+   * The water's depth over the ground, 0 on land to 1 at the abyss (the lighting texture's red).
+   */
   [[nodiscard]] float WaterDepthAt(float ground, const MapTextureOptions& options);
 
-  /** What the specular and the macrotexture are made from: the share of the map each layer shows, its colour, its kind.
+  /**
+   * What the specular and the macrotexture are made from: the share of the map each layer shows, its colour, its kind.
    */
   struct MapPaintLayer
   {
@@ -112,7 +120,9 @@ namespace scfa::editor
     MapPaint& paint
   );
 
-  /** How the paint's textures are made (FAF Studio's MacroChannels / SpecularChannels). */
+  /**
+   * How the paint's textures are made (FAF Studio's MacroChannels / SpecularChannels).
+   */
   struct MapPaintOptions
   {
     float contrast = 0.25f; // macro: lighter and darker in broad patches, this much either way

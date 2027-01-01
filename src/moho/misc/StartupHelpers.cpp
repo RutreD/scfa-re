@@ -4,6 +4,7 @@
 #include "platform/EnvNames.h"
 #include "moho/lua/CScrLuaInitForm.h"
 
+#include "legacy/algorithms/Sort.h"
 #include "legacy/containers/AutoPtr.h"
 #include "legacy/containers/Set.h"
 
@@ -47,6 +48,7 @@
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
+#include "moho/misc/CommandLineWords.h"
 #include "moho/misc/GameFilesUpdate.h"
 #include "moho/misc/ScfaLuaOverrides.h"
 #include "moho/misc/FileWaitHandleSet.h"
@@ -62,6 +64,7 @@
 #include "moho/task/CTaskThread.h"
 #include "lua/LuaCrashDump.h"
 #include "platform/CacheFolder.h"
+#include "platform/NumberText.h"
 
 extern int __argc;
 extern char** __argv;
@@ -70,9 +73,11 @@ namespace
 {
   std::mutex gDiskPathStateLock;
   std::filesystem::path gLaunchDirectory;
-  /// Added in our engine implementation: the mount table the file system was last built from
-  /// (DISK_MountDirectoryNow builds it again with more), and the file systems it replaced, kept for
-  /// threads still reading through them.
+  /**
+   * Added in our engine implementation: the mount table the file system was last built from
+   * (DISK_MountDirectoryNow builds it again with more), and the file systems it replaced, kept for
+   * threads still reading through them.
+   */
   fa::vector<moho::SVFSMountPoint> gMountedPoints;
   std::size_t gStartupMountCount = 0; // gMountedPoints from the data-path script; the rest came later
   std::vector<moho::CVirtualFileSystem*> gRetiredFileSystems;
@@ -82,14 +87,12 @@ namespace
   moho::SAppIdentity gAppIdentity{};
   [[maybe_unused]] std::uint8_t gAqtimeInstrumentationMode = 1; // only written, as in the retail game
   std::once_flag gAppIdentityInitOnce;
-  // The one `CMovieManager` is the client's
-  // (moho/app/StartupClientHelpers.cpp); MOV_GetDuration asks
-  // moho::sMovieManagerPresent for it.
   /**
    * The loaded preferences. `USER_LoadPreferences` assigns its local `auto_ptr`
    * into it and `USER_GetPreferences` `reset`s it with defaults.
    */
   fa::auto_ptr<moho::IUserPrefs> sPreferences;
+  std::atomic<bool> sSuppressPreferenceSaves{false};
 
   constexpr const char* kOptionPrefixes[] = {"/", "-", "+", "\\"};
   constexpr const char* kAdapterAliases[] = {"adapter"};
@@ -126,40 +129,70 @@ namespace
   constexpr float kWordFloatScale = 65536.0f;
 
   /**
-   * Replaces destination with source when destination already exists; otherwise
-   * moves source to destination, logging Win32 error codes on failure.
+   * Puts source in destination's place, or moves it there when there is none. A file that another program, or the game
+   * this one takes over from, holds for a moment is tried again. False, with the error logged, when it stays held.
    */
-  void CopyOrReplacePreferenceFile(
+  bool CopyOrReplacePreferenceFile(
     const wchar_t* const sourcePath,
     const wchar_t* const destinationPath
   )
   {
     if (sourcePath == nullptr || destinationPath == nullptr) {
-      return;
+      return false;
     }
 
-    if (::PathFileExistsW(destinationPath) != FALSE) {
-      if (::ReplaceFileW(destinationPath, sourcePath, nullptr, 0u, nullptr, nullptr) == FALSE) {
-        const DWORD errorCode = ::GetLastError();
-        scfa::Warnf(
-          "could not replace file %s with %s [error %x]",
-          reinterpret_cast<const char*>(destinationPath),
-          reinterpret_cast<const char*>(sourcePath),
-          errorCode
-        );
+    constexpr int kAttempts = 6;
+    constexpr DWORD kWaitMs = 20u;
+    bool replaces = false;
+    DWORD errorCode = ERROR_SUCCESS;
+    for (int attempt = 0; attempt < kAttempts; ++attempt) {
+      if (attempt > 0) {
+        ::Sleep(kWaitMs);
       }
-      return;
+      // Asked each time: a replacement that failed halfway can leave no old file, and then the new one is moved.
+      replaces = ::PathFileExistsW(destinationPath) != FALSE;
+      const BOOL done = replaces ? ::ReplaceFileW(destinationPath, sourcePath, nullptr, 0u, nullptr, nullptr)
+                                 : ::MoveFileW(sourcePath, destinationPath);
+      if (done != FALSE) {
+        return true;
+      }
+      errorCode = ::GetLastError();
+      if (::PathFileExistsW(sourcePath) == FALSE) {
+        break; // nothing left to put there
+      }
     }
 
-    if (::MoveFileW(sourcePath, destinationPath) == FALSE) {
-      const DWORD errorCode = ::GetLastError();
-      scfa::Warnf(
-        "could not move file to %s from %s [error %x]",
-        reinterpret_cast<const char*>(destinationPath),
-        reinterpret_cast<const char*>(sourcePath),
-        errorCode
-      );
+    // Some errors come after the new file took the old one's place.
+    if (replaces && ::PathFileExistsW(sourcePath) == FALSE && ::PathFileExistsW(destinationPath) != FALSE) {
+      return true;
     }
+    scfa::Warnf(
+      replaces ? "could not replace file %s with %s [error %x]" : "could not move file to %s from %s [error %x]",
+      scfa::STR_WideToUtf8(destinationPath).c_str(),
+      scfa::STR_WideToUtf8(sourcePath).c_str(),
+      errorCode
+    );
+    return false;
+  }
+
+  /**
+   * Returns true when `value` can be serialized into valid preferences Lua text;
+   * logs a warning and returns false for unsupported types so callers omit the
+   * entry instead of writing an incomplete assignment.
+   */
+  [[nodiscard]] bool IsSupportedPreferenceValue(
+    const LuaPlus::LuaObject& value
+  )
+  {
+    const int type = value.Type();
+    if (type == LUA_TBOOLEAN || type == LUA_TNUMBER || type == LUA_TSTRING || type == LUA_TTABLE) {
+      return true;
+    }
+    LuaPlus::LuaState* const activeState = value.GetActiveState();
+    lua_State* const rawState = activeState != nullptr ? activeState->m_state : nullptr;
+    const char* const typeName = rawState != nullptr ? lua_typename(rawState, type) : "<unknown>";
+    scfa::Warnf("Tried to store an unsupported type into prefs: %s", typeName != nullptr ? typeName : "<unknown>");
+    return false;
   }
 
   /**
@@ -209,12 +242,15 @@ namespace
 
       int entryIndex = 0;
       for (LuaPlus::LuaTableIterator iter(&valueObject, 1); !iter.m_isDone; iter.Next()) {
+        LuaPlus::LuaObject nestedValue(iter.GetValue());
+        if (!IsSupportedPreferenceValue(nestedValue)) {
+          continue;
+        }
         if (entryIndex > 0) {
           output << ',';
         }
 
         output << '\n' << nestedIndent.c_str();
-        LuaPlus::LuaObject nestedValue(iter.GetValue());
         LuaPlus::LuaObject nestedKey(iter.GetKey());
         SerializePreferenceLuaEntry(output, nestedIndent, nestedKey, nestedValue);
         ++entryIndex;
@@ -228,13 +264,8 @@ namespace
       break;
     }
 
-    default: {
-      LuaPlus::LuaState* const activeState = valueObject.GetActiveState();
-      lua_State* const rawState = activeState != nullptr ? activeState->m_state : nullptr;
-      const char* const typeName = rawState != nullptr ? lua_typename(rawState, valueObject.Type()) : "<unknown>";
-      scfa::Warnf("Tried to store an unsupported type into prefs: %s", typeName != nullptr ? typeName : "<unknown>");
+    default:
       break;
-    }
     }
   }
 
@@ -252,8 +283,10 @@ namespace
       fa::string indent;
       LuaPlus::LuaObject valueObject(iter.GetValue());
       LuaPlus::LuaObject keyObject(iter.GetKey());
-      SerializePreferenceLuaEntry(output, indent, keyObject, valueObject);
-      output << '\n';
+      if (IsSupportedPreferenceValue(valueObject)) {
+        SerializePreferenceLuaEntry(output, indent, keyObject, valueObject);
+        output << '\n';
+      }
       iter.Next();
     }
   }
@@ -729,10 +762,11 @@ namespace
       return;
     }
     // The data is scfa.nx2, which the executable carries (issue #700, scfa/core/utils/EmbeddedFiles.h), or the `scfa`
-    // folder (data/scfa in the repository) and scfa-ui.nx2 (the interface textures, cmake/ScfaUiTextures.cmake) next to
-    // it. In a development build the folder replaces the carried data; a release build keeps its own, so files an older
-    // package left there can't mix with it. Never both: a hook removed from the folder would still be found in the
-    // archive. An executable without the data (Linux, macOS, Android) uses the loose files.
+    // folder (data/scfa in the repository) and scfa-ui.nx2 (the interface's typeface and logo,
+    // cmake/ScfaUiArchive.cmake) next to it. In a development build the folder replaces the carried data; a release
+    // build keeps its own, so files an older package left there can't mix with it. Never both: a hook removed from the
+    // folder would still be found in the archive. An executable without the data (Linux, macOS, Android) uses the loose
+    // files.
     std::error_code error;
     const std::filesystem::path folder = executableDirectory / L"scfa";
     const std::filesystem::path textures = executableDirectory / L"scfa-ui.nx2";
@@ -1209,8 +1243,10 @@ namespace
 
 namespace moho
 {
-  /// SCFA_PREFS_NOLOCK=1 (test only, tests/prefs) gives each thread a lock of its own, so the threads no longer exclude
-  /// each other and the race the lock prevents comes back.
+  /**
+   * SCFA_PREFS_NOLOCK=1 (test only, tests/prefs) gives each thread a lock of its own, so the threads no longer exclude
+   * each other and the race the lock prevents comes back.
+   */
   std::recursive_mutex& USER_PreferencesLock()
   {
     static const bool sPerThread = [] {
@@ -1590,17 +1626,24 @@ namespace moho
 // build.
 moho::SimCreatedRenderHook moho::sSimCreatedRenderHook = nullptr;
 moho::MapHeightsRenderHook moho::sMapHeightsRenderHook = nullptr;
+/**
+ * The one `CMovieManager` is the client's (moho/app/StartupClientHelpers.cpp): MOV_GetDuration asks this for it.
+ */
 moho::MovieManagerPresentHook moho::sMovieManagerPresent = nullptr;
 
-// Added in our engine implementation (dedicated-server plan WPL.4): the
-// `graphics_Fidelity` option stays with the sim side, whose effect manager
-// gates emitters by it (CEffectManagerImpl.cpp); the client's fidelity setup
-// writes it. Device caps and the options apply later.
+/**
+ * Added in our engine implementation (dedicated-server plan WPL.4): the
+ * `graphics_Fidelity` option stays with the sim side, whose effect manager
+ * gates emitters by it (CEffectManagerImpl.cpp); the client's fidelity setup
+ * writes it. Device caps and the options apply later.
+ */
 std::int32_t moho::graphics_Fidelity = 2;
 
 namespace
 {
-  // Here for a headless build too: a replay's checksums are the same at every level.
+  /**
+   * Here for a headless build too: a replay's checksums are the same at every level.
+   */
   moho::TConVar<int>
     gTConVar_graphics_Fidelity("graphics_Fidelity", "current graphics fidelity setting", &moho::graphics_Fidelity);
 } // namespace
@@ -1826,9 +1869,9 @@ bool moho::CFG_ParseResolutionTriple(
     return false;
   }
 
-  outResolution->width = std::atoi(tokens[0].c_str());
-  outResolution->height = std::atoi(tokens[1].c_str());
-  outResolution->framesPerSecond = std::atoi(tokens[2].c_str());
+  outResolution->width = platform::ReadInt(tokens[0].c_str());
+  outResolution->height = platform::ReadInt(tokens[1].c_str());
+  outResolution->framesPerSecond = platform::ReadInt(tokens[2].c_str());
   return true;
 }
 
@@ -1931,8 +1974,10 @@ void moho::APP_SetAqtimeInstrumentationMode(
  */
 namespace
 {
-  // Added in our engine implementation (in-game launcher plan, WP4): a launcher match's switches (CFG_SetLaunchArgs).
-  // Function-local statics, as CFG_GetArgOption can run while other files' globals are still being made.
+  /**
+   * Added in our engine implementation (in-game launcher plan, WP4): a launcher match's switches (CFG_SetLaunchArgs).
+   * Function-local statics, as CFG_GetArgOption can run while other files' globals are still being made.
+   */
   std::mutex& LaunchArgsLock()
   {
     static std::mutex lock;
@@ -1951,16 +1996,24 @@ namespace
   constexpr bool kExternalLaunchLink = false;
 #endif
 
-  /// Set by the startup check (moho/app/OutsideLaunch.cpp): the command line's `/scfahandoff` may be used.
+  /**
+   * Set by the startup check (moho/app/OutsideLaunch.cpp): the command line's `/scfahandoff` may be used.
+   */
   std::atomic<bool> gExternalLaunchLinkAllowed{false};
 
-  /// Set by the startup check (moho/app/OutsideLaunch.cpp): the command line's `/gpgnet` may be used (legacy launch).
+  /**
+   * Set by the startup check (moho/app/OutsideLaunch.cpp): the command line's `/gpgnet` may be used (legacy launch).
+   */
   std::atomic<bool> gLegacyGpgNetAllowed{false};
 
-  /// Set by the startup check (moho/app/OutsideLaunch.cpp): FAF's client started this run (issue #712).
+  /**
+   * Set by the startup check (moho/app/OutsideLaunch.cpp): FAF's client started this run (issue #712).
+   */
   std::atomic<bool> gFafClientStart{false};
 
-  /// Set by the startup check (moho/app/OutsideLaunch.cpp): FAF's client can be signed in to FAF beside this run.
+  /**
+   * Set by the startup check (moho/app/OutsideLaunch.cpp): FAF's client can be signed in to FAF beside this run.
+   */
   std::atomic<bool> gFafClientMayBeSignedIn{false};
 
   /**
@@ -1974,7 +2027,9 @@ namespace
     return scfa::STR_CompareNoCase(option, "/gpgnet") == 0;
   }
 
-  /** A launcher's handoff (online/LauncherHandoff.h): from the real command line only when the startup check allows. */
+  /**
+   * A launcher's handoff (online/LauncherHandoff.h): from the real command line only when the startup check allows.
+   */
   bool IsLauncherLinkOption(
     const scfa::StrArg option
   )
@@ -1982,7 +2037,9 @@ namespace
     return scfa::STR_CompareNoCase(option, "/scfahandoff") == 0;
   }
 
-  /** CFG_GetArgOption's search in the launcher match's switches: the same matching as on the command line. */
+  /**
+   * CFG_GetArgOption's search in the launcher match's switches: the same matching as on the command line.
+   */
   bool FindLaunchArgOption(
     const scfa::StrArg option,
     const std::uint32_t requiredArgCount,
@@ -2135,7 +2192,7 @@ std::filesystem::path moho::DISK_PathFromText(
   const scfa::StrArg text
 )
 {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
   return std::filesystem::path(scfa::STR_PathTextToWide(text != nullptr ? text : ""));
 #else
   return std::filesystem::path(text != nullptr ? text : "");
@@ -2146,11 +2203,18 @@ std::string moho::DISK_PathText(
   const std::filesystem::path& path
 )
 {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
   return std::string(scfa::STR_WideToUtf8(path.c_str()).c_str());
 #else
   return path.string();
 #endif
+}
+
+std::string moho::DISK_GenericPathText(
+  const std::filesystem::path& path
+)
+{
+  return DISK_PathText(path.generic_string<std::filesystem::path::value_type>());
 }
 
 std::filesystem::path moho::CFG_GetArgPath(
@@ -2164,7 +2228,7 @@ std::filesystem::path moho::CFG_GetArgPath(
   if (FindLaunchArgOption(option, 1, nullptr)) {
     return DISK_PathFromText(args[0].c_str()); // the launcher's switches are UTF-8
   }
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
   // `__argv` holds the command line in the code page: the same option read from the wide one keeps every letter.
   int count = 0;
   LPWSTR* const wide = ::CommandLineToArgvW(::GetCommandLineW(), &count);
@@ -3214,7 +3278,7 @@ fa::string moho::FILE_Dir(
   if (filename == nullptr || filename[0] == '\0') {
     ThrowStartupFileError("Moho::FILE_Dir", "Void argument.");
   }
-#if SCFA_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX // system/files-and-paths#text-of-a-path
   // Added in our engine implementation: a system path here starts with '/' and has no drive. The check below
   // would refuse every one, InternalSaveGame's save path among them, and the end of this function would put the
   // current drive, which POSIX does not have (_getdrive() is 0), before it. The Linux client, issue #255.
@@ -3443,7 +3507,7 @@ fa::string moho::USER_GetAppLocalDataDir()
   std::filesystem::path appLocalDir(localAppDataPath);
   appLocalDir /= "Gas Powered Games";
   appLocalDir /= "Supreme Commander Forged Alliance";
-  outDir.assign_owned(appLocalDir.generic_string());
+  outDir.assign_owned(DISK_GenericPathText(appLocalDir));
   return outDir;
 }
 
@@ -3454,11 +3518,8 @@ fa::string moho::USER_GetAppLocalDataDir()
 fa::string moho::USER_GetAppCacheDir()
 {
   fa::string outDir;
-  std::filesystem::path cachePath;
-  fa::vector<fa::string> cacheDirArgs;
-  if (CFG_GetArgOption("/cachedir", 1u, &cacheDirArgs) && !cacheDirArgs.empty()) {
-    cachePath = std::filesystem::path(cacheDirArgs[0].c_str());
-  } else {
+  std::filesystem::path cachePath = CFG_GetArgPath("/cachedir");
+  if (cachePath.empty()) {
     const std::filesystem::path cacheRoot = platform::CacheFolder();
     if (cacheRoot.empty()) {
       return outDir;
@@ -3469,7 +3530,7 @@ fa::string moho::USER_GetAppCacheDir()
   std::error_code createDirectoryError;
   std::filesystem::create_directories(cachePath, createDirectoryError);
 
-  outDir.assign_owned(cachePath.generic_string());
+  outDir.assign_owned(DISK_GenericPathText(cachePath));
   return outDir;
 }
 
@@ -3483,27 +3544,22 @@ void moho::USER_PurgeAppCacheDir()
     return;
   }
 
-  std::string deletePattern(cachePath.c_str());
-  for (char& character : deletePattern) {
-    if (character == '/') {
-      character = '\\';
-    }
+  std::wstring deletePattern = scfa::STR_Utf8ToWide(cachePath.c_str());
+  std::ranges::replace(deletePattern, L'/', L'\\');
+  if (!deletePattern.ends_with(L'\\')) {
+    deletePattern += L'\\';
   }
-
-  if (!deletePattern.empty() && deletePattern.back() != '\\') {
-    deletePattern += '\\';
-  }
-  deletePattern += '*';
+  deletePattern += L'*';
 
   // SHFileOperation expects a double-null terminated multi-string.
-  deletePattern.push_back('\0');
+  deletePattern.push_back(L'\0');
 
-  SHFILEOPSTRUCTA operation{};
+  SHFILEOPSTRUCTW operation{};
   operation.wFunc = FO_DELETE;
   operation.pFrom = deletePattern.c_str();
   operation.fFlags = FOF_SILENT | FOF_NOCONFIRMATION | FOF_NOERRORUI;
-  if (::SHFileOperationA(&operation) != 0) {
-    scfa::Warnf("USER_PurgeAppCacheDir: cache purge failed for \"%s\".", deletePattern.c_str());
+  if (::SHFileOperationW(&operation) != 0) {
+    scfa::Warnf("USER_PurgeAppCacheDir: cache purge failed for \"%s\".", cachePath.c_str());
   }
   DISK_InvalidateFileLookups(); // Added in our engine implementation (res_CacheFileLookups)
 }
@@ -3568,7 +3624,17 @@ fa::string moho::FindMapScenario(
     return scenarioPath;
   }
 
-  return scfa::STR_Printf("/maps/%s/%s_scenario.lua", rawMapName, rawMapName);
+  const fa::string usual = scfa::STR_Printf("/maps/%s/%s_scenario.lua", rawMapName, rawMapName);
+  // Added in our engine implementation: the map vault ends a map's folder with its version ("x.v0012"), which its files
+  // don't have.
+  const std::string baseName = MapNameWithoutVersion(rawMapName);
+  if (baseName != rawMapName && !FILE_GetFileInfo(usual.c_str(), nullptr, false)) {
+    const fa::string versioned = scfa::STR_Printf("/maps/%s/%s_scenario.lua", rawMapName, baseName.c_str());
+    if (FILE_GetFileInfo(versioned.c_str(), nullptr, false)) {
+      return versioned;
+    }
+  }
+  return usual;
 }
 
 namespace
@@ -3580,7 +3646,7 @@ namespace
  */
 std::filesystem::path moho::DISK_GetLaunchDir()
 {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
   // Added in our engine implementation (issue #833): argv[0] read wide, as `__argv` loses letters the code page lacks.
   int count = 0;
   if (LPWSTR* const wide = ::CommandLineToArgvW(::GetCommandLineW(), &count); wide != nullptr) {
@@ -3765,7 +3831,9 @@ namespace
     return changed.size();
   }
 
-  /** A mount point as two are compared: case, the kind of slash and one at the end aside. */
+  /**
+   * A mount point as two are compared: case, the kind of slash and one at the end aside.
+   */
   std::string NormalMountpoint(
     std::string text
   )
@@ -3995,12 +4063,29 @@ std::filesystem::path moho::DISK_GetDataPathScriptFile()
 
 namespace
 {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
   constexpr wchar_t kPreferencePathSeparator = L'\\';
 #else
   constexpr wchar_t kPreferencePathSeparator = L'/';
 #endif
 } // namespace
+
+void moho::USER_CreateFolder(
+  const std::wstring& path
+)
+{
+  if (::CreateDirectoryW(path.c_str(), nullptr) != FALSE) {
+    return;
+  }
+  const DWORD errorCode = ::GetLastError(); // before the conversion below can change it
+  if (errorCode != ERROR_ALREADY_EXISTS) {
+    scfa::Warnf(
+      "Could not create folder: %s [error %lu]",
+      scfa::STR_WideToUtf8(path.c_str()).c_str(),
+      static_cast<unsigned long>(errorCode)
+    );
+  }
+}
 
 /**
  * Creates one fresh user-preferences runtime, resolves and ensures the `%LOCALAPPDATA%\\<Company>\\<App>` preference
@@ -4026,16 +4111,12 @@ void moho::USER_LoadPreferences(
     preferenceDirectory.push_back(kPreferencePathSeparator);
     preferenceDirectory.append(scfa::STR_Utf8ToWide(APP_GetCompanyName().c_str()));
 
-    if (::CreateDirectoryW(preferenceDirectory.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-      scfa::Warnf("Could not create preferences path: %s", preferenceFileName.c_str());
-    }
+    USER_CreateFolder(preferenceDirectory);
 
     preferenceDirectory.push_back(kPreferencePathSeparator);
     preferenceDirectory.append(scfa::STR_Utf8ToWide(APP_GetProductName().c_str()));
 
-    if (::CreateDirectoryW(preferenceDirectory.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-      scfa::Warnf("Could not create preferences path: %s", preferenceFileName.c_str());
-    }
+    USER_CreateFolder(preferenceDirectory);
 
     PLAT_InitErrorReportOutputDir(preferenceDirectory.c_str());
 
@@ -4065,8 +4146,8 @@ void moho::USER_LoadPreferences(
 
         const std::wstring badPreferencePath = preferencePathWide + L".bad";
         scfa::Warnf(
-          "Cannot load your preferences (corrupted or outdated file.)  The current file will be renamed: [%S]",
-          badPreferencePath.c_str()
+          "Cannot load your preferences (corrupted or outdated file.)  The current file will be renamed: [%s]",
+          scfa::STR_WideToUtf8(badPreferencePath.c_str()).c_str()
         );
         CopyOrReplacePreferenceFile(preferencePathWide.c_str(), badPreferencePath.c_str());
       }
@@ -4104,12 +4185,22 @@ moho::IUserPrefs* moho::USER_GetPreferences()
   return sPreferences.get();
 }
 
+void moho::USER_SuppressPreferenceSaves(
+  const bool suppress
+) noexcept
+{
+  sSuppressPreferenceSaves.store(suppress, std::memory_order_release);
+}
+
 /**
- * Serializes the current preferences table into `<prefs>.new`, closes the
+ * Serializes the current preferences table into `<prefs>.<process id>.new`, closes the
  * stream, and atomically replaces the persisted preferences file.
  */
 void moho::USER_SavePreferences()
 {
+  if (sSuppressPreferenceSaves.load(std::memory_order_acquire)) {
+    return;
+  }
   IUserPrefs* const preferences = sPreferences.get();
   if (preferences == nullptr) {
     scfa::Warnf("preferences were not loaded before first save, nothing stored");
@@ -4120,7 +4211,9 @@ void moho::USER_SavePreferences()
   const char* const preferencesPathText = preferencesPathUtf8 != nullptr ? preferencesPathUtf8->c_str() : "";
   const std::wstring preferencesPathWide =
     scfa::STR_Utf8ToWide(preferencesPathText != nullptr ? preferencesPathText : "");
-  const std::wstring temporaryPathWide = preferencesPathWide + L".new";
+  // Include our PID so two overlapping processes (for example across a restart) never share the same temp file.
+  const std::wstring temporaryPathWide =
+    preferencesPathWide + L"." + std::to_wstring(::GetCurrentProcessId()) + L".new";
 
   std::ofstream outputStream{std::filesystem::path(temporaryPathWide)};
   if (!outputStream.is_open()) {
@@ -4135,13 +4228,20 @@ void moho::USER_SavePreferences()
     SerializePreferenceRootTable(outputStream, preferences->GetPreferenceTable());
   }
 
-  if (std::filebuf* const fileBuffer = outputStream.rdbuf(); fileBuffer != nullptr) {
-    if (fileBuffer->close() == nullptr) {
-      outputStream.setstate(std::ios::failbit);
-    }
+  outputStream.close(); // the last bytes leave the buffer only here, and a full disk may refuse just them
+  if (!outputStream) {
+    ::DeleteFileW(temporaryPathWide.c_str());
+    scfa::Warnf("Could not write preference file: %s", scfa::STR_WideToUtf8(temporaryPathWide.c_str()).c_str());
+    return;
   }
 
-  CopyOrReplacePreferenceFile(temporaryPathWide.c_str(), preferencesPathWide.c_str());
+  // Without the old file the new one is the only copy of the settings: it stays.
+  if (
+    !CopyOrReplacePreferenceFile(temporaryPathWide.c_str(), preferencesPathWide.c_str()) &&
+    ::PathFileExistsW(preferencesPathWide.c_str()) != FALSE
+  ) {
+    ::DeleteFileW(temporaryPathWide.c_str());
+  }
 }
 
 /**
@@ -4185,4 +4285,68 @@ float moho::MOV_GetDuration(
 
   scfa::Warnf("%s is not a legal SFD file.", sourcePath);
   return 0.0f;
+}
+
+/**
+ * Changed in our engine implementation: with each file's time and size, which the listing has already read, and apart
+ * from the choice of the folder.
+ * GUARDED(platform):
+ * https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/files-and-paths.md#order-of-a-folder
+ */
+void moho::USER_ListSpecialFiles(
+  const std::string& directory,
+  const std::string& extension,
+  fa::map<fa::string, fa::vector<SSpecialFile>>& outFilesByProfile
+)
+{
+  const std::wstring profilePattern = scfa::STR_Utf8ToWide((directory + "*").c_str());
+  WIN32_FIND_DATAW profileFindData{};
+  const HANDLE profileFindHandle = ::FindFirstFileW(profilePattern.c_str(), &profileFindData);
+  if (profileFindHandle == INVALID_HANDLE_VALUE) {
+    return;
+  }
+
+  do {
+    if ((profileFindData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0u) {
+      continue;
+    }
+
+    const std::string profileName = scfa::STR_WideToUtf8(profileFindData.cFileName).to_std();
+    const std::string filePattern = directory + profileName + "\\*." + extension;
+    const std::wstring wideFilePattern = scfa::STR_Utf8ToWide(filePattern.c_str());
+
+    WIN32_FIND_DATAW fileFindData{};
+    const HANDLE fileFindHandle = ::FindFirstFileW(wideFilePattern.c_str(), &fileFindData);
+    if (fileFindHandle == INVALID_HANDLE_VALUE) {
+      continue;
+    }
+
+    fa::vector<SSpecialFile>& files = outFilesByProfile[profileName.c_str()];
+    do {
+      SSpecialFile file;
+      file.name = scfa::STR_WideToUtf8(fileFindData.cFileName);
+      file.written =
+        (std::uint64_t{fileFindData.ftLastWriteTime.dwHighDateTime} << 32) | fileFindData.ftLastWriteTime.dwLowDateTime;
+      file.size = fileFindData.nFileSizeLow;
+      file.attributes = fileFindData.dwFileAttributes;
+      files.push_back(file);
+    } while (::FindNextFileW(fileFindHandle, &fileFindData) != FALSE);
+
+    if (::GetLastError() != ERROR_NO_MORE_FILES) {
+      ::FindClose(fileFindHandle);
+      throw std::runtime_error("Failed while finding files");
+    }
+
+    ::FindClose(fileFindHandle);
+    fa::sort(files.begin(), files.end(), [](const SSpecialFile& lhs, const SSpecialFile& rhs) {
+      return scfa::STR_FileNameOrderLess(lhs.name.c_str(), rhs.name.c_str());
+    });
+  } while (::FindNextFileW(profileFindHandle, &profileFindData) != FALSE);
+
+  if (::GetLastError() != ERROR_NO_MORE_FILES) {
+    ::FindClose(profileFindHandle);
+    throw std::runtime_error("Failed while finding prefs directories");
+  }
+
+  ::FindClose(profileFindHandle);
 }

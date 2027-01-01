@@ -16,7 +16,9 @@
 
 namespace fa::x87::fast
 {
-  /// Whether x is positive, normal and finite: Ln()'s operands.
+  /**
+   * Whether x is positive, normal and finite: Ln()'s operands.
+   */
   [[nodiscard, gnu::always_inline]] inline bool IsPositiveNormal(
     const float x
   ) noexcept
@@ -24,7 +26,9 @@ namespace fa::x87::fast
     return std::bit_cast<std::uint32_t>(x) - 0x00800000U < 0x7F000000U;
   }
 
-  /// The same for a double, below 2^1023.
+  /**
+   * The same for a double, below 2^1023.
+   */
   [[nodiscard, gnu::always_inline]] inline bool IsPositiveNormal(
     const double x
   ) noexcept

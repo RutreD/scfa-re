@@ -39,9 +39,7 @@ namespace
     if (length > fa::string::maxCapGuard - destination.size()) {
       throw std::length_error("legacy string too long");
     }
-    if (!destination.append(text, length)) {
-      throw std::bad_alloc{};
-    }
+    (void)destination.append(text, length);
   }
 
   void AppendLegacyStringOrThrow(
@@ -53,9 +51,7 @@ namespace
     if (count > fa::string::maxCapGuard - destination.size()) {
       throw std::length_error("legacy string too long");
     }
-    if (!destination.append(count, value)) {
-      throw std::bad_alloc{};
-    }
+    (void)destination.append(count, value);
   }
 
   /**
@@ -119,12 +115,16 @@ namespace
     return 0;
   }
 
-  /// Modifier bits `IN_ParseKeyModifiers` packs into a `UiKeyMask`; the parse lane still spells them numerically.
+  /**
+   * Modifier bits `IN_ParseKeyModifiers` packs into a `UiKeyMask`; the parse lane still spells them numerically.
+   */
   constexpr UiKeyMask kUiKeyMaskShift = 0x80000000u;
   constexpr UiKeyMask kUiKeyMaskCtrl = 0x40000000u;
   constexpr UiKeyMask kUiKeyMaskAlt = 0x20000000u;
 
-  /** The key-map mask of a pressed key: its Windows virtual-key code and the modifiers held. */
+  /**
+   * The key-map mask of a pressed key: its Windows virtual-key code and the modifiers held.
+   */
   [[nodiscard]] UiKeyMask PackKeyMask(
     const std::uint32_t virtualKey,
     const bool shiftDown,
@@ -136,7 +136,9 @@ namespace
       (altDown ? kUiKeyMaskAlt : 0u);
   }
 
-  /** Win32 `WM_KEYDOWN`/`WM_KEYUP` `lParam` bit 30: the key was already down. */
+  /**
+   * Win32 `WM_KEYDOWN`/`WM_KEYUP` `lParam` bit 30: the key was already down.
+   */
   constexpr std::uint32_t kKeyEventRawFlagPreviouslyDown = 0x40000000u;
 } // namespace
 
@@ -588,7 +590,9 @@ bool moho::IN_InitKeyHandler()
   return true;
 }
 
-/** Parses one key-binding token string (`key[-modifier[-modifier...]]`) into a single packed keycode/modifier mask. */
+/**
+ * Parses one key-binding token string (`key[-modifier[-modifier...]]`) into a single packed keycode/modifier mask.
+ */
 int moho::IN_ParseKeyModifiers(
   const fa::string& keyBindingSpec
 )
@@ -685,7 +689,9 @@ void moho::IN_BindKey(
   gUiKeyActionMap[static_cast<UiKeyMask>(parsedKeyMask)].assign_owned_strong(actionText.view());
 }
 
-/** The `IN_SetKeyName` console command. Parses token 1 as a hex key code, rejects codes above 0xFF. */
+/**
+ * The `IN_SetKeyName` console command. Parses token 1 as a hex key code, rejects codes above 0xFF.
+ */
 void moho::IN_SetKeyName(
   const fa::vector<fa::string>& args
 )

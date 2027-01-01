@@ -15,7 +15,9 @@ namespace scfa::setup
 {
   namespace
   {
-    /** The space an install needs: the package unpacked, plus the download. */
+    /**
+     * The space an install needs: the package unpacked, plus the download.
+     */
     constexpr std::uint64_t kMinFreeBytes = 400ull << 20;
 
     std::string Mb(
@@ -25,7 +27,9 @@ namespace scfa::setup
       return std::to_string(bytes >> 20);
     }
 
-    /** Undoes the backslash escapes of a VDF string: \\ \" \n \t. */
+    /**
+     * Undoes the backslash escapes of a VDF string: \\ \" \n \t.
+     */
     std::string Unescape(
       const std::string_view text
     )
@@ -42,7 +46,9 @@ namespace scfa::setup
       return out;
     }
 
-    /** The "..." strings on a VDF line, escapes kept. */
+    /**
+     * The "..." strings on a VDF line, escapes kept.
+     */
     std::vector<std::string_view> QuotedFields(
       const std::string_view line
     )
@@ -75,7 +81,9 @@ namespace scfa::setup
       return scfa::update::Lower(std::string(a)) == scfa::update::Lower(std::string(b));
     }
 
-    /** Forged Alliance in every Steam library this system knows of. */
+    /**
+     * Forged Alliance in every Steam library this system knows of.
+     */
     std::filesystem::path FindFaInSteam()
     {
       for (const std::filesystem::path& root : SteamRoots()) {
@@ -93,7 +101,9 @@ namespace scfa::setup
       return {};
     }
 
-    /** `dir` or its nearest parent that exists, for asking about free space. */
+    /**
+     * `dir` or its nearest parent that exists, for asking about free space.
+     */
     std::filesystem::path ExistingParent(
       std::filesystem::path dir
     )
@@ -111,7 +121,9 @@ namespace scfa::setup
       }
     }
 
-    /** Writes and removes a file in `dir`, or in its nearest existing parent, so a check run leaves nothing behind. */
+    /**
+     * Writes and removes a file in `dir`, or in its nearest existing parent, so a check run leaves nothing behind.
+     */
     std::expected<void, std::string> CheckWritable(
       const std::filesystem::path& dir
     )
@@ -149,6 +161,25 @@ namespace scfa::setup
       return count;
     }
 
+    /**
+     * Forged Alliance isn't there, and setup can bring it from Steam.
+     */
+    Check SteamOffer(
+      System& s,
+      std::string detail
+    )
+    {
+      s.needGame = true;
+      return {
+        "Forged Alliance",
+        false,
+        true,
+        std::move(detail),
+        {"Setup can download it from Steam with an account that owns it; or stop here, install it from Steam or",
+         "GOG, or name its folder with --fa-dir DIR."}
+      };
+    }
+
     Check FaInstallCheck(
       System& s
     )
@@ -156,6 +187,9 @@ namespace scfa::setup
       const std::string name = "Forged Alliance";
       if (!s.faDir.empty()) {
         if (!IsFaInstall(s.faDir)) {
+          if (s.offerSteam) {
+            return SteamOffer(s, moho::PathToUtf8(s.faDir) + " (--fa-dir) has no gamedata folder");
+          }
           return {
             name,
             false,
@@ -189,11 +223,22 @@ namespace scfa::setup
         s.needFaPath = true;
         return {name, true, false, moho::PathToUtf8(s.faInstall) + " (" + where + ")", {}};
       }
+      if (IsFaInstall(SteamGameFolder(s))) {
+        s.faInstall = SteamGameFolder(s).lexically_normal();
+        s.needFaPath = true;
+        return {name, true, false, moho::PathToUtf8(s.faInstall) + " (from setup)", {}};
+      }
       Check c{name};
       c.detail = !recorded.empty()
         ? "fa_path.lua names " + recorded + ", which has no gamedata folder; none found in Steam or GOG"
         : "not found in Steam's or GOG's games";
-      c.fix = {"Install Forged Alliance from Steam or GOG, or name its folder with --fa-dir DIR."};
+      if (s.offerSteam) {
+        return SteamOffer(s, c.detail);
+      }
+      c.fix = {
+        "Install Forged Alliance from Steam or GOG, or name its folder with --fa-dir DIR.",
+        "Run setup with --steam to download it with a Steam account that owns it."
+      };
       return c;
     }
   } // namespace
@@ -288,6 +333,28 @@ namespace scfa::setup
     return ma > major || (ma == major && mi >= minor);
   }
 
+  VulkanDrivers FindVulkanDrivers(
+    const std::vector<std::filesystem::path>& folders
+  )
+  {
+    VulkanDrivers found = VulkanDrivers::None;
+    for (const std::filesystem::path& folder : folders) {
+      std::error_code error;
+      for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+        const std::string name = scfa::update::Lower(moho::PathToUtf8(it->path().filename()));
+        if (!name.ends_with(".json")) {
+          continue;
+        }
+        // lvp_icd.json, lvp_icd.x86_64.json: Mesa's llvmpipe. vk_swiftshader_icd.json: Google's, as browsers carry it.
+        if (!name.starts_with("lvp_icd") && !name.contains("swiftshader")) {
+          return VulkanDrivers::Card;
+        }
+        found = VulkanDrivers::SoftwareOnly;
+      }
+    }
+    return found;
+  }
+
   std::vector<Check> RunChecks(
     System& s
   )
@@ -347,8 +414,7 @@ namespace scfa::setup
         out.push_back({"Free space", true, false, Mb(*free) + " MB free", {}});
       }
     }
-    const std::filesystem::path exe = s.installDir / s.exeName;
-    if (const auto running = EngineRunning(exe); !running) {
+    if (const auto running = InstallRunning(s); !running) {
       out.push_back(
         {"Engine not running",
          false,
@@ -361,7 +427,7 @@ namespace scfa::setup
         {"Engine not running",
          false,
          false,
-         moho::PathToUtf8(exe) + " is running",
+         "a game runs from " + moho::PathToUtf8(s.installDir),
          {"Close the game, then run setup again."}}
       );
     } else {

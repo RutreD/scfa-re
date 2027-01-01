@@ -37,11 +37,15 @@ namespace
 {
   // ---- the distance to a rounding boundary -----------------------------------------------------
 
-  /// Half a unit of the 24th bit, in units of a double's last bit.
+  /**
+   * Half a unit of the 24th bit, in units of a double's last bit.
+   */
   constexpr std::uint64_t kHalfUnit = 1ull << 28;
 
-  /// The arithmetic of a routine in double, with each result rounded to 24 bits as the x87 does at that precision.
-  /// It keeps the smallest distance any of its roundings had from a tie.
+  /**
+   * The arithmetic of a routine in double, with each result rounded to 24 bits as the x87 does at that precision.
+   * It keeps the smallest distance any of its roundings had from a tie.
+   */
   class Rounding
   {
   public:
@@ -75,8 +79,10 @@ namespace
       return std::bit_cast<double>(bits - low + (up ? 2 * kHalfUnit : 0));
     }
 
-    /// The store to a float, with the float's denormals.
-    /// @return The stored value.
+    /**
+     * The store to a float, with the float's denormals.
+     * @return The stored value.
+     */
     double Store(
       const double v
     ) noexcept
@@ -94,7 +100,9 @@ namespace
       return static_cast<float>(To24(v));
     }
 
-    /// @return Whether a wrong rounding can show in the result: not in one that is 0 or infinite anyway, or no number.
+    /**
+     * @return Whether a wrong rounding can show in the result: not in one that is 0 or infinite anyway, or no number.
+     */
     [[nodiscard]] bool Shows() const noexcept
     {
       return mFinite && (mShown || !mHidden);
@@ -107,8 +115,10 @@ namespace
     bool mHidden = false;
   };
 
-  /// a * b, where a double's last bit is 1 when the product has more bits: it is no tie then, and rounds to 24 bits as
-  /// the whole product does.
+  /**
+   * a * b, where a double's last bit is 1 when the product has more bits: it is no tie then, and rounds to 24 bits as
+   * the whole product does.
+   */
   [[nodiscard]] double Product(
     const double a,
     const double b
@@ -124,7 +134,9 @@ namespace
     return std::bit_cast<double>((roundedUp ? bits - 1 : bits) | 1);
   }
 
-  /// x reduced as fsin, fcos and fptan do it, by the 66-bit pi: the quadrant, and the rest in double.
+  /**
+   * x reduced as fsin, fcos and fptan do it, by the 66-bit pi: the quadrant, and the rest in double.
+   */
   struct Angle
   {
     unsigned quadrant = 0;
@@ -168,7 +180,9 @@ namespace
     return angle.quadrant == 1 || angle.quadrant == 2 ? -v : v;
   }
 
-  /// 2^t as exp and pow form it.
+  /**
+   * 2^t as exp and pow form it.
+   */
   [[nodiscard]] double TwoToThe(
     Rounding& r,
     const double t
@@ -193,7 +207,9 @@ namespace
     return *std::ranges::find(Routines(), name, &Routine::name);
   }
 
-  /// Goes through a routine's roundings for one case.
+  /**
+   * Goes through a routine's roundings for one case.
+   */
   using Measure = void (*)(Rounding& r, const Inputs& in);
 
   void Bilinear(
@@ -401,11 +417,15 @@ namespace
 
   // ---- the choice ------------------------------------------------------------------------------
 
-  // Cases per routine: closest to a boundary, on it, and with special values.
+  /**
+   * Cases per routine: closest to a boundary, on it, and with special values.
+   */
   constexpr std::size_t kNear = 160;
   constexpr std::size_t kTies = 64;
   constexpr std::size_t kSpecial = 32;
-  /// Blocks of a sample to choose from: more candidates than the digests cover.
+  /**
+   * Blocks of a sample to choose from: more candidates than the digests cover.
+   */
   constexpr std::uint32_t kSampleBlocks = 256;
 
   struct Candidate
@@ -430,7 +450,9 @@ namespace
     return candidate;
   }
 
-  /// The `Capacity` smallest of the different candidates it was offered: the corpus repeats some inputs often.
+  /**
+   * The `Capacity` smallest of the different candidates it was offered: the corpus repeats some inputs often.
+   */
   template <std::size_t Capacity>
   class Closest
   {

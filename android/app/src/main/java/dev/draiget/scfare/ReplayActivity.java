@@ -12,7 +12,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Accept one replay from the client. Never forward the caller's intent or command line to SDL. */
+/**
+ * Accept one replay from the client. Never forward the caller's intent or command line to SDL.
+ */
 public final class ReplayActivity extends Activity {
     private static boolean preparing;
 
@@ -120,7 +122,9 @@ public final class ReplayActivity extends Activity {
         finish();
     }
 
-    /** The normal GameActivity is singleTask. This private activity stays in the caller's task for the result. */
+    /**
+     * The normal GameActivity is singleTask. This private activity stays in the caller's task for the result.
+     */
     public static final class Player extends GameActivity {
         @Override
         protected void onCreate(Bundle state) {

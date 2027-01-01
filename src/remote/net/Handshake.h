@@ -21,6 +21,8 @@
 //   client -> server  Connect    tag, type, version, cookie, uid, client public key, proof
 //   server -> client  Accept     tag, type, server public key, proof
 //   server -> client  Reject     tag, type, reason
+//   server -> client  Knock      tag, type: opens the server's own router for a player on their way (issue #802); it
+//                                asks nothing and is answered by a Hello at most
 //
 // The challenge keeps a forged source address from costing anything: answering a Hello stores nothing
 // and sends less than it got, and only a sender who really receives at that address can return the
@@ -34,9 +36,11 @@
 namespace scfa::remote::net
 {
   inline constexpr std::uint8_t kHandshakeTag = 0xFB;
-  // 2 (plan WP9.1 step 3): a `View` may carry lanes after the pose lane (the effects lane), which a client before it
-  // refused as bytes after the lanes; such a client is now told so at the Hello instead. Clients from 2 on skip lanes
-  // they don't know, so a later lane needs no new version.
+  /**
+   * 2 (plan WP9.1 step 3): a `View` may carry lanes after the pose lane (the effects lane), which a client before it
+   * refused as bytes after the lanes; such a client is now told so at the Hello instead. Clients from 2 on skip lanes
+   * they don't know, so a later lane needs no new version.
+   */
   inline constexpr std::uint16_t kHandshakeVersion = 2;
   inline constexpr std::size_t kHelloSize = 128;
   inline constexpr std::size_t kCookieSize = 16;
@@ -54,13 +58,18 @@ namespace scfa::remote::net
     Connect = 3,
     Accept = 4,
     Reject = 5,
+    Knock = 6,
   };
 
   enum class EHandshakeRefusal : std::uint8_t
   {
-    /** Another protocol version: this client can't play here. */
+    /**
+     * Another protocol version: this client can't play here.
+     */
     Version = 1,
-    /** The uid isn't in this match, or the proof doesn't hold. */
+    /**
+     * The uid isn't in this match, or the proof doesn't hold.
+     */
     NotAdmitted = 2,
   };
 
@@ -68,27 +77,39 @@ namespace scfa::remote::net
   using Token = std::array<std::uint8_t, kKeySize>;
   using Cookie = std::array<std::uint8_t, kCookieSize>;
 
-  /** Secure random bytes from the system; false when it had none to give. */
+  /**
+   * Secure random bytes from the system; false when it had none to give.
+   */
   [[nodiscard]] bool FillRandom(void* out, std::size_t size) noexcept;
 
-  /** What keys the handshake, from the text issued to the player. */
+  /**
+   * What keys the handshake, from the text issued to the player.
+   */
   [[nodiscard]] Token MakeToken(std::string_view text) noexcept;
 
   [[nodiscard]] std::vector<std::uint8_t> WriteHello();
 
-  /** The type of a handshake datagram; empty when it isn't one. */
+  /**
+   * The type of a handshake datagram; empty when it isn't one.
+   */
   [[nodiscard]] std::optional<EHandshakeType> HandshakeTypeOf(const std::uint8_t* data, std::size_t size) noexcept;
 
-  /** What a cookie is bound to: the peer's address (16 bytes, IPv4 as ::ffff:a.b.c.d) and port (`SEndpoint::Key`). */
+  /**
+   * What a cookie is bound to: the peer's address (16 bytes, IPv4 as ::ffff:a.b.c.d) and port (`SEndpoint::Key`).
+   */
   using AddressKey = std::array<std::uint8_t, 18>;
 
-  /** The server's cookies. A cookie holds for 30 to 60 s. */
+  /**
+   * The server's cookies. A cookie holds for 30 to 60 s.
+   */
   class CCookieJar
   {
   public:
     static constexpr std::uint64_t kPeriodUs = 30'000'000u;
 
-    /** False when the system gave no random secret; then no cookie can be trusted. */
+    /**
+     * False when the system gave no random secret; then no cookie can be trusted.
+     */
     [[nodiscard]] bool Init() noexcept;
     [[nodiscard]] Cookie Make(const AddressKey& addressKey, std::uint64_t nowUs) const noexcept;
     [[nodiscard]] bool Check(const Cookie& cookie, const AddressKey& addressKey, std::uint64_t nowUs) const noexcept;
@@ -97,7 +118,9 @@ namespace scfa::remote::net
     std::array<std::uint8_t, 32> mSecret{};
   };
 
-  /** A Hello answered: its Challenge, or a Reject for another version. */
+  /**
+   * A Hello answered: its Challenge, or a Reject for another version.
+   */
   [[nodiscard]] std::vector<std::uint8_t> AnswerHello(
     const std::uint8_t* data,
     std::size_t size,
@@ -114,7 +137,9 @@ namespace scfa::remote::net
     std::array<std::uint8_t, kProofSize> proof{};
   };
 
-  /** False when it's the wrong size or version, or not a Connect. */
+  /**
+   * False when it's the wrong size or version, or not a Connect.
+   */
   [[nodiscard]] bool ReadConnect(const std::uint8_t* data, std::size_t size, SConnectRequest& out) noexcept;
 
   struct SServerSession
@@ -123,13 +148,21 @@ namespace scfa::remote::net
     std::vector<std::uint8_t> accept;
   };
 
-  /** A Connect whose cookie held, and the uid's token: empty when the proof doesn't hold or the exchange is degenerate.
+  /**
+   * A Connect whose cookie held, and the uid's token: empty when the proof doesn't hold or the exchange is degenerate.
    */
   [[nodiscard]] std::optional<SServerSession> AnswerConnect(const SConnectRequest& request, const Token& token);
 
   [[nodiscard]] std::vector<std::uint8_t> WriteReject(EHandshakeRefusal why);
 
-  /** A client's side of it. */
+  /**
+   * Issue #802: the server's datagram to a player its router doesn't let in yet.
+   */
+  [[nodiscard]] std::vector<std::uint8_t> WriteKnock();
+
+  /**
+   * A client's side of it.
+   */
   class CClientHandshake
   {
   public:
@@ -138,10 +171,13 @@ namespace scfa::remote::net
     CClientHandshake(const CClientHandshake&) = delete;
     CClientHandshake& operator=(const CClientHandshake&) = delete;
 
-    /** The Connect for a Challenge, which later Challenges repeat. Empty when it isn't a Challenge or no random came.
+    /**
+     * The Connect for a Challenge, which later Challenges repeat. Empty when it isn't a Challenge or no random came.
      */
     [[nodiscard]] std::vector<std::uint8_t> OnChallenge(const std::uint8_t* data, std::size_t size);
-    /** The channel's keys from an Accept; empty when it isn't one for this Connect. */
+    /**
+     * The channel's keys from an Accept; empty when it isn't one for this Connect.
+     */
     [[nodiscard]] std::optional<ChannelKeys> OnAccept(const std::uint8_t* data, std::size_t size) const;
 
   private:

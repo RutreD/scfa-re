@@ -80,7 +80,9 @@ namespace moho::shadowfilter
 
   namespace
   {
-    // Direct3D 9 and Direct3D 10 (does not start) are not served; see the feature registration below.
+    /**
+     * Direct3D 9 and Direct3D 10 (does not start) are not served; see the feature registration below.
+     */
     constexpr LevelParams kLevels[] = {
       {1024, 8, 1.5f, 1.5f, 0.0f},    // Low: the shipped map size, 8 taps
       {2048, 12, 2.0f, 2.0f, 0.0f},   // Medium
@@ -90,8 +92,10 @@ namespace moho::shadowfilter
 
     std::atomic<bool> gMeshPatched{false};
     std::atomic<bool> gTerrainPatched{false};
-    // Whether the effects in use were built with the patch (the answer EffectPatchWanted gave when the render thread
-    // built them).
+    /**
+     * Whether the effects in use were built with the patch (the answer EffectPatchWanted gave when the render thread
+     * built them).
+     */
     std::atomic<bool> gEffectsBuiltFiltered{false};
 
     float gLightWidth = 0.0f;
@@ -128,8 +132,10 @@ namespace moho::shadowfilter
       return vars;
     }
 
-    // Direct3D 11, 12 and Vulkan: the Direct3D 10 effect dialect, where the tap loop runs on a shader parameter and the
-    // level switches live.
+    /**
+     * Direct3D 11, 12 and Vulkan: the Direct3D 10 effect dialect, where the tap loop runs on a shader parameter and the
+     * level switches live.
+     */
     bool UsesDynamicDialect(
       const scfa::gal::DeviceApi api
     )
@@ -181,8 +187,8 @@ namespace moho::shadowfilter
       hills.title = "Hill Shadows";
       hills.tip = "Hills and crater walls shade the ground and the units behind them. Where a map's sun stands low, "
                   "that can be most of the ground. Off: only units, buildings and trees cast shadows, as in the "
-                  "original game; their shadows then also go through a hill. Needs Shadow Filtering or Dynamic "
-                  "Lights. Render only, never affects the game; applies at once.";
+                  "original game; their shadows then also go through a hill. Needs Shadow Filtering, or "
+                  "Explosion and weapon lights on Low or more. Render only, never affects the game; applies at once.";
       hills.console = "ren_ShadowHills";
       hills.numericKeys = true;
       hills.states = {{"<LOC _Off>", "0", "0"}, {"<LOC _On>", "1", "1"}};

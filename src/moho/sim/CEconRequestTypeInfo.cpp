@@ -54,8 +54,10 @@ void moho::register_CEconRequestTypeInfoStartup()
   (void)AcquireCEconRequestTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CEconRequestTypeInfoStartup_c49737,
   moho::register_CEconRequestTypeInfoStartup

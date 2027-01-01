@@ -5,7 +5,7 @@ AB_PRESETS = {
     close = { 18, 0.6, 30, 0, 0 },
 }
 BASE = { 'ren_ModernLighting 1', 'ren_Hdr 1', 'ren_HdrCurve 1', 'ren_Grade 2', 'ren_Atmosphere 1', 'ren_HdrAutoExposure 0',
-    'ren_ShadowFilter 3', 'ren_CloudShadows 0', 'ren_AmbientOcclusion 4', 'ren_RayAo 0', 'ren_WeatherRampSeconds 0', 'ren_Grass 1' }
+    'ren_ShadowFilter 3', 'ren_CloudShadows 0', 'ren_AmbientOcclusion 4', 'ren_RayAo 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Grass 1' }
 AB_STEPS = {
     { 'warm', BASE, 'top' },
     { 'top', {}, 'top' },

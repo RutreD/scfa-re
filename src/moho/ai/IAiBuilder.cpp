@@ -2,8 +2,6 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/IAiBuilder.h"
 
-#include <new>
-
 #include "moho/ai/CAiBuilderImpl.h"
 
 using namespace moho;
@@ -25,6 +23,6 @@ IAiBuilder* moho::AI_CreateBuilder(
   Unit* const unit
 )
 {
-  auto* const builder = new (std::nothrow) CAiBuilderImpl(unit);
+  auto* const builder = new CAiBuilderImpl(unit);
   return builder;
 }

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <string>
 
 #include "legacy/containers/String.h"
@@ -20,15 +21,21 @@ namespace moho
    */
   extern bool telemetry_Enabled;
 
-  /// The scfa-re desync server, behind Cloudflare. The Windows build posts `https://`; the Linux
-  /// build has no TLS library and posts plain `http://`, which the server also accepts.
+  /**
+   * The scfa-re desync server, behind Cloudflare. The Windows build posts `https://`; the Linux
+   * build has no TLS library and posts plain `http://`, which the server also accepts.
+   */
   inline constexpr const char kTelemetryDefaultHost[] = "scfa-metrics.draiget.dev";
 
-  /// Collector base URL, `http://host:port` or `https://host` (`/telemetryendpoint URL`).
+  /**
+   * Collector base URL, `http://host:port` or `https://host` (`/telemetryendpoint URL`).
+   */
   extern fa::string telemetry_Endpoint;
 
-  /// Ingest token sent as `Authorization: Bearer <token>` when set (`/telemetrytoken T`). The
-  /// default ships with every build, so it only keeps casual junk out; reading needs another one.
+  /**
+   * Ingest token sent as `Authorization: Bearer <token>` when set (`/telemetrytoken T`). The
+   * default ships with every build, so it only keeps casual junk out; reading needs another one.
+   */
   extern fa::string telemetry_Token;
 
   /**
@@ -39,7 +46,16 @@ namespace moho
    */
   extern fa::string telemetry_DumpEndpoint;
 
-  /// One log record's attributes, built as OTLP JSON (`{"key": ..., "value": {...}}` items).
+  /**
+   * Issue #779: after a played game, one `faf.simspeed` record (headless/SimSpeedReport.h) goes to
+   * `telemetry_Endpoint`: this PC's sim-speed curve and how the game's beats ran. A consent of its own,
+   * off by default: `/telemetrysimspeed` or the console variable; `/telemetry` doesn't include it.
+   */
+  extern bool telemetry_SimSpeed;
+
+  /**
+   * One log record's attributes, built as OTLP JSON (`{"key": ..., "value": {...}}` items).
+   */
   class CTelemetryAttributes
   {
   public:
@@ -73,20 +89,49 @@ namespace moho
   [[nodiscard]] scfa::diag::ECrashReportSending
   TELEMETRY_CrashReportSending(bool telemetryOn, bool refused, bool noBugReport) noexcept;
 
-  /// Whether records are sent: `telemetry_Enabled` with an endpoint set.
+  /**
+   * Whether records are sent: `telemetry_Enabled` with an endpoint set.
+   */
   [[nodiscard]] bool TELEMETRY_IsOn();
 
-  /// Whether dumps are uploaded: records are sent and `telemetry_DumpEndpoint` is set.
+  /**
+   * Whether sim-speed reports are sent: `telemetry_SimSpeed` with an endpoint set, unless `/notelemetry` refuses. The
+   * switch is off until the player turns it on, so it counts beside `/nobugreport`, which a FAF client always passes.
+   */
+  [[nodiscard]] bool TELEMETRY_SimSpeedOn();
+
+  /**
+   * Whether a queued record or upload may be posted. A run that sends no desync or crash record (`simSpeedOnly`) posts
+   * sim-speed reports alone; what an earlier run queued besides them stays in the outbox.
+   */
+  [[nodiscard]] bool TELEMETRY_MayPost(const std::string& body, bool simSpeedOnly);
+
+  /**
+   * Removes what an earlier game wrote to `/simspeedreport <file>`, so a client never uploads it for another game.
+   */
+  void TELEMETRY_RemoveSimSpeedFile();
+
+  /**
+   * Where desync dumps and the outbox of records go: the folder of `/log <file>`, else the working folder.
+   */
+  [[nodiscard]] std::filesystem::path TELEMETRY_ReportFolder();
+
+  /**
+   * Whether dumps are uploaded: records are sent and `telemetry_DumpEndpoint` is set.
+   */
   [[nodiscard]] bool TELEMETRY_DumpUploadOn();
 
   /**
-   * Queues the file at `path` (a packed dump) for upload to `telemetry_DumpEndpoint`, through
-   * the same outbox and attempts as a record. The file is deleted once it is sent or dropped.
+   * Queues the file at `path` (a packed dump; UTF-8 text, as DISK_PathText gives it) for upload to
+   * `telemetry_DumpEndpoint`, through the same outbox and attempts as a record. The file is deleted once it is sent or
+   * dropped.
    */
   void TELEMETRY_SendFile(const std::string& path);
 
-  /// Masks what a dump must not carry off the machine: the ingest token, and the user's folder
-  /// name in `...\Users\<name>\...` and `/home/<name>/` paths.
+  /**
+   * Masks what a dump must not carry off the machine: the ingest token, and the user's folder
+   * name in `...\Users\<name>\...` and `/home/<name>/` paths.
+   */
   void TELEMETRY_Scrub(std::string& text);
 
   /**
@@ -100,8 +145,10 @@ namespace moho
     const CTelemetryAttributes& attributes
   );
 
-  /// TELEMETRY_Send for a record the player agreed to on its own (a crash report's "Send report"): needs an endpoint
-  /// only.
+  /**
+   * TELEMETRY_Send for a record the player agreed to on its own (a crash report's "Send report"): needs an endpoint
+   * only.
+   */
   void TELEMETRY_SendConsented(
     const char* eventName,
     int severityNumber,
@@ -109,7 +156,9 @@ namespace moho
     const CTelemetryAttributes& attributes
   );
 
-  /// TELEMETRY_SendFile for a file the player agreed to on its own: needs a dump endpoint only.
+  /**
+   * TELEMETRY_SendFile for a file the player agreed to on its own: needs a dump endpoint only.
+   */
   void TELEMETRY_SendFileConsented(const std::string& path);
 
   /**
@@ -118,6 +167,8 @@ namespace moho
    */
   void TELEMETRY_WaitIdle(int timeoutMs);
 
-  /// JSON string literal for `text`, quotes included.
+  /**
+   * JSON string literal for `text`, quotes included.
+   */
   [[nodiscard]] std::string TELEMETRY_JsonString(const std::string& text);
 } // namespace moho

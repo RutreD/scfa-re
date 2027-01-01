@@ -66,6 +66,39 @@ namespace moho
   using SAiNavigatorGoal = SNavGoal;
 
   /**
+   * Added in our engine implementation: whether `test` takes one of the cells on the edge of the goal's first rectangle
+   * (bounds inclusive), asked column by column until one does. The cells inside cost nothing, however large the goal
+   * is. `test` tells cells apart by their low 16 bits only, so past 65536 cells a side has no new ones.
+   */
+  template <class Test>
+  [[nodiscard]] bool AnyGoalEdgeCell(
+    const SNavGoal& goal,
+    Test&& test
+  )
+  {
+    constexpr std::int64_t kSideCells = 1 << 16;
+    const std::int64_t minX = goal.minX;
+    const std::int64_t minZ = goal.minZ;
+    const std::int64_t maxX = goal.maxX;
+    const std::int64_t maxZ = goal.maxZ;
+    for (std::int64_t x = minX; x <= maxX; x = x - minX == kSideCells && x < maxX ? maxX : x + 1) {
+      const bool wholeColumn = x == minX || x == maxX;
+      for (std::int64_t z = minZ; z <= maxZ; z = z == maxZ || (wholeColumn && z - minZ < kSideCells) ? z + 1 : maxZ) {
+        if (test(static_cast<std::int32_t>(x), static_cast<std::int32_t>(z))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Added in our engine implementation: the cell on the edge of the goal's first rectangle (maxima exclusive) nearest
+   * to `from`, the first of equals in AnyGoalEdgeCell's order. An empty rectangle gives its minimum.
+   */
+  [[nodiscard]] SOCellPos NearestGoalEdgeCell(const SNavGoal& goal, SOCellPos from);
+
+  /**
    * Owns reflected metadata for `SNavGoal`.
    */
   class SNavGoalTypeInfo final : public scfa::RType

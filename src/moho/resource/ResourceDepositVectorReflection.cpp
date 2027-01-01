@@ -203,8 +203,10 @@ void moho::register_VectorResourceDepositType()
   (void)preregister_VectorResourceDepositType();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_VectorResourceDepositType_c50930,
   moho::preregister_VectorResourceDepositType

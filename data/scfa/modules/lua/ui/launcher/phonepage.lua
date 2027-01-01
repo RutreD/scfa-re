@@ -43,8 +43,40 @@ local function StopReason(text)
     return text
 end
 
+--- How far the transfer is: the bytes that went out, those to send, and both as text. For a phone that goes on after a
+--- break, both leave out what it already has.
+function Progress(state)
+    local moved = (state.hasPlan and state.plannedSent or state.sent) or 0
+    local total = (state.hasPlan and state.plannedTotal or state.total) or 0
+    return moved, total, total > 0 and (Bytes(math.min(moved, total)) .. ' / ' .. Bytes(total)) or Bytes(moved)
+end
+
+local function QuantizeEta(seconds)
+    if seconds >= 600 then
+        return math.max(600, math.floor((seconds + 30) / 60) * 60)
+    elseif seconds >= 120 then
+        return math.floor((seconds + 7) / 15) * 15
+    elseif seconds >= 30 then
+        return math.floor((seconds + 2) / 5) * 5
+    end
+    return math.max(1, math.floor(seconds + 0.5))
+end
+
+local function FormatEta(seconds)
+    if seconds < 60 then
+        return string.format('%ds', math.max(0, seconds))
+    elseif seconds >= 600 and seconds < 3600 and math.mod(seconds, 60) == 0 then
+        return string.format('%dm', math.floor(seconds / 60))
+    elseif seconds < 3600 then
+        return string.format('%dm %02ds', math.floor(seconds / 60), math.mod(seconds, 60))
+    end
+    local hours = math.floor(seconds / 3600)
+    local mins = math.floor(math.mod(seconds, 3600) / 60)
+    return string.format('%dh %02dm', hours, mins)
+end
+
 function Build(launcher, parent, options)
-    local view = { address = 1, step = 'platform', wasHidden = true, leftOut = {} }
+    local view = { address = 1, step = 'platform', wasHidden = true, leftOut = {}, speedSamples = {}, lastSent = 0 }
     options.phoneView = view
     local low = Theme.Low()
     local at = low and kLow or kRoomy
@@ -392,6 +424,90 @@ function Build(launcher, parent, options)
         self:Update()
     end
 
+    function view:ResetSpeed()
+        self.speedSamples = {}
+        self.lastSent = 0
+        self.transferStartAt = nil
+        self.transferStartBytes = nil
+        self.emaBps = nil
+        self.lastEmaAt = nil
+        self.lastShownEta = nil
+        self.lastEtaAt = nil
+    end
+
+    function view:MeasureTransfer(sent, total, active)
+        sent = sent or 0
+        total = total or 0
+        if not active or sent < (self.lastSent or 0) then
+            self:ResetSpeed()
+            self.lastSent = sent
+            return nil, nil
+        end
+        local now = GetSystemTimeSeconds()
+        if not self.transferStartAt then
+            self.transferStartAt = now
+            self.transferStartBytes = sent
+        end
+        self.lastSent = sent
+        local samples = self.speedSamples
+        local n = table.getn(samples)
+        if n > 0 and samples[n].at == now then
+            samples[n] = { at = now, bytes = sent }
+        else
+            table.insert(samples, { at = now, bytes = sent })
+        end
+        local cutoff = now - 5.0
+        while table.getn(samples) > 2 and samples[1].at < cutoff do
+            local first = table.remove(samples, 1)
+            if samples[table.getn(samples)].at - samples[1].at < 1.0 then
+                table.insert(samples, 1, first)
+                break
+            end
+        end
+        local count = table.getn(samples)
+        local windowBps
+        if count >= 2 then
+            local span = samples[count].at - samples[1].at
+            local delta = samples[count].bytes - samples[1].bytes
+            if span >= 1.0 and delta > 0 then
+                windowBps = delta / span
+            end
+        end
+        local elapsed = now - self.transferStartAt
+        local overallBps
+        if elapsed >= 2.0 and sent > self.transferStartBytes then
+            overallBps = (sent - self.transferStartBytes) / elapsed
+        end
+        if windowBps and windowBps > 0 then
+            if not self.emaBps then
+                self.emaBps = windowBps
+                self.lastEmaAt = now
+            elseif (now - self.lastEmaAt) >= 1.0 then
+                self.emaBps = 0.15 * windowBps + 0.85 * self.emaBps
+                self.lastEmaAt = now
+            end
+        end
+        local eta
+        if total > sent and elapsed >= 2.0 then
+            local effective
+            if self.emaBps and overallBps then
+                effective = 0.7 * self.emaBps + 0.3 * overallBps
+            else
+                effective = self.emaBps or overallBps
+            end
+            if effective and effective > 0 then
+                if self.lastShownEta and (now - self.lastEtaAt) < 1.5 then
+                    eta = self.lastShownEta
+                else
+                    eta = QuantizeEta((total - sent) / effective)
+                    self.lastShownEta = eta
+                    self.lastEtaAt = now
+                end
+            end
+        end
+        return windowBps, eta
+    end
+
     function view:Say(text, color)
         self.status:SetText(text, color or C.muted)
     end
@@ -466,13 +582,13 @@ function Build(launcher, parent, options)
                 end
                 self.apkStatus:SetText(T('Downloading %s: %s', apk.name or 'APK', progress), C.muted)
             elseif apk.state == 'error' then
-                local msg = (apk.error and apk.error ~= '') and T(apk.error) or
+                local msg = (apk.error and apk.error ~= '') and EngineSays(T(apk.error)) or
                     T('Could not download the APK. Please try again later.')
                 self.apkStatus:SetText(msg, C.bad)
             elseif apk.state == 'cancelled' then
                 self.apkStatus:SetText(T('APK download cancelled. Press Retry to continue.'), C.warn)
             elseif self.problem then
-                self.apkStatus:SetText(T(self.problem), C.bad)
+                self.apkStatus:SetText(EngineSays(T(self.problem)), C.bad)
             elseif stopped then
                 self.apkStatus:SetText(StopReason(state.stopped) .. '. ' .. T('Press Retry to share the APK again.'), C.warn)
             elseif state.apkDownloaded then
@@ -503,8 +619,16 @@ function Build(launcher, parent, options)
                 T('The code shows here while sharing'))
         end
         if not self.running then
+            self:ResetSpeed()
+            local phone = (state.phone and state.phone ~= '') and state.phone or T('the phone')
             if self.problem then
-                self:Say(self.problem, C.bad)
+                self:Say(EngineSays(self.problem), C.bad)
+            elseif state.finished then
+                if (state.sent or 0) == 0 then
+                    self:Say(T('Transfer to %s complete — all files already up to date.', phone), C.good)
+                else
+                    self:Say(T('Transfer to %s complete (%s).', phone, Bytes(state.sent or 0)), C.good)
+                end
             elseif state.stopped and state.stopped ~= '' then
                 self:Say(T('%s. Start sharing again for the phone.', StopReason(state.stopped)), C.warn)
             else
@@ -513,13 +637,52 @@ function Build(launcher, parent, options)
             return
         end
         local files = N(state.files or 0, '%d file, %s', '%d files, %s', Bytes(state.total))
+        local phone = (state.phone and state.phone ~= '') and state.phone or T('the phone')
+        local sent = state.sent or 0
+        local moved, total, vol = Progress(state)
         local text
-        if (state.sent or 0) > 0 then
-            text = T('Sending to %s: %s, %d of %d files whole.', state.phone or T('the phone'),
-                Bytes(state.sent), state.filesSent or 0, state.files or 0)
+        local tone = C.good
+        if state.finished then
+            self:ResetSpeed()
+            if sent == 0 then
+                text = T('Transfer to %s complete — all files already up to date.', phone)
+            else
+                text = T('Transfer to %s complete (%s).', phone, Bytes(sent))
+            end
+        elseif state.cancelled then
+            self:ResetSpeed()
+            text = T('Transfer cancelled by %s (%s). Ready to resume.', phone, vol)
+            tone = C.warn
+        elseif moved > 0 then
+            local idle = state.idleSeconds or 0
+            local active = ((state.activeDownloads or 0) > 0 and idle < 15) or idle < 6
+            if active then
+                local bps, eta = self:MeasureTransfer(moved, total, true)
+                local stats = vol
+                if total > 0 then
+                    stats = stats .. ' (' .. tostring(math.min(100, math.floor(100 * moved / total))) .. '%)'
+                end
+                if bps and bps > 0 then
+                    stats = stats .. ' \194\183 ' .. Bytes(bps) .. '/s'
+                end
+                if eta and eta > 0 then
+                    stats = stats .. ' \194\183 ~' .. FormatEta(eta)
+                end
+                text = T('Sending to %s: %s.', phone, stats)
+            else
+                self:ResetSpeed()
+                text = T('Paused: waiting for %s (%s).', phone, vol)
+                tone = C.warn
+            end
         elseif state.phone and state.phone ~= '' then
-            text = T('The phone at %s asked. Sharing %s.', state.phone, files)
+            self:ResetSpeed()
+            if state.hasPlan and (state.plannedTotal or 0) > 0 then
+                text = T('The phone at %s is downloading %s.', state.phone, Bytes(state.plannedTotal))
+            else
+                text = T('The phone at %s asked. Sharing %s.', state.phone, files)
+            end
         else
+            self:ResetSpeed()
             text = T('Sharing %s. Waiting for the phone.', files)
         end
         if not state.announcing then
@@ -528,8 +691,11 @@ function Build(launcher, parent, options)
         local leftOut = table.getn(self.leftOut) > 0
         if leftOut then
             text = text .. ' ' .. T('UI mods left out: %s.', table.concat(self.leftOut, ', '))
+            if tone == C.good then
+                tone = C.warn
+            end
         end
-        self:Say(text, leftOut and C.warn or C.good)
+        self:Say(text, tone)
     end
 
     function view:Refresh()

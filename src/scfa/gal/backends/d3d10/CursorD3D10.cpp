@@ -54,7 +54,9 @@ namespace scfa::gal
   {
     Destroy();
 
-    cursorIcon_ = BuildCursorIcon(context->hotspotX_, context->hotspotY_, *context->texture_, true);
+    cursorIcon_ = BuildCursorIcon(
+      context->hotspotX_, context->hotspotY_, *context->texture_, true, WantedCursorSize(context->enlargement_)
+    );
     previousCursor_ = ::SetCursor(cursorIcon_);
     return previousCursor_;
   }

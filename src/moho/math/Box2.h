@@ -40,7 +40,9 @@ namespace moho::math
       , Extent{extent0, extent1}
     {}
 
-    /** Corners with signs (-,-), (+,-), (+,+), (-,+) of (e0, e1), ei = Axis[i] * Extent[i]. */
+    /**
+     * Corners with signs (-,-), (+,-), (+,+), (-,+) of (e0, e1), ei = Axis[i] * Extent[i].
+     */
     constexpr void ComputeVertices(
       Vector2<Real> vertex[4]
     ) const noexcept

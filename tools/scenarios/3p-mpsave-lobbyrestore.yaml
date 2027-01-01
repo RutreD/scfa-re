@@ -47,5 +47,5 @@ expect:
     - { uids: [1, 2, 3], pattern: 'SAVE: restoring multiplayer save ([0-9a-f]+) at beat (\d+), checksum ([0-9a-f]+)' }
   logsAbsent:
     - { uids: [1, 2, 3], pattern: 'Multiplayer save:' }
-    - { uids: [1, 2, 3], pattern: 'checksum does not match|mismatched' }
+    - { uids: [1, 2, 3], pattern: 'checksum does not match|[1-9][0-9]* mismatched' }
     - { uids: [1, 2, 3], pattern: 'lobby restore' }

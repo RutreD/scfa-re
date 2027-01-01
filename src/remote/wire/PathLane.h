@@ -20,7 +20,9 @@
 
 namespace scfa::remote::wire
 {
-  /** A path point in quarter world units (x, z). */
+  /**
+   * A path point in quarter world units (x, z).
+   */
   using SPathPoint = std::array<std::int32_t, 2>;
 
   inline constexpr std::size_t kMostPathPoints = 16;    // a path is cut after this many corners
@@ -45,16 +47,24 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SPathLane& other) const noexcept = default;
   };
 
-  /** Appends the lane's bytes; a lane with nothing in it writes nothing. */
+  /**
+   * Appends the lane's bytes; a lane with nothing in it writes nothing.
+   */
   void WritePathLane(const SPathLane& lane, std::vector<std::uint8_t>& out);
-  /** Reads a whole lane; an empty span is an empty lane. False on bytes left over or out of range. */
+  /**
+   * Reads a whole lane; an empty span is an empty lane. False on bytes left over or out of range.
+   */
   [[nodiscard]] bool ReadPathLane(std::span<const std::uint8_t> bytes, SPathLane& out);
 
-  /** The server's side for one client: what that client holds, and the changes to send it. */
+  /**
+   * The server's side for one client: what that client holds, and the changes to send it.
+   */
   class CPathLaneSender
   {
   public:
-    /** `paths`: every unit of the view's army with a path now. `whole`: the client holds none (a fresh view). */
+    /**
+     * `paths`: every unit of the view's army with a path now. `whole`: the client holds none (a fresh view).
+     */
     void Beat(std::span<const SUnitPath> paths, bool whole, SPathLane& out);
 
     [[nodiscard]] std::size_t Held() const noexcept

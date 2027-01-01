@@ -56,7 +56,9 @@ namespace scfa::headless
     [[nodiscard]] std::string Summary() const;
 
   private:
-    /** Passes every id as it is, and looks at each target. */
+    /**
+     * Passes every id as it is, and looks at each target.
+     */
     class CSink final : public remote::CCommandIdRewriter
     {
     public:

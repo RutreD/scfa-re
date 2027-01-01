@@ -34,7 +34,9 @@ namespace
 {
   constexpr std::uint32_t kPropIds = 0x2FF00000u; // props of no army
 
-  /** A session with no rules, no launch and no ground: it holds entities and ends as any other. */
+  /**
+   * A session with no rules, no launch and no ground: it holds entities and ends as any other.
+   */
   [[nodiscard]] std::unique_ptr<moho::CWldSession> MakeSession()
   {
     fa::auto_ptr<LuaPlus::LuaState> state(new LuaPlus::LuaState(LuaPlus::LuaState::LIB_BASE));
@@ -45,7 +47,9 @@ namespace
     return std::make_unique<moho::CWldSession>(state, rules, map, info);
   }
 
-  /** Counts itself while it lives, and takes a mesh as an entity update gives it one. */
+  /**
+   * Counts itself while it lives, and takes a mesh as an entity update gives it one.
+   */
   class CountedEntity final : public moho::UserEntity
   {
   public:
@@ -75,7 +79,9 @@ namespace
     }
   };
 
-  /** The smallest model the loader takes: one bone and one triangle. */
+  /**
+   * The smallest model the loader takes: one bone and one triangle.
+   */
   [[nodiscard]] std::string WriteModel(
     const std::filesystem::path& path
   )

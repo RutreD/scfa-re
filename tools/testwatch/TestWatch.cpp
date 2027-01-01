@@ -33,7 +33,7 @@
 #include <vector>
 
 #if SCFA_PLATFORM_WINDOWS
-#include <windows.h>
+#include "StartRest.h"
 
 #include <tlhelp32.h>
 #else
@@ -60,7 +60,9 @@ extern char** environ;
 
 namespace
 {
-  /// The time between two looks. It decides only how soon a test is named; --look is for the tests of this program.
+  /**
+   * The time between two looks. It decides only how soon a test is named; --look is for the tests of this program.
+   */
   std::chrono::milliseconds gBetweenLooks{20'000};
 
   using Id = std::uint64_t;
@@ -77,7 +79,9 @@ namespace
 
   using Programs = std::map<Id, Program>;
 
-  /// All that a program prints, and "" when it does not start.
+  /**
+   * All that a program prints, and "" when it does not start.
+   */
 #if SCFA_PLATFORM_WINDOWS
   std::string OutputOf(
     const std::wstring& command
@@ -145,7 +149,9 @@ namespace
     return programs;
   }
 
-  /// Built beside this program from scripts/stackdump.cpp.
+  /**
+   * Built beside this program from scripts/stackdump.cpp.
+   */
   std::string Stacks(
     const Id id,
     const std::uint64_t begun
@@ -206,7 +212,9 @@ namespace
     return begin == std::string::npos ? text : text.substr(begin, text.find("Total number in stack", begin) - begin);
   }
 #else
-  /// What is in the folder. A process that ends meanwhile takes it away, which is no error.
+  /**
+   * What is in the folder. A process that ends meanwhile takes it away, which is no error.
+   */
   std::vector<std::filesystem::path> In(
     const std::filesystem::path& folder
   )
@@ -273,7 +281,9 @@ namespace
     return programs;
   }
 
-  /// Where a thread is in the kernel: proc_pid_syscall(5).
+  /**
+   * Where a thread is in the kernel: proc_pid_syscall(5).
+   */
   std::string PlaceOf(
     const std::filesystem::path& thread
   )
@@ -308,7 +318,9 @@ namespace
   }
 #endif
 
-  /// `id` and every program below it.
+  /**
+   * `id` and every program below it.
+   */
   std::set<Id> Tree(
     const Programs& programs,
     const Id id
@@ -335,7 +347,9 @@ namespace
       : mCtest(ctest)
     {}
 
-    /// Compares the tests that run with those of the last look, and names those that stand.
+    /**
+     * Compares the tests that run with those of the last look, and names those that stand.
+     */
     void Look()
     {
       const auto time = std::chrono::steady_clock::now();
@@ -344,7 +358,7 @@ namespace
       std::map<Id, Test> tests;
       bool same = true;
       for (const auto& [id, program] : programs) {
-        if (program.parent != mCtest) {
+        if (!IsTest(programs, program)) {
           continue;
         }
         Test test;
@@ -378,6 +392,24 @@ namespace
     }
 
   private:
+    /**
+     * ctest starts a GoogleTest program through scfa_test_end (TestEnd.cpp), which only waits for it.
+     */
+    [[nodiscard]] bool IsTest(
+      const Programs& programs,
+      const Program& program
+    ) const
+    {
+      const auto starts = [](const Program& one) {
+        return one.name == "scfa_test_end" || one.name == "scfa_test_end.exe";
+      };
+      if (program.parent == mCtest) {
+        return !starts(program);
+      }
+      const auto parent = programs.find(program.parent);
+      return parent != programs.end() && parent->second.parent == mCtest && starts(parent->second);
+    }
+
     struct Test
     {
       Programs parts; ///< the test and every process below it
@@ -385,8 +417,10 @@ namespace
       bool named = false;
     };
 
-    /// Whether these are the programs of the last look and each used less than a thousandth of a processor since. Not
-    /// "none": under ThreadSanitizer each program has a thread more, which wakes ten times a second and uses 0.03 %.
+    /**
+     * Whether these are the programs of the last look and each used less than a thousandth of a processor since. Not
+     * "none": under ThreadSanitizer each program has a thread more, which wakes ten times a second and uses 0.03 %.
+     */
     [[nodiscard]] bool Stand(
       const Programs& now,
       const Programs& before
@@ -412,7 +446,9 @@ namespace
       return std::to_string(gBetweenLooks.count() / 1000) + " seconds";
     }
 
-    /// Lists the tests that run.
+    /**
+     * Lists the tests that run.
+     */
     void List() const
     {
       std::vector<Id> running;
@@ -444,7 +480,9 @@ namespace
       std::fflush(stdout);
     }
 
-    /// Reads the stacks on a thread of its own: a debugger can itself wait for a program that the system holds.
+    /**
+     * Reads the stacks on a thread of its own: a debugger can itself wait for a program that the system holds.
+     */
     static void Name(
       const Id id,
       const Programs& parts
@@ -480,30 +518,10 @@ namespace
     const int skipped
   )
   {
-    // The rest of the own command line as it came: quoting it again would change it.
-    const wchar_t* rest = GetCommandLineW();
-    for (int word = 0; word < skipped; ++word) {
-      for (bool quoted = false; *rest != 0 && (quoted || (*rest != L' ' && *rest != L'\t')); ++rest) {
-        quoted ^= *rest == L'"';
-      }
-      while (*rest == L' ' || *rest == L'\t') {
-        ++rest;
-      }
-    }
-    std::wstring command = rest;
-    STARTUPINFOW start{};
-    start.cb = sizeof(start);
-    start.dwFlags = STARTF_USESTDHANDLES;
-    start.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-    start.hStdOutput = GetStdHandle(STD_OUTPUT_HANDLE);
-    start.hStdError = GetStdHandle(STD_ERROR_HANDLE);
     PROCESS_INFORMATION child{};
-    if (!CreateProcessW(nullptr, command.data(), nullptr, nullptr, TRUE, 0, nullptr, nullptr, &start, &child)) {
-      std::fprintf(stderr, "scfa_test_watch: the program does not start (error %lu)\n", GetLastError());
+    if (!scfa::testwatch::StartRest(skipped, "scfa_test_watch", child)) {
       return 127;
     }
-    CloseHandle(child.hThread);
-    (void)SetConsoleCtrlHandler(nullptr, TRUE); // Ctrl+C is for ctest, which ends its tests
     Watch watch(child.dwProcessId);
     const auto between = static_cast<DWORD>(gBetweenLooks.count());
     while (WaitForSingleObject(child.hProcess, between) == WAIT_TIMEOUT) {

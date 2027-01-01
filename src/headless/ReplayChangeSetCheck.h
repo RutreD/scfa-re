@@ -26,12 +26,16 @@ namespace scfa::headless
     CReplayChangeSetCheck() = default;
     ~CReplayChangeSetCheck() override;
 
-    /** Observes `Sim::Sync` from now on (one observer at a time). */
+    /**
+     * Observes `Sim::Sync` from now on (one observer at a time).
+     */
     void Install();
     void Uninstall();
 
     [[nodiscard]] std::string Summary() const;
-    /** Packet ids missing from the change set, and published entities the packet lacks (should stay 0). */
+    /**
+     * Packet ids missing from the change set, and published entities the packet lacks (should stay 0).
+     */
     [[nodiscard]] std::uint64_t Failures() const noexcept;
 
   protected:

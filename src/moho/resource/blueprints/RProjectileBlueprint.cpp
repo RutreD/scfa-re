@@ -15,6 +15,7 @@
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
 #include "moho/sim/RRuleGameRules.h"
+#include "platform/NanSign.h"
 
 namespace moho
 {
@@ -29,7 +30,7 @@ namespace moho
   )
   {
     const auto sampleSymmetricOffset = [randomStream](const float range) {
-      return randomStream->FRand(-range, range);
+      return randomStream->FRand(platform::Minus(range), range);
     };
 
     destination->x = sampleSymmetricOffset(blueprint->Physics.DirectionXRange) + blueprint->Physics.DirectionX;
@@ -45,7 +46,7 @@ namespace moho
       const float range
     )
     {
-      return randomStream->FRand(-range, range);
+      return randomStream->FRand(platform::Minus(range), range);
     }
 
   } // namespace
@@ -167,7 +168,7 @@ namespace moho
     moho::math::Vector3f::Normalize(&randomAxis);
 
     const float randomRange = Physics.RotationalVelocityRange;
-    const float randomOffset = randomStream->FRand(-randomRange, randomRange);
+    const float randomOffset = randomStream->FRand(platform::Minus(randomRange), randomRange);
 
     constexpr float kDegreesToRadians = 0.017453292f;
     const float angularSpeed = (Physics.RotationalVelocity + randomOffset) * kDegreesToRadians;

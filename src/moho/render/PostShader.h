@@ -9,13 +9,15 @@
 // - Sharpening: contrast-adaptive sharpening after AMD FidelityFX CAS (MIT licence). Each pixel is pushed away from
 //   its four neighbours, less where the 3x3 block already spans most of the range, so edges FXAA softened and
 //   texture detail come back without halos on hard outlines, and hardly at all where the picture is grain.
-// - Grading: vibrance (raises the saturation of dull colours and leaves already strong ones, such as team colours,
-//   nearly alone) and a gentle S-curve on contrast. The film grade (ren_Grade 2) instead takes colour from dull
-//   tones, scales all colour by ren_GradeColour, calms it near black and white and lifts dark tones a little.
+// - Grading: vibrance and a gentle S-curve on contrast. The film grade (ren_Grade 2) instead takes colour from dull
+//   tones, scales all colour by ren_GradeColour, calms it near black and white and lifts dark tones a little
+//   (ColourGrade.h).
 // Alpha holds the glow amount the bloom pass reads next, and the program doesn't write it.
 // `ren_OutputDirect` (the source after a `#define POST_DIRECT 1` line): the window's own picture isn't there yet, so
 // the copy's alpha is written too, and beside the view the copy holds nothing of this frame, so no read leaves the
 // view.
+
+#include "scfa/gal/backends/common/ColourGrade.h"
 
 namespace moho
 {
@@ -39,7 +41,7 @@ float3 Tap(float2 uv)
 #endif
     return Frame.SampleLevel(Linear, uv, 0).rgb;
 }
-
+)hlsl" SCFA_COLOUR_GRADE_HLSL R"hlsl(
 float4 PostVS(uint vertexId : SV_VertexID) : SV_Position
 {
     const float2 corner = float2((vertexId << 1) & 2, vertexId & 2);
@@ -79,20 +81,7 @@ float4 PostPS(float4 position : SV_Position) : SV_Target
         colour = saturate(((n + s + e + w) * weight + colour) / (1.0 + 4.0 * weight));
     }
 
-    if (Params.y != 0.0 || Params.z != 0.0) {
-        const float luma = dot(colour, float3(0.299, 0.587, 0.114));
-        const float saturation = max(max(colour.r, colour.g), colour.b) - min(min(colour.r, colour.g), colour.b);
-        colour = saturate(lerp(luma.xxx, colour, 1.0 + Params.y * (1.0 - saturation)));
-        colour = lerp(colour, colour * colour * (3.0 - 2.0 * colour), Params.z);
-    }
-    if (Params.w > 0.0) {
-        // Film: colour scaled by Params.w, a third less again towards black and white, dark tones lifted a little
-        // (pure black, such as the map's edge and the shroud, stays black).
-        const float grey = dot(colour, float3(0.2126, 0.7152, 0.0722));
-        const float nearEnds = smoothstep(0.5, 1.0, abs(grey * 2.0 - 1.0));
-        colour = lerp(grey.xxx, colour, Params.w * (1.0 - nearEnds / 3.0));
-        colour = saturate(colour + (1.0 - colour) * (0.015 * saturate(grey * 40.0)));
-    }
+    colour = ColourGrade(colour, Params.y, Params.z, Params.w);
 #ifdef POST_DIRECT
     return float4(colour, picture.a);
 #else

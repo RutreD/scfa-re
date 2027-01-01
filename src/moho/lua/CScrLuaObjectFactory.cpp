@@ -35,8 +35,10 @@
 #include "moho/sim/CVFSImpl.h"
 #include "platform/NanSign.h"
 
-// The Lua core's own table and string primitives (defined in lua/LuaObject.cpp), for SCR_Copy's
-// table walk.
+/**
+ * The Lua core's own table and string primitives (defined in lua/LuaObject.cpp), for SCR_Copy's
+ * table walk.
+ */
 extern "C" {
 Table* luaH_new(lua_State* L, int narray, int lnhash);
 TString* luaS_newlstr(lua_State* L, const char* str, size_t len);
@@ -390,7 +392,9 @@ namespace
     return verify;
   }
 
-  /** False when no file can be there, so that the lookup can be skipped. */
+  /**
+   * False when no file can be there, so that the lookup can be skipped.
+   */
   [[nodiscard]] bool HookFileMightExist(
     const char* const hookRoot,
     const char* const hookPath,
@@ -582,7 +586,11 @@ namespace
       const fa::string& filePath = (*files)[data->nextFileIndex];
       ++data->nextFileIndex;
 
-      data->currentChunk = moho::DISK_MemoryMapFile(filePath.c_str());
+      // Added in our engine implementation (res_PrecompileScripts): the text a helper has read already.
+      data->currentChunk = moho::SCR_TakePrecompiledText(filePath.view());
+      if (data->currentChunk.mBegin == nullptr) {
+        data->currentChunk = moho::DISK_MemoryMapFile(filePath.c_str());
+      }
       if (data->currentChunk.mBegin == nullptr) {
         scfa::Warnf("Can\'t read lua file \"%s\"", filePath.c_str());
         continue;
@@ -898,8 +906,8 @@ namespace moho
       const auto copy = [&](const LuaPlus::TObject& value, LuaPlus::LuaObject& holder) {
         LuaPlus::TObject out = value; // a boolean or number is the same value in either universe
         if (value.tt == LUA_TSTRING) {
-          const char* const text = static_cast<const TString*>(value.value.p)->str;
-          TString* const interned = luaS_newlstr(L, text, std::strlen(text));
+          const auto* const text = static_cast<const TString*>(value.value.p);
+          TString* const interned = luaS_newlstr(L, text->str, text->len);
           out.tt = interned->tt;
           out.value.p = interned;
         } else if (value.tt != LUA_TBOOLEAN && value.tt != LUA_TNUMBER) {
@@ -1608,7 +1616,9 @@ namespace moho
     return ++sNumIds;
   }
 
-  /// Added in our engine implementation: see CScrLuaObjectFactory::Get.
+  /**
+   * Added in our engine implementation: see CScrLuaObjectFactory::Get.
+   */
   bool lua_FastFactoryLookup = true;
   TConVar<bool> gTConVar_lua_FastFactoryLookup(
     "lua_FastFactoryLookup",

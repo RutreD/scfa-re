@@ -37,13 +37,17 @@ namespace
     std::initializer_list<Operands> cases;
   };
 
-  /// Operands whose approximation lies so close to a rounding midpoint that only the exact model settles
-  /// them, found by a search of two billion operands per routine or by `scfa_x87_fast_proof --hard-cases`.
+  /**
+   * Operands whose approximation lies so close to a rounding midpoint that only the exact model settles
+   * them, found by a search of two billion operands per routine or by `scfa_x87_fast_proof --hard-cases`.
+   */
   const HardCases kHardCases[] = {
 #include "X87FastHardCases.inc"
   };
 
-  /// The counting twin of the routine's entry, or null.
+  /**
+   * The counting twin of the routine's entry, or null.
+   */
   [[nodiscard]] Routine::Exact CountedEntry(
     const std::string_view name
   ) noexcept
@@ -136,7 +140,9 @@ namespace
     return (random >> 32) % 2 == 0 ? size : -size;
   }
 
-  /// Zero, or a random mantissa with an exponent within two of the given one.
+  /**
+   * Zero, or a random mantissa with an exponent within two of the given one.
+   */
   [[nodiscard]] float SmallFactor(
     const Word index,
     const Word slot,
@@ -189,9 +195,11 @@ TEST(
   }
 }
 
-// A margin only holds with an error below it, and a wrong bit needs an operand near a midpoint besides: of 20 million
-// pairs of denormals none showed a kernel that was off by twice its margin. So the kernels' own errors are measured,
-// here on operands of every size, against the C library's functions, which are within 2 ulps.
+/**
+ * A margin only holds with an error below it, and a wrong bit needs an operand near a midpoint besides: of 20 million
+ * pairs of denormals none showed a kernel that was off by twice its margin. So the kernels' own errors are measured,
+ * here on operands of every size, against the C library's functions, which are within 2 ulps.
+ */
 TEST(
   X87Fast,
   KernelsStayWithinTheirMargins
@@ -254,7 +262,9 @@ TEST(
   }
 }
 
-// The largest denormal y looks larger than it is by more than any other.
+/**
+ * The largest denormal y looks larger than it is by more than any other.
+ */
 TEST(
   X87Fast,
   ArctangentTurnsNoDenormalBeyondItsAngle
@@ -274,8 +284,10 @@ TEST(
   }
 }
 
-// fmod is exact by the C standard. Its quotient may round up to the next whole number, just below a multiple of y, and
-// an infinite y must leave x.
+/**
+ * fmod is exact by the C standard. Its quotient may round up to the next whole number, just below a multiple of y, and
+ * an infinite y must leave x.
+ */
 TEST(
   X87Fast,
   SmallRemaindersAreExact
@@ -333,7 +345,9 @@ TEST(
   EXPECT_GT(roundedUp, 1000u) << "the quotients that round up are not reached";
 }
 
-// The register's own NaNs and denormals, which a product in the host's arithmetic doesn't give.
+/**
+ * The register's own NaNs and denormals, which a product in the host's arithmetic doesn't give.
+ */
 TEST(
   X87Fast,
   ProductsKeepTheExactBits
@@ -373,8 +387,10 @@ TEST(
   }
 }
 
-// The spherical blend stores a lane before it loads the next, so buffers that overlap by part of their length
-// feed a result back in: an overflow becomes an infinite operand, and the x87's NaN isn't every CPU's.
+/**
+ * The spherical blend stores a lane before it loads the next, so buffers that overlap by part of their length
+ * feed a result back in: an overflow becomes an infinite operand, and the x87's NaN isn't every CPU's.
+ */
 TEST(
   X87Fast,
   OverlappingBuffersKeepTheExactBits
@@ -433,8 +449,10 @@ TEST(
   EXPECT_EQ(lanes[3], 8.0f);
 }
 
-// The compiler evaluates a call with constant operands itself, and a repeated one once. No fast path may
-// therefore learn of a lost result from the CPU's exception flags, which such a call never raises.
+/**
+ * The compiler evaluates a call with constant operands itself, and a repeated one once. No fast path may
+ * therefore learn of a lost result from the CPU's exception flags, which such a call never raises.
+ */
 TEST(
   X87Fast,
   ConstantOperandsKeepTheExactBits
@@ -468,7 +486,9 @@ TEST(
   EXPECT_FALSE(__builtin_reduce_or(inside));
 }
 
-// Every operand of X87Float has 24 bits, and an invalid operation leaves the x87's NaN on every CPU.
+/**
+ * Every operand of X87Float has 24 bits, and an invalid operation leaves the x87's NaN on every CPU.
+ */
 TEST(
   X87Fast,
   HelperTypeKeepsTheRegistersNaNs
@@ -494,7 +514,9 @@ TEST(
   EXPECT_EQ(bits(-zero * X87Float(2.0f)), 0x80000000u);
 }
 
-// A sum that is stored at once is a float operation where the result is finite, and the register's elsewhere.
+/**
+ * A sum that is stored at once is a float operation where the result is finite, and the register's elsewhere.
+ */
 TEST(
   X87Fast,
   StoredSumsKeepTheRegistersBits
@@ -536,8 +558,10 @@ TEST(
   }
 }
 
-// The routines in float arithmetic answer only where no result left the float's range: at the edges of that
-// range their checks must see every loss.
+/**
+ * The routines in float arithmetic answer only where no result left the float's range: at the edges of that
+ * range their checks must see every loss.
+ */
 TEST(
   X87Fast,
   FloatArithmeticKeepsTheExactBits
@@ -633,9 +657,11 @@ TEST(
   }
 }
 
-// A word below 2^31 keeps its 31 bits, so its product with the range can lie next to a 24-bit midpoint and
-// round onto it in double. Rounded once more from there it would go to the even neighbour, half of the time
-// the wrong one.
+/**
+ * A word below 2^31 keeps its 31 bits, so its product with the range can lie next to a 24-bit midpoint and
+ * round onto it in double. Rounded once more from there it would go to the even neighbour, half of the time
+ * the wrong one.
+ */
 TEST(
   X87Fast,
   TwisterWordRoundsItsProductOnce
@@ -660,8 +686,10 @@ TEST(
   }
 }
 
-// What the engine calls gives the exact model's bits on the hard cases. The fast path must decline each of
-// them; without its margin it would answer, and store something else where the table says so.
+/**
+ * What the engine calls gives the exact model's bits on the hard cases. The fast path must decline each of
+ * them; without its margin it would answer, and store something else where the table says so.
+ */
 TEST(
   X87Fast,
   HardCasesKeepTheExactBits
@@ -698,7 +726,9 @@ TEST(
   }
 }
 
-// One reduction gives both results, so each is checked on every quadrant and on operands of any size.
+/**
+ * One reduction gives both results, so each is checked on every quadrant and on operands of any size.
+ */
 TEST(
   X87Fast,
   SineCosinePairKeepsTheExactBits
@@ -714,7 +744,9 @@ TEST(
   }
 }
 
-// Headings that agree or lie along an axis: the difference cancels, or an operand is zero.
+/**
+ * Headings that agree or lie along an axis: the difference cancels, or an operand is zero.
+ */
 TEST(
   X87Fast,
   AgreeingHeadingsKeepTheExactBits
@@ -745,7 +777,9 @@ TEST(
   EXPECT_LE(undecided, kCases / 4) << "only a difference of exactly zero may need the exact model";
 }
 
-// Operands at which a routine is exact: no rounding decision accepts them, so each has its own branch.
+/**
+ * Operands at which a routine is exact: no rounding decision accepts them, so each has its own branch.
+ */
 TEST(
   X87Fast,
   ExactCasesKeepTheExactBits
@@ -795,7 +829,9 @@ TEST(
   }
 }
 
-// Around every midpoint, where a margin too small shows first.
+/**
+ * Around every midpoint, where a margin too small shows first.
+ */
 TEST(
   X87Fast,
   NearMidpointsKeepTheExactBits
@@ -818,7 +854,9 @@ TEST(
   }
 }
 
-// The exact model costs up to a hundred times a fast path, so the share of calls it takes is the speed.
+/**
+ * The exact model costs up to a hundred times a fast path, so the share of calls it takes is the speed.
+ */
 TEST(
   X87Fast,
   UndecidedCallsStayWithinBudget
@@ -844,8 +882,10 @@ TEST(
   }
 }
 
-// A length of zero and headings along +z are answered without the procedures: the zeros keep their signs, and an
-// operand that makes a NaN still gets the exact routine's.
+/**
+ * A length of zero and headings along +z are answered without the procedures: the zeros keep their signs, and an
+ * operand that makes a NaN still gets the exact routine's.
+ */
 TEST(
   X87Fast,
   ZeroLengthsAndHeadingsKeepTheirSigns
@@ -885,8 +925,10 @@ TEST(
   }
 }
 
-// Operands a game repeats and random ones never meet: each leaves the first rounding decision at a tie, a
-// cancelled difference or a zero.
+/**
+ * Operands a game repeats and random ones never meet: each leaves the first rounding decision at a tie, a
+ * cancelled difference or a zero.
+ */
 TEST(
   X87Fast,
   StructuredOperandsStayWithinBudget

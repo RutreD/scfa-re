@@ -22,7 +22,9 @@ namespace scfa::editor
 {
   namespace
   {
-    /** COORDS_Orient's look turned into a view orientation, as CameraImpl::UpdateCoords does (ViewOrientFromLook). */
+    /**
+     * COORDS_Orient's look turned into a view orientation, as CameraImpl::UpdateCoords does (ViewOrientFromLook).
+     */
     moho::math::Quaternionf ViewOrient(
       const moho::math::Quaternionf& look
     )

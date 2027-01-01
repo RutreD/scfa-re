@@ -52,9 +52,13 @@ namespace scfa
 
   [[nodiscard]] RType* ResolveFastVectorUIntType();
 
-  /** Resizes reflected dword-array fastvector storage and fills newly appended lanes with `*fillValue`. */
+  /**
+   * Resizes reflected dword-array fastvector storage and fills newly appended lanes with `*fillValue`.
+   */
   void FastVectorUIntResize(const unsigned int* fillValue, unsigned int newSize, void* objectStorage);
 
-  /** Resizes reflected `moho::SOCellPos` fastvector storage and fills newly appended lanes with `*fillValue`. */
+  /**
+   * Resizes reflected `moho::SOCellPos` fastvector storage and fills newly appended lanes with `*fillValue`.
+   */
   void FastVectorSOCellPosResize(const moho::SOCellPos* fillValue, unsigned int newSize, void* objectStorage);
 } // namespace scfa

@@ -12,10 +12,12 @@
 #include <cstdint>
 #include <vector>
 
-// The native window behind a Window, as the renderers and the system's own window calls take
-// it (platform::window::NativeHandle: the HWND on Windows, the SDL_Window* elsewhere). A top-level
-// window has its own; a child window shares its top-level window's, which it fills. An integer, as
-// The 2.4.2 window library's native handle is: the engine casts it with static_cast<uintptr_t>.
+/**
+ * The native window behind a Window, as the renderers and the system's own window calls take
+ * it (platform::window::NativeHandle: the HWND on Windows, the SDL_Window* elsewhere). A top-level
+ * window has its own; a child window shares its top-level window's, which it fills. An integer, as
+ * The 2.4.2 window library's native handle is: the engine casts it with static_cast<uintptr_t>.
+ */
 using ShellNativeHandle = std::uintptr_t;
 
 class ShellWindow : public ShellEvtHandler
@@ -44,20 +46,26 @@ public:
   {
     return m_handle;
   }
-  // The window system's window (platform::window::Handle), null for none.
+  /**
+   * The window system's window (platform::window::Handle), null for none.
+   */
   void* GetPlatformWindow() const
   {
     return m_platformWindow;
   }
 
   virtual bool Show(bool show = true);
-  // The 2.4.2 window library deletes a window at once unless it is a top-level one; nothing here defers.
+  /**
+   * The 2.4.2 window library deletes a window at once unless it is a top-level one; nothing here defers.
+   */
   virtual bool Destroy();
   bool IsShown() const
   {
     return m_shown;
   }
-  // The window that gets the keyboard and mouse events of its top-level window.
+  /**
+   * The window that gets the keyboard and mouse events of its top-level window.
+   */
   virtual void SetFocus();
   static ShellWindow* FindFocus();
   const std::vector<ShellWindow*>& GetChildren() const
@@ -68,8 +76,10 @@ public:
   {
     return m_topLevel;
   }
-  // A child with a native window of its own (platform::window::CreateChild; Windows), as the window library made
-  // child windows. Elsewhere a child fills its parent's window and shares it.
+  /**
+   * A child with a native window of its own (platform::window::CreateChild; Windows), as the window library made
+   * child windows. Elsewhere a child fills its parent's window and shares it.
+   */
   bool IsNativeChild() const
   {
     return m_nativeChild;
@@ -83,10 +93,14 @@ public:
     (void)rect;
   }
   virtual void Update() {}
-  // A display came, went, or has another place or mode. Each native window hears of it.
+  /**
+   * A display came, went, or has another place or mode. Each native window hears of it.
+   */
   virtual void OnDisplaysChanged() {}
   void SetSize(int width, int height);
-  // The 2.4.2 window library: -1 keeps a coordinate or dimension as it is (with SIZE_USE_EXISTING).
+  /**
+   * The 2.4.2 window library: -1 keeps a coordinate or dimension as it is (with SIZE_USE_EXISTING).
+   */
   void SetSize(int x, int y, int width, int height, int sizeFlags = 0);
   void Move(
     int x,
@@ -99,8 +113,10 @@ public:
   {
     return GetClientSize();
   }
-  // A top-level window's frame position (borders and caption included); a
-  // child's client origin on the screen.
+  /**
+   * A top-level window's frame position (borders and caption included); a
+   * child's client origin on the screen.
+   */
   ShellPoint GetPosition() const;
 
   ShellEvtHandler* GetEventHandler() const
@@ -114,7 +130,9 @@ public:
     m_eventHandler = handler;
   }
 
-  // src/common/wincmn.cpp 2.4.2: the new handler sees events first, then passes them on.
+  /**
+   * src/common/wincmn.cpp 2.4.2: the new handler sees events first, then passes them on.
+   */
   void PushEventHandler(ShellEvtHandler* handler);
   ShellEvtHandler* PopEventHandler(bool deleteHandler = false);
 
@@ -122,14 +140,20 @@ public:
   ShellSize GetClientSize() const;
   void ScreenToClient(int* x, int* y) const;
   ShellPoint ScreenToClient(const ShellPoint& point) const;
-  // The inverse: client pixels to the screen (the 2.4.2 window library's ClientToScreen).
+  /**
+   * The inverse: client pixels to the screen (the 2.4.2 window library's ClientToScreen).
+   */
   void ClientToScreen(int* x, int* y) const;
 
-  // Set by the window system (issue #256).
+  /**
+   * Set by the window system (issue #256).
+   */
   void SetClientArea(int screenX, int screenY, int width, int height);
 
 protected:
-  // A top-level window with its own native window (TopLevelWindow's constructor).
+  /**
+   * A top-level window with its own native window (TopLevelWindow's constructor).
+   */
   void SetTopLevel(void* platformWindow);
 
 private:

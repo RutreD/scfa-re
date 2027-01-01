@@ -21,8 +21,10 @@ namespace fa::x87::fast
     double integer; ///< 1.5 * 2^52: a sum with it has the nearest integer in its lowest bits.
     double step;    ///< -1/128.
     double unused;
-    /// (2^r - 1) / r, lowest order first, the least largest error for |r| <= 1/256 + 2^-24, relative to 2^r: 2^-41.1
-    /// ([Remez exchange](https://en.wikipedia.org/wiki/Remez_algorithm) at 95 digits).
+    /**
+     * (2^r - 1) / r, lowest order first, the least largest error for |r| <= 1/256 + 2^-24, relative to 2^r: 2^-41.1
+     * ([Remez exchange](https://en.wikipedia.org/wiki/Remez_algorithm) at 95 digits).
+     */
     double p[3];
     double unused2[9];
     double power[128]; ///< 2^(j/128).

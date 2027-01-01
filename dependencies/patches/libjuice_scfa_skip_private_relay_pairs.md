@@ -29,4 +29,4 @@ A relay on a private address (a TURN server on the LAN, or on loopback as in tes
 
 ## Upstream
 
-libjuice 1.7.6 pairs relayed candidates by family alone. Not reported upstream yet.
+libjuice 1.7.7 pairs relayed candidates by family alone. Not reported upstream yet.

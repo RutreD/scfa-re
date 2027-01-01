@@ -14,7 +14,9 @@ import { confirmAction, copyButton, toast } from "../ui.ts";
 import { pageHead, type View } from "./common.ts";
 import { mapCacheCard } from "./mapcache.ts";
 
-/** The public request page, next to this page, pointed at the host. */
+/**
+ * The public request page, next to this page, pointed at the host.
+ */
 export function requestLink(hostBase: string): string {
   const url = new URL("request.html", window.location.href);
   url.search = new URLSearchParams({ host: hostBase }).toString();
@@ -133,7 +135,9 @@ export function hostingView(): View {
     renderAll();
   }
 
-  /** Asks before turning it off; null to keep it on, else whether to refuse what waits. */
+  /**
+   * Asks before turning it off; null to keep it on, else whether to refuse what waits.
+   */
   async function offDialog(queued: number): Promise<boolean | null> {
     if (queued === 0) return (await confirmAction("Turn player hosting off?", "New requests are refused. Games running on the pool play on until they end.", "Turn it off")) ? false : null;
     const ok = await confirmAction("Turn player hosting off?", `New requests are refused and games running on the pool play on. ${plural(queued, "request")} ${queued === 1 ? "waits" : "wait"} in the queue: they are refused too.`, "Turn off and refuse the queue");

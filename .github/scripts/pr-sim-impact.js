@@ -18,6 +18,9 @@ const SIM_PATHS = [
 ];
 
 // Sim impact options, by the bold label in the template.
+/**
+ * @type {Record<string, RegExp>}
+ */
 const OPTIONS = {
   none: /^None\b/i,
   replayNet: /^Replay or network only\b/i,
@@ -36,11 +39,18 @@ const MIN_REPLAYS_PER_ARCH = 3;
 // The Evidence section needs more than a word or two.
 const MIN_EVIDENCE_CHARS = 40;
 
+/**
+ * @param {string} text
+ */
 function stripComments(text) {
   return text.replace(/<!--[\s\S]*?-->/g, '');
 }
 
-// Body of the "## <title>" section, up to the next "## " heading.
+/**
+ * Body of the "## <title>" section, up to the next "## " heading.
+ * @param {string} body
+ * @param {string} title
+ */
 function section(body, title) {
   const lines = body.split(/\r?\n/);
   const start = lines.findIndex((l) => new RegExp(`^##\\s+${title}\\b`, 'i').test(l));
@@ -50,6 +60,9 @@ function section(body, title) {
   return (end < 0 ? rest : rest.slice(0, end)).join('\n');
 }
 
+/**
+ * @param {string} impact
+ */
 function tickedOptions(impact) {
   const ticked = [];
   for (const m of impact.matchAll(/^\s*[-*]\s*\[[xX]\]\s*\*\*(.+?)\*\*/gm)) {
@@ -59,13 +72,19 @@ function tickedOptions(impact) {
   return ticked;
 }
 
-// The replay ID in a table cell: bare digits, or written as code, bold or a
-// link (`26902315`, **26902315**, [26902315](https://...)).
+/**
+ * The replay ID in a table cell: bare digits, or written as code, bold or a
+ * link (`26902315`, **26902315**, [26902315](https://...)).
+ * @param {string} cell
+ */
 function replayId(cell) {
   const text = cell.replace(/[`*_]/g, '').replace(/^\[([^\]]*)\]\([^)]*\)$/, '$1').trim();
   return /^\d{6,}$/.test(text) ? text : null;
 }
 
+/**
+ * @param {string} line
+ */
 const tableCells = (line) =>
   line
     .trim()
@@ -73,8 +92,11 @@ const tableCells = (line) =>
     .split('|')
     .map((c) => c.trim());
 
-// Rows of the testing table with a replay ID and a filled result cell, as
-// { id, arch }. `arch` is "x64", "x86" or the cell as written.
+/**
+ * Rows of the testing table with a replay ID and a filled result cell, as
+ * { id, arch }. `arch` is "x64", "x86" or the cell as written.
+ * @param {string} testing
+ */
 function replayRows(testing) {
   const lines = testing.split(/\r?\n/).filter((l) => l.trim().startsWith('|'));
   const header = lines.length > 0 ? tableCells(lines[0]).map((c) => c.replace(/[`*_]/g, '').toLowerCase()) : [];
@@ -88,14 +110,23 @@ function replayRows(testing) {
     });
 }
 
-// Whether the PR must list played replays: its box says so, or it changes code
-// that runs in the sim. Everything else (UI, Lua UI, rendering, audio, network,
-// tools, build) needs none.
+/**
+ * Whether the PR must list played replays: its box says so, or it changes code
+ * that runs in the sim. Everything else (UI, Lua UI, rendering, audio, network,
+ * tools, build) needs none.
+ * @param {string} choice
+ * @param {string[]} files
+ */
 function needsReplays(choice, files) {
   return NEEDS_REPLAYS.includes(choice) || files.some((f) => SIM_PATHS.some((p) => p.test(f)));
 }
 
-// What the Testing table lacks, as messages; empty when it has enough.
+/**
+ * What the Testing table lacks, as messages; empty when it has enough.
+ * @param {string} body
+ * @param {string[]} files
+ * @param {string} choice
+ */
 function replayProblems(body, files, choice) {
   if (!needsReplays(choice, files)) return [];
   const rows = replayRows(section(body, 'Testing') ?? '');
@@ -114,7 +145,10 @@ function replayProblems(body, files, choice) {
   return problems;
 }
 
-// What the Evidence section lacks, as messages; empty when it is filled in.
+/**
+ * What the Evidence section lacks, as messages; empty when it is filled in.
+ * @param {string} body
+ */
 function evidenceProblems(body) {
   const evidence = section(body, 'Evidence');
   if (evidence === null) {
@@ -129,7 +163,11 @@ function evidenceProblems(body) {
   return [];
 }
 
-// Returns a list of error messages; empty means the check passes.
+/**
+ * Returns a list of error messages; empty means the check passes.
+ * @param {string | null | undefined} rawBody
+ * @param {string[]} files
+ */
 function check(rawBody, files) {
   const body = stripComments(rawBody ?? '');
   const errors = evidenceProblems(body);
@@ -158,7 +196,10 @@ function check(rawBody, files) {
   return errors;
 }
 
-module.exports = async ({ github, context, core }) => {
+/**
+ * @param {Run<PullRequestContext>} run
+ */
+async function run({ github, context, core }) {
   const pr = context.payload.pull_request;
   const files = await github.paginate(github.rest.pulls.listFiles, {
     owner: context.repo.owner,
@@ -172,10 +213,10 @@ module.exports = async ({ github, context, core }) => {
   } else {
     core.info('Evidence, sim impact and testing sections are filled in.');
   }
-};
-module.exports.check = check;
+}
 // Shared with pr-labels.js, so labels and this check read the template the same way.
-Object.assign(module.exports, {
+module.exports = Object.assign(run, {
+  check,
   SIM_PATHS,
   NEEDS_REPLAYS,
   stripComments,

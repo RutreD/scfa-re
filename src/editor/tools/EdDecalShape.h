@@ -22,13 +22,19 @@ namespace scfa::editor
     float yaw = 0.0f;
   };
 
-  /** The footprint of a decal of this size and heading centred on (cx, cz). */
+  /**
+   * The footprint of a decal of this size and heading centred on (cx, cz).
+   */
   DecalFootprint DecalAround(float cx, float cz, float sizeX, float sizeZ, float yaw);
 
-  /** Its middle. */
+  /**
+   * Its middle.
+   */
   void DecalCentre(const DecalFootprint& decal, float& cx, float& cz);
 
-  /** Where a decal placed at (x, z) with `heading` and each symmetric copy go: their middles and headings. */
+  /**
+   * Where a decal placed at (x, z) with `heading` and each symmetric copy go: their middles and headings.
+   */
   struct DecalPlace
   {
     float x = 0.0f;
@@ -42,10 +48,14 @@ namespace scfa::editor
   [[nodiscard]] std::vector<DecalPlace>
   DecalCopyPlaces(int width, int height, float x, float z, float heading, Symmetry symmetry, int turns);
 
-  /** Its four corners in order, as CWldTerrainDecal::ComputeCorner gives (0,0), (1,0), (1,1), (0,1). */
+  /**
+   * Its four corners in order, as CWldTerrainDecal::ComputeCorner gives (0,0), (1,0), (1,1), (0,1).
+   */
   void DecalCorners(const DecalFootprint& decal, float (&x)[4], float (&z)[4]);
 
-  /** Whether (x, z) is on it: the exact inverse of the corners above. */
+  /**
+   * Whether (x, z) is on it: the exact inverse of the corners above.
+   */
   bool DecalContains(const DecalFootprint& decal, float x, float z);
 
   /**
@@ -81,6 +91,8 @@ namespace scfa::editor
   std::vector<DecalFootprint>
   DecalsAlongPath(const std::vector<std::pair<float, float>>& points, float length, float width, float overlap);
 
-  /** A short name for a decal type number ("albedo", "normals"...). */
+  /**
+   * A short name for a decal type number ("albedo", "normals"...).
+   */
   const char* DecalTypeName(int type);
 } // namespace scfa::editor

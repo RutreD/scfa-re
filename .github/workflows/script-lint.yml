@@ -6,6 +6,7 @@ name: Script lint
 # A push to master is looked at too: what gets there without a pull request would otherwise fail in the next one that
 # touches the file (https://github.com/Draiget/scfa-re/issues/1028).
 on:
+  workflow_dispatch:
   pull_request:
   push:
     branches: [master]
@@ -13,7 +14,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: script-lint-${{ github.event.pull_request.number || github.sha }}
+  group: script-lint-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 cache-mode: none
@@ -21,7 +22,8 @@ jobs:
   # Asks which kinds of files the change has. With none, the other job does not start.
   changes:
     name: Changed kinds
-    runs-on: ubuntu-24.04
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     permissions:
       contents: read # to check the pull request out
     outputs:
@@ -37,6 +39,10 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: git update-ref refs/worktree/scfa-master "$BEFORE"
+      # A fork's own master may be old, or the very commit that is looked at.
+      - if: github.event_name == 'workflow_dispatch'
+        run: git fetch --filter=blob:none https://github.com/Draiget/scfa-re master:refs/worktree/scfa-master
+      - uses: $/.github/actions/tools
       - id: kinds
         run: |
           kinds=$(sh ./scfa check --kinds)
@@ -47,7 +53,7 @@ jobs:
     name: Linters and formatters
     needs: changes
     if: needs.changes.outputs.kinds != ''
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     permissions:
       contents: read # to check the pull request out
     steps:
@@ -61,4 +67,8 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: git update-ref refs/worktree/scfa-master "$BEFORE"
+      # A fork's own master may be old, or the very commit that is looked at.
+      - if: github.event_name == 'workflow_dispatch'
+        run: git fetch --filter=blob:none https://github.com/Draiget/scfa-re master:refs/worktree/scfa-master
+      - uses: $/.github/actions/tools
       - run: sh ./scfa check script-lint

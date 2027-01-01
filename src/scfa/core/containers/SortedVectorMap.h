@@ -63,7 +63,9 @@ namespace scfa::core
       mItems.reserve(count);
     }
 
-    /// First element whose key is not less than `key`.
+    /**
+     * First element whose key is not less than `key`.
+     */
     [[nodiscard]] iterator lower_bound(
       const Key& key
     )
@@ -95,7 +97,9 @@ namespace scfa::core
       return (it != mItems.end() && !(key < it->first)) ? it : mItems.end();
     }
 
-    /// The value of `key`, value-initialized and inserted in key order when absent (as `std::map::operator[]`).
+    /**
+     * The value of `key`, value-initialized and inserted in key order when absent (as `std::map::operator[]`).
+     */
     T& operator[](
       const Key& key
     )
@@ -107,7 +111,9 @@ namespace scfa::core
       return it->second;
     }
 
-    /// Removes the element at `it`; returns the element after it.
+    /**
+     * Removes the element at `it`; returns the element after it.
+     */
     iterator erase(
       const iterator it
     )
@@ -115,7 +121,9 @@ namespace scfa::core
       return mItems.erase(it);
     }
 
-    /// Appends an element whose key is greater than every key held (a load in key order).
+    /**
+     * Appends an element whose key is greater than every key held (a load in key order).
+     */
     void push_back_sorted(
       const Key& key,
       const T& value

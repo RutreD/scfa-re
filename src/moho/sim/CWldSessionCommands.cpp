@@ -1,6 +1,7 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/sim/CWldSessionPrivate.h"
+#include "moho/render/UnitReadAhead.h"
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/sim/ScriptOrderRoute.h"
 #include "platform/NanSign.h"
@@ -12,14 +13,22 @@ namespace moho
   namespace
   {
 
-    /// `SCommandModeData::mModifiers` bit lanes.
+    /**
+     * `SCommandModeData::mModifiers` bit lanes.
+     */
     enum ECommandModeModifier : std::int32_t
     {
-      /// Append to the existing command queue instead of replacing it.
+      /**
+       * Append to the existing command queue instead of replacing it.
+       */
       COMMODMOD_Queue = 0x1,
-      /// Force the formation ("form") variant of the issued command.
+      /**
+       * Force the formation ("form") variant of the issued command.
+       */
       COMMODMOD_Formation = 0x2,
-      /// Turn a plain move order into an aggressive-move order.
+      /**
+       * Turn a plain move order into an aggressive-move order.
+       */
       COMMODMOD_AttackMove = 0x4,
     };
   } // namespace
@@ -27,14 +36,18 @@ namespace moho
 
 namespace moho
 {
-  // Address lanes:
-  // as process-global convar-backed toggles used by selection paths.
+  /**
+   * Address lanes:
+   * as process-global convar-backed toggles used by selection paths.
+   */
   bool ui_DebugAltClick = false;
   bool ui_AssistConstructionOrders = false;
   namespace
   {
 
-    /** Resolves the entity a command-mode drag snapshot is hovering. */
+    /**
+     * Resolves the entity a command-mode drag snapshot is hovering.
+     */
     [[nodiscard]] UserEntity* DecodeHoveredDragEntity(
       const MouseInfo& cursor
     ) noexcept
@@ -166,7 +179,9 @@ namespace moho
       return true;
     }
 
-    /** Companion to `CanRestartMoveCommandAsPatrol`, invoked only once that gate has confirmed the restart is safe. */
+    /**
+     * Companion to `CanRestartMoveCommandAsPatrol`, invoked only once that gate has confirmed the restart is safe.
+     */
     void RestartMoveCommandAsPatrol(
       WeakSet<UserEntity>& selection,
       UserCommandIssueHelper* const helper
@@ -373,7 +388,9 @@ namespace moho
       }
     }
 
-    /** Splits the live, mobile (`IUnit::IsMobile()`). */
+    /**
+     * Splits the live, mobile (`IUnit::IsMobile()`).
+     */
     void SplitSelectionForFerryCommand(
       WeakSet<UserEntity>& source,
       WeakSet<UserEntity>& airTransportSet,
@@ -696,10 +713,12 @@ namespace moho
     // through `ResolveCommandIssueHelperCommandType` -- see the no-hover arm
     // of `func_GetRightMouseButtonAction`.
 
-    /// Added in our engine implementation: one entity category named once for a whole selection
-    /// walk. `Contains` answers exactly what `UserEntity::IsInCategory(name)` answers, but
-    /// resolves the name only when the entity's resolver differs from the last one, instead of
-    /// building a string and looking the name up for every selected unit.
+    /**
+     * Added in our engine implementation: one entity category named once for a whole selection
+     * walk. `Contains` answers exactly what `UserEntity::IsInCategory(name)` answers, but
+     * resolves the name only when the entity's resolver differs from the last one, instead of
+     * building a string and looking the name up for every selected unit.
+     */
     class CNamedCategory
     {
     public:
@@ -987,16 +1006,12 @@ namespace moho
   // ---------------------------------------------------------------------
 
   /**
-   * in Sim.cpp as a file-scope helper (no header declaration, so it cannot be
-   * called from this translation unit as written - same cross-TU gap as
-   * `func_OnCommandDragEnd`/moho/ui/CommandDragger.cpp). Declared here to
-   * document the real call `ISSUE_FactoryCommand` makes. Allocates one next
-   * command low-id from the manager's id-pool (released set first, then
-   * sequential cursor), packs the active source byte into the high byte, and
-   * writes the result to `outCommandId` (also returned).
+   * Allocates the next command's low id from the manager's pool (released ids first, then the next one never used),
+   * packs the active source into the high byte, and writes the result to `outCommandId` (also returned).
+   *
+   * Sim.cpp defines it and no header declares it. The top-level `const` on both parameters is part of its name with
+   * MSVC (`QA...`, where a plain `T*` gives `PA...`): a declaration that drops it doesn't name that definition.
    */
-  // The top-level `const` on both parameters is load-bearing, not style: MSVC decorates a `T* const` parameter as
-  // `QA...` and a plain `T*` as `PA...`, so a declaration that drops it does not name the definition in Sim.cpp.
   [[nodiscard]] std::uint32_t*
   AllocatePackedCommandIdFromManager(CommandManager* const commandManager, std::uint32_t* const outCommandId) noexcept;
 
@@ -1096,6 +1111,10 @@ namespace moho
       }
     }
 
+    // Added in our engine implementation (ren_UnitReadAhead): an idle factory starts the unit as soon as the order
+    // comes back from the sim, so what it builds is read from here on.
+    unit_read_ahead::NoteOrder(*session, commandIssueData.mBlueprint);
+
     BVSet<EntId, EntIdUniverse> issuedEntitySet{};
     func_DecodeEntIdSet(issuedEntitySet, units);
     // The returned execution beat expires local edits and retires the helper;
@@ -1165,8 +1184,6 @@ namespace moho
     const scfa::fastvector<UserUnit*>& units
   )
   {
-    const std::int32_t unitCount = static_cast<std::int32_t>(units.Size());
-
     for (UserUnit* const unit : units) {
       if (unit == nullptr) {
         continue;
@@ -1184,11 +1201,12 @@ namespace moho
       }
 
       const EntId entityId = unit->mParams.mEntityId;
+      CmdId removedCommandId = 0;
       if (ISTIDriver* const simDriver = sSimDriver.get(); simDriver != nullptr) {
-        (void)simDriver->RemoveCommandFromUnitQueue(lastHelper->mConstantData.cmd, entityId);
+        removedCommandId = simDriver->RemoveCommandFromUnitQueue(lastHelper->mConstantData.cmd, entityId);
       }
 
-      RecordUnitManagerCommandHelperRemoval(lastHelper, manager, unitCount);
+      RecordUnitManagerCommandHelperRemoval(lastHelper, manager, removedCommandId);
     }
 
     if (CWldSession* const session = WLD_GetActiveSession(); session != nullptr) {
@@ -1272,14 +1290,22 @@ namespace moho
   }
   namespace
   {
-    /// The `EntId` sentinel every ground-targeted command payload carries.
+    /**
+     * The `EntId` sentinel every ground-targeted command payload carries.
+     */
     constexpr std::uint32_t kGroundTargetEntityId = 0xF0000000u;
 
-    /// Cursor-banner lifetime shared by both banners this dispatcher raises.
+    /**
+     * Cursor-banner lifetime shared by both banners this dispatcher raises.
+     */
     constexpr float kCursorBannerSeconds = 3.0f;
-    /// ARGB red.
+    /**
+     * ARGB red.
+     */
     constexpr std::uint32_t kCoordinatedAttackBannerColor = 0xFFFF0000u;
-    /// ARGB green.
+    /**
+     * ARGB green.
+     */
     constexpr std::uint32_t kPatrolInitiatedBannerColor = 0xFF00FF00u;
 
     /**
@@ -1339,7 +1365,9 @@ namespace moho
       data.unk4C = formation.mDirectionScale;
     }
 
-    /// The drag formation has settled on a usable script and stopped ticking.
+    /**
+     * The drag formation has settled on a usable script and stopped ticking.
+     */
     [[nodiscard]] bool IsFormationSettled(
       const CFormation& formation
     ) noexcept
@@ -1347,7 +1375,9 @@ namespace moho
       return formation.mReady && formation.mTimeLeft == 0.0f;
     }
 
-    /// Issues `commandType` at the hovered entity for the whole selection.
+    /**
+     * Issues `commandType` at the hovered entity for the whole selection.
+     */
     void IssueOrderAtEntity(
       WeakSet<UserEntity>& selection,
       const EUnitCommandType commandType,
@@ -1360,7 +1390,9 @@ namespace moho
       ISSUE_Command(selection, commandData, clearQueue);
     }
 
-    /// Issues `commandType` at a world position for the whole selection.
+    /**
+     * Issues `commandType` at a world position for the whole selection.
+     */
     void IssueOrderAtGround(
       WeakSet<UserEntity>& selection,
       const EUnitCommandType commandType,
@@ -1577,7 +1609,9 @@ namespace moho
       return true;
     }
 
-    /** Splits the selection into rally-point holders and everything else. */
+    /**
+     * Splits the selection into rally-point holders and everything else.
+     */
     void IssueMoveOrderForDrag(
       CommandModeData& commandMode,
       CWldSession& session,
@@ -1644,7 +1678,9 @@ namespace moho
       }
     }
 
-    /** Guarding a hovered unit targets it directly. */
+    /**
+     * Guarding a hovered unit targets it directly.
+     */
     void IssueGuardOrderForDrag(
       CommandModeData& commandMode,
       CWldSession& session,
@@ -1738,7 +1774,9 @@ namespace moho
       }
     }
 
-    /** Splits the selection into rally-point holders and everybody else. */
+    /**
+     * Splits the selection into rally-point holders and everybody else.
+     */
     void IssuePatrolOrderForDrag(
       CommandModeData& commandMode,
       CWldSession& session,
@@ -2861,18 +2899,12 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
   }
 
   // Accumulate the union of command caps over every live selected user-unit.
-  // `categoryOrdinals` collects each selected blueprint's category-bit index,
-  // so it is built and then destructed at scope end.
-  BVIntSet categoryOrdinals;
   ERuleBPUnitCommandCaps selectionCommandCaps = RULEUCC_None;
-  {
-    for (UserEntity* const selectedEntity : wldSession->mSelection) {
-      (void)categoryOrdinals.Add(static_cast<unsigned int>(selectedEntity->mParams.mBlueprint->mBlueprintOrdinal));
-      if (UserUnit* const selectedUnit = selectedEntity->IsUserUnit()) {
-        selectionCommandCaps = static_cast<ERuleBPUnitCommandCaps>(
-          selectionCommandCaps | GetIUnitBridge(selectedUnit)->GetAttributes().commandCapsMask
-        );
-      }
+  for (UserEntity* const selectedEntity : wldSession->mSelection) {
+    if (UserUnit* const selectedUnit = selectedEntity->IsUserUnit()) {
+      selectionCommandCaps = static_cast<ERuleBPUnitCommandCaps>(
+        selectionCommandCaps | GetIUnitBridge(selectedUnit)->GetAttributes().commandCapsMask
+      );
     }
   }
 
@@ -2924,28 +2956,15 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
 
   // --- Hover branch --------------------------------------------------------
   const bool isBeingBuilt = hoverEntity->IsBeingBuilt();
-  const bool isFerryBeacon = hoverEntity->IsInCategory(fa::string("FERRYBEACON"));
-  const bool isCampaignGate = hoverEntity->IsInCategory(fa::string("CAMPAIGNGATE"));
-
-  // Reclaim eligibility: RECLAIMABLE (or under-construction) targets are
-  // reclaim-valid; everything else is not.
-  bool reclaimTargetValid = true;
-  if (hoverEntity->mParams.mBlueprint != nullptr) {
-    const bool reclaimable = hoverEntity->IsInCategory(fa::string("RECLAIMABLE")) || hoverEntity->IsBeingBuilt();
-    if (!reclaimable) {
-      reclaimTargetValid = false;
-    }
-  } else {
-    reclaimTargetValid = false;
-  }
-
+  UserUnit* const hoverUnit = hoverEntity->IsUserUnit();
   bool mCapturable = false;
-  if (UserUnit* const hoverUnitForCaps = hoverEntity->IsUserUnit()) {
-    mCapturable = GetIUnitBridge(hoverUnitForCaps)->GetAttributes().mCapturable;
+  bool hoverUnitBusy = false;
+  if (hoverUnit != nullptr) {
+    mCapturable = GetIUnitBridge(hoverUnit)->GetAttributes().mCapturable;
     // When the unit is busy it is neither reclaimable nor capturable via
     // right-click.
-    if (hoverEntity->IsUserUnit()->mUnitVarDat.mIsBusy) {
-      reclaimTargetValid = false;
+    if (hoverUnit->mUnitVarDat.mIsBusy) {
+      hoverUnitBusy = true;
       mCapturable = false;
     }
   }
@@ -2959,12 +2978,11 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
     isAlly = focusArmy->IsAlly(hoverArmy->mArmyIndex);
   }
 
-  UserUnit* const hoverUnit = hoverEntity->IsUserUnit();
-
   bool resolved = false;
+  const bool canAttackCap = (selectionCommandCaps & RULEUCC_Attack) != 0;
+  const bool enemyAttackValid = isEnemy && canAttackCap && AnySelectedUnitCanAttackHover(hoverEntity, wldSession);
 
-  if (!(isEnemy && (selectionCommandCaps & RULEUCC_Attack) != 0 &&
-        AnySelectedUnitCanAttackHover(hoverEntity, wldSession))) {
+  if (!enemyAttackValid) {
     // Capture: a non-allied, finished, capturable target with capture-capable
     // selection resolves to Order+Capture.
     if (!isAlly && !isBeingBuilt && mCapturable && (selectionCommandCaps & RULEUCC_Capture) != 0) {
@@ -2975,10 +2993,13 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
 
     // Reclaim: enemy / ownerless / reclaim-friendly targets that are reclaim
     // valid with reclaim-capable selection resolve to Order+Reclaim.
-    if (!resolved) {
-      const bool reclaimEligible =
-        (isEnemy || hoverArmy == nullptr || hoverEntity->IsInCategory(fa::string("RECLAIMFRIENDLY"))) &&
-        reclaimTargetValid && (selectionCommandCaps & RULEUCC_Reclaim) != 0;
+    if (
+      !resolved && (selectionCommandCaps & RULEUCC_Reclaim) != 0 && !hoverUnitBusy &&
+      hoverEntity->mParams.mBlueprint != nullptr
+    ) {
+      const bool reclaimTargetValid = isBeingBuilt || hoverEntity->IsInCategory(fa::string("RECLAIMABLE"));
+      const bool reclaimEligible = reclaimTargetValid &&
+        (isEnemy || hoverArmy == nullptr || hoverEntity->IsInCategory(fa::string("RECLAIMFRIENDLY")));
       if (reclaimEligible) {
         commandModeData.mMode = COMMOD_Order;
         commandModeData.mCommandCaps = RULEUCC_Reclaim;
@@ -3003,7 +3024,10 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
         commandModeData.mMode = COMMOD_Order;
         commandModeData.mCommandCaps = RULEUCC_Transport;
         resolved = true;
-      } else if (isFerryBeacon && AllSelectedAreFactories(&wldSession->mSelection, wldSession)) {
+      } else if (
+        hoverEntity->IsInCategory(fa::string("FERRYBEACON")) &&
+        AllSelectedAreFactories(&wldSession->mSelection, wldSession)
+      ) {
         commandModeData.mMode = COMMOD_Order;
         commandModeData.mCommandCaps = RULEUCC_CallTransport;
         resolved = true;
@@ -3016,7 +3040,7 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
       if (isEnemy) {
         // Attack-capable but nothing in the selection can actually attack the
         // hover -> mark the order invalid (`RULEUCC_Invalid`).
-        if ((selectionCommandCaps & RULEUCC_Attack) != 0 && !AnySelectedUnitCanAttackHover(hoverEntity, wldSession)) {
+        if (canAttackCap) {
           commandModeData.mMode = COMMOD_Order;
           commandModeData.mCommandCaps = RULEUCC_Invalid;
           resolved = true;
@@ -3024,22 +3048,20 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
         // else: fall through to the move tail.
       } else {
         const std::int32_t guardCap = selectionCommandCaps & RULEUCC_Guard;
+        const std::int32_t repairCap = selectionCommandCapsTail & RULEUCC_Repair;
 
-        if (!OPTIONS_GetBool("switch_right_click_behavior")) {
+        if ((guardCap != 0 || repairCap != 0) && !OPTIONS_GetBool("switch_right_click_behavior")) {
           // Normal right-click behavior.
-          const std::int32_t repairCap = selectionCommandCapsTail & RULEUCC_Repair;
 
           // Repair-if-under-construction: repair-capable selection over an
           // under-construction target that is mobile, or neither factory nor silo.
           bool repairUnderConstruction = false;
-          if (repairCap != 0 && hoverEntity->IsBeingBuilt()) {
-            if (UserUnit* const builtUnit = hoverEntity->IsUserUnit()) {
-              if (
-                GetIUnitBridge(builtUnit)->IsMobile() ||
-                (!hoverEntity->IsInCategory(fa::string("FACTORY")) && !hoverEntity->IsInCategory(fa::string("SILO")))
-              ) {
-                repairUnderConstruction = true;
-              }
+          if (repairCap != 0 && isBeingBuilt && hoverUnit != nullptr) {
+            if (
+              GetIUnitBridge(hoverUnit)->IsMobile() ||
+              (!hoverEntity->IsInCategory(fa::string("FACTORY")) && !hoverEntity->IsInCategory(fa::string("SILO")))
+            ) {
+              repairUnderConstruction = true;
             }
           }
           if (repairUnderConstruction) {
@@ -3051,8 +3073,8 @@ moho::CommandModeData* func_GetRightMouseButtonAction(
           // Guard: guard-capable selection over a non-campaign-gate hovered unit
           // that is not the first selection member, while a formation is active.
           if (
-            !resolved && guardCap != 0 && !isCampaignGate && hoverUnit != nullptr &&
-            !wldSession->UnitFirstInSelection(hoverUnit) && wldSession->mCurFormation->mTimeLeft > 0.0f
+            !resolved && guardCap != 0 && hoverUnit != nullptr && !wldSession->UnitFirstInSelection(hoverUnit) &&
+            wldSession->mCurFormation->mTimeLeft > 0.0f && !hoverEntity->IsInCategory(fa::string("CAMPAIGNGATE"))
           ) {
             commandModeData.mMode = COMMOD_Order;
             commandModeData.mCommandCaps = RULEUCC_Guard;

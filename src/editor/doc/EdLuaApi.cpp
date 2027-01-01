@@ -28,7 +28,9 @@ namespace scfa::editor
       return out;
     }
 
-    /** The modules a map script reaches through an alias (the table's owners that are modules, not classes). */
+    /**
+     * The modules a map script reaches through an alias (the table's owners that are modules, not classes).
+     */
     [[nodiscard]] bool IsModule(
       std::string_view owner
     )
@@ -36,7 +38,9 @@ namespace scfa::editor
       return owner == "ScenarioUtils" || owner == "ScenarioFramework";
     }
 
-    /** Lua's own functions and libraries, and words that look like calls but aren't. */
+    /**
+     * Lua's own functions and libraries, and words that look like calls but aren't.
+     */
     const std::set<std::string, std::less<>>& LuaOwn()
     {
       static const std::set<std::string, std::less<>> kOwn = {

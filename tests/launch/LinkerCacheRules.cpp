@@ -53,6 +53,21 @@ namespace
      "set",
      {"policy", "cache_size_bytes=4g:prune_after=720h"},
      "without a bound of ours the linker lets its cache fill three quarters of the free disk"},
+    {kLink,
+     "",
+     "set",
+     {"policy", "cache_size_bytes=${SCFA_LINK_CACHE_SIZE}:prune_after=720h"},
+     "SCFA_LINKER_CACHE_SIZE would change nothing, and GitHub's cache would get too large an entry"},
+    {kCache,
+     "scfa_use_linker_cache",
+     "set",
+     {"size_arg", "-DSCFA_LINK_CACHE_SIZE=${size}"},
+     "the links would not get the size that SCFA_LINKER_CACHE_SIZE names"},
+    {kCache,
+     "scfa_use_linker_cache",
+     "set",
+     {"CMAKE_${language}_LINKER_LAUNCHER", "${size_arg}"},
+     "the links would not get the size that SCFA_LINKER_CACHE_SIZE names"},
   };
 
   TEST(
@@ -68,7 +83,9 @@ namespace
 
   // ---- Which builds use it ----
 
-  /** On in every preset of the launch commands that links with ThinLTO, off in every other. */
+  /**
+   * On in every preset of the launch commands that links with ThinLTO, off in every other.
+   */
   Breaches PresetsWithTheWrongCache(
     const Texts& texts
   )

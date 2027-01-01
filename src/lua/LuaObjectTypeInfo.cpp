@@ -40,8 +40,10 @@ void LuaObjectTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: publish the descriptor before any consumer calls
-// scfa::LookupRType(typeid(LuaObject)). See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: publish the descriptor before any consumer calls
+ * scfa::LookupRType(typeid(LuaObject)). See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_LuaObjectTypeInfo_be9ef0,
   LuaPlus::register_LuaObjectTypeInfo

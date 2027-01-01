@@ -31,6 +31,7 @@
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "platform/NanSign.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 namespace
 {
@@ -485,7 +486,9 @@ moho::CRotateManipulator::SRotateStep moho::CRotateManipulator::NextRotateStep()
   return SRotateStep{angle, speed, signal};
 }
 
-/** Added in our engine implementation (sim_PoseSteadySkip). */
+/**
+ * Added in our engine implementation (sim_PoseSteadySkip).
+ */
 std::uint8_t moho::CRotateManipulator::EvaluatePoseStep(
   bool& outSteady
 ) const
@@ -970,16 +973,7 @@ void moho::CRotateManipulatorTypeInfo::Init()
 
 scfa::RRef moho::CRotateManipulatorTypeInfo::NewRef()
 {
-  auto* const storage =
-    static_cast<moho::CRotateManipulator*>(SCFA_PART_SLAB_RAW_NEW(moho::CRotateManipulator, std::nothrow));
-  moho::CRotateManipulator* object = nullptr;
-  if (storage) {
-    object = new (storage) moho::CRotateManipulator();
-  }
-
-  scfa::RRef out{};
-  scfa::RRef_CRotateManipulator(&out, object);
-  return out;
+  return scfa::NewObjectRef<moho::CRotateManipulator>();
 }
 
 /**
@@ -1038,8 +1032,10 @@ scfa::RRef* scfa::RRef_CRotateManipulator(
   return outRef;
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CRotateManipulatorTypeInfoStartup_072343,
   register_CRotateManipulatorTypeInfoStartup

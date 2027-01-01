@@ -36,7 +36,9 @@ namespace x87
   class Reader
   {
   public:
-    /** One read of a register that lived over an x87 calculation. */
+    /**
+     * One read of a register that lived over an x87 calculation.
+     */
     struct Find
     {
       std::string calculation; ///< the line of the x87 instruction
@@ -82,7 +84,9 @@ namespace x87
       return mFinds;
     }
 
-    /** Whether `name` is an x87 instruction that only an assembly block has. */
+    /**
+     * Whether `name` is an x87 instruction that only an assembly block has.
+     */
     [[nodiscard]] static bool Calculates(
       const std::string_view name
     )
@@ -100,7 +104,9 @@ namespace x87
   private:
     static constexpr std::size_t kNone = 8;
 
-    /** The number of the first SSE register in `text`, or #kNone. The `xmmword` of a size is none. */
+    /**
+     * The number of the first SSE register in `text`, or #kNone. The `xmmword` of a size is none.
+     */
     [[nodiscard]] static std::size_t Register(
       const std::string_view text
     )
@@ -113,13 +119,17 @@ namespace x87
       return kNone;
     }
 
-    /** Quarters of a register, one bit for each `float`, the lowest first. */
+    /**
+     * Quarters of a register, one bit for each `float`, the lowest first.
+     */
     static constexpr unsigned kLowest = 0b0001;
     static constexpr unsigned kLower = 0b0011;
     static constexpr unsigned kUpper = 0b1100;
     static constexpr unsigned kWhole = 0b1111;
 
-    /** The quarters that an instruction reads and writes. */
+    /**
+     * The quarters that an instruction reads and writes.
+     */
     struct Quarters
     {
       unsigned readsTarget; ///< of the first operand

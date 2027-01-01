@@ -25,7 +25,9 @@ namespace fa::x87::fast
     double log;
   };
 
-  /// Where the first interval starts, the bits of 0.7061. The interval of 1 is then 0.9951 to 1.0059.
+  /**
+   * Where the first interval starts, the bits of 0.7061. The interval of 1 is then 0.9951 to 1.0059.
+   */
   constexpr u64 kLogStart = 0x3FE6980000000000;
 
   alignas(kTableAlignment) inline constexpr LogEntry kLogTable[64] = {

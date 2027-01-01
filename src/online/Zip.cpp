@@ -5,19 +5,21 @@
 
 #include "online/Zip.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
-#include <memory>
-#include <new>
+#include <utility>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "zlib.h"
 
 namespace scfa::online
 {
   namespace
   {
-    /** No mod or map comes near this; a bigger archive is damaged or hostile. */
-    constexpr std::uint64_t kMaxUnpacked = 1024ull * 1024ull * 1024ull;
+    /**
+     * No mod or map comes near this; a bigger archive is damaged or hostile.
+     */
 
     std::uint32_t Get32(
       const std::string& data,
@@ -40,28 +42,33 @@ namespace scfa::online
     }
 
     /**
-     * Whether `size` bytes of memory can be had. This library is built without exceptions, where a string that can't
-     * grow ends the process, so a big one is tried first.
+     * Room for an entry's `size` bytes; false when the system has none. Only this archive is refused then.
      */
-    bool Fits(
+    bool MakeRoom(
+      ZipEntry& entry,
       const std::size_t size
     )
     {
-      if (size < (1u << 24)) {
-        return true;
+      auto room = AskForRefusable(RefusableRequest::ArchiveContent, [size] {
+        return std::string(size, '\0');
+      });
+      if (!room) {
+        return false;
       }
-      char* const volatile memory = new (std::nothrow) char[size]; // volatile: else the compiler may leave the try out
-      const std::unique_ptr<char[]> held(memory);
-      return held != nullptr;
+      entry.data = std::move(*room);
+      return true;
     }
   } // namespace
 
   std::expected<std::vector<ZipEntry>, std::string> ReadZip(
-    const std::string& zip
+    const std::string& zip,
+    const std::uint64_t most,
+    const std::atomic<bool>* const stop
   )
   {
     std::vector<ZipEntry> entries;
     std::uint64_t unpacked = 0;
+    std::uint64_t taken = 0; // the entries' bytes in the archive: more than it has when they share some
     // The end of central directory record: its signature within the last 64 KB and 22 bytes.
     std::size_t end = std::string::npos;
     for (std::size_t at = zip.size() >= 22 ? zip.size() - 22 : std::string::npos;
@@ -82,6 +89,9 @@ namespace scfa::online
     // Offsets in 64 bits: every number below comes from the archive, and a sum of them wraps in 32.
     std::uint64_t at = Get32(zip, end + 16);
     for (std::uint16_t i = 0; i < count; ++i) {
+      if (stop != nullptr && stop->load()) {
+        return std::unexpected("stopped");
+      }
       if (at + 46 > zip.size() || Get32(zip, at) != 0x02014B50u) {
         return std::unexpected("the archive's directory is broken");
       }
@@ -97,8 +107,8 @@ namespace scfa::online
         return std::unexpected("the archive's directory is broken");
       }
       unpacked += size;
-      if (unpacked > kMaxUnpacked) {
-        return std::unexpected(std::string("the archive unpacks to more than 1 GB"));
+      if (unpacked > most) {
+        return std::unexpected("the archive unpacks to more than " + std::to_string(most >> 20) + " MB");
       }
       ZipEntry entry;
       entry.name = zip.substr(static_cast<std::size_t>(at) + 46, nameLength);
@@ -115,26 +125,34 @@ namespace scfa::online
       if (data + packed > zip.size()) {
         return std::unexpected("the archive is cut short at " + entry.name);
       }
+      taken += data + packed - local;
+      if (taken > zip.size()) {
+        return std::unexpected("the archive's entry " + entry.name + " is broken: other entries have its bytes too");
+      }
+      // Deflate packs at most 1032 to 1, so more than that is a wrong size.
+      if (method == 8 && size > (std::uint64_t{packed} + 1) * 1032) {
+        return std::unexpected("the archive's entry " + entry.name + " is broken");
+      }
+      if ((method == 0 || method == 8) && !MakeRoom(entry, size)) {
+        return std::unexpected("the archive's entry " + entry.name + " needs more memory than there is");
+      }
       if (method == 0) {
-        entry.data = zip.substr(static_cast<std::size_t>(data), packed);
+        std::copy_n(zip.data() + data, packed, entry.data.data());
       } else if (method == 8) {
-        // Deflate packs at most 1032 to 1, so more than that is a wrong size.
-        if (size > (std::uint64_t{packed} + 1) * 1032) {
-          return std::unexpected("the archive's entry " + entry.name + " is broken");
-        }
-        if (!Fits(size)) {
-          return std::unexpected("the archive's entry " + entry.name + " needs more memory than there is");
-        }
-        entry.data.resize(size);
         z_stream stream{};
         stream.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(zip.data() + data));
         stream.avail_in = packed;
         stream.next_out = reinterpret_cast<Bytef*>(entry.data.data());
         stream.avail_out = size;
-        const bool inflated = inflateInit2(&stream, -MAX_WBITS) == Z_OK && inflate(&stream, Z_FINISH) == Z_STREAM_END &&
-          stream.total_out == size;
+        int result = inflateInit2(&stream, -MAX_WBITS);
+        if (result == Z_OK) {
+          result = inflate(&stream, Z_FINISH);
+        }
         inflateEnd(&stream);
-        if (!inflated) {
+        if (result == Z_MEM_ERROR) {
+          return std::unexpected("the archive's entry " + entry.name + " needs more memory than there is");
+        }
+        if (result != Z_STREAM_END || stream.total_out != size) {
           return std::unexpected("the archive's entry " + entry.name + " doesn't unpack");
         }
       } else {
@@ -173,7 +191,8 @@ namespace scfa::online
   } // namespace
 
   std::expected<std::string, std::string> WriteZip(
-    const std::vector<ZipEntry>& entries
+    const std::vector<ZipEntry>& entries,
+    const std::atomic<bool>* const stop
   )
   {
     constexpr std::size_t kLimit = std::size_t{1} << 30;
@@ -183,6 +202,9 @@ namespace scfa::online
     std::string out;
     std::string central;
     for (const ZipEntry& entry : entries) {
+      if (stop != nullptr && stop->load()) {
+        return std::unexpected(std::string("stopped"));
+      }
       const bool folder = !entry.name.empty() && entry.name.back() == '/';
       const auto crc = static_cast<std::uint32_t>(
         crc32(0, reinterpret_cast<const Bytef*>(entry.data.data()), static_cast<uInt>(entry.data.size()))

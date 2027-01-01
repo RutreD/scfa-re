@@ -40,7 +40,9 @@ namespace moho
     static_assert(sizeof(RangeFieldConstants) == 144, "RangeFieldConstants");
 
     constexpr std::uint32_t kTile = 8u;
-    /** The pass reads every pixel's depth whatever the rings; fewer than this cost less as volumes. */
+    /**
+     * The pass reads every pixel's depth whatever the rings; fewer than this cost less as volumes.
+     */
     constexpr std::size_t kLeastRings = 8u;
   } // namespace
 

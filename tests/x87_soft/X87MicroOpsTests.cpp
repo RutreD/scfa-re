@@ -36,14 +36,18 @@ namespace
   using x87ref::Wide;
   namespace microcode = fa::x87::detail::microcode;
 
-  /// Integers of 1024 bits: operands of 67 bits whose exponents differ by at most 900.
+  /**
+   * Integers of 1024 bits: operands of 67 bits whose exponents differ by at most 900.
+   */
   constexpr int kWords = 16;
   using Exact = Dyadic<kWords>;
 
   constexpr u128 kTop = u128{1} << 66;
   constexpr u128 kMask = (u128{1} << 67) - 1;
 
-  /// Significands of 67 bits: a power of two, one bit at either end, all ones, the rounding's midpoints.
+  /**
+   * Significands of 67 bits: a power of two, one bit at either end, all ones, the rounding's midpoints.
+   */
   constexpr u128 kSignificands[] = {
     kTop,
     kTop | 1,
@@ -93,7 +97,9 @@ namespace
       CompareMagnitudes(exact, high) < 0;
   }
 
-  /// A register holding `expected`: normalized, or the zero.
+  /**
+   * A register holding `expected`: normalized, or the zero.
+   */
   template <int kSize>
   [[nodiscard]] bool Holds(
     const Reg& actual,
@@ -103,7 +109,9 @@ namespace
     return expected.IsZero() ? actual.m == 0 : (actual.m >> 66) == 1 && SameValue(Value<kSize>(actual), expected);
   }
 
-  /// The two roundings of an unrounded result, and its window itself.
+  /**
+   * The two roundings of an unrounded result, and its window itself.
+   */
   template <int kSize>
   [[nodiscard]] bool RoundsLike(
     const Sum& actual,
@@ -123,7 +131,9 @@ namespace
   }
 } // namespace
 
-/// Every position of the leading bit, with what lies below the window next to nothing and next to one unit.
+/**
+ * Every position of the leading bit, with what lies below the window next to nothing and next to one unit.
+ */
 TEST(
   X87MicroOps,
   RoundingsOfEveryLength
@@ -177,7 +187,9 @@ TEST(
   EXPECT_EQ(wrong, 0u);
 }
 
-/// Every exponent distance at which the window, the sticky bit or the shift changes its branch.
+/**
+ * Every exponent distance at which the window, the sticky bit or the shift changes its branch.
+ */
 TEST(
   X87MicroOps,
   AddIsExact
@@ -218,7 +230,9 @@ TEST(
   EXPECT_EQ(wrong, 0u);
 }
 
-/// The registers' whole exponent range, in integers of 35000 bits.
+/**
+ * The registers' whole exponent range, in integers of 35000 bits.
+ */
 TEST(
   X87MicroOps,
   AddAtTheRangesEnds
@@ -251,7 +265,9 @@ TEST(
   EXPECT_TRUE(RoundsLike(microcode::Add(Reg{}, Reg{}), Exact{}));
 }
 
-/// The second operand is an unrounded product, or a short window whose last bit lies above the result's.
+/**
+ * The second operand is an unrounded product, or a short window whose last bit lies above the result's.
+ */
 TEST(
   X87MicroOps,
   AddUnroundedIsExact
@@ -333,7 +349,9 @@ TEST(
   EXPECT_EQ(microcode::Multiply(Reg{}, a).m, 0u);
 }
 
-/// The quotient by the long division of the reference; its last bits by the sticky one.
+/**
+ * The quotient by the long division of the reference; its last bits by the sticky one.
+ */
 TEST(
   X87MicroOps,
   QuotientIsExact
@@ -383,7 +401,9 @@ TEST(
   }
 }
 
-/// The instruction's one rounding to the register's 64 bits.
+/**
+ * The instruction's one rounding to the register's 64 bits.
+ */
 TEST(
   X87MicroOps,
   DeliverRoundsOnce

@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/console/CConAlias.h"
 #include "moho/effects/rendering/EffectOps.h"
+#include "moho/particles/MovementDust.h"
 #include "moho/console/CConCommand.h"
 #include "moho/ai/CAiReconDBImpl.h"
 #include "moho/effects/rendering/CEffectManagerImpl.h"
@@ -30,6 +31,7 @@
 #include "moho/sim/Sim.h"
 
 #include "scfa/core/utils/Global.h"
+#include "platform/NumberText.h"
 
 #include <cmath>
 #include <cstdint>
@@ -910,6 +912,32 @@ namespace moho
   }
 
   /**
+   * Two calls can have identical entity, bone, army and blueprint. Only the
+   * terrain dispatcher knows which effect block it is instantiating. Inspect
+   * the two arguments on the immediate Lua caller, without running script.
+   * Missing debug data or a different dispatcher leaves the effect alone.
+   */
+  bool IsLandMovementEffect(
+    lua_State* const state
+  )
+  {
+    lua_Debug caller{};
+    if (!lua_getstack(state, 1, &caller))
+      return false;
+    const auto argument = [&](int slot, std::string_view name, std::string_view stockName, std::string_view expected) {
+      const char* local = lua_getlocal(state, &caller, slot);
+      if (!local)
+        return false;
+      const bool match = (local == name || local == stockName) && lua_type(state, -1) == LUA_TSTRING &&
+        lua_tostring(state, -1) == expected;
+      lua_pop(state, 1);
+      return match;
+    };
+    // FAF's names, and the stock game's.
+    return argument(3, "fxBlockType", "FxBlockType", "FXMovement") && argument(4, "layer", "FxBlockKey", "Land");
+  }
+
+  /**
    * Reads `(entity, boneIndexOrName, army, emitterBlueprint)`, resolves the effect manager lane, creates one attached
    * emitter effect, and pushes the resulting Lua object.
    */
@@ -940,7 +968,9 @@ namespace moho
     }
 
     Sim* const sim = ResolveGlobalSim(rawState);
-    IEffect* const effect = sim->mEffectManager->CreateAttachedEmitter(entity, boneIndex, blueprintName, armyIndex);
+    const bool movement = moho::movementdust::GroundGroup(blueprintName) && IsLandMovementEffect(rawState);
+    IEffect* const effect =
+      sim->mEffectManager->CreateAttachedEmitter(entity, boneIndex, blueprintName, armyIndex, movement);
     if (!effect) {
       return 0;
     }
@@ -1766,7 +1796,12 @@ namespace moho
     LuaPlus::LuaStackObject newCurveLengthArg(state, 3);
     const float newCurveLength = newCurveLengthArg.GetNumber();
 
-    SEfxCurve curve = *effect->GetCurveParam(curveParamIndex);
+    const SEfxCurve* const current = effect->GetCurveParam(curveParamIndex);
+    if (current == nullptr) { // a beam or a trail has no curves
+      effect->mLuaObj.PushStack(state);
+      return 1;
+    }
+    SEfxCurve curve = *current;
     const float oldCurveLength = curve.mBoundsMax.x - curve.mBoundsMin.x;
     const float xScale = (newCurveLength - 0.0f) / oldCurveLength;
     for (moho::math::Vector3f* key = curve.mKeys.begin(); key != curve.mKeys.end(); ++key) {
@@ -2465,11 +2500,11 @@ namespace moho
         }
 
         if (key == "width") {
-          width = static_cast<float>(std::atof(value->c_str()));
+          width = platform::ReadFloat(value->c_str());
         } else if (key == "texture") {
           texture = *value;
         } else if (key == "lifetime") {
-          lifetime = static_cast<float>(std::atof(value->c_str()));
+          lifetime = platform::ReadFloat(value->c_str());
         }
       }
     }
@@ -2685,14 +2720,12 @@ namespace moho
   }
 
   /**
-   * Allocates and stores the startup Lua factory index lane for
-   * `CScrLuaMetatableFactory<CDecalHandle>`.
+   * Takes one factory index, so that every later factory keeps its own. `CScrLuaMetatableFactory<CDecalHandle>` is a
+   * static object of another file and gets its index from its constructor, which may run after this.
    */
   int register_CScrLuaMetatableFactory_CDecalHandle_Index()
   {
-    const int index = CScrLuaObjectFactory::AllocateFactoryObjectIndex();
-    CScrLuaMetatableFactory<CDecalHandle>::Instance().SetFactoryObjectIndexForRecovery(index);
-    return index;
+    return CScrLuaObjectFactory::AllocateFactoryObjectIndex();
   }
 
   // ---------------------------------------------------------------------------------------------------------------------------------
@@ -3058,8 +3091,10 @@ namespace
 
   const EffectLuaStartupRegistrationsLuaFuncDefBootstrap gEffectLuaStartupRegistrationsLuaFuncDefBootstrap{};
 
-  // The original Sim class-binder record publishes the same factory table
-  // targeted by CDecalHandle.Destroy's method binder.
+  /**
+   * The original Sim class-binder record publishes the same factory table
+   * targeted by CDecalHandle.Destroy's method binder.
+   */
   moho::CScrLuaClassBinder gDecalHandleClassBinder(
     SimLuaInitSet(),
     "moho.CDecalHandle",

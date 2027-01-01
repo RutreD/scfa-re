@@ -63,21 +63,25 @@ namespace fa::libm
       return std::bit_cast<std::uint64_t>(value);
     }
 
-    /// The correctly rounded square root (`sqrtsd`; ARM64's `fsqrt d` is IEEE's too): a library sqrt on x86 can be an
-    /// x87 `fsqrt` that rounds under the caller's precision control.
+    /**
+     * The correctly rounded square root (`sqrtsd`; ARM64's `fsqrt d` is IEEE's too): a library sqrt on x86 can be an
+     * x87 `fsqrt` that rounds under the caller's precision control.
+     */
     [[nodiscard]] double Sqrt(
       const double value
     ) noexcept
     {
-#if SCFA_ARCH_X86 || SCFA_ARCH_X64
+#if SCFA_ARCH_X86 || SCFA_ARCH_X64 // math/math-library#exponential-logarithm-arcsine
       return _mm_cvtsd_f64(_mm_sqrt_sd(_mm_setzero_pd(), _mm_set_sd(value)));
 #else
       return __builtin_sqrt(value);
 #endif
     }
 
-    /// The quiet NaN that `(x - x) / (x - x)` gives (musl's __math_invalid): `x` itself (quieted) for a NaN, otherwise
-    /// the one of an operation without a result (platform/NanSign.h).
+    /**
+     * The quiet NaN that `(x - x) / (x - x)` gives (musl's __math_invalid): `x` itself (quieted) for a NaN, otherwise
+     * the one of an operation without a result (platform/NanSign.h).
+     */
     [[nodiscard]] double Invalid(
       const double x
     ) noexcept
@@ -108,7 +112,9 @@ namespace fa::libm
 
     constexpr double kExpPoly[4] =
       {0x1.ffffffffffdbdp-2, 0x1.555555555543cp-3, 0x1.55555cf172b91p-5, 0x1.1111167a4d017p-7};
-    // 2^(k/N) ~= H[k]*(1 + T[k]): [2k] = bits of T[k], [2k+1] = bits of H[k] - (k << 52)/N.
+    /**
+     * 2^(k/N) ~= H[k]*(1 + T[k]): [2k] = bits of T[k], [2k+1] = bits of H[k] - (k << 52)/N.
+     */
     constexpr std::uint64_t kExpTable[2 * kExpTableSize] = {
       0x0,
       0x3ff0000000000000,
@@ -522,8 +528,10 @@ namespace fa::libm
       return static_cast<std::uint32_t>(AsBits(x) >> 52);
     }
 
-    /// exp's overflow and underflow ranges: `scale * (1 + tmp)` without an intermediate rounding
-    /// past the exponent range. `ki`'s sign says which side (musl's specialcase).
+    /**
+     * exp's overflow and underflow ranges: `scale * (1 + tmp)` without an intermediate rounding
+     * past the exponent range. `ki`'s sign says which side (musl's specialcase).
+     */
     [[nodiscard]] double ExpSpecialCase(
       const double tmp,
       std::uint64_t sbits,

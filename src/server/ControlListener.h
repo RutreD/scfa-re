@@ -27,7 +27,9 @@ namespace scfa::server
 {
   class CRestListener; // plan WP17.11, RestListener.h
 
-  /** One request: `{"id": n, "op": "...", "uid": n, "reason": "...", "address": "a.b.c.d"}`; other keys are ignored. */
+  /**
+   * One request: `{"id": n, "op": "...", "uid": n, "reason": "...", "address": "a.b.c.d"}`; other keys are ignored.
+   */
   struct SControlRequest
   {
     std::int64_t id = 0;
@@ -37,17 +39,33 @@ namespace scfa::server
     std::string address;
     std::string options;    // "Key=Value,Key=Value": `set_options`
     std::string results;    // "1=victory,2=defeat": `end`, by army number from 1
-    std::int64_t count = 0; // `extend_timeouts`
-    std::string token;      // `substitute`: the substitute's admission token
+    std::int64_t count = 0; // `extend_timeouts`; `handoff`, `handoff_failed`: the launch's number
+    std::string token;      // `substitute`: the substitute's admission token; `handoff`: the player's there
     std::string name;       // `substitute`: the substitute's name
   };
 
-  /** A flat JSON object's request fields; nothing when it isn't one, or has no `op`. */
+  /**
+   * A flat JSON object's request fields; nothing when it isn't one, or has no `op`.
+   */
   [[nodiscard]] std::optional<SControlRequest> ParseControlRequest(std::string_view text);
-  /** `text` as a JSON string, quotes included. */
+  /**
+   * `text` as a JSON string, quotes included.
+   */
   [[nodiscard]] std::string JsonString(std::string_view text);
+  /**
+   * A whole number, or null for one that isn't known.
+   */
+  template <typename T>
+  [[nodiscard]] std::string JsonWhole(
+    const std::optional<T>& number
+  )
+  {
+    return number ? std::to_string(*number) : "null";
+  }
 
-  /** Plan WP15.6: how many control connections the server holds at once. */
+  /**
+   * Plan WP15.6: how many control connections the server holds at once.
+   */
   inline constexpr std::size_t kMaxControlConnections = 4;
 
   class CControlListener
@@ -65,7 +83,9 @@ namespace scfa::server
      */
     [[nodiscard]] std::expected<void, std::string>
     OpenRest(const remote::net::SEndpoint& at, std::string token, std::string corsOrigin);
-    /** Accepts, reads and writes what it can without waiting; the requests that came, in order. */
+    /**
+     * Accepts, reads and writes what it can without waiting; the requests that came, in order.
+     */
     void Poll(std::vector<SControlRequest>& requests, std::uint64_t nowUs);
     /**
      * `{"id": id, "ok": true, ...fields}`, to the connection the oldest unanswered request with this id came from;
@@ -73,24 +93,38 @@ namespace scfa::server
      */
     void Reply(std::int64_t id, std::string_view fields);
     void Refuse(std::int64_t id, std::string_view error);
-    /** `{"event": name, ...fields}` to every connected service. */
+    /**
+     * `{"event": name, ...fields}` to every connected service.
+     */
     void Event(std::string_view name, std::string_view fields);
-    /** Whether a service has proved the key on a connection still open. */
+    /**
+     * Whether a service has proved the key on a connection still open.
+     */
     [[nodiscard]] bool Connected() const noexcept;
-    /** Lines worth the console: who connected, a refused key, a malformed request. */
+    /**
+     * Lines worth the console: who connected, a refused key, a malformed request.
+     */
     [[nodiscard]] std::vector<std::string> TakeNews();
 
   private:
     struct SConnection;
-    /** A connection's reads: handshake, frames, requests, and the handshake's deadline. */
+    /**
+     * A connection's reads: handshake, frames, requests, and the handshake's deadline.
+     */
     void ReadConnection(SConnection& connection, std::vector<SControlRequest>& requests, std::uint64_t nowUs);
-    /** Its peer has closed (a read would end), though nothing has read it yet. */
+    /**
+     * Its peer has closed (a read would end), though nothing has read it yet.
+     */
     [[nodiscard]] static bool PeerClosed(const SConnection& connection);
-    /** Marks it closed (`socket` -1); `DropClosed` takes it out of the list. */
+    /**
+     * Marks it closed (`socket` -1); `DropClosed` takes it out of the list.
+     */
     void Close(SConnection& connection, const char* why);
     void DropClosed();
     void Send(SConnection& connection, std::string_view json);
-    /** To the connection the oldest unanswered request with `id` came from (any connection's, when none is waiting). */
+    /**
+     * To the connection the oldest unanswered request with `id` came from (any connection's, when none is waiting).
+     */
     void Answer(std::int64_t id, std::string_view json);
     void Flush(SConnection& connection);
 

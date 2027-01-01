@@ -45,7 +45,9 @@ namespace scfa::editor
 
     void Draw(bool& open);
 
-    /** The open map's folder when graphs may go beside it (a vault map), else empty: the editor's own folder. */
+    /**
+     * The open map's folder when graphs may go beside it (a vault map), else empty: the editor's own folder.
+     */
     void SetMapFolder(const std::filesystem::path& folder);
     /**
      * The open map's ten texture slots as the target list shows them (lower, strata 1-8, upper); empty without a map,
@@ -53,7 +55,9 @@ namespace scfa::editor
      */
     void SetSlotNames(std::vector<std::string> names);
 
-    /** The live result for the map's terrain: in-memory DDS files for a slot (Live Update). */
+    /**
+     * The live result for the map's terrain: in-memory DDS files for a slot (Live Update).
+     */
     struct LiveImage
     {
       int slot = -1;
@@ -61,10 +65,14 @@ namespace scfa::editor
       std::vector<std::uint8_t> normals;
     };
     [[nodiscard]] bool TakeLive(LiveImage& out);
-    /** A slot the live result left: its own files go back. */
+    /**
+     * A slot the live result left: its own files go back.
+     */
     [[nodiscard]] bool TakeRestore(int& slot);
 
-    /** Apply: the graph baked at the bake size, for the app to write into the map's folder and set into the slot. */
+    /**
+     * Apply: the graph baked at the bake size, for the app to write into the map's folder and set into the slot.
+     */
     struct Bake
     {
       int slot = -1;
@@ -75,7 +83,9 @@ namespace scfa::editor
       float tile = 0.0f;                 // the layer's tile size (game units); 0 keeps the layer's own
     };
     [[nodiscard]] bool TakeApply(Bake& out);
-    /** Test runs (`/materiallive <slot>`, `/materialapply <slot>`): Live Update into the slot on, or Apply into it. */
+    /**
+     * Test runs (`/materiallive <slot>`, `/materialapply <slot>`): Live Update into the slot on, or Apply into it.
+     */
     void TestLive(
       const int slot
     )
@@ -89,7 +99,9 @@ namespace scfa::editor
     {
       mApplyAsk = slot;
     }
-    /** What the app made of an Apply (shown in the toolbar). */
+    /**
+     * What the app made of an Apply (shown in the toolbar).
+     */
     void SetStatus(
       std::string status
     )
@@ -97,7 +109,9 @@ namespace scfa::editor
       mStatus = std::move(status);
     }
 
-    /** Gives the map nodes the open map's heights (asked when a graph needs them and on Refresh). */
+    /**
+     * Gives the map nodes the open map's heights (asked when a graph needs them and on Refresh).
+     */
     void SetTerrainSource(
       std::function<std::shared_ptr<TerrainSource>()> source
     )
@@ -105,28 +119,39 @@ namespace scfa::editor
       mTerrainSource = std::move(source);
     }
 
-    /** The window or one of its parts has the keyboard (the app's Ctrl+S / Ctrl+Z leave it alone). */
+    /**
+     * The window or one of its parts has the keyboard (the app's Ctrl+S / Ctrl+Z leave it alone).
+     */
     [[nodiscard]] bool Focused() const noexcept
     {
       return mFocused;
     }
 
-    /** Opens on a layer slot: a new graph if none is open, the slot as the target, Live Update on, the window in front.
+    /**
+     * Opens on a layer slot: a new graph if none is open, the slot as the target, Live Update on, the window in front.
      */
     void OpenForSlot(int slot);
 
-    /** For test runs (`/materialeditor`): opens a new graph. */
+    /**
+     * For test runs (`/materialeditor`): opens a new graph.
+     */
     void NewGraph();
-    /** Opens a graph file in a new tab (test runs: `/materialopen <file>`); false when it can't be read. */
+    /**
+     * Opens a graph file in a new tab (test runs: `/materialopen <file>`); false when it can't be read.
+     */
     bool OpenFile(
       const std::filesystem::path& file
     )
     {
       return Open(file);
     }
-    /** Selects the active graph's first node of the type (test runs: `/materialselect <type>`). */
+    /**
+     * Selects the active graph's first node of the type (test runs: `/materialselect <type>`).
+     */
     void SelectFirst(const std::string& type);
-    /** The active graph's node count, 0 without one (test runs). */
+    /**
+     * The active graph's node count, 0 without one (test runs).
+     */
     [[nodiscard]] std::size_t NodeCount() const;
 
   private:
@@ -157,14 +182,22 @@ namespace scfa::editor
     Doc& Make(const std::string& name);
     void DrawToolbar();
     void DrawPreview(Doc& doc, float size);
-    /** The preview image made again when stale, at `size` pixels a side (256 in the window, 512 on the stage). */
+    /**
+     * The preview image made again when stale, at `size` pixels a side (256 in the window, 512 on the stage).
+     */
     void RenderPreview(Doc& doc, int size);
-    /** The preview's mode and light, as one row. */
+    /**
+     * The preview's mode and light, as one row.
+     */
     void DrawPreviewOptions();
-    /** The map's saved graphs (its folder, else the editor's own): a click opens one; the open ones marked. */
+    /**
+     * The map's saved graphs (its folder, else the editor's own): a click opens one; the open ones marked.
+     */
     void DrawGraphList();
     bool mStaged = false;
-    /** The preview image's size now (RenderPreview), apart from the graph's edit size (mPreviewSize). */
+    /**
+     * The preview image's size now (RenderPreview), apart from the graph's edit size (mPreviewSize).
+     */
     int mPreviewImageSize = 0;
     void DrawDetails(Doc& doc);
     void DrawStats(Doc& doc);
@@ -188,11 +221,15 @@ namespace scfa::editor
     std::function<std::shared_ptr<TerrainSource>()> mTerrainSource;
     std::shared_ptr<TerrainSource> mTerrain;
     EdTextureLibrary mLibrary;
-    /** The texture inputs' browser, and the layer textures' paths it shows. */
+    /**
+     * The texture inputs' browser, and the layer textures' paths it shows.
+     */
     EdTexturePicker mTexturePicker;
     std::vector<std::string> mLayerPaths;
 
-    // The preview: what it shows, its turn, and its image.
+    /**
+     * The preview: what it shows, its turn, and its image.
+     */
     int mPreviewMode = 0; // sphere, plane (2 x 2), albedo, normal, mask
     float mPreviewYaw = 0.6f;
     float mLightYaw = -0.7f;
@@ -208,7 +245,9 @@ namespace scfa::editor
     std::string mStatus;
     bool mFocused = false;
 
-    // Live Update and Apply.
+    /**
+     * Live Update and Apply.
+     */
     void UpdateLive(Doc& doc);
     void StopLive();
     void ApplyBake(Doc& doc);
@@ -230,7 +269,9 @@ namespace scfa::editor
     bool mBringToFront = false;
   };
 
-  /** A lit preview of a stratum's albedo and normal maps: `mode` 0 a sphere, 1 a 2 x 2 plane; BGRA rows. */
+  /**
+   * A lit preview of a stratum's albedo and normal maps: `mode` 0 a sphere, 1 a 2 x 2 plane; BGRA rows.
+   */
   std::vector<std::uint32_t>
   RenderMaterialPreview(const TexImage* albedo, const TexImage* normal, int mode, int size, float yaw, float lightYaw);
 } // namespace scfa::editor

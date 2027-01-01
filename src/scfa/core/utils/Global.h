@@ -31,7 +31,9 @@ namespace scfa
   using die_handler_t = void (*)(const char*);
   using mem_hook_t = void (*)(int, int, ...);
 
-  /// Byte counters of the engine heap.
+  /**
+   * Byte counters of the engine heap.
+   */
   struct HeapStats
   {
     std::size_t reserved;
@@ -77,13 +79,11 @@ namespace scfa
 
   extern bool mem_SmallBlockIndexTable;
 
-#if SCFA_ARCH_64BIT
   /**
    * x64 port: logs the image base (and whether it is below 4 GB), then what `SCFA_HIGHMEM=1` reserved below 4 GB before
-   * the CRT started, or why it was skipped.
+   * the CRT started, or why it was skipped. A 32-bit program has nothing to say here.
    */
   void LogHighMemoryReservation();
-#endif
 
   /**
    * Parses one signed integer from `[start,end)` using legacy base autodetect

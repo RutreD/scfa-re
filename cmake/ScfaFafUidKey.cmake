@@ -25,6 +25,8 @@ set(_scfa_faf_uid_key_hex_sha256 "ac3a58898888df367b03fa802d2199132ecb0bcf4deb6b
 function(scfa_faf_uid_key out_header)
   set(_pem "$ENV{SCFA_FAF_UID_PUBLIC_KEY_PEM}")
   set(_hex "")
+  # cmake/launch/configured.cmake runs CMake again while it is ON.
+  set(SCFA_FAF_UID_DOWNLOAD_FAILED OFF CACHE INTERNAL "The last configure could not download faf-uid")
   if(NOT _pem STREQUAL "")
     string(STRIP "${_pem}" _pem)
     string(REPLACE "\r" "" _pem "${_pem}")
@@ -77,6 +79,7 @@ function(_scfa_faf_uid_key_from_release out_hex)
   scfa_use_download(faf-uid "${_library_FILE}" "${_library_SHA256}")
   scfa_download(_file "${_library_FILE}" "${_library_SHA256}" ${_urls})
   if(NOT _file AND _urls)
+    set(SCFA_FAF_UID_DOWNLOAD_FAILED ON CACHE INTERNAL "The last configure could not download faf-uid")
     message(NOTICE "NOTE: The game is built without FAF's key and needs a faf-uid program (SCFA_UID) for the lobby's "
                    "sign-in: ${_library_FILE} could not be downloaded:${_file_failure}")
   endif()

@@ -17,9 +17,36 @@ local kUnits = 0.8 -- the design's pixels are screen pixels at UI scale 1.25
 TitleFont = 'Zeroes Three'
 local kRise, kTitleRise = 1.14, 0.92
 
+--- How wide `text` is in letters (launcher/lang.lua), for the light behind a title, which is drawn by its length.
+function WidthChars(text)
+    local ok, lang = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+    if ok and type(lang) == 'table' and type(lang.WidthChars) == 'function' then
+        return lang.WidthChars(text)
+    end
+    return string.len(text or '')
+end
+
 --- Screen pixels per design pixel.
 function Px()
     return kUnits * LayoutHelpers.GetPixelScaleFactor()
+end
+
+--- Steps the size of a canvas's text `t` down, to 70 % at most, until it is no wider than `wide` design pixels: a button
+--- or a column keeps its place in every language. Call it again when the words change. Returns `t`.
+function Fit(t, wide)
+    if not t.scfaFont then
+        return t
+    end
+    for _, share in { 1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7 } do
+        if (t.scfaShare or 1) ~= share then
+            t:SetFont(t.scfaFont, t.scfaSize * share)
+            t.scfaShare = share
+        end
+        if t:GetStringAdvance(t:GetText()) <= wide * Px() then
+            break
+        end
+    end
+    return t
 end
 
 --- A faction's sign in `color` (the game's 'ffrrggbb'), `size` screen pixels square, as the design draws it (the sign's
@@ -76,7 +103,8 @@ function Detach(control)
     end
 end
 
---- The parts for `panel` in faction `skin`'s light. `opts.wheel(event)` takes a mouse wheel turn that no area used.
+--- The parts for `panel` in faction `skin`'s light. `opts.wheel(event)` takes a mouse wheel turn that no area used;
+--- `opts.style` draws them in another look (launcher/menuglass.lua Style).
 -- Every place that takes the mouse, newest last, kept weakly (tests read where a window's buttons are; Areas()).
 local areas = setmetatable({}, { __mode = 'v' })
 
@@ -171,7 +199,10 @@ function Canvas(panel, skin, opts)
     local ox0, oy0 = origin[1] or 0, origin[2] or 0
     local depthBase = opts.depthBase or panel
     local hiddenBase = opts.hiddenBase or panel
-    local canvas = { panel = panel, skin = skin, T = Vector.Palette(skin) }
+    local style = opts.style
+    -- Box: a box's outline, corners and all; ground: the colour under what stands on the window's glass.
+    local canvas = { panel = panel, skin = skin, T = style and style.palette or Vector.Palette(skin),
+        Box = style and style.Box or Vector.Parts.Box, ground = style and style.ground or '04080a' }
     local OnWheel = function(event)
         return opts.wheel and opts.wheel(event) or false
     end
@@ -270,13 +301,15 @@ function Canvas(panel, skin, opts)
     -- A text whose baseline is at x, y; `align` 'middle' or 'end' puts its middle or end there. `face` true: bold;
     -- 'title': the game's own title face, which the design gives the title, the tabs and the buttons.
     local function Text(list, x, y, text, size, color, face, align, d)
-        local font = face == 'title' and TitleFont or LookFont(face) or (face and UIUtil.titleFont or UIUtil.bodyFont)
+        local font = style and style.fonts[face == 'title' and 'title' or face and 'bold' or 'body'] or
+            face == 'title' and TitleFont or LookFont(face) or (face and UIUtil.titleFont or UIUtil.bodyFont)
         -- the font's value, not the skin's lazy font: the canvas is drawn again on a look switch, and a linked text
         -- that is gone would stop the next skin change half way
         if type(font) ~= 'string' then
             font = font()
         end
         local t = UIUtil.CreateText(panel, text, size * kUnits, font)
+        t.scfaFont, t.scfaSize = font, size * kUnits
         t:SetColor(color)
         t:DisableHitTest()
         Depth(t, d or 12)
@@ -394,7 +427,8 @@ function Canvas(panel, skin, opts)
             local index = i
             local cx = tx0 + (i - 1) * tabw + tabw / 2
             local on = i == open
-            local t = Text(list, 0, y + 28, label, 19, on and 'ffffffff' or Argb(T.soft), 'title')
+            local t = Fit(Text(list, 0, y + 28, label, 19, on and 'ffffffff' or Argb(T.soft), 'title'),
+                tabw - (icons and icons[i] and 28 or 0) - 12)
             local px = Px()
             local lw = t.Width() / px + 28
             local ox = math.floor((cx - ox0 - lw / 2 + 28) * px)
@@ -441,7 +475,7 @@ function Canvas(panel, skin, opts)
         end
         local Light = Lights(looks[1], looks[2], hiddenBase)
         local color = o.color or 'ffeef8fa'
-        local text = Text(list, x + w / 2, y + h / 2 + size * 0.35, label, size, color, 'title', 'middle')
+        local text = Fit(Text(list, x + w / 2, y + h / 2 + size * 0.35, label, size, color, 'title', 'middle'), w - 14)
         Unfold('Button', looks[1], text)
         local hit = Area(list, x, y, w, h, 20, function(event)
             if event.Type == 'MouseEnter' and not hiddenBase:IsHidden() then
@@ -468,7 +502,7 @@ function Canvas(panel, skin, opts)
                 '" fill-opacity="' .. (on and '.24' or '.55') .. '" stroke="#' .. (on and T.core or T.dim) ..
                 '" stroke-opacity="' .. (on and '.95' or '.6') .. '"/>'
         end)
-        local text = Text(list, x + w / 2, y + 20, label, 14, on and 'ffffffff' or Argb(T.text), true, 'middle')
+        local text = Fit(Text(list, x + w / 2, y + 20, label, 14, on and 'ffffffff' or Argb(T.text), true, 'middle'), w - 12)
         local hit = Area(list, x, y, w, 30, 20, function(event)
             if event.Type == 'MouseEnter' and not on then
                 text:SetColor('ffffffff')
@@ -565,8 +599,20 @@ function Canvas(panel, skin, opts)
             thumb = nil
         end
 
+        local flingKey = {}
+        local boostKey = {}
+        local function StopFling()
+            return Anim.StopFollow ~= nil and Anim.StopFollow(flingKey) == true
+        end
+        local function SetBoost(on)
+            if Anim.Boost then
+                Anim.Boost(boostKey, on)
+            end
+        end
         local prevViewportDestroy = viewport.OnDestroy
         viewport.OnDestroy = function(self)
+            StopFling()
+            SetBoost(false)
             scroller:Stop()
             ClearBar()
             if prevViewportDestroy then
@@ -574,7 +620,61 @@ function Canvas(panel, skin, opts)
             end
         end
 
+        local function TouchDrag(dragPx)
+            StopFling()
+            SetBoost(true)
+            scroller:SetMax(maxScroll, true)
+            scroller:Jump(currentPos - (dragPx or 0) / math.max(0.001, areaPx))
+        end
+        local function TouchFling(velPx)
+            SetBoost(false)
+            if Anim.Fling then
+                Anim.Fling(flingKey, velPx, {
+                    animRoot = animRoot,
+                    externalTol = 0.01,
+                    getState = function()
+                        return currentPos, 0, maxScroll, math.max(0.001, areaPx)
+                    end,
+                    apply = function(pos)
+                        scroller:SetMax(maxScroll, true)
+                        scroller:Jump(pos)
+                    end,
+                })
+            else
+                StopFling()
+            end
+        end
+
+        local function HandleScrollTouch(self, mode, value)
+            if mode == 'stop' then
+                local gliding = StopFling()
+                SetBoost(false)
+                scroller:Stop()
+                return gliding -- the tap that stops it clicks nothing (TouchMenus.cpp)
+            elseif mode == 'drag' then
+                TouchDrag(value)
+            elseif mode == 'fling' then
+                TouchFling(value)
+            end
+        end
+
+        local function AttachTouchScroll(control)
+            control.IsScrollable = function(self, axis)
+                return axis == 'Vert'
+            end
+            control.GetScrollValues = function(self, axis)
+                return 0, totalH, currentPos, math.min(currentPos + h, totalH)
+            end
+            control.ScrollLines = function(self, axis, lines)
+                scroller:SetMax(maxScroll, true)
+                scroller:Jump(currentPos + (lines or 0))
+            end
+            control.ScrollTouch = HandleScrollTouch
+        end
+        AttachTouchScroll(viewport)
+
         local function HandleWheel(event)
+            StopFling()
             Anim.Ensure(animRoot)
             local notches = Theme.WheelNotches(event)
             if notches ~= 0 and maxScroll > 0 then
@@ -591,6 +691,7 @@ function Canvas(panel, skin, opts)
             end
             return false
         end)
+        AttachTouchScroll(wheelArea)
 
         local inner = Canvas(content, skin, {
             wheel = HandleWheel,
@@ -623,6 +724,7 @@ function Canvas(panel, skin, opts)
                 if event.Type == 'WheelRotation' then
                     return HandleWheel(event)
                 elseif event.Type == 'ButtonPress' and event.Modifiers.Left then
+                    StopFling()
                     local travel = math.max(1, (bh - thumbH) * px)
                     local barTopPx = panel.Top() + math.floor((b0 - oy0) * px)
                     local thumbTopPx = barTopPx + math.floor((bh - thumbH) * (currentPos / maxScroll) * px + 0.5)
@@ -652,6 +754,7 @@ function Canvas(panel, skin, opts)
                 end
                 return false
             end)
+            AttachTouchScroll(hitArea) -- a finger on the bar scrolls as one on the list
             local prevDestroy = hitArea.OnDestroy
             hitArea.OnDestroy = function(self)
                 if grab then
@@ -731,6 +834,8 @@ function Canvas(panel, skin, opts)
         end
 
         function region:Destroy()
+            StopFling()
+            SetBoost(false)
             scroller:Stop()
             ClearBar()
         end
@@ -740,7 +845,12 @@ function Canvas(panel, skin, opts)
 
     canvas.Depth, canvas.Pin, canvas.Picture, canvas.Solid = Depth, Pin, Picture, Solid
     canvas.Tabs, canvas.Button, canvas.Chip = Tabs, Button, Chip
+    if style then
+        canvas.Button = function(...) return style.Button(canvas, unpack(arg)) end
+    end
     canvas.Text, canvas.Area, canvas.Clear, canvas.Sign = Text, Area, Clear, SignAt
+    canvas.Fit = Fit
+    canvas.WidthChars = WidthChars
     canvas.ScrollArea = ScrollArea
     canvas.origin = { ox0, oy0 }
     return canvas

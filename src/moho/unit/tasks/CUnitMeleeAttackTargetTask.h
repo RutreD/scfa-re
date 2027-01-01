@@ -58,15 +58,13 @@ namespace moho
      * Allocates one melee attack-target task and forwards into the
      * dispatch-bound constructor lane with formation-ignore disabled.
      */
-    [[nodiscard]] static CUnitMeleeAttackTargetTask*
-    CreateRespectFormation(CCommandTask* dispatchTask, CAiTarget* target, CAiFormationInstance* formation);
+    static void CreateRespectFormation(CCommandTask* dispatchTask, CAiTarget* target, CAiFormationInstance* formation);
 
     /**
      * Allocates one melee attack-target task and forwards into dispatch-bound
      * constructor lane with formation-ignore enabled.
      */
-    [[nodiscard]] static CUnitMeleeAttackTargetTask*
-    Create(CCommandTask* dispatchTask, CAiTarget* target, CAiFormationInstance* formation);
+    static void Create(CCommandTask* dispatchTask, CAiTarget* target, CAiFormationInstance* formation);
 
     /**
      * Executes one melee attack-task state-machine tick and returns scheduler
@@ -160,15 +158,16 @@ namespace moho
 
     /**
      * Applies a new desired attacker target when it differs by entity;
-     * otherwise resets attacker reporting state.
+     * otherwise resets attacker reporting state. False when a script ended the order, which deletes this task.
      */
     [[nodiscard]] bool UpdateDesiredTarget(CAiTarget* desiredTarget);
 
     /**
      * Reconciles formation/target state and refreshes melee navigator goals
-     * from either formation-adjusted cells or current cached target position.
+     * from either formation-adjusted cells or current cached target position. False when a script ended the order,
+     * which deletes this task.
      */
-    void RefreshMeleeNavigationGoal();
+    [[nodiscard]] bool RefreshMeleeNavigationGoal();
 
     /**
      * Handles attacker-event transitions for melee task state flow, including target refresh/replant when new melee
@@ -203,8 +202,10 @@ namespace moho
     }
 
   public:
-    // Are the bases: `CCommandTask`, the
-    // attacker-event listener and the command-event listener.
+    /**
+     * Are the bases: `CCommandTask`, the
+     * attacker-event listener and the command-event listener.
+     */
     CCommandTask* mDispatchTask;
     CUnitCommand* mCommand;
     CAiFormationInstance* mFormation;

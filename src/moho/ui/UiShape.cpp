@@ -11,11 +11,17 @@ namespace moho
 {
   namespace
   {
-    // The notch's sides rise 1.7 units across for each unit of depth, as the design's window outline.
+    /**
+     * The notch's sides rise 1.7 units across for each unit of depth, as the design's window outline.
+     */
     constexpr float kNotchSlope = 1.7f;
-    // The tube's inner halo is this much wider than its core, unblurred (the design's `w + 1.8` stroke).
+    /**
+     * The tube's inner halo is this much wider than its core, unblurred (the design's `w + 1.8` stroke).
+     */
     constexpr float kInnerHalo = 1.8f;
-    // From this argument on Erf is exactly 1 in float: the exp term is under 1e-9, far below 1.0f's half step (3e-8).
+    /**
+     * From this argument on Erf is exactly 1 in float: the exp term is under 1e-9, far below 1.0f's half step (3e-8).
+     */
     constexpr float kErfWhole = 4.5f;
 
     float Saturate(
@@ -33,7 +39,9 @@ namespace moho
       return Saturate(0.5f - distance / aa);
     }
 
-    /** erf, to about 1e-4 (Winitzki's approximation); the shader uses the same. */
+    /**
+     * erf, to about 1e-4 (Winitzki's approximation); the shader uses the same.
+     */
     float Erf(
       const float x
     )
@@ -44,7 +52,9 @@ namespace moho
       return x < 0.0f ? -e : e;
     }
 
-    /** A band `half` wide each side of the outline, blurred by a Gaussian of `sigma`, at `edge` from the outline. */
+    /**
+     * A band `half` wide each side of the outline, blurred by a Gaussian of `sigma`, at `edge` from the outline.
+     */
     float Band(
       const float edge,
       const float half,
@@ -70,7 +80,9 @@ namespace moho
       out[3] = static_cast<float>(argb >> 24u) / 255.0f;
     }
 
-    /** Premultiplied `acc` under straight colour `c` at coverage `a`. */
+    /**
+     * Premultiplied `acc` under straight colour `c` at coverage `a`.
+     */
     void Over(
       float acc[4],
       const float c[3],
@@ -459,7 +471,9 @@ namespace moho
 
   namespace
   {
-    // The fill's gradient and the scan lines over `acc`, `inside` the outline's coverage (UiShapeFillAndScan).
+    /**
+     * The fill's gradient and the scan lines over `acc`, `inside` the outline's coverage (UiShapeFillAndScan).
+     */
     void FillAndScan(
       const UiShapeGpu& s,
       const float y,
@@ -608,7 +622,9 @@ namespace moho
     return rect[2] - rect[0] >= kMinSide && rect[3] - rect[1] >= kMinSide;
   }
 
-  // The same arithmetic as UiShapeDistance and UiShapeShade above; the pixel's size in shape units is `aa`.
+  /**
+   * The same arithmetic as UiShapeDistance and UiShapeShade above; the pixel's size in shape units is `aa`.
+   */
   const char kUiShapeHlsl[] = R"hlsl(
 struct UiShape
 {

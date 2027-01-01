@@ -220,6 +220,12 @@ function Close(quiet)
     end
 end
 
+local function TrackTouch(control)
+    if (rawget(_G, 'Touch_Screen') and Touch_Screen()) or (rawget(_G, 'Griff_Wanted') and Griff_Wanted()) then
+        import('/scfa/modules/lua/ui/griff/opened.lua').Add(control)
+    end
+end
+
 --- Opens the panel; `onClose` when it closes by itself.
 function Open(onClose)
     if current then
@@ -240,6 +246,7 @@ function Open(onClose)
     panel.parts = {}
     current = panel
     Build(panel)
+    TrackTouch(panel)
     Anim.PanelIn(panel)
     return panel
 end
@@ -315,7 +322,7 @@ Build = function(panel)
 
     Backdrop(canvas, list, W, H, 0.92, 0.42, 0.8)
     local title = canvas.Text(list, W / 2, 34, LOC('<LOC scfa_dipl_0000>Diplomacy'), 21, 'fff4fbfc', 'title', 'middle')
-    local tw = string.len(LOC('<LOC scfa_dipl_0000>Diplomacy')) * 21 * 0.3 + 30
+    local tw = Glass.WidthChars(LOC('<LOC scfa_dipl_0000>Diplomacy')) * 21 * 0.3 + 30
     canvas.Picture(list, 18, 20, W - 36, 16, 5, 'dtitle', function()
         return P.HoloTitle(T, W / 2, 34 - 21 * 0.34, W - 60, tw)
     end)
@@ -508,6 +515,7 @@ OpenShare = function(panel, army)
         panel.sharePanel = sp
         sp.canvas = Glass.Canvas(sp, panel.skin)
         sp.parts = {}
+        TrackTouch(sp)
     end
     Place(sp, 960 + kWidth / 2 + 18, kTop + 100, sw, sh)
     local canvas = sp.canvas

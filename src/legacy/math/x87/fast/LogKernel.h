@@ -52,7 +52,9 @@ namespace fa::x87::fast
     "Each kernel's constants must fill cache lines of their own (docs/development/X87_MATH.md, Compiler settings)"
   );
 
-  /// How exactly Ln() evaluates: enough for the result's own store, or for the exponent of a power.
+  /**
+   * How exactly Ln() evaluates: enough for the result's own store, or for the exponent of a power.
+   */
   enum class LogFor
   {
     Store,

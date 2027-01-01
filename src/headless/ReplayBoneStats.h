@@ -28,7 +28,9 @@ namespace scfa::headless
   class CReplayBoneStats
   {
   public:
-    /** `path`: per-beat CSV; `path` + ".blueprints.csv": per-blueprint totals at the end. */
+    /**
+     * `path`: per-beat CSV; `path` + ".blueprints.csv": per-blueprint totals at the end.
+     */
     explicit CReplayBoneStats(const std::string& path);
     ~CReplayBoneStats();
 
@@ -42,7 +44,9 @@ namespace scfa::headless
 
     void OnPacket(const moho::SSyncData& packet);
 
-    /** Writes the per-blueprint file and returns one summary line. */
+    /**
+     * Writes the per-blueprint file and returns one summary line.
+     */
     [[nodiscard]] std::string Finish();
 
   private:
@@ -52,7 +56,9 @@ namespace scfa::headless
       std::vector<moho::VTransform> bones;
     };
 
-    /** Changed bones (over tolerance) by the class of the manipulator that set them this beat. */
+    /**
+     * Changed bones (over tolerance) by the class of the manipulator that set them this beat.
+     */
     struct SWriterTotals
     {
       std::uint64_t changedOverTolerance = 0;

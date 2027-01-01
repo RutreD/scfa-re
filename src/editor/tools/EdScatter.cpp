@@ -10,7 +10,8 @@ namespace scfa::editor
 {
   namespace
   {
-    /** A cell's own random numbers: a hash of its place and the seed (no state, so the order of cells doesn't matter).
+    /**
+     * A cell's own random numbers: a hash of its place and the seed (no state, so the order of cells doesn't matter).
      */
     float Hash01(
       const std::int64_t i,

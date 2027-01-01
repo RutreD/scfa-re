@@ -16,36 +16,6 @@
 -- FAF's Lua may carry these rows itself (issue #327): its disconnect.lua then defines its
 -- own GetSessionClients in this module, and this block steps aside.
 
--- Remastered UI look (Options > Interface): the design's Connectivity dialog (connglass.lua) in place of FAF's, with
--- FAF's rules for when it opens and ejects. The rejoin rows below wrap this Update as they wrap FAF's.
-do
-    local fafUpdate = Update
-    local fafDestroy = DestroyDialog
-    local function Updated()
-        local ok, remaster = pcall(import, '/scfa/modules/lua/ui/remaster/remaster.lua')
-        return ok and remaster.Enabled() and rawget(_G, 'ScfaUi_Svg') ~= nil
-    end
-    function Update()
-        if not Updated() then
-            import('/scfa/modules/lua/ui/game/connglass.lua').Close()
-            return fafUpdate()
-        end
-        if parent then
-            fafDestroy() -- FAF's, opened before the option was switched on
-        end
-        local ok, why = pcall(import('/scfa/modules/lua/ui/game/connglass.lua').Update, GetSessionClients())
-        if not ok then
-            WARN('CONNECTIVITY: the updated dialog failed: ' .. tostring(why))
-            import('/scfa/modules/lua/ui/game/connglass.lua').Close()
-            return fafUpdate()
-        end
-    end
-    function DestroyDialog()
-        fafDestroy()
-        import('/scfa/modules/lua/ui/game/connglass.lua').Close()
-    end
-end
-
 if not rawget(getfenv(1), 'GetSessionClients') then
     local UIUtil = import("/lua/ui/uiutil.lua")
     local LayoutHelpers = import("/lua/maui/layouthelpers.lua")
@@ -100,12 +70,12 @@ if not rawget(getfenv(1), 'GetSessionClients') then
     local function StageText(index, client)
         local stage = client.rejoinStage
         if stage == 'transfer' then
-            return LOC("<LOC rejoin_0004>Step 1 of 3: receiving the game") .. PercentText(client)
+            return LOC("<LOC scfa_rejoin_0001>Step 1 of 2: receiving the game") .. PercentText(client)
         elseif stage == 'loading' then
-            return LOC("<LOC rejoin_0005>Step 2 of 3: loading the map")
+            return LOC("<LOC scfa_rejoin_0002>Step 2 of 2: loading the map")
                 .. ' (' .. ElapsedText(GetSystemTimeSeconds() - stageStarts[index]) .. ')'
         elseif stage == 'catchingUp' then
-            return LOC("<LOC rejoin_0006>Step 3 of 3: catching up") .. PercentText(client)
+            return LOC("<LOC scfa_rejoin_0003>Catching up") .. PercentText(client)
         end
         return ''
     end
@@ -256,7 +226,7 @@ if not rawget(getfenv(1), 'GetSessionClients') then
         DestroyRejoinDialog()
     end
 
-    local function UpdateSlot(slot, index, client, armies)
+    local function UpdateSlot(slot, index, client, army)
         if IsReturning(client) then
             slot.ping:Hide()
             slot.status:Show()
@@ -301,7 +271,9 @@ if not rawget(getfenv(1), 'GetSessionClients') then
             slot.eject:Hide()
             slot.ping:Show()
             if client.connected then
-                slot.ping:SetText(LOCF("%s: %d", "<LOC UI_Disco0003>Ping (ms)", client.ping))
+                -- 0 until it is measured
+                slot.ping:SetText(LOCF("%s: %s", "<LOC UI_Disco0003>Ping (ms)",
+                    client.ping > 0 and string.format('%d', client.ping) or '-'))
                 slot.ping:SetColor('FFbadbdb')
             else
                 slot.ping:SetText(LOC("<LOC connectivity_0003>Not Connected"))
@@ -309,7 +281,7 @@ if not rawget(getfenv(1), 'GetSessionClients') then
             end
         end
 
-        if armies[index] and armies[index].outOfGame then
+        if army and army.outOfGame then
             slot.state:Show()
             LayoutHelpers.AtRightTopIn(slot.ejectedBy, slot, 34, 4)
         else
@@ -426,11 +398,58 @@ if not rawget(getfenv(1), 'GetSessionClients') then
             end
         end
 
-        local armies = GetArmiesTable().armiesTable
+        local armies = import('/scfa/modules/lua/ui/game/clientarmies.lua').Of(clients, GetArmiesTable().armiesTable)
         for index, client in clients do
             if dialog.slots[index] then
-                UpdateSlot(dialog.slots[index], index, client, armies)
+                UpdateSlot(dialog.slots[index], index, client, armies[index])
             end
         end
+    end
+end
+
+-- The design's Connectivity dialog (connglass.lua) in place of the ones above, FAF's or ours: with the updated look on
+-- (Options > Interface), and with any look while a player can come back, as only it says how long the match waits
+-- (waiting.lua) and stays open until they play again. Last in this file, as it replaces the whole Update: FAF's own
+-- rows for a returning player are part of it.
+do
+    local otherUpdate = Update
+    local otherDestroy = DestroyDialog
+    local failed = false
+    local function Wanted(clients)
+        if failed or rawget(_G, 'ScfaUi_Svg') == nil then
+            return false
+        end
+        local ok, remaster = pcall(import, '/scfa/modules/lua/ui/remaster/remaster.lua')
+        if ok and remaster.Enabled() then
+            return true
+        end
+        for _, client in clients do
+            if client.rejoinStage and not client['local'] then
+                return true
+            end
+        end
+        return false
+    end
+    function Update()
+        -- The game's list itself: the one this module may define leaves out the votes against a returning player.
+        local clients = rawget(_G, 'GetSessionClients')() or {}
+        if not Wanted(clients) then
+            import('/scfa/modules/lua/ui/game/connglass.lua').Close()
+            return otherUpdate()
+        end
+        if parent then
+            otherDestroy() -- opened before this one was wanted
+        end
+        local ok, why = pcall(import('/scfa/modules/lua/ui/game/connglass.lua').Update, clients)
+        if not ok then
+            failed = true
+            WARN('CONNECTIVITY: the updated dialog failed: ' .. tostring(why))
+            import('/scfa/modules/lua/ui/game/connglass.lua').Close()
+            return otherUpdate()
+        end
+    end
+    function DestroyDialog()
+        otherDestroy()
+        import('/scfa/modules/lua/ui/game/connglass.lua').Close()
     end
 end

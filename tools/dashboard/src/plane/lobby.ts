@@ -107,24 +107,32 @@ function currentLobby(): Lobby | undefined {
 
 // ---------------------------------------------------------------- through the control service: what the role allows
 
-/** The service's view of the open lobby; null on one host's dashboard (or before the service lists it). */
+/**
+ * The service's view of the open lobby; null on one host's dashboard (or before the service lists it).
+ */
 function serviceView(): ServiceLobby | null {
   return currentLobby()?.service ?? null;
 }
 
-/** May the viewer run the lobby (its ops, its armies)? Always on one host's dashboard (the admin token). */
+/**
+ * May the viewer run the lobby (its ops, its armies)? Always on one host's dashboard (the admin token).
+ */
 function mayRun(): boolean {
   return store.mode !== "service" || serviceView()?.can_operate === true;
 }
 
-/** Does the viewer see the lobby whole (every join line, the lobby server's events)? */
+/**
+ * Does the viewer see the lobby whole (every join line, the lobby server's events)?
+ */
 function seesAll(): boolean {
   if (store.mode !== "service") return true;
   const view = serviceView();
   return view !== null && view.host_record !== undefined && view.host_record !== null;
 }
 
-/** Why the viewer can't run this lobby, in plain words. */
+/**
+ * Why the viewer can't run this lobby, in plain words.
+ */
 function roleReason(view: ServiceLobby): Child[] {
   const tournament = service.me?.tournaments.find((item) => item.id === view.tournament)?.name ?? view.tournament;
   switch (view.origin) {
@@ -393,7 +401,7 @@ function renderHero(status: Status): void {
 
   clockBlock.hidden = !inGame || !isNumber(status.beat);
   if (isNumber(status.beat)) {
-    clockText.textContent = clock(status.beat);
+    clockText.textContent = clock(status.tick ?? status.beat);
     clockBlock.classList.toggle("paused", status.paused === true);
   }
 
@@ -446,7 +454,7 @@ async function pollArmies(current: ServerApi): Promise<void> {
     const answer = await current.armies(AbortSignal.timeout(REQUEST_MS));
     if (api !== current || lastStatus?.phase !== "game") return;
     renderArmies(armiesBox, answer.armies);
-    armiesMeta.textContent = `${answer.armies.length} ${answer.armies.length === 1 ? "army" : "armies"}${isNumber(answer.beat) ? ` · at ${clock(answer.beat)}` : ""}`;
+    armiesMeta.textContent = `${answer.armies.length} ${answer.armies.length === 1 ? "army" : "armies"}${isNumber(answer.beat) ? ` · at ${clock(answer.tick ?? answer.beat)}` : ""}`;
     armiesCard.hidden = answer.armies.length === 0;
   } catch (error) {
     // A server without the endpoint, the lobby, or a hiccup: the panel goes, quietly.
@@ -702,7 +710,9 @@ function renderInfo(lobby: Lobby | undefined): void {
   }
 }
 
-/** The content policy the lobby was made with (plan WP17.8), or nothing for the server's defaults. */
+/**
+ * The content policy the lobby was made with (plan WP17.8), or nothing for the server's defaults.
+ */
 function contentFact(lobby: Lobby): HTMLElement | null {
   const check = lobby.content_check ?? null;
   const mods = lobby.ui_mods ?? null;
@@ -712,14 +722,18 @@ function contentFact(lobby: Lobby): HTMLElement | null {
   return fact("Content", `${checkText}; ${modsText}`, true);
 }
 
-/** The lobby's game settings as it was made with them (the rest are the game's defaults), read-only. */
+/**
+ * The lobby's game settings as it was made with them (the rest are the game's defaults), read-only.
+ */
 function settingsChips(options: Lobby["options"]): Child {
   const entries = Object.entries(options ?? {}).sort(([a], [b]) => a.localeCompare(b));
   if (entries.length === 0) return h("span", { class: "dim" }, "the game's defaults");
   return h("ul", { class: "chips" }, ...entries.map(([key, value]) => h("li", { class: "chip" }, `${key}: ${String(value)}`)));
 }
 
-/** Through the control service: the lobby's host, who made it and for what, and the lines the viewer may see. */
+/**
+ * Through the control service: the lobby's host, who made it and for what, and the lines the viewer may see.
+ */
 function renderServiceInfo(lobby: Lobby, sv: ServiceLobby): void {
   const map = lobby.map;
   const seats = lobby.seats ?? [];
@@ -872,7 +886,9 @@ function showTab(tab: LobbyTab): void {
   else lobbyCharts.close();
 }
 
-/** Opens lobby `id` through the host (`store.api`) on a tab: polls its status every 2 s and follows its events. */
+/**
+ * Opens lobby `id` through the host (`store.api`) on a tab: polls its status every 2 s and follows its events.
+ */
 export function openLobby(id: string, tab: LobbyTab = "game"): void {
   const host = store.api;
   if (host === null) return;
@@ -892,7 +908,9 @@ export function openLobby(id: string, tab: LobbyTab = "game"): void {
   showTab(tab);
 }
 
-/** Stops following the open lobby: one lobby's seats and events don't mix with another's. */
+/**
+ * Stops following the open lobby: one lobby's seats and events don't mix with another's.
+ */
 export function closeLobby(): void {
   stopLog?.();
   stopLog = null;

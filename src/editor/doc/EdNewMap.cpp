@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "editor/doc/EdNewMap.h"
 #include "editor/doc/EdPreview.h"
+#include "moho/render/mappicture/MapPainter.h"
 
 #include <algorithm>
 #include <cmath>
@@ -22,7 +23,9 @@ namespace scfa::editor
       return std::clamp(settings.players, 1, kNewMapMaxPlayers);
     }
 
-    /** The title for a Lua string in double quotes. */
+    /**
+     * The title for a Lua string in double quotes.
+     */
     [[nodiscard]] std::string Quoted(
       const std::string& text
     )
@@ -50,7 +53,9 @@ namespace scfa::editor
       return text;
     }
 
-    /** One army's entry in the save file, as the game's own maps write it. */
+    /**
+     * One army's entry in the save file, as the game's own maps write it.
+     */
     void AppendArmy(
       std::string& text,
       const std::string& name
@@ -96,7 +101,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** Units for `km` of a side (rounded to 4), and the smallest size of the list that holds them. */
+    /**
+     * Units for `km` of a side (rounded to 4), and the smallest size of the list that holds them.
+     */
     int PlayableUnits(
       const float km
     )
@@ -332,7 +339,7 @@ namespace scfa::editor
   {
     const float width = static_cast<float>(NewMapWidth(settings));
     const float depth = static_cast<float>(NewMapDepth(settings));
-    const PreviewFrame frame = PreviewFrameOf(width, depth);
+    const moho::mappicture::Frame frame = moho::mappicture::FrameOf(width, depth, kPreviewSide);
     const bool underSea = settings.sea && settings.height < settings.seaLevel;
     const std::uint32_t ground = underSea ? 0xFF2E5A8Cu : 0xFF5E7F3Au;
     // The map's square at its longer side's scale, centred; around it black.

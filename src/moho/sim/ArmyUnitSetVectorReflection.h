@@ -43,8 +43,10 @@ namespace scfa
     void SetCount(void* obj, int count) const override;
 
   private:
-    // Canonical RVectorType<T> callbacks; emitted template addresses are
-    // documented in the reconstruction report.
+    /**
+     * Canonical RVectorType<T> callbacks; emitted template addresses are
+     * documented in the reconstruction report.
+     */
     static void SerLoad(ReadArchive* archive, void* objectPtr, int version, RRef* ownerRef);
     static void SerSave(WriteArchive* archive, void* objectPtr, int version, RRef* ownerRef);
   };

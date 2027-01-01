@@ -4,10 +4,10 @@
 
 #include "moho/unit/tasks/CUnitAssistMoveTask.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "moho/task/CCommandTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
@@ -80,8 +80,7 @@ namespace moho
    */
   scfa::RRef CUnitAssistMoveTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitAssistMoveTask();
-    return MakeAssistMoveTaskRef(static_cast<CUnitAssistMoveTask*>(task));
+    return scfa::NewObjectRef<CUnitAssistMoveTask>();
   }
 
   /**

@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "legacy/math/X87Math.h"
 #include "moho/lua/SCR_FromLua.h"
 
 /**
@@ -40,16 +41,16 @@ scfa::Rect2<int> moho::SCR_FromLuaCopy<scfa::Rect2<int>>(
   scfa::Rect2<int> out{};
 
   LuaPlus::LuaObject x0Object = object.GetByName("x0");
-  out.x0 = static_cast<int>(x0Object.GetNumber());
+  out.x0 = fa::TruncateToInt(static_cast<float>(x0Object.GetNumber()));
 
   LuaPlus::LuaObject y0Object = object.GetByName("y0");
-  out.z0 = static_cast<int>(y0Object.GetNumber());
+  out.z0 = fa::TruncateToInt(static_cast<float>(y0Object.GetNumber()));
 
   LuaPlus::LuaObject x1Object = object.GetByName("x1");
-  out.x1 = static_cast<int>(x1Object.GetNumber());
+  out.x1 = fa::TruncateToInt(static_cast<float>(x1Object.GetNumber()));
 
   LuaPlus::LuaObject y1Object = object.GetByName("y1");
-  out.z1 = static_cast<int>(y1Object.GetNumber());
+  out.z1 = fa::TruncateToInt(static_cast<float>(y1Object.GetNumber()));
 
   return out;
 }

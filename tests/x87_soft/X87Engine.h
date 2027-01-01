@@ -7,8 +7,10 @@
 #include <concepts>
 #include <cstddef>
 
-/// The tests compare with the x87 unit, so their numbers have the unit's NaNs. The routines take and give the engine's,
-/// which differ on ARM64 (platform/NanSign.h).
+/**
+ * The tests compare with the x87 unit, so their numbers have the unit's NaNs. The routines take and give the engine's,
+ * which differ on ARM64 (platform/NanSign.h).
+ */
 namespace x87_tests
 {
   template <std::size_t kCount>
@@ -22,7 +24,9 @@ namespace x87_tests
     }
   };
 
-  /// Turns numbers in place: once before a routine that works on memory, once after it.
+  /**
+   * Turns numbers in place: once before a routine that works on memory, once after it.
+   */
   template <std::size_t kCount>
   void TurnAll(
     float (&numbers)[kCount]
@@ -57,7 +61,9 @@ namespace x87_tests
     return turned;
   }
 
-  /// `kRoutine` as the engine calls it, for operands and a result with the unit's NaNs.
+  /**
+   * `kRoutine` as the engine calls it, for operands and a result with the unit's NaNs.
+   */
   template <auto kRoutine, typename... Values>
   [[nodiscard]] auto AsUnit(
     const Values&... values
@@ -66,7 +72,9 @@ namespace x87_tests
     return Turned(kRoutine(Turned(values)...));
   }
 
-  /// The same for a routine that stores its results. `dest` is none of its operands.
+  /**
+   * The same for a routine that stores its results. `dest` is none of its operands.
+   */
   template <auto kRoutine, std::size_t kCount, typename... Values>
   void AsUnitInto(
     float (&dest)[kCount],

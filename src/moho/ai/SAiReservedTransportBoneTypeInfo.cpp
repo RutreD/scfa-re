@@ -55,8 +55,10 @@ void moho::register_SAiReservedTransportBoneTypeInfo()
   (void)preregister_SAiReservedTransportBoneTypeInfoStartup();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_SAiReservedTransportBoneTypeInfo_147354,
   moho::register_SAiReservedTransportBoneTypeInfo

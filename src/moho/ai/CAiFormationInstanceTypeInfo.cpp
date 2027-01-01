@@ -7,6 +7,7 @@
 #include <typeinfo>
 
 #include "moho/ai/CAiFormationInstance.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
@@ -88,8 +89,7 @@ scfa::RType* CAiFormationInstanceTypeInfo::InitializeAllocationCallbacks(
  */
 scfa::RRef CAiFormationInstanceTypeInfo::NewRef()
 {
-  auto* const object = new (std::nothrow) CAiFormationInstance();
-  return MakeFormationInstanceRef(object);
+  return scfa::NewObjectRef<CAiFormationInstance>();
 }
 
 /**

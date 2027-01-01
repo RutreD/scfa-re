@@ -21,7 +21,9 @@ namespace scfa::profiling
     return names;
   }
 
-  /** Records `function`'s name; the first binder of a function names it. */
+  /**
+   * Records `function`'s name; the first binder of a function names it.
+   */
   inline void NameLuaCFunction(
     const void* const function,
     const char* const group,
@@ -35,7 +37,9 @@ namespace scfa::profiling
     LuaCFunctionNames().emplace(function, global ? std::string(name) : std::string(group) + ":" + name);
   }
 
-  /** The zone name for a Lua C function: its binder's name, or a generic one. */
+  /**
+   * The zone name for a Lua C function: its binder's name, or a generic one.
+   */
   [[nodiscard]] inline const char* LuaCFunctionName(
     const void* const function
   )

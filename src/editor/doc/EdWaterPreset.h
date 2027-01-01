@@ -15,11 +15,14 @@ namespace scfa::editor
    */
   std::string WaterToScmwtr(const WaterState& water);
 
-  /** Reads a `.scmwtr` into `water` (every field it has, the levels and texture names included); the error otherwise.
+  /**
+   * Reads a `.scmwtr` into `water` (every field it has, the levels and texture names included); the error otherwise.
    */
   [[nodiscard]] std::expected<void, std::string> WaterFromScmwtr(const std::string& text, WaterState& water);
 
-  /** The water-motion presets (FAF Studio's): the normal maps' repeat and movement, the rest of the water kept. */
+  /**
+   * The water-motion presets (FAF Studio's): the normal maps' repeat and movement, the rest of the water kept.
+   */
   inline constexpr int kWaterMotionPresetCount = 4;
   [[nodiscard]] const char* WaterMotionPresetName(int preset);
   /**

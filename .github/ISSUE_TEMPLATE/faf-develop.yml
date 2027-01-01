@@ -1,0 +1,80 @@
+name: FAF Develop report
+description: Something went wrong in a game you played with the game type FAF Develop.
+title: "[FAF Develop] "
+labels: [bug]
+# .github/scripts/playtest-labels.js reads the answers to `kind` and `build` and sets the labels. It knows them by their
+# text, so change both files together; `node .github/scripts/playtest-labels.js` fails when they differ.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing. One problem per report, please. Everything here is public, the attached files too.
+
+        **Where the files are**
+        - The game log: in the FAF client's main menu, **Show log folder**. The log is `game_<number>.log` for a game and `replay_<number>.log` for a replay. In a game you started without the FAF client it is `main_x64.log`, in the folder `logs` of FAF's data folder.
+        - The crash report, `scfa_crash_<date>.txt`: beside the game's exe. For the FAF client that is the folder `bin` under **Show data folder** in the main menu.
+        - The freeze report, `scfa_freeze_<date>.txt`: in the same folder. The game writes it when its window stops responding for 10 seconds in a match on Windows, so wait that long before you end the game.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What kind of problem is it?
+      options:
+        - Desync
+        - Crash or freeze
+        - Performance
+        - Visual
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you saw, and what you expected. The game time helps a lot, for example "at 23:40, when the nuke landed".
+    validations:
+      required: true
+  - type: dropdown
+    id: original
+    attributes:
+      label: Does it also happen with the original game?
+      description: The original game is the game type FAF.
+      options:
+        - I haven't tried
+        - No, only with FAF Develop
+        - Yes, with both
+    validations:
+      required: true
+  - type: input
+    id: replay
+    attributes:
+      label: Replay ID
+      description: The number in the name of the log, or **Copy Replay Id** in the FAF client's replay vault. Write "none" if no game had started.
+      placeholder: "28005584"
+    validations:
+      required: true
+  - type: upload
+    id: log
+    attributes:
+      label: Game log
+      description: "The log of that game or replay. Attach it soon: the FAF client keeps only the last ones. If there is none, attach `client.log` from the same folder. Pack it as a zip if it is over 25 MB. A log can hold your Windows user name and players' network addresses: open it and remove what you don't want to be public."
+    validations:
+      required: true
+      accept: ".log,.txt,.zip,.gz"
+  - type: dropdown
+    id: build
+    attributes:
+      label: Which build is it?
+      description: Near the top of the log, the line "Engine build" says x64 or x86. If there is no such line, the original game was running.
+      options:
+        - 64-bit (x64)
+        - 32-bit (x86)
+        - I can't tell
+    validations:
+      required: true
+  - type: upload
+    id: files
+    attributes:
+      label: Other files
+      description: "After a crash: the newest `scfa_crash_<date>.txt`. Keep the `.dmp` file of the same name, but don't attach it: it is a copy of the game's memory, and we ask for it if we need it. After a freeze: the newest `scfa_freeze_<date>.txt`. After a desync: `desync_<replay ID>_….zip` from the log folder, if there is one. For a visual problem: a screenshot or a video."
+    validations:
+      required: false

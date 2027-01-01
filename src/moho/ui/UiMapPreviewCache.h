@@ -27,13 +27,14 @@ namespace moho
   }
 
   /**
-   * Bounded LRU cache for map preview textures keyed by owning device resources and normalized map path.
+   * LRU cache for map preview textures keyed by owning device resources and normalized map path. What it holds costs at
+   * most its capacity: the textures' bytes.
    */
   template <typename T>
   class UiMapPreviewCache
   {
   public:
-    static constexpr std::size_t kDefaultCapacity = 96U;
+    static constexpr std::size_t kDefaultCapacity = std::size_t{96} << 20U;
 
     explicit UiMapPreviewCache(
       const std::size_t capacity = kDefaultCapacity
@@ -66,10 +67,11 @@ namespace moho
     void Put(
       const void* const ownerToken,
       const std::string_view rawPath,
-      std::shared_ptr<T> value
+      std::shared_ptr<T> value,
+      const std::size_t cost = 1U
     )
     {
-      if (ownerToken == nullptr || rawPath.empty() || !value || mCapacity == 0U) {
+      if (ownerToken == nullptr || rawPath.empty() || !value || cost > mCapacity) {
         return;
       }
       if (ownerToken != mOwnerToken) {
@@ -78,15 +80,17 @@ namespace moho
       }
       std::string key = NormalizeKey(rawPath);
       if (const auto it = mIndex.find(key); it != mIndex.end()) {
-        it->second->value = std::move(value);
-        mLru.splice(mLru.begin(), mLru, it->second);
-        return;
+        mCost -= it->second->cost;
+        mLru.erase(it->second);
+        mIndex.erase(it);
       }
-      while (mLru.size() >= mCapacity) {
+      while (!mLru.empty() && mCost + cost > mCapacity) {
+        mCost -= mLru.back().cost;
         mIndex.erase(mLru.back().key);
         mLru.pop_back();
       }
-      mLru.push_front(Entry{std::move(key), std::move(value)});
+      mCost += cost;
+      mLru.push_front(Entry{std::move(key), std::move(value), cost});
       mIndex.emplace(mLru.front().key, mLru.begin());
     }
 
@@ -94,6 +98,7 @@ namespace moho
     {
       mIndex.clear();
       mLru.clear();
+      mCost = 0U;
       mOwnerToken = nullptr;
     }
 
@@ -107,6 +112,7 @@ namespace moho
     {
       std::string key;
       std::shared_ptr<T> value;
+      std::size_t cost;
     };
 
     using EntryList = std::list<Entry>;
@@ -131,6 +137,7 @@ namespace moho
     }
 
     std::size_t mCapacity;
+    std::size_t mCost = 0U;
     const void* mOwnerToken = nullptr;
     EntryList mLru;
     std::unordered_map<std::string, typename EntryList::iterator> mIndex;
@@ -140,4 +147,9 @@ namespace moho
    * Releases all cached CUIMapPreview textures (called on device reset and shutdown).
    */
   void UI_ClearMapPreviewCache() noexcept;
+
+  /**
+   * Each frame: the sharp map pictures that are ready go on show.
+   */
+  void UI_TakeMapPictures();
 } // namespace moho

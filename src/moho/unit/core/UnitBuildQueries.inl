@@ -264,7 +264,7 @@ void Unit::SetMesh(
 #if SCFA_ARCH_64BIT
   // Added in our engine implementation (sim_PoseDeltaRest): the pose and its use count in one block (see
   // CAniActor::UpdateManipulators).
-  if (sim_PoseDeltaRest && (skeleton == nullptr || skeleton->mBones.size() != CAniPoseBoneArray::kBinaryLaneBones)) {
+  if (sim_PoseDeltaRest) {
     varDat.mSharedPose = std::make_shared<CAniPose>(skeleton, GetUniformScale());
   } else
 #endif
@@ -283,12 +283,24 @@ void Unit::SetMesh(
 
   CAniActor* const oldActor = AniActor;
   AniActor = newActor;
-#if SCFA_ARCH_64BIT
-  NotePoseLane(); // Added in our engine implementation (sim_PoseLaneMirror)
-#endif
+  DropUnreadPoses();
   if (oldActor != nullptr) {
     delete oldActor; // its own operator delete: the actor may sit in the unit's part block (sim_UnitParts)
   }
+}
+
+/**
+ * Added in our engine implementation (`POSE_SetKeepClientHandles`): lets go of the poses only a client would read, as
+ * the unit's sync does. Not on x86, where the moment a pose of 11 bones is freed counts.
+ */
+void Unit::DropUnreadPoses()
+{
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+  if (!POSE_HoldClientHandles(*AniActor)) {
+    VarDat().mSharedPose.reset();
+    VarDat().mPriorSharedPose.reset();
+  }
+#endif
 }
 
 /**
@@ -305,9 +317,7 @@ void Unit::SetPoses(
   varDat.mPriorSharedPose = priorSharedPose;
 
   AniActor->AssignPoses(sharedPose, priorSharedPose);
-#if SCFA_ARCH_64BIT
-  NotePoseLane(); // Added in our engine implementation (sim_PoseLaneMirror)
-#endif
+  DropUnreadPoses();
 }
 
 /**
@@ -318,13 +328,18 @@ bool Unit::CanBuild(
   const RUnitBlueprint* const blueprint
 ) const
 {
+  return MayBuild(blueprint) && GetBlueprint()->Economy.CategoryCache.ContainsBit(blueprint->mBlueprintOrdinal);
+}
+
+bool Unit::MayBuild(
+  const RUnitBlueprint* const blueprint
+) const
+{
   const EntityCategorySet& armyBuildCategories = ArmyRef->mVarDat.mCategoryFilterSet;
-  const EntityCategorySet& unitBlueprintBuildCategories = GetBlueprint()->Economy.CategoryCache;
   const EntityCategorySet& unitBuildRestrictions = std::as_const(*this).GetAttributes().restrictionCategory;
 
   const std::uint32_t categoryBitIndex = blueprint->mBlueprintOrdinal;
-  return armyBuildCategories.ContainsBit(categoryBitIndex) &&
-    unitBlueprintBuildCategories.ContainsBit(categoryBitIndex) && !unitBuildRestrictions.ContainsBit(categoryBitIndex);
+  return armyBuildCategories.ContainsBit(categoryBitIndex) && !unitBuildRestrictions.ContainsBit(categoryBitIndex);
 }
 
 /**
@@ -469,28 +484,10 @@ void Unit::UpdateTerrainType(
 )
 {
   STIMap* const mapData = SimulationRef->mMapData;
-  const SFootprint& footprint = GetFootprint();
-
-  const auto sampleX = static_cast<std::int16_t>(
-    static_cast<std::int32_t>(std::lrintf(position.x - (static_cast<float>(footprint.mSizeX) * 0.5f)))
-  );
-  const auto sampleZ = static_cast<std::int16_t>(
-    static_cast<std::int32_t>(std::lrintf(position.z - (static_cast<float>(footprint.mSizeZ) * 0.5f)))
-  );
-
   const std::uint8_t previousTerrainType = CurrentTerrainType;
-  std::uint8_t nextTerrainType = 1u;
-
-  const CHeightField* const heightField = mapData->mHeightField.get();
-  if (
-    static_cast<std::uint32_t>(sampleX) < static_cast<std::uint32_t>(heightField->width - 1) &&
-    static_cast<std::uint32_t>(sampleZ) < static_cast<std::uint32_t>(heightField->height - 1)
-  ) {
-    const std::size_t index =
-      static_cast<std::size_t>(sampleZ) * static_cast<std::size_t>(mapData->mTerrainType.width) +
-      static_cast<std::size_t>(sampleX);
-    nextTerrainType = mapData->mTerrainType.data[index];
-  }
+  const std::uint8_t nextTerrainType = ground::TerrainTypeUnder(
+    *mapData->mHeightField, mapData->mTerrainType.data, mapData->mTerrainType.width, GetFootprint(), position
+  );
 
   CurrentTerrainType = nextTerrainType;
   if (nextTerrainType == previousTerrainType) {

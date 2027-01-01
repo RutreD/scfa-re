@@ -8,7 +8,9 @@
 
 namespace scfa::editor
 {
-  /** The Tools panel's terrain brush modes, in its order. */
+  /**
+   * The Tools panel's terrain brush modes, in its order.
+   */
   enum class HeightBrushMode
   {
     Raise,
@@ -16,13 +18,21 @@ namespace scfa::editor
     Smooth,
     Flatten,
     Noise,
-    /** Towards the panel's height. */
+    /**
+     * Towards the panel's height.
+     */
     SetHeight,
-    /** Towards the nearest step of the panel's step height. */
+    /**
+     * Towards the nearest step of the panel's step height.
+     */
     Terrace,
-    /** Towards the plane through three picked points. */
+    /**
+     * Towards the plane through three picked points.
+     */
     Plane,
-    /** Adds a height image over the brush's circle, once per click. */
+    /**
+     * Adds a height image over the brush's circle, once per click.
+     */
     Stamp,
     /**
      * Thermal erosion: where the ground between two neighbours is steeper than the talus slope, height moves from the
@@ -51,12 +61,17 @@ namespace scfa::editor
      * shaping the shoulder (FAF Studio's Plateau): a flat top with a soft edge.
      */
     Plateau,
-    /** Away from the blurred ground, the opposite of Smooth: edges and ridges stand out. Right-dragging Smooth does it.
+    /**
+     * Away from the blurred ground, the opposite of Smooth: edges and ridges stand out. Right-dragging Smooth does it.
      */
     Sharpen,
-    /** A drag from a start to an end: a straight slope as wide as the brush between the ground's heights there. */
+    /**
+     * A drag from a start to an end: a straight slope as wide as the brush between the ground's heights there.
+     */
     Ramp,
-    /** Clicked points make a curve that shapes the ground along it (EdTerrainPath), applied in one go. */
+    /**
+     * Clicked points make a curve that shapes the ground along it (EdTerrainPath), applied in one go.
+     */
     Path,
   };
   /**
@@ -101,18 +116,26 @@ namespace scfa::editor
     Mountain,
     Rocks,
     Bump,
-    /** A greyscale image of the brush library, on the brush's `shapeImage` grid. */
+    /**
+     * A greyscale image of the brush library, on the brush's `shapeImage` grid.
+     */
     Image,
   };
-  /** Round and the procedural shapes (Image comes from the brush library). */
+  /**
+   * Round and the procedural shapes (Image comes from the brush library).
+   */
   inline constexpr int kBrushShapeCount = 10;
 
-  /** A shape on an n x n grid over its square (-1..1 on both axes, corners on the samples), row by row. */
+  /**
+   * A shape on an n x n grid over its square (-1..1 on both axes, corners on the samples), row by row.
+   */
   struct ShapeGrid
   {
     int n = 0;
     std::vector<float> values;
-    /** Read between samples at (u, v); 0 outside the square. */
+    /**
+     * Read between samples at (u, v); 0 outside the square.
+     */
     [[nodiscard]] float Sample(
       const float u,
       const float v
@@ -136,18 +159,27 @@ namespace scfa::editor
     }
   };
 
-  /** How a stamp meets the ground (FAF Studio's stamp.lua). Max, Min and Replace measure from the brush's `stampBase`.
+  /**
+   * How a stamp meets the ground (FAF Studio's stamp.lua). Max, Min and Replace measure from the brush's `stampBase`.
    */
   enum class StampMode
   {
-    /** The stamp is added to the ground. */
+    /**
+     * The stamp is added to the ground.
+     */
     Add,
     Subtract,
-    /** The ground rises to the stamp where the stamp is higher. */
+    /**
+     * The ground rises to the stamp where the stamp is higher.
+     */
     Max,
-    /** The ground sinks to the stamp turned upside down where that is lower. */
+    /**
+     * The ground sinks to the stamp turned upside down where that is lower.
+     */
     Min,
-    /** Inside its circle the ground becomes the stamp: a mountain set into the landscape. */
+    /**
+     * Inside its circle the ground becomes the stamp: a mountain set into the landscape.
+     */
     Replace,
   };
 
@@ -158,10 +190,14 @@ namespace scfa::editor
   struct HeightBrush;
   [[nodiscard]] float BrushWeightAt(const HeightBrush& brush, float dx, float dz);
 
-  /** A shape's name for the panel. */
+  /**
+   * A shape's name for the panel.
+   */
   [[nodiscard]] const char* BrushShapeName(BrushShape shape);
 
-  /** A shape's weight (0..1) at (u, v) of its square (-1..1 on both axes); Round: 1 inside the unit circle. */
+  /**
+   * A shape's weight (0..1) at (u, v) of its square (-1..1 on both axes); Round: 1 inside the unit circle.
+   */
   [[nodiscard]] float BrushShapeAt(BrushShape shape, float u, float v);
 
   /**
@@ -188,7 +224,9 @@ namespace scfa::editor
   using ErosionStrokePtr = std::unique_ptr<ErosionStroke, ErosionStrokeDelete>;
   [[nodiscard]] ErosionStrokePtr MakeErosionStroke();
 
-  /** A height image for stamps: `width` x `height` words, read between samples over the brush's square. */
+  /**
+   * A height image for stamps: `width` x `height` words, read between samples over the brush's square.
+   */
   struct HeightStamp
   {
     int width = 0;
@@ -196,7 +234,9 @@ namespace scfa::editor
     std::vector<std::uint16_t> words;
   };
 
-  /** The Tools panel's symmetry modes, in its order. The diagonal and turn modes need a square map. */
+  /**
+   * The Tools panel's symmetry modes, in its order. The diagonal and turn modes need a square map.
+   */
   enum class Symmetry
   {
     None,
@@ -211,10 +251,14 @@ namespace scfa::editor
     NWay,
   };
 
-  /** The most copies a symmetry makes (N-way turns go up to this many). */
+  /**
+   * The most copies a symmetry makes (N-way turns go up to this many).
+   */
   constexpr int kMaxSymmetryCopies = 16;
 
-  /** The erosion brushes' settings (FAF Studio's erosionbrush.lua Values, edited in the brush's Erosion settings). */
+  /**
+   * The erosion brushes' settings (FAF Studio's erosionbrush.lua Values, edited in the brush's Erosion settings).
+   */
   struct ErosionBrushValues
   {
     float iterations = 4.0f; // rounds of drops per dab at full strength
@@ -234,39 +278,67 @@ namespace scfa::editor
   struct HeightBrush
   {
     HeightBrushMode mode = HeightBrushMode::Raise;
-    /** Water erode, Rain and Deposit: their settings. */
+    /**
+     * Water erode, Rain and Deposit: their settings.
+     */
     ErosionBrushValues ero;
     Symmetry symmetry = Symmetry::None;
-    /** Radius in height samples (one sample per game unit). */
+    /**
+     * Radius in height samples (one sample per game unit).
+     */
     float radius = 14.0f;
-    /** 0..1: how fast the brush works. */
+    /**
+     * 0..1: how fast the brush works.
+     */
     float strength = 0.5f;
-    /** 0..1: the share of the radius over which the brush fades out (0 a hard edge, 1 fading from the middle). */
+    /**
+     * 0..1: the share of the radius over which the brush fades out (0 a hard edge, 1 fading from the middle).
+     */
     float falloff = 0.6f;
-    /** Flatten's height, in height words (1/128 of a game unit). */
+    /**
+     * Flatten's height, in height words (1/128 of a game unit).
+     */
     float flattenTo = 0.0f;
-    /** N-way turns: the number of copies, 2 to kMaxSymmetryCopies. */
+    /**
+     * N-way turns: the number of copies, 2 to kMaxSymmetryCopies.
+     */
     int turns = 3;
-    /** Set height's height, in height words. */
+    /**
+     * Set height's height, in height words.
+     */
     float setTo = 0.0f;
-    /** Terrace's step, in height words (at least 1). */
+    /**
+     * Terrace's step, in height words (at least 1).
+     */
     float terraceStep = 640.0f;
-    /** Plane: height words = planeX * x + planeZ * z + planeC, at sample (x, z); used when `planeSet`. */
+    /**
+     * Plane: height words = planeX * x + planeZ * z + planeC, at sample (x, z); used when `planeSet`.
+     */
     bool planeSet = false;
     double planeX = 0.0;
     double planeZ = 0.0;
     double planeC = 0.0;
-    /** Stamp: the image (null: none) and the height its brightest value adds, in height words, times strength. */
+    /**
+     * Stamp: the image (null: none) and the height its brightest value adds, in height words, times strength.
+     */
     const HeightStamp* stamp = nullptr;
     float stampHeight = 2560.0f;
-    /** Erode: the steepest slope (rise over run, game units) the ground keeps. */
+    /**
+     * Erode: the steepest slope (rise over run, game units) the ground keeps.
+     */
     float erodeTalus = 0.6f;
-    /** The brush's shape and how far it is turned (degrees, towards +z); Round uses `falloff`. */
+    /**
+     * The brush's shape and how far it is turned (degrees, towards +z); Round uses `falloff`.
+     */
     BrushShape shape = BrushShape::Round;
     float shapeAngle = 0.0f;
-    /** Image: the library image's grid (null: the brush is round). */
+    /**
+     * Image: the library image's grid (null: the brush is round).
+     */
     const ShapeGrid* shapeImage = nullptr;
-    /** Stamp: how it meets the ground, the height Max, Min and Replace measure from (words), its turn (degrees). */
+    /**
+     * Stamp: how it meets the ground, the height Max, Min and Replace measure from (words), its turn (degrees).
+     */
     StampMode stampMode = StampMode::Add;
     float stampBase = 0.0f;
     float stampTurn = 0.0f;
@@ -278,10 +350,14 @@ namespace scfa::editor
     int noiseOctaves = 2;
     float noiseRoughness = 0.5f;
     std::uint32_t noiseSeed = 0;
-    /** Water erode: where this step's droplets start and how it rounds (the caller changes it every step). */
+    /**
+     * Water erode: where this step's droplets start and how it rounds (the caller changes it every step).
+     */
     std::uint32_t seed = 1;
-    /** Limits: only samples between these heights (height words), and only where the slope (rise over run) is at most
-     * this. */
+    /**
+     * Limits: only samples between these heights (height words), and only where the slope (rise over run) is at most
+     * this.
+     */
     bool limitHeight = false;
     float limitLow = 0.0f;
     float limitHigh = 65535.0f;
@@ -289,7 +365,9 @@ namespace scfa::editor
     float limitMaxSlope = 1.0f;
   };
 
-  /** The plane through three points (x, height words, z); false when they are on one line (seen from above). */
+  /**
+   * The plane through three points (x, height words, z); false when they are on one line (seen from above).
+   */
   bool PlaneThrough(
     const double (&x)[3],
     const double (&h)[3],
@@ -299,7 +377,9 @@ namespace scfa::editor
     double& planeC
   );
 
-  /** A rectangle of samples, both ends included. */
+  /**
+   * A rectangle of samples, both ends included.
+   */
   struct SampleRect
   {
     int x0 = 0;
@@ -323,7 +403,9 @@ namespace scfa::editor
     ErosionStroke* stroke = nullptr
   );
 
-  /** The rectangles `ApplyHeightBrush` would write for the same arguments, without writing (undo saves them first). */
+  /**
+   * The rectangles `ApplyHeightBrush` would write for the same arguments, without writing (undo saves them first).
+   */
   std::vector<SampleRect> HeightBrushRects(int width, int height, float x, float z, const HeightBrush& brush);
 
   /**
@@ -334,7 +416,9 @@ namespace scfa::editor
   [[nodiscard]] float SymmetryCentreOffsetX() noexcept;
   [[nodiscard]] float SymmetryCentreOffsetZ() noexcept;
 
-  /** The brush's centre and its symmetric copies (the cursor's first), as the brush paints them. */
+  /**
+   * The brush's centre and its symmetric copies (the cursor's first), as the brush paints them.
+   */
   int HeightBrushCentres(
     int width,
     int height,
@@ -361,7 +445,9 @@ namespace scfa::editor
     int (&outZ)[kMaxSymmetryCopies]
   );
 
-  /** N-way turns: the sector of sample (x, z), 0 the first (from the map's centre towards +x, turning towards +z). */
+  /**
+   * N-way turns: the sector of sample (x, z), 0 the first (from the map's centre towards +x, turning towards +z).
+   */
   int TurnSector(int width, int height, int turns, int x, int z);
 
   /**
@@ -370,6 +456,8 @@ namespace scfa::editor
    */
   bool TurnedHeight(const std::uint16_t* heights, int width, int height, int turns, int x, int z, double& value);
 
-  /** The symmetry the brush really uses on a map of this size (the square-only modes fall back to None). */
+  /**
+   * The symmetry the brush really uses on a map of this size (the square-only modes fall back to None).
+   */
   Symmetry EffectiveSymmetry(Symmetry symmetry, int width, int height);
 } // namespace scfa::editor

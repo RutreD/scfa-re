@@ -49,7 +49,7 @@ Unit* Sim::CreateInitialArmyUnit(
     return nullptr;
   }
 
-  return new (std::nothrow) Unit(params);
+  return new Unit(params);
 }
 
 /**
@@ -408,7 +408,7 @@ void Sim::ProcessInfoPair(
   if (scfa::STR_EqualsNoCase(key, "ToggleScriptBit")) {
     Unit* const unit = entity->IsUnit();
     if (unit) {
-      unit->ToggleScriptBit(std::atoi(val));
+      unit->ToggleScriptBit(platform::ReadInt(val));
     }
 
     return;
@@ -435,7 +435,9 @@ void Sim::ProcessInfoPair(
   }
 }
 
-/** Cheat-gated: calls the global Lua function `functionName` with `args` and restores the stack top. */
+/**
+ * Cheat-gated: calls the global Lua function `functionName` with `args` and restores the stack top.
+ */
 void Sim::ExecuteLuaInSim(
   const char* const functionName,
   const LuaPlus::LuaObject& args
@@ -486,6 +488,12 @@ void Sim::LuaSimCallback(
         continue;
       }
 
+      // Added in our engine implementation: the message names the units, so another player's are left out, as orders
+      // do.
+      if (SCFA_IsSimFixActive(EScfaSimFix::OrderChecks) && !OkayToMessWith(unit)) {
+        continue;
+      }
+
       selectedUnits.SetObject(luaIndex, unit->GetLuaObject());
       ++luaIndex;
     }
@@ -531,10 +539,10 @@ int Sim::SetArmyColor(
     return 0;
   }
 
-  const int armyIndex = std::atoi((*commandArgs)[1].c_str());
-  const int red = std::atoi((*commandArgs)[2].c_str());
-  const int green = std::atoi((*commandArgs)[3].c_str());
-  const int blue = std::atoi((*commandArgs)[4].c_str());
+  const int armyIndex = platform::ReadInt((*commandArgs)[1].c_str());
+  const int red = platform::ReadInt((*commandArgs)[2].c_str());
+  const int green = platform::ReadInt((*commandArgs)[3].c_str());
+  const int blue = platform::ReadInt((*commandArgs)[4].c_str());
   const std::uint32_t packedColor = PackOpaqueArmyColor(red, green, blue);
 
   if (armyIndex < 0 || static_cast<std::size_t>(armyIndex) >= sim->mArmiesList.size()) {
@@ -575,7 +583,7 @@ int Sim::DamageUnit(
 
   CDamage damage(sim);
   damage.mMethod = CDamage_SINGLE_TARGET;
-  damage.mAmount = platform::NanFromPc(static_cast<float>(std::atof(commandArgs->at(1).c_str())));
+  damage.mAmount = platform::ReadFloat(commandArgs->at(1).c_str());
 
   // The instigator the CDamage constructor installed is unlinked again, so
   // debug damage is attributed to nobody.
@@ -673,9 +681,7 @@ int Sim::dbg(
     return 0;
   }
 
-  // No null test (`NewPtr` asserts its result); unlink, then link before the
-  // head.
-  sim->mDebugOverlays.push_back(CreateDebugOverlayInstance(*selectedType));
+  sim->mDebugOverlays.push_back(&RDebugOverlay::NewPtr(*selectedType));
 
   return 0;
 }
@@ -978,7 +984,7 @@ int Sim::DebugDumpArmyStats(
     return 0;
   }
 
-  const auto armyIndex = static_cast<std::size_t>(std::atoi((*commandArgs)[1].c_str()));
+  const auto armyIndex = static_cast<std::size_t>(platform::ReadInt((*commandArgs)[1].c_str()));
   if (armyIndex >= sim->mArmiesList.size()) {
     return 0;
   }
@@ -1029,5 +1035,7 @@ namespace
 {
   constexpr std::uint64_t kInt64SignBitMask = 0x8000000000000000ull;
   constexpr std::uint64_t kInt64MagnitudeMask = 0x7FFFFFFFFFFFFFFFull;
-  // Fild of the sign-bit-only qword, then fchs: +2^63.
+  /**
+   * Fild of the sign-bit-only qword, then fchs: +2^63.
+   */
   constexpr double kSignedInt64HighBitContribution = 9223372036854775808.0;

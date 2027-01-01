@@ -61,8 +61,8 @@ Simulation: the game's rules: units, armies, AI. Mods that change gameplay call 
 | `DrawCircle` | Draw a 3d circle at a with size s and color c<br><sub>Arguments: `center: Vector`, `diameter: number`, `color: Color`</sub> |  |
 | `DrawLine` | Draw a 3d line from a to b with color c<br><sub>Arguments: `pointA: Vector`, `pointB: Vector`, `color: Color`</sub> |  |
 | `DrawLinePop` | Draw a 3d line from a to b with color c with a circle at the end of the target line<br><sub>Arguments: `start: Vector`, `finish: Vector`, `color: Color`</sub> |  |
-| [`DrawScreenTable`](lua/globals-simulation.md#drawscreentable) | Debug lines pinned at screen pixels x, y, drawn this tick; each row a string or { label, value }<br><sub>Arguments: `x: number`, `y: number`, `rows: table`, `color: Color` (optional), `size: number` (optional)</sub> | next release |
-| [`DrawWorldText`](lua/globals-simulation.md#drawworldtext) | A debug label at a point on the map, drawn this tick<br><sub>Arguments: `position: Vector`, `text: string \| number \| boolean`, `color: Color`, `size: number` (optional)</sub> | next release |
+| [`DrawScreenTable`](lua/globals-simulation.md#drawscreentable) | Debug lines pinned at screen pixels x, y, drawn this tick; each row a string or { label, value }<br><sub>Arguments: `x: number`, `y: number`, `rows: table`, `color: Color` (optional), `size: number` (optional)</sub> | 2026.12.005 |
+| [`DrawWorldText`](lua/globals-simulation.md#drawworldtext) | A debug label at a point on the map, drawn this tick<br><sub>Arguments: `position: Vector`, `text: string \| number \| boolean`, `color: Color`, `size: number` (optional)</sub> | 2026.12.005 |
 | `EconomyEventIsDone` | Arguments: `event: EconomyEvent` · Returns: `boolean` |  |
 | `EndGame` | Signal the end of the game. Acts like a permanent pause. |  |
 | `EntityCategoryContains` | See if a unit category contains this unit<br><sub>Arguments: `category: EntityCategory`, `unit: Unit` · Returns: `boolean`</sub> |  |
@@ -159,7 +159,7 @@ Simulation: the game's rules: units, armies, AI. Mods that change gameplay call 
 | `Random` | Arguments: `min: number`, `max: number` · Returns: `number` |  |
 | `RemoveBuildRestriction` | Remove a category from the restricted list<br><sub>Arguments: `army: Army`, `category: EntityCategory`</sub> |  |
 | `RemoveEconomyEvent` | Arguments: `unit: Unit`, `event: EconomyEvent` |  |
-| [`ResetEnvironment`](lua/globals-simulation.md#resetenvironment) | Takes back everything SetEnvironment asked on this side. | next release |
+| [`ResetEnvironment`](lua/globals-simulation.md#resetenvironment) | Takes back everything SetEnvironment asked on this side. | 2026.12.005 |
 | `SelectedUnit` | Returns the currently selected unit. For use at the lua console, so you can call Lua methods on a unit.<br><sub>Returns: `Unit`</sub> |  |
 | `SessionIsReplay` | Return true iff the active session is a replay session.<br><sub>Returns: `boolean`</sub> |  |
 | `SetAlliance` | SetAlliance(army1,army2,&lt;Neutral\|Enemy\|Ally&gt;<br><sub>Arguments: `army1: Army`, `army2: Army`, `alliance: AllianceType`</sub> |  |
@@ -177,7 +177,7 @@ Simulation: the game's rules: units, armies, AI. Mods that change gameplay call 
 | `SetArmyStatsSyncArmy` | Set the army index for which to sync army stats (-1 for none)<br><sub>Arguments: `army: Army`</sub> |  |
 | `SetArmyUnitCap` | Army, unitCap<br><sub>Arguments: `army: Army`, `unitCap: number`</sub> |  |
 | `SetCommandSource` | (targetArmyIndex, sourceHumanIndex, Set or Unset)<br><sub>Arguments: `targetArmyIndex: number`, `sourceHumanIndex: number`, `enable: boolean`</sub> |  |
-| [`SetEnvironment`](lua/globals-simulation.md#setenvironment) | Asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.<br><sub>Arguments: `environment: table`</sub> | next release |
+| [`SetEnvironment`](lua/globals-simulation.md#setenvironment) | Asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.<br><sub>Arguments: `environment: table`</sub> | 2026.12.005 |
 | `SetFocusArmy` | Arguments: `armyIndex: number` |  |
 | `SetIgnoreArmyUnitCap` | Army, flag<br><sub>Arguments: `army: Army`, `ignore: boolean`</sub> |  |
 | `SetIgnorePlayableRect` | Army, flag<br><sub>Arguments: `army: Army`, `ignore: boolean`</sub> |  |
@@ -854,6 +854,6 @@ Simulation: the game's rules: units, armies, AI. Mods that change gameplay call 
 | `UnitWeapon:SetTargetEntity` | UnitWeapon:SetTarget(entity)<br><sub>Arguments: `entity: Entity \| Unit`</sub> |  |
 | `UnitWeapon:SetTargetGround` | UnitWeapon:SetTarget(location)<br><sub>Arguments: `location: Vector`</sub> |  |
 | `UnitWeapon:SetTargetingPriorities` | Set the targeting priorities for the unit<br><sub>Arguments: `priorities: EntityCategory[]`</sub> |  |
-| [`UnitWeapon:SetWeaponBusy`](lua/UnitWeapon.md#unitweaponsetweaponbusy) | Arguments: `busy: boolean` | next release |
+| [`UnitWeapon:SetWeaponBusy`](lua/UnitWeapon.md#unitweaponsetweaponbusy) | Arguments: `busy: boolean` | 2026.12.005 |
 | `UnitWeapon:TransferTarget` | Transfer target from 1 weapon to another<br><sub>Arguments: `otherWeapon: Weapon`</sub> |  |
 | `UnitWeapon:WeaponHasTarget` | Bool = UnitWeapon:HasTarget()<br><sub>Returns: `boolean`</sub> |  |

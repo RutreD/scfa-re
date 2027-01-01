@@ -32,6 +32,14 @@ def synthetic():
     return [a, b]
 
 
+def tied():
+    """The synthetic games and one as similar to a 6-army AI game as 1002, on which every beat takes 1.6 times as
+    long."""
+    a, b = synthetic()
+    c = lobby.Reference("1003", 6, True, 1024.0, 1500, [f32(1.6 * r) for r in b.ratio], b.collected, b.units, b.heap_kb)
+    return [a, b, c]
+
+
 CURVES = [
     ([(12, 0.8), (510, 6.4), (1510, 10.6), (3010, 20.9), (5010, 44.9), (8010, 58.2)], 3.0, 4e-8),
     ([(12, 1.5), (510, 14.0), (1510, 13.0), (3010, 46.0), (5010, 99.0), (8010, 140.0)], 5.0, 9e-8),
@@ -60,10 +68,28 @@ def main():
             print("  %s: speed %d throughput %.9f p99 %.9f share %.6f from %.6f to %.6f lowest %d below %.9f "
                   "slow_at %.9f beyond %s" % (name, p["speed"], p["throughput"], p["p99"], p["share"], p["from"],
                                              p["to"], p["lowest"], p["below"], p["slow_at"], p["beyond"]))
-    print("// pick", lobby.pick(refs, 6, True, 1024.0, 1), lobby.pick(refs, 2, False, 512.0, 1),
-          lobby.pick(refs, 4, False, 1024.0, 2))
-    print("// encode", lobby.encode_ratio(1.0), lobby.encode_ratio(0.5), lobby.encode_ratio(2.0),
-          "%.9f" % lobby.decode_ratio(lobby.encode_ratio(1.37)))
+    out = lobby.predict(tied(), curves, 6, True, 1024.0, count=1)["players"][1]
+    print("// tied(), count 1, player 1:", " ".join("%s %.9g" % kv for kv in out.items()))
+    print(
+        "// slowest beats at 150 ms: paced by +0 %.9f, by their own speed %.9f"
+        % (
+            m.throughput([150.0] * 2000, 0, follow_speed=True, speeds=[0] * 2000),
+            m.throughput([150.0] * 2000, 0, follow_speed=True),
+        )
+    )
+    print(
+        "// pick",
+        lobby.pick(refs, 6, True, 1024.0, 1),
+        lobby.pick(refs, 2, False, 512.0, 1),
+        lobby.pick(refs, 4, False, 1024.0, 2),
+    )
+    print(
+        "// encode",
+        lobby.encode_ratio(1.0),
+        lobby.encode_ratio(0.5),
+        lobby.encode_ratio(2.0),
+        "%.9f" % lobby.decode_ratio(lobby.encode_ratio(1.37)),
+    )
 
 
 if __name__ == "__main__":

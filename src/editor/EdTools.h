@@ -61,20 +61,28 @@ namespace scfa::editor
   class EdTools
   {
   public:
-    /** Draws the panel's contents into the current ImGui window. */
+    /**
+     * Draws the panel's contents into the current ImGui window.
+     */
     void Draw();
 
-    /** Whether the Terrain tool is the chosen one (the viewport's left button paints heights). */
+    /**
+     * Whether the Terrain tool is the chosen one (the viewport's left button paints heights).
+     */
     [[nodiscard]] bool TerrainToolActive() const noexcept
     {
       return mTool == 1;
     }
-    /** The Select tool (the viewport's left button picks and moves objects) and the Props tool. */
+    /**
+     * The Select tool (the viewport's left button picks and moves objects) and the Props tool.
+     */
     [[nodiscard]] bool SelectToolActive() const noexcept
     {
       return mTool == 0;
     }
-    /** What Q and E turn the selection by (Studio's steps: 15, 22.5, 45, 90 degrees). */
+    /**
+     * What Q and E turn the selection by (Studio's steps: 15, 22.5, 45, 90 degrees).
+     */
     [[nodiscard]] float TurnStepDegrees() const noexcept
     {
       return mTurnStepDegrees;
@@ -84,21 +92,29 @@ namespace scfa::editor
     {
       return mTool == 4;
     }
-    /** The Props tool's settings: the blueprint placed, Single / Scatter / Erase, props a second, random turn. */
+    /**
+     * The Props tool's settings: the blueprint placed, Single / Scatter / Erase, props a second, random turn.
+     */
     enum class PropMode
     {
       Single,
       Scatter,
       Erase,
-      /** A drag from a start to an end: props along it, the spacing apart (FAF Studio's line placement). */
+      /**
+       * A drag from a start to an end: props along it, the spacing apart (FAF Studio's line placement).
+       */
       Line,
     };
-    /** Line mode: the props' distance apart along the line, in game units. */
+    /**
+     * Line mode: the props' distance apart along the line, in game units.
+     */
     [[nodiscard]] float PropLineSpacing() const noexcept
     {
       return mPropLineSpacing;
     }
-    /** Line mode: each prop turned along the line (else as Random turn says). */
+    /**
+     * Line mode: each prop turned along the line (else as Random turn says).
+     */
     [[nodiscard]] bool PropLineAlong() const noexcept
     {
       return mPropLineAlong;
@@ -119,12 +135,16 @@ namespace scfa::editor
     {
       return mPropRandomTurn;
     }
-    /** Scatter's paint list (FAFME's): when it has props, Scatter picks one of them by chance for each prop. */
+    /**
+     * Scatter's paint list (FAFME's): when it has props, Scatter picks one of them by chance for each prop.
+     */
     [[nodiscard]] const std::vector<PropPaintEntry>& PaintList() const noexcept
     {
       return mPaintList;
     }
-    /** The palette's spelling of this prop blueprint (case aside), or empty when it hasn't it. */
+    /**
+     * The palette's spelling of this prop blueprint (case aside), or empty when it hasn't it.
+     */
     [[nodiscard]] std::string PropBlueprintNamed(
       const std::string& path
     ) const
@@ -147,7 +167,9 @@ namespace scfa::editor
     {
       mPaintList = std::move(list);
     }
-    /** The paint list's Import / Export of a `.proppaintset`, taken by the app. */
+    /**
+     * The paint list's Import / Export of a `.proppaintset`, taken by the app.
+     */
     [[nodiscard]] bool TakePaintSetImport() noexcept
     {
       return std::exchange(mPaintSetImport, false);
@@ -156,21 +178,27 @@ namespace scfa::editor
     {
       return std::exchange(mPaintSetExport, false);
     }
-    /** The chosen prop's reclaim, scale and LODs, for the panel. */
+    /**
+     * The chosen prop's reclaim, scale and LODs, for the panel.
+     */
     void SetPropDetails(
       std::string details
     )
     {
       mPropDetails = std::move(details);
     }
-    /** The prop blueprints the rules have (their ids), for the palette. */
+    /**
+     * The prop blueprints the rules have (their ids), for the palette.
+     */
     void SetPropBlueprints(
       std::vector<std::string> blueprints
     )
     {
       mPropBlueprints = std::move(blueprints);
     }
-    /** Where the panels get a prop blueprint's picture (an ImTextureID, 0 until made): the app's thumbnail cache. */
+    /**
+     * Where the panels get a prop blueprint's picture (an ImTextureID, 0 until made): the app's thumbnail cache.
+     */
     void SetPropPictures(
       std::function<std::uint64_t(const std::string&)> source
     )
@@ -187,12 +215,16 @@ namespace scfa::editor
     {
       return !mPropBlueprints.empty();
     }
-    /** The prop blueprints the game has (the Props tool's palette; the Properties panel's prop browser). */
+    /**
+     * The prop blueprints the game has (the Props tool's palette; the Properties panel's prop browser).
+     */
     [[nodiscard]] const std::vector<std::string>& PropBlueprints() const noexcept
     {
       return mPropBlueprints;
     }
-    /** The map's prop reclaim for the panel (the app counts it now and then while the Props tool shows). */
+    /**
+     * The map's prop reclaim for the panel (the app counts it now and then while the Props tool shows).
+     */
     void SetPropReclaim(
       std::string summary,
       std::vector<std::string> rows
@@ -201,12 +233,16 @@ namespace scfa::editor
       mReclaimSummary = std::move(summary);
       mReclaimRows = std::move(rows);
     }
-    /** The Markers tool. */
+    /**
+     * The Markers tool.
+     */
     [[nodiscard]] bool MarkersToolActive() const noexcept
     {
       return mTool == 6;
     }
-    /** The Check's results on the map, for the view's pins: where, and how bad (0 error, 1 warning, 2 note). */
+    /**
+     * The Check's results on the map, for the view's pins: where, and how bad (0 error, 1 warning, 2 note).
+     */
     struct CheckPin
     {
       float x;
@@ -219,7 +255,9 @@ namespace scfa::editor
     {
       mCheckPins = std::move(pins);
     }
-    /** The Check's pathing on the ground: blocks of cells in a colour (ARGB), drawn while the switch is on. */
+    /**
+     * The Check's pathing on the ground: blocks of cells in a colour (ARGB), drawn while the switch is on.
+     */
     struct PathQuad
     {
       float x0;
@@ -236,7 +274,9 @@ namespace scfa::editor
       mPathQuads = std::move(land);
       mShipQuads = std::move(ships);
     }
-    /** The hover and amphibious layers (FAF Studio's pathing for those kinds of units). */
+    /**
+     * The hover and amphibious layers (FAF Studio's pathing for those kinds of units).
+     */
     void SetPathingMore(
       std::vector<PathQuad> hover,
       std::vector<PathQuad> amphibious
@@ -245,7 +285,9 @@ namespace scfa::editor
       mHoverQuads = std::move(hover);
       mAmphibiousQuads = std::move(amphibious);
     }
-    /** The layer shown: the land unit's (0), the ship's (1), the hover unit's (2) or the amphibious unit's (3). */
+    /**
+     * The layer shown: the land unit's (0), the ship's (1), the hover unit's (2) or the amphibious unit's (3).
+     */
     [[nodiscard]] const std::vector<PathQuad>& PathingQuads() const noexcept
     {
       return mPathingLayer == 1 ? mShipQuads
@@ -269,7 +311,8 @@ namespace scfa::editor
     {
       return mCheckPins;
     }
-    /** The Water tool's panel: the map's water as it is, and a change it made (`final` when a drag or a click ended).
+    /**
+     * The Water tool's panel: the map's water as it is, and a change it made (`final` when a drag or a click ended).
      */
     [[nodiscard]] bool WaterToolActive() const noexcept
     {
@@ -283,7 +326,9 @@ namespace scfa::editor
         mWater = water;
       }
     }
-    /** The Water panel's Import / Export of FAForeverMapEditor's `.scmwtr`, taken by the app (it asks for the file). */
+    /**
+     * The Water panel's Import / Export of FAForeverMapEditor's `.scmwtr`, taken by the app (it asks for the file).
+     */
     [[nodiscard]] bool TakeWaterImport() noexcept
     {
       return std::exchange(mWaterImport, false);
@@ -292,7 +337,9 @@ namespace scfa::editor
     {
       return std::exchange(mWaterExport, false);
     }
-    /** The Water panel's waves: what was asked, and the settings for adding them along the shore. */
+    /**
+     * The Water panel's waves: what was asked, and the settings for adding them along the shore.
+     */
     enum class WaveAsk
     {
       None,
@@ -310,10 +357,14 @@ namespace scfa::editor
       float spacing = 4.0f;
       float centre = 0.0f;
       float range = 180.0f;
-      /** Each picked place copied through the map's symmetry (the brushes' setting). */
+      /**
+       * Each picked place copied through the map's symmetry (the brushes' setting).
+       */
       bool symmetric = false;
     };
-    /** Pick waves: a click picks a wave generator (Ctrl adds, Shift removes it), a drag moves the picked. */
+    /**
+     * Pick waves: a click picks a wave generator (Ctrl adds, Shift removes it), a drag moves the picked.
+     */
     [[nodiscard]] bool WavePicking() const noexcept
     {
       return mTool == 3 && mWavePick;
@@ -353,7 +404,9 @@ namespace scfa::editor
       };
       return std::exchange(mWaveAsk, WaveAsk::None);
     }
-    /** Patterns read from a file, after the built-in ones. */
+    /**
+     * Patterns read from a file, after the built-in ones.
+     */
     void AddWavePatterns(
       const std::vector<WavePattern>& patterns
     )
@@ -363,7 +416,9 @@ namespace scfa::editor
       }
       mWavePatterns.insert(mWavePatterns.end(), patterns.begin(), patterns.end());
     }
-    /** Test runs (`/waves`): a pattern, depth, density and spacing, then add them along the shore. */
+    /**
+     * Test runs (`/waves`): a pattern, depth, density and spacing, then add them along the shore.
+     */
     void AskWaves(
       const int pattern,
       const float depth,
@@ -377,7 +432,9 @@ namespace scfa::editor
       mWaveSpacing = spacing;
       mWaveAsk = WaveAsk::AddAlongShore;
     }
-    /** The Water tool's mask brush: on (a drag in the view paints), which mask, and the brush. */
+    /**
+     * The Water tool's mask brush: on (a drag in the view paints), which mask, and the brush.
+     */
     [[nodiscard]] bool WaterMaskPainting() const noexcept
     {
       return mTool == 3 && mWaterMaskPaint;
@@ -392,7 +449,9 @@ namespace scfa::editor
       brush.value = static_cast<std::uint8_t>(std::clamp(mWaterMaskValue, 0, 255));
       return brush;
     }
-    /** Test runs (`/watermasktest`): the Water tool painting this mask towards this value. */
+    /**
+     * Test runs (`/watermasktest`): the Water tool painting this mask towards this value.
+     */
     void SetWaterMaskPaint(
       const WaterMask mask,
       const int value,
@@ -406,12 +465,16 @@ namespace scfa::editor
       mWaterMaskBrush.radius = radius;
       mWaterMaskBrush.strength = 1.0f;
     }
-    /** The water's sun turns with the Lighting panel's sun (on by default). */
+    /**
+     * The water's sun turns with the Lighting panel's sun (on by default).
+     */
     [[nodiscard]] bool WaterSunFollows() const noexcept
     {
       return mWaterSunFollows;
     }
-    /** "Take it now": the water's sun set from the lighting sun once, as its own undo step. */
+    /**
+     * "Take it now": the water's sun set from the lighting sun once, as its own undo step.
+     */
     [[nodiscard]] bool TakeWaterTakeLightingSun() noexcept
     {
       return std::exchange(mWaterTakeLightingSun, false);
@@ -459,7 +522,9 @@ namespace scfa::editor
       mBodiesFinal = false;
       return true;
     }
-    /** For the view: the bodies as the panel has them, the one chosen (-1 none), and a change it made to them. */
+    /**
+     * For the view: the bodies as the panel has them, the one chosen (-1 none), and a change it made to them.
+     */
     [[nodiscard]] std::vector<WaterBody>& EditedWaterBodies() noexcept
     {
       return mBodies;
@@ -481,7 +546,9 @@ namespace scfa::editor
       mBodiesChanged = true;
       mBodiesFinal = mBodiesFinal || final;
     }
-    /** What a click in the view does to the chosen body: nothing, put its seed there, or add an outline point. */
+    /**
+     * What a click in the view does to the chosen body: nothing, put its seed there, or add an outline point.
+     */
     enum class WaterPick
     {
       None,
@@ -492,7 +559,9 @@ namespace scfa::editor
     {
       return mWaterPick;
     }
-    /** The panel's Add: a new body, chosen, waiting for its seed to be clicked on the map. */
+    /**
+     * The panel's Add: a new body, chosen, waiting for its seed to be clicked on the map.
+     */
     void AddWaterBody()
     {
       WaterBody body;
@@ -504,19 +573,24 @@ namespace scfa::editor
       mBodiesChanged = true;
       mBodiesFinal = true;
     }
-    /** A new body waits for its seed: the click also sets its level a little above the ground there. */
+    /**
+     * A new body waits for its seed: the click also sets its level a little above the ground there.
+     */
     [[nodiscard]] bool& WaterBodyIsNew() noexcept
     {
       return mBodyIsNew;
     }
-    /** The view is dragging a seed or an outline point (the panel keeps its copy). */
+    /**
+     * The view is dragging a seed or an outline point (the panel keeps its copy).
+     */
     void SetWaterBodyDragging(
       const bool dragging
     ) noexcept
     {
       mBodyDragging = dragging;
     }
-    /** What the fill made of the bodies: a line for each (cells, or why the game skips it), and the game's other lines.
+    /**
+     * What the fill made of the bodies: a line for each (cells, or why the game skips it), and the game's other lines.
      */
     void SetWaterBodyReport(
       std::vector<std::string> perBody,
@@ -526,7 +600,9 @@ namespace scfa::editor
       mBodyReport = std::move(perBody);
       mBodyLog = std::move(log);
     }
-    /** The Units tool: Place (the chosen unit type in the chosen army, with symmetric copies) or Select. */
+    /**
+     * The Units tool: Place (the chosen unit type in the chosen army, with symmetric copies) or Select.
+     */
     [[nodiscard]] bool UnitsToolActive() const noexcept
     {
       return mTool == 7;
@@ -535,7 +611,9 @@ namespace scfa::editor
     {
       return mUnitMode == 0;
     }
-    /** The Units tool's group tree of its army (the app gives it now and then), and what the panel asked of it. */
+    /**
+     * The Units tool's group tree of its army (the app gives it now and then), and what the panel asked of it.
+     */
     enum class GroupAsk
     {
       None,
@@ -562,7 +640,9 @@ namespace scfa::editor
       name = mGroupName;
       return std::exchange(mGroupAsk, GroupAsk::None);
     }
-    /** Test runs (`/unitgroup <ask>,<path a/b>[,<name>]`). */
+    /**
+     * Test runs (`/unitgroup <ask>,<path a/b>[,<name>]`).
+     */
     void AskGroup(
       const GroupAsk ask,
       std::vector<std::string> path,
@@ -585,7 +665,9 @@ namespace scfa::editor
     {
       return mUnitRandomTurn;
     }
-    /** The unit blueprints the rules have: id and name. */
+    /**
+     * The unit blueprints the rules have: id and name.
+     */
     void SetUnitTypes(
       std::vector<std::pair<std::string, std::string>> types
     )
@@ -596,7 +678,9 @@ namespace scfa::editor
     {
       return !mUnitTypes.empty();
     }
-    /** Each unit's faction, kind and tech (its blueprint's categories), for the unit browser. */
+    /**
+     * Each unit's faction, kind and tech (its blueprint's categories), for the unit browser.
+     */
     void SetUnitInfos(
       std::vector<EdUnitInfo> infos
     )
@@ -607,7 +691,9 @@ namespace scfa::editor
     {
       return mUnitInfos;
     }
-    /** A unit blueprint's name ("Mass Extractor"), or "" when the rules don't have it. */
+    /**
+     * A unit blueprint's name ("Mass Extractor"), or "" when the rules don't have it.
+     */
     [[nodiscard]] std::string UnitTypeName(
       const std::string& id
     ) const
@@ -623,12 +709,16 @@ namespace scfa::editor
       }
       return {};
     }
-    /** The selected units' rings: weapons' reach (and their least), vision and radar, from the blueprints. */
+    /**
+     * The selected units' rings: weapons' reach (and their least), vision and radar, from the blueprints.
+     */
     [[nodiscard]] bool ShowRangeRings() const noexcept
     {
       return mShowRangeRings;
     }
-    /** The Units panel's Give: the selected units to its army (taken once). */
+    /**
+     * The Units panel's Give: the selected units to its army (taken once).
+     */
     [[nodiscard]] bool TakeGiveUnits() noexcept
     {
       return std::exchange(mGiveUnits, false);
@@ -639,7 +729,9 @@ namespace scfa::editor
     {
       mUnitSelectionCount = count;
     }
-    /** The view's unit selection (army, name), each frame, for the panels. */
+    /**
+     * The view's unit selection (army, name), each frame, for the panels.
+     */
     void SetUnitSelection(
       std::vector<std::pair<std::string, std::string>> units
     )
@@ -650,11 +742,15 @@ namespace scfa::editor
     {
       return mUnitSelectionNow;
     }
-    /** A panel's ask: select these units, or move these units of an army into a group (made when missing). */
+    /**
+     * A panel's ask: select these units, or move these units of an army into a group (made when missing).
+     */
     struct UnitGroupAsk
     {
       bool select = false;
-      /** Remove the group at `path` of `army` (and those at `morePaths`) with their units instead of moving into it. */
+      /**
+       * Remove the group at `path` of `army` (and those at `morePaths`) with their units instead of moving into it.
+       */
       bool removeGroup = false;
       std::vector<std::vector<std::string>> morePaths;
       std::vector<std::pair<std::string, std::string>> units;
@@ -679,7 +775,9 @@ namespace scfa::editor
       ask = std::move(mUnitGroupAsk);
       return true;
     }
-    /** Test runs (`/unittool <type>,<army>[,select]`). */
+    /**
+     * Test runs (`/unittool <type>,<army>[,select]`).
+     */
     void SetUnitTool(
       std::string type,
       std::string army,
@@ -691,8 +789,10 @@ namespace scfa::editor
       mUnitArmy = std::move(army);
       mUnitMode = select ? 1 : 0;
     }
-    /** The Decals tool: Place (a click places the chosen texture with its symmetric copies) or Select (pick, drag,
-     * delete). */
+    /**
+     * The Decals tool: Place (a click places the chosen texture with its symmetric copies) or Select (pick, drag,
+     * delete).
+     */
     [[nodiscard]] bool DecalsToolActive() const noexcept
     {
       return mTool == 5;
@@ -701,22 +801,30 @@ namespace scfa::editor
     {
       return mDecalMode == 0;
     }
-    /** Path mode: clicks lay a curve's points; decals follow it end to end when placed. */
+    /**
+     * Path mode: clicks lay a curve's points; decals follow it end to end when placed.
+     */
     [[nodiscard]] bool DecalPathMode() const noexcept
     {
       return mDecalMode == 2;
     }
-    /** Select mode: pick, drag, delete. */
+    /**
+     * Select mode: pick, drag, delete.
+     */
     [[nodiscard]] bool DecalSelectMode() const noexcept
     {
       return mDecalMode == 1;
     }
-    /** Scatter: a drag strews the texture over the brush's circle, apart from each other (FAF Studio's). */
+    /**
+     * Scatter: a drag strews the texture over the brush's circle, apart from each other (FAF Studio's).
+     */
     [[nodiscard]] bool DecalScatterMode() const noexcept
     {
       return mDecalMode == 3;
     }
-    /** Erase: a drag removes the decals in the brush's circle (only the chosen texture's, when asked). */
+    /**
+     * Erase: a drag removes the decals in the brush's circle (only the chosen texture's, when asked).
+     */
     [[nodiscard]] bool DecalEraseMode() const noexcept
     {
       return mDecalMode == 4;
@@ -732,17 +840,23 @@ namespace scfa::editor
     {
       return mDecalBrush;
     }
-    /** Each click or scattered decal: its size times 1 +- this at random (one draw shared by the symmetric copies). */
+    /**
+     * Each click or scattered decal: its size times 1 +- this at random (one draw shared by the symmetric copies).
+     */
     [[nodiscard]] float DecalSizeVariation() const noexcept
     {
       return mDecalSizeVariation;
     }
-    /** How much each decal along a path overlaps the next (0 to 0.9 of its length). */
+    /**
+     * How much each decal along a path overlaps the next (0 to 0.9 of its length).
+     */
     [[nodiscard]] float DecalOverlap() const noexcept
     {
       return mDecalOverlap;
     }
-    /** What the panel's path buttons asked for, taken once. */
+    /**
+     * What the panel's path buttons asked for, taken once.
+     */
     enum class DecalPathAction
     {
       None,
@@ -754,7 +868,9 @@ namespace scfa::editor
     {
       return std::exchange(mDecalPathAction, DecalPathAction::None);
     }
-    /** The path's points and the decals it would place, for the panel. */
+    /**
+     * The path's points and the decals it would place, for the panel.
+     */
     void SetDecalPathInfo(
       const int points,
       const int decals
@@ -767,7 +883,9 @@ namespace scfa::editor
     {
       return mDecalTexture;
     }
-    /** The albedo's normals texture, placed as a decal of its own at the same place (FAF Studio), or "". */
+    /**
+     * The albedo's normals texture, placed as a decal of its own at the same place (FAF Studio), or "".
+     */
     [[nodiscard]] std::string DecalNormalsPath() const
     {
       if (!mDecalWithNormals) {
@@ -786,12 +904,16 @@ namespace scfa::editor
       }
       return {};
     }
-    /** The terrain shader the Layers panel shows (the map's). */
+    /**
+     * The terrain shader the Layers panel shows (the map's).
+     */
     [[nodiscard]] const std::string& ShaderNow() const noexcept
     {
       return mShader;
     }
-    /** The sky's textures through the texture picker: 0 the planets' atlas, 1 their glow atlas, 2 cirrus. */
+    /**
+     * The sky's textures through the texture picker: 0 the planets' atlas, 1 their glow atlas, 2 cirrus.
+     */
     void OpenSkyTexturePick(
       const int which
     ) noexcept
@@ -811,12 +933,16 @@ namespace scfa::editor
       path = std::move(mSkyPickPath);
       return true;
     }
-    /** The texture picker's popup, for panels other than Water that open it (the sky's). */
+    /**
+     * The texture picker's popup, for panels other than Water that open it (the sky's).
+     */
     void DrawTexturePickerPopup()
     {
       DrawWaterTexturePicker();
     }
-    /** The albedo's spec map, the decal's second texture, or "" when it has none or the option is off. */
+    /**
+     * The albedo's spec map, the decal's second texture, or "" when it has none or the option is off.
+     */
     [[nodiscard]] std::string DecalPairPath() const
     {
       if (!mDecalWithPair) {
@@ -837,7 +963,9 @@ namespace scfa::editor
     {
       return mDecalSize[1];
     }
-    /** The heading in radians; a random one when Random turn is on. */
+    /**
+     * The heading in radians; a random one when Random turn is on.
+     */
     [[nodiscard]] float DecalTurnDegrees() const noexcept
     {
       return mDecalTurn;
@@ -846,19 +974,25 @@ namespace scfa::editor
     {
       return mDecalRandomTurn;
     }
-    /** The far cutoff distance (0: the decal works one out from its size). */
+    /**
+     * The far cutoff distance (0: the decal works one out from its size).
+     */
     [[nodiscard]] float DecalCutoff() const noexcept
     {
       return mDecalCutoff;
     }
-    /** How many decals the view has selected, for the panel. */
+    /**
+     * How many decals the view has selected, for the panel.
+     */
     void SetDecalSelectionCount(
       const int count
     ) noexcept
     {
       mDecalSelectionCount = count;
     }
-    /** Test runs (`/decaltool <texture>[,select]`): the Decals tool with this texture and mode. */
+    /**
+     * Test runs (`/decaltool <texture>[,select]`): the Decals tool with this texture and mode.
+     */
     void SetDecalTool(
       std::string texture,
       const int mode
@@ -868,7 +1002,9 @@ namespace scfa::editor
       mDecalTexture = std::move(texture);
       mDecalMode = mode;
     }
-    /** The map's playable area (x0, z0, x1, z1) as it is, and the map's size, for the panel. */
+    /**
+     * The map's playable area (x0, z0, x1, z1) as it is, and the map's size, for the panel.
+     */
     void SetPlayableArea(
       const std::optional<std::array<int, 4>>& area,
       const int width,
@@ -879,7 +1015,9 @@ namespace scfa::editor
       mMapWidth = width;
       mMapHeight = height;
     }
-    /** The map's size in units (its height field's samples less one), as the app last gave it. */
+    /**
+     * The map's size in units (its height field's samples less one), as the app last gave it.
+     */
     [[nodiscard]] int MapWidth() const noexcept
     {
       return mMapWidth;
@@ -888,7 +1026,9 @@ namespace scfa::editor
     {
       return mMapHeight;
     }
-    /** A change the panel asked for: the new area, or none to remove it. */
+    /**
+     * A change the panel asked for: the new area, or none to remove it.
+     */
     [[nodiscard]] bool TakePlayableAreaChange(
       std::optional<std::array<int, 4>>& area
     )
@@ -901,7 +1041,9 @@ namespace scfa::editor
       return true;
     }
 
-    /** The Markers tool's air node grid: its size and whether it replaces the map's air nodes, asked once. */
+    /**
+     * The Markers tool's air node grid: its size and whether it replaces the map's air nodes, asked once.
+     */
     void AskAirGrid(
       const int count,
       const bool replace
@@ -920,7 +1062,9 @@ namespace scfa::editor
       replace = mAirGridReplace;
       return std::exchange(mAirGridAsked, false);
     }
-    /** The path graph's kind: 0 air, 1 land (a T1 tank's ground), 2 water (a frigate's). */
+    /**
+     * The path graph's kind: 0 air, 1 land (a T1 tank's ground), 2 water (a frigate's).
+     */
     [[nodiscard]] int PathGridKind() const noexcept
     {
       return mPathGridKind;
@@ -931,7 +1075,9 @@ namespace scfa::editor
     {
       mPathGridKind = kind;
     }
-    /** Props > Scatter by area (FAF Studio's): props per 100 square units in the brush, at least `spacing` apart. */
+    /**
+     * Props > Scatter by area (FAF Studio's): props per 100 square units in the brush, at least `spacing` apart.
+     */
     [[nodiscard]] bool PropScatterByArea() const noexcept
     {
       return mPropByArea;
@@ -944,7 +1090,9 @@ namespace scfa::editor
     {
       return mPropSpacing;
     }
-    /** What the view measured for the picked unit at the cursor ("" when it fits). */
+    /**
+     * What the view measured for the picked unit at the cursor ("" when it fits).
+     */
     void SetUnitFitNote(
       std::string note
     )
@@ -955,12 +1103,16 @@ namespace scfa::editor
     {
       return mUnitFitNote;
     }
-    /** Props > Erase: only props of the picked blueprint. */
+    /**
+     * Props > Erase: only props of the picked blueprint.
+     */
     [[nodiscard]] bool EraseOnlyThisProp() const noexcept
     {
       return mEraseOnlyThis;
     }
-    /** The map's areas (Markers tool > Areas): the one being edited, and an add asked from the view (Alt+Shift+A). */
+    /**
+     * The map's areas (Markers tool > Areas): the one being edited, and an add asked from the view (Alt+Shift+A).
+     */
     void AskAddAreaAt(
       const float x,
       const float z
@@ -978,7 +1130,9 @@ namespace scfa::editor
     {
       return mAreaSelection;
     }
-    /** A drag in the view draws a new area (FAF Studio's Place area tool). */
+    /**
+     * A drag in the view draws a new area (FAF Studio's Place area tool).
+     */
     [[nodiscard]] bool DrawingAreas() const noexcept
     {
       return mDrawingAreas;
@@ -989,7 +1143,9 @@ namespace scfa::editor
     {
       mDrawingAreas = on;
     }
-    /** Where areas are kept while drawn, moved, resized or typed: 0 anywhere, 1 the map, 2 the playable area. */
+    /**
+     * Where areas are kept while drawn, moved, resized or typed: 0 anywhere, 1 the map, 2 the playable area.
+     */
     [[nodiscard]] int AreaLimit() const noexcept
     {
       return mAreaLimit;
@@ -1000,7 +1156,9 @@ namespace scfa::editor
     {
       mAreaLimit = limit;
     }
-    /** Test runs: the texture browser's stars, recent textures and list view (as tools.ini keeps them). */
+    /**
+     * Test runs: the texture browser's stars, recent textures and list view (as tools.ini keeps them).
+     */
     [[nodiscard]] std::vector<std::string>& StarredTextures() noexcept
     {
       return mStarredTextures;
@@ -1019,26 +1177,34 @@ namespace scfa::editor
     {
       return mBrowseList;
     }
-    /** The open map's folder in the game's files (`/maps/<folder>`): the texture browser lists its own textures. */
+    /**
+     * The open map's folder in the game's files (`/maps/<folder>`): the texture browser lists its own textures.
+     */
     void SetMapFolder(
       std::string folder
     )
     {
       mMapFolder = std::move(folder);
     }
-    /** The Markers tool's type to place (an entry of MarkerTypes()). */
+    /**
+     * The Markers tool's type to place (an entry of MarkerTypes()).
+     */
     [[nodiscard]] const MarkerType& PlaceMarkerType() const noexcept
     {
       return MarkerTypes()[static_cast<std::size_t>(mMarkerType)];
     }
-    /** The markers the view has selected (copies of their entries), for the properties panel. */
+    /**
+     * The markers the view has selected (copies of their entries), for the properties panel.
+     */
     void SetMarkerSelection(
       std::vector<SaveEntry> selection
     )
     {
       mMarkerSelection = std::move(selection);
     }
-    /** A property of the selected marker the panel changed (`key` "name" renames it). */
+    /**
+     * A property of the selected marker the panel changed (`key` "name" renames it).
+     */
     [[nodiscard]] bool TakeMarkerEdit(
       std::string& marker,
       std::string& key,
@@ -1053,7 +1219,9 @@ namespace scfa::editor
       value = std::exchange(mMarkerEditValue, {});
       return true;
     }
-    /** The scenario's armies and extra armies, for the panel; an extra-armies change it asks for. */
+    /**
+     * The scenario's armies and extra armies, for the panel; an extra-armies change it asks for.
+     */
     void SetArmies(
       std::vector<std::string> armies,
       std::vector<std::string> extra
@@ -1062,7 +1230,9 @@ namespace scfa::editor
       mArmies = std::move(armies);
       mExtraArmies = std::move(extra);
     }
-    /** The scenario's teams, for the panel's slot order and its FFA check; a change it asks for, taken once. */
+    /**
+     * The scenario's teams, for the panel's slot order and its FFA check; a change it asks for, taken once.
+     */
     void SetTeams(
       std::vector<ScenarioTeam> teams
     )
@@ -1080,7 +1250,9 @@ namespace scfa::editor
       teams = mTeamsChange;
       return true;
     }
-    /** The Armies panel's slot order and extra armies (one space-separated list), taken like the tool's own. */
+    /**
+     * The Armies panel's slot order and extra armies (one space-separated list), taken like the tool's own.
+     */
     void AskTeamsChange(
       std::vector<ScenarioTeam> teams
     )
@@ -1095,7 +1267,9 @@ namespace scfa::editor
       (void)std::snprintf(mExtraBuffer, sizeof(mExtraBuffer), "%s", extra.c_str());
       mExtraChanged = true;
     }
-    /** The Markers tool's "Open the Armies panel", taken by the shell. */
+    /**
+     * The Markers tool's "Open the Armies panel", taken by the shell.
+     */
     [[nodiscard]] bool TakeOpenArmies() noexcept
     {
       return std::exchange(mOpenArmies, false);
@@ -1120,15 +1294,20 @@ namespace scfa::editor
     {
       return mEditBorder;
     }
-    /** Moving one edge moves the opposite one the same way, so the border stays centred on the map. */
+    /**
+     * Moving one edge moves the opposite one the same way, so the border stays centred on the map.
+     */
     [[nodiscard]] bool BorderCentred() const noexcept
     {
       return mBorderCentred;
     }
-    /** The border's settings: on or off, the four edges, centred (the Markers tool and the Properties panel show them).
+    /**
+     * The border's settings: on or off, the four edges, centred (the Markers tool and the Properties panel show them).
      */
     void DrawPlayableArea();
-    /** The toolbar's Show menu: prop and unit models drawn or hidden (hidden ones are not picked either). */
+    /**
+     * The toolbar's Show menu: prop and unit models drawn or hidden (hidden ones are not picked either).
+     */
     [[nodiscard]] bool& ShowProps() noexcept
     {
       return mShowProps;
@@ -1137,8 +1316,10 @@ namespace scfa::editor
     {
       return mShowUnits;
     }
-    /** Rings a panel asks the view to draw this frame (a choice's markers or units under the mouse); the panels refill
-     * them each frame. */
+    /**
+     * Rings a panel asks the view to draw this frame (a choice's markers or units under the mouse); the panels refill
+     * them each frame.
+     */
     struct ViewRing
     {
       float x = 0.0f;
@@ -1146,7 +1327,9 @@ namespace scfa::editor
       float radius = 3.0f;
       std::uint32_t colour = 0xF0FFA040u;
     };
-    /** The view switches and tool, as kept per map across restarts (doc/EdViewState). */
+    /**
+     * The view switches and tool, as kept per map across restarts (doc/EdViewState).
+     */
     [[nodiscard]] ViewState GetViewState() const
     {
       ViewState s;
@@ -1189,7 +1372,9 @@ namespace scfa::editor
       mShowGameUnits = s.gameUnits;
       mHiddenMarkerTypes = s.hiddenMarkerTypes;
     }
-    /** In front of a play: the game's units selected in the editor's view (entity ids), for the Properties panel. */
+    /**
+     * In front of a play: the game's units selected in the editor's view (entity ids), for the Properties panel.
+     */
     void SetLiveSelection(
       std::vector<std::uint32_t> ids
     )
@@ -1200,12 +1385,16 @@ namespace scfa::editor
     {
       return mLiveSelection;
     }
-    /** The game's units drawn in the editor's view in front of a play (hidden: not drawn, not picked). */
+    /**
+     * The game's units drawn in the editor's view in front of a play (hidden: not drawn, not picked).
+     */
     [[nodiscard]] bool& ShowGameUnits() noexcept
     {
       return mShowGameUnits;
     }
-    /** The map's props and units still loading (the view says so, else an empty map looks finished; user report). */
+    /**
+     * The map's props and units still loading (the view says so, else an empty map looks finished; user report).
+     */
     void SetModelsLoading(
       const bool loading
     ) noexcept
@@ -1250,7 +1439,9 @@ namespace scfa::editor
     {
       return mPreviewHiddenMarkers;
     }
-    /** The Markers panel: the types it hides (not drawn, not picked), and what it asks the view for. */
+    /**
+     * The Markers panel: the types it hides (not drawn, not picked), and what it asks the view for.
+     */
     [[nodiscard]] const std::set<std::string>& HiddenMarkerTypes() const noexcept
     {
       return mHiddenMarkerTypes;
@@ -1259,7 +1450,9 @@ namespace scfa::editor
     {
       return mHiddenMarkerTypes;
     }
-    /** Select these markers (`add`: Ctrl, toggles them in the selection); the Markers tool comes up to edit them. */
+    /**
+     * Select these markers (`add`: Ctrl, toggles them in the selection); the Markers tool comes up to edit them.
+     */
     void AskMarkerSelect(
       std::vector<std::string> names,
       const bool add
@@ -1276,7 +1469,9 @@ namespace scfa::editor
     {
       mAskFrame = std::move(name);
     }
-    /** The view to a point of the map (the Check's prop issues). */
+    /**
+     * The view to a point of the map (the Check's prop issues).
+     */
     void AskPointFrame(
       const float x,
       const float z
@@ -1324,13 +1519,17 @@ namespace scfa::editor
     {
       return mMarkerSelection;
     }
-    /** The layer textures and their thumbnails (the Info panel shows the map's layers with them too). */
+    /**
+     * The layer textures and their thumbnails (the Info panel shows the map's layers with them too).
+     */
     [[nodiscard]] EdTextureLibrary& Library() noexcept
     {
       return mLibrary;
     }
 
-    /** The build grid around the cursor, snapping to its cells, and its step in game units (toolbar). */
+    /**
+     * The build grid around the cursor, snapping to its cells, and its step in game units (toolbar).
+     */
     [[nodiscard]] bool ShowGrid() const noexcept
     {
       return mShowGrid;
@@ -1355,7 +1554,8 @@ namespace scfa::editor
     {
       return mGridStep;
     }
-    /** The move gizmo keeps objects on the ground (X, Z and free moves); off, they keep their height. Never below it.
+    /**
+     * The move gizmo keeps objects on the ground (X, Z and free moves); off, they keep their height. Never below it.
      */
     [[nodiscard]] bool KeepOnGround() const noexcept
     {
@@ -1374,8 +1574,9 @@ namespace scfa::editor
       mGridStep = step;
     }
 
-    /** The Markers tool's connect mode: a click on a path node links it to the selection. */
-    /** Draw chain (FAF Studio's chains.lua): each marker placed joins the chain named in the panel. */
+    /**
+     * Draw chain (FAF Studio's chains.lua): each marker placed joins the chain named in the panel.
+     */
     [[nodiscard]] bool DrawingChain() const noexcept
     {
       return MarkersToolActive() && mDrawChain;
@@ -1386,7 +1587,8 @@ namespace scfa::editor
      */
     [[nodiscard]] std::string SaveToolState();
     void LoadToolState(const std::string& text);
-    /** The symmetry's centre as an offset from the map's middle (the brushes' Centre X / Z, Layout's Centre symmetry).
+    /**
+     * The symmetry's centre as an offset from the map's middle (the brushes' Centre X / Z, Layout's Centre symmetry).
      */
     void SetSymmetryCentre(
       const float x,
@@ -1397,12 +1599,16 @@ namespace scfa::editor
       mSymmetryCentre[1] = z;
       SetSymmetryCentreOffset(x, z);
     }
-    /** FAF Studio's markervis: markers drawn as their template's prop model (Markers and Select tools). */
+    /**
+     * FAF Studio's markervis: markers drawn as their template's prop model (Markers and Select tools).
+     */
     [[nodiscard]] bool MarkerModels() const noexcept
     {
       return mMarkerModels;
     }
-    /** FAF Studio's "Selected chain only": the view draws just the current chain (with any tool). */
+    /**
+     * FAF Studio's "Selected chain only": the view draws just the current chain (with any tool).
+     */
     [[nodiscard]] bool ChainOnly() const noexcept
     {
       return mChainOnly;
@@ -1413,17 +1619,23 @@ namespace scfa::editor
     {
       mChainOnly = only;
     }
-    /** Export the heights at 8 bits (Import / Export > 8-bit). */
+    /**
+     * Export the heights at 8 bits (Import / Export > 8-bit).
+     */
     [[nodiscard]] bool ExportEightBit() const noexcept
     {
       return mExportEightBit;
     }
-    /** The Terrain tool's weight overlay: the brush's weight on each sample under it. */
+    /**
+     * The Terrain tool's weight overlay: the brush's weight on each sample under it.
+     */
     [[nodiscard]] bool ShowBrushWeight() const noexcept
     {
       return mShowBrushWeight;
     }
-    /** Alt+C: the Markers tool's chain drawing on (the tool itself is picked by the command). */
+    /**
+     * Alt+C: the Markers tool's chain drawing on (the tool itself is picked by the command).
+     */
     void SetDrawChain(
       const bool on
     ) noexcept
@@ -1440,6 +1652,9 @@ namespace scfa::editor
     {
       (void)std::snprintf(mChainName, sizeof(mChainName), "%s", name.c_str());
     }
+    /**
+     * The Markers tool's connect mode: a click on a path node links it to the selection.
+     */
     [[nodiscard]] bool ConnectPathNodes() const noexcept
     {
       return mConnectNodes;
@@ -1450,7 +1665,9 @@ namespace scfa::editor
     {
       mConnectNodes = connect;
     }
-    /** Test runs (`/markertool`): the Markers tool placing this type. */
+    /**
+     * Test runs (`/markertool`): the Markers tool placing this type.
+     */
     void SetMarkerTool(
       std::string type
     ) noexcept
@@ -1465,8 +1682,9 @@ namespace scfa::editor
       }
     }
 
-    /** How many objects the view has selected, for the Select tool's panel. */
-    /** The Properties panel: the selection's active item (the view gives it each frame), and an edit it asks for. */
+    /**
+     * The Properties panel: the selection's active item (the view gives it each frame), and an edit it asks for.
+     */
     void SetSelectionProperties(
       SelectionProperties properties
     )
@@ -1493,7 +1711,9 @@ namespace scfa::editor
       edit = std::exchange(mPropertyEdit, PropertyEdit{});
       return true;
     }
-    /** The Select tool's panel: what is selected and what a click would pick, in words (the view gives them). */
+    /**
+     * The Select tool's panel: what is selected and what a click would pick, in words (the view gives them).
+     */
     void SetSelectInfo(
       std::string selected,
       std::string hover,
@@ -1504,7 +1724,9 @@ namespace scfa::editor
       mSelectHover = std::move(hover);
       mSelectAny = any;
     }
-    /** Test runs (`/proptool`): the Props tool with this blueprint and mode, the list filtered to its name. */
+    /**
+     * Test runs (`/proptool`): the Props tool with this blueprint and mode, the list filtered to its name.
+     */
     void SetPropTool(
       std::string blueprint,
       const int mode
@@ -1526,7 +1748,9 @@ namespace scfa::editor
     {
       mTool = tool;
     }
-    /** Properties: these units of `army` become wrecks from the start (its WRECKAGE group) or units again (INITIAL). */
+    /**
+     * Properties: these units of `army` become wrecks from the start (its WRECKAGE group) or units again (INITIAL).
+     */
     struct UnitWreckAsk
     {
       std::string army;
@@ -1550,24 +1774,34 @@ namespace scfa::editor
       ask = std::move(mUnitWreckAsk);
       return true;
     }
-    /** The tool shown (0 Select ... 7 Units). */
+    /**
+     * The tool shown (0 Select ... 7 Units).
+     */
     [[nodiscard]] int Tool() const noexcept
     {
       return mTool;
     }
-    /** How many tools the strip has, and each one's name ("Select", "Terrain", ...). */
+    /**
+     * How many tools the strip has, and each one's name ("Select", "Terrain", ...).
+     */
     [[nodiscard]] static int ToolCount() noexcept;
     [[nodiscard]] static const char* ToolName(int tool) noexcept;
-    /** A tool's icon (ui/EdIconFont.h). */
+    /**
+     * A tool's icon (ui/EdIconFont.h).
+     */
     [[nodiscard]] static const char* ToolIcon(int tool) noexcept;
     /**
      * The tool strip (the shell's, at the window's left edge, `width` wide): a button per tool and the measuring
      * button. True when a tool was picked.
      */
     bool DrawStrip(float width);
-    /** The Layers panel (the right dock): the shader, the ten layers, the paint layer, moving one. */
+    /**
+     * The Layers panel (the right dock): the shader, the ten layers, the paint layer, moving one.
+     */
     void DrawLayersPanel();
-    /** The symmetry the brushes and the check use (the Terrain panel's tiles: 0 None ... 9 N-way). */
+    /**
+     * The symmetry the brushes and the check use (the Terrain panel's tiles: 0 None ... 9 N-way).
+     */
     [[nodiscard]] int SymmetryIndex() const noexcept
     {
       return mSymmetry;
@@ -1578,7 +1812,9 @@ namespace scfa::editor
     {
       mSymmetry = mode;
     }
-    /** The symmetry mode the toolbar's pointer is over (-1: none): the map previews it. Set every frame. */
+    /**
+     * The symmetry mode the toolbar's pointer is over (-1: none): the map previews it. Set every frame.
+     */
     void SetSymmetryHover(
       const int mode
     ) noexcept
@@ -1619,10 +1855,8 @@ namespace scfa::editor
       return mViewFrame;
     }
     /**
-     * Where the minimap sits in the view, in the view's pixels (x, y, width, height; zero size when it isn't shown):
-     * the scene draws the map from above into it.
+     * The minimap's last copy as an image (0: none; the scene's view then draws under the frame every frame).
      */
-    /** The minimap's last copy as an image (0: none; the scene's view then draws under the frame every frame). */
     void SetMinimapImage(
       const std::uint64_t image
     ) noexcept
@@ -1633,6 +1867,10 @@ namespace scfa::editor
     {
       return mMinimapImage;
     }
+    /**
+     * Where the minimap sits in the view, in the view's pixels (x, y, width, height; zero size when it isn't shown):
+     * the scene draws the map from above into it.
+     */
     void SetMinimapRect(
       const float x,
       const float y,
@@ -1649,7 +1887,9 @@ namespace scfa::editor
     {
       return mMinimapRect;
     }
-    /** Move stratum `from` to place `to` (0..7) with its mask, next frame (the scene takes it; one undo step). */
+    /**
+     * Move stratum `from` to place `to` (0..7) with its mask, next frame (the scene takes it; one undo step).
+     */
     void AskLayerMove(
       const int from,
       const int to
@@ -1667,7 +1907,9 @@ namespace scfa::editor
       to = mLayerMoveTo;
       return from >= 0;
     }
-    /** What the Select tool may pick (its panel's Pick pills). */
+    /**
+     * What the Select tool may pick (its panel's Pick pills).
+     */
     [[nodiscard]] PickFilter& Pickable() noexcept
     {
       return mPickable;
@@ -1676,8 +1918,10 @@ namespace scfa::editor
     {
       return mPickable;
     }
-    /** The Layers panel's map-wide textures: what a row asks (kind 0 the normal map, 1 the lighting, 2 the specular, 3
-     * the macrotexture), and its state. */
+    /**
+     * The Layers panel's map-wide textures: what a row asks (kind 0 the normal map, 1 the lighting, 2 the specular, 3
+     * the macrotexture), and its state.
+     */
     enum class MapTextureOp : std::uint8_t
     {
       None,
@@ -1695,8 +1939,10 @@ namespace scfa::editor
       bool stale = false;     // made here, and what it was made from changed since
       std::string state;      // one line for the panel
     };
-    /** `file`: a test run's path instead of the dialog (Export, Import); `raiseAfter`: a test run's height edit after
-     * Make. */
+    /**
+     * `file`: a test run's path instead of the dialog (Export, Import); `raiseAfter`: a test run's height edit after
+     * Make.
+     */
     void AskMapTexture(
       const int kind,
       const MapTextureOp op,
@@ -1726,7 +1972,8 @@ namespace scfa::editor
       op = std::exchange(mMapTextureOp, MapTextureOp::None);
       return op != MapTextureOp::None;
     }
-    /** The map-wide textures' settings (FAF Studio's maptextures panel): what Make reads besides the map's sun and sea.
+    /**
+     * The map-wide textures' settings (FAF Studio's maptextures panel): what Make reads besides the map's sun and sea.
      */
     [[nodiscard]] const MapTextureOptions& MapTextureSettings() const noexcept
     {
@@ -1736,7 +1983,9 @@ namespace scfa::editor
     {
       return mMapPaintOptions;
     }
-    /** The textures' size in pixels; 0: the map's size (64 .. 1024). */
+    /**
+     * The textures' size in pixels; 0: the map's size (64 .. 1024).
+     */
     [[nodiscard]] int MapTextureSize() const noexcept
     {
       return mMapTexSize;
@@ -1747,7 +1996,9 @@ namespace scfa::editor
     {
       mMapTexSize = size;
     }
-    /** A made texture's small picture for its row (an ImTextureID, 0 none). */
+    /**
+     * A made texture's small picture for its row (an ImTextureID, 0 none).
+     */
     void SetMapTexturePreview(
       const int kind,
       const std::uint64_t image
@@ -1761,7 +2012,9 @@ namespace scfa::editor
     {
       return mMapTexPreview[std::clamp(kind, 0, 3)];
     }
-    /** Import / Export > Export package (FAF Studio's interopexport.lua): one folder for Gaea or World Machine. */
+    /**
+     * Import / Export > Export package (FAF Studio's interopexport.lua): one folder for Gaea or World Machine.
+     */
     struct ExportPackage
     {
       char folder[512] = "";
@@ -1777,11 +2030,15 @@ namespace scfa::editor
            markers = true, playable = true, readme = true;
       float waterSoft = 0.5f;    // the water mask's soft edge (units)
       float markerRadius = 3.0f; // the start and resource discs' radius (samples)
-      // The link watches the folder: new heights or masks by their names (height*, layer<n>*, mask<n>*).
+      /**
+       * The link watches the folder: new heights or masks by their names (height*, layer<n>*, mask<n>*).
+       */
       bool watch = false;
       float interval = 2.0f;
     };
-    /** Import / Export > Masks: the files and what the whole import does. */
+    /**
+     * Import / Export > Masks: the files and what the whole import does.
+     */
     struct MaskImport
     {
       std::vector<MaskImportFile> files;
@@ -1793,7 +2050,9 @@ namespace scfa::editor
     {
       return mMaskImport;
     }
-    /** 1: guess the files' uses again (the app knows the layers' kinds); 2: import. */
+    /**
+     * 1: guess the files' uses again (the app knows the layers' kinds); 2: import.
+     */
     [[nodiscard]] int TakeMaskImportAsk() noexcept
     {
       return std::exchange(mMaskImportAsk, 0);
@@ -1808,18 +2067,26 @@ namespace scfa::editor
     {
       return mPackage;
     }
-    /** One file the export package writes (FAF Studio's interopexport.lua Plan): its name and what it holds. */
+    /**
+     * One file the export package writes (FAF Studio's interopexport.lua Plan): its name and what it holds.
+     */
     struct PackageFile
     {
       std::string id;
       std::string file;
       std::string what;
     };
-    /** The files of an export package with these settings, named `<stem>_<what>.<ext>`. */
+    /**
+     * The files of an export package with these settings, named `<stem>_<what>.<ext>`.
+     */
     [[nodiscard]] static std::vector<PackageFile> PackagePlan(const ExportPackage& p, const std::string& stem);
-    /** The heights' extension: raw .r16 / .r32, a TIFF for TIFF or 32-bit floats, else PNG. */
+    /**
+     * The heights' extension: raw .r16 / .r32, a TIFF for TIFF or 32-bit floats, else PNG.
+     */
     [[nodiscard]] static std::string PackageHeightExtension(const ExportPackage& p);
-    /** The files' first part: the package's name, else the open map's folder name. */
+    /**
+     * The files' first part: the package's name, else the open map's folder name.
+     */
     [[nodiscard]] std::string PackageStem() const;
     [[nodiscard]] bool TakePackageAsk() noexcept
     {
@@ -1835,7 +2102,9 @@ namespace scfa::editor
     {
       return mMapTextureRows[std::clamp(kind, 0, 3)];
     }
-    /** The minimap's click: the camera looks at (x, z) next frame (the scene takes it). */
+    /**
+     * The minimap's click: the camera looks at (x, z) next frame (the scene takes it).
+     */
     void AskCameraAt(
       const float x,
       const float z
@@ -1854,27 +2123,39 @@ namespace scfa::editor
       z = mCameraAskZ;
       return std::exchange(mCameraAsk, false);
     }
-    /** The view's HUD: the terrain brush's mode by name ("Raise"), or null for the other tools. */
+    /**
+     * The view's HUD: the terrain brush's mode by name ("Raise"), or null for the other tools.
+     */
     [[nodiscard]] const char* HudMode() const noexcept;
-    /** The view's HUD: how many copies an edit makes (the symmetry's), 1 for tools that don't mirror. */
+    /**
+     * The view's HUD: how many copies an edit makes (the symmetry's), 1 for tools that don't mirror.
+     */
     [[nodiscard]] int HudCopies() const noexcept;
-    /** A symmetry's picture (its tile's) in the square at `p`, `s` wide. */
+    /**
+     * A symmetry's picture (its tile's) in the square at `p`, `s` wide.
+     */
     void DrawSymmetryPicture(ImDrawList* draw, int mode, ImVec2 p, float s) const;
     /**
      * A symmetry mode's tooltip body (call between BeginTooltip and EndTooltip): its name, what it does in a sentence,
      * and a small map in motion with its mirror lines or turn centre and a dab painting with its copies.
      */
     void DrawSymmetryTooltip(int mode, bool fromToolbar) const;
-    /** The toolbar's symmetry menu body: the ten modes as pictures, the N-way count, what the map's heights fit. */
+    /**
+     * The toolbar's symmetry menu body: the ten modes as pictures, the N-way count, what the map's heights fit.
+     */
     void DrawSymmetryMenu();
-    /** The key each tool's command has (Settings > Keys), shown in the strip's corner and its tooltip. */
+    /**
+     * The key each tool's command has (Settings > Keys), shown in the strip's corner and its tooltip.
+     */
     void SetToolKeys(
       std::vector<std::string> keys
     )
     {
       mToolKeys = std::move(keys);
     }
-    /** The Review workspace: only the Select tool (the strip's others say why); the tool becomes Select. */
+    /**
+     * The Review workspace: only the Select tool (the strip's others say why); the tool becomes Select.
+     */
     void SetReadOnly(
       const bool readOnly
     ) noexcept
@@ -1885,12 +2166,16 @@ namespace scfa::editor
       }
     }
 
-    /** Whether the Texture tool is the chosen one (the viewport's left button paints a layer's mask). */
+    /**
+     * Whether the Texture tool is the chosen one (the viewport's left button paints a layer's mask).
+     */
     [[nodiscard]] bool TextureToolActive() const noexcept
     {
       return mTool == 2;
     }
-    /** The Texture tool paints the terrain type grid instead of the layer masks. */
+    /**
+     * The Texture tool paints the terrain type grid instead of the layer masks.
+     */
     [[nodiscard]] bool PaintingTerrainTypes() const noexcept
     {
       return mTool == 2 && mTexturePaint == 1;
@@ -1903,14 +2188,18 @@ namespace scfa::editor
     {
       return mTool == 2 && mTexturePaint == 1 && mShowTerrainTypes;
     }
-    /** The game's types (TerrainTypes.lua), given once the app has read them. */
+    /**
+     * The game's types (TerrainTypes.lua), given once the app has read them.
+     */
     void SetTerrainTypes(
       std::vector<TerrainTypeInfo> types
     )
     {
       mTerrainTypes = std::move(types);
     }
-    /** The game's terrain types (codes and names). */
+    /**
+     * The game's terrain types (codes and names).
+     */
     [[nodiscard]] const std::vector<TerrainTypeInfo>& TerrainTypeList() const noexcept
     {
       return mTerrainTypes;
@@ -1930,8 +2219,9 @@ namespace scfa::editor
       }
       return 0xFFFF00FFu;
     }
-    /** The view aids: the slope bands, the km grid with the centre lines, and the status bar's cursor and ruler. */
-    /** The slope view's rule: mobile units by footprint, or structures by skirt and building rule, against a limit. */
+    /**
+     * The slope view's rule: mobile units by footprint, or structures by skirt and building rule, against a limit.
+     */
     struct SlopeView
     {
       bool buildings = false;
@@ -1941,7 +2231,9 @@ namespace scfa::editor
       float unitLimit = 0.75f;
       float ringLimit = 1.0f;
       float areaLimit = 1.0f;
-      /** The rule as the ratings name it: 0 path, 1 area, 2 ring; its window in cells; its limit in world units. */
+      /**
+       * The rule as the ratings name it: 0 path, 1 area, 2 ring; its window in cells; its limit in world units.
+       */
       [[nodiscard]] int Kind() const noexcept
       {
         return !buildings ? 0 : ring ? 2 : 1;
@@ -1959,8 +2251,10 @@ namespace scfa::editor
     {
       return mSlopeView;
     }
-    /** Terrain types from the layers: Generate asked, with each layer's type (0 the base) and whether only Default
-     * cells change. */
+    /**
+     * Terrain types from the layers: Generate asked, with each layer's type (0 the base) and whether only Default
+     * cells change.
+     */
     [[nodiscard]] bool TakeTypesFromLayers(
       std::array<int, 9>& types,
       bool& onlyDefault
@@ -1985,12 +2279,15 @@ namespace scfa::editor
       mTypesFromLayersAsk = true;
       mTypesOnlyDefault = onlyDefault;
     }
-    /** Follow symmetry: moving, turning or deleting an object does the same to its mirrored copies. */
+    /**
+     * Follow symmetry: moving, turning or deleting an object does the same to its mirrored copies.
+     */
     [[nodiscard]] bool FollowSymmetry() const noexcept
     {
       return mFollowSymmetry;
     }
-    /** The Erosion window: open it, what it asks the view (with the solver and its settings), and what it hears back.
+    /**
+     * The Erosion window: open it, what it asks the view (with the solver and its settings), and what it hears back.
      */
     enum class ErosionAsk
     {
@@ -2022,7 +2319,9 @@ namespace scfa::editor
       }
       return true;
     }
-    /** Which of a full run's masks go to which texture layer (1 to 8): wear, deposit, flow, drainage. */
+    /**
+     * Which of a full run's masks go to which texture layer (1 to 8): wear, deposit, flow, drainage.
+     */
     struct ErosionMaskChoice
     {
       bool on[4] = {false, false, false, false};
@@ -2032,14 +2331,18 @@ namespace scfa::editor
     {
       return mErosionMasks;
     }
-    /** Test runs: masks to layers as the window's ticks set them. */
+    /**
+     * Test runs: masks to layers as the window's ticks set them.
+     */
     void SetErosionMasks(
       const ErosionMaskChoice& choice
     ) noexcept
     {
       mErosionMasks = choice;
     }
-    /** Test runs (`/erosiontest`): a preset chosen and an ask made, as the window's buttons do. */
+    /**
+     * Test runs (`/erosiontest`): a preset chosen and an ask made, as the window's buttons do.
+     */
     void AskErosion(
       const std::string& preset,
       const ErosionAsk ask
@@ -2064,7 +2367,9 @@ namespace scfa::editor
       mErosionPreviewShown = previewShown;
     }
     void DrawErosionWindow();
-    /** SC tools > Water (FAF Studio's water-linked masks): each mask's settings, and what the window asks. */
+    /**
+     * SC tools > Water (FAF Studio's water-linked masks): each mask's settings, and what the window asks.
+     */
     struct WaterMaskDef
     {
       int id = 0;
@@ -2106,7 +2411,9 @@ namespace scfa::editor
       id = mWaterAskId;
       return true;
     }
-    /** A mask of `kind` into `layer` (the window's + buttons; `/watermasks` in test runs). */
+    /**
+     * A mask of `kind` into `layer` (the window's + buttons; `/watermasks` in test runs).
+     */
     int AddWaterMask(
       const int kind,
       const int layer
@@ -2129,7 +2436,9 @@ namespace scfa::editor
       mWaterAsk = ask;
       mWaterAskId = id;
     }
-    /** The SC tools window: open it, what it asks the view, and what the view says back. */
+    /**
+     * The SC tools window: open it, what it asks the view, and what the view says back.
+     */
     enum class ScAsk
     {
       None,
@@ -2147,7 +2456,9 @@ namespace scfa::editor
     {
       return std::exchange(mScAsk, ScAsk::None);
     }
-    /** Test runs (`/sctest`): an ask as the window's buttons make it. */
+    /**
+     * Test runs (`/sctest`): an ask as the window's buttons make it.
+     */
     void AskSc(
       const ScAsk ask
     ) noexcept
@@ -2214,7 +2525,9 @@ namespace scfa::editor
     {
       return std::exchange(mInteropAsk, InteropAsk::None);
     }
-    /** Test runs (`/interoptest`): an ask as the window's buttons make it. */
+    /**
+     * Test runs (`/interoptest`): an ask as the window's buttons make it.
+     */
     void AskInterop(
       const InteropAsk ask
     ) noexcept
@@ -2222,7 +2535,9 @@ namespace scfa::editor
       mInteropOpen = true;
       mInteropAsk = ask;
     }
-    /** The Browse buttons, taken by the app (it asks for the file): 1 the import file, 2 the export file. */
+    /**
+     * The Browse buttons, taken by the app (it asks for the file): 1 the import file, 2 the export file.
+     */
     [[nodiscard]] int TakeInteropBrowse() noexcept
     {
       return std::exchange(mInteropBrowse, 0);
@@ -2252,7 +2567,9 @@ namespace scfa::editor
     {
       return mInteropSidecar;
     }
-    /** The export's width in samples (0 for the map's own) and its words per height. */
+    /**
+     * The export's width in samples (0 for the map's own) and its words per height.
+     */
     [[nodiscard]] int InteropExportWidth() const noexcept
     {
       return kExportWidths[mInteropExportSize];
@@ -2275,7 +2592,9 @@ namespace scfa::editor
     {
       mInteropProbe = std::move(probe);
     }
-    /** The view says whether the last import can still be reverted and when the link last imported. */
+    /**
+     * The view says whether the last import can still be reverted and when the link last imported.
+     */
     void SetInteropState(
       const bool canRevert,
       std::string linkNote
@@ -2285,8 +2604,9 @@ namespace scfa::editor
       mInteropLinkNote = std::move(linkNote);
     }
     void DrawInteropWindow();
-    /** How many of each kind the map has now (the view gives them each frame), for Properties with nothing chosen. */
-    /** The map's counts as the view gave them last: 0 markers, 1 props, 2 units, 3 decals. */
+    /**
+     * How many of each kind the map has now, as the view gave them last: 0 markers, 1 props, 2 units, 3 decals.
+     */
     [[nodiscard]] int MapCount(
       const int kind
     ) const noexcept
@@ -2309,22 +2629,28 @@ namespace scfa::editor
     {
       return mMapCounts;
     }
-    /** The view's HUD while G or R runs: what it is doing (empty: the tool's own mode). */
+    /**
+     * The view's HUD while G or R runs: what it is doing (empty: the tool's own mode).
+     */
     void SetHudOverride(
       std::string text
     )
     {
       mHudOverride = std::move(text);
     }
-    /** The Props tool's Fill the map: its options, the button (taken by the view), and what the last fill did. */
+    /**
+     * The Props tool's Fill the map: its options, the button (taken by the view), and what the last fill did.
+     */
     struct FillOptions
     {
       float density = 10.0f; // per 100 x 100 units
       float spacing = 6.0f;
       float maxSlope = 30.0f; // degrees
       bool dry = true;
-      // FAF Studio's scatter panel: a lowest slope, a height window, the margin from the edge, room round the props
-      // already there, the mask generator's rules as the density, decals instead, a dry run, a seed.
+      /**
+       * FAF Studio's scatter panel: a lowest slope, a height window, the margin from the edge, room round the props
+       * already there, the mask generator's rules as the density, decals instead, a dry run, a seed.
+       */
       float minSlope = 0.0f;
       bool heightWindow = false;
       float heightLow = 0.0f;
@@ -2360,7 +2686,9 @@ namespace scfa::editor
     {
       mFillMessage = std::move(message);
     }
-    /** Arrange's buttons (and the Edit menu's): the op asked, taken by the view each frame, and its grid step. */
+    /**
+     * Arrange's buttons (and the Edit menu's): the op asked, taken by the view each frame, and its grid step.
+     */
     void RequestArrange(
       const ArrangeOp op
     ) noexcept
@@ -2376,13 +2704,18 @@ namespace scfa::editor
       step = static_cast<float>(1 << mArrangeSnap);
       return op != ArrangeOp::Count;
     }
-    /** Why the last arrange did nothing ("" when it was done), shown under the buttons. */
+    /**
+     * Why the last arrange did nothing ("" when it was done), shown under the buttons.
+     */
     void SetArrangeMessage(
       std::string message
     )
     {
       mArrangeMessage = std::move(message);
     }
+    /**
+     * The view aids: the slope bands, the km grid with the centre lines, and the status bar's cursor and ruler.
+     */
     [[nodiscard]] bool ShowSlope() const noexcept
     {
       return mShowSlope;
@@ -2393,7 +2726,8 @@ namespace scfa::editor
     {
       mShowSlope = on;
     }
-    /** The heights view: the ground coloured by height in bands, the sea's ground blue (the view's shading: Heights).
+    /**
+     * The heights view: the ground coloured by height in bands, the sea's ground blue (the view's shading: Heights).
      */
     [[nodiscard]] bool ShowHeights() const noexcept
     {
@@ -2405,7 +2739,9 @@ namespace scfa::editor
     {
       mShowHeights = on;
     }
-    /** The view's shading as its corner button cycles it: 0 lit, 1 heights, 2 slope. */
+    /**
+     * The view's shading as its corner button cycles it: 0 lit, 1 heights, 2 slope.
+     */
     [[nodiscard]] int Shading() const noexcept
     {
       return mShowSlope ? 2 : mShowHeights ? 1 : 0;
@@ -2447,14 +2783,18 @@ namespace scfa::editor
     {
       return mRulerText;
     }
-    /** The type under the cursor (-1: none), for the panel. */
+    /**
+     * The type under the cursor (-1: none), for the panel.
+     */
     void SetTerrainTypeUnderCursor(
       const int code
     ) noexcept
     {
       mTypeUnderCursor = code;
     }
-    /** Test runs (`/terraintype <code>`): the Texture tool painting that type. */
+    /**
+     * Test runs (`/terraintype <code>`): the Texture tool painting that type.
+     */
     void SetTerrainTypeTool(
       const int code
     ) noexcept
@@ -2464,7 +2804,6 @@ namespace scfa::editor
       mTerrainTypeCode = code;
     }
 
-    /** The texture brush as the panel sets it: the brush's shape, the layer, the mode. */
     /**
      * The texture brush's stamp stroke (FAF Studio's stamp_paint): the brush's shape pressed into the layer as
      * separate dabs `spacing` of its width apart, each turned (at random or not), its size and place jittered.
@@ -2480,7 +2819,9 @@ namespace scfa::editor
     {
       return {mMaskStamp, mMaskStampSpacing, mMaskStampRandomTurn, mMaskStampJitter};
     }
-    /** Test runs: the texture stamp stroke on or off, with its spacing. */
+    /**
+     * Test runs: the texture stamp stroke on or off, with its spacing.
+     */
     void SetMaskStamp(
       const bool on,
       const float spacing
@@ -2489,6 +2830,9 @@ namespace scfa::editor
       mMaskStamp = on;
       mMaskStampSpacing = std::clamp(spacing, 0.1f, 4.0f);
     }
+    /**
+     * The texture brush as the panel sets it: the brush's shape, the layer, the mode.
+     */
     [[nodiscard]] MaskBrush CurrentMaskBrush() const noexcept
     {
       MaskBrush brush;
@@ -2502,7 +2846,9 @@ namespace scfa::editor
       brush.buildUp = mMaskBuildUp;
       return brush;
     }
-    /** The open map's layer texture paths (lower, strata 1-8, upper), for the layer list. */
+    /**
+     * The open map's layer texture paths (lower, strata 1-8, upper), for the layer list.
+     */
     void SetLayerNames(
       std::vector<std::string> names
     )
@@ -2510,8 +2856,10 @@ namespace scfa::editor
       mLayerNames = std::move(names);
     }
 
-    /** One of the map's ten texture slots (lower, strata 1-8, upper): albedo and normal map, each with its size in game
-     * units. */
+    /**
+     * One of the map's ten texture slots (lower, strata 1-8, upper): albedo and normal map, each with its size in game
+     * units.
+     */
     struct LayerSlot
     {
       std::string albedo;
@@ -2526,14 +2874,18 @@ namespace scfa::editor
           normalsSize == other.normalsSize;
       }
     };
-    /** The open map's size in game units (the larger side), for the slots' map-wide switch. */
+    /**
+     * The open map's size in game units (the larger side), for the slots' map-wide switch.
+     */
     void SetMapSizeUnits(
       const float size
     ) noexcept
     {
       mMapSizeUnits = size;
     }
-    /** A layer slot the user wants a texture made for with nodes (the Material Editor opens on it); taken once. */
+    /**
+     * A layer slot the user wants a texture made for with nodes (the Material Editor opens on it); taken once.
+     */
     [[nodiscard]] bool TakeMaterialAsk(
       int& slot
     ) noexcept
@@ -2544,14 +2896,18 @@ namespace scfa::editor
       slot = std::exchange(mMaterialAsk, -1);
       return true;
     }
-    /** The open map's slots as the terrain has them, each frame. */
+    /**
+     * The open map's slots as the terrain has them, each frame.
+     */
     void SetLayerSlots(
       std::vector<LayerSlot> slots
     )
     {
       mSlots = std::move(slots);
     }
-    /** A slot the panel changed (its texture or size): the app applies it. */
+    /**
+     * A slot the panel changed (its texture or size): the app applies it.
+     */
     [[nodiscard]] bool TakeLayerChange(
       int& slot,
       LayerSlot& value
@@ -2564,7 +2920,9 @@ namespace scfa::editor
       value = mChangedValue;
       return true;
     }
-    /** Each stratum's share of the map (0..1), for the paint list. */
+    /**
+     * Each stratum's share of the map (0..1), for the paint list.
+     */
     void SetCoverage(
       const float (&coverage)[8]
     ) noexcept
@@ -2574,7 +2932,9 @@ namespace scfa::editor
       }
       mHasCoverage = true;
     }
-    /** The paint layer's mask buttons: Clear, Import, Export. */
+    /**
+     * The paint layer's mask buttons: Clear, Import, Export.
+     */
     enum class MaskOp
     {
       None,
@@ -2591,7 +2951,9 @@ namespace scfa::editor
     {
       return mMaskLayer;
     }
-    /** Whether the view colours the paint layer's weight on the terrain. */
+    /**
+     * Whether the view colours the paint layer's weight on the terrain.
+     */
     [[nodiscard]] bool ShowLayerWeight() const noexcept
     {
       return mShowWeight;
@@ -2602,7 +2964,9 @@ namespace scfa::editor
     {
       mShowWeight = show;
     }
-    /** The terrain shaders the game data has, and the map's. */
+    /**
+     * The terrain shaders the game data has, and the map's.
+     */
     void SetShaders(
       std::vector<std::string> shaders,
       std::string current
@@ -2611,7 +2975,9 @@ namespace scfa::editor
       mShaders = std::move(shaders);
       mShader = std::move(current);
     }
-    /** Test runs (`/shaderbrowser <name>`): the shader browser open on that shader. */
+    /**
+     * Test runs (`/shaderbrowser <name>`): the shader browser open on that shader.
+     */
     void OpenShaderBrowser(
       std::string shader
     )
@@ -2620,7 +2986,9 @@ namespace scfa::editor
       mBrowsedShader = std::move(shader);
     }
     void DrawShaderBrowser();
-    /** The browser's Convert section: the shader and options it shows a plan for (changed since the last plan). */
+    /**
+     * The browser's Convert section: the shader and options it shows a plan for (changed since the last plan).
+     */
     [[nodiscard]] bool TakeConversionPlanRequest(
       std::string& shader,
       LayerConvertOptions& options
@@ -2642,7 +3010,9 @@ namespace scfa::editor
     {
       mConvertPlan = std::move(plan);
     }
-    /** Convert was pressed: the shader and options. */
+    /**
+     * Convert was pressed: the shader and options.
+     */
     [[nodiscard]] bool TakeConversionRequest(
       std::string& shader,
       LayerConvertOptions& options
@@ -2674,7 +3044,9 @@ namespace scfa::editor
       return true;
     }
 
-    /** Apply rules to whole map was pressed; the rules. */
+    /**
+     * Apply rules to whole map was pressed; the rules.
+     */
     [[nodiscard]] bool TakeRulesRequest() noexcept
     {
       return std::exchange(mRulesRequested, false);
@@ -2683,7 +3055,9 @@ namespace scfa::editor
     {
       return mRules;
     }
-    /** Test runs (`/maskrule`): one more rule, then Apply. */
+    /**
+     * Test runs (`/maskrule`): one more rule, then Apply.
+     */
     void AddRule(
       const MaskRule& rule
     )
@@ -2695,21 +3069,29 @@ namespace scfa::editor
     {
       mRulesRequested = true;
     }
-    /** The Mask generator: its rules, where it writes, and what the panel asks of the app. */
+    /**
+     * The Mask generator: its rules, where it writes, and what the panel asks of the app.
+     */
     struct MaskGenTarget
     {
       int layer = 1;
       MaskWriteMode mode = MaskWriteMode::Replace;
       float strength = 1.0f;
       bool takeAway = false; // only where the layers above leave the ground free
-      /** -1: the layer; 0, 1, 2: the water's foam, flatness or depth bias (FAF Studio's "Apply to water mask"). */
+      /**
+       * -1: the layer; 0, 1, 2: the water's foam, flatness or depth bias (FAF Studio's "Apply to water mask").
+       */
       int water = -1;
-      /** A terrain type instead (FAF Studio's ApplyToTypes): `typeCode` where the mask is above `threshold`. */
+      /**
+       * A terrain type instead (FAF Studio's ApplyToTypes): `typeCode` where the mask is above `threshold`.
+       */
       bool toTypes = false;
       int typeCode = 1;
       float threshold = 0.5f;
     };
-    /** The mask generator's preview on the map too (FAF Studio draws it on the terrain). */
+    /**
+     * The mask generator's preview on the map too (FAF Studio draws it on the terrain).
+     */
     [[nodiscard]] bool GenShowOnMap() const noexcept
     {
       return mGenShowOnMap;
@@ -2729,12 +3111,16 @@ namespace scfa::editor
     {
       return mGenTarget;
     }
-    /** Changes to the rules: the app re-evaluates the preview when it moves. */
+    /**
+     * Changes to the rules: the app re-evaluates the preview when it moves.
+     */
     [[nodiscard]] int GenRevision() const noexcept
     {
       return mGenRevision;
     }
-    /** A starting point picked ("cliffs" ...): the app fills its rules (it knows the map's heights). */
+    /**
+     * A starting point picked ("cliffs" ...): the app fills its rules (it knows the map's heights).
+     */
     [[nodiscard]] bool TakeGenPresetAsk(
       std::string& id
     )
@@ -2759,8 +3145,9 @@ namespace scfa::editor
     {
       mGenApply = true;
     }
-    /** The preview the app made: an image (0: none), its share of the map, or why there is none. */
-    /** Stratum recipes' extra asks (FAF Studio's recipes panel): Assign textures, Layered textures, Measure, Show. */
+    /**
+     * Stratum recipes' extra asks (FAF Studio's recipes panel): Assign textures, Layered textures, Measure, Show.
+     */
     enum class RecipeAsk
     {
       None,
@@ -2804,6 +3191,9 @@ namespace scfa::editor
       mRecipeShowImage = image;
       mRecipeShowText = std::move(text);
     }
+    /**
+     * The preview the app made: an image (0: none), its share of the map, or why there is none.
+     */
     void SetGenPreview(
       const std::uint64_t image,
       const float coverage,
@@ -2823,7 +3213,9 @@ namespace scfa::editor
       return mGenOpen;
     }
 
-    /** The Stratum recipes section: the style, its settings, each layer's kind (detected by the app, or chosen). */
+    /**
+     * The Stratum recipes section: the style, its settings, each layer's kind (detected by the app, or chosen).
+     */
     [[nodiscard]] int RecipeStyle() const noexcept
     {
       return mRecipeStyle;
@@ -2839,7 +3231,9 @@ namespace scfa::editor
       mRecipeStyle = style;
       mRecipeKnobs = RecipeKnobsOf(style);
     }
-    /** -1: as detected; 0: not used; 1..8: the GroundKind chosen for the layer. */
+    /**
+     * -1: as detected; 0: not used; 1..8: the GroundKind chosen for the layer.
+     */
     [[nodiscard]] const std::array<int, 9>& RecipeOverrides() const noexcept
     {
       return mRecipeOverride;
@@ -2873,15 +3267,18 @@ namespace scfa::editor
       return mRecipesOpen;
     }
 
-    /** Each slot's optimal tile size (EdTexScale, from its texture's width; 0: unknown), for the row menus. */
+    /**
+     * Each slot's optimal tile size (EdTexScale, from its texture's width; 0: unknown), for the row menus.
+     */
     void SetOptimalTiles(
       const std::array<float, 10>& tiles
     ) noexcept
     {
       mOptimalTiles = tiles;
     }
-    /** The Texture sets section: the theme picked, what it would give, and what the panel asks. */
-    /** Layers > Theme library (FAF Studio's themes): the list the app gives, and what the section asks. */
+    /**
+     * Layers > Theme library (FAF Studio's themes): the list the app gives, and what the section asks.
+     */
     struct StrataThemeAsk
     {
       enum class Op
@@ -2915,7 +3312,9 @@ namespace scfa::editor
       ask = std::exchange(mStrataAsk, {});
       return true;
     }
-    /** Test runs (`/themelib`): an ask as the section's buttons make it. */
+    /**
+     * Test runs (`/themelib`): an ask as the section's buttons make it.
+     */
     void AskStrataTheme(
       StrataThemeAsk ask
     )
@@ -2928,6 +3327,9 @@ namespace scfa::editor
     {
       mStrataStatus = std::move(status);
     }
+    /**
+     * The Texture sets section: the theme picked, what it would give, and what the panel asks.
+     */
     enum class ThemeOp : std::uint8_t
     {
       None,
@@ -2956,7 +3358,8 @@ namespace scfa::editor
     {
       return std::exchange(mThemeOp, ThemeOp::None);
     }
-    /** The app: whether a theme is being tried, and what the picked one would give each layer ("2  Rock  EvRock006c").
+    /**
+     * The app: whether a theme is being tried, and what the picked one would give each layer ("2  Rock  EvRock006c").
      */
     void SetThemeState(
       const bool trying,
@@ -2966,15 +3369,19 @@ namespace scfa::editor
       mThemeTrying = trying;
       mThemePreview = std::move(preview);
     }
-    /** Test runs (`/layerop`): a row menu item of the Layers panel on `slot` (fill, remove, optimal). False when it
-     * can't. */
+    /**
+     * Test runs (`/layerop`): a row menu item of the Layers panel on `slot` (fill, remove, optimal). False when it
+     * can't.
+     */
     bool RunLayerMenuItem(int slot, const std::string& item);
     [[nodiscard]] bool LayersPanelShown() const noexcept
     {
       return mLayersShown;
     }
 
-    /** Test runs (`/browse`): the texture browser opened for a slot. */
+    /**
+     * Test runs (`/browse`): the texture browser opened for a slot.
+     */
     void OpenBrowser(
       const int slot
     ) noexcept
@@ -2983,7 +3390,9 @@ namespace scfa::editor
       mBrowseSlot = slot;
       mBrowseOpen = true;
     }
-    /** Test runs (`/masklayer`): the Texture tool on this layer. */
+    /**
+     * Test runs (`/masklayer`): the Texture tool on this layer.
+     */
     void SetMaskLayer(
       const int layer
     ) noexcept
@@ -2992,8 +3401,9 @@ namespace scfa::editor
       mMaskLayer = layer;
     }
 
-    /** The terrain brush as the panel sets it (Flatten's height is the stroke's, set by the viewport). */
-    /** The brush with the hovered symmetry mode when one is hovered (the map's preview), else the current one. */
+    /**
+     * The brush with the hovered symmetry mode when one is hovered (the map's preview), else the current one.
+     */
     [[nodiscard]] HeightBrush PreviewHeightBrush() const noexcept
     {
       HeightBrush brush = CurrentHeightBrush();
@@ -3002,6 +3412,9 @@ namespace scfa::editor
       }
       return brush;
     }
+    /**
+     * The terrain brush as the panel sets it (Flatten's height is the stroke's, set by the viewport).
+     */
     [[nodiscard]] HeightBrush CurrentHeightBrush() const noexcept
     {
       HeightBrush brush;
@@ -3040,9 +3453,13 @@ namespace scfa::editor
       return brush;
     }
 
-    /** Plane mode: a picked point (game units: x, height, z); the plane goes through the last three. */
+    /**
+     * Plane mode: a picked point (game units: x, height, z); the plane goes through the last three.
+     */
     void AddPlanePoint(float x, float height, float z) noexcept;
-    /** The Path brush: its clicked points (x, ground height, z), in order. */
+    /**
+     * The Path brush: its clicked points (x, ground height, z), in order.
+     */
     void AddPathPoint(
       const float x,
       const float height,
@@ -3065,7 +3482,9 @@ namespace scfa::editor
     {
       mPathPoints.clear();
     }
-    /** The path's options: the brush's width (its diameter) and falloff, the panel's mode, depth and loop. */
+    /**
+     * The path's options: the brush's width (its diameter) and falloff, the panel's mode, depth and loop.
+     */
     [[nodiscard]] PathOptions CurrentPathOptions() const noexcept
     {
       PathOptions o;
@@ -3084,19 +3503,25 @@ namespace scfa::editor
     {
       return std::exchange(mPathApply, false);
     }
-    /** Off: the brush lays dabs a third of its radius apart along the mouse's way (nothing while held still). */
+    /**
+     * Off: the brush lays dabs a third of its radius apart along the mouse's way (nothing while held still).
+     */
     [[nodiscard]] bool Airbrush() const noexcept
     {
       return mAirbrush;
     }
-    /** What the last height stroke did (ground moved up and down), under the brush's sliders. */
-    /** Why the Texture tool won't paint the chosen layer (empty: it will). */
+    /**
+     * Why the Texture tool won't paint the chosen layer (empty: it will).
+     */
     void SetPaintNote(
       std::string text
     )
     {
       mPaintNote = std::move(text);
     }
+    /**
+     * What the last height stroke did (ground moved up and down), under the brush's sliders.
+     */
     void SetStrokeStats(
       std::string text
     )
@@ -3108,10 +3533,14 @@ namespace scfa::editor
       mPlanePoints = 0;
       mPlaneSet = false;
     }
-    /** The picked points, oldest first, for the view to mark. */
+    /**
+     * The picked points, oldest first, for the view to mark.
+     */
     [[nodiscard]] int PlanePoints(float (&x)[3], float (&height)[3], float (&z)[3]) const noexcept;
 
-    /** Stamp strokes (FAF Studio's stamp.lua): each dab's turn, size and place, and how far apart dabs fall. */
+    /**
+     * Stamp strokes (FAF Studio's stamp.lua): each dab's turn, size and place, and how far apart dabs fall.
+     */
     struct StampStroke
     {
       float turn = 0.0f; // degrees
@@ -3125,8 +3554,10 @@ namespace scfa::editor
     {
       return {mStampTurn, mStampRandomTurn, mStampSizeJitter, mStampPlaceJitter, mStampSpacing, mStampBaseFromStroke};
     }
-    /** Test runs (`/stampstroke <spacing>,<random turn>,<size jitter>,<place jitter>,<mode>`; shares, 0/1, a
-     * StampMode). */
+    /**
+     * Test runs (`/stampstroke <spacing>,<random turn>,<size jitter>,<place jitter>,<mode>`; shares, 0/1, a
+     * StampMode).
+     */
     void SetStampStroke(
       const float spacing,
       const bool randomTurn,
@@ -3141,25 +3572,37 @@ namespace scfa::editor
       mStampPlaceJitter = placeJitter;
       mStampMode = std::clamp(mode, 0, 4);
     }
-    /** The brush library's folder (`%LOCALAPPDATA%\FAForever\Editor\brushes`); its images are listed again. */
+    /**
+     * The brush library's folder (`%LOCALAPPDATA%\FAForever\Editor\brushes`); its images are listed again.
+     */
     void SetBrushFolder(std::filesystem::path folder);
     [[nodiscard]] const std::filesystem::path& BrushFolder() const noexcept
     {
       return mBrushFolder;
     }
-    /** Lists the brush folder's images again (after an import). */
+    /**
+     * Lists the brush folder's images again (after an import).
+     */
     void RescanBrushes();
-    /** The Import button: pick images to copy into the brush folder. */
+    /**
+     * The Import button: pick images to copy into the brush folder.
+     */
     [[nodiscard]] bool TakeBrushImportRequest() noexcept
     {
       return std::exchange(mBrushImportRequested, false);
     }
-    /** The stamp's source: 1 to 9 a procedural shape (BrushShape), from 10 the brush folder's images in order. */
+    /**
+     * The stamp's source: 1 to 9 a procedural shape (BrushShape), from 10 the brush folder's images in order.
+     */
     bool ChooseStampSource(int index);
-    /** The brush shape from the brush folder's image `index`. */
+    /**
+     * The brush shape from the brush folder's image `index`.
+     */
     bool ChooseShapeImage(int index);
 
-    /** Stamp mode: the image the Stamp image button loaded. */
+    /**
+     * Stamp mode: the image the Stamp image button loaded.
+     */
     [[nodiscard]] bool TakeStampRequest() noexcept
     {
       return std::exchange(mStampRequested, false);
@@ -3173,8 +3616,9 @@ namespace scfa::editor
       mStampName = std::move(name);
     }
 
-    /** Test runs (`/symcheck`): the Terrain tool with this symmetry (the panel's index), then Check or Copy. */
-    /** The symmetry alone (the tool stays): a graph build's own symmetry while it places its scatters. */
+    /**
+     * The symmetry alone (the tool stays): a graph build's own symmetry while it places its scatters.
+     */
     void SetSymmetryOnly(
       const int index,
       const int turns
@@ -3187,6 +3631,9 @@ namespace scfa::editor
     {
       return mNWay;
     }
+    /**
+     * Test runs (`/symcheck`): the Terrain tool with this symmetry (the panel's index), then Check or Copy.
+     */
     void SetSymmetry(
       const int index,
       const int turns
@@ -3229,7 +3676,9 @@ namespace scfa::editor
     {
       mImportRequested = true;
     }
-    /** Test runs (`/brush`): the Terrain tool with this brush mode (a HeightBrushMode). */
+    /**
+     * Test runs (`/brush`): the Terrain tool with this brush mode (a HeightBrushMode).
+     */
     void SetBrushMode(
       const int mode
     ) noexcept
@@ -3237,7 +3686,9 @@ namespace scfa::editor
       mTool = 1;
       mBrushMode = mode;
     }
-    /** Test runs (`/maskoptions <target>,<scatter>,<min slope degrees>,<build up>`). */
+    /**
+     * Test runs (`/maskoptions <target>,<scatter>,<min slope degrees>,<build up>`).
+     */
     void SetMaskOptions(
       const float target,
       const float scatter,
@@ -3251,7 +3702,9 @@ namespace scfa::editor
       mMaskBuildUp = buildUp;
     }
     void DrawShapePicker();
-    /** Test runs (`/brushshape`): the height brush's shape (a BrushShape) and turn in degrees. */
+    /**
+     * Test runs (`/brushshape`): the height brush's shape (a BrushShape) and turn in degrees.
+     */
     void SetBrushShape(
       const int shape,
       const float angle
@@ -3260,7 +3713,9 @@ namespace scfa::editor
       mBrushShape = shape < 0 || shape >= kBrushShapeCount ? 0 : shape;
       mShapeAngle = angle;
     }
-    /** Test runs (`/erodetalus`): the Erode brush's talus slope. */
+    /**
+     * Test runs (`/erodetalus`): the Erode brush's talus slope.
+     */
     void SetErodeTalus(
       const float talus
     ) noexcept
@@ -3272,13 +3727,17 @@ namespace scfa::editor
       mRepairRequested = true;
     }
 
-    /** The height field's Import and Export buttons, taken by the app each frame (it asks for the file). */
+    /**
+     * The height field's Import and Export buttons, taken by the app each frame (it asks for the file).
+     */
     [[nodiscard]] bool TakeImportRequest() noexcept
     {
       return std::exchange(mImportRequested, false);
     }
-    /** The Markers tool's Import / Export of FAForeverMapEditor's `.fafmapmarkers`, taken by the app (it asks for the
-     * file). */
+    /**
+     * The Markers tool's Import / Export of FAForeverMapEditor's `.fafmapmarkers`, taken by the app (it asks for the
+     * file).
+     */
     [[nodiscard]] bool TakeMarkerFileImport() noexcept
     {
       return std::exchange(mMarkerFileImport, false);
@@ -3287,7 +3746,9 @@ namespace scfa::editor
     {
       return std::exchange(mMarkerFileExport, false);
     }
-    /** The Units tool's Import / Export of FAForeverMapEditor's `.scunits`, taken by the app. */
+    /**
+     * The Units tool's Import / Export of FAForeverMapEditor's `.scunits`, taken by the app.
+     */
     [[nodiscard]] bool TakeUnitFileImport() noexcept
     {
       return std::exchange(mUnitFileImport, false);
@@ -3296,7 +3757,9 @@ namespace scfa::editor
     {
       return std::exchange(mUnitFileExport, false);
     }
-    /** The Texture tool's layer files: what was asked (LayerFileAsk) and for which slot, taken by the app. */
+    /**
+     * The Texture tool's layer files: what was asked (LayerFileAsk) and for which slot, taken by the app.
+     */
     enum class LayerFileAsk
     {
       None,
@@ -3316,18 +3779,24 @@ namespace scfa::editor
     {
       return std::exchange(mExportRequested, false);
     }
-    /** Heights times this on import and export. */
+    /**
+     * Heights times this on import and export.
+     */
     [[nodiscard]] float HeightScale() const noexcept
     {
       return mHeightScale;
     }
-    /** The exported image's width in samples, 0 for the map's own. */
+    /**
+     * The exported image's width in samples, 0 for the map's own.
+     */
     [[nodiscard]] int ExportWidth() const noexcept
     {
       return kExportWidths[mExportSize];
     }
 
-    /** The symmetry check's buttons, taken by the view each frame. */
+    /**
+     * The symmetry check's buttons, taken by the view each frame.
+     */
     [[nodiscard]] bool TakeCheckRequest() noexcept
     {
       return std::exchange(mCheckRequested, false);
@@ -3360,7 +3829,9 @@ namespace scfa::editor
     {
       return mSymTypes;
     }
-    /** Test runs (`/symoptions <part>,<combine>,<seam>,<masks>,<types>`). */
+    /**
+     * Test runs (`/symoptions <part>,<combine>,<seam>,<masks>,<types>`).
+     */
     void SetSymmetrizeOptions(
       const int part,
       const int combine,
@@ -3379,13 +3850,17 @@ namespace scfa::editor
     {
       return std::exchange(mRepairRequested, false);
     }
-    /** Whether the view marks the vertices whose copies differ. */
+    /**
+     * Whether the view marks the vertices whose copies differ.
+     */
     [[nodiscard]] bool ShowDifferences() const noexcept
     {
       return mShowDifferences;
     }
 
-    /** The check's result for the panel, for the symmetry it checked (`checked` 0: nothing to show). */
+    /**
+     * The check's result for the panel, for the symmetry it checked (`checked` 0: nothing to show).
+     */
     void SetCheckResult(
       const int checked,
       const int differing,
@@ -3402,7 +3877,9 @@ namespace scfa::editor
       mCheckedTurns = checkedWith.turns;
     }
 
-    /** True if the last check was made with the panel's current symmetry. */
+    /**
+     * True if the last check was made with the panel's current symmetry.
+     */
     [[nodiscard]] bool CheckIsCurrent() const noexcept
     {
       return mChecked > 0 && mCheckedSymmetry == mSymmetry && (mSymmetry != 9 || mCheckedTurns == mNWay) &&
@@ -3428,7 +3905,9 @@ namespace scfa::editor
 
     int mTool = 1;
     std::vector<std::string> mToolKeys;
-    /** The Units tool's browser (ui/EdUnitBrowser.cpp): the units by group, its chips' picks, tiles or a list. */
+    /**
+     * The Units tool's browser (ui/EdUnitBrowser.cpp): the units by group, its chips' picks, tiles or a list.
+     */
     void DrawUnitBrowser();
     std::vector<EdUnitInfo> mUnitInfos;
     EdUnitFilter mUnitBrowse;
@@ -3439,10 +3918,14 @@ namespace scfa::editor
     float mRadius = 14.0f;
     float mStrength = 0.5f;
     float mFalloff = 0.6f;
-    /** Each brush mode's radius, strength and falloff (FAF Studio's persist.lua keeps them per brush kind). */
+    /**
+     * Each brush mode's radius, strength and falloff (FAF Studio's persist.lua keeps them per brush kind).
+     */
     std::map<int, std::array<float, 3>> mBrushByMode;
     int mBrushModeSeen = 0;
-    /** Switches mode's radius, strength and falloff when the brush mode changed since last looked. */
+    /**
+     * Switches mode's radius, strength and falloff when the brush mode changed since last looked.
+     */
     void FollowBrushMode();
     int mSymmetry = 6; // both axes
     int mNWay = 3;
@@ -3468,7 +3951,9 @@ namespace scfa::editor
     float mTerraceStep = 5.0f;
     float mErodeTalus = 0.6f;
     ErosionBrushValues mEroBrush;
-    /** Water erode, Rain and Deposit: their settings (FAF Studio's Erosion panel's brush sliders). */
+    /**
+     * Water erode, Rain and Deposit: their settings (FAF Studio's Erosion panel's brush sliders).
+     */
     void DrawErosionBrushValues();
     int mBrushShape = 0; // BrushShape
     float mShapeAngle = 0.0f;
@@ -3585,7 +4070,9 @@ namespace scfa::editor
     void DrawTextureBrowser();
     int mBrowseSlot = -1;
     bool mBrowseOpen = false;
-    /** A layer slot to make a texture for in the Material Editor (its button here and in the texture browser). */
+    /**
+     * A layer slot to make a texture for in the Material Editor (its button here and in the texture browser).
+     */
     int mMaterialAsk = -1;
     char mBrowseFilter[64]{};
     std::vector<MaskRule> mRules;
@@ -3643,8 +4130,10 @@ namespace scfa::editor
     std::map<std::string, ErosionValues> mErosionValues;
     std::string mErosionStatus;
     bool mErosionPreviewShown = false;
-    /** Live (FAF Studio's erosion preview): a change of the solver or a setting runs Preview again, half a second
-     * after the last change. */
+    /**
+     * Live (FAF Studio's erosion preview): a change of the solver or a setting runs Preview again, half a second
+     * after the last change.
+     */
     bool mErosionLive = false;
     std::string mErosionLiveKey;
     double mErosionLiveDue = -1.0;
@@ -3706,7 +4195,9 @@ namespace scfa::editor
     char mAreaName[64] = {};
 
   public:
-    /** The Areas section's edits on the map's `_save.lua` areas (the playable one too), one undo step each. */
+    /**
+     * The Areas section's edits on the map's `_save.lua` areas (the playable one too), one undo step each.
+     */
     void DrawAreas(EdDocument& document);
 
   private:
@@ -3746,7 +4237,9 @@ namespace scfa::editor
     bool mWaterSunFollows = true;
     bool mWaterMaskPaint = false;
     bool mWavePick = false;
-    // The water textures' picker: the slot it is for (-1 closed), the game's textures listed once, the search.
+    /**
+     * The water textures' picker: the slot it is for (-1 closed), the game's textures listed once, the search.
+     */
     int mWaterTexturePick = -1;
     bool mWaterTexturePickOpen = false;
     std::vector<std::string> mGameTextures;
@@ -3815,7 +4308,9 @@ namespace scfa::editor
     bool mChainOnly = false;
     bool mShowBrushWeight = false;
     bool mExportEightBit = false;
-    /** The symmetry's centre as an offset from the map's middle (samples). */
+    /**
+     * The symmetry's centre as an offset from the map's middle (samples).
+     */
     float mSymmetryCentre[2] = {0.0f, 0.0f};
     bool mGiveUnits = false;
     std::vector<DecalTexture> mDecalTextures;
@@ -3855,7 +4350,9 @@ namespace scfa::editor
     int mDetectedResources = 0;
     float mDetectedOffsetX = 0.0f;
     float mDetectedOffsetZ = 0.0f;
-    // Make symmetric: the source part, how copies combine (SymmetryCombine), the seam, and the layers it reaches.
+    /**
+     * Make symmetric: the source part, how copies combine (SymmetryCombine), the seam, and the layers it reaches.
+     */
     int mSymPart = 0;
     int mSymCombine = 0;
     float mSymSeam = 0.0f;
@@ -3872,7 +4369,9 @@ namespace scfa::editor
     std::string mMarkerEditKey;
     std::string mMarkerEditValue;
     char mMarkerEditBuffer[256]{};
-    /** A typed marker field's own copy while it is held (a number, a vector, a colour). */
+    /**
+     * A typed marker field's own copy while it is held (a number, a vector, a colour).
+     */
     MarkerValue mMarkerTyped;
     float mMarkerTypedColour[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     std::string mMarkerEditing;

@@ -46,30 +46,48 @@ namespace moho
     {
       return mHost;
     }
-    /** What `effect` follows (`beamEnd`: a beam's other end), or null. */
+    /**
+     * What `effect` follows (`beamEnd`: a beam's other end), or null.
+     */
     [[nodiscard]] const IEffectFollowTarget* Follows(const IEffect& effect, bool beamEnd) const noexcept;
 
-    /** `CreateEmitter`: placed at a point. */
+    /**
+     * `CreateEmitter`: placed at a point.
+     */
     IEffect* HostEmitterAt(const moho::math::Vector3<float>& position, const REmitterBlueprint* blueprint, int army);
-    /** `CreateAttachedEmitter`: follows `target`'s bone. */
+    /**
+     * `CreateAttachedEmitter`: follows `target`'s bone.
+     */
     IEffect* HostAttachedEmitter(Target target, int bone, const REmitterBlueprint* blueprint, int army);
-    /** `CreateEmitterAtBone`: placed once at the bone's world transform. */
+    /**
+     * `CreateEmitterAtBone`: placed once at the bone's world transform.
+     */
     IEffect*
     HostEmitterAtBone(const IEffectFollowTarget& target, int bone, const REmitterBlueprint* blueprint, int army);
-    /** `CreateEmitterAtEntity`: placed once at the entity's position. */
+    /**
+     * `CreateEmitterAtEntity`: placed once at the entity's position.
+     */
     IEffect* HostEmitterAtEntity(const IEffectFollowTarget& target, const REmitterBlueprint* blueprint, int army);
-    /** `CreateEmitterOnEntity`: follows `target`. */
+    /**
+     * `CreateEmitterOnEntity`: follows `target`.
+     */
     IEffect* HostEmitterOnEntity(Target target, const REmitterBlueprint* blueprint, int army);
-    /** `CreateTrail`: follows `target`'s bone. */
+    /**
+     * `CreateTrail`: follows `target`'s bone.
+     */
     IEffect* HostTrail(Target target, int bone, RTrailBlueprint* blueprint, int army);
-    /** `CreateBeam(RBeamBlueprint*, army)`: attached later (`Attach`, `AttachBone`). */
+    /**
+     * `CreateBeam(RBeamBlueprint*, army)`: attached later (`Attach`, `AttachBone`).
+     */
     IEffect* HostBeam(const RBeamBlueprint* blueprint, int army);
     /**
      * `CreateBeam(SCreateBeamParams)`, the attachment (`params.mAttachEntity` null) given as `target` (null: none),
      * by entity for `bone` -1, else by bone.
      */
     IEffect* HostBeamWithParams(const SCreateBeamParams& params, Target target, int bone);
-    /** `CreateBeamEntityToEntity`: endpoints placed once at the two bones. */
+    /**
+     * `CreateBeamEntityToEntity`: endpoints placed once at the two bones.
+     */
     IEffect* HostBeamBetween(
       const IEffectFollowTarget& source,
       int sourceBone,
@@ -78,7 +96,9 @@ namespace moho
       const RBeamBlueprint* blueprint,
       int army
     );
-    /** `AttachBeamEntityToEntity`: follows both. */
+    /**
+     * `AttachBeamEntityToEntity`: follows both.
+     */
     IEffect* HostAttachedBeamBetween(
       Target source,
       int sourceBone,
@@ -87,9 +107,13 @@ namespace moho
       const RBeamBlueprint* blueprint,
       int army
     );
-    /** `IEffect::SetEntity` with a target. */
+    /**
+     * `IEffect::SetEntity` with a target.
+     */
     void Attach(IEffect& effect, Target target);
-    /** `IEffect::SetBone` with a target. */
+    /**
+     * `IEffect::SetBone` with a target.
+     */
     void AttachBone(IEffect& effect, Target target, int bone);
 
     void PurgeDestroyedEffects() override;
@@ -103,7 +127,9 @@ namespace moho
       const std::function<void(const IEffectFollowTarget*, const IEffectFollowTarget*)>& before,
       const std::function<void(const IEffectFollowTarget*, const IEffectFollowTarget*)>& after
     );
-    /** Called in `PurgeDestroyedEffects` for each effect before it is deleted. */
+    /**
+     * Called in `PurgeDestroyedEffects` for each effect before it is deleted.
+     */
     void SetEndedHandler(
       std::function<void(const IEffect&)> ended
     )
@@ -111,7 +137,9 @@ namespace moho
       mEnded = std::move(ended);
     }
 
-    /** Effects alive (linked active), and the ones whose ends wait for the purge. */
+    /**
+     * Effects alive (linked active), and the ones whose ends wait for the purge.
+     */
     [[nodiscard]] std::size_t ActiveCount() const noexcept;
     [[nodiscard]] std::size_t FollowingCount() const noexcept
     {
@@ -125,12 +153,16 @@ namespace moho
       Target end;
     };
 
-    /** Links a freshly constructed effect as `LinkActiveEffect` does. */
+    /**
+     * Links a freshly constructed effect as `LinkActiveEffect` does.
+     */
     template <class TEffect>
     TEffect* Link(TEffect* effect);
 
     IEffectHost& mHost;
-    // Looked up by effect and erased at its purge, never walked: its order reaches nothing, and no sim has one.
+    /**
+     * Looked up by effect and erased at its purge, never walked: its order reaches nothing, and no sim has one.
+     */
     std::unordered_map<const IEffect*, SFollows> mFollows;
     std::function<void(const IEffect&)> mEnded;
   };

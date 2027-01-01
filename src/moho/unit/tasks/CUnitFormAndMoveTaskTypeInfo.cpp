@@ -11,6 +11,7 @@
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/ECommandEvent.h"
 #include "moho/unit/tasks/CUnitFormAndMoveTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
@@ -174,8 +175,7 @@ namespace moho
    */
   scfa::RRef CUnitFormAndMoveTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitFormAndMoveTask();
-    return MakeFormAndMoveTaskRef(task);
+    return scfa::NewObjectRef<CUnitFormAndMoveTask>();
   }
 
   /**

@@ -247,8 +247,10 @@ namespace fa::x87
   }
 } // namespace fa::x87
 
-#if SCFA_SOFT_X87
-// The routines' C names, for legacy/math/X87Math.cpp (legacy/math/X87Routines.h).
+#if SCFA_SOFT_X87 // math/rounding#x87-in-software
+/**
+ * The routines' C names, for legacy/math/X87Math.cpp (legacy/math/X87Routines.h).
+ */
 extern "C" float __cdecl msvc8_x87_twister_word_in_range(
   const float lower,
   const float upper,

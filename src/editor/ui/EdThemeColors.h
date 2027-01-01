@@ -30,31 +30,41 @@ namespace scfa::editor
   // has light tiles with dark text. Colours that mean something (a marker value's kind, an option's state, red and
   // green) stay the panels' own.
 
-  /** A tile or card under content: the theme's frame colour. */
+  /**
+   * A tile or card under content: the theme's frame colour.
+   */
   [[nodiscard]] inline ImU32 SurfaceU32()
   {
     return ImGui::GetColorU32(ImGuiCol_FrameBg);
   }
 
-  /** A tile under the mouse. */
+  /**
+   * A tile under the mouse.
+   */
   [[nodiscard]] inline ImU32 SurfaceHotU32()
   {
     return ImGui::GetColorU32(ImGuiCol_FrameBgHovered);
   }
 
-  /** A chip (a rounded label): the theme's button colour. */
+  /**
+   * A chip (a rounded label): the theme's button colour.
+   */
   [[nodiscard]] inline ImU32 ChipU32()
   {
     return ImGui::GetColorU32(ImGuiCol_Button);
   }
 
-  /** A tile's or card's outline. */
+  /**
+   * A tile's or card's outline.
+   */
   [[nodiscard]] inline ImU32 LineU32()
   {
     return ImGui::GetColorU32(ImGuiCol_Border);
   }
 
-  /** Text and icons, full and dimmed. */
+  /**
+   * Text and icons, full and dimmed.
+   */
   [[nodiscard]] inline ImU32 InkU32()
   {
     return ImGui::GetColorU32(ImGuiCol_Text);

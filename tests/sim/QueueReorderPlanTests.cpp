@@ -15,7 +15,9 @@ namespace
   using namespace moho;
   using namespace moho::queue_reorder;
 
-  /// One unit after a plan: its queue, and the order its command dispatch carries out.
+  /**
+   * One unit after a plan: its queue, and the order its command dispatch carries out.
+   */
   struct UnitAfter
   {
     std::vector<CmdId> mQueue;
@@ -317,5 +319,68 @@ namespace
   {
     const std::vector<UnitQueue> units{{1, {11, 12}}};
     EXPECT_TRUE(PlanMoveToTarget(units, 12, 12, kAllCopy).Empty());
+  }
+
+  /**
+   * A factory's queue after `PlanMoveBuildItem`: item `from` to the place of item `to`, copies named by their
+   * original.
+   */
+  std::vector<CmdId> AfterMove(
+    const std::vector<std::vector<CmdId>>& items,
+    const std::size_t from,
+    const std::size_t to
+  )
+  {
+    std::vector<CmdId> queue;
+    for (const auto& item : items) {
+      queue.insert(queue.end(), item.begin(), item.end());
+    }
+    const Plan plan = PlanMoveBuildItem(7, items, from, to);
+    std::map<CmdId, CmdId> copies;
+    UnitAfter after = Apply({{7, queue}}, plan, kNew, &copies).at(7);
+    EXPECT_EQ(after.mRunning, queue.front()) << "the unit in production was stopped";
+    EXPECT_EQ(after.mQueue.size(), queue.size());
+    for (CmdId& command : after.mQueue) {
+      for (const auto& [original, copy] : copies) {
+        if (command == copy) {
+          command = original;
+        }
+      }
+    }
+    return after.mQueue;
+  }
+
+  TEST(
+    PlanMoveBuildItem,
+    ItemTakesTheOtherItemsPlace
+  )
+  {
+    const std::vector<std::vector<CmdId>> items{{1}, {2, 3}, {4}, {5, 6}};
+    EXPECT_EQ(AfterMove(items, 3, 1), (std::vector<CmdId>{1, 5, 6, 2, 3, 4}));
+    EXPECT_EQ(AfterMove(items, 1, 3), (std::vector<CmdId>{1, 4, 5, 6, 2, 3}));
+    EXPECT_EQ(AfterMove(items, 1, 2), (std::vector<CmdId>{1, 4, 2, 3, 5, 6}));
+  }
+
+  TEST(
+    PlanMoveBuildItem,
+    TheUnitInProductionStaysFirst
+  )
+  {
+    const std::vector<std::vector<CmdId>> items{{1, 2, 3}, {4}, {5}};
+    EXPECT_EQ(AfterMove(items, 2, 0), (std::vector<CmdId>{1, 5, 2, 3, 4}));
+    EXPECT_EQ(AfterMove(items, 0, 2), (std::vector<CmdId>{1, 4, 5, 2, 3}));
+  }
+
+  TEST(
+    PlanMoveBuildItem,
+    NothingToDoSendsNothing
+  )
+  {
+    const std::vector<std::vector<CmdId>> items{{1}, {2}, {3}};
+    EXPECT_TRUE(PlanMoveBuildItem(7, items, 1, 1).Empty());
+    EXPECT_TRUE(PlanMoveBuildItem(7, items, 1, 0).Empty()) << "it is next already";
+    EXPECT_TRUE(PlanMoveBuildItem(7, items, 0, 2).Empty()) << "only the unit in production";
+    EXPECT_TRUE(PlanMoveBuildItem(7, items, 3, 0).Empty());
+    EXPECT_TRUE(PlanMoveBuildItem(7, {}, 0, 1).Empty());
   }
 } // namespace

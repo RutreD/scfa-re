@@ -235,7 +235,9 @@ namespace
 
   constexpr SEndpoint kLoopbackAnyPort{0x7F000001u, 0u};
 
-  /** Runs both ends until `done` or `limitUs` of their shared clock has gone by; true when it's done. */
+  /**
+   * Runs both ends until `done` or `limitUs` of their shared clock has gone by; true when it's done.
+   */
   template <class Done>
   [[nodiscard]] bool RunUntil(
     CServerLinks& server,
@@ -567,7 +569,9 @@ namespace
     Check(answers <= static_cast<int>(CServerLinks::kHandshakeBurstPerAddress), "and most get no answer");
   }
 
-  /** A raw Hello from `socket`; whether a Challenge comes back. */
+  /**
+   * A raw Hello from `socket`; whether a Challenge comes back.
+   */
   [[nodiscard]] bool GetsChallenge(
     CServerLinks& server,
     CEvents& events,
@@ -589,8 +593,10 @@ namespace
     return false;
   }
 
-  // Plan WPR.28, WPR.45, WPR.48: several loopback addresses stand for several machines. Linux routes all of 127/8
-  // to the machine; macOS's lo0 has only 127.0.0.1 unless aliases are added (#622).
+  /**
+   * Plan WPR.28, WPR.45, WPR.48: several loopback addresses stand for several machines. Linux routes all of 127/8
+   * to the machine; macOS's lo0 has only 127.0.0.1 unless aliases are added (#622).
+   */
   void AllowlistAndAddressLimits()
   {
     for (const std::uint32_t address : {0x7F000002u, 0x7F000003u, 0x7F000004u}) {
@@ -673,7 +679,9 @@ namespace
     );
   }
 
-  /** Plan WP10.13: a message as a view might be, `size` bytes, its content from `seed`. */
+  /**
+   * Plan WP10.13: a message as a view might be, `size` bytes, its content from `seed`.
+   */
   [[nodiscard]] std::vector<std::uint8_t> ViewLike(
     const std::size_t size,
     const std::uint32_t seed
@@ -689,7 +697,9 @@ namespace
     return message;
   }
 
-  /** Takes what has come for `client` into `got`. */
+  /**
+   * Takes what has come for `client` into `got`.
+   */
   void TakeAll(
     CClientLink& client,
     std::vector<std::vector<std::uint8_t>>& got
@@ -872,7 +882,9 @@ namespace
     Check(events.messages[1].empty(), "and the server's owner never saw the offer");
   }
 
-  // Issue #160: addresses as text, both ways.
+  /**
+   * Issue #160: addresses as text, both ways.
+   */
   void AddressTextAndParse()
   {
     const auto roundTrip = [](const char* const text, const char* const expected) {
@@ -964,8 +976,10 @@ namespace
     EXPECT_NE(hash(a), hash(b));
   }
 
-  // A host name and port: the text is checked without a lookup; an address resolves to itself, "localhost" through
-  // the system's resolver (every system has it), a name under .invalid (RFC 6761) never.
+  /**
+   * A host name and port: the text is checked without a lookup; an address resolves to itself, "localhost" through
+   * the system's resolver (every system has it), a name under .invalid (RFC 6761) never.
+   */
   void NamedEndpoints()
   {
     EXPECT_TRUE(IsEndpointText("games.example.org:27250"));
@@ -987,7 +1001,9 @@ namespace
     EXPECT_FALSE(ResolveEndpoint("a_b:80"));
   }
 
-  // A cookie is bound to the whole address and the port: a bit anywhere in them changes it.
+  /**
+   * A cookie is bound to the whole address and the port: a bit anywhere in them changes it.
+   */
   void CookiesBindTheWholeAddress()
   {
     CCookieJar jar;
@@ -1006,7 +1022,9 @@ namespace
     EXPECT_FALSE(jar.Check(cookie, otherPort.Key(), kNow));
   }
 
-  /** Two players join `server`, at `serverAt`, and one message each way goes through; what the server saw. */
+  /**
+   * Two players join `server`, at `serverAt`, and one message each way goes through; what the server saw.
+   */
   void JoinAndTalk(
     CServerLinks& server,
     const SEndpoint& serverAt,
@@ -1047,7 +1065,9 @@ namespace
     seenFrom = events.from[1];
   }
 
-  /** Whether this machine speaks IPv6 on its loopback (a container may have it turned off). */
+  /**
+   * Whether this machine speaks IPv6 on its loopback (a container may have it turned off).
+   */
   [[nodiscard]] bool HasIpv6Loopback()
   {
     CUdpSocket probe;
@@ -1071,7 +1091,9 @@ namespace
     EXPECT_EQ(AddressText(from.address), "::1");
   }
 
-  // `[::]`: one dual-stack socket takes IPv4 players too, and sees them as IPv4.
+  /**
+   * `[::]`: one dual-stack socket takes IPv4 players too, and sees them as IPv4.
+   */
   void DualStackTakesIpv4()
   {
     CServerLinks server;
@@ -1083,8 +1105,10 @@ namespace
     EXPECT_EQ(from.Ipv4(), 0x7F000001u);
   }
 
-  // The measurements' bug (a server on 0.0.0.0 of a machine with two addresses answered from the wrong one, and no
-  // player got in): the server listens on every address, the player sends to 127.0.0.3.
+  /**
+   * The measurements' bug (a server on 0.0.0.0 of a machine with two addresses answered from the wrong one, and no
+   * player got in): the server listens on every address, the player sends to 127.0.0.3.
+   */
   void AnswersFromTheAddressAsked(
     const SEndpoint& listen
   )
@@ -1285,7 +1309,9 @@ namespace
     bool cut = false;
   };
 
-  /** Runs the server, the router and the client until `done` or `limitUs` of their shared clock; true when done. */
+  /**
+   * Runs the server, the router and the client until `done` or `limitUs` of their shared clock; true when done.
+   */
   template <class Done>
   [[nodiscard]] bool RunThroughNat(
     CServerLinks& server,
@@ -1310,6 +1336,45 @@ namespace
       nowUs += 2000u;
     }
     return false;
+  }
+
+  /**
+   * A game that doesn't know a kind of message gets it from its link as any other and passes over it (the default of
+   * `CNetworkSimDriver::Take`), so a newer server or host can say more.
+   */
+  void AnUnknownKindLeavesTheLinkUp()
+  {
+    CServerLinks server;
+    Check(server.Open(kLoopbackAnyPort).has_value(), "the server binds");
+    server.AddPlayer(1, MakeToken("one"));
+    CEvents events;
+    std::uint64_t nowUs = 1000u;
+    CClientLink one(1, MakeToken("one"), server.Local());
+    Check(one.Open().has_value(), "a client opens");
+    std::vector<std::vector<std::uint8_t>> taken;
+    const auto pump = [&](const std::size_t messages) {
+      return RunUntil(server, events, {&one}, nowUs, 2'000'000u, [&] {
+        std::vector<std::uint8_t> message;
+        while (one.TakeReliable(message)) {
+          taken.push_back(std::move(message));
+          Check(one.ReadySession() == 0u, "over the first session");
+        }
+        return one.State() == CClientLink::EState::Connected && taken.size() >= messages;
+      });
+    };
+    Check(pump(0u), "joins");
+    constexpr std::uint8_t kUnknown = 0xF0u;
+    const std::vector<std::vector<std::uint8_t>> sent = {
+      {static_cast<std::uint8_t>(ESeatMessage::Beat), 1u},
+      {kUnknown, 1u, 2u, 3u},
+      {static_cast<std::uint8_t>(ESeatMessage::OrdersIn), 5u},
+      {static_cast<std::uint8_t>(ESeatMessage::Beat), 2u},
+    };
+    for (const std::vector<std::uint8_t>& message : sent) {
+      Check(server.SendReliable(1, message.data(), message.size()), "the server says it");
+    }
+    Check(pump(sent.size()) && taken == sent, "what comes after an unknown kind still comes, in order");
+    Check(one.State() == CClientLink::EState::Connected && one.Reconnects() == 0u, "over the same link");
   }
 
   void ReconnectsAfterALoss()
@@ -1339,7 +1404,8 @@ namespace
       "joins"
     );
     const std::uint8_t before[] = {0x41u};
-    Check(one.SendReliable(before, sizeof(before)), "a message on the first channel");
+    Check(!one.SendReliableIn(1u, before, sizeof(before)), "nothing goes to a session that isn't there yet");
+    Check(one.SendReliableIn(0u, before, sizeof(before)), "a message on the first channel");
     // The server stops (a cut, from the client's side): the client's channel times out and it starts again at once.
     for (int step = 0; step < 200 && one.Reconnects() == 0u; ++step) {
       one.Pump(nowUs);
@@ -1349,8 +1415,12 @@ namespace
     Check(one.Reconnects() == 1u && !one.LastReconnectForAddress(), "a lost channel starts a new session by itself");
     Check(one.State() == CClientLink::EState::Connecting, "and is connecting, not lost");
     Check(one.ReconnectingSinceUs() != 0u, "since the loss");
-    Check(one.SinceLastReceivedUs(nowUs) >= 200'000u, "the server stays quiet meanwhile (issue #190 counts across channels)");
+    Check(
+      one.SinceLastReceivedUs(nowUs) >= 200'000u, "the server stays quiet meanwhile (issue #190 counts across channels)"
+    );
     const std::uint8_t held[] = {0x42u, 7u};
+    Check(!one.SendReliableIn(0u, held, sizeof(held)), "a message for the old session isn't taken (issue #721)");
+    Check(!one.SendReliableIn(1u, held, sizeof(held)), "nor one for the new session, before it is up");
     Check(one.SendReliable(held, sizeof(held)), "what is sent meanwhile is taken");
     Check(one.ReliableSendsAtLoss() == 1u && one.ReliableSends() == 2u, "the sends are counted: one before the loss");
     Check(
@@ -1481,6 +1551,33 @@ namespace
     Check(one.State() == CClientLink::EState::Lost && one.Reconnects() == atLoss, "no move after it");
   }
 
+  /**
+   * The link's own thread read its time just before the game's thread moved the link, and pumps just after it.
+   */
+  void AMoveOutlivesAPumpWithAnOlderTime()
+  {
+    CServerLinks first;
+    CServerLinks second;
+    Check(first.Open(kLoopbackAnyPort).has_value(), "the first server binds");
+    Check(second.Open(kLoopbackAnyPort).has_value(), "the second server binds");
+    first.AddPlayer(1, MakeToken("one"));
+    second.AddPlayer(1, MakeToken("one"));
+    CEvents events;
+    std::uint64_t nowUs = 1000u;
+
+    CClientLink one(1, MakeToken("one"), first.Local());
+    one.SetReconnectWindow(60'000'000u);
+    Check(one.Open().has_value(), "a client opens");
+    const auto joined = [&one] {
+      return one.State() == CClientLink::EState::Connected;
+    };
+    Check(RunUntil(first, events, {&one}, nowUs, 2'000'000u, joined), "joins the first");
+    one.MoveTo(second.Local(), nowUs + 50u);
+    one.Pump(nowUs);
+    Check(one.State() == CClientLink::EState::Connecting, "the move isn't given up at once");
+    Check(RunUntil(second, events, {&one}, nowUs, 2'000'000u, joined), "joins the second");
+  }
+
   void ReconnectsAfterAnAddressChange()
   {
     CServerLinks server; // the usual 10 s timeout on both ends: the change is found well before it
@@ -1585,6 +1682,13 @@ namespace
 
 TEST(
   GameLinkReconnect,
+  AnUnknownKindLeavesTheLinkUp
+)
+{
+  AnUnknownKindLeavesTheLinkUp();
+}
+TEST(
+  GameLinkReconnect,
   ReconnectsAfterALoss
 )
 {
@@ -1603,6 +1707,14 @@ TEST(
 )
 {
   MovesToAnotherServerAndGivesUpWhenBothAreGone();
+}
+
+TEST(
+  GameLinkReconnect,
+  AMoveOutlivesAPumpWithAnOlderTime
+)
+{
+  AMoveOutlivesAPumpWithAnOlderTime();
 }
 TEST(
   GameLinkReconnect,
@@ -1641,7 +1753,7 @@ namespace
 
     CClientLink one(1, MakeToken("one"), server.Local());
     Check(one.Open().has_value(), "a client opens");
-    one.StartPumpThread(SteadyUs, 200'000u);
+    one.StartPumpThread(SteadyUs, 200'000u, {});
     // The caller never pumps: the thread connects, takes what comes and answers.
     Check(
       RunUntil(
@@ -1696,7 +1808,82 @@ namespace
     );
     one.StopPumpThread();
   }
+
+  /**
+   * Issue #717: a view's lateness is measured where the link reads it, so each message keeps when that was and how long
+   * the socket had gone unread before it.
+   */
+  void MessagesKeepWhenTheLinkReadThem()
+  {
+    CServerLinks server;
+    Check(server.Open(kLoopbackAnyPort).has_value(), "the server binds");
+    server.AddPlayer(1, MakeToken("one"));
+    CEvents events;
+    std::uint64_t nowUs = 1000u;
+    CClientLink one(1, MakeToken("one"), server.Local());
+    Check(one.Open().has_value(), "a client opens");
+    Check(
+      RunUntil(
+        server,
+        events,
+        {&one},
+        nowUs,
+        2'000'000u,
+        [&] {
+      return one.State() == CClientLink::EState::Connected;
+    }
+      ),
+      "connects"
+    );
+    // Two messages come while the client doesn't read its link for 300 ms: both are read at its next pass, after that
+    // gap.
+    const std::uint8_t first[] = {9u, 1u};
+    const std::uint8_t second[] = {9u, 2u};
+    Check(server.SendReliable(1, first, sizeof(first)), "the server sends");
+    Check(server.SendReliable(1, second, sizeof(second)), "and again");
+    (void)RunUntil(server, events, {}, nowUs, 300'000u, [] {
+      return false;
+    });
+    one.Pump(nowUs);
+    const std::uint64_t readAtUs = nowUs;
+    // The caller takes them later still, with the link read in the meantime.
+    (void)RunUntil(server, events, {&one}, nowUs, 100'000u, [] {
+      return false;
+    });
+    std::vector<std::uint8_t> got;
+    for (int i = 0; i < 2; ++i) {
+      Check(one.TakeReliable(got), "a message is there");
+      EXPECT_EQ(one.ReadyAtUs(), readAtUs);
+      EXPECT_GE(one.ReadyGapUs(), 300'000u);
+    }
+    // Read every 2 ms, a message has no gap before it worth the name.
+    const std::uint8_t third[] = {9u, 3u};
+    Check(server.SendReliable(1, third, sizeof(third)), "a third");
+    Check(
+      RunUntil(
+        server,
+        events,
+        {&one},
+        nowUs,
+        2'000'000u,
+        [&] {
+      return one.TakeReliable(got);
+    }
+      ),
+      "comes"
+    );
+    EXPECT_EQ(one.ReadyAtUs(), nowUs);
+    EXPECT_LE(one.ReadyGapUs(), 2'000u);
+  }
 } // namespace
+
+TEST(
+  GameLink,
+  MessagesKeepWhenTheLinkReadThem
+)
+{
+  MessagesKeepWhenTheLinkReadThem();
+}
 
 TEST(
   GameLinkReconnect,

@@ -69,6 +69,7 @@ namespace
         screen = Control()
         screen:Place(0, 0, 1920, 1080)
         function GetFrame() return screen end
+        function GetSystemTimeSeconds() return 0 end
         function IsDestroyed(control) return control.destroyed == true end
         captures = 0
         function AddInputCapture() captures = captures + 1 end
@@ -78,6 +79,7 @@ namespace
           return { SetTexture = function(self, name) cursor = name end, Reset = function(self) cursor = 'default' end }
         end
         low = false
+        tickMarks = {}
         function import(path)
           if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
           if path == '/scfa/modules/lua/ui/launcher/theme.lua' then
@@ -88,9 +90,21 @@ namespace
                      Upper = launcherLang.Upper, Cell = Control, Text = Control, SetText = Noop, SetColor = Noop, Touch = function() return false end,
                      RowHeight = function() return 28 end, Scale = function(n) return n end, Low = function() return low end,
                      SetVisible = function(control, visible) control.visible = visible end,
-                     Rect = function(parent, color) local rect = Control() rect.color = color return rect end,
-                     Panel = function() return Control() end, Title = function() return Control() end, HitArea = Noop,
+                     Tick = function(box) local tick = Control() table.insert(tickMarks, { box = box, tick = tick }) return tick end,
+                     -- A cut label's width goes round in a circle until it is given one.
+                     Clip = function(label)
+                       label.cut = true
+                       label.Width:Set(function() error('a cut label without a width') end)
+                     end,
+                     Rect = function(parent, color) local rect = Control() rect.parent = parent rect.color = color return rect end,
+                     Solid = function() return 'solid' end,
+                     Panel = function(_, fill)
+                       lastPanel = Control()
+                       lastPanel.fill = fill
+                       return lastPanel
+                     end, Title = function() return Control() end, HitArea = Noop,
                      SizeFromEdges = function() end, Brackets = function() end, WheelArea = function() end,
+                     ChosenText = function() return 'chosen' end,
                      WheelNotches = function(event) return event.WheelRotation > 0 and -1 or 1 end }
           elseif path == '/scfa/modules/lua/ui/launcher/avatars.lua' then
             -- avatarOf: login -> address; avatarFiles: address -> the picture once it is there
@@ -107,7 +121,7 @@ namespace
           elseif path == '/lua/ui/uiutil.lua' then
             return { GetCursor = function(name) return name end, UIFile = function(path) return path end }
           elseif path == '/scfa/modules/lua/ui/launcher/anim.lua' then
-            return {
+            animStub = animStub or {
               DialogIn = function() end,
               Boost = function() end,
               SmoothScroll = function(key, onApply)
@@ -125,6 +139,7 @@ namespace
                 }
               end,
             }
+            return animStub
           elseif path == '/lua/maui/bitmap.lua' then
             return { Bitmap = function()
               local image = { Left = Edge(), Top = Edge(), Depth = Edge(), loads = 0 }
@@ -132,13 +147,15 @@ namespace
               function image:SetTexture(texture) self.texture = texture self.loads = self.loads + 1 end
               return image
             end }
+          elseif path == '/scfa/modules/lua/ui/launcher/look.lua' then
+            return { Metal = function() return false end, Modern = function() return false end }
           elseif path == '/lua/maui/group.lua' then
             return { Group = Control }
           elseif path == '/lua/lazyvar.lua' then
             return { Create = Var }
           elseif path == '/lua/maui/layouthelpers.lua' then
             return { SetHeight = Noop, AtLeftIn = Noop, AtVerticalCenterIn = Noop, FillParent = Noop, AtCenterIn = Noop,
-                     InvScaleNumber = function(n) return n end,
+                     ScaleNumber = function(n) return n end, InvScaleNumber = function(n) return n end,
                      SetWidth = function(control, width) control.Width:Set(width) end,
                      SetDimensions = function(control, width, height)
                        if control.Width then control.Width:Set(width) control.Height:Set(height) end
@@ -152,6 +169,83 @@ namespace
         end)"
       );
       Run(source);
+    }
+
+    static std::string ReadEscapedLauncherLua(
+      const std::string& name
+    )
+    {
+      std::ifstream in(std::string(SCFA_LAUNCHER_LUA_DIR) + "/" + name, std::ios::binary);
+      EXPECT_TRUE(in.good()) << name;
+      std::string src{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+      std::string out;
+      for (const char ch : src) {
+        if (ch == '\\') {
+          out += "\\\\";
+        } else if (ch == '"') {
+          out += "\\\"";
+        } else if (ch == '\n') {
+          out += "\\n";
+        } else if (ch == '\r') {
+        } else {
+          out.push_back(ch);
+        }
+      }
+      return out;
+    }
+
+    void InstallRealAnimFling()
+    {
+      Run("RealAnimSrc = \"" + ReadEscapedLauncherLua("anim.lua") + "\"");
+      Run(R"(
+        boosts = {}
+        local capturedDriver
+        local env = setmetatable({
+          HasCommandLineArg = function() return false end,
+          GetSystemTimeSeconds = function() return 0 end,
+        }, { __index = _G })
+        env.import = function(path)
+          if path == '/lua/maui/layouthelpers.lua' then
+            return { AtLeftTopIn = function() end, ScaleNumber = function(n) return n end }
+          elseif path == '/lua/maui/group.lua' then
+            return { Group = function()
+              local g = Control()
+              function g:SetNeedsFrameUpdate(on) self.needsFrame = on end
+              capturedDriver = g
+              return g
+            end }
+          elseif path == '/lua/user/prefs.lua' then
+            return { GetOption = function() return nil end }
+          end
+          return nil
+        end
+        local fn, err = loadstring(RealAnimSrc)
+        assert(fn, err)
+        setfenv(fn, env)
+        fn()
+        local root = Control()
+        root:Place(0, 0, 1920, 1080)
+        env.Attach(root)
+        realAnim = env
+        animStub.Follow = env.Follow
+        animStub.StopFollow = env.StopFollow
+        animStub.Fling = env.Fling
+        animStub.Ensure = env.Ensure
+        animStub.ReduceMotion = env.ReduceMotion
+        animStub.Boost = function(key, on)
+          table.insert(boosts, on == true)
+          return env.Boost(key, on)
+        end
+        StepAnim = function(dt)
+          if capturedDriver and capturedDriver.needsFrame and capturedDriver.OnFrame then
+            capturedDriver:OnFrame(dt)
+          end
+        end
+        ActiveFollowers = function()
+          return env.Running()
+        end
+        Driver = function() return capturedDriver end
+      )");
     }
   };
 
@@ -226,7 +320,9 @@ namespace
     EXPECT_TRUE(Bool("return first.item.key == 'new' and first.color == 'clear' and writes == 3"));
   }
 
-  // The rows of a ring move with their items, so each has to stand at its item's place, with the light at the mouse's.
+  /**
+   * The rows of a ring move with their items, so each has to stand at its item's place, with the light at the mouse's.
+   */
   TEST_F(
     LuaLauncherWidgets,
     ARingOfRowsShowsEachItemAtItsPlaceAndTheLightUnderTheMouse
@@ -344,6 +440,31 @@ namespace
 
   TEST_F(
     LuaLauncherWidgets,
+    ANameIsCutAtTheTagsEdgeOnceAskedAndThePictureStillGivesWayFirst
+  )
+  {
+    Run(R"(
+      avatarOf = { AVeryLongName = 'a.png' }
+      avatarFiles = { ['a.png'] = '/thumbnails/a.png' }
+      tag = PlayerTag({}, 13)
+      local right = 200
+      tag.roomRight = function() return right end
+      tag:ClipName()
+      assert(tag.name.Width() == 1, tag.name.Width()) -- before it has a name
+      -- 6 units a letter: 13 of them and the picture's 46 fit in 200, the name alone doesn't in 40.
+      tag:Set({ login = 'AVeryLongName', clan = '' })
+      assert(tag.name.cut and tag.avatar.visible and tag.name.Width() == 79, tag.name.Width())
+      right = 40
+      tag:Set({ login = 'AVeryLongName', clan = '' })
+      assert(not tag.avatar.visible, 'the picture stayed beside a cut name')
+      assert(tag.name.Left() == 0 and tag.name.Width() == 40, tag.name.Width())
+      tag:Set({ login = 'Bob', clan = '' })
+      assert(tag.name.Width() == 19, tag.name.Width())
+    )");
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
     TileAndHeaderSortingShareTheSavedDirectionAndReset
   )
   {
@@ -436,7 +557,9 @@ namespace
     EXPECT_TRUE(Bool("return not handled and target == nil"));
   }
 
-  // A panel at 100,100 of 1000 by 600 on a 1920 by 1080 screen, its header the band above y 180, at least 940 by 460.
+  /**
+   * A panel at 100,100 of 1000 by 600 on a 1920 by 1080 screen, its header the band above y 180, at least 940 by 460.
+   */
   constexpr const char* kMovablePanel = R"(
     panel = Control()
     panel:Place(100, 100, 1000, 600)
@@ -454,12 +577,51 @@ namespace
     end
   )";
 
+  /**
+   * Issue #1411: the tabs under Play, one more than before, end inside their row in the longest language.
+   */
+  TEST_F(
+    LuaLauncherWidgets,
+    TheTabsOfAStripStandCloserWhereTheirRowIsShort
+  )
+  {
+    Run(R"LUA(
+      local tabs = Tabs(screen, { { 'a', 'A' }, { 'b', 'B' }, { 'c', 'C' }, { 'd', 'D' } }, Noop)
+      function tabs:IsHidden() return false end
+      for _, tab in tabs.items do
+        tab.label.Left:Set(tab.Left)
+        tab.label.Width:Set(100)
+      end
+      local function Gaps(room, first)
+        tabs.Left:Set(0)
+        tabs.Right:Set(room)
+        local ends = tabs.items[4].Right()
+        local gap = tabs.items[2].Left() - tabs.items[1].Right()
+        assert(tabs.items[4].Left() - tabs.items[3].Right() == gap)
+        return gap, ends
+      end
+      -- A page's own tabs say nothing of their room: always the same.
+      assert(Gaps(300) == 28)
+      tabs.fits = true
+      assert(Gaps(1000) == 28)
+      local gap, ends = Gaps(460)
+      assert(gap == 20 and ends == 460, gap .. ' ' .. ends)
+      assert(Gaps(300) == 10)
+      -- The number of open games beside the first takes its room too.
+      tabs.items[1].count.Width:Set(22)
+      tabs:Set('a', { a = 12 })
+      gap, ends = Gaps(490)
+      assert(gap == 20 and ends <= 490, gap .. ' ' .. ends)
+    )LUA");
+  }
+
   TEST_F(
     LuaLauncherWidgets,
     ADialogMovesByItsHeaderAndKeepsItOnTheScreen
   )
   {
     Run(kMovablePanel);
+    EXPECT_TRUE(Bool("return catcher.TouchHandle")); // a finger takes it along at once
     EXPECT_TRUE(Bool("return Mouse('ButtonPress', 500, 120)"));
     EXPECT_EQ(Num("return captures"), 1.0);
     Run("Mouse('MouseMotion', 600, 220)");
@@ -484,6 +646,8 @@ namespace
   {
     Run(R"(
       listTest = true
+      now = 0
+      function GetSystemTimeSeconds() return now end
       function ScrollMark() end
       function MapPicture(frame)
         function frame:SetMap(folder) self.map = folder end
@@ -501,8 +665,15 @@ namespace
     Run("list:ScrollLines(nil, 1)");
     EXPECT_EQ(Str("return first.map"), "beta");
     EXPECT_TRUE(Bool("return second.visible and second.map == nil"));
-    Run("list.rows[1]:HandleEvent({ Type = 'ButtonDClick', Modifiers = { Left = true } })");
+    Run("function Press(kind) list.rows[1]:HandleEvent({ Type = kind, Modifiers = { Left = true } }) end");
+    Run("Press('ButtonPress') Press('ButtonDClick')");
     EXPECT_EQ(Str("return watched"), "B");
+    // A dialog's button closes it at the first click of a double click: what the second one meets does nothing.
+    Run("watched, list.selectedKey = nil, nil now = 10 Press('ButtonDClick')");
+    EXPECT_TRUE(Bool("return watched == nil and list.selectedKey == nil"));
+    // Nor does it open the row that moved under the mouse in between, but that row is chosen.
+    Run("Press('ButtonPress') list:ScrollLines(nil, 1) Press('ButtonDClick')");
+    EXPECT_TRUE(Bool("return watched == nil and list.selectedKey == 'C'"));
     Run("list:SetItems({})");
     EXPECT_TRUE(Bool("return not first.visible and not second.visible and first.map == nil"));
   }
@@ -616,8 +787,55 @@ namespace
     EXPECT_EQ(Str("return small.panel.Width() .. 'x' .. small.panel.Height()"), "400x300");
   }
 
-  // Esc, and Back on a phone: one thing at a time, the newest first, and a dialog with more to end than its controls
-  // through its own Close. One that went with its screen counts no more.
+  /**
+   * At one depth the older dialog's controls would lie over the newer one and take its clicks and taps.
+   */
+  TEST_F(
+    LuaLauncherWidgets,
+    ADialogOpensOverThoseOpenOnTheSameScreen
+  )
+  {
+    Run(R"(
+      root = Control()
+      root.Depth:Set(10)
+      options = Modal(root, 1000, 560)
+      question = Modal(root, 500, 200)
+      elsewhere = Modal(Control(), 500, 200)
+    )");
+    EXPECT_EQ(Num("return options.Depth()"), 510.0);
+    EXPECT_EQ(Num("return question.Depth()"), 1010.0);
+    EXPECT_EQ(Num("return elsewhere.Depth()"), 500.0);
+    // One below went: the next still opens over what is left, and with nothing left at the bottom again.
+    Run("options.destroyed = true answer = Modal(root, 500, 200)");
+    EXPECT_EQ(Num("return answer.Depth()"), 1510.0);
+    Run("question.destroyed = true answer.destroyed = true options = Modal(root, 1000, 560)");
+    EXPECT_EQ(Num("return options.Depth()"), 510.0);
+  }
+
+  /**
+   * The page behind a window stays in view: its search must not take the keys that the window's fields want (Ctrl F).
+   */
+  TEST_F(
+    LuaLauncherWidgets,
+    AWindowOpenedFromAPageCountsAsOpenOverIt
+  )
+  {
+    Run(R"(
+      page, screen, window = Control(), Control(), Control()
+      function screen:GetParent() return page end
+      function window:GetParent() return screen end
+    )");
+    EXPECT_FALSE(Bool("return OpenOver(page)"));
+    Run("cover = Modal(window, 500, 200)");
+    EXPECT_TRUE(Bool("return OpenOver(page) and OpenOver(window) and not OpenOver(Control())"));
+    Run("cover.destroyed = true");
+    EXPECT_FALSE(Bool("return OpenOver(page)"));
+  }
+
+  /**
+   * Esc, and Back on a phone: one thing at a time, the newest first, and a dialog with more to end than its controls
+   * through its own Close. One that went with its screen counts no more.
+   */
   TEST_F(
     LuaLauncherWidgets,
     EscClosesTheNewestDialogFirstAndThenNothing
@@ -670,9 +888,333 @@ namespace
     EXPECT_EQ(Num("return list.first"), 16.0);
     Run("area:ScrollLines('Vert', -100)");
     EXPECT_EQ(Num("return list.first"), 1.0);
+    EXPECT_TRUE(Bool("return area.ScrollTouch == nil"));
   }
 
-  // A page 800 units wide from 36, 100; its strip of pages above it ends at 236.
+  TEST_F(
+    LuaLauncherWidgets,
+    FollowFingerSmoothScrollTouchDragsFlingsAndStops
+  )
+  {
+    InstallRealAnimFling();
+    Run(R"(
+      area = Control()
+      area:Place(0, 0, 200, 100) -- 5 visible rows -> 20 px per row
+      list = { first = 1 }
+      wheelCalls = 0
+      function list:Scrolled() return self.first, 5, 40 end
+      function list:ScrollToFloat(pos) self.first = pos end
+      function list:ScrollWheel() wheelCalls = wheelCalls + 1 end
+      FollowFinger(area, list, function(first) list:ScrollToFloat(first) end)
+    )");
+    EXPECT_TRUE(Bool("return area.ScrollTouch ~= nil"));
+    // 1:1 drag: -20 px (upward drag) moves 1.0 row forward; -10 px moves 0.5 row (no integer quantization).
+    Run("area:ScrollTouch('drag', -20)");
+    EXPECT_NEAR(Num("return list.first"), 2.0, 0.001);
+    EXPECT_TRUE(Bool("return boosts[table.getn(boosts)] == true"));
+    Run("area:ScrollTouch('drag', -10)");
+    EXPECT_NEAR(Num("return list.first"), 2.5, 0.001);
+    // Fling upward at -400 px/s: releases boost, installs follower, glides forward.
+    Run("area:ScrollTouch('fling', -400)");
+    EXPECT_TRUE(Bool("return boosts[table.getn(boosts)] == false and ActiveFollowers() == 1"));
+    Run("local before = list.first StepAnim(0.05) after = list.first");
+    EXPECT_GT(Num("return after"), 2.5);
+    // Wheel rotation cancels active fling immediately before forwarding.
+    Run("list:ScrollWheel()");
+    EXPECT_EQ(Num("return wheelCalls"), 1.0);
+    EXPECT_EQ(Num("return ActiveFollowers()"), 0.0);
+    // Stop cancels active fling immediately.
+    // It says that the list was gliding: the tap that stopped it clicks nothing. One on a list at rest does.
+    Run("area:ScrollTouch('fling', -400) stopped = area:ScrollTouch('stop', 0) again = area:ScrollTouch('stop', 0)");
+    EXPECT_EQ(Num("return ActiveFollowers()"), 0.0);
+    EXPECT_TRUE(Bool("return stopped == true and again == false"));
+    // Fling to completion settles and removes the follower automatically.
+    Run("area:ScrollTouch('fling', -400) for i = 1, 120 do StepAnim(0.05) end");
+    EXPECT_EQ(Num("return ActiveFollowers()"), 0.0);
+    EXPECT_GT(Num("return list.first"), Num("return after"));
+  }
+
+  /**
+   * An area can hold more than its rows, a heading say: the list knows the height of a row, for the drag and the fling.
+   */
+  TEST_F(
+    LuaLauncherWidgets,
+    AFingerMovesAListByTheHeightOfItsRows
+  )
+  {
+    InstallRealAnimFling();
+    Run(R"(
+      area = Control()
+      area:Place(0, 0, 200, 100) -- 5 visible rows of 16 px under a heading of 20 px
+      list = { first = 1 }
+      function list:Scrolled() return self.first, 5, 40 end
+      function list:ScrollToFloat(pos) self.first = pos end
+      function list.PixelsPerRow() return 16 end
+      FollowFinger(area, list, function(first) list:ScrollToFloat(first) end)
+      area:ScrollTouch('drag', -16)
+    )");
+    EXPECT_NEAR(Num("return list.first"), 2.0, 0.001);
+
+    // The same fling on a list whose rows are twice as high goes half as many rows.
+    Run(R"(
+      high = { first = 2 }
+      function high:Scrolled() return self.first, 5, 40 end
+      function high:ScrollToFloat(pos) self.first = pos end
+      function high.PixelsPerRow() return 32 end
+      highArea = Control()
+      highArea:Place(0, 0, 200, 100)
+      FollowFinger(highArea, high, function(first) high:ScrollToFloat(first) end)
+      area:ScrollTouch('fling', -400) highArea:ScrollTouch('fling', -400) StepAnim(0.05)
+    )");
+    EXPECT_GT(Num("return high.first"), 2.0);
+    EXPECT_NEAR(Num("return list.first - 2"), 2.0 * Num("return high.first - 2"), 0.001);
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    FollowFingerFlingSurvivesSmoothScrollJumpOnSameAreaKey
+  )
+  {
+    InstallRealAnimFling();
+    Run(R"(
+      local anim = import('/scfa/modules/lua/ui/launcher/anim.lua')
+      -- Simulate TextView / Glass.ScrollArea where the SmoothScroll key is the same control as `area`.
+      area = Control()
+      area:Place(0, 0, 200, 100)
+      area.first = 1
+      function area:Scrolled() return self.first, 5, 60 end
+      function area:ScrollToFloat(pos)
+        anim.StopFollow(self)
+        self.first = pos
+      end
+      FollowFinger(area, area, function(first) area:ScrollToFloat(first) end)
+      area:ScrollTouch('fling', -400)
+      StepAnim(0.05)
+      afterOne = area.first
+      aliveAfterOne = ActiveFollowers()
+      StepAnim(0.05)
+      afterTwo = area.first
+      for i = 1, 120 do StepAnim(0.05) end
+    )");
+    EXPECT_EQ(Num("return aliveAfterOne"), 1.0);
+    EXPECT_GT(Num("return afterOne"), 1.0);
+    EXPECT_GT(Num("return afterTwo"), Num("return afterOne"));
+    EXPECT_EQ(Num("return ActiveFollowers()"), 0.0);
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    FollowFingerTwoListsFlingIndependently
+  )
+  {
+    InstallRealAnimFling();
+    Run(R"(
+      areaA = Control()
+      areaA:Place(0, 0, 200, 100)
+      listA = { first = 1 }
+      function listA:Scrolled() return self.first, 5, 60 end
+      function listA:ScrollToFloat(pos) self.first = pos end
+      FollowFinger(areaA, listA, function(first) listA:ScrollToFloat(first) end)
+
+      areaB = Control()
+      areaB:Place(220, 0, 420, 100)
+      listB = { first = 1 }
+      function listB:Scrolled() return self.first, 5, 60 end
+      function listB:ScrollToFloat(pos) self.first = pos end
+      FollowFinger(areaB, listB, function(first) listB:ScrollToFloat(first) end)
+
+      -- Fling list A and let it glide.
+      areaA:ScrollTouch('fling', -400)
+      StepAnim(0.05)
+      aAfterFirstStep = listA.first
+      followersAfterA = ActiveFollowers()
+
+      -- Touch, drag, and fling list B while list A is still gliding.
+      areaB:ScrollTouch('stop', 0)
+      areaB:ScrollTouch('drag', -20)
+      areaB:ScrollTouch('fling', -400)
+      followersAfterB = ActiveFollowers()
+      aBeforeBothStep = listA.first
+      bBeforeBothStep = listB.first
+      StepAnim(0.05)
+      aAfterBothStep = listA.first
+      bAfterBothStep = listB.first
+
+      -- Catching list A stops only A; list B keeps gliding.
+      areaA:ScrollTouch('stop', 0)
+      followersAfterStopA = ActiveFollowers()
+      aBeforeFinalStep = listA.first
+      bBeforeFinalStep = listB.first
+      StepAnim(0.05)
+      aAfterFinalStep = listA.first
+      bAfterFinalStep = listB.first
+    )");
+    EXPECT_GT(Num("return aAfterFirstStep"), 1.0);
+    EXPECT_EQ(Num("return followersAfterA"), 1.0);
+    EXPECT_EQ(Num("return followersAfterB"), 2.0);
+    EXPECT_GT(Num("return aAfterBothStep"), Num("return aBeforeBothStep"));
+    EXPECT_GT(Num("return bAfterBothStep"), Num("return bBeforeBothStep"));
+    EXPECT_EQ(Num("return followersAfterStopA"), 1.0);
+    EXPECT_EQ(Num("return aAfterFinalStep"), Num("return aBeforeFinalStep"));
+    EXPECT_GT(Num("return bAfterFinalStep"), Num("return bBeforeFinalStep"));
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    RealAnimFlingSurvivesQuantizedApplyAndStopsOnExternalChange
+  )
+  {
+    InstallRealAnimFling();
+    Run(R"(
+      local pos = 0
+      local key = {}
+      local started = realAnim.Fling(key, -800, {
+        getState = function() return pos, 0, 2000, 1 end,
+        -- Quantize far beyond externalTol (0.001): fling must still glide using post-apply position.
+        apply = function(p) pos = math.floor(p * 20 + 0.5) / 20 end,
+      })
+      assert(started)
+      StepAnim(0.05)
+      afterOne = pos
+      aliveAfterOne = ActiveFollowers()
+      StepAnim(0.05)
+      afterTwo = pos
+      aliveAfterTwo = ActiveFollowers()
+
+      -- Simulate an external scroll jump between frames; next step must cancel the fling.
+      pos = pos + 5
+      local jumped = pos
+      StepAnim(0.05)
+      afterJump = pos
+      aliveAfterJump = ActiveFollowers()
+      jumpedPos = jumped
+    )");
+    EXPECT_EQ(Num("return aliveAfterOne"), 1.0);
+    EXPECT_GT(Num("return afterOne"), 0.0);
+    EXPECT_EQ(Num("return aliveAfterTwo"), 1.0);
+    EXPECT_GT(Num("return afterTwo"), Num("return afterOne"));
+    EXPECT_EQ(Num("return aliveAfterJump"), 0.0);
+    EXPECT_FLOAT_EQ(Num("return afterJump"), Num("return jumpedPos"));
+  }
+
+  /**
+   * The lobby opened FAF's new patch notes while its room was still being built: the room took the motion over, and the
+   * list of versions, its rows still clear, stayed empty.
+   */
+  TEST_F(
+    LuaLauncherWidgets,
+    RowsThatFadeInArriveWhenAnotherScreenTakesTheMotion
+  )
+  {
+    InstallRealAnimFling();
+    Run(R"(
+      function IsDestroyed(control) return control.destroyed == true end
+      threads = {}
+      function ForkThread(run) table.insert(threads, run) end
+      function WaitSeconds() end
+      function Rows()
+        local rows = {}
+        for i = 1, 5 do
+          rows[i] = Control()
+          rows[i].SetAlpha = function(self, alpha) self.alpha = alpha end
+        end
+        realAnim.RowsIn(rows, 14)
+        return rows
+      end
+      local function Screen()
+        local root = Control()
+        root:Place(0, 0, 1920, 1080)
+        return root
+      end
+      function Alphas(rows)
+        local text = ''
+        for _, row in rows do text = text .. row.alpha .. ' ' end
+        return text
+      end
+
+      moved = Rows()
+      StepAnim(0.05)
+      realAnim.Attach(Screen()) -- the room's
+      for i = 1, 20 do StepAnim(0.05) end
+
+      -- A window over the screen, closed while its rows fade in: they are at their end, and the screen has the motion.
+      under = realAnim.Attached()
+      realAnim.AttachOver(Screen())
+      closed = Rows()
+      local driver = Driver()
+      driver.destroyed = true
+      driver:OnDestroy()
+      for _, run in threads do run() end
+    )");
+    EXPECT_EQ(Str("return Alphas(moved)"), "1 1 1 1 1 ");
+    EXPECT_EQ(Str("return Alphas(closed)"), "1 1 1 1 1 ");
+    EXPECT_EQ(Num("return realAnim.Running()"), 0.0);
+    EXPECT_TRUE(Bool("return realAnim.Attached() == under"));
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    RealAnimFlingIsFrameRateIndependentAcross60And120Hz
+  )
+  {
+    Run("RealAnimSrc = \"" + ReadEscapedLauncherLua("anim.lua") + "\"");
+    Run(R"(
+      function MeasureFling(hz)
+        local captured
+        local env = setmetatable({
+          HasCommandLineArg = function() return false end,
+        }, { __index = _G })
+        env.import = function(path)
+          if path == '/lua/maui/layouthelpers.lua' then
+            return { AtLeftTopIn = function() end, ScaleNumber = function(n) return n end }
+          elseif path == '/lua/maui/group.lua' then
+            return { Group = function()
+              local g = Control()
+              function g:SetNeedsFrameUpdate(on) self.needsFrame = on end
+              captured = g
+              return g
+            end }
+          elseif path == '/lua/user/prefs.lua' then
+            return { GetOption = function() return nil end }
+          end
+          return nil
+        end
+        local fn, err = loadstring(RealAnimSrc)
+        assert(fn, err)
+        setfenv(fn, env)
+        fn()
+        local root = Control()
+        root:Place(0, 0, 1920, 1080)
+        env.Attach(root)
+        local pos = 0
+        local key = {}
+        local started = env.Fling(key, -800, {
+          animRoot = root,
+          getState = function() return pos, 0, 2000, 1 end,
+          apply = function(p) pos = p end,
+        })
+        assert(started)
+        local dt = 1.0 / hz
+        local frames = hz * 3
+        for i = 1, frames do
+          if captured.needsFrame and captured.OnFrame then
+            captured:OnFrame(dt)
+          end
+        end
+        return pos, captured.needsFrame and 1 or 0
+      end
+      d60, alive60 = MeasureFling(60)
+      d120, alive120 = MeasureFling(120)
+    )");
+    EXPECT_EQ(Num("return alive60"), 0.0);
+    EXPECT_EQ(Num("return alive120"), 0.0);
+    EXPECT_GT(Num("return d60"), 300.0);
+    EXPECT_NEAR(Num("return d60"), Num("return d120"), 2.0);
+  }
+
+  /**
+   * A page 800 units wide from 36, 100; its strip of pages above it ends at 236.
+   */
   constexpr const char* kPage = R"(
     page = Control()
     page:Place(36, 100, 800, 300)
@@ -725,7 +1267,9 @@ namespace
     EXPECT_EQ(Str("return list.Top() .. ',' .. detail.Top()"), "142,142");
   }
 
-  // Thirty cards of 240 by 150 units, ten apart, over 1000 by 500.
+  /**
+   * Thirty cards of 240 by 150 units, ten apart, over 1000 by 500.
+   */
   TEST_F(
     LuaLauncherWidgets,
     CardsKeepTheirSizeAndFillALowWindowsAreaAndScrollToTheLastRow
@@ -1072,6 +1616,43 @@ namespace
 
   TEST_F(
     LuaLauncherWidgets,
+    ScrollMarkWithHostPlacesBarInOuterGutterAndKeepsTouchOnArea
+  )
+  {
+    Run(R"(
+      host = Control()
+      host:Place(0, 0, 300, 240)
+      area = Control()
+      area:Place(0, 40, 290, 200)
+      list = { first = 1 }
+      function list:Scrolled() return self.first, 5, 20 end
+      function list:ScrollToFloat(first) self.first = first end
+      mark = ScrollMark(area, list, host)
+      mark:Update()
+    )");
+
+    EXPECT_TRUE(Bool("return mark.track.parent == host"));
+    EXPECT_TRUE(Bool("return mark.thumb.parent == host"));
+    EXPECT_TRUE(Bool("return mark.hit.parent == host"));
+    EXPECT_EQ(Num("return mark.track.Right()"), 300.0);
+    EXPECT_EQ(Num("return mark.thumb.Right()"), 300.0);
+    EXPECT_EQ(Num("return mark.hit.Right()"), 300.0);
+    EXPECT_EQ(Num("return mark.track.Top()"), 40.0);
+    EXPECT_EQ(Num("return mark.track.Bottom()"), 240.0);
+    EXPECT_EQ(Num("return mark.hit.Top()"), 40.0);
+    EXPECT_EQ(Num("return mark.hit.Bottom()"), 240.0);
+    EXPECT_TRUE(Bool("return area:IsScrollable('Vert') == true"));
+    EXPECT_TRUE(Bool("return area.ScrollTouch ~= nil"));
+    EXPECT_TRUE(Bool("return host.ScrollTouch == nil"));
+    // A finger on the bar, which isn't in `area`, scrolls the list as one beside it does: 40 px is a row.
+    EXPECT_TRUE(Bool("return mark.hit:IsScrollable('Vert') == true"));
+    Run("_, total, from, to = mark.hit:GetScrollValues('Vert') mark.hit:ScrollTouch('drag', -80)");
+    EXPECT_EQ(Num("return total * 100 + from * 10 + to"), 2005.0);
+    EXPECT_NEAR(Num("return list.first"), 3.0, 0.001);
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
     StackLinesAndVisibleLinesFindExactOverlap
   )
   {
@@ -1278,6 +1859,9 @@ namespace
       notchZero = RealTheme.WheelNotches({ WheelRotation = 0, WheelDelta = 120 })
     )");
 
+    // What a finger on the list goes by, whichever of the two is given to FollowFinger.
+    EXPECT_EQ(Num("return owner.PixelsPerRow()"), 25.0);
+    EXPECT_EQ(Num("return rowScroller.PixelsPerRow()"), 25.0);
     EXPECT_EQ(Num("return runningBeforeDestroy"), 1.0);
     EXPECT_EQ(Str("return cmdsDuringScroll"), "ren_BackdropMotion 1");
     EXPECT_EQ(Num("return runningAfterDestroy"), 0.0);
@@ -1518,6 +2102,94 @@ namespace
     )");
   }
 
+  /**
+   * The lobby's row of an empty seat opens its list by the first click; a slow double click's second one comes to the
+   * list's cover.
+   */
+  TEST_F(
+    LuaLauncherWidgets,
+    ADropdownPassesOnTheSecondClickOfALeftDoubleClickAndCloses
+  )
+  {
+    Run(R"(
+      local make = Control
+      function Control()
+          local control = make()
+          control.SetNeedsFrameUpdate = function() end
+          return control
+      end
+      function ScrollMark() return { Update = function() end } end
+      function screen:GetTopmostDepth() return 1 end
+      again = 0
+      function After(kind, button)
+          local list = Dropdown(Control(), { { 'Occupy' } }, function() end, { width = 100,
+              onDoubleClick = function() again = again + 1 end })
+          list:HandleEvent({ Type = kind, Modifiers = { [button] = true } })
+          assert(list.destroyed, 'still open')
+          return again
+      end
+    )");
+    EXPECT_EQ(Num("return After('ButtonPress', 'Left')"), 0.0);
+    EXPECT_EQ(Num("return After('ButtonDClick', 'Right')"), 0.0);
+    EXPECT_EQ(Num("return After('ButtonDClick', 'Left')"), 1.0);
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    ADropdownStandsWhereItWasAskedForAndInsideTheScreen
+  )
+  {
+    Run(R"(
+      local make = Control
+      function Control()
+          local control = make()
+          control.SetNeedsFrameUpdate = function() end
+          return control
+      end
+      function ScrollMark() return { Update = function() end } end
+      function screen:GetTopmostDepth() return 1 end
+      local arrow = Control()
+      function Place(left, opts)
+          arrow:Place(left, 100, 40, 28)
+          opts.width = 260
+          Dropdown(arrow, { { 'Occupy' } }, function() end, opts)
+          assert(lastPanel.fill == 'solid') -- nothing behind it shines through
+          return lastPanel.Left() .. ' ' .. lastPanel.Right() .. ' ' .. lastPanel.Top()
+      end
+    )");
+    EXPECT_EQ(Str("return Place(800, {})"), "800 1060 130");
+    EXPECT_EQ(Str("return Place(800, { alignRight = true })"), "580 840 130");
+    EXPECT_EQ(Str("return Place(100, { alignRight = true })"), "0 260 130");
+    EXPECT_EQ(Str("return Place(1880, { alignRight = true })"), "1648 1908 130");
+    EXPECT_EQ(Str("return Place(100, { mouseX = 700, mouseY = 500 })"), "700 960 502");
+    EXPECT_EQ(Str("return Place(100, { mouseX = 1900, mouseY = 1070 })"), "1648 1908 1032");
+  }
+
+  TEST_F(
+    LuaLauncherWidgets,
+    AListOfTicksKeepsThemUnderARowWithoutOne
+  )
+  {
+    Run(R"(
+      local make = Control
+      function Control()
+          local control = make()
+          control.SetNeedsFrameUpdate = function() end
+          return control
+      end
+      function ScrollMark() return { Update = function() end } end
+      function screen:GetTopmostDepth() return 1 end
+      Dropdown(Control(), { { 'Clear all' }, { 'P2P', ticked = true }, { 'Hide full', ticked = false } },
+          function() end, { width = 100 })
+      assert(table.getn(tickMarks) == 3, table.getn(tickMarks))
+      local seen = ''
+      for _, mark in tickMarks do
+          seen = seen .. tostring(mark.box.visible) .. '/' .. tostring(mark.tick.visible and true or false) .. ' '
+      end
+      assert(seen == 'false/false true/true true/false ', seen)
+    )");
+  }
+
   TEST_F(
     LuaLauncherWidgets,
     ChipsWrapAtTheirRightEdgeAndGrowUpFromTheirBottom
@@ -1562,7 +2234,9 @@ namespace
     )");
   }
 
-  // `source` as a quoted Lua string.
+  /**
+   * `source` as a quoted Lua string.
+   */
   std::string QuotedLua(
     const std::string& source
   )
@@ -1582,7 +2256,9 @@ namespace
     return out + "\"";
   }
 
-  // look.lua: Metal on a desktop, Modern on Android; the player's choice, then /launcherlook, decide over that.
+  /**
+   * look.lua: Metal on a desktop, Modern on Android; the player's choice, then /launcherlook, decide over that.
+   */
   TEST_F(
     LuaLauncherWidgets,
     TheLauncherLookFollowsThePlatformThenThePlayersChoiceThenTheFlag
@@ -1657,6 +2333,7 @@ namespace
     // a switch to a profile that chose another look: the look follows and the menus are built again, once
     Run(R"(
       threads, applied, rebuilt = {}, 0, 0
+      reopened = 0
       function ForkThread(fn) table.insert(threads, fn) end
       function WaitSeconds() end
       local baseImport = import
@@ -1666,6 +2343,9 @@ namespace
         end
         if path == '/scfa/modules/lua/ui/uiscale.lua' then
           return { CanRebuildMenus = function() return true end, RebuildMenus = function() rebuilt = rebuilt + 1 end }
+        end
+        if path == '/scfa/modules/lua/ui/game/gamemenu.lua' then
+          return { CurrentOptions = function() return {} end, ReopenOptions = function() reopened = reopened + 1 end }
         end
         return baseImport(path)
       end
@@ -1677,10 +2357,13 @@ namespace
       ),
       "modern 1 1"
     );
+    EXPECT_EQ(Num("return reopened"), 1.0);
   }
 
-  // gamemenu.lua OwnOptions: ours with the remastered look on or off; the game's own Options and Key bindings only
-  // where the game menu is the game's own too (Launcher-style menus) and with /fafmenu.
+  /**
+   * gamemenu.lua OwnOptions: ours with the remastered look on or off; the game's own Options and Key bindings only
+   * where the game menu is the game's own too (Launcher-style menus) and with /fafmenu.
+   */
   TEST_F(
     LuaLauncherWidgets,
     GameOptionsAreOursUnlessTheMenusAreTheGamesOwn
@@ -1719,9 +2402,29 @@ namespace
     EXPECT_TRUE(Bool("remastered = true return menu.OwnOptions()"));
     EXPECT_TRUE(Bool("platform, remastered = 'android', false return menu.OwnOptions()"));
     EXPECT_FALSE(Bool("fafmenu = true return menu.OwnOptions()"));
+
+    // Opened again in another look, the options stay as they were opened, and who waits for them hears of one close.
+    Run(R"(
+      told, reopened = 0, nil
+      onScreen = { opts = { modal = true, noProfile = true, onClose = function() told = told + 1 end } }
+      function onScreen:Close() if self.opts.onClose then self.opts.onClose() end end
+      menu.CurrentOptions = function() return onScreen end
+      menu.OpenOptions = function(tab, opts)
+        onScreen:Close()
+        reopened = { tab = tab, opts = opts, Close = onScreen.Close }
+        return reopened
+      end
+      menu.ReopenOptions('keys')
+    )");
+    EXPECT_TRUE(Bool("return reopened.tab == 'keys' and reopened.opts.modal and reopened.opts.noProfile"));
+    EXPECT_EQ(Num("return told"), 0.0);
+    EXPECT_EQ(Num("reopened:Close() return told"), 1.0);
+    EXPECT_FALSE(Bool("onScreen = false return menu.ReopenOptions()"));
   }
 
-  // The loader of FAF's player pictures, alone: every way a download can end.
+  /**
+   * The loader of FAF's player pictures, alone: every way a download can end.
+   */
   TEST_F(
     LuaLauncherWidgets,
     PlayerPicturesAreAskedForOnceRetriedAfterAFailureAndStopAskingWhenThereIsNone

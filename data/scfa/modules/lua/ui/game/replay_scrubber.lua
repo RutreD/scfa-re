@@ -9,6 +9,21 @@ local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local UIUtil = import('/lua/ui/uiutil.lua')
 local FlatPanel = import('/scfa/modules/lua/ui/controls/flat_panel.lua')
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local function T(text, ...)
+    local m = Lang()
+    if m then return m.T(text, unpack(arg)) end
+    return arg.n > 0 and string.format(text, unpack(arg)) or text
+end
+local function Mark(text) return text end
+
 local kGroove = 'ff26323a'
 local kPending = '7036505c'
 local kActual = 'ffffc040'
@@ -23,8 +38,8 @@ local kPlayheadHeight = 18
 local kBubbleLift = 10
 -- What a click at the time under the mouse would do, by what `SeekKind` returns.
 local kSeekLooks = {
-    load = {text = "Jump", color = 'ff7fd4ff'},
-    play = {text = "Fast forward", color = kActual},
+    load = {text = Mark("Jump"), color = 'ff7fd4ff'},
+    play = {text = Mark("Fast forward"), color = kActual},
 }
 
 Scrubber = ClassUI(Group) {
@@ -264,7 +279,7 @@ Scrubber = ClassUI(Group) {
             local x = self:XOf(tick)
             self.mHover.Left:Set(x)
             local look = kSeekLooks[self:SeekKind(tick) or '']
-            self.mBubbleText:SetText(look and LOCF("%s  %s", self.mFormat(tick), look.text) or self.mFormat(tick))
+            self.mBubbleText:SetText(look and LOCF("%s  %s", self.mFormat(tick), T(look.text)) or self.mFormat(tick))
             if look != self.mShownLook then
                 self.mShownLook = look
                 self.mBubbleText:SetColor(look and look.color or UIUtil.fontColor())

@@ -6,26 +6,27 @@
 
 namespace scfa::remote::wire
 {
-  CNameTableWriter::SInterned CNameTableWriter::Intern(
+  std::uint32_t CNameTableWriter::Intern(
     const std::string_view name
   )
   {
     if (const auto it = mIds.find(name); it != mIds.end()) {
-      return {it->second, false};
+      return it->second;
     }
     const auto id = static_cast<std::uint32_t>(mNames.size());
     mIds.emplace(std::string(name), id);
     mNames.emplace_back(name);
-    return {id, true};
+    return id;
   }
 
   void CNameTableWriter::WriteEntry(
     const std::uint32_t id,
+    const std::uint32_t clientId,
     BitWriter& writer
   ) const
   {
     const std::string& name = mNames.at(id);
-    writer.WriteVarUint(id);
+    writer.WriteVarUint(clientId);
     writer.WriteVarUint(static_cast<std::uint32_t>(name.size()));
     for (const char c : name) {
       writer.WriteBits(static_cast<unsigned char>(c), 8);

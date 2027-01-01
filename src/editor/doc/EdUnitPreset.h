@@ -15,7 +15,9 @@ namespace scfa::editor
    * position in FAFME's world units.
    */
   std::string UnitsToScunits(const std::vector<SaveUnit>& units);
-  /** A `.scunits` file's units (no names; game positions and Orientation) and their centre; the error otherwise. */
+  /**
+   * A `.scunits` file's units (no names; game positions and Orientation) and their centre; the error otherwise.
+   */
   [[nodiscard]] std::expected<void, std::string>
   UnitsFromScunits(const std::string& text, std::vector<SaveUnit>& units, float (&centre)[3]);
   /**

@@ -1,0 +1,30 @@
+name: By how much the client grows
+description: >-
+  Shows the size of what a build made beside that of master's last build, in the summary, and keeps the new sizes when master itself is
+  built (cmake/ScfaClientSize.cmake). It fails no check. The job needs `cache-mode: write`, as master's run saves.
+inputs:
+  name:
+    description: The platform, one word
+    required: true
+  files:
+    description: The files, with a comma between them
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: tmp/client-size
+        key: client-size-${{ inputs.name }}-${{ github.sha }}
+        restore-keys: client-size-${{ inputs.name }}-
+    - shell: bash
+      env:
+        NAME: ${{ inputs.name }}
+        FILES: ${{ inputs.files }}
+      run: |
+        mkdir -p tmp/client-size
+        cmake "-DFILES=$FILES" "-DKEPT=tmp/client-size/$NAME.txt" "-DSUMMARY=$GITHUB_STEP_SUMMARY" -P cmake/ScfaClientSize.cmake
+    - uses: $/.github/actions/save-cache
+      with:
+        path: tmp/client-size
+        key: client-size-${{ inputs.name }}-${{ github.sha }}

@@ -7,8 +7,10 @@
 
 namespace moho::water
 {
-  // Divide the moving window into 8 x 8 squares. Each square needs one bit per 256 sources, so two squares
-  // fit in each word. A hit only means SimCS has to run its usual exact test. Never clip an individual disc here.
+  /**
+   * Divide the moving window into 8 x 8 squares. Each square needs one bit per 256 sources, so two squares
+   * fit in each word. A hit only means SimCS has to run its usual exact test. Never clip an individual disc here.
+   */
   struct WaterSourceMask
   {
     std::uint32_t words[32]{};

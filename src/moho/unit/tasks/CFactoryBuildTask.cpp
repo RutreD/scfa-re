@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/ai/IAiTransport.h"
 #include "moho/unit/tasks/CFactoryBuildTask.h"
 
 #include <cstddef>
@@ -13,13 +14,13 @@
 #include "scfa/core/reflection/Reflection.h"
 #include "moho/ai/CAiTarget.h"
 #include "moho/ai/IAiBuilder.h"
-#include "moho/ai/IAiCommandDispatchImpl.h"
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/command/SSTITarget.h"
 #include "moho/entity/Entity.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/sim/CSimConVarBase.h"
 #include "moho/sim/CSimConVarInstanceBase.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/SUnitConstructionParams.h"
 #include "moho/unit/core/Unit.h"
@@ -66,7 +67,7 @@ namespace moho
     Unit* const rallyPointUnit
   )
     : CCommandTask(dispatchTask)
-    , mDispatch(static_cast<IAiCommandDispatchImpl*>(dispatchTask))
+    , mDispatch(dispatchTask)
     , mBlueprint(blueprint)
     , mBuildHelper("FactoryBuild", dispatchTask ? dispatchTask->mUnit : nullptr)
     , mRallyPointUnit(rallyPointUnit)
@@ -91,12 +92,14 @@ namespace moho
     );
     mUnit->mUnitVarDat.mWorkProgress = 0.0f;
 
+    // Added in our engine implementation: reported first, as a script below can end the order, which deletes the task
+    // that asked for this one.
     if (mTaskState == TASKSTATE_Complete) {
-      mBuildHelper.OnStopBuild(true);
       *mDispatchResult = static_cast<EAiResult>(1);
+      mBuildHelper.OnStopBuild(true, nullptr);
     } else {
-      mBuildHelper.OnStopBuild(false);
       *mDispatchResult = static_cast<EAiResult>(2);
+      mBuildHelper.OnStopBuild(false, nullptr);
     }
 
     mCommand.UnlinkFromOwnerChain();
@@ -118,9 +121,7 @@ namespace moho
     const scfa::RRef ownerRef{};
     archive->Read(scfa::RTypeOf<moho::CCommandTask>(), static_cast<CCommandTask*>(this), ownerRef);
 
-    CCommandTask* dispatchTask = nullptr;
-    archive->ReadPointer(&dispatchTask, &ownerRef);
-    mDispatch = static_cast<IAiCommandDispatchImpl*>(dispatchTask);
+    archive->ReadPointer(&mDispatch, &ownerRef);
 
     RUnitBlueprint* blueprint = nullptr;
     archive->ReadPointer(&blueprint, &ownerRef);
@@ -149,7 +150,7 @@ namespace moho
     archive->Write(scfa::RTypeOf<moho::CCommandTask>(), static_cast<const CCommandTask*>(this), ownerRef);
 
     scfa::RRef dispatchRef{};
-    (void)scfa::RRef_CCommandTask(&dispatchRef, static_cast<CCommandTask*>(mDispatch));
+    (void)scfa::RRef_CCommandTask(&dispatchRef, mDispatch);
     scfa::WriteRawPointer(archive, dispatchRef, scfa::TrackedPointerState::Unowned, ownerRef);
 
     archive->WritePointer<moho::RUnitBlueprint>(
@@ -183,19 +184,19 @@ namespace moho
 
   namespace
   {
-    // Copies the factory builder's command queue into `commands` (replaced by
-    // the rally-point unit's builder queue when present).
+    /**
+     * Copies the factory builder's command queue into `commands` (replaced by
+     * the rally-point unit's builder queue when present).
+     */
     void SnapshotFactoryCommandQueue(
       Unit* const factoryUnit,
-      WeakPtr<Unit>& rallyPointUnit,
+      Unit* const rallyUnit,
       fa::vector<WeakPtr<CUnitCommand>>& commands
     )
     {
       // `fa::vector<WeakPtr<CUnitCommand>>`'s copy and, between the two copies.
       commands = factoryUnit->AiBuilder->BuilderGetFactoryCommandQueue();
-      if (
-        Unit* const rallyUnit = rallyPointUnit.GetObjectPtr(); rallyUnit != nullptr && rallyUnit->AiBuilder != nullptr
-      ) {
+      if (rallyUnit != nullptr && rallyUnit->AiBuilder != nullptr) {
         commands = rallyUnit->AiBuilder->BuilderGetFactoryCommandQueue();
       }
     }
@@ -205,17 +206,18 @@ namespace moho
    * Re-queues the factory's pending builder commands onto the newly built unit, dropping TransportLoadUnits commands
    * when the built unit is AIR or NAVAL. No leading-Move suppression (the no-transport-guard path).
    */
-  void CFactoryBuildTask::InheritQueuedCommandsTo(
+  static void InheritQueuedCommandsTo(
+    Unit* const factoryUnit,
+    Unit* const rallyUnit,
     Entity* const builtUnit
   )
   {
-    Unit* const factoryUnit = mUnit;
     if (factoryUnit->AiBuilder == nullptr || factoryUnit->IsMobile()) {
       return;
     }
 
     fa::vector<WeakPtr<CUnitCommand>> commands{};
-    SnapshotFactoryCommandQueue(factoryUnit, mRallyPointUnit, commands);
+    SnapshotFactoryCommandQueue(factoryUnit, rallyUnit, commands);
 
     for (const WeakPtr<CUnitCommand>& commandLink : commands) {
       CUnitCommand* const command = commandLink.GetObjectPtr();
@@ -236,17 +238,18 @@ namespace moho
    * As InheritQueuedCommandsTo, but suppresses the leading run of Move commands (until the first non-Move command is
    * queued) so a transport-loaded unit does not drive off before loading.
    */
-  void CFactoryBuildTask::InheritCommandsTo(
+  static void InheritCommandsTo(
+    Unit* const factoryUnit,
+    Unit* const rallyUnit,
     Unit* const builtUnit
   )
   {
-    Unit* const factoryUnit = mUnit;
     if (factoryUnit->AiBuilder == nullptr || factoryUnit->IsMobile()) {
       return;
     }
 
     fa::vector<WeakPtr<CUnitCommand>> commands{};
-    SnapshotFactoryCommandQueue(factoryUnit, mRallyPointUnit, commands);
+    SnapshotFactoryCommandQueue(factoryUnit, rallyUnit, commands);
 
     bool suppressLeadingMove = true;
     for (const WeakPtr<CUnitCommand>& commandLink : commands) {
@@ -273,6 +276,10 @@ namespace moho
    */
   int CFactoryBuildTask::Execute()
   {
+    // Added in our engine implementation: a script below can end the order, which deletes this task.
+    Unit* const factory = mUnit;
+    const bool* const destroyed = mDestroyFlag;
+
     if (mHasCommand && mCommand.GetObjectPtr() == nullptr) {
       return -1;
     }
@@ -308,49 +315,62 @@ namespace moho
       if (newUnit == nullptr) {
         return 10;
       }
+      // Added in our engine implementation: the new unit's own script ended the order. It goes as one whose build is
+      // cancelled goes, or it would stay on the factory.
+      if (IsTaskDestroyed(destroyed)) {
+        if (!newUnit->DestroyQueued()) {
+          newUnit->RunScript("OnFailedToBeBuilt");
+        }
+        return 10;
+      }
 
-      newUnit->SetFireState(mUnit->mUnitVarDat.mFireState);
-      mBuildHelper.SetFocus(newUnit);
-      SIM_SharedWrite(
-        mUnit->mUnitVarDat.mUnitStates,
-        mUnit->mUnitVarDat.mUnitStates | (1ull << static_cast<std::uint32_t>(UNITSTATE_Building))
-      );
-      mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
+      if (const int wait = BeginBuild(*newUnit); wait != 0) {
+        return wait;
+      }
     }
       [[fallthrough]];
 
     case TASKSTATE_Waiting: {
       if (!mBuildHelper.IsGood()) {
-        mBuildHelper.OnStopBuild(false);
-        mTaskState = TASKSTATE_Preparing;
+        mBuildHelper.OnStopBuild(false, destroyed);
+        if (!IsTaskDestroyed(destroyed)) {
+          mTaskState = TASKSTATE_Preparing;
+        }
         return 10;
       }
-      if (!mBuildHelper.UpdateWorkProgress(mDestroyFlag)) {
+      if (!mBuildHelper.UpdateWorkProgress(destroyed)) {
         return 1;
       }
 
       Unit* const newUnit = mBuildHelper.mFocus.GetObjectPtr();
-      mBuildHelper.OnStopBuild(true);
+      const WeakPtr<Unit> rallyPointUnit = mRallyPointUnit;
+      mBuildHelper.OnStopBuild(true, destroyed);
       SIM_SharedWrite(
-        mUnit->mUnitVarDat.mUnitStates,
-        mUnit->mUnitVarDat.mUnitStates & ~(1ull << static_cast<std::uint32_t>(UNITSTATE_Building))
+        factory->mUnitVarDat.mUnitStates,
+        factory->mUnitVarDat.mUnitStates & ~(1ull << static_cast<std::uint32_t>(UNITSTATE_Building))
       );
       // Waiting -> Starting, the step the finished unit earns. Without it the
       // next tick re-enters Waiting with a build helper whose focus has just
       // been released, `IsGood()` answers false, and the case below resets to
       // Preparing -- so the factory builds the head command again, forever,
       // and never reaches Complete for the destructor to report success with.
-      mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
-
-      // Walk the guard chain to the terminal guarded unit.
-      Unit* terminalGuarded = mUnit;
-      for (;;) {
-        Unit* const next = terminalGuarded->GetGuardedUnit();
-        if (next == nullptr || next == mUnit) {
-          break;
-        }
-        terminalGuarded = next;
+      // The finished unit gets the factory's orders below also when a script ended the factory's own.
+      if (!IsTaskDestroyed(destroyed)) {
+        mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
       }
+      Unit* const rallyUnit = rallyPointUnit.GetObjectPtr();
+
+      // Added in our engine implementation: a unit the script has just stored in a carrier takes no rally orders.
+      if (SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) && newUnit != nullptr) {
+        const Unit* const carrier = newUnit->GetTransportedBy();
+        if (
+          carrier != nullptr && carrier->AiTransport != nullptr && carrier->AiTransport->TransportIsStoredUnit(newUnit)
+        ) {
+          return 0;
+        }
+      }
+
+      Unit* const terminalGuarded = LastGuardedUnit(factory);
 
       // Select a TRANSPORTATION guard that is ferrying, preferring one that is
       // not currently moving; stop at the first stationary transport.
@@ -388,10 +408,10 @@ namespace moho
         SSTICommandIssueData issueData(EUnitCommandType::UNITCOMMAND_TransportLoadUnits);
         issueData.mTarget = encodedTarget;
 
-        (void)IssueCommandToSelectedUnits(mUnit->SimulationRef, dispatchSet, issueData, false);
-        InheritCommandsTo(newUnit);
+        (void)IssueCommandToSelectedUnits(factory->SimulationRef, dispatchSet, issueData, false);
+        InheritCommandsTo(factory, rallyUnit, newUnit);
       } else {
-        InheritQueuedCommandsTo(newUnit);
+        InheritQueuedCommandsTo(factory, rallyUnit, newUnit);
       }
       return 0;
     }
@@ -418,6 +438,52 @@ namespace moho
     }
   }
 
+  int CFactoryBuildTask::BeginBuild(
+    Unit& newUnit
+  )
+  {
+    Unit* const factory = mUnit;
+    const bool* const destroyed = mDestroyFlag;
+    newUnit.SetFireState(factory->mUnitVarDat.mFireState);
+    mBuildHelper.SetFocus(&newUnit, destroyed);
+    SIM_SharedWrite(
+      factory->mUnitVarDat.mUnitStates,
+      factory->mUnitVarDat.mUnitStates | (1ull << static_cast<std::uint32_t>(UNITSTATE_Building))
+    );
+    // A factory whose script refused the unit keeps the state and waits: old recordings only play back with both.
+    if (IsTaskDestroyed(destroyed)) {
+      return 10;
+    }
+    mTaskState = static_cast<ETaskState>(static_cast<int>(mTaskState) + 1);
+    return 0;
+  }
+
+  bool AssistChainReaches(
+    Unit* const unit,
+    const Unit* const other
+  )
+  {
+    EntitySetTemplate<Unit> visited{};
+    for (Unit* next = unit; next != nullptr && !visited.Contains(next); next = next->GetGuardedUnit()) {
+      if (next == other) {
+        return true;
+      }
+      (void)visited.Add(next);
+    }
+    return false;
+  }
+
+  Unit* LastGuardedUnit(
+    Unit* unit
+  )
+  {
+    EntitySetTemplate<Unit> visited{};
+    for (Unit* next = unit; next != nullptr && !visited.Contains(next); next = next->GetGuardedUnit()) {
+      (void)visited.Add(next);
+      unit = next;
+    }
+    return unit;
+  }
 } // namespace moho
 
 namespace

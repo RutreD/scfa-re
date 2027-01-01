@@ -7,7 +7,8 @@
 
 namespace scfa::editor::test
 {
-  /** An environment variable's text, or "" when it isn't set (the tests that read retail files take their folder so).
+  /**
+   * An environment variable's text, or "" when it isn't set (the tests that read retail files take their folder so).
    */
   [[nodiscard]] inline std::string EnvText(
     const char* const name

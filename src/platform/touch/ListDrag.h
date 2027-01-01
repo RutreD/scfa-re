@@ -9,7 +9,9 @@
 
 namespace platform::touch::list_drag
 {
-  /// What FAF's GetScrollValues says of a list: all of it in lines, and the lines it shows.
+  /**
+   * What FAF's GetScrollValues says of a list: all of it in lines, and the lines it shows.
+   */
   struct Position
   {
     float rangeMin;
@@ -17,20 +19,26 @@ namespace platform::touch::list_drag
     float visibleMin;
     float visibleMax;
 
-    /// Lines to go towards the list's start.
+    /**
+     * Lines to go towards the list's start.
+     */
     [[nodiscard]] float RoomUp() const
     {
       return visibleMin - rangeMin;
     }
 
-    /// Lines to go towards the list's end.
+    /**
+     * Lines to go towards the list's end.
+     */
     [[nodiscard]] float RoomDown() const
     {
       return rangeMax - visibleMax;
     }
   };
 
-  /// One finger's drag on one list.
+  /**
+   * One finger's drag on one list.
+   */
   class ListDrag
   {
   public:
@@ -70,13 +78,17 @@ namespace platform::touch::list_drag
     float mCarried = 0;
   };
 
-  /// One finger's drag on a list that only a wheel scrolls: how far the list goes for a notch is the list's own, so the
-  /// finger turns the wheel a notch for each `notch` pixels it goes.
+  /**
+   * One finger's drag on a list that only a wheel scrolls: how far the list goes for a notch is the list's own, so the
+   * finger turns the wheel a notch for each `notch` pixels it goes.
+   */
   class WheelDrag
   {
   public:
-    /// `drag` as ListDrag::Take's. What comes back is the notches to turn, positive away from the user, which brings
-    /// the list's earlier lines as a downward drag does; what is less than a notch waits for the next move.
+    /**
+     * `drag` as ListDrag::Take's. What comes back is the notches to turn, positive away from the user, which brings
+     * the list's earlier lines as a downward drag does; what is less than a notch waits for the next move.
+     */
     [[nodiscard]] int Take(
       const float drag,
       const float notch

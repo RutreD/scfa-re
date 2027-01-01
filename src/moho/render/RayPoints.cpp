@@ -8,12 +8,15 @@
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/GpuDriven.h"
 #include "moho/console/CConCommand.h"
+#include "moho/render/RenderScale.h"
 #include "moho/render/TemporalAA.h"
 #include "moho/render/camera/GeomCamera3.h"
 
 namespace moho
 {
-  // Added in our engine implementation (ren_RayPoints): see RayPoints.h.
+  /**
+   * Added in our engine implementation (ren_RayPoints): see RayPoints.h.
+   */
   int ren_RayPoints = 1;
   int ren_RayPointsMax = static_cast<int>(kRayPointsFullHd);
 
@@ -34,9 +37,13 @@ namespace moho
       &ren_RayPointsMax
     );
 
-    /** Frames a buffer is kept after its last use: a switch tried back and forth doesn't make it anew each time. */
+    /**
+     * Frames a buffer is kept after its last use: a switch tried back and forth doesn't make it anew each time.
+     */
     constexpr std::uint32_t kRestFrames = 240U;
-    /** View sizes RayPointLog remembers: more than the views of a screen, fewer than a dragged window goes through. */
+    /**
+     * View sizes RayPointLog remembers: more than the views of a screen, fewer than a dragged window goes through.
+     */
     constexpr std::size_t kLoggedSizes = 16U;
   } // namespace
 
@@ -72,7 +79,13 @@ namespace moho
     std::uint32_t place[2] = {half, half};
     if (const TemporalAA& taa = TemporalAA::Get(); ren_RayPoints > 1 && taa.Pending()) {
       const int* const full = taa.FullRect();
-      grid.moving = full[0] == x && full[1] == y && width <= full[2] && height <= full[3];
+      // A world drawn into targets of another size has the view there (ren_RenderScale above 1).
+      const float share = REN_GetWorldDrawScale();
+      const auto along = [share](const int pixels) {
+        return static_cast<int>(static_cast<float>(pixels) * share);
+      };
+      grid.moving =
+        along(full[0]) == x && along(full[1]) == y && width <= along(full[2]) + 1 && height <= along(full[3]) + 1;
     }
     if (grid.moving) {
       const std::uint32_t turn = frame % 4U;

@@ -1,8 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Added in our engine implementation: the control methods of UiTransition.h - Control:Transition(spec),
-// Control:SetShowTransition(spec|nil), Control:SetHideTransition(spec|nil), Control:IsTransitioning().
+// Control:SetShowTransition(spec|nil), Control:SetHideTransition(spec|nil), Control:IsTransitioning() - and those of
+// UiPlacement.h: Control:SetPlacement(scale, x, y), Control:GetScreenRect().
 
+#include <cmath>
 #include <string>
 
 #include "lua/LuaObject.h"
@@ -97,6 +99,56 @@ namespace
     );
     return 1;
   }
+
+  int SetPlacementBody(
+    lua_State* const luaContext
+  )
+  {
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(luaContext);
+    lua_State* const L = state->m_state;
+    if (lua_gettop(L) != 4) {
+      luaL_error(L, "Control:SetPlacement(scale, x, y) takes three numbers");
+    }
+    const moho::UiPlacement placement{
+      static_cast<float>(luaL_checknumber(L, 2)),
+      static_cast<float>(luaL_checknumber(L, 3)),
+      static_cast<float>(luaL_checknumber(L, 4))
+    };
+    // nothing could be found again that is as good as gone
+    if (
+      !(placement.mScale >= 0.1f && placement.mScale <= 10.0f) || !std::isfinite(placement.mX) ||
+      !std::isfinite(placement.mY)
+    ) {
+      luaL_error(L, "Control:SetPlacement: a scale from 0.1 to 10 and finite x and y");
+    }
+    if (CMauiControl* const control = ControlArg(state); control != nullptr) {
+      moho::UI_SetPlacement(control, placement);
+    }
+    return 0;
+  }
+
+  int GetScreenRectBody(
+    lua_State* const luaContext
+  )
+  {
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(luaContext);
+    lua_State* const L = state->m_state;
+    if (lua_gettop(L) != 1) {
+      luaL_error(L, "Control:GetScreenRect() takes nothing");
+    }
+    CMauiControl* const control = ControlArg(state);
+    if (control == nullptr) {
+      return 0;
+    }
+    const scfa::Rect2f bounds = control->GetBoundsRect();
+    const moho::UiPlacement placement = moho::UI_PlacementInUnits(control);
+    const moho::math::Vector2f first = placement.ToScreen(bounds.x0, bounds.z0);
+    const moho::math::Vector2f last = placement.ToScreen(bounds.x1, bounds.z1);
+    for (const float value : {first.x, first.y, last.x, last.y}) {
+      lua_pushnumber(L, value);
+    }
+    return 4;
+  }
 } // namespace
 
 moho::CScrLuaInitForm* moho::func_CMauiControlTransitions_LuaFuncDef()
@@ -138,6 +190,26 @@ moho::CScrLuaInitForm* moho::func_CMauiControlTransitions_LuaFuncDef()
     &Factory::Instance(),
     "CMauiControl",
     "bool Control:IsTransitioning() - whether a transition of this control runs"
+  );
+  static CScrLuaBinder placement(
+    moho::SCR_UserLuaInitSet(),
+    "SetPlacement",
+    &SetPlacementBody,
+    &Factory::Instance(),
+    "CMauiControl",
+    "Control:SetPlacement(scale, x, y) - the control and its children are drawn at their layout times scale plus x, y "
+    "(units of the interface), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: "
+    "events and "
+    "drags reach them with points in it"
+  );
+  static CScrLuaBinder screenRect(
+    moho::SCR_UserLuaInitSet(),
+    "GetScreenRect",
+    &GetScreenRectBody,
+    &Factory::Instance(),
+    "CMauiControl",
+    "left, top, right, bottom = Control:GetScreenRect() - where the control is on the screen, in units of the "
+    "interface, its placement and those of the controls above it included"
   );
   return &transition;
 }

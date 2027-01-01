@@ -25,14 +25,18 @@ namespace
   using moho::griff::groups::IconTakesTap;
   using moho::griff::groups::Origin;
 
-  /// The units' kinds, as the game's blueprints tell them apart.
+  /**
+   * The units' kinds, as the game's blueprints tell them apart.
+   */
   struct Kind
   {};
 
   using Runs = moho::griff::groups::Runs<Kind>;
 
-  /// The groups of a book, as the icons go by them: the units of each origin that holds two or more, in the book's
-  /// order.
+  /**
+   * The groups of a book, as the icons go by them: the units of each origin that holds two or more, in the book's
+   * order.
+   */
   std::vector<std::vector<int>> Groups(
     const Book& book
   )

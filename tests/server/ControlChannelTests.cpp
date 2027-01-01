@@ -61,7 +61,9 @@ namespace
     return {reinterpret_cast<const std::uint8_t*>(text.data()), text.size()};
   }
 
-  /** Both ends after the handshake, the server's and the service's. */
+  /**
+   * Both ends after the handshake, the server's and the service's.
+   */
   struct SPair
   {
     CControlChannel server{VectorKey(), EControlRole::Server, Nonce(0x10)};
@@ -181,7 +183,9 @@ TEST(
   }
 }
 
-// Plan WP17.2: what the listener reads of a request (server/ControlListener.h).
+/**
+ * Plan WP17.2: what the listener reads of a request (server/ControlListener.h).
+ */
 TEST(
   ControlListener,
   ParsesFlatRequests
@@ -214,6 +218,10 @@ TEST(
     EXPECT_FALSE(scfa::server::ParseControlRequest(bad).has_value()) << bad;
   }
   EXPECT_EQ(scfa::server::JsonString("a\"b\\c\n\x01"), "\"a\\\"b\\\\c\\n\\u0001\"");
+  // A seat's ping (issue #1478): the first is one that isn't measured, the second a very short one.
+  EXPECT_EQ(scfa::server::JsonWhole(std::optional<std::uint32_t>()), "null");
+  EXPECT_EQ(scfa::server::JsonWhole(std::optional<std::uint32_t>(0u)), "0");
+  EXPECT_EQ(scfa::server::JsonWhole(std::optional<int>(-2)), "-2");
 }
 
 TEST(

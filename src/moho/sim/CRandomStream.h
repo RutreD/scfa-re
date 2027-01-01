@@ -25,7 +25,9 @@ namespace moho
   public:
     static scfa::RType* sType;
 
-    /// MT19937 reference seed the default constructor uses (0x1571).
+    /**
+     * MT19937 reference seed the default constructor uses (0x1571).
+     */
     static constexpr std::uint32_t kDefaultSeed = 5489u;
 
     /**

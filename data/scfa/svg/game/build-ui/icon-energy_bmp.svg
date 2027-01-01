@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" preserveAspectRatio="xMidYMid meet">
+<defs>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<g >
+<path d="M38.58 12.61A18.5 18.5 0 0 1 12.61 38.58" stroke-width="4.4" fill="none" stroke="#ffa51f"/>
+<path d="M9.42 35.39A18.5 18.5 0 0 1 35.39 9.42" stroke-width="4.4" fill="none" stroke="#ffa51f"/>
+<path d="M29 9L14 25.5H22.5L18 39L34 21.5H25Z" fill="#ffa51f" stroke="none"/>
+</g>
+</g>
+</g>
+</svg>

@@ -52,7 +52,8 @@ function KeyOf(set)
     return nil
 end
 
---- Puts the profile's keys into the game's input, with the Shift and Alt versions of the build keys.
+--- Puts the profile's keys into the game's input, with the Shift and Alt versions of the build keys, and in a game on
+--- the labels of its buttons.
 function ApplyKeys()
     if rawget(_G, 'IN_ClearKeyMap') and rawget(_G, 'IN_AddKeyMapTable') then
         IN_ClearKeyMap()
@@ -60,6 +61,9 @@ function ApplyKeys()
         IN_AddKeyMapTable(KeyMapper.GenerateHotbuildModifiers())
         if SessionIsActive() and SessionIsReplay() then
             import('/scfa/modules/lua/ui/game/replay_timeline.lua').AddKey()
+        end
+        if SessionIsActive() then
+            import('/lua/keymap/hotkeylabels.lua').init()
         end
     end
 end
@@ -368,6 +372,52 @@ local function SharedGroups(groups, id, other)
         end
     end
     return with > 0 and both / with or 0
+end
+
+-- The section of FAF's construction panel that unit `id` is in ("SORTDEFENSE").
+local function SectionOf(id)
+    for _, category in __blueprints[id].Categories or {} do
+        if string.sub(category, 1, 4) == 'SORT' then
+            return category
+        end
+    end
+end
+
+--- The building `id` and FAF's of the same use at the other techs, down from its own and on from the highest: of one of
+--- FAF's build `groups`, such as "Shields", the first of each tech that is in `buildable` and in the building's section
+--- of the construction panel (one key has the land factory and the quantum gateway). The building alone where it is not
+--- the first of its tech in any (a wall, an air staging facility), or is an experimental.
+function TechsOf(id, buildable, groups)
+    local most, own, section = { id }, TechOf(id), SectionOf(id)
+    if own == 4 then
+        return most
+    end
+    local can = {}
+    for _, other in buildable do
+        can[other] = true
+    end
+    for _, group in groups do
+        local first = {}
+        for _, other in group do
+            if can[other] and SectionOf(other) == section then
+                local tech = TechOf(other)
+                first[tech] = first[tech] or other
+            end
+        end
+        if first[own] == id then
+            local techs = {}
+            for down = 0, 2 do
+                local other = first[math.mod(own - down + 2, 3) + 1]
+                if other then
+                    table.insert(techs, other)
+                end
+            end
+            if table.getn(techs) > table.getn(most) then
+                most = techs
+            end
+        end
+    end
+    return most
 end
 
 --- The one of `candidates` with the role of unit `id`: of its tech, with the most categories in common and the fewest of

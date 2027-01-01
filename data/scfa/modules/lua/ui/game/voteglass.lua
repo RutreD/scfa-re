@@ -116,7 +116,7 @@ function Show(kind, spec)
     local function Add(node)
         table.insert(nodes, node)
     end
-    local tw = string.len(spec.title or '') * 21 * 0.3 + 30
+    local tw = Glass.WidthChars(spec.title) * 21 * 0.3 + 30
     Add({ 'picture', key = 'vtitle', depth = 5, at = { x = 18, y = 20, w = W - 36, h = 16 }, body = function()
         return P.HoloTitle(T, W / 2, 34 - 21 * 0.34, W - 60, tw)
     end })

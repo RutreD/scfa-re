@@ -66,6 +66,12 @@ namespace moho
      */
     void ReplaceConnection(INetConnection* connection);
 
+    /**
+     * Added in our engine implementation (issue #275): whether `message` says this peer's link was lost in a game that
+     * keeps the seat for it, which is then noted. Under the manager lock.
+     */
+    [[nodiscard]] bool HoldsSeat(CMessage& message);
+
   public:
     INetConnection* mConnection{nullptr};
   };

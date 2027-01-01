@@ -18,7 +18,9 @@ namespace
 
   constexpr int kSide = 65;
 
-  /** A slope rising one unit a sample from x = 0 (height 0) to x = 64, the water at 20. */
+  /**
+   * A slope rising one unit a sample from x = 0 (height 0) to x = 64, the water at 20.
+   */
   MaskGenContext Ramp()
   {
     MaskGenContext context;

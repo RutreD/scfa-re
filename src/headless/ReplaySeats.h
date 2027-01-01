@@ -35,26 +35,34 @@ namespace scfa::headless
   class CReplaySeatFeed
   {
   public:
-    /** Reads the whole recording and makes `manager`: one seat per command source, then the server's client. */
+    /**
+     * Reads the whole recording and makes `manager`: one seat per command source, then the server's client.
+     */
     CReplaySeatFeed(
       const moho::LaunchInfoBase& launchInfo,
       std::unique_ptr<scfa::Stream> recording,
       moho::CClientManagerImpl*& manager
     );
 
-    /** One per command source, in their order; the manager owns them. */
+    /**
+     * One per command source, in their order; the manager owns them.
+     */
     [[nodiscard]] const std::vector<remote::CServerClient*>& Seats() const noexcept
     {
       return mSeats;
     }
 
-    /** The last beat the recording holds. */
+    /**
+     * The last beat the recording holds.
+     */
     [[nodiscard]] std::int32_t LastBeat() const noexcept
     {
       return mLastBeat;
     }
 
-    /** What went through the seats, on one line. */
+    /**
+     * What went through the seats, on one line.
+     */
     [[nodiscard]] std::string Report() const;
 
   private:

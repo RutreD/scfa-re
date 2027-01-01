@@ -13,7 +13,9 @@ namespace
   using moho::math::Vector2f;
   using moho::math::Vector3f;
 
-  /// `fstp dword`.
+  /**
+   * `fstp dword`.
+   */
   [[nodiscard]] float Store(
     const X87Float value
   ) noexcept
@@ -21,14 +23,16 @@ namespace
     return static_cast<float>(value);
   }
 
-  /// Vector3::Dot inlined: ((x*x' + y*y') + z*z') on the stack, the result
-  /// stored.
+  /**
+   * Vector3::Dot inlined: ((x*x' + y*y') + z*z') on the stack, the result
+   * stored.
+   */
   [[nodiscard]] float Dot(
     const Vector3f& lhs,
     const Vector3f& rhs
   ) noexcept
   {
-    return Store((X87Float(lhs.x) * rhs.x + X87Float(lhs.y) * rhs.y) + X87Float(lhs.z) * rhs.z);
+    return fa::DotStored(lhs.x, lhs.y, lhs.z, rhs.x, rhs.y, rhs.z);
   }
 
   [[nodiscard]] float Dot(
@@ -36,10 +40,12 @@ namespace
     const Vector2f& rhs
   ) noexcept
   {
-    return Store(X87Float(lhs.x) * rhs.x + X87Float(lhs.y) * rhs.y);
+    return fa::DotStored(lhs.x, lhs.y, rhs.x, rhs.y);
   }
 
-  /// The inlined Vector3 operators: each lane formed on the stack and stored.
+  /**
+   * The inlined Vector3 operators: each lane formed on the stack and stored.
+   */
   [[nodiscard]] Vector3f Sub(
     const Vector3f& lhs,
     const Vector3f& rhs
@@ -65,7 +71,11 @@ namespace
     const Vector3f& vector
   ) noexcept
   {
-    return {Store(X87Float(scalar) * vector.x), Store(X87Float(scalar) * vector.y), Store(X87Float(scalar) * vector.z)};
+    return {
+      fa::MultiplyStored(scalar, vector.x),
+      fa::MultiplyStored(scalar, vector.y),
+      fa::MultiplyStored(scalar, vector.z),
+    };
   }
 
   [[nodiscard]] Vector3f Cross(
@@ -88,7 +98,9 @@ namespace
     return {lhs.x - rhs.x, lhs.y - rhs.y};
   }
 
-  /// Math<float>::FAbs inlined: `fabs` of the stored argument, stored.
+  /**
+   * Math<float>::FAbs inlined: `fabs` of the stored argument, stored.
+   */
   [[nodiscard]] float BinaryFAbs(
     const float value
   ) noexcept
@@ -96,8 +108,10 @@ namespace
     return platform::Abs(value);
   }
 
-  /// Math<float>::Sqrt: `_CIsqrt` runs `fsqrt` under 24-bit precision control,
-  /// one rounding of the root to a float.
+  /**
+   * Math<float>::Sqrt: `_CIsqrt` runs `fsqrt` under 24-bit precision control,
+   * one rounding of the root to a float.
+   */
   [[nodiscard]] float BinarySqrt(
     const float value
   ) noexcept
@@ -105,7 +119,9 @@ namespace
     return std::sqrt(value);
   }
 
-  /// Math<float>::InvSqrt: `fld1; fdivr` of the root on the stack, stored.
+  /**
+   * Math<float>::InvSqrt: `fld1; fdivr` of the root on the stack, stored.
+   */
   [[nodiscard]] float BinaryInvSqrt(
     const float value
   ) noexcept
@@ -113,8 +129,10 @@ namespace
     return Store(X87Float(1.0f) / BinarySqrt(value));
   }
 
-  /// IntrLine3Box3<float>::Clip: the products stay on the stack for the comparisons, the quotient is stored. A NaN
-  /// denominator takes the last branch.
+  /**
+   * IntrLine3Box3<float>::Clip: the products stay on the stack for the comparisons, the quotient is stored. A NaN
+   * denominator takes the last branch.
+   */
   [[nodiscard]] bool Clip(
     const float denom,
     const float numer,
@@ -143,8 +161,10 @@ namespace
     return numer <= 0.0f;
   }
 
-  /// IntrLine3Box3<float>::DoClipping. The intersection points are formed
-  /// inline.
+  /**
+   * IntrLine3Box3<float>::DoClipping. The intersection points are formed
+   * inline.
+   */
   [[nodiscard]] int DoClipping(
     float t0,
     float t1,
@@ -180,7 +200,9 @@ namespace
     return 0;
   }
 
-  /// DistVector2Box2<float>::GetSquared (the closest point is not kept).
+  /**
+   * DistVector2Box2<float>::GetSquared (the closest point is not kept).
+   */
   [[nodiscard]] float SquaredDistanceVector2Box2(
     const Vector2f& point,
     const moho::math::Box2f& box
@@ -191,11 +213,11 @@ namespace
     for (int i = 0; i < 2; ++i) {
       const float closest = Dot(diff, box.Axis[i]);
       if (closest < -box.Extent[i]) {
-        const float delta = Store(X87Float(closest) + box.Extent[i]);
-        sqrDistance = Store(X87Float(delta) * delta + sqrDistance);
+        const float delta = fa::AddStored(closest, box.Extent[i]);
+        sqrDistance = fa::MultiplyAddStored(delta, delta, sqrDistance);
       } else if (closest > box.Extent[i]) {
-        const float delta = Store(X87Float(closest) - box.Extent[i]);
-        sqrDistance = Store(X87Float(delta) * delta + sqrDistance);
+        const float delta = fa::SubtractStored(closest, box.Extent[i]);
+        sqrDistance = fa::MultiplyAddStored(delta, delta, sqrDistance);
       }
     }
     return sqrDistance;
@@ -268,9 +290,9 @@ namespace moho::math
     const float ax = BinaryFAbs(Dot(centerDiff, box.Axis[0]));
     const float ay = BinaryFAbs(Dot(centerDiff, box.Axis[1]));
     const float az = BinaryFAbs(Dot(centerDiff, box.Axis[2]));
-    const float dx = Store(X87Float(ax) - box.Extent[0]);
-    const float dy = Store(X87Float(ay) - box.Extent[1]);
-    const float dz = Store(X87Float(az) - box.Extent[2]);
+    const float dx = fa::SubtractStored(ax, box.Extent[0]);
+    const float dy = fa::SubtractStored(ay, box.Extent[1]);
+    const float dz = fa::SubtractStored(az, box.Extent[2]);
 
     if (ax <= box.Extent[0]) {
       if (ay <= box.Extent[1]) {
@@ -312,12 +334,12 @@ namespace moho::math
     for (int i = 0; i < 3; ++i) {
       closest[i] = Dot(diff, box.Axis[i]);
       if (closest[i] < -box.Extent[i]) {
-        const float delta = Store(X87Float(closest[i]) + box.Extent[i]);
-        sqrDistance = Store(X87Float(delta) * delta + sqrDistance);
+        const float delta = fa::AddStored(closest[i], box.Extent[i]);
+        sqrDistance = fa::MultiplyAddStored(delta, delta, sqrDistance);
         closest[i] = -box.Extent[i];
       } else if (closest[i] > box.Extent[i]) {
-        const float delta = Store(X87Float(closest[i]) - box.Extent[i]);
-        sqrDistance = Store(X87Float(delta) * delta + sqrDistance);
+        const float delta = fa::SubtractStored(closest[i], box.Extent[i]);
+        sqrDistance = fa::MultiplyAddStored(delta, delta, sqrDistance);
         closest[i] = box.Extent[i];
       }
     }
@@ -481,7 +503,9 @@ namespace moho::math
 
   namespace
   {
-    // IntrBox3Sphere3<float>'s private helpers, with the query's state.
+    /**
+     * IntrBox3Sphere3<float>'s private helpers, with the query's state.
+     */
     struct BoxSphereSweep
     {
       const Sphere3f& sphere;

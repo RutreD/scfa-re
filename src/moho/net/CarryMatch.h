@@ -27,4 +27,10 @@ namespace moho
    * the tokens this game was told. Every simulating PC writes the same `MatchConfig`, seed and carried players.
    */
   [[nodiscard]] std::string CarryMatchText(const LuaPlus::LuaObject& config, std::int32_t seed, const SCarryPlan& plan);
+
+  /**
+   * The only player of a lobby without a network has the id 0, which is nobody's in a match file. Gives `plan` the id 1
+   * for it and returns a copy of `config` with that id; the lobby's own stays as it is.
+   */
+  [[nodiscard]] LuaPlus::LuaObject WithLonePlayersId(const LuaPlus::LuaObject& config, SCarryPlan& plan);
 } // namespace moho

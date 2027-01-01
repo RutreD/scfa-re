@@ -36,7 +36,9 @@ namespace scfa::gal::imaging
     }
 
 #if SCFA_PLATFORM_WINDOWS
-    /** WIC needs COM on the calling thread; the loader threads may not have it. */
+    /**
+     * WIC needs COM on the calling thread; the loader threads may not have it.
+     */
     class ComScope
     {
     public:
@@ -79,7 +81,9 @@ namespace scfa::gal::imaging
          (data[0] == 0xFFU && data[1] == 0xD8U));
     }
 
-    /** RGBA8, as WIC decodes these files for the engine. */
+    /**
+     * RGBA8, as WIC decodes these files for the engine.
+     */
     HRESULT LoadWithStb(
       const std::uint8_t* const data,
       const std::size_t bytes,
@@ -126,7 +130,9 @@ namespace scfa::gal::imaging
     }
 #endif
 
-    // Luminance expands to grey RGBA as D3DX11 does (a plain R8 would read as red).
+    /**
+     * Luminance expands to grey RGBA as D3DX11 does (a plain R8 would read as red).
+     */
     constexpr DirectX::DDS_FLAGS kDdsFlags = DirectX::DDS_FLAGS_EXPAND_LUMINANCE;
 
     HRESULT LoadFile(
@@ -161,7 +167,9 @@ namespace scfa::gal::imaging
       return levels;
     }
 
-    /** The format D3DX11 decodes a file into: block-compressed and A8 files keep theirs, the rest is RGBA8. */
+    /**
+     * The format D3DX11 decodes a file into: block-compressed and A8 files keep theirs, the rest is RGBA8.
+     */
     [[nodiscard]] DXGI_FORMAT DefaultFormat(
       const DXGI_FORMAT fileFormat
     ) noexcept
@@ -248,7 +256,9 @@ namespace scfa::gal::imaging
         : DirectX::Convert(level, format, DirectX::TEX_FILTER_DEFAULT, DirectX::TEX_THRESHOLD_DEFAULT, outLevel);
     }
 
-    /** Shape for a volume at the file's size: each slice in `format`, missing levels built from the file's last one. */
+    /**
+     * Shape for a volume at the file's size: each slice in `format`, missing levels built from the file's last one.
+     */
     HRESULT ShapeVolume(
       DirectX::ScratchImage& file,
       const DXGI_FORMAT format,

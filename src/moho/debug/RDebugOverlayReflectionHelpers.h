@@ -6,6 +6,7 @@
 #include <typeinfo>
 
 #include "scfa/core/reflection/Reflection.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 namespace moho::debug_reflection
 {
@@ -38,12 +39,9 @@ namespace moho::debug_reflection
 
   template <typename TObject>
   [[nodiscard]]
-  scfa::RRef NewRef(
-    scfa::RType*& cachedType
-  )
+  scfa::RRef NewRef()
   {
-    TObject* const object = new (std::nothrow) TObject();
-    return MakeRef(object, ResolveObjectType<TObject>(cachedType));
+    return scfa::NewObjectRef<TObject>();
   }
 
   template <typename TObject>

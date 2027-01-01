@@ -28,8 +28,10 @@ namespace moho
    */
   extern int sim_DesyncRecorder;
 
-  /// Added in our engine implementation (issue #216): memory cap in MB for the recorded beats;
-  /// the oldest go first.
+  /**
+   * Added in our engine implementation (issue #216): memory cap in MB for the recorded beats;
+   * the oldest go first.
+   */
   extern int sim_DesyncRecorderMB;
 
   /**
@@ -57,18 +59,24 @@ namespace moho
    */
   extern int sim_DesyncDumpBeat;
 
-  /// Added in our engine implementation: the largest dump zip, FAF's upload limit for a desync report (10 MB).
+  /**
+   * Added in our engine implementation: the largest dump zip, FAF's upload limit for a desync report (10 MB).
+   */
   inline constexpr std::size_t kDesyncDumpMaxBytes = 10u * 1024u * 1024u;
 
-  /// Added in our engine implementation: beats a dump leaves out, the newest and the oldest.
+  /**
+   * Added in our engine implementation: beats a dump leaves out, the newest and the oldest.
+   */
   struct SDesyncDumpTrim
   {
     std::size_t mNewest = 0;
     std::size_t mOldest = 0;
   };
 
-  /// Added in our engine implementation: the beats (zip bytes each, oldest first) a dump leaves out to fit `limitBytes`
-  /// with `fixedBytes`: first the newest from index `spreadFrom` on, the beats after the mismatch, then the oldest.
+  /**
+   * Added in our engine implementation: the beats (zip bytes each, oldest first) a dump leaves out to fit `limitBytes`
+   * with `fixedBytes`: first the newest from index `spreadFrom` on, the beats after the mismatch, then the oldest.
+   */
   [[nodiscard]] SDesyncDumpTrim DESYNC_DumpBeatsToDrop(
     std::span<const std::size_t> beatBytes,
     std::size_t spreadFrom,
@@ -90,11 +98,15 @@ namespace moho
   class CDesyncRecorder
   {
   public:
-    /// Creates the recorder for `sim` when `sim_DesyncRecorder` applies to this game, or for
-    /// telemetry's checksums alone. Called once the sim exists.
+    /**
+     * Creates the recorder for `sim` when `sim_DesyncRecorder` applies to this game, or for
+     * telemetry's checksums alone. Called once the sim exists.
+     */
     static void Attach(Sim& sim);
 
-    /// Writes a dump still owed, waits for the recorder's thread and drops the recorder.
+    /**
+     * Writes a dump still owed, waits for the recorder's thread and drops the recorder.
+     */
     static void Detach(const Sim& sim);
 
     /**
@@ -103,7 +115,9 @@ namespace moho
      */
     [[nodiscard]] std::string* StateTap() noexcept;
 
-    /// The recorder recording `sim`, or null.
+    /**
+     * The recorder recording `sim`, or null.
+     */
     [[nodiscard]] static CDesyncRecorder* For(
       const Sim* const sim
     ) noexcept
@@ -111,39 +125,66 @@ namespace moho
       return sim != nullptr && sim == sSim ? sInstance : nullptr;
     }
 
-    /// The user side's session facts for the next dump header (map, game mods, replay or live game)
-    /// and for telemetry, which is sent for live multiplayer games only.
+    /**
+     * The user side's session facts for the next dump header (map, game mods, replay or live game)
+     * and for telemetry, which is sent for live multiplayer games only.
+     */
     static void SetSessionInfo(const char* mapName, const char* gameMods, bool isReplay, bool isMultiplayer);
 
-    /// Issue #218: `source`'s orders were proven altered on their way to this client.
+    /**
+     * Issue #218: `source`'s orders were proven altered on their way to this client.
+     */
     static void NoteOrdersAltered(int source);
 
-    /// Issue #218: notes the console switch values as they are before `/con` runs, so telemetry
-    /// can list the ones a player changed. Called by `TELEMETRY_Startup`.
+    /**
+     * Issue #218: notes the console switch values as they are before `/con` runs, so telemetry
+     * can list the ones a player changed. Called by `TELEMETRY_Startup`.
+     */
     static void NoteSwitchDefaults();
 
-    /// The dump file this game writes, empty until the first mismatch. Any thread.
+    /**
+     * The online game's id, from `/savereplay gpgnet://host:port/<id>/...`; empty without one. Any thread.
+     */
+    [[nodiscard]] static std::string OnlineGameId();
+
+    /**
+     * The dump file this game writes, empty until the first mismatch. Any thread.
+     */
     [[nodiscard]] static std::string DumpPath();
 
-    /// Adds one line to the dump's notes, also after the dump is written. Any thread.
+    /**
+     * Adds one line to the dump's notes, also after the dump is written. Any thread.
+     */
     static void AddNote(const std::string& line);
 
-    /// True while beats are recorded (stops once the dump is taken).
+    /**
+     * True while beats are recorded (stops once the dump is taken).
+     */
     [[nodiscard]] bool IsRecording() const noexcept;
 
-    /// One sync-log line, formatted. Sim thread.
+    /**
+     * One sync-log line, formatted. Sim thread.
+     */
     void Append(const char* format, va_list args);
 
-    /// Raw sync-log text. Sim thread.
+    /**
+     * Raw sync-log text. Sim thread.
+     */
     void Append(const char* text, std::size_t length);
 
-    /// Closes `beat`'s text (`Sim::FlushLog`); takes the dump when it is due. Sim thread.
+    /**
+     * Closes `beat`'s text (`Sim::FlushLog`); takes the dump when it is due. Sim thread.
+     */
     void EndBeat(Sim& sim, int beat);
 
-    /// One command (not an advance, source switch or checksum) decoded for `sink`'s next beat.
+    /**
+     * One command (not an advance, source switch or checksum) decoded for `sink`'s next beat.
+     */
     static void NoteCommandFor(const ICommandSink* sink) noexcept;
 
-    /// One checksum report `VerifyChecksum` compared: who sent which hash for which beat.
+    /**
+     * One checksum report `VerifyChecksum` compared: who sent which hash for which beat.
+     */
     void NoteChecksum(Sim& sim, int beat, int source, const scfa::MD5Digest& reported, const scfa::MD5Digest& ours);
 
     CDesyncRecorder(const CDesyncRecorder&) = delete;
@@ -153,23 +194,35 @@ namespace moho
   private:
     explicit CDesyncRecorder(Sim& sim);
 
-    /// Names the dump `desync_<game id>_<tag>_army<local army>.zip` next to the game log.
+    /**
+     * Names the dump `desync_<game id>_<tag>_army<local army>.zip` next to the game log.
+     */
     void ChooseDumpPath(const Sim& sim, const std::string& tag);
 
-    /// Issue #218: telemetry is on and this is a live multiplayer game.
+    /**
+     * Issue #218: telemetry is on and this is a live multiplayer game.
+     */
     [[nodiscard]] bool TelemetryApplies() const;
 
-    /// Issue #218: the attributes both telemetry records carry (game, settings, switches).
+    /**
+     * Issue #218: the attributes both telemetry records carry (game, settings, switches).
+     */
     void AddGameAttributes(const Sim& sim, CTelemetryAttributes& out) const;
 
-    /// Issue #218: one `faf.desync` record per player that disagreed at the first mismatched beat,
-    /// sent from the recorder's thread after the dump. Sim thread.
+    /**
+     * Issue #218: one `faf.desync` record per player that disagreed at the first mismatched beat,
+     * sent from the recorder's thread after the dump. Sim thread.
+     */
     void SendDesyncTelemetry(const Sim& sim);
 
-    /// Issue #218: the `faf.game.end` record. Sim thread, from `Detach`.
+    /**
+     * Issue #218: the `faf.game.end` record. Sim thread, from `Detach`.
+     */
     void SendGameEnd(const Sim& sim);
 
-    /// Stops recording and hands the dump to the recorder's thread. Sim thread.
+    /**
+     * Stops recording and hands the dump to the recorder's thread. Sim thread.
+     */
     void TakeDump(const Sim& sim);
 
     struct Impl;
@@ -185,11 +238,15 @@ namespace moho
    */
   void SIM_DescribeStateForDesync(const Sim& sim, std::string& out);
 
-  /// Added in our engine implementation (issue #216): applies `sim_DesyncTestNudgeBeat`
-  /// when its beat comes.
+  /**
+   * Added in our engine implementation (issue #216): applies `sim_DesyncTestNudgeBeat`
+   * when its beat comes.
+   */
   void SIM_ApplyDesyncTestNudge(Sim& sim);
 
-  /// Added in our engine implementation (issue #216): the sim-side `sim_ChecksumPeriod`,
-  /// for the dump header.
+  /**
+   * Added in our engine implementation (issue #216): the sim-side `sim_ChecksumPeriod`,
+   * for the dump header.
+   */
   [[nodiscard]] int SIM_GetChecksumPeriod(const Sim& sim);
 } // namespace moho

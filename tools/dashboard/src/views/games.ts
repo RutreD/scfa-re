@@ -186,7 +186,9 @@ export function gamesView(): View {
     if (!formCard.contains(form)) formCard.replaceChildren(h("div", { class: "card-head" }, h("h2", {}, "Ask for a game you host")), form);
   }
 
-  /** Map ids to suggest: the hosts' lists for those who may read them, else the maps of the lobbies the page sees. */
+  /**
+   * Map ids to suggest: the hosts' lists for those who may read them, else the maps of the lobbies the page sees.
+   */
   async function suggestMaps(): Promise<void> {
     const ids = new Map<string, string>();
     for (const lobby of store.lobbies) if (lobby.map?.id) ids.set(lobby.map.id, lobby.map.name ?? lobby.map.id);

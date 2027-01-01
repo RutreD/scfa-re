@@ -4,7 +4,7 @@ AB_PRESETS = {
     mid = { 32, 0.9, 0, 0, 0 },
     far = { 90, 1.0, 0, 0, 0 },
 }
-SNOW = { 'ren_WeatherRampSeconds 0', 'ren_Weather 2', 'ren_CloudShadows 0', 'ren_DynamicLights 0', 'ren_DynLights 3',
+SNOW = { 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 2', 'ren_CloudShadows 0', 'ren_DynamicLights 0', 'ren_DynLights 3',
     'ren_DynLightsTest 25', 'ren_HdrCurve 1', 'ren_Hdr 1', 'ren_HdrAutoExposure 0', 'ren_HdrBloom 0' }
 AB_STEPS = {
     { 'warm', SNOW, 'mid' },

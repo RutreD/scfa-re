@@ -5,6 +5,7 @@
 // in, nothing when the unit is, and a footprint too wide for a gap goes round. The cells a structure takes (its
 // occupy rects, or else its footprint) and what a taken cell leaves a mover.
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdint>
@@ -21,7 +22,9 @@ namespace
   using scfa::remote::client::PlanRoute;
   using scfa::remote::client::SRouteRequest;
 
-  /** A wall of blocked cells at x = 5 for z in [-10, 10]; every other cell is free. */
+  /**
+   * A wall of blocked cells at x = 5 for z in [-10, 10]; every other cell is free.
+   */
   [[nodiscard]] bool OpenButWall(
     const std::int32_t x,
     const std::int32_t z
@@ -30,7 +33,9 @@ namespace
     return !(x == 5 && z >= -10 && z <= 10);
   }
 
-  /** Whether the straight line from a to b keeps off the wall, sampled finely (a unit's centre, half a cell wide). */
+  /**
+   * Whether the straight line from a to b keeps off the wall, sampled finely (a unit's centre, half a cell wide).
+   */
   [[nodiscard]] bool MissesWall(
     const std::array<float, 2>& a,
     const std::array<float, 2>& b
@@ -247,4 +252,23 @@ TEST(
   EXPECT_EQ(CapsLeft(water, kTakenWater, true), 0u); // ignoring structures doesn't free the water surface
   EXPECT_EQ(CapsLeft(sub, kTakenTerrain, false), sub);
   EXPECT_EQ(CapsLeft(land, 0u, false), land);
+}
+
+TEST(
+  PredictRoute,
+  AWayPassesAStructureWithinTwoCellsOfTheUnit
+)
+{
+  using scfa::remote::client::PassesStructures;
+  using scfa::remote::client::SCellRect;
+  // A 2 x 2 generator on the cells 20 .. 21 by 20 .. 21.
+  const auto taken = [](const SCellRect& cells) {
+    return cells.x0 < 22 && cells.x1 > 20 && cells.z0 < 22 && cells.z1 > 20;
+  };
+  EXPECT_TRUE(PassesStructures(1, 1, 18.5f, 5.5f, {{18.5f, 40.5f}}, taken));               // a cell between them
+  EXPECT_FALSE(PassesStructures(1, 1, 16.5f, 5.5f, {{16.5f, 40.5f}}, taken));              // three
+  EXPECT_TRUE(PassesStructures(5, 5, 16.5f, 5.5f, {{16.5f, 40.5f}}, taken));               // a unit five cells wide
+  EXPECT_FALSE(PassesStructures(1, 1, 18.5f, 5.5f, {{18.5f, 10.5f}}, taken));              // it stops well short
+  EXPECT_TRUE(PassesStructures(1, 1, 5.5f, 5.5f, {{5.5f, 21.5f}, {40.5f, 21.5f}}, taken)); // on the second leg
+  EXPECT_FALSE(PassesStructures(1, 1, 20.5f, 20.5f, {}, taken));                           // it goes nowhere
 }

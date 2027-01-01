@@ -68,8 +68,10 @@ namespace moho
    */
   namespace
   {
-    /// Added in our engine implementation (CUIWorldMesh::DestroyAllOf): every live world mesh. Main
-    /// thread only, as the UI.
+    /**
+     * Added in our engine implementation (CUIWorldMesh::DestroyAllOf): every live world mesh. Main
+     * thread only, as the UI.
+     */
     std::set<CUIWorldMesh*>& LiveWorldMeshes()
     {
       static auto* const live = new std::set<CUIWorldMesh*>();

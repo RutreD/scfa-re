@@ -1,7 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-// Added in our engine implementation: see UiVecSvg.h. The steps follow tools/ui-vec/vecpack.py one for one, in
-// doubles, so both make the same pack from the same file.
+// Added in our engine implementation: see UiVecSvg.h. All in doubles, and rounded only when the pack is built.
 #include "moho/ui/UiVecSvg.h"
 
 #include <algorithm>
@@ -83,7 +82,9 @@ namespace moho
       return RStrip(s, chars);
     }
 
-    /** Python's float(): surrounding spaces allowed, the rest must be one number. */
+    /**
+     * Python's float(): surrounding spaces allowed, the rest must be one number.
+     */
     double ToNumber(
       const std::string_view text
     )
@@ -100,7 +101,9 @@ namespace moho
       return value;
     }
 
-    /** The length of the number [-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)? at `at`, or 0. */
+    /**
+     * The length of the number [-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)? at `at`, or 0.
+     */
     std::size_t MatchNumber(
       const std::string_view s,
       const std::size_t at
@@ -154,7 +157,9 @@ namespace moho
       return !s.empty() && MatchNumber(s, 0) == s.size();
     }
 
-    /** Every number in `text`, as the converter's NUM.findall. */
+    /**
+     * Every number in `text`.
+     */
     std::vector<double> Numbers(
       const std::string_view text
     )
@@ -171,7 +176,9 @@ namespace moho
       return out;
     }
 
-    /** Python's round() to an int: halves to even. */
+    /**
+     * Python's round() to an int: halves to even.
+     */
     long long RoundHalfEven(
       const double v
     )
@@ -254,7 +261,9 @@ namespace moho
         mAt = found + end.size();
       }
 
-      // comments, processing instructions, doctypes and spaces between elements
+      /**
+       * comments, processing instructions, doctypes and spaces between elements
+       */
       void Misc()
       {
         for (;;) {
@@ -515,7 +524,7 @@ namespace moho
     {
       Matrix m = kIdentity;
       std::size_t i = 0;
-      // the converter's ([a-zA-Z]+)\s*\(([^)]*)\), found anywhere
+      // ([a-zA-Z]+)\s*\(([^)]*)\), found anywhere
       while (i < text.size()) {
         if (!std::isalpha(static_cast<unsigned char>(text[i]))) {
           ++i;
@@ -671,7 +680,9 @@ namespace moho
       return std::atan2(ux * vy - uy * vx, ux * vx + uy * vy);
     }
 
-    /** SVG endpoint arc to cubics (the SVG spec's appendix: centre form, then quarter-turn pieces). */
+    /**
+     * SVG endpoint arc to cubics (the SVG spec's appendix: centre form, then quarter-turn pieces).
+     */
     std::vector<Segment> ArcToCubics(
       const UiVecPointD p0,
       double rx,
@@ -750,7 +761,9 @@ namespace moho
       return out;
     }
 
-    /** The converter's parse_path state: subpaths of segments, a move closing the one before. */
+    /**
+     * What a path has made so far: subpaths of segments, a move closing the one before.
+     */
     struct PathBuilder
     {
       std::vector<Subpath> subpaths;
@@ -1245,8 +1258,10 @@ namespace moho
       return CloseTo(a.x, b.x) && CloseTo(a.y, b.y);
     }
 
-    /** A flat- or square-ended stroke's quadratics with an end marker (all three points at the end) before and after
-     *  each open run of joined segments; a run ending where it starts is closed and gets none. */
+    /**
+     * A flat- or square-ended stroke's quadratics with an end marker (all three points at the end) before and after
+     * each open run of joined segments; a run ending where it starts is closed and gets none.
+     */
     std::vector<UiVecQuadD> WithEndMarkers(
       const std::vector<UiVecQuadD>& quads
     )
@@ -1317,14 +1332,18 @@ namespace moho
       return std::find(std::begin(kKeys), std::end(kKeys), key) != std::end(kKeys);
     }
 
-    /** What an element hands down: its style keys, the opacity multiplied in from above, blur and opacity group. */
+    /**
+     * What an element hands down: its style keys, the opacity multiplied in from above, blur and opacity group.
+     */
     struct Style
     {
       std::map<std::string, std::string, std::less<>> keys;
       double opacityMul = 1.0;
       std::optional<double> blur;
       std::optional<std::pair<std::uint32_t, double>> group;
-      // the clip outline in force (its number and bounds): what is drawn under it shows only inside it
+      /**
+       * the clip outline in force (its number and bounds): what is drawn under it shows only inside it
+       */
       std::optional<std::pair<std::uint32_t, std::array<double, 4>>> clip;
 
       [[nodiscard]] const std::string* Get(
@@ -1452,7 +1471,9 @@ namespace moho
       }
     }
 
-    /** A pattern drawn as horizontal stripes: `height` tall every `period`, the first starting at `start`. */
+    /**
+     * A pattern drawn as horizontal stripes: `height` tall every `period`, the first starting at `start`.
+     */
     struct Stripes
     {
       double period = 0.0;
@@ -1470,7 +1491,9 @@ namespace moho
       return v != nullptr && !v->empty();
     }
 
-    /** Patterns (only one rect across the whole tile: stripes) and clip paths by id, in document order. */
+    /**
+     * Patterns (only one rect across the whole tile: stripes) and clip paths by id, in document order.
+     */
     void CollectDefs(
       const Element& el,
       std::map<std::string, Stripes, std::less<>>& patterns,
@@ -1732,7 +1755,9 @@ namespace moho
         return quads;
       }
 
-      /** A clip-path reference: its outline as a clip layer; true when it hides everything. */
+      /**
+       * A clip-path reference: its outline as a clip layer; true when it hides everything.
+       */
       bool StartClip(
         const std::string& raw,
         const Matrix& m,

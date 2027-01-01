@@ -20,6 +20,7 @@
 #include <bit>
 #include <cstring>
 
+#include "platform/NanSign.h"
 #include "platform/PlatformDefines.h"
 
 #if SCFA_ARCH_X86 || SCFA_ARCH_X64
@@ -28,6 +29,15 @@
 #include <arm_neon.h>
 #endif
 
+/**
+ * GUARDED(sim-parity): four numbers at once give the bits of one after another.
+ * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/math/simd.md#four-lanes
+ * - **Differs:** SSE2 on x86 and x86-64, NEON on ARM64, plain floats elsewhere.
+ * - **Right:** the scalar expression's bits, NaN included.
+ * - **Use:** moho::math::simd
+ * - **Never:** a fused product and sum, an estimate of a reciprocal or root, or a sum across the lanes.
+ * - **Test:** MathTypes.SimdMatchesScalar, NanSign.TheSizesOfFourLanesAreThoseOfOne
+ */
 namespace moho::math::simd
 {
 #if SCFA_ARCH_X86 || SCFA_ARCH_X64
@@ -46,7 +56,9 @@ namespace moho::math::simd
   {
     _mm_storeu_ps(p, v);
   }
-  /** x, y, z into lanes 0-2 and zero into lane 3; reads exactly 12 bytes. */
+  /**
+   * x, y, z into lanes 0-2 and zero into lane 3; reads exactly 12 bytes.
+   */
   [[nodiscard]] inline Float4 Load3(
     const float* const p
   ) noexcept
@@ -54,7 +66,9 @@ namespace moho::math::simd
     const __m128 xy = _mm_castpd_ps(_mm_load_sd(reinterpret_cast<const double*>(p)));
     return _mm_movelh_ps(xy, _mm_load_ss(p + 2));
   }
-  /** Lanes 0-2 to x, y, z; writes exactly 12 bytes. */
+  /**
+   * Lanes 0-2 to x, y, z; writes exactly 12 bytes.
+   */
   inline void Store3(
     float* const p,
     const Float4 v
@@ -90,21 +104,29 @@ namespace moho::math::simd
   {
     return _mm_mul_ps(a, b);
   }
-  /** `-a` per lane: the sign bit flipped, as the scalar negation does. */
+  /**
+   * `-a` per lane as the original has it, a subtraction: a NaN keeps its sign (platform::Minus).
+   */
   [[nodiscard]] inline Float4 Neg(
     const Float4 a
   ) noexcept
   {
-    return _mm_xor_ps(a, _mm_set1_ps(-0.0f));
+    Float4 zero = _mm_set1_ps(-0.0f);
+    __asm__("" : "+x"(zero));
+    return _mm_sub_ps(zero, a);
   }
-  /** `fabs(a)` per lane: the sign bit cleared, as fabs does. */
+  /**
+   * `fabs(a)` per lane: the sign bit cleared, as fabs does.
+   */
   [[nodiscard]] inline Float4 Abs(
     const Float4 a
   ) noexcept
   {
     return _mm_andnot_ps(_mm_set1_ps(-0.0f), a);
   }
-  /** `a < b ? a : b` per lane (minps is defined as exactly that). */
+  /**
+   * `a < b ? a : b` per lane (minps is defined as exactly that).
+   */
   [[nodiscard]] inline Float4 Min(
     const Float4 a,
     const Float4 b
@@ -112,7 +134,9 @@ namespace moho::math::simd
   {
     return _mm_min_ps(a, b);
   }
-  /** `a > b ? a : b` per lane (maxps is defined as exactly that). */
+  /**
+   * `a > b ? a : b` per lane (maxps is defined as exactly that).
+   */
   [[nodiscard]] inline Float4 Max(
     const Float4 a,
     const Float4 b
@@ -120,7 +144,9 @@ namespace moho::math::simd
   {
     return _mm_max_ps(a, b);
   }
-  /** Lane masks: all ones where the comparison holds (false for NaN). */
+  /**
+   * Lane masks: all ones where the comparison holds (false for NaN).
+   */
   [[nodiscard]] inline Float4 CmpLt(
     const Float4 a,
     const Float4 b
@@ -142,7 +168,9 @@ namespace moho::math::simd
   {
     return _mm_or_ps(a, b);
   }
-  /** `mask ? a : b` per lane. */
+  /**
+   * `mask ? a : b` per lane.
+   */
   [[nodiscard]] inline Float4 Select(
     const Float4 mask,
     const Float4 a,
@@ -151,14 +179,18 @@ namespace moho::math::simd
   {
     return _mm_or_ps(_mm_and_ps(mask, a), _mm_andnot_ps(mask, b));
   }
-  /** Bit i set when lane i's mask is set. */
+  /**
+   * Bit i set when lane i's mask is set.
+   */
   [[nodiscard]] inline int SignBits(
     const Float4 mask
   ) noexcept
   {
     return _mm_movemask_ps(mask);
   }
-  /** (a[I0], a[I1], b[I2], b[I3]). */
+  /**
+   * (a[I0], a[I1], b[I2], b[I3]).
+   */
   template <int I0, int I1, int I2, int I3>
   [[nodiscard]] inline Float4 Shuffle(
     const Float4 a,
@@ -167,7 +199,9 @@ namespace moho::math::simd
   {
     return _mm_shuffle_ps(a, b, _MM_SHUFFLE(I3, I2, I1, I0));
   }
-  /** Lane 0 from `a`, lanes 1-3 from `b`. */
+  /**
+   * Lane 0 from `a`, lanes 1-3 from `b`.
+   */
   [[nodiscard]] inline Float4 BlendLane0(
     const Float4 a,
     const Float4 b
@@ -236,7 +270,9 @@ namespace moho::math::simd
     const Float4 a
   ) noexcept
   {
-    return vnegq_f32(a);
+    Float4 zero = vdupq_n_f32(-0.0f);
+    __asm__("" : "+w"(zero));
+    return vsubq_f32(zero, a);
   }
   [[nodiscard]] inline Float4 Abs(
     const Float4 a
@@ -275,7 +311,9 @@ namespace moho::math::simd
   {
     return vbslq_f32(vreinterpretq_u32_f32(mask), a, b);
   }
-  // vminq/vmaxq return NaN when either lane is NaN; the scalar select doesn't.
+  /**
+   * vminq/vmaxq return NaN when either lane is NaN; the scalar select doesn't.
+   */
   [[nodiscard]] inline Float4 Min(
     const Float4 a,
     const Float4 b
@@ -401,7 +439,7 @@ namespace moho::math::simd
   ) noexcept
   {
     return Lanes([&](const int i) {
-      return -a.v[i];
+      return platform::Minus(a.v[i]);
     });
   }
   [[nodiscard]] inline Float4 Abs(

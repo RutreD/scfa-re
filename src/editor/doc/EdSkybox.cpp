@@ -11,7 +11,9 @@ namespace scfa::editor
 {
   namespace
   {
-    // JsonUtility writes a Color as {r, g, b, a}.
+    /**
+     * JsonUtility writes a Color as {r, g, b, a}.
+     */
     std::string ColorText(
       const float (&rgb)[3],
       const std::string& indent

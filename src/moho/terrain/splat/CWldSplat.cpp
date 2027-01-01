@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <new>
@@ -11,6 +12,7 @@
 #include <string_view>
 #include <vector>
 
+#include "platform/NanSign.h"
 #include "scfa/core/containers/FastVector.h"
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/BinaryWriter.h"
@@ -55,7 +57,128 @@ namespace moho
       "black patch. 0 (the default) draws every one; Options > Video > Fewer piled-up scorch marks sets 3.",
       &ren_SplatStack
     );
+
+    /**
+     * A SplatStackGrid cell's side: about what the inner half of a large tread mark takes.
+     */
+    constexpr float kStackCell = 4.0f;
+    /**
+     * A splat over more cells than this is held against each new one instead of being in all of them.
+     */
+    constexpr int kMostStackCells = 1024;
+
+    [[nodiscard]] std::int16_t StackCell(
+      const float place
+    ) noexcept
+    {
+      // Past every map, and where a place that is no number goes.
+      constexpr float kFar = 32000.0f;
+      return static_cast<std::int16_t>(std::max(-kFar, std::min(kFar, std::floor(place / kStackCell))));
+    }
+
+    [[nodiscard]] std::uint32_t StackCellKey(
+      const std::int16_t x,
+      const std::int16_t z
+    ) noexcept
+    {
+      return static_cast<std::uint32_t>(static_cast<std::uint16_t>(x)) << 16U | static_cast<std::uint16_t>(z);
+    }
   } // namespace
+
+  void SplatStackGrid::TakeOut(
+    std::vector<Spot>& spots,
+    const CWldSplat* const splat
+  )
+  {
+    if (const auto at = std::ranges::find(spots, splat, &Spot::splat); at != spots.end()) {
+      *at = spots.back();
+      spots.pop_back();
+    }
+  }
+
+  void SplatStackGrid::Add(
+    CWldSplat& splat
+  )
+  {
+    using In = CWldSplat::StackCells::In;
+    CWldSplat::StackCells& cells = splat.mStackCells;
+    if (cells.in != In::Nowhere) {
+      return;
+    }
+    // A little more than the inner half, for the rounding of a place at its edge.
+    const Spot spot{
+      (splat.mBoundsMinX + splat.mBoundsMaxX) * 0.5f,
+      (splat.mBoundsMinZ + splat.mBoundsMaxZ) * 0.5f,
+      (splat.mBoundsMaxX - splat.mBoundsMinX) * 0.25f + 0.01f,
+      (splat.mBoundsMaxZ - splat.mBoundsMinZ) * 0.25f + 0.01f,
+      &splat
+    };
+    cells = {
+      StackCell(spot.x - spot.halfX),
+      StackCell(spot.z - spot.halfZ),
+      StackCell(spot.x + spot.halfX),
+      StackCell(spot.z + spot.halfZ),
+      In::Cells
+    };
+    if ((cells.x1 - cells.x0 + 1) * (cells.z1 - cells.z0 + 1) > kMostStackCells) {
+      cells.in = In::Wide;
+      mWide.push_back(spot);
+      return;
+    }
+    for (int x = cells.x0; x <= cells.x1; ++x) {
+      for (int z = cells.z0; z <= cells.z1; ++z) {
+        mCells[StackCellKey(static_cast<std::int16_t>(x), static_cast<std::int16_t>(z))].push_back(spot);
+      }
+    }
+  }
+
+  void SplatStackGrid::Remove(
+    CWldSplat& splat
+  )
+  {
+    using In = CWldSplat::StackCells::In;
+    CWldSplat::StackCells& cells = splat.mStackCells;
+    if (cells.in == In::Wide) {
+      TakeOut(mWide, &splat);
+    } else if (cells.in == In::Cells) {
+      for (int x = cells.x0; x <= cells.x1; ++x) {
+        for (int z = cells.z0; z <= cells.z1; ++z) {
+          TakeOut(mCells[StackCellKey(static_cast<std::int16_t>(x), static_cast<std::int16_t>(z))], &splat);
+        }
+      }
+    }
+    cells.in = In::Nowhere;
+  }
+
+  void SplatStackGrid::Collect(
+    const float x,
+    const float z,
+    std::vector<CWldSplat*>& under
+  ) const
+  {
+    const auto look = [&](const std::vector<Spot>& spots) {
+      for (const Spot& spot : spots) {
+        if (platform::Abs(x - spot.x) <= spot.halfX && platform::Abs(z - spot.z) <= spot.halfZ) {
+          under.push_back(spot.splat);
+        }
+      }
+    };
+    if (const auto cell = mCells.find(StackCellKey(StackCell(x), StackCell(z))); cell != mCells.end()) {
+      look(cell->second);
+    }
+    look(mWide);
+  }
+
+  void SplatStackGrid::Clear(
+    const fa::vector<CWldSplat*>& splats
+  )
+  {
+    mCells.clear();
+    mWide.clear();
+    for (CWldSplat* const splat : splats) {
+      splat->mStackCells.in = CWldSplat::StackCells::In::Nowhere;
+    }
+  }
 } // namespace moho
 
 namespace
@@ -73,8 +196,10 @@ namespace
   constexpr std::int32_t kSplatAtlasSize = 2048;
   constexpr std::int32_t kRetailSplatAtlasSize = 1024;
 
-  /// True when a decal texture reference already names an absolute location - a UNC share, a drive-qualified path, or a
-  /// rooted one - and so must be used exactly as the sim spelled it.
+  /**
+   * True when a decal texture reference already names an absolute location - a UNC share, a drive-qualified path, or a
+   * rooted one - and so must be used exactly as the sim spelled it.
+   */
   [[nodiscard]] bool IsAbsoluteTextureReference(
     const char* const path
   ) noexcept
@@ -116,7 +241,9 @@ namespace
     return resolved;
   }
 
-  /// The transform lanes every incoming decal record carries.
+  /**
+   * The transform lanes every incoming decal record carries.
+   */
   void ApplyDecalRecordTransform(
     moho::CWldTerrainDecal& decal,
     const moho::SDecalInfo& record
@@ -405,6 +532,21 @@ namespace moho
     return mSplats[static_cast<std::size_t>(index)];
   }
 
+  void CDecalManager::UpdateStackGrid()
+  {
+    const bool on = ren_SplatStack > 0;
+    if (on == mStackGridOn) {
+      return;
+    }
+    mStackGridOn = on;
+    mStackGrid.Clear(mSplats);
+    if (on) {
+      for (CWldSplat* const splat : mSplats) {
+        mStackGrid.Add(*splat);
+      }
+    }
+  }
+
   /**
    * Added in our engine implementation (ren_SplatStack): drops the splat just added when its middle already lies under
    * that many drawn splats, handing its remove tick to the longest-lasting of them; true when it was dropped.
@@ -426,16 +568,11 @@ namespace moho
     const SplatFootprint addedFootprint{
       added->mBoundsMinX, added->mBoundsMinZ, added->mBoundsMaxX, added->mBoundsMaxZ, removeTick, true
     };
-    // The splats whose boxes hold the new one's middle (their boxes span heights 0 to 128).
-    scfa::fastvector<CWldTerrainDecal*> under;
-    const SphereBoundsProbe probe{{x, 64.0f, z}, 0.01f};
-    (void)mSpatialDb.CollectInSphere(under, static_cast<EEntityType>(kSplatSpatialEntityType), probe);
+    std::vector<CWldSplat*> under;
+    mStackGrid.Collect(x, z, under);
     const std::ptrdiff_t keeper =
       FindSplatStackKeeper(addedFootprint, under.size(), ren_SplatStack, [&](const std::size_t i) {
-      const CWldTerrainDecal* const splat = under[i];
-      if (splat == nullptr || splat == added) {
-        return SplatFootprint{0.0f, 0.0f, 0.0f, 0.0f, 0, false};
-      }
+      const CWldSplat* const splat = under[i];
       return SplatFootprint{
         splat->mBoundsMinX,
         splat->mBoundsMinZ,
@@ -455,7 +592,7 @@ namespace moho
     if (keeper < 0) {
       return false;
     }
-    CWldTerrainDecal* const longest = under[static_cast<std::size_t>(keeper)];
+    CWldSplat* const longest = under[static_cast<std::size_t>(keeper)];
     longest->mRemoveTick = std::max(longest->mRemoveTick, removeTick);
     longest->mCurrentAlpha = 1.0f;
     mSplats.pop_back();
@@ -472,6 +609,7 @@ namespace moho
   )
   {
     const scfa::gal::CpuProfileScope profile("DecalAdd"); // FAF instrumentation (scfa/gal/RenderProfiler.h)
+    UpdateStackGrid();
     for (const SDecalInfo* record = decals.begin(); record != decals.end(); ++record) {
       const bool isSplat = record->mIsSplat != 0u;
       // Added in our engine implementation (ren_HitMarks): a crater there is the scorch, drawn in place of it
@@ -500,6 +638,9 @@ namespace moho
           )
         ) {
           continue;
+        }
+        if (mStackGridOn) {
+          mStackGrid.Add(*mSplats.back());
         }
         decal->mType = WldTerrainDecalType_Albedo;
         decal->SetName(resolvedNames[0], 0);
@@ -534,7 +675,8 @@ namespace moho
 
   /**
    * Scans all active decals for each requested runtime handle and marks
-   * matching decals for deferred removal.
+   * matching decals for deferred removal. Added in our engine implementation: a handle no decal has ends the splat
+   * that has it, when that splat has no end tick of its own.
    */
   void CDecalManager::RemoveDecals(
     const fa::vector<std::uint32_t>& decalHandles
@@ -550,20 +692,36 @@ namespace moho
     wanted.erase(std::unique(wanted.begin(), wanted.end()), wanted.end());
     std::vector<bool> found(wanted.size());
     std::size_t left = wanted.size();
-    for (CWldTerrainDecal* const decal : mDecals) {
-      const std::uint32_t handle = static_cast<std::uint32_t>(decal->mDecalHandle);
+    // True when `decalHandle` is wanted and nothing has taken it yet.
+    const auto take = [&](const std::int32_t decalHandle) {
+      const std::uint32_t handle = static_cast<std::uint32_t>(decalHandle);
       const auto at = std::lower_bound(wanted.begin(), wanted.end(), handle);
       if (at == wanted.end() || *at != handle) {
-        continue;
+        return false;
       }
       const std::size_t index = static_cast<std::size_t>(at - wanted.begin());
       if (found[index]) {
-        continue;
+        return false;
       }
       found[index] = true;
-      decal->mRemoveTick = 1;
-      if (--left == 0U) {
-        break;
+      --left;
+      return true;
+    };
+    for (CWldTerrainDecal* const decal : mDecals) {
+      if (take(decal->mDecalHandle)) {
+        decal->mRemoveTick = 1;
+        if (left == 0U) {
+          break;
+        }
+      }
+    }
+    // Added in our engine implementation: a game on our server relies on these handles for a splat that came with no
+    // end tick (its end was past this client's clock). A splat with an end tick of its own keeps it, so an ordinary
+    // game does not change.
+    for (auto* splatIt = mSplats.begin(); left != 0U && splatIt != mSplats.end(); ++splatIt) {
+      CWldSplat* const splat = *splatIt;
+      if (splat->mRemoveTick <= 0 && take(splat->mDecalHandle)) {
+        splat->mRemoveTick = 1;
       }
     }
   }
@@ -737,20 +895,22 @@ namespace moho
       ++decalIt;
     }
 
-    auto* splatIt = mSplats.begin();
-    while (splatIt != mSplats.end()) {
-      CWldSplat* const splat = *splatIt;
+    // Changed in our engine implementation: one pass that closes the gaps. An erase for each splat that goes moved all
+    // the ones after it each time, up to 75 ms of a beat as the tread marks of 1000 units ran out.
+    std::size_t kept = 0;
+    for (std::size_t at = 0; at < mSplats.size(); ++at) {
+      CWldSplat* const splat = mSplats[at];
       if (splat != nullptr && splat->mRemoveTick > 0 && tick > splat->mRemoveTick) {
         splat->mCurrentAlpha = MoveAlphaTowardZero(splat->mCurrentAlpha, 0.03f);
         if (splat->mCurrentAlpha == 0.0f) {
+          mStackGrid.Remove(*splat);
           delete splat;
-          splatIt = mSplats.erase(splatIt);
           continue;
         }
       }
-
-      ++splatIt;
+      mSplats[kept++] = splat;
     }
+    mSplats.resize(kept);
   }
 
   void CDecalManager::RemoveAllDecals()
@@ -758,6 +918,7 @@ namespace moho
     while (!mDecals.empty()) {
       (void)RemoveDecalFromManagerAndReturnNextSlot(*this, mDecals.end()[-1]);
     }
+    mStackGrid.Clear(mSplats);
     for (CWldSplat* const splat : mSplats) {
       delete splat;
     }
@@ -1093,16 +1254,7 @@ namespace moho
       return;
     }
 
-    // against each node's value (isNil), tracks the last-visited
-    // node and descent direction, and on reaching a leaf either returns the
-    // existing equal node with second=false (duplicate area, matching this loop's
-    // "if (seenAreas.insert(area).second)" guard) or calls buy_node+link
-    // (insert_at, below) and returns the fresh node with second=true. Was wrongly
-    // classified external_dependency ("all-external-callees thunk... no engine
-    // references") -- the body is pure std::set<float> RB-tree descent with no
-    // third-party calls at all. Reached directly from seenAreas.insert(area)
-    // below.
-    // Calls buy_node then repairs red-red violations.
+    // Each area counts once, however many decals have it.
     std::set<float> seenAreas;
     std::vector<float> distinctAreas;
 

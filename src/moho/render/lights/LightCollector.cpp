@@ -59,8 +59,10 @@ namespace moho::lights
       return model::Power(intensity, radius);
     }
 
-    // 0..1 envelope: linear fade-in over `inTicks` after birth, full during the life, linear fade-out over `outTicks`
-    // after it.
+    /**
+     * 0..1 envelope: linear fade-in over `inTicks` after birth, full during the life, linear fade-out over `outTicks`
+     * after it.
+     */
     float Envelope(
       const float age,
       const float life,
@@ -114,6 +116,9 @@ namespace moho::lights
   {
     const int q = quality < model::kOff ? model::kOff : (quality > model::kUltra ? model::kUltra : quality);
     quality_ = q;
+    if (q == model::kOff) {
+      return; // Off takes nothing in and shows nothing; what is stored comes back in a paused game, or runs out
+    }
     // A lower level no longer admits some of what is stored (the class of an entry never changes, so one check is
     // enough).
     const std::size_t before = pool_.size();

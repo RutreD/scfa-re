@@ -7,9 +7,8 @@ do
     local setNewTexture = Bitmap.SetNewTexture
     local chrome = nil
     Bitmap.SetNewTexture = function(self, texture, border)
-        -- the path asked for, and whether the design's drawing took its place: a status bar reads both to know its
-        -- fill (/lua/maui/statusbar.lua)
-        rawset(self, '_scfaTexture', type(texture) == 'string' and texture or nil)
+        -- whether the design's drawing took the texture's place: a status bar reads it to know its fill
+        -- (/lua/maui/statusbar.lua)
         rawset(self, '_scfaDrawn', nil)
         if type(texture) == 'string' and string.find(texture, '/textures/ui/', 1, true) then
             if chrome == nil then

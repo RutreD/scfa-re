@@ -18,7 +18,7 @@ namespace
   constexpr const char* kLock = "cmake/ScfaLock.cmake";
   constexpr const char* kWrite = "cmake/ScfaWriteFile.cmake";
   constexpr const char* kClient = "cmake/ScfaPosixClient.cmake";
-  constexpr const char* kPictures = "cmake/ScfaUiTextures.cmake";
+  constexpr const char* kInterface = "cmake/ScfaUiArchive.cmake";
 
   const std::vector<Need> kNeeds{
     // ---- An entry is what it says ----
@@ -68,18 +68,31 @@ namespace
     {"cmake/ScfaPosixClient.cmake",
      "",
      "externalproject_add_stepdependencies",
-     {"scfa_ffmpeg_build", "configure", "${_scfa_ffmpeg_state}"},
-     "an edit in FFmpeg's sources, or another commit of it, would not be built on Linux and Android"},
+     {"scfa_ffmpeg_build", "configure", "${_scfa_ffmpeg_pin}"},
+     "another release of FFmpeg would not be built on Linux in a folder that was kept"},
     {"cmake/ScfaPosixClient.cmake",
      "",
-     "externalproject_add_stepdependencies",
-     {"scfa_dxc_tablegen", "configure", "${_scfa_dxc_pins}"},
-     "another version of DXC would not be built on Android in a folder that was kept"},
+     "scfa_build_once",
+     {"scfa_ffmpeg_build",
+      "INPUTS",
+      "${_scfa_ffmpeg}",
+      "${_scfa_android_tools}",
+      "CROSS",
+      "${CMAKE_C_COMPILER_TARGET}"},
+     "Android would keep the FFmpeg of another release or of another NDK"},
     {"cmake/ScfaPosixClient.cmake",
      "",
-     "externalproject_add_stepdependencies",
-     {"scfa_dxc_build", "configure", "${_scfa_dxc_pins}"},
-     "another version of DXC would not be built on Android in a folder that was kept"},
+     "scfa_build_once",
+     {"scfa_dxc_build",
+      "INPUTS",
+      "${SCFA_DEPENDENCIES_DIR}/dxc-source",
+      "${SCFA_DEPENDENCIES_DIR}/dxc-spirv-headers",
+      "${SCFA_DEPENDENCIES_DIR}/dxc-spirv-tools",
+      "${SCFA_DEPENDENCIES_DIR}/dxc-directx-headers",
+      "${_scfa_android_tools}",
+      "CROSS",
+      "${CMAKE_C_COMPILER_TARGET}"},
+     "Android would keep the DXC of another version or of another NDK"},
     {"cmake/ScfaPosixClient.cmake",
      "",
      "add_custom_command",
@@ -269,11 +282,11 @@ namespace
      "set",
      {"SCFA_DEPENDENCIES_ONLY", "exo2"},
      "nothing else brings it to the clients of Linux, macOS and Android"},
-    {kPictures,
+    {kInterface,
      "",
      "message",
      {"FATAL_ERROR", "${_face}*"},
-     "a file of it that is missing would be left out of scfa-ui.nx2 without a word"},
+     "without it the build stops at a file that it cannot copy, and does not say how to get it"},
   };
 
   TEST(
@@ -486,9 +499,10 @@ namespace
      "^DOWNLOAD ",
      // The versions of a mod, which its author makes: nobody can know their digests here. The pages that name the
      // newest releases of the tools change with each release, and no build reads them. So does what GitHub says about a
-     // pull request.
+     // pull request, and the version of FAF's game that a check compares with ours.
      R"(cmake/ScfaDownloads\.cmake _scfa_get_file|cmake/launch/commands/update\.cmake scfa_(ask_for_mod|replace_mod|mod_is_edited))"
-     R"(|cmake/ScfaToolUpdates\.cmake (_scfa_read_page|scfa_image_digest)|cmake/launch/with\.cmake _scfa_with_ask)",
+     R"(|cmake/ScfaToolUpdates\.cmake (_scfa_read_page|scfa_image_digest|_scfa_named_digests|scfa_raise_lines)|cmake/launch/with\.cmake _scfa_with_ask)"
+     R"(|cmake/ScfaNetwork\.cmake scfa_newest_file)",
      "a file that is fetched here has no digest that somebody compares, and every checkout fetches it again",
      "Call scfa_download with the file's SHA-256 (cmake/ScfaDownloads.cmake)",
      "file(DOWNLOAD https://a.b/c d)"},
@@ -515,12 +529,11 @@ namespace
      "externalproject_add(x URL https://a.b/c)"},
     {R"((cmake|tests)/.*(\.cmake|CMakeLists\.txt)|CMakeLists\.txt)",
      "execute_process|add_custom_command",
-     R"((^| )(curl|wget|clone|fetch|pull|ls-remote)( |$))",
-     R"(cmake/ScfaDownloads\.cmake scfa_download_commit|cmake/ScfaTools\.cmake _scfa_tools_for_workflow)", // a commit
-                                                                                                           // of this
-                                                                                                           // repository,
-                                                                                                           // by its
-                                                                                                           // full name
+     // `scfa.cmake -- fetch` is no download but a command of ours, which asks the shared cache.
+     R"(((^| )(curl|wget|clone|pull|ls-remote)|(^|[^-] )fetch)( |$))",
+     // A commit of this repository by its full name, and what is known of a release: no file.
+     R"(cmake/ScfaDownloads\.cmake scfa_download_commit|cmake/ScfaTools\.cmake _scfa_tools_for_workflow)"
+     R"(|cmake/ScfaToolAdvisories\.cmake _scfa_ask_osv)",
      "what is fetched here has no digest that somebody compares, and every checkout fetches it again",
      "Call scfa_download or scfa_download_commit (cmake/ScfaDownloads.cmake)",
      "execute_process(COMMAND git clone https://a.b/c)"},
@@ -549,7 +562,9 @@ namespace
     ExpectEachIsFound(kElsewhere, kDependencies);
   }
 
-  /** Only the functions of ScfaCache.cmake change what is in the shared folder. */
+  /**
+   * Only the functions of ScfaCache.cmake change what is in the shared folder.
+   */
   Breaches WritesFromOutside(
     const Texts& texts
   )
@@ -618,7 +633,9 @@ namespace
     }
   }
 
-  /** Whether a command takes the lock of an entry: scfa_cache_try_lock does so without waiting for whoever has it. */
+  /**
+   * Whether a command takes the lock of an entry: scfa_cache_try_lock does so without waiting for whoever has it.
+   */
   bool TakesTheLock(
     const Command& command
   )
@@ -626,7 +643,9 @@ namespace
     return command.name == "scfa_cache_lock" || command.name == "scfa_cache_try_lock";
   }
 
-  /** Whoever makes, copies or deletes an entry has its lock, has only that one, and gives it back. */
+  /**
+   * Whoever makes, copies or deletes an entry has its lock, has only that one, and gives it back.
+   */
   Breaches WorkWithoutTheLock(
     const Texts& texts
   )
@@ -713,7 +732,9 @@ namespace
     return breaches;
   }
 
-  /** The lines that leave a function between scfa_cache_lock and scfa_cache_unlock. */
+  /**
+   * The lines that leave a function between scfa_cache_lock and scfa_cache_unlock.
+   */
   Breaches ReturnsWithALock(
     const Texts& texts
   )
@@ -789,7 +810,9 @@ namespace
     );
   }
 
-  /** The name of an entry has a digest of all that decides its content. */
+  /**
+   * The name of an entry has a digest of all that decides its content.
+   */
   Breaches EntriesWithoutADigest(
     const Texts& texts
   )
@@ -830,7 +853,9 @@ namespace
     ExpectFound(EntriesWithoutADigest, planted, kOnce, "built/dxc-${version}");
   }
 
-  /** Who takes an entry notes it, or `clean unused` deletes it under the checkout that needs it. */
+  /**
+   * Who takes an entry notes it, or `clean unused` deletes it under the checkout that needs it.
+   */
   Breaches EntriesThatNobodyNotes(
     const Texts& texts
   )
@@ -876,11 +901,16 @@ namespace
   )
   {
     ExpectFound(
-      EntriesThatNobodyNotes, Planted(Checkout(), kPictures, "", "\nscfa_download(a b c)\n"), kPictures, "scfa_download"
+      EntriesThatNobodyNotes,
+      Planted(Checkout(), kInterface, "", "\nscfa_download(a b c)\n"),
+      kInterface,
+      "scfa_download"
     );
   }
 
-  /** Each address of a download has a SHA-256 beside it, and each library in its row. */
+  /**
+   * Each address of a download has a SHA-256 beside it, and each library in its row.
+   */
   Breaches DownloadsWithoutADigest(
     const Texts& texts
   )
@@ -973,7 +1003,9 @@ namespace
     );
   }
 
-  /** Git leaves the patches as they are: the digest of an unpacked download counts them byte for byte. */
+  /**
+   * Git leaves the patches as they are: the digest of an unpacked download counts them byte for byte.
+   */
   Breaches PatchesThatGitChanges(
     const Texts& texts
   )
@@ -1010,7 +1042,9 @@ namespace
     );
   }
 
-  /** Git leaves out each folder that the configure makes for a download (cmake/ScfaDependencies.cmake). */
+  /**
+   * Git leaves out each folder that the configure makes for a download (cmake/ScfaDependencies.cmake).
+   */
   Breaches DownloadsThatGitShows(
     const Texts& texts
   )
@@ -1074,7 +1108,7 @@ namespace
   )
   {
     static const std::set<std::string> keywords{
-      "NAME", "TITLE", "FOLDER", "FILES", "COMMAND", "ENVIRONMENT", "INPUTS", "ASK"
+      "NAME", "TITLE", "FOLDER", "FILES", "COMMAND", "ENVIRONMENT", "INPUTS", "ASK", "CROSS"
     };
     std::vector<OnceCall> calls;
     for (const Command& command : CommandsOf(texts, R"((cmake|tests)/.*(\.cmake|CMakeLists\.txt)|CMakeLists\.txt)")) {
@@ -1096,7 +1130,9 @@ namespace
     return calls;
   }
 
-  /** The words with all that the file puts into the variables they name. */
+  /**
+   * The words with all that the file puts into the variables they name.
+   */
   std::set<std::string> Expanded(
     const Commands& commands,
     const std::vector<std::string>& words
@@ -1120,6 +1156,21 @@ namespace
             for (const Word& more : command.words) {
               next.push_back(more.text);
             }
+          }
+          // foreach(<name>... IN LISTS <list>...) and cmake_path(GET <path> <part> <name>) give it what another one
+          // has.
+          if (command.name == "foreach") {
+            const auto in = std::ranges::find(command.words, "IN", &Word::text);
+            if (std::any_of(command.words.begin(), in, [&](const Word& loop) {
+              return loop.text == name;
+            })) {
+              for (auto more = in; more != command.words.end(); ++more) {
+                next.push_back("${" + more->text + "}");
+                next.push_back(more->text);
+              }
+            }
+          } else if (command.name == "cmake_path" && command.At(0) == "GET" && command.words.back().text == name) {
+            next.push_back("${" + command.At(1) + "}");
           }
         }
       }
@@ -1154,13 +1205,17 @@ namespace
           return word.contains(name);
         });
       };
-      bool compiles = false;
+      const bool cross = call.words.contains("CROSS");
+      bool compiles = cross; // the toolchain file can name the compiler in place of the command
       std::set<std::string> told;
       for (const std::string& word : words("COMMAND")) {
         for (std::sregex_iterator it(word.begin(), word.end(), tool), end; it != end; ++it) {
           std::string name = it->str();
           name = name == "${CMAKE_CXX_COMPILER}" ? "${CMAKE_C_COMPILER}" : name; // one program with two names
           name = name == "${CMAKE_OSX_SYSROOT}" ? "${_scfa_macos_sdk}" : name;
+          if (cross && name == "${_scfa_macos_sdk}") {
+            continue; // expanded from the file-wide options list; only macOS sets it
+          }
           compiles = compiles || name == "${CMAKE_C_COMPILER}";
           if (!known(name) && told.insert(name).second) {
             breach(
@@ -1180,12 +1235,17 @@ namespace
             "Name in ENVIRONMENT the variables that its programs need"
           );
         }
-        for (const char* const part : {"${_scfa_macos_resources}", "${CMAKE_LINKER}"}) {
+        // The NDK has its compiler, headers and linker in one release, which this file of it names.
+        const std::vector<std::string> parts = cross
+          ? std::vector<std::string>{"${SCFA_ANDROID_NDK}/source.properties", "${CMAKE_TOOLCHAIN_FILE}"}
+          : std::vector<std::string>{"${_scfa_macos_resources}", "${CMAKE_LINKER}"};
+        for (const std::string& part : parts) {
           if (!known(part)) {
             breach(
-              std::string("it compiles, and ") + part + " is not in its key",
+              "it compiles, and " + part + " is not in its key",
               "the compiler takes its own headers and the linker by itself, so no command names them",
-              "Add ${_scfa_macos_tools} to INPUTS and `ASK \"${CMAKE_LINKER}\" -v`"
+              cross ? "Add ${_scfa_android_tools} to INPUTS. CROSS is only for a build with the NDK"
+                    : "Add ${_scfa_macos_tools} to INPUTS and `ASK \"${CMAKE_LINKER}\" -v`"
             );
           }
         }
@@ -1199,7 +1259,7 @@ namespace
     WhateverABuiltPartIsMadeWithCounts
   )
   {
-    ASSERT_GE(OnceCalls(Checkout()).size(), 3U) << "FFmpeg, DXC and the interface textures";
+    ASSERT_GE(OnceCalls(Checkout()).size(), 2U) << "FFmpeg and DXC";
     ExpectKept(ToolsThatDoNotCount);
   }
 
@@ -1217,78 +1277,11 @@ namespace
     plant("ENVIRONMENT ${_scfa_macos_environment}\n    INPUTS", "INPUTS", "without ENVIRONMENT");
     plant("ASK \"${CMAKE_LINKER}\" -v\n    ASK \"${SCFA_MAKE}\"", "ASK \"${SCFA_MAKE}\"", "${CMAKE_LINKER}");
     plant("set(_scfa_macos_tools \"${CMAKE_C_COMPILER}\"", "set(_scfa_macos_tools", "${CMAKE_C_COMPILER}");
-  }
-
-  /** Each file that draws the interface textures is one of the inputs that ScfaUiTextures.cmake lists. */
-  Breaches PicturesFilesThatDoNotCount(
-    const Texts& texts
-  )
-  {
-    const std::string folder = "tools/ui-textures/";
-    std::vector<std::regex> counted;
-    int line = 1;
-    for (const Command& command : CommandsOf(texts, R"(cmake/ScfaUiTextures\.cmake)")) {
-      if (command.name == "file" && command.At(0) == "GLOB" && command.At(1) == "_scfa_ui_inputs") {
-        line = command.line;
-        for (const Word& word : command.words) {
-          std::string pattern = std::regex_replace(word.text, std::regex(R"(^\$\{_scfa_ui_pattern\}/)"), folder);
-          if (!pattern.starts_with(folder)) {
-            continue;
-          }
-          pattern = std::regex_replace(pattern, std::regex(R"([.+])"), "[$&]");
-          counted.emplace_back(
-            std::regex_replace(pattern, std::regex(R"(\*)"), "[^/]*").insert(0, "^") + "$", std::regex::nosubs
-          );
-        }
-      }
-    }
-    // Not the text about them, their tests, and what Python and the system leave there.
-    static const std::regex others(R"(.*(\.md|\.txt|/test_[^/]*|\.pyc|/\.[^/]*))");
-    Breaches breaches;
-    for (const auto& [file, text] : texts) {
-      if (
-        file.starts_with(folder) && !std::regex_match(file, others) &&
-        std::ranges::none_of(counted, [&](const std::regex& pattern) {
-        return std::regex_match(file, pattern);
-      })
-      ) {
-        breaches.push_back(
-          {kPictures,
-           line,
-           file + " is not in _scfa_ui_inputs",
-           "after a change of it the old pictures stay, here and in every other checkout",
-           "Add its folder to the file(GLOB _scfa_ui_inputs ...)"}
-        );
-      }
-    }
-    return breaches;
-  }
-
-  Texts WithPictures()
-  {
-    Texts texts = Checkout();
-    Read(texts, "tools/ui-textures", std::regex(".*"));
-    return texts;
-  }
-
-  TEST(
-    SharedCacheRules,
-    EachFileThatDrawsThePicturesCounts
-  )
-  {
-    const Texts texts = WithPictures();
-    ASSERT_TRUE(texts.contains("tools/ui-textures/build.py"));
-    const Breaches breaches = PicturesFilesThatDoNotCount(texts);
-    EXPECT_TRUE(breaches.empty()) << Tell(breaches);
-  }
-
-  TEST(
-    SharedCacheRules,
-    EachFileThatDrawsThePicturesCounts_FindsANewFolder
-  )
-  {
-    Texts planted = WithPictures();
-    planted["tools/ui-textures/icons/new.svg"];
-    ExpectFound(PicturesFilesThatDoNotCount, planted, kPictures, "icons/new.svg");
+    plant("\"${CMAKE_NM}\")\nforeach", "\"${CMAKE_STRIP_EXECUTABLE}\")\nforeach", "${CMAKE_STRIP_EXECUTABLE}");
+    // The two calls for Android, and a native one that says it is a cross build.
+    plant("INPUTS \"${_scfa_ffmpeg}\" ${_scfa_android_tools}", "INPUTS \"${_scfa_ffmpeg}\"", "source.properties");
+    plant("dxc-directx-headers\" ${_scfa_android_tools}", "dxc-directx-headers\"", "source.properties");
+    plant("ENVIRONMENT ${_scfa_android_environment}\n    INPUTS", "INPUTS", "without ENVIRONMENT");
+    plant("ASK /usr/bin/python3 --version)", "ASK /usr/bin/python3 --version\n    CROSS any)", "source.properties");
   }
 } // namespace

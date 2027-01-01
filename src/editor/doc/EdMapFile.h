@@ -55,13 +55,18 @@ namespace scfa::editor
     std::vector<bool> keepImages;
   };
 
-  /** The terrain's image chunks of a `.scmap` (after its preview, `previewBytes` long), as the file has them. */
+  /**
+   * The terrain's image chunks of a `.scmap` (after its preview, `previewBytes` long), as the file has them.
+   */
   std::vector<std::string> ReadImageRecords(const std::string& file, std::size_t previewBytes);
 
-  /** The preview chunk's bytes from the start of a `.scmap` (after the 8-byte file header), or empty. */
+  /**
+   * The preview chunk's bytes from the start of a `.scmap` (after the 8-byte file header), or empty.
+   */
   std::vector<char> ReadPreviewRecord(const std::string& file);
 
-  /** The picture (a DDS file's bytes) inside a preview record, or empty: the one reader of it (the Maps window's too).
+  /**
+   * The picture (a DDS file's bytes) inside a preview record, or empty: the one reader of it (the Maps window's too).
    */
   [[nodiscard]] std::string PreviewPictureOf(const std::vector<char>& record);
 
@@ -97,7 +102,8 @@ namespace scfa::editor
    */
   PropRecord PropRecordFor(const std::string& path, const moho::VTransform& transform);
 
-  /** A whole game file (`/maps/...`, from a folder or an archive), resolved as MapLoad does; false if it can't be read.
+  /**
+   * A whole game file (`/maps/...`, from a folder or an archive), resolved as MapLoad does; false if it can't be read.
    */
   bool ReadGameFile(const std::string& virtualPath, std::string& out);
 } // namespace scfa::editor

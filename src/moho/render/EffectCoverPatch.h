@@ -24,7 +24,9 @@ namespace moho::effectcover
     std::string error;
   };
 
-  /** The end of a covered technique's name: `<name>_HDR` beside every `<name>`. */
+  /**
+   * The end of a covered technique's name: `<name>_HDR` beside every `<name>`.
+   */
   inline constexpr const char* kTwinSuffix = "_HDR";
 
   /**
@@ -39,6 +41,8 @@ namespace moho::effectcover
    */
   [[nodiscard]] PatchResult PatchShieldCover(std::string& source);
 
-  /** frame.fx: `TScfaFrameAddRoom`, the bloom added into the room left up to white (`GlowRoom` its limit). */
+  /**
+   * frame.fx: `TScfaFrameAddRoom`, the bloom added into the room left up to white (`GlowRoom` its limit).
+   */
   [[nodiscard]] PatchResult PatchBloomRoom(std::string& source);
 } // namespace moho::effectcover

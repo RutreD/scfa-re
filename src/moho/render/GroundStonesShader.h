@@ -2,6 +2,8 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include "moho/render/ExactNoise.h"
+
 // Added in our engine implementation (`ren_GrassStones`): the stones on bare ground and the snowed stones and blocks of
 // ice on snow (GrassCover).
 //
@@ -43,11 +45,15 @@ struct StoneVertex
     float4 world : TEXCOORD2;   // from the camera; how much of it the snow covers
 };
 
+)hlsl" SCFA_EXACT_NOISE_HLSL R"hlsl(
+// The same stone from every compilation, as GrassBits. Takes steps of 1 / 1024.
 float StoneHash(float3 p)
 {
-    p = frac(p * float3(0.1031, 0.1030, 0.0973));
-    p += dot(p, p.yxz + 33.33);
-    return frac((p.x + p.y) * p.z);
+    uint3 v = asuint(int3(floor(p * 1024.0 + 0.5))) * 1664525u + 1013904223u;
+    v += v.yzx * v.zxy;
+    v ^= v >> 16u;
+    v += v.yzx * v.zxy;
+    return float(v.x >> 8u) * (1.0 / 16777216.0);
 }
 
 float StoneNoise(float3 p)
@@ -55,8 +61,8 @@ float StoneNoise(float3 p)
     const float3 i = floor(p);
     const float3 f = p - i;
     const float3 u = f * f * (3.0 - 2.0 * f);
-    const float4 low = float4(StoneHash(i), StoneHash(i + float3(1, 0, 0)), StoneHash(i + float3(0, 1, 0)), StoneHash(i + float3(1, 1, 0)));
-    const float4 high = float4(StoneHash(i + float3(0, 0, 1)), StoneHash(i + float3(1, 0, 1)), StoneHash(i + float3(0, 1, 1)), StoneHash(i + float3(1, 1, 1)));
+    float4 low, high;
+    ExactCorners3(i, low, high);
     const float4 x = lerp(low, high, u.z);
     const float2 y = lerp(x.xy, x.zw, u.y);
     return lerp(y.x, y.y, u.x);

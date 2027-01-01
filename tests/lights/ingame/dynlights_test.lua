@@ -2,7 +2,7 @@
 -- <exe folder>/scfa/lua/test/dynlights_test.lua; the hook tests/lights/ingame/hooks/simInit.lua (appended to <exe folder>/scfa/lua/simInit.lua) runs it in the sim after the session began.
 --
 -- A fixed scene around the first army's commander. Every phase is bracketed by quiet time (no light of the script) so a frame of the phase can
--- be compared with a frame of the quiet time before or after it (analyze.py): the camera stands still after the commander has landed.
+-- be compared with a frame of the quiet time before or after it (`scfa_frames light`): the camera stands still after the commander has landed.
 -- Every step writes a line starting with DYNLIGHT-TEST to the log with the game time, the world position and the colour / strength given.
 -- Positions are relative to the start position (x0, z0): the camera starts centred there, about 45 units wide.
 --

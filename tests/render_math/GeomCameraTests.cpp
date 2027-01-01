@@ -78,7 +78,9 @@ namespace
     return moho::math::Quaternionf{std::cos(angle * 0.5f), axis.x * s, axis.y * s, axis.z * s};
   }
 
-  // Distance from `p` to the infinite line through `line.pos` along the unit `line.dir`.
+  /**
+   * Distance from `p` to the infinite line through `line.pos` along the unit `line.dir`.
+   */
   float DistanceToLine(
     const moho::GeomLine3& line,
     const moho::math::Vector3f& p
@@ -103,7 +105,9 @@ namespace
     return true;
   }
 
-  // A camera at `eye` turned by `orient`, looking down its own -z (the D3D projection's w = -z).
+  /**
+   * A camera at `eye` turned by `orient`, looking down its own -z (the D3D projection's w = -z).
+   */
   moho::GeomCamera3 MakeCamera(
     const moho::math::Vector3f& eye,
     const moho::math::Quaternionf& orient,

@@ -4,19 +4,6 @@
 
 // Added in our engine implementation: see SimulateStart.h.
 
-namespace
-{
-  // The game's entry sets it before main (headless/GameEntry.cpp), so it is constant-initialised.
-  constinit bool sOwnExeSimulates = false;
-} // namespace
-
-void moho::SIMULATE_SetOwnExeSimulates(
-  const bool simulates
-) noexcept
-{
-  sOwnExeSimulates = simulates;
-}
-
 #if SCFA_SERVER_MODE
 
 #include <algorithm>
@@ -25,9 +12,11 @@ void moho::SIMULATE_SetOwnExeSimulates(
 #include <cstdlib>
 #include <cstring>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <fstream>
 #include <memory>
+#include <optional>
 #include <set>
 #include <span>
 #include <system_error>
@@ -36,6 +25,8 @@ void moho::SIMULATE_SetOwnExeSimulates(
 #include "moho/app/ServerRoomUi.h"
 #include "moho/app/WinApp.h"
 #include "moho/client/Localization.h"
+#include "moho/core/ThreadPlacement.h"
+#include "moho/misc/ReplaySource.h"
 #include "moho/misc/SessionStartup.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/net/CMessage.h"
@@ -46,20 +37,55 @@ void moho::SIMULATE_SetOwnExeSimulates(
 #include "moho/net/INetConnector.h"
 #include "moho/net/MatchLobbyMsg.h"
 #include "moho/net/NetConVars.h"
+#include "moho/net/NetlinkPeers.h"
+#include "moho/sim/CWldSession.h"
 #include "online/SimulatingProgram.h"
+#include "online/SteamInvites.h"
 #include "platform/EnvNames.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
+#include "platform/NumberText.h"
 #include "remote/client/ServerConnect.h"
 #include "remote/net/CarryTunnel.h"
 #include "scfa/core/containers/String.h"
+#include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/utils/Logging.h"
 #include "update/Utf8Path.h"
+
+#if SCFA_PLATFORM_POSIX
+#include <unistd.h> // getuid
+#endif
 
 namespace scfa
 {
   void Logf(const char* fmt, ...);
 } // namespace scfa
+
+namespace
+{
+  /**
+   * The game's entry sets it before main (headless/GameEntry.cpp), so it is constant-initialised.
+   */
+  constinit bool sOwnExeSimulates = false;
+  /**
+   * Issue #720: set the same way, by headless/SimulateInGame.cpp.
+   */
+  constinit moho::SimulateInProcessStart sInProcessStart = nullptr;
+} // namespace
+
+void moho::SIMULATE_SetOwnExeSimulates(
+  const bool simulates
+) noexcept
+{
+  sOwnExeSimulates = simulates;
+}
+
+void moho::SIMULATE_SetInProcessStart(
+  const SimulateInProcessStart start
+) noexcept
+{
+  sInProcessStart = start;
+}
 
 namespace
 {
@@ -71,13 +97,18 @@ namespace
   constexpr const char* kProgramFile = "headless_live"; // headless built with its live player (SCFA_HEADLESS_LIVE)
 #endif
 
-  // A simulating program loads the game's data before it serves, and the other simulating programs' links come up
-  // within their own limit after that; a carried PC's host is no sooner there than its own program would be.
+  /**
+   * A simulating program loads the game's data before it serves, and the other simulating programs' links come up
+   * within their own limit after that; a carried PC's host is no sooner there than its own program would be.
+   */
   constexpr double kJoinSeconds = 300.0;
   constexpr double kRetrySeconds = 1.0;
+  constexpr const char* kIceServersFile = "ice.json";
   constexpr auto kSignalScan = std::chrono::milliseconds(100);
-  // Issue #720, a game over the lobby's links: what a link may send a second (views are more than a lockstep game's
-  // orders), how much it may hold unsent before the tunnel drops instead of queueing, and how often it says its counts.
+  /**
+   * Issue #720, a game over the lobby's links: what a link may send a second (views are more than a lockstep game's
+   * orders), how much it may hold unsent before the tunnel drops instead of queueing, and how often it says its counts.
+   */
   constexpr std::int32_t kTunnelSendRate = 4 * 1024 * 1024;
   constexpr std::size_t kTunnelBacklog = 512u * 1024u;
   constexpr auto kTunnelSays = std::chrono::seconds(60);
@@ -144,6 +175,7 @@ namespace
     void RunOnOwnThread()
     {
       mThread = std::thread([this] {
+        moho::PlaceNetworkThread(); // it hands on the beats of every PC of the game
         while (!mStop.load()) {
           PumpNow();
           std::this_thread::sleep_for(std::chrono::milliseconds(1));
@@ -151,7 +183,9 @@ namespace
       });
     }
 
-    /** Once a frame; does nothing when the relay runs on its own thread. */
+    /**
+     * Once a frame; does nothing when the relay runs on its own thread.
+     */
     void Pump()
     {
       if (!mThread.joinable()) {
@@ -180,7 +214,9 @@ namespace
       mConnector->Push();
     }
 
-    /** Issue #720: from here on this PC's part of the game's datagrams travels over the lobby's links. */
+    /**
+     * Issue #720: from here on this PC's part of the game's datagrams travels over the lobby's links.
+     */
     [[nodiscard]] scfa::remote::net::CCarryTunnel& OpenTunnel(
       const scfa::remote::net::IpAddress& local
     )
@@ -258,7 +294,9 @@ namespace
       Take(from, payload + 1, size - 1u);
     }
 
-    /** One link offer of player `from`'s program, as its number and its text: left for this PC's program. */
+    /**
+     * One link offer of player `from`'s program, as its number and its text: left for this PC's program.
+     */
     void Take(
       const std::int32_t from,
       const char* const payload,
@@ -279,6 +317,13 @@ namespace
       {
         std::ofstream file(mFolder / (name + ".tmp"), std::ios::binary | std::ios::trunc);
         file.write(payload + kHead, static_cast<std::streamsize>(size - kHead));
+        file.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
+        if (!file) {
+          std::error_code ignored;
+          std::filesystem::remove(mFolder / (name + ".tmp"), ignored);
+          scfa::Warnf("SIMULATE: link offer %d from player %d could not be written.", number, from);
+          return;
+        }
       }
       std::error_code ignored;
       std::filesystem::rename(mFolder / (name + ".tmp"), mFolder / (name + ".json"), ignored);
@@ -311,7 +356,9 @@ namespace
         if (toEnd == std::string::npos) {
           continue;
         }
-        fresh.push_back({std::atoi(name.c_str() + prefix.size()), std::atoi(name.c_str() + toEnd + 1), entry.path()});
+        fresh.push_back(
+          {platform::ReadInt(name.c_str() + prefix.size()), platform::ReadInt(name.c_str() + toEnd + 1), entry.path()}
+        );
       }
       std::ranges::sort(fresh, [](const SFresh& a, const SFresh& b) {
         return a.to != b.to ? a.to < b.to : a.number < b.number;
@@ -351,15 +398,21 @@ namespace
 
   enum class EStage
   {
-    ProgramLoads, // this PC's simulating program hasn't said that it serves
+    ProgramLoads, // this PC's simulating part hasn't said that it serves
     Joining,      // the game asks its host for its seat, again while the host isn't there yet
     Joined,
   };
 
   struct SState
   {
-    // The relay goes before the program: its links end first.
-    std::unique_ptr<scfa::online::SimulatingProgram> program;
+    /**
+     * Issue #1473: the replay the program writes. It goes after the program.
+     */
+    std::optional<moho::CProgramRecording> replay;
+    /**
+     * The relay goes before the program: its links end first.
+     */
+    std::unique_ptr<scfa::online::ISimulatingPart> program;
     std::unique_ptr<CSignalRelay> relay;
     scfa::remote::SServerConnectRequest request;
     EStage stage = EStage::Joining;
@@ -367,16 +420,27 @@ namespace
     Clock::time_point retryAt{};
     bool connecting = false;
     bool programEndSaid = false;
+    bool played = false; // the game began to load
     // Issue #720: the links' send limits as they were before a game over the lobby's links raised them.
     bool rateRaised = false;
+    std::filesystem::path iceServers; // kIceServersFile for the program, until it has read it; empty: none
     std::int32_t savedSendRate = 0;
     std::int32_t savedBacklog = 0;
 
     SState() = default;
     SState(const SState&) = delete;
     SState& operator=(const SState&) = delete;
+    void ForgetIceServers()
+    {
+      if (!iceServers.empty()) { // it holds the relays' credentials
+        std::error_code ignored;
+        std::filesystem::remove(iceServers, ignored);
+        iceServers.clear();
+      }
+    }
     ~SState()
     {
+      ForgetIceServers();
       if (rateRaised) {
         moho::net_MaxSendRate = savedSendRate;
         moho::net_MaxBacklog = savedBacklog;
@@ -384,7 +448,9 @@ namespace
     }
   };
 
-  // Stopped before the end by `SIMULATE_Stop`.
+  /**
+   * Stopped before the end by `SIMULATE_Stop`.
+   */
   std::unique_ptr<SState> sState;
 
   [[nodiscard]] double SecondsSince(
@@ -394,7 +460,9 @@ namespace
     return std::chrono::duration<double>(Clock::now() - since).count();
   }
 
-  /** The address this PC's game joins its own program at: the loopback one, or the one its sockets are held to. */
+  /**
+   * The address this PC's game joins its own program at: the loopback one, or the one its sockets are held to.
+   */
   [[nodiscard]] std::string OwnAddress()
   {
     const char* const held = std::getenv(SCFA_ENV("SERVER_LOCAL_ADDRESS"));
@@ -468,7 +536,148 @@ namespace
     return args;
   }
 
-  /** Where this game's replay goes, as a game that simulates itself writes it; empty when that has no place. */
+  /**
+   * Where player `uid`'s simulating program has its match, output, log and recording.
+   */
+  [[nodiscard]] std::expected<std::filesystem::path, std::string> ProgramFolder(
+    const std::int32_t uid
+  )
+  {
+    std::error_code error;
+    std::filesystem::path root = std::filesystem::temp_directory_path(error);
+    if (error) {
+      return std::unexpected("there is no folder for temporary files: " + error.message());
+    }
+    root /= "scfa-simulate";
+#if SCFA_PLATFORM_POSIX
+    // /tmp is every user's and the match holds the players' tokens: a folder of this user's, closed to the others.
+    root += "-" + std::to_string(::getuid());
+    std::filesystem::create_directories(root, error);
+    std::filesystem::permissions(root, std::filesystem::perms::owner_all, error);
+    if (error) {
+      return std::unexpected("can't use " + moho::PathToUtf8(root) + ": " + error.message());
+    }
+#endif
+    return root / std::to_string(uid);
+  }
+
+  /**
+   * `text` as the whole of `file`; false, with a warning, when it can't be written.
+   */
+  [[nodiscard]] bool WriteFileFor(
+    const std::filesystem::path& file,
+    const std::string& text
+  )
+  {
+    std::error_code ignored;
+    std::filesystem::create_directories(file.parent_path(), ignored);
+    std::ofstream out(file, std::ios::binary | std::ios::trunc);
+    out << text;
+    out.close();
+    if (!out) {
+      scfa::Warnf("SIMULATE: %s is unwritable; the simulation ends with this window.", moho::PathToUtf8(file).c_str());
+      return false;
+    }
+    return true;
+  }
+
+  /**
+   * net_KeepSimulating: the simulating program outlives this game's window and starts another. The lobby's links end
+   * with this process, so over a tunnel the program needs links of its own, made as this game makes its own.
+   */
+  void KeepSimulating(
+    scfa::online::SimulatingProgramSpec& spec,
+    const scfa::remote::SServerConnectRequest& seat
+  )
+  {
+    const bool tunnelled = !spec.tunnel.empty();
+    const auto links = tunnelled ? moho::NATIVENET_GetSetup() : std::nullopt;
+    if (moho::net_KeepSimulating == 0 || !platform::process::Child::kMayOutlive || (tunnelled && !links)) {
+      return;
+    }
+    const auto own = platform::process::CurrentProgram();
+    if (!own) {
+      return;
+    }
+    const std::filesystem::path file = moho::PathFromUtf8(spec.folder) / "window.txt";
+    // The files mounted now, as the program gets them (EngineArgs).
+    std::vector<std::string> args = scfa::online::WithoutInvite(platform::process::CurrentArgs());
+    if (const std::vector<std::string> mounted = EngineArgs(); mounted.size() == 2) {
+      args = scfa::online::WithInitFile(std::move(args), mounted.back());
+    }
+    // Over a tunnel the second host is reached through this process, which the new window comes after.
+    const std::string start = scfa::online::WindowStartText(
+      *own, args, {seat.endpoint, seat.token, seat.uid, tunnelled ? std::string() : seat.fallback}
+    );
+    if (!WriteFileFor(file, start)) {
+      return;
+    }
+    if (links) {
+      if (!links->iceServers.empty()) {
+        const std::filesystem::path servers = moho::PathFromUtf8(spec.folder) / kIceServersFile;
+        if (!WriteFileFor(servers, links->iceServers)) {
+          return;
+        }
+        spec.iceServersFile = moho::PathToUtf8(servers);
+      }
+      spec.ownLinks = true;
+      spec.forceRelay = links->forceRelay;
+      spec.bindAddress = links->bindAddress;
+    }
+    spec.window = platform::process::CurrentProcessId();
+    spec.windowStartFile = moho::PathToUtf8(file);
+  }
+
+  /**
+   * Added in our engine implementation (issue #720): starts this PC's simulating part, on threads of this process with
+   * net_CarryInProcess 1 or `/simulateinprocess`, else as a program.
+   */
+  [[nodiscard]] std::expected<std::unique_ptr<scfa::online::ISimulatingPart>, std::string> StartSimulatingPart(
+    scfa::online::SimulatingProgramSpec spec,
+    const scfa::remote::SServerConnectRequest& seat
+  )
+  {
+    if (moho::net_CarryInProcess != 0 || moho::CFG_GetArgOption("/simulateinprocess", 0, nullptr)) {
+      std::string why = "this build has no simulating part inside";
+      if (!SCFA_PLATFORM_WINDOWS) {
+        why = "only the Windows game does so yet"; // two games in one process were played there alone
+      } else if (!SCFA_ARCH_64BIT) {
+        why = "the 32-bit game doesn't"; // its simulation would share the window's block free list
+      } else if (sInProcessStart != nullptr) {
+        // The process holds one at a time: the last game's ends first.
+        if (sState && sState->program) {
+          sState->program->Stop();
+        }
+        auto part = sInProcessStart(spec);
+        if (part) {
+          scfa::Logf(
+            "SIMULATE: simulating on threads of this game for player %d; it serves at %s.",
+            spec.uid,
+            spec.listen.c_str()
+          );
+          return part;
+        }
+        why = part.error();
+      }
+      scfa::Warnf("SIMULATE: can't simulate on threads of this game (%s); starting a program for it.", why.c_str());
+    }
+    KeepSimulating(spec, seat);
+    auto program = scfa::online::SimulatingProgram::Start(spec);
+    if (!program) {
+      return std::unexpected(program.error());
+    }
+    scfa::Logf(
+      "SIMULATE: started %s for player %d; it serves at %s.", spec.program.c_str(), spec.uid, spec.listen.c_str()
+    );
+    if (spec.window != 0) {
+      scfa::diag::LeaveCrashDialogOut(static_cast<unsigned long>((*program)->ProgramId()));
+    }
+    return std::unique_ptr<scfa::online::ISimulatingPart>(std::move(*program));
+  }
+
+  /**
+   * Where this game's replay goes, as a game that simulates itself writes it; empty when that has no place.
+   */
   [[nodiscard]] std::string ReplayTarget()
   {
     try {
@@ -522,6 +731,13 @@ std::string moho::SIMULATE_ProgramPath()
   return std::filesystem::exists(program, error) ? moho::PathToUtf8(program) : std::string();
 }
 
+bool moho::SIMULATE_OffersToSimulate()
+{
+  std::string given;
+  const bool isOwnExe = !ReadArg("/simulateprogram", given) && sOwnExeSimulates;
+  return CarryOffersToSimulate(!SIMULATE_ProgramPath().empty(), isOwnExe, net_CarrySimulateOwnExe);
+}
+
 std::string moho::SIMULATE_OwnEndpoint(
   const std::uint16_t port,
   const bool listen
@@ -535,6 +751,10 @@ std::string moho::SIMULATE_OwnEndpoint(
 
 moho::ESimulateStart moho::SIMULATE_StartFromCommandLine()
 {
+  // A window that a program started after a crash (headless/GameWindow.cpp): `/keptby <process id> <seconds>`.
+  if (fa::vector<fa::string> kept; moho::CFG_GetArgOption("/keptby", 2, &kept) && kept.size() == 2) {
+    scfa::diag::LeaveCrashDialogOut(platform::ReadUnsigned(kept[0].c_str()), platform::ReadFloat(kept[1].c_str()));
+  }
   std::string match;
   if (!ReadArg("/simulate", match)) {
     return ESimulateStart::NotRequested;
@@ -554,7 +774,7 @@ moho::ESimulateStart moho::SIMULATE_StartFromCommandLine()
   std::string listen;
   std::string signal;
   if (
-    !ReadArg("/serveruid", uidText) || std::atoi(uidText.c_str()) <= 0 || !ReadArg("/servertoken", token) ||
+    !ReadArg("/serveruid", uidText) || platform::ReadInt(uidText.c_str()) <= 0 || !ReadArg("/servertoken", token) ||
     !ReadArg("/simulatelisten", listen) || !ReadArg("/simulatesignal", signal)
   ) {
     return refuse(
@@ -571,12 +791,16 @@ moho::ESimulateStart moho::SIMULATE_StartFromCommandLine()
     );
   }
   spec.matchFile = match;
-  spec.uid = std::atoi(uidText.c_str());
+  spec.uid = platform::ReadInt(uidText.c_str());
   spec.listen = listen;
   spec.signalFolder = signal;
   (void)ReadArg("/simulatebind", spec.bindAddress);
   if (!ReadArg("/simulateout", spec.folder)) {
-    spec.folder = moho::PathToUtf8(std::filesystem::temp_directory_path() / "scfa-simulate" / std::to_string(spec.uid));
+    const auto folder = ProgramFolder(spec.uid);
+    if (!folder) {
+      return refuse("/simulate: " + folder.error());
+    }
+    spec.folder = moho::PathToUtf8(*folder);
   }
   spec.engineArgs = EngineArgs();
 
@@ -585,14 +809,14 @@ moho::ESimulateStart moho::SIMULATE_StartFromCommandLine()
     return refuse("/simulatelisten: " + made.error());
   }
   (void)ReadArg("/fallbackserver", state->request.fallback);
-  auto program = scfa::online::SimulatingProgram::Start(spec);
+  auto program = StartSimulatingPart(spec, state->request);
   if (!program) {
     return refuse("The simulating program didn't start: " + program.error());
   }
-  scfa::Logf("SIMULATE: started %s for player %d; it serves at %s.", spec.program.c_str(), spec.uid, listen.c_str());
   state->program = std::move(*program);
   state->stage = EStage::ProgramLoads;
   sState = std::move(state);
+  moho::REPLAY_SetMatchRecording(nullptr); // it is in the program's own folder, for the test that started it
   return ESimulateStart::Started;
 }
 
@@ -604,10 +828,15 @@ bool moho::SIMULATE_StartFromLobby(
   // Whatever happens, the lobby's connector and links are this module's now.
   auto state = std::make_unique<SState>();
   std::filesystem::path folder;
+  std::string noFolder;
   if (launch.simulating) {
-    folder = std::filesystem::temp_directory_path() / "scfa-simulate" / std::to_string(launch.uid);
-    std::error_code made;
-    std::filesystem::create_directories(folder / "signal", made);
+    if (auto place = ProgramFolder(launch.uid); place) {
+      folder = std::move(*place);
+      std::error_code made;
+      std::filesystem::create_directories(folder / "signal", made);
+    } else {
+      noFolder = place.error();
+    }
   }
   if (launch.connector != nullptr) {
     state->relay = std::make_unique<CSignalRelay>(
@@ -616,6 +845,10 @@ bool moho::SIMULATE_StartFromLobby(
       launch.uid,
       launch.simulating ? folder / "signal" : std::filesystem::path()
     );
+  }
+  if (!noFolder.empty()) {
+    error = noFolder; // after the relay, which closes the lobby's links
+    return false;
   }
   std::string tunnelAt;
   if (launch.tunnel && !OpenTunnel(*state, launch, tunnelAt, error)) {
@@ -627,7 +860,10 @@ bool moho::SIMULATE_StartFromLobby(
     error = made.error();
     return false;
   }
+  state->request.carried = !launch.simulating;
   state->request.fallback = launch.fallback;
+  state->request.hostName = launch.hostName;
+  state->request.fallbackName = launch.secondName;
   if (launch.simulating) {
     scfa::online::SimulatingProgramSpec spec;
     spec.program = SIMULATE_ProgramPath();
@@ -637,8 +873,15 @@ bool moho::SIMULATE_StartFromLobby(
     spec.signalFolder = moho::PathToUtf8(folder / "signal");
     spec.matchFile = moho::PathToUtf8(folder / "match.lua");
     spec.recording = ReplayTarget();
+    const std::filesystem::path seal = folder / "replay.seal";
+    const auto& replay = state->replay.emplace(spec.recording, seal).Get();
+    if (replay != nullptr && !replay->file.empty()) {
+      spec.recording = replay->file;
+      spec.recordingSeal = moho::PathToUtf8(seal);
+    }
     spec.tunnel = tunnelAt;
     spec.engineArgs = EngineArgs();
+    state->iceServers = folder / kIceServersFile;
     {
       std::ofstream file(folder / "match.lua", std::ios::binary | std::ios::trunc);
       file << launch.matchText;
@@ -657,17 +900,14 @@ bool moho::SIMULATE_StartFromLobby(
         state->relay->Take(from, offer.data(), offer.size());
       }
     }
-    auto program = scfa::online::SimulatingProgram::Start(spec);
+    auto program = StartSimulatingPart(spec, state->request);
     if (!program) {
       error = "the simulating program didn't start: " + program.error();
       return false;
     }
     scfa::Logf(
-      "SIMULATE: this PC simulates: started %s for player %d; it serves at %s and records to %s.",
-      spec.program.c_str(),
-      spec.uid,
-      spec.listen.c_str(),
-      spec.recording.empty() ? "its folder" : spec.recording.c_str()
+      "SIMULATE: this PC simulates and records to %s.",
+      spec.recording.empty() ? "its program's folder" : spec.recording.c_str()
     );
     state->program = std::move(*program);
     state->stage = EStage::ProgramLoads;
@@ -684,6 +924,7 @@ bool moho::SIMULATE_StartFromLobby(
     state->relay->RunOnOwnThread();
   }
   sState = std::move(state);
+  moho::REPLAY_SetMatchRecording(sState->replay ? sState->replay->Get() : nullptr); // none for a carried PC
   return true;
 }
 
@@ -706,6 +947,7 @@ moho::ESimulateStart moho::SIMULATE_Frame()
     }
     if (state.program->Serving()) {
       scfa::Logf("SIMULATE: the simulating program serves after %.1f s; joining it.", SecondsSince(state.startedAt));
+      state.ForgetIceServers();
       state.stage = EStage::Joining;
     } else if (SecondsSince(state.startedAt) > kJoinSeconds) {
       return Fail("This PC's simulating program takes too long to begin: " + state.program->LastOutputLine());
@@ -742,6 +984,13 @@ moho::ESimulateStart moho::SIMULATE_Frame()
     return ESimulateStart::NotRequested;
   }
   case EStage::Joined:
+    // A session left open would give its connector to the next lobby of this process, which nobody could join.
+    // Only the world's teardown makes the frame action inactive again, also when the load was left or failed.
+    if (WLD_GetFrameAction() != EWldFrameAction::Inactive) {
+      state.played = true;
+    } else if (state.played) {
+      SERVERROOM_End();
+    }
     if (!scfa::remote::ServerSessionStarted()) {
       scfa::Logf("SIMULATE: the game's session ended; so does this PC's part in it.");
       sState.reset();
@@ -759,6 +1008,11 @@ moho::ESimulateStart moho::SIMULATE_Frame()
   return ESimulateStart::NotRequested;
 }
 
+bool moho::SIMULATE_PlaysMatch() noexcept
+{
+  return sState != nullptr;
+}
+
 void moho::SIMULATE_Stop()
 {
   sState.reset();
@@ -766,9 +1020,19 @@ void moho::SIMULATE_Stop()
 
 #else // !SCFA_SERVER_MODE
 
+void moho::SIMULATE_SetOwnExeSimulates(
+  const bool
+) noexcept
+{}
+
 std::string moho::SIMULATE_ProgramPath()
 {
   return {};
+}
+
+bool moho::SIMULATE_OffersToSimulate()
+{
+  return false;
 }
 
 std::string moho::SIMULATE_OwnEndpoint(
@@ -796,6 +1060,11 @@ bool moho::SIMULATE_StartFromLobby(
 moho::ESimulateStart moho::SIMULATE_Frame()
 {
   return ESimulateStart::NotRequested;
+}
+
+bool moho::SIMULATE_PlaysMatch() noexcept
+{
+  return false;
 }
 
 void moho::SIMULATE_Stop() {}

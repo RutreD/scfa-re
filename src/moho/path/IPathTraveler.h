@@ -81,13 +81,19 @@ namespace moho
     // FlowField.h). A traveler that keeps the defaults never shares a field: its
     // searches run as the original A*.
 
-    /// Fills what this traveler's field depends on; false when this search should not use a field.
+    /**
+     * Fills what this traveler's field depends on; false when this search should not use a field.
+     */
     [[nodiscard]] virtual bool GetFlowFieldKey(SFlowFieldKey& outKey) const;
 
-    /// `CanTraverseCell` without the answers that change from one moment to the next (other units).
+    /**
+     * `CanTraverseCell` without the answers that change from one moment to the next (other units).
+     */
     [[nodiscard]] virtual bool CanTraverseCellStatic(const SOCellPos& cellPos) const;
 
-    /// `ShouldSearchRect` with only the goal as the place of interest.
+    /**
+     * `ShouldSearchRect` with only the goal as the place of interest.
+     */
     [[nodiscard]] virtual bool ShouldSearchGoalRect(const scfa::Rect2i& rect) const;
   };
 } // namespace moho

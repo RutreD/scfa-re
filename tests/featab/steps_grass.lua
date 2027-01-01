@@ -7,7 +7,7 @@ AB_PRESETS = {
     far = { 350, 1.35, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'off_closest', { 'ren_CloudShadows 0', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_Grass 0' }, 'closest' },
+    { 'off_closest', { 'ren_CloudShadows 0', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Grass 0' }, 'closest' },
     { 'on_closest', { 'ren_Grass 1' }, 'closest' },
     { 'debug_closest', { 'ren_GrassDebug 1' }, 'closest' },
     { 'debug_close', {}, 'close' },

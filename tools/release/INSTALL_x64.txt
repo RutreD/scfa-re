@@ -5,11 +5,12 @@ What is in this package
   main_x64.exe              the engine
   main_x64.pdb              debug symbols; optional, but crash reports are much more useful with them
   server_x64.exe            the game starts it to host a server game on this PC
+  scfa-faf-wrap.exe         FAF's own client starts this engine with it (see below)
   dxcompiler.dll, dxil.dll  shader compiler for Direct3D 12 and Vulkan
   scfa-lua.nx2              fixes to FAF's interface Lua that FAF hasn't released yet; the engine
                             uses each file only while FAF's own file is the one it was made for
 
-The engine's own Lua, effects and interface textures are inside the exe. A scfa folder or
+The engine's own Lua, effects and interface files are inside the exe. A scfa folder or
 scfa-ui.nx2 left next to it by an older package is no longer used and can be deleted.
 
 Install
@@ -20,6 +21,10 @@ Install
 
 Run, from C:\ProgramData\FAForever\bin_x64:
   main_x64.exe /init init_faf.lua /nobugreport /log C:\ProgramData\FAForever\logs\main_x64.log
+
+To play from FAF's own client: in its settings, Forged Alliance, put this line into
+"Command Line Format for Executable" (clear it again before you delete this folder):
+  "C:\ProgramData\FAForever\bin_x64\scfa-faf-wrap.exe" %s
 
 Crash reports are written next to the exe as scfa_crash_<date>.txt; please attach them
 together with the log file from /log.

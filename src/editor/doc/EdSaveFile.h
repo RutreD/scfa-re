@@ -20,9 +20,13 @@ namespace scfa::editor
     std::string name;
     std::vector<std::pair<std::string, std::string>> properties;
 
-    /** A property's value text, or empty. */
+    /**
+     * A property's value text, or empty.
+     */
     [[nodiscard]] std::string Get(const std::string& key) const;
-    /** Sets a property's value text, appending it when new. */
+    /**
+     * Sets a property's value text, appending it when new.
+     */
     void Set(const std::string& key, const std::string& value);
     bool operator==(
       const SaveEntry& other
@@ -32,24 +36,28 @@ namespace scfa::editor
     }
   };
 
-  /** A marker or area value's numbers (`VECTOR3( 1, 2, 3 )` gives 1, 2, 3). */
+  /**
+   * A marker or area value's numbers (`VECTOR3( 1, 2, 3 )` gives 1, 2, 3).
+   */
   std::vector<double> ValueNumbers(const std::string& value);
-  /** The text inside a value's quotes (`STRING( 'Mass' )` gives Mass). */
+  /**
+   * The text inside a value's quotes (`STRING( 'Mass' )` gives Mass).
+   */
   std::string ValueString(const std::string& value);
-  /** `VECTOR3( x, y, z )`, `RECTANGLE( x0, y0, x1, y1 )` and `STRING( 'text' )` as the game's saves write them. */
+  /**
+   * `VECTOR3( x, y, z )`, `RECTANGLE( x0, y0, x1, y1 )` and `STRING( 'text' )` as the game's saves write them.
+   */
   std::string Vector3Value(double x, double y, double z);
   std::string RectangleValue(double x0, double y0, double x1, double y1);
   std::string StringValue(const std::string& text);
-  /** `FLOAT( 3.000000 )` and `BOOLEAN( true )`, as the game's saves write them. */
+  /**
+   * `FLOAT( 3.000000 )` and `BOOLEAN( true )`, as the game's saves write them.
+   */
   std::string FloatValue(double value);
   std::string BooleanValue(bool value);
 
   /**
-   * A map's `_save.lua` as the editor keeps it: the file's text, with the master chain's markers and the
-   * areas parsed out. Text writes the file again: unchanged, or with only the blocks whose entries
-   * changed written anew in the game's own layout, everything else as it was.
-   */
-  /** A chain of `_save.lua`'s `Chains`: its name and its markers' names, in order (a route scripts and the AI follow).
+   * A chain of `_save.lua`'s `Chains`: its name and its markers' names, in order (a route scripts and the AI follow).
    */
   struct MarkerChain
   {
@@ -63,7 +71,9 @@ namespace scfa::editor
     }
   };
 
-  /** Where a save entry was in the text: what came before it (space, banners), itself with its comma, its values. */
+  /**
+   * Where a save entry was in the text: what came before it (space, banners), itself with its comma, its values.
+   */
   struct SaveEntrySpan
   {
     std::size_t lead = 0;
@@ -72,10 +82,17 @@ namespace scfa::editor
     std::vector<std::pair<std::size_t, std::size_t>> values;
   };
 
+  /**
+   * A map's `_save.lua` as the editor keeps it: the file's text, with the master chain's markers and the
+   * areas parsed out. Text writes the file again: unchanged, or with only the blocks whose entries
+   * changed written anew in the game's own layout, everything else as it was.
+   */
   class SaveFile
   {
   public:
-    /** Parses the file's text; the error when the blocks can't be found or read. */
+    /**
+     * Parses the file's text; the error when the blocks can't be found or read.
+     */
     [[nodiscard]] std::expected<void, std::string> Parse(std::string text);
 
     [[nodiscard]] std::vector<SaveEntry>& Markers() noexcept
@@ -102,7 +119,9 @@ namespace scfa::editor
     {
       return mArmies;
     }
-    /** The `Chains` block's chains (written again, in the game's layout, only when they change). */
+    /**
+     * The `Chains` block's chains (written again, in the game's layout, only when they change).
+     */
     [[nodiscard]] std::vector<MarkerChain>& Chains() noexcept
     {
       return mChains;
@@ -111,15 +130,23 @@ namespace scfa::editor
     {
       return mChains;
     }
-    /** The chains as the game's saves write them, the entries at `indent` spaces, in these line ends. */
+    /**
+     * The chains as the game's saves write them, the entries at `indent` spaces, in these line ends.
+     */
     [[nodiscard]] static std::string
     ChainsText(const std::vector<MarkerChain>& chains, int indent, const std::string& nl);
 
-    /** The file's text with the current markers and areas. */
+    /**
+     * The file's text with the current markers and areas.
+     */
     [[nodiscard]] std::string Text() const;
-    /** True when Text() differs from the text parsed. */
+    /**
+     * True when Text() differs from the text parsed.
+     */
     [[nodiscard]] bool Changed() const;
-    /** After the file was written: what it holds now is the text parsed. */
+    /**
+     * After the file was written: what it holds now is the text parsed.
+     */
     void MarkSaved();
     [[nodiscard]] bool Loaded() const noexcept
     {
@@ -156,7 +183,9 @@ namespace scfa::editor
     std::vector<SaveEntry> mAreasRead;
   };
 
-  /** A new army's entry for `_save.lua`'s Armies, as the game's saves write one (no units, no plans). */
+  /**
+   * A new army's entry for `_save.lua`'s Armies, as the game's saves write one (no units, no plans).
+   */
   SaveEntry NewArmyEntry(const std::string& name);
 
   /**
@@ -187,7 +216,9 @@ namespace scfa::editor
    */
   void WriteArmySettings(SaveEntry& army, const ArmySettings& settings);
 
-  /** A team of a `_scenario.lua`'s standard configuration: its name and its armies, in order. */
+  /**
+   * A team of a `_scenario.lua`'s standard configuration: its name and its armies, in order.
+   */
   struct ScenarioTeam
   {
     std::string name;
@@ -199,7 +230,9 @@ namespace scfa::editor
       return name == other.name && armies == other.armies;
     }
   };
-  /** The teams of the scenario's `teams = { { name = 'FFA', armies = {...} }, ... }`, in order. */
+  /**
+   * The teams of the scenario's `teams = { { name = 'FFA', armies = {...} }, ... }`, in order.
+   */
   std::vector<ScenarioTeam> ScenarioTeams(const std::string& scenario);
   /**
    * The scenario with its `teams` block written from `teams`, each team on one line as the game's scenarios write
@@ -213,11 +246,17 @@ namespace scfa::editor
    */
   std::string WithScenarioReclaim(const std::string& scenario, double mass, double energy);
 
-  /** The armies of a `_scenario.lua`'s first team (`armies = {'ARMY_1', ...}`), in order. */
+  /**
+   * The armies of a `_scenario.lua`'s first team (`armies = {'ARMY_1', ...}`), in order.
+   */
   std::vector<std::string> ScenarioArmies(const std::string& scenario);
-  /** The scenario with its first team's armies replaced. */
+  /**
+   * The scenario with its first team's armies replaced.
+   */
   std::string WithScenarioArmies(const std::string& scenario, const std::vector<std::string>& armies);
-  /** The scenario's extra armies (`customprops`' `ExtraArmies`, names split on spaces). */
+  /**
+   * The scenario's extra armies (`customprops`' `ExtraArmies`, names split on spaces).
+   */
   std::vector<std::string> ScenarioExtraArmies(const std::string& scenario);
   std::string WithScenarioExtraArmies(const std::string& scenario, const std::vector<std::string>& armies);
 

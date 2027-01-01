@@ -1,6 +1,5 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
   "configurePresets": [
     {
       "name": "clang-base",
@@ -73,7 +72,7 @@
       "name": "clang-x86-release-server",
       "displayName": "clang-cl x86 Release with server mode (main.exe)",
       "inherits": "clang-x86-release",
-      "cacheVariables": { "SCFA_SERVER_MODE": "ON" }
+      "cacheVariables": { "SCFA_PROFILE": "OFF", "SCFA_SERVER_MODE": "ON", "SCFA_RELEASED": "OFF" }
     },
     {
       "name": "clang-x64-release-plain",
@@ -88,8 +87,14 @@
       "cacheVariables": { "SCFA_MODE": "RECORD" }
     },
     {
+      "name": "clang-x86-release-pgogen",
+      "displayName": "clang-cl x86 Release (records a profile for clang-x86-release)",
+      "inherits": "clang-x86-release",
+      "cacheVariables": { "SCFA_MODE": "RECORD" }
+    },
+    {
       "name": "clang-x64-release-coverage",
-      "displayName": "clang-cl x64 with llvm-cov coverage counters (tools/coverage/report.sh)",
+      "displayName": "clang-cl x64 with llvm-cov coverage counters (tools/coverage/Report.cmake)",
       "inherits": "clang-x64-release",
       "cacheVariables": { "SCFA_MODE": "COVERAGE" }
     },
@@ -119,7 +124,7 @@
       "name": "linux-clang-x64-release-coverage",
       "warnings": { "dev": true, "deprecated": true },
       "errors": { "dev": true, "deprecated": true },
-      "displayName": "Linux clang x64 with llvm-cov coverage counters (tools/coverage/report.sh)",
+      "displayName": "Linux clang x64 with llvm-cov coverage counters (tools/coverage/Report.cmake)",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
@@ -219,6 +224,18 @@
       "cacheVariables": { "SCFA_MODE": "TEST" }
     },
     {
+      "name": "windows-x64-shipped",
+      "displayName": "Windows x64: the tests, built as the game that people download (scfa)",
+      "inherits": "windows-x64-play",
+      "cacheVariables": { "SCFA_MODE": "SHIPPED" }
+    },
+    {
+      "name": "windows-x86-shipped",
+      "displayName": "Windows x86: the tests, built as the game that people download (scfa)",
+      "inherits": ["launch-base", "clang-x86-release"],
+      "cacheVariables": { "SCFA_MODE": "SHIPPED" }
+    },
+    {
       "name": "windows-x64-dev",
       "displayName": "Windows x64: optimized, without optimization across files and without the recorded profile (scfa)",
       "inherits": ["launch-base", "clang-x64-release-plain"],
@@ -257,6 +274,12 @@
       "displayName": "macOS arm64: the tests, with the release settings but without ThinLTO (scfa)",
       "inherits": "macos-arm64-play",
       "cacheVariables": { "SCFA_MODE": "TEST" }
+    },
+    {
+      "name": "macos-arm64-shipped",
+      "displayName": "macOS arm64: the tests, built as the game that people download (scfa)",
+      "inherits": "macos-arm64-play",
+      "cacheVariables": { "SCFA_MODE": "SHIPPED" }
     },
     {
       "name": "macos-arm64-dev",
@@ -304,6 +327,12 @@
       "displayName": "Linux x64: the tests, with the release settings but without ThinLTO (scfa)",
       "inherits": "linux-x64-play",
       "cacheVariables": { "SCFA_MODE": "TEST" }
+    },
+    {
+      "name": "linux-x64-shipped",
+      "displayName": "Linux x64: the tests, built as the game that people download (scfa)",
+      "inherits": "linux-x64-play",
+      "cacheVariables": { "SCFA_MODE": "SHIPPED" }
     },
     {
       "name": "linux-x64-dev",
@@ -381,14 +410,12 @@
     {
       "name": "release-windows-x64",
       "displayName": "The game for Windows x64 that people download (scfa package)",
-      "inherits": ["release-base", "clang-x64-release"],
-      "cacheVariables": { "SCFA_UI_TEXTURES": "ON" }
+      "inherits": ["release-base", "clang-x64-release"]
     },
     {
       "name": "release-windows-x86",
       "displayName": "The game for Windows x86 that people download (scfa package)",
-      "inherits": ["release-base", "clang-x86-release"],
-      "cacheVariables": { "SCFA_UI_TEXTURES": "ON" }
+      "inherits": ["release-base", "clang-x86-release"]
     },
     {
       "name": "release-linux-x64",
@@ -400,13 +427,13 @@
       "name": "release-macos-arm64",
       "displayName": "The app for a Mac with Apple silicon that people download (scfa package)",
       "inherits": ["release-base", "macos-clang-arm64-release"],
-      "cacheVariables": { "SCFA_POSIX_CLIENT": "ON", "SCFA_UI_TEXTURES": "ON" }
+      "cacheVariables": { "SCFA_POSIX_CLIENT": "ON" }
     },
     {
       "name": "release-android-arm64",
       "displayName": "The app for Android that people download (scfa package)",
       "inherits": ["release-base", "android-arm64-release"],
-      "cacheVariables": { "SCFA_POSIX_CLIENT": "ON", "SCFA_UI_TEXTURES": "ON" }
+      "cacheVariables": { "SCFA_POSIX_CLIENT": "ON" }
     }
   ],
   "buildPresets": [
@@ -415,6 +442,7 @@
     { "name": "clang-x86-release-plain", "configurePreset": "clang-x86-release-plain" },
     { "name": "clang-x64-release-plain", "configurePreset": "clang-x64-release-plain" },
     { "name": "clang-x64-release-pgogen", "configurePreset": "clang-x64-release-pgogen" },
+    { "name": "clang-x86-release-pgogen", "configurePreset": "clang-x86-release-pgogen" },
     { "name": "clang-x64-profile", "configurePreset": "clang-x64-profile" },
     { "name": "clang-x86-profile", "configurePreset": "clang-x86-profile" },
     { "name": "clang-x64-debug", "configurePreset": "clang-x64-debug" },
@@ -435,6 +463,8 @@
     { "name": "windows-x64-play", "configurePreset": "windows-x64-play", "targets": ["scfa_main", "server"] },
     { "name": "windows-x64-profile", "configurePreset": "windows-x64-profile", "targets": ["headless"] },
     { "name": "windows-x64-test", "configurePreset": "windows-x64-test", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
+    { "name": "windows-x86-shipped", "configurePreset": "windows-x86-shipped", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
+    { "name": "windows-x64-shipped", "configurePreset": "windows-x64-shipped", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
     { "name": "windows-x64-dev", "configurePreset": "windows-x64-dev", "targets": ["scfa_main", "server"] },
     { "name": "windows-x64-dev-tests", "configurePreset": "windows-x64-dev", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
     { "name": "windows-x64-memory", "configurePreset": "windows-x64-memory", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
@@ -444,6 +474,7 @@
     { "name": "macos-arm64-play", "configurePreset": "macos-arm64-play", "targets": ["scfa_client", "server"] },
     { "name": "macos-arm64-profile", "configurePreset": "macos-arm64-profile", "targets": ["headless"] },
     { "name": "macos-arm64-test", "configurePreset": "macos-arm64-test", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
+    { "name": "macos-arm64-shipped", "configurePreset": "macos-arm64-shipped", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
     { "name": "macos-arm64-races", "configurePreset": "macos-arm64-races", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
     { "name": "macos-arm64-memory", "configurePreset": "macos-arm64-memory", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
     { "name": "macos-arm64-dev", "configurePreset": "macos-arm64-dev", "targets": ["scfa_client", "server"] },
@@ -454,6 +485,7 @@
     { "name": "linux-x64-play", "configurePreset": "linux-x64-play", "targets": ["scfa_client", "server"] },
     { "name": "linux-x64-profile", "configurePreset": "linux-x64-profile", "targets": ["headless"] },
     { "name": "linux-x64-test", "configurePreset": "linux-x64-test", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
+    { "name": "linux-x64-shipped", "configurePreset": "linux-x64-shipped", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
     { "name": "linux-x64-dev", "configurePreset": "linux-x64-dev", "targets": ["scfa_client", "server"] },
     { "name": "linux-x64-dev-tests", "configurePreset": "linux-x64-dev", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
     { "name": "linux-x64-debug", "configurePreset": "linux-x64-debug", "targets": ["scfa_client", "server"] },
@@ -461,13 +493,13 @@
     { "name": "linux-x64-coverage", "configurePreset": "linux-x64-coverage", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
     { "name": "linux-x64-races", "configurePreset": "linux-x64-races", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
     { "name": "linux-x64-memory", "configurePreset": "linux-x64-memory", "targets": ["scfa_tests"], "nativeToolOptions": ["-k", "0"] },
-    { "name": "android-arm64-release-plain", "configurePreset": "android-arm64-release-plain", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_x87_fast_tests", "scfa_x87_visible_tests", "scfa_x87_thinlto_tests", "scfa_jobstream_tests", "scfa_nan_sign_tests", "scfa_path_reached_nodes_tests", "scfa_task_stage_tests", "scfa_lua_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] },
-    { "name": "android-arm64-release", "configurePreset": "android-arm64-release", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_x87_fast_tests", "scfa_x87_visible_tests", "scfa_x87_thinlto_tests", "scfa_jobstream_tests", "scfa_nan_sign_tests", "scfa_path_reached_nodes_tests", "scfa_task_stage_tests", "scfa_lua_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] },
-    { "name": "android-x64-release-plain", "configurePreset": "android-x64-release-plain", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_x87_fast_tests", "scfa_x87_visible_tests", "scfa_x87_thinlto_tests", "scfa_jobstream_tests", "scfa_nan_sign_tests", "scfa_path_reached_nodes_tests", "scfa_task_stage_tests", "scfa_lua_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] },
-    { "name": "android-x64-release", "configurePreset": "android-x64-release", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_x87_fast_tests", "scfa_x87_visible_tests", "scfa_x87_thinlto_tests", "scfa_jobstream_tests", "scfa_nan_sign_tests", "scfa_path_reached_nodes_tests", "scfa_task_stage_tests", "scfa_lua_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] },
-    { "name": "release-windows-x64", "configurePreset": "release-windows-x64", "targets": ["scfa_main", "server", "scfa_re_setup"] },
-    { "name": "release-windows-x86", "configurePreset": "release-windows-x86", "targets": ["scfa_main"] },
-    { "name": "release-linux-x64", "configurePreset": "release-linux-x64", "targets": ["scfa_client", "scfa_re_setup", "scfa_release_sign"] },
+    { "name": "android-arm64-release-plain", "configurePreset": "android-arm64-release-plain", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_x87_fast_tests", "scfa_x87_visible_tests", "scfa_x87_thinlto_tests", "scfa_jobstream_tests", "scfa_nan_sign_tests", "scfa_path_reached_nodes_tests", "scfa_sim_block_lane_tests", "scfa_task_stage_tests", "scfa_sync_walk_chunks_tests", "scfa_navigators_ahead_tests", "scfa_steering_ahead_tests", "scfa_target_gathers_tests", "scfa_unit_tick_split_tests", "scfa_unit_ticks_ahead_tests", "scfa_recon_tick_ahead_tests", "scfa_lua_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] },
+    { "name": "android-arm64-release", "configurePreset": "android-arm64-release", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_x87_fast_tests", "scfa_x87_visible_tests", "scfa_x87_thinlto_tests", "scfa_jobstream_tests", "scfa_nan_sign_tests", "scfa_path_reached_nodes_tests", "scfa_sim_block_lane_tests", "scfa_task_stage_tests", "scfa_sync_walk_chunks_tests", "scfa_navigators_ahead_tests", "scfa_steering_ahead_tests", "scfa_target_gathers_tests", "scfa_unit_tick_split_tests", "scfa_unit_ticks_ahead_tests", "scfa_recon_tick_ahead_tests", "scfa_lua_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] },
+    { "name": "android-x64-release-plain", "configurePreset": "android-x64-release-plain", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_x87_fast_tests", "scfa_x87_visible_tests", "scfa_x87_thinlto_tests", "scfa_jobstream_tests", "scfa_nan_sign_tests", "scfa_path_reached_nodes_tests", "scfa_sim_block_lane_tests", "scfa_task_stage_tests", "scfa_sync_walk_chunks_tests", "scfa_navigators_ahead_tests", "scfa_steering_ahead_tests", "scfa_target_gathers_tests", "scfa_unit_tick_split_tests", "scfa_unit_ticks_ahead_tests", "scfa_recon_tick_ahead_tests", "scfa_lua_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] },
+    { "name": "android-x64-release", "configurePreset": "android-x64-release", "targets": ["headless", "scfa_sim_math_tests", "scfa_x87_soft_tests", "scfa_x87_fast_tests", "scfa_x87_visible_tests", "scfa_x87_thinlto_tests", "scfa_jobstream_tests", "scfa_nan_sign_tests", "scfa_path_reached_nodes_tests", "scfa_sim_block_lane_tests", "scfa_task_stage_tests", "scfa_sync_walk_chunks_tests", "scfa_navigators_ahead_tests", "scfa_steering_ahead_tests", "scfa_target_gathers_tests", "scfa_unit_tick_split_tests", "scfa_unit_ticks_ahead_tests", "scfa_recon_tick_ahead_tests", "scfa_lua_tests", "scfa-linux-toolchain-check", "scfa-sim-link"] },
+    { "name": "release-windows-x64", "configurePreset": "release-windows-x64", "targets": ["scfa_main", "server", "scfa_re_setup", "scfa_faf_wrap", "scfa_sim_math_tests"] },
+    { "name": "release-windows-x86", "configurePreset": "release-windows-x86", "targets": ["scfa_main", "scfa_sim_math_tests"] },
+    { "name": "release-linux-x64", "configurePreset": "release-linux-x64", "targets": ["scfa_client", "server", "scfa_re_setup", "scfa_release_sign"] },
     { "name": "release-macos-arm64", "configurePreset": "release-macos-arm64", "targets": ["scfa_macos_app"] },
     { "name": "release-android-arm64", "configurePreset": "release-android-arm64", "targets": ["scfa_client"] }
   ],
@@ -477,6 +509,16 @@
       "configurePreset": "windows-x64-test",
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error", "timeout": 1000000000 }
+    },
+    {
+      "name": "windows-x64-shipped",
+      "inherits": "windows-x64-test",
+      "configurePreset": "windows-x64-shipped"
+    },
+    {
+      "name": "windows-x86-shipped",
+      "inherits": "windows-x64-test",
+      "configurePreset": "windows-x86-shipped"
     },
     {
       "name": "windows-x64-dev-tests",
@@ -506,6 +548,11 @@
       "environment": { "SDL_MAC_BACKGROUND_APP": "1" },
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error", "timeout": 1000000000 }
+    },
+    {
+      "name": "macos-arm64-shipped",
+      "inherits": "macos-arm64-test",
+      "configurePreset": "macos-arm64-shipped"
     },
     {
       "name": "macos-arm64-dev-tests",
@@ -543,6 +590,11 @@
       "configurePreset": "linux-x64-test",
       "output": { "outputOnFailure": true },
       "execution": { "noTestsAction": "error", "timeout": 1000000000 }
+    },
+    {
+      "name": "linux-x64-shipped",
+      "inherits": "linux-x64-test",
+      "configurePreset": "linux-x64-shipped"
     },
     {
       "name": "linux-x64-dev-tests",

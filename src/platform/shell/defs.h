@@ -30,7 +30,9 @@ using ShellWindowID = int;
 
 #define SHELL_ID_ANY (-1)
 
-// defs.h 2.4.2: standard identifiers.
+/**
+ * defs.h 2.4.2: standard identifiers.
+ */
 enum
 {
   SHELL_ID_OK = 5100,
@@ -40,8 +42,10 @@ enum
 // defs.h 2.4.2: DirDialog style.
 #define SHELL_DD_NEW_DIR_BUTTON 0x0080
 
-// defs.h 2.4.2, enum KeyCode, value for value: the key codes in events and in the Lua key
-// tables (/lua/keymap/keyNames.lua).
+/**
+ * defs.h 2.4.2, enum KeyCode, value for value: the key codes in events and in the Lua key
+ * tables (/lua/keymap/keyNames.lua).
+ */
 enum ShellKeyCode
 {
   SHELL_KEY_BACK = 8,

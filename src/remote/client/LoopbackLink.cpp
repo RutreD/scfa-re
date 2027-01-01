@@ -172,6 +172,11 @@ namespace scfa::remote::client
       for (std::size_t cell = 0; cell < slot.bits.cells.size(); ++cell) {
         owned->mGrid[cell] = static_cast<std::int8_t>(slot.bits.cells[cell]);
       }
+#if SCFA_ARCH_64BIT
+      for (std::uint32_t z = 0; z < owned->mHeight; ++z) {
+        owned->RefreshBits(z, 0u, owned->mWidth); // sim_IntelGridBits: the tests read the bits, not the cells
+      }
+#endif
       held = owned;
     }
   }
@@ -201,7 +206,7 @@ namespace scfa::remote::client
       mReckoner->Apply(frame, mCodec);
     }
     wire::BitWriter writer;
-    if (!wire::EncodeFrame(frame, mHasSent ? &mLastSent : nullptr, mCodec, writer)) {
+    if (!wire::EncodeFrame(frame, mHasSent ? &mLastSent : nullptr, mCodec, writer, &mSentTables)) {
       // Nothing usable to send: the client keeps the packet as the sim made it this beat.
       ++mEncodeFailures;
       return;
@@ -209,9 +214,9 @@ namespace scfa::remote::client
     mLastSent = std::move(frame);
     mHasSent = true;
     // The session-table entries this beat's frame names go first (the reliable stream).
-    if (mServerTables.HasPending()) {
-      wire::BitWriter tables;
-      mServerTables.WritePending(tables);
+    wire::BitWriter edits;
+    (void)mServerTables.WriteEdits(edits);
+    if (wire::BitWriter tables; mSentTables.WriteRecord(mTablesHeld, edits, tables)) {
       mTableBytes += tables.Bytes().size();
       wire::BitReader reader(tables.Bytes());
       if (!mClientTables.Read(reader)) {

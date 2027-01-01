@@ -21,7 +21,9 @@ namespace scfa::editor
   class EdFieldsPanel
   {
   public:
-    /** The map's heights now, in map units (false when no map is open). */
+    /**
+     * The map's heights now, in map units (false when no map is open).
+     */
     void SetGroundSource(
       std::function<bool(field::Grid&)> source
     )
@@ -29,9 +31,13 @@ namespace scfa::editor
       mGround = std::move(source);
     }
     void Draw(bool& open, bool mapOpen);
-    /** The heights to put on the map, once each time "Put on the map" was pressed. */
+    /**
+     * The heights to put on the map, once each time "Put on the map" was pressed.
+     */
     bool TakeCommit(field::Grid& out);
-    /** Commit to layer (FAF Studio's Fields): the top of the stack (0..1) as a paint layer's mask; the layer 1..8. */
+    /**
+     * Commit to layer (FAF Studio's Fields): the top of the stack (0..1) as a paint layer's mask; the layer 1..8.
+     */
     bool TakeLayerCommit(field::Grid& out, int& layer);
     /**
      * Generate (FAF Studio's fieldgen.lua): a relief preset mixed into the ground that is there. The app computes it
@@ -55,7 +61,9 @@ namespace scfa::editor
       float flatRadius = 24.0f;
       bool keepWater = true;
     };
-    /** FAF Studio's fieldgen presets: their defaults; each builds its relief from several field ops (EdApp). */
+    /**
+     * FAF Studio's fieldgen presets: their defaults; each builds its relief from several field ops (EdApp).
+     */
     struct QuickGenPreset
     {
       const char* label;
@@ -67,7 +75,9 @@ namespace scfa::editor
       float detail;
     };
     [[nodiscard]] static const std::vector<QuickGenPreset>& QuickGenPresets();
-    /** Preview (false) or Apply (true) asked, with the settings. */
+    /**
+     * Preview (false) or Apply (true) asked, with the settings.
+     */
     [[nodiscard]] bool TakeQuickGen(
       QuickGenSettings& settings,
       bool& apply
@@ -95,7 +105,9 @@ namespace scfa::editor
     {
       mAreas = std::move(areas);
     }
-    /** Test runs (`/quickgen <preset>,<blend>`): Apply with that preset and blend. */
+    /**
+     * Test runs (`/quickgen <preset>,<blend>`): Apply with that preset and blend.
+     */
     void AskQuickGen(
       const int preset,
       const int blend
@@ -111,7 +123,9 @@ namespace scfa::editor
       mQuick.gullies = p.gullies;
       mQuickAsk = 2;
     }
-    /** Test runs: start from the map, apply `op` with `params`; the status says how it went, or the error. */
+    /**
+     * Test runs: start from the map, apply `op` with `params`; the status says how it went, or the error.
+     */
     [[nodiscard]] std::expected<std::string, std::string> RunForTest(const std::string& op, const std::string& params);
     [[nodiscard]] const FieldStack& Stack() const noexcept
     {
@@ -128,7 +142,9 @@ namespace scfa::editor
     bool mCommitAsked = false;
     bool mLayerCommitAsked = false;
     int mCommitLayer = 1;
-    /** Live preview: the last op applied again half a second after its parameters change. */
+    /**
+     * Live preview: the last op applied again half a second after its parameters change.
+     */
     bool mLive = false;
     std::string mLiveParams;
     double mLiveDue = -1.0;

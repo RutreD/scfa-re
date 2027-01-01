@@ -19,7 +19,7 @@
 #   Guard: this file. It plants each fault in a command of its own at every run and fails when one is not found.
 #   To change it: a setting changes in cmake/settings alone; docs/development/BUILDING.md, "Settings", says how.
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaSettings.cmake")
 
 # ---- The reader, first: a wrong row in cmake/settings is found, in each dimension ----
@@ -43,11 +43,11 @@ endfunction()
 
 set_property(GLOBAL PROPERTY SCFA_PLANTS 0)
 scfa_plant("" WINDOWS -a LINUX -b MACOS -c ANDROID -d WINDOWS+X86 -e WINDOWS+X64+x86-64-v3 -f WINDOWS+X86+RACES -g)
-scfa_plant("" CLANG_CL -a CLANG -b APPLE_CLANG -c NDK -d)
+scfa_plant("" CLANG_CL -a CLANG -b NDK -c)
 # an answer is missing
 scfa_plant("says nothing about WINDOWS" LINUX -a MACOS -a ANDROID -a)
 scfa_plant("says nothing about WINDOWS X86" X64 -a ARM64 -a)
-scfa_plant("says nothing about ANDROID [A-Z0-9]+ NDK" CLANG_CL -a CLANG -a APPLE_CLANG -a)
+scfa_plant("says nothing about ANDROID [A-Z0-9]+ NDK" CLANG_CL -a CLANG -a)
 scfa_plant("says nothing about LINUX X64 CLANG x86-64-v2" WINDOWS -a MACOS -a ANDROID -a x86-64 -a x86-64-v3 -a)
 scfa_plant("says nothing about LINUX X64 CLANG x RACES" WINDOWS -a MACOS -a ANDROID -a LINUX+PLAY -a)
 # two answers are as good as each other
@@ -93,6 +93,18 @@ scfa_plant_played("does not name three replays" WINDOWS+X64 "GAP")
 scfa_plant_played("is no pair" WINDOWS "28013263 28016454 28063699 (https://example.org/x)")
 scfa_plant_played("does not name three replays" WINDOWS+X64 "28013263 28016454 (https://example.org/x)")
 scfa_plant_played("does not name three replays" WINDOWS+X64 "28013263 28016454 28063699")
+# a stored profile that is not in cmake/pgo
+function(scfa_plant_profile says)
+  set(SCFA_PLANTING ON)
+  set_property(GLOBAL PROPERTY SCFA_PLANTED "")
+  _scfa_look_at_profiles(${ARGN})
+  get_property(said GLOBAL PROPERTY SCFA_PLANTED)
+  if(NOT said MATCHES "${says}")
+    message(FATAL_ERROR "cmake/ScfaSettings.cmake does not say \"${says}\" about ${ARGN}, but: ${said}")
+  endif()
+endfunction()
+scfa_plant_profile("^$" MACOS headless-macos-arm64.profdata WINDOWS+X86 "-- none is recorded")
+scfa_plant_profile("has no headless-linux-x65.profdata" MACOS headless-macos-arm64.profdata LINUX headless-linux-x65.profdata)
 set(_file fast) # there a reason says where it was seen
 scfa_plant("does not say" WINDOWS "-- nobody has tried it" LINUX -a MACOS -a ANDROID -a)
 scfa_plant("does not say" WINDOWS "-- it is slower (docs/NoSuchPage.md)" LINUX -a MACOS -a ANDROID -a)
@@ -108,7 +120,7 @@ foreach(_pair "WINDOWS;X86;x86-sse2;CLANG_CL;PLAY;-e" "WINDOWS;X64;x86-64-v3;CLA
   endif()
 endforeach()
 # a computer is recognised by what its system says, and a newer one than all rows takes the newest row
-foreach(_told "MACOS;ARM64;apple-m1;Apple M1 Pro" "MACOS;ARM64;apple-m4;Apple M4 Max" "MACOS;ARM64;apple-m6;Apple M11"
+foreach(_told "MACOS;ARM64;apple-m1;Apple M1 Pro" "MACOS;ARM64;apple-m4;Apple M4 Max" "MACOS;ARM64;apple-m5;Apple M11"
     "MACOS;ARM64;apple-m1;VirtualApple @ 2.50GHz processor" "WINDOWS;X64;x86-64;0 2 3 6 10" "WINDOWS;X64;x86-64-v2;10 36 37 38"
     "WINDOWS;X64;x86-64-v3;10 36 37 38 40" "WINDOWS;X64;x86-64;10 40" "WINDOWS;X86;x86-sse2;10 36 37 38 40"
     "LINUX;X64;x86-64;fpu sse sse2 avx2"
@@ -466,9 +478,59 @@ if(NOT lines STREQUAL "x -a -o x.dir  -c \",;x -a -o x.dir  -b -c \",;x -a /Fox.
   message(FATAL_ERROR "cmake/ScfaCheckSettings.cmake no longer keeps what stands behind the name of an object: ${lines}")
 endif()
 
+# Takes the options FOR interpreter out of the commands in the list <name>, in those of SCFA_INTERPRETER_SOURCES alone: any
+# other file that has one is judged as everybody's. Sets <out> to what is wrong, a text for people: one is missing there.
+function(scfa_interpreter_commands out name)
+  scfa_needed(options opposite compile ON interpreter)
+  set(files "")
+  foreach(file IN LISTS SCFA_INTERPRETER_SOURCES)
+    scfa_literal(literal "${file}")
+    string(REPLACE "/" "[/\\]+" literal "${literal}")
+    list(APPEND files "${literal}")
+  endforeach()
+  list(JOIN files "|" files)
+  set(its "${${name}}")
+  set(rest "${${name}}")
+  list(FILTER its INCLUDE REGEX "[/\\]src[/\\]+(${files})${END}")
+  list(FILTER rest EXCLUDE REGEX "[/\\]src[/\\]+(${files})${END}")
+  set(wrong "")
+  if(its STREQUAL "")
+    set(wrong "\n  no command compiles ${SCFA_INTERPRETER_SOURCES}, the files of the Lua interpreter (cmake/settings/fast.cmake)")
+  endif()
+  foreach(option IN LISTS options)
+    scfa_literal(literal "${option}")
+    set(without "${its}")
+    list(FILTER without EXCLUDE REGEX " ${literal} ")
+    if(NOT without STREQUAL "")
+      get_property(row GLOBAL PROPERTY "WHAT_${option}")
+      string(APPEND wrong "\n  ${option} is missing in the command of ${SCFA_INTERPRETER_SOURCES} (${row})")
+    endif()
+    string(REPLACE " ${option} " " " its "${its}")
+  endforeach()
+  set(${name} "${rest}" ${its})
+  set(${name} "${${name}}" PARENT_SCOPE)
+  set(${out} "${wrong}" PARENT_SCOPE)
+endfunction()
+scfa_needed(_options _opposite compile ON interpreter)
+list(JOIN _options " " _words)
+list(GET SCFA_INTERPRETER_SOURCES 0 _file)
+foreach(plant IN ITEMS " ${_words}" "")
+  if(NOT _options)
+    break() # nothing is asked of the interpreter in this build
+  endif()
+  set(lines "x -a${plant} -b -c /a/src/${_file}\"," "x -a ${_words} -b -c /a/src/b.cpp\",")
+  scfa_interpreter_commands(wrong lines)
+  if((plant STREQUAL "" AND NOT wrong) OR (NOT plant STREQUAL "" AND wrong))
+    message(FATAL_ERROR "cmake/ScfaCheckSettings.cmake judges the options \"${plant}\" of ${_file} wrongly: ${wrong}")
+  endif()
+  if(NOT lines STREQUAL "x -a ${_words} -b -c /a/src/b.cpp\",;x -a -b -c /a/src/${_file}\",")
+    message(FATAL_ERROR "cmake/ScfaCheckSettings.cmake takes the options of ${_file} out of other commands: ${lines}")
+  endif()
+endforeach()
+
 # A command that ends in another word than its source is in none of the lists below, so nothing would judge it. The one
 # for a resource of Windows ends in the text that CMake lets the compiler make of it.
-file(STRINGS "${BUILD}/compile_commands.json" unread REGEX "\"command\": ")
+file(STRINGS "${BUILD}/compile_commands.json" unread ENCODING UTF-8 REGEX "\"command\": ")
 list(FILTER unread EXCLUDE REGEX "\\.(c|cc|cpp|cxx|m|mm|s|S|asm|rc|rc[.]res[.]pp)${END}")
 if(unread)
   list(GET unread 0 first)
@@ -477,7 +539,7 @@ if(unread)
 endif()
 
 # The engine's own sources. A list takes each line as one entry only without `;` and square brackets.
-file(STRINGS "${BUILD}/compile_commands.json" compile REGEX "\"command\": .*[/\\]scfa_(sim|engine|client_objs)\\.dir[/\\].*\\.(c|cc|cpp|cxx)${END}")
+file(STRINGS "${BUILD}/compile_commands.json" compile ENCODING UTF-8 REGEX "\"command\": .*[/\\]scfa_(sim|engine|client_objs)\\.dir[/\\].*\\.(c|cc|cpp|cxx)${END}")
 list(LENGTH compile sources)
 if(sources LESS 500)
   message(FATAL_ERROR "Only ${sources} commands of the engine are in ${BUILD}/compile_commands.json: "
@@ -486,6 +548,7 @@ endif()
 set(compile_c "${compile}")
 list(FILTER compile_c INCLUDE REGEX "\\.c${END}")
 list(FILTER compile EXCLUDE REGEX "\\.c${END}")
+scfa_interpreter_commands(wrong_interpreter compile)
 scfa_one_of_each(compile)
 scfa_one_of_each(compile_c)
 scfa_wrong_settings(wrong compile "${compile}" "${compile_options}" "${compile_opposite}")
@@ -496,7 +559,7 @@ scfa_wrong_settings(wrong_c compile "${compile_c}" "${compile_options_c}" "${com
 # named here, which draw, play sound, test or work on the build's own files.
 set(NO_NUMBERS_OF_THE_SIMULATION
   "SDL3-static|FAudio-static|gtest(_main)?|scfa_(directxtex|imgui|client_(imaging|dxc)|server_control|pack_zip|call_hash_hooks|plan|x87_registers|fake_steam|fontfuzz)[a-z_]*|[a-z0-9_]+_tests?")
-file(STRINGS "${BUILD}/compile_commands.json" others REGEX "\"command\": .*\\.(c|cc|cpp|cxx)${END}")
+file(STRINGS "${BUILD}/compile_commands.json" others ENCODING UTF-8 REGEX "\"command\": .*\\.(c|cc|cpp|cxx)${END}")
 list(FILTER others EXCLUDE REGEX "[/\\]scfa_(sim|engine|client_objs)\\.dir[/\\]")
 # The software x87's own options stand last, and cmake/ScfaCheckX87Commands.cmake judges them: that each is there, in its
 # order, and no other. Only that whole list is left out here, and only for the files that cmake/ScfaX87Codegen.cmake gives
@@ -520,6 +583,7 @@ list(FILTER ours EXCLUDE REGEX "[/\\\\]([a-z0-9_]+_tests?|scfa_fontfuzz|scfa_x87
 scfa_one_of_each(ours)
 scfa_needed(strict opposite_strict compile OFF everything ours)
 scfa_wrong_settings(wrong_others compile "${ours}" "${strict}" "${opposite_strict}" NOT_ITS_SPEED)
+string(APPEND wrong "${wrong_interpreter}")
 string(APPEND wrong "${wrong_others}")
 scfa_one_of_each(others)
 scfa_needed(everything opposite_everything compile OFF everything)
@@ -531,7 +595,7 @@ scfa_wrong_settings(wrong_others compile "${others}" "${engine}" "${opposite_eng
 string(APPEND wrong "${wrong_others}")
 
 # The programs that players and servers run. What target_link_libraries gives stands in LINK_LIBRARIES, options too.
-file(STRINGS "${BUILD}/build.ninja" lines REGEX "^(build [^:]+: CXX_(EXECUTABLE|SHARED_LIBRARY)_LINKER__|  LINK_(FLAGS|LIBRARIES) = )")
+file(STRINGS "${BUILD}/build.ninja" lines ENCODING UTF-8 REGEX "^(build [^:]+: CXX_(EXECUTABLE|SHARED_LIBRARY)_LINKER__|  LINK_(FLAGS|LIBRARIES) = )")
 set(link "")
 set(program "")
 set(words "")

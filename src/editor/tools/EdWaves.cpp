@@ -19,7 +19,9 @@ namespace scfa::editor
   {
     constexpr float kPi = 3.14159265358979323846f;
 
-    // The 17 floats in the file's order.
+    /**
+     * The 17 floats in the file's order.
+     */
     void Floats(
       const WaveRecord& wave,
       float (&out)[17]
@@ -84,7 +86,9 @@ namespace scfa::editor
       return static_cast<float>(seed >> 8) / 16777216.0f;
     }
 
-    // A small reader of Lua table constructors: strings, numbers, booleans, nested tables, `--` comments.
+    /**
+     * A small reader of Lua table constructors: strings, numbers, booleans, nested tables, `--` comments.
+     */
     struct LuaValue
     {
       std::string text;
@@ -237,7 +241,9 @@ namespace scfa::editor
         return true;
       }
 
-      /** `name = value` at the top of the file. */
+      /**
+       * `name = value` at the top of the file.
+       */
       bool Assignment(
         const std::string& name,
         LuaValue& out

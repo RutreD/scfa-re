@@ -18,7 +18,9 @@
 
 namespace scfa::gal::imaging
 {
-  /** BC1, BC2 or BC3 in any of its typeless, UNORM and sRGB forms. */
+  /**
+   * BC1, BC2 or BC3 in any of its typeless, UNORM and sRGB forms.
+   */
   [[nodiscard]] bool IsBc123(DXGI_FORMAT format) noexcept;
 
   /**

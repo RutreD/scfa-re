@@ -6,7 +6,9 @@ struct ImFont;
 
 namespace scfa::editor
 {
-  /** Fonts the panels use besides the default (Segoe UI): headings, and codes to read out. Null when missing. */
+  /**
+   * Fonts the panels use besides the default (Segoe UI): headings, and codes to read out. Null when missing.
+   */
   inline ImFont* gBoldFont = nullptr;
   inline ImFont* gMonoFont = nullptr;
 } // namespace scfa::editor

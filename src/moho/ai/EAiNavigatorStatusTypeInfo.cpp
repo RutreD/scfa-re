@@ -21,8 +21,10 @@ namespace
     return &sInstance;
   }
 
-  // singleton (self-registering via `__xc_a`; see EAiNavigatorStatusTypeInfo.h
-  // for the real-ctor/atexit-target evidence).
+  /**
+   * singleton (self-registering via `__xc_a`; see EAiNavigatorStatusTypeInfo.h
+   * for the real-ctor/atexit-target evidence).
+   */
   scfa::PrimitiveSerHelper<moho::EAiNavigatorStatus, int> gEAiNavigatorStatusPrimitiveSerializer;
 } // namespace
 

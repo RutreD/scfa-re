@@ -117,7 +117,7 @@ end
 
 -- The construction panel's page and scroll buttons (FAF's /game/construct-sm_btn/): the design's small key (screens.js
 -- sm: light glass like the build cells, a thin dim rim and a faint wash of the faction's light; the rim lit under the
--- pointer) and its arrows (kit.js first and prev, 48 units) in the light.
+-- pointer) and its signs (kit.js first, prev, pause and loop, 48 units) in the light.
 local function PageButton(texture, state, T)
     local w, h = GetTextureDimensions(texture)
     if not w or not h or w < 4 or h < 4 then
@@ -148,6 +148,8 @@ end
 local kArrows = {
     back = '<path d="M34.5 8V40L13.5 24Z" fill="currentColor"/>',
     rewind = '<path d="M40 8V40L18 24Z" fill="currentColor"/><rect x="8" y="8" width="5" height="32" fill="currentColor"/>',
+    pause = '<rect x="13" y="11" width="8" height="26" fill="currentColor"/><rect x="27" y="11" width="8" height="26" fill="currentColor"/>',
+    infinite = '<g transform="translate(-2 -2)"><path d="M16 34H10V14H34V30" fill="none" stroke="currentColor" stroke-width="3.6"/><path d="M26 28H42L34 38Z" fill="currentColor"/></g>',
 }
 local function PageArrow(texture, name, on, T)
     local w, h = GetTextureDimensions(texture)

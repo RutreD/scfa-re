@@ -40,7 +40,9 @@ namespace scfa::gal
   class TextureD3D12 final : public Texture
   {
   public:
-    /** `contentsFromEngine`: an engine-filled texture, whose CPU copy starts as zeros. */
+    /**
+     * `contentsFromEngine`: an engine-filled texture, whose CPU copy starts as zeros.
+     */
     TextureD3D12(
       const TextureContext& context,
       d3d12::TrackedResource resource,
@@ -56,7 +58,9 @@ namespace scfa::gal
     int Unlock(int level) override;
     void SaveToBuffer(scfa::MemBuffer<char>* outBuffer) override;
 
-    /** After the GPU wrote the texture: the CPU copy is stale. */
+    /**
+     * After the GPU wrote the texture: the CPU copy is stale.
+     */
     void DiscardCpuCopy() noexcept;
 
     [[nodiscard]] d3d12::TrackedResource& Resource() noexcept
@@ -80,7 +84,9 @@ namespace scfa::gal
       return mContext.type_ == 3U;
     }
 
-    /** Bytes held by every texture's CPU copies (memory diagnostics). */
+    /**
+     * Bytes held by every texture's CPU copies (memory diagnostics).
+     */
     [[nodiscard]] static std::uint64_t CpuCopyBytes() noexcept;
 
   private:
@@ -110,6 +116,8 @@ namespace scfa::gal
       d3d12::TrackedResource resource;
       D3D12_CPU_DESCRIPTOR_HANDLE renderTargetView{};
       D3D12_CPU_DESCRIPTOR_HANDLE shaderResourceView{};
+      D3D12_CPU_DESCRIPTOR_HANDLE writeView{}; // of a target compute programs write, which has no renderTargetView
+      std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> levelWriteViews; // of its mip levels from the second on
     };
 
     RenderTargetD3D12(std::vector<Buffer> buffers, const dxgi::SwapChain* swapChain);
@@ -146,6 +154,7 @@ namespace scfa::gal
       const DepthStencilTargetContext& context,
       d3d12::TrackedResource resource,
       D3D12_CPU_DESCRIPTOR_HANDLE depthView,
+      D3D12_CPU_DESCRIPTOR_HANDLE readOnlyView,
       D3D12_CPU_DESCRIPTOR_HANDLE shaderView,
       DXGI_FORMAT depthFormat
     );
@@ -161,6 +170,13 @@ namespace scfa::gal
     {
       return mDepthView;
     }
+    /**
+     * For draws that test against it alone, while shaders may read it; none (0) where they never do.
+     */
+    [[nodiscard]] D3D12_CPU_DESCRIPTOR_HANDLE ReadOnlyView() const noexcept
+    {
+      return mReadOnlyView;
+    }
     [[nodiscard]] D3D12_CPU_DESCRIPTOR_HANDLE ShaderView() const noexcept
     {
       return mShaderView;
@@ -174,11 +190,14 @@ namespace scfa::gal
     DepthStencilTargetContext mContext;
     d3d12::TrackedResource mResource;
     D3D12_CPU_DESCRIPTOR_HANDLE mDepthView{};
+    D3D12_CPU_DESCRIPTOR_HANDLE mReadOnlyView{};
     D3D12_CPU_DESCRIPTOR_HANDLE mShaderView{};
     DXGI_FORMAT mDepthFormat = DXGI_FORMAT_UNKNOWN;
   };
 
-  /** Cube targets stay empty, as on D3D10 and D3D11. */
+  /**
+   * Cube targets stay empty, as on D3D10 and D3D11.
+   */
   class CubeRenderTargetD3D12 final : public CubeRenderTarget
   {
   public:
@@ -208,21 +227,29 @@ namespace scfa::gal
 
     [[nodiscard]] std::uint8_t* Lock(std::uint32_t offset, std::uint32_t size, MohoD3DLockFlags flags);
     void Unlock();
-    /** Device::ReleaseBufferCopy: frees the CPU copy of a static buffer, once it's on the GPU. */
+    /**
+     * Device::ReleaseBufferCopy: frees the CPU copy of a static buffer, once it's on the GPU.
+     */
     void ReleaseCopy() noexcept;
-    /** Device::CopyLockedRangeOnly. */
+    /**
+     * Device::CopyLockedRangeOnly.
+     */
     void CopyLockedRangeOnly() noexcept
     {
       mLockedRangeOnly = true;
     }
 
-    /** The address draws read from, ready for reading. */
+    /**
+     * The address draws read from, ready for reading.
+     */
     [[nodiscard]] D3D12_GPU_VIRTUAL_ADDRESS PrepareForDraw(DeviceD3D12& device);
     [[nodiscard]] std::uint32_t ByteWidth() const noexcept
     {
       return mByteWidth;
     }
-    /** Added in our engine implementation: the bytes a draw's view may cover, a dynamic buffer's current copy only. */
+    /**
+     * Added in our engine implementation: the bytes a draw's view may cover, a dynamic buffer's current copy only.
+     */
     [[nodiscard]] std::uint32_t ViewBytes() const noexcept
     {
       return mDynamic && mChunkCpu != nullptr ? mChunkBytes : mByteWidth;
@@ -231,12 +258,17 @@ namespace scfa::gal
     {
       return mDynamic;
     }
-    /** Device::CopyWrittenOnly (ren_CopyWrittenOnly). */
-    void MarkWrittenOnly() noexcept
+    /**
+     * Device::CopyWrittenOnly (ren_CopyWrittenOnly).
+     */
+    void MarkWrittenOnly(
+      const bool writtenOnly
+    ) noexcept
     {
-      mCopyWrittenOnly = true;
+      mCopyWrittenOnly = writtenOnly;
     }
-    /** How many leading bytes a fresh copy needs: those written since the last discard for a marked buffer, else all.
+    /**
+     * How many leading bytes a fresh copy needs: those written since the last discard for a marked buffer, else all.
      */
     [[nodiscard]] std::uint32_t WrittenCopyBytes() const noexcept;
 
@@ -245,9 +277,13 @@ namespace scfa::gal
      * COPY_SOURCE, or a dynamic buffer's current copy in upload memory.
      */
     void PrepareForCopySource(DeviceD3D12& device, ID3D12Resource*& resource, std::uint64_t& offset);
-    /** A static buffer's resource, for a GPU copy into it; nullptr for a dynamic buffer. */
+    /**
+     * A static buffer's resource, for a GPU copy into it; nullptr for a dynamic buffer.
+     */
     [[nodiscard]] d3d12::TrackedResource* CopyDestination();
-    /** Where this static buffer starts in that resource. */
+    /**
+     * Where this static buffer starts in that resource.
+     */
     [[nodiscard]] std::uint64_t ResourceOffset() const noexcept
     {
       return mResourceOffset;
@@ -255,7 +291,9 @@ namespace scfa::gal
 
   private:
     void TakeChunk(DeviceD3D12& device, const d3d12::UploadAllocation& chunk, std::uint32_t bytes);
-    /** A placed buffer's first upload sends the whole zeroed shadow (see the constructor). */
+    /**
+     * A placed buffer's first upload sends the whole zeroed shadow (see the constructor).
+     */
     void FillUnwritten(DeviceD3D12& device);
 
     std::uint32_t mByteWidth = 0;
@@ -331,7 +369,9 @@ namespace scfa::gal
     ~VertexFormatD3D12() override;
   };
 
-  /** The gal pipeline-state object: opaque to the engine; the device keeps the state. */
+  /**
+   * The gal pipeline-state object: opaque to the engine; the device keeps the state.
+   */
   class PipelineStateD3D12 final : public PipelineState
   {
   public:

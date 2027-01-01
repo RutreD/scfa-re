@@ -13,22 +13,34 @@
 
 namespace scfa::diag
 {
-  /** What a hidden value is shown as. */
+  /**
+   * What a hidden value is shown as.
+   */
   inline constexpr std::string_view kRedactedValue = "[redact]";
 
-  /** Receives the redacted command line piece by piece, in order. */
+  /**
+   * Receives the redacted command line piece by piece, in order.
+   */
   using RedactSink = void (*)(const char* piece, std::size_t length, void* context);
 
-  /** Hands `commandLine` to `sink` with secret values replaced; uses no heap, so the crash path can call it. */
+  /**
+   * Hands `commandLine` to `sink` with secret values replaced; uses no heap, so the crash path can call it.
+   */
   void RedactCommandLine(std::string_view commandLine, RedactSink sink, void* context);
 
-  /** Writes the redacted command line to `file` (no heap). */
+  /**
+   * Writes the redacted command line to `file` (no heap).
+   */
   void WriteRedactedCommandLine(std::FILE* file, std::string_view commandLine) noexcept;
 
-  /** The redacted command line as a string. */
+  /**
+   * The redacted command line as a string.
+   */
   [[nodiscard]] std::string RedactedCommandLine(std::string_view commandLine);
 
-  /** Whether `option` (`/servertoken`, any case, quotes ignored) carries a secret; Lua is never given those. */
+  /**
+   * Whether `option` (`/servertoken`, any case, quotes ignored) carries a secret; Lua is never given those.
+   */
   [[nodiscard]] bool IsSecretOption(std::string_view option) noexcept;
 } // namespace scfa::diag
 

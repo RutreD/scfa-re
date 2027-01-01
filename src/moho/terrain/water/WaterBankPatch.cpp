@@ -30,10 +30,12 @@ namespace moho::water
       return n;
     }
 
-    // x 1 = the shoreline cut-out mask of a water body (a lake or a river, not the sea) is being drawn: its mask is the
-    // depth test alone, the plane of the water nearer than the terrain, so the edge of the water is the true
-    // intersection of the level with the ground and not the outline of the water map's blocks.
-    // y 1 = the colour pass of such a body is being drawn (the detailed water leaves its soft waterline out then).
+    /**
+     * x 1 = the shoreline cut-out mask of a water body (a lake or a river, not the sea) is being drawn: its mask is the
+     * depth test alone, the plane of the water nearer than the terrain, so the edge of the water is the true
+     * intersection of the level with the ground and not the outline of the water map's blocks.
+     * y 1 = the colour pass of such a body is being drawn (the detailed water leaves its soft waterline out then).
+     */
     constexpr const char* kDeclarations =
       R"HLSL(// ---- FAF banks of water bodies (WaterBankPatch.cpp, docs/graphics/WATER_SIMULATION.md): the cut-out of a body is the depth test alone ----
 float4 waterBankParams;

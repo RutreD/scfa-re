@@ -23,6 +23,8 @@ namespace
       Run(R"LUA(
         function LOG() end
         function WARN() end
+        function GetSystemTimeSeconds() return 0 end
+        function SetFrontEndData() end
         installed = { here = {} }
         mods = { AllMods = function() return installed end, ClearCache = function() cleared = true end }
         local files = {

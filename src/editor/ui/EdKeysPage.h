@@ -10,7 +10,9 @@ namespace scfa::editor
 {
   class EdCommands;
 
-  /** The chord pressed in the panels this frame (a key with its modifiers), or empty: none, or only a modifier. */
+  /**
+   * The chord pressed in the panels this frame (a key with its modifiers), or empty: none, or only a modifier.
+   */
   [[nodiscard]] std::string PanelChordPressed();
 
   /**

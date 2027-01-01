@@ -49,10 +49,14 @@
 
 namespace scfa::remote::wire
 {
-  /** The sim's "no entity" (`SSTITarget::mEntityId` of a target without one). */
+  /**
+   * The sim's "no entity" (`SSTITarget::mEntityId` of a target without one).
+   */
   inline constexpr std::uint32_t kNoCommandEntity = 0xF0000000u;
 
-  /** `SSTITarget`. Floats compare by their bits, so -0 and a NaN's payload go as the sim has them. */
+  /**
+   * `SSTITarget`. Floats compare by their bits, so -0 and a NaN's payload go as the sim has them.
+   */
   struct SCommandTarget
   {
     std::int32_t type = 0; // EAiTargetType: 0 none, 1 entity, 2 ground
@@ -68,7 +72,9 @@ namespace scfa::remote::wire
     }
   };
 
-  /** `SOCellPos`. */
+  /**
+   * `SOCellPos`.
+   */
   struct SCommandCell
   {
     std::int16_t x = 0;
@@ -77,7 +83,9 @@ namespace scfa::remote::wire
     bool operator==(const SCommandCell&) const = default;
   };
 
-  /** `SSTICommandVariableData` as the lane has it, its defaults those of the struct's constructor. */
+  /**
+   * `SSTICommandVariableData` as the lane has it, its defaults those of the struct's constructor.
+   */
   struct SCommandData
   {
     std::vector<std::uint32_t> units; // `mEntIds`
@@ -93,7 +101,9 @@ namespace scfa::remote::wire
     bool operator==(const SCommandData&) const = default;
   };
 
-  /** `SSTICommandConstantData`. */
+  /**
+   * `SSTICommandConstantData`.
+   */
   struct SCommandDescriptor
   {
     std::uint32_t id = 0;
@@ -113,7 +123,9 @@ namespace scfa::remote::wire
     }
   };
 
-  /** One bit per field of `SCommandData` an update carries. */
+  /**
+   * One bit per field of `SCommandData` an update carries.
+   */
   enum ECommandField : std::uint32_t
   {
     kCommandUnits = 1u << 0,
@@ -134,7 +146,9 @@ namespace scfa::remote::wire
     SCommandData data;
   };
 
-  /** One beat's lane. */
+  /**
+   * One beat's lane.
+   */
   struct SCommandLane
   {
     bool whole = false;
@@ -157,12 +171,18 @@ namespace scfa::remote::wire
     }
   };
 
-  /** The fields in which `now` differs from `held`. */
+  /**
+   * The fields in which `now` differs from `held`.
+   */
   [[nodiscard]] std::uint32_t CommandFieldsChanged(const SCommandData& held, const SCommandData& now);
-  /** `held` with `update`'s fields. */
+  /**
+   * `held` with `update`'s fields.
+   */
   void ApplyCommandFields(SCommandData& held, const SCommandUpdate& update);
 
-  /** `lane` as bytes into `out` (cleared first): nothing for an empty lane. */
+  /**
+   * `lane` as bytes into `out` (cleared first): nothing for an empty lane.
+   */
   void EncodeCommandLane(const SCommandLane& lane, std::vector<std::uint8_t>& out);
   /**
    * One lane's bytes. False when they don't parse (cut short, a count past the lane's end, bytes after it); `out` is
@@ -170,7 +190,9 @@ namespace scfa::remote::wire
    */
   [[nodiscard]] bool DecodeCommandLane(std::span<const std::uint8_t> bytes, SCommandLane& out);
 
-  /** What `CCommandLaneReceiver` did with the lanes it took, summed. */
+  /**
+   * What `CCommandLaneReceiver` did with the lanes it took, summed.
+   */
   struct SCommandLaneCounts
   {
     std::uint64_t lanes = 0;    // non-empty lanes read
@@ -210,7 +232,9 @@ namespace scfa::remote::wire
       }
     };
 
-    /** One view's lane (empty: nothing). False, with `out` empty and nothing applied, when it doesn't decode. */
+    /**
+     * One view's lane (empty: nothing). False, with `out` empty and nothing applied, when it doesn't decode.
+     */
     bool Apply(std::span<const std::uint8_t> lane, SBeat& out);
 
     [[nodiscard]] const SCommandLaneCounts& Counts() const noexcept
@@ -221,7 +245,9 @@ namespace scfa::remote::wire
     {
       return mHeld.size();
     }
-    /** A held command's data, or null. */
+    /**
+     * A held command's data, or null.
+     */
     [[nodiscard]] const SCommandData* Find(
       const std::uint32_t id
     ) const noexcept

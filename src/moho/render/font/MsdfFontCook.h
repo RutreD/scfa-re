@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -29,14 +30,73 @@ namespace moho
     float mPlaneBottom = 0.0f;
     float mPlaneRight = 0.0f;
     float mPlaneTop = 0.0f;
-    // The same corners in the atlas, in texels, origin top-left, on texel centers.
+    /**
+     * The same corners in the atlas, in texels, origin top-left, on texel centers.
+     */
     float mAtlasLeft = 0.0f;
     float mAtlasBottom = 0.0f;
     float mAtlasRight = 0.0f;
     float mAtlasTop = 0.0f;
+    /**
+     * The first and last height bands that contain ink, packed into the low and high nibbles.
+     */
+    std::uint32_t mHeightBands = 0u;
   };
 
-  /** One small glyph rasterized at an exact pixel size, for text too small for a distance field (issue #308). */
+  struct SMsdfHeightMetrics
+  {
+    float mXHeight = 0.0f;
+    float mCapHeight = 0.0f;
+    float mXOvershoot = 0.0f;
+    float mCapOvershoot = 0.0f;
+  };
+
+  struct SMsdfGlyphRows
+  {
+    struct Edge
+    {
+      float mHeight; // nominal pixels above the baseline
+      float mAtlasY; // texels
+
+      [[nodiscard]] float ScreenY(
+        float baseline,
+        float textScale
+      ) const
+      {
+        return baseline - mHeight * textScale;
+      }
+    };
+    static constexpr std::size_t kMaxStrips = 6;
+    std::array<Edge, kMaxStrips + 1> mEdges;
+    std::size_t mCount;
+  };
+
+  /**
+   * A face at its nominal size, bounded by the font ascent used for layout.
+   */
+  class MsdfHeightMap
+  {
+  public:
+    MsdfHeightMap(const SMsdfHeightMetrics& metrics, std::int32_t pixelSize, float ascent);
+
+    [[nodiscard]] float Height(float emHeight) const;
+    [[nodiscard]] SMsdfGlyphRows GlyphRows(const SMsdfGlyph& glyph) const;
+
+  private:
+    [[nodiscard]] float BandHeight(std::size_t band, float emHeight) const;
+    void ApplyLineBox(float ascent);
+    void UpdateChanges();
+
+    std::array<float, 5> mSource{};
+    std::array<float, 5> mTarget{};
+    std::array<float, 6> mSlope{};
+    float mPixelsPerEm;
+    std::uint32_t mChanges = 0u;
+  };
+
+  /**
+   * One small glyph rasterized at an exact pixel size, for text too small for a distance field (issue #308).
+   */
   struct SMsdfStrikeGlyph
   {
     std::uint32_t mCodepoint = 0;
@@ -48,7 +108,9 @@ namespace moho
     std::uint32_t mOffset = 0; // into mCoverage, rows from the top, one byte a pixel
   };
 
-  /** A font at one pixel size. */
+  /**
+   * A font at one pixel size.
+   */
   struct SMsdfStrike
   {
     std::int32_t mPixelSize = 0;
@@ -58,8 +120,10 @@ namespace moho
 
   struct SMsdfCookOptions
   {
-    // Two atlases and the 3 texels between them fit across CD3DFont's 2048-texel page; at 1024 each font took a
-    // row of its own, and the page ran out after a few fonts.
+    /**
+     * Two atlases and the 3 texels between them fit across CD3DFont's 2048-texel page; at 1024 each font took a
+     * row of its own, and the page ran out after a few fonts.
+     */
     std::int32_t mAtlasWidth = 1022;
     std::int32_t mHeightStep = 256; // the atlas grows in these steps until the glyphs fit
     std::int32_t mMaxAtlasHeight = 4096;
@@ -76,14 +140,20 @@ namespace moho
     std::int32_t mMaxFontGlyphs = 65535;
     std::int32_t mMaxEdgesPerGlyph = 8192;
     std::int32_t mMaxEdgesPerFont = 2097152;
-    // The work of a field is its box's texels times its glyph's edges. These refuse a font on that count,
-    // before any field is made, so every machine refuses the same fonts. 0 is no limit.
+    /**
+     * The work of a field is its box's texels times its glyph's edges. These refuse a font on that count,
+     * before any field is made, so every machine refuses the same fonts. 0 is no limit.
+     */
     std::uint64_t mMaxGlyphWork = 0u;
     std::uint64_t mMaxFontWork = 0u;
-    // What FreeType may hold for this font at once; past it FreeType fails as if out of memory. 0 is no limit.
+    /**
+     * What FreeType may hold for this font at once; past it FreeType fails as if out of memory. 0 is no limit.
+     */
     std::size_t mMaxFreeTypeBytes = 0u;
-    // A cook still running this long after it began gives up, unlike the limits above only for this time,
-    // since it depends on the machine. 0 is no limit.
+    /**
+     * A cook still running this long after it began gives up, unlike the limits above only for this time,
+     * since it depends on the machine. 0 is no limit.
+     */
     double mMaxSeconds = 0.0;
     const std::atomic<bool>* mCancel = nullptr; // a cook gives up when this turns true, for shutdown
     std::vector<std::int32_t> mStrikeSizes;     // pixel sizes also rasterized as bitmaps (a mod's font; see below)
@@ -103,10 +173,13 @@ namespace moho
     float mAscent = 0.0f;
     float mDescent = 0.0f;
     float mLineGap = 0.0f;
+    SMsdfHeightMetrics mHeightMetrics;
     std::vector<SMsdfStrike> mStrikes; // by pixel size
   };
 
-  /** One font's outline of one edge for a compute shader, in texels of its glyph's box. A cubic arrives split. */
+  /**
+   * One font's outline of one edge for a compute shader, in texels of its glyph's box. A cubic arrives split.
+   */
   struct SMsdfGpuEdge
   {
     float mP0[2] = {};
@@ -143,23 +216,33 @@ namespace moho
     MsdfCookPlan(const MsdfCookPlan&) = delete;
     MsdfCookPlan& operator=(const MsdfCookPlan&) = delete;
 
-    /** The error for a font the options refuse; `TimedOut` then says whether it ran out of time. */
+    /**
+     * The error for a font the options refuse; `TimedOut` then says whether it ran out of time.
+     */
     [[nodiscard]] std::expected<void, std::string>
     Prepare(const void* fontBytes, std::size_t byteCount, const SMsdfCookOptions& options);
 
-    /** The error when the cook ran out of time or was cancelled; the plan is then of no use. */
+    /**
+     * The error when the cook ran out of time or was cancelled; the plan is then of no use.
+     */
     [[nodiscard]] std::expected<void, std::string> GenerateOnCpu();
 
-    /** The last failure came from `mMaxSeconds` or `mCancel`, not from the font, so the font may cook another time. */
+    /**
+     * The last failure came from `mMaxSeconds` or `mCancel`, not from the font, so the font may cook another time.
+     */
     [[nodiscard]] bool TimedOut() const;
 
-    /** Fills `GpuEdges` and `GpuGlyphs`, indexed as `StoreGlyphField` is. */
+    /**
+     * Fills `GpuEdges` and `GpuGlyphs`, indexed as `StoreGlyphField` is.
+     */
     void BuildGpuData();
     [[nodiscard]] const std::vector<SMsdfGpuEdge>& GpuEdges() const;
     [[nodiscard]] const std::vector<SMsdfGpuGlyph>& GpuGlyphs() const;
     [[nodiscard]] float RangeTexels() const;
 
-    /** Takes four floats a texel, rows from the bottom, before error correction, which this runs. */
+    /**
+     * Takes four floats a texel, rows from the bottom, before error correction, which this runs.
+     */
     void StoreGlyphField(std::size_t glyphIndex, std::vector<float>& field);
 
     void Finish(SMsdfFontAtlas& out);
@@ -169,11 +252,14 @@ namespace moho
     std::unique_ptr<Impl> mImpl;
   };
 
-  /** What an atlas holds by default: ASCII, Latin-1, Latin Extended-A, Cyrillic, General Punctuation, and a few signs.
+  /**
+   * What an atlas holds by default: ASCII, Latin-1, Latin Extended-A, Cyrillic, General Punctuation, and a few signs.
    */
   [[nodiscard]] std::vector<std::uint32_t> MSDF_DefaultCodepoints();
 
-  /** The options every atlas is cooked with, for the default characters. */
+  /**
+   * The options every atlas is cooked with, for the default characters.
+   */
   [[nodiscard]] SMsdfCookOptions MSDF_MakeCookOptions(std::int32_t threads);
 
   /**
@@ -195,7 +281,9 @@ namespace moho
    */
   [[nodiscard]] std::vector<std::string> MSDF_ReadFontNames(const void* fontBytes, std::size_t byteCount);
 
-  /** An atlas as one zstd-packed block, for the cache. Empty on failure. */
+  /**
+   * An atlas as one zstd-packed block, for the cache. Empty on failure.
+   */
   [[nodiscard]] std::vector<std::uint8_t> MSDF_SaveAtlas(const SMsdfFontAtlas& atlas);
 
   /**

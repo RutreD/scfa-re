@@ -1,0 +1,399 @@
+{
+  "version": "2027.01.001",
+  "date": "2027-01-02",
+  "previous": "2026.12.007",
+  "commit": "c7b4e9104d2246d2e0e6d666e17c957c1006579b",
+  "areas": [
+    {
+      "name": "Launcher",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "Joining or creating a FAF game works again when the menus have been open for a while: the battle behind the menus no longer starts over it, and the reason stays readable when a game can't start.",
+          "commits": [
+            "133d0b46d"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "A room on our servers opens its lobby at once, and the launch takes everyone from it straight into the game.",
+          "commits": [
+            "8b3724600"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The menu background movie plays again when the background battle is turned off and while game files are being checked or downloaded.",
+          "commits": [
+            "a7039d5b7"
+          ],
+          "pulls": [
+            1482
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Interface",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "Strategic icons of buildings are back at their place on the ground, so a mass extractor's icon is in line with the storages around it again.",
+          "commits": [
+            "ce2fc9099"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Your commander is selected at the start of a game again.",
+          "commits": [
+            "e19dbb15d"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The launcher's music plays on through the background battle, Skirmish and the lobbies, dialogs match the chosen theme, and closing a lobby returns to the launcher.",
+          "commits": [
+            "7934a3281"
+          ],
+          "pulls": [
+            1421
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Loss, resends and Reconnect are always those of the right player, also when the lobby had to change a name.",
+          "commits": [
+            "81fa900d9"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The battle behind the menu no longer shows chat lines of its computer players.",
+          "commits": [
+            "c94e39dcb"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "Interface size enlarges everything, also mods and old windows that stayed small before.",
+          "commits": [
+            "897d559e3"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "At a resolution below your display's, text and panels of the interface stay sharp and keep their size.",
+          "commits": [
+            "65795dde9"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "\"Interface size follows the display\" shows the size it comes to on your display, such as \"On (150%)\".",
+          "commits": [
+            "910f8d24a"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "The lobby now has a clear button for the weather and the time of day on the map's card.",
+          "commits": [
+            "96085ce78"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The options window in a game no longer darkens the battle, and option descriptions are no longer cut off in a small window.",
+          "commits": [
+            "1fecb5778"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "A new button beside the ping buttons hides or changes the weather and sets the time of day during a game, only for you.",
+          "commits": [
+            "9e1286738"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The Reset, OK, Cancel and Apply buttons of the options window in a game are translated.",
+          "commits": [
+            "beaab2c1f"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Speed",
+      "entries": [
+        {
+          "type": "faster",
+          "text": "Battles with thousands of units run faster, most of all on processors with several cores.",
+          "commits": [
+            "906912bfc",
+            "be4b13793",
+            "cca2f5cc4",
+            "bc8bab472",
+            "a6846d255",
+            "21f34c685"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Giving a patrol or another order to a large group of units no longer causes a long pause.",
+          "commits": [
+            "26a6f1764",
+            "ec56a7780"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Games with AI players that use many scripts simulate a little faster.",
+          "commits": [
+            "dfdbc6bbf"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "On a Linux server or PC with every core busy, the short pause a few times a minute that came with cleaning up script memory is smaller.",
+          "commits": [
+            "72d3c7c1c"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Fights with much smoke and fire run a little faster where the graphics card is the limit.",
+          "commits": [
+            "3cfb61a13"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Fog and haze take less work from the graphics card at 4K.",
+          "commits": [
+            "9755ee9bf"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "With Direct3D 12, the game draws faster, with the same picture.",
+          "commits": [
+            "c14ff78fa"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Dynamic lights cost the graphics card less while nothing near them changes.",
+          "commits": [
+            "d4bad1605"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Big battles with many ships and submarines run a little faster.",
+          "commits": [
+            "2116930be"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Large battles run faster when many aircraft guard other units.",
+          "commits": [
+            "d5b4fc388"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Battles in places where many trees have been knocked over run a little faster.",
+          "commits": [
+            "67ce71008"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Large games with many units that are sent to places they can't reach run a little smoother.",
+          "commits": [
+            "ea155c036"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Large battles run a little faster on Linux servers that hand out large memory pages to every program.",
+          "commits": [
+            "9dbe6360d"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Replays",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "Save Replay keeps your last match when you leave the next game while its map still loads.",
+          "commits": [
+            "0ba130d22"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Replays that are saved at the same moment no longer overwrite each other.",
+          "commits": [
+            "18746aa65"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A replay opened while the computer's speed test runs plays with its own game version.",
+          "commits": [
+            "83f1a9659"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A replay or save interrupted while it gets its name no longer leaves an empty file in the list.",
+          "commits": [
+            "051b21d68"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A saved multiplayer game loads correctly after a replay whose map was missing.",
+          "commits": [
+            "04d269eb7"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A full disk no longer stops a match; the match goes on without its replay.",
+          "commits": [
+            "9032f0a23"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Restart Session records a replay again after a match whose replay file couldn't be written.",
+          "commits": [
+            "58cf4fc8b"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Save Replay can no longer save another game's replay under the name of the match you played.",
+          "commits": [
+            "c585befdb"
+          ]
+        },
+        {
+          "type": "faster",
+          "text": "Moving back in a replay of a large game stutters less in the first seconds after it.",
+          "commits": [
+            "8f5892564"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Graphics",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "With two monitors on Vulkan, the second picture no longer freezes after changes of the resolution.",
+          "commits": [
+            "4e480955e"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "With temporal anti-aliasing, AMD's FSR 3.1 can sharpen a smaller 3D resolution: console, ren_Upscaler 1.",
+          "commits": [
+            "994447579"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "No more white zones on low ground when it rains or snows and the map is zoomed out.",
+          "commits": [
+            "0308e5988"
+          ]
+        },
+        {
+          "type": "new",
+          "text": "Hits on shields now send electric discharges over them in the faction's colour, and Options > Video > Shield waves offers four looks.",
+          "commits": [
+            "b4aaabbe6"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Network",
+      "entries": [
+        {
+          "type": "new",
+          "text": "A room's lobby can run on one server and its game on another; the game moves you there by itself.",
+          "commits": [
+            "f41bba00b"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The game sends less needless data, most of all to players of the original game, as packets aren't sent again too soon.",
+          "commits": [
+            "8386d101b"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The ping to a game server is shown as unknown until it is measured, not as 100 ms.",
+          "commits": [
+            "ba9e311dc"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "When a player can't join a room, the game's log now says which network messages were lost and why.",
+          "commits": [
+            "ed4c05c60"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "A hosted game's server can no longer keep running unseen after the game has crashed.",
+          "commits": [
+            "22f15770a"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Other changes",
+      "entries": [
+        {
+          "type": "fixed",
+          "text": "When the game ends because the computer has no memory left, its crash report is complete.",
+          "commits": [
+            "0ac660d89"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "The game no longer ends when a background thread starts while the computer has no memory left.",
+          "commits": [
+            "a6daca30e"
+          ]
+        },
+        {
+          "type": "fixed",
+          "text": "Large battles stutter less on Linux servers that hand out large memory pages to every program.",
+          "commits": [
+            "ebd7df9c6"
+          ]
+        }
+      ]
+    }
+  ],
+  "summary": "Joining and creating FAF games works again after the menus have been open for a while, mass extractors' icons line up with their storages again, big battles run faster, the interface stays sharp at any resolution, and weather and time of day can be changed during a game."
+}

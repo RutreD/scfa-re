@@ -3,6 +3,7 @@
 #include "moho/sim/SimSpeedTrace.h"
 
 #include "moho/misc/StartupHelpers.h"
+#include "moho/sim/EmbeddedSim.h"
 #include "moho/sim/SimBeatTimes.h"
 #include "scfa/core/utils/Logging.h"
 
@@ -88,7 +89,8 @@ void moho::SIMSPEEDTRACE_SessionBegin(
   SIMSPEEDTRACE_SessionEnd();
   fa::vector<fa::string> args;
   if (!CFG_GetArgOption("/simspeedtrace", 1, &args) || args.empty()) {
-    gPlayable = !isReplay;
+    // Issue #720: the embedded player's sim isn't paced by the window's session.
+    gPlayable = !isReplay && !SIM_EmbeddedRuns();
     return;
   }
   gFile = std::fopen(args[0].c_str(), "w");

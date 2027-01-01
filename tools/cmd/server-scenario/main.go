@@ -14,7 +14,7 @@
 // The playback runs the spy client too (headless --view-bench --lua-routing --spy): every Lua Sync key and id each
 // player's client would get in that game is checked against its audience, and one outside it, a renumbered id sent
 // raw, a view that doesn't decode or a fan-out guard flag fails the scenario. --sync-policy gives the server and the
-// spy a routing policy file (tools/sync-routing/policy_gen.py) in place of the compiled table.
+// spy a routing policy file (scfa_replays sync-rules generate) in place of the compiled table.
 //
 // The scenario files are tools/scenarios/server/*.yaml (a folder of their own: mpemu loads tools/scenarios/*.yaml) (format below, in Scenario). Exit code 0 when every check
 // passed, 1 when one failed, 2 for bad input.
@@ -173,7 +173,7 @@ func main() {
 	outDir := flag.String("out", "", "output folder (made empty first)")
 	port := flag.Int("port", 27100, "the server's UDP port on 127.0.0.1")
 	syncPolicy := flag.String("sync-policy", "", "a Lua Sync routing policy file for the server and the spy "+
-		"(tools/sync-routing/policy_gen.py); default the compiled table")
+		"(scfa_replays sync-rules generate); default the compiled table")
 	noSpy := flag.Bool("no-spy", false, "play the replay back without the spy")
 	noAudit := flag.Bool("no-view-audit", false, "run the server without --view-audit")
 	flag.Parse()

@@ -46,8 +46,10 @@ namespace moho
     float mPitchMaxSlew;
   };
 
-  /// The `pi/180` constant, which every degree-taking aim path in this
-  /// subsystem multiplies by (...).
+  /**
+   * The `pi/180` constant, which every degree-taking aim path in this
+   * subsystem multiplies by (...).
+   */
   inline constexpr float kAimDegreesToRadians = 0.017453292f;
 
   /**
@@ -229,8 +231,16 @@ namespace moho
      */
     [[nodiscard]] bool IsPoseJobQuiet(const Unit& owner, bool& outTargetSet) const;
 
-    /// Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
-    /// codes of this type.
+    /**
+     * Added in our engine implementation (sim_PoseQueueKept): IsPoseJobQuiet says yes, without a target, at every step
+     * until the actor is woken: no target, nothing to count down, heading where it stays.
+     */
+    [[nodiscard]] bool IsPoseJobAtRest(const Unit& owner) const;
+
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
+     * codes of this type.
+     */
     static constexpr std::uint8_t kPoseWriteNone = 0u;
     static constexpr std::uint8_t kPoseWriteHeadingPitch = 1u;
     static constexpr std::uint8_t kPoseWritePitchHeading = 2u;
@@ -241,12 +251,16 @@ namespace moho
      */
     [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
 
-    /// Added in our engine implementation (sim_PoseKindFast): `EvaluatePoseStep`'s result without its steady test
-    /// (no tracking step).
+    /**
+     * Added in our engine implementation (sim_PoseKindFast): `EvaluatePoseStep`'s result without its steady test
+     * (no tracking step).
+     */
     [[nodiscard]] std::uint8_t PoseWriteKind() const;
 
   private:
-    /// The angle `CheckTracking` computes: the wanted angle, the slew-limited step, and the angle it stores.
+    /**
+     * The angle `CheckTracking` computes: the wanted angle, the slew-limited step, and the angle it stores.
+     */
     struct STrackedAngle
     {
       float mDesired;
@@ -254,8 +268,10 @@ namespace moho
       float mNext;
     };
 
-    /// Engine refactor: the arithmetic of `CheckTracking` without its store
-    /// (see the definition).
+    /**
+     * Engine refactor: the arithmetic of `CheckTracking` without its store
+     * (see the definition).
+     */
     [[nodiscard]] STrackedAngle ComputeTrackedAngle(
       const moho::math::Vector3f& targetDirection,
       const CAniPoseBone* watchBone,
@@ -265,8 +281,10 @@ namespace moho
       std::uint8_t trackingModeFlags
     ) const;
 
-    /// Added in our engine implementation (sim_PoseSteadySkip): see the
-    /// definitions.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): see the
+     * definitions.
+     */
     [[nodiscard]] bool RotationsMatchAngles() const;
     [[nodiscard]] bool
     TrackWouldHold(const moho::math::Vector3f& targetDirection, std::uint8_t trackingModeFlags, bool& outShared) const;
@@ -334,7 +352,9 @@ namespace moho
     float mMaxPitch = 0.0f;
     float mPitchMaxSlew = 0.0f;
     bool mOnTarget = false;
-    // A steep watch-bone orientation: with both watch bones equal, Track pitches before heading.
+    /**
+     * A steep watch-bone orientation: with both watch bones equal, Track pitches before heading.
+     */
     bool mSteepWatchBone = false;
     std::int32_t mResetPoseTime = 0;
     std::int32_t mResetTime = 0;

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include "VulkanLoader.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/gal/backends/common/BackendErrors.h"
 
 namespace scfa::gal::vulkan
@@ -170,7 +171,8 @@ namespace scfa::gal::vulkan
   }
 
   void MemoryAllocator::Free(
-    const Allocation& allocation
+    const Allocation& allocation,
+    std::vector<VkDeviceMemory>* const emptied
   ) noexcept
   {
     if (allocation.block < 0 || static_cast<std::size_t>(allocation.block) >= mBlocks.size()) {
@@ -211,7 +213,19 @@ namespace scfa::gal::vulkan
       if (block->mapped != nullptr) {
         Vk().vkUnmapMemory(mDevice, block->memory);
       }
-      Vk().vkFreeMemory(mDevice, block->memory, nullptr);
+      bool taken = false;
+      if (emptied != nullptr) {
+        try {
+          const scfa::MayBeRefused without(scfa::RefusableRequest::ReleaseList);
+          emptied->push_back(block->memory);
+          taken = true;
+        } catch (...) {
+          // No memory for the list: freed here.
+        }
+      }
+      if (!taken) {
+        Vk().vkFreeMemory(mDevice, block->memory, nullptr);
+      }
       mBlocks[static_cast<std::size_t>(allocation.block)].reset();
     }
   }

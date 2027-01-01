@@ -85,7 +85,9 @@ namespace scfa::editor::field::t7
     return g;
   }
 
-  /** f(z0, z1) for fixed chunks of rows. */
+  /**
+   * f(z0, z1) for fixed chunks of rows.
+   */
   template <class F>
   void Rows(
     const int h,
@@ -99,7 +101,9 @@ namespace scfa::editor::field::t7
     });
   }
 
-  /** out(x, z) = f(x, z) for every sample. */
+  /**
+   * out(x, z) = f(x, z) for every sample.
+   */
   template <class F>
   void Cells(
     Grid& out,
@@ -116,7 +120,9 @@ namespace scfa::editor::field::t7
     });
   }
 
-  /** The output takes its shape from `like`, else `a`, else width / height / cell / ox / oz. */
+  /**
+   * The output takes its shape from `like`, else `a`, else width / height / cell / ox / oz.
+   */
   [[nodiscard]] inline std::expected<void, std::string> MakeOut(
     const OpArgs& a,
     Grid& out
@@ -149,7 +155,9 @@ namespace scfa::editor::field::t7
     return {};
   }
 
-  /** Checks that an optional input has the shape of `ref`; the error when it does not. */
+  /**
+   * Checks that an optional input has the shape of `ref`; the error when it does not.
+   */
   [[nodiscard]] inline std::expected<void, std::string> SameOrNone(
     const Grid* g,
     const Grid& ref,
@@ -253,7 +261,9 @@ namespace scfa::editor::field::t7
     return g.At(IndexOf(ix, g.w, e), IndexOf(iz, g.h, e));
   }
 
-  /** Bilinear sample at fractional sample coordinates. */
+  /**
+   * Bilinear sample at fractional sample coordinates.
+   */
   inline float Bilinear(
     const Grid& g,
     const double gx,
@@ -276,7 +286,9 @@ namespace scfa::editor::field::t7
     return top + (bottom - top) * tz;
   }
 
-  /** Bilinear sample with clamped edges and a fast path inside the grid. */
+  /**
+   * Bilinear sample with clamped edges and a fast path inside the grid.
+   */
   inline float BilinearC(
     const Grid& g,
     const float gx,
@@ -368,8 +380,10 @@ namespace scfa::editor::field::t7
     return 30.0f * t * t * (t - 1.0f) * (t - 1.0f);
   }
 
-  /** Gradient noise about -1..1 with its analytic derivative (per lattice unit): the value is the core's Perlin (same
-   * hash, same gradients, same scale). */
+  /**
+   * Gradient noise about -1..1 with its analytic derivative (per lattice unit): the value is the core's Perlin (same
+   * hash, same gradients, same scale).
+   */
   inline float PerlinD(
     const double x,
     const double z,
@@ -419,8 +433,10 @@ namespace scfa::editor::field::t7
     return PerlinD(x, z, seed, dx, dz, fine);
   }
 
-  /** Octave o of `rotate` noise at world position (wx, wz): the point in the octave's own frame (lattice units), see
-   * OctaveFrame in EdFieldCore.h. */
+  /**
+   * Octave o of `rotate` noise at world position (wx, wz): the point in the octave's own frame (lattice units), see
+   * OctaveFrame in EdFieldCore.h.
+   */
   inline void RotatedPoint(
     const int o,
     const double px,
@@ -434,7 +450,9 @@ namespace scfa::editor::field::t7
     qz = px * fr.s + pz * fr.c + fr.oz;
   }
 
-  /** Fractal sum of Perlin, about 0..1 (0.5 + 0.5 * normalised sum), world position in, fixed constants. */
+  /**
+   * Fractal sum of Perlin, about 0..1 (0.5 + 0.5 * normalised sum), world position in, fixed constants.
+   */
   inline float Fbm01(
     const double wx,
     const double wz,
@@ -461,7 +479,9 @@ namespace scfa::editor::field::t7
   // ---- gaussian blur (clamped edges)
   // ---------------------------------------------------------------------------------------------------------------
 
-  /** One-sided gaussian kernel k[0..r] (sigma in samples), normalised over the full symmetric kernel. */
+  /**
+   * One-sided gaussian kernel k[0..r] (sigma in samples), normalised over the full symmetric kernel.
+   */
   inline std::vector<float> GaussKernel(
     const double sigma,
     int& r
@@ -481,7 +501,9 @@ namespace scfa::editor::field::t7
     return k;
   }
 
-  /** dst = gaussian blur of src (sigma in samples), clamped edges. dst may not alias src. */
+  /**
+   * dst = gaussian blur of src (sigma in samples), clamped edges. dst may not alias src.
+   */
   inline void GaussBlur(
     const Grid& src,
     Grid& dst,
@@ -535,7 +557,9 @@ namespace scfa::editor::field::t7
     });
   }
 
-  /** Central difference gradient (rise per run) with clamped edges. */
+  /**
+   * Central difference gradient (rise per run) with clamped edges.
+   */
   inline void GradientAt(
     const Grid& g,
     const int x,
@@ -550,7 +574,9 @@ namespace scfa::editor::field::t7
     gz = z1 > z0 ? (g.At(x, z1) - g.At(x, z0)) / (static_cast<float>(z1 - z0) * g.cell) : 0.0f;
   }
 
-  /** Parses `mask` (optional, same shape) and blends `res` into `src` by it: out = src + (res - src) * mask. */
+  /**
+   * Parses `mask` (optional, same shape) and blends `res` into `src` by it: out = src + (res - src) * mask.
+   */
   inline void ApplyMask(
     const Grid* mask,
     const Grid& src,
@@ -564,8 +590,10 @@ namespace scfa::editor::field::t7
     });
   }
 
-  /** Cell indices by descending value, equal values by ascending index (LSD radix sort on the float bit patterns:
-   * stable, O(n), the same order as a sort by (value desc, index asc)). */
+  /**
+   * Cell indices by descending value, equal values by ascending index (LSD radix sort on the float bit patterns:
+   * stable, O(n), the same order as a sort by (value desc, index asc)).
+   */
   inline void SortDescending(
     const std::vector<float>& v,
     std::vector<std::uint32_t>& order

@@ -19,7 +19,9 @@
 
 namespace platform
 {
-  /// The cache root (the caches add their own subfolders); empty when the system names none.
+  /**
+   * The cache root (the caches add their own subfolders); empty when the system names none.
+   */
   [[nodiscard]] inline std::filesystem::path CacheFolder()
   {
 #if SCFA_PLATFORM_MACOS // ~/Library/Caches

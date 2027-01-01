@@ -42,7 +42,9 @@ namespace platform::local
     class PipeStream final : public Stream
     {
     public:
-      /** `overlapped`: the handle was opened with FILE_FLAG_OVERLAPPED, so a write can give up (kWriteLimit). */
+      /**
+       * `overlapped`: the handle was opened with FILE_FLAG_OVERLAPPED, so a write can give up (kWriteLimit).
+       */
       PipeStream(
         const HANDLE pipe,
         const bool overlapped
@@ -112,7 +114,9 @@ namespace platform::local
       }
 
     private:
-      /** One WriteFile (`out`) or ReadFile (`in`); ERROR_SUCCESS or the error. */
+      /**
+       * One WriteFile (`out`) or ReadFile (`in`); ERROR_SUCCESS or the error.
+       */
       DWORD Transfer(
         const void* const out,
         void* const in,
@@ -174,7 +178,9 @@ namespace platform::local
       PipeListener(const PipeListener&) = delete;
       PipeListener& operator=(const PipeListener&) = delete;
 
-      /** A new instance of the pipe for the next client, in no-wait mode so that Accept can poll it. */
+      /**
+       * A new instance of the pipe for the next client, in no-wait mode so that Accept can poll it.
+       */
       std::expected<void, std::string> Open()
       {
         pending_ = ::CreateNamedPipeW(

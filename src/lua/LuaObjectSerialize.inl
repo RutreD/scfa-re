@@ -440,7 +440,9 @@ void Proto::MemberSerialize(
     archive->Write(CachedType<TObject>(gLuaTObjectType), &k[index], ownerRef);
   }
 
-  archive->WriteBytes(code, sizeof(Instruction) * static_cast<std::size_t>(sizecode));
+  std::vector<Instruction> plain(static_cast<std::size_t>(sizecode));
+  std::transform(code, code + sizecode, plain.begin(), lua::joined_ops::Plain); // lua_JoinedOps
+  archive->WriteBytes(plain.data(), sizeof(Instruction) * plain.size());
 
   for (int index = 0; index < sizep; ++index) {
     archive->WritePointer<Proto>(p[index], scfa::TrackedPointerState::Unowned, ownerRef);
@@ -534,6 +536,7 @@ void Proto::MemberDeserialize(
   if (!luaG_checkcode(this)) {
     throw scfa::SerializationError("State check did not pass: luaG_checkcode(&value)");
   }
+  lua::joined_ops::Join(this);
 }
 
 /**
@@ -674,6 +677,7 @@ void Table::MemberDeserialize(
   Table* loadedMetatable = metatable;
   (void)archive->ReadPointer(&loadedMetatable, &ownerRef);
   metatable = loadedMetatable;
+  global_reads::Forget(ownerState->l_G); // Added in our engine implementation: lua_GlobalCache
   LuaTableWritten(
     this
   ); // Added in our engine implementation (lua_GcCleanLists): the exact restore below bypasses luaH_set
@@ -822,6 +826,7 @@ void Udata::MemberDeserialize(
 
   (void)archive->ReadPointer(&metatable, &ownerRef);
   LuaGcBarrierObject(ownerState, valtogco(this), valtogco(metatable)); // Added in our engine implementation
+  gc_update::NoteUserdataWritten(ownerState->l_G, valtogco(this));     // Added in our engine implementation
   scfa::RType* const payloadType = type;
   void* const payload = Payload();
   archive->Read(payloadType, payload, ownerRef);
@@ -1010,6 +1015,7 @@ void lua_State::MemberDeserialize(
     UnlinkUpvalueFromRootList(this, upvalueObject);
 
     upvalue->v = &stack[upvalueStackIndex];
+    upvalue->marked = lua::igc::NewObjectMark(l_G, 1u); // Added in our engine implementation: as luaF_findupval's
     *openUpvalueInsert = upvalueObject;
     openUpvalueInsert = &upvalueObject->gch.next;
 

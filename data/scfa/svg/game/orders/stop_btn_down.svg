@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="294 946 57 57" preserveAspectRatio="none">
+<defs>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+<linearGradient id="metalV" x2="0" y2="1">
+<stop offset="0" stop-color="#7b858c"/>
+<stop offset="0.32" stop-color="#343a3f"/>
+<stop offset="0.7" stop-color="#14171a"/>
+<stop offset="1" stop-color="#07090a"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 1)">
+<g fill="#000000" stroke="none">
+<path d="M306 948.5L340 948.5L349 957.5L349 991.1L340 1000.1L306 1000.1L297 991.1L297 957.5L306 948.5Z" fill="#000000" stroke="none" opacity="0.6"/>
+<path d="M307 948.5L339 948.5L348 957.5L348 989.5L339 998.5L307 998.5L298 989.5L298 957.5L307 948.5Z" fill="url(#metalV)" stroke="none"/>
+<path d="M307.8 950.9L338.2 950.9L345.6 958.3L345.6 988.7L338.2 996.1L307.8 996.1L300.4 988.7L300.4 958.3L307.8 950.9Z" stroke-width="1" stroke-opacity="0.6" fill="url(#btnFace)" stroke="#f0303a"/>
+<path d="M308 952.1H338" stroke-width="1" fill="#000000" stroke="#ffffff" opacity="0.26"/>
+<g transform="translate(303 953.5) scale(0.83333)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<path d="M7.14 16.14A18.6 18.6 0 0 1 18.56 6.21" stroke-width="3.2" fill="none" stroke="#ff3a46"/>
+<path d="M16.14 40.86A18.6 18.6 0 0 1 6.21 29.44" stroke-width="3.2" fill="none" stroke="#ff3a46"/>
+<path d="M40.86 31.86A18.6 18.6 0 0 1 29.44 41.79" stroke-width="3.2" fill="none" stroke="#ff3a46"/>
+<path d="M31.86 7.14A18.6 18.6 0 0 1 41.79 18.56" stroke-width="3.2" fill="none" stroke="#ff3a46"/>
+<rect x="15.4" y="15" width="3.3" height="9" rx="1.6" fill="#ff3a46" stroke="none"/>
+<rect x="19.5" y="11.4" width="3.3" height="12.6" rx="1.6" fill="#ff3a46" stroke="none"/>
+<rect x="23.6" y="10.4" width="3.3" height="13.6" rx="1.6" fill="#ff3a46" stroke="none"/>
+<rect x="27.7" y="13.2" width="3.3" height="10.8" rx="1.6" fill="#ff3a46" stroke="none"/>
+<path d="M15.4 22.6H31V26L33.1 21.6C33.900 19.8 35 19.2 36.2 19.8C37.300 20.400 37.400 21.600 36.900 22.900L33.400 31.600C32.600 33.800 31.200 34.800 29 34.800H20C17 34.800 15.400 33.200 15.400 30.200Z" fill="#ff3a46" stroke="none"/>
+</g>
+<path d="M7.14 16.14A18.6 18.6 0 0 1 18.56 6.21" stroke-width="3.2" fill="none" stroke="#ff3a46"/>
+<path d="M16.14 40.86A18.6 18.6 0 0 1 6.21 29.44" stroke-width="3.2" fill="none" stroke="#ff3a46"/>
+<path d="M40.86 31.86A18.6 18.6 0 0 1 29.44 41.79" stroke-width="3.2" fill="none" stroke="#ff3a46"/>
+<path d="M31.86 7.14A18.6 18.6 0 0 1 41.79 18.56" stroke-width="3.2" fill="none" stroke="#ff3a46"/>
+<rect x="15.4" y="15" width="3.3" height="9" rx="1.6" fill="#ff3a46" stroke="none"/>
+<rect x="19.5" y="11.4" width="3.3" height="12.6" rx="1.6" fill="#ff3a46" stroke="none"/>
+<rect x="23.6" y="10.4" width="3.3" height="13.6" rx="1.6" fill="#ff3a46" stroke="none"/>
+<rect x="27.7" y="13.2" width="3.3" height="10.8" rx="1.6" fill="#ff3a46" stroke="none"/>
+<path d="M15.4 22.6H31V26L33.1 21.6C33.900 19.8 35 19.2 36.2 19.8C37.300 20.400 37.400 21.600 36.900 22.900L33.400 31.600C32.600 33.800 31.200 34.800 29 34.800H20C17 34.800 15.400 33.200 15.400 30.200Z" fill="#ff3a46" stroke="none"/>
+</g>
+</g>
+<g >
+<path d="M336 982.5L348 982.5L352 986.5L352 998.5L348 1002.5L336 1002.5L332 998.5L332 986.5L336 982.5Z" fill-opacity=".94" stroke-opacity=".6" stroke-width="1" fill="#07090b" stroke="#ffe94a"/>
+</g>
+</g>
+</g>
+</svg>

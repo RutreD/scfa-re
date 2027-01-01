@@ -26,7 +26,9 @@ namespace scfa::gal::effects
 {
   struct SamplerDesc;
 
-  /** Tiles the atlas holds at most: the whole-view map and three finer ones. */
+  /**
+   * Tiles the atlas holds at most: the whole-view map and three finer ones.
+   */
   inline constexpr std::uint32_t kShadowCascadeCount = 4U;
 
   /**
@@ -44,11 +46,15 @@ namespace scfa::gal::effects
   struct ShadowCascadeConstants
   {
     float vectors[kShadowCascadeVectors][4]{};
-    /** Bumped on every change, so a pass rewrites the parameter only when it moved. */
+    /**
+     * Bumped on every change, so a pass rewrites the parameter only when it moved.
+     */
     std::uint64_t version = 0U;
   };
 
-  /** Written by the shadow renderer once per frame before the lit passes; read by the backends' BindPass. */
+  /**
+   * Written by the shadow renderer once per frame before the lit passes; read by the backends' BindPass.
+   */
   extern ShadowCascadeConstants gShadowCascades;
 
   /**
@@ -64,6 +70,8 @@ namespace scfa::gal::effects
    */
   [[nodiscard]] bool IsShadowLookupSampler(const SamplerDesc& sampler);
 
-  /** The declaration the effect layer adds in front of an effect with a lighting shadow sampler. */
+  /**
+   * The declaration the effect layer adds in front of an effect with a lighting shadow sampler.
+   */
   [[nodiscard]] std::string_view ShadowCascadeDeclaration() noexcept;
 } // namespace scfa::gal::effects

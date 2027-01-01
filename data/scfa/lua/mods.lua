@@ -15,3 +15,23 @@ do
         return scfaGetCampaignMods(scenario)
     end
 end
+
+-- FAF's SetSelectedMods writes a line about each mod and stops with an error at one that isn't on this computer. A player
+-- in a LAN lobby can lack a sim mod of the game until the host's computer has given it (docs/playing/LAN_FILES.md); FAF's
+-- lobby selects the game's mods at once, and again when they are here.
+do
+    local setSelectedMods = SetSelectedMods
+
+    function SetSelectedMods(selectedMods)
+        if selectedMods then
+            local all, here = AllMods(), {}
+            for uid, on in selectedMods do
+                if all[uid] then
+                    here[uid] = on
+                end
+            end
+            selectedMods = here
+        end
+        return setSelectedMods(selectedMods)
+    end
+end

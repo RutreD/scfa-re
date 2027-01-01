@@ -33,7 +33,9 @@
 
 #include "platform/FpControl.h"
 #include "platform/posix/SystemPosix.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
+#include <cerrno>
 #include <cstddef>
 #include <cstdint>
 #include <new>
@@ -93,8 +95,9 @@ namespace
     void* const raw
   )
   {
-    const ThreadStart start = *static_cast<ThreadStart*>(raw);
-    ::operator delete(raw);
+    auto* const given = static_cast<ThreadStart*>(raw);
+    const ThreadStart start = *given;
+    delete given;
 #if SCFA_ARCH_X64
     platform::posix::SetSimFloatingPointEnvironment();
 #endif
@@ -112,16 +115,16 @@ extern "C" int __wrap_pthread_create(
   void* const argument
 )
 {
-  auto* const start = static_cast<ThreadStart*>(::operator new(sizeof(ThreadStart), std::nothrow));
-  if (start == nullptr) {
-    return __real_pthread_create(thread, attributes, routine, argument);
+  // A thread never starts without these settings: refused memory is the refusal of the thread.
+  const auto start = scfa::AskForRefusable(scfa::RefusableRequest::ThreadStart, [&] {
+    return new ThreadStart{routine, argument, platform::posix::CpusForNewThread()};
+  });
+  if (!start.has_value()) {
+    return EAGAIN;
   }
-  start->routine = routine;
-  start->argument = argument;
-  start->cpus = platform::posix::CpusForNewThread();
-  const int result = __real_pthread_create(thread, attributes, &StartAsOnWindows, start);
+  const int result = __real_pthread_create(thread, attributes, &StartAsOnWindows, *start);
   if (result != 0) {
-    ::operator delete(start);
+    delete *start;
   }
   return result;
 }
@@ -131,8 +134,10 @@ extern "C" int __wrap_pthread_create(
 #undef pthread_create
 extern "C" int pthread_create(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*);
 
-/// pthread_create with Linux's 8 MB stack for a thread started without attributes (std::thread, the legacy threads);
-/// attributes a caller passes are its own choice and go through unchanged.
+/**
+ * pthread_create with Linux's 8 MB stack for a thread started without attributes (std::thread, the legacy threads);
+ * attributes a caller passes are its own choice and go through unchanged.
+ */
 extern "C" int scfa_pthread_create(
   pthread_t* const thread,
   const pthread_attr_t* const attributes,

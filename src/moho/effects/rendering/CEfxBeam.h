@@ -72,10 +72,14 @@ namespace moho
      */
     [[nodiscard]] bool CanSeeCam(const GeomCamera3* camera);
 
-    /** The depth and view part of CanSeeCam, with no state change. Added in our engine implementation. */
+    /**
+     * The depth and view part of CanSeeCam, with no state change. Added in our engine implementation.
+     */
     [[nodiscard]] bool PassesCameraTests(const GeomCamera3* camera) const;
 
-    /** The focus army part of CanSeeCam: re-checks its sight every fifth tick. Added in our engine implementation. */
+    /**
+     * The focus army part of CanSeeCam: re-checks its sight every fifth tick. Added in our engine implementation.
+     */
     [[nodiscard]] bool FocusArmySees();
 
     /**

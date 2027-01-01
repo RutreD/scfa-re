@@ -78,7 +78,7 @@ end
 
 --- Each frame of the session's UI: the icons where the engine places them, while Groups shows them and FAF's UI is not
 --- hidden (`hidden`); the engine keeps the groups each frame either way, and without the places there is no icon for a
---- tap either. Answers the colour of one's own strategic icons, which Groups' icon takes.
+--- tap either. The player's colour belongs to the icons on the map.
 function Frame(hidden)
     local wanted = not hidden and Hud.GroupsShown() and WorldView.viewLeft or false
     -- FAF makes the map's view anew where it splits and joins it: the icons go with the old one.
@@ -107,5 +107,4 @@ function Frame(hidden)
             icon:Hide()
         end
     end
-    return colour
 end

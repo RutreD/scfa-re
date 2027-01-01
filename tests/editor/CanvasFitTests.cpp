@@ -11,7 +11,9 @@ using scfa::editor::FitCanvas;
 
 namespace
 {
-  /** Where a graph point lands on the canvas for a place (screen = (graph + pan) * zoom * unit). */
+  /**
+   * Where a graph point lands on the canvas for a place (screen = (graph + pan) * zoom * unit).
+   */
   float ScreenX(
     const scfa::editor::EdCanvasPlace& place,
     const float gx,

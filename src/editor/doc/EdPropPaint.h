@@ -8,18 +8,28 @@
 
 namespace scfa::editor
 {
-  /** One prop of the Props tool's paint list: what Scatter places, how often, turned and scaled how. */
+  /**
+   * One prop of the Props tool's paint list: what Scatter places, how often, turned and scaled how.
+   */
   struct PropPaintEntry
   {
-    /** The prop blueprint's path (`/env/evergreen/props/trees/pine06_s1_prop.bp`). */
+    /**
+     * The prop blueprint's path (`/env/evergreen/props/trees/pine06_s1_prop.bp`).
+     */
     std::string blueprint;
-    /** The turn about the vertical, in whole degrees, picked between these. */
+    /**
+     * The turn about the vertical, in whole degrees, picked between these.
+     */
     int rotationMin = 0;
     int rotationMax = 360;
-    /** The scale written to the map for it (the game reads it and ignores it: CWldProps::Load). */
+    /**
+     * The scale written to the map for it (the game reads it and ignores it: CWldProps::Load).
+     */
     float scaleMin = 1.0f;
     float scaleMax = 1.0f;
-    /** Its weight among the list's: picked with chance / sum of chances. */
+    /**
+     * Its weight among the list's: picked with chance / sum of chances.
+     */
     int chance = 100;
 
     bool operator==(
@@ -39,6 +49,8 @@ namespace scfa::editor
   [[nodiscard]] std::expected<std::vector<PropPaintEntry>, std::string>
   PaintSetFromProppaintset(const std::string& text);
 
-  /** FAFME's GetRandomProp: the entry `roll` (0 to 1) falls on, each as wide as its chance; -1 when none has one. */
+  /**
+   * FAFME's GetRandomProp: the entry `roll` (0 to 1) falls on, each as wide as its chance; -1 when none has one.
+   */
   int PickPaintEntry(const std::vector<PropPaintEntry>& entries, float roll);
 } // namespace scfa::editor

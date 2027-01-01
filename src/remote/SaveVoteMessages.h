@@ -18,18 +18,28 @@
 
 namespace scfa::remote
 {
-  /** What follows `ESeatMessage::SaveVote`. */
+  /**
+   * What follows `ESeatMessage::SaveVote`.
+   */
   enum class ESaveVoteKind : std::uint8_t
   {
-    /** Player to server: asks every active player to agree to a save. */
+    /**
+     * Player to server: asks every active player to agree to a save.
+     */
     Ask = 1,
-    /** Player to server: this player's answer, a byte (1 yes, 0 no). */
+    /**
+     * Player to server: this player's answer, a byte (1 yes, 0 no).
+     */
     Answer = 2,
-    /** Server to player: the vote as it stands now (`SSaveVoteState`). */
+    /**
+     * Server to player: the vote as it stands now (`SSaveVoteState`).
+     */
     State = 3,
   };
 
-  /** The vote's phase, as the save panel names it (`ScfaSave_State().phase`). */
+  /**
+   * The vote's phase, as the save panel names it (`ScfaSave_State().phase`).
+   */
   enum class ESaveVotePhase : std::uint8_t
   {
     Idle = 0,
@@ -39,7 +49,9 @@ namespace scfa::remote
     Failed = 4,
   };
 
-  /** A voter's answer so far. */
+  /**
+   * A voter's answer so far.
+   */
   enum class ESaveVoteAnswer : std::uint8_t
   {
     Waiting = 0,
@@ -119,7 +131,9 @@ namespace scfa::remote
     }
   } // namespace save_vote_detail
 
-  /** The kind of a `SaveVote` message, or none when it isn't one. */
+  /**
+   * The kind of a `SaveVote` message, or none when it isn't one.
+   */
   [[nodiscard]] inline std::optional<ESaveVoteKind> SaveVoteKind(
     const std::span<const std::uint8_t> message
   )
@@ -143,7 +157,9 @@ namespace scfa::remote
     };
   }
 
-  /** The answer in an `Answer` message, or none when it isn't one. */
+  /**
+   * The answer in an `Answer` message, or none when it isn't one.
+   */
   [[nodiscard]] inline std::optional<bool> DecodeSaveVoteAnswer(
     const std::span<const std::uint8_t> message
   )

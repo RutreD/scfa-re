@@ -140,9 +140,11 @@ namespace
     double downChangeAtS = -1;    // downbandat=<s>:<kbps>: the server carrier's downlink changes rate then
     double downChangeKbps = 0;
     bool reorder = false;
-    // `table=<file>`: netem's delay table (iproute2's tc/*.dist, values in eighths of a thousand of a standard
-    // deviation): jitter is drawn as netem draws it, latency + jitter * t never below 0, and datagrams may pass each
-    // other (as netem without a rate), for the lab's links. Empty: the even spread +- jitter.
+    /**
+     * `table=<file>`: netem's delay table (a .dist file of iproute2, values in eighths of a thousand of a standard
+     * deviation): jitter is drawn as netem draws it, latency + jitter * t never below 0, and datagrams may pass each
+     * other (as netem without a rate), for the lab's links. Empty: the even spread +- jitter.
+     */
     std::vector<double> table;
     std::vector<std::pair<double, double>> partitions; // start, length (s from the workload's start)
     double apm = 120;
@@ -175,9 +177,11 @@ namespace
     // Issue #529: every datagram each wire carries ("<from> <to> <ms> <type> <sequence> <bytes> <lost>"; type and
     // sequence from the engine's packet header, so a resend shows as a DATA packet with a sequence seen before).
     std::string wireLog;
-    // carrier=server: the server's beat message each tick (ServerNet's ESeatMessage::Beat, unreliable, a datagram of
-    // its own as the lab's link lines count them): 0 none, 1 before the tick's view, 2 after it (the server's order:
-    // views are queued in the sim's sync, the beat when the loop takes the beat's packet).
+    /**
+     * carrier=server: the server's beat message each tick (ServerNet's ESeatMessage::Beat, unreliable, a datagram of
+     * its own as the lab's link lines count them): 0 none, 1 before the tick's view, 2 after it (the server's order:
+     * views are queued in the sim's sync, the beat when the loop takes the beat's packet).
+     */
     int beatMessage = 2;
     std::vector<std::pair<std::string, std::string>> convars;
   };
@@ -228,8 +232,10 @@ namespace
     return static_cast<std::uint16_t>(1 + player);
   }
 
-  // One direction of the network between two players: an uplink queue, then latency and jitter, losses and
-  // partitions. Thread-safe; the network thread delivers what is due.
+  /**
+   * One direction of the network between two players: an uplink queue, then latency and jitter, losses and
+   * partitions. Thread-safe; the network thread delivers what is due.
+   */
   class Wire
   {
   public:
@@ -244,18 +250,26 @@ namespace
     using Sink = std::function<void(const std::vector<std::uint8_t>&)>;
     Sink sink;
 
-    // False: no uplink limit on this direction (the server's side of a client-server link).
+    /**
+     * False: no uplink limit on this direction (the server's side of a client-server link).
+     */
     bool limited = true;
-    // Issue #529: a rate of this direction's own instead (the player's downlink; 0 none) and its queue in ms (a
-    // datagram that would wait longer is dropped: drop-tail; 0 never).
+    /**
+     * Issue #529: a rate of this direction's own instead (the player's downlink; 0 none) and its queue in ms (a
+     * datagram that would wait longer is dropped: drop-tail; 0 never).
+     */
     double ownKbps = 0;
     double ownQueueMs = 0;
     std::atomic<std::uint64_t> queueDropped{0};
-    // Added in our engine implementation: how long each datagram that got into this direction's own queue waited
-    // there, in ms, the wait any other traffic on that line sees too (guarded by mMutex).
+    /**
+     * Added in our engine implementation: how long each datagram that got into this direction's own queue waited
+     * there, in ms, the wait any other traffic on that line sees too (guarded by mMutex).
+     */
     std::vector<double> queueWaits;
-    // Issue #529: a downlink several wires share after their own uplinks (lockstep: player 0's, from every peer);
-    // null when none. A datagram that would wait in its queue longer than queueMs is dropped (drop-tail).
+    /**
+     * Issue #529: a downlink several wires share after their own uplinks (lockstep: player 0's, from every peer);
+     * null when none. A datagram that would wait in its queue longer than queueMs is dropped (drop-tail).
+     */
     struct SDownlink
     {
       std::mutex mutex;
@@ -373,7 +387,9 @@ namespace
       mQueue.push_back({at, std::vector<std::uint8_t>(p, p + size)});
     }
 
-    // Takes what is due by `now`, in arrival order.
+    /**
+     * Takes what is due by `now`, in arrival order.
+     */
     void TakeDue(
       const double now,
       std::vector<std::vector<std::uint8_t>>& out
@@ -396,7 +412,9 @@ namespace
       std::vector<std::uint8_t> bytes;
     };
 
-    // Gilbert-Elliott: losses come in runs of `burst` datagrams on average, `loss` of them in the long run.
+    /**
+     * Gilbert-Elliott: losses come in runs of `burst` datagrams on average, `loss` of them in the long run.
+     */
     bool Lost(
       const double now
     )
@@ -431,7 +449,9 @@ namespace
     bool mBad = false;
   };
 
-  // The game's datagrams to one peer: onto the wire as they are, or into a redundant lane first.
+  /**
+   * The game's datagrams to one peer: onto the wire as they are, or into a redundant lane first.
+   */
   class Carrier final : public INetPeerTransport
   {
   public:
@@ -462,7 +482,9 @@ namespace
       }
     }
 
-    // Where the peer's datagrams for this side go once unwrapped.
+    /**
+     * Where the peer's datagrams for this side go once unwrapped.
+     */
     CNetUDPConnector* local = nullptr;
     std::uint32_t peerAddr = 0;
     std::uint16_t peerPort = 0;
@@ -485,7 +507,9 @@ namespace
       Transmit(datagrams);
     }
 
-    // A datagram from the peer's wire.
+    /**
+     * A datagram from the peer's wire.
+     */
     void Arrive(
       const std::vector<std::uint8_t>& datagram
     )
@@ -529,7 +553,9 @@ namespace
       return true;
     }
 
-    // The link's 50 ms timer: acks, and repeats while the game is quiet.
+    /**
+     * The link's 50 ms timer: acks, and repeats while the game is quiet.
+     */
     void Tick()
     {
       if (!mLaneOn) {
@@ -561,7 +587,9 @@ namespace
     std::unique_ptr<scfa::remote::net::NetChannel> mLane;
   };
 
-  // Arrival times of one sender's beats at one receiver.
+  /**
+   * Arrival times of one sender's beats at one receiver.
+   */
   struct Arrivals final : IMessageReceiver
   {
     std::mutex mutex;
@@ -598,8 +626,10 @@ namespace
     }
   };
 
-  // One beat as a player's stream carries it (CClientManagerImpl): each order its own message, then the beat's
-  // checksum, then the end of the beat, which says which beat it was.
+  /**
+   * One beat as a player's stream carries it (CClientManagerImpl): each order its own message, then the beat's
+   * checksum, then the end of the beat, which says which beat it was.
+   */
   std::vector<CMessage> MakeBeat(
     const int beat,
     std::mt19937& rng,
@@ -876,8 +906,10 @@ namespace
     js << "]";
   }
 
-  // carrier=server: the dedicated server's link to one player. Two real NetChannels with the settings CServerNet and
-  // CClientLink give theirs (the defaults: encrypted, every message reliable, no congestion window).
+  /**
+   * carrier=server: the dedicated server's link to one player. Two real NetChannels with the settings CServerNet and
+   * CClientLink give theirs (the defaults: encrypted, every message reliable, no congestion window).
+   */
   int RunServer(
     const Options& o
   )
@@ -1255,8 +1287,10 @@ namespace
     std::_Exit(0);
   }
 
-  // carrier=display: the client's display over arrivals from a file, the same counts as RunServer's "display" and
-  // "shown" (each real beat's first moment on screen, ms from tick 0).
+  /**
+   * carrier=display: the client's display over arrivals from a file, the same counts as RunServer's "display" and
+   * "shown" (each real beat's first moment on screen, ms from tick 0).
+   */
   int RunDisplay(
     const Options& o
   )
@@ -1579,7 +1613,9 @@ int main(
     js << (c ? "," : "") << "\"" << JsonEscape(o.convars[c].first) << "\":\"" << JsonEscape(o.convars[c].second)
        << "\"";
   }
-  js << "},\"beats\":" << beats << ",\"payloadBytes\":[";
+  js << "},\"beats\":" << beats << ",\"traffic\":{\"packets\":" << gNetTraffic.packets.load()
+     << ",\"bytes\":" << gNetTraffic.bytes.load() << ",\"resends\":" << gNetTraffic.resends.load()
+     << ",\"copies\":" << gNetTraffic.duplicates.load() << "},\"payloadBytes\":[";
   for (int i = 0; i < n; ++i) {
     js << (i ? "," : "") << beatBytes[i];
   }

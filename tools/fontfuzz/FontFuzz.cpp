@@ -70,7 +70,9 @@ namespace
     return random() % 3u == 0u ? values[random() % std::size(values)] : static_cast<std::uint8_t>(random());
   }
 
-  /** Bytes inside tables only: the structure check still passes, and the parsers get to see them. */
+  /**
+   * Bytes inside tables only: the structure check still passes, and the parsers get to see them.
+   */
   void MutateTables(
     Bytes& font,
     Random& random
@@ -89,7 +91,9 @@ namespace
     }
   }
 
-  /** The file's shape: what the structure check is there to catch. */
+  /**
+   * The file's shape: what the structure check is there to catch.
+   */
   void MutateStructure(
     Bytes& font,
     Random& random

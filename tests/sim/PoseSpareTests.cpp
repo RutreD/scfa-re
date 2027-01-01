@@ -16,7 +16,9 @@
 namespace
 {
 #if SCFA_ARCH_64BIT
-  /// What a client's sync data holds of a unit between two beats: its current and its prior pose.
+  /**
+   * What a client's sync data holds of a unit between two beats: its current and its prior pose.
+   */
   struct SClientHandles
   {
     std::shared_ptr<moho::CAniPose> mPose;

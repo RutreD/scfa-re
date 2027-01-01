@@ -85,12 +85,16 @@ namespace moho
   public:
     fa::string mName;
     std::shared_ptr<const SScmFile> mFile;
-    // Added in our engine implementation: null until `GetSkeleton` first builds
-    // it; read without the lock once it is set.
+    /**
+     * Added in our engine implementation: null until `GetSkeleton` first builds
+     * it; read without the lock once it is set.
+     */
     std::atomic<CAniSkel*> mSkeleton;
     moho::math::AxisAlignedBox3f mBounds;
     float mSize;
-    // Added in our engine implementation: held while one thread builds `mSkeleton`.
+    /**
+     * Added in our engine implementation: held while one thread builds `mSkeleton`.
+     */
     std::mutex mSkeletonBuildMutex;
   };
 

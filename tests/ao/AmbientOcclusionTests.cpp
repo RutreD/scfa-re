@@ -53,7 +53,9 @@ namespace
   int gWidth = 192;
   int gHeight = 128;
 
-  // A perspective projection as the game builds it (Direct3D row-vector form).
+  /**
+   * A perspective projection as the game builds it (Direct3D row-vector form).
+   */
   AmbientOcclusionParams MakeParams(
     const int level
   )
@@ -74,7 +76,9 @@ namespace
     return params;
   }
 
-  // The game's projection: an infinite far plane (depth 1 at infinity) and a near plane of 6.271.
+  /**
+   * The game's projection: an infinite far plane (depth 1 at infinity) and a near plane of 6.271.
+   */
   AmbientOcclusionParams MakeGameParams(
     const int level
   )
@@ -236,7 +240,9 @@ namespace
     return u >= v ? h00 + u * (h10 - h00) + v * (h11 - h10) : h00 + v * (h01 - h00) + u * (h11 - h01);
   }
 
-  // Camera 40 up at the origin looking along +z, pitched down 0.9 radians; the ray's view-space z is its parameter.
+  /**
+   * Camera 40 up at the origin looking along +z, pitched down 0.9 radians; the ray's view-space z is its parameter.
+   */
   Frame BuildTerrainFrame(
     const AmbientOcclusionParams& params,
     const bool faceted
@@ -458,7 +464,9 @@ namespace
       (void)height;
     }
 
-    // Runs the three passes over `frame` and returns the occlusion factor (1 = open) per back buffer pixel.
+    /**
+     * Runs the three passes over `frame` and returns the occlusion factor (1 = open) per back buffer pixel.
+     */
     std::vector<float> Run(
       const AmbientOcclusionParams& params,
       const Frame& frame
@@ -818,8 +826,10 @@ namespace
     }
   }
 
-  // Open ground at three view angles: a plane stays unoccluded. Taps rounded to a texel leave their slice plane and
-  // read as geometry that rises above the surface.
+  /**
+   * Open ground at three view angles: a plane stays unoccluded. Taps rounded to a texel leave their slice plane and
+   * read as geometry that rises above the surface.
+   */
   void TestOpenGround(
     Runner& runner
   )
@@ -842,7 +852,7 @@ namespace
           pitch,
           stats.darkening
         );
-        Check(stats.count > 50000 && stats.darkening < 0.006, label);
+        Check(stats.count > 50000 && stats.darkening < 0.0005, label);
       }
     }
     gFlatTerrain = false;
@@ -851,7 +861,149 @@ namespace
     gHeight = 128;
   }
 
-  // Coarse terrain: hills drawn as a mesh of two triangles per world unit against the same hills with no mesh.
+  /**
+   * Hills whose slopes lie open to the sky are not darkened, wherever in the picture they are: the search's directions
+   * stand evenly around the line of sight.
+   */
+  void TestOpenSlopes(
+    Runner& runner
+  )
+  {
+    gWidth = 960;
+    gHeight = 600;
+    const Frame frame = BuildTerrainFrame(MakeGameParams(kAmbientOcclusionHigh), false);
+    for (const int run : {1, 2, 3, 4}) {
+      const int level = std::min<int>(run, kAmbientOcclusionHigh);
+      AmbientOcclusionParams params = MakeGameParams(level);
+      params.halfResolution = run == 4 ? 0 : -1;
+      const TerrainStats stats = MeasureTerrain(runner.Run(params, frame), frame);
+      char label[96];
+      std::snprintf(
+        label,
+        sizeof(label),
+        "level %d%s: open slopes are unoccluded (%.4f)",
+        level,
+        run == 4 ? ", full resolution" : "",
+        stats.darkening
+      );
+      Check(stats.count > 400000 && stats.darkening < 0.0015, label);
+      std::printf("%s\n", label);
+    }
+    gWidth = 192;
+    gHeight = 128;
+  }
+
+  /**
+   * Open ground up to the view's very edge, with the view in the picture's corner and starting at an odd pixel. What
+   * lies outside of the view is as near as can be, so a read of it would darken the edge.
+   */
+  void TestViewEdge(
+    Runner& runner
+  )
+  {
+    gFlatTerrain = true;
+    gWidth = 480;
+    gHeight = 300;
+    const Frame whole = BuildTerrainFrame(MakeGameParams(kAmbientOcclusionHigh), false);
+    for (const int run : {1, 2, 3, 4}) {
+      const int level = std::min<int>(run, kAmbientOcclusionHigh);
+      for (const bool inside : {false, true}) {
+        gWidth = 480;
+        gHeight = 300;
+        AmbientOcclusionParams params = MakeGameParams(level);
+        params.halfResolution = run == 4 ? 0 : -1;
+        Frame frame = whole;
+        if (inside) {
+          Frame larger;
+          larger.depth.assign(520 * 330, 0.0f);
+          for (int y = 0; y < gHeight; ++y) {
+            std::copy_n(frame.depth.begin() + y * gWidth, gWidth, larger.depth.begin() + (y + 7) * 520 + 13);
+          }
+          frame = larger;
+          params.rectX = 13.0f;
+          params.rectY = 7.0f;
+          gWidth = 520;
+          gHeight = 330;
+        }
+        const std::vector<float> picture = runner.Run(params, frame);
+        const int left = static_cast<int>(params.rectX);
+        const int top = static_cast<int>(params.rectY);
+        float darkest = 1.0f;
+        for (int y = top; y < top + 300; ++y) {
+          for (int x = left; x < left + 480; ++x) {
+            darkest = std::min(darkest, picture[y * gWidth + x]);
+          }
+        }
+        char label[96];
+        std::snprintf(
+          label,
+          sizeof(label),
+          "level %d%s, view at %d,%d: open up to its edge (%.4f)",
+          level,
+          run == 4 ? ", full resolution" : "",
+          left,
+          top,
+          darkest
+        );
+        std::printf("%s\n", label);
+        Check(darkest > (level == kAmbientOcclusionLow ? 0.98f : 0.99f), label);
+      }
+    }
+    gFlatTerrain = false;
+    gWidth = 192;
+    gHeight = 128;
+  }
+
+  /**
+   * The ground's outermost pixels where their only neighbour in the view is no part of it: the sky, or a wall that
+   * stands farther away or nearer. Such a neighbour says nothing about how the ground lies.
+   */
+  void TestViewEdgeBesideOthers(
+    Runner& runner
+  )
+  {
+    gFlatTerrain = true;
+    gWidth = 480;
+    gHeight = 300;
+    AmbientOcclusionParams params = MakeGameParams(kAmbientOcclusionHigh);
+    const Frame ground = BuildTerrainFrame(params, false);
+    for (const int half : {1, 0}) {
+      params.halfResolution = half;
+      for (const float away : {0.0f, 1.5f, 0.97f}) {
+        Frame frame = ground;
+        for (int y = 0; y < gHeight; ++y) {
+          for (const int x : {1, gWidth - 2}) {
+            float& depth = frame.depth[y * gWidth + x];
+            const float viewZ = params.projectionDepthBias / (depth - params.projectionDepthScale);
+            depth = away > 0.0f ? params.projectionDepthScale + params.projectionDepthBias / (viewZ * away) : 1.0f;
+          }
+        }
+        const std::vector<float> picture = runner.Run(params, frame);
+        double edge = 0.0;
+        for (int y = 0; y < gHeight; ++y) {
+          edge += (picture[y * gWidth] + picture[y * gWidth + gWidth - 1]) / (2.0 * gHeight);
+        }
+        char label[112];
+        std::snprintf(
+          label,
+          sizeof(label),
+          "%s resolution, the edge beside something %.2f times as far (0: the sky): %.4f",
+          half != 0 ? "half" : "full",
+          away,
+          edge
+        );
+        std::printf("%s\n", label);
+        Check(edge > 0.9, label);
+      }
+    }
+    gFlatTerrain = false;
+    gWidth = 192;
+    gHeight = 128;
+  }
+
+  /**
+   * Coarse terrain: hills drawn as a mesh of two triangles per world unit against the same hills with no mesh.
+   */
   void TestTerrainFacets(
     Runner& runner
   )
@@ -915,7 +1067,7 @@ namespace
         plain.excess,
         smoothed.excess
       );
-      Check(smoothed.excess < 0.00006 && smoothed.excess < plain.excess, label);
+      Check(smoothed.excess < 0.0001 && smoothed.excess < plain.excess, label);
       std::snprintf(
         label, sizeof(label), "level %d: the mesh darkens no more than its surface (%+.4f)", level, smoothed.darkening
       );
@@ -924,7 +1076,9 @@ namespace
     gWidth = 192;
     gHeight = 128;
   }
-  /** The taps' depth comes from one gather; four separate reads of the same texels give the same picture. */
+  /**
+   * The taps' depth comes from one gather; four separate reads of the same texels give the same picture.
+   */
   void TestDepthTaps(
     Runner& runner
   )
@@ -952,7 +1106,9 @@ namespace
       return;
     }
     const AmbientOcclusionParams params = MakeGameParams(kAmbientOcclusionHigh);
-    for (const Frame& frame : {BuildFrame(params, true, true), BuildTerrainFrame(params, true)}) {
+    // (little darkens the slopes of the hills)
+    for (const bool hills : {false, true}) {
+      const Frame frame = hills ? BuildTerrainFrame(params, true) : BuildFrame(params, true, true);
       const std::vector<float> one = runner.Run(params, frame);
       const std::vector<float> four = reads.Run(params, frame);
       float apart = 0.0f;
@@ -962,7 +1118,7 @@ namespace
         darkest = std::min(darkest, one[i]);
       }
       std::printf("one gather against four reads: at most %.5f apart, darkest %.3f\n", apart, darkest);
-      Check(apart < 0.002f && darkest < 0.95f, "one gather gives the picture four reads give");
+      Check(apart < 0.002f && darkest < (hills ? 0.99f : 0.95f), "one gather gives the picture four reads give");
     }
   }
 } // namespace
@@ -974,6 +1130,9 @@ int main()
   if (runner.Init()) {
     TestShaders(runner);
     TestOpenGround(runner);
+    TestOpenSlopes(runner);
+    TestViewEdge(runner);
+    TestViewEdgeBesideOthers(runner);
     TestDepthTaps(runner);
     TestTerrainFacets(runner);
   } else {

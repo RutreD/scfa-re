@@ -218,7 +218,9 @@ namespace scfa
        * `CursorD3D10` lane.
        */
       void InitCursor() override;
-      /** bool Delegates native cursor show/hide loop control to the retained `CursorD3D10` lane. */
+      /**
+       * bool Delegates native cursor show/hide loop control to the retained `CursorD3D10` lane.
+       */
       int ShowCursor(bool show) override;
       /**
        * Binds one native viewport using caller-provided D3D10 viewport payload.
@@ -359,13 +361,15 @@ namespace scfa
        */
       HRESULT SaveTextureToMemory(ID3D10Resource* texture, D3DX10_IMAGE_FILE_FORMAT format, ID3D10Blob** outBlob);
 
-      // Exports resolved by `DynamicLink`. d3d10.dll and dxgi.dll keep their
-      // SDK signatures. d3dx10.dll is the unversioned library of the early
-      // (Feb/Apr 2007) SDKs, whose loaders took fewer parameters than the June
-      // 2010 headers declare: `CreateEffectFromMemory` has no `pProfile` (the
-      // calls pass their HLSL flags, 0x800 and 0x1000, where that slot later
-      // went) and no `pHResult`, `CreateTextureFromMemory` no `pHResult`, and
-      // `SaveTextureToMemory` no `Flags`. The parameter types are the SDK's.
+      /**
+       * Exports resolved by `DynamicLink`. d3d10.dll and dxgi.dll keep their
+       * SDK signatures. d3dx10.dll is the unversioned library of the early
+       * (Feb/Apr 2007) SDKs, whose loaders took fewer parameters than the June
+       * 2010 headers declare: `CreateEffectFromMemory` has no `pProfile` (the
+       * calls pass their HLSL flags, 0x800 and 0x1000, where that slot later
+       * went) and no `pHResult`, `CreateTextureFromMemory` no `pHResult`, and
+       * `SaveTextureToMemory` no `Flags`. The parameter types are the SDK's.
+       */
       using D3D10CreateDeviceFn = decltype(&::D3D10CreateDevice);
       using D3D10CreateBlobFn = decltype(&::D3D10CreateBlob);
       using D3DX10CreateEffectFromMemoryFn = HRESULT(WINAPI*)(
@@ -396,9 +400,11 @@ namespace scfa
         HRESULT(WINAPI*)(ID3D10Resource* texture, D3DX10_IMAGE_FILE_FORMAT format, ID3D10Blob** outBlob);
       using CreateDXGIFactoryFn = decltype(&::CreateDXGIFactory);
 
-      // Layout from the constructor and the allocation in
-      // `func_CreateDeviceD3D`. Each lane is named for what the code that fills
-      // it stores there, not for what an overlay called it.
+      /**
+       * Layout from the constructor and the allocation in
+       * `func_CreateDeviceD3D`. Each lane is named for what the code that fills
+       * it stores there, not for what an overlay called it.
+       */
       HMODULE mD3D10Module = nullptr;  // LoadLibraryA("d3d10.dll")
       HMODULE mD3DX10Module = nullptr; // LoadLibraryA("d3dx10.dll")
       HMODULE mDXGIModule = nullptr;   // LoadLibraryA("dxgi.dll")
@@ -422,10 +428,12 @@ namespace scfa
       ID3D10EffectTechnique* mRttTechnique = nullptr; // GetTechniqueByName("RTT")
       ID3D10Buffer* mRttQuadVertexBuffer = nullptr;
       ID3D10InputLayout* mRttInputLayout = nullptr;
-      // The frequency `SetVertexBuffer` was last given for each input slot;
-      // the draws read slot 0's as the instance count. Not written by the
-      // constructor; `Setup` clears all
-      // sixteen before anything reads them.
+      /**
+       * The frequency `SetVertexBuffer` was last given for each input slot;
+       * the draws read slot 0's as the instance count. Not written by the
+       * constructor; `Setup` clears all
+       * sixteen before anything reads them.
+       */
       std::int32_t mStreamFrequencies[16];
       OutputContext* mHeadOutputContexts = nullptr; // new[]'d, one per head
       CursorD3D10 mCursor{};

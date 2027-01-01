@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="46 946 57 57" preserveAspectRatio="none">
+<defs>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+<linearGradient id="metalV" x2="0" y2="1">
+<stop offset="0" stop-color="#7b858c"/>
+<stop offset="0.32" stop-color="#343a3f"/>
+<stop offset="0.7" stop-color="#14171a"/>
+<stop offset="1" stop-color="#07090a"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<path d="M58 948.5L92 948.5L101 957.5L101 991.1L92 1000.1L58 1000.1L49 991.1L49 957.5L58 948.5Z" fill="#000000" stroke="none" opacity="0.6"/>
+<path d="M59 948.5L91 948.5L100 957.5L100 989.5L91 998.5L59 998.5L50 989.5L50 957.5L59 948.5Z" fill="url(#metalV)" stroke="none"/>
+<path d="M59.8 950.9L90.2 950.9L97.6 958.3L97.6 988.7L90.2 996.1L59.8 996.1L52.4 988.7L52.4 958.3L59.8 950.9Z" stroke-width="1" stroke-opacity="0.6" fill="url(#btnFace)" stroke="#ff3b30"/>
+<path d="M60 952.1H90" stroke-width="1" fill="#000000" stroke="#ffffff" opacity="0.26"/>
+<g transform="translate(55 953.5) scale(0.83333)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<circle cx="24" cy="24" r="11" stroke-width="2.2" fill="none" stroke="#ff3b30"/>
+<g transform="rotate(0 24 24)">
+<path d="M24 3L29.6 9.6H25.1V19H22.9V9.6H18.4Z" fill="#ff3b30" stroke="none"/>
+</g>
+<g transform="rotate(90 24 24)">
+<path d="M24 3L29.6 9.6H25.1V19H22.9V9.6H18.4Z" fill="#ff3b30" stroke="none"/>
+</g>
+<g transform="rotate(180 24 24)">
+<path d="M24 3L29.6 9.6H25.1V19H22.9V9.6H18.4Z" fill="#ff3b30" stroke="none"/>
+</g>
+<g transform="rotate(270 24 24)">
+<path d="M24 3L29.6 9.6H25.1V19H22.9V9.6H18.4Z" fill="#ff3b30" stroke="none"/>
+</g>
+<circle cx="24" cy="24" r="1.8" fill="#ff3b30" stroke="none"/>
+</g>
+<circle cx="24" cy="24" r="11" stroke-width="2.2" fill="none" stroke="#ff3b30"/>
+<g transform="rotate(0 24 24)">
+<path d="M24 3L29.6 9.6H25.1V19H22.9V9.6H18.4Z" fill="#ff3b30" stroke="none"/>
+</g>
+<g transform="rotate(90 24 24)">
+<path d="M24 3L29.6 9.6H25.1V19H22.9V9.6H18.4Z" fill="#ff3b30" stroke="none"/>
+</g>
+<g transform="rotate(180 24 24)">
+<path d="M24 3L29.6 9.6H25.1V19H22.9V9.6H18.4Z" fill="#ff3b30" stroke="none"/>
+</g>
+<g transform="rotate(270 24 24)">
+<path d="M24 3L29.6 9.6H25.1V19H22.9V9.6H18.4Z" fill="#ff3b30" stroke="none"/>
+</g>
+<circle cx="24" cy="24" r="1.8" fill="#ff3b30" stroke="none"/>
+</g>
+</g>
+<g >
+<path d="M70.8 982.5L100 982.5L104 986.5L104 998.5L100 1002.5L70.8 1002.5L66.8 998.5L66.8 986.5L70.8 982.5Z" fill-opacity=".94" stroke-opacity=".6" stroke-width="1" fill="#07090b" stroke="#ffb27d"/>
+</g>
+</g>
+</g>
+</svg>

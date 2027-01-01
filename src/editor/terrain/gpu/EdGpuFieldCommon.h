@@ -24,7 +24,9 @@ namespace scfa::editor::gpu::fops
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
   }
 
-  /** The `iterations` option the iterated CPU ops read (EdFieldEro2.cpp ItersOf). */
+  /**
+   * The `iterations` option the iterated CPU ops read (EdFieldEro2.cpp ItersOf).
+   */
   inline int ItersOf(
     const OpArgs& a,
     const int fallback,
@@ -34,7 +36,9 @@ namespace scfa::editor::gpu::fops
     return std::max(0, std::min(cap, static_cast<int>(a.p.N("iterations", fallback))));
   }
 
-  /** Input `a` (null = the CPU op reports the error). A `like` of another size is the CPU op's error too. */
+  /**
+   * Input `a` (null = the CPU op reports the error). A `like` of another size is the CPU op's error too.
+   */
   inline const Grid* Source(
     const OpArgs& a
   )
@@ -47,8 +51,10 @@ namespace scfa::editor::gpu::fops
     return src;
   }
 
-  /** Like Source, and a `like` must also place the result exactly where `a` lies: ops whose CPU version takes the
-   * placement of some results from `like` and of others from `a` leave the odd case to the CPU. */
+  /**
+   * Like Source, and a `like` must also place the result exactly where `a` lies: ops whose CPU version takes the
+   * placement of some results from `like` and of others from `a` leave the odd case to the CPU.
+   */
   inline const Grid* SourceStrict(
     const OpArgs& a
   )
@@ -64,8 +70,10 @@ namespace scfa::editor::gpu::fops
     return src;
   }
 
-  /** Puts the chosen result into `out` and the others into the extra outputs (EdFieldEro2.cpp Emit). false = unknown
-   * output name (the CPU op reports it). */
+  /**
+   * Puts the chosen result into `out` and the others into the extra outputs (EdFieldEro2.cpp Emit). false = unknown
+   * output name (the CPU op reports it).
+   */
   inline bool Emit(
     const OpArgs& a,
     Grid& out,
@@ -105,8 +113,10 @@ namespace scfa::editor::gpu::fops
     return minCells <= 0.0 || (workPerCell >= kMinWork && CellsOf(a) * workPerCell >= kTapsPerMinCell * minCells);
   }
 
-  /** Ops of a few operations per sample (a 3 x 3 stencil) only go to the GPU on big fields: the transfer of input and
-   * result costs more than the maths below that. 16 x ed_gpu_min_cells samples (default 1048576). */
+  /**
+   * Ops of a few operations per sample (a 3 x 3 stencil) only go to the GPU on big fields: the transfer of input and
+   * result costs more than the maths below that. 16 x ed_gpu_min_cells samples (default 1048576).
+   */
   inline bool BigField(
     const OpArgs& a
   )
@@ -114,7 +124,9 @@ namespace scfa::editor::gpu::fops
     return CellsOf(a) >= static_cast<double>(GetPolicy().minCells) * 16.0;
   }
 
-  /** Taps (reads and multiply adds) per sample of a Gaussian blur with this sigma (samples): two passes of 2r + 1. */
+  /**
+   * Taps (reads and multiply adds) per sample of a Gaussian blur with this sigma (samples): two passes of 2r + 1.
+   */
   inline double BlurTaps(
     const double sigma
   )
@@ -122,7 +134,9 @@ namespace scfa::editor::gpu::fops
     return 2.0 * (2.0 * std::max(1, static_cast<int>(std::ceil(3.0 * sigma))) + 1.0);
   }
 
-  /** An output grid placed like the source. */
+  /**
+   * An output grid placed like the source.
+   */
   inline Grid LikeOf(
     const Grid& g
   )

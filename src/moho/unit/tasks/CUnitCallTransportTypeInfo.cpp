@@ -2,12 +2,12 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CUnitCallTransportTypeInfo.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/utils/Global.h"
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitCallTransport.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -61,8 +61,7 @@ namespace moho
 
   scfa::RRef CUnitCallTransportTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitCallTransport();
-    return scfa::RRef{task, scfa::LookupRType(typeid(CUnitCallTransport))};
+    return scfa::NewObjectRef<CUnitCallTransport>();
   }
 
   scfa::RRef CUnitCallTransportTypeInfo::CtrRef(

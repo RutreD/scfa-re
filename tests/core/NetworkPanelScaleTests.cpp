@@ -1,9 +1,11 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-// The network panel's own scale (Menu Settings' "ICE debug panel scale", src/moho/app/NetworkPanel.h): a percent
+// The network panel's own scale (Menu Settings' "ICE debug panel size", src/moho/app/NetworkPanel.h): a percent
 // picks the scale, 0 or no choice follows the profile's UI scale, and both stay in the range their options offer.
+// And how far the wheel scrolls its tabs (NetworkPanelScroll.h).
 
 #include "moho/app/NetworkPanel.h"
+#include "moho/app/NetworkPanelScroll.h"
 
 #include <limits>
 #include <optional>
@@ -93,5 +95,57 @@ namespace
     const auto oldest = moho::NETPANEL_Page(24, 14, 12, true);
     EXPECT_EQ(oldest.first, 0);
     EXPECT_EQ(oldest.last, 14);
+  }
+
+  /**
+   * Issue #1440: a touchpad gives a turn in many small parts.
+   */
+  TEST(
+    NetworkPanelScroll,
+    NetworkPanelAccumulatesSmallWheelTurns
+  )
+  {
+    for (const bool log : {false, true}) {
+      const float down = log ? 1.0f : -1.0f; // the log counts back from its newest line
+      moho::NetworkPanelScroll whole;
+      moho::NetworkPanelScroll parts;
+      whole.Open(log);
+      parts.Open(log);
+      for (int notch = 1; notch <= 4; ++notch) {
+        whole.Turn(down);
+        for (int part = 0; part < 256; ++part) {
+          parts.Turn(down / 256.0f);
+          parts.Turn(0.0f); // a turn sideways
+        }
+        EXPECT_EQ(whole.Rows(), notch * 3);
+        EXPECT_EQ(parts.Rows(), whole.Rows());
+      }
+      for (int part = 0; part < 256; ++part) {
+        parts.Turn(-down / 256.0f);
+      }
+      EXPECT_EQ(parts.Rows(), 9);
+      whole.Turn(-100.0f * down);
+      EXPECT_EQ(whole.Rows(), 0);
+    }
+  }
+
+  TEST(
+    NetworkPanelScroll,
+    ATabTakesNothingFromTheOneBefore
+  )
+  {
+    moho::NetworkPanelScroll scroll;
+    scroll.Open(true);
+    scroll.Turn(2.0f);
+    scroll.Turn(0.15f); // just below half a row
+    scroll.Open(false);
+    EXPECT_EQ(scroll.Rows(), 0);
+    scroll.Turn(-0.15f);
+    scroll.Turn(-0.01f);
+    EXPECT_EQ(scroll.Rows(), 0);
+    scroll.Turn(-0.01f);
+    EXPECT_EQ(scroll.Rows(), 1);
+    scroll.Open(true);
+    EXPECT_EQ(scroll.Rows(), 6);
   }
 } // namespace

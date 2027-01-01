@@ -89,6 +89,21 @@ namespace
 
   TEST(
     VisualPreset,
+    AProcessorThatDrawsIsWeakWhateverItSays
+  )
+  {
+    // llvmpipe calls the system's memory its own, and WARP says that it shares it.
+    for (const bool integrated : {false, true}) {
+      GpuFacts software = Card(integrated, 16384);
+      software.software = true;
+      EXPECT_TRUE(ClassifyGpu(software, -1).lowPower);
+      EXPECT_EQ(ClassifyGpu(software, -1).reason, "the processor draws, no graphics card has a driver");
+      EXPECT_FALSE(ClassifyGpu(software, 0).lowPower);
+    }
+  }
+
+  TEST(
+    VisualPreset,
     TheSwitchForcesEitherAnswer
   )
   {
@@ -105,14 +120,12 @@ namespace
   {
     for (const char* const costly :
          {"ambient_occlusion",
-          "grade_on",
           "water_caustics",
           "water_sim",
           "water_reflections",
           "water_detail",
           "modern_lighting",
           "hdr_auto_exposure",
-          "hdr_bloom",
           "shadow_cascades",
           "taa",
           "atmosphere",
@@ -123,6 +136,7 @@ namespace
     EXPECT_STREQ(PresetStateKey("soft_particles", VisualPreset::Balanced), "off");
     EXPECT_STREQ(PresetStateKey("dynlights_quality", VisualPreset::Balanced), "off");
     EXPECT_STREQ(PresetStateKey("fxaa_on", VisualPreset::Balanced), "1");
+    EXPECT_STREQ(PresetStateKey("grade_on", VisualPreset::Balanced), "1"); // the plain one, in the sharpening's pass
     EXPECT_STREQ(PresetStateKey("texture_anisotropy", VisualPreset::Balanced), "1");
     EXPECT_STREQ(PresetStateKey("water_quality", VisualPreset::Balanced), "1");
     EXPECT_STREQ(PresetStateKey("shadow_filtering", VisualPreset::Balanced), "low");
@@ -204,22 +218,16 @@ namespace
     HighTurnsEveryAdditionOnAtItsBestLook
   )
   {
-    for (const char* const on :
-         {"modern_lighting",
-          "hdr_auto_exposure",
-          "hdr_bloom",
-          "water_sim",
-          "water_reflections",
-          "water_detail",
-          "taa",
-          "atmosphere",
-          "ray_water_optin",
-          "ray_bounce_optin"}) {
+    for (const char* const on : {
+           "modern_lighting", "hdr_auto_exposure", "water_sim", "water_detail", "taa", "atmosphere", "ray_bounce_optin"
+         }) {
       ASSERT_NE(PresetStateKey(on, VisualPreset::High), nullptr) << on;
       EXPECT_STREQ(PresetStateKey(on, VisualPreset::High), "1") << on;
     }
     EXPECT_STREQ(PresetStateKey("grade_on", VisualPreset::High), "2"); // the film grade
-    EXPECT_STREQ(PresetStateKey("ambient_occlusion", VisualPreset::High), "high");
+    // by ray where the graphics card can; FeaturePresetLevel gives the others the state before it
+    EXPECT_STREQ(PresetStateKey("ambient_occlusion", VisualPreset::High), "rays");
+    EXPECT_STREQ(PresetStateKey("water_reflections", VisualPreset::High), "2");
     EXPECT_STREQ(PresetStateKey("shadow_cascades", VisualPreset::High), "3");
     EXPECT_STREQ(PresetStateKey("shadow_filtering", VisualPreset::High), "high");
     EXPECT_STREQ(PresetStateKey("dynlights_quality", VisualPreset::High), "high");
@@ -237,12 +245,21 @@ namespace
     EXPECT_STREQ(PresetStateKey("hit_marks", VisualPreset::Balanced), "0");
     EXPECT_STREQ(PresetStateKey("shield_ripples", VisualPreset::High), "1");
     EXPECT_STREQ(PresetStateKey("shield_ripples", VisualPreset::Balanced), "0");
+    EXPECT_STREQ(PresetStateKey("unit_wet", VisualPreset::High), "1");
+    EXPECT_STREQ(PresetStateKey("unit_wet", VisualPreset::Balanced), "0");
+    EXPECT_STREQ(PresetStateKey("unit_wet", VisualPreset::Original), "0");
+    EXPECT_STREQ(PresetStateKey("sun_disc", VisualPreset::High), "1");
+    EXPECT_STREQ(PresetStateKey("sun_disc", VisualPreset::Balanced), "0");
+    EXPECT_STREQ(PresetStateKey("sun_disc", VisualPreset::Original), "0");
     EXPECT_STREQ(PresetStateKey("ground_relief", VisualPreset::High), "1");
     EXPECT_STREQ(PresetStateKey("ground_relief", VisualPreset::Balanced), "0");
     // shown wherever the shipped picture was not asked for
     EXPECT_STREQ(PresetStateKey("hidden_units", VisualPreset::High), "silhouette");
     EXPECT_STREQ(PresetStateKey("hidden_units", VisualPreset::Balanced), "silhouette");
     EXPECT_STREQ(PresetStateKey("hidden_units", VisualPreset::Original), "off");
+    EXPECT_STREQ(PresetStateKey("far_trees", VisualPreset::High), "1");
+    EXPECT_STREQ(PresetStateKey("far_trees", VisualPreset::Balanced), "1");
+    EXPECT_STREQ(PresetStateKey("far_trees", VisualPreset::Original), "0");
     // TAA does the anti-aliasing in High
     EXPECT_STREQ(PresetStateKey("fxaa_on", VisualPreset::High), "0");
     // every feature the presets set has a High key

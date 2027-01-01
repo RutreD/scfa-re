@@ -32,6 +32,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <mutex>
 #include <string>
 #include <system_error>
@@ -54,6 +55,7 @@
 #include "moho/lua/CScrLuaInitForm.h"
 #include "online/FafReplay.h"
 #include "online/Json.h"
+#include "online/SteamInvites.h"
 #include "platform/Http.h"
 #include "platform/PlatformDefines.h"
 #include "platform/Process.h"
@@ -148,7 +150,9 @@ namespace
     {
       std::ofstream out(part, std::ios::binary | std::ios::trunc);
       out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+      out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
       if (!out) {
+        std::filesystem::remove(part, error);
         return std::unexpected("unwritable: " + moho::PathToUtf8(part));
       }
     }
@@ -183,19 +187,25 @@ namespace
     std::string message;        ///< why it failed
     std::string key;            ///< what it was asked for: the release tag, "<mod>-<version>"
     std::string result;         ///< ready: the staging folder, the init file
-    /// An update: the FAF game versions its release.json says (faf_game_versions): tested by its parity run, covered
-    /// by its replay checks, and the newest whose engine patches it carries (0 when unknown).
+    /**
+     * An update: the FAF game versions its release.json says (faf_game_versions): tested by its parity run, covered
+     * by its replay checks, and the newest whose engine patches it carries (0 when unknown).
+     */
     std::vector<int> tested;
     std::vector<int> replayChecked;
     int latest = 0;
-    /// The file downloading now, which of how many, and, while the network is down, why and when it goes again.
+    /**
+     * The file downloading now, which of how many, and, while the network is down, why and when it goes again.
+     */
     std::string item;
     int index = 0;
     int count = 0;
     std::string waitWhy;
     std::chrono::steady_clock::time_point waitUntil;
 
-    /** The file downloading now: its name, which of how many (1-based; 0 of 0 for one file alone). */
+    /**
+     * The file downloading now: its name, which of how many (1-based; 0 of 0 for one file alone).
+     */
     void Item(
       const std::string& name,
       const int index_,
@@ -223,14 +233,22 @@ namespace
     }
   };
 
-  // Stopped before the end by `UPDATES_Shutdown`.
+  /**
+   * Stopped before the end by `UPDATES_Shutdown`.
+   */
   Task gUpdate;
-  // Stopped before the end by `UPDATES_Shutdown`.
+  /**
+   * Stopped before the end by `UPDATES_Shutdown`.
+   */
   Task gFiles;
-  // Stopped before the end by `UPDATES_Shutdown`.
+  /**
+   * Stopped before the end by `UPDATES_Shutdown`.
+   */
   Task gLatest; ///< FAF's latest game files staged for the next start (FafGameFiles_Update)
 
-  /** Starts `work` on its own thread unless `task` is busy; its answer is the task's result, or why it failed. */
+  /**
+   * Starts `work` on its own thread unless `task` is busy; its answer is the task's result, or why it failed.
+   */
   bool StartTask(
     Task& task,
     const std::string& key,
@@ -375,7 +393,9 @@ namespace
   // ---------------------------------------------------------------------------------------------------------------
   // Updates.
 
-  /** The package this build installs from: release.json's `package` names (tools/release/release_manifest.py). */
+  /**
+   * The package this build installs from: release.json's `package` names (tools/release/check/Manifest.h).
+   */
   const char* PackageSystem()
   {
 #if SCFA_PLATFORM_WINDOWS && SCFA_ARCH_64BIT
@@ -391,7 +411,9 @@ namespace
 #endif
   }
 
-  /** The setup release.json lists for this system (`setup`), and its file name. */
+  /**
+   * The setup release.json lists for this system (`setup`), and its file name.
+   */
   const char* SetupSystem()
   {
 #if SCFA_PLATFORM_WINDOWS
@@ -414,7 +436,9 @@ namespace
     return ExeFolder() / ".scfa-re-update";
   }
 
-  /** Whether this build may install a release by itself, and why not. */
+  /**
+   * Whether this build may install a release by itself, and why not.
+   */
   std::expected<void, std::string> CanInstall()
   {
     if (PackageSystem()[0] == '\0') {
@@ -460,7 +484,9 @@ namespace
     return found != assets.end() ? &*found : nullptr;
   }
 
-  /** The download and checks of one release into its staging folder (ScfaUpdate_Start's thread). */
+  /**
+   * The download and checks of one release into its staging folder (ScfaUpdate_Start's thread).
+   */
   std::expected<std::string, std::string> StageRelease(
     Task& task,
     const std::string& tag,
@@ -615,7 +641,8 @@ namespace
     return 1;
   }
 
-  /** state = ScfaUpdate_State(): {state = idle|working|ready|failed, step, message, key = tag, result, received,
+  /**
+   * state = ScfaUpdate_State(): {state = idle|working|ready|failed, step, message, key = tag, result, received,
    * total}.
    */
   int StateBody(
@@ -656,7 +683,7 @@ namespace
     if (restart) {
       // What setup starts once it has installed: this program with the same switches, less a replay to play.
       std::vector<JsonNode> args;
-      const std::vector<std::string> current = platform::process::CurrentArgs();
+      const std::vector<std::string> current = scfa::online::WithoutInvite(platform::process::CurrentArgs());
       for (std::size_t i = 0; i < current.size(); ++i) {
         const std::string name = Lower(current[i]);
         if (name == "/replay" || name == "/replayid") {
@@ -768,7 +795,9 @@ namespace
   // ---------------------------------------------------------------------------------------------------------------
   // Game files of other FAF game versions.
 
-  /** FAF's own featured mods; any other one plays on top of `faf`'s files (GameUpdaterImpl.java). */
+  /**
+   * FAF's own featured mods; any other one plays on top of `faf`'s files (GameUpdaterImpl.java).
+   */
   bool IsBaseMod(
     const std::string& mod
   )
@@ -781,7 +810,9 @@ namespace
     return moho::ONLINE_CacheFolder() / "gamefiles";
   }
 
-  /** The file list of `mod` at `version` ("latest" or a number) from FAF's API, with the player's sign-in. */
+  /**
+   * The file list of `mod` at `version` ("latest" or a number) from FAF's API, with the player's sign-in.
+   */
   std::expected<std::vector<ModFile>, std::string> ModFiles(
     const std::string& mod,
     const std::string& version
@@ -794,7 +825,9 @@ namespace
     return scfa::update::FetchModFiles(moho::ONLINE_ApiBase(), *token, mod, version);
   }
 
-  /** A copy of a file with that MD5 that is already on this computer: FAF's folders, our other game file folders. */
+  /**
+   * A copy of a file with that MD5 that is already on this computer: FAF's folders, our other game file folders.
+   */
   std::filesystem::path LocalCopy(
     const ModFile& file
   )
@@ -816,7 +849,9 @@ namespace
     return {};
   }
 
-  /** `fa_path.lua` for our folder: FAF's own lines for the install and the vault, with this mod and version. */
+  /**
+   * `fa_path.lua` for our folder: FAF's own lines for the install and the vault, with this mod and version.
+   */
   std::expected<std::string, std::string> FaPath(
     const std::string& mod,
     const int version
@@ -835,7 +870,9 @@ namespace
     return faPath;
   }
 
-  /** FafGameFiles_Prepare's thread: the files of `mod` at `version` laid out as FAF does, and its init file. */
+  /**
+   * FafGameFiles_Prepare's thread: the files of `mod` at `version` laid out as FAF does, and its init file.
+   */
   std::expected<std::string, std::string> PrepareFiles(
     Task& task,
     const std::string& mod,
@@ -1024,29 +1061,203 @@ namespace
     return "staged " + std::to_string(version);
   }
 
-  /** started. */
+  /**
+   * The featured mod this game runs if `init` is one of FAF's init files (not a replay's own).
+   */
+  std::expected<std::string, std::string> ValidateFafInit(
+    const std::filesystem::path& init
+  )
+  {
+    const std::string name = Lower(moho::PathToUtf8(init.filename()));
+    std::error_code error;
+    const std::filesystem::path root = std::filesystem::weakly_canonical(GameFilesRoot(), error);
+    const std::filesystem::path here = std::filesystem::weakly_canonical(init, error);
+    if (init.empty() || name.size() <= 9 || !name.starts_with("init_") || !name.ends_with(".lua")) {
+      return std::unexpected(std::string("the game wasn't started on a FAF init file"));
+    }
+    if (moho::PathToUtf8(here).starts_with(moho::PathToUtf8(root))) {
+      return std::unexpected(std::string("the game runs on a replay's own game files"));
+    }
+    return name.substr(5, name.size() - 9);
+  }
+
+  /**
+   * FafGameFiles_InstallMod's thread: downloads the missing or outdated files of another featured mod (`coop`,
+   * `tutorials`, `nomads`, `fafbeta`, `fafdevelop`, ...) into a mod-specific staging folder and installs them
+   * atomically via GAMEFILES_InstallStaged without modifying `fa_path.lua`, `.scfa-game-update`, or the loaded mod's
+   * init file.
+   */
+  std::expected<std::string, std::string> InstallModFiles(
+    Task& task,
+    const std::string& mod,
+    const std::string& loadedMod,
+    const std::filesystem::path& initScript
+  )
+  {
+    std::error_code error;
+    const std::filesystem::path fafData = moho::GAMEFILES_DataFolder(initScript);
+    const std::filesystem::path startBin = std::filesystem::absolute(initScript, error).parent_path();
+    const std::filesystem::path staging = fafData / (".scfa-mod-" + mod);
+    const std::string initName = "init_" + mod + ".lua";
+    const std::string loadedInitName = "init_" + loadedMod + ".lua";
+
+    task.Set("working", "asking FAF for " + mod + "'s file list");
+    auto own = ModFiles(mod, "latest");
+    if (!own) {
+      return std::unexpected(own.error());
+    }
+    auto loadedList = ModFiles(loadedMod, "latest");
+    if (!loadedList) {
+      return std::unexpected(loadedList.error());
+    }
+    std::map<std::string, std::string> loadedMd5;
+    KeepLastOfEach(*loadedList);
+    for (const ModFile& f : *loadedList) {
+      if (scfa::update::IsEngineFile(f.name)) {
+        continue;
+      }
+      loadedMd5[Lower(f.group) + "/" + Lower(f.name)] = f.md5;
+    }
+    std::vector<ModFile> files = std::move(*own);
+    KeepLastOfEach(files);
+    std::erase_if(files, [&](const ModFile& f) {
+      const std::string name = Lower(f.name);
+      const bool skipBinInit = Lower(f.group) == "bin" && (name == "fa_path.lua" || name == loadedInitName);
+      return scfa::update::IsEngineFile(f.name) || skipBinInit;
+    });
+    for (const ModFile& f : files) {
+      const auto it = loadedMd5.find(Lower(f.group) + "/" + Lower(f.name));
+      if (it != loadedMd5.end() && it->second != f.md5) {
+        return std::unexpected(
+          "can't install " + mod + " alongside " + loadedMod + ": " + f.group + "/" + f.name +
+          " has a different version in " + loadedMod
+        );
+      }
+    }
+    std::string actualInitName;
+    for (const ModFile& f : files) {
+      if (Lower(f.group) == "bin" && Lower(f.name) == initName) {
+        actualInitName = f.name;
+        break;
+      }
+    }
+    if (actualInitName.empty()) {
+      return std::unexpected("FAF's files of " + mod + " have no " + initName);
+    }
+
+    std::vector<std::string> stagedEntries;
+    std::uint64_t fetched = 0;
+    for (std::size_t i = 0; i < files.size(); ++i) {
+      const ModFile& file = files[i];
+      if (task.stop.load()) {
+        return std::unexpected(std::string("the game is closing"));
+      }
+      const std::filesystem::path installed = fafData / file.group / file.name;
+      if (FileMd5(installed) == file.md5) {
+        if (Lower(file.group) == "bin" && FileMd5(startBin / file.name) != file.md5) {
+          if (const std::string why = moho::GAMEFILES_CopyBinFileToStart(initScript, installed); !why.empty()) {
+            return std::unexpected(why);
+          }
+        }
+        continue;
+      }
+      stagedEntries.push_back(file.group + "/" + file.name);
+      const std::filesystem::path target = staging / file.group / file.name;
+      error.clear();
+      if (std::filesystem::is_regular_file(target, error) && !error && FileMd5(target) == file.md5) {
+        continue;
+      }
+      error.clear();
+      std::filesystem::create_directories(target.parent_path(), error);
+      task.Set(
+        "working",
+        "downloading " + file.name + " (" + std::to_string(i + 1) + " of " + std::to_string(files.size()) + ")"
+      );
+      task.Item(file.name, static_cast<int>(i + 1), static_cast<int>(files.size()));
+      task.received = 0;
+      if (const auto done = Download(task, file.url, scfa::update::ModFileHeaders(file), target, {}, file.md5); !done) {
+        return std::unexpected(done.error());
+      }
+      ++fetched;
+    }
+
+    if (!stagedEntries.empty()) {
+      task.Set("working", "installing " + mod + "'s files");
+      if (const std::string why = moho::GAMEFILES_InstallStaged(initScript, staging, stagedEntries); !why.empty()) {
+        return std::unexpected(why);
+      }
+    } else {
+      error.clear();
+      std::filesystem::remove_all(staging, error);
+    }
+
+    const std::filesystem::path finalInit = startBin / actualInitName;
+    error.clear();
+    if (!std::filesystem::is_regular_file(finalInit, error) || error) {
+      return std::unexpected(
+        "FAF's files of " + mod + " have no " + actualInitName + " in " + moho::PathToUtf8(startBin)
+      );
+    }
+    LogLine(
+      "game files: featured mod " + mod + " ready in " + moho::PathToUtf8(fafData) + " (" +
+      std::to_string(files.size()) + " file(s), " + std::to_string(stagedEntries.size()) + " installed, " +
+      std::to_string(fetched) + " downloaded)"
+    );
+    return moho::PathToUtf8(finalInit);
+  }
+
+  /**
+   * started, why = FafGameFiles_InstallMod(mod): installs another featured mod's latest files alongside the loaded
+   * one.
+   */
+  int InstallModBody(
+    lua_State* const L
+  )
+  {
+    const std::string mod = lua_isstring(L, 1) ? Lower(lua_tostring(L, 1)) : "";
+    if (mod.empty() || mod.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") != std::string::npos) {
+      lua_pushboolean(L, 0);
+      lua_pushstring(L, ("not a featured mod: " + mod).c_str());
+      return 2;
+    }
+    const std::filesystem::path init = moho::ONLINE_InitFile();
+    const auto loaded = ValidateFafInit(init);
+    if (!loaded) {
+      lua_pushboolean(L, 0);
+      lua_pushstring(L, loaded.error().c_str());
+      return 2;
+    }
+    if (mod == *loaded) {
+      lua_pushboolean(L, 0);
+      lua_pushstring(L, (mod + " is already loaded").c_str());
+      return 2;
+    }
+    LogLine("game files: installing featured mod " + mod + " alongside " + *loaded);
+    const bool started = StartTask(gFiles, "mod-" + mod, [mod, loadedMod = *loaded, init](Task& task) {
+      return InstallModFiles(task, mod, loadedMod, init);
+    });
+    lua_pushboolean(L, started ? 1 : 0);
+    lua_pushstring(L, started ? "" : "another game files download is already running");
+    return 2;
+  }
+
+  /**
+   * started.
+   */
   int UpdateBody(
     lua_State* const L
   )
   {
     const std::filesystem::path init = moho::ONLINE_InitFile();
-    const std::string name = Lower(moho::PathToUtf8(init.filename()));
-    std::error_code error;
-    const std::filesystem::path root = std::filesystem::weakly_canonical(GameFilesRoot(), error);
-    const std::filesystem::path here = std::filesystem::weakly_canonical(init, error);
-    const std::string why = init.empty() || name.size() <= 9 || !name.starts_with("init_") || !name.ends_with(".lua")
-      ? "the game wasn't started on a FAF init file"
-      : (moho::PathToUtf8(here).starts_with(moho::PathToUtf8(root)) ? "the game runs on a replay's own game files"
-                                                                    : "");
-    if (!why.empty()) {
+    const auto mod = ValidateFafInit(init);
+    if (!mod) {
       lua_pushboolean(L, 0);
-      lua_pushstring(L, why.c_str());
+      lua_pushstring(L, mod.error().c_str());
       return 2;
     }
-    const std::string mod = name.substr(5, name.size() - 9);
     const std::filesystem::path fafData = moho::GAMEFILES_DataFolder(init);
-    LogLine("game files: checking " + mod + " in " + moho::PathToUtf8(fafData) + " against FAF's latest");
-    const bool started = StartTask(gLatest, "latest-" + mod, [mod, fafData](Task& task) {
+    LogLine("game files: checking " + *mod + " in " + moho::PathToUtf8(fafData) + " against FAF's latest");
+    const bool started = StartTask(gLatest, "latest-" + *mod, [mod = *mod, fafData](Task& task) {
       return StageLatest(task, mod, fafData);
     });
     lua_pushboolean(L, started ? 1 : 0);
@@ -1096,7 +1307,9 @@ namespace
     return 1;
   }
 
-  /** The number at the end of a replay's engine line, "Supreme Commander v1.50.3841" -> 3841; 0 when none. */
+  /**
+   * The number at the end of a replay's engine line, "Supreme Commander v1.50.3841" -> 3841; 0 when none.
+   */
   int VersionNumber(
     const std::string& line
   )
@@ -1248,6 +1461,15 @@ namespace
       "<global>",
       "bool FafGameFiles_Prepare(mod, version, modVersion) - readies FAF's game files of that version "
       "(FafGameFiles_State)."
+    );
+    static moho::CScrLuaBinder installMod(
+      moho::SCR_UserLuaInitSet(),
+      "FafGameFiles_InstallMod",
+      &Binding<&InstallModBody>,
+      nullptr,
+      "<global>",
+      "bool, string FafGameFiles_InstallMod(mod) - downloads and installs a featured mod's latest files "
+      "alongside the loaded FAF game files (FafGameFiles_State)."
     );
     static moho::CScrLuaBinder filesState(
       moho::SCR_UserLuaInitSet(),

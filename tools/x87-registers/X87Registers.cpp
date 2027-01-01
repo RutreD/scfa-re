@@ -6,8 +6,10 @@
 
 #include <iostream>
 
-// Prints two lines for each find: the x87 calculation, and the read after it. Ends with 1 when there is a find, and
-// with 2 when the input is not the code of a 32-bit engine.
+/**
+ * Prints two lines for each find: the x87 calculation, and the read after it. Ends with 1 when there is a find, and
+ * with 2 when the input is not the code of a 32-bit engine.
+ */
 int main()
 {
   std::ios::sync_with_stdio(false);

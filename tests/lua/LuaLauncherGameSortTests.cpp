@@ -60,19 +60,25 @@ namespace
       local byHost = SortedGames(games, { column = 'Host', down = true })
       assert(byHost[1].host == 'z' and byHost[3].host == 'x')
 
-      -- The same column keeps its direction, another starts ascending, the default order clears the direction.
-      local column, down = PickedSort({ column = 'Title', down = true }, 'Title')
-      assert(column == 'Title' and down == true)
-      column, down = PickedSort({ column = 'Title', down = true }, 'Host')
+      -- A pick starts with the end its name says (words from A, the most players), and the default order clears the
+      -- direction. Turned round by the arrow, the button names the column alone.
+      local column, down = PickedSort('Host')
       assert(column == 'Host' and down == false)
-      column, down = PickedSort({ down = true }, nil)
+      column, down = PickedSort('Players')
+      assert(column == 'Players' and down == true)
+      assert(SortLabel({ column = 'Players', down = true }) == 'Most players')
+      assert(SortLabel({ column = 'Players', down = false }) == 'Players')
+      column, down = PickedSort('Open seats')
+      assert(down == false and SortLabel({ column = 'Open seats', down = false }) == 'Fewest open seats')
+      column, down = PickedSort(nil)
       assert(column == nil and down == false, 'the default order kept a direction')
 
-      assert(SortLabel({}) == 'Sort by')
-      assert(SortLabel({ column = 'Avg. rating' }) == 'Sort by Avg. rating')
+      assert(SortLabel({}) == 'Client-server first' and SortLabel({}, true) == 'Sort by')
+      assert(SortLabel({ column = 'Avg. rating' }) == 'Avg. rating')
+      assert(SortLabel({ column = 'Open for' }) == 'Newest')
       __language = 'ru'
-      assert(SortLabel({}) == 'Сортировка')
-      assert(SortLabel({ column = 'Avg. rating' }) == 'Сортировка: Ср. рейтинг', SortLabel({ column = 'Avg. rating' }))
+      assert(SortLabel({}) == 'Сначала серверные')
+      assert(SortLabel({ column = 'Avg. rating' }) == 'Ср. рейтинг', SortLabel({ column = 'Avg. rating' }))
     )LUA");
   }
 
@@ -92,29 +98,26 @@ namespace
     Run(ReadLuaFile(std::string(SCFA_LAUNCHER_LUA_DIR) + "/launcher.lua") + R"LUA(
       local function Fixed(value) return function() return value end end
       local view = {
-          games = { Left = Fixed(36) }, search = { Right = Fixed(350) },
-          listButton = { Left = Fixed(682) }, gridButton = { Right = Fixed(754) },
+          search = { Right = Fixed(350) }, listButton = { Left = Fixed(682) },
           sortBy = { Width = Fixed(156) }, sortDirection = { Width = Fixed(34) },
-          filterButton = { Width = Fixed(110) },
-          filterList = { { Width = Fixed(150) }, { Width = Fixed(180) }, { Width = Fixed(160) } },
+          filterButton = { Width = Fixed(114) }, kinds = { Width = Fixed(300) },
       }
 
-      -- Low window, one Filters button. The controls just fit beside the details until a longer label is picked.
+      -- Low window: the kinds are among the filters. The controls just fit until a longer label is picked.
       assert(ToolbarRows(view, true) == 1)
       view.sortBy.Width = Fixed(157)
-      assert(ToolbarRows(view, true) == 2)
+      assert(ToolbarRows(view, true) == 3)
 
-      -- Regular window, three translated checkboxes. First a wide toolbar, then the narrowest 860-unit window
-      -- with a margin of 36 on either side: 788 left for the filters and sorting, one pixel less than the last case.
-      view.search.Right = Fixed(474)
-      view.sortBy.Width = Fixed(206)
-      view.listButton.Left = Fixed(1292)
-      view.gridButton.Right = Fixed(1364)
+      -- Regular window: 8 between the controls. All in one row, then the kinds and the filters under the search, then
+      -- the sort too, each a pixel before it would stand on its neighbour.
+      view.sortBy.Width = Fixed(200)
+      view.listButton.Left = Fixed(350 + 8 + 300 + 8 + 114 + 8 + 200 + 4 + 34 + 8)
       assert(ToolbarRows(view, false) == 1)
-      view.listButton.Left = Fixed(752)
-      view.gridButton.Right = Fixed(824)
+      view.kinds.Width = Fixed(301)
       assert(ToolbarRows(view, false) == 2)
-      view.sortBy.Width = Fixed(207)
+      view.listButton.Left = Fixed(350 + 8 + 200 + 4 + 34 + 8)
+      assert(ToolbarRows(view, false) == 2)
+      view.sortBy.Width = Fixed(201)
       assert(ToolbarRows(view, false) == 3)
     )LUA");
   }

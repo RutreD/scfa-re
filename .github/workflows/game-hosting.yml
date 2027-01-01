@@ -1,19 +1,20 @@
 name: Game hosting services
 
 # The Go side of game hosting: the control service (an operator's control plane, its master link and provisioning),
-# server-host and the signed-request package. They need no engine build; the tests run against fake hosts, a fake
-# master and fake cloud APIs. The control service's tests run twice: on the in-memory cache, and on Redis, which is
-# what it runs on wherever it provisions machines.
+# server-host and the signed-request package; desync-diff, the receiver of desync dumps, crash reports and bug
+# reports; and every other Go program of tools, as all of them are one module: the linters and the tests of each. They
+# need no engine build; the tests run against fake hosts, a fake master and fake cloud APIs. The control service's tests
+# run twice: on the in-memory cache, and on Redis, which is what it runs on wherever it provisions machines. The tests
+# of a test game's own user profile run on Windows too, where its folders come from the system.
 on:
   push:
     branches: [master]
     paths: &paths
       - ".github/actions/**"
-      - "tools/cmd/control-service/**"
-      - "tools/cmd/server-host/**"
-      - "tools/opsig/**"
+      - "tools/**/*.go"
+      - "tools/scenarios/**" # what the tests of the Go programs read
       - "tools/provision/**"
-      - "tools/oidcmock/**"
+      - "tests/samples/**"
       - "tools/go.mod"
       - "tools/go.sum"
       - ".github/workflows/game-hosting.yml"
@@ -32,7 +33,7 @@ cache-mode: read
 jobs:
   test:
     cache-mode: write
-    if: github.repository == 'Draiget/scfa-re'
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -61,10 +62,17 @@ jobs:
           key: ${{ steps.go.outputs.key }}-${{ hashFiles('tools/go.mod', 'tools/go.sum') }}
       - name: Vet
         working-directory: tools
-        run: go vet ./cmd/control-service/ ./cmd/server-host/ ./opsig/
+        run: go vet ./...
+      # Its version is that of tools/go.mod: https://staticcheck.dev/docs/checks
+      - name: Staticcheck
+        working-directory: tools
+        run: go tool staticcheck ./...
+      - name: Layout # gofmt names the files that it would change, and ends well
+        working-directory: tools
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
       - name: Tests
         working-directory: tools
-        run: go test -count=1 ./cmd/control-service/ ./cmd/server-host/ ./opsig/
+        run: go test -count=1 ./...
       - name: Control service tests on Redis
         working-directory: tools
         env:
@@ -77,3 +85,22 @@ jobs:
             ~/go/pkg/mod
             ~/.cache/go-build
           key: ${{ steps.go.outputs.key }}-${{ hashFiles('tools/go.mod', 'tools/go.sum') }}
+
+  isolate-windows:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: tools/go.mod
+          cache: false # two small packages, built in less time than a cache takes to load
+      - name: A test game's own user profile
+        working-directory: tools
+        run: |-
+          go vet ./isolate ./cmd/isolated-run
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test -count=1 -v ./isolate ./cmd/isolated-run

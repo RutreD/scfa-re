@@ -46,8 +46,10 @@ namespace moho
      */
     bool ManipulatorUpdate() override;
 
-    /// Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
-    /// codes of this type.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
+     * codes of this type.
+     */
     static constexpr std::uint8_t kPoseWriteNone = 0u;
     static constexpr std::uint8_t kPoseWriteOffset = 1u;
     static constexpr std::uint8_t kPoseWriteOffsetNoInterp = 2u;
@@ -59,7 +61,9 @@ namespace moho
     [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
 
   private:
-    /// The position, speed and signal one update step leaves.
+    /**
+     * The position, speed and signal one update step leaves.
+     */
     struct SSlideStep
     {
       moho::math::Vector3f mPosition;
@@ -67,7 +71,9 @@ namespace moho
       bool mSignal;
     };
 
-    /// Engine refactor: the step of `ManipulatorUpdate` without its stores.
+    /**
+     * Engine refactor: the step of `ManipulatorUpdate` without its stores.
+     */
     [[nodiscard]] SSlideStep NextSlideStep() const;
 
   public:

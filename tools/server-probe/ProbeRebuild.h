@@ -19,6 +19,11 @@ namespace moho
   class STIMap;
 }
 
+namespace scfa::remote::wire
+{
+  struct SArmyRecord;
+}
+
 namespace scfa::remote::client
 {
   class CSyncRebuilder;
@@ -37,11 +42,17 @@ namespace scfa::probe
     CProbeRebuild();
     ~CProbeRebuild();
 
-    /** The engine's services, then the match file's rules (as the server loads them). Or the error. */
+    /**
+     * The engine's services, then the match file's rules (as the server loads them). Or the error.
+     */
     [[nodiscard]] std::expected<void, std::string> Load(const std::string& matchPath, int uid);
-    /** The engine's services alone: the rules come with the server's `LaunchInfo` (plan WPR.55). */
+    /**
+     * The engine's services alone: the rules come with the server's `LaunchInfo` (plan WPR.55).
+     */
     [[nodiscard]] std::expected<void, std::string> Start();
-    /** `LaunchInfo`: the configuration the server launched, and its rules. Or the error. */
+    /**
+     * `LaunchInfo`: the configuration the server launched, and its rules. Or the error.
+     */
     [[nodiscard]] std::expected<void, std::string> OnLaunchInfo(std::span<const std::uint8_t> configuration, int uid);
 
     /**
@@ -55,7 +66,9 @@ namespace scfa::probe
     {
       mHostEffects = host;
     }
-    /** `GameInfo`: the map's size makes the codec; the rebuilder starts here. `army`: the player's (-1: none). */
+    /**
+     * `GameInfo`: the map's size makes the codec; the rebuilder starts here. `army`: the player's (-1: none).
+     */
     void OnGameInfo(float mapSizeX, float mapSizeZ, std::int32_t army);
     /**
      * One view's own and team frames (empty team: none), merged and rebuilt; and its army and grid lanes, decoded
@@ -72,7 +85,9 @@ namespace scfa::probe
       std::span<const std::uint8_t> commands = {}
     );
 
-    /** A whole `SessionTables` message (plan WP11 step 4). */
+    /**
+     * A whole `SessionTables` message (plan WP11 step 4).
+     */
     void OnTables(std::span<const std::uint8_t> message);
     /**
      * A whole `ContentNames` message: the views' blueprints and meshes are read through the server's names, as the game
@@ -80,9 +95,13 @@ namespace scfa::probe
      */
     void OnContentNames(std::span<const std::uint8_t> message);
 
-    /** The match's rules are loaded (from the file, or from the server's `LaunchInfo`). */
+    /**
+     * The match's rules are loaded (from the file, or from the server's `LaunchInfo`).
+     */
     [[nodiscard]] bool HasRules() const noexcept;
-    /** Plan WP2.6: the content report for the loaded rules, as the game client sends it. False without rules. */
+    /**
+     * Plan WP2.6: the content report for the loaded rules, as the game client sends it. False without rules.
+     */
     [[nodiscard]] bool Content(remote::SContentReport& out) const;
 
     /**
@@ -95,12 +114,20 @@ namespace scfa::probe
         void(std::uint32_t, const remote::client::SSynthTransform&, const remote::client::SPredictMotion&)>& visit
     ) const;
 
-    /** Issue #795 (`--predict-guess`): the map and the views as rebuilt, for the route the client guesses
-     * (GuessRoute.h). */
+    /**
+     * Issue #795 (`--predict-guess`): the map and the views as rebuilt, for the route the client guesses
+     * (GuessRoute.h).
+     */
     [[nodiscard]] const moho::STIMap* Map() const noexcept;
     [[nodiscard]] const remote::client::CSyncRebuilder* Rebuilder() const noexcept;
+    /**
+     * The armies' records as the client holds them (its own army's stores among them).
+     */
+    [[nodiscard]] std::span<const remote::wire::SArmyRecord> Armies() const noexcept;
 
-    /** The rebuild's counts, one line each. */
+    /**
+     * The rebuild's counts, one line each.
+     */
     void Report(int uid) const;
 
   private:

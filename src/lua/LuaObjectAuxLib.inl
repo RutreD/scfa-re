@@ -42,7 +42,7 @@ int luaB_tonumber(
   constexpr int kMinBase = 2;
   constexpr int kMaxBase = 36;
 
-  const int base = static_cast<int>(luaL_optnumber(state, 2, static_cast<lua_Number>(kDecimalBase)));
+  const int base = fa::TruncateToInt(luaL_optnumber(state, 2, static_cast<lua_Number>(kDecimalBase)));
 
   if (base == kDecimalBase) {
     luaL_checkany(state, 1);
@@ -57,7 +57,7 @@ int luaB_tonumber(
     }
 
     char* end = nullptr;
-    const unsigned long value = std::strtoul(text, &end, base);
+    const std::uint32_t value = platform::ReadUnsigned(text, &end, base);
     if (text != end) {
       while (std::isspace(static_cast<unsigned char>(*end)) != 0) {
         ++end;
@@ -382,8 +382,10 @@ int luaopen_base(
   return 0;
 }
 
-// luaV_gettable and the two paths below are mutually recursive: a metatable
-// whose __index is itself a table sends the lookup back around.
+/**
+ * luaV_gettable and the two paths below are mutually recursive: a metatable
+ * whose __index is itself a table sends the lookup back around.
+ */
 const TObject* luaV_getnotable(lua_State* state, const TObject* t, const TObject* key, int loop);
 const TObject* luaV_index(lua_State* state, const TObject* t, const TObject* key, int loop);
 
@@ -686,7 +688,8 @@ lua_State* luaE_newthread(
   state->l_G->rootgc1 = valtogco(thread);
   sweep_boundaries::NoteLinked(
     state->l_G, sweep_boundaries::kListThreads, valtogco(thread)
-  ); // Added in our engine implementation: lua_ParallelSweep
+  ); // Added in our engine implementation: lua_ParallelSweep, and lua_GcUpdate
+  lua::gc_log::Note(state->l_G, lua::gc_log::kThreads, valtogco(thread));
 
   thread->marked = lua::igc::NewObjectMark(state->l_G); // Added in our engine implementation: 0, or the white
   thread->stack = nullptr;
@@ -704,6 +707,19 @@ lua_State* luaE_newthread(
   lua_stack_init(state, thread);
   thread->_gt = state->_gt;
   return thread;
+}
+
+/**
+ * A coroutine's three blocks: the call infos, the stack and the thread itself.
+ */
+static void FreeThreadBlocks(
+  lua_State* const state,
+  lua_State* const thread
+)
+{
+  luaM_freearray<CallInfo>(state, thread->base_ci, static_cast<lu_mem>(thread->size_ci));
+  luaM_freearray<TObject>(state, thread->stack, static_cast<lu_mem>(thread->stacksize));
+  luaM_freelem<lua_State>(state, thread);
 }
 
 /**
@@ -737,9 +753,7 @@ void luaE_freethread(
   }
 
   luaF_close(thread, thread->stack);
-  luaM_freearray<CallInfo>(state, thread->base_ci, static_cast<lu_mem>(thread->size_ci));
-  luaM_freearray<TObject>(state, thread->stack, static_cast<lu_mem>(thread->stacksize));
-  luaM_freelem<lua_State>(state, thread);
+  FreeThreadBlocks(state, thread);
 }
 
 /**
@@ -830,7 +844,9 @@ const char* lua_pushfstring(
   return result;
 }
 
-/** Reads a stack slot as a string, converting a number in place if that is what is there. */
+/**
+ * Reads a stack slot as a string, converting a number in place if that is what is there.
+ */
 const char* lua_tostring(
   lua_State* const state,
   const int idx
@@ -855,6 +871,7 @@ const char* lua_tostring(
   }
 
   const char* result = nullptr;
+  LuaNoteUpvalueWritten(state, idx); // Added in our engine implementation
   if (luaV_tostring(state, object) != 0) {
     result = static_cast<const TString*>(object->value.p)->str;
   }
@@ -863,7 +880,9 @@ const char* lua_tostring(
   return result;
 }
 
-// Defined in LuaParser.cpp, alongside f_parser and SParser.
+/**
+ * Defined in LuaParser.cpp, alongside f_parser and SParser.
+ */
 int luaD_protectedparser(lua_State* L, ZIO* z, int bin);
 
 /**
@@ -913,15 +932,19 @@ int lua_dump(
   return 1;
 }
 
-// One block of a file being loaded. luaL_loadfile keeps this on its own
-// stack and hands it to lua_load as the reader's state.
+/**
+ * One block of a file being loaded. luaL_loadfile keeps this on its own
+ * stack and hands it to lua_load as the reader's state.
+ */
 struct LuaLoadFileState
 {
   FILE* f;
   char buff[512];
 };
 
-// The whole of a string being loaded, handed over in one go.
+/**
+ * The whole of a string being loaded, handed over in one go.
+ */
 struct LuaLoadStringState
 {
   const char* s;

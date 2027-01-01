@@ -22,7 +22,9 @@ namespace
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
   }
 
-  /** `text` as a Lua string literal (Lua 5.0 has no long brackets with levels). */
+  /**
+   * `text` as a Lua string literal (Lua 5.0 has no long brackets with levels).
+   */
   std::string Quoted(
     const std::string& text
   )
@@ -52,7 +54,9 @@ namespace
   class LuaLauncherObserve : public scfa_lua_tests::LuaFixture
   {
   protected:
-    /** `path` (under the launcher's Lua folder) run as a module of its own, into the global `name`. */
+    /**
+     * `path` (under the launcher's Lua folder) run as a module of its own, into the global `name`.
+     */
     void LoadModule(
       const std::string& name,
       const std::string& path
@@ -68,6 +72,7 @@ namespace
 
     void SetUp() override
     {
+      LoadLauncherLang();
       Run(R"(
         now = 1000
         function GetSystemTimeSeconds() return now end
@@ -76,11 +81,7 @@ namespace
         function import(path)
           return modules[path] or {}
         end
-        modules['/scfa/modules/lua/ui/launcher/lang.lua'] = {
-          T = function(text, a, b) return string.format(text, a, b) end,
-          N = function(n, one, many) return string.format(n == 1 and one or many, n) end,
-          Mark = function(text) return text end,
-        }
+        modules['/scfa/modules/lua/ui/launcher/lang.lua'] = launcherLang
       )");
       LoadModule("JoinObserve", std::string(SCFA_LAUNCHER_LUA_DIR) + "/joinobserve.lua");
       Run("modules['/scfa/modules/lua/ui/launcher/joinobserve.lua'] = JoinObserve");
@@ -136,6 +137,12 @@ namespace
     EXPECT_EQ(Str("return Why(full, true)"), "The game has started.");
     EXPECT_NE(Str("return Why({ source = 'server', joinable = true }, true)"), "nil");
     EXPECT_EQ(Str("return Why({ source = 'server', joinable = true })"), "nil");
+    // FAF's lobby lets a player who searches for a match join none of its games.
+    Run("full.state = 'open'; status.loadedMod = 'faf'; status.matchmaking = 'searching'");
+    EXPECT_EQ(Str("return Why(full)"), "Stop the search for a match first, on the Matchmaking page.");
+    EXPECT_EQ(Str("return Why({ source = 'server', joinable = true })"), "nil");
+    Run("status.matchmaking = 'cancelled'");
+    EXPECT_EQ(Str("return Why(full)"), "nil");
   }
 
   class LuaRoomObserveWish : public LuaLauncherObserve
@@ -196,7 +203,9 @@ namespace
     EXPECT_FALSE(Bool("return JoinObserve.Pending()"));
   }
 
-  // FAF's own screen (the classic lobby, or the fallback after an error) still turns the seat into an observer's.
+  /**
+   * FAF's own screen (the classic lobby, or the fallback after an error) still turns the seat into an observer's.
+   */
   TEST_F(
     LuaRoomObserveWish,
     TheClassicScreenStillMovesASeatedJoiner

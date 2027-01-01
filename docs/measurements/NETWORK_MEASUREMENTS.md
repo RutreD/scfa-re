@@ -138,6 +138,28 @@ The worst network's frozen time (3,011 against 4,488 for beat flush alone) comes
 
 ![3 s with no connection at 30 s](../images/net-measurements/timeline_outage.svg)
 
+### A player of the original game acknowledges later
+
+Our builds acknowledge a packet within 5 ms (`net_FastAckDelay`). The original game waits up to 25 ms (`net_AckDelay`) for something to send along. The first resend after 1.15 round trips overtook that answer, and each such resend counted as a loss, so copies went out for the next 10 s ([issue 1472](https://github.com/Draiget/scfa-re/issues/1472)). Since 1 January 2027:
+
+- A connection watches how long its peer's answers take. When about one in ten comes behind the quick resend and within a round trip plus 25 ms plus 5 ms, the first resend waits that long from then on, but never longer than with `net_FastRetransmit=0`. A peer that announced how it acknowledges is taken at its word.
+- A resend counts as a loss only if the answer doesn't show that the first packet had arrived, and only if it comes later than such a wait.
+
+3 runs of 60 s on each network, both ways added up. All five ran at the same time, "late" against an end that answers after 25 ms, "quick" between two of our builds. "Off" is `net_FastRetransmit=0`.
+
+| Network | KB sent, late: off / before / now | Copies, late: before / now | KB sent, quick: before / now | Copies, quick: before / now | 99 % of beats within, late: off / before / now | The same, quick: before / now |
+|---|---|---|---|---|---|---|
+| lan, no loss | 236 / 267 / 237 | 594 / 0 | 238 / 238 | 0 / 0 | 2.4 / 2.5 / 2.4 ms | 2.5 / 2.6 ms |
+| 30 ms each way, no loss | 237 / 269 / 242 | 594 / 99 | 340 / 238 | 1,563 / 0 | 36 / 36 / 36 ms | 36 / 36 ms |
+| 60 ms each way, no loss | 237 / 280 / 237 | 850 / 0 | 326 / 239 | 1,368 / 0 | 71 / 71 / 71 ms | 71 / 71 ms |
+| typical, 0.5 % lost | 349 / 442 / 365 | 3,594 / 2,168 | 486 / 390 | 3,584 / 2,118 | 62 / 61 / 62 ms | 58 / 62 ms |
+| wifi, 2 % lost | 448 / 494 / 457 | 3,618 / 3,381 | 520 / 459 | 3,612 / 3,280 | 145 / 135 / 160 ms | 108 / 135 ms |
+| bad, 3 % lost | 435 / 449 / 441 | 3,619 / 3,461 | 487 / 467 | 3,606 / 3,345 | 337 / 294 / 324 ms | 274 / 290 ms |
+
+- Without loss the needless copies are gone, and our builds send what the shipped timers send.
+- With loss, copies start with a loss instead of running all the time. On `bad` that costs a late peer something: the slowest 1 % of the beats came 30 ms later than before, and 21 ms in a second round of the same runs, about as with the switch off (337 ms here). On `wifi` one round was better and one worse, by about 25 to 35 ms, towards either peer: that is the spread of these short runs.
+- One match with two players of the original game (32-bit) and two of our builds, before and after, 2,900 beats on one computer, nothing lost: before, 65,873 packets, 2.95 MB, 16,880 resends and 12,339 copies; after, 37,890 packets, 1.59 MB, 292 resends and 832 copies. Everyone stayed in step.
+
 ## Console variable sweeps
 
 Each setting below was moved alone from the setup's default, 3 seeds of 60 s on each network. Lockstep cells give the delay after a click needed (the order delay needed plus 50 ms); client-server cells give the median delay after a click and the time frozen. Every cell is "bench / model". A "-" means no order delay up to 1,500 ms was enough.
@@ -301,7 +323,7 @@ What the sweeps show:
 
 ## The model
 
-The model predicts, from a network's numbers and a setup's settings, how long beats and views take, how long the game freezes, and what order delay each setup needs. It is the Rust program in `tools/netmodel`: `netmodel predict` for one case, `netmodel check` against bench runs, and `tools/netcompare/model_check.py` against the lab's games. Each rule below is the engine's own, read from its code; nothing is fitted to a result except the constants in [Constants measured once](#constants-measured-once).
+The model predicts, from a network's numbers and a setup's settings, how long beats and views take, how long the game freezes, and what order delay each setup needs. It is the program in `tools/netmodel` (CMake target `scfa_netmodel`): `scfa_netmodel predict` for one case, `scfa_netmodel check` against bench runs, and `tools/netcompare/model_check.py` against the lab's games. Each rule below is the engine's own, read from its code; nothing is fitted to a result except the constants in [Constants measured once](#constants-measured-once).
 
 ### A link
 
@@ -329,7 +351,7 @@ $$F_A(x) = \prod_{j \ge 0} F_D(x + 100\,j)$$
 | Setup | Wait before leaving, $h$ | When the copies leave |
 |---|---|---|
 | FAF retail | `net_SendDelay` (25 ms) | resend $i$ after $R_i = \mathrm{clamp}\bigl(2^{\min(i,3)}(P + 25),\ 100,\ 1000\bigr)$ ms, $P$ the ping: the round trip plus the other side's wait before it acknowledges (`net_AckDelay`, 25 ms) |
-| Our engine + FAF's ICE adapter | 0 (the beat leaves as soon as it is written) | the first resend after $\max(1.15\,P,\ 10)$ ms (`net_FastRetransmit`, `net_FastResendPings`), the rest as above; and once the other side reports 3 later packets in, again on the next acknowledgement a round trip or more after the last send: no later than $\max(t + \mathrm{RTT},\ 300 + \mathrm{RTT} + \alpha) + 25$ ms, $\alpha$ the acknowledgement delay |
+| Our engine + FAF's ICE adapter | 0 (the beat leaves as soon as it is written) | the first resend after $\max(1.15\,P,\ 10)$ ms (`net_FastRetransmit`, `net_FastResendPings`), to a player of the original game at least $P + 30$, the rest as above; and once the other side reports 3 later packets in, again on the next acknowledgement a round trip or more after the last send: no later than $\max(t + \mathrm{RTT},\ 300 + \mathrm{RTT} + \alpha) + 25$ ms, $\alpha$ the acknowledgement delay |
 | Native ICE | 0 | repeats after $g, 3g, 7g, 15g, 31g$ while unacknowledged ($g$ = `net_GameChannelRepeatMs`, 30 ms; `net_GameChannelRepeats`, 5); then the channel's loss rules below |
 | Client-server | 0 | the channel's loss rules below. The bench's client-server cells run with the server's view repeats off (`srepeats=0`), as the server was until 9 December; since then it repeats each new range of a losing player's stream up to 2 times, $g$ and $3g$ after it left ($g$ = 30 ms), until the repeats raise that player's own loss (`--view-repeats`, `--view-repeat-max-loss-rise`, problem 4 below) |
 
@@ -667,11 +689,26 @@ Three more games checked other kinds of player:
 - **A player on the retail exe and ours** (the shipped exe, x86, through mpemu's relay on the typical link): the link carried the game, with this side on the new send settings, until the two desynced at beat 1,400. The same game with every send change switched off on this side desynced as well, at beat 1,200, so the desync comes from that exe meeting FAF game version 3841's data, not from how the beats travelled. A third game sent the retail player a 44,891-byte test order at beat 300 at the new rate (`net_TestBurstBeat=300`, `net_TestBurstBytes=44891`): the beats after it arrived 194 to 205 ms after the ones before them, where the shipped rate held them for about 21 s.
 - **An older build of ours and this one** (the playable exe from 2026-11-13, natively on the typical link). Both fell back to native ICE as it was before this work, and play went on until a desync at beat 1,800 that the older exe's own log explains (it predates the simulation patches for FAF game version 3841).
 
+## A player back after a crash
+
+Games started as the in-game launcher starts them, on one machine with native links and FAF game version 3841's data, M28AI at its hardest on every army (tools/scenarios, `2p-return-launcher` and its variants, 29 December 2026). One game is killed after four minutes and started again 20 s later with nothing about the match on its command line; it finds its match, takes its seat back and plays on for four minutes. In the four-player game every player also gave factory orders and script orders that change what the checksums cover.
+
+| Game | Killed | Back at beat, played to | The save on the staying player | From asking for the seat to loading the save | Checksum beats compared, after the return | Orders by the returned player and the others after the return |
+|---|---|---|---|---|---|---|
+| 2 players | a guest | 2,148, 4,125 | 127 MB, 9.5 MB packed, 1.5 s | 24 s | 40 | 2, 2 |
+| 2 players | the host | 2,203, 4,366 | 128 MB, 9.6 MB packed, 1.3 s | 15 s | 42 | 2, 6 |
+| 3 players | a guest | 2,160, 4,094 | 131 MB, 9.7 MB packed, 1.3 s | 27 s | 38 | 2, 2 |
+| 4 players | the host | 2,252, 4,271 | 141 MB, 10.5 MB packed, 1.3 s | 16 s | 40 | 63, 240 |
+
+In every game all players' replays hold the same orders at the same beats and the same checksum from every player at every compared beat, before and after the return. In November a return was seen to desync on this data; the likely cause, Lua tables that changed their order in a save, was fixed on 24 December (94327add4).
+
+**What it costs a match in which nobody crashes.** Each player keeps the match's recording in memory, which is as large as its replay: of 400 FAF replays the median was 0.5 MB, one in ten was over 2.2 MB, and the largest was 5.0 MB. Beyond that it is one announcement and one key for each link. The save is only written when somebody comes back, and the staying players' game stands for the 1.3 to 1.5 s it takes. In a match with an older build of ours nothing opens: when one of three players was killed for good beside such a build, the others' game waited 175 s, ejected the player and went on in step, FAF's own rule for a 90 s disconnection delay.
+
 ## Not done, and why
 
 - **Native ICE with players on another build or through FAF's ICE adapter.** Native ICE needs our engine at both ends of a link; with anyone else a link keeps the shipped packets with our engine's send settings. FAF's games still go through the adapter by default.
 - **Less upload in large games.** Each lockstep player sends every beat to every other player, so upload grows with the player count (seven copies in a 4v4). Sending it once to a relay that copies it on needs a relay in every game, which peer-to-peer play doesn't have; the dedicated server already works that way.
-- **Rejoining after a drop by default.** A player whose game crashed or lost its link can take the seat back (`net_RejoinAccept`), but it stays off by default: on FAF's current development data a rejoin was seen to desync.
+- **Coming back after a drop, in every game.** It is on in FAF matches the game's own launcher runs (`net_LauncherRejoin`, [above](#a-player-back-after-a-crash)). Elsewhere `net_RejoinAccept` stays off by default, as nothing there remembers the match for the player.
 - **Native ICE links that libjuice drops.** libjuice ends a working link when 30 s pass with no answer to its consent checks (one every 4 to 6 s, never resent). Under heavy loss on every connection the lab saw this end links that then took 5 to 12 s to come back, and not under the same loss in runs ([NETWORK_COMPARISON.md](NETWORK_COMPARISON.md#problems-found)).
 - **The order delay set from the network by default.** The bench shows most networks need far less than 500 ms. But the two automatic versions tried pulled the two clients' delays apart (each client sees only how late the other's beats arrive, not its own), so `net_LagAuto` stays a switch for good links. Doing better needs each player to hear how late its beats arrive at the others, through the shared peer announcement (`net_PeerFeatures`), which is off by default.
 - **Compressing the stream with zstd, parity datagrams instead of repeats, sending each datagram on two paths, priority marks (DSCP).** A beat is tens of bytes, so headers and repeats make up the bytes on the wire. Each of these would save or gain little for its cost, and none was measured.
@@ -710,26 +747,27 @@ The bench records when each beat (lockstep) or view (client-server) arrived. Loc
 The bench ran on 2026-12-06/07 from branch `feat/netcompare-529`; the model was checked against it again on 2026-12-08 after the fixes to its channel rules (see [NETWORK_COMPARISON.md](NETWORK_COMPARISON.md#the-model-against-the-lab)).
 
 ```bash
-# The bench (Linux; on Windows the target is the same). By hand: no command builds it.
-cmake --build --preset linux-clang-x64-release --target scfa_netbench
+# The bench and the model (Linux; on Windows the targets are the same). By hand: no command builds them. The model's own
+# tests are scfa_netmodel_tests, which run with all others.
+cmake --build --preset linux-clang-x64-release --target scfa_netbench scfa_netmodel
 B=build/linux-clang-x64-release/scfa_netbench
+M=build/linux-clang-x64-release/netmodel-tool/scfa_netmodel
 for S in base grid sweeps; do
   python3 tools/netbench/run.py --bench $B --out bench-$S.jsonl --set $S --seeds 3 --jobs 6
 done
 python3 tools/netbench/run.py --bench $B --out bench-long.jsonl --set long --seeds 3 --seconds 600 --jobs 6
-# The model (Rust): its tests, then the prediction for every bench cell.
-(cd tools/netmodel && cargo test --release && cargo build --release)
+# The model's prediction for every bench cell.
 python3 -c 'import json,sys; sys.path.insert(0,"tools/netbench"); import run; json.dump(run.PROFILES, open("profiles.json","w"))'
 for S in base grid sweeps; do
   # The stored bench predates the channel's reordering reset and the DATA copies' default (both 2026-12-07): give its
   # rows those builds' values. A bench made now needs neither option.
-  tools/netmodel/target/release/netmodel check bench-$S.jsonl --profiles profiles.json --out model-$S.json --display $B       --reorder-persist 0 --convar net_DuplicateGapMs=0
+  $M check bench-$S.jsonl --profiles profiles.json --out model-$S.json --display $B --reorder-persist 0 --convar net_DuplicateGapMs=0
 done
 # Tables and charts (the charts above are docs/images/net-measurements/).
 python3 tools/netbench/fourway.py --model model-base.json model-grid.json model-sweeps.json \
     --runs bench-base.jsonl bench-grid.jsonl bench-sweeps.jsonl --images docs/images/net-measurements --tables tables.md
 # One prediction by hand, e.g. native ICE on the bad network at the shipped order delay:
-tools/netmodel/target/release/netmodel predict setup=channel latency=80 jitter=30 loss=0.03 burst=2 lag=500 --json
+$M predict setup=channel latency=80 jitter=30 loss=0.03 burst=2 lag=500 --json
 # One bench run by hand, e.g. the slow uplink in a client-server late game:
 $B seconds=60 carrier=server view=10000 latency=40 jitter=10 loss=0.005 bandwidth=256 burstat=20 burstbytes=44891
 ```

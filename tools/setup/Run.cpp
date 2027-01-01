@@ -5,6 +5,7 @@
 // the release the game downloaded and checked (--package, --manifest), writes the outcome for the game's next start
 // (--result) and, when the player chose Restart, starts the game again (--relaunch-file).
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <ctime>
@@ -41,12 +42,19 @@ usage: scfa-re-setup [options]
                    ~/.faforever)
   --fa-dir DIR     the Forged Alliance folder, when setup doesn't find it in FAF's fa_path.lua,
                    Steam or GOG
+  --steam          download Forged Alliance itself from Steam, with an account that owns it, into
+                   --fa-dir or a folder of setup's; there already, it is checked and repaired
+  --steam-language NAME
+                   its texts and speech in that language too (german, french, spanish, italian,
+                   russian, polish, czech, tchinese); English always comes
   --game-files     sign in to FAF and bring FAF's game files to the latest version even when
                    they're there already
   --no-game-files  never download FAF's game files; they must be there (FAF's client's)
   --dir DIR        install into DIR instead of the default (bin_x64 next to FAF's bin on
                    Windows, ~/.local/share/faf-re/engine on Linux)
   --no-shortcut    don't add a desktop or menu shortcut
+  --faf-client     (Windows x64) let FAF's own client start this engine, without asking
+  --no-faf-client  don't offer that; if the client starts this engine, it starts FAF's game again
   --uninstall      remove what an earlier run installed, and its shortcuts
   -y, --yes        don't ask; on Windows, don't wait for Enter at the end
 
@@ -116,7 +124,10 @@ Used by the game's updater, which starts setup and then quits:
       {"game-files", &o.gameFiles},
       {"no-game-files", &o.noGameFiles},
       {"no-shortcut", &o.noShortcut},
+      {"faf-client", &o.fafClient},
+      {"no-faf-client", &o.noFafClient},
       {"uninstall", &o.uninstall},
+      {"steam", &o.steam},
       {"yes", &o.yes},
       {"y", &o.yes},
       {"adopt", &o.adopt},
@@ -127,6 +138,7 @@ Used by the game's updater, which starts setup and then quits:
       {"faf-data", &o.fafData},
       {"dir", &o.dir},
       {"fa-dir", &o.faDir},
+      {"steam-language", &o.steamLanguage},
       {"manifest", &o.manifest},
       {"relaunch-file", &o.relaunchFile},
       {"result", &o.resultFile},
@@ -186,6 +198,21 @@ Used by the game's updater, which starts setup and then quits:
         return std::unexpected("flag provided but not defined: -" + arg);
       }
     }
+    if (o.fafClient && o.noFafClient) {
+      return std::unexpected(std::string("--faf-client and --no-faf-client exclude each other"));
+    }
+    // Checked here, before the sign-in: a name that Steam doesn't know would only leave the language out.
+    constexpr const char* kSteamLanguages[] = {
+      "english", "german", "french", "spanish", "italian", "russian", "polish", "czech", "tchinese"
+    };
+    o.steamLanguage = scfa::update::Lower(o.steamLanguage);
+    if (!o.steamLanguage.empty() && std::ranges::find(kSteamLanguages, o.steamLanguage) == std::end(kSteamLanguages)) {
+      std::string names;
+      for (const char* const name : kSteamLanguages) {
+        names += names.empty() ? name : std::string(", ") + name;
+      }
+      return std::unexpected("Steam has no \"" + o.steamLanguage + "\" files of the game; it has " + names);
+    }
     return o;
   }
 
@@ -237,7 +264,10 @@ Used by the game's updater, which starts setup and then quits:
       }
     }
     // The game's updater runs setup with no one at the console: FAF's sign-in waits for a person.
-    system.noGameFiles = o.noGameFiles || !o.manifest.empty() || o.waitPid != 0;
+    const bool byUpdater = !o.manifest.empty() || o.waitPid != 0;
+    system.noGameFiles = o.noGameFiles || byUpdater;
+    // Only with a person at the console, who signs in; --check just says what is missing.
+    system.offerSteam = !byUpdater && (o.steam || (!o.yes && !o.check));
     if (o.uninstall) {
       if (const auto removed = Uninstall(system, o); !removed) {
         std::fprintf(stderr, "error: %s\n", removed.error().c_str());
@@ -267,7 +297,11 @@ Used by the game's updater, which starts setup and then quits:
       return 0;
     }
     if (system.gameFilesOnly) {
-      // No release package for this system (macOS): FAF's game files are what setup brings.
+      // No release package for this system (macOS): FAF's game files, and Forged Alliance's, are what setup brings.
+      if (const auto game = SteamStep(system, o); !game) {
+        Fail(outcome, game.error());
+        return 1;
+      }
       if (const auto files = GameFilesStep(system, o.gameFiles); !files) {
         Fail(outcome, files.error());
         return 1;
@@ -300,6 +334,11 @@ Used by the game's updater, which starts setup and then quits:
       }
     }
 
+    // Forged Alliance itself, when Steam is to bring it: fa_path.lua names its folder.
+    if (const auto game = SteamStep(system, o); !game) {
+      Fail(outcome, game.error());
+      return 1;
+    }
     // FAF's game files first: without them the engine can't start, and a declined sign-in changes nothing else.
     if (const auto files = GameFilesStep(system, o.gameFiles); !files) {
       Fail(outcome, files.error());
@@ -316,13 +355,18 @@ Used by the game's updater, which starts setup and then quits:
           }
         }
       }
-      return 0;
-    }
-
-    if (const auto installed = Install(system, o, *package); !installed) {
+    } else if (const auto installed = Install(system, o, *package); !installed) {
       Fail(outcome, installed.error());
       std::fprintf(stderr, "The previous install, if there was one, was left as it was.\n");
       return 1;
+    }
+    if (const auto client = FafClientStep(system, o); !client) {
+      const std::string why = "FAF's client was not changed: " + client.error();
+      if (o.fafClient || o.noFafClient) {
+        Fail(outcome, why);
+        return 1;
+      }
+      std::printf("\n%s\n", why.c_str());
     }
     return 0;
   }
@@ -373,9 +417,8 @@ Used by the game's updater, which starts setup and then quits:
       std::printf("It ended.\n");
       // Windows lets go of the exe a moment after its process ends; setup's checks refuse while it holds it.
       if (const auto system = NewSystem(o)) {
-        const std::filesystem::path exe = system->installDir / system->exeName;
         for (int i = 0; i < 60; ++i) {
-          const auto running = EngineRunning(exe);
+          const auto running = InstallRunning(*system);
           if (!running || !*running) {
             break;
           }

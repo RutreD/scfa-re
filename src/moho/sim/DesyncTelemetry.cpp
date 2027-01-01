@@ -3,6 +3,7 @@
 #include "moho/sim/DesyncTelemetry.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <condition_variable>
@@ -15,6 +16,7 @@
 #include <iterator>
 #include <mutex>
 #include <sstream>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -38,12 +40,13 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/sim/CrashUpload.h"
 #include "moho/sim/DesyncRecorder.h"
+#include "platform/NumberText.h"
 
 namespace moho
 {
   namespace
   {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/network#web-request
     constexpr const char kDefaultScheme[] = "https://";
 #else
     constexpr const char kDefaultScheme[] = "http://"; // no TLS library in the Linux build
@@ -70,8 +73,10 @@ namespace moho
     &telemetry_Endpoint
   );
 
-  // The desync server's upload token. It ships with every build, so it is no secret: it only keeps
-  // casual junk out. Reading what arrived needs the server's read token, which never leaves it.
+  /**
+   * The desync server's upload token. It ships with every build, so it is no secret: it only keeps
+   * casual junk out. Reading what arrived needs the server's read token, which never leaves it.
+   */
   fa::string telemetry_Token = "faf-ckSHHu7NnIZu3HNnseugwrGz";
 
   TConVar<fa::string> gTConVar_telemetry_Token(
@@ -89,23 +94,54 @@ namespace moho
     &telemetry_DumpEndpoint
   );
 
+  bool telemetry_SimSpeed = false;
+
+  TConVar<bool> gTConVar_telemetry_SimSpeed(
+    "telemetry_SimSpeed",
+    "After a played game, send this PC's sim-speed curve and how the game's beats ran to telemetry_Endpoint (one "
+    "record: the online game's id and the CPU model, no player names or paths). Off by default; /telemetrysimspeed "
+    "turns it on, /notelemetry off.",
+    &telemetry_SimSpeed
+  );
+
   namespace
   {
-    /// A record is posted when queued, with the next record (the game end), and at the next start.
+    /**
+     * `/notelemetry`, read at startup.
+     */
+    bool gRefused = false;
+    /**
+     * The run sends no desync or crash record, not even an earlier run's (`/nobugreport` without `/telemetry`).
+     */
+    std::atomic<bool> gSimSpeedOnly{false};
+
+    /**
+     * A record is posted when queued, with the next record (the game end), and at the next start.
+     */
     constexpr int kMaxAttempts = 3;
-    /// A dump upload, posted the same way, gets up to four more starts: a receiver that is down
-    /// during the game would otherwise get one try after it.
+    /**
+     * A dump upload, posted the same way, gets up to four more starts: a receiver that is down
+     * during the game would otherwise get one try after it.
+     */
     constexpr int kMaxFileAttempts = 6;
     constexpr int kTimeoutMs = 3000;
-    /// Sending or answering a dump upload, which can be megabytes.
+    /**
+     * Sending or answering a dump upload, which can be megabytes.
+     */
     constexpr int kFileTimeoutMs = 30000;
-    /// An outbox body that is a file to upload, not a JSON record (those start with `{`).
+    /**
+     * An outbox body that is a file to upload, not a JSON record (those start with `{`).
+     */
     constexpr const char kFilePrefix[] = "file:";
     constexpr std::size_t kMaxOutboxRecords = 32;
-    /// One outbox per process (`scfa_telemetry_outbox_<pid>.txt`), so two games logging to one
-    /// folder don't overwrite each other's; a starting sender takes over every other one there.
+    /**
+     * One outbox per process (`scfa_telemetry_outbox_<pid>.txt`), so two games logging to one
+     * folder don't overwrite each other's; a starting sender takes over every other one there.
+     */
     constexpr const char kOutboxPrefix[] = "scfa_telemetry_outbox_";
-    /// What a build before 2026-12-08 named its outbox: still read, so no record is lost across the update.
+    /**
+     * What a build before 2026-12-08 named its outbox: still read, so no record is lost across the update.
+     */
     constexpr const char kOldOutboxPrefix[] = "faf_telemetry_outbox_";
 
     struct SOutboxEntry
@@ -122,8 +158,10 @@ namespace moho
       std::string mPath;
     };
 
-    /// `appendLogs`: the collector's `/v1/logs` goes after the path unless it ends with it; a dump
-    /// endpoint is posted to as given.
+    /**
+     * `appendLogs`: the collector's `/v1/logs` goes after the path unless it ends with it; a dump
+     * endpoint is posted to as given.
+     */
     [[nodiscard]] bool ParseEndpoint(
       const std::string& url,
       SEndpoint& out,
@@ -160,15 +198,17 @@ namespace moho
         out.mPath = "/";
       }
       if (const std::size_t colon = hostPort.rfind(':'); colon != std::string::npos) { // host names and IPv4 only
-        out.mPort = std::atoi(hostPort.c_str() + colon + 1);
+        out.mPort = platform::ReadInt(hostPort.c_str() + colon + 1);
         hostPort.resize(colon);
       }
       out.mHost = hostPort;
       return !out.mHost.empty() && out.mPort > 0 && out.mPort < 65536;
     }
 
-    /// What one POST carries besides the body: its type, any further header lines
-    /// (`Name: value\r\n` each) and the send/receive timeout.
+    /**
+     * What one POST carries besides the body: its type, any further header lines
+     * (`Name: value\r\n` each) and the send/receive timeout.
+     */
     struct SPostKind
     {
       const char* mContentType = "application/json";
@@ -176,9 +216,11 @@ namespace moho
       int mTimeoutMs = kTimeoutMs;
     };
 
-#if SCFA_PLATFORM_WINDOWS
-    /// WinHTTP, loaded at the first post: the import table stays as it is, so the headless exe's
-    /// allowed-DLL check (cmake/HeadlessImports.cmake) still holds.
+#if SCFA_PLATFORM_WINDOWS // system/network#web-request
+    /**
+     * WinHTTP, loaded at the first post: the import table stays as it is, so the headless exe's
+     * allowed-DLL check (cmake/HeadlessImports.cmake) still holds.
+     */
     struct SWinHttp
     {
       decltype(&::WinHttpOpen) Open = nullptr;
@@ -236,7 +278,9 @@ namespace moho
       return out;
     }
 
-    /// The HTTP status of one POST, or 0 when the request failed.
+    /**
+     * The HTTP status of one POST, or 0 when the request failed.
+     */
     [[nodiscard]] int Post(
       SWinHttp& http,
       const SEndpoint& endpoint,
@@ -324,7 +368,9 @@ namespace moho
     struct SWinHttp
     {};
 
-    /// Plain HTTP over a socket; https needs the Windows build (no TLS library here).
+    /**
+     * Plain HTTP over a socket; https needs the Windows build (no TLS library here).
+     */
     [[nodiscard]] int Post(
       SWinHttp&,
       const SEndpoint& endpoint,
@@ -371,7 +417,7 @@ namespace moho
             char reply[64] = {};
             const ssize_t got = ::recv(fd, reply, sizeof(reply) - 1u, 0);
             if (got > 12 && std::strncmp(reply, "HTTP/1.", 7) == 0) {
-              status = std::atoi(reply + 9);
+              status = platform::ReadInt(reply + 9);
             }
           }
         }
@@ -388,21 +434,6 @@ namespace moho
     }
 #endif
 
-    /// The folder of `/log <file>`, else the working folder.
-    [[nodiscard]] std::filesystem::path OutboxFolder()
-    {
-      fa::vector<fa::string> args;
-      if (CFG_GetArgOption("/log", 1u, &args) && !args.empty()) {
-        std::error_code error;
-        const std::filesystem::path folder = std::filesystem::path(args[0].c_str()).parent_path();
-        if (!folder.empty() && std::filesystem::is_directory(folder, error)) {
-          return folder;
-        }
-      }
-      std::error_code error;
-      return std::filesystem::current_path(error);
-    }
-
     [[nodiscard]] std::vector<std::filesystem::path> OutboxFiles(
       const std::filesystem::path& folder
     )
@@ -410,7 +441,7 @@ namespace moho
       std::vector<std::filesystem::path> files;
       std::error_code error;
       for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
-        const std::string name = it->path().filename().string();
+        const std::string name = DISK_PathText(it->path().filename()); // path::string() throws on a foreign name
         if (
           name.compare(0, sizeof(kOutboxPrefix) - 1u, kOutboxPrefix) == 0 ||
           name.compare(0, sizeof(kOldOutboxPrefix) - 1u, kOldOutboxPrefix) == 0
@@ -421,22 +452,24 @@ namespace moho
       return files;
     }
 
-    /// Whether the process that owns `file` (its pid follows the prefix) still runs: two clients
-    /// that share a /log folder must not take each other's records.
+    /**
+     * Whether the process that owns `file` (its pid follows the prefix) still runs: two clients
+     * that share a /log folder must not take each other's records.
+     */
     [[nodiscard]] bool OwnerRunning(
       const std::filesystem::path& file,
       const unsigned long self
     )
     {
-      const std::string name = file.filename().string();
+      const std::string name = DISK_PathText(file.filename());
       const std::size_t prefix = name.compare(0, sizeof(kOldOutboxPrefix) - 1u, kOldOutboxPrefix) == 0
         ? sizeof(kOldOutboxPrefix) - 1u
         : sizeof(kOutboxPrefix) - 1u;
-      const unsigned long pid = std::strtoul(name.c_str() + prefix, nullptr, 10);
+      const unsigned long pid = platform::ReadUnsigned(name.c_str() + prefix);
       if (pid == 0u || pid == self) {
         return false;
       }
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/threads-and-programs#another-program
       const HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
       if (process == nullptr) {
         return false;
@@ -450,7 +483,9 @@ namespace moho
 #endif
     }
 
-    /// The `resource` part every request carries: the process, not the player.
+    /**
+     * The `resource` part every request carries: the process, not the player.
+     */
     [[nodiscard]] std::string ResourceJson()
     {
       CTelemetryAttributes resource;
@@ -461,7 +496,7 @@ namespace moho
       const std::string arch = scfa::diag::BuildArch();
       resource.Add("host.arch", std::string(arch == "x86" ? "x86" : "amd64"));
       resource.Add("faf.arch", arch);
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/network#web-request
       resource.Add("os.type", std::string("windows"));
 #else
       resource.Add("os.type", std::string("linux"));
@@ -471,7 +506,9 @@ namespace moho
       return "{\"attributes\":[" + resource.Json() + "]}";
     }
 
-    /// The sender: one thread, started by the first record or by a non-empty outbox at startup.
+    /**
+     * The sender: one thread, started by the first record or by a non-empty outbox at startup.
+     */
     class CSender
     {
     public:
@@ -494,8 +531,10 @@ namespace moho
         mSignal.notify_one();
       }
 
-      /// Waits until every queued record had its attempt, or `timeout` passed. On a timeout the process may exit next:
-      /// the sender stops posting.
+      /**
+       * Waits until every queued record had its attempt, or `timeout` passed. On a timeout the process may exit next:
+       * the sender stops posting.
+       */
       void WaitIdle(
         const std::chrono::milliseconds timeout
       )
@@ -523,21 +562,20 @@ namespace moho
       void StartLocked()
       {
         if (!mStarted) {
-          mStarted = true;
-          std::thread([this] {
-            Run();
-          }).detach();
+          try {
+            std::thread([this] {
+              Run();
+            }).detach();
+            mStarted = true;
+          } catch (const std::system_error&) { // the reports wait; the next one asks again
+          }
         }
       }
 
       void Run()
       {
-#if SCFA_PLATFORM_WINDOWS
         const unsigned long pid = ::GetCurrentProcessId();
-#else
-        const unsigned long pid = static_cast<unsigned long>(::getpid());
-#endif
-        const std::filesystem::path folder = OutboxFolder();
+        const std::filesystem::path folder = TELEMETRY_ReportFolder();
         const std::filesystem::path path = folder / (kOutboxPrefix + std::to_string(pid) + ".txt");
         std::vector<SOutboxEntry> outbox;
         for (const std::filesystem::path& file : OutboxFiles(folder)) {
@@ -612,6 +650,10 @@ namespace moho
             kept.push_back(std::move(entry));
             continue;
           }
+          if (!TELEMETRY_MayPost(entry.mBody, gSimSpeedOnly.load(std::memory_order_relaxed))) {
+            kept.push_back(std::move(entry));
+            continue;
+          }
           const std::string file = UploadFile(entry);
           if (!file.empty()) {
             std::string data;
@@ -622,10 +664,10 @@ namespace moho
             }
             SPostKind kind;
             kind.mContentType = "application/gzip";
-            kind.mHeaders = "X-FAF-Dump: " + std::filesystem::path(file).filename().string() + "\r\n";
+            kind.mHeaders = "X-FAF-Dump: " + DISK_PathText(DISK_PathFromText(file.c_str()).filename()) + "\r\n";
             kind.mTimeoutMs = kFileTimeoutMs;
             lastStatus = Post(http, dumpEndpoint, token, data, kind);
-            uploads += "Telemetry: dump " + std::filesystem::path(file).filename().string() + " (" +
+            uploads += "Telemetry: dump " + DISK_PathText(DISK_PathFromText(file.c_str()).filename()) + " (" +
               std::to_string(data.size()) + " bytes) posted, HTTP status " + std::to_string(lastStatus) + "\n";
           } else {
             const std::string request =
@@ -668,7 +710,9 @@ namespace moho
         );
       }
 
-      /// The file an outbox entry uploads, or empty for a record.
+      /**
+       * The file an outbox entry uploads, or empty for a record.
+       */
       [[nodiscard]] static std::string UploadFile(
         const SOutboxEntry& entry
       )
@@ -678,14 +722,16 @@ namespace moho
           : std::string();
       }
 
-      /// A dump leaves the disk with its outbox entry; the recorder's zip stays.
+      /**
+       * A dump leaves the disk with its outbox entry; the recorder's zip stays.
+       */
       static void RemoveUploadFile(
         const SOutboxEntry& entry
       )
       {
         if (const std::string file = UploadFile(entry); !file.empty()) {
           std::error_code error;
-          std::filesystem::remove(file, error);
+          std::filesystem::remove(DISK_PathFromText(file.c_str()), error);
         }
       }
 
@@ -694,7 +740,7 @@ namespace moho
         std::string& out
       )
       {
-        std::ifstream file(path, std::ios::binary);
+        std::ifstream file(DISK_PathFromText(path.c_str()), std::ios::binary);
         if (!file) {
           return false;
         }
@@ -718,7 +764,7 @@ namespace moho
         while (std::getline(file, line)) {
           const std::size_t tab = line.find('\t');
           if (tab != std::string::npos && tab > 0) {
-            entries.push_back(SOutboxEntry{std::atoi(line.c_str()), line.substr(tab + 1u)});
+            entries.push_back(SOutboxEntry{platform::ReadInt(line.c_str()), line.substr(tab + 1u)});
           }
         }
         return entries;
@@ -759,12 +805,55 @@ namespace moho
     }
   } // namespace
 
+  namespace
+  {
+    /**
+     * The bytes of the UTF-8 character that starts at `at`, a byte of 0x80 or more; 0 when it isn't one.
+     */
+    [[nodiscard]] std::size_t Utf8Length(
+      const std::string& text,
+      const std::size_t at
+    )
+    {
+      const auto byte = [&text](const std::size_t index) -> std::uint32_t {
+        return index < text.size() ? static_cast<unsigned char>(text[index]) : 0u;
+      };
+      const std::uint32_t lead = byte(at);
+      const std::size_t length = lead >= 0xF0u ? 4 : lead >= 0xE0u ? 3 : 2;
+      if (lead < 0xC2u || lead > 0xF4u) {
+        return 0;
+      }
+      std::uint32_t code = lead & (0x7Fu >> length);
+      for (std::size_t i = 1; i < length; ++i) {
+        const std::uint32_t next = byte(at + i);
+        if ((next & 0xC0u) != 0x80u) {
+          return 0;
+        }
+        code = (code << 6) | (next & 0x3Fu);
+      }
+      const bool overlong = (length == 3 && code < 0x800u) || (length == 4 && code < 0x10000u);
+      const bool surrogate = code >= 0xD800u && code <= 0xDFFFu;
+      return overlong || surrogate || code > 0x10FFFFu ? 0 : length;
+    }
+  } // namespace
+
   std::string TELEMETRY_JsonString(
     const std::string& text
   )
   {
     std::string out = "\"";
-    for (const char c : text) {
+    for (std::size_t at = 0; at < text.size(); ++at) {
+      const char c = text[at];
+      if (static_cast<unsigned char>(c) >= 0x80u) {
+        const std::size_t length = Utf8Length(text, at);
+        if (length == 0) {
+          out += "\xEF\xBF\xBD"; // a byte that is no UTF-8, as in an old map's name: U+FFFD keeps the JSON valid
+        } else {
+          out.append(text, at, length);
+          at += length - 1;
+        }
+        continue;
+      }
       switch (c) {
       case '"':
         out += "\\\"";
@@ -855,6 +944,9 @@ namespace moho
     if (CFG_GetArgOption("/telemetry", 0u, nullptr)) {
       telemetry_Enabled = true;
     }
+    if (CFG_GetArgOption("/telemetrysimspeed", 0u, nullptr)) {
+      telemetry_SimSpeed = true;
+    }
     const bool refused = CFG_GetArgOption("/notelemetry", 0u, nullptr);
     if (refused) {
       telemetry_Enabled = false;
@@ -875,17 +967,21 @@ namespace moho
     const bool noBugReport = CFG_GetArgOption("/nobugreport", 0u, nullptr);
     scfa::diag::sCrashReportSending = TELEMETRY_CrashReportSending(telemetry_Enabled, refused, noBugReport);
     const bool sendsNothing = scfa::diag::sCrashReportSending == scfa::diag::ECrashReportSending::Never;
+    gRefused = refused;
+    gSimSpeedOnly.store(sendsNothing, std::memory_order_relaxed);
+    TELEMETRY_RemoveSimSpeedFile(); // an earlier run's report is not this run's
     // Crash reports from earlier runs: the ones the player chose to send, or all of them under /telemetry.
     CRASH_SendPendingReports(TELEMETRY_IsOn(), sendsNothing);
     // What an earlier run queued was agreed to then (/telemetry, or a crash report's "Send report"), so it goes out
-    // now too, unless this run sends nothing: a report sent while offline isn't lost.
-    if (!sendsNothing && !OutboxFiles(OutboxFolder()).empty()) {
+    // now too, unless this run sends nothing: a report sent while offline isn't lost. A run that sends sim-speed
+    // reports only leaves the other records where they are (TELEMETRY_MayPost).
+    if ((!sendsNothing || TELEMETRY_SimSpeedOn()) && !OutboxFiles(TELEMETRY_ReportFolder()).empty()) {
       CSender::Get().RetryOutbox();
     }
     if (sendsNothing && !refused) {
       scfa::Logf(
-        "Telemetry: started with /nobugreport and without /telemetry, so nothing is sent and no crash report "
-        "is offered for sending"
+        "Telemetry: started with /nobugreport and without /telemetry, so no desync or crash record is sent and no "
+        "crash report is offered for sending"
       );
     }
     if (TELEMETRY_IsOn()) {
@@ -898,6 +994,9 @@ namespace moho
         "Telemetry: off, nothing new is sent (%s)",
         telemetry_Enabled ? "no endpoint" : "no /telemetry on the command line"
       );
+    }
+    if (TELEMETRY_SimSpeedOn()) {
+      scfa::Logf("Telemetry: sim-speed reports go to %s", telemetry_Endpoint.c_str());
     }
   }
 
@@ -927,6 +1026,40 @@ namespace moho
   bool TELEMETRY_IsOn()
   {
     return telemetry_Enabled && !telemetry_Endpoint.empty();
+  }
+
+  bool TELEMETRY_SimSpeedOn()
+  {
+    return telemetry_SimSpeed && !gRefused && !telemetry_Endpoint.empty();
+  }
+
+  bool TELEMETRY_MayPost(
+    const std::string& body,
+    const bool simSpeedOnly
+  )
+  {
+    return !simSpeedOnly || body.find("\"eventName\":\"faf.simspeed\"") != std::string::npos;
+  }
+
+  void TELEMETRY_RemoveSimSpeedFile()
+  {
+    const std::filesystem::path path = CFG_GetArgPath("/simspeedreport");
+    std::error_code error;
+    if (!path.empty() && std::filesystem::is_regular_file(path, error)) {
+      std::filesystem::remove(path, error);
+    }
+  }
+
+  std::filesystem::path TELEMETRY_ReportFolder()
+  {
+    std::error_code error;
+    if (
+      const std::filesystem::path folder = CFG_GetArgPath("/log").parent_path();
+      !folder.empty() && std::filesystem::is_directory(folder, error)
+    ) {
+      return folder;
+    }
+    return std::filesystem::current_path(error);
   }
 
   bool TELEMETRY_DumpUploadOn()

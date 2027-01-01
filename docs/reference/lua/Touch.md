@@ -2,7 +2,7 @@
 
 # Lua: `Touch_` functions
 
-6 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+7 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## Touch_ReadsRightButton
 
@@ -10,7 +10,7 @@
 boolean Touch_ReadsRightButton( function handler )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/TouchLayer.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/TouchLayer.cpp)*
 
 Whether a control's handler of a click reads the right button (event.Modifiers.Right), so that a finger's rest on the control is a right click also while its tip shows. False for what is no script function. Engine addition (issue #480).
 
@@ -64,6 +64,24 @@ The UI factor of the session's HUD, by which the touch scheme Griff sizes its ha
 
 1. `number` **factor**: the interface's size factor in the session
 
+## Touch_SetMenuBoxes
+
+```lua
+Touch_SetMenuBoxes( left, top, right, bottom, ... )
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/ui/TouchMenus.cpp)*
+
+Screen-pixel boxes of open in-game dialogs and panels whose touch gestures use menu fingers (tap, slider drag, scroll/fling) instead of game fingers.
+
+**Arguments**
+
+1. **left**
+2. **top**
+3. **right**
+4. **bottom**
+5. **...**
+
 ## Touch_SetScheme
 
 ```lua
@@ -92,7 +110,7 @@ end
 Touch_TipShown( boolean shown, boolean rightClicks )
 ```
 
-*Interface · since next release · [source](../../../src/moho/ui/TouchLayer.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/ui/TouchLayer.cpp)*
 
 Whether a hover tip shows, FAF's tooltip or the launcher's tip: one that a finger held on the screen stays after the lift until the next finger comes, and the rest that read it clicks nothing, unless the right click of the tip's control does something of its own (rightClicks). Engine addition (issue #480).
 

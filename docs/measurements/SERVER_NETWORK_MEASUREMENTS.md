@@ -2,12 +2,13 @@
 
 The server design on its own, measured on 2026-11-15 on master (`9a1ccbc43`): one real internet path and simulated links, no native ICE games. Client-server against native ICE, both played in the same games on the same simulated networks and measured the same way, is [NETWORK_COMPARISON.md](NETWORK_COMPARISON.md) (2026-12-06), which replaces the native ICE figures this document used to quote. The test player changes these runs needed are in `ae8637b10`, `8a2b8bb73` and `9a1ccbc43`, and the replay seat mode's compression fix in `5b039f406`. The commands to repeat every run are at the end.
 
-The document has four parts, and they must not be mixed up:
+The document has five parts, and they must not be mixed up:
 
 - **Part 1, real games over the real internet.** Nothing is simulated: the server ran on a rented server in a data centre, the players connected over a home internet connection, and every delay, jitter and loss figure is what that path did.
 - **Part 2, simulated links.** Server and players on one Linux machine at home, with delay, jitter and loss added on purpose by the test player, to see what worse connections than ours would do.
 - **Part 3, the server's side of a link on the bench** (2026-12-07): the server's channel counters (losses counted, resends, timeouts) over 10-minute simulated runs, and what its settings change.
 - **Part 4, bandwidth per game size** (2026-12-08): three recorded games, 2, 8 and 16 players, played whole through the server on one Linux machine with no network, measuring what each player and the server send.
+- **Part 5, server time per game size** (2026-11-09): recorded games of 2, 4, 8, 12 and 16 players, measuring how long the server works on each beat.
 
 ## Summary
 
@@ -31,6 +32,8 @@ The document has four parts, and they must not be mixed up:
 **Problems found:** a server listening on all addresses on a machine with two addresses answered from the wrong one and no player could join. The replay test mode sent uncompressed streams (fixed in `5b039f406`). A 2-CPU server can't run a late 8-player game at full speed (61 s behind over 40 minutes). Twice, one player's connection had an RTT of 140-287 ms for three to five minutes while the others on the same connection stayed near 60 ms (cause unknown; a third run had none).
 
 **Bandwidth per game size** (Part 4: whole recorded games through the server, master of 2026-12-07, which plays units' animations on the player's side): per player 17.4 KB/s on average in a 1v1, 79.6 in an 8-player game and 56.0 in a 16-player game. The busiest 10 seconds of any player were 44, 204 and 142 KB/s. A player needs about 0.4 Mbit/s down for a 1v1 and about 1.7 Mbit/s for 8 or 16 players; the server about 0.7 Mbit/s up for a 1v1 and 11-12 Mbit/s for 8 or 16 players. Playing animations on the player's side cut a whole 1v1's bytes by 45 % and the bigger games' by 5-6 %.
+
+**Server time per game size** (Part 5): in the first 10 minutes a beat cost the server 13-16 ms of CPU time with 2 and 4 players, 45 ms with 8, 49 ms with 12 and 65 ms with 16, summed over its threads. Played whole on 4 cores as fast as they would go, an 8-player game took 38 ms of real time per beat on average and a 16-player game 49 ms, of the 100 ms a beat has at normal speed.
 
 **The server's side of a connection** (Part 3: 10-minute runs over simulated connections): the server resends about one packet for each one lost (at 10 % loss it counted 12.2-12.7 % of its packets lost and resent 1.9-2.0 KB a second). When packets are lost several in a row, its wait before resending doubles each time, so the slowest 1 % of its updates arrived 357-411 ms late instead of 154-161 ms at the same loss. Where packets arrive out of order, it first mistakes late packets for lost ones, then learns to wait longer, as its rules intend. A player with a slow upload who sends one large order can stall the server's updates to that player for seconds (problem 6).
 
@@ -234,7 +237,43 @@ Each game ran twice: with no limit on animation data, and with each player's ani
 
 Compare the bytes over the game rather than the means: the earlier 16-player run fell behind real time (3,723 s for its 28,226 beats, against 3,152 s now), which spread its bytes over more seconds. In a 1v1, where animated units are most of what changes, playing animations on the player's side halves the traffic, and the 16 KB/s limit no longer changes it. In the 8- and 16-player games the change is 2-6 %, so animations are a small share of their bytes.
 
+**The same recordings on 2026-12-30** (master as of `f7b04a806`, no limit on animation data, one Linux machine that other jobs kept busy). The figures are bytes a beat times ten, so a game that runs late doesn't look smaller; like the ones above they count every datagram and leave out the first 40 s. The older runs are per second of real time.
+
+| Game | Beats counted | Download per player, 2026-12-08 (KB/s) | Download per player, 2026-12-30 (KB/s) | Difference | Range over players (KB/s) |
+|---|---|---|---|---|---|
+| 1v1 | 7,771 | 17.4 | 19.0 | +9 % | 18.2-19.7 |
+| 8 players | 20,854 | 79.6 | 89.4 | +12 % | 84.5-97.8 |
+
+The cause of the difference is not traced. The 8-player game's test players stopped at beat 21,264 of 23,202, so its last three minutes are missing here and present in the older figure. That game also ran late (8.9 beats a second), so nothing about time is read from it, nor from its busiest 10 seconds. Both games played their recording with no checksum mismatch, and every view decoded.
+
 **Connection a player needs**, from the busiest 10 seconds of any player: about 0.4 Mbit/s down for a 1v1 and about 1.7 Mbit/s down for an 8- or 16-player game, under 0.1 Mbit/s up. The server needs about 0.7 Mbit/s up for a 1v1 and about 11-12 Mbit/s for 8 or 16 players. The minimums the server host publishes with each lobby (165 KB/s per player up to 2 players and 360 KB/s above, set from the runs of 2026-11-11) are above every figure here.
+
+# Part 5: server time per game size
+
+Recorded FAF games played through the server's seats and network on one Linux machine (Xeon Gold 6144) over loopback, with one test player per seat. All seats are human players. The server had 4 cores and 3 simulation workers, and the test players ran on 4 other cores. Measured on 2026-11-09 on master as of `b8fe24238`.
+
+**The first 10 minutes, at normal speed.** CPU time is what all the server's threads used together, loading the map included, divided by the beats played. It covers the simulation, building every player's view and sending it.
+
+| Players | Replay | Server CPU per beat (ms) | Beats late | Time lost (s) | View data per player, mean / highest (KB/s) | Server upload, uncompressed (KB/s) |
+|---|---|---|---|---|---|---|
+| 2 | 26930624 | 15.8 | 4 of 5,999 | 0.0 | 28.6 / 39.0 | 63.4 |
+| 4 | 26997189 | 13.2 | 64 of 5,997 | 0.2 | 11.8 / 15.9 | 57.8 |
+| 8 | 26928802 | 45.4 | 24 of 5,998 | 0.1 | 31.8 / 37.0 | 293.0 |
+| 12 | 26935800 | 49.2 | 95 of 5,992 | 0.3 | 27.2 / 31.4 | 410.8 |
+| 16 | 26913258 | 65.1 | 89 of 5,992 | 0.3 | 28.9 / 34.6 | 587.3 |
+
+Every view of every player decoded and no replay checksum differed. "Highest" is the player who received the most; with 16 players or fewer the 95th percentile is that same player.
+
+**Don't read the two data columns as the bandwidth a player needs.** These runs sent uncompressed streams (Problems found, 2) and came before players played animations themselves, and the first 10 minutes are lighter than the rest of a game. They compare game sizes with each other. [Part 4](#part-4-bandwidth-per-game-size) has the bandwidth of whole games for 2, 8 and 16 players.
+
+**Whole games, as fast as they go.** The same server set-up with no pacing, and test players that receive the views without decoding them:
+
+| Players | Replay | Beats | Real time (s) | Real time per beat, mean (ms) |
+|---|---|---|---|---|
+| 8 | 26928802 | 23,202 | 884.8 | 38.1 |
+| 16 | 26913258 | 28,226 | 1,376.3 | 48.8 |
+
+Both reached their recorded end with no checksum mismatch. These are means over the whole game, so they don't show its slowest stretch. [How many games fit on a server](PERFORMANCE.md#how-many-games-fit-on-a-server) is measured separately.
 
 # Problems found
 
@@ -252,7 +291,8 @@ Compare the bytes over the game rather than the means: the earlier 16-player run
 - **Human players in the AI game.** The test players' own armies stood idle apart from their orders; their teams' AIs did the fighting.
 - **The lobby** (FAF sign-in, lobby, launch). The game traffic measured here is the same after launch; the lobby itself was not measured.
 - **A real second machine on the LAN, and Windows.** Every non-internet figure is one Linux machine over loopback; the server and test players ran on Linux only.
-- **12- and 16-player games over the internet**, and the server's CPU at full scale.
+- **12- and 16-player games over the internet.**
+- **Whole games with 4 and 12 human players.** Part 5 has their first 10 minutes only, and one game per size.
 
 # How to rerun
 
@@ -283,6 +323,8 @@ scfa_server_probe --server <address>:27251 --uid 0 --token seat-0 --seconds <n> 
 ```
 
 **Bandwidth per game size** (Part 4): the recorded-game command above with `--pace 100`, and `--pose-budget-kbps 16` for the runs with the animation limit; one test player per seat with `--rate-every 10`. The figures are the test players' 10-second rate lines, from 40 s on.
+
+**Server time per game size** (Part 5): the recorded-game command above under `time`, with `--pace 100 --timeout 10 /simworkers 3`, the server and the test players each pinned to 4 cores of their own (`taskset`), and `--seconds 720` for each test player. CPU per beat is user plus system time divided by the beats the run prints. For the whole games leave out `--pace`, use `--timeout 150` and give the test players `--no-decode`; the time is the `play=` figure the run prints.
 
 **Simulated links**: add `--latency-ms <each way>`, `--jitter-ms <n>` and `--loss <percent>` to a test player. Each test player can have its own link in the same game.
 

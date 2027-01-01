@@ -45,7 +45,7 @@ namespace moho
      * Allocates one script-task object and constructs it from dispatch/source
      * Lua arguments.
      */
-    [[nodiscard]] static CUnitScriptTask* Create(IAiCommandDispatchImpl* dispatchTask, LuaPlus::LuaObject* sourceArgs);
+    static void Create(IAiCommandDispatchImpl* dispatchTask, LuaPlus::LuaObject* sourceArgs);
 
     ~CUnitScriptTask() override;
 

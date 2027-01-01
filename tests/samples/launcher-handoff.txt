@@ -1,0 +1,6 @@
+# One launcher handoff, line by line: `>` the game sends, `<` the launcher sends (tests/samples/README.md).
+> {"hello":1,"nonce":"0123456789abcdef0123456789abcdef","version":"2026.12.004"}
+< {"token":"first-token","intent":{"kind":"host","title":"1v1 no rush","map":"scmp_009","mod":"faf","visibility":"friends","password":"secret","files":"fafdevelop"}}
+> {"want":"token"}
+< {"token":"second-token"}
+> {"state":"signed_in","detail":"Alpha"}

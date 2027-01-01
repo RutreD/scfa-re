@@ -6,7 +6,7 @@
 // this repository), patch it completely and consistently.
 
 #include <cstdlib>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <fstream>
 #include <iterator>
 #include <string>
@@ -41,7 +41,9 @@ namespace
     return depth;
   }
 
-  // The parts of particle.fx the patch looks at, in the same order and with the same text.
+  /**
+   * The parts of particle.fx the patch looks at, in the same order and with the same text.
+   */
   const char* kMinimal = R"FX(
 float4x4 Projection;
 float4x4 WorldToProjection;
@@ -247,7 +249,9 @@ TEST(
   EXPECT_EQ(again, text);
 }
 
-// `ren_ParticleVertices`: a twin that draws particles as plain vertices for every technique of the two vertex shaders.
+/**
+ * `ren_ParticleVertices`: a twin that draws particles as plain vertices for every technique of the two vertex shaders.
+ */
 TEST(
   ParticleEffectPatch,
   VerticesTwinEveryWorldTechnique
@@ -282,9 +286,11 @@ TEST(
   EXPECT_EQ(other, untouched);
 }
 
-// A vertex reads 42 floats from its own place on, and its particle's record begins 18, 12, 6 or 0 floats into them,
-// for the first to the last vertex of a quad (vertex format 25). Whichever it is, the shader puts the same record
-// together.
+/**
+ * A vertex reads 42 floats from its own place on, and its particle's record begins 18, 12, 6 or 0 floats into them,
+ * for the first to the last vertex of a quad (vertex format 25). Whichever it is, the shader puts the same record
+ * together.
+ */
 TEST(
   ParticleEffectPatch,
   VerticesPutTheirParticleTogether
@@ -332,7 +338,9 @@ TEST(
   }
 }
 
-// A mod's own particle.fx: what the twins couldn't draw right gets none and is drawn one particle to an instance.
+/**
+ * A mod's own particle.fx: what the twins couldn't draw right gets none and is drawn one particle to an instance.
+ */
 TEST(
   ParticleEffectPatch,
   VerticesLeaveOutWhatTheyCannotDraw
@@ -371,7 +379,9 @@ TEST(
   EXPECT_EQ(Count(passes, "technique TRamp_ADD_XV"), 0U);
 }
 
-// An effect that does not build is tried again with one part less, then with two: a part that fails costs no other.
+/**
+ * An effect that does not build is tried again with one part less, then with two: a part that fails costs no other.
+ */
 TEST(
   ParticleEffectPatch,
   FallbacksLeaveOutAsLittleAsPossible
@@ -397,6 +407,35 @@ TEST(
   EXPECT_EQ(two[1], (EffectAdditions{false, false, true}));
   EXPECT_FALSE(two[2].Any());
 
+  // The merged techniques go first: they are made from the others.
+  const std::vector<EffectAdditions> merged = moho::EffectAdditionFallbacks({true, true, true, true});
+  ASSERT_EQ(merged.size(), 15U);
+  EXPECT_EQ(merged[0], (EffectAdditions{true, true, true, false}));
+  EXPECT_EQ(merged[1], (EffectAdditions{true, true, false, true}));
+  EXPECT_FALSE(merged.back().Any());
+
+  // And the polygons before them.
+  const std::vector<EffectAdditions> trimmed = moho::EffectAdditionFallbacks({true, true, true, true, true});
+  ASSERT_EQ(trimmed.size(), 31U);
+  EXPECT_EQ(trimmed[0], (EffectAdditions{true, true, true, true, false}));
+  EXPECT_EQ(trimmed[1], (EffectAdditions{true, true, true, false, true}));
+  EXPECT_FALSE(trimmed.back().Any());
+
+  // The ramps after those two: the merged techniques are written from the shaders that read them.
+  const std::vector<EffectAdditions> ramps = moho::EffectAdditionFallbacks({true, true, true, true, true, true});
+  ASSERT_EQ(ramps.size(), 63U);
+  EXPECT_EQ(ramps[0], (EffectAdditions{true, true, true, true, false, true}));
+  EXPECT_EQ(ramps[1], (EffectAdditions{true, true, true, false, true, true}));
+  EXPECT_EQ(ramps[2], (EffectAdditions{true, true, true, true, true, false}));
+  EXPECT_EQ(ramps[3], (EffectAdditions{true, true, false, true, true, true}));
+
+  // The shading rates before all of them: nothing is made from those.
+  const std::vector<EffectAdditions> rates = moho::EffectAdditionFallbacks({true, true, true, true, true, true, true});
+  ASSERT_EQ(rates.size(), 127U);
+  EXPECT_EQ(rates[0], (EffectAdditions{true, true, true, true, true, true, false}));
+  EXPECT_EQ(rates[1], (EffectAdditions{true, true, true, true, false, true, true}));
+  EXPECT_FALSE(ramps.back().Any());
+
   EXPECT_EQ(moho::EffectAdditionFallbacks({false, false, true}).size(), 1U);
   EXPECT_TRUE(moho::EffectAdditionFallbacks({}).empty());
 }
@@ -406,17 +445,10 @@ TEST(
   StockParticleFx
 )
 {
-  const char* const directory = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-  if (directory == nullptr) {
-    std::printf("particle.fx check skipped (SCFA_STOCK_FX_DIR is not set)\n");
-    return;
+  const std::string original = stock_effects::Read("particle.fx");
+  if (original.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
-  std::ifstream in(std::string(directory) + "/particle.fx", std::ios::binary);
-  if (!in) {
-    std::printf("particle.fx check skipped (no particle.fx in %s)\n", directory);
-    return;
-  }
-  const std::string original((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   std::string text = original;
   const moho::ParticleEffectPatchResult result = moho::PatchParticleEffect(text);
   EXPECT_TRUE(result.patched);

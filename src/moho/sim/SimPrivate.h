@@ -63,6 +63,7 @@
 #include "moho/sim/SimWorkerPool.h"
 #include "moho/sim/DesyncRecorder.h"
 #include "lua/LuaCallGate.h"
+#include "moho/sim/SyncWalkChunks.h"
 #include "moho/sim/UnitUpdateFill.h"
 #include "moho/ai/CAiSiloBuildImpl.h"
 #include "moho/ai/IAiTransport.h"
@@ -178,6 +179,7 @@ using EntId = std::int32_t;
 namespace moho
 {
   int cfunc_ReconBlipGetSource(lua_State* luaContext); // ReconBlip.cpp, `ReconBlip:GetSource()`
+  int cfunc_ReconBlipGetBlueprint(lua_State* luaContext); // ReconBlip.cpp, `ReconBlip:GetBlueprint()`
 }
 
 namespace
@@ -1048,7 +1050,9 @@ namespace
     return state->GetGlobal("__blueprints");
   }
 
-  /** This function previously only the by-name half; the by-ordinal `SetObject` call below completes it. */
+  /**
+   * This function previously only the by-name half; the by-ordinal `SetObject` call below completes it.
+   */
   void PublishLuaBlueprint(
     LuaPlus::LuaObject& luaBlueprint,
     void* const blueprintObject,
@@ -1114,11 +1118,7 @@ namespace
       RResId resourceId{};
       scfa::STR_CopyFilename(&resourceId.name, &normalizedId);
 
-      blueprint = new (std::nothrow) TBlueprint(rules, resourceId);
-      if (!blueprint) {
-        return nullptr;
-      }
-
+      blueprint = new TBlueprint(rules, resourceId);
       const auto inserted = map.insert(RRuleGameRulesBlueprintMap::value_type(normalizedId, blueprint));
       if (!inserted.second) {
         delete blueprint;
@@ -1161,11 +1161,7 @@ namespace
     }
 
     if (!blueprint) {
-      blueprint = new (std::nothrow) TBlueprint();
-      if (!blueprint) {
-        return nullptr;
-      }
-
+      blueprint = new TBlueprint();
       blueprint->mOwnerRules = rules;
       scfa::STR_CopyFilename(&blueprint->BlueprintId.name, &normalizedId);
 

@@ -5,6 +5,7 @@
 #include "scfa/core/utils/Logging.h"
 #include "lua/LuaError.h"
 #include "lua/LuaGcIncremental.h"
+#include "lua/LuaJoinedOps.h"
 #include "lua/LuaParser.h"
 #include "lua/LuaMemAccounting.h"
 #include "lua/LuaUndump.h"
@@ -54,11 +55,13 @@ namespace
 
   constexpr std::int32_t NO_REG = 0xFF;
 
-  // Opcode numbering for this build. It is stock Lua 5.0.2 with the four FAF
-  // bit operators (BAND/BOR/BSHL/BSHR) spliced in after OP_DIV, which shifts
-  // every opcode from OP_POW upwards by four. The opmode table below
-  // independently agrees: its "test" bit (0x80) is set for exactly 25, 26, 27,
-  // 28 and 33 - EQ, LT, LE, TEST and TFORLOOP.
+  /**
+   * Opcode numbering for this build. It is stock Lua 5.0.2 with the four FAF
+   * bit operators (BAND/BOR/BSHL/BSHR) spliced in after OP_DIV, which shifts
+   * every opcode from OP_POW upwards by four. The opmode table below
+   * independently agrees: its "test" bit (0x80) is set for exactly 25, 26, 27,
+   * 28 and 33 - EQ, LT, LE, TEST and TFORLOOP.
+   */
   constexpr std::int32_t OP_MOVE = 0x00;
   constexpr std::int32_t OP_LOADK = 0x01;
   constexpr std::int32_t OP_LOADNIL = 0x03;
@@ -91,18 +94,24 @@ namespace
   constexpr std::int32_t OP_SUB = 0x0D;
   constexpr std::int32_t LFIELDS_PER_FLUSH = 0x20;
 
-  // Parser ceilings.
+  /**
+   * Parser ceilings.
+   */
   constexpr std::int32_t MAXPARAMS = 0x64;          // declared parameters
   constexpr std::int32_t MAXEXPWHILE = 0x64;        // instructions in a rotated `while' condition
   constexpr std::int32_t LUA_MAXPARSERLEVEL = 0xC8; // nested chunks
 
   constexpr std::int32_t kLuaEndOfStream = -1;
   constexpr std::int32_t MAXSTACK = 0xFA;
-  // Lua's MAX_INT: INT_MAX-2, kept clear of the maximum so `n+1` and `n+2`
-  // stay representable.
+  /**
+   * Lua's MAX_INT: INT_MAX-2, kept clear of the maximum so `n+1` and `n+2`
+   * stay representable.
+   */
   constexpr std::int32_t MAX_INT = 0x7FFFFFFD;
 
-  // Instruction field geometry (lopcodes.h in the original tree).
+  /**
+   * Instruction field geometry (lopcodes.h in the original tree).
+   */
   constexpr int kSizeOp = 6;
   constexpr int kSizeC = 9;
   constexpr int kSizeB = 9;
@@ -218,11 +227,13 @@ namespace
   constexpr std::int32_t OPR_MINUS = 0x00;
   constexpr std::int32_t OPR_NOT = 0x01;
   constexpr std::int32_t OPR_NOUNOPR = 0x02;
-  // Token codes. The reserved words come first in alphabetical order starting
-  // at FIRST_RESERVED, so the numbering is fixed by the keyword list - which
-  // for this build carries FAF's extra `continue`, shifting everything from
-  // `do` onwards by one relative to stock Lua 5.0.2. Read back from the token
-  // name table the lexer indexes[token].
+  /**
+   * Token codes. The reserved words come first in alphabetical order starting
+   * at FIRST_RESERVED, so the numbering is fixed by the keyword list - which
+   * for this build carries FAF's extra `continue`, shifting everything from
+   * `do` onwards by one relative to stock Lua 5.0.2. Read back from the token
+   * name table the lexer indexes[token].
+   */
   constexpr std::int32_t FIRST_RESERVED = 0x101;
   constexpr std::int32_t TK_AND = 0x101;
   constexpr std::int32_t TK_BREAK = 0x102;
@@ -260,16 +271,20 @@ namespace
   constexpr std::int32_t TK_EOS = 0x122;
   constexpr std::int32_t UNARY_PRIORITY = 8;
 
-  // Printable names, in token order from FIRST_RESERVED.
+  /**
+   * Printable names, in token order from FIRST_RESERVED.
+   */
   constexpr std::array<const char*, (TK_EOS - FIRST_RESERVED) + 1> luaX_tokens{
     "and",   "break", "continue", "do", "else",   "elseif",  "end",     "false", "for",   "function", "if",    "in",
     "local", "nil",   "not",      "or", "repeat", "return",  "then",    "true",  "until", "while",    "*name", "..",
     "...",   "==",    ">=",       "<=", "~=",     "*number", "*string", "<<",    ">>",    "<eof>"
   };
 
-  // LuaPlus's parser records the left and right binding powers as one two-byte
-  // pair per BinOpr. std::pair expresses that source-level record without
-  // introducing another layout type.
+  /**
+   * LuaPlus's parser records the left and right binding powers as one two-byte
+   * pair per BinOpr. std::pair expresses that source-level record without
+   * introducing another layout type.
+   */
   using BinaryOperatorPriority = std::pair<std::uint8_t, std::uint8_t>;
   constexpr std::array<BinaryOperatorPriority, OPR_NOBINOPR> kBinaryOperatorPriorities{
     {{6, 6},
@@ -1573,12 +1588,10 @@ namespace
   }
 
   /**
-   * Lowers one binary-operator lane into bytecode (`OP_*`) or conditional-jump
-   * form and stores the resulting expression kind/info lanes.
+   * Comparison lowering table, indexed by `BinOpr - OPR_NE`. GT/GE reuse the
+   * LT/LE opcodes with the operands swapped, and NE reuses EQ with the jump
+   * sense inverted, so only three opcodes appear here.
    */
-  // Comparison lowering table, indexed by `BinOpr - OPR_NE`. GT/GE reuse the
-  // LT/LE opcodes with the operands swapped, and NE reuses EQ with the jump
-  // sense inverted, so only three opcodes appear here.
   constexpr std::array<std::int32_t, 6> kComparisonOpcodes{
     OP_EQ, // OPR_NE - taken with cond 0
     OP_EQ, // OPR_EQ
@@ -1588,6 +1601,10 @@ namespace
     OP_LE  // OPR_GE - operands swapped
   };
 
+  /**
+   * Lowers one binary-operator lane into bytecode (`OP_*`) or conditional-jump
+   * form and stores the resulting expression kind/info lanes.
+   */
   void codebinop(
     int rightOperand,
     const int binaryOperator,
@@ -2498,7 +2515,9 @@ namespace
     }
   }
 
-  /** Compiles one chunk and answers a status instead of throwing: 0 when the parse finished. */
+  /**
+   * Compiles one chunk and answers a status instead of throwing: 0 when the parse finished.
+   */
   extern "C" std::int32_t luaD_protectedparser(
     lua_State* const L,
     ZIO* const z,
@@ -3117,6 +3136,7 @@ namespace
 
     Proto* const parsedProto =
       (parser->bin != 0) ? luaU_undump(state, parser->z, &parser->buff) : luaY_parser(state, parser->z, &parser->buff);
+    lua::joined_ops::JoinAll(parsedProto);
 
     LClosure* const closure = luaF_newLclosure(state, 0, &state->_gt);
     const int closureTypeTag = static_cast<int>(reinterpret_cast<const CClosure*>(closure)->tt);

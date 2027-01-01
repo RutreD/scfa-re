@@ -31,7 +31,9 @@ namespace moho
   class PathReachedNodes
   {
   public:
-    /// The nodes of one walked cluster, in arrays padded to whole groups of four.
+    /**
+     * The nodes of one walked cluster, in arrays padded to whole groups of four.
+     */
     struct Nodes
     {
       float* mReached; // cost the node was offered at, +inf before that, -inf once no edge to it can matter
@@ -46,7 +48,9 @@ namespace moho
       mUsed = 0;
     }
 
-    /** The nodes of the cluster `key` names, whose data is `data`; the arrays are valid until the next call. */
+    /**
+     * The nodes of the cluster `key` names, whose data is `data`; the arrays are valid until the next call.
+     */
     [[nodiscard]] Nodes NodesOf(
       const std::uint32_t key,
       const scfa::HaStar::Cluster::Data& data
@@ -81,7 +85,9 @@ namespace moho
       return {values, values + padded, values + 2 * padded, padded};
     }
 
-    /** `Cluster::NodeOctileDistance` from a node to the four nodes from `group` on, bit for bit. */
+    /**
+     * `Cluster::NodeOctileDistance` from a node to the four nodes from `group` on, bit for bit.
+     */
     [[nodiscard]] static moho::math::simd::Float4 StraightDistances(
       const Nodes& nodes,
       const std::uint32_t group,
@@ -95,7 +101,9 @@ namespace moho
       return simd::Add(simd::Mul(simd::Min(dx, dz), simd::Splat(0.41421354f)), simd::Max(dx, dz));
     }
 
-    /** How many values the pass holds, and how many the memory kept from earlier passes has room for. */
+    /**
+     * How many values the pass holds, and how many the memory kept from earlier passes has room for.
+     */
     [[nodiscard]] std::size_t UsedValues() const noexcept
     {
       return mUsed;
@@ -159,7 +167,9 @@ namespace moho
     static constexpr float kNotReached = std::numeric_limits<float>::infinity();
     static constexpr float kNeverMatters = -std::numeric_limits<float>::infinity();
 
-    /// Where a cluster's arrays start in mValues, and for how many nodes they were laid out.
+    /**
+     * Where a cluster's arrays start in mValues, and for how many nodes they were laid out.
+     */
     struct Block
     {
       std::size_t mFirst = 0;

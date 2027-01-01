@@ -14,7 +14,9 @@ namespace moho
    */
   [[nodiscard]] bool UiLazyVarHoldsPlain(LuaPlus::LuaState* state, const LuaPlus::LuaObject& lazyVar, float value);
 
-  /** How many lazy vars UiLazyVarSetCallsNothing looks at before it gives up. */
+  /**
+   * How many lazy vars UiLazyVarSetCallsNothing looks at before it gives up.
+   */
   inline constexpr int kUiLazyVarWalkLimit = 48;
 
   /**
@@ -28,6 +30,8 @@ namespace moho
     lua_CFunction engineHandler = nullptr
   );
 
-  /** The `OnDirty` handler on each control's layout observer (CMauiControl::WatchLayout). */
+  /**
+   * The `OnDirty` handler on each control's layout observer (CMauiControl::WatchLayout).
+   */
   [[nodiscard]] lua_CFunction UI_LayoutObserverHandler() noexcept;
 } // namespace moho

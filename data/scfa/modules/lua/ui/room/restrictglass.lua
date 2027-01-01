@@ -1,4 +1,4 @@
--- Remastered UI look (Options > Interface): the unit restrictions window as the design draws it (restrict.js): ready
+-- The lobby room's window of unit restrictions, as the design lays it out (restrict.js) and in the menus' style: ready
 -- sets and FAF's presets by what they do on the left, what every faction can build side by side in the middle, the unit
 -- or preset under the mouse on the right with what the choice means, and what is on along the bottom. The choices
 -- themselves are restrict.lua's. A small window leaves the right side out: the game's own tooltips stand in for it.
@@ -14,6 +14,7 @@ local UnitsTooltip = import('/lua/ui/lobby/unitstooltip.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
 local GlassWin = import('/scfa/modules/lua/ui/game/glasswin.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+local MenuGlass = import('/scfa/modules/lua/ui/launcher/menuglass.lua')
 local Restrict = import('/scfa/modules/lua/ui/room/restrict.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 
@@ -37,7 +38,7 @@ end
 function Abandon()
     Analyzer.StopBlueprints()
     if current then
-        current.root:Destroy()
+        current.Abandon()
         current = false
     end
 end
@@ -364,7 +365,7 @@ function Open(parent, initial, OnOk, OnCancel, isHost, OnFailed)
     local W, H = SizeFor(frame.Width() / Glass.Px(), frame.Height() / Glass.Px())
     local win, model
     win = GlassWin.Open(parent, W, H, '<LOC restricted_units_dlg_0000>Unit Manager', {
-        name = 'glass unit restrictions',
+        name = 'glass unit restrictions', style = MenuGlass.Style(),
         onEnter = function() win.Ok() end,
         onCancel = function()
             Analyzer.StopBlueprints()
@@ -428,12 +429,11 @@ function Open(parent, initial, OnOk, OnCancel, isHost, OnFailed)
         end)
         if not ok then
             WARN('RESTRICTIONS: the updated window failed: ' .. tostring(why))
-            win.closed = true
-            root:Destroy()
+            win.Abandon()
             if OnFailed then OnFailed() end
             return
         end
-        LOG(string.format('RESTRICTIONS: open (updated visuals), %d units, %d on, %.0f ms', table.getn(model.units),
+        LOG(string.format('RESTRICTIONS: open, %d units, %d on, %.0f ms', table.getn(model.units),
             table.getn(model.Result()), (CurrentTime() - started) * 1000))
     end
     Analyzer.FetchBlueprints(import('/lua/mods.lua').GetGameMods(), false, notifier)
@@ -461,7 +461,7 @@ function Fill(win, model, isHost)
         local w = text.Width() / win.px + 24
         local color = red and kRed or C.glow
         canvas.Picture(list, x - 1, y - 1, w + 2, 30, 6, 'rchip', function()
-            return '<path d="' .. P.Box(x, y, w, 28, 5) .. '" fill="#' .. (on and color or '04080a') .. '" fill-opacity="' ..
+            return '<path d="' .. canvas.Box(x, y, w, 28, 5) .. '" fill="#' .. (on and color or canvas.ground) .. '" fill-opacity="' ..
                 (on and '.28' or '.6') .. '" stroke="#' .. (on and (red and 'ff8a7c' or C.core) or C.dim) ..
                 '" stroke-opacity="' .. (on and '1' or '.55') .. '"/>'
         end)
@@ -484,7 +484,7 @@ function Fill(win, model, isHost)
     end
     local function Panel(x, y, w, h)
         canvas.Picture(fixed, x - 2, y - 2, w + 4, h + 4, 2, 'rpanel', function()
-            return '<path d="' .. P.Box(x, y, w, h, 8) .. '" fill="#04080a" fill-opacity=".62" stroke="#' .. C.dim ..
+            return '<path d="' .. canvas.Box(x, y, w, h, 8) .. '" fill="#' .. canvas.ground .. '" fill-opacity=".62" stroke="#' .. C.dim ..
                 '" stroke-opacity=".5"/>'
         end)
     end
@@ -493,7 +493,7 @@ function Fill(win, model, isHost)
     local size, big = 44, 60
     local function Frames(s)
         local function Face(rim, width, more)
-            return Shared(canvas, s, s, '<path d="' .. P.Box(0.7, 0.7, s - 1.4, s - 1.4, 5) .. '" ' .. rim .. ' stroke-width="' ..
+            return Shared(canvas, s, s, '<path d="' .. canvas.Box(0.7, 0.7, s - 1.4, s - 1.4, 5) .. '" ' .. rim .. ' stroke-width="' ..
                 width .. '"/>' .. (more or ''))
         end
         local function No(width)
@@ -514,11 +514,11 @@ function Fill(win, model, isHost)
     local frames = { [size] = Frames(size), [big] = Frames(big) }
     local s = 46
     local function PresetFace(style)
-        return Shared(canvas, s, s, '<path d="' .. P.Box(0.9, 0.9, s - 1.8, s - 1.8, 6) .. '" ' .. style .. '/>')
+        return Shared(canvas, s, s, '<path d="' .. canvas.Box(0.9, 0.9, s - 1.8, s - 1.8, 6) .. '" ' .. style .. '/>')
     end
     local presetFace = {
-        off = PresetFace('fill="#04080a" fill-opacity=".6" stroke="#' .. C.dim .. '" stroke-opacity=".6"'),
-        covered = PresetFace('fill="#04080a" fill-opacity=".6" stroke="#' .. kRed .. '" stroke-opacity=".7" stroke-dasharray="4 3"'),
+        off = PresetFace('fill="#' .. canvas.ground .. '" fill-opacity=".6" stroke="#' .. C.dim .. '" stroke-opacity=".6"'),
+        covered = PresetFace('fill="#' .. canvas.ground .. '" fill-opacity=".6" stroke="#' .. kRed .. '" stroke-opacity=".7" stroke-dasharray="4 3"'),
         on = PresetFace('fill="#' .. kRed .. '" fill-opacity=".34" stroke="#ff8a7c" stroke-width="1.8"'),
     }
     local grounds = {}
@@ -640,7 +640,7 @@ function Fill(win, model, isHost)
         local light = Vector.Palette(string.lower(faction)).glow
         local x, r, y = dx + 18, dx + kDetail - 18, top
         canvas.Picture(detail, x - 1, y + 17, 90, 90, 5, 'rbig', function()
-            return '<path d="' .. P.Box(x, y + 18, 88, 88, 7) .. '" fill="#0b1316" stroke="#' .. (state and kRed or light) ..
+            return '<path d="' .. canvas.Box(x, y + 18, 88, 88, 7) .. '" fill="#0b1316" stroke="#' .. (state and kRed or light) ..
                 '" stroke-width="1.6"/>'
         end)
         local ground = Ground(unit)
@@ -773,7 +773,7 @@ function Fill(win, model, isHost)
     -- ---- the middle: search and filters, the factions, their units ----
     local filters, headers, unitList = {}, {}, nil
     canvas.Picture(fixed, midX - 1, top - 1, 232, 32, 5, 'rsearch', function()
-        return '<path d="' .. P.Box(midX, top, 230, 30, 5) .. '" fill="#04080a" fill-opacity=".85" stroke="#' .. C.glow ..
+        return '<path d="' .. canvas.Box(midX, top, 230, 30, 5) .. '" fill="#' .. canvas.ground .. '" fill-opacity=".85" stroke="#' .. C.glow ..
             '" stroke-opacity=".7"/><g transform="translate(' .. P.N(midX + 10) .. ' ' .. P.N(top + 7) .. ')" fill="none" stroke="#' ..
             C.soft .. '" stroke-width="1.8"><circle cx="7" cy="7" r="5"/><path d="M11 11l4.5 4.5"/></g>'
     end)
@@ -1113,14 +1113,14 @@ function Fill(win, model, isHost)
 
     local x = R - bw
     if isHost then
-        canvas.Button(fixed, x, by, bw, 48, LOC('<LOC _Ok>Ok'), 18, function() win.Ok() end, { inset = 6 })
-        canvas.Button(fixed, x - bw - 12, by, bw, 48, LOC('<LOC _Cancel>Cancel'), 18, function() win.Cancel() end, { inset = 6 })
+        canvas.Button(fixed, x, by, bw, 48, LOC('<LOC _Ok>Ok'), 18, function() win.Ok() end, { kind = 'primary' })
+        canvas.Button(fixed, x - bw - 12, by, bw, 48, LOC('<LOC _Cancel>Cancel'), 18, function() win.Cancel() end)
         canvas.Button(fixed, x - (bw + 12) * 2, by, bw, 48, T('Allow all'), 18, function()
             model.Clear()
             Changed()
-        end, { inset = 6 })
+        end)
     else
-        canvas.Button(fixed, x, by, bw, 48, LOC('<LOC _Close>Close'), 18, function() win.Cancel() end, { inset = 6 })
+        canvas.Button(fixed, x, by, bw, 48, LOC('<LOC _Close>Close'), 18, function() win.Cancel() end)
     end
 
     PaintFilters()

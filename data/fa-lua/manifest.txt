@@ -1,4 +1,4 @@
-# Written by tools/fa-lua/refresh.py; don't edit by hand.
+# Written by tools/fa-lua/Refresh.cmake; don't edit by hand.
 # <SHA-256 of FAF's file> <game path> <replacement in this archive> <pull requests and local patches> <FAF branches>
 d9426e68a1b49a40e24ecc4a61893443c7ea2da366a8b24c7ff0c1ffa08362e1 /lua/keymap/hotbuild.lua files/d9426e68a1b4/lua/keymap/hotbuild.lua FAForever/fa#7415 deploy/faf,deploy/fafbeta
 73f1e6bd3283d165d54b82ad19dbef23a3e2c9fdaac951f16ab220b98c366c0e /lua/ui/controls/specialgrid.lua files/73f1e6bd3283/lua/ui/controls/specialgrid.lua FAForever/fa#7414,local:ui-specialgrid-holes deploy/faf
@@ -6,16 +6,18 @@ bb38f57908704a5144af99f42d5265512c52d74c46f82e30a246fa33f7501e79 /lua/ui/control
 bb4dd7672a4181c9afc4ae70e5d49a53bd42da6d76f8642e47d513e7b3ac0819 /lua/ui/controls/worldview.lua files/bb4dd7672a41/lua/ui/controls/worldview.lua FAForever/fa#7417 deploy/faf,deploy/fafbeta
 495417a37861def16a3f1a78341dcdf95892160e5158ad4e4ea323d24414ec29 /lua/ui/game/OffScreenIndicator.lua files/495417a37861/lua/ui/game/OffScreenIndicator.lua FAForever/fa#7416 deploy/faf,deploy/fafbeta
 2d999b6d02ac11f5304865f05b75166cab2674556cf23f03c834c2dafb19d76c /lua/ui/game/construction.lua files/2d999b6d02ac/lua/ui/game/construction.lua FAForever/fa#7414,local:ui-construction-memo deploy/faf
-b5b18174559b884d03674e9e60ff76853017561fbbb885a413d800aa0b083ee1 /lua/ui/game/construction.lua files/b5b18174559b/lua/ui/game/construction.lua local:ui-construction-memo deploy/fafbeta,deploy/fafdevelop,develop
+b5b18174559b884d03674e9e60ff76853017561fbbb885a413d800aa0b083ee1 /lua/ui/game/construction.lua files/b5b18174559b/lua/ui/game/construction.lua local:ui-construction-memo deploy/fafbeta
 feeb418dfed2395be3f4d9933ec07bc83c9319d974622b31df508d770e9846ad /lua/ui/game/cursor/depth.lua files/feeb418dfed2/lua/ui/game/cursor/depth.lua FAForever/fa#7417 deploy/faf,deploy/fafbeta
 b9f529e2dcfc07c01451841d10aa81bef605b4006e0715d31ecd188334b0d7ec /lua/ui/game/layouts/unitview_left.lua files/b9f529e2dcfc/lua/ui/game/layouts/unitview_left.lua FAForever/fa#7417 deploy/faf,deploy/fafbeta
 677a04fa0b5dc6351c215e909b5de2d1726917b9c27f1aebd0a96afa69779bc0 /lua/ui/game/layouts/unitview_mini.lua files/677a04fa0b5d/lua/ui/game/layouts/unitview_mini.lua FAForever/fa#7417 deploy/faf,deploy/fafbeta
 d754662518c5ff6d1a5d58b3c7b2b42cdb50d86a73a8232417943f7814249c8f /lua/ui/game/layouts/unitview_right.lua files/d754662518c5/lua/ui/game/layouts/unitview_right.lua FAForever/fa#7417 deploy/faf,deploy/fafbeta
-672996983e287b6ff9721a962c70d5cf06d16b0a3e08cf94895a67d631008d1e /lua/ui/game/orders.lua files/672996983e28/lua/ui/game/orders.lua FAForever/fa#7492,local:ui-orders-keep deploy/faf,deploy/fafbeta,deploy/fafdevelop,develop
-614cd418ef0f60257166dd5298667b6a8999a1eee75d6cf9f78d4ba3f0a52d8e /lua/ui/game/reclaim.lua files/614cd418ef0f/lua/ui/game/reclaim.lua local:ui-reclaim-labels deploy/fafdevelop,develop
+672996983e287b6ff9721a962c70d5cf06d16b0a3e08cf94895a67d631008d1e /lua/ui/game/orders.lua files/672996983e28/lua/ui/game/orders.lua FAForever/fa#7492,local:ui-orders-keep deploy/faf,deploy/fafbeta
+5ea46080600ae0068ce01042339554186569a75b018fdf62d639d97955e7a85f /lua/ui/game/reclaim.lua files/5ea46080600a/lua/ui/game/reclaim.lua local:ui-reclaim-labels develop
+614cd418ef0f60257166dd5298667b6a8999a1eee75d6cf9f78d4ba3f0a52d8e /lua/ui/game/reclaim.lua files/614cd418ef0f/lua/ui/game/reclaim.lua local:ui-reclaim-labels deploy/fafdevelop
 ec56b36a288ea414f9852d4c68ed87840f6e4fcd767f17e08a603c8afe098226 /lua/ui/game/reclaim.lua files/ec56b36a288e/lua/ui/game/reclaim.lua FAForever/fa#7415,local:ui-reclaim-labels deploy/faf,deploy/fafbeta
 46ce5856b0406b8572e0493f495ca67147f58cf50411503831e47d2f0db3f21e /lua/ui/game/selection.lua files/46ce5856b040/lua/ui/game/selection.lua FAForever/fa#7415 deploy/faf,deploy/fafbeta
-144775871373415504523a00371e167f0665a41efb89530d1f2f2216fca8025e /lua/ui/game/unitview.lua files/144775871373/lua/ui/game/unitview.lua local:ui-unitview-option-read deploy/fafbeta,deploy/fafdevelop,develop
+13e8c2b6e606f9c067d20583a64d7a7e23cbaee28409d13fbfc5a604fe1769cd /lua/ui/game/unitview.lua files/13e8c2b6e606/lua/ui/game/unitview.lua local:ui-unitview-option-read develop
+144775871373415504523a00371e167f0665a41efb89530d1f2f2216fca8025e /lua/ui/game/unitview.lua files/144775871373/lua/ui/game/unitview.lua local:ui-unitview-option-read deploy/fafbeta,deploy/fafdevelop
 d0b20f7480f786f580b09e33cb9d5a8f819cece510d1b85fb50ff10977456e8b /lua/ui/game/unitview.lua files/d0b20f7480f7/lua/ui/game/unitview.lua FAForever/fa#7418,local:ui-unitview-option-read deploy/faf
 695fdeaae78bfb705e1ea7999e7ae6d3db653136792f18417b148e485b94ee48 /lua/ui/lobby/autolobby/AutolobbyController.lua files/695fdeaae78b/lua/ui/lobby/autolobby/AutolobbyController.lua FAForever/fa#7401 deploy/faf
 4526830f68a4edf5e10149d6fce986c383f3db5c4e77b98e65b0ba98ddb3d6f5 /lua/ui/lobby/lobby.lua files/4526830f68a4/lua/ui/lobby/lobby.lua FAForever/fa#7401 deploy/faf

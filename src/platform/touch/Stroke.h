@@ -8,18 +8,24 @@
 
 namespace platform::touch::stroke
 {
-  /// What lifting the stroke gives: a route out, a patrol by a loop, or nothing; or, which no stroke's shape gives,
-  /// FAF's Distribute orders, the lift of the handle's rest where the game said its selection can.
+  /**
+   * What lifting the stroke gives: a route out, a patrol by a loop, or nothing; or, which no stroke's shape gives,
+   * FAF's Distribute orders, the lift of the handle's rest where the game said its selection can.
+   */
   constexpr int kRoute = 0;
   constexpr int kPatrol = 1;
   constexpr int kCancel = 2;
   constexpr int kDistribute = 3;
-  /// A stroke that ends this near its start is a loop: a patrol if it is longer than kPatrolMm, else taken back.
+  /**
+   * A stroke that ends this near its start is a loop: a patrol if it is longer than kPatrolMm, else taken back.
+   */
   constexpr float kLoopMm = 8;
   constexpr float kPatrolMm = 40;
 
-  /// What the stroke's end is on, as the game says (Griff.cpp StrokeAnswerTask): FAF's right click there, which the
-  /// world view decides by what the cursor is over, a panel or the minimap; 0 while it has not said.
+  /**
+   * What the stroke's end is on, as the game says (Griff.cpp StrokeAnswerTask): FAF's right click there, which the
+   * world view decides by what the cursor is over, a panel or the minimap; 0 while it has not said.
+   */
   constexpr int kEndMove = 1;
   constexpr int kEndAttack = 2;
   constexpr int kEndGuard = 3;
@@ -29,13 +35,17 @@ namespace platform::touch::stroke
   constexpr int kEndOther = 7;
   constexpr int kEndPanel = 8;
   constexpr int kEndMinimap = 9;
-  /// With it: engineers are selected; FAF offers its patrol for the selection (not for factories alone); FAF's
-  /// attack-move is armed (its orders panel's button), whose waypoints the route gives.
+  /**
+   * With it: engineers are selected; FAF offers its patrol for the selection (not for factories alone); FAF's
+   * attack-move is armed (its orders panel's button), whose waypoints the route gives.
+   */
   constexpr int kEndEngineers = 16;
   constexpr int kEndPatrolOffered = 32;
   constexpr int kEndAttackMove = 64;
 
-  /// What the screen says lifting gives, Griff's labels and FAF's own for what it decides otherwise.
+  /**
+   * What the screen says lifting gives, Griff's labels and FAF's own for what it decides otherwise.
+   */
   constexpr int kSaysRoute = 0;
   constexpr int kSaysAttackMove = 1;
   constexpr int kSaysCancel = 2;
@@ -47,22 +57,32 @@ namespace platform::touch::stroke
   constexpr int kSaysReclaim = 8;
   constexpr int kSaysCapture = 9;
   constexpr int kSaysOrder = 10;
-  /// FAF's own words for its key action G, key_desc_distribute_orders (keydescriptions.lua).
+  /**
+   * FAF's own words for its key action G, key_desc_distribute_orders (keydescriptions.lua).
+   */
   constexpr int kSaysDistribute = 11;
 
-  /// The length of the first `count` points of xs/ys.
+  /**
+   * The length of the first `count` points of xs/ys.
+   */
   [[nodiscard]] double Length(const float* xs, const float* ys, int count);
 
-  /// kRoute, kPatrol or kCancel for the first `count` points, `millimetre` pixels to a mm.
+  /**
+   * kRoute, kPatrol or kCancel for the first `count` points, `millimetre` pixels to a mm.
+   */
   [[nodiscard]] int Classify(const float* xs, const float* ys, int count, float millimetre);
 
-  /// What lifting gives, checked in this order, by what the end is on (kEnd and its flags, 0 unknown) and the stroke's
-  /// mode: a panel gives nothing, the minimap its place; then a loop; then FAF's order there: an attack.
+  /**
+   * What lifting gives, checked in this order, by what the end is on (kEnd and its flags, 0 unknown) and the stroke's
+   * mode: a panel gives nothing, the minimap its place; then a loop; then FAF's order there: an attack.
+   */
   [[nodiscard]] int Meaning(int end, int mode);
 
-  /// Writes the waypoints of the first `count` points of xs/ys into outX/outY, which have room for `room`, and returns
-  /// how many: about one every `step` along the straight, and every corner the finger drew, ending on the stroke's end.
-  /// Where there is no room for all, those between the corners stand further apart.
+  /**
+   * Writes the waypoints of the first `count` points of xs/ys into outX/outY, which have room for `room`, and returns
+   * how many: about one every `step` along the straight, and every corner the finger drew, ending on the stroke's end.
+   * Where there is no room for all, those between the corners stand further apart.
+   */
   int Waypoints(
     const float* xs,
     const float* ys,

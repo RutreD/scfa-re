@@ -16,6 +16,7 @@
 #include <vector>
 
 #include "scfa/core/containers/String.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/FileStream.h"
 #include "scfa/core/utils/Logging.h"
@@ -242,8 +243,10 @@ namespace
     return true;
   }
 
-  // Added in our engine implementation: the lock ReadEntry holds for one entry, one of a
-  // fixed set chosen by the entry's address (with no room for one per entry).
+  /**
+   * Added in our engine implementation: the lock ReadEntry holds for one entry, one of a
+   * fixed set chosen by the entry's address (with no room for one per entry).
+   */
   [[nodiscard]] std::mutex& EntryLock(
     const void* const entry
   )
@@ -590,7 +593,7 @@ namespace moho
 
   namespace
   {
-#if SCFA_ARCH_X86
+#if SCFA_ARCH_X86 // res_ZipKeepData
     bool gKeepEntryData = true;
 #else
     bool gKeepEntryData = false;
@@ -618,7 +621,9 @@ namespace moho
 
     thread_local std::vector<KeptArchive>* tKeptArchives = nullptr;
 
-    /** This thread's open stream for `zipPath`, opened on first use; null outside a read scope. */
+    /**
+     * This thread's open stream for `zipPath`, opened on first use; null outside a read scope.
+     */
     [[nodiscard]] scfa::Stream* KeptArchiveStream(
       const fa::string& zipPath
     )
@@ -768,13 +773,21 @@ namespace moho
       inflateState.next_out = reinterpret_cast<Bytef*>(uncompressedBytes.data());
       inflateState.avail_out = static_cast<uInt>(entry.mUncompressedSize);
 
-      if (inflateInit2_(&inflateState, -15, "1.2.3", sizeof(z_stream)) != Z_OK) {
+      const int begun = inflateInit2(&inflateState, -15);
+      if (begun == Z_MEM_ERROR) {
+        scfa::MemoryRefused::Throw(0); // Added in our engine implementation (issue #1415): no fault of the archive
+      }
+      if (begun != Z_OK) {
         scfa::Logf("%s(%s): inflateInit2 errors", mPath.c_str(), entry.mName.c_str());
         return {};
       }
 
       // A stream that ends early leaves the rest of the memory unwritten, so it counts as damaged too.
       const int inflateResult = inflate(&inflateState, Z_FINISH);
+      if (inflateResult == Z_MEM_ERROR) {
+        (void)inflateEnd(&inflateState);
+        scfa::MemoryRefused::Throw(0);
+      }
       if (inflateResult != Z_STREAM_END || inflateState.avail_out != 0) {
         scfa::Logf("%s(%s): inflate errors (err=%d)", mPath.c_str(), entry.mName.c_str(), inflateResult);
         (void)inflateEnd(&inflateState);

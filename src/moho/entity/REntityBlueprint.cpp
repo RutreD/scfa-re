@@ -15,8 +15,10 @@
 
 namespace moho
 {
-  // Added in our engine implementation (dedicated-server plan WPL.4), declared in
-  // CD3DBatchTexture.h.
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4), declared in
+   * CD3DBatchTexture.h.
+   */
   BatchTextureFromFileHook sBatchTextureFromFile = nullptr;
 
   scfa::RType* REntityBlueprint::sType = nullptr;
@@ -86,7 +88,9 @@ namespace moho
 
   namespace
   {
-    // The inlined float ceil; the low byte is stored.
+    /**
+     * The inlined float ceil; the low byte is stored.
+     */
     [[nodiscard]] std::uint8_t RoundExtentUpToCellCount(
       const float extent
     ) noexcept
@@ -94,7 +98,9 @@ namespace moho
       return static_cast<std::uint8_t>(fa::CeilToIntX87(extent));
     }
 
-    /** Where a non-absolute `StrategicIconName` is resolved from. */
+    /**
+     * Where a non-absolute `StrategicIconName` is resolved from.
+     */
     constexpr const char* kStrategicIconDirectory = "/textures/ui/common/game/strategicicons/";
 
     /**

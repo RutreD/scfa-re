@@ -23,11 +23,15 @@
 namespace
 {
 
-  // Height-sample word scale (1/128) applied when converting stored 16-bit
-  // terrain samples into world-space elevation.
+  /**
+   * Height-sample word scale (1/128) applied when converting stored 16-bit
+   * terrain samples into world-space elevation.
+   */
   constexpr float kHeightSampleScale = 1.0f / 128.0f;
 
-  // Number of grid-line samples per world cell before decimation kicks in.
+  /**
+   * Number of grid-line samples per world cell before decimation kicks in.
+   */
   constexpr int kGridLineSampleDecimationLimit = 10;
 
   /**
@@ -114,8 +118,10 @@ namespace
     }
   }
 
-  // Integer cell rectangle (in height-field sample units) covered by one decal
-  // pass.
+  /**
+   * Integer cell rectangle (in height-field sample units) covered by one decal
+   * pass.
+   */
   struct GridCellRect
   {
     int xMin = 0;
@@ -124,9 +130,11 @@ namespace
     int zMax = 0;
   };
 
-  // Per-pass decal parameters: the occupancy bit-grid to sample, the ARGB color
-  // used for set/clear lanes, and the world-space cell stride. Matches the
-  // `{maskGrid, colorSet, colorClear, stride}` stack block.
+  /**
+   * Per-pass decal parameters: the occupancy bit-grid to sample, the ARGB color
+   * used for set/clear lanes, and the world-space cell stride. Matches the
+   * `{maskGrid, colorSet, colorClear, stride}` stack block.
+   */
   struct GridCellDecalParams
   {
     const scfa::BitArray2D* maskGrid = nullptr;

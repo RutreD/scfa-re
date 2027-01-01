@@ -15,7 +15,9 @@ namespace scfa::remote
   class CSecondHostRule
   {
   public:
-    /** Longer than this between two checks, and the time before the later one doesn't count as silence. */
+    /**
+     * Longer than this between two checks, and the time before the later one doesn't count as silence.
+     */
     static constexpr std::uint64_t kCheckGapUs = 500'000;
 
     /**

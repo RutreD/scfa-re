@@ -19,6 +19,7 @@
 #include "netlink/Json.h"
 #include "netlink/Link.h"
 #include "netlink/Signal.h"
+#include "netlink/WebRtc.h"
 
 #include <algorithm>
 #include <atomic>
@@ -51,8 +52,10 @@ namespace
     EXPECT_TRUE(ok) << what;
   }
 
-  // The shipped adapter's onIceMsg payload as it writes it (one candidate kept, the address
-  // moved to the documentation range).
+  /**
+   * The shipped adapter's onIceMsg payload as it writes it (one candidate kept, the address
+   * moved to the documentation range).
+   */
   constexpr const char* kJavaMessage =
     R"({"srcId":101,"destId":102,"password":"6cmvb8d7e03sma550p6dtta5vn","ufrag":"eb31i1k68fj1m5",)"
     R"("candidates":[{"foundation":"1","protocol":"udp","priority":2130706431,"ip":"192.0.2.77","port":6271,)"
@@ -129,6 +132,17 @@ namespace
       );
       Check(s.size() == 3 && s[1].kind == IceServer::Kind::Stun && s[1].port == 3478, "opaque stun: url");
       Check(s.size() == 3 && s[2].host == "::1" && s[2].port == 19302, "bracketed IPv6 and the url key");
+      Check(scfa::netlink::IceServerList(*list) == &*list, "a bare list of ICE servers");
+    }
+    for (const char* const key : {"servers", "iceServers"}) {
+      const auto session =
+        ParseJson(std::string(R"({"id":"g1","forceRelay":false,")") + key + R"(":[{"url":"stun:h1"}]})");
+      const JsonValue* const list = scfa::netlink::IceServerList(*session);
+      Check(list != nullptr && ParseIceServers(*list).size() == 1, "the ICE servers of a session");
+    }
+    {
+      const auto nothing = ParseJson(R"({"servers":"h1"})");
+      Check(scfa::netlink::IceServerList(*nothing) == nullptr, "a session without a list of ICE servers");
     }
   }
 
@@ -245,8 +259,10 @@ namespace
     a.link->Close();
     b.link->Close();
   }
-  // Issue #240: two of our links with the redundant lane, dropping 10 % of the lane's datagrams each way. Repeats bring
-  // nearly every game datagram through, each once.
+  /**
+   * Issue #240: two of our links with the redundant lane, dropping 10 % of the lane's datagrams each way. Repeats bring
+   * nearly every game datagram through, each once.
+   */
   void LaneTest(
     const std::string& bind,
     const int count
@@ -359,9 +375,11 @@ namespace
     b.link->Close();
   }
 
-  // Two links with the given options: connect, wait for `ready` (or 10 s),
-  // send `count` 400-byte datagrams each way, let them settle. Datagrams are
-  // checked as in LoopbackTest; `invalid` counts first bytes neither side knew.
+  /**
+   * Two links with the given options: connect, wait for `ready` (or 10 s),
+   * send `count` 400-byte datagrams each way, let them settle. Datagrams are
+   * checked as in LoopbackTest; `invalid` counts first bytes neither side knew.
+   */
   struct PairResult
   {
     bool connected = false;
@@ -484,8 +502,10 @@ namespace
     return static_cast<std::size_t>(std::unique(v.begin(), v.end()) - v.begin());
   }
 
-  // Link::Tick starts WebRTC holding the link's mutex and libjuice's registry lock is taken inside; the poll thread
-  // holds that lock while it delivers lane datagrams.
+  /**
+   * Link::Tick starts WebRTC holding the link's mutex and libjuice's registry lock is taken inside; the poll thread
+   * holds that lock while it delivers lane datagrams.
+   */
   void LaneWebRtcSetupTest(
     const std::string& bind
   )
@@ -599,8 +619,10 @@ namespace
     Check(allOpen, "7 links set up WebRTC with the lane on and traffic flowing, 8 times, without freezing");
   }
 
-  // Issue #234: two marked links find each other ours; a marked link and an unmarked one (as a Java adapter peer looks)
-  // never do, and the unmarked one never gets a probe.
+  /**
+   * Issue #234: two marked links find each other ours; a marked link and an unmarked one (as a Java adapter peer looks)
+   * never do, and the unmarked one never gets a probe.
+   */
   void OurPeerTest(
     const std::string& bind
   )
@@ -624,8 +646,10 @@ namespace
     Check(mixed.atA.size() == 200 && mixed.atB.size() == 200 && mixed.corrupt == 0, "and game datagrams still flow");
   }
 
-  // STUN and TURN servers that never answer (192.0.2.1 is reserved, RFC 5737) keep libjuice gathering for 23.5 s. The
-  // links still connect by what they found, in time for the offerer's wait for an answer.
+  /**
+   * STUN and TURN servers that never answer (192.0.2.1 is reserved, RFC 5737) keep libjuice gathering for 23.5 s. The
+   * links still connect by what they found, in time for the offerer's wait for an answer.
+   */
   void SilentIceServerTest(
     const std::string& bind
   )
@@ -648,8 +672,10 @@ namespace
     Check(r.atA.size() == 200 && r.atB.size() == 200 && r.corrupt == 0, "and carry game datagrams");
   }
 
-  // Issue #235: with duplicateGapMs 0 every game datagram goes out twice; the
-  // link hands both copies on (the game drops the second by its sequence).
+  /**
+   * Issue #235: with duplicateGapMs 0 every game datagram goes out twice; the
+   * link hands both copies on (the game drops the second by its sequence).
+   */
   void DuplicateTest(
     const std::string& bind
   )
@@ -679,8 +705,10 @@ namespace
     Check(d.connected && d.atB.size() == 1000 && Distinct(d.atB) == 500, "a copy 20 ms later arrives too");
   }
 
-  // Issue #529: the offerer's echo watchdog. The answerer turns no echo around but sends a game datagram every 100 ms
-  // for 13 s: with aliveFromData the link stays up on those datagrams.
+  /**
+   * Issue #529: the offerer's echo watchdog. The answerer turns no echo around but sends a game datagram every 100 ms
+   * for 13 s: with aliveFromData the link stays up on those datagrams.
+   */
   bool EchoWatchdogLost(
     const std::string& bind,
     const bool aliveFromData
@@ -767,8 +795,10 @@ namespace
     Check(EchoWatchdogLost(bind, false), "watchdog: without it the link ends after 10 s without an echo answer");
   }
 
-  // Issue #239: two of our links that both offer WebRTC move game datagrams
-  // onto a data channel.
+  /**
+   * Issue #239: two of our links that both offer WebRTC move game datagrams
+   * onto a data channel.
+   */
   void WebRtcTest(
     const std::string& bind
   )
@@ -791,7 +821,9 @@ namespace
     Check(r.atA.size() == 1000 && r.atB.size() == 1000 && r.corrupt == 0, "and arrives unaltered");
   }
 
-  // Issue #289: the key mark in the ufrag and the keys made from it.
+  /**
+   * Issue #289: the key mark in the ufrag and the keys made from it.
+   */
   void KeyUnitTests()
   {
     LinkKeyPair a;
@@ -837,8 +869,10 @@ namespace
     Check(!unset.Derive(a.Public(), true), "keys: a pair never generated gives none");
   }
 
-  // Issue #289: two links with the lane seal it with keys from each other's
-  // ufrag; one that doesn't offer keys still gets the lane, plain.
+  /**
+   * Issue #289: two links with the lane seal it with keys from each other's
+   * ufrag; one that doesn't offer keys still gets the lane, plain.
+   */
   void EncryptedLaneTest(
     const std::string& bind
   )
@@ -850,18 +884,20 @@ namespace
     const PairResult r = RunPair(o, o, 1000, [](Link& a, Link& b) {
       return a.GetStats().laneEncrypted && b.GetStats().laneEncrypted;
     });
-    std::println(
-      "  encrypted lane: offerer got {}, answerer {}; unauthenticated dropped {} / {}",
-      r.atA.size(),
-      r.atB.size(),
-      static_cast<unsigned long long>(r.a.laneUnauthenticated),
-      static_cast<unsigned long long>(r.b.laneUnauthenticated)
-    );
+    std::println("  encrypted lane: offerer got {}, answerer {}", r.atA.size(), r.atB.size());
     Check(r.ready && r.a.laneEncrypted && r.b.laneEncrypted, "both links seal the lane");
     Check(
       Distinct(r.atA) == 1000 && Distinct(r.atB) == 1000 && r.corrupt == 0, "every game datagram arrives unaltered"
     );
-    Check(r.a.laneUnauthenticated == 0 && r.b.laneUnauthenticated == 0, "no lane datagram refused");
+    // Nothing is lost here, so all that comes is new: a lane made twice numbers its datagrams from 1 twice, and the
+    // peer drops the second ones as duplicates.
+    std::println("    offerer: {}", r.a.laneReceived.Text());
+    std::println("    answerer: {}", r.b.laneReceived.Text());
+    Check(
+      r.a.laneReceived.Total() == r.a.laneReceived[scfa::remote::net::DatagramFate::Accepted] &&
+        r.b.laneReceived.Total() == r.b.laneReceived[scfa::remote::net::DatagramFate::Accepted],
+      "no lane datagram refused"
+    );
 
     LinkOptions plain = o;
     plain.encrypt = false; // the ufrag an older build sends: fnl+c+<token>
@@ -902,8 +938,10 @@ namespace
     Check(Distinct(x.atA) == 1000 && Distinct(x.atB) == 1000 && x.corrupt == 0, "and game datagrams still flow");
   }
 
-  // Issue #321: Reconnect on either end drops a sealed connection and the offerer starts a new attempt; after GameEnded
-  // it does nothing.
+  /**
+   * Issue #321: Reconnect on either end drops a sealed connection and the offerer starts a new attempt; after GameEnded
+   * it does nothing.
+   */
   void ReconnectTest(
     const std::string& bind,
     const bool onOfferer
@@ -997,7 +1035,10 @@ namespace
       PathChoice direct;
       direct.mode = PathChoice::Mode::NoRelay;
       a->Reconnect(direct);
-      const double back = waitFor(20, sealedUp);
+      // The link takes the path at its next tick, and with it drops the connection that can be up again by now.
+      const double back = waitFor(20, [&] {
+        return a->GetStats().choice == direct && sealedUp();
+      });
       const LinkStats s = a->GetStats();
       std::println(
         "  reconnect with 'no relay': connected {:d} after {:.1f} s, path {}/{}, picked {}",
@@ -1019,8 +1060,10 @@ namespace
     b->Close();
   }
 
-  // Issue #275: an answer with no candidate the offerer may use (here: the offerer takes relayed
-  // candidates only, and there is no relay) ends the attempt at once, not after kCheckTimeout.
+  /**
+   * Issue #275: an answer with no candidate the offerer may use (here: the offerer takes relayed
+   * candidates only, and there is no relay) ends the attempt at once, not after kCheckTimeout.
+   */
   void EmptyAnswerTest(
     const std::string& bind
   )
@@ -1084,8 +1127,10 @@ namespace
     b->Close();
   }
 
-  // Issue #289, for a packet capture: sends `count` datagrams that hold a readable marker each way, on a lane that is
-  // sealed (sealed=true) or plain, and prints the ufrags signalled.
+  /**
+   * Issue #289, for a packet capture: sends `count` datagrams that hold a readable marker each way, on a lane that is
+   * sealed (sealed=true) or plain, and prints the ufrags signalled.
+   */
   int MarkerRun(
     const std::string& bind,
     const bool sealed,
@@ -1311,6 +1356,13 @@ int main(
 )
 {
   ::testing::InitGoogleTest(&argc, argv);
+  struct EndOfTheLibrary
+  {
+    ~EndOfTheLibrary()
+    {
+      EndWebRtcLibrary(); // before exit(), as the game does
+    }
+  } const end;
   std::string marker;
   for (int i = 1; i + 1 < argc; i += 2) {
     if (std::strcmp(argv[i], "--bind") == 0) {

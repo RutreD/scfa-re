@@ -36,9 +36,13 @@ namespace fa::x87::fast
   using Lanes = FloatLanes;
   using Mask = std::int32_t __attribute__((ext_vector_type(4)));
 
-  /// The largest float a lost product can round to.
+  /**
+   * The largest float a lost product can round to.
+   */
   constexpr float kLeastNormal = 0x1p-126f;
-  /// Values from here up absorb a lost product.
+  /**
+   * Values from here up absorb a lost product.
+   */
   constexpr float kAbsorbs = 0x1p-100f;
   constexpr float kInfinity = __builtin_inff();
 
@@ -49,7 +53,9 @@ namespace fa::x87::fast
     return __builtin_fabsf(v) < kInfinity;
   }
 
-  /// Whether the float product p = a * b may have lost bits below the range.
+  /**
+   * Whether the float product p = a * b may have lost bits below the range.
+   */
   [[nodiscard, gnu::always_inline]] inline bool Lost(
     const float p,
     const float a,
@@ -68,7 +74,9 @@ namespace fa::x87::fast
     return (__builtin_elementwise_abs(p) <= kLeastNormal) & (a != 0.0f) & (b != 0.0f);
   }
 
-  /// source * scale, stored as three floats.
+  /**
+   * source * scale, stored as three floats.
+   */
   [[nodiscard, gnu::always_inline]] inline bool ScaleLanes(
     float* const destX,
     float* const destY,
@@ -88,7 +96,9 @@ namespace fa::x87::fast
     return true;
   }
 
-  /// The three lanes are read before the first is stored, unlike the x87's: false where that shows.
+  /**
+   * The three lanes are read before the first is stored, unlike the x87's: false where that shows.
+   */
   [[nodiscard, gnu::always_inline]] inline bool ScaleVector(
     float* const dest,
     const float* const source,
@@ -99,7 +109,9 @@ namespace fa::x87::fast
       ScaleLanes(&dest[0], &dest[1], &dest[2], Lanes{source[0], source[1], source[2], 0.0f}, scale);
   }
 
-  /// length / sqrt(lengthSq) as a factor. The root of a float is always inside the range.
+  /**
+   * length / sqrt(lengthSq) as a factor. The root of a float is always inside the range.
+   */
   [[nodiscard, gnu::always_inline]] inline bool LengthFactor(
     const float length,
     const float lengthSq,
@@ -121,7 +133,9 @@ namespace fa::x87::fast
     return LengthFactor(length, lengthSq, factor) && ScaleVector(dest, source, factor);
   }
 
-  /// @pre x, y and z are three different floats.
+  /**
+   * @pre x, y and z are three different floats.
+   */
   [[nodiscard, gnu::always_inline]] inline bool ScaleVectorMaxLength(
     float* const x,
     float* const y,
@@ -179,10 +193,12 @@ namespace fa::x87::fast
     return quotient > kLeastNormal && ScaleVector(dest, source, __builtin_elementwise_sqrt(quotient));
   }
 
-  /// @name A length of zero (a unit told to stop)
-  /// The routines above decline it, as a test for it would cost every other call up to a cycle. The factor is an exact
-  /// zero, or a NaN, whose products ScaleLanes() declines. False for any other length.
-  /// @{
+  /**
+   * @name A length of zero (a unit told to stop)
+   * The routines above decline it, as a test for it would cost every other call up to a cycle. The factor is an exact
+   * zero, or a NaN, whose products ScaleLanes() declines. False for any other length.
+   * @{
+   */
   [[nodiscard, gnu::always_inline]] inline bool ScaleVectorToZeroLength(
     float* const dest,
     const float* const source,
@@ -193,7 +209,9 @@ namespace fa::x87::fast
     return length == 0.0f && ScaleVector(dest, source, length / __builtin_elementwise_sqrt(lengthSq));
   }
 
-  /// @pre x, y and z are three different floats.
+  /**
+   * @pre x, y and z are three different floats.
+   */
   [[nodiscard, gnu::always_inline]] inline bool ScaleVectorMaxZeroLength(
     float* const x,
     float* const y,
@@ -216,9 +234,13 @@ namespace fa::x87::fast
     return target[0] == 0.0f && target[1] == 0.0f && target[2] == 0.0f &&
       ScaleVector(dest, source, __builtin_elementwise_sqrt(0.0f / sourceLengthSq));
   }
-  /// @}
+  /**
+   * @}
+   */
 
-  /// h00 + (h01 - h00) fz, h10 + fz (h11 - h10), then between the two by fx.
+  /**
+   * h00 + (h01 - h00) fz, h10 + fz (h11 - h10), then between the two by fx.
+   */
   [[nodiscard, gnu::always_inline]] inline bool BilinearHeight(
     const float h00,
     const float h01,
@@ -296,7 +318,9 @@ namespace fa::x87::fast
     return !midpoint && !lost && IsFinite(out);
   }
 
-  /// Lanes that are zero or at least `least` in size, and not NaN.
+  /**
+   * Lanes that are zero or at least `least` in size, and not NaN.
+   */
   [[nodiscard, gnu::always_inline]] inline Mask ZeroOrFrom(
     const float least,
     const Lanes v
@@ -305,7 +329,9 @@ namespace fa::x87::fast
     return (v == 0.0f) | (__builtin_elementwise_abs(v) >= least);
   }
 
-  /// How BoxRadiiOnAxes() checks that no product was lost.
+  /**
+   * How BoxRadiiOnAxes() checks that no product was lost.
+   */
   enum class BoxCheck : std::uint8_t
   {
     Operands, ///< By the size of what is multiplied: cheap, and enough for boxes of any usual tilt.

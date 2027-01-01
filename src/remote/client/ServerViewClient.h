@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <span>
@@ -49,10 +50,14 @@ namespace scfa::remote::client
     bool fogOfWar = true;
   };
 
-  /** Reads a whole `GameInfo` message (its kind byte first). */
+  /**
+   * Reads a whole `GameInfo` message (its kind byte first).
+   */
   [[nodiscard]] bool ReadGameInfo(std::span<const std::uint8_t> message, SServerGameInfo& out);
 
-  /** One `View` message, as spans into its bytes: beat, entity counts, then the five lanes. */
+  /**
+   * One `View` message, as spans into its bytes: beat, entity counts, then the five lanes.
+   */
   struct SViewMessage
   {
     std::uint32_t beat = 0;
@@ -65,13 +70,15 @@ namespace scfa::remote::client
     std::span<const std::uint8_t> lua;
     std::span<const std::uint8_t> poses; // plan WP8.1: the sixth lane, when the server sends poses
     bool hasPoses = false;
-    std::span<const std::uint8_t> effects; // plan WP9.1 step 3: the seventh (wire/EffectLane.h); empty: no op
+    std::span<const std::uint8_t> effects;  // plan WP9.1 step 3: the seventh (wire/EffectLane.h); empty: no op
     std::span<const std::uint8_t> commands; // plan WP5.14: the eighth (wire/CommandLane.h); empty: no change
     bool hasCommands = false;               // the server sends command records
     std::span<const std::uint8_t> decals;   // the ninth (wire/DecalSoundLanes.h); empty: no change
     std::span<const std::uint8_t> sounds;   // the tenth; empty: no sound
     std::int32_t pausedBy = -1;             // the eleventh: who paused the game (`SSyncData::mPausedBy`), or -1
     std::int8_t ticked = -1;                // and whether the sim ticked in the beat (wire/BeatState.h); -1: not said
+    std::int32_t stood = -1;                // and the beats the game has stood so far; -1: not said
+    std::span<const std::uint8_t> movement; // lane 13: land movement attachments by effect op index
     std::span<const std::uint8_t> paths;    // #795, the twelfth: own units' paths (wire/PathLane.h); empty: no change
     std::uint32_t lanesSkipped = 0;         // lanes after those this build knows, skipped
   };
@@ -82,7 +89,9 @@ namespace scfa::remote::client
    */
   [[nodiscard]] bool ReadViewMessage(std::span<const std::uint8_t> message, SViewMessage& out);
 
-  /** One `SessionTables` message, its record as a span into its bytes. */
+  /**
+   * One `SessionTables` message, its record as a span into its bytes.
+   */
   struct STablesMessage
   {
     std::uint32_t beat = 0;
@@ -90,7 +99,9 @@ namespace scfa::remote::client
     std::span<const std::uint8_t> record; // empty with a reset
   };
 
-  /** Reads a whole `SessionTables` message (its kind byte first). */
+  /**
+   * Reads a whole `SessionTables` message (its kind byte first).
+   */
   [[nodiscard]] bool ReadTablesMessage(std::span<const std::uint8_t> message, STablesMessage& out);
 
   /**
@@ -109,8 +120,10 @@ namespace scfa::remote::client
     std::uint64_t gridLanes = 0;
     std::uint64_t gridFailures = 0;
     std::uint64_t blueprintsKnown = 0;
-    // The server's tables by name (`ContentNames`), once taken: how many of their blueprints and meshes this client's
-    // rules don't have (entities naming those aren't shown).
+    /**
+     * The server's tables by name (`ContentNames`), once taken: how many of their blueprints and meshes this client's
+     * rules don't have (entities naming those aren't shown).
+     */
     bool serverContent = false;
     std::uint64_t blueprintsMissing = 0;
     std::uint64_t meshesMissing = 0;
@@ -134,7 +147,9 @@ namespace scfa::remote::client
   class CServerViewClient
   {
   public:
-    /** `rules`: the client's own, from its own load of the match's map and mods; must outlive this. */
+    /**
+     * `rules`: the client's own, from its own load of the match's map and mods; must outlive this.
+     */
     CServerViewClient(moho::RRuleGameRules& rules, const SServerGameInfo& info);
 
     /**
@@ -144,9 +159,43 @@ namespace scfa::remote::client
      */
     bool UseServerContent(moho::RRuleGameRules& rules, const wire::SContentTables& tables);
 
-    /** One view into `packet`'s entity lanes (a fresh packet: nothing else to start from), and its army and grid lanes.
+    /**
+     * One view into `packet`'s entity lanes (a fresh packet: nothing else to start from), and its army and grid lanes.
      */
     bool Apply(const SViewMessage& view, moho::SSyncData& packet);
+
+    /**
+     * Queues decoding and merging of one view's own and team frames on a background thread (strict FIFO order).
+     * Must be matched with `Apply` for the same beat in arrival order.
+     */
+    void QueueDecode(std::uint32_t beat, std::span<const std::uint8_t> own, std::span<const std::uint8_t> team);
+
+    /**
+     * Whether `beat` can be passed to `Apply` without waiting on the async decode worker (either no decoder is
+     * active, the decoded result for `beat` is already queued, or the worker is completely idle).
+     */
+    [[nodiscard]] bool IsDecodeReady(std::uint32_t beat) const noexcept;
+
+    /**
+     * False when the system refused the decode thread: `Apply` decodes each view itself then.
+     */
+    [[nodiscard]] bool DecodesAhead() const noexcept
+    {
+      return mDecoder != nullptr;
+    }
+
+    /**
+     * What the decode thread spent on the view last applied, hashes included; 0 when `Apply` decoded it itself.
+     */
+    [[nodiscard]] double DecodeMs() const noexcept
+    {
+      return mDecodeMs;
+    }
+
+    /**
+     * Joins the background decode thread if running.
+     */
+    void StopDecoder() noexcept;
     /**
      * A `SessionTables` message (plan WP11 step 4): the sounds, names, deposits and terrain edits the views after it
      * name. A reset forgets the tables: the server sends every record again from the first.
@@ -187,19 +236,32 @@ namespace scfa::remote::client
     {
       return mRebuilder->Stats();
     }
-    /** Plan WP10.9: what the client holds, as the session was last given it (for a made-up beat). */
+    /**
+     * Plan WP10.9: what the client holds, as the session was last given it (for a made-up beat).
+     */
     [[nodiscard]] const CSyncRebuilder& Rebuilder() const noexcept
     {
       return *mRebuilder;
     }
-    /** The last merged frame shown. */
+    /**
+     * The last merged frame shown.
+     */
     [[nodiscard]] const wire::SViewFrame* Shown() const noexcept
     {
       return mRebuilder->Baseline();
     }
     [[nodiscard]] std::uint64_t BlipsLeftOut() const noexcept
     {
-      return mMerger.BlipsLeftOut();
+      return mDecoder != nullptr ? mAsyncBlipsLeftOut : mMerger.BlipsLeftOut();
+    }
+    /**
+     * Issue #721: the hashes of the frames held after the view last applied, for the server's `ViewCheck`. The decode
+     * thread, which may hold later frames by now, works them out on the beats that a server checks (`ChecksBeat`) and
+     * for a whole view; none for another beat.
+     */
+    [[nodiscard]] std::optional<SFrameHashes> HeldHashes() const noexcept
+    {
+      return mDecoder != nullptr ? mAsyncHeld : std::optional<SFrameHashes>(mMerger.HeldHashes());
     }
     /**
      * Plan WP9.3: each view's effects lane, applied after its frames: entities checked against the frame shown (or the
@@ -223,7 +285,9 @@ namespace scfa::remote::client
      * run on this client over `world`'s cameras and map, tick once each view, and their particles.
      */
     void HostEffects(moho::RRuleGameRules& rules, SEffectHostWorld world);
-    /** The hosted effects (`HostEffects`), or null. */
+    /**
+     * The hosted effects (`HostEffects`), or null.
+     */
     [[nodiscard]] const CClientEffects* Hosted() const noexcept
     {
       return mHosted.get();
@@ -232,7 +296,9 @@ namespace scfa::remote::client
     {
       return mHosted.get();
     }
-    /** Where the hosted effects that follow an own unit place it (`CClientEffects::SetLead`). */
+    /**
+     * Where the hosted effects that follow an own unit place it (`CClientEffects::SetLead`).
+     */
     void SetEffectLead(CClientEffects::LeadFn lead);
     /**
      * Added in our engine implementation: `applied(view, packet)` once a view's frame is in `packet`, before its
@@ -248,9 +314,13 @@ namespace scfa::remote::client
     ~CServerViewClient();
 
   private:
-    /** The decals and sounds lanes into the packet's `mAddDecals`, `mRemoveDecals` and `mAudioRequests`. */
+    /**
+     * The decals and sounds lanes into the packet's `mAddDecals`, `mRemoveDecals` and `mAudioRequests`.
+     */
     void ApplyDecalsAndSounds(const SViewMessage& view, moho::SSyncData& packet);
-    /** Whether the frame shown holds an entity with this id; `orRemoved`: or the one before it did. */
+    /**
+     * Whether the frame shown holds an entity with this id; `orRemoved`: or the one before it did.
+     */
     [[nodiscard]] bool HoldsEntity(std::int32_t id, bool orRemoved) const;
 
     using SEffectTarget = CEffectCountTarget<
@@ -263,6 +333,7 @@ namespace scfa::remote::client
     std::unique_ptr<wire::CSessionTableReaders> mTables;
     std::unique_ptr<CSyncRebuilder> mRebuilder;
     CViewFrameMerger mMerger;
+    wire::SViewFrame mMerged; // each view's merged frame, written over the one shown before the last
     std::vector<wire::SArmyRecord> mArmies;
     bool mHaveArmies = false;
     std::vector<wire::SGridSlot> mGrids;
@@ -276,8 +347,16 @@ namespace scfa::remote::client
     CClientEffects::LeadFn mEffectLead; // `SetEffectLead`, kept for `HostEffects`
     std::function<void(const SViewMessage&, const moho::SSyncData&)> mFrameApplied; // `SetFrameAppliedHandler`
     wire::CDecalLaneReceiver mDecals;
-    // The sim's loops as this client plays them: a handle of its own for each (the user side keeps the cue in it).
+    /**
+     * The sim's loops as this client plays them: a handle of its own for each (the user side keeps the cue in it).
+     */
     std::unordered_map<std::uint32_t, moho::HSound*> mLoops;
     std::vector<std::pair<std::uint32_t, moho::HSound*>> mStoppedLoops; // freed some beats after their stop
+    struct SAsyncDecoder;
+    std::unique_ptr<SAsyncDecoder> mDecoder;
+    bool mDecoderRefused = false;           // the system gave no thread for it: not asked for again
+    std::uint64_t mAsyncBlipsLeftOut = 0;   // cached from the decode thread on the main thread
+    double mDecodeMs = 0.0;                 // `DecodeMs`
+    std::optional<SFrameHashes> mAsyncHeld; // `HeldHashes`, from the decode thread
   };
 } // namespace scfa::remote::client

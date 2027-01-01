@@ -11,14 +11,22 @@ namespace moho::water::falls
   namespace
   {
     constexpr float kTwoPi = 6.2831853f;
-    // The pull the particle renderer's own gravity flag gives (0.02 a tick squared) in metres a second squared.
+    /**
+     * The pull the particle renderer's own gravity flag gives (0.02 a tick squared) in metres a second squared.
+     */
     constexpr float kGravity = 2.0f;
-    // A fall of this drop (units) is the size the tuned particle sizes and speeds are for.
+    /**
+     * A fall of this drop (units) is the size the tuned particle sizes and speeds are for.
+     */
     constexpr float kReferenceDrop = 7.5f;
-    // The foam a step of the simulation gets from one source at the foot of a fall, and from one rapid.
+    /**
+     * The foam a step of the simulation gets from one source at the foot of a fall, and from one rapid.
+     */
     constexpr float kFallFoam = 0.003f;
     constexpr float kRapidFoam = 0.0008f;
-    // One foam source for every this much of a fall's width.
+    /**
+     * One foam source for every this much of a fall's width.
+     */
     constexpr float kFoamSpacing = 3.0f;
     constexpr int kMaxStripsPerFall = 64;
 
@@ -31,8 +39,10 @@ namespace moho::water::falls
       return v < lo ? lo : (v > hi ? hi : v);
     }
 
-    // How fast the water of the middle of the channel leaves the lip (units a second): a deeper fall means a bigger
-    // river above it, and a bigger river runs faster.
+    /**
+     * How fast the water of the middle of the channel leaves the lip (units a second): a deeper fall means a bigger
+     * river above it, and a bigger river runs faster.
+     */
     [[nodiscard]] float LipSpeed(
       const float drop
     ) noexcept
@@ -40,7 +50,9 @@ namespace moho::water::falls
       return Clamp(0.55f + 0.03f * drop, 0.55f, 1.1f);
     }
 
-    // How long the water takes to fall `drop` units under `kGravity` from rest (it leaves the lip horizontally).
+    /**
+     * How long the water takes to fall `drop` units under `kGravity` from rest (it leaves the lip horizontally).
+     */
     [[nodiscard]] float FallSeconds(
       const float drop
     ) noexcept
@@ -48,10 +60,14 @@ namespace moho::water::falls
       return std::sqrt(2.0f * std::max(drop, 0.0f) / kGravity);
     }
 
-    // The standing offset of the foot from the lip: the face of the fall below the lip is not quite vertical.
+    /**
+     * The standing offset of the foot from the lip: the face of the fall below the lip is not quite vertical.
+     */
     constexpr float kFootBase = 0.25f;
 
-    // How far the water of the middle of the channel is thrown past the lip by the time it has fallen `drop`.
+    /**
+     * How far the water of the middle of the channel is thrown past the lip by the time it has fallen `drop`.
+     */
     [[nodiscard]] float Throw(
       const float drop,
       const float arc
@@ -63,8 +79,10 @@ namespace moho::water::falls
       return std::min(LipSpeed(drop) * FallSeconds(drop) * arc, 0.5f * drop + 0.5f);
     }
 
-    // The share of the time of the fall at which the arc (x = reach * t, y = drop * t * t, in the share t of the time)
-    // has run a share `f` of its whole length, by bisection on the closed form of the length.
+    /**
+     * The share of the time of the fall at which the arc (x = reach * t, y = drop * t * t, in the share t of the time)
+     * has run a share `f` of its whole length, by bisection on the closed form of the length.
+     */
     [[nodiscard]] float ArcParam(
       const float f,
       const float reach,
@@ -86,8 +104,10 @@ namespace moho::water::falls
       return 0.5f * (lo + hi);
     }
 
-    // A number in [0, 1) from the place of a fall, the number of a strip and a purpose: the variation between strips
-    // without a random stream, so a curtain looks the same every time it is built.
+    /**
+     * A number in [0, 1) from the place of a fall, the number of a strip and a purpose: the variation between strips
+     * without a random stream, so a curtain looks the same every time it is built.
+     */
     [[nodiscard]] float Hash01(
       const Emitter& e,
       const int strip,
@@ -114,7 +134,9 @@ namespace moho::water::falls
       return static_cast<float>(h >> 8) * (1.0f / 16777216.0f);
     }
 
-    // How fast water runs down a fall: it leaves the lip at a few metres a second and gains speed with the drop.
+    /**
+     * How fast water runs down a fall: it leaves the lip at a few metres a second and gains speed with the drop.
+     */
     [[nodiscard]] float FallSpeed(
       const float drop
     ) noexcept
@@ -122,7 +144,9 @@ namespace moho::water::falls
       return 5.0f + 0.7f * drop;
     }
 
-    // Size and speed of the splash scale with the square root of the drop (the fall speed), around the reference drop.
+    /**
+     * Size and speed of the splash scale with the square root of the drop (the fall speed), around the reference drop.
+     */
     [[nodiscard]] float DropScale(
       const float drop
     ) noexcept

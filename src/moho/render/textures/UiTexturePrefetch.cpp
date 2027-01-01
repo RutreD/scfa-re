@@ -23,6 +23,7 @@
 #include "moho/render/textures/SBatchTextureData.h"
 #include "moho/resource/ResourceManager.h"
 #include "moho/serialization/PrefetchHandleBase.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/utils/LocalCache.h"
 #include "scfa/core/utils/Logging.h"
@@ -45,7 +46,9 @@ namespace moho
   {
     using ImageList = ui_texture_prefetch::ImageList;
 
-    /** One list: its file, what it was given to prefetch and what its interface loaded. */
+    /**
+     * One list: its file, what it was given to prefetch and what its interface loaded.
+     */
     struct Scene
     {
       const char* file;
@@ -68,7 +71,9 @@ namespace moho
       std::chrono::steady_clock::time_point since;
     };
 
-    /** Never freed: the prefetch handles must not outlive the resource manager at exit. */
+    /**
+     * Never freed: the prefetch handles must not outlive the resource manager at exit.
+     */
     PrefetchState& State()
     {
       static PrefetchState* const state = new PrefetchState();
@@ -103,8 +108,10 @@ namespace moho
       return ui_texture_prefetch::ParseList(text);
     }
 
-    /** Written whole and then renamed, so a reader never sees half a list. */
-    void WriteList(
+    /**
+     * Written whole and then renamed, so a reader never sees half a list.
+     */
+    void WriteListNow(
       const std::string& path,
       const std::vector<std::string>& recorded
     )
@@ -114,12 +121,28 @@ namespace moho
       {
         std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
         file << text;
+        file.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
         if (!file) {
+          std::error_code ignored;
+          std::filesystem::remove(temporary, ignored);
           return;
         }
       }
       std::error_code error;
       std::filesystem::rename(temporary, path, error);
+    }
+
+    /**
+     * Added in our engine implementation (issue #1415): the list only spares time, so without memory it stays as it is.
+     */
+    void WriteList(
+      const std::string& path,
+      const std::vector<std::string>& recorded
+    )
+    {
+      static_cast<void>(scfa::AskForRefusable(scfa::RefusableRequest::CacheFile, [&] {
+        WriteListNow(path, recorded);
+      }));
     }
 
     [[nodiscard]] const scfa::RType* ImageType()
@@ -130,7 +153,9 @@ namespace moho
       return SBatchTextureData::sType;
     }
 
-    /** Whether this machine and renderer prefetch at all. */
+    /**
+     * Whether this machine and renderer prefetch at all.
+     */
     [[nodiscard]] bool Allowed()
     {
       scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
@@ -139,7 +164,9 @@ namespace moho
         UsableProcessCpus() >= ui_texture_prefetch::kMinCpus;
     }
 
-    /** Hands `scene`'s list to the prefetch worker, in its order (main thread). */
+    /**
+     * Hands `scene`'s list to the prefetch worker, in its order (main thread).
+     */
     void Queue(
       Scene& scene
     )
@@ -148,18 +175,24 @@ namespace moho
       if (path.empty()) {
         return;
       }
-      const ImageList list = ReadList(path);
-      if (list.empty()) {
+      ImageList list;
+      std::vector<PrefetchHandleBase> handles;
+      std::unordered_set<std::string> queued;
+      // Without memory for the list the interface asks for its images one by one (issue #1415).
+      const auto read = scfa::AskForRefusable(scfa::RefusableRequest::CacheFile, [&] {
+        list = ReadList(path);
+        handles.reserve(list.size());
+        for (const auto& [image, games] : list) {
+          queued.insert(image);
+        }
+      });
+      if (!read.has_value() || list.empty()) {
         return;
       }
       ResourceManager* const manager = RES_GetResourceManager();
       const scfa::RType* const type = ImageType();
-      std::vector<PrefetchHandleBase> handles;
-      std::unordered_set<std::string> queued;
-      handles.reserve(list.size());
       for (const auto& [image, games] : list) {
         handles.push_back(manager->PrefetchResourceSoon(image.c_str(), type));
-        queued.insert(image);
       }
       {
         const std::lock_guard<std::mutex> guard(State().lock);
@@ -169,8 +202,10 @@ namespace moho
       scfa::Logf("ui_TexturePrefetch: %zu images queued for the %s", list.size(), scene.name);
     }
 
-    /** Ends `scene`'s recording: hands its list to a writer thread (or writes it now, `now`) and lets go of what was
-     *  prefetched for it. */
+    /**
+     * Ends `scene`'s recording: hands its list to a writer thread (or writes it now, `now`) and lets go of what was
+     * prefetched for it.
+     */
     void Finish(
       Scene& scene,
       const bool now = false
@@ -214,8 +249,10 @@ namespace moho
       released.clear(); // images nobody asked for are freed here
     }
 
-    /** The battle interface's first seconds are over: their list is written, and what it loads from now on goes to
-     *  the later list (whose prefetched images stay until the interface goes). */
+    /**
+     * The battle interface's first seconds are over: their list is written, and what it loads from now on goes to
+     * the later list (whose prefetched images stay until the interface goes).
+     */
     void EndFirstSeconds()
     {
       PrefetchState& state = State();
@@ -228,7 +265,9 @@ namespace moho
       state.late.recording = true;
     }
 
-    /** Under the lock: `image` (lowered) goes to `scene` if it records. */
+    /**
+     * Under the lock: `image` (lowered) goes to `scene` if it records.
+     */
     void Record(
       Scene& scene,
       std::string&& image

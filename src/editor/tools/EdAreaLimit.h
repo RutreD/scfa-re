@@ -19,7 +19,9 @@ namespace scfa::editor
     float z1 = 1e9f;
   };
 
-  /** `rect` is left, top, right, bottom (game units), left < right and top < bottom on the way in and out. */
+  /**
+   * `rect` is left, top, right, bottom (game units), left < right and top < bottom on the way in and out.
+   */
   inline void LimitArea(
     float (&rect)[4],
     const AreaBounds& bounds,

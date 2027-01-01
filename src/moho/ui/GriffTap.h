@@ -16,24 +16,36 @@
 
 namespace moho::griff::tap
 {
-  // TouchInput::kRail bits: the rail has Box and Plus (FAF's orders panel has the attack-move).
+  /**
+   * TouchInput::kRail bits: the rail has Box and Plus (FAF's orders panel has the attack-move).
+   */
   constexpr int kRailBox = 1;
   constexpr int kRailQueue = 2;
 
-  /// What a tap or a rest's lift turned out to be, for the rail's buttons it used.
+  /**
+   * What a tap or a rest's lift turned out to be, for the rail's buttons it used.
+   */
   enum class Outcome
   {
-    /// Box took one's own unit into the selection or out of it.
+    /**
+     * Box took one's own unit into the selection or out of it.
+     */
     kBoxToggled,
-    /// Box found no unit of one's own: nothing was clicked.
+    /**
+     * Box found no unit of one's own: nothing was clicked.
+     */
     kBoxFoundNothing,
-    /// Anything else, which Box was none of: FAF's UI took it, a command mode armed before, a rest's right click on a
-    /// panel.
+    /**
+     * Anything else, which Box was none of: FAF's UI took it, a command mode armed before, a rest's right click on a
+     * panel.
+     */
     kOther,
   };
 
-  /// Which of the rail's buttons a tap that counted `rail` used: all that counted, as for any action, but Box only
-  /// where it took or let go a unit, so that it stays lit through anything else.
+  /**
+   * Which of the rail's buttons a tap that counted `rail` used: all that counted, as for any action, but Box only
+   * where it took or let go a unit, so that it stays lit through anything else.
+   */
   [[nodiscard]] constexpr int Used(
     const int rail,
     const Outcome outcome
@@ -50,9 +62,11 @@ namespace moho::griff::tap
     return rail & ~kRailBox;
   }
 
-  /// What Griff's Esc, the cross, puts away: what a PC player's Esc does in a game (FAF's eschandler.lua HandleEsc: the
-  /// armed command mode, else the selection), with Griff's draft first, which stands for FAF's build mode; nothing
-  /// where none is, and the cross does not show then.
+  /**
+   * What Griff's Esc, the cross, puts away: what a PC player's Esc does in a game (FAF's eschandler.lua HandleEsc: the
+   * armed command mode, else the selection), with Griff's draft first, which stands for FAF's build mode; nothing
+   * where none is, and the cross does not show then.
+   */
   enum class Escape
   {
     kNothing,
@@ -76,8 +90,10 @@ namespace moho::griff::tap
     return selected ? Escape::kDeselect : Escape::kNothing;
   }
 
-  /// Whether a finger's drag that starts on FAF's UI presses nothing where it came down (DragTask presses the left
-  /// button there, as a mouse's drag): where the press comes to a Checkbox of FAF's (maui/checkbox.lua).
+  /**
+   * Whether a finger's drag that starts on FAF's UI presses nothing where it came down (DragTask presses the left
+   * button there, as a mouse's drag): where the press comes to a Checkbox of FAF's (maui/checkbox.lua).
+   */
   template <class Control, class Parent, class IsCheckbox>
   [[nodiscard]] bool DragPressesNothing(
     Control* control,
@@ -93,12 +109,14 @@ namespace moho::griff::tap
     return false;
   }
 
-  /// How a resting finger's ring looks (griffmap.lua's rings go by these numbers), by what a drag from the
-  /// rest gives (the game's DragTask): FAF's formation, the right button's drag; the left button's drag from there,
-  /// as a mouse's, which is FAF's box on the map, the armed mode's own drag where a command mode is armed (its
-  /// formation, an area command), a marked waypoint's with Griff Enhanced, the minimap's camera and a panel's drag; or
-  /// nothing: on a waypoint marked for deletion, which the lift deletes, and on a Checkbox of FAF's
-  /// (DragPressesNothing), where the lift is the panel's right click all the same.
+  /**
+   * How a resting finger's ring looks (griffmap.lua's rings go by these numbers), by what a drag from the
+   * rest gives (the game's DragTask): FAF's formation, the right button's drag; the left button's drag from there,
+   * as a mouse's, which is FAF's box on the map, the armed mode's own drag where a command mode is armed (its
+   * formation, an area command), a marked waypoint's with Griff Enhanced, the minimap's camera and a panel's drag; or
+   * nothing: on a waypoint marked for deletion, which the lift deletes, and on a Checkbox of FAF's
+   * (DragPressesNothing), where the lift is the panel's right click all the same.
+   */
   enum class RestLook
   {
     kFormation = 1,
@@ -106,8 +124,10 @@ namespace moho::griff::tap
     kNothing = 3,
   };
 
-  /// The look of a rest on a Checkbox of FAF's (`checkbox`), or of one that found a waypoint which only the lift is for
-  /// (`waypoint`) or the ground for FAF's formation (`formation`).
+  /**
+   * The look of a rest on a Checkbox of FAF's (`checkbox`), or of one that found a waypoint which only the lift is for
+   * (`waypoint`) or the ground for FAF's formation (`formation`).
+   */
   [[nodiscard]] constexpr RestLook RestLookOf(
     const bool checkbox,
     const bool waypoint,
@@ -120,16 +140,20 @@ namespace moho::griff::tap
     return formation ? RestLook::kFormation : RestLook::kLeftDrag;
   }
 
-  /// The pointer's leave once the last finger has lifted (src/platform/sdl/TouchSdl.cpp, PointerLeave), by how many
-  /// fingers had come down when the touch layer asked for it: none where a finger came since, nor while Griff's own
-  /// clicks run, whose end has the pointer leave anew. While Griff holds the cursor where it put it, which its
-  /// Distribute orders does until a frame was drawn with the cursor at the group's middle (FAF reads the world place
-  /// under it), the leave waits and comes once Griff frees the cursor: the handle's lift asks for it, and where the
-  /// frame came after the leave, the leave took the cursor off the group and the lift gave nothing but Cancelled.
+  /**
+   * The pointer's leave once the last finger has lifted (src/platform/sdl/TouchSdl.cpp, PointerLeave), by how many
+   * fingers had come down when the touch layer asked for it: none where a finger came since, nor while Griff's own
+   * clicks run, whose end has the pointer leave anew. While Griff holds the cursor where it put it, which its
+   * Distribute orders does until a frame was drawn with the cursor at the group's middle (FAF reads the world place
+   * under it), the leave waits and comes once Griff frees the cursor: the handle's lift asks for it, and where the
+   * frame came after the leave, the leave took the cursor off the group and the lift gave nothing but Cancelled.
+   */
   class Leave
   {
   public:
-    /// A leave asked when `fingersThen` fingers had come down, now `fingersNow`: whether the pointer leaves now.
+    /**
+     * A leave asked when `fingersThen` fingers had come down, now `fingersNow`: whether the pointer leaves now.
+     */
     [[nodiscard]] bool Asked(
       const std::uintptr_t fingersThen,
       const std::uintptr_t fingersNow,
@@ -148,7 +172,9 @@ namespace moho::griff::tap
       return true;
     }
 
-    /// Griff frees the cursor: whether the leave that waited for it comes now, by the same rules.
+    /**
+     * Griff frees the cursor: whether the leave that waited for it comes now, by the same rules.
+     */
     [[nodiscard]] bool Freed(
       const std::uintptr_t fingersNow,
       const bool clicking
@@ -166,8 +192,10 @@ namespace moho::griff::tap
     std::uintptr_t mFingersThen = 0;
   };
 
-  /// A float as the console's text, which the console reads back as the same float (std::atof, then a float: its
-  /// ParseFloatToken): as many digits as a float needs for that, where %g's six round most reaches to another float.
+  /**
+   * A float as the console's text, which the console reads back as the same float (std::atof, then a float: its
+   * ParseFloatToken): as many digits as a float needs for that, where %g's six round most reaches to another float.
+   */
   [[nodiscard]] inline std::string FloatText(
     const float value
   )

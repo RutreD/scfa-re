@@ -1,22 +1,28 @@
 # Added in our engine implementation (issue #215): the git commit the engine is built from,
 # compiled into the executable (scfa/core/diagnostics/BuildInfo.h).
 #
-# scfa_build_info(<target>) adds the build step scfa_build_info, which runs on every
-# build and writes ${CMAKE_BINARY_DIR}/generated/faf/BuildInfoGenerated.h only
-# when a value changed: a new commit or a local edit shows without reconfiguring,
-# and an unchanged tree recompiles nothing. BuildInfo.cpp includes the header, and so does
-# the exe's version resource (src/moho/app/MohoVersion.rc, issue #314).
-# The same step writes faf/EngineSwitchesGenerated.h, the switch names in docs/reference/SWITCHES.md
-# (DesyncRecorder.cpp).
+# The build step scfa_build_info runs on every build and writes
+# ${CMAKE_BINARY_DIR}/generated/commit/faf/BuildInfoGenerated.h only when a value changed: a new commit
+# or a local edit shows without reconfiguring, and an unchanged tree recompiles nothing. BuildInfo.cpp
+# includes the header, and so does the exe's version resource (src/moho/app/MohoVersion.rc, issue #314).
+# The same step writes generated/faf/EngineSwitchesGenerated.h, the switch names in
+# docs/reference/SWITCHES.md (DesyncRecorder.cpp).
+#
+# BuildInfo.cpp is compiled twice. Only a program that people get is linked with the commit; all others, the
+# tests above all, have the text of a build without git, so a commit does not link them again:
+#
+#   scfa_build_info(<target> <arch>)     what the engine's libraries need; links the text without a commit
+#   scfa_carry_commit(<program> <arch>)  the program has the commit
 #
 # The same file is the step's script (cmake -P), which reads git and writes the
 # header.
 
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 if(CMAKE_SCRIPT_MODE_FILE)
-  # --- Script mode: SCFA_SOURCE_DIR, SCFA_OUT, SCFA_ARCH, SCFA_CONFIG, SCFA_DEVELOPMENT ----
+  # --- Script mode: SCFA_SOURCE_DIR, SCFA_OUT, SCFA_ARCH, SCFA_CONFIG, SCFA_DEVELOPMENT, SCFA_SWITCHES (where the
+  # switch names go, if anywhere), SCFA_WITHOUT_COMMIT (as without git) ----
   set(_commit "unknown")
   set(_short "unknown")
   set(_describe "unknown")
@@ -24,7 +30,9 @@ if(CMAKE_SCRIPT_MODE_FILE)
   set(_dirty 0)
 
   include("${CMAKE_CURRENT_LIST_DIR}/ScfaGitVariables.cmake")
-  find_program(_git git)
+  if(NOT SCFA_WITHOUT_COMMIT)
+    find_program(_git git)
+  endif()
   if(_git)
     execute_process(COMMAND "${_git}" -C "${SCFA_SOURCE_DIR}" rev-parse HEAD
       OUTPUT_VARIABLE _out RESULT_VARIABLE _rc OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
@@ -181,6 +189,10 @@ ${_edits}")
   file(COPY_FILE "${SCFA_OUT}.tmp" "${SCFA_OUT}" ONLY_IF_DIFFERENT)
   file(REMOVE "${SCFA_OUT}.tmp")
 
+  if(NOT SCFA_SWITCHES)
+    return()
+  endif()
+
   # The engine's own switches, as docs/reference/SWITCHES.md's tables name them (first column), for the
   # desync dump and telemetry (moho/sim/DesyncRecorder.cpp). telemetry_* stays out: it holds the
   # endpoints and the token.
@@ -202,43 +214,71 @@ ${_edits}")
     string(APPEND _text "  \"${_name}\\n\" \\\n")
   endforeach()
   string(APPEND _text "  \"\"\n")
-  get_filename_component(_dir "${SCFA_OUT}" DIRECTORY)
-  file(WRITE "${_dir}/EngineSwitchesGenerated.h.tmp" "${_text}")
-  file(COPY_FILE "${_dir}/EngineSwitchesGenerated.h.tmp" "${_dir}/EngineSwitchesGenerated.h" ONLY_IF_DIFFERENT)
-  file(REMOVE "${_dir}/EngineSwitchesGenerated.h.tmp")
+  file(WRITE "${SCFA_SWITCHES}.tmp" "${_text}")
+  file(COPY_FILE "${SCFA_SWITCHES}.tmp" "${SCFA_SWITCHES}" ONLY_IF_DIFFERENT)
+  file(REMOVE "${SCFA_SWITCHES}.tmp")
   return()
 endif()
 
 # --- Configure mode -----------------------------------------------------------------------
 set(_scfa_build_info_dir "${CMAKE_BINARY_DIR}/generated")
-set(_scfa_build_info_header "${_scfa_build_info_dir}/faf/BuildInfoGenerated.h")
 set(_scfa_build_info_script "${CMAKE_CURRENT_LIST_FILE}")
 set(SCFA_EXPECT_VERSION "" CACHE STRING "The version this build must report, such as 2026.11.016; empty: any (release builds)")
 
-function(scfa_build_info target arch)
-  if(NOT TARGET scfa_build_info)
-    set(config "${CMAKE_BUILD_TYPE}")
-    set(development "")
-    if(SCFA_MODE STREQUAL "DEV")
-      set(config "Dev")
-      set(development "-DSCFA_DEVELOPMENT=ON")
-    endif()
-    if(NOT SCFA_PROCESSOR_USED STREQUAL _scfa_floor) # it does not start everywhere, and a crash report has to say so
-      string(APPEND config " ${SCFA_PROCESSOR_USED}")
-    endif()
-    add_custom_target(scfa_build_info
-      BYPRODUCTS "${_scfa_build_info_header}" "${_scfa_build_info_dir}/faf/EngineSwitchesGenerated.h"
-      COMMAND "${CMAKE_COMMAND}"
-        "-DSCFA_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
-        "-DSCFA_OUT=${_scfa_build_info_header}"
-        "-DSCFA_ARCH=${arch}"
-        "-DSCFA_CONFIG=${config}"
-        "-DSCFA_EXPECT_VERSION=${SCFA_EXPECT_VERSION}"
-        ${development}
-        -P "${_scfa_build_info_script}"
-      COMMENT "Reading the git commit for BuildInfo"
-      VERBATIM)
+# The two texts: scfa_commit_text, an object that a program names itself, and scfa_no_commit_text, an archive. A linker
+# takes the archive's object only when nothing else has these functions, so naming the first one is enough.
+function(_scfa_add_build_texts arch)
+  if(TARGET scfa_build_info)
+    return()
   endif()
+  set(config "${CMAKE_BUILD_TYPE}")
+  set(development "")
+  if(SCFA_MODE STREQUAL "DEV")
+    set(config "Dev")
+    set(development "-DSCFA_DEVELOPMENT=ON")
+  endif()
+  if(NOT SCFA_PROCESSOR_USED STREQUAL _scfa_floor) # it does not start everywhere, and a crash report has to say so
+    string(APPEND config " ${SCFA_PROCESSOR_USED}")
+  endif()
+  set(with "${_scfa_build_info_dir}/commit/faf/BuildInfoGenerated.h")
+  set(without "${_scfa_build_info_dir}/no-commit/faf/BuildInfoGenerated.h")
+  set(switches "${_scfa_build_info_dir}/faf/EngineSwitchesGenerated.h")
+  file(MAKE_DIRECTORY "${_scfa_build_info_dir}/faf")
+  set(command "${CMAKE_COMMAND}" "-DSCFA_SOURCE_DIR=${PROJECT_SOURCE_DIR}" "-DSCFA_ARCH=${arch}"
+    "-DSCFA_CONFIG=${config}")
+  add_custom_target(scfa_build_info
+    BYPRODUCTS "${with}" "${without}" "${switches}"
+    COMMAND ${command} "-DSCFA_OUT=${with}" "-DSCFA_SWITCHES=${switches}" "-DSCFA_EXPECT_VERSION=${SCFA_EXPECT_VERSION}"
+      ${development} -P "${_scfa_build_info_script}"
+    COMMAND ${command} "-DSCFA_OUT=${without}" -DSCFA_WITHOUT_COMMIT=ON -P "${_scfa_build_info_script}"
+    COMMENT "Reading the git commit for BuildInfo"
+    VERBATIM)
+  add_library(scfa_commit_text OBJECT "${PROJECT_SOURCE_DIR}/src/scfa/core/diagnostics/BuildInfo.cpp")
+  add_library(scfa_no_commit_text STATIC "${PROJECT_SOURCE_DIR}/src/scfa/core/diagnostics/BuildInfo.cpp")
+  target_include_directories(scfa_commit_text PRIVATE "${_scfa_build_info_dir}/commit")
+  target_include_directories(scfa_no_commit_text PRIVATE "${_scfa_build_info_dir}/no-commit")
+  foreach(target scfa_commit_text scfa_no_commit_text)
+    scfa_ours(${target})
+    target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
+    target_link_libraries(${target} PRIVATE scfa_codegen)
+    add_dependencies(${target} scfa_build_info)
+    set_target_properties(${target} PROPERTIES FOLDER "Engine")
+  endforeach()
+  # For the test commit_reach (tests/launch/commit-reach.cmake): the object, then each program that names it.
+  file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/carries-commit.txt"
+    CONTENT "$<TARGET_OBJECTS:scfa_commit_text>\n$<JOIN:$<TARGET_GENEX_EVAL:scfa_commit_text,$<TARGET_PROPERTY:scfa_commit_text,SCFA_PROGRAMS>>,\n>\n")
+endfunction()
+
+function(scfa_build_info target arch)
+  _scfa_add_build_texts(${arch})
   add_dependencies(${target} scfa_build_info)
   target_include_directories(${target} PRIVATE "${_scfa_build_info_dir}")
+  target_link_libraries(${target} PUBLIC scfa_no_commit_text)
+endfunction()
+
+# Only for a program that people get: each other one would be linked again after every commit.
+function(scfa_carry_commit program arch)
+  _scfa_add_build_texts(${arch})
+  target_sources(${program} PRIVATE "$<TARGET_OBJECTS:scfa_commit_text>")
+  set_property(TARGET scfa_commit_text APPEND PROPERTY SCFA_PROGRAMS "$<TARGET_FILE:${program}>")
 endfunction()

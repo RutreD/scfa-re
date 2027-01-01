@@ -76,7 +76,9 @@ namespace scfa::editor::field
 
   using GridPtr = std::shared_ptr<const Grid>;
 
-  /** The parameters of an op: numbers, strings and number arrays by name (Lua tables are flattened into these). */
+  /**
+   * The parameters of an op: numbers, strings and number arrays by name (Lua tables are flattened into these).
+   */
   struct Params
   {
     std::map<std::string, double> num;
@@ -102,8 +104,10 @@ namespace scfa::editor::field
                                                   // flow ...) store the others here by name
   };
 
-  /** Ops that live in their own files (EdErosion.cpp) register themselves here at start-up; RunOp / OpNames know them
-   * like the built-in ones. */
+  /**
+   * Ops that live in their own files (EdErosion.cpp) register themselves here at start-up; RunOp / OpNames know them
+   * like the built-in ones.
+   */
   using ExternalOpFn = std::expected<void, std::string> (*)(const OpArgs&, Grid&);
   void RegisterOp(const char* name, ExternalOpFn fn);
 
@@ -116,12 +120,15 @@ namespace scfa::editor::field
   using OpInterceptor = bool (*)(const std::string& name, const OpArgs& args, Grid& out);
   void SetOpInterceptor(OpInterceptor fn);
 
-  /** Runs op `name` into `out`. The error on a bad op name, missing input or parameter. Consults the interceptor first.
+  /**
+   * Runs op `name` into `out`. The error on a bad op name, missing input or parameter. Consults the interceptor first.
    */
   [[nodiscard]] std::expected<void, std::string> RunOp(const std::string& name, const OpArgs& args, Grid& out);
 
-  /** RunOp without the interceptor and without statistics: always the CPU op (the GPU self test and the tests compare
-   * against it). */
+  /**
+   * RunOp without the interceptor and without statistics: always the CPU op (the GPU self test and the tests compare
+   * against it).
+   */
   [[nodiscard]] std::expected<void, std::string> RunOpCpu(const std::string& name, const OpArgs& args, Grid& out);
 
   // ---- per-op statistics (which backend ran how many ops, for the perf report)
@@ -134,23 +141,33 @@ namespace scfa::editor::field
     double gpuMs = 0.0;
     std::uint64_t fallbacks = 0; // the GPU was tried and failed, the CPU op ran instead
   };
-  /** RunOp records the CPU runs itself (RunOpCpu does not); the interceptor records its GPU runs and fall-backs. Thread
-   * safe. */
+  /**
+   * RunOp records the CPU runs itself (RunOpCpu does not); the interceptor records its GPU runs and fall-backs. Thread
+   * safe.
+   */
   void NoteOpGpu(const std::string& name, double ms);
   void NoteOpFallback(const std::string& name);
-  /** A copy of the table (op name -> stat). `reset` clears it afterwards. */
+  /**
+   * A copy of the table (op name -> stat). `reset` clears it afterwards.
+   */
   [[nodiscard]] std::map<std::string, OpStat> OpStats(bool reset);
 
-  /** Names of all ops (sorted). */
+  /**
+   * Names of all ops (sorted).
+   */
   [[nodiscard]] const std::vector<std::string>& OpNames();
 
   // ---- thread pool
   // -----------------------------------------------------------------------------------------------------------------------------
-  /** Number of worker threads including the caller (1 = everything runs inline). Changing it never changes any result.
+
+  /**
+   * Number of worker threads including the caller (1 = everything runs inline). Changing it never changes any result.
    */
   void SetThreads(int n);
   [[nodiscard]] int Threads();
-  /** Runs fn(i) for i in [0, count); i is handed out dynamically, fn must only write data that belongs to i. */
+  /**
+   * Runs fn(i) for i in [0, count); i is handed out dynamically, fn must only write data that belongs to i.
+   */
   void ParallelFor(int count, const std::function<void(int)>& fn);
   /**
    * Another pool for ParallelFor (the editor hands its jobs to the engine's CUserWorkerPool, so one pool serves the
@@ -167,11 +184,17 @@ namespace scfa::editor::field
     double mean = 0, sd = 0;
   };
   [[nodiscard]] Stats Measure(const Grid& g);
-  /** FNV-1a over the sample bit patterns (-0 is read as +0), the dimensions are part of the hash. */
+  /**
+   * FNV-1a over the sample bit patterns (-0 is read as +0), the dimensions are part of the hash.
+   */
   [[nodiscard]] std::uint64_t Checksum(const Grid& g);
-  /** Bilinear sample at world position (clamped to the grid). */
+  /**
+   * Bilinear sample at world position (clamped to the grid).
+   */
   [[nodiscard]] float SampleWorld(const Grid& g, double wx, double wz);
-  /** Box-average downsample to pw x ph values (the preview thumbnail). */
+  /**
+   * Box-average downsample to pw x ph values (the preview thumbnail).
+   */
   void Downsample(const Grid& g, int pw, int ph, std::vector<float>& out);
   // ---- improved noise lattice (rotate = 1)
   // -------------------------------------------------------------------------------------------------------- Plain
@@ -187,7 +210,9 @@ namespace scfa::editor::field
     double ox, oz; // shift (lattice units of that octave)
   };
 
-  /** The frame of octave o (0..15; higher octaves reuse the frames with a shift). */
+  /**
+   * The frame of octave o (0..15; higher octaves reuse the frames with a shift).
+   */
   inline const OctaveFrame& OctaveFrameOf(
     const int o
   )
@@ -213,7 +238,9 @@ namespace scfa::editor::field
     return kFrames[o & 15];
   }
 
-  /** 64 unit gradient directions (an even spread of angles: no axis is preferred, unlike the classic eight). */
+  /**
+   * 64 unit gradient directions (an even spread of angles: no axis is preferred, unlike the classic eight).
+   */
   inline const float (
     *Gradients64()
   )[2]

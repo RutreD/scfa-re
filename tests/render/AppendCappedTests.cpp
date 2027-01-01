@@ -19,7 +19,9 @@ namespace
     std::vector<int> pending;
   };
 
-  // One item at a time, flushing before an item that finds `cap` pending.
+  /**
+   * One item at a time, flushing before an item that finds `cap` pending.
+   */
   Outcome OneByOne(
     const std::size_t already,
     const std::vector<int>& items,
@@ -73,7 +75,9 @@ TEST(
   }
 }
 
-// An empty list changes nothing, even with the list full.
+/**
+ * An empty list changes nothing, even with the list full.
+ */
 TEST(
   AppendCapped,
   NothingToAddNeverFlushes

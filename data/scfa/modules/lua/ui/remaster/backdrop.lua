@@ -1,7 +1,7 @@
 -- Added in our engine implementation (Remastered UI look): where the interface's glass panels are, told to the engine
 -- each frame (ScfaUi_Backdrop), which draws the world blurred behind them as the design does. A panel is a control and
 -- a function giving its glass in design pixels from the control's top left: { x, y, w, h, cut }, the cut one number
--- or the four corners (top left, then clockwise).
+-- or the four corners (top left, then clockwise); `gentle` asks for a weaker blur, which then all the glass gets.
 
 local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
@@ -26,6 +26,11 @@ end
 
 local function Px()
     return kUnits * LayoutHelpers.GetPixelScaleFactor()
+end
+
+local function ControlPx(control, px)
+    local kept = rawget(control, 'KeptScale')
+    return kept and (kUnits * kept) or px
 end
 
 -- Whether a control shows: neither it nor a control above it hidden, and not faded out.
@@ -74,7 +79,7 @@ local function Rects(shapes, left, top, width, height, px)
                 a, b, d, e = c[1], c[2], c[3], c[4]
             end
             table.insert(rects, { left + g[1] * px, top + g[2] * px, left + (g[1] + g[3]) * px,
-                top + (g[2] + g[4]) * px, a * px, b * px, d * px, e * px })
+                top + (g[2] + g[4]) * px, a * px, b * px, d * px, e * px, g.gentle and 1 or 0 })
         end
     end
     return rects
@@ -88,12 +93,13 @@ local whose = {} -- the control of each rectangle in the list, whose transitions
 
 -- One panel's rectangles, from the cache while its edges and the scale stay.
 local function PanelRects(control, shapes, left, top, right, bottom, px)
+    local cpx = ControlPx(control, px)
     local m = made[control]
-    if not m or m.left ~= left or m.top ~= top or m.right ~= right or m.bottom ~= bottom or m.px ~= px or
+    if not m or m.left ~= left or m.top ~= top or m.right ~= right or m.bottom ~= bottom or m.px ~= cpx or
         m.shapes ~= shapes then
         local width, height = control.Width(), control.Height()
-        m = { left = left, top = top, right = right, bottom = bottom, px = px, shapes = shapes,
-            rects = Rects(shapes, left, top, width, height, px) }
+        m = { left = left, top = top, right = right, bottom = bottom, px = cpx, shapes = shapes,
+            rects = Rects(shapes, left, top, width, height, cpx) }
         made[control] = m
     end
     return m.rects
@@ -175,11 +181,12 @@ local function Collect()
             if (on or InOwned(control)) and Shown(control) then
                 local ok, left, top, width, height = pcall(Edges, control)
                 if ok then
+                    local cpx = ControlPx(control, px)
                     local m = made[control]
                     if not m or m.left ~= left or m.top ~= top or m.width ~= width or m.height ~= height or
-                        m.px ~= px or m.shapes ~= shapes then
-                        m = { left = left, top = top, width = width, height = height, px = px, shapes = shapes,
-                            rects = Rects(shapes, left, top, width, height, px) }
+                        m.px ~= cpx or m.shapes ~= shapes then
+                        m = { left = left, top = top, width = width, height = height, px = cpx, shapes = shapes,
+                            rects = Rects(shapes, left, top, width, height, cpx) }
                         made[control] = m
                     end
                     for _, r in m.rects do

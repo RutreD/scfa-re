@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <string>
 
@@ -21,10 +22,37 @@
 
 namespace scfa::gal::effects
 {
-  /** Anisotropy for tiled trilinear textures, 2 to 16; 0 or 1 leaves every sampler as its effect wrote it. */
+  /**
+   * Anisotropy for tiled trilinear textures, 2 to 16; 0 or 1 leaves every sampler as its effect wrote it.
+   */
   extern int gTextureAnisotropy;
 
-  /** The rule, on a sampler's description alone: trilinear (`filter` 0x15, D3D11_FILTER_MIN_MAG_MIP_LINEAR). */
+  /**
+   * Added in our engine implementation (`ren_TaaSharp`): how much finer the same textures are read while the world is
+   * drawn smaller than it is shown, in half mip levels. Its passes set it, 0 everywhere else.
+   */
+  constexpr int kTextureDetails = 4;
+  extern int gTextureDetail;
+
+  /**
+   * The detail for a world drawn at `share` of its size and rebuilt from several frames: about log2(share) - 0.5, and
+   * one and a half levels at most, because still finer ones are further from the picture at full size.
+   */
+  [[nodiscard]] inline int TextureDetailOf(
+    const float share
+  )
+  {
+    if (!(share < 0.99f)) {
+      return 0;
+    }
+    return std::clamp(
+      static_cast<int>(std::lround(1.0f - 2.0f * std::log2(std::max(share, 0.01f)))), 1, kTextureDetails - 1
+    );
+  }
+
+  /**
+   * The rule, on a sampler's description alone: trilinear (`filter` 0x15, D3D11_FILTER_MIN_MAG_MIP_LINEAR).
+   */
   [[nodiscard]] inline bool TakesTextureAnisotropy(
     const std::uint32_t filter,
     const std::uint32_t addressU,
@@ -51,5 +79,19 @@ namespace scfa::gal::effects
       desc.maxAnisotropy = static_cast<std::uint32_t>(std::min(gTextureAnisotropy, 16));
     }
     return desc;
+  }
+
+  /**
+   * With the anisotropy and the detail of the pass that is drawn now.
+   */
+  [[nodiscard]] inline SamplerDesc WithTextureFiltering(
+    const SamplerDesc& desc
+  )
+  {
+    SamplerDesc filtered = WithTextureAnisotropy(desc);
+    if (gTextureDetail > 0 && TakesTextureAnisotropy(desc.filter, desc.addressU, desc.addressV, desc.texture)) {
+      filtered.mipLodBias -= 0.5f * static_cast<float>(std::min(gTextureDetail, kTextureDetails - 1));
+    }
+    return filtered;
   }
 } // namespace scfa::gal::effects

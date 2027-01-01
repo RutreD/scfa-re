@@ -35,7 +35,9 @@ namespace scfa::editor
       return rule;
     }
 
-    /** What the builders read: the map's numbers, the knobs, the style, the plan, and the noise percentiles. */
+    /**
+     * What the builders read: the map's numbers, the knobs, the style, the plan, and the noise percentiles.
+     */
     struct Builder
     {
       MaskGenContext& context;
@@ -51,7 +53,9 @@ namespace scfa::editor
       {
         return RecipeHeightAt(st, p);
       }
-      /** The bottom of the land and its relief (3rd to 99.5th percentile). */
+      /**
+       * The bottom of the land and its relief (3rd to 99.5th percentile).
+       */
       void Zone(
         float& z0,
         float& relief
@@ -68,7 +72,9 @@ namespace scfa::editor
       {
         return k.breakup * 2.0f;
       }
-      /** How much altitude counts: 0 for flat country (a relief under 18 units), 1 from 60 units. */
+      /**
+       * How much altitude counts: 0 for flat country (a relief under 18 units), 1 from 60 units.
+       */
       float Alt() const
       {
         if (style.altForce) {
@@ -205,7 +211,9 @@ namespace scfa::editor
         return std::max(H(1.0f - k.snow), z0 + relief * std::max(0.0f, 0.45f - 1.2f * k.snow));
       }
 
-      /** The value a share p of a fractal noise lies below (its percentiles, from the noise itself; cached). */
+      /**
+       * The value a share p of a fractal noise lies below (its percentiles, from the noise itself; cached).
+       */
       float NoiseAt(
         const float seed,
         const float size,
@@ -249,7 +257,9 @@ namespace scfa::editor
           (pct[static_cast<std::size_t>(i) + 1] - pct[static_cast<std::size_t>(i)]) * (x - static_cast<float>(i));
       }
 
-      /** A fractal noise as a gentle 0..1 mix: 0 at the value a share p0 lies below, 1 at p1's. */
+      /**
+       * A fractal noise as a gentle 0..1 mix: 0 at the value a share p0 lies below, 1 at p1's.
+       */
       MaskGenRule Mix(
         const float seed,
         const float size,
@@ -265,7 +275,9 @@ namespace scfa::editor
         return Rule("noise", {{"kind", 5}, {"seed", seed}, {"size", size}, {"octaves", 5}, {"from", from}, {"to", to}});
       }
 
-      /** Below the snow line, on the kinds that stop where snow starts. */
+      /**
+       * Below the snow line, on the kinds that stop where snow starts.
+       */
       void UnderSnow(
         std::vector<MaskGenRule>& rules
       )
@@ -286,7 +298,9 @@ namespace scfa::editor
         }
       }
 
-      /** The kind's selection; false when it is off on this map (the style, or nothing for it here). */
+      /**
+       * The kind's selection; false when it is off on this map (the style, or nothing for it here).
+       */
       bool Build(
         const GroundKind kind,
         std::vector<MaskGenRule>& rules
@@ -816,7 +830,9 @@ namespace scfa::editor
       return t * t * (3.0f - 2.0f * t);
     }
 
-    /** One field op on the heights' grid; the error when it fails. */
+    /**
+     * One field op on the heights' grid; the error when it fails.
+     */
     std::expected<void, std::string> Run(
       const char* const name,
       const std::shared_ptr<field::Grid>& a,
@@ -856,8 +872,10 @@ namespace scfa::editor
       }
     }
 
-    /** 1 above the value `share` of the cells lie above, with an edge `edge` of the range wide, squeezed twice (the
-     * edge is where the mask crosses, not a blur round it). */
+    /**
+     * 1 above the value `share` of the cells lie above, with an edge `edge` of the range wide, squeezed twice (the
+     * edge is where the mask crosses, not a blur round it).
+     */
     std::vector<float> BandAt(
       const std::vector<float>& f,
       const float share,

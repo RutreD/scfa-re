@@ -94,10 +94,12 @@ void EEmitterParamTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: the emitter Lua bindings resolve EEmitterParam
-// through scfa::LookupRType (ResolveEEmitterParamType) to translate parameter
-// names, so the descriptor must exist before that consumer runs. See
-// StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: the emitter Lua bindings resolve EEmitterParam
+ * through scfa::LookupRType (ResolveEEmitterParamType) to translate parameter
+ * names, so the descriptor must exist before that consumer runs. See
+ * StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_EEmitterParamTypeInfo_770790,
   moho::preregister_EEmitterParamTypeInfo

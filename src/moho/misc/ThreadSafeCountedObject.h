@@ -20,7 +20,9 @@ namespace moho
     ThreadSafeCountedObject() = default;
 
   public:
-    // Intrusive reference counter lane (thread-safe owners use interlocked ops).
+    /**
+     * Intrusive reference counter lane (thread-safe owners use interlocked ops).
+     */
     std::int32_t mRefCount;
   };
 } // namespace moho

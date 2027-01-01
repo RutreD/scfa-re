@@ -16,20 +16,24 @@ namespace platform::window
    * @brief The rate in the key of a picture size (`1920,1080,60`), which the display's own does not have to match.
    *
    * A key is saved with the profile, so it stays the same when the display gets another rate. 60 is what the game's own
-   * default has.
+   * default has. Only for a display that is never switched: elsewhere a key may still be asked for as a mode.
    */
   inline constexpr int kPictureSizeRate = 60;
 
   /**
-   * @brief The sizes to choose the 3D picture from where the game leaves the display's mode alone (ChangesDisplayMode).
+   * @brief The sizes to choose the picture from where the game leaves the display's mode alone: the 3D picture on macOS
+   * (ChangesDisplayMode), the whole one where the device fits it into the window (moho::APP_FitsResolution).
    * @param modes The display's modes.
    * @param chosen The size the profile holds, with its rate, or none (0, 0). It is listed under its own key, also when
    * the display has no such mode: the options show a choice only when its key is in the list.
-   * @return Each size once, in pixels, widest first, then highest, the others at kPictureSizeRate.
+   * @param mayBeSwitchedTo Direct3D 9, `wnd_SwitchDisplayMode` or an older build of the game may switch the display to
+   * a saved size after all. Its key then has the rate of the display's first mode of that size.
+   * @return Each size once, in pixels, widest first, then highest, the others at kPictureSizeRate or at that rate.
    */
   [[nodiscard]] inline std::vector<DisplayMode> PictureSizes(
     const std::vector<DisplayMode>& modes,
-    const DisplayMode& chosen
+    const DisplayMode& chosen,
+    const bool mayBeSwitchedTo = false
   )
   {
     std::vector<DisplayMode> sizes;
@@ -43,7 +47,7 @@ namespace platform::window
         return size.width == width && size.height == height;
       });
       if (!listed) {
-        sizes.push_back(DisplayMode{width, height, kPictureSizeRate});
+        sizes.push_back(DisplayMode{width, height, mayBeSwitchedTo ? mode.refreshHz : kPictureSizeRate});
       }
     }
     std::ranges::stable_sort(sizes, std::ranges::greater{}, [](const DisplayMode& size) {

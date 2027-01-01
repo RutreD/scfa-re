@@ -13,7 +13,9 @@ namespace
 {
   using moho::UiRasterCache;
 
-  // One frame of the interface: each key looked up, queued when asked, then the pass between frames.
+  /**
+   * One frame of the interface: each key looked up, queued when asked, then the pass between frames.
+   */
   std::vector<bool> Frame(
     UiRasterCache& cache,
     const std::vector<std::string>& keys,
@@ -188,7 +190,9 @@ namespace
     EXPECT_TRUE(Frame(cache, {"strip"}, 1422, 30)[0]);
   }
 
-  // 40 pieces of 300 x 300 seen every frame, more than fit: the texture starts over, fills again and rests.
+  /**
+   * 40 pieces of 300 x 300 seen every frame, more than fit: the texture starts over, fills again and rests.
+   */
   UiRasterCache Thrashed(
     const bool placeWhileResting
   )
@@ -258,7 +262,9 @@ namespace
     }
   }
 
-  // A piece read from the texture, and its ticket.
+  /**
+   * A piece read from the texture, and its ticket.
+   */
   UiRasterCache::Ticket Ready(
     UiRasterCache& cache,
     const std::string& key

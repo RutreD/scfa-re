@@ -14,7 +14,9 @@
 
 namespace scfa::editor
 {
-  /** The groups of the shader browser. */
+  /**
+   * The groups of the shader browser.
+   */
   enum class ShaderFamily
   {
     Original,
@@ -25,7 +27,9 @@ namespace scfa::editor
   };
   [[nodiscard]] const char* ShaderFamilyName(ShaderFamily family);
 
-  /** One layer's textures for a shader. */
+  /**
+   * One layer's textures for a shader.
+   */
   struct ShaderLayerRow
   {
     std::string layer; // Base, Layer 1 .. Layer 8, Upper
@@ -37,24 +41,36 @@ namespace scfa::editor
   {
     std::string name;
     ShaderFamily family = ShaderFamily::Older;
-    /** False for a shader the table has no notes about (its texts say so). */
+    /**
+     * False for a shader the table has no notes about (its texts say so).
+     */
     bool known = false;
     std::string summary;
     std::string instructions;
     std::string layout;
     std::vector<ShaderLayerRow> rows;
     std::vector<std::string> notes;
-    /** The painted layers it blends: 4 (TTerrain, TTerrainGlow), 7 (layer 8 holds data) or 8. */
+    /**
+     * The painted layers it blends: 4 (TTerrain, TTerrainGlow), 7 (layer 8 holds data) or 8.
+     */
     int painted = 8;
-    /** Strata read through saturate(2m - 1) (RemappedStrata): the masks' range. */
+    /**
+     * Strata read through saturate(2m - 1) (RemappedStrata): the masks' range.
+     */
     std::uint8_t remapped = 0xFF;
-    /** The editor converts layers to and from it (FAF Studio leaves Terrain301 and unknown shaders out). */
+    /**
+     * The editor converts layers to and from it (FAF Studio leaves Terrain301 and unknown shaders out).
+     */
     bool convertible = true;
   };
 
-  /** The profile of a shader by its technique name (case kept as given; an unknown name gets a plain entry). */
+  /**
+   * The profile of a shader by its technique name (case kept as given; an unknown name gets a plain entry).
+   */
   [[nodiscard]] ShaderProfile ShaderProfileOf(std::string_view name);
 
-  /** How a profile reads its masks, in words: "half range", "full range", or "half range, layer 8 full". */
+  /**
+   * How a profile reads its masks, in words: "half range", "full range", or "half range, layer 8 full".
+   */
   [[nodiscard]] std::string MaskRangeText(std::uint8_t remapped);
 } // namespace scfa::editor

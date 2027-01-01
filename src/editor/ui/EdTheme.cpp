@@ -17,7 +17,9 @@ namespace scfa::editor
 {
   namespace
   {
-    // The editor's look before themes (EdApp.cpp, SetUpImGui): dark panels, an orange accent.
+    /**
+     * The editor's look before themes (EdApp.cpp, SetUpImGui): dark panels, an orange accent.
+     */
     constexpr std::string_view kEditorDark = R"lua(-- The editor's own dark look.
 Theme = {
     name = 'Editor Dark',
@@ -34,7 +36,9 @@ Theme = {
 }
 )lua";
 
-    // The mockup's look (issue #388): near-black panels, a blue accent, rounder corners.
+    /**
+     * The mockup's look (issue #388): near-black panels, a blue accent, rounder corners.
+     */
     constexpr std::string_view kFafBlue =
       R"lua(-- FAF Blue: the consolidated editor mockup's look. Copy this file into the themes folder to make your own.
 Theme = {
@@ -110,7 +114,9 @@ Theme = {
       return lower >= 'a' && lower <= 'f' ? lower - 'a' + 10 : -1;
     }
 
-    /** A colour as the file gives it: a string or a table of numbers. */
+    /**
+     * A colour as the file gives it: a string or a table of numbers.
+     */
     [[nodiscard]] bool ColorOf(
       const LuaPlus::LuaObject& value,
       float rgba[4]

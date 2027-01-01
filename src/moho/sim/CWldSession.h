@@ -47,15 +47,20 @@ namespace moho
   class CWldSession;
   struct SPauseEvent;
   struct SSelectionEvent;
+  struct PackedParticles;
   struct SSyncData;
   struct SExtraUnitData;
   struct UserCommandIssueHelper;
-  // The `moho::UserTarget` command-target payload (UserUnit.h). Only used as an
-  // incomplete by-const-ref parameter type here; ISSUE_SetCommandTarget's
-  // definition (Sim.cpp) and its callers need the full UserUnit.h include.
+  /**
+   * The `moho::UserTarget` command-target payload (UserUnit.h). Only used as an
+   * incomplete by-const-ref parameter type here; ISSUE_SetCommandTarget's
+   * definition (Sim.cpp) and its callers need the full UserUnit.h include.
+   */
   struct UserTarget;
-  // Opaque cross-TU handle to the runtime command-graph anchor-history object
-  // (see UserUnit.h). Only used as an incomplete pointer by the dock worker bridge.
+  /**
+   * Opaque cross-TU handle to the runtime command-graph anchor-history object
+   * (see UserUnit.h). Only used as an incomplete pointer by the dock worker bridge.
+   */
   enum EMauiEventModifier : std::uint32_t;
   class LaunchInfoBase;
   class RRuleGameRules;
@@ -110,9 +115,11 @@ namespace moho
 
     std::uint8_t mHitValid;
     moho::math::Vector3f mMouseWorldPos;
-    // Weak reference to the hovered entity: owner slot (points at
-    // `UserEntity::mIUnitChainHead`), next-in-owner. The copy ctor,
-    // `Copy` and dtor are this member's link/relink/unlink.
+    /**
+     * Weak reference to the hovered entity: owner slot (points at
+     * `UserEntity::mIUnitChainHead`), next-in-owner. The copy ctor,
+     * `Copy` and dtor are this member's link/relink/unlink.
+     */
     WeakPtr<UserEntity> mUnitHover;
     std::int32_t mIsDragger;
     moho::math::Vector2f mMouseScreenPos;
@@ -188,10 +195,12 @@ namespace moho
     MouseInfo mMouseDragStart;
     MouseInfo mMouseDragEnd;
     std::int32_t mModifiers;
-    /// The command id of the order this drag is currently editing, or `-1` when
-    /// the drag has not re-targeted an existing order yet. Written as a
-    /// sentinel `-1` by the `(MouseInfo, modifiers)` constructor and consumed
-    /// as a `CmdId` by `HandleEvent`'s attack/move arms.
+    /**
+     * The command id of the order this drag is currently editing, or `-1` when
+     * the drag has not re-targeted an existing order yet. Written as a
+     * sentinel `-1` by the `(MouseInfo, modifiers)` constructor and consumed
+     * as a `CmdId` by `HandleEvent`'s attack/move arms.
+     */
     std::int32_t mIsDragged;
   };
 
@@ -286,7 +295,9 @@ namespace moho
      */
     [[nodiscard]] const MouseInfo& GetCursorInfo() const;
 
-    /** Not a distinct binary function - every caller inlines the same `mCursorInfo.mUnitHover` weak-link decode. */
+    /**
+     * Not a distinct binary function - every caller inlines the same `mCursorInfo.mUnitHover` weak-link decode.
+     */
     [[nodiscard]] UserEntity* GetHoveredUserEntity() const noexcept;
 
     /**
@@ -351,6 +362,16 @@ namespace moho
     void RequestPause();
 
     /**
+     * Added in our engine implementation: whether the game is paused, or this client has just asked for a pause.
+     */
+    [[nodiscard]] bool IsPausedOrPausing() const noexcept;
+
+    /**
+     * Added in our engine implementation: its steps stand, in a pause or after the game's end, when none comes.
+     */
+    [[nodiscard]] bool IsStanding() const noexcept;
+
+    /**
      * Applies session resume request state and notifies registered pause listeners.
      */
     void Resume();
@@ -361,7 +382,9 @@ namespace moho
      */
     void CheckForNecessaryUIRefresh();
 
-    /** Applies one sim beat to the client world. This is the sole consumer of the sync queue: it adopts the packet. */
+    /**
+     * Applies one sim beat to the client world. This is the sole consumer of the sync queue: it adopts the packet.
+     */
     void DoBeat(fa::auto_ptr<SSyncData> syncData);
 
     /**
@@ -430,10 +453,10 @@ namespace moho
     void SetSelectionUnits(const fa::vector<UserUnit*>& units);
 
     /**
-     * Returns whether one unit is selectable for this session using focus-army
+     * Returns whether one entity is selectable for this session using focus-army
      * ownership rules, with optional cheat override (`UI_SelectAnything`).
      */
-    [[nodiscard]] bool CanSelectUnit(UserUnit* unit) const;
+    [[nodiscard]] bool CanSelectUnit(const UserEntity* entity) const;
 
     /**
      * Finalizes click-based unit selection for current cursor hover and input
@@ -492,7 +515,9 @@ namespace moho
      */
     CommandModeData* GetLeftMouseButtonAction(CommandModeData* outMode, const MouseInfo* mouseInfo, int modifiers);
 
-    /** Debug/dev overlay, collects the distinct army indices of selected units into a `BVIntSet`. */
+    /**
+     * Debug/dev overlay, collects the distinct army indices of selected units into a `BVIntSet`.
+     */
     void DrawCommandSplats(GeomCamera3* camera, CD3DPrimBatcher* primBatcher);
 
     /**
@@ -577,13 +602,17 @@ namespace moho
     void
     RenderCommandGraph(const GeomCamera3& camera, CD3DPrimBatcher* batcher, std::int32_t gameTick, float tickFraction);
 
-    /// Added in our engine implementation (`ui_TransportPreOrders`): draws only the transport
-    /// pre-orders of the graph.
+    /**
+     * Added in our engine implementation (`ui_TransportPreOrders`): draws only the transport
+     * pre-orders of the graph.
+     */
     void
     RenderPreOrderGraph(const GeomCamera3& camera, CD3DPrimBatcher* batcher, std::int32_t gameTick, float tickFraction);
 
-    /// Added in our engine implementation (`ui_TransportPreOrders`): drops the pre-order-only graph once
-    /// no pre-order is left.
+    /**
+     * Added in our engine implementation (`ui_TransportPreOrders`): drops the pre-order-only graph once
+     * no pre-order is left.
+     */
     static void ReleasePreOrderGraph();
 
   private:
@@ -599,7 +628,11 @@ namespace moho
      */
     [[nodiscard]] bool ValidateFocusArmyRequest(int index);
 
-    void ApplyBeatEffects(const SSyncData& beat, CameraImpl* worldCamera, IWldTerrainRes* terrainRes);
+    /**
+     * The beat's particles as they were packed, or null when they were not.
+     */
+    std::shared_ptr<const PackedParticles>
+    ApplyBeatEffects(const SSyncData& beat, CameraImpl* worldCamera, IWldTerrainRes* terrainRes);
     void ApplyBeatArmies(const SSyncData& beat);
     void CreateBeatEntities(const SSyncData& beat);
     void PublishBeatCommandDescriptors(const SSyncData& beat);
@@ -608,9 +641,11 @@ namespace moho
     void HandSyncToUi(const SSyncData& beat);
     void ReportBeatDesyncs(const SSyncData& beat);
     void ExitAtTickIfAsked();
-    void TickBeatUnits(const SSyncData& beat);
+    void TickBeatUnits(std::int32_t takenCookie);
     void UpdateOrphansAndVisibility();
-    /** Added in our engine implementation: every entity, those the sim is done with included, and every order. */
+    /**
+     * Added in our engine implementation: every entity, those the sim is done with included, and every order.
+     */
     void DeleteEntitiesAndOrders();
 
   public:
@@ -629,13 +664,17 @@ namespace moho
      * it.
      */
     fa::map<std::uint32_t, UserEntity*> mEntities;
-    /// The session's entity spatial database. The constructor builds it right
-    /// after the entity map and the destructor tears it down after the
-    /// extra-selection set and before the map -- member order. Every
-    /// `UserEntity` registers against it (`SpatialDBEntry::Register`).
+    /**
+     * The session's entity spatial database. The constructor builds it right
+     * after the entity map and the destructor tears it down after the
+     * extra-selection set and before the map -- member order. Every
+     * `UserEntity` registers against it (`SpatialDBEntry::Register`).
+     */
     SpatialDB<UserEntity> mEntitySpatialDb;
-    /// The extra-selection set (`GetExtraSelectList` / `ClearExtraSelectList`,
-    /// the units picked out of a transport's cargo panel).
+    /**
+     * The extra-selection set (`GetExtraSelectList` / `ClearExtraSelectList`,
+     * the units picked out of a transport's cargo panel).
+     */
     WeakSet<UserEntity> mExtraSelection;
     /**
      * The active build templates, a `scfa::fastvector_n<SBuildTemplateInfo, 16>`.
@@ -643,36 +682,48 @@ namespace moho
     scfa::fastvector_n<SBuildTemplateInfo, 16> mBuildTemplates;
     float mBuildTemplateArg1;
     float mBuildTemplateArg2;
-    /// The real type, not the generated skeleton. Declaring the placeholder
-    /// here meant `VisionDB::Pool::Pool` never ran, so the pool's
-    /// zone/free-node list sentinels were never allocated and every consumer
-    /// that reinterpreted this member as `VisionDB` found a null
-    /// `mEntriesHead`.
+    /**
+     * The real type, not the generated skeleton. Declaring the placeholder
+     * here meant `VisionDB::Pool::Pool` never ran, so the pool's
+     * zone/free-node list sentinels were never allocated and every consumer
+     * that reinterpreted this member as `VisionDB` found a null
+     * `mEntriesHead`.
+     */
     VisionDB mVisionDb;
     fa::vector<UserArmy*> userArmies;
-    /// The session-wide command manager. `DoBeat`, the right-click dispatcher
-    /// and `UserUnit`'s manager resync all reach its `mCommands` map through
-    /// this pointer.
+    /**
+     * The session-wide command manager. `DoBeat`, the right-click dispatcher
+     * and `UserUnit`'s manager resync all reach its `mCommands` map through
+     * this pointer.
+     */
     CommandManager* mCommandManager;
     CFormation* mCurFormation;
-    /// The session's command graph, observed rather than owned: world views and
-    /// command drags hold it while they draw or edit it, and it dies when the
-    /// last of them lets go. `GetCommandGraph` locks it and re-points it at a
-    /// graph it creates (`weak_count`).
+    /**
+     * The session's command graph, observed rather than owned: world views and
+     * command drags hold it while they draw or edit it, and it dies when the
+     * last of them lets go. `GetCommandGraph` locks it and re-points it at a
+     * graph it creates (`weak_count`).
+     */
     std::weak_ptr<UICommandGraph> mCommandGraph;
     std::shared_ptr<CDebugCanvas> mDebugCanvas;
-    /// The beat-scoped debug canvas; `DoBeat` re-seats it from the packet.
+    /**
+     * The beat-scoped debug canvas; `DoBeat` re-seats it from the packet.
+     */
     std::shared_ptr<CDebugCanvas> mBeatDebugCanvas;
     std::shared_ptr<CSimResources> mSimResources;
-    /// Entities the sim has destroyed that are still playing out their death on
-    /// the user side. `OrphanEntity` and `DoBeat`'s entity removal both
-    /// `WeakSet<UserEntity>::Add` into it; `DoBeat` drains it through
-    /// `OrphanUpdate`. The visibility set follows it, and the destructor
-    /// tears the two down as members, the visibility set first.
+    /**
+     * Entities the sim has destroyed that are still playing out their death on
+     * the user side. `OrphanEntity` and `DoBeat`'s entity removal both
+     * `WeakSet<UserEntity>::Add` into it; `DoBeat` drains it through
+     * `OrphanUpdate`. The visibility set follows it, and the destructor
+     * tears the two down as members, the visibility set first.
+     */
     WeakSet<UserEntity> mOrphans;
-    /// Entities whose visibility must be re-evaluated on the next beat:
-    /// `AddToVizUpdate` adds (the same `Add` as above), `RemoveFromVizUpdate`
-    /// finds and erases, `DoBeat` calls `UpdateVisibility` on every live entry.
+    /**
+     * Entities whose visibility must be re-evaluated on the next beat:
+     * `AddToVizUpdate` adds (the same `Add` as above), `RemoveFromVizUpdate`
+     * finds and erases, `DoBeat` calls `UpdateVisibility` on every live entry.
+     */
     WeakSet<UserEntity> mVizUpdates;
     LuaPlus::LuaObject mScenarioInfo;
     std::int32_t mGameTick;
@@ -687,40 +738,49 @@ namespace moho
     int32_t ourCmdSource;
     bool IsReplay;
     bool IsBeingRecorded;
+    bool ReplayWanted; // added in our engine implementation: SWldSessionInfo::mReplayWanted, for a restart
     bool IsMultiplayer;
     bool IsObservingAllowed;
     int32_t FocusArmy;
     uint8_t IsGameOver;
-    /// Per-beat copy of `SSyncData::mSyncExtraUnitData`, the client-side mirror
-    /// of `Sim::mSyncSerializeGroup2`'s element type (`moho::SExtraUnitData`,
-    /// `Unit.h`). `CWldSession::DoBeat` assigns the whole run over via
-    /// `fa::vector<SExtraUnitData>::operator=` (`legacy/containers/Vector.h`).
-    /// `DrawCommandSplats` is the lane's reader: `unitEntityId` is the source
-    /// unit's `EntId`, `pairs` holds `(boneIndex, targetEntId)` records per
-    /// weapon/teleport-beacon link (`Unit::GetExtraData`).
-    ///
-    /// Previously mistyped/misnamed `mSyncInlineVectors` (element type
-    /// `moho::SyncInlineVector`) -- that hypothesis assumed the outer
-    /// vector-assign's per-element copy lane reached straight into a flat
-    /// `FastVectorN<int32_t,4>`. `SyncInlineVector`/ `AssignSyncInlineVectors`
-    /// had zero other citations anywhere in `src` and are removed.
+    /**
+     * Per-beat copy of `SSyncData::mSyncExtraUnitData`, the client-side mirror
+     * of `Sim::mSyncSerializeGroup2`'s element type (`moho::SExtraUnitData`,
+     * `Unit.h`). `CWldSession::DoBeat` assigns the whole run over via
+     * `fa::vector<SExtraUnitData>::operator=` (`legacy/containers/Vector.h`).
+     * `DrawCommandSplats` is the lane's reader: `unitEntityId` is the source
+     * unit's `EntId`, `pairs` holds `(boneIndex, targetEntId)` records per
+     * weapon/teleport-beacon link (`Unit::GetExtraData`).
+     *
+     * Previously mistyped/misnamed `mSyncInlineVectors` (element type
+     * `moho::SyncInlineVector`) -- that hypothesis assumed the outer
+     * vector-assign's per-element copy lane reached straight into a flat
+     * `FastVectorN<int32_t,4>`. `SyncInlineVector`/ `AssignSyncInlineVectors`
+     * had zero other citations anywhere in `src` and are removed.
+     */
     fa::vector<SExtraUnitData> mSyncExtraUnitData;
     WeakSet<UserEntity> mSelection;
-    /// `mSelection`'s live count as of the last `SetSelection`.
+    /**
+     * `mSelection`'s live count as of the last `SetSelection`.
+     */
     std::uint32_t mSelectionSize;
-    /// These five members are one flattened `MouseInfo` - the cursor snapshot
-    /// the session keeps. Use `CursorInfo()` below rather than these lanes;
-    /// folding them into a real member is a separate pass because 31 call sites
-    /// still name them individually.
-    ///
-    /// Until then the lanes spell `MouseInfo`'s members one for one, with the
-    /// same types in the same order and `MouseInfo`'s alignment on the first,
-    /// so `CursorInfo()`'s view is the same object on every ABI, not just on
-    /// x86 (a `char[8]` stood in for the weak link and was half its x64 size).
-    /// The destructor unlinks the hovered-unit weak link as a member.
+    /**
+     * These five members are one flattened `MouseInfo` - the cursor snapshot
+     * the session keeps. Use `CursorInfo()` below rather than these lanes;
+     * folding them into a real member is a separate pass because 31 call sites
+     * still name them individually.
+     *
+     * Until then the lanes spell `MouseInfo`'s members one for one, with the
+     * same types in the same order and `MouseInfo`'s alignment on the first,
+     * so `CursorInfo()`'s view is the same object on every ABI, not just on
+     * x86 (a `char[8]` stood in for the weak link and was half its x64 size).
+     * The destructor unlinks the hovered-unit weak link as a member.
+     */
     MouseInfo mCursorInfo; // hit flag, world pos, hovered unit, highlighted command, screen pos
-    /// Added in our engine implementation (`ui_SnapBlockedBuildings`): how far the cursor's world position was moved to
-    /// a free place beside a neighbour, 0 where it was not. Set with each update of the cursor.
+    /**
+     * Added in our engine implementation (`ui_SnapBlockedBuildings`): how far the cursor's world position was moved to
+     * a free place beside a neighbour, 0 where it was not. Set with each update of the cursor.
+     */
     SCoordsVec2 mBuildSnapShift{};
     bool IsCheatsEnabled;
     bool mShowInvalidBuildPlacementPreview;
@@ -811,15 +871,13 @@ namespace moho
   UI_OnCommandIssued(const WeakSet<UserEntity>& entities, const SSTICommandIssueData& commandIssueData, bool doClear);
 
   /**
-   * Client/UI-side command-issue keystone over an explicit `UserUnit*` list:
-   * allocates a command id, runs the no-rush gate, dispatches to the sim driver,
-   * publishes the command-issue helper, and enqueues it into each unit's command
-   * manager. Defined in Sim.cpp.
+   * Client/UI-side command-issue keystone over an explicit `UserUnit*` list: allocates a command id, runs the no-rush
+   * gate, dispatches to the sim driver, publishes the command-issue helper, and enqueues it into each unit's command
+   * manager. Defined in Sim.cpp. `notifyUi` (added in our engine implementation): false skips the UI script's
+   * OnCommandIssued, for orders the engine sends again on the player's behalf (queue editing,
+   * moho/ui/UserQueueReorder.h; held orders, `UserUnit::SendHeldOrders`). Such an order is never held itself. Returns
+   * the published command, nullptr when nothing went to the simulation.
    */
-  /// `notifyUi` (added in our engine implementation): false skips the UI script's OnCommandIssued, for orders the
-  /// engine sends again on the player's behalf (queue editing, moho/ui/UserQueueReorder.h; held orders,
-  /// `UserUnit::SendHeldOrders`). Such an order is never held itself. Returns the published command, nullptr when
-  /// nothing went to the simulation.
   UserCommandIssueHelper* ISSUE_Command(
     const scfa::fastvector<UserUnit*>& units,
     SSTICommandIssueData commandIssueData,
@@ -865,7 +923,9 @@ namespace moho
    */
   void ISSUE_RemoveCommandFromUnitQueue(UserCommandIssueHelper* command, UserUnit* unit);
 
-  /// Takes back the newest order of each unit; its newest held one first (`UserUnit::HoldOrder`).
+  /**
+   * Takes back the newest order of each unit; its newest held one first (`UserUnit::HoldOrder`).
+   */
   void ISSUE_RemoveLastCommand(const scfa::fastvector<UserUnit*>& units);
 
   /**
@@ -895,7 +955,9 @@ namespace moho
    */
   void ISSUE_SetCommandTarget(UserCommandIssueHelper* helper, const UserTarget& target);
 
-  /** Builds one local "set-type" command-issue update event (command id `newCmdId`). */
+  /**
+   * Builds one local "set-type" command-issue update event (command id `newCmdId`).
+   */
   void ReissueCommandIssueEntryAsType(
     UserCommandIssueHelper& helper,
     CmdId newCmdId,
@@ -954,6 +1016,11 @@ namespace moho
   void GetSessionUserUnits(CWldSession* session, fa::vector<UserUnit*>& outUnits);
 
   [[nodiscard]] EWldFrameAction WLD_GetFrameAction();
+
+  /**
+   * Whether a game is being loaded.
+   */
+  [[nodiscard]] bool WLD_IsLoading();
 
   void WLD_SetFrameAction(EWldFrameAction action);
 
@@ -1078,8 +1145,10 @@ namespace moho
   extern bool UI_SelectAnything;
 
   extern float UI_StrategicProjectileLOD;
-  // Gates the mass/hydro resource splats CUIWorldView::Render draws through
-  // CWldSession::RenderResources. Ships enabled.
+  /**
+   * Gates the mass/hydro resource splats CUIWorldView::Render draws through
+   * CWldSession::RenderResources. Ships enabled.
+   */
   extern bool UI_RenResources;
   extern bool UI_RenProjectileIcons;
   extern bool UI_RenProjectileGlow;
@@ -1143,7 +1212,7 @@ namespace moho
 
   /**
    * Added in our engine implementation (`ui_StrategicIconsOnBody`): how far above its unit's feet a strategic icon
-   * sits, for everything that is drawn with the icons. 0 with the switch off.
+   * sits, for everything that is drawn with the icons. 0 for a building and with the switch off.
    */
   [[nodiscard]] float StrategicIconLift(const UserEntity& entity, const REntityBlueprint& blueprint);
 

@@ -215,12 +215,12 @@ TEST(
   EXPECT_FALSE(moho::OutsideLaunchRefusal(rig).has_value());
 
   for (moho::OutsideLaunchFacts start : {legacy, signedRelease, rig}) {
-    // Through the adapter only: not with the game's own network, nor a return to a match.
+    // With the client's adapter, or with the game's own network while the client serves GPGNet ("Built into the game").
     moho::OutsideLaunchFacts native = start;
     native.nativeNet = true;
-    const auto nativeRefusal = moho::OutsideLaunchRefusal(native);
-    ASSERT_TRUE(nativeRefusal.has_value());
-    EXPECT_NE(nativeRefusal->find("/nativenet"), std::string::npos);
+    EXPECT_FALSE(moho::OutsideLaunchRefusal(native).has_value());
+    native.rejoin = true; // back to a match after a crash: the client kept it
+    EXPECT_FALSE(moho::OutsideLaunchRefusal(native).has_value());
 
     moho::OutsideLaunchFacts server = start;
     server.serverSession = true;
@@ -228,6 +228,7 @@ TEST(
     ASSERT_TRUE(serverRefusal.has_value());
     EXPECT_NE(serverRefusal->find("/connectserver"), std::string::npos);
 
+    // The adapter can't take a returning game.
     moho::OutsideLaunchFacts back = start;
     back.rejoin = true;
     const auto rejoinRefusal = moho::OutsideLaunchRefusal(back);

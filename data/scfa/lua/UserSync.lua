@@ -60,3 +60,19 @@ do
         end
     end
 end
+
+-- The benchmark's scene stands (Sync.ScfaBenchmarkScene): its window may count the frames.
+do
+    local benchmarkOnSync = OnSync
+    function OnSync()
+        benchmarkOnSync()
+        if Sync.ScfaBenchmarkScene then
+            local ok, why = pcall(function()
+                import('/scfa/modules/lua/ui/game/benchmark.lua').OnScene(Sync.ScfaBenchmarkScene)
+            end)
+            if not ok then
+                WARN('BENCHMARK: ' .. tostring(why))
+            end
+        end
+    end
+end

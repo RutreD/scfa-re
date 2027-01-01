@@ -100,7 +100,7 @@ type createBody struct {
 	Seats          []seatIn        `json:"seats"`
 	Observers      []observerIn    `json:"observers"`
 	Options        map[string]any  `json:"options"`
-	ObserverDelay  float64         `json:"observer_delay_seconds"`
+	ObserverDelay  *float64        `json:"observer_delay_seconds"` // left out: the lobby option Spectator Delay says
 	StartWhenReady float64         `json:"start_when_ready"`
 	LobbyMinutes   float64         `json:"lobby_minutes"`
 	CPUs           json.RawMessage `json:"cpus"`
@@ -352,8 +352,11 @@ func (s *server) createLobby(w http.ResponseWriter, r *http.Request, cfg *Config
 		observers = append(observers, map[string]any{"name": o.Name, "referee": o.Referee})
 	}
 	forward := map[string]any{"name": b.Name, "map": b.Map, "seats": b.Seats, "observers": observers, "options": b.Options,
-		"observer_delay_seconds": b.ObserverDelay, "start_when_ready": b.StartWhenReady, "lobby_minutes": b.LobbyMinutes,
+		"start_when_ready": b.StartWhenReady, "lobby_minutes": b.LobbyMinutes,
 		"cores": b.Cores, "force": b.Force, "control": "organiser", "kind": "tournament"}
+	if b.ObserverDelay != nil {
+		forward["observer_delay_seconds"] = *b.ObserverDelay
+	}
 	if b.ContentCheck != "" {
 		forward["content_check"] = b.ContentCheck
 	}

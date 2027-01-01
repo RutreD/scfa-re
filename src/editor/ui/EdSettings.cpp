@@ -249,8 +249,10 @@ namespace scfa::editor
 
   namespace
   {
-    // Studio's presets (graphics.lua Presets), in this editor's settings: fidelity, shadows and their size and
-    // distance, texture detail, model detail.
+    /**
+     * Studio's presets (graphics.lua Presets), in this editor's settings: fidelity, shadows and their size and
+     * distance, texture detail, model detail.
+     */
     struct GraphicsPresetRow
     {
       const char* name;

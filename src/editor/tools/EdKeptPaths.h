@@ -36,28 +36,44 @@ namespace scfa::editor
   [[nodiscard]] const char* KeptPathModeName(KeptPathMode mode) noexcept;
   [[nodiscard]] const char* KeptPathModeId(KeptPathMode mode) noexcept;
   [[nodiscard]] bool KeptPathModeFromId(const std::string& id, KeptPathMode& out);
-  /** The label of the height field in the panel ("Depth (negative cuts)", "Height above the ground" ...). */
+  /**
+   * The label of the height field in the panel ("Depth (negative cuts)", "Height above the ground" ...).
+   */
   [[nodiscard]] const char* KeptPathHeightLabel(KeptPathMode mode) noexcept;
-  /** Offset modes add the points' heights to the ground; target modes blend the ground towards a height. */
+  /**
+   * Offset modes add the points' heights to the ground; target modes blend the ground towards a height.
+   */
   [[nodiscard]] bool KeptPathOffsetMode(KeptPathMode mode) noexcept;
 
   struct KeptPathPoint
   {
     float x = 0.0f;
     float z = 0.0f;
-    /** The half width of the shaped section (units). */
+    /**
+     * The half width of the shaped section (units).
+     */
     float w = 6.0f;
-    /** The falloff beyond the half width (units). */
+    /**
+     * The falloff beyond the half width (units).
+     */
     float f = 4.0f;
-    /** Offset modes: the height change; target modes: above the ground, or the height itself when `abs`; River: the
-     * depth below the water. */
+    /**
+     * Offset modes: the height change; target modes: above the ground, or the height itself when `abs`; River: the
+     * depth below the water.
+     */
     float h = 0.0f;
     bool abs = false;
-    /** Set by the editor when it pinned the point itself (the next added point may release it). */
+    /**
+     * Set by the editor when it pinned the point itself (the next added point may release it).
+     */
     bool autoPin = false;
-    /** Bank angle in degrees: the section tilts by tan(bank) times the signed distance. */
+    /**
+     * Bank angle in degrees: the section tilts by tan(bank) times the signed distance.
+     */
     float bank = 0.0f;
-    /** Bezier handles (offsets from the point); empty: automatic. */
+    /**
+     * Bezier handles (offsets from the point); empty: automatic.
+     */
     bool hasHo = false;
     bool hasHi = false;
     float ho[2] = {0.0f, 0.0f};
@@ -66,7 +82,9 @@ namespace scfa::editor
 
   struct KeptPathProfile
   {
-    /** x = |distance| / half width (0 the middle line), v = how much of the effect is there; x ascending. */
+    /**
+     * x = |distance| / half width (0 the middle line), v = how much of the effect is there; x ascending.
+     */
     std::vector<std::array<float, 2>> points;
     bool smooth = true;
     bool symmetric = true;
@@ -82,7 +100,9 @@ namespace scfa::editor
   };
   [[nodiscard]] const std::vector<KeptPathProfilePreset>& KeptPathProfilePresets();
   [[nodiscard]] const KeptPathProfilePreset& KeptPathProfilePresetOf(const std::string& id);
-  /** The profile at x (0..1): a monotone cubic through the points, or the polyline; constant outside them. */
+  /**
+   * The profile at x (0..1): a monotone cubic through the points, or the polyline; constant outside them.
+   */
   [[nodiscard]] float EvalKeptPathProfile(const KeptPathProfile& profile, float x);
 
   enum class KeptStrataKind : std::uint8_t
@@ -109,20 +129,28 @@ namespace scfa::editor
   };
   [[nodiscard]] const char* KeptScatterSideName(KeptScatterSide side) noexcept;
 
-  /** Props or decals laid along the path. */
+  /**
+   * Props or decals laid along the path.
+   */
   struct KeptPathScatter
   {
     bool on = false;
-    /** A prop blueprint (props) or a texture (decals). */
+    /**
+     * A prop blueprint (props) or a texture (decals).
+     */
     std::string what;
     float spacing = 6.0f;
     KeptScatterSide side = KeptScatterSide::Both;
-    /** How far beyond the half width the sides lie. */
+    /**
+     * How far beyond the half width the sides lie.
+     */
     float lateral = 1.0f;
     float jitter = 0.5f;
     float scaleMin = 0.8f;
     float scaleMax = 1.2f;
-    /** Decals: their size (units) before the scale. */
+    /**
+     * Decals: their size (units) before the scale.
+     */
     float size = 6.0f;
     int seed = 1;
   };
@@ -134,54 +162,84 @@ namespace scfa::editor
     bool bezier = false;
     KeptPathMode mode = KeptPathMode::Carve;
     bool closed = false;
-    /** The path is copied by the map's symmetry. */
+    /**
+     * The path is copied by the map's symmetry.
+     */
     bool sym = false;
     float strength = 1.0f;
     float tension = 1.0f;
-    /** Grade limit (rise per run) and whether it is kept. */
+    /**
+     * Grade limit (rise per run) and whether it is kept.
+     */
     float grade = 0.75f;
     bool limitGrade = false;
-    /** Unpinned points between two pinned ones lie on the line between them. */
+    /**
+     * Unpinned points between two pinned ones lie on the line between them.
+     */
     bool interp = true;
-    /** Thermal passes over the banks. */
+    /**
+     * Thermal passes over the banks.
+     */
     int erosion = 0;
-    /** The change spreads into the ground around by a blur of this width (units). */
+    /**
+     * The change spreads into the ground around by a blur of this width (units).
+     */
     float blend = 0.0f;
     std::vector<KeptPathPoint> points;
     KeptPathProfile profile;
     std::array<KeptPathStrata, 2> strata{};
     KeptPathScatter props;
     KeptPathScatter decals;
-    /** Made by the map skeleton generator (EdSkeleton): Generate replaces these, Apply all applies them. */
+    /**
+     * Made by the map skeleton generator (EdSkeleton): Generate replaces these, Apply all applies them.
+     */
     bool skeleton = false;
   };
 
-  /** A new path of `mode` (its profile preset, its height default). */
+  /**
+   * A new path of `mode` (its profile preset, its height default).
+   */
   [[nodiscard]] KeptPath NewKeptPath(KeptPathMode mode, bool bezier, const std::string& id);
-  /** The mode's preset profile and default height. */
+  /**
+   * The mode's preset profile and default height.
+   */
   void UseKeptPathPreset(KeptPath& path, const std::string& presetId);
-  /** Switches the mode as Studio does: preset, heights reset or sign-flipped, pins. */
+  /**
+   * Switches the mode as Studio does: preset, heights reset or sign-flipped, pins.
+   */
   void SetKeptPathMode(KeptPath& path, KeptPathMode mode, const std::function<float(float, float)>& ground);
-  /** A new point after the last (its width, falloff and height from the last), pins as Studio's Pin. */
+  /**
+   * A new point after the last (its width, falloff and height from the last), pins as Studio's Pin.
+   */
   void AddKeptPathPoint(KeptPath& path, float x, float z, const std::function<float(float, float)>& ground);
-  /** A point inserted after control point `after`, its fields between its neighbours'. */
+  /**
+   * A point inserted after control point `after`, its fields between its neighbours'.
+   */
   void InsertKeptPathPoint(KeptPath& path, int after, float x, float z);
-  /** Pins (or releases) a point: a pinned point aims at its own height, starting at the ground under it. */
+  /**
+   * Pins (or releases) a point: a pinned point aims at its own height, starting at the ground under it.
+   */
   void PinKeptPathPoint(KeptPathPoint& point, bool on, const std::function<float(float, float)>& ground);
 
-  /** All the paths of a map. */
+  /**
+   * All the paths of a map.
+   */
   struct KeptPathSet
   {
     std::vector<KeptPath> paths;
     int nextId = 1;
     [[nodiscard]] KeptPath* Find(const std::string& id);
     [[nodiscard]] const KeptPath* Find(const std::string& id) const;
-    /** A fresh id ("p<n>"). */
+    /**
+     * A fresh id ("p<n>").
+     */
     std::string TakeId();
     bool operator==(const KeptPathSet& other) const;
   };
 
-  /** The dense polyline of a curve. */
+  /**
+   * The dense polyline of a curve.
+   */
   struct KeptPathSamples
   {
     std::vector<float> x, z, w, f, bank, h, t, s;
@@ -192,7 +250,9 @@ namespace scfa::editor
       return x.size();
     }
   };
-  /** Out and in handle vectors of every control point. */
+  /**
+   * Out and in handle vectors of every control point.
+   */
   void
   KeptPathHandles(const KeptPath& path, std::vector<std::array<float, 2>>& out, std::vector<std::array<float, 2>>& in);
   [[nodiscard]] KeptPathSamples SampleKeptPath(const KeptPath& path, float step);
@@ -211,7 +271,9 @@ namespace scfa::editor
     std::vector<float>& offs
   );
 
-  /** The planned grade along the path, over windows of about 3 units. */
+  /**
+   * The planned grade along the path, over windows of about 3 units.
+   */
   struct KeptPathReport
   {
     float max = 0.0f;
@@ -224,7 +286,9 @@ namespace scfa::editor
   [[nodiscard]] KeptPathReport
   ReportKeptPath(const KeptPath& path, const std::function<float(float, float)>& ground, float water);
 
-  /** One item laid along the path. */
+  /**
+   * One item laid along the path.
+   */
   struct KeptPathItem
   {
     float x = 0.0f;
@@ -234,24 +298,36 @@ namespace scfa::editor
   };
   [[nodiscard]] std::vector<KeptPathItem> KeptPathScatterPlan(const KeptPath& path, const KeptPathScatter& cfg);
 
-  /** A symmetry image: f maps a point; `mirror` when it is a reflection. */
+  /**
+   * A symmetry image: f maps a point; `mirror` when it is a reflection.
+   */
   struct KeptPathImage
   {
     std::function<void(float, float, float&, float&)> map;
     bool mirror = false;
   };
-  /** The path moved through an image (positions, handles; a reflection flips the bank and an asymmetric profile). */
+  /**
+   * The path moved through an image (positions, handles; a reflection flips the bank and an asymmetric profile).
+   */
   [[nodiscard]] KeptPath KeptPathImageOf(const KeptPath& path, const KeptPathImage& image);
 
-  /** What a path did to the map, kept while the map is open, so the next Apply replaces it and Unapply takes it off. */
+  /**
+   * What a path did to the map, kept while the map is open, so the next Apply replaces it and Unapply takes it off.
+   */
   struct KeptPathResult
   {
-    /** The heights' rectangle (samples, inclusive) and the change there in height words (new minus base). */
+    /**
+     * The heights' rectangle (samples, inclusive) and the change there in height words (new minus base).
+     */
     int x0 = 0, z0 = 0, x1 = -1, z1 = -1;
     std::vector<std::int32_t> heightDelta;
-    /** Per layer (1..8): the weight change (0..255 units, the shader's range) per mask texel, whole mask grid. */
+    /**
+     * Per layer (1..8): the weight change (0..255 units, the shader's range) per mask texel, whole mask grid.
+     */
     std::map<int, std::vector<float>> maskDelta;
-    /** The props and decals it placed (blueprint or texture, position, heading, scale or size). */
+    /**
+     * The props and decals it placed (blueprint or texture, position, heading, scale or size).
+     */
     struct Placed
     {
       std::string what;
@@ -267,7 +343,9 @@ namespace scfa::editor
     }
   };
 
-  /** The inputs of a build: the map's heights (words, `width` x `height`), the sea, the symmetry images. */
+  /**
+   * The inputs of a build: the map's heights (words, `width` x `height`), the sea, the symmetry images.
+   */
   struct KeptPathGround
   {
     const std::uint16_t* words = nullptr;
@@ -277,7 +355,9 @@ namespace scfa::editor
     std::vector<KeptPathImage> images;
   };
 
-  /** A build: the new height words over the rectangle, the delta, the path masks for its strata (cell 1, rect). */
+  /**
+   * A build: the new height words over the rectangle, the delta, the path masks for its strata (cell 1, rect).
+   */
   struct KeptPathPlan
   {
     int x0 = 0, z0 = 0, x1 = -1, z1 = -1;
@@ -309,7 +389,9 @@ namespace scfa::editor
     const std::map<int, std::vector<float>>* oldDelta,
     std::size_t& changed
   );
-  /** Takes a result's mask weights off again. Returns the texels changed. */
+  /**
+   * Takes a result's mask weights off again. Returns the texels changed.
+   */
   std::size_t RemoveKeptPathMasks(
     std::uint64_t* texels,
     int width,
@@ -318,7 +400,9 @@ namespace scfa::editor
     const std::map<int, std::vector<float>>& delta
   );
 
-  /** The file text (`<map>_paths.editor`, JSON) and back. */
+  /**
+   * The file text (`<map>_paths.editor`, JSON) and back.
+   */
   [[nodiscard]] std::string KeptPathsText(const KeptPathSet& set);
   [[nodiscard]] std::expected<KeptPathSet, std::string> ReadKeptPaths(const std::string& text);
 } // namespace scfa::editor

@@ -73,8 +73,10 @@ void moho::register_CUIMapPreviewTypeInfoStartup()
   (void)AcquireCUIMapPreviewTypeInfo();
 }
 
-// Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run this descriptor registration ahead of every
+ * consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CUIMapPreviewTypeInfoStartup_850620,
   moho::register_CUIMapPreviewTypeInfoStartup

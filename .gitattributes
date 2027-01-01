@@ -11,20 +11,36 @@ android/gradlew text eol=lf
 cmake/launch/posix-path.cmake text eol=lf
 launch/macos/*.command text eol=lf
 /scfa text eol=lf
+# shellcheck reads its settings as a script.
+.shellcheckrc text eol=lf
 tools/release/linux/scfa-launch text eol=lf
 
 # Its content is in the names of entries of GitHub's cache. The job that deletes replaced ones runs on Linux, and makes
 # the same name as Windows only from the same bytes.
 cmake/settings/tools.cmake text eol=lf
 
+# AMD's shaders go into the program as they are, so each system's has the same text.
+dependencies/fsr3/** text eol=lf
+
 # The Linux build's stored profile.
 cmake/pgo/*.profdata binary
+
+# What the engine and the Go programs are both tested with.
+tests/samples/*.txt text eol=lf
+tests/samples/*.zip binary
+tests/samples/*.gz binary
+
+# The compact form of the lobby's reference games (tools/simspeed/README.md).
+data/scfa/simspeed/*.bin binary
+
+# The archive of the sim-speed study: its SHA-256 is published beside it.
+docs/measurements/*.zip binary
 
 # Stored call hashes (tests/replay_sets): binary, and the list keeps its LF.
 tests/replay_sets/*.sets binary
 tests/replay_sets/*.tsv text eol=lf
 
-# FAF Lua that scfa-re ships (tools/fa-lua/refresh.py): kept byte for byte as FAF has it (LF).
+# FAF Lua that scfa-re ships (tools/fa-lua/Refresh.cmake): kept byte for byte as FAF has it (LF).
 data/fa-lua/** -text
 
 # A game host's first-boot script (docs/servers/PROVISIONING.md), run by the machine's Linux shell.

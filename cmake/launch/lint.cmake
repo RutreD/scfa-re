@@ -8,7 +8,7 @@
 #   scfa_lint_check(<tool> FINDING <regex> COMMAND <program> <arguments>...)
 #   scfa_lint_format(<tool> DIFFERS <regex> LIST <program> <arguments>... TEXT <program> <arguments>...)
 #   scfa_lint_archive(<name> URL <url> <system> <file>...), <release> in them and the SHA-256 being those of the row
-#     ALL <name> in cmake/settings/tools.cmake
+#     ALL <name> in cmake/settings/tools.cmake. With the name alone the row has the address for each system too.
 #   scfa_lint_needs(<program>)                       # one that has to be installed
 #   scfa_lint_nothing(WHY <reason> FILES <files>...) # a kind that no program looks at
 #
@@ -176,8 +176,30 @@ function(_scfa_lint_kind out file)
   set(${out} "${kind}" PARENT_SCOPE)
 endfunction()
 
+# Sets <out> to ON when this change raises a program of the kind: it may find something in files that nobody touched.
+function(_scfa_lint_is_raised out)
+  set(${out} OFF PARENT_SCOPE)
+  _scfa_lint_get(archives ARCHIVES)
+  scfa_changed_files(changed cmake/settings/tools.cmake)
+  if(NOT archives OR NOT changed)
+    return()
+  endif()
+  scfa_change_base(base)
+  scfa_git(before "" show "${base}:cmake/settings/tools.cmake")
+  file(READ "${SCFA_ROOT}/cmake/settings/tools.cmake" now)
+  foreach(name IN LISTS archives)
+    string(REGEX MATCH "scfa_tool[(]ALL ${name} RELEASE [^ \n]+" old "${before}")
+    string(REGEX MATCH "scfa_tool[(]ALL ${name} RELEASE [^ \n]+" new "${now}")
+    if(NOT old STREQUAL new)
+      set(${out} ON PARENT_SCOPE)
+      return()
+    endif()
+  endforeach()
+endfunction()
+
 # Sorts what this change has to have looked at: sets SCFA_LINT_FILES_<kind> for each kind of <out>, and <unsettled> to
-# the files of no kind. A kind whose settings changed has all its files there, and <all> asks for that of every kind.
+# the files of no kind. A kind whose settings or programs changed has all its files there, and <all> asks for that of
+# every kind.
 # Files of others are left out: git knows them by the attribute linguist-vendored of .gitattributes.
 function(_scfa_lint_sort out unsettled all)
   _scfa_lint_read()
@@ -192,6 +214,10 @@ function(_scfa_lint_sort out unsettled all)
     _scfa_lint_get(python PYTHON)
     if(python)
       list(APPEND settings "${SCFA_LINTERS}/requirements.txt")
+    endif()
+    _scfa_lint_is_raised(raised)
+    if(raised)
+      list(APPEND whole "${kind}")
     endif()
     foreach(file IN LISTS settings ITEMS cmake/launch/lint.cmake "${SCFA_LINTERS}/${kind}.cmake")
       if(all OR file IN_LIST changed)
@@ -337,7 +363,13 @@ function(_scfa_lint_programs words values lacks kind)
       break()
     endif()
     _scfa_lint_get(files "ARCHIVE_${name}")
-    cmake_parse_arguments(of "" URL "" ${files})
+    if(files)
+      cmake_parse_arguments(of "" URL "" ${files})
+    else()
+      set(of_URL "")
+      scfa_tool_of(addresses ALL "${name}" URL)
+      string(REPLACE " " ";" of_UNPARSED_ARGUMENTS "${addresses}")
+    endif()
     set(host "${SCFA_HOST}")
     list(FIND of_UNPARSED_ARGUMENTS "${host}" place)
     if(place EQUAL -1)
@@ -354,10 +386,14 @@ function(_scfa_lint_programs words values lacks kind)
     scfa_tool_of(sha256 ALL "${name}" SHA256 "${host}")
     string(REPLACE "<release>" "${release}" file "${file}")
     string(REPLACE "<release>" "${release}" of_URL "${of_URL}")
-    set(archive "${name}-${file}")
+    if(of_URL)
+      set(file "${of_URL}/${file}")
+    endif()
+    get_filename_component(archive "${file}" NAME)
+    set(archive "${name}-${archive}")
     scfa_use_download("linter-${name}" "${archive}" "${sha256}")
     scfa_made_folder(folder missing linters "${name}-${sha256}"
-      _scfa_lint_unpack "${archive}" "${of_URL}/${file}" "${sha256}")
+      _scfa_lint_unpack "${archive}" "${file}" "${sha256}")
     list(APPEND names "<${name}>")
     list(APPEND folders "${folder}")
   endforeach()

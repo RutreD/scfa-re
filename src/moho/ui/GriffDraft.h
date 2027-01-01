@@ -19,10 +19,15 @@
 
 namespace moho::griff::draft
 {
-  /// The limit: a draft holds this many plans, and a line has no more places than that.
-  constexpr std::size_t kMaxPlans = 30;
+  /**
+   * The limit: a draft holds this many plans, as many as the engine queues orders for a builder
+   * (UserCommandIssue.cpp), and a line has no more places than that.
+   */
+  constexpr std::size_t kMaxPlans = 500;
 
-  /// What a building must stand on: nothing, or a resource deposit of a kind, where FAF builds it only.
+  /**
+   * What a building must stand on: nothing, or a resource deposit of a kind, where FAF builds it only.
+   */
   enum class Deposit
   {
     kNone,
@@ -30,9 +35,11 @@ namespace moho::griff::draft
     kHydrocarbon,
   };
 
-  /// What the draft takes of a building's blueprint: its footprint in whole cells and its skirt (FAF's
-  /// Physics.SkirtOffset and SkirtSize; a size of 0 is the footprint's, as FAF's GetSkirtRect has it), the ground no
-  /// other building may take.
+  /**
+   * What the draft takes of a building's blueprint: its footprint in whole cells and its skirt (FAF's
+   * Physics.SkirtOffset and SkirtSize; a size of 0 is the footprint's, as FAF's GetSkirtRect has it), the ground no
+   * other building may take.
+   */
   struct Building
   {
     std::string id;
@@ -44,8 +51,10 @@ namespace moho::griff::draft
     float skirtSizeZ = 0;
     Deposit deposit = Deposit::kNone;
 
-    /// The skirt's breadth along x and z: a line of these buildings steps by it, so that their skirts touch, as FAF's
-    /// own drag line puts them for its adjacency.
+    /**
+     * The skirt's breadth along x and z: a line of these buildings steps by it, so that their skirts touch, as FAF's
+     * own drag line puts them for its adjacency.
+     */
     [[nodiscard]] float SpacingX() const
     {
       return skirtSizeX == 0 ? static_cast<float>(footprintX) : skirtSizeX;
@@ -64,7 +73,9 @@ namespace moho::griff::draft
     float x1 = 0;
     float z1 = 0;
 
-    /// Strictly, as FAF's Rect2::Overlaps: skirts that touch take no ground of each other.
+    /**
+     * Strictly, as FAF's Rect2::Overlaps: skirts that touch take no ground of each other.
+     */
     [[nodiscard]] bool Overlaps(
       const Rect& other
     ) const
@@ -73,8 +84,10 @@ namespace moho::griff::draft
     }
   };
 
-  /// Where FAF places a building of this footprint size for a world coordinate: the footprint's first cell the nearest
-  /// whole one (RUnitBlueprint::GetFootprintRect rounds to the nearest, ties to even).
+  /**
+   * Where FAF places a building of this footprint size for a world coordinate: the footprint's first cell the nearest
+   * whole one (RUnitBlueprint::GetFootprintRect rounds to the nearest, ties to even).
+   */
   [[nodiscard]] inline float Snap(
     const float at,
     const int size
@@ -84,7 +97,9 @@ namespace moho::griff::draft
     return static_cast<float>(std::lrintf(at - half)) + half;
   }
 
-  /// The ground a building there takes (RUnitBlueprint::GetSkirtRect).
+  /**
+   * The ground a building there takes (RUnitBlueprint::GetSkirtRect).
+   */
   [[nodiscard]] inline Rect SkirtRect(
     const Building& building,
     const float x,
@@ -107,12 +122,16 @@ namespace moho::griff::draft
     float z = 0;
   };
 
-  /// tan 22.5 degrees: a line's axis counts when its part of the way, in the building's steps, is at least this much of
-  /// the other's, so a line goes in one of 8 directions.
+  /**
+   * tan 22.5 degrees: a line's axis counts when its part of the way, in the building's steps, is at least this much of
+   * the other's, so a line goes in one of 8 directions.
+   */
   constexpr float kDirection = 0.414f;
 
-  /// The places of a line of buildings after `from` towards `to`: in 8 directions, whole steps of the building's skirt
-  /// in each axis, as many as the way is long in steps, rounded, and none before half a step.
+  /**
+   * The places of a line of buildings after `from` towards `to`: in 8 directions, whole steps of the building's skirt
+   * in each axis, as many as the way is long in steps, rounded, and none before half a step.
+   */
   [[nodiscard]] inline std::vector<Place> Line(
     const Building& building,
     const Place& from,
@@ -153,14 +172,20 @@ namespace moho::griff::draft
   struct Plan
   {
     int id = 0;
-    /// Which of the draft's buildings it is.
+    /**
+     * Which of the draft's buildings it is.
+     */
     std::size_t building = 0;
     float x = 0;
     float z = 0;
+
+    [[nodiscard]] bool operator==(const Plan&) const = default;
   };
 
-  /// A place a deposit's building could take there, the deposit's middle (FAF's ResourceDeposit: its cells' rectangle,
-  /// whose middle cell is the place, floored), with that middle on the screen (the picture's pixels).
+  /**
+   * A place a deposit's building could take there, the deposit's middle (FAF's ResourceDeposit: its cells' rectangle,
+   * whose middle cell is the place, floored), with that middle on the screen (the picture's pixels).
+   */
   struct Candidate
   {
     float screenX = 0;
@@ -168,8 +193,10 @@ namespace moho::griff::draft
     Place place;
   };
 
-  /// The world place a plan is ordered at: its own, or on a deposit the middle of the deposit's middle cell, where
-  /// FAF's cursor snaps for a deposit's building (CUIWorldView::UpdateSelection).
+  /**
+   * The world place a plan is ordered at: its own, or on a deposit the middle of the deposit's middle cell, where
+   * FAF's cursor snaps for a deposit's building (CUIWorldView::UpdateSelection).
+   */
   [[nodiscard]] inline Place OrderPlace(
     const Building& building,
     const Place& plan
@@ -184,15 +211,21 @@ namespace moho::griff::draft
   enum class Placed
   {
     kPlaced,
-    /// No deposit of the building's kind free within reach.
+    /**
+     * No deposit of the building's kind free within reach.
+     */
     kNoFreeDeposit,
-    /// The ground there is a plan's, or FAF's own check refuses it.
+    /**
+     * The ground there is a plan's, or FAF's own check refuses it.
+     */
     kTaken,
     kFull,
   };
 
-  /// The draft: the building picked for the next plans, and the plans in the order they were made, each with its own
-  /// building.
+  /**
+   * The draft: the building picked for the next plans, and the plans in the order they were made, each with its own
+   * building.
+   */
   class Draft
   {
   public:
@@ -203,7 +236,9 @@ namespace moho::griff::draft
       return mPicked < mBuildings.size();
     }
 
-    /// The draft opens with a building, or takes another for the next plans; the plans keep theirs.
+    /**
+     * The draft opens with a building, or takes another for the next plans; the plans keep theirs.
+     */
     void Pick(
       const Building& building
     )
@@ -220,7 +255,9 @@ namespace moho::griff::draft
       mPicked = mBuildings.size() - 1;
     }
 
-    /// No draft: no building, no plans.
+    /**
+     * No draft: no building, no plans.
+     */
     void Close()
     {
       mBuildings.clear();
@@ -229,7 +266,9 @@ namespace moho::griff::draft
       mPicked = 0;
     }
 
-    /// The building of the next plans; only while open.
+    /**
+     * The building of the next plans; only while open.
+     */
     [[nodiscard]] const Building& Picked() const
     {
       return mBuildings[mPicked];
@@ -252,32 +291,49 @@ namespace moho::griff::draft
       return mPlans.size() >= kMaxPlans;
     }
 
-    /// Whether a building there would take ground of a plan, but the one numbered `except`.
+    /**
+     * Whether a building there would take ground of a plan.
+     */
     [[nodiscard]] bool OnPlan(
       const Building& building,
       const float x,
-      const float z,
-      const int except = 0
+      const float z
     ) const
     {
       const Rect rect = SkirtRect(building, x, z);
       return std::any_of(mPlans.begin(), mPlans.end(), [&](const Plan& plan) {
-        return plan.id != except && SkirtRect(BuildingOf(plan), plan.x, plan.z).Overlaps(rect);
+        return SkirtRect(BuildingOf(plan), plan.x, plan.z).Overlaps(rect);
       });
     }
 
-    /// Whether a plan's ground is taken: by another plan's, or by what FAF's own check refuses.
+    /**
+     * Of each plan, in their order, whether its ground is taken: by another plan's, or by what FAF's own check
+     * refuses.
+     */
     template <typename Free>
-    [[nodiscard]] bool Taken(
-      const Plan& plan,
+    [[nodiscard]] std::vector<bool> Taken(
       Free&& free
     ) const
     {
-      const Building& building = BuildingOf(plan);
-      return OnPlan(building, plan.x, plan.z, plan.id) || !free(building, plan.x, plan.z);
+      const std::vector<Rect> grounds = Grounds();
+      std::vector<bool> taken(mPlans.size());
+      for (std::size_t at = 0; at < mPlans.size(); ++at) {
+        for (std::size_t other = at + 1; other < mPlans.size(); ++other) {
+          if (grounds[at].Overlaps(grounds[other])) {
+            taken[at] = true;
+            taken[other] = true;
+          }
+        }
+        if (!taken[at]) {
+          taken[at] = !free(BuildingOf(mPlans[at]), mPlans[at].x, mPlans[at].z);
+        }
+      }
+      return taken;
     }
 
-    /// Where a plan of the picked building at this world place would land: on FAF's grid.
+    /**
+     * Where a plan of the picked building at this world place would land: on FAF's grid.
+     */
     [[nodiscard]] Place Snapped(
       const float x,
       const float z
@@ -287,8 +343,10 @@ namespace moho::griff::draft
       return Place{Snap(x, building.footprintX), Snap(z, building.footprintZ)};
     }
 
-    /// A plan of the picked building at this world place, on FAF's grid, unless its ground is taken or the draft is
-    /// full.
+    /**
+     * A plan of the picked building at this world place, on FAF's grid, unless its ground is taken or the draft is
+     * full.
+     */
     template <typename Free>
     Placed PlaceAt(
       const float x,
@@ -304,8 +362,10 @@ namespace moho::griff::draft
       return Add(mPicked, at) ? Placed::kPlaced : Placed::kFull;
     }
 
-    /// The deposit nearest to a place on the screen within `reach` whose ground is free, for the picked building: its
-    /// index in `candidates`, or none.
+    /**
+     * The deposit nearest to a place on the screen within `reach` whose ground is free, for the picked building: its
+     * index in `candidates`, or none.
+     */
     template <typename Free>
     [[nodiscard]] int NearestFree(
       const std::vector<Candidate>& candidates,
@@ -334,7 +394,9 @@ namespace moho::griff::draft
       return best;
     }
 
-    /// A plan of the picked building on the free deposit nearest to a place on the screen within `reach`.
+    /**
+     * A plan of the picked building on the free deposit nearest to a place on the screen within `reach`.
+     */
     template <typename Free>
     Placed PlaceOnDeposit(
       const std::vector<Candidate>& candidates,
@@ -351,8 +413,10 @@ namespace moho::griff::draft
       return Add(mPicked, candidates[static_cast<std::size_t>(nearest)].place) ? Placed::kPlaced : Placed::kFull;
     }
 
-    /// The deposits given, in their order, that are free get a plan of the picked building each: how many did, and in
-    /// `full` whether the draft filled before the last.
+    /**
+     * The deposits given, in their order, that are free get a plan of the picked building each: how many did, and in
+     * `full` whether the draft filled before the last.
+     */
     template <typename Free>
     std::size_t PlaceOnDeposits(
       const std::vector<Candidate>& candidates,
@@ -379,7 +443,9 @@ namespace moho::griff::draft
       return placed;
     }
 
-    /// Removes the plan numbered `id`; false when there is none.
+    /**
+     * Removes the plan numbered `id`; false when there is none.
+     */
     bool Remove(
       const int id
     )
@@ -394,8 +460,10 @@ namespace moho::griff::draft
       return true;
     }
 
-    /// The newest plan, from which a line goes: none when there is none or it stands on a deposit, as a line of
-    /// extractors has nowhere to go.
+    /**
+     * The newest plan, from which a line goes: none when there is none or it stands on a deposit, as a line of
+     * extractors has nowhere to go.
+     */
     [[nodiscard]] const Plan* LineStart() const
     {
       if (mPlans.empty() || BuildingOf(mPlans.back()).deposit != Deposit::kNone) {
@@ -404,7 +472,9 @@ namespace moho::griff::draft
       return &mPlans.back();
     }
 
-    /// The line from the newest plan towards this world place, each place with whether its ground is free.
+    /**
+     * The line from the newest plan towards this world place, each place with whether its ground is free.
+     */
     template <typename Free>
     [[nodiscard]] std::vector<std::pair<moho::griff::draft::Place, bool>> LineTo(
       const float x,
@@ -418,14 +488,21 @@ namespace moho::griff::draft
         return line;
       }
       const Building& building = BuildingOf(*start);
+      const std::vector<Rect> grounds = Grounds();
       for (const moho::griff::draft::Place& at :
            Line(building, moho::griff::draft::Place{start->x, start->z}, moho::griff::draft::Place{x, z})) {
-        line.emplace_back(at, !OnPlan(building, at.x, at.z) && free(building, at.x, at.z));
+        const Rect rect = SkirtRect(building, at.x, at.z);
+        const bool onPlan = std::any_of(grounds.begin(), grounds.end(), [&rect](const Rect& ground) {
+          return ground.Overlaps(rect);
+        });
+        line.emplace_back(at, !onPlan && free(building, at.x, at.z));
       }
       return line;
     }
 
-    /// The line's free places become plans, in order; false when the draft filled before the line's end.
+    /**
+     * The line's free places become plans, in order; false when the draft filled before the line's end.
+     */
     template <typename Free>
     bool AddLine(
       const float x,
@@ -450,7 +527,9 @@ namespace moho::griff::draft
       return true;
     }
 
-    /// The whole draft starts to move: where each plan is now is where the move counts from.
+    /**
+     * The whole draft starts to move: where each plan is now is where the move counts from.
+     */
     void MoveBegin()
     {
       mMoving.clear();
@@ -464,8 +543,10 @@ namespace moho::griff::draft
       return !mMoving.empty() && mMoving.size() == mPlans.size();
     }
 
-    /// Every plan this far from where the move began, in whole world units, which keep each on FAF's grid; plans on
-    /// deposits stay on theirs.
+    /**
+     * Every plan this far from where the move began, in whole world units, which keep each on FAF's grid; plans on
+     * deposits stay on theirs.
+     */
     void MoveBy(
       const float dx,
       const float dz
@@ -490,7 +571,9 @@ namespace moho::griff::draft
       mMoving.clear();
     }
 
-    /// The move given up: every plan back where it was.
+    /**
+     * The move given up: every plan back where it was.
+     */
     void MoveAbort()
     {
       if (Moving()) {
@@ -502,8 +585,10 @@ namespace moho::griff::draft
       mMoving.clear();
     }
 
-    /// The plans that can be built now, in their order: FAF's own check passes, and none takes ground of one before it,
-    /// as each order then holds its ground for those after it.
+    /**
+     * The plans that can be built now, in their order: FAF's own check passes, and none takes ground of one before it,
+     * as each order then holds its ground for those after it.
+     */
     template <typename Free>
     [[nodiscard]] std::vector<Plan> Buildable(
       Free&& free
@@ -524,6 +609,19 @@ namespace moho::griff::draft
     }
 
   private:
+    /**
+     * The ground each plan takes, in their order.
+     */
+    [[nodiscard]] std::vector<Rect> Grounds() const
+    {
+      std::vector<Rect> grounds;
+      grounds.reserve(mPlans.size());
+      for (const Plan& plan : mPlans) {
+        grounds.push_back(SkirtRect(BuildingOf(plan), plan.x, plan.z));
+      }
+      return grounds;
+    }
+
     bool Add(
       const std::size_t building,
       const moho::griff::draft::Place& at
@@ -541,7 +639,9 @@ namespace moho::griff::draft
     std::vector<Building> mBuildings;
     std::size_t mPicked = 0;
     std::vector<Plan> mPlans;
-    /// Where the plans were when the move began; empty while none moves.
+    /**
+     * Where the plans were when the move began; empty while none moves.
+     */
     std::vector<moho::griff::draft::Place> mMoving;
     int mNextId = 1;
   };

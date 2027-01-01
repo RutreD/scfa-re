@@ -29,7 +29,9 @@ namespace moho
   class RecoverableCue final : public IXACTCue
   {
   public:
-    // XACT_CUESTATE_* (xact.h).
+    /**
+     * XACT_CUESTATE_* (xact.h).
+     */
     static constexpr std::int32_t kPrepared = 0x04;
     static constexpr std::int32_t kPlaying = 0x08;
     static constexpr std::int32_t kStopping = 0x10;
@@ -118,7 +120,9 @@ namespace moho
       return result;
     }
 
-    // Slots the engine never calls (AudioEngine.h); passed on for completeness.
+    /**
+     * Slots the engine never calls (AudioEngine.h); passed on for completeness.
+     */
     void __stdcall Reserved10() override
     {
       if (mCue != nullptr) {
@@ -144,7 +148,9 @@ namespace moho
       }
     }
 
-    // The next 3D update sets the matrix again, for the new output's channels.
+    /**
+     * The next 3D update sets the matrix again, for the new output's channels.
+     */
     std::int32_t __stdcall SetMatrixCoefficients(
       const std::uint32_t srcChannelCount,
       const std::uint32_t dstChannelCount,
@@ -236,7 +242,9 @@ namespace moho
       return true;
     }
 
-    /** Gives up on a cue `Restore` couldn't make again: the game sees it stopped. */
+    /**
+     * Gives up on a cue `Restore` couldn't make again: the game sees it stopped.
+     */
     void Abandon()
     {
       mStopped = true;

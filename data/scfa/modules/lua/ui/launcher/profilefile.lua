@@ -9,6 +9,7 @@
 
 local UIUtil = import('/lua/ui/uiutil.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+EngineSays = Lang.EngineSays
 local T, N = Lang.T, Lang.N
 
 local kFormat = 'scfa-re profile'
@@ -21,9 +22,11 @@ local kLeftOut = { NetName = true, SteamId = true, scfa_profile_login = true, sc
     last_dc_ipaddress = true, last_dc_port = true, UserKeyActions = true }
 
 -- What goes by the device: an import from another one leaves it as it is. In the profile, the class its options were
--- filled for (optionslogic.lua) and where panels stand; of the options these, the Video tab's and those that start
--- different in every class (Options).
-local kDeviceKeys = { scfa_device_class = true, WindowedLobby = true, MassFabsPanelPos = true, RecallPanelPos = true }
+-- filled for (optionslogic.lua), whether the player knows that the processor draws (softwarerenderer.lua), how its
+-- interface's sizes count (uiscale.lua) and where panels stand; of the options these, the Video tab's and those that
+-- start different in every class (Options).
+local kDeviceKeys = { scfa_device_class = true, scfa_software_renderer_told = true, WindowedLobby = true,
+    MassFabsPanelPos = true, RecallPanelPos = true, scfa_interface_own_pixels = true }
 local kDeviceOptions = { ui_scale = true, ui_scale_auto = true, menu_scale = true, menu_text_scale = true }
 
 -- A mod list longer than this is no player's.
@@ -244,7 +247,7 @@ end
 local function WithReasons(mods)
     local reasons, byReason = {}, {}
     for _, mod in mods do
-        local why = tostring(mod.why)
+        local why = EngineSays(mod.why)
         if not byReason[why] then
             byReason[why] = {}
             table.insert(reasons, why)
@@ -274,7 +277,7 @@ function Export(say)
     local mods = ActiveUiMods(Mods().AllMods(), Mods().GetSelectedMods())
     local asked, why = ScfaProfile_Export(kFileName, Contents(profiles[current] or {}, mods, Device()))
     if not asked then
-        say(T("Can't export it: %s", tostring(why)), true)
+        say(T("Can't export it: %s", EngineSays(why)), true)
         return
     end
     ForkThread(function()
@@ -283,7 +286,7 @@ function Export(say)
             LOG('LAUNCHER: exported the profile with ' .. table.getn(mods) .. ' UI mod(s)')
             say(N(table.getn(mods), 'Saved, with %d UI mod in the list.', 'Saved, with %d UI mods in the list.'))
         elseif answer.why then
-            say(T("Can't export it: %s", answer.why), true)
+            say(T("Can't export it: %s", EngineSays(answer.why)), true)
         end
     end)
 end
@@ -385,14 +388,14 @@ end
 function Import(launcher, say, done)
     local asked, why = ScfaProfile_Import()
     if not asked then
-        say(T("Can't import it: %s", tostring(why)), true)
+        say(T("Can't import it: %s", EngineSays(why)), true)
         return
     end
     ForkThread(function()
         local answer = Answered()
         if not answer.chosen then
             if answer.why then
-                say(T("Can't import it: %s", answer.why), true)
+                say(T("Can't import it: %s", EngineSays(answer.why)), true)
             end
             return
         end

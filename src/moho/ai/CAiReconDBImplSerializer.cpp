@@ -93,8 +93,10 @@ void moho::register_SReconKeyTypeInfo()
   (void)PreregisterSReconKeyTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_SReconKeyTypeInfo_e639f8,
   moho::register_SReconKeyTypeInfo
@@ -127,7 +129,7 @@ namespace moho
   {
     const scfa::RRef ownerRef{};
     archive->Read(scfa::RTypeOf<ReconBlipMap>(), &mBlipMap, ownerRef);
-    RECON_DropBlipIndex(this); // Added in our engine implementation, sim_ReconBlipIndex
+    mBlipIndex.Drop(); // Added in our engine implementation, sim_ReconBlipIndex
     archive->Read(scfa::RTypeOf<fa::vector<ReconBlip*>>(), &mBblips, ownerRef);
     archive->Read(scfa::RTypeOf<fa::vector<ReconBlip*>>(), &mTempBlips, ownerRef);
     archive->ReadPointer(&mArmy, &ownerRef);

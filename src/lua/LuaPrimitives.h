@@ -172,15 +172,14 @@ inline moho::Sim* lua_getglobaluserdata_typed(
 // Preserve typed SDK call sites while matching LuaPlus API signature.
 #define lua_getglobaluserdata lua_getglobaluserdata_typed
 
+#ifdef __cplusplus
+extern "C" {
+#endif
 /**
- * This fork contains no lua_pcall, no luaD_pcall and no luaD_rawrunprotected -
- * the setjmp machinery was removed and this overload took over the job. It
- * wraps luaD_call in a C++ try with two handlers: the one returns the caught
- * lua::lua_Error's `code`, and the one returns 1 for anything
- * else.
- *
- * Those name it directly.
+ * This Lua has no lua_pcall, no luaD_pcall and no luaD_rawrunprotected: this call has their job. It wraps luaD_call in
+ * a C++ try and returns the `code` of a lua::lua_Error, and 1 for anything else that is thrown.
  */
+int LuaCallProtected(lua_State* L, int nargs, int nresults);
 /**
  * The other half of the pair, and the one the LuaPlus surface exports: a bare
  * luaD_call with no handler at all, so an error keeps unwinding to whatever
@@ -190,10 +189,6 @@ inline moho::Sim* lua_getglobaluserdata_typed(
  * ("run again now") and spun the sim forever on the first error in a script
  * task's TaskTick.
  */
-#ifdef __cplusplus
-extern "C" {
-#endif
-int LuaCallProtected(lua_State* L, int nargs, int nresults);
 void LuaCallUnprotected(lua_State* L, int nargs, int nresults);
 #ifdef __cplusplus
 }
@@ -208,10 +203,12 @@ namespace LuaPlus
 
   // Keep 4-byte alignment to mirror MSVC x86-era binary layout.
 #pragma pack(push, 4)
-#if INTPTR_MAX == INT32_MAX
+#if INTPTR_MAX == INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
   using ValuePointer = void*;
 #else
-  // It reads and assigns as the pointer it holds.
+  /**
+   * It reads and assigns as the pointer it holds.
+   */
   class ValuePointer
   {
   public:
@@ -283,11 +280,13 @@ namespace LuaPlus
   };
 #endif
 
-#if INTPTR_MAX == INT32_MAX
+#if INTPTR_MAX == INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
   template <class T>
   using ObjectPointer = T*;
 #else
-  // A field naming a Lua object or a block a Lua object owns, in 4 bytes on x64 (LuaArena.h).
+  /**
+   * A field naming a Lua object or a block a Lua object owns, in 4 bytes on x64 (LuaArena.h).
+   */
   template <class T>
   class ObjectPointer
   {
@@ -325,7 +324,9 @@ namespace LuaPlus
     int b;
   };
 
-  // lua.org/source/5.0/lobject.h.html#TObject
+  /**
+   * lua.org/source/5.0/lobject.h.html#TObject
+   */
   struct TObject
   {
     int tt;
@@ -371,25 +372,29 @@ namespace LuaPlus
     void MemberDeserialize(scfa::ReadArchive* archive, int version, const scfa::RRef& ownerRef);
   };
 
-  /// The 32 bits `luaH_mainposition` hashes for a pointer key.
+  /**
+   * The 32 bits `luaH_mainposition` hashes for a pointer key.
+   */
   [[nodiscard]] inline std::uint32_t ValuePointerBits(
     const Value& value
   ) noexcept
   {
-#if INTPTR_MAX == INT32_MAX
+#if INTPTR_MAX == INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
     return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(value.p));
 #else
     return value.p.Bits();
 #endif
   }
 
-  /// A light userdata's pointer goes in and out of a value through these: on x64 it can lie above 4 GB.
+  /**
+   * A light userdata's pointer goes in and out of a value through these: on x64 it can lie above 4 GB.
+   */
   inline void SetLightPointer(
     Value& value,
     void* const pointer
   ) noexcept
   {
-#if INTPTR_MAX == INT32_MAX
+#if INTPTR_MAX == INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
     value.p = pointer;
 #else
     value.p = const_cast<void**>(lua::ArenaLightCell(pointer));
@@ -399,7 +404,7 @@ namespace LuaPlus
     const Value& value
   ) noexcept
   {
-#if INTPTR_MAX == INT32_MAX
+#if INTPTR_MAX == INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
     return value.p;
 #else
     return *static_cast<void**>(value.p);

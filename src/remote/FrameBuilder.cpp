@@ -165,7 +165,9 @@ namespace scfa::remote
       to.mIntelAttributes = from.mIntelAttributes;
     }
 
-    /** `position` encodes to `record`'s position: the record holds the spot the entity stood at its last update. */
+    /**
+     * `position` encodes to `record`'s position: the record holds the spot the entity stood at its last update.
+     */
     [[nodiscard]] bool RecordIsAt(
       const wire::SEntityRecord& record,
       const moho::math::Vector3f& position,
@@ -378,7 +380,9 @@ namespace scfa::remote
       );
     }
 
-    /** The entity block from the view's recon record. */
+    /**
+     * The entity block from the view's recon record.
+     */
     void WriteReconBlock(
       moho::SSTIEntityVariableData& block,
       const moho::SPerArmyReconInfo& recon,
@@ -396,8 +400,10 @@ namespace scfa::remote
       block.mIsDead = recon.mMaybeDead;
     }
 
-    /** What `ApplyVariableData` and `ApplyUnitData` write, from a record they wrote (`wire::HashBlipUpdate` covers the
-     * same). */
+    /**
+     * What `ApplyVariableData` and `ApplyUnitData` write, from a record they wrote (`wire::HashBlipUpdate` covers the
+     * same).
+     */
     void CopyBlipRecord(
       wire::SEntityRecord& record,
       const wire::SEntityRecord& from
@@ -433,6 +439,19 @@ namespace scfa::remote
       }
     }
   } // namespace
+
+  wire::SUnitFields BlankUnitFields(
+    const wire::SContentTables& tables
+  )
+  {
+    const moho::SSTIUnitVariableData none{};
+    wire::SUnitFields unit;
+    ApplyUnitData(unit, none);
+    wire::SUnitDetail detail;
+    ApplyUnitDetail(detail, none, 0, tables, nullptr);
+    (void)unit.detail.Assign(detail);
+    return unit;
+  }
 
   std::uint16_t PackEntityFlags(
     const moho::SSTIEntityVariableData& data
@@ -662,10 +681,14 @@ namespace scfa::remote
         entry->placed = false;
       }
       // Issue #529: the sim's beat starts at its last transform; anywhere but the spot of the last update is a jump.
+      // A newly created entity that already moved during its spawn tick (e.g. a projectile leaving a weapon muzzle)
+      // also carries its spawn-tick start via `jumpStart` so the client starts interpolation and trails at the muzzle.
       const moho::math::Vector3f& last = entity.mVarDat.mLastTransform.pos_;
       const moho::math::Vector3f& cur = entity.mVarDat.mCurTransform.pos_;
-      update.jumped = entry->placed && entry->placedAt != std::array<float, 3>{last.x, last.y, last.z};
-      entry->placedAt = {cur.x, cur.y, cur.z};
+      const std::array<float, 3> lastPos{last.x, last.y, last.z};
+      const std::array<float, 3> curPos{cur.x, cur.y, cur.z};
+      update.jumped = entry->placed ? entry->placedAt != lastPos : lastPos != curPos;
+      entry->placedAt = curPos;
       entry->placed = true;
       for (std::size_t mode = 0; mode < SSharedUpdate::kModes; ++mode) {
         if ((modes & (1u << mode)) == 0u) {

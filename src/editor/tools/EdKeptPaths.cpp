@@ -63,7 +63,9 @@ namespace scfa::editor
       return std::floor(v * 4.0f + 0.5f) / 4.0f;
     }
 
-    /** Studio's Pin: a target-mode path pins its first point at the ground, the newest point is the pinned end. */
+    /**
+     * Studio's Pin: a target-mode path pins its first point at the ground, the newest point is the pinned end.
+     */
     void Pin(
       KeptPath& path,
       const std::function<float(float, float)>& ground

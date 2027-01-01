@@ -55,9 +55,11 @@ namespace moho
     float mUShift = 0.0f;
     float mVShift = 0.0f;
     float mRepeatRate = 0.0f;
-    // Added in our engine implementation (efx_BeamCullAtDraw): whether the beam is tested against the camera on screen
-    // when drawn (only CEfxBeam's are; waterfalls and previews add theirs whole), the fade depth of that test (0 = no
-    // depth test), and whether the sim's cameras left it out. None is saved.
+    /**
+     * Added in our engine implementation (efx_BeamCullAtDraw): whether the beam is tested against the camera on screen
+     * when drawn (only CEfxBeam's are; waterfalls and previews add theirs whole), the fade depth of that test (0 = no
+     * depth test), and whether the sim's cameras left it out. None is saved.
+     */
     bool mTestOnScreen = false;
     float mMaxDepth = 0.0f;
     bool mOutsideSimCameras = false;

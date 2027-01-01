@@ -1,0 +1,43 @@
+name: Shipped form
+
+# One issue says when master fails in the form that people get. A pull request builds that form only when it reaches the
+# simulation, the compiler, its options or a library (.github/scripts/shipped-form.js), so for the others the run on
+# master after the merge is the first one. All tests run on that form at night (shipped-tests.yml). The issue is renewed
+# after each run and closes itself when all pass.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] # only after a run on master: no code of a pull request
+    workflows: ["Linux client", "Android client", "Android simulation", "Shipped tests"]
+    types: [completed]
+    branches: [master]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: shipped-form
+  cancel-in-progress: false # one at a time, so that two runs don't open two issues
+
+cache-mode: none
+jobs:
+  tell:
+    # A pull request can come from a branch called master.
+    if: >-
+      github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master' &&
+      github.event.workflow_run.event != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # the script
+      actions: read # how the runs ended
+      issues: write # the one issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          retries: 3
+          script: |-
+            const { tell } = require('./.github/scripts/shipped-form.js');
+            await tell({ github, context, core });

@@ -26,7 +26,9 @@ namespace scfa::editor
       std::string text;
     };
 
-    /** A blueprint's costs and `.bp` text, read once per id (not cached until the rules are built). */
+    /**
+     * A blueprint's costs and `.bp` text, read once per id (not cached until the rules are built).
+     */
     const BlueprintFacts* FactsOf(
       const std::string& id
     )
@@ -50,7 +52,9 @@ namespace scfa::editor
       return &cache.emplace(id, std::move(facts)).first->second;
     }
 
-    /** Each unit of a group tree with the groups from the root down to it. */
+    /**
+     * Each unit of a group tree with the groups from the root down to it.
+     */
     void Walk(
       const UnitGroup& group,
       std::vector<std::string>& path,

@@ -12,10 +12,14 @@
 
 namespace moho
 {
-  /// Segments per span when a river's centreline spline is turned into a polyline.
+  /**
+   * Segments per span when a river's centreline spline is turned into a polyline.
+   */
   inline constexpr std::int32_t kRiverDefaultSteps = 8;
   inline constexpr std::int32_t kRiverMaxSteps = 32;
-  /// Units of level field kept beyond the half width (the bilinear lookup needs the rim).
+  /**
+   * Units of level field kept beyond the half width (the bilinear lookup needs the rim).
+   */
   inline constexpr float kRiverDefaultMargin = 2.0f;
   inline constexpr float kRiverMinMargin = 1.0f;
   inline constexpr float kRiverMaxMargin = 16.0f;
@@ -24,49 +28,75 @@ namespace moho
   inline constexpr std::size_t kRiverMinPoints = 2u;
   inline constexpr std::size_t kRiverMaxPoints = 256u;
   inline constexpr std::size_t kRiverMaxFalls = 16u;
-  /// A river's vertex rectangle may hold at most this many vertices, and at most a quarter of the map's.
+  /**
+   * A river's vertex rectangle may hold at most this many vertices, and at most a quarter of the map's.
+   */
   inline constexpr std::size_t kRiverMaxVertices = 4u * 1024u * 1024u;
-  /// The vertices of all its segments' own rectangles together: the work of deriving it.
+  /**
+   * The vertices of all its segments' own rectangles together: the work of deriving it.
+   */
   inline constexpr std::int64_t kRiverMaxSegmentVertices = 64 * 1024 * 1024;
-  /// The level difference between two wet corners of one cell that makes the cell a fall: a step in the
-  /// surface that no unit crosses. A sim constant (the replays of a map with falls depend on it).
+  /**
+   * The level difference between two wet corners of one cell that makes the cell a fall: a step in the
+   * surface that no unit crosses. A sim constant (the replays of a map with falls depend on it).
+   */
   inline constexpr float kRiverFallDrop = 0.75f;
-  /// Levels of the field are stored in 1/128 unit steps (the height field's own), in 16 bits above a base.
+  /**
+   * Levels of the field are stored in 1/128 unit steps (the height field's own), in 16 bits above a base.
+   */
   inline constexpr float kRiverLevelQuantum = 128.0f;
-  /// The largest spread between a river's highest and lowest level (16 bit field minus the base's margin).
+  /**
+   * The largest spread between a river's highest and lowest level (16 bit field minus the base's margin).
+   */
   inline constexpr float kRiverMaxLevelSpread = 500.0f;
 
-  /// One point of a river's centreline, as `River = { Points = { { x, z, Level = , HalfWidth = , Fall = , Below = } }
-  /// }`.
+  /**
+   * One point of a river's centreline, as `River = { Points = { { x, z, Level = , HalfWidth = , Fall = , Below = } }
+   * }`.
+   */
   struct SRiverPoint
   {
     float x{0.0f};
     float z{0.0f};
-    /// The water surface where the point is; for a fall point the surface above the lip.
+    /**
+     * The water surface where the point is; for a fall point the surface above the lip.
+     */
     float level{0.0f};
     float halfWidth{kRiverMinHalfWidth};
-    /// A fall: the surface steps from `level` to `below` here.
+    /**
+     * A fall: the surface steps from `level` to `below` here.
+     */
     bool fall{false};
     float below{0.0f};
   };
 
-  /// What a map describes for one river (the `River` key of a water body).
+  /**
+   * What a map describes for one river (the `River` key of a water body).
+   */
   struct SRiverDesc
   {
-    /// Downstream order.
+    /**
+     * Downstream order.
+     */
     std::vector<SRiverPoint> points;
     std::int32_t steps{kRiverDefaultSteps};
     float margin{kRiverDefaultMargin};
-    /// Render only: multiplies the visual speed.
+    /**
+     * Render only: multiplies the visual speed.
+     */
     float flowScale{1.0f};
   };
 
-  /// A fall as the renderer and the editor want it: the exact line, not the staircase of fall cells.
+  /**
+   * A fall as the renderer and the editor want it: the exact line, not the staircase of fall cells.
+   */
   struct SRiverFall
   {
     float x{0.0f};
     float z{0.0f};
-    /// Unit flow direction at the fall.
+    /**
+     * Unit flow direction at the fall.
+     */
     float tx{0.0f};
     float tz{0.0f};
     float halfWidth{0.0f};
@@ -74,7 +104,9 @@ namespace moho
     float bottom{0.0f};
   };
 
-  /// One straight piece of the centreline polyline.
+  /**
+   * One straight piece of the centreline polyline.
+   */
   struct SRiverSegment
   {
     float x0{0.0f};
@@ -85,15 +117,21 @@ namespace moho
     float level1{0.0f};
     float half0{0.0f};
     float half1{0.0f};
-    /// Distance along the river at the start of the segment, and the segment's length.
+    /**
+     * Distance along the river at the start of the segment, and the segment's length.
+     */
     float s0{0.0f};
     float length{0.0f};
-    /// Unit direction of the segment.
+    /**
+     * Unit direction of the segment.
+     */
     float tx{0.0f};
     float tz{0.0f};
   };
 
-  /// The reason a river is not usable, or an empty string. Checks counts, ranges, order of levels and falls.
+  /**
+   * The reason a river is not usable, or an empty string. Checks counts, ranges, order of levels and falls.
+   */
   [[nodiscard]] std::string ValidateRiver(const SRiverDesc& desc);
 
   /**
@@ -127,7 +165,9 @@ namespace moho
       float heightScale
     );
 
-    /// The vertex rectangle of the field, inclusive.
+    /**
+     * The vertex rectangle of the field, inclusive.
+     */
     [[nodiscard]] std::int32_t X0() const noexcept
     {
       return mX0;
@@ -145,7 +185,9 @@ namespace moho
       return mZ1;
     }
 
-    /// The lowest and highest water level of the river (falls included).
+    /**
+     * The lowest and highest water level of the river (falls included).
+     */
     [[nodiscard]] float LevelMin() const noexcept
     {
       return mLevelMin;
@@ -160,10 +202,14 @@ namespace moho
       return mFlowScale;
     }
 
-    /// The level field's value at vertex `(x, z)`; nothing outside the support.
+    /**
+     * The level field's value at vertex `(x, z)`; nothing outside the support.
+     */
     [[nodiscard]] std::optional<float> VertexLevel(std::int32_t x, std::int32_t z) const noexcept;
 
-    /// Whether vertex `(x, z)` is water of this river (before another body's claim).
+    /**
+     * Whether vertex `(x, z)` is water of this river (before another body's claim).
+     */
     [[nodiscard]] bool IsWetVertex(std::int32_t x, std::int32_t z) const noexcept;
 
     /**
@@ -172,10 +218,14 @@ namespace moho
      */
     [[nodiscard]] std::optional<float> LevelAt(float x, float z) const noexcept;
 
-    /// The unit flow direction at the vertex nearest `(x, z)`; false outside the support.
+    /**
+     * The unit flow direction at the vertex nearest `(x, z)`; false outside the support.
+     */
     [[nodiscard]] bool FlowAt(float x, float z, float& fx, float& fz) const noexcept;
 
-    /// Whether cell `(cx, cz)` is a fall (before another body's claim on its vertices).
+    /**
+     * Whether cell `(cx, cz)` is a fall (before another body's claim on its vertices).
+     */
     [[nodiscard]] bool IsFallCell(std::int32_t cx, std::int32_t cz) const noexcept;
 
     [[nodiscard]] bool HasFalls() const noexcept
@@ -194,13 +244,17 @@ namespace moho
     {
       return mFalls;
     }
-    /// The centreline polyline, for the renderer's emitters and the editor.
+    /**
+     * The centreline polyline, for the renderer's emitters and the editor.
+     */
     [[nodiscard]] const std::vector<SRiverSegment>& Segments() const noexcept
     {
       return mSegments;
     }
 
-    /// FNV-1a over everything the field holds, for golden tests across builds and architectures.
+    /**
+     * FNV-1a over everything the field holds, for golden tests across builds and architectures.
+     */
     [[nodiscard]] std::uint32_t Checksum() const noexcept;
 
   private:
@@ -234,13 +288,21 @@ namespace moho
     float mFlowScale{1.0f};
     std::uint32_t mFallCellCount{0};
     std::uint32_t mWetVertexCount{0};
-    /// Per vertex of the rectangle: (level - base) * 128 rounded, 0xFFFF outside the support.
+    /**
+     * Per vertex of the rectangle: (level - base) * 128 rounded, 0xFFFF outside the support.
+     */
     std::vector<std::uint16_t> mLevel;
-    /// Per vertex: unit flow x, z times 127, two bytes; 0, 0 outside the support.
+    /**
+     * Per vertex: unit flow x, z times 127, two bytes; 0, 0 outside the support.
+     */
     std::vector<std::int8_t> mFlow;
-    /// Per vertex, one bit: wet.
+    /**
+     * Per vertex, one bit: wet.
+     */
     std::vector<std::uint8_t> mWet;
-    /// Per cell of the rectangle (`X1 - X0` by `Z1 - Z0`), one bit: fall.
+    /**
+     * Per cell of the rectangle (`X1 - X0` by `Z1 - Z0`), one bit: fall.
+     */
     std::vector<std::uint8_t> mFallBits;
     std::vector<SRiverFall> mFalls;
     std::vector<SRiverSegment> mSegments;

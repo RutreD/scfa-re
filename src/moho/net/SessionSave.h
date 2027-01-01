@@ -43,29 +43,43 @@ namespace moho
    * A `SaveCommit` is only the asking player's word: each player checks it (`SESSIONSAVE_CheckCommit`) before acting.
    */
 
-  /// Why a vote ended without a save. Sent as a byte, so values never change.
+  /**
+   * Why a vote ended without a save. Sent as a byte, so values never change.
+   */
   enum class ESaveVoteEnd : std::uint8_t
   {
     Refused = 0,
     TimedOut = 1,
     VoterLeft = 2,
     AskerLeft = 3,
-    /// The asking player's game couldn't name a beat.
+    /**
+     * The asking player's game couldn't name a beat.
+     */
     Failed = 4,
   };
 
-  /// Seconds a vote waits for every answer.
+  /**
+   * Seconds a vote waits for every answer.
+   */
   inline constexpr int kSaveVoteSeconds = 30;
-  /// Seconds before the same player can ask again after a vote they asked for.
+  /**
+   * Seconds before the same player can ask again after a vote they asked for.
+   */
   inline constexpr int kSaveVoteCooldownSeconds = 20;
-  /// Beats past the last one the asking player has issued: no player can have run them when the commit arrives, and
-  /// each player's main frame has this long to hand the save to its driver.
+  /**
+   * Beats past the last one the asking player has issued: no player can have run them when the commit arrives, and
+   * each player's main frame has this long to hand the save to its driver.
+   */
   inline constexpr int kSaveCommitLeadBeats = 30;
 
-  /// The furthest ahead of this game an asking player may set an ordinary save's beat: a minute of game time.
+  /**
+   * The furthest ahead of this game an asking player may set an ordinary save's beat: a minute of game time.
+   */
   inline constexpr std::int32_t kSaveCommitMaxAheadBeats = 600;
 
-  /// What this player's own game knows when the asking player says that everyone agreed. Client indices throughout.
+  /**
+   * What this player's own game knows when the asking player says that everyone agreed. Client indices throughout.
+   */
   struct SSaveCommitView
   {
     int local{-1};
@@ -91,7 +105,9 @@ namespace moho
    */
   [[nodiscard]] ESaveCommitCheck SESSIONSAVE_CheckCommit(const SSaveCommitView& view);
 
-  /// One player of a multiplayer save, as its file lists them.
+  /**
+   * One player of a multiplayer save, as its file lists them.
+   */
   struct SMultiplayerSavePlayer
   {
     std::string name;
@@ -101,7 +117,9 @@ namespace moho
     bool connected{true};         // connected when the game was saved
   };
 
-  /// What a multiplayer save file says about itself, readable without unpacking the game.
+  /**
+   * What a multiplayer save file says about itself, readable without unpacking the game.
+   */
   struct SMultiplayerSaveInfo
   {
     std::array<std::uint8_t, 16> saveId{};
@@ -114,17 +132,23 @@ namespace moho
     std::int64_t unixTime{0};
     std::string map;
     std::string sessionName;
-    /// The player whose copy this is: players on one machine share one save folder.
+    /**
+     * The player whose copy this is: players on one machine share one save folder.
+     */
     std::string localPlayer;
     std::vector<SMultiplayerSavePlayer> players;
   };
 
-  /// The file name extension of multiplayer saves.
+  /**
+   * The file name extension of multiplayer saves.
+   */
   inline constexpr const char* kMultiplayerSaveExtension = ".scfamp";
 
   class LaunchInfoBase;
 
-  /// One army of the running game, as the vote reads it.
+  /**
+   * One army of the running game, as the vote reads it.
+   */
   struct SSessionSaveArmy
   {
     bool outOfGame{false};
@@ -140,20 +164,36 @@ namespace moho
     CSimDriver* driver{nullptr};
     CClientManagerImpl* manager{nullptr};
     const LaunchInfoBase* launch{nullptr};
-    /// By army index. Empty: every connected client with a command source counts as active.
+    /**
+     * By army index. Empty: every connected client with a command source counts as active.
+     */
     std::vector<SSessionSaveArmy> armies;
     std::string map;
-    /// The launch settings a restore starts from (`SSavedGameHeader`).
+    /**
+     * The launch settings a restore starts from (`SSavedGameHeader`).
+     */
     std::function<bool(SSavedGameHeader&)> header;
   };
 
-  /// Fills the running game's `SSessionSaveWorld`; false when there is none. Set by whoever runs games.
+  /**
+   * Fills the running game's `SSessionSaveWorld`; false when there is none. Set by whoever runs games.
+   */
   inline bool (*gSessionSaveWorld)(SSessionSaveWorld& out) = nullptr;
 
-  /// The folder saves go to when none is given; without it, `savegames` beside the working folder.
+  /**
+   * Added in our engine implementation (issue #720): the same for an embedded player, on its own thread
+   * (`SIM_OnEmbeddedRunner`), beside the window's.
+   */
+  inline bool (*gSessionSaveEmbeddedWorld)(SSessionSaveWorld& out) = nullptr;
+
+  /**
+   * The folder saves go to when none is given; without it, `savegames` beside the working folder.
+   */
   inline std::string (*gSessionSaveFolder)() = nullptr;
 
-  /// Called on the main thread once a save is written: true and the file's path, or false and why it failed.
+  /**
+   * Called on the main thread once a save is written: true and the file's path, or false and why it failed.
+   */
   using SaveDoneFn = std::function<void(bool ok, const std::string& pathOrWhy)>;
 
   /**
@@ -185,14 +225,20 @@ namespace moho
     std::string* why = nullptr
   );
 
-  /// Reads a multiplayer save's own header. False for any other file.
+  /**
+   * Reads a multiplayer save's own header. False for any other file.
+   */
   [[nodiscard]] bool SESSIONSAVE_ReadInfo(const std::string& path, SMultiplayerSaveInfo& out);
 
-  /// A peer's save vote message, under the client manager's lock (`CPeerFeatures::Receive`).
+  /**
+   * A peer's save vote message, under the client manager's lock (`CPeerFeatures::Receive`).
+   */
   void
   SESSIONSAVE_HandlePeerMessage(CClientManagerImpl& manager, CNetClient& peer, const char* payload, std::size_t size);
 
-  /// Once a frame on the main thread, with the session's driver: timeouts, the commit, handing saves to the driver.
+  /**
+   * Once a frame on the main thread, with the session's driver: timeouts, the commit, handing saves to the driver.
+   */
   void SESSIONSAVE_MainFrame(ISTIDriver& driver);
 
   /**
@@ -201,7 +247,9 @@ namespace moho
    */
   [[nodiscard]] std::shared_ptr<LaunchInfoBase> SESSIONSAVE_LaunchToKeep(const std::shared_ptr<LaunchInfoBase>& launch);
 
-  /// The game ended: forgets the vote.
+  /**
+   * The game ended: forgets the vote.
+   */
   void SESSIONSAVE_Reset();
 
   /**
@@ -227,7 +275,9 @@ namespace moho
    */
   [[nodiscard]] bool SESSIONSAVE_TryPrepareRestore(SWldSessionInfo& sessionInfo, std::string& why);
 
-  /** The stream this game records its replay to, made from `sink` (issue #608). A new game gets the replay header. */
+  /**
+   * The stream this game records its replay to, made from `sink` (issue #608). A new game gets the replay header.
+   */
   [[nodiscard]] std::unique_ptr<scfa::Stream>
   SESSIONSAVE_BeginRecording(std::unique_ptr<scfa::Stream> sink, const SWldSessionInfo& sessionInfo, bool canBeSaved);
 
@@ -242,7 +292,9 @@ namespace moho
     std::vector<std::uint32_t>& emptySaved
   );
 
-  /** True when `SESSIONSAVE_PrepareRestore` will start this session from a save (one chosen, or `/restoresave`). */
+  /**
+   * True when `SESSIONSAVE_PrepareRestore` will start this session from a save (one chosen, or `/restoresave`).
+   */
   [[nodiscard]] bool SESSIONSAVE_WillRestore(const SWldSessionInfo& sessionInfo);
 
   /**
@@ -262,7 +314,9 @@ namespace moho
     std::string& why
   );
 
-  /// Issue #577: in a game on a server, the server holds the only sim, runs the vote and saves.
+  /**
+   * Issue #577: in a game on a server, the server holds the only sim, runs the vote and saves.
+   */
   inline bool (*gSessionSaveRemoteAsk)() = nullptr;
   inline bool (*gSessionSaveRemoteAnswer)(bool yes) = nullptr;
 
@@ -273,7 +327,9 @@ namespace moho
     bool isLocal{false};
   };
 
-  /// The server's vote, as the save panel reads it (`ScfaSave_State`).
+  /**
+   * The server's vote, as the save panel reads it (`ScfaSave_State`).
+   */
   struct SRemoteSaveVote
   {
     std::uint32_t id{0};
@@ -286,40 +342,60 @@ namespace moho
     std::vector<SRemoteSaveVoter> voters;
   };
 
-  /// The server's newest word on the vote. Any thread.
+  /**
+   * The server's newest word on the vote. Any thread.
+   */
   void SESSIONSAVE_SetRemoteVote(SRemoteSaveVote vote);
-  /// The server-mode game ended: the next game starts with no vote.
+  /**
+   * The server-mode game ended: the next game starts with no vote.
+   */
   void SESSIONSAVE_ClearRemoteVote();
 
-  /// The multiplayer save with id `idHex` (32 hex digits) in `folder`, or empty when there is none there.
+  /**
+   * The multiplayer save with id `idHex` (32 hex digits) in `folder`, or empty when there is none there.
+   */
   [[nodiscard]] std::string SESSIONSAVE_FindSave(const std::string& folder, const std::string& idHex);
 
-  /// Issue #577: as `SESSIONSAVE_Arm`, for a game server starting its host's save from the host's lobby: every saved
-  /// seat goes to whoever the lobby put in it (the host's lobby checked who may take which seat).
+  /**
+   * Issue #577: as `SESSIONSAVE_Arm`, for a game server starting its host's save from the host's lobby: every saved
+   * seat goes to whoever the lobby put in it (the host's lobby checked who may take which seat).
+   */
   [[nodiscard]] bool SESSIONSAVE_ArmAsSeated(const std::string& path, std::string& why);
 
-  /// Kinds of `LOBMSG_PeerFeatures` (first payload byte) that pass a save file to a lobby player who hasn't got it.
-  /// SaveWant {id[16], u64 offset}; SaveChunk {id[16], u64 offset, u64 total, bytes}; SaveNone {id[16]}.
+  /**
+   * Kinds of `LOBMSG_PeerFeatures` (first payload byte) that pass a save file to a lobby player who hasn't got it.
+   * SaveWant {id[16], u64 offset}; SaveChunk {id[16], u64 offset, u64 total, bytes}; SaveNone {id[16]}.
+   */
   inline constexpr std::uint8_t kLobbySaveWant = 3;
   inline constexpr std::uint8_t kLobbySaveChunk = 4;
   inline constexpr std::uint8_t kLobbySaveNone = 5;
 
-  /// Sends one `LOBMSG_PeerFeatures` payload to lobby player `uid`; false when there is no lobby or no link to them.
-  /// Set by the lobby (`CMatchLobbyPeerFeatures`) while one exists.
+  /**
+   * Sends one `LOBMSG_PeerFeatures` payload to lobby player `uid`; false when there is no lobby or no link to them.
+   * Set by the lobby (`CMatchLobbyPeerFeatures`) while one exists.
+   */
   inline bool (*gSessionSaveLobbySend)(std::int32_t uid, const char* payload, std::size_t size) = nullptr;
 
-  /// Bytes the link to lobby player `uid` still holds unsent. Set beside `gSessionSaveLobbySend`.
+  /**
+   * Bytes the link to lobby player `uid` still holds unsent. Set beside `gSessionSaveLobbySend`.
+   */
   inline std::size_t (*gSessionSaveLobbyUnsent)(std::int32_t uid) = nullptr;
 
-  /// A lobby player's save-transfer message (kinds above). Only the save this game is armed with is given out, and only
-  /// as fast as the player takes it. Main thread.
+  /**
+   * A lobby player's save-transfer message (kinds above). Only the save this game is armed with is given out, and only
+   * as fast as the player takes it. Main thread.
+   */
   void SESSIONSAVE_LobbyReceive(std::int32_t peerUid, const char* payload, std::size_t size);
 
-  /// The lobby is gone: drops the file being sent and fails a fetch that is still running.
+  /**
+   * The lobby is gone: drops the file being sent and fails a fetch that is still running.
+   */
   void SESSIONSAVE_LobbyClosed();
 
-  /// Asks lobby player `hostUid` for their copy of the save `idHex` (32 hex digits); it lands in the save folder.
-  /// True when asked (or already asking); false with `why`. Main thread.
+  /**
+   * Asks lobby player `hostUid` for their copy of the save `idHex` (32 hex digits); it lands in the save folder.
+   * True when asked (or already asking); false with `why`. Main thread.
+   */
   [[nodiscard]] bool SESSIONSAVE_StartFetch(std::int32_t hostUid, const std::string& idHex, std::string& why);
 
   struct SSaveFetchState

@@ -4,6 +4,7 @@
 // What the architecture tests of the launch commands and of the caches have in common.
 #pragma once
 
+#include "../CppText.h"
 #include "online/Json.h"
 #include "platform/PlatformDefines.h"
 
@@ -43,7 +44,9 @@
  */
 namespace rules
 {
-  /** A place that breaks a rule, told so that somebody who never saw the rule can go on. */
+  /**
+   * A place that breaks a rule, told so that somebody who never saw the rule can go on.
+   */
   struct Breach
   {
     std::string file;
@@ -54,7 +57,9 @@ namespace rules
   };
   using Breaches = std::vector<Breach>;
 
-  /** The texts by their path from the root of the checkout, without the CR that git adds on Windows. */
+  /**
+   * The texts by their path from the root of the checkout, without the CR that git adds on Windows.
+   */
   using Texts = std::map<std::string, std::string>;
   using Rule = std::function<Breaches(const Texts&)>;
 
@@ -93,7 +98,9 @@ namespace rules
     return folder.path / name;
   }
 
-  /** Adds the files of `part`, a file or a folder, whose path from the root matches `which`. */
+  /**
+   * Adds the files of `part`, a file or a folder, whose path from the root matches `which`.
+   */
   inline void Read(
     Texts& texts,
     const std::string& part,
@@ -121,7 +128,9 @@ namespace rules
     }
   }
 
-  /** The files that decide how the engine is built and how its commands work, read once. */
+  /**
+   * The files that decide how the engine is built and how its commands work, read once.
+   */
   inline const Texts& Checkout()
   {
     static const Texts texts = [] {
@@ -149,8 +158,10 @@ namespace rules
             "ruff.toml",
             ".github/zizmor.yml",
             ".github/scripts/pr-labels.js",
-            "scripts/perf/sampler64.py",
             ".github/scripts/pr-sim-impact.js",
+            "tools/release/Release.cmake",
+            "tools/fa-lua/Refresh.cmake",
+            "tools/coverage/Report.cmake",
             "tools/release/linux/scfa-launch",
             "tools/release/windows/scfa-launch.cmake"}) {
         Read(
@@ -175,8 +186,9 @@ namespace rules
     return texts;
   }
 
-  /** The number of the line at `at`. */
-  /** The lines of a text, with their numbers. */
+  /**
+   * The lines of a text, with their numbers.
+   */
   inline std::vector<std::pair<int, std::string>> Lines(
     const std::string& text
   )
@@ -189,6 +201,9 @@ namespace rules
     return lines;
   }
 
+  /**
+   * The number of the line at `at`.
+   */
   inline int LineAt(
     const std::string& text,
     const std::size_t at
@@ -200,6 +215,756 @@ namespace rules
       1;
   }
 
+  // ---- C++ texts: tokens, the bodies they span, and the definitions behind a name ----
+  // Used by ThreadRules.cpp (the thread rules, issue #959); kept here with the other readers.
+
+  struct Token
+  {
+    std::string text;
+    int line = 0;
+  };
+
+  /**
+   * The names and signs of a C++ text without comments, literals and lines of the preprocessor.
+   */
+  inline std::vector<Token> Tokens(
+    const std::string& text
+  )
+  {
+    std::vector<Token> tokens;
+    cpp_text::Reader reader(text);
+    while (const auto piece = reader.Next()) {
+      if (!piece->directive && (piece->kind == cpp_text::Kind::Name || piece->kind == cpp_text::Kind::Sign)) {
+        tokens.push_back({std::string(piece->whole), piece->line});
+      }
+    }
+    return tokens;
+  }
+
+  using FileTokens = std::map<std::string, std::vector<Token>>;
+
+  struct BodyRange
+  {
+    std::string file;
+    std::size_t begin = 0; ///< the `{`
+    std::size_t end = 0;   ///< its `}`
+    bool found = false;
+  };
+
+  inline bool IsWord(
+    const std::string& text
+  )
+  {
+    return !text.empty() && (std::isalpha(static_cast<unsigned char>(text[0])) != 0 || text[0] == '_');
+  }
+
+  inline std::size_t MatchPair(
+    const std::vector<Token>& tokens,
+    const std::size_t open,
+    const char* opens,
+    const char* closes
+  )
+  {
+    int depth = 0;
+    for (std::size_t at = open; at < tokens.size(); ++at) {
+      if (tokens[at].text == opens)
+        ++depth;
+      else if (tokens[at].text == closes && --depth == 0)
+        return at;
+    }
+    return tokens.size();
+  }
+
+  /**
+   * The tokens `begin`..`end` as the sources write them: tight around `::`, `.`, `->`, `(`, `,`, `;`, `<`, `[`.
+   */
+  inline std::string SpanText(
+    const std::vector<Token>& tokens,
+    const std::size_t begin,
+    const std::size_t end
+  )
+  {
+    std::string text;
+    const auto tightBefore =
+      [](const std::string& token, const std::string& prev, const std::string& prev2, const std::string& next) {
+      const bool punct = token == ":" || token == "." || token == "(" || token == "," || token == ";" || token == "<" ||
+        token == ")" || token == "[" || token == "]" || token == ">";
+      const bool afterOpen = prev == ":" || prev == "." || prev == "(" || prev == "<" || prev == "[";
+      const bool arrow =
+        (token == "-" && next == ">") || (prev == "-" && token == ">") || (prev == ">" && prev2 == "-");
+      return (punct || afterOpen || arrow) && !(token == ":" && prev == "=");
+    };
+    for (std::size_t at = begin; at < end && at < tokens.size(); ++at) {
+      const std::string prev = at > begin ? tokens[at - 1].text : "";
+      const std::string prev2 = at > begin + 1 ? tokens[at - 2].text : "";
+      const std::string next = at + 1 < tokens.size() ? tokens[at + 1].text : "";
+      if (at != begin && !tightBefore(tokens[at].text, prev, prev2, next))
+        text += ' ';
+      text += tokens[at].text;
+    }
+    return text;
+  }
+
+  /**
+   * The body of the definition of `name`, in `preferred` first, then in any other file.
+   */
+  inline BodyRange FindDefinition(
+    const FileTokens& all,
+    const std::string& name,
+    const std::string& preferred
+  )
+  {
+    std::vector<std::string> order{preferred};
+    for (const auto& [file, tokens] : all) {
+      (void)tokens;
+      if (file != preferred)
+        order.push_back(file);
+    }
+    for (const std::string& file : order) {
+      const auto& tokens = all.at(file);
+      for (std::size_t at = 0; at + 1 < tokens.size(); ++at) {
+        if (tokens[at].text != name || tokens[at + 1].text != "(")
+          continue;
+        const std::string prev = at == 0 ? "" : tokens[at - 1].text;
+        const bool arrow = prev == ">" && at >= 2 && tokens[at - 2].text == "-";
+        if (
+          prev == "." || prev == "=" || prev == "(" || prev == "," || prev == "return" || prev == "!" || prev == "?" ||
+          arrow || (prev == ":" && !(at >= 2 && tokens[at - 2].text == ":"))
+        )
+          continue;
+        std::size_t body = MatchPair(tokens, at + 1, "(", ")") + 1;
+        while (body < tokens.size() && tokens[body].text != "{" && tokens[body].text != ";" && tokens[body].text != "=")
+          ++body;
+        if (body < tokens.size() && tokens[body].text == "{")
+          return {file, body, MatchPair(tokens, body, "{", "}"), true};
+      }
+    }
+    return {};
+  }
+
+  /**
+   * The body of the lambda whose `[` stands at `at`.
+   */
+  inline BodyRange LambdaBody(
+    const FileTokens& all,
+    const std::string& file,
+    const std::size_t at
+  )
+  {
+    const auto& tokens = all.at(file);
+    std::size_t cursor = MatchPair(tokens, at, "[", "]") + 1;
+    if (cursor < tokens.size() && tokens[cursor].text == "(")
+      cursor = MatchPair(tokens, cursor, "(", ")") + 1;
+    while (cursor < tokens.size() && tokens[cursor].text != "{" && tokens[cursor].text != ";")
+      ++cursor;
+    if (cursor >= tokens.size() || tokens[cursor].text != "{")
+      return {};
+    return {file, cursor, MatchPair(tokens, cursor, "{", "}"), true};
+  }
+
+  /**
+   * The last name of the qualified name at `at`, and where it stands.
+   */
+  inline std::pair<std::string, std::size_t> QualifiedName(
+    const std::vector<Token>& tokens,
+    std::size_t at
+  )
+  {
+    if (at < tokens.size() && tokens[at].text == "&")
+      ++at;
+    while (at + 2 < tokens.size() && tokens[at + 1].text == ":" && tokens[at + 2].text == ":")
+      at += 2;
+    return {at < tokens.size() ? tokens[at].text : "", at};
+  }
+
+  /**
+   * The body of the callable at `arg`: a lambda, a named function, one held in a variable, or one a factory returns.
+   */
+  inline BodyRange ResolveCallable(
+    const FileTokens& all,
+    const std::string& file,
+    const std::size_t arg
+  )
+  {
+    const auto& tokens = all.at(file);
+    if (arg >= tokens.size())
+      return {};
+    if (tokens[arg].text == "[")
+      return LambdaBody(all, file, arg);
+    const auto [name, nameAt] = QualifiedName(tokens, arg);
+    if (!IsWord(name))
+      return {};
+    if (nameAt + 1 < tokens.size() && tokens[nameAt + 1].text == "(") {
+      const BodyRange made = FindDefinition(all, name, file);
+      if (!made.found)
+        return {};
+      const auto& madeTokens = all.at(made.file);
+      for (std::size_t at = made.begin; at + 1 < made.end && at + 1 < madeTokens.size(); ++at) {
+        if (madeTokens[at].text == "return" && madeTokens[at + 1].text == "[")
+          return LambdaBody(all, made.file, at + 1);
+      }
+      return {};
+    }
+    if (const BodyRange named = FindDefinition(all, name, file); named.found)
+      return named;
+    for (std::size_t at = 0; at + 2 < tokens.size(); ++at) {
+      if (tokens[at].text != name || tokens[at + 1].text != "=")
+        continue;
+      if (tokens[at + 2].text == "[")
+        return LambdaBody(all, file, at + 2);
+      const auto [alias, aliasAt] = QualifiedName(tokens, at + 2);
+      (void)aliasAt;
+      if (IsWord(alias)) {
+        if (const BodyRange named = FindDefinition(all, alias, file); named.found)
+          return named;
+      }
+    }
+    return {};
+  }
+
+  /**
+   * The names of the vectors and arrays of threads in src, whose `emplace_back` starts a thread.
+   */
+  inline std::set<std::string> ThreadContainers(
+    const FileTokens& all
+  )
+  {
+    std::set<std::string> containers;
+    for (const auto& [file, tokens] : all) {
+      (void)file;
+      for (std::size_t at = 0; at + 6 < tokens.size(); ++at) {
+        const bool container = (tokens[at].text == "vector" || tokens[at].text == "array") &&
+          tokens[at + 1].text == "<" && tokens[at + 2].text == "std" && tokens[at + 3].text == ":" &&
+          tokens[at + 4].text == ":" && (tokens[at + 5].text == "thread" || tokens[at + 5].text == "jthread");
+        if (!container)
+          continue;
+        std::size_t name = at + 6;
+        while (name < tokens.size() && tokens[name].text != ">")
+          ++name;
+        for (++name; name < tokens.size() && tokens[name].text != ";" && tokens[name].text != "="; ++name) {
+          if (IsWord(tokens[name].text) && tokens[name].text != "const" && tokens[name].text != "static") {
+            containers.insert(tokens[name].text);
+            break;
+          }
+        }
+      }
+    }
+    return containers;
+  }
+
+  /**
+   * The token ranges of the arguments of the call whose `(` stands at `openParen`.
+   */
+  inline std::vector<std::pair<std::size_t, std::size_t>> ArgRanges(
+    const std::vector<Token>& tokens,
+    const std::size_t openParen
+  )
+  {
+    std::vector<std::pair<std::size_t, std::size_t>> ranges;
+    int depth = 1;
+    std::size_t begin = openParen + 1;
+    for (std::size_t at = openParen + 1; at < tokens.size(); ++at) {
+      if (tokens[at].text == "(")
+        ++depth;
+      else if (tokens[at].text == ")") {
+        if (--depth == 0) {
+          ranges.emplace_back(begin, at);
+          break;
+        }
+      } else if (depth == 1 && tokens[at].text == ",") {
+        ranges.emplace_back(begin, at);
+        begin = at + 1;
+      }
+    }
+    return ranges;
+  }
+
+  /**
+   * `text` as tokens: word runs and single signs, as `Tokens` reads them.
+   */
+  inline std::vector<std::string> NeedleTokens(
+    const std::string& text
+  )
+  {
+    std::vector<std::string> needle;
+    for (std::size_t at = 0; at < text.size();) {
+      const unsigned char letter = static_cast<unsigned char>(text[at]);
+      if (std::isspace(letter) != 0) {
+        ++at;
+        continue;
+      }
+      if (std::isalnum(letter) != 0 || text[at] == '_') {
+        std::size_t end = at + 1;
+        while (end < text.size() && (std::isalnum(static_cast<unsigned char>(text[end])) != 0 || text[end] == '_'))
+          ++end;
+        needle.push_back(text.substr(at, end - at));
+        at = end;
+      } else
+        needle.push_back(text.substr(at++, 1));
+    }
+    return needle;
+  }
+
+  struct StartSite
+  {
+    int line = 0;
+    std::size_t token = 0; ///< the first token of the start
+    std::size_t openParen = 0;
+    std::string snippet;
+    BodyRange body;
+  };
+
+  /**
+   * Every thread start in one file, in the order it stands there. Token rule only: reachability is
+   * not judged, so a start inside `if (false)` is counted like any other and a placement call there
+   * counts as asked for. A declaration of a function that returns a thread starts nothing.
+   * Not seen: a start in a constructor's initializer list, `std::optional<std::thread>::emplace`, and `emplace_back`
+   * through a pointer or on another container than a vector or an array. The engine has none of these today.
+   */
+  inline std::vector<StartSite> StartsIn(
+    const FileTokens& all,
+    const std::string& file,
+    const std::set<std::string>& containers
+  )
+  {
+    const auto& tokens = all.at(file);
+    const auto textAt = [&](const std::size_t at) -> const std::string& {
+      static const std::string empty;
+      return at < tokens.size() ? tokens[at].text : empty;
+    };
+    std::set<std::string> aliases; // `using T = std::thread;`, whose starts read `T(fn)` or `T name(fn)`
+    for (std::size_t at = 0; at + 6 < tokens.size(); ++at) {
+      if (
+        tokens[at].text == "using" && IsWord(tokens[at + 1].text) && tokens[at + 2].text == "=" &&
+        tokens[at + 3].text == "std" && tokens[at + 4].text == ":" && tokens[at + 5].text == ":" &&
+        (tokens[at + 6].text == "thread" || tokens[at + 6].text == "jthread")
+      ) {
+        aliases.insert(tokens[at + 1].text);
+      }
+    }
+    std::vector<StartSite> starts;
+    for (std::size_t at = 0; at < tokens.size(); ++at) {
+      const std::string& here = textAt(at);
+      bool isStart = false;
+      std::size_t openParen = 0;
+      std::size_t arg = 0;
+      int routine = -1;
+      const bool scoped = (here == "std" || here == "fa") && textAt(at + 1) == ":" && textAt(at + 2) == ":" &&
+        (textAt(at + 3) == "thread" || textAt(at + 3) == "jthread" || textAt(at + 3) == "async");
+      const bool made = here == "std" && textAt(at + 1) == ":" && textAt(at + 2) == ":" &&
+        (textAt(at + 3) == "make_unique" || textAt(at + 3) == "make_shared") && textAt(at + 4) == "<" &&
+        (textAt(at + 5) == "std" || textAt(at + 5) == "fa") && textAt(at + 6) == ":" && textAt(at + 7) == ":" &&
+        (textAt(at + 8) == "thread" || textAt(at + 8) == "jthread") && textAt(at + 9) == ">" &&
+        textAt(at + 10) == "("; // `std::make_unique<std::thread>(fn)` starts one too
+      if (made) {
+        openParen = at + 10;
+        arg = at + 11;
+        isStart = true;
+      } else if (scoped) {
+        if (textAt(at + 4) == "(") {
+          openParen = at + 4;
+          arg = at + 5;
+          isStart = true;
+          if (textAt(at + 3) == "async") { // the callable is the `[...]` argument, behind the launch policy
+            int depth = 1;
+            for (std::size_t atArg = arg; atArg < tokens.size(); ++atArg) {
+              if (tokens[atArg].text == "(")
+                ++depth;
+              else if (tokens[atArg].text == ")") {
+                if (--depth == 0)
+                  break;
+              } else if (depth == 1 && tokens[atArg].text == "[") {
+                arg = atArg;
+                break;
+              }
+            }
+          }
+        } else if (textAt(at + 4) == "{") { // `std::thread{fn}`
+          openParen = at + 4;
+          arg = at + 5;
+          isStart = true;
+        } else if (
+          textAt(at + 3) != "async" && IsWord(textAt(at + 4)) && (textAt(at + 5) == "(" || textAt(at + 5) == "{") &&
+          textAt(at + 6) != ")"
+        ) { // `std::thread name(fn)` or `std::thread name{fn}` (and `fa::thread` likewise);
+          // `std::thread MakeWorker();` is a declaration: empty parens start nothing
+          openParen = at + 5;
+          arg = at + 6;
+          isStart = true;
+        }
+      } else if (
+        (here == "pthread_create" || here == "__real_pthread_create") && textAt(at + 1) == "(" &&
+        (at == 0 || tokens[at - 1].text != "int")
+      ) {
+        openParen = at + 1;
+        routine = 2;
+        isStart = true;
+      } else if ((here == "CreateThread" || here == "_beginthreadex") && textAt(at + 1) == "(") {
+        openParen = at + 1;
+        routine = 2;
+        isStart = true;
+      } else if (here == "SDL_CreateThread" && textAt(at + 1) == "(") {
+        openParen = at + 1;
+        routine = 1;
+        isStart = true;
+      } else if (aliases.contains(here)) {
+        if (textAt(at + 1) == "(" || textAt(at + 1) == "{") {
+          openParen = at + 1;
+          arg = at + 2;
+          isStart = true;
+        } else if (
+          IsWord(textAt(at + 1)) && (textAt(at + 2) == "(" || textAt(at + 2) == "{") && textAt(at + 3) != ")"
+        ) {
+          openParen = at + 2;
+          arg = at + 3;
+          isStart = true;
+        }
+      } else if (here == "emplace_back" && at > 0 && tokens[at - 1].text == "." && textAt(at + 1) == "(") {
+        // The receiver's last word, over a chain: `threads.`, `threads[0].`, `(*threads).`, `a.threads.`.
+        std::string receiver;
+        std::size_t back = at - 1;
+        bool found = false;
+        while (back > 0 && !found) {
+          --back;
+          const std::string& before = tokens[back].text;
+          if (before == "]" || before == ")") {
+            const std::string& closing = before;
+            const char* opening = closing == "]" ? "[" : "(";
+            const std::size_t closedAt = back;
+            int depth = 0;
+            std::size_t openAt = back;
+            for (;;) {
+              if (tokens[back].text == closing)
+                ++depth;
+              else if (tokens[back].text == opening && --depth == 0) {
+                openAt = back;
+                break;
+              }
+              if (back == 0)
+                break;
+              --back;
+            }
+            if (
+              closing == ")" && openAt + 1 < closedAt &&
+              (tokens[openAt + 1].text == "*" || tokens[openAt + 1].text == "&")
+            ) {
+              for (std::size_t inside = openAt + 1; inside < closedAt; ++inside) {
+                if (IsWord(tokens[inside].text))
+                  receiver = tokens[inside].text;
+              }
+              found = !receiver.empty();
+            }
+            back = openAt;
+          } else if (before == "." || before == ":") {
+            continue;
+          } else if (IsWord(before)) {
+            receiver = before;
+            found = true;
+          } else {
+            break;
+          }
+        }
+        if (containers.contains(receiver)) {
+          openParen = at + 1;
+          arg = at + 2;
+          isStart = true;
+        }
+      }
+      if (!isStart)
+        continue;
+      StartSite start;
+      start.line = tokens[at].line;
+      start.token = at;
+      start.openParen = openParen;
+      std::size_t begin = at; // of the statement, however the formatter breaks its lines
+      while (begin > 0 && tokens[begin - 1].text != ";" && tokens[begin - 1].text != "{" &&
+             tokens[begin - 1].text != "}")
+        --begin;
+      start.snippet = SpanText(tokens, begin, openParen + 1);
+      if (routine >= 0) {
+        const auto ranges = ArgRanges(tokens, openParen);
+        if (static_cast<std::size_t>(routine) < ranges.size()) {
+          const auto [begin, end] = ranges[static_cast<std::size_t>(routine)];
+          if (begin < end && tokens[begin].text == "[")
+            start.body = LambdaBody(all, file, begin);
+          else {
+            std::string name;
+            for (std::size_t inArg = begin; inArg < end; ++inArg)
+              if (IsWord(tokens[inArg].text))
+                name = tokens[inArg].text;
+            if (!name.empty())
+              start.body = FindDefinition(all, name, file);
+          }
+        }
+      } else
+        start.body = ResolveCallable(all, file, arg);
+      starts.push_back(std::move(start));
+    }
+    return starts;
+  }
+
+  /**
+   * The line where the token sequence of `needle` stands in `body` at its start: in its first 200 tokens, before its
+   * first loop, or `anywhere` in it. 0 when it does not.
+   */
+  inline int AskedInBody(
+    const FileTokens& all,
+    const BodyRange& body,
+    const std::vector<std::string>& needle,
+    const bool anywhere = false
+  )
+  {
+    if (!body.found || needle.empty())
+      return 0;
+    const auto& tokens = all.at(body.file);
+    std::size_t loop = body.end;
+    for (std::size_t at = body.begin; at < body.end && at < body.begin + 400; ++at) {
+      if (tokens[at].text == "for" || tokens[at].text == "while") {
+        loop = at;
+        break;
+      }
+    }
+    for (std::size_t at = body.begin; at + needle.size() <= body.end && at + needle.size() <= tokens.size(); ++at) {
+      if (!anywhere && (at - body.begin > 200 || at >= loop))
+        break;
+      bool matches = true;
+      for (std::size_t part = 0; part < needle.size(); ++part)
+        matches &= tokens[at + part].text == needle[part];
+      if (matches)
+        return tokens[at].line;
+    }
+    return 0;
+  }
+
+  /**
+   * The function that `body` calls first, within its first 40 tokens.
+   */
+  inline BodyRange FirstCalled(
+    const FileTokens& all,
+    const BodyRange& body
+  )
+  {
+    if (!body.found)
+      return {};
+    static const std::set<std::string> keywords = {
+      "for",
+      "while",
+      "if",
+      "switch",
+      "return",
+      "catch",
+      "sizeof",
+      "static_cast",
+      "reinterpret_cast",
+      "const_cast",
+      "new",
+      "delete",
+      "throw"
+    };
+    const auto& tokens = all.at(body.file);
+    for (std::size_t at = body.begin + 1; at < body.end && at < body.begin + 40 && at + 1 < tokens.size(); ++at) {
+      if (IsWord(tokens[at].text) && !keywords.contains(tokens[at].text) && tokens[at + 1].text == "(") {
+        return FindDefinition(all, tokens[at].text, body.file);
+      }
+    }
+    return {};
+  }
+
+  /**
+   * Where a call stands; the line is 0 when it stands nowhere.
+   */
+  struct CallSite
+  {
+    std::string file;
+    int line = 0;
+  };
+
+  /**
+   * Where `needle` is asked for at the start of `body`, following one call the body begins with.
+   */
+  inline CallSite AskedAtStart(
+    const FileTokens& all,
+    const BodyRange& body,
+    const std::string& needleText
+  )
+  {
+    const std::vector<std::string> needle = NeedleTokens(needleText);
+    if (const int line = AskedInBody(all, body, needle); line != 0)
+      return {body.file, line};
+    const BodyRange followed = FirstCalled(all, body);
+    return {followed.file, AskedInBody(all, followed, needle)};
+  }
+
+  constexpr unsigned kWindows = 1;
+  constexpr unsigned kEverySystem = 15; ///< Windows, Linux, macOS, Android
+
+  /**
+   * The value of a condition of the preprocessor on one system: false, true, or open when another name decides.
+   */
+  class Condition
+  {
+  public:
+    enum Value
+    {
+      False,
+      Open,
+      True
+    };
+
+    /**
+     * `system` is one bit of kEverySystem; the macros have the values that src/platform/PlatformDefines.h gives them.
+     */
+    static Value On(
+      const unsigned system,
+      const std::string& text
+    )
+    {
+      static const std::map<std::string, unsigned> systems = {
+        {"SCFA_PLATFORM_WINDOWS", kWindows},
+        {"SCFA_PLATFORM_LINUX", 2 | 8}, // Android's compiler defines __linux__ too
+        {"SCFA_PLATFORM_MACOS", 4},
+        {"SCFA_PLATFORM_ANDROID", 8},
+        {"SCFA_PLATFORM_POSIX", 14}
+      };
+      Condition condition;
+      condition.mWords = NeedleTokens(text.substr(0, text.find("//")));
+      for (std::string& word : condition.mWords)
+        if (const auto known = systems.find(word); known != systems.end())
+          word = (known->second & system) != 0 ? "1" : "0";
+      const Value value = condition.Any();
+      return condition.mAt == condition.mWords.size() ? value : Open; // words left over: another kind of condition
+    }
+
+  private:
+    bool Take(
+      const char* const word
+    )
+    {
+      const bool here = mAt < mWords.size() && mWords[mAt] == word;
+      mAt += here ? 1 : 0;
+      return here;
+    }
+
+    Value Any()
+    {
+      Value value = All();
+      while (Take("|")) {
+        Take("|");
+        value = std::max(value, All());
+      }
+      return value;
+    }
+
+    Value All()
+    {
+      Value value = One();
+      while (Take("&")) {
+        Take("&");
+        value = std::min(value, One());
+      }
+      return value;
+    }
+
+    Value One()
+    {
+      if (Take("!"))
+        return static_cast<Value>(True - One());
+      if (Take("(")) {
+        const Value value = Any();
+        Take(")");
+        return value;
+      }
+      if (Take("1"))
+        return True;
+      if (Take("0"))
+        return False;
+      ++mAt; // another name, or what this does not read
+      return Open;
+    }
+
+    std::vector<std::string> mWords;
+    std::size_t mAt = 0;
+  };
+
+  /**
+   * The systems that compile `line` of `text`, as far as the macros of the systems decide it. Where another name
+   * decides, a line counts as compiled, so a call behind such a name is taken for one that is made.
+   */
+  inline unsigned SystemsOf(
+    const std::string& text,
+    const int line
+  )
+  {
+    static const std::regex directive(R"(^\s*#\s*(if|ifdef|ifndef|elif|else|endif)\b(.*)$)");
+    unsigned compiled = kEverySystem;
+    for (const unsigned system : {1U, 2U, 4U, 8U}) {
+      struct Part
+      {
+        bool here;
+        bool taken; ///< a part before was compiled for certain
+      };
+      std::vector<Part> parts;
+      for (const auto& [number, content] : Lines(text)) {
+        std::smatch found;
+        if (number >= line)
+          break;
+        if (!std::regex_match(content, found, directive))
+          continue;
+        const std::string word = found[1];
+        if (word == "endif") {
+          if (!parts.empty())
+            parts.pop_back();
+          continue;
+        }
+        const auto value = word == "else" ? Condition::True
+          : word.ends_with("def")         ? Condition::Open
+                                          : Condition::On(system, found[2]);
+        if (word.starts_with("if"))
+          parts.push_back({false, false});
+        if (parts.empty())
+          continue;
+        Part& part = parts.back();
+        part.here = !part.taken && value != Condition::False;
+        part.taken = part.taken || value == Condition::True;
+      }
+      if (!std::ranges::all_of(parts, &Part::here))
+        compiled &= ~system;
+    }
+    return compiled;
+  }
+
+  /**
+   * How many arguments the call whose `(` stands at `openParen` has, at its top level.
+   */
+  inline std::size_t ArgCount(
+    const std::vector<Token>& tokens,
+    const std::size_t openParen
+  )
+  {
+    const std::size_t close = MatchPair(tokens, openParen, "(", ")");
+    int round = 0, brace = 0, bracket = 0;
+    std::size_t commas = 0;
+    bool any = false;
+    for (std::size_t at = openParen + 1; at < close && at < tokens.size(); ++at) {
+      any = true;
+      if (tokens[at].text == "(")
+        ++round;
+      else if (tokens[at].text == ")")
+        --round;
+      else if (tokens[at].text == "{")
+        ++brace;
+      else if (tokens[at].text == "}")
+        --brace;
+      else if (tokens[at].text == "[")
+        ++bracket;
+      else if (tokens[at].text == "]")
+        --bracket;
+      else if (tokens[at].text == "," && round == 0 && brace == 0 && bracket == 0)
+        ++commas;
+    }
+    return any ? commas + 1 : 0;
+  }
+
   // ---- Commands ----
 
   struct Word
@@ -209,7 +974,9 @@ namespace rules
     std::size_t end = 0;
   };
 
-  /** One command of a CMake file, or a whole shell script as the command `sh`. */
+  /**
+   * One command of a CMake file, or a whole shell script as the command `sh`.
+   */
   struct Command
   {
     std::string file;
@@ -237,7 +1004,9 @@ namespace rules
   };
   using Commands = std::vector<Command>;
 
-  /** The commands of a CMake file. Comments, spaces, line breaks and quotes make no difference. */
+  /**
+   * The commands of a CMake file. Comments, spaces, line breaks and quotes make no difference.
+   */
   inline Commands ReadCMake(
     const std::string& file,
     const std::string& text
@@ -336,7 +1105,9 @@ namespace rules
     return commands;
   }
 
-  /** A shell script as one command with all its words, without comments and quotes. */
+  /**
+   * A shell script as one command with all its words, without comments and quotes.
+   */
   inline Commands ReadShell(
     const std::string& file,
     const std::string& text
@@ -386,7 +1157,9 @@ namespace rules
     return found != kept.end() ? found->second : kept.emplace(key, look(file, text)).first->second;
   }
 
-  /** The commands of the CMake files and of ScfaCompile.sh whose path matches `which`. */
+  /**
+   * The commands of the CMake files and of ScfaCompile.sh whose path matches `which`.
+   */
   inline Commands CommandsOf(
     const Texts& texts,
     const std::string& which
@@ -412,11 +1185,15 @@ namespace rules
   inline constexpr const char* kPresets = "CMakePresets.json";
   inline constexpr const char* kModes = "cmake/settings/modes.cmake";
 
-  /** The names of the commands' build and test presets. Another preset is none of these rules' business. */
+  /**
+   * The names of the commands' build and test presets. Another preset is none of these rules' business.
+   */
   inline constexpr const char* kOurPresets =
-    "(macos|linux|windows)-(arm64|x64)-(play|test|dev|debug|coverage|races|memory)";
+    "(macos|linux|windows)-(arm64|x64|x86)-(play|test|dev|debug|coverage|races|memory|shipped)";
 
-  /** The configure presets of CMakePresets.json. */
+  /**
+   * The configure presets of CMakePresets.json.
+   */
   struct Presets
   {
     std::string text;
@@ -458,7 +1235,9 @@ namespace rules
       }
     }
 
-    /** The preset and those that it inherits, in the order in which CMake takes a value. */
+    /**
+     * The preset and those that it inherits, in the order in which CMake takes a value.
+     */
     [[nodiscard]] std::vector<std::string> MadeOf(
       const std::string& name
     ) const
@@ -482,7 +1261,9 @@ namespace rules
       return all;
     }
 
-    /** The value that `name` gives a variable of CMake, "" when none. */
+    /**
+     * The value that `name` gives a variable of CMake, "" when none.
+     */
     [[nodiscard]] std::string Value(
       const std::string& name,
       const std::string& variable
@@ -498,7 +1279,9 @@ namespace rules
       return "";
     }
 
-    /** Whether a build with the preset has a switch of cmake/settings/modes.cmake on: by itself, or by its mode. */
+    /**
+     * Whether a build with the preset has a switch of cmake/settings/modes.cmake on: by itself, or by its mode.
+     */
     [[nodiscard]] bool On(
       const std::string& name,
       const std::string& what
@@ -520,7 +1303,9 @@ namespace rules
 
   // ---- Rules that are alike ----
 
-  /** Something that has to be there: a command of `file` that has all these words. */
+  /**
+   * Something that has to be there: a command of `file` that has all these words.
+   */
   struct Need
   {
     const char* file;
@@ -530,7 +1315,9 @@ namespace rules
     const char* why;                ///< what breaks without it
   };
 
-  /** The word without its stars. */
+  /**
+   * The word without its stars.
+   */
   inline std::string Core(
     std::string word
   )
@@ -558,7 +1345,9 @@ namespace rules
     return begin ? word.ends_with(core) : end ? word.starts_with(core) : word == core;
   }
 
-  /** The command that has most of what `need` wants, and the first word that it lacks, "" when it lacks none. */
+  /**
+   * The command that has most of what `need` wants, and the first word that it lacks, "" when it lacks none.
+   */
   inline std::pair<Command, std::string> Look(
     const Texts& texts,
     const Need& need
@@ -615,7 +1404,9 @@ namespace rules
     return breaches;
   }
 
-  /** Something that must not be there: a command with a word like this, outside of the places that may. */
+  /**
+   * Something that must not be there: a command with a word like this, outside of the places that may.
+   */
   struct Never
   {
     const char* files;
@@ -663,7 +1454,9 @@ namespace rules
     return breaches;
   }
 
-  /** Two commands of one function of which the first has to come before the second. */
+  /**
+   * Two commands of one function of which the first has to come before the second.
+   */
   struct Order
   {
     const char* file;
@@ -673,7 +1466,9 @@ namespace rules
     const char* why;
   };
 
-  /** The first command of the function that matches, or null. */
+  /**
+   * The first command of the function that matches, or null.
+   */
   inline const Command* FindCommand(
     const Commands& commands,
     const std::string& function,
@@ -730,7 +1525,9 @@ namespace rules
     return text;
   }
 
-  /** The files as they are keep the rule. */
+  /**
+   * The files as they are keep the rule.
+   */
   inline void ExpectKept(
     const Rule& rule
   )
@@ -739,7 +1536,9 @@ namespace rules
     EXPECT_TRUE(breaches.empty()) << Tell(breaches);
   }
 
-  /** `texts` with `from` replaced in `file`; fails when it is not there, because then nothing would be planted. */
+  /**
+   * `texts` with `from` replaced in `file`; fails when it is not there, because then nothing would be planted.
+   */
   inline Texts Planted(
     Texts texts,
     const std::string& file,
@@ -757,7 +1556,9 @@ namespace rules
     return texts;
   }
 
-  /** The rule finds the defect: a breach in `file` that names `part`. */
+  /**
+   * The rule finds the defect: a breach in `file` that names `part`.
+   */
   inline void ExpectFound(
     const Rule& rule,
     const Texts& planted,
@@ -778,7 +1579,9 @@ namespace rules
       << Tell(breaches);
   }
 
-  /** Takes each word of each row out of the files, one at a time: the row must miss it. */
+  /**
+   * Takes each word of each row out of the files, one at a time: the row must miss it.
+   */
   inline void ExpectEveryWordCounts(
     const std::vector<Need>& needs
   )
@@ -805,7 +1608,9 @@ namespace rules
     }
   }
 
-  /** Moves the first command of each row behind the second, and then leaves it out. */
+  /**
+   * Moves the first command of each row behind the second, and then leaves it out.
+   */
   inline void ExpectEveryOrderCounts(
     const std::vector<Order>& orders
   )
@@ -833,7 +1638,9 @@ namespace rules
     }
   }
 
-  /** Plants the defect of each row. */
+  /**
+   * Plants the defect of each row.
+   */
   inline void ExpectEachIsFound(
     const std::vector<Never>& nevers,
     const std::string& file
@@ -848,7 +1655,9 @@ namespace rules
 
   // ---- Scripts that only read and print ----
 
-  /** What `ask` says of each of `items`, in their order. As many run at once as the machine has threads. */
+  /**
+   * What `ask` says of each of `items`, in their order. As many run at once as the machine has threads.
+   */
   template <class Item, class Ask>
   auto AskedAtOnce(
     const std::vector<Item>& items,
@@ -873,7 +1682,9 @@ namespace rules
     return answers;
   }
 
-  /** What a program prints, its errors included. A failure is said at the end. */
+  /**
+   * What a program prints, its errors included. A failure is said at the end.
+   */
   inline std::string Output(
     const std::string& command
   )
@@ -904,7 +1715,9 @@ namespace rules
     return text;
   }
 
-  /** What `cmake <arguments>` prints. A home that does not exist shows that the script needs none. */
+  /**
+   * What `cmake <arguments>` prints. A home that does not exist shows that the script needs none.
+   */
   inline std::string Prints(
     const std::string& arguments
   )

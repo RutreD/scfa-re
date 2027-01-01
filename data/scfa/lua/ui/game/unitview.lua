@@ -227,7 +227,7 @@ do
     end
     -- The title band's middle below the panel's top: the frame's top line lands 10 design pixels less 3 screen pixels
     -- down (measured at UI scale 1 and 1.5), the band below it is 23 tall (vector.lua Unit). And where the bars' fill
-    -- has its middle, as a share of the bar's height (tools/ui-textures: the fill starts 3 of 20 pixels down, ends 2 up).
+    -- has its middle, as a share of the bar's height (the drawing's fill starts 3 of 20 pixels down, ends 2 up).
     local function BandMiddle(px)
         return 21.5 * px - 2
     end
@@ -362,5 +362,28 @@ do
     function SetupUnitViewLayout(mapGroup, orderControl)
         fafSetupUnitViewLayout(mapGroup, orderControl)
         ScfaLayoutUnitView()
+    end
+end
+
+-- The compact rollover also follows selections without a mouse. The wheel
+-- has its own explicit Info button. Outside it, FAF owns the frame as usual.
+if rawget(_G, 'Touch_Screen') and Touch_Screen() then
+    local mode = import('/scfa/modules/lua/ui/griff/griffmode.lua')
+    local originalCreate = CreateUI
+    function CreateUI()
+        originalCreate()
+        local bg = controls.bg
+        local update = bg and bg.OnFrame
+        if update then
+            bg.OnFrame = function(self, delta)
+                if mode.running then
+                    if self:GetAlpha() > 0 then
+                        self:SetAlpha(0, true)
+                    end
+                else
+                    return update(self, delta)
+                end
+            end
+        end
     end
 end

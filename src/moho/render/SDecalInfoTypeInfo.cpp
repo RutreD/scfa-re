@@ -9,9 +9,11 @@
 #include "moho/render/CDecalTypes.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// SDecalInfo registration runs from the earliest C++ initializer segment (binary
-// __xc_a) so the descriptor is preregistered before default-segment bootstrap
-// objects query SDecalInfo RTTI during static initialization.
+/**
+ * SDecalInfo registration runs from the earliest C++ initializer segment (binary
+ * __xc_a) so the descriptor is preregistered before default-segment bootstrap
+ * objects query SDecalInfo RTTI during static initialization.
+ */
 namespace
 {
   [[nodiscard]] moho::SDecalInfoTypeInfo* AcquireSDecalInfoTypeInfo()

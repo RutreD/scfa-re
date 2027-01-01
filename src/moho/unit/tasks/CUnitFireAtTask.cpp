@@ -108,10 +108,7 @@ namespace moho
     const std::int32_t isNuclear
   )
   {
-    void* const storage = ::operator new(sizeof(CUnitFireAtTask), std::nothrow);
-    if (storage == nullptr) {
-      return nullptr;
-    }
+    void* const storage = ::operator new(sizeof(CUnitFireAtTask));
 
     return new (storage) CUnitFireAtTask(static_cast<CCommandTask*>(dispatchTask), target, isNuclear);
   }
@@ -279,12 +276,19 @@ namespace moho
     case TASKSTATE_Starting:
       // Fire once, as soon as the unit is free.
       if (!unit->IsUnitState(UNITSTATE_Busy)) {
+        // Added in our engine implementation: the scripts of a shot can end the order and delete this task; the shot
+        // they announce is still fired.
+        const bool* const destroyed = mDestroyFlag;
+        UnitWeapon* const weapon = mWeapon;
+        CAiTarget target = mTarget;
         if (mIsNuclear == 1) {
           (void)unit->RunScript("OnNukeLaunched");
         }
-        mWeapon->SetTarget(&mTarget);
-        mWeapon->Fire();
-        mTaskState = NextTaskState(mTaskState);
+        weapon->SetTarget(&target);
+        weapon->Fire();
+        if (!IsTaskDestroyed(destroyed)) {
+          mTaskState = NextTaskState(mTaskState);
+        }
       }
       return 3;
 

@@ -12,8 +12,10 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -366,6 +368,170 @@ namespace
     }
     EXPECT_EQ(degenerateCount, 0);
   }
+  /**
+   * A decal's matrix from the ground to its picture (0 to 1 both ways): moved, turned, tilted by `tilt`, scaled.
+   */
+  moho::VMatrix4 DecalMatrix(
+    const float x,
+    const float y,
+    const float z,
+    const float turn,
+    const float tilt,
+    const float width,
+    const float length
+  )
+  {
+    const float c = std::cos(turn);
+    const float s = std::sin(turn);
+    const float ct = std::cos(tilt);
+    const float st = std::sin(tilt);
+    moho::VMatrix4 matrix = moho::VMatrix4::Identity();
+    matrix.r[0] = {c / width, 0.0f, -s * ct / length, 0.0f};
+    matrix.r[1] = {0.0f, 0.0f, st / length, 0.0f};
+    matrix.r[2] = {s / width, 0.0f, c * ct / length, 0.0f};
+    matrix.r[3] = {
+      -(x * matrix.r[0].x + z * matrix.r[2].x), 0.0f, -(x * matrix.r[0].z + y * matrix.r[1].z + z * matrix.r[2].z), 1.0f
+    };
+    return matrix;
+  }
+
+  /**
+   * Hilly ground of 64 x 64 units in cells of `cell`, two triangles each, into the tesselator's lanes.
+   */
+  void AddHills(
+    moho::CTesselator& tesselator,
+    const int cell
+  )
+  {
+    const int across = 64 / cell + 1;
+    const auto base = static_cast<std::uint16_t>(tesselator.mRectCache.Size());
+    for (int z = 0; z < across; ++z) {
+      for (int x = 0; x < across; ++x) {
+        const float height = 20.0f + 6.0f * std::sin(static_cast<float>(x * cell) * 0.2f) +
+          4.0f * std::cos(static_cast<float>(z * cell) * 0.31f);
+        tesselator.mRectCache.PushBack(
+          Rect16{
+            static_cast<std::uint16_t>(x * cell),
+            static_cast<std::uint16_t>(height * 128.0f),
+            static_cast<std::uint16_t>(z * cell),
+            1U
+          }
+        );
+      }
+    }
+    for (int z = 0; z + 1 < across; ++z) {
+      for (int x = 0; x + 1 < across; ++x) {
+        const auto at = static_cast<std::uint16_t>(base + z * across + x);
+        const auto below = static_cast<std::uint16_t>(at + across);
+        for (const int index : {at + 0, below + 0, at + 1, at + 1, below + 0, below + 1}) {
+          tesselator.mCollisionRectLut.PushBack(static_cast<std::uint16_t>(index));
+        }
+      }
+    }
+  }
+
+  /**
+   * Whether any of a triangle's ground shows a part of the decal's picture, by trying points all over it.
+   */
+  bool ShowsDecal(
+    const moho::CTesselator& tesselator,
+    const std::uint16_t* const triangle,
+    const moho::VMatrix4& toDecal
+  )
+  {
+    constexpr int kSteps = 24;
+    const Rect16* const vertices = tesselator.GetRectCacheData();
+    for (int i = 0; i <= kSteps; ++i) {
+      for (int j = 0; i + j <= kSteps; ++j) {
+        const float weights[3] = {
+          static_cast<float>(i) / kSteps, static_cast<float>(j) / kSteps, static_cast<float>(kSteps - i - j) / kSteps
+        };
+        float x = 0.0f;
+        float y = 0.0f;
+        float z = 0.0f;
+        for (int corner = 0; corner < 3; ++corner) {
+          const Rect16& vertex = vertices[triangle[corner]];
+          x += weights[corner] * static_cast<float>(vertex.xPos);
+          y += weights[corner] * static_cast<float>(vertex.xSize) / 128.0f;
+          z += weights[corner] * static_cast<float>(vertex.zPos);
+        }
+        const float u = x * toDecal.r[0].x + y * toDecal.r[1].x + z * toDecal.r[2].x + toDecal.r[3].x;
+        const float v = x * toDecal.r[0].z + y * toDecal.r[1].z + z * toDecal.r[2].z + toDecal.r[3].z;
+        if (u >= 0.0f && u <= 1.0f && v >= 0.0f && v <= 1.0f) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /**
+   * ren_DecalTrim: no triangle that shows a part of the decal goes, the others mostly do, and what was in the lane
+   * before the decal stays as it was.
+   */
+  TEST_F(
+    TesselatorFixture,
+    ADecalDropsOnlyTrianglesOutsideItsSquare
+  )
+  {
+    std::size_t before = 0U;
+    std::size_t after = 0U;
+    std::size_t showing = 0U;
+    for (const float tilt : {0.0f, -0.4783f, 0.3f}) {
+      for (const float turn : {0.0f, 0.4f, 0.785f, 2.6f, -1.9f}) {
+        for (const int cell : {1, 4, 8}) {
+          moho::CTesselator& tesselator = *mTesselator;
+          tesselator.mRectCache.clear();
+          tesselator.mCollisionRectLut.clear();
+          for (const int index : {7, 8, 9}) {
+            tesselator.mCollisionRectLut.PushBack(static_cast<std::uint16_t>(index));
+          }
+          AddHills(tesselator, cell);
+          const auto first = static_cast<std::int32_t>(3);
+          const std::vector<std::uint16_t> all(
+            tesselator.mCollisionRectLut.begin(), tesselator.mCollisionRectLut.end()
+          );
+          const moho::VMatrix4 toDecal = DecalMatrix(30.0f, 22.0f, 34.0f, turn, tilt, 22.0f, 17.0f);
+
+          const std::uint32_t left = tesselator.DropTrianglesOutsideDecal(first, toDecal, false);
+
+          ASSERT_EQ(tesselator.mCollisionRectLut.Size(), static_cast<std::size_t>(first) + left);
+          ASSERT_EQ(left % 3U, 0U);
+          ASSERT_TRUE(std::equal(all.begin(), all.begin() + first, tesselator.mCollisionRectLut.begin()));
+          std::size_t at = static_cast<std::size_t>(first); // the kept triangles come in their old order
+          for (std::size_t old = at; old < all.size(); old += 3U) {
+            const bool kept = at + 3U <= tesselator.mCollisionRectLut.Size() &&
+              std::equal(all.begin() + old, all.begin() + old + 3U, tesselator.mCollisionRectLut.begin() + at);
+            const bool shows = ShowsDecal(tesselator, &all[old], toDecal);
+            ASSERT_TRUE(kept || !shows) << "cell " << cell << ", turn " << turn << ", tilt " << tilt;
+            at += kept ? 3U : 0U;
+            showing += shows ? 1U : 0U;
+          }
+          ASSERT_EQ(at, tesselator.mCollisionRectLut.Size());
+          before += (all.size() - static_cast<std::size_t>(first)) / 3U;
+          after += left / 3U;
+        }
+      }
+    }
+    std::printf("  %zu triangles, %zu kept, %zu show a decal\n", before, after, showing);
+    EXPECT_GT(showing, 1000U);
+    EXPECT_LT(after, showing * 5U / 4U);
+  }
+
+  TEST_F(
+    TesselatorFixture,
+    ATiltedDecalLiftedOntoTheWaterKeepsItsTriangles
+  )
+  {
+    AddHills(*mTesselator, 4);
+    const auto all = static_cast<std::uint32_t>(mTesselator->mCollisionRectLut.Size());
+    const moho::VMatrix4 tilted = DecalMatrix(30.0f, 22.0f, 34.0f, 0.4f, 0.3f, 22.0f, 17.0f);
+    EXPECT_EQ(mTesselator->DropTrianglesOutsideDecal(0, tilted, true), all);
+    const moho::VMatrix4 level = DecalMatrix(30.0f, 22.0f, 34.0f, 0.4f, 0.0f, 22.0f, 17.0f);
+    EXPECT_LT(mTesselator->DropTrianglesOutsideDecal(0, level, true), all / 2U);
+    const moho::VMatrix4 away = DecalMatrix(300.0f, 22.0f, 34.0f, 0.4f, 0.0f, 22.0f, 17.0f);
+    EXPECT_EQ(mTesselator->DropTrianglesOutsideDecal(0, away, false), 0U);
+  }
 } // namespace
 
 // The terrain effect's HeightScale: heights are stored in 1/128 units.
@@ -377,8 +543,10 @@ TEST_F(
   EXPECT_EQ(mTesselator->GetHeightScale(), 0.0078125f);
 }
 
-// A rect added at (x, z) is found there through the 512 x 512 lookup ring; another rect landing in the same
-// slot (coordinates equal modulo 512) takes the slot over, and the first no longer answers.
+/**
+ * A rect added at (x, z) is found there through the 512 x 512 lookup ring; another rect landing in the same
+ * slot (coordinates equal modulo 512) takes the slot over, and the first no longer answers.
+ */
 TEST_F(
   TesselatorFixture,
   LookupFindsTheLatestRectInEachSlot
@@ -395,8 +563,10 @@ TEST_F(
   EXPECT_EQ(mTesselator->GetRectCacheCount(), 3);
 }
 
-// GetIndexAt samples the heightfield at the cell times 2^size, clamped to the field, stores the height in the
-// rect's xSize (word * 1/128 * 128), and hands back the cached index on the next request.
+/**
+ * GetIndexAt samples the heightfield at the cell times 2^size, clamped to the field, stores the height in the
+ * rect's xSize (word * 1/128 * 128), and hands back the cached index on the next request.
+ */
 TEST_F(
   TesselatorFixture,
   IndexAtSamplesClampsAndCaches
@@ -426,8 +596,10 @@ TEST_F(
   EXPECT_EQ(heightAt(0, 30, 31), Sample(30, 31)) << "inside";
 }
 
-// A collision quad adds four rects (x, height * 128, z, 1) and the two triangles {2, 1, 0} and {1, 2,
-// 3}, reporting where they start.
+/**
+ * A collision quad adds four rects (x, height * 128, z, 1) and the two triangles {2, 1, 0} and {1, 2,
+ * 3}, reporting where they start.
+ */
 TEST_F(
   TesselatorFixture,
   CollisionQuadAddsFourRectsAndTwoTriangles
@@ -465,8 +637,10 @@ TEST_F(
   EXPECT_EQ(rects[4].zPos, 21u);
 }
 
-// The cache holds at most 65000 rects; past that AddRect stores nothing and
-// answers the last index.
+/**
+ * The cache holds at most 65000 rects; past that AddRect stores nothing and
+ * answers the last index.
+ */
 TEST_F(
   TesselatorFixture,
   CacheStopsAtSixtyFiveThousandRects

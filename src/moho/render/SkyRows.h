@@ -13,7 +13,9 @@
 
 namespace moho
 {
-  /** The sky is black below this slope: SkyPS's `saturate(1 + dir.y / 0.05)`. */
+  /**
+   * The sky is black below this slope: SkyPS's `saturate(1 + dir.y / 0.05)`.
+   */
   inline constexpr float kSkyDark = 0.05f;
 
   /**
@@ -52,7 +54,9 @@ namespace moho
     return true;
   }
 
-  /** How many rows from the top hold a direction that does not point down by more than `drop` of its length. */
+  /**
+   * How many rows from the top hold a direction that does not point down by more than `drop` of its length.
+   */
   [[nodiscard]] inline int RowsAbove(
     const float* const inverse,
     const int height,
@@ -72,7 +76,9 @@ namespace moho
     return low;
   }
 
-  /** Rows from the view's top: with sky in them, with clouds in them, and of the clouds' half-size march. */
+  /**
+   * Rows from the view's top: with sky in them, with clouds in them, and of the clouds' half-size march.
+   */
   struct SkyRows
   {
     int sky = 0;

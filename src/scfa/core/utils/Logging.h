@@ -381,7 +381,9 @@ namespace scfa
   void LogMessage(LogSeverity level, const fa::string& message);
 
   // ReSharper disable once IdentifierTypo
-  /** Printf-style logging helper (info severity). Builds a formatted string and dispatches it to registered targets. */
+  /**
+   * Printf-style logging helper (info severity). Builds a formatted string and dispatches it to registered targets.
+   */
   void Logf(const char* fmt, ...);
 
   // ReSharper disable once IdentifierTypo
@@ -472,16 +474,24 @@ namespace scfa
     LogScopeEntry& operator=(const LogScopeEntry&) = delete;
 
     fa::string body{};
-    // Unproven 28-byte slab kept opaque so the
-    // known offsets of later fields stay binary-accurate.
+    /**
+     * Unproven 28-byte slab kept opaque so the
+     * known offsets of later fields stay binary-accurate.
+     */
     std::array<std::byte, 0x1C> aux_0x1C{};
-    // Loaded by Emit() as the subtrahend when computing the STR_Printf
-    // width argument.
+    /**
+     * Loaded by Emit() as the subtrahend when computing the STR_Printf
+     * width argument.
+     */
     std::uint32_t field_0x38{};
-    // Unproven 20-byte slab kept opaque.
+    /**
+     * Unproven 20-byte slab kept opaque.
+     */
     std::array<std::byte, 0x14> pad_0x3C{};
-    // Log severity consumed by Emit(). The constructor
-    // zeroes this lane; callers set it before invoking Emit().
+    /**
+     * Log severity consumed by Emit(). The constructor
+     * zeroes this lane; callers set it before invoking Emit().
+     */
     LogSeverity severity{LogSeverity::Debug};
   };
 } // namespace scfa

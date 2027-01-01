@@ -29,7 +29,9 @@ namespace scfa::editor::field::erosion
     constexpr int kRowChunk = 8;
     constexpr float kPi = 3.14159265358979f;
 
-    /** f(z0, z1) for fixed chunks of rows; small grids run inline (the result never depends on it). */
+    /**
+     * f(z0, z1) for fixed chunks of rows; small grids run inline (the result never depends on it).
+     */
     template <class F>
     void Rows(
       const int w,
@@ -62,8 +64,10 @@ namespace scfa::editor::field::erosion
     {
       return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
     }
-    /** Values this small are zero for the solver; flushing them keeps the arrays free of denormal numbers, which are
-     * very slow on x86. */
+    /**
+     * Values this small are zero for the solver; flushing them keeps the arrays free of denormal numbers, which are
+     * very slow on x86.
+     */
     inline float Flush(
       const float v
     )
@@ -187,8 +191,10 @@ namespace scfa::editor::field::erosion
         v = Clamp01(0.5f + (v - static_cast<float>(mean)) * k);
     }
 
-    /** 0..1 where the ground is a ridge or a high summit: convexity (the height over the mean of its surroundings,
-     * radius ~6 world units) in units of its standard deviation, or the relative height cubed. */
+    /**
+     * 0..1 where the ground is a ridge or a high summit: convexity (the height over the mean of its surroundings,
+     * radius ~6 world units) in units of its standard deviation, or the relative height cubed.
+     */
     void RidgeMap(
       const std::vector<float>& t,
       const int w,
@@ -662,8 +668,10 @@ namespace scfa::editor::field::erosion
 
   namespace
   {
-    /** A queue of cell ids ordered by height in steps of 1/128 (the height word): O(1) push and pop. Cells of one step
-     * leave in the order they came in. */
+    /**
+     * A queue of cell ids ordered by height in steps of 1/128 (the height word): O(1) push and pop. Cells of one step
+     * leave in the order they came in.
+     */
     class FloodQueue
     {
     public:
@@ -732,8 +740,10 @@ namespace scfa::editor::field::erosion
       }
     }
 
-    /** The terrain with every closed depression filled up to its spill height plus `eps` per step towards the outlet
-     * (priority flood, Barnes 2014): water on it always finds a way out. Sequential, deterministic. */
+    /**
+     * The terrain with every closed depression filled up to its spill height plus `eps` per step towards the outlet
+     * (priority flood, Barnes 2014): water on it always finds a way out. Sequential, deterministic.
+     */
     void FillSurface(
       const std::vector<float>& hv,
       const int w,
@@ -859,8 +869,10 @@ namespace scfa::editor::field::erosion
       std::vector<float>* flow = nullptr;
     };
 
-    /** Lets a droplet drop `amount` of sediment on the four samples around (fx, fz) of cell i00, bilinear, but never
-     * above the spill surface plus a hair: a filled basin takes no more. Returns what was actually dropped. */
+    /**
+     * Lets a droplet drop `amount` of sediment on the four samples around (fx, fz) of cell i00, bilinear, but never
+     * above the spill surface plus a hair: a filled basin takes no more. Returns what was actually dropped.
+     */
     float Settle(
       std::vector<float>& t,
       const std::vector<float>& hs,
@@ -899,8 +911,10 @@ namespace scfa::editor::field::erosion
       return static_cast<int>(std::ceil(static_cast<float>(p.lifetime) * (1.0f + 0.4f * p.drop_vary))) + 1;
     }
 
-    /** Mirror boundary: an index outside 0..n-1 is reflected back into it (-1 -> 1, n -> n - 2); -1 when even that
-     * falls outside (a tiny map). */
+    /**
+     * Mirror boundary: an index outside 0..n-1 is reflected back into it (-1 -> 1, n -> n - 2); -1 when even that
+     * falls outside (a tiny map).
+     */
     inline int Reflect(
       const int i,
       const int n
@@ -914,7 +928,9 @@ namespace scfa::editor::field::erosion
       return (r < 0 || r > n - 1) ? -1 : r;
     }
 
-    /** One droplet; all reads and writes stay within `reach` cells of the start position (lifetime + radius + 2). */
+    /**
+     * One droplet; all reads and writes stay within `reach` cells of the start position (lifetime + radius + 2).
+     */
     void RunDroplet(
       std::vector<float>& t,
       const std::vector<float>& hs,
@@ -1216,8 +1232,10 @@ namespace scfa::editor::field::erosion
       std::uint32_t seed = 1;
     };
 
-    /** Cell indices by descending value, equal values by ascending index (LSD radix sort on the float bit patterns:
-     * stable, O(n)). */
+    /**
+     * Cell indices by descending value, equal values by ascending index (LSD radix sort on the float bit patterns:
+     * stable, O(n)).
+     */
     void SortDescending(
       const std::vector<float>& v,
       std::vector<std::uint32_t>& order
@@ -1249,7 +1267,9 @@ namespace scfa::editor::field::erosion
       }
     }
 
-    /** Drainage network of the pit filled terrain: `fill` is the filled surface (FillSurface). */
+    /**
+     * Drainage network of the pit filled terrain: `fill` is the filled surface (FillSurface).
+     */
     void Drainage(
       const std::vector<float>& fill,
       const int w,
@@ -1303,7 +1323,9 @@ namespace scfa::editor::field::erosion
       }
     }
 
-    /** One 3 x 3 binomial smoothing pass of `v` (rows then columns, edge samples clamp); `tmp` is scratch. */
+    /**
+     * One 3 x 3 binomial smoothing pass of `v` (rows then columns, edge samples clamp); `tmp` is scratch.
+     */
     void BlurPass(
       std::vector<float>& v,
       std::vector<float>& tmp,
@@ -1454,8 +1476,10 @@ namespace scfa::editor::field::erosion
       }
     }
 
-    /** Smooths the change `after - before` with a 3 x 3 binomial kernel, `amount` 0..1 blends the smoothed change in (1
-     * = fully smoothed): takes the cell scale noise out of an erosion result and keeps its structure. */
+    /**
+     * Smooths the change `after - before` with a 3 x 3 binomial kernel, `amount` 0..1 blends the smoothed change in (1
+     * = fully smoothed): takes the cell scale noise out of an erosion result and keeps its structure.
+     */
     void SmoothDelta(
       const std::vector<float>& before,
       std::vector<float>& after,
@@ -1971,8 +1995,10 @@ namespace scfa::editor::field::erosion
       return {};
     }
 
-    /** Depth of the closed depressions: the pit filled surface minus the terrain (0 on ground that drains). A quality
-     * statistic and a mask source (lakes). */
+    /**
+     * Depth of the closed depressions: the pit filled surface minus the terrain (0 on ground that drains). A quality
+     * statistic and a mask source (lakes).
+     */
     std::expected<void, std::string> OpBasinDepth(
       const OpArgs& a,
       Grid& out
@@ -2199,7 +2225,9 @@ namespace scfa::editor::field::erosion
     constexpr int kBrushMaxDrops =
       2000; // (a bigger brush gets the same water in fewer, bigger droplets: the cost stays bounded)
 
-    /** The window a dab works on and its per sample brush weights. */
+    /**
+     * The window a dab works on and its per sample brush weights.
+     */
     struct BrushCtx
     {
       int w = 0, h = 0;                          // the map
@@ -2227,7 +2255,9 @@ namespace scfa::editor::field::erosion
       return (*a)[Ix(ix, iz, c.ww)];
     }
 
-    /** The weights bilinear at a continuous position (the samples outside the window count 0). */
+    /**
+     * The weights bilinear at a continuous position (the samples outside the window count 0).
+     */
     inline float WinBilinear(
       const std::vector<float>& a,
       const BrushCtx& c,
@@ -2364,8 +2394,10 @@ namespace scfa::editor::field::erosion
       return taken;
     }
 
-    /** The deposit brush's dump: `amount` of sediment on the samples around (px, pz) with the cone, times their brush
-     * weight. */
+    /**
+     * The deposit brush's dump: `amount` of sediment on the samples around (px, pz) with the cone, times their brush
+     * weight.
+     */
     void BrushPile(
       std::vector<float>& t,
       const BrushCtx& c,
@@ -2385,7 +2417,9 @@ namespace scfa::editor::field::erosion
       }
     }
 
-    /** Settles `amount` on the four samples around (px, pz), bilinear, times their brush weight. */
+    /**
+     * Settles `amount` on the four samples around (px, pz), bilinear, times their brush weight.
+     */
     float BrushSettle(
       std::vector<float>& t,
       const BrushCtx& c,
@@ -2421,8 +2455,10 @@ namespace scfa::editor::field::erosion
       return done;
     }
 
-    /** One droplet of the brush: released at (sx, sz) with `water` (its start weight) and `load` sediment; runs on t.
-     * Returns the sediment it still carried when it ended (off the map, or what the weights did not let it settle). */
+    /**
+     * One droplet of the brush: released at (sx, sz) with `water` (its start weight) and `load` sediment; runs on t.
+     * Returns the sediment it still carried when it ended (off the map, or what the weights did not let it settle).
+     */
     float BrushDroplet(
       std::vector<float>& t,
       const BrushCtx& c,

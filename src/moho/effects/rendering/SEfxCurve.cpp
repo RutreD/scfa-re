@@ -242,7 +242,9 @@ namespace moho
     return curve.mKeys.erase(first, last);
   }
 
-  /** Recomputes Y min/max bounds from the current key vector by scanning every `(x,y,z)` key lane. */
+  /**
+   * Recomputes Y min/max bounds from the current key vector by scanning every `(x,y,z)` key lane.
+   */
   void RecomputeEmitterCurveYBounds(
     SEfxCurve& curve
   )

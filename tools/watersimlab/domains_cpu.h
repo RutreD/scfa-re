@@ -69,7 +69,9 @@ namespace domains
     return w.ground[static_cast<std::size_t>(z) * w.hw + x];
   }
 
-  // bilinear ground (world units) between the four surrounding samples, as the shader's GroundRaw
+  /**
+   * bilinear ground (world units) between the four surrounding samples, as the shader's GroundRaw
+   */
   inline float GroundAt(
     const World& w,
     const float x,
@@ -90,7 +92,9 @@ namespace domains
     return (a + (b - a) * fz) / 128.0f;
   }
 
-  // `blockAt(bx, bz, level, body)`: level in world units (kNoWater for none) and body of a 2 x 2 block
+  /**
+   * `blockAt(bx, bz, level, body)`: level in world units (kNoWater for none) and body of a 2 x 2 block
+   */
   inline World MakeWorld(
     const std::function<float(float, float)>& groundFn,
     const std::function<void(std::uint32_t, std::uint32_t, float&, std::uint8_t&)>& blockAt,
@@ -123,7 +127,9 @@ namespace domains
     return w;
   }
 
-  // the number of the domain of a world position, and its level (world units, kNoWater for none)
+  /**
+   * the number of the domain of a world position, and its level (world units, kNoWater for none)
+   */
   inline std::uint32_t DomainOf(
     const World& w,
     const float x,

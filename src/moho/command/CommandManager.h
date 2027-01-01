@@ -30,12 +30,18 @@ namespace moho
      */
     explicit CommandManager(std::uint32_t sourceId);
 
-    /// Recycling pool the manager draws command ids from.
+    /**
+     * Recycling pool the manager draws command ids from.
+     */
     IdPool mIdPool;
-    /// Command-source byte; ids whose source matches are recycled locally.
+    /**
+     * Command-source byte; ids whose source matches are recycled locally.
+     */
     std::uint8_t mSourceId;
 
-    /// Live commands by id. Entries are owned by the manager.
+    /**
+     * Live commands by id. Entries are owned by the manager.
+     */
     fa::map<CmdId, UserCommandIssueHelper*> mCommands;
   };
 

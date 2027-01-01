@@ -23,7 +23,7 @@ on:
         default: '["linux-x64", "windows-x64", "windows-x64-noserver", "windows-x86"]'
       flags:
         description: Engine flag sets, each played on every replay and build (JSON list of {name, simworkers, args})
-        default: '[{"name": "w1", "simworkers": 1, "args": ""}, {"name": "w8", "simworkers": 8, "args": ""}]'
+        default: '[{"name": "w1", "simworkers": 1, "args": ""}, {"name": "w8", "simworkers": 8, "args": ""}, {"name": "w8-ahead", "simworkers": 8, "args": "/con sim_UnitTicksAheadMin=1;sim_ReconTickAheadMin=1"}]'
 
 # Nothing in this workflow writes to the repository, and nothing it runs from the pull request
 # gets a token that could.
@@ -41,9 +41,13 @@ env:
   # play the same replays on one platform, so the server's code compiled in is shown to change no game (plan WP16.2,
   # I1).
   DEFAULT_PLATFORMS: '["linux-x64", "windows-x64", "windows-x64-noserver", "windows-x86"]'
-  DEFAULT_FLAGS: '[{"name": "w1", "simworkers": 1, "args": ""}, {"name": "w8", "simworkers": 8, "args": ""}]'
+  # w8-ahead works out the ticks of units ahead from the first one that moves (sim_UnitTicksAheadMin) and compares units
+  # for the vision update from the first one on (sim_ReconTickAheadMin): by default these start at 384 and 256 units,
+  # more than most games of the core set reach, so nothing else here would notice a change that breaks them. The 32-bit
+  # build has neither and plays the same as in w8.
+  DEFAULT_FLAGS: '[{"name": "w1", "simworkers": 1, "args": ""}, {"name": "w8", "simworkers": 8, "args": ""}, {"name": "w8-ahead", "simworkers": 8, "args": "/con sim_UnitTicksAheadMin=1;sim_ReconTickAheadMin=1"}]'
   # The spy (dedicated-server plan WPR.52): every replay played on linux-x64 with one sim worker also goes through the
-  # view bench with Lua routing and the spy (shard.py --spy-check), which fails a replay whose routed Sync reaches a
+  # view bench with Lua routing and the spy (`scfa_replays shard --spy-check`), which fails a replay whose routed Sync reaches a
   # player it shouldn't. Routing is the sim's Lua, the same on every build, so one build and flag set checks every
   # replay; the spy adds about 60 % to those jobs' time (28053636 to beat 6000: 46 s plain, 74 s with it).
   SPY_PLATFORM: linux-x64
@@ -54,7 +58,7 @@ jobs:
   # The commit to test, and the matrix: every core replay times every build and flag set.
   plan:
     if: github.repository == 'Draiget/scfa-re' && (github.event_name == 'workflow_dispatch' || github.event.label.name == 'replay check')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       # The tools of the commit to build. One from before cmake/settings/tools.cmake gets this workflow's.
       windows-llvm: ${{ steps.tools.outputs.windows-llvm }}
@@ -88,7 +92,10 @@ jobs:
       # The games are the workflow's own: its commit has the lists of them that the plan reads.
       - id: own
         uses: $/.github/actions/tools
-      - uses: $/.github/actions/python
+      # Built once for the run: the other jobs take it from here. Of this workflow's commit, like the lists.
+      - uses: $/.github/actions/replays
+        with:
+          build: "true"
       # The replay-sets job's replays (SETS_GAME_VERSION's core set), from that version's index. A cache
       # restores only to the path it was saved from, so this one is moved aside before the next.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -100,7 +107,7 @@ jobs:
           SETS_GAME_VERSION: ${{ steps.own.outputs.faf-game-of-call-hashes }}
         run: >
           mkdir -p cache/index &&
-          python tools/parity-data/plan.py --corpus "tools/parity-data/corpus/$SETS_GAME_VERSION.tsv.gz" --index cache/index
+          build/replays-tool/scfa_replays plan --corpus "tools/parity-data/corpus/$SETS_GAME_VERSION.tsv.gz" --index cache/index
           --set core --slots 1 --budget-minutes 90 --out plan-sets.json &&
           mv cache/index cache/index-sets
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -112,17 +119,17 @@ jobs:
           GAME_VERSION: ${{ steps.own.outputs.faf-game }}
         run: >
           mkdir -p cache/index &&
-          python tools/parity-data/plan.py --corpus "tools/parity-data/corpus/$GAME_VERSION.tsv.gz" --index cache/index
+          build/replays-tool/scfa_replays plan --corpus "tools/parity-data/corpus/$GAME_VERSION.tsv.gz" --index cache/index
           --set core --slots 1 --budget-minutes 90 --out plan.json
       # The Sync routing policy is reviewed per FAF release (plan WPR.5, WPR.52): a game version without its policy
-      # file and review report (tools/sync-routing/policy/<version>.tsv, .review.txt, from policy_gen.py generate on
-      # that version's replays) is one nobody checked the routing of, so the check stops here until it is done.
+      # file and review report (tools/sync-routing/policy/<version>.tsv, .review.txt, from
+      # scfa_replays sync-rules generate on that version's replays) is one nobody checked the routing of, so the check stops here until it is done.
       - env:
           GAME_VERSION: ${{ steps.own.outputs.faf-game }}
         run: |
           for f in tools/sync-routing/policy/$GAME_VERSION.tsv tools/sync-routing/policy/$GAME_VERSION.review.txt; do
             if [ ! -f "$f" ]; then
-              echo "::error::$f is missing: the Sync routing policy of game version $GAME_VERSION was not reviewed (tools/sync-routing/policy_gen.py generate)"
+              echo "::error::$f is missing: the Sync routing policy of game version $GAME_VERSION was not reviewed (scfa_replays sync-rules generate, tools/replays/README.md)"
               exit 1
             fi
           done
@@ -131,22 +138,19 @@ jobs:
           PLATFORMS: ${{ inputs.platforms || env.DEFAULT_PLATFORMS }}
           FLAGS: ${{ inputs.flags || env.DEFAULT_FLAGS }}
         run: |
-          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
-          import json, os
-          platforms = json.loads(os.environ["PLATFORMS"])
-          flags = json.loads(os.environ["FLAGS"])
-          known = {"linux-x64", "windows-x64", "windows-x64-noserver", "windows-x86"}
-          assert platforms and set(platforms) <= known, "platforms: %s" % platforms
-          assert flags and all({"name", "simworkers"} <= set(f) for f in flags), "flags: %s" % flags
-          spy = (os.environ["SPY_PLATFORM"] in platforms and
-                 any(f["simworkers"] == int(os.environ["SPY_SIMWORKERS"]) for f in flags))
-          shards = [s["shard"] for s in json.load(open("plan.json"))["shards"]]
-          play = [{"platform": p, "flags": f, "shard": s} for p in platforms for f in flags for s in shards]
-          print("platforms=" + json.dumps(platforms))
-          print("flags=" + json.dumps(flags))
-          print("spy=" + ("on" if spy else "off"))
-          print("play=" + json.dumps({"include": play}))
-          EOF
+          jq -rn --argjson platforms "$PLATFORMS" --argjson flags "$FLAGS" --slurpfile plan plan.json '
+            ["linux-x64", "windows-x64", "windows-x64-noserver", "windows-x86"] as $known
+            | if ($platforms | length) == 0 or ($platforms - $known) != [] then error("platforms: \($platforms)") else . end
+            | if ($flags | length) == 0 or any($flags[]; (has("name") and has("simworkers")) | not)
+              then error("flags: \($flags)") else . end
+            | ($platforms | index(env.SPY_PLATFORM)) != null
+              and any($flags[]; .simworkers == (env.SPY_SIMWORKERS | tonumber)) | . as $spy
+            | [$platforms[] as $p | $flags[] as $f | $plan[0].shards[] | {platform: $p, flags: $f, shard: .shard}] as $play
+            | "platforms=\($platforms | tojson)",
+              "flags=\($flags | tojson)",
+              "spy=\(if $spy then "on" else "off" end)",
+              "play=\({include: $play} | tojson)"
+          ' >> "$GITHUB_OUTPUT"
       - run: |
           if [ "${{ steps.matrix.outputs.spy }}" != on ]; then
             echo "::warning::no spy in this run: it plays on $SPY_PLATFORM with /simworkers $SPY_SIMWORKERS only"
@@ -158,7 +162,7 @@ jobs:
           path: |
             plan.json
             plan-sets.json
-          retention-days: 7
+          retention-days: 7 # a record: which replays were played, with which switches
 
   # The core set's replays, maps and M28AI versions, the FAF game files and the encrypted retail
   # archives, in one artifact: the caches are saved on Linux runners and do not restore on Windows
@@ -166,7 +170,7 @@ jobs:
   data:
     if: github.repository == 'Draiget/scfa-re'
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # For PARITY_RETAIL_ID, this environment's variable; the job runs no code of the pull request.
     # No deployment: the secrets and variables come without one, and a deployment per job posts
     # "deployed to parity" to the pull request each time.
@@ -179,7 +183,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
+      - uses: $/.github/actions/replays
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plan
@@ -210,20 +214,20 @@ jobs:
           restore-keys: m28-${{ env.GAME_VERSION }}-
       - run: >
           mkdir -p cache/maps cache/m28 &&
-          python tools/parity-data/stage.py --plan plan.json --maps cache/maps --m28 cache/m28 --out stage
+          build/replays-tool/scfa_replays stage --plan plan.json --maps cache/maps --m28 cache/m28 --out stage
           --game-version "$GAME_VERSION" &&
           mv game retail.enc stage/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: data
           path: stage
-          retention-days: 1
+          retention-days: 1 # a hand-over: the play jobs read it
 
   # The same for the replay-sets job: SETS_GAME_VERSION's core replays and game files.
   data-sets:
     if: github.repository == 'Draiget/scfa-re'
     needs: plan
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # For PARITY_RETAIL_ID, this environment's variable; the job runs no code of the pull request.
     # No deployment: the secrets and variables come without one, and a deployment per job posts
     # "deployed to parity" to the pull request each time.
@@ -236,7 +240,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
+      - uses: $/.github/actions/replays
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plan
@@ -267,18 +271,33 @@ jobs:
           restore-keys: m28-${{ env.SETS_GAME_VERSION }}-
       - run: >
           mkdir -p cache/maps cache/m28 &&
-          python tools/parity-data/stage.py --plan plan-sets.json --maps cache/maps --m28 cache/m28 --out stage
+          build/replays-tool/scfa_replays stage --plan plan-sets.json --maps cache/maps --m28 cache/m28 --out stage
           --game-version "$SETS_GAME_VERSION" &&
           mv game retail.enc stage/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: data-sets
           path: stage
-          retention-days: 1
+          retention-days: 1 # a hand-over: the job `replay-sets` reads it
+
+  # What plays the recorded games, for the jobs on Windows: `plan` builds the one for Linux. Of this workflow's commit,
+  # as the job that plays has the key and takes nothing from the pull request but the game.
+  replays-windows:
+    needs: plan
+    if: github.repository == 'Draiget/scfa-re' && (contains(needs.plan.outputs.platforms, 'windows'))
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/replays
+        with:
+          build: "true"
+
   build-linux:
     needs: plan
     if: github.repository == 'Draiget/scfa-re' && (contains(fromJSON(needs.plan.outputs.platforms), 'linux-x64'))
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     # The pinned toolchain's system (LINUX image in cmake/settings/tools.cmake).
     container: ${{ needs.plan.outputs.linux-image }} # zizmor: ignore[unpinned-images] # that row has its digest
     steps:
@@ -306,19 +325,19 @@ jobs:
         with:
           name: headless-linux-x64
           path: out/headless
-          retention-days: 3
+          retention-days: 3 # for the checks: the play jobs of this run take it, also those of another attempt
 
   build-windows:
     needs: plan
     if: github.repository == 'Draiget/scfa-re' && (contains(needs.plan.outputs.platforms, 'windows'))
-    runs-on: windows-2022
+    runs-on: windows-2025
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {platform: windows-x64, arch: x64, preset: clang-x64-release}
+          - {platform: windows-x64, arch: x64, preset: clang-x64-release, tests: scfa_sim_math_tests}
           - {platform: windows-x64-noserver, arch: x64, preset: clang-x64-release-noserver}
-          - {platform: windows-x86, arch: x86, preset: clang-x86-release}
+          - {platform: windows-x86, arch: x86, preset: clang-x86-release, tests: scfa_sim_math_tests}
     steps:
       - id: wanted
         shell: bash
@@ -335,18 +354,24 @@ jobs:
           commit: ${{ needs.plan.outputs.sha }}
       - if: steps.wanted.outputs.build == 'true'
         shell: pwsh
+        env:
+          ARCH: ${{ matrix.arch }}
+          PRESET: ${{ matrix.preset }}
+          TESTS: ${{ matrix.tests }} # empty for a build without the server
         run: |
-          cmake --preset ${{ matrix.preset }}
-          cmake --build --preset ${{ matrix.preset }} --target headless
-          $name = if ("${{ matrix.arch }}" -eq "x64") { "headless_x64.exe" } else { "headless.exe" }
+          cmake --preset $env:PRESET
+          $tests = @(-split $env:TESTS | Where-Object { $_ })
+          # The math test runs as it is built: another release of the runner's Windows SDK must not change a result.
+          cmake --build --preset $env:PRESET --target headless @tests
+          $name = if ($env:ARCH -eq "x64") { "headless_x64.exe" } else { "headless.exe" }
           New-Item -ItemType Directory -Force out | Out-Null
-          Copy-Item "build/${{ matrix.preset }}/src/$name" out/
+          Copy-Item "build/$env:PRESET/src/$name" out/
       - if: steps.wanted.outputs.build == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: headless-${{ matrix.platform }}
           path: out
-          retention-days: 3
+          retention-days: 3 # for the checks: the play jobs of this run take it, also those of another attempt
 
   # The x86 headless for tests/replay_sets: no inlining and no folding, each function hooked by the
   # recorder (tools/retail-recorder/README.md, SCFA_CALL_HASH_BUILD in CMakeLists.txt). Built with no
@@ -354,7 +379,7 @@ jobs:
   build-call-hash:
     needs: plan
     if: github.repository == 'Draiget/scfa-re' && (contains(fromJSON(needs.plan.outputs.platforms), 'windows-x86'))
-    runs-on: windows-2022
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -374,18 +399,19 @@ jobs:
         with:
           name: headless-call-hash
           path: out
-          retention-days: 3
+          retention-days: 3 # for the checks: the play jobs of this run take it, also those of another attempt
 
   # tests/replay_sets: the stored per-function call hashes of the original game, on the core set.
   # A failure here names the function that changed, where a checksum only names the beat. The
   # tools are the workflow's own commit; the exe is the pull request's, as in the play jobs.
   replay-sets:
-    needs: [plan, data-sets, build-call-hash]
+    needs: [plan, data-sets, build-call-hash, replays-windows]
     if: >
       github.repository == 'Draiget/scfa-re' && (
-      !cancelled() && needs.data-sets.result == 'success' && needs.build-call-hash.result == 'success'
+      !cancelled() && needs.data-sets.result == 'success' && needs.build-call-hash.result == 'success' &&
+      needs.replays-windows.result == 'success'
       )
-    runs-on: windows-2022
+    runs-on: windows-2025
     timeout-minutes: 240
     environment:
       name: parity
@@ -401,6 +427,7 @@ jobs:
         with:
           commit: ${{ needs.plan.outputs.sha }}
           own-folder: "false"
+      - uses: $/.github/actions/replays
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: headless-call-hash
@@ -417,13 +444,13 @@ jobs:
           KEY="$(printf '%s' "$KEY" | tr -d '[:space:]')"; export KEY
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY -in data/retail.enc -out retail.tar.xz
           rm data/retail.enc
-          python -c "import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter='data')" retail.tar.xz data/game
+          cmake -E chdir data/game cmake -E tar xf ../../retail.tar.xz
           rm retail.tar.xz
       - shell: cmd
         run: tools\retail-recorder\build.bat
       - shell: bash
         run: >
-          python tools/parity-data/sets_stage.py --sets tests/replay_sets --pack data/game --replays data/replays
+          build/replays-tool/scfa_replays sets --sets tests/replay_sets --pack data/game --replays data/replays
           --maps data/maps --m28 data/m28 --work work --pool pool --game-version "$SETS_GAME_VERSION"
       - shell: pwsh
         run: >
@@ -437,18 +464,19 @@ jobs:
             tools/retail-recorder/bisect/*.report
             tools/retail-recorder/bisect/*.console
             tools/retail-recorder/bisect/*.log
-          retention-days: 30
+          retention-days: 30 # a trace: which function changed
 
   play:
-    needs: [plan, data, build-linux, build-windows]
+    needs: [plan, data, build-linux, build-windows, replays-windows]
     # A build left out of `platforms` is skipped, not failed. A failed build stops every play job
     # (run 41294903846 started 48 that each failed on the missing download); the reports then fail.
     if: >
       github.repository == 'Draiget/scfa-re' && (
       !cancelled() && needs.plan.result == 'success' && needs.data.result == 'success' &&
-      needs.build-linux.result != 'failure' && needs.build-windows.result != 'failure'
+      needs.build-linux.result != 'failure' && needs.build-windows.result != 'failure' &&
+      needs.replays-windows.result != 'failure'
       )
-    runs-on: ${{ startsWith(matrix.platform, 'windows') && 'windows-2022' || 'ubuntu-24.04' }}
+    runs-on: ${{ startsWith(matrix.platform, 'windows') && 'windows-2025' || 'ubuntu-26.04' }}
     timeout-minutes: 120
     # PARITY_RETAIL_KEY is this environment's secret, given to master only (a pull_request_target
     # run is master's). No deployment (see the data job).
@@ -468,7 +496,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
+      - uses: $/.github/actions/replays
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: headless-${{ matrix.platform }}
@@ -481,7 +509,7 @@ jobs:
           name: data
           path: data
       # The pack: FAF's game files with the retail archives in fa/gamedata. Decrypted to a file and
-      # unpacked by Python, the same on every runner: on Windows, Windows' tar.exe reading the pipe
+      # unpacked by CMake, the same on every runner: on Windows, Windows' tar.exe reading the pipe
       # from Git Bash's openssl hung (run 41297054548, every Windows job, 23 minutes and more).
       - env:
           KEY: ${{ secrets.PARITY_RETAIL_KEY }}
@@ -490,7 +518,7 @@ jobs:
           KEY="$(printf '%s' "$KEY" | tr -d '[:space:]')"; export KEY
           openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:KEY -in data/retail.enc -out retail.tar.xz
           rm data/retail.enc
-          python -c "import sys, tarfile; tarfile.open(sys.argv[1]).extractall(sys.argv[2], filter='data')" retail.tar.xz data/game
+          cmake -E chdir data/game cmake -E tar xf ../../retail.tar.xz
           rm retail.tar.xz
           case "${{ matrix.platform }}" in
             linux-x64) exe=bin/headless; chmod +x "$exe" ;;
@@ -499,28 +527,32 @@ jobs:
           esac
           echo "EXE=$exe" >> "$GITHUB_ENV"
       # Git Bash turns an argument that starts with / ("/con ...") into a Windows path before
-      # python.exe sees it, and the engine then ignores the switch; MSYS_NO_PATHCONV stops that.
+      # the program sees it, and the engine then ignores the switch; MSYS_NO_PATHCONV stops that.
       - env:
           ENGINE_ARGS: ${{ matrix.flags.args }}
           MSYS_NO_PATHCONV: "1"
-        run: >
-          python tools/parity-data/shard.py --plan plan.json --shard ${{ matrix.shard }} --headless "$EXE"
-          --pack data/game --replays data/replays --maps data/maps --m28 data/m28 --work work
-          --out results --minutes 100 --slots 1 --simworkers ${{ matrix.flags.simworkers }}
-          --engine-args "$ENGINE_ARGS" --game-version "$GAME_VERSION"
-          ${{ (matrix.platform == env.SPY_PLATFORM && format('{0}', matrix.flags.simworkers) == env.SPY_SIMWORKERS) && '--spy-check' || '' }}
+          SHARD: ${{ matrix.shard }}
+          SIMWORKERS: ${{ matrix.flags.simworkers }}
+          SPIED: ${{ matrix.platform == env.SPY_PLATFORM && format('{0}', matrix.flags.simworkers) == env.SPY_SIMWORKERS }}
+        run: |
+          options=()
+          if [ "$SPIED" = true ]; then options+=(--spy-check); fi
+          build/replays-tool/scfa_replays shard --plan plan.json --shard "$SHARD" --headless "$EXE" \
+            --pack data/game --replays data/replays --maps data/maps --m28 data/m28 --work work \
+            --out results --minutes 100 --slots 1 --simworkers "$SIMWORKERS" \
+            --engine-args "$ENGINE_ARGS" --game-version "$GAME_VERSION" "${options[@]}"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: results-${{ matrix.platform }}-${{ matrix.flags.name }}-${{ matrix.shard }}
           path: results
-          retention-days: 30
+          retention-days: 30 # a trace: each game that was played
 
   # One report per build and flag set; a desync, crash, early stop or error in any fails it.
   report:
     needs: [plan, play]
     if: github.repository == 'Draiget/scfa-re' && (always() && needs.plan.result == 'success')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
@@ -533,7 +565,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
+      - uses: $/.github/actions/replays
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: plan
@@ -543,7 +575,7 @@ jobs:
           path: results
       - run: >
           mkdir -p results &&
-          python tools/parity-data/report.py --plan plan.json --results results
+          build/replays-tool/scfa_replays report --plan plan.json --results results
           --expected tools/parity-data/expected/$GAME_VERSION.json --out report
           --title "Replay check: ${{ needs.plan.outputs.sha }}, ${{ matrix.platform }}, ${{ matrix.flags.name }} (/simworkers ${{ matrix.flags.simworkers }} ${{ matrix.flags.args }})"
       - if: always()
@@ -551,4 +583,4 @@ jobs:
         with:
           name: report-${{ matrix.platform }}-${{ matrix.flags.name }}
           path: report
-          retention-days: 90
+          retention-days: 90 # a record: the verdict of each replay

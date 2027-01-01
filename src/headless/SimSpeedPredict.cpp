@@ -14,13 +14,15 @@
 namespace
 {
   constexpr int kWindow = 24; // the dispatch times a client's median is taken over
-  constexpr int kMinSpeed = -10;
-  constexpr int kMaxSpeed = 50;
+  constexpr int kMinSpeed = scfa::headless::kSimSpeedMinSpeed;
+  constexpr int kMaxSpeed = scfa::headless::kSimSpeedMaxSpeed;
   constexpr int kQueueCap = 10;     // finished beats that may wait for the display
   constexpr char kFirstDigit = '$'; // the ratio's two characters per beat: base 90 from '$'
   constexpr int kDigits = 90;
   constexpr double kRatioScale = 200.0; // steps per doubling of the ratio, offset by half the range
   constexpr int kRatioOffset = kDigits * kDigits / 2;
+  constexpr double kTieSlack = 1e-9;    // two references this close in distance are equally similar
+  constexpr double kWeightSlack = 1e-9; // rounding in sums of weights
 
   [[nodiscard]] double TickMs(
     const int speed
@@ -29,25 +31,9 @@ namespace
     return 100.0 * std::pow(10.0, -speed / 10.0);
   }
 
-  [[nodiscard]] int SpeedOf(
-    const double dispatchMs
-  )
-  {
-    if (dispatchMs <= 0.0) {
-      return kMaxSpeed;
-    }
-    return static_cast<int>(std::floor(10.0 * std::log10(100.0 / dispatchMs) + 1e-9));
-  }
-
-  [[nodiscard]] int GameSpeed(
-    const int requested,
-    const int client
-  )
-  {
-    return std::clamp(std::min(requested, client), kMinSpeed, kMaxSpeed);
-  }
-
-  /** The last 24 dispatch times and their median, as NetSpeeds keeps them (the element at count / 2 when sorted). */
+  /**
+   * The last 24 dispatch times and their median, as NetSpeeds keeps them (the element at count / 2 when sorted).
+   */
   class Ring
   {
   public:
@@ -63,10 +49,6 @@ namespace
         mSorted.erase(std::lower_bound(mSorted.begin(), mSorted.end(), old));
       }
     }
-    [[nodiscard]] bool Empty() const
-    {
-      return mSorted.empty();
-    }
     [[nodiscard]] double Median() const
     {
       return mSorted[mSorted.size() / 2];
@@ -77,7 +59,9 @@ namespace
     std::vector<double> mSorted;
   };
 
-  /** Pool-adjacent-violators: the nondecreasing sequence closest to `values` in least squares. */
+  /**
+   * Pool-adjacent-violators: the nondecreasing sequence closest to `values` in least squares.
+   */
   [[nodiscard]] std::vector<double> Isotonic(
     const std::vector<double>& values
   )
@@ -144,43 +128,54 @@ namespace
     return true;
   }
 
+  using SWeighted = scfa::headless::SSimSpeedWeighted;
+
   [[nodiscard]] double Median(
-    std::vector<double> values
+    std::vector<SWeighted> values
   )
   {
-    if (values.empty()) {
-      return 0.0;
-    }
-    std::sort(values.begin(), values.end());
-    const std::size_t half = values.size() / 2;
-    return values.size() % 2 != 0 ? values[half] : 0.5 * (values[half - 1] + values[half]);
+    return values.empty() ? 0.0 : scfa::headless::SIMSPEED_WeightedQuantile(std::move(values), 0.5);
   }
 
-  /** One reference's outcome for one series of dispatch times. */
-  struct SOutcome
+  /**
+   * The lowest value that at least `weight` of the values' weight lies at or below.
+   */
+  [[nodiscard]] double LowestCarrying(
+    std::vector<SWeighted> values,
+    const double weight
+  )
   {
-    int speed = 0;
-    double throughput = 0.0;
-    double p99 = 0.0;
-    double slowMinute = -1.0; // when the speed first stays below +0 for kSimSpeedSlowBeats beats, or -1
-    int lowest = 0;           // the lowest speed held for kSimSpeedSlowBeats beats: the minimum of window maxima
-    double below = 0.0;       // the share of beats below +0
-    double minutes = 0.0;     // the game's length
-  };
+    std::sort(values.begin(), values.end(), [](const SWeighted& a, const SWeighted& b) {
+      return a.value < b.value;
+    });
+    double sum = 0.0;
+    for (const SWeighted& v : values) {
+      sum += v.weight;
+      if (sum >= weight - kWeightSlack) {
+        return v.value;
+      }
+    }
+    return values.back().value;
+  }
 
-  [[nodiscard]] SOutcome Evaluate(
+  [[nodiscard]] scfa::headless::SSimSpeedGameOutcome Evaluate(
     const std::vector<double>& dispatch,
     const std::vector<int>& speeds,
     const scfa::headless::SSimSpeedGame& game
   )
   {
-    SOutcome out;
+    scfa::headless::SSimSpeedGameOutcome out;
     // The capped speeds are integers in [kMinSpeed, kMaxSpeed]: their median by counting, not sorting every beat.
     std::array<std::size_t, kMaxSpeed - kMinSpeed + 1> counts{};
+    std::vector<int> capped;
+    capped.reserve(speeds.size());
     int run = 0;
+    std::size_t belowBeats = 0;
     for (std::size_t t = 0; t < speeds.size(); ++t) {
-      const int s = GameSpeed(game.requested, speeds[t]);
+      const int s = scfa::headless::SIMSPEED_GameSpeed(game.requested, speeds[t]);
+      capped.push_back(s);
       ++counts[static_cast<std::size_t>(s - kMinSpeed)];
+      belowBeats += s < 0 ? 1u : 0u;
       run = s < 0 ? run + 1 : 0;
       if (run == scfa::headless::kSimSpeedSlowBeats && out.slowMinute < 0.0) {
         out.slowMinute = static_cast<double>(t + 1 - run) / 600.0;
@@ -197,78 +192,81 @@ namespace
           break;
         }
       }
-    }
-    // The lowest speed the game stays at for kSimSpeedSlowBeats beats: the smallest maximum over any window of that
-    // many beats, with a queue of the window's candidates for its maximum.
-    const std::size_t window = static_cast<std::size_t>(scfa::headless::kSimSpeedSlowBeats);
-    std::deque<std::size_t> candidates;
-    std::size_t belowBeats = 0;
-    out.lowest = out.speed;
-    for (std::size_t t = 0; t < speeds.size(); ++t) {
-      const int s = GameSpeed(game.requested, speeds[t]);
-      belowBeats += s < 0 ? 1u : 0u;
-      while (!candidates.empty() && GameSpeed(game.requested, speeds[candidates.back()]) <= s) {
-        candidates.pop_back();
-      }
-      candidates.push_back(t);
-      if (candidates.front() + window <= t) {
-        candidates.pop_front();
-      }
-      if (t + 1 >= window) {
-        out.lowest = std::min(out.lowest, GameSpeed(game.requested, speeds[candidates.front()]));
-      }
-    }
-    if (!speeds.empty()) {
       out.below = static_cast<double>(belowBeats) / static_cast<double>(speeds.size());
       out.minutes = static_cast<double>(speeds.size()) / 600.0;
     }
-    out.throughput = scfa::headless::SIMSPEED_Throughput(dispatch, game.requested, game.lagMs);
+    out.lowest = scfa::headless::SIMSPEED_LowestHeld(capped, scfa::headless::kSimSpeedSlowBeats, game.requested);
+    out.throughput = scfa::headless::SIMSPEED_Throughput(dispatch, speeds, game.requested, game.lagMs);
     out.p99 = scfa::headless::SIMSPEED_Quantile(dispatch, 0.99);
     return out;
   }
+} // namespace
 
-  [[nodiscard]] scfa::headless::SSimSpeedPrediction Aggregate(
-    const std::vector<SOutcome>& outcomes,
-    const bool beyond
-  )
-  {
-    scfa::headless::SSimSpeedPrediction p;
-    p.beyond = beyond;
-    if (outcomes.empty()) {
-      return p;
-    }
-    std::vector<double> speeds;
-    std::vector<double> throughputs;
-    std::vector<double> p99s;
-    std::vector<double> minutes;
-    std::vector<double> belows;
-    std::vector<double> starts;
-    p.lowest = outcomes.front().lowest;
-    for (const SOutcome& o : outcomes) {
-      speeds.push_back(o.speed);
-      throughputs.push_back(o.throughput);
-      p99s.push_back(o.p99);
-      p.lowest = std::min(p.lowest, o.lowest);
-      if (o.slowMinute >= 0.0) {
-        minutes.push_back(o.slowMinute);
-        belows.push_back(o.below);
-        starts.push_back(o.minutes > 0.0 ? o.slowMinute / o.minutes : 0.0);
-      }
-    }
-    std::sort(speeds.begin(), speeds.end());
-    p.speed = static_cast<int>(speeds[(speeds.size() - 1) / 2]);
-    p.throughput = Median(throughputs);
-    p.p99Ms = Median(p99s);
-    p.share = static_cast<double>(minutes.size()) / static_cast<double>(outcomes.size());
-    if (!minutes.empty()) {
-      p.fromMinute = scfa::headless::SIMSPEED_Quantile(minutes, 0.1);
-      p.toMinute = scfa::headless::SIMSPEED_Quantile(minutes, 0.9);
-      p.belowShare = Median(belows);
-      p.slowAt = Median(starts);
-    }
+int scfa::headless::SIMSPEED_SpeedOf(
+  const double dispatchMs
+)
+{
+  if (dispatchMs <= 0.0) {
+    return kSimSpeedMaxSpeed;
+  }
+  return static_cast<int>(std::floor(10.0 * std::log10(100.0 / dispatchMs) + 1e-9));
+}
+
+int scfa::headless::SIMSPEED_GameSpeed(
+  const int requested,
+  const int client
+)
+{
+  return std::clamp(std::min(requested, client), kSimSpeedMinSpeed, kSimSpeedMaxSpeed);
+}
+
+scfa::headless::SSimSpeedPrediction scfa::headless::SIMSPEED_Aggregate(
+  const std::vector<SSimSpeedGameOutcome>& outcomes,
+  const bool beyond
+)
+{
+  SSimSpeedPrediction p;
+  p.beyond = beyond;
+  if (outcomes.empty()) {
     return p;
   }
-} // namespace
+  std::vector<SWeighted> speeds;
+  std::vector<SWeighted> lowests;
+  std::vector<SWeighted> throughputs;
+  std::vector<SWeighted> p99s;
+  std::vector<SWeighted> minutes;
+  std::vector<SWeighted> belows;
+  std::vector<SWeighted> starts;
+  double weight = 0.0;
+  double slowed = 0.0;
+  for (const SSimSpeedGameOutcome& o : outcomes) {
+    weight += o.weight;
+    speeds.push_back({static_cast<double>(o.speed), o.weight});
+    lowests.push_back({static_cast<double>(o.lowest), o.weight});
+    throughputs.push_back({o.throughput, o.weight});
+    p99s.push_back({o.p99, o.weight});
+    if (o.slowMinute >= 0.0) {
+      slowed += o.weight;
+      minutes.push_back({o.slowMinute, o.weight});
+      belows.push_back({o.below, o.weight});
+      starts.push_back({o.minutes > 0.0 ? o.slowMinute / o.minutes : 0.0, o.weight});
+    }
+  }
+  p.speed = static_cast<int>(LowestCarrying(std::move(speeds), 0.5 * weight)); // the lower median
+  // Half a game of the pick's weight: with whole weights the lowest of any game, and as `share` rounds to 0 games in
+  // the lobby's "n in 10", this stays at or above +0.
+  p.lowest = static_cast<int>(LowestCarrying(std::move(lowests), 0.5));
+  p.throughput = Median(std::move(throughputs));
+  p.p99Ms = Median(std::move(p99s));
+  p.share = slowed / weight;
+  if (!minutes.empty()) {
+    p.fromMinute = SIMSPEED_WeightedQuantile(minutes, 0.1);
+    p.toMinute = SIMSPEED_WeightedQuantile(minutes, 0.9);
+    p.belowShare = Median(std::move(belows));
+    p.slowAt = Median(std::move(starts));
+  }
+  return p;
+}
 
 bool scfa::headless::SIMSPEED_ParseReferences(
   const std::string& text,
@@ -437,13 +435,43 @@ std::vector<int> scfa::headless::SIMSPEED_AdvertisedSpeeds(
   Ring ring;
   for (const double d : dispatchMs) {
     ring.Add(d);
-    out.push_back(SpeedOf(ring.Median()));
+    out.push_back(SIMSPEED_SpeedOf(ring.Median()));
   }
   return out;
 }
 
+int scfa::headless::SIMSPEED_LowestHeld(
+  const std::vector<int>& speeds,
+  const int window,
+  const int empty
+)
+{
+  if (speeds.empty()) {
+    return empty;
+  }
+  // The smallest maximum over any window, with a queue of the window's candidates for its maximum. A series shorter
+  // than the window is one window.
+  const std::size_t length = std::min(speeds.size(), static_cast<std::size_t>(std::max(window, 1)));
+  std::deque<std::size_t> candidates;
+  int lowest = std::numeric_limits<int>::max();
+  for (std::size_t t = 0; t < speeds.size(); ++t) {
+    while (!candidates.empty() && speeds[candidates.back()] <= speeds[t]) {
+      candidates.pop_back();
+    }
+    candidates.push_back(t);
+    if (candidates.front() + length <= t) {
+      candidates.pop_front();
+    }
+    if (t + 1 >= length) {
+      lowest = std::min(lowest, speeds[candidates.front()]);
+    }
+  }
+  return lowest;
+}
+
 double scfa::headless::SIMSPEED_Throughput(
   const std::vector<double>& dispatchMs,
+  const std::vector<int>& speeds,
   const int requested,
   const double lagMs
 )
@@ -456,7 +484,6 @@ double scfa::headless::SIMSPEED_Throughput(
   std::vector<double> take(beats + 1, 0.0);
   std::vector<double> finish(beats + 1, 0.0);
   std::vector<double> issue(beats + 1, 0.0);
-  Ring ring;
   double beat = TickMs(requested);
   double due = beat;
   std::size_t last = 0;
@@ -468,10 +495,9 @@ double scfa::headless::SIMSPEED_Throughput(
   for (std::size_t n = 1; n <= beats; ++n) {
     while (measured < n - 1 && finish[measured + 1] <= issue[n - 1]) {
       ++measured;
-      ring.Add(dispatchMs[measured - 1]);
     }
-    if (!ring.Empty()) {
-      beat = TickMs(GameSpeed(requested, SpeedOf(ring.Median())));
+    if (measured > 0) {
+      beat = TickMs(SIMSPEED_GameSpeed(requested, speeds[measured - 1]));
     }
     const std::size_t ahead = static_cast<std::size_t>(std::min(static_cast<int>(2000.0 / beat), 99));
     double t = issue[n - 1];
@@ -525,6 +551,39 @@ double scfa::headless::SIMSPEED_Quantile(
   return low + (high - low) * (pos - static_cast<double>(lo));
 }
 
+double scfa::headless::SIMSPEED_WeightedQuantile(
+  std::vector<SSimSpeedWeighted> values,
+  const double q
+)
+{
+  if (values.empty()) {
+    return std::numeric_limits<double>::quiet_NaN();
+  }
+  std::sort(values.begin(), values.end(), [](const SSimSpeedWeighted& a, const SSimSpeedWeighted& b) {
+    return a.value != b.value ? a.value < b.value : a.weight < b.weight;
+  });
+  // Each value sits at the middle of its weight; the positions run from the first value's middle to the last one's.
+  const double first = 0.5 * values.front().weight;
+  double sum = 0.0;
+  for (const SSimSpeedWeighted& v : values) {
+    sum += v.weight;
+  }
+  const double target = first + q * (sum - first - 0.5 * values.back().weight);
+  double before = first;
+  double upTo = values.front().weight;
+  for (std::size_t i = 1; i < values.size(); ++i) {
+    const double at = upTo + 0.5 * values[i].weight;
+    if (at >= target) {
+      const double span = at - before;
+      const double part = span > 0.0 ? std::clamp((target - before) / span, 0.0, 1.0) : 1.0;
+      return values[i - 1].value + (values[i].value - values[i - 1].value) * part;
+    }
+    before = at;
+    upTo += values[i].weight;
+  }
+  return values.back().value;
+}
+
 std::vector<double> scfa::headless::SIMSPEED_PredictBeats(
   const SSimSpeedReference& reference,
   const SimSpeedCurve& curve
@@ -544,7 +603,7 @@ std::vector<double> scfa::headless::SIMSPEED_PredictBeats(
   return out;
 }
 
-std::vector<std::size_t> scfa::headless::SIMSPEED_Pick(
+std::vector<scfa::headless::SSimSpeedPick> scfa::headless::SIMSPEED_Pick(
   const std::vector<SSimSpeedReference>& references,
   const SSimSpeedGame& game,
   const std::size_t count
@@ -560,9 +619,22 @@ std::vector<std::size_t> scfa::headless::SIMSPEED_Pick(
   std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) {
     return a.first < b.first;
   });
-  std::vector<std::size_t> out;
-  for (std::size_t i = 0; i < ranked.size() && out.size() < count; ++i) {
-    out.push_back(ranked[i].second);
+  std::vector<SSimSpeedPick> out;
+  if (ranked.empty() || count == 0) {
+    return out;
+  }
+  // The references as far as the last one that fits share the places left for them, so the order of the file they came
+  // from decides nothing.
+  const double edge = ranked[std::min(count, ranked.size()) - 1].first;
+  std::size_t nearer = 0;
+  std::size_t atEdge = 0;
+  for (const auto& [distance, index] : ranked) {
+    nearer += distance < edge - kTieSlack ? 1u : 0u;
+    atEdge += std::fabs(distance - edge) <= kTieSlack ? 1u : 0u;
+  }
+  const double shared = std::min(1.0, static_cast<double>(count - nearer) / static_cast<double>(atEdge));
+  for (std::size_t i = 0; i < nearer + atEdge; ++i) {
+    out.push_back({ranked[i].second, i < nearer ? 1.0 : shared});
   }
   return out;
 }
@@ -574,10 +646,26 @@ scfa::headless::SSimSpeedGamePrediction scfa::headless::SIMSPEED_Predict(
   const std::size_t referenceCount
 )
 {
+  SSimSpeedPicked picked;
+  picked.games = SIMSPEED_Pick(references, game, referenceCount);
+  picked.references = std::min(referenceCount, references.size());
+  picked.game = [&references](const std::size_t index) -> const SSimSpeedReference& {
+    return references[index];
+  };
+  return *SIMSPEED_PredictPicked(picked, curves, game, nullptr);
+}
+
+std::optional<scfa::headless::SSimSpeedGamePrediction> scfa::headless::SIMSPEED_PredictPicked(
+  const SSimSpeedPicked& picked,
+  const std::vector<const SProbeCurve*>& curves,
+  const SSimSpeedGame& game,
+  const std::function<bool()>& stop
+)
+{
   SSimSpeedGamePrediction out;
   out.players.resize(curves.size());
-  const std::vector<std::size_t> picked = SIMSPEED_Pick(references, game, referenceCount);
-  out.references = picked.size();
+  out.references = picked.references;
+  out.games = picked.games.size();
   std::vector<SimSpeedCurve> fitted;
   std::vector<std::size_t> owners; // the curve index of each fitted curve
   for (std::size_t i = 0; i < curves.size(); ++i) {
@@ -586,38 +674,58 @@ scfa::headless::SSimSpeedGamePrediction scfa::headless::SIMSPEED_Predict(
       owners.push_back(i);
     }
   }
-  std::vector<std::vector<SOutcome>> perPlayer(fitted.size());
+  std::vector<std::vector<SSimSpeedGameOutcome>> perPlayer(fitted.size());
   std::vector<bool> beyond(fitted.size(), false);
-  std::vector<SOutcome> perGame;
+  std::vector<SSimSpeedGameOutcome> perGame;
   bool gameBeyond = false;
-  for (const std::size_t r : picked) {
-    const SSimSpeedReference& reference = references[r];
+  for (const auto& [r, weight] : picked.games) {
+    const SSimSpeedReference& reference = picked.game(r);
     const float maxUnits = *std::max_element(reference.units.begin(), reference.units.end());
     std::vector<double> slowest(reference.ratio.size(), 0.0);
     std::vector<int> lowest(reference.ratio.size(), kMaxSpeed);
     for (std::size_t m = 0; m < fitted.size(); ++m) {
+      if (stop && stop()) {
+        return std::nullopt;
+      }
       const std::vector<double> beats = SIMSPEED_PredictBeats(reference, fitted[m]);
       const std::vector<int> speeds = SIMSPEED_AdvertisedSpeeds(beats);
       perPlayer[m].push_back(Evaluate(beats, speeds, game));
+      perPlayer[m].back().weight = weight;
       if (maxUnits > fitted[m].LastMeasured()) {
         beyond[m] = true;
         gameBeyond = true;
       }
-      for (std::size_t t = 0; t < beats.size(); ++t) {
+      for (std::size_t t = 0; t < speeds.size(); ++t) {
         slowest[t] = std::max(slowest[t], beats[t]);
         lowest[t] = std::min(lowest[t], speeds[t]);
       }
     }
     if (!fitted.empty()) {
-      // Every peer waits for every client's commands, and the game runs at the lowest advertised speed: the game's
-      // beat is its slowest player's, its speed the lowest one.
+      // Every beat waits for the player slowest at it, but the game is paced by the lowest speed any player advertises
+      // from their own beats: the median of the slowest beats would be a player nobody is.
       perGame.push_back(Evaluate(slowest, lowest, game));
+      perGame.back().weight = weight;
     }
   }
   for (std::size_t m = 0; m < fitted.size(); ++m) {
-    out.players[owners[m]] = Aggregate(perPlayer[m], beyond[m]);
+    out.players[owners[m]] = SIMSPEED_Aggregate(perPlayer[m], beyond[m]);
   }
-  out.game = Aggregate(perGame, gameBeyond);
+  out.game = SIMSPEED_Aggregate(perGame, gameBeyond);
+  return out;
+}
+
+scfa::headless::SSimSpeedOutcome scfa::headless::SIMSPEED_Outcome(
+  const std::vector<double>& dispatchMs,
+  const SSimSpeedGame& game
+)
+{
+  const SSimSpeedGameOutcome o = Evaluate(dispatchMs, SIMSPEED_AdvertisedSpeeds(dispatchMs), game);
+  SSimSpeedOutcome out;
+  out.speed = o.speed;
+  out.p99Ms = o.p99;
+  out.slowMinute = o.slowMinute;
+  out.lowest = o.lowest;
+  out.belowShare = o.below;
   return out;
 }
 
@@ -635,7 +743,7 @@ double scfa::headless::SIMSPEED_PlayedRatio(
       }
     }
   }
-  return ratios.size() >= kSimSpeedPlayedMinBeats ? Median(std::move(ratios)) : 0.0;
+  return ratios.size() >= kSimSpeedPlayedMinBeats ? SIMSPEED_Quantile(std::move(ratios), 0.5) : 0.0;
 }
 
 double scfa::headless::SIMSPEED_ReferenceRatio(
@@ -650,7 +758,7 @@ double scfa::headless::SIMSPEED_ReferenceRatio(
       ratios.push_back(reference.ratio[t]);
     }
   }
-  return ratios.empty() ? 0.0 : Median(std::move(ratios));
+  return ratios.empty() ? 0.0 : SIMSPEED_Quantile(std::move(ratios), 0.5);
 }
 
 scfa::headless::SSimSpeedCorrection scfa::headless::SIMSPEED_AddPlayedGame(
@@ -683,7 +791,8 @@ std::uint32_t scfa::headless::SIMSPEED_PermilleAtHeaviestStep(
     return 0u;
   }
   const SimSpeedCurve beat(curve);
-  const double ms = beat(beat.LastMeasured());
+  constexpr double kLastStepUnits = 8000.0; // SimProbe.cpp's; a curve cut short would look faster at its own last step
+  const double ms = beat(std::max(beat.LastMeasured(), kLastStepUnits));
   constexpr double kBeatMs = 100.0;
   return ms > 0.0 ? static_cast<std::uint32_t>(std::clamp(1000.0 * kBeatMs / ms, 1.0, 100000.0)) : 0u;
 }

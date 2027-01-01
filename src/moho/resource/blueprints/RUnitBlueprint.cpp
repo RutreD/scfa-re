@@ -31,17 +31,21 @@
 namespace moho
 {
   scfa::RType* RUnitBlueprint::sPointerType = nullptr;
-  // - this class's own reflection-descriptor cache, distinct from
-  //   REntityBlueprint's. See the declaration for what sharing one slot
-  //   between the two did.
+  /**
+   * - this class's own reflection-descriptor cache, distinct from
+   *   REntityBlueprint's. See the declaration for what sharing one slot
+   *   between the two did.
+   */
   scfa::RType* RUnitBlueprint::sType = nullptr;
 
   namespace
   {
     constexpr std::uint8_t kGroundOccupancyMask = 0x0F;
     constexpr float kBlueprintExtentMultiplier = 3.0f;
-    // The per-motion-type flag table sits in .bss and nothing writes it, so
-    // every motion type derives FPFLAG_None.
+    /**
+     * The per-motion-type flag table sits in .bss and nothing writes it, so
+     * every motion type derives FPFLAG_None.
+     */
     constexpr std::int8_t kDefaultFootprintFlags = 0;
 
     constexpr EOccupancyCaps OccupancyMask(

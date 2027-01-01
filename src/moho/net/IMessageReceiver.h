@@ -61,9 +61,13 @@ namespace moho
     bool Dispatch(CMessage* msg);
 
   public:
-    /// Every linkage pushed onto this dispatcher, oldest first.
+    /**
+     * Every linkage pushed onto this dispatcher, oldest first.
+     */
     scfa::DList<SMsgReceiverLinkage, CMessageDispatcher> mLinkages;
-    /// The receiver currently answering each message type.
+    /**
+     * The receiver currently answering each message type.
+     */
     IMessageReceiver* mReceivers[256];
   };
 

@@ -22,7 +22,9 @@ namespace scfa_gal_tests
   [[nodiscard]] std::int32_t IntAt(std::span<const std::uint8_t> image, std::size_t offset);
   [[nodiscard]] std::uint32_t Bits(float value);
 
-  /** Number of non-overlapping occurrences of `needle` in `text`. */
+  /**
+   * Number of non-overlapping occurrences of `needle` in `text`.
+   */
   [[nodiscard]] std::size_t Count(std::string_view text, std::string_view needle);
 
   class FakeTexture final : public scfa::gal::Texture

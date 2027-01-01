@@ -1,9 +1,10 @@
 -- Remastered UI look (Options > Interface): FAF's Connectivity window as the design draws it (social.js connectivity()):
--- the game's mode (peer to peer or a game server), who runs its links (this game's own ICE or a launcher's adapter) and
--- the lane's encryption; then every client with its sign and name, its ping in green, yellow or red (FAF's 200 and
--- 400 ms), how long a quiet one has said nothing (after 3 s), its link's loss, resends, data, path and lane as the F11
--- network panel counts them (ScfaNet_Links), whether its links are its own game's (it announced NativeLinks) or an
--- outside adapter's, and whether it is connected or defeated. Twice a second. Close, Esc or Enter leaves it.
+-- the game's mode (peer to peer or a game server), who runs its links (this game's own ICE, a launcher's adapter, or no
+-- ICE in the LAN and alone) and the lane's encryption; then every client with its sign and name, its ping in green,
+-- yellow or red (FAF's 200 and 400 ms), how long a quiet one has said nothing (after 3 s), its link's loss, resends,
+-- data, path and lane as the F11 network panel counts them (ScfaNet_Links), whether its links are its own game's (it
+-- announced NativeLinks) or an outside adapter's, and whether it is connected or defeated. Twice a second. Close, Esc or
+-- Enter leaves it.
 
 local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Group = import('/lua/maui/group.lua').Group
@@ -11,6 +12,25 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local Frame = import('/scfa/modules/lua/ui/remaster/frame.lua')
 local Vector = import('/scfa/modules/lua/ui/remaster/vector.lua')
 local Glass = import('/scfa/modules/lua/ui/remaster/glass.lua')
+local ClientArmies = import('/scfa/modules/lua/ui/game/clientarmies.lua')
+
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local LangUI = {
+    T = function(text, ...)
+        local m = Lang()
+        if m then return m.T(text, unpack(arg)) end
+        return arg.n > 0 and string.format(text, unpack(arg)) or text
+    end,
+    Mark = function(text) return text end,
+    WidthChars = Glass.WidthChars,
+}
 
 local P = Vector.Parts
 local Argb = Glass.Argb
@@ -39,10 +59,10 @@ local function Links()
     return links
 end
 
--- The link to `client` among `links.peers`: by the player's id, else by name.
-local function PeerOf(links, client)
+--- The link to `client` among `links.peers`, by the player's id alone: the lobby shortens and changes names.
+function PeerOf(links, client)
     for _, p in links.peers or {} do
-        if (client.uid and p.id == client.uid) or (p.login ~= '' and p.login == client.name) then
+        if p.id == client.uid then
             return p
         end
     end
@@ -53,13 +73,39 @@ local function Kilo(n)
     return string.format('%.1fk', (n or 0) / 1000)
 end
 
+-- A client's ping, which is 0 until it is measured (GetSessionClients).
+function PingText(ms)
+    return (ms or 0) > 0 and string.format('%d ms', ms) or '–'
+end
+
 local function PingColor(ms)
+    if (ms or 0) <= 0 then return Argb(T.soft) end
     if ms < 200 then return 'ff7fe08a' end
     if ms < 400 then return 'ffffcf3a' end
     return 'ffff5a4a'
 end
 
 --- The window on screen (tests), or false.
+--- The Mode and Links chips of `links` (ScfaNet_Links): how the game's players are linked, and by what.
+function LinkChips(links)
+    local server = links.mode == 'server'
+    local mode = server and LangUI.T('Game server') or links.steam and 'P2P (Steam)' or
+        links.mode and (links.links == 'none' and 'P2P' or 'P2P (ICE)') or '–'
+    local overSteam, besideSteam = 0, 0
+    for _, p in links.peers or {} do
+        if p.connected and p.path == 'steam' then
+            overSteam = overSteam + 1
+        elseif p.connected then
+            besideSteam = besideSteam + 1
+        end
+    end
+    return mode, server and LangUI.T('The server') or
+        overSteam > 0 and (besideSteam > 0 and 'Steam + ICE' or 'Steam') or
+        links.links == 'native' and LangUI.T('Native ICE (this game)') or
+        links.links == 'adapter' and LangUI.T('ICE adapter (launcher)') or
+        links.links == 'none' and LangUI.T('Direct, no ICE') or '–'
+end
+
 function Current()
     return current
 end
@@ -94,6 +140,9 @@ function Open(clients, onClose)
     root.Depth:Set(frame:GetTopmostDepth() + 10)
     local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
     LayoutHelpers.FillParent(root, frame)
+    if (rawget(_G, 'Touch_Screen') and Touch_Screen()) or (rawget(_G, 'Griff_Wanted') and Griff_Wanted()) then
+        import('/scfa/modules/lua/ui/griff/opened.lua').Add(root)
+    end
     local dim = Bitmap(root)
     dim:SetSolidColor('73000000')
     LayoutHelpers.FillParent(dim, root)
@@ -140,18 +189,25 @@ function Open(clients, onClose)
     local title = LOC('<LOC _Connectivity>Connectivity')
     canvas.Text(parts, W / 2, 34, title, 21, 'fff4fbfc', 'title', 'middle')
     canvas.Picture(parts, 18, 20, W - 36, 16, 5, 'ctitle', function()
-        return P.HoloTitle(T, W / 2, 34 - 21 * 0.34, W - 60, string.len(title) * 21 * 0.3 + 30)
+        return P.HoloTitle(T, W / 2, 34 - 21 * 0.34, W - 60, LangUI.WidthChars(title) * 21 * 0.3 + 30)
     end)
     local soft = Argb(T.soft)
     local chips = {}
-    for i, name in { 'Mode', 'Links', 'Lane' } do
-        canvas.Text(parts, 36 + (i - 1) * 250, 75, LOC(name), 12.5, soft, false)
-        chips[i] = canvas.Text(parts, 86 + (i - 1) * 250, 75, '', 13.5, 'fff1f6f7', true)
+    local chipRoom = {}
+    for i, name in { LangUI.Mark('Mode'), LangUI.Mark('Linked by'), LangUI.Mark('Lane') } do
+        local label = canvas.Text(parts, 36 + (i - 1) * 250, 75, LangUI.T(name), 12.5, soft, false)
+        -- the value stands after its label, however long that is in the player's language
+        local after = math.max(50, math.ceil(label.Width() / Glass.Px()) + 10)
+        chips[i] = canvas.Text(parts, 36 + (i - 1) * 250 + after, 75, '', 13.5, 'fff1f6f7', true)
+        chipRoom[i] = 240 - after
     end
-    for _, col in { { L, 'Player' }, { C.ping, 'Ping', 'end' }, { C.quiet, 'Quiet', 'end' }, { C.loss, 'Loss', 'end' },
-        { C.res, 'Resends', 'end' }, { C.data, 'Sent / received', 'end' }, { C.path, 'Path' }, { C.ice, 'ICE' },
-        { C.enc, 'Lane' }, { Rr, 'State', 'end' } } do
-        canvas.Text(parts, col[1], 118, LOC(col[2]), 12.5, soft, true, col[3])
+    -- each with the room it has beside the next
+    for _, col in { { L, LangUI.Mark('Player'), nil, 180 }, { C.ping, LangUI.Mark('Ping'), 'end', 60 },
+        { C.quiet, LangUI.Mark('Quiet'), 'end', 62 }, { C.loss, LangUI.Mark('Loss'), 'end', 72 },
+        { C.res, LangUI.Mark('Resends'), 'end', 68 }, { C.data, LangUI.Mark('Sent / received'), 'end', 117 },
+        { C.path, LangUI.Mark('Path'), nil, 72 }, { C.ice, LangUI.Mark('ICE'), nil, 72 },
+        { C.enc, LangUI.Mark('Lane'), nil, 110 }, { Rr, LangUI.Mark('State'), 'end', 90 } } do
+        canvas.Fit(canvas.Text(parts, col[1], 118, LangUI.T(col[2]), 12.5, soft, true, col[3]), col[4])
     end
 
     local rowCanvas = canvas
@@ -165,7 +221,7 @@ function Open(clients, onClose)
         rowCanvas = rowScroll.canvas
     end
 
-    local armies = GetArmiesTable().armiesTable
+    local armies = ClientArmies.Of(list, GetArmiesTable().armiesTable)
     local rows = {}
     for i = 1, count do
         local cy = kTop + (i - 1) * kRow + kRow / 2
@@ -214,20 +270,23 @@ function Open(clients, onClose)
 
     local function Refresh()
         local now = clients()
-        local outs = GetArmiesTable().armiesTable
+        local outs = ClientArmies.Of(now, GetArmiesTable().armiesTable)
         local links = Links()
         local server = links.mode == 'server'
-        chips[1]:SetText(LOC(server and 'Game server' or links.mode and 'Peer to peer' or '–'))
-        chips[2]:SetText(LOC(server and 'The server' or links.links == 'native' and 'Native ICE (this game)' or
-            links.links == 'adapter' and 'ICE adapter (launcher)' or '–'))
+        local mode, by = LinkChips(links)
+        chips[1]:SetText(mode)
+        chips[2]:SetText(by)
         -- the links' lanes: all encrypted, all plain, or some of each
         local enc, plain = 0, 0
         for _, p in links.peers or {} do
             if p.lane == 'encrypted' then enc = enc + 1 elseif p.lane == 'plain' then plain = plain + 1 end
         end
-        local lane = enc > 0 and plain > 0 and 'Partly encrypted' or enc > 0 and 'Encrypted' or plain > 0 and 'Plain' or '–'
-        chips[3]:SetText(LOC(lane))
+        local lane = enc > 0 and plain > 0 and LangUI.T('Partly encrypted') or enc > 0 and LangUI.T('Encrypted') or plain > 0 and LangUI.T('Plain') or '–'
+        chips[3]:SetText(lane)
         chips[3]:SetColor(plain == 0 and enc > 0 and 'ff7fe08a' or 'fff1f6f7')
+        for i, chip in chips do
+            canvas.Fit(chip, chipRoom[i])
+        end
         for i, row in rows do
             local client = now[i]
             if client then
@@ -236,7 +295,8 @@ function Open(clients, onClose)
                 if links.native and links.native[i] == nil then
                     native = client['local'] and links.links == 'native'
                 end
-                row.ice:SetText((server or not links.links) and '–' or LOC(native and 'Native' or 'External'))
+                row.ice:SetText((server or not links.links or links.links == 'none') and '–' or
+                    (native and LangUI.T('Native') or LangUI.T('External')))
                 row.ice:SetColor(native and Argb(T.glow) or Argb(T.soft))
                 if peer and peer.received > 0 and peer.loss >= 0 then
                     row.loss:SetText(string.format(peer.loss < 1 and '%.2f %%' or '%.1f %%', peer.loss))
@@ -248,17 +308,18 @@ function Open(clients, onClose)
                 row.res:SetText(peer and tostring(peer.resends) or '–')
                 row.res:SetColor(peer and peer.resends > 500 and 'ffffcf3a' or 'ffeef4f5')
                 row.data:SetText(peer and (Kilo(peer.sent) .. ' / ' .. Kilo(peer.received)) or '–')
-                row.path:SetText(peer and LOC(peer.path == 'relayed' and 'Relayed' or peer.path == 'direct' and 'Direct' or '–') or '–')
+                local path = peer and peer.path
+                row.path:SetText(path == 'relayed' and LangUI.T('Relayed') or path == 'direct' and LangUI.T('Direct') or path == 'steam' and 'Steam' or '–')
                 row.path:SetColor(peer and peer.path == 'relayed' and 'ffffcf3a' or 'ffeef4f5')
-                row.enc:SetText(peer and LOC(peer.lane == 'encrypted' and 'Encrypted' or peer.lane == 'plain' and 'Plain' or '–') or '–')
+                row.enc:SetText(peer and (peer.lane == 'encrypted' and LangUI.T('Encrypted') or peer.lane == 'plain' and LangUI.T('Plain') or '–') or '–')
                 row.enc:SetColor(peer and peer.lane == 'encrypted' and 'ff7fe08a' or Argb(T.soft))
                 local quiet = client.quiet or 0
                 local bad = not client.connected or quiet > 3000
                 row.name:SetText(client.name or '')
                 row.name:SetColor(bad and 'ffff7a6a' or 'fff1f6f7')
                 if client.connected then
-                    row.ping:SetText(string.format('%d ms', client.ping or 0))
-                    row.ping:SetColor(PingColor(client.ping or 0))
+                    row.ping:SetText(PingText(client.ping))
+                    row.ping:SetColor(PingColor(client.ping))
                     if quiet > 3000 then
                         row.quiet:SetText(string.format('%d:%02d', math.floor(quiet / 60000), math.mod(math.floor(quiet / 1000), 60)))
                     else

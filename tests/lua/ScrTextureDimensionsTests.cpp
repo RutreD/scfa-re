@@ -16,7 +16,9 @@ namespace
 {
   std::uint32_t gBorder = 0U;
 
-  // In place of the file's own load, which needs the game's files and a graphics device: 8 by 4 pixels.
+  /**
+   * In place of the file's own load, which needs the game's files and a graphics device: 8 by 4 pixels.
+   */
   std::shared_ptr<moho::CD3DBatchTexture> LoadStandIn(
     scfa::StrArg,
     const std::uint32_t border

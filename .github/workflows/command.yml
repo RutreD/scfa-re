@@ -23,11 +23,11 @@ concurrency:
 cache-mode: none
 jobs:
   typed:
-    if: github.repository == 'Draiget/scfa-re'
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
-        system: [ubuntu-24.04, macos-26, windows-2022]
+        system: [ubuntu-26.04, xcode-27, windows-2025]
     runs-on: ${{ matrix.system }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,8 +35,6 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # `check` asks what changed since master
       - uses: $/.github/actions/python
-        with:
-          packages: ninja
       - if: runner.os == 'macOS'
         run: brew install fish
       - if: runner.os == 'Linux'

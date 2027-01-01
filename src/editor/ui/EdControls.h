@@ -28,7 +28,9 @@ namespace scfa::editor
   );
   bool
   FillSliderInt(const char* label, int* value, int min, int max, const char* format = "%d", ImGuiSliderFlags flags = 0);
-  /** A drag: `speed` per pixel (the fill shows only when min < max). */
+  /**
+   * A drag: `speed` per pixel (the fill shows only when min < max).
+   */
   bool FillDragFloat(
     const char* label,
     float* value,
@@ -48,13 +50,19 @@ namespace scfa::editor
     ImGuiSliderFlags flags = 0
   );
 
-  /** The main action of a panel: filled with the accent. */
+  /**
+   * The main action of a panel: filled with the accent.
+   */
   bool PrimaryButton(const char* label, const ImVec2& size = ImVec2(0.0f, 0.0f));
 
-  /** A tile of a mode grid: bordered, the picked one in the accent's soft fill and border. */
+  /**
+   * A tile of a mode grid: bordered, the picked one in the accent's soft fill and border.
+   */
   bool ModeTile(const char* label, bool picked, const ImVec2& size);
-  /** The mockup's tool-mode tile: the icon above its name, bordered, the picked one in the accent (`size.y` 0: two
-   * text lines and the padding). */
+  /**
+   * The mockup's tool-mode tile: the icon above its name, bordered, the picked one in the accent (`size.y` 0: two
+   * text lines and the padding).
+   */
   bool ModeTile(const char* icon, const char* label, bool picked, ImVec2 size);
 
   /**
@@ -63,7 +71,9 @@ namespace scfa::editor
    */
   bool Section(const char* title, bool openAtFirst = true);
 
-  /** A row's label in the left 38 % of the panel (the mockup's `.row > label`); the control takes the rest. */
+  /**
+   * A row's label in the left 38 % of the panel (the mockup's `.row > label`); the control takes the rest.
+   */
   void RowLabel(const char* label);
 
   /**
@@ -72,7 +82,9 @@ namespace scfa::editor
    */
   bool ColourField(const char* id, float (&rgb)[3], bool brighterThanWhite = false);
 
-  /** Text that reads on the accent: dark on a light accent, white on a dark one. */
+  /**
+   * Text that reads on the accent: dark on a light accent, white on a dark one.
+   */
   [[nodiscard]] ImVec4 AccentText();
 
   /**
@@ -85,10 +97,14 @@ namespace scfa::editor
    * ImGui draws a button-coloured box with a white triangle.
    */
   bool EdBeginCombo(const char* label, const char* preview, ImGuiComboFlags flags = 0);
-  /** ImGui::Combo over a list of names, drawn as EdBeginCombo. */
+  /**
+   * ImGui::Combo over a list of names, drawn as EdBeginCombo.
+   */
   bool EdCombo(const char* label, int* current, const char* const items[], int count, int popupItems = -1);
 
-  /** A pill toggle's width, to lay a row of them out. */
+  /**
+   * A pill toggle's width, to lay a row of them out.
+   */
   [[nodiscard]] float PillWidth(const char* label);
 
   /**
@@ -110,7 +126,9 @@ namespace scfa::editor
   bool EdBeginTooltip();
   void EdTooltipText(const char* text);
   void EdSetTooltip(const char* format, ...) IM_FMTARGS(1);
-  /** When the last item is hovered as ImGui's SetItemTooltip waits for. */
+  /**
+   * When the last item is hovered as ImGui's SetItemTooltip waits for.
+   */
   void EdSetItemTooltip(const char* format, ...) IM_FMTARGS(1);
 
   /**
@@ -118,7 +136,9 @@ namespace scfa::editor
    * area, else on a new line (the layout check found rows that ran past the panel's side at larger UI scales).
    */
   void SameLineIfFits(float width);
-  /** The widths ImGui gives a checkbox and a button with these labels (for SameLineIfFits). */
+  /**
+   * The widths ImGui gives a checkbox and a button with these labels (for SameLineIfFits).
+   */
   [[nodiscard]] float CheckboxWidth(const char* label);
   [[nodiscard]] float ButtonWidth(const char* label);
 } // namespace scfa::editor

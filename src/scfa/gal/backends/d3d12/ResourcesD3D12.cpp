@@ -28,7 +28,9 @@ namespace scfa::gal
 
   namespace
   {
-    /** The Direct3D 12 device, while it exists (resources can outlive it at exit). */
+    /**
+     * The Direct3D 12 device, while it exists (resources can outlive it at exit).
+     */
     [[nodiscard]] DeviceD3D12* ActiveDevice() noexcept
     {
       Device* const device = Device::GetInstance();
@@ -295,6 +297,10 @@ namespace scfa::gal
       RetireResource(buffer.resource.resource);
       RetireView(D3D12_DESCRIPTOR_HEAP_TYPE_RTV, buffer.renderTargetView);
       RetireView(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, buffer.shaderResourceView);
+      RetireView(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, buffer.writeView);
+      for (D3D12_CPU_DESCRIPTOR_HANDLE& view : buffer.levelWriteViews) {
+        RetireView(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, view);
+      }
     }
   }
 
@@ -321,12 +327,14 @@ namespace scfa::gal
     const DepthStencilTargetContext& context,
     d3d12::TrackedResource resource,
     const D3D12_CPU_DESCRIPTOR_HANDLE depthView,
+    const D3D12_CPU_DESCRIPTOR_HANDLE readOnlyView,
     const D3D12_CPU_DESCRIPTOR_HANDLE shaderView,
     const DXGI_FORMAT depthFormat
   )
     : mContext(context)
     , mResource(std::move(resource))
     , mDepthView(depthView)
+    , mReadOnlyView(readOnlyView)
     , mShaderView(shaderView)
     , mDepthFormat(depthFormat)
   {}
@@ -335,6 +343,7 @@ namespace scfa::gal
   {
     RetireResource(mResource.resource);
     RetireView(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, mDepthView);
+    RetireView(D3D12_DESCRIPTOR_HEAP_TYPE_DSV, mReadOnlyView);
     RetireView(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, mShaderView);
   }
 

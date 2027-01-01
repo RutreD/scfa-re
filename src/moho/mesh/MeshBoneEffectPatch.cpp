@@ -9,7 +9,9 @@
 #include <string>
 #include <string_view>
 
-// Pure text: the switch and the rebuild are in MeshBoneTextureSwitch.cpp, so a test builds this file alone.
+/**
+ * Pure text: the switch and the rebuild are in MeshBoneTextureSwitch.cpp, so a test builds this file alone.
+ */
 namespace moho::meshbones
 {
   namespace
@@ -17,8 +19,10 @@ namespace moho::meshbones
     constexpr std::string_view kTransDeclaration = "transPalette[BONE_MAXIMUM]";
     constexpr std::string_view kRotDeclaration = "rotPalette[BONE_MAXIMUM]";
 
-    // Goes in after the two arrays' declarations, ahead of everything that reads them. Two texels to a bone, 1024
-    // texels to a row (HardwareMeshBatch's BonePaletteTexture): the translation with the scale in w, then the rotation.
+    /**
+     * Goes in after the two arrays' declarations, ahead of everything that reads them. Two texels to a bone, 1024
+     * texels to a row (HardwareMeshBatch's BonePaletteTexture): the translation with the scale in w, then the rotation.
+     */
     constexpr std::string_view kDeclarations = R"HLSL(
 // ---- FAF bone palette texture (MeshBoneEffectPatch.cpp, ren_MeshBoneTexture) ----
 texture     boneTexture;
@@ -73,7 +77,9 @@ float4 ScfaBoneRot( int index)
       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
     }
 
-    /** The end of `anim.y + boneIndex[0]` when it begins at `at` (spaces around the plus are free), else npos. */
+    /**
+     * The end of `anim.y + boneIndex[0]` when it begins at `at` (spaces around the plus are free), else npos.
+     */
     [[nodiscard]] std::size_t BoneIndexEnd(
       const std::string& text,
       const std::size_t at

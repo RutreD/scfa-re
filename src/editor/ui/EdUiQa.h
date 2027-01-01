@@ -28,14 +28,20 @@ namespace scfa::editor
     std::string label;
     int flags = 0; // ImGuiItemStatusFlags
     float x0 = 0, y0 = 0, x1 = 0, y1 = 0;
-    // The window's box and whether it can scroll sideways.
+    /**
+     * The window's box and whether it can scroll sideways.
+     */
     float wx0 = 0, wy0 = 0, wx1 = 0, wy1 = 0;
     bool scrollX = false;
-    /** The window's own title bar or dock tab (a press there can drag the panel out into a window of its own). */
+    /**
+     * The window's own title bar or dock tab (a press there can drag the panel out into a window of its own).
+     */
     bool title = false;
   };
 
-  /** Whether a control is a plain button the sweep may press (not a checkbox, input, tree node; no risky label). */
+  /**
+   * Whether a control is a plain button the sweep may press (not a checkbox, input, tree node; no risky label).
+   */
   [[nodiscard]] bool QaSweepable(const QaItem& item);
 
   struct QaLayoutProblem
@@ -57,7 +63,9 @@ namespace scfa::editor
       ClickSweep,
       LayoutCheck,
     };
-    /** Starts a run after `wait` frames. The layout check sets each UI scale through `setScale` and puts it back. */
+    /**
+     * Starts a run after `wait` frames. The layout check sets each UI scale through `setScale` and puts it back.
+     */
     void Start(Kind kind, int wait);
     [[nodiscard]] bool Running() const noexcept
     {
@@ -69,16 +77,26 @@ namespace scfa::editor
     }
     std::function<void(float)> setScale;
     std::function<float()> getScale;
-    /** The panels' window names; `showPanel(name, on)` shows or hides one and says whether it was shown. */
+    /**
+     * The panels' window names; `showPanel(name, on)` shows or hides one and says whether it was shown.
+     */
     std::function<std::vector<std::string>()> panels;
     std::function<bool(const std::string& window, bool on)> showPanel;
-    /** Before ImGui::NewFrame: the mouse (and Escape) the run feeds this frame. */
+    /**
+     * Before ImGui::NewFrame: the mouse (and Escape) the run feeds this frame.
+     */
     void BeforeNewFrame();
-    /** After ImGui::NewFrame: the panel being checked brought in front (a docked tab behind another draws nothing). */
+    /**
+     * After ImGui::NewFrame: the panel being checked brought in front (a docked tab behind another draws nothing).
+     */
     void DuringFrame();
-    /** After ImGui::Render: the frame's items read, the run's next step. */
+    /**
+     * After ImGui::Render: the frame's items read, the run's next step.
+     */
     void AfterRender();
-    /** What the last run found, in lines. */
+    /**
+     * What the last run found, in lines.
+     */
     [[nodiscard]] const std::vector<std::string>& Report() const noexcept
     {
       return mReport;
@@ -93,9 +111,13 @@ namespace scfa::editor
       Done,
     };
     void Finish();
-    /** The next panel of the walk shown (the one before put back); false when the walk is over. */
+    /**
+     * The next panel of the walk shown (the one before put back); false when the walk is over.
+     */
     bool NextPanel();
-    /** Whether an item belongs to the panel being checked ("" while the first, as-shown pass runs: every window). */
+    /**
+     * Whether an item belongs to the panel being checked ("" while the first, as-shown pass runs: every window).
+     */
     [[nodiscard]] bool InPanel(const QaItem& item) const;
     void CollectTargets();
     std::vector<std::string> mPanels;

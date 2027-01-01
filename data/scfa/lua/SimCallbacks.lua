@@ -16,3 +16,11 @@ Callbacks.ScfaBattleShowcase = function(data, units)
         import('/scfa/modules/lua/sim/menubattle.lua').Showcase(data)
     end
 end
+
+-- The benchmark's next scene (/scfa/modules/lua/sim/benchmark.lua), only in its own game.
+Callbacks.ScfaBenchmark = function(data, units)
+    local options = ScenarioInfo.Options or {}
+    if options.ScfaBenchmark == true or options.ScfaBenchmark == 'true' then
+        import('/scfa/modules/lua/sim/benchmark.lua').Show(data.scene)
+    end
+end

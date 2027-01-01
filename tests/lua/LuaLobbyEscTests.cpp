@@ -2,7 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // Esc, a phone's Back, on scfa-re's lobby screen. FAF's chat line has the keyboard there and takes the key for leaving
 // the lobby: what is open on top closes first (data/scfa/lua/ui/lobby/lobby.lua), scfa-re's own dialogs, then FAF's
-// popups (data/scfa/lua/ui/controls/popups/popup.lua).
+// popups (data/scfa/lua/ui/controls/popups/popup.lua). And FAF's Exit, which leaves the lobby once.
 
 #include <fstream>
 #include <iterator>
@@ -77,7 +77,9 @@ namespace
     EXPECT_EQ(Str("return pressed"), "shown leave? ");
   }
 
-  // The main menu over the room: Esc returns to the room after the dialogs on top, never through FAF's leaving.
+  /**
+   * The main menu over the room: Esc returns to the room after the dialogs on top, never through FAF's leaving.
+   */
   TEST_F(
     LuaLobbyEsc,
     TheMainMenuOverTheRoomGoesBeforeLeaving
@@ -102,5 +104,44 @@ namespace
   {
     Run("ours = false CreateUI(8) Open('question') Esc()");
     EXPECT_EQ(Str("return pressed"), "leave? ");
+  }
+
+  class LuaLobbyExit : public scfa_lua_tests::LuaLobbyHookFixture
+  {
+  protected:
+    /**
+     * FAF's function (lobby.lua), whose last step leaves the program: the engine's way back to the launcher.
+     */
+    const char* BeforeHook() const override
+    {
+      return R"(
+        closed, exits = 0, 0
+        function ReturnToMenu(reconnect)
+          if lobbyComm then
+            lobbyComm:Destroy()
+            lobbyComm = false
+          end
+          local exitfn = GUI.exitBehavior
+          GUI:Destroy()
+          GUI = false
+          exitfn()
+        end
+        function Open()
+          lobbyComm = { Destroy = function() closed = closed + 1 end }
+          GUI = { Destroy = function() end, exitBehavior = function() exits = exits + 1 ReturnToMenu(false) end }
+        end
+      )";
+    }
+  };
+
+  TEST_F(
+    LuaLobbyExit,
+    TheEngineClosesOnlyALobbyThatIsStillOpen
+  )
+  {
+    Run("Open() ReturnToMenu(false)");
+    EXPECT_EQ(Str("return closed .. ' ' .. exits"), "1 1");
+    Run("Open() ReturnToMenu(false)"); // the next lobby
+    EXPECT_EQ(Str("return closed .. ' ' .. exits"), "2 2");
   }
 } // namespace

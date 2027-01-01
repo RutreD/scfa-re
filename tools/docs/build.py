@@ -3,13 +3,15 @@
 
     python tools/docs/build.py render                    write the pages that are out of step with the source or data
     python tools/docs/build.py check                     write nothing; fail when a page is out of step
-    python tools/docs/build.py next [--sha C]            the changes no release has yet, then every page
+    python tools/docs/build.py next [--sha C] [...]      the changes no release has yet, then every page
     python tools/docs/build.py release <tag> [--sha C]   what a release adds, then every page
     python tools/docs/build.py site [--out DIR]          the website (tools/docs/website.py)
 
 `next` is what a change to master runs: it adds the Player-Note lines of the commits that came since its last run to
 docs/changelog/data/next.json (changelog.py next), so that docs/changelog/next.md lists what master has that the
-newest release doesn't, and writes every other page from the source of the day.
+newest release doesn't, and writes every other page from the source of the day. It names every commit since that
+release that the changelog says nothing about and ends with 1 until each is answered, with `--note <commit> "text"`
+or `--no-entry <commit> ...`.
 
 `release` makes the version's changelog data from the commits' Player-Note lines when none is committed
 (changelog.py draft), writes that version into every Lua function that is new since the last release (lua_api.py
@@ -27,11 +29,12 @@ import changelog
 import graphics
 import index
 import lua_api
+import platforms
 import switches
 import website
 
 # The Lua pages first: the changelog's draft reads which functions are new, and the index lists every page.
-TOOLS = (lua_api, switches, graphics, changelog, index)
+TOOLS = (lua_api, switches, graphics, platforms, changelog, index)
 
 
 def render(check):
@@ -39,11 +42,13 @@ def render(check):
     return sum(tool.render(check) for tool in TOOLS)
 
 
-def coming(sha):
+def coming(args):
     """The notes of the commits master got since the last look into the changelog's data of what is not released
-    yet (changelog.py next), then every page."""
-    failed = changelog.main(["next", "--sha", sha])
-    return failed + render(False)
+    yet (changelog.py next), then every page. 1 when a commit waits for an answer."""
+    waiting = changelog.write_next(args)
+    failed = render(False)
+    changelog.report(waiting)
+    return failed or int(bool(waiting) and not args.unanswered_ok)
 
 
 def release(tag, sha):
@@ -64,9 +69,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("render", help="write the pages that are out of step")
     commands.add_parser("check", help="write nothing; fail when a page is out of step")
-    commands.add_parser("next", help="the changes no release has yet, then every page").add_argument(
-        "--sha", default="HEAD", help="the commit to list changes up to (default HEAD)"
-    )
+    changelog.next_arguments(commands.add_parser("next", help="the changes no release has yet, then every page"))
     releasing = commands.add_parser("release", help="what a release adds, then every page")
     releasing.add_argument("tag")
     releasing.add_argument("--sha", default="HEAD", help="the commit the release was built from (default HEAD)")
@@ -78,7 +81,7 @@ def main(argv=None):
     if args.command == "release":
         return release(args.tag, args.sha)
     if args.command == "next":
-        return coming(args.sha)
+        return coming(args)
     failed = render(args.command == "check")
     if failed:
         print("%d of the tools above have pages out of step: run `python tools/docs/build.py render`" % failed)

@@ -70,6 +70,8 @@ TEST(
   // not run alongside other threads or other users of the arena.
   gReserveBytes = kTestSpans * kSpanBytes;
 
+  ASSERT_EQ(lua::gArenaPressure.load(), 0u);
+  std::uint32_t pressure = 0;
   std::vector<LiveAllocation> live;
   bool used[kTestSpans]{};
   std::mt19937 random(39148);
@@ -79,7 +81,13 @@ TEST(
     std::memset(pointer, 17, kSpanBytes);
     live.push_back({pointer, 1, 17});
     used[span] = true;
+    ASSERT_GE(lua::gArenaPressure.load(), pressure);
+    pressure = lua::gArenaPressure;
+    if (span < kTestSpans / 2u) {
+      ASSERT_EQ(pressure, 0u) << "Half of the range is still free";
+    }
   }
+  EXPECT_EQ(pressure, lua::kArenaAllTaken) << "The interface's collector is told that all of the range was taken";
 
   for (std::size_t step = 0; step < kOperations; ++step) {
     if (!live.empty() && random() % 2 != 0) {

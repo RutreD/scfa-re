@@ -26,10 +26,14 @@ namespace scfa::headless
   class CSyncWriters
   {
   public:
-    /** Sets the sim's before-beat hook that installs the recorder; call before the sim runs. */
+    /**
+     * Sets the sim's before-beat hook that installs the recorder; call before the sim runs.
+     */
     void Enable();
 
-    /** Writes "key<TAB>writes<TAB>call site" lines, sorted, and returns a one-line summary. */
+    /**
+     * Writes "key<TAB>writes<TAB>call site" lines, sorted, and returns a one-line summary.
+     */
     [[nodiscard]] std::string Write(const std::string& path) const;
   };
 } // namespace scfa::headless

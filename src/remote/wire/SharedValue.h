@@ -37,7 +37,9 @@ namespace scfa::remote::wire
       return &**this;
     }
 
-    /** The value to change, no longer shared with any other holder. */
+    /**
+     * The value to change, no longer shared with any other holder.
+     */
     [[nodiscard]] T& Edit()
     {
       if (mValue.use_count() != 1) {
@@ -47,7 +49,9 @@ namespace scfa::remote::wire
       return const_cast<T&>(*mValue);
     }
 
-    /** Replaces the value unless it is equal already (keeping the sharing); whether it did. */
+    /**
+     * Replaces the value unless it is equal already (keeping the sharing); whether it did.
+     */
     bool Assign(
       const T& value
     )

@@ -6,7 +6,7 @@ AB_PRESETS = {
     low = { 260, 0.42, 0, -60, 166 },
 }
 AB_STEPS = {
-    { 'own_sun', { 'ren_DayNight 0', 'ren_DayNightHour -1', 'ren_Weather 0', 'ren_WeatherRampSeconds 0',
+    { 'own_sun', { 'ren_DayNight 0', 'ren_DayNightHour -1', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0',
         'ren_HdrAutoExposure 0', 'ren_CloudShadows 0' }, 'near' },
     { 'noon', { 'ren_DayNight 2', 'ren_DayNightHour 12' }, 'near' },
     { 'sunrise', { 'ren_DayNightHour 4.7' }, 'near' },

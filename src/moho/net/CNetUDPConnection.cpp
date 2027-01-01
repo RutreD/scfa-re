@@ -4,6 +4,7 @@
 #include "CNetUDPConnection.h"
 #include <utility>
 #include <algorithm>
+#include <array>
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -32,17 +33,23 @@ using namespace moho;
 
 namespace
 {
-  // Received bytes waiting for the game thread to dispatch them. The window
-  // bounds what a peer has in flight, not what deflate expands it to, nor how
-  // far ahead of a stalled dispatcher it may run; real traffic stays far below.
+  /**
+   * Received bytes waiting for the game thread to dispatch them. The window
+   * bounds what a peer has in flight, not what deflate expands it to, nor how
+   * far ahead of a stalled dispatcher it may run; real traffic stays far below.
+   */
   constexpr std::size_t kMaxBufferedInputBytes = 16u * 1024u * 1024u;
 
-  // "No receiver for message type" warnings logged per connection.
+  /**
+   * "No receiver for message type" warnings logged per connection.
+   */
   constexpr std::uint32_t kMaxUnroutedMessageWarnings = 8;
 
-  // Added in our engine implementation (wld_PreciseSharedStart): connections holding a queued
-  // ready message that has not left yet, and the packet that carried it on each connection once
-  // it has (both guarded by the connector lock).
+  /**
+   * Added in our engine implementation (wld_PreciseSharedStart): connections holding a queued
+   * ready message that has not left yet, and the packet that carried it on each connection once
+   * it has (both guarded by the connector lock).
+   */
   struct SReadyCarrier
   {
     const CNetUDPConnection* mConnection;
@@ -51,9 +58,11 @@ namespace
   std::vector<const CNetUDPConnection*> gReadyAwaitingDeparture;
   std::vector<SReadyCarrier> gReadyCarriers;
 
-  // Added in our engine implementation, issue #529 (net_DuplicateGapMs): per connection, the DATA packets whose
-  // copy is due (oldest first) and when it last resent one. Every use but the destructor's holds the connector
-  // lock; the destructor may run on another thread, hence the table's own lock.
+  /**
+   * Added in our engine implementation, issue #529 (net_DuplicateGapMs): per connection, the DATA packets whose
+   * copy is due (oldest first) and what it knows of its losses. Every use but the destructor's holds the connector
+   * lock; the destructor may run on another thread, hence the table's own lock.
+   */
   struct SDuplicates
   {
     struct SDue
@@ -62,12 +71,46 @@ namespace
       std::uint16_t mSequenceNumber;
     };
     std::deque<SDue> mDue;
-    std::int64_t mLastResendUs = std::numeric_limits<std::int64_t>::min() / 2;
+    /**
+     * Issue #1472: a resent packet the peer hasn't acknowledged yet, and the serial of its first resend. An answer to
+     * an earlier serial then says that the packet itself had arrived.
+     */
+    struct SResent
+    {
+      std::uint16_t mSequenceNumber;
+      std::uint16_t mSerialNumber;
+      std::int64_t mAtUs;
+    };
+    std::vector<SResent> mResent;
+    /**
+     * The copies sent last. A copy has an earlier serial than its time: an answer to one says nothing about a resend.
+     */
+    struct SCopy
+    {
+      std::uint16_t mSerialNumber = 0;
+      std::int64_t mAtUs = std::numeric_limits<std::int64_t>::min() / 2;
+    };
+    std::array<SCopy, 32> mCopies{};
+    std::size_t mNextCopy = 0;
+    std::int64_t mLastLossUs = std::numeric_limits<std::int64_t>::min() / 2;
+
+    /**
+     * The link loses packets, or may: a resend counts until the peer's answer says that it wasn't needed.
+     */
+    [[nodiscard]] bool Lossy(
+      const std::int64_t nowUs
+    ) const
+    {
+      return net_DuplicateLossySeconds <= 0 || !mResent.empty() ||
+        nowUs - mLastLossUs < 1'000'000LL * net_DuplicateLossySeconds;
+    }
   };
   struct SDuplicateTable
   {
     std::mutex mLock;
-    // Found and erased by connection, never walked: its order reaches nothing (and only send timing, never the sim).
+    /**
+     * Found and erased by connection, never walked: its order reaches nothing (and only send timing, never the sim).
+     */
     std::unordered_map<const CNetUDPConnection*, SDuplicates> mByConnection;
   };
   SDuplicateTable& Duplicates()
@@ -240,11 +283,12 @@ void CNetUDPConnection::Close()
 }
 
 /**
- * Formats the remote endpoint as "host:port".
+ * Formats the remote endpoint as "a.b.c.d:port". Never by name: this runs on the game thread and on the connector's,
+ * its lock held, and reverse DNS can take seconds for an address nobody has a name for.
  */
 fa::string CNetUDPConnection::ToString()
 {
-  const auto host = NET_GetHostName(mAddr);
+  const auto host = NET_GetDottedOctetFromUInt32(mAddr);
   return scfa::STR_Printf("%s:%d", host.c_str(), static_cast<int>(mPort));
 }
 
@@ -341,12 +385,7 @@ CNetUDPConnection::CNetUDPConnection(
   // Link this connection into connector's intrusive list
   connector.RelinkConnectionToFront(*this);
 
-  // Whoever sends a CONNECT creates a pending connection, on the connector
-  // thread with its lock held. Naming it by reverse DNS would let the sender's
-  // address stall that thread, and the game thread waiting on the lock.
-  const fa::string peerName = state == kNetStatePending
-    ? scfa::STR_Printf("%s:%d", NET_GetDottedOctetFromUInt32(address).c_str(), static_cast<int>(port))
-    : CNetUDPConnection::ToString();
+  const fa::string peerName = CNetUDPConnection::ToString();
 
   // Select SEND compression (controlled by moho::net_CompressionMethod)
   switch (mOurCompressionMethod) {
@@ -358,17 +397,9 @@ CNetUDPConnection::CNetUDPConnection(
 
     // Allocate filter.
     // Construct zlib filter for deflate (send path).
-    const auto filterStream = new scfa::ZLibOutputFilterStream(&mPendingOutputData, scfa::FLOP_Deflate);
-    if (filterStream) {
-      auto* const oldFilter = mOutputFilterStream;
-      mOutputFilterStream = filterStream;
-      if (oldFilter) {
-        delete oldFilter;
-      }
-    } else {
-      scfa::Warnf("NET: failed to allocate ZLibOutputFilterStream, falling back to no compression");
-      mOurCompressionMethod = NETCOMP_None;
-    }
+    const auto* const oldFilter = mOutputFilterStream;
+    mOutputFilterStream = new scfa::ZLibOutputFilterStream(&mPendingOutputData, scfa::FLOP_Deflate);
+    delete oldFilter;
     break;
   }
   default:
@@ -408,6 +439,8 @@ CNetUDPConnection::~CNetUDPConnection()
   // the connection's own timeout, so the channel's counts go to the log when it ends too.
   if (const std::string channel = GameChannelReceiveSummary(); !channel.empty()) {
     scfa::Logf("NET: %s game channel ends: %s", ToString().c_str(), channel.c_str());
+  } else if (const std::string left = StreamLeftSummary(); !left.empty()) {
+    scfa::Logf("NET: %s ends with %s", ToString().c_str(), left.c_str());
   }
   NET_ForgetGameChannel(this); // Added in our engine implementation (net_GameChannel)
   {
@@ -797,6 +830,15 @@ bool CNetUDPConnection::ProcessAckInternal(
     }
 
     if (ack && mConnector) {
+      const SFirstSend& first = mFirstSends[p->header.mSequenceNumber % mFirstSends.size()];
+      if (first.mAtUs != 0 && first.mSequenceNumber == p->header.mSequenceNumber && mPingTime > 0.0f) {
+        const float answerMs = static_cast<float>(mConnector->GetTime() - first.mAtUs) * 0.001f;
+        mLateAnswers.Note(answerMs, QuickResendMs(), PatientResendMs());
+        mAnswersLate.store(mLateAnswers.Late(), std::memory_order_relaxed);
+      }
+      if (p->mResendCount > 1) {
+        JudgeResend(p->header.mSequenceNumber, packet->header.mInResponseTo);
+      }
       mConnector->AddPacket(p);
     }
   }
@@ -816,7 +858,9 @@ bool CNetUDPConnection::ProcessAckInternal(
   return true;
 }
 
-/** Added in our engine implementation (issue #237). */
+/**
+ * Added in our engine implementation (issue #237).
+ */
 void CNetUDPConnection::FastRetransmitFromMask(
   const uint16_t expected,
   const uint32_t earlyMask
@@ -1055,10 +1099,35 @@ int64_t CNetUDPConnection::CalcResendDelayForCount(
   // before the timer fires, so with the switch the timer itself follows the
   // round trip. Before the first measured round trip it stays as shipped.
   if (rc == 0 && mPingTime > 0.0f && NET_FastRetransmitEnabled()) {
-    constexpr float kLowestFastResendMs = 10.0f;
-    const float delayMs = std::max(mPingTime * net_FastResendPings, kLowestFastResendMs);
-    return static_cast<int64_t>(delayMs * 1000.0f);
+    const float quickMs = QuickResendMs();
+    return static_cast<int64_t>((PeerAcksLate() ? std::max(quickMs, PatientResendMs()) : quickMs) * 1000.0f);
   }
+  return static_cast<int64_t>(ShippedResendMs(rc)) * 1000LL;
+}
+
+/**
+ * Issue #237: the first resend, a little over a round trip after the send.
+ */
+float CNetUDPConnection::QuickResendMs() const
+{
+  constexpr float kLowestFastResendMs = 10.0f;
+  return std::max(mPingTime * net_FastResendPings, kLowestFastResendMs);
+}
+
+/**
+ * Issue #1472: the first resend to a peer that keeps its acknowledgements back longer than our builds do, never later
+ * than the shipped one. The ping has little of that wait in it, as many answers leave at once on a DATA packet.
+ */
+float CNetUDPConnection::PatientResendMs() const
+{
+  constexpr float kMarginMs = 5.0f;
+  return std::min(mPingTime + static_cast<float>(net_AckDelay) + kMarginMs, static_cast<float>(ShippedResendMs(0)));
+}
+
+int CNetUDPConnection::ShippedResendMs(
+  int rc
+) const
+{
 
   const float baseMs = mPingTime * net_ResendPingMultiplier + static_cast<float>(net_ResendDelayBias);
 
@@ -1074,7 +1143,56 @@ int64_t CNetUDPConnection::CalcResendDelayForCount(
     delayMs = net_MinResendDelay;
   }
 
-  return static_cast<int64_t>(delayMs) * 1000LL;
+  return delayMs;
+}
+
+void CNetUDPConnection::SetPeerAcksQuickly(
+  const bool quickly
+)
+{
+  mPeerAcks.store(quickly ? EPeerAcks::Quick : EPeerAcks::Late, std::memory_order_relaxed);
+}
+
+bool CNetUDPConnection::PeerAcksLate() const
+{
+  const EPeerAcks announced = mPeerAcks.load(std::memory_order_relaxed);
+  return announced == EPeerAcks::Late ||
+    (announced == EPeerAcks::Unknown && mAnswersLate.load(std::memory_order_relaxed));
+}
+
+void CNetUDPConnection::JudgeResend(
+  const std::uint16_t sequence,
+  const std::uint16_t inResponseTo
+)
+{
+  SDuplicateTable& t = Duplicates();
+  const std::scoped_lock lock(t.mLock);
+  const auto found = t.mByConnection.find(this);
+  if (found == t.mByConnection.end()) {
+    return;
+  }
+  SDuplicates& d = found->second;
+  const auto resent = std::ranges::find(d.mResent, sequence, &SDuplicates::SResent::mSequenceNumber);
+  if (resent == d.mResent.end()) {
+    return;
+  }
+  const bool answersACopy = std::ranges::any_of(d.mCopies, [&](const SDuplicates::SCopy& copy) {
+    return copy.mSerialNumber == inResponseTo && copy.mAtUs >= resent->mAtUs;
+  });
+  const SFirstSend& first = mFirstSends[sequence % mFirstSends.size()];
+  const bool lost = first.mSequenceNumber != sequence ||
+    ShowsALoss(SResendAnswer{
+      .firstSerial = first.mSerialNumber,
+      .resentSerial = resent->mSerialNumber,
+      .answered = inResponseTo,
+      .answersACopy = answersACopy,
+      .afterMs = static_cast<float>(mConnector->GetTime() - first.mAtUs) * 0.001f,
+      .patientMs = PatientResendMs(),
+    });
+  if (lost) {
+    d.mLastLossUs = std::max(d.mLastLossUs, resent->mAtUs);
+  }
+  d.mResent.erase(resent);
 }
 
 /**
@@ -1154,7 +1272,7 @@ int CNetUDPConnection::SendData()
     }
 
     if (mInResponseTo != 0 || mConnector->GetTime() - mLastSend.mTime > 1'000'000) {
-      SendPacket(NewConnectPacket());
+      SendPacket(&NewConnectPacket());
     }
 
     return TimeSince(mLastSend.mTime + 1'000'000);
@@ -1167,7 +1285,7 @@ int CNetUDPConnection::SendData()
     }
 
     if (mInResponseTo != 0 || mConnector->GetTime() - mLastSend.mTime > 1'000'000) {
-      SendPacket(NewAnswerPacket());
+      SendPacket(&NewAnswerPacket());
     }
 
     return TimeSince(mLastSend.mTime + 1'000'000);
@@ -1186,6 +1304,8 @@ int CNetUDPConnection::SendData()
       // coming or came and were turned away, whatever net_DebugLevel is.
       if (const std::string channel = GameChannelReceiveSummary(); !channel.empty()) {
         scfa::Logf("NET: %s timed out on the game channel: %s", ToString().c_str(), channel.c_str());
+      } else if (const std::string left = StreamLeftSummary(); !left.empty()) {
+        scfa::Logf("NET: %s timed out with %s", ToString().c_str(), left.c_str());
       }
       mState = kNetStateTimedOut;
     } else if (InGameChannel()) {
@@ -1203,13 +1323,13 @@ int CNetUDPConnection::SendData()
       } else if (HasPacketWaiting(curTime)) {
         packet = ReadPacket();
       } else if (mScheduleDestroy && mSentShutdown && mUnAckedPayloads.empty()) {
-        packet = NewGoodbyePacket();
+        packet = &NewGoodbyePacket();
         mDestroyed = true;
       } else if (curTime >= mLastKeepAlive + mKeepAliveFreqUs) {
-        packet = NewPacket(true, 0, PT_KeepAlive);
+        packet = &NewPacket(true, 0, PT_KeepAlive);
       } else if (mInResponseTo != 0 && curTime >= mSendBy.mTime) {
         // A bare ACK only while a received packet is owed one.
-        packet = NewPacket(true, 0, PT_Ack);
+        packet = &NewPacket(true, 0, PT_Ack);
       }
 
       if (packet) {
@@ -1253,7 +1373,7 @@ int CNetUDPConnection::SendData()
     }
 
     if (mConnector->GetTime() - mLastKeepAlive > mKeepAliveFreqUs) {
-      SendPacket(NewPacket(true, 0, PT_KeepAlive));
+      SendPacket(&NewPacket(true, 0, PT_KeepAlive));
     }
     return TimeSince(mLastKeepAlive + mKeepAliveFreqUs);
   }
@@ -1311,10 +1431,7 @@ SNetPacket* CNetUDPConnection::ReadPacket()
   }
 
   // allocate with header inheritance (seq/expected/mask)
-  SNetPacket* packet = NewPacket(true, static_cast<int>(len), PT_Data);
-  if (!packet) {
-    return nullptr;
-  }
+  SNetPacket* const packet = &NewPacket(true, static_cast<int>(len), PT_Data);
 
   // copy payload
   if (len != 0) {
@@ -1355,17 +1472,14 @@ SNetPacket* CNetUDPConnection::ReadPacket()
 /**
  * Builds a CONNECT control packet with current nonce/time/compression.
  */
-SNetPacket* CNetUDPConnection::NewConnectPacket() const
+SNetPacket& CNetUDPConnection::NewConnectPacket() const
 {
   constexpr auto payloadSize = sizeof(SPacketBodyConnect);
 
   // allocate with no header inheritance (seq/expected/mask all zero)
-  SNetPacket* packet = NewPacket(false, payloadSize, PT_Connect);
-  if (!packet) {
-    return nullptr;
-  }
+  SNetPacket& packet = NewPacket(false, payloadSize, PT_Connect);
 
-  auto& connectPacket = packet->As<SPacketBodyConnect>();
+  auto& connectPacket = packet.As<SPacketBodyConnect>();
 
   connectPacket.protocol = ENetProtocolType::kUdp;
   connectPacket.time = mConnector->GetTime();
@@ -1379,17 +1493,14 @@ SNetPacket* CNetUDPConnection::NewConnectPacket() const
 /**
  * Builds an ANSWER control packet with local/remote nonce fields.
  */
-SNetPacket* CNetUDPConnection::NewAnswerPacket() const
+SNetPacket& CNetUDPConnection::NewAnswerPacket() const
 {
   constexpr auto payloadSize = sizeof(SPacketBodyAnswer);
 
   // allocate with no header inheritance (seq/expected/mask all zero)
-  SNetPacket* packet = NewPacket(false, payloadSize, PT_Answer);
-  if (!packet) {
-    return nullptr;
-  }
+  SNetPacket& packet = NewPacket(false, payloadSize, PT_Answer);
 
-  auto& answerPacket = packet->As<SPacketBodyAnswer>();
+  auto& answerPacket = packet.As<SPacketBodyAnswer>();
 
   answerPacket.protocol = ENetProtocolType::kUdp;
   answerPacket.time = mConnector->GetTime();
@@ -1405,21 +1516,16 @@ SNetPacket* CNetUDPConnection::NewAnswerPacket() const
 /**
  * Builds a GOODBYE control packet (empty payload).
  */
-SNetPacket* CNetUDPConnection::NewGoodbyePacket() const
+SNetPacket& CNetUDPConnection::NewGoodbyePacket() const
 {
-  SNetPacket* packet = NewPacket(false, 0, PT_Goodbye);
-  if (!packet) {
-    return nullptr;
-  }
-
-  return packet;
+  return NewPacket(false, 0, PT_Goodbye);
 }
 
 /**
  * Allocates/reuses a packet node, resets metadata, and fills transport header
  * fields with optional sequence inheritance.
  */
-SNetPacket* CNetUDPConnection::NewPacket(
+SNetPacket& CNetUDPConnection::NewPacket(
   const bool inherit,
   const int size,
   const EPacketType state
@@ -1435,9 +1541,6 @@ SNetPacket* CNetUDPConnection::NewPacket(
   } else {
     // 536 bytes (0x218)
     pkt = new SNetPacket();
-    if (!pkt) {
-      return nullptr;
-    }
   }
   // reset intrusive node
   pkt->mNext = pkt;
@@ -1456,7 +1559,7 @@ SNetPacket* CNetUDPConnection::NewPacket(
   // payload length always set in header (even for control packets)
   pkt->header.mPayloadLength = static_cast<std::uint16_t>(size);
 
-  return pkt;
+  return *pkt;
 }
 
 /**
@@ -1521,15 +1624,22 @@ void CNetUDPConnection::SendPacket(
     gNetTraffic.resends.fetch_add(1, std::memory_order_relaxed);
   }
 
+  if (packet->header.mType == PT_Data && packet->header.mPayloadLength != 0 && packet->mResendCount == 0) {
+    mFirstSends[packet->header.mSequenceNumber % mFirstSends.size()] =
+      SFirstSend{nowUs, packet->header.mSequenceNumber, packet->header.mSerialNumber}; // issue #1472
+  }
+
   // Added in our engine implementation, issue #529 (net_DuplicateGapMs): a new DATA packet's copy is due a
-  // gap later while this connection has resent something lately; a resend marks the connection as lossy.
+  // gap later while this connection has lost something lately (`SDuplicates::Lossy`).
   if (packet->header.mType == PT_Data && packet->header.mPayloadLength != 0 && net_DuplicateGapMs > 0) {
     SDuplicateTable& t = Duplicates();
     const std::scoped_lock lock(t.mLock);
     SDuplicates& d = t.mByConnection[this];
     if (packet->mResendCount != 0) {
-      d.mLastResendUs = nowUs;
-    } else if (net_DuplicateLossySeconds <= 0 || nowUs - d.mLastResendUs < 1'000'000LL * net_DuplicateLossySeconds) {
+      if (packet->mResendCount == 1) {
+        d.mResent.push_back(SDuplicates::SResent{packet->header.mSequenceNumber, packet->header.mSerialNumber, nowUs});
+      }
+    } else if (d.Lossy(nowUs)) {
       d.mDue.push_back(SDuplicates::SDue{nowUs + 1000LL * net_DuplicateGapMs, packet->header.mSequenceNumber});
     }
   }
@@ -1594,6 +1704,12 @@ void CNetUDPConnection::SendDuplicate(
 )
 {
   packet->header.mInResponseTo = 0; // a later resend writes its own header (SendPacket)
+  {
+    SDuplicateTable& t = Duplicates();
+    const std::scoped_lock lock(t.mLock);
+    SDuplicates& d = t.mByConnection[this];
+    d.mCopies[d.mNextCopy++ % d.mCopies.size()] = SDuplicates::SCopy{packet->header.mSerialNumber, nowUs};
+  }
 
   sockaddr_in to{};
   to.sin_family = AF_INET;
@@ -1740,7 +1856,7 @@ void CNetUDPConnection::DispatchFromInput()
       // A peer can send any type byte; warn about the first few only.
       if (mUnroutedMessageCount < kMaxUnroutedMessageWarnings) {
         ++mUnroutedMessageCount;
-        fa::string host = NET_GetHostName(mAddr);
+        fa::string host = NET_GetDottedOctetFromUInt32(mAddr);
         scfa::Warnf(
           "No listener for message type %d received from %s:%d.", static_cast<unsigned>(msgType), host.c_str(), mPort
         );
@@ -1797,9 +1913,7 @@ void CNetUDPConnection::Debug()
 {
   const auto time = mConnector->GetTime();
   scfa::Logf("  CNetUDPConnection %p:", static_cast<const void*>(this));
-  const fa::string address = NET_GetDottedOctetFromUInt32(mAddr);
-  const fa::string hostname = NET_GetHostName(mAddr);
-  scfa::Logf("    remote host: %s[%s]:%d", hostname.c_str(), address.c_str(), mPort);
+  scfa::Logf("    remote host: %s", ToString().c_str());
   const char* state;
   fa::string stateBuffer;
   if (mState > kNetStateErrored) {

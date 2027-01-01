@@ -10,9 +10,11 @@
 #include "moho/sim/CPlatoon.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// CPlatoon registration runs from the earliest C++ initializer segment (binary
-// __xc_a) so the descriptor is preregistered before default-segment bootstrap
-// objects query CPlatoon RTTI during static initialization.
+/**
+ * CPlatoon registration runs from the earliest C++ initializer segment (binary
+ * __xc_a) so the descriptor is preregistered before default-segment bootstrap
+ * objects query CPlatoon RTTI during static initialization.
+ */
 namespace
 {
   [[nodiscard]] moho::CPlatoonTypeInfo* AcquireCPlatoonTypeInfo()

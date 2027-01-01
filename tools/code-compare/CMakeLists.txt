@@ -1,0 +1,25 @@
+# scfa_code_compare (Main.cpp): a project of its own, so that it is built without the game.
+
+# Engine addition: https://github.com/Draiget/scfa-re/issues/940
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
+cmake_minimum_required(VERSION ${_scfa_release})
+project(ScfaCodeCompare LANGUAGES CXX)
+
+get_filename_component(_scfa_root "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+list(APPEND CMAKE_MODULE_PATH "${_scfa_root}/cmake")
+include(ScfaPlatform)
+if(SCFA_PLATFORM_WINDOWS)
+  set(_scfa_process "${_scfa_root}/src/platform/windows/ProcessWindows.cpp")
+else()
+  set(_scfa_process "${_scfa_root}/src/platform/posix/ProcessPosix.cpp")
+endif()
+add_executable(scfa_code_compare Main.cpp Compare.cpp "${_scfa_process}")
+target_compile_features(scfa_code_compare PRIVATE cxx_std_23)
+target_include_directories(scfa_code_compare PRIVATE "${_scfa_root}/src")
+if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  target_compile_options(scfa_code_compare PRIVATE /EHsc /W4 /utf-8)
+  target_compile_definitions(scfa_code_compare PRIVATE _CRT_SECURE_NO_WARNINGS UNICODE _UNICODE)
+endif()
+if(SCFA_PLATFORM_WINDOWS)
+  target_link_libraries(scfa_code_compare PRIVATE ole32 shell32)
+endif()

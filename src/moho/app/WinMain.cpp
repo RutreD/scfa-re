@@ -23,6 +23,7 @@
 #include <optional>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <shellapi.h>
@@ -33,6 +34,8 @@
 #include "scfa/core/diagnostics/CrashReport.h"
 #include "scfa/core/diagnostics/ProbeWatch.h"
 #include "scfa/core/time/Timer.h"
+#include "scfa/core/utils/BackgroundLogFile.h"
+#include "scfa/gal/effects/EffectRuntime.h"
 #include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Error.hpp"
@@ -44,8 +47,11 @@
 #include "moho/console/CConFunc.h"
 #include "moho/core/CpuBudget.h"
 #include "moho/misc/StartupHelpers.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
-// crashtest lua_table_corrupt builds a raw VM.
+/**
+ * crashtest lua_table_corrupt builds a raw VM.
+ */
 extern "C" lua_State* lua_open();
 extern "C" int __cdecl _purecall();
 
@@ -78,10 +84,12 @@ extern "C" __declspec(allocate(".CRT$XIB")) int(__cdecl* const gQueryStartupInfo
 
 namespace
 {
-  // The allocation log (`/alloclog`, `SC_StartMemoryLog`): the open file, the
-  // lock every hook call takes, the re-entry guard that keeps the log's own
-  // allocations out of it, and the return addresses whose symbol line is
-  // already in the file - `MemHookAddr`.
+  /**
+   * The allocation log (`/alloclog`, `SC_StartMemoryLog`): the open file, the
+   * lock every hook call takes, the re-entry guard that keeps the log's own
+   * allocations out of it, and the return addresses whose symbol line is
+   * already in the file - `MemHookAddr`.
+   */
   std::FILE* sAllocLogFile = nullptr;
   CRITICAL_SECTION sAllocLogLock{};
   bool sInMemHook = false;
@@ -193,13 +201,9 @@ namespace
   }
 
   /**
-   * `scfa_crashtest <kind>` console command (deviation, documented): runs one
-   * crash path from inside the live game, where the sim and UI VMs exist -
-   * the report's Lua section then shows real frames instead of the empty
-   * registry a startup-only test produces.
+   * Delayed /crashtest state (namespace scope so the crash thread function
+   * can reach it).
    */
-  // Delayed /crashtest state (namespace scope so the crash thread function
-  // can reach it).
   struct DelayedCrashRequest
   {
     DWORD seconds = 0;
@@ -218,11 +222,49 @@ namespace
     return 0;
   }
 
+  /**
+   * `scfa_crashtest freeze [loop|loader]`: the window stands still for 25 s and goes on (FreezeWatch.h). It waits, or
+   * loops, or waits with the lock under which Windows loads libraries.
+   */
+  void FreezeWindow(
+    const std::string_view how
+  )
+  {
+    constexpr DWORD kMilliseconds = 25000;
+    if (how == "loop") {
+      const ULONGLONG end = ::GetTickCount64() + kMilliseconds;
+      while (::GetTickCount64() < end) {}
+      return;
+    }
+    using LockLoader = LONG(NTAPI*)(ULONG flags, ULONG * state, ULONG_PTR * cookie);
+    using UnlockLoader = LONG(NTAPI*)(ULONG flags, ULONG_PTR cookie);
+    const HMODULE ntdll = ::GetModuleHandleW(L"ntdll.dll");
+    const auto lock = reinterpret_cast<LockLoader>(::GetProcAddress(ntdll, "LdrLockLoaderLock"));
+    const auto unlock = reinterpret_cast<UnlockLoader>(::GetProcAddress(ntdll, "LdrUnlockLoaderLock"));
+    ULONG_PTR cookie = 0;
+    const bool locked = how == "loader" && lock != nullptr && unlock != nullptr && lock(0, nullptr, &cookie) >= 0;
+    ::Sleep(kMilliseconds);
+    if (locked) {
+      (void)unlock(0, cookie);
+    }
+  }
+
+  /**
+   * `scfa_crashtest <kind>` console command (deviation, documented): runs one
+   * crash path from inside the live game, where the sim and UI VMs exist -
+   * the report's Lua section then shows real frames instead of the empty
+   * registry a startup-only test produces.
+   */
   void SC_ScfaCrashTest(
     const fa::vector<fa::string>& args
   )
   {
     const fa::string* const kindToken = moho::ConCommandArg(args, 1u);
+    if (kindToken != nullptr && *kindToken == "freeze") {
+      const fa::string* const how = moho::ConCommandArg(args, 2u);
+      FreezeWindow(how != nullptr ? how->c_str() : "");
+      return;
+    }
     RunCrashTest((kindToken != nullptr) ? kindToken->c_str() : "nullread");
   }
 
@@ -237,20 +279,26 @@ namespace
     func_CleanupAllocLoc();
   }
 
-  /// Help text of the `SC_StartMemoryLog` console command.
+  /**
+   * Help text of the `SC_StartMemoryLog` console command.
+   */
   constexpr const char* kConsoleStartupSCStartMemoryLogDescription = "Start up memory logging to filename";
 
   moho::CConFunc
     gCConFunc_SC_StartMemoryLog("SC_StartMemoryLog", kConsoleStartupSCStartMemoryLogDescription, &SC_StartMemoryLog);
 
-  /// Help text of the `SC_StopMemoryLog` console command.
+  /**
+   * Help text of the `SC_StopMemoryLog` console command.
+   */
   constexpr const char* kConsoleStartupSCStopMemoryLogDescription = "Stop memory logging";
 
   moho::CConFunc
     gCConFunc_SC_StopMemoryLog("SC_StopMemoryLog", kConsoleStartupSCStopMemoryLogDescription, &SC_StopMemoryLog);
 
-  // New engine functionality (documented deviation), registered the same
-  // way as the memory-log pair above.
+  /**
+   * New engine functionality (documented deviation), registered the same
+   * way as the memory-log pair above.
+   */
   moho::CConFunc
     gCConFunc_ScfaCrashTest("scfa_crashtest", "Crash the game on purpose to test the crash report", &SC_ScfaCrashTest);
 
@@ -282,7 +330,7 @@ namespace
     } else if (kind != nullptr && std::strcmp(kind, "intdiv") == 0) {
       volatile int zero = 0;
       volatile int one = 1;
-      (void)(one / zero);
+      one = one / zero; // stored, or the compiler drops the division
     } else if (kind != nullptr && std::strcmp(kind, "purecall") == 0) {
       // Directly into the CRT purecall handler (the same one CrashHooks installs its logger under); a
       // constructed-dangling-vtable route is UB-shaped and less deterministic than the handler itself.
@@ -294,6 +342,10 @@ namespace
       std::abort(); // the self-test log is in scfa_diag.log and the report
     } else if (kind != nullptr && std::strcmp(kind, "terminate") == 0) {
       throw std::runtime_error("crashtest: uncaught exception");
+    } else if (kind != nullptr && std::strcmp(kind, "die") == 0) {
+      scfa::Die("crashtest: die"); // the end of a lost graphics device
+    } else if (kind != nullptr && std::strcmp(kind, "abort") == 0) {
+      std::abort();
     } else if (kind != nullptr && std::strcmp(kind, "lua_table_corrupt") == 0) {
       // Build a VM, plant the stray-write signature in its globals table,
       // then fault: proves the Lua section finds the VM and flags the
@@ -500,6 +552,7 @@ int WINAPI WinMain(
   }
 
   scfa::SetDieHandler(&FatalErrorDieHandler);
+  scfa::RefusalsEndTheProgram();
 
   // Added in our engine implementation: how the game was started (moho/app/OutsideLaunch.h). A launcher this
   // engine refuses, or another program running the lobby of a copy that isn't an official release on the game's
@@ -525,7 +578,9 @@ int WINAPI WinMain(
     }
     // Changed in our engine implementation: through the CPU budget, so the worker pools size to the
     // one CPU (CpuBudget.h).
-    (void)moho::SetProcessCpus(selectedMask);
+    if (!moho::SetProcessCpus(selectedMask)) {
+      scfa::Logf("/singleproc: the system did not give every thread of the game the one CPU");
+    }
   }
 
   if (moho::CFG_GetArgOption("/purgecache", 0, nullptr)) {
@@ -553,11 +608,15 @@ int WINAPI WinMain(
     formatted << "file : " << galError.GetFile() << "(" << galError.GetLine() << ")\n";
     formatted << "error: " << galError.what();
     scfa::Die("GAL failure: %s", formatted.str().c_str());
+  } catch (const std::bad_alloc& refusal) {
+    scfa::EndGameForRefusedMemory(refusal);
   } catch (const std::exception& ex) {
     scfa::Die("Unhandled C++ error:\n\n%s", ex.what());
   }
 
   ConfigureAccessibilitySystemParameters(true);
   (void)TryLaunchMediaCenterIfRequested();
+  scfa::gal::effects::StopShaderWorkers();
+  scfa::StopBackgroundLog();
   return exitCode;
 }

@@ -34,7 +34,7 @@ namespace moho
 
   std::uint64_t gCollidePlacesVersion = 0u;
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_MotionPrepass
   namespace
   {
     struct SSlot
@@ -42,6 +42,7 @@ namespace moho
       const CUnitMotion* mMotion = nullptr;
       moho::math::Box3f mBox{};
       EEntityType mFlags = ENTITYTYPE_Unit;
+      SGatherArea mArea; // sim_GatherAreaStamps
       scfa::core::FastVectorN<CollisionResult, 10> mHits;
     };
 
@@ -52,8 +53,10 @@ namespace moho
     const CEntityFlatList* sFlat = nullptr;
     COGrid* sGrid = nullptr;
     std::uint64_t sVersion = 0u;
+    SGatherStart sStart; // sim_GatherAreaStamps
     std::uint32_t sTick = 0u;
     std::uint64_t sTaken = 0u;
+    std::uint64_t sTakenByArea = 0u; // of sTaken: something had changed, but nowhere the gather looked
     std::uint64_t sStale = 0u;
     std::uint64_t sMissed = 0u;
     std::uint64_t sMismatch = 0u;
@@ -82,11 +85,14 @@ namespace moho
         return;
       }
       sGrid->CollectEntitiesInBox(slot.mHits, slot.mFlags, slot.mBox);
+      slot.mArea = sStart.mPeriod != 0u ? sGrid->AreaOfBox(slot.mBox) : SGatherArea{};
       slot.mMotion = motion;
       motion->mPrepassSlot = static_cast<std::uint32_t>(index);
     }
 
-    /// Field by field, floats by their bits: the padding inside a hit holds whatever the stack held.
+    /**
+     * Field by field, floats by their bits: the padding inside a hit holds whatever the stack held.
+     */
     [[nodiscard]] bool SameHit(
       const CollisionResult& a,
       const CollisionResult& b
@@ -128,6 +134,7 @@ namespace moho
     sFlat = flat;
     sGrid = sim.mOGrid;
     sVersion = gCollidePlacesVersion;
+    sStart = sGrid->mEntityOccupationManager.BeginAreaStamps();
     sTick = sim.mCurTick;
     CSimWorkerPool::Get().ParallelFor(count, 32u, [](const std::size_t begin, const std::size_t end) {
       for (std::size_t i = begin; i < end; ++i) {
@@ -137,8 +144,10 @@ namespace moho
     sCount = count;
     if (sim.mCurTick % 5000u == 0u && sTaken + sStale + sMissed != 0u) {
       scfa::Logf(
-        "sim_MotionPrepass: %llu gathers taken, %llu out of date, %llu not prepared, %llu mismatched",
+        "sim_MotionPrepass: %llu gathers taken (%llu after a change elsewhere), %llu out of date, %llu not prepared, "
+        "%llu mismatched",
         static_cast<unsigned long long>(sTaken),
+        static_cast<unsigned long long>(sTakenByArea),
         static_cast<unsigned long long>(sStale),
         static_cast<unsigned long long>(sMissed),
         static_cast<unsigned long long>(sMismatch)
@@ -155,9 +164,19 @@ namespace moho
     }
   }
 
-  void MOTION_EndStage()
+  std::size_t MOTION_NotedQueries() noexcept
+  {
+    return sNoted.size();
+  }
+
+  void MOTION_EndStage(
+    Sim& sim
+  )
   {
     sCount = 0u;
+    if (sim.mOGrid != nullptr) {
+      sim.mOGrid->mEntityOccupationManager.EndAreaStamps();
+    }
   }
 
   bool MOTION_TakeSurfaceHits(
@@ -182,10 +201,15 @@ namespace moho
       return false;
     }
     slot.mMotion = nullptr; // one use
-    if (sVersion != gCollidePlacesVersion || slot.mFlags != flags || std::memcmp(&slot.mBox, &box, sizeof(box)) != 0) {
+    const bool unchanged = sVersion == gCollidePlacesVersion;
+    if (
+      slot.mFlags != flags || std::memcmp(&slot.mBox, &box, sizeof(box)) != 0 ||
+      (!unchanged && !sGrid->mEntityOccupationManager.AreaUnchanged(slot.mArea, flags, sStart))
+    ) {
       ++sStale;
       return false;
     }
+    sTakenByArea += unchanged ? 0u : 1u;
     ++sTaken;
     if (sim_MotionPrepassCheck) {
       sGrid->CollectEntitiesInBox(out, flags, box);
@@ -213,7 +237,15 @@ namespace moho
   )
   {}
 
-  void MOTION_EndStage() {}
+  void MOTION_EndStage(
+    Sim&
+  )
+  {}
+
+  std::size_t MOTION_NotedQueries() noexcept
+  {
+    return 0u;
+  }
 
   void MOTION_NoteQuery(
     const CUnitMotion&

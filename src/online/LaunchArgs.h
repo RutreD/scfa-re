@@ -18,7 +18,9 @@
 
 namespace scfa::online
 {
-  /** One rating of the signed-in player (the lobby's player record, "ratings"). */
+  /**
+   * One rating of the signed-in player (the lobby's player record, "ratings").
+   */
   struct LaunchRating
   {
     double mean = 0.0;
@@ -26,21 +28,27 @@ namespace scfa::online
     int games = 0;
   };
 
-  /** The signed-in player as the lobby describes them (welcome's "me", or their player_info). */
+  /**
+   * The signed-in player as the lobby describes them (welcome's "me", or their player_info).
+   */
   struct LaunchPlayer
   {
     std::string login;
     std::string id;
     std::string country;
     std::string clan;
-    /// The picture FAF gave the player ("avatar": a 40x20 image on the content server) and what it is for; empty
-    /// for a player without one.
+    /**
+     * The picture FAF gave the player ("avatar": a 40x20 image on the content server) and what it is for; empty
+     * for a player without one.
+     */
     std::string avatarUrl;
     std::string avatarTip;
     std::map<std::string, LaunchRating> ratings; ///< by rating type: global, ladder_1v1, tmm_2v2...
   };
 
-  /** What `game_launch` says (FAForever/server lobbyconnection.py _prepare_launch_game, types.py GameLaunchOptions). */
+  /**
+   * What `game_launch` says (FAForever/server lobbyconnection.py _prepare_launch_game, types.py GameLaunchOptions).
+   */
   struct GameLaunch
   {
     std::vector<std::string> serverArgs; ///< "args", each as text: ["/numgames", "12"]
@@ -53,13 +61,17 @@ namespace scfa::online
     std::optional<int> team;
     std::optional<int> expectedPlayers;
     std::optional<int> mapPosition;
-    /// "mapname": the map's folder (dualgap_adaptive.v0014, scmp_009, neroxis_map_generator_...). The server names it
-    /// for the games it sets up itself (matchmaker), never for a custom game's join; empty then.
+    /**
+     * "mapname": the map's folder (dualgap_adaptive.v0014, scmp_009, neroxis_map_generator_...). The server names it
+     * for the games it sets up itself (matchmaker), never for a custom game's join; empty then.
+     */
     std::string mapName;
     std::vector<std::pair<std::string, std::string>> gameOptions;
   };
 
-  /** What this program adds: where the match's launcher link and replay go, and our own network's switches. */
+  /**
+   * What this program adds: where the match's launcher link and replay go, and our own network's switches.
+   */
   struct LaunchLocal
   {
     std::uint16_t replayPort = 0; ///< 0: no /savereplay
@@ -68,11 +80,24 @@ namespace scfa::online
     bool nativeNet = true;
     bool forceRelay = false; ///< the ICE session's forceRelay
     std::string bindAddress; ///< /nativenetbind; empty: none
+    /**
+     * Where the game keeps the private key of its seat (/rejoinkeyfile), so that it can come back to the match after
+     * a crash; empty: no way back.
+     */
+    std::string seatKeyFile;
   };
 
   [[nodiscard]] LaunchPlayer ReadLaunchPlayer(const JsonNode& record);
   [[nodiscard]] GameLaunch ReadGameLaunch(const JsonNode& message);
-  /** The match's switches; `player` may be null (no record yet: the default rating pair). */
+
+  /**
+   * Whether FAF's match_cancelled names the game of `launch`. An id that is missing or null names none.
+   */
+  [[nodiscard]] bool CancelsLaunch(const JsonNode& message, const GameLaunch& launch);
+
+  /**
+   * The match's switches; `player` may be null (no record yet: the default rating pair).
+   */
   [[nodiscard]] std::vector<std::string>
   BuildLaunchArgs(const GameLaunch& launch, const LaunchPlayer* player, const LaunchLocal& local);
   /**

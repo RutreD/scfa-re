@@ -9,11 +9,15 @@ import { actions, cpuLoad, displayName, emit, RUNNING, store } from "./plane/sto
 const POLL_MS = 2000;
 const METRICS_MS = 4000;
 const REQUEST_MS = 5000;
-/** How much history the store keeps for the top bar and the overview. */
+/**
+ * How much history the store keeps for the top bar and the overview.
+ */
 export const RECENT_SECONDS = 600;
 
 export interface HostCallbacks {
-  /** Each poll's outcome: null when the host answered, else why not (and whether the token was refused). */
+  /**
+   * Each poll's outcome: null when the host answered, else why not (and whether the token was refused).
+   */
   onHealth(error: string | null, unauthorized: boolean): void;
 }
 
@@ -21,11 +25,15 @@ export interface HostEvent {
   at: number;
   tone: "ok" | "bad" | "warn" | "info";
   text: string;
-  /** The lobby it is about, for a link. */
+  /**
+   * The lobby it is about, for a link.
+   */
   lobby?: string;
 }
 
-/** What changed while the page watched, newest first. */
+/**
+ * What changed while the page watched, newest first.
+ */
 export const recentEvents: HostEvent[] = [];
 
 let callbacks: HostCallbacks | null = null;
@@ -47,7 +55,9 @@ const STATE_EVENT: Record<string, [HostEvent["tone"], string]> = {
   stopped: ["info", "was stopped"],
 };
 
-/** Compares the new answer with the last one and remembers what changed. */
+/**
+ * Compares the new answer with the last one and remembers what changed.
+ */
 function diff(before: { lobbies: Lobby[]; queue: QueueItem[]; pool: boolean | null }, after: { lobbies: Lobby[]; queue: QueueItem[]; pool: boolean | null }): void {
   const old = new Map(before.lobbies.map((lobby) => [lobby.id, lobby]));
   for (const lobby of after.lobbies) {
@@ -66,7 +76,9 @@ function diff(before: { lobbies: Lobby[]; queue: QueueItem[]; pool: boolean | nu
   if (before.pool !== null && after.pool !== null && before.pool !== after.pool) remember({ tone: "info", text: `Player hosting was turned ${after.pool ? "on" : "off"}` });
 }
 
-/** Without the host's metrics: one sample per poll, from the machine's answer, the last 10 minutes. */
+/**
+ * Without the host's metrics: one sample per poll, from the machine's answer, the last 10 minutes.
+ */
 function sampleFromPoll(info: HostInfo, lobbies: Lobby[]): void {
   const now = Math.round(Date.now() / 1000);
   const m: Metrics = store.metrics ?? { t: [], cpu: [], mem_used_mb: [], net: {}, nodes: {}, lobbies: {} };
@@ -176,7 +188,9 @@ async function pollMetrics(): Promise<void> {
 
 actions.refresh = (): void => void poll();
 
-/** Shows this host: its first answer, then polls until `stopHost`. */
+/**
+ * Shows this host: its first answer, then polls until `stopHost`.
+ */
 export function startHost(api: HostApi, info: HostInfo, events: HostCallbacks): void {
   stopHost();
   store.mode = "host";

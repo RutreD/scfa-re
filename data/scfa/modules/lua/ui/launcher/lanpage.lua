@@ -1,13 +1,18 @@
 -- The launcher's LAN page: games hosted on this network (found by the engine's discovery service, as FAF's LAN screen
 -- finds them), hosting one, and connecting to a game by its address. Joining and hosting open FAF's own lobby
--- (lobby.lua CreateLobby / JoinGame / HostGame) on a launcher screen; leaving the lobby comes back here.
+-- (lobby.lua CreateLobby / JoinGame / HostGame) on a launcher screen; leaving the lobby comes back here. A co-op
+-- mission is hosted and joined on FAF's co-op files, any other game on its usual ones: the game goes to those first
+-- (Launcher:RestartOn) and on with the lobby (view:Play).
 
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Group = import('/lua/maui/group.lua').Group
 local Prefs = import('/lua/user/prefs.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
+EngineSays = Lang.EngineSays
+local GameCards = import('/scfa/modules/lua/ui/launcher/gamecards.lua')
 local JoinObserve = import('/scfa/modules/lua/ui/launcher/joinobserve.lua')
+local SwitchMod = import('/scfa/modules/lua/ui/launcher/switchmod.lua')
 local T = Lang.T
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local UI = import('/scfa/modules/lua/ui/core/ui.lua')
@@ -41,6 +46,26 @@ local function PortOf(field)
         return nil
     end
     return port
+end
+
+local function Status()
+    return rawget(_G, 'FafOnline_Status') and FafOnline_Status() or {}
+end
+
+--- The "co-op mission" choice of a dialog at `down`: none when FAF's co-op files aren't on this computer.
+local function CoopChoice(panel, down)
+    if not GameCards.ModFiles('coop', Status()) then
+        return nil
+    end
+    local choice = Theme.Checkbox(panel, T('Co-op mission'), function() end)
+    LayoutHelpers.AtLeftTopIn(choice, panel, 26, down)
+    choice:SetOn(Status().loadedMod == 'coop')
+    return choice
+end
+
+--- The featured mod a dialog's game is for.
+local function ModOf(dialog)
+    return dialog.coop and dialog.coop.on and 'coop' or SwitchMod.ModForMaps(Status())
 end
 
 --- A dialog over the launcher: title, its fields (built by fill(panel, dialog)), a line for what went wrong, and the
@@ -271,6 +296,50 @@ function Build(launcher, page)
         end, true)
     end
 
+    --- Opens FAF's lobby for `action` on the files of its featured mod `mod`: at once, or when the launcher comes back
+    --- on those files (Launcher:Resume). Its fields are plain values, as a new start of the game keeps no others.
+    function view:Play(action)
+        local loaded = Status().loadedMod or ''
+        if loaded ~= '' and action.mod ~= '' and action.mod ~= loaded then
+            local ok, why = launcher:RestartOn(action.mod, action)
+            if not ok then
+                self:Say(EngineSays(why))
+            end
+            return
+        end
+        if action.host then
+            local scenario = Prefs.GetFromCurrentProfile('LastScenario')
+            local default = import('/lua/ui/uiutil.lua').defaultScenario
+            if action.mod == 'coop' then
+                -- The last map played is a skirmish's as a rule. Co-op's own default names a mission without its
+                -- version, which no folder has: the first one on this computer (co-op's map list has only missions).
+                local MapUtil = import('/lua/ui/maputil.lua')
+                local last = scenario and MapUtil.LoadScenario(scenario)
+                if not last or last.type ~= 'campaign_coop' then
+                    local first = MapUtil.EnumerateSkirmishScenarios()[1]
+                    scenario = first and first.file
+                end
+            end
+            LOG('LAUNCHER: hosting the LAN game ' .. action.title .. ' on port ' .. tostring(action.port))
+            self:OpenLobby('LAN game', function(lobby, host, back)
+                lobby.CreateLobby('UDP', action.port, action.name, nil, nil, host, back)
+                lobby.HostGame(action.title, scenario or default, false)
+            end)
+            return
+        end
+        -- FAF's lobby.JoinGame takes `observe` but seats everyone as a player: the room view moves this one
+        -- (issue #753, joinobserve.lua).
+        if action.observe then
+            JoinObserve.Request(action.address)
+        else
+            JoinObserve.Clear()
+        end
+        self:OpenLobby('LAN game', function(lobby, host, back)
+            lobby.CreateLobby(action.protocol, 0, action.name, nil, nil, host, back)
+            lobby.JoinGame(action.address, action.observe)
+        end)
+    end
+
     function view:Join(game, observe)
         local name = self:PlayerName()
         if not name or not game then
@@ -278,17 +347,10 @@ function Build(launcher, page)
         end
         LOG('LAUNCHER: joining the LAN game ' .. tostring(game.GameName) .. ' at ' .. tostring(game.Address) ..
             (observe and ' to watch' or ''))
-        -- FAF's lobby.JoinGame takes `observe` but seats everyone as a player: the room view moves this one
-        -- (issue #753, joinobserve.lua).
-        if observe then
-            JoinObserve.Request(game.Address)
-        else
-            JoinObserve.Clear()
-        end
-        self:OpenLobby('LAN game', function(lobby, host, back)
-            lobby.CreateLobby(game.Protocol or 'UDP', 0, name, nil, nil, host, back)
-            lobby.JoinGame(game.Address, observe)
-        end)
+        -- What the network says picks between the two alone: any other mod's name in it changes no files.
+        local mod = game.ScfaMod == 'coop' and 'coop' or SwitchMod.ModForMaps(Status())
+        self:Play({ kind = 'lan', mod = mod, name = name,
+            address = game.Address, protocol = game.Protocol or 'UDP', observe = observe and true or false })
     end
 
     --- The host dialog: the game's name, a port or any free one.
@@ -296,7 +358,7 @@ function Build(launcher, page)
         if self.dialog then
             self.dialog:Close()
         end
-        self.dialog = Dialog(launcher, T('Host a LAN game'), 330, T('Host game'), 'plus', function(panel, dialog)
+        self.dialog = Dialog(launcher, T('Host a LAN game'), 374, T('Host game'), 'plus', function(panel, dialog)
             dialog.gameName = Theme.TextField(panel, 428, T('A name others see in their list'), nil, 40)
             LayoutHelpers.AtLeftTopIn(dialog.gameName, panel, 26, 92)
             Labelled(panel, T('Game name'), dialog.gameName)
@@ -314,6 +376,7 @@ function Build(launcher, page)
             dialog.anyPort.Left:Set(function() return dialog.port.Right() + Scale(18) end)
             LayoutHelpers.AtVerticalCenterIn(dialog.anyPort, dialog.port)
             dialog.anyPort:SetOn(Prefs.GetFromCurrentProfile('scfa_lan_any_port') ~= false)
+            dialog.coop = CoopChoice(panel, 220)
         end, function(dialog) view:Host(dialog) end)
         return self.dialog
     end
@@ -338,14 +401,10 @@ function Build(launcher, page)
             Prefs.SetToCurrentProfile('LastPort', port)
         end
         Prefs.SetToCurrentProfile('last_game_name', gameName)
-        local scenario = Prefs.GetFromCurrentProfile('LastScenario') or import('/lua/ui/uiutil.lua').defaultScenario
-        LOG('LAUNCHER: hosting the LAN game ' .. gameName .. ' on port ' .. tostring(port))
+        local mod = ModOf(dialog)
         dialog:Close()
         self.dialog = false
-        self:OpenLobby('LAN game', function(lobby, host, back)
-            lobby.CreateLobby('UDP', port, name, nil, nil, host, back)
-            lobby.HostGame(gameName, scenario, false)
-        end)
+        self:Play({ kind = 'lan', mod = mod, host = true, name = name, title = gameName, port = port })
     end
 
     --- The address dialog: an IP address or host name, and its port.
@@ -353,7 +412,7 @@ function Build(launcher, page)
         if self.dialog then
             self.dialog:Close()
         end
-        self.dialog = Dialog(launcher, T('Connect by address'), 260, T('Connect'), 'arrowRight', function(panel, dialog)
+        self.dialog = Dialog(launcher, T('Connect by address'), 304, T('Connect'), 'arrowRight', function(panel, dialog)
             dialog.address = Theme.TextField(panel, 296, T('IP address or host name'), 'globe', 60)
             LayoutHelpers.AtLeftTopIn(dialog.address, panel, 26, 92)
             Labelled(panel, T('Address'), dialog.address)
@@ -369,6 +428,7 @@ function Build(launcher, page)
             Labelled(panel, T('Port'), dialog.port)
             dialog.port.edit:SetText(Prefs.GetFromCurrentProfile('last_dc_port') or '')
             dialog.port:Refresh()
+            dialog.coop = CoopChoice(panel, 146)
         end, function(dialog) view:Connect(dialog) end)
         return self.dialog
     end
@@ -394,13 +454,10 @@ function Build(launcher, page)
         Prefs.SetToCurrentProfile('last_dc_ipaddress', address)
         Prefs.SetToCurrentProfile('last_dc_port', tostring(port))
         LOG('LAUNCHER: connecting to ' .. tostring(valid))
-        JoinObserve.Clear()
+        local mod = ModOf(dialog)
         dialog:Close()
         self.dialog = false
-        self:OpenLobby('LAN game', function(lobby, host, back)
-            lobby.CreateLobby('UDP', 0, name, nil, nil, host, back)
-            lobby.JoinGame(valid, false)
-        end)
+        self:Play({ kind = 'lan', mod = mod, name = name, address = valid, protocol = 'UDP', observe = false })
     end
 
     --- The games this game version can join, by name.
@@ -445,8 +502,8 @@ function Build(launcher, page)
                 Theme.SetText(row.name, tostring(game.GameName or T('A LAN game')))
                 Theme.SetText(row.map, scenario and LOC(scenario.name) or
                     (folder ~= '' and folder or T('A map not on this computer')))
-                Theme.SetText(row.where, T('Hosted by %s at %s', tostring(game.Hostname or '?'),
-                    tostring(game.Address or '?')))
+                Theme.SetText(row.where, (game.ScfaMod == 'coop' and T('Co-op mission') .. '  ·  ' or '') ..
+                    T('Hosted by %s at %s', tostring(game.Hostname or '?'), tostring(game.Address or '?')))
                 Theme.SetText(row.players, most > 0 and string.format('%d / %d', game.PlayerCount or 0, most) or
                     tostring(game.PlayerCount or 0))
                 local watch = options.AllowObservers and true or false

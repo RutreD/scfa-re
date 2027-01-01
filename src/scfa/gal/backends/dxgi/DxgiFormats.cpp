@@ -14,11 +14,13 @@ namespace scfa::gal::dxgi
       DXGI_FORMAT dxgi;
     };
 
-    // gal texture formats are the D3D9 ones (`kD3D9FormatToMohoPairs` in the
-    // D3D9 backend): 1 R8G8B8, 2 A8R8G8B8, 3 X8R8G8B8, 4 R5G6B5, 5 A8, 6 L8,
-    // 7 A8L8, 8..12 DXT1..DXT5, 13 R16F, 14 G16R16F, 15 A16B16G16R16F,
-    // 16 R32F, 17 G32R32F, 18 A32B32G32R32F. The first entry for a gal format
-    // is the one created; the rest only map back.
+    /**
+     * gal texture formats are the D3D9 ones (`kD3D9FormatToMohoPairs` in the
+     * D3D9 backend): 1 R8G8B8, 2 A8R8G8B8, 3 X8R8G8B8, 4 R5G6B5, 5 A8, 6 L8,
+     * 7 A8L8, 8..12 DXT1..DXT5, 13 R16F, 14 G16R16F, 15 A16B16G16R16F,
+     * 16 R32F, 17 G32R32F, 18 A32B32G32R32F. The first entry for a gal format
+     * is the one created; the rest only map back.
+     */
     constexpr FormatPair kTextureFormats[] = {
       {2U, DXGI_FORMAT_B8G8R8A8_UNORM},
       {3U, DXGI_FORMAT_B8G8R8X8_UNORM},

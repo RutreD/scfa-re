@@ -17,6 +17,7 @@ namespace scfa
 namespace scfa::HaStar
 {
   class ClusterMap;
+  struct OccupationData;
 } // namespace scfa::HaStar
 
 namespace moho
@@ -24,6 +25,7 @@ namespace moho
   class COGrid;
   class IPathTraveler;
   class PathTables;
+  struct SNamedFootprint;
   struct SRuleFootprintsBlueprint;
 
   /**
@@ -42,6 +44,10 @@ namespace moho
     struct Impl;
     struct ImplBase;
 
+  private:
+    bool WorkOn(int& budget, bool mayLeave);
+
+  public:
     /**
      * An empty queue with no `Impl`: the form reflection builds before a load
      * installs one. Inlined into `PathQueueTypeInfo::NewRef` and `::CtrRef`.
@@ -79,6 +85,12 @@ namespace moho
      * the work actually performed.
      */
     void Work(int& budget);
+
+    /**
+     * Added in our engine implementation (sim_PathWorkLater): as `Work`, but returns false as soon as the next search
+     * still runs ahead on a worker; called again with what is left of `budget` it goes on there.
+     */
+    [[nodiscard]] bool WorkWhileReady(int& budget);
 
     /**
      * Runs one path query for `traveller` to completion right now, on scratch
@@ -145,7 +157,9 @@ namespace moho
      */
     [[nodiscard]] std::int32_t FootprintOfClusterMap(const scfa::HaStar::ClusterMap* map) const;
 
-    /** Added in our engine implementation: how many footprints `ClusterMapForFootprint` knows. */
+    /**
+     * Added in our engine implementation: how many footprints `ClusterMapForFootprint` knows.
+     */
     [[nodiscard]] std::int32_t FootprintCount() const;
 
     /**
@@ -158,4 +172,17 @@ namespace moho
   private:
     Impl* mImpl;
   };
+
+  extern bool sim_PathOccupancyRows;
+
+  /**
+   * Added in our engine implementation: the places of the 9 by 9 from (`worldX`, `worldY`) a footprint can stand on.
+   */
+  void PATH_ReadOccupancy(
+    COGrid& grid,
+    SNamedFootprint& footprint,
+    int worldX,
+    int worldY,
+    scfa::HaStar::OccupationData& outData
+  );
 } // namespace moho

@@ -29,33 +29,55 @@ namespace platform::touch
   class Rail
   {
   public:
-    /// A press shorter than this, which no action used and which stayed on the button, is a tap.
+    /**
+     * A press shorter than this, which no action used and which stayed on the button, is a tap.
+     */
     static constexpr Millis kTapMilliseconds = 300;
-    /// How long a held button still counts after it went up.
+    /**
+     * How long a held button still counts after it went up.
+     */
     static constexpr Millis kLiftMilliseconds = 150;
 
-    /// How a button looks (Look): idle, held, or lit for the next action.
+    /**
+     * How a button looks (Look): idle, held, or lit for the next action.
+     */
     static constexpr int kIdle = 0;
     static constexpr int kHeld = 1;
     static constexpr int kLit = 2;
 
-    /// `bit`: one of TouchInput's kRail bits.
+    /**
+     * `bit`: one of TouchInput's kRail bits.
+     */
     void Press(int bit, Millis time);
-    /// `stayed`: the finger went up on the button, without having moved away.
+    /**
+     * `stayed`: the finger went up on the button, without having moved away.
+     */
     void Release(int bit, Millis time, bool stayed);
-    /// The system took the finger: no tap, and no lift whose moment after counts.
+    /**
+     * The system took the finger: no tap, and no lift whose moment after counts.
+     */
     void Cancel(int bit);
-    /// The kRail bits that count for an action now.
+    /**
+     * The kRail bits that count for an action now.
+     */
     [[nodiscard]] int Counting(Millis time) const;
-    /// The kRail bits held or lit, as the handle shows them.
+    /**
+     * The kRail bits held or lit, as the handle shows them.
+     */
     [[nodiscard]] int Shown() const;
-    /// How the button of `bit` looks: held while a finger is on it, also where it was lit before (the finger's press
-    /// may yet put it out); lit while it waits for the next action; else idle, also in the moment after a lift.
+    /**
+     * How the button of `bit` looks: held while a finger is on it, also where it was lit before (the finger's press
+     * may yet put it out); lit while it waits for the next action; else idle, also in the moment after a lift.
+     */
     [[nodiscard]] int Look(int bit) const;
     [[nodiscard]] bool Held(int bit) const;
-    /// All out, as if none had been touched: the rail is put away.
+    /**
+     * All out, as if none had been touched: the rail is put away.
+     */
     void Clear();
-    /// An action used these: a held one counts as used, a lit one goes out, and the moment after a lift is spent.
+    /**
+     * An action used these: a held one counts as used, a lit one goes out, and the moment after a lift is spent.
+     */
     void Used(int bits);
 
   private:

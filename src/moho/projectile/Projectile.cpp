@@ -56,8 +56,10 @@
 
 namespace moho
 {
-  // `dbg_Projectile` is the `TConVar<bool>` debug toggle registered by
-  // ProjectileStartupRegistrations.cpp (`gTConVar_dbg_Projectile`).
+  /**
+   * `dbg_Projectile` is the `TConVar<bool>` debug toggle registered by
+   * ProjectileStartupRegistrations.cpp (`gTConVar_dbg_Projectile`).
+   */
   extern bool dbg_Projectile;
 } // namespace moho
 
@@ -67,8 +69,10 @@ namespace
   constexpr float kProjectileUnsetValue = -1.0f;
   constexpr float kProjectileBounceVelocityDampingDefault = 0.5f;
 
-  // Pops the top task off the entity's own CTask-subobject owner thread, deleting it only when the thread owns it.
-  // Mirrors the inline teardown the projectile ctor performs after each immediate Entity::Destroy().
+  /**
+   * Pops the top task off the entity's own CTask-subobject owner thread, deleting it only when the thread owns it.
+   * Mirrors the inline teardown the projectile ctor performs after each immediate Entity::Destroy().
+   */
   void PopOwnedTaskThreadTop(
     moho::Entity* const entity
   ) noexcept
@@ -94,14 +98,22 @@ namespace
   }
 
   constexpr float kProjectileTickSeconds = 0.1f;
-  // Blend fraction for the 0.05f half-tick position advance.
+  /**
+   * Blend fraction for the 0.05f half-tick position advance.
+   */
   constexpr float kProjectileHalfTickBlend = 0.05f;
-  // Turn rate (degrees/second) -> radians per 0.1s tick.
+  /**
+   * Turn rate (degrees/second) -> radians per 0.1s tick.
+   */
   constexpr float kProjectileTurnDegToRadPerTick = 0.0017453292f;
-  // Terrain-bounce velocity retention on each ground hit.
+  /**
+   * Terrain-bounce velocity retention on each ground hit.
+   */
   constexpr float kProjectileBounceInterpDamp = 0.94999999f;
 
-  // MotionTick's max-speed cap.
+  /**
+   * MotionTick's max-speed cap.
+   */
   void ClampVectorToMaxLength(
     moho::math::Vector3f& vec,
     const float maxLength
@@ -110,8 +122,10 @@ namespace
     (void)moho::VecLimitLengthTo(&vec, maxLength);
   }
 
-  // Returns the component of `vector` along `axis` (axis * dot(vector,axis)/|axis|^2); zero when `axis` is degenerate.
-  // Used by UpdateTracking's velocity-align to snap velocity onto the new forward axis.
+  /**
+   * Returns the component of `vector` along `axis` (axis * dot(vector,axis)/|axis|^2); zero when `axis` is degenerate.
+   * Used by UpdateTracking's velocity-align to snap velocity onto the new forward axis.
+   */
   [[nodiscard]] moho::math::Vector3f ProjectVectorOntoAxisLocal(
     const moho::math::Vector3f& axis,
     const moho::math::Vector3f& vector
@@ -214,15 +228,17 @@ namespace moho
 
   namespace
   {
-    // Randomized physics scalar: base + symmetric random in [-range, +range]. The twister word is never rounded to
-    // float on its own (the blueprint GetRandom* helpers are not called).
+    /**
+     * Randomized physics scalar: base + symmetric random in [-range, +range]. The twister word is never rounded to
+     * float on its own (the blueprint GetRandom* helpers are not called).
+     */
     [[nodiscard]] float RandomSymmetricAround(
       CRandomStream* const rng,
       const float base,
       const float range
     ) noexcept
     {
-      return rng->FRand(-range, range) + base;
+      return rng->FRand(platform::Minus(range), range) + base;
     }
   } // namespace
 
@@ -425,7 +441,7 @@ namespace moho
       mVarDat.mScale.z = scale;
     }
 
-    ListLinkBefore(&sim->mCoordEntities);
+    LinkDirty(*sim);
 
     // Scale velocity = Display.MeshScaleVelocity + rand(±Display.MeshScaleVelocityRange).
     {
@@ -527,35 +543,25 @@ namespace moho
     }
   }
 
-#if SCFA_ARCH_64BIT
-  static_assert(sizeof(Projectile) <= SimBlockLane::kBlockBytes);
-
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
   void* Projectile::operator new(
     const std::size_t size
   )
   {
-    if (size == sizeof(Projectile)) {
-      if (void* const block = SimBlockLane::Allocate()) {
-        return block;
-      }
-      throw std::bad_alloc();
-    }
-    return ::operator new(size);
+    void* const block = SimBlockLane::AllocateObject(size);
+    SimBlockLane::SetNumber(block, SimBlockLane::Take());
+    return block;
   }
 
   void Projectile::operator delete(
     void* const block,
-    const std::size_t size
+    const std::size_t
   ) noexcept
   {
-    if (block == nullptr) {
-      return;
+    if (block != nullptr) {
+      SimBlockLane::Return(SimBlockLane::NumberOf(block));
+      SimBlockLane::FreeObject(block);
     }
-    if (size == sizeof(Projectile)) {
-      SimBlockLane::Free(block);
-      return;
-    }
-    ::operator delete(block);
   }
 #else
   void* Projectile::operator new(
@@ -620,13 +626,37 @@ namespace moho
     return mLauncherWeak.GetObjectPtr();
   }
 
-  /** Sets the projectile expiration tick to `mCurTick + round(seconds * 10.0f)`, not truncation. */
+  /**
+   * Sets the projectile expiration tick to `mCurTick + round(seconds * 10.0f)`, not truncation.
+   */
   void Projectile::SetLifetime(
     const float lifetimeSeconds
   )
   {
     const std::uint32_t lifetimeTicks = static_cast<std::uint32_t>(fa::RoundToInt(lifetimeSeconds * 10.0f));
     mLifetimeEnd = SimulationRef->mCurTick + lifetimeTicks;
+  }
+
+  /**
+   * Added in our engine implementation: whether the unit, shield or projectile this one hit last tick no longer exists
+   * or no longer collides. False for a hit on terrain or water.
+   */
+  bool Projectile::HitTargetIsGone()
+  {
+    switch (mImpactType) {
+    case IMPACT_Invalid:
+    case IMPACT_Terrain:
+    case IMPACT_Water:
+    case IMPACT_Air:
+    case IMPACT_Underwater:
+      return false;
+    default:
+      break;
+    }
+    Entity* const hit = mCollidedEntityWeak.GetObjectPtr();
+    // The collision scripts aren't asked again: some of them act on the shot.
+    return hit == nullptr || hit->mVarDat.mIsDead != 0u || hit->DestroyQueuedFlag != 0u ||
+      hit->CollisionExtents == nullptr;
   }
 
   /**
@@ -648,8 +678,13 @@ namespace moho
 
     // Already impacting: detonate this tick and continue.
     if (mImpactInterpolation >= 0.0f) {
-      this->Impact();
-      return 1;
+      if (!SCFA_IsSimFixActive(EScfaSimFix::BalanceFixes) || !HitTargetIsGone()) {
+        this->Impact();
+        return 1;
+      }
+      // Added in our engine implementation: what it hit has gone since, so it flies on.
+      mImpactInterpolation = -1.0f;
+      mCollidedEntityWeak.Set(nullptr);
     }
 
     // A ground bounce queued last tick installs its reflected velocity now.
@@ -673,7 +708,7 @@ namespace moho
     mVarDat.mScale.y += mScaleVelocity.y * kProjectileTickSeconds;
     mVarDat.mScale.z += mScaleVelocity.z * kProjectileTickSeconds;
 
-    ListLinkBefore(&SimulationRef->mCoordEntities);
+    LinkDirty(*SimulationRef);
 
     if (!mTrackTarget) {
       // --- Ballistic integration ---
@@ -1684,10 +1719,14 @@ namespace moho
       archive->ReadInt(&impactType);
       mImpactType = static_cast<EImpactType>(impactType);
 
-      // See SIM_NoteKeyframeBlock.
       std::uint64_t saved = 0;
       archive->ReadUInt64(&saved);
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+      SimBlockLane::SetNumber(this, saved);
+      SimBlockLane::NoteUsed(saved);
+#else
       SIM_NoteKeyframeBlock(saved, this);
+#endif
     }
   }
 
@@ -1756,7 +1795,11 @@ namespace moho
     // MemberDeserialize.
     if (gSimExactArchive.load(std::memory_order_relaxed)) {
       archive->WriteInt(static_cast<int>(mImpactType));
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+      archive->WriteUInt64(SimBlockLane::NumberOf(this));
+#else
       archive->WriteUInt64(reinterpret_cast<std::uintptr_t>(this)); // see SIM_NoteKeyframeBlock
+#endif
     }
   }
 

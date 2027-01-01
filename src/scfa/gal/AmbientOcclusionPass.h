@@ -58,10 +58,14 @@ namespace scfa::gal
       return mResultIntensity;
     }
 
-    /** Frees the targets and programs (a device reset or exit). */
+    /**
+     * Frees the targets and programs (a device reset or exit).
+     */
     void Release();
 
-    /** Number of passes drawn since start (diagnostics and tests). */
+    /**
+     * Number of passes drawn since start (diagnostics and tests).
+     */
     [[nodiscard]] std::uint32_t FramesDrawn() const noexcept
     {
       return mFrames;

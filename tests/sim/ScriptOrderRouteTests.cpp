@@ -85,7 +85,9 @@ namespace
     }
   }
 
-  // The sim's Lua makes the script order an attack-move, but not one that waits on this client.
+  /**
+   * The sim's Lua makes the script order an attack-move, but not one that waits on this client.
+   */
   TEST(
     ScriptOrderRoute,
     WhereAUnitHoldsAnOrderEveryoneGetsTheRealAttackMove

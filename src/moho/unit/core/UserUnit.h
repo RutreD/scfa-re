@@ -46,9 +46,11 @@ namespace moho
   class UserEntity;
   struct UserCommandIssueHelper;
   class UserCommandQueue;
-  // Opaque cross-TU handle to the runtime user command-issue helper / command-graph
-  // anchor-history object (same binary object surfaced under two names). Used only as
-  // an incomplete pointer by the IssueDockCommand worker.
+  /**
+   * Opaque cross-TU handle to the runtime user command-issue helper / command-graph
+   * anchor-history object (same binary object surfaced under two names). Used only as
+   * an incomplete pointer by the IssueDockCommand worker.
+   */
   class UserUnitWeapon;
   class IUnit;
   class CWldSession;
@@ -87,8 +89,10 @@ namespace moho
      */
     void Tick(std::int32_t seqNo) override;
 
-    /// Added in our engine implementation (wld_TickPrefetch): asks for the cache lines Tick reads first, a
-    /// few units ahead of it.
+    /**
+     * Added in our engine implementation (wld_TickPrefetch): asks for the cache lines Tick reads first, a
+     * few units ahead of it.
+     */
     void PrefetchTick() const noexcept
     {
       __builtin_prefetch(this, 0, 1);
@@ -237,7 +241,9 @@ namespace moho
 
     [[nodiscard]] scfa::RRef GetDerivedObjectRef() override;
 
-    /// Reflected type handle, cached on first use.
+    /**
+     * Reflected type handle, cached on first use.
+     */
     static scfa::RType* sType;
 
     /**
@@ -300,6 +306,21 @@ namespace moho
     [[nodiscard]] bool CanAttackTarget(const UserEntity* targetEntity, bool rangeCheck) const;
 
     /**
+     * Added in our engine implementation (issue #480): from how far this unit can fire at the target, with the weapons
+     * that fire without the player's own order for them; 0 where none can.
+     */
+    [[nodiscard]] float RangeOn(const UserEntity& target) const;
+
+    /**
+     * Added in our engine implementation (issue #480): whether the player knows what this is: not of a radar contact
+     * that nobody has seen yet.
+     */
+    [[nodiscard]] bool IsIdentified() const noexcept
+    {
+      return (mIntelStateFlags & 0x10u) != 0u;
+    }
+
+    /**
      * Samples this unit's current world XZ position and writes the resolved
      * blueprint skirt rectangle into `outSkirtRect`.
      */
@@ -317,7 +338,9 @@ namespace moho
      */
     void AddSelectionSet(const char* selectionSetName);
 
-    /** Copies every selection-set name owned by `source` onto `target`. */
+    /**
+     * Copies every selection-set name owned by `source` onto `target`.
+     */
     static void AddToSelectionSet(UserUnit* target, UserUnit* source);
     /**
      * Builds one client-side unit from a sim create packet: runs the UserEntity, IUnit and CScriptObject subobjects,
@@ -342,8 +365,10 @@ namespace moho
     void ApplyUnitPoses();
     void FinishUnitDataLinks();
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_SyncUnitDelta): `UpdateUnitData` for a short record, applied over
-    /// the last whole one.
+    /**
+     * Added in our engine implementation (sim_SyncUnitDelta): `UpdateUnitData` for a short record, applied over
+     * the last whole one.
+     */
     void UpdateUnitHotData(const SSTIUnitHotData& payload, std::uint32_t intelStateFlags);
 #endif
 
@@ -386,7 +411,9 @@ namespace moho
     GetAllTransportPreOrders();
     void DispatchDisembarkedPreOrders();
 
-    /// One unit as the pre-order dispatch sees it: from the session in a game, from a table in tests.
+    /**
+     * One unit as the pre-order dispatch sees it: from the session in a game, from a table in tests.
+     */
     struct SPreOrderUnitState
     {
       bool mKnown = false; // the session has this entity
@@ -396,7 +423,9 @@ namespace moho
     };
     using PreOrderUnitLookup = std::function<SPreOrderUnitState(std::uint32_t entityId)>;
 
-    /// What one dispatch does. `mGroup` lists who gets `mOrders` as one command each, own id last.
+    /**
+     * What one dispatch does. `mGroup` lists who gets `mOrders` as one command each, own id last.
+     */
     struct SPreOrderDispatchPlan
     {
       bool mDrop = false; // no player controls the unit: its pre-orders were dropped
@@ -415,18 +444,28 @@ namespace moho
       std::int32_t gameTick,
       const PreOrderUnitLookup& lookup
     );
-    /// The player picked this carried unit through its drop hologram (SelectCargoUnits, a band box);
-    /// remembered until it lands, dies or the switch goes off.
+    /**
+     * The player picked this carried unit through its drop hologram (SelectCargoUnits, a band box);
+     * remembered until it lands, dies or the switch goes off.
+     */
     static void MarkCargoPicked(std::uint32_t entityId);
     [[nodiscard]] static bool IsCargoPicked(std::uint32_t entityId);
-    /// Drops every unit's pre-orders, held orders, bracket overrides and dispatch bookkeeping (the session ends).
+    /**
+     * Drops every unit's pre-orders, held orders, bracket overrides and dispatch bookkeeping (the session ends).
+     */
     static void ClearAllTransportPreOrderState();
-    /// True when both units hold pre-orders with the same command ids in the same order; only such
-    /// units are sent their orders as one group command.
+    /**
+     * True when both units hold pre-orders with the same command ids in the same order; only such
+     * units are sent their orders as one group command.
+     */
     [[nodiscard]] static bool HaveSameTransportPreOrders(std::uint32_t lhsEntityId, std::uint32_t rhsEntityId);
-    /// True for a replicated attachment-parent id that names a parent (not 0, not the invalid sentinel).
+    /**
+     * True for a replicated attachment-parent id that names a parent (not 0, not the invalid sentinel).
+     */
     [[nodiscard]] static bool IsAttachmentParentRef(std::uint32_t parentRef);
-    /// True when an entity update moves the attachment parent from a parent to none (the unit left it).
+    /**
+     * True when an entity update moves the attachment parent from a parent to none (the unit left it).
+     */
     [[nodiscard]] static bool IsDetachTransition(std::uint32_t oldParentRef, std::uint32_t newParentRef);
 
     /**
@@ -447,12 +486,20 @@ namespace moho
       bool clearQueue,
       scfa::fastvector<UserUnit*>& others
     );
-    /// Once a beat: sends the held orders whose place is free or that waited too long, in the order they were given,
-    /// and drops those of units that died, were loaded or are no longer the player's. `draggedOrder` (-1: none) stays
-    /// while the player drags it.
+    /**
+     * Once a beat: sends the held orders whose place is free or that waited too long, in the order they were given,
+     * and drops those of units that died, were loaded or are no longer the player's. `draggedOrder` (-1: none) stays
+     * while the player drags it.
+     */
     static void SendHeldOrders(CWldSession& session, CmdId draggedOrder);
     [[nodiscard]] bool HoldsOrders() const;
-    /// Takes back the order the unit was given last if it is a held one; false when the unit holds none.
+    /**
+     * Whether an order sent now would reach the unit: it lives, the player commands it, and nothing carries it.
+     */
+    [[nodiscard]] bool TakesOrders(CWldSession& session);
+    /**
+     * Takes back the order the unit was given last if it is a held one; false when the unit holds none.
+     */
     bool DropLastHeldOrder();
 
     void SetSelectionBracketPositionOverride(const moho::math::Vector3f& pos);
@@ -468,18 +515,24 @@ namespace moho
     // exactly that order, so the members below start where it copies
     // `SCreateUnitParams::mConstDat`.
 
-    /// The create packet's constant data, as the sim publishes it.
+    /**
+     * The create packet's constant data, as the sim publishes it.
+     */
     SCreateUnitConstantData mUnitConstDat;
-    /// The replicated per-beat payload the sim publishes for this unit.
-    /// `CWldSession::DoBeat` hands one of these to `UserUnit::UpdateUnitData`,
-    /// which assigns it over this member, so every live-state field the UI
-    /// reads about a unit lives inside it.
+    /**
+     * The replicated per-beat payload the sim publishes for this unit.
+     * `CWldSession::DoBeat` hands one of these to `UserUnit::UpdateUnitData`,
+     * which assigns it over this member, so every live-state field the UI
+     * reads about a unit lives inside it.
+     */
     SSTIUnitVariableData mUnitVarDat;
 
-    /// `mUnitVarDat.mCreator` resolved to a live entity and held weakly;
-    /// `UpdateUnitData` re-points it whenever the replicated id changes.
-    /// `mUnitVarDat.mCreator` resolved to a live entity and held weakly;
-    /// `UpdateUnitData` re-points it whenever the replicated id changes.
+    /**
+     * `mUnitVarDat.mCreator` resolved to a live entity and held weakly;
+     * `UpdateUnitData` re-points it whenever the replicated id changes.
+     * `mUnitVarDat.mCreator` resolved to a live entity and held weakly;
+     * `UpdateUnitData` re-points it whenever the replicated id changes.
+     */
     WeakPtr<UserEntity> mCreator;
     UserCommandQueue* mManager;
     UserCommandQueue* mFactoryManager;
@@ -576,8 +629,10 @@ namespace moho
 
   [[nodiscard]] EUnitCommandType ResolveCommandIssueHelperCommandType(const UserCommandIssueHelper& helper) noexcept;
 
-  // Exposes the file-local func_GetEntitiesUnderCursor to the other TUs that walk a command's units: rebuilds the
-  // helper's cursor set when dirty and returns it.
+  /**
+   * Exposes the file-local func_GetEntitiesUnderCursor to the other TUs that walk a command's units: rebuilds the
+   * helper's cursor set when dirty and returns it.
+   */
   [[nodiscard]] WeakSet<UserUnit>* ResolveCommandIssueCursorEntities(UserCommandIssueHelper& helper) noexcept;
 
   /**
@@ -652,7 +707,9 @@ namespace moho
   [[nodiscard]] bool
   UserUnitManagerQueueHasUniformCommandType(UserCommandQueue* manager, EUnitCommandType commandType) noexcept;
 
-  /** Walks `manager`'s resolved command-queue link entries front to back. Once the scan reaches `helper` itself. */
+  /**
+   * Walks `manager`'s resolved command-queue link entries front to back. Once the scan reaches `helper` itself.
+   */
   void RestartQueuedCommandsFromHelper(
     UserCommandQueue* manager,
     UserCommandIssueHelper* helper,

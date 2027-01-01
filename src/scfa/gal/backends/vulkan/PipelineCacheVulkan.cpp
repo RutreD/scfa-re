@@ -12,13 +12,16 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
-#include <memory>
 #include <mutex>
+#include <optional>
 #include <system_error>
 #include <thread>
+#include <utility>
 
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/PipelineDiskCache.h"
+#include "scfa/gal/backends/common/SnapshotFile.h"
 
 namespace scfa::gal::vulkan
 {
@@ -26,10 +29,7 @@ namespace scfa::gal::vulkan
   {
     constexpr const char* kFileName = "pipelines-vulkan.bin";
 
-    // As the Direct3D 12 cache: each save numbers its snapshot, and a write older than the one on disk is dropped.
-    std::mutex gWriteMutex;
-    std::uint64_t gWrittenSnapshot = 0U; // under gWriteMutex
-    std::atomic<std::uint64_t> gNextSnapshot{0U};
+    backend::SnapshotFile gFile;
 
     [[nodiscard]] bool StartupFlagDisables()
     {
@@ -37,7 +37,10 @@ namespace scfa::gal::vulkan
       return commandLine != nullptr && std::wcsstr(commandLine, L"/nopipelinecache") != nullptr;
     }
 
-    [[nodiscard]] std::vector<std::uint8_t> ReadFileBytes(
+    /**
+     * @return The file, empty where there is none to use; nothing when it was refused memory (issue #1415).
+     */
+    [[nodiscard]] std::optional<std::vector<std::uint8_t>> ReadFileBytes(
       const std::string& path
     )
     {
@@ -48,49 +51,18 @@ namespace scfa::gal::vulkan
         return bytes;
       }
       std::ifstream file(path, std::ios::binary);
-      bytes.resize(static_cast<std::size_t>(size));
+      if (!scfa::ResizeRefusable(scfa::RefusableRequest::CacheFile, bytes, static_cast<std::size_t>(size))) {
+        return std::nullopt;
+      }
       if (!file.read(reinterpret_cast<char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()))) {
         bytes.clear();
       }
       return bytes;
     }
 
-    /** Writes through a temporary file renamed over the old one, so a crash mid-write leaves the old file. */
-    void WriteFileBytes(
-      const std::string& path,
-      const std::vector<std::uint8_t>& bytes,
-      const std::uint64_t snapshot
-    ) noexcept
-    {
-      try {
-        const std::lock_guard<std::mutex> lock(gWriteMutex);
-        if (snapshot <= gWrittenSnapshot) {
-          return; // a newer cache is on disk already
-        }
-        gWrittenSnapshot = snapshot;
-        // Unique across game processes writing the same folder: the thread and the time.
-        const auto unique = std::hash<std::thread::id>{}(std::this_thread::get_id()) ^
-          static_cast<std::size_t>(std::chrono::steady_clock::now().time_since_epoch().count());
-        const std::string temporary = path + "." + std::to_string(unique) + ".tmp";
-        bool ok = false;
-        {
-          std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
-          ok = file.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())) &&
-            file.flush();
-        }
-        std::error_code error;
-        if (ok) {
-          std::filesystem::rename(temporary, path, error);
-        }
-        if (!ok || error) {
-          std::filesystem::remove(temporary, error);
-        }
-      } catch (...) {
-        // Out of memory or a file system error: this save is skipped, the next one tries again.
-      }
-    }
-
-    /** Temporary files a process left when it ended mid-write, untouched for ten minutes (another may be writing). */
+    /**
+     * Temporary files a process left when it ended mid-write, untouched for ten minutes (another may be writing).
+     */
     void RemoveStaleTemporaries(
       const std::string& path
     )
@@ -119,6 +91,7 @@ namespace scfa::gal::vulkan
     const std::string& directory
   )
   {
+    mWorker.Stop();
     mPath.clear();
     mSchedule.Start(0U, std::chrono::steady_clock::now());
     if (!gPipelineDiskCache || StartupFlagDisables()) {
@@ -131,7 +104,13 @@ namespace scfa::gal::vulkan
     }
     mPath = directory + kFileName;
     RemoveStaleTemporaries(mPath);
-    std::vector<std::uint8_t> bytes = ReadFileBytes(mPath);
+    std::optional<std::vector<std::uint8_t>> read = ReadFileBytes(mPath);
+    if (!read.has_value()) {
+      scfa::Warnf("Vulkan: no memory to read pipeline cache %s; this session leaves it as it is", mPath.c_str());
+      LeaveFile();
+      return {};
+    }
+    std::vector<std::uint8_t> bytes = std::move(*read);
     if (bytes.empty()) {
       scfa::Logf("Vulkan: pipeline cache %s (new)", mPath.c_str());
       return bytes;
@@ -166,16 +145,26 @@ namespace scfa::gal::vulkan
       return;
     }
     const auto now = std::chrono::steady_clock::now();
-    if (now - mLastCheck < kCheckEvery) {
+    if (now - mLastCheck < kCheckEvery || !mWorker.Idle()) {
       return;
     }
     mLastCheck = now;
+    mWorker.Give([this, device, cache] {
+      SaveIfDue(device, cache);
+    });
+  }
+
+  void PipelineCacheFile::SaveIfDue(
+    const VkDevice device,
+    const VkPipelineCache cache
+  ) noexcept
+  {
     std::size_t size = 0U;
-    if (Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) != VK_SUCCESS) {
-      return;
-    }
-    if (mSchedule.Due(size, now)) {
-      Save(device, cache, true);
+    if (
+      Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) == VK_SUCCESS &&
+      mSchedule.Due(size, std::chrono::steady_clock::now())
+    ) {
+      Save(device, cache);
     }
   }
 
@@ -184,50 +173,51 @@ namespace scfa::gal::vulkan
     const VkPipelineCache cache
   ) noexcept
   {
+    mWorker.Stop(); // the cache is destroyed next
     if (mPath.empty() || cache == VK_NULL_HANDLE || !gPipelineDiskCache) {
       return;
     }
     std::size_t size = 0U;
     if (Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) == VK_SUCCESS && size != mSchedule.SavedSize()) {
-      Save(device, cache, false); // the process may exit right after; write before returning
+      Save(device, cache); // the process may exit right after; write before returning
     }
   }
 
   void PipelineCacheFile::Save(
     const VkDevice device,
-    const VkPipelineCache cache,
-    const bool inBackground
+    const VkPipelineCache cache
   ) noexcept
   {
     try {
+      const scfa::MayBeRefused without(scfa::RefusableRequest::CacheFile);
       // Pipeline workers add to the cache meanwhile: VK_INCOMPLETE means it grew between the size and the copy.
       for (int attempt = 0; attempt < 3; ++attempt) {
         std::size_t size = 0U;
         if (Vk().vkGetPipelineCacheData(device, cache, &size, nullptr) != VK_SUCCESS || size == 0U) {
           return;
         }
-        auto bytes = std::make_shared<std::vector<std::uint8_t>>(size);
-        const VkResult result = Vk().vkGetPipelineCacheData(device, cache, &size, bytes->data());
+        std::vector<std::uint8_t> bytes(size);
+        const VkResult result = Vk().vkGetPipelineCacheData(device, cache, &size, bytes.data());
         if (result == VK_INCOMPLETE) {
           continue;
         }
         if (result != VK_SUCCESS) {
           return;
         }
-        bytes->resize(size);
-        mSchedule.Saved(size);
-        const std::uint64_t snapshot = ++gNextSnapshot;
-        if (inBackground) {
-          std::thread([path = mPath, bytes, snapshot] {
-            WriteFileBytes(path, *bytes, snapshot);
-          }).detach();
-        } else {
-          WriteFileBytes(mPath, *bytes, snapshot);
+        bytes.resize(size);
+        if (gFile.Write(mPath, bytes, gFile.NextSnapshot())) {
+          mSchedule.Saved(size);
+          return;
+        }
+        mSchedule.Failed(std::chrono::steady_clock::now());
+        if (!mFailureLogged) {
+          mFailureLogged = true;
+          scfa::Warnf("Vulkan: pipeline cache %s can't be written; it is tried again", mPath.c_str());
         }
         return;
       }
     } catch (...) {
-      // Out of memory or no thread for the write: skipped; the next quiet frame or the close saves again.
+      // Out of memory: skipped; the next quiet frame or the close saves again.
     }
   }
 } // namespace scfa::gal::vulkan

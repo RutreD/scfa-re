@@ -26,6 +26,7 @@
 #include "moho/script/CScriptEvent.h"
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -68,8 +69,10 @@ namespace
     return out;
   }
 
-  // See the Doxygen comment on the declaration (CSlaveManipulator.h) for the
-  // full per-instantiation address list.
+  /**
+   * See the Doxygen comment on the declaration (CSlaveManipulator.h) for the
+   * full per-instantiation address list.
+   */
   moho::CSlaveManipulatorSerializer gCSlaveManipulatorSerializer;
 
   [[nodiscard]] moho::CSlaveManipulatorTypeInfo* AcquireCSlaveManipulatorTypeInfo()
@@ -433,15 +436,7 @@ int moho::cfunc_CSlaveManipulatorSetMaxRateL(
  */
 scfa::RRef moho::CSlaveManipulatorTypeInfo::NewRef()
 {
-  auto* const storage = static_cast<CSlaveManipulator*>(SCFA_PART_SLAB_RAW_NEW(CSlaveManipulator, std::nothrow));
-  CSlaveManipulator* object = nullptr;
-  if (storage) {
-    object = new (storage) CSlaveManipulator();
-  }
-
-  scfa::RRef out{};
-  scfa::RRef_CSlaveManipulator(&out, object);
-  return out;
+  return scfa::NewObjectRef<CSlaveManipulator>();
 }
 
 /**

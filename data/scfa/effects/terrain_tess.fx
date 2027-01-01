@@ -39,6 +39,8 @@ static const float TerrainTessLodDistance = 12.0;
 // Share of relief layers in the ground's blend where relief starts, and where it is at full strength.
 static const float TerrainTessCoverageStart = 0.35;
 static const float TerrainTessCoverageFull = 0.85;
+// How much nearer to the camera the basis passes draw the ground, as a share of its distance: 0.3 at 560 units.
+static const float TerrainTessBasisPull = 0.0005;
 
 // How much relief each ground layer gets, set by the engine from the layer's file name
 // (TerrainTessellation.cpp): 1 for rock, sand, dirt, gravel and the like, 0 for grass, moss and
@@ -333,13 +335,12 @@ float4 TerrainTessNormalsXP(VS_OUTPUT inV) : COLOR
     return TerrainTessTilt(TerrainNormalsXP(inV), inV.mTexWT.xzy);
 }
 
-// The basis passes: TerrainVS on the original surface, pulled a hair towards the camera. Where
-// the ground barely sinks (green layers, far away), the original surface and the tessellated one
-// lie at almost the same depth and LessEqual would drop the basis on rounding alone.
+// TerrainVS on the original surface, a bit nearer: at almost the same depth, LessEqual would drop parts of the basis.
+// A share of the distance and not of the depth range, or far slopes would come through the hill in front of them.
 VS_OUTPUT TerrainTessBasisVS(position_t p : POSITION0)
 {
     VS_OUTPUT result = TerrainVS(p, false);
-    result.mPos.z -= 0.0001 * result.mPos.w;
+    result.mPos.z += ProjMatrix._43 * TerrainTessBasisPull;
     return result;
 }
 

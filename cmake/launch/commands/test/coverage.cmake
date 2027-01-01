@@ -4,7 +4,7 @@
 # For:       Finding code that no test runs, for example the lines you changed.
 # Runs:      The build of the profile coverage, which counts how often each line
 #            runs; every test, one for each hardware thread at a time; and
-#            tools/coverage/report.sh. What does not build and tests that fail
+#            tools/coverage/Report.cmake. What does not build and tests that fail
 #            stop neither the rest nor the report.
 # Arguments: ctest's, as for test. -R <regex> counts only those tests;
 #            --rerun-failed adds to the counts of the run before. -N only
@@ -18,8 +18,6 @@
 #            source is the engine's, without tests and dependencies.
 # Exit:      0 when everything was built and passed; else not 0, and the last
 #            lines name what failed and how to repeat only that.
-
-set(SCFA_NEEDS python3)
 
 function(scfa_test_coverage)
   scfa_build_tests("test coverage" coverage failure ${ARGV})
@@ -40,8 +38,7 @@ function(scfa_test_coverage)
   set(report_status 0)
   if(NOT only_lists)
     # Its last lines sum the report up and name the folder.
-    scfa_program(bash bash)
-    set(report cmake -E env SCFA_COVERAGE_SKIP_CTEST=1 "${bash}" tools/coverage/report.sh "${folder}" "${results}")
+    set(report cmake "-DBUILD=${folder}" "-DOUT=${results}" -P tools/coverage/Report.cmake)
     scfa_try(report_status ${report})
   endif()
   # What failed comes after the report, and how to repeat the tests last.

@@ -27,23 +27,33 @@
 
 namespace moho
 {
-  /// Added in our engine implementation (LuaObject.cpp): whether `f_parser`
-  /// loads compiled chunks.
+  /**
+   * Added in our engine implementation (LuaObject.cpp): whether `f_parser`
+   * loads compiled chunks.
+   */
   extern bool lua_AllowPrecompiledChunks;
-  /// Added in our engine implementation (ScriptChunkCache.cpp): set while this thread loads a chunk
-  /// the engine compiled itself from source and kept in its script cache; such a chunk is neither
-  /// refused nor logged.
+  /**
+   * Added in our engine implementation (ScriptChunkCache.cpp): set while this thread loads a chunk
+   * the engine compiled itself from source and kept in its script cache; such a chunk is neither
+   * refused nor logged.
+   */
   extern thread_local bool lua_LoadingCachedChunk;
 } // namespace moho
 
-/// Locals per function (upstream `MAXVARS`). Sets `FuncState::actvar`.
+/**
+ * Locals per function (upstream `MAXVARS`). Sets `FuncState::actvar`.
+ */
 constexpr std::int32_t MAXVARS = 0xC8;
 
-/// Upvalues per closure (upstream `MAXUPVALUES`). Sets `FuncState::upvalues`.
-/// `indexupvalue` passes this same limit to `luaX_checklimit`.
+/**
+ * Upvalues per closure (upstream `MAXUPVALUES`). Sets `FuncState::upvalues`.
+ * `indexupvalue` passes this same limit to `luaX_checklimit`.
+ */
 constexpr std::int32_t MAXUPVALUES = 0x20;
 
-/// Empty jump list / "no jump" sentinel (upstream `NO_JUMP`).
+/**
+ * Empty jump list / "no jump" sentinel (upstream `NO_JUMP`).
+ */
 constexpr std::int32_t NO_JUMP = -1;
 
 struct FuncState;
@@ -104,14 +114,18 @@ struct BlockCnt
   std::int32_t isbreakable;  // block is a loop
 };
 
-/// Semantic payload of a token: a number literal, or an interned string.
+/**
+ * Semantic payload of a token: a number literal, or an interned string.
+ */
 union SemInfo
 {
   float r;
   TString* ts;
 };
 
-/// One lookahead-able token: its kind, plus whichever payload that kind carries.
+/**
+ * One lookahead-able token: its kind, plus whichever payload that kind carries.
+ */
 struct Token
 {
   std::int32_t token;

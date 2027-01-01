@@ -81,8 +81,10 @@ namespace moho
      */
     ~Projectile() override;
 
-    // Projectiles share their blocks with formations, whose addresses are sim state (see SimBlockLane). x64 takes them
-    // from SimBlockLane; x86 from the engine allocator's 896-byte class.
+    /**
+     * On x64 a projectile takes a number from the list formations take theirs from (see SimBlockLane); x86 takes its
+     * memory from the engine allocator's 896-byte class, which formations use too.
+     */
     [[nodiscard]] static void* operator new(std::size_t size);
     [[nodiscard]] static void* operator new(
       std::size_t,
@@ -125,6 +127,11 @@ namespace moho
     int MotionTick() override;
 
     /**
+     * Added in our engine implementation: whether what this projectile hit last tick is gone or no longer collides.
+     */
+    [[nodiscard]] bool HitTargetIsGone();
+
+    /**
      * Impact/detonation handler: fires the `OnImpact` script, updates launcher army shots-hit/missed realtime stats,
      * dispatches the target/self collision detonation callback by impact category.
      */
@@ -142,21 +149,33 @@ namespace moho
     void MemberSerialize(scfa::WriteArchive* archive) const;
 
   public:
-    // Single-listener impact-event notifier: one intrusive weak node aimed at
-    // the `CAcquireTargetTask` that fired this projectile, bound by
-    // `CAiAttackerImpl::TransmitProjectileImpactEvent` and read back by
-    // `Impact()`, which dispatches the chained listener's OnEvent
-    // with the per-category event code.
-    //
-    // RTTI declares this a *base* rather than a member, followed by the empty
-    // `InstanceCounter<Projectile>` base. Modelling it as the first member is
-    // layout-identical; `InstanceCounter<Projectile>` is a base (declared after
-    // `Entity`) and takes no bytes.
+    /**
+     * Single-listener impact-event notifier: one intrusive weak node aimed at
+     * the `CAcquireTargetTask` that fired this projectile, bound by
+     * `CAiAttackerImpl::TransmitProjectileImpactEvent` and read back by
+     * `Impact()`, which dispatches the chained listener's OnEvent
+     * with the per-category event code.
+     *
+     * RTTI declares this a *base* rather than a member, followed by the empty
+     * `InstanceCounter<Projectile>` base. Modelling it as the first member is
+     * layout-identical; `InstanceCounter<Projectile>` is a base (declared after
+     * `Entity`) and takes no bytes.
+     */
     WeakPtr<Entity> mLauncherWeak;
+    /**
+     * World-space velocity in units per tick; integrated every `MotionTick`.
+     */
     moho::math::Vector3f mVelocity;
     moho::math::Vector3f mLocalAngularVelocity;
     moho::math::Vector3f mScaleVelocity;
+    /**
+     * Fraction of the current tick's swept segment at which the earliest hit
+     * found by `CheckCollision` occurred; 1.0 means "no hit this tick".
+     */
     float mImpactInterpolation;
+    /**
+     * The eight blueprint physics flags, one byte each, in blueprint order.
+     */
     bool mCollideSurface;
     bool mDoCollision;
     bool mTrackTarget;
@@ -178,17 +197,6 @@ namespace moho
     CProjectileAttributes mAttributes;
     ManyToOneBroadcaster<EProjectileImpactEvent> mImpactEventBroadcaster;
 
-    /** The entity that fired this projectile, or the parent projectile's launcher for a child. */
-
-    /** World-space velocity in units per tick; integrated every `MotionTick`. */
-
-    /**
-     * Fraction of the current tick's swept segment at which the earliest hit
-     * found by `CheckCollision` occurred; 1.0 means "no hit this tick".
-     */
-
-    // The eight blueprint physics flags, one byte each, in blueprint order.
-
     float mDamage;
     float mDamageRadius;
     fa::string mDamageTypeName;
@@ -203,23 +211,28 @@ namespace moho
     moho::math::Vector3f mCachedAimPoint;
     bool mKeepLastAimLatch;
 
-    /** Earliest hit found this tick, and what it hit; both reset by `Impact()`. */
+    /**
+     * Earliest hit found this tick, and what it hit; both reset by `Impact()`.
+     */
     moho::math::Vector3f mImpactPosition;
 
     std::int32_t mBounceLimit;
 
-    /** Terrain-bounce state: the tick the projectile met the ground, and the bounce normal. */
+    /**
+     * Terrain-bounce state: the tick the projectile met the ground, and the bounce normal.
+     */
     std::int32_t mGroundTick;
     float mBounceVelocityDamping;
 
-    /** Zig-zag jitter applied by `UpdateTracking`, re-rolled when the tick is reached. */
+    /**
+     * Zig-zag jitter applied by `UpdateTracking`, re-rolled when the tick is reached.
+     */
     std::int32_t mZigZagNextTick;
     moho::math::Vector3f mZigZagRandomOffset;
 
     EImpactType mImpactType;
     bool mIsChildProjectile;
   };
-
 
   /**
    * Allocates one projectile and forwards launch parameters into the

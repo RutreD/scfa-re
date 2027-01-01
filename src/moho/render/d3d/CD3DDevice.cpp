@@ -19,6 +19,7 @@
 #include <cstring>
 #include <iterator>
 #include <string>
+#include <utility>
 
 #include "scfa/core/utils/SharedPtrUtils.h"
 #include "scfa/core/utils/Global.h"
@@ -26,6 +27,7 @@
 #include "scfa/gal/CursorContext.hpp"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/DisplayPace.h"
 #include "scfa/gal/DrawIndexedContext.hpp"
 #include "scfa/gal/DrawStatistics.h"
 #include "scfa/gal/RenderProfiler.h"
@@ -51,9 +53,12 @@
 #include "moho/misc/StatItem.h"
 #include "moho/misc/Stats.h"
 #include "moho/particles/CWorldParticles.h"
+#include "moho/particles/ParticleRenderBuckets.h"
+#include "moho/render/FrameLimiter.h"
 #include "moho/render/RenderInfo.h"
 #include "moho/render/d3d/CD3DDeviceResources.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
+#include "moho/render/d3d/CD3DRenderTarget.h"
 #include "moho/render/d3d/D3DSingletonCleanup.h"
 #include "moho/render/SParticleBuffer.h"
 #include "moho/render/WRenViewport.h"
@@ -80,6 +85,16 @@ namespace
   moho::StatItem* sEngineStatRenderTextBatchCount = nullptr;
   moho::StatItem* sEngineStatRenderFlatDecals = nullptr;
   moho::StatItem* sEngineStatRenderDecals = nullptr;
+
+  /**
+   * Head 0 while the interface is drawn in the window's pixels (InterfaceInWindow.h); no image otherwise.
+   */
+  struct HeadInWindow
+  {
+    std::shared_ptr<scfa::gal::RenderTarget> image;
+    moho::math::Vector2i size{0, 0};
+  };
+  HeadInWindow sHeadInWindow;
 
   float sDeltaFrame = 0.0f;
   float sWeightedFrameRate = 0.0f;
@@ -215,7 +230,7 @@ namespace
 
   /**
    * Clears all pooled world-particle buffer GPU handles during one device
-   * reset transition.
+   * reset transition, and the gathered trails: the next draw gathers them again.
    */
   void ResetWorldParticleBuffers()
   {
@@ -224,7 +239,14 @@ namespace
         particleBuffer->Reset();
       }
     }
+    moho::ClearAllGatheredTrails();
   }
+
+  /**
+   * Seconds spent inside the backend's Present since the last stats line
+   * (FAF instrumentation, see DrawStatisticsLog).
+   */
+  double sPresentSeconds = 0.0;
 
   /**
    * With SCFA_DRAW_STATS_LOG=<frames> in the environment, logs the draw calls,
@@ -232,10 +254,6 @@ namespace
    * frames: figures to compare renderer changes by without driving the UI.
    * An instanced draw counts once, with one instance's primitives.
    */
-  // Seconds spent inside the backend's Present since the last stats line
-  // (FAF instrumentation, see DrawStatisticsLog).
-  double sPresentSeconds = 0.0;
-
   class DrawStatisticsLog
   {
   public:
@@ -362,7 +380,7 @@ namespace moho
    */
   CD3DDevice::CD3DDevice()
     : mClearEnabled(0)
-    , mInitialized(0)
+    , mReadiness(Readiness::None)
     , mViewport(nullptr)
     , mShowingCursor(1)
     , mDrawViewportBackground(1)
@@ -395,68 +413,80 @@ namespace moho
     }
 
     try {
-      mInitialized = 0;
-
-      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
-      const int headCount = context->GetHeadCount();
-      const std::size_t lockHeadCount = std::min(static_cast<std::size_t>(headCount), std::size(mRenderTargetLocks));
-
-      // false = rebind, not shutdown: keep the batchers, only Reset the mesh
-      // renderer. Everything else the viewport holds is released either way,
-      // which is what lets `Reset`'s `IDirect3DDevice9::Reset` succeed.
-      if (mViewport != nullptr) {
-        mViewport->D3DWindowOnDeviceExit(false);
-      }
-
-      const moho::SD3DDeviceEvent deviceExitEvent{1u, false};
-      BroadcastEvent(deviceExitEvent);
-      ResetResourcesForContextTransition(mResources, false);
-      ResetWorldParticleBuffers();
-
-      for (std::size_t headIndex = 0U; headIndex < lockHeadCount; ++headIndex) {
-        ReleaseHeadWriterLocks(headIndex);
-      }
-
-      if (device != nullptr) {
-        device->Reset(context);
-      }
-
-      for (std::size_t headIndex = 0U; headIndex < lockHeadCount; ++headIndex) {
-        if (device == nullptr) {
-          break;
-        }
-
-        // Slot 7, then a copy of the head's output context.
-        const scfa::gal::OutputContext outputContext =
-          *device->GetHeadOutputContext(static_cast<unsigned int>(headIndex));
-
-        mRenderTargetLocks[headIndex].reset(new moho::CD3DRenderTarget(this, outputContext.surface));
-        mDepthStencilLocks[headIndex].reset(new moho::CD3DDepthStencil(this, outputContext.depthStencil));
-      }
-
-      mResources.InitResources(false);
-
-      if (mViewport != nullptr) {
-        mViewport->D3DWindowOnDeviceInit(false);
-      }
-
-      const moho::SD3DDeviceEvent deviceInitEvent{0u, false};
-      BroadcastEvent(deviceInitEvent);
-
-      for (int headIndex = 1; headIndex < headCount; ++headIndex) {
-        const scfa::gal::Head& head = context->GetHead(static_cast<unsigned int>(headIndex));
-        ::ShowWindow(static_cast<HWND>(head.mWindow), SW_SHOWNORMAL);
-      }
-
-      if (mCursorContext.texture_.get() != nullptr && device != nullptr) {
-        device->SetCursor(&mCursorContext);
-      }
-
-      mInitialized = 1;
+      RebindContext(*context);
     } catch (const scfa::gal::Error& error) {
       scfa::Warnf("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
     }
-    return mInitialized != 0;
+    return mReadiness == Readiness::Ready;
+  }
+
+  /**
+   * Lets go of all that belongs to the old context, resets the device and makes it all again. Both halves may run
+   * again after a failure: what is gone is let go of once more, without effect.
+   */
+  void CD3DDevice::RebindContext(
+    scfa::gal::DeviceContext& context
+  )
+  {
+    mReadiness = Readiness::Failed;
+    LosePicture();
+
+    scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+    const int headCount = context.GetHeadCount();
+    const std::size_t lockHeadCount = std::min(static_cast<std::size_t>(headCount), std::size(mRenderTargetLocks));
+
+    // false = rebind, not shutdown: keep the batchers, only Reset the mesh
+    // renderer. Everything else the viewport holds is released either way,
+    // which is what lets `Reset`'s `IDirect3DDevice9::Reset` succeed.
+    if (mViewport != nullptr) {
+      mViewport->D3DWindowOnDeviceExit(false);
+    }
+
+    const moho::SD3DDeviceEvent deviceExitEvent{1u, false};
+    BroadcastEvent(deviceExitEvent);
+    ResetResourcesForContextTransition(mResources, false);
+    ResetWorldParticleBuffers();
+
+    for (std::size_t headIndex = 0U; headIndex < lockHeadCount; ++headIndex) {
+      ReleaseHeadWriterLocks(headIndex);
+    }
+
+    if (device != nullptr) {
+      device->Reset(&context);
+    }
+
+    for (std::size_t headIndex = 0U; headIndex < lockHeadCount; ++headIndex) {
+      if (device == nullptr) {
+        break;
+      }
+
+      // Slot 7, then a copy of the head's output context.
+      const scfa::gal::OutputContext outputContext =
+        *device->GetHeadOutputContext(static_cast<unsigned int>(headIndex));
+
+      mRenderTargetLocks[headIndex].reset(new moho::CD3DRenderTarget(this, outputContext.surface));
+      mDepthStencilLocks[headIndex].reset(new moho::CD3DDepthStencil(this, outputContext.depthStencil));
+    }
+
+    mResources.InitResources(false);
+
+    if (mViewport != nullptr) {
+      mViewport->D3DWindowOnDeviceInit(false);
+    }
+
+    const moho::SD3DDeviceEvent deviceInitEvent{0u, false};
+    BroadcastEvent(deviceInitEvent);
+
+    for (int headIndex = 1; headIndex < headCount; ++headIndex) {
+      const scfa::gal::Head& head = context.GetHead(static_cast<unsigned int>(headIndex));
+      ::ShowWindow(static_cast<HWND>(head.mWindow), SW_SHOWNORMAL);
+    }
+
+    if (mCursorContext.texture_.get() != nullptr && device != nullptr) {
+      device->SetCursor(&mCursorContext);
+    }
+
+    mReadiness = Readiness::Ready;
   }
 
   /**
@@ -466,7 +496,7 @@ namespace moho
   void CD3DDevice::Destroy()
   {
     try {
-      mInitialized = 0;
+      mReadiness = Readiness::None;
       // true = app shutdown: the batchers and the map-imager border go too, and
       // the mesh renderer is fully shut down rather than reset.
       if (mViewport != nullptr) {
@@ -609,7 +639,7 @@ namespace moho
     if (mViewport != nullptr) {
       mViewport->D3DWindowOnDeviceInit(true);
     }
-    mInitialized = 1u;
+    mReadiness = Readiness::Ready;
   }
 
   /**
@@ -628,6 +658,7 @@ namespace moho
   namespace
   {
     bool sDirectPaintPending = false;
+    bool sPainted = false; // see D3D_TakePainted
 
     TConVar<bool> gTConVar_ren_DirectPaint(
       "ren_DirectPaint",
@@ -670,6 +701,19 @@ namespace moho
     return true;
   }
 
+  void D3D_BeginFrame()
+  {
+    // A frame that the limiter holds back draws nothing yet, so it waits for its own picture.
+    if (!ren_DirectPaint || sDirectPaintPending) {
+      D3D_GetDevice()->BeginFrame(sDirectPaintPending);
+    }
+  }
+
+  bool D3D_TakePainted() noexcept
+  {
+    return std::exchange(sPainted, false);
+  }
+
   /**
    * Initializes this device by forwarding the active GAL device context to
    * the virtual `InitContext` lane.
@@ -693,6 +737,9 @@ namespace moho
     if (!scfa::gal::Device::IsReady()) {
       return 0;
     }
+    if (sHeadInWindow.image != nullptr && headIndex == 0U) {
+      return sHeadInWindow.size.x;
+    }
 
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     scfa::gal::DeviceContext* const context = device->GetDeviceContext();
@@ -711,10 +758,21 @@ namespace moho
     if (!scfa::gal::Device::IsReady()) {
       return 0;
     }
+    if (sHeadInWindow.image != nullptr && headIndex == 0U) {
+      return sHeadInWindow.size.y;
+    }
 
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     scfa::gal::DeviceContext* const context = device->GetDeviceContext();
     return static_cast<int>(context->GetHead(headIndex).mHeight);
+  }
+
+  void D3D_ShowHeadInWindow(
+    std::shared_ptr<scfa::gal::RenderTarget> image,
+    const math::Vector2i size
+  )
+  {
+    sHeadInWindow = {std::move(image), size};
   }
 
   /**
@@ -850,12 +908,14 @@ namespace moho
 
   /**
    * Points the hardware cursor at the sheet's texture with the given hotspot and hands the context to the device (slot
-   * 31). The sheet's texture is fetched twice, once to test it and once to store it.
+   * 31). The sheet's texture is fetched twice, once to test it and once to store it. `enlargement`:
+   * scfa::gal::CursorContext::enlargement_.
    */
   bool CD3DDevice::SetCursor(
     const int hotspotX,
     const int hotspotY,
-    const std::shared_ptr<ID3DTextureSheet> cursorTexture
+    const std::shared_ptr<ID3DTextureSheet> cursorTexture,
+    const float enlargement
   )
   {
     bool isSet = false;
@@ -871,6 +931,7 @@ namespace moho
       scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
       mCursorContext.hotspotX_ = hotspotX;
       mCursorContext.hotspotY_ = hotspotY;
+      mCursorContext.enlargement_ = enlargement;
       ID3DTextureSheet::TextureHandle cursorPixels{};
       mCursorContext.texture_ = cursorTexture->GetTexture(cursorPixels);
       device->SetCursor(&mCursorContext);
@@ -923,6 +984,10 @@ namespace moho
     const int index
   )
   {
+    if (sHeadInWindow.image != nullptr && index == 0) {
+      outLock.reset(new CD3DRenderTarget(this, sHeadInWindow.image));
+      return outLock;
+    }
     const auto& source = mRenderTargetLocks[static_cast<std::size_t>(index)];
     return CopyRetainedHandle(source, outLock);
   }
@@ -1081,6 +1146,15 @@ namespace moho
     const int stencil
   )
   {
+    // Added in our engine implementation (issue #1113): the window's image has no depth target of its size.
+    if (sHeadInWindow.image != nullptr && index == 0) {
+      MSDF_FlushPendingText();
+      scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
+      const scfa::gal::OutputContext window(sHeadInWindow.image, nullptr);
+      device->ClearTarget(&window);
+      device->Clear(clear, false, false, static_cast<std::uint32_t>(color), zValue, stencil);
+      return;
+    }
     std::shared_ptr<ID3DDepthStencil> writerLock2{};
     (void)GetWriterLock2(writerLock2, index);
 
@@ -1578,73 +1652,187 @@ namespace moho
     return clear;
   }
 
+  namespace
+  {
+    enum class Picture : std::uint8_t
+    {
+      Waits,      // the next frame shows it at its start
+      ShownAhead, // shown and counted by EndFrame; the next Present takes the outcome
+      Shown,
+    };
+    Picture sPicture = Picture::Shown; // the last one drawn
+
+    /**
+     * Added in our engine implementation: the interface's streamed rings count frames by presents.
+     */
+    void CountPresent()
+    {
+      MSDF_FramePresented();
+      (void)AddToStatCounter(EnsureEngineIntStat(sEngineStatRenderPresentCount, "Render_PresentCount"), 1);
+    }
+
+    void PresentPicture(
+      scfa::gal::Device& device
+    )
+    {
+      SCFA_PROFILE_ZONE_NAMED("Present");
+      const auto start = std::chrono::steady_clock::now();
+      device.Present();
+      sPresentSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    }
+
+    /**
+     * Added in our engine implementation: an error drops its frame and the next one draws again. The same error in
+     * frame after frame is logged once and then every 1000 frames; one that comes back after drawn frames is logged for
+     * its first five runs and then for every 1000th.
+     */
+    class FrameErrors
+    {
+    public:
+      void Dropped(
+        const scfa::gal::Error& error
+      )
+      {
+        const bool same = mError == error.what();
+        const bool repeated = mFramesDropped != 0U && same;
+        mFramesDropped = repeated ? mFramesDropped + 1U : 1U;
+        if (!repeated) {
+          mRuns = same ? mRuns + 1U : 1U;
+          mError = error.what();
+          mDrawingAgain = false;
+          if (mRuns <= 5U) {
+            scfa::Warnf("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
+          } else if (mRuns % 1000U == 0U) {
+            scfa::Warnf("%s(%d) %s (%u times)", error.GetFile(), error.GetLine(), error.what(), mRuns);
+          }
+        } else if (mFramesDropped % 1000U == 0U) {
+          scfa::Warnf("%s(%d) %s (%u frames)", error.GetFile(), error.GetLine(), error.what(), mFramesDropped);
+        }
+      }
+
+      void Drawn()
+      {
+        if (mDrawingAgain) {
+          return;
+        }
+        mDrawingAgain = true;
+        if (mRuns <= 5U || mRuns % 1000U == 0U) {
+          scfa::Logf("Render: %u frames dropped by that error, the picture is drawn again", mFramesDropped);
+        }
+        mFramesDropped = 0U;
+      }
+
+    private:
+      std::string mError{};
+      unsigned int mFramesDropped = 0U; // in a row, by mError
+      unsigned int mRuns = 0U;          // runs of dropped frames mError has caused
+      bool mDrawingAgain = true;        // the line about it is written
+    };
+    FrameErrors sFrameErrors;
+  } // namespace
+
+  void CD3DDevice::LosePicture()
+  {
+    // One that was shown ahead is not lost: its outcome is still to be taken.
+    if (sPicture == Picture::Waits) {
+      sPicture = Picture::Shown;
+      MSDF_FramePresented(); // what it streamed is not written over by the next one
+    }
+  }
+
+  void CD3DDevice::BeginFrame(
+    const bool draws
+  )
+  {
+    if (!scfa::gal::FollowsDisplay(scfa::gal::gFramesAhead)) {
+      return; // Paint shows the last picture, behind the messages
+    }
+    // A device whose rebind failed is left to Paint, for one try a frame.
+    const bool shows = draws && !RebindFailed();
+    mFrameFailed = !BeginPicture(shows) && shows;
+  }
+
+  bool CD3DDevice::BeginPicture(
+    const bool showKept
+  )
+  {
+    if (mReadiness == Readiness::None || !scfa::gal::Device::IsReady() || mViewport == nullptr) {
+      return false;
+    }
+    if (!showKept && mReadiness != Readiness::Ready) {
+      return false; // no picture to wait for: the frame that draws makes the device good first
+    }
+    scfa::gal::Device& device = *scfa::gal::Device::GetInstance();
+    try {
+      if (showKept) {
+        const int coop = device.TestCooperativeLevel();
+        mLost = coop == 2;
+        if (mLost) {
+          return false;
+        }
+        // Changed in our engine implementation: a rebind that fails ends the frame here, as any other error of a frame
+        // does. It let go of what the frame would be shown and drawn with; the next frame tries again.
+        if (coop == 1 || mReadiness != Readiness::Ready) {
+          RebindContext(*device.GetDeviceContext());
+        }
+        if (sPicture != Picture::Shown) {
+          PresentPicture(device);
+          if (std::exchange(sPicture, Picture::Shown) == Picture::Waits) {
+            CountPresent();
+          }
+        }
+      }
+      const auto start = std::chrono::steady_clock::now();
+      device.WaitForDisplay();
+      sPresentSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+    } catch (const scfa::gal::Error& error) {
+      sFrameErrors.Dropped(error);
+      mSceneStarted = 0;
+      return false;
+    }
+    return true;
+  }
+
   /**
-   * Presents one device frame when the device/runtime viewport is active, then dispatches either clear or viewport
-   * render callback.
+   * Draws a picture. Changed in our engine implementation (issue #1413): a menu's is shown at once, a match's when the
+   * next frame starts (ShowsWhenDrawn).
    */
   void CD3DDevice::Paint()
   {
-    if (mInitialized == 0 || !scfa::gal::Device::IsReady() || mViewport == nullptr) {
+    if (std::exchange(mFrameFailed, false)) {
+      return; // this frame has had its try
+    }
+    if (!BeginPicture(true)) { // shows nothing twice, and waits only for a picture shown since the last wait
       return;
     }
-
-    // Added in our engine implementation: an error drops its frame and the next one draws again. The same error in
-    // frame after frame is logged once and then every 1000 frames; one that comes back after drawn frames is logged
-    // for its first five runs and then for every 1000th.
-    static std::string sFrameError{};
-    static unsigned int sFramesDropped = 0U; // in a row, by sFrameError
-    static unsigned int sErrorRuns = 0U;     // runs of dropped frames sFrameError has caused
-    static bool sDrawingAgain = true;        // the line about it is written
-
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();
     try {
-      const int coop = device->TestCooperativeLevel();
-      if (coop == 2) {
-        return;
-      }
-      if (coop == 1) {
-        scfa::gal::DeviceContext* const context = device->GetDeviceContext();
-        (void)InitContext(context);
-      }
-
-      const auto presentStart = std::chrono::steady_clock::now();
-      {
-        SCFA_PROFILE_ZONE_NAMED("Present");
-        device->Present();
-      }
-      sPresentSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - presentStart).count();
-      // Added in our engine implementation: the interface's streamed rings count frames by presents.
-      MSDF_FramePresented();
-      (void)AddToStatCounter(EnsureEngineIntStat(sEngineStatRenderPresentCount, "Render_PresentCount"), 1);
+      sPicture = Picture::Waits;
 
       if (mClearEnabled != 0) {
         Clear();
       } else {
         mViewport->D3DWindowOnDeviceRender();
       }
-      if (!sDrawingAgain) {
-        sDrawingAgain = true;
-        if (sErrorRuns <= 5U || sErrorRuns % 1000U == 0U) {
-          scfa::Logf("Render: %u frames dropped by that error, the picture is drawn again", sFramesDropped);
-        }
-        sFramesDropped = 0U;
+      sFrameErrors.Drawn();
+
+      // Added in our engine implementation (`d3d_ShowAhead`): the device may show the frame now, beside the rest of
+      // the loop, instead of at the next one's start.
+      const auto endStart = std::chrono::steady_clock::now();
+      if (device->EndFrame(FrameLimitFps() > 0.0F)) {
+        sPicture = Picture::ShownAhead;
+        sPresentSeconds += std::chrono::duration<double>(std::chrono::steady_clock::now() - endStart).count();
+        CountPresent();
+      } else if (
+        scfa::gal::ShowsWhenDrawn(scfa::gal::gShownScene, device->GetDeviceContext()->mVSync, scfa::gal::gFramesAhead)
+      ) {
+        PresentPicture(*device);
+        sPicture = Picture::Shown;
+        CountPresent();
       }
+      sPainted = true;
     } catch (const scfa::gal::Error& error) {
-      const bool same = sFrameError == error.what();
-      const bool repeated = sFramesDropped != 0U && same;
-      sFramesDropped = repeated ? sFramesDropped + 1U : 1U;
-      if (!repeated) {
-        sErrorRuns = same ? sErrorRuns + 1U : 1U;
-        sFrameError = error.what();
-        sDrawingAgain = false;
-        if (sErrorRuns <= 5U) {
-          scfa::Warnf("%s(%d) %s", error.GetFile(), error.GetLine(), error.what());
-        } else if (sErrorRuns % 1000U == 0U) {
-          scfa::Warnf("%s(%d) %s (%u times)", error.GetFile(), error.GetLine(), error.what(), sErrorRuns);
-        }
-      } else if (sFramesDropped % 1000U == 0U) {
-        scfa::Warnf("%s(%d) %s (%u frames)", error.GetFile(), error.GetLine(), error.what(), sFramesDropped);
-      }
+      sFrameErrors.Dropped(error);
       mSceneStarted = 0;
     }
   }
@@ -1660,8 +1848,10 @@ namespace moho
 
   namespace
   {
-    // Added in our engine implementation (dedicated-server plan WPL.4): sDeviceTextureLookup (ID3DDeviceResources.h),
-    // the call cfunc_UnitWeaponDoInstaHitL made before the move.
+    /**
+     * Added in our engine implementation (dedicated-server plan WPL.4): sDeviceTextureLookup (ID3DDeviceResources.h),
+     * the call cfunc_UnitWeaponDoInstaHitL made before the move.
+     */
     void LookupDeviceTexture(
       ID3DDeviceResources::TextureResourceHandle& outTexture,
       const char* const name

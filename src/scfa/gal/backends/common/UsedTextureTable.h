@@ -14,7 +14,9 @@
 
 namespace scfa::gal
 {
-  /// The texture registers a bound pass's shaders read; all of them when a stage is missing or unknown.
+  /**
+   * The texture registers a bound pass's shaders read; all of them when a stage is missing or unknown.
+   */
   [[nodiscard]] inline std::uint64_t PassTextureSlots(
     const effects::CompiledEntry* const vertex,
     const effects::CompiledEntry* const pixel,

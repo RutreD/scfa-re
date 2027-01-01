@@ -16,7 +16,9 @@ namespace scfa::editor
    */
   struct ShaderSlotUse
   {
-    /** True when the slot holds map-wide data, not a texture that tiles over the ground. */
+    /**
+     * True when the slot holds map-wide data, not a texture that tiles over the ground.
+     */
     bool mapWide = false;
     std::string text;
   };

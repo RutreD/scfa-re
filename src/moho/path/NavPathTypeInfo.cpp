@@ -8,9 +8,11 @@
 #include "moho/ai/IAiNavigator.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// NavPath registration is emitted into the earliest C++ initializer segment
-// (binary __xc_a) so the descriptor is preregistered before default-segment
-// bootstrap objects query NavPath RTTI during static initialization.
+/**
+ * NavPath registration is emitted into the earliest C++ initializer segment
+ * (binary __xc_a) so the descriptor is preregistered before default-segment
+ * bootstrap objects query NavPath RTTI during static initialization.
+ */
 namespace moho
 {
   /**

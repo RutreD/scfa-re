@@ -13,12 +13,13 @@
 //  - `MultiScatterCS` (once per device): the light that reaches a point after scattering more than once, per height
 //    and sun zenith angle, as the geometric series of the second order (Hillaire's isotropic approximation).
 //  - `SkyViewCS` (when the sun moves): the sky's light per view zenith angle and azimuth from the sun, marched once.
-//  - `HorizonCS` (each frame the sky is drawn): the sky just over the horizon in 32 directions, as `SkyPS` shows it,
-//    for the atmosphere's distance haze.
+//  - `HorizonCS` (when the light changes, every 50 ms under clouds): the sky just over the horizon in 32
+//    directions, as `SkyPS` shows it, for the atmosphere's distance haze.
 //  - `SkyVS`/`SkyPS`: per pixel, the sky-view table along the pixel's direction, the sun's disc, a brightness that
 //    puts the zenith at the map's own sky colour, and a tint towards the map's sky and horizon colours.
 // Tables are structured buffers of float4 read with manual bilinear filtering.
 
+#include "moho/render/SunDiscShader.h"
 #include "moho/render/SunShadowHlsl.h"
 
 namespace moho
@@ -35,12 +36,16 @@ cbuffer SkySimConstants : register(b0)
     float4 Clouds;      // cloud steps, density per km, layer bottom and top over the ground (km)
     float4 World;       // the camera's place on the map in km (x, z), so the clouds stay put as it moves; its height in
                         // world units; the cloud shadows' strength (0..1)
-    float4 SunTint;     // the map's sun colour, brightest channel 1, for the clouds' sunlit side; unused
+    float4 SunTint;     // the map's sun colour, brightest channel 1, for the clouds' sunlit side; 1 when places without
+                        // cloud are left out (ren_CloudsSkipEmpty)
     row_major float4x4 ShadowMatrix; // cloud shadows: world to the sun's clip space, the effects' ShadowMatrix
     float4 ShadowParams;             // 1 when ShadowMap holds this frame's sun shadow; the sun's share of the light on
                                      // open level ground (0..1); unused, unused
     float4 ShadowCascades[9];        // the effects' scfa_ShadowCascades (scfa/gal/effects/ShadowCascades.h)
     float4 Eye;                      // the camera's world position, then unused
+    float4 Disc;     // where the sun's disc is drawn (ren_SunDisc: lower than the sun stands), how much of it shows
+    float4 DiscLook; // what to add to a direction's height for the air the disc's light came through; 0 the plain disc,
+                     // 1 ren_SunDisc's sun, 2 its moon; how far the clouds open round it (0..1); unused
 };
 
 RWStructuredBuffer<float4> Out0 : register(u0);
@@ -48,12 +53,12 @@ RWStructuredBuffer<float4> Out1 : register(u1);
 StructuredBuffer<float4> TransmittanceTable : register(t0);
 StructuredBuffer<float4> MultiScatterTable : register(t1);
 StructuredBuffer<float4> SkyViewTable : register(t2);
-StructuredBuffer<float4> NoiseVolume : register(t3); // kNoiseSize^3: low-frequency shape, detail, unused, unused
+StructuredBuffer<float4> NoiseVolume : register(t3); // kNoiseSize^3: shape, detail, most shape in the cell, unused
 #ifdef __spirv__
 [[vk::binding(10, 0)]]
 #endif
 Texture2D<float> SceneDepth : register(t6); // the bound depth, for the cloud shadows
-)hlsl" SCFA_MESH_SUN_SEEN_HLSL R"hlsl(
+)hlsl" SCFA_MESH_SUN_SEEN_HLSL SCFA_SUN_DISC_HLSL R"hlsl(
 
 static const float kPi = 3.14159265;
 static const float kBottom = 6360.0;     // planet radius, km
@@ -394,6 +399,22 @@ void NoiseCS(uint3 id : SV_DispatchThreadID)
     Out1[(id.z * kNoiseSize + id.y) * kNoiseSize + id.x] = float4(lerp(shape, billow, 0.35), detail, 0.0, 0.0);
 }
 
+// Once per device, after NoiseCS (u1): the most shape at the eight corners of the cell that starts at each point.
+[numthreads(4, 4, 4)]
+void NoiseCellsCS(uint3 id : SV_DispatchThreadID)
+{
+    if (id.x >= kNoiseSize || id.y >= kNoiseSize || id.z >= kNoiseSize) {
+        return;
+    }
+    float most = 0.0;
+    [unroll]
+    for (uint corner = 0; corner < 8; ++corner) {
+        const uint3 c = (id + uint3(corner & 1u, (corner >> 1) & 1u, corner >> 2)) % kNoiseSize;
+        most = max(most, Out1[(c.z * kNoiseSize + c.y) * kNoiseSize + c.x].x);
+    }
+    Out1[(id.z * kNoiseSize + id.y) * kNoiseSize + id.x].z = most;
+}
+
 float4 NoiseTexel(uint3 c)
 {
     return NoiseVolume[(c.z * kNoiseSize + c.y) * kNoiseSize + c.x];
@@ -413,22 +434,61 @@ float4 NoiseAt(float3 p)
     return lerp(lerp(a, b, f.y), lerp(d, e, f.y), f.z);
 }
 
-// Cloud density per km at a point (km; y over the ground); the detail erodes only where the shape has density.
+// The noise is read through a fixed rotation (and squashed vertically): value noise has planes of lattice
+// points, and a horizontal plane seen edge-on from a low camera showed as stripes along the horizon.
+static const float3x3 kTurn = float3x3(0.8660, 0.3536, -0.3536, -0.2500, 0.9186, 0.3062, 0.4330, -0.1768, 0.8839);
+
+float3 CloudWind()
+{
+    return float3(0.012, 0.0, 0.006) * Output.z; // km per second
+}
+
+// How much of the noise counts at a height (km over the ground): less near the layer's bottom and top.
+float CloudProfile(float height)
+{
+    const float heightShare = saturate((height - Clouds.z) / max(Clouds.w - Clouds.z, 0.01));
+    return saturate(heightShare * 5.0) * saturate((1.0 - heightShare) * 2.5);
+}
+
+float3 CloudNoisePlace(float3 p)
+{
+    const float3 q = mul(kTurn, (p + CloudWind()) * float3(1.0, 2.0, 1.0));
+    return q / 14.0;
+}
+
+// How far a point (km; y over the ground) lies inside a cloud's shape: under 0 outside, over 1 deep in it.
+float CloudShape(float3 p)
+{
+    const float4 n = NoiseAt(CloudNoisePlace(p));
+    const float coverage = saturate(Output.w);
+    return (n.x * CloudProfile(p.y) - (1.0 - coverage)) / max(coverage, 0.05);
+}
+
+// ren_CloudsSkipEmpty: whether noise of at most `most` makes no cloud at a height (a little over it, for rounding).
+bool CloudIsNone(float most, float height)
+{
+    return most * CloudProfile(height) * 1.0001 <= 1.0 - saturate(Output.w);
+}
+
+// How much thinner the clouds are along the ray being marched, for the opening round the sun.
+static float gOpening = 0.0;
+
+// Cloud density per km at a point; the detail erodes only where the shape has density.
 float CloudDensity(float3 p, bool detail)
 {
-    const float heightShare = saturate((p.y - Clouds.z) / max(Clouds.w - Clouds.z, 0.01));
-    const float profile = saturate(heightShare * 5.0) * saturate((1.0 - heightShare) * 2.5);
-    const float3 wind = float3(0.012, 0.0, 0.006) * Output.z; // km per second
-    // The noise is read through a fixed rotation (and squashed vertically): value noise has planes of lattice
-    // points, and a horizontal plane seen edge-on from a low camera showed as stripes along the horizon.
-    static const float3x3 kTurn = float3x3(0.8660, 0.3536, -0.3536, -0.2500, 0.9186, 0.3062, 0.4330, -0.1768, 0.8839);
-    const float3 q = mul(kTurn, (p + wind) * float3(1.0, 2.0, 1.0));
-    const float4 n = NoiseAt(q / 14.0);
-    const float coverage = saturate(Output.w);
-    float shape = saturate((n.x * profile - (1.0 - coverage)) / max(coverage, 0.05));
+    [branch]
+    if (SunTint.w > 0.5) {
+        if (CloudIsNone(1.0, p.y)) {
+            return 0.0;
+        }
+        if (CloudIsNone(NoiseTexel(min(uint3(frac(CloudNoisePlace(p)) * kNoiseSize), kNoiseSize - 1)).z, p.y)) {
+            return 0.0;
+        }
+    }
+    float shape = saturate(CloudShape(p) - gOpening);
     if (detail) {
         if (shape > 0.0) {
-            const float4 fine = NoiseAt(mul(kTurn, p + wind * 1.6) / 3.0);
+            const float4 fine = NoiseAt(mul(kTurn, p + CloudWind() * 1.6) / 3.0);
             shape = saturate(shape - (1.0 - shape) * fine.y * 0.6);
         }
     }
@@ -452,6 +512,9 @@ float4 MarchClouds(float3 dir, float3 sun, float3 sunLight, float3 ambient, floa
         return float4(0.0, 0.0, 0.0, 1.0);
     }
     const float tExit = min((Clouds.w - kCameraHeight) / dir.y, min(tEnter + 15.0, reach));
+    // ren_SunDiscGap: the clouds wear thin towards the disc, whole again 14 degrees from it.
+    const float fromDisc = length(dir - normalize(Disc.xyz));
+    gOpening = 1.3 * DiscLook.z * (1.0 - smoothstep(0.05, 0.25, fromDisc));
     const int steps = clamp((int)Clouds.x, 4, 64);
     const float dt = (tExit - tEnter) / steps;
     // A 4x4 ordered offset per pixel: even steps show as stripes along the layer, random ones as grain.
@@ -594,19 +657,31 @@ float4 SkyPS(float4 position : SV_Position) : SV_Target
 
     // The sun's disc, dimmed towards its rim and by the air in front of it: eight times white, so it stays white
     // under any tone curve and the bloom catches it. The clouds, drawn after, cover it.
-    const float angle = acos(clamp(dot(look.dir, look.sun), -1.0, 1.0));
+    const float3 discAt = normalize(Disc.xyz);
+    const float angle = acos(clamp(dot(look.dir, discAt), -1.0, 1.0));
     float glow = 0.0;
     if (angle < Sun.w && look.dir.y > -0.02) {
         const float rim = angle / Sun.w;
-        const float limb = 1.0 - 0.6 * (1.0 - sqrt(max(0.0, 1.0 - rim * rim)));
+        const float limb = SunLimb(rim);
         // The clouds drawn next cover the disc's colour; its glow (alpha, which they leave) is dimmed here by the
         // light they let through along the same ray, or the bloom would light the sun up behind them.
         float through = 1.0;
         if (Output.y > 0.5) {
             through = MarchClouds(look.dir, look.sun, look.sunLight, look.ambient, floor(position.xy)).w;
         }
-        light += Transmittance(kBottom + kCameraHeight, look.dir.y) * limb * 8.0 * HorizonColor.w;
-        glow = limb * through;
+        if (DiscLook.y < 0.5) {
+            light += Transmittance(kBottom + kCameraHeight, look.dir.y) * limb * 8.0 * HorizonColor.w;
+            glow = limb * through;
+        } else {
+            const float cover = SunCover(rim) * Disc.w;
+            if (DiscLook.y > 1.5) {
+                light += MoonFace(look.dir - discAt, discAt, Sun.w) * cover; // it doesn't glow
+            } else {
+                const float3 air = Transmittance(kBottom + kCameraHeight, saturate(look.dir.y + DiscLook.x));
+                light += air * SunTint.rgb * (limb * 8.0 * cover);
+                glow = limb * cover * through;
+            }
+        }
     }
 
     // Below the horizon is the void past the map's edge: dark, as the sky dome leaves it.
@@ -734,6 +809,62 @@ float4 CloudShadowPS(float4 position : SV_Position) : SV_Target
         discard;
     }
     return float4(factor.xxx, 1.0);
+}
+)hlsl";
+
+  /**
+   * `CloudsUpPS` with its samples shared by a 2x2 block of pixels; goes after QuadShare.h's helpers and the source.
+   */
+  inline constexpr char kSkySimQuadsShaderSource[] = R"hlsl(
+// ren_CloudsQuads: `CloudsUpPS` where the four pixels of a block lie between the same samples (QuadShare.h): each reads
+// four of the sixteen and weighs them for all four.
+float4 CloudsUpInQuadsPS(float4 position : SV_Position) : SV_Target
+{
+    const int2 size = int2(ceil(ViewRect.zw * 0.5));
+    const uint2 place = uint2(position.xy) & 1u;
+    const float2 turn = QuadTurn(place);
+    const int2 base = (int2(position.xy) - int2(ViewRect.xy)) >> 1;
+    const int2 first = int2(place) * 2 - 1; // this pixel's two columns and two rows, from `base`
+    // what they count by their distance from the block's two columns and two rows of pixels, this pixel's own first
+    float2 byColumn[2];
+    float2 byRow[2];
+    [unroll]
+    for (uint side = 0; side < 2; ++side) {
+        const float2 at = float2(place ^ side) * 0.5;
+        const float2 dx = at.x - float2(first.x, first.x + 1);
+        const float2 dy = at.y - float2(first.y, first.y + 1);
+        byColumn[side] = exp(-0.7 * dx * dx);
+        byRow[side] = exp(-0.7 * dy * dy);
+    }
+    float4 sums[4]; // in QuadTotal's order
+    [unroll]
+    for (uint k = 0; k < 4; ++k) {
+        sums[k] = 0.0;
+    }
+    [unroll]
+    for (int y = 0; y < 2; ++y) {
+        [unroll]
+        for (int x = 0; x < 2; ++x) {
+            const int2 cell = clamp(base + first + int2(x, y), int2(0, 0), size - 1);
+            const float4 clouds = MultiScatterTable[cell.y * size.x + cell.x];
+            [unroll]
+            for (uint to = 0; to < 4; ++to) {
+                sums[to] += clouds * (byColumn[to & 1][x] * byRow[to >> 1][y]);
+            }
+        }
+    }
+    const float4 total = QuadTotal(sums, turn);
+    // all sixteen weights: the four columns' sum times the four rows'
+    const float4 steps = float4(-1.0, 0.0, 1.0, 2.0);
+    const float4 across = float(place.x) * 0.5 - steps;
+    const float4 down = float(place.y) * 0.5 - steps;
+    const float weight = dot(exp(-0.7 * across * across), 1.0) * dot(exp(-0.7 * down * down), 1.0);
+    const float4 clouds = total / weight;
+    const float opacity = 1.0 - clouds.w;
+    if (opacity <= 1.0e-3) {
+        discard;
+    }
+    return float4(Encode(max(clouds.rgb, 0.0) / opacity), opacity);
 }
 )hlsl";
 } // namespace moho

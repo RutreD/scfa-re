@@ -22,6 +22,7 @@
 #include "remote/net/Handshake.h"
 #include "remote/net/NetChannel.h"
 #include "remote/net/StreamCompression.h"
+#include "remote/net/Stun.h"
 #include "remote/net/UdpSocket.h"
 
 // Added in our engine implementation, net channel (plan WP10.1, WP10.5): the two ends of a game's
@@ -30,16 +31,26 @@
 
 namespace scfa::remote::net
 {
-  /** The first byte of each message between a player and a game server. */
+  /**
+   * The first byte of each message between a player and a game server.
+   */
   enum class ESeatMessage : std::uint8_t
   {
-    /** Player to server, reliable: one command, as the sim's stream has it (type, size, payload). */
+    /**
+     * Player to server, reliable: one command, as the sim's stream has it (type, size, payload).
+     */
     Command = 1,
-    /** Player to server, reliable: the game is loaded. */
+    /**
+     * Player to server, reliable: the game is loaded.
+     */
     Loaded = 2,
-    /** Player to server, reliable: leaving for good. */
+    /**
+     * Player to server, reliable: leaving for good.
+     */
     Leaving = 3,
-    /** Server to player, unreliable: the newest beat, varint. */
+    /**
+     * Server to player, unreliable: the newest beat, varint.
+     */
     Beat = 4,
     /**
      * Server to player, reliable, one per beat: varints beat, entities in the player's own frame and in their team's,
@@ -57,8 +68,8 @@ namespace scfa::remote::net
      */
     GameInfo = 6,
     /**
-     * Server to player, reliable, one per command in the order sent: varint the beat it went in (0 if it
-     * didn't), then an `ECommandAnswer` byte.
+     * Server to player, reliable, one per command in the order sent: varint the beat it went in, counted as the
+     * views count (0 if it didn't), then an `ECommandAnswer` byte.
      */
     CommandAnswer = 7,
     /**
@@ -67,7 +78,9 @@ namespace scfa::remote::net
      * two 64-bit integers (the second 0 without a team frame).
      */
     ViewCheck = 8,
-    /** Player to server, reliable: its frames didn't match a `ViewCheck`; it wants its next view whole. */
+    /**
+     * Player to server, reliable: its frames didn't match a `ViewCheck`; it wants its next view whole.
+     */
     ViewMismatch = 9,
     /**
      * Both ways, reliable, before the game launches (plan WP2.13): one lobby (`CMatchLobby`) message on the virtual
@@ -94,9 +107,10 @@ namespace scfa::remote::net
     LuaSync = 12,
     /**
      * Server to player, reliable (plan WP11 step 4): varint beat, a flags byte (1: reset), then a session-table record
-     * (wire/SessionTables.h: new sounds, names, deposits and terrain edits) to the message's end. It comes before
-     * the first `View` that names its entries. Reset: the client forgets its tables; the session's every record
-     * follows, from the first, before the whole view a returning player gets (a reset carries no record itself).
+     * (wire/SessionTables.h: the sounds and names new to this player's views, and new deposits and terrain edits) to
+     * the message's end. It comes before the first `View` that names its entries. Reset: the client forgets its tables;
+     * every record it was sent follows, from the first, before the whole view a returning player gets (a reset carries
+     * no record itself).
      */
     SessionTables = 13,
     /**
@@ -193,35 +207,60 @@ namespace scfa::remote::net
      * of. The host goes on from them when it still has those beats' messages; otherwise the next view comes whole.
      */
     ResumeViews = 28,
+    /**
+     * Added in our engine implementation (issue #721). Host of carried players to player, reliable, once per
+     * connection the player plays over: how many of the player's `Command`s are in the game, a varint. They count from
+     * the game's start in the order given, refused and dropped ones too, and none that isn't counted can go in any more
+     * from another host. The player sends the ones after them again. A game that doesn't know it ignores it.
+     */
+    OrdersIn = 29,
   };
 
-  /** What became of a player's command. */
+  /**
+   * What became of a player's command.
+   */
   enum class ECommandAnswer : std::uint8_t
   {
     Applied = 0,
-    /** A kind of command a player may not send, or the seat has ended. */
+    /**
+     * A kind of command a player may not send, or the seat has ended.
+     */
     Refused = 1,
-    /** It doesn't decode, or names an id the player's view was never given. */
+    /**
+     * It doesn't decode, or names an id the player's view was never given.
+     */
     Dropped = 2,
   };
 
   struct SGameLinkStats
   {
     std::uint64_t datagramsIn = 0;
-    /** Not ours, or a channel datagram from an address with no channel. */
+    /**
+     * Not ours, or a channel datagram from an address with no channel.
+     */
     std::uint64_t strangersDropped = 0;
-    /** Handshakes past the rate limit. */
+    /**
+     * Handshakes past the rate limit.
+     */
     std::uint64_t handshakesLimited = 0;
-    /** Handshakes past their address's own limit. */
+    /**
+     * Handshakes past their address's own limit.
+     */
     std::uint64_t addressLimited = 0;
-    /** With an allowlist: datagrams from an address not on it, past the budget such addresses share. */
+    /**
+     * With an allowlist: datagrams from an address not on it, past the budget such addresses share.
+     */
     std::uint64_t unlistedDropped = 0;
     std::uint64_t badCookies = 0;
     std::uint64_t refused = 0;
-    /** Plan WP10.13: compression offers taken (one per channel), and those not taken (compression off, a repeat). */
+    /**
+     * Plan WP10.13: compression offers taken (one per channel), and those not taken (compression off, a repeat).
+     */
     std::uint64_t compressOffers = 0;
     std::uint64_t compressOffersIgnored = 0;
-    /** Compressors that failed (zstd); their channel sends the rest as it is. */
+    /**
+     * Compressors that failed (zstd); their channel sends the rest as it is.
+     */
     std::uint64_t compressFailures = 0;
   };
 
@@ -238,18 +277,26 @@ namespace scfa::remote::net
     std::uint64_t compressedMessages = 0;
     std::uint64_t compressedMessageBytes = 0; // those messages as given
     std::uint64_t compressedStreamBytes = 0;  // and as `Compressed` messages
-    /** Time in the compressor, on the thread that sends. */
+    /**
+     * Time in the compressor, on the thread that sends.
+     */
     std::uint64_t compressNs = 0;
-    /** The channels' datagrams out (`ChannelStats`), the live one's included. */
+    /**
+     * The channels' datagrams out (`ChannelStats`), the live one's included.
+     */
     std::uint64_t datagramsSent = 0;
     std::uint64_t datagramBytesSent = 0;
     std::uint64_t channels = 0;
     std::uint64_t compressedChannels = 0;
-    /** The live channel's compressor (`ZSTD_sizeof_CCtx`); 0 without one. */
+    /**
+     * The live channel's compressor (`ZSTD_sizeof_CCtx`); 0 without one.
+     */
     std::uint64_t compressorBytes = 0;
   };
 
-  /** A game server's end: one channel per player in the match. */
+  /**
+   * A game server's end: one channel per player in the match.
+   */
   class CServerLinks
   {
   public:
@@ -257,14 +304,20 @@ namespace scfa::remote::net
     {
     public:
       virtual ~IEvents() = default;
-      /** `returning`: the uid had a channel before. */
+      /**
+       * `returning`: the uid had a channel before.
+       */
       virtual void OnJoined(std::int32_t uid, const SEndpoint& from, bool returning) = 0;
       virtual void OnMessage(std::int32_t uid, const std::vector<std::uint8_t>& message) = 0;
-      /** Nothing has arrived for the channel's timeout. Its seat is the owner's business; the uid may still return. */
+      /**
+       * Nothing has arrived for the channel's timeout. Its seat is the owner's business; the uid may still return.
+       */
       virtual void OnLost(std::int32_t uid) = 0;
     };
 
-    /** Handshakes a second at most, so a flood can't take the whole CPU in key exchanges. */
+    /**
+     * Handshakes a second at most, so a flood can't take the whole CPU in key exchanges.
+     */
     static constexpr double kHandshakesPerSecond = 200.0;
     /**
      * Plan WPR.28: handshakes a second from one address, after a burst, so one address can't spend everyone's
@@ -273,7 +326,9 @@ namespace scfa::remote::net
      */
     static constexpr double kHandshakesPerAddressPerSecond = 16.0;
     static constexpr double kHandshakeBurstPerAddress = 64.0;
-    /** Plan WPR.48: with an allowlist, handshakes a second from every address not on it together. */
+    /**
+     * Plan WPR.48: with an allowlist, handshakes a second from every address not on it together.
+     */
     static constexpr double kUnlistedHandshakesPerSecond = 20.0;
 
     explicit CServerLinks(const ChannelConfig& channel = {});
@@ -289,14 +344,51 @@ namespace scfa::remote::net
      * at the normal budget.
      */
     void AllowAddress(const IpAddress& address);
-    /** Plan WP17.2: off the allowlist again (it shares the unlisted budget from now on); the list stays on. */
+    /**
+     * Issue #802: asks these STUN servers, between the game's own datagrams, which outside address the socket has
+     * (`OutsideAddresses`). An empty list stops it.
+     */
+    void SetStunServers(
+      const std::vector<SEndpoint>& servers
+    )
+    {
+      mStun.SetServers(servers);
+    }
+    [[nodiscard]] std::vector<CStunProbe::SAnswer> OutsideAddresses() const
+    {
+      return mStun.Answers();
+    }
+    /**
+     * Issue #802: where players on their way to this server wait, as they say themselves. Each gets a small datagram
+     * every `kKnockUs` until it has a channel, which opens this side's router for what the player sends, and
+     * `kMostKnocks` at most: a player could name somebody else's address, and leave and come back with it.
+     */
+    void SetComingPlayers(const std::vector<SEndpoint>& players);
+    static constexpr std::uint64_t kKnockUs = 200'000u;
+    static constexpr std::uint32_t kMostKnocks = 300u; // a minute's
+    /**
+     * Different addresses knocked at over the server's life; the control service passes on 32 of a player.
+     */
+    static constexpr std::size_t kMostKnocked = 1024u;
+    /**
+     * Every seat of a full game, with an address of each kind.
+     */
+    static constexpr std::size_t kMostComing = 64u;
+
+    /**
+     * Plan WP17.2: off the allowlist again (it shares the unlisted budget from now on); the list stays on.
+     */
     void DisallowAddress(const IpAddress& address);
 
     void AddPlayer(std::int32_t uid, const Token& token);
-    /** No more handshakes for this uid, and its channel is gone. */
+    /**
+     * No more handshakes for this uid, and its channel is gone.
+     */
     void RemovePlayer(std::int32_t uid);
 
-    /** Takes what has arrived, tells `events`, and sends what's due. */
+    /**
+     * Takes what has arrived, tells `events`, and sends what's due.
+     */
     void Pump(std::uint64_t nowUs, IEvents& events);
     void Wait(
       int milliseconds
@@ -321,7 +413,9 @@ namespace scfa::remote::net
      * that pumps.
      */
     bool SendReliable(std::int32_t uid, const void* data, std::size_t size, std::size_t* streamBytes = nullptr);
-    /** To every player with a live channel. */
+    /**
+     * To every player with a live channel.
+     */
     void SendUnreliableToAll(const void* data, std::size_t size);
 
     [[nodiscard]] const SGameLinkStats& Stats() const noexcept
@@ -329,11 +423,17 @@ namespace scfa::remote::net
       return mStats;
     }
     [[nodiscard]] const ChannelStats* StatsOf(std::int32_t uid) const;
-    /** Plan WP10.13: what a uid was sent over all its channels, also after it was removed; zeros for a stranger. */
+    /**
+     * Plan WP10.13: what a uid was sent over all its channels, also after it was removed; zeros for a stranger.
+     */
     [[nodiscard]] SLinkTraffic TrafficOf(std::int32_t uid) const;
-    /** Whether the uid's live channel compresses (its client offered, and compression is on). */
+    /**
+     * Whether the uid's live channel compresses (its client offered, and compression is on).
+     */
     [[nodiscard]] bool Compresses(std::int32_t uid) const;
-    /** Reliable bytes the uid hasn't acknowledged. */
+    /**
+     * Reliable bytes the uid hasn't acknowledged.
+     */
     [[nodiscard]] std::uint64_t ReliableUnacked(std::int32_t uid) const;
     /**
      * Plan WPR.50: how long nothing has arrived from the uid's channel, at `nowUs` (`Pump`'s clock); 0 without a
@@ -352,15 +452,20 @@ namespace scfa::remote::net
       std::vector<PublicKey> usedPublics;
       std::vector<std::uint8_t> accept;
       bool lost = false;
-      // Plan WP10.13: the live channel's compressor, once its client offered; none before, or with compression off.
+      /**
+       * Plan WP10.13: the live channel's compressor, once its client offered; none before, or with compression off.
+       */
       std::unique_ptr<CStreamCompressor> compressor;
       bool offerSeen = false; // on the live channel
     };
 
-    /** The channel goes (replaced, taken by another, removed): its counts into the uid's traffic, its compressor too.
+    /**
+     * The channel goes (replaced, taken by another, removed): its counts into the uid's traffic, its compressor too.
      */
     void RetireChannel(std::int32_t uid, SPlayer& player);
-    /** Plan WP10.13: a `CompressOffer` from the uid's live channel. */
+    /**
+     * Plan WP10.13: a `CompressOffer` from the uid's live channel.
+     */
     void TakeCompressOffer(std::int32_t uid, SPlayer& player, const std::vector<std::uint8_t>& message);
 
     void HandleDatagram(
@@ -380,7 +485,9 @@ namespace scfa::remote::net
       IEvents& events
     );
     [[nodiscard]] bool TakeHandshakeBudget(std::uint64_t nowUs) noexcept;
-    /** One address's own budget (`kHandshakesPerAddressPerSecond`); an IPv6 address's /64 shares one. */
+    /**
+     * One address's own budget (`kHandshakesPerAddressPerSecond`); an IPv6 address's /64 shares one.
+     */
     [[nodiscard]] bool TakeAddressBudget(const IpAddress& address, std::uint64_t nowUs) noexcept;
     [[nodiscard]] bool TakeUnlistedBudget(std::uint64_t nowUs) noexcept;
 
@@ -394,6 +501,14 @@ namespace scfa::remote::net
     ChannelConfig mChannelConfig;
     CUdpSocket mSocket;
     CCookieJar mCookies;
+    CStunProbe mStun; // issue #802
+    struct SComing
+    {
+      SEndpoint at;
+      std::uint64_t nextUs = 0;
+    };
+    std::vector<SComing> mComing;
+    std::unordered_map<SEndpoint, std::uint32_t, SEndpointHash> mKnocks; // how many each address got
     std::map<std::int32_t, SPlayer> mPlayers;
     std::unordered_map<SEndpoint, std::int32_t, SEndpointHash> mByAddress;
     SGameLinkStats mStats;
@@ -412,7 +527,9 @@ namespace scfa::remote::net
     std::vector<std::uint8_t> mCompressed;         // the message being sent, compressed
   };
 
-  /** A player's end. */
+  /**
+   * A player's end.
+   */
   class CClientLink
   {
   public:
@@ -421,11 +538,15 @@ namespace scfa::remote::net
       Connecting,
       Connected,
       Refused,
-      /** The channel timed out or failed. */
+      /**
+       * The channel timed out or failed.
+       */
       Lost,
     };
 
-    /** The handshake's repeat period while no answer comes. */
+    /**
+     * The handshake's repeat period while no answer comes.
+     */
     static constexpr std::uint64_t kRetryUs = 250'000u;
 
     CClientLink(std::int32_t uid, const Token& token, const SEndpoint& server, const ChannelConfig& channel = {});
@@ -433,10 +554,14 @@ namespace scfa::remote::net
     CClientLink(const CClientLink&) = delete;
     CClientLink& operator=(const CClientLink&) = delete;
 
-    /** The client's socket, on every address (the default) or on `local`'s address, its port the system's. */
+    /**
+     * The client's socket, on every address (the default) or on `local`'s address, its port the system's.
+     */
 
     [[nodiscard]] std::expected<void, std::string> Open(const SEndpoint& local = {});
-    /** Starts a new session with new keys, as after a lost link or a restart. */
+    /**
+     * Starts a new session with new keys, as after a lost link or a restart.
+     */
     void Reconnect();
     /**
      * Issue #721: the player's host is `server` from now on (another simulating player took the carried player over):
@@ -444,6 +569,36 @@ namespace scfa::remote::net
      * between servers that are all gone ends with a lost link.
      */
     void MoveTo(const SEndpoint& server, std::uint64_t nowUs);
+    /**
+     * Issue #802: other addresses the server may be reached at (its outside one, or its own network's). Until the first
+     * channel stands each is asked as well as the one given at the start, and the first to answer is the server's from
+     * then on. The server's own datagram from an address nobody named counts too. No effect on a link that had a
+     * channel.
+     */
+    void AddServerAddresses(const std::vector<SEndpoint>& addresses);
+    /**
+     * Issue #802: asks these STUN servers which outside address this end's socket has, until the first channel.
+     */
+    void SetStunServers(const std::vector<SEndpoint>& servers);
+    [[nodiscard]] std::vector<CStunProbe::SAnswer> OutsideAddresses() const
+    {
+      const std::scoped_lock lock(mLock);
+      return mStun.Answers();
+    }
+    /**
+     * The address the server is reached at.
+     */
+    [[nodiscard]] SEndpoint Server() const
+    {
+      const std::scoped_lock lock(mLock);
+      return mServer;
+    }
+    static constexpr std::size_t kMostAddresses = 8u;
+    /**
+     * An address that answered once and then stays silent this long is given up for the next.
+     */
+    static constexpr std::uint64_t kAnswerLimitUs = 3'000'000u;
+
     /**
      * Issue #529, tests only (`net_DebugServerLinkLoss`): drop this share (0-1) of the server's channel datagrams as
      * they arrive, in runs of `meanRun` on average, as a lossy downlink would. 0: none.
@@ -457,8 +612,18 @@ namespace scfa::remote::net
 
     void Pump(std::uint64_t nowUs);
 
-    /** Issue #529: the link reads its socket, acknowledges and resends on a thread of its own as well. */
-    void StartPumpThread(std::function<std::uint64_t()> now, std::uint64_t ownerSilenceUs = 0);
+    /**
+     * Issue #529: the link reads its socket, acknowledges and resends on a thread of its own as well.
+     * `placeThisThread` is called first on that thread and is a required argument, so a caller cannot
+     * silently start the thread unplaced: scfa_netchannel has no engine dependency, so the engine hands
+     * in its placer, as it hands one to netlink; a caller with no engine hands an empty one in so the
+     * choice stands in the call.
+     */
+    void StartPumpThread(
+      std::function<std::uint64_t()> now,
+      std::uint64_t ownerSilenceUs,
+      std::function<void()> placeThisThread
+    );
     void StopPumpThread();
 
     void Wait(
@@ -480,14 +645,22 @@ namespace scfa::remote::net
     }
 
     bool SendReliable(const void* data, std::size_t size);
-    /** Bytes `SendReliable` took that the server hasn't acknowledged. */
+    /**
+     * Issue #721: as `SendReliable`, only while the link is up with session `session` (`Reconnects`).
+     */
+    bool SendReliableIn(std::uint32_t session, const void* data, std::size_t size);
+    /**
+     * Bytes `SendReliable` took that the server hasn't acknowledged.
+     */
     [[nodiscard]] std::uint64_t ReliableUnacked() const
     {
       const std::scoped_lock lock(mLock);
       return mChannel ? mChannel->ReliableUnacked() : 0u;
     }
     bool TakeUnreliable(std::vector<std::uint8_t>& out);
-    /** The next message, a `Compressed` one decoded (plan WP10.13). A message that doesn't decode loses the link. */
+    /**
+     * The next message, a `Compressed` one decoded (plan WP10.13). A message that doesn't decode loses the link.
+     */
     bool TakeReliable(std::vector<std::uint8_t>& out);
     /**
      * Issue #529: when the message `TakeReliable` gave last was whole and decoded, on the `Pump` clock: each pass
@@ -497,6 +670,23 @@ namespace scfa::remote::net
     {
       const std::scoped_lock lock(mLock);
       return mLastReadyUs;
+    }
+    /**
+     * Added in our engine implementation (issue #717): how long the socket had gone unread before the pass that found
+     * that message: it may have waited there for up to this long, so `ReadyAtUs` is its arrival within it.
+     */
+    [[nodiscard]] std::uint64_t ReadyGapUs() const
+    {
+      const std::scoped_lock lock(mLock);
+      return mLastReadyGapUs;
+    }
+    /**
+     * Issue #721: the session (`Reconnects` then) the message `TakeReliable` gave last came over.
+     */
+    [[nodiscard]] std::uint32_t ReadySession() const
+    {
+      const std::scoped_lock lock(mLock);
+      return mLastReadySession;
     }
 
     /**
@@ -511,7 +701,9 @@ namespace scfa::remote::net
       mOfferCompression = offer;
     }
 
-    /** Plan WP10.13: what came compressed, over every channel. */
+    /**
+     * Plan WP10.13: what came compressed, over every channel.
+     */
     struct SCompressionStats
     {
       std::uint64_t messages = 0;
@@ -526,7 +718,9 @@ namespace scfa::remote::net
       return mCompression;
     }
 
-    /** The live channel's statistics (RTT, losses, bytes), or none before the handshake ends. */
+    /**
+     * The live channel's statistics (RTT, losses, bytes), or none before the handshake ends.
+     */
     [[nodiscard]] std::optional<ChannelStats> LiveChannelStats() const
     {
       const std::scoped_lock lock(mLock);
@@ -556,14 +750,18 @@ namespace scfa::remote::net
       mReconnectWindowUs = windowUs;
     }
 
-    /** The new sessions started on their own so far. */
+    /**
+     * The new sessions started on their own so far.
+     */
     [[nodiscard]] std::uint32_t Reconnects() const
     {
       const std::scoped_lock lock(mLock);
       return mReconnects;
     }
 
-    /** The last one's cause: the server answered while the channel was silent (true), or the channel was lost. */
+    /**
+     * The last one's cause: the server answered while the channel was silent (true), or the channel was lost.
+     */
     [[nodiscard]] bool LastReconnectForAddress() const
     {
       const std::scoped_lock lock(mLock);
@@ -585,7 +783,9 @@ namespace scfa::remote::net
       return mReliableSendsAtLoss;
     }
 
-    /** When the new session under way began after a loss, 0 when none is. */
+    /**
+     * When the new session under way began after a loss, 0 when none is.
+     */
     [[nodiscard]] std::uint64_t ReconnectingSinceUs() const
     {
       const std::scoped_lock lock(mLock);
@@ -593,15 +793,27 @@ namespace scfa::remote::net
     }
 
     static constexpr std::uint64_t kProbeSilenceUs = 2'000'000u;
-    /** How long the channel must stay silent after the server's answer: what it sends in the meantime says it's up. */
+    /**
+     * How long the channel must stay silent after the server's answer: what it sends in the meantime says it's up.
+     */
     static constexpr std::uint64_t kProbeGraceUs = 500'000u;
     static constexpr std::size_t kMostHeld = 4096u;
 
   private:
     void ReconnectLocked();
+    bool SendReliableLocked(const void* data, std::size_t size);
     void PumpLocked(std::uint64_t nowUs);
     void DrainLocked(std::uint64_t nowUs);
     void LoseChannel(std::uint64_t nowUs, bool forAddress);
+    /**
+     * Issue #802: a handshake datagram from another address than the server's; true: it is the server's now.
+     */
+    [[nodiscard]] bool MeetLocked(EHandshakeType type, const SEndpoint& from, std::uint64_t nowUs);
+    void AddAddressLocked(const SEndpoint& address);
+    /**
+     * Issue #802: the server's address is the next one, the present one last in the line when `keep`.
+     */
+    void NextAddressLocked(bool keep);
 
     std::int32_t mUid;
     Token mToken;
@@ -614,6 +826,11 @@ namespace scfa::remote::net
     EState mState = EState::Connecting;
     std::optional<EHandshakeRefusal> mRefusal;
     std::uint64_t mNextSendUs = 0;
+    std::vector<SEndpoint> mOthers; // issue #802: where else the server may be, until the first channel
+    std::uint64_t mAnsweredUs = 0;  // when the server's present address last answered while others are in line
+    bool mHadChannel = false;
+    bool mMeeting = false; // it was told of other addresses or of STUN servers
+    CStunProbe mStun;
     std::vector<std::vector<std::uint8_t>> mOut;
     bool mOfferCompression = true;
     std::unique_ptr<CStreamDecompressor> mDecompressor; // the live channel's, once offered
@@ -627,8 +844,9 @@ namespace scfa::remote::net
     std::uint64_t mNextProbeUs = 0;  // the next cookie request while silent; 0: not asking
     std::uint64_t mAnsweredAtUs = 0; // when the server answered one, 0: not yet
     std::uint64_t mLastPumpUs = 0;
-    double mTestLoss = 0.0;    // issue #529, tests only: the share of arriving channel datagrams dropped
-    double mTestLossRun = 1.0; // and the mean run of them
+    std::uint64_t mPumpGapUs = 0; // from the pass before it to that one
+    double mTestLoss = 0.0;       // issue #529, tests only: the share of arriving channel datagrams dropped
+    double mTestLossRun = 1.0;    // and the mean run of them
     bool mTestLossInRun = false;
     std::uint64_t mTestLossRng = 0x9e3779b97f4a7c15ull;
     std::uint64_t mTestDelayUs = 0; // issue #529, tests only: the held datagrams' delay and its jitter
@@ -636,11 +854,25 @@ namespace scfa::remote::net
     std::multimap<std::uint64_t, std::vector<std::uint8_t>> mTestHeld; // by when they are let in
     std::vector<std::vector<std::uint8_t>> mHeld;                      // sent while a new session starts
     std::uint64_t mReliableSends = 0;
-    std::deque<std::pair<std::vector<std::uint8_t>, std::uint64_t>> mReady; // whole and decoded, with when
+    /**
+     * A message whole and decoded: when, and how long the socket had gone unread before that pass.
+     */
+    struct SReady
+    {
+      std::vector<std::uint8_t> message;
+      std::uint64_t atUs = 0;
+      std::uint64_t gapUs = 0;
+      std::uint32_t session = 0;
+    };
+    std::deque<SReady> mReady;
+    std::uint32_t mLastReadySession = 0;
     std::uint64_t mLastReadyUs = 0;
+    std::uint64_t mLastReadyGapUs = 0;
     std::uint64_t mLastHeardUs = 0; // the last datagram a channel took from the server, 0: none yet
     std::uint64_t mReliableSendsAtLoss = 0;
-    // Issue #529: every member above is the lock's; the pump thread takes it for each pass.
+    /**
+     * Issue #529: every member above is the lock's; the pump thread takes it for each pass.
+     */
     mutable std::mutex mLock;
     std::thread mPumpThread;
     std::atomic<bool> mStopPump{false};

@@ -17,7 +17,9 @@ namespace scfa::editor
   // edits it: its settings, textures and 21 curves, so a file it wrote reads back byte for byte. Keys it doesn't
   // know are kept and written back as they were.
 
-  /** A curve key: x the time (0 to the curve's XRange), y the value, z a random spread around it. */
+  /**
+   * A curve key: x the time (0 to the curve's XRange), y the value, z a random spread around it.
+   */
   struct EmitterKey
   {
     float x = 0.0f;
@@ -31,7 +33,9 @@ namespace scfa::editor
     std::vector<EmitterKey> keys;
   };
 
-  /** The curves, in the file's order (REmitterBlueprint's EMITTER_*_CURVE order differs; see EmitterCurveInfo). */
+  /**
+   * The curves, in the file's order (REmitterBlueprint's EMITTER_*_CURVE order differs; see EmitterCurveInfo).
+   */
   enum EmitterCurveId : int
   {
     kXDirection,
@@ -70,7 +74,9 @@ namespace scfa::editor
   };
   const EmitterCurveInfo& CurveInfo(int curve);
 
-  /** The on/off settings, in the file's order. */
+  /**
+   * The on/off settings, in the file's order.
+   */
   enum EmitterFlagId : int
   {
     kLocalVelocity,
@@ -90,7 +96,9 @@ namespace scfa::editor
   };
   const char* FlagName(int flag);
 
-  /** The blend modes by Blendmode value (BeamRenderHelpers.cpp: the technique's suffix). */
+  /**
+   * The blend modes by Blendmode value (BeamRenderHelpers.cpp: the technique's suffix).
+   */
   inline constexpr const char* kEmitterBlendModes[6] =
     {"Alpha blend", "Modulate inverse", "Modulate 2x inverse", "Add", "Premultiplied alpha", "Refract"};
 
@@ -111,7 +119,9 @@ namespace scfa::editor
     std::string texture;
     std::string rampTexture;
     std::array<EmitterCurve, kEmitterCurveCount> curves{};
-    /** Keys this model doesn't know, with their value's text as the file had it. */
+    /**
+     * Keys this model doesn't know, with their value's text as the file had it.
+     */
     std::vector<std::pair<std::string, std::string>> extra;
   };
 
@@ -125,7 +135,9 @@ namespace scfa::editor
    */
   float EmitterCurveValue(const EmitterCurve& curve, float t, float random);
 
-  /** One particle as CEfxEmitter::Tick builds it, for an emitter at the origin, unattached, at scale 1. */
+  /**
+   * One particle as CEfxEmitter::Tick builds it, for an emitter at the origin, unattached, at scale 1.
+   */
   struct EmittedParticle
   {
     float pos[3] = {};
@@ -149,18 +161,26 @@ namespace scfa::editor
    */
   std::vector<EmittedParticle>
   EmitTick(const EmitterBlueprint& emitter, float tickCount, float& carry, const std::function<float()>& random);
-  /** The particle technique's type tag (CEfxEmitter::UpdateCurve): TRamp, TRampFlat, TRampAlign, TRampAnimate... */
+  /**
+   * The particle technique's type tag (CEfxEmitter::UpdateCurve): TRamp, TRampFlat, TRampAlign, TRampAnimate...
+   */
   std::string EmitterTypeTag(const EmitterBlueprint& emitter);
-  /** The emitter's whole life is over at `tickCount` (a negative Lifetime: it never ends). */
+  /**
+   * The emitter's whole life is over at `tickCount` (a negative Lifetime: it never ends).
+   */
   bool EmitterFinished(const EmitterBlueprint& emitter, float tickCount);
 
-  /** Reads the file's text; the error (and the line) when it isn't an emitter blueprint. */
+  /**
+   * Reads the file's text; the error (and the line) when it isn't an emitter blueprint.
+   */
   [[nodiscard]] std::expected<EmitterBlueprint, std::string> ParseEmitter(const std::string& text);
   std::string WriteEmitter(const EmitterBlueprint& emitter);
 
   // ---- Beams and trails: short flat tables, written by hand in the game's data ----
 
-  /** One value of a beam's or trail's blueprint. */
+  /**
+   * One value of a beam's or trail's blueprint.
+   */
   struct FlatValue
   {
     enum class Kind : std::uint8_t
@@ -177,22 +197,28 @@ namespace scfa::editor
     std::array<float, 4> color{};
   };
 
-  /** A BeamBlueprint or TrailEmitterBlueprint: its keys in the file's order (only those it has: a missing key keeps the
-   * engine's default). */
+  /**
+   * A BeamBlueprint or TrailEmitterBlueprint: its keys in the file's order (only those it has: a missing key keeps the
+   * engine's default).
+   */
   struct FlatBlueprint
   {
     std::string kind; // "BeamBlueprint" or "TrailEmitterBlueprint"
     std::vector<std::pair<std::string, FlatValue>> fields;
 
     [[nodiscard]] const FlatValue* Find(const std::string& key) const;
-    /** Sets the key's value, adding it at the end when the file didn't have it. */
+    /**
+     * Sets the key's value, adding it at the end when the file didn't have it.
+     */
     void Set(const std::string& key, const FlatValue& value);
     [[nodiscard]] float Number(const std::string& key, float fallback) const;
     [[nodiscard]] std::string Text(const std::string& key) const;
     [[nodiscard]] std::array<float, 4> Color(const std::string& key, const std::array<float, 4>& fallback) const;
   };
 
-  /** What the editor shows for one key: its kind, the engine's default (RBeamBlueprint / RTrailBlueprint), and help. */
+  /**
+   * What the editor shows for one key: its kind, the engine's default (RBeamBlueprint / RTrailBlueprint), and help.
+   */
   struct FlatField
   {
     const char* key;
@@ -206,7 +232,9 @@ namespace scfa::editor
 
   // ---- The particle browser's grouping, from the game's file names ----
 
-  /** The factions and kinds the browser filters by; index 0 is "all". */
+  /**
+   * The factions and kinds the browser filters by; index 0 is "all".
+   */
   inline constexpr const char* kEffectFactions[] = {"All factions", "Aeon", "Cybran", "UEF", "Seraphim", "Other"};
   inline constexpr const char* kEffectKinds[] = {
     "All kinds",
@@ -224,13 +252,21 @@ namespace scfa::editor
     "Teleport",
     "Other"
   };
-  /** The faction a file's name starts with (aeon_, cybran_, uef_, seraphim_ or ser_): its index in kEffectFactions. */
+  /**
+   * The faction a file's name starts with (aeon_, cybran_, uef_, seraphim_ or ser_): its index in kEffectFactions.
+   */
   int EffectFaction(const std::string& path);
-  /** What the effect is for, by the words in its name (first match in kEffectKinds' order): its index there. */
+  /**
+   * What the effect is for, by the words in its name (first match in kEffectKinds' order): its index there.
+   */
   int EffectKind(const std::string& path);
 
-  /** Reads a beam or trail file; the error for anything else. */
+  /**
+   * Reads a beam or trail file; the error for anything else.
+   */
   [[nodiscard]] std::expected<FlatBlueprint, std::string> ParseFlatBlueprint(const std::string& text);
-  /** The file's text: `Kind {`, a key a line (four spaces, as the game's own), `}`. */
+  /**
+   * The file's text: `Kind {`, a key a line (four spaces, as the game's own), `}`.
+   */
   std::string WriteFlatBlueprint(const FlatBlueprint& blueprint);
 } // namespace scfa::editor

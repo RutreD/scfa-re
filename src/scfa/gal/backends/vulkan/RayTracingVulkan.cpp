@@ -132,8 +132,7 @@ namespace scfa::gal
     const bool all
   )
   {
-    std::uint64_t completed = 0U;
-    Vk().vkGetSemaphoreCounterValue(mDevice, mTimeline, &completed);
+    const std::uint64_t completed = mSubmissions.Completed();
     auto keep = mRayGarbage.begin();
     for (auto it = mRayGarbage.begin(); it != mRayGarbage.end(); ++it) {
       if (all || it->serial <= completed) {
@@ -334,7 +333,7 @@ namespace scfa::gal
     CheckVk("RayTracingVulkan.cpp", __LINE__, Vk().vkCreateDescriptorPool(mDevice, &pool, nullptr, &mRayPool));
     mGpuFeatures |= kGpuFeatureRayQuery;
     // An empty scene, so every effect draw has one to bind until the renderer hands its own.
-    BuildRayScene();
+    BuildRayScene(false);
   }
 
   void DeviceVulkan::ReleaseRayTracingObjects() noexcept
@@ -359,6 +358,7 @@ namespace scfa::gal
     mRayBuiltRecords.clear();
     mRayBuiltTextures.clear();
     mRayBuiltChanges = ~0ULL;
+    mRaySceneAge = RaySceneAge{};
     if (mRayPool != VK_NULL_HANDLE) {
       CollectRayGarbage(true);
     }
@@ -609,7 +609,17 @@ namespace scfa::gal
          mRayInstances.data(),
          mRayInstances.size() * sizeof(VkAccelerationStructureInstanceKHR)
        ) == 0);
-    if (unchanged) {
+    // Added in our engine implementation (ren_RayRefit): the same pieces a small step on. The set, the records and the
+    // textures stay as they are.
+    const bool refit = !unchanged && mTlas != VK_NULL_HANDLE && mRaySet != VK_NULL_HANDLE && mRaySceneAge.MayFit() &&
+      mRayBuiltChanges == mRayGeometryChanges && !mRayInstances.empty() &&
+      mRayBuiltInstances.size() == mRayInstances.size() && mRayBuiltRecords == mRayRecords &&
+      mRayBuiltTextures == mRayTextures &&
+      RayPiecesOnlyMoved(mRayBuiltInstances.data(), mRayInstances.data(), mRayInstances.size());
+    if (unchanged || refit) {
+      if (mRayRecordsChunk != nullptr) {
+        mRayRecordsChunk->serial = RecordingSerial(); // this frame's draws read the records where they are
+      }
       CollectRayGarbage(false);
       EndRendering();
       for (const std::shared_ptr<Texture>& texture : mRayTextures) {
@@ -618,9 +628,11 @@ namespace scfa::gal
           Transition(textureVk->Image(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         }
       }
-      return true;
+      if (unchanged) {
+        return true;
+      }
     }
-    if (!BuildRayScene()) {
+    if (!BuildRayScene(refit)) {
       mRayBuiltChanges = ~0ULL;
       return false;
     }
@@ -752,7 +764,9 @@ namespace scfa::gal
     return true;
   }
 
-  bool DeviceVulkan::BuildRayScene()
+  bool DeviceVulkan::BuildRayScene(
+    const bool refit
+  )
   {
     CollectRayGarbage(false);
     const auto count = static_cast<std::uint32_t>(mRayInstances.size());
@@ -782,13 +796,25 @@ namespace scfa::gal
     build.pGeometries = &geometry;
     VkAccelerationStructureBuildSizesInfoKHR sizes{};
     sizes.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR;
-    Vk().vkGetAccelerationStructureBuildSizesKHR(
-      mDevice, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &build, &count, &sizes
-    );
-
-    // Scratch first: a failure after the old structure was retired would leave set 2 unbound.
-    if (!EnsureRayScratch(sizes.buildScratchSize)) {
-      return false;
+    if (refit) {
+      build.flags |= VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
+      build.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR;
+      build.srcAccelerationStructure = mTlas; // in place
+      if (!EnsureRayScratch(mRayRefitScratch)) {
+        return false;
+      }
+    } else {
+      if (gRayRefits > 0) {
+        build.flags |= VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR;
+      }
+      Vk().vkGetAccelerationStructureBuildSizesKHR(
+        mDevice, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &build, &count, &sizes
+      );
+      mRayRefitScratch = sizes.updateScratchSize;
+      // Scratch first: a failure after the old structure was retired would leave set 2 unbound.
+      if (!EnsureRayScratch(sizes.buildScratchSize)) {
+        return false;
+      }
     }
     if (mTlas == VK_NULL_HANDLE || mTlasBuffer.size < sizes.accelerationStructureSize) {
       // The new structure first: when it can't be made, the old one and its set stay bound (the lookups don't
@@ -838,6 +864,11 @@ namespace scfa::gal
       VK_PIPELINE_STAGE_2_ALL_GRAPHICS_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
       VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR
     );
+    if (refit) {
+      ++mRaySceneAge.fitted;
+      return true; // the set points at this structure
+    }
+    mRaySceneAge.Built();
     return WriteRaySet();
   }
 } // namespace scfa::gal

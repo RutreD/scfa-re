@@ -26,7 +26,9 @@ namespace moho::shieldripple
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   }
 
-  /** Makes `v` one long; false, and `v` untouched, when it has no length to speak of. */
+  /**
+   * Makes `v` one long; false, and `v` untouched, when it has no length to speak of.
+   */
   [[nodiscard]] inline bool Normalize(
     float (&v)[3]
   ) noexcept
@@ -58,7 +60,9 @@ namespace moho::shieldripple
     return std::clamp(std::log(std::max(damage, kLeast) / kLeast) / std::log(kMost / kLeast), 0.0f, 1.0f);
   }
 
-  /** The most game ticks between two looks at a dome's health for a drop between them to count as a hit's damage. */
+  /**
+   * The most game ticks between two looks at a dome's health for a drop between them to count as a hit's damage.
+   */
   inline constexpr std::int32_t kLongestGap = 5;
 
   /**
@@ -133,7 +137,9 @@ namespace moho::shieldripple
     }
   };
 
-  /** The game's own test for shields that share a hit: the middles closer than the two radii together. */
+  /**
+   * The game's own test for shields that share a hit: the middles closer than the two radii together.
+   */
   [[nodiscard]] inline bool Overlap(
     const Ball& a,
     const Ball& b
@@ -144,7 +150,9 @@ namespace moho::shieldripple
     return Dot(apart, apart) < both * both;
   }
 
-  /** The way along a ball's surface between two directions from its middle (each one long). */
+  /**
+   * The way along a ball's surface between two directions from its middle (each one long).
+   */
   [[nodiscard]] inline float Arc(
     const float (&a)[3],
     const float (&b)[3],

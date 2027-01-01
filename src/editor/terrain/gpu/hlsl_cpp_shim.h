@@ -634,7 +634,9 @@ EMU_VEC_BINARY(
 )
 #undef EMU_VEC_BINARY
 
-// vector with a scalar (HLSL promotes the scalar)
+/**
+ * vector with a scalar (HLSL promotes the scalar)
+ */
 template <class V, class = decltype(V::kN)>
 inline V min(
   V a,
@@ -836,7 +838,9 @@ EMU_ATOMIC(
 
 namespace emu
 {
-  /** What the driver hands a kernel for one slot. */
+  /**
+   * What the driver hands a kernel for one slot.
+   */
   struct ResView
   {
     void* data = nullptr;
@@ -942,8 +946,10 @@ namespace emu
     }
   };
 
-  /** Sampler state: slot 0 = linear filter, clamp to edge; slot 1 = point filter, clamp to edge (the two the host
-   * binds). */
+  /**
+   * Sampler state: slot 0 = linear filter, clamp to edge; slot 1 = point filter, clamp to edge (the two the host
+   * binds).
+   */
   struct SamplerState
   {
     int slot = 0;

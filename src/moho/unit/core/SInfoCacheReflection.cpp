@@ -16,6 +16,7 @@
 #include "moho/math/Vector3f.h"
 #include "moho/misc/WeakPtr.h"
 #include "moho/sim/SimArchiveMode.h"
+#include "moho/sim/SimBlockLane.h"
 #include "moho/sim/SimKeyframe.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/Unit.h"
@@ -29,6 +30,13 @@ namespace moho
 namespace
 {
   using TypeInfo = moho::SInfoCacheTypeInfo;
+
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+  /**
+   * In a keyframe, with the number of a unit's formation: that formation was freed, so the unit points to none.
+   */
+  constexpr std::uint64_t kFormationGone = std::uint64_t{1} << 63u;
+#endif
 
   [[nodiscard]] TypeInfo& AcquireSInfoCacheTypeInfo()
   {
@@ -201,10 +209,18 @@ namespace moho
     if (gSimExactArchive.load(std::memory_order_relaxed)) {
       std::uint64_t saved = 0;
       archive->ReadUInt64(&saved);
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+      mFormationNumber = saved & ~kFormationGone;
+      SimBlockLane::NoteUsed(mFormationNumber);
+      saved = (saved & kFormationGone) != 0u ? 0u : saved;
+#endif
       SIM_NoteKeyframeFormationPointer(reinterpret_cast<void**>(&mFormationLayer), saved);
     } else {
       mFormationLayer =
         static_cast<moho::CFormationInstance*>(ReadTrackedPointer<moho::IFormationInstance>(archive, ownerRef));
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+      mFormationNumber = mFormationLayer != nullptr ? SimBlockLane::NumberOf(mFormationLayer) : SimBlockLane::kNone;
+#endif
     }
 
     archive->Read(scfa::RTypeOf<moho::WeakPtr<moho::IUnit>>(), &mFormationLeadRef, ownerRef);
@@ -231,15 +247,22 @@ namespace moho
     }
 
     // Added in our engine implementation (replay keyframes): this cache can name a formation that was
-    // freed, whose block may be free or hold a projectile or pose array by now (SimBlockLane), so there
-    // may be no formation to follow. Only the address counts: a new formation on that block compares
-    // equal.
+    // freed, so there may be no formation to follow. Only its number counts (SimBlockLane; on x86 its address): a new
+    // formation that got it compares equal.
     if (gSimExactArchive.load(std::memory_order_relaxed)) {
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+      archive->WriteUInt64(mFormationNumber | (mFormationNumber == 0u || FormationIsAlive() ? 0u : kFormationGone));
+#else
       archive->WriteUInt64(reinterpret_cast<std::uintptr_t>(mFormationLayer));
+#endif
     } else {
       WriteTrackedPointer(
         archive,
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+        static_cast<const moho::IFormationInstance*>(FormationIsAlive() ? mFormationLayer : nullptr),
+#else
         static_cast<const moho::IFormationInstance*>(mFormationLayer),
+#endif
         scfa::TrackedPointerState::Unowned,
         ownerRef
       );

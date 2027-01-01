@@ -47,12 +47,16 @@ namespace moho
     float mTangent = 0.0f;
   };
 
-  /** Envelope edge selectors taken by `ProjectCurvePointToScreen`. */
+  /**
+   * Envelope edge selectors taken by `ProjectCurvePointToScreen`.
+   */
   inline constexpr std::int32_t kCurveEnvelopeUpperEdge = 0;
   inline constexpr std::int32_t kCurveEnvelopeCurveValue = 1;
   inline constexpr std::int32_t kCurveEnvelopeLowerEdge = 2;
 
-  /** A point in the curve editor's client area, in pixels from its top-left corner. */
+  /**
+   * A point in the curve editor's client area, in pixels from its top-left corner.
+   */
   struct CurveScreenPoint
   {
     int x = 0;
@@ -99,9 +103,9 @@ namespace moho
 
     /**
      * Mouse wheel: zooms the value axis about its centre, rejecting zooms that would shrink the
-     * visible span below 0.1. `wheelRotation` is in Windows' units, 120 a notch.
+     * visible span below 0.1. `wheelRotation` is in Windows' units, 120 a notch; a touchpad turns by parts of one.
      */
-    void ZoomValueAxisByWheel(int wheelRotation);
+    void ZoomValueAxisByWheel(float wheelRotation);
 
     /**
      * Ends a drag (left or middle button up): clears the drag button and, if the mouse was
@@ -174,29 +178,41 @@ namespace moho
      */
     void WriteCurveScript(scfa::TextWriter& writer) const;
 
-    // Cursor into `mCurve.mKeys` naming the selected key; `mCurve.mKeys.end()` for none.
+    /**
+     * Cursor into `mCurve.mKeys` naming the selected key; `mCurve.mKeys.end()` for none.
+     */
     moho::math::Vector3f* mSelectedKey = nullptr;
     SEfxCurve mCurve;
-    // Pixels per unit on each axis, recomputed by Draw.
+    /**
+     * Pixels per unit on each axis, recomputed by Draw.
+     */
     float mViewTimeScale = 1.0f;
     float mViewValueScale = 1.0f;
     std::int32_t mClientWidth = 0;
     std::int32_t mClientHeight = 0;
-    // The visible view rectangle over the curve.
+    /**
+     * The visible view rectangle over the curve.
+     */
     float mViewTimeMin = 0.0f;
     float mViewValueMin = 0.0f;
     float mViewTimeMax = 0.0f;
     float mViewValueMax = 0.0f;
-    // Set while the editor holds the mouse for a drag.
+    /**
+     * Set while the editor holds the mouse for a drag.
+     */
     bool mMouseCaptured = false;
-    // Set by an edit, cleared once the change has been posted or pushed.
+    /**
+     * Set by an edit, cleared once the change has been posted or pushed.
+     */
     bool mCurveDirty = false;
     std::string mCaption;
     std::string mScriptName;
     WCurveEditorPanel* mOwnerPanel = nullptr;
     std::int32_t mLastMouseX = 0;
     std::int32_t mLastMouseY = 0;
-    // Which button drives the current drag: 1 = left, 2 = middle.
+    /**
+     * Which button drives the current drag: 1 = left, 2 = middle.
+     */
     std::int32_t mActiveDragButton = 0;
   };
 
@@ -231,14 +247,20 @@ namespace moho
      */
     void RefreshFieldsFromCurve();
 
-    // The fields and the editor below them, `height` pixels in all.
+    /**
+     * The fields and the editor below them, `height` pixels in all.
+     */
     void Draw(int index, float height);
 
     WEmitterEditor* mOwner = nullptr;
     std::unique_ptr<WCurveEditor> mCurveEditor;
-    // Tick, Value, Range, Window Min, Max.
+    /**
+     * Tick, Value, Range, Window Min, Max.
+     */
     std::array<std::array<char, 32>, 5> mFields{};
-    // Set once the fields are bound; commits are ignored until then.
+    /**
+     * Set once the fields are bound; commits are ignored until then.
+     */
     bool mFieldsLive = false;
   };
 
@@ -268,7 +290,9 @@ namespace moho
      */
     ~WEmitterEditor() override;
 
-    // Destroys every emitter editor still open (WINX_Exit).
+    /**
+     * Destroys every emitter editor still open (WINX_Exit).
+     */
     static void DestroyAll();
 
     /**
@@ -346,7 +370,9 @@ namespace moho
     void OnCloseRequested() override;
 
   private:
-    // What a file dialog was opened for.
+    /**
+     * What a file dialog was opened for.
+     */
     enum class FilePick : std::uint8_t
     {
       None,
@@ -356,7 +382,9 @@ namespace moho
       OpenRamp,
     };
 
-    // A file dialog's answer, written by SDL's callback (any thread) and read by Tick.
+    /**
+     * A file dialog's answer, written by SDL's callback (any thread) and read by Tick.
+     */
     struct PendingPick;
 
     [[nodiscard]] const char* BlueprintNameOrNull() const;
@@ -380,7 +408,9 @@ namespace moho
   public:
     Sim* mSim = nullptr;
     moho::math::Vector3f mSpawnPosition;
-    // The text fields (557, 559, 560, 563, 565).
+    /**
+     * The text fields (557, 559, 560, 563, 565).
+     */
     std::array<char, 32> mLifetimeText{};
     std::array<char, 32> mRepeatTimeText{};
     std::array<char, 32> mTextureFrameCountText{};
@@ -393,16 +423,24 @@ namespace moho
     bool mControlsBuilt = false;
     int mBlendModeSelection = 3;
     int mFidelitySelection = 6;
-    // UTF-8 VFS paths of the particle texture and the ramp.
+    /**
+     * UTF-8 VFS paths of the particle texture and the ramp.
+     */
     fa::string mTexturePath;
     fa::string mRampTexturePath;
-    // Where the blueprint and texture file dialogs open, and where they were last closed.
+    /**
+     * Where the blueprint and texture file dialogs open, and where they were last closed.
+     */
     fa::string mBlueprintDirectory;
     fa::string mTextureDirectory;
-    // The repeat time last pushed into the effect and the curve editors' time axes; -1 after
-    // the effect is recreated, so the next refresh pushes it again.
+    /**
+     * The repeat time last pushed into the effect and the curve editors' time axes; -1 after
+     * the effect is recreated, so the next refresh pushes it again.
+     */
     double mCachedRepeatTime = 1.0;
-    // Raised by LoadFromEffect so the control writes do not refresh the effect.
+    /**
+     * Raised by LoadFromEffect so the control writes do not refresh the effect.
+     */
     bool mRefreshGuard = false;
     std::vector<std::unique_ptr<WCurveEditorPanel>> mCurvePanels; // one per EEmitterCurve
     WeakPtr<IEffect> mPreviewEffect;
@@ -411,7 +449,9 @@ namespace moho
     fa::string mBlueprintName; // VFS name of the loaded blueprint
     // The Options and LOD menus' check items, by command id - kMenuLocalVelocity.
     std::array<bool, kMenuParticleResistance - kMenuLocalVelocity + 1> mMenuChecks{};
-    // The blueprint file last opened or saved: full path (also the title) and bare file name.
+    /**
+     * The blueprint file last opened or saved: full path (also the title) and bare file name.
+     */
     fa::string mBlueprintPath;
     fa::string mBlueprintFileName;
 

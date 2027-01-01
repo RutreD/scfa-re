@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <unordered_map>
 #include <vector>
 
@@ -38,7 +39,9 @@ namespace moho
 
 namespace scfa::remote
 {
-  /** Every command the sim published, as the server keeps it; written on the sim thread once a beat. */
+  /**
+   * Every command the sim published, as the server keeps it; written on the sim thread once a beat.
+   */
   class CCommandBook
   {
   public:
@@ -62,9 +65,13 @@ namespace scfa::remote
     };
     static constexpr std::uint8_t kNoArmy = 0xFFu;
 
-    /** The army of a unit by its sim id (kNoArmy when there's none). */
+    /**
+     * The army of a unit by its sim id (kNoArmy when there's none).
+     */
     using ArmyOf = std::function<std::uint8_t(std::uint32_t unit)>;
-    /** A blueprint as the lane names it: 0 none, else the content tables' ordinal + 1. */
+    /**
+     * A blueprint as the lane names it: 0 none, else the content tables' ordinal + 1.
+     */
     using BlueprintRef = std::function<std::uint32_t(const moho::REntityBlueprint* blueprint)>;
 
     /**
@@ -73,7 +80,9 @@ namespace scfa::remote
      */
     void TakeBeat(const moho::SSyncData& packet, const ArmyOf& armyOf, const BlueprintRef& blueprint);
 
-    /** This beat's events, in the order a session's beat applies them (updates, removals, releases). */
+    /**
+     * This beat's events, in the order a session's beat applies them (updates, removals, releases).
+     */
     [[nodiscard]] const std::vector<SEvent>& Events() const noexcept
     {
       return mEvents;
@@ -85,7 +94,9 @@ namespace scfa::remote
       const auto found = mCommands.find(id);
       return found != mCommands.end() ? &found->second : nullptr;
     }
-    /** The live commands' ids, ascending (released ones of this beat left out). */
+    /**
+     * The live commands' ids, ascending (released ones of this beat left out).
+     */
     [[nodiscard]] const std::vector<std::uint32_t>& LiveIds() const noexcept
     {
       return mLiveIds;
@@ -94,7 +105,9 @@ namespace scfa::remote
     {
       return mLiveIds.size();
     }
-    /** Beats taken, and records taken over all of them. */
+    /**
+     * Beats taken, and records taken over all of them.
+     */
     [[nodiscard]] std::uint64_t Beats() const noexcept
     {
       return mBeats;
@@ -115,7 +128,9 @@ namespace scfa::remote
     {
       return mReleases;
     }
-    /** Packets for a command the book had no descriptor of (should stay 0), units of no army found. */
+    /**
+     * Packets for a command the book had no descriptor of (should stay 0), units of no army found.
+     */
     [[nodiscard]] std::uint64_t Orphans() const noexcept
     {
       return mOrphans;
@@ -139,17 +154,25 @@ namespace scfa::remote
     std::uint64_t mUnitsWithoutArmy = 0;
   };
 
-  /** A sim's command record as the lane has it (the sim's ids). */
+  /**
+   * A sim's command record as the lane has it (the sim's ids).
+   */
   [[nodiscard]] wire::SCommandData CommandDataFromSim(const moho::SSTICommandVariableData& data);
-  /** A sim's command descriptor as the lane has it (the sim's id); `blueprint` names its blueprint. */
+  /**
+   * A sim's command descriptor as the lane has it (the sim's id); `blueprint` names its blueprint.
+   */
   [[nodiscard]] wire::SCommandDescriptor
   CommandDescriptorFromSim(const moho::SSTICommandConstantData& data, const CCommandBook::BlueprintRef& blueprint);
 
-  /** What one view's client holds of the book, and the lane that keeps it so; used from one thread at a time. */
+  /**
+   * What one view's client holds of the book, and the lane that keeps it so; used from one thread at a time.
+   */
   class CCommandViewRoute
   {
   public:
-    /** The view's own ids (remote/ViewIdMap.h), on the view's own thread. */
+    /**
+     * The view's own ids (remote/ViewIdMap.h), on the view's own thread.
+     */
     struct STranslate
     {
       std::function<std::uint32_t(std::uint32_t simCommand)> command; // its view id, handed out the first time
@@ -159,7 +182,8 @@ namespace scfa::remote
 
     /**
      * The view's lane for the book's beat. `army`: the view's army, whose units it is shown; `everything`: every unit
-     * (a player watching everything, as focus -1).
+     * (a player watching everything, as focus -1). `renumbered`: entities (sim ids) whose view ids changed this beat;
+     * what the client holds of a command that names one goes again.
      */
     void Write(
       const CCommandBook& book,
@@ -167,10 +191,13 @@ namespace scfa::remote
       bool everything,
       bool whole,
       const STranslate& translate,
-      wire::SCommandLane& lane
+      wire::SCommandLane& lane,
+      std::span<const std::uint32_t> renumbered = {}
     );
 
-    /** Commands its client holds a helper of now. */
+    /**
+     * Commands its client holds a helper of now.
+     */
     [[nodiscard]] std::size_t Shown() const noexcept;
 
     struct SCounts
@@ -192,7 +219,9 @@ namespace scfa::remote
     }
 
   private:
-    /** The record as the view gets it: its units, targets in its ids. */
+    /**
+     * The record as the view gets it: its units, targets in its ids.
+     */
     void Cut(
       const CCommandBook::SCommand& command,
       std::int32_t army,

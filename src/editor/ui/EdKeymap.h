@@ -12,13 +12,19 @@ namespace scfa::editor
 {
   class EdCommands;
 
-  /** Each command's keys as registered: what Settings › Keys resets to, and what keys.ini leaves out. */
+  /**
+   * Each command's keys as registered: what Settings › Keys resets to, and what keys.ini leaves out.
+   */
   using EdKeyDefaults = std::map<std::string, std::string, std::less<>>;
 
-  /** Two keys per command in Settings › Keys; the registry takes any number, the page shows these two. */
+  /**
+   * Two keys per command in Settings › Keys; the registry takes any number, the page shows these two.
+   */
   constexpr int kKeySlots = 2;
 
-  /** The keys of every command now, by id: taken right after the commands are registered, before keys.ini is read. */
+  /**
+   * The keys of every command now, by id: taken right after the commands are registered, before keys.ini is read.
+   */
   [[nodiscard]] EdKeyDefaults KeyDefaults(const EdCommands& commands);
 
   /**
@@ -26,10 +32,14 @@ namespace scfa::editor
    * value for a command whose keys were taken away. Lines starting `;` or `#` and a `[Keys]` header are skipped.
    */
   std::vector<std::string> ReadKeymap(EdCommands& commands, std::string_view text);
-  /** keys.ini's text for the commands' keys now: only those that differ from `defaults`, in the registry's order. */
+  /**
+   * keys.ini's text for the commands' keys now: only those that differ from `defaults`, in the registry's order.
+   */
   [[nodiscard]] std::string WriteKeymap(const EdCommands& commands, const EdKeyDefaults& defaults);
 
-  /** Slot `slot` (0 or 1) of a command's keys: its first or second chord, or empty. */
+  /**
+   * Slot `slot` (0 or 1) of a command's keys: its first or second chord, or empty.
+   */
   [[nodiscard]] std::string KeySlot(std::string_view keys, int slot);
   /**
    * The keys with slot `slot` set to `chord` (empty: cleared; the chord after it moves up). A chord already in the
@@ -37,10 +47,14 @@ namespace scfa::editor
    */
   [[nodiscard]] std::string WithKeySlot(std::string_view keys, int slot, std::string_view chord);
 
-  /** A chord from a key name (as CanonicalChord reads one) and the modifiers held; empty when the key has no name. */
+  /**
+   * A chord from a key name (as CanonicalChord reads one) and the modifiers held; empty when the key has no name.
+   */
   [[nodiscard]] std::string ChordOf(std::string_view key, bool ctrl, bool shift, bool alt);
-  /** A Windows virtual-key code's name as the editor writes keys ('A' gives "A", VK_F5 "F5", VK_OEM_PLUS "="); empty
-   * for the modifiers themselves and for keys the editor doesn't bind (the numeric keypad, media keys, ","). */
+  /**
+   * A Windows virtual-key code's name as the editor writes keys ('A' gives "A", VK_F5 "F5", VK_OEM_PLUS "="); empty
+   * for the modifiers themselves and for keys the editor doesn't bind (the numeric keypad, media keys, ",").
+   */
   [[nodiscard]] std::string VirtualKeyName(unsigned virtualKey);
 
   /**
@@ -65,7 +79,9 @@ namespace scfa::editor
     Zoom, // a drag up or down zooms (none by default)
     Count,
   };
-  /** A mouse button (0 none, 1 right, 2 middle) and the modifiers held with it. */
+  /**
+   * A mouse button (0 none, 1 right, 2 middle) and the modifiers held with it.
+   */
   struct MouseChord
   {
     int button = 0;
@@ -80,15 +96,23 @@ namespace scfa::editor
     }
   };
   using CameraGestures = std::array<MouseChord, static_cast<std::size_t>(CameraGesture::Count)>;
-  /** The defaults: Orbit middle, Pan right, Pan2 Shift + middle, Zoom none. */
+  /**
+   * The defaults: Orbit middle, Pan right, Pan2 Shift + middle, Zoom none.
+   */
   [[nodiscard]] const CameraGestures& DefaultCameraGestures();
-  /** The gestures now (keys.ini's `mouse.<name>=` lines and Settings > Keys change them). */
+  /**
+   * The gestures now (keys.ini's `mouse.<name>=` lines and Settings > Keys change them).
+   */
   [[nodiscard]] CameraGestures& ActiveCameraGestures();
   [[nodiscard]] const char* CameraGestureId(CameraGesture gesture);    // "mouse.orbit"
   [[nodiscard]] const char* CameraGestureTitle(CameraGesture gesture); // "Orbit the camera"
-  /** "Shift+Middle", "Right", "" for none. */
+  /**
+   * "Shift+Middle", "Right", "" for none.
+   */
   [[nodiscard]] std::string MouseChordText(const MouseChord& chord);
-  /** Reads what MouseChordText writes; false for text it can't read. */
+  /**
+   * Reads what MouseChordText writes; false for text it can't read.
+   */
   bool ParseMouseChord(std::string_view text, MouseChord& chord);
   /**
    * The gesture a button press starts: the one bound to exactly that button and those modifiers, else the one bound

@@ -3,17 +3,27 @@
 -- Remastered UI look (Options > Interface): the player's own result is a banner in the middle with the way to the
 -- score (/scfa/modules/lua/ui/game/noticeglass.lua) instead of the word on the menu tab. Everything else is FAF's:
 -- other players' results are announced, the sounds, the game-over state and Score in the top menu.
+-- In every look the results are kept for the score screen (ScfaResultOf).
 do
     local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
     local fafDoGameResult = DoGameResult
+    local scfaResults = {}
+
+    -- The first word of the sim's string ("victory 10").
+    local function Word(full)
+        local condPos = string.find(full, ' ')
+        return condPos and string.sub(full, 1, condPos - 1) or full
+    end
+
+    --- How the match ended for an army: 'victory', 'defeat', 'draw', or nil while it has no result. The first one
+    --- counts. The winner of a match is out of the game as well (FAF makes everybody an observer), so that says nothing.
+    function ScfaResultOf(armyIndex)
+        return scfaResults[armyIndex]
+    end
 
     local function Result(armyIndex, full)
-        -- FAF's handler gets the sim's whole string ("victory 1"), as it cuts it itself
-        local result = full
-        local condPos = string.find(result, ' ')
-        if condPos then
-            result = string.sub(result, 1, condPos - 1)
-        end
+        -- FAF's handler gets the sim's whole string, as it cuts it itself
+        local result = Word(full)
         if armyIndex ~= GetFocusArmy() or result == 'score' or announced[armyIndex] then
             return fafDoGameResult(armyIndex, full)
         end
@@ -50,6 +60,10 @@ do
     end
 
     function DoGameResult(armyIndex, result)
+        local word = Word(result)
+        if word ~= 'score' and not scfaResults[armyIndex] then
+            scfaResults[armyIndex] = word
+        end
         if not Remaster.Enabled() then
             return fafDoGameResult(armyIndex, result)
         end

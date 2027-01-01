@@ -35,7 +35,9 @@ namespace
     std::uint32_t mRadius;
   };
 
-  /// Adds, subtracts and moves over several grids, some circles past the map's edges.
+  /**
+   * Adds, subtracts and moves over several grids, some circles past the map's edges.
+   */
   std::vector<SOp> MakeOps(
     const std::uint32_t seed,
     const std::size_t count
@@ -108,7 +110,9 @@ namespace
 #endif
   }
 
-  /// The merge in the coordinate pass: every list in order, a stable sort by grid, then each grid's group.
+  /**
+   * The merge in the coordinate pass: every list in order, a stable sort by grid, then each grid's group.
+   */
   void ApplyGrouped(
     const std::vector<std::vector<Write>>& lists,
     const bool groupsBackwards
@@ -250,4 +254,49 @@ namespace
     EXPECT_TRUE(held.empty());
     EXPECT_TRUE(grids[0]->IsVisible(moho::math::Vector3f{100.0f, 0.0f, 100.0f}));
   }
+
+#if SCFA_ARCH_64BIT
+  /**
+   * sim_IntelGridBits: a rectangle's test reads the bits and gives the answer of the cells, also where subtracted
+   * circles left a cell below zero, which is no visibility although its bit is set.
+   */
+  TEST(
+    IntelGridRect,
+    TheBitsAnswerAsTheCells
+  )
+  {
+    const STIMap map(kMapSize, kMapSize);
+    std::vector<std::unique_ptr<CIntelGrid>> grids = MakeGrids(map);
+    for (const SOp& op : MakeOps(77u, 25u)) {
+      ApplyOp(op, grids);
+    }
+    std::mt19937 rng(5u);
+    std::uniform_int_distribution<int> corner(-30, static_cast<int>(kMapSize) + 30);
+    std::uniform_int_distribution<int> narrow(0, 9);
+    std::uniform_int_distribution<int> broad(0, 290);
+    int visible = 0;
+    int belowZero = 0;
+    for (const std::unique_ptr<CIntelGrid>& grid : grids) {
+      for (int query = 0; query < 20000; ++query) {
+        const bool wide = query % 8 == 0;
+        const int x0 = corner(rng);
+        const int z0 = corner(rng);
+        const scfa::Rect2<int> rect{x0, z0, x0 + (wide ? broad(rng) : narrow(rng)), z0 + narrow(rng)};
+        moho::sim_IntelGridBits = false;
+        const bool cells = grid->IsVisible(rect);
+        moho::sim_IntelGridBits = true;
+        ASSERT_EQ(grid->IsVisible(rect), cells) << rect.x0 << ' ' << rect.z0 << ' ' << rect.x1 << ' ' << rect.z1;
+        visible += cells ? 1 : 0;
+      }
+      const std::size_t count = static_cast<std::size_t>(grid->mWidth) * grid->mHeight;
+      belowZero += static_cast<int>(std::count_if(grid->mGrid.get(), grid->mGrid.get() + count, [](std::int8_t v) {
+        return v < 0;
+      }));
+    }
+    // Enough of both answers. The limits are wide because each standard library draws other rectangles from one seed.
+    EXPECT_GT(visible, 2000);
+    EXPECT_LT(visible, 58000);
+    EXPECT_GT(belowZero, 100);
+  }
+#endif
 } // namespace

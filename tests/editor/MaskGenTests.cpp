@@ -30,7 +30,9 @@ namespace
 
   constexpr int kSide = 65;
 
-  /** Heights h(x, z) on a 65 x 65 grid, one unit apart. */
+  /**
+   * Heights h(x, z) on a 65 x 65 grid, one unit apart.
+   */
   template <class F>
   std::shared_ptr<field::Grid> Heights(
     F height

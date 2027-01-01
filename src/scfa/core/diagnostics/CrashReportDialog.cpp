@@ -18,6 +18,8 @@
 
 #include <shellapi.h>
 
+#include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -25,6 +27,7 @@
 #include <cwchar>
 #include <iterator>
 
+#include "platform/ProgramWatch.h"
 #include "scfa/core/diagnostics/CrashReport.h"
 
 namespace scfa::diag
@@ -86,12 +89,16 @@ namespace scfa::diag
   namespace
   {
 
-    // Report text handed to the dialog (owned by ShowCrashReportDialog's
-    // frame; the dialog only runs inside its DialogBoxIndirectParam call).
+    /**
+     * Report text handed to the dialog (owned by ShowCrashReportDialog's
+     * frame; the dialog only runs inside its DialogBoxIndirectParam call).
+     */
     wchar_t* sCrashDialogText = nullptr;
     char sCrashDialogReportPath[MAX_PATH * 2] = {};
 
-    // Control ids for the edit and the buttons.
+    /**
+     * Control ids for the edit and the buttons.
+     */
     constexpr int kCopyButtonId = 1065;
     constexpr int kOpenFolderButtonId = 1066;
     constexpr int kCloseButtonId = 1067;
@@ -99,9 +106,15 @@ namespace scfa::diag
     constexpr int kSendButtonId = 1069;
     constexpr int kButtonIds[] = {kSendButtonId, kCopyButtonId, kOpenFolderButtonId, kCloseButtonId};
     constexpr const wchar_t* kButtonLabels[] = {L"Send report", L"Copy report", L"Open report folder", L"Close"};
+    /**
+     * Above all, as the dialog is.
+     */
+    constexpr UINT kMessageBoxStyle = MB_ICONERROR | MB_OK | MB_TOPMOST;
 
-    /// Added in our engine implementation: consent to send this run's report (not the "latest" copy the dialog shows),
-    /// as `<report>.send` beside it; the next start sends it (moho/sim/CrashUpload.h). No CRT heap while crashing.
+    /**
+     * Added in our engine implementation: consent to send this run's report (not the "latest" copy the dialog shows),
+     * as `<report>.send` beside it; the next start sends it (moho/sim/CrashUpload.h). No CRT heap while crashing.
+     */
     [[nodiscard]] bool MarkReportForSending()
     {
       const char* const report = CrashReportPath();
@@ -281,6 +294,8 @@ namespace scfa::diag
             wchar_t* lastSlash = std::wcsrchr(widePath, L'\\');
             if (lastSlash != nullptr) {
               *(lastSlash + 1) = L'\0';
+              // The folder's window comes in front of this one.
+              (void)::SetWindowPos(dialog, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
               (void)::ShellExecuteW(nullptr, L"open", widePath, nullptr, nullptr, SW_SHOWNORMAL);
             }
           }
@@ -301,8 +316,10 @@ namespace scfa::diag
       return FALSE;
     }
 
-    // DLGTEMPLATE with zero children (children are created in WM_INITDIALOG). Fixed static buffer, DWORD-aligned
-    // (DLGTEMPLATE requirement), WORD-aligned field writes.
+    /**
+     * DLGTEMPLATE with zero children (children are created in WM_INITDIALOG). Fixed static buffer, DWORD-aligned
+     * (DLGTEMPLATE requirement), WORD-aligned field writes.
+     */
     const DLGTEMPLATE* BuildCrashDialogTemplate()
     {
       alignas(DWORD) static unsigned char templateBytes[512];
@@ -326,7 +343,8 @@ namespace scfa::diag
 
       // DLGTEMPLATE
       putDword(WS_POPUP | WS_CAPTION | WS_SYSMENU | DS_CENTER | DS_MODALFRAME | WS_SIZEBOX | WS_MINIMIZEBOX);
-      putDword(0);    // dwExtendedStyle
+      // Changed in our engine implementation: above all, as the game's window may still be there and fill the screen.
+      putDword(WS_EX_TOPMOST);
       putWord(0);     // cdit (children created manually)
       putWord(10);    // x
       putWord(10);    // y
@@ -341,10 +359,40 @@ namespace scfa::diag
 
   } // namespace
 
+  namespace
+  {
+    std::atomic<HANDLE> sProgramThatGoesOn{nullptr}; // never closed: the crash handler may read it at any time
+    std::atomic<unsigned long> sProgramThatGoesOnId{0};
+    std::atomic<ULONGLONG> sDialogLeftOutFrom{0};
+
+    [[nodiscard]] bool ANewWindowComes()
+    {
+      const HANDLE program = sProgramThatGoesOn.load();
+      return program != nullptr && ::GetTickCount64() >= sDialogLeftOutFrom.load() &&
+        ::WaitForSingleObject(program, 0) == WAIT_TIMEOUT &&
+        !platform::process::WatchedProgram::EndsWithWatched(sProgramThatGoesOnId.load());
+    }
+  } // namespace
+
+  void LeaveCrashDialogOut(
+    const unsigned long programId,
+    const double seconds
+  )
+  {
+    sDialogLeftOutFrom.store(::GetTickCount64() + static_cast<ULONGLONG>(std::max(seconds, 0.0) * 1000.0));
+    sProgramThatGoesOnId.store(programId);
+    sProgramThatGoesOn.store(programId != 0 ? ::OpenProcess(SYNCHRONIZE, FALSE, programId) : nullptr);
+  }
+
   void ShowCrashReportDialog(
     const char* const reportPath
   )
   {
+    if (ANewWindowComes()) {
+      // Windows' own report would hold this process as well, and with it the new window.
+      (void)::SetErrorMode(::GetErrorMode() | SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX);
+      return;
+    }
     // Unattended runs (test scripts): SCFA_CRASH_NO_DIALOG=1 keeps the report
     // and minidump but lets the process end instead of waiting on the dialog.
     if (
@@ -352,12 +400,14 @@ namespace scfa::diag
     ) {
       return;
     }
+    // The game may keep the mouse in its window (Options), and the thread that would let it go may not run any more.
+    (void)::ClipCursor(nullptr);
     const char* const path = (reportPath != nullptr) ? reportPath : CrashReportPath();
 
     // Read the report text (bounded) into a wide buffer for the edit control.
     std::FILE* const source = std::fopen(path, "rb");
     if (source == nullptr) {
-      ::MessageBoxW(nullptr, L"FAF crashed. The report file could not be read.", L"FAF crash", MB_ICONERROR | MB_OK);
+      ::MessageBoxW(nullptr, L"FAF crashed. The report file could not be read.", L"FAF crash", kMessageBoxStyle);
       return;
     }
     (void)std::fseek(source, 0, SEEK_END);
@@ -394,7 +444,7 @@ namespace scfa::diag
         nullptr,
         L"FAF crashed. The report file is too large or unreadable; find scfa_crash_latest.txt beside the game exe.",
         L"FAF crash",
-        MB_ICONERROR | MB_OK
+        kMessageBoxStyle
       );
       return;
     }

@@ -45,7 +45,28 @@ try() {
 
 here=$(cd "${0%/*}" && pwd) || exit
 # <case>|<text that names the object>|<text when it is compiled>|<status of the reading>|<of the compiler>|<what follows>
-# CompileProgramTests.cpp asks the program for Windows the same.
+# CompileProgramTests.cpp asks the program for Windows the same. A \n in a text is the end of a line.
 while IFS='|' read -r name first second read compiled _; do
-  try "$name" "$first" "$second" "$read" "$compiled"
+  try "$name" "$(printf '%b' "$first")" "$(printf '%b' "$second")" "$read" "$compiled"
 done < "$here/compile-cases.txt"
+
+# Only here as well: clang-cl gets the files themselves, so there each value of the counter is right.
+only_text() {
+  try "$1" "$2" "$2"
+}
+only_text "the counter" '#if __COUNTER__ == 0'
+only_text "the counter in two pieces" '#define C __COUNT ## ER__'
+only_text "the counter in three pieces" '#define C __ ## COUNTER ## __'
+only_text "words like the counter" '#ifndef COUNTERS__ // ENCOUNTER POINTER__'
+
+# header <case> <lines of the header a.h>: a source that includes it. Only here, as clang-cl's text does not say where a
+# file ends.
+header() {
+  text=$(printf '%b' "# 1 \"source.cpp\"\n# 1 \"a.h\" $3\n$2\n# 2 \"source.cpp\" 2\nint a;")
+  try "$1" "$text" "$text"
+}
+header "a header that packs" '#pragma pack(2)' 1
+header "one that puts it back" '#pragma pack(push, 2)\n#pragma pack(pop)' 1
+header "one that puts it back to none" '#pragma pack(2)\n#pragma pack()' 1
+header "one that keeps a push" '#pragma pack(push, 2)' 1
+header "one of a header of the system" '# 1 "b.h" 1 3\n#pragma pack(4)\n# 2 "a.h" 2 3\n#pragma pack()' '1 3'

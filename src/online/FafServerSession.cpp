@@ -22,8 +22,10 @@ namespace scfa::online
   {
     constexpr std::size_t kMaxWaitingMessages = 1000;
 
-    // launched_at is on FAF's clock. Anchor the countdown to the upgrade response's HTTP Date, so
-    // changing the PC clock cannot skip the delay. A proxy may omit Date; only then use local UTC.
+    /**
+     * launched_at is on FAF's clock. Anchor the countdown to the upgrade response's HTTP Date, so
+     * changing the PC clock cannot skip the delay. A proxy may omit Date; only then use local UTC.
+     */
     double LobbyTime(
       const std::string& date
     )
@@ -49,7 +51,9 @@ namespace scfa::online
       return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     }
 
-    /** The host part of a link ("wss://ws.faforever.com/?verify=x" -> "ws.faforever.com"). */
+    /**
+     * The host part of a link ("wss://ws.faforever.com/?verify=x" -> "ws.faforever.com").
+     */
     std::string HostOf(
       const std::string& url
     )
@@ -81,7 +85,9 @@ namespace scfa::online
       return value->number;
     }
 
-    /** The number `count` digits at `at` write; nothing when one of them isn't a digit. */
+    /**
+     * The number `count` digits at `at` write; nothing when one of them isn't a digit.
+     */
     std::optional<int> ReadDigits(
       const std::string_view text,
       const std::size_t at,
@@ -150,6 +156,15 @@ namespace scfa::online
       const std::int64_t offset = std::int64_t{*zoneHours} * 3600 + std::int64_t{*zoneMinutes} * 60;
       return zone[0] == '+' ? seconds - offset : seconds + offset;
     }
+
+    /**
+     * The request_id of a game_host or game_join, which FAF's message broker names when it refuses the message.
+     */
+    constexpr const char* kGameRequestId = "scfa-game";
+    /**
+     * restore_game_session's own, so that its refusal is told from a game_join's.
+     */
+    constexpr const char* kRestoreRequestId = "scfa-restore";
 
     FafGame ReadGame(
       const JsonNode& node
@@ -235,20 +250,115 @@ namespace scfa::online
   }
 
   void FafServerSession::SetMessage(
+    const std::shared_ptr<RunState>& run,
     std::string text
   )
   {
-    Log(text);
-    std::lock_guard<std::mutex> lock(mLock);
-    mMessage = std::move(text);
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      if (run && (run->stop.load() || mRun != run)) {
+        return;
+      }
+      mMessage = text;
+    }
+    Log(text); // the caller's sink may ask this session something: not under its lock
   }
 
   void FafServerSession::Fail(
-    std::string why
+    const std::shared_ptr<RunState>& run,
+    std::string why,
+    const bool preserveFailed
   )
   {
-    SetMessage(std::move(why));
-    mState = State::Failed;
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      if (run && (run->stop.load() || mRun != run)) {
+        return;
+      }
+      if (preserveFailed && mState.load() == State::Failed) {
+        return;
+      }
+      mMessage = why;
+      mState = State::Failed;
+    }
+    Log(why);
+  }
+
+  bool FafServerSession::IsActive(
+    const std::shared_ptr<RunState>& run
+  ) const
+  {
+    if (!run || run->stop.load()) {
+      return false;
+    }
+    std::lock_guard<std::mutex> lock(mLock);
+    return mRun == run;
+  }
+
+  std::shared_ptr<FafServerSession::RunState> FafServerSession::CurrentRun() const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    return mRun;
+  }
+
+  void FafServerSession::ClearStateLocked()
+  {
+    mKicked = false;
+    mGameListReady = false;
+    mAllGamesKnown = false;
+    mListAt = 0.0;
+    mMessage.clear();
+    mLastNotice.clear();
+    mLogin.clear();
+    mPlayerId.clear();
+    mGames.clear();
+    mRestored.clear();
+    ++mOpenGamesRevision;
+    mMessages.clear();
+    mCounts.clear();
+  }
+
+  void FafServerSession::RetireRun(
+    std::shared_ptr<RunState> run,
+    std::thread thread
+  )
+  {
+    if (!run) {
+      if (thread.joinable()) {
+        thread.join();
+      }
+      return;
+    }
+    run->stop = true;
+    run->thread = std::move(thread);
+    run->socket.Close(); // without mSendLock: this is what ends a send that is stuck
+    PruneRetiring(false);
+    std::lock_guard<std::mutex> lock(mRetireLock);
+    mRetiring.push_back(std::move(run));
+  }
+
+  void FafServerSession::PruneRetiring(
+    const bool waitAll
+  )
+  {
+    std::vector<std::shared_ptr<RunState>> toJoin;
+    {
+      std::lock_guard<std::mutex> lock(mRetireLock);
+      auto it = mRetiring.begin();
+      while (it != mRetiring.end()) {
+        if (waitAll || (*it)->done.load()) {
+          toJoin.push_back(std::move(*it));
+          it = mRetiring.erase(it);
+        } else {
+          ++it;
+        }
+      }
+    }
+    for (const auto& entry : toJoin) {
+      if (entry->thread.joinable()) {
+        entry->thread.join();
+      }
+    }
   }
 
   std::string FafServerSession::Message() const
@@ -273,6 +383,11 @@ namespace scfa::online
   {
     std::lock_guard<std::mutex> lock(mLock);
     return mOpenGamesRevision;
+  }
+
+  double FafServerSession::GameListAge() const
+  {
+    return AllGamesKnown() ? SteadySeconds() - mListAt.load() : -1.0;
   }
 
   std::vector<FafGame> FafServerSession::Games(
@@ -353,44 +468,102 @@ namespace scfa::online
     TokenSource tokens
   )
   {
-    Disconnect();
-    mStop = false;
-    mAuthSent = false;
-    mKicked = false;
-    mGameListReady = false;
-    mState = State::Connecting;
+    std::shared_ptr<RunState> old;
+    std::thread oldThread;
+    auto next = std::make_shared<RunState>();
     {
       std::lock_guard<std::mutex> lock(mLock);
-      mGames.clear();
-      ++mOpenGamesRevision;
-      mMessages.clear();
-      mCounts.clear();
-      mLogin.clear();
-      mPlayerId.clear();
+      old = std::move(mRun);
+      oldThread = std::move(mThread);
+      mRun = next;
+      ClearStateLocked();
+      mState = State::Connecting;
     }
-    mThread = std::thread([this, tokens = std::move(tokens)] {
-      Run(tokens);
+    RetireRun(std::move(old), std::move(oldThread));
+    mThread = std::thread([this, next, tokens = std::move(tokens)] {
+      Run(next, tokens);
     });
   }
 
   void FafServerSession::Disconnect()
   {
-    mStop = true;
-    mSocket.Close();
-    if (mThread.joinable()) {
-      mThread.join();
+    std::shared_ptr<RunState> old;
+    std::thread oldThread;
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      old = std::move(mRun);
+      oldThread = std::move(mThread);
     }
-    if (mState.load() == State::SignedIn || mState.load() == State::Connecting) {
+    if (old) {
+      old->stop = true;
+      old->socket.Close(); // as in RetireRun
+    }
+    if (oldThread.joinable()) {
+      oldThread.join();
+    }
+    PruneRetiring(true);
+    std::lock_guard<std::mutex> lock(mLock);
+    const State current = mState.load();
+    if (current == State::SignedIn || current == State::Connecting) {
       mState = State::Disconnected;
     }
+  }
+
+  void FafServerSession::DisconnectAndClear()
+  {
+    std::shared_ptr<RunState> old;
+    std::thread oldThread;
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      old = std::move(mRun);
+      oldThread = std::move(mThread);
+      ClearStateLocked();
+      mState = State::Disconnected;
+    }
+    RetireRun(std::move(old), std::move(oldThread));
   }
 
   std::expected<void, std::string> FafServerSession::Send(
     const JsonNode& message
   )
   {
+    return SendOn(CurrentRun(), message);
+  }
+
+  std::expected<void, std::string> FafServerSession::SendOn(
+    const std::shared_ptr<RunState>& run,
+    const JsonNode& message
+  )
+  {
     std::lock_guard<std::mutex> lock(mSendLock);
-    return mSocket.SendText(ToJson(message) + "\n");
+    if (!run || run->stop.load()) {
+      return std::unexpected(std::string("not connected to FAF's lobby"));
+    }
+    return run->socket.SendText(ToJson(message) + "\n");
+  }
+
+  std::string FafServerSession::GameRefusal(
+    const JsonNode& message
+  )
+  {
+    const std::string command = message.String("command");
+    if (command == "notice") { // the lobby server's way; any other style than "error" is no refusal
+      return message.String("style") == "error" ? message.String("text") : std::string();
+    }
+    if (command == "game_host_failed" || command == "game_join_failed") {
+      const std::string reason = message.String("reason");
+      return reason.empty() ? command : reason;
+    }
+    if (command != "failed_message" || message.String("request_id") != kGameRequestId) {
+      return {};
+    }
+    std::string why = message.String("message");
+    if (const JsonNode* const errors = message.Get("errors"); errors != nullptr) {
+      for (const JsonNode& error : errors->items) {
+        why += (why.empty() ? "" : "; ") + error.text;
+      }
+    }
+    return why.empty() ? command : why;
   }
 
   std::expected<void, std::string> FafServerSession::HostGame(
@@ -399,11 +572,15 @@ namespace scfa::online
   {
     std::vector<std::pair<std::string, JsonNode>> members{
       {"command", JsonString("game_host")},
+      {"request_id", JsonString(kGameRequestId)},
       {"title", JsonString(request.title)},
       {"mod", JsonString(request.featuredMod)},
       {"mapname", JsonString(request.mapname)},
       {"visibility", JsonString(request.visibility)},
       {"enforce_rating_range", JsonBool(request.enforceRatingRange)},
+      {"access", JsonString(request.password.empty() ? "public" : "password")},
+      {"options", JsonArray({})}, // these two say nothing any more, but the service's first version requires them
+      {"version", JsonNumber(0)},
     };
     if (!request.password.empty()) {
       members.emplace_back("password", JsonString(request.password));
@@ -424,6 +601,7 @@ namespace scfa::online
   {
     std::vector<std::pair<std::string, JsonNode>> members{
       {"command", JsonString("game_join")},
+      {"request_id", JsonString(kGameRequestId)},
       {"uid", JsonDigits(uid)},
     };
     if (!password.empty()) {
@@ -432,13 +610,107 @@ namespace scfa::online
     return Send(JsonObject(std::move(members)));
   }
 
+  std::expected<void, std::string> FafServerSession::RestoreGame(
+    const std::string& uid
+  )
+  {
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      if (mRestored == uid) {
+        return {};
+      }
+      mRestored = uid; // before the refusal can come
+    }
+    auto sent = Send(JsonObject({
+      {"command", JsonString("restore_game_session")},
+      {"request_id", JsonString(kRestoreRequestId)},
+      {"game_id", JsonDigits(uid)},
+    }));
+    if (!sent) {
+      std::lock_guard<std::mutex> lock(mLock);
+      mRestored.clear();
+    }
+    return sent;
+  }
+
+  std::string FafServerSession::RestoredGame() const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    return mRestored;
+  }
+
+  void FafServerSession::EndGame()
+  {
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      mRestored.clear();
+    }
+    // The official client says so when its game process ends (FafServerAccessor.notifyGameEnded).
+    (void)Send(JsonObject({
+      {"command", JsonString("GameState")},
+      {"target", JsonString("game")},
+      {"args", JsonArray({JsonString("Ended")})},
+    }));
+  }
+
+  std::string FafServerSession::RestoreRefusal(
+    const JsonNode& message
+  )
+  {
+    const std::string command = message.String("command");
+    if (command == "notice") { // the lobby server's way: a plain notice, known only by its text
+      const std::string text = message.String("text");
+      for (const char* const refusal :
+           {"The game you were connected to no longer exists",
+            "The game you were connected to is no longer available",
+            "You are not part of this game"}) {
+        if (text.starts_with(refusal)) {
+          return text;
+        }
+      }
+      return text.starts_with("Can't reconnect to a game") ? kRestoreNotReady : std::string();
+    }
+    if (command == "failed_message" && message.String("request_id") == kRestoreRequestId) {
+      const std::string why = message.String("message");
+      return why.empty() ? command : why;
+    }
+    if (command != "game_restore_failed") {
+      return {};
+    }
+    const std::string reason = message.String("reason");
+    for (const auto& [known, text] : {
+           std::pair<const char*, const char*>{"game_not_found", "FAF no longer runs this match."},
+           {"not_in_game", "FAF no longer counts you as a player of this match."},
+           {"player_ended", "The match is over for you: your game had told FAF its result."},
+           {"player_not_ready", kRestoreNotReady},
+         }) {
+      if (reason == known) {
+        return text;
+      }
+    }
+    return "FAF didn't take you back into the match" + (reason.empty() ? std::string(".") : ": " + reason + ".");
+  }
+
   void FafServerSession::Run(
+    const std::shared_ptr<RunState>& run,
     TokenSource tokens
   )
   {
+    struct DoneGuard
+    {
+      std::shared_ptr<RunState> state;
+      ~DoneGuard()
+      {
+        state->done = true;
+      }
+    } doneGuard{run};
+
     const auto token = tokens();
+    if (!IsActive(run)) {
+      return;
+    }
     if (!token) {
-      Fail("no FAF sign-in: " + token.error());
+      Fail(run, "no FAF sign-in: " + token.error());
       return;
     }
     std::string url = mSettings.webSocketUrl;
@@ -450,56 +722,73 @@ namespace scfa::online
       long status = 0;
       std::string body;
       if (const auto sent = platform::http::Request(call, status, body); !sent) {
-        Fail("the lobby's address: " + sent.error());
+        Fail(run, "the lobby's address: " + sent.error());
+        return;
+      }
+      if (!IsActive(run)) {
         return;
       }
       const auto answer = ParseJson(body);
       if (status != 200 || !answer || answer->String("accessUrl").empty()) {
-        Fail("the user service answered " + std::to_string(status) + " for the lobby's address");
+        Fail(run, "the user service answered " + std::to_string(status) + " for the lobby's address");
         return;
       }
       url = answer->String("accessUrl");
+      if (mSettings.reachAt) {
+        url = mSettings.reachAt(url);
+      }
     }
     if (!mSettings.testUniqueId.empty() && IsFafHost(HostOf(url))) {
-      Fail("a test unique_id is never sent to FAF's own servers");
+      Fail(run, "a test unique_id is never sent to FAF's own servers");
       return;
     }
     if (mSettings.testUniqueId.empty() && mSettings.uidProgram.empty() && !mSettings.makeUniqueId) {
-      Fail("no faf-uid program set");
+      Fail(run, "no faf-uid program set");
       return;
     }
-    if (mStop.load()) {
+    if (!IsActive(run)) {
       return; // Disconnect came while the token or the address was fetched; its Close can't end an Open after it
     }
     Log("linking up to " + HostOf(url));
     std::string serverDate;
     if (
-      const auto opened = mSocket.Open(url, {}, mSettings.userAgent + "/" + mSettings.version, &serverDate); !opened
+      const auto opened = run->socket.Open(url, {}, mSettings.userAgent + "/" + mSettings.version, &serverDate); !opened
     ) {
-      Fail("the lobby: " + opened.error());
+      Fail(run, "the lobby: " + opened.error());
+      return;
+    }
+    if (!IsActive(run)) {
+      run->socket.Close();
       return;
     }
     {
       std::lock_guard<std::mutex> lock(mLock);
+      if (run->stop.load() || mRun != run) {
+        run->socket.Close();
+        return;
+      }
       mLobbyEpoch = LobbyTime(serverDate) - SteadySeconds();
     }
     if (
-      const auto sent = Send(JsonObject({
-        {"command", JsonString("ask_session")},
-        {"version", JsonString(mSettings.version)},
-        {"user_agent", JsonString(mSettings.userAgent)},
-      }));
+      const auto sent = SendOn(
+        run,
+        JsonObject({
+          {"command", JsonString("ask_session")},
+          {"version", JsonString(mSettings.version)},
+          {"user_agent", JsonString(mSettings.userAgent)},
+        })
+      );
       !sent
     ) {
-      Fail("the lobby: " + sent.error());
+      Fail(run, "the lobby: " + sent.error());
       return;
     }
     std::string buffer;
-    while (!mStop.load()) {
+    while (IsActive(run)) {
       std::string text;
-      const auto received = mSocket.Receive(text);
+      const auto received = run->socket.Receive(text);
       if (!received || *received == platform::http::WebSocket::Received::Closed) {
-        if (mStop.load()) {
+        if (!IsActive(run)) {
           break;
         }
         // The lobby's last notice says why it closed (signed in elsewhere, an admin); a close after sign-in is a
@@ -516,9 +805,7 @@ namespace scfa::online
           why += " (" + notice + ")";
         }
         // A refused sign-in already said why (the lobby closes right after it): that reason stays.
-        if (mState.load() != State::Failed) {
-          Fail(why);
-        }
+        Fail(run, why, /*preserveFailed=*/true);
         break;
       }
       buffer += text;
@@ -533,50 +820,68 @@ namespace scfa::online
           Log("a message that isn't JSON: " + message.error());
           continue;
         }
-        Handle(*message, *token);
+        Handle(run, *message, *token);
       }
     }
   }
 
   void FafServerSession::Handle(
+    const std::shared_ptr<RunState>& run,
     const JsonNode& message,
     const std::string& token
   )
   {
+    if (!IsActive(run)) {
+      return;
+    }
     const std::string command = message.String("command");
     {
       std::lock_guard<std::mutex> lock(mLock);
+      if (run->stop.load() || mRun != run) {
+        return;
+      }
       ++mCounts[command];
     }
     if (message.String("target") == "game") {
+      if (!IsActive(run)) {
+        return;
+      }
       std::lock_guard<std::mutex> lock(mGameHandlerLock);
+      if (run->stop.load()) {
+        return;
+      }
       if (mGameHandler) {
         mGameHandler(message);
         return;
       }
     }
     if (command == "session") {
-      if (mAuthSent) {
+      if (run->authSent) {
         return;
       }
       const JsonNode* const session = message.Get("session");
       const std::string digits = session != nullptr ? session->text : std::string();
       if (digits.empty()) {
-        Fail("the lobby's session has no number");
+        Fail(run, "the lobby's session has no number");
         return;
       }
       std::string uniqueId = mSettings.testUniqueId;
       if (uniqueId.empty() && mSettings.makeUniqueId) {
         const auto made = mSettings.makeUniqueId(digits);
         if (!made) {
-          Fail("no unique_id: " + made.error());
+          Fail(run, "no unique_id: " + made.error());
           return;
         }
         uniqueId = *made;
       } else if (uniqueId.empty()) {
         const auto uid = platform::process::Run(mSettings.uidProgram, {digits}, std::chrono::seconds(60));
+        if (!IsActive(run)) {
+          return;
+        }
         if (!uid || uid->exitCode != 0) {
-          Fail("faf-uid failed: " + (uid ? "exit " + std::to_string(uid->exitCode) + " " + uid->err : uid.error()));
+          Fail(
+            run, "faf-uid failed: " + (uid ? "exit " + std::to_string(uid->exitCode) + " " + uid->err : uid.error())
+          );
           return;
         }
         uniqueId = uid->out;
@@ -584,18 +889,24 @@ namespace scfa::online
           uniqueId.pop_back();
         }
       }
-      mAuthSent = true;
+      if (!IsActive(run)) {
+        return;
+      }
+      run->authSent = true;
       Log("session received; signing in");
       if (
-        const auto sent = Send(JsonObject({
-          {"command", JsonString("auth")},
-          {"token", JsonString(token)},
-          {"unique_id", JsonString(uniqueId)},
-          {"session", JsonDigits(digits)},
-        }));
+        const auto sent = SendOn(
+          run,
+          JsonObject({
+            {"command", JsonString("auth")},
+            {"token", JsonString(token)},
+            {"unique_id", JsonString(uniqueId)},
+            {"session", JsonDigits(digits)},
+          })
+        );
         !sent
       ) {
-        Fail("the lobby: " + sent.error());
+        Fail(run, "the lobby: " + sent.error());
       }
       return;
     }
@@ -604,11 +915,14 @@ namespace scfa::online
       if (const JsonNode* const id = message.Get("request_id")) {
         pong.emplace_back("request_id", *id);
       }
-      (void)Send(JsonObject(std::move(pong)));
+      (void)SendOn(run, JsonObject(std::move(pong)));
       return;
     }
     if (command == "game_info") {
       std::lock_guard<std::mutex> lock(mLock);
+      if (run->stop.load() || mRun != run) {
+        return;
+      }
       const JsonNode* const list = message.Get("games");
       const auto apply = [this](const JsonNode& node) {
         FafGame game = ReadGame(node);
@@ -643,6 +957,8 @@ namespace scfa::online
         for (const JsonNode& item : list->items) {
           apply(item);
         }
+        mListAt = SteadySeconds();
+        mAllGamesKnown = true;
       } else if (!apply(message)) {
         return;
       }
@@ -660,26 +976,39 @@ namespace scfa::online
       }
       {
         std::lock_guard<std::mutex> lock(mLock);
+        if (run->stop.load() || mRun != run) {
+          return;
+        }
         mLogin = login;
         mPlayerId = id;
+        mState = State::SignedIn;
       }
-      mState = State::SignedIn;
-      SetMessage("signed in to FAF's lobby as " + login);
+      SetMessage(run, "signed in to FAF's lobby as " + login);
     } else if (
       command == "authentication_failed" || command == "authentication_failure" || command == "login_failure"
     ) {
-      Fail("the lobby refused the sign-in: " + message.String("text"));
+      Fail(run, "the lobby refused the sign-in: " + message.String("text"));
     } else if (command == "notice") {
-      SetMessage("notice (" + message.String("style") + "): " + message.String("text"));
+      SetMessage(run, "notice (" + message.String("style") + "): " + message.String("text"));
       {
         std::lock_guard<std::mutex> lock(mLock);
+        if (run->stop.load() || mRun != run) {
+          return;
+        }
         mLastNotice = message.String("text");
-      }
-      if (message.String("style") == "kick") {
-        mKicked = true;
+        if (message.String("style") == "kick") {
+          mKicked = true;
+        }
       }
     }
+    const bool refused = !RestoreRefusal(message).empty();
     std::lock_guard<std::mutex> lock(mLock);
+    if (run->stop.load() || mRun != run) {
+      return;
+    }
+    if (refused) {
+      mRestored.clear();
+    }
     mMessages.push_back(message);
     if (mMessages.size() > kMaxWaitingMessages) {
       mMessages.erase(mMessages.begin());

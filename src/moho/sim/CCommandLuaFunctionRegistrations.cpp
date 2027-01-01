@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/lua/ScrLuaUserData.h"
 #include <utility>
+#include "legacy/math/X87Math.h"
 #include "moho/sim/CCommandLuaFunctionRegistrations.h"
 
 #include <algorithm>
@@ -29,6 +30,7 @@
 #include "moho/command/SSTICommandIssueData.h"
 #include "moho/console/CConCommand.h"
 #include "moho/console/CConFunc.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/SOCellPos.h"
 #include "scfa/core/containers/String.h"
 #include "moho/entity/EntityCategoryReflection.h"
@@ -126,8 +128,10 @@ namespace
   constexpr const char* kIssueDestroySelfHelpText = "IssueDestroySelf";
   constexpr const char* kIssueUpgradeHelpText = "IssueUpgrade";
   constexpr const char* kIssueBuildFactoryHelpText = "IssueBuildFactory";
-  // Used by the build-count argument parser shared by IssueBuildFactory (and
-  // sibling Lua build callbacks).
+  /**
+   * Used by the build-count argument parser shared by IssueBuildFactory (and
+   * sibling Lua build callbacks).
+   */
   constexpr const char* kLuaInvalidCountWarning = "Invalid count in %s; wanted a number but found a %s";
   constexpr const char* kIssueMoveOffFactoryInvalidTargetError =
     "IssueMoveOffFactory: The given target point is invalid.";
@@ -255,7 +259,7 @@ namespace
       LuaPlus::LuaStackObject::TypeError(&countObject, "integer");
     }
 
-    return static_cast<int>(lua_tonumber(rawState, countObject.m_stackIndex));
+    return fa::TruncateToInt(lua_tonumber(rawState, countObject.m_stackIndex));
   }
 
   /**
@@ -378,6 +382,46 @@ namespace
     commandIssueData.unk4C = 1.0f;
   }
 
+  /**
+   * Added in our engine implementation: the order without a formation that `commandType` is with one.
+   */
+  [[nodiscard]] moho::EUnitCommandType PlainCommandType(
+    const moho::EUnitCommandType commandType
+  )
+  {
+    switch (commandType) {
+    case moho::EUnitCommandType::UNITCOMMAND_FormMove:
+      return moho::EUnitCommandType::UNITCOMMAND_Move;
+    case moho::EUnitCommandType::UNITCOMMAND_FormAggressiveMove:
+      return moho::EUnitCommandType::UNITCOMMAND_AggressiveMove;
+    case moho::EUnitCommandType::UNITCOMMAND_FormPatrol:
+      return moho::EUnitCommandType::UNITCOMMAND_Patrol;
+    case moho::EUnitCommandType::UNITCOMMAND_FormAttack:
+      return moho::EUnitCommandType::UNITCOMMAND_Attack;
+    default:
+      return commandType;
+    }
+  }
+
+  /**
+   * The order of a formation script; without one, when the name is "NoFormation" or unknown, the plain order (nothing
+   * was ordered then in games without `EScfaSimFix::UnitRuleFixes`).
+   */
+  [[nodiscard]] moho::SSTICommandIssueData FormCommandIssueData(
+    const moho::EUnitCommandType commandType,
+    const std::int32_t formationScriptIndex,
+    const moho::math::Quaternionf& orientation,
+    const moho::CAiTarget& target
+  )
+  {
+    moho::SSTICommandIssueData commandIssueData(formationScriptIndex < 0 ? PlainCommandType(commandType) : commandType);
+    target.EncodeToSSTITarget(commandIssueData.mTarget);
+    if (formationScriptIndex >= 0) {
+      PackFormCommandOrientationLanes(commandIssueData, formationScriptIndex, orientation);
+    }
+    return commandIssueData;
+  }
+
   int IssueFormCommandWithFormation(
     LuaPlus::LuaState* const state,
     const char* const helpText,
@@ -414,7 +458,7 @@ namespace
     }
 
     const int formationScriptIndex = ResolveFormationScriptIndex(sim->mFormationDB, formationName, selectedUnits);
-    if (formationScriptIndex < 0) {
+    if (formationScriptIndex < 0 && !moho::SCFA_IsSimFixActive(moho::EScfaSimFix::UnitRuleFixes)) {
       return 0;
     }
 
@@ -446,9 +490,8 @@ namespace
       LuaPlus::LuaState::Error(state, invalidTargetError);
     }
 
-    moho::SSTICommandIssueData commandIssueData(commandType);
-    target.EncodeToSSTITarget(commandIssueData.mTarget);
-    PackFormCommandOrientationLanes(commandIssueData, formationScriptIndex, orientation);
+    const moho::SSTICommandIssueData commandIssueData =
+      FormCommandIssueData(commandType, formationScriptIndex, orientation, target);
 
     moho::CUnitCommand* const issuedCommand =
       moho::IssueCommandToSelectedUnits(sim, selectedUnits, commandIssueData, false);
@@ -501,7 +544,7 @@ namespace
     }
 
     const int formationScriptIndex = ResolveFormationScriptIndex(sim->mFormationDB, formationName, selectedUnits);
-    if (formationScriptIndex < 0) {
+    if (formationScriptIndex < 0 && !moho::SCFA_IsSimFixActive(moho::EScfaSimFix::UnitRuleFixes)) {
       return 0;
     }
 
@@ -534,9 +577,8 @@ namespace
       LuaPlus::LuaState::Error(state, invalidTargetError);
     }
 
-    moho::SSTICommandIssueData commandIssueData(commandType);
-    target.EncodeToSSTITarget(commandIssueData.mTarget);
-    PackFormCommandOrientationLanes(commandIssueData, formationScriptIndex, orientation);
+    const moho::SSTICommandIssueData commandIssueData =
+      FormCommandIssueData(commandType, formationScriptIndex, orientation, target);
     (void)moho::IssueCommandToSelectedUnits(sim, selectedUnits, commandIssueData, false);
     return 0;
   }
@@ -663,7 +705,9 @@ namespace moho
    */
   int cfunc_IssueTransportUnloadSpecificL(LuaPlus::LuaState* state);
 
-  // Shared Sim.cpp helper as UNIT_IssueCommand.
+  /**
+   * Shared Sim.cpp helper as UNIT_IssueCommand.
+   */
   [[nodiscard]] CUnitCommand* IssueCommandToSelectedUnits(
     Sim* sim,
     EntitySetTemplate<Unit>& selectedUnits,
@@ -2586,6 +2630,7 @@ namespace moho
     for (int cellIndex = 1; cellIndex <= cellCount; ++cellIndex) {
       lua_rawgeti(rawState, cellListArg.m_stackIndex, cellIndex);
       const LuaPlus::LuaObject cellObject(LuaPlus::LuaStackObject(cellListArg.m_state, lua_gettop(rawState)));
+      lua_settop(rawState, -2); // a long list would run past the end of the Lua stack
 
       if (!cellObject.IsTable() || cellObject.GetCount() != 2) {
         if (cellObject.IsTable()) {
@@ -2793,7 +2838,7 @@ namespace moho
     // Drop the repair target itself out of the worker selection so a unit
     // does not get tasked to repair itself when the script passed the same
     // unit as both worker and target.
-    (void)workerSelection.Remove(static_cast<Unit*>(targetEntity));
+    (void)workerSelection.Remove(targetEntity);
     if (workerSelection.Empty()) {
       return 0;
     }
@@ -2819,7 +2864,9 @@ namespace moho
     return cfunc_IssueScriptL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /** Parses `(unitList, scriptObject)`, gathers live units from the Lua table. */
+  /**
+   * Parses `(unitList, scriptObject)`, gathers live units from the Lua table.
+   */
   int cfunc_IssueScriptL(
     LuaPlus::LuaState* const state
   )
@@ -2891,7 +2938,7 @@ namespace moho
     // Drop the reclaim target itself out of the worker selection so a unit does
     // not get tasked to reclaim itself when the script passed the same unit as
     // both worker and target.
-    (void)workerSelection.Remove(static_cast<Unit*>(targetEntity));
+    (void)workerSelection.Remove(targetEntity);
 
     CAiTarget target{};
     target.UpdateTarget(targetEntity);
@@ -2948,7 +2995,7 @@ namespace moho
     // unit as both worker and target. Like Reclaim (and unlike Repair), it
     // keeps issuing even when the resulting worker set is empty (the
     // per-unit dispatcher discards impossible commands at the unit level).
-    (void)workerSelection.Remove(static_cast<Unit*>(targetEntity));
+    (void)workerSelection.Remove(targetEntity);
 
     CAiTarget target{};
     target.UpdateTarget(targetEntity);
@@ -3004,7 +3051,7 @@ namespace moho
     // not tasked to sacrifice into itself when the script passed the same unit
     // as both worker and target. Unlike the sibling Capture/Reclaim callbacks,
     // Sacrifice only issues when a worker unit remains after the removal.
-    (void)workerSelection.Remove(static_cast<Unit*>(targetEntity));
+    (void)workerSelection.Remove(targetEntity);
 
     if (!workerSelection.Empty()) {
       CAiTarget target{};
@@ -3097,7 +3144,9 @@ namespace moho
     return cfunc_IssueUpgradeL(moho::SCR_ResolveBindingState(luaContext));
   }
 
-  /** Parses `(unitList, upgradeBlueprintId)`, resolves the destination `RUnitBlueprint*` for the upgrade target. */
+  /**
+   * Parses `(unitList, upgradeBlueprintId)`, resolves the destination `RUnitBlueprint*` for the upgrade target.
+   */
   int cfunc_IssueUpgradeL(
     LuaPlus::LuaState* const state
   )
@@ -3172,6 +3221,9 @@ namespace moho
     const int repeatCount = ResolveBuildCountArgument(state, countArg, kIssueBuildFactoryHelpText);
     if (repeatCount <= 0) {
       return 0;
+    }
+    if (repeatCount > kMaxBuildOrdersPerCall) {
+      LuaPlus::LuaState::Error(state, "Invalid count in %s; %d is too many", kIssueBuildFactoryHelpText, repeatCount);
     }
 
     EntitySetTemplate<Unit> selectedUnits(units);

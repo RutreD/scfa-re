@@ -62,19 +62,33 @@ namespace scfa::remote
    */
   extern std::atomic<bool> gTestAlterViews;
 
-  /** Flag bit of an erased entity's record while the frame keeps it (see above). */
+  /**
+   * Flag bit of an erased entity's record while the frame keeps it (see above).
+   */
   inline constexpr std::uint16_t kEntityFlagOrphaned = 1u << 12;
 
-  /** How long an erased record stays in the frame: 5 seconds of beats. */
+  /**
+   * How long an erased record stays in the frame: 5 seconds of beats.
+   */
   inline constexpr std::uint32_t kDefaultOrphanBeats = 50;
 
-  /** Being built, dead, the visibility mode and the layer, as the record's 16 flag bits. */
+  /**
+   * The unit part of a record of a unit the sim gave no data yet: what a new recon blip has.
+   */
+  [[nodiscard]] wire::SUnitFields BlankUnitFields(const wire::SContentTables& tables);
+  /**
+   * Being built, dead, the visibility mode and the layer, as the record's 16 flag bits.
+   */
   [[nodiscard]] std::uint16_t PackEntityFlags(const moho::SSTIEntityVariableData& data) noexcept;
 
-  /** The reverse of `PackEntityFlags`, into `data` (the orphan bit is not entity data). */
+  /**
+   * The reverse of `PackEntityFlags`, into `data` (the orphan bit is not entity data).
+   */
   void UnpackEntityFlags(std::uint16_t flags, moho::SSTIEntityVariableData& data) noexcept;
 
-  /** Hidden, alt footprint, alt footprint 2, destroyed by a kill, refresh UI: `SAppearance::visualFlags`. */
+  /**
+   * Hidden, alt footprint, alt footprint 2, destroyed by a kill, refresh UI: `SAppearance::visualFlags`.
+   */
   [[nodiscard]] std::uint8_t PackVisualFlags(const moho::SSTIEntityVariableData& data) noexcept;
 
   /**
@@ -93,7 +107,9 @@ namespace scfa::remote
     std::vector<wire::SUnitStat>& out
   );
 
-  /** A frame's unit block, written into a unit update's data. */
+  /**
+   * A frame's unit block, written into a unit update's data.
+   */
   void UnpackUnitFields(const wire::SUnitFields& unit, moho::SSTIUnitVariableData& data) noexcept;
 
   /**
@@ -130,14 +146,18 @@ namespace scfa::remote
   {
     static constexpr std::size_t kModes = 3;
 
-    /** `EUserEntityVisibilityMode` is one bit per mode. */
+    /**
+     * `EUserEntityVisibilityMode` is one bit per mode.
+     */
     [[nodiscard]] static std::size_t ModeIndex(
       const moho::EUserEntityVisibilityMode mode
     ) noexcept
     {
       return static_cast<std::size_t>(std::countr_zero(static_cast<std::uint32_t>(mode)));
     }
-    /** A view shows the entity in `mode`. Only the first view of a mode writes. */
+    /**
+     * A view shows the entity in `mode`. Only the first view of a mode writes.
+     */
     void UseMode(
       const moho::EUserEntityVisibilityMode mode
     ) noexcept
@@ -181,9 +201,13 @@ namespace scfa::remote
     CSharedEntityRecords(const wire::SContentTables& tables, const wire::SFrameCodec& codec);
     ~CSharedEntityRecords();
 
-    /** Whether `entity`'s record can be shared now: it names no sound and no underlay. */
+    /**
+     * Whether `entity`'s record can be shared now: it names no sound and no underlay.
+     */
     [[nodiscard]] static bool Shareable(const moho::Entity& entity) noexcept;
-    /** The session a blip record's names are interned in (its unit detail's custom name and range visuals). */
+    /**
+     * The session a blip record's names are interned in (its unit detail's custom name and range visuals).
+     */
     void SetSessionTables(
       wire::CSessionTableWriters* session
     ) noexcept
@@ -191,19 +215,27 @@ namespace scfa::remote
       mSession = session;
     }
 
-    /** A new beat with `changedCount` changed entities; what the last beat replaced is free again. */
+    /**
+     * A new beat with `changedCount` changed entities; what the last beat replaced is free again.
+     */
     void BeginBeat(std::size_t changedCount);
-    /** The update of the change set's `index`th entity. */
+    /**
+     * The update of the change set's `index`th entity.
+     */
     [[nodiscard]] SSharedUpdate& Update(
       const std::size_t index
     ) noexcept
     {
       return mUpdates[index];
     }
-    /** Makes the records the views asked for (`UseMode`), on the sim's workers with `parallel`. */
+    /**
+     * Makes the records the views asked for (`UseMode`), on the sim's workers with `parallel`.
+     */
     void Build(const std::vector<SChangedEntity>& changed, bool parallel);
 
-    /** `count` blip records for this beat; none moves until the next call. */
+    /**
+     * `count` blip records for this beat; none moves until the next call.
+     */
     void ReserveBlipRecords(std::size_t count);
     [[nodiscard]] SBlipRecord& BlipRecord(
       const std::size_t index
@@ -211,7 +243,9 @@ namespace scfa::remote
     {
       return mBlipRecords[index];
     }
-    /** One `army`'s update of `blip`; `block` is scratch. Reads only the sim. The blip must be `Shareable`. */
+    /**
+     * One `army`'s update of `blip`; `block` is scratch. Reads only the sim. The blip must be `Shareable`.
+     */
     void FillBlipRecord(
       SBlipRecord& out,
       moho::SSTIEntityVariableData& block,
@@ -227,14 +261,18 @@ namespace scfa::remote
   private:
     static constexpr std::uint32_t kNoRecord = 0xFFFFFFFFu;
 
-    /** An entity some view holds. */
+    /**
+     * An entity some view holds.
+     */
     struct SEntry
     {
       const moho::Entity* entity = nullptr;
       std::uint32_t blueprint = 0;
       std::uint32_t tickCreated = 0;
       std::uint32_t records[SSharedUpdate::kModes]{kNoRecord, kNoRecord, kNoRecord};
-      // Issue #529: where the entity stood at its last update; a beat that starts elsewhere is a jump.
+      /**
+       * Issue #529: where the entity stood at its last update; a beat that starts elsewhere is a jump.
+       */
       std::array<float, 3> placedAt{};
       bool placed = false;
     };
@@ -259,7 +297,9 @@ namespace scfa::remote
    */
   struct SDirectUpdate
   {
-    /** What every view reads of the entity, once a beat. */
+    /**
+     * What every view reads of the entity, once a beat.
+     */
     struct STarget
     {
       SSharedUpdate* shared = nullptr; // a plain entity or prop: its records for all views
@@ -320,12 +360,16 @@ namespace scfa::remote
     {
       return mSentTerrain.get();
     }
-    /** Beats with more resource deposits than the session record may carry (should stay 0). */
+    /**
+     * Beats with more resource deposits than the session record may carry (should stay 0).
+     */
     [[nodiscard]] std::uint64_t DepositOverflows() const noexcept
     {
       return mDepositOverflows;
     }
-    /** Terrain edits the session record could not carry (should stay 0). */
+    /**
+     * Terrain edits the session record could not carry (should stay 0).
+     */
     [[nodiscard]] std::uint64_t TerrainEditOverflows() const noexcept
     {
       return mTerrainEditOverflows;
@@ -373,7 +417,9 @@ namespace scfa::remote
     {
       return mReadEvery;
     }
-    /** `tree`'s stats as of this beat, or null when it was not read (a dead unit's blip reads its own). */
+    /**
+     * `tree`'s stats as of this beat, or null when it was not read (a dead unit's blip reads its own).
+     */
     [[nodiscard]] const SStats* Find(
       const Tree* tree
     ) const
@@ -381,7 +427,9 @@ namespace scfa::remote
       const auto found = mByTree.find(tree);
       return found != mByTree.end() ? &found->second->value : nullptr;
     }
-    /** The trees whose stats changed this beat, or were read for the first time. */
+    /**
+     * The trees whose stats changed this beat, or were read for the first time.
+     */
     [[nodiscard]] const std::vector<const Tree*>& Changed() const noexcept
     {
       return mChanged;
@@ -403,9 +451,13 @@ namespace scfa::remote
       Tree* tree = nullptr; // null: not a unit, or no tree (asked again each beat)
       std::unique_ptr<STree> state;
     };
-    /** One tree's beat, on any thread. */
+    /**
+     * One tree's beat, on any thread.
+     */
     static void ReadTree(Tree& tree, STree& state, wire::CSessionTableWriters& session);
-    /** `unit`'s tree, from the sim. */
+    /**
+     * `unit`'s tree, from the sim.
+     */
     void Attach(SUnit& unit);
     void Forget(SUnit& unit);
 
@@ -451,12 +503,18 @@ namespace scfa::remote
       mSharedStats = stats;
     }
 
-    /** Applies one packet's entity lanes to the world the frames are built from. */
+    /**
+     * Applies one packet's entity lanes to the world the frames are built from.
+     */
     void Apply(const moho::SSyncData& packet, std::span<const SDirectUpdate> direct = {});
-    /** Drops the stats trees `Apply` let go of; on the sim thread. */
+    /**
+     * Drops the stats trees `Apply` let go of; on the sim thread.
+     */
     void ReleaseDropped();
 
-    /** The frame of the world as it stands, stamped with `beat` and the next frame id. */
+    /**
+     * The frame of the world as it stands, stamped with `beat` and the next frame id.
+     */
     [[nodiscard]] wire::SViewFrame Build(
       std::uint32_t beat
     )
@@ -480,9 +538,13 @@ namespace scfa::remote
       return frame;
     }
 
-    /** An empty frame stamped with `beat` and the next frame id, after the units' stats are read. */
+    /**
+     * An empty frame stamped with `beat` and the next frame id, after the units' stats are read.
+     */
     [[nodiscard]] wire::SViewFrame StartFrame(std::uint32_t beat);
-    /** Adds the world's records `keep` accepts to `frame`. */
+    /**
+     * Adds the world's records `keep` accepts to `frame`.
+     */
     template <class Keep>
     void FillFrame(
       wire::SViewFrame& frame,
@@ -498,7 +560,9 @@ namespace scfa::remote
       }
     }
 
-    /** A record that left the world: its id and the slot it had. */
+    /**
+     * A record that left the world: its id and the slot it had.
+     */
     struct SErasedRecord
     {
       std::uint32_t id;
@@ -512,7 +576,9 @@ namespace scfa::remote
     {
       mTrackChanges = true;
     }
-    /** Ids of the records created or changed; an id can be listed more than once. */
+    /**
+     * Ids of the records created or changed; an id can be listed more than once.
+     */
     [[nodiscard]] const std::vector<std::uint32_t>& TouchedIds() const noexcept
     {
       return mTouchedIds;
@@ -521,7 +587,9 @@ namespace scfa::remote
     {
       return mErasedRecords;
     }
-    /** Ids that got a record in a new slot; it may have left again (`ErasedRecords`). */
+    /**
+     * Ids that got a record in a new slot; it may have left again (`ErasedRecords`).
+     */
     [[nodiscard]] const std::vector<std::uint32_t>& NewRecordIds() const noexcept
     {
       return mNewRecordIds;
@@ -554,21 +622,29 @@ namespace scfa::remote
         mWatched[slot] = 0u;
       }
     }
-    /** What a watched `slot` held before this beat's changes; null if it was not changed. */
+    /**
+     * What a watched `slot` held before this beat's changes; null if it was not changed.
+     */
     [[nodiscard]] const wire::SEntityRecord* RecordBefore(
       const std::uint32_t slot
     ) const noexcept
     {
       return slot < mBeforeRecords.size() ? mBeforeRecords[slot] : nullptr;
     }
-    /** Lets go of last beat's saved records; before this beat's changes. */
+    /**
+     * Lets go of last beat's saved records; before this beat's changes.
+     */
     void ClearBefore() noexcept;
-    /** How many slots records can lie in (a slot is below this). */
+    /**
+     * How many slots records can lie in (a slot is below this).
+     */
     [[nodiscard]] std::size_t SlotCount() const noexcept
     {
       return mWorldSlots.size();
     }
-    /** The ids of the world's units (entity family 0, the index's first ids), ascending, appended to `out`. */
+    /**
+     * The ids of the world's units (entity family 0, the index's first ids), ascending, appended to `out`.
+     */
     void AppendUnitIds(
       std::vector<std::uint32_t>& out
     ) const
@@ -580,7 +656,9 @@ namespace scfa::remote
         out.push_back(entry.id);
       }
     }
-    /** `visit(id, slot)` for the world's blips (entity family 3, the index's last ids), as `ForEachRecord`. */
+    /**
+     * `visit(id, slot)` for the world's blips (entity family 3, the index's last ids), as `ForEachRecord`.
+     */
     template <class Visit>
     void ForEachBlip(
       Visit&& visit
@@ -590,7 +668,9 @@ namespace scfa::remote
         visit(entry->id, entry->slot);
       }
     }
-    /** `visit(id, slot)` for every record, in ascending id order, without reading the records. */
+    /**
+     * `visit(id, slot)` for every record, in ascending id order, without reading the records.
+     */
     template <class Visit>
     void ForEachRecord(
       Visit&& visit
@@ -600,7 +680,9 @@ namespace scfa::remote
         visit(entry.id, entry.slot);
       }
     }
-    /** The slot of `id`'s record, if the world has one. */
+    /**
+     * The slot of `id`'s record, if the world has one.
+     */
     [[nodiscard]] bool FindSlot(
       const std::uint32_t id,
       std::uint32_t& slot
@@ -613,7 +695,9 @@ namespace scfa::remote
       slot = found->slot;
       return true;
     }
-    /** `FindSlot` for ids in ascending order: `cursor` starts at 0 and stays between calls. */
+    /**
+     * `FindSlot` for ids in ascending order: `cursor` starts at 0 and stays between calls.
+     */
     [[nodiscard]] bool FindSlotFrom(
       std::size_t& cursor,
       const std::uint32_t id,
@@ -642,7 +726,9 @@ namespace scfa::remote
     {
       return mWorldIndex.size();
     }
-    /** Whether the client still holds a record of `id` (orphans included). */
+    /**
+     * Whether the client still holds a record of `id` (orphans included).
+     */
     [[nodiscard]] bool Holds(
       const std::uint32_t id
     ) const
@@ -650,17 +736,23 @@ namespace scfa::remote
       const auto found = LowerBound(id);
       return found != mWorldIndex.end() && found->id == id;
     }
-    /** Creations whose blueprint is missing from the content tables (should stay 0). */
+    /**
+     * Creations whose blueprint is missing from the content tables (should stay 0).
+     */
     [[nodiscard]] std::uint64_t UnknownBlueprints() const noexcept
     {
       return mUnknownBlueprints;
     }
-    /** Underlay textures that are not plain file textures (should stay 0). */
+    /**
+     * Underlay textures that are not plain file textures (should stay 0).
+     */
     [[nodiscard]] std::uint64_t UnknownUnderlays() const noexcept
     {
       return mUnknownUnderlays;
     }
-    /** `CSessionEditCollector`'s, with `collectEdits`. */
+    /**
+     * `CSessionEditCollector`'s, with `collectEdits`.
+     */
     [[nodiscard]] std::uint64_t DepositOverflows() const noexcept
     {
       return mEdits.DepositOverflows();
@@ -675,7 +767,9 @@ namespace scfa::remote
     }
 
   private:
-    /** One record of the world: its id and where it lies in `mWorldSlots`. */
+    /**
+     * One record of the world: its id and where it lies in `mWorldSlots`.
+     */
     struct SWorldEntry
     {
       std::uint32_t id;
@@ -721,27 +815,43 @@ namespace scfa::remote
       }) - mWorldIndex.begin());
     }
 
-    /** A watched slot's record is about to change. */
+    /**
+     * A watched slot's record is about to change.
+     */
     void SaveBefore(std::uint32_t slot);
-    /** `slot`'s record as this view's own, to change it. */
+    /**
+     * `slot`'s record as this view's own, to change it.
+     */
     [[nodiscard]] wire::SEntityRecord& LocalRecord(std::uint32_t slot);
-    /** `slot` no longer has a record of this view's own. */
+    /**
+     * `slot` no longer has a record of this view's own.
+     */
     void ReleaseLocal(std::uint32_t slot);
-    /** The slot for a new record of `id`, which goes in the index at `found`. */
+    /**
+     * The slot for a new record of `id`, which goes in the index at `found`.
+     */
     [[nodiscard]] std::uint32_t NewSlot(std::uint32_t id, std::vector<SWorldEntry>::const_iterator found);
-    /** `id`'s record, to change it, or null. */
+    /**
+     * `id`'s record, to change it, or null.
+     */
     [[nodiscard]] wire::SEntityRecord* FindRecord(std::uint32_t id);
-    /** Stores `record` under its id, over any record that id has, and returns it in place. */
+    /**
+     * Stores `record` under its id, over any record that id has, and returns it in place.
+     */
     wire::SEntityRecord& PutRecord(const wire::SEntityRecord& record);
-    /** A shared update: the view's record is now the one all views share. `cursor`: `SeekWorld`'s. */
+    /**
+     * A shared update: the view's record is now the one all views share. `cursor`: `SeekWorld`'s.
+     */
     void ApplySharedUpdate(const SDirectUpdate& update, std::size_t& cursor);
     void EraseRecord(std::uint32_t id);
 
     const wire::SContentTables& mTables;
     wire::SFrameCodec mCodec;
     std::uint32_t mOrphanBeats;
-    // The world in ascending id order, as frames list it. Plan WPR.35: one flat index over stable
-    // slots, so each beat's thousands of lookups and the frame's walk stay within a few arrays.
+    /**
+     * The world in ascending id order, as frames list it. Plan WPR.35: one flat index over stable
+     * slots, so each beat's thousands of lookups and the frame's walk stay within a few arrays.
+     */
     std::vector<SWorldEntry> mWorldIndex;
     scfa::core::ChunkedVector<const wire::SEntityRecord*> mWorldSlots; // a shared record or a local one
     std::vector<std::uint32_t> mFreeSlots;
@@ -777,7 +887,9 @@ namespace scfa::remote
     void DropStats(std::uint32_t id);
   };
 
-  /** A height field as the terrain ground-following records stand on (WP7.8). */
+  /**
+   * A height field as the terrain ground-following records stand on (WP7.8).
+   */
   class CHeightFieldGround final : public wire::IGroundHeight
   {
   public:
@@ -808,7 +920,9 @@ namespace scfa::remote
       : mScheme(scheme)
     {}
 
-    /** `codec.deadReckoning` must be on; orientations are reckoned with `codec.orientationReckoning`. */
+    /**
+     * `codec.deadReckoning` must be on; orientations are reckoned with `codec.orientationReckoning`.
+     */
     void Apply(wire::SViewFrame& frame, const wire::SFrameCodec& codec);
 
     [[nodiscard]] const wire::SReckoningScheme& Scheme() const noexcept
@@ -827,13 +941,17 @@ namespace scfa::remote
     {
       return mOrientationReanchors;
     }
-    /** Re-anchors that made the position follow the terrain. */
+    /**
+     * Re-anchors that made the position follow the terrain.
+     */
     [[nodiscard]] std::uint64_t GroundAnchors() const noexcept
     {
       return mGroundAnchors;
     }
 
-    /** What the re-anchors were (to tune the schemes, WP7.8). */
+    /**
+     * What the re-anchors were (to tune the schemes, WP7.8).
+     */
     struct SReanchorCauses
     {
       std::uint64_t horizontalOnly = 0; // only x or z beyond the tolerance

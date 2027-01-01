@@ -2,14 +2,16 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 // moho/console/CConCommand: parsing and unparsing console lines, the typed console variables' argument forms, the
 // command registry (lookup, prefix matches, listing, register and unregister), semicolon chains, the saved-command
-// history and a failing command. The engine's own test variables (con_TestVar, con_TestVarBool, con_TestVarUByte,
-// con_TestVarFloat, con_TestVarStr) are used and put back after each test.
+// history, a failing command, and the names of the sim's commands. The engine's own test variables (con_TestVar,
+// con_TestVarBool, con_TestVarUByte, con_TestVarFloat, con_TestVarStr) are used and put back after each test.
 
 #include "legacy/exceptions/StdExcept.h"
+#include "lua/LuaObject.h"
 #include "moho/console/CConAlias.h"
 #include "moho/console/CConCommand.h"
 #include "moho/core/Thread.h"
 #include "moho/misc/IConOutputHandler.h"
+#include "moho/sim/CSimConCommand.h"
 
 #include "scfa/core/utils/Logging.h"
 
@@ -17,11 +19,38 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <memory>
+#include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace
 {
+  /**
+   * A command of the sim that does nothing.
+   */
+  class IdleSimCommand final : public moho::CSimConCommand
+  {
+  public:
+    explicit IdleSimCommand(
+      const char* const name
+    )
+      : CSimConCommand(true, name)
+    {}
+
+    int Run(
+      moho::Sim*,
+      ParsedCommandArgs*,
+      moho::math::Vector3f*,
+      moho::CArmyImpl*,
+      moho::EntitySetTemplate<moho::Unit>*
+    ) override
+    {
+      return 0;
+    }
+  };
+
   std::vector<std::string> Parse(
     const char* text,
     std::string* remainder = nullptr
@@ -51,7 +80,9 @@ namespace
     return moho::CON_UnparseCommand(in).c_str();
   }
 
-  /** Keeps every log line, to read what a variable printed. */
+  /**
+   * Keeps every log line, to read what a variable printed.
+   */
   class LogLines final : public scfa::LogTarget
   {
   public:
@@ -84,7 +115,9 @@ namespace
     std::vector<std::string> mLines;
   };
 
-  /** Keeps every console line, to read what a variable printed (CON_Printf). */
+  /**
+   * Keeps every console line, to read what a variable printed (CON_Printf).
+   */
   class ConsoleLines final : public moho::IConOutputHandler
   {
   public:
@@ -114,7 +147,9 @@ namespace
     std::vector<std::string> mLines;
   };
 
-  /** Saves the test variables and restores them after each test. */
+  /**
+   * Saves the test variables and restores them after each test.
+   */
   class Console : public ::testing::Test
   {
   protected:
@@ -144,7 +179,9 @@ namespace
     std::string mStr;
   };
 
-  /** A command that always fails, to see the chain go on after it. */
+  /**
+   * A command that always fails, to see the chain go on after it.
+   */
   class FailingCommand final : public moho::CConCommand
   {
   public:
@@ -163,7 +200,103 @@ namespace
     int mCalls = 0;
   };
 
-  /** Keeps the tokens it was called with. */
+  /**
+   * Runs an empty dispatch on another thread, to see whether its failure stays on that thread.
+   */
+  class EmptyDispatchOnAnotherThreadCommand final : public moho::CConCommand
+  {
+  public:
+    EmptyDispatchOnAnotherThreadCommand()
+      : moho::CConCommand("test_ConsoleCrossThreadEmpty", "runs an empty dispatch on another thread")
+    {}
+
+    void Handle(
+      const fa::vector<fa::string>&
+    ) override
+    {
+      // The empty text fails before any registry lookup, so the other thread touches no shared console state;
+      // joining it keeps the check free of timing.
+      std::thread innerThread([this] {
+        mInnerResult = moho::CON_TryExecute("");
+      });
+      innerThread.join();
+      ++mCalls;
+    }
+
+    bool mInnerResult = true;
+    int mCalls = 0;
+  };
+
+  /**
+   * Throws a standard exception, to see the dispatcher leave it for the caller.
+   */
+  class StdThrowingCommand final : public moho::CConCommand
+  {
+  public:
+    StdThrowingCommand()
+      : moho::CConCommand("test_ConsoleStdThrows", "always throws a std exception")
+    {}
+
+    void Handle(
+      const fa::vector<fa::string>&
+    ) override
+    {
+      ++mCalls;
+      throw std::runtime_error("std exception on purpose");
+    }
+
+    int mCalls = 0;
+  };
+
+  /**
+   * Supplies an in-memory Lua chunk and state to the console's synchronous Lua adapter.
+   */
+  class LuaChunkCommand final : public moho::CConCommand
+  {
+  public:
+    LuaChunkCommand(
+      const char* name,
+      LuaPlus::LuaState* state
+    )
+      : moho::CConCommand(name, "runs a Lua chunk from one console argument")
+      , mState(state)
+    {}
+
+    void Handle(
+      const fa::vector<fa::string>& args
+    ) override
+    {
+      const fa::string* const chunk = moho::ConCommandArg(args, 1u);
+      moho::CON_ExecuteLuaChunk(chunk != nullptr ? chunk->c_str() : nullptr, mState);
+    }
+
+  private:
+    LuaPlus::LuaState* const mState;
+  };
+
+  class ScopedUnknownConsoleHandler final
+  {
+  public:
+    explicit ScopedUnknownConsoleHandler(
+      moho::UnknownCommandHandler handler
+    )
+      : mPreviousHandler(moho::CON_GetUnknownCommandHandler())
+    {
+      moho::CON_SetUnknownCommandHandler(handler);
+    }
+
+    ~ScopedUnknownConsoleHandler()
+    {
+      moho::CON_SetUnknownCommandHandler(mPreviousHandler);
+    }
+
+  private:
+    const moho::UnknownCommandHandler mPreviousHandler;
+  };
+
+  /**
+   * Keeps the tokens it was called with.
+   */
   class TokensCommand final : public moho::CConCommand
   {
   public:
@@ -404,6 +537,23 @@ TEST_F(
 
 TEST_F(
   Console,
+  AVariableThatARunningGameDoesNotFollowSaysSoWhenItIsSet
+)
+{
+  ConsoleLines console;
+  const std::string note = "from the next lobby or skirmish";
+  moho::CON_Execute("path_FlowField");
+  EXPECT_FALSE(console.Has(note)) << "asking for the value sets nothing";
+  moho::CON_Execute("path_FlowField 0");
+  EXPECT_TRUE(console.Has(note));
+
+  console.mLines.clear();
+  moho::CON_Execute("con_TestVar 42");
+  EXPECT_TRUE(console.mLines.empty()) << "a variable without a note stays silent, as in the original game";
+}
+
+TEST_F(
+  Console,
   ChainsRunInOrderAndSurviveUnknownAndFailingCommands
 )
 {
@@ -421,6 +571,196 @@ TEST_F(
   moho::CON_Execute(nullptr);
   moho::CON_Execute("hockey"); // the old unknown-command joke, which prints instead of failing
   EXPECT_EQ(moho::con_TestVar, 9);
+}
+
+TEST_F(
+  Console,
+  TryExecuteReportsMissingThrowingAndEmptyCommands
+)
+{
+  ConsoleLines console;
+  LogLines log;
+  const ScopedUnknownConsoleHandler noFallback(nullptr);
+  FailingCommand failing;
+  moho::con_TestVar = 0;
+
+  EXPECT_FALSE(moho::CON_TryExecute("test_ConsoleMissing"));
+  EXPECT_TRUE(console.Has("No such console command \"test_ConsoleMissing\""));
+  EXPECT_FALSE(moho::CON_TryExecute("test_ConsoleFails"));
+  EXPECT_EQ(failing.mCalls, 1);
+  EXPECT_TRUE(log.Has("Failed to run console command test_ConsoleFails: refused on purpose"));
+
+  EXPECT_FALSE(moho::CON_TryExecute(nullptr));
+  for (const char* const empty : {"", " \t", ";;  ;", "# comment", "\"\""}) {
+    EXPECT_FALSE(moho::CON_TryExecute(empty)) << empty;
+  }
+
+  EXPECT_TRUE(moho::CON_TryExecute("; con_TestVar += 1; ; # comment"));
+  EXPECT_EQ(moho::con_TestVar, 1);
+}
+
+TEST_F(
+  Console,
+  TryExecuteUsesTheUnknownHandlerVerdictAndPreservesItsExceptions
+)
+{
+  ConsoleLines console;
+  moho::con_TestVar = 0;
+  const ScopedUnknownConsoleHandler fallback([](const fa::vector<fa::string>& tokens) -> bool {
+    ++moho::con_TestVar;
+    if (tokens[0] == "test_ConsoleFallbackThrows") {
+      throw fa::runtime_error(fa::string("fallback threw on purpose"));
+    }
+    return tokens[0] == "test_ConsoleRecovered" && tokens.size() == 2 && tokens[1] == "two words";
+  });
+
+  EXPECT_TRUE(moho::CON_TryExecute("test_ConsoleRecovered \"two words\""));
+  EXPECT_EQ(moho::con_TestVar, 1);
+  EXPECT_FALSE(console.Has("No such console command"));
+  EXPECT_FALSE(moho::CON_TryExecute("test_ConsoleRecovered \"wrong argument\""));
+  EXPECT_EQ(moho::con_TestVar, 2);
+  EXPECT_TRUE(console.Has("No such console command \"test_ConsoleRecovered\""));
+
+  EXPECT_TRUE(moho::CON_TryExecute("hockey"));
+  EXPECT_EQ(moho::con_TestVar, 2);
+  EXPECT_THROW((void)moho::CON_TryExecute("test_ConsoleFallbackThrows; con_TestVar += 10"), fa::runtime_error);
+  EXPECT_EQ(moho::con_TestVar, 3);
+  EXPECT_TRUE(moho::CON_TryExecute("con_TestVar += 1"));
+  EXPECT_EQ(moho::con_TestVar, 4);
+}
+
+TEST_F(
+  Console,
+  TryExecuteContinuesChainsAndCarriesNestedAliasFailures
+)
+{
+  ConsoleLines console;
+  const ScopedUnknownConsoleHandler noFallback(nullptr);
+  FailingCommand failing;
+  moho::CConAlias inner("test_ConsoleInnerAlias", "runs a failing command", "test_ConsoleFails; con_TestVar *= 5");
+  moho::CConAlias outer("test_ConsoleOuterAlias", "runs the inner alias", "test_ConsoleInnerAlias; con_TestVar += 2");
+  moho::con_TestVar = 1;
+
+  EXPECT_FALSE(moho::CON_TryExecute("con_TestVar += 2; test_ConsoleMissing; con_TestVar *= 5"));
+  EXPECT_EQ(moho::con_TestVar, 15);
+  EXPECT_TRUE(console.Has("No such console command \"test_ConsoleMissing\""));
+
+  EXPECT_FALSE(moho::CON_TryExecute("test_ConsoleOuterAlias; con_TestVar *= 2"));
+  EXPECT_EQ(failing.mCalls, 1);
+  EXPECT_EQ(moho::con_TestVar, 154);
+
+  EXPECT_TRUE(moho::CON_TryExecute("con_TestVar += 1"));
+  EXPECT_EQ(moho::con_TestVar, 155);
+}
+
+TEST_F(
+  Console,
+  TryExecuteDoesNotLetAnotherThreadsFailurePoisonThisThread
+)
+{
+  EmptyDispatchOnAnotherThreadCommand command;
+  moho::con_TestVar = 0;
+
+  EXPECT_TRUE(moho::CON_TryExecute("test_ConsoleCrossThreadEmpty")) << "the outer dispatch succeeded";
+  EXPECT_EQ(command.mCalls, 1);
+  EXPECT_FALSE(command.mInnerResult) << "the inner empty dispatch really failed, on its own thread";
+  EXPECT_TRUE(moho::CON_TryExecute("con_TestVar += 1"));
+  EXPECT_EQ(moho::con_TestVar, 1);
+}
+
+TEST_F(
+  Console,
+  TryExecutePreservesNonFaExceptionsFromRegisteredHandlers
+)
+{
+  StdThrowingCommand command;
+  moho::con_TestVar = 0;
+  bool caughtStd = false;
+
+  try {
+    (void)moho::CON_TryExecute("test_ConsoleStdThrows; con_TestVar += 10");
+    ADD_FAILURE() << "a non-fa exception must reach the caller";
+  } catch (const fa::runtime_error&) {
+    ADD_FAILURE() << "the std exception was turned into an fa one";
+  } catch (const std::runtime_error& error) {
+    caughtStd = true;
+    EXPECT_STREQ(error.what(), "std exception on purpose");
+  }
+
+  EXPECT_TRUE(caughtStd);
+  EXPECT_EQ(command.mCalls, 1);
+  EXPECT_EQ(moho::con_TestVar, 0) << "the rest of the chain does not run past a propagating exception";
+  EXPECT_TRUE(moho::CON_TryExecute("con_TestVar += 1"));
+  EXPECT_EQ(moho::con_TestVar, 1);
+}
+
+TEST_F(
+  Console,
+  TryExecuteReportsEmptyMalformedAndFailingLuaChunks
+)
+{
+  LuaPlus::LuaState state(LuaPlus::LuaState::LIB_BASE);
+  LuaChunkCommand command("test_ConsoleLua", &state);
+  LogLines log;
+  lua_State* const rawState = state.GetCState();
+  lua_pushnumber(rawState, 42);
+  const int savedTop = lua_gettop(rawState);
+
+  moho::CON_Execute(R"(test_ConsoleLua "console_lua_result = 3")");
+  ASSERT_TRUE(moho::CON_TryExecute(R"(test_ConsoleLua "console_lua_result = console_lua_result + 4; return false")"));
+  EXPECT_EQ(state.GetGlobal("console_lua_result").GetInteger(), 7);
+
+  EXPECT_FALSE(moho::CON_TryExecute("test_ConsoleLua"));
+  EXPECT_FALSE(moho::CON_TryExecute(R"(test_ConsoleLua "")"));
+  EXPECT_FALSE(moho::CON_TryExecute(R"(test_ConsoleLua "local =")"));
+  EXPECT_TRUE(log.Has("Fault running lua command:"));
+  EXPECT_FALSE(moho::CON_TryExecute(R"cmd(test_ConsoleLua "error('console Lua runtime failure')")cmd"));
+  EXPECT_TRUE(log.Has("console Lua runtime failure"));
+
+  ASSERT_EQ(lua_gettop(rawState), savedTop);
+  EXPECT_EQ(lua_tonumber(rawState, savedTop), 42);
+  EXPECT_TRUE(moho::CON_TryExecute(R"(test_ConsoleLua "console_lua_result = 8")"));
+  EXPECT_EQ(state.GetGlobal("console_lua_result").GetInteger(), 8);
+}
+
+TEST_F(
+  Console,
+  TryExecuteCarriesLuaFailuresThroughConExecuteAndAliases
+)
+{
+  LuaPlus::LuaState state(LuaPlus::LuaState::LIB_BASE);
+  lua_pushcfunction(state.GetCState(), &moho::cfunc_ConExecute);
+  lua_setglobal(state.GetCState(), "ConExecute");
+  LuaChunkCommand command("test_ConsoleLua", &state);
+  moho::CConAlias alias(
+    "test_ConsoleLuaAlias",
+    "runs a failing Lua chunk",
+    R"cmd(test_ConsoleLua "error('nested Lua failure')"; con_TestVar += 2)cmd"
+  );
+  moho::con_TestVar = 1;
+
+  EXPECT_FALSE(
+    moho::CON_TryExecute(
+      R"(test_ConsoleLua "ConExecute('test_ConsoleLuaAlias'); console_lua_result = 17"; con_TestVar *= 3)"
+    )
+  );
+  EXPECT_EQ(moho::con_TestVar, 9);
+  EXPECT_TRUE(moho::CON_TryExecute(R"cmd(test_ConsoleLua "assert(console_lua_result == 17)")cmd"));
+}
+
+TEST_F(
+  Console,
+  TryExecuteReportsMissingAndUnboundLuaStates
+)
+{
+  LuaPlus::LuaState unboundState(LuaPlus::LuaState::UNBOUND);
+  LuaChunkCommand missing("test_ConsoleMissingLuaState", nullptr);
+  LuaChunkCommand unbound("test_ConsoleUnboundLuaState", &unboundState);
+  moho::con_TestVar = 0;
+
+  EXPECT_FALSE(moho::CON_TryExecute(R"(test_ConsoleMissingLuaState "return 1"; con_TestVar += 1)"));
+  EXPECT_FALSE(moho::CON_TryExecute(R"(test_ConsoleUnboundLuaState "return 1"; con_TestVar += 1)"));
+  EXPECT_EQ(moho::con_TestVar, 2);
 }
 
 TEST_F(
@@ -487,16 +827,59 @@ TEST(
     moho::CON_Execute("test_ConsoleScoped 4");
     EXPECT_EQ(value, 4);
 
-    moho::TConVar<int> duplicate("test_ConsoleScoped", "second definition", &value);
-    EXPECT_TRUE(log.Has("Redundant definition of console command \"test_ConsoleScoped\""));
-    EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), &scoped) << "the first definition stays";
+    {
+      moho::TConVar<int> duplicate("test_ConsoleScoped", "second definition", &value);
+      EXPECT_TRUE(log.Has("Redundant definition of console command \"test_ConsoleScoped\""));
+      EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), &scoped) << "the first definition stays";
+    }
+    EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), &scoped) << "also when the refused one goes";
+    moho::CON_Execute("test_ConsoleScoped 7");
+    EXPECT_EQ(value, 7);
+
+    moho::TConVar<int> otherCase("TEST_consolescoped", "the name in other letters", &value);
+    moho::UnregisterConCommand(otherCase);
+    EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), &scoped) << "names are the same in any case";
   }
-  // The duplicate, destroyed first, removes the name both share; the original's destructor then finds no entry and
-  // warns.
   EXPECT_EQ(moho::CON_FindCommand("test_ConsoleScoped"), nullptr);
-  EXPECT_TRUE(log.Has("Removing an unrecognised console command: \"test_ConsoleScoped\""));
   moho::CON_Execute("test_ConsoleScoped 9");
-  EXPECT_EQ(value, 4);
+  EXPECT_EQ(value, 7);
+}
+
+/**
+ * The first of two commands with one name goes first: its name goes with it, and the refused one has none to remove.
+ */
+TEST(
+  ConsoleRegistry,
+  TheRegisteredCommandTakesItsNameWithItAndTheRefusedOneWarns
+)
+{
+  LogLines log;
+  int value = 0;
+  auto first = std::make_unique<moho::TConVar<int>>("test_ConsoleFirst", "registered", &value);
+  auto refused = std::make_unique<moho::TConVar<int>>("test_ConsoleFirst", "refused", &value);
+  first.reset();
+  EXPECT_EQ(moho::CON_FindCommand("test_ConsoleFirst"), nullptr);
+  EXPECT_FALSE(log.Has("Removing an unrecognised console command"));
+  refused.reset();
+  EXPECT_TRUE(log.Has("Removing an unrecognised console command: \"test_ConsoleFirst\""));
+}
+
+/**
+ * The sim's own commands: the later of two with one name replaces the first, whose end must not take it away.
+ */
+TEST(
+  ConsoleRegistry,
+  AReplacedCommandOfTheSimLeavesTheOneThatReplacedIt
+)
+{
+  auto first = std::make_unique<IdleSimCommand>("test_SimScoped");
+  {
+    const IdleSimCommand later("TEST_simscoped");
+    EXPECT_EQ(moho::FindRegisteredSimConCommand("test_SimScoped"), &later);
+    first.reset();
+    EXPECT_EQ(moho::FindRegisteredSimConCommand("test_SimScoped"), &later) << "also when the replaced one goes";
+  }
+  EXPECT_EQ(moho::FindRegisteredSimConCommand("test_SimScoped"), nullptr);
 }
 
 TEST(

@@ -4,6 +4,7 @@
 // membership, the 8-entry cell limit, strongest-first order, clamping at the map edges and the lookup the shader will
 // do. Called from main() in LightCollectorTests.cpp.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -341,6 +342,74 @@ namespace
     GCHECK(idx[0] == 0);
   }
 
+  void TestCastersNearLights()
+  {
+    // The casters taken, and their order, are those that touch a light when every light is held against every box: on
+    // the map, over its edges and far outside, on the borders of the coarse cells (16 wide here), where they only just
+    // touch, with lights and boxes wider than a cell, and with more casters than there is room for.
+    const GridLayout layout = GridLayout::ForMap(512.0f, 256.0f);
+    std::uint32_t seed = 7;
+    const auto random = [&](const float low, const float high) {
+      seed = seed * 1664525u + 1013904223u;
+      return low + (high - low) * static_cast<float>(seed >> 8) / 16777216.0f;
+    };
+    bool full = false;
+    for (int round = 0; round < 12; ++round) {
+      const bool borders = round % 3 == 1;
+      const auto place = [&](const float low, const float high) {
+        const float at = random(low, high);
+        return borders ? std::floor(at / 16.0f) * 16.0f : at;
+      };
+      std::vector<Light> lights;
+      std::vector<Occluder> boxes;
+      for (int i = 0; i < 60; ++i) {
+        const float radius = borders ? 8.0f * (1.0f + std::floor(random(0.0f, 5.0f))) : random(1.0f, 44.0f);
+        lights.push_back(
+          MakeLight(place(-80.0f, 600.0f), borders ? 0.0f : random(0.0f, 30.0f), place(-80.0f, 330.0f), radius)
+        );
+      }
+      for (int i = 0; i < (round % 3 == 2 ? 4000 : 400); ++i) {
+        const float x = place(-90.0f, 610.0f);
+        const float z = place(-90.0f, 340.0f);
+        const float longest = i % 25 == 0 ? 60.0f : 9.0f;
+        if (borders) {
+          boxes.push_back(BoxAt(x, 0.0f, z, 8.0f * (1.0f + std::floor(random(0.0f, longest / 8.0f))), 0.0f, 0.0f));
+        } else {
+          boxes.push_back(BoxAt(x, random(0.0f, 30.0f), z, random(0.2f, longest), random(0.2f, 6.0f), 1.0f));
+        }
+      }
+      std::vector<const Occluder*> want;
+      for (const Occluder& box : boxes) {
+        const bool touches = std::any_of(lights.begin(), lights.end(), [&](const Light& l) {
+          const float dx = box.center[0] - l.pos[0];
+          const float dy = box.center[1] - l.pos[1];
+          const float dz = box.center[2] - l.pos[2];
+          const float reach = l.radius + box.Radius();
+          return l.radius <= kMaxShadowLightRadius && dx * dx + dy * dy + dz * dz <= reach * reach;
+        });
+        if (touches) {
+          want.push_back(&box);
+        }
+      }
+      GCHECK(want.size() > 20 && want.size() < boxes.size());
+      std::stable_sort(want.begin(), want.end(), [](const Occluder* const a, const Occluder* const b) {
+        return a->Radius() > b->Radius();
+      });
+      full = full || want.size() > kMaxOccluders;
+      want.resize(std::min(want.size(), kMaxOccluders));
+      LightGridImage image;
+      BuildLightGrid(lights, layout, image, &boxes, false);
+      GCHECK(image.occluderCount == want.size());
+      std::size_t wrong = 0;
+      for (std::size_t i = 0; i < std::min<std::size_t>(want.size(), image.occluderCount); ++i) {
+        const float* const texel = &image.occluders[i * kOccluderTexels * 4u];
+        wrong += !std::equal(want[i]->center, want[i]->center + 3, texel) || texel[4] != want[i]->axis[0][0] ? 1u : 0u;
+      }
+      GCHECK(wrong == 0);
+    }
+    GCHECK(full);
+  }
+
   void TestHugeLightAndEdges()
   {
     const GridLayout layout = GridLayout::ForMap(1024.0f, 1024.0f);
@@ -541,6 +610,7 @@ int RunGridTests(
   TestStrongestAtTheMiddleFirst();
   TestWithoutCells();
   TestOccluders();
+  TestCastersNearLights();
   TestHugeLightAndEdges();
   TestInvalidLights();
   TestCapAndEmpty();

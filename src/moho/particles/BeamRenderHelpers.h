@@ -16,6 +16,7 @@
 #include "moho/particles/SWorldParticle.h"
 #include "moho/resource/CParticleTexture.h"
 #include "moho/math/Vector3.h"
+#include "moho/render/d3d/ShaderVar.h"
 
 namespace moho
 {
@@ -88,8 +89,10 @@ namespace moho
     [[nodiscard]] static bool operator()(const SBeamBucketKey& lhs, const SBeamBucketKey& rhs) noexcept;
   };
 
-  // The legacy tree keeps the map the same size in every build configuration,
-  // which `std::map` does only under `_ITERATOR_DEBUG_LEVEL=2`.
+  /**
+   * The legacy tree keeps the map the same size in every build configuration,
+   * which `std::map` does only under `_ITERATOR_DEBUG_LEVEL=2`.
+   */
   using BeamBucketMap = fa::map<SBeamBucketKey, fa::vector<SWorldBeam>, BeamBucketKeyLess>;
 
   /**
@@ -172,6 +175,33 @@ namespace moho
   void RecreateBeamParticleVertexSheet(CD3DVertexSheet*& vertexSheet, CD3DVertexFormat* vertexFormat);
 
   /**
+   * Added in our engine implementation (`ren_ParticleMerge`): selects a merged technique and hands it the draw's runs,
+   * two floats each (particlemerge::Group::table). False when the effect has no place for them.
+   */
+  bool SelectMergedParticleTechnique(const char* technique, const float* runs, std::uint32_t runCount);
+
+  /**
+   * The shader variable those go to.
+   */
+  [[nodiscard]] ShaderVar& GetParticleMergeRunsShaderVar();
+
+  /**
+   * Added in our engine implementation (`ren_ParticleTrim`): hands the effect the shapes of the next draw's particles
+   * (particletrim::WriteShape), one for each of its runs. False when it has no place for them.
+   */
+  bool SetParticleShapes(const float* shapes, std::uint32_t count);
+
+  /**
+   * The shader variable those go to.
+   */
+  [[nodiscard]] ShaderVar& GetParticleShapesShaderVar();
+
+  /**
+   * The size of the viewport the particles are drawn into, which decides on their shapes.
+   */
+  void SetParticleTrimView(float width, float height);
+
+  /**
    * Resolves beam textures into one bucket key and appends the beam payload
    * into the matching texture/blend bucket.
    */
@@ -183,7 +213,9 @@ namespace moho
    */
   void EmitInterpolatedBeamQuadVertices(const SWorldBeam& beam, float frameAlpha, BeamVertexArray& outVertices);
 
-  /** The beam's two world endpoints in this frame. Added in our engine implementation. */
+  /**
+   * The beam's two world endpoints in this frame. Added in our engine implementation.
+   */
   void InterpolateBeamEnds(
     const SWorldBeam& beam,
     float frameAlpha,
@@ -191,7 +223,9 @@ namespace moho
     moho::math::Vector3<float>& outEnd
   );
 
-  /** The beam's quad (four vertices) between two world endpoints. Added in our engine implementation. */
+  /**
+   * The beam's quad (four vertices) between two world endpoints. Added in our engine implementation.
+   */
   void EmitBeamQuadVertices(
     const SWorldBeam& beam,
     const moho::math::Vector3<float>& startWorldPosition,
@@ -199,8 +233,10 @@ namespace moho
     BeamVertexArray& outVertices
   );
 
-  /** CEfxBeam's depth test, and its view test on both ends and the whole segment (efx_BeamCullAtDraw). Added in our
-   * engine implementation. */
+  /**
+   * CEfxBeam's depth test, and its view test on both ends and the whole segment (efx_BeamCullAtDraw). Added in our
+   * engine implementation.
+   */
   [[nodiscard]] bool BeamOnScreen(
     const moho::math::Vector3<float>& start,
     const moho::math::Vector3<float>& end,

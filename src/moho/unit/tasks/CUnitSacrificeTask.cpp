@@ -36,29 +36,41 @@
 
 namespace
 {
-  // Category a still-under-construction recipient's creator must carry before
-  // the approach is redirected onto that creator.
+  /**
+   * Category a still-under-construction recipient's creator must carry before
+   * the approach is redirected onto that creator.
+   */
   constexpr const char* kFactoryCategoryName = "FACTORY";
 
-  // Script hooks fired on entering and leaving the paying phase.
+  /**
+   * Script hooks fired on entering and leaving the paying phase.
+   */
   constexpr const char* kOnStartSacrificeScript = "OnStartSacrifice";
   constexpr const char* kOnStopSacrificeScript = "OnStopSacrifice";
 
-  // Script-side enhancement bookkeeping read/written while the recipient is
-  // enhancing.
+  /**
+   * Script-side enhancement bookkeeping read/written while the recipient is
+   * enhancing.
+   */
   constexpr const char* kWorkProgressKey = "WorkProgress";
   constexpr const char* kWorkItemBuildCostMassKey = "WorkItemBuildCostMass";
   constexpr const char* kWorkItemBuildCostEnergyKey = "WorkItemBuildCostEnergy";
 
-  // scfa assert lane taken when `mTaskState` is outside the three sacrifice
-  // phases.
+  /**
+   * scfa assert lane taken when `mTaskState` is outside the three sacrifice
+   * phases.
+   */
   constexpr const char* kUnreachableStateText = "Entered the supposedly unreachable.";
   constexpr int kUnreachableStateLine = 1896;
   constexpr const char* kAiUnitBuildSourcePath = __FILE__;
 
-  // Fraction substituted whenever a cost divisor is not positive.
+  /**
+   * Fraction substituted whenever a cost divisor is not positive.
+   */
   constexpr float kUnknownCostFraction = 0.5f;
-  // Enhancement progress saturates here.
+  /**
+   * Enhancement progress saturates here.
+   */
   constexpr float kCompleteWorkProgress = 1.0f;
 
   /**
@@ -286,8 +298,9 @@ namespace moho
       (void)COORDS_ToGridRect(&reservedRect, moveCoords, owner.GetFootprint());
       owner.ReserveOgridRect(reservedRect);
 
-      NewMoveTask(SNavGoal(owner.GetFootprint().ToCellPos(movePos)), this, 0, nullptr, 0);
-      mTaskState = TASKSTATE_Waiting;
+      if (NewMoveTask(SNavGoal(owner.GetFootprint().ToCellPos(movePos)), this, 0, nullptr, 0)) {
+        mTaskState = TASKSTATE_Waiting;
+      }
       return 0;
     }
 

@@ -15,10 +15,14 @@
 namespace platform::posix
 {
 #if SCFA_ARCH_X64
-  /// The Windows x64 threads' x87 control word (WPL.8): 53-bit precision, round to nearest,
-  /// exceptions masked.
+  /**
+   * The Windows x64 threads' x87 control word (WPL.8): 53-bit precision, round to nearest,
+   * exceptions masked.
+   */
   inline constexpr std::uint16_t kSimX87ControlWord = 0x027F;
-  /// The Windows x64 threads' MXCSR (WPL.8): round to nearest, exceptions masked, no FTZ/DAZ.
+  /**
+   * The Windows x64 threads' MXCSR (WPL.8): round to nearest, exceptions masked, no FTZ/DAZ.
+   */
   inline constexpr std::uint32_t kSimMxcsr = 0x1F80;
 #endif
 
@@ -29,11 +33,15 @@ namespace platform::posix
     std::uint64_t fpcr;           // ARM64
   };
 
-  /// Loads the simulation's floating-point control state on the calling thread: the x87 control
-  /// word and MXCSR on x86-64, FPCR on ARM64 (platform/FpControl.h).
+  /**
+   * Loads the simulation's floating-point control state on the calling thread: the x87 control
+   * word and MXCSR on x86-64, FPCR on ARM64 (platform/FpControl.h).
+   */
   void SetSimFloatingPointEnvironment() noexcept;
 
-  /// The calling thread's floating-point control state.
+  /**
+   * The calling thread's floating-point control state.
+   */
   [[nodiscard]] FloatingPointState ReadFloatingPointEnvironment() noexcept;
 } // namespace platform::posix
 

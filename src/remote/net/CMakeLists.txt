@@ -9,10 +9,12 @@ add_library(scfa_netchannel STATIC
   DatagramCipher.cpp
   GameLinks.cpp
   Handshake.cpp
+  MeetingFiles.cpp
   RoomSignals.cpp
   NetChannel.cpp
   ReliableStream.cpp
   StreamCompression.cpp
+  Stun.cpp
   StyleProof.cpp
   TcpSocket.cpp
   UdpSocket.cpp

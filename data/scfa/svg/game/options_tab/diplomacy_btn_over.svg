@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="925 12 67 57" preserveAspectRatio="none">
+<defs>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+<linearGradient id="metalV" x2="0" y2="1">
+<stop offset="0" stop-color="#7b858c"/>
+<stop offset="0.32" stop-color="#343a3f"/>
+<stop offset="0.7" stop-color="#14171a"/>
+<stop offset="1" stop-color="#07090a"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<path d="M945.5 23.5L968.5 23.5L978.5 33.5L978.5 50.1L968.5 60.1L945.5 60.1L935.5 50.1L935.5 33.5L945.5 23.5Z" fill="#000000" stroke="none" opacity="0.6"/>
+<path d="M946.5 23.5L967.5 23.5L977.5 33.5L977.5 48.5L967.5 58.5L946.5 58.5L936.5 48.5L936.5 33.5L946.5 23.5Z" fill="url(#metalV)" stroke="none"/>
+<path d="M947.3 25.9L966.7 25.9L975.1 34.3L975.1 47.7L966.7 56.1L947.3 56.1L938.9 47.7L938.9 34.3L947.3 25.9Z" stroke-width="1" fill="url(#btnFace)" stroke="$rim"/>
+<path d="M947.5 27.1H966.5" stroke-width="1" fill="#000000" stroke="#ffffff" opacity="0.26"/>
+<g transform="translate(945 29) scale(0.5)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<g transform="translate(0 -1.3)">
+<path d="M1.500 12L8 15L4.800 29L1 26.800ZM9.800 15.800L12.500 17L9.200 31.200L6.600 29.900ZM46.500 12L40 15L43.200 29L47 26.800Z" fill="$arrow-over" stroke="none"/>
+<path d="M14.500 18L22 15.500L26.500 17L38 16L41 29.500L36.500 33L33 35.500L29.500 37.500L25.500 38.500L20.500 36.500L11.500 31Z" fill="$arrow-over" stroke="none"/>
+<path d="M26.500 17L19.500 23.500C20.500 27 24 26.500 27 23.800L37.500 32M33.500 35L28 30M29.800 37.300L24.800 32.800M25.500 38.400L21.800 35" stroke-width="1.7" stroke-linecap="round" fill="none" stroke="#0c1114"/>
+</g>
+</g>
+<g transform="translate(0 -1.3)">
+<path d="M1.500 12L8 15L4.800 29L1 26.800ZM9.800 15.800L12.500 17L9.200 31.200L6.600 29.900ZM46.500 12L40 15L43.200 29L47 26.800Z" fill="$arrow-over" stroke="none"/>
+<path d="M14.500 18L22 15.500L26.500 17L38 16L41 29.500L36.500 33L33 35.500L29.500 37.500L25.500 38.500L20.500 36.500L11.500 31Z" fill="$arrow-over" stroke="none"/>
+<path d="M26.500 17L19.500 23.500C20.500 27 24 26.500 27 23.800L37.500 32M33.500 35L28 30M29.800 37.300L24.800 32.800M25.500 38.400L21.800 35" stroke-width="1.7" stroke-linecap="round" fill="none" stroke="#0c1114"/>
+</g>
+</g>
+</g>
+</g>
+</g>
+</svg>

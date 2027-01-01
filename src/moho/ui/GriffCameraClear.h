@@ -19,8 +19,10 @@
 
 namespace moho::griff::camera_clear
 {
-  /// The parts of the main map's view that the game's panels cover from its left, top, right and bottom edge: 0 to 1 of
-  /// the view's width or height.
+  /**
+   * The parts of the main map's view that the game's panels cover from its left, top, right and bottom edge: 0 to 1 of
+   * the view's width or height.
+   */
   struct Margins
   {
     float left = 0;
@@ -34,15 +36,21 @@ namespace moho::griff::camera_clear
     }
   };
 
-  /// The margins the world camera's clamp goes by, as Griff last measured them (none: the engine's own clamp). Set and
-  /// read on the game's thread.
+  /**
+   * The margins the world camera's clamp goes by, as Griff last measured them (none: the engine's own clamp). Set and
+   * read on the game's thread.
+   */
   inline Margins gWorldCamera;
 
-  /// Whether Griff is on (griff::input::SetGriff): a phone switched to another scheme in a game keeps the margins
-  /// measured, and the clamp goes by the engine's own spans.
+  /**
+   * Whether Griff is on (griff::input::SetGriff): a phone switched to another scheme in a game keeps the margins
+   * measured, and the clamp goes by the engine's own spans.
+   */
   inline std::atomic<bool> gApplies{false};
 
-  /// A box on the picture, in its pixels.
+  /**
+   * A box on the picture, in its pixels.
+   */
   struct Rect
   {
     float left = 0;
@@ -51,21 +59,33 @@ namespace moho::griff::camera_clear
     float bottom = 0;
   };
 
-  /// How the panels along the view's edges are told, in the picture's pixels or as parts of the view.
+  /**
+   * How the panels along the view's edges are told, in the picture's pixels or as parts of the view.
+   */
   struct Rules
   {
-    /// Pieces that overlap by more than this each way are one panel (Panels).
+    /**
+     * Pieces that overlap by more than this each way are one panel (Panels).
+     */
     float overlap = 0;
-    /// A panel within this of an edge stands at it.
+    /**
+     * A panel within this of an edge stands at it.
+     */
     float touch = 0;
-    /// A panel past an edge by more than this is on its way: FAF slides its panels in as a game begins.
+    /**
+     * A panel past an edge by more than this is on its way: FAF slides its panels in as a game begins.
+     */
     float past = 0;
-    /// A panel that covers more of the view than this part from each edge it stands at is none, as a dialog's shadow.
+    /**
+     * A panel that covers more of the view than this part from each edge it stands at is none, as a dialog's shadow.
+     */
     float most = 0;
   };
 
-  /// The panels that the controls of the game's UI over the view make up: pieces that overlap by more than `overlap`
-  /// each way, also through others, are one panel, the box about them.
+  /**
+   * The panels that the controls of the game's UI over the view make up: pieces that overlap by more than `overlap`
+   * each way, also through others, are one panel, the box about them.
+   */
   [[nodiscard]] inline std::vector<Rect> Panels(
     const std::vector<Rect>& all,
     const float overlap
@@ -119,8 +139,10 @@ namespace moho::griff::camera_clear
     return panels;
   }
 
-  /// What the panels along the view's edges cover of it (`rules`). Each that stands at an edge counts for the edge it
-  /// reaches in from least, as a part of the view's width or height: a panel in a corner.
+  /**
+   * What the panels along the view's edges cover of it (`rules`). Each that stands at an edge counts for the edge it
+   * reaches in from least, as a part of the view's width or height: a panel in a corner.
+   */
   [[nodiscard]] inline Margins Covered(
     const std::vector<Rect>& panels,
     const Rect& view,
@@ -160,8 +182,10 @@ namespace moho::griff::camera_clear
     return margins;
   }
 
-  /// What the game's UI over the view, piece by piece, covers of it along its edges: its panels (Panels), as they stand
-  /// (Covered).
+  /**
+   * What the game's UI over the view, piece by piece, covers of it along its edges: its panels (Panels), as they stand
+   * (Covered).
+   */
   [[nodiscard]] inline Margins Measure(
     const std::vector<Rect>& pieces,
     const Rect& view,
@@ -171,8 +195,10 @@ namespace moho::griff::camera_clear
     return Covered(Panels(pieces, rules.overlap), view, rules);
   }
 
-  /// The larger of two margins at each edge: what the panels covered at any time, as they come and go with the
-  /// selection.
+  /**
+   * The larger of two margins at each edge: what the panels covered at any time, as they come and go with the
+   * selection.
+   */
   [[nodiscard]] inline Margins Larger(
     const Margins& one,
     const Margins& other
@@ -186,8 +212,10 @@ namespace moho::griff::camera_clear
     };
   }
 
-  /// The corners of the view clear of the margins, as parts of its width and height from its top left: left top, right
-  /// top, left bottom, right bottom.
+  /**
+   * The corners of the view clear of the margins, as parts of its width and height from its top left: left top, right
+   * top, left bottom, right bottom.
+   */
   struct Corner
   {
     float x = 0;
@@ -205,8 +233,10 @@ namespace moho::griff::camera_clear
     return {{left, top}, {right, top}, {left, bottom}, {right, bottom}};
   }
 
-  /// Where on the ground a point of the view shows, from the camera's focus, in the world's x and z; `shown` false
-  /// where the view shows no ground there: above the horizon, where the ground it looks at lies ever farther that way.
+  /**
+   * Where on the ground a point of the view shows, from the camera's focus, in the world's x and z; `shown` false
+   * where the view shows no ground there: above the horizon, where the ground it looks at lies ever farther that way.
+   */
   struct Ground
   {
     bool shown = false;
@@ -214,7 +244,9 @@ namespace moho::griff::camera_clear
     float z = 0;
   };
 
-  /// How near the camera's focus may come to the map's edge at its least and most x and z.
+  /**
+   * How near the camera's focus may come to the map's edge at its least and most x and z.
+   */
   struct Spans
   {
     float minX = 0;
@@ -223,8 +255,10 @@ namespace moho::griff::camera_clear
     float maxZ = 0;
   };
 
-  /// How near the focus may come to each edge of the map: the engine's own spans (`spanX`, `spanZ`: half of the view
-  /// that its clamp keeps over the map at the zoom), or less where that keeps the edge under a panel.
+  /**
+   * How near the focus may come to each edge of the map: the engine's own spans (`spanX`, `spanZ`: half of the view
+   * that its clamp keeps over the map at the zoom), or less where that keeps the edge under a panel.
+   */
   [[nodiscard]] inline Spans Allowed(
     const float spanX,
     const float spanZ,
@@ -249,7 +283,9 @@ namespace moho::griff::camera_clear
     };
   }
 
-  /// A line through the view from the camera, in the world: from (`x`, `y`, `z`) along (`dx`, `dy`, `dz`).
+  /**
+   * A line through the view from the camera, in the world: from (`x`, `y`, `z`) along (`dx`, `dy`, `dz`).
+   */
   struct Ray
   {
     float x = 0;
@@ -260,8 +296,10 @@ namespace moho::griff::camera_clear
     float dz = 0;
   };
 
-  /// Where a ray comes down to the plane at `height`, in the world's x and z: false where it never does, above the
-  /// horizon.
+  /**
+   * Where a ray comes down to the plane at `height`, in the world's x and z: false where it never does, above the
+   * horizon.
+   */
   [[nodiscard]] inline bool OnPlane(
     const Ray& ray,
     const float height,
@@ -275,8 +313,10 @@ namespace moho::griff::camera_clear
     return along > 0;
   }
 
-  /// How near the world camera's focus may come to the map's edges at `zoom` (Allowed), by what the camera's last frame
-  /// showed: the ground under the corners of the view clear of `margins` (ClearCorners).
+  /**
+   * How near the world camera's focus may come to the map's edges at `zoom` (Allowed), by what the camera's last frame
+   * showed: the ground under the corners of the view clear of `margins` (ClearCorners).
+   */
   template <class Through>
   [[nodiscard]] Spans ClearSpans(
     const Margins& margins,

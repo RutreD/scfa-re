@@ -13,8 +13,10 @@
 #include <objbase.h>
 #else
 #include <csignal>
+#include <unistd.h>
 
 #include "platform/posix/Backtrace.h"
+#include "platform/posix/FatalSignals.h"
 #include "platform/posix/SystemPosix.h"
 #endif
 
@@ -27,7 +29,9 @@
 #include <print>
 #include <string>
 #include <system_error>
+#include <vector>
 
+#include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/utils/Global.h"
 #include "moho/app/IWinApp.h"
 #include "moho/app/WinApp.h"
@@ -41,15 +45,19 @@
 #include "moho/misc/StartupHelpers.h"
 #include "moho/resource/RScmResource.h"
 #include "moho/sim/CWldSessionLoaderImpl.h"
+#include "moho/sim/SimWorkerOrder.h"
 #include "moho/sim/SimWorkerPool.h"
 #include "platform/FpControl.h"
+#include "platform/NumberText.h"
 #include "platform/X87Precision.h"
 #include "headless/ReplayLaunchCheck.h"
 #include "headless/HeadlessMain.h"
+#include "headless/LiveOptions.h"
 #include "headless/ReplayRunner.h"
 #include "moho/net/RejoinKey.h"
 #include "moho/path/FlowField.h"
 #include "moho/animation/CAniActor.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #if SCFA_SERVER_MODE
 #include "remote/AnimationTracks.h"
 #include "remote/SyncRouting.h"
@@ -58,16 +66,20 @@
 
 namespace
 {
-  // Exit codes: 0 every recorded checksum matched and the replay reached its end; 1 at least
-  // one mismatch; 2 the replay did not reach its end in time; 3 a crash or fatal error;
-  // 4 bad arguments or the replay could not be loaded.
+  /**
+   * Exit codes: 0 every recorded checksum matched and the replay reached its end; 1 at least
+   * one mismatch; 2 the replay did not reach its end in time; 3 a crash or fatal error;
+   * 4 bad arguments, or the replay could not be loaded or needs sim fixes this build doesn't have.
+   */
   constexpr int kExitMatched = 0;
   constexpr int kExitMismatch = 1;
   constexpr int kExitIncomplete = 2;
   constexpr int kExitCrash = 3;
   constexpr int kExitBadInput = 4;
 
-  /// `sim_ChecksumPeriod` of the players' games, the period the recorded checksums were taken at.
+  /**
+   * `sim_ChecksumPeriod` of the players' games, the period the recorded checksums were taken at.
+   */
   constexpr int kRecordedChecksumPeriod = 50;
 
   std::string gLabel = "headless";
@@ -120,27 +132,41 @@ namespace
     EndProcess(kExitCrash);
   }
 #else
-  /// The POSIX counterpart of the crash filter: a fatal signal is reported as a crash.
+  /**
+   * The POSIX counterpart of the crash filter: a fatal signal is reported as a crash. It takes no memory and waits for
+   * no lock, as the crash may have come in the middle of either (platform/posix/FatalSignals.h).
+   */
   void ReplayCrashSignal(
     const int signalNumber,
     siginfo_t* const info,
     void*
   )
   {
-    std::printf(
-      "[%s] CRASH signal %d at %p\n", gLabel.c_str(), signalNumber, info != nullptr ? info->si_addr : nullptr
-    );
-    std::fflush(stdout);
+    char line[512];
+    const auto write = [&line](const int length) {
+      const std::size_t most = sizeof(line) - 1; // a longer label is cut
+      (void)!::write(1, line, std::min(static_cast<std::size_t>(std::max(length, 0)), most));
+    };
+    const void* const address = info != nullptr ? info->si_addr : nullptr;
+    write(std::snprintf(line, sizeof(line), "[%s] CRASH signal %d at %p\n", gLabel.c_str(), signalNumber, address));
     void* frames[64];
     platform::posix::BacktraceSymbolsFd(frames, platform::posix::Backtrace(frames, 64), 1);
-    std::printf(
-      "[%s] VERDICT ended=False mismatches=%d crash=True\n", gLabel.c_str(), scfa::headless::ChecksumMismatchCount()
+    write(
+      std::snprintf(
+        line,
+        sizeof(line),
+        "[%s] VERDICT ended=False mismatches=%d crash=True\n",
+        gLabel.c_str(),
+        scfa::headless::ChecksumMismatchCount()
+      )
     );
-    EndProcess(kExitCrash);
+    std::_Exit(kExitCrash);
   }
 #endif
 
-  /** The common services every engine app sets up (`IWinApp::AppInitCommonServices`). */
+  /**
+   * The common services every engine app sets up (`IWinApp::AppInitCommonServices`).
+   */
   class ReplayApp final : public moho::IWinApp
   {
   public:
@@ -156,17 +182,32 @@ namespace
     void Destroy() override {}
   };
 
+  /**
+   * This program's command line, for the readers it shares with a live player in the game's own process.
+   */
+  [[nodiscard]] scfa::headless::ArgReader CommandLineArgs()
+  {
+    return [](const char* const name, const std::size_t count, std::vector<std::string>* const values) {
+      fa::vector<fa::string> given;
+      if (!moho::CFG_GetArgOption(name, static_cast<std::uint32_t>(count), values != nullptr ? &given : nullptr)) {
+        return false;
+      }
+      if (values != nullptr) {
+        values->clear();
+        for (const fa::string& value : given) {
+          values->emplace_back(value.c_str());
+        }
+      }
+      return true;
+    };
+  }
+
   [[nodiscard]] bool ReadOption(
     const char* const name,
     std::string& value
   )
   {
-    fa::vector<fa::string> args;
-    if (!moho::CFG_GetArgOption(name, 1, &args) || args.empty()) {
-      return false;
-    }
-    value = args[0].c_str();
-    return true;
+    return scfa::headless::ReadTextOption(CommandLineArgs(), name, value);
   }
 
   [[nodiscard]] bool ReadIntOption(
@@ -175,33 +216,40 @@ namespace
     bool& bad
   )
   {
-    std::string text;
-    if (!ReadOption(name, text)) {
+    return scfa::headless::ReadNumberOption(CommandLineArgs(), name, value, bad);
+  }
+
+  /**
+   * A path as UTF-8 text, with the letters that the system's code page doesn't have.
+   */
+  [[nodiscard]] bool ReadPathOption(
+    const char* const name,
+    std::string& value
+  )
+  {
+    if (!ReadOption(name, value)) {
       return false;
     }
-    char* end = nullptr;
-    const long parsed = std::strtol(text.c_str(), &end, 10);
-    if (end == text.c_str() || *end != '\0') {
-      bad = true;
-      return false;
-    }
-    value = static_cast<int>(parsed);
+    value = moho::DISK_PathText(moho::CFG_GetArgPath(name));
     return true;
   }
 
   void PrintUsage()
   {
     std::println(
-      "usage: headless --replay <file.scfareplay> /init <init.lua> [options]\n  --focus <army|-1>         army whose "
+      "usage: headless --replay <file.scfareplay or .fafreplay> /init <init.lua> [options]\n  --focus <army|-1>        "
+      " army whose "
       "view the sim builds (0-based; -1 observer, default)\n  --digests <file>          write \"beat md5\" for every "
       "checksummed beat\n  --tick-times <file>       write each beat's sim-thread time in microseconds; prints "
       "p50/p95/p99\n  --load-trace <file>       with the beat order of --tick-times: units, entities and Lua heap "
       "every 10 beats, "
       "the 70-tick collections and the driver's dispatch time per beat (issue #779)\n  --sync-keys <file>        write "
-      "every top-level Lua Sync key seen, with beat counts\n  "
-      "--sync-dump <file>        write each beat's Lua Sync bytes (tools/sync-routing/compare.py)\n  --sync-allies "
+      "every top-level Lua Sync key seen, with beat counts\n"
+      "  --lua-bad-calls <plan>   call every engine function of the sim's Lua with bad values, report crashes and\n"
+      "                            endless calls (tools/lua-badcalls)\n  "
+      "--sync-dump <file>        write each beat's Lua Sync bytes (scfa_replays sync-rules compare)\n  --sync-allies "
       "<file>      write each army's allies on the first beat and when they change\n                            "
-      "(tools/sync-routing/policy_gen.py)\n  --lua-routing-dump <pre>  with --lua-routing: each view's Sync bytes, to "
+      "(scfa_replays sync-rules observe)\n  --lua-routing-dump <pre>  with --lua-routing: each view's Sync bytes, to "
       "<pre>_<view>.bin\n  --lua-move-view <b:v:a>   with --lua-routing: at beat b, view v moves to army a\n  "
       "--lua-resync <b:v>        with --lua-routing: at beat b, view v gets a reconnect's resync\n  --focus-switch "
       "<b:a>      at beat b, the sim's focus moves to army a, as a lockstep client's does\n  --state-digests <file>    "
@@ -210,7 +258,10 @@ namespace
       "line per sample (bot training data; docs/reference/SWITCHES.md lists the\n                            switches "
       "it can't "
       "be combined with)\n  --bot-obs-every <beats>   with --bot-obs: one sample every <beats> (default 10, one second "
-      "of game time)\n  --fpu-report              at beat 1, every thread's floating-point control state (sampled): "
+      "of game time)\n  --predict-trace <file>    with --focus: ground-truth prediction trace JSONL (server-mode "
+      "build)\n  --predict-trace-from <b>  with --predict-trace: first beat to emit\n  --predict-trace-to <b>    "
+      "with --predict-trace: last beat to emit\n  --fpu-report              at beat 1, every thread's floating-point "
+      "control state (sampled): "
       "x87 control word and MXCSR, FPCR on arm64\n  "
       "--keyframe-every <beats>  save the sim between beats every <beats>, as a saved game; size, zlib size, md5, "
       "time\n  --keyframe-first <beat>   with --keyframe-every: the first save at this beat instead of at <beats>\n  "
@@ -272,7 +323,10 @@ namespace
       "whole\n  --lua-routing             with --view-bench: the Lua lane too: each player's Sync routed "
       "(remote/SyncRouting.h)\n  --view-pipeline <n>       with --view-bench: n threads finish the views while the sim "
       "goes on (default 0: it waits)\n  --view-teams              with --view-pipeline: one view per team and each "
-      "player's own units\n  --view-tables             with --view-bench: the session tables as a server keeps them "
+      "player's own units\n  --view-armies <n,n,...>   with --view-bench: views for these army indices only, as a "
+      "host of those players\n                            builds them: two hosts of one player must send it the same\n "
+      " "
+      "--view-tables             with --view-bench: the session tables as a server keeps them "
       "(sounds, names, unit\n                            stats, deposits and terrain edits), each beat's record "
       "written\n  --stats-every <beats>     with --view-tables: each unit's stats read every <beats> beats (default "
       "4)\n  --view-poses              with --view-bench: each view's pose lane (the units' bones) as a server sends "
@@ -304,7 +358,7 @@ namespace
       "these CPUs only, for example 8-15 or 0,2,4,6; a CPU set from taskset or a\n                            "
       "container counts too, and FAF's init scripts cannot change it\n  --sync-policy <file>      with --lua-routing: "
       "route each Sync key by this policy file instead of the\n                            compiled table "
-      "(tools/sync-routing/policy_gen.py writes them)\n  --spy                     with --view-bench --lua-routing: "
+      "(scfa_replays sync-rules generate writes them)\n  --spy                     with --view-bench --lua-routing: "
       "every Lua key each view receives checked;\n                            with --view-frames: every view's decoded "
       "frame checked against the oracle and\n                            for names of entities its client does not "
       "hold\n  --view-audit              with --view-bench: srv_ViewAudit 1, the server's own audit of every view's "
@@ -325,8 +379,10 @@ namespace
       "                            --live-signal-dir <dir> (shared ICE signalling), --live-bind <addr>,\n"
       "                            --live-ice-servers <json>, --live-relay, --live-connect-seconds <s>,\n"
       "                            --live-tunnel <address:port> (the links go through this PC's game),\n"
+      "                            --live-own-links (with it: links of its own too, used once they are up),\n"
       "                            --orders <schedule>, --order-log <csv>, --beat-log <csv>, --link-log <csv>,\n"
-      "                            --stop-beat <n> (issue #529, tools/netcompare), --record <replay> (issue #608)\n"
+      "                            --stop-beat <n> (issue #529, tools/netcompare), --record <replay> (issue #608),\n"
+      "                            --record-seal <file>: what the replay is known by (issue #1488)\n"
       "                            --live-carried-orders <schedule>: the orders of the players the match's\n"
       "                            MatchCarried table gives this one to carry; --live-quit-beat <n>: end at\n"
       "                            once at this beat, as a crash; --live-beat-work-ms <n>: this player's PC\n"
@@ -361,9 +417,11 @@ namespace
       "                            seat (the first sends a save) with the key in /rejoinkeyfile (issue #725);\n"
       "                            --live-takeover-seconds <s>: a carried player that was given its seat and\n"
       "                            holds the game up that long is ejected from it and stays carried (default\n"
-      "                            120, 0: never)\n"
+      "                            120, 0: never); --live-parent <pid>, not on Windows: this program ends when\n"
+      "                            that process, which started it, does (issue #720)\n"
       "  --make-seat-key           no game: makes a seat key in the file /rejoinkeyfile names and prints its\n"
       "                            public half, for a match file's MatchSeatKeys (issue #725)\n"
+      "  --play-missing-fixes      play a recording that needs sim fixes this build doesn't have, and desyncs\n"
       "  --checksum-period <n>     sim_ChecksumPeriod for this run (default: "
       "the game's, 50)\n  --lead <n>                beats the sim may run ahead (sim_ReplayLead, default 10)\n  --pace "
       "<ms>               one beat per this many ms, as a live game plays (100 is speed 0); time a late\n              "
@@ -374,7 +432,9 @@ namespace
     );
   }
 
-  /** `/con name=value;name2=value2`, as `InitializeSessionFromCommandLine` runs it. */
+  /**
+   * `/con name=value;name2=value2`, as `InitializeSessionFromCommandLine` runs it.
+   */
   void RunStartupConsoleCommands()
   {
     fa::vector<fa::string> args;
@@ -401,21 +461,18 @@ int HEADLESS_Main(
 {
   (void)argc;
   (void)argv;
+  (void)scfa::diag::DiagLogPath(); // made before there are other threads or a crash handler
 #if SCFA_PLATFORM_WINDOWS
   ::SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
   ::SetUnhandledExceptionFilter(&ReplayCrashFilter);
 #else
-  {
-    struct sigaction action{};
-    action.sa_sigaction = &ReplayCrashSignal;
-    action.sa_flags = SA_SIGINFO;
-    sigemptyset(&action.sa_mask);
-    for (const int signalNumber : {SIGSEGV, SIGBUS, SIGFPE, SIGILL, SIGABRT}) {
-      (void)::sigaction(signalNumber, &action, nullptr);
-    }
+  std::setvbuf(stdout, nullptr, _IOLBF, 0); // each line is out at once: a crash can't send on what waits in a buffer
+  if (const int refused = platform::posix::TakeSignals(&ReplayCrashSignal, 0); refused != 0) {
+    std::println("[headless] the system refused a handler for signal {}", refused);
   }
 #endif
   scfa::SetDieHandler(&ReplayDieHandler);
+  scfa::RefusalsEndTheProgram();
 
   // Issue #725: a key for the seat a match keeps for a carried player; its public half goes into the match file.
   if (moho::CFG_GetArgOption("--make-seat-key", 0, nullptr)) {
@@ -438,7 +495,7 @@ int HEADLESS_Main(
   // Issue #529: one player of a live lockstep game (LiveLockstep.h).
   const bool liveGame = ReadOption("--live-match", options.live.matchPath);
   if (
-    (!ReadOption("--replay", options.replayPath) && !liveRejoin && !liveGame) ||
+    (!ReadPathOption("--replay", options.replayPath) && !liveRejoin && !liveGame) ||
     !moho::CFG_GetArgOption("/init", 1, nullptr)
   ) {
     PrintUsage();
@@ -453,57 +510,9 @@ int HEADLESS_Main(
       std::println(stderr, "[{}] --live-match: this build has no live lockstep mode", gLabel);
       return kExitBadInput;
     }
-    bad = !ReadIntOption("--live-uid", options.live.uid, bad) || bad;
-    (void)ReadOption("--live-signal-dir", options.live.signalDir);
-    (void)ReadOption("--live-bind", options.live.bindAddress);
-    (void)ReadOption("--live-tunnel", options.live.tunnel);
-    (void)ReadOption("--live-ice-servers", options.live.iceServersPath);
-    options.live.forceRelay = moho::CFG_GetArgOption("--live-relay", 0, nullptr);
-    if (std::string seconds; ReadOption("--live-connect-seconds", seconds)) {
-      options.live.connectSeconds = std::atof(seconds.c_str());
-    }
-    (void)ReadOption("--orders", options.live.ordersPath);
-    (void)ReadOption("--order-log", options.live.orderLogPath);
-    (void)ReadOption("--beat-log", options.live.beatLogPath);
-    (void)ReadOption("--link-log", options.live.linkLogPath);
-    (void)ReadIntOption("--stop-beat", options.live.stopBeat, bad);
-    (void)ReadOption("--record", options.live.recordPath);
-    (void)ReadOption("--live-carried-orders", options.live.carriedOrdersPath);
-    (void)ReadIntOption("--live-quit-beat", options.live.quitBeat, bad);
-    (void)ReadIntOption("--live-beat-work-ms", options.live.beatWorkMs, bad);
-    (void)ReadIntOption("--live-host-alter-beat", options.live.hostAlterBeat, bad);
-    (void)ReadIntOption("--live-alter-state-beat", options.live.alterStateBeat, bad);
-    (void)ReadOption("--live-host-listen", options.live.hostListen);
-    options.live.ownSeat = moho::CFG_GetArgOption("--live-own-seat", 0, nullptr);
-    if (std::string seconds; ReadOption("--live-wait-players", seconds)) {
-      options.live.waitPlayersSeconds = std::atof(seconds.c_str());
-    }
-    // The own seat's player is a game window that joins at --live-host-listen and gives the orders itself.
-    if (options.live.ownSeat && options.live.hostListen.empty()) {
-      std::println(stderr, "[{}] --live-own-seat needs --live-host-listen, where this player's game joins", gLabel);
+    if (const auto read = scfa::headless::ReadLiveOptions(CommandLineArgs(), options.live, bad); !read) {
+      std::println(stderr, "[{}] {}", gLabel, read.error());
       return kExitBadInput;
-    }
-    if (options.live.ownSeat && moho::CFG_GetArgOption("--orders", 0, nullptr)) {
-      std::println(stderr, "[{}] --live-own-seat and --orders: this player's game gives its orders", gLabel);
-      return kExitBadInput;
-    }
-    (void)ReadIntOption("--live-takeover-port", options.live.takeoverPort, bad);
-    (void)ReadOption("--live-takeover-from", options.live.takeoverFrom);
-    if (std::string seconds; ReadOption("--live-takeover-seconds", seconds)) {
-      options.live.takeoverSeconds = std::atof(seconds.c_str());
-    }
-    (void)ReadOption("--live-host-digests", options.live.hostDigests);
-    options.live.hostBeatClock = moho::CFG_GetArgOption("--live-host-beat-clock", 0, nullptr);
-    if (fa::vector<fa::string> leave; moho::CFG_GetArgOption("--live-carried-leave", 2, &leave) && leave.size() == 2) {
-      options.live.carriedLeaveUid = std::atoi(leave[0].c_str());
-      options.live.carriedLeaveBeat = std::atoi(leave[1].c_str());
-    }
-    if (std::string seconds; ReadOption("--live-carried-gone-seconds", seconds)) {
-      options.live.carriedGoneSeconds = std::atof(seconds.c_str());
-    }
-    options.live.keepEjected = moho::CFG_GetArgOption("--live-keep-ejected", 0, nullptr);
-    if (std::string seconds; ReadOption("--live-eject-seconds", seconds)) {
-      options.live.ejectSeconds = std::atof(seconds.c_str());
     }
   }
   (void)ReadOption("--digests", options.digestPath);
@@ -535,10 +544,18 @@ int HEADLESS_Main(
     bad = true;
   }
   (void)ReadOption("--sync-writers", options.syncWritersPath);
+  (void)ReadOption("--lua-bad-calls", options.luaBadCallsPath);
   (void)ReadOption("--wire-stats", options.wireStatsPath);
   (void)ReadOption("--state-digests", options.stateDigestPath);
   (void)ReadOption("--bot-obs", options.botObsPath);
   if (ReadIntOption("--bot-obs-every", options.botObsEvery, bad) && options.botObsEvery < 1) {
+    bad = true;
+  }
+  (void)ReadOption("--predict-trace", options.predictTracePath);
+  if (ReadIntOption("--predict-trace-from", options.predictTraceFrom, bad) && options.predictTraceFrom < 0) {
+    bad = true;
+  }
+  if (ReadIntOption("--predict-trace-to", options.predictTraceTo, bad) && options.predictTraceTo < 0) {
     bad = true;
   }
   (void)ReadOption("--lane-sizes", options.laneSizesPath);
@@ -548,7 +565,7 @@ int HEADLESS_Main(
   options.fpuReport = moho::CFG_GetArgOption("--fpu-report", 0, nullptr);
   (void)ReadIntOption("--keyframe-every", options.keyframeEvery, bad);
   (void)ReadIntOption("--keyframe-first", options.keyframeFirst, bad);
-  if (!ReadOption("--keyframe-dir", options.keyframeDir)) {
+  if (!ReadPathOption("--keyframe-dir", options.keyframeDir)) {
     options.keyframeDir = "keyframes";
   }
   options.keyframeKeep = moho::CFG_GetArgOption("--keyframe-keep", 0, nullptr);
@@ -572,12 +589,16 @@ int HEADLESS_Main(
   }
 #if !SCFA_PLATFORM_WINDOWS
   // The replay viewer's preparer (moho/sim/ReplayTimeline.cpp) ends with the game that started it;
-  // on Windows the game's job object does that.
-  if (int parent = 0; ReadIntOption("--keyframe-parent", parent, bad)) {
-    platform::posix::ExitWithParent(parent);
+  // on Windows the game's job object does that. Added in our engine implementation (issue #720): so does the
+  // simulating program of a game with carried players (online/SimulatingProgram.cpp).
+  if (int parent = 0; ReadIntOption("--keyframe-parent", parent, bad) || ReadIntOption("--live-parent", parent, bad)) {
+    if (const std::error_code refused = platform::posix::ExitWithParent(parent)) {
+      std::println(stderr, "[{}] the system can't end it with the game that started it: {}", gLabel, refused.message());
+      return kExitBadInput;
+    }
   }
 #endif
-  (void)ReadOption("--resume-from", options.resumeFrom);
+  (void)ReadPathOption("--resume-from", options.resumeFrom);
   std::vector<int> seekPlan;
   {
     std::string seekText;
@@ -640,6 +661,18 @@ int HEADLESS_Main(
   options.luaRouting = moho::CFG_GetArgOption("--lua-routing", 0, nullptr);
   options.parallelViews = moho::CFG_GetArgOption("--parallel-views", 0, nullptr);
   options.viewTeams = moho::CFG_GetArgOption("--view-teams", 0, nullptr);
+  if (std::string armies; ReadOption("--view-armies", armies)) {
+    std::istringstream list(armies);
+    for (std::string army; std::getline(list, army, ',');) {
+      const int index = platform::ReadInt(army.c_str());
+      if (army.empty() || army.find_first_not_of("0123456789") != std::string::npos || index > 31) {
+        bad = true;
+      } else {
+        options.viewArmies |= std::uint32_t{1} << index;
+      }
+    }
+    bad = bad || options.viewArmies == 0u;
+  }
   options.viewTables = moho::CFG_GetArgOption("--view-tables", 0, nullptr);
   options.viewPoses = moho::CFG_GetArgOption("--view-poses", 0, nullptr);
   options.viewEffects = moho::CFG_GetArgOption("--view-effects", 0, nullptr);
@@ -671,20 +704,27 @@ int HEADLESS_Main(
   }
   {
     std::string cpuList;
-    if (ReadOption("--cpus", cpuList) && !moho::AssignProcessCpus(cpuList.c_str())) {
-      bad = true;
+    bool refused = false;
+    if (ReadOption("--cpus", cpuList)) {
+      if (const auto assigned = moho::AssignProcessCpus(cpuList.c_str()); !assigned) {
+        std::println("[{}] --cpus {}: {}", gLabel, cpuList, assigned.error());
+        bad = true;
+        refused = true;
+      }
     }
-    moho::LockAssignedProcessCpus();
-    if (moho::ProcessCpusAreLocked()) {
-      DWORD_PTR processMask = 0;
-      DWORD_PTR systemMask = 0;
-      (void)::GetProcessAffinityMask(::GetCurrentProcess(), &processMask, &systemMask);
-      std::println(
-        "[{}] assigned CPU mask {:x} of {:x}; scripts cannot change it",
-        gLabel,
-        static_cast<unsigned long long>(processMask),
-        static_cast<unsigned long long>(systemMask)
-      );
+    if (!refused) {
+      moho::LockAssignedProcessCpus();
+      if (moho::ProcessCpusAreLocked()) {
+        DWORD_PTR processMask = 0;
+        DWORD_PTR systemMask = 0;
+        (void)::GetProcessAffinityMask(::GetCurrentProcess(), &processMask, &systemMask);
+        std::println(
+          "[{}] assigned CPU mask {:x} of {:x}; scripts cannot change it",
+          gLabel,
+          static_cast<unsigned long long>(processMask),
+          static_cast<unsigned long long>(systemMask)
+        );
+      }
     }
   }
   options.viewBenchCheck = moho::CFG_GetArgOption("--view-bench-check", 0, nullptr);
@@ -692,22 +732,49 @@ int HEADLESS_Main(
   options.anyModVersion = moho::CFG_GetArgOption("--any-mod-version", 0, nullptr);
   options.spy = moho::CFG_GetArgOption("--spy", 0, nullptr);
   options.inboundCheck = moho::CFG_GetArgOption("--inbound-check", 0, nullptr);
-  // --bot-obs: one army's view from the game's first beat, with the decoder's one message observer to itself.
-  // --command-check, --inbound-check and --target-audit use that observer too, and --seats adds decoders of its own
-  // on other threads; --focus-switch hands the view to another army; --resume-from, --seek and a rejoin start in
+  // --bot-obs: one army's view from the game's first beat, with the decoder's one message observer and the sim's one
+  // sync observer to itself. --command-check, --inbound-check and --target-audit use the first too, --oracle-check,
+  // --changeset-check, --loopback and the --view-* checks the second, and --seats adds decoders of its own on other
+  // threads; --focus-switch hands the view to another army; --resume-from, --seek and a rejoin start in
   // the middle of the game.
   if (
     !options.botObsPath.empty() &&
-    (options.focusArmy < 0 || options.commandCheck || options.inboundCheck || options.targetAudit || options.seats ||
+    (options.focusArmy < 0 || options.commandCheck || options.inboundCheck || options.targetAudit ||
+     options.oracleCheck || options.changeSetCheck || !options.viewPacketsPath.empty() ||
+     !options.viewFramesPath.empty() || !options.viewBenchPath.empty() || options.loopback || options.seats ||
      !options.seatsListen.empty() || options.focusSwitchBeat >= 0 || !options.resumeFrom.empty() || !seekPlan.empty() ||
      options.rejoinSource >= 0 || liveRejoin)
   ) {
     std::println(
-      "[{}] --bot-obs needs --focus on an army, and not --command-check, --inbound-check, --target-audit, --seats, "
+      "[{}] --bot-obs needs --focus on an army, and not --command-check, --inbound-check, --target-audit, "
+      "--oracle-check, --changeset-check, --view-packets, --view-frames, --view-bench, --loopback, --seats, "
       "--focus-switch, --resume-from, --seek or a rejoin",
       gLabel
     );
     bad = true;
+  }
+  if (!options.predictTracePath.empty()) {
+    if (
+      options.predictTraceFrom >= 0 && options.predictTraceTo >= 0 && options.predictTraceFrom > options.predictTraceTo
+    ) {
+      std::println("[{}] --predict-trace-from must be <= --predict-trace-to", gLabel);
+      bad = true;
+    }
+    if (
+      options.focusArmy < 0 || !options.botObsPath.empty() || options.commandCheck || options.inboundCheck ||
+      options.targetAudit || options.oracleCheck || options.changeSetCheck || !options.viewPacketsPath.empty() ||
+      !options.viewFramesPath.empty() || !options.viewBenchPath.empty() || options.loopback || options.seats ||
+      !options.seatsListen.empty() || options.focusSwitchBeat >= 0 || !options.resumeFrom.empty() ||
+      !seekPlan.empty() || options.rejoinSource >= 0 || liveRejoin
+    ) {
+      std::println(
+        "[{}] --predict-trace needs --focus on an army, and not --bot-obs, --command-check, --inbound-check, "
+        "--target-audit, --oracle-check, --changeset-check, --view-packets, --view-frames, --view-bench, --loopback, "
+        "--seats, --focus-switch, --resume-from, --seek or a rejoin",
+        gLabel
+      );
+      bad = true;
+    }
   }
   if (options.inboundCheck && (!options.viewIds || options.commandCheck)) {
     std::println("[{}] --inbound-check needs --view-frames and --view-ids, and not --command-check", gLabel);
@@ -728,6 +795,7 @@ int HEADLESS_Main(
   (void)ReadIntOption("--loopback-dr", options.loopbackDeadReckoning, bad);
   (void)ReadIntOption("--loopback-turns", options.loopbackTurnTolerance, bad);
   (void)ReadIntOption("--checksum-period", options.checksumPeriod, bad);
+  options.playMissingFixes = moho::CFG_GetArgOption("--play-missing-fixes", 0, nullptr);
   (void)ReadIntOption("--lead", options.replayLead, bad);
   (void)ReadIntOption("--pace", options.paceMs, bad);
   (void)ReadIntOption("--timeout", options.timeoutMinutes, bad);
@@ -746,18 +814,20 @@ int HEADLESS_Main(
   if (
     !options.wireStatsPath.empty() || options.loopback || options.commandCheck || options.seats ||
     options.oracleCheck || options.changeSetCheck || !options.viewPacketsPath.empty() ||
-    !options.viewFramesPath.empty() || !options.viewBenchPath.empty()
+    !options.viewFramesPath.empty() || !options.viewBenchPath.empty() || !options.predictTracePath.empty() ||
+    !options.botObsPath.empty()
   ) {
     std::println(
       "[{}] --wire-stats, --loopback, --command-check, --seats, --oracle-check, --changeset-check, --view-packets, "
-      "--view-frames and --view-bench need a server-mode build (SCFA_SERVER_MODE, on unless built without it)",
+      "--view-frames, --view-bench, --predict-trace and --bot-obs need a server-mode build (SCFA_SERVER_MODE, on "
+      "unless built without it)",
       gLabel
     );
     return kExitBadInput;
   }
 #else
-  // `--sync-policy <file>`: the Lua routing answers from a policy file (tools/sync-routing/policy_gen.py) instead of
-  // the compiled table, so a generated policy runs through the spy without a rebuild.
+  // `--sync-policy <file>`: the Lua routing answers from a policy file (scfa_replays sync-rules) instead of the
+  // compiled table, so a generated policy runs through the spy without a rebuild.
   if (std::string policyPath; ReadOption("--sync-policy", policyPath)) {
     if (auto used = scfa::remote::UseSyncPolicyFile(policyPath); !used) {
       std::printf("[%s] --sync-policy: %s\n", gLabel.c_str(), used.error().c_str());
@@ -907,6 +977,9 @@ int HEADLESS_Main(
   if (!result.botObsSummary.empty()) {
     std::println("[{}] {}", label, result.botObsSummary);
   }
+  if (!result.predictTraceSummary.empty()) {
+    std::println("[{}] {}", label, result.predictTraceSummary);
+  }
   if (!result.keyframeSummary.empty()) {
     std::println("[{}] {}", label, result.keyframeSummary);
   }
@@ -924,6 +997,11 @@ int HEADLESS_Main(
     result.loadSeconds,
     result.playSeconds
   );
+#if defined(SCFA_WORKER_ORDER_CHECK)
+  if (moho::sim_WorkerOrderCheck > 0) {
+    std::println("[{}] {}", label, moho::worker_order::Report());
+  }
+#endif
   // What the path queues did (moho/path/FlowField.h): headless exits without tearing the sim down.
   moho::FLOW_LogStats("replay end");
   // The players' clients recorded their checksums at the game's period; any other period

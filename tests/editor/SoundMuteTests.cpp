@@ -50,8 +50,10 @@ namespace
     EXPECT_EQ(moho::SND_MuteReasons(), 0u);
   }
 
-  // A match found while minimized (moho::SND_LiftMute): the sound comes on for the alert and goes silent again once
-  // the time is over, the minimized reason held throughout.
+  /**
+   * A match found while minimized (moho::SND_LiftMute): the sound comes on for the alert and goes silent again once
+   * the time is over, the minimized reason held throughout.
+   */
   TEST(
     SoundMute,
     ALiftPlaysThroughTheMuteAndEnds
@@ -81,7 +83,9 @@ namespace
     EXPECT_EQ(moho::SND_MuteTransitions(), start + 3);
   }
 
-  // A lift with nothing muting changes nothing; a minimize during it waits for its end.
+  /**
+   * A lift with nothing muting changes nothing; a minimize during it waits for its end.
+   */
   TEST(
     SoundMute,
     AMinimizeDuringALiftWaitsForItsEnd

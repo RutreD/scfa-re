@@ -19,9 +19,13 @@ namespace scfa::editor
     int idleFps = 30;       // 0: no cap
   };
 
-  /** Seconds without input before the idle cap. */
+  /**
+   * Seconds without input before the idle cap.
+   */
   inline constexpr double kIdleAfterSeconds = 3.0;
 
-  /** Frames per second to cap at; 0 for none. */
+  /**
+   * Frames per second to cap at; 0 for none.
+   */
   [[nodiscard]] int PacedFps(const PacingState& state) noexcept;
 } // namespace scfa::editor

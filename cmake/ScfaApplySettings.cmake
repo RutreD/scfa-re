@@ -44,8 +44,6 @@ if(_scfa_state STREQUAL "not built")
 endif()
 if(SCFA_PLATFORM_ANDROID)
   set(SCFA_SETTINGS_COMPILER NDK)
-elseif(CMAKE_CXX_COMPILER_ID STREQUAL "AppleClang")
-  set(SCFA_SETTINGS_COMPILER APPLE_CLANG)
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
   set(SCFA_SETTINGS_COMPILER CLANG_CL)
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
@@ -54,7 +52,7 @@ endif()
 get_property(_scfa_compilers GLOBAL PROPERTY "SCFA_SUPPORT_${SCFA_SETTINGS_SYSTEM}_${SCFA_SETTINGS_ARCHITECTURE}")
 if(NOT SCFA_SETTINGS_COMPILER IN_LIST _scfa_compilers)
   message(FATAL_ERROR "${SCFA_SETTINGS_SYSTEM} ${SCFA_SETTINGS_ARCHITECTURE} is built with ${_scfa_compilers}, and this is "
-    "${CMAKE_CXX_COMPILER_ID} (${CMAKE_CXX_COMPILER}). Take one of the presets.")
+    "${CMAKE_CXX_COMPILER_ID} (${CMAKE_CXX_COMPILER}). Take one of the presets; `scfa fetch` brings the compiler.")
 endif()
 
 # ---- The switches: as somebody set them, or else as the mode says ----
@@ -190,11 +188,19 @@ if(SCFA_ARCH_ARM64 OR SCFA_PROCESSOR_USED STREQUAL "x86-64-v3")
     message(FATAL_ERROR "cmake/ScfaApplySettings.cmake no longer sees a fused operation of this compiler")
   endif()
 endif()
-# A processor that the compiler knows and cmake/settings does not: nobody would get a game for it.
+# A processor that the compiler knows and cmake/settings does not: nobody would get a game for it. And the other way
+# round: a row whose option this compiler refuses.
 if(SCFA_PLATFORM_MACOS)
   execute_process(COMMAND "${CMAKE_CXX_COMPILER}" --print-supported-cpus OUTPUT_VARIABLE _scfa_known ERROR_VARIABLE _scfa_known)
   string(REGEX MATCHALL "apple-m[0-9]+" _scfa_known "${_scfa_known}")
   list(REMOVE_DUPLICATES _scfa_known)
+  set(_scfa_refused ${_scfa_rows})
+  list(FILTER _scfa_refused INCLUDE REGEX "^apple-m[0-9]+$")
+  list(REMOVE_ITEM _scfa_refused ${_scfa_known})
+  if(_scfa_refused AND SCFA_RELEASED)
+    message(FATAL_ERROR "The compiler does not know ${_scfa_refused}: cmake/settings/processors.cmake has to say \"-- <reason>\" "
+      "for MACOS there, without RELEASE_MACOS, until it does.")
+  endif()
   list(REMOVE_ITEM _scfa_known ${_scfa_rows})
   if(_scfa_known)
     set(_scfa_stops NOTICE)
@@ -203,7 +209,7 @@ if(SCFA_PLATFORM_MACOS)
       set(_scfa_stops FATAL_ERROR)
       set(_scfa_note "")
     endif()
-    message(${_scfa_stops} "${_scfa_note}The compiler knows ${_scfa_known}: add a row to cmake/settings/processors.cmake "
+    message(${_scfa_stops} "${_scfa_note}The compiler knows ${_scfa_known}: give it a row for MACOS in cmake/settings/processors.cmake "
       "(docs/development/BUILDING.md, \"Processors\").")
   endif()
 endif()
@@ -244,6 +250,13 @@ if(SCFA_PGO_PROFILE OR SCFA_PROFILE)
     # LLVM's tools of the same release as the compiler stand beside it, in Xcode and the NDK too.
     cmake_path(GET CMAKE_CXX_COMPILER PARENT_PATH _scfa_llvm_bin)
     find_program(SCFA_LLVM_PROFDATA NAMES llvm-profdata HINTS "${_scfa_llvm_bin}" NO_DEFAULT_PATH REQUIRED)
+    # Here and not in ScfaPgoNames.cmake, whose text counts in the command of every object.
+    execute_process(COMMAND "${SCFA_LLVM_PROFDATA}" show "${_scfa_stored}"
+      RESULT_VARIABLE _scfa_status OUTPUT_QUIET ERROR_VARIABLE _scfa_said)
+    if(NOT _scfa_status EQUAL 0)
+      message(FATAL_ERROR "${SCFA_LLVM_PROFDATA} cannot read ${_scfa_stored}. The file is damaged, or a newer LLVM wrote "
+        "it:\n${_scfa_said}To record a new one: scfa profile. A -plain preset builds without a profile.")
+    endif()
     if(SCFA_CHECKOUT_AS_COMPILED) # Windows with the compiler cache
       scfa_pgo_profile_as_compiled(SCFA_PGO_PROFILE_USED "${_scfa_stored}" "${SCFA_LLVM_PROFDATA}")
     else()
@@ -332,12 +345,13 @@ add_link_options(${_scfa_options})
 # Sets <out> to <name>, a file of the compiler's own libraries for Windows. clang-cl knows where they are, but CMake starts
 # lld-link itself, which takes them by name.
 function(scfa_compiler_library out name)
+  set(hint "${ARGN}")
   scfa_glob_pattern(llvm "${SCFA_LLVM_ROOT}")
   string(REGEX MATCH "^[0-9]+" major "${CMAKE_CXX_COMPILER_VERSION}") # an older one can lie beside it
   file(GLOB found "${llvm}/lib/clang/${major}*/lib/windows/${name}")
   list(LENGTH found count)
   if(NOT count EQUAL 1)
-    message(FATAL_ERROR "${count} files ${name} under ${SCFA_LLVM_ROOT}/lib/clang/${major}, and the linker needs the one of this compiler.")
+    message(FATAL_ERROR "${count} files ${name} under ${SCFA_LLVM_ROOT}/lib/clang/${major}, and the linker needs the one of this compiler. ${hint}")
   endif()
   set(${out} "${found}" PARENT_SCOPE)
 endfunction()
@@ -349,7 +363,16 @@ if(SCFA_PGO_GENERATE OR SCFA_COVERAGE)
   add_compile_definitions(SCFA_COVERAGE_PROFILE=1) # headless writes the counts at its end
   if(SCFA_PLATFORM_WINDOWS) # lld-link takes no -fprofile-generate; the runtime goes in by name
     string(REGEX REPLACE "-.*$" "" _scfa_processor "${CMAKE_CXX_COMPILER_TARGET}") # as the compiler calls it
-    scfa_compiler_library(_scfa_profile_rt "clang_rt.profile-${_scfa_processor}.lib")
+    string(REPLACE "i686" "i386" _scfa_processor "${_scfa_processor}") # LLVM's libraries have the older name
+    # LLVM's archive for Windows x64 has it for 64 bits only: docs/reference/SWITCHES.md, "The 32-bit profile".
+    set(SCFA_PROFILE_RUNTIME "" CACHE FILEPATH "The library that writes the counts, for a processor the compiler has none for")
+    if(SCFA_PROFILE_RUNTIME)
+      set(_scfa_profile_rt "${SCFA_PROFILE_RUNTIME}")
+      add_link_options(/NODEFAULTLIB:clang_rt.profile.lib) # the name that the objects ask for, as the compiler has none
+    else()
+      scfa_compiler_library(_scfa_profile_rt "clang_rt.profile-${_scfa_processor}.lib"
+        "Or name one with -DSCFA_PROFILE_RUNTIME=<file>: docs/reference/SWITCHES.md, \"The 32-bit profile\".")
+    endif()
     link_libraries("${_scfa_profile_rt}")
   endif()
 endif()

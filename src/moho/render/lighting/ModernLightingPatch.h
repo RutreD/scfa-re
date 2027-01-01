@@ -27,17 +27,36 @@ namespace moho::lighting
     std::string error;
   };
 
-  /** Patches FAF's mesh.fx in `source`: PBR() lights the modern way. Unchanged, with the reason, when an anchor is
-   * missing. */
+  /**
+   * Patches FAF's mesh.fx in `source`: PBR() lights the modern way. Unchanged, with the reason, when an anchor is
+   * missing.
+   */
   PatchResult PatchMeshLighting(std::string& source);
 
-  /** Patches FAF's terrain.fx in `source`: CalculateLighting and PBR() light the modern way. Unchanged when an anchor
-   * is missing. */
+  /**
+   * After PatchMeshLighting: trees, rocks and what else a map places (NormalMappedPS and the far trees'
+   * VertexNormalPS_HighFidelity) light the modern way while kPropParameter's x is 1. Unchanged when an anchor is
+   * missing.
+   */
+  PatchResult PatchPropLighting(std::string& source);
+
+  /**
+   * Patches FAF's terrain.fx in `source`: CalculateLighting and PBR() light the modern way. Unchanged when an anchor
+   * is missing.
+   */
   PatchResult PatchTerrainLighting(std::string& source);
 
-  /** The effect parameters the patched effects declare (float4 each); see ModernLighting.cpp for what they hold. */
+  /**
+   * The effect parameters the patched effects declare (float4 each); see ModernLighting.cpp for what they hold.
+   */
   inline constexpr const char* kLightParameter = "scfaModernLight";
   inline constexpr const char* kLightParameter2 = "scfaModernLight2";
   inline constexpr const char* kSkyParameter = "scfaSkyLight";
+  inline constexpr const char* kSunLinearParameter = "scfaSunLinear";
+  inline constexpr const char* kFillLinearParameter = "scfaFillLinear";
   inline constexpr const char* kGroundParameter = "scfaGroundLight"; // mesh.fx only
+  inline constexpr const char* kPropParameter = "scfaPropLight";     // mesh.fx only, with the three below
+  inline constexpr const char* kPropSunParameter = "scfaPropSun";
+  inline constexpr const char* kPropUpParameter = "scfaPropUp";
+  inline constexpr const char* kPropDownParameter = "scfaPropDown";
 } // namespace moho::lighting

@@ -20,7 +20,9 @@ namespace scfa::online
   {
     const std::string kInvalid = "invalid";
 
-    /** A system property, as android.os.Build reads its fields. */
+    /**
+     * A system property, as android.os.Build reads its fields.
+     */
     std::string Property(
       const char* const name
     )
@@ -35,7 +37,9 @@ namespace scfa::online
       return value.empty() ? kInvalid : value;
     }
 
-    /** The processor: the property is there since Android 12, but not on every phone that came with an older one. */
+    /**
+     * The processor: the property is there since Android 12, but not on every phone that came with an older one.
+     */
     std::string Processor()
     {
       const std::string soc = Property("ro.soc.model");

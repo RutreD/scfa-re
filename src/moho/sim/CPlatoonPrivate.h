@@ -91,8 +91,10 @@ namespace
   using moho::EntityCategorySet;
   using moho::Unit;
 
-  // One past SQUADCLASS_Scout: the "every assigned class" selector the Lua
-  // bindings default to. ESquadClassTypeInfo registers no name for it.
+  /**
+   * One past SQUADCLASS_Scout: the "every assigned class" selector the Lua
+   * bindings default to. ESquadClassTypeInfo registers no name for it.
+   */
   constexpr ESquadClass kAllSquadClasses = static_cast<ESquadClass>(6);
 
   struct PlatoonUnitSearchEntry

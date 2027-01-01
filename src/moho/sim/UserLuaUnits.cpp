@@ -4,7 +4,9 @@
 #include "moho/unit/core/UserUnit.h"
 #include "moho/sim/UserLuaPrivate.h"
 #include "moho/sim/PlannedFactoryProxy.h"
+#include "moho/ui/QueueReorderPlan.h"
 #include "moho/ui/UiRuntimeTypes.h"
+#include "platform/NumberText.h"
 #include <utility>
 
 using EntId = std::int32_t;
@@ -13,6 +15,7 @@ namespace
 
   // Added in our engine implementation: helpers shared with the file these
   // functions came from.
+
   /**
    * Finds one command-issue helper by command id in the session command-manager
    * map and returns the mapped helper pointer, or `nullptr` when absent.
@@ -1980,6 +1983,53 @@ int moho::cfunc_DeleteCommandL(
   return 0;
 }
 
+namespace
+{
+  /**
+   * Added in our engine implementation: puts a factory given to Lua's queue functions (argument 3) in place of the one
+   * on show, and brings that one back at the end. Without a state it does nothing.
+   */
+  class QueueOnShow
+  {
+  public:
+    explicit QueueOnShow(
+      LuaPlus::LuaState* const state
+    )
+    {
+      if (state == nullptr) {
+        return;
+      }
+      moho::WeakPtr<moho::UserUnit> factory(
+        moho::GetUserUnitOptional(LuaPlus::LuaObject(LuaPlus::LuaStackObject(state, 3)), state)
+      );
+      if (factory.GetObjectPtr() == moho::sCurrentBuildFactory.GetObjectPtr()) {
+        return;
+      }
+      mSwapped = true;
+      mFactory = moho::sCurrentBuildFactory;
+      mQueue.swap(moho::sCurrentBuildQueue);
+      moho::sCurrentBuildFactory = moho::WeakPtr<moho::UserUnit>{};
+      moho::RebuildFactoryQueueDisplaySnapshot(moho::sCurrentBuildQueue, factory);
+    }
+
+    QueueOnShow(const QueueOnShow&) = delete;
+    QueueOnShow& operator=(const QueueOnShow&) = delete;
+
+    ~QueueOnShow()
+    {
+      if (mSwapped) {
+        moho::sCurrentBuildFactory = mFactory;
+        mQueue.swap(moho::sCurrentBuildQueue);
+      }
+    }
+
+  private:
+    bool mSwapped = false;
+    moho::WeakPtr<moho::UserUnit> mFactory;
+    moho::FactoryQueueDisplaySnapshot mQueue;
+  };
+} // namespace
+
 /**
  * Lua worker for `DecreaseBuildCountInQueue(queueIndex, count)`. Reads the 1-based factory build-queue item index and a
  * decrement count, then walks that item's queued command ids from the most recently queued command backward.
@@ -1988,9 +2038,19 @@ int moho::cfunc_DecreaseBuildCountInQueueL(
   LuaPlus::LuaState* const state
 )
 {
-  constexpr const char* kDecreaseBuildCountInQueueHelpText = "DecreaseBuildCountInQueue(queueIndex, count)";
+  constexpr const char* kDecreaseBuildCountInQueueHelpText = "DecreaseBuildCountInQueue(queueIndex, count, [factory])";
 
-  moho::SCR_ExpectExactArgs(state, 2, kDecreaseBuildCountInQueueHelpText);
+  const int argumentCount = lua_gettop(state->m_state);
+  if (argumentCount < 2 || argumentCount > 3) {
+    LuaPlus::LuaState::Error(
+      state,
+      "%s\n  accepts %d to %d arguments, but received %d",
+      kDecreaseBuildCountInQueueHelpText,
+      2,
+      3,
+      argumentCount
+    );
+  }
 
   CWldSession* const session = WLD_GetActiveSession();
   if (!session) {
@@ -2009,6 +2069,9 @@ int moho::cfunc_DecreaseBuildCountInQueueL(
     LuaPlus::LuaStackObject::TypeError(&countArg, "integer");
   }
   std::int32_t remaining = static_cast<std::int32_t>(lua_tonumber(state->m_state, 2));
+
+  // Added in our engine implementation: a given factory in place of the one on show.
+  const QueueOnShow onShow(argumentCount == 3 ? state : nullptr);
 
   // Added in our engine implementation (`ui_FactoryPreOrders`): the queue on show is a planned
   // factory's kept orders.
@@ -2069,10 +2132,19 @@ int moho::cfunc_IncreaseBuildCountInQueueL(
   LuaPlus::LuaState* const state
 )
 {
-  // Binary reuses the Decrease help string verbatim here.
-  constexpr const char* kIncreaseBuildCountInQueueHelpText = "DecreaseBuildCountInQueue(queueIndex, count)";
+  constexpr const char* kIncreaseBuildCountInQueueHelpText = "IncreaseBuildCountInQueue(queueIndex, count, [factory])";
 
-  moho::SCR_ExpectExactArgs(state, 2, kIncreaseBuildCountInQueueHelpText);
+  const int argumentCount = lua_gettop(state->m_state);
+  if (argumentCount < 2 || argumentCount > 3) {
+    LuaPlus::LuaState::Error(
+      state,
+      "%s\n  accepts %d to %d arguments, but received %d",
+      kIncreaseBuildCountInQueueHelpText,
+      2,
+      3,
+      argumentCount
+    );
+  }
 
   CWldSession* const session = WLD_GetActiveSession();
   if (!session) {
@@ -2091,6 +2163,9 @@ int moho::cfunc_IncreaseBuildCountInQueueL(
     LuaPlus::LuaStackObject::TypeError(&countArg, "integer");
   }
   const int count = static_cast<int>(lua_tonumber(state->m_state, 2));
+
+  // Added in our engine implementation: a given factory in place of the one on show.
+  const QueueOnShow onShow(argumentCount == 3 ? state : nullptr);
 
   // Added in our engine implementation (`ui_FactoryPreOrders`): the queue on show is a planned
   // factory's kept orders.
@@ -2125,6 +2200,125 @@ int moho::cfunc_IncreaseBuildCountInQueueL(
 
   return 0;
 }
+
+namespace
+{
+  constexpr const char* kMoveItemInBuildQueueHelpText =
+    "boolean MoveItemInBuildQueue(from, to, [factory]) - moves an item of the queue of the factory on show, or of the "
+    "given one, to another item's place; the unit in production stays first. False when nothing was sent. Engine "
+    "addition.";
+
+  /**
+   * The sim takes no further order for a unit that has this many.
+   */
+  constexpr std::size_t kMostQueuedOrders = 500;
+
+  /**
+   * Added in our engine implementation: sends a move within a factory's queue as orders the original game knows too:
+   * copies in the new place, then the removal of the old ones.
+   */
+  [[nodiscard]] bool MoveBuildQueueItem(
+    moho::CWldSession& session,
+    const int from,
+    const int to
+  )
+  {
+    moho::UserUnit* const factory = moho::sCurrentBuildFactory.GetObjectPtr();
+    const int itemCount = static_cast<int>(moho::sCurrentBuildQueue.size());
+    if (factory == nullptr || from < 1 || to < 1 || from > itemCount || to > itemCount) {
+      return false;
+    }
+
+    // A planned factory keeps its orders on this side only (`ui_FactoryPreOrders`).
+    if (auto* const proxy = moho::PlannedFactoryManager::Get().FindByUserUnit(factory)) {
+      if (from == to || static_cast<std::size_t>(std::max(from, to)) > proxy->mPreOrders.size()) {
+        return false;
+      }
+      proxy->MovePreOrder(static_cast<std::size_t>(from - 1), static_cast<std::size_t>(to - 1));
+      return true;
+    }
+
+    if (session.IsReplay || session.IsObserver() || factory->mArmy != session.GetFocusArmy()) {
+      return false;
+    }
+
+    std::vector<std::vector<moho::CmdId>> items;
+    std::size_t orderCount = 0;
+    for (const moho::FactoryQueueDisplayItem& item : moho::sCurrentBuildQueue) {
+      items.emplace_back(item.commands.begin(), item.commands.end());
+      orderCount += items.back().size() + static_cast<std::size_t>(std::max(item.count, 0));
+    }
+    // The copies come before the removals, and the sim would drop those over its limit.
+    if (orderCount > kMostQueuedOrders) {
+      return false;
+    }
+
+    const moho::queue_reorder::Plan plan = moho::queue_reorder::PlanMoveBuildItem(
+      static_cast<std::int32_t>(factory->mParams.mEntityId),
+      items,
+      static_cast<std::size_t>(from - 1),
+      static_cast<std::size_t>(to - 1)
+    );
+    for (const moho::queue_reorder::Step& step : plan.mSteps) {
+      const moho::UserCommandIssueHelper* const helper = FindCommandIssueHelper(&session, step.mCommand);
+      if (
+        helper == nullptr ||
+        moho::ResolveCommandIssueHelperCommandType(*helper) != moho::EUnitCommandType::UNITCOMMAND_BuildFactory
+      ) {
+        return false;
+      }
+    }
+
+    scfa::fastvector<moho::UserUnit*> units{};
+    units.push_back(factory);
+    for (const moho::queue_reorder::Step& step : plan.mSteps) {
+      moho::UserCommandIssueHelper* const helper = FindCommandIssueHelper(&session, step.mCommand);
+      if (step.mKind == moho::queue_reorder::EStepKind::Remove) {
+        moho::ISSUE_RemoveCommandFromUnitQueue(helper, factory);
+        continue;
+      }
+      moho::SSTICommandIssueData copy(moho::EUnitCommandType::UNITCOMMAND_BuildFactory);
+      copy.mBlueprint = static_cast<moho::RUnitBlueprint*>(helper->mConstantData.blueprint);
+      copy.mIndex = step.mBefore;
+      for (std::int32_t left = moho::QueuedBuildCommandCount(*helper); left > 0; --left) {
+        moho::ISSUE_Command(units, copy, false, false); // not a new order: no OnCommandIssued
+      }
+    }
+    return !plan.Empty();
+  }
+
+  int MoveItemInBuildQueue(
+    lua_State* const luaContext
+  )
+  {
+    LuaPlus::LuaState* const state = moho::SCR_ResolveBindingState(luaContext);
+    const int argumentCount = lua_gettop(state->m_state);
+    if (argumentCount < 2 || argumentCount > 3) {
+      LuaPlus::LuaState::Error(
+        state, "%s\n  accepts %d to %d arguments, but received %d", kMoveItemInBuildQueueHelpText, 2, 3, argumentCount
+      );
+    }
+    const int from = LuaPlus::LuaStackObject(state, 1).GetInteger();
+    const int to = LuaPlus::LuaStackObject(state, 2).GetInteger();
+    CWldSession* const session = WLD_GetActiveSession();
+    if (session == nullptr) {
+      LuaPlus::LuaState::Error(state, "No session is active!");
+      return 0;
+    }
+    const QueueOnShow onShow(argumentCount == 3 ? state : nullptr);
+    lua_pushboolean(state->m_state, MoveBuildQueueItem(*session, from, to) ? 1 : 0);
+    return 1;
+  }
+
+  CScrLuaBinder gMoveItemInBuildQueueBinder(
+    moho::SCR_UserLuaInitSet(),
+    "MoveItemInBuildQueue",
+    &MoveItemInBuildQueue,
+    nullptr,
+    "<global>",
+    kMoveItemInBuildQueueHelpText
+  );
+} // namespace
 
 /**
  * Lua callback for the global `GenerateBuildTemplateFromSelection()` binding. Resolves the LuaPlus state wrapper
@@ -2244,7 +2438,7 @@ int moho::cfunc_GetUnitByIdUserL(
     entityIdText = "";
   }
 
-  const std::int32_t entityId = std::atoi(entityIdText);
+  const std::int32_t entityId = platform::ReadInt(entityIdText);
   UserEntity* const entity = FindUserSessionEntityById(session, entityId);
   UserUnit* const userUnit = entity ? entity->IsUserUnit() : nullptr;
   if (userUnit == nullptr) {
@@ -2357,12 +2551,7 @@ int moho::cfunc_CreateUnitAtMouseL(
     Sim* const sim = ResolveGlobalSim(rawState);
     STIMap* const map = sim ? sim->mMapData : nullptr;
     if (map != nullptr) {
-      const float anchorZ = spawnPos.z - (static_cast<float>(blueprint->mFootprint.mSizeZ) * 0.5f);
-      const float anchorX = spawnPos.x - (static_cast<float>(blueprint->mFootprint.mSizeX) * 0.5f);
-
-      SOCellPos anchorCell{};
-      anchorCell.x = static_cast<std::int16_t>(static_cast<int>(anchorX));
-      anchorCell.z = static_cast<std::int16_t>(static_cast<int>(anchorZ));
+      const SOCellPos anchorCell = blueprint->mFootprint.ToCellPos(moho::math::Vector3f(spawnPos.x, 0.0f, spawnPos.z));
 
       const moho::math::Vector3f alignedPos = COORDS_ToWorldPos(
         map,

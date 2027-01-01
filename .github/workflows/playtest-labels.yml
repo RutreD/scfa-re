@@ -1,0 +1,34 @@
+name: Playtest labels
+
+# Labels a report made with the "FAF Develop report" form by the kind of problem and the build chosen in it. Which answer
+# gives which label: .github/scripts/playtest-labels.js. The report is read as text by a script of master, never by a shell.
+on:
+  issues:
+    types: [opened, edited]
+
+permissions: {}
+
+concurrency:
+  group: playtest-labels-${{ github.event.issue.number }}
+  cancel-in-progress: false # one at a time, so that two runs don't undo each other's labels
+
+cache-mode: none
+jobs:
+  labels:
+    # Issues written without the form start no computer.
+    if: github.repository == 'Draiget/scfa-re' && contains(github.event.issue.body, '### What kind of problem is it?')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # the script
+      issues: write # the labels
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |-
+            const run = require('./.github/scripts/playtest-labels.js');
+            await run({ github, context, core });

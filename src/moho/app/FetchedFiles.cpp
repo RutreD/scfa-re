@@ -3,10 +3,13 @@
 #include "moho/app/FetchedFiles.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cerrno>
 #include <cstddef>
+#include <cstdint>
 #include <fstream>
+#include <optional>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -19,10 +22,14 @@
 
 namespace
 {
-  /** In a folder of the cache: how many files Install left there (Whole). */
+  /**
+   * In a folder of the cache: how many files Install left there (Whole).
+   */
   constexpr const char* kWholeFile = ".whole";
 
-  /** The files in `folder` and below, without that one. */
+  /**
+   * The files in `folder` and below, without that one.
+   */
   std::size_t CountFiles(
     const std::filesystem::path& folder
   )
@@ -37,7 +44,9 @@ namespace
     return files;
   }
 
-  /** Whether FAF's init file mounts the file at `path` of a map or mod somewhere else than in its folder. */
+  /**
+   * Whether FAF's init file mounts the file at `path` of a map or mod somewhere else than in its folder.
+   */
   bool MountedElsewhere(
     std::string path
   )
@@ -53,6 +62,78 @@ namespace
     return false;
   }
 
+  /**
+   * `<Documents>/<another name>/<Company>/<Product>`: the folders beside `product`'s that are the game's too.
+   */
+  std::vector<std::filesystem::path> OtherNames(
+    const std::filesystem::path& product
+  )
+  {
+    namespace fs = std::filesystem;
+    const fs::path below = product.parent_path().filename() / product.filename();
+    std::vector<fs::path> found;
+    std::error_code error;
+    for (fs::directory_iterator it(product.parent_path().parent_path().parent_path(), error), end; !error && it != end;
+         it.increment(error)) {
+      const fs::path other = it->path() / below;
+      // A link the player made between two of the names is one folder, not another.
+      if (std::error_code none; fs::is_directory(other, none) && !fs::equivalent(other, product, none)) {
+        found.push_back(other);
+      }
+    }
+    return found;
+  }
+
+  /**
+   * The files in `folder` and below.
+   */
+  std::vector<std::filesystem::path> FilesBelow(
+    const std::filesystem::path& folder
+  )
+  {
+    std::vector<std::filesystem::path> files;
+    std::error_code error;
+    for (std::filesystem::recursive_directory_iterator it(folder, error), end; !error && it != end;
+         it.increment(error)) {
+      if (std::error_code ignored; it->is_regular_file(ignored)) {
+        files.push_back(it->path());
+      }
+    }
+    return files;
+  }
+
+  /**
+   * Takes `folder` away if nothing but empty folders is in it.
+   */
+  void RemoveEmpty(
+    const std::filesystem::path& folder
+  )
+  {
+    std::vector<std::filesystem::path> inside;
+    std::error_code error;
+    for (std::filesystem::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+      if (std::error_code ignored; it->is_directory(ignored) && !it->is_symlink(ignored)) {
+        inside.push_back(it->path());
+      }
+    }
+    std::ranges::for_each(inside, RemoveEmpty);
+    std::filesystem::remove(folder, error); // refuses one that isn't empty
+  }
+
+  /**
+   * Whether `a` and `b` are one file's copies: as long, and written at the same time.
+   */
+  bool SameFile(
+    const std::filesystem::path& a,
+    const std::filesystem::path& b
+  )
+  {
+    std::error_code sizeA, sizeB, timeA, timeB;
+    return std::filesystem::file_size(a, sizeA) == std::filesystem::file_size(b, sizeB) &&
+      std::filesystem::last_write_time(a, timeA) == std::filesystem::last_write_time(b, timeB) && !sizeA && !sizeB &&
+      !timeA && !timeB;
+  }
+
   bool HasFolder(
     const std::filesystem::path& folder,
     const std::string& name
@@ -60,6 +141,69 @@ namespace
   {
     std::error_code error;
     return std::filesystem::is_directory(folder / moho::PathFromUtf8(name), error);
+  }
+
+  /**
+   * A copy of `file` with its time, for a name in `folder`.
+   */
+  std::expected<platform::NewFile, std::error_code> CopyInto(
+    const std::filesystem::path& file,
+    const std::filesystem::path& folder
+  )
+  {
+    auto copy = platform::NewFile::In(folder);
+    if (copy) {
+      std::error_code failed;
+      std::filesystem::copy_file(file, copy->Part(), std::filesystem::copy_options::overwrite_existing, failed);
+      if (failed) {
+        return std::unexpected(failed);
+      }
+      const auto written = std::filesystem::last_write_time(file, failed);
+      std::filesystem::last_write_time(copy->Part(), written, failed); // the lists show a replay's time
+    }
+    return copy;
+  }
+
+  /**
+   * NotNeeded: it is there already, or both names are taken.
+   */
+  enum class Brought : std::uint8_t
+  {
+    Yes,
+    NotNeeded,
+    Failed,
+  };
+
+  /**
+   * Gives `file`, or with `keep` a copy of it, the first of the two names that is free, also when another program takes
+   * one meanwhile.
+   */
+  Brought Bring(
+    const std::filesystem::path& file,
+    const std::array<std::filesystem::path, 2>& names,
+    const bool keep
+  )
+  {
+    std::optional<platform::NewFile> copy;
+    for (const std::filesystem::path& name : names) {
+      if (std::error_code error; !std::filesystem::exists(name, error)) {
+        if (keep && !copy) {
+          auto made = CopyInto(file, name.parent_path());
+          if (!made) {
+            return Brought::Failed;
+          }
+          copy.emplace(std::move(*made));
+        }
+        const auto named = keep ? copy->Publish(name) : platform::RenameToFree(file, name);
+        if (!named || *named) {
+          return named ? Brought::Yes : Brought::Failed;
+        }
+      }
+      if (keep && &name == &names.front() && SameFile(file, name)) {
+        return Brought::NotNeeded; // copied by a start that ended before the note
+      }
+    }
+    return Brought::NotNeeded;
   }
 } // namespace
 
@@ -79,6 +223,91 @@ std::filesystem::path moho::fetched::Find(
 {
   const bool cached = !HasFolder(folders.own, name) && HasFolder(folders.cache, name);
   return (cached ? folders.cache : folders.own) / PathFromUtf8(name);
+}
+
+std::vector<std::filesystem::path> moho::fetched::BringBack(
+  const std::filesystem::path& vault
+)
+{
+  namespace fs = std::filesystem;
+  std::vector<fs::path> found;
+  for (const fs::path& other : OtherNames(vault)) {
+    for (const char* const kind : {"maps", "mods"}) {
+      std::error_code none; // most have neither
+      for (fs::directory_iterator own(other / kind, none), last; !none && own != last; own.increment(none)) {
+        if (std::error_code ignored; own->is_directory(ignored)) {
+          found.push_back(own->path());
+        }
+      }
+    }
+  }
+  std::vector<fs::path> moved;
+  for (const fs::path& folder : found) {
+    const fs::path target = vault / folder.parent_path().filename() / folder.filename();
+    std::error_code failed;
+    if (fs::exists(target, failed) || failed) {
+      continue;
+    }
+    fs::create_directories(target.parent_path(), failed);
+    fs::rename(folder, target, failed);
+    if (!failed) {
+      moved.push_back(target);
+    }
+  }
+  return moved;
+}
+
+std::size_t moho::fetched::BringSaves(
+  const std::filesystem::path& documents,
+  const bool keep
+)
+{
+  namespace fs = std::filesystem;
+  std::size_t brought = 0;
+  for (const fs::path& other : OtherNames(documents)) {
+    const fs::path games = other.parent_path().parent_path();
+    RemoveEmpty(other);
+    const fs::path note = other / "scfa-re.txt";
+    std::error_code error;
+    if (keep && fs::exists(note, error)) {
+      continue;
+    }
+    bool whole = true;
+    for (const fs::path& file : FilesBelow(other)) {
+      const fs::path name = file.lexically_relative(other);
+      const fs::path kind = *name.begin();
+      if (keep ? kind != "replays" && kind != "savegames" : kind == "maps" || kind == "mods") {
+        continue; // the maps and mods are BringBack's
+      }
+      const fs::path wanted = documents / name;
+      const fs::path second = wanted.parent_path() /
+        PathFromUtf8(PathToUtf8(file.stem()) + " (" + PathToUtf8(games.filename()) + ")" +
+                     PathToUtf8(file.extension()));
+      fs::create_directories(wanted.parent_path(), error);
+      switch (Bring(file, {wanted, second}, keep)) {
+      case Brought::Yes:
+        ++brought;
+        break;
+      case Brought::Failed:
+        whole = false;
+        break;
+      case Brought::NotNeeded:
+        break;
+      }
+    }
+    if (!keep) {
+      RemoveEmpty(other);
+    } else if (whole && fs::is_directory(other, error)) {
+      std::ofstream(note, std::ios::binary)
+        << "scfa-re copied the replays and saved games here to this folder, which it uses in every language now:\r\n"
+        << PathToUtf8(documents) << "\r\n\r\nThe original game still uses the folder this note is in.\r\n";
+    }
+    if (!fs::exists(other, error)) {
+      fs::remove(games / documents.parent_path().filename(), error); // these two only when they are empty
+      fs::remove(games, error);
+    }
+  }
+  return brought;
 }
 
 bool moho::fetched::Cached(
@@ -115,6 +344,7 @@ std::expected<std::filesystem::path, std::string> moho::fetched::Install(
     std::filesystem::create_directories(file.parent_path(), error);
     std::ofstream out(file, std::ios::binary | std::ios::trunc);
     out.write(entries[i].data.data(), static_cast<std::streamsize>(entries[i].data.size()));
+    out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
     if (!out) {
       const std::string why = StreamFailure(); // before the cleanup below can change it
       std::filesystem::remove_all(part, error);
@@ -170,31 +400,38 @@ std::string moho::fetched::Unwritable(
   return "unwritable: " + PathToUtf8(path) + (why.empty() ? std::string() : " (" + why + ")");
 }
 
+std::expected<platform::NewFile, std::string> moho::fetched::WriteNew(
+  const std::filesystem::path& folder,
+  const std::string_view bytes
+)
+{
+  std::error_code error;
+  std::filesystem::create_directories(folder, error);
+  auto file = platform::NewFile::In(folder);
+  if (!file) {
+    return std::unexpected(Unwritable(folder, file.error().message()));
+  }
+  errno = 0;
+  std::ofstream out(file->Part(), std::ios::binary | std::ios::trunc);
+  out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+  out.close(); // the last bytes leave the buffer only here, and a full disk may refuse just them
+  if (!out) {
+    return std::unexpected(Unwritable(file->Part(), StreamFailure()));
+  }
+  return std::move(*file);
+}
+
 std::expected<void, std::string> moho::fetched::WriteWhole(
   const std::filesystem::path& path,
   const std::string_view bytes
 )
 {
-  std::error_code error;
-  std::filesystem::create_directories(path.parent_path(), error);
-  std::filesystem::path part = path;
-  part += ".part";
-  std::ofstream out(part, std::ios::binary | std::ios::trunc);
-  if (!out) {
-    return std::unexpected(Unwritable(part, StreamFailure()));
+  auto file = WriteNew(path.parent_path(), bytes);
+  if (!file) {
+    return std::unexpected(file.error());
   }
-  out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
-  out.close(); // the last bytes leave the buffer only here, and a full disk may refuse just them
-  if (!out) {
-    const std::string why = StreamFailure(); // before the cleanup below can change it
-    std::filesystem::remove(part, error);
-    return std::unexpected(Unwritable(part, why));
-  }
-  std::filesystem::rename(part, path, error);
-  if (error) {
-    const std::string why = error.message(); // before the cleanup below can change it
-    std::filesystem::remove(part, error);
-    return std::unexpected(Unwritable(path, why));
+  if (const std::error_code error = file->Replace(path)) {
+    return std::unexpected(Unwritable(path, error.message()));
   }
   return {};
 }

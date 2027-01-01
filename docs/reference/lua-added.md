@@ -2,7 +2,7 @@
 
 # Lua functions this engine adds
 
-226 of the engine's 1470 Lua functions are not in the original game or in FAF's patches to it: mods and FAF's Lua can call them only on scfa-re. A script that must also run on FAF's game checks first, for example `if rawget(_G, 'GetRenderFeatures') then ... end`, or for a method `if unit.SetSelectionBracketPositionOverride then ... end`.
+277 of the engine's 1521 Lua functions are not in the original game or in FAF's patches to it: mods and FAF's Lua can call them only on scfa-re. A script that must also run on FAF's game checks first, for example `if rawget(_G, 'GetRenderFeatures') then ... end`, or for a method `if unit.SetSelectionBracketPositionOverride then ... end`.
 
 *Since* is the first release that has the function; *next release* means it is on master and not in a release yet. The full lists, with the game's own functions: [simulation](lua-sim.md), [interface](lua-interface.md), [both](lua-both.md), [start-up](lua-startup.md).
 
@@ -18,10 +18,10 @@ The game's rules: units, armies, AI. Mods that change gameplay call these.
 |---|---|---|
 | [`CreateLight`](lua/globals-simulation.md#createlight) | Arguments: `entity: Entity \| nil`, `bone: string \| number \| nil`, `r: number`, `g: number`, `b: number`, `radius: number`, `intensity: number` · Returns: `id: number` | 2026.12.001 |
 | [`DestroyLight`](lua/globals-simulation.md#destroylight) | Arguments: `id: number` · Returns: `ok: boolean` | 2026.12.001 |
-| [`DrawScreenTable`](lua/globals-simulation.md#drawscreentable) | Debug lines pinned at screen pixels x, y, drawn this tick; each row a string or { label, value }<br><sub>Arguments: `x: number`, `y: number`, `rows: table`, `color: Color` (optional), `size: number` (optional)</sub> | next release |
-| [`DrawWorldText`](lua/globals-simulation.md#drawworldtext) | A debug label at a point on the map, drawn this tick<br><sub>Arguments: `position: Vector`, `text: string \| number \| boolean`, `color: Color`, `size: number` (optional)</sub> | next release |
-| [`ResetEnvironment`](lua/globals-simulation.md#resetenvironment) | Takes back everything SetEnvironment asked on this side. | next release |
-| [`SetEnvironment`](lua/globals-simulation.md#setenvironment) | Asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.<br><sub>Arguments: `environment: table`</sub> | next release |
+| [`DrawScreenTable`](lua/globals-simulation.md#drawscreentable) | Debug lines pinned at screen pixels x, y, drawn this tick; each row a string or { label, value }<br><sub>Arguments: `x: number`, `y: number`, `rows: table`, `color: Color` (optional), `size: number` (optional)</sub> | 2026.12.005 |
+| [`DrawWorldText`](lua/globals-simulation.md#drawworldtext) | A debug label at a point on the map, drawn this tick<br><sub>Arguments: `position: Vector`, `text: string \| number \| boolean`, `color: Color`, `size: number` (optional)</sub> | 2026.12.005 |
+| [`ResetEnvironment`](lua/globals-simulation.md#resetenvironment) | Takes back everything SetEnvironment asked on this side. | 2026.12.005 |
+| [`SetEnvironment`](lua/globals-simulation.md#setenvironment) | Asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.<br><sub>Arguments: `environment: table`</sub> | 2026.12.005 |
 | [`SetLight`](lua/globals-simulation.md#setlight) | Arguments: `id: number`, `r: number`, `g: number`, `b: number`, `radius: number`, `intensity: number` · Returns: `ok: boolean` | 2026.12.001 |
 | [`SetLightOffset`](lua/globals-simulation.md#setlightoffset) | Arguments: `id: number`, `x: number`, `y: number`, `z: number` · Returns: `ok: boolean` | 2026.12.001 |
 | [`SetLightPosition`](lua/globals-simulation.md#setlightposition) | Arguments: `id: number`, `x: number`, `y: number`, `z: number` · Returns: `ok: boolean` | 2026.12.001 |
@@ -31,9 +31,9 @@ The game's rules: units, armies, AI. Mods that change gameplay call these.
 
 | Function | What it does | Since |
 |---|---|---|
-| [`UnitWeapon:SetWeaponBusy`](lua/UnitWeapon.md#unitweaponsetweaponbusy) | Arguments: `busy: boolean` | next release |
+| [`UnitWeapon:SetWeaponBusy`](lua/UnitWeapon.md#unitweaponsetweaponbusy) | Arguments: `busy: boolean` | 2026.12.005 |
 
-## Interface (215)
+## Interface (266)
 
 The player's side: the screen, the launcher, the lobby, replays. UI mods call these.
 
@@ -41,58 +41,78 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 
 | Function | What it does | Since |
 |---|---|---|
+| [`GetConsoleVariable`](lua/globals-interface.md#getconsolevariable) | A console variable's value, a number or a boolean; nil when there is none of that name. Engine addition.<br><sub>Arguments: `name: string` · Returns: `value`</sub> | 2026.12.006 |
 | [`GetDisplayScale`](lua/globals-interface.md#getdisplayscale) | The system's scale of the display the game window is on: 1.0 at 100 %, 1.5 at 150 %. Absent on the original executable.<br><sub>Returns: `number`</sub> | 2026.11.014 |
-| [`GetEngineInfo`](lua/globals-interface.md#getengineinfo) | The engine running the UI: Name 'faf-re', Version (release or nightly tag), Commit, TestedGameVersions (the FAF game versions its replay checks play), OldestGameVersion and LatestGameVersion (the FAF game versions whose engine patches it carries), FafClientStart (FAF's client started this game or replay). Absent on the original executable.<br><sub>Returns: `table`</sub> | 2026.11.014 |
-| [`GetEnvironment`](lua/globals-interface.md#getenvironment) | The hour, daylight, weather, fog and exposure being drawn now, whether the map has an environment file, and what the map and the scripts ask (asked).<br><sub>Returns: `environment: table`</sub> | next release |
-| [`GetReclaimZoomThreshold`](lua/globals-interface.md#getreclaimzoomthreshold) | Camera zoom threshold below which props (trees, rocks, wrecks) can be picked for reclaim. Absent on the original executable.<br><sub>Returns: `number`</sub> | next release |
+| [`GetEngineInfo`](lua/globals-interface.md#getengineinfo) | The engine running the UI: Name 'faf-re', Version (release or nightly tag), Commit, TestedGameVersions (the FAF game versions its replay checks play), OldestGameVersion and LatestGameVersion (the FAF game versions whose engine patches it carries), CanReturnToLauncher (active launcher match), FafClientStart (FAF's client started this game or replay). Absent on the original executable.<br><sub>Returns: `table`</sub> | 2026.11.014 |
+| [`GetEnvironment`](lua/globals-interface.md#getenvironment) | The hour, daylight, weather, fog and exposure being drawn now, whether the map has an environment file, and what the map and the scripts ask (asked).<br><sub>Returns: `environment: table`</sub> | 2026.12.005 |
+| [`GetFactoryQueue`](lua/globals-interface.md#getfactoryqueue) | What a factory has queued, as a list of { id, count }, without showing it; empty when it has nothing. Engine addition.<br><sub>Arguments: `unit: UserUnit` · Returns: `queue`</sub> | 2026.12.006 |
+| [`GetReclaimZoomThreshold`](lua/globals-interface.md#getreclaimzoomthreshold) | Camera zoom threshold below which props (trees, rocks, wrecks) can be picked for reclaim. Absent on the original executable.<br><sub>Returns: `number`</sub> | 2026.12.005 |
 | [`GetRenderFeatures`](lua/globals-interface.md#getrenderfeatures) | The renderer features of the active graphics API, for the Options screen | 2026.12.001 |
 | [`GetReplayKeyframeTicks`](lua/globals-interface.md#getreplaykeyframeticks) | The ticks with a keyframe to move back to, in order.<br><sub>Returns: `table`</sub> | 2026.11.014 |
-| [`GetReplayMomentLines`](lua/globals-interface.md#getreplaymomentlines) | The replay's key moments found ahead of the viewer, as lines of text, from line `from` (1 if not given) on, empty when nothing prepares the replay ahead; and whether more can come (the hidden process still runs). Absent on the original executable.<br><sub>Arguments: `from: number` (optional) · Returns: `lines: table`, `more: boolean`</sub> | next release |
+| [`GetReplayMomentLines`](lua/globals-interface.md#getreplaymomentlines) | The replay's key moments found ahead of the viewer, as lines of text, from line `from` (1 if not given) on, empty when nothing prepares the replay ahead; and whether more can come (the hidden process still runs). Absent on the original executable.<br><sub>Arguments: `from: number` (optional) · Returns: `lines: table`, `more: boolean`</sub> | 2026.12.005 |
 | [`GetReplayTotalTicks`](lua/globals-interface.md#getreplaytotalticks) | The replay's length in ticks; 0 when not known.<br><sub>Returns: `number`</sub> | 2026.11.014 |
+| [`GetSurfaceHeight`](lua/globals-interface.md#getsurfaceheight) | The height of the ground or of the water above it; nil outside a game. Engine addition.<br><sub>Arguments: `x: number`, `z: number` · Returns: `number`</sub> | 2026.12.006 |
+| [`GetTerrainHeight`](lua/globals-interface.md#getterrainheight) | The ground's height at a place of the map, under any water; nil outside a game. Engine addition.<br><sub>Arguments: `x: number`, `z: number` · Returns: `number`</sub> | 2026.12.006 |
+| [`GetUnitsByCategory`](lua/globals-interface.md#getunitsbycategory) | The player's own units of a category, without selecting them; an empty table when there are none. Engine addition.<br><sub>Arguments: `expression: string`, `onlyIdle: boolean`, `onlyInView: boolean` · Returns: `units`</sub> | 2026.12.006 |
+| [`IssueBlueprintCommandToUnits`](lua/globals-interface.md#issueblueprintcommandtounits) | IssueBlueprintCommand for these units of the player; the selection stays as it is. Engine addition.<br><sub>Arguments: `units: UserUnit[]`, `command: string`, `blueprintId: string`, `count: number`, `clear: boolean`</sub> | 2026.12.006 |
 | [`LoadFont`](lua/globals-interface.md#loadfont) | Load a .ttf or .otf under /mods/&lt;mod&gt;/fonts/ and return the family to pass to SetFont, or nil when it is refused<br><sub>Arguments: `path: string` · Returns: `string`</sub> | 2026.11.014 |
+| [`MoveItemInBuildQueue`](lua/globals-interface.md#moveiteminbuildqueue) | Moves an item of the queue of the factory on show, or of the given one, to another item's place; the unit in production stays first. False when nothing was sent. Engine addition.<br><sub>Arguments: `from: integer`, `to: integer`, `factory: UserUnit` · Returns: `boolean`</sub> | 2026.12.006 |
 | [`QueueMoveCommand`](lua/globals-interface.md#queuemovecommand) | Arguments: `commandId: number`, `targetCommandId: number` · Returns: `boolean` | 2026.11.016 |
 | [`QueueTakeFirst`](lua/globals-interface.md#queuetakefirst) | Arguments: `commandId: number` · Returns: `boolean` | 2026.11.016 |
 | [`ReplayCancelSeek`](lua/globals-interface.md#replaycancelseek) | Stops a seek where it is. | 2026.11.014 |
 | [`ReplaySeek`](lua/globals-interface.md#replayseek) | Moves the replay to a tick, either way, keeping the view.<br><sub>Arguments: `tick: number`</sub> | 2026.11.014 |
 | [`ReplaySeekKind`](lua/globals-interface.md#replayseekkind) | What ReplaySeek(tick) would do now: 'load' a keyframe or 'play' forward; nil when nothing or not known yet.<br><sub>Arguments: `tick: number` · Returns: `string`</sub> | 2026.11.014 |
 | [`ReplaySeekProgress`](lua/globals-interface.md#replayseekprogress) | targetTick, currentTick, progress, restarting; nil when not seeking.<br><sub>Returns: `table`</sub> | 2026.11.014 |
-| [`ResetEnvironment`](lua/globals-interface.md#resetenvironment) | Takes back everything SetEnvironment asked on this side. | next release |
+| [`ResetEnvironment`](lua/globals-interface.md#resetenvironment) | Takes back everything SetEnvironment asked on this side. | 2026.12.005 |
+| [`ScfaRenderers`](lua/globals-interface.md#scfarenderers) | The graphics_api values this build can start, such as {'d3d9', 'd3d11', 'd3d12', 'vulkan'}.<br><sub>Returns: `table`</sub> | 2026.12.006 |
 | [`SelectCargoUnits`](lua/globals-interface.md#selectcargounits) | Arguments: `unitList: table`, `addToCurSel: boolean` (optional) | 2026.11.016 |
-| [`SetEnvironment`](lua/globals-interface.md#setenvironment) | Asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.<br><sub>Arguments: `environment: table`</sub> | next release |
+| [`SetEnvironment`](lua/globals-interface.md#setenvironment) | Asks for a time of day, weather, fog and exposure, laid over what was asked before: { time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, ramp, programme, loopMinutes }, fog = { density, height, color, dawn, haze }, exposure = { bias, key } }. Visual only; the player's options decide what of it shows.<br><sub>Arguments: `environment: table`</sub> | 2026.12.005 |
+
+### CameraImpl
+
+| Function | What it does | Since |
+|---|---|---|
+| [`CameraImpl:MoveToPosition`](lua/CameraImpl.md#cameraimplmovetoposition) | Moves there and keeps the zoom, heading and pitch that aren't given. Engine addition.<br><sub>Arguments: `position: Vector`, `seconds: number`, `zoom: number`, `heading: number`, `pitch: number`</sub> | 2026.12.006 |
 
 ### CLobby
 
 | Function | What it does | Since |
 |---|---|---|
-| [`CLobby:GetCarryPlan`](lua/CLobby.md#clobbygetcarryplan) | Who simulates and who is carried in the game this lobby would launch.<br><sub>Returns: `table`</sub> | next release |
-| [`CLobby:SetCarriedPlayers`](lua/CLobby.md#clobbysetcarriedplayers) | The lobby host's choice of a game in which only the fastest PCs simulate.<br><sub>Arguments: `on: boolean`</sub> | next release |
+| [`CLobby:FetchFromPeer`](lua/CLobby.md#clobbyfetchfrompeer) | Gets a map or sim mod that this player gives on the local network (ScfaLanShare_Give); a job for FafLibrary_Job.<br><sub>Arguments: `uid: string`, `asked: table` · Returns: `id: number \| nil`, `why: string`</sub> | 2026.12.006 |
+| [`CLobby:GetCarryPlan`](lua/CLobby.md#clobbygetcarryplan) | Who simulates and who is carried in the game this lobby would launch.<br><sub>Returns: `table`</sub> | 2026.12.005 |
+| [`CLobby:SetCarriedPlayers`](lua/CLobby.md#clobbysetcarriedplayers) | The lobby host's choice of a game in which only the fastest PCs simulate.<br><sub>Arguments: `on: boolean`</sub> | 2026.12.005 |
+| [`CLobby:SetOwnPrograms`](lua/CLobby.md#clobbysetownprograms) | The lobby host's choice of a game that every PC simulates in a program of its own.<br><sub>Arguments: `on`</sub> | 2026.12.007 |
 
 ### CMauiBitmap
 
 | Function | What it does | Since |
 |---|---|---|
-| [`CMauiBitmap:SetBars`](lua/CMauiBitmap.md#cmauibitmapsetbars) | Filled rectangles drawn as GPU shapes where the GPU can, five values each: left, top, width, height in screen pixels from the bitmap's top-left, and a colour; replaces a SetPlot graph<br><sub>Arguments: `bars: table \| nil`</sub> | next release |
-| [`CMauiBitmap:SetPicture`](lua/CMauiBitmap.md#cmauibitmapsetpicture) | A picture of the interface's vector pack drawn by the GPU in place of the texture, `color` its currentColor, its strokes `strokeScale` times as wide; false when it can't be (no pack, no such picture, no GPU path): the texture stays<br><sub>Arguments: `name: string \| nil`, `color: string` (optional), `strokeScale: number` (optional) · Returns: `boolean`</sub> | next release |
-| [`CMauiBitmap:SetPlot`](lua/CMauiBitmap.md#cmauibitmapsetplot) | A line graph across the bitmap drawn as GPU shapes where the GPU can: values spread evenly, the last at the right edge over `slots` places, `top` at the top; widths in design units<br><sub>Arguments: `values: table \| nil`, `top: number`, `lineColor: string`, `lineWidth: number`, `fillColor: string` (optional), `slots: number` (optional)</sub> | next release |
-| [`CMauiBitmap:SetShapes`](lua/CMauiBitmap.md#cmauibitmapsetshapes) | Vector layers drawn in place of the texture where the GPU can, each { kind = 'box'\|'line'\|'circle', l, t, r, b, w, h, cut, round, notch, fill, scan, line, core, glow, halo, haloBlur, intensity, wash, washColor, washAlpha, washBlur, edge, edgeColor, shadow, shadowAlpha, shadowDrop, alpha, points, anchor }, lengths in design units times scale<br><sub>Arguments: `layers: table \| nil`, `scale: number` (optional)</sub> | next release |
+| [`CMauiBitmap:SetBars`](lua/CMauiBitmap.md#cmauibitmapsetbars) | Filled rectangles drawn as GPU shapes where the GPU can, five values each: left, top, width, height in screen pixels from the bitmap's top-left, and a colour; replaces a SetPlot graph<br><sub>Arguments: `bars: table \| nil`</sub> | 2026.12.005 |
+| [`CMauiBitmap:SetPicture`](lua/CMauiBitmap.md#cmauibitmapsetpicture) | A picture of the interface's vector pack drawn by the GPU in place of the texture, `color` its currentColor, its strokes `strokeScale` times as wide; false when it can't be (no pack, no such picture, no GPU path): the texture stays<br><sub>Arguments: `name: string \| nil`, `color: string` (optional), `strokeScale: number` (optional) · Returns: `boolean`</sub> | 2026.12.005 |
+| [`CMauiBitmap:SetPlot`](lua/CMauiBitmap.md#cmauibitmapsetplot) | A line graph across the bitmap drawn as GPU shapes where the GPU can: values spread evenly, the last at the right edge over `slots` places, `top` at the top; widths in design units<br><sub>Arguments: `values: table \| nil`, `top: number`, `lineColor: string`, `lineWidth: number`, `fillColor: string` (optional), `slots: number` (optional)</sub> | 2026.12.005 |
+| [`CMauiBitmap:SetShapes`](lua/CMauiBitmap.md#cmauibitmapsetshapes) | Vector layers drawn in place of the texture where the GPU can, each { kind = 'box'\|'line'\|'circle', l, t, r, b, w, h, cut, round, notch, fill, scan, line, core, glow, halo, haloBlur, intensity, wash, washColor, washAlpha, washBlur, edge, edgeColor, shadow, shadowAlpha, shadowDrop, alpha, points, anchor }, lengths in design units times scale<br><sub>Arguments: `layers: table \| nil`, `scale: number` (optional)</sub> | 2026.12.005 |
 
 ### CMauiControl
 
 | Function | What it does | Since |
 |---|---|---|
-| [`CMauiControl:GetClip`](lua/CMauiControl.md#cmauicontrolgetclip) | Return whether child controls are clipped to this control's bounds<br><sub>Returns: `boolean`</sub> | next release |
-| [`CMauiControl:IsTransitioning`](lua/CMauiControl.md#cmauicontrolistransitioning) | Whether a transition of this control runs<br><sub>Returns: `boolean`</sub> | next release |
-| [`CMauiControl:SetClip`](lua/CMauiControl.md#cmauicontrolsetclip) | Clip child quads and lines (and axis-aligned glyphs) to this control's bounds<br><sub>Arguments: `clip: boolean`</sub> | next release |
-| [`CMauiControl:SetHideTransition`](lua/CMauiControl.md#cmauicontrolsethidetransition) | The transition Hide() plays before the control leaves the screen; IsHidden() is true at once<br><sub>Arguments: `spec: table \| nil`</sub> | next release |
-| [`CMauiControl:SetShowTransition`](lua/CMauiControl.md#cmauicontrolsetshowtransition) | The transition Show() plays (see Transition)<br><sub>Arguments: `spec: table \| nil`</sub> | next release |
-| [`CMauiControl:Transition`](lua/CMauiControl.md#cmauicontroltransition) | Fades, slides or scales the control and its children as drawn, in the engine: { alpha, x, y, scale, scalex, scaley (one side alone; each a target, or { from, to }), seconds = 0.2, delay = 0, ease = 'out' ('linear', 'in', 'inout', 'back'), notify = false (calls OnTransitionDone(self, leaving) at the end) }. Layout and hit test stay.<br><sub>Arguments: `spec: table`</sub> | next release |
+| [`CMauiControl:GetClip`](lua/CMauiControl.md#cmauicontrolgetclip) | Return whether child controls are clipped to this control's bounds<br><sub>Returns: `boolean`</sub> | 2026.12.005 |
+| [`CMauiControl:GetScreenRect`](lua/CMauiControl.md#cmauicontrolgetscreenrect) | Where the control is on the screen, in units of the interface, its placement and those of the controls above it included<br><sub>Returns: `left: number`, `top: number`, `right: number`, `bottom: number`</sub> | 2026.12.007 |
+| [`CMauiControl:IsTransitioning`](lua/CMauiControl.md#cmauicontrolistransitioning) | Whether a transition of this control runs<br><sub>Returns: `boolean`</sub> | 2026.12.005 |
+| [`CMauiControl:SetClip`](lua/CMauiControl.md#cmauicontrolsetclip) | Clip child quads and lines (and axis-aligned glyphs) to this control's bounds<br><sub>Arguments: `clip: boolean`</sub> | 2026.12.005 |
+| [`CMauiControl:SetDrawApart`](lua/CMauiControl.md#cmauicontrolsetdrawapart) | True: a new draw begins with this control. For one that changes often, so that what is drawn before it can stay the last frame's (ui_DrawApart)<br><sub>Arguments: `apart`</sub> | 2026.12.006 |
+| [`CMauiControl:SetHideTransition`](lua/CMauiControl.md#cmauicontrolsethidetransition) | The transition Hide() plays before the control leaves the screen; IsHidden() is true at once<br><sub>Arguments: `spec: table \| nil`</sub> | 2026.12.005 |
+| [`CMauiControl:SetKeepHidden`](lua/CMauiControl.md#cmauicontrolsetkeephidden) | True: showing the parent leaves this control hidden when a script hid it, and showing this control while its parent is hidden lets it appear together with the parent<br><sub>Arguments: `keep: boolean`</sub> | 2026.12.006 |
+| [`CMauiControl:SetPlacement`](lua/CMauiControl.md#cmauicontrolsetplacement) | The control and its children are drawn at their layout times scale plus x, y (units of the interface), and the mouse finds them there, for good; 1, 0, 0 takes it back. Their layout stays: events and drags reach them with points in it<br><sub>Arguments: `scale: number`, `x: number`, `y: number`</sub> | 2026.12.007 |
+| [`CMauiControl:SetShowTransition`](lua/CMauiControl.md#cmauicontrolsetshowtransition) | The transition Show() plays (see Transition)<br><sub>Arguments: `spec: table \| nil`</sub> | 2026.12.005 |
+| [`CMauiControl:Transition`](lua/CMauiControl.md#cmauicontroltransition) | Fades, slides or scales the control and its children as drawn, in the engine: { alpha, x, y, scale, scalex, scaley (one side alone; each a target, or { from, to }), seconds = 0.2, delay = 0, ease = 'out' ('linear', 'in', 'inout', 'back'), notify = false (calls OnTransitionDone(self, leaving) at the end) }. Layout and hit test stay.<br><sub>Arguments: `spec: table`</sub> | 2026.12.005 |
 
 ### CMauiText
 
 | Function | What it does | Since |
 |---|---|---|
 | [`CMauiText:GetTextScale`](lua/CMauiText.md#cmauitextgettextscale) | Returns: `number` | 2026.11.014 |
-| [`CMauiText:SetEllipsis`](lua/CMauiText.md#cmauitextsetellipsis) | With SetClipToWidth, a text wider than the control ends in '...' at the last whole character that fits, instead of being cut through a letter<br><sub>Arguments: `on: boolean`</sub> | next release |
+| [`CMauiText:SetEllipsis`](lua/CMauiText.md#cmauitextsetellipsis) | With SetClipToWidth, a text wider than the control ends in '...' at the last whole character that fits, instead of being cut through a letter<br><sub>Arguments: `on: boolean`</sub> | 2026.12.005 |
 | [`CMauiText:SetTextScale`](lua/CMauiText.md#cmauitextsettextscale) | Draw the text larger or smaller without moving the layout. The pivots say which point of the control stays put, 0 to 1 across it; the middle by default<br><sub>Arguments: `scale: number`, `pivotX: number` (optional), `pivotY: number` (optional)</sub> | 2026.11.014 |
 
 ### CUIWorldView
@@ -100,6 +120,7 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 | Function | What it does | Since |
 |---|---|---|
 | [`CUIWorldView:IsInView`](lua/CUIWorldView.md#cuiworldviewisinview) | Arguments: `position: Vector` · Returns: `boolean` | 2026.11.016 |
+| [`CUIWorldView:SetIgnoreUnits`](lua/CUIWorldView.md#cuiworldviewsetignoreunits) | While it is on, no unit counts as under the cursor in this view, so orders go to the ground. Engine addition.<br><sub>Arguments: `ignore: boolean`</sub> | 2026.12.006 |
 
 ### `FafChat_` functions
 
@@ -119,6 +140,7 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 | Function | What it does | Since |
 |---|---|---|
 | [`FafGameFiles_ApplyNow`](lua/FafGameFiles.md#fafgamefiles_applynow) | Puts the staged FAF game files into place and mounts them, no restart (no game running); then build the front end again (EngineStartFrontEndUI).<br><sub>Returns: `ok: boolean`, `why: string`</sub> | 2026.12.001 |
+| [`FafGameFiles_InstallMod`](lua/FafGameFiles.md#fafgamefiles_installmod) | Downloads and installs a featured mod's latest files alongside the loaded FAF game files (FafGameFiles_State).<br><sub>Arguments: `mod: string` · Returns: `bool`, `string`</sub> | 2026.12.006 |
 | [`FafGameFiles_Prepare`](lua/FafGameFiles.md#fafgamefiles_prepare) | Readies FAF's game files of that version (FafGameFiles_State).<br><sub>Arguments: `mod: string`, `version: number`, `modVersion: number` · Returns: `boolean`</sub> | 2026.11.016 |
 | [`FafGameFiles_ReplayVersion`](lua/FafGameFiles.md#fafgamefiles_replayversion) | A replay's featured mod and game version.<br><sub>Arguments: `path: string` · Returns: `info: table`, `why: string`</sub> | 2026.11.016 |
 | [`FafGameFiles_State`](lua/FafGameFiles.md#fafgamefiles_state) | The game files download: state, step, message, key, result (init file).<br><sub>Returns: `table`</sub> | 2026.11.016 |
@@ -130,12 +152,13 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 | Function | What it does | Since |
 |---|---|---|
 | [`FafLibrary_Api`](lua/FafLibrary.md#faflibrary_api) | Reads FAF's API (/data/... or /me); FafLibrary_Job(id).data has it.<br><sub>Arguments: `path: string`, `query: table` (optional) · Returns: `id: number`</sub> | 2026.11.016 |
+| [`FafLibrary_BugReportInfo`](lua/FafLibrary.md#faflibrary_bugreportinfo) | What a bug report attaches: {files, sends, crash, offer}.<br><sub>Returns: `info: table`</sub> | 2026.12.006 |
 | [`FafLibrary_DeleteReview`](lua/FafLibrary.md#faflibrary_deletereview) | Takes the player's review off FAF.<br><sub>Arguments: `options: table` · Returns: `id: number`, `why: string`</sub> | 2026.11.016 |
 | [`FafLibrary_DownloadReplay`](lua/FafLibrary.md#faflibrary_downloadreplay) | Downloads that game's replay; FafLibrary_Job(id) follows it.<br><sub>Arguments: `gameId: string`, `name: string` · Returns: `id: number`</sub> | 2026.11.016 |
 | [`FafLibrary_Downloads`](lua/FafLibrary.md#faflibrary_downloads) | The map, mod and replay downloads under way: {kind, name, received, total, waiting, retryIn}.<br><sub>Returns: `table`</sub> | 2026.12.001 |
 | [`FafLibrary_Events`](lua/FafLibrary.md#faflibrary_events) | FAF's community events catalogue, as the job's data.<br><sub>Returns: `id: number`</sub> | 2026.11.016 |
 | [`FafLibrary_GenerateMap`](lua/FafLibrary.md#faflibrary_generatemap) | Makes a generated map (FAF's map generator) in the maps folder; FafLibrary_Job(id) follows it.<br><sub>Arguments: `options: table` · Returns: `id: number`, `why: string`</sub> | 2026.12.004 |
-| [`FafLibrary_HasFetchedMod`](lua/FafLibrary.md#faflibrary_hasfetchedmod) | Whether an earlier replay left that mod in the app's cache.<br><sub>Arguments: `uid: string` · Returns: `boolean`</sub> | next release |
+| [`FafLibrary_HasFetchedMod`](lua/FafLibrary.md#faflibrary_hasfetchedmod) | Whether an earlier replay left that mod in the app's cache.<br><sub>Arguments: `uid: string` · Returns: `boolean`</sub> | 2026.12.005 |
 | [`FafLibrary_InstallMap`](lua/FafLibrary.md#faflibrary_installmap) | Downloads a map from FAF's vault into the maps folder, mounted at once; without a url, the map in the folder `name`.<br><sub>Arguments: `options: table` · Returns: `id: number`</sub> | 2026.11.016 |
 | [`FafLibrary_InstallMod`](lua/FafLibrary.md#faflibrary_installmod) | Downloads a mod from FAF's vault and makes it usable at once.<br><sub>Arguments: `options: table` · Returns: `id: number`</sub> | 2026.11.016 |
 | [`FafLibrary_Job`](lua/FafLibrary.md#faflibrary_job) | A search's or download's state, and its answer once done (then forgotten).<br><sub>Arguments: `id: number` · Returns: `table`</sub> | 2026.11.016 |
@@ -155,11 +178,13 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 | [`FafLibrary_SaveReview`](lua/FafLibrary.md#faflibrary_savereview) | Writes the player's review of a map, mod or game to FAF.<br><sub>Arguments: `options: table` · Returns: `id: number`, `why: string`</sub> | 2026.11.016 |
 | [`FafLibrary_SearchMods`](lua/FafLibrary.md#faflibrary_searchmods) | Searches FAF's mod vault; FafLibrary_Job(id) has the answer.<br><sub>Arguments: `query: table` · Returns: `id: number`</sub> | 2026.11.016 |
 | [`FafLibrary_SearchReplays`](lua/FafLibrary.md#faflibrary_searchreplays) | Searches FAF's replay vault; FafLibrary_Job(id) has the answer.<br><sub>Arguments: `query: table` · Returns: `id: number`</sub> | 2026.11.016 |
-| [`FafLibrary_StopJob`](lua/FafLibrary.md#faflibrary_stopjob) | Ends a download or a generated map's making that nobody wants any more.<br><sub>Arguments: `id: number`</sub> | next release |
-| [`FafLibrary_TakeSharedMods`](lua/FafLibrary.md#faflibrary_takesharedmods) | The UI mods the app took from a computer into the mods folder; their list, nil without any.<br><sub>Returns: `table`</sub> | next release |
+| [`FafLibrary_SendBugReport`](lua/FafLibrary.md#faflibrary_sendbugreport) | Sends a bug report with the logs and the last crashes to this engine's developers.<br><sub>Arguments: `report: table` · Returns: `id: number`, `why: string`</sub> | 2026.12.006 |
+| [`FafLibrary_ShowBugReports`](lua/FafLibrary.md#faflibrary_showbugreports) | Opens the folder of the bug reports that weren't sent.<br><sub>Returns: `opened: boolean`</sub> | 2026.12.006 |
+| [`FafLibrary_StopJob`](lua/FafLibrary.md#faflibrary_stopjob) | Ends a download or a generated map's making that nobody wants any more.<br><sub>Arguments: `id: number`</sub> | 2026.12.005 |
+| [`FafLibrary_TakeSharedMods`](lua/FafLibrary.md#faflibrary_takesharedmods) | The UI mods the app took from a computer into the mods folder; their list, nil without any.<br><sub>Returns: `table`</sub> | 2026.12.005 |
 | [`FafLibrary_Thumbnail`](lua/FafLibrary.md#faflibrary_thumbnail) | A picture of FAF's content server: its game path, or a download.<br><sub>Arguments: `url: string` · Returns: `path: string`, `id: number`</sub> | 2026.11.016 |
 | [`FafLibrary_Upload`](lua/FafLibrary.md#faflibrary_upload) | Uploads a vault map or mod folder to FAF.<br><sub>Arguments: `options: table` · Returns: `id: number`, `why: string`</sub> | 2026.11.016 |
-| [`FafLibrary_UseFetchedMods`](lua/FafLibrary.md#faflibrary_usefetchedmods) | The mods in the app's cache that the replay just launched needs, until it ends.<br><sub>Arguments: `uids: table`</sub> | next release |
+| [`FafLibrary_UseFetchedMods`](lua/FafLibrary.md#faflibrary_usefetchedmods) | The mods in the app's cache that the replay just launched needs, until it ends.<br><sub>Arguments: `uids: table`</sub> | 2026.12.005 |
 | [`FafLibrary_UtcDate`](lua/FafLibrary.md#faflibrary_utcdate) | The UTC date that many days back, as 2026-10-28T00:00:00Z.<br><sub>Arguments: `daysAgo: number` · Returns: `string`</sub> | 2026.11.016 |
 | [`FafLibrary_UtcNow`](lua/FafLibrary.md#faflibrary_utcnow) | Seconds since 1970, UTC.<br><sub>Returns: `number`</sub> | 2026.11.016 |
 
@@ -167,21 +192,27 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 
 | Function | What it does | Since |
 |---|---|---|
-| [`FafOnline_Avatar`](lua/FafOnline.md#fafonline_avatar) | The address of the picture FAF gave a player and its tip; nothing without.<br><sub>Arguments: `login: string` · Returns: `url: string`, `tip: string`</sub> | next release |
+| [`FafOnline_Avatar`](lua/FafOnline.md#fafonline_avatar) | The address of the picture FAF gave a player and its tip; nothing without.<br><sub>Arguments: `login: string` · Returns: `url: string`, `tip: string`</sub> | 2026.12.005 |
+| [`FafOnline_BringToFront`](lua/FafOnline.md#fafonline_bringtofront) | Brings the game's window up, or has its taskbar entry flash. | 2026.12.007 |
 | [`FafOnline_CancelServerRequest`](lua/FafOnline.md#fafonline_cancelserverrequest) | Cancels the player's request for a game on our servers.<br><sub>Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
 | [`FafOnline_CancelSignIn`](lua/FafOnline.md#fafonline_cancelsignin) | Stops waiting for the browser's approval. | 2026.11.016 |
+| [`FafOnline_CanHostServerGame`](lua/FafOnline.md#fafonline_canhostservergame) | Whether this game can start a server on this computer, or why not.<br><sub>Returns: `bool`, `string`</sub> | 2026.12.007 |
+| [`FafOnline_CanSteamInvite`](lua/FafOnline.md#fafonline_cansteaminvite) | Whether Steam friends can be invited to the lobby or room this player is in now.<br><sub>Returns: `bool`</sub> | 2026.12.007 |
 | [`FafOnline_Contacts`](lua/FafOnline.md#fafonline_contacts) | Friends and foes: online ones with login, country, clan and rating, others by id.<br><sub>Returns: `table`</sub> | 2026.11.016 |
 | [`FafOnline_DesktopNotice`](lua/FafOnline.md#fafonline_desktopnotice) | Show a launcher notification while another application has focus.<br><sub>Arguments: `title: string`, `text: string`</sub> | 2026.12.004 |
+| [`FafOnline_DisconnectLobby`](lua/FafOnline.md#fafonline_disconnectlobby) | Disconnects from FAF's lobby while keeping the sign-in token.<br><sub>Returns: `bool`, `string`</sub> | 2026.12.007 |
 | [`FafOnline_FeaturedModFiles`](lua/FafOnline.md#fafonline_featuredmodfiles) | Whether the game can play on that featured mod (with a restart).<br><sub>Arguments: `mod: string` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
 | [`FafOnline_ForgetServerRequest`](lua/FafOnline.md#fafonline_forgetserverrequest) | Drops a finished request once shown. | 2026.11.016 |
-| [`FafOnline_GameListReady`](lua/FafOnline.md#fafonline_gamelistready) | Whether FAF's lobby has supplied the first game list, even an empty one.<br><sub>Returns: `boolean`</sub> | next release |
+| [`FafOnline_GameListReady`](lua/FafOnline.md#fafonline_gamelistready) | Whether FAF's lobby has supplied the first game list, even an empty one.<br><sub>Returns: `boolean`</sub> | 2026.12.005 |
 | [`FafOnline_Games`](lua/FafOnline.md#fafonline_games) | Open and running games. With open and a revision, returns changed open games or nil and the current revision.<br><sub>Returns: `table`</sub> | 2026.11.016 |
-| [`FafOnline_Host`](lua/FafOnline.md#fafonline_host) | Hosts a P2P game on FAF.<br><sub>Arguments: `options: table` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
+| [`FafOnline_GiveUpRunningMatch`](lua/FafOnline.md#fafonline_giveuprunningmatch) | The player won't return to that match. | 2026.12.007 |
+| [`FafOnline_Host`](lua/FafOnline.md#fafonline_host) | Hosts a P2P game on FAF; with steam, players who have Steam too are linked over it.<br><sub>Arguments: `options: table` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
 | [`FafOnline_HostedGame`](lua/FafOnline.md#fafonline_hostedgame) | The game this player hosts (running, status, listed, joining), or nil.<br><sub>Returns: `table`</sub> | 2026.12.004 |
 | [`FafOnline_HostServerGame`](lua/FafOnline.md#fafonline_hostservergame) | Hosts a game on a server this game starts, listed on the master server.<br><sub>Arguments: `options: table` · Returns: `ok: boolean`, `why: string`</sub> | 2026.12.004 |
 | [`FafOnline_Join`](lua/FafOnline.md#fafonline_join) | Asks FAF to join that game; the match starts in this game.<br><sub>Arguments: `uid: string`, `password: string` (optional) · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
 | [`FafOnline_JoinServer`](lua/FafOnline.md#fafonline_joinserver) | Joins a game on our servers or a player's, or says why not.<br><sub>Arguments: `key: string`, `code: string` (optional) · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
-| [`FafOnline_LiveReplay`](lua/FafOnline.md#fafonline_livereplay) | Check, start, poll or cancel a live replay.<br><sub>Arguments: `uid: string` (optional), `checkOnly: boolean` (optional) · Returns: `ok: boolean`, `why: string`</sub> | next release |
+| [`FafOnline_LiveReplay`](lua/FafOnline.md#fafonline_livereplay) | Check, start, poll or cancel a live replay.<br><sub>Arguments: `uid: string` (optional), `checkOnly: boolean` (optional) · Returns: `ok: boolean`, `why: string`</sub> | 2026.12.005 |
+| [`FafOnline_MakeRoom`](lua/FafOnline.md#fafonline_makeroom) | A room in which players gather for a game on our servers.<br><sub>Arguments: a table with `name`, `map`, `region`, `players`, `code` · Returns: `bool`, `string`</sub> | 2026.12.007 |
 | [`FafOnline_MatchProblem`](lua/FafOnline.md#fafonline_matchproblem) | The match's lobby couldn't start the game: logged, and the launcher shows it.<br><sub>Arguments: `text: string`</sub> | 2026.12.004 |
 | [`FafOnline_OpenSignInPage`](lua/FafOnline.md#fafonline_opensigninpage) | Hands FAF's sign-in page to the browser (again). | 2026.11.016 |
 | [`FafOnline_Party`](lua/FafOnline.md#fafonline_party) | This player's matchmaker party: owner, members, invites.<br><sub>Returns: `table`</sub> | 2026.11.016 |
@@ -193,36 +224,46 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 | [`FafOnline_Player`](lua/FafOnline.md#fafonline_player) | What FAF's lobby said about a player: id, country, clan, avatar, ratings; or nil.<br><sub>Arguments: `login: string` · Returns: `table`</sub> | 2026.11.016 |
 | [`FafOnline_Players`](lua/FafOnline.md#fafonline_players) | The players online in FAF's lobby whose login holds the text.<br><sub>Arguments: `text: string`, `limit: number` (optional) · Returns: `list: table`, `total: number`</sub> | 2026.11.016 |
 | [`FafOnline_PlayReplayOn`](lua/FafOnline.md#fafonline_playreplayon) | Starts the game again on a replay's own game files (FafGameFiles_Prepare's init file), playing the replay; quit this one after.<br><sub>Arguments: `init: string`, `replay: string` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
+| [`FafOnline_PutRunningMatch`](lua/FafOnline.md#fafonline_putrunningmatch) | Not now: the match stays on screen but isn't asked about again. | 2026.12.007 |
 | [`FafOnline_Queues`](lua/FafOnline.md#fafonline_queues) | FAF's matchmaker queues and this player's search.<br><sub>Returns: `table`</sub> | 2026.11.016 |
 | [`FafOnline_ReplayFilesDone`](lua/FafOnline.md#fafonline_replayfilesdone) | On a replay's own game files: the replay is over (or there is none), so the game goes back.<br><sub>Returns: `boolean`</sub> | 2026.11.016 |
 | [`FafOnline_RequestServerGame`](lua/FafOnline.md#fafonline_requestservergame) | Asks our control service for a game the player hosts.<br><sub>Arguments: `options: table` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
-| [`FafOnline_RestartGame`](lua/FafOnline.md#fafonline_restartgame) | Starts the game again on the files it was started on (options that take effect at a start), or with check only says whether it could; quit this one after.<br><sub>Arguments: `check: boolean` (optional) · Returns: `ok: boolean`, `why: string`</sub> | next release |
+| [`FafOnline_RestartGame`](lua/FafOnline.md#fafonline_restartgame) | Starts the game again on the files it was started on (options that take effect at a start), or with check only says whether it could; quit this one after.<br><sub>Arguments: `check: boolean` (optional) · Returns: `ok: boolean`, `why: string`</sub> | 2026.12.005 |
 | [`FafOnline_RestartOn`](lua/FafOnline.md#fafonline_restarton) | Starts the game again on that featured mod's files, with the action for the new start; quit this one after.<br><sub>Arguments: `mod: string`, `action: table` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
-| [`FafOnline_RetryLobby`](lua/FafOnline.md#fafonline_retrylobby) | Connects to FAF's lobby again now, when the connection failed.<br><sub>Returns: `boolean`</sub> | 2026.11.016 |
+| [`FafOnline_RetryLobby`](lua/FafOnline.md#fafonline_retrylobby) | Connects to FAF's lobby again now, when the connection failed or was disconnected.<br><sub>Returns: `boolean`</sub> | 2026.11.016 |
 | [`FafOnline_ReturnFromReplayFiles`](lua/FafOnline.md#fafonline_returnfromreplayfiles) | On a replay's own game files: starts the game again on the files it was first started on; quit this one after.<br><sub>Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
 | [`FafOnline_ReturnInit`](lua/FafOnline.md#fafonline_returninit) | On a replay's own game files, the init file the game goes back to; else nil.<br><sub>Returns: `string`</sub> | 2026.11.016 |
+| [`FafOnline_ReturnToMatch`](lua/FafOnline.md#fafonline_returntomatch) | Goes back to that match, or says why not.<br><sub>Returns: `bool`, `string`</sub> | 2026.12.007 |
+| [`FafOnline_Room`](lua/FafOnline.md#fafonline_room) | The room server's regions and the room this player is in, or nil without a room server.<br><sub>Returns: `table`</sub> | 2026.12.007 |
+| [`FafOnline_RoomDo`](lua/FafOnline.md#fafonline_roomdo) | In the player's room: 'ready', 'notready', 'start', 'leave' or 'forget'.<br><sub>Arguments: `what: string`</sub> | 2026.12.007 |
+| [`FafOnline_RunningMatch`](lua/FafOnline.md#fafonline_runningmatch) | The match the player's game crashed in, and whether they can return to it.<br><sub>Returns: `table\|nil`</sub> | 2026.12.007 |
 | [`FafOnline_Search`](lua/FafOnline.md#fafonline_search) | Starts or stops searching in a matchmaker queue.<br><sub>Arguments: `queue: string`, `on: boolean` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
-| [`FafOnline_Server`](lua/FafOnline.md#fafonline_server) | The FAF server played on (name, title) and the servers there are, each with the account its kept sign-in is for.<br><sub>Returns: `table`</sub> | 2026.11.016 |
+| [`FafOnline_Server`](lua/FafOnline.md#fafonline_server) | The FAF server played on (name, title) and the servers there are, each with the account its kept sign-in is for. A name with '-ru' is the same server through FAF's relay in Russia.<br><sub>Returns: `table`</sub> | 2026.11.016 |
 | [`FafOnline_ServerGames`](lua/FafOnline.md#fafonline_servergames) | The games on our servers, from the control services in control-services.txt.<br><sub>Returns: `table`</sub> | 2026.11.016 |
 | [`FafOnline_ServerRequest`](lua/FafOnline.md#fafonline_serverrequest) | The player's request for a game on our servers, or nil.<br><sub>Returns: `table`</sub> | 2026.11.016 |
 | [`FafOnline_SetFactions`](lua/FafOnline.md#fafonline_setfactions) | The factions the matchmaker may give this player.<br><sub>Arguments: `list: table` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
 | [`FafOnline_SetFoe`](lua/FafOnline.md#fafonline_setfoe) | Adds that FAF player to the foes, or removes them.<br><sub>Arguments: `id: string`, `on: boolean` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
 | [`FafOnline_SetFriend`](lua/FafOnline.md#fafonline_setfriend) | Adds that FAF player to the friends, or removes them.<br><sub>Arguments: `id: string`, `on: boolean` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
-| [`FafOnline_SetServer`](lua/FafOnline.md#fafonline_setserver) | Plays on FAF's main or test server from now on.<br><sub>Arguments: `name: string` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
+| [`FafOnline_SetServer`](lua/FafOnline.md#fafonline_setserver) | Plays on FAF's main or test server from now on ('main', 'test'), or on it through FAF's relay in Russia ('main-ru', 'test-ru').<br><sub>Arguments: `name: string` · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
 | [`FafOnline_SignIn`](lua/FafOnline.md#fafonline_signin) | Starts FAF's sign-in by device code. | 2026.11.016 |
 | [`FafOnline_SignOut`](lua/FafOnline.md#fafonline_signout) | Forgets the kept sign-in and leaves FAF's lobby; with forgetBrowser also opens FAF's sign-out page in the browser. Returns ok, why.<br><sub>Arguments: `forgetBrowser: boolean` (optional) · Returns: `ok: boolean`, `why: string`</sub> | 2026.11.016 |
 | [`FafOnline_Social`](lua/FafOnline.md#fafonline_social) | The player's FAF friends and foes: {friends = {[id] = true}, foes = {...}}.<br><sub>Returns: `table`</sub> | 2026.11.016 |
 | [`FafOnline_Status`](lua/FafOnline.md#fafonline_status) | The in-game launcher's FAF sign-in, lobby and match state. Absent on the original executable.<br><sub>Returns: `table`</sub> | 2026.11.016 |
+| [`FafOnline_SteamFriends`](lua/FafOnline.md#fafonline_steamfriends) | The player's Steam friends who are online, {{id, name, playing}, ...}, those in the game first; nil while Steam isn't connected.<br><sub>Returns: `table\|nil`</sub> | 2026.12.007 |
+| [`FafOnline_SteamInvite`](lua/FafOnline.md#fafonline_steaminvite) | Invites that Steam friend to the lobby or room this player is in, or says why not; then whether its password went along, and whether the friend is asked for it.<br><sub>Arguments: `id: string` · Returns: `bool`, `string`, `bool`, `bool`</sub> | 2026.12.007 |
+| [`FafOnline_SteamState`](lua/FafOnline.md#fafonline_steamstate) | 'ready', 'starting', 'failed' or 'off': whether a game can run over Steam now.<br><sub>Returns: `string`</sub> | 2026.12.007 |
 | [`FafOnline_StopHostedGame`](lua/FafOnline.md#fafonline_stophostedgame) | Takes the hosted game off the list and ends its server. | 2026.12.004 |
-| [`FafOnline_SwitchTo`](lua/FafOnline.md#fafonline_switchto) | Mounts that featured mod's game files in place of the current ones, with no new start; the menus' Lua has to be built anew after.<br><sub>Arguments: `mod: string` · Returns: `ok: boolean`, `why: string`</sub> | next release |
+| [`FafOnline_SwitchTo`](lua/FafOnline.md#fafonline_switchto) | Mounts that featured mod's game files in place of the current ones, with no new start; the menus' Lua has to be built anew after.<br><sub>Arguments: `mod: string` · Returns: `ok: boolean`, `why: string`</sub> | 2026.12.005 |
 | [`FafOnline_TakeDiscordJoin`](lua/FafOnline.md#fafonline_takediscordjoin) | The FAF game (uid) a friend's Join click in Discord asked for, once.<br><sub>Returns: `string \| nil`</sub> | 2026.12.004 |
 | [`FafOnline_TakeResume`](lua/FafOnline.md#fafonline_takeresume) | What to do after a restart on another featured mod (once), or nil.<br><sub>Returns: `table`</sub> | 2026.11.016 |
+| [`FafOnline_TakeSteamJoin`](lua/FafOnline.md#fafonline_takesteamjoin) | The game of the invite the player accepted in Steam last, once (with look it stays): {uid, server, password, friend, late}, late when it waited too long to be joined.<br><sub>Arguments: `look: bool` (optional) · Returns: `table\|nil`</sub> | 2026.12.007 |
 
 ### `Griff_` functions
 
 | Function | What it does | Since |
 |---|---|---|
 | [`Griff_Answer`](lua/Griff.md#griff_answer) | griff.lua's answer to the engine's question<br><sub>Arguments: `answer: number`</sub> | 2026.12.004 |
+| [`Griff_Attack`](lua/Griff.md#griff_attack) | What a route along these world places (x and z of each, from where it began to its end under the cursor) attacks: how many of its waypoints are walked, how many targets, whose x, y, z come into targets, and whether an attack-move to its end follows; nothing where it goes as drawn<br><sub>Arguments: `line`, `targets`</sub> | 2026.12.007 |
 | [`Griff_Box`](lua/Griff.md#griff_box) | The selection's units on the screen, for Griff's handle, and the map's view; count 0: nothing is selected<br><sub>Arguments: `count: number`, `middleX: number`, `middleY: number`, `left: number`, `top: number`, `right: number`, `bottom: number`, `viewLeft: number`, `viewTop: number`, `viewRight: number`, `viewBottom: number`</sub> | 2026.12.004 |
 | [`Griff_Draft`](lua/Griff.md#griff_draft) | Griff's draft opens with this building, or takes it for its next plans<br><sub>Arguments: `blueprintId: string`</sub> | 2026.12.004 |
 | [`Griff_DraftEnd`](lua/Griff.md#griff_draftend) | Griff's empty draft ends, as an order mode is armed | 2026.12.004 |
@@ -243,11 +284,42 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 | [`Griff_Wanted`](lua/Griff.md#griff_wanted) | Whether the touch scheme Griff is on (Touch_SetScheme), so that it wants Griff_Box<br><sub>Returns: `boolean`</sub> | 2026.12.004 |
 | [`Griff_Waypoint`](lua/Griff.md#griff_waypoint) | As FAF's command graph draws an order of so many units at this world place on the main map: its waypoint's half side and its order line's width, in world units<br><sub>Arguments: `x: number`, `y: number`, `z: number`, `units: number` · Returns: `halfSide: number`, `lineWidth: number`</sub> | 2026.12.004 |
 
+### `ScfaAndroid_` functions
+
+| Function | What it does | Since |
+|---|---|---|
+| [`ScfaAndroid_OpenGameFiles`](lua/ScfaAndroid.md#scfaandroid_opengamefiles) | Requests reopening Android's Game files setup screen after the game exits.<br><sub>Returns: `ok: boolean`, `why: string`</sub> | 2026.12.006 |
+| [`ScfaAndroid_SetAppLanguage`](lua/ScfaAndroid.md#scfaandroid_setapplanguage) | Updates Android's per-app locale to match the game language.<br><sub>Arguments: `code: string` · Returns: `bool`, `string`</sub> | 2026.12.007 |
+| [`ScfaAndroid_StartupLanguage`](lua/ScfaAndroid.md#scfaandroid_startuplanguage) | Returns Android UI language code and whether setup explicitly overrode it.<br><sub>Returns: `string`, `bool`</sub> | 2026.12.007 |
+
+### `ScfaAudio_` functions
+
+| Function | What it does | Since |
+|---|---|---|
+| [`ScfaAudio_KeepLauncherMusicOnExit`](lua/ScfaAudio.md#scfaaudio_keeplaunchermusiconexit) | Keeps launcher menu music alive across the next StopAllSounds call.<br><sub>Arguments: `keep` · Returns: `void`</sub> | 2027.01.001 |
+| [`ScfaAudio_SetLauncherMusic`](lua/ScfaAudio.md#scfaaudio_setlaunchermusic) | Starts (idempotent) or stops the launcher menu music outside Lua VM lifetime.<br><sub>Arguments: `on` · Returns: `bool`</sub> | 2027.01.001 |
+
+### `ScfaBenchmark_` functions
+
+| Function | What it does | Since |
+|---|---|---|
+| [`ScfaBenchmark_Measure`](lua/ScfaBenchmark.md#scfabenchmark_measure) | True begins to count frames; false ends that and returns { frames, seconds, fps, lowFps (what 99 % of the frames reach), longestMs, cardWait (the share of the time spent waiting for the graphics card, below 0 when not measured), worldShare, limit = 'card', 'processor', 'display' or 'unknown', hidden (the window was minimized or the game held meanwhile, so the numbers say nothing), renderer, card }, or nothing when no frames were being counted.<br><sub>Arguments: `on: boolean` · Returns: `table`</sub> | 2026.12.007 |
+| [`ScfaBenchmark_Start`](lua/ScfaBenchmark.md#scfabenchmark_start) | A benchmark begins: until ScfaBenchmark_Stop or the game's end there is no frame rate limit and no vertical sync, and the render resolution doesn't follow the frame rate. False without a renderer.<br><sub>Returns: `bool`</sub> | 2026.12.007 |
+| [`ScfaBenchmark_Stop`](lua/ScfaBenchmark.md#scfabenchmark_stop) | The benchmark ends: the player's frame rate limit and vertical sync are back. | 2026.12.007 |
+
+### `ScfaLanShare_` functions
+
+| Function | What it does | Since |
+|---|---|---|
+| [`ScfaLanShare_Give`](lua/ScfaLanShare.md#scfalanshare_give) | Gives players on this network the map ('map') or sim mods ('mods') whose folders hold these files, {id = file}, instead of what was given of that kind (ScfaLanShare_State).<br><sub>Arguments: `kind: string`, `files: table`</sub> | 2026.12.006 |
+| [`ScfaLanShare_State`](lua/ScfaLanShare.md#scfalanshare_state) | {state = 'packing', 'ready' or 'stopped', why, port, key, kib = {id = its files' KiB}, names = {id = a mod's name}, refused = {id = why}}; nil while nothing of that kind is given.<br><sub>Arguments: `kind: string` · Returns: `table \| nil`</sub> | 2026.12.006 |
+| [`ScfaLanShare_Stop`](lua/ScfaLanShare.md#scfalanshare_stop) | Gives nothing any more; a transfer under way ends. | 2026.12.006 |
+
 ### `ScfaLibrary_` functions
 
 | Function | What it does | Since |
 |---|---|---|
-| [`ScfaLibrary_HasMap`](lua/ScfaLibrary.md#scfalibrary_hasmap) | Whether the game can see the map's files.<br><sub>Arguments: `folder: string` · Returns: `boolean`</sub> | next release |
+| [`ScfaLibrary_HasMap`](lua/ScfaLibrary.md#scfalibrary_hasmap) | Whether the game can see the map's files.<br><sub>Arguments: `folder: string` · Returns: `boolean`</sub> | 2026.12.005 |
 
 ### `ScfaLogs_` functions
 
@@ -259,31 +331,30 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 
 | Function | What it does | Since |
 |---|---|---|
-| [`ScfaNet_Graph`](lua/ScfaNet.md#scfanet_graph) | The net graph's numbers now: net_Graph's level, and the lockstep driver's beats and waits or a server game's view buffer, lanes and prediction.<br><sub>Returns: `table`</sub> | next release |
 | [`ScfaNet_Links`](lua/ScfaNet.md#scfanet_links) | How this game's players are linked: the session's mode, who runs the links, and each link's numbers.<br><sub>Returns: `table`</sub> | 2026.12.001 |
 | [`ScfaNet_PeerStyle`](lua/ScfaNet.md#scfanet_peerstyle) | A lobby player's own name colour (rrggbb), or nil.<br><sub>Arguments: `id: string` · Returns: `string`</sub> | 2026.12.001 |
-| [`ScfaNet_ReconnectPeer`](lua/ScfaNet.md#scfanet_reconnectpeer) | Request a reconnect for one native link using its text ID from ScfaNet_Links.<br><sub>Arguments: `id: string` · Returns: `boolean`</sub> | next release |
+| [`ScfaNet_ReconnectPeer`](lua/ScfaNet.md#scfanet_reconnectpeer) | Request a reconnect for one native link using its text ID from ScfaNet_Links.<br><sub>Arguments: `id: string` · Returns: `boolean`</sub> | 2026.12.005 |
 
 ### `ScfaPhoneShare_` functions
 
 | Function | What it does | Since |
 |---|---|---|
-| [`ScfaPhoneShare_ApkState`](lua/ScfaPhoneShare.md#scfaphoneshare_apkstate) | {state, path, name, source, error, received, total}.<br><sub>Returns: `table`</sub> | next release |
-| [`ScfaPhoneShare_CancelApk`](lua/ScfaPhoneShare.md#scfaphoneshare_cancelapk) | Stops an active APK download, keeping the .part file for resume. | next release |
-| [`ScfaPhoneShare_PrepareApk`](lua/ScfaPhoneShare.md#scfaphoneshare_prepareapk) | Finds a local/cached APK or downloads the latest release APK from GitHub.<br><sub>Returns: `boolean`</sub> | next release |
+| [`ScfaPhoneShare_ApkState`](lua/ScfaPhoneShare.md#scfaphoneshare_apkstate) | {state, path, name, source, error, received, total}.<br><sub>Returns: `table`</sub> | 2026.12.005 |
+| [`ScfaPhoneShare_CancelApk`](lua/ScfaPhoneShare.md#scfaphoneshare_cancelapk) | Stops an active APK download, keeping the .part file for resume. | 2026.12.005 |
+| [`ScfaPhoneShare_PrepareApk`](lua/ScfaPhoneShare.md#scfaphoneshare_prepareapk) | Finds a local/cached APK or downloads the latest release APK from GitHub.<br><sub>Returns: `boolean`</sub> | 2026.12.005 |
 | [`ScfaPhoneShare_Qr`](lua/ScfaPhoneShare.md#scfaphoneshare_qr) | A QR code of the text: {size, rows}, each row a string of # (dark) and . (light); nil and why when it's too long.<br><sub>Arguments: `text: string` · Returns: `code: table`, `why: string`</sub> | 2026.12.004 |
 | [`ScfaPhoneShare_Start`](lua/ScfaPhoneShare.md#scfaphoneshare_start) | Shares Forged Alliance's and FAF's game files with the Android app on this network (ScfaPhoneShare_State), and the mods in the mounted folders with their list; ScfaPhoneShare_Start('apk') shares only the ready APK. True and the mods it leaves out with why, or false and why not.<br><sub>Arguments: `uiMods: table \| string`, `folders: table` · Returns: `ok: boolean`, `result: table \| string`</sub> | 2026.12.004 |
-| [`ScfaPhoneShare_State`](lua/ScfaPhoneShare.md#scfaphoneshare_state) | {running, apkOnly, stopped, port, pin, phone, sent, filesSent, total, files, hasApk, apkSize, apkSent, apkDownloaded, announcing, addresses}.<br><sub>Returns: `table`</sub> | 2026.12.004 |
+| [`ScfaPhoneShare_State`](lua/ScfaPhoneShare.md#scfaphoneshare_state) | {running, apkOnly, stopped, port, pin, phone, sent, filesSent, total, files, hasApk, apkSize, apkSent, apkDownloaded, activeDownloads, idleSeconds, finished, cancelled, hasPlan, plannedTotal, plannedSent, plannedFiles, announcing, addresses}.<br><sub>Returns: `table`</sub> | 2026.12.004 |
 | [`ScfaPhoneShare_Stop`](lua/ScfaPhoneShare.md#scfaphoneshare_stop) | Stops the share; a transfer under way ends. | 2026.12.004 |
 
 ### `ScfaProfile_` functions
 
 | Function | What it does | Since |
 |---|---|---|
-| [`ScfaProfile_Answer`](lua/ScfaProfile.md#scfaprofile_answer) | What became of the last file dialog, once: {chosen=, why=, data=}; nil until then.<br><sub>Returns: `table`</sub> | next release |
-| [`ScfaProfile_Export`](lua/ScfaProfile.md#scfaprofile_export) | Asks where to save a profile; ScfaProfile_Answer() says when it is.<br><sub>Arguments: `name: string`, `table: table` · Returns: `ok: boolean`, `why: string`</sub> | next release |
-| [`ScfaProfile_Import`](lua/ScfaProfile.md#scfaprofile_import) | Asks for a saved profile; ScfaProfile_Answer() has it then.<br><sub>Returns: `ok: boolean`, `why: string`</sub> | next release |
-| [`ScfaProfile_Platform`](lua/ScfaProfile.md#scfaprofile_platform) | 'windows', 'linux', 'macos' or 'android'.<br><sub>Returns: `string`</sub> | next release |
+| [`ScfaProfile_Answer`](lua/ScfaProfile.md#scfaprofile_answer) | What became of the last file dialog, once: {chosen=, why=, data=}; nil until then.<br><sub>Returns: `table`</sub> | 2026.12.005 |
+| [`ScfaProfile_Export`](lua/ScfaProfile.md#scfaprofile_export) | Asks where to save a profile; ScfaProfile_Answer() says when it is.<br><sub>Arguments: `name: string`, `table: table` · Returns: `ok: boolean`, `why: string`</sub> | 2026.12.005 |
+| [`ScfaProfile_Import`](lua/ScfaProfile.md#scfaprofile_import) | Asks for a saved profile; ScfaProfile_Answer() has it then.<br><sub>Returns: `ok: boolean`, `why: string`</sub> | 2026.12.005 |
+| [`ScfaProfile_Platform`](lua/ScfaProfile.md#scfaprofile_platform) | 'windows', 'linux', 'macos' or 'android'.<br><sub>Returns: `string`</sub> | 2026.12.005 |
 
 ### `ScfaSave_` functions
 
@@ -306,37 +377,39 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 
 | Function | What it does | Since |
 |---|---|---|
-| [`ScfaSimProbe_Parse`](lua/ScfaSimProbe.md#scfasimprobe_parse) | A probe curve's text as a table (build, cpu, cpus, time, seconds, gcBase, gcPerByte, steps), or nil.<br><sub>Arguments: `text: string` · Returns: `table`</sub> | next release |
-| [`ScfaSimProbe_Start`](lua/ScfaSimProbe.md#scfasimprobe_start) | Measures this PC's sim speed in the background.<br><sub>Returns: `boolean`</sub> | next release |
-| [`ScfaSimProbe_State`](lua/ScfaSimProbe.md#scfasimprobe_state) | The sim-speed probe: running, step, steps, elapsed, finished, outcome, curve, stale.<br><sub>Returns: `table`</sub> | next release |
+| [`ScfaSimProbe_Parse`](lua/ScfaSimProbe.md#scfasimprobe_parse) | A probe curve's text as a table (build, cpu, cpus, time, seconds, gcBase, gcPerByte, steps), or nil.<br><sub>Arguments: `text: string` · Returns: `table`</sub> | 2026.12.005 |
+| [`ScfaSimProbe_Start`](lua/ScfaSimProbe.md#scfasimprobe_start) | Measures this PC's sim speed in the background.<br><sub>Returns: `boolean`</sub> | 2026.12.005 |
+| [`ScfaSimProbe_State`](lua/ScfaSimProbe.md#scfasimprobe_state) | The sim-speed probe: running, step, steps, elapsed, finished, outcome, curve, cpuScore, stale.<br><sub>Returns: `table`</sub> | 2026.12.005 |
 
 ### `ScfaSimSpeed_` functions
 
 | Function | What it does | Since |
 |---|---|---|
-| [`ScfaSimSpeed_Busy`](lua/ScfaSimSpeed.md#scfasimspeed_busy) | A sim-speed prediction is being made; ask ScfaSimSpeed_Predict again when it is done.<br><sub>Returns: `boolean`</sub> | next release |
-| [`ScfaSimSpeed_NoteGame`](lua/ScfaSimSpeed.md#scfasimspeed_notegame) | The game now starting (players, ai, mapSize), so its end refines this PC's curve.<br><sub>Arguments: `game: table`</sub> | next release |
-| [`ScfaSimSpeed_Predict`](lua/ScfaSimSpeed.md#scfasimspeed_predict) | The sim speed the players' probe curves predict for a game (count, curves, players, ai, mapSize, requested, lag), from similar reference games; nil without them.<br><sub>Arguments: `game: table` · Returns: `table`</sub> | next release |
+| [`ScfaSimSpeed_Busy`](lua/ScfaSimSpeed.md#scfasimspeed_busy) | A sim-speed prediction is being made; and one is being made or finished. Ask ScfaSimSpeed_Predict again when it is done.<br><sub>Returns: `boolean`, `boolean`</sub> | 2026.12.005 |
+| [`ScfaSimSpeed_NoteGame`](lua/ScfaSimSpeed.md#scfasimspeed_notegame) | The game now starting (players, ai, mapSize, map, simMods), so its end refines this PC's curve.<br><sub>Arguments: `game: table`</sub> | 2026.12.005 |
+| [`ScfaSimSpeed_Predict`](lua/ScfaSimSpeed.md#scfasimspeed_predict) | The sim speed the players' probe curves predict for a game (count, curves, players, ai, mapSize, requested, lag), from similar reference games; nil without them.<br><sub>Arguments: `game: table` · Returns: `table`</sub> | 2026.12.005 |
 
 ### `ScfaUi_` functions
 
 | Function | What it does | Since |
 |---|---|---|
-| [`ScfaUi_Backdrop`](lua/ScfaUi.md#scfaui_backdrop) | The glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels, and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.<br><sub>Arguments: `areas: table` · Returns: `boolean`</sub> | next release |
+| [`ScfaUi_Backdrop`](lua/ScfaUi.md#scfaui_backdrop) | The glass panels whose world is drawn blurred, each { left, top, right, bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in units of the interface (gentle 1: a weaker blur, for all of them), and the control of each, whose transitions the blur follows; returns whether the last frame drew a world behind the interface.<br><sub>Arguments: `areas: table` · Returns: `boolean`</sub> | 2026.12.005 |
 | [`ScfaUi_Box`](lua/ScfaUi.md#scfaui_box) | A rounded box, as a texture path.<br><sub>Arguments: `widthPixels: number`, `heightPixels: number`, `radiusPixels: number`, `fill: string`, `border: string` (optional), `borderWidth: number` (optional) · Returns: `string`</sub> | 2026.12.001 |
-| [`ScfaUi_BusyBox`](lua/ScfaUi.md#scfaui_busybox) | Where the box the engine shows while the window stalls hangs (under control; the screen's top middle when nil), its words and its look.<br><sub>Arguments: `control: Control \| nil`, `text: string`, `remastered: boolean`, `lightArgb: number`</sub> | next release |
+| [`ScfaUi_BusyBox`](lua/ScfaUi.md#scfaui_busybox) | Where the box the engine shows while the window stalls hangs (under control; the screen's top middle when nil), its words and its look.<br><sub>Arguments: `control: Control \| nil`, `text: string`, `remastered: boolean`, `lightArgb: number`</sub> | 2026.12.005 |
 | [`ScfaUi_Corner`](lua/ScfaUi.md#scfaui_corner) | One rounded corner (0 top left, clockwise), as a texture path.<br><sub>Arguments: `corner: number`, `radiusPixels: number`, `fill: string`, `border: string` (optional), `borderWidth: number` (optional) · Returns: `string`</sub> | 2026.12.001 |
-| [`ScfaUi_Edges`](lua/ScfaUi.md#scfaui_edges) | For each shown control whose layout reads, seven entries in out (control, left, top, right, bottom, depth, alpha); changed when out held other values; gone counts destroyed controls and, with ownerKey, those whose field ownerKey is no longer owner.<br><sub>Arguments: `controls: table`, `out: table`, `ownerKey: string` (optional), `owner: any` (optional) · Returns: `changed: boolean`, `shown: number`, `gone: number`</sub> | next release |
-| [`ScfaUi_FrameOnChange`](lua/ScfaUi.md#scfaui_frameonchange) | Calls control's OnFrame only when a control ScfaUi_Edges read changed or was shown or hidden, at least once in most + 1 frames, and in the next frame; 0 calls it every frame again.<br><sub>Arguments: `control: Control`, `most: number`</sub> | next release |
-| [`ScfaUi_GraphBars`](lua/ScfaUi.md#scfaui_graphbars) | Whether ui_GraphBars is on: the net graph draws its bars as one GPU shape list per lane.<br><sub>Returns: `boolean`</sub> | next release |
+| [`ScfaUi_Edges`](lua/ScfaUi.md#scfaui_edges) | For each shown control whose layout reads, seven entries in out (control, left, top, right, bottom, depth, alpha); changed when out held other values; gone counts destroyed controls and, with ownerKey, those whose field ownerKey is no longer owner.<br><sub>Arguments: `controls: table`, `out: table`, `ownerKey: string` (optional), `owner: any` (optional) · Returns: `changed: boolean`, `shown: number`, `gone: number`</sub> | 2026.12.005 |
+| [`ScfaUi_FrameOnChange`](lua/ScfaUi.md#scfaui_frameonchange) | Calls control's OnFrame only when a control ScfaUi_Edges read changed or was shown or hidden, at least once in most + 1 frames, and in the next frame; 0 calls it every frame again.<br><sub>Arguments: `control: Control`, `most: number`</sub> | 2026.12.005 |
+| [`ScfaUi_GraphBars`](lua/ScfaUi.md#scfaui_graphbars) | Whether ui_GraphBars is on: Bitmap:SetBars bars are drawn as one GPU shape list per lane.<br><sub>Returns: `boolean`</sub> | 2026.12.005 |
 | [`ScfaUi_Icon`](lua/ScfaUi.md#scfaui_icon) | An icon drawn from SVG elements, as a texture path.<br><sub>Arguments: `svgElements: string`, `sizePixels: number`, `color: string`, `strokeWidth: number` (optional), `viewBox: number` (optional) · Returns: `string`</sub> | 2026.12.001 |
-| [`ScfaUi_LoadingInfo`](lua/ScfaUi.md#scfaui_loadinginfo) | The game that is loading: { replay, multiplayer, saved, player = this player's name, scenario = its scenario table, armies = { each army's setup, in order } }; nil when no game loads.<br><sub>Returns: `table`</sub> | next release |
-| [`ScfaUi_NativeLayout`](lua/ScfaUi.md#scfaui_nativelayout) | Whether ui.lua solves the layout of its builds in the engine (ui_NativeLayout).<br><sub>Returns: `boolean`</sub> | next release |
-| [`ScfaUi_QuietFrames`](lua/ScfaUi.md#scfaui_quietframes) | Whether ui_QuietFrames leaves out calls now; wake = true counts a change only Lua knows of, so every control that asked (ScfaUi_FrameOnChange) is called in the next frame.<br><sub>Arguments: `wake: boolean` (optional) · Returns: `boolean`</sub> | next release |
-| [`ScfaUi_ShapesActive`](lua/ScfaUi.md#scfaui_shapesactive) | Whether Bitmap:SetShapes layers are drawn on this renderer; without it a bitmap draws its texture instead.<br><sub>Returns: `boolean`</sub> | next release |
-| [`ScfaUi_ShapeScale`](lua/ScfaUi.md#scfaui_shapescale) | Screen pixels per design unit for every Bitmap:SetShapes layer (the interface's scale), set when given.<br><sub>Arguments: `scale: number` (optional) · Returns: `number`</sub> | next release |
-| [`ScfaUi_SolveLayout`](lua/ScfaUi.md#scfaui_solvelayout) | The edges of a ui.lua build solved in one call: 19 rule numbers per node, the root's 6 and 4 inputs per node, 6 numbers per node into out.<br><sub>Arguments: `rules: table`, `inputs: table`, `scale: number`, `out: table` · Returns: `boolean`</sub> | next release |
-| [`ScfaUi_Svg`](lua/ScfaUi.md#scfaui_svg) | SVG documents drawn at that size, each blurred and faded on its own and laid over each other, as a texture path.<br><sub>Arguments: `widthPixels: number`, `heightPixels: number`, `layers: table` · Returns: `string`</sub> | next release |
+| [`ScfaUi_InterfaceSize`](lua/ScfaUi.md#scfaui_interfacesize) | A unit of the interface is so many pixels of the picture from here on, 1 by default: root frames, layouts, events and the world view's functions count in units. Nil where Lua enlarges the interface itself (ui_EngineUnits 0). Absent on the original executable.<br><sub>Arguments: `pixels: number` (optional) · Returns: `number`, `boolean`</sub> | 2027.01.001 |
+| [`ScfaUi_LoadingInfo`](lua/ScfaUi.md#scfaui_loadinginfo) | The game that is loading: { replay, multiplayer, saved, player = this player's name, scenario = its scenario table, armies = { each army's setup, in order } }; nil when no game loads.<br><sub>Returns: `table`</sub> | 2026.12.005 |
+| [`ScfaUi_NativeLayout`](lua/ScfaUi.md#scfaui_nativelayout) | Whether ui.lua solves the layout of its builds in the engine (ui_NativeLayout).<br><sub>Returns: `boolean`</sub> | 2026.12.005 |
+| [`ScfaUi_QuietFrames`](lua/ScfaUi.md#scfaui_quietframes) | Whether ui_QuietFrames leaves out calls now; wake = true counts a change only Lua knows of, so every control that asked (ScfaUi_FrameOnChange) is called in the next frame.<br><sub>Arguments: `wake: boolean` (optional) · Returns: `boolean`</sub> | 2026.12.005 |
+| [`ScfaUi_SetIcons`](lua/ScfaUi.md#scfaui_seticons) | The launcher's icons, SVG elements by name, for Bitmap:SetPicture('icon_&lt;name&gt;').<br><sub>Arguments: `icons: table`</sub> | 2026.12.007 |
+| [`ScfaUi_ShapesActive`](lua/ScfaUi.md#scfaui_shapesactive) | Whether Bitmap:SetShapes layers are drawn on this renderer; without it a bitmap draws its texture instead.<br><sub>Returns: `boolean`</sub> | 2026.12.005 |
+| [`ScfaUi_ShapeScale`](lua/ScfaUi.md#scfaui_shapescale) | Units of the interface per design unit for every Bitmap:SetShapes layer (the scale that Lua multiplies by), set when given.<br><sub>Arguments: `scale: number` (optional) · Returns: `number`</sub> | 2026.12.005 |
+| [`ScfaUi_SolveLayout`](lua/ScfaUi.md#scfaui_solvelayout) | The edges of a ui.lua build solved in one call: 19 rule numbers per node, the root's 6 and 4 inputs per node, 6 numbers per node into out.<br><sub>Arguments: `rules: table`, `inputs: table`, `scale: number`, `out: table` · Returns: `boolean`</sub> | 2026.12.005 |
+| [`ScfaUi_Svg`](lua/ScfaUi.md#scfaui_svg) | SVG documents drawn at that size, each blurred and faded on its own and laid over each other, as a texture path.<br><sub>Arguments: `widthPixels: number`, `heightPixels: number`, `layers: table` · Returns: `string`</sub> | 2026.12.005 |
 
 ### `ScfaUpdate_` functions
 
@@ -358,16 +431,26 @@ The player's side: the screen, the launcher, the lobby, replays. UI mods call th
 
 | Function | What it does | Since |
 |---|---|---|
-| [`Touch_ReadsRightButton`](lua/Touch.md#touch_readsrightbutton) | Whether a control's handler of a click reads the right button (event.Modifiers.Right), so that a finger's rest on the control is a right click also while its tip shows. False for what is no script function. Engine addition (issue #480).<br><sub>Arguments: `handler: function` · Returns: `boolean`</sub> | next release |
+| [`Touch_ReadsRightButton`](lua/Touch.md#touch_readsrightbutton) | Whether a control's handler of a click reads the right button (event.Modifiers.Right), so that a finger's rest on the control is a right click also while its tip shows. False for what is no script function. Engine addition (issue #480).<br><sub>Arguments: `handler: function` · Returns: `boolean`</sub> | 2026.12.005 |
 | [`Touch_Screen`](lua/Touch.md#touch_screen) | Whether the game takes a touch screen's fingers itself, as on a phone, so that the touch schemes (Touch_SetScheme) apply. Engine addition (issue #480).<br><sub>Returns: `boolean`</sub> | 2026.12.004 |
 | [`Touch_SetFingers`](lua/Touch.md#touch_setfingers) | Whether this game's touch screen fingers act as in the menus (a tap clicks, a drag scrolls a list), as for a game shown behind the menus, or as in a game. Outside a game they act as in the menus. Engine addition (issue #480).<br><sub>Arguments: `menu: boolean`</sub> | 2026.12.004 |
 | [`Touch_SetHud`](lua/Touch.md#touch_sethud) | The UI factor of the session's HUD, by which the touch scheme Griff sizes its handle. Engine addition (issue #480).<br><sub>Arguments: `factor: number`</sub> | 2026.12.004 |
+| [`Touch_SetMenuBoxes`](lua/Touch.md#touch_setmenuboxes) | Screen-pixel boxes of open in-game dialogs and panels whose touch gestures use menu fingers (tap, slider drag, scroll/fling) instead of game fingers.<br><sub>Arguments: `left`, `top`, `right`, `bottom`, `...`</sub> | 2026.12.006 |
 | [`Touch_SetScheme`](lua/Touch.md#touch_setscheme) | How a touch screen's fingers play from now on: 'griff' (the touch scheme Griff), 'griff_enhanced' (Griff with what is being tried out in it), 'mouse' (a finger as the mouse) or 'off' (SDL's mouse, as on a desktop). Griff's pieces in FAF's UI come with the next game's UI. Engine addition (issue #480).<br><sub>Arguments: `scheme: string`</sub> | 2026.12.004 |
-| [`Touch_TipShown`](lua/Touch.md#touch_tipshown) | Whether a hover tip shows, FAF's tooltip or the launcher's tip: one that a finger held on the screen stays after the lift until the next finger comes, and the rest that read it clicks nothing, unless the right click of the tip's control does something of its own (rightClicks). Engine addition (issue #480).<br><sub>Arguments: `shown: boolean`, `rightClicks: boolean`</sub> | next release |
+| [`Touch_TipShown`](lua/Touch.md#touch_tipshown) | Whether a hover tip shows, FAF's tooltip or the launcher's tip: one that a finger held on the screen stays after the lift until the next finger comes, and the rest that read it clicks nothing, unless the right click of the tip's control does something of its own (rightClicks). Engine addition (issue #480).<br><sub>Arguments: `shown: boolean`, `rightClicks: boolean`</sub> | 2026.12.005 |
 
 ### UserUnit
 
 | Function | What it does | Since |
 |---|---|---|
 | [`UserUnit:ClearSelectionBracketPositionOverride`](lua/UserUnit.md#userunitclearselectionbracketpositionoverride) | Clear selection bracket center position override | 2026.11.016 |
+| [`UserUnit:GetRegenRate`](lua/UserUnit.md#userunitgetregenrate) | The health the unit gets back each second; nil for an enemy's unit. Engine addition.<br><sub>Returns: `number`</sub> | 2026.12.006 |
+| [`UserUnit:IsCapturable`](lua/UserUnit.md#userunitiscapturable) | Whether the unit can be captured now. Engine addition.<br><sub>Returns: `boolean`</sub> | 2026.12.006 |
 | [`UserUnit:SetSelectionBracketPositionOverride`](lua/UserUnit.md#userunitsetselectionbracketpositionoverride) | Override selection bracket center position<br><sub>Arguments: `position: Vector`</sub> | 2026.11.016 |
+
+## Functions of the game that this engine changed (2)
+
+| Function | What changed | Since |
+|---|---|---|
+| [`CopyCurrentReplay`](lua/globals-interface.md#copycurrentreplay) | copies the match that played last from the file it was recorded to, also when `/savereplay` chose that file. Before, it copied the profile's LastGame file, which could be an older match. It returns false when that match has no file on this computer or is still being recorded. | 2026.12.008 |
+| [`GetSpecialFiles`](lua/globals-interface.md#getspecialfiles) | the table also has `info`: by profile, at each name's place in `files`, the record that `GetSpecialFileInfo` returns for that file. A window that shows dates needs no call for each file. | 2026.12.007 |

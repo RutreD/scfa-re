@@ -7,15 +7,19 @@
 #include <cstdint>
 #include <string>
 
-// Added in our engine implementation: the screen-space ambient occlusion that darkens the finished 3D world where the
-// geometry closes in (creases, the feet of cliffs and buildings, the gaps between units). Ground-truth ambient
-// occlusion (GTAO) from the scene depth alone: the view-space normal comes from depth differences, the horizons from a
-// few depth taps along some screen directions, the result is cleaned with two depth-aware blur passes. The HLSL is
-// shared by Direct3D 11, 12 and Vulkan (the GPU programs of GpuDriven.h; docs/graphics/RENDERER_BACKENDS.md, "Ambient
-// occlusion"); this header holds that source and the pure arithmetic around it so a host test can run it.
+/**
+ * Added in our engine implementation: the screen-space ambient occlusion that darkens the finished 3D world where the
+ * geometry closes in (creases, the feet of cliffs and buildings, the gaps between units). Ground-truth ambient
+ * occlusion (GTAO) from the scene depth alone: the view-space normal comes from depth differences, the horizons from a
+ * few depth taps along some screen directions, the result is cleaned with two depth-aware blur passes. The HLSL is
+ * shared by Direct3D 11, 12 and Vulkan (the GPU programs of GpuDriven.h; docs/graphics/RENDERER_BACKENDS.md, "Ambient
+ * occlusion"); this header holds that source and the pure arithmetic around it so a host test can run it.
+ */
 namespace scfa::gal
 {
-  /** The quality levels of the render feature `ambient_occlusion` (Off is level 0 and draws nothing). */
+  /**
+   * The quality levels of the render feature `ambient_occlusion` (Off is level 0 and draws nothing).
+   */
   enum AmbientOcclusionLevel : std::uint32_t
   {
     kAmbientOcclusionOff = 0,
@@ -25,7 +29,9 @@ namespace scfa::gal
     kAmbientOcclusionLevelCount = 4,
   };
 
-  /** What one level costs: how many directions and steps the horizon search takes, and the resolution it runs at. */
+  /**
+   * What one level costs: how many directions and steps the horizon search takes, and the resolution it runs at.
+   */
   struct AmbientOcclusionQuality
   {
     int slices = 0;       ///< screen directions per pixel (rotated per pixel inside a 4x4 pattern)
@@ -49,12 +55,16 @@ namespace scfa::gal
     }
   }
 
-  /** The inputs of one frame's pass. Lengths are world units, rectangles are pixels of the back buffer. */
+  /**
+   * The inputs of one frame's pass. Lengths are world units, rectangles are pixels of the back buffer.
+   */
   struct AmbientOcclusionParams
   {
     int level = 0;
-    /// The perspective projection in Direct3D's row-vector form: x scale (m00), y scale (m11), and the depth terms
-    /// (m22, m32) with depth = m22 + m32 / viewZ.
+    /**
+     * The perspective projection in Direct3D's row-vector form: x scale (m00), y scale (m11), and the depth terms
+     * (m22, m32) with depth = m22 + m32 / viewZ.
+     */
     float projectionXScale = 1.0f;
     float projectionYScale = 1.0f;
     float projectionDepthScale = 1.0f;
@@ -63,35 +73,49 @@ namespace scfa::gal
     float rectY = 0.0f;
     float rectWidth = 0.0f;
     float rectHeight = 0.0f;
-    float radius = 1.5f;     ///< world units the horizon search reaches
-    float intensity = 1.0f;  ///< 1 = the occlusion as computed; more darkens further
-    float power = 1.6f;      ///< shapes the occlusion: more contrast in the creases, less on open ground
-    /// Added in our engine implementation: the depth part of a tap's distance counts (1 + this) times in its falloff,
-    /// so neighbours far in front or behind (needles, leaves) stop counting sooner.
+    float radius = 1.5f;    ///< world units the horizon search reaches
+    float intensity = 1.0f; ///< 1 = the occlusion as computed; more darkens further
+    float power = 1.6f;     ///< shapes the occlusion: more contrast in the creases, less on open ground
+    /**
+     * Added in our engine implementation: the depth part of a tap's distance counts (1 + this) times in its falloff,
+     * so neighbours far in front or behind (needles, leaves) stop counting sooner.
+     */
     float thinOccluders = 2.0f;
     int halfResolution = -1; ///< -1 the level's choice, 0 full, 1 half
-    /// The blur's wide taps and the smoothing count while the surface bends by less than this inside their span: the
-    /// change of the surface's slope (the tangent of its tilt to the view plane), measured as the second difference of
-    /// the inverse depth. Rolling ground and a coarse mesh's facets stay under it; a crease, a wall's foot and a
-    /// silhouette are over it.
+    /**
+     * The blur's wide taps and the smoothing count while the surface bends by less than this inside their span: the
+     * change of the surface's slope (the tangent of its tilt to the view plane), measured as the second difference of
+     * the inverse depth. Rolling ground and a coarse mesh's facets stay under it; a crease, a wall's foot and a
+     * silhouette are over it.
+     */
     float planeTolerance = 0.35f;
-    /// World units the last blur reaches over smooth ground, beyond its five core taps, to average the pattern of a
-    /// coarse mesh's triangles away (0: only the core taps, two draws less).
+    /**
+     * World units the last blur reaches over smooth ground, beyond its five core taps, to average the pattern of a
+     * coarse mesh's triangles away (0: only the core taps, two draws less).
+     */
     float smoothReach = 1.5f;
-    /// The horizon search reads the depth at each tap's own screen position, interpolated (inverse depth over the four
-    /// texels, exact on a plane), instead of the texel it rounds to: a rounded tap leaves the slice plane and reads as
-    /// geometry rising above the surface, which darkened open ground by up to 4 % depending on the view angle.
+    /**
+     * The horizon search reads the depth at each tap's own screen position, interpolated (inverse depth over the four
+     * texels, exact on a plane), instead of the texel it rounds to: a rounded tap leaves the slice plane and reads as
+     * geometry rising above the surface, which darkened open ground by up to 4 % depending on the view angle.
+     */
     bool interpolateTaps = true;
-    /// Added in our engine implementation: the last blur goes into the pass's own target
-    /// (`AmbientOcclusionPass::Result`) instead of darkening the colour, for a caller that applies it itself (to the
-    /// sky's share of the light only).
+    /**
+     * Added in our engine implementation: the last blur goes into the pass's own target
+     * (`AmbientOcclusionPass::Result`) instead of darkening the colour, for a caller that applies it itself (to the
+     * sky's share of the light only).
+     */
     bool leaveResult = false;
   };
 
-  /// Added in our engine implementation: the stored occlusion is ao / this (the shader's AO_HEADROOM).
+  /**
+   * Added in our engine implementation: the stored occlusion is ao / this (the shader's AO_HEADROOM).
+   */
   inline constexpr float kAmbientOcclusionHeadroom = 1.25f;
 
-  /** The b0 block of the three programs (all float4, so every backend lays it out alike). */
+  /**
+   * The b0 block of the three programs (all float4, so every backend lays it out alike).
+   */
   struct AmbientOcclusionConstants
   {
     float projection[4]; ///< m00, m11, m22, m32
@@ -104,7 +128,9 @@ namespace scfa::gal
   };
   static_assert(sizeof(AmbientOcclusionConstants) == 112, "seven float4");
 
-  /** Occlusion target size for a back buffer of `width` x `height` pixels. */
+  /**
+   * Occlusion target size for a back buffer of `width` x `height` pixels.
+   */
   [[nodiscard]] inline std::uint32_t AmbientOcclusionTargetExtent(
     const std::uint32_t extent,
     const bool halfRes
@@ -120,7 +146,9 @@ namespace scfa::gal
     return params.halfResolution < 0 ? AmbientOcclusionQualityFor(params.level).halfRes : params.halfResolution != 0;
   }
 
-  /** View-space depth of a depth-buffer value, the inverse of depth = m22 + m32 / z. */
+  /**
+   * View-space depth of a depth-buffer value, the inverse of depth = m22 + m32 / z.
+   */
   [[nodiscard]] inline float AmbientOcclusionViewDepth(
     const AmbientOcclusionParams& params,
     const float depth
@@ -129,8 +157,10 @@ namespace scfa::gal
     return params.projectionDepthBias / (depth - params.projectionDepthScale);
   }
 
-  /** The block for the pass at `level`; `farDepth` is the view depth stored as 1.0 in the occlusion target's depth
-   * channel. */
+  /**
+   * The block for the pass at `level`; `farDepth` is the view depth stored as 1.0 in the occlusion target's depth
+   * channel.
+   */
   [[nodiscard]] inline AmbientOcclusionConstants BuildAmbientOcclusionConstants(
     const AmbientOcclusionParams& params
   ) noexcept
@@ -270,11 +300,14 @@ float AoSampleZ(float2 position, float2 texelSize)
     return AoViewZ(lerp(lerp(d00, d10, w.x), lerp(d01, d11, w.x), w.y));
 }
 
+// Whether a depth is known at a position: up to the middles of the view's outermost pixels.
+float AoInView(float2 position) { return all(position >= uRect.xy + 0.5) && all(position <= uRect.xy + uRect.zw - 0.5) ? 1.0 : 0.0; }
+
 float2 AoComputePS(AoVertex v) : SV_Target0
 {
     int2 aoPixel = AoPixel(v.position);
-    int2 p = int2(float2(aoPixel) * uSize.x);
-    float d = scfa_depth.Load(int3(AoClampToRect(p), 0));
+    int2 p = AoClampToRect(int2(float2(aoPixel) * uSize.x));
+    float d = scfa_depth.Load(int3(p, 0));
     if (d >= 0.99999)
         return float2(AO_OPEN, 1.0);
     float z = AoViewZ(d);
@@ -284,8 +317,13 @@ float2 AoComputePS(AoVertex v) : SV_Target0
     // View-space normal from the depth differences, taking the nearer neighbour on each axis so it does not smear over silhouettes.
     float zl = AoViewZAt(p + int2(-1, 0)); float zr = AoViewZAt(p + int2(1, 0));
     float zu = AoViewZAt(p + int2(0, -1)); float zd = AoViewZAt(p + int2(0, 1));
-    float3 dx = abs(zr - z) < abs(zl - z) ? AoViewPosAt(p + int2(1, 0), zr) - P : P - AoViewPosAt(p + int2(-1, 0), zl);
-    float3 dy = abs(zd - z) < abs(zu - z) ? AoViewPosAt(p + int2(0, 1), zd) - P : P - AoViewPosAt(p + int2(0, -1), zu);
+    int2 firstPixel = int2(uRect.xy);
+    int2 lastPixel = int2(uRect.xy + uRect.zw) - 1;
+    // At the view's edge the neighbour outside of it reads as this pixel's own depth: there the one inside counts, if it is of this surface.
+    bool right = p.x <= firstPixel.x ? abs(zr - z) < 0.05 * z : (p.x < lastPixel.x ? abs(zr - z) < abs(zl - z) : abs(zl - z) >= 0.05 * z);
+    bool down = p.y <= firstPixel.y ? abs(zd - z) < 0.05 * z : (p.y < lastPixel.y ? abs(zd - z) < abs(zu - z) : abs(zu - z) >= 0.05 * z);
+    float3 dx = right ? AoViewPosAt(p + int2(1, 0), zr) - P : P - AoViewPosAt(p + int2(-1, 0), zl);
+    float3 dy = down ? AoViewPosAt(p + int2(0, 1), zd) - P : P - AoViewPosAt(p + int2(0, -1), zu);
     float3 N = cross(dx, dy);
     float nl = length(N);
     if (nl < 1.0e-12)
@@ -315,14 +353,17 @@ float2 AoComputePS(AoVertex v) : SV_Target0
     scfa_depth.GetDimensions(depthSize.x, depthSize.y);
     float2 texelSize = 1.0 / depthSize;
     float visibility = 0.0;
+    float3 sideVec = normalize(cross(V, float3(0.0, 1.0, 0.0)));
+    float3 upVec = cross(sideVec, V);
     [loop] for (int slice = 0; slice < slices; slice++)
     {
         float phi = (float(slice) + noiseSlice) / float(slices) * AO_PI;
         float sinPhi, cosPhi;
         sincos(phi, sinPhi, cosPhi);
-        float2 omega = float2(cosPhi, -sinPhi);
-        float3 directionVec = float3(cosPhi, sinPhi, 0.0);
-        float3 orthoDirectionVec = directionVec - dot(directionVec, V) * V;
+        // The slices stand evenly around the line of sight, not around the view's axis: away from the middle of the picture those differ, and
+        // slices that crowd to one side darken an open slope. The taps go where the slice crosses the screen.
+        float3 orthoDirectionVec = cosPhi * sideVec + sinPhi * upVec;
+        float2 omega = normalize(orthoDirectionVec.xy - orthoDirectionVec.z * P.xy / P.z) * float2(1.0, -1.0);
         float3 axisVec = normalize(cross(orthoDirectionVec, V));
         float3 projectedNormal = N - axisVec * dot(N, axisVec);
         float projectedLength = length(projectedNormal);
@@ -363,8 +404,9 @@ float2 AoComputePS(AoVertex v) : SV_Target0
             // The falloff counts the depth difference (1 + uSize.z) times: a tap far in front is thin, not a wall.
             float reach0 = length(float3(delta0.xy, delta0.z * (1.0 + uSize.z)));
             float reach1 = length(float3(delta1.xy, delta1.z * (1.0 + uSize.z)));
-            shc0 = lerp(low0, shc0, saturate(reach0 * falloffMul + falloffAdd));
-            shc1 = lerp(low1, shc1, saturate(reach1 * falloffMul + falloffAdd));
+            // Nothing is known past the edge of the view: such a tap finds nothing.
+            shc0 = lerp(low0, shc0, saturate(reach0 * falloffMul + falloffAdd) * AoInView(s0));
+            shc1 = lerp(low1, shc1, saturate(reach1 * falloffMul + falloffAdd) * AoInView(s1));
             horizonCos0 = max(horizonCos0, shc0);
             horizonCos1 = max(horizonCos1, shc1);
         }
@@ -471,7 +513,9 @@ float4 AoCompositePS(AoVertex v) : SV_Target0
 }
 )hlsl";
 
-  /** The source a backend compiles (the registers are the GPU-driven binding model's t4 and t6). */
+  /**
+   * The source a backend compiles (the registers are the GPU-driven binding model's t4 and t6).
+   */
   [[nodiscard]] inline std::string AmbientOcclusionSource()
   {
     return std::string(kAmbientOcclusionSource);

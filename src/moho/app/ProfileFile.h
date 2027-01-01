@@ -14,7 +14,9 @@ struct lua_State;
 
 namespace moho::profile_file
 {
-  /** A file larger than this is no profile. */
+  /**
+   * A file larger than this is no profile.
+   */
   constexpr std::size_t kLargestFile = 8 * 1024 * 1024;
 
   /**
@@ -24,6 +26,8 @@ namespace moho::profile_file
    */
   [[nodiscard]] std::expected<std::string, std::string> TableText(lua_State* L, int index);
 
-  /** Pushes the table `text` holds, TableText's or written by hand; on an error nothing is pushed. */
+  /**
+   * Pushes the table `text` holds, TableText's or written by hand; on an error nothing is pushed.
+   */
   [[nodiscard]] std::expected<void, std::string> PushTable(lua_State* L, const std::string& text);
 } // namespace moho::profile_file

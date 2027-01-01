@@ -9,13 +9,15 @@ scfa_lint_archive(actionlint
   macos-arm64 actionlint_<release>_darwin_arm64.tar.gz
   windows-arm64 actionlint_<release>_windows_arm64.zip
   windows-x64 actionlint_<release>_windows_amd64.zip)
-# actionlint does not know two things of GitHub yet: `uses: $/<path>`, the action of the workflow's own commit, and
-# `cache-mode`. Both are ignored by their error, nothing else.
+# actionlint does not know three things of GitHub yet: `uses: $/<path>`, the action of the workflow's own commit,
+# `cache-mode`, and the names of the newest computers. They are ignored by their error, nothing else. A name with a typing
+# error is still found: ToolRules.CopiesInWorkflowsAreEqual holds each to the rows `runner` of cmake/settings/tools.cmake.
 scfa_lint_check(actionlint
   FINDING "^([^:]+):([0-9]+):[0-9]+: (.*)$"
   COMMAND <actionlint>/actionlint -oneline -no-color -shellcheck <programs>/bin/shellcheck -pyflakes=
     -ignore "specifying.action..[$]/[.]github/actions/"
-    -ignore "unexpected key \"cache-mode\" for \"(workflow|job)\" section")
+    -ignore "unexpected key \"cache-mode\" for \"(workflow|job)\" section"
+    -ignore "label \"(ubuntu|xcode)-[0-9.]+(-arm)?\" is unknown")
 scfa_lint_check(zizmor
   FINDING "^::[a-z]+ file=([^,]+),line=([0-9]+),title=(.*)$"
   COMMAND <programs>/bin/zizmor --offline --persona auditor --config .github/zizmor.yml --no-progress --quiet

@@ -1,5 +1,6 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "lua/LuaJoinedOps.h"
 #include "lua/LuaUndump.h"
 
 #include <cstddef>
@@ -42,31 +43,39 @@ namespace LuaPlus
       void* writerData;      // DumpState::data
     };
 
-    /// The four bytes every binary chunk opens with, and the same literal
-    /// `LuaLoadSignature` matches on the way back in.
+    /**
+     * The four bytes every binary chunk opens with, and the same literal
+     * `LuaLoadSignature` matches on the way back in.
+     */
     constexpr char kLuaChunkSignature[] = "\x1BLua";
 
-    /// Version and format halves of the word `LuaLoadChunkHeader` rebuilds
-    /// as `format | (version << 8)` and requires to equal 0x0501.
+    /**
+     * Version and format halves of the word `LuaLoadChunkHeader` rebuilds
+     * as `format | (version << 8)` and requires to equal 0x0501.
+     */
     constexpr int kLuaChunkVersion = 5;
     constexpr int kLuaChunkFormat = 1;
 
-    /// Instruction field widths, checked byte for byte by the loader's
-    /// `LuaTestTypeSize(6/8/9/9, ..., "OP"/"A"/"B"/"C")` calls.
+    /**
+     * Instruction field widths, checked byte for byte by the loader's
+     * `LuaTestTypeSize(6/8/9/9, ..., "OP"/"A"/"B"/"C")` calls.
+     */
     constexpr int kLuaInstructionSizeOp = 6;
     constexpr int kLuaInstructionSizeA = 8;
     constexpr int kLuaInstructionSizeB = 9;
     constexpr int kLuaInstructionSizeC = 9;
 
-    /// Upstream's `TEST_NUMBER`: a multiple of pi big enough that a format
-    /// mismatch cannot survive the round trip. Held and loaded with `movss`; as
-    /// a `float` it lands exactly on 31415926, which is the integer the loader
-    /// compares against.
-    ///
-    /// Spelled `float` explicitly: the dump format is 4-byte numbers no matter
-    /// how `lua_Number` is configured (src/CMakeLists.txt defines
-    /// LUA_NUMBER=float), and a `lua_Number`-typed dump under a double build
-    /// wrote 8-byte numbers that `LuaLoadChunkHeader` (it demands 4) rejects.
+    /**
+     * Upstream's `TEST_NUMBER`: a multiple of pi big enough that a format
+     * mismatch cannot survive the round trip. Held and loaded with `movss`; as
+     * a `float` it lands exactly on 31415926, which is the integer the loader
+     * compares against.
+     *
+     * Spelled `float` explicitly: the dump format is 4-byte numbers no matter
+     * how `lua_Number` is configured (src/CMakeLists.txt defines
+     * LUA_NUMBER=float), and a `lua_Number`-typed dump under a double build
+     * wrote 8-byte numbers that `LuaLoadChunkHeader` (it demands 4) rejects.
+     */
     constexpr float kLuaNumberFormatProbe = static_cast<float>(3.14159265358979323846e7);
 
     /**
@@ -82,7 +91,9 @@ namespace LuaPlus
       (void)(*dumpState->write)(dumpState->state, block, size, dumpState->writerData);
     }
 
-    /// Upstream's `DumpByte`; inlined everywhere.
+    /**
+     * Upstream's `DumpByte`; inlined everywhere.
+     */
     void LuaDumpByte(
       const int value,
       DumpState* const dumpState
@@ -92,7 +103,9 @@ namespace LuaPlus
       LuaDumpBlock(&byteValue, sizeof(byteValue), dumpState);
     }
 
-    /// Upstream's `DumpInt`; inlined everywhere.
+    /**
+     * Upstream's `DumpInt`; inlined everywhere.
+     */
     void LuaDumpInt(
       const int value,
       DumpState* const dumpState
@@ -101,8 +114,10 @@ namespace LuaPlus
       LuaDumpBlock(&value, sizeof(value), dumpState);
     }
 
-    /// Upstream's `DumpSize`. Same four bytes as `LuaDumpInt`, but kept distinct because the format declares
-    /// `sizeof(int)` and `sizeof(size_t)` separately and the loader checks both.
+    /**
+     * Upstream's `DumpSize`. Same four bytes as `LuaDumpInt`, but kept distinct because the format declares
+     * `sizeof(int)` and `sizeof(size_t)` separately and the loader checks both.
+     */
     void LuaDumpSize(
       const std::size_t value,
       DumpState* const dumpState
@@ -112,8 +127,10 @@ namespace LuaPlus
       LuaDumpBlock(&size, sizeof(size), dumpState);
     }
 
-    /// Upstream's `DumpNumber`; inlined as a `movss` into the scratch slot
-    /// followed by a 4-byte block write.
+    /**
+     * Upstream's `DumpNumber`; inlined as a `movss` into the scratch slot
+     * followed by a 4-byte block write.
+     */
     void LuaDumpNumber(
       const float value,
       DumpState* const dumpState
@@ -151,7 +168,10 @@ namespace LuaPlus
     )
     {
       LuaDumpInt(prototype->sizecode, dumpState);
-      LuaDumpBlock(prototype->code, static_cast<std::size_t>(prototype->sizecode) * sizeof(Instruction), dumpState);
+      for (int at = 0; at < prototype->sizecode; ++at) {
+        const Instruction instruction = lua::joined_ops::Plain(prototype->code[at]);
+        LuaDumpBlock(&instruction, sizeof(instruction), dumpState);
+      }
     }
 
     /**

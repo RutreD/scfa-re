@@ -41,7 +41,9 @@ namespace moho
      */
     [[nodiscard]] std::uint8_t GetAlphaAt(std::uint32_t x, std::uint32_t y) const override;
 
-    /** Added in our engine implementation: draws a deferred picture's texels the first time they are read. */
+    /**
+     * Added in our engine implementation: draws a deferred picture's texels the first time they are read.
+     */
     void DrawRgba() const;
 
   public:

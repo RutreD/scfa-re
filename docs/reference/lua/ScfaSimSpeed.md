@@ -7,16 +7,17 @@
 ## ScfaSimSpeed_Busy
 
 ```lua
-boolean ScfaSimSpeed_Busy()
+boolean, boolean ScfaSimSpeed_Busy()
 ```
 
-*Interface · since next release · [source](../../../src/headless/SimProbeLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/headless/SimProbeLua.cpp)*
 
-A sim-speed prediction is being made; ask ScfaSimSpeed_Predict again when it is done.
+A sim-speed prediction is being made; and one is being made or finished. Ask ScfaSimSpeed_Predict again when it is done.
 
 **Returns**
 
-1. `boolean`: true while a prediction is being made
+1. `boolean`: true while a prediction is still to come, but not while only its estimates are being replaced
+2. `boolean`: true while anything is being worked out, the exact figures included
 
 ## ScfaSimSpeed_NoteGame
 
@@ -24,13 +25,13 @@ A sim-speed prediction is being made; ask ScfaSimSpeed_Predict again when it is 
 ScfaSimSpeed_NoteGame( table game )
 ```
 
-*Interface · since next release · [source](../../../src/headless/SimProbeLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/headless/SimProbeLua.cpp)*
 
-The game now starting (players, ai, mapSize), so its end refines this PC's curve.
+The game now starting (players, ai, mapSize, map, simMods), so its end refines this PC's curve.
 
 **Arguments**
 
-1. `table` **game**: `players`, `ai` and `mapSize` of the game that starts
+1. `table` **game**: `players`, `ai`, `mapSize`, `map` (the map's file) and `simMods` (how many active mods change the sim) of the game that starts
 
 ## ScfaSimSpeed_Predict
 
@@ -38,7 +39,7 @@ The game now starting (players, ai, mapSize), so its end refines this PC's curve
 table ScfaSimSpeed_Predict( table game )
 ```
 
-*Interface · since next release · [source](../../../src/headless/SimProbeLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/headless/SimProbeLua.cpp)*
 
 The sim speed the players' probe curves predict for a game (count, curves, players, ai, mapSize, requested, lag), from similar reference games; nil without them.
 
@@ -48,4 +49,4 @@ The sim speed the players' probe curves predict for a game (count, curves, playe
 
 **Returns**
 
-1. `table`: the prediction; nil without reference games
+1. `table`: the prediction, or `pending` while it is being made; `estimates` is true while its `throughput` and `p99` are only near the exact ones (`ui_SimSpeedCompact`), and `finishing` while those are still to come; `refused` is true when the system gave no thread for what is still to come, so ask again a little later; nil without reference games

@@ -62,7 +62,9 @@ namespace moho::math
     return value * value;
   }
 
-  /** 1, -1, or 0 for zero and NaN. */
+  /**
+   * 1, -1, or 0 for zero and NaN.
+   */
   [[nodiscard]] constexpr float Sign(
     const float value
   ) noexcept
@@ -76,7 +78,9 @@ namespace moho::math
     return 0.0f;
   }
 
-  /** acos clamped to [0, PI]: 0 at or above 1, PI at or below -1 and for NaN. */
+  /**
+   * acos clamped to [0, PI]: 0 at or above 1, PI at or below -1 and for NaN.
+   */
   [[nodiscard]] inline float ACos(
     const float value
   ) noexcept
@@ -90,7 +94,9 @@ namespace moho::math
     return kPi<float>;
   }
 
-  /** asin clamped to [-PI/2, PI/2]: PI/2 at or above 1, -PI/2 at or below -1 and for NaN. */
+  /**
+   * asin clamped to [-PI/2, PI/2]: PI/2 at or above 1, -PI/2 at or below -1 and for NaN.
+   */
   [[nodiscard]] inline float ASin(
     const float value
   ) noexcept

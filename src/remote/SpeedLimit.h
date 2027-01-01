@@ -22,7 +22,8 @@
 
 namespace scfa::remote
 {
-  /** The speed steps the game-speed controls reach (`WLD_DecreaseSimRate` stops at -10, `WLD_IncreaseSimRate` at 50).
+  /**
+   * The speed steps the game-speed controls reach (`WLD_DecreaseSimRate` stops at -10, `WLD_IncreaseSimRate` at 50).
    */
   inline constexpr int kMinSpeedLimit = -10;
   inline constexpr int kMaxSpeedLimit = 50;
@@ -64,7 +65,9 @@ namespace scfa::remote
     return limit;
   }
 
-  /** The last beats' costs; the limit is the median's, as lockstep takes the median of its beat times. */
+  /**
+   * The last beats' costs; the limit is the median's, as lockstep takes the median of its beat times.
+   */
   class CSpeedMeter
   {
   public:
@@ -79,7 +82,9 @@ namespace scfa::remote
       mCount = std::min(mCount + 1u, kWindow);
     }
 
-    /** Nothing before a full window: the first beats after loading cost more than the rest. */
+    /**
+     * Nothing before a full window: the first beats after loading cost more than the rest.
+     */
     [[nodiscard]] std::optional<int> Limit() const
     {
       if (mCount < kWindow) {
@@ -120,7 +125,9 @@ namespace scfa::remote
     std::size_t mHeld = 0;
   };
 
-  /** `ESeatMessage::SpeedLimit`: the kind, then varint (limit + 10), so -10..50 is 0..60. */
+  /**
+   * `ESeatMessage::SpeedLimit`: the kind, then varint (limit + 10), so -10..50 is 0..60.
+   */
   [[nodiscard]] inline std::vector<std::uint8_t> EncodeSpeedLimit(
     const int limit
   )
@@ -132,7 +139,9 @@ namespace scfa::remote
     return message;
   }
 
-  /** The limit a whole `SpeedLimit` message carries; nothing for a malformed one or one out of range. */
+  /**
+   * The limit a whole `SpeedLimit` message carries; nothing for a malformed one or one out of range.
+   */
   [[nodiscard]] inline std::optional<int> DecodeSpeedLimit(
     const std::span<const std::uint8_t> message
   )

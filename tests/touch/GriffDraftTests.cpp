@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "moho/ui/GriffDraft.h"
+#include "platform/touch/Draft.h"
 
 #include <gtest/gtest.h>
 
@@ -44,7 +45,9 @@ namespace
     return Building{"ueb5101", 1, 1, 0, 0, 1, 1, Deposit::kNone};
   }
 
-  /// FAF's own check, as the game asks it: everything free, or nothing.
+  /**
+   * FAF's own check, as the game asks it: everything free, or nothing.
+   */
   bool Anywhere(
     const Building&,
     float,
@@ -75,7 +78,9 @@ namespace
     }
   }
 
-  /// A draft of generators with plans at these places.
+  /**
+   * A draft of generators with plans at these places.
+   */
   Draft Generators(
     const std::vector<Place>& places
   )
@@ -138,7 +143,7 @@ TEST(
   EXPECT_TRUE(draft.OnPlan(Generator(), 11.5f, 10.5f));
   EXPECT_TRUE(draft.OnPlan(Generator(), 10.5f, 11.5f));
   // A plan's own ground is not taken from it.
-  EXPECT_FALSE(draft.OnPlan(Generator(), 10.5f, 10.5f, draft.Plans()[0].id));
+  EXPECT_EQ(draft.Taken(Anywhere), (std::vector<bool>{false}));
 }
 
 TEST(
@@ -180,19 +185,20 @@ TEST(
 
 TEST(
   GriffDraft,
-  HoldsThirtyPlans
+  HoldsAsManyPlansAsABuilderTakesOrders
 )
 {
   Draft draft;
   draft.Pick(Generator());
-  for (int at = 0; at < 30; ++at) {
+  for (int at = 0; at < 500; ++at) {
+    EXPECT_FALSE(draft.Full());
     EXPECT_TRUE(draft.PlaceAt(10.5f + 2 * at, 10.5f, Anywhere) == Placed::kPlaced);
   }
   EXPECT_TRUE(draft.Full());
   EXPECT_TRUE(draft.PlaceAt(10.5f, 30.5f, Anywhere) == Placed::kFull);
   // Taken ground says so before the draft's limit.
   EXPECT_TRUE(draft.PlaceAt(10.5f, 10.5f, Anywhere) == Placed::kTaken);
-  EXPECT_EQ(draft.Plans().size(), std::size_t{30});
+  EXPECT_EQ(draft.Plans().size(), std::size_t{500});
 }
 
 TEST(
@@ -249,7 +255,7 @@ TEST(
 {
   Draft draft;
   draft.Pick(Generator());
-  for (int at = 0; at < 29; ++at) {
+  for (int at = 0; at < 499; ++at) {
     EXPECT_TRUE(draft.PlaceAt(10.5f + 2 * at, 10.5f, Anywhere) == Placed::kPlaced);
   }
   draft.Pick(Extractor());
@@ -341,10 +347,12 @@ TEST(
   EXPECT_TRUE(draft.LineTo(70.5f, 50.5f, Anywhere).empty());
 }
 
-// LineTo asks FAF's own check (USERUNIT_CanBeBuiltAt: OCCUPY_Check, a spatial query, a walk over every queued command)
-// once per place, on each coalesced move of the finger, while the touch layer is shown at most kMaxPlans of them and
-// the lift adds at most kMaxPlans less the plans. A wall dragged 400 world units from the newest plan, as zoomed out:
-// no more than a draft holds.
+/**
+ * LineTo asks FAF's own check (USERUNIT_CanBeBuiltAt: OCCUPY_Check, a spatial query, a walk over every queued command)
+ * once per place, on each coalesced move of the finger, while the touch layer is shown at most kMaxPlans of them and
+ * the lift adds at most kMaxPlans less the plans. A wall dragged 900 world units from the newest plan, as zoomed out:
+ * no more than a draft holds.
+ */
 TEST(
   GriffDraft,
   ALineAsksNoMorePlacesThanTheDraftCouldHold
@@ -358,14 +366,16 @@ TEST(
     ++asked;
     return true;
   };
-  const auto line = draft.LineTo(410.5f, 10.5f, counting);
-  EXPECT_TRUE(line.size() <= Draft::kMaxPlans);
-  EXPECT_TRUE(asked <= Draft::kMaxPlans);
+  const auto line = draft.LineTo(910.5f, 10.5f, counting);
+  EXPECT_EQ(line.size(), Draft::kMaxPlans);
+  EXPECT_EQ(asked, Draft::kMaxPlans);
 }
 
-// The touch layer is shown the line's first kMaxPlans places; the lift must add none beyond them, also where some of
-// the shown ones are taken. Generators from 10.5 towards 90.5: 40 places 2 apart, FAF refuses the 11 from 14.5 to 34.5;
-// the preview ends at 70.5.
+/**
+ * The touch layer is shown the line's first kMaxPlans places; the lift must add none beyond them, also where some of
+ * the shown ones are taken. Generators from 10.5 towards 1210.5: 600 places 2 apart, FAF refuses the 11 from 14.5 to
+ * 34.5; the preview ends at 1010.5.
+ */
 TEST(
   GriffDraft,
   ALineAddsNoPlaceItsPreviewDidNotShow
@@ -377,18 +387,21 @@ TEST(
   const auto refused = [](const Building&, const float x, float) {
     return !(x >= 14 && x <= 35);
   };
-  const auto preview = draft.LineTo(90.5f, 10.5f, refused);
+  const auto preview = draft.LineTo(1210.5f, 10.5f, refused);
   const std::size_t shown = preview.size() < Draft::kMaxPlans ? preview.size() : Draft::kMaxPlans;
   EXPECT_TRUE(shown > 0);
   const float lastShown = shown > 0 ? preview[shown - 1].first.x : 0;
-  (void)draft.AddLine(90.5f, 10.5f, refused);
+  EXPECT_EQ(lastShown, 1010.5f);
+  (void)draft.AddLine(1210.5f, 10.5f, refused);
   for (const Plan& plan : draft.Plans()) {
     EXPECT_TRUE(plan.x <= lastShown);
   }
 }
 
-// A plan is ordered where it stands. On a deposit that is where FAF's cursor snaps, the middle of the deposit's middle
-// cell, also where the deposit's middle is a cell's corner.
+/**
+ * A plan is ordered where it stands. On a deposit that is where FAF's cursor snaps, the middle of the deposit's middle
+ * cell, also where the deposit's middle is a cell's corner.
+ */
 TEST(
   GriffDraft,
   APlanIsOrderedWhereItStandsOrOnItsDepositsMiddleCell
@@ -418,8 +431,8 @@ TEST(
   EXPECT_EQ(draft.Plans()[1].x, 12.5f);
   EXPECT_EQ(draft.Plans()[2].x, 16.5f);
   EXPECT_EQ(draft.Plans()[3].x, 18.5f);
-  // From the newest, 26 room left: a line 40 steps long, of 30 places, fills the draft and says so.
-  EXPECT_FALSE(draft.AddLine(18.5f + 80, 10.5f, Anywhere));
+  // From the newest, 496 room left: a line 600 steps long, of 500 places, fills the draft and says so.
+  EXPECT_FALSE(draft.AddLine(18.5f + 1200, 10.5f, Anywhere));
   EXPECT_EQ(draft.Plans().size(), Draft::kMaxPlans);
 }
 
@@ -468,16 +481,50 @@ TEST(
 )
 {
   Draft draft = Generators({{10.5f, 10.5f}, {12.5f, 10.5f}});
-  EXPECT_FALSE(draft.Taken(draft.Plans()[0], Anywhere));
-  EXPECT_TRUE(draft.Taken(draft.Plans()[0], Nowhere));
+  EXPECT_EQ(draft.Taken(Anywhere), (std::vector<bool>{false, false}));
+  EXPECT_EQ(draft.Taken(Nowhere), (std::vector<bool>{true, true}));
   // A move of the generators onto an extractor's plan, which stays: both are taken.
   draft.Pick(Extractor());
   EXPECT_TRUE(draft.PlaceOnDeposit({{0, 0, {16.5f, 10.5f}}}, 0, 0, 10, Anywhere) == Placed::kPlaced);
   draft.MoveBegin();
   draft.MoveBy(4, 0);
-  EXPECT_TRUE(draft.Taken(draft.Plans()[1], Anywhere));
-  EXPECT_TRUE(draft.Taken(draft.Plans()[2], Anywhere));
-  EXPECT_FALSE(draft.Taken(draft.Plans()[0], Anywhere));
+  EXPECT_EQ(draft.Taken(Anywhere), (std::vector<bool>{false, true, true}));
+}
+
+/**
+ * FAF's check walks over every queued command, so a large draft asks it no more often than it must: once for each plan
+ * whose ground no other plan takes.
+ */
+TEST(
+  GriffDraft,
+  APlanIsAskedOfTheGameOnce
+)
+{
+  Draft draft;
+  draft.Pick(Generator());
+  for (int at = 0; at < 200; ++at) {
+    EXPECT_TRUE(draft.PlaceAt(10.5f + 2 * at, 10.5f, Anywhere) == Placed::kPlaced);
+  }
+  std::size_t asked = 0;
+  const auto counting = [&asked](const Building&, const float x, float) {
+    ++asked;
+    return x > 11;
+  };
+  const std::vector<bool> taken = draft.Taken(counting);
+  EXPECT_EQ(asked, std::size_t{200});
+  EXPECT_EQ(std::count(taken.begin(), taken.end(), true), 1);
+  EXPECT_TRUE(taken[0]);
+}
+
+/**
+ * The touch layer has room for what a full draft shows: its plans, a line as long as one can be, and the aim.
+ */
+TEST(
+  GriffDraft,
+  TheTouchLayerTakesAFullDraft
+)
+{
+  EXPECT_EQ(std::size_t{platform::touch::Draft::kMostPlaces}, 2 * Draft::kMaxPlans + 1);
 }
 
 TEST(

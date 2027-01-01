@@ -26,7 +26,7 @@
 //
 // Plan WP8.5 (stage B, Entities 14): after a unit's whole bit (before its bones), 1 bit saying its animation playback
 // follows. Playback: 1 bit
-// tracks; with it, varuint track count and per track varuint name (the session name table's id of the animation's
+// tracks; with it, varuint track count and per track varuint name (the client's name table id of the animation's
 // path), 1 bit looping, 1 bit overwrite, the animation time at its origin beat and its step a beat (exact floats), and
 // varuint beats from the origin beat back from this view's; then varuint count and the bone index steps (+1, the
 // first from 0) of `covered`. The client plays the tracks itself (remote/AnimationTracks.h) and takes a covered bone
@@ -38,10 +38,14 @@
 
 namespace scfa::remote::wire
 {
+  class CClientTables; // wire/SessionTables.h
+
   inline constexpr float kPosePositionSteps = 2048.0f;  // per unit of local position
   inline constexpr float kPoseRotationSteps = 16384.0f; // per unit of a quaternion component
 
-  /** A quantised bone, or (in a changed unit) its difference from the client's. */
+  /**
+   * A quantised bone, or (in a changed unit) its difference from the client's.
+   */
   struct SPoseBone
   {
     std::array<std::int32_t, 3> position{};
@@ -52,16 +56,22 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SPoseBone&) const noexcept = default;
   };
 
-  /** A bone's local transform and flags, quantised. */
+  /**
+   * A bone's local transform and flags, quantised.
+   */
   [[nodiscard]] SPoseBone
   QuantizeBone(const float position[3], const float rotation[4], bool visible, bool skipInterp) noexcept;
-  /** The values back (the quaternion normalised). */
+  /**
+   * The values back (the quaternion normalised).
+   */
   void DequantizeBone(const SPoseBone& bone, float position[3], float rotation[4]) noexcept;
 
-  /** Plan WP8.5: one animation a unit plays, as the client plays it (remote/AnimationTracks.h). */
+  /**
+   * Plan WP8.5: one animation a unit plays, as the client plays it (remote/AnimationTracks.h).
+   */
   struct SPoseTrack
   {
-    std::uint32_t name = 0; // the session name table's id of the animation's path
+    std::uint32_t name = 0; // the session's id of the animation's path; a client reads its own (`CClientTables`)
     bool looping = false;
     bool overwrite = false;
     float time = 0.0f;          // the animation time at the origin beat
@@ -72,11 +82,15 @@ namespace scfa::remote::wire
     [[nodiscard]] bool operator==(const SPoseTrack&) const noexcept = default;
   };
 
-  /** Steps of a track's time (seconds), and of its step and ramp (seconds a beat), on the wire. */
+  /**
+   * Steps of a track's time (seconds), and of its step and ramp (seconds a beat), on the wire.
+   */
   inline constexpr float kTrackTimeSteps = 8192.0f;
   inline constexpr float kTrackStepSteps = 65536.0f;
 
-  /** `track`'s time, step and ramp as the wire carries them (what a client decodes): the server keeps these. */
+  /**
+   * `track`'s time, step and ramp as the wire carries them (what a client decodes): the server keeps these.
+   */
   void QuantizeTrackTiming(SPoseTrack& track) noexcept;
 
   struct SUnitPose
@@ -100,7 +114,10 @@ namespace scfa::remote::wire
 
   inline constexpr std::uint32_t kMaxPoseUnits = 1u << 16;
 
-  /** `units` in ascending id order; false (nothing to trust in `out`) on a malformed one. */
-  [[nodiscard]] bool EncodePoseLane(std::span<const SUnitPose> units, BitWriter& out);
+  /**
+   * `units` in ascending id order; false (nothing to trust in `out`) on a malformed one. The tracks' names go by the
+   * client's ids of them, which `tables` gives; null writes the tracks' own.
+   */
+  [[nodiscard]] bool EncodePoseLane(std::span<const SUnitPose> units, BitWriter& out, CClientTables* tables = nullptr);
   [[nodiscard]] bool DecodePoseLane(BitReader& in, std::vector<SUnitPose>& out);
 } // namespace scfa::remote::wire

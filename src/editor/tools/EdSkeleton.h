@@ -76,10 +76,14 @@ namespace scfa::editor
     float z = 0.0f;
   };
 
-  /** The start positions among the markers (`ARMY_<n>`), by their number. */
+  /**
+   * The start positions among the markers (`ARMY_<n>`), by their number.
+   */
   [[nodiscard]] std::vector<SkeletonStart> SkeletonStarts(const std::vector<PadMarker>& markers);
 
-  /** A connection between two bases (or a base and the hub). */
+  /**
+   * A connection between two bases (or a base and the hub).
+   */
   struct SkeletonNode
   {
     std::string name;
@@ -92,11 +96,15 @@ namespace scfa::editor
     SkeletonNode a;
     SkeletonNode b;
   };
-  /** The connections of the topology (bases sorted by their angle round the middle) and the hub (their middle). */
+  /**
+   * The connections of the topology (bases sorted by their angle round the middle) and the hub (their middle).
+   */
   [[nodiscard]] std::vector<SkeletonConnection>
   SkeletonConnections(const std::vector<SkeletonStart>& starts, SkeletonTopology topology, SkeletonNode& hub);
 
-  /** The pads the skeleton puts down: the start pads (plateaus in the ramps style) and the hub's plaza. */
+  /**
+   * The pads the skeleton puts down: the start pads (plateaus in the ramps style) and the hub's plaza.
+   */
   [[nodiscard]] std::vector<Pad> SkeletonPads(
     const std::vector<SkeletonStart>& starts,
     const SkeletonSettings& settings,

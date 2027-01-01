@@ -9,11 +9,42 @@ do
     local battleHandleEsc = HandleEsc
     function HandleEsc(quit_game)
         if quit_game then
-            local ok, launcher = pcall(function()
-                if not import('/scfa/modules/lua/ui/launcher/battle.lua').InBattle() then
+            local inRoom = false
+            local roomCheckOk, roomCheck = pcall(function()
+                if SessionIsActive() then
                     return false
                 end
-                return import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+                local view = import('/scfa/modules/lua/ui/room/roomview.lua')
+                local room = view.Current and view.Current()
+                return room and room.root and not room.classic and not room.root:IsHidden() and view or false
+            end)
+            if roomCheckOk and roomCheck then
+                inRoom = true
+                local function LeaveLobby()
+                    roomCheck.LeaveLobby()
+                end
+                if Prefs.GetOption('quick_exit') == 'true' then
+                    LeaveLobby()
+                    return
+                end
+                local shownOk, shown = pcall(roomCheck.ConfirmExit, LeaveLobby)
+                if shownOk and shown then
+                    return
+                end
+            end
+            local ok, launcher = pcall(function()
+                if inRoom then
+                    return false
+                end
+                local current = import('/scfa/modules/lua/ui/launcher/launcher.lua').Current()
+                if not current or not current.root or IsDestroyed(current.root) then
+                    return false
+                end
+                if import('/scfa/modules/lua/ui/launcher/battle.lua').InBattle()
+                    or (not SessionIsActive() and not current.root:IsHidden()) then
+                    return current
+                end
+                return false
             end)
             if ok and launcher and launcher.Exit then
                 if Prefs.GetOption('quick_exit') == 'true' then
@@ -55,7 +86,8 @@ do
         GetCursor():Show()
         local text3, fn3
         if SessionIsActive() and SessionCanRestart() then
-            text3 = "Restart Session"
+            local langOk, Lang = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+            text3 = (langOk and type(Lang) == 'table' and type(Lang.T) == 'function') and Lang.T('Restart Session') or "Restart Session"
             fn3 = function() RestartSession() end
         end
         quickDialog = UIUtil.QuickDialog(GetFrame(0), "<LOC EXITDLG_0000>Are you sure you'd like to quit?",

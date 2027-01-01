@@ -15,7 +15,9 @@ namespace scfa::gal::imaging
   {
     constexpr auto kD3dxFaulted = static_cast<HRESULT>(EXCEPTION_ACCESS_VIOLATION);
 
-    /** D3DX11's own faults come back as kD3dxFaulted. */
+    /**
+     * D3DX11's own faults come back as kD3dxFaulted.
+     */
     HRESULT GuardedCreateTexture(
       const decltype(&::D3DX11CreateTextureFromMemory) createTexture,
       ID3D11Device* const device,
@@ -34,7 +36,9 @@ namespace scfa::gal::imaging
       }
     }
 
-    /** A field of D3DX11_IMAGE_LOAD_INFO, or `otherwise` where the caller leaves it to D3DX11. */
+    /**
+     * A field of D3DX11_IMAGE_LOAD_INFO, or `otherwise` where the caller leaves it to D3DX11.
+     */
     [[nodiscard]] constexpr UINT Asked(
       const UINT field,
       const UINT otherwise

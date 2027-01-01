@@ -124,9 +124,11 @@ namespace
     EXPECT_EQ(scfa::SetDieHandler(previous), &Capture);
   }
 
-  // What scfa::TakeAssertFailureReport gave inside the handler: the first report of a failed assertion is the
-  // assertion's, a second one in the same handler (a fault in the crash dialog) is not, nor a nested assertion's
-  // once the outer one took it.
+  /**
+   * What scfa::TakeAssertFailureReport gave inside the handler: the first report of a failed assertion is the
+   * assertion's, a second one in the same handler (a fault in the crash dialog) is not, nor a nested assertion's
+   * once the outer one took it.
+   */
   std::string gTakes;
   void TakeTwiceAndNest(
     const char* const message

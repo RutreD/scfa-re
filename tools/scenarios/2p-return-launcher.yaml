@@ -1,0 +1,60 @@
+name: 2p-return-launcher
+description: >
+  Our engine from start to end: the run's stand-in FAF lobby, native links, M28AI playing every army. Player 2,
+  the only other player, is killed after 4 minutes. The game is started again as a player starts it, with
+  nothing about the match on its command line: it finds the match in the file its first start wrote, asks the
+  lobby for its game back (restore_game_session) and takes its seat (docs/network/LAUNCHER_NATIVE_NETWORK.md,
+  "When the game crashes in a match"). No console variable is set: the way back is on by itself
+  (net_LauncherRejoin). Run with -advertise and -turn-ip set to this machine's address; -exe picks the build. Do
+  not click into the game windows.
+timeout: 25m
+
+mode: direct
+lobby: auto
+map: faf_re_lockstep
+gameOptions:
+  LockstepAI: m28aicheat
+  Victory: sandbox
+  DisconnectionDelay02: '90'
+
+game:
+  exe: '%ProgramData%\FAForever\bin_x64\rejoin_test.exe'
+  launch: handoff
+  init: init_mpemu_m28.lua
+  nosound: true
+  tile: true
+  saveReplays: true
+
+players:
+  - { uid: 1, name: Alpha, faction: uef, args: ['/title', 'return-alpha'] }
+  - { uid: 2, name: Bravo, faction: cybran, args: ['/title', 'return-bravo'] }
+
+steps:
+  - start: all
+  - host: 1
+  - join: others
+  - waitState: { uids: all, state: Launching, timeout: 6m }
+  - wait: 4m
+  - kill: 2
+  - wait: 20s
+  - note: player 2 starts the game again from its icon and takes the way back
+  - rejoin: { uid: 2 }
+  - wait: 4m
+
+expect:
+  allLaunched: true
+  noDesync: true
+  noCrash: true
+  logsContain:
+    - { uids: [1, 2], pattern: 'mpemu-m28: launching with sim mod' }
+    - { uids: [1, 2], pattern: 'the way back is kept \(seat \d' }
+    - { uids: [1], pattern: 'REJOIN: client \d+ proved its seat' }
+    - { uids: [1], pattern: 'REJOIN: client \d+:\S+ came back on a new link' }
+    - { uids: [2], suffix: '-rejoin', pattern: 'asked FAF for the way back' }
+    - { uids: [2], suffix: '-rejoin', pattern: 'asking the other players for seat 1' }
+    - { uids: [2], suffix: '-rejoin', pattern: 'REJOIN: caught up' }
+  logsAbsent:
+    - { uids: [1], pattern: 'has been abandoned by all players' }
+    - { uids: [1], pattern: 'checksum does not match|[1-9][0-9]* mismatched' }
+    - { uids: [2], suffix: '-rejoin', pattern: 'checksum does not match|[1-9][0-9]* mismatched' }
+    - { uids: [2], suffix: '-rejoin', pattern: 'REJOIN: refused' }

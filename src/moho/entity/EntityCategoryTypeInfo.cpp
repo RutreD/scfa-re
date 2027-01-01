@@ -150,8 +150,7 @@ void EntityCategoryTypeInfo::Init()
  */
 scfa::RRef EntityCategoryTypeInfo::NewRef()
 {
-  auto* const categorySet = new (std::nothrow) EntityCategorySet();
-  return MakeEntityCategoryRef(categorySet);
+  return MakeEntityCategoryRef(new EntityCategorySet());
 }
 
 /**
@@ -162,15 +161,12 @@ scfa::RRef EntityCategoryTypeInfo::CpyRef(
   scfa::RRef* const sourceRef
 )
 {
-  auto* const categorySet = new (std::nothrow) EntityCategorySet();
-  if (categorySet != nullptr) {
-    const EntityCategorySet* const source = TryUpcastEntityCategoryOrThrow(*sourceRef);
-    categorySet->mUniverse = source->mUniverse;
-    categorySet->mBits.mFirstWordIndex = source->mBits.mFirstWordIndex;
-    (void)scfa::FastVectorN2RebindAndCopy<unsigned int>(&categorySet->mBits.mWords, &source->mBits.mWords);
-  }
-
-  return MakeEntityCategoryRef(categorySet);
+  const EntityCategorySet* const source = TryUpcastEntityCategoryOrThrow(*sourceRef);
+  auto categorySet = std::make_unique<EntityCategorySet>();
+  categorySet->mUniverse = source->mUniverse;
+  categorySet->mBits.mFirstWordIndex = source->mBits.mFirstWordIndex;
+  (void)scfa::FastVectorN2RebindAndCopy<unsigned int>(&categorySet->mBits.mWords, &source->mBits.mWords);
+  return MakeEntityCategoryRef(categorySet.release());
 }
 
 /**
@@ -235,8 +231,10 @@ void moho::register_EntityCategoryTypeInfoStartup()
   (void)Acquire();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_EntityCategoryTypeInfoStartup_e127e8,
   moho::register_EntityCategoryTypeInfoStartup

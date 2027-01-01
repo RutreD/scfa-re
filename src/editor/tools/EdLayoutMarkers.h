@@ -82,8 +82,10 @@ namespace scfa::editor
     std::string name;
   };
 
-  /** What the checks read: the playable area, the ground height at a point, the water level (below the ground for
-   * none). */
+  /**
+   * What the checks read: the playable area, the ground height at a point, the water level (below the ground for
+   * none).
+   */
   struct LayoutGround
   {
     float x0 = 0.0f;
@@ -113,8 +115,10 @@ namespace scfa::editor
     std::string text;
   };
 
-  /** The start positions the settings give (`existing`: the map's start markers; `bases`: the layout's base
-   * centres). */
+  /**
+   * The start positions the settings give (`existing`: the map's start markers; `bases`: the layout's base
+   * centres).
+   */
   [[nodiscard]] std::vector<LayoutPoint> LayoutStarts(
     const LayoutMarkerSettings& settings,
     const LayoutGround& ground,
@@ -122,7 +126,9 @@ namespace scfa::editor
     const std::vector<LayoutPoint>& bases
   );
 
-  /** The ideal positions of `count` markers around (sx, sz) facing `facing` (radians). */
+  /**
+   * The ideal positions of `count` markers around (sx, sz) facing `facing` (radians).
+   */
   [[nodiscard]] std::vector<LayoutPoint> LayoutShapePoints(
     LayoutShape shape,
     float sx,

@@ -4,8 +4,7 @@
 # For:       A new machine, and a build that stopped in its first step.
 # Runs:      Nothing that builds or changes anything. It looks for the programs,
 #            counts the hardware threads and the memory, measures the caches,
-#            asks the toolchain file of the profile play about the compiler and
-#            tools/ui-textures about what draws the interface's textures, and
+#            asks the toolchain file of the profile play about the compiler, and
 #            looks for the game's files.
 # Arguments: None.
 # Example:   scfa health
@@ -91,23 +90,7 @@ function(scfa_report_toolchain)
   scfa_build_preset_field(play configurePreset configure)
   scfa_configure_preset_field("${configure}" toolchainFile toolchain)
   scfa_machine_settings(settings)
-  scfa_unpack(settings "${settings}")
-  # A toolchain file may write its probes into the build folder, which for a script is the current one.
-  set(scratch "/tmp")
-  foreach(variable TEMP TMPDIR)
-    if(NOT "$ENV{${variable}}" STREQUAL "")
-      file(TO_CMAKE_PATH "$ENV{${variable}}" scratch)
-    endif()
-  endforeach()
-  string(RANDOM LENGTH 12 suffix)
-  set(scratch "${scratch}/scfa-health-${suffix}")
-  scfa_made("${scratch}")
-  file(MAKE_DIRECTORY "${scratch}")
-  execute_process(COMMAND "${CMAKE_COMMAND}" ${settings} "-DTOOLCHAIN=${SCFA_ROOT}/${toolchain}"
-    -P "${SCFA_ROOT}/cmake/launch/toolchain.cmake" WORKING_DIRECTORY "${scratch}"
-    RESULT_VARIABLE status OUTPUT_VARIABLE other ERROR_VARIABLE text)
-  get_filename_component(folder "${scratch}" DIRECTORY)
-  scfa_delete(kept "${folder}" "${scratch}")
+  scfa_run_toolchain(status other text _ "${toolchain}" ${settings})
   string(REGEX REPLACE "CMake (Error|Warning)[^\n]*\n|Call Stack[^\n]*\n(  [^\n]*\n)*" "" text "${text}")
   # CMake wraps a message, but not a line of it that starts with spaces: a command to type, which keeps its line here.
   string(ASCII 30 own_line)
@@ -215,6 +198,11 @@ function(scfa_report_profile)
   if(NOT share STREQUAL "")
     string(APPEND whose ", which fits ${share} % of the functions")
   endif()
+  scfa_pgo_recorded(then "${profile}")
+  if(NOT then)
+    scfa_report(warning "beside ${profile} is no .matches, or an empty one, so nothing tells whether the profile still fits"
+      "To record a new one: ${SCFA_COMMAND} profile")
+  endif()
   scfa_report(ok "the game is optimized with ${whose} (${row})")
 endfunction()
 
@@ -254,44 +242,6 @@ function(scfa_report_compiled)
   scfa_report(ok "${ccache} has the compiled code of all projects that use it: ${size} in ${dir}")
 endfunction()
 
-# Reports whether a build can make the textures of the engine's own interface. It asks what configure asks
-# (cmake/ScfaUiTextures.cmake), which goes on without them and says so in one line of many.
-function(scfa_report_interface_textures)
-  find_package(Python3 COMPONENTS Interpreter QUIET)
-  if(NOT Python3_Interpreter_FOUND)
-    return() # reported among the programs
-  endif()
-  scfa_install_command(python install)
-  scfa_python_lacks(old "${Python3_EXECUTABLE}" "${install}")
-  if(old) # CMake can find another one than the shell
-    string(REPLACE "\n  " ";" old "${old}")
-    scfa_report(warning "Options > Interface > Updated UI visuals will have no textures, as ${Python3_EXECUTABLE} is \
-what makes them. They need ${old}")
-    return()
-  endif()
-  execute_process(COMMAND "${Python3_EXECUTABLE}" -B "${SCFA_ROOT}/tools/ui-textures/build.py" --check
-    RESULT_VARIABLE status OUTPUT_QUIET ERROR_VARIABLE missing ERROR_STRIP_TRAILING_WHITESPACE)
-  if(status EQUAL 0)
-    scfa_report(ok "the build can make the interface's own textures")
-  else()
-    # The tool names the first thing that is missing: say how to install all of them at once.
-    set(installs "")
-    set(modules numpy PIL)
-    set(packages numpy pillow)
-    set(names NumPy Pillow)
-    foreach(module package name IN ZIP_LISTS modules packages names)
-      execute_process(COMMAND "${Python3_EXECUTABLE}" -B -c "import ${module}" RESULT_VARIABLE status
-        OUTPUT_QUIET ERROR_QUIET)
-      if(NOT status EQUAL 0 OR missing MATCHES "^${name} ") # missing, or too old
-        scfa_install_command("${package}" install)
-        list(APPEND installs "${install}")
-      endif()
-    endforeach()
-    scfa_report(warning "Options > Interface > Updated UI visuals will have no textures: ${missing}"
-      "The build makes them with NumPy, Pillow and Chrome or Chromium" ${installs})
-  endif()
-endfunction()
-
 # Reports where the launcher finds the game's files.
 function(scfa_report_game)
   execute_process(COMMAND ${SCFA_LAUNCHER} --show WORKING_DIRECTORY "${SCFA_ROOT}"
@@ -329,7 +279,6 @@ function(scfa_health)
   if(why)
     scfa_report(ERROR "${why}" "Move the checkout to a folder without one")
   endif()
-  scfa_report_interface_textures()
   scfa_report_game()
   scfa_path_hint(hint)
   if(hint)

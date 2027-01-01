@@ -7,7 +7,7 @@ AB_STEPS = {
     { 'warm', {}, 'above' },
     { 's1', {}, 'above' }, { 's2', {}, 'above' }, { 's3', {}, 'above' }, { 's4', {}, 'above' },
     { 's5', {}, 'above' }, { 's6', {}, 'above' }, { 's7', {}, 'above' }, { 's8', {}, 'above' },
-    { 'weather0', { 'ren_Weather 0', 'ren_WeatherRampSeconds 0' }, 'above' },
+    { 'weather0', { 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0' }, 'above' },
     { 'snowfull', { 'ren_Weather 2' }, 'above' },
     { 'water0', { 'ren_Water 0' }, 'above' },
 }

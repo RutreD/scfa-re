@@ -95,8 +95,9 @@ type HostState struct {
 	PoolQueued    int     `json:"pool_queued"`
 	PoolGames     int     `json:"pool_games"`
 	PoolMaxGames  int     `json:"pool_max_games"`
-	RTTEcho       string  `json:"rtt_echo,omitempty"` // where players probe its ping (plan WPR.16)
-	Operator      string  `json:"operator,omitempty"` // who registered it; empty for a configured host
+	GameVersion   int     `json:"game_version,omitempty"` // FAF's, of its game data; 0: it doesn't say
+	RTTEcho       string  `json:"rtt_echo,omitempty"`     // where players probe its ping (plan WPR.16)
+	Operator      string  `json:"operator,omitempty"`     // who registered it; empty for a configured host
 	Checked       string  `json:"checked"`
 }
 
@@ -195,6 +196,7 @@ type hostLobby struct {
 	State     string          `json:"state"`
 	Phase     string          `json:"phase"`
 	Beat      int             `json:"beat"`
+	Tick      int             `json:"tick,omitempty"`
 	Kind      string          `json:"kind"`
 	Control   string          `json:"control"`
 	Side      string          `json:"side"`
@@ -220,6 +222,7 @@ type hostLobby struct {
 		Watch   string `json:"watch"`
 	} `json:"observers"`
 	ObserverDelay float64   `json:"observer_delay_seconds"`
+	DelayFixed    bool      `json:"observer_delay_fixed"`
 	Exit          string    `json:"exit"`
 	ContentCheck  string    `json:"content_check"`
 	UIMods        *[]string `json:"ui_mods"`
@@ -366,8 +369,8 @@ func (p *poller) metaOf(ctx context.Context, key string) *lobbyMeta {
 	return out
 }
 
-// signature is a lobby's state without what changes at every poll (its live CPU and memory use), so that only real
-// changes are pushed.
+// signature is a lobby's state without what changes at every poll (its live CPU and memory use, a lost seat's time), so
+// that only real changes are pushed.
 func signature(s *LobbyState) string {
 	var l map[string]any
 	_ = json.Unmarshal(s.Lobby, &l)
@@ -378,7 +381,7 @@ func signature(s *LobbyState) string {
 	if seats, ok := st["seats"].([]any); ok {
 		for _, x := range seats {
 			if seat, ok := x.(map[string]any); ok {
-				for _, k := range []string{"camera_updates", "backlog_kb", "behind_beats"} {
+				for _, k := range []string{"camera_updates", "backlog_kb", "behind_beats", "return_seconds"} {
 					delete(seat, k)
 				}
 				// Pings move every poll; changes under 20 ms aren't news.
@@ -411,6 +414,7 @@ func (p *poller) poll(ctx context.Context) {
 			Nodes   []json.RawMessage `json:"nodes"`
 			Lobbies int               `json:"lobbies"`
 			RTTEcho string            `json:"rtt_echo"`
+			Version int               `json:"game_version"`
 		} `json:"host"`
 	}
 	var lobbiesDoc struct {
@@ -449,6 +453,7 @@ func (p *poller) poll(ctx context.Context) {
 		hs.Machine, hs.CPUModel = hostDoc.Host.Name, hostDoc.Host.CPUModel
 		hs.CPUs, hs.Nodes, hs.Lobbies = len(hostDoc.Host.CPUs), len(hostDoc.Host.Nodes), hostDoc.Host.Lobbies
 		hs.MemoryTotalMB, hs.MemoryFreeMB = hostDoc.Host.Memory.Total, hostDoc.Host.Memory.Available
+		hs.GameVersion = hostDoc.Host.Version
 		sum := 0.0
 		for _, c := range hostDoc.Host.CPUs {
 			sum += c.Load10

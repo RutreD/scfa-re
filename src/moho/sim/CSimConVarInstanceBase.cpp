@@ -8,6 +8,7 @@
 
 #include "moho/console/CConCommand.h"
 #include "platform/NanSign.h"
+#include "platform/NumberText.h"
 
 using namespace moho;
 
@@ -31,7 +32,7 @@ namespace
     if (token == nullptr) {
       return 0.0f;
     }
-    return platform::NanFromPc(static_cast<float>(std::atof(token->c_str())));
+    return platform::ReadFloat(token->c_str());
   }
 
   [[nodiscard]] bool TokenEq(
@@ -54,7 +55,7 @@ namespace
     const std::string* const token
   ) noexcept
   {
-    return std::atoi(token != nullptr ? token->c_str() : "");
+    return platform::ReadInt(token != nullptr ? token->c_str() : "");
   }
 
   template <typename TValue>

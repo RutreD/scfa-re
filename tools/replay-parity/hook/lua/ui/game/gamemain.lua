@@ -1,4 +1,4 @@
--- Replay parity runner (tools/replay-parity): appended to the stock gamemain.lua through the
+-- Replay parity runner (tools/replay-parity, tools/replays/HomeGame.cpp): appended to the stock gamemain.lua through the
 -- /parityhook hook folder. User side only, so it cannot change what the sim computes.
 --   * runs the sim flat out: wld_RunWithTheWind 1 makes the session frame take every queued beat
 --     without waiting for the tick clock, and WLD_GameSpeed 50 (10^5 times normal speed) lets the

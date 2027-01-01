@@ -12,6 +12,7 @@
 #include "moho/entity/REntityBlueprint.h"
 #include "moho/entity/SSTIEntityVariableData.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
+#include "moho/unit/core/IUnit.h"
 
 // Added in our engine implementation, server mode: see PredictMotion.h.
 
@@ -24,6 +25,15 @@ namespace scfa::remote::client
   {
     return army >= 0 && id < moho::ToRaw(moho::EEntityIdSentinel::FirstNonUnitFamily) &&
       ((id >> 20u) & 0xFFu) == static_cast<std::uint32_t>(army);
+  }
+
+  bool HeldInPlace(
+    const std::uint64_t unitStates,
+    const std::int32_t stunTicks
+  ) noexcept
+  {
+    constexpr std::uint64_t kHeld = (1ull << moho::UNITSTATE_Immobile) | (1ull << moho::UNITSTATE_BlockCommandQueue);
+    return (unitStates & kHeld) != 0u || stunTicks != 0;
   }
 
   SPredictMotion PredictMotionOf(
@@ -41,8 +51,31 @@ namespace scfa::remote::client
     motion.maxSpeed = physics.MaxSpeed;
     motion.acceleration = physics.MaxAcceleration;
     motion.brake = physics.MaxBrake;
+    motion.fullSpeed = physics.MaxSpeed;
+    motion.hardestBrake = std::max(physics.MaxAcceleration, physics.MaxBrake);
+    if (physics.MotionType == moho::RULEUMT_AmphibiousFloating && physics.LayerChangeOffsetHeight < -0.5f) {
+      motion.wadesTo = -3.0f * physics.LayerChangeOffsetHeight;
+    }
+    motion.extent = std::max(blueprint->mSizeX, blueprint->mSizeZ);
     motion.turnRateDegrees = physics.TurnRate;
+    motion.steered = physics.MotionType != moho::RULEUMT_None && physics.MotionType != moho::RULEUMT_Air;
+    motion.facesSlowly = physics.MotionType == moho::RULEUMT_Hover;
+    motion.rotatesOnSpot = physics.RotateOnSpot != 0u;
+    motion.rotateOnSpotBelow = physics.RotateOnSpotThreshold;
+    motion.wideTurns = physics.TurnRadius > physics.TurnRate;
+    motion.maxSpeedReverse = std::max(physics.MaxSpeedReverse, 0.0f);
+    motion.steerForce = physics.MaxSteerForce;
+    motion.turnFacingDegrees = physics.TurnFacingRate;
+    motion.turnRadius = physics.TurnRadius;
+    motion.backUpDistance = physics.BackUpDistance;
+    const bool alt = data.mUsingAltFootprint != 0u || data.mUsingAltFootprintSecondary != 0u;
+    const moho::SFootprint& footprint = alt ? blueprint->mAltFootprint : blueprint->mFootprint;
+    motion.sizeX = footprint.mSizeX;
+    motion.sizeZ = footprint.mSizeZ;
     motion.groundFollow = physics.MotionType == moho::RULEUMT_Land || physics.MotionType == moho::RULEUMT_Biped;
+    motion.onGround = data.mLayerMask == moho::LAYER_Land || data.mLayerMask == moho::LAYER_Seabed;
+    motion.floats = physics.MotionType == moho::RULEUMT_Hover || physics.MotionType == moho::RULEUMT_AmphibiousFloating;
+    motion.onGround = motion.onGround || (motion.floats && data.mLayerMask == moho::LAYER_Water);
     const bool free = data.mAttachmentParentRef == moho::ToRaw(moho::EEntityIdSentinel::Invalid) &&
       data.mIsBeingBuilt == 0u && data.mIsDead == 0u;
     motion.leads = physics.MotionType != moho::RULEUMT_None && physics.MotionType != moho::RULEUMT_Air &&

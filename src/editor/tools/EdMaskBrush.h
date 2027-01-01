@@ -11,14 +11,22 @@
 
 namespace scfa::editor
 {
-  /** The Texture tool's modes. */
+  /**
+   * The Texture tool's modes.
+   */
   enum class MaskBrushMode
   {
-    /** The layer's weight up towards full. */
+    /**
+     * The layer's weight up towards full.
+     */
     Paint,
-    /** The layer's weight down towards none. */
+    /**
+     * The layer's weight down towards none.
+     */
     Erase,
-    /** The layer's weight towards its neighbours' average. */
+    /**
+     * The layer's weight towards its neighbours' average.
+     */
     Smooth,
   };
 
@@ -30,22 +38,38 @@ namespace scfa::editor
   {
     HeightBrush shape;
     MaskBrushMode mode = MaskBrushMode::Paint;
-    /** The stratum painted, 0..7 (the panel's layers 1 to 8; the lower layer has no mask, the upper its alpha). */
+    /**
+     * The stratum painted, 0..7 (the panel's layers 1 to 8; the lower layer has no mask, the upper its alpha).
+     */
     int layer = 0;
-    /** Paint also lowers the strata above the painted one by as much, so it shows (they are blended over it). */
+    /**
+     * Paint also lowers the strata above the painted one by as much, so it shows (they are blended over it).
+     */
     bool lowerAbove = true;
-    /** Counts the brush's steps: the dither that rounds weights to whole steps changes with it. */
+    /**
+     * Counts the brush's steps: the dither that rounds weights to whole steps changes with it.
+     */
     std::uint32_t step = 0;
-    /** The strata the map's shader reads through saturate(2m-1) (RemappedStrata): the brush works in the weight that
-     * shows and stores the byte for it. */
+    /**
+     * The strata the map's shader reads through saturate(2m-1) (RemappedStrata): the brush works in the weight that
+     * shows and stores the byte for it.
+     */
     std::uint8_t remapped = 0;
-    /** Paint stops at this share of full weight (FAF Studio's target %); ground already above it stays. */
+    /**
+     * Paint stops at this share of full weight (FAF Studio's target %); ground already above it stays.
+     */
     float target = 1.0f;
-    /** 0..1: the share of a texel's weight a hash takes away, for a speckled edge (the same at every copy). */
+    /**
+     * 0..1: the share of a texel's weight a hash takes away, for a speckled edge (the same at every copy).
+     */
     float scatter = 0.0f;
-    /** The scatter's pattern (one per stroke). */
+    /**
+     * The scatter's pattern (one per stroke).
+     */
     std::uint32_t scatterSeed = 0;
-    /** Paints only where the ground is at least this steep (rise over run; 0: anywhere). */
+    /**
+     * Paints only where the ground is at least this steep (rise over run; 0: anywhere).
+     */
     float limitMinSlope = 0.0f;
     /**
      * Build up (the default): a still brush keeps adding. Off, with a MaskStroke: each texel's coverage is the
@@ -56,7 +80,9 @@ namespace scfa::editor
     bool buildUp = true;
   };
 
-  /** One stroke's texels as they were before it and their coverage so far (MaskBrush::buildUp off). */
+  /**
+   * One stroke's texels as they were before it and their coverage so far (MaskBrush::buildUp off).
+   */
   struct MaskStroke
   {
     std::vector<std::uint64_t> before;
@@ -69,7 +95,9 @@ namespace scfa::editor
    */
   [[nodiscard]] std::uint8_t RemappedStrata(std::string_view shader);
 
-  /** The weight a stored byte shows (0..255): itself, or saturate(2m-1) of it when its stratum is remapped. */
+  /**
+   * The weight a stored byte shows (0..255): itself, or saturate(2m-1) of it when its stratum is remapped.
+   */
   [[nodiscard]] inline float MaskWeight(
     const std::uint8_t stored,
     const bool remapped
@@ -125,7 +153,9 @@ namespace scfa::editor
   };
   [[nodiscard]] MaskRangeReport CheckMaskRange(const std::uint64_t* texels, std::size_t count, std::uint8_t remapped);
 
-  /** The stratum masks as the editor keeps them: one texel's eight weights in one word, byte k for stratum k. */
+  /**
+   * The stratum masks as the editor keeps them: one texel's eight weights in one word, byte k for stratum k.
+   */
   [[nodiscard]] inline std::uint8_t MaskByte(
     const std::uint64_t texel,
     const int layer
@@ -143,7 +173,8 @@ namespace scfa::editor
     return (texel & ~(std::uint64_t{0xFF} << shift)) | (std::uint64_t{value} << shift);
   }
 
-  /** The height field under the masks, for the brush's limits (one mask texel spans `width - 1` / mask width samples).
+  /**
+   * The height field under the masks, for the brush's limits (one mask texel spans `width - 1` / mask width samples).
    */
   struct MaskTerrain
   {
@@ -152,7 +183,9 @@ namespace scfa::editor
     int height = 0;
   };
 
-  /** The rectangles of texels `ApplyMaskBrush` would write, centred on (x, z) in height samples. */
+  /**
+   * The rectangles of texels `ApplyMaskBrush` would write, centred on (x, z) in height samples.
+   */
   std::vector<SampleRect>
   MaskBrushRects(int maskWidth, int maskHeight, const MaskTerrain& terrain, float x, float z, const MaskBrush& brush);
 
@@ -172,27 +205,37 @@ namespace scfa::editor
     MaskStroke* stroke = nullptr
   );
 
-  /** A rule for the whole map: the layer's weight full where the ground is in the height and slope range, else
-   * unchanged. */
+  /**
+   * A rule for the whole map: the layer's weight full where the ground is in the height and slope range, else
+   * unchanged.
+   */
   struct MaskRule
   {
     int layer = 0;
     bool useHeight = false;
-    /** Heights in game units. */
+    /**
+     * Heights in game units.
+     */
     float low = 0.0f;
     float high = 512.0f;
     bool useSlope = false;
-    /** Slopes as rise over run. */
+    /**
+     * Slopes as rise over run.
+     */
     float minSlope = 0.0f;
     float maxSlope = 100.0f;
   };
 
-  /** What the symmetry check found on the masks: texels whose copies differ, in blocks of texels. */
+  /**
+   * What the symmetry check found on the masks: texels whose copies differ, in blocks of texels.
+   */
   struct MaskSymmetryReport
   {
     int checked = 0;
     int differing = 0;
-    /** The largest difference of one layer's weight between copies (0-255). */
+    /**
+     * The largest difference of one layer's weight between copies (0-255).
+     */
     int largest = 0;
     std::vector<SampleRect> blocks;
   };
@@ -204,13 +247,19 @@ namespace scfa::editor
   MaskSymmetryReport
   CheckMaskSymmetry(const std::uint64_t* texels, int maskWidth, int maskHeight, Symmetry symmetry, int turns);
 
-  /** Copies the source part's texels to their copies (the first member of each group; for turns the first sector). */
+  /**
+   * Copies the source part's texels to their copies (the first member of each group; for turns the first sector).
+   */
   SampleRect MakeMasksSymmetric(std::uint64_t* texels, int maskWidth, int maskHeight, Symmetry symmetry, int turns);
 
-  /** Each layer's share of full weight over the map, 0..1. */
+  /**
+   * Each layer's share of full weight over the map, 0..1.
+   */
   void MaskCoverage(const std::uint64_t* texels, std::size_t count, float (&coverage)[8], std::uint8_t remapped = 0);
 
-  /** Applies the rules in order over every texel; returns the whole mask's rectangle for undo and upload. */
+  /**
+   * Applies the rules in order over every texel; returns the whole mask's rectangle for undo and upload.
+   */
   SampleRect ApplyMaskRules(
     std::uint64_t* texels,
     int maskWidth,

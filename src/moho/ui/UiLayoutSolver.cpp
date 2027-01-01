@@ -60,7 +60,9 @@ namespace moho::ui
       }
 
     private:
-      // LayoutHelpers.ScaleNumber
+      /**
+       * LayoutHelpers.ScaleNumber
+       */
       [[nodiscard]] float Scaled(
         const float units
       ) const
@@ -79,7 +81,9 @@ namespace moho::ui
         return part == Part::Near ? rect.nearEdge[axis] : (part == Part::Far ? rect.farEdge[axis] : rect.size[axis]);
       }
 
-      // The parent's edge or size: the root rectangle's, or the parent node's.
+      /**
+       * The parent's edge or size: the root rectangle's, or the parent node's.
+       */
       bool Parent(
         const int node,
         const int axis,

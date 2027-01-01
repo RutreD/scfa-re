@@ -66,7 +66,9 @@ namespace
     EXPECT_FALSE(MapTextureTargetOf("Terrain250", MapTextureKind::Macro).Valid()) << "its Upper is an atlas";
   }
 
-  /** One mask texel with layer `layer`'s byte set to `value`. */
+  /**
+   * One mask texel with layer `layer`'s byte set to `value`.
+   */
   std::uint64_t Texel(
     const int layer,
     const std::uint8_t value

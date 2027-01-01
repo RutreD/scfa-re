@@ -50,6 +50,35 @@ type youView struct {
 	Seat  int    `json:"seat,omitempty"`
 	Join  string `json:"join,omitempty"`
 	Watch string `json:"watch,omitempty"`
+
+	// Of the viewer's own seat in a running game, for the way back after a crash: the server lost the player and keeps
+	// the seat for ReturnSeconds more (left out when the server doesn't say), or gave it up.
+	Lost          bool     `json:"lost,omitempty"`
+	Gone          bool     `json:"gone,omitempty"`
+	ReturnSeconds *float64 `json:"return_seconds,omitempty"`
+}
+
+// readSeat takes the viewer's own seat from the lobby server's status, which knows it as `uid`.
+func (y *youView) readSeat(status json.RawMessage, uid int, stale bool) {
+	var st struct {
+		Seats []struct {
+			UID           int      `json:"uid"`
+			Lost          bool     `json:"lost"`
+			Gone          bool     `json:"gone"`
+			ReturnSeconds *float64 `json:"return_seconds"`
+		} `json:"seats"`
+	}
+	if len(status) == 0 || json.Unmarshal(status, &st) != nil {
+		return
+	}
+	for _, seat := range st.Seats {
+		if seat.UID == uid {
+			y.Lost, y.Gone = seat.Lost, seat.Gone
+			if !stale { // the host's answer is old: its time has run on
+				y.ReturnSeconds = seat.ReturnSeconds
+			}
+		}
+	}
 }
 
 // lobbyView is a lobby as one viewer may see it. Join and watch lines are credentials: a viewer gets their own
@@ -62,6 +91,7 @@ type lobbyView struct {
 	State         string          `json:"state"`
 	Phase         string          `json:"phase"`
 	Beat          int             `json:"beat"`
+	Tick          int             `json:"tick,omitempty"`
 	Kind          string          `json:"kind"`    // tournament or custom, as the host has it
 	Control       string          `json:"control"` // organiser or player
 	Origin        string          `json:"origin"`  // organised, hosted, or host (made outside the service)
@@ -72,6 +102,7 @@ type lobbyView struct {
 	Seats         []seatView      `json:"seats"`
 	Observers     []observerView  `json:"observers"`
 	ObserverDelay float64         `json:"observer_delay_seconds"`
+	DelayFixed    bool            `json:"observer_delay_fixed,omitempty"`
 	Created       string          `json:"created"`
 	StartedAt     string          `json:"started_at"`
 	Exit          string          `json:"exit,omitempty"`
@@ -101,8 +132,8 @@ type createdBy struct {
 func viewLobby(cfg *Config, who Principal, s *LobbyState) lobbyView {
 	l := s.parsed()
 	all := canSeeAll(cfg, who, s.Meta)
-	v := lobbyView{Key: s.Key, Host: s.Host, ID: l.ID, Name: l.Name, State: l.State, Phase: l.Phase, Beat: l.Beat,
-		Kind: l.Kind, Control: l.Control, Origin: "host", Map: l.Map, Options: l.Options, ObserverDelay: l.ObserverDelay,
+	v := lobbyView{Key: s.Key, Host: s.Host, ID: l.ID, Name: l.Name, State: l.State, Phase: l.Phase, Beat: l.Beat, Tick: l.Tick,
+		Kind: l.Kind, Control: l.Control, Origin: "host", Map: l.Map, Options: l.Options, ObserverDelay: l.ObserverDelay, DelayFixed: l.DelayFixed,
 		Created: l.Created, StartedAt: l.StartedAt, Exit: l.Exit, Stale: s.Stale, Updated: s.Updated,
 		CanOperate: canOperate(cfg, who, s.Meta), Seats: []seatView{}, Observers: []observerView{}}
 	v.CanStop = v.CanOperate || isOwner(who, s.Meta)
@@ -133,6 +164,7 @@ func viewLobby(cfg *Config, who Principal, s *LobbyState) lobbyView {
 		}
 		if who.UID != 0 && player == who.UID && seat.Kind == "human" {
 			you.Seat, you.Join = seat.Seat, seat.Join
+			you.readSeat(s.Status, seat.UID, s.Stale)
 		}
 		v.Seats = append(v.Seats, sv)
 	}
@@ -186,7 +218,7 @@ func publicStatus(raw json.RawMessage) map[string]any {
 		return nil
 	}
 	out := map[string]any{}
-	for _, k := range []string{"phase", "host", "beat", "paused", "started", "countdown_seconds"} {
+	for _, k := range []string{"phase", "host", "beat", "tick", "paused", "started", "countdown_seconds"} {
 		if v, ok := st[k]; ok {
 			out[k] = v
 		}

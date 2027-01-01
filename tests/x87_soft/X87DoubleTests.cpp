@@ -35,11 +35,15 @@ namespace
 
   constexpr u64 kFractionMask = (u64{1} << 52) - 1;
 
-  /// Fractions at which sums and products carry through every bit, cancel or tie.
+  /**
+   * Fractions at which sums and products carry through every bit, cancel or tie.
+   */
   constexpr u64 kFractions[] =
     {0, 1, 2, 3, kFractionMask, kFractionMask - 1, u64{1} << 51, u64{1} << 26, 0x5555555555555, 0xAAAAAAAAAAAAA};
 
-  /// (-1)^negative * 2^exponent * 1.fraction.
+  /**
+   * (-1)^negative * 2^exponent * 1.fraction.
+   */
   [[nodiscard]] double Make(
     const int exponent,
     const u64 fraction,
@@ -58,7 +62,9 @@ namespace
     return std::bit_cast<u64>(value);
   }
 
-  /// Whether the pair is the rounded `exact` and exactly what that rounding left.
+  /**
+   * Whether the pair is the rounded `exact` and exactly what that rounding left.
+   */
   template <int kWords>
   [[nodiscard]] bool IsExactPair(
     const fa::x87::fast::Pair& pair,
@@ -70,7 +76,9 @@ namespace
   }
 } // namespace
 
-/// Every exponent distance a residual can have, and beyond, in both orders and with both signs.
+/**
+ * Every exponent distance a residual can have, and beyond, in both orders and with both signs.
+ */
 TEST(
   X87Double,
   ExactSumLosesNothing
@@ -133,7 +141,9 @@ TEST(
   EXPECT_EQ(wrong, 0u);
 }
 
-/// One rounding: where rounding the product first would change the sum, and into the denormals.
+/**
+ * One rounding: where rounding the product first would change the sum, and into the denormals.
+ */
 TEST(
   X87Double,
   FmaRoundsOnce
@@ -174,7 +184,9 @@ TEST(
   EXPECT_EQ(wrong, 0u);
 }
 
-/// r is the double nearest sqrt(n) exactly when n lies between the squares of r's two midpoints.
+/**
+ * r is the double nearest sqrt(n) exactly when n lies between the squares of r's two midpoints.
+ */
 TEST(
   X87Double,
   SqrtIsTheNearestDouble
@@ -221,7 +233,9 @@ TEST(
   }
 }
 
-/// The kernels' conversion to an integer: ties to even at every binade below 2^51.
+/**
+ * The kernels' conversion to an integer: ties to even at every binade below 2^51.
+ */
 TEST(
   X87Double,
   RoundToIntegerTakesTiesToEven

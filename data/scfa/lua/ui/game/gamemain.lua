@@ -6,6 +6,11 @@
 -- carry the timeline itself (issue #327, /lua/ui/game/replay_timeline.lua); its own
 -- CreateUI then makes the bar, so this doesn't.
 
+-- Issue #1186: at the start of a match FAF set the shortest frame from its Frametime option, or to 100 frames a second,
+-- whatever the display could do. Frame rate limit alone decides now, before a match and in it.
+function AdjustFrameRate()
+end
+
 -- Issue #477: in a replay, a pause the pause button didn't ask for (FAF's desync dialog calls
 -- SessionRequestPause, so does the chat's /pause) stops only this viewer and never shows up as
 -- Sync.PausedBy, the one way the button learns of a pause. The button then showed the other state
@@ -107,6 +112,19 @@ function CreateUI(isReplay)
     end
 end
 
+-- The parts of the interface that the player moved or resized get their places (Options > Interface > Arrange the
+-- interface, /scfa/modules/lua/ui/hud/places.lua).
+local arrangedCreateUI = CreateUI
+function CreateUI(isReplay)
+    arrangedCreateUI(isReplay)
+    local ok, why = pcall(function()
+        import('/scfa/modules/lua/ui/hud/places.lua').Start(GetFrame(0))
+    end)
+    if not ok then
+        WARN('HUD PLACES: ' .. tostring(why))
+    end
+end
+
 local oldOnSelectionChanged = OnSelectionChanged
 function OnSelectionChanged(oldSelection, newSelection, added, removed)
     if newSelection and table.getn(newSelection) > 0 then
@@ -152,6 +170,25 @@ local function MenuBattle()
     local options = SessionGetScenarioInfo().Options or {}
     return options.ScfaMenuBattle == true or options.ScfaMenuBattle == 'true'
 end
+--- The benchmark's own game (game option ScfaBenchmark, /scfa/modules/lua/ui/game/benchmark.lua): no HUD either.
+local function Benchmark()
+    local options = SessionGetScenarioInfo().Options or {}
+    return options.ScfaBenchmark == true or options.ScfaBenchmark == 'true'
+end
+--- No chat in this game, whose player only watches computer players (issue #1483): FAF's feed shows itself outside the
+--- HUD that is hidden, and would tell of each upgrade of a commander. No window or feed is made, whoever asks for it,
+--- and no line is kept. The next game has a UI state of its own.
+local function NoChat()
+    local ok, why = pcall(function()
+        local controller = import('/lua/ui/game/chat/ChatController.lua')
+        controller.Init = function() end
+        controller.AppendEntry = function() end
+        import('/lua/ui/game/chat/ChatInterface.lua').EnsureInstance = function() end
+    end)
+    if not ok then
+        WARN('MENU BATTLE: the chat stays: ' .. tostring(why))
+    end
+end
 --- The battle's HUD hidden (HideGameUI toggles: only while it shows). FAF builds and expands the HUD as the game
 --- starts running, and its opening animations show parts again after that, so the battle asks for a few seconds.
 --- `again`: each group is hidden even when it is, as a window resize shows panels inside a hidden group (the orders).
@@ -172,6 +209,21 @@ function ScfaBattleHideHud(again)
         end
     end
     return shown
+end
+-- FAF selects the commander once the HUD shows, and stops trying after tick 50. The commander can't be selected from
+-- tick 30, when it warps in, until about tick 51: a start that took a moment longer left it unselected.
+local fafStartupSequence = StartupSequence
+function StartupSequence(avatars)
+    fafStartupSequence(avatars)
+    while GameTick() == 0 do -- others still load; a click meanwhile may have dropped it
+        WaitSeconds(0.1)
+    end
+    while table.empty(GetSelectedUnits() or {}) and GameTick() < 100 do
+        if not gameUIHidden then
+            SelectUnits(avatars)
+        end
+        WaitSeconds(0.1)
+    end
 end
 local battleOnFirstUpdate = OnFirstUpdate
 function OnFirstUpdate()
@@ -312,6 +364,9 @@ function CreateUI(isReplay)
     import('/scfa/modules/lua/ui/uiscale.lua').BeginScreen(menuBattle)
     -- the remastered look's "In replays" turns smooth interface text on in a replay only
     pcall(function() import('/scfa/modules/lua/ui/interfacetext.lua').Apply() end)
+    if menuBattle or (not isReplay and Benchmark()) then
+        NoChat() -- before FAF's makes the chat
+    end
     battleCreateUI(isReplay)
     if menuBattle then
         local ok, why = pcall(function()
@@ -359,10 +414,10 @@ function CreateUI(isReplay)
     local menuBattle = not isReplay and MenuBattle()
     local touchScreen = rawget(_G, 'Touch_Screen') and Touch_Screen()
     if touchScreen and rawget(_G, 'Touch_SetFingers') then
-        Touch_SetFingers(menuBattle)
+        Touch_SetFingers(menuBattle or Benchmark())
     end
     touchCreateUI(isReplay)
-    if menuBattle or not touchScreen or not rawget(_G, 'Griff_Box') then
+    if menuBattle or not touchScreen or not rawget(_G, 'Griff_Box') or Benchmark() then
         return
     end
     local ok, why = pcall(function()
@@ -382,7 +437,7 @@ end
 local simSpeedCreateUI = CreateUI
 function CreateUI(isReplay)
     simSpeedCreateUI(isReplay)
-    if isReplay or MenuBattle() then
+    if isReplay or MenuBattle() or Benchmark() then
         return
     end
     local ok, why = pcall(function() import('/scfa/modules/lua/ui/lobby/simspeed.lua').NoteGame() end)
@@ -392,18 +447,29 @@ function CreateUI(isReplay)
 end
 
 -- ============================================================================
--- The net graph (net_Graph 0-3, Shift+F11): a game's link beat by beat at the lower right
--- (/scfa/modules/lua/ui/game/netgraph.lua); not over the launcher's background battle.
+-- The benchmark: its caption, camera and result over a game without a HUD.
 -- ============================================================================
-local netGraphCreateUI = CreateUI
+local benchmarkCreateUI = CreateUI
 function CreateUI(isReplay)
-    netGraphCreateUI(isReplay)
-    if not isReplay and MenuBattle() then
-        return
+    benchmarkCreateUI(isReplay)
+    if not isReplay and Benchmark() then
+        local ok, why = pcall(function() import('/scfa/modules/lua/ui/game/benchmark.lua').Open() end)
+        if not ok then
+            WARN('BENCHMARK: ' .. tostring(why))
+        end
     end
-    local ok, why = pcall(function() import('/scfa/modules/lua/ui/game/netgraph.lua').Start() end)
+end
+
+-- ============================================================================
+-- The performance panel is drawn by the engine (moho/render/PerformancePanel.cpp), which has no way to the interface's
+-- font and the faction's colours: it is told them once, when the game's interface is there.
+-- ============================================================================
+local performanceCreateUI = CreateUI
+function CreateUI(isReplay)
+    performanceCreateUI(isReplay)
+    local ok, why = pcall(function() import('/lua/debug/uidebug.lua').StylePerformancePanel() end)
     if not ok then
-        WARN('net graph: ' .. tostring(why))
+        WARN('performance panel: ' .. tostring(why))
     end
 end
 
@@ -430,7 +496,7 @@ end
 local phoneOnFirstUpdate = OnFirstUpdate
 function OnFirstUpdate()
     phoneOnFirstUpdate()
-    if MenuBattle() then
+    if MenuBattle() or Benchmark() then
         return
     end
     local ok, low = pcall(function()
@@ -466,7 +532,7 @@ end
 -- The updated look's panels slide back in when the interface returns (panelmotion.lua).
 local motionHideGameUI = HideGameUI
 function HideGameUI(state)
-    if gameParent and gameUIHidden and not MenuBattle() then
+    if gameParent and gameUIHidden and not MenuBattle() and not Benchmark() then
         import('/scfa/modules/lua/ui/game/panelmotion.lua').Return(function() motionHideGameUI(state) end)
     else
         motionHideGameUI(state)

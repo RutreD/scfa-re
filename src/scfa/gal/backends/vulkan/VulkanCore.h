@@ -24,15 +24,21 @@
 
 namespace scfa::gal::vulkan
 {
-  /** Frames the CPU may record ahead of the GPU. */
+  /**
+   * Frames the CPU may record ahead of the GPU.
+   */
   inline constexpr std::uint32_t kFramesInFlight = 3;
 
   [[nodiscard]] const char* ResultName(VkResult result) noexcept;
 
-  /** Throws a gal Error naming the VkResult when `result` is an error. */
+  /**
+   * Throws a gal Error naming the VkResult when `result` is an error.
+   */
   void CheckVk(const char* file, int line, VkResult result);
 
-  /** A texture format: the Vulkan format and the swizzle that gives D3D's channel meaning. */
+  /**
+   * A texture format: the Vulkan format and the swizzle that gives D3D's channel meaning.
+   */
   struct TextureFormat
   {
     VkFormat format = VK_FORMAT_UNDEFINED;
@@ -54,7 +60,9 @@ namespace scfa::gal::vulkan
   [[nodiscard]] bool IsDepthFormat(VkFormat format) noexcept;
   [[nodiscard]] bool HasStencil(VkFormat format) noexcept;
 
-  /** One upload-memory allocation: written by the CPU, read by the GPU once. */
+  /**
+   * One upload-memory allocation: written by the CPU, read by the GPU once.
+   */
   struct UploadAllocation
   {
     VkBuffer buffer = VK_NULL_HANDLE;
@@ -78,7 +86,9 @@ namespace scfa::gal::vulkan
     void Retire(std::uint64_t completedSerial) noexcept;
     [[nodiscard]] std::uint64_t TakeAllocatedBytes() noexcept;
     [[nodiscard]] std::uint64_t BusyBytes() const noexcept;
-    /** Bytes and count of the pages held (memory diagnostics). */
+    /**
+     * Bytes and count of the pages held (memory diagnostics).
+     */
     [[nodiscard]] std::uint64_t PageBytes() const noexcept;
     [[nodiscard]] std::size_t PageCount() const noexcept
     {
@@ -108,7 +118,9 @@ namespace scfa::gal::vulkan
     std::uint64_t mLastPageId = 0;
   };
 
-  /** An image and the layout its last barrier left it in. */
+  /**
+   * An image and the layout its last barrier left it in.
+   */
   struct TrackedImage
   {
     VkImage image = VK_NULL_HANDLE;
@@ -122,7 +134,9 @@ namespace scfa::gal::vulkan
     std::uint32_t mipLevels = 1;
     std::uint32_t layers = 1;
     bool owned = true; // swap-chain images belong to the swap chain
-    /// The view a pass draws in the image through, when that view is all of the image; null: its clears aren't noted.
+    /**
+     * The view a pass draws in the image through, when that view is all of the image; null: its clears aren't noted.
+     */
     VkImageView wholeView = VK_NULL_HANDLE;
     ImageContents contents;
   };

@@ -53,7 +53,9 @@ namespace scfa::headless
       return record.particles + record.trails + record.beams;
     }
 
-    /** "v*n v*n ...": the per-beat counts, run-length. */
+    /**
+     * "v*n v*n ...": the per-beat counts, run-length.
+     */
     [[nodiscard]] std::string RunLength(
       const std::vector<std::uint16_t>& counts
     )
@@ -77,7 +79,9 @@ namespace scfa::headless
       return out;
     }
 
-    /** At most this many beats per effect are kept beat by beat (totals go on). */
+    /**
+     * At most this many beats per effect are kept beat by beat (totals go on).
+     */
     constexpr std::size_t kPerBeatCap = 600;
   } // namespace
 
@@ -455,6 +459,7 @@ namespace scfa::headless
       }
     }
     const std::lock_guard<std::recursive_mutex> lock(mLock);
+    view.tick = mLastTick; // the view's beat's (`OnSimSynced`); with a view pipeline it is hosted a beat later
     mQueued.push_back(std::move(view));
   }
 
@@ -554,9 +559,8 @@ namespace scfa::headless
         host.previousIds.push_back(record.id);
       }
     }
-    remote::wire::SViewFrame merged;
-    const bool applied = host.merger.Decode(own, team, host.codec, merged) &&
-      host.rebuilder->ApplyFrame(std::move(merged), own.size() + team.size(), packet);
+    const bool applied = host.merger.Decode(own, team, host.codec, host.merged) &&
+      host.rebuilder->SwapInFrame(host.merged, own.size() + team.size(), packet);
     host.rebuilder->SetPoseLane(nullptr);
     if (!applied) {
       ++host.framesBad;
@@ -611,7 +615,7 @@ namespace scfa::headless
     }
 
     if (host.hosted) {
-      host.hosted->BeginBeat(beat, mArmy, host.grids);
+      host.hosted->BeginBeat(view.tick, beat, mArmy, host.grids);
     }
     if (!host.applier->Apply(effects, whole)) {
       ++host.lanesBad;

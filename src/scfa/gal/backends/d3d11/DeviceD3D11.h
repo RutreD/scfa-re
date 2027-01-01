@@ -32,6 +32,7 @@
 #include "scfa/core/streams/MemBufferStream.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
+#include "scfa/gal/FitPass.h"
 #include "scfa/gal/OutputContext.hpp"
 #include "scfa/gal/backends/common/WindowsCursor.h"
 #include "scfa/gal/backends/dxgi/DxgiFactory.h"
@@ -52,7 +53,9 @@ namespace scfa::gal
     DeviceD3D11();
     ~DeviceD3D11() override;
 
-    /** Brings the device up for `context`; throws a gal Error on any failure. */
+    /**
+     * Brings the device up for `context`; throws a gal Error on any failure.
+     */
     void Setup(DeviceContext* context);
 
     void* GetLog() override;
@@ -108,13 +111,17 @@ namespace scfa::gal
     ) override;
     std::weak_ptr<void>*
     Func7(std::weak_ptr<void>* outWeakHandle, std::shared_ptr<void> temporarySharedHandle) override;
-    /** Resizes every head's swap chain to the context's head sizes and rebuilds the back-buffer targets. */
+    /**
+     * Resizes every head's swap chain to the context's head sizes and rebuilds the back-buffer targets.
+     */
     void Reset(DeviceContext* context) override;
     void Reset() override;
     int TestCooperativeLevel() override;
+    void WaitForDisplay() override;
     void BeginScene() override;
     void EndScene() override;
     void Present() override;
+    std::shared_ptr<RenderTarget> FitHead(std::uint32_t head) override;
     void SetCursor(const CursorContext* context) override;
     void InitCursor() override;
     int ShowCursor(bool show) override;
@@ -146,10 +153,14 @@ namespace scfa::gal
     void BeginTechnique() override;
     void EndTechnique() override;
 
-    // GPU-driven additions (scfa/gal/GpuDriven.h), implemented by GpuDrivenD3D11.
+    /**
+     * GPU-driven additions (scfa/gal/GpuDriven.h), implemented by GpuDrivenD3D11.
+     */
     [[nodiscard]] std::uint32_t GetGpuDrivenFeatures() const override;
     [[nodiscard]] std::uint32_t GetGpuDrivenVerified() const override;
-    /** `kGpuPathMsdfCook` for an NVIDIA adapter, else 0 (issue #309). */
+    /**
+     * `kGpuPathMsdfCook` for an NVIDIA adapter, else 0 (issue #309).
+     */
     [[nodiscard]] std::uint32_t MsdfCookVerified() const;
     std::shared_ptr<GpuBuffer> CreateGpuBuffer(const GpuBufferDesc& desc) override;
     void UpdateGpuBuffer(GpuBuffer& buffer, std::uint32_t firstElement, std::uint32_t count, const void* data) override;
@@ -179,13 +190,19 @@ namespace scfa::gal
       return mTracing;
     }
     void Trace(const char* format, ...);
-    /** Diagnostics: writes the bound colour target to SCFA_GAL_DUMP_DIR. */
+    /**
+     * Diagnostics: writes the bound colour target to SCFA_GAL_DUMP_DIR.
+     */
     void DumpBoundTarget(const char* label);
 
-    /** The vertex shader of the pass just applied (EffectTechniqueD3D11::BeginPass). */
+    /**
+     * The vertex shader of the pass just applied (EffectTechniqueD3D11::BeginPass).
+     */
     void SetPassVertexShader(const void* bytecode, SIZE_T length);
 
-    /** As DeviceD3D10::SupportsVertexTextureFormat: any 2D-sampleable format. */
+    /**
+     * As DeviceD3D10::SupportsVertexTextureFormat: any 2D-sampleable format.
+     */
     [[nodiscard]] bool SupportsVertexTextureFormat(std::uint32_t textureFormat);
 
     [[nodiscard]] ID3D11Device* NativeDevice() const noexcept
@@ -201,7 +218,9 @@ namespace scfa::gal
       return *mPipelineState;
     }
 
-    /** Encodes `resource` as image file format `d3dxFormat` (D3DX11_IMAGE_FILE_FORMAT). */
+    /**
+     * Encodes `resource` as image file format `d3dxFormat` (D3DX11_IMAGE_FILE_FORMAT).
+     */
     HRESULT EncodeTexture(ID3D11Resource* resource, int d3dxFormat, ID3D10Blob** outBlob);
 
   private:
@@ -215,7 +234,9 @@ namespace scfa::gal
     void ReleaseRenderTargets() noexcept;
     void BindDefaultOutput();
     void FlushImmediate() noexcept;
-    /** Logs why and ends the process: nothing can be drawn on a removed device. */
+    /**
+     * Logs why and ends the process: nothing can be drawn on a removed device.
+     */
     void ExitOnDeviceRemoved(HRESULT result, const char* during);
     void Shutdown() noexcept;
     void BindOutputContext();
@@ -275,7 +296,9 @@ namespace scfa::gal
       const char* cachePath
     );
 
-    /** (sampler name, texture parameter) pairs of an effect's source, for anisotropic filtering (EffectD3D11.h). */
+    /**
+     * (sampler name, texture parameter) pairs of an effect's source, for anisotropic filtering (EffectD3D11.h).
+     */
     [[nodiscard]] std::vector<std::pair<std::string, std::string>> SamplerTextures(
       const char* source,
       std::size_t sourceBytes,
@@ -289,6 +312,9 @@ namespace scfa::gal
     dxgi::Factory mFactory;
     std::uint32_t mAdapterIndex = 0;
     std::vector<std::unique_ptr<dxgi::SwapChain>> mSwapChains;
+    DisplayWait mDisplayWait;
+    [[nodiscard]] dxgi::SwapChainDesc DescribeChain(const Head& head) const;
+    void PresentSwapChains(bool vsync);
     Microsoft::WRL::ComPtr<ID3D11Device> mDevice;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> mImmediate;
     D3D_FEATURE_LEVEL mFeatureLevel = D3D_FEATURE_LEVEL_10_0;
@@ -305,7 +331,9 @@ namespace scfa::gal
     const void* mPassVertexShader = nullptr;
     SIZE_T mPassVertexShaderLength = 0U;
     bool mInputLayoutDirty = true;
-    // The viewport-sized clear (ClearViewportWithDraw).
+    /**
+     * The viewport-sized clear (ClearViewportWithDraw).
+     */
     Microsoft::WRL::ComPtr<ID3D11VertexShader> mClearVertexShader;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> mClearPixelShader;
     Microsoft::WRL::ComPtr<ID3D11Buffer> mClearConstants;
@@ -313,23 +341,34 @@ namespace scfa::gal
     Microsoft::WRL::ComPtr<ID3D11BlendState> mClearBlend[2];
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> mClearDepthStencil[4];
     std::uint32_t mFrameIndex = 0U;
-    // A present a head's chain keeps refusing asks the engine for a Reset
-    // (TestCooperativeLevel answers 1), which builds that head's chain again,
-    // three times in a row at most for each head.
+    /**
+     * A present a head's chain keeps refusing asks the engine for a Reset
+     * (TestCooperativeLevel answers 1), which builds that head's chain again,
+     * three times in a row at most for each head.
+     */
     bool mRecoverRequested = false;
+    dxgi::AskOnce mAskedToFollow;               // the first head's chain, for the display's signal
     std::vector<bool> mRecoverHeads;            // per head: its chain is made again by the next Reset
     std::vector<std::uint32_t> mHeadRecoveries; // per head: Resets asked for since its last present that went through
     bool mTracing = false;
     std::uint32_t mDumpSequence = 0U;
     std::int32_t mStreamFrequencies[16]{};
     std::vector<OutputContext> mHeadOutputContexts;
+    /**
+     * Per head: the swap chain's image where the head draws into an image of its own, which mFit draws into it
+     * (dxgi::HasOwnImage), else null: it is the head's surface then.
+     */
+    std::vector<std::shared_ptr<RenderTarget>> mWindowImages;
+    FitPass mFit;
     WindowsCursor mCursor;
     DWORD mFirstDumpTick = 0U;
     DWORD mLastDumpTick = 0U;
     Microsoft::WRL::ComPtr<ID3D11InfoQueue> mInfoQueue; // with /d3d11debug
     std::set<int> mLoggedDebugMessages;
     std::unique_ptr<GpuDrivenD3D11> mGpuDriven;
-    // GetTexture2D's decoder: a WARP device of its own (the prefetch thread calls it).
+    /**
+     * GetTexture2D's decoder: a WARP device of its own (the prefetch thread calls it).
+     */
     std::mutex mDecodeMutex;
     Microsoft::WRL::ComPtr<ID3D11Device> mDecodeDevice;
     Microsoft::WRL::ComPtr<ID3D11DeviceContext> mDecodeContext;

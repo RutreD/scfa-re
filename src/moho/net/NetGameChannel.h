@@ -14,11 +14,23 @@
 namespace moho
 {
   class CNetUDPConnection;
+  class CNetUDPConnector;
 
-  /// Drops a connection's game channel (its destructor).
+  /**
+   * Drops a connection's game channel (its destructor).
+   */
   void NET_ForgetGameChannel(const CNetUDPConnection* connection);
 
-  /// Issue #799: the smoothed round trip, in ms, of the game channel to that peer address and port (host order); -1
-  /// when no connection there is on the channel or it has no sample yet. Any thread.
+  /**
+   * Issue #805: a game channel datagram from an address where `connector` has no connection. Counted for the connection
+   * that address gets later; what none took goes to the log when the connector ends (NET_ForgetStrayGameDatagrams).
+   */
+  void NET_CountStrayGameDatagram(const CNetUDPConnector* connector, std::uint32_t addr, std::uint16_t port);
+  void NET_ForgetStrayGameDatagrams(const CNetUDPConnector* connector);
+
+  /**
+   * Issue #799: the smoothed round trip, in ms, of the game channel to that peer address and port (host order); -1
+   * when no connection there is on the channel or it has no sample yet. Any thread.
+   */
   [[nodiscard]] double NET_GameChannelRoundTripMs(std::uint32_t addr, std::uint16_t port);
 } // namespace moho

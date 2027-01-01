@@ -16,7 +16,9 @@ struct IDirectSound;
 namespace moho
 {
   struct MwsfdPlaybackStateSubobj;
-  // Compatibility structures used only by FAF source, not CRI object layouts.
+  /**
+   * Compatibility structures used only by FAF source, not CRI object layouts.
+   */
   struct MwsfdHdrInf
   {
     std::int32_t playable{}, ftype{}, width{}, height{}, fps{}, frameCount{}, compoMode{};

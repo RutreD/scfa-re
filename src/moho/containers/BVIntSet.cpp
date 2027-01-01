@@ -11,9 +11,10 @@
 #include "scfa/core/containers/ReadArchive.h"
 #include "scfa/core/containers/WriteArchive.h"
 #include "scfa/core/utils/Global.h"
+#include "moho/sim/SimArchiveMode.h"
 #include "moho/sim/SimBlockLane.h"
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
 namespace
 {
   const bool gSimBlockLaneWatchesUIntStorage = []() noexcept {
@@ -696,6 +697,23 @@ void BVIntSet::MemberDeserialize(
     return;
   }
 
+  // Added in our engine implementation: see MemberSerialize. A room past this is no set's.
+  constexpr unsigned int kMostWords = 1u << 24u;
+  const bool hasRoom = gSimExactArchive.load(std::memory_order_relaxed) && gSimArchiveHasLaneState.load();
+  if (hasRoom) {
+    unsigned int room = 0u;
+    std::uint64_t number = 0u;
+    archive->ReadUInt(&room);
+    archive->ReadUInt64(&number);
+    mWords.ResetStorageToInline();
+    mWords.Reserve(std::min(room, kMostWords));
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    if (!mWords.UsingInlineStorage()) {
+      SimBlockLane::SetHeldBy(mWords.start_, number);
+    }
+#endif
+  }
+
   archive->Read(vectorType, &mWords, NullOwnerRef());
 }
 
@@ -717,6 +735,21 @@ void BVIntSet::MemberSerialize(
   SCFA_ASSERT(vectorType != nullptr);
   if (!vectorType) {
     return;
+  }
+
+  // Added in our engine implementation: an exact save keeps the room and the number of the words' storage. A set that
+  // grows later gives back and takes numbers then, and has to do so in the loaded game in the same step.
+  // Every build writes both, as one reads the other's saves; 0 is no number.
+  if (gSimExactArchive.load(std::memory_order_relaxed)) {
+    std::uint64_t number = 0u;
+#if SCFA_ARCH_64BIT // order/threads-and-memory#memory-that-comes-back
+    static_assert(SimBlockLane::kNone == 0u);
+    if (!mWords.UsingInlineStorage()) {
+      number = SimBlockLane::HeldBy(mWords.start_);
+    }
+#endif
+    archive->WriteUInt(static_cast<unsigned int>(mWords.Capacity()));
+    archive->WriteUInt64(number);
   }
 
   archive->Write(vectorType, &mWords, NullOwnerRef());

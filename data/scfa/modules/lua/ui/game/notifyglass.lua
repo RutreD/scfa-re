@@ -55,7 +55,7 @@ end
 --- Takes down a window that failed while it was filled, so FAF's own can stand in for it.
 function Abandon()
     if current then
-        current.root:Destroy()
+        current.Abandon()
         current = false
     end
 end

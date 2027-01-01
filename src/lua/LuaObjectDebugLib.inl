@@ -342,7 +342,7 @@ const char* LuaDebugBuildOpcodeText(
   const std::span<char> outputBuffer
 )
 {
-  const Instruction instruction = proto->code[instructionIndex];
+  const Instruction instruction = lua::joined_ops::Plain(proto->code[instructionIndex]);
   const auto opcode = static_cast<unsigned int>(instruction) & kLuaOpcodeMask;
   const int sourceLine = proto->lineinfo != nullptr ? proto->lineinfo[instructionIndex] : 0;
   std::snprintf(outputBuffer.data(), outputBuffer.size(), "(%4d) %4d - ", sourceLine, instructionIndex);
@@ -458,8 +458,8 @@ int LuaDebugListLocals(
 {
   const int pc = static_cast<int>(luaL_checknumber(state, 2)) - 1;
 
-  const int functionType = lua_type(state, 1);
-  if ((functionType | 1) != LUA_TFUNCTION) {
+  // An engine function has no locals to list.
+  if (lua_type(state, 1) != LUA_TFUNCTION) {
     luaL_argerror(state, 1, "Lua function expected");
   }
 
@@ -524,6 +524,8 @@ Table* LuaDebugGetSizesTable(
     lua_rawset(state, -3);
     lua_setmetatable(state, -2);
     *sizesSlot = *(state->top - 1);
+    LuaTableWritten(registryTable); // Added in our engine implementation: a collection may have run since luaH_setnum
+    LuaGcBarrierTable(state, registryTable);
     --state->top;
   }
 
@@ -544,6 +546,7 @@ int LuaDebugAllObjects(
   lua_setgcthreshold(state, 0);
 
   global_State* const globalState = state->l_G;
+  lua::FinishSweepAfter(globalState); // Added in our engine implementation: lua_GcSweepAfter
   ++globalState->gcTraversalLockDepth;
 
   for (GCObject* object = globalState->rootgc; object != nullptr; object = object->gch.next) {
@@ -606,8 +609,10 @@ int LuaDebugTrackAllocations(
   return 0;
 }
 
-// Each is the fixed header of the object, with the variable tail added
-// separately below.
+/**
+ * Each is the fixed header of the object, with the variable tail added
+ * separately below.
+ */
 constexpr std::size_t kLuaTableFixedBytes = 0x24;    // sizeof(Table)
 constexpr std::size_t kLuaCClosureFixedBytes = 0x40; // CClosure, TObject upvalues
 constexpr std::size_t kLuaLClosureFixedBytes = 0x1C; // LClosure, UpVal* upvalues
@@ -727,50 +732,10 @@ int LuaDebugAllocatedSize(
 }
 
 /**
- * The per-callable profiling record this fork embeds in both kinds of callable
- * object: inside a `CClosure` and inside a `Proto`.
- * `func_profiledata` selects between the two on the GC tag - then skips any
- * record whose first two words are both zero.
- *
- * `invocationCount` is one 64-bit counter. It is the same counter
- * `luaD_precall` bumps on every C-closure call, which reaches it from the other
- * direction as `CClosure::upvalue_m1[0]` - the slot one before the upvalue
- * array, which is not an upvalue. The assert below is what keeps those two
- * descriptions of one field agreeing.
- */
-struct LuaProfileRecord
-{
-  std::uint32_t sampleCount;
-  std::uint32_t sampleCountAux;
-  std::uint8_t reserved08[0x18]; // timing lanes; emitted as zero
-  std::int64_t invocationCount;
-};
-
-/// Where the record sits inside each of the two callable objects.
-constexpr std::size_t kCClosureProfileOffset = 0x18;
-constexpr std::size_t kProtoProfileOffset = 0x48;
-
-[[nodiscard]] const LuaProfileRecord* LuaDebugGetProfileRecord(
-  const GCObject* const object
-)
-{
-  if (object->gch.tt == LUA_CFUNCTION) {
-    return reinterpret_cast<const LuaProfileRecord*>(
-      reinterpret_cast<const std::uint8_t*>(object) + kCClosureProfileOffset
-    );
-  }
-  if (object->gch.tt == LUA_TPROTO) {
-    return reinterpret_cast<const LuaProfileRecord*>(
-      reinterpret_cast<const std::uint8_t*>(object) + kProtoProfileOffset
-    );
-  }
-
-  return nullptr;
-}
-
-/**
- * Builds a flat profile table for GC proto/C-closure nodes that carry
- * allocation counters, emitting per-node tuple lanes with total byte tally.
+ * `debug.profiledata()`: seven values for each function that was called: the function, the seconds from its calls to
+ * its returns, in itself, in engine functions and in script functions that it called, the seconds that it waited in a
+ * coroutine, and its calls. An empty table without a profile, as always in the shipped game, where nothing recorded
+ * one.
  */
 int LuaDebugProfileData(
   lua_State* const state
@@ -779,25 +744,49 @@ int LuaDebugProfileData(
   lua_newtable(state);
   auto* const outputTable = static_cast<Table*>((state->top - 1)->value.p);
 
+  // Changed in our engine implementation (lua_Profile, LuaProfile.h): the first call begins the profile. The shipped
+  // library counted each call in the function all the time, for records that it never showed.
   global_State* const globalState = state->l_G;
+  if (lua::profile::IsOn(globalState) != moho::lua_Profile) {
+    if (moho::lua_Profile) {
+      lua::profile::Start(globalState);
+    } else {
+      lua::profile::Stop(globalState);
+    }
+    return 1;
+  }
+  if (!moho::lua_Profile) {
+    return 1;
+  }
+
+  lua::FinishSweepAfter(globalState); // Added in our engine implementation: lua_GcSweepAfter
   ++globalState->gcTraversalLockDepth;
-
-  for (GCObject* secondary = globalState->rootgc1; secondary != nullptr; secondary = secondary->gch.next) {}
-
   int outputIndex = 0;
+  std::unordered_set<const Proto*> shown; // a script function by the first closure of it
   for (GCObject* object = globalState->rootgc; object != nullptr; object = object->gch.next) {
-    const LuaProfileRecord* const counters = LuaDebugGetProfileRecord(object);
-    if (counters == nullptr || (counters->sampleCount | counters->sampleCountAux) == 0u) {
+    const GCObject* known = object;
+    if (object->gch.tt == LUA_TFUNCTION) {
+      if (!shown.insert(object->cl.l.p).second) {
+        continue;
+      }
+      known = valtogco(static_cast<Proto*>(object->cl.l.p));
+    } else if (object->gch.tt != LUA_CFUNCTION) {
       continue;
     }
-
+    const lua::profile::SFunction* const function = lua::profile::Find(globalState, known);
+    if (function == nullptr) {
+      continue;
+    }
     LuaDebugAppendGcObject(state, outputTable, outputIndex, object);
-    LuaDebugAppendNumber(state, outputTable, outputIndex, 0.0f);
-    LuaDebugAppendNumber(state, outputTable, outputIndex, 0.0f);
-    LuaDebugAppendNumber(state, outputTable, outputIndex, 0.0f);
-    LuaDebugAppendNumber(state, outputTable, outputIndex, 0.0f);
-    LuaDebugAppendNumber(state, outputTable, outputIndex, 0.0f);
-    LuaDebugAppendNumber(state, outputTable, outputIndex, static_cast<float>(counters->invocationCount));
+    for (const double value :
+         {function->clocked,
+          function->here,
+          function->inEngine,
+          function->inScripts,
+          function->yielded,
+          function->calls}) {
+      LuaDebugAppendNumber(state, outputTable, outputIndex, static_cast<float>(value));
+    }
   }
 
   --globalState->gcTraversalLockDepth;
@@ -913,12 +902,12 @@ int str_sub(
   size_t textLength = 0u;
   const char* const text = luaL_checklstring(state, 1, &textLength);
 
-  int start = static_cast<int>(luaL_checknumber(state, 2));
+  int start = fa::TruncateToInt(luaL_checknumber(state, 2));
   if (start < 0) {
     start += static_cast<int>(textLength) + 1;
   }
 
-  int end = static_cast<int>(luaL_optnumber(state, 3, -1.0f));
+  int end = fa::TruncateToInt(luaL_optnumber(state, 3, -1.0f));
   if (end < 0) {
     end += static_cast<int>(textLength) + 1;
   }

@@ -13,6 +13,25 @@ local fetching = false -- joiner: the id being fetched from the host
 local questions = 0 -- joiner: how many times this lobby's host made the question come up
 local asked = false -- joiner: { id, answer = 'waiting' | 'yes' | 'no', dialog }, whether to take the host's copy
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local function T(text, ...)
+    local m = Lang()
+    if m then return m.T(text, unpack(arg)) end
+    return arg.n > 0 and string.format(text, unpack(arg)) or text
+end
+--- What the engine says (enginetext.lua) in the player's language.
+local function Said(text)
+    local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/enginetext.lua')
+    return ok and type(m) == 'table' and type(m.Say) == 'function' and m.Say(text) or text
+end
+
 local function Has(name)
     local kind = type(rawget(_G, name))
     return kind == 'function' or kind == 'cfunction'
@@ -39,7 +58,7 @@ function Describe()
         return nil
     end
     local launch = state.launch
-    return string.format('Restoring a saved game: %s, %d:%02d game time', launch.map or '?',
+    return T('Restoring a saved game: %s, %d:%02d game time', launch.map or '?',
         math.floor((launch.gameSeconds or 0) / 60), math.mod(math.floor(launch.gameSeconds or 0), 60))
 end
 
@@ -137,17 +156,18 @@ end
 function Start(L, path)
     local launch, why = ScfaSave_Launch(path)
     if not launch then
-        return false, why
+        return false, Said(why)
     end
     if not launch.sameBuild then
-        return false, 'The save was made by another version of the game (' .. tostring(launch.build) .. ').'
+        return false, T('The save was made by another version of the game (%s).', tostring(launch.build))
     end
     -- FAF's SetGameOptions sends each option to the client (GpgNetSend takes numbers, strings and booleans). The
     -- tables FAF's launch adds to the options (ratings, clan tags, divisions) are made again at every launch, and
-    -- Check doesn't compare tables; only the unit restrictions, which FAF's lobby sends as a flag, go back.
+    -- Check doesn't compare tables; only the unit restrictions, which FAF's lobby sends as a flag, go back, and the
+    -- income bonuses, which our SetGameOptions keeps from FAF's (lobby.lua, player handicap).
     local options = {}
     for key, value in (launch.scenario and launch.scenario.Options) or {} do
-        if type(value) ~= 'table' or key == 'RestrictedCategories' then
+        if type(value) ~= 'table' or key == 'RestrictedCategories' or key == 'ScfaResourceBonus' then
             options[key] = value
         end
     end
@@ -157,6 +177,10 @@ function Start(L, path)
     if ServerGame() then
         options.ScfaRestoreSave = launch.id
     end
+    -- Bonuses given in this lobby before are none of the saved game's.
+    if L.GameInfo().GameOptions.ScfaResourceBonus and not options.ScfaResourceBonus then
+        options.ScfaResourceBonus = {}
+    end
     state = { path = path, id = launch.id, launch = launch, slots = SlotsOf(launch), have = {} }
     L.SetGameOptions(options)
     Apply(L)
@@ -164,7 +188,7 @@ function Start(L, path)
         local ok, armWhy = ScfaSave_Arm(path, Replacements(L, Message(L).Slots))
         if not ok then
             state = false
-            return false, armWhy
+            return false, Said(armWhy)
         end
     end
     L.Comm():BroadcastData(Message(L))
@@ -204,7 +228,7 @@ function Stop(L)
         L.SetGameOptions({ ScfaRestoreSave = false })
     end
     L.Comm():BroadcastData({ Type = 'ScfaRestore', Id = false })
-    L.AddChatText('Back to a new game.')
+    L.AddChatText(T('Back to a new game.'))
 end
 
 --- Host: someone joined or the slots changed: put the save's layout back and tell the newcomer.
@@ -242,32 +266,33 @@ local function SeatProblem(L, message)
             -- A dropped player's seat nobody took: the army plays on idle (FillOpenSeats keeps its slot at the launch).
         elseif saved.Human then
             if not now or not now.Human then
-                return saved.Name .. "'s seat is empty."
+                return T("%s's seat is empty.", saved.Name)
             end
             if now.OwnerID ~= saved.OwnerID and not saved.Open then
-                return now.PlayerName .. ' sits in ' .. saved.Name .. "'s seat; only " .. saved.Name .. ' can have it.'
+                return T("%s sits in %s's seat; only %s can have it.", now.PlayerName, saved.Name, saved.Name)
             end
             if not ServerGame() and now.OwnerID ~= L.LocalPlayerID() and not state.have[now.OwnerID] then
-                return now.PlayerName .. " hasn't got the save yet."
+                return T("%s hasn't got the save yet.", now.PlayerName)
             end
         end
     end
     for slot, now in gameInfo.PlayerOptions:pairs() do
         if now.Human and not message.Slots[slot] then
-            return now.PlayerName .. ' sits in a seat the save has no army for.'
+            return T('%s sits in a seat the save has no army for.', now.PlayerName)
         end
     end
     -- The saved game goes on with the options it was started with.
     local saved = (state.launch.scenario and state.launch.scenario.Options) or {}
     for key, value in saved do
         local now = gameInfo.GameOptions[key]
-        -- Who simulates is no part of the saved game (lobby.lua keeps the mode off in this lobby).
-        if key == 'ScfaCarriedPlayers' then
+        -- Who simulates is no part of the saved game (lobby.lua keeps the mode off in this lobby), nor is how far behind
+        -- it spectators watch, nor how long it waits for a player who dropped out.
+        if key == 'ScfaCarriedPlayers' or key == 'ScfaOwnPrograms' or key == 'ScfaSpectatorDelay'
+            or key == 'ScfaRejoinWait' then
             now = nil
         end
         if now ~= nil and type(value) ~= 'table' and type(now) ~= 'table' and tostring(now) ~= tostring(value) then
-            return 'The option ' .. tostring(key) .. ' is ' .. tostring(now) .. ', but the save was played with ' ..
-                tostring(value) .. '.'
+            return T('The option %s is %s, but the save was played with %s.', tostring(key), tostring(now), tostring(value))
         end
     end
     return nil
@@ -289,7 +314,7 @@ function Check(L)
     end
     local ok, why = ScfaSave_Arm(state.path, Replacements(L, message.Slots))
     if not ok then
-        return why
+        return Said(why)
     end
     return nil
 end
@@ -306,7 +331,7 @@ function View(L)
         end
         local wrong = SeatProblem(L, message)
         return { map = message.Map, seconds = message.Seconds, seats = seats,
-            status = wrong or 'Every saved player is in their seat.', good = not wrong }
+            status = wrong or T('Every saved player is in their seat.'), good = not wrong }
     end
     if not joined then
         return nil
@@ -315,21 +340,22 @@ function View(L)
     for slot, saved in joined.slots or {} do
         seats[slot] = { name = saved.Name, human = saved.Human, open = saved.Open }
     end
-    local status, good = 'You have the saved game.', true
+    local status, good = T('You have the saved game.'), true
     if fetching == joined.id and Has('ScfaSave_FetchState') then
         local fetch = ScfaSave_FetchState()
         good = false
-        status = 'Getting the saved game from the host'
         if fetch.phase == 'fetching' and (fetch.total or 0) > 0 then
-            status = string.format('%s: %d%% of %.1f MB', status, math.floor(100 * fetch.received / fetch.total),
-                fetch.total / 1048576)
+            status = T('Getting the saved game from the host: %d%% of %.1f MB',
+                math.floor(100 * fetch.received / fetch.total), fetch.total / 1048576)
+        else
+            status = T('Getting the saved game from the host')
         end
     elseif asked and asked.id == joined.id and asked.answer == 'waiting' then
         good = false
-        status = 'Waiting for your answer: take the saved game from the host?'
+        status = T('Waiting for your answer: take the saved game from the host?')
     elseif not joined.ok then
         good = false
-        status = "You haven't got the saved game" .. (joined.why and (': ' .. joined.why) or '.')
+        status = joined.why and T("You haven't got the saved game: %s", joined.why) or T("You haven't got the saved game.")
     end
     return { map = joined.map, seconds = joined.seconds, seats = seats, status = status, good = good }
 end
@@ -343,11 +369,11 @@ local function Fetch(L, data)
     local ok, why = ScfaSave_Fetch(tostring(L.HostID()), data.Id)
     if not ok then
         LOG('SAVE LOBBY: the save could not be fetched from the host: ' .. tostring(why))
-        L.AddChatText('The save could not be fetched from the host: ' .. tostring(why))
+        L.AddChatText(T('The save could not be fetched from the host: %s', tostring(Said(why))))
         return false
     end
     fetching = data.Id
-    L.AddChatText('Getting the saved game from the host...')
+    L.AddChatText(T('Getting the saved game from the host...'))
     ForkThread(function()
         local shown = 0
         while fetching == data.Id do
@@ -361,14 +387,15 @@ local function Fetch(L, data)
                 local quarter = math.floor(4 * fetch.received / fetch.total)
                 if quarter > shown and quarter < 4 then
                     shown = quarter
-                    L.AddChatText(string.format('Saved game: %d%% of %.1f MB', 25 * quarter, fetch.total / 1048576))
+                    L.AddChatText(T('Saved game: %d%% of %.1f MB', 25 * quarter, fetch.total / 1048576))
                 end
             elseif fetch.phase == 'done' then
                 fetching = false
                 local slots = (joined and joined.slots) or {}
                 local armed, why = ScfaSave_Arm(fetch.path, Replacements(L, slots))
-                L.AddChatText(armed and 'Got the saved game from the host.' or
-                    ('Got the saved game from the host, but ' .. tostring(why) .. '.'))
+                why = Said(why)
+                L.AddChatText(armed and T('Got the saved game from the host.') or
+                    T('Got the saved game from the host, but %s.', tostring(why)))
                 joined = { id = data.Id, ok = armed, slots = slots, map = data.Map, seconds = data.Seconds,
                     why = not armed and why or nil }
                 L.Comm():SendData(L.HostID(), { Type = 'ScfaRestoreHave', Id = data.Id, Have = armed and true or false })
@@ -376,7 +403,7 @@ local function Fetch(L, data)
             elseif fetch.phase == 'failed' or fetch.phase == 'idle' then
                 fetching = false
                 LOG('SAVE LOBBY: the save could not be fetched from the host: ' .. tostring(fetch.text))
-                L.AddChatText('The saved game could not be fetched from the host: ' .. tostring(fetch.text))
+                L.AddChatText(T('The saved game could not be fetched from the host: %s', tostring(Said(fetch.text))))
                 return
             end
         end
@@ -408,9 +435,8 @@ local function MayFetch(L, data)
     local question = { id = data.Id, answer = 'waiting' }
     asked = question
     local seconds = math.floor(tonumber(data.Seconds) or 0)
-    local text = string.format('%s wants to continue a saved game you don\'t have (%s, %d:%02d game time). Get it from ' ..
-        'them? A saved game can run code on your computer, like a program. Only take one from somebody you trust.',
-        string.sub(tostring(data.SenderName or 'The host'), 1, 40), string.sub(tostring(data.Map), 1, 60), math.floor(seconds / 60), math.mod(seconds, 60))
+    local text = T('%s wants to continue a saved game you don\'t have (%s, %d:%02d game time). Get it from them? A saved game can run code on your computer, like a program. Only take one from somebody you trust.',
+        string.sub(tostring(data.SenderName or T('The host')), 1, 40), string.sub(tostring(data.Map), 1, 60), math.floor(seconds / 60), math.mod(seconds, 60))
     question.dialog = L.Ask(text, function()
         question.dialog = nil
         -- The host may have gone back to a new game, or to another save, while the question was open.
@@ -420,7 +446,7 @@ local function MayFetch(L, data)
         question.answer = 'yes'
         LOG('SAVE LOBBY: the player takes the host\'s copy of ' .. tostring(data.Id))
         if joined and joined.id == data.Id and Fetch(L, data) then
-            joined.why = 'it is still on its way'
+            joined.why = T('it is still on its way')
         end
     end, function()
         question.dialog = nil
@@ -429,9 +455,9 @@ local function MayFetch(L, data)
         end
         question.answer = 'no'
         LOG('SAVE LOBBY: the player doesn\'t take the host\'s copy of ' .. tostring(data.Id))
-        L.AddChatText('You didn\'t take the saved game, so the host can\'t start it with you.')
+        L.AddChatText(T('You didn\'t take the saved game, so the host can\'t start it with you.'))
         if joined and joined.id == data.Id then
-            joined.why = 'you said no to the host\'s copy'
+            joined.why = T('you said no to the host\'s copy')
         end
     end)
     return asked == question and question.answer == 'yes'
@@ -454,22 +480,23 @@ function Install(L, handlers)
             if data.Server then
                 -- The game server restores it; this game only plays on (issue #577).
                 if not joined or joined.id ~= data.Id then
-                    L.AddChatText('Restoring a saved game on ' .. tostring(data.Map) .. '.')
+                    L.AddChatText(T('Restoring a saved game on %s.', tostring(data.Map)))
                 end
                 joined = { id = data.Id, ok = true, slots = data.Slots or {}, map = data.Map, seconds = data.Seconds }
                 L.Comm():SendData(L.HostID(), { Type = 'ScfaRestoreHave', Id = data.Id, Have = true })
                 return
             end
             local path = ScfaSave_Find(data.Id)
-            local ok, why = false, "you haven't got this save"
+            local ok, why = false, T("you haven't got this save")
             if path then
                 ok, why = ScfaSave_Arm(path, Replacements(L, data.Slots or {}))
+                why = Said(why)
             elseif MayFetch(L, data) then
                 if Fetch(L, data) then
-                    why = 'it is still on its way'
+                    why = T('it is still on its way')
                 end
             elseif asked and asked.id == data.Id then
-                why = asked.answer == 'no' and 'you said no to the host\'s copy' or 'you haven\'t got it'
+                why = asked.answer == 'no' and T('you said no to the host\'s copy') or T('you haven\'t got it')
             end
             if not joined or joined.id ~= data.Id or joined.ok ~= ok then
                 LOG('SAVE LOBBY: the host restores ' .. tostring(data.Id) .. '; ' ..
@@ -477,9 +504,9 @@ function Install(L, handlers)
             end
             if not joined or joined.id ~= data.Id or joined.ok ~= ok then
                 if ok then
-                    L.AddChatText('Restoring a saved game on ' .. tostring(data.Map) .. '.')
+                    L.AddChatText(T('Restoring a saved game on %s.', tostring(data.Map)))
                 elseif not fetching and not (asked and asked.id == data.Id) then
-                    L.AddChatText('The host restores a saved game, but ' .. tostring(why) .. '.')
+                    L.AddChatText(T('The host restores a saved game, but %s.', tostring(why)))
                 end
             end
             joined = { id = data.Id, ok = ok, slots = data.Slots or {}, map = data.Map, seconds = data.Seconds,
@@ -494,7 +521,7 @@ function Install(L, handlers)
                 local before = state.have[data.SenderID]
                 state.have[data.SenderID] = data.Have and true or false
                 if before ~= state.have[data.SenderID] and not data.Have then
-                    L.AddChatText(tostring(data.SenderName) .. " hasn't got this save.")
+                    L.AddChatText(T("%s hasn't got this save.", tostring(data.SenderName)))
                 end
             end
         end,

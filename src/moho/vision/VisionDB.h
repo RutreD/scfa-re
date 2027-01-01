@@ -43,7 +43,9 @@ namespace moho
        */
       Entry() noexcept;
 
-      /** Empty. */
+      /**
+       * Empty.
+       */
       ~Entry() {}
 
       /**
@@ -99,7 +101,9 @@ namespace moho
     class Pool
     {
     public:
-      /// `new Entry[500]`.
+      /**
+       * `new Entry[500]`.
+       */
       static constexpr std::size_t kEntriesPerBlock = 500u;
 
       /**
@@ -125,9 +129,13 @@ namespace moho
        */
       void FreeEntry(Entry* entry);
 
-      /// One node per block allocated; the value is the block's first entry.
+      /**
+       * One node per block allocated; the value is the block's first entry.
+       */
       fa::list<Entry*> mEntryBlocks;
-      /// The entries `NewEntry` hands out next.
+      /**
+       * The entries `NewEntry` hands out next.
+       */
       fa::list<Entry*> mFreeEntries;
     };
 
@@ -168,7 +176,9 @@ namespace moho
      */
     void Init(float width, float height);
 
-    /** Recursively subdivides `parent` into four quadrant child nodes (NW, SW, NE, SE) when `level < maxLevel`. */
+    /**
+     * Recursively subdivides `parent` into four quadrant child nodes (NW, SW, NE, SE) when `level < maxLevel`.
+     */
     void GenerateQuadTree(Entry* parent, const moho::math::Vector2f& size, int level, int maxLevel);
 
     /**
@@ -200,7 +210,9 @@ namespace moho
       float interpolant
     ) const;
 
-    /** Added in our engine implementation: one emitter as `CollectEmitters` reports it. */
+    /**
+     * Added in our engine implementation: one emitter as `CollectEmitters` reports it.
+     */
     struct EmitterCircles
     {
       moho::math::Circle2f mPrevious;

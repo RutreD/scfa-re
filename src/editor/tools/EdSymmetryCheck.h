@@ -9,21 +9,33 @@
 
 namespace scfa::editor
 {
-  /** What the symmetry check found on a height field. */
+  /**
+   * What the symmetry check found on a height field.
+   */
   struct SymmetryReport
   {
-    /** Samples compared with their copies (for N-way turns, those outside the first sector that have a turned point on
-     * the map). */
+    /**
+     * Samples compared with their copies (for N-way turns, those outside the first sector that have a turned point on
+     * the map).
+     */
     int checked = 0;
-    /** Samples that differ from a copy by more than the tolerance. */
+    /**
+     * Samples that differ from a copy by more than the tolerance.
+     */
     int differing = 0;
-    /** The largest difference seen, in height words (1/128 of a game unit). */
+    /**
+     * The largest difference seen, in height words (1/128 of a game unit).
+     */
     int largest = 0;
-    /** Blocks of kSymmetryBlock x kSymmetryBlock samples holding a differing sample, for the overlay. */
+    /**
+     * Blocks of kSymmetryBlock x kSymmetryBlock samples holding a differing sample, for the overlay.
+     */
     std::vector<SampleRect> blocks;
   };
 
-  /** The overlay's block size, in samples. */
+  /**
+   * The overlay's block size, in samples.
+   */
   constexpr int kSymmetryBlock = 4;
 
   /**
@@ -45,23 +57,35 @@ namespace scfa::editor
    */
   SampleRect MakeSymmetric(std::uint16_t* heights, int width, int height, Symmetry symmetry, int turns);
 
-  /** The symmetry a map was made with, as DetectSymmetry finds it. */
+  /**
+   * The symmetry a map was made with, as DetectSymmetry finds it.
+   */
   struct DetectedSymmetry
   {
     Symmetry symmetry = Symmetry::None;
-    /** For N-way turns, how many. */
+    /**
+     * For N-way turns, how many.
+     */
     int turns = 0;
-    /** The share of sampled points whose copies are within the tolerance (0 to 1); 0 when the heights are flat. */
+    /**
+     * The share of sampled points whose copies are within the tolerance (0 to 1); 0 when the heights are flat.
+     */
     float matched = 0.0f;
-    /** The centre in height samples: the map's middle, or a little off it as the markers' partners show. */
+    /**
+     * The centre in height samples: the map's middle, or a little off it as the markers' partners show.
+     */
     float centreX = 0.0f;
     float centreZ = 0.0f;
-    /** Start positions and resource markers whose copy lands on another marker of their kind. */
+    /**
+     * Start positions and resource markers whose copy lands on another marker of their kind.
+     */
     int startsMatched = 0;
     int resourcesMatched = 0;
   };
 
-  /** A marker the detection reads (height samples, as the map's markers are in game units). */
+  /**
+   * A marker the detection reads (height samples, as the map's markers are in game units).
+   */
   struct SymmetryMarker
   {
     enum class Kind

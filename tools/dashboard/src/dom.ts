@@ -3,7 +3,9 @@
 export type Child = Node | string | number | null | undefined | false;
 export type Attrs = Record<string, string | number | boolean | null | undefined>;
 
-/** An element with attributes (`class`, `aria-*`, `data-*`, ...) and children; false/null children are skipped. */
+/**
+ * An element with attributes (`class`, `aria-*`, `data-*`, ...) and children; false/null children are skipped.
+ */
 export function h<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Attrs = {}, ...children: Child[]): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs)) {
@@ -21,7 +23,9 @@ export function append(node: Node, children: Child[]): void {
   }
 }
 
-/** Replaces a node's children; false/null children are skipped. */
+/**
+ * Replaces a node's children; false/null children are skipped.
+ */
 export function fill(node: Element, ...children: Child[]): void {
   node.replaceChildren();
   append(node, children);
@@ -84,9 +88,11 @@ export function icon(name: string, className = "icon"): HTMLSpanElement {
   return span;
 }
 
-/** Game time from beats (10 beats a game second): m:ss, or h:mm:ss past the hour. */
-export function clock(beat: number): string {
-  const seconds = Math.max(0, Math.floor(beat / 10));
+/**
+ * Game time from the sim's ticks (10 a game second; beats go on in a pause): m:ss, or h:mm:ss past the hour.
+ */
+export function clock(tick: number): string {
+  const seconds = Math.max(0, Math.floor(tick / 10));
   const hours = Math.floor(seconds / 3600);
   const minutes = Math.floor((seconds % 3600) / 60);
   const rest = String(seconds % 60).padStart(2, "0");
@@ -97,7 +103,9 @@ export function isNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-/** A number for people: a dash when missing, k/M past ten thousand. */
+/**
+ * A number for people: a dash when missing, k/M past ten thousand.
+ */
 export function num(value: unknown, digits = 0): string {
   if (!isNumber(value)) return "–";
   const abs = Math.abs(value);
@@ -106,7 +114,9 @@ export function num(value: unknown, digits = 0): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 });
 }
 
-/** "ResourceAllocation" -> "Resource Allocation". */
+/**
+ * "ResourceAllocation" -> "Resource Allocation".
+ */
 export function words(name: string): string {
   return name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/_/g, " ");
 }
@@ -126,7 +136,9 @@ export const FACTIONS: Record<number, { name: string; short: string; key: string
   4: { name: "Seraphim", short: "SER", key: "seraphim" },
 };
 
-/** The tone of a result text: "victory 10" ok, "defeat" bad, anything else neutral. */
+/**
+ * The tone of a result text: "victory 10" ok, "defeat" bad, anything else neutral.
+ */
 export function resultTone(result: string): string {
   const word = result.trim().split(/\s+/)[0]?.toLowerCase() ?? "";
   if (word === "victory") return "ok";
@@ -135,7 +147,9 @@ export function resultTone(result: string): string {
   return "neutral";
 }
 
-/** The faction for its number (1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim); undefined when missing or unknown. */
+/**
+ * The faction for its number (1 UEF, 2 Aeon, 3 Cybran, 4 Seraphim); undefined when missing or unknown.
+ */
 export function faction(value: unknown): { name: string; short: string; key: string } | undefined {
   return isNumber(value) ? FACTIONS[value] : undefined;
 }

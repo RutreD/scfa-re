@@ -2,11 +2,11 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CUnitReclaimTaskTypeInfo.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitReclaimTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
@@ -108,8 +108,7 @@ namespace moho
 
   scfa::RRef CUnitReclaimTaskTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) moho::CUnitReclaimTask();
-    return MakeCUnitReclaimTaskRef(static_cast<CUnitReclaimTask*>(object));
+    return scfa::NewObjectRef<moho::CUnitReclaimTask>();
   }
 
   scfa::RRef CUnitReclaimTaskTypeInfo::CtrRef(

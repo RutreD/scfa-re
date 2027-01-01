@@ -2,7 +2,7 @@
 
 # Lua: UserUnit
 
-2 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
+4 functions this engine adds or changes. [All of them](../lua-added.md) · [the reference](../README.md)
 
 ## UserUnit:ClearSelectionBracketPositionOverride
 
@@ -13,6 +13,34 @@ UserUnit:ClearSelectionBracketPositionOverride()
 *Interface · since 2026.11.016 · [source](../../../src/moho/unit/core/UserUnitLua.cpp)*
 
 Clear selection bracket center position override
+
+## UserUnit:GetRegenRate
+
+```lua
+number UserUnit:GetRegenRate()
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/unit/core/UserUnitLua.cpp)*
+
+The health the unit gets back each second; nil for an enemy's unit. Engine addition.
+
+**Returns**
+
+1. `number`
+
+## UserUnit:IsCapturable
+
+```lua
+boolean UserUnit:IsCapturable()
+```
+
+*Interface · since 2026.12.006 · [source](../../../src/moho/unit/core/UserUnitLua.cpp)*
+
+Whether the unit can be captured now. Engine addition.
+
+**Returns**
+
+1. `boolean`
 
 ## UserUnit:SetSelectionBracketPositionOverride
 

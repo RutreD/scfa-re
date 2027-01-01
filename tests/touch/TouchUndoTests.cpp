@@ -140,10 +140,12 @@ TEST_F(
   EXPECT_EQ(undo.Tap(300), 2);
 }
 
-// The next two characterize how the pill takes what the game tells after an undo that clicked nothing. They cannot
-// pin the rule that such a record holds and is offered again: the game decides it (Griff.cpp FinishUndo and
-// OfferAgain, which tell its undone and then its ordered anew), and Undo has always taken a record told after its undo
-// as a new one, so they pass on Undo as it was before that rule too. They keep the pill to what the game relies on.
+/**
+ * The next two characterize how the pill takes what the game tells after an undo that clicked nothing. They cannot
+ * pin the rule that such a record holds and is offered again: the game decides it (Griff.cpp FinishUndo and
+ * OfferAgain, which tell its undone and then its ordered anew), and Undo has always taken a record told after its undo
+ * as a new one, so they pass on Undo as it was before that rule too. They keep the pill to what the game relies on.
+ */
 TEST_F(
   UndoFixture,
   UndoCharacterizationARecordNotUndoneThatTheGameTellsAgainIsOfferedForItsTimeOnceMore

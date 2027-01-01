@@ -16,10 +16,13 @@
 #include <vector>
 
 #include "moho/misc/RangeExtractor.h"
+#include "moho/render/ScreenCover.h"
 
 namespace moho
 {
-  /** One ring as the shader reads it (RangeFieldShader.h `Ring`): intervals of distance, each low to high. */
+  /**
+   * One ring as the shader reads it (RangeFieldShader.h `Ring`): intervals of distance, each low to high.
+   */
   struct RangeFieldRing
   {
     float centerX = 0.0f;
@@ -29,7 +32,9 @@ namespace moho
   };
   static_assert(sizeof(RangeFieldRing) == 32, "RangeFieldRing is read as Ring");
 
-  /** The rectangle of ground the grid covers. */
+  /**
+   * The rectangle of ground the grid covers.
+   */
   struct RangeFieldBounds
   {
     float minX = 0.0f;
@@ -42,9 +47,13 @@ namespace moho
   {
   public:
     static constexpr std::uint32_t kMaxCellsAcross = 128u;
-    /** cos(pi / 45): how far a side's middle is from the centre, for corners at 1. */
+    /**
+     * cos(pi / 45): how far a side's middle is from the centre, for corners at 1.
+     */
     static constexpr float kApothem = 0.99756405f;
-    /** An entry of the cell lists: the ring's index below, the group's above. */
+    /**
+     * An entry of the cell lists: the ring's index below, the group's above.
+     */
     static constexpr std::uint32_t kRingBits = 20u;
     static constexpr std::uint32_t kMaxGroups = 1u << (32u - kRingBits);
 
@@ -61,34 +70,51 @@ namespace moho
       bool keepShape
     );
 
-    /** The next group doesn't come: forget the kept shape. */
+    /**
+     * The next group doesn't come: forget the kept shape.
+     */
     void DropKeptShape() noexcept
     {
       mKept.clear();
     }
 
-    /** How many of the rings added reach into `bounds`; those of a kept shape count once. */
+    /**
+     * How many of the rings added reach into `bounds`; those of a kept shape count once.
+     */
     [[nodiscard]] std::size_t RingsNear(const RangeFieldBounds& bounds) const;
 
-    /** Whether the edge band of any ring added may show in `bounds`: false off to the side and deep inside every ring.
+    /**
+     * Whether the edge band of any ring added may show in `bounds`: false off to the side and deep inside every ring.
      */
     [[nodiscard]] bool AnyEdgeIn(const RangeFieldBounds& bounds) const;
 
-    /** Sorts what was added into cells over `bounds`. False when there is nothing to draw there or too much to index.
+    /**
+     * Adds to `cover` every ring that has an edge band, as a volume from `lowest` to `highest`.
+     */
+    void CoverEdges(ScreenCover& cover, float lowest, float highest) const;
+
+    /**
+     * Sorts what was added into cells over `bounds`. False when there is nothing to draw there or too much to index.
      */
     [[nodiscard]] bool Build(const RangeFieldBounds& bounds);
 
-    /** The color of the ring at a ground point, as the shader finds it; -1 for none, else the group's index. */
+    /**
+     * The color of the ring at a ground point, as the shader finds it; -1 for none, else the group's index.
+     */
     [[nodiscard]] int GroupAt(float x, float z) const;
 
-    /** The original's rule over every ring, without the grid (the check of GroupAt). */
+    /**
+     * The original's rule over every ring, without the grid (the check of GroupAt).
+     */
     [[nodiscard]] int GroupAtDirect(float x, float z) const;
 
     [[nodiscard]] const std::vector<RangeFieldRing>& Rings() const noexcept
     {
       return mRings;
     }
-    /** Cells + 1 offsets into the entries behind them, then the entries; within a cell the last group comes first. */
+    /**
+     * Cells + 1 offsets into the entries behind them, then the entries; within a cell the last group comes first.
+     */
     [[nodiscard]] const std::vector<std::uint32_t>& Cells() const noexcept
     {
       return mCells;

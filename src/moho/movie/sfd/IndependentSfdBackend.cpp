@@ -6,6 +6,7 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
+#include "scfa/core/utils/Logging.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -33,7 +34,9 @@ namespace moho::sfd
     long volume{};
     std::atomic<ErrorCallback> errorCallback{};
     std::atomic<std::uint32_t> errorParameter{};
-    // What the queues may hold before Decode fails the movie.
+    /**
+     * What the queues may hold before Decode fails the movie.
+     */
     constexpr std::size_t queueLimit = 128 * 1024 * 1024;
   } // namespace
   void ReportError(
@@ -42,10 +45,8 @@ namespace moho::sfd
   {
     if (const auto callback = errorCallback.load())
       callback(errorParameter.load(), message);
-    else {
-      OutputDebugStringA(message);
-      OutputDebugStringA("\n");
-    }
+    else
+      scfa::Warnf("Movie: %s", message);
   }
   void SetErrorCallback(
     ErrorCallback callback,
@@ -89,8 +90,10 @@ namespace moho::sfd
       sink.reset();
       ReportError(("FAF SFD: " + filename + ": " + error.what()).c_str());
     }
-    // Only this thread uses the decoder between Open and Close, so a frame's decode leaves the
-    // mutex free for the render thread's CurrentFrame.
+    /**
+     * Only this thread uses the decoder between Open and Close, so a frame's decode leaves the
+     * mutex free for the render thread's CurrentFrame.
+     */
     void Decode(
       std::unique_lock<std::mutex>& lock
     )
@@ -299,12 +302,6 @@ namespace moho::sfd
           " picture=" + std::to_string(h.videos[0].pictureType) + " flags=" + std::to_string(h.videos[0].flags)
         );
       }
-#ifdef _DEBUG
-      for (const auto length : s.metadata.privatePacketLengths)
-        OutputDebugStringA(
-          ("FAF SFD private_stream_2 candidate: " + s.filename + " length=" + std::to_string(length) + "\n").c_str()
-        );
-#endif
       s.decoder = std::make_unique<FfmpegDecoder>();
       s.decoder->Open(filename, device != nullptr);
       if (h.audioStreams && !s.decoder->HasAudio())

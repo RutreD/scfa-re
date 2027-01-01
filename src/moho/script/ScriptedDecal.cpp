@@ -30,11 +30,14 @@
 #include "moho/script/ScriptedDecalPlacement.h"
 #include "moho/terrain/splat/CWldSplat.h"
 #include "moho/math/Vector2.h"
+#include "moho/ui/UiPlacement.h"
 
 using namespace moho;
 
-// Added in our engine implementation: helpers shared with the file these
-// functions came from.
+/**
+ * Added in our engine implementation: helpers shared with the file these
+ * functions came from.
+ */
 namespace
 {
   constexpr const char* kDestroyedGameObjectError = "Game object has been discarded";
@@ -461,7 +464,9 @@ int moho::cfunc_ScriptedDecalSetPositionByScreenL(
 
   const LuaPlus::LuaObject screenPointObject(LuaPlus::LuaStackObject(state, 2));
   const moho::math::Vector2f screenPoint = SCR_FromLuaCopy<moho::math::Vector2f>(screenPointObject);
-  decal->SetPositionByScreen(screenPoint);
+  // Changed in our engine implementation (issue #1113): Lua's points are in units of the interface.
+  const float pixels = moho::UI_PixelsPerUnit();
+  decal->SetPositionByScreen(moho::math::Vector2f(screenPoint.x * pixels, screenPoint.y * pixels));
   return 0;
 }
 

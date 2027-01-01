@@ -2,10 +2,13 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/app/AppPrivate.h"
 #include "moho/render/EffectCover.h"
+#include "moho/render/LeanBloom.h"
 
 namespace moho
 {
-  // Bloom-pass engine globals consumed by CBloomRenderer::DoBloom.
+  /**
+   * Bloom-pass engine globals consumed by CBloomRenderer::DoBloom.
+   */
   extern int ren_BloomBlurCount;
   extern ShaderVar shaderVarFrameGlowCopyAdd;
 } // namespace moho
@@ -108,10 +111,13 @@ void moho::CBloomRenderer::RenderToBackBuffer(
   frame.Render(static_cast<int>(head.mWidth), static_cast<int>(head.mHeight));
 }
 
-/** `amount` is the glow-copy bias. An earlier revision read those two slots as one and hard-wired GlowCopyAdd = 1.0. */
+/**
+ * `amount` is the glow-copy bias. An earlier revision read those two slots as one and hard-wired GlowCopyAdd = 1.0.
+ */
 void moho::CBloomRenderer::DoBloom(
   const float amount,
-  const float room
+  const float room,
+  const bool leaveOnto
 )
 {
   // Both targets must be present.
@@ -130,7 +136,19 @@ void moho::CBloomRenderer::DoBloom(
   // the blur target. This seeds the blur target with the current back buffer.
   std::shared_ptr<ID3DRenderTarget> writerLock;
   D3D_GetDevice()->GetWriterLock1(writerLock, static_cast<int>(mHead));
-  D3D_GetDevice()->SetViewRect(writerLock.get(), mRenderTargets[1].get(), nullptr, nullptr);
+  // Added in our engine implementation (ren_BloomLean): the extract reads the head itself, and the blurs read less.
+  LeanBloom& lean = LeanBloom::Get();
+  ID3DRenderTarget::SurfaceHandle headSurface{};
+  ID3DRenderTarget::SurfaceHandle surfaces[2]{};
+  if (writerLock && lean.IsActive()) {
+    (void)writerLock->GetSurface(headSurface);
+    (void)mRenderTargets[0]->GetSurface(surfaces[0]);
+    (void)mRenderTargets[1]->GetSurface(surfaces[1]);
+  }
+  const bool drawsLean = headSurface && surfaces[0] && surfaces[1];
+  if (!drawsLean) {
+    D3D_GetDevice()->SetViewRect(writerLock.get(), mRenderTargets[1].get(), nullptr, nullptr);
+  }
 
   // Save the current device viewport, then install a full-frame viewport
   // (0,0,width,height,0,1) for the post-process passes.
@@ -151,23 +169,39 @@ void moho::CBloomRenderer::DoBloom(
 
   // Copy the glowing scene into the extract target, sourced from the blur
   // target.
+  const int width = static_cast<int>(mWidth);
+  const int height = static_cast<int>(mHeight);
   D3D_GetDevice()->SetRenderTarget1(mRenderTargets[0].get(), depthStencil, false, 0, 1.0f, 0);
-  RenderToBlur("TCopyGlowingStuff", mRenderTargets[1]);
+  if (drawsLean) {
+    lean.Extract(*headSurface, width, height, amount);
+  } else {
+    RenderToBlur("TCopyGlowingStuff", mRenderTargets[1]);
+  }
 
   // Ping-pong Gaussian blur: horizontal pass reads the glow target and writes
   // the blur target, vertical pass reads the blur target and writes the glow
   // target, repeated ren_BloomBlurCount times.
   for (int pass = 0; pass < ren_BloomBlurCount; ++pass) {
     D3D_GetDevice()->SetRenderTarget1(mRenderTargets[1].get(), depthStencil, false, 0, 1.0f, 0);
-    RenderToBlur("TBlurHorizontal", mRenderTargets[0]);
+    if (drawsLean) {
+      lean.Blur(*surfaces[0], width, height, false);
+    } else {
+      RenderToBlur("TBlurHorizontal", mRenderTargets[0]);
+    }
 
     D3D_GetDevice()->SetRenderTarget1(mRenderTargets[0].get(), depthStencil, false, 0, 1.0f, 0);
-    RenderToBlur("TBlurVertical", mRenderTargets[1]);
+    if (drawsLean) {
+      lean.Blur(*surfaces[1], width, height, true);
+    } else {
+      RenderToBlur("TBlurVertical", mRenderTargets[1]);
+    }
   }
 
   // Restore the saved viewport, rebind this head's back buffer as the render
   // target, and additively composite the accumulated glow onto it.
   deviceInstance->SetViewport(&savedViewport);
   D3D_GetDevice()->SetRenderTarget2(static_cast<int>(mHead), false, 0, 1.0f, 0);
-  RenderToBackBuffer(mRenderTargets[0], room);
+  if (!leaveOnto) {
+    RenderToBackBuffer(mRenderTargets[0], room);
+  }
 }

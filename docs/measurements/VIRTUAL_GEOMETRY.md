@@ -8,6 +8,7 @@ The short answer for this game's models: triangles are not what a large battle's
 |---|---|---|---|
 | Coarser triangle lists made from each model at its first draw | `ren_MeshAutoLod`, `ren_MeshAutoLodPixels` | up to 91 % fewer triangles drawn (2.34 M to 0.22 M at the widest zoom); the frame is as long as before at every zoom; tangent space is not fully kept | built, off by default |
 | Wrecks drawn at every zoom, with those lists | `ren_WreckLod`, `ren_WreckLodPixels` | wrecks no longer end along a line when the camera is far out; 4,000 wrecks in view at zoom 450 add about 6 ms to a 28 ms frame, and 39 % of the models' triangles are saved there | built, on by default |
+| Trees drawn at every zoom | `ren_FarTrees`, `ren_FarTreesPixels` | forests no longer vanish at one step of the zoom; at zoom 800 to 1,000, where they used to be gone, a frame of a map full of trees takes 1.8 to 3.4 ms longer on a TITAN RTX and less than 1 ms on a GTX 1060 | built, on by default |
 | Bones once a frame, in a texture the shaders read | `ren_MeshBoneTexture` | the 8,000-unit battle's frame on Direct3D 12: 24.3 to 16.9 ms at zoom 90, 57.9 to 35.7 ms at zoom 160, 35.6 to 26.6 ms at zoom 260; on Vulkan 27.4 to 19.5, 53.5 to 33.1 and 30.3 to 24.9 ms; same picture | built, on by default on Windows |
 | Ground mesh finer near, coarser far | `ren_TerrainNearDetail`, `ren_TerrainFarDetail` | at 2 near and 0.5 far: 74 % more ground triangles at zoom 160, 12 % fewer at zoom 450; the ground's passes stay under half a millisecond | built, defaults keep the original mesh |
 | Debug view | `ren_GeometryDebug`, Ctrl+Shift+F10 | shows the above at work | built |
@@ -92,6 +93,26 @@ With 4,000 units and 4,000 wrecks at zoom 450 on Direct3D 12, 21 rounds of one-s
 The scene that ray-traced effects see leaves out those wrecks that only this switch keeps in view and that are under 16 pixels across; bigger ones stay in it. Before the switch it held no wreck past that distance; with all of them in it the same comparison came to about 20 ms. At zoom 260, where shadow maps are drawn too, the difference was smaller than the noise of a busy machine (8 ms, give or take 18), so it is not known. The topographic view and the minimap follow the switch too, but FAF turns models off in both (`cam_DefaultMiniLOD 0`), so it shows only when that is set back to 1.
 
 The coarser lists do not thin the wrecks out. Counting the pixels that differ from the picture without far wrecks, zoom 450 shows with coarser lists 99 % of what the wrecks cover with all their triangles on Direct3D 12, 100 % on Vulkan and 104 % on Direct3D 11.
+
+## Trees at every zoom (`ren_FarTrees`)
+
+Most trees share the farthest distance of their blueprints: of the original game's 109 descriptions of trees 37 have 700 and 31 have 750. Looking down, all trees of a map are nearly equally far away, so the forests of the whole screen vanished between two steps of the mouse wheel (#1189).
+
+With the switch on (the default) a tree keeps its last level of detail past that distance until it is `ren_FarTreesPixels` pixels wide (1). Between three times that width and that width the trees of a forest go one after another. The turn of each comes from its place, so it leaves and returns at the same zoom. A tree that stands still keeps the record that its draws read; which trees to draw is chosen anew for each frame. A model whose trees are all nearer than its last distance is skipped as a whole, so near zooms pay nothing for it. Water does not mirror these trees, they throw no shadow (the shadow map ends at zoom 250, `ren_ShadowLOD`), and the ray-traced effects do not see them. They are drawn with all triangles of that level, also with `ren_MeshAutoLod` on, and `ren_GeometryDebug` does not tint them. 24 of the 109 descriptions have a limit of 175 to 300; those trees are now drawn at the zooms after it too. The trees of previews in the interface and the clutter on the ground keep their old limits. The original look is one switch away: `ren_FarTrees 0`, or the option Far trees.
+
+One frame on SCMP_005, a map of 40 km with forests everywhere, at 1920x1080, no units but the commander and the game paused. Each value is the median of rounds in which the switch went off and on in turns; the difference is the median of the rounds' own differences, with the lowest and highest round in brackets:
+
+| Zoom | TITAN RTX, Direct3D 12: off | on | difference | GTX 1060, Direct3D 12: off | on | difference |
+|---|---|---|---|---|---|---|
+| 300 | 4.5 ms | 4.6 ms | +0.2 (-0.6 to +1.0) | 4.6 ms | 4.6 ms | +0.1 (0.0 to +0.2) |
+| 600 | 7.5 ms | 8.3 ms | +0.6 (+0.3 to +1.8) | 7.0 ms | 7.9 ms | +1.0 (-0.6 to +1.4) |
+| 700 | 7.5 ms | 9.2 ms | +1.2 (+0.8 to +2.3) | 6.7 ms | 7.3 ms | +0.6 (+0.4 to +1.1) |
+| 800 | 5.8 ms | 7.8 ms | +2.0 (-1.2 to +4.8) | 6.2 ms | 6.5 ms | +0.3 (0.0 to +0.7) |
+| 1000 | 2.3 ms | 4.2 ms | +2.0 (+1.8 to +2.4) | 6.2 ms | 6.1 ms | +0.3 (-0.7 to +0.4) |
+| 1300 | 2.4 ms | 4.3 ms | +1.9 (+1.5 to +2.4) | not usable | | |
+| 1700 | 2.3 ms | 3.6 ms | +1.2 (+0.8 to +1.7) | not usable | | |
+
+The TITAN's values are from two runs: 600, 700 and 800 from the first, the others from the second. The first gave +3.4 at 1000 and +0.9 (-3.2 to +2.3) at 1300. Zooms are left out of a run where other programs held the card, which shows in frames of 47 to 230 ms with the switch off too: 1300 and 1700 on the GTX 1060, 600 and 700 in the TITAN's second run, 1700 in its first. On Direct3D 11 the TITAN gave +1.0 at 600, +0.6 at 700, +1.8 at 800, +3.1 at 1000 and +1.8 at 1700, and at 1300 its frames took 16.7 ms with the switch off too; the GTX 1060 gave +0.2 at 1000 and nothing usable elsewhere. On Vulkan the picture is the same; its frames were held to 60 a second in that run, so its times say nothing. On the GTX 1060 the lowest and highest rounds lie on both sides of zero at 800 and 1000, so all that can be said is that it costs less than a millisecond there. No computer with a weak processor and no phone was measured.
 
 ## Bones once a frame (`ren_MeshBoneTexture`)
 

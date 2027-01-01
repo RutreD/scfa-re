@@ -103,6 +103,11 @@ namespace moho
   public:
     IEffectManager* mManager;
     std::int32_t mScriptObjectToken;
+    /**
+     * Added in our engine implementation (sim_EffectSteps): where its manager's table keeps the place of this effect's
+     * record. Only CEffectSteps reads and writes it; it is not saved.
+     */
+    std::uint32_t mStepSlot = 0xFFFFFFFFu;
   };
 
   /**

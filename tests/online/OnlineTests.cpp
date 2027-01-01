@@ -19,6 +19,7 @@
 #include <iterator>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <thread>
 #include <utility>
@@ -60,6 +61,7 @@
 #include "online/FafChat.h"
 #include "online/Zip.h"
 #include "online/FafServerSession.h"
+#include "online/FafSocial.h"
 #include "online/FafUid.h"
 #include "online/FafReplay.h"
 #include "online/FafVault.h"
@@ -78,14 +80,39 @@ namespace
 {
   namespace net = scfa::online::link;
 
-  /** A server that takes connections and never answers; the caller closes it. */
+  /**
+   * Opens on a thread of its own and closes until that is back. Close ends only an Open that has its connection by
+   * then, and on a busy computer no pause proves that it has: one that closed too early waited for the system's limit.
+   */
+  template <typename Connection, typename Open>
+  void CloseWhileItOpens(
+    Connection& connection,
+    Open open
+  )
+  {
+    const std::future<void> opener = std::async(std::launch::async, open);
+    while (opener.wait_for(std::chrono::milliseconds(300)) != std::future_status::ready) {
+      connection.Close();
+    }
+  }
+
+  /**
+   * Shorter than the wait that Close has to end: 21 s for a connect on Windows, 30 s for an answer.
+   */
+  constexpr std::chrono::seconds kClosedInTime{10};
+
+  /**
+   * A server that takes connections and never answers; the caller closes it.
+   */
   net::SocketHandle SilentServer()
   {
     (void)net::SocketsInit();
     return net::ListenTcp("127.0.0.1", 0);
   }
 
-  /** A connection to 127.0.0.1:<port>; receives give up after `receiveMs` (0: never). */
+  /**
+   * A connection to 127.0.0.1:<port>; receives give up after `receiveMs` (0: never).
+   */
   net::SocketHandle ConnectLocal(
     const std::uint16_t port,
     const int receiveMs = 0
@@ -178,7 +205,9 @@ namespace
     return true;
   }
 
-  /** For a scripted server: the text messages to send back for one received (each a frame of its own). */
+  /**
+   * For a scripted server: the text messages to send back for one received (each a frame of its own).
+   */
   using Reply = std::function<std::vector<std::string>(const std::string& received)>;
 
   /**
@@ -230,7 +259,9 @@ namespace
     }
 
     std::string requestHead;
-    /** What the server does with a client's close frame; set it before the client connects. */
+    /**
+     * What the server does with a client's close frame; set it before the client connects.
+     */
     enum class AtClose
     {
       Answers,
@@ -242,7 +273,9 @@ namespace
     std::string rawBeforeClose;            ///< bytes sent as they are before a client's close is answered
     std::atomic<std::int64_t> mayRead{-1}; ///< the bytes that it still takes; 0: it stalls, -1: all that comes
 
-    /** The system keeps only little for this server, so that the rest waits at the client. Before a client comes. */
+    /**
+     * The system keeps only little for this server, so that the rest waits at the client. Before a client comes.
+     */
     void KeepLittle()
     {
       mKeepsLittle = true;
@@ -390,7 +423,9 @@ namespace
       ::setsockopt(socket, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&bytes), sizeof(bytes));
     }
 
-    /** ReadExactly as far as `mayRead` lets it. */
+    /**
+     * ReadExactly as far as `mayRead` lets it.
+     */
     bool Read(
       const net::SocketHandle client,
       char* out,
@@ -451,7 +486,9 @@ namespace
       return mReceived;
     }
 
-    /** Every binary message's bytes, in order. */
+    /**
+     * Every binary message's bytes, in order.
+     */
     [[nodiscard]] std::string ReceivedBinary()
     {
       std::lock_guard<std::mutex> guard(mLock);
@@ -476,7 +513,9 @@ namespace
 
   // --- Canned answers for FafAuth -----------------------------------------------------------------------------------
 
-  /** Answers each request by its URL's path and its form body; records every request it saw. */
+  /**
+   * Answers each request by its URL's path and its form body; records every request it saw.
+   */
   struct FakeFaf
   {
     std::mutex lock;
@@ -1111,12 +1150,25 @@ TEST(
   EXPECT_FALSE(platform::process::Run(shell, slow, std::chrono::milliseconds(500)));
   EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(3));
   EXPECT_FALSE(platform::process::Run(missing, {}, std::chrono::seconds(5)));
+#if !SCFA_PLATFORM_WINDOWS
+  // One that closes its outputs and goes on is held to the same time (https://github.com/Draiget/scfa-re/issues/892),
+  // and has no other descriptor of them.
+  const auto silent = std::chrono::steady_clock::now();
+  EXPECT_FALSE(platform::process::Run(shell, {"-c", "exec 1>&- 2>&-; sleep 6"}, std::chrono::milliseconds(500)));
+  EXPECT_LT(std::chrono::steady_clock::now() - silent, std::chrono::seconds(3));
+  const auto late =
+    platform::process::Run(shell, {"-c", "exec 1>&- 2>&-; sleep 0.2; exit 7"}, std::chrono::seconds(20));
+  ASSERT_TRUE(late) << late.error();
+  EXPECT_EQ(late->exitCode, 7);
+#endif
 }
 
 #if SCFA_PLATFORM_LINUX // macOS runs /usr/bin/open, which would open a real browser
-// FAF's sign-in page on Linux: xdg-open from the first absolute PATH folder that holds it as a program, never from the
-// working folder or a folder of that name; its exit code is the answer, and one still running (it runs the browser
-// itself) has taken the page and is left running.
+/**
+ * FAF's sign-in page on Linux: xdg-open from the first absolute PATH folder that holds it as a program, never from the
+ * working folder or a folder of that name; its exit code is the answer, and one still running (it runs the browser
+ * itself) has taken the page and is left running.
+ */
 TEST(
   OnlinePlatformProcess,
   OpensAPageWithTheXdgOpenAShellWouldFind
@@ -1231,7 +1283,9 @@ TEST(
 }
 #endif
 
-// FAF's .fafreplay: a JSON header line, then the replay stream as zstd or as base64 of a big-endian length and zlib.
+/**
+ * FAF's .fafreplay: a JSON header line, then the replay stream as zstd or as base64 of a big-endian length and zlib.
+ */
 TEST(
   OnlineFafReplay,
   DecodesBothBodiesAndRefusesDamage
@@ -1302,8 +1356,10 @@ TEST(
   EXPECT_FALSE(scfa::online::DecodeFafReplay("{\"uid\": 1}\n!!!not base64!!!"));
 }
 
-// The replay vault's filters (#634): FAF's Java and Rust clients' clauses, a name typed in part looked up among the
-// players first and searched by their ids, the dates (none for one game by its id), and the orders allowed.
+/**
+ * The replay vault's filters (#634): FAF's Java and Rust clients' clauses, a name typed in part looked up among the
+ * players first and searched by their ids, the dates (none for one game by its id), and the orders allowed.
+ */
 TEST(
   OnlineFafVault,
   ReplaySearchFilters
@@ -1418,7 +1474,9 @@ TEST(
   EXPECT_EQ(scfa::online::IsoTime(scfa::online::IsoSeconds("2026-12-14T07:08:09Z")), "2026-12-14T07:08:09Z");
 }
 
-// FAF's replay and mod vaults: the queries as the FAF clients send them, and their JSON:API answers read into rows.
+/**
+ * FAF's replay and mod vaults: the queries as the FAF clients send them, and their JSON:API answers read into rows.
+ */
 TEST(
   OnlineFafVault,
   BuildsQueriesAndReadsPages
@@ -1483,6 +1541,11 @@ TEST(
   EXPECT_EQ(page.totalPages, 7);
   EXPECT_EQ(page.totalRecords, 201);
   EXPECT_EQ(scfa::online::ReplayDownloadUrl("https://replay.example", "12345"), "https://replay.example/12345");
+  EXPECT_EQ(
+    scfa::online::ReplayFileUrl("https://c.example", "28260512"),
+    "https://c.example/replays/0/28/26/5/28260512.fafreplay"
+  );
+  EXPECT_EQ(scfa::online::ReplayFileUrl("https://c.example", "../1"), "");
 
   scfa::online::ModQuery mods;
   mods.name = "supreme economy";
@@ -1492,6 +1555,23 @@ TEST(
   EXPECT_NE(modUrl.find("displayName%3D%3D%22%2Asupreme%2A%22"), std::string::npos) << modUrl;
   EXPECT_NE(modUrl.find("displayName%3D%3D%22%2Aeconomy%2A%22"), std::string::npos) << modUrl;
   EXPECT_NE(modUrl.find("latestVersion.type%3D%3D%22UI%22"), std::string::npos) << modUrl;
+  // Somebody's new mod is found by their name too, and among the newest.
+  EXPECT_NE(
+    modUrl.find(
+      "%28displayName%3D%3D%22%2Aeconomy%2A%22%2Cauthor%3D%3D%22%2Aeconomy%2A%22%2C"
+      "uploader.login%3D%3D%22%2Aeconomy%2A%22%29"
+    ),
+    std::string::npos
+  ) << modUrl;
+  EXPECT_NE(modUrl.find("sort=-reviewsSummary.lowerBound"), std::string::npos) << modUrl;
+  mods.name = "Ann's";
+  const std::string quoteUrl = scfa::online::ModSearchUrl("https://api.example", mods);
+  EXPECT_NE(quoteUrl.find("displayName%3D%3D%22%2AAnn%2A%22"), std::string::npos) << quoteUrl;
+  EXPECT_NE(quoteUrl.find("displayName%3D%3D%22%2As%2A%22"), std::string::npos) << quoteUrl;
+  mods.sort = "-latestVersion.createTime";
+  EXPECT_NE(
+    scfa::online::ModSearchUrl("https://api.example", mods).find("sort=-latestVersion.createTime"), std::string::npos
+  );
 
   const std::string modPage =
     R"({"data":[{"type":"mod","id":"3","attributes":{"displayName":"Supreme Economy","author":"Crotalus",)"
@@ -1517,8 +1597,10 @@ TEST(
   EXPECT_FALSE(scfa::online::ReadReplayPage(R"({"errors":[{"detail":"bad filter"}]})"));
 }
 
-// A match's map from FAF's content server, named as FAF's client names it (MapService.getDownloadUrl: lower case,
-// escaped, <content>/maps/<folder>.zip); a generated map isn't there.
+/**
+ * A match's map from FAF's content server, named as FAF's client names it (MapService.getDownloadUrl: lower case,
+ * escaped, <content>/maps/<folder>.zip); a generated map isn't there.
+ */
 TEST(
   OnlineVault,
   AMapDownloadsFromTheContentServerByItsFolderName
@@ -1545,7 +1627,9 @@ TEST(
   EXPECT_EQ(MapContentUrl("https://c", std::string(201, 'a'), "", ".zip"), "");
 }
 
-// The game starting itself again on another featured mod: its own path and switches, and a start that doesn't wait.
+/**
+ * The game starting itself again on another featured mod: its own path and switches, and a start that doesn't wait.
+ */
 TEST(
   OnlinePlatformProcess,
   StartsAProgramWithoutWaitingAndKnowsItsOwnPath
@@ -1559,14 +1643,14 @@ TEST(
     EXPECT_NE(argument, *self); // the program itself isn't among its arguments
   }
 
-  const std::filesystem::path marker =
-    std::filesystem::temp_directory_path() / ("faf-online-start-" + std::to_string(std::rand()) + ".txt");
+  // Its name alone, so in the folder that both programs run in: the path of a folder can have a space.
+  const std::filesystem::path marker = "scfa-online-start-" + std::to_string(std::random_device{}()) + ".txt";
   std::error_code ignored;
   std::filesystem::remove(marker, ignored);
 #if SCFA_PLATFORM_WINDOWS
   const char* const comspec = std::getenv("ComSpec");
   const std::string shell = comspec != nullptr ? comspec : "C:\\Windows\\System32\\cmd.exe";
-  // cmd takes the rest of its line as it is: no quotes around the path (the temp folder has no spaces on the runners).
+  // cmd takes the rest of its line as it is: no quotes around the name.
   const std::vector<std::string> write{"/c", "ping -n 2 127.0.0.1 >nul & echo started>" + marker.string()};
   const std::string missing = "C:\\no\\such\\program.exe";
 #else
@@ -1760,9 +1844,47 @@ TEST(
   EXPECT_EQ(received[2], "{\"command\":\"pong\"}\n");
   EXPECT_EQ(
     received[3],
-    "{\"command\":\"game_host\",\"title\":\"Mine\",\"mod\":\"faf\",\"mapname\":\"scmp_009\",\"visibility\":\"public\","
-    "\"enforce_rating_range\":false}\n"
+    "{\"command\":\"game_host\",\"request_id\":\"scfa-game\",\"title\":\"Mine\",\"mod\":\"faf\",\"mapname\":\"scmp_"
+    "009\","
+    "\"visibility\":\"public\",\"enforce_rating_range\":false,\"access\":\"public\",\"options\":[],\"version\":0}\n"
   );
+}
+
+/**
+ * FAF's message broker and game service refuse a request to host or join with messages of their own.
+ */
+TEST(
+  OnlineFafLobby,
+  ReadsWhyFafRefusedAGame
+)
+{
+  using namespace scfa::online;
+  const auto refusal = [](const char* const text) {
+    const auto message = ParseJson(text);
+    return message ? FafServerSession::GameRefusal(*message) : std::string("not JSON");
+  };
+  EXPECT_EQ(
+    refusal(R"({"command":"game_host_failed","request_id":"x","reason":"title_not_ascii"})"), "title_not_ascii"
+  );
+  EXPECT_EQ(refusal(R"({"command":"game_join_failed","reason":"bad_password","uid":5})"), "bad_password");
+  EXPECT_EQ(
+    refusal(
+      R"({"command":"failed_message","request_id":"scfa-game","message":"Invalid message received",)"
+      R"("message_key":"message.invalid","errors":["required property 'access' not found"]})"
+    ),
+    "Invalid message received; required property 'access' not found"
+  );
+  EXPECT_EQ(
+    refusal(R"({"command":"failed_message","request_id":"scfa-game","message":"Invalid message received"})"),
+    "Invalid message received"
+  );
+  EXPECT_EQ(
+    refusal(R"({"command":"notice","style":"error","text":"Title must not be empty."})"), "Title must not be empty."
+  );
+  // About another message of ours, or none of these. A notice of another style is news, not a refusal.
+  EXPECT_EQ(refusal(R"({"command":"notice","style":"info","text":"The server restarts soon."})"), "");
+  EXPECT_EQ(refusal(R"({"command":"failed_message","request_id":"7f3a","message":"Invalid message received"})"), "");
+  EXPECT_EQ(refusal(R"({"command":"game_launch","uid":5})"), "");
 }
 
 TEST(
@@ -1810,6 +1932,98 @@ TEST(
   EXPECT_FALSE(lobby.GameListReady());
 }
 
+/**
+ * The launcher keeps its list of games as long as nothing in it changed, and each player in it is marked as a friend or
+ * not. Who is a friend can come after the games.
+ */
+TEST(
+  OnlineFafSocial,
+  FriendsThatComeAfterTheGamesAreANewRevision
+)
+{
+  using namespace scfa::online;
+  EchoServer server(false, [](const std::string& text) -> std::vector<std::string> {
+    const auto message = ParseJson(text.substr(0, text.find('\n')));
+    const std::string command = message ? message->String("command") : "";
+    if (command == "ask_session") {
+      return {R"({"command":"session","session":42})"
+              "\n"};
+    }
+    if (command == "auth") {
+      return {
+        R"({"command":"welcome","me":{"id":1,"login":"Tester"}})"
+        "\n",
+        R"({"command":"game_info","games":[{"uid":7,"title":"One","featured_mod":"faf","state":"open"}]})"
+        "\n",
+      };
+    }
+    if (command == "send_social") {
+      return {R"({"command":"social","friends":[21,22],"foes":[31]})"
+              "\n"};
+    }
+    return {};
+  });
+  FafServerSessionSettings settings;
+  settings.webSocketUrl = server.Url();
+  settings.testUniqueId = "test-uid";
+  FafServerSession lobby(settings);
+  lobby.Connect([] {
+    return std::expected<std::string, std::string>("ACCESS");
+  });
+  ASSERT_TRUE(WaitUntil([&] {
+    return lobby.Games(true).size() == 1u;
+  }));
+  FafSocial social;
+  const auto games = lobby.OpenGamesRevision();
+  const auto before = social.Revision();
+  ASSERT_TRUE(lobby.Send(JsonObject({{"command", JsonString("send_social")}})));
+  ASSERT_TRUE(WaitUntil([&] {
+    for (const JsonNode& message : lobby.TakeMessages()) {
+      if (message.String("command") == "social") {
+        social.Read(message);
+      }
+    }
+    return !social.Friends().empty();
+  }));
+  EXPECT_NE(social.Revision(), before);
+  EXPECT_EQ(lobby.OpenGamesRevision(), games); // the games alone don't tell that a mark changed
+  EXPECT_EQ(social.Friends(), (std::set<std::string>{"21", "22"}));
+  EXPECT_EQ(social.Foes(), (std::set<std::string>{"31"}));
+  lobby.Disconnect();
+}
+
+TEST(
+  OnlineFafSocial,
+  EachChangeIsANewRevisionAndNobodyIsFriendAndFoe
+)
+{
+  using scfa::online::ParseJson;
+  scfa::online::FafSocial social;
+  social.Read(*ParseJson(R"({"command":"social","friends":[21,"22"],"foes":[31]})"));
+  auto last = social.Revision();
+  const auto changed = [&] {
+    return std::exchange(last, social.Revision()) != social.Revision();
+  };
+  social.SetFriend("31", true);
+  EXPECT_TRUE(changed());
+  EXPECT_EQ(social.Friends(), (std::set<std::string>{"21", "22", "31"}));
+  EXPECT_TRUE(social.Foes().empty());
+  social.SetFoe("21", true);
+  EXPECT_TRUE(changed());
+  EXPECT_EQ(social.Friends(), (std::set<std::string>{"22", "31"}));
+  EXPECT_EQ(social.Foes(), (std::set<std::string>{"21"}));
+  social.SetFriend("22", false);
+  EXPECT_TRUE(changed());
+  social.SetFoe("21", false);
+  EXPECT_TRUE(changed());
+  EXPECT_TRUE(social.Foes().empty());
+  // A message without a list leaves that list as it was.
+  social.Read(*ParseJson(R"({"command":"social","foes":[5]})"));
+  EXPECT_EQ(social.Friends(), (std::set<std::string>{"31"}));
+  EXPECT_EQ(social.Foes(), (std::set<std::string>{"5"}));
+  EXPECT_TRUE(changed());
+}
+
 TEST(
   OnlineFafLobby,
   NeverSendsATestUniqueIdToFafsServers
@@ -1828,7 +2042,9 @@ TEST(
   EXPECT_EQ(lobby.Message(), "a test unique_id is never sent to FAF's own servers");
 }
 
-// makeUniqueId makes auth's unique_id from the session number, on the session's thread; its error fails the sign-in.
+/**
+ * makeUniqueId makes auth's unique_id from the session number, on the session's thread; its error fails the sign-in.
+ */
 TEST(
   OnlineFafLobby,
   SignsInWithTheUniqueIdMadeForTheSession
@@ -2014,8 +2230,10 @@ TEST(
   EXPECT_EQ(scfa::online::FafUid_Json("4242", SampleMachine()), expected);
 }
 
-// Escapes as faf-uid's jsoncpp writes them: faf-uid.exe printed "q\"b\\c/d\t\ufffd" for the session q"b\c/d<TAB>
-// followed by a lone 0xE9 byte; text past ASCII is \u with lowercase hex, beyond U+FFFF a surrogate pair.
+/**
+ * Escapes as faf-uid's jsoncpp writes them: faf-uid.exe printed "q\"b\\c/d\t\ufffd" for the session q"b\c/d<TAB>
+ * followed by a lone 0xE9 byte; text past ASCII is \u with lowercase hex, beyond U+FFFF a surrogate pair.
+ */
 TEST(
   OnlineFafUid,
   EscapesTextAsFafUidDoes
@@ -2044,8 +2262,10 @@ TEST(
   EXPECT_EQ(sessionText("\r\n\b\f"), "\"\\r\\n\\b\\f\"");
 }
 
-// FAF's key as PEM text (as the release's secret holds it) gives the modulus the encryption takes; a key faf-uid
-// couldn't have (another size or exponent) or text that isn't a key is refused.
+/**
+ * FAF's key as PEM text (as the release's secret holds it) gives the modulus the encryption takes; a key faf-uid
+ * couldn't have (another size or exponent) or text that isn't a key is refused.
+ */
 TEST(
   OnlineFafUid,
   ReadsTheKeyFromPem
@@ -2124,8 +2344,10 @@ TEST(
   mbedtls_entropy_free(&entropy);
 }
 
-// The answer decrypts with the private half of the key it was made for, in faf-uid's layout: the padding's length,
-// the IV (24 base64 characters), the AES-CBC text and the RSA-wrapped AES key (344 characters).
+/**
+ * The answer decrypts with the private half of the key it was made for, in faf-uid's layout: the padding's length,
+ * the IV (24 base64 characters), the AES-CBC text and the RSA-wrapped AES key (344 characters).
+ */
 TEST(
   OnlineFafUid,
   EncryptsLikeFafUid
@@ -2199,8 +2421,10 @@ TEST(
   mbedtls_entropy_free(&entropy);
 }
 
-// The build's own key (from the release's secret, or from FAF's program) makes a unique_id in faf-uid's layout. A
-// build that has neither skips: it needs a faf-uid program instead.
+/**
+ * The build's own key (from the release's secret, or from FAF's program) makes a unique_id in faf-uid's layout. A
+ * build that has neither skips: it needs a faf-uid program instead.
+ */
 TEST(
   OnlineFafUid,
   MakesAUniqueIdWithTheBuiltInKey
@@ -2229,9 +2453,11 @@ TEST(
   EXPECT_LE(padding, 16u);
 }
 
-// On a computer where FAF's own faf-uid ran with a test key and its output was decrypted: this computer's text, read
-// the game's way, equals what faf-uid encrypted there. SCFA_FAFUID_GOLDEN names the decrypted file and
-// SCFA_FAFUID_GOLDEN_SESSION the session it ran with; skipped without them.
+/**
+ * On a computer where FAF's own faf-uid ran with a test key and its output was decrypted: this computer's text, read
+ * the game's way, equals what faf-uid encrypted there. SCFA_FAFUID_GOLDEN names the decrypted file and
+ * SCFA_FAFUID_GOLDEN_SESSION the session it ran with; skipped without them.
+ */
 TEST(
   OnlineFafUid,
   ReadsThisComputerAsFafUidDid
@@ -2266,8 +2492,10 @@ TEST(
 
 namespace
 {
-  /** One connection: reads the request head, answers `head`, then each part of `parts` after `pause`, then waits
-   *  `hold` before it closes. */
+  /**
+   * One connection: reads the request head, answers `head`, then each part of `parts` after `pause`, then waits
+   * `hold` before it closes.
+   */
   class PlainHttpServer
   {
   public:
@@ -2471,7 +2699,9 @@ TEST(
   EXPECT_TRUE(server.RequestHead().contains("Authorization: Bearer ACCESS"));
 }
 
-// The status bar's game hosts: the snapshot's hosts, then a host that changed and one taken out of the configuration.
+/**
+ * The status bar's game hosts: the snapshot's hosts, then a host that changed and one taken out of the configuration.
+ */
 TEST(
   OnlineControlService,
   FollowsTheHostsFromTheEventStream
@@ -2517,7 +2747,9 @@ TEST(
   EXPECT_TRUE(hosts[0].playerHosting);
 }
 
-// A host object as the service sends it; missing fields read as empty, false and 0.
+/**
+ * A host object as the service sends it; missing fields read as empty, false and 0.
+ */
 TEST(
   OnlineControlService,
   ReadsAHost
@@ -2549,7 +2781,9 @@ TEST(
   EXPECT_EQ(scfa::online::ReadServerHost(*negative).lobbies, 0);
 }
 
-// A real service keeps the event stream open: the snapshot has to arrive while it stays open, not when it closes.
+/**
+ * A real service keeps the event stream open: the snapshot has to arrive while it stays open, not when it closes.
+ */
 TEST(
   OnlineControlService,
   SeesTheSnapshotWhileTheStreamStaysOpen
@@ -2694,8 +2928,10 @@ TEST(
   }
 }
 
-// #352: an open seat of a player's lobby on our servers comes with the host's stand-in uid (1001 and up) and `open`;
-// the launcher counts it open (no FAF id), so the games list offers it to others. A player's seat keeps its id.
+/**
+ * #352: an open seat of a player's lobby on our servers comes with the host's stand-in uid (1001 and up) and `open`;
+ * the launcher counts it open (no FAF id), so the games list offers it to others. A player's seat keeps its id.
+ */
 TEST(
   OnlineControlService,
   OpenSeatsStandInUidIsNoPlayer
@@ -2753,8 +2989,10 @@ TEST(
   }
 }
 
-// The built-in service off its network: a name that doesn't resolve leaves a quiet client Unavailable (the launcher
-// shows nothing of it), a client that isn't quiet Failed; Stop returns at once from the 60 s wait.
+/**
+ * The built-in service off its network: a name that doesn't resolve leaves a quiet client Unavailable (the launcher
+ * shows nothing of it), a client that isn't quiet Failed; Stop returns at once from the 60 s wait.
+ */
 TEST(
   OnlineControlService,
   QuietServiceNotReachedStaysOutOfSight
@@ -2849,6 +3087,121 @@ TEST(
   link.FromGame({"GameState", {LinkArg::Str("Ended")}});
   EXPECT_EQ(toGame.size(), 4u);
   EXPECT_EQ(toLobby.size(), 3u);
+}
+
+TEST(
+  OnlineFafLobby,
+  AMatchIsAskedBackByItsNumberAndTheWholeListTellsWhichOnesRun
+)
+{
+  std::mutex lock;
+  std::string asked;
+  EchoServer server(false, [&](const std::string& received) -> std::vector<std::string> {
+    const auto message = scfa::online::ParseJson(received.substr(0, received.find('\n')));
+    const std::string command = message ? message->String("command") : "";
+    if (command == "ask_session") {
+      return {"{\"command\":\"session\",\"session\":1}\n"};
+    }
+    if (command == "auth") {
+      // One game that changed says nothing of the others.
+      return {"{\"command\":\"welcome\",\"me\":{\"id\":2,\"login\":\"Dostya\"}}\n"
+              "{\"command\":\"game_info\",\"uid\":50,\"state\":\"open\"}\n"};
+    }
+    if (command == "send_list") {
+      return {"{\"command\":\"game_info\",\"games\":[{\"uid\":51,\"state\":\"playing\"}]}\n"};
+    }
+    if (command == "restore_game_session") {
+      std::lock_guard<std::mutex> guard(lock);
+      asked = received.substr(0, received.find('\n'));
+      return {"{\"command\":\"game_restore_failed\",\"reason\":\"not_in_game\"}\n"};
+    }
+    return {};
+  });
+  scfa::online::FafServerSessionSettings settings;
+  settings.webSocketUrl = server.Url();
+  settings.testUniqueId = "test-uid";
+  scfa::online::FafServerSession lobby(settings);
+  EXPECT_FALSE(lobby.RestoreGame("51")); // not signed in
+  lobby.Connect([] {
+    return std::expected<std::string, std::string>("ACCESS");
+  });
+  ASSERT_TRUE(WaitUntil([&] {
+    return lobby.GameListReady();
+  }));
+  EXPECT_FALSE(lobby.AllGamesKnown());
+  EXPECT_LT(lobby.GameListAge(), 0.0);
+  ASSERT_TRUE(lobby.Send(scfa::online::JsonObject({{"command", scfa::online::JsonString("send_list")}})));
+  ASSERT_TRUE(WaitUntil([&] {
+    return lobby.AllGamesKnown();
+  }));
+
+  ASSERT_TRUE(lobby.RestoreGame("51"));
+  std::string refused;
+  ASSERT_TRUE(WaitUntil([&] {
+    for (const auto& message : lobby.TakeMessages()) {
+      refused += scfa::online::FafServerSession::RestoreRefusal(message);
+    }
+    return !refused.empty();
+  }));
+  EXPECT_GE(lobby.GameListAge(), 0.0);
+  EXPECT_EQ(lobby.RestoredGame(), "");
+  lobby.Disconnect();
+  EXPECT_FALSE(lobby.AllGamesKnown());
+  std::lock_guard<std::mutex> guard(lock);
+  EXPECT_EQ(asked, R"({"command":"restore_game_session","request_id":"scfa-restore","game_id":51})");
+  EXPECT_NE(refused.find("player of this match"), std::string::npos);
+}
+
+/**
+ * FAF answers a restore only when it refuses, and refuses a second one: the player is in that game already.
+ */
+TEST(
+  OnlineFafLobby,
+  AMatchIsAskedBackOnceAndGivenUpOnce
+)
+{
+  std::mutex lock;
+  std::vector<std::string> sent;
+  EchoServer server(false, [&](const std::string& received) -> std::vector<std::string> {
+    const std::string line = received.substr(0, received.find('\n'));
+    const auto message = scfa::online::ParseJson(line);
+    const std::string command = message ? message->String("command") : "";
+    if (command == "ask_session") {
+      return {"{\"command\":\"session\",\"session\":1}\n"};
+    }
+    if (command == "auth") {
+      return {"{\"command\":\"welcome\",\"me\":{\"id\":2,\"login\":\"Dostya\"}}\n"};
+    }
+    std::lock_guard<std::mutex> guard(lock);
+    sent.push_back(line);
+    return {};
+  });
+  scfa::online::FafServerSessionSettings settings;
+  settings.webSocketUrl = server.Url();
+  settings.testUniqueId = "test-uid";
+  scfa::online::FafServerSession lobby(settings);
+  EXPECT_FALSE(lobby.RestoreGame("51")); // not signed in
+  EXPECT_EQ(lobby.RestoredGame(), "");
+  lobby.Connect([] {
+    return std::expected<std::string, std::string>("ACCESS");
+  });
+  ASSERT_TRUE(WaitUntil([&] {
+    return lobby.GetState() == scfa::online::FafServerSession::State::SignedIn;
+  }));
+  ASSERT_TRUE(lobby.RestoreGame("51"));
+  ASSERT_TRUE(lobby.RestoreGame("51"));
+  EXPECT_EQ(lobby.RestoredGame(), "51");
+  lobby.EndGame();
+  EXPECT_EQ(lobby.RestoredGame(), "");
+  ASSERT_TRUE(WaitUntil([&] {
+    std::lock_guard<std::mutex> guard(lock);
+    return sent.size() >= 2;
+  }));
+  lobby.Disconnect();
+  std::lock_guard<std::mutex> guard(lock);
+  ASSERT_EQ(sent.size(), 2u);
+  EXPECT_NE(sent[0].find("restore_game_session"), std::string::npos);
+  EXPECT_EQ(sent[1], R"({"command":"GameState","target":"game","args":["Ended"]})");
 }
 
 TEST(
@@ -2989,8 +3342,10 @@ TEST(
   );
 }
 
-// A game on our server gets the player's own switches alone (FAF's lobby script puts them in the player's slot: the
-// flag, clan and rating the other players see), with no launcher link, replay or network switch.
+/**
+ * A game on our server gets the player's own switches alone (FAF's lobby script puts them in the player's slot: the
+ * flag, clan and rating the other players see), with no launcher link, replay or network switch.
+ */
 TEST(
   OnlineLaunchArgs,
   AServerGameGetsThePlayersOwnSwitches
@@ -3009,6 +3364,53 @@ TEST(
   );
   // No player record yet: the starting pair, and nothing else to say.
   EXPECT_EQ(BuildPlayerArgs(nullptr, "global"), (std::vector<std::string>{"/mean", "1500", "/deviation", "500"}));
+}
+
+/**
+ * FAF's game service names the faction; its lobby server sent the number.
+ */
+TEST(
+  OnlineLaunchArgs,
+  ReadsTheFactionAsANameAndAsANumber
+)
+{
+  using namespace scfa::online;
+  const auto faction = [](const std::string& value) {
+    const auto message = ParseJson(R"({"command":"game_launch","uid":1,"mod":"faf","faction":)" + value + "}");
+    return message ? ReadGameLaunch(*message).faction.value_or(0) : -1;
+  };
+  EXPECT_EQ(faction(R"("uef")"), 1);
+  EXPECT_EQ(faction(R"("aeon")"), 2);
+  EXPECT_EQ(faction(R"("cybran")"), 3);
+  EXPECT_EQ(faction(R"("seraphim")"), 4);
+  EXPECT_EQ(faction("3"), 3);
+  EXPECT_EQ(faction("null"), 0);
+}
+
+/**
+ * FAF's server sends the id as a number, and null when it made no game (ladder_service.py).
+ */
+TEST(
+  OnlineLaunchArgs,
+  ACancelIsForTheMatchItNames
+)
+{
+  using namespace scfa::online;
+  const auto cancels = [](const std::string& cancel, const GameLaunch& launch) {
+    const auto message = ParseJson(cancel);
+    EXPECT_TRUE(message) << cancel;
+    return message && CancelsLaunch(*message, launch);
+  };
+  const auto launchMessage = ParseJson(R"({"command":"game_launch","uid":28350905,"mod":"faf"})");
+  ASSERT_TRUE(launchMessage);
+  const GameLaunch launch = ReadGameLaunch(*launchMessage);
+  EXPECT_TRUE(cancels(R"({"command":"match_cancelled","game_id":28350905})", launch));
+  EXPECT_FALSE(cancels(R"({"command":"match_cancelled","game_id":28350893})", launch));
+  EXPECT_FALSE(cancels(R"({"command":"match_cancelled","game_id":null})", launch));
+  EXPECT_FALSE(cancels(R"({"command":"match_cancelled"})", launch));
+  // No match here yet: a cancel names none, whatever it carries.
+  EXPECT_FALSE(cancels(R"({"command":"match_cancelled","game_id":null})", GameLaunch{}));
+  EXPECT_FALSE(cancels(R"({"command":"match_cancelled","game_id":""})", GameLaunch{}));
 }
 
 TEST(
@@ -3209,7 +3611,9 @@ TEST(
   EXPECT_TRUE(*answered);
 }
 
-/** Waits until `count` is above 0 and has stood for half a second: who counts there is stuck. */
+/**
+ * Waits until `count` is above 0 and has stood for half a second: who counts there is stuck.
+ */
 template <class Count>
 bool WaitUntilItStands(
   Count count
@@ -3225,7 +3629,9 @@ bool WaitUntilItStands(
   });
 }
 
-/** Close on a thread of its own; whether it came back, and `sender` ended, while the server still reads nothing. */
+/**
+ * Close on a thread of its own; whether it came back, and `sender` ended, while the server still reads nothing.
+ */
 bool ClosesWhileTheServerStalls(
   platform::http::WebSocket& socket,
   EchoServer& server,
@@ -3465,7 +3871,9 @@ TEST(
 
 namespace
 {
-  /** A game that sends `stream` to the relay at `port` and ends. */
+  /**
+   * A game that sends `stream` to the relay at `port` and ends.
+   */
   void PlayGame(
     const std::uint16_t port,
     const std::string& stream
@@ -3645,7 +4053,9 @@ TEST(
 
 namespace
 {
-  /** Counts every request and gives `answer` to it after `delay`: FAF's user service. */
+  /**
+   * Counts every request and gives `answer` to it after `delay`: FAF's user service.
+   */
   class UserServiceStub
   {
   public:
@@ -3712,7 +4122,9 @@ namespace
     std::thread mThread;
   };
 
-  /** The user service's answer with the address of a server on this computer. */
+  /**
+   * The user service's answer with the address of a server on this computer.
+   */
   std::string AddressAnswer(
     const unsigned short port
   )
@@ -3747,6 +4159,165 @@ TEST(
   EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(5));
   EXPECT_EQ(lobby.GetState(), scfa::online::FafServerSession::State::Disconnected) << lobby.Message();
   net::CloseSocket(silent);
+}
+
+/**
+ * The player leaves FAF's lobby and comes back while the first connection still makes its unique_id: leaving doesn't
+ * wait for it, nothing of the first session is left, and the new connection gets only its own messages.
+ */
+TEST(
+  OnlineFafLobby,
+  LeavingAndComingBackKeepsTheConnectionsApart
+)
+{
+  std::promise<void> release;
+  const std::shared_future<void> released = release.get_future().share();
+  std::atomic<bool> firstWaits{false};
+  std::atomic<bool> firstDone{false};
+  std::mutex receivedLock;
+  std::vector<std::string> received;
+  const auto command = [](const std::string& text) {
+    const auto message = scfa::online::ParseJson(text.substr(0, text.find('\n')));
+    return message ? message->String("command") : std::string();
+  };
+  EchoServer first(false, [&](const std::string& text) -> std::vector<std::string> {
+    if (command(text) == "ask_session") {
+      return {"{\"command\":\"session\",\"session\":1}\n"};
+    }
+    return {};
+  });
+  EchoServer second(false, [&](const std::string& text) -> std::vector<std::string> {
+    {
+      const std::lock_guard<std::mutex> guard(receivedLock);
+      received.push_back(text);
+    }
+    if (command(text) == "ask_session") {
+      release.set_value(); // the first one's unique_id is ready while this one waits for its session
+      (void)WaitUntil([&] {
+        return firstDone.load();
+      });
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+      return {"{\"command\":\"session\",\"session\":2}\n"};
+    }
+    if (command(text) == "auth") {
+      return {"{\"command\":\"welcome\",\"me\":{\"id\":2,\"login\":\"Second\"}}\n"};
+    }
+    return {};
+  });
+  UserServiceStub userService(AddressAnswer(1));
+  std::atomic<bool> toSecond{false};
+  scfa::online::FafServerSessionSettings settings;
+  settings.userServiceUrl = userService.Url();
+  settings.reachAt = [&](const std::string&) {
+    return toSecond.load() ? second.Url() : first.Url();
+  };
+  settings.makeUniqueId = [&](const std::string& session) -> std::expected<std::string, std::string> {
+    if (session == "1") {
+      firstWaits = true;
+      (void)released.wait_for(std::chrono::seconds(10));
+      firstDone = true;
+    }
+    return "uid-of-" + session;
+  };
+  scfa::online::FafServerSession lobby(settings);
+  const auto token = [] {
+    return std::expected<std::string, std::string>("ACCESS");
+  };
+  lobby.Connect(token);
+  ASSERT_TRUE(WaitUntil([&] {
+    return firstWaits.load();
+  }));
+  const auto started = std::chrono::steady_clock::now();
+  lobby.DisconnectAndClear();
+  EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(5));
+  EXPECT_EQ(lobby.GetState(), scfa::online::FafServerSession::State::Disconnected);
+  EXPECT_TRUE(lobby.Message().empty()) << lobby.Message();
+  EXPECT_FALSE(lobby.Send(scfa::online::JsonObject({{"command", scfa::online::JsonString("late")}})).has_value());
+  toSecond = true;
+  lobby.Connect(token);
+  ASSERT_TRUE(
+    WaitUntil([&] {
+    return lobby.GetState() == scfa::online::FafServerSession::State::SignedIn;
+  })
+  ) << lobby.Message();
+  EXPECT_EQ(lobby.Login(), "Second");
+  lobby.Disconnect();
+  const std::lock_guard<std::mutex> guard(receivedLock);
+  ASSERT_EQ(received.size(), 2u);
+  EXPECT_NE(received[1].find("uid-of-2"), std::string::npos) << received[1];
+}
+
+/**
+ * A message that FAF's server doesn't take keeps the sending thread waiting; leaving the lobby ends that send, and
+ * waits for nothing.
+ */
+TEST(
+  OnlineFafLobby,
+  LeavingEndsASendThatIsStuck
+)
+{
+  std::atomic<bool> asked{false};
+  EchoServer server(false, [&](const std::string&) -> std::vector<std::string> {
+    asked = true;
+    return {};
+  });
+  server.KeepLittle();
+  scfa::online::FafServerSessionSettings settings;
+  settings.webSocketUrl = server.Url();
+  settings.testUniqueId = "test-uid";
+  scfa::online::FafServerSession lobby(settings);
+  lobby.Connect([] {
+    return std::expected<std::string, std::string>("ACCESS");
+  });
+  ASSERT_TRUE(WaitUntil([&] {
+    return asked.load();
+  }));
+  server.mayRead = 0;
+  auto sent = std::async(std::launch::async, [&] {
+    return lobby.Send(scfa::online::JsonObject({{"command", scfa::online::JsonString(std::string(64000000, 'r'))}}));
+  });
+  ASSERT_EQ(sent.wait_for(std::chrono::seconds(1)), std::future_status::timeout) << "the send isn't stuck";
+  auto left = std::async(std::launch::async, [&] {
+    lobby.DisconnectAndClear();
+  });
+  EXPECT_EQ(left.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  EXPECT_EQ(sent.wait_for(std::chrono::seconds(5)), std::future_status::ready);
+  server.mayRead = -1; // lets go of what waits after all, so that the test ends
+  left.get();
+  EXPECT_FALSE(sent.get().has_value());
+}
+
+/**
+ * The game's log sink may read the session's state (what the launcher shows comes from there).
+ */
+TEST(
+  OnlineFafLobby,
+  TheLogSinkMayAskTheSession
+)
+{
+  // Outlives the test: where the session logs under its own lock, its thread never ends.
+  struct Shared
+  {
+    std::unique_ptr<scfa::online::FafServerSession> lobby;
+    std::atomic<int> lines{0};
+  };
+  auto* const shared = new Shared;
+  scfa::online::FafServerSessionSettings settings;
+  settings.webSocketUrl = "ws://127.0.0.1:1/";
+  settings.testUniqueId = "test-uid";
+  shared->lobby = std::make_unique<scfa::online::FafServerSession>(settings);
+  shared->lobby->SetLog([shared](const char*) {
+    (void)shared->lobby->Message();
+    ++shared->lines;
+  });
+  shared->lobby->Connect([] {
+    return std::expected<std::string, std::string>(std::unexpected(std::string("signed out")));
+  });
+  ASSERT_TRUE(WaitUntil([&] {
+    return shared->lines.load() > 0;
+  }));
+  EXPECT_EQ(shared->lobby->GetState(), scfa::online::FafServerSession::State::Failed);
+  delete shared;
 }
 
 TEST(
@@ -3848,7 +4419,9 @@ TEST(
   EXPECT_EQ(result.error(), "FAF has no live replay available for this game yet.");
 }
 
-// Added in our engine implementation: a text message after the replay started is skipped, not the end of it.
+/**
+ * Added in our engine implementation: a text message after the replay started is skipped, not the end of it.
+ */
 TEST(
   OnlineReplayRelay,
   LiveViewerSkipsATextFrameInTheMiddleOfTheStream
@@ -4193,7 +4766,9 @@ TEST(
   }
 }
 
-// An archive's own numbers decide where the reader looks and how much it copies: wrong ones are refused.
+/**
+ * An archive's own numbers decide where the reader looks and how much it copies: wrong ones are refused.
+ */
 TEST(
   OnlineZip,
   RefusesOffsetsAndSizesThatDontFit
@@ -4228,6 +4803,42 @@ TEST(
   EXPECT_FALSE(ReadZip(changed(directory + 24, 0xFFFFFFFFu)));
 }
 
+/**
+ * 65535 entries that all name the same bytes would unpack those that often: hours, for an archive of some MB.
+ */
+TEST(
+  OnlineZip,
+  RefusesEntriesThatShareTheirBytes
+)
+{
+  using namespace scfa::online;
+  std::string noise; // doesn't pack, so it is stored
+  for (std::uint32_t i = 0, value = 1; i < 4000; ++i) {
+    value = value * 1664525u + 1013904223u;
+    noise.push_back(static_cast<char>(value >> 24));
+  }
+  const auto zip = WriteZip({{"a.txt", noise}});
+  ASSERT_TRUE(zip) << zip.error();
+  const std::size_t end = zip->size() - 22;
+  std::uint32_t directory = 0;
+  std::memcpy(&directory, zip->data() + end + 16, sizeof(directory));
+  const auto named = [&](const std::uint16_t times) {
+    std::string copy = zip->substr(0, directory);
+    for (int i = 0; i < times; ++i) {
+      copy += zip->substr(directory, end - directory);
+    }
+    copy += zip->substr(end);
+    std::memcpy(copy.data() + copy.size() - 22 + 10, &times, sizeof(times));
+    return copy;
+  };
+  EXPECT_TRUE(ReadZip(named(1)));
+  EXPECT_FALSE(ReadZip(named(2)));
+  EXPECT_FALSE(ReadZip(named(1000)));
+  // Nor does one go on that nobody waits for.
+  const std::atomic<bool> stop{true};
+  EXPECT_FALSE(ReadZip(*zip, 100000, &stop));
+}
+
 TEST(
   OnlineWebSocket,
   CloseEndsAConnectThatGetsNoAnswer
@@ -4237,13 +4848,10 @@ TEST(
   platform::http::WebSocket socket;
   const auto started = std::chrono::steady_clock::now();
   std::expected<void, std::string> opened;
-  std::thread opener([&] {
+  CloseWhileItOpens(socket, [&] {
     opened = socket.Open("ws://192.0.2.1:81/lobby", "", "scfa-re-client/test");
   });
-  std::this_thread::sleep_for(std::chrono::milliseconds(300));
-  socket.Close();
-  opener.join();
-  EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(3));
+  EXPECT_LT(std::chrono::steady_clock::now() - started, kClosedInTime);
   EXPECT_FALSE(opened);
   EXPECT_FALSE(socket.IsOpen());
 }
@@ -4260,15 +4868,12 @@ TEST(
   platform::http::WebSocket socket;
   const auto started = std::chrono::steady_clock::now();
   std::expected<void, std::string> opened;
-  std::thread opener([&] {
+  CloseWhileItOpens(socket, [&] {
     opened =
       socket.Open("ws://127.0.0.1:" + std::to_string(net::LocalPort(listener)) + "/lobby", "", "scfa-re-client/test");
   });
-  std::this_thread::sleep_for(std::chrono::milliseconds(500));
-  socket.Close();
-  opener.join();
   net::CloseSocket(listener);
-  EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(3));
+  EXPECT_LT(std::chrono::steady_clock::now() - started, kClosedInTime);
   EXPECT_FALSE(opened);
   EXPECT_FALSE(socket.IsOpen());
 }
@@ -4356,13 +4961,10 @@ TEST(
   platform::http::Call call;
   call.url = "http://192.0.2.1:81/api/v1/events";
   const auto started = std::chrono::steady_clock::now();
-  std::thread opener([&stream, &call] {
+  CloseWhileItOpens(stream, [&stream, &call] {
     (void)stream.Open(call);
   });
-  std::this_thread::sleep_for(std::chrono::milliseconds(300));
-  stream.Close();
-  opener.join();
-  EXPECT_LT(std::chrono::steady_clock::now() - started, std::chrono::seconds(3));
+  EXPECT_LT(std::chrono::steady_clock::now() - started, kClosedInTime);
 }
 
 TEST(

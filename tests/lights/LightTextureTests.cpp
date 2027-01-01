@@ -48,7 +48,9 @@ namespace
     }
   }
 
-  // A DDS header (128 bytes) for a surface of the given format.
+  /**
+   * A DDS header (128 bytes) for a surface of the given format.
+   */
   std::vector<std::uint8_t> Header(
     const std::uint32_t w,
     const std::uint32_t h,

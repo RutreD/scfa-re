@@ -11,6 +11,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -790,7 +791,7 @@ function Build(launcher, page)
                         WARN('LAUNCHER: events: ' .. tostring(err))
                     end
                 elseif key == 'catalogue' then
-                    self.failure = T("The events catalogue didn't load: %s", tostring(state and state.message or '?'))
+                    self.failure = T("The events catalogue didn't load: %s", EngineSays(state and state.message or '?'))
                 end
                 changed = true
             end

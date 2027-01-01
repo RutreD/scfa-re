@@ -11,7 +11,9 @@ namespace scfa::remote::net
 {
   namespace
   {
-    // A PC carries at most the players of one lobby.
+    /**
+     * A PC carries at most the players of one lobby.
+     */
     constexpr std::size_t kMostCarriedPorts = 16;
 
     using Buffer = std::array<std::uint8_t, kCarryTunnelHead + kCarryTunnelMost>;

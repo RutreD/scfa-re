@@ -39,15 +39,15 @@ void moho::THREAD_InvokeAsync(
   const uint32_t threadId
 )
 {
+  std::unique_ptr<InvokePayload> payload(new InvokePayload{std::move(fn)});
   const DWORD tid = ResolveTid(threadId);
   const HANDLE hThread = ::OpenThread(kThreadAccessFa, FALSE, tid);
   if (!hThread) {
     return;
   }
 
-  auto* const payload = new (std::nothrow) InvokePayload{std::move(fn)};
-  if (payload != nullptr && ::QueueUserAPC(&pfnAPC, hThread, reinterpret_cast<ULONG_PTR>(payload)) == 0) {
-    delete payload; // never queued, so pfnAPC won't free it
+  if (::QueueUserAPC(&pfnAPC, hThread, reinterpret_cast<ULONG_PTR>(payload.get())) != 0) {
+    (void)payload.release(); // pfnAPC frees it
   }
   ::CloseHandle(hThread);
 }
@@ -60,7 +60,7 @@ void moho::THREAD_SetAffinity(
   [[maybe_unused]] const bool preferLowest
 ) noexcept
 {
-#if !SCFA_PLATFORM_LINUX // _LINUX: macOS has no CPU masks, its stand-in raises the thread's priority instead
+#if SCFA_PLATFORM_WINDOWS // system/threads-and-programs#urgency-of-a-thread
   DWORD_PTR procMask = 0;
   DWORD_PTR sysMask = 0;
 

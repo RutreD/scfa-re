@@ -47,7 +47,9 @@ namespace
     return writes;
   }
 
-  /** A cache that grows at every check for `checks` checks. */
+  /**
+   * A cache that grows at every check for `checks` checks.
+   */
   [[nodiscard]] std::vector<std::size_t> Growing(
     const std::size_t checks
   )
@@ -128,4 +130,23 @@ TEST(
   EXPECT_FALSE(schedule.Due(1200U, At(seconds(10))));
   EXPECT_FALSE(schedule.Due(1300U, At(seconds(12)))) << "grown since the copy: quiet for five seconds first";
   EXPECT_TRUE(schedule.Due(1300U, At(seconds(18))));
+}
+
+TEST(
+  VulkanPipelineCacheSchedule,
+  AWriteThatFailedIsDueAgainAfterAQuietWhile
+)
+{
+  using Schedule = scfa::gal::vulkan::PipelineCacheSchedule;
+  const Schedule::Clock::time_point start = Schedule::Clock::time_point{} + std::chrono::hours(1);
+  Schedule schedule{std::chrono::seconds(60)};
+  schedule.Start(0U, start);
+  EXPECT_FALSE(schedule.Due(100U, start));
+  EXPECT_TRUE(schedule.Due(100U, start + Schedule::kQuiet));
+  schedule.Failed(start + Schedule::kQuiet);
+  EXPECT_EQ(schedule.SavedSize(), 0U) << "Close still has something to write";
+  EXPECT_FALSE(schedule.Due(100U, start + Schedule::kQuiet + std::chrono::seconds(2)));
+  EXPECT_TRUE(schedule.Due(100U, start + 2 * Schedule::kQuiet));
+  schedule.Saved(100U);
+  EXPECT_FALSE(schedule.Due(100U, start + 3 * Schedule::kQuiet));
 }

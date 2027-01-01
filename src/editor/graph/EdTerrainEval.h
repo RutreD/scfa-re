@@ -17,8 +17,10 @@
 
 namespace scfa::editor::terrain
 {
-  /** One argument of an op: a number, a word, a field or a list of numbers. A null field is left out (an optional
-   * input). */
+  /**
+   * One argument of an op: a number, a word, a field or a list of numbers. A null field is left out (an optional
+   * input).
+   */
   struct Arg
   {
     std::string key;
@@ -89,8 +91,10 @@ namespace scfa::editor::terrain
     {}
   };
 
-  /** A node's parameters as its evaluation reads them: numbers (a linked number pin overrides its parameter), choices
-   * by id, words. */
+  /**
+   * A node's parameters as its evaluation reads them: numbers (a linked number pin overrides its parameter), choices
+   * by id, words.
+   */
   struct Values
   {
     std::map<std::string, double> num;
@@ -121,7 +125,9 @@ namespace scfa::editor::terrain
   using Inputs = std::map<std::string, const TerrainValue*>;
   using Outputs = std::map<std::string, TerrainValue>;
 
-  /** What an evaluation works in: the grid, the map's size, the water, the seed, the outputs that are linked. */
+  /**
+   * What an evaluation works in: the grid, the map's size, the water, the seed, the outputs that are linked.
+   */
   struct Env
   {
     field::GridPtr like; // the grid every generator takes its size and placement from
@@ -135,7 +141,9 @@ namespace scfa::editor::terrain
     std::set<std::string> wanted; // output pins something is linked to
     const TerrainGround* ground = nullptr;
     std::function<field::GridPtr()> base; // the map's heights on this grid (a node of its own owns the copy)
-    /** Finer than the map's grid (an Oversample re-run): the erosion settings' step (1 / factor); 0 otherwise. */
+    /**
+     * Finer than the map's grid (an Oversample re-run): the erosion settings' step (1 / factor); 0 otherwise.
+     */
     double fineStep = 0.0;
     /**
      * The Oversample node's re-run (FAF Studio's): the erosion node wired into input `pin` of this node evaluated again
@@ -159,7 +167,9 @@ namespace scfa::editor::terrain
     {
       return std::max(1, static_cast<int>(std::floor(units / cell + 0.5)));
     }
-    /** Runs an op; a failure throws (the node shows the error). `extra` takes an op's further results. */
+    /**
+     * Runs an op; a failure throws (the node shows the error). `extra` takes an op's further results.
+     */
     field::GridPtr Op(
       const std::string& name,
       std::initializer_list<Arg> args,
@@ -176,7 +186,8 @@ namespace scfa::editor::terrain
     {
       return Op("const", {{"like", like}, {"value", value}});
     }
-    /** Clamped (f - lo) / (hi - lo): a noise's raw range to 0..1 by fixed numbers (the preview and the full run agree).
+    /**
+     * Clamped (f - lo) / (hi - lo): a noise's raw range to 0..1 by fixed numbers (the preview and the full run agree).
      */
     field::GridPtr Fit(
       const field::GridPtr& f,
@@ -193,20 +204,28 @@ namespace scfa::editor::terrain
 
   using Eval = std::function<Outputs(const Env& E, const Values& v, const Inputs& ins)>;
 
-  /** What a node type is in the run: how it evaluates and which kind of output it writes when built. */
+  /**
+   * What a node type is in the run: how it evaluates and which kind of output it writes when built.
+   */
   struct NodeBehaviour
   {
     Eval eval;
     std::string output; // "height", "layer", "types", "scatter" for the output nodes, else empty
   };
 
-  /** The node types' behaviour by type name (built with the registry). */
+  /**
+   * The node types' behaviour by type name (built with the registry).
+   */
   [[nodiscard]] const std::map<std::string, NodeBehaviour>& Behaviours();
 
-  /** Fills the registry and the behaviours (EdTerrainNodes.cpp). */
+  /**
+   * Fills the registry and the behaviours (EdTerrainNodes.cpp).
+   */
   void BuildCatalogue(NodeTypeRegistry& registry, std::map<std::string, NodeBehaviour>& behaviours);
 
-  /** A field output. */
+  /**
+   * A field output.
+   */
   inline Outputs One(
     field::GridPtr f
   )
@@ -230,7 +249,9 @@ namespace scfa::editor::terrain
   {
     throw std::runtime_error(message);
   }
-  /** An input's field (nullptr when it isn't linked or isn't a field). */
+  /**
+   * An input's field (nullptr when it isn't linked or isn't a field).
+   */
   inline field::GridPtr In(
     const Inputs& ins,
     const char* name

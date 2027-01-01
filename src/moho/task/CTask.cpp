@@ -318,8 +318,10 @@ void CTaskTypeInfo::Init()
   Finish();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CTaskTypeInfo_e70b77,
   moho::register_CTaskTypeInfo

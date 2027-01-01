@@ -4,6 +4,7 @@
 local LayoutHelpers = import('/lua/maui/layouthelpers.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
+EngineSays = import('/scfa/modules/lua/ui/launcher/lang.lua').EngineSays
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 local C = Theme.Colors
@@ -72,7 +73,7 @@ function Open(launcher, subject)
                 self.statusText = T('Uploading...')
                 LOG('LAUNCHER: uploading the ' .. subject.kind .. ' ' .. subject.folder)
             else
-                self.statusText = T('Not uploaded: %s', tostring(why))
+                self.statusText = T('Not uploaded: %s', EngineSays(why))
                 self.failed = true
             end
         end
@@ -92,7 +93,7 @@ function Open(launcher, subject)
             self.job = nil
             self.done = state and state.state == 'done'
             self.statusText = self.done and T("Uploaded: FAF's vault has %s now.", tostring(subject.name or subject.folder))
-                or T('Not uploaded: %s', tostring(state and state.message or T('no answer')))
+                or T('Not uploaded: %s', EngineSays(state and state.message or T('no answer')))
             self.failed = not self.done
             LOG('LAUNCHER: upload of ' .. subject.folder .. ': ' .. self.statusText)
         end

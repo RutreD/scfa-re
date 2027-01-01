@@ -27,13 +27,17 @@ namespace scfa::editor
 {
   namespace
   {
-    // CWldMap.cpp's kWorldMapFileMagic and kWorldMapFileVersion: "Map" + 0x1A,
-    // version 2.
+    /**
+     * CWldMap.cpp's kWorldMapFileMagic and kWorldMapFileVersion: "Map" + 0x1A,
+     * version 2.
+     */
     constexpr std::uint32_t kMapMagic = 0x1A70614DU;
     constexpr std::uint32_t kMapVersion = 2U;
     constexpr std::size_t kPropFloats = 15;
 
-    /** The real path a game path resolves to, as MapLoad finds it, or the path itself. */
+    /**
+     * The real path a game path resolves to, as MapLoad finds it, or the path itself.
+     */
     [[nodiscard]] std::string Resolved(
       const std::string& path
     )
@@ -47,8 +51,10 @@ namespace scfa::editor
       return resolved.empty() ? path : std::string(resolved.c_str());
     }
 
-    /** A file opened for reading (a real path, or one Resolved gives), or null: DISK_OpenFileRead throws when it isn't
-     * there. */
+    /**
+     * A file opened for reading (a real path, or one Resolved gives), or null: DISK_OpenFileRead throws when it isn't
+     * there.
+     */
     [[nodiscard]] fa::auto_ptr<scfa::Stream> OpenRead(
       const std::string& path
     )
@@ -60,7 +66,9 @@ namespace scfa::editor
       }
     }
 
-    /** The last `count` bytes of a file (game or disk path), or empty. */
+    /**
+     * The last `count` bytes of a file (game or disk path), or empty.
+     */
     [[nodiscard]] std::vector<char> FileTail(
       const std::string& file,
       const std::size_t count

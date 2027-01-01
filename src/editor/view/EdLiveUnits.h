@@ -22,10 +22,14 @@ namespace scfa::editor
     float y = 0.0f;
     float z = 0.0f;
   };
-  /** The play's units now (none between plays). */
+  /**
+   * The play's units now (none between plays).
+   */
   std::vector<LiveUnit> LiveUnits();
 
-  /** One unit's state, read through the game's UI Lua (what its interface shows). */
+  /**
+   * One unit's state, read through the game's UI Lua (what its interface shows).
+   */
   struct LiveUnitInfo
   {
     bool found = false;
@@ -35,14 +39,18 @@ namespace scfa::editor
     float health = 0.0f;
     float maxHealth = 0.0f;
     int veteran = 0;
-    /** The toggles its blueprint has (`RULEUTC_ShieldToggle`...), each on or off. */
+    /**
+     * The toggles its blueprint has (`RULEUTC_ShieldToggle`...), each on or off.
+     */
     struct Toggle
     {
       std::string cap;
       bool on = false;
     };
     std::vector<Toggle> toggles;
-    /** Its blueprint's enhancements (not the `...Remove` ones), its slot, whether it has it, what it needs first. */
+    /**
+     * Its blueprint's enhancements (not the `...Remove` ones), its slot, whether it has it, what it needs first.
+     */
     struct Enhancement
     {
       std::string name;
@@ -55,14 +63,22 @@ namespace scfa::editor
   };
   LiveUnitInfo ReadLiveUnit(std::uint32_t id);
 
-  /** Runs `lua` in the play's sim with `u` the unit (nothing when it is gone). */
+  /**
+   * Runs `lua` in the play's sim with `u` the unit (nothing when it is gone).
+   */
   void LiveUnitDo(std::uint32_t id, const std::string& lua);
-  /** The unit warped to (x, z) on the ground. */
+  /**
+   * The unit warped to (x, z) on the ground.
+   */
   void LiveUnitWarp(std::uint32_t id, float x, float z);
 
-  /** The game's units drawn in the editor's view, or hidden (their meshes culled each frame while hidden). */
+  /**
+   * The game's units drawn in the editor's view, or hidden (their meshes culled each frame while hidden).
+   */
   void SetLiveUnitsHidden(bool hidden);
 
-  /** "Shield" for RULEUTC_ShieldToggle. */
+  /**
+   * "Shield" for RULEUTC_ShieldToggle.
+   */
   std::string ToggleName(const std::string& cap);
 } // namespace scfa::editor

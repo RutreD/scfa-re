@@ -60,15 +60,21 @@ namespace scfa::remote::wire
 
   inline constexpr std::size_t kMaxArmyRecords = 32;
 
-  /** Every record, each in full where it differs from `baseline` (null: all in full). False for a malformed record. */
+  /**
+   * Every record, each in full where it differs from `baseline` (null: all in full). False for a malformed record.
+   */
   [[nodiscard]] bool
   EncodeArmyLane(const std::vector<SArmyRecord>& records, const std::vector<SArmyRecord>* baseline, BitWriter& writer);
 
-  /** Reads one lane against `baseline` (the records the encoder used). False for anything malformed. */
+  /**
+   * Reads one lane against `baseline` (the records the encoder used). False for anything malformed.
+   */
   [[nodiscard]] bool
   DecodeArmyLane(BitReader& reader, const std::vector<SArmyRecord>* baseline, std::vector<SArmyRecord>& out);
 
-  /** One grid of the lane: whose, which (0 vision, 1 water), its cell size, its cells. */
+  /**
+   * One grid of the lane: whose, which (0 vision, 1 water), its cell size, its cells.
+   */
   struct SGridSlot
   {
     std::uint8_t army = 0;
@@ -83,16 +89,22 @@ namespace scfa::remote::wire
   inline constexpr std::uint32_t kMaxGridCells = 1u << 22;
 
   /**
+   * What comes before a slot's cells in the lane.
+   */
+  void WriteGridSlotHeader(const SGridSlot& slot, BitWriter& writer);
+  /**
+   * One slot of the lane, against the `baseline` its client holds (null: none).
+   */
+  [[nodiscard]] bool EncodeGridSlot(const SGridSlot& slot, const SGridBits* baseline, BitWriter& writer);
+  /**
    * The view's grids this beat, each a delta against the slot of the same army and kind in
    * `held` (the client's copies; none: all hidden). False for a malformed grid.
    */
-  /** What comes before a slot's cells in the lane. */
-  void WriteGridSlotHeader(const SGridSlot& slot, BitWriter& writer);
-  /** One slot of the lane, against the `baseline` its client holds (null: none). */
-  [[nodiscard]] bool EncodeGridSlot(const SGridSlot& slot, const SGridBits* baseline, BitWriter& writer);
   [[nodiscard]] bool
   EncodeGridLane(const std::vector<SGridSlot>& grids, const std::vector<SGridSlot>& held, BitWriter& writer);
 
-  /** Reads one grid lane against `held` and replaces it with the grids sent. False for anything malformed. */
+  /**
+   * Reads one grid lane against `held` and replaces it with the grids sent. False for anything malformed.
+   */
   [[nodiscard]] bool DecodeGridLane(BitReader& reader, std::vector<SGridSlot>& held);
 } // namespace scfa::remote::wire

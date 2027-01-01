@@ -247,9 +247,8 @@ namespace moho
       if (lua_type(rawState, ownerStackIndex) != LUA_TNIL) {
         const LuaPlus::LuaObject ownerObject(LuaPlus::LuaStackObject(state, ownerStackIndex));
         Entity* const ownerEntity = SCR_FromLua_EntityOpt(ownerObject);
-        // The owner's army index, read without a null check on the army and
-        // without masking.
-        if (ownerEntity != nullptr) {
+        // The owner's army index, without masking. An owner that belongs to no army counts as no owner.
+        if (ownerEntity != nullptr && ownerEntity->ArmyRef != nullptr) {
           armySourceIndex = static_cast<std::uint32_t>(ownerEntity->ArmyRef->mConstDat.mArmyIndex);
         }
       }

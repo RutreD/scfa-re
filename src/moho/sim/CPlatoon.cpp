@@ -10,8 +10,10 @@ namespace moho
 namespace
 {
   using moho::EUnitState;
-  // Sentinel entity id for ground-target commands (mirrors the value in
-  // CCommandLuaFunctionRegistrations.cpp).
+  /**
+   * Sentinel entity id for ground-target commands (mirrors the value in
+   * CCommandLuaFunctionRegistrations.cpp).
+   */
   constexpr std::int32_t kGroundTargetEntitySentinel = -0x10000000;
 
   /**
@@ -102,7 +104,7 @@ namespace moho
     const char* const aiPlan
   )
   {
-    return new (std::nothrow) CPlatoon(sim, army, platoonName, aiPlan);
+    return new CPlatoon(sim, army, platoonName, aiPlan);
   }
 
   CPlatoon::CPlatoon()
@@ -1069,7 +1071,9 @@ namespace moho
     }
   }
 
-  /** Orders the platoon to move to an entity target. */
+  /**
+   * Orders the platoon to move to an entity target.
+   */
   fa::vector<WeakPtr<CUnitCommand>> CPlatoon::MoveToTarget(
     Entity* const target,
     const bool useTransports,
@@ -1170,7 +1174,9 @@ namespace moho
     }
   }
 
-  /** Orders the platoon to move to a ground point (first snapped to the map/water surface elevation). */
+  /**
+   * Orders the platoon to move to a ground point (first snapped to the map/water surface elevation).
+   */
   fa::vector<WeakPtr<CUnitCommand>> CPlatoon::MoveToLocation(
     moho::math::Vector3f& pos,
     const bool useTransports,
@@ -1246,7 +1252,9 @@ namespace moho
     return issuedCommands;
   }
 
-  /** Issues one aggressive-move order to a prepared unit set at `pos`. */
+  /**
+   * Issues one aggressive-move order to a prepared unit set at `pos`.
+   */
   static void IssuePlatoonAggressiveMoveCommand(
     Sim* const sim,
     EntitySetTemplate<Unit>& units,

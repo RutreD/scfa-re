@@ -26,9 +26,13 @@ namespace moho
 
 namespace scfa::remote::client
 {
-  /** `SSTICommandVariableData` from the lane's record. */
+  /**
+   * `SSTICommandVariableData` from the lane's record.
+   */
   void CommandDataToSim(const wire::SCommandData& data, moho::SSTICommandVariableData& out);
-  /** `SSTICommandConstantData` from the lane's descriptor; `blueprints` by the content tables' ordinal. */
+  /**
+   * `SSTICommandConstantData` from the lane's descriptor; `blueprints` by the content tables' ordinal.
+   */
   void CommandDescriptorToSim(
     const wire::SCommandDescriptor& descriptor,
     const std::vector<const moho::REntityBlueprint*>& blueprints,
@@ -38,10 +42,14 @@ namespace scfa::remote::client
   class CCommandLaneApplier
   {
   public:
-    /** `blueprints`: the client's own, by the content tables' ordinal (`ResolveBlueprints`). */
+    /**
+     * `blueprints`: the client's own, by the content tables' ordinal (`ResolveBlueprints`).
+     */
     explicit CCommandLaneApplier(std::vector<const moho::REntityBlueprint*> blueprints);
 
-    /** The server's tables by name took the place of the client's own (`CServerViewClient::UseServerContent`). */
+    /**
+     * The server's tables by name took the place of the client's own (`CServerViewClient::UseServerContent`).
+     */
     void SetBlueprints(
       std::vector<const moho::REntityBlueprint*> blueprints
     )
@@ -49,14 +57,18 @@ namespace scfa::remote::client
       mBlueprints = std::move(blueprints);
     }
 
-    /** One view's lane into `packet`'s command lists. False when it doesn't decode (nothing applied, counted). */
+    /**
+     * One view's lane into `packet`'s command lists. False when it doesn't decode (nothing applied, counted).
+     */
     bool Apply(std::span<const std::uint8_t> lane, moho::SSyncData& packet);
 
     [[nodiscard]] const wire::SCommandLaneCounts& Counts() const noexcept
     {
       return mReceiver.Counts();
     }
-    /** Descriptors naming a blueprint this client's rules don't have (the helper gets none). */
+    /**
+     * Descriptors naming a blueprint this client's rules don't have (the helper gets none).
+     */
     [[nodiscard]] std::uint64_t UnknownBlueprints() const noexcept
     {
       return mUnknownBlueprints;

@@ -24,7 +24,9 @@
 
 namespace
 {
-  /** Whether `option` is one of the real command line's arguments (any case). */
+  /**
+   * Whether `option` is one of the real command line's arguments (any case).
+   */
   bool HasArg(
     const std::vector<std::string>& args,
     const char* const option
@@ -38,7 +40,9 @@ namespace
     return false;
   }
 
-  /** A whole file, or nothing when it can't be read. */
+  /**
+   * A whole file, or nothing when it can't be read.
+   */
   std::optional<std::string> ReadWhole(
     const std::filesystem::path& path
   )
@@ -50,7 +54,9 @@ namespace
     return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
   }
 
-  /** A file's SHA-256 as lowercase hex, or empty when it can't be read. */
+  /**
+   * A file's SHA-256 as lowercase hex, or empty when it can't be read.
+   */
   std::string FileSha256(
     const std::filesystem::path& path
   )
@@ -74,7 +80,9 @@ namespace
     return hex;
   }
 
-  /** The official release this exe is (its tag), or why it isn't one. */
+  /**
+   * The official release this exe is (its tag), or why it isn't one.
+   */
   std::expected<std::string, std::string> OwnRelease()
   {
     const auto program = platform::process::CurrentProgram();
@@ -119,7 +127,8 @@ std::optional<std::string> moho::APP_CheckOutsideLaunch()
     scfa::Warnf("Startup: refused: %s", refusal->c_str());
   } else if (facts.gpgnet) {
     scfa::Logf(
-      "Startup: legacy launch, the FAF client's ICE adapter runs the lobby over GPGNet (%s)",
+      "Startup: legacy launch, the FAF client%s runs the lobby over GPGNet (%s)",
+      facts.nativeNet ? "" : "'s ICE adapter",
       facts.testBuild ? "test build" : "any featured mod"
     );
   } else if (facts.handoff) {

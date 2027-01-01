@@ -238,10 +238,12 @@ namespace moho
      */
     explicit UICommandGraph(CWldSession* session);
 
-    /// Added in our engine implementation (`ui_TransportPreOrders`): tag for the graph that draws
-    /// transport pre-orders alone (`RenderPreOrdersAlone`). It loads the waypoint styles only: it
-    /// builds no command nodes, no build ghosts, and never tells UI script that a command graph is
-    /// shown.
+    /**
+     * Added in our engine implementation (`ui_TransportPreOrders`): tag for the graph that draws
+     * transport pre-orders alone (`RenderPreOrdersAlone`). It loads the waypoint styles only: it
+     * builds no command nodes, no build ghosts, and never tells UI script that a command graph is
+     * shown.
+     */
     struct PreOrdersOnlyTag
     {};
     UICommandGraph(CWldSession* session, PreOrdersOnlyTag);
@@ -266,7 +268,9 @@ namespace moho
     struct UICommandGraphDrawNode
     {
       CmdId mCommandId;
-      /// The command's issue helper; its chain holds every draw node for it.
+      /**
+       * The command's issue helper; its chain holds every draw node for it.
+       */
       WeakPtr<UserCommandIssueHelper> mHelperLink;
       moho::math::Vector3f mPositionSum;
       float mWeight;
@@ -323,9 +327,11 @@ namespace moho
      */
     struct CommandGraphTreeBucket
     {
-      /// An `ID3DTextureSheet`, not a `CD3DBatchTexture`. `orderline_texture`
-      /// is loaded through `ID3DDeviceResources::GetTexture`, which hands back
-      /// an `RD3DTextureResource` -- and that derives from `ID3DTextureSheet`.
+      /**
+       * An `ID3DTextureSheet`, not a `CD3DBatchTexture`. `orderline_texture`
+       * is loaded through `ID3DDeviceResources::GetTexture`, which hands back
+       * an `RD3DTextureResource` -- and that derives from `ID3DTextureSheet`.
+       */
       std::shared_ptr<ID3DTextureSheet> mTexture;
       fa::vector<CommandGraphEdge*> mEdges;
     };
@@ -383,8 +389,10 @@ namespace moho
     using DrawNodeMap = fa::hash_map<UserCommandIssueHelper*, UICommandGraphDrawNode>;
     using DrawNodePair = std::pair<UICommandGraphDrawNode*, UICommandGraphDrawNode*>;
 
-    // The original pair hash combines both pointer words before the VC8
-    // Park-Miller step. Ordering always compares the complete pointers.
+    /**
+     * The original pair hash combines both pointer words before the VC8
+     * Park-Miller step. Ordering always compares the complete pointers.
+     */
     struct EdgeKeyHashCompare
     {
       static constexpr std::size_t bucket_size = 4;
@@ -459,7 +467,9 @@ namespace moho
      */
     static void DestroyCommandGraphTreeSubtree(CommandGraphTreeNode* sentinelHead, CommandGraphTreeNode* node);
 
-    /** Destroys one command-graph runtime tree (nodes + head sentinel) and clears head/size lanes. */
+    /**
+     * Destroys one command-graph runtime tree (nodes + head sentinel) and clears head/size lanes.
+     */
     static void DestroyTree(CommandGraphTree& tree);
 
     /**
@@ -658,8 +668,10 @@ namespace moho
     ) const;
 
   private:
-    /// Added in our engine implementation (`ui_QueueReorder`): the per-node pick test
-    /// both picks above share.
+    /**
+     * Added in our engine implementation (`ui_QueueReorder`): the per-node pick test
+     * both picks above share.
+     */
     [[nodiscard]] static bool HitTestOrderNode(
       const GeomCamera3& camera,
       const UICommandGraphDrawNode& drawNode,
@@ -668,7 +680,9 @@ namespace moho
     );
 
     std::uint8_t mNeedsRebuild;
-    /// Added in our engine implementation (`ui_TransportPreOrders`).
+    /**
+     * Added in our engine implementation (`ui_TransportPreOrders`).
+     */
     std::uint8_t mPreOrdersOnly;
     CommandGraphNode mNodes[40];
     CWldSession* mSession;

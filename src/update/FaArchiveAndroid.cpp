@@ -28,14 +28,18 @@ namespace
 {
   using scfa::update::FaUnpack;
 
-  // GameFiles.java's UNPACK_ numbers.
+  /**
+   * GameFiles.java's UNPACK_ numbers.
+   */
   static_assert(
     static_cast<int>(FaUnpack::End::kDone) == 0 && static_cast<int>(FaUnpack::End::kNotFa) == 1 &&
     static_cast<int>(FaUnpack::End::kEncrypted) == 2 && static_cast<int>(FaUnpack::End::kNoRoom) == 3 &&
     static_cast<int>(FaUnpack::End::kFailed) == 4 && static_cast<int>(FaUnpack::End::kStopped) == 5
   );
 
-  /** An archive open on a file descriptor the app keeps, read by libarchive. */
+  /**
+   * An archive open on a file descriptor the app keeps, read by libarchive.
+   */
   class LibarchiveEntries final : public scfa::update::ArchiveEntries
   {
   public:
@@ -70,7 +74,9 @@ namespace
     LibarchiveEntries(const LibarchiveEntries&) = delete;
     LibarchiveEntries& operator=(const LibarchiveEntries&) = delete;
 
-    /** The archive's bytes read so far. */
+    /**
+     * The archive's bytes read so far.
+     */
     [[nodiscard]] std::int64_t BytesRead() const
     {
       return mOpenError.empty() ? archive_filter_bytes(mArchive, -1) : 0;
@@ -128,7 +134,9 @@ namespace
       return text != nullptr ? text : "the archive can't be read";
     }
 
-    /** For a password when the reader saw encryption before any entry came: a 7z's or a RAR's encrypted names. */
+    /**
+     * For a password when the reader saw encryption before any entry came: a 7z's or a RAR's encrypted names.
+     */
     [[nodiscard]] Failure Failed(
       std::string reason
     ) const
@@ -141,7 +149,9 @@ namespace
     bool mNamed = false; ///< an entry has come
   };
 
-  /** Text for Java as bytes, which GameFiles decodes: an archive's name needn't be the modified UTF-8 JNI takes. */
+  /**
+   * Text for Java as bytes, which GameFiles decodes: an archive's name needn't be the modified UTF-8 JNI takes.
+   */
   [[nodiscard]] jbyteArray Bytes(
     JNIEnv* const env,
     const std::string_view text

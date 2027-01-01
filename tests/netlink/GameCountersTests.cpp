@@ -16,7 +16,9 @@ namespace
   constexpr unsigned char kAck = 5;
   constexpr unsigned char kNatTraversal = 8;
 
-  // A 15-byte game packet header: type +0, serial +5, sequence +9 (little-endian).
+  /**
+   * A 15-byte game packet header: type +0, serial +5, sequence +9 (little-endian).
+   */
   std::array<unsigned char, 15> Packet(
     const unsigned char type,
     const std::uint16_t serial,
@@ -160,7 +162,9 @@ TEST(
 
 namespace
 {
-  // A packet from the peer that answers `answers` (+7).
+  /**
+   * A packet from the peer that answers `answers` (+7).
+   */
   std::array<unsigned char, 15> Answer(
     const std::uint16_t serial,
     const std::uint16_t answers

@@ -306,7 +306,9 @@ end
     EXPECT_TRUE(scfa::editor::SpawnTargets(kScript, kOptions, "ARMY_1", {}).empty());
   }
 
-  // The real map, when its folder is given (SCFA_DUALGAP_DIR: dualgap_adaptive.v0014).
+  /**
+   * The real map, when its folder is given (SCFA_DUALGAP_DIR: dualgap_adaptive.v0014).
+   */
   TEST(
     GroupOptions,
     DualGapAdaptive

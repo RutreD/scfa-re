@@ -213,7 +213,9 @@ namespace moho
      */
     void VisitChildren(void (*visit)(StatItem* child, void* context), void* context);
 
-    /** Added in our engine implementation: the item's name (the last part of its stat path). */
+    /**
+     * Added in our engine implementation: the item's name (the last part of its stat path).
+     */
     [[nodiscard]] const fa::string& Name() const noexcept
     {
       return mName;
@@ -231,13 +233,19 @@ namespace moho
     volatile std::int32_t mUseRealtimeSlot{0};
     std::uint32_t mTreeMeta;
 
-    // Numeric slot used when `useRealtimeValue == false`.
+    /**
+     * Numeric slot used when `useRealtimeValue == false`.
+     */
     volatile std::int32_t mPrimaryValueBits;
 
-    // String value storage for `EStatType::kString`.
+    /**
+     * String value storage for `EStatType::kString`.
+     */
     fa::string mValue;
 
-    // Numeric slot used when `useRealtimeValue == true`.
+    /**
+     * Numeric slot used when `useRealtimeValue == true`.
+     */
     volatile std::int32_t mRealtimeValueBits;
 
     fa::string mScratchValue;

@@ -14,6 +14,7 @@
 #include <meshoptimizer.h>
 
 #include "moho/resource/SScmFile.h"
+#include "platform/GiveWay.h"
 
 namespace moho::autolod
 {
@@ -265,6 +266,8 @@ namespace moho::autolod
     const auto jobs = std::make_shared<const std::vector<Job>>(std::exchange(waiting, {}));
     try {
       running = std::async(std::launch::async, [jobs] {
+        // The models are drawn without these levels until they come.
+        const auto giveWay = platform::GiveWay(platform::GiveWay::Thread::OfThisAsync);
         Work(*jobs);
       });
     } catch (const std::system_error&) {

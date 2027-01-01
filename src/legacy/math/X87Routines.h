@@ -15,15 +15,17 @@
  *
  * `noexcept`, or a caller that is needs a landing pad and a stack frame around each call.
  */
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // math/math-library#sine-power-and-the-like
 extern "C" float __cdecl msvc8_x87_sinf(float x) noexcept;
 extern "C" float __cdecl msvc8_x87_cosf(float x) noexcept;
 extern "C" float __cdecl msvc8_x87_tanf(float x) noexcept;
 extern "C" float __cdecl msvc8_x87_atan2f(float y, float x) noexcept;
 extern "C" double __cdecl msvc8_x87_acos(double x) noexcept;
 extern "C" double __cdecl msvc8_x87_asin(double x) noexcept;
-// The two above for a float whose result is kept as a float, in software only (SCFA_SOFT_X87): the
-// software forms the double at three times the cost, the x87 unit has it for free.
+/**
+ * The two above for a float whose result is kept as a float, in software only (SCFA_SOFT_X87): the
+ * software forms the double at three times the cost, the x87 unit has it for free.
+ */
 extern "C" float __cdecl msvc8_x87_acosf(float x) noexcept;
 extern "C" float __cdecl msvc8_x87_asinf(float x) noexcept;
 extern "C" double __cdecl msvc8_x87_pow(double x, double y) noexcept;

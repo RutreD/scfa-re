@@ -19,28 +19,44 @@
 
 namespace moho
 {
-  /** At most this many Lua-made pictures: adding one more drops the one drawn longest ago. */
+  /**
+   * At most this many Lua-made pictures: adding one more drops the one drawn longest ago.
+   */
   inline constexpr std::size_t kUiVecLuaLimit = 384u;
-  /** A shader picture number with this bit names a Lua-made picture by its index in their pack. */
+  /**
+   * A shader picture number with this bit names a Lua-made picture by its index in their pack.
+   */
   inline constexpr std::uint32_t kUiVecLuaBit = 0x80000000u;
 
-  /** Adds Lua-made picture `name` (kept as it is when already there); its serial, or 0 when its points don't fit the
-   *  pack's 16-bit grid. */
+  /**
+   * Adds Lua-made picture `name` (kept as it is when already there); its serial, or 0 when its points don't fit the
+   * pack's 16-bit grid.
+   */
   std::uint32_t UI_AddLuaVecPicture(const std::string& name, UiVecCompiled picture);
 
-  /** The serial of Lua-made picture `name`, 0 when there is none. */
+  /**
+   * The serial of Lua-made picture `name`, 0 when there is none.
+   */
   [[nodiscard]] std::uint32_t UI_FindLuaVecPicture(std::string_view name);
 
-  /** Counts changes to the Lua-made pictures (added or dropped). */
+  /**
+   * Counts changes to the Lua-made pictures (added or dropped).
+   */
   [[nodiscard]] std::uint32_t UI_LuaVecGeneration();
 
-  /** Render thread: the Lua-made pictures as one pack, rebuilt when they changed; null when there are none. */
+  /**
+   * Render thread: the Lua-made pictures as one pack, rebuilt when they changed; null when there are none.
+   */
   [[nodiscard]] std::shared_ptr<const UiVecPack> UI_LuaVecPack();
 
-  /** Index of the picture of `serial` in the pack UI_LuaVecPack last returned, -1 when it isn't there; also marks it
-   *  as drawn now. */
+  /**
+   * Index of the picture of `serial` in the pack UI_LuaVecPack last returned, -1 when it isn't there; also marks it
+   * as drawn now.
+   */
   [[nodiscard]] int UI_LuaVecIndex(std::uint32_t serial);
 
-  /** Drops every Lua-made picture (tests). */
+  /**
+   * Drops every Lua-made picture (tests).
+   */
   void UI_ClearLuaVecPictures();
 } // namespace moho

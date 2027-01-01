@@ -40,7 +40,9 @@ namespace
     gAsking = false;
   }
 
-  /** Opens the dialog; `use` does with the chosen file what it is for, into the answer. */
+  /**
+   * Opens the dialog; `use` does with the chosen file what it is for, into the answer.
+   */
   int Ask(
     lua_State* const L,
     const platform::window::FileDialog dialog,
@@ -85,7 +87,9 @@ namespace
     return 2;
   }
 
-  /** ok, why = ScfaProfile_Export(name, table): asks where to save the table, as a file that starts out as `name`. */
+  /**
+   * ok, why = ScfaProfile_Export(name, table): asks where to save the table, as a file that starts out as `name`.
+   */
   int ExportBody(
     lua_State* const L
   )
@@ -115,7 +119,9 @@ namespace
     );
   }
 
-  /** ok, why = ScfaProfile_Import(): asks for a file ScfaProfile_Export saved. */
+  /**
+   * ok, why = ScfaProfile_Import(): asks for a file ScfaProfile_Export saved.
+   */
   int ImportBody(
     lua_State* const L
   )
@@ -167,7 +173,9 @@ namespace
     return 1;
   }
 
-  /** text ScfaProfile_Platform(): the system the game runs on, by which an import tells its own device's file. */
+  /**
+   * text ScfaProfile_Platform(): the system the game runs on, by which an import tells its own device's file.
+   */
   int PlatformBody(
     lua_State* const L
   )

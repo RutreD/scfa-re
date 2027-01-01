@@ -18,6 +18,7 @@ namespace scfa::gal
 {
   class Device;
   class DeviceContext;
+  class RenderTarget;
   class TextureContext;
 } // namespace scfa::gal
 
@@ -62,6 +63,16 @@ namespace moho
   class CD3DDevice : public Broadcaster<const SD3DDeviceEvent&>
   {
   public:
+    /**
+     * What the device has to draw with.
+     */
+    enum class Readiness : std::uint8_t
+    {
+      None,   // no viewport was bound yet, or the device is gone
+      Ready,  // its targets and resources are made
+      Failed, // the last rebind failed: nothing is drawn before one succeeds, and each frame tries once
+    };
+
     /**
      * Initializes the device's state bytes and embedded resource owner: cursor shown and viewport background drawn by
      * default, software-VP and direct-debug copied from the command-line overrides.
@@ -124,7 +135,8 @@ namespace moho
      * int,int,boost::shared_ptr<moho::ID3DTextureSheet> Updates cursor hotspot/source state and forwards one
      * cursor-context payload to the active GAL backend.
      */
-    virtual bool SetCursor(int hotspotX, int hotspotY, std::shared_ptr<ID3DTextureSheet> cursorTexture);
+    virtual bool
+    SetCursor(int hotspotX, int hotspotY, std::shared_ptr<ID3DTextureSheet> cursorTexture, float enlargement);
 
     /**
      * bool
@@ -350,6 +362,32 @@ namespace moho
     virtual bool InitContext(scfa::gal::DeviceContext* context);
 
     /**
+     * Whether the last rebind failed. `Paint` tries again, and it ends with the one that succeeds.
+     */
+    [[nodiscard]] bool RebindFailed() const noexcept
+    {
+      return mReadiness == Readiness::Failed;
+    }
+
+    /**
+     * Whether new textures can be made: neither lost, as `Paint` last found it, nor waiting for a rebind.
+     */
+    [[nodiscard]] bool TakesTextures() const noexcept
+    {
+      return mReadiness == Readiness::Ready && !mLost;
+    }
+
+    /**
+     * The rebind of `InitContext`. A failure is thrown, and leaves the device `Readiness::Failed`.
+     */
+    void RebindContext(scfa::gal::DeviceContext& context);
+
+    /**
+     * Added in our engine implementation (issue #1413): a rebind takes the images of a picture that waits to be shown.
+     */
+    static void LosePicture();
+
+    /**
      * Tears down current device-bound resources and cursor/output state.
      */
     virtual void Destroy();
@@ -421,6 +459,20 @@ namespace moho
      */
     void Paint();
 
+    /**
+     * Added in our engine implementation (issue #1413): the main loop's frame starts (D3D_BeginFrame). `draws`: with a
+     * picture to be drawn. When that can't begin, this frame's Paint is left out: one try a frame.
+     */
+    void BeginFrame(bool draws);
+
+    /**
+     * Added in our engine implementation (issue #1413): the first half of Paint, which the main loop calls before it
+     * takes the messages. `showKept`: a picture is drawn in this frame, so the last one is shown now.
+     *
+     * @return False when nothing can be drawn.
+     */
+    bool BeginPicture(bool showKept);
+
     [[nodiscard]] bool IsCursorPixelSourceReady() const;
     [[nodiscard]] bool IsCursorShowing() const;
     [[nodiscard]] bool ShouldDrawViewportBackground() const;
@@ -431,40 +483,75 @@ namespace moho
      */
     void ReleaseHeadWriterLocks(std::size_t headIndex);
 
-    /** FAF instrumentation - not a function; non-virtual, so the vtable and layout are unchanged. */
+    /**
+     * FAF instrumentation - not a function; non-virtual, so the vtable and layout are unchanged.
+     */
     void PublishDrawStatistics();
 
   public:
-    /// Whether `Paint` should clear instead of rendering the viewport.
+    /**
+     * Whether `Paint` should clear instead of rendering the viewport.
+     */
     std::uint8_t mClearEnabled;
-    /// Set once a context bind (`SetRenViewport`/`InitContext`) succeeded.
-    std::uint8_t mInitialized;
-    /// The viewport bound by `SetRenViewport`; `Paint` renders through it.
+    /**
+     * What the last context bind (`SetRenViewport`/`InitContext`) left.
+     */
+    Readiness mReadiness;
+    bool mFrameFailed = false; ///< BeginFrame could not begin this frame's picture
+    /**
+     * Whether the last `Paint` found the device lost.
+     */
+    bool mLost = false;
+    /**
+     * The viewport bound by `SetRenViewport`; `Paint` renders through it.
+     */
     WRenViewport* mViewport;
-    /// Last state handed to `ShowCursor`.
+    /**
+     * Last state handed to `ShowCursor`.
+     */
     std::uint8_t mShowingCursor;
-    /// Cleared by `SetRenViewport` once a real viewport owns the background.
+    /**
+     * Cleared by `SetRenViewport` once a real viewport owns the background.
+     */
     std::uint8_t mDrawViewportBackground;
-    /// Copy of `d3d_ForceSoftwareVP || d3d_ForceDirect3DDebugEnabled`.
+    /**
+     * Copy of `d3d_ForceSoftwareVP || d3d_ForceDirect3DDebugEnabled`.
+     */
     std::uint8_t mSoftwareVP;
-    /// Copy of `d3d_ForceDirect3DDebugEnabled`.
+    /**
+     * Copy of `d3d_ForceDirect3DDebugEnabled`.
+     */
     std::uint8_t mDirectDebug;
-    /// Guard so `BeginScene`/`EndScene` run at most once per scene.
+    /**
+     * Guard so `BeginScene`/`EndScene` run at most once per scene.
+     */
     std::uint8_t mSceneStarted;
     CD3DDeviceResources mResources;
-    /// Render-target writer locks, one per head (`GetWriterLock1`).
+    /**
+     * Render-target writer locks, one per head (`GetWriterLock1`).
+     */
     std::shared_ptr<ID3DRenderTarget> mRenderTargetLocks[2];
-    /// Depth-stencil writer locks, one per head (`GetWriterLock2`).
+    /**
+     * Depth-stencil writer locks, one per head (`GetWriterLock2`).
+     */
     std::shared_ptr<ID3DDepthStencil> mDepthStencilLocks[2];
-    /// Retained generic handle lanes mirrored by `Func16`/`Func17`.
+    /**
+     * Retained generic handle lanes mirrored by `Func16`/`Func17`.
+     */
     std::shared_ptr<void> mWriterLockContext1;
     std::shared_ptr<void> mWriterLockContext2;
-    /// The device's own default render target/depth stencil (`SetRenViewport`).
+    /**
+     * The device's own default render target/depth stencil (`SetRenViewport`).
+     */
     std::shared_ptr<CD3DRenderTarget> mRenderTarget;
     std::shared_ptr<CD3DDepthStencil> mDepthStencil;
-    /// Effect selected by `SetCurEffect`; null-checks gate technique passes.
+    /**
+     * Effect selected by `SetCurEffect`; null-checks gate technique passes.
+     */
     CD3DEffect* mCurEffect;
-    /// Hotspot + texture of the hardware cursor (`SetCursor`/`InitContext`).
+    /**
+     * Hotspot + texture of the hardware cursor (`SetCursor`/`InitContext`).
+     */
     scfa::gal::CursorContext mCursorContext;
   };
 
@@ -493,11 +580,34 @@ namespace moho
    */
   extern bool ren_DirectPaint;
 
-  /** A frame is waiting for D3D_RunDirectPaint, so the main loop must not wait for messages. */
+  /**
+   * A frame is waiting for D3D_RunDirectPaint, so the main loop must not wait for messages.
+   */
   [[nodiscard]] bool D3D_IsDirectPaintPending() noexcept;
 
-  /** Draws the frame Refresh marked, if any. Returns whether it did. */
+  /**
+   * Draws the frame Refresh marked, if any. Returns whether it did.
+   */
   bool D3D_RunDirectPaint();
+
+  /**
+   * Added in our engine implementation (issue #1113): from here on head 0 is `image`, of which `size` pixels are drawn
+   * on: its target, and the size that GetHeadWidth and GetHeadHeight answer. Null: the head's own again. Only
+   * InterfaceInWindow calls it.
+   */
+  void D3D_ShowHeadInWindow(std::shared_ptr<scfa::gal::RenderTarget> image, math::Vector2i size);
+
+  /**
+   * Added in our engine implementation (issue #1413): a frame's start when a picture is to be drawn. Shows the one that
+   * a match kept, then waits, with vertical sync, until the next can go to the display without a detour through a
+   * queue. Right before the messages, so that the next picture shows where the mouse is then.
+   */
+  void D3D_BeginFrame();
+
+  /**
+   * Added in our engine implementation (issue #1413): whether a picture was drawn since the last call.
+   */
+  [[nodiscard]] bool D3D_TakePainted() noexcept;
 
   /**
    * Enumerates and registers runtime font files for D3D text rendering.

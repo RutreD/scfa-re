@@ -21,6 +21,14 @@ moho::LAiAttackerImpl::~LAiAttackerImpl() = default;
 
 int moho::LAiAttackerImpl::Execute()
 {
-  cImpl->GetTaskStage()->UserFrame();
+  CTaskStage* const stage = cImpl->GetTaskStage();
+#if SCFA_ARCH_64BIT
+  // Added in our engine implementation (task_WalkAheadNested): the part of the stage its walk reads.
+  if (task_WalkAheadNested) {
+    const void* const notes[] = {stage, reinterpret_cast<const char*>(stage) + 63};
+    TaskWalkNote(notes);
+  }
+#endif
+  stage->UserFrame();
   return 1;
 }

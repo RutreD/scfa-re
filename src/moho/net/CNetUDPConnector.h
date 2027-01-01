@@ -23,14 +23,20 @@ namespace moho
 {
   constexpr uint32_t kReceiveUdpPacketPoolSize = 20;
 
-  // Remote-created connections not yet accepted or rejected. A lobby holds at
-  // most 16 players and drains these every frame.
+  /**
+   * Remote-created connections not yet accepted or rejected. A lobby holds at
+   * most 16 players and drains these every frame.
+   */
   constexpr int kMaxPendingUdpConnections = 32;
 
-  // NAT traversal packets queued for the game thread's next `Pull`.
+  /**
+   * NAT traversal packets queued for the game thread's next `Pull`.
+   */
   constexpr std::size_t kMaxQueuedTraversalPackets = 1024;
 
-  // Datagrams `ReceiveData` takes in one pass of the connector thread.
+  /**
+   * Datagrams `ReceiveData` takes in one pass of the connector thread.
+   */
   constexpr std::size_t kMaxDatagramsPerReceive = 1024;
 
   struct SReceivePacket
@@ -202,7 +208,7 @@ namespace moho
      */
     void ReceivePacket(u_long address, u_short port, const char* dat, size_t size) override;
 
-    SNetPacket* NewPacket();
+    SNetPacket& NewPacket();
 
     void Entry();
 
@@ -227,22 +233,36 @@ namespace moho
     scfa::DList<CNetUDPConnection> mConnections;
     TDatList<SNetPacket, void> mPacketList;
     uint32_t mPacketPoolSize{0};
-    // FILETIME-based absolute microsecond baseline captured at ctor.
+    /**
+     * FILETIME-based absolute microsecond baseline captured at ctor.
+     */
     int64_t mTimeBaseUs{0};
     scfa::time::Timer mTimer;
-    // Monotonic connector time in microseconds (never decreases).
+    /**
+     * Monotonic connector time in microseconds (never decreases).
+     */
     int64_t mCurrentTimeUs{0};
-    // Worker-thread close/pull coordination flags.
+    /**
+     * Worker-thread close/pull coordination flags.
+     */
     bool mClosed{false};
     bool mIsPulling{false};
-    // Outbound NAT traversal queue and inbound NAT traversal queue.
+    /**
+     * Outbound NAT traversal queue and inbound NAT traversal queue.
+     */
     fa::deque<SReceivePacket> mOutboundPackets;
     fa::deque<SReceivePacket> mInboundTraversalPackets;
-    // Optional externally provided wake event for select-style polling.
+    /**
+     * Optional externally provided wake event for select-style polling.
+     */
     HANDLE mSelectedEvent{nullptr};
-    // Rolling send/recv stamp window for diagnostics/snapshot APIs.
+    /**
+     * Rolling send/recv stamp window for diagnostics/snapshot APIs.
+     */
     SSendStampBuffer mSendStampBuffer;
-    // Optional packet-log stream (.pktlog).
+    /**
+     * Optional packet-log stream (.pktlog).
+     */
     FILE* mPacketLogFile{nullptr};
   };
 } // namespace moho

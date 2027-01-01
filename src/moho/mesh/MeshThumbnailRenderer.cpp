@@ -43,10 +43,7 @@ namespace
    */
   [[nodiscard]] moho::MeshThumbnailNode* CreateQueueHead()
   {
-    moho::MeshThumbnailNode* const head = new (std::nothrow) moho::MeshThumbnailNode{};
-    if (head == nullptr) {
-      return nullptr;
-    }
+    moho::MeshThumbnailNode* const head = new moho::MeshThumbnailNode{};
     head->next = head;
     head->prev = head;
     return head;
@@ -92,7 +89,9 @@ namespace
     return ::new (destination) moho::MeshThumbnail(source);
   }
 
-  /** Allocates one node and inserts it before `position`. The freshly allocated node is value-initialized. */
+  /**
+   * Allocates one node and inserts it before `position`. The freshly allocated node is value-initialized.
+   */
   void InsertBefore(
     moho::MeshThumbnailQueue& queue,
     moho::MeshThumbnailNode* const position,

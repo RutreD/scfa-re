@@ -8,7 +8,9 @@
 
 namespace moho::sfd
 {
-  // Independent file-format metadata, not a middleware object layout.
+  /**
+   * Independent file-format metadata, not a middleware object layout.
+   */
   struct VideoDescriptor
   {
     std::uint8_t streamId{}, codec{}, frameRateCode{}, featureInfo{}, colourType{};

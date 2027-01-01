@@ -99,7 +99,9 @@ namespace
     return point;
   }
 
-  /// A river along z = 100 with a fall at x = 100: 40 above it, a drop to 30 and on down to 26.
+  /**
+   * A river along z = 100 with a fall at x = 100: 40 above it, a drop to 30 and on down to 26.
+   */
   SRiverDesc StraightRiver()
   {
     SRiverDesc river;
@@ -113,7 +115,9 @@ namespace
     return river;
   }
 
-  /// 200 x 160 vertices of ground at 60 with a channel bed at 20 around the river's centreline.
+  /**
+   * 200 x 160 vertices of ground at 60 with a channel bed at 20 around the river's centreline.
+   */
   Terrain Valley()
   {
     Terrain terrain(200, 160, 60.0f);
@@ -631,7 +635,9 @@ TEST(
   EXPECT_NEAR(both->LevelOfVertex(140, 100, 12.0f), 28.0f, kScale);
 }
 
-// A narrow piece of the river beside a wide one takes none of the wide one's channel, whatever the compass direction.
+/**
+ * A narrow piece of the river beside a wide one takes none of the wide one's channel, whatever the compass direction.
+ */
 TEST(
   WaterRivers,
   ANarrowPieceLeavesNoDrySpotsInTheWideOne
@@ -679,7 +685,9 @@ TEST(
   EXPECT_EQ(dryInChannel(diagonal), 0);
 }
 
-// A river that would take minutes to derive is refused.
+/**
+ * A river that would take minutes to derive is refused.
+ */
 TEST(
   WaterRivers,
   AnEndlessZigzagIsRefused
@@ -731,7 +739,9 @@ TEST(
   EXPECT_FALSE(both->HasFalls());
 }
 
-// A river that falls into a lake listed before it, which owns the water at the foot: the lip still stops everything.
+/**
+ * A river that falls into a lake listed before it, which owns the water at the foot: the lip still stops everything.
+ */
 TEST(
   WaterRiverBodies,
   AFallIntoALakeKeepsItsWall
@@ -774,7 +784,9 @@ TEST(
   }
 }
 
-// Water steep enough to stop everything, where the map marks no fall, is named in the log.
+/**
+ * Water steep enough to stop everything, where the map marks no fall, is named in the log.
+ */
 TEST(
   WaterRiverBodies,
   SteepWaterWithoutAFallPointIsLogged

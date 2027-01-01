@@ -36,7 +36,12 @@ void Sim::FlattenMapRect(
     return;
   }
 
+  const std::uint64_t heightsBefore = HeightFieldRevision(heightField);
   heightField->SetElevationRect(clampedRect, &elevation);
+  if (mOGrid != nullptr) {
+    // Added in our engine implementation (sim_MoveSearchTable)
+    mOGrid->mFootprintFits.ForgetHeights(*heightField, heightsBefore, clampedRect);
+  }
   SIM_NoteFlatten({clampedRect.x0, clampedRect.z0, clampedRect.x1, clampedRect.z1, elevation}); // keyframes
 
   // Record the flattened rect (near edges pulled back by one, far edges kept
@@ -238,9 +243,7 @@ namespace moho
   {
     constexpr float kMinPenetration = 0.001f;
     constexpr float kMinSeparationSq = 0.000001f;
-    constexpr float kMaxSpeedFactor = 0.1f;
     constexpr float kMinPushFactor = 0.1f;
-    constexpr float kHalfExtentScale = 0.5f;
 
     // Debug/dead/queued/naval short-circuits.
     if (
@@ -256,12 +259,7 @@ namespace moho
     const RUnitBlueprint* const ownerBlueprint = owner->GetBlueprint();
     const float ownerMass = BlueprintCollisionMass(*ownerBlueprint);
 
-    const moho::math::Vector3f ownerVelocity = owner->GetVelocity();
-    const float ownerSpeed = std::sqrt(
-      (ownerVelocity.x * ownerVelocity.x) + (ownerVelocity.y * ownerVelocity.y) + (ownerVelocity.z * ownerVelocity.z)
-    );
-    const float maxSpeedShare = ownerBlueprint->Physics.MaxSpeed * kMaxSpeedFactor;
-    const float approachSpeed = (maxSpeedShare > ownerSpeed) ? ownerSpeed : maxSpeedShare;
+    const float approachSpeed = surface_motion::ApproachSpeed(owner->GetVelocity(), ownerBlueprint->Physics.MaxSpeed);
 
     for (const CollisionResult& hit : *collisions) {
       // Skip shallow contacts and empty records.
@@ -331,20 +329,7 @@ namespace moho
       }
       moho::math::Vector3f::Normalize(&pushDir);
 
-      // Push magnitude = max(halfMaxFootprint, penetration) + approachSpeed.
-      // halfMaxFootprint = 0.5 * max(sizeX, sizeZ).
-      float maxFootprintDim = ownerBlueprint->mSizeX;
-      if (ownerBlueprint->mSizeZ > maxFootprintDim) {
-        maxFootprintDim = ownerBlueprint->mSizeZ;
-      }
-      // `comiss half, depth` / `jbe` keeps the depth, so an unordered depth
-      // (not rejected by the 0.001 gate above) survives.
-      const float halfFootprint = maxFootprintDim * kHalfExtentScale;
-      float pushMagnitude = hit.penetrationDepth;
-      if (halfFootprint > pushMagnitude) {
-        pushMagnitude = halfFootprint;
-      }
-      pushMagnitude += approachSpeed;
+      const float pushMagnitude = surface_motion::PushMagnitude(*ownerBlueprint, hit.penetrationDepth, approachSpeed);
 
       // Mass-weighted momentum split:
       //   candidateShare = ownerMass / (ownerMass + candidateMass)
@@ -362,12 +347,7 @@ namespace moho
         ownerShare > kMinPushFactor && CollisionImpulseAllowed(*owner, *candidate) &&
         !owner->IsUnitState(UNITSTATE_Immobile)
       ) {
-        const moho::math::Vector3f ownerImpulse{
-          (pushDir.x * pushMagnitude) * ownerShare,
-          (pushDir.y * pushMagnitude) * ownerShare,
-          (pushDir.z * pushMagnitude) * ownerShare,
-        };
-        owner->UnitMotion->AddImpulse(ownerImpulse, false);
+        owner->UnitMotion->AddImpulse(surface_motion::OwnerPushImpulse(pushDir, pushMagnitude, ownerShare), false);
       }
 
       // Candidate impulse: pushes the candidate the
@@ -377,12 +357,9 @@ namespace moho
         candidateShare > kMinPushFactor && CollisionImpulseAllowed(*candidate, *owner) &&
         !candidate->IsUnitState(UNITSTATE_Immobile)
       ) {
-        const moho::math::Vector3f candidateImpulse{
-          (platform::Minus(pushDir.x) * pushMagnitude) * candidateShare,
-          (platform::Minus(pushDir.y) * pushMagnitude) * candidateShare,
-          (platform::Minus(pushDir.z) * pushMagnitude) * candidateShare,
-        };
-        candidate->UnitMotion->AddImpulse(candidateImpulse, false);
+        candidate->UnitMotion->AddImpulse(
+          surface_motion::ContactPushImpulse(pushDir, pushMagnitude, candidateShare), false
+        );
       }
     }
   }
@@ -421,6 +398,10 @@ namespace moho
         continue;
       }
       if (unit->IsDead() || unit == ignore) {
+        continue;
+      }
+      // Added in our engine implementation: a unit that is gone at the end of this tick is in nobody's way.
+      if (unit->DestroyQueued() && SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
         continue;
       }
 
@@ -482,8 +463,10 @@ namespace moho
   }
   namespace
   {
-    // Per-cell displacement gate shared by both search phases. (cellCenterX, cellCenterZ) is the candidate
-    // footprint-center; on success writes the reserved rect and returns true.
+    /**
+     * Per-cell displacement gate shared by both search phases. (cellCenterX, cellCenterZ) is the candidate
+     * footprint-center; on success writes the reserved rect and returns true.
+     */
     [[nodiscard]] bool TryDisplacementCell(
       Sim& sim,
       COGrid& oGrid,
@@ -530,8 +513,10 @@ namespace moho
       return true;
     }
 
-    // Phase 1: integer DDA line walk from the blocker toward a point pushed 3x the rect extent along the escape
-    // direction, reconstructed from struct_Line (step=1) + the walk.
+    /**
+     * Phase 1: integer DDA line walk from the blocker toward a point pushed 3x the rect extent along the escape
+     * direction, reconstructed from struct_Line (step=1) + the walk.
+     */
     [[nodiscard]] bool TryPlaceAlongLine(
       Sim& sim,
       COGrid& oGrid,
@@ -591,8 +576,10 @@ namespace moho
       }
     }
 
-    // Phase 2: expanding square-ring perimeter scan (900-cell cap), ring stride
-    // 4*max(sizeX,sizeZ).
+    /**
+     * Phase 2: expanding square-ring perimeter scan (900-cell cap), ring stride
+     * 4*max(sizeX,sizeZ).
+     */
     [[nodiscard]] bool TryPlaceInRing(
       Sim& sim,
       COGrid& oGrid,

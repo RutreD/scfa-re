@@ -11,10 +11,11 @@ on:
       - "cmake/settings/tools.cmake"
       - "tools/simspeed/**"
       - "data/scfa/maps/scfa_probe/**"
-      - "tools/replay-parity/replayfile.py" # the tests import it
+      - "src/headless/SimProbeMeasure.cpp" # a test compares its numbers with probe.py's
       - ".github/workflows/simspeed.yml"
   pull_request:
     paths: *paths
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -22,8 +23,8 @@ permissions:
 cache-mode: none
 jobs:
   test:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

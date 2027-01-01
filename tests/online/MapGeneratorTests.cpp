@@ -205,7 +205,9 @@ TEST(
   EXPECT_EQ(JavaCandidates(places), want);
 }
 
-// Adoptium's assets answer for the Windows runtime, shaped as it came on 2026-12-18 (trimmed to what is read).
+/**
+ * Adoptium's assets answer for the Windows runtime, shaped as it came on 2026-12-18 (trimmed to what is read).
+ */
 constexpr const char* kAdoptiumAnswer = R"([{"binary": {"os": "windows", "architecture": "x64", "image_type": "jre",
   "package": {"name": "OpenJDK25U-jre_x64_windows_hotspot_25.0.5_2.zip", "size": 58599439,
   "checksum": "3260A1B9899F30AC80D737DAAFC053042C525249F52D066101FBF81D78D73F25",

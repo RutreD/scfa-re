@@ -24,7 +24,9 @@ namespace scfa::editor
     {
       return mState;
     }
-    /** The ground's height at a point (the view's); used to pin points and switch modes. */
+    /**
+     * The ground's height at a point (the view's); used to pin points and switch modes.
+     */
     std::function<float(float, float)> ground;
 
   private:
@@ -35,7 +37,9 @@ namespace scfa::editor
     void DrawAlong(KeptPath& path);
     void DrawActions(const KeptPath& path);
     void DrawSkeleton();
-    /** After a control: a change of a dragged control is recorded when it ends, others at once (one undo step each). */
+    /**
+     * After a control: a change of a dragged control is recorded when it ends, others at once (one undo step each).
+     */
     void Track(bool changed);
     float Ground(float x, float z) const;
 

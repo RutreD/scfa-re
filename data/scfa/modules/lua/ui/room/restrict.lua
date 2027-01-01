@@ -1,4 +1,4 @@
--- Remastered UI look (Options > Interface): the choices behind the unit restrictions window (restrictglass.lua). FAF's
+-- The choices behind the lobby room's unit restrictions window (restrictglass.lua). FAF's
 -- presets (/lua/ui/lobby/unitsrestrictions.lua) name units by expressions of categories and commander upgrades by
 -- name; this works out once which units each preset bans, and from the presets and the single units that are on, what
 -- is banned and why. What it hands back is what FAF's window does: preset keys, unit ids and upgrade names.

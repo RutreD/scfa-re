@@ -4,6 +4,7 @@
 #include "scfa/core/containers/FastVector.h"
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/utils/NonCopyable.h"
+#include "lua/LuaCallGate.h"
 #include "lua/LuaObject.h"
 #include "moho/containers/TDatList.h"
 #include "moho/misc/InstanceCounter.h"
@@ -165,6 +166,16 @@ namespace moho
         LogScriptWarning(weakGuard.GetObjectPtr(), name ? name : "<unknown>", "unknown exception");
       }
       return {};
+    }
+
+    /**
+     * Added in our engine implementation: whether `RunScript(name)` would change nothing (`LUA_MethodDoesNothing`).
+     */
+    [[nodiscard]] bool ScriptDoesNothing(
+      const char* const name
+    ) const
+    {
+      return LUA_MethodDoesNothing(mLuaObj, name);
     }
 
     /**

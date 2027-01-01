@@ -13,12 +13,14 @@
 #include <cmath>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DynLightPass.h"
 #include "scfa/gal/RenderProfiler.h"
+#include "moho/app/UserWorkerPool.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/ID3DDeviceResources.h"
 #include "moho/misc/StartupHelpers.h"
@@ -46,12 +48,15 @@ namespace moho::lights
   static int ren_DynLightsLog = 0;
   static int ren_DynLightsGain = 100;
   int ren_DynLightsTest = 0;
+  int ren_LightsAhead = 1;
+  int ren_LightFieldAhead = 1;
+  static int ren_LightDataLean = 1;
 
   static TConVar<int> gTConVar_ren_DynLights(
     "ren_DynLights",
     "Dynamic lights from explosion flashes, glows, beams, trails and Lua lights: 0 off (the default), 1 only the "
     "biggest, 2 large, 3 most, 4 all. "
-    "Render only; the simulation never sees them. Normally set by the Dynamic Lights option (Options, Video; the "
+    "Render only; the simulation never sees them. Normally set by Options > Video > Explosion and weapon lights (the "
     "effects are patched at start-up when it is not Off) or /dynlights on the command line "
     "(docs/graphics/DYNAMIC_LIGHTS.md).",
     &ren_DynLights
@@ -63,6 +68,28 @@ namespace moho::lights
     "of the frame: weaker lights show more at 200 or 300. "
     "Needs ren_DynLights.",
     &ren_DynLightsGain
+  );
+
+  static TConVar<int> gTConVar_ren_LightsAhead(
+    "ren_LightsAhead",
+    "Dynamic lights: 1 (the default) lets a worker thread choose the lights of the frame and lay out their data while "
+    "the main thread draws the shadows; 0 does it on the main thread before the ground is drawn. The picture is the "
+    "same.",
+    &ren_LightsAhead
+  );
+
+  static TConVar<int> gTConVar_ren_LightFieldAhead(
+    "ren_LightFieldAhead",
+    "Dynamic lights with ren_LightsAhead: 1 (the default) lets the worker go on with the plan of the light field, "
+    "which cells to work out and the lights near each; 0 makes the plan on the main thread. The picture is the same.",
+    &ren_LightFieldAhead
+  );
+
+  static TConVar<int> gTConVar_ren_LightDataLean(
+    "ren_LightDataLean",
+    "Dynamic lights: 1 (the default) uploads the texture with the lights and shadow casters only when the light field "
+    "is not there and the shaders read it; 0 uploads it every frame. The picture is the same.",
+    &ren_LightDataLean
   );
 
   static TConVar<int> gTConVar_ren_DynLightsTest(
@@ -82,58 +109,77 @@ namespace moho::lights
 
   namespace
   {
-    // Whether the effects in use were built with the light pass (the answer LightsWanted gave when the render thread
-    // built them).
+    /**
+     * Whether the effects in use were built with the light pass (the answer LightsWanted gave when the render thread
+     * built them).
+     */
     bool gEffectsBuiltLit = false;
 
-    // Direct3D 11 compiles the lit effects with fxc, 20 to 40 s: the compile runs on worker threads while the game goes
-    // on (each thread builds one effect into a throw-away object, which leaves the compiled bytecode in the effect
-    // cache), and the render thread then swaps the effects in when all are done, which takes the cache hit and a
-    // fraction of a second.
+    /**
+     * Direct3D 11 compiles the lit effects with fxc, 20 to 40 s: the compile runs on worker threads while the game goes
+     * on (each thread builds one effect into a throw-away object, which leaves the compiled bytecode in the effect
+     * cache), and the render thread then swaps the effects in when all are done, which takes the cache hit and a
+     * fraction of a second.
+     */
     thread_local bool tWarmupThread = false;
     struct WarmupThreads
     {
       std::vector<std::thread> threads;
-      ~WarmupThreads()
+
+      void Join()
       {
         for (std::thread& thread : threads) {
-          if (thread.joinable()) {
-            thread.join();
-          }
+          thread.join();
         }
+        threads.clear();
+      }
+
+      ~WarmupThreads()
+      {
+        Join();
       }
     };
-    // The program can stand at its end when it waits for these threads:
-    // https://github.com/Draiget/scfa-re/issues/913
+    /**
+     * Stopped before the end by `StopLightThreads`.
+     */
     WarmupThreads gWarmup;
     std::atomic<int> gWarmupPending{0};
     std::atomic<int> gLitEffects{0}; // bit 0: the mesh effect in use has the light pass, bit 1: the terrain effect
     int gWarmupState = 0;            // 0 not started, 1 running, 2 done (the swap may go on)
     std::chrono::steady_clock::time_point gWarmupStarted;
 
-    // The Options > Video entry of the lights (render features registry): Off / Low .. Ultra are ren_DynLights 0..4.
-    // The effects are patched when they load; going from Off to a level rebuilds them once in the running game
-    // (ApplyLiveLevel), the levels in between apply live. The effect patch and the light pass run on the Direct3D 11,
-    // 12 and Vulkan backends (the Direct3D 10 effect dialect); Direct3D 9 has the first patch's lights in the
-    // executable patch (its vs_1_1 / ps_2_0 techniques cannot host a ps_3_0 light loop), Direct3D 10 does not start.
+    /**
+     * The option's state Simple; those after it are the levels of ren_DynLights.
+     */
+    constexpr int kSimpleLevel = 1;
+
+    /**
+     * The Options > Video entry of the lights (render features registry). Simple is ren_DynamicLights (DynamicLights.h,
+     * Direct3D 12 and Vulkan), which draws nothing beside these lights; Low .. Ultra are ren_DynLights 1..4.
+     * The effects are patched when they load; going from Off to a level rebuilds them once in the running game
+     * (ApplyLiveLevel), the levels in between apply live. The effect patch and the light pass run on the Direct3D 11,
+     * 12 and Vulkan backends (the Direct3D 10 effect dialect); Direct3D 9 has the first patch's lights in the
+     * executable patch (its vs_1_1 / ps_2_0 techniques cannot host a ps_3_0 light loop), Direct3D 10 does not start.
+     */
     const bool gRegisteredFeature = [] {
       using render::Api;
       render::Feature feature;
       feature.key = "dynlights_quality";
-      feature.title = "Dynamic Lights";
-      feature.tip = "Explosions, fire, plasma, beams, trails and glowing buildings light the ground, the water and the "
-                    "units around them, with shadows. Render only, never affects the game. "
-                    "While it is on, the simpler Explosion and weapon lights option does nothing. "
-                    "Turning it on the first time rebuilds the shaders (a fraction of a second on Direct3D 12 and "
-                    "Vulkan; Direct3D 11 compiles them in the background for about half a minute first); every change "
-                    "after that applies at once.";
+      feature.title = "Explosion and weapon lights";
+      feature.tip =
+        "Explosions, fire, beams, trails and glowing buildings light the ground, the water and the units around "
+        "them, with shadows. Higher levels light from more sources. \"Simple\" lights only what is on the screen, "
+        "without shadows; it needs Direct3D 12 or Vulkan. Turning on Low or more the first time rebuilds the shaders "
+        "(a fraction of a second on Direct3D 12 and Vulkan; Direct3D 11 compiles them in the background for about "
+        "half a minute first); every change after that applies at once.";
       feature.console = "ren_DynLights";
       feature.states = {
-        {"Off", "off"},
-        {"Low (big explosions)", "low"},
-        {"Medium", "medium"},
-        {"High", "high"},
-        {"Ultra (everything)", "ultra"}
+        {"Off", "off", "0", nullptr, "ren_DynamicLights 0"},
+        {"Simple", "simple", "0", nullptr, "ren_DynamicLights 1", render::StateNeeds::Compute},
+        {"Low (big explosions)", "low", "1", nullptr, "ren_DynamicLights 0"},
+        {"Medium", "medium", "2", nullptr, "ren_DynamicLights 0"},
+        {"High", "high", "3", nullptr, "ren_DynamicLights 0"},
+        {"Ultra (everything)", "ultra", "4", nullptr, "ren_DynamicLights 0"}
       };
       feature.defaultLevel = 0;
       feature.needsRestart = false;
@@ -143,8 +189,9 @@ namespace moho::lights
       feature.apis[static_cast<int>(Api::D3D12)].supported = true;
       feature.apis[static_cast<int>(Api::Vulkan)].supported = true;
       feature.apply = [](const int level) {
-        if (level > 0) {
-          ren_DynLights = level;
+        ren_DynamicLights = level == kSimpleLevel ? 1 : 0;
+        if (level > kSimpleLevel) {
+          ren_DynLights = level - kSimpleLevel;
         }
       };
       render::RegisterFeature(feature);
@@ -166,7 +213,26 @@ namespace moho::lights
     int gLogCounter = 0;
     int gLastTick = -1; // tick of the last BeginFrame
 
-    // Width and depth of the active map in world units; false when there is no map (front end, loading).
+    // What the lights of a frame are worked out from. The main thread fills it; a worker may do the work.
+    struct FrameWork
+    {
+      float now = 0.0f; // tick + frame alpha
+      const UserArmy* focusArmy = nullptr;
+      float gain = 1.0f;
+      bool hasMap = false;
+      float mapX = 0.0f;
+      float mapZ = 0.0f;
+      bool cells = false;                             // the cell table and lists too
+      const std::vector<Occluder>* casters = nullptr; // of the view drawn last
+      bool planField = false;                         // the light field too, which PrepareField made ready
+    };
+    FrameWork gWork;
+    CUserSideTask gWorkTask;
+    bool gFrameStarted = false; // gWork is this frame's (StartFrame)
+
+    /**
+     * Width and depth of the active map in world units; false when there is no map (front end, loading).
+     */
     bool ActiveMapSize(
       float& sizeX,
       float& sizeZ
@@ -191,13 +257,190 @@ namespace moho::lights
 
   LightCollector& Collector()
   {
+    FinishFrameWork();
     return gCollector;
+  }
+
+  void FinishFrameWork()
+  {
+    if (gWorkTask.Started()) {
+      CUserWorkerPool::Get().Finish(gWorkTask);
+    }
+  }
+
+  FrameWorkScope::~FrameWorkScope()
+  {
+    try {
+      FinishFrameWork();
+    } catch (...) { // a fault of the work: the next frame starts over
+    }
   }
 
   void SyncQuality()
   {
+    FinishFrameWork();
     if (gCollector.Quality() != ren_DynLights) {
       gCollector.SetQuality(ren_DynLights);
+    }
+  }
+
+  namespace
+  {
+    /**
+     * Only the big world view builds a light field: the minimap and the other small views render too, and each would
+     * move the field to its own camera.
+     */
+    bool BuildsField(
+      const GeomCamera3& camera
+    )
+    {
+      return camera.viewport.r[3].z * camera.viewport.r[3].w >= 200000.0f;
+    }
+
+    /**
+     * The map's ground, waters and sun, as the field asks for them.
+     */
+    FieldTerrain GroundOfMap()
+    {
+      CWldSession* const session = WLD_GetActiveSession();
+      const STIMap* const map = session != nullptr ? session->GetSTIMap() : nullptr;
+      const CHeightField* const heightField = map != nullptr ? map->GetHeightField() : nullptr;
+      FieldTerrain terrain;
+      if (heightField != nullptr) {
+        terrain.context = heightField;
+        terrain.elevation = [](const void* context, const float x, const float z) {
+          const auto* const field = static_cast<const CHeightField*>(context);
+          const float cx = std::min(std::max(x, 0.0f), static_cast<float>(field->Width() - 1));
+          const float cz = std::min(std::max(z, 0.0f), static_cast<float>(field->Height() - 1));
+          return field->GetElevation(cx, cz);
+        };
+        terrain.sample = [](const void* context, const std::int32_t x, const std::int32_t z) {
+          return static_cast<const CHeightField*>(context)->GetHeightAt(x, z);
+        };
+        terrain.samples = heightField->data;
+        terrain.width = static_cast<std::uint32_t>(heightField->Width());
+        terrain.height = static_cast<std::uint32_t>(heightField->Height());
+        terrain.revision = HeightFieldRevision(heightField);
+        terrain.waterEnabled = map->IsWaterEnabled();
+        terrain.waterElevation = map->GetWaterElevation();
+        // A map with water bodies has a level per water: the field reads the level of each block (the same blocks the
+        // water is drawn from, WaterOfBlock). Without bodies the generation is 0 and the one sea level above stands.
+        terrain.waterGeneration = ren_DynLightsWaterLevels != 0 ? WaterBodiesGeneration(*map) : 0U;
+        if (terrain.waterGeneration != 0U) {
+          terrain.waterContext = map;
+          terrain.waterLevel = [](const void* context, const std::int32_t x, const std::int32_t z) {
+            return WaterOfBlock(*static_cast<const STIMap*>(context), x, z).level;
+          };
+        }
+        if (const IWldTerrainRes* const terrainRes = REN_GetTerrainRes()) {
+          const moho::math::Vector3f sun = terrainRes->GetSunDirection();
+          const float length = std::sqrt(sun.x * sun.x + sun.y * sun.y + sun.z * sun.z);
+          if (length > 0.0001f) {
+            terrain.sunDirection[0] = sun.x / length;
+            terrain.sunDirection[1] = sun.y / length;
+            terrain.sunDirection[2] = sun.z / length;
+            terrain.sunValid = true;
+          }
+        }
+      }
+      return terrain;
+    }
+
+    /**
+     * The pool of the frame, strongest first.
+     */
+    void CollectLights()
+    {
+      // A light in the fog of war would show a fight it hides (LightPlaceVisible). A beam or trail counts as seen when
+      // either end is.
+      gCollector.Update(gWork.now, kMaxFrameLights, gFrameLights, [](const Light& light) {
+        return LightPlaceVisible(gWork.focusArmy, light.pos) || LightPlaceVisible(gWork.focusArmy, light.end);
+      });
+      if (gWork.gain != 1.0f) {
+        for (Light& l : gFrameLights) {
+          l.rgb[0] *= gWork.gain;
+          l.rgb[1] *= gWork.gain;
+          l.rgb[2] *= gWork.gain;
+        }
+      }
+    }
+
+    /**
+     * The light data and casters of the frame, and with `cells` the light grid.
+     */
+    void LayOutLights()
+    {
+      if (gWork.hasMap) {
+        BuildLightGrid(
+          gFrameLights, GridLayout::ForMap(gWork.mapX, gWork.mapZ), gFrameImage, gWork.casters, gWork.cells
+        );
+      }
+    }
+
+    /**
+     * The main thread's part before the lights of a frame are worked out; false while the lights are off.
+     */
+    bool PrepareFrame(
+      const int tick,
+      const float frameAlpha
+    )
+    {
+      FinishFrameWork();
+      TrimTextureCache(); // between frames: no feed holds a texture of the cache now
+      // A clock that jumped back is a new game: the lights of the old one must not wake up when the new one reaches
+      // their birth tick.
+      if (gLastTick >= 0 && tick + 20 < gLastTick) {
+        gCollector.Clear();
+      }
+      gLastTick = tick;
+      SyncQuality();
+      if (gCollector.Quality() == model::kOff) {
+        return false;
+      }
+      {
+        const scfa::gal::RenderProfileScope profile("LightsFeed"); // render profile: the beams and trails of the frame
+        FeedBeamsForFrame(tick, frameAlpha);
+      }
+      gWork = {};
+      gWork.now = static_cast<float>(tick) + frameAlpha;
+      const CWldSession* const session = WLD_GetActiveSession();
+      gWork.focusArmy = session != nullptr ? session->GetFocusArmy() : nullptr;
+      if (ren_DynLightsGain != 100) {
+        gWork.gain = 0.01f * static_cast<float>(std::min(std::max(ren_DynLightsGain, 0), 1000));
+      }
+      gWork.hasMap = ActiveMapSize(gWork.mapX, gWork.mapZ);
+      // The irradiance field (ren_DynLightsMode 1) reads the light data and the casters only; the cell table and lists
+      // of the grid, the greater part of the CPU work here and the whole of the grid texture's upload, are for the
+      // shaders' grid path. They are made in SetView when the field is not run this frame (see EnsureGrid).
+      gWork.cells = ren_DynLightsMode != 1 || ren_DynLightsView != 0; // the debug view draws the grid
+      gWork.casters = ren_DynLightsShadows != 0 ? &FrameOccluders() : nullptr;
+      return true;
+    }
+  } // namespace
+
+  void StartFrame(
+    const int tick,
+    const float frameAlpha,
+    const GeomCamera3& camera
+  )
+  {
+    gFrameStarted = ren_LightsAhead != 0 && ren_DynLights != model::kOff && PrepareFrame(tick, frameAlpha);
+    if (gFrameStarted) {
+      if (ren_LightFieldAhead != 0 && BuildsField(camera)) {
+        // Whether there are lights isn't known yet, so only a field that runs without them can be prepared.
+        const FieldTerrain ground = GroundOfMap();
+        gWork.planField = FieldRunsWithoutLights(ground) && PrepareField(camera, ground);
+      }
+      // Nothing writes what it reads until then: the pool changes with the effects of a beat, the beams above and the
+      // meshes of a view, the casters with those meshes, and each of them asks Collector, which waits for the worker.
+      // No army or vision grid is exchanged while a view is drawn.
+      CUserWorkerPool::Get().Start(gWorkTask, [](void*) {
+        CollectLights();
+        LayOutLights();
+        if (gWork.planField) {
+          PlanField(gFrameImage);
+        }
+      }, nullptr);
     }
   }
 
@@ -206,15 +449,11 @@ namespace moho::lights
     const float frameAlpha
   )
   {
-    TrimTextureCache(); // between frames: no feed holds a texture of the cache now
-    // A clock that jumped back is a new game: the lights of the old one must not wake up when the new one reaches their
-    // birth tick.
-    if (gLastTick >= 0 && tick + 20 < gLastTick) {
-      gCollector.Clear();
-    }
-    gLastTick = tick;
-    SyncQuality();
-    if (gCollector.Quality() == model::kOff) {
+    const bool ahead = std::exchange(gFrameStarted, false) && gWork.now == static_cast<float>(tick) + frameAlpha;
+    if (ahead) {
+      const scfa::gal::RenderProfileScope profile("LightsWait"); // render profile: for the worker
+      FinishFrameWork();
+    } else if (!PrepareFrame(tick, frameAlpha)) {
       scfa::gal::gDynLightPassActive.store(false, std::memory_order_relaxed);
       if (!gFrameLights.empty() || gFrameImage.lightCount != 0) {
         gFrameLights.clear();
@@ -230,50 +469,21 @@ namespace moho::lights
       return;
     }
 
-    {
-      const scfa::gal::RenderProfileScope profile("LightsFeed"); // render profile: the beams and trails of the frame
-      FeedBeamsForFrame(tick, frameAlpha);
-    }
-    {
-      const scfa::gal::RenderProfileScope profile("LightsCollect"); // the pool of the frame, strongest first
-      // A light in the fog of war would show a fight it hides (LightPlaceVisible). A beam or trail counts as seen when
-      // either end is.
-      static const UserArmy* sFocusArmy = nullptr;
-      const CWldSession* const session = WLD_GetActiveSession();
-      sFocusArmy = session != nullptr ? session->GetFocusArmy() : nullptr;
-      gCollector.Update(static_cast<float>(tick) + frameAlpha, kMaxFrameLights, gFrameLights, [](const Light& light) {
-        return LightPlaceVisible(sFocusArmy, light.pos) || LightPlaceVisible(sFocusArmy, light.end);
-      });
-    }
-    if (ren_DynLightsGain != 100) {
-      const float gain = 0.01f * static_cast<float>(std::min(std::max(ren_DynLightsGain, 0), 1000));
-      for (Light& l : gFrameLights) {
-        l.rgb[0] *= gain;
-        l.rgb[1] *= gain;
-        l.rgb[2] *= gain;
+    if (!ahead) {
+      {
+        const scfa::gal::RenderProfileScope profile("LightsCollect");
+        CollectLights();
       }
+      const scfa::gal::RenderProfileScope profile("LightsGrid");
+      LayOutLights();
     }
 
-    float mapX = 0.0f, mapZ = 0.0f;
     gGridMissing = false;
-    if (ActiveMapSize(mapX, mapZ)) {
-      // The irradiance field (ren_DynLightsMode 1) reads the light data and the casters only; the cell table and lists
-      // of the grid, the greater part of the CPU work here and the whole of the grid texture's upload, are for the
-      // shaders' grid path. They are made in SetView when the field is not run this frame (see EnsureGrid).
-      const bool cells = ren_DynLightsMode != 1 || ren_DynLightsView != 0; // the debug view draws the grid
-      gGridMissing = !cells;
-      {
-        const scfa::gal::RenderProfileScope profile("LightsGrid"); // the light grid and the light data of the frame
-        BuildLightGrid(
-          gFrameLights,
-          GridLayout::ForMap(mapX, mapZ),
-          gFrameImage,
-          ren_DynLightsShadows != 0 ? &FrameOccluders() : nullptr,
-          cells
-        );
-      }
-      const scfa::gal::RenderProfileScope profile("LightsUpload"); // their textures
-      UpdateBinding(gFrameImage, cells);
+    if (gWork.hasMap) {
+      gGridMissing = !gWork.cells;
+      const scfa::gal::RenderProfileScope profile("LightsUpload"); // the textures of the data and the grid
+      // Without the cells SetView makes them, and uploads all of it, when there is no field (EnsureGrid).
+      UpdateBinding(gFrameImage, gWork.cells, gWork.cells || ren_LightDataLean == 0);
     }
     scfa::gal::gDynLightPassActive.store(gFrameImage.lightCount > 0, std::memory_order_relaxed);
     CensusFrame();
@@ -381,12 +591,13 @@ namespace moho::lights
       if (field.valid) {
         const float cell = 1.0f / std::max(field.params[2], 1.0e-6f);
         scfa::Logf(
-          "DynLights: field window from (%.0f, %.0f), %.0f cells of %.2f units (%.0f across)",
+          "DynLights: field window from (%.0f, %.0f), %.0f cells of %.2f units (%.0f across), %u tiles worked out",
           field.params[0],
           field.params[1],
           field.params[3],
           cell,
-          field.params[3] * cell
+          field.params[3] * cell,
+          GetFieldStats().tiles
         );
       }
     }
@@ -438,52 +649,17 @@ namespace moho::lights
     SetCameraPosition(eye.x, eye.y, eye.z);
 
     // The irradiance field (docs/graphics/LIGHTING_V2.md): lit once for the view; the shaders fall back to the grid
-    // when it is off or has no lights. Only the big world view builds it: the minimap and the other small views render
-    // too, and each would move the field to its own camera.
-    if (camera.viewport.r[3].z * camera.viewport.r[3].w >= 200000.0f) {
-      CWldSession* const session = WLD_GetActiveSession();
-      const STIMap* const map = session != nullptr ? session->GetSTIMap() : nullptr;
-      const CHeightField* const heightField = map != nullptr ? map->GetHeightField() : nullptr;
-      FieldTerrain terrain;
-      if (heightField != nullptr) {
-        terrain.context = heightField;
-        terrain.elevation = [](const void* context, const float x, const float z) {
-          const auto* const field = static_cast<const CHeightField*>(context);
-          const float cx = std::min(std::max(x, 0.0f), static_cast<float>(field->Width() - 1));
-          const float cz = std::min(std::max(z, 0.0f), static_cast<float>(field->Height() - 1));
-          return field->GetElevation(cx, cz);
-        };
-        terrain.sample = [](const void* context, const std::int32_t x, const std::int32_t z) {
-          return static_cast<const CHeightField*>(context)->GetHeightAt(x, z);
-        };
-        terrain.width = static_cast<std::uint32_t>(heightField->Width());
-        terrain.height = static_cast<std::uint32_t>(heightField->Height());
-        terrain.revision = HeightFieldRevision(heightField);
-        terrain.waterEnabled = map->IsWaterEnabled();
-        terrain.waterElevation = map->GetWaterElevation();
-        // A map with water bodies has a level per water: the field reads the level of each block (the same blocks the
-        // water is drawn from, WaterOfBlock). Without bodies the generation is 0 and the one sea level above stands.
-        terrain.waterGeneration = ren_DynLightsWaterLevels != 0 ? WaterBodiesGeneration(*map) : 0U;
-        if (terrain.waterGeneration != 0U) {
-          terrain.waterContext = map;
-          terrain.waterLevel = [](const void* context, const std::int32_t x, const std::int32_t z) {
-            return WaterOfBlock(*static_cast<const STIMap*>(context), x, z).level;
-          };
-        }
-        if (const IWldTerrainRes* const terrainRes = REN_GetTerrainRes()) {
-          const moho::math::Vector3f sun = terrainRes->GetSunDirection();
-          const float length = std::sqrt(sun.x * sun.x + sun.y * sun.y + sun.z * sun.z);
-          if (length > 0.0001f) {
-            terrain.sunDirection[0] = sun.x / length;
-            terrain.sunDirection[1] = sun.y / length;
-            terrain.sunDirection[2] = sun.z / length;
-            terrain.sunValid = true;
-          }
-        }
+    // when it is off or has no lights.
+    if (BuildsField(camera)) {
+      if (std::exchange(gWork.planField, false) && FieldPrepared()) {
+        (void)RunField(gFrameImage);
+      } else {
+        (void)UpdateField(camera, gFrameImage, GroundOfMap());
       }
-      (void)UpdateField(camera, gFrameImage, terrain);
       BindField(CurrentField());
       gFieldBound = CurrentField().valid;
+    } else {
+      NoteOtherView();
     }
     EnsureGrid();
 
@@ -547,7 +723,8 @@ namespace moho::lights
   {
     // Read live: the option (or ren_DynLights) can be switched on in a running game, and ApplyLiveLevel then rebuilds
     // the effects. The answer of the last call is what the effects in use were built with.
-    const bool wanted = ren_DynLights > 0 || render::FeatureLevel("dynlights_quality", render::ApiFromDevice(api)) > 0;
+    const bool wanted =
+      ren_DynLights > 0 || render::FeatureLevel("dynlights_quality", render::ApiFromDevice(api)) > kSimpleLevel;
     if (!tWarmupThread) {
       gEffectsBuiltLit = wanted;
     }
@@ -659,10 +836,7 @@ namespace moho::lights
         if (gWarmupPending > 0) {
           return false; // the game goes on with the effects it has
         }
-        for (std::thread& thread : gWarmup.threads) {
-          thread.join();
-        }
-        gWarmup.threads.clear();
+        gWarmup.Join();
         gWarmupState = 2;
         scfa::Logf(
           "Live switch: the background compile took %.1f s",
@@ -696,5 +870,16 @@ namespace moho::lights
       std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count()
     );
     return rebuilt > 0;
+  }
+
+  bool EffectsCompileInBackground()
+  {
+    return gWarmupPending > 0;
+  }
+
+  void StopLightThreads()
+  {
+    gWarmup.Join();
+    StopTextureReads();
   }
 } // namespace moho::lights

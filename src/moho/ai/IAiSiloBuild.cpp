@@ -2,8 +2,6 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/ai/IAiSiloBuild.h"
 
-#include <new>
-
 #include "moho/ai/CAiSiloBuildImpl.h"
 
 using namespace moho;
@@ -24,8 +22,8 @@ IAiSiloBuild* moho::AI_CreateSiloBuilder(
   Unit* const unit
 )
 {
-  auto* const impl = new (std::nothrow) CAiSiloBuildImpl(unit);
-  return impl ? static_cast<IAiSiloBuild*>(impl) : nullptr;
+  auto* const impl = new CAiSiloBuildImpl(unit);
+  return static_cast<IAiSiloBuild*>(impl);
 }
 
 IAiSiloBuild::~IAiSiloBuild() = default;

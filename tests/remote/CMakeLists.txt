@@ -19,20 +19,13 @@ if(TARGET scfa_netchannel)
 
   # The server's player links over real UDP sockets on loopback (plan WP10.1); Linux builds it in cmake/ScfaPosix.cmake.
   if(WIN32)
-    add_executable(scfa_gamelink_tests EXCLUDE_FROM_ALL net/GameLinkTests.cpp)
+    add_executable(scfa_gamelink_tests EXCLUDE_FROM_ALL net/GameLinkTests.cpp net/MeetingTests.cpp)
     target_link_libraries(scfa_gamelink_tests PRIVATE scfa_netchannel scfa_monocypher gtest_main)
     target_compile_options(scfa_gamelink_tests PRIVATE /EHsc)
     set_target_properties(scfa_gamelink_tests PROPERTIES FOLDER "Tests/Existing")
     add_test(NAME remote_gamelink COMMAND scfa_gamelink_tests)
     set_tests_properties(remote_gamelink PROPERTIES LABELS "Existing")
   endif()
-endif()
-
-# The Sync routing policy generator (tools/sync-routing/policy_gen.py) and its acceptance rule: Python only.
-find_program(SCFA_PYTHON3 NAMES python3 python)
-if(SCFA_PYTHON3)
-  add_test(NAME sync_policy_gen COMMAND "${SCFA_PYTHON3}" "${CMAKE_SOURCE_DIR}/tools/sync-routing/test_policy_gen.py")
-  set_tests_properties(sync_policy_gen PROPERTIES LABELS "Existing")
 endif()
 
 if(SCFA_SERVER_MODE)
@@ -51,10 +44,19 @@ add_executable(scfa_remote_tests EXCLUDE_FROM_ALL WireTests.cpp EffectHostingTes
     AnimationTracksTests.cpp
     PoseTrackerTests.cpp
     ShotLeadTests.cpp
+    CommandCookiesTests.cpp
     StateDigestTests.cpp
     ContentNamesTests.cpp
+    UnknownContactsTests.cpp
+    FirstTargetsTests.cpp
+    GuessRouteTests.cpp
+    BotTeamViewTests.cpp
+    SpyHeldPropsTests.cpp
+    ViewJobsTests.cpp
+    ServerLinkViewTests.cpp
     ${CMAKE_SOURCE_DIR}/src/server/EffectOpEncoder.cpp ${CMAKE_SOURCE_DIR}/src/server/EffectOpRecorder.cpp
-    ${CMAKE_SOURCE_DIR}/src/headless/StateDigest.cpp)
+    ${CMAKE_SOURCE_DIR}/src/headless/StateDigest.cpp ${CMAKE_SOURCE_DIR}/src/headless/BotTeamView.cpp
+    ${CMAKE_SOURCE_DIR}/src/headless/BotObsText.cpp)
   target_link_libraries(scfa_remote_tests PRIVATE scfa_engine gtest_main)
   target_compile_definitions(scfa_remote_tests PRIVATE SCFA_SERVER_MODE=1
     SCFA_SYNC_POLICY_DIR="${CMAKE_SOURCE_DIR}/tools/sync-routing/policy")

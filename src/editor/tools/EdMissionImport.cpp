@@ -77,7 +77,9 @@ namespace scfa::editor
       return out;
     }
 
-    /** At `at` (a '['): the end (inclusive) of `[=*[`, its level, or npos. */
+    /**
+     * At `at` (a '['): the end (inclusive) of `[=*[`, its level, or npos.
+     */
     std::size_t LongOpen(
       const std::string& t,
       const std::size_t at,
@@ -128,7 +130,9 @@ namespace scfa::editor
       }
     };
 
-    /** The bracket closing the one at `open` (in a masked text), or npos. */
+    /**
+     * The bracket closing the one at `open` (in a masked text), or npos.
+     */
     std::size_t CloseOf(
       const std::string& plain,
       const std::size_t open,
@@ -150,7 +154,9 @@ namespace scfa::editor
       return std::string::npos;
     }
 
-    /** The comma separated items in [from, to] of a masked text (inclusive positions; empty ones dropped). */
+    /**
+     * The comma separated items in [from, to] of a masked text (inclusive positions; empty ones dropped).
+     */
     std::vector<std::pair<std::size_t, std::size_t>> Items(
       const std::string& plain,
       const std::size_t from,
@@ -192,7 +198,9 @@ namespace scfa::editor
       return items;
     }
 
-    /** An item's value when it is one string literal (`literal` true), else the expression as written (80 chars). */
+    /**
+     * An item's value when it is one string literal (`literal` true), else the expression as written (80 chars).
+     */
     std::string Literal(
       const std::string& plain,
       const std::string& code,
@@ -397,7 +405,9 @@ namespace scfa::editor
       return kWords;
     }
 
-    /** After `at`: spaces, then `c`? The position after it, or npos. */
+    /**
+     * After `at`: spaces, then `c`? The position after it, or npos.
+     */
     std::size_t After(
       const std::string& s,
       std::size_t at,
@@ -410,7 +420,9 @@ namespace scfa::editor
       return at < s.size() && s[at] == c ? at + 1 : std::string::npos;
     }
 
-    /** Spaces then a number: its value, or -1. */
+    /**
+     * Spaces then a number: its value, or -1.
+     */
     int NumberAt(
       const std::string& s,
       std::size_t at

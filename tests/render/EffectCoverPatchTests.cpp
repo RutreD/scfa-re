@@ -5,7 +5,7 @@
 // SCFA_STOCK_FX_DIR names a folder with FAF's stock effect files, that those patch completely.
 
 #include <cstdlib>
-#include "platform/EnvNames.h"
+#include "../StockEffects.h"
 #include <cstdio>
 #include <fstream>
 #include <iterator>
@@ -15,6 +15,7 @@
 
 #include "moho/particles/ParticleEffectPatch.h"
 #include "moho/render/EffectCoverPatch.h"
+#include "moho/render/GroundSlopePatch.h"
 
 namespace
 {
@@ -43,7 +44,9 @@ namespace
     return depth;
   }
 
-  /** The text of one technique, from its name to the next one. */
+  /**
+   * The text of one technique, from its name to the next one.
+   */
   std::string Technique(
     const std::string& text,
     const std::string& name
@@ -102,19 +105,6 @@ float4 ShieldLoFiPS( EFFECT_VERTEX vertex, uniform float alpha ) : COLOR
     Pass("ShieldB", "AlphaBlend_SrcAlpha_One_Write_RGB", "ShieldLoFiPS( 0.5 )") +
     Pass("ShieldC", "AlphaBlend_SrcAlpha_InvSrcAlpha_Write_RGBA", "ShieldLoFiPS( 0.5 )") +
     Pass("ShieldFill", "AlphaBlend_Disable_Write_None", "ShieldFillPS()");
-
-  /** A stock effect file from SCFA_STOCK_FX_DIR, empty when there is none. */
-  std::string StockFile(
-    const char* const name
-  )
-  {
-    const char* const directory = std::getenv(SCFA_ENV("STOCK_FX_DIR"));
-    if (directory == nullptr) {
-      return {};
-    }
-    std::ifstream in(std::string(directory) + "/" + name, std::ios::binary);
-    return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-  }
 } // namespace
 
 TEST(
@@ -163,8 +153,10 @@ TEST(
   EXPECT_EQ(again, text);
 }
 
-// `ren_ParticleVertices` with the cover on top: the techniques for plain vertices have their covering twins too, with
-// the vertex shader of the first and the pixel shader and blend of the second.
+/**
+ * `ren_ParticleVertices` with the cover on top: the techniques for plain vertices have their covering twins too, with
+ * the vertex shader of the first and the pixel shader and blend of the second.
+ */
 TEST(
   EffectCoverPatch,
   ParticlesAsPlainVertices
@@ -233,11 +225,11 @@ TEST(
   StockFiles
 )
 {
-  std::string particle = StockFile("particle.fx");
-  std::string mesh = StockFile("mesh.fx");
-  std::string frame = StockFile("frame.fx");
-  if (particle.empty() || mesh.empty() || frame.empty()) {
-    GTEST_SKIP() << "SCFA_STOCK_FX_DIR does not name a folder with particle.fx, mesh.fx and frame.fx";
+  std::string particle = stock_effects::Read("particle.fx");
+  std::string mesh = stock_effects::Read("mesh.fx");
+  std::string frame = stock_effects::Read("frame.fx");
+  if (particle.empty()) {
+    GTEST_SKIP() << stock_effects::kNoFolder;
   }
   const PatchResult particles = moho::effectcover::PatchParticleCover(particle);
   EXPECT_TRUE(particles.patched) << particles.error;
@@ -245,7 +237,7 @@ TEST(
 
   // All three parts of particle.fx, as the engine puts them on (EffectAdditions).
   for (const bool lowResolution : {false, true}) {
-    std::string all = StockFile("particle.fx");
+    std::string all = stock_effects::Read("particle.fx");
     const long braces = Braces(all);
     if (lowResolution) {
       ASSERT_TRUE(moho::PatchParticleEffect(all).patched);
@@ -286,6 +278,52 @@ TEST(
   EXPECT_TRUE(shields.patched) << shields.error;
   EXPECT_EQ(shields.techniques, 25);
   EXPECT_EQ(shields.shaders, 17);
+  std::string slopes = frame;
+  EXPECT_TRUE(moho::groundslope::PatchFrame(slopes));
+  EXPECT_EQ(slopes.compare(0U, frame.size(), frame), 0);
   const PatchResult bloom = moho::effectcover::PatchBloomRoom(frame);
   EXPECT_TRUE(bloom.patched) << bloom.error;
+}
+
+namespace
+{
+  const std::string kBasisFrame = "float4 BasisPS( float2 Tex1 : TEXCOORD0 ) : COLOR\n{\n\tfloat3 yaxis = baseNormal;\n"
+                                  "\treturn float4(yaxis, 0);\n}\n\nfloat4 OtherPS() : COLOR\n{\n\treturn 1;\n}\n" +
+    Pass("TCreateBasis", "AlphaBlend_Disable", "BasisPS()") + "// FIXED_FUNC_VS\n";
+}
+
+TEST(
+  GroundSlopePatch,
+  AddsTheTurnBesideTheShippedOne
+)
+{
+  std::string text = kBasisFrame;
+  ASSERT_TRUE(moho::groundslope::PatchFrame(text));
+  EXPECT_EQ(text.compare(0U, kBasisFrame.size(), kBasisFrame), 0) << "the shipped text changed";
+  const std::string added = text.substr(kBasisFrame.size());
+  EXPECT_EQ(Count(added, "float4 ScfaBasisPS("), 1U);
+  EXPECT_EQ(Count(added, "yaxis = baseNormal.xyz * float3( -1, 1, -1 );"), 1U);
+  EXPECT_EQ(Count(added, "yaxis = baseNormal;"), 0U);
+  EXPECT_EQ(Count(added, "OtherPS"), 0U);
+  EXPECT_EQ(Count(added, "compile ps_2_0 ScfaBasisPS()"), 1U);
+  EXPECT_EQ(Braces(added), 0);
+}
+
+TEST(
+  GroundSlopePatch,
+  LeavesAnUnknownFileAlone
+)
+{
+  std::string other = kBasisFrame;
+  other.replace(other.find("yaxis = baseNormal;"), 19U, "yaxis = baseNormal2;");
+  const std::string before = other;
+  EXPECT_FALSE(moho::groundslope::PatchFrame(other));
+  EXPECT_EQ(other, before);
+  std::string twice = kBasisFrame;
+  ASSERT_TRUE(moho::groundslope::PatchFrame(twice));
+  const std::string once = twice;
+  EXPECT_FALSE(moho::groundslope::PatchFrame(twice));
+  EXPECT_EQ(twice, once);
+  std::string empty;
+  EXPECT_FALSE(moho::groundslope::PatchFrame(empty));
 }

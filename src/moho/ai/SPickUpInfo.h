@@ -50,8 +50,10 @@ namespace moho
      */
     void MemberSerialize(scfa::WriteArchive* archive) const;
 
-    // Out of line: decoding the weak link is the cast from the unit's
-    // `WeakObject`, which needs `Unit` complete.
+    /**
+     * Out of line: decoding the weak link is the cast from the unit's
+     * `WeakObject`, which needs `Unit` complete.
+     */
     [[nodiscard]] Unit* GetUnit() const noexcept;
 
     WeakPtr<Unit> mUnit;

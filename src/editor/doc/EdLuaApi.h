@@ -26,13 +26,19 @@ namespace scfa::editor
 
   [[nodiscard]] const std::vector<EdLuaApiEntry>& LuaApi();
 
-  /** A global (owner "") or an owner's function by name, or null. */
+  /**
+   * A global (owner "") or an owner's function by name, or null.
+   */
   [[nodiscard]] const EdLuaApiEntry* LuaApiFind(std::string_view owner, std::string_view name);
 
-  /** "Name(params) -> returns", the owner's "Owner." or "Owner:" in front when it has one. */
+  /**
+   * "Name(params) -> returns", the owner's "Owner." or "Owner:" in front when it has one.
+   */
   [[nodiscard]] std::string LuaSignature(const EdLuaApiEntry& entry);
 
-  /** The word being typed before `cursor`: its letters so far, and what is before a `.` or `:` in front of it. */
+  /**
+   * The word being typed before `cursor`: its letters so far, and what is before a `.` or `:` in front of it.
+   */
   struct EdLuaWord
   {
     std::string qualifier; // "ScenarioUtils" in `ScenarioUtils.Cre`, "unit" in `unit:Get`, else ""
@@ -48,7 +54,9 @@ namespace scfa::editor
    */
   [[nodiscard]] std::vector<const EdLuaApiEntry*> LuaCompletions(const EdLuaWord& word, std::size_t max);
 
-  /** The innermost call the cursor is inside the parentheses of: its function and which argument (0-based). */
+  /**
+   * The innermost call the cursor is inside the parentheses of: its function and which argument (0-based).
+   */
   struct EdLuaCall
   {
     std::string qualifier;
@@ -56,10 +64,14 @@ namespace scfa::editor
     std::string name;
     int argument = 0;
   };
-  /** False when the cursor isn't inside a call's parentheses. */
+  /**
+   * False when the cursor isn't inside a call's parentheses.
+   */
   bool LuaCallAt(std::string_view text, std::size_t cursor, EdLuaCall& call);
 
-  /** The entry a call names (a global, an owner's function, or any class's method after `:`), or null. */
+  /**
+   * The entry a call names (a global, an owner's function, or any class's method after `:`), or null.
+   */
   [[nodiscard]] const EdLuaApiEntry* LuaApiForCall(std::string_view qualifier, char separator, std::string_view name);
 
   /**
@@ -89,6 +101,8 @@ namespace scfa::editor
   };
   [[nodiscard]] std::vector<EdLuaApiProblem> CheckLuaApiCalls(std::string_view text);
 
-  /** Letters to change, add or remove to turn one name into the other (case counts). */
+  /**
+   * Letters to change, add or remove to turn one name into the other (case counts).
+   */
   [[nodiscard]] int EditDistance(std::string_view a, std::string_view b);
 } // namespace scfa::editor

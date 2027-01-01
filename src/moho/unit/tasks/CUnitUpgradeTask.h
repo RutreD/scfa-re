@@ -65,6 +65,12 @@ namespace moho
     int Execute() override;
 
     /**
+     * Added in our engine implementation: the part of the step that sets the unit to the one it becomes;
+     * returns the frames to wait, 0 to go on in the same step.
+     */
+    [[nodiscard]] int BeginBuild(Unit& newUnit);
+
+    /**
      * Allocates one `CUnitUpgradeTask` and runs dispatch-bound construction.
      */
     [[nodiscard]] static CUnitUpgradeTask* Create(CCommandTask* dispatchTask, const RUnitBlueprint* toBlueprint);

@@ -15,9 +15,13 @@
 
 namespace moho
 {
-  /** The `ren_Info` block, one line per '\n'. */
+  /**
+   * The `ren_Info` block, one line per '\n'.
+   */
   [[nodiscard]] std::string REN_FormatRuntimeInfo();
 
-  /** Writes the block to the log once, the first time a frame is published. */
+  /**
+   * Writes the block to the log once, the first time a frame is published.
+   */
   void REN_LogRuntimeInfoOnce();
 } // namespace moho

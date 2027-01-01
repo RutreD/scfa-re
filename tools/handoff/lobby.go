@@ -10,6 +10,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,7 +31,8 @@ type Player struct {
 	// (/ice/session/game/<uid>, OnlineLauncher.cpp BeginLaunch).
 	IceServers []map[string]any
 	ForceRelay bool
-	// ReplayFile receives the replay the game streams to FAF's replay service; empty: none is kept.
+	// ReplayFile receives the replay the game streams to FAF's replay service; empty: none is kept. A second stream
+	// (a game that came back to its match) goes to a file of its own beside it (replayFileOf).
 	ReplayFile string
 
 	// Game is every target-game message from this player's game (GameState, IceMsg, GameEnded, Desync, ...).
@@ -55,7 +58,9 @@ type LobbyOptions struct {
 // Lobby is a stand-in for FAF's lobby server, the API's ICE sessions and the replay service on 127.0.0.1, as
 // src/online/FafServerSession.cpp, OnlineLauncher.cpp and ReplayRelay.cpp speak to them. It signs players in by the
 // tokens it issued, hosts and joins games, routes IceMsg between its players by id as FAF's server does
-// (gameconnection.py handle_ice_message), and passes every other target-game message to the player's seat.
+// (gameconnection.py handle_ice_message), and passes every other target-game message to the player's seat. A running
+// game keeps the seat of a player whose connection is lost, and restore_game_session gives it back, as FAF's game
+// service does (faf-game-service GameMessageHandler.restoreConnectionToGame, GameHandler.removePlayerSession).
 type Lobby struct {
 	opts LobbyOptions
 	ln   net.Listener
@@ -73,9 +78,10 @@ type Lobby struct {
 
 type lobbyPlayer struct {
 	Player
-	conn   *Conn
-	game   int // the uid of the game it hosts or joined
-	issued int
+	conn    *Conn
+	game    int // the uid of the game it hosts or joined
+	issued  int
+	replays int // the replay streams it opened
 }
 
 type lobbyGame struct {
@@ -86,6 +92,8 @@ type lobbyGame struct {
 	host      int    // the hosting player; 0 for one hosted outside the lobby (OpenGame)
 	hostLogin string // the outside host's name
 	open      bool   // the host's game reached its lobby: joins are answered
+	live      bool   // the host's game launched: it is listed as playing, and its players keep their seats
+	launched  int64  // when it did, seconds since 1970
 	members   []int
 }
 
@@ -375,7 +383,11 @@ func (l *Lobby) serveReplay(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer c.Close()
-	f, err := os.Create(p.ReplayFile)
+	l.mu.Lock()
+	p.replays++
+	file := replayFileOf(p.ReplayFile, p.replays)
+	l.mu.Unlock()
+	f, err := os.Create(file)
 	if err != nil {
 		event(p, "replay file: "+err.Error())
 		return
@@ -404,7 +416,16 @@ func (l *Lobby) serveReplay(w http.ResponseWriter, r *http.Request) {
 		n, _ := f.Write(data)
 		total += n
 	}
-	event(p, fmt.Sprintf("replay kept: %d bytes in %s", total, p.ReplayFile))
+	event(p, fmt.Sprintf("replay kept: %d bytes in %s", total, file))
+}
+
+// replayFileOf is the file of a player's nth replay stream: file itself, then <name>-2, <name>-3 and so on.
+func replayFileOf(file string, n int) string {
+	if n <= 1 {
+		return file
+	}
+	ext := filepath.Ext(file)
+	return strings.TrimSuffix(file, ext) + "-" + strconv.Itoa(n) + ext
 }
 
 func writeHTTPJSON(w http.ResponseWriter, v any) {
@@ -464,7 +485,8 @@ func (l *Lobby) serveLobby(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// left is a lobby connection that ended: its player leaves its game, and the game closes when it was the host.
+// left is a lobby connection that ended: its player leaves its game, and the game closes when it was the host. A
+// running game keeps the player's seat (restore).
 func (l *Lobby) left(p *lobbyPlayer, c *Conn) {
 	l.mu.Lock()
 	if p.conn != c {
@@ -472,10 +494,16 @@ func (l *Lobby) left(p *lobbyPlayer, c *Conn) {
 		return // signed in again on another connection
 	}
 	p.conn = nil
-	closing := l.leaveGame(p)
+	var closing *lobbyGame
+	text := "lobby connection closed"
+	if g := l.games[p.game]; g != nil && g.live {
+		text += fmt.Sprintf("; running game %d keeps the player's seat", g.uid)
+	} else {
+		closing = l.leaveGame(p)
+	}
 	l.mu.Unlock()
 	l.broadcastGames(closing)
-	event(p, "lobby connection closed")
+	event(p, text)
 	if p.Connected != nil {
 		p.Connected(false)
 	}
@@ -495,7 +523,11 @@ func (l *Lobby) leaveGame(p *lobbyPlayer) *lobbyGame {
 		}
 	}
 	g.members = kept
-	if g.host != p.ID {
+	if g.live {
+		if len(kept) > 0 {
+			return nil // a running game doesn't need its host
+		}
+	} else if g.host != p.ID {
 		return nil
 	}
 	delete(l.games, g.uid)
@@ -544,7 +576,7 @@ func (l *Lobby) signIn(c *Conn, token string, uniqueID any) *lobbyPlayer {
 	}
 	var games []map[string]any
 	for _, g := range l.sortedGames() {
-		games = append(games, l.gameInfo(g, "open"))
+		games = append(games, l.gameInfo(g, g.state()))
 	}
 	l.mu.Unlock()
 	if !ok || p == nil {
@@ -577,7 +609,22 @@ func (l *Lobby) command(c *Conn, me *lobbyPlayer, command string, msg map[string
 	case "matchmaker_info":
 		_ = writeJSON(c, map[string]any{"command": "matchmaker_info", "queues": []any{}})
 	case "game_host":
+		// FAF's message broker refuses a request that lacks one of these, and its game service such a title.
+		for _, member := range []string{"title", "access", "visibility", "enforce_rating_range", "options", "version"} {
+			if _, ok := msg[member]; !ok {
+				_ = writeJSON(c, map[string]any{"command": "failed_message", "request_id": msg["request_id"],
+					"message": "Invalid message received", "message_key": "message.invalid"})
+				event(me, "is refused a game: no "+member)
+				return
+			}
+		}
 		title, _ := msg["title"].(string)
+		if strings.ContainsFunc(title, func(r rune) bool { return r > 127 }) {
+			_ = writeJSON(c, map[string]any{"command": "game_host_failed", "request_id": msg["request_id"],
+				"reason": "title_not_ascii"})
+			event(me, "is refused a game: its title isn't ASCII")
+			return
+		}
 		mod, _ := msg["mod"].(string)
 		mapname, _ := msg["mapname"].(string)
 		l.mu.Lock()
@@ -617,6 +664,8 @@ func (l *Lobby) command(c *Conn, me *lobbyPlayer, command string, msg map[string
 		}
 		event(me, fmt.Sprintf("joins game %d", uid))
 		_ = writeJSON(c, launch)
+	case "restore_game_session":
+		l.restore(c, me, msg)
 	case "game_matchmaking":
 		_ = writeJSON(c, map[string]any{"command": "notice", "style": "error", "text": "this test lobby has no matchmaker"})
 	default:
@@ -624,19 +673,76 @@ func (l *Lobby) command(c *Conn, me *lobbyPlayer, command string, msg map[string
 	}
 }
 
-// fromGame is a target-game message from a player's game: the lobby acts on the host's lobby state and on IceMsg,
-// and the seat gets every message.
+// restore gives a player whose connection was lost their seat in a running game back (restore_game_session): the
+// game's messages reach this connection from now on. FAF says nothing when it did, and why when it didn't.
+func (l *Lobby) restore(c *Conn, me *lobbyPlayer, msg map[string]any) {
+	uid, ok := digits(msg["game_id"])
+	l.mu.Lock()
+	g := l.games[uid]
+	reason := ""
+	switch {
+	case !ok || g == nil:
+		reason = "game_not_found"
+	case !slices.Contains(g.members, me.ID):
+		reason = "not_in_game"
+	default:
+		me.game = uid
+	}
+	l.mu.Unlock()
+	if reason != "" {
+		event(me, fmt.Sprintf("isn't given game %d back: %s", uid, reason))
+		_ = writeJSON(c, map[string]any{"command": "game_restore_failed", "request_id": msg["request_id"],
+			"game_id": uid, "reason": reason})
+		return
+	}
+	event(me, fmt.Sprintf("has its seat in game %d back", uid))
+}
+
+// launch is the host's game leaving its lobby: the game runs, and is listed so.
+func (l *Lobby) launch(me *lobbyPlayer) {
+	l.mu.Lock()
+	g := l.games[me.game]
+	if g == nil || g.host != me.ID || g.live {
+		l.mu.Unlock()
+		return
+	}
+	g.live, g.launched = true, time.Now().Unix()
+	l.mu.Unlock()
+	l.broadcastGames(g)
+}
+
+// ended is a player whose game told FAF that it ended: the player leaves the running game for good, and the others
+// are told to drop their link to it.
+func (l *Lobby) ended(me *lobbyPlayer) {
+	l.mu.Lock()
+	var others []int
+	if g := l.games[me.game]; g != nil && g.live {
+		for _, id := range g.members {
+			if p := l.players[id]; id != me.ID && p != nil && p.conn != nil {
+				others = append(others, id)
+			}
+		}
+	}
+	closing := l.leaveGame(me)
+	l.mu.Unlock()
+	for _, id := range others {
+		_ = l.SendGame(id, gpgnet.New("DisconnectFromPeer", me.ID))
+	}
+	l.broadcastGames(closing)
+}
+
+// fromGame is a target-game message from a player's game: the lobby acts on the game's states and on IceMsg, and the
+// seat gets every message.
 func (l *Lobby) fromGame(me *lobbyPlayer, m gpgnet.Message) {
 	switch m.Command {
 	case "GameState":
 		switch m.Str(0) {
 		case "Lobby":
 			l.hostInLobby(me)
+		case "Launching":
+			l.launch(me)
 		case "Ended":
-			l.mu.Lock()
-			closing := l.leaveGame(me)
-			l.mu.Unlock()
-			l.broadcastGames(closing)
+			l.ended(me)
 		}
 	case "IceMsg":
 		l.routeIce(me, m)
@@ -708,6 +814,14 @@ func (l *Lobby) gameLaunch(g *lobbyGame, p *lobbyPlayer) map[string]any {
 		"args": []string{"/numgames", "0"}, "init_mode": p.InitMode, "game_type": "custom", "rating_type": "global"}
 }
 
+// state is a listed game's, as game_info gives it.
+func (g *lobbyGame) state() string {
+	if g.live {
+		return "playing"
+	}
+	return "open"
+}
+
 // gameInfo is one game of game_info; with l.mu held.
 func (l *Lobby) gameInfo(g *lobbyGame, state string) map[string]any {
 	host := g.hostLogin
@@ -723,10 +837,14 @@ func (l *Lobby) gameInfo(g *lobbyGame, state string) map[string]any {
 	if logins == nil {
 		logins = []string{}
 	}
-	return map[string]any{"command": "game_info", "uid": g.uid, "title": g.title, "host": host, "mapname": g.mapname,
+	info := map[string]any{"command": "game_info", "uid": g.uid, "title": g.title, "host": host, "mapname": g.mapname,
 		"featured_mod": g.mod, "state": state, "visibility": "public", "num_players": len(g.members),
 		"max_players": 16, "game_type": "custom", "rating_type": "global", "password_protected": false,
 		"sim_mods": map[string]any{}, "teams": map[string]any{"1": logins}}
+	if g.live {
+		info["launched_at"] = g.launched
+	}
+	return info
 }
 
 func (l *Lobby) sortedGames() []*lobbyGame {
@@ -738,13 +856,13 @@ func (l *Lobby) sortedGames() []*lobbyGame {
 	return out
 }
 
-// broadcastGames tells every signed-in player about g: open while it is listed, closed once it is gone.
+// broadcastGames tells every signed-in player about g: open or playing while it is listed, closed once it is gone.
 func (l *Lobby) broadcastGames(g *lobbyGame) {
 	if g == nil {
 		return
 	}
 	l.mu.Lock()
-	state := "open"
+	state := g.state()
 	if l.games[g.uid] != g {
 		state = "closed"
 	}

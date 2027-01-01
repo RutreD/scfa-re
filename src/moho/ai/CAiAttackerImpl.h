@@ -50,14 +50,23 @@ namespace moho
   class UnitWeapon;
 
   /**
+   * Added in our engine implementation: a weapon's search leaves the walk over the ground to the last test, and the
+   * check mode that compares its answers with the plain search.
+   */
+  extern bool sim_TargetRayLast;
+  extern bool sim_TargetRayLastCheck;
+
+  /**
    * `CScriptObject`. Both constructors run the two base constructors,
    * and the destructor ends in both base destructors.
    */
   class CAiAttackerImpl : public IAiAttacker, public CScriptObject
   {
   public:
-    // Added in our engine implementation (sim_UnitParts, 64-bit): one made for a unit while its part scope is
-    // open sits in the block behind the unit (moho/core/PartSlab.h).
+    /**
+     * Added in our engine implementation (sim_UnitParts, 64-bit): one made for a unit while its part scope is
+     * open sits in the block behind the unit (moho/core/PartSlab.h).
+     */
     SCFA_PART_SLAB_ALLOCATED
     /**
      * Attacker targeting outcome recorded into `mReportingState` and
@@ -122,6 +131,17 @@ namespace moho
       bool use3DDistance
     ) override;
 
+    /**
+     * `FindBestEnemy` with the tests that need far memory last (sim_TargetRayLast) or in their first order.
+     */
+    template <bool kRayLast>
+    [[nodiscard]] Entity* FindBestEnemyBy(
+      UnitWeapon* weapon,
+      scfa::core::FastVectorN<WeakPtr<Entity>, 20>* entities,
+      float range,
+      bool use3DDistance
+    );
+
     UnitWeapon* GetTargetWeapon(CAiTarget* target) override;
 
     UnitWeapon* GetPrimaryWeapon() override;
@@ -162,6 +182,11 @@ namespace moho
      * the temporary weak-target node from owner chain state.
      */
     void Stop();
+
+    /**
+     * Added in our engine implementation: every weapon of the unit lets go of its target.
+     */
+    void DropWeaponTargets();
 
     /**
      * Records a new targeting `State` into `mReportingState` and broadcasts it to
@@ -234,7 +259,9 @@ namespace moho
    */
   [[nodiscard]] CAiAttackerImpl* AI_CreateAttacker(Unit* unit);
 
-  // Underlying Lua function-definition publishers referenced by this thunk pack.
+  /**
+   * Underlying Lua function-definition publishers referenced by this thunk pack.
+   */
   CScrLuaInitForm* func_CAiAttackerImplGetUnit_LuaFuncDef();
   CScrLuaInitForm* func_CAiAttackerImplAttackerWeaponsBusy_LuaFuncDef();
   CScrLuaInitForm* func_CAiAttackerImplGetWeaponCount_LuaFuncDef();

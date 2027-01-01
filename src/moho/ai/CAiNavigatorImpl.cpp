@@ -28,6 +28,7 @@
 #include "moho/sim/SFootprint.h"
 #include "moho/task/CTaskThread.h"
 #include "moho/unit/core/Unit.h"
+#include "moho/unit/UnitTickStamps.h"
 #include "scfa/core/reflection/Reflection.h"
 
 using namespace moho;
@@ -1204,6 +1205,13 @@ void CAiNavigatorImpl::PushStack(
   mLuaObj.PushStack(luaState);
 }
 
+void CAiNavigatorImpl::NoteNavigatorInput() const noexcept
+{
+  if (mUnit != nullptr) {
+    UNIT_NoteOwnInput(*mUnit);
+  }
+}
+
 bool CAiNavigatorImpl::NavigatorMakeIdle()
 {
   if (mStatus == AINAVSTATUS_Idle) {
@@ -1211,6 +1219,7 @@ bool CAiNavigatorImpl::NavigatorMakeIdle()
   }
 
   mStatus = AINAVSTATUS_Idle;
+  NoteNavigatorInput();
   return true;
 }
 

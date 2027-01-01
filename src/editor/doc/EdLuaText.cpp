@@ -18,7 +18,9 @@ namespace scfa::editor
       return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_';
     }
 
-    /** Past the quoted string that starts at `at`; npos when it doesn't end. */
+    /**
+     * Past the quoted string that starts at `at`; npos when it doesn't end.
+     */
     std::size_t StringEnd(
       const std::string& text,
       const std::size_t at
@@ -32,7 +34,9 @@ namespace scfa::editor
       return end < text.size() ? end + 1 : std::string::npos;
     }
 
-    /** Past the long string `[[ ... ]]` or `[==[ ... ]==]` that starts at `at`; npos when it doesn't end. */
+    /**
+     * Past the long string `[[ ... ]]` or `[==[ ... ]==]` that starts at `at`; npos when it doesn't end.
+     */
     std::size_t LongStringEnd(
       const std::string& text,
       const std::size_t at
@@ -52,7 +56,9 @@ namespace scfa::editor
       return end == std::string::npos ? std::string::npos : end + close.size();
     }
 
-    /** Past spaces, `-- line` and `--[[ block ]]` comments. */
+    /**
+     * Past spaces, `-- line` and `--[[ block ]]` comments.
+     */
     std::size_t SkipSpace(
       const std::string& text,
       std::size_t at

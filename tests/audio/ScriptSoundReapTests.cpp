@@ -108,8 +108,10 @@ namespace
     CueLog& mLog;
   };
 
-  // The script a Lua thread runs: a handle's signal resumes it; deleting the handle unsignalled
-  // destroys its thread, which pops this task (CTaskEvent::~CTaskEvent).
+  /**
+   * The script a Lua thread runs: a handle's signal resumes it; deleting the handle unsignalled
+   * destroys its thread, which pops this task (CTaskEvent::~CTaskEvent).
+   */
   class WaitingScript final : public moho::CTask
   {
   public:
@@ -148,8 +150,10 @@ namespace
       moho::CFG_ClearLaunchArgs();
     }
 
-    // An engine the sound parameters resolve to, with no audio device: built while no sound configuration exists, so
-    // AudioEngine::AudioEngine skips XACT.
+    /**
+     * An engine the sound parameters resolve to, with no audio device: built while no sound configuration exists, so
+     * AudioEngine::AudioEngine skips XACT.
+     */
     std::shared_ptr<moho::AudioEngine> AddEngine()
     {
       std::unique_ptr<moho::SoundConfiguration> configuration = std::move(moho::sSoundConfiguration);
@@ -168,7 +172,9 @@ namespace
       return engine;
     }
 
-    // A handle as ScriptPlaySound makes it for a cue played on `engine`.
+    /**
+     * A handle as ScriptPlaySound makes it for a cue played on `engine`.
+     */
     moho::HSound* AddSound(
       moho::IXACTCue* const cue,
       const bool ducks,
@@ -181,8 +187,10 @@ namespace
       return sound;
     }
 
-    // A shut-down engine took its cues; on Windows their wrappers stay, for the handle to destroy
-    // (RecoverableCue::Detach). The fake outlives the engine that would have freed a real cue.
+    /**
+     * A shut-down engine took its cues; on Windows their wrappers stay, for the handle to destroy
+     * (RecoverableCue::Detach). The fake outlives the engine that would have freed a real cue.
+     */
     static void ExpectOrphanedCueReleased(
       const CueLog& log,
       moho::IXACTCue* const cue

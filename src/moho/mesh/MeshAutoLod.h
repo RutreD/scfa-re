@@ -20,31 +20,47 @@ namespace moho
  */
 namespace moho::autolod
 {
-  /// Raise when the triangles `Generate` returns can change; stored results from before are dropped.
+  /**
+   * Raise when the triangles `Generate` returns can change; stored results from before are dropped.
+   */
   inline constexpr std::uint32_t kAlgorithmVersion = 1U;
 
   struct Options
   {
-    /// Each level aims at this share of the previous level's triangles.
+    /**
+     * Each level aims at this share of the previous level's triangles.
+     */
     float levelRatio = 0.5f;
-    /// A level is kept only when it has at most this share of the previous level's triangles.
+    /**
+     * A level is kept only when it has at most this share of the previous level's triangles.
+     */
     float minimumGain = 0.8f;
-    /// No level goes below this many triangles.
+    /**
+     * No level goes below this many triangles.
+     */
     std::uint32_t minimumTriangles = 12U;
     std::uint32_t maximumLevels = 6U;
-    /// How much a normal's and a texture coordinate's change counts against a position's, the
-    /// model's extent being 1.
+    /**
+     * How much a normal's and a texture coordinate's change counts against a position's, the
+     * model's extent being 1.
+     */
     float normalWeight = 0.5f;
     float texCoordWeight = 1.0f;
-    /// Parts that share no vertex with the rest (antennas, bolts) may go as a whole.
+    /**
+     * Parts that share no vertex with the rest (antennas, bolts) may go as a whole.
+     */
     bool pruneLooseParts = true;
-    /// A level's error counts a normal's or texture coordinate's change no higher than the
-    /// position change beside it, so levels are chosen by how far the surface moved.
+    /**
+     * A level's error counts a normal's or texture coordinate's change no higher than the
+     * position change beside it, so levels are chosen by how far the surface moved.
+     */
     bool clampAttributeError = true;
   };
 
-  /// One level's triangles in `LevelSet::indices` and how far its surface is from the original's,
-  /// in model units.
+  /**
+   * One level's triangles in `LevelSet::indices` and how far its surface is from the original's,
+   * in model units.
+   */
   struct Level
   {
     std::uint32_t firstIndex = 0U;
@@ -52,7 +68,9 @@ namespace moho::autolod
     float error = 0.0f;
   };
 
-  /// The coarser levels of one model, finest first. The original triangles are not repeated here.
+  /**
+   * The coarser levels of one model, finest first. The original triangles are not repeated here.
+   */
   struct LevelSet
   {
     std::vector<std::uint16_t> indices;
@@ -71,7 +89,9 @@ namespace moho::autolod
     const Options& options
   );
 
-  /// Levels on their way: `levels` may be read once `ready` is true.
+  /**
+   * Levels on their way: `levels` may be read once `ready` is true.
+   */
   struct ComingLevels
   {
     std::atomic<bool> ready = false;
@@ -90,10 +110,14 @@ namespace moho::autolod
     const Options& options
   );
 
-  /// Starts the models that were asked for while the thread was busy with others.
+  /**
+   * Starts the models that were asked for while the thread was busy with others.
+   */
   void TendBackground();
 
-  /// The vertices `Generate` keeps in place so that no triangle's corner changes its bone: 1 for each.
+  /**
+   * The vertices `Generate` keeps in place so that no triangle's corner changes its bone: 1 for each.
+   */
   [[nodiscard]] std::vector<std::uint8_t> BoneBoundaryLocks(
     const SScmVertex* vertices,
     std::uint32_t vertexCount,
@@ -114,10 +138,14 @@ namespace moho::autolod
     float pixelThreshold
   ) noexcept;
 
-  /// The pixels a sphere is across, with `distance` and `pixelsPerUnitAtDistanceOne` as in `SelectLevel`.
+  /**
+   * The pixels a sphere is across, with `distance` and `pixelsPerUnitAtDistanceOne` as in `SelectLevel`.
+   */
   [[nodiscard]] float PixelsAcross(float radius, float distance, float pixelsPerUnitAtDistanceOne) noexcept;
 
-  /// A wreck's model: by the shader or the name FAF gives the wreck of a unit (its see-through parts have another
-  /// shader), or by the folder of the wreckage that maps place.
+  /**
+   * A wreck's model: by the shader or the name FAF gives the wreck of a unit (its see-through parts have another
+   * shader), or by the folder of the wreckage that maps place.
+   */
   [[nodiscard]] bool IsWreckModel(std::string_view shader, std::string_view blueprintId) noexcept;
 } // namespace moho::autolod

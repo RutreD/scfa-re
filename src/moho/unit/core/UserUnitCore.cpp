@@ -8,6 +8,7 @@
 #include "moho/sim/ISTIDriver.h"
 #include "moho/sim/PlannedFactoryProxy.h"
 #include "moho/ui/BuildSnap.h"
+#include "moho/ui/UserWaypointFollowers.h"
 
 #include <algorithm>
 #include <unordered_map>
@@ -15,21 +16,29 @@
 #include <utility>
 #include <vector>
 
-/// Added in our engine implementation (`ui_TransportPreOrders`): orders for units inside a transport, sent
-/// when they leave it.
+/**
+ * Added in our engine implementation (`ui_TransportPreOrders`): orders for units inside a transport, sent
+ * when they leave it.
+ */
 bool moho::ui_TransportPreOrders = false;
 
-/// Added in our engine implementation (`ui_QueueOverReclaim`): a structure that one of this client's queued reclaim
-/// orders targets doesn't block building placement, so a replacement can be queued behind the reclaim.
+/**
+ * Added in our engine implementation (`ui_QueueOverReclaim`): a structure that one of this client's queued reclaim
+ * orders targets doesn't block building placement, so a replacement can be queued behind the reclaim.
+ */
 bool moho::ui_QueueOverReclaim = false;
 
-/// Added in our engine implementation (`ui_QueueOverDying`): a dead structure whose body is still there doesn't block
-/// building placement, so its replacement can be queued while it falls.
+/**
+ * Added in our engine implementation (`ui_QueueOverDying`): a dead structure whose body is still there doesn't block
+ * building placement, so its replacement can be queued while it falls.
+ */
 bool moho::ui_QueueOverDying = false;
 
 namespace
 {
-  // Client-side transport pre-order state, keyed by entity id so `sizeof(UserUnit)` stays 0x3E8.
+  /**
+   * Client-side transport pre-order state, keyed by entity id so `sizeof(UserUnit)` stays 0x3E8.
+   */
   std::unordered_map<std::uint32_t, std::vector<moho::SSTICommandIssueData>> sTransportPreOrders;
   std::unordered_map<std::uint32_t, moho::math::Vector3f> sSelectionBracketPositionOverrides;
   std::unordered_map<std::int32_t, std::uint32_t> sDispatchedPreOrderBuilders;
@@ -39,9 +48,11 @@ namespace
   // selection to its transport.
   std::unordered_set<std::uint32_t> sPickedCargo;
 
-  /// Added in our engine implementation (`ui_QueueOverDying`): a unit on the ground whose orders in
-  /// `sTransportPreOrders` wait for a place, not for a transport: a dying structure still stands where the first one is
-  /// to build.
+  /**
+   * Added in our engine implementation (`ui_QueueOverDying`): a unit on the ground whose orders in
+   * `sTransportPreOrders` wait for a place, not for a transport: a dying structure still stands where the first one is
+   * to build.
+   */
   struct SPlaceWait
   {
     std::int32_t mOrderId{0}; // the first order and its place when this wait began
@@ -52,7 +63,9 @@ namespace
   };
   std::unordered_map<std::uint32_t, SPlaceWait> sPlaceWaits;
 
-  /// Drops what `ui_TransportPreOrders` keeps for carried units; the orders that wait for a place stay.
+  /**
+   * Drops what `ui_TransportPreOrders` keeps for carried units; the orders that wait for a place stay.
+   */
   void ClearCargoPreOrderState()
   {
     sPickedCargo.clear();
@@ -64,10 +77,12 @@ namespace
     sDisembarkedWaitStartTick.clear();
   }
 
-  /// Pre-orders whose order carries no usable command id get one from here. UI Lua numbers are floats
-  /// (`LUA_NUMBER=float`), exact only up to 2^24, and `GetCommandQueue` / `DeleteCommand` pass ids
-  /// through them, so these ids count down from 0x00FFFFFF: exact in a float, and far above the ids
-  /// command source 0 hands out (source << 24 | counter) before a game ends.
+  /**
+   * Pre-orders whose order carries no usable command id get one from here. UI Lua numbers are floats
+   * (`LUA_NUMBER=float`), exact only up to 2^24, and `GetCommandQueue` / `DeleteCommand` pass ids
+   * through them, so these ids count down from 0x00FFFFFF: exact in a float, and far above the ids
+   * command source 0 hands out (source << 24 | counter) before a game ends.
+   */
   constexpr std::int32_t kFirstPreOrderCommandId = 0x00FFFFFF;
   std::int32_t sNextPreOrderCommandId = kFirstPreOrderCommandId;
 
@@ -81,7 +96,9 @@ namespace
     }
   }
 
-  /// True when both queues hold the same command ids in the same order, i.e. the units got the same orders.
+  /**
+   * True when both queues hold the same command ids in the same order, i.e. the units got the same orders.
+   */
   [[nodiscard]] bool SamePreOrderChain(
     const std::vector<moho::SSTICommandIssueData>& lhs,
     const std::vector<moho::SSTICommandIssueData>& rhs
@@ -179,7 +196,9 @@ namespace
     return (unit->mUnitVarDat.mUnitStates & stateMask) != 0u;
   }
 
-  // `UserEntity::mVisionHandle`, reached from a `UserUnit*`.
+  /**
+   * `UserEntity::mVisionHandle`, reached from a `UserUnit*`.
+   */
   [[nodiscard]] VisionDB::Handle*& GetUserUnitVisionHandle(
     UserUnit* const self
   ) noexcept
@@ -529,7 +548,9 @@ namespace moho
     return IsDockTargetQueueIdle(unit);
   }
 
-  /** Bridge exposing the file-local `GetLastQueuedUserCommandHelper` to the `cfunc_IssueDockCommandL` worker. */
+  /**
+   * Bridge exposing the file-local `GetLastQueuedUserCommandHelper` to the `cfunc_IssueDockCommandL` worker.
+   */
   const UserCommandIssueHelper* GetLastQueuedUserCommandAnchor(
     const UserUnit* const unit
   ) noexcept
@@ -643,8 +664,10 @@ namespace moho
 
 namespace
 {
-  /// The metatable the `CScriptObject` sub-object is built against, fetched
-  /// through the factory accessor.
+  /**
+   * The metatable the `CScriptObject` sub-object is built against, fetched
+   * through the factory accessor.
+   */
   [[nodiscard]] LuaPlus::LuaObject MakeUserUnitScriptMetatable(
     moho::CWldSession* const session
   )
@@ -719,6 +742,10 @@ UserUnit::~UserUnit()
 {
   ClearTransportPreOrders();
   ClearSelectionBracketPositionOverride();
+  if (mIsEngineer) {
+    // Its id may be given to another unit, which must not follow in its place.
+    WAYPOINT_OnOrdered(*this);
+  }
 
   UserEntity* const entityView = this;
   UserArmy* const army = this->mArmy;
@@ -1225,6 +1252,9 @@ void UserUnit::UpdateVisibility()
     break;
   case EUserEntityVisibilityMode::MapPlayableRect:
     meshInstance->isHidden = 0u;
+    // Added in our engine implementation: an army that remembered this building may have been viewed before, and an
+    // ally of its owner sees the same mesh, which must move again.
+    meshInstance->LockPose(false);
     break;
   case EUserEntityVisibilityMode::ReconGrid:
     if (GetIUnitBridge(this)->IsMobile()) {
@@ -1235,7 +1265,7 @@ void UserUnit::UpdateVisibility()
     // A structure shows on RECON_LOSEver (bit 0x10) and freezes its pose
     // whenever it is not currently in LOS.
     //
-    // LockPose holds the last rendered pose while out of sight and restarts
+    // LockPose holds the last seen pose while out of sight and restarts
     // interpolation only on the transition back into sight.
     meshInstance->isHidden = ((mIntelStateFlags & 0x10u) == 0u) ? 1u : 0u;
     meshInstance->LockPose((mIntelStateFlags & 0x08u) == 0u);
@@ -1262,7 +1292,7 @@ void UserUnit::UpdateUnitData(
   FinishUnitDataLinks();
 }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_SyncUnitDelta
 void UserUnit::UpdateUnitHotData(
   const SSTIUnitHotData& payload,
   const std::uint32_t intelStateFlags
@@ -1331,13 +1361,16 @@ void UserUnit::FinishUnitDataLinks()
       if (creator != nullptr && creator->IsInCategory(fa::string("FACTORY", 7u))) {
         // A unit rolling off a factory inherits that factory's selection-set
         // membership.
-        UserUnit::AddToSelectionSet(this, static_cast<UserUnit*>(creator));
+        UserUnit::AddToSelectionSet(this, creator->IsUserUnit());
       }
     }
   }
 
   if (mUnitVarDat.mDidRefresh) {
     if (mManager != nullptr) {
+      if (mIsEngineer) { // Added in our engine implementation (ui_EngineersFollowWaypoint)
+        WAYPOINT_OnQueue(*this, mUnitVarDat.mCommands.start_, mUnitVarDat.mCommands.end_);
+      }
       ResyncUserCommandQueueLinks(mManager, mUnitVarDat.mCommands.start_, mUnitVarDat.mCommands.end_);
     }
     if (mFactoryManager != nullptr) {
@@ -1500,7 +1533,9 @@ StatItem* UserUnit::GetStat(
   return mUnitConstDat.mStatsRoot->GetFloatItem(statPath);
 }
 
-/** IUnit slot 20. The int-defaulted lane is the only one that creates the stat when it is missing. */
+/**
+ * IUnit slot 20. The int-defaulted lane is the only one that creates the stat when it is missing.
+ */
 StatItem* UserUnit::GetStat(
   const scfa::StrArg statPath,
   const int& defaultValue
@@ -1777,7 +1812,9 @@ bool UserUnit::IsBeingBuilt() const
   return mVariableData.mIsBeingBuilt != 0;
 }
 
-/** Evaluates whether this user unit is currently selectable by UI selectors. */
+/**
+ * Evaluates whether this user unit is currently selectable by UI selectors.
+ */
 bool UserUnit::IsSelectable() const
 {
   const IUnit* const iunitBridge = GetIUnitBridge(this);
@@ -1887,10 +1924,6 @@ void UserUnit::CreateMeshInstance(
     return;
   }
 
-  const IUnit* const iunitBridge = GetIUnitBridge(this);
-  const Unit* const unitView = iunitBridge ? iunitBridge->IsUnit() : nullptr;
-  const SSTIUnitVariableData* const unitVarDat = unitView ? &unitView->VarDat() : nullptr;
-
   const UserArmy* const army = entityView->mArmy;
   const std::int32_t playerColor = army ? static_cast<std::int32_t>(army->mVarDat.mPlayerColorBgra) : -1;
   const std::int32_t colorIndex = army ? func_GetColorIndex(playerColor) : 0;
@@ -1934,8 +1967,8 @@ void UserUnit::CreateMeshInstance(
   const std::shared_ptr<const CAniSkel> skeleton =
     resource ? resource->GetSkeleton() : std::shared_ptr<const CAniSkel>{};
 
-  const std::shared_ptr<CAniPose> priorSharedPose =
-    unitVarDat ? unitVarDat->mPriorSharedPose : std::shared_ptr<CAniPose>{};
+  // A sync applies the unit's data before its entity data, so a mesh made by the second finds the poses here.
+  const std::shared_ptr<CAniPose>& priorSharedPose = mUnitVarDat.mPriorSharedPose;
   if (CanReuseSharedPoseForSkeleton(priorSharedPose, skeleton)) {
     entityView->mPosePrimary = priorSharedPose;
   } else {
@@ -1945,7 +1978,7 @@ void UserUnit::CreateMeshInstance(
     }
   }
 
-  const std::shared_ptr<CAniPose> sharedPose = unitVarDat ? unitVarDat->mSharedPose : std::shared_ptr<CAniPose>{};
+  const std::shared_ptr<CAniPose>& sharedPose = mUnitVarDat.mSharedPose;
   if (CanReuseSharedPoseForSkeleton(sharedPose, skeleton)) {
     entityView->mPoseSecondary = sharedPose;
   } else {
@@ -1986,8 +2019,17 @@ bool UserUnit::FindWeaponBy(
   const auto& weaponBlueprints = blueprint->Weapons.WeaponBlueprints;
   const UnitWeaponInfo* const weaponRuntime = mUnitVarDat.mWeaponInfo.data();
 
+  // Changed in our engine implementation: a dummy weapon has no live entry, so the live ones are counted without them.
+  std::size_t liveIndex = 0;
   for (std::size_t i = 0; i < weaponBlueprints.size(); ++i) {
     const auto& weaponBlueprint = weaponBlueprints[i];
+    if (weaponBlueprint.DummyWeapon != 0u) {
+      continue;
+    }
+    const std::size_t weaponIndex = liveIndex++;
+    if (weaponIndex >= mUnitVarDat.mWeaponInfo.size()) {
+      break;
+    }
     if (
       rangeCategoryFilter != kRangeCategoryAll &&
       rangeCategoryFilter != std::to_underlying(weaponBlueprint.RangeCategory)
@@ -1995,7 +2037,7 @@ bool UserUnit::FindWeaponBy(
       continue;
     }
 
-    const auto& weaponStats = weaponRuntime[weaponBlueprint.WeaponIndex];
+    const auto& weaponStats = weaponRuntime[weaponIndex];
     if (weaponStats.mMaxRadius > *outMaxRange) {
       *outMaxRange = weaponStats.mMaxRadius;
     }
@@ -2329,10 +2371,41 @@ bool UserUnit::CanAttackTarget(
   return false;
 }
 
+/**
+ * Added in our engine implementation (issue #480): the weapons are matched to their blueprints as FindWeaponBy does.
+ */
+float UserUnit::RangeOn(
+  const UserEntity& target
+) const
+{
+  const std::uint32_t layer = target.mVariableData.mLayerMask;
+  const auto& live = mUnitVarDat.mWeaponInfo;
+  float range = 0.0f;
+  std::size_t at = 0;
+  for (const auto& blueprint : GetIUnitBridge(this)->GetBlueprint()->Weapons.WeaponBlueprints) {
+    if (blueprint.DummyWeapon != 0u) {
+      continue;
+    }
+    if (at >= live.size()) {
+      break;
+    }
+    const UnitWeaponInfo& weapon = live[at++];
+    if (
+      blueprint.ManualFire == 0u && (static_cast<std::uint32_t>(weapon.mLayer) & layer) != 0u &&
+      WeaponAllowsBlueprint(weapon, target.mParams.mBlueprint)
+    ) {
+      range = (std::max)(range, weapon.mMaxRadius);
+    }
+  }
+  return range;
+}
+
 namespace
 {
-  /// Added in our engine implementation (`ui_QueueOverDying`): whether `predicate` picks one of the orders that wait
-  /// for a place.
+  /**
+   * Added in our engine implementation (`ui_QueueOverDying`): whether `predicate` picks one of the orders that wait
+   * for a place.
+   */
   template <class Predicate>
   [[nodiscard]] bool AnyHeldOrder(
     const Predicate& predicate
@@ -2413,8 +2486,10 @@ namespace
     return manager->mPeerFeatures->EveryPlayerSupports(*manager, feature);
   }
 
-  /// Whether a unit that `predicate` picks stands where a building with this skirt would. As the original looks at it:
-  /// structures and units still being built, those the player sees now.
+  /**
+   * Whether a unit that `predicate` picks stands where a building with this skirt would. As the original looks at it:
+   * structures and units still being built, those the player sees now.
+   */
   template <class Predicate>
   [[nodiscard]] bool AnyUnitOnPlace(
     moho::CWldSession& session,
@@ -2453,8 +2528,10 @@ namespace
     return false;
   }
 
-  /// Whether `unit` keeps a building off the place it stands on. `orderCanWait`: whether the order for it could be held
-  /// until a dying one is gone.
+  /**
+   * Whether `unit` keeps a building off the place it stands on. `orderCanWait`: whether the order for it could be held
+   * until a dying one is gone.
+   */
   template <class OrderCanWait>
   [[nodiscard]] bool IsInTheWay(
     moho::CWldSession& session,
@@ -2475,8 +2552,10 @@ namespace
     return !unit.IsDead() || !orderCanWait();
   }
 
-  /// Whether `predicate` (blueprint, skirt, order) picks a queued building: those the simulation has, any army's, and
-  /// those held here, whose order is null. The other arguments are those of `USERUNIT_CanBeBuiltAt`.
+  /**
+   * Whether `predicate` (blueprint, skirt, order) picks a queued building: those the simulation has, any army's, and
+   * those held here, whose order is null. The other arguments are those of `USERUNIT_CanBeBuiltAt`.
+   */
   template <class Predicate>
   [[nodiscard]] bool AnyQueuedBuilding(
     moho::CWldSession& session,
@@ -2605,7 +2684,9 @@ bool moho::USERUNIT_CanBeBuiltAt(
   return !AnyQueuedBuilding(session, ignoredCommand, ignoredPreOrderId, candidateCommandId, onPlace);
 }
 
-/** see the declaration. */
+/**
+ * see the declaration.
+ */
 void moho::USERUNIT_CollectBuildNeighbours(
   CWldSession& session,
   const RUnitBlueprint& buildBlueprint,
@@ -2697,13 +2778,17 @@ bool moho::USERUNIT_CanBeBuiltAt(
 
 namespace
 {
-  /// The longest an order waits for a place, in ticks (30 seconds; the longest death measured takes 9). Then it goes
-  /// out all the same, and the simulation decides.
+  /**
+   * The longest an order waits for a place, in ticks (30 seconds; the longest death measured takes 9). Then it goes
+   * out all the same, and the simulation decides.
+   */
   constexpr std::int32_t kLongestPlaceWait = 300;
 
-  /// Added in our engine implementation (`ui_QueueOverDying`): whether `order` is a building where a dying structure
-  /// still stands, the one thing an order waits for. Not what the player can't see now, nor a body the simulation has
-  /// let go of already.
+  /**
+   * Added in our engine implementation (`ui_QueueOverDying`): whether `order` is a building where a dying structure
+   * still stands, the one thing an order waits for. Not what the player can't see now, nor a body the simulation has
+   * let go of already.
+   */
   [[nodiscard]] bool BodyOnPlace(
     moho::CWldSession& session,
     const moho::SSTICommandIssueData& order
@@ -2718,7 +2803,9 @@ namespace
     });
   }
 
-  /// How far from the middle of the place `builder` can build it, as `CUnitMobileBuildTask::Execute` measures it.
+  /**
+   * How far from the middle of the place `builder` can build it, as `CUnitMobileBuildTask::Execute` measures it.
+   */
   [[nodiscard]] float BuildReach(
     const moho::RUnitBlueprint& builder,
     const moho::RUnitBlueprint& building
@@ -2729,7 +2816,9 @@ namespace
       std::max(building.Physics.SkirtSizeX, building.Physics.SkirtSizeZ);
   }
 
-  /// Takes the move to the place, if it is still queued, from every unit that got it.
+  /**
+   * Takes the move to the place, if it is still queued, from every unit that got it.
+   */
   void EndWalk(
     const SPlaceWait& wait
   )
@@ -2746,8 +2835,10 @@ namespace
     moho::ISSUE_DecreaseCommandCount(walk, 1);
   }
 
-  /// The unit's wait for the place of `order`, its first one. Another order than before, or one that was dragged, is a
-  /// new wait.
+  /**
+   * The unit's wait for the place of `order`, its first one. Another order than before, or one that was dragged, is a
+   * new wait.
+   */
   SPlaceWait& WaitFor(
     const moho::UserUnit& unit,
     const moho::SSTICommandIssueData& order,
@@ -2831,17 +2922,14 @@ namespace
       wait.mWalk = moho::WeakPtr<moho::UserCommandIssueHelper>(walk);
     }
   }
-
-  /// Whether an order sent now would reach the unit: it lives, the player commands it, and nothing carries it.
-  [[nodiscard]] bool TakesOrders(
-    moho::CWldSession& session,
-    moho::UserUnit& unit
-  )
-  {
-    return !unit.IsDead() && unit.mArmy != nullptr && unit.mArmy == session.GetFocusUserArmy() &&
-      !IsAttachedToSomething(unit);
-  }
 } // namespace
+
+bool UserUnit::TakesOrders(
+  CWldSession& session
+)
+{
+  return !IsDead() && mArmy != nullptr && mArmy == session.GetFocusUserArmy() && !IsAttachedToSomething(*this);
+}
 
 bool UserUnit::HoldsOrders() const
 {
@@ -2882,7 +2970,7 @@ bool UserUnit::HoldOrder(
     if (replacesQueue && (dying || sPlaceWaits.contains(static_cast<std::uint32_t>(unit->mParams.mEntityId)))) {
       unit->ClearTransportPreOrders();
     }
-    const bool waits = (dying || unit->HoldsOrders()) && TakesOrders(session, *unit);
+    const bool waits = (dying || unit->HoldsOrders()) && unit->TakesOrders(session);
     (waits ? waiting : others).push_back(unit);
   }
   if (waiting.empty()) {
@@ -2921,7 +3009,7 @@ void UserUnit::SendHeldOrders(
   for (auto it = sPlaceWaits.begin(); it != sPlaceWaits.end();) {
     UserEntity* const entity = session.LookupEntityId(static_cast<EntId>(it->first));
     UserUnit* const unit = entity != nullptr ? entity->IsUserUnit() : nullptr;
-    const bool commanded = unit != nullptr && TakesOrders(session, *unit);
+    const bool commanded = unit != nullptr && unit->TakesOrders(session);
     if (commanded && unit->HoldsOrders()) {
       units.push_back(unit);
       ++it;

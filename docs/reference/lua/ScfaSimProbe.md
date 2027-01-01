@@ -10,7 +10,7 @@
 table ScfaSimProbe_Parse( string text )
 ```
 
-*Interface · since next release · [source](../../../src/headless/SimProbeLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/headless/SimProbeLua.cpp)*
 
 A probe curve's text as a table (build, cpu, cpus, time, seconds, gcBase, gcPerByte, steps), or nil.
 
@@ -28,7 +28,7 @@ A probe curve's text as a table (build, cpu, cpus, time, seconds, gcBase, gcPerB
 boolean ScfaSimProbe_Start()
 ```
 
-*Interface · since next release · [source](../../../src/headless/SimProbeLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/headless/SimProbeLua.cpp)*
 
 Measures this PC's sim speed in the background.
 
@@ -42,10 +42,10 @@ Measures this PC's sim speed in the background.
 table ScfaSimProbe_State()
 ```
 
-*Interface · since next release · [source](../../../src/headless/SimProbeLua.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/headless/SimProbeLua.cpp)*
 
-The sim-speed probe: running, step, steps, elapsed, finished, outcome, curve, stale.
+The sim-speed probe: running, step, steps, elapsed, finished, outcome, curve, cpuScore, stale.
 
 **Returns**
 
-1. `table`: `running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve` and `stale`
+1. `table`: `running`, `step`, `steps`, `elapsed`, `finished`, `outcome`, `curve`, `cpuScore` and `stale`

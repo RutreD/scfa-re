@@ -16,7 +16,9 @@ namespace scfa::gal::vulkan
   class SurfaceLifecycle
   {
   public:
-    /** What an attempt to take a head's next surface and make its swap chain came to (DeviceVulkan::AttachSurface). */
+    /**
+     * What an attempt to take a head's next surface and make its swap chain came to (DeviceVulkan::AttachSurface).
+     */
     enum class Attach : std::uint8_t
     {
       Attached,  // the head has a surface and a swap chain again
@@ -25,7 +27,9 @@ namespace scfa::gal::vulkan
       Refused,   // the window has a surface, and the surface or its swap chain was refused
     };
 
-    /** What the device does after an attempt. */
+    /**
+     * What the device does after an attempt.
+     */
     enum class Verdict : std::uint8_t
     {
       Continue, // nothing more: the next frame's TestCooperativeLevel tries again where the head has no surface
@@ -66,7 +70,9 @@ namespace scfa::gal::vulkan
       return !scaled && (oldWidth != newWidth || oldHeight != newHeight);
     }
 
-    /** For `heads` heads, each with its surface (Setup). */
+    /**
+     * For `heads` heads, each with its surface (Setup).
+     */
     void SetHeadCount(
       const std::size_t heads
     )

@@ -7,13 +7,15 @@
 #include <cstddef>
 #include <cstdint>
 
-// The waterline outline of a hull, from the vertices of its mesh. Pure functions on plain numbers (no engine types), so
-// that the headless lab can use them.
-//
-// The wake of a ship is drawn from the places where the hull meets the water: the bow splash hugs the front of the
-// outline, the foam along the sides follows its sides, the wash behind the stern starts where the outline ends. An
-// oriented box is not that: a round hull or a pointed bow does not fill its box, and foam placed on the box floats in
-// open water.
+/**
+ * The waterline outline of a hull, from the vertices of its mesh. Pure functions on plain numbers (no engine types), so
+ * that the headless lab can use them.
+ *
+ * The wake of a ship is drawn from the places where the hull meets the water: the bow splash hugs the front of the
+ * outline, the foam along the sides follows its sides, the wash behind the stern starts where the outline ends. An
+ * oriented box is not that: a round hull or a pointed bow does not fill its box, and foam placed on the box floats in
+ * open water.
+ */
 namespace moho::water
 {
   constexpr int kOutlineBins = 16;
@@ -27,7 +29,9 @@ namespace moho::water
     float width[kOutlineBins]{}; // the half width across, per bin, from the low end of the axis to the high end
   };
 
-  // `vertex(i, x, y, z)` fills the position of vertex i.
+  /**
+   * `vertex(i, x, y, z)` fills the position of vertex i.
+   */
   template <class Vertex>
   HullProfile ComputeHullProfile(
     const std::size_t count,

@@ -11,51 +11,44 @@
 #include <utility>
 
 /**
- * Throws std::length_error("string overlong"); never returns. See the
- * declaration in String.h for the full call-site evidence.
+ * All three converting constructors copy, which is what MSVC8's `std::basic_string` does: short input goes in the
+ * inline buffer, anything longer gets a heap block of its own.
  */
-[[noreturn]] void fa::ThrowStringTooLong()
-{
-  throw std::length_error("string overlong");
-}
-
-/**
- * Throws std::out_of_range("string offset not valid"); never returns. See
- * the declaration in String.h for the full call-site evidence.
- */
-[[noreturn]] void fa::ThrowInvalidStringPosition()
-{
-  throw std::out_of_range("string offset not valid");
-}
-
-// All three converting constructors copy, which is what MSVC8's `std::basic_string` does: short input goes in the
-// inline buffer, anything longer gets a heap block of its own.
 void fa::string::InitHeap(
   const char* const p,
   const std::size_t n
-) noexcept
+)
 {
-  bx.buf[0] = '\0';
-  mySize = 0;
-  myRes = 15;
-  assign_owned(std::string_view(p, n));
+  const std::size_t size = std::min<std::size_t>(n, std::numeric_limits<uint32_t>::max());
+  auto* const block = static_cast<char*>(::operator new(size + 1U));
+  std::memcpy(block, p, size);
+  block[size] = '\0';
+  bx.ptr = block;
+  mySize = static_cast<uint32_t>(size);
+  myRes = static_cast<uint32_t>(size);
 }
 
 void fa::string::CopySlow(
   const string& other
-) noexcept
+)
 {
-  bx.buf[0] = '\0';
-  mySize = 0;
-  myRes = 15;
-  if (other.basic_sanity() && other.mySize != 0U) {
-    assign_owned(std::string_view(other.raw_data_unsafe(), other.mySize));
+  if (other.basic_sanity() && other.mySize > 15U) {
+    InitHeap(other.bx.ptr, other.mySize);
+    return;
   }
+  // A short text in a block, or storage that is no string (it reads as empty).
+  const std::size_t size = other.basic_sanity() ? other.mySize : 0U;
+  if (size != 0U) {
+    std::memcpy(bx.buf, other.bx.ptr, size);
+  }
+  bx.buf[size] = '\0';
+  mySize = static_cast<uint32_t>(size);
+  myRes = 15U;
 }
 
 fa::string& fa::string::AssignSlow(
   const string& other
-) noexcept
+)
 {
   if (this == &other) {
     return *this;
@@ -68,45 +61,24 @@ fa::string& fa::string::AssignSlow(
     return *this;
   }
 
-  // Build the copy before releasing anything, because `other` may alias this
-  // string's own buffer, then take ownership of it through the move
-  // assignment. Lifting the fields out of `copied` by hand instead would hand
-  // this string a block that `copied`'s destructor then frees.
-  return *this = string(other);
-}
-
-void fa::string::eos(
-  const uint32_t newSize
-) noexcept
-{
-  const uint32_t boundedSize = (newSize <= myRes) ? newSize : myRes;
-  mySize = boundedSize;
-
-  char* const out = raw_data_mut_unsafe();
-  if (out != nullptr) {
-    out[boundedSize] = '\0';
-  }
+  // What fits goes into the storage this string has, as MSVC8's assign does; a longer text gets a block of its size.
+  return assign(other.raw_data_unsafe(), other.mySize);
 }
 
 /**
  * Resets string storage to SSO lane and optionally preserves `newSize` bytes from the old heap buffer before freeing
  * it.
  */
-void fa::string::tidy(
-  const bool built,
+void fa::string::TidyHeap(
   const uint32_t newSize
 ) noexcept
 {
-  // Preserve legacy lane shape:
-  // if (built && large) { optional memcpy to SSO; delete(oldHeap); }
-  if (built && myRes >= 0x10U) {
-    char* const oldHeap = bx.ptr;
-    if (oldHeap != nullptr) {
-      if (newSize != 0U) {
-        (void)memcpy_s(&bx, 0x10U, oldHeap, newSize);
-      }
-      ::operator delete(oldHeap);
+  char* const oldHeap = bx.ptr;
+  if (oldHeap != nullptr) {
+    if (newSize != 0U) {
+      (void)memcpy_s(&bx, 0x10U, oldHeap, newSize);
     }
+    ::operator delete(oldHeap);
   }
 
   mySize = newSize;
@@ -115,27 +87,80 @@ void fa::string::tidy(
   bx.buf[newSize] = '\0';
 }
 
+namespace
+{
+  [[noreturn]] void ThrowStringTooLong()
+  {
+    throw std::length_error("string overlong");
+  }
+
+  [[noreturn]] void ThrowInvalidStringPosition()
+  {
+    throw std::out_of_range("string offset not valid");
+  }
+
+  /**
+   * `a` followed by `b`; the room for both is taken at once.
+   */
+  [[nodiscard]] fa::string Concat(
+    const std::string_view a,
+    const std::string_view b
+  )
+  {
+    fa::string out;
+    out.reserve(a.size() + b.size());
+    (void)out.append(a.data(), a.size());
+    (void)out.append(b.data(), b.size());
+    return out;
+  }
+
+  /**
+   * Whether `p` points into `[first, last]`.
+   */
+  [[nodiscard]] bool PointsInto(
+    const char* const p,
+    const char* const first,
+    const char* const last
+  ) noexcept
+  {
+    return !std::less<const char*>{}(p, first) && !std::less<const char*>{}(last, p);
+  }
+} // namespace
+
 void fa::string::assign_owned(
   const std::string_view value
 )
 {
-  tidy(true, 0U);
+  // A piece of this string: it moves to the front of the block it stands in. Releasing the block first, as below,
+  // would leave nothing to copy from.
+  if (basic_sanity() && value.size() <= mySize) {
+    char* const current = raw_data_mut_unsafe();
+    if (PointsInto(value.data(), current, current + (mySize - value.size()))) {
+      std::memmove(current, value.data(), value.size());
+      mySize = static_cast<uint32_t>(value.size());
+      current[mySize] = '\0';
+      return;
+    }
+  }
 
   const std::size_t boundedSize =
     std::min<std::size_t>(value.size(), static_cast<std::size_t>(std::numeric_limits<uint32_t>::max()));
 
   if (boundedSize <= 15U) {
+    tidy(true, 0U);
     if (boundedSize != 0U) {
       std::copy_n(value.data(), boundedSize, bx.buf);
     }
     myRes = 15U;
-    eos(static_cast<uint32_t>(boundedSize));
+    mySize = static_cast<uint32_t>(boundedSize);
+    bx.buf[boundedSize] = '\0';
     return;
   }
 
   auto* const ownedBuffer = static_cast<char*>(::operator new(boundedSize + 1U));
   std::copy_n(value.data(), boundedSize, ownedBuffer);
   ownedBuffer[boundedSize] = '\0';
+  tidy(true, 0U); // behind the request: a text whose growth is refused keeps what it has
 
   bx.ptr = ownedBuffer;
   mySize = static_cast<uint32_t>(boundedSize);
@@ -279,11 +304,13 @@ bool fa::string::equals_no_case(
   return true;
 }
 
-// MSVC8's `basic_string::_Copy`. The requested size is rounded up with `| 15` so the first heap block is a whole
-// allocation quantum, and a request that would grow the buffer by less than half is bumped to 1.5x instead.
+/**
+ * MSVC8's `basic_string::_Copy`. The requested size is rounded up with `| 15` so the first heap block is a whole
+ * allocation quantum, and a request that would grow the buffer by less than half is bumped to 1.5x instead.
+ */
 bool fa::string::ensure_capacity(
   const std::size_t need
-) noexcept
+)
 {
   if (!basic_sanity()) {
     return false;
@@ -302,10 +329,7 @@ bool fa::string::ensure_capacity(
     newCapacity = static_cast<std::size_t>(myRes) + myRes / 2U;
   }
 
-  auto* const grown = static_cast<char*>(::operator new(newCapacity + 1U, std::nothrow));
-  if (grown == nullptr) {
-    return false;
-  }
+  auto* const grown = static_cast<char*>(::operator new(newCapacity + 1U));
 
   const char* const old = raw_data_unsafe();
   if (mySize != 0U) {
@@ -325,7 +349,7 @@ bool fa::string::ensure_capacity(
 bool fa::string::resize(
   const std::size_t newSize,
   const char ch
-) noexcept
+)
 {
   if (!ensure_capacity(newSize)) {
     return false;
@@ -342,7 +366,7 @@ bool fa::string::resize(
 bool fa::string::AppendSlow(
   const char* s,
   const std::size_t n
-) noexcept
+)
 {
   if (!basic_sanity() || s == nullptr) {
     return false;
@@ -374,7 +398,7 @@ bool fa::string::AppendSlow(
 bool fa::string::AppendSlow(
   const std::size_t count,
   const char ch
-) noexcept
+)
 {
   if (!basic_sanity()) {
     return false;
@@ -396,26 +420,9 @@ bool fa::string::AppendSlow(
   return true;
 }
 
-void fa::string::reverse() noexcept
-{
-  if (!basic_sanity() || mySize <= 1) {
-    return;
-  }
-  char* p = raw_data_mut_unsafe();
-  std::size_t i = 0, j = mySize - 1;
-  while (i < j) {
-    const char tmp = p[i];
-    p[i] = p[j];
-    p[j] = tmp;
-    ++i;
-    --j;
-  }
-  // p[mySize] remains '\0'
-}
-
 void fa::string::reserve(
   const std::size_t newCap
-) noexcept
+)
 {
   // MSVC8's reserve never shrinks below the current size, and a request that
   // already fits is a no-op; ensure_capacity covers both.
@@ -490,7 +497,7 @@ bool fa::string::replace(
   const std::size_t pos,
   std::size_t count,
   const std::string_view repl
-) noexcept
+)
 {
   if (!basic_sanity()) {
     return false;
@@ -508,6 +515,11 @@ bool fa::string::replace(
     return false;
   }
   char* p = raw_data_mut_unsafe();
+  if (!repl.empty() && PointsInto(repl.data(), p, p + mySize)) {
+    // A piece of this string: the tail's move below would shift it before it is read.
+    const string copy(repl.data(), repl.size());
+    return replace(pos, count, copy.view());
+  }
   if (repl.size() != count) {
     // Move tail to its new position (use memmove for overlap)
     std::memmove(p + pos + repl.size(), p + pos + count, tail);
@@ -520,28 +532,9 @@ bool fa::string::replace(
   return true;
 }
 
-bool fa::string::assign_inplace(
-  const std::string_view src
-) noexcept
-{
-  if (!basic_sanity()) {
-    return false;
-  }
-  if (src.size() > myRes) {
-    return false;
-  }
-  char* p = raw_data_mut_unsafe();
-  if (!src.empty()) {
-    std::copy_n(src.data(), src.size(), p);
-  }
-  mySize = src.size();
-  p[mySize] = '\0';
-  return true;
-}
-
 fa::string& fa::string::operator=(
   const char* s
-) noexcept
+)
 {
   // Accept nullptr as "clear"
   if (!s) {
@@ -560,7 +553,7 @@ fa::string& fa::string::operator=(
 
     char* p = raw_data_mut_unsafe();
     if (n)
-      std::copy_n(s, n, p);
+      std::memmove(p, s, n); // the source may be a piece of this string
     mySize = static_cast<uint32_t>(n);
     p[mySize] = '\0';
     return *this;
@@ -582,14 +575,15 @@ fa::string& fa::string::operator=(
  */
 fa::string& fa::string::reset_and_assign(
   const string& other
-) noexcept
+)
 {
   if (this == &other) {
     return *this;
   }
 
-  tidy(true, 0U);
-  return assign(other, 0U, npos);
+  string fresh;
+  (void)fresh.assign(other, 0U, npos);
+  return *this = std::move(fresh);
 }
 
 fa::string& fa::string::assign(
@@ -638,90 +632,76 @@ fa::string& fa::string::assign(
   // capacity happened to be there silently caps the result at 15 bytes for
   // any string still in its small buffer - which is how the preferences path
   // came out as "C:\Users\Draige".
-  (void)ensure_capacity(len);
+  if (!ensure_capacity(len)) {
+    assign_owned(other.view().substr(pos, len)); // storage that was never a string, or a text no string can hold
+    return *this;
+  }
 
-  // Destination pointer and capacity, read after any reallocation.
+  // Destination pointer, read after any reallocation.
   char* dst = raw_data_mut_unsafe();
-  const auto dstCap = myRes;
 
   // Source pointer (to substring start). Taken after the grow too: `other`
   // is a different object here (the self-assign case returned above), so it
   // cannot have moved, but reading it late keeps the two in step.
   const char* src = other.raw_data_unsafe() + pos;
 
-  // Only clamp if the grow failed.
-  const std::size_t ncopy = (len <= dstCap) ? len : dstCap;
-
-  if (ncopy) {
-    // Use memmove, not memcpy, to be robust in rare aliasing cases.
-    std::memmove(dst, src, ncopy);
-  }
-
-  // Always NUL-terminate within available space.
-  dst[ncopy] = '\0';
-  mySize = static_cast<uint32_t>(ncopy);
+  std::memmove(dst, src, len);
+  dst[len] = '\0';
+  mySize = static_cast<uint32_t>(len);
   return *this;
 }
 
 fa::string& fa::string::assign(
   const char* data,
   const std::size_t size
-) noexcept
+)
 {
   if (!data || size == 0) {
     clear();
     return *this;
   }
 
-  // Small-String Optimization (≤15): copy into inline buffer and NUL-terminate.
-  if (size <= 15) {
+  if (basic_sanity()) {
+    // What fits goes into the storage the string has, inline or its block, as MSVC8's assign does. The source may be
+    // a piece of this string. Writing the inline buffer of a string that holds a block would lose the block.
+    if (size <= myRes) {
+      char* const p = raw_data_mut_unsafe();
+      std::memmove(p, data, size);
+      p[size] = '\0';
+      mySize = static_cast<uint32_t>(size);
+      return *this;
+    }
+  } else if (size <= 15) {
+    // Storage that was never a string: nothing of it can be released.
     std::copy_n(data, size, bx.buf);
     bx.buf[size] = '\0';
-    mySize = size;
+    mySize = static_cast<uint32_t>(size);
     myRes = 15;
     return *this;
   }
 
-  // Long data: copy into owned storage. Adopting here marked the string
-  // heap-backed while it pointed at the caller's buffer, so tidy() freed
-  // memory this string never allocated.
+  // Longer than the capacity, so no piece of this string: a block of its own.
   assign_owned(std::string_view(data, size));
   return *this;
 }
 
 fa::string fa::string::operator+(
   const string& rhs
-) const noexcept
+) const
 {
-  return detail::concat_impl(view(), rhs.view());
+  return Concat(view(), rhs.view());
 }
 
 fa::string fa::string::operator+(
   const std::string_view rhs
-) const noexcept
+) const
 {
-  return detail::concat_impl(view(), rhs);
+  return Concat(view(), rhs);
 }
 
 fa::string fa::string::operator+(
   const char* rhs
-) const noexcept
+) const
 {
-  return detail::concat_impl(view(), std::string_view(rhs ? rhs : ""));
-}
-
-fa::string fa::operator+(
-  const std::string_view lhs,
-  const string& rhs
-) noexcept
-{
-  return detail::concat_impl(lhs, rhs.view());
-}
-
-fa::string fa::operator+(
-  const char* lhs,
-  const string& rhs
-) noexcept
-{
-  return detail::concat_impl(std::string_view(lhs ? lhs : ""), rhs.view());
+  return Concat(view(), std::string_view(rhs ? rhs : ""));
 }

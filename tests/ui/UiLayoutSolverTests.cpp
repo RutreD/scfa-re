@@ -243,8 +243,10 @@ TEST(
   EXPECT_FALSE(SolveUiLayout(unknown, Root(0.0f, 0.0f, 10.0f, 10.0f), 1.0f, out));
 }
 
-// A label given both a left and a right keeps its text's width (Maui's text sets its own), and a node centred on it is
-// centred on that width, not on the space between the edges.
+/**
+ * A label given both a left and a right keeps its text's width (Maui's text sets its own), and a node centred on it is
+ * centred on that width, not on the space between the edges.
+ */
 TEST(
   UiLayoutSolver,
   AControlsOwnSizeStaysWithBothEdges

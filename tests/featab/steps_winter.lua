@@ -7,7 +7,7 @@ AB_PRESETS = {
     strategic = { 700, 1.45, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'bare_mid', { 'ren_CloudShadows 0', 'ren_Weather 0', 'ren_WeatherRampSeconds 0' }, 'mid' },
+    { 'bare_mid', { 'ren_CloudShadows 0', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0' }, 'mid' },
     { 'bare_far', {}, 'far' },
     { 'snow_far', { 'ren_Weather 2' }, 'far' },
     { 'snow_far2', {}, 'far' },
@@ -23,5 +23,5 @@ AB_STEPS = {
     { 'melt3', {}, 'far' },
     { 'melt4', {}, 'far' },
     { 'melt5', {}, 'far' },
-    { 'bare_close', { 'ren_WeatherRampSeconds 0' }, 'close' },
+    { 'bare_close', { 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0' }, 'close' },
 }

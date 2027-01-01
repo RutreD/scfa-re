@@ -2,6 +2,7 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "Common.h"
 #include "platform/EnvNames.h"
+#include "platform/NumberText.h"
 
 #include <utility>
 #include <algorithm>
@@ -902,12 +903,7 @@ INetConnector* moho::NET_MakeTCPConnector(
     return nullptr;
   }
 
-  const auto connector = new (std::nothrow) CNetTCPConnector(sock);
-  if (!connector) {
-    // FA/Moho behavior: allocation failure returns null without closing opened socket.
-    return nullptr;
-  }
-  return connector;
+  return platform::net::SocketOwner(sock).GiveTo<CNetTCPConnector>();
 }
 
 /**
@@ -1083,7 +1079,7 @@ uint32_t moho::NET_GetUInt32FromDottedOcted(
   fa::string token;
 
   while (scfa::STR_GetToken(cursor, ".", token)) {
-    value = (value << 8) | static_cast<uint32_t>(std::atoi(token.c_str()));
+    value = (value << 8) | static_cast<uint32_t>(platform::ReadInt(token.c_str()));
   }
 
   return value;

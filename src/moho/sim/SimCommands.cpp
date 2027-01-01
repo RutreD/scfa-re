@@ -3,6 +3,8 @@
 #include "moho/sim/SimPrivate.h"
 
 #include "moho/console/CConCommand.h"
+#include "moho/sim/FafGameVersion.h"
+#include "moho/sim/OrderPlaces.h"
 #include "moho/sim/SimStateVote.h"
 
 namespace
@@ -13,7 +15,7 @@ namespace
     const CmdId cmdId
   )
   {
-    if (!commandDb || !commandDb->commands.header_ptr()) {
+    if (!commandDb) {
       return nullptr;
     }
 
@@ -25,6 +27,13 @@ namespace
     // The map's mapped type is a CUnitCommand pointer, so the stored slot is
     // already the command pointer.
     return it->second;
+  }
+
+  [[nodiscard]] bool HasUsablePlaces(
+    const SSTICommandIssueData& order
+  )
+  {
+    return !SCFA_IsSimFixActive(EScfaSimFix::OrderChecks) || OrderPlacesAreFinite(order);
   }
 
   void InitSimDebugEntitySet(
@@ -185,6 +194,11 @@ void Sim::IssueCommand(
     return;
   }
 
+  if (!HasUsablePlaces(commandIssueData)) {
+    ReleaseCommandIdIfUnconsumed(mCommandDB, commandIssueData.nextCommandId);
+    return;
+  }
+
   EntitySetTemplate<Unit> selectedUnits{};
 
   auto collectUnit = [this, &selectedUnits](const EntId entId) {
@@ -232,6 +246,11 @@ void Sim::IssueFactoryCommand(
 )
 {
   if (!ValidateNewCommandId(commandIssueData.nextCommandId, "IssueFactoryCommand")) {
+    return;
+  }
+
+  if (!HasUsablePlaces(commandIssueData)) {
+    ReleaseCommandIdIfUnconsumed(mCommandDB, commandIssueData.nextCommandId);
     return;
   }
 
@@ -304,6 +323,10 @@ void Sim::SetCommandTarget(
     return;
   }
 
+  if (!IsFinitePosition(target.mPos) && SCFA_IsSimFixActive(EScfaSimFix::OrderChecks)) {
+    return;
+  }
+
   CAiTarget aiTarget{};
   aiTarget.DecodeFromSSTITarget(target, this);
   command->SetTarget(aiTarget);
@@ -319,6 +342,15 @@ void Sim::SetCommandType(
     return;
   }
 
+  // Added in our engine implementation: a new order of this type needs cheats (`IssueCommand`), so a changed one does
+  // too.
+  if (
+    commandType == EUnitCommandType::UNITCOMMAND_DestroySelf && SCFA_IsSimFixActive(EScfaSimFix::OrderChecks) &&
+    !CheatsEnabled()
+  ) {
+    return;
+  }
+
   command->mVarDat.mCmdType = commandType;
   command->mNeedsUpdate = true;
 }
@@ -331,6 +363,10 @@ void Sim::SetCommandCells(
 {
   CUnitCommand* command = FindCommandById(mCommandDB, cmdId);
   if (!command || !OkayToMessWith(command)) {
+    return;
+  }
+
+  if (!IsFinitePosition(targetPosition) && SCFA_IsSimFixActive(EScfaSimFix::OrderChecks)) {
     return;
   }
 

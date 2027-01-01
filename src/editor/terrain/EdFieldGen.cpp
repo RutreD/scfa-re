@@ -265,8 +265,10 @@ namespace scfa::editor::field
       return hit;
     }
 
-    /** Exact distance (cell units) from the sample to the border of its Voronoi cell (Euclidean metric): the second
-     * pass of the two pass algorithm. */
+    /**
+     * Exact distance (cell units) from the sample to the border of its Voronoi cell (Euclidean metric): the second
+     * pass of the two pass algorithm.
+     */
     float BorderDistance(
       const CellSetup& s,
       const double px,

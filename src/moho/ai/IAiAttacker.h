@@ -72,8 +72,10 @@ namespace moho
      */
     virtual ~IAiAttacker();
 
-    // Slots 1..28 are `_purecall` in the interface vtable and resolve to `CAiAttackerImpl`'s overrides, the only
-    // implementation; names and signatures are that class's.
+    /**
+     * Slots 1..28 are `_purecall` in the interface vtable and resolve to `CAiAttackerImpl`'s overrides, the only
+     * implementation; names and signatures are that class's.
+     */
     virtual void WeaponsOnDestroy() = 0;                                         // slot 1
     virtual Unit* GetUnit() = 0;                                                 // slot 2
     virtual bool WeaponsBusy() = 0;                                              // slot 3

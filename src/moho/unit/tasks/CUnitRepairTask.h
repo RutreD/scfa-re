@@ -53,10 +53,10 @@ namespace moho
     CUnitRepairTask();
 
     /**
-     * Allocates one repair task and constructs it in place, returning null if
-     * the allocation failed.
+     * Allocates one repair task and constructs it in place. Returns nothing: a script of the constructor can end the
+     * order, which deletes the new task at once.
      */
-    static CUnitRepairTask* Allocate(CCommandTask* parentTask, Unit* targetUnit, bool isSiloBuild);
+    static void Allocate(CCommandTask* parentTask, Unit* targetUnit, bool isSiloBuild);
 
     /**
      * Runs the "ClearWork" unit script, detaches the embedded command-event listener, clears the owner unit's repairing

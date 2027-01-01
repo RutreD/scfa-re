@@ -21,6 +21,11 @@ set(gtest_build_samples OFF CACHE BOOL "Build gtest's sample programs." FORCE)
 
 add_subdirectory("${SCFA_GTEST_DIR}" "${CMAKE_BINARY_DIR}/dependencies/googletest" EXCLUDE_FROM_ALL)
 
+# In each test program itself: from a library the linker takes only what something asks for.
+if(SCFA_ASAN AND SCFA_PLATFORM_MACOS)
+  target_sources(gtest INTERFACE "${PROJECT_SOURCE_DIR}/tests/memory/KnownFaultsOfMacOs.cpp")
+endif()
+
 foreach(_target gtest gtest_main)
   set_target_properties(${_target} PROPERTIES FOLDER "dependencies")
   if(MSVC)

@@ -114,7 +114,9 @@ namespace
     (void)unit->RunScript(scriptName);
   }
 
-  /** `CUnitLoadUnits::DoTask`. */
+  /**
+   * `CUnitLoadUnits::DoTask`.
+   */
   [[nodiscard]] bool IsEligiblePickupCandidate(
     const moho::Unit* const unit
   ) noexcept
@@ -199,6 +201,10 @@ namespace moho
    */
   CUnitLoadUnits::~CUnitLoadUnits()
   {
+    // Added in our engine implementation: reported first, as a script below can end the order, which deletes the task
+    // that asked for this one.
+    *mDispatchResult = static_cast<EAiResult>(2 - static_cast<int>(mCompletedSuccessfully));
+
     if (mUnit != nullptr) {
       RunUnitScript(mUnit, "OnStopTransportLoading");
       mUnit->FreeOgridRect();
@@ -233,30 +239,28 @@ namespace moho
         }
       }
     }
-
-    *mDispatchResult = static_cast<EAiResult>(2 - static_cast<int>(mCompletedSuccessfully));
   }
 
   /**
    * Allocates one load-units task and forwards constructor arguments into
    * in-place construction.
    */
-  CUnitLoadUnits* CUnitLoadUnits::Create(
+  void CUnitLoadUnits::Create(
     CCommandTask* const parentTask,
     const EntitySetTemplate<Unit>* const requestedUnits
   )
   {
     if (requestedUnits == nullptr) {
-      return nullptr;
+      return;
     }
 
     void* const storage = ::operator new(sizeof(CUnitLoadUnits));
     if (!storage) {
-      return nullptr;
+      return;
     }
 
     try {
-      return ::new (storage) CUnitLoadUnits(parentTask, *requestedUnits);
+      ::new (storage) CUnitLoadUnits(parentTask, *requestedUnits);
     } catch (...) {
       ::operator delete(storage);
       throw;
@@ -345,7 +349,12 @@ namespace moho
     ) {
       // GetArmyBrain, then CScriptObject::RunScript on the brain, not on the
       // unit.
+      const bool* const destroyed = mDestroyFlag;
       (void)mUnit->ArmyRef->GetArmyBrain()->RunScript("OnTransportFull");
+      // Added in our engine implementation: the script ended the order and deleted this task.
+      if (IsTaskDestroyed(destroyed)) {
+        return;
+      }
     }
 
     if (mReadyUnitCount > 0) {
@@ -459,7 +468,11 @@ namespace moho
         SIM_SharedWrite(mUnit->mUnitVarDat.mUnitStates, mUnit->mUnitVarDat.mUnitStates & ~kUnitStateMaskHoldingPattern);
       }
 
+      const bool* const destroyed = mDestroyFlag;
       DoTask();
+      if (IsTaskDestroyed(destroyed)) {
+        return 0;
+      }
       mTaskState = NextTaskState(mTaskState);
       return 0;
     }
@@ -501,7 +514,11 @@ namespace moho
         return 1;
       }
 
+      const bool* const destroyed = mDestroyFlag;
       RunUnitScript(mUnit, "OnTransportOrdered");
+      if (IsTaskDestroyed(destroyed)) {
+        return 1;
+      }
 
       if (mUnit->mVarDat.mLayerMask != LAYER_Air && !mUnit->IsUnitState(UNITSTATE_AssistMoving)) {
         const RUnitBlueprint* const blueprint = mUnit->GetBlueprint();
@@ -521,7 +538,9 @@ namespace moho
       const SOCellPos pickupCell = mUnit->GetFootprint().ToCellPos(mPickupCenter);
       SNavGoal pickupGoal(pickupCell);
       pickupGoal.mLayer = LAYER_Land;
-      NewMoveTask(pickupGoal, this, 0, nullptr, 1);
+      if (!NewMoveTask(pickupGoal, this, 0, nullptr, 1)) {
+        return 1;
+      }
 
       if (CUnitMotion* const motion = mUnit->UnitMotion; motion != nullptr) {
         motion->SetFacing(transport->TransportGetPickupFacing());

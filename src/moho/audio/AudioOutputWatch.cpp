@@ -54,7 +54,9 @@ namespace moho
         return E_NOINTERFACE;
       }
 
-      // Lives as long as the process: Windows' references don't own it.
+      /**
+       * Lives as long as the process: Windows' references don't own it.
+       */
       ULONG STDMETHODCALLTYPE AddRef() override
       {
         return 1;
@@ -143,8 +145,10 @@ namespace moho
         return result;
       }
 
-      // The default output was disabled or unplugged. Windows usually names a new default too,
-      // but not when no output is left; counting here covers that case.
+      /**
+       * The default output was disabled or unplugged. Windows usually names a new default too,
+       * but not when no output is left; counting here covers that case.
+       */
       void OutputGone(
         LPCWSTR const id
       )

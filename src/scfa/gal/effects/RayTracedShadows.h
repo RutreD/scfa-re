@@ -30,7 +30,9 @@ namespace scfa::gal::effects
     std::uint64_t version = 0U;
   };
 
-  /** Written by the shadow renderer once per frame before the lit passes; read by the backends' BindPass. */
+  /**
+   * Written by the shadow renderer once per frame before the lit passes; read by the backends' BindPass.
+   */
   extern RayShadowConstants gRayShadows;
 
   /**
@@ -50,6 +52,8 @@ namespace scfa::gal::effects
     return gRayTracing >= 0;
   }
 
-  /** The declaration the effect layer adds to the water effect when the device traces rays. */
+  /**
+   * The declaration the effect layer adds to the water effect when the device traces rays.
+   */
   [[nodiscard]] std::string_view RayShadowDeclaration() noexcept;
 } // namespace scfa::gal::effects

@@ -6,6 +6,7 @@
 
 #include <chrono>
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -26,14 +27,15 @@
 #include "scfa/gal/AmbientOcclusionPass.h"
 #include "moho/render/AmbientOcclusion.h"
 #include "moho/render/AmbientOcclusionShader.h"
+#include "moho/render/QuadShare.h"
 #include "moho/render/lights/LightField.h"
 #include "moho/render/shadow/ShadowFilter.h"
 #include "moho/render/BoundDepthSupport.h"
 #include "moho/render/LightLayer.h"
-#include "moho/render/LightLayerShader.h"
-#include "moho/render/RayPointsShader.h"
+#include "moho/render/RayScene.h"
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/Shadow.h"
+#include "moho/render/TemporalAA.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/render/d3d/CD3DRenderTarget.h"
 #include "moho/sim/CWldMap.h"
@@ -74,8 +76,10 @@ namespace moho
   TConVar<float>
     gTConVar_ren_AoFadeEnd("ren_AoFadeEnd", "Camera distance where ambient occlusion is gone.", &ren_AoFadeEnd);
 
-  // Added in our engine implementation: occlusion blocks the sky's light, not the sun's, so it is applied to what is
-  // left of the light once the sun's share is taken out where the sun reaches (forests went black under GTAO and rays).
+  /**
+   * Added in our engine implementation: occlusion blocks the sky's light, not the sun's, so it is applied to what is
+   * left of the light once the sun's share is taken out where the sun reaches (forests went black under GTAO and rays).
+   */
   float ren_AoSunShare = 0.75f;
   TConVar<float> gTConVar_ren_AoSunShare(
     "ren_AoSunShare",
@@ -85,7 +89,9 @@ namespace moho
     &ren_AoSunShare
   );
 
-  // Added in our engine implementation: depth that jumps between needles reads as deep creases (forests went black).
+  /**
+   * Added in our engine implementation: depth that jumps between needles reads as deep creases (forests went black).
+   */
   float ren_AoFoliage = 0.75f;
   TConVar<float> gTConVar_ren_AoFoliage(
     "ren_AoFoliage",
@@ -107,10 +113,12 @@ namespace moho
     "Contact shadow ray length in world units.",
     &ren_AoContactLength
   );
-  // How far behind the visible surface a ray step may lie and still count as blocked. It was the ray length (1.5)
-  // until #484: a ray passing up to 1.5 units behind a thin leg, which isn't between the ground and the sun, then
-  // counted as blocked and drew a dark half-disc or lump beside the unit. It stays above one ray step (length / 8)
-  // so a solid wall can't be stepped over.
+  /**
+   * How far behind the visible surface a ray step may lie and still count as blocked. It was the ray length (1.5)
+   * until #484: a ray passing up to 1.5 units behind a thin leg, which isn't between the ground and the sun, then
+   * counted as blocked and drew a dark half-disc or lump beside the unit. It stays above one ray step (length / 8)
+   * so a solid wall can't be stepped over.
+   */
   float ren_AoContactThickness = 0.25f;
   TConVar<float> gTConVar_ren_AoContactThickness(
     "ren_AoContactThickness",
@@ -119,8 +127,10 @@ namespace moho
     &ren_AoContactThickness
   );
 
-  // Added in our engine implementation (ren_RayAo): ambient occlusion by rays against the ray-traced scene
-  // (RayScene.h).
+  /**
+   * Added in our engine implementation (ren_RayAo): ambient occlusion by rays against the ray-traced scene
+   * (RayScene.h).
+   */
   int ren_RayAo = 0;
   int ren_RayAoRays = 6;
   TConVar<int> gTConVar_ren_RayAo(
@@ -133,13 +143,53 @@ namespace moho
     &ren_RayAo
   );
   TConVar<int> gTConVar_ren_RayAoRays("ren_RayAoRays", "Rays per point for ren_RayAo (1-16).", &ren_RayAoRays);
-  // The point a ray leaves from is rebuilt from the depth buffer, whose error grows with camera distance.
+  /**
+   * The point a ray leaves from is rebuilt from the depth buffer, whose error grows with camera distance.
+   */
   float ren_RayAoLift = 0.006f;
   TConVar<float> gTConVar_ren_RayAoLift(
     "ren_RayAoLift",
     "ren_RayAo: how far above the surface the rays start, per world unit of camera distance (plus 0.05), so they "
     "don't start under the ground the depth buffer rebuilds.",
     &ren_RayAoLift
+  );
+
+  int ren_AoQuads = 1;
+  TConVar<int> gTConVar_ren_AoQuads(
+    "ren_AoQuads",
+    "Standard ambient occlusion on Direct3D 11, 12 and Vulkan: 1 (the default) the four pixels of a block share the "
+    "reads of its blur, 0 each reads all of them. The picture is the same.",
+    &ren_AoQuads
+  );
+  int ren_AoEveryOther = 1;
+  TConVar<int> gTConVar_ren_AoEveryOther(
+    "ren_AoEveryOther",
+    "Standard ambient occlusion on Direct3D 12 and Vulkan: 1 (the default) works out every other point each frame and "
+    "takes those between from the frame before where the same surface was, 0 works out all of them. With camera "
+    "and scene at rest the picture is the same.",
+    &ren_AoEveryOther
+  );
+  int ren_AoOpenTiles = 1;
+  TConVar<int> gTConVar_ren_AoOpenTiles(
+    "ren_AoOpenTiles",
+    "Standard ambient occlusion on Direct3D 12 and Vulkan: 1 (the default) draws its blur only over the parts of the "
+    "picture that it darkens, 0 over the whole view. The picture is the same.",
+    &ren_AoOpenTiles
+  );
+  int ren_AoReadOnce = 1;
+  TConVar<int> gTConVar_ren_AoReadOnce(
+    "ren_AoReadOnce",
+    "ren_RayAo: 1 (the default) the depths around a point are read once for its normal and its roughness, 0 once for "
+    "each, as before. The picture is the same.",
+    &ren_AoReadOnce
+  );
+  int ren_AoProbe = 0;
+  TConVar<int> gTConVar_ren_AoProbe(
+    "ren_AoProbe",
+    "For measuring only, as the picture is wrong with it: what the standard ambient occlusion's kernel (AoKernel in "
+    "the render profile) waits for. 1 its samples lie next to their point, as many as ever; 2 it reads one depth and "
+    "ends; 0 (the default) off.",
+    &ren_AoProbe
   );
 
   float ren_TerrainShadows = 0.0f;
@@ -160,8 +210,11 @@ namespace moho
     &ren_TerrainShadowBakeMs
   );
 
-  // Defined in moho/app/WxRuntimeTypes.cpp.
+  /**
+   * Defined in moho/app/WxRuntimeTypes.cpp.
+   */
   [[nodiscard]] IWldTerrainRes* REN_GetTerrainRes();
+  [[nodiscard]] int REN_GetGameTick();
 
   namespace
   {
@@ -188,12 +241,85 @@ namespace moho
       float shadowParams[4];
       float shadowCascades[scfa::gal::effects::kShadowCascadeVectors][4];
       float rayParams[4];
-      float rayGrid[4]; // ren_RayPoints: only the programs of the coarser grid declare it
+      float rayGrid[4];       // ren_RayPoints: only the programs of the coarser grid declare it, and ren_RayRoofs'
+      RayRoofGrids roofs;     // ren_RayRoofs: only its programs declare them
+      float lastFromHere[16]; // ren_AoEveryOther: only its program declares these three
+      float lastStep[4];
+      float turn[4];
+      RayRoofGrids closerRoofs; // ren_RayRoofsCloser: only its programs declare them
     };
-    static_assert(sizeof(AoConstants) == 528, "AoConstants matches the shader's cbuffer");
+    static_assert(sizeof(AoConstants) == 752, "AoConstants matches the shader's cbuffer");
 
-    /** Terrain-shadow cells across the larger side of the map at most. */
+    /**
+     * Terrain-shadow cells across the larger side of the map at most.
+     */
     constexpr std::int32_t kTerrainShadowCells = 1024;
+
+    /**
+     * Frames a view's points are kept after its last one: a switch tried back and forth doesn't make them anew.
+     */
+    constexpr std::uint64_t kViewRestFrames = 240U;
+
+    /**
+     * What the points of the standard kernel are worked out with in this frame.
+     */
+    [[nodiscard]] AoView ViewWith(
+      const AoConstants& constants,
+      const GeomCamera3& camera,
+      const std::array<int, 4>& rect
+    )
+    {
+      AoView view{};
+      view.camera = &camera;
+      view.map = REN_GetTerrainRes();
+      view.tick = REN_GetGameTick();
+      view.rect = rect;
+      view.settings = {
+        constants.radius,
+        constants.intensity,
+        constants.bias,
+        constants.fadeStart,
+        constants.fadeEnd,
+        constants.sunShare,
+        constants.sun[3],
+        constants.contact[0],
+        constants.contact[1],
+        constants.contact[2],
+        constants.terrainGrid[3],
+        constants.shadowParams[0]
+      };
+      std::copy(constants.sun, constants.sun + 3, view.sun.begin());
+      std::copy(constants.eye, constants.eye + 3, view.eye.begin());
+      const auto& forward = camera.inverseView.r[2];
+      view.forward = {forward.x, forward.y, forward.z};
+      static_assert(sizeof(camera.viewProjection) == sizeof(view.viewProjection));
+      std::memcpy(view.viewProjection.data(), &camera.viewProjection, sizeof(view.viewProjection));
+      return view;
+    }
+
+    /**
+     * A pass that multiplies the frame with the occlusion; `source` has to outlive the description.
+     */
+    [[nodiscard]] scfa::gal::GpuProgramDesc CompositeDesc(
+      const char* const name,
+      const std::string& source,
+      const char* const vertexEntry,
+      const char* const pixelEntry
+    )
+    {
+      scfa::gal::GpuProgramDesc composite{};
+      composite.name = name;
+      composite.source = source.c_str();
+      composite.sourceBytes = source.size();
+      composite.vertexEntry = vertexEntry;
+      composite.pixelEntry = pixelEntry;
+      composite.blend = scfa::gal::GpuBlend::Multiply;
+      composite.colorWriteMask = 0x07U; // alpha is the glow amount and the water mask
+      composite.depthTest = false;
+      composite.depthWrite = false;
+      composite.cullBackFaces = false;
+      return composite;
+    }
 
   } // namespace
 
@@ -234,27 +360,142 @@ namespace moho
         bake.computeEntry = "TerrainShadowCS";
         mBake = device->CreateGpuProgram(bake);
 
-        scfa::gal::GpuProgramDesc composite{};
-        composite.name = "AmbientOcclusionComposite";
-        composite.source = kAmbientOcclusionShaderSource;
-        composite.sourceBytes = sizeof(kAmbientOcclusionShaderSource) - 1U;
-        composite.vertexEntry = "AoCompositeVS";
-        composite.pixelEntry = "AoCompositePS";
-        composite.blend = scfa::gal::GpuBlend::Multiply;
-        composite.colorWriteMask = 0x07U; // alpha is the glow amount and the water mask
-        composite.depthTest = false;
-        composite.depthWrite = false;
-        composite.cullBackFaces = false;
-        mComposite = device->CreateGpuProgram(composite);
+        const std::string plain = kAmbientOcclusionShaderSource;
+        mComposite =
+          device->CreateGpuProgram(CompositeDesc("AmbientOcclusionComposite", plain, "AoCompositeVS", "AoCompositePS"));
+        const std::string inQuads = std::string("#define SCFA_AO_QUADS 1\n") + kQuadShareShaderHelpers + plain;
+        mQuadComposite = device->CreateGpuProgram(
+          CompositeDesc("AmbientOcclusionInQuads", inQuads, "AoCompositeVS", "AoCompositeInQuadsPS")
+        );
       }
       mSupported = mCompute != nullptr && mComposite != nullptr;
       if (mSupported) {
         scfa::Logf("Ambient occlusion: the compute kernel is available on this renderer (ren_Ao)");
+        if (REN_GetAmbientOcclusionLevel() == 1 && ren_RayAo <= 0) {
+          // made here, not in the first frame that asks for them
+          const bool everyOther = ren_AoEveryOther > 0;
+          const bool marks = ren_AoOpenTiles > 0 && Marking(everyOther) != nullptr;
+          if (marks) {
+            (void)TileComposite(ren_AoQuads > 0);
+          } else if (everyOther) {
+            (void)EveryOther();
+          }
+        }
       }
       // GTAO draws with pixel shaders and needs only the GPU programs (Direct3D 11 too).
       mGtaoPossible = (device->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureVertexPulling) != 0U;
     }
     return mSupported || mGtaoPossible;
+  }
+
+  scfa::gal::GpuProgram* AmbientOcclusionRenderer::Probe()
+  {
+    if (ren_AoProbe != 1 && ren_AoProbe != 2) {
+      return nullptr;
+    }
+    const int probe = ren_AoProbe - 1;
+    if (!mProbeTried[probe]) {
+      mProbeTried[probe] = true;
+      const std::string source = "#define SCFA_AO_PROBE " + std::to_string(probe + 1) + "\n" + mRaySource;
+      scfa::gal::GpuProgramDesc compute{};
+      compute.name = probe == 0 ? "AmbientOcclusionProbe1" : "AmbientOcclusionProbe2";
+      compute.source = source.c_str();
+      compute.sourceBytes = source.size();
+      compute.computeEntry = "AoCS";
+      mProbes[probe] = mDevice->CreateGpuProgram(compute);
+    }
+    return mProbes[probe].get();
+  }
+
+  scfa::gal::GpuProgram* AmbientOcclusionRenderer::EveryOther()
+  {
+    if (!mEveryOtherTried) {
+      mEveryOtherTried = true;
+      const std::string source = std::string("#define SCFA_AO_EVERY_OTHER 1\n") + kAmbientOcclusionShaderSource;
+      scfa::gal::GpuProgramDesc compute{};
+      compute.name = "AmbientOcclusionEveryOther";
+      compute.source = source.c_str();
+      compute.sourceBytes = source.size();
+      compute.computeEntry = "AoEveryOtherCS";
+      mEveryOther = mDevice->CreateGpuProgram(compute);
+    }
+    return mEveryOther.get();
+  }
+
+  scfa::gal::GpuProgram* AmbientOcclusionRenderer::Marking(
+    const bool everyOther
+  )
+  {
+    const std::size_t kind = everyOther ? 1U : 0U;
+    if (!mMarkingTried[kind]) {
+      mMarkingTried[kind] = true;
+      const std::string source = std::string("#define SCFA_AO_OPEN_TILES 1\n") +
+        (everyOther ? "#define SCFA_AO_EVERY_OTHER 1\n" : "") + kAmbientOcclusionShaderSource;
+      scfa::gal::GpuProgramDesc compute{};
+      compute.name = everyOther ? "AmbientOcclusionEveryOtherMarked" : "AmbientOcclusionMarked";
+      compute.source = source.c_str();
+      compute.sourceBytes = source.size();
+      compute.computeEntry = everyOther ? "AoEveryOtherCS" : "AoCS";
+      mMarking[kind] = mDevice->CreateGpuProgram(compute);
+    }
+    return mMarking[kind].get();
+  }
+
+  scfa::gal::GpuProgram* AmbientOcclusionRenderer::TileComposite(
+    const bool inQuads
+  )
+  {
+    const std::size_t kind = inQuads ? 1U : 0U;
+    if (!mTileCompositesTried[kind]) {
+      mTileCompositesTried[kind] = true;
+      std::string source = "#define SCFA_AO_OPEN_TILES 1\n";
+      if (inQuads) {
+        source += "#define SCFA_AO_QUADS 1\n";
+        source += kQuadShareShaderHelpers;
+      }
+      source += kAmbientOcclusionShaderSource;
+      mTileComposites[kind] = mDevice->CreateGpuProgram(CompositeDesc(
+        inQuads ? "AmbientOcclusionTilesInQuads" : "AmbientOcclusionTiles",
+        source,
+        "AoTilesVS",
+        inQuads ? "AoCompositeInQuadsPS" : "AoCompositePS"
+      ));
+    }
+    return mTileComposites[kind].get();
+  }
+
+  void AmbientOcclusionRenderer::BeginFrame()
+  {
+    mFrames.Begin();
+    for (View& view : mViews) {
+      if (view.history.Idle(mFrames.Now(), kViewRestFrames)) {
+        view = View{};
+      }
+    }
+  }
+
+  void AmbientOcclusionRenderer::ForgetFrames() noexcept
+  {
+    for (View& view : mViews) {
+      view = View{};
+    }
+  }
+
+  AmbientOcclusionRenderer::View* AmbientOcclusionRenderer::ViewOf(
+    const void* const camera
+  ) noexcept
+  {
+    for (View& view : mViews) {
+      if (view.history.Is(camera)) {
+        return &view;
+      }
+    }
+    for (View& view : mViews) {
+      if (view.history.Idle(mFrames.Now(), 2U)) {
+        return &view;
+      }
+    }
+    return nullptr;
   }
 
   bool AmbientOcclusionRenderer::PrepareTerrainShadows(
@@ -408,50 +649,16 @@ namespace moho
     return true;
   }
 
-  bool AmbientOcclusionRenderer::PreparePointPrograms()
+  bool AmbientOcclusionRenderer::PreparePointComposite()
   {
-    if (!mPointProgramsTried) {
-      mPointProgramsTried = true;
-      const std::string source = std::string("#define SCFA_RAY_QUERY 1\n#define SCFA_RAY_POINTS 1\n") +
-        kRayPointsShaderHelpers + kAmbientOcclusionShaderSource;
-      scfa::gal::GpuProgramDesc compute{};
-      compute.name = "AmbientOcclusionPoints";
-      compute.source = source.c_str();
-      compute.sourceBytes = source.size();
-      compute.computeEntry = "AoCS";
-      mPointCompute = mDevice->CreateGpuProgram(compute);
-
-      scfa::gal::GpuProgramDesc composite{};
-      composite.name = "AmbientOcclusionPointsComposite";
-      composite.source = source.c_str();
-      composite.sourceBytes = source.size();
-      composite.vertexEntry = "AoCompositeVS";
-      composite.pixelEntry = "AoCompositePS";
-      composite.blend = scfa::gal::GpuBlend::Multiply;
-      composite.colorWriteMask = 0x07U; // alpha is the glow amount and the water mask
-      composite.depthTest = false;
-      composite.depthWrite = false;
-      composite.cullBackFaces = false;
-      mPointComposite = mDevice->CreateGpuProgram(composite);
+    if (!mPointCompositeTried) {
+      mPointCompositeTried = true;
+      const std::string source = RayKernelSource(kAmbientOcclusionShaderSource, RayKernelPoints::Grid, 0U);
+      mPointComposite = mDevice->CreateGpuProgram(
+        CompositeDesc("AmbientOcclusionPointsComposite", source, "AoCompositeVS", "AoCompositePS")
+      );
     }
-    return mPointCompute != nullptr && mPointComposite != nullptr;
-  }
-
-  bool AmbientOcclusionRenderer::PrepareLayerProgram()
-  {
-    if (!mLayerProgramTried) {
-      mLayerProgramTried = true;
-      const std::string source =
-        std::string("#define SCFA_RAY_QUERY 1\n#define SCFA_RAY_POINTS 1\n#define SCFA_LIGHT_LAYER 1\n") +
-        kRayPointsShaderHelpers + kLightLayerShaderHelpers + kAmbientOcclusionShaderSource;
-      scfa::gal::GpuProgramDesc compute{};
-      compute.name = "AmbientOcclusionLayer";
-      compute.source = source.c_str();
-      compute.sourceBytes = source.size();
-      compute.computeEntry = "AoCS";
-      mLayerCompute = mDevice->CreateGpuProgram(compute);
-    }
-    return mLayerCompute != nullptr;
+    return mPointComposite != nullptr;
   }
 
   void AmbientOcclusionRenderer::Render(
@@ -502,21 +709,53 @@ namespace moho
     // Added in our engine implementation (ren_LightLayer): with the lamps or bounce light after it, the traced
     // occlusion goes into the layer their call draws.
     LightLayer& layer = LightLayer::Get();
-    scfa::gal::GpuBuffer* const layered =
-      (rayAo && layer.Wanted() && PrepareLayerProgram()) ? layer.TakeAmbient(camera, x, y, width, height) : nullptr;
+    // Added in our engine implementation: what the traced kernel leaves out without a change to the picture.
+    scfa::gal::GpuBuffer* const roofs = rayAo ? RayScene::Instance().RoofBuffer() : nullptr;
+    const std::uint32_t cuts =
+      (roofs != nullptr ? RayScene::RoofCuts() : 0U) | (rayAo && ren_AoReadOnce > 0 ? kRayCutReadOnce : 0U);
+    const auto kernelFor = [this, cuts](const RayKernelPoints points) {
+      return mKernels.For(*mDevice, "AmbientOcclusion", kAmbientOcclusionShaderSource, "AoCS", points, cuts);
+    };
+    scfa::gal::GpuProgram* kernel = nullptr;
+    if (rayAo && layer.Wanted()) {
+      kernel = kernelFor(RayKernelPoints::Layer);
+    }
+    scfa::gal::GpuBuffer* const layered = kernel != nullptr ? layer.TakeAmbient(camera, x, y, width, height) : nullptr;
     if (layered != nullptr) {
       grid = layer.Grid();
     } else if (rayAo) {
       const RayPointGrid wanted = REN_RayPointGrid(camera, x, y, width, height, mPointFrame++);
-      if (wanted.Coarse() && PreparePointPrograms()) {
-        grid = wanted;
+      kernel = nullptr;
+      if (wanted.Coarse() && PreparePointComposite()) {
+        kernel = kernelFor(RayKernelPoints::Grid);
+        if (kernel != nullptr) {
+          grid = wanted;
+        }
+      }
+      if (kernel == nullptr) {
+        kernel = kernelFor(RayKernelPoints::EverySecond);
       }
       mPointLog.Note("ambient light", grid, width, height);
+    }
+    if (kernel == nullptr && !rayAo) {
+      kernel = Probe();
+    }
+    if (kernel == nullptr) {
+      kernel = mCompute.get();
     }
     const bool coarse = grid.Coarse();
     const std::uint32_t samplesAcross = grid.across;
     const std::uint32_t samplesDown = grid.down;
     const std::uint32_t needed = samplesAcross * samplesDown;
+    const bool inQuads = ren_AoQuads > 0 && mQuadComposite != nullptr && QuadsShareSamples(x, y, 2, 0, 0);
+    // The standard kernel alone, whose work the two switches below cut.
+    const bool standard = kernel == mCompute.get() && !rayAo && !kernelOff && gtaoResult == nullptr;
+    // A picture drawn aside (a map's preview) leaves the last frames of the views alone.
+    const bool everyOther = standard && ren_AoEveryOther > 0 && !TemporalAA::Get().PreviewRender();
+    // Added in our engine implementation (ren_AoOpenTiles): the kernel marks what its points darken. A view that has to
+    // work out all points although ren_AoEveryOther is on (a preview, a third view) is drawn whole.
+    const bool openTiles = standard && ren_AoOpenTiles > 0 && everyOther == (ren_AoEveryOther > 0) &&
+      TileComposite(inQuads) != nullptr && Marking(everyOther) != nullptr;
     scfa::gal::GpuBuffer* terms = layered;
     if (layered != nullptr) {
       mTerms.Rest();
@@ -527,8 +766,13 @@ namespace moho
       );
       mTerms.Rest();
     } else {
-      // the terms, the distances of each sample's 2x2 pixels, GTAO's share (AoCS)
-      terms = mTerms.Use(*mDevice, "AmbientOcclusionTerms", 2U * sizeof(float), needed * 4U);
+      // the terms, the distances of each sample's 2x2 pixels, GTAO's share where it runs (AoCS) or the marks
+      terms = mTerms.Use(
+        *mDevice,
+        "AmbientOcclusionTerms",
+        2U * sizeof(float),
+        needed * (gtaoResult != nullptr ? 4U : 3U) + (openTiles ? AoMarkElements(samplesAcross, samplesDown) : 0U)
+      );
       mPointTerms.Rest();
     }
     if (terms == nullptr) {
@@ -611,6 +855,10 @@ namespace moho
       if (coarse || layered != nullptr) {
         std::copy(std::begin(grid.shader), std::end(grid.shader), constants.rayGrid);
       }
+      if (roofs != nullptr) {
+        constants.roofs = RayScene::Instance().Roofs().For(ren_AoRadius);
+        constants.closerRoofs = RayScene::Instance().Roofs().Closer(ren_AoRadius);
+      }
     }
 
     // Added in our engine implementation: GTAO's result, read at its own resolution (ShadowParams.yzw).
@@ -629,7 +877,7 @@ namespace moho
     }
 
     scfa::gal::GpuDispatch dispatch{};
-    dispatch.program = layered != nullptr ? mLayerCompute.get() : coarse ? mPointCompute.get() : mCompute.get();
+    dispatch.program = kernel;
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
     dispatch.bindings.writeBuffers[0] = terms;
@@ -641,9 +889,49 @@ namespace moho
       dispatch.bindings.readBuffers[1] = mHeights.get();
       dispatch.bindings.readBuffers[2] = mTerrainShadow.get();
     }
+    dispatch.bindings.readBuffers[3] = roofs;
     dispatch.bindings.readBoundDepth = true;
     dispatch.groupsX = (samplesAcross + 7U) / 8U;
     dispatch.groupsY = (samplesDown + 7U) / 8U;
+    bool marked = false;
+    if (openTiles && !everyOther) {
+      dispatch.program = Marking(false);
+      marked = true;
+    }
+    // Added in our engine implementation (ren_AoEveryOther): the standard kernel works out half of a view's points and
+    // takes the others from the view's last frame.
+    if (
+      scfa::gal::GpuProgram* const half = !everyOther ? nullptr
+        : openTiles                                   ? Marking(true)
+                                                      : EveryOther();
+      half != nullptr
+    ) {
+      if (View* const view = ViewOf(&camera); view != nullptr) {
+        const std::uint32_t halfAcross = AoHalfAcross(samplesAcross);
+        scfa::gal::GpuBuffer* points[2]{};
+        for (std::size_t i = 0; i < 2U; ++i) {
+          points[i] =
+            view->points[i].Use(*mDevice, "AmbientOcclusionKept", 2U * sizeof(float), halfAcross * samplesDown);
+        }
+        if (points[0] != nullptr && points[1] != nullptr) {
+          const AoTurn turn = view->history.Next(ViewWith(constants, camera, {x, y, width, height}), mFrames.Now());
+          std::ranges::copy(turn.lastFromHere, constants.lastFromHere);
+          std::ranges::copy(turn.step, constants.lastStep);
+          constants.lastStep[3] = turn.takesOver ? 1.0f : 0.0f;
+          constants.turn[0] = static_cast<float>(turn.turn);
+          dispatch.program = half;
+          marked = openTiles;
+          dispatch.bindings.writeBuffers[1] = points[turn.writes];
+          dispatch.bindings.readBuffers[3] = points[turn.writes ^ 1U];
+          dispatch.groupsX = (halfAcross + 7U) / 8U;
+        } else {
+          view->history.Forget();
+        }
+      }
+    }
+    if (marked) {
+      constants.eye[3] = mMarks.Next();
+    }
     {
       const scfa::gal::RenderProfileScope scope("AoKernel");
       mDevice->DispatchGpuProgram(dispatch);
@@ -653,12 +941,15 @@ namespace moho
     }
 
     scfa::gal::GpuDrawCall draw{};
-    draw.program = coarse ? mPointComposite.get() : mComposite.get();
+    draw.program = coarse ? mPointComposite.get()
+      : marked            ? TileComposite(inQuads)
+      : inQuads           ? mQuadComposite.get()
+                          : mComposite.get();
     draw.bindings.constants = &constants;
     draw.bindings.constantBytes = sizeof(constants);
     draw.bindings.readBuffers[0] = terms;
     draw.bindings.targets[1] = gtaoResult; // GTAO's result at its own size, for each pixel's own value
-    draw.vertexCountPerInstance = 3U;
+    draw.vertexCountPerInstance = marked ? AoTileVertices(samplesAcross, samplesDown) : 3U;
     draw.instanceCount = 1U;
     const scfa::gal::RenderProfileScope scope("AoComposite");
     mDevice->DrawGpuProgram(draw);

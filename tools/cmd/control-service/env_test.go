@@ -35,6 +35,7 @@ type fakeHost struct {
 	autoLobby   bool   // a public request starts its lobby at once
 	noJoinFor   int    // with autoLobby: this FAF id's seat gets no join line
 	echo        string // its RTT echo address, as server-host reports it
+	gameVersion int    // its game data's, as server-host reports it
 	maps        []hostMap
 	lobbies     []map[string]any
 	status      map[string]map[string]any
@@ -44,6 +45,7 @@ type fakeHost struct {
 	nextID      int
 	subs        map[string][]chan string // lobby id -> event stream subscribers
 	statusCalls int
+	refuseOps   bool // the lobbies refuse every op
 }
 
 func newFakeHost(t *testing.T, load float64) *fakeHost {
@@ -120,7 +122,7 @@ func (f *fakeHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		f.write(w, 200, map[string]any{"ok": true, "host": map[string]any{"name": "fake", "cpu_model": "Fake CPU",
 			"memory_mb": map[string]int{"total": 16000, "available": 12000}, "cpus": cpus, "lobbies": running,
-			"nodes": []any{map[string]any{"id": 0}}, "rtt_echo": f.echo}})
+			"nodes": []any{map[string]any{"id": 0}}, "rtt_echo": f.echo, "game_version": f.gameVersion}})
 	case p == "/api/v1/pool":
 		f.write(w, 200, map[string]any{"ok": true, "pool": map[string]any{"enabled": f.poolEnabled, "max_games": 4,
 			"access": f.poolAccess, "code": "c0de"}, "usage": map[string]any{"games": 0, "queued": len(f.requests)}})
@@ -195,6 +197,8 @@ func (f *fakeHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case sub == "" && r.Method == http.MethodDelete:
 			lobby["state"] = "stopped"
 			f.write(w, 200, map[string]any{"ok": true, "lobby": lobby})
+		case sub == "launch" && r.Method == http.MethodGet:
+			f.write(w, 200, map[string]any{"ok": true, "launch": "MatchSeed = 7"})
 		case sub == "api/v1/status":
 			f.statusCalls++
 			f.write(w, 200, f.status[id])
@@ -203,6 +207,10 @@ func (f *fakeHost) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		case strings.HasPrefix(sub, "api/v1/ops/"):
 			body, _ := io.ReadAll(r.Body)
 			f.ops = append(f.ops, strings.TrimPrefix(sub, "api/v1/ops/")+" "+string(body))
+			if f.refuseOps {
+				f.write(w, 409, map[string]any{"ok": false, "error": "no launch waits for a game server"})
+				return
+			}
 			f.write(w, 200, map[string]any{"ok": true})
 		case sub == "api/v1/events":
 			c := make(chan string, 16)
@@ -252,7 +260,13 @@ func (f *fakeHost) public(w http.ResponseWriter, r *http.Request, rest string) {
 			raw, _ := json.Marshal(req["seats"])
 			var in []map[string]any
 			_ = json.Unmarshal(raw, &in)
+			if req["launch"] != nil { // a lobby's launch names its own seats
+				in = []map[string]any{{"kind": "human", "uid": float64(uidPlayerA)}, {"kind": "human", "uid": 1001.0}}
+			}
 			for i, s := range in {
+				if s["uid"] == nil && req["lobby_only"] == true {
+					s["uid"], s["open"] = float64(1000+i), true
+				}
 				s["seat"], s["join"] = i+1, fmt.Sprintf("/connectserver 203.0.113.5:27200 /servertoken t%d /serveruid %v", i+1, s["uid"])
 				if uid, _ := s["uid"].(float64); f.noJoinFor != 0 && int(uid) == f.noJoinFor {
 					delete(s, "join")

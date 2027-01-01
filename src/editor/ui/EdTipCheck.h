@@ -29,10 +29,14 @@ namespace scfa::editor
     float y = 0.0f;
   };
 
-  /** Pure: the grid points over each rectangle, `step` apart, half a step in from its edges. */
+  /**
+   * Pure: the grid points over each rectangle, `step` apart, half a step in from its edges.
+   */
   [[nodiscard]] std::vector<TipPoint> TipCheckPoints(const std::vector<TipRect>& rects, float step);
 
-  /** Pure: what the check saw per control (by ImGui id): hovered where, and whether any hover showed a tooltip. */
+  /**
+   * Pure: what the check saw per control (by ImGui id): hovered where, and whether any hover showed a tooltip.
+   */
   class TipTally
   {
   public:
@@ -57,7 +61,9 @@ namespace scfa::editor
     std::vector<Control> mControls;
   };
 
-  /** The check in a run: start, a point before each frame, the result after it. */
+  /**
+   * The check in a run: start, a point before each frame, the result after it.
+   */
   class EdTipCheck
   {
   public:
@@ -70,9 +76,13 @@ namespace scfa::editor
     {
       return mState == State::Done;
     }
-    /** Before ImGui::NewFrame: the next point fed as ImGui's mouse. */
+    /**
+     * Before ImGui::NewFrame: the next point fed as ImGui's mouse.
+     */
     void BeforeNewFrame();
-    /** After ImGui::Render: what this frame's point hovered; the summary in the log when the last point is done. */
+    /**
+     * After ImGui::Render: what this frame's point hovered; the summary in the log when the last point is done.
+     */
     void AfterRender();
 
   private:

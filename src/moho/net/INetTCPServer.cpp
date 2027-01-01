@@ -55,10 +55,5 @@ INetTCPServer* moho::NET_CreateTCPServer(
     return nullptr;
   }
 
-  const auto impl = new (std::nothrow) CNetTCPServerImpl(sock);
-  if (!impl) {
-    // FA/Moho behavior: allocation failure returns null without closing `sock`.
-    return nullptr;
-  }
-  return impl;
+  return platform::net::SocketOwner(sock).GiveTo<CNetTCPServerImpl>();
 }

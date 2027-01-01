@@ -51,7 +51,9 @@ namespace scfa::gal::d3d11::scan
     return at;
   }
 
-  /** `\b(keyword)\s+(\w+)`, where `tail` may go on from the name's end. Returns the match's end, or npos. */
+  /**
+   * `\b(keyword)\s+(\w+)`, where `tail` may go on from the name's end. Returns the match's end, or npos.
+   */
   template <typename Tail>
   [[nodiscard]] std::size_t MatchKeywordName(
     const std::string_view text,
@@ -74,7 +76,9 @@ namespace scfa::gal::d3d11::scan
     return tail(nameEnd);
   }
 
-  /** Calls `visit(position)` for each `\bkeyword` from `from` on and goes on where it says, or stops at npos. */
+  /**
+   * Calls `visit(position)` for each `\bkeyword` from `from` on and goes on where it says, or stops at npos.
+   */
   template <typename Visit>
   void ForEachKeyword(
     const std::string_view text,
@@ -96,7 +100,9 @@ namespace scfa::gal::d3d11::scan
     }
   }
 
-  /** `\bstruct\s+(\w+)`: `visit(name)`. */
+  /**
+   * `\bstruct\s+(\w+)`: `visit(name)`.
+   */
   template <typename Visit>
   void ForEachStructName(
     const std::string_view text,
@@ -116,7 +122,9 @@ namespace scfa::gal::d3d11::scan
     });
   }
 
-  /** `\bstruct\s+(\w+)\s*\{`: `visit(name, position of the brace)`. */
+  /**
+   * `\bstruct\s+(\w+)\s*\{`: `visit(name, position of the brace)`.
+   */
   template <typename Visit>
   void ForEachStructHead(
     const std::string_view text,
@@ -137,7 +145,9 @@ namespace scfa::gal::d3d11::scan
     });
   }
 
-  /** `technique1[01]` at `at`. */
+  /**
+   * `technique1[01]` at `at`.
+   */
   [[nodiscard]] inline bool IsTechniqueKeyword(
     const std::string_view text,
     const std::size_t at
@@ -146,7 +156,9 @@ namespace scfa::gal::d3d11::scan
     return at + 11U <= text.size() && (text[at + 10U] == '0' || text[at + 10U] == '1');
   }
 
-  /** `\btechnique1[01]\s+(\w+)`: `visit(name)`. */
+  /**
+   * `\btechnique1[01]\s+(\w+)`: `visit(name)`.
+   */
   template <typename Visit>
   void ForEachTechniqueName(
     const std::string_view text,
@@ -169,7 +181,9 @@ namespace scfa::gal::d3d11::scan
     });
   }
 
-  /** `(\btechnique1[01]\s+)scfa_NAME\b` replaced by `$1NAME`, everywhere. */
+  /**
+   * `(\btechnique1[01]\s+)scfa_NAME\b` replaced by `$1NAME`, everywhere.
+   */
   [[nodiscard]] inline std::string RestoreRenamedTechnique(
     const std::string_view text,
     const std::string_view name
@@ -201,7 +215,9 @@ namespace scfa::gal::d3d11::scan
     return result;
   }
 
-  /** `\btechnique1[01]\s+(\w+)\s*(<(?:[^>"]|"[^"]*")*>)?\s*\{` from `from`, which counts as a word boundary. */
+  /**
+   * `\btechnique1[01]\s+(\w+)\s*(<(?:[^>"]|"[^"]*")*>)?\s*\{` from `from`, which counts as a word boundary.
+   */
   [[nodiscard]] inline bool FindTechniqueHead(
     const std::string_view text,
     const std::size_t from,
@@ -247,7 +263,9 @@ namespace scfa::gal::d3d11::scan
     return found;
   }
 
-  /** `\b(BlendState|DepthStencilState|RasterizerState)\s+(\w+)\s*\{`: `visit(kind, name, position of the brace)`. */
+  /**
+   * `\b(BlendState|DepthStencilState|RasterizerState)\s+(\w+)\s*\{`: `visit(kind, name, position of the brace)`.
+   */
   template <typename Visit>
   void ForEachStateDeclaration(
     const std::string_view text,
@@ -350,7 +368,9 @@ namespace scfa::gal::d3d11::scan
     }
   }
 
-  /** Whether `\b\w+\s+FUNCTION\s*\([^;{]*\)\s*(:\s*\w+\s*)?\{` is in `text`. */
+  /**
+   * Whether `\b\w+\s+FUNCTION\s*\([^;{]*\)\s*(:\s*\w+\s*)?\{` is in `text`.
+   */
   [[nodiscard]] inline bool HasFunctionDefinition(
     const std::string_view text,
     const std::string_view function

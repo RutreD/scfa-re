@@ -18,11 +18,15 @@ namespace moho
   namespace
   {
     constexpr float kHeightWordScale = 0.0078125f;
-    /// A body's Deep and Abyss below its level when neither the body nor the sea gives them.
+    /**
+     * A body's Deep and Abyss below its level when neither the body nor the sea gives them.
+     */
     constexpr float kDefaultDeepBelow = 2.5f;
     constexpr float kDefaultAbyssBelow = 15.0f;
 
-    /// A number field of `table`, or `fallback` when it is missing or not a number.
+    /**
+     * A number field of `table`, or `fallback` when it is missing or not a number.
+     */
     [[nodiscard]] float NumberField(
       const LuaPlus::LuaObject& table,
       const char* const name,
@@ -38,7 +42,9 @@ namespace moho
       return isNumber ? static_cast<float>(value.GetNumber()) : fallback;
     }
 
-    /// `{ a, b, ... }` with `count` numbers, into `out`; false when it is not that.
+    /**
+     * `{ a, b, ... }` with `count` numbers, into `out`; false when it is not that.
+     */
     [[nodiscard]] bool NumberList(
       const LuaPlus::LuaObject& list,
       float* const out,

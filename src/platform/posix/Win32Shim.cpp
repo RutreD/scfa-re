@@ -25,7 +25,6 @@
 #include <cstring>
 #include <ctime>
 #include <filesystem>
-#include <fstream>
 #include <iterator>
 #include <memory>
 #include <mutex>
@@ -37,6 +36,7 @@
 
 #include "platform/CommandLineQuote.h"
 #include "platform/FpControl.h"
+#include "platform/posix/Freedesktop.h"
 #include "platform/posix/SystemPosix.h"
 
 #include <dirent.h>
@@ -129,7 +129,9 @@ namespace
     tLastError = ErrnoToWin32(errno);
   }
 
-  /// UTF-8 of a wide (UTF-32 on Linux) path.
+  /**
+   * UTF-8 of a wide (UTF-32 on Linux) path.
+   */
   [[nodiscard]] std::string NarrowPath(
     const wchar_t* const path
   )
@@ -159,7 +161,9 @@ namespace
     return out;
   }
 
-  /// The wide (UTF-32) form of a UTF-8 string.
+  /**
+   * The wide (UTF-32) form of a UTF-8 string.
+   */
   [[nodiscard]] std::wstring WidenUtf8(
     const std::string& text
   )
@@ -188,8 +192,10 @@ namespace
     return out;
   }
 
-  /// Where NextCodePoint puts a byte that isn't UTF-8: past Unicode, so it folds to nothing and
-  /// matches only itself (a Latin-1 name on disk is no UTF-8 letter).
+  /**
+   * Where NextCodePoint puts a byte that isn't UTF-8: past Unicode, so it folds to nothing and
+   * matches only itself (a Latin-1 name on disk is no UTF-8 letter).
+   */
   constexpr std::uint32_t kNotUtf8Byte = 0x110000u;
 
   /**
@@ -247,8 +253,10 @@ namespace
     std::uint16_t upper;
   };
 
-  /// Windows' upper-case table, the one NTFS compares names by ($UpCase): every BMP letter from
-  /// U+0080 whose upper case differs (tools/linux/ntfs_upcase_table.py).
+  /**
+   * Windows' upper-case table, the one NTFS compares names by ($UpCase): every BMP letter from
+   * U+0080 whose upper case differs (tests/core/NtfsUpcaseWindowsTests.cpp compares it with Windows).
+   */
   constexpr NtfsCasePair kNtfsUpcase[] = {
 #include "platform/posix/NtfsUpcaseTable.inc"
   };
@@ -267,6 +275,14 @@ namespace
   /**
    * A letter as NTFS compares names, by its upper case: Windows' own table, which is narrower than Unicode's ('ı', 'ſ',
    * 'µ', 'ς', 'ǅ', Georgian and Cherokee letters keep their own case there), and ASCII folded here.
+   *
+   * GUARDED(sim-parity): a file is found whatever the case of its name.
+   * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/files-and-paths.md#case-of-a-name
+   * - **Differs:** Windows and most Macs ignore the case, Linux and Android do not.
+   * - **Right:** the file that Windows finds.
+   * - **Use:** the engine's file functions, which come here.
+   * - **Never:** open or std::filesystem with a name out of a script or a map.
+   * - **Test:** VfsMixedCase.ListsEveryFileOfTheMod
    */
   [[nodiscard]] std::uint32_t NtfsUpcase(
     const std::uint32_t c
@@ -352,7 +368,9 @@ namespace
     return *p == '\0';
   }
 
-  // Plan WPR.23: the `--path-spelling` file, and the pairs it already holds.
+  /**
+   * Plan WPR.23: the `--path-spelling` file, and the pairs it already holds.
+   */
   std::atomic<std::FILE*> sPathSpellingTrace{nullptr};
   std::mutex sPathSpellingLock;
   std::unordered_set<std::string> sPathSpellingSeen;
@@ -455,7 +473,9 @@ namespace
     return ResolveCase(std::move(out));
   }
 
-  /// Every HANDLE this file hands out points at one of these.
+  /**
+   * Every HANDLE this file hands out points at one of these.
+   */
   struct ShimHandle
   {
     enum class Kind
@@ -478,7 +498,9 @@ namespace
     const Kind kind;
   };
 
-  /// An event (manual or auto reset), a semaphore or a mutex: the objects the engine waits on.
+  /**
+   * An event (manual or auto reset), a semaphore or a mutex: the objects the engine waits on.
+   */
   struct WaitObject final : ShimHandle
   {
     using ShimHandle::ShimHandle;
@@ -499,7 +521,9 @@ namespace
       return count > 0;
     }
 
-    /// Takes the object (auto-reset events, semaphores and mutexes are consumed).
+    /**
+     * Takes the object (auto-reset events, semaphores and mutexes are consumed).
+     */
     void AcquireLocked() noexcept
     {
       switch (kind) {
@@ -541,7 +565,9 @@ namespace
     int fd = -1;
   };
 
-  /// A file mapping: its own descriptor of the file and the file's size when it was made.
+  /**
+   * A file mapping: its own descriptor of the file and the file's size when it was made.
+   */
   struct MappingObject final : ShimHandle
   {
     MappingObject() noexcept
@@ -558,7 +584,9 @@ namespace
     std::size_t size = 0;
   };
 
-  /// One thread's queued asynchronous procedure calls.
+  /**
+   * One thread's queued asynchronous procedure calls.
+   */
   struct ApcQueue
   {
     std::mutex mutex;
@@ -566,7 +594,9 @@ namespace
     std::deque<std::pair<PAPCFUNC, ULONG_PTR>> calls;
   };
 
-  /// Every thread's APC queue, by thread id; made by the thread itself or by OpenThread.
+  /**
+   * Every thread's APC queue, by thread id; made by the thread itself or by OpenThread.
+   */
   std::mutex gApcQueuesLock;
   std::unordered_map<DWORD, std::shared_ptr<ApcQueue>> gApcQueues;
 
@@ -582,7 +612,9 @@ namespace
     return queue;
   }
 
-  /// The calling thread's queue, dropped from the registry when the thread exits.
+  /**
+   * The calling thread's queue, dropped from the registry when the thread exits.
+   */
   struct CurrentThreadApcQueue
   {
     DWORD threadId = 0;
@@ -610,7 +642,9 @@ namespace
     return *current.queue;
   }
 
-  /// Runs the calling thread's queued calls; true when there was at least one.
+  /**
+   * Runs the calling thread's queued calls; true when there was at least one.
+   */
   bool RunQueuedApcs()
   {
     ApcQueue& queue = CurrentApcQueue();
@@ -630,7 +664,9 @@ namespace
     }
   }
 
-  /// A thread opened by OpenThread: the queue its APCs go to.
+  /**
+   * A thread opened by OpenThread: the queue its APCs go to.
+   */
   struct ThreadObject final : ShimHandle
   {
     ThreadObject() noexcept
@@ -641,20 +677,24 @@ namespace
     std::shared_ptr<ApcQueue> queue;
   };
 
-  /// The length of every view MapViewOfFile handed out, for UnmapViewOfFile.
+  /**
+   * The length of every view MapViewOfFile handed out, for UnmapViewOfFile.
+   */
   std::mutex gViewLock;
   std::vector<std::pair<const void*, std::size_t>> gViews;
 
   const HANDLE kCurrentThreadPseudoHandle = reinterpret_cast<HANDLE>(static_cast<std::intptr_t>(-2));
   const HANDLE kCurrentProcessPseudoHandle = reinterpret_cast<HANDLE>(static_cast<std::intptr_t>(-1));
 
-  /// The open handles, as Windows keeps them: a HANDLE is its object's address, this table holds one
-  /// reference and every call that uses a handle holds another while it runs. A closed handle then
-  /// fails with ERROR_INVALID_HANDLE instead of reaching freed memory (a connector thread may still
-  /// signal an event its owner has closed, as ~CSimDriver does before its client manager stops), and an
-  /// object another thread is waiting on or signalling lives until that call returns.
-  /// Built on first use and never destroyed: static constructors in other files create events before
-  /// this file's globals would exist, and threads may still signal while the process exits.
+  /**
+   * The open handles, as Windows keeps them: a HANDLE is its object's address, this table holds one
+   * reference and every call that uses a handle holds another while it runs. A closed handle then
+   * fails with ERROR_INVALID_HANDLE instead of reaching freed memory (a connector thread may still
+   * signal an event its owner has closed, as ~CSimDriver does before its client manager stops), and an
+   * object another thread is waiting on or signalling lives until that call returns.
+   * Built on first use and never destroyed: static constructors in other files create events before
+   * this file's globals would exist, and threads may still signal while the process exits.
+   */
   struct HandleTable
   {
     std::shared_mutex lock;
@@ -1422,7 +1462,9 @@ void SetLastError(
   tLastError = error;
 }
 
-/// The process's CPU set and every online CPU, both read at once (CurrentCpuMasks); CPUs above 63 are left out.
+/**
+ * The process's CPU set and every online CPU, both read at once (CurrentCpuMasks); CPUs above 63 are left out.
+ */
 BOOL GetProcessAffinityMask(
   HANDLE,
   DWORD_PTR* const processMask,
@@ -1477,11 +1519,22 @@ void OutputDebugStringW(
 }
 
 BOOL SetThreadPriority(
-  HANDLE,
-  int
+  const HANDLE thread,
+  const int priority
 )
 {
-  // A scheduling hint; the server keeps the default policy.
+  using platform::posix::ThreadWork;
+  if (thread != kCurrentThreadPseudoHandle) {
+    tLastError = ERROR_INVALID_PARAMETER;
+    return FALSE;
+  }
+  const ThreadWork work = priority > THREAD_PRIORITY_NORMAL ? ThreadWork::Frame
+    : priority == THREAD_PRIORITY_NORMAL                    ? ThreadWork::Sim
+                                                            : ThreadWork::Loader;
+  if (!platform::posix::SetThreadWork(work)) {
+    tLastError = ERROR_ACCESS_DENIED;
+    return FALSE;
+  }
   return TRUE;
 }
 
@@ -2243,52 +2296,6 @@ BOOL SetProcessAffinityMask(
   return TRUE;
 }
 
-namespace
-{
-  /**
-   * The folder xdg-user-dirs names for `key` (XDG_DOCUMENTS_DIR, XDG_DESKTOP_DIR), read as `xdg-user-dir` reads it:
-   * `<configHome>/user-dirs.dirs` holds shell lines KEY="$HOME/<path>" or KEY="/<path>", and the last one wins.
-   */
-  [[nodiscard]] std::string XdgUserDirectory(
-    const std::string& home,
-    const std::string& configHome,
-    const char* const key
-  )
-  {
-    std::string found;
-    const std::string prefix = std::string(key) + "=";
-    std::ifstream file(configHome + "/user-dirs.dirs");
-    for (std::string line; std::getline(file, line);) {
-      const std::size_t start = line.find_first_not_of(" \t");
-      if (start == std::string::npos || line.compare(start, prefix.size(), prefix) != 0) {
-        continue;
-      }
-      std::string value = line.substr(start + prefix.size());
-      while (!value.empty() && (value.back() == '\r' || value.back() == ' ' || value.back() == '\t')) {
-        value.pop_back();
-      }
-      if (value.size() >= 2 && value.front() == '"' && value.back() == '"') {
-        value = value.substr(1, value.size() - 2);
-      }
-      if (value.starts_with("$HOME") && (value.size() == 5 || value[5] == '/')) {
-        found = home + value.substr(5);
-      } else if (!value.empty() && value[0] == '/') {
-        found = value;
-      }
-    }
-    if (found.empty()) {
-      const char* const environment = std::getenv(key);
-      if (environment != nullptr && environment[0] == '/') {
-        found = environment;
-      }
-    }
-    while (found.size() > 1 && found.back() == '/') {
-      found.pop_back();
-    }
-    return found;
-  }
-} // namespace
-
 HRESULT SHGetFolderPathW(
   HWND,
   const int folder,
@@ -2304,14 +2311,6 @@ HRESULT SHGetFolderPathW(
   if (home == nullptr || home[0] == '\0') {
     return E_FAIL;
   }
-  const auto fromEnvironment = [home](const char* const variable, const char* const fallback) {
-    const char* const value = std::getenv(variable);
-    return value != nullptr && value[0] == '/' ? std::string(value) : std::string(home) + fallback;
-  };
-  const auto userDirectory = [&](const char* const key, const char* const fallback) {
-    const std::string named = XdgUserDirectory(home, fromEnvironment("XDG_CONFIG_HOME", "/.config"), key);
-    return named.empty() ? std::string(home) + fallback : named;
-  };
   const int kind = folder & ~CSIDL_FLAG_CREATE;
   std::string resolved;
   switch (kind) {
@@ -2324,18 +2323,18 @@ HRESULT SHGetFolderPathW(
     break;
 #else
   case CSIDL_LOCAL_APPDATA:
-    resolved = fromEnvironment("XDG_DATA_HOME", "/.local/share");
+    resolved = platform::posix::XdgBaseDirectory(home, "XDG_DATA_HOME", "/.local/share");
     break;
   case CSIDL_APPDATA:
-    resolved = fromEnvironment("XDG_CONFIG_HOME", "/.config");
+    resolved = platform::posix::XdgBaseDirectory(home, "XDG_CONFIG_HOME", "/.config");
     break;
 #endif
   case CSIDL_PERSONAL:
-    resolved = userDirectory("XDG_DOCUMENTS_DIR", "/Documents");
+    resolved = platform::posix::XdgUserDirectory(home, "XDG_DOCUMENTS_DIR", "/Documents");
     break;
   case CSIDL_DESKTOP:
   case CSIDL_DESKTOPDIRECTORY:
-    resolved = userDirectory("XDG_DESKTOP_DIR", "/Desktop");
+    resolved = platform::posix::XdgUserDirectory(home, "XDG_DESKTOP_DIR", "/Desktop");
     break;
   default:
     return E_FAIL;
@@ -2361,7 +2360,9 @@ HRESULT SHGetFolderPathW(
 namespace
 {
 #if !SCFA_PLATFORM_MACOS // the freedesktop.org trash, which no macOS program lists
-  /// A path as a `file://` URL's path: every byte but unreserved characters and '/' as %XX.
+  /**
+   * A path as a `file://` URL's path: every byte but unreserved characters and '/' as %XX.
+   */
   [[nodiscard]] std::string TrashInfoPath(
     const std::string& path
   )
@@ -2495,7 +2496,9 @@ namespace
     return platform::posix::MountPoints();
   }
 
-  /// Whether `folder` is `point`'s folder or `point` itself is below `folder`.
+  /**
+   * Whether `folder` is `point`'s folder or `point` itself is below `folder`.
+   */
   [[nodiscard]] bool IsBelow(
     const std::string& point,
     const std::string& folder
@@ -2506,7 +2509,9 @@ namespace
       : point.size() > folder.size() && point.compare(0, folder.size(), folder) == 0 && point[folder.size()] == '/';
   }
 
-  /// Whether a file system is mounted at `real` (resolved, no trailing '/') or anywhere below it.
+  /**
+   * Whether a file system is mounted at `real` (resolved, no trailing '/') or anywhere below it.
+   */
   [[nodiscard]] bool HoldsAMount(
     const std::string& real
   )
@@ -2520,7 +2525,9 @@ namespace
   }
 
 #if SCFA_PLATFORM_MACOS // NSFileManager's trashItem
-  /// FOF_ALLOWUNDO's recycle bin: the Trash that Finder lists.
+  /**
+   * FOF_ALLOWUNDO's recycle bin: the Trash that Finder lists.
+   */
   [[nodiscard]] bool MoveToTrash(
     const std::string& path
   )
@@ -2529,7 +2536,9 @@ namespace
     return !platform::posix::MoveToSystemTrash(std::filesystem::absolute(path, error).string()).empty();
   }
 #else
-  /// The mount point holding `absolute`: the longest one of the mount table that is a folder of it.
+  /**
+   * The mount point holding `absolute`: the longest one of the mount table that is a folder of it.
+   */
   [[nodiscard]] std::string MountPointOf(
     const std::string& absolute
   )
@@ -2579,7 +2588,9 @@ namespace
     return "/";
   }
 
-  /// A folder the user owns, made with mode 0700 when missing; false for a symbolic link or another's.
+  /**
+   * A folder the user owns, made with mode 0700 when missing; false for a symbolic link or another's.
+   */
   [[nodiscard]] bool OwnTrashFolder(
     const std::string& folder
   )
@@ -2694,7 +2705,9 @@ namespace
   }
 #endif
 
-  /// One FO_DELETE source (a file or a folder with all it holds), as found on disk.
+  /**
+   * One FO_DELETE source (a file or a folder with all it holds), as found on disk.
+   */
   [[nodiscard]] DWORD ShellDeleteOne(
     const std::string& path,
     const bool allowUndo
@@ -2780,7 +2793,9 @@ namespace
     return static_cast<int>(result);
   }
 
-  /// The paths of a double-null-terminated SHFileOperation list.
+  /**
+   * The paths of a double-null-terminated SHFileOperation list.
+   */
   template <class Char, class Narrow>
   [[nodiscard]] std::vector<std::string> ShellSources(
     const Char* list,
@@ -3121,7 +3136,9 @@ namespace
     return (static_cast<std::uint64_t>(in.dwHighDateTime) << 32) | in.dwLowDateTime;
   }
 
-  /** Whole seconds from 1970 to `ticks`, rounded down: an instant before 1970 gives a negative count. */
+  /**
+   * Whole seconds from 1970 to `ticks`, rounded down: an instant before 1970 gives a negative count.
+   */
   [[nodiscard]] std::time_t UnixSeconds(
     const std::uint64_t ticks
   ) noexcept
@@ -3257,7 +3274,9 @@ BOOL GetFileAttributesExW(
 
 namespace
 {
-  // One FindFirstFileA search: the folder and the wildcard its entries are matched against.
+  /**
+   * One FindFirstFileA search: the folder and the wildcard its entries are matched against.
+   */
   struct Win32FindSearch
   {
     DIR* directory = nullptr;
@@ -3265,7 +3284,9 @@ namespace
     std::string pattern; // the last component of the request, '*' and '?' wildcards
   };
 
-  // The next entry of `search` that matches its pattern, case-insensitively as on Windows.
+  /**
+   * The next entry of `search` that matches its pattern, case-insensitively as on Windows.
+   */
   [[nodiscard]] bool NextMatch(
     Win32FindSearch& search,
     WIN32_FIND_DATAA* const found
@@ -3534,7 +3555,9 @@ int _snprintf(
 
 namespace
 {
-  /// One `_findfirst64` search: the matches, sorted, and the next one to hand out.
+  /**
+   * One `_findfirst64` search: the matches, sorted, and the next one to hand out.
+   */
   struct FindSearch
   {
     std::vector<__finddata64_t> matches;
@@ -3643,9 +3666,11 @@ int _findclose(
   return 0;
 }
 
-// The MSVC CRT's copies of the command line (moho::CFG_GetArgs and the startup helpers read
-// them). glibc passes argc and argv to the initialisers in .init_array, so they are set before
-// any of the engine's static initialisers or main run.
+/**
+ * The MSVC CRT's copies of the command line (moho::CFG_GetArgs and the startup helpers read
+ * them). glibc passes argc and argv to the initialisers in .init_array, so they are set before
+ * any of the engine's static initialisers or main run.
+ */
 int __argc = 0;
 char** __argv = nullptr;
 

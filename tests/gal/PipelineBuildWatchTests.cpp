@@ -33,7 +33,9 @@ namespace
       std::filesystem::remove(mPath);
     }
 
-    /** A run that ends while the driver builds `line`. */
+    /**
+     * A run that ends while the driver builds `line`.
+     */
     void RunThatEndsIn(
       const std::string& line
     ) const

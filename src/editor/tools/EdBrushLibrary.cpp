@@ -86,7 +86,9 @@ namespace scfa::editor
 
   namespace
   {
-    // FAF Studio's gen_brush_masks.py, as it is.
+    /**
+     * FAF Studio's gen_brush_masks.py, as it is.
+     */
     double Smooth(
       const double a,
       const double b,

@@ -61,24 +61,30 @@ namespace moho
     char mMagic[4]; // "MODL"
     std::uint32_t mVersion;
     std::uint32_t mBoneTableOffset;
-    /// Skinned bone count - the number of bones a pose blends and the number of
-    /// GPU skinning-palette slots one instance of this mesh occupies.
-    /// `MeshBatch::Initialize` seeds `mBoneCount` from here, and
-    /// `MeshInstance::UpdateInterpolatedFields` passes it to
-    /// `CAniPose::InterpolatePose`. Distinct from
-    /// `mBoneTotalCount`, which also counts attachment bones; their
-    /// difference is `MeshBatch::mAttachCount`.
+    /**
+     * Skinned bone count - the number of bones a pose blends and the number of
+     * GPU skinning-palette slots one instance of this mesh occupies.
+     * `MeshBatch::Initialize` seeds `mBoneCount` from here, and
+     * `MeshInstance::UpdateInterpolatedFields` passes it to
+     * `CAniPose::InterpolatePose`. Distinct from
+     * `mBoneTotalCount`, which also counts attachment bones; their
+     * difference is `MeshBatch::mAttachCount`.
+     */
     std::uint32_t mSkinBoneCount;
     std::uint32_t mVertexOffset; // byte offset of the SScmVertex array
     std::uint32_t mExtraVertexOffset;
     std::uint32_t mVertexCount;
     std::uint32_t mIndexDataOffset; // SCM 16-bit index-data offset
-    /// 16-bit index count; the triangle count is this divided by three (then
-    /// the signed magic-divide by 3).
+    /**
+     * 16-bit index count; the triangle count is this divided by three (then
+     * the signed magic-divide by 3).
+     */
     std::uint32_t mIndexCount;
     std::uint32_t mInfoOffset;
     std::uint32_t mInfoCount;
-    /// Total bone-table entries, skinned bones plus attachment bones.
+    /**
+     * Total bone-table entries, skinned bones plus attachment bones.
+     */
     std::uint32_t mBoneTotalCount;
   };
 
@@ -92,7 +98,12 @@ namespace moho
 
   namespace scm_file
   {
-    /// Base pointer of the packed SCM vertex records inside the file image.
+    inline constexpr std::size_t kBoneNamesAt = 0x40u;     // after the fixed 0x40-byte header
+    inline constexpr std::size_t kBoneRecordBytes = 0x6Cu; // `SScmBoneRecord` (CAniSkel.cpp)
+
+    /**
+     * Base pointer of the packed SCM vertex records inside the file image.
+     */
     [[nodiscard]] inline const SScmVertex* GetVertices(
       const SScmFile& file
     ) noexcept
@@ -101,7 +112,9 @@ namespace moho
       return reinterpret_cast<const SScmVertex*>(fileBase + file.mVertexOffset);
     }
 
-    /// Base pointer of the packed 16-bit SCM index buffer inside the file image.
+    /**
+     * Base pointer of the packed 16-bit SCM index buffer inside the file image.
+     */
     [[nodiscard]] inline const std::uint16_t* GetIndices(
       const SScmFile& file
     ) noexcept
@@ -110,15 +123,23 @@ namespace moho
       return reinterpret_cast<const std::uint16_t*>(fileBase + file.mIndexDataOffset);
     }
 
-    /// Base pointer of the packed SCM bone-name string block, which starts immediately after the fixed 0x40-byte
-    /// on-disk header. File-image blob access, same as `GetVertices`/`GetIndices`.
+    /**
+     * Base pointer of the packed SCM bone-name string block, which starts immediately after the fixed 0x40-byte
+     * on-disk header. File-image blob access, same as `GetVertices`/`GetIndices`.
+     */
     [[nodiscard]] inline const char* GetBoneNames(
       const SScmFile& file
     ) noexcept
     {
       const auto* const fileBase = reinterpret_cast<const std::uint8_t*>(&file);
-      return reinterpret_cast<const char*>(fileBase + 0x40);
+      return reinterpret_cast<const char*>(fileBase + kBoneNamesAt);
     }
+
+    /**
+     * Added in our engine implementation (https://github.com/Draiget/scfa-re/issues/1000): whether a `.scm` of `size`
+     * bytes holds every bone, name, vertex and index that its header, vertices and indices name. No reader looks again.
+     */
+    [[nodiscard]] bool FileHoldsAll(const char* bytes, std::size_t size) noexcept;
 
     /**
      * Fills one scratch vector with a pointer per bone into the SCM bone-name string block, which starts at file offset

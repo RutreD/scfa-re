@@ -30,7 +30,7 @@
                "^cmake/ScfaStartOrder\\.cmake$", "^tests/registry/"]},
     {"name": "simulation",
      "paths": ["^src/moho/(sim|unit|entity|command|collision|projectile|vision|script)/"]},
-    {"name": "replay runtime", "paths": ["^src/headless/", "^tests/replay", "^tools/replay-parity/"]},
+    {"name": "replay runtime", "paths": ["^src/headless/", "^tests/replay", "^tools/replay(-parity|s)/"]},
     {"name": "wire and transport", "paths": ["^src/moho/net/", "^src/remote/(net|wire)/", "^src/netlink/",
                                              "^tests/(net|netcore|netlink)/"]},
     {"name": "dedicated server", "paths": ["^src/server/", "^tests/server/"]},

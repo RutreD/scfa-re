@@ -457,14 +457,17 @@ The defaults:
 
 - Ctrl+N/O/S;
 - Ctrl+Z and Ctrl+Y or Ctrl+Shift+Z;
-- Delete;
+- Delete or Ctrl+Backspace;
 - Ctrl+C/V/D (copy, paste at the cursor, a copy 8 units beside);
 - 1 to 8 the tools (the strip shows each tool's key);
-- Home frames the map;
+- Home or Shift+F frames the map;
 - Ctrl+= / Ctrl+- / Ctrl+0 the panels' scale;
 - Ctrl+K or Ctrl+Shift+P the palette;
-- F5 Play/Stop;
-- F6 the editor's view during a play.
+- F5 or Alt+Shift+G Play/Stop, Pause or Alt+Shift+B its pause;
+- F6 or Alt+Shift+V the editor's view during a play;
+- F1 or Shift+/ Help.
+
+Each command with a default key has one that a small keyboard has, too: [Keyboard](KEYBOARD.md#the-editor).
 
 The view's own keys (W/A/S/D and the arrows move the camera, Shift faster, Q/E turn the selected props, Enter/Backspace/Escape for decal paths and water outlines) aren't commands yet.
 

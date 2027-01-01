@@ -12,7 +12,6 @@ The tools behind [docs/measurements/NETWORK_COMPARISON.md](../../docs/measuremen
 | `charts.py` | The SVG charts of the comparison from summarized run folders. |
 | `adapter_client.py` | The adapter designs: the FAF client's part for one player, over FAF's ICE adapter's JSON-RPC port, and the FAF server's part (passing ICE candidates between adapters) through the signal folder. |
 | `sniff.py` | With `lab.py --sniff`: every UDP datagram on one interface (the server's, player 1's), with kernel timestamps and the game channel's sequence number. |
-| `holders.py` | From those captures: which datagram completed each late view, when the server sent it against its beat, what was lost in the gap; and how late the server sent views by their place in a 70-beat cycle (the sim's full Lua collection), split into the sim's part and the rest. |
 | `Dockerfile` | The lab's image: the Linux build image plus iproute2, iptables, conntrack, coturn, iperf3, and for the adapter designs the Java of the row `IMAGE netlab-java`, its JavaFX and ping. |
 
 ## The network

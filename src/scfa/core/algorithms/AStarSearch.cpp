@@ -14,7 +14,9 @@
 
 namespace
 {
-  /// `/astartable 0` on the command line or SCFA_ASTARTABLE=0, as `/smallpool 0` is read.
+  /**
+   * `/astartable 0` on the command line or SCFA_ASTARTABLE=0, as `/smallpool 0` is read.
+   */
   [[nodiscard]] bool TurnedOff() noexcept
   {
     char value[4] = {};

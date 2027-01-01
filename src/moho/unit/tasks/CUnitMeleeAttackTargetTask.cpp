@@ -201,20 +201,17 @@ namespace
     return unit->CommandQueue->GetCurrentCommand();
   }
 
-  [[nodiscard]] moho::CUnitMeleeAttackTargetTask* CreateMeleeAttackTargetTask(
+  void CreateMeleeAttackTargetTask(
     moho::CCommandTask* const dispatchTask,
     moho::CAiTarget* const target,
     moho::CAiFormationInstance* const formation,
     const bool ignoreFormation
   )
   {
-    void* const storage = ::operator new(sizeof(moho::CUnitMeleeAttackTargetTask), std::nothrow);
-    if (!storage) {
-      return nullptr;
-    }
+    void* const storage = ::operator new(sizeof(moho::CUnitMeleeAttackTargetTask));
 
     try {
-      return ::new (storage) moho::CUnitMeleeAttackTargetTask(dispatchTask, target, formation, ignoreFormation);
+      (void)::new (storage) moho::CUnitMeleeAttackTargetTask(dispatchTask, target, formation, ignoreFormation);
     } catch (...) {
       ::operator delete(storage);
       throw;
@@ -328,7 +325,13 @@ namespace moho
         desiredTarget.position = moho::math::Vector3f::Zero();
         desiredTarget.targetPoint = -1;
         desiredTarget.targetIsMobile = false;
+        // Added in our engine implementation: a script of the weapons can end the order, which deletes this task while
+        // it is made.
+        const CTaskDestroyWatch watch(*this);
         attacker->SetDesiredTarget(&desiredTarget);
+        if (IsTaskDestroyed(watch.Flag())) {
+          return;
+        }
       }
     }
 
@@ -394,26 +397,26 @@ namespace moho
    * Allocates one melee attack-target task and forwards into dispatch-bound
    * constructor lane with formation-ignore disabled.
    */
-  CUnitMeleeAttackTargetTask* CUnitMeleeAttackTargetTask::CreateRespectFormation(
+  void CUnitMeleeAttackTargetTask::CreateRespectFormation(
     CCommandTask* const dispatchTask,
     CAiTarget* const target,
     CAiFormationInstance* const formation
   )
   {
-    return CreateMeleeAttackTargetTask(dispatchTask, target, formation, false);
+    CreateMeleeAttackTargetTask(dispatchTask, target, formation, false);
   }
 
   /**
    * Allocates one melee attack-target task and forwards into dispatch-bound
    * constructor lane with formation-ignore enabled.
    */
-  CUnitMeleeAttackTargetTask* CUnitMeleeAttackTargetTask::Create(
+  void CUnitMeleeAttackTargetTask::Create(
     CCommandTask* const dispatchTask,
     CAiTarget* const target,
     CAiFormationInstance* const formation
   )
   {
-    return CreateMeleeAttackTargetTask(dispatchTask, target, formation, true);
+    CreateMeleeAttackTargetTask(dispatchTask, target, formation, true);
   }
 
   /**
@@ -694,7 +697,7 @@ namespace moho
   {
     CAiAttackerImpl* const attacker = static_cast<moho::CCommandTask*>(this)->mUnit->AiAttacker;
     if (attacker == nullptr) {
-      return false;
+      return true;
     }
 
     // A raw pointer comparison instead makes two entity-less targets -- an
@@ -704,19 +707,21 @@ namespace moho
     const bool sameEntityTarget = desiredTarget != nullptr && currentDesiredTarget != nullptr &&
       desiredTarget->HasSameTargetEntity(*currentDesiredTarget);
     if (!sameEntityTarget) {
+      // Added in our engine implementation: a script of the weapons can end the order and delete this task.
+      const CTaskDestroyWatch watch(*this);
       attacker->SetDesiredTarget(desiredTarget);
-      return true;
+      return !IsTaskDestroyed(watch.Flag());
     }
 
     attacker->ResetReportingState();
-    return false;
+    return true;
   }
 
   /**
    * Reconciles formation/target state and refreshes melee navigator goals
    * from either formation-adjusted cells or current cached target position.
    */
-  void CUnitMeleeAttackTargetTask::RefreshMeleeNavigationGoal()
+  bool CUnitMeleeAttackTargetTask::RefreshMeleeNavigationGoal()
   {
     CCommandTask* const commandTask = static_cast<CCommandTask*>(this);
     Unit* const unit = commandTask->mUnit;
@@ -729,7 +734,12 @@ namespace moho
       desiredTarget.position = moho::math::Vector3f::Zero();
       desiredTarget.targetPoint = -1;
       desiredTarget.targetIsMobile = false;
+      // Added in our engine implementation: a script of the weapons can end the order and delete this task.
+      const CTaskDestroyWatch watch(*this);
       unit->AiAttacker->SetDesiredTarget(&desiredTarget);
+      if (IsTaskDestroyed(watch.Flag())) {
+        return false;
+      }
     }
 
     if (mFormation != nullptr) {
@@ -763,14 +773,14 @@ namespace moho
         mFormation->GetAdjustedFormationPosition(&adjustedPosition, unit, nullptr);
         SetDestinationCellGoal(adjustedPosition);
         mNeedsNavigatorGoalUpdate = false;
-        return;
+        return true;
       }
     } else {
       UpdatePosition();
       if (mNeedsNavigatorGoalUpdate) {
         SetDestinationGoalFromWorldPosition(mTargetPosition);
         mNeedsNavigatorGoalUpdate = false;
-        return;
+        return true;
       }
     }
 
@@ -781,6 +791,7 @@ namespace moho
     }
 
     mNeedsNavigatorGoalUpdate = false;
+    return true;
   }
 
   /**
@@ -857,7 +868,9 @@ namespace moho
             unit->ReserveOgridRect(reserveRect);
             mPlanted = true;
 
-            RefreshMeleeNavigationGoal();
+            if (!RefreshMeleeNavigationGoal()) {
+              return;
+            }
             commandTask->mTaskState = TASKSTATE_Complete;
             commandTask->TaskResume(false, 0);
           }
@@ -1064,7 +1077,9 @@ namespace moho
 
       (void)mTarget.UpdateTarget(static_cast<Entity*>(selectedTarget));
       if (!hasImmediateMeleeSpace) {
-        RefreshMeleeNavigationGoal();
+        if (!RefreshMeleeNavigationGoal()) {
+          return 5;
+        }
         SetUnitFocusEntity(*unit, nullptr);
         commandTask->mTaskState = TASKSTATE_Processing;
         return 5;
@@ -1078,9 +1093,15 @@ namespace moho
       unit->ReserveOgridRect(reserveRect);
       mPlanted = true;
 
-      RefreshMeleeNavigationGoal();
+      if (!RefreshMeleeNavigationGoal()) {
+        return 1;
+      }
+      const bool* const destroyed = commandTask->mDestroyFlag;
       SetUnitFocusEntity(*unit, static_cast<Entity*>(selectedTarget));
-      commandTask->mTaskState = TASKSTATE_Complete;
+      // Added in our engine implementation: the script can end the order and delete this task.
+      if (!IsTaskDestroyed(destroyed)) {
+        commandTask->mTaskState = TASKSTATE_Complete;
+      }
 
       if (selectedTarget->IsUnitState(UNITSTATE_Attacking) && selectedTarget->GetFocusEntity() == nullptr) {
         if (CAiAttackerImpl* const targetAttacker = selectedTarget->AiAttacker; targetAttacker != nullptr) {
@@ -1095,7 +1116,9 @@ namespace moho
       if (CAiAttackerImpl* const attacker = unit->AiAttacker; attacker != nullptr) {
         attacker->AddListener(this);
       }
-      RefreshMeleeNavigationGoal();
+      if (!RefreshMeleeNavigationGoal()) {
+        return 1;
+      }
       commandTask->mTaskState = TASKSTATE_Processing;
       return 1;
 
@@ -1154,8 +1177,9 @@ namespace moho
 
       if (IsDestinationCellInMeleeContactRange()) {
         if (IsAtFootprintOriginCell(*unit, destinationCenter)) {
-          (void)UpdateDesiredTarget(&mTarget);
-          commandTask->mTaskState = TASKSTATE_5;
+          if (UpdateDesiredTarget(&mTarget)) {
+            commandTask->mTaskState = TASKSTATE_5;
+          }
         }
       } else {
         CAiTarget clearTarget{};
@@ -1166,8 +1190,9 @@ namespace moho
         clearTarget.targetIsMobile = false;
         clearTarget.PickTargetPoint();
 
-        (void)UpdateDesiredTarget(&clearTarget);
-        commandTask->mTaskState = TASKSTATE_Waiting;
+        if (UpdateDesiredTarget(&clearTarget)) {
+          commandTask->mTaskState = TASKSTATE_Waiting;
+        }
       }
 
       return 1;

@@ -7,22 +7,26 @@
 #include <cstdint>
 #include <vector>
 
-// What a shell, a bomb or a sinking hull does to the water: the sources of the wave simulation it is made of. Pure
-// functions on plain numbers (no engine types), so that the headless lab (tools/watersimlab) builds exactly what the
-// game builds and measures it (docs/graphics/WATER_SIMULATION.md).
-//
-// Why not one lump (the first version): a lump that only pushes up has a volume, and the wave equation cannot carry a
-// volume away (the part of the water that has no wavelength stays where it was): the middle of every splash held a
-// mound that rang for seconds ("the surface jiggles"). A splash is a crater with a rim (no volume), a few smaller
-// craters and mounds around it (the broken crown), and the column that falls back into the hole a moment later (a
-// mound, with the volume of the crater), spread over a tenth of a second instead of one step, so that short, rough
-// waves leave it.
+/**
+ * What a shell, a bomb or a sinking hull does to the water: the sources of the wave simulation it is made of. Pure
+ * functions on plain numbers (no engine types), so that the headless lab (tools/watersimlab) builds exactly what the
+ * game builds and measures it (docs/graphics/WATER_SIMULATION.md).
+ *
+ * Why not one lump (the first version): a lump that only pushes up has a volume, and the wave equation cannot carry a
+ * volume away (the part of the water that has no wavelength stays where it was): the middle of every splash held a
+ * mound that rang for seconds ("the surface jiggles"). A splash is a crater with a rim (no volume), a few smaller
+ * craters and mounds around it (the broken crown), and the column that falls back into the hole a moment later (a
+ * mound, with the volume of the crater), spread over a tenth of a second instead of one step, so that short, rough
+ * waves leave it.
+ */
 namespace moho::water
 {
-  // One source of an impact, relative to the point of impact. `kind` 0 is a disc (the push falls with the square of 1 -
-  // r^2 / R^2), 1 a crater with a rim (the same bell times (4 f - 3) with f = 1 - r^2 / R^2: the volume is zero; a
-  // negative push digs, a positive one raises the middle and digs the rim). `delay` and `duration` are in seconds: the
-  // push and the foam are handed to the simulation in parts, over `duration` after `delay`.
+  /**
+   * One source of an impact, relative to the point of impact. `kind` 0 is a disc (the push falls with the square of 1 -
+   * r^2 / R^2), 1 a crater with a rim (the same bell times (4 f - 3) with f = 1 - r^2 / R^2: the volume is zero; a
+   * negative push digs, a positive one raises the middle and digs the rim). `delay` and `duration` are in seconds: the
+   * push and the foam are handed to the simulation in parts, over `duration` after `delay`.
+   */
   struct ImpactPart
   {
     float dx = 0.0f, dz = 0.0f;
@@ -34,8 +38,10 @@ namespace moho::water
     float duration = 0.05f;
   };
 
-  // The radius of the splash (world units) for a shell of this `size` (the cube root of the energy: a shell of 100
-  // damage 4.6, a nuke 20).
+  /**
+   * The radius of the splash (world units) for a shell of this `size` (the cube root of the energy: a shell of 100
+   * damage 4.6, a nuke 20).
+   */
   inline float ImpactRadius(
     const float size
   )
@@ -43,8 +49,10 @@ namespace moho::water
     return std::min(std::max(0.7f * std::max(size, 0.5f), 0.8f), 18.0f);
   }
 
-  // `random` returns a number in [0, 1). `scale` is 1 on the surface and less below it, `strength` the user's factor
-  // (ren_WaterSimImpact).
+  /**
+   * `random` returns a number in [0, 1). `scale` is 1 on the surface and less below it, `strength` the user's factor
+   * (ren_WaterSimImpact).
+   */
   template <class Random>
   void BuildImpact(
     const float size,
@@ -105,8 +113,10 @@ namespace moho::water
     out.push_back(column);
   }
 
-  // The parts of impacts that are still being handed over to the simulation: each frame the share of its duration that
-  // passed is emitted.
+  /**
+   * The parts of impacts that are still being handed over to the simulation: each frame the share of its duration that
+   * passed is emitted.
+   */
   struct QueuedPart
   {
     float x = 0.0f, z = 0.0f, radius = 1.0f, push = 0.0f, foam = 0.0f, kind = 1.0f;
@@ -126,7 +136,9 @@ namespace moho::water
       }
     }
 
-    // `emit(x, z, radius, push, foam, kind, shown)`: called for every part that is under way.
+    /**
+     * `emit(x, z, radius, push, foam, kind, shown)`: called for every part that is under way.
+     */
     template <class Emit>
     void Advance(
       const float dt,
@@ -171,9 +183,11 @@ namespace moho::water
     std::vector<QueuedPart> items_;
   };
 
-  // Impacts that land on each other: the second shell of a salvo falls into the first one's waves and, added up, a
-  // standing wave builds (what rang is what the first splash left). A new impact close to a recent one (in space and
-  // time) is weaker and falls a little to the side.
+  /**
+   * Impacts that land on each other: the second shell of a salvo falls into the first one's waves and, added up, a
+   * standing wave builds (what rang is what the first splash left). A new impact close to a recent one (in space and
+   * time) is weaker and falls a little to the side.
+   */
   class ImpactGate
   {
   public:

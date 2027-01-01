@@ -54,13 +54,19 @@ namespace moho
     Block = 2,
   };
 
-  /// The side of a Block-mode field's square, in cells: a level-2 cluster.
+  /**
+   * The side of a Block-mode field's square, in cells: a level-2 cluster.
+   */
   inline constexpr int kFlowFieldBlockSize = 32;
 
-  /// The mode the queues use; read each queue tick (`path_FlowFieldMode`).
+  /**
+   * The mode the queues use; read each queue tick (`path_FlowFieldMode`).
+   */
   [[nodiscard]] EFlowFieldMode FLOW_Mode() noexcept;
 
-  /// What makes two travelers' fields one field: the same graph, the same goal, the same answers about cells.
+  /**
+   * What makes two travelers' fields one field: the same graph, the same goal, the same answers about cells.
+   */
   struct SFlowFieldKey
   {
     const scfa::HaStar::ClusterMap* map{nullptr};
@@ -94,12 +100,18 @@ namespace moho
   class CFlowField
   {
   public:
-    /// The most cells around the goal rect, on each side, that a window holds.
+    /**
+     * The most cells around the goal rect, on each side, that a window holds.
+     */
     static constexpr int kWindowMargin = 40;
-    /// The fewest: a window always reaches this far, so units pushed about near the goal stay inside it.
+    /**
+     * The fewest: a window always reaches this far, so units pushed about near the goal stay inside it.
+     */
     static constexpr int kMinWindowMargin = 12;
 
-    /// `margin`: cells around the goal rect on each side, clamped to [kMinWindowMargin, kWindowMargin].
+    /**
+     * `margin`: cells around the goal rect on each side, clamped to [kMinWindowMargin, kWindowMargin].
+     */
     CFlowField(const SFlowFieldKey& key, int margin);
 
     [[nodiscard]] const SFlowFieldKey& Key() const noexcept
@@ -112,7 +124,9 @@ namespace moho
       return mComplete;
     }
 
-    /// The cells this field covers; a change to the map inside it makes the field stale.
+    /**
+     * The cells this field covers; a change to the map inside it makes the field stale.
+     */
     [[nodiscard]] const scfa::Rect2i& Window() const noexcept
     {
       return mWindow;
@@ -124,14 +138,20 @@ namespace moho
      */
     bool Build(int& budget, IPathTraveler& traveler, std::uint64_t& settledCount);
 
-    /// Whether the field has settled `cell`, and its distance to the goal (in the A*'s units) when it has.
+    /**
+     * Whether the field has settled `cell`, and its distance to the goal (in the A*'s units) when it has.
+     */
     [[nodiscard]] bool SettledCost(const SOCellPos& cell, float& outCost) const;
 
-    /// Appends the cells after `cell` down to a goal cell, following the field. `cell` must be settled.
+    /**
+     * Appends the cells after `cell` down to a goal cell, following the field. `cell` must be settled.
+     */
     void AppendPathFrom(const SOCellPos& cell, fa::vector<SOCellPos>& out) const;
 
-    /// The field as it is, half built or complete, for an exact save. The key's `map` is an address, so the reader
-    /// gives it again. A save whose numbers don't fit each other throws.
+    /**
+     * The field as it is, half built or complete, for an exact save. The key's `map` is an address, so the reader
+     * gives it again. A save whose numbers don't fit each other throws.
+     */
     void SaveExact(scfa::WriteArchive* archive) const;
     void LoadExact(scfa::ReadArchive* archive, const scfa::HaStar::ClusterMap* map);
 
@@ -167,7 +187,9 @@ namespace moho
     bool mComplete{false};
   };
 
-  /// What the path queues did, for measuring: totals over every queue since the last report.
+  /**
+   * What the path queues did, for measuring: totals over every queue since the last report.
+   */
   struct SPathQueueStats
   {
     std::uint64_t workCalls{0};
@@ -175,7 +197,9 @@ namespace moho
     std::uint64_t searchExpansions{0}; // A* expansions, the original search's unit of work
     std::uint64_t fieldExpansions{0};  // nodes the flow fields settled
     std::uint64_t pathsFinished{0};
-    // Paths by the A* expansions they took: up to 50, 500, 5000, more.
+    /**
+     * Paths by the A* expansions they took: up to 50, 500, 5000, more.
+     */
     std::uint64_t pathsByCost[4]{};
     std::uint64_t expansionsByCost[4]{};
     std::uint64_t pathsWithField{0};
@@ -188,36 +212,56 @@ namespace moho
     std::uint64_t shadowNanoseconds{0};
   };
 
-  /** One army path queue's fields, and the field of the query it has in flight. */
+  /**
+   * One army path queue's fields, and the field of the query it has in flight.
+   */
   class CFlowFieldCache
   {
   public:
-    /// A field nobody asked for in this many ticks is dropped.
+    /**
+     * A field nobody asked for in this many ticks is dropped.
+     */
     static constexpr std::uint32_t kIdleTicks = 100;
-    /// At most this many fields per army; the one used longest ago goes first.
+    /**
+     * At most this many fields per army; the one used longest ago goes first.
+     */
     static constexpr std::size_t kMaxFields = 16;
-    /// A goal gets a field once this many queued travelers (the one starting included) share its key and start within
-    /// `CFlowField::kWindowMargin` of it: a field cell costs about a third of an A* expansion.
+    /**
+     * A goal gets a field once this many queued travelers (the one starting included) share its key and start within
+     * `CFlowField::kWindowMargin` of it: a field cell costs about a third of an A* expansion.
+     */
     [[nodiscard]] static int MinGroup() noexcept;
 
-    /// Field cells an army's queue may settle per tick, apart from the search budget: building a field never
-    /// holds a search up (about 1 ms at most per army and tick).
+    /**
+     * Field cells an army's queue may settle per tick, apart from the search budget: building a field never
+     * holds a search up (about 1 ms at most per army and tick).
+     */
     static constexpr std::int32_t kFieldCellsPerTick = 6000;
 
-    /// The field for `key`, made with `margin` when there is none (the oldest one dropped when full).
+    /**
+     * The field for `key`, made with `margin` when there is none (the oldest one dropped when full).
+     */
     CFlowField* Acquire(const SFlowFieldKey& key, bool create, int margin = CFlowField::kWindowMargin);
 
-    /// One army tick: drops idle fields.
+    /**
+     * One army tick: drops idle fields.
+     */
     void Tick();
 
-    /// Drops every field (the cluster graph or the cells changed).
+    /**
+     * Drops every field (the cluster graph or the cells changed).
+     */
     void Clear();
 
-    /// Drops the fields whose window (or, not yet seeded, whose goal and margin) overlaps `rect`.
+    /**
+     * Drops the fields whose window (or, not yet seeded, whose goal and margin) overlaps `rect`.
+     */
     void DropOverlapping(const scfa::Rect2i& rect);
 
-    /// The fields and the one in use, for an exact save (replay keyframes, a rejoin, multiplayer saves): a unit sent to
-    /// a goal that has a field takes its path from it, and without one it searches for itself.
+    /**
+     * The fields and the one in use, for an exact save (replay keyframes, a rejoin, multiplayer saves): a unit sent to
+     * a goal that has a field takes its path from it, and without one it searches for itself.
+     */
     void SaveExact(scfa::WriteArchive* archive) const;
     void LoadExact(scfa::ReadArchive* archive, const PathTables& tables);
 
@@ -230,34 +274,54 @@ namespace moho
     std::vector<std::unique_ptr<CFlowField>> mFields;
   };
 
-  /// The cache of the path queue whose search state lives at `queueSearch`; made on first use.
+  /**
+   * The cache of the path queue whose search state lives at `queueSearch`; made on first use.
+   */
   [[nodiscard]] CFlowFieldCache& FLOW_CacheFor(const void* queueSearch);
 
-  /// Forgets the cache of `queueSearch` (its queue is going away).
+  /**
+   * Forgets the cache of `queueSearch` (its queue is going away).
+   */
   void FLOW_ReleaseCache(const void* queueSearch);
 
-  /// The cluster graph changed somewhere: every field of every queue is dropped.
+  /**
+   * The cluster graph changed somewhere: every field of every queue is dropped.
+   */
   void FLOW_InvalidateAll();
 
-  /// The cells of `dirtyRect` changed: the fields whose window overlaps it are dropped.
+  /**
+   * The cells of `dirtyRect` changed: the fields whose window overlaps it are dropped.
+   */
   void FLOW_InvalidateRect(const scfa::Rect2i& dirtyRect);
 
-  /// `path_LogLongSearches`: searches that took more A* expansions than this are logged (0 = none). For measuring.
+  /**
+   * `path_LogLongSearches`: searches that took more A* expansions than this are logged (0 = none). For measuring.
+   */
   [[nodiscard]] int FLOW_LogLongSearches() noexcept;
 
-  /** `path_ShadowAStar`, for measuring only (it costs the time it measures): with flow-field pathing on. */
+  /**
+   * `path_ShadowAStar`, for measuring only (it costs the time it measures): with flow-field pathing on.
+   */
   [[nodiscard]] bool FLOW_ShadowAStar() noexcept;
 
-  /// Set while the shadow search runs: the feature's own rules (the near-goal cap) stay out of it.
+  /**
+   * Set while the shadow search runs: the feature's own rules (the near-goal cap) stay out of it.
+   */
   extern thread_local bool tShadowSearch;
 
-  /// `path_PathStats`: keep the path-queue totals (PATHSTATS) with the feature off too. For measuring.
+  /**
+   * `path_PathStats`: keep the path-queue totals (PATHSTATS) with the feature off too. For measuring.
+   */
   [[nodiscard]] bool FLOW_PathStatsWanted() noexcept;
 
-  /// Set by the path queue for its own passes: whether the totals are being kept (counted per expansion).
+  /**
+   * Set by the path queue for its own passes: whether the totals are being kept (counted per expansion).
+   */
   extern thread_local bool tPathStatsOn;
 
-  /// The running totals; `FLOW_LogStats` reports and clears them.
+  /**
+   * The running totals; `FLOW_LogStats` reports and clears them.
+   */
   [[nodiscard]] SPathQueueStats& FLOW_Stats() noexcept;
   void FLOW_LogStats(const char* when);
 
@@ -267,6 +331,8 @@ namespace moho
    */
   extern thread_local CFlowField* tFlowPassField;
 
-  /// Set by the A* pass when it stopped on a cell of `tFlowPassField`.
+  /**
+   * Set by the A* pass when it stopped on a cell of `tFlowPassField`.
+   */
   extern thread_local bool tFlowPassJoined;
 } // namespace moho

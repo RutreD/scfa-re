@@ -67,7 +67,9 @@ namespace moho
     ShaderVar viewportScale;
     ShaderVar viewportOffset;
 
-    // Terrain lighting/shadow lane (bound by MediumFidelityTerrain::LoadTerrainLighting).
+    /**
+     * Terrain lighting/shadow lane (bound by MediumFidelityTerrain::LoadTerrainLighting).
+     */
     ShaderVar viewMatrix;
     ShaderVar projMatrix;
     ShaderVar lightingMultiplier;
@@ -105,7 +107,9 @@ namespace moho
     ShaderVar biCubicLookup;
     ShaderVar overlayTexture;
 
-    // Terrain height + normal-visualization lane.
+    /**
+     * Terrain height + normal-visualization lane.
+     */
     ShaderVar heightScale;           // "HeightScale"
     ShaderVar normalMapScale;        // "NormalMapScale"
     ShaderVar normalMapOffset;       // "NormalMapOffset"
@@ -129,6 +133,12 @@ namespace moho
   };
 
   [[nodiscard]] TerrainShaderVarSet& GetTerrainShaderVars();
+
+  /**
+   * Added in our engine implementation: turns shadows off in the ground's shaders and gives them a shadow texture that
+   * is lit everywhere, as the Expansion maps' shader and its decals read it without asking whether shadows are on.
+   */
+  void BindTerrainWithoutShadows(TerrainShaderVarSet& shaderVars);
 
   void BindTextureShaderVar(ShaderVar& shaderVar, const std::shared_ptr<ID3DTextureSheet>& textureSheet);
   void SetShaderVarMem(ShaderVar& shaderVar, std::uint32_t floatCount, const float* values);

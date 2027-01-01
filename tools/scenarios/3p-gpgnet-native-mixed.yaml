@@ -1,0 +1,58 @@
+name: 3p-gpgnet-native-mixed
+description: >
+  Issue #711's mixed game: the FAF client's ICE adapter setting is each player's own, so one player of
+  ours is on the network built into the game ("Built into the game": /gpgnet with /nativenet) while a
+  player of the original game and a second one of ours are behind FAF's Java adapter. The match ends by
+  itself after two minutes and every game reports the end. Setup: tools/scenarios/game-end/map copied
+  into the vault as maps/faf_re_gameend, with the faf_re_lockstep scmap and save hard-linked in as
+  faf_re_gameend.scmap / faf_re_gameend_save.lua. SCFA_ADAPTER_DIR: a folder with a copy of
+  faf-ice-adapter.jar. SCFA_RETAIL_EXE, SCFA_TEST_EXE: the original game and ours. SCFA_TEST_BIND: see
+  2p-contract-bridge.yaml. Run with -advertise and -turn-ip set to that address. Do not click into the
+  game windows.
+timeout: 20m
+
+mode: contract
+contract:
+  nativeDir: '%SCFA_ADAPTER_DIR%'
+  adapter: jar
+  nativeBind: '%SCFA_TEST_BIND%'
+  jarBind: '%SCFA_TEST_BIND%'
+lobby: auto
+map: faf_re_gameend
+gameOptions:
+  Victory: demoralization
+
+game:
+  exe: '%SCFA_TEST_EXE%'
+  init: init_mpemu_localvault.lua
+  launch: gpgnet
+  nosound: true
+  tile: true
+  saveReplays: true
+
+players:
+  - { uid: 1, name: Retail, faction: uef, exe: '%SCFA_RETAIL_EXE%' }
+  - { uid: 2, name: BuiltIn, faction: cybran, adapter: native }
+  - { uid: 3, name: Behind, faction: aeon }
+
+steps:
+  - start: all
+  - host: 1
+  - join: others
+  - waitState: { uids: all, state: Launching, timeout: 6m }
+  - waitMessage: { uid: 1, cmd: GameEnded, timeout: 9m }
+  - wait: 20s
+
+expect:
+  allLaunched: true
+  noDesync: true
+  noCrash: true
+  present:
+    - { uid: 1, cmd: GameEnded }
+    - { uid: 2, cmd: GameEnded }
+    - { uid: 3, cmd: GameEnded }
+  logsContain:
+    - { uids: [2], pattern: 'GPGNET: legacy launch, the FAF client at .* the game links every peer itself' }
+    - { uids: [3], pattern: "GPGNET: legacy launch, .*the game's own network is off" }
+  logsAbsent:
+    - { uids: [2, 3], pattern: 'checksum does not match|[1-9][0-9]* mismatched' }

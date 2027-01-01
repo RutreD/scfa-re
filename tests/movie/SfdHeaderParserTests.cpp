@@ -7,6 +7,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cstring>
 #include <random>
 #include <vector>
@@ -15,7 +16,9 @@ using namespace moho::sfd;
 
 namespace
 {
-  // A 192x192, 150-frame, 29.97 fps stream header starting at `base`.
+  /**
+   * A 192x192, 150-frame, 29.97 fps stream header starting at `base`.
+   */
   std::vector<std::byte> Fixture(
     const std::size_t base
   )
@@ -108,7 +111,9 @@ TEST(
   }
 }
 
-// Random bytes, half of them over a valid header: refused or parsed, never a crash.
+/**
+ * Random bytes, half of them over a valid header: refused or parsed, never a crash.
+ */
 TEST(
   SfdHeaderParser,
   RandomInputDoesNotCrash

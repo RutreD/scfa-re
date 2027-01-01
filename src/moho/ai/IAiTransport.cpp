@@ -5,7 +5,6 @@
 
 #include <cstdint>
 #include <cstdlib>
-#include <new>
 #include <stdexcept>
 #include <typeinfo>
 
@@ -34,8 +33,8 @@ IAiTransport* moho::AI_CreateTransport(
   Unit* const unit
 )
 {
-  auto* const impl = new (std::nothrow) CAiTransportImpl(unit);
-  return impl ? static_cast<IAiTransport*>(impl) : nullptr;
+  auto* const impl = new CAiTransportImpl(unit);
+  return static_cast<IAiTransport*>(impl);
 }
 
 namespace moho

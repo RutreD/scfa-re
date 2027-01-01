@@ -17,6 +17,6 @@ AB_STEPS = {
     { 'off_play', with({}), 'play' },
     { 'auto_play', with({ 'ren_HdrAutoExposure 1' }), 'play' },
     { 'bloom_play', with({ 'ren_HdrAutoExposure 1', 'ren_HdrBloom 0.4' }), 'play' },
-    { 'snow_mid', with({ 'ren_WeatherRampSeconds 0', 'ren_Weather 2', 'ren_DynLightsTest 25' }), 'mid' },
-    { 'snowoff_mid', with({ 'ren_WeatherRampSeconds 0', 'ren_Weather 2' }), 'mid' },
+    { 'snow_mid', with({ 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 2', 'ren_DynLightsTest 25' }), 'mid' },
+    { 'snowoff_mid', with({ 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 2' }), 'mid' },
 }

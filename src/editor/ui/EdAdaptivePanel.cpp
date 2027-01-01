@@ -41,7 +41,9 @@ namespace scfa::editor
       ImGui::PopStyleColor();
     }
 
-    /** A status line: a coloured dot and the text, wrapped. */
+    /**
+     * A status line: a coloured dot and the text, wrapped.
+     */
     void Status(
       const ImVec4& colour,
       const std::string& text
@@ -57,11 +59,12 @@ namespace scfa::editor
       ImGui::TextWrapped("%s", text.c_str());
     }
 
-    /** Small buttons at the right of a row, right to left; true when clicked. */
+    /**
+     * Small buttons at the right of a row, right to left; true when clicked.
+     */
     class RowButtons
     {
     public:
-      /** `rowRight`: the row's right edge, in the window's local x (as SameLine takes it). */
       /**
        * `rowRight`: the row's right edge, in the window's local x (as SameLine takes it); `labels`: every button the
        * row will have, so a narrow panel puts them all under the row's text rather than over it.
@@ -109,7 +112,9 @@ namespace scfa::editor
       bool mWrap = false;
     };
 
-    /** Takes `names` out of every list in `lists`. */
+    /**
+     * Takes `names` out of every list in `lists`.
+     */
     void TakeOut(
       std::vector<std::vector<std::string>>& lists,
       const std::vector<std::string>& names

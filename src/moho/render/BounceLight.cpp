@@ -20,13 +20,14 @@
 #include "moho/render/BoundDepthSupport.h"
 #include "moho/render/DynamicLights.h"
 #include "moho/render/LightLayer.h"
-#include "moho/render/LightLayerShader.h"
-#include "moho/render/RayPointsShader.h"
+#include "moho/render/RayScene.h"
 #include "moho/render/camera/GeomCamera3.h"
 
 namespace moho
 {
-  // Added in our engine implementation (ren_RayBounce): see BounceLight.h.
+  /**
+   * Added in our engine implementation (ren_RayBounce): see BounceLight.h.
+   */
   int ren_RayBounce = 0;
   int ren_RayBounceRays = 4;
   float ren_RayBounceRadius = 10.0f;
@@ -73,10 +74,12 @@ namespace moho
       float eye[4];
       float params[4];
       float params2[4];
-      float rayGrid[4]; // ren_RayPoints: only the programs of the coarser grid declare it
-      float lamps[8];   // ren_LightLayer: only the layer's program declares it
+      float rayGrid[4];         // ren_RayPoints: only the programs of the coarser grid declare it
+      float lamps[8];           // ren_LightLayer: only the layer's program declares it, and ren_RayRoofs'
+      RayRoofGrids roofs;       // ren_RayRoofs: only its programs declare them
+      RayRoofGrids closerRoofs; // ren_RayRoofsCloser: only its programs declare them
     };
-    static_assert(sizeof(BounceConstants) == 256, "BounceConstants matches the shader's cbuffer");
+    static_assert(sizeof(BounceConstants) == 384, "BounceConstants matches the shader's cbuffer");
 
     [[nodiscard]] BounceConstants ConstantsFor(
       const GeomCamera3& camera,
@@ -110,6 +113,10 @@ namespace moho
       constants.params2[0] = scfa::gal::effects::gRayShadows.vectors[7][1];
       constants.params2[1] = waterLevel;
       std::copy(std::begin(grid.shader), std::end(grid.shader), constants.rayGrid);
+      if (RayScene::Instance().RoofBuffer() != nullptr) {
+        constants.roofs = RayScene::Instance().Roofs().For(ren_RayBounceRadius);
+        constants.closerRoofs = RayScene::Instance().Roofs().Closer(ren_RayBounceRadius);
+      }
       return constants;
     }
 
@@ -136,13 +143,6 @@ namespace moho
       constexpr std::uint32_t kNeeded =
         scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute | scfa::gal::kGpuFeatureRayQuery;
       if (BackendReadsBoundDepth(*device) && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
-        scfa::gal::GpuProgramDesc compute{};
-        compute.name = "BounceLight";
-        compute.source = kBounceLightShaderSource;
-        compute.sourceBytes = sizeof(kBounceLightShaderSource) - 1U;
-        compute.computeEntry = "BounceCS";
-        mCompute = device->CreateGpuProgram(compute);
-
         scfa::gal::GpuProgramDesc composite{};
         composite.name = "BounceLightComposite";
         composite.source = kBounceLightShaderSource;
@@ -156,7 +156,7 @@ namespace moho
         composite.cullBackFaces = false;
         mComposite = device->CreateGpuProgram(composite);
       }
-      mSupported = mCompute != nullptr && mComposite != nullptr;
+      mSupported = mComposite != nullptr;
       if (mSupported) {
         scfa::Logf("Bounce light: on this renderer (ren_RayBounce)");
       }
@@ -165,19 +165,19 @@ namespace moho
     return mSupported && scfa::gal::effects::gRayShadows.vectors[4][0] > 0.0f;
   }
 
-  bool BounceLight::PreparePointPrograms()
+  scfa::gal::GpuProgram* BounceLight::KernelFor(
+    const RayKernelPoints points
+  )
   {
-    if (!mPointProgramsTried) {
-      mPointProgramsTried = true;
-      const std::string source =
-        std::string("#define SCFA_RAY_POINTS 1\n") + kRayPointsShaderHelpers + kBounceLightShaderSource;
-      scfa::gal::GpuProgramDesc compute{};
-      compute.name = "BounceLightPoints";
-      compute.source = source.c_str();
-      compute.sourceBytes = source.size();
-      compute.computeEntry = "BounceCS";
-      mPointCompute = mDevice->CreateGpuProgram(compute);
+    const std::uint32_t cuts = RayScene::Instance().RoofBuffer() != nullptr ? RayScene::RoofCuts() : 0U;
+    return mKernels.For(*mDevice, "BounceLight", kBounceLightShaderSource, "BounceCS", points, cuts);
+  }
 
+  bool BounceLight::PreparePointComposite()
+  {
+    if (!mPointCompositeTried) {
+      mPointCompositeTried = true;
+      const std::string source = RayKernelSource(kBounceLightShaderSource, RayKernelPoints::Grid, 0U);
       scfa::gal::GpuProgramDesc composite{};
       composite.name = "BounceLightPointsComposite";
       composite.source = source.c_str();
@@ -191,7 +191,7 @@ namespace moho
       composite.cullBackFaces = false;
       mPointComposite = mDevice->CreateGpuProgram(composite);
     }
-    return mPointCompute != nullptr && mPointComposite != nullptr;
+    return mPointComposite != nullptr;
   }
 
   bool BounceLight::JoinsLayer()
@@ -199,18 +199,7 @@ namespace moho
     if (!IsActive() || ren_RayBounceRadius <= 0.0f || ren_RayBounceStrength <= 0.0f) {
       return false;
     }
-    if (!mLayerProgramTried) {
-      mLayerProgramTried = true;
-      const std::string source = std::string("#define SCFA_RAY_POINTS 1\n#define SCFA_LIGHT_LAYER 1\n") +
-        kRayPointsShaderHelpers + kLightLayerShaderHelpers + kBounceLightShaderSource;
-      scfa::gal::GpuProgramDesc compute{};
-      compute.name = "BounceLightLayer";
-      compute.source = source.c_str();
-      compute.sourceBytes = source.size();
-      compute.computeEntry = "BounceCS";
-      mLayerCompute = mDevice->CreateGpuProgram(compute);
-    }
-    return mLayerCompute != nullptr;
+    return KernelFor(RayKernelPoints::Layer) != nullptr;
   }
 
   bool BounceLight::RenderInLayer(
@@ -238,7 +227,8 @@ namespace moho
     BounceConstants constants = ConstantsFor(camera, layer.Grid(), waterLevel, x, y, width, height);
     DynamicLights::OverLimits(constants.lamps);
     scfa::gal::GpuDispatch dispatch{};
-    dispatch.program = mLayerCompute.get();
+    dispatch.program = KernelFor(RayKernelPoints::Layer);
+    dispatch.bindings.readBuffers[3] = RayScene::Instance().RoofBuffer();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
     dispatch.bindings.writeBuffers[0] = layer.Points();
@@ -274,8 +264,16 @@ namespace moho
     }
     // Added in our engine implementation (ren_RayPoints): over a large view the points take a coarser grid.
     RayPointGrid grid = REN_RayPointGrid(camera, x, y, width, height, mPointFrame++);
-    if (grid.Coarse() && !PreparePointPrograms()) {
+    scfa::gal::GpuProgram* kernel = nullptr;
+    if (grid.Coarse() && PreparePointComposite()) {
+      kernel = KernelFor(RayKernelPoints::Grid);
+    }
+    if (kernel == nullptr) {
       grid = RayPointGrid::EverySecond(width, height);
+      kernel = KernelFor(RayKernelPoints::EverySecond);
+    }
+    if (kernel == nullptr) {
+      return;
     }
     mPointLog.Note("bounce light", grid, width, height);
     const bool coarse = grid.Coarse();
@@ -298,7 +296,8 @@ namespace moho
     const BounceConstants constants = ConstantsFor(camera, grid, waterLevel, x, y, width, height);
 
     scfa::gal::GpuDispatch dispatch{};
-    dispatch.program = coarse ? mPointCompute.get() : mCompute.get();
+    dispatch.program = kernel;
+    dispatch.bindings.readBuffers[3] = RayScene::Instance().RoofBuffer();
     dispatch.bindings.constants = &constants;
     dispatch.bindings.constantBytes = sizeof(constants);
     dispatch.bindings.writeBuffers[0] = terms;

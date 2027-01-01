@@ -212,7 +212,8 @@ function(scfa_stretch_fits command set ids version first last)
   if(last STREQUAL "end")
     set(reach "${first}")
   endif()
-  set(plan python3 tools/parity-data/plan.py --corpus "tools/parity-data/corpus/${version}.tsv.gz"
+  scfa_replays_tool(replays)
+  set(plan "${replays}" plan --corpus "tools/parity-data/corpus/${version}.tsv.gz"
     --index tmp/replays/plan --set "${set}" --reach ${reach})
   if(NOT "${ids}" STREQUAL "")
     list(APPEND plan --only ${ids})
@@ -226,7 +227,7 @@ endfunction()
 # ---- Saved points ----
 
 # A point is an entry of the shared cache, built/replay-point-<digest>-<beat>. The digest is of all that decides its
-# content: the recording, the program, the game's files, the map, the mods and the options (tools/parity-data/stretch.py),
+# content: the recording, the program, the game's files, the map, the mods and the options (tools/replays/Stretch.h),
 # so a point of another program or game is never found. cmake/ScfaCache.cmake makes, copies and deletes it under a lock,
 # gives it its name when it is whole, and checks the digests of its files at every copy.
 
@@ -335,7 +336,7 @@ ${SCFA_POINTS_SHARE}% of the free disk (SCFA_POINTS_SHARE)")
 endfunction()
 
 # Keeps the points that the games left in <folder>/<id>/new, and no more of them all than the cache may have. Says what
-# they took, or why there is none (stretch.py, report).
+# they took, or why there is none (Stretch::Report of tools/replays).
 function(scfa_store_points folder)
   if(SCFA_DRY_RUN)
     return()

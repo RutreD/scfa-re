@@ -10,11 +10,10 @@
 // This attaches read-only, suspends each thread just long enough to walk it,
 // and tells you exactly where the process is stuck.
 //
-// Build for the kind of process it reads, 32-bit or 64-bit: a 32-bit one for
-// main.exe is
-//   scripts\buildsd.bat
-// and the tests of a 64-bit build have a 64-bit one beside them, which
-// tools/testwatch starts for a test that stands.
+// Build for the kind of process it reads, 32-bit or 64-bit: the target
+// scfa_stackdump of a preset builds it for that preset's processor. The tests of
+// a 64-bit build have a 64-bit one beside them, which tools/testwatch starts for
+// a test that stands.
 //
 // Usage:
 //   stackdump <pid>

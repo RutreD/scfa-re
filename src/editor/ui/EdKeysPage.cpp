@@ -33,7 +33,9 @@ namespace scfa::editor
       return state;
     }
 
-    /** An ImGui key's name as the editor writes keys, or empty (modifiers, the keypad, mouse buttons, ","). */
+    /**
+     * An ImGui key's name as the editor writes keys, or empty (modifiers, the keypad, mouse buttons, ",").
+     */
     [[nodiscard]] std::string KeyName(
       const ImGuiKey key
     )
@@ -82,7 +84,9 @@ namespace scfa::editor
       return {};
     }
 
-    /** The title of every other command bound to `chord`, joined; empty when it's only this one's. */
+    /**
+     * The title of every other command bound to `chord`, joined; empty when it's only this one's.
+     */
     [[nodiscard]] std::vector<const EdCommand*> Others(
       const EdCommands& commands,
       const EdCommand& self,
@@ -98,7 +102,9 @@ namespace scfa::editor
       return out;
     }
 
-    /** Takes `chord` away from the command `id`. */
+    /**
+     * Takes `chord` away from the command `id`.
+     */
     void TakeChord(
       EdCommands& commands,
       const std::string& id,

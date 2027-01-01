@@ -27,20 +27,29 @@
 
 namespace scfa::gal
 {
-  /** `ren_PipelineList`: 1 (the default) builds the listed pipelines ahead of their use, 0 when a draw needs them. */
+  /**
+   * `ren_PipelineList`: 1 (the default) builds the listed pipelines ahead of their use, 0 when a draw needs them.
+   */
   inline bool gPipelineList = true;
 
-  /** The game's list, as its file has it. The engine reads it before it creates the effects. */
+  /**
+   * The game's list, as its file has it. The engine reads it before it creates the effects.
+   */
   inline std::string gGamePipelineList;
 
-  /** The game's list for Direct3D 12, whose numbers are its own. */
+  /**
+   * The game's list for Direct3D 12, whose numbers are its own.
+   */
   inline std::string gGamePipelineListD3D12;
 
-  /** The engine's graphics_Fidelity, 0 to 2: what the techniques of another fidelity draw with waits. Null: none does.
+  /**
+   * The engine's graphics_Fidelity, 0 to 2: what the techniques of another fidelity draw with waits. Null: none does.
    */
   inline const std::int32_t* gPipelineListFidelity = nullptr;
 
-  /** A pipeline by names and numbers. */
+  /**
+   * A pipeline by names and numbers.
+   */
   struct ListedPipeline
   {
     std::string effect;                 // the effect's file, "mesh.fx"
@@ -50,42 +59,62 @@ namespace scfa::gal
     friend bool operator==(const ListedPipeline&, const ListedPipeline&) = default;
   };
 
-  /** An effect's name in a line: the path's last part in small letters, as FAF's archives and the game's differ. */
+  /**
+   * An effect's name in a line: the path's last part in small letters, as FAF's archives and the game's differ.
+   */
   [[nodiscard]] std::string ListedEffectName(std::string_view path);
 
-  /** The pipeline's line, without its end. */
+  /**
+   * The pipeline's line, without its end.
+   */
   [[nodiscard]] std::string WritePipelineLine(const ListedPipeline& pipeline);
 
-  /** The pipeline a line describes; nothing for a comment or a line that isn't whole. */
+  /**
+   * The pipeline a line describes; nothing for a comment or a line that isn't whole.
+   */
   [[nodiscard]] std::optional<ListedPipeline> ReadPipelineLine(std::string_view line);
 
-  /** The listed pipelines a device still has to build, and the player's file (render thread). */
+  /**
+   * The listed pipelines a device still has to build, and the player's file (render thread).
+   */
   class PipelineList
   {
   public:
-    /** The player's file holds this many pipelines at most; past it, its older half goes. */
+    /**
+     * The player's file holds this many pipelines at most; past it, its older half goes.
+     */
     static constexpr std::size_t kMaxOwnPipelines = 512U;
 
-    /** Takes the game's list, then the player's in `ownPath` (empty: none is kept). */
+    /**
+     * Takes the game's list, then the player's in `ownPath` (empty: none is kept).
+     */
     void Open(std::string_view game, std::string ownPath);
 
-    /** The next one to build, or null. */
+    /**
+     * The next one to build, or null.
+     */
     [[nodiscard]] const ListedPipeline* Next() const noexcept
     {
       return mWaiting.empty() ? nullptr : &mWaiting.front();
     }
-    /** The next one is being built, or can't be here. */
+    /**
+     * The next one is being built, or can't be here.
+     */
     void Drop()
     {
       mWaiting.pop_front();
     }
-    /** The next one's shaders aren't there yet: the others first. */
+    /**
+     * The next one's shaders aren't there yet: the others first.
+     */
     void Postpone()
     {
       mWaiting.push_back(std::move(mWaiting.front()));
       mWaiting.pop_front();
     }
-    /** The next one isn't drawn with now: not before TakeBack. */
+    /**
+     * The next one isn't drawn with now: not before TakeBack.
+     */
     void SetAside()
     {
       mAside.push_back(std::move(mWaiting.front()));
@@ -97,11 +126,14 @@ namespace scfa::gal
       mAside.clear();
     }
 
-    /** A pipeline a draw needed: goes into the player's file when no list has it. */
+    /**
+     * A pipeline a draw needed: goes into the player's file when no list has it.
+     */
     void Add(const ListedPipeline& pipeline);
 
   private:
     void Read(std::string_view text);
+    void ReadOwn();
 
     std::deque<ListedPipeline> mWaiting;
     std::vector<ListedPipeline> mAside;

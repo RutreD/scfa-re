@@ -23,8 +23,10 @@ namespace
   class LuaBaseLib : public scfa_lua_tests::LuaFixture
   {};
 
-  // Fork: C functions have their own tag and type name. type() reads
-  // global_State::typenames.
+  /**
+   * Fork: C functions have their own tag and type name. type() reads
+   * global_State::typenames.
+   */
   TEST_F(
     LuaBaseLib,
     TypeNames
@@ -63,6 +65,9 @@ namespace
     EXPECT_EQ(Num("return tonumber('zz', 36)"), 1295.0);
     EXPECT_EQ(Num("return tonumber('777', 8)"), 511.0);
     EXPECT_EQ(Num("return tonumber(' 11 ', 2)"), 3.0);
+    // Beyond 32 bits it is the largest that they hold, also where a long has 64 (src/platform/NumberText.h).
+    EXPECT_EQ(Num("return tonumber('-1', 16)"), 4294967296.0);
+    EXPECT_EQ(Num("return tonumber('FFFFFFFFF', 16)"), 4294967296.0);
     EXPECT_TRUE(Run("return tonumber('8', 8)").IsNil());
     EXPECT_TRUE(Run("return tonumber('12', 2)").IsNil());
     EXPECT_TRUE(Contains(ErrorOf("return tonumber('1', 1)"), "base out of range"));
@@ -197,7 +202,9 @@ namespace
     );
   }
 
-  // States opened with LIB_BASE get the engine's mounted-file loaders instead of the stock ones.
+  /**
+   * States opened with LIB_BASE get the engine's mounted-file loaders instead of the stock ones.
+   */
   TEST_F(
     LuaBaseLib,
     GameStatesHaveNoIoOrOs
@@ -208,8 +215,10 @@ namespace
     EXPECT_TRUE(Run("return loadlib").IsNil());
   }
 
-  // A state opened with LIB_OSIO (the start-up state) also gets io, os and loadlib. Only calls
-  // that touch nothing outside the process: a temporary file, clocks and dates.
+  /**
+   * A state opened with LIB_OSIO (the start-up state) also gets io, os and loadlib. Only calls
+   * that touch nothing outside the process: a temporary file, clocks and dates.
+   */
   class LuaBaseLibOsio : public ::testing::Test
   {
   protected:
@@ -234,6 +243,24 @@ namespace
       return result;
     }
   };
+
+  /**
+   * Another locale would change the point of every number and the order of texts, in the simulation as well.
+   */
+  TEST_F(
+    LuaBaseLibOsio,
+    TheLocaleStaysThatOfC
+  )
+  {
+    for (const char* const taken : {"", "'', 'numeric'", "'C'", "'POSIX', 'collate'", "''"}) {
+      EXPECT_TRUE(Check((std::string("return os.setlocale(") + taken + ") == 'C'").c_str())) << taken;
+    }
+    for (const char* const other : {"de_DE.UTF-8", "German_Germany.1252", "de-DE", "C.UTF-8", ".UTF8"}) {
+      EXPECT_TRUE(Check((std::string("return os.setlocale('") + other + "') == nil").c_str())) << other;
+    }
+    EXPECT_TRUE(Check("return not pcall(os.setlocale, 'C', 'letters')"));
+    EXPECT_TRUE(Check("return tostring(1.5) == '1.5' and tonumber('1.5') == 1.5 and tonumber('1,5') == nil"));
+  }
 
   TEST_F(
     LuaBaseLibOsio,
@@ -296,9 +323,11 @@ namespace
   }
 
 #if SCFA_PLATFORM_POSIX
-  // Added in our engine implementation (issue #255): scripts join the engine's folders, which
-  // SHGetFolderPath ends with '\', with their own names, and Windows finds a file whatever the case
-  // of its name. On POSIX the io and os calls take such a path as Windows would.
+  /**
+   * Added in our engine implementation (issue #255): scripts join the engine's folders, which
+   * SHGetFolderPath ends with '\', with their own names, and Windows finds a file whatever the case
+   * of its name. On POSIX the io and os calls take such a path as Windows would.
+   */
   TEST_F(
     LuaBaseLibOsio,
     FilePathsWithBackslashesAndAnotherCase
@@ -373,9 +402,11 @@ namespace
   }
 #endif
 
-  // Added in our engine implementation (issue #833): the paths the engine gives scripts (InitFileDir, SHGetFolderPath)
-  // are UTF-8, also for a folder named with letters a Windows code page lacks ("ü" and "я" together, so any single-byte
-  // code page lacks one). io, os, dofile and io.dir take and give them as such.
+  /**
+   * Added in our engine implementation (issue #833): the paths the engine gives scripts (InitFileDir, SHGetFolderPath)
+   * are UTF-8, also for a folder named with letters a Windows code page lacks ("ü" and "я" together, so any single-byte
+   * code page lacks one). io, os, dofile and io.dir take and give them as such.
+   */
   TEST_F(
     LuaBaseLibOsio,
     Utf8PathsOutsideTheCodePage

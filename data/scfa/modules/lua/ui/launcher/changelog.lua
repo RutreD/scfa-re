@@ -508,11 +508,12 @@ function Build(launcher, page)
         local previous = nil
         for _, block in blocks do
             if block.section and block.style == 'h2' then
+                local target = block -- a loop's own variable is nil once it ends, when a click asks for it
                 local label = block.text
                 if string.len(label) > 22 then
                     label = string.sub(label, 1, 20) .. '...'
                 end
-                local button = Theme.Button(panel, label, function() view.document:ShowBlock(block) end, 'ghost',
+                local button = Theme.Button(panel, label, function() view.document:ShowBlock(target) end, 'ghost',
                     { height = 28, size = 12 })
                 local after = previous
                 button.Left:Set(function()

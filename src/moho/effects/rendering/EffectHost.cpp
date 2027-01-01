@@ -14,7 +14,9 @@
 
 namespace moho
 {
-  // Plan WPR.10 (EffectTickObserver.h): null in the game.
+  /**
+   * Plan WPR.10 (EffectTickObserver.h): null in the game.
+   */
   IEffectTickObserver* gEffectTickObserver = nullptr;
   bool gEffectCurveSpreadCentred = false;
 

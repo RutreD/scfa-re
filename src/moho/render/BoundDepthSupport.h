@@ -13,7 +13,9 @@
 
 namespace moho
 {
-  /** The device's backend gives dispatches the bound depth target to read (Direct3D 12 and Vulkan). */
+  /**
+   * The device's backend gives dispatches the bound depth target to read (Direct3D 12 and Vulkan).
+   */
   [[nodiscard]] inline bool BackendReadsBoundDepth(
     scfa::gal::Device& device
   )

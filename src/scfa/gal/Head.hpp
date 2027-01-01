@@ -88,6 +88,11 @@ namespace scfa::gal
     void* mHandle = nullptr;
     void* mWindow = nullptr;
     bool mWindowed = false;
+    /**
+     * Added in our engine implementation (issue #879): the window has a size of its own, and the device fits the
+     * picture that the head draws, mWidth x mHeight, into it at the end of the frame (FitPass).
+     */
+    bool mFitted = false;
     std::uint32_t mWidth = 0;
     std::uint32_t mHeight = 0;
     std::uint32_t framesPerSecond = 0;

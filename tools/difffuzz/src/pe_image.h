@@ -34,15 +34,21 @@ namespace difffuzz
       return mImportCount;
     }
 
-    /// True when `va` lies inside a mapped executable section.
+    /**
+     * True when `va` lies inside a mapped executable section.
+     */
     [[nodiscard]] bool IsExecutable(std::uint32_t va) const noexcept;
 
-    /// Writes one dword into the mapped image (used to seed CRT globals such
-    /// as `global_mode_sse2`, which the never-run CRT init would have set).
+    /**
+     * Writes one dword into the mapped image (used to seed CRT globals such
+     * as `global_mode_sse2`, which the never-run CRT init would have set).
+     */
     bool PokeDword(std::uint32_t va, std::uint32_t value) noexcept;
 
-    /// Overwrites the first five bytes at `va` with `jmp target` (used to send
-    /// the retail allocator's entries to the harness's heap).
+    /**
+     * Overwrites the first five bytes at `va` with `jmp target` (used to send
+     * the retail allocator's entries to the harness's heap).
+     */
     bool PatchJump(std::uint32_t va, const void* target) noexcept;
 
   private:
@@ -51,12 +57,16 @@ namespace difffuzz
     unsigned mImportCount = 0;
   };
 
-  /// Reads ImageBase/SizeOfImage from the PE header without mapping anything.
+  /**
+   * Reads ImageBase/SizeOfImage from the PE header without mapping anything.
+   */
   bool ReadImageExtent(const std::string& path, std::uint32_t& base, std::uint32_t& size);
 
-  /// Re-runs this exe with the same command line as a suspended child,
-  /// commits [base, base+size) in it before it initialises (process init
-  /// otherwise puts NLS views and heaps at 0x00400000), resumes it and
-  /// returns its exit code.
+  /**
+   * Re-runs this exe with the same command line as a suspended child,
+   * commits [base, base+size) in it before it initialises (process init
+   * otherwise puts NLS views and heaps at 0x00400000), resumes it and
+   * returns its exit code.
+   */
   int RelaunchWithPreclaimedImage(std::uint32_t base, std::uint32_t size);
 } // namespace difffuzz

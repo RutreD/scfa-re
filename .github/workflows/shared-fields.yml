@@ -1,18 +1,21 @@
 name: Shared fields
 
-# Reads the engine's sources and builds nothing. A pull request's code runs here with a read-only
-# token and no secrets.
+# Reads the engine's sources and builds only the program that reads them. A pull request's code runs here with a
+# read-only token and no secrets.
 on:
   push:
     branches: [master]
     paths: &paths
       - ".github/actions/**"
-      - "cmake/ScfaTools.cmake" # the Python of our action comes from it, through cmake/settings/tools.cmake
+      - "cmake/ScfaTools.cmake" # the CMake and the Ninja of our action come from it, through cmake/settings/tools.cmake
       - "cmake/settings/tools.cmake"
       - "src/**"
       - ".github/workflows/shared-fields.yml"
-      - ".github/scripts/shared_fields.py"
-      - ".github/scripts/test_shared_fields.py"
+      - "cmake/gates/**"
+      - "cmake/ScfaNetwork.cmake" # what the check loads beside its own folder
+      - "cmake/ScfaPolicy.cmake"
+      - "cmake/ScfaSmallTool.cmake"
+      - "cmake/toolchains/**"
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -27,17 +30,17 @@ concurrency:
 cache-mode: none
 jobs:
   # Fields the sim thread writes while path searches running ahead on the sim workers read them (unit state bits,
-  # alt-footprint flags) are written through SIM_SharedWrite only (src/moho/sim/SimSharedField.h). Reads the files,
-  # builds nothing. Check locally: python .github/scripts/shared_fields.py --all
+  # alt-footprint flags) are written through SIM_SharedWrite only (src/moho/sim/SimSharedField.h). Reads the files
+  # and builds only the program that does. Check locally: cmake -P cmake/gates/Check.cmake shared-fields
   shared-fields:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
-      - run: |-
-          python -m unittest discover -s .github/scripts -p "test_shared_fields.py"
-          python .github/scripts/shared_fields.py --all
+      - uses: $/.github/actions/tools
+      - run: cmake -P cmake/gates/Check.cmake shared-fields
+      # The form of new that hides a refusal (issue #1415): format-check.yml reads only what a pull request changes.
+      - run: cmake -P cmake/gates/Check.cmake nothrow-new

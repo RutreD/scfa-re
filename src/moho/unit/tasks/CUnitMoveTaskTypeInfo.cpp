@@ -2,7 +2,6 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "moho/unit/tasks/CUnitMoveTaskTypeInfo.h"
 
-#include <new>
 #include <typeinfo>
 
 #include "moho/ai/EFormationdStatusTypeInfo.h"
@@ -11,6 +10,7 @@
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/ECommandEvent.h"
 #include "moho/unit/tasks/CUnitMoveTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace
@@ -172,8 +172,7 @@ namespace moho
    */
   scfa::RRef CUnitMoveTaskTypeInfo::NewRef()
   {
-    auto* const task = new (std::nothrow) CUnitMoveTask();
-    return scfa::RRef{task, scfa::RTypeOf<moho::CUnitMoveTask>()};
+    return scfa::NewObjectRef<CUnitMoveTask>();
   }
 
   /**

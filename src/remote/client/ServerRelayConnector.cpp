@@ -17,7 +17,9 @@ namespace scfa::remote
 {
   namespace
   {
-    /** A frame's message is a whole CMessage: type, the 16-bit size it says, payload. */
+    /**
+     * A frame's message is a whole CMessage: type, the 16-bit size it says, payload.
+     */
     [[nodiscard]] bool WholeMessage(
       const std::vector<std::uint8_t>& bytes
     ) noexcept
@@ -27,7 +29,9 @@ namespace scfa::remote
     }
   } // namespace
 
-  /** One participant's virtual connection; its messages are the channel's frames to and from that uid. */
+  /**
+   * One participant's virtual connection; its messages are the channel's frames to and from that uid.
+   */
   class CServerRelayConnector::CRelayConnection final : public moho::INetConnection
   {
   public:
@@ -71,7 +75,9 @@ namespace scfa::remote
       }
     }
 
-    /** One link carries what goes to everyone, so this is each participant's share of what it still holds. */
+    /**
+     * One link carries what goes to everyone, so this is each participant's share of what it still holds.
+     */
     std::size_t UnsentBytes() override
     {
       return mConnector.UnsentShare();
@@ -94,7 +100,9 @@ namespace scfa::remote
       mDestroy = true;
     }
 
-    /** What arrived for this side since the last pull, in order: ConnMade first, ConnLostEof last. */
+    /**
+     * What arrived for this side since the last pull, in order: ConnMade first, ConnLostEof last.
+     */
     void Deliver()
     {
       if (mDestroy) {
@@ -136,7 +144,9 @@ namespace scfa::remote
     {
       mInbox.push_back(std::move(message));
     }
-    /** Its participant left: what it sent still arrives, then `ConnLostEof`. */
+    /**
+     * Its participant left: what it sent still arrives, then `ConnLostEof`.
+     */
     void Gone() noexcept
     {
       mGone = true;
@@ -145,7 +155,9 @@ namespace scfa::remote
     {
       return mDestroy;
     }
-    /** It told the lobby `ConnLostEof`: the lobby asks for a new connection to that participant next. */
+    /**
+     * It told the lobby `ConnLostEof`: the lobby asks for a new connection to that participant next.
+     */
     [[nodiscard]] bool LostSent() const noexcept
     {
       return mLostSent;

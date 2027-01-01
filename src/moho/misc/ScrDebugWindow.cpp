@@ -14,6 +14,7 @@
 #include "imgui.h"
 
 #include "scfa/core/containers/String.h"
+#include "moho/app/WindowPlace.h"
 #include "moho/misc/CVirtualFileSystem.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/ScrActivation.h"
@@ -42,7 +43,9 @@ namespace
     return extension == ".lua";
   }
 
-  // A splitter's sash between two panes: dragging it moves `position` (the first pane's size).
+  /**
+   * A splitter's sash between two panes: dragging it moves `position` (the first pane's size).
+   */
   bool Sash(
     const char* const id,
     const bool vertical,
@@ -106,6 +109,12 @@ moho::ScrDebugWindow::ScrDebugWindow()
   mSavedY = prefs->GetInteger("Windows.Debug.y", -1);
   mSavedWidth = prefs->GetInteger("Windows.Debug.width", -1);
   mSavedHeight = prefs->GetInteger("Windows.Debug.height", -1);
+  if (mSavedX != -1 || mSavedY != -1) {
+    // The display it was on may be gone. The profile keeps the place there until the window is moved.
+    const WindowArea place = PlaceOnDisplays({mSavedX, mSavedY, mSavedWidth, mSavedHeight});
+    mSavedX = place.x;
+    mSavedY = place.y;
+  }
   SetBounds(mSavedX, mSavedY, mSavedWidth, mSavedHeight);
   int x = 0;
   int y = 0;
@@ -394,8 +403,10 @@ void moho::ScrDebugWindow::ListFolder(
   std::sort(folder.files.begin(), folder.files.end());
 }
 
-// The source tree (GenericDirCtrl, id 201, filter "Script files (*.lua)|*.lua"): a double-click
-// on a file opens it (OnSourceFileActivated).
+/**
+ * The source tree (GenericDirCtrl, id 201, filter "Script files (*.lua)|*.lua"): a double-click
+ * on a file opens it (OnSourceFileActivated).
+ */
 void moho::ScrDebugWindow::DrawSourceTree(
   FolderNode& folder
 )
@@ -694,8 +705,10 @@ void moho::ScrDebugWindow::Draw()
 
 namespace
 {
-  // Added in our engine implementation (dedicated-server plan WPL.4): the window side of the script debugger, for
-  // moho/misc/ScrDebugHooks.cpp (see ScrDebugHooks.h).
+  /**
+   * Added in our engine implementation (dedicated-server plan WPL.4): the window side of the script debugger, for
+   * moho/misc/ScrDebugHooks.cpp (see ScrDebugHooks.h).
+   */
   void OpenScrDebugWindow(
     moho::ScrDebugWindow*& runtimeWindow
   )

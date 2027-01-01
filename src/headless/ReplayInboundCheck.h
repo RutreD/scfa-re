@@ -54,19 +54,25 @@ namespace scfa::headless
     CReplayInboundCheck(moho::RRuleGameRules& rules, const remote::CViewFrames& views);
     ~CReplayInboundCheck();
 
-    /** Watches every message the sim's decoder receives from now on (one decoder check at a time). */
+    /**
+     * Watches every message the sim's decoder receives from now on (one decoder check at a time).
+     */
     void Install();
     void Uninstall();
 
     [[nodiscard]] std::string Summary() const;
-    /** Commands whose round trip through view ids differs from the plain one (should stay 0). */
+    /**
+     * Commands whose round trip through view ids differs from the plain one (should stay 0).
+     */
     [[nodiscard]] std::uint64_t Failures() const noexcept
     {
       return mDiffering;
     }
 
   private:
-    /** Sim ids into the view ids of the current source's army, as its client would have sent them. */
+    /**
+     * Sim ids into the view ids of the current source's army, as its client would have sent them.
+     */
     class CClientSide final : public remote::CCommandIdRewriter
     {
     public:
@@ -93,7 +99,9 @@ namespace scfa::headless
       CReplayInboundCheck& mOwner;
     };
 
-    /** Per callback name and key path: ids found, by whose they are. */
+    /**
+     * Per callback name and key path: ids found, by whose they are.
+     */
     struct SPayloadIds
     {
       std::uint64_t own = 0;

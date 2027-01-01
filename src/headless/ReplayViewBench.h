@@ -2,14 +2,15 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
-#include <mutex>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <memory>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "headless/ReplayCommandDump.h"
@@ -54,7 +55,9 @@ namespace scfa::headless
   class CReplayViewBench final : public remote::CViewLanes
   {
   public:
-    /** `check`: `--view-bench-check`, each held frame is compared with the whole one (slow). */
+    /**
+     * `check`: `--view-bench-check`, each held frame is compared with the whole one (slow).
+     */
     CReplayViewBench(
       const std::string& path,
       const remote::wire::SContentTables& tables,
@@ -70,19 +73,27 @@ namespace scfa::headless
     }
     void Install();
     void Uninstall();
-    /** Plan WP5.14: the run is over (ReplayRunner, before its last `FinishViews`): no command records are to come. */
+    /**
+     * Plan WP5.14: the run is over (ReplayRunner, before its last `FinishViews`): no command records are to come.
+     */
     using remote::CViewLanes::StopCommandWaits;
-    /** `--spy` with `--lua-routing`: every Lua key each view receives is checked (ReplaySyncSpy.h). */
+    /**
+     * `--spy` with `--lua-routing`: every Lua key each view receives is checked (ReplaySyncSpy.h).
+     */
     void EnableLuaSpy() noexcept
     {
       mLuaSpyOn = true;
     }
-    /** `--view-tables`: the session tables as a server keeps them, each beat's record written (and counted). */
+    /**
+     * `--view-tables`: the session tables as a server keeps them, each beat's record written (and counted).
+     */
     void EnableBenchTables() noexcept
     {
       EnableSessionTables(mSessionTables);
     }
-    /** `--lua-move-view` and `--lua-resync`: moves and resyncs at a beat, to test them on replays. */
+    /**
+     * `--lua-move-view` and `--lua-resync`: moves and resyncs at a beat, to test them on replays.
+     */
     void AddLuaMove(
       const std::int32_t beat,
       const std::size_t view,
@@ -103,9 +114,13 @@ namespace scfa::headless
      * `gEffectOpHook`) and each view's effects lane is written both ways.
      */
     void EnableEffects();
-    /** Plan WP9.5, WPR.10. */
+    /**
+     * Plan WP9.5, WPR.10.
+     */
     void EnableEffectDump(const std::string& prefix, std::int32_t army);
-    /** Plan WP8.4. */
+    /**
+     * Plan WP8.4.
+     */
     void EnablePoseDump(const std::string& prefix, std::int32_t army);
     [[nodiscard]] CReplayPoseDump* PoseDump() const noexcept
     {
@@ -116,19 +131,27 @@ namespace scfa::headless
      * (remote/CommandRecords.h), read back as its client does (`CCommandLaneReceiver`), and counted.
      */
     void EnableCommands();
-    /** Plan WP5.14, `--command-dump <file>` (after `EnableCommands`, serial views): per beat and unit. */
+    /**
+     * Plan WP5.14, `--command-dump <file>` (after `EnableCommands`, serial views): per beat and unit.
+     */
     [[nodiscard]] bool EnableCommandDump(const std::string& path, std::int32_t army, bool lockstep);
     /**
      * Added in our engine implementation (issue #718), `--view-bytes <file>`: each lane's size and a hash of its bytes,
      * per beat and view, so two machines' runs of one replay compare line for line. `WriteLaneDigests` writes the file.
      */
     void EnableLaneDigests(const std::string& path);
-    /** Issue #718: for 100 beats from `fromBeat`, every view's effects-lane ops and poses as text (serial views). */
+    /**
+     * Issue #718: for 100 beats from `fromBeat`, every view's effects-lane ops and poses as text (serial views).
+     */
     void EnableLaneText(const std::string& path, int fromBeat);
-    /** After the last `FinishViews`. False: the file could not be written. */
+    /**
+     * After the last `FinishViews`. False: the file could not be written.
+     */
     [[nodiscard]] bool WriteLaneDigests();
     [[nodiscard]] std::string Summary() const;
-    /** Lanes that did not encode, and what the check found (should stay 0). */
+    /**
+     * Lanes that did not encode, and what the check found (should stay 0).
+     */
     [[nodiscard]] std::uint64_t Failures() const noexcept;
 
   protected:
@@ -136,14 +159,19 @@ namespace scfa::headless
     void OnViewsFinished() override;
     void OnLuaRouterMade(remote::CSyncRouter& router) override;
     void OnLuaRouterBeat(moho::Sim& sim, remote::CSyncRouter& router) override;
+    void OnTablesRecord(std::size_t army, const remote::wire::BitWriter& record) override;
     void OnLanesEncoded(std::size_t army, const SLanes& lanes) override;
     void OnCommandsPublished(moho::Sim& sim, const moho::SSyncData& packet) override;
 
   private:
-    /** Plan WP5.14: the dump army's units' queues this beat (sim thread, after the beat's lanes). */
+    /**
+     * Plan WP5.14: the dump army's units' queues this beat (sim thread, after the beat's lanes).
+     */
     void DumpCommandQueues(moho::Sim& sim);
 
-    // Plan WP5.14 (`EnableCommands`): each army's client of the lanes, as it reads them (each by its view's job).
+    /**
+     * Plan WP5.14 (`EnableCommands`): each army's client of the lanes, as it reads them (each by its view's job).
+     */
     struct SCommandClient
     {
       remote::wire::CCommandLaneReceiver receiver;
@@ -154,7 +182,9 @@ namespace scfa::headless
     std::vector<SCommandClient> mCommandClients; // by army
     std::unique_ptr<CReplayCommandDump> mCommandDump;
 
-    /** One beat's measurements. */
+    /**
+     * One beat's measurements.
+     */
     struct SBeat
     {
       double buildMs = 0.0;
@@ -164,8 +194,8 @@ namespace scfa::headless
 
     std::FILE* mFile = nullptr;
     remote::wire::CSessionTableWriters mSessionTables; // `EnableBenchTables`
-    std::uint64_t mTableBytes = 0;
-    std::uint64_t mTableRecords = 0;
+    std::atomic<std::uint64_t> mTableBytes{0};         // summed over the views, each written by its own job
+    std::atomic<std::uint64_t> mTableRecords{0};
     std::size_t mViews = 0; // views built on the last beat (civilian armies have none)
     std::vector<SBeat> mBeats;
     SBeat mBeat{};                               // this beat's, until `OnViewsFinished` adds it to them
@@ -187,7 +217,9 @@ namespace scfa::headless
     std::vector<SLuaTestStep> mLuaResyncs;
     bool mLuaSpyOn = false;
     std::unique_ptr<CReplaySyncSpy> mSyncSpy;
-    // `EnableEffects`: the beat's ops (written on the sim thread before the views) and each view's two lanes.
+    /**
+     * `EnableEffects`: the beat's ops (written on the sim thread before the views) and each view's two lanes.
+     */
     static constexpr std::size_t kEffectKinds = static_cast<std::size_t>(moho::EEffectOp::Count);
     /**
      * Plan WP9.3: a view's client as the bench models it: the entities its frames hold, by the ids it holds them
@@ -241,8 +273,10 @@ namespace scfa::headless
       remote::wire::CEffectLaneReader reader;
       std::vector<remote::wire::SEffectLaneOp> ops;
       std::vector<std::uint8_t> lane;
-      // Plan WP9.3: the client's applier on the routed lane, and each beat its effects against those the routes
-      // count as its client's (`CEffectRoutes::HeldBy`).
+      /**
+       * Plan WP9.3: the client's applier on the routed lane, and each beat its effects against those the routes
+       * count as its client's (`CEffectRoutes::HeldBy`).
+       */
       std::unique_ptr<CEffectClient> client;
       std::unique_ptr<remote::client::CEffectLaneApplier> applier;
       std::uint64_t beatsDiffering = 0; // beats whose two counts differ
@@ -252,9 +286,11 @@ namespace scfa::headless
       std::uint64_t routesOnly = 0;     // and only the routes count
       std::uint32_t firstDiffering = 0; // that beat
       std::uint64_t routesHeldSum = 0;  // the routes' count, summed over the beats (for a mean)
-      // Summed over the beats that differ: effects only the client holds (0: ended or unknown to the routes; 1-4: not
-      // sent there, by where its entity is: follows nothing, a record, a blip, neither but the client follows a blip
-      // record it holds), only the routes count (5-8), and (9) neither and the client follows no blip.
+      /**
+       * Summed over the beats that differ: effects only the client holds (0: ended or unknown to the routes; 1-4: not
+       * sent there, by where its entity is: follows nothing, a record, a blip, neither but the client follows a blip
+       * record it holds), only the routes count (5-8), and (9) neither and the client follows no blip.
+       */
       std::array<std::uint64_t, 10> why{};
       std::uint64_t routedBytes = 0;
       std::uint64_t allBytes = 0;
@@ -270,25 +306,33 @@ namespace scfa::headless
     std::unique_ptr<server::CEffectOpRecorder> mEffectRecorder;
     std::unique_ptr<CReplayEffectDump> mEffectDump; // `EnableEffectDump`
     std::unique_ptr<CReplayPoseDump> mPoseDump;     // `EnablePoseDump`
-    std::mutex mPoseDumpTablesLock;
-    std::vector<std::vector<std::uint8_t>> mPoseDumpTables; // plan WP8.5: session records for the dump's next view
+    // Plan WP8.5: the dump army's session record for its next view (its view's own job only).
+    std::vector<std::vector<std::uint8_t>> mPoseDumpTables;
     moho::RRuleGameRules* mRules = nullptr;                 // the sim's, from the first beat (the pose dump's client)
-    // Plan WP8.4, with poses: each view's pose lane bytes, one entry per beat, by army (each written by its view's
-    // own job only).
+    /**
+     * Plan WP8.4, with poses: each view's pose lane bytes, one entry per beat, by army (each written by its view's
+     * own job only).
+     */
     std::vector<std::vector<std::uint32_t>> mPoseLaneBytes;
-    // Issue #718, `EnableLaneDigests`: by army, one entry per beat (each written by its view's own job only). The
-    // lanes in order: frame, armies, grids, Lua (the Sync table), team, poses, commands, effects, the Lua lane's log
-    // lines.
+    /**
+     * Issue #718, `EnableLaneDigests`: by army, one entry per beat (each written by its view's own job only). The
+     * lanes in order: frame, armies, grids, Lua (the Sync table), team, poses, commands, effects, the Lua lane's log
+     * lines, the view's check, the client's session table record.
+     */
     struct SLaneDigest
     {
       std::uint32_t beat = 0;
-      std::array<std::uint32_t, 9> bytes{};
-      std::array<std::uint64_t, 9> hash{};
+      std::array<std::uint32_t, 11> bytes{};
+      std::array<std::uint64_t, 11> hash{};
     };
     std::string mLaneDigestPath;
     std::FILE* mLaneText = nullptr; // left open: the sim may run on past the run's end
     std::uint32_t mLaneTextFrom = 0;
     std::vector<std::vector<SLaneDigest>> mLaneDigests;
+    /**
+     * By army, for its next entry: the size and hash of its table record, which is written before its lanes are noted.
+     */
+    std::vector<std::pair<std::uint32_t, std::uint64_t>> mTableDigests;
     float mMapSizeX = 0.0f;
     float mMapSizeZ = 0.0f;
     std::unique_ptr<server::CEffectRoutes> mEffectRoutes;

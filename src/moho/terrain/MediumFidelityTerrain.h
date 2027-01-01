@@ -156,11 +156,6 @@ namespace moho
     void DrawTerrainNormal(std::int32_t gameTick, float deltaSeconds) override;
 
     /**
-     * Issues one terrain-skirt triangle-list draw for the medium-fidelity
-     * terrain path when skirt rendering is enabled and index-lane constraints
-     * are valid.
-     */
-    /**
      * Composites the water-albedo decals over the water surface.
      */
     void DrawWaterAlbedoDecals(std::int32_t gameTick, float deltaSeconds);
@@ -183,6 +178,11 @@ namespace moho
      */
     void DrawTerrainDepth(const GeomCamera3& camera) override;
 
+    /**
+     * Issues one terrain-skirt triangle-list draw for the medium-fidelity
+     * terrain path when skirt rendering is enabled and index-lane constraints
+     * are valid.
+     */
     void DrawTerrainSkirt() override;
 
     /**
@@ -191,7 +191,9 @@ namespace moho
      */
     void CondDrawTerrainTechnique(const STerrainTechniqueDrawParams& params) override;
 
-    /** Primary vtable slot 14. Debug overlay pass (`ren_ShowDirtyTerrain`). */
+    /**
+     * Primary vtable slot 14. Debug overlay pass (`ren_ShowDirtyTerrain`).
+     */
     void DrawDirtyTerrain(CD3DPrimBatcher* primBatcher) override;
 
   private:
@@ -213,7 +215,9 @@ namespace moho
      */
     void DrawGlowingDecals(std::int32_t gameTick, float lod);
 
-    /** Draws the normal-mapped decal commands (`mType == 2`, stopping at the first `mType == 7` sentinel). */
+    /**
+     * Draws the normal-mapped decal commands (`mType == 2`, stopping at the first `mType == 7` sentinel).
+     */
     void DrawNormalMappedDecals(std::int32_t gameTick, float lod);
 
   public:

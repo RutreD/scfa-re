@@ -17,6 +17,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 #if !SCFA_PLATFORM_WINDOWS
 #include <cerrno>
@@ -24,6 +25,8 @@
 #endif
 
 #include "scfa/core/algorithms/SHA256.h"
+#include "scfa/core/memory/MemoryRefusal.h"
+#include "scfa/core/utils/Global.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/console/CConCommand.h"
 #include "moho/misc/StartupHelpers.h"
@@ -46,10 +49,14 @@ namespace moho
     constexpr int kCookThreads = 2;
     constexpr std::size_t kMaxModFontsPerSession = 16u;
     constexpr std::uintmax_t kMaxFontCacheBytes = 512u * 1024u * 1024u;
-    // Starts that ended while a mod's font was cooking, before the font is taken for the cause and refused.
+    /**
+     * Starts that ended while a mod's font was cooking, before the font is taken for the cause and refused.
+     */
     constexpr int kMaxUnfinishedCooks = 2;
-    // Part of the cache key: raise it when the cook's output changes for the same font and options.
-    constexpr std::uint32_t kCookVersion = 2u;
+    /**
+     * Part of the cache key: raise it when the cook's output changes for the same font and options.
+     */
+    constexpr std::uint32_t kCookVersion = 5u;
 
     std::atomic<bool> gCancelCooks{false};
 
@@ -73,12 +80,34 @@ namespace moho
       std::deque<FontFile*> mQueue;
       std::thread mThread;
       bool mStop = false;
+      bool mStopped = false; // Stop ran, on the main thread
+
+      void Stop()
+      {
+        if (std::exchange(mStopped, true)) {
+          return; // the destructor comes after the end of the GPU's cooker, which this asks to stop
+        }
+        gCancelCooks.store(true, std::memory_order_relaxed);
+        MSDF_CancelGpuCook();
+        {
+          const std::lock_guard<std::mutex> lock(mMutex);
+          mStop = true;
+        }
+        mWake.notify_one();
+        if (mThread.joinable()) {
+          mThread.join();
+        }
+      }
+
+      ~Registry()
+      {
+        Stop();
+      }
     };
 
     [[nodiscard]] Registry& GetRegistry()
     {
-      // The program can stand at its end when it waits for this thread:
-      // https://github.com/Draiget/scfa-re/issues/913
+      // Stopped before the end by `MSDF_ShutdownFontRegistry`.
       static Registry registry;
       return registry;
     }
@@ -94,7 +123,9 @@ namespace moho
       return text;
     }
 
-    /** The cache file of one font: a hash of its bytes, the cook version and the settings. */
+    /**
+     * The cache file of one font: a hash of its bytes, the cook version and the settings.
+     */
     [[nodiscard]] std::filesystem::path MakeCachePath(
       const FontFile& file,
       const SMsdfCookOptions& options
@@ -120,12 +151,13 @@ namespace moho
       for (std::size_t i = 0; i < 16u; ++i) {
         std::snprintf(name + i * 2u, 3u, "%02x", digest[i]);
       }
-      const std::filesystem::path cacheDir(USER_GetAppCacheDir().c_str());
+      const std::filesystem::path cacheDir = DISK_PathFromText(USER_GetAppCacheDir().c_str());
       return cacheDir.parent_path() / "fontcache" / (std::string(name) + ".msdf");
     }
 
     [[nodiscard]] bool ReadCache(
       const std::filesystem::path& path,
+      const SMsdfCookOptions& options,
       SMsdfFontAtlas& atlas
     )
     {
@@ -133,11 +165,15 @@ namespace moho
       if (!in) {
         return false;
       }
-      const std::vector<char> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-      return MSDF_LoadAtlas(bytes.data(), bytes.size(), atlas);
+      return scfa::AskForRefusable(scfa::RefusableRequest::CacheFile, [&] {
+        const std::vector<char> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        return MSDF_LoadCookedAtlas(bytes.data(), bytes.size(), options, atlas);
+      }).value_or(false);
     }
 
-    /** Through a temporary and a rename: games started together on one machine share this folder. */
+    /**
+     * Through a temporary and a rename: games started together on one machine share this folder.
+     */
     void WriteCache(
       const std::filesystem::path& path,
       const SMsdfFontAtlas& atlas
@@ -154,8 +190,10 @@ namespace moho
       {
         std::ofstream out(temporary, std::ios::binary);
         out.write(reinterpret_cast<const char*>(packed.data()), static_cast<std::streamsize>(packed.size()));
+        out.close(); // a full disk may refuse just the last bytes, which leave the buffer only here
         if (!out) {
-          scfa::Warnf("MSDF: can't write %s", temporary.string().c_str());
+          scfa::Warnf("MSDF: can't write %s", DISK_PathText(temporary).c_str());
+          std::filesystem::remove(temporary, error);
           return;
         }
       }
@@ -179,7 +217,9 @@ namespace moho
       return total;
     }
 
-    /** A refused font is remembered beside the atlas it would have had, so it doesn't run again on each start. */
+    /**
+     * A refused font is remembered beside the atlas it would have had, so it doesn't run again on each start.
+     */
     void RememberRefusal(
       const std::filesystem::path& path,
       const std::string& reason
@@ -264,8 +304,8 @@ namespace moho
     }
 
     /**
-     * Game fonts and mod fonts take the same steps; a mod's font has its own options, with limits on work,
-     * memory and time, its cache file checked against them, and its refusals remembered.
+     * Game fonts and mod fonts take the same steps, including checking the cache against the cook options.
+     * A mod's font has limits on work, memory and time, and its refusals are remembered.
      */
     [[nodiscard]] std::shared_ptr<const SMsdfFontAtlas> LoadOrCook(
       const FontFile& file
@@ -281,7 +321,7 @@ namespace moho
       const bool useGpu = MSDF_IsGpuCookAvailable();
       const bool compare = useGpu && ren_GpuFontCookCompare;
       std::string error;
-      if (!compare && ReadCache(cachePath, *atlas) && (!file.mFromMod || MSDF_CheckCookedAtlas(*atlas, options))) {
+      if (!compare && ReadCache(cachePath, options, *atlas)) {
         scfa::Logf("MSDF: %s%s from the cache, %zu glyphs", kind, path, atlas->mGlyphs.size());
         return atlas;
       }
@@ -362,13 +402,17 @@ namespace moho
         atlas->mHeight,
         static_cast<long long>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count())
       );
-      WriteCache(cachePath, *atlas);
+      static_cast<void>(scfa::AskForRefusable(scfa::RefusableRequest::CacheFile, [&] {
+        WriteCache(cachePath, *atlas);
+      }));
       return atlas;
     }
 
     void WorkerMain();
 
-    /** Reads the names of files registered since the last call, in the order they came. */
+    /**
+     * Reads the names of files registered since the last call, in the order they came.
+     */
     void ReadNewFontNames(
       Registry& registry
     )
@@ -385,7 +429,9 @@ namespace moho
       }
     }
 
-    /** With the registry's lock held. */
+    /**
+     * With the registry's lock held.
+     */
     void EnqueueLocked(
       Registry& registry,
       FontFile* const file
@@ -398,13 +444,13 @@ namespace moho
       registry.mQueue.push_back(file);
       if (!registry.mThread.joinable()) {
         registry.mThread = std::thread(WorkerMain);
-        std::atexit(MSDF_ShutdownFontRegistry);
       }
       registry.mWake.notify_one();
     }
 
     void WorkerMain()
     {
+      scfa::SetThreadName(0xFFFFFFFFu, "Glyphs");
       ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
       Registry& registry = GetRegistry();
       std::unique_lock<std::mutex> lock(registry.mMutex);
@@ -534,16 +580,6 @@ namespace moho
 
   void MSDF_ShutdownFontRegistry()
   {
-    gCancelCooks.store(true, std::memory_order_relaxed);
-    MSDF_CancelGpuCook();
-    Registry& registry = GetRegistry();
-    {
-      const std::lock_guard<std::mutex> lock(registry.mMutex);
-      registry.mStop = true;
-    }
-    registry.mWake.notify_one();
-    if (registry.mThread.joinable()) {
-      registry.mThread.join();
-    }
+    GetRegistry().Stop();
   }
 } // namespace moho

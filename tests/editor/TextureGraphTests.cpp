@@ -6,13 +6,16 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace
 {
   using namespace scfa::editor;
 
-  /** The largest step between neighbouring pixels across the image's left/right seam, and inside it. */
+  /**
+   * The largest step between neighbouring pixels across the image's left/right seam, and inside it.
+   */
   void Steps(
     const TexImage& image,
     float& seam,

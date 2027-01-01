@@ -35,7 +35,9 @@ namespace moho
   public:
     using JobFunction = void (*)(void* context);
 
-    /// Returned by Enqueue when the job already ran on the calling thread.
+    /**
+     * Returned by Enqueue when the job already ran on the calling thread.
+     */
     static constexpr std::int32_t kRanInline = -1;
 
     [[nodiscard]] static CSimJobStream& Get();
@@ -44,7 +46,9 @@ namespace moho
     CSimJobStream& operator=(const CSimJobStream&) = delete;
     ~CSimJobStream();
 
-    /** Queues `fn(context)` for the workers and returns its ticket. */
+    /**
+     * Queues `fn(context)` for the workers and returns its ticket.
+     */
     std::int32_t Enqueue(JobFunction fn, void* context);
 
     /**
@@ -58,10 +62,15 @@ namespace moho
      */
     void FinishAll();
 
-    /// Finishes every queued job and releases the workers and the pool's async dispatch.
+    /**
+     * Finishes every queued job and releases the pool's async dispatch. The workers leave when they notice; nothing
+     * waits for one that sleeps or has lost its core.
+     */
     void Close();
 
-    /// Shows the workers every queued job now, whatever `sim_JobStreamPublishBatch` holds back (sim thread).
+    /**
+     * Shows the workers every queued job now, whatever `sim_JobStreamPublishBatch` holds back (sim thread).
+     */
     void Publish();
 
     /**
@@ -70,17 +79,25 @@ namespace moho
      */
     bool TryDrop(std::int32_t ticket);
 
-    /// True when job `ticket` has finished (or was dropped, or is from before the last Close); never waits.
+    /**
+     * True when job `ticket` has finished (or was dropped, or is from before the last Close); never waits.
+     */
     [[nodiscard]] bool IsDone(std::int32_t ticket) const;
 
-    /// Opens the stream now (the workers wake and wait for jobs), so the first job queued later is taken at once.
-    /// Nothing when it is open already or cannot use workers (sim thread).
+    /**
+     * Opens the stream now (the workers wake and wait for jobs), so the first job queued later is taken at once.
+     * Nothing when it is open already or cannot use workers (sim thread).
+     */
     void Warm();
 
-    /// True while jobs may be pending (between the first Enqueue that used the workers and Close).
+    /**
+     * True while jobs may be pending (between the first Enqueue that used the workers and Close).
+     */
     [[nodiscard]] bool IsOpen() const noexcept;
 
-    /// Totals since start, counted on the sim thread; jobs the workers ran = queued - stolen.
+    /**
+     * Totals since start, counted on the sim thread; jobs the workers ran = queued - stolen.
+     */
     struct SStats
     {
       std::uint64_t mQueued = 0;           // jobs handed to the stream
@@ -88,7 +105,7 @@ namespace moho
       std::uint64_t mWaited = 0;           // jobs the sim thread waited for while a worker ran them
       std::uint64_t mWaitMicroseconds = 0; // time spent in those waits
       std::uint64_t mWakeCalls = 0;        // Enqueues that woke a sleeping worker (a system call)
-      std::uint64_t mOpens = 0;            // Open calls (one pool StartAsync / FinishAsync pair each)
+      std::uint64_t mOpens = 0;            // Open calls (one pool StartHelpers / FinishAsync pair each)
     };
     [[nodiscard]] const SStats& Stats() const noexcept;
 

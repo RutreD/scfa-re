@@ -44,12 +44,16 @@ namespace scfa::headless
     explicit CReplayCommandCheck(moho::RRuleGameRules& rules);
     ~CReplayCommandCheck();
 
-    /** Watches every message the sim's decoder receives from now on (one check at a time). */
+    /**
+     * Watches every message the sim's decoder receives from now on (one check at a time).
+     */
     void Install();
     void Uninstall();
 
     [[nodiscard]] std::string Summary() const;
-    /** Commands whose round trip differs or that did not come back (should stay 0). */
+    /**
+     * Commands whose round trip differs or that did not come back (should stay 0).
+     */
     [[nodiscard]] std::uint64_t Failures() const noexcept;
 
   private:

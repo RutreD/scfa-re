@@ -130,7 +130,9 @@ TEST(
   EXPECT_TRUE(AnyLineContains(out.lines, "No such console command \"certainly\""));
 }
 
-// A line from the environment, for checking a real answer by hand without it ever being in the source.
+/**
+ * A line from the environment, for checking a real answer by hand without it ever being in the source.
+ */
 TEST(
   ConsoleTrailHook,
   ProbeLineFromEnvironment

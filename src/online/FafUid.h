@@ -28,7 +28,9 @@
 
 namespace scfa::online
 {
-  /** The computer's details faf-uid sends, by the JSON's names. */
+  /**
+   * The computer's details faf-uid sends, by the JSON's names.
+   */
   struct FafUidMachine
   {
     std::string uuid;
@@ -53,13 +55,19 @@ namespace scfa::online
     std::string osVersion;
   };
 
-  /** This computer's details as faf-uid reads them here (seconds on Windows: WMI). Never fails. */
+  /**
+   * This computer's details as faf-uid reads them here (seconds on Windows: WMI). Never fails.
+   */
   [[nodiscard]] FafUidMachine FafUid_ReadMachine();
 
-  /** The text faf-uid encrypts: "2" and the JSON of `session` and `machine`. */
+  /**
+   * The text faf-uid encrypts: "2" and the JSON of `session` and `machine`.
+   */
   [[nodiscard]] std::string FafUid_Json(const std::string& session, const FafUidMachine& machine);
 
-  /** `text` encrypted to the RSA-2048 `modulus` (big-endian) the way faf-uid does it, as the lobby takes it. */
+  /**
+   * `text` encrypted to the RSA-2048 `modulus` (big-endian) the way faf-uid does it, as the lobby takes it.
+   */
   [[nodiscard]] std::expected<std::string, std::string>
   FafUid_Encrypt(const std::string& text, const std::array<std::uint8_t, 256>& modulus);
 

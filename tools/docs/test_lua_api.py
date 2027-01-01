@@ -76,6 +76,29 @@ class Extract(unittest.TestCase):
         found, _ = functions()
         self.assertEqual([entry["name"] for entry in found], ["GetArmy", "Sky_Set"])
 
+    def test_a_constant_of_the_same_name_in_another_file_does_not_count(self):
+        def file(name, help_name="kHelp"):
+            return (
+                'constexpr const char* kHelp = "%s:SetSpeed()";\n'
+                'static CScrLuaBinder a(moho::SCR_SimLuaInitSet(), "SetSpeed", &cfunc_%s, nullptr, "%s", %s);\n'
+            ) % (name, name, name, help_name)
+
+        shared = 'constexpr const char* kShared = "%s";\n'
+        files = [
+            ("src/slide.cpp", file("Slide")),
+            ("src/rotate.cpp", file("Rotate")),
+            ("src/other.cpp", file("Other", "names::kShared")),
+            ("src/z.h", shared % "of z"),
+            ("src/b.h", shared % "of b"),
+        ]
+        # Whatever order the files come in: systems list folders differently.
+        for given in (files, files[::-1]):
+            found, _ = lua_api.extract(iter(given))
+            self.assertEqual(
+                {entry["class"]: entry["help"] for entry in found},
+                {"Slide": "Slide:SetSpeed()", "Rotate": "Rotate:SetSpeed()", "Other": "of b"},
+            )
+
     def test_a_name_that_cannot_be_read_is_reported(self):
         self.assertEqual(functions()[1], [("src/a.cpp", "kNowhere", '"<global>"')])
 
@@ -234,7 +257,10 @@ class Cells(unittest.TestCase):
 
     def test_a_help_that_is_no_call_stays_whole(self):
         self.assertEqual(lua_api.what(self.data("Go")), "Go")
-        self.assertEqual(lua_api.what(self.data("net_Graph's level")), "net_Graph's level")
+        self.assertEqual(
+            lua_api.what(self.data("the session's mode, who runs the links, and each link with its numbers")),
+            "The session's mode, who runs the links, and each link with its numbers",
+        )
 
 
 class Details(unittest.TestCase):

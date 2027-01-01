@@ -18,7 +18,9 @@ namespace scfa::online
 {
   namespace
   {
-    /** When a token answer's access token runs out: `expires_in` seconds from now, an hour when it doesn't say. */
+    /**
+     * When a token answer's access token runs out: `expires_in` seconds from now, an hour when it doesn't say.
+     */
     std::chrono::steady_clock::time_point AccessExpiry(
       const JsonNode& answer
     )

@@ -1,6 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "moho/sim/FafGameVersion.h"
 #include "moho/unit/core/UnitLuaPrivate.h"
+#include "legacy/math/X87Math.h"
 #include "moho/effects/rendering/EffectOps.h"
 #include <utility>
 #include "moho/sim/SimSharedField.h"
@@ -345,7 +347,7 @@ int moho::cfunc_UnitKillManipulatorsL(
       boneIndexArg.TypeError("integer");
     }
 
-    const int boneIndex = static_cast<int>(lua_tonumber(rawState, 2));
+    const int boneIndex = fa::TruncateToInt(lua_tonumber(rawState, 2));
     unit->AniActor->KillManipulatorByBoneIndex(boneIndex);
     return 0;
   }
@@ -464,7 +466,9 @@ int moho::cfunc_UnitForceAltFootprint(
   return 0;
 }
 
-/** Reads `(meleeUnit, target)`, computes the target footprint-origin cell. */
+/**
+ * Reads `(meleeUnit, target)`, computes the target footprint-origin cell.
+ */
 int moho::cfunc_UnitMeleeWarpAdjacentToTargetL(
   LuaPlus::LuaState* const state
 )
@@ -1006,8 +1010,8 @@ CScrLuaInitForm* moho::func_UnitRestoreToggleCaps_LuaFuncDef()
 }
 
 /**
- * Resolves `(unit, commandCapName)` and returns whether the corresponding blueprint capability bit is present. Note:
- * Binary lane tests `RUnitBlueprintGeneral::CommandCaps`.
+ * Resolves `(unit, commandCapName)` and returns whether the unit has that capability now (in games without
+ * `EScfaSimFix::UnitRuleFixes`: whether its blueprint has it).
  */
 int moho::cfunc_UnitTestCommandCapsL(
   LuaPlus::LuaState* const state
@@ -1030,7 +1034,9 @@ int moho::cfunc_UnitTestCommandCapsL(
 
   const RUnitBlueprint* const blueprint = unit->GetBlueprint();
   const bool hasCapability =
-    (static_cast<std::uint32_t>(blueprint->General.CommandCaps) & static_cast<std::uint32_t>(commandCap)) != 0u;
+    ((SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) ? std::as_const(*unit).GetAttributes().commandCapsMask
+                                                      : static_cast<std::uint32_t>(blueprint->General.CommandCaps)) &
+     static_cast<std::uint32_t>(commandCap)) != 0u;
   lua_pushboolean(rawState, hasCapability ? 1 : 0);
   (void)lua_gettop(rawState);
   return 1;
@@ -1064,8 +1070,8 @@ CScrLuaInitForm* moho::func_UnitTestCommandCaps_LuaFuncDef()
 }
 
 /**
- * Resolves `(unit, toggleCapName)` and returns whether that toggle capability
- * bit is present in the owning blueprint.
+ * Resolves `(unit, toggleCapName)` and returns whether the unit has that toggle now (in games without
+ * `EScfaSimFix::UnitRuleFixes`: whether its blueprint has it).
  */
 int moho::cfunc_UnitTestToggleCapsL(
   LuaPlus::LuaState* const state
@@ -1088,7 +1094,9 @@ int moho::cfunc_UnitTestToggleCapsL(
 
   const RUnitBlueprint* const blueprint = unit->GetBlueprint();
   const bool hasCapability =
-    (static_cast<std::uint32_t>(blueprint->General.ToggleCaps) & static_cast<std::uint32_t>(toggleCap)) != 0u;
+    ((SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes) ? std::as_const(*unit).GetAttributes().toggleCapsMask
+                                                      : static_cast<std::uint32_t>(blueprint->General.ToggleCaps)) &
+     static_cast<std::uint32_t>(toggleCap)) != 0u;
   lua_pushboolean(rawState, hasCapability ? 1 : 0);
   (void)lua_gettop(rawState);
   return 1;
@@ -1568,7 +1576,7 @@ namespace moho
     if (lua_type(rawState, 2) != LUA_TNUMBER) {
       armyArg.TypeError("integer");
     }
-    const int armyIndex = static_cast<int>(lua_tonumber(rawState, 2));
+    const int armyIndex = fa::TruncateToInt(lua_tonumber(rawState, 2));
     const int armyCount = static_cast<int>(sim->mArmiesList.size());
     if (armyIndex < 1 || armyIndex > armyCount) {
       LuaPlus::LuaState::Error(state, "Bad army index; needs to be >= 1 and < %d but got %d.", armyCount, armyIndex);
@@ -1688,7 +1696,7 @@ namespace moho
     if (lua_type(rawState, 2) != LUA_TNUMBER) {
       armyArg.TypeError("integer");
     }
-    const int armyIndex = static_cast<int>(lua_tonumber(rawState, 2));
+    const int armyIndex = fa::TruncateToInt(lua_tonumber(rawState, 2));
     const int armyCount = static_cast<int>(sim->mArmiesList.size());
     if (armyIndex < 1 || armyIndex > armyCount) {
       LuaPlus::LuaState::Error(state, "Bad army index; needs to be >= 1 and < %d but got %d.", armyCount, armyIndex);

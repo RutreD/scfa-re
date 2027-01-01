@@ -3,6 +3,7 @@
 #include "moho/ai/CAiPathNavigator.h"
 #include "moho/ai/NavRangeStop.h"
 #include "moho/path/FlowField.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/reflection/SerializationError.h"
 #include "moho/sim/SimPrivate.h"
 
@@ -256,7 +257,7 @@ void Sim::SerDirtyEnts(
   Entity* entity = nullptr;
   (void)archive->ReadPointer(&entity, &ownerRef);
   while (entity != nullptr) {
-    entity->ListLinkBefore(&mCoordEntities);
+    entity->LinkDirty(*this);
     ownerRef = scfa::RRef{};
     (void)archive->ReadPointer(&entity, &ownerRef);
   }
@@ -408,6 +409,7 @@ void Sim::SerializeLoadBody(
     for (scfa::BitArray2D* const bits : {&mOGrid->terrainOccupation, &mOGrid->waterOccupation, &mOGrid->mOccupation}) {
       archive->ReadBytes(bits->ptr, static_cast<std::size_t>(bits->size) * sizeof(std::int32_t));
     }
+    mOGrid->mFootprintFits.ForgetAll();
     // FAF's sim scripts set this at the start and after a load (SetupPathfinding, simInit.lua), and an exact load
     // runs no post-load Lua: without it a restored game's units take path nodes no farther than 50 cells ahead.
     archive->ReadFloat(&gNavigatorPersonalPosMaxDistance);
@@ -418,6 +420,11 @@ void Sim::SerializeLoadBody(
       NAV_LoadExact(archive);
     }
   }
+#if SCFA_ARCH_64BIT
+  else if (mOGrid != nullptr) {
+    mOGrid->mEntityOccupationManager.RefreshUnits(); // sim_GridUnitCells
+  }
+#endif
 }
 
 /**
@@ -452,7 +459,9 @@ void Sim::SerVars(
   archive->WriteString(&endOfVars);
 }
 
-/** Load counterpart of SerVars(WriteArchive*): restores console-variable overrides. */
+/**
+ * Load counterpart of SerVars(WriteArchive*): restores console-variable overrides.
+ */
 void Sim::SerVars(
   scfa::ReadArchive* const archive
 )
@@ -500,6 +509,7 @@ void Sim::SerializeSaveBody(
   scfa::WriteArchive* archive
 )
 {
+  NAV_AheadEnd(); // sim_NavigatorsAhead: nothing else runs while the sim is written
   if (!archive) {
     return;
   }
@@ -717,6 +727,9 @@ void Sim::SaveState(
     Sim::sType = scfa::LookupRType(typeid(Sim));
   }
 
+  // Added in our engine implementation (issue #1415): writing changes nothing in the simulation, as the script above
+  // may, so the game can go on without the file.
+  const scfa::MayBeRefused without(scfa::RefusableRequest::SavedGame);
   archive->Write(Sim::sType, this, ownerRef);
   archive->EndSection(false);
 }

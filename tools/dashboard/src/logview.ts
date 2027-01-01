@@ -128,7 +128,9 @@ function shortTime(time: string | null | undefined): string {
   return match?.[1] ?? time;
 }
 
-/** Reads a lobby's log into `view`, then follows its stream (again after a drop) until the returned stop runs. */
+/**
+ * Reads a lobby's log into `view`, then follows its stream (again after a drop) until the returned stop runs.
+ */
 export function followLobbyLog(api: HostApi, id: string, view: LogView, live: () => boolean): () => void {
   const controller = new AbortController();
   let stopped = false;
@@ -236,7 +238,9 @@ export function followHostLog(api: HostApi, view: LogView): () => void {
   };
 }
 
-/** Reads the host's own log into `view` every 3 s until the returned stop runs. */
+/**
+ * Reads the host's own log into `view` every 3 s until the returned stop runs.
+ */
 function pollHostLog(api: HostApi, view: LogView): () => void {
   let stopped = false;
   let timer: number | undefined;

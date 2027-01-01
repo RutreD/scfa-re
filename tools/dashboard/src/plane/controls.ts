@@ -15,9 +15,13 @@ export interface ControlContext {
   status(): Status | null;
   lobby(): Lobby | undefined;
   nameOf(uid: unknown): string;
-  /** Ask the lobby again now. */
+  /**
+   * Ask the lobby again now.
+   */
   poll(): void;
-  /** Pick a seat for the player ops (null: none); the seat cards follow. */
+  /**
+   * Pick a seat for the player ops (null: none); the seat cards follow.
+   */
   selectSeat(uid: number | null): void;
   hasSeat(uid: number): boolean;
 }
@@ -49,7 +53,9 @@ export function renderSeatPicker(seats: Seat[], selected: number | null): void {
   seatPick.value = selected !== null && seats.some((seat) => seat.uid === selected) ? String(selected) : "";
 }
 
-/** Shows the picked seat in the picker and the uid field. */
+/**
+ * Shows the picked seat in the picker and the uid field.
+ */
 export function showSelection(uid: number | null): void {
   seatPick.value = uid === null ? "" : String(uid);
   if (uid !== null) playerUid.value = String(uid);
@@ -64,7 +70,9 @@ playerUid.addEventListener("input", () => {
   ctx?.selectSeat(known ? uid : null);
 });
 
-/** The controls follow the lobby's phase: the other phase's groups dim. */
+/**
+ * The controls follow the lobby's phase: the other phase's groups dim.
+ */
 export function showPhase(status: Status): void {
   for (const group of controls.querySelectorAll<HTMLElement>(".group[data-phase]")) {
     group.classList.toggle("off-phase", group.dataset.phase !== status.phase);
@@ -90,27 +98,36 @@ const optionsRevert = byId<HTMLButtonElement>("lobby-options-revert");
 const optionsApply = byId<HTMLButtonElement>("lobby-options-apply");
 const optionsRaw = byId<HTMLElement>("lobby-options-raw");
 
-/** Options the match file fixes before the lobby opens: the server refuses them (SWITCHES.md, `set_options`). */
+/**
+ * Options the match file fixes before the lobby opens: the server refuses them (SWITCHES.md, `set_options`).
+ */
 const FIXED = new Set(["ScenarioFile", "GameSpeed", "TeamLock"]);
 const REQUEST_MS = 5000;
 
 let optionsLobby: string | null = null;
+let delayFixed = false; // the lobby's request fixed its Spectator Delay
 let catalogMap: string | null = null;
 let catalog: Settings | null = null;
-/** "missing": the host has no settings catalog (404); "failed": it didn't load. Both fall back to the text box. */
+/**
+ * "missing": the host has no settings catalog (404); "failed": it didn't load. Both fall back to the text box.
+ */
 let catalogState: "idle" | "loading" | "ok" | "missing" | "failed" = "idle";
 let catalogError = "";
 const catalogCache = new Map<string, Settings>();
-/** The lobby's values as far as the page knows: what it started with, then every `options` event. */
+/**
+ * The lobby's values as far as the page knows: what it started with, then every `options` event.
+ */
 const current = new Map<string, SettingKey>();
-/** The form's values that differ from their defaults. */
+/**
+ * The form's values that differ from their defaults.
+ */
 const chosen = new Map<string, SettingKey>();
 let edited = false;
 let applying = false;
 
 function shownSettings(): Settings | null {
   if (catalog === null) return null;
-  return { ...catalog, options: catalog.options.filter((option) => !FIXED.has(option.key)) };
+  return { ...catalog, options: catalog.options.filter((option) => !FIXED.has(option.key) && !(delayFixed && option.key === "ScfaSpectatorDelay")) };
 }
 
 function allOptions(): SettingOption[] {
@@ -118,7 +135,9 @@ function allOptions(): SettingOption[] {
   return settings === null ? [] : [...settings.options, ...settings.map_options];
 }
 
-/** What would change: each option whose form value differs from the lobby's. */
+/**
+ * What would change: each option whose form value differs from the lobby's.
+ */
 function pending(): { option: SettingOption; value: SettingKey }[] {
   const out: { option: SettingOption; value: SettingKey }[] = [];
   for (const option of allOptions()) {
@@ -129,7 +148,9 @@ function pending(): { option: SettingOption; value: SettingKey }[] {
   return out;
 }
 
-/** Why the settings can't be changed now, or "" when they can. */
+/**
+ * Why the settings can't be changed now, or "" when they can.
+ */
 function blockedReason(): string {
   const lobby = ctx?.lobby();
   const status = ctx?.status();
@@ -228,8 +249,11 @@ async function loadCatalog(mapId: string): Promise<void> {
   }
 }
 
-/** The form follows the lobby open in the page: its starting options, and the catalog for its map. */
+/**
+ * The form follows the lobby open in the page: its starting options, and the catalog for its map.
+ */
 export function followLobby(id: string | null, lobby: Lobby | undefined): void {
+  delayFixed = lobby?.observer_delay_fixed === true;
   if (id !== optionsLobby) {
     optionsLobby = id;
     catalogMap = null;
@@ -258,7 +282,9 @@ export function followLobby(id: string | null, lobby: Lobby | undefined): void {
   }
 }
 
-/** An `options` event ("Key=Value,Key=Value"): the lobby has them now, whoever set them. */
+/**
+ * An `options` event ("Key=Value,Key=Value"): the lobby has them now, whoever set them.
+ */
 export function optionsChanged(text: string): void {
   for (const pair of text.split(",")) {
     const at = pair.indexOf("=");
@@ -331,7 +357,9 @@ function answerDetail(result: Answer): string {
   return Object.keys(rest).length === 0 ? "" : JSON.stringify(rest);
 }
 
-/** Runs the op on the open lobby; true when it was done. */
+/**
+ * Runs the op on the open lobby; true when it was done.
+ */
 async function run(op: string, fields: Record<string, unknown>, button: HTMLButtonElement): Promise<boolean> {
   const label = OP_LABEL[op] ?? op;
   const current = ctx?.api() ?? null;
@@ -360,7 +388,9 @@ async function run(op: string, fields: Record<string, unknown>, button: HTMLButt
   return done;
 }
 
-/** The uid in the player controls, or null (with a toast) when there is none. */
+/**
+ * The uid in the player controls, or null (with a toast) when there is none.
+ */
 function pickedUid(label: string): number | null {
   const raw = playerUid.value.trim();
   const uid = Number(raw);
@@ -454,7 +484,9 @@ async function onOp(button: HTMLButtonElement): Promise<void> {
 
 // ---------------------------------------------------------------- observers' requests to watch
 
-/** The requests to watch that wait for an answer, by token; each has its Approve and Refuse buttons. */
+/**
+ * The requests to watch that wait for an answer, by token; each has its Approve and Refuse buttons.
+ */
 const waitingObservers = new Map<string, HTMLLIElement>();
 
 function dropObserverRequest(token: string): void {
@@ -476,7 +508,9 @@ export function syncObserverRequests(waiting: ObserverRequest[] | undefined): vo
   for (const asked of list) observerAsked(asked.token, typeof asked.from === "string" ? asked.from : "");
 }
 
-/** An `observer_request` event: someone asks to watch with a token the match doesn't list. */
+/**
+ * An `observer_request` event: someone asks to watch with a token the match doesn't list.
+ */
 export function observerAsked(token: string, from: string): void {
   if (token === "" || waitingObservers.has(token)) return;
   const answer = (op: "approve_observer" | "refuse_observer", button: HTMLButtonElement): void => {

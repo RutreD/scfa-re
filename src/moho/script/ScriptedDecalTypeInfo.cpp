@@ -52,8 +52,10 @@ void ScriptedDecalTypeInfo::Init()
   return &typeInfo;
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_ScriptedDecalTypeInfo_3ff0a1,
   preregister_ScriptedDecalTypeInfo

@@ -32,7 +32,9 @@ namespace moho
       std::int32_t stalledTicks{0};
     };
 
-    // builder entity id -> its stop. Looked up only, never walked.
+    /**
+     * builder entity id -> its stop. Looked up only, never walked.
+     */
     std::unordered_map<std::uint32_t, SStop>& Stops()
     {
       static std::unordered_map<std::uint32_t, SStop> stops;
@@ -46,8 +48,10 @@ namespace moho
       return static_cast<std::uint32_t>(unit.GetEntityId());
     }
 
-    /// A builder in range that has moved less than this (squared, per tick) for `kStallTicks` ticks in a row is
-    /// blocked by the crowd: it stops where it is and works from there.
+    /**
+     * A builder in range that has moved less than this (squared, per tick) for `kStallTicks` ticks in a row is
+     * blocked by the crowd: it stops where it is and works from there.
+     */
     constexpr float kStallStepSq = 0.05f * 0.05f;
     constexpr std::int32_t kStallTicks = 10;
 
@@ -59,8 +63,10 @@ namespace moho
       &path_AssistSpread
     );
 
-    // Crowd arrival: one stall record per walking unit, one arrival count per goal.
-    // The closest the walk has come to its goal (squared) and the ticks since it last came closer.
+    /**
+     * Crowd arrival: one stall record per walking unit, one arrival count per goal.
+     * The closest the walk has come to its goal (squared) and the ticks since it last came closer.
+     */
     struct SWalk
     {
       float bestDistSq{0.0f};
@@ -70,12 +76,16 @@ namespace moho
       float anchorZ{0.0f};
     };
 
-    /// A walk that wanders this far (squared cells) from where it stopped coming closer is going round something, not
-    /// held by a crowd: it starts counting again from there.
+    /**
+     * A walk that wanders this far (squared cells) from where it stopped coming closer is going round something, not
+     * held by a crowd: it starts counting again from there.
+     */
     constexpr float kWanderSq = 1.5f * 1.5f;
 
-    /// A walk that has not come this much closer (in squared cells) for `kStallTicks` ticks is held by the crowd:
-    /// pushed about, maybe, but no nearer its goal.
+    /**
+     * A walk that has not come this much closer (in squared cells) for `kStallTicks` ticks is held by the crowd:
+     * pushed about, maybe, but no nearer its goal.
+     */
     constexpr float kProgressSq = 1.0f;
 
     std::unordered_map<std::uint32_t, SWalk>& Walks()
@@ -90,13 +100,17 @@ namespace moho
       std::uint32_t lastTick{0};
     };
 
-    // Arrivals are counted per 8x8-cell block of the goal's centre and read over the 3x3 blocks around a goal: units
-    // moved to one point share one goal, but a formation gives each unit its own slot, and its arrivals must still
-    // count together.
+    /**
+     * Arrivals are counted per 8x8-cell block of the goal's centre and read over the 3x3 blocks around a goal: units
+     * moved to one point share one goal, but a formation gives each unit its own slot, and its arrivals must still
+     * count together.
+     */
     using BlockKey = std::array<std::int32_t, 2>;
     constexpr int kBlockShift = 3;
 
-    // Ordered, so the one sweep that drops old blocks erases in the same order everywhere.
+    /**
+     * Ordered, so the one sweep that drops old blocks erases in the same order everywhere.
+     */
     std::map<BlockKey, SArrivals>& Arrivals()
     {
       static std::map<BlockKey, SArrivals> arrivals;
@@ -111,7 +125,9 @@ namespace moho
       return BlockKey{((goal.minX + goal.maxX) / 2) >> kBlockShift, ((goal.minZ + goal.maxZ) / 2) >> kBlockShift};
     }
 
-    /// Arrivals older than this stop counting: the crowd that made them has moved on.
+    /**
+     * Arrivals older than this stop counting: the crowd that made them has moved on.
+     */
     constexpr std::uint32_t kArrivalTicks = 600;
 
     [[nodiscard]] std::uint32_t TickOf(
@@ -209,7 +225,9 @@ namespace moho
       std::int32_t ticks{0};
     };
 
-    // group leader entity id -> its settle count. Looked up only; stale entries restart on their next tick.
+    /**
+     * group leader entity id -> its settle count. Looked up only; stale entries restart on their next tick.
+     */
     std::unordered_map<std::uint32_t, SSettle>& Settles()
     {
       static std::unordered_map<std::uint32_t, SSettle> settles;

@@ -11,7 +11,9 @@
 #include <stdio.h>
 #include <string.h>
 
-// The pairs from a relayed local candidate at relayed_host:relayed_port, one "address:port\n" line per remote end.
+/**
+ * The pairs from a relayed local candidate at relayed_host:relayed_port, one "address:port\n" line per remote end.
+ */
 int scfa_relay_pairing_probe(
   const char* relayed_host,
   const char* relayed_port,

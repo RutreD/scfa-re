@@ -8,8 +8,10 @@
 
 namespace moho
 {
-  /// Added in our engine implementation (sim_EntityPool, startup only): the switch's value when the first
-  /// entity is allocated.
+  /**
+   * Added in our engine implementation (sim_EntityPool, startup only): the switch's value when the first
+   * entity is allocated.
+   */
   extern bool sim_EntityPool;
 
   /**

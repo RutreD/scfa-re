@@ -11,6 +11,7 @@
 #include <cstring>
 #include <memory>
 #include <new>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -18,13 +19,13 @@
 
 #include "scfa/core/containers/BitArray2D.h"
 #include "scfa/core/containers/String.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 #include "scfa/core/streams/BinaryReader.h"
 #include "scfa/core/streams/BinaryWriter.h"
 #include "scfa/core/streams/Stream.h"
 #include "lua/LuaObject.h"
 #include "scfa/core/utils/Logging.h"
 #include "legacy/containers/Map.h"
-#include "legacy/containers/Tree.h"
 #include "legacy/containers/Vector.h"
 #include "moho/misc/FileWaitHandleSet.h"
 #include "moho/misc/StartupHelpers.h"
@@ -147,7 +148,7 @@ namespace moho
    */
   CWldProps* WLD_CreateProps()
   {
-    return new (std::nothrow) CWldProps();
+    return new CWldProps();
   }
 
   /**
@@ -191,6 +192,7 @@ namespace moho
   )
   {
     (void)loadControl;
+    const scfa::RefusalEndsGame refusals; // Added in our engine implementation (issue #1415): as for the terrain
 
     std::uint32_t entryCount = 0;
     reader.ReadExact(entryCount);
@@ -355,17 +357,17 @@ namespace moho
         reader.ReadExact(mPreviewSize.x);
         reader.ReadExact(mPreviewSize.y);
 
-        std::wstring previewNameWide;
+        std::u16string previewNameWide;
         while (true) {
           std::uint16_t wideChar = 0U;
           reader.ReadExact(wideChar);
           if (wideChar == 0U) {
             break;
           }
-          previewNameWide.push_back(static_cast<wchar_t>(wideChar));
+          previewNameWide.push_back(static_cast<char16_t>(wideChar));
         }
 
-        const fa::string previewNameUtf8 = scfa::STR_WideToUtf8(previewNameWide.c_str());
+        const fa::string previewNameUtf8 = scfa::STR_UnitsToUtf8(previewNameWide.c_str());
         mPreviewName.assign_owned(previewNameUtf8.c_str());
 
         std::uint32_t metadataEntryCount = 0U;
@@ -594,6 +596,12 @@ namespace moho
     CBackgroundTaskControl& loadControl
   )
   {
+    // Added in our engine implementation (issue #1415): the load of a game asks for no more than the file holds, so a
+    // refusal is no fault of the map. A preview may be left out.
+    std::optional<scfa::RefusalEndsGame> refusals;
+    if (!previewOnly) {
+      refusals.emplace();
+    }
     Reset();
 
     fa::string resolvedPath;
@@ -622,9 +630,8 @@ namespace moho
       return false;
     }
 
-    auto* const newPreviewChunk = new (std::nothrow) RWldMapPreviewChunk();
-    ReplaceOwnedPreviewChunk(&mMapPreviewChunk, newPreviewChunk);
-    if (mMapPreviewChunk == nullptr || !mMapPreviewChunk->Load(reader, loadControl)) {
+    ReplaceOwnedPreviewChunk(&mMapPreviewChunk, new RWldMapPreviewChunk());
+    if (!mMapPreviewChunk->Load(reader, loadControl)) {
       return false;
     }
 

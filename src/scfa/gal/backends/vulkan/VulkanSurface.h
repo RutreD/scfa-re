@@ -21,7 +21,9 @@
 
 namespace scfa::gal::vulkan
 {
-  /** The platform's surface extension name. */
+  /**
+   * The platform's surface extension name.
+   */
   [[nodiscard]] const char* PlatformSurfaceExtension() noexcept;
 
   /**
@@ -30,7 +32,9 @@ namespace scfa::gal::vulkan
    */
   [[nodiscard]] VkSurfaceKHR CreateWindowSurface(VkInstance instance, void* window, VkResult& result);
 
-  /** Destroys a surface CreateWindowSurface made, with whatever the platform holds for it. */
+  /**
+   * Destroys a surface CreateWindowSurface made, with whatever the platform holds for it.
+   */
   void DestroyWindowSurface(VkInstance instance, VkSurfaceKHR surface) noexcept;
 
   /**
@@ -39,6 +43,8 @@ namespace scfa::gal::vulkan
    */
   [[nodiscard]] bool WindowSurfaceIsCurrent(void* window) noexcept;
 
-  /** Returns once `window` has a surface CreateWindowSurface can make one from; at once on a desktop. */
+  /**
+   * Returns once `window` has a surface CreateWindowSurface can make one from; at once on a desktop.
+   */
   void WaitForWindowSurface(void* window) noexcept;
 } // namespace scfa::gal::vulkan

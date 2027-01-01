@@ -11,13 +11,21 @@
 
 #include "zlib.h"
 #include "zstd.h"
+#include "zstd_errors.h"
 
 namespace scfa::online
 {
   namespace
   {
-    /** No replay stream is anywhere near this; a larger one is a damaged or hostile file. */
+    /**
+     * No replay stream is anywhere near this; a larger one is a damaged or hostile file.
+     */
     constexpr std::size_t kMaxStream = 512u * 1024u * 1024u;
+
+    /**
+     * Added in our engine implementation (issue #1415): no fault of the file.
+     */
+    constexpr const char* kNoMemory = "there is not enough memory to unpack the replay";
 
     std::expected<std::string, std::string> Unzstd(
       const std::string& body
@@ -25,7 +33,7 @@ namespace scfa::online
     {
       ZSTD_DStream* const stream = ZSTD_createDStream();
       if (stream == nullptr) {
-        return std::unexpected(std::string("no memory for zstd"));
+        return std::unexpected(std::string(kNoMemory));
       }
       (void)ZSTD_initDStream(stream);
       std::string out;
@@ -37,6 +45,9 @@ namespace scfa::online
         last = ZSTD_decompressStream(stream, &target, &in);
         if (ZSTD_isError(last) != 0u) {
           ZSTD_freeDStream(stream);
+          if (ZSTD_getErrorCode(last) == ZSTD_error_memory_allocation) {
+            return std::unexpected(std::string(kNoMemory));
+          }
           return std::unexpected(std::string("the replay's zstd data is damaged: ") + ZSTD_getErrorName(last));
         }
         out.append(chunk.data(), target.pos);
@@ -77,6 +88,9 @@ namespace scfa::online
         reinterpret_cast<const Bytef*>(blob.data() + 4),
         static_cast<uLong>(blob.size() - 4)
       );
+      if (result == Z_MEM_ERROR) {
+        return std::unexpected(std::string(kNoMemory));
+      }
       if (result != Z_OK || size != length) {
         return std::unexpected("the replay's zlib data is damaged (zlib " + std::to_string(result) + ")");
       }
@@ -119,71 +133,73 @@ namespace scfa::online
     return out;
   }
 
+  /**
+   * What a value begins with: 0 float, 1 string, 2 nil, 3 bool, 4 table (its end is 5).
+   */
+  bool ReadLuaValue(
+    const std::string& data,
+    std::size_t& at,
+    JsonNode& out,
+    const int depth
+  )
+  {
+    if (at >= data.size() || depth > 32) {
+      return false;
+    }
+    const unsigned char kind = static_cast<unsigned char>(data[at++]);
+    switch (kind) {
+    case 0: {
+      if (at + 4 > data.size()) {
+        return false;
+      }
+      float value = 0;
+      std::memcpy(&value, data.data() + at, 4);
+      at += 4;
+      out = JsonNumber(value);
+      return true;
+    }
+    case 1: {
+      const std::size_t end = data.find('\0', at);
+      if (end == std::string::npos) {
+        return false;
+      }
+      out = JsonString(data.substr(at, end - at));
+      at = end + 1;
+      return true;
+    }
+    case 2:
+      out = JsonNode{};
+      return true;
+    case 3:
+      if (at >= data.size()) {
+        return false;
+      }
+      out = JsonBool(data[at++] != 0);
+      return true;
+    case 4: {
+      std::vector<std::pair<std::string, JsonNode>> members;
+      while (at < data.size() && static_cast<unsigned char>(data[at]) != 5) {
+        JsonNode key;
+        JsonNode value;
+        if (!ReadLuaValue(data, at, key, depth + 1) || !ReadLuaValue(data, at, value, depth + 1)) {
+          return false;
+        }
+        members.emplace_back(key.kind == JsonNode::Kind::String ? key.text : ToJson(key), std::move(value));
+      }
+      if (at >= data.size()) {
+        return false;
+      }
+      ++at; // the table's end
+      out = JsonObject(std::move(members));
+      return true;
+    }
+    default:
+      return false;
+    }
+  }
+
   namespace
   {
-    /** One value of the engine's Lua serialisation (replay heads): 0 float, 1 string, 2 nil, 3 bool, 4 table..5. */
-    bool ReadLuaValue(
-      const std::string& data,
-      std::size_t& at,
-      JsonNode& out,
-      const int depth
-    )
-    {
-      if (at >= data.size() || depth > 32) {
-        return false;
-      }
-      const unsigned char kind = static_cast<unsigned char>(data[at++]);
-      switch (kind) {
-      case 0: {
-        if (at + 4 > data.size()) {
-          return false;
-        }
-        float value = 0;
-        std::memcpy(&value, data.data() + at, 4);
-        at += 4;
-        out = JsonNumber(value);
-        return true;
-      }
-      case 1: {
-        const std::size_t end = data.find('\0', at);
-        if (end == std::string::npos) {
-          return false;
-        }
-        out = JsonString(data.substr(at, end - at));
-        at = end + 1;
-        return true;
-      }
-      case 2:
-        out = JsonNode{};
-        return true;
-      case 3:
-        if (at >= data.size()) {
-          return false;
-        }
-        out = JsonBool(data[at++] != 0);
-        return true;
-      case 4: {
-        std::vector<std::pair<std::string, JsonNode>> members;
-        while (at < data.size() && static_cast<unsigned char>(data[at]) != 5) {
-          JsonNode key;
-          JsonNode value;
-          if (!ReadLuaValue(data, at, key, depth + 1) || !ReadLuaValue(data, at, value, depth + 1)) {
-            return false;
-          }
-          members.emplace_back(key.kind == JsonNode::Kind::String ? key.text : ToJson(key), std::move(value));
-        }
-        if (at >= data.size()) {
-          return false;
-        }
-        ++at; // the table's end
-        out = JsonObject(std::move(members));
-        return true;
-      }
-      default:
-        return false;
-      }
-    }
-
     bool ReadInt32(
       const std::string& data,
       std::size_t& at,

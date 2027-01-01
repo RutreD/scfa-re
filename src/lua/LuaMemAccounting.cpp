@@ -14,18 +14,22 @@ lua::ProfiledAllocations lua::gProfiledAllocations{};
 
 namespace
 {
-  /// x86 payload sizes of the reflected value types FAF scripts wrap as
-  /// userdata, keyed by reflected name. Pointer payloads need no entry
-  /// (4 bytes on x86).
+  /**
+   * x86 payload sizes of the reflected value types FAF scripts wrap as
+   * userdata, keyed by reflected name. Pointer payloads need no entry
+   * (4 bytes on x86).
+   */
   struct LuaX86PayloadEntry
   {
     const char* typeName;
     lu_mem x86Size;
   };
 
-  /// Found by running replay 26935800 with SCFA_LUAGC_LOG=1 on x64 (every
-  /// value type reaching luaS_newudata/luaS_newudata2); sizes are each
-  /// type's x86 size assert.
+  /**
+   * Found by running replay 26935800 with SCFA_LUAGC_LOG=1 on x64 (every
+   * value type reaching luaS_newudata/luaS_newudata2); sizes are each
+   * type's x86 size assert.
+   */
   constexpr LuaX86PayloadEntry kLuaX86Payloads[] = {
     {"EntityCategory", 0x28u}, // EntityCategorySet, EntityCategoryReflection.h
     {"CPrefetchSet", 0x10u},   // CPrefetchSet.h
@@ -35,7 +39,9 @@ namespace
     {"weak_ptr<INetNATTraversalProvider>", 0x08u},
   };
 
-  // Read by 64-bit builds only (sizeudata's payload).
+  /**
+   * Read by 64-bit builds only (sizeudata's payload).
+   */
   [[nodiscard, maybe_unused]] lu_mem LookupX86PayloadSize(
     const scfa::RType* const type
   ) noexcept
@@ -83,7 +89,7 @@ lu_mem LuaX86PayloadSize(
   if (type == nullptr) {
     return 0u;
   }
-#if SCFA_ARCH_X86
+#if SCFA_ARCH_X86 // data/types-and-layout#size-of-a-scripts-object
   return static_cast<lu_mem>(type->size_);
 #else
   return LookupX86PayloadSize(type);

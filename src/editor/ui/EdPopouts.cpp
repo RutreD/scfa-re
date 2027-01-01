@@ -5,6 +5,7 @@
 #include "editor/ui/EdImGuiRenderer.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/misc/StartupHelpers.h"
+#include "moho/render/d3d/CD3DDevice.h"
 #include "scfa/gal/Device.hpp"
 #include "scfa/gal/DeviceContext.hpp"
 #include "scfa/gal/Head.hpp"
@@ -52,7 +53,9 @@ namespace scfa::editor::popouts
       return pool;
     }
 
-    /** Viewports ImGui made while every pooled window was out: their windows go back inside. */
+    /**
+     * Viewports ImGui made while every pooled window was out: their windows go back inside.
+     */
     std::vector<ImGuiID>& Homeless()
     {
       static std::vector<ImGuiID> ids;
@@ -380,7 +383,7 @@ namespace scfa::editor::popouts
       return;
     }
     ImGui::UpdatePlatformWindows();
-    if (!draw) {
+    if (!draw || moho::D3D_GetDevice()->RebindFailed()) {
       return;
     }
     scfa::gal::Device* const device = scfa::gal::Device::GetInstance();

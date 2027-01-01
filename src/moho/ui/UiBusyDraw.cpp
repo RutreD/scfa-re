@@ -19,6 +19,7 @@
 #include "moho/render/d3d/CD3DFont.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/ui/UiPrivate.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiShape.h"
 #include "moho/script/CScriptEvent.h"
 
@@ -51,7 +52,9 @@ namespace moho
       return (a << 24) | (rgb & 0x00FFFFFFu);
     }
 
-    // A filled circle centred at x, y (screen pixels) of `radius`.
+    /**
+     * A filled circle centred at x, y (screen pixels) of `radius`.
+     */
     [[nodiscard]] UiShapeLayer Dot(
       const float x,
       const float y,
@@ -68,7 +71,9 @@ namespace moho
       layer.mFillBottom = color;
       return layer;
     }
-    // What Lua told the engine (ScfaUi_BusyBox): the control the box hangs under, the words, the look.
+    /**
+     * What Lua told the engine (ScfaUi_BusyBox): the control the box hangs under, the words, the look.
+     */
     struct BusyBoxSpec
     {
       WeakPtr<CMauiControl> mAnchor;
@@ -83,7 +88,9 @@ namespace moho
       return spec;
     }
 
-    /** ScfaUi_BusyBox(control|nil, text, remastered, lightArgb) */
+    /**
+     * ScfaUi_BusyBox(control|nil, text, remastered, lightArgb)
+     */
     int BusyBoxBody(
       LuaPlus::LuaState* const state
     )
@@ -159,9 +166,10 @@ namespace moho
     float cx = std::floor(width * 0.5f);
     float top = std::floor(80.0f * scale);
     if (CMauiControl* const anchor = spec.mAnchor.GetObjectPtr(); anchor != nullptr) {
-      const float left = anchor->Layout(moho::CMauiControl::kLayoutLeft);
-      const float right = anchor->Layout(moho::CMauiControl::kLayoutRight);
-      const float bottom = anchor->Layout(moho::CMauiControl::kLayoutBottom);
+      const UiPlacement placement = UI_PlacementInUnits(anchor);
+      const float left = anchor->Layout(moho::CMauiControl::kLayoutLeft) * placement.mScale + placement.mX;
+      const float right = anchor->Layout(moho::CMauiControl::kLayoutRight) * placement.mScale + placement.mX;
+      const float bottom = anchor->Layout(moho::CMauiControl::kLayoutBottom) * placement.mScale + placement.mY;
       if (std::isfinite(left) && std::isfinite(right) && std::isfinite(bottom)) {
         cx = std::floor((left + right) * 0.5f);
         top = std::floor(bottom + 6.0f * scale);

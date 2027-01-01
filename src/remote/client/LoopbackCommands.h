@@ -28,12 +28,16 @@ namespace scfa::remote::client
       : mServer(server)
     {}
 
-    /** Before each command: forget the last cookie, so a dropped command shows. */
+    /**
+     * Before each command: forget the last cookie, so a dropped command shows.
+     */
     void BeginCommand() noexcept
     {
       mHaveCookie = false;
     }
-    /** Whether the command since `BeginCommand` reached the server, and the cookie it returned. */
+    /**
+     * Whether the command since `BeginCommand` reached the server, and the cookie it returned.
+     */
     [[nodiscard]] bool HaveCookie() const noexcept
     {
       return mHaveCookie;
@@ -42,7 +46,9 @@ namespace scfa::remote::client
     {
       return mCookie;
     }
-    /** Messages a client's driver never sends (the client manager's own), received anyway. */
+    /**
+     * Messages a client's driver never sends (the client manager's own), received anyway.
+     */
     [[nodiscard]] std::uint64_t Unexpected() const noexcept
     {
       return mUnexpected;

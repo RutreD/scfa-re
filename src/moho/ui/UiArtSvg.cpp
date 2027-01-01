@@ -17,7 +17,9 @@ namespace moho::uiart
 {
   namespace
   {
-    /** One pass of a box blur `radius` pixels each way over premultiplied RGBA floats, along rows or columns. */
+    /**
+     * One pass of a box blur `radius` pixels each way over premultiplied RGBA floats, along rows or columns.
+     */
     void BoxPass(
       std::vector<float>& pixels,
       std::vector<float>& scratch,
@@ -64,7 +66,9 @@ namespace moho::uiart
       }
     }
 
-    /** A Gaussian blur of about `sigma` pixels, as three box blurs each way. */
+    /**
+     * A Gaussian blur of about `sigma` pixels, as three box blurs each way.
+     */
     void Blur(
       std::vector<float>& pixels,
       const int width,
@@ -82,12 +86,23 @@ namespace moho::uiart
     }
   } // namespace
 
+  int TexelsOnScreen(
+    const int size,
+    const float pixels
+  ) noexcept
+  {
+    return size <= 2 ? size : static_cast<int>(std::lround(static_cast<float>(size - 2) * pixels)) + 2;
+  }
+
   std::expected<Image, std::string> DrawSvgLayers(
-    const int width,
-    const int height,
-    const std::span<const SvgLayer> layers
+    const int widthInUnits,
+    const int heightInUnits,
+    const std::span<const SvgLayer> layers,
+    const float pixels
   )
   {
+    const int width = TexelsOnScreen(widthInUnits, pixels);
+    const int height = TexelsOnScreen(heightInUnits, pixels);
     if (width <= 0 || height <= 0 || width > 4096 || height > 4096) {
       return std::unexpected("a panel is 1 to 4096 pixels each way");
     }
@@ -100,7 +115,8 @@ namespace moho::uiart
         return std::unexpected("a layer isn't SVG lunasvg can read");
       }
       // a picture one pixel thin has no room for an inset
-      const int inset = std::clamp(item.inset, 0, std::max(0, std::min(width, height) / 2 - 1));
+      const int within = item.inset > 1 ? static_cast<int>(std::lround((item.inset - 1) * pixels)) + 1 : item.inset;
+      const int inset = std::clamp(within, 0, std::max(0, std::min(width, height) / 2 - 1));
       const int innerWidth = width - 2 * inset;
       const int innerHeight = height - 2 * inset;
       lunasvg::Bitmap bitmap = document->renderToBitmap(innerWidth, innerHeight, 0x00000000);
@@ -122,7 +138,7 @@ namespace moho::uiart
         }
       }
       if (item.blur > 0.0f) {
-        Blur(layer, width, height, item.blur);
+        Blur(layer, width, height, item.blur * pixels);
       }
       const float opacity = std::clamp(item.opacity, 0.0f, 1.0f);
       for (std::size_t i = 0; i < count; ++i) {

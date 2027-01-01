@@ -10,6 +10,7 @@ add_library(scfa_online STATIC
   FafAuth.cpp
   FafChat.cpp
   FafServerSession.cpp
+  FafSocial.cpp
   FafUid.cpp
   FafReplay.cpp
   FafVault.cpp
@@ -17,21 +18,41 @@ add_library(scfa_online STATIC
   HostedGame.cpp
   HostReach.cpp
   Json.cpp
+  MasterRooms.cpp
+  LanFiles.cpp
   LaunchArgs.cpp
   LauncherHandoff.cpp
+  ModInfo.cpp
+  OwnNetworks.cpp
   PhoneShare.cpp
   PortMapping.cpp
   QrCode.cpp
   ReplayRelay.cpp
+  ReturnPlan.cpp
+  RunningMatch.cpp
+  SeatMeeting.cpp
+  ServerReturn.cpp
   SimulatingProgram.cpp
+  SteamInvites.cpp
   SteamLink.cpp
+  SteamNetwork.cpp
   "${PROJECT_SOURCE_DIR}/src/online/link/LinkWire.cpp"
   Url.cpp
   Zip.cpp
   # Paths as UTF-8 text (issue #833: the server a player hosts, from a folder named outside ASCII); scfa_update, built
   # on this library, shares it.
-  "${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp")
+  "${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp"
+  # New files that take only a free name (issue #1479).
+  "${PROJECT_SOURCE_DIR}/src/platform/NewFile.cpp"
+  # What a refused request for memory is (issue #1415), for programs without the engine; the engine brings its own.
+  "${PROJECT_SOURCE_DIR}/src/scfa/core/memory/MemoryRefusal.cpp")
 scfa_ours(scfa_online)
+# Zip.cpp takes the refusal of the memory that an archive asks for; the root CMakeLists.txt leaves exceptions to each
+# target.
+if(MSVC)
+  set_source_files_properties(Zip.cpp "${PROJECT_SOURCE_DIR}/src/scfa/core/memory/MemoryRefusal.cpp"
+    PROPERTIES COMPILE_OPTIONS "/EHsc")
+endif()
 # Utf8Path.cpp reads the environment with plain _wgetenv, as scfa_update does.
 set_source_files_properties("${PROJECT_SOURCE_DIR}/src/update/Utf8Path.cpp" PROPERTIES
   COMPILE_DEFINITIONS _CRT_SECURE_NO_WARNINGS)
@@ -42,20 +63,24 @@ scfa_faf_uid_key("${CMAKE_CURRENT_BINARY_DIR}/generated/online/FafUidKey.h")
 target_include_directories(scfa_online PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
 if(SCFA_PLATFORM_WINDOWS)
   target_sources(scfa_online PRIVATE
+    "${PROJECT_SOURCE_DIR}/src/platform/windows/FileLockWindows.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/windows/HttpWindows.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/windows/LocalSocketWindows.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/windows/NewFileWindows.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/windows/ProcessWindows.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/windows/SecretStoreWindows.cpp"
     FafUidMachineWindows.cpp)
   # oleaut32 and wbemuuid: WMI for the unique_id's computer details; Mbed TLS: its RSA and AES (FafUid.cpp); iphlpapi:
-  # the networks Share to phone announces itself on (PhoneShare.cpp).
+  # this computer's networks (OwnNetworks.cpp).
   target_link_libraries(scfa_online PUBLIC winhttp crypt32 ws2_32 shell32 ole32 oleaut32 wbemuuid iphlpapi)
   target_link_libraries(scfa_online PRIVATE scfa_mbedtls)
 else()
   # Linux and macOS: BSD sockets with Mbed TLS (the build's scfa_mbedtls, cmake/deps/libdatachannel).
   target_sources(scfa_online PRIVATE
+    "${PROJECT_SOURCE_DIR}/src/platform/posix/FileLockPosix.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/posix/HttpPosix.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/posix/LocalSocketPosix.cpp"
+    "${PROJECT_SOURCE_DIR}/src/platform/posix/NewFilePosix.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/posix/ProcessPosix.cpp"
     "${PROJECT_SOURCE_DIR}/src/platform/posix/SecretStorePosix.cpp")
   if(SCFA_PLATFORM_ANDROID)
@@ -69,7 +94,7 @@ else()
 endif()
 # zlib and zstd: the replay vault's .fafreplay files (FafReplay.cpp); the net channel's UDP socket: the STUN check of a
 # game the player hosts (HostReach.cpp).
-target_link_libraries(scfa_online PRIVATE scfa_codegen zlib123 scfa_zstd scfa_netchannel)
+target_link_libraries(scfa_online PRIVATE scfa_codegen scfa_zlib scfa_zstd scfa_netchannel)
 # libplum: the router forwards the port of a game the player hosts (PortMapping.cpp, issue #802). Not on Android, which
 # ships no server program to host with; a build without the download (SCFA_FETCH_DEPENDENCIES=OFF) maps nothing.
 if(NOT SCFA_PLATFORM_ANDROID AND NOT TARGET scfa_plum AND NOT EXISTS "${SCFA_DEPENDENCIES_DIR}/libplum/src/plum.c")

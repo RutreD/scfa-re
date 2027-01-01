@@ -9,12 +9,27 @@ local UIUtil = import('/lua/ui/uiutil.lua')
 local FlatPanel = import('/scfa/modules/lua/ui/controls/flat_panel.lua')
 local FlatTextButton = import('/scfa/modules/lua/ui/controls/flat_text_button.lua').FlatTextButton
 
+local langMod
+local function Lang()
+    if langMod == nil then
+        local ok, m = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+        langMod = ok and type(m) == 'table' and type(m.T) == 'function' and m or false
+    end
+    return langMod or nil
+end
+local function T(text, ...)
+    local m = Lang()
+    if m then return m.T(text, unpack(arg)) end
+    return arg.n > 0 and string.format(text, unpack(arg)) or text
+end
+local function Mark(text) return text end
+
 local kSeconds = 15
 
-Title = 'Legacy launch through the FAF client\'s ICE adapter'
+Title = Mark('Legacy launch through the FAF client\'s ICE adapter')
 Lines = {
-    'This game connects through the FAF client\'s ICE adapter, not the engine\'s own network.',
-    'Connection speed and game performance aren\'t guaranteed in this mode.',
+    Mark('This game connects through the FAF client\'s ICE adapter, not the engine\'s own network.'),
+    Mark('Connection speed and game performance aren\'t guaranteed in this mode.'),
 }
 
 local shown = false
@@ -56,7 +71,7 @@ function Show(parent)
     LayoutHelpers.AtHorizontalCenterIn(panel, parent)
     LayoutHelpers.AtTopIn(panel, parent, 14)
 
-    local title = UIUtil.CreateText(panel, Title, 15, UIUtil.titleFont)
+    local title = UIUtil.CreateText(panel, T(Title), 15, UIUtil.titleFont)
     title:SetColor('ffffc04d')
     title:DisableHitTest()
     LayoutHelpers.AtLeftTopIn(title, panel, 14, 8)
@@ -64,7 +79,7 @@ function Show(parent)
 
     local above = title
     for _, line in Lines do
-        local text = UIUtil.CreateText(panel, line, 12, UIUtil.bodyFont)
+        local text = UIUtil.CreateText(panel, T(line), 12, UIUtil.bodyFont)
         text:SetColor('ffd8dde0')
         text:DisableHitTest()
         LayoutHelpers.Below(text, above, 3)

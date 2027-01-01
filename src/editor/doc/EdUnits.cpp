@@ -41,7 +41,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** A small reader over the save's Lua: names, ['strings'], 'strings', numbers and punctuation. */
+    /**
+     * A small reader over the save's Lua: names, ['strings'], 'strings', numbers and punctuation.
+     */
     struct Reader
     {
       const std::string& text;
@@ -121,7 +123,9 @@ namespace scfa::editor
         return Expect(quote);
       }
 
-      /** `name` or `['name']`. */
+      /**
+       * `name` or `['name']`.
+       */
       bool Key(
         std::string& out
       )

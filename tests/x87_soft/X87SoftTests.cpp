@@ -36,7 +36,9 @@ namespace
     return std::bit_cast<float>(b);
   }
 
-  /// Random floats: any bit pattern, or values in the game's ranges, or near powers of two.
+  /**
+   * Random floats: any bit pattern, or values in the game's ranges, or near powers of two.
+   */
   class Inputs
   {
   public:
@@ -116,7 +118,9 @@ TEST(
   }
 }
 
-// sinf/cosf's double fast path must give the exact model's float whenever it answers.
+/**
+ * sinf/cosf's double fast path must give the exact model's float whenever it answers.
+ */
 TEST(
   X87Soft,
   TrigFastPathMatchesExactModel
@@ -130,7 +134,9 @@ TEST(
   }
 }
 
-// fistp: nearest-even, the integer indefinite outside int32 and for NaN.
+/**
+ * fistp: nearest-even, the integer indefinite outside int32 and for NaN.
+ */
 TEST(
   X87Soft,
   RoundToInt
@@ -145,7 +151,9 @@ TEST(
   EXPECT_EQ(fa::x87::RoundToInt(std::numeric_limits<float>::quiet_NaN()), static_cast<std::int32_t>(0x80000000u));
 }
 
-// The trigonometric instructions' special operands and range.
+/**
+ * The trigonometric instructions' special operands and range.
+ */
 TEST(
   X87Soft,
   TrigonometrySpecialValues
@@ -164,7 +172,9 @@ TEST(
   EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Cosf>(0x1p-30f), 1.0f);
 }
 
-// fpatan's table (no invalid case) and its ordinary values.
+/**
+ * fpatan's table (no invalid case) and its ordinary values.
+ */
 TEST(
   X87Soft,
   Atan2SpecialValues
@@ -181,7 +191,9 @@ TEST(
   EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2f>(1.0f, -1.0f), static_cast<float>(3.0 * M_PI_4));
 }
 
-// The logarithm and exponential lanes on exact cases.
+/**
+ * The logarithm and exponential lanes on exact cases.
+ */
 TEST(
   X87Soft,
   LogExpExactCases
@@ -213,8 +225,10 @@ TEST(
   );
 }
 
-// Results of an Intel Core i7-8700B's x87 unit that the correctly rounded arctangent misses: fpatan's
-// own last bit decides which double they are stored as: https://github.com/Draiget/scfa-re/issues/623
+/**
+ * Results of an Intel Core i7-8700B's x87 unit that the correctly rounded arctangent misses: fpatan's
+ * own last bit decides which double they are stored as: https://github.com/Draiget/scfa-re/issues/623
+ */
 TEST(
   X87Soft,
   ArctangentIsIntelsNotTheCorrectlyRoundedOne
@@ -244,9 +258,11 @@ TEST(
   }
 }
 
-// Whole registers an Intel x87 unit leaves, on operands where a correctly rounded instruction leaves
-// another 64th bit. Recorded by softfpu's author:
-// https://github.com/robertothais/softfpu/blob/ad4975304554a005e373601792739bed129bb78a/tests/transcendental.rs
+/**
+ * Whole registers an Intel x87 unit leaves, on operands where a correctly rounded instruction leaves
+ * another 64th bit. Recorded by softfpu's author:
+ * https://github.com/robertothais/softfpu/blob/ad4975304554a005e373601792739bed129bb78a/tests/transcendental.rs
+ */
 TEST(
   X87Soft,
   InstructionsGiveIntelsRegisters
@@ -327,13 +343,15 @@ TEST(
   }
 }
 
-// Registers that an Intel Core i7-8700B leaves, chosen by changing one value or step of the procedure at a time:
-// each change tried that any of 1,183,660 recordings shows, one of these shows. This includes one unit in the last
-// place of a table entry from 2 on, of pi, pi/2, the remainder, its square and every step after the series, another
-// order of the tail's factors, one chain in place of the series' two halves, and another limit of the table or the
-// series. Most inner terms of the series weigh less and show only larger changes, listed in
-// https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#steps-of-fpatan.
-// Entry 1 is taken only where the smaller magnitude is 3/64 of the larger, and the direct series gives the same there.
+/**
+ * Registers that an Intel Core i7-8700B leaves, chosen by changing one value or step of the procedure at a time:
+ * each change tried that any of 1,183,660 recordings shows, one of these shows. This includes one unit in the last
+ * place of a table entry from 2 on, of pi, pi/2, the remainder, its square and every step after the series, another
+ * order of the tail's factors, one chain in place of the series' two halves, and another limit of the table or the
+ * series. Most inner terms of the series weigh less and show only larger changes, listed in
+ * https://github.com/Draiget/scfa-re/blob/master/docs/development/X87_MATH.md#steps-of-fpatan.
+ * Entry 1 is taken only where the smaller magnitude is 3/64 of the larger, and the direct series gives the same there.
+ */
 TEST(
   X87Soft,
   ArctangentsAreIntels
@@ -430,7 +448,9 @@ TEST(
   }
 }
 
-// 2^-16382 is the smallest normal operand; f2xm1 of it is a denormal, whose exponent field is 0.
+/**
+ * 2^-16382 is the smallest normal operand; f2xm1 of it is a denormal, whose exponent field is 0.
+ */
 TEST(
   X87Soft,
   DenormalResultHasExponentFieldZero
@@ -441,7 +461,9 @@ TEST(
   EXPECT_EQ(result.signExponent, 0);
 }
 
-// The register form takes infinity as the processor encodes it: y log2(infinity) is infinite.
+/**
+ * The register form takes infinity as the processor encodes it: y log2(infinity) is infinite.
+ */
 TEST(
   X87Soft,
   RegisterInfinityStaysInfinite
@@ -452,7 +474,9 @@ TEST(
   EXPECT_EQ(result.signExponent, 0x7FFF);
 }
 
-// y log2(x) keeps the register's exponent range where the product leaves a double's.
+/**
+ * y log2(x) keeps the register's exponent range where the product leaves a double's.
+ */
 TEST(
   X87Soft,
   PowExtremeExponents
@@ -470,7 +494,9 @@ TEST(
   }
 }
 
-// fpatan adds its series down to 2^-40: the addend cancels all but the series' first term.
+/**
+ * fpatan adds its series down to 2^-40: the addend cancels all but the series' first term.
+ */
 TEST(
   X87Soft,
   ArctangentSeriesReachesSmallRatios
@@ -479,8 +505,10 @@ TEST(
   EXPECT_EQ(x87_tests::AsUnit<&fa::x87::Atan2Plus>(0x1.fffffep-32f, 1.0f, -0x1.fffffep-32f), -0x1p-95f);
 }
 
-// Every result matches across a sweep of ordinary angles to well within a float's ulp, a check
-// of the kernels' arithmetic independent of the hardware.
+/**
+ * Every result matches across a sweep of ordinary angles to well within a float's ulp, a check
+ * of the kernels' arithmetic independent of the hardware.
+ */
 TEST(
   X87Soft,
   KernelsAgreeWithDoubleMath

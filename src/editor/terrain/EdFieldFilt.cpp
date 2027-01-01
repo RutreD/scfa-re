@@ -296,7 +296,9 @@ namespace scfa::editor::field
       std::vector<int> dx, dz;
     };
 
-    /** One dilation (isMax) or erosion over the window; the square shape is two separable passes. */
+    /**
+     * One dilation (isMax) or erosion over the window; the square shape is two separable passes.
+     */
     void MorphPass(
       const Grid& src,
       Grid& dst,

@@ -42,7 +42,6 @@ set(_scfa_legacy_options
   SFD_ASSET_DIR
   SOFT_X87
   SOURCE_DIR
-  UCRT_LIB_VERSION
   X64_LARGE_ADDRESS
   ZSTD_DIR
 )

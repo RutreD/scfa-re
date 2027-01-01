@@ -41,7 +41,9 @@ namespace scfa::editor
   namespace
   {
     constexpr int kPicture = 96;
-    // The old test switch's choices (`/vaultquery sort,players,size,ranked`), as the new filters.
+    /**
+     * The old test switch's choices (`/vaultquery sort,players,size,ranked`), as the new filters.
+     */
     const char* const kOldSorts[] =
       {"gamesPlayed", "latestVersion.updateTime", "latestVersion.createTime", "displayName"};
     const int kPlayersMin[] = {0, 2, 4, 6, 8, 10, 13};
@@ -59,7 +61,9 @@ namespace scfa::editor
       return "Times played";
     }
 
-    /** The sizes chosen, "10 km, 20 km", or `none`. */
+    /**
+     * The sizes chosen, "10 km, 20 km", or `none`.
+     */
     std::string SizesText(
       const unsigned bits,
       const char* none
@@ -108,11 +112,15 @@ namespace scfa::editor
 
   namespace
   {
-    // The mockup's ok and error colours (styles.css --ok, --err).
+    /**
+     * The mockup's ok and error colours (styles.css --ok, --err).
+     */
     const ImVec4 kGood(0x4F / 255.0f, 0xD1 / 255.0f, 0x8B / 255.0f, 1.0f);
     const ImVec4 kBad(1.0f, 0x6B / 255.0f, 0x6B / 255.0f, 1.0f);
 
-    /** Text in the bold font at `scale` times the panel's size. */
+    /**
+     * Text in the bold font at `scale` times the panel's size.
+     */
     void Heading(
       const char* const text,
       const float scale
@@ -123,7 +131,9 @@ namespace scfa::editor
       ImGui::PopFont();
     }
 
-    /** A page's one main action: the mockup's primary button (the accent, its dark text). */
+    /**
+     * A page's one main action: the mockup's primary button (the accent, its dark text).
+     */
     bool AccentButton(
       const char* const label,
       const ImVec2& size = ImVec2(0.0f, 0.0f)
@@ -132,7 +142,9 @@ namespace scfa::editor
       return PrimaryButton(label, size);
     }
 
-    /** Any other action: the mockup's raised button (.btn), the same everywhere. */
+    /**
+     * Any other action: the mockup's raised button (.btn), the same everywhere.
+     */
     bool RoundButton(
       const char* const label,
       const ImVec2& size = ImVec2(0.0f, 0.0f)
@@ -141,7 +153,9 @@ namespace scfa::editor
       return ImGui::Button(label, size);
     }
 
-    /** A turning arc, `radius` pixels, in line with the text after it. */
+    /**
+     * A turning arc, `radius` pixels, in line with the text after it.
+     */
     void Spinner(
       const float radius
     )
@@ -158,10 +172,12 @@ namespace scfa::editor
           ImVec2(at.x + radius + std::cos(a) * (radius - 2.0f), at.y + radius + std::sin(a) * (radius - 2.0f))
         );
       }
-      draw->PathStroke(ImGui::GetColorU32(AccentColor()), 0, std::max(2.0f, radius * 0.22f));
+      draw->PathStroke(ImGui::GetColorU32(AccentColor()), std::max(2.0f, radius * 0.22f));
     }
 
-    /** A small rounded label (a map's size, players); `onPicture` gives it a dark backing to read over a picture. */
+    /**
+     * A small rounded label (a map's size, players); `onPicture` gives it a dark backing to read over a picture.
+     */
     void Chip(
       const char* const text,
       const ImVec4& color,
@@ -215,7 +231,9 @@ namespace scfa::editor
       return ImGui::BeginPopup(id);
     }
 
-    /** A card in the middle of the panel, `width` wide at most. */
+    /**
+     * A card in the middle of the panel, `width` wide at most.
+     */
     bool BeginCard(
       const char* const id,
       const float width
@@ -1388,7 +1406,6 @@ namespace scfa::editor
           ImVec2(at.x + boxW, at.y + boxH),
           ImGui::GetColorU32(ImVec4(AccentColor().x, AccentColor().y, AccentColor().z, 0.6f)),
           ImGui::GetFrameHeight() * 0.3f,
-          0,
           1.5f
         );
         ImGui::GetWindowDrawList()->AddText(

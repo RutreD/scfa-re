@@ -33,7 +33,9 @@ namespace scfa::remote
     constexpr std::size_t kChangedGrain = 64; // blips, the costly part, sit together by id: small chunks spread them
     constexpr std::size_t kBlipGrain = 8;
 
-    /** What makes one view's update of a blip differ from another's; floats by their bits. */
+    /**
+     * What makes one view's update of a blip differ from another's; floats by their bits.
+     */
     struct SBlipKey
     {
       std::int32_t mode;
@@ -50,7 +52,9 @@ namespace scfa::remote
       [[nodiscard]] bool operator==(const SBlipKey&) const = default;
     };
 
-    /** The block `Entity::SyncInterface` copies, for one view. */
+    /**
+     * The block `Entity::SyncInterface` copies, for one view.
+     */
     [[nodiscard]] moho::SSTIEntityVariableData EntityBlockForView(
       moho::Entity& entity,
       const SViewVisibility& visibility,

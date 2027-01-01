@@ -16,13 +16,19 @@
 
 namespace moho
 {
-  /** FAF's data folder an init file belongs to: the folder above its bin/, or. */
+  /**
+   * FAF's data folder an init file belongs to: the folder above its bin/, or.
+   */
   [[nodiscard]] std::filesystem::path GAMEFILES_DataFolder(const std::filesystem::path& initScript);
 
-  /** The staging folder in FAF's data folder `fafData` (the folder bin/ and gamedata/ are in). */
+  /**
+   * The staging folder in FAF's data folder `fafData` (the folder bin/ and gamedata/ are in).
+   */
   [[nodiscard]] std::filesystem::path GAMEFILES_StagingFolder(const std::filesystem::path& fafData);
 
-  /** A staged update: the featured mod and game version it brings, and its files as "<group>/<name>". */
+  /**
+   * A staged update: the featured mod and game version it brings, and its files as "<group>/<name>".
+   */
   struct GameFilesStage
   {
     std::string mod;
@@ -30,13 +36,19 @@ namespace moho
     std::vector<std::string> files;
   };
 
-  /** Writes the list that makes a staging folder complete (its files must be in it already). */
+  /**
+   * Writes the list that makes a staging folder complete (its files must be in it already).
+   */
   [[nodiscard]] bool GAMEFILES_WriteStage(const std::filesystem::path& fafData, const GameFilesStage& stage);
 
-  /** The staged update in `fafData`, if a complete one is there. */
+  /**
+   * The staged update in `fafData`, if a complete one is there.
+   */
   [[nodiscard]] bool GAMEFILES_ReadStage(const std::filesystem::path& fafData, GameFilesStage& stage);
 
-  /** What this start's apply came to: none tried, done, or refused (a file in use), with the log line. */
+  /**
+   * What this start's apply came to: none tried, done, or refused (a file in use), with the log line.
+   */
   struct GameFilesApply
   {
     bool tried = false;
@@ -44,7 +56,9 @@ namespace moho
     std::string message;
   };
 
-  /** How long GAMEFILES_ApplyStaged waits for a file another program holds before it refuses the update. */
+  /**
+   * How long GAMEFILES_ApplyStaged waits for a file another program holds before it refuses the update.
+   */
   enum class GameFilesApplyWait
   {
     GameBefore, // at start-up: the game this start replaces gets up to 10 seconds to close its files
@@ -60,6 +74,28 @@ namespace moho
     GameFilesApplyWait wait = GameFilesApplyWait::GameBefore
   );
 
-  /** This start's apply (GAMEFILES_ApplyStaged), for the launcher: a refused one isn't retried by a restart. */
+  /**
+   * Copies a `bin/` file already installed in FAF's data folder (`installedBinFile`) into `initScript`'s bin folder
+   * when the start folder differs (as with scfa-launch). Returns empty string on success or why copying failed.
+   */
+  [[nodiscard]] std::string
+  GAMEFILES_CopyBinFileToStart(const std::filesystem::path& initScript, const std::filesystem::path& installedBinFile);
+
+  /**
+   * Moves a featured mod's newly downloaded files from `staging` into FAF's data folder (without touching
+   * `fa_path.lua` or the running mod's `.scfa-game-update` staging folder). Moves `bin/` entries last and rolls back
+   * every file in `fafData` on failure while installing into `fafData`; once `fafData` is updated, removes backups and
+   * `staging` and then syncs `bin/` files into `initScript`'s bin folder when the start folder differs. Returns an
+   * empty string on success, or why it failed.
+   */
+  [[nodiscard]] std::string GAMEFILES_InstallStaged(
+    const std::filesystem::path& initScript,
+    const std::filesystem::path& staging,
+    const std::vector<std::string>& entries
+  );
+
+  /**
+   * This start's apply (GAMEFILES_ApplyStaged), for the launcher: a refused one isn't retried by a restart.
+   */
   [[nodiscard]] const GameFilesApply& GAMEFILES_LastApply();
 } // namespace moho

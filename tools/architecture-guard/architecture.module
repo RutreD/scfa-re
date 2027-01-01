@@ -1,0 +1,271 @@
+# The architecture of the program that checks architectures, held by itself.
+# The words and what they permit: https://github.com/Draiget/scfa-re/tree/master/docs/development/architecture-guard
+module architecture-guard
+duty   Refuses what a module of a C++ project does against its own declaration of parts and directions.
+file   CMakeLists.txt
+file   Check.cmake
+file   adapters/outbound/store/schema/KeptFacts.fbs
+file   adapters/outbound/store/libraries/PartLibraries.cmake
+
+layer  core/model
+duty   What everything else speaks about: names, paths, findings and the declaration of a module.
+avoid  scfa moho gpg draiget
+header algorithm compare cstddef cstdint string string_view vector
+part   core/model/names
+duty   Keeps each text once and gives a small number for it.
+public NamePool.h
+header deque unordered_map
+part   core/model/paths
+duty   Computes with paths as texts, without a disk.
+public Paths.h
+header optional
+part   core/model/finding
+duty   One refusal as a record.
+public Finding.h
+part   core/model/declaration
+duty   What a module says of itself, as rows.
+public Declaration.h
+use    core/model/paths
+part   core/model/declaration-text
+duty   Reads the lines of a declaration into these rows.
+public DeclarationText.h
+use    core/model/paths core/model/declaration
+header span
+
+layer  core/facts
+duty   How facts of any kind are held.
+avoid  scfa moho gpg draiget
+part   core/facts/table
+duty   The facts of one kind in one row after another, and the shelf that holds a table for each kind.
+public FactTable.h
+use    core/model/names
+header concepts cstddef cstdint memory span stdexcept string string_view tuple utility vector
+
+layer  core/facts/kinds
+parts  apart
+duty   The kinds of facts that a reader finds in a file.
+avoid  scfa moho gpg draiget
+use    core/model/names
+header string_view tuple
+part   core/facts/kinds/declaration-lines
+duty   A line of a declaration.
+public DeclarationLineFact.h
+part   core/facts/kinds/includes
+duty   A line that takes in another file.
+public IncludeFact.h
+part   core/facts/kinds/words
+duty   A name or a word of a text in the code.
+public WordFact.h
+part   core/facts/kinds/hand-links
+duty   A place that reaches outside code without a header.
+public HandLinkFact.h
+part   core/facts/kinds/definitions
+duty   What a file defines for others to declare.
+public DefinitionFact.h
+part   core/facts/kinds/types
+duty   A type that a file defines, or names as one.
+public TypeFact.h
+part   core/facts/kinds/language-modules
+duty   A line that takes in or begins a module of the C++ language.
+public LanguageModuleFact.h
+
+layer  core/evidence
+duty   The facts of one module, joined with its declaration.
+avoid  scfa moho gpg draiget
+part   core/evidence
+duty   Leads each file to its part, each include to its file and each declaration by hand to its other side.
+public ModuleEvidence.h
+use    core/model/names core/model/paths core/model/declaration core/facts/table
+use    core/facts/kinds/includes core/facts/kinds/hand-links core/facts/kinds/definitions
+use    core/facts/kinds/types
+header algorithm cstddef cstdint span string string_view utility vector
+
+layer  core/rule
+duty   What a rule is, and how it is proven.
+avoid  scfa moho gpg draiget
+use    core/model/declaration core/model/finding core/evidence
+header cstddef span string string_view vector
+part   core/rule/sample
+duty   Makes up small modules in memory.
+public SampleModule.h
+use    core/model/names core/model/declaration-text core/facts/table
+header algorithm concepts utility
+part   core/rule/contract
+duty   The record that a rule fills, and the verdict that it writes.
+public Rule.h
+header memory utility
+use    core/rule/sample
+part   core/rule/proof
+duty   Judges every rule on its own samples.
+public Proof.h
+use    core/rule/contract core/rule/sample
+header algorithm cstdint utility
+
+layer  core/checks
+parts  apart
+duty   The rules. The folder below says what a rule looks at: the declaration, the structure or the names.
+avoid  scfa moho gpg draiget
+use    core/model/names core/model/paths core/model/declaration core/evidence core/rule/sample core/rule/contract
+header algorithm array
+part   core/checks/declaration/whole
+duty   The declaration says all it must, once, in words that somebody reads.
+public DeclarationIsWhole.h
+header set string tuple
+part   core/checks/declaration/direction
+duty   Permissions point inwards.
+public UsePointsInwards.h
+part   core/checks/declaration/need
+duty   What is permitted is used, and what is named is there.
+public PermissionIsUsed.h
+use    core/facts/kinds/includes core/facts/kinds/hand-links core/facts/kinds/definitions
+use    core/facts/kinds/types
+header string
+part   core/checks/structure/place
+duty   Every file lies in a part.
+public FileLiesInAPart.h
+use    core/model/declaration-text
+part   core/checks/structure/includes
+duty   Includes between parts are permitted.
+public IncludeFollowsItsDirection.h
+use    core/facts/kinds/includes
+header string
+part   core/checks/structure/outside-headers
+duty   Includes from outside are declared.
+public OutsideHeaderIsDeclared.h
+use    core/facts/kinds/includes
+part   core/checks/structure/outside-code
+duty   What a file declares by hand is its part's own, or of a part that it may use, or outside code that the module names.
+public OutsideCodeComesByItsHeader.h
+use    core/facts/kinds/hand-links core/facts/kinds/definitions core/facts/kinds/types
+header string_view
+part   core/checks/structure/language-modules
+duty   No module of the C++ language is taken in, which nobody here can follow yet.
+public LanguageModuleIsNotTakenIn.h
+use    core/facts/kinds/language-modules
+part   core/checks/structure/collection
+duty   A collection leaves out none of the parts it collects.
+public CollectionHoldsEachPart.h
+use    core/facts/kinds/includes core/facts/kinds/words
+part   core/checks/names/foreign-words
+duty   A layer does not say the words it avoids.
+public LayerAvoidsForeignWords.h
+use    core/facts/kinds/includes core/facts/kinds/words
+header utility
+
+layer  application/outcome
+duty   What a run found, as records.
+avoid  scfa moho gpg draiget
+part   application/outcome
+duty   The findings, what kept the check from judging, and the counts of its work.
+public Outcome.h
+use    core/model/finding core/rule/proof
+header cstddef cstdint string vector
+
+layer  application/ports
+duty   What the application offers and what it needs, in its own words. Adapters fill it.
+avoid  scfa moho gpg draiget
+part   application/ports/inbound
+duty   What somebody who starts the program can ask for.
+public ProjectCheck.h
+use    application/outcome
+header string vector
+part   application/ports/outbound
+duty   Where files, facts of a language and kept facts come from, and where the outcome goes.
+public SourceTree.h LanguageReader.h FactStore.h Report.h
+use    application/outcome core/model/names core/facts/table core/rule/contract
+header cstdint memory optional span string string_view vector
+
+layer  application/run
+duty   One run, step by step.
+avoid  scfa moho gpg draiget
+use    application/outcome application/ports/outbound core/evidence
+header span string utility vector
+part   application/run/gather
+duty   Finds the modules and has their files read, or their facts recalled.
+public Gather.h
+use    core/model/names core/model/paths core/model/declaration core/model/declaration-text
+use    core/facts/table core/facts/kinds/declaration-lines
+header algorithm memory unordered_map
+part   application/run/check-project
+duty   Proves the rules, judges each module and tells the outcome.
+public CheckProject.h
+use    application/run/gather application/ports/inbound core/rule/contract core/rule/proof
+header algorithm string_view
+
+layer  adapters/inbound
+parts  apart
+duty   Ways to start the program.
+avoid  scfa moho gpg draiget
+part   adapters/inbound/command-line
+duty   Turns the words of a command into a question, and the outcome into an exit status.
+public CommandLine.h
+use    application/ports/inbound application/outcome
+header optional span string string_view vector
+
+layer  adapters/outbound
+parts  apart
+duty   Where files come from, how they are read, where facts are kept and how the outcome is told.
+avoid  scfa moho gpg draiget
+header algorithm string
+part   adapters/outbound/readers/cpp
+duty   Reads C and C++.
+public CppReader.h
+use    application/ports/outbound core/model/names core/model/paths core/facts/table
+use    core/facts/kinds/includes core/facts/kinds/words core/facts/kinds/hand-links
+use    core/facts/kinds/definitions core/facts/kinds/types core/facts/kinds/language-modules
+header array cstddef cstdint span string_view unordered_map utility vector
+part   adapters/outbound/readers/declaration
+duty   Reads the lines of a declaration.
+public DeclarationReader.h
+use    application/ports/outbound core/model/names core/model/paths core/model/declaration-text core/facts/table
+use    core/facts/kinds/declaration-lines
+header cstddef string_view
+part   adapters/outbound/tree
+duty   Reads files from the disk, and tells one state of a file from another.
+public DiskTree.h FileState.h
+use    application/ports/outbound
+header chrono filesystem fstream iosfwd istream iterator optional stdexcept utility vector
+header cstdint cstring format sys/stat.h windows.h
+part   adapters/outbound/store
+duty   Keeps facts in one file until the next run.
+public FlatBuffersStore.h StoredBytesOnDisk.h
+use    application/ports/outbound core/model/names core/facts/table
+header bit cstddef cstdint filesystem fstream memory random span string_view system_error utility vector
+header KeptFacts_generated.h flatbuffers/flatbuffers.h
+part   adapters/outbound/report
+duty   Tells people the outcome in sentences.
+public TextReport.h
+use    application/ports/outbound application/outcome core/model/declaration core/model/finding
+use    core/rule/contract core/rule/proof
+header iosfwd ostream span string_view utility vector
+
+layer  assembly
+duty   Puts the program together. Nothing else knows which rules, readers and adapters there are.
+avoid  scfa moho gpg draiget
+part   assembly/rules
+duty   Collects the rules.
+public AllRules.h
+collects core/checks
+use    core/rule/contract
+use    core/checks/declaration/direction
+use    core/checks/declaration/need
+use    core/checks/declaration/whole
+use    core/checks/names/foreign-words
+use    core/checks/structure/collection
+use    core/checks/structure/includes
+use    core/checks/structure/language-modules
+use    core/checks/structure/outside-code
+use    core/checks/structure/outside-headers
+use    core/checks/structure/place
+header vector
+part   assembly/readers
+duty   Collects the readers.
+public AllReaders.h
+collects adapters/outbound/readers
+use    application/ports/outbound adapters/outbound/readers/cpp adapters/outbound/readers/declaration
+header vector
+part   assembly/program
+duty   Starts the program with everything it needs.
+use    assembly/rules assembly/readers adapters/inbound/command-line application/run/check-project application/outcome
+use    adapters/outbound/tree adapters/outbound/store adapters/outbound/report
+header exception iostream optional string_view vector

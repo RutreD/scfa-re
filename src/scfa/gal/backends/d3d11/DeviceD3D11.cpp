@@ -32,8 +32,10 @@
 #include "RenderTargetD3D11.h"
 #include "TextureD3D11.h"
 
+#include "scfa/core/containers/String.h"
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/CubeRenderTargetContext.hpp"
+#include "scfa/gal/FrameCounters.h"
 #include "scfa/gal/CursorContext.hpp"
 #include "scfa/gal/DepthStencilTargetContext.hpp"
 #include "scfa/gal/DrawContext.hpp"
@@ -93,7 +95,9 @@ namespace scfa::gal
       }
     }
 
-    /** D3DX11CreateTextureFromMemory; the pictures it faults on go through DirectXTex (D3dx11Texture.h). */
+    /**
+     * D3DX11CreateTextureFromMemory; the pictures it faults on go through DirectXTex (D3dx11Texture.h).
+     */
     HRESULT CreateTexture(
       ID3D11Device* const device,
       const void* const data,
@@ -128,8 +132,10 @@ namespace scfa::gal
       const char* value;
     };
 
-    // DeviceD3D10::CreateEffect's twenty macros, plus one naming this backend
-    // for effect sources that want to tell the two apart.
+    /**
+     * DeviceD3D10::CreateEffect's twenty macros, plus one naming this backend
+     * for effect sources that want to tell the two apart.
+     */
     constexpr MacroPair kInjectedMacros[] = {
       {"technique", "technique10"},
       {"VERSION", "DIRECT3D10"},
@@ -154,19 +160,27 @@ namespace scfa::gal
       {"DIRECT3D11", "1"},
     };
 
-    // The effect dialect is D3D10's (vs_4_0/ps_4_0 shaders), but the effect
-    // container is fx_5_0: d3dcompiler_47 wraps fx_4_0 output in a DXBC
-    // container that Effects 11 refuses ("Effect version is unrecognized").
-    // HLSL flags as DeviceD3D10::CreateEffect.
+    /**
+     * The effect dialect is D3D10's (vs_4_0/ps_4_0 shaders), but the effect
+     * container is fx_5_0: d3dcompiler_47 wraps fx_4_0 output in a DXBC
+     * container that Effects 11 refuses ("Effect version is unrecognized").
+     * HLSL flags as DeviceD3D10::CreateEffect.
+     */
     constexpr const char* kEffectProfile = "fx_5_0";
-    // Bump when EffectSourceD3D11's output changes, to retire cached blobs.
+    /**
+     * Bump when EffectSourceD3D11's output changes, to retire cached blobs.
+     */
     constexpr const char* kTranslatorVersion = "translator 10";
-    // Added to every viewport origin: D3D9 pixel centres in D3D11 (see SetViewport).
+    /**
+     * Added to every viewport origin: D3D9 pixel centres in D3D11 (see SetViewport).
+     */
     constexpr float kD3D9PixelCentreOffset = 0.5f;
     constexpr UINT kEffectCompileFlags = D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY;
     constexpr UINT kHelperCompileFlags = D3DCOMPILE_ENABLE_STRICTNESS;
 
-    // D3D10's primitive topology per gal token.
+    /**
+     * D3D10's primitive topology per gal token.
+     */
     constexpr D3D11_PRIMITIVE_TOPOLOGY kTopologyByToken[15] = {
       D3D11_PRIMITIVE_TOPOLOGY_UNDEFINED,
       D3D11_PRIMITIVE_TOPOLOGY_POINTLIST,
@@ -185,7 +199,9 @@ namespace scfa::gal
       D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST,
     };
 
-    // gal image file format -> D3DX11_IMAGE_FILE_FORMAT.
+    /**
+     * gal image file format -> D3DX11_IMAGE_FILE_FORMAT.
+     */
     constexpr D3DX11_IMAGE_FILE_FORMAT kImageFileFormats[5] = {
       D3DX11_IFF_BMP,
       D3DX11_IFF_JPG,
@@ -231,7 +247,9 @@ namespace scfa::gal
       }
     }
 
-    /** Case-insensitive search of the process command line for `option`. */
+    /**
+     * Case-insensitive search of the process command line for `option`.
+     */
     [[nodiscard]] bool CommandLineHas(
       const char* const option
     )
@@ -248,7 +266,9 @@ namespace scfa::gal
       return commandLine.contains(needle);
     }
 
-    // FNV-1a, 64-bit: keys the compiled-effect cache.
+    /**
+     * FNV-1a, 64-bit: keys the compiled-effect cache.
+     */
     class Fnv1a64
     {
     public:
@@ -299,8 +319,15 @@ namespace scfa::gal
     {
       std::vector<char> blob;
       stale = false;
-      HANDLE const file =
-        ::CreateFileA(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0U, nullptr);
+      HANDLE const file = ::CreateFileW(
+        scfa::STR_PathTextToWide(path.c_str()).c_str(),
+        GENERIC_READ,
+        FILE_SHARE_READ,
+        nullptr,
+        OPEN_EXISTING,
+        0U,
+        nullptr
+      );
       if (file == INVALID_HANDLE_VALUE) {
         const DWORD error = ::GetLastError();
         if (error != ERROR_FILE_NOT_FOUND && error != ERROR_PATH_NOT_FOUND) {
@@ -333,8 +360,9 @@ namespace scfa::gal
       const std::size_t bytes
     )
     {
-      const std::string temporary = path + ".tmp";
-      HANDLE const file = ::CreateFileA(temporary.c_str(), GENERIC_WRITE, 0U, nullptr, CREATE_ALWAYS, 0U, nullptr);
+      const std::wstring wide = scfa::STR_PathTextToWide(path.c_str());
+      const std::wstring temporary = wide + L".tmp";
+      HANDLE const file = ::CreateFileW(temporary.c_str(), GENERIC_WRITE, 0U, nullptr, CREATE_ALWAYS, 0U, nullptr);
       if (file == INVALID_HANDLE_VALUE) {
         return;
       }
@@ -346,12 +374,14 @@ namespace scfa::gal
       const bool ok = ::WriteFile(file, &header, sizeof(header), &written, nullptr) && written == sizeof(header) &&
         ::WriteFile(file, blob, static_cast<DWORD>(bytes), &written, nullptr) && written == bytes;
       ::CloseHandle(file);
-      if (!ok || !::MoveFileExA(temporary.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING)) {
-        ::DeleteFileA(temporary.c_str());
+      if (!ok || !::MoveFileExW(temporary.c_str(), wide.c_str(), MOVEFILE_REPLACE_EXISTING)) {
+        ::DeleteFileW(temporary.c_str());
       }
     }
 
-    /** The first lines of a compiler message, short enough for a dialog. */
+    /**
+     * The first lines of a compiler message, short enough for a dialog.
+     */
     [[nodiscard]] std::string TrimCompilerMessage(
       ID3DBlob* const errors
     )
@@ -393,6 +423,8 @@ namespace scfa::gal
     }
     outputContext_ = OutputContext();
     mHeadOutputContexts.clear();
+    mWindowImages.clear();
+    mFit.Release();
     mGpuDriven.reset();
     mSwapChains.clear(); // leaves exclusive full screen first
     mShaderInputLayouts.clear();
@@ -516,13 +548,12 @@ namespace scfa::gal
   )
   {
     mSwapChains.clear();
-    const bool allowFlip = !CommandLineHas("/d3d11blt");
     for (int headIndex = 0; headIndex < context.GetHeadCount(); ++headIndex) {
       const Head& head = context.GetHead(static_cast<std::uint32_t>(headIndex));
 
       // `Head::mWindowed` is a full-screen flag: the D3D10 backend writes
       // DXGI's Windowed as its negation (`BuildSwapChainDescFromHead`).
-      const dxgi::SwapChainDesc desc = dxgi::DescribeHeadChain(head, 2U, allowFlip);
+      const dxgi::SwapChainDesc desc = DescribeChain(head);
 
       auto swapChain = std::make_unique<dxgi::SwapChain>();
       CheckHresult("DeviceD3D11.cpp", __LINE__, swapChain->Create(mFactory, mDevice.Get(), desc));
@@ -651,7 +682,7 @@ namespace scfa::gal
       if (!translated.empty() && !cacheFile.empty()) {
         // Keep what was compiled, for whoever fixes the override layer.
         const std::string dump = cacheFile + ".failed.fx";
-        if (FILE* const file = std::fopen(dump.c_str(), "wb")) {
+        if (FILE* const file = ::_wfopen(scfa::STR_PathTextToWide(dump.c_str()).c_str(), L"wb")) {
           std::fwrite(translated.data(), 1U, translated.size(), file);
           std::fclose(file);
         }
@@ -782,6 +813,7 @@ namespace scfa::gal
   {
     mHeadOutputContexts.clear();
     mHeadOutputContexts.resize(mSwapChains.size());
+    mWindowImages.assign(mSwapChains.size(), nullptr);
 
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
       ComPtr<ID3D11Texture2D> backBuffer;
@@ -797,21 +829,30 @@ namespace scfa::gal
         "DeviceD3D11.cpp", __LINE__, mDevice->CreateShaderResourceView(backBuffer.Get(), nullptr, &shaderResourceView)
       );
 
-      D3D11_TEXTURE2D_DESC desc{};
-      backBuffer->GetDesc(&desc);
-
       OutputContext& output = mHeadOutputContexts[headIndex];
       output.surface.reset(new RenderTargetD3D11(backBuffer.Get(), renderTargetView.Get(), shaderResourceView.Get()));
+      const RenderTargetContext image = *output.surface->GetContext();
+      if (
+        const Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
+        dxgi::HasOwnImage(head, image.width_, image.height_)
+      ) {
+        mFit.Prepare(*this);
+        mWindowImages[headIndex] = std::move(output.surface);
+        const RenderTargetContext picture(head.mWidth, head.mHeight, image.format_);
+        output.surface = CreateRenderTarget(&picture);
+      }
+      const RenderTargetContext& drawn = *output.surface->GetContext();
       scfa::Logf(
-        "D3D11: head %u back buffer target %p (%ux%u)",
+        "D3D11: head %u back buffer target %p (%ux%u%s)",
         static_cast<unsigned>(headIndex),
         output.surface.get(),
-        desc.Width,
-        desc.Height
+        drawn.width_,
+        drawn.height_,
+        mWindowImages[headIndex] != nullptr ? ", fitted into the window at present" : ""
       );
       // Changed in our engine implementation: sampled, so the ambient occlusion pass (GpuBindings::depthTarget) can
       // read the scene depth, as on Direct3D 12 and Vulkan.
-      const DepthStencilTargetContext depthContext(desc.Width, desc.Height, 3U, true);
+      const DepthStencilTargetContext depthContext(drawn.width_, drawn.height_, 3U, true);
       output.depthStencil = CreateDepthStencilTarget(&depthContext);
     }
 
@@ -836,6 +877,7 @@ namespace scfa::gal
   {
     outputContext_ = OutputContext();
     mHeadOutputContexts.clear();
+    mWindowImages.clear();
     FlushImmediate();
   }
 
@@ -902,8 +944,8 @@ namespace scfa::gal
     mPipelineState->SetDeviceState();
 
     CheckAvailableFormats(context);
+    mGpuDriven = std::make_unique<GpuDrivenD3D11>(mDevice.Get(), mImmediate.Get(), mFeatureLevel); // mFit needs it
     CreateRenderTargets();
-    mGpuDriven = std::make_unique<GpuDrivenD3D11>(mDevice.Get(), mImmediate.Get(), mFeatureLevel);
 
     scfa::Logf(
       "D3D11: ready (%d head(s), effects fx_5_0 via Effects 11, vsync %s, GPU-driven features 0x%X)",
@@ -1011,7 +1053,9 @@ namespace scfa::gal
     ));
   }
 
-  // Which texture parameter each sampler of the effect reads, from the effect source preprocessed.
+  /**
+   * Which texture parameter each sampler of the effect reads, from the effect source preprocessed.
+   */
   std::vector<std::pair<std::string, std::string>> DeviceD3D11::SamplerTextures(
     const char* const source,
     const std::size_t sourceBytes,
@@ -1272,7 +1316,9 @@ namespace scfa::gal
 
   namespace
   {
-    /** HLSL type of one input element: float/uint/int and its component count. */
+    /**
+     * HLSL type of one input element: float/uint/int and its component count.
+     */
     [[nodiscard]] std::string ElementType(
       const DXGI_FORMAT format
     )
@@ -1919,30 +1965,40 @@ namespace scfa::gal
         const Head& requested = context->GetHead(static_cast<std::uint32_t>(headIndex));
         Head& head = mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex));
         head.mWindowed = requested.mWindowed;
+        head.mFitted = requested.mFitted;
         head.mWidth = requested.mWidth;
         head.mHeight = requested.mHeight;
         head.framesPerSecond = requested.framesPerSecond;
       }
     }
 
-    // What each chain has to do. Vsync is only the present interval: when no
-    // chain changes (a vsync or anti-aliasing option, a resolution set again)
-    // the back buffers stay as they are and nothing is released or flushed.
-    const bool allowFlip = !CommandLineHas("/d3d11blt");
+    // What each chain has to do. When no chain changes (an anti-aliasing option,
+    // a resolution set again) the back buffers stay as they are and nothing is
+    // released or flushed.
     std::vector<dxgi::SwapChainDesc> wanted;
     bool anyChange = force;
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
-      wanted.push_back(
-        dxgi::DescribeHeadChain(mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex)), 2U, allowFlip)
-      );
+      wanted.push_back(DescribeChain(mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex))));
       const dxgi::SwapChainDesc& desc = wanted.back();
+      // Added in our engine implementation (issue #1413): only a chain that is made anew gets or loses the display's
+      // signal.
+      forceHead[headIndex] = forceHead[headIndex] ||
+        (mSwapChains[headIndex]->AskedToFollowDisplay() != desc.followsDisplay &&
+         !dxgi::IsWindowMinimized(desc.window));
       const dxgi::ResetAction action = dxgi::PlanReset(
         mSwapChains[headIndex]->State(),
         dxgi::ChainState{desc.width, desc.height, desc.fullscreen, desc.fullscreen ? desc.refreshHz : 0U},
         dxgi::IsWindowMinimized(desc.window),
         false
       );
-      anyChange = anyChange || action != dxgi::ResetAction::None;
+      anyChange = anyChange || forceHead[headIndex] || action != dxgi::ResetAction::None ||
+        headIndex >= mHeadOutputContexts.size() ||
+        !dxgi::HasTheImageItAsksFor(
+                    mDeviceContext.GetHead(static_cast<std::uint32_t>(headIndex)),
+                    desc,
+                    mHeadOutputContexts[headIndex].surface.get(),
+                    mWindowImages[headIndex] != nullptr
+        );
     }
     if (!anyChange) {
       scfa::Logf(
@@ -2022,7 +2078,7 @@ namespace scfa::gal
   {
     // Diagnostics: with SCFA_GAL_DUMP_DIR set, head 0's back buffer is written
     // there as a PNG every SCFA_GAL_DUMP_SECONDS (default 10) seconds. It shows
-    // what the device drew, independent of how the window is composited.
+    // what the device drew, fitted into the window, independent of how that is composited.
     static const char* const directory = std::getenv(SCFA_ENV("GAL_DUMP_DIR"));
     if (directory == nullptr || directory[0] == 0 || mHeadOutputContexts.empty()) {
       return;
@@ -2059,8 +2115,9 @@ namespace scfa::gal
       directory,
       (intervalMs > 0L) ? dumpIndex++ : static_cast<unsigned long>((now - mFirstDumpTick) / 1000U)
     );
-    auto* const target = static_cast<RenderTargetD3D11*>(mHeadOutputContexts.front().surface.get());
-    DumpTexture(target->GetTexture(), path);
+    const std::shared_ptr<RenderTarget>& shown =
+      mWindowImages.front() != nullptr ? mWindowImages.front() : mHeadOutputContexts.front().surface;
+    DumpTexture(static_cast<RenderTargetD3D11&>(*shown).GetTexture(), path);
   }
 
   void DeviceD3D11::DumpBoundTarget(
@@ -2167,6 +2224,17 @@ namespace scfa::gal
     scfa::Logf("D3D11 trace f%u: %s", mFrameIndex, line);
   }
 
+  std::shared_ptr<RenderTarget> DeviceD3D11::FitHead(
+    const std::uint32_t head
+  )
+  {
+    if (head >= mWindowImages.size() || mWindowImages[head] == nullptr) {
+      return nullptr;
+    }
+    mFit.DrawEarly(*this, head, *mHeadOutputContexts[head].surface, mWindowImages[head]);
+    return mWindowImages[head];
+  }
+
   void DeviceD3D11::Present()
   {
     if (mTracing) {
@@ -2185,6 +2253,11 @@ namespace scfa::gal
       mTracing =
         start >= 0L && static_cast<long>(mFrameIndex) >= start && static_cast<long>(mFrameIndex) < start + frames;
     }
+    for (std::size_t headIndex = 0U; headIndex < mWindowImages.size(); ++headIndex) {
+      if (mWindowImages[headIndex] != nullptr) {
+        mFit.DrawLast(*this, headIndex, *mHeadOutputContexts[headIndex].surface, mWindowImages[headIndex]);
+      }
+    }
     DumpBackBufferIfDue();
     LogDebugLayerMessages();
     if (mGpuDriven != nullptr) {
@@ -2192,11 +2265,64 @@ namespace scfa::gal
     }
     const bool vsync = mDeviceContext.mVSync;
     bool flipModel = false;
+    PresentSwapChains(vsync);
+    // Added in our engine implementation (issue #1413): `ren_FramesAhead` or vertical sync changed whether the chain
+    // has the display's signal, so the next Reset, which this asks for, makes it anew.
+    if (!mSwapChains.empty()) {
+      const dxgi::SwapChainDesc desc = DescribeChain(mDeviceContext.GetHead(0U));
+      if (
+        mAskedToFollow.MustAsk(
+          mSwapChains.front()->AskedToFollowDisplay() ? 1U : 0U,
+          desc.followsDisplay ? 1U : 0U,
+          !dxgi::IsWindowMinimized(desc.window)
+        )
+      ) {
+        mRecoverRequested = true;
+      }
+    }
+    for (const std::unique_ptr<dxgi::SwapChain>& swapChain : mSwapChains) {
+      flipModel = flipModel || swapChain->IsFlipModel();
+    }
+    // A flip-model present unbinds the back buffer from the output merger;
+    // D3D9 and D3D10 keep it bound, and the engine does not rebind it.
+    if (flipModel) {
+      BindOutputContext();
+    }
+  }
+
+  void DeviceD3D11::WaitForDisplay()
+  {
+    if (!mDeviceContext.mVSync || mSwapChains.empty()) {
+      return;
+    }
+    const DisplayWaitScope displayWait;
+    mDisplayWait.Run([this](const int allowed) {
+      return mSwapChains.front()->WaitForDisplay(allowed);
+    });
+  }
+
+  dxgi::SwapChainDesc DeviceD3D11::DescribeChain(
+    const Head& head
+  ) const
+  {
+    dxgi::SwapChainDesc desc = dxgi::DescribeHeadChain(head, 2U, !CommandLineHas("/d3d11blt"));
+    desc.followsDisplay =
+      mDeviceContext.mVSync && FollowsDisplay(gFramesAhead) && desc.allowFlipModel && !desc.fullscreen;
+    return desc;
+  }
+
+  void DeviceD3D11::PresentSwapChains(
+    const bool vsync
+  )
+  {
     mRecoverHeads.resize(mSwapChains.size(), false);
     mHeadRecoveries.resize(mSwapChains.size(), 0U);
     for (std::size_t headIndex = 0U; headIndex < mSwapChains.size(); ++headIndex) {
       const std::unique_ptr<dxgi::SwapChain>& swapChain = mSwapChains[headIndex];
       const dxgi::PresentResult present = swapChain->Present(vsync);
+      if (vsync && headIndex == 0U && present.status == dxgi::PresentStatus::Presented) {
+        mDisplayWait.Shown();
+      }
       switch (present.status) {
       case dxgi::PresentStatus::Presented:
       case dxgi::PresentStatus::Occluded: // success: nothing is shown and Present did not wait
@@ -2226,12 +2352,6 @@ namespace scfa::gal
         d3d11::ThrowHresult("DeviceD3D11.cpp", __LINE__, present.result);
         break;
       }
-      flipModel = flipModel || swapChain->IsFlipModel();
-    }
-    // A flip-model present unbinds the back buffer from the output merger;
-    // D3D9 and D3D10 keep it bound, and the engine does not rebind it.
-    if (flipModel) {
-      BindOutputContext();
     }
   }
 

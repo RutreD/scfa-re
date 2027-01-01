@@ -46,7 +46,9 @@ namespace moho
   class CRejoinFeed
   {
   public:
-    /** `handoverBeat` is the last beat whose advance comes from the recording for the local client. */
+    /**
+     * `handoverBeat` is the last beat whose advance comes from the recording for the local client.
+     */
     CRejoinFeed(
       CClientManagerImpl& manager,
       std::unique_ptr<scfa::Stream> recording,
@@ -58,10 +60,14 @@ namespace moho
     );
     ~CRejoinFeed();
 
-    /// Called at the top of `DoBeat`: queues the recorded beats now due.
+    /**
+     * Called at the top of `DoBeat`: queues the recorded beats now due.
+     */
     void Pump();
 
-    /// Called by `ProcessClients`: true when `msg` was handled here.
+    /**
+     * Called by `ProcessClients`: true when `msg` was handled here.
+     */
     [[nodiscard]] bool Route(CMessage& msg);
 
     /**
@@ -75,29 +81,45 @@ namespace moho
       return mCatchingUp;
     }
 
-    /// The beats a sim loaded from a save starts past; 0 without one.
+    /**
+     * The beats a sim loaded from a save starts past; 0 without one.
+     */
     [[nodiscard]] int32_t SkippedBeats() const
     {
       return mSkippedBeats;
     }
 
-    /// Where this client has got taking its seat back, for its own player and its peers.
+    /**
+     * Where this client has got taking its seat back, for its own player and its peers.
+     */
     [[nodiscard]] SRejoinStatus Status() const;
 
-    /// Called by `CNetClient::ReceiveMessage`: true when `msg` was taken here.
+    /**
+     * Called by `CNetClient::ReceiveMessage`: true when `msg` was taken here.
+     */
     [[nodiscard]] bool TakeIncoming(CNetClient& client, CMessage& msg);
 
   private:
-    /// Reads past the beats the save holds, keeping what the clients would have learned.
+    /**
+     * Reads past the beats the save holds, keeping what the clients would have learned.
+     */
     void SkipRecordedBeats(int32_t beats);
-    /// Tells the peers where this client has got, so their players can see it.
+    /**
+     * Tells the peers where this client has got, so their players can see it.
+     */
     void ReportStatus();
-    /// The live end of catching up: the backlog, then what the peers said meanwhile.
+    /**
+     * The live end of catching up: the backlog, then what the peers said meanwhile.
+     */
     void FinishCatchUp();
-    /// One peer's report. When every peer has reported, settles the cut and tells them.
+    /**
+     * One peer's report. When every peer has reported, settles the cut and tells them.
+     */
     void NotePeerReport(const CNetClient& peer, CMessage& msg);
-    /// Queues one client's messages from `backlog`, skipping those of beats up to `skipThrough`. Returns the beat it
-    /// reached.
+    /**
+     * Queues one client's messages from `backlog`, skipping those of beats up to `skipThrough`. Returns the beat it
+     * reached.
+     */
     int32_t QueueBacklog(
       CClientBase& client,
       scfa::PipeStream& backlog,
@@ -105,15 +127,25 @@ namespace moho
       int32_t skipThrough,
       int32_t stopAt
     );
-    /// Reads one recorded beat: other clients' data into their queues, the local client's into `mHeld`.
+    /**
+     * Reads one recorded beat: other clients' data into their queues, the local client's into `mHeld`.
+     */
     [[nodiscard]] bool ReadRecordedBeat();
-    /// Moves one beat of `mHeld` into the local client's queue.
+    /**
+     * Moves one beat of `mHeld` into the local client's queue.
+     */
     void DeliverLocalBeat();
-    /// The local client's advance from the driver: brings its queue `beatDelta` beats on.
+    /**
+     * The local client's advance from the driver: brings its queue `beatDelta` beats on.
+     */
     void DeliverLocalBeats(int32_t beatDelta);
-    /// Files "`client` has data through `beat`" on every client but the local one, which hears it from its own queue.
+    /**
+     * Files "`client` has data through `beat`" on every client but the local one, which hears it from its own queue.
+     */
     void NoteAcks(int clientIndex, int32_t beat);
-    /// The recording ended: as `CReplayClient::Start` at the end of its stream.
+    /**
+     * The recording ended: as `CReplayClient::Start` at the end of its stream.
+     */
     void EndOfRecording();
 
     CClientManagerImpl& mManager;
@@ -136,24 +168,36 @@ namespace moho
     int mRecordingPeer;
     int mPeersReported = 0;
     int32_t mSkippedBeats = 0;
-    // Issue #725: this client takes a kept seat. Seats and command sources differ, and some seats have no player.
+    /**
+     * Issue #725: this client takes a kept seat. Seats and command sources differ, and some seats have no player.
+     */
     bool mTakeover = false;
     bool mTakeoverStuck = false;
-    /// A client whose reports and stream this one waits for.
+    /**
+     * A client whose reports and stream this one waits for.
+     */
     [[nodiscard]] bool IsPeer(const CClientBase* client) const;
     std::chrono::steady_clock::time_point mReportedAt{};
     std::chrono::steady_clock::time_point mBackAt{};
-    // Added in our engine implementation: the bytes each peer has sent that wait here, against kMaxPeerBytes.
+    /**
+     * Added in our engine implementation: the bytes each peer has sent that wait here, against kMaxPeerBytes.
+     */
     std::vector<std::size_t> mPeerBytes;
     [[nodiscard]] bool TakesMore(const CNetClient& peer, std::size_t bytes);
-    // Per reporting peer: its dispatched beat, and the queued beat of every client.
+    /**
+     * Per reporting peer: its dispatched beat, and the queued beat of every client.
+     */
     std::vector<int32_t> mPeerDispatched;
     std::vector<std::vector<int32_t>> mPeerQueued;
-    // Per peer, each client's stream position there: where that peer's copy of the client's
-    // stream starts. It can be past the peer's dispatched beat after a multi-beat Advance
-    // (issue #275). Empty when the peer's build doesn't send it.
+    /**
+     * Per peer, each client's stream position there: where that peer's copy of the client's
+     * stream starts. It can be past the peer's dispatched beat after a multi-beat Advance
+     * (issue #275). Empty when the peer's build doesn't send it.
+     */
     std::vector<std::vector<int32_t>> mPeerStreamDispatched;
-    // [peer][client]: what that peer holds of that client's stream.
+    /**
+     * [peer][client]: what that peer holds of that client's stream.
+     */
     std::vector<std::vector<std::unique_ptr<scfa::PipeStream>>> mBacklog;
     std::vector<std::vector<CMessage>> mHeldIncoming;
   };
@@ -183,6 +227,12 @@ namespace moho
   void REJOIN_ForgetManager(CClientManagerImpl& manager);
 
   /**
+   * Added in our engine implementation (issue #275), with `mLock` held: `seat`'s link is gone. A try to come back that
+   * it carried gets nothing more.
+   */
+  void REJOIN_NoteTryEnded(const CNetClient& seat);
+
+  /**
    * Added in our engine implementation (issue #275), with `mLock` held: `seat` has a new link and has not had its
    * backlog yet.
    */
@@ -206,8 +256,10 @@ namespace moho
    */
   [[nodiscard]] std::unique_ptr<scfa::Stream> REJOIN_WrapRecording(std::unique_ptr<scfa::Stream> sink);
 
-  /// Added in our engine implementation (issue #275): what follows on `stream` is
-  /// the command stream.
+  /**
+   * Added in our engine implementation (issue #275): what follows on `stream` is
+   * the command stream.
+   */
   void REJOIN_SealRecordingHeader(scfa::Stream* stream);
 
   /**
@@ -229,8 +281,10 @@ namespace moho
   [[nodiscard]] std::expected<void, fa::string>
   REJOIN_BeginSetup(const char* peers, int localSource, unsigned short localPort);
 
-  /// Issue #725: one seat of a game with carried players. `source` is its player's command source, also for a seat
-  /// kept for a carried player (`kept`), who has it in a simulating player's stream until it takes the seat.
+  /**
+   * Issue #725: one seat of a game with carried players. `source` is its player's command source, also for a seat
+   * kept for a carried player (`kept`), who has it in a simulating player's stream until it takes the seat.
+   */
   struct STakeoverSeat
   {
     std::string name;
@@ -247,10 +301,31 @@ namespace moho
   [[nodiscard]] std::expected<void, fa::string>
   REJOIN_BeginTakeover(const char* peers, std::vector<STakeoverSeat> seats, int localSeat, unsigned short localPort);
 
-  /// Whether `REJOIN_BeginSetup` has started something `REJOIN_PollSetup` hasn't finished.
+  /**
+   * Added in our engine implementation (issue #275): tells `peer`, on its way back, which players have left the game.
+   * Its launcher may still count on one of them, and nobody would answer for that one.
+   */
+  void REJOIN_SendLeft(const CClientManagerImpl& manager, CNetClient& peer);
+
+  /**
+   * Whether `REJOIN_BeginSetup` has started something `REJOIN_PollSetup` hasn't finished.
+   */
   [[nodiscard]] bool REJOIN_SetupPending();
 
-  /// How much of the recording has come, 0 to 1, or negative before its size is known.
+  /**
+   * Whether the last setup failed because a player won't give the seat (a vote, the wrong key): trying again won't
+   * help.
+   */
+  [[nodiscard]] bool REJOIN_SeatRefused();
+
+  /**
+   * Ends a pending setup, as its failure would: the player doesn't wait for it any more.
+   */
+  void REJOIN_CancelSetup();
+
+  /**
+   * How much of the recording has come, 0 to 1, or negative before its size is known.
+   */
   [[nodiscard]] float REJOIN_SetupProgress();
 
   /**
@@ -270,8 +345,11 @@ namespace moho
    * seat, header and every command up to the save, and the beats it holds; once. Its own replay goes on from it.
    */
   [[nodiscard]] bool REJOIN_TakeReceivedRecording(std::vector<char>& bytes, int& beats);
+  void REJOIN_KeepReceivedRecording(std::vector<char> bytes, int beats);
 
-  /// Added in our engine implementation (issue #275): main thread, each frame: asks `driver` for a save a
-  /// peer is waiting for.
+  /**
+   * Added in our engine implementation (issue #275): main thread, each frame: asks `driver` for a save a
+   * peer is waiting for.
+   */
   void REJOIN_MainFrame(ISTIDriver& driver);
 } // namespace moho

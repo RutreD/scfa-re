@@ -44,6 +44,11 @@ void Unit::SetConsumptionActive(
       if (CEconomy* const economyInfo = ArmyRef->GetEconomy(); economyInfo != nullptr) {
         economyInfo->mResources.energy += mConsumptionData->mGranted.energy;
         economyInfo->mResources.mass += mConsumptionData->mGranted.mass;
+        // Added in our engine implementation: paid back once, not again at every further call.
+        if (SCFA_IsSimFixActive(EScfaSimFix::UnitRuleFixes)) {
+          mConsumptionData->mGranted.energy = 0.0f;
+          mConsumptionData->mGranted.mass = 0.0f;
+        }
       }
     }
 
@@ -122,10 +127,12 @@ void Unit::Sync(
 
 namespace moho
 {
-  /// Added in our engine implementation: RefreshSyncBlock assigns the two pose handles from the
-  /// actor's fields instead of through a getter's copy. The copy only held a pose the actor still
-  /// holds, so dropping it frees nothing earlier; an unchanged handle then costs no reference-count
-  /// change at all. It still waits for the actor's queued pose update first, as the getter does.
+  /**
+   * Added in our engine implementation: RefreshSyncBlock assigns the two pose handles from the
+   * actor's fields instead of through a getter's copy. The copy only held a pose the actor still
+   * holds, so dropping it frees nothing earlier; an unchanged handle then costs no reference-count
+   * change at all. It still waits for the actor's queued pose update first, as the getter does.
+   */
   bool sim_UnitSyncHandleAssign = true;
   TConVar<bool> gTConVar_sim_UnitSyncHandleAssign(
     "sim_UnitSyncHandleAssign",
@@ -215,12 +222,7 @@ void Unit::RefreshSyncBlock(
     NeedSyncGameData = false;
   }
 
-#if SCFA_ARCH_64BIT
-  if (!HoldsClientPoseHandles()) { // Added in our engine implementation (sim_PoseLaneMirror): the unit's copy, not the
-                                   // actor's line
-#else
   if (!POSE_HoldClientHandles(*AniActor)) {
-#endif
     if (VarDat().mSharedPose.get() != nullptr || VarDat().mPriorSharedPose.get() != nullptr) {
       std::shared_ptr<CAniPose> none;
       std::shared_ptr<CAniPose> nonePrior;
@@ -239,6 +241,18 @@ void Unit::RefreshSyncBlock(
   }
   if (sim_UnitSyncHandleAssign) {
     POSE_WaitFor(AniActor); // what GetPoseShared did first (sim_ParallelPose): this tick's queued update is done
+#if SCFA_ARCH_64BIT
+    // sim_SyncWalkChunks: assigning a handle to itself still counts the pose up and down.
+    if (sim_SyncWalkChunks) {
+      if (VarDat().mSharedPose.get() != AniActor->mPose.get()) {
+        VarDat().mSharedPose = AniActor->mPose;
+      }
+      if (VarDat().mPriorSharedPose.get() != AniActor->mPriorPose.get()) {
+        VarDat().mPriorSharedPose = AniActor->mPriorPose;
+      }
+      return;
+    }
+#endif
   }
   if (releasedPose != nullptr) {
     releasedPose->swap(VarDat().mSharedPose);

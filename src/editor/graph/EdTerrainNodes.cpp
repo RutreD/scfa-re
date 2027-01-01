@@ -120,7 +120,9 @@ namespace scfa::editor::terrain
       };
     }
 
-    /** Collects the node types: Add() makes one. */
+    /**
+     * Collects the node types: Add() makes one.
+     */
     struct Catalogue
     {
       NodeTypeRegistry& registry;
@@ -181,7 +183,9 @@ namespace scfa::editor::terrain
       };
     }
 
-    /** A shape filter: the op of the same name on input a with its parameters as they are. */
+    /**
+     * A shape filter: the op of the same name on input a with its parameters as they are.
+     */
     void Filter(
       Catalogue& c,
       const char* id,
@@ -218,7 +222,9 @@ namespace scfa::editor::terrain
       );
     }
 
-    /** a op b, or a op a value when b isn't linked. */
+    /**
+     * a op b, or a op a value when b isn't linked.
+     */
     void Binary(
       Catalogue& c,
       const char* id,
@@ -245,7 +251,9 @@ namespace scfa::editor::terrain
       );
     }
 
-    /** The land-unit classes of the pathable-ground rule (Studio's maskgen.lua CLASSES). */
+    /**
+     * The land-unit classes of the pathable-ground rule (Studio's maskgen.lua CLASSES).
+     */
     struct UnitClass
     {
       const char* kind;
@@ -260,7 +268,9 @@ namespace scfa::editor::terrain
       {"variation", 2, 1.1f},
     };
 
-    /** Where a share p of a normal distribution lies above, in deviations (Abramowitz and Stegun 26.2.23). */
+    /**
+     * Where a share p of a normal distribution lies above, in deviations (Abramowitz and Stegun 26.2.23).
+     */
     double NormalAbove(
       double p
     )
@@ -273,7 +283,9 @@ namespace scfa::editor::terrain
       return p < 0.5 ? z : -z;
     }
 
-    /** "x y x y ..." (a curve parameter's text) as numbers. */
+    /**
+     * "x y x y ..." (a curve parameter's text) as numbers.
+     */
     std::vector<double> NumberList(
       const std::string& text
     )
@@ -405,7 +417,9 @@ namespace scfa::editor::terrain
       }
       return PathProfiles().front();
     }
-    /** A mode: the op's mode (offset or target), what it keeps (none, min: only lowering), its own profile. */
+    /**
+     * A mode: the op's mode (offset or target), what it keeps (none, min: only lowering), its own profile.
+     */
     struct PathMode
     {
       const char* id;
@@ -434,8 +448,10 @@ namespace scfa::editor::terrain
       return kModes[0];
     }
 
-    /** The dense polyline of a path: position, half width, falloff, height (offset or above the ground), the segment
-     * and where in it, the arc length; the arc length at every control point. */
+    /**
+     * The dense polyline of a path: position, half width, falloff, height (offset or above the ground), the segment
+     * and where in it, the arc length; the arc length at every control point.
+     */
     struct PathSamples
     {
       std::vector<float> x, z, w, f, h, t, s;
@@ -547,8 +563,10 @@ namespace scfa::editor::terrain
       return S;
     }
 
-    /** The path ops' arguments: 8 numbers a sample (x, z, target height, half width, falloff, bank, offset, arc
-     * length), the profile, its smoothness. */
+    /**
+     * The path ops' arguments: 8 numbers a sample (x, z, target height, half width, falloff, bank, offset, arc
+     * length), the profile, its smoothness.
+     */
     std::vector<Arg> PathArgs(
       const PathSamples& S,
       const std::vector<float>& ys,
@@ -569,7 +587,9 @@ namespace scfa::editor::terrain
       };
     }
 
-    /** A seeded hash of (seed, i) in 0..1: the same at every resolution (Studio's wobble). */
+    /**
+     * A seeded hash of (seed, i) in 0..1: the same at every resolution (Studio's wobble).
+     */
     double PathHash(
       const int seed,
       const int i
@@ -579,7 +599,9 @@ namespace scfa::editor::terrain
       return h < 0.0 ? h + 1.0 : h;
     }
 
-    /** A path from points in map units with the node's width, falloff and height for all of them. */
+    /**
+     * A path from points in map units with the node's width, falloff and height for all of them.
+     */
     std::shared_ptr<TerrainPath> PathFrom(
       const std::vector<std::pair<double, double>>& points,
       const Values& v,

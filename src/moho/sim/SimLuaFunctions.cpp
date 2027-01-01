@@ -1,6 +1,10 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "legacy/math/X87Math.h"
+#include "lua/LuaCallGate.h"
+#include "moho/sim/COGrid.h"
 #include "moho/sim/SimLuaPrivate.h"
+#include "moho/unit/UnitTickStamps.h"
 #include <utility>
 
 namespace
@@ -197,7 +201,7 @@ namespace
     moho::Entity& entity
   ) noexcept
   {
-    entity.ListLinkBefore(&entity.SimulationRef->mCoordEntities);
+    entity.LinkDirty(*entity.SimulationRef);
   }
 
   [[nodiscard]] bool IsIntelEnabledForType(
@@ -312,6 +316,7 @@ int moho::cfunc_SpecFootprintsL(
 
     lua_rawgeti(rawState, 1, luaIndex);
     const LuaPlus::LuaObject footprintObject(LuaPlus::LuaStackObject(state, lua_gettop(rawState)));
+    lua_settop(rawState, -2); // a long list would run past the end of the Lua stack
 
     const LuaPlus::LuaObject nameObject = footprintObject.GetByName("Name");
     const char* const nameText = nameObject.GetString();
@@ -572,6 +577,9 @@ namespace
 
     RPropBlueprint* const blueprint = CreateOrGetPropBlueprintFromState(state, rules);
     RegisterBlueprintCategoryMembership(blueprint, rules, nullptr);
+#if SCFA_ARCH_64BIT         // sim_PatrolCandidates
+    ++gPropPlaceGeneration; // the kept props carry what their blueprints said
+#endif
     return 0;
   }
 
@@ -1099,27 +1107,27 @@ int moho::cfunc_FlattenMapRectL(
   if (lua_type(rawState, 1) != LUA_TNUMBER) {
     arg1.TypeError("integer");
   }
-  const int originX = static_cast<int>(lua_tonumber(rawState, 1));
+  const int originX = fa::TruncateToInt(lua_tonumber(rawState, 1));
   rect.x0 = originX;
 
   LuaPlus::LuaStackObject arg2(state, 2);
   if (lua_type(rawState, 2) != LUA_TNUMBER) {
     arg2.TypeError("integer");
   }
-  const int originZ = static_cast<int>(lua_tonumber(rawState, 2));
+  const int originZ = fa::TruncateToInt(lua_tonumber(rawState, 2));
   rect.z0 = originZ;
 
   LuaPlus::LuaStackObject arg3(state, 3);
   if (lua_type(rawState, 3) != LUA_TNUMBER) {
     arg3.TypeError("integer");
   }
-  rect.x1 = originX + static_cast<int>(lua_tonumber(rawState, 3));
+  rect.x1 = originX + fa::TruncateToInt(lua_tonumber(rawState, 3));
 
   LuaPlus::LuaStackObject arg4(state, 4);
   if (lua_type(rawState, 4) != LUA_TNUMBER) {
     arg4.TypeError("integer");
   }
-  rect.z1 = originZ + static_cast<int>(lua_tonumber(rawState, 4));
+  rect.z1 = originZ + fa::TruncateToInt(lua_tonumber(rawState, 4));
 
   LuaPlus::LuaStackObject arg5(state, 5);
   if (lua_type(rawState, 5) != LUA_TNUMBER) {
@@ -1194,6 +1202,116 @@ int moho::cfunc_ParseEntityCategorySimL(
   return 1;
 }
 
+namespace moho
+{
+  /**
+   * Added in our engine implementation: `EntityCategoryContains` of a category and a unit reads both where the script
+   * put them. Large orders call it dozens of times for each unit. Everything else, errors included, goes the whole way.
+   */
+  bool sim_CategoryCallInPlace = true;
+  TConVar<bool> gTConVar_sim_CategoryCallInPlace(
+    "sim_CategoryCallInPlace",
+    "Answer EntityCategoryContains for a unit without temporary Lua references (same answers).",
+    &sim_CategoryCallInPlace
+  );
+
+  bool sim_CategoryCallInPlaceCheck = false;
+  TConVar<bool> gTConVar_sim_CategoryCallInPlaceCheck(
+    "sim_CategoryCallInPlaceCheck",
+    "Compare each answer of sim_CategoryCallInPlace with the whole call (CATEGORYCALL mismatch lines; counts every "
+    "65536 calls).",
+    &sim_CategoryCallInPlaceCheck
+  );
+} // namespace moho
+
+namespace
+{
+  /**
+   * The entity in the script object `object`, or null. A class never moves its entity, so the last class is remembered.
+   */
+  [[nodiscard]] Entity* EntityOfScriptObject(
+    CScriptObject* const object
+  )
+  {
+    thread_local struct
+    {
+      const std::type_info* info = nullptr;
+      std::ptrdiff_t offset = 0;
+    } last;
+    const std::type_info& info = typeid(*object);
+    if (last.info == &info) {
+      return reinterpret_cast<Entity*>(reinterpret_cast<std::byte*>(object) + last.offset);
+    }
+    const scfa::RRef upcast = scfa::REF_UpcastPtr(SCR_MakeScriptObjectRef(object), scfa::RTypeOf<Entity>());
+    if (upcast.mObj != nullptr) {
+      last = {&info, static_cast<std::byte*>(upcast.mObj) - reinterpret_cast<std::byte*>(object)};
+    }
+    return static_cast<Entity*>(upcast.mObj);
+  }
+
+  /**
+   * Whether the call's category holds the call's entity: 1 or 0, or -1 when the arguments aren't a category and a table
+   * with an engine object.
+   */
+  [[nodiscard]] int CategoryHoldsInPlace(
+    lua_State* const state
+  )
+  {
+    const LuaPlus::TObject* const arguments = state->base;
+    if (state->top - arguments != 2 || arguments[0].tt != LUA_TUSERDATA || arguments[1].tt != LUA_TTABLE) {
+      return -1;
+    }
+    auto* const category = static_cast<Udata*>(arguments[0].value.p);
+    if (category->type != scfa::RTypeOf<EntityCategorySet>()) {
+      return -1;
+    }
+    const LuaPlus::TObject* const field =
+      LuaPlus::LuaObject::RawSlotByName(state, static_cast<Table*>(arguments[1].value.p), "_c_object");
+    if (field == nullptr || field->tt != LUA_TUSERDATA) {
+      return -1;
+    }
+    auto* const handle = static_cast<Udata*>(field->value.p);
+    if (handle->type != CScriptObject::GetPointerType()) {
+      return -1;
+    }
+    auto* const slot = static_cast<CScriptObject**>(handle->Payload());
+    UNIT_NoteScriptObject(slot);
+    if (*slot == nullptr) {
+      return 0;
+    }
+    const Entity* const entity = EntityOfScriptObject(*slot);
+    const REntityBlueprint* const blueprint = entity != nullptr ? entity->BluePrint : nullptr;
+    const auto* const held = static_cast<const EntityCategorySet*>(category->Payload());
+    return blueprint != nullptr && held->Bits().Contains(blueprint->mBlueprintOrdinal) ? 1 : 0;
+  }
+
+  /**
+   * Compares the answer in place with the whole call's, which is on the stack (sim_CategoryCallInPlaceCheck).
+   */
+  void CheckCategoryCall(
+    lua_State* const state,
+    const int inPlace
+  )
+  {
+    static std::atomic<std::uint64_t> calls{0u};
+    static std::atomic<std::uint64_t> answered{0u};
+    const int whole = lua_toboolean(state, -1);
+    if (inPlace >= 0) {
+      answered.fetch_add(1u, std::memory_order_relaxed);
+      if (inPlace != whole) {
+        scfa::Logf("CATEGORYCALL mismatch: %d in place, %d by the whole call", inPlace, whole);
+      }
+    }
+    if (const std::uint64_t count = calls.fetch_add(1u, std::memory_order_relaxed) + 1u; count % 65536u == 0u) {
+      scfa::Logf(
+        "CATEGORYCALL %llu calls compared, %llu answered in place",
+        static_cast<unsigned long long>(count),
+        static_cast<unsigned long long>(answered.load(std::memory_order_relaxed))
+      );
+    }
+  }
+} // namespace
+
 /**
  * Tests whether arg#1 category set contains arg#2 entity/blueprint category.
  */
@@ -1230,6 +1348,18 @@ int moho::cfunc_EntityCategoryContainsSim(
   lua_State* const luaContext
 )
 {
+  if (sim_CategoryCallInPlace && luaContext != nullptr) {
+    const int holds = CategoryHoldsInPlace(luaContext);
+    if (sim_CategoryCallInPlaceCheck) [[unlikely]] {
+      const int results = cfunc_EntityCategoryContainsSimL(moho::SCR_ResolveBindingState(luaContext));
+      CheckCategoryCall(luaContext, holds);
+      return results;
+    }
+    if (holds >= 0) {
+      lua_pushboolean(luaContext, holds);
+      return 1;
+    }
+  }
   return cfunc_EntityCategoryContainsSimL(moho::SCR_ResolveBindingState(luaContext));
 }
 
@@ -1551,7 +1681,7 @@ int moho::cfunc_ChangeUnitArmyL(
     if (lua_type(rawState, 2) != LUA_TNUMBER) {
       armyStackObject.TypeError("integer");
     }
-    LuaPlus::LuaState::Error(state, "Unknown army %d", static_cast<int>(lua_tonumber(rawState, 2)));
+    LuaPlus::LuaState::Error(state, "Unknown army %d", fa::TruncateToInt(lua_tonumber(rawState, 2)));
   }
 
   if (unit->ArmyRef == army) {
@@ -1875,25 +2005,25 @@ int moho::cfunc_FlushIntelInRectL(
   if (lua_type(rawState, 4) != LUA_TNUMBER) {
     maxZArg.TypeError("integer");
   }
-  const std::int32_t maxZ = static_cast<std::int32_t>(lua_tonumber(rawState, 4));
+  const std::int32_t maxZ = fa::TruncateToInt(lua_tonumber(rawState, 4));
 
   LuaPlus::LuaStackObject maxXArg(state, 3);
   if (lua_type(rawState, 3) != LUA_TNUMBER) {
     maxXArg.TypeError("integer");
   }
-  const std::int32_t maxX = static_cast<std::int32_t>(lua_tonumber(rawState, 3));
+  const std::int32_t maxX = fa::TruncateToInt(lua_tonumber(rawState, 3));
 
   LuaPlus::LuaStackObject minZArg(state, 2);
   if (lua_type(rawState, 2) != LUA_TNUMBER) {
     minZArg.TypeError("integer");
   }
-  const std::int32_t minZ = static_cast<std::int32_t>(lua_tonumber(rawState, 2));
+  const std::int32_t minZ = fa::TruncateToInt(lua_tonumber(rawState, 2));
 
   LuaPlus::LuaStackObject minXArg(state, 1);
   if (lua_type(rawState, 1) != LUA_TNUMBER) {
     minXArg.TypeError("integer");
   }
-  const std::int32_t minX = static_cast<std::int32_t>(lua_tonumber(rawState, 1));
+  const std::int32_t minX = fa::TruncateToInt(lua_tonumber(rawState, 1));
 
   Sim* const sim = ResolveGlobalSim(rawState);
   if (!sim) {
@@ -2345,6 +2475,7 @@ int moho::cfunc_EntityGetPositionL(
   }
 
   if (lua_gettop(rawState) > 1) {
+    LUA_RunCallGate(); // a unit's bone may bring its pose up to date, which jobs beside Lua read
     LuaPlus::LuaStackObject boneArg(state, 2);
     const int boneIndex = ENTSCR_ResolveBoneIndex(entity, boneArg, false);
     const moho::math::Vector3f position = entity->GetBoneWorldTransform(boneIndex).pos_;
@@ -2766,7 +2897,7 @@ int moho::cfunc_EntitySetIntelRadiusL(
     LuaPlus::LuaStackObject::TypeError(&radiusArg, "integer");
   }
 
-  const int inputRadius = static_cast<int>(lua_tonumber(rawState, 3));
+  const int inputRadius = fa::TruncateToInt(lua_tonumber(rawState, 3));
   const int newRadius = inputRadius > 0 ? inputRadius : 0;
 
   if (entity->mIntelManager == nullptr) {
@@ -2931,7 +3062,7 @@ int moho::cfunc_EntityInitIntelL(
       LuaPlus::LuaStackObject::TypeError(&radiusArg, "integer");
     }
 
-    radius = static_cast<int>(lua_tonumber(rawState, 4));
+    radius = static_cast<int>(fa::TruncateToInt64(lua_tonumber(rawState, 4)));
     if (
       static_cast<int>(intelType) > static_cast<int>(INTEL_None) &&
       static_cast<int>(intelType) <= static_cast<int>(INTEL_CloakField) && radius == 0
@@ -2955,7 +3086,7 @@ int moho::cfunc_EntityInitIntelL(
   const moho::math::Vector3f position = entity->GetCurrentTransform().pos_;
   for (std::size_t index = 0; index < CIntel::kHandleCount; ++index) {
     CIntelPosHandle* const handle = intelManager->mIntelHandles[index].get();
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelSettledSkip
     intelManager->DropSettled();
 #endif
     if (handle != nullptr) {
@@ -3074,6 +3205,7 @@ int moho::cfunc_EntityRemoveShooterL(
   Entity* const shooter = SCR_FromLua_Entity(shooterObject, state);
   if (shooter != nullptr) {
     (void)entity->mShooters.Remove(shooter);
+    UNIT_NoteOwnInput(*entity);
   }
 
   return 0;
@@ -3271,7 +3403,7 @@ int moho::cfunc_CreateResourceDepositL(
   if (lua_type(state->m_state, 5) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&sizeArg0, "integer");
   }
-  const int sizeY = static_cast<int>(lua_tonumber(state->m_state, 5));
+  const int sizeY = fa::TruncateToInt(lua_tonumber(state->m_state, 5));
 
   LuaPlus::LuaStackObject sizeArg1{};
   sizeArg1.m_state = state;
@@ -3281,7 +3413,7 @@ int moho::cfunc_CreateResourceDepositL(
   }
 
   moho::math::Vector2i size{};
-  size.x = static_cast<int>(lua_tonumber(state->m_state, 5));
+  size.x = fa::TruncateToInt(lua_tonumber(state->m_state, 5));
   size.y = sizeY;
 
   static fa::string resourceDepositTypeNames[3] = {
@@ -3330,7 +3462,8 @@ int moho::cfunc_SessionIsReplaySim(
     return 0;
   }
 
-  const CWldSession* const session = WLD_GetActiveSession();
+  // Added in our engine implementation (issue #720): the window's session isn't the embedded player's.
+  const CWldSession* const session = SIM_IsEmbeddedSimThread() ? nullptr : WLD_GetActiveSession();
   lua_pushboolean(luaContext, (session && session->IsReplay) ? 1 : 0);
   return 1;
 }

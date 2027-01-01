@@ -139,8 +139,10 @@ TEST(
   EXPECT_TRUE(read.Empty());
 }
 
-// Damaged bytes don't decode: cut anywhere, a field this build doesn't know, a count past the lane's end, a byte after
-// it, unknown flags.
+/**
+ * Damaged bytes don't decode: cut anywhere, a field this build doesn't know, a count past the lane's end, a byte after
+ * it, unknown flags.
+ */
 TEST(
   CommandLane,
   RefusesDamagedBytes
@@ -164,7 +166,9 @@ TEST(
   EXPECT_FALSE(DecodeCommandLane(std::vector<std::uint8_t>{0u, 0x7Fu, 0u, 0u, 0u}, read));
 }
 
-// Deltas: only the fields that changed go, and applying them to what the receiver holds gives the whole record.
+/**
+ * Deltas: only the fields that changed go, and applying them to what the receiver holds gives the whole record.
+ */
 TEST(
   CommandLane,
   DeltasCarryOnlyChangedFields
@@ -191,8 +195,10 @@ TEST(
   EXPECT_EQ(applied.target1, now.target1);
 }
 
-// The receiver: a record or a removal of a command it wasn't sent is dropped and counted, never handed on (the session
-// would dereference a helper it can't find); a removal ends what it holds, so a later record is dropped too.
+/**
+ * The receiver: a record or a removal of a command it wasn't sent is dropped and counted, never handed on (the session
+ * would dereference a helper it can't find); a removal ends what it holds, so a later record is dropped too.
+ */
 TEST(
   CommandLane,
   ReceiverDropsRecordsOfCommandsNotSent
@@ -247,8 +253,10 @@ TEST(
 
 namespace
 {
-  // A server's sim and two views, as the tests below drive them: armies 0 and 1, units 0x001000xx of army 0 and
-  // 0x002000xx of army 1; commands of source 1 are view 0's own.
+  /**
+   * A server's sim and two views, as the tests below drive them: armies 0 and 1, units 0x001000xx of army 0 and
+   * 0x002000xx of army 1; commands of source 1 are view 0's own.
+   */
   struct SBookFixture
   {
     CCommandBook book;
@@ -369,9 +377,49 @@ TEST(
   EXPECT_EQ(lane.updates[0].data.units.size(), 2u);
 }
 
-// Over beats: a record sends only what changed; a command whose units of the view's army all leave is removed, and
-// described again when one comes back; a release goes under the id the view was given, and a release of the view's own
-// command it was never shown goes too (its client's pool takes the id back), while other armies' releases don't.
+/**
+ * A target the client gets under a new id (a contact its army saw for the first time): the commands it holds that name
+ * it go again with that id, though the sim said nothing of them; the others don't.
+ */
+TEST(
+  CommandRecords,
+  CommandsFollowTheirTargetToItsNewId
+)
+{
+  SBookFixture sim;
+  sim.heldEntities[0x30200005u] = 0x30200001u;
+  sim.heldEntities[0x30200006u] = 0x30200002u;
+  sim.Describe(0x01000004u);
+  sim.Publish(0x01000004u, {0x00100001u}, -1, 0x30200005u);
+  sim.Describe(0x01000005u);
+  sim.Publish(0x01000005u, {0x00100002u}, -1, 0x30200006u);
+  sim.Beat();
+  CCommandViewRoute view0;
+  SCommandLane lane;
+  view0.Write(sim.book, 0, false, false, sim.Translate(), lane);
+  ASSERT_EQ(lane.updates.size(), 2u);
+
+  sim.Beat();
+  sim.heldEntities[0x30200005u] = 0x30200003u;
+  const std::vector<std::uint32_t> renumbered = {0x30200005u};
+  view0.Write(sim.book, 0, false, false, sim.Translate(), lane, renumbered);
+  EXPECT_TRUE(lane.descriptors.empty());
+  ASSERT_EQ(lane.updates.size(), 1u);
+  EXPECT_EQ(lane.updates[0].id, 0x01000004u);
+  EXPECT_EQ(lane.updates[0].fields, scfa::remote::wire::kCommandTarget1);
+  EXPECT_EQ(lane.updates[0].data.target1.entity, 0x30200003u);
+
+  // Once: the client holds the new id now.
+  sim.Beat();
+  view0.Write(sim.book, 0, false, false, sim.Translate(), lane, renumbered);
+  EXPECT_TRUE(lane.updates.empty());
+}
+
+/**
+ * Over beats: a record sends only what changed; a command whose units of the view's army all leave is removed, and
+ * described again when one comes back; a release goes under the id the view was given, and a release of the view's own
+ * command it was never shown goes too (its client's pool takes the id back), while other armies' releases don't.
+ */
 TEST(
   CommandRecords,
   DeltasRemovalsAndReleasesFollowTheFocusedSim
@@ -436,9 +484,11 @@ TEST(
   EXPECT_EQ(client.Counts().droppedRemovals, 0u);
 }
 
-// A view that comes back holding nothing (a reconnect) gets every shown command with one of its units, whole, and the
-// lane says so: its client lets go of whatever else it held, and then holds exactly what a client that never left
-// holds.
+/**
+ * A view that comes back holding nothing (a reconnect) gets every shown command with one of its units, whole, and the
+ * lane says so: its client lets go of whatever else it held, and then holds exactly what a client that never left
+ * holds.
+ */
 TEST(
   CommandRecords,
   WholeLaneAfterReconnectEqualsNeverLeaving
@@ -507,8 +557,10 @@ TEST(
   EXPECT_EQ(returning.Find(sim.viewCommands.at(0x80000004u)), nullptr);
 }
 
-// The client's applier: a lane into the beat packet's four lists, every field as the session's helpers take it, the
-// blueprint resolved from the client's own (none for an ordinal it doesn't have).
+/**
+ * The client's applier: a lane into the beat packet's four lists, every field as the session's helpers take it, the
+ * blueprint resolved from the client's own (none for an ordinal it doesn't have).
+ */
 TEST(
   CommandLaneApplier,
   FillsThePacketsCommandLists
@@ -586,9 +638,11 @@ TEST(
   EXPECT_EQ(applier.Counts().droppedUpdates, 1u);
 }
 
-// A game that started over hands out ids from 0. Each of its own commands the sim publishes (the whole lane after it
-// comes back carries them all) reserves the id in the game's pool (`ReservePublishedCommandId`): the next new id goes
-// past it, and an id the pool held as free is free no more.
+/**
+ * A game that started over hands out ids from 0. Each of its own commands the sim publishes (the whole lane after it
+ * comes back carries them all) reserves the id in the game's pool (`ReservePublishedCommandId`): the next new id goes
+ * past it, and an id the pool held as free is free no more.
+ */
 TEST(
   CommandIdPool,
   ReservedIdsAreNeitherFreeNorNext
@@ -608,9 +662,72 @@ TEST(
   EXPECT_EQ(pool.mNextLowId, 10);
 }
 
-// Issue #797: a chat line for a client out of the game (a seat nobody took, a player who left) isn't sent to the
-// server, which would drop it; one for a client in the game is. FAF's casting mouse sent a line to each empty seat
-// every beat.
+/**
+ * A roster doesn't say who has loaded: the wait before the start must not name them all as loading.
+ */
+TEST(
+  RemoteRoster,
+  WhetherAnotherPlayerHasLoadedIsNotKnown
+)
+{
+  scfa::remote::client::CRemoteClientManager manager([](moho::CMessage&) {}, nullptr);
+  scfa::remote::wire::SRoster roster{};
+  roster.localIndex = 0;
+  scfa::remote::wire::SRosterEntry entry{};
+  entry.name = "Self";
+  roster.entries.push_back(entry);
+  entry.index = 1;
+  entry.name = "Other";
+  roster.entries.push_back(entry);
+  manager.ApplyRoster(roster, [](int, scfa::MemBuffer<const char>) {});
+  ASSERT_NE(manager.RosterClient(1), nullptr);
+  EXPECT_FALSE(scfa::remote::client::KnownReady(*manager.RosterClient(1)).has_value());
+}
+
+/**
+ * While others load, the session waits for them; a game that has begun is played at once.
+ */
+TEST(
+  RemoteRoster,
+  EveryoneIsReadyOnceTheGameHasBegun
+)
+{
+  using scfa::remote::client::CRemoteClientManager;
+  const auto noOrders = [](moho::CMessage&) {};
+  int told = 0;
+  const auto loads = [&told](CRemoteClientManager& manager) {
+    manager.SetLoadedHandler([&told] {
+      ++told;
+    });
+    manager.Cleanup();
+  };
+
+  CRemoteClientManager started(noOrders, nullptr);
+  started.NoteView(0u);
+  EXPECT_FALSE(started.IsEveryoneReady());
+  loads(started);
+  EXPECT_EQ(told, 1) << "the host hears it while this side waits, or both would wait";
+  EXPECT_FALSE(started.IsEveryoneReady()) << "others load";
+  started.NoteView(1u);
+  EXPECT_TRUE(started.IsEveryoneReady());
+  started.NoteView(0u);
+  EXPECT_TRUE(started.IsEveryoneReady());
+  started.Cleanup();
+  EXPECT_EQ(told, 1);
+
+  // It joins late, or returns to a game that is paused, which sends it one view; or the game was saved at that beat.
+  CRemoteClientManager returned(noOrders, nullptr);
+  returned.NoteView(900u);
+  EXPECT_FALSE(returned.IsEveryoneReady()) << "it hasn't loaded";
+  loads(returned);
+  EXPECT_TRUE(returned.IsEveryoneReady());
+}
+
+/**
+ * Issue #797: a chat line for a client out of the game (a seat nobody took, a player who left) isn't sent to the
+ * server, which would drop it; one for a client in the game is. FAF's casting mouse sent a line to each empty seat
+ * every beat.
+ */
 TEST(
   RemoteRoster,
   ChatForClientsOutOfTheGameIsNotSent

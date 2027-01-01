@@ -20,7 +20,9 @@
 
 namespace moho
 {
-  /** The constant block of `HiddenPS`. */
+  /**
+   * The constant block of `HiddenPS`.
+   */
   struct HiddenUnitsConstants
   {
     float depth[4];  // clip z = view z * [0] + [1], clip w = view z * [2] + [3]
@@ -35,10 +37,14 @@ namespace moho
   };
   static_assert(sizeof(HiddenUnitsConstants) == 192, "HiddenUnitsConstants matches the shader's cbuffer");
 
-  /** The level `ren_HiddenUnits` starts with: the shape and its outline. */
+  /**
+   * The level `ren_HiddenUnits` starts with: the shape and its outline.
+   */
   inline constexpr int kHiddenUnitsDefaultLevel = 2;
 
-  /** How the pass looks at one level of `ren_HiddenUnits` (1 outline, 2 silhouette). */
+  /**
+   * How the pass looks at one level of `ren_HiddenUnits` (1 outline, 2 silhouette).
+   */
   struct HiddenUnitsLook
   {
     float fillAlpha;
@@ -52,7 +58,9 @@ namespace moho
     return level >= 2 ? HiddenUnitsLook{0.6f, 0.9f} : HiddenUnitsLook{0.0f, 0.9f};
   }
 
-  /** The line's reach in pixels for a view `height` pixels high: one pixel up to 1080 lines, then with the height. */
+  /**
+   * The line's reach in pixels for a view `height` pixels high: one pixel up to 1080 lines, then with the height.
+   */
   [[nodiscard]] inline int HiddenUnitsLineReach(
     const int height
   ) noexcept

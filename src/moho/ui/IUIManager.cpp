@@ -15,9 +15,11 @@
 #include "moho/render/textures/UiTexturePrefetch.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
 #include "moho/lua/SCR_Color.h"
+#include "moho/misc/ListReadAhead.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/ui/CUIManager.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiRuntimeTypes.h"
 
 moho::CUIManager* moho::g_UIManager = nullptr;
@@ -169,6 +171,7 @@ moho::UICommandModeData::~UICommandModeData() = default;
  */
 bool moho::UI_StartFrontEnd()
 {
+  UI_StartListReadAhead(); // added in our engine implementation, see ListReadAhead.h
   return StartUIMainEntry(UIS_frontend, "StartFrontEndUI", [](const LuaPlus::LuaFunction<void>& entryPointFn) {
     entryPointFn();
   });
@@ -368,7 +371,7 @@ bool moho::ShowEscapeDialog(
   CUIManager* const manager = g_UIManager;
   LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
   if (state == nullptr) {
-    return true;
+    return false; // nothing that could ask
   }
 
   // A script error is logged and answers false (runtime_error).
@@ -434,6 +437,53 @@ void moho::UI_NoteServerGameQuiet(
   }
 }
 
+void moho::UI_NoteServerGameLost(
+  const char* const why,
+  const bool wayBack
+)
+{
+  CUIManager* const manager = g_UIManager;
+  LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
+  if (state == nullptr) {
+    return;
+  }
+  try {
+    const LuaPlus::LuaObject uiMainModule = SCR_Import(state, "/lua/ui/uimain.lua");
+    const LuaPlus::LuaObject callback = uiMainModule["OnServerGameLost"];
+    if (!callback.IsFunction()) {
+      return;
+    }
+    LuaPlus::LuaFunction<void> function(callback);
+    function(why, wayBack);
+  } catch (const fa::runtime_error& error) {
+    scfa::Warnf("Error running '/lua/ui/uimain.lua:OnServerGameLost': %s", error.what());
+  }
+}
+
+void moho::UI_NoteServerPlayerAway(
+  const char* const name,
+  const char* const what,
+  const int seconds
+)
+{
+  CUIManager* const manager = g_UIManager;
+  LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
+  if (state == nullptr) {
+    return;
+  }
+  try {
+    const LuaPlus::LuaObject uiMainModule = SCR_Import(state, "/lua/ui/uimain.lua");
+    const LuaPlus::LuaObject callback = uiMainModule["OnServerPlayerAway"];
+    if (!callback.IsFunction()) {
+      return;
+    }
+    LuaPlus::LuaFunction<void> function(callback);
+    function(name, what, seconds);
+  } catch (const fa::runtime_error& error) {
+    scfa::Warnf("Error running '/lua/ui/uimain.lua:OnServerPlayerAway': %s", error.what());
+  }
+}
+
 void moho::UI_NoteServerFocusRefused(
   const int askedArmy,
   const int keptArmy
@@ -454,6 +504,29 @@ void moho::UI_NoteServerFocusRefused(
     function(askedArmy + 1, keptArmy + 1);
   } catch (const fa::runtime_error& error) {
     scfa::Warnf("Error running '/lua/ui/uimain.lua:OnServerFocusRefused': %s", error.what());
+  }
+}
+
+void moho::UI_NoteServerHostsDiffer(
+  const char* const host,
+  const char* const other
+)
+{
+  CUIManager* const manager = g_UIManager;
+  LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
+  if (state == nullptr) {
+    return;
+  }
+  try {
+    const LuaPlus::LuaObject uiMainModule = SCR_Import(state, "/lua/ui/uimain.lua");
+    const LuaPlus::LuaObject callback = uiMainModule["OnServerHostsDiffer"];
+    if (!callback.IsFunction()) {
+      return;
+    }
+    LuaPlus::LuaFunction<void> function(callback);
+    function(host, other);
+  } catch (const fa::runtime_error& error) {
+    scfa::Warnf("Error running '/lua/ui/uimain.lua:OnServerHostsDiffer': %s", error.what());
   }
 }
 
@@ -575,8 +648,14 @@ void moho::UI_StartCursorText(
     const LuaPlus::LuaObject startCursorTextObj = uiMainModule["StartCursorText"];
     LuaPlus::LuaFunction<void> startCursorTextFn(startCursorTextObj);
     const LuaPlus::LuaObject encodedColor = SCR_EncodeColor(state, colorValue);
+    const float pixels = UI_PixelsPerUnit(); // Lua places the text in units of the interface
     startCursorTextFn(
-      screenPos.x, screenPos.y, text != nullptr ? text : "", encodedColor, durationSeconds, anchorToCursor
+      screenPos.x / pixels,
+      screenPos.y / pixels,
+      text != nullptr ? text : "",
+      encodedColor,
+      durationSeconds,
+      anchorToCursor
     );
   } catch (const std::exception& exception) {
     scfa::Warnf(
@@ -656,5 +735,25 @@ void moho::UI_UpdateRejoinScreen(
     updateRejoinScreenFn(stage, progress);
   } catch (const fa::runtime_error& error) {
     scfa::Warnf("Error running '/lua/ui/uimain.lua:UpdateRejoinScreen': %s", error.what());
+  }
+}
+
+void moho::UI_UpdateLeavingScreen(
+  const float seconds
+)
+{
+  CUIManager* const manager = g_UIManager;
+  LuaPlus::LuaState* const state = manager != nullptr ? manager->mLuaState : nullptr;
+  if (state == nullptr) {
+    return;
+  }
+
+  try {
+    const LuaPlus::LuaObject module = SCR_Import(state, "/scfa/modules/lua/ui/game/leaving.lua");
+    const LuaPlus::LuaObject updateObj = module["Update"];
+    LuaPlus::LuaFunction<void> update(updateObj);
+    update(seconds);
+  } catch (const fa::runtime_error& error) {
+    scfa::Warnf("Error running '/scfa/modules/lua/ui/game/leaving.lua:Update': %s", error.what());
   }
 }

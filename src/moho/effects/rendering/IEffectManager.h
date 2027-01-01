@@ -79,7 +79,13 @@ namespace moho
 
     virtual IEffect* CreateEmitter(moho::math::Vector3<float> position, const char* blueprintName, int armyIndex) = 0;
 
-    virtual IEffect* CreateAttachedEmitter(Entity* entity, int boneIndex, const char* blueprintName, int armyIndex) = 0;
+    virtual IEffect* CreateAttachedEmitter(
+      Entity* entity,
+      int boneIndex,
+      const char* blueprintName,
+      int armyIndex,
+      bool movement = false
+    ) = 0;
 
     virtual IEffect* CreateEmitterAtBone(Entity* entity, int boneIndex, const char* blueprintName, int armyIndex) = 0;
 

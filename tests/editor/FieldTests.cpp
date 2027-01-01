@@ -624,7 +624,9 @@ namespace
     }
   }
 
-  // The golden cases whose op this build has (the erosion ops come with the erosion library).
+  /**
+   * The golden cases whose op this build has (the erosion ops come with the erosion library).
+   */
   void KeepKnownCases(
     int& skipped
   )

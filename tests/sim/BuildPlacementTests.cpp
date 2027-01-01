@@ -54,7 +54,9 @@ namespace
   using Vec3 = moho::math::Vector3f;
   using Entities = BVSet<EntId, EntIdUniverse>;
 
-  /// An order the simulation got.
+  /**
+   * An order the simulation got.
+   */
   struct SSent
   {
     std::vector<std::uint32_t> mUnits;
@@ -62,7 +64,9 @@ namespace
     bool mClearsQueue;
   };
 
-  /// The driver of a game whose clients are `mClients`. It writes down the orders and the ones taken back.
+  /**
+   * The driver of a game whose clients are `mClients`. It writes down the orders and the ones taken back.
+   */
   class CClientsDriver final : public ISTIDriver
   {
   public:
@@ -138,7 +142,9 @@ namespace
     // clang-format on
   };
 
-  /// The link to another player, who hears nothing: the tests put what that one says into `CPeerFeatures` themselves.
+  /**
+   * The link to another player, who hears nothing: the tests put what that one says into `CPeerFeatures` themselves.
+   */
   class CDeafLink final : public INetConnection
   {
   public:
@@ -157,13 +163,17 @@ namespace
   CClientsDriver* sDriver = nullptr;
 
   constexpr std::int32_t kMapSize = 128;
-  /// Where the building goes, and the one that stands there.
+  /**
+   * Where the building goes, and the one that stands there.
+   */
   constexpr SCoordsVec2 kPlace{64.0f, 64.0f};
 
   class BuildPlacement : public ::testing::Test
   {
   protected:
-    /// Outlives the clients of `mDriver`, which unlink from it.
+    /**
+     * Outlives the clients of `mDriver`, which unlink from it.
+     */
     CDeafLink mLink;
     CClientsDriver mDriver;
     SessionSimDriverHook mGameDriver{sSessionSimDriver};
@@ -228,7 +238,9 @@ namespace
       mDriver.mClients->CreateLocalClient("local", 0, 1, 0);
     }
 
-    /// With a player who announces nothing, as one on FAF's own exe.
+    /**
+     * With a player who announces nothing, as one on FAF's own exe.
+     */
     void PlayWithARetailPlayer()
     {
       mDriver.mClients.reset(CLIENT_CreateClientManager(2, nullptr, 0, true));
@@ -236,7 +248,9 @@ namespace
       mDriver.mClients->CreateNullClient("retail", 1, 2, 1);
     }
 
-    /// With a player who announces `feature` alone; this client announces all it has.
+    /**
+     * With a player who announces `feature` alone; this client announces all it has.
+     */
     void PlayWithAPlayerWhoHas(
       const EPeerFeature feature
     )
@@ -254,13 +268,17 @@ namespace
       clients.mPeerFeatures->Receive(clients, *other, message);
     }
 
-    /// A server game's client manager has no lockstep clients.
+    /**
+     * A server game's client manager has no lockstep clients.
+     */
     void PlayOnAServer()
     {
       mDriver.mClients.reset(CLIENT_CreateClientManager(0, nullptr, 0, false));
     }
 
-    /// A unit in sight, alive and finished; the session owns it.
+    /**
+     * A unit in sight, alive and finished; the session owns it.
+     */
     UserUnit& Put(
       const RUnitBlueprint& blueprint,
       const SCoordsVec2 at
@@ -337,7 +355,9 @@ TEST_F(
   EXPECT_FALSE(CanBuildAt({kPlace.x + 1.0f, kPlace.z}));
 }
 
-// Only in a lockstep game whose every player announces it, so nobody on FAF's own exe is at a disadvantage.
+/**
+ * Only in a lockstep game whose every player announces it, so nobody on FAF's own exe is at a disadvantage.
+ */
 TEST_F(
   BuildPlacement,
   ADyingStructureLeavesItsPlaceOnlyWhereEveryPlayerHasTheFeature
@@ -383,8 +403,10 @@ TEST_F(
   EXPECT_TRUE(CanBuildAt());
 }
 
-// As in the original, dead or alive: nothing beside the place, and nothing the player doesn't see now (a structure
-// remembered under the fog of war), blocks it.
+/**
+ * As in the original, dead or alive: nothing beside the place, and nothing the player doesn't see now (a structure
+ * remembered under the fog of war), blocks it.
+ */
 TEST_F(
   BuildPlacement,
   AStructureBesideThePlaceOrOutOfSightNeverBlocks
@@ -405,7 +427,9 @@ TEST_F(
   }
 }
 
-// The place of a dying structure is free for one order: a building already queued there blocks the next.
+/**
+ * The place of a dying structure is free for one order: a building already queued there blocks the next.
+ */
 TEST_F(
   BuildPlacement,
   ABuildingAlreadyQueuedOverADyingStructureBlocksTheNext
@@ -430,8 +454,10 @@ TEST_F(
 
 namespace
 {
-  /// Snap Blocked Buildings (`ui_SnapBlockedBuildings`): the structure stands at `kPlace`, 4 by 4 cells, and a second
-  /// one is placed near it.
+  /**
+   * Snap Blocked Buildings (`ui_SnapBlockedBuildings`): the structure stands at `kPlace`, 4 by 4 cells, and a second
+   * one is placed near it.
+   */
   class SnapBlockedBuildings : public BuildPlacement
   {
   protected:
@@ -457,7 +483,9 @@ namespace
       BuildPlacement::TearDown();
     }
 
-    /// Where the structure goes with the cursor there: `{0, 0}` where the cursor stays the one who says.
+    /**
+     * Where the structure goes with the cursor there: `{0, 0}` where the cursor stays the one who says.
+     */
     [[nodiscard]] SCoordsVec2 Goes(
       const float x,
       const float z
@@ -467,7 +495,9 @@ namespace
       return place ? SCoordsVec2{place->x, place->z} : SCoordsVec2{0.0f, 0.0f};
     }
 
-    /// Gives what it is beside cheaper upkeep, and has some itself.
+    /**
+     * Gives what it is beside cheaper upkeep, and has some itself.
+     */
     void MakeGenerator(
       const RUnitBlueprint& blueprint
     )
@@ -492,7 +522,9 @@ namespace
       return neighbours;
     }
 
-    /// An order for the structure that the simulation has.
+    /**
+     * An order for the structure that the simulation has.
+     */
     void Queue(
       const SCoordsVec2 at
     )
@@ -543,7 +575,9 @@ TEST_F(
   ExpectAt(Goes(kPlace.x + 1.3f, kPlace.z), kUnchanged);
 }
 
-// The first of these is what a row of clicks on one structure does: each queued building takes its place.
+/**
+ * The first of these is what a row of clicks on one structure does: each queued building takes its place.
+ */
 TEST_F(
   SnapBlockedBuildings,
   AQueuedBuildingIsInTheWayAndANeighbourLikeAStandingOne
@@ -565,8 +599,10 @@ TEST_F(
   ExpectAt(Goes(kPlace.x + 1.3f, kPlace.z), kUnchanged);
 }
 
-// The edge of the map, 2 cells wide, takes no building: with only that in the way the building stays where it is, and
-// a neighbour's place there is not offered.
+/**
+ * The edge of the map, 2 cells wide, takes no building: with only that in the way the building stays where it is, and
+ * a neighbour's place there is not offered.
+ */
 TEST_F(
   SnapBlockedBuildings,
   TheMapsEdgeIsNoNeighbour
@@ -579,7 +615,9 @@ TEST_F(
   EXPECT_NE(place.x, 0.0f);
 }
 
-// Nearer places beside the one in the way, which gives nothing, and one beside the generator further off.
+/**
+ * Nearer places beside the one in the way, which gives nothing, and one beside the generator further off.
+ */
 TEST_F(
   SnapBlockedBuildings,
   ANeighbourThatGainsComesFirst
@@ -612,7 +650,9 @@ TEST_F(
   standing.mArmy = nullptr;
 }
 
-// A building that is begun is a unit and still an order: it counts once.
+/**
+ * A building that is begun is a unit and still an order: it counts once.
+ */
 TEST_F(
   SnapBlockedBuildings,
   ABuildingThatIsBegunCountsOnce
@@ -623,7 +663,9 @@ TEST_F(
   EXPECT_EQ(Near(*mStructure).size(), 1u);
 }
 
-// With Queue Over Dying Structures a dead one is in nobody's way: the building leaves the living one only.
+/**
+ * With Queue Over Dying Structures a dead one is in nobody's way: the building leaves the living one only.
+ */
 TEST_F(
   SnapBlockedBuildings,
   WhatAnotherSwitchLetsABuildingOverIsNoNeighbour
@@ -643,15 +685,21 @@ namespace
   using Ids = std::vector<std::uint32_t>;
 
   constexpr std::int32_t kNoDrag = -1;
-  /// Where an engineer can build on `kPlace`: 5 of build distance, 1 of its own size and 4 of the building's.
+  /**
+   * Where an engineer can build on `kPlace`: 5 of build distance, 1 of its own size and 4 of the building's.
+   */
   constexpr float kReach = 10.0f;
   constexpr SCoordsVec2 kNear{kPlace.x + 8.0f, kPlace.z};
   constexpr SCoordsVec2 kFar{kPlace.x + 40.0f, kPlace.z};
-  /// A place beside the first, and free ground.
+  /**
+   * A place beside the first, and free ground.
+   */
   constexpr SCoordsVec2 kPlace2{64.0f, 80.0f};
   constexpr SCoordsVec2 kFree{64.0f, 40.0f};
 
-  /// A game with the switch on, engineers of the player's and dying structures.
+  /**
+   * A game with the switch on, engineers of the player's and dying structures.
+   */
   class HeldOrders : public BuildPlacement
   {
   protected:
@@ -697,7 +745,9 @@ namespace
       return unit;
     }
 
-    /// The simulation deletes a unit.
+    /**
+     * The simulation deletes a unit.
+     */
     void Remove(
       UserUnit& unit
     )
@@ -762,7 +812,9 @@ namespace
       }
     }
 
-    /// The simulation is through with the unit's orders.
+    /**
+     * The simulation is through with the unit's orders.
+     */
     static void Finish(
       UserUnit& unit
     )
@@ -826,7 +878,9 @@ TEST_F(
   EXPECT_FALSE(engineer.HoldsOrders());
 }
 
-// Without the feature an order goes out as ever, and nothing else with it.
+/**
+ * Without the feature an order goes out as ever, and nothing else with it.
+ */
 TEST_F(
   HeldOrders,
   NothingWaitsWithoutTheFeature
@@ -958,7 +1012,9 @@ TEST_F(
   EXPECT_FALSE(mDriver.mSent[2].mClearsQueue);
 }
 
-// A template or a dragged line is a run of orders, the first without Shift perhaps, the others behind it.
+/**
+ * A template or a dragged line is a run of orders, the first without Shift perhaps, the others behind it.
+ */
 TEST_F(
   HeldOrders,
   WhatComesAfterItWaitsBehindItAndNothingIsLost
@@ -1031,7 +1087,9 @@ TEST_F(
   ExpectBuild(mDriver.mSent[1], kPlace, {&first, &second, &third});
 }
 
-// One of them had another place to wait for first. The common order has waited since it was given all the same.
+/**
+ * One of them had another place to wait for first. The common order has waited since it was given all the same.
+ */
 TEST_F(
   HeldOrders,
   AGroupWaitsNoLongerThanItsFirstEngineer
@@ -1111,7 +1169,9 @@ TEST_F(
   EXPECT_EQ(mDriver.mSent.size(), 1u);
 }
 
-// The simulation would drop what it is told; that is as it was.
+/**
+ * The simulation would drop what it is told; that is as it was.
+ */
 TEST_F(
   HeldOrders,
   AUnitThatTakesNoOrdersAtTheClickHoldsNone
@@ -1129,7 +1189,9 @@ TEST_F(
   ExpectBuild(mDriver.mSent[0], kPlace, {&loaded, &foreign});
 }
 
-// The interface's button for idle engineers.
+/**
+ * The interface's button for idle engineers.
+ */
 TEST_F(
   HeldOrders,
   AnEngineerIsNotIdleWhileItHoldsAnOrder
@@ -1150,7 +1212,9 @@ TEST_F(
   EXPECT_EQ(idleEngineers(), 1u);
 }
 
-// It is held for one reason alone, and not for ever. When that ends the order goes out, and the simulation decides.
+/**
+ * It is held for one reason alone, and not for ever. When that ends the order goes out, and the simulation decides.
+ */
 TEST_F(
   HeldOrders,
   ItGoesOutWhenThereIsNothingLeftToWaitFor
@@ -1192,7 +1256,9 @@ TEST_F(
   }
 }
 
-// What the player saw accepted is not lost when the switch goes off meanwhile, or the feature does.
+/**
+ * What the player saw accepted is not lost when the switch goes off meanwhile, or the feature does.
+ */
 TEST_F(
   HeldOrders,
   ItStillWaitsWhenTheFeatureEndsMeanwhile
@@ -1283,7 +1349,9 @@ TEST_F(
   ExpectBuild(mDriver.mSent.back(), kFree, {&engineer});
 }
 
-// The simulation has it already and would drop it there, so it can't be dragged onto a dying structure.
+/**
+ * The simulation has it already and would drop it there, so it can't be dragged onto a dying structure.
+ */
 TEST_F(
   HeldOrders,
   AnOrderTheSimulationHasIsNotDraggedOntoADyingStructure
@@ -1313,7 +1381,9 @@ TEST_F(
   EXPECT_TRUE(CanBuildAt({kPlace.x + 4.0f, kPlace.z}));
 }
 
-// Queue Over Reclaim (`ui_QueueOverReclaim`) for what waits behind a held order.
+/**
+ * Queue Over Reclaim (`ui_QueueOverReclaim`) for what waits behind a held order.
+ */
 TEST_F(
   HeldOrders,
   AReclaimThatWaitsFreesThePlaceOfItsStructure
@@ -1344,7 +1414,9 @@ TEST_F(
   );
 }
 
-// A drag that aims an attack anew takes the last order back each time.
+/**
+ * A drag that aims an attack anew takes the last order back each time.
+ */
 TEST_F(
   HeldOrders,
   TakingBackTheLastOrderTakesTheHeldOne
@@ -1363,7 +1435,9 @@ TEST_F(
   EXPECT_NE(GetUserUnitManagerLastQueuedHelper(engineer.GetCommandQueue()), nullptr);
 }
 
-// Kept with the transport pre-orders, but another matter than their switch, and never sent as cargo's.
+/**
+ * Kept with the transport pre-orders, but another matter than their switch, and never sent as cargo's.
+ */
 TEST_F(
   HeldOrders,
   ItStaysHeldWhateverTheTransportPreOrdersDo
@@ -1395,7 +1469,9 @@ TEST_F(
   EXPECT_TRUE(engineer.HoldsOrders());
 }
 
-// What it was told on board goes out when it is set down, and finds the body still there.
+/**
+ * What it was told on board goes out when it is set down, and finds the body still there.
+ */
 TEST_F(
   HeldOrders,
   AnEngineerThatATransportSetsDownWaitsToo
@@ -1418,7 +1494,9 @@ TEST_F(
   EXPECT_EQ(mDriver.mSent[1].mOrder.mCommandType, Order::UNITCOMMAND_Move);
 }
 
-// It is on the ground, but its orders from on board still wait for the others of its squad.
+/**
+ * It is on the ground, but its orders from on board still wait for the others of its squad.
+ */
 TEST_F(
   HeldOrders,
   WithoutShiftItReplacesWhatTheTransportsCargoWasTold
@@ -1436,7 +1514,9 @@ TEST_F(
   ExpectBuild(mDriver.mSent[0], kPlace, {&engineer});
 }
 
-// The next game, or a loaded one, hands out the same unit ids again.
+/**
+ * The next game, or a loaded one, hands out the same unit ids again.
+ */
 TEST_F(
   HeldOrders,
   NothingIsHeldPastTheSession

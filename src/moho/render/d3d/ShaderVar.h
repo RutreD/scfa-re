@@ -134,7 +134,9 @@ namespace moho
    */
   void register_ShaderVarPrimBatcherTime();
 
-  /** Added in our engine implementation (issue #307): registers `MsdfPixelRange`. */
+  /**
+   * Added in our engine implementation (issue #307): registers `MsdfPixelRange`.
+   */
   void register_ShaderVarPrimBatcherMsdfPixelRange();
 
   /**

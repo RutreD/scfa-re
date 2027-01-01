@@ -15,8 +15,10 @@ namespace
   constexpr int kLineFeedByte = 10;
   constexpr int kEndOfFileByte = -1;
 
-  // The read-buffer fast path `TextReader`'s two read members both open with: take the next byte from the window when
-  // one is there, otherwise go through the virtual `VirtRead` slot for a single byte.
+  /**
+   * The read-buffer fast path `TextReader`'s two read members both open with: take the next byte from the window when
+   * one is there, otherwise go through the virtual `VirtRead` slot for a single byte.
+   */
   [[nodiscard]] int ReadRawByte(
     Stream& stream
   )

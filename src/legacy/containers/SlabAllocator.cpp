@@ -12,8 +12,10 @@
 
 namespace
 {
-  /// `/treeslabs 0` on the command line or SCFA_TREESLABS=0, as `/smallpool 0` is read.
-  /// An AddressSanitizer build never uses slabs: ASan can't see inside them (the small-block pool does the same).
+  /**
+   * `/treeslabs 0` on the command line or SCFA_TREESLABS=0, as `/smallpool 0` is read.
+   * An AddressSanitizer build never uses slabs: ASan can't see inside them (the small-block pool does the same).
+   */
   [[nodiscard]] bool TurnedOff() noexcept
   {
 #if defined(__SANITIZE_ADDRESS__)

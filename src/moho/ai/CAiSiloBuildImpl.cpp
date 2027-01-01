@@ -132,7 +132,9 @@ namespace
     return static_cast<float>(result.GetNumber());
   }
 
-  /** Runs one script callback on the unit, passing the weapon as its bound Lua object. */
+  /**
+   * Runs one script callback on the unit, passing the weapon as its bound Lua object.
+   */
   void DispatchWeaponCallback(
     Unit* const unit,
     const char* const callbackName,

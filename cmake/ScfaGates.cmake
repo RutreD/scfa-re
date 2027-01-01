@@ -35,8 +35,14 @@ function(scfa_gate target)
 endfunction()
 
 set(_scfa_gates_sources
+  "${PROJECT_SOURCE_DIR}/cmake/gates/FafGameVersion.cpp"
   "${PROJECT_SOURCE_DIR}/cmake/gates/Gates.cpp"
+  "${PROJECT_SOURCE_DIR}/cmake/gates/LicenseLine.cpp"
   "${PROJECT_SOURCE_DIR}/cmake/gates/MathCalls.cpp"
+  "${PROJECT_SOURCE_DIR}/cmake/gates/NothrowNew.cpp"
+  "${PROJECT_SOURCE_DIR}/cmake/gates/PlatformMacros.cpp"
+  "${PROJECT_SOURCE_DIR}/cmake/gates/SharedFields.cpp"
+  "${PROJECT_SOURCE_DIR}/cmake/gates/SourceLines.cpp"
   "${PROJECT_SOURCE_DIR}/cmake/gates/X87Includes.cpp"
   "${PROJECT_SOURCE_DIR}/src/scfa/core/algorithms/SHA256.cpp")
 if(SCFA_PLATFORM_ANDROID)
@@ -54,7 +60,13 @@ if(SCFA_PLATFORM_ANDROID)
     BUILD_BYPRODUCTS "${SCFA_GATES_PROGRAM}")
   ExternalProject_Add_StepDependencies(scfa_gates build ${_scfa_gates_sources}
     "${PROJECT_SOURCE_DIR}/cmake/gates/CMakeLists.txt"
+    "${PROJECT_SOURCE_DIR}/cmake/gates/FafGameVersion.h"
+    "${PROJECT_SOURCE_DIR}/cmake/gates/LicenseLine.h"
     "${PROJECT_SOURCE_DIR}/cmake/gates/MathCalls.h"
+    "${PROJECT_SOURCE_DIR}/cmake/gates/NothrowNew.h"
+    "${PROJECT_SOURCE_DIR}/cmake/gates/PlatformMacros.h"
+    "${PROJECT_SOURCE_DIR}/cmake/gates/SharedFields.h"
+    "${PROJECT_SOURCE_DIR}/cmake/gates/SourceLines.h"
     "${PROJECT_SOURCE_DIR}/cmake/gates/System.h"
     "${PROJECT_SOURCE_DIR}/cmake/gates/X87Includes.h"
     "${PROJECT_SOURCE_DIR}/src/scfa/core/algorithms/SHA256.h")
@@ -64,6 +76,9 @@ else()
   target_compile_features(scfa_gates PRIVATE cxx_std_23)
   target_include_directories(scfa_gates PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_link_libraries(scfa_gates PRIVATE scfa_codegen Threads::Threads) # SHA256.cpp is a source of the engine
+  if(SCFA_PLATFORM_WINDOWS)
+    target_compile_options(scfa_gates PRIVATE /EHsc) # the engine has no exceptions, and a gate stops with one
+  endif()
   scfa_ours(scfa_gates)
   set_target_properties(scfa_gates PROPERTIES FOLDER "Tools")
   set(SCFA_GATES_PROGRAM "$<TARGET_FILE:scfa_gates>")

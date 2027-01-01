@@ -1,5 +1,5 @@
 -- The frames of Remastered UI look (Options > Interface) as vector drawings: each frame is written as SVG from the
--- design's parts (tools/ui-textures/design/kit.js and metal.js: box, notched, tube, glass, wash, bracket, hbtn) at
+-- design's parts (box, notched, tube, glass, wash, bracket, hbtn) at
 -- the size of the control it frames, and the engine draws it at that pixel size (ScfaUi_Svg), so it is sharp at any
 -- size and UI scale and nothing of a neighbour comes with it. frame.lua uses this when the engine has ScfaUi_Svg.
 
@@ -288,12 +288,13 @@ local function Minimap(T, X, Y, W, H)
         N(R + 1.5) .. ' ' .. N(B - 24.5) .. 'L' .. N(R - 2.5) .. ' ' .. N(B - 28.5), 2.2, 1)
 end
 
-local function Window(T, X, Y, W, H, nt)
+-- `brackets`: the light lines outside its left and right side, for a window with free space around it.
+local function Window(T, X, Y, W, H, nt, brackets)
     local d = Notched(X, Y, W, H, 23, nt, 7)
     return '<path d="' .. d .. '" fill="#000" opacity="' .. N(GlassLevel.Under(0.6, level)) ..
         '" filter="blur(7)"/>' .. Glass(d, 0.82, 0) ..
-        Wash(T, d, 30, T.glow == Palettes.uef.glow and 0.36 or 0.24) .. Tube(T, d, 1.5, 0.9) ..
-        Bracket(T, X - 7, Y + 30, H - 60, -1, 16) .. Bracket(T, X + W + 7, Y + 30, H - 60, 1, 16)
+        Wash(T, d, 30, T.glow == Palettes.uef.glow and 0.36 or 0.24) .. Tube(T, d, 1.5, 0.9) .. (brackets and
+        Bracket(T, X - 7, Y + 30, H - 60, -1, 16) .. Bracket(T, X + W + 7, Y + 30, H - 60, 1, 16) or '')
 end
 
 local function Cyl(id, vertical)
@@ -317,7 +318,7 @@ local function Defs(T)
 end
 
 -- Each frame: its padding (design pixels around the control for glow and shadow) and its drawing of the control's
--- rectangle X, Y, W, H. The same drawings as tools/ui-textures/maps/frames.json.
+-- rectangle X, Y, W, H.
 local Kinds = {
     tl = { pad = 24, draw = function(T, X, Y, W, H)
         local d = Box(X, Y, W, H, 14)
@@ -391,9 +392,17 @@ local Kinds = {
     c_clamp_r = { pad = { 4, 10, 4, 10 }, draw = function(T, X, Y, W, H) return Clamp(T, X + W, Y + 5, H - 8, -1) end },
     holo = { pad = 30, draw = function(T, X, Y, W, H)
         local nt = math.min(260, W * 0.22) -- the notch grows with the window (190 at the design's 864)
+        return Window(T, X, Y, W, H, nt, true) .. Coat(Notched(X, Y, W, H, 23, nt, 7), 0.3)
+    end },
+    -- the same window filling the screen (the launcher, a lobby): no brackets, which would need a margin around it
+    holo_full = { pad = 30, draw = function(T, X, Y, W, H)
+        local nt = math.min(260, W * 0.22)
         return Window(T, X, Y, W, H, nt) .. Coat(Notched(X, Y, W, H, 23, nt, 7), 0.3)
     end },
 }
+
+-- The launcher's window (OpenHoloShapes): without shapes it is the window that fills the screen.
+Kinds.holo_open = Kinds.holo_full
 
 -- The glass of a notched window (Notched): its body below and above the notches, and the strips beside them.
 local function NotchedGlass(W, H, c, nt, dp)
@@ -403,13 +412,19 @@ local function NotchedGlass(W, H, c, nt, dp)
         { c, H - dp, a - c, dp, 0 }, { b, H - dp, W - c - b, dp, 0 } }
 end
 
+local function HoloGlass(W, H)
+    return NotchedGlass(W, H, 23, math.min(260, W * 0.22), 7)
+end
+
 -- Where each frame's glass is, in design pixels of the control's rectangle (0, 0, W, H): x, y, w, h and the cut of
 -- each corner (one number, or top left, top right, bottom right, bottom left). The engine blurs the world there.
 local GlassShapes = {
     tl = function(W, H) return { { 0, 0, W, H, 14 } } end,
     card = function(W, H) return { { 0, 0, W, H, 9 } } end,
     menuwin = function(W, H) return NotchedGlass(W, H, 18, 110, 6) end,
-    holo = function(W, H) return NotchedGlass(W, H, 23, math.min(260, W * 0.22), 7) end,
+    holo = HoloGlass,
+    holo_full = HoloGlass,
+    holo_open = HoloGlass,
     c_economy = function(W, H) return { { 2, 6, W - 8, H - 13, 10 } } end,
     c_mfd = function(W, H) return { { 6, 5, W - 14, H - 13, 9 } } end,
     c_tabs = function(W, H) return { { 11, 11, W - 23, H - 22, 26 } } end,
@@ -654,6 +669,28 @@ local function Builder(T, l, t, r, b, W, H)
     return S
 end
 
+-- The notched window's layers, without its brackets.
+local function HoloShapes(T, S, W)
+    local ins = S.In(0, 0, 0, 0)
+    local notch = { math.min(260, W * 0.22), 7 }
+    local uef = T.glow == Palettes.uef.glow
+    -- the shadow under the glass is the glass layer's own (one shape, not a layer of its own over the window)
+    return { S.Panel(ins, 23, { notch = notch, glass = 0.82, shadow = 0.6 }),
+        S.Panel(ins, 23, { notch = notch, glass = 0, shadow = 0, wash = 30, washAlpha = uef and 0.36 or 0.24,
+            tube = 1.5, k = 0.9 }),
+        S.Coat(ins, 23, '05090b', 0.3, notch) }
+end
+
+-- The launcher's own window over its battle: hardly any glass, as the pages' panels have theirs, and a calmer light.
+local function OpenHoloShapes(T, S, W)
+    local ins = S.In(0, 0, 0, 0)
+    local notch = { math.min(260, W * 0.22), 7 }
+    local uef = T.glow == Palettes.uef.glow
+    return { S.Panel(ins, 23, { notch = notch, glass = 0.04, shadow = 0.25 }),
+        S.Panel(ins, 23, { notch = notch, glass = 0, shadow = 0, wash = 16, washAlpha = uef and 0.18 or 0.14,
+            tube = 1.2, k = 0.55 }) }
+end
+
 local ShapeKinds = {
     tl = function(T, S, W, H)
         local ins = S.In(0, 0, 0, 0)
@@ -804,16 +841,13 @@ local ShapeKinds = {
             S.Bracket(false, -7, 28, 28, -1, 13), S.Bracket(true, 7, 28, 28, 1, 13) }
     end,
     holo = function(T, S, W, H)
-        local ins = S.In(0, 0, 0, 0)
-        local notch = { math.min(260, W * 0.22), 7 }
-        local uef = T.glow == Palettes.uef.glow
-        -- the shadow under the glass is the glass layer's own (one shape, not a layer of its own over the window)
-        return { S.Panel(ins, 23, { notch = notch, glass = 0.82, shadow = 0.6 }),
-            S.Panel(ins, 23, { notch = notch, glass = 0, shadow = 0, wash = 30, washAlpha = uef and 0.36 or 0.24,
-                tube = 1.5, k = 0.9 }),
-            S.Coat(ins, 23, '05090b', 0.3, notch),
-            S.Bracket(false, -7, 30, 30, -1, 16), S.Bracket(true, 7, 30, 30, 1, 16) }
+        local layers = HoloShapes(T, S, W)
+        table.insert(layers, S.Bracket(false, -7, 30, 30, -1, 16))
+        table.insert(layers, S.Bracket(true, 7, 30, 30, 1, 16))
+        return layers
     end,
+    holo_full = HoloShapes,
+    holo_open = OpenHoloShapes,
 }
 
 -- The game menu's glass button (HButton): a notched light ring fed from the metal at its ends, an inner box.
@@ -827,13 +861,13 @@ local function HButtonShapes(T, S, W, H, rimColor, over, flat)
     local ins = S.In(0, 0, 0, 0)
     local notch = { nt, 4 }
     local face = flat and S.Fill(ins, c, '050a0c', 0.5, notch) or S.Panel(ins, c, { notch = notch, glass = 0.55, shadow = 0.3, soft = true })
-    local ring = S.Panel(ins, c, { notch = notch, glass = 0, shadow = 0, wash = 14,
-        washAlpha = L.glow == Palettes.uef.glow and 0.5 or 0.34, tube = 1.2, k = 0.7 })
-    ring.fill = A(rim, over and 0.42 or 0.13)
-    ring.washColor, ring.core, ring.glow = A(L.glow, 1), A(L.core, 1), A(L.glow, 1)
-    local feedL = S.Bracket(false, c, 0, 0, -1, c, 2.4)
-    local feedR = S.Bracket(true, -c, 0, 0, 1, c, 2.4)
-    feedL.core, feedL.glow, feedR.core, feedR.glow = A(L.core, 1), A(L.glow, 1), A(L.core, 1), A(L.glow, 1)
+    local ring = S.Panel(ins, c, { notch = notch, glass = 0, shadow = 0, wash = 8,
+        washAlpha = L.glow == Palettes.uef.glow and 0.22 or 0.18, tube = 1.0, k = 0.38 })
+    ring.fill = A(rim, over and 0.28 or 0.10)
+    ring.washColor, ring.core, ring.glow = A(L.glow, 1), A(L.core, 0.85), A(L.glow, 0.9)
+    local feedL = S.Bracket(false, c, 0, 0, -1, c, 2.0)
+    local feedR = S.Bracket(true, -c, 0, 0, 1, c, 2.0)
+    feedL.core, feedL.glow, feedR.core, feedR.glow = A(L.core, 0.72), A(L.glow, 0.75), A(L.core, 0.72), A(L.glow, 0.75)
     local inner = S.In(p * 1.8, p, p * 3.6, p * 2)
     local box = S.Fill(inner, 6, '05090b', flat and 0.84 or 0.3)
     box.line, box.core = 1, A(rim, 0.5)
@@ -849,8 +883,8 @@ ShapeKinds.hbtn_red = function(T, S, W, H) return HButtonShapes(T, S, W, H, 'ff5
 ShapeKinds.hbtn_red_over = function(T, S, W, H) return HButtonShapes(T, S, W, H, 'ff5a4a', true) end
 
 -- Frames whose drawing depends on the control's width (the notch grows with it): set again when it changes.
-local SizedShapes = { holo = true, hbtn = true, hbtn_over = true, hbtn_red = true, hbtn_red_over = true,
-    c_build = true, c_minimap = true }
+local SizedShapes = { holo = true, holo_full = true, hbtn = true, hbtn_over = true, hbtn_red = true,
+    hbtn_red_over = true, c_build = true, c_minimap = true }
 
 --- Whether frame `name`'s shapes must be set again when its control's width changes.
 function ShapesFollowWidth(name)

@@ -13,7 +13,9 @@ namespace moho
 
   namespace
   {
-    /** Frames the key must hold before blocks are made: an animated clip or list would make them for one frame. */
+    /**
+     * Frames the key must hold before blocks are made: an animated clip or list would make them for one frame.
+     */
     constexpr std::uint32_t kKeySettledFrames = 2u;
 
     std::uint32_t sEpoch = 1u;

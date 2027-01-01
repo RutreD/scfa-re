@@ -70,8 +70,10 @@ namespace x87_reference
       std::FILE* mFile = nullptr;
     };
 
-    /// The name a file has until it is complete, or "" when it cannot be created. A name of its own each time: two
-    /// writers of a path never share a file.
+    /**
+     * The name a file has until it is complete, or "" when it cannot be created. A name of its own each time: two
+     * writers of a path never share a file.
+     */
     [[nodiscard]] std::string CreateUnfinished(
       Files& files,
       const std::string& path

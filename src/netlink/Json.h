@@ -131,7 +131,9 @@ namespace scfa::netlink
     {
       return mKind == Kind::Bool ? mBool : fallback;
     }
-    // Integers are kept exactly when the text had no fraction or exponent.
+    /**
+     * Integers are kept exactly when the text had no fraction or exponent.
+     */
     std::int64_t AsInt(
       std::int64_t fallback = 0
     ) const
@@ -156,7 +158,9 @@ namespace scfa::netlink
       return mString;
     }
 
-    // Arrays.
+    /**
+     * Arrays.
+     */
     std::size_t Size() const
     {
       return mKind == Kind::Array ? mItems.size() : mMembers.size();
@@ -173,8 +177,10 @@ namespace scfa::netlink
       return mItems;
     }
 
-    // Objects keep their members in insertion order (Jackson writes record
-    // components in declaration order, and so does Write).
+    /**
+     * Objects keep their members in insertion order (Jackson writes record
+     * components in declaration order, and so does Write).
+     */
     const JsonValue* Find(std::string_view key) const;
     const JsonValue& Get(std::string_view key) const;
     void Set(std::string key, JsonValue v);
@@ -196,9 +202,13 @@ namespace scfa::netlink
     std::vector<std::pair<std::string, JsonValue>> mMembers;
   };
 
-  // Parses one JSON text; leading and trailing whitespace is allowed. The error says what is wrong and where.
+  /**
+   * Parses one JSON text; leading and trailing whitespace is allowed. The error says what is wrong and where.
+   */
   [[nodiscard]] std::expected<JsonValue, std::string> ParseJson(std::string_view text);
 
-  // Writes compact JSON. Every character outside printable ASCII, and '{' and '}' inside strings.
+  /**
+   * Writes compact JSON. Every character outside printable ASCII, and '{' and '}' inside strings.
+   */
   std::string WriteJson(const JsonValue& value);
 } // namespace scfa::netlink

@@ -339,20 +339,27 @@ namespace moho
     static void Deliver(const InProcessSink& sink, const char* name, std::initializer_list<const SNetCommandArg*> args);
 
   private:
-    /** Added in our engine implementation: connects to the GPGNet socket, then queues each command read from it. */
+    /**
+     * Added in our engine implementation: connects to the GPGNet socket, then queues each command read from it.
+     */
     void SocketThread(u_long address, u_short port);
 
-    /** Added in our engine implementation: writes one command to the GPGNet socket, whole, under its own lock. */
+    /**
+     * Added in our engine implementation: writes one command to the GPGNet socket, whole, under its own lock.
+     */
     void WriteToSocket(const char* name, const fa::vector<SNetCommandArg>& args);
 
-    // boost::shared_ptr<CLauncherLink> mSelf;
     fa::mutex mLock;
     DWORD mConnectionState{0};
     fa::deque<SNetCommand> mCommands;
     HANDLE mQueueEvent{nullptr};
-    /** Changed in our engine implementation: the in-game launcher in this process, or the GPGNet socket's writer. */
+    /**
+     * Changed in our engine implementation: the in-game launcher in this process, or the GPGNet socket's writer.
+     */
     InProcessSink mToLauncher;
-    /** Added in our engine implementation (legacy launch): the GPGNet socket, its reader thread and write lock. */
+    /**
+     * Added in our engine implementation (legacy launch): the GPGNet socket, its reader thread and write lock.
+     */
     INetTCPSocket* mSocket{nullptr};
     std::thread mSocketThread;
     std::mutex mSocketWriteLock;
@@ -382,6 +389,11 @@ namespace moho
   [[nodiscard]] std::shared_ptr<CLauncherLink> LAUNCHLINK_GetPtr();
 
   /**
+   * Added in our engine implementation: whether there is a launcher link. Any thread, unlike LAUNCHLINK_GetPtr.
+   */
+  [[nodiscard]] bool LAUNCHLINK_Active();
+
+  /**
    * Formats one bottleneck report payload and sends `"Bottleneck"` through
    * the active process-global launcher link interface.
    */
@@ -407,9 +419,16 @@ namespace moho
 
   /**
    * Added in our engine implementation (issue #275): tells a launcher that passed `/rejoinoffer` that this client could
-   * come back to this game, with what it needs to start it so: this client's source.
+   * come back to this game, with what it needs to start it so: this client's source. `waitSeconds`: how long the match
+   * waits for one player, all absences together; 0: the disconnection delay decides; negative: not known, left out.
    */
-  void LAUNCHLINK_ReportRejoinOffer(const fa::string& localSource, const fa::string& seats);
+  void LAUNCHLINK_ReportRejoinOffer(const fa::string& localSource, const fa::string& seats, int waitSeconds);
+
+  /**
+   * Added in our engine implementation (issue #275): tells the launcher that started the game with `/rejoin` that it
+   * didn't get into the match, and whether another try can't help.
+   */
+  void LAUNCHLINK_ReportRejoinFailed(bool forGood, const fa::string& reason);
 
   /**
    * Changed in our engine implementation: creates the process-global launcher link with the in-game launcher as its

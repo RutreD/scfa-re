@@ -50,8 +50,10 @@ namespace
       BoundsSmoke();
     return 0;
   }
-  // Reconstructed retry fixture: bounded free-region discovery, never VA filling.
-  // All arithmetic stays 64-bit until a verified in-range native pointer is formed.
+  /**
+   * Reconstructed retry fixture: bounded free-region discovery, never VA filling.
+   * All arithmetic stays 64-bit until a verified in-range native pointer is formed.
+   */
   std::uint8_t* BoundsReserve(
     std::uint64_t first,
     std::uint64_t last,

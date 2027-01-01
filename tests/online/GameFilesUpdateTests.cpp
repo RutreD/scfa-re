@@ -15,6 +15,7 @@
 #include <system_error>
 #include <thread>
 
+#include "../FailedWrite.h"
 #include "moho/misc/GameFilesUpdate.h"
 #include "platform/PlatformDefines.h"
 
@@ -49,7 +50,9 @@ namespace
     return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
   }
 
-  /** FAF's data folder with version 3841 in place and 3842's lua.nx2 and init file staged. */
+  /**
+   * FAF's data folder with version 3841 in place and 3842's lua.nx2 and init file staged.
+   */
   std::filesystem::path Staged(
     const std::string& name
   )
@@ -245,7 +248,9 @@ TEST(
 
 namespace
 {
-  /** `link` leads to the folder `target`: a symbolic link on POSIX, a junction on Windows (no rights needed). */
+  /**
+   * `link` leads to the folder `target`: a symbolic link on POSIX, a junction on Windows (no rights needed).
+   */
   bool LinkFolder(
     const std::filesystem::path& target,
     const std::filesystem::path& link
@@ -355,4 +360,140 @@ TEST(
   moho::GameFilesStage read;
   EXPECT_FALSE(moho::GAMEFILES_ReadStage(faf, read));
   std::filesystem::remove_all(faf);
+}
+
+TEST(
+  GameFilesUpdate,
+  InstallStagedInstallsModWithoutTouchingFaPathOrUpdateStage
+)
+{
+  const std::filesystem::path faf = Staged("install-mod");
+  const std::string faPathBefore = Read(faf / "fa_path.lua");
+  ASSERT_TRUE(moho::GAMEFILES_WriteStage(faf, {"faf", 3842, {"bin/init_faf.lua", "gamedata/lua.nx2"}}));
+
+  const std::filesystem::path modStage = faf / ".scfa-mod-coop";
+  Write(modStage / "bin" / "init_coop.lua", "-- coop init");
+  Write(modStage / "gamedata" / "lobby.cop", "coop lobby");
+
+  const std::string why =
+    moho::GAMEFILES_InstallStaged(faf / "bin" / "init_faf.lua", modStage, {"bin/init_coop.lua", "gamedata/lobby.cop"});
+  EXPECT_EQ(why, "");
+  EXPECT_EQ(Read(faf / "bin" / "init_coop.lua"), "-- coop init");
+  EXPECT_EQ(Read(faf / "gamedata" / "lobby.cop"), "coop lobby");
+  EXPECT_FALSE(std::filesystem::exists(modStage));
+  // Running mod's fa_path.lua and update staging folder stay untouched.
+  EXPECT_EQ(Read(faf / "fa_path.lua"), faPathBefore);
+  moho::GameFilesStage read;
+  EXPECT_TRUE(moho::GAMEFILES_ReadStage(faf, read));
+  std::filesystem::remove_all(faf);
+}
+
+TEST(
+  GameFilesUpdate,
+  InstallStagedCopiesBinFilesToSeparateStartFolder
+)
+{
+  const std::filesystem::path faf = FreshFolder("install-mod-launch");
+  const std::filesystem::path start = FreshFolder("install-mod-start");
+  Write(faf / "bin" / "init_faf.lua", "-- faf");
+  Write(start / "bin" / "init_faf.lua", "-- faf");
+  ASSERT_TRUE(LinkFolder(faf / "gamedata", start / "gamedata"));
+
+  const std::filesystem::path modStage = faf / ".scfa-mod-coop";
+  Write(modStage / "bin" / "init_coop.lua", "-- coop init");
+  Write(modStage / "gamedata" / "lobby.cop", "coop lobby");
+
+  const std::string why = moho::GAMEFILES_InstallStaged(
+    start / "bin" / "init_faf.lua", modStage, {"bin/init_coop.lua", "gamedata/lobby.cop"}
+  );
+  EXPECT_EQ(why, "");
+  EXPECT_EQ(Read(faf / "bin" / "init_coop.lua"), "-- coop init");
+  EXPECT_EQ(Read(start / "bin" / "init_coop.lua"), "-- coop init");
+  EXPECT_EQ(Read(faf / "gamedata" / "lobby.cop"), "coop lobby");
+  std::filesystem::remove_all(start);
+  std::filesystem::remove_all(faf);
+}
+
+TEST(
+  GameFilesUpdate,
+  InstallStagedRejectsInvalidAndMissingEntries
+)
+{
+  const std::filesystem::path faf = FreshFolder("install-mod-invalid");
+  Write(faf / "bin" / "init_faf.lua", "-- faf");
+  const std::filesystem::path modStage = faf / ".scfa-mod-coop";
+  Write(modStage / "bin" / "init_coop.lua", "-- coop init");
+
+  EXPECT_NE(moho::GAMEFILES_InstallStaged(faf / "bin" / "init_faf.lua", modStage, {"../outside.lua"}), "");
+  EXPECT_NE(
+    moho::GAMEFILES_InstallStaged(
+      faf / "bin" / "init_faf.lua", modStage, {"bin/init_coop.lua", "gamedata/missing.cop"}
+    ),
+    ""
+  );
+  EXPECT_FALSE(std::filesystem::exists(faf / "bin" / "init_coop.lua"));
+  EXPECT_TRUE(std::filesystem::exists(modStage / "bin" / "init_coop.lua"));
+  std::filesystem::remove_all(faf);
+}
+
+TEST(
+  GameFilesUpdate,
+  AListThatCouldNotBeWrittenIsNotPutInPlace
+)
+{
+  const std::filesystem::path faf = Staged("full-disk");
+  const std::filesystem::path staging = moho::GAMEFILES_StagingFolder(faf);
+  {
+    const scfa::test::CRefusedWrites refused(staging / "ready.txt.part");
+    EXPECT_FALSE(moho::GAMEFILES_WriteStage(faf, {"faf", 3842, {"gamedata/lua.nx2"}}));
+  }
+  EXPECT_FALSE(std::filesystem::exists(staging / "ready.txt"));
+  EXPECT_FALSE(std::filesystem::exists(staging / "ready.txt.part"));
+  std::filesystem::remove_all(faf);
+}
+
+/**
+ * FAF's init file can't run on a fa_path.lua that a full disk cut short.
+ */
+TEST(
+  GameFilesUpdate,
+  AFaPathThatCouldNotBeWrittenKeepsItsOldText
+)
+{
+  const std::filesystem::path faf = Staged("full-disk-path");
+  ASSERT_TRUE(moho::GAMEFILES_WriteStage(faf, {"faf", 3842, {"gamedata/lua.nx2"}}));
+  const std::string before = Read(faf / "fa_path.lua");
+  std::string log;
+  {
+    const scfa::test::CRefusedWrites refused(faf / "fa_path.lua.part");
+    log = moho::GAMEFILES_ApplyStaged(faf / "bin" / "init_faf.lua");
+  }
+  EXPECT_EQ(Read(faf / "fa_path.lua"), before);
+  EXPECT_FALSE(std::filesystem::exists(faf / "fa_path.lua.part"));
+  EXPECT_NE(log.find("fa_path.lua could not be written"), std::string::npos) << log;
+  EXPECT_EQ(Read(faf / "gamedata" / "lua.nx2"), "lua 3842");
+  std::filesystem::remove_all(faf);
+}
+
+TEST(
+  GameFilesUpdate,
+  AnInitFileThatCouldNotBeCopiedToTheStartKeepsItsOldText
+)
+{
+  const std::filesystem::path faf = Staged("full-disk-copy");
+  const std::filesystem::path start = FreshFolder("full-disk-start") / "bin";
+  Write(start / "init_faf.lua", "-- the old one");
+  Write(faf / "bin" / "init_faf.lua", "-- the new one");
+  std::string error;
+  {
+    const scfa::test::CRefusedWrites refused(start / "init_faf.lua.part");
+    error = moho::GAMEFILES_CopyBinFileToStart(start / "init_faf.lua", faf / "bin" / "init_faf.lua");
+  }
+  EXPECT_FALSE(error.empty());
+  EXPECT_EQ(Read(start / "init_faf.lua"), "-- the old one");
+  EXPECT_EQ(moho::GAMEFILES_CopyBinFileToStart(start / "init_faf.lua", faf / "bin" / "init_faf.lua"), "");
+  EXPECT_EQ(Read(start / "init_faf.lua"), "-- the new one");
+  EXPECT_FALSE(std::filesystem::exists(start / "init_faf.lua.part"));
+  std::filesystem::remove_all(faf);
+  std::filesystem::remove_all(start.parent_path());
 }

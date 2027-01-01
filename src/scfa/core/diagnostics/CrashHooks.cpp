@@ -12,7 +12,9 @@
 #include <crtdbg.h>
 #include <csignal>
 #include <dbghelp.h>
+#include <psapi.h>
 
+#include <atomic>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -22,6 +24,8 @@
 
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
+#include "scfa/core/diagnostics/FirstUseText.h"
+#include "scfa/core/memory/MemoryRefusal.h"
 
 namespace scfa::diag
 {
@@ -50,31 +54,35 @@ namespace scfa::diag
     // that matters; this one is the backstop for whatever does reach the CRT.
     // ---------------------------------------------------------------------
 
+    constinit FirstUseText<MAX_PATH * 2> gDiagLogPath;
+
+    void WriteDiagLogPath(
+      char* const out,
+      const std::size_t bytes
+    ) noexcept
+    {
+      char exePath[MAX_PATH] = {};
+      const DWORD written = ::GetModuleFileNameA(nullptr, exePath, static_cast<DWORD>(sizeof(exePath)));
+      if (written == 0u || written >= sizeof(exePath)) {
+        (void)::strcpy_s(out, bytes, "scfa_diag.log");
+        return;
+      }
+      char* const lastSlash = std::strrchr(exePath, '\\');
+      if (lastSlash != nullptr) {
+        *(lastSlash + 1) = '\0';
+      } else {
+        exePath[0] = '\0';
+      }
+      (void)::sprintf_s(out, bytes, "%sscfa_diag.log", exePath);
+    }
+
   } // namespace
 
   // The log sits beside the executable, not in whatever the process happened to
   // make its working directory, so it can actually be found and handed over.
   const char* DiagLogPath()
   {
-    static char sPath[MAX_PATH * 2] = {};
-    static bool sResolved = false;
-    if (!sResolved) {
-      sResolved = true;
-      char exePath[MAX_PATH] = {};
-      const DWORD written = ::GetModuleFileNameA(nullptr, exePath, static_cast<DWORD>(sizeof(exePath)));
-      if (written == 0u || written >= sizeof(exePath)) {
-        (void)::strcpy_s(sPath, sizeof(sPath), "scfa_diag.log");
-      } else {
-        char* const lastSlash = std::strrchr(exePath, '\\');
-        if (lastSlash != nullptr) {
-          *(lastSlash + 1) = '\0';
-        } else {
-          exePath[0] = '\0';
-        }
-        (void)::sprintf_s(sPath, sizeof(sPath), "%sscfa_diag.log", exePath);
-      }
-    }
-    return sPath;
+    return gDiagLogPath.Get(&WriteDiagLogPath);
   }
 
   void DiagLine(
@@ -112,20 +120,60 @@ namespace scfa::diag
   // before any unwinding, so the frames above it are the real ones.
   // ---------------------------------------------------------------------
 
+  namespace
+  {
+    /**
+     * Whether the program may still take what dbghelp takes for its symbols: 68 MB for the first name in our program,
+     * 124 MB after a hundred. dbghelp ends the program when it runs out of memory.
+     */
+    bool RoomForSymbols() noexcept
+    {
+      constexpr DWORDLONG kNeeded = DWORDLONG{160} << 20;
+      MEMORYSTATUSEX left{};
+      left.dwLength = sizeof(left);
+      if (::GlobalMemoryStatusEx(&left) == FALSE || left.ullAvailPageFile < kNeeded || left.ullAvailVirtual < kNeeded) {
+        return false;
+      }
+      // The system's answer leaves out a limit that whoever started the program set for it.
+      JOBOBJECT_EXTENDED_LIMIT_INFORMATION limit{};
+      PROCESS_MEMORY_COUNTERS_EX taken{};
+      return ::QueryInformationJobObject(nullptr, JobObjectExtendedLimitInformation, &limit, sizeof(limit), nullptr) ==
+        FALSE ||
+        (limit.BasicLimitInformation.LimitFlags & JOB_OBJECT_LIMIT_PROCESS_MEMORY) == 0 ||
+        ::K32GetProcessMemoryInfo(
+          ::GetCurrentProcess(), reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&taken), sizeof(taken)
+        ) == FALSE ||
+        taken.PrivateUsage + kNeeded <= limit.ProcessMemoryLimit;
+    }
+  } // namespace
+
   bool DiagSymbolsReady()
   {
-    static bool sReady = false;
-    static bool sTried = false;
-    if (!sTried) {
-      sTried = true;
+    if (!RoomForSymbols()) {
+      return false; // asked each time: the symbols of a module are loaded at the first address in it
+    }
+    // Asked for by any thread and by crash handlers, so nobody waits for the one that loads the symbols: until they
+    // are in, the others get "no" and name an address by its module and offset. dbghelp takes one call at a time.
+    enum : int
+    {
+      kUntried,
+      kLoading,
+      kFailed,
+      kLoaded,
+    };
+    constinit static std::atomic<int> sState{kUntried};
+    int state = sState.load(std::memory_order_acquire);
+    if (state == kUntried && sState.compare_exchange_strong(state, kLoading, std::memory_order_acquire)) {
       (void)::SymSetOptions(SYMOPT_DEFERRED_LOADS | SYMOPT_LOAD_LINES | SYMOPT_UNDNAME | SYMOPT_FAIL_CRITICAL_ERRORS);
       // WinApp.cpp already initialises dbghelp for the crash reporter. A second
       // call fails with ERROR_INVALID_PARAMETER and that is fine - the handle is
       // already usable, so treat "already initialised" as success.
-      sReady =
+      const bool loaded =
         ::SymInitialize(::GetCurrentProcess(), nullptr, TRUE) != FALSE || ::GetLastError() == ERROR_INVALID_PARAMETER;
+      state = loaded ? kLoaded : kFailed;
+      sState.store(state, std::memory_order_release);
     }
-    return sReady;
+    return state == kLoaded;
   }
 
   namespace
@@ -251,9 +299,8 @@ namespace scfa::diag
       DiagLine("[CRTDIAG] abort() raised");
       DiagLogStack("abort");
       // abort() is a process-killing path too (the CRT raises it for the
-      // debug-heap reports and for failed runtime checks - verified by
-      // /crashtest intdiv, where the divide never becomes SEH in a Debug
-      // CRT). The full fatal path: report, dump, dialog.
+      // debug-heap reports and for failed runtime checks; /crashtest watch
+      // ends in one). The full fatal path: report, dump, dialog.
       CrashReportContext reportContext{};
       reportContext.reason = "abort() raised (CRT fatal or runtime check)";
       HandleFatalPath(reportContext);
@@ -261,12 +308,14 @@ namespace scfa::diag
 
     void DiagTerminateHandler()
     {
+      (void)scfa::BeginTheEnd();
       DiagLine("[CRTDIAG] std::terminate (uncaught exception or noexcept violation)");
       DiagLogStack("terminate");
       // The full fatal path: report, dump, dialog. After the dialog closes,
       // let the CRT's own terminate run so behaviour is unchanged.
       CrashReportContext reportContext{};
-      reportContext.reason = "std::terminate (uncaught exception or noexcept violation)";
+      const char* const refusal = scfa::RefusalThatEnds();
+      reportContext.reason = refusal != nullptr ? refusal : "std::terminate (uncaught exception or noexcept violation)";
       HandleFatalPath(reportContext);
       (void)std::signal(SIGABRT, SIG_DFL);
       std::abort();
@@ -281,8 +330,26 @@ namespace scfa::diag
       HandleFatalPath(reportContext);
     }
 
-    // First-chance, log-only. Always continues the search, so the debugger still
-    // receives every exception exactly as before.
+    /**
+     * SCFA_LOGTHROW is set. Read before the handler that asks for it is installed.
+     */
+    std::atomic<bool> gLogThrows{false};
+
+    /**
+     * Whether one more may be logged of the `limit` that `logged` counts.
+     */
+    bool TakeFromBudget(
+      std::atomic<int>& logged,
+      const int limit
+    )
+    {
+      return logged.load(std::memory_order_relaxed) < limit && logged.fetch_add(1, std::memory_order_relaxed) < limit;
+    }
+
+    /**
+     * First-chance, log-only. Always continues the search, so the debugger still
+     * receives every exception exactly as before.
+     */
     LONG CALLBACK DiagVectoredHandler(
       EXCEPTION_POINTERS* const info
     )
@@ -297,16 +364,13 @@ namespace scfa::diag
       // A C++ throw is an ordinary control-flow event in this engine, so it is
       // opt-in (SCFA_LOGTHROW=1) - useful for pinning the bad_alloc, far too noisy
       // by default.
-      static int sThrowBudget = 0;
-      static const bool sLogThrows = ::GetEnvironmentVariableA(SCFA_ENV("LOGTHROW"), nullptr, 0) != 0u;
-
-      static int sFaultBudget = 0;
+      constinit static std::atomic<int> sThrowsLogged{0};
+      constinit static std::atomic<int> sFaultsLogged{0};
 
       if (code == kCppException) {
-        if (!sLogThrows || sThrowBudget >= 40) {
+        if (!gLogThrows.load(std::memory_order_relaxed) || !TakeFromBudget(sThrowsLogged, 40)) {
           return EXCEPTION_CONTINUE_SEARCH;
         }
-        ++sThrowBudget;
         DiagLine("[FAULT] C++ throw");
         DiagLogStack("throw");
         return EXCEPTION_CONTINUE_SEARCH;
@@ -319,10 +383,9 @@ namespace scfa::diag
         return EXCEPTION_CONTINUE_SEARCH;
       }
 
-      if (sFaultBudget >= 12) {
+      if (!TakeFromBudget(sFaultsLogged, 12)) {
         return EXCEPTION_CONTINUE_SEARCH;
       }
-      ++sFaultBudget;
 
       char detail[160] = {};
       if (code == EXCEPTION_ACCESS_VIOLATION && info->ExceptionRecord->NumberParameters >= 2) {
@@ -370,13 +433,21 @@ namespace scfa::diag
     const CrtDiagOptions& options
   )
   {
+    // All made before any handler is in, so a crash only reads them.
+    (void)DiagLogPath();
+    (void)CrashLatestReportPath();
+    gLogThrows.store(::GetEnvironmentVariableA(SCFA_ENV("LOGTHROW"), nullptr, 0) != 0u, std::memory_order_relaxed);
     (void)_CrtSetReportHook(&CrtReportToDiagLog);
     (void)_set_invalid_parameter_handler(&CrtInvalidParameterToDiagLog);
 
     // Every route the CRT can take to kill the process, each one logging the
     // stack of whoever asked for it. The vectored handler is first-chance and
     // always continues the search, so a debugger still sees everything.
-    (void)::AddVectoredExceptionHandler(1UL, &DiagVectoredHandler);
+    // The address sanitizer gives its own memory in a handler, at the first
+    // access: that is no fault, and a stack logged there would ask dbghelp
+    // again while it works. So with it this one comes after the sanitizer's.
+    constexpr ULONG kFirst = __has_feature(address_sanitizer) ? 0UL : 1UL;
+    (void)::AddVectoredExceptionHandler(kFirst, &DiagVectoredHandler);
     (void)std::signal(SIGABRT, &DiagAbortSignalHandler);
     (void)std::set_terminate(&DiagTerminateHandler);
     (void)_set_purecall_handler(&DiagPureCallHandler);

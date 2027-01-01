@@ -4,6 +4,7 @@
 #include "moho/console/CConCommand.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <cstdlib>
@@ -25,8 +26,10 @@
 
 namespace moho
 {
-  /// Added in our engine implementation: CIntelGrid::Raster's row-major pass
-  /// (same grid). Live.
+  /**
+   * Added in our engine implementation: CIntelGrid::Raster's row-major pass
+   * (same grid). Live.
+   */
   bool sim_IntelRasterRows = true;
   TConVar<bool> gTConVar_sim_IntelRasterRows(
     "sim_IntelRasterRows",
@@ -34,17 +37,21 @@ namespace moho
     &sim_IntelRasterRows
   );
 
-  /// Added in our engine implementation: a same-radius intel move across cells writes only the cells the old
-  /// and new circles do not share (CIntelGrid::MoveCircle), instead of the whole old circle and the whole new
-  /// one. Same grid. Live.
+  /**
+   * Added in our engine implementation: a same-radius intel move across cells writes only the cells the old
+   * and new circles do not share (CIntelGrid::MoveCircle), instead of the whole old circle and the whole new
+   * one. Same grid. Live.
+   */
   bool sim_IntelMoveDiff = true;
   TConVar<bool> gTConVar_sim_IntelMoveDiff(
     "sim_IntelMoveDiff",
     "An intel source moving to another cell changes only the cells its old and new circles do not share (same grid).",
     &sim_IntelMoveDiff
   );
-  /// Test mode for sim_IntelMoveDiff: every move also runs the two rasters on the same starting grid and logs
-  /// `INTELMOVE mismatch` when the cells, bits or changed chunks differ (copies the whole grid per move; slow).
+  /**
+   * Test mode for sim_IntelMoveDiff: every move also runs the two rasters on the same starting grid and logs
+   * `INTELMOVE mismatch` when the cells, bits or changed chunks differ (copies the whole grid per move; slow).
+   */
   bool sim_IntelMoveDiffCheck = false;
   TConVar<bool> gTConVar_sim_IntelMoveDiffCheck(
     "sim_IntelMoveDiffCheck",
@@ -55,7 +62,7 @@ namespace moho
   bool sim_IntelGridBits = true;
   TConVar<bool> gTConVar_sim_IntelGridBits(
     "sim_IntelGridBits",
-    "Intel point tests read a bit per grid cell, kept next to the cell counts (same result, 64-bit).",
+    "Intel point and rectangle tests read a bit per grid cell, kept next to the cell counts (same result, 64-bit).",
     &sim_IntelGridBits
   );
 } // namespace moho
@@ -77,7 +84,9 @@ namespace
     typeInfo.bases_ = fa::vector<scfa::RField>{};
   }
 
-  // Then the inlined floor or ceil.
+  /**
+   * Then the inlined floor or ceil.
+   */
   [[nodiscard]] std::int32_t FloorScaledToGridCell(
     const std::int32_t value,
     const float reciprocal
@@ -228,7 +237,7 @@ namespace moho
     mGridSize = size;
   }
 
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelGridBits
   void CIntelGrid::RefreshBits(
     const std::uint32_t z,
     const std::uint32_t first,
@@ -337,6 +346,34 @@ namespace moho
       return false;
     }
 
+#if SCFA_ARCH_64BIT
+    if (sim_IntelGridBits) {
+      // Added in our engine implementation: a clear bit is a cell of 0, so only the cells of set bits are read, for the
+      // sign that a bit doesn't hold.
+      const std::uint32_t first = static_cast<std::uint32_t>(minX);
+      const std::uint32_t end = static_cast<std::uint32_t>(maxX);
+      for (std::uint32_t z = static_cast<std::uint32_t>(minZ); z < static_cast<std::uint32_t>(maxZ); ++z) {
+        const std::uint64_t* const words = mBits.get() + static_cast<std::size_t>(z) * mBitWords;
+        for (std::uint32_t word = first >> 6u; word <= (end - 1u) >> 6u; ++word) {
+          std::uint64_t set = words[word];
+          if (word == first >> 6u) {
+            set &= ~std::uint64_t{0} << (first & 63u);
+          }
+          if (word == (end - 1u) >> 6u) {
+            set &= ~std::uint64_t{0} >> (63u - ((end - 1u) & 63u));
+          }
+          for (; set != 0u; set &= set - 1u) {
+            const std::uint32_t x = (word << 6u) + static_cast<std::uint32_t>(std::countr_zero(set));
+            if (mGrid[static_cast<std::size_t>(z) * mWidth + x] > 0) {
+              return true;
+            }
+          }
+        }
+      }
+      return false;
+    }
+#endif
+
     for (std::int32_t z = minZ; z < maxZ; ++z) {
       const std::size_t rowBase = static_cast<std::size_t>(z) * static_cast<std::size_t>(mWidth);
       for (std::int32_t x = minX; x < maxX; ++x) {
@@ -361,7 +398,9 @@ namespace moho
 
   namespace
   {
-    // Added in our engine implementation (sim_ParallelIntel): this thread's held writes, when it defers them.
+    /**
+     * Added in our engine implementation (sim_ParallelIntel): this thread's held writes, when it defers them.
+     */
     thread_local std::vector<CIntelGrid::SDeferredWrite>* tDeferredWrites = nullptr;
   } // namespace
 
@@ -458,14 +497,18 @@ namespace moho
 
   namespace
   {
-    // Limits of the row-major traversal: inputs where `gridPos.z +/- leg` cannot overflow and the per-column and
-    // per-row buffers fit.
+    /**
+     * Limits of the row-major traversal: inputs where `gridPos.z +/- leg` cannot overflow and the per-column and
+     * per-row buffers fit.
+     */
     constexpr std::int32_t kRowMajorMaxColumns = 1024;
     constexpr std::int32_t kRowMajorMaxRows = 1024;
     constexpr std::int32_t kRowMajorMaxRadius = 1 << 15;
     constexpr std::int32_t kRowMajorMaxCenter = 1 << 24;
 
-    /// One circle as `Raster` places it: its grid cell, its cell radius and the columns [x, xMax) it covers.
+    /**
+     * One circle as `Raster` places it: its grid cell, its cell radius and the columns [x, xMax) it covers.
+     */
     struct CircleFrame
     {
       GridPos gridPos{};
@@ -509,8 +552,10 @@ namespace moho
       return frame;
     }
 
-    /// Added in our engine implementation (`ChangedChunks`): every chunk the circle's rows can touch (each
-    /// column's rows lie within `gridPos.z +- radius`). Only a server's view code reads them.
+    /**
+     * Added in our engine implementation (`ChangedChunks`): every chunk the circle's rows can touch (each
+     * column's rows lie within `gridPos.z +- radius`). Only a server's view code reads them.
+     */
     void MarkCircleChunks(
       const CircleFrame& frame,
       const std::int32_t width,
@@ -532,7 +577,9 @@ namespace moho
       }
     }
 
-    /// Every traversal goes through it.
+    /**
+     * Every traversal goes through it.
+     */
     void ColumnSpan(
       const CircleFrame& frame,
       const std::int32_t height,
@@ -562,8 +609,10 @@ namespace moho
       }
     }
 
-    /// A circle's covered cells as one column span `[first, last)` (grid columns) per row, rows
-    /// `[zFirst, zFirst + count)`.
+    /**
+     * A circle's covered cells as one column span `[first, last)` (grid columns) per row, rows
+     * `[zFirst, zFirst + count)`.
+     */
     struct CircleRows
     {
       std::int32_t zFirst = 0;
@@ -671,7 +720,7 @@ namespace moho
           for (std::int32_t column = rows.first[row]; column < rows.last[row]; ++column) {
             cells[column] = static_cast<std::int8_t>(cells[column] + cellDelta);
           }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelGridBits
           if (rows.first[row] < rows.last[row]) {
             RefreshBits(
               static_cast<std::uint32_t>(z),
@@ -694,7 +743,7 @@ namespace moho
       for (; z < zMax; ++z) {
         std::int8_t& cell = mGrid[x + z * width];
         cell = static_cast<std::int8_t>(cell + cellDelta);
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelGridBits
         RefreshBits(static_cast<std::uint32_t>(z), static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(x) + 1u);
 #endif
       }
@@ -719,14 +768,14 @@ namespace moho
     // The grid buffer holds the cells and, after them, the changed-chunk bytes.
     const std::size_t gridBytes = static_cast<std::size_t>(mWidth) * mHeight + ChangeChunkCount();
     const std::vector<std::int8_t> start(mGrid.get(), mGrid.get() + gridBytes);
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelGridBits
     const std::size_t bitWords = static_cast<std::size_t>(mHeight) * mBitWords;
     const std::vector<std::uint64_t> startBits(mBits.get(), mBits.get() + bitWords);
 #endif
 
     MoveCircleDiff(from, to, radius);
     const std::vector<std::int8_t> diffCells(mGrid.get(), mGrid.get() + gridBytes);
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelGridBits
     const std::vector<std::uint64_t> diffBits(mBits.get(), mBits.get() + bitWords);
     std::copy(startBits.begin(), startBits.end(), mBits.get());
 #endif
@@ -736,7 +785,7 @@ namespace moho
     AddCircle(to, radius);
 
     const bool cellsSame = std::equal(diffCells.begin(), diffCells.end(), mGrid.get());
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelGridBits
     const bool bitsSame = std::equal(diffBits.begin(), diffBits.end(), mBits.get());
 #else
     const bool bitsSame = true;
@@ -827,7 +876,7 @@ namespace moho
         for (std::int32_t column = lo; column < hi; ++column) {
           cells[column] = static_cast<std::int8_t>(cells[column] + delta);
         }
-#if SCFA_ARCH_64BIT
+#if SCFA_ARCH_64BIT // sim_IntelGridBits
         RefreshBits(static_cast<std::uint32_t>(z), static_cast<std::uint32_t>(lo), static_cast<std::uint32_t>(hi));
 #endif
       };

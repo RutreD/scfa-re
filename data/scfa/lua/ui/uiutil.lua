@@ -18,25 +18,6 @@ end
 -- window). The UI Scale change keeps both as they were (/scfa/modules/lua/ui/uiscale.lua, KeepHud); so does the
 -- layout key here.
 
--- Remastered UI look (/scfa/modules/lua/ui/remaster/remaster.lua): with the option on, a texture of the current skin
--- comes from the remastered set when it has one. FAF's own lookup runs first in any case: it reads the current skin,
--- so a SkinnableFile still follows a skin change, and the option's switch (which sets the skin again) reaches it.
-
-do
-    local OldUIFile = UIFile
-    local Remaster = nil
-    function UIFile(filespec, checkMods)
-        local found = OldUIFile(filespec, checkMods)
-        if not Remaster then
-            Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
-        end
-        if Remaster.Enabled() then
-            return Remaster.Lookup(filespec, GetCurrentSkinName()) or found
-        end
-        return found
-    end
-end
-
 -- Remastered UI look: the design's typeface, Exo 2 (packed into scfa-ui.nx2 under fonts/), for the skin's text while
 -- the option is on: semi-bold for body text, bold for titles and buttons. Text made with these fonts follows them, so
 -- the option's switch (which sets the skin again) changes the text that is up.
@@ -70,14 +51,20 @@ do
     end
 end
 
--- Remastered UI look: FAF's confirmation dialog in a game as a glass window (/scfa/modules/lua/ui/game/quickglass.lua).
--- FAF's dialog is made as before; the frame pieces it makes are noted so the glass can stand in for them.
+-- Remastered UI look: FAF's confirmation dialog, in a game, in the menus and in a lobby, as a glass window
+-- (/scfa/modules/lua/ui/game/quickglass.lua). FAF's dialog is made as before; the frame pieces it makes are noted so
+-- the glass can stand in for them.
 do
     local OldQuickDialog = QuickDialog
     function QuickDialog(parent, dialogText, button1Text, button1Callback, button2Text, button2Callback, button3Text,
                          button3Callback, destroyOnCallback, modalInfo)
+        -- over a window of the menus it is that window's (/scfa/modules/lua/ui/launcher/menuwindow.lua)
+        if parent.scfaMessage and parent.scfaMessage(dialogText, button1Text, button1Callback, button2Text, button2Callback,
+            button3Text) then
+            return nil
+        end
         local Remaster = import('/scfa/modules/lua/ui/remaster/remaster.lua')
-        if not (Remaster.Enabled() and rawget(_G, 'ScfaUi_Svg') and SessionIsActive and SessionIsActive()) then
+        if not (Remaster.Enabled() and rawget(_G, 'ScfaUi_Svg')) then
             return OldQuickDialog(parent, dialogText, button1Text, button1Callback, button2Text, button2Callback,
                 button3Text, button3Callback, destroyOnCallback, modalInfo)
         end

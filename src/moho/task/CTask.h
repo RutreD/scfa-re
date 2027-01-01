@@ -78,6 +78,53 @@ namespace moho
   };
 
   /**
+   * Added in our engine implementation: a script that a task's step runs can end the order, which deletes the task.
+   * `flag` is the task's `mDestroyFlag`, read before the script; it is null while no task thread runs the task.
+   */
+  [[nodiscard]] inline bool IsTaskDestroyed(
+    const bool* const flag
+  ) noexcept
+  {
+    return flag != nullptr && *flag;
+  }
+
+  /**
+   * Added in our engine implementation: the same for code that also runs outside the task's step, as the events of an
+   * order do. The task's own flag still hears of it.
+   */
+  class CTaskDestroyWatch : public scfa::NonCopyable
+  {
+  public:
+    explicit CTaskDestroyWatch(
+      CTask& task
+    ) noexcept
+      : mTask(task)
+      , mOuter(task.mDestroyFlag)
+    {
+      task.mDestroyFlag = &mDestroyed;
+    }
+
+    ~CTaskDestroyWatch()
+    {
+      if (!mDestroyed) {
+        mTask.mDestroyFlag = mOuter;
+      } else if (mOuter != nullptr) {
+        *mOuter = true;
+      }
+    }
+
+    [[nodiscard]] const bool* Flag() const noexcept
+    {
+      return &mDestroyed;
+    }
+
+  private:
+    CTask& mTask;
+    bool* mOuter;
+    mutable bool mDestroyed{false}; // the task writes it, also when the watch is const
+  };
+
+  /**
    * Loads one `CTask` base lane through reflected type metadata.
    */
   void ReadCTaskBase(scfa::ReadArchive* archive, void* object, const scfa::RRef& ownerRef);

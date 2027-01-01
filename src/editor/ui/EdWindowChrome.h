@@ -28,7 +28,9 @@ namespace scfa::editor
     }
   };
 
-  /** What a point of the window is, for WM_NCHITTEST. */
+  /**
+   * What a point of the window is, for WM_NCHITTEST.
+   */
   enum class EdHit
   {
     Client,  // the panels' (ImGui's)
@@ -43,25 +45,37 @@ namespace scfa::editor
 
   struct EdWindowChrome
   {
-    /** False: Windows draws its caption (`/nativecaption`, or Settings); the row then only carries the menus. */
+    /**
+     * False: Windows draws its caption (`/nativecaption`, or Settings); the row then only carries the menus.
+     */
     bool own = true;
-    /** The title row's height in pixels (0 until the first frame). */
+    /**
+     * The title row's height in pixels (0 until the first frame).
+     */
     float height = 0.0f;
-    /** Where ImGui takes the mouse in the row: the menus, the search box, the workspace tabs. */
+    /**
+     * Where ImGui takes the mouse in the row: the menus, the search box, the workspace tabs.
+     */
     std::vector<EdChromeRect> controls;
     EdChromeRect minimize;
     EdChromeRect maximize;
     EdChromeRect close;
-    /** The caption button the mouse is on (Windows sends the mouse there as non-client moves) and the one held. */
+    /**
+     * The caption button the mouse is on (Windows sends the mouse there as non-client moves) and the one held.
+     */
     EdHit hot = EdHit::Client;
     EdHit pressed = EdHit::Client;
     bool maximised = false;
     bool active = true;
-    /** Alt or F10 asked to open a menu: its index, or -1. */
+    /**
+     * Alt or F10 asked to open a menu: its index, or -1.
+     */
     int openMenu = -1;
   };
 
-  /** The window's chrome (one window per editor). */
+  /**
+   * The window's chrome (one window per editor).
+   */
   EdWindowChrome& WindowChrome();
 
   /**

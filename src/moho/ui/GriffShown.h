@@ -10,9 +10,11 @@
 
 namespace moho::griff::shown
 {
-  /// The pieces. The touch layer says the handle as the screen keeps it, a resting finger's ring, a stroke and Box's
-  /// box over deposits, in the picture's pixels (TouchLayer.cpp); the game what a rest found, which the ring's look
-  /// shows (Griff.cpp).
+  /**
+   * The pieces. The touch layer says the handle as the screen keeps it, a resting finger's ring, a stroke and Box's
+   * box over deposits, in the picture's pixels (TouchLayer.cpp); the game what a rest found, which the ring's look
+   * shows (Griff.cpp).
+   */
   enum Piece : int
   {
     kHandle = 0,
@@ -23,6 +25,8 @@ namespace moho::griff::shown
     kPieces = 5,
   };
 
-  /// A piece's numbers from now on; none: it does not show. Any thread.
+  /**
+   * A piece's numbers from now on; none: it does not show. Any thread.
+   */
   void Set(Piece piece, std::vector<float> values);
 } // namespace moho::griff::shown

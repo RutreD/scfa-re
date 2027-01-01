@@ -11,9 +11,13 @@ namespace moho
 {
   class CMauiBitmap;
 
-  /** Drops `bitmap`'s layers and queues its `OnShapesUnavailable` call. */
+  /**
+   * Drops `bitmap`'s layers and queues its `OnShapesUnavailable` call.
+   */
   void UI_ShapesUnavailable(CMauiBitmap* bitmap);
 
-  /** Makes the queued `OnShapesUnavailable` calls; once per UI tick. */
+  /**
+   * Makes the queued `OnShapesUnavailable` calls; once per UI tick.
+   */
   void UI_RunShapeFallbacks();
 } // namespace moho

@@ -45,13 +45,19 @@ namespace moho
      */
     scfa::fastvector_n<moho::math::Vector3f, kProjectileArcInlineSamples> mSamples{};
 
-    /** Frames since the last sample was appended. */
+    /**
+     * Frames since the last sample was appended.
+     */
     std::int32_t mTicksSinceSample = 0;
 
-    /** The projectile's position this frame, drawn as the trail's leading end. */
+    /**
+     * The projectile's position this frame, drawn as the trail's leading end.
+     */
     moho::math::Vector3f mLatestPosition{};
 
-    /** Whether the projectile is near enough to draw its trail at all. */
+    /**
+     * Whether the projectile is near enough to draw its trail at all.
+     */
     bool mVisible = false;
 
     ProjectileArcTrack() = default;
@@ -84,7 +90,9 @@ namespace moho
 
   static_assert(alignof(ProjectileArcTrack) == 8, "ProjectileArcTrack must be 8-aligned");
 
-  /** Arc tracks keyed by entity id. Head node, so the map object starts. */
+  /**
+   * Arc tracks keyed by entity id. Head node, so the map object starts.
+   */
   using ProjectileArcTable = fa::map<std::int32_t, ProjectileArcTrack>;
 
   /**

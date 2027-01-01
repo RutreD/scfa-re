@@ -46,7 +46,7 @@ namespace moho
    */
   fa::string SPeer::ToString() const
   {
-    const auto hostname = NET_GetHostName(address);
+    const auto hostname = NET_GetDottedOctetFromUInt32(address);
     return scfa::STR_Printf("\"%s\" [%s:%d, uid=%d]", playerName.c_str(), hostname.c_str(), port, uid);
   }
 

@@ -4,6 +4,8 @@
 
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 
+#include "moho/render/font/MsdfGlyphGeometry.h"
+
 #include "moho/render/d3d/PrimClip.h"
 #include "scfa/gal/RenderProfiler.h"
 
@@ -16,6 +18,7 @@
 
 #include "scfa/core/utils/Logging.h"
 #include "scfa/gal/Device.hpp"
+#include "scfa/gal/DrawStatistics.h"
 #include "scfa/gal/Effect.hpp"
 #include "scfa/gal/EffectTechnique.hpp"
 #include "scfa/gal/GpuDriven.h"
@@ -23,12 +26,15 @@
 #include "moho/console/CConCommand.h"
 #include "moho/render/font/AppendCapped.h"
 #include "moho/render/GpuPathSettings.h"
+#include "moho/render/HdrRenderer.h"
+#include "moho/render/HeadDraws.h"
 #include "moho/render/ID3DRenderTarget.h"
 #include "moho/render/d3d/CD3DDevice.h"
 #include "moho/render/d3d/CD3DEffectTechnique.h"
 #include "moho/render/d3d/CD3DFont.h"
 #include "moho/render/d3d/CD3DTextureBatcher.h"
 #include "moho/render/textures/CD3DDynamicTextureSheet.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiVecLuaPictures.h"
 #include "moho/ui/UiVecPack.h"
 
@@ -45,6 +51,7 @@ namespace moho
   int ren_UiCacheTrace = 0;
   bool ren_UiRasterCacheRestPlaces = true;
   bool ren_UiRasterCacheForgetQuiet = true;
+  bool ren_UiRasterCacheMoved = true;
   bool ren_UiShapeStripCache = true;
   bool ren_UiRasterCacheGrow = true;
   bool ren_UiShapeMergeMiddles = true;
@@ -148,6 +155,12 @@ namespace moho
     &ren_UiSlimShader
   );
 
+  TConVar<bool> gTConVar_ren_UiRasterCacheMoved(
+    "ren_UiRasterCacheMoved",
+    "A part of the interface that the player gave a place and a size of its own reads its shapes and pictures from the "
+    "raster cache, drawn once at that size (1, the default); 0 works them out in every frame, as while they move.",
+    &ren_UiRasterCacheMoved
+  );
   TConVar<bool> gTConVar_ren_UiRasterCache(
     "ren_UiRasterCache",
     "Vector shapes and pictures of the interface that look the same frame to frame are drawn once into a texture by "
@@ -171,18 +184,24 @@ namespace moho
   namespace
   {
     constexpr std::uint32_t kVerticesPerQuad = 6u;
-    // A ring of quads: each upload goes after the last one, so a range the GPU may still read isn't
-    // overwritten until the ring comes around. 6 MB; a screen of interface is a few thousand quads.
+    /**
+     * A ring of quads: each upload goes after the last one, so a range the GPU may still read isn't
+     * overwritten until the ring comes around. 6 MB; a screen of interface is a few thousand quads.
+     */
     constexpr std::uint32_t kBufferQuads = 65536u;
     constexpr std::size_t kMaxPendingQuads = 16384u;
-    // Shapes ride a ring of their own.
+    /**
+     * Shapes ride a ring of their own.
+     */
     constexpr std::uint32_t kBufferShapes = 16384u; // 160 bytes each: 2.5 MB
     constexpr std::size_t kMaxPendingShapes = 4096u;
     constexpr const char* kUiTechnique = "TAlphaBlendLinearSampleNoDepth";
 
-    // TAlphaBlendLinearSampleNoDepth's pass: src-alpha/inv-src-alpha into RGB, no depth, no culling and
-    // D3D9's alpha test.
-    // Follows UiShape.h's kUiShapeHlsl, which declares UiShape and UiShapeShade.
+    /**
+     * TAlphaBlendLinearSampleNoDepth's pass: src-alpha/inv-src-alpha into RGB, no depth, no culling and
+     * D3D9's alpha test.
+     * Follows UiShape.h's kUiShapeHlsl, which declares UiShape and UiShapeShade.
+     */
     constexpr char kMsdfTextShaderSource[] = R"hlsl(
 cbuffer MsdfTextConstants : register(b0)
 {
@@ -371,10 +390,14 @@ float4 MsdfTextPS(QuadVertex input) : SV_Target
 
     scfa::gal::Device* sDeviceOfResources = nullptr;
 
-    // B8G8R8A8_UNORM (scfa/gal/backends/dxgi/DxgiFormats.cpp): the raster cache's texture.
+    /**
+     * B8G8R8A8_UNORM (scfa/gal/backends/dxgi/DxgiFormats.cpp): the raster cache's texture.
+     */
     constexpr int kCacheFormat = 2;
 
-    // ui_DrawLayers: the layer laid over the screen on its tiles (64 pixels, x | y << 16), premultiplied.
+    /**
+     * ui_DrawLayers: the layer laid over the screen on its tiles (64 pixels, x | y << 16), premultiplied.
+     */
     constexpr char kLayerCompositeSource[] = R"hlsl(
 cbuffer LayerConstants : register(b0)
 {
@@ -400,7 +423,9 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     constexpr std::uint32_t kLayerMinQuads = 256u; // smaller draws are drawn directly
     constexpr std::uint32_t kLayerMaxTiles = 4096u;
 
-    /** The quads that cover a shape: one, one turned along a line, or four strips around a hollow frame's middle. */
+    /**
+     * The quads that cover a shape: one, one turned along a line, or four strips around a hollow frame's middle.
+     */
     int ShapeQuads(
       const UiShapeQuad& shape,
       float (&xs)[4][4],
@@ -453,8 +478,10 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
       AppendBytes(key, &value, sizeof(value));
     }
 
-    // Texels to the cache texture's clip space with the interface's own half-pixel offset (CD3DPrimBatcher::
-    // SetToViewport): pixel centres fall the same way on the coordinates in both, so a piece's pixels map to texels.
+    /**
+     * Texels to the cache texture's clip space with the interface's own half-pixel offset (CD3DPrimBatcher::
+     * SetToViewport): pixel centres fall the same way on the coordinates in both, so a piece's pixels map to texels.
+     */
     VMatrix4 CacheComposite(
       const int side
     )
@@ -470,18 +497,56 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
       return m;
     }
 
-    // The cache holds pieces at their screen size: not for one a transition is scaling or moving (the batcher's
-    // view matrix, UiEffectBatch), which is worked out directly.
-    bool CacheableView(
-      const CD3DPrimBatcher& batcher
+    /**
+     * Under `view` a piece has another size; where it falls on the pixels its key says already.
+     */
+    void AppendView(
+      std::string& key,
+      const UiRestingView& view
     )
     {
-      const VMatrix4 identity = VMatrix4::Identity();
-      return std::memcmp(&batcher.mViewMatrix, &identity, sizeof(identity)) == 0;
+      if (view.scale != 1.0f) {
+        AppendFloat(key, view.scale);
+      }
     }
   } // namespace
 
-  // Added in our engine implementation: says what changed in a layered draw, to find what keeps a layer from standing.
+  // The cache holds pieces at their screen size: not for one a transition is scaling or moving (the batcher's view
+  // matrix, UiEffectBatch), which is worked out directly.
+  std::optional<UiRestingView> MsdfTextGpuRenderer::CacheView(
+    const CD3DPrimBatcher& batcher
+  ) const
+  {
+    VMatrix4 expected = VMatrix4::Identity();
+    if (std::memcmp(&batcher.mViewMatrix, &expected, sizeof(expected)) == 0) {
+      return UiRestingView{};
+    }
+    const UiRestingView view{batcher.mViewMatrix.r[0].x, batcher.mViewMatrix.r[3].x, batcher.mViewMatrix.r[3].y};
+    expected.r[0].x = view.scale;
+    expected.r[1].y = view.scale;
+    expected.r[3].x = view.x;
+    expected.r[3].y = view.y;
+    // the interface's own size (UI_PixelsPerUnit) moves nothing
+    const bool rests = mViewRests || (view.scale == UI_PixelsPerUnit() && view.x == 0.0f && view.y == 0.0f);
+    if (
+      !rests || !ren_UiRasterCacheMoved || !(view.scale > 0.0f) ||
+      std::memcmp(&batcher.mViewMatrix, &expected, sizeof(expected)) != 0
+    ) {
+      return std::nullopt;
+    }
+    return view;
+  }
+
+  void MsdfTextGpuRenderer::SetViewRests(
+    const bool rests
+  ) noexcept
+  {
+    mViewRests = rests;
+  }
+
+  /**
+   * Added in our engine implementation: says what changed in a layered draw, to find what keeps a layer from standing.
+   */
   int ui_LayerWhy = 0;
 
   TConVar<int> gTConVar_ui_LayerWhy(
@@ -494,7 +559,9 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
 
   namespace
   {
-    /** ui_LayerWhy: one layered draw's inputs as they were the frame before. */
+    /**
+     * ui_LayerWhy: one layered draw's inputs as they were the frame before.
+     */
     struct LayerWas
     {
       std::vector<MsdfUiQuad> quads;
@@ -515,7 +582,9 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     &ui_DrawLayers
   );
 
-  // Added in our engine implementation: a retained string's or picture's quads appended in one copy.
+  /**
+   * Added in our engine implementation: a retained string's or picture's quads appended in one copy.
+   */
   bool ui_BulkReplay = true;
 
   TConVar<bool> gTConVar_ui_BulkReplay(
@@ -546,8 +615,10 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     into.clipped = batcher.HasClipRect();
     into.clip = into.clipped ? batcher.GetClipRect() : scfa::Rect2f{};
     mRetaining = &into;
+    const std::optional<UiRestingView> view = CacheView(batcher);
+    into.view = view.value_or(UiRestingView{});
     // glyphs read the atlas page, not the raster cache
-    mRetainCached = !fromCache || (ren_UiRasterCache && !mCacheFailed && CacheableView(batcher));
+    mRetainCached = !fromCache || (ren_UiRasterCache && !mCacheFailed && view);
   }
 
   void MsdfTextGpuRenderer::EndRetain(
@@ -573,7 +644,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
       return false;
     }
     if (
-      !CacheableView(batcher) || batcher.HasClipRect() != retained.clipped ||
+      CacheView(batcher) != retained.view || batcher.HasClipRect() != retained.clipped ||
       (retained.clipped && std::memcmp(&batcher.GetClipRect(), &retained.clip, sizeof(retained.clip)) != 0)
     ) {
       return false;
@@ -625,7 +696,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     }
     PushRange(retained.quads);
     PieceReads(page);
-    SCFA_PROFILE_COUNT("ui.retained.glyphs", static_cast<double>(retained.quads.size()));
+    SCFA_PROFILE_COUNT("ui.retained.strips", static_cast<double>(retained.quads.size()));
     return true;
   }
 
@@ -714,7 +785,11 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
   )
   {
     // TechniqueAllowsQuads: the interface's technique, the one the text's own check asks for too
-    if (!IsActive() || !TechniqueAllowsQuads() || !ren_UiRasterCache || mCacheFailed || !CacheableView(batcher)) {
+    // blocks are noted under the interface's own view alone (CMauiFrame.cpp), and DrawSwitches says its size
+    if (
+      !IsActive() || !TechniqueAllowsQuads() || !ren_UiRasterCache || mCacheFailed ||
+      CacheView(batcher) != UiRestingView{UI_PixelsPerUnit(), 0.0f, 0.0f}
+    ) {
       return false;
     }
     if (kept.page) {
@@ -789,6 +864,52 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
   namespace
   {
     int gUiDrawIndex = 0; // render profile: the interface draws made this frame (main thread)
+
+    /**
+     * Added in our engine implementation (ren_HdrBeginUi): says where the head is drawn into while it lives.
+     */
+    class PlacedDraws
+    {
+    public:
+      PlacedDraws(
+        const VMatrix4& composite,
+        const std::vector<MsdfUiQuad>& quads,
+        const std::uint32_t cacheMode
+      )
+        // The draws into a layer are part of the one laid over the head.
+        : mNotes(ren_HdrBeginUi != 0 && cacheMode != 3u && HeadDraws::Get().Watching())
+      {
+        if (!mNotes) {
+          return;
+        }
+        mBefore = scfa::gal::PendingDrawStatistics().drawCalls;
+        if (cacheMode != 0u) {
+          return; // into the raster cache: no pixel of the head
+        }
+        moho::math::Vector2i position{};
+        moho::math::Vector2i size{};
+        float nearest = 0.0f;
+        float farthest = 1.0f;
+        D3D_GetDevice()->GetView(&position, &size, &nearest, &farthest);
+        const ScreenRect view{position.x, position.y, position.x + size.x, position.y + size.y};
+        mRect = QuadsCover(&composite.r[0].x, quads.data(), quads.size(), view);
+      }
+
+      ~PlacedDraws()
+      {
+        if (mNotes) {
+          HeadDraws::Get().Note(scfa::gal::PendingDrawStatistics().drawCalls - mBefore, mRect);
+        }
+      }
+
+      PlacedDraws(const PlacedDraws&) = delete;
+      PlacedDraws& operator=(const PlacedDraws&) = delete;
+
+    private:
+      bool mNotes = false;
+      std::uint32_t mBefore = 0U;
+      ScreenRect mRect{};
+    };
   } // namespace
 
   MsdfTextGpuRenderer& MsdfTextGpuRenderer::Get()
@@ -1000,19 +1121,24 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     return true;
   }
 
-  void MsdfTextGpuRenderer::AddGlyph(
-    const MsdfUiQuad& glyph,
-    const scfa::Rect2f* const clip
+  void MsdfTextGpuRenderer::QueueGlyphStrip(
+    const SMsdfGlyphGeometry& geometry,
+    const SMsdfGlyphStrip& strip,
+    const std::uint32_t color,
+    const float depth,
+    const float pixelRange
   )
   {
-    if (clip == nullptr) {
-      Push(glyph);
-      return;
-    }
-    MsdfUiQuad clipped = glyph;
-    if (ClipMsdfQuad(clipped, *clip)) {
-      Push(clipped);
-    }
+    const MsdfUiQuad quad{
+      {geometry.mLeft, geometry.mRight, geometry.mRight, geometry.mLeft},
+      {strip.mTop, strip.mTop, strip.mBottom, strip.mBottom},
+      {geometry.mU0, geometry.mU1, geometry.mU1, geometry.mU0},
+      {strip.mV0, strip.mV0, strip.mV1, strip.mV1},
+      {color, color, color, color},
+      depth,
+      pixelRange,
+    };
+    Push(quad);
   }
 
   bool MsdfTextGpuRenderer::QueueImageQuad(
@@ -1083,12 +1209,14 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     const std::uint32_t color
   )
   {
+    const std::optional<UiRestingView> resting = CacheView(batcher);
     if (
       !ren_UiShapeStacks || count < 2u || !IsActive() || !TechniqueAllowsQuads() || !ren_UiRasterCache ||
-      mCacheFailed || mCacheStackProgram == nullptr || !CacheableView(batcher)
+      mCacheFailed || mCacheStackProgram == nullptr || !resting
     ) {
       return false;
     }
+    const UiRestingView& view = *resting;
     // every layer's quads and their bounds, all together
     float minX = 0.0f, minY = 0.0f, maxX = 0.0f, maxY = 0.0f;
     bool any = false;
@@ -1112,10 +1240,10 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     if (!any) {
       return false;
     }
-    const float originX = std::floor(minX);
-    const float originY = std::floor(minY);
-    const float right = std::ceil(maxX);
-    const float bottom = std::ceil(maxY);
+    const float originX = std::floor(view.X(minX));
+    const float originY = std::floor(view.Y(minY));
+    const float right = std::ceil(view.X(maxX));
+    const float bottom = std::ceil(view.Y(maxY));
     const int w = static_cast<int>(right - originX);
     const int h = static_cast<int>(bottom - originY);
     if (!mCache.Fits(w, h)) {
@@ -1125,11 +1253,12 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     mPieceKey.assign(1, 'k');
     for (std::size_t i = 0; i < count; ++i) {
       AppendBytes(mPieceKey, &layers[i].mShape, sizeof(layers[i].mShape));
-      AppendFloat(mPieceKey, layers[i].mLeft - originX);
-      AppendFloat(mPieceKey, layers[i].mTop - originY);
-      AppendFloat(mPieceKey, layers[i].mRight - originX);
-      AppendFloat(mPieceKey, layers[i].mBottom - originY);
+      AppendFloat(mPieceKey, view.X(layers[i].mLeft) - originX);
+      AppendFloat(mPieceKey, view.Y(layers[i].mTop) - originY);
+      AppendFloat(mPieceKey, view.X(layers[i].mRight) - originX);
+      AppendFloat(mPieceKey, view.Y(layers[i].mBottom) - originY);
     }
+    AppendView(mPieceKey, view);
     UiRasterCache::Slot slot;
     UiRasterCache::Ticket ticket;
     bool queue = false;
@@ -1142,6 +1271,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
         job.stackCount = static_cast<std::uint32_t>(count);
         job.originX = originX;
         job.originY = originY;
+        job.view = view;
         mStackLayers.insert(mStackLayers.end(), layers, layers + count);
         mCache.QueueDraw(mPieceKey, static_cast<std::uint32_t>(mCacheJobs.size()));
         mCacheJobs.push_back(job);
@@ -1164,8 +1294,9 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     const float ys[4] = {originY, originY, bottom, bottom};
     MsdfUiQuad quad;
     for (int corner = 0; corner < 4; ++corner) {
-      quad.mX[corner] = xs[corner];
-      quad.mY[corner] = ys[corner];
+      // whole pixels of the screen, from where the view brings them there
+      quad.mX[corner] = (xs[corner] - view.x) / view.scale;
+      quad.mY[corner] = (ys[corner] - view.y) / view.scale;
       quad.mU[corner] = (xs[corner] - originX + static_cast<float>(slot.x)) * texel;
       quad.mV[corner] = (ys[corner] - originY + static_cast<float>(slot.y)) * texel;
       quad.mColor[corner] = color;
@@ -1230,28 +1361,31 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
       area +=
         0.5f * std::fabs((xs[q][2] - xs[q][0]) * (ys[q][3] - ys[q][1]) - (xs[q][3] - xs[q][1]) * (ys[q][2] - ys[q][0]));
     }
-    const float originX = std::floor(minX);
-    const float originY = std::floor(minY);
+    const std::optional<UiRestingView> resting = CacheView(batcher);
+    const UiRestingView view = resting.value_or(UiRestingView{});
+    const float originX = std::floor(view.X(minX));
+    const float originY = std::floor(view.Y(minY));
 
     // The raster cache: the shape as the shader reads it and where its quads fall against whole pixels name it.
     UiRasterCache::Slot slot;
     UiRasterCache::Ticket ticket;
     bool queue = false;
     bool cached = false;
-    const int w = static_cast<int>(std::ceil(maxX) - originX);
-    const int h = static_cast<int>(std::ceil(maxY) - originY);
-    const bool cacheable = ren_UiRasterCache && !mCacheFailed && CacheableView(batcher);
+    const int w = static_cast<int>(std::ceil(view.X(maxX)) - originX);
+    const int h = static_cast<int>(std::ceil(view.Y(maxY)) - originY);
+    const bool cacheable = ren_UiRasterCache && !mCacheFailed && resting;
     if (cacheable) {
       mCacheKey.assign(1, 's');
       AppendBytes(mCacheKey, &shape.mShape, sizeof(shape.mShape));
-      AppendFloat(mCacheKey, shape.mLeft - originX);
-      AppendFloat(mCacheKey, shape.mTop - originY);
+      AppendFloat(mCacheKey, view.X(shape.mLeft) - originX);
+      AppendFloat(mCacheKey, view.Y(shape.mTop) - originY);
       for (int q = 0; q < quads; ++q) {
         for (int corner = 0; corner < 4; ++corner) {
-          AppendFloat(mCacheKey, xs[q][corner] - originX);
-          AppendFloat(mCacheKey, ys[q][corner] - originY);
+          AppendFloat(mCacheKey, view.X(xs[q][corner]) - originX);
+          AppendFloat(mCacheKey, view.Y(ys[q][corner]) - originY);
         }
       }
+      AppendView(mCacheKey, view);
       cached = mCache.Find(mCacheKey, w, h, slot, queue, mRetaining != nullptr ? &ticket : nullptr);
     }
     if (mRetaining != nullptr) {
@@ -1311,23 +1445,24 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
       // raster cache, stretched across. Two boxes' middles only at full opacity, as the control's alpha enters their
       // blend.
       if (drawMiddle && ren_UiShapeRowCache && cacheable && (under == nullptr || (color >> 24) == 0xFFu)) {
-        const float rowTop = std::floor(middle[1]);
-        const int rowLen = static_cast<int>(std::ceil(middle[3]) - rowTop);
+        const float rowTop = std::floor(view.Y(middle[1]));
+        const int rowLen = static_cast<int>(std::ceil(view.Y(middle[3])) - rowTop);
         mPieceKey.assign(1, 'r');
         AppendBytes(mPieceKey, &shape.mShape, sizeof(shape.mShape));
-        AppendFloat(mPieceKey, shape.mTop - rowTop);
+        AppendFloat(mPieceKey, view.Y(shape.mTop) - rowTop);
         if (under != nullptr) {
           AppendBytes(mPieceKey, &under->mShape, sizeof(under->mShape));
-          AppendFloat(mPieceKey, under->mTop - rowTop);
+          AppendFloat(mPieceKey, view.Y(under->mTop) - rowTop);
         }
-        AppendFloat(mPieceKey, middle[1] - rowTop);
-        AppendFloat(mPieceKey, middle[3] - rowTop);
+        AppendFloat(mPieceKey, view.Y(middle[1]) - rowTop);
+        AppendFloat(mPieceKey, view.Y(middle[3]) - rowTop);
+        AppendView(mPieceKey, view);
         UiRasterCache::Slot rowSlot;
         bool rowQueue = false;
         if (mCache.Find(mPieceKey, rowLen, 1, rowSlot, rowQueue)) {
           // a pixel's row centre falls on its texel's centre; every column reads the same texel row
           for (int corner = 0; corner < 4; ++corner) {
-            inner.mU[corner] = (y[corner] - rowTop + static_cast<float>(rowSlot.x)) * texel;
+            inner.mU[corner] = (view.Y(y[corner]) - rowTop + static_cast<float>(rowSlot.x)) * texel;
             inner.mV[corner] = (static_cast<float>(rowSlot.y) + 0.5f) * texel;
           }
           inner.mKind = 3u;
@@ -1341,6 +1476,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
           if (under != nullptr) {
             job.under = *under;
           }
+          job.view = view;
           job.rowTop = rowTop;
           job.rowU = 0.5f * (middle[0] + middle[2]) - shape.mLeft;
           job.rowLen = rowLen;
@@ -1369,18 +1505,19 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     if (inStrips && ren_UiShapeStripCache && cacheable && !mCache.Fits(w, h)) {
       for (int q = 0; q < quads; ++q) {
         // the strips are axis-aligned rectangles: corner 0 the top left, corner 2 the bottom right
-        pieceX[q] = std::floor(xs[q][0]);
-        pieceY[q] = std::floor(ys[q][0]);
+        pieceX[q] = std::floor(view.X(xs[q][0]));
+        pieceY[q] = std::floor(view.Y(ys[q][0]));
         mPieceKey.assign(1, 'b');
         AppendBytes(mPieceKey, &shape.mShape, sizeof(shape.mShape));
-        AppendFloat(mPieceKey, shape.mLeft - pieceX[q]);
-        AppendFloat(mPieceKey, shape.mTop - pieceY[q]);
+        AppendFloat(mPieceKey, view.X(shape.mLeft) - pieceX[q]);
+        AppendFloat(mPieceKey, view.Y(shape.mTop) - pieceY[q]);
         for (int corner = 0; corner < 4; ++corner) {
-          AppendFloat(mPieceKey, xs[q][corner] - pieceX[q]);
-          AppendFloat(mPieceKey, ys[q][corner] - pieceY[q]);
+          AppendFloat(mPieceKey, view.X(xs[q][corner]) - pieceX[q]);
+          AppendFloat(mPieceKey, view.Y(ys[q][corner]) - pieceY[q]);
         }
-        const int sw = static_cast<int>(std::ceil(xs[q][2]) - pieceX[q]);
-        const int sh = static_cast<int>(std::ceil(ys[q][2]) - pieceY[q]);
+        AppendView(mPieceKey, view);
+        const int sw = static_cast<int>(std::ceil(view.X(xs[q][2])) - pieceX[q]);
+        const int sh = static_cast<int>(std::ceil(view.Y(ys[q][2])) - pieceY[q]);
         bool stripQueue = false;
         fromCache[q] = mCache.Find(mPieceKey, sw, sh, slots[q], stripQueue);
         if (fromCache[q]) {
@@ -1392,6 +1529,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
           job.color = color;
           job.originX = pieceX[q];
           job.originY = pieceY[q];
+          job.view = view;
           job.strip = true;
           job.rect[0] = xs[q][0];
           job.rect[1] = ys[q][0];
@@ -1410,8 +1548,8 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
         if (fromCache[q]) {
           // the same pixel of the piece in the cache, whole texels away: both passes put a pixel's centre half way
           // across a coordinate (CacheComposite), as a texel's is
-          quad.mU[corner] = (xs[q][corner] - pieceX[q] + static_cast<float>(slots[q].x)) * texel;
-          quad.mV[corner] = (ys[q][corner] - pieceY[q] + static_cast<float>(slots[q].y)) * texel;
+          quad.mU[corner] = (view.X(xs[q][corner]) - pieceX[q] + static_cast<float>(slots[q].x)) * texel;
+          quad.mV[corner] = (view.Y(ys[q][corner]) - pieceY[q] + static_cast<float>(slots[q].y)) * texel;
         } else {
           quad.mU[corner] = xs[q][corner] - shape.mLeft;
           quad.mV[corner] = ys[q][corner] - shape.mTop;
@@ -1461,7 +1599,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
         mCache.Frame(),
         queue ? 1 : 0,
         mCache.Resting() ? 1 : 0,
-        CacheableView(batcher) ? 1 : 0,
+        resting ? 1 : 0,
         area,
         shape.mLeft,
         shape.mTop,
@@ -1484,6 +1622,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
       job.color = color;
       job.originX = originX;
       job.originY = originY;
+      job.view = view;
       mCache.QueueDraw(mCacheKey, static_cast<std::uint32_t>(mCacheJobs.size()));
       mCacheJobs.push_back(job);
     }
@@ -1537,8 +1676,10 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
 
   namespace
   {
-    // A picture quad's corners (top left, top right, bottom right, bottom left) in picture units: the part `uv` of
-    // its view box. Added in our engine implementation.
+    /**
+     * A picture quad's corners (top left, top right, bottom right, bottom left) in picture units: the part `uv` of
+     * its view box. Added in our engine implementation.
+     */
     void PictureCorners(
       const float box[4],
       const float uv[4],
@@ -1607,28 +1748,34 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     }
     PrepareFor(batcher);
 
-    const float originX = std::floor(left);
-    const float originY = std::floor(top);
+    const std::optional<UiRestingView> resting = CacheView(batcher);
+    const UiRestingView view = resting.value_or(UiRestingView{});
+    const float originX = std::floor(view.X(left));
+    const float originY = std::floor(view.Y(top));
     UiRasterCache::Slot slot;
     UiRasterCache::Ticket ticket;
     bool queue = false;
     bool cached = false;
-    if (ren_UiRasterCache && !mCacheFailed && CacheableView(batcher)) {
+    if (ren_UiRasterCache && !mCacheFailed && resting) {
       // the picture, its colour (not its alpha, which is applied when it is read) and where it falls on the pixels
       mCacheKey.assign(1, 'p');
       const std::uint32_t rgb = color & 0x00FFFFFFu;
       AppendBytes(mCacheKey, &cacheId, sizeof(cacheId));
+      // a new pack gives its pictures other indices; a Lua-made picture's serial stays
+      const std::uint32_t generation = luaSerial != 0u ? 0u : UI_VecPackGeneration();
+      AppendBytes(mCacheKey, &generation, sizeof(generation));
       AppendBytes(mCacheKey, &rgb, sizeof(rgb));
       AppendFloat(mCacheKey, strokeScale);
-      AppendFloat(mCacheKey, left - originX);
-      AppendFloat(mCacheKey, top - originY);
-      AppendFloat(mCacheKey, right - originX);
-      AppendFloat(mCacheKey, bottom - originY);
+      AppendFloat(mCacheKey, view.X(left) - originX);
+      AppendFloat(mCacheKey, view.Y(top) - originY);
+      AppendFloat(mCacheKey, view.X(right) - originX);
+      AppendFloat(mCacheKey, view.Y(bottom) - originY);
       for (int k = 0; k < 4; ++k) {
         AppendFloat(mCacheKey, part[k]);
       }
-      const int w = static_cast<int>(std::ceil(right) - originX);
-      const int h = static_cast<int>(std::ceil(bottom) - originY);
+      AppendView(mCacheKey, view);
+      const int w = static_cast<int>(std::ceil(view.X(right)) - originX);
+      const int h = static_cast<int>(std::ceil(view.Y(bottom)) - originY);
       cached = mCache.Find(mCacheKey, w, h, slot, queue, mRetaining != nullptr ? &ticket : nullptr);
     }
     if (mRetaining != nullptr) {
@@ -1649,8 +1796,8 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     for (int corner = 0; corner < 4; ++corner) {
       quad.mX[corner] = xs[corner];
       quad.mY[corner] = ys[corner];
-      quad.mU[corner] = cached ? (xs[corner] - originX + static_cast<float>(slot.x)) * texel : us[corner];
-      quad.mV[corner] = cached ? (ys[corner] - originY + static_cast<float>(slot.y)) * texel : vs[corner];
+      quad.mU[corner] = cached ? (view.X(xs[corner]) - originX + static_cast<float>(slot.x)) * texel : us[corner];
+      quad.mV[corner] = cached ? (view.Y(ys[corner]) - originY + static_cast<float>(slot.y)) * texel : vs[corner];
       quad.mColor[corner] = color;
     }
     quad.mKind = cached ? 4u : 2u;
@@ -1681,6 +1828,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
       std::copy_n(part, 4, job.uv);
       job.originX = originX;
       job.originY = originY;
+      job.view = view;
       mCache.QueueDraw(mCacheKey, static_cast<std::uint32_t>(mCacheJobs.size()));
       mCacheJobs.push_back(job);
     }
@@ -1753,6 +1901,7 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
       profiler.AddCount(profiler.Counter(kQuadNames[drawIndex]), count);
       profiler.AddCount(profiler.Counter(kShapeNames[drawIndex]), shapeCount);
     }
+    const PlacedDraws placed(composite, mPending, cacheMode);
     if (cacheMode == 0u && ui_DrawLayers && count >= kLayerMinQuads && DrawThroughLayer(program, composite, alpha)) {
       mPending.clear();
       mPendingShapes.clear();
@@ -1991,8 +2140,8 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
         PictureCorners(record->mViewBox, job.uv, us, vs);
         MsdfUiQuad quad;
         for (int corner = 0; corner < 4; ++corner) {
-          quad.mX[corner] = xs[corner] + dx;
-          quad.mY[corner] = ys[corner] + dy;
+          quad.mX[corner] = job.view.X(xs[corner]) + dx;
+          quad.mY[corner] = job.view.Y(ys[corner]) + dy;
           quad.mU[corner] = us[corner];
           quad.mV[corner] = vs[corner];
           quad.mColor[corner] = job.color;
@@ -2032,8 +2181,9 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
         const float len = static_cast<float>(job.rowLen);
         const float xs[4] = {left, left + len, left + len, left};
         const float ys[4] = {top, top, top + 1.0f, top + 1.0f};
-        const float first = job.rowTop - job.shape.mTop;
-        const float vs[4] = {first, first + len, first + len, first};
+        const float first = (job.rowTop - job.view.y) / job.view.scale - job.shape.mTop;
+        const float last = first + len / job.view.scale;
+        const float vs[4] = {first, last, last, first};
         MsdfUiQuad quad;
         for (int corner = 0; corner < 4; ++corner) {
           quad.mX[corner] = xs[corner];
@@ -2062,8 +2212,8 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
         for (int q = 0; q < quads; ++q) {
           MsdfUiQuad quad;
           for (int corner = 0; corner < 4; ++corner) {
-            quad.mX[corner] = xs[q][corner] + dx;
-            quad.mY[corner] = ys[q][corner] + dy;
+            quad.mX[corner] = job.view.X(xs[q][corner]) + dx;
+            quad.mY[corner] = job.view.Y(ys[q][corner]) + dy;
             quad.mU[corner] = xs[q][corner] - job.shape.mLeft;
             quad.mV[corner] = ys[q][corner] - job.shape.mTop;
             quad.mColor[corner] = 0xFFFFFFFFu;
@@ -2095,8 +2245,8 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
         for (int q = 0; q < quads; ++q) {
           MsdfUiQuad quad;
           for (int corner = 0; corner < 4; ++corner) {
-            quad.mX[corner] = xs[q][corner] + dx;
-            quad.mY[corner] = ys[q][corner] + dy;
+            quad.mX[corner] = job.view.X(xs[q][corner]) + dx;
+            quad.mY[corner] = job.view.Y(ys[q][corner]) + dy;
             quad.mU[corner] = xs[q][corner] - layer.mLeft;
             quad.mV[corner] = ys[q][corner] - layer.mTop;
             quad.mColor[corner] = 0xFFFFFFFFu;
@@ -2313,8 +2463,14 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
   )
   {
     CD3DDevice* const d3d = D3D_GetDevice();
-    const int width = d3d->GetHeadWidth(static_cast<unsigned int>(mLayerHead));
-    const int height = d3d->GetHeadHeight(static_cast<unsigned int>(mLayerHead));
+    moho::math::Vector2i viewPos{};
+    moho::math::Vector2i viewSize{};
+    float minZ = 0.0f;
+    float maxZ = 1.0f;
+    d3d->GetView(&viewPos, &viewSize, &minZ, &maxZ);
+    // The view ends past the head's size where the interface stands between the bars of a window (InterfaceInWindow).
+    const int width = std::max(d3d->GetHeadWidth(static_cast<unsigned int>(mLayerHead)), viewPos.x + viewSize.x);
+    const int height = std::max(d3d->GetHeadHeight(static_cast<unsigned int>(mLayerHead)), viewPos.y + viewSize.y);
     if (width <= 0 || height <= 0) {
       return false;
     }
@@ -2353,11 +2509,6 @@ float4 LayerPS(float4 position : SV_Position) : SV_Target
     }
 
     // the tiles the quads reach on the screen, from their corners through the composite and the viewport
-    moho::math::Vector2i viewPos{};
-    moho::math::Vector2i viewSize{};
-    float minZ = 0.0f;
-    float maxZ = 1.0f;
-    d3d->GetView(&viewPos, &viewSize, &minZ, &maxZ);
     const int tilesX = (width + 63) / 64;
     const int tilesY = (height + 63) / 64;
     static std::vector<std::uint8_t> sCovered; // the UI draws on one thread

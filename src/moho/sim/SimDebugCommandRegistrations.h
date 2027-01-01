@@ -9,9 +9,11 @@
 
 namespace moho
 {
-  // Sim console variables read outside the console. Each is a global
-  // defined in SimDebugCommandRegistrations.cpp next to its `DoSimCommand`
-  // alias; readers hand its address to `Sim::GetSimVar`.
+  /**
+   * Sim console variables read outside the console. Each is a global
+   * defined in SimDebugCommandRegistrations.cpp next to its `DoSimCommand`
+   * alias; readers hand its address to `Sim::GetSimVar`.
+   */
   extern TSimConVar<bool> gSimConVar_NoDamage;
   extern TSimConVar<bool> gSimConVar_AI_RunOpponentAI;
   extern TSimConVar<bool> gSimConVar_AI_DebugCollision;

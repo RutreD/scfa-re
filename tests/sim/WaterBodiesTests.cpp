@@ -19,7 +19,9 @@ namespace
 
   constexpr float kScale = 1.0f / 128.0f;
 
-  /// A height field of `width * height` vertices, every one at `level` world units.
+  /**
+   * A height field of `width * height` vertices, every one at `level` world units.
+   */
   struct Field
   {
     std::int32_t width;

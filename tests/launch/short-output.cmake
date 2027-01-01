@@ -1,7 +1,7 @@
 # Runs one logged step as the commands do when no person watches, with a build folder as the checkout: a program that
-# ends well, or with FAILED=<n> one whose log has that many failed tests; with WORKFLOW=ON as on GitHub. For the tests
-# PartRules.OutputIsShort and AWorkflowShowsWhatFailed.
-cmake_minimum_required(VERSION 3.25)
+# ends well, or with FAILED=<n> one whose log has that many failed tests; with SAYS=<text> that is in the log too, with
+# WORKFLOW=ON as on GitHub. For the tests PartRules.OutputIsShort and AWorkflowShowsWhatFailed.
+include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 cmake_path(SET checkout NORMALIZE "${CMAKE_CURRENT_LIST_DIR}/../..")
 set(SCFA_ROOT "${checkout}")
 set(SCFA_COMMAND scfa)
@@ -21,10 +21,10 @@ if(FAILED)
       "tests/a/Some.cpp:${number}: Failure\nExpected equality of these values:\n  a\n    Which is: 6\n  0\n"
       "[  FAILED  ] Suite.Case${number} (1 ms)\n")
   endforeach()
-  file(WRITE "${WORK}/failed.txt" "${text}70% tests passed, ${FAILED} tests failed out of 134\n")
+  file(WRITE "${WORK}/failed.txt" "${text}70% tests passed, ${FAILED} tests failed out of 134\n${SAYS}\n")
   set(line -P "${CMAKE_CURRENT_LIST_DIR}/print-and-fail.cmake" "${WORK}/failed.txt")
 else()
-  set(line -E echo "100% tests passed out of 134")
+  set(line -E echo "100% tests passed out of 134\n${SAYS}")
 endif()
 scfa_try_logged(status "linux-x64-test" "" cmake ${line})
 get_property(done GLOBAL PROPERTY SCFA_DONE)

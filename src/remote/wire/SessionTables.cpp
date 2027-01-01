@@ -34,7 +34,6 @@ namespace scfa::remote::wire
       std::uint64_t session = 0; // `CSessionTableWriters::mSerial`; another session starts the cache again
       std::unordered_map<std::string, std::uint32_t, SNameHash, std::equal_to<>> ids;
     };
-    thread_local SThreadNames tNames;
 
     std::atomic<std::uint64_t> sSessionSerials{0};
   } // namespace
@@ -48,11 +47,7 @@ namespace scfa::remote::wire
   )
   {
     const std::lock_guard<std::mutex> lock(mInternLock);
-    const CSoundTableWriter::SInterned interned = mSounds.Intern(entry);
-    if (interned.isNew) {
-      mNewSounds.push_back(interned.id);
-    }
-    return interned.id;
+    return mSounds.Intern(entry);
   }
 
   std::uint32_t CSessionTableWriters::Name(
@@ -65,7 +60,8 @@ namespace scfa::remote::wire
         return empty;
       }
     }
-    SThreadNames& cache = tNames;
+    // In the function: outside of one it is made at every thread's start, and its table asks for memory.
+    thread_local SThreadNames cache;
     if (cache.session != mSerial) {
       cache.ids.clear();
       cache.session = mSerial;
@@ -76,17 +72,33 @@ namespace scfa::remote::wire
     std::uint32_t id;
     {
       const std::lock_guard<std::mutex> lock(mInternLock);
-      const CNameTableWriter::SInterned interned = mNames.Intern(name);
-      if (interned.isNew) {
-        mNewNames.push_back(interned.id);
-      }
-      id = interned.id;
+      id = mNames.Intern(name);
     }
     if (name.empty()) {
       mEmptyName.store(id, std::memory_order_release);
     }
     cache.ids.emplace(std::string(name), id);
     return id;
+  }
+
+  void CSessionTableWriters::WriteSound(
+    const std::uint32_t id,
+    const std::uint32_t clientId,
+    BitWriter& writer
+  ) const
+  {
+    const std::lock_guard<std::mutex> lock(mInternLock);
+    mSounds.WriteEntry(id, clientId, writer);
+  }
+
+  void CSessionTableWriters::WriteName(
+    const std::uint32_t id,
+    const std::uint32_t clientId,
+    BitWriter& writer
+  ) const
+  {
+    const std::lock_guard<std::mutex> lock(mInternLock);
+    mNames.WriteEntry(id, clientId, writer);
   }
 
   bool CSessionTableWriters::Deposit(
@@ -174,17 +186,12 @@ namespace scfa::remote::wire
     }
   } // namespace
 
-  void CSessionTableWriters::WritePending(
+  bool CSessionTableWriters::WriteEdits(
     BitWriter& writer
   )
   {
-    writer.WriteVarUint(static_cast<std::uint32_t>(mNewSounds.size()));
-    for (const std::uint32_t id : mNewSounds) {
-      mSounds.WriteEntry(id, writer);
-    }
-    writer.WriteVarUint(static_cast<std::uint32_t>(mNewNames.size()));
-    for (const std::uint32_t id : mNewNames) {
-      mNames.WriteEntry(id, writer);
+    if (mNewDeposits.empty() && mNewTerrainEdits.empty()) {
+      return false;
     }
     writer.WriteVarUint(static_cast<std::uint32_t>(mNewDeposits.size()));
     for (const SDeposit& deposit : mNewDeposits) {
@@ -210,10 +217,55 @@ namespace scfa::remote::wire
         previous = height;
       }
     }
-    mNewSounds.clear();
-    mNewNames.clear();
     mNewDeposits.clear();
     mNewTerrainEdits.clear();
+    return true;
+  }
+
+  std::uint32_t CClientTables::CNumbers::Give(
+    const std::uint32_t id
+  )
+  {
+    if (id == COrdinalTable::kNone) {
+      return id;
+    }
+    if (id >= mClient.size()) {
+      mClient.resize(static_cast<std::size_t>(id) + 1u, COrdinalTable::kNone);
+    }
+    std::uint32_t& number = mClient[id];
+    if (number == COrdinalTable::kNone) {
+      number = static_cast<std::uint32_t>(mGiven.size());
+      mGiven.push_back(id);
+    }
+    return number;
+  }
+
+  bool CClientTables::WriteRecord(
+    SHeld& held,
+    const BitWriter& edits,
+    BitWriter& writer
+  ) const
+  {
+    const std::vector<std::uint32_t>& sounds = mSounds.Given();
+    const std::vector<std::uint32_t>& names = mNames.Given();
+    if (held.sounds == sounds.size() && held.names == names.size() && edits.BitCount() == 0u) {
+      return false;
+    }
+    writer.WriteVarUint(static_cast<std::uint32_t>(sounds.size() - held.sounds));
+    for (; held.sounds < sounds.size(); ++held.sounds) {
+      mSession->WriteSound(sounds[held.sounds], held.sounds, writer);
+    }
+    writer.WriteVarUint(static_cast<std::uint32_t>(names.size() - held.names));
+    for (; held.names < names.size(); ++held.names) {
+      mSession->WriteName(names[held.names], held.names, writer);
+    }
+    if (edits.BitCount() != 0u) {
+      writer.Append(edits);
+    } else {
+      writer.WriteVarUint(0u); // deposits
+      writer.WriteVarUint(0u); // terrain edits
+    }
+    return true;
   }
 
   bool CSessionTableReaders::Read(

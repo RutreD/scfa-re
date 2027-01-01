@@ -1,23 +1,19 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
-// fa::list (src/legacy/containers/Vector.h, List.h) and fa::queue (Queue.h) against std::list
-// and std::queue.
+// fa::list (src/legacy/containers/Vector.h, List.h) against std::list.
 
 #include <gtest/gtest.h>
 
 #include <cstddef>
 #include <iterator>
 #include <list>
-#include <queue>
 #include <random>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "ContainerTestTypes.h"
-#include "legacy/containers/Deque.h"
 #include "legacy/containers/List.h"
-#include "legacy/containers/Queue.h"
 
 namespace
 {
@@ -162,19 +158,13 @@ namespace
         break;
       }
       case 9: {
-        // Move a range of a within a, to a position outside it (and not its end; see
-        // DISABLED_SpliceBeforeTheRangeEndIsANoOp).
+        // Move a range of a within a, to a position in front of it or from its end on.
         if (refA.size() < 3) {
           break;
         }
         const std::size_t first = 1 + Pick(rng, refA.size() - 2);
         const std::size_t last = first + 1 + Pick(rng, refA.size() - first - 1);
-        const std::size_t where = (rng() & 1u) != 0u || last == refA.size()
-          ? Pick(rng, first - 1)
-          : last + 1 + Pick(rng, refA.size() - last - 1);
-        if (where == last) {
-          break;
-        }
+        const std::size_t where = (rng() & 1u) != 0u ? Pick(rng, first - 1) : last + Pick(rng, refA.size() - last);
         a.splice(At(a, where), a, At(a, first), At(a, last));
         refA.splice(At(refA, where), refA, At(refA, first), At(refA, last));
         break;
@@ -330,14 +320,14 @@ TEST(
   EXPECT_EQ(b.size(), 2u);
 }
 
-// Bug: splice(where, *this, first, last) with where == last links the range into a cycle that
-// is no longer reachable from the head; std::list (and MSVC8's, which skips the splice when
-// `_Where == _Last`) leave the list as it is. The guard in fa::list::splice tests
-// `whereNode == firstNode` instead. Minimal input: {1, 2, 3}, splice(it(3), self, it(1), it(3))
-// leaves begin..end = {3} with size() 3.
+/**
+ * splice(where, *this, first, last) with where == last used to link the range into a cycle that
+ * was no longer reachable from the head: {1, 2, 3}, splice(it(3), self, it(1), it(3)) left
+ * begin..end = {3} with size() 3. std::list and MSVC8's leave the list as it is.
+ */
 TEST(
   FaList,
-  DISABLED_SpliceBeforeTheRangeEndIsANoOp
+  SpliceBeforeTheRangeEndIsANoOp
 )
 {
   fa::list<int> list;
@@ -444,105 +434,4 @@ TEST(
   }
   EXPECT_EQ(Tracked::live, 0);
   EXPECT_EQ(Tracked::badAccesses, 0);
-}
-
-TEST(
-  FaList,
-  LinkedListLayout
-)
-{
-  EXPECT_EQ(sizeof(fa::linked_list<int>), 2 * sizeof(void*));
-}
-
-// --- fa::queue --------------------------------------------------------------------------------
-
-namespace
-{
-  template <class Queue>
-  void RunQueueRandomOps(
-    const unsigned seed
-  )
-  {
-    std::mt19937 rng(seed);
-    Queue q;
-    std::queue<int> ref;
-    for (int step = 0; step < 3000; ++step) {
-      SCOPED_TRACE(::testing::Message() << "seed " << seed << " step " << step);
-      if (rng() % 3u != 0u || ref.empty()) {
-        const int value = static_cast<int>(rng() % 1000u);
-        if ((rng() & 1u) != 0u) {
-          q.push(value);
-        } else {
-          q.push(value + 0); // the rvalue overload
-        }
-        ref.push(value);
-      } else {
-        q.pop();
-        ref.pop();
-      }
-      ASSERT_EQ(q.size(), ref.size());
-      ASSERT_EQ(q.empty(), ref.empty());
-      if (!ref.empty()) {
-        ASSERT_EQ(q.front(), ref.front());
-        ASSERT_EQ(q.back(), ref.back());
-        const Queue& constQueue = q;
-        ASSERT_EQ(constQueue.front(), ref.front());
-        ASSERT_EQ(constQueue.back(), ref.back());
-      }
-    }
-  }
-} // namespace
-
-TEST(
-  FaQueue,
-  RandomOpsOverListMatchStdQueue
-)
-{
-  RunQueueRandomOps<fa::queue<int>>(5);
-}
-
-TEST(
-  FaQueue,
-  RandomOpsOverDequeMatchStdQueue
-)
-{
-  RunQueueRandomOps<fa::queue<int, fa::deque<int>>>(6);
-}
-
-TEST(
-  FaQueue,
-  CopyMoveAndSwap
-)
-{
-  fa::queue<int> a;
-  for (int i = 0; i < 5; ++i) {
-    a.push(i);
-  }
-  fa::queue<int> copy(a);
-  EXPECT_EQ(Values(copy._Get_container()), (std::vector<int>{0, 1, 2, 3, 4}));
-  fa::queue<int> moved(std::move(copy));
-  EXPECT_TRUE(copy.empty());
-  EXPECT_EQ(moved.size(), 5u);
-
-  fa::queue<int> other;
-  other.push(9);
-  fa::swap(moved, other);
-  EXPECT_EQ(moved.size(), 1u);
-  EXPECT_EQ(moved.front(), 9);
-  EXPECT_EQ(other.front(), 0);
-
-  const fa::queue<int>& alias = other;
-  other = alias;
-  EXPECT_EQ(other.size(), 5u);
-  copy = other;
-  copy.pop();
-  EXPECT_EQ(copy.front(), 1);
-  EXPECT_EQ(other.front(), 0);
-
-  fa::list<int> seed;
-  seed.push_back(7);
-  seed.push_back(8);
-  const fa::queue<int> fromContainer(seed);
-  EXPECT_EQ(fromContainer.front(), 7);
-  EXPECT_EQ(fromContainer.back(), 8);
 }

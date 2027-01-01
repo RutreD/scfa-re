@@ -63,11 +63,14 @@ namespace scfa::editor
       float waterOuterMin = 0.0f, waterOuterSpan = 0.0f;
       float waterBeyondTriangles = -1.0f, waterInsideTriangles = -1.0f;
       std::string waterMap, waterMapOuter, waterBeyond, waterInside;
-      /** The keys the manifest gives (read from it, or set in the panel); Unset takes one out. */
+      /**
+       * The keys the manifest gives (read from it, or set in the panel); Unset takes one out.
+       */
       std::set<std::string> given;
     };
 
-    /** One manifest setting (FAF Studio's meshmap.lua Keys): its decimals (-1 whole, -2 a file name), range, meaning.
+    /**
+     * One manifest setting (FAF Studio's meshmap.lua Keys): its decimals (-1 whole, -2 a file name), range, meaning.
      */
     struct SettingKey
     {
@@ -77,12 +80,18 @@ namespace scfa::editor
       float max;
       const char* help;
     };
-    /** Every manifest setting in the file's order. */
+    /**
+     * Every manifest setting in the file's order.
+     */
     [[nodiscard]] const std::vector<SettingKey>& SettingKeys();
-    /** The number or file name a key holds (null for the other kind or an unknown key). */
+    /**
+     * The number or file name a key holds (null for the other kind or an unknown key).
+     */
     [[nodiscard]] float* SettingNumber(Settings& s, const std::string& key);
     [[nodiscard]] std::string* SettingText(Settings& s, const std::string& key);
-    /** Whether the manifest writes the key (given, or a value away from its "none"). */
+    /**
+     * Whether the manifest writes the key (given, or a value away from its "none").
+     */
     [[nodiscard]] bool SettingSet(const Settings& s, const std::string& key);
     /**
      * Set: the key is given (a number at its "none" takes its lowest value, a file name Studio's default name).
@@ -111,10 +120,14 @@ namespace scfa::editor
       std::string error;                 // why the last Load failed
       std::vector<std::string> warnings; // lines the reader didn't understand (Studio's V18)
 
-      /// Reads the manifest and every patch through the engine's virtual file system. False (and `error`) when it names
-      /// no patch or a file is unusable.
+      /**
+       * Reads the manifest and every patch through the engine's virtual file system. False (and `error`) when it names
+       * no patch or a file is unusable.
+       */
       bool Load(const std::string& manifestVfsPath);
-      /** The manifest as text (what Load reads back): the settings, one line a material, one line a patch. */
+      /**
+       * The manifest as text (what Load reads back): the settings, one line a material, one line a patch.
+       */
       [[nodiscard]] std::string ManifestText() const;
       void Clear();
       bool Loaded() const
@@ -125,16 +138,24 @@ namespace scfa::editor
       std::uint32_t TotalVertices() const;
       std::uint32_t TotalTriangles() const;
 
-      /// Highest mesh surface under (x, z) that lies at or below `ceiling`; sky patches never count. False when nothing
-      /// is there.
+      /**
+       * Highest mesh surface under (x, z) that lies at or below `ceiling`; sky patches never count. False when nothing
+       * is there.
+       */
       bool HeightAt(float x, float z, float ceiling, float& y) const;
-      /// Nearest hit of the ray (unit direction) with a non-sky patch.
+      /**
+       * Nearest hit of the ray (unit direction) with a non-sky patch.
+       */
       bool Raycast(const float origin[3], const float dir[3], float maxDistance, RayHit& hit) const;
 
-      /// Lowest / highest vertex height of the non-sky patches inside the playable rectangle grown by `margin`.
+      /**
+       * Lowest / highest vertex height of the non-sky patches inside the playable rectangle grown by `margin`.
+       */
       bool HeightRange(float margin, float& low, float& high) const;
 
-      /// Builds the lookup grid again (after Load; cheap enough to call on demand).
+      /**
+       * Builds the lookup grid again (after Load; cheap enough to call on demand).
+       */
       void BuildGrid();
 
     private:
@@ -151,12 +172,18 @@ namespace scfa::editor
       bool TriangleAt(int patch, int tri, float v[3][3]) const;
     };
 
-    /// Parses the SCM v5 file `bytes` into `out` (vertices, indices, bounds). Why not when it is not usable.
+    /**
+     * Parses the SCM v5 file `bytes` into `out` (vertices, indices, bounds). Why not when it is not usable.
+     */
     [[nodiscard]] std::expected<void, std::string> ParseScm(const std::uint8_t* bytes, std::size_t size, Patch& out);
 
-    /// Reads a file through the reader the app set (the game's virtual file system); empty when it is missing.
+    /**
+     * Reads a file through the reader the app set (the game's virtual file system); empty when it is missing.
+     */
     std::vector<std::uint8_t> ReadVfs(const std::string& path);
-    /// The reader ReadVfs uses (the editor gives it the game's virtual file system; the tests a folder).
+    /**
+     * The reader ReadVfs uses (the editor gives it the game's virtual file system; the tests a folder).
+     */
     void SetMeshFileReader(std::function<std::vector<std::uint8_t>(const std::string&)> reader);
   } // namespace edmesh
 } // namespace scfa::editor

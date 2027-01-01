@@ -107,7 +107,9 @@ namespace
 
   int gCountedInits = 0;
 
-  /** A test type: its name, its size and whatever `AddMembers` registers, then `Finish`. */
+  /**
+   * A test type: its name, its size and whatever `AddMembers` registers, then `Finish`.
+   */
   template <class T>
   class TestTypeInfo final : public scfa::RType
   {
@@ -219,7 +221,9 @@ namespace
 
   FlagsTypeInfo gFlagsType;
 
-  /** A type named in the scfa namespace, for the lookup of names a save wrote under the old gpg namespace. */
+  /**
+   * A type named in the scfa namespace, for the lookup of names a save wrote under the old gpg namespace.
+   */
   struct RenamedNamespaceProbe
   {
     int value;
@@ -248,7 +252,9 @@ namespace
 
   RenamedNamespaceProbeTypeInfo gRenamedNamespaceProbeType;
 
-  /** A type that is not preregistered, for the checks a registered one can no longer take. */
+  /**
+   * A type that is not preregistered, for the checks a registered one can no longer take.
+   */
   class LooseType final : public scfa::RType
   {
   public:

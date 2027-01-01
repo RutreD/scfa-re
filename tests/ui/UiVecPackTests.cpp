@@ -11,8 +11,10 @@
 
 #include "moho/ui/UiVecPack.h"
 
-// Added in our engine implementation: the vector picture pack's reader and the per-layer distance the GPU repeats.
-// The packs are built here, the way tools/ui-vec/vecpack.py writes them.
+/**
+ * Added in our engine implementation: the vector picture pack's reader and the per-layer distance the GPU repeats.
+ * The packs are built here, byte by byte, not with the compiler.
+ */
 namespace
 {
   struct Quad
@@ -56,7 +58,9 @@ namespace
     return {Line(l, t, r, t), Line(r, t, r, b), Line(r, b, l, b), Line(l, b, l, t)};
   }
 
-  // One picture "pic" with a 0 0 24 24 view box and these layers, each with a solid white paint.
+  /**
+   * One picture "pic" with a 0 0 24 24 view box and these layers, each with a solid white paint.
+   */
   std::vector<std::uint8_t> Pack(
     const std::vector<LayerSpec>& layers
   )

@@ -1,8 +1,12 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -237,6 +241,95 @@ func TestPlayerGameSeatClaims(t *testing.T) {
 	claims, _ := out["claims"].(map[string]any)
 	if code != 200 || claims["11"] != line2 || claims["20"] != line3 || out["game"].(map[string]any)["open_seats"] != 0.0 {
 		t.Fatalf("heartbeat: %d %v", code, out)
+	}
+}
+
+// Issue #802: the host's server and a player who claimed a seat learn each other's outside address, and nobody else.
+func TestPlayerGameMeeting(t *testing.T) {
+	e := registrationEnv(t, nil)
+	host, b := e.browser(uidPlayerA), e.browser(uidPlayerB)
+	line := "/connectserver 203.0.113.7:27240 /servertoken seat-two-token /serveruid 2"
+	line3 := "/connectserver 203.0.113.7:27240 /servertoken seat-three-token /serveruid 3"
+	game := map[string]any{"name": "A's game", "map": "scmp_009", "address": "203.0.113.7:27240", "players": 1,
+		"max_players": 3, "state": "lobby", "seats": []string{line, line3},
+		"punch": []string{"203.0.113.7:40001", "203.0.113.7:40001", "[2001:db8::7]:27300", "[fd00::5]:27300",
+			netip.AddrPortFrom(netip.AddrFrom4([4]byte{100, 64, 3, 4}), 27300).String(), "224.0.0.1:5000", "127.0.0.1:5000", "203.0.113.7:53", "nonsense"},
+		"lan": []string{"[fd00::5]:27300", "203.0.113.99:27300"}}
+	at := func(ip string) map[string]string { return map[string]string{"CF-Connecting-IP": ip} }
+	code, out := e.do(host, http.MethodPost, "/api/v1/games", game, at("203.0.113.7"))
+	if code != 200 {
+		t.Fatalf("list: %d %v", code, out)
+	}
+	if peers, _ := out["peers"].(map[string]any); len(peers) != 0 {
+		t.Fatalf("peers before any claim: %v", out)
+	}
+	id := out["game"].(map[string]any)["id"].(string)
+	// From another network: the public addresses only.
+	code, out = e.do(b, http.MethodPost, "/api/v1/games/"+id+"/claim", nil, at("198.51.100.2"))
+	if want := []any{"203.0.113.7:40001", "[2001:db8::7]:27300"}; code != 200 || !reflect.DeepEqual(out["punch"], want) {
+		t.Fatalf("the claim's answer: %d %v, want punch %v", code, out, want)
+	}
+	// The claim again, now with where the player's game is: the host's next renewal hands it over.
+	code, out = e.do(b, http.MethodPost, "/api/v1/games/"+id+"/claim",
+		map[string]any{"punch": []string{"198.51.100.2:51000", "[fd00::8]:51000"}}, at("198.51.100.2"))
+	if code != 200 || out["join"] != line {
+		t.Fatalf("the claim again: %d %v", code, out)
+	}
+	_, out = e.do(host, http.MethodPut, "/api/v1/games/"+id, game, at("203.0.113.7"))
+	if want := map[string]any{"11": []any{"198.51.100.2:51000"}}; !reflect.DeepEqual(out["peers"], want) {
+		t.Fatalf("the host's peers: %v, want %v", out["peers"], want)
+	}
+	// A player can't send the host's server to ever more addresses.
+	for i := range maxNamed + 4 {
+		e.do(b, http.MethodPost, "/api/v1/games/"+id+"/claim",
+			map[string]any{"punch": []string{fmt.Sprintf("198.51.100.3:%d", 52000+i)}}, at("198.51.100.2"))
+		_, out = e.do(host, http.MethodPut, "/api/v1/games/"+id, game, at("203.0.113.7"))
+		given := out["peers"].(map[string]any)["11"].([]any)
+		if want := i < maxNamed-1; (len(given) == 1) != want { // one was named before
+			t.Fatalf("address %d: %v, want it passed on: %v", i, given, want)
+		}
+	}
+	// Behind the host's own router: its address in that network too.
+	_, out = e.do(e.browser(uidCaster), http.MethodPost, "/api/v1/games/"+id+"/claim", nil, at("203.0.113.7"))
+	if want := []any{"203.0.113.7:40001", "[2001:db8::7]:27300", "[fd00::5]:27300"}; !reflect.DeepEqual(out["punch"], want) {
+		t.Fatalf("a claim from the host's network: %v, want %v", out["punch"], want)
+	}
+	// Neither side's address is in the list, and a player without a seat gets none.
+	_, out = e.do(b, http.MethodGet, "/api/v1/games", nil, nil)
+	raw, _ := json.Marshal(out)
+	for _, secret := range []string{"40001", "51000", "fd00::5"} {
+		if strings.Contains(string(raw), secret) {
+			t.Errorf("the list shows %s: %s", secret, raw)
+		}
+	}
+	code, out = e.do(e.browser(uidOutsider), http.MethodPost, "/api/v1/games/"+id+"/claim", nil, nil)
+	if code != 409 || out["punch"] != nil {
+		t.Errorf("a claim with no seat left: %d %v", code, out)
+	}
+	// A player who stopped asking is no longer handed out.
+	e.s.regs.mu.Lock()
+	g := e.s.regs.games[id]
+	g.peers[uidPlayerB] = seatPeer{at: g.peers[uidPlayerB].at, seen: time.Now().Add(-peerFresh)}
+	e.s.regs.mu.Unlock()
+	_, out = e.do(host, http.MethodPut, "/api/v1/games/"+id, game, at("203.0.113.7"))
+	if peers, _ := out["peers"].(map[string]any); len(peers) != 0 {
+		t.Errorf("a quiet player is still handed out: %v", out["peers"])
+	}
+}
+
+// A renewal that changes nothing the list shows is no news: hosts renew every few seconds.
+func TestPlayerGameChanged(t *testing.T) {
+	g := &PlayerGame{ID: "g1", Name: "x", Players: 1}
+	if !g.changed() {
+		t.Error("a new listing is news")
+	}
+	g.Seen = "2026-01-01T00:00:00Z"
+	if g.changed() {
+		t.Error("the time alone is no news")
+	}
+	g.Players = 2
+	if !g.changed() || g.changed() {
+		t.Error("another player is news, once")
 	}
 }
 

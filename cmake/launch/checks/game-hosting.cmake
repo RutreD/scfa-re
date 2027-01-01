@@ -1,6 +1,10 @@
-# The Go programs that host games. Their tests with a Redis run only where GitHub starts one.
+# The Go programs of tools: the linters, and their tests. Those with a Redis run only where GitHub starts one.
 scfa_check_needs(PROGRAMS go)
 scfa_check_setup("go env GOVERSION")
-scfa_check_run(cmake -E chdir tools go vet ./cmd/control-service/ ./cmd/server-host/ ./opsig/)
-scfa_check_run(cmake -E chdir tools go test -count=1 ./cmd/control-service/ ./cmd/server-host/ ./opsig/)
+scfa_check_run(cmake -E chdir tools go vet ./...)
+scfa_check_run(cmake -E chdir tools go tool staticcheck ./...)
+scfa_check_run(cmake -E chdir tools go test -count=1 ./...)
+scfa_check_run(cmake -E chdir tools go vet ./isolate ./cmd/isolated-run)
+scfa_check_run(cmake -E chdir tools go test -count=1 -v ./isolate ./cmd/isolated-run)
+scfa_check_only_on_github("gofmt takes each line end of a checkout on Windows for a finding" "gofmt -l")
 scfa_check_only_on_github("the tests of the control service need a Redis server" "go test -count=1 ./cmd/control-service/")

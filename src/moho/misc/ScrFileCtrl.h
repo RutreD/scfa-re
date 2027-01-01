@@ -55,14 +55,18 @@ namespace moho
      */
     void ToggleBreakpoint(int index);
 
-    // The lines, with the markers and the striped rows OnGetItemImage,
-    // OnGetItemText and OnGetItemAttr gave the list.
+    /**
+     * The lines, with the markers and the striped rows OnGetItemImage,
+     * OnGetItemText and OnGetItemAttr gave the list.
+     */
     void Draw();
 
   private:
     void LoadBreakpoints();
 
-    // The selected row and showing it (SetItemState(.., LIST_STATE_SELECTED), EnsureVisible).
+    /**
+     * The selected row and showing it (SetItemState(.., LIST_STATE_SELECTED), EnsureVisible).
+     */
     void SelectLine(int index);
 
   public:

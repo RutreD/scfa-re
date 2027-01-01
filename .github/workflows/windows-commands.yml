@@ -17,26 +17,86 @@ on:
       - "scfa"
       - "scfa.cmd"
       - "tools/release/windows/scfa-launch.cmake"
-      - "scripts/perf/**"
+      - "tools/sampler/**"
       - "tests/launch/**"
-      - "tools/parity-data/shard.py"
-      - "tools/parity-data/stretch.py"
+      - "tests/CppText.h"
+      - "tools/replays/**" # the launch tests compile it, and these files of the engine with it
+      - "src/remote/SyncPolicy.*"
+      - "src/lua/LuaBytes.h"
+      - "tools/sync-routing/**"
+      - "tools/frames/**"
+      - "tools/code-compare/**"
+      - "src/online/FafReplay.*"
+      - "src/online/Json.*"
+      - "src/platform/Process.h"
+      - "src/platform/windows/OwnedProcess.h"
+      - "src/platform/windows/ProcessWindows.cpp"
+      - "src/scfa/core/algorithms/SHA256.*"
+      - "src/scfa/core/algorithms/MD5.*"
+      - "src/scfa/core/containers/ArchiveSerialization.h"
+      - "src/scfa/core/containers/WriteArchive.h"
+      - "src/legacy/containers/**"
       - "src/headless/KeyframeFile.*"
+      - "src/headless/SimProbeReplay.*"
+      - "data/scfa/maps/scfa_probe/**" # a test makes its recording
       - "src/moho/sim/SimKeyframe.h"
+      - "src/moho/sim/SimChecksumMessage.h"
       - "src/moho/sim/SimKeyframeHeader.cpp"
       - "tests/sim/KeyframeFileTests.cpp"
+      - "src/scfa/gal/backends/d3d12/CommandRecorderD3D12.*"
+      - "src/scfa/gal/backends/d3d12/D3D12Core.h"
+      - "src/scfa/gal/backends/d3d12/ShowAhead.h"
+      - "src/scfa/gal/backends/common/RepeatedState.h"
+      - "src/scfa/gal/GpuDriven.h"
+      - "src/scfa/gal/PlacedResources.h"
+      - "src/platform/EnvNames.h"
+      - "src/platform/PlatformDefines.h"
+      - "src/platform/CommandLineQuote.h"
+      - "src/platform/speed/**"
+      - "src/platform/windows/SpeedWindows.cpp"
+      - "tests/speed/**"
+      - "tests/render/DrawThreadTests.cpp"
+      - "tests/render/BlockCoverTests.cpp"
+      - "tests/ui/MapPictureTests.cpp"
+      - "src/moho/render/mappicture/**"
+      - "src/moho/terrain/StratumMaskRange.h"
+      - "src/scfa/gal/backends/common/BlockCompression.*"
+      - "src/moho/render/FrameLimitRule.h"
+      - "src/moho/render/SnowBlocks.h"
       - "tools/testwatch/**"
       - "tests/platform/TestWatchTests.cpp"
+      - "tests/platform/TestEndTests.cpp"
       - "scripts/stackdump.cpp"
+      - "src/platform/windows/KeyboardRead.h"
+      - "tests/platform/KeyboardReadTests.cpp"
+      - "src/platform/NanSign.h"
+      - "src/platform/NumberText.h"
+      - "src/platform/OpenFile.h"
+      - "src/platform/LocalTime.h"
+      - "src/platform/SimulationThread.h"
+      - "src/platform/FpControl.h"
+      - "src/platform/X87Precision.h"
+      - "tests/platform/NanSignRule.h"
+      - "tests/platform/NanSignTests.cpp"
+      - "tests/platform/NumberTextTests.cpp"
+      - "tests/platform/OpenFileTests.cpp"
       - "src/legacy/math/**"
       - "tests/sim_math/X87BlockTests.cpp"
+      - "tests/sim_math/KnownAnswerTests.cpp"
+      - "tests/sim_math/StoredStepsTests.cpp"
       - "tools/x87-registers/**"
       - "CMakePresets.json"
       - "tests/CMakeLists.txt"
-      - "tools/difffuzz/dump.cmake"
+      - "tools/difffuzz/**"
+      # What scfa_difffuzz compiles besides src/legacy/math (tools/difffuzz/difffuzz.cmake).
+      - "src/moho/math/**"
+      - "src/moho/collision/CColPrimitiveBase.*"
+      - "src/scfa/core/containers/BitArray2D.*"
       - "docs/rules/**" # the launch tests read these, too
       - "CONTRIBUTING.md"
       - ".github/scripts/**"
+      - "tools/release/Release.cmake" # people draft the notes of a release here, too
+      - "tools/release/check/**"
       - "tools/release/linux/scfa-launch"
       - ".github/workflows/windows-commands.yml"
   workflow_dispatch:
@@ -51,8 +111,8 @@ concurrency:
 cache-mode: read
 jobs:
   commands:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: windows-2022
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
     defaults:
       run:
         shell: pwsh
@@ -65,16 +125,40 @@ jobs:
           ccache: "true"
       - run: cmake -P tests/launch/on-windows.cmake
       - run: cmake --preset windows-x64-test
-      - run: cmake --build --preset windows-x64-test --target scfa_launch_tests scfa_keyframe_file_tests scfa_test_watch_tests
+      - run: cmake --build --preset windows-x64-test --target scfa_launch_tests scfa_keyframe_file_tests scfa_test_watch_tests scfa_test_end_tests scfa_keyboard_read_tests scfa_speed_tests scfa_nan_sign_tests scfa_draw_thread_tests scfa_map_picture_tests
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -j 4 -R "^launch_"
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^engine_objects$"
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^release_notes$"
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^commit_reach$|^data_folder$|^plan_paths$"
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^replays_tool$"
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^keyframe_file$"
       # The command `test` starts ctest through this program, which has code of its own for each system.
-      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^test_watch$"
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^test_[ew]"
+      # With real key presses, which go to whatever window is in front.
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^keyboard_read$"
+        env:
+          SCFA_KEYS_NEEDED: 1
+      # Windows says only since 2022 what a program asked of it, so this computer reads the requests back.
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^speed$"
       # Its link fails when an SSE register lives on over an x87 calculation (cmake/ScfaX87Registers.cmake).
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^compiler_cache$"
         env:
           SCFA_CCACHE_NEEDED: 1
       - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^clean_cache$"
+      # The texts of numbers, against Windows' own functions: the other systems are held to the same table.
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^nan_sign$"
+      # Direct3D 12's commands on a second thread, on Windows' software device: no other job compiles them.
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^draw_thread$"
+        env:
+          SCFA_WARP12_NEEDED: 1
+      # Its sources name each header that they use: on Linux another one can bring it in.
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^map_picture$"
+      # When `scfa` leaves CMake out, with git, paths and file times as Windows has them.
+      - run: ctest --test-dir build/windows-x64-test --output-on-failure --no-tests=error -R "^configured$"
       - run: cmake --preset clang-x86-release
-      - run: cmake --build --preset clang-x86-release --target scfa_x87_block_tests
-      - run: ctest --test-dir build/clang-x86-release --output-on-failure --no-tests=error -R "^x87_block$"
+      # scfa_difffuzz compares our mathematics with the original game's. Nobody has the original here, so it is only built:
+      # a source it takes that was renamed or lost a function fails.
+      - run: cmake --build --preset clang-x86-release --target scfa_x87_block_tests scfa_nan_sign_tests scfa_difffuzz scfa_draw_thread_tests scfa_map_picture_tests
+      - run: ctest --test-dir build/clang-x86-release --output-on-failure --no-tests=error -R "^x87_block$|^nan_sign$|^draw_thread$|^map_picture$"
+        env:
+          SCFA_WARP12_NEEDED: 1

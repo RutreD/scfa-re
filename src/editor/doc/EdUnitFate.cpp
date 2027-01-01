@@ -32,7 +32,9 @@ namespace scfa::editor
       return false;
     }
 
-    /** The arguments of the call whose `(` is at `open`, split at top-level commas (strings and nesting skipped). */
+    /**
+     * The arguments of the call whose `(` is at `open`, split at top-level commas (strings and nesting skipped).
+     */
     std::vector<std::string> Arguments(
       const std::string& text,
       const std::size_t open
@@ -126,7 +128,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** A number after `name =` in text[from, to), or `otherwise`. */
+    /**
+     * A number after `name =` in text[from, to), or `otherwise`.
+     */
     double NumberAfter(
       const std::string& text,
       const std::size_t from,

@@ -73,8 +73,10 @@ void moho::register_CMauiHistogramTypeInfoStartup()
   (void)AcquireCMauiHistogramTypeInfo();
 }
 
-// Phase-1 pre-registration: run this descriptor registration ahead of every
-// consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run this descriptor registration ahead of every
+ * consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_CMauiHistogramTypeInfoStartup_797650,
   moho::register_CMauiHistogramTypeInfoStartup

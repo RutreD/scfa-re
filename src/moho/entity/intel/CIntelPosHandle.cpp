@@ -18,8 +18,10 @@
 
 namespace moho
 {
-  /// Added in our engine implementation: a same-radius move within the same raster cell only stores
-  /// the position. Live.
+  /**
+   * Added in our engine implementation: a same-radius move within the same raster cell only stores
+   * the position. Live.
+   */
   bool sim_IntelSameCellMove = true;
   TConVar<bool> gTConVar_sim_IntelSameCellMove(
     "sim_IntelSameCellMove",
@@ -199,15 +201,11 @@ namespace moho
       return curTick;
     }
 
-    // Changed in our engine implementation (64-bit): a disabled handle of an entity that did not move keeps its line
-    // clean (bit-equal value).
-#if SCFA_ARCH_64BIT
+    // Changed in our engine implementation: a disabled handle of an entity that did not move keeps its line clean
+    // (bit-equal value).
     if (std::memcmp(&mLastPos, &newPos, sizeof(newPos)) != 0) {
       mLastPos = newPos;
     }
-#else
-    mLastPos = newPos;
-#endif
     return curTick;
   }
 

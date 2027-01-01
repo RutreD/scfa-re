@@ -12,6 +12,7 @@ namespace moho
 {
   class CD3DPrimBatcher;
   class CWldSession;
+  class ScreenCover;
   class UserEntity;
 
   struct GeomCamera3;
@@ -83,6 +84,14 @@ namespace moho
     float elapsedSeconds
   );
 
-  /** Empties the process-global `sSelectionBrackets` weak-set in place. */
+  /**
+   * Added in our engine implementation (`ren_HdrUiRect`): adds the brackets the next `RenUI` with the same session,
+   * camera and time can draw to `cover`, the whole view when they aren't built here. Those it built are kept for it.
+   */
+  void CoverWorldUi(CWldSession* session, const GeomCamera3& camera, float interpolationAlpha, ScreenCover& cover);
+
+  /**
+   * Empties the process-global `sSelectionBrackets` weak-set in place.
+   */
   void ClearSelectionBrackets();
 } // namespace moho

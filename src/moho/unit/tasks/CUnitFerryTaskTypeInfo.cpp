@@ -3,11 +3,11 @@
 #include "moho/unit/tasks/CUnitFerryTaskTypeInfo.h"
 
 #include <cstdint>
-#include <new>
 #include <typeinfo>
 
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitFerryTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -77,8 +77,7 @@ namespace moho
 
   scfa::RRef CUnitFerryTaskTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) CUnitFerryTask();
-    return MakeCUnitFerryTaskRef(object);
+    return scfa::NewObjectRef<CUnitFerryTask>();
   }
 
   scfa::RRef CUnitFerryTaskTypeInfo::CtrRef(

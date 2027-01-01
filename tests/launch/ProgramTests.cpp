@@ -7,8 +7,6 @@
 // Engine addition: https://github.com/Draiget/scfa-re/issues/610
 #include "Rules.h"
 
-#include "moho/sim/SimChecksumMessage.h"
-
 #include <array>
 #include <string_view>
 
@@ -22,6 +20,17 @@
 
 namespace
 {
+  /**
+   * The commands that the tests start fetch no tools (cmake/launch/fetch.cmake).
+   */
+  const bool kToolsAreGiven = [] {
+#if SCFA_PLATFORM_WINDOWS
+    return _putenv_s("SCFA_TOOLS_READY", "given") == 0;
+#else
+    return setenv("SCFA_TOOLS_READY", "given", 1) == 0;
+#endif
+  }();
+
   std::string Case(
     const std::string& name
   )
@@ -31,23 +40,9 @@ namespace
     );
   }
 
-  /** What the Python program tests/launch/<file> prints. */
-  std::string PythonSays(
-    const std::string& file,
-    const std::string& arguments = ""
-  )
-  {
-#if SCFA_PLATFORM_WINDOWS
-    const std::string python = "python";
-#else
-    const std::string python = "python3";
-#endif
-    return rules::Prints(
-      "-E env " + python + " -B \"" + (rules::kSource / "tests/launch" / file).generic_string() + "\" " + arguments
-    );
-  }
-
-  /** A server on this computer: the system accepts for it, and nobody ever answers. */
+  /**
+   * A server on this computer: the system accepts for it, and nobody ever answers.
+   */
   class SilentServer
   {
   public:
@@ -113,7 +108,9 @@ TEST(
   EXPECT_EQ(Case("parts"), "all names\none of 40000 characters, then \"\"\n");
 }
 
-// Else `clean unused` deletes what a checkout on a disk that is not connected still needs.
+/**
+ * Else `clean unused` deletes what a checkout on a disk that is not connected still needs.
+ */
 TEST(
   Programs,
   ACheckoutOnADiskThatIsNotConnectedIsNotGone
@@ -128,7 +125,9 @@ TEST(
   );
 }
 
-// The build runs what is in the cache. And after a power failure the mark can be missing.
+/**
+ * The build runs what is in the cache. And after a power failure the mark can be missing.
+ */
 TEST(
   Programs,
   ACacheIsOurFolderAndNobodyElseWritesToIt
@@ -146,8 +145,10 @@ TEST(
 }
 
 #if !SCFA_PLATFORM_WINDOWS
-// On macOS the usual group of every account is the same one. Who may write into the cache or above it changes what this
-// user builds (https://github.com/Draiget/scfa-re/issues/1032).
+/**
+ * On macOS the usual group of every account is the same one. Who may write into the cache or above it changes what this
+ * user builds (https://github.com/Draiget/scfa-re/issues/1032).
+ */
 TEST(
   Programs,
   ACacheThatAnotherAccountCanChangeIsNotUsed
@@ -203,8 +204,10 @@ TEST(
   EXPECT_EQ(Case("print"), "all lines\n");
 }
 
-// A file with two names, one in the first part and one in the last, counts once. When nothing can be measured, the
-// command says so once.
+/**
+ * A file with two names, one in the first part and one in the last, counts once. When nothing can be measured, the
+ * command says so once.
+ */
 TEST(
   Programs,
   MeasureManyFilesOfTheCache
@@ -237,8 +240,10 @@ TEST(
   EXPECT_EQ(Case("client"), "lines-of-programs does not tell which programs run\n");
 }
 
-// While `clean unused` deletes, it has one lock at a time: macOS lets a program have 256 files open. And it looks
-// again.
+/**
+ * While `clean unused` deletes, it has one lock at a time: macOS lets a program have 256 files open. And it looks
+ * again.
+ */
 TEST(
   Programs,
   AreAskedAgainBeforeAnEntryGoes
@@ -254,7 +259,9 @@ TEST(
   );
 }
 
-// Also behind a link, which says nothing here when it is right, and beside the mods. What they made goes.
+/**
+ * Also behind a link, which says nothing here when it is right, and beside the mods. What they made goes.
+ */
 TEST(
   Programs,
   DeleteAndReplaceOnlyWhatTheseCommandsMade
@@ -266,7 +273,8 @@ TEST(
     Case("deletes"),
     logs + unknown + "README.md" + unknown + logs + " stays: it is not in cmake\n" + "README.md" + unknown +
       "README.md stays: somebody changed it meanwhile\n" + logs + unknown + "REMOVE_RECURSE " + logs +
-      "/build.txt\nREMOVE_RECURSE " + logs + "/endings.txt\nREMOVE_RECURSE " + logs + "/not-run.txt\nREMOVE_RECURSE " +
+      "/build.txt\nREMOVE_RECURSE " + logs + "/endings.txt\nREMOVE_RECURSE " + logs +
+      "/long-test.txt\nREMOVE_RECURSE " + logs + "/long.txt\nREMOVE_RECURSE " + logs + "/not-run.txt\nREMOVE_RECURSE " +
       logs + "/tests.txt\nREMOVE_RECURSE " + logs + "\n"
   );
 }
@@ -291,8 +299,10 @@ TEST(
   EXPECT_EQ(Case("swap"), expected);
 }
 
-// The new version comes only where each file is as FAF published it, or as the list says that the last update left
-// there.
+/**
+ * The new version comes only where each file is as FAF published it, or as the list says that the last update left
+ * there.
+ */
 TEST(
   Programs,
   AnUpdateLeavesAModThatSomebodyEdited
@@ -330,7 +340,9 @@ TEST(
 
 namespace
 {
-  /** A file of not-clean.txt, of which only the lines `changed` are formatted, and what has to come out. */
+  /**
+   * A file of not-clean.txt, of which only the lines `changed` are formatted, and what has to come out.
+   */
   struct Part
   {
     const char* name;
@@ -349,7 +361,9 @@ namespace
     "f {\n  if a {\n    g 'a,  b'; # c\n  }\n\n  if b {\n    h '\"' '['\n  }\n}\n\nk {\n  one\n}\n";
   const std::string kTwoOpen = kTwo.substr(0, kTwo.size() - 1); // its last line does not end
 
-  /** `text` as a file of Windows. */
+  /**
+   * `text` as a file of Windows.
+   */
   std::string Crlf(
     const std::string& text
   )
@@ -357,7 +371,9 @@ namespace
     return std::regex_replace(text, std::regex("\n"), "\r\n");
   }
 
-  /** `text` with `now` in the place of `was`. */
+  /**
+   * `text` with `now` in the place of `was`.
+   */
   std::string With(
     std::string text,
     const std::string& was,
@@ -490,9 +506,11 @@ constexpr const char* kNoPrograms = "-DSCFA_HOST=linux-x64 ";
 constexpr const char* kNoPrograms = "-E env PATH=/nowhere \"" SCFA_TEST_CMAKE "\" -DSCFA_HOST=linux-x64 ";
 #endif
 
-// Each command, found by its file, refuses a word that it does not know before it starts anything. Those whose first
-// line says "options]" hand the word on to the game or to ctest. With --dry-run a command that takes the word changes
-// nothing.
+/**
+ * Each command, found by its file, refuses a word that it does not know before it starts anything. Those whose first
+ * line says "options]" hand the word on to the game or to ctest. With --dry-run a command that takes the word changes
+ * nothing.
+ */
 TEST(
   Programs,
   StopAtAWordThatTheyDoNotKnow
@@ -563,7 +581,9 @@ TEST(
   EXPECT_TRUE(own.contains("cmake --build")) << own;
 }
 
-// ctest reads its options after the build, which takes minutes. So the commands that hand options on ask it before.
+/**
+ * ctest reads its options after the build, which takes minutes. So the commands that hand options on ask it before.
+ */
 TEST(
   Programs,
   AnOptionThatCtestDoesNotTakeStopsBeforeTheBuild
@@ -583,7 +603,8 @@ TEST(
   // Each way of `test` looks at them in the same place.
   const std::string dry =
     "-DSCFA_HOST=linux-x64 -P \"" + (rules::kSource / "cmake/launch/scfa.cmake").generic_string() + "\" -- --dry-run ";
-  for (const std::string command : {"test dev", "test release", "test races", "test memory", "test coverage"}) {
+  for (const std::string command :
+       {"test dev", "test release", "test races", "test memory", "test coverage", "test shipped"}) {
     EXPECT_TRUE(rules::Prints(dry + command + " -R").contains("-R needs <regex> behind it.")) << command;
     for (const std::string right : {"-R launch", "--rerun-failed", "-R \"a;b[c]d|e\" -E f"}) {
       const std::string said = rules::Prints(dry + command + " " + right);
@@ -592,8 +613,62 @@ TEST(
   }
 }
 
-// Each system builds each of its programs alone, says where it is, and hands -D on to configure. Only Windows has the
-// map editor.
+/**
+ * A Windows computer builds the 32-bit game too: every step of `--target windows-x86` is that game's, and so is the
+ * line that repeats a test that failed. No other system builds it.
+ */
+TEST(
+  Programs,
+  TestTheOtherGameOfThisComputer
+)
+{
+  const auto says = [](const std::string& host, const std::string& words) {
+    return rules::Prints(
+      "-DSCFA_HOST=" + host + " -P \"" + (rules::kSource / "cmake/launch/scfa.cmake").generic_string() +
+      "\" -- --dry-run " + words
+    );
+  };
+  const std::string said = says("windows-x64", "test shipped --target windows-x86");
+  for (const char* const step : {"cmake --preset ", "cmake --build --preset ", "ctest --preset "}) {
+    EXPECT_TRUE(said.contains(step + std::string("windows-x86-shipped"))) << step << said;
+  }
+  EXPECT_FALSE(said.contains("windows-x64")) << said;
+  EXPECT_TRUE(says("windows-x64", "test shipped").contains("ctest --preset windows-x64-shipped"));
+  EXPECT_TRUE(says("windows-x64", "test dev --target windows-x86").contains("test shipped"));
+  EXPECT_TRUE(says("linux-x64", "test shipped --target windows-x86").contains("works for this computer, linux-x64"));
+
+  const std::filesystem::path script = rules::WorkFolder("made-for.cmake");
+  std::ofstream(script, std::ios::binary) << "set(SCFA_ROOT \"" + rules::kSource.generic_string() + R"(")
+set(SCFA_HOST windows-x64)
+include("${SCFA_ROOT}/cmake/launch/steps.cmake")
+include("${SCFA_ROOT}/cmake/launch/disk.cmake")
+set(SCFA_COMMAND scfa)
+set(SCFA_DRY_RUN ON)
+function(scfa_try_logged out)
+  set(${out} 0 PARENT_SCOPE)
+endfunction()
+function(again target)
+  scfa_make_for("${target}")
+  scfa_try_tests(status shipped "test shipped" "")
+  message(NOTICE "again: ${status_AGAIN}.")
+endfunction()
+again(windows-x86)
+again(windows-x64)
+scfa_configure_presets(folders)
+message(NOTICE "folders: ${folders};")
+)";
+  const std::string lines = rules::Prints("-P \"" + script.generic_string() + "\"");
+  EXPECT_TRUE(lines.contains("again: scfa test shipped --target windows-x86.")) << lines;
+  EXPECT_TRUE(lines.contains("again: scfa test shipped.")) << lines;
+  for (const char* const folder : {"windows-x64-shipped;", "windows-x86-shipped;"}) { // `clean` deletes these
+    EXPECT_TRUE(lines.contains(folder)) << lines;
+  }
+}
+
+/**
+ * Each system builds each of its programs alone, says where it is, and hands -D on to configure. Only Windows has the
+ * map editor.
+ */
 TEST(
   Programs,
   BuildTakesOneProgram
@@ -618,11 +693,11 @@ TEST(
       continue; // its file asks for Xcode's tools first
     }
 #endif
-    const std::string words = std::string("build dev ") + program + " -DSCFA_UI_TEXTURES=OFF";
+    const std::string words = std::string("build dev ") + program + " -DSCFA_PCH=OFF";
     const std::string said = rules::Prints("-DSCFA_HOST=" + std::string(host) + script + "--dry-run " + words);
     const std::string preset = std::string(host) + "-dev";
     EXPECT_TRUE(said.contains(" --target " + std::string(target) + "\n")) << host << " " << words << ": " << said;
-    EXPECT_TRUE(said.contains("-DSCFA_UI_TEXTURES=OFF")) << host << " " << words << ": " << said;
+    EXPECT_TRUE(said.contains("-DSCFA_PCH=OFF")) << host << " " << words << ": " << said;
     EXPECT_TRUE(said.contains("build/" + preset + "/" + file + "\n")) << host << " " << words << ": " << said;
   }
   const std::string editor = rules::Prints("-DSCFA_HOST=linux-x64" + script + "--dry-run build dev editor");
@@ -630,8 +705,10 @@ TEST(
     << editor;
 }
 
-// Each was taken without a word: the game got the first two and ignored them, and the last ones built every package and
-// played every recorded game.
+/**
+ * Each was taken without a word: the game got the first two and ignored them, and the last ones built every package and
+ * played every recorded game.
+ */
 TEST(
   Programs,
   AWordInTheWrongPlaceIsRefused
@@ -639,12 +716,18 @@ TEST(
 {
   const std::string script =
     std::string(kNoPrograms) + "-P \"" + (rules::kSource / "cmake/launch/scfa.cmake").generic_string() + "\" -- ";
-  constexpr std::array<std::array<const char*, 2>, 5> kCases{{
+  constexpr std::array<std::array<const char*, 2>, 10> kCases{{
     {"--dry-run perf release", "Write: "},
     {"--dry-run build dev OFF", "OFF"},
     {"--dry-run play debug /windowed 1920 1080 --processor any", "--processor"},
     {"--dry-run package OFF", "OFF"},
     {"--dry-run package game --target linux-x64 --processor OFF", "OFF"},
+    // A match on a server of one's own (issue #977).
+    {"--dry-run play dev server --ais 16", "0 to 15 computer players"},
+    {"--dry-run play dev server --ais many", "0 to 15 computer players"},
+    {"--dry-run play dev game --ais 2", "Write: "},
+    {"--dry-run play dev --map scmp_009", "Write: "},
+    {"--dry-run play dev game server", "Write: "},
   }};
   for (const auto& [words, answer] : kCases) {
     const std::string said = rules::Prints(script + words);
@@ -654,37 +737,9 @@ TEST(
   EXPECT_TRUE(zero.contains("--replays-of")) << "The game 0 was taken for none, so for all: " << zero;
 }
 
-// The sim writes the line in its own words, and the tools find it by theirs. When only one of the two changed, each
-// game that differed from its recording passed (https://github.com/Draiget/scfa-re/pull/864).
-TEST(
-  Programs,
-  AGameThatDiffersFailsTestReplays
-)
-{
-  const auto judge = [](const std::string& arguments) {
-    return PythonSays("replay_verdict.py", arguments);
-  };
-  EXPECT_EQ(judge("\"\""), "pass None\n");
-  const std::string own(32, 'a');
-  const std::string recorded(32, 'b');
-  char line[256];
-  std::snprintf(line, sizeof line, moho::kChecksumMismatchFormat, 500, own.c_str(), recorded.c_str(), "Somebody");
-  const std::string differs = '"' + std::string(line) + '"';
-  EXPECT_EQ(judge(differs), "desync 500\n") << line;
-
-  // Of a stretch: what matches is no pass, and only a checksum that both sides have counts. The engine drops one that
-  // came too late, and says nothing that these tools read.
-  EXPECT_EQ(judge("\"\" 505 500:b"), "stretch None\n");
-  EXPECT_EQ(judge("\"\" 505 500:a"), "desync 500\n");
-  EXPECT_EQ(judge("\"\" 505 450:z"), "incomplete None\n");
-  EXPECT_EQ(judge("\"\" 499 500:b"), "incomplete None\n");
-  EXPECT_EQ(judge(differs + " 505 500:b"), "desync 500\n") << line;
-  EXPECT_EQ(judge("\"\" 1000 450:z end"), "incomplete None\n");
-  EXPECT_EQ(judge("\"\" 1000 450:z,500:b end"), "incomplete None\n") << "one that matches hides none that is missing";
-  EXPECT_EQ(judge("\"\" 1000 500:b,550:d end"), "stretch None\n") << "Other left at beat 500";
-}
-
-// With a type CMake does not see that a declared option was read, and the build would refuse it.
+/**
+ * With a type CMake does not see that a declared option was read, and the build would refuse it.
+ */
 TEST(
   Programs,
   AnOptionReachesConfigureWithoutItsType
@@ -707,37 +762,6 @@ TEST(
   );
 }
 
-// Most computers have a Python that cannot unpack FAF's replays. What is fetched for it runs on somebody's computer, so
-// only a file whose digest is in the list may come, and it goes into this checkout.
-TEST(
-  Programs,
-  AnOlderPythonGetsWhatItLacks
-)
-{
-  const std::string used = "  Python 3.9 cannot unpack zstd, so the package zstandard is used, in tmp/python\n";
-  const std::string rest = " --target <folder> --require-hashes --only-binary :all: --requirement "
-                           "cmake/launch/replays/requirements.txt\n";
-  const std::string uv = "  uv pip install --quiet --python /bin/python3" + rest;
-  const std::string folder = "tmp/python/zstandard-3.9-linux-x86-64-<digest>";
-  const std::string failed = "  zstandard-3.9-linux-x86-64-<digest> could not be fetched.\n"
-                             "A Python of 3.14 or newer needs no such package. To install one: get python\n"
-                             "  status 1\n";
-  EXPECT_EQ(
-    Case("python"),
-    "one that unpacks\n"
-    "an old one, with uv\n" +
-      used + uv + "  PYTHONPATH=" + folder + "\nwith pip, and a place of the user\n" + used +
-      "  /bin/python3 -m pip install --quiet --disable-pip-version-check" + rest + "  PYTHONPATH=" + folder +
-      ":/mine\na file with another digest\n" + used + uv + failed + "nothing that fetches\n" + used +
-      "  /bin/python3 has no pip, and uv is not installed. To install one of them: get uv\n" + failed +
-      "too old\n  The recorded games need Python 3.9 or newer, and /bin/python3 is 3.8. To install one: get python\n"
-      "  status 1\n"
-      "none\n  The recorded games need python3, which does not start here. To install it: get python3\n  status 1\n"
-  );
-}
-
-// Else a script fails somewhere in it, and nothing says that Python is the reason
-// (https://github.com/Draiget/scfa-re/issues/1014).
 TEST(
   Programs,
   AScriptStartsOnlyWithAPythonThatIsNewEnough
@@ -756,7 +780,9 @@ TEST(
   );
 }
 
-// All games of a run copy their points from the cache before the first one starts.
+/**
+ * All games of a run copy their points from the cache before the first one starts.
+ */
 TEST(
   Programs,
   ARunCopiesNoMorePointsThanItMay
@@ -773,7 +799,9 @@ TEST(
   );
 }
 
-// Points would take any space on the drive, or a game that starts from one would lose it.
+/**
+ * Points would take any space on the drive, or a game that starts from one would lose it.
+ */
 TEST(
   Programs,
   TheOldestPointGoesAndNoneInUse
@@ -793,7 +821,9 @@ TEST(
   );
 }
 
-// What somebody sets counts, and a word that is no number of them starts no build.
+/**
+ * What somebody sets counts, and a word that is no number of them starts no build.
+ */
 TEST(
   Programs,
   ThePointsTakeWhatAPersonAllows
@@ -808,83 +838,10 @@ TEST(
   }
 }
 
-// A run counts each copy of a point before it is written, and all of them take no more than their share of the free
-// disk. On macOS and Linux the system also stops a file at half of what is free, so that a fault of headless cannot
-// fill the disk. Windows has no such limit: there headless stops by itself, as on the others (KeyframeFileTests.cpp,
-// NeverReachesTheDiskOverItsLimit).
-TEST(
-  Programs,
-  ARunWritesNoMoreForItsPointsThanItMay
-)
-{
-  const auto started =
-    [](const std::string& name, [[maybe_unused]] const std::string& half, const std::string& limits) {
-#if SCFA_PLATFORM_WINDOWS
-    return name + ": no limit of the system " + limits + "\n";
-#else
-    return name + ": " + half + " SIG_IGN " + limits + "\n";
-#endif
-  };
-  const std::string tooLittle =
-    "it needs 20.0 MB, and of the 10.0 MB that a run may write for its points 10.0 MB are left";
-  const std::string leftForSecond =
-    "it needs 20.0 MB, and of the 25.0 MB that a run may write for its points 5.0 MB are left";
-  const std::string nothingLeft = "nothing is left of the 0.0 MB that a run may write for its points";
-  const std::string enough = started("enough", "5000000000", "1000000000:250000000");
-  const std::string copied = started("much was copied", "5000000000", "1097000000:31750000");
-  const std::string little = started("too little", "50000000", "saves none no point was saved: " + tooLittle);
-  const std::string share = started("another share", "50000000", "50000000:12500000");
-  const std::string noShare = started("no share", "5000000000", "saves none no point was saved: " + nothingLeft);
-  EXPECT_EQ(
-    PythonSays("replay_point.py"),
-    enough + enough + copied + copied + started("enough for one", "125000000", "25000000:10000000") +
-      started("enough for one", "125000000", "saves none no point was saved: " + leftForSecond) +
-      "Saved points: none new (game 1: " + leftForSecond +
-      "); this run wrote 20.0 MB for points, and may write 25.0 MB, 10% of the free disk\n" + little + little +
-      "Saved points: none new (game 0: " + tooLittle +
-      "; 1 more); this run wrote 0.0 MB for points, and may write 10.0 MB, 10% of the free disk\n" + share + share +
-      noShare + noShare + "Saved points: none new (game 0: " + nothingLeft +
-      "; 1 more); this run wrote 0.0 MB for points, and may write 0.0 MB, 0% of the free disk\n" +
-      started("others write too", "5000000000", "1000000000:499999950") +
-      started("a system without a limit", "5000000000", "1000000000:500000000")
-  );
-}
-
-// headless packs a point while it saves it and stops at its limit by itself, so each system saves them. The tools keep
-// one only when headless called it whole, and start from none that is damaged.
-TEST(
-  Programs,
-  OnlyAWholePointIsKeptAndUsed
-)
-{
-  const std::string damaged =
-    " 0 False [] the saved point 990-4.point.zst is damaged, so the game is played from its start\n";
-  EXPECT_EQ(
-    PythonSays("replay_keep.py"),
-    "asked: --keyframe-limits 100000000:50000000\n"
-    "whole: 990-5000.point.zst 8\n"
-    "  Saved points: 1 new; this run wrote 0.0 MB for points, and may write 100.0 MB, 10% of the free disk\n"
-    "not named by headless: 4 no point was saved: headless ended without a word about it\n"
-    "not finished: 4 no point was saved: headless has not finished it\n"
-    "another size than headless said: 3 no point was saved: it has 3 bytes and not the 4 that headless said\n"
-    "another file beside it: 5 no point was saved: in its folder is not one file but a.bin.header a.bin.zst\n"
-    "saved in the stretch: 4 no point was saved: it was saved at beat 1000, not before the stretch\n"
-    "no word of headless: 0 no point was saved: headless ended without a word about it\n"
-    "over the limit: 50000000 no point was saved: packed it is larger than 50000000 bytes\n"
-    "  Saved points: none new (game 1: packed it is larger than 50000000 bytes); this run wrote 50.0 MB for points, "
-    "and may write 100.0 MB, 10% of the free disk\n"
-    "the game differed before it: 4 no point was saved: the game differs from its recording before beat 991\n"
-    "a good point: 990 True ['from.point']\n"
-    "a damaged point:" +
-      damaged + "a cut point:" + damaged + "a point that is too long:" + damaged +
-      "a full disk: 0 False [] No space left on device, so the game is played from its start\n"
-      "as the player who stayed: None\n"
-      "as the player who had left: 1050\n"
-  );
-}
-
-// A stretch that the player did not mean would be searched for nothing, so each form gives the beats it says, and what
-// is no form, no beat or no stretch is refused before anything is built. `;` parts the words, as CMake does.
+/**
+ * A stretch that the player did not mean would be searched for nothing, so each form gives the beats it says, and what
+ * is no form, no beat or no stretch is refused before anything is built. `;` parts the words, as CMake does.
+ */
 TEST(
   Programs,
   AStretchIsReadInEachFormAndRefusedInAnyOther
@@ -1018,7 +975,9 @@ TEST(
   EXPECT_EQ(OnWindows("paths of FAF"), "//server/share/FA\nC:/Users/O\"Brien/FA\n");
 }
 
-// A link with the cache that fails is made again without it, and only that one decides.
+/**
+ * A link with the cache that fails is made again without it, and only that one decides.
+ */
 TEST(
   Programs,
   LinkAlsoWhenTheCacheIsDamaged
@@ -1041,8 +1000,10 @@ TEST(
   EXPECT_NE(text.find("The link failed: 1"), std::string::npos) << text;
 }
 
-// A name that is not found costs no error: the function is compiled as if no game had been recorded.
-// The best one that still fits the code: a profile of another program makes nothing faster.
+/**
+ * A name that is not found costs no error: the function is compiled as if no game had been recorded.
+ * The best one that still fits the code: a profile of another program makes nothing faster.
+ */
 TEST(
   Programs,
   TheGameTakesTheProfileThatFitsIt
@@ -1065,22 +1026,63 @@ TEST(
     ": TRUE\n"
     "  No profile is stored for this processor and appleclang-21: the release is built without one.\n"
     "Not released: beside /stored is no .matches, so nothing tells whether it still fits. "
-    "scfa profile --store writes both.\n"
+    "scfa profile --store --released writes both.\n"
     "  ends with 1\n"
+    "  90 % of the functions of /stored are found. At least 50 % are needed.\n"
     "  50 % of the functions of /stored are found. At least 50 % are needed.\n"
+    "  The profile has aged, below 90 %: the game takes some percent more time than with a new one. "
+    "How to record it: docs/reference/SWITCHES.md, \"Your own profile\".\n"
     "  49 % of the functions of /stored are found. At least 50 % are needed.\n"
-    "Not released: the profile has to be recorded again, with scfa profile and profile --store.\n"
+    "Not released: the profile has to be recorded again, with scfa profile and profile --store --released.\n"
     "  ends with 1\n"
+    "  89 % of the functions of /stored are found. At least 50 % are needed.\n"
+    "  The profile has aged, below 90 %: the game takes some percent more time than with a new one. "
+    "How to record it: docs/reference/SWITCHES.md, \"Your own profile\".\n"
+    "::warning title=The game's profile::89 % of the functions of /stored are found. The profile has aged, below 90 %: "
+    "the game takes some percent more time than with a new one. "
+    "How to record it: docs/reference/SWITCHES.md, \"Your own profile\".\n"
   );
 }
 
-// CMake's cache does not name a compiler that a toolchain file sets, and `profile` then found no llvm-profdata.
+TEST(
+  Programs,
+  AStoredProfileGetsTheNameThatAReleaseReads
+)
+{
+  std::string told;
+  for (const auto& [own, released] : std::vector<std::pair<std::string, std::string>>{
+         {"linux-x86-64-v3", "linux-x64"},
+         {"windows-x64", "windows-x64"},
+         {"windows-x86", "windows-x86"},
+         {"macos-apple-m4", "macos-arm64"}
+       }) {
+    for (const std::string& name : {own + "-clang-23", released}) {
+      told += "  cmake/pgo/headless-" + name + ".profdata\n  cmake/pgo/headless-" + name + ".matches\n";
+    }
+    told += "a release takes headless-" + released + ".profdata\n";
+  }
+  EXPECT_EQ(Case("store"), told);
+}
+
+/**
+ * CMake's cache does not name a compiler that a toolchain file sets, and `profile` then found no llvm-profdata.
+ */
 TEST(
   Programs,
   TheCountsAreReadByTheToolBesideTheCompiler
 )
 {
-  EXPECT_EQ(Case("recorder"), "<appleclang-21> </llvm/bin/clang++>\n<> <>\n/llvm/bin/llvm-profdata\n");
+  EXPECT_EQ(
+    Case("recorder"),
+    "<appleclang-21> </llvm/bin/clang++>\n<> <>\n/llvm/bin/llvm-profdata\n"
+    "915\n0\n"
+    "| Profile | Seconds of each round | Median |\n|---|---|---|\n"
+    "| stored | 91.5 100.0 90.0 | 91.5 |\n| own | 88.0 80.0 83.1 | 83.1 |\n\n"
+    "The own profile takes 9.1 % less time than the stored one.\n"
+    "| Profile | Seconds of each round | Median |\n|---|---|---|\n"
+    "| stored | 91.5 | 91.5 |\n| own | 92.0 | 92.0 |\n\n"
+    "The own profile takes 0.5 % more time than the stored one.\n"
+  );
 }
 
 TEST(
@@ -1093,11 +1095,22 @@ TEST(
   EXPECT_EQ(
     Case("share"),
     "100\n37\n0\n"
+    "[Beside /none.profdata is no .matches of its recording, or an empty one, so nothing tells whether it still fits "
+    "the code]\n"
+    "[]\n[]\n"
+    "[49 % of the functions of /a.profdata are found, and at least 50 % are needed: the others are compiled as if "
+    "nobody had measured them, so the game is slower than it could be]\n"
     "clang++|-DA=b c|-O2" +
       names + look + "/r/a.cpp\n" +                   //
       "clang++|-O2" + names + look + "a.cpp\n" +      //
       "clang++" + names + "|-O2" + look + "a.cpp\n" + //
-      "clang-cl|/nologo|/O2" + names + look + "a.cpp\n"
+      "clang-cl|/nologo|/O2" + names + "|-w|-fprofile-use=/new|-mllvm|-print-after=pgo-instr-use|-c|/Fox.obj|a.cpp\n" +
+      "TRUE FALSE FALSE\n"
+      "<digest> none\n"
+      "  keeps digest commit 70\nOFF OFF: 70\n"
+      "  keeps digest commit 70\nON OFF: 70\n"
+      "  keeps digest commit 70\nOFF ON: 70\n"
+      "ON ON: 70\n"
   );
 }
 
@@ -1119,7 +1132,9 @@ TEST(
   );
 }
 
-// The system's sin and cos are not the same everywhere: a game that calls them leaves the others' game.
+/**
+ * The system's sin and cos are not the same everywhere: a game that calls them leaves the others' game.
+ */
 TEST(
   Programs,
   OnlyABuildNobodyPlaysGoesWithoutTheMathCheck
@@ -1141,10 +1156,16 @@ TEST(
   for (const char* const mode : {"PLAY", "RELEASE", "TEST", ""}) {
     all += "counts, " + std::string(mode) + "\n" + needed;
   }
+  all += "hashes calls, Windows ON\n  says: A build that hashes calls: the math calls of headless are not checked. It "
+         "is not for "
+         "playing\n  scfa_client;check\nhashes calls, Windows OFF\n" +
+    needed;
   EXPECT_EQ(Case("math"), all);
 }
 
-// Clang names the early section otherwise than GCC, and a look that knows one name only stops each right game.
+/**
+ * Clang names the early section otherwise than GCC, and a look that knows one name only stops each right game.
+ */
 TEST(
   Programs,
   TheOrderIsReadInTheMapOfEachLinker
@@ -1162,8 +1183,10 @@ TEST(
   EXPECT_EQ(Case("starts"), expected);
 }
 
-// The oldest version counts and each newer one, a release candidate comes before its release, and a folder that is too
-// old hides none that is new enough. `scfa health` hears of each tool that is another one than the released game's.
+/**
+ * The oldest version counts and each newer one, a release candidate comes before its release, and a folder that is too
+ * old hides none that is new enough. `scfa health` hears of each tool that is another one than the released game's.
+ */
 TEST(
   Programs,
   ABuildTakesTheFirstToolThatIsNewEnough
@@ -1195,8 +1218,10 @@ TEST(
   );
 }
 
-// A Mac can have several Xcodes, and the active one is seldom the one with the game's compiler
-// (https://github.com/Draiget/scfa-re/issues/827).
+/**
+ * A Mac can have several Xcodes, and the active one is seldom the one with the game's compiler
+ * (https://github.com/Draiget/scfa-re/issues/827).
+ */
 TEST(
   Programs,
   ABuildFindsTheXcodeWithItsCompiler
@@ -1206,28 +1231,73 @@ TEST(
   const std::string inside = ".app/Contents/Developer";
   const std::string old = applications + "9" + inside;
   const std::string recent = applications + "10" + inside;
-  const std::string tools = "/Library/Developer/CommandLineTools";
-  const auto takes = [](const std::string& folder, const std::string& chosen) {
-    return "  " + folder + "/clang++, DEVELOPER_DIR=" + chosen + "\n";
+  const auto takes = [](const std::string& chosen) {
+    return "  /llvm/bin/clang++, DEVELOPER_DIR=" + chosen + "\n";
   };
   const auto changes = [&](const std::string& folder) {
     return "  NOTICE: NOTE: This build uses " + folder +
-      ": the active Xcode has Apple clang 1.0.0, and the build needs <pin>.\n" + takes(folder, folder);
+      ": the active Xcode has the macOS SDK 1.0.0, and the build needs <pin>.\n" + takes(folder);
   };
   const std::string stops =
-    "  FATAL_ERROR: The build needs Apple clang <pin> or newer, and this one is 1.0.0. To install it:\n"
+    "  FATAL_ERROR: The build needs a macOS SDK <pin> or newer, and this one is 1.0.0. To install it:\n"
     "  the newest Xcode, from the App Store or beside yours from https://xcodereleases.com\n";
+  // The newest Xcode is what does not fit a release here.
+  const std::string itsXcode =
+    " To install it:\n"
+    "  an Xcode with the macOS SDK <pin>, beside yours from https://xcodereleases.com, which names the SDK of each\n";
+  const auto stopsRelease = [&](const std::string& has) {
+    return "  FATAL_ERROR: A package with the version of a release is made with a macOS SDK <pin>, and this one is " +
+      has + "." + itsXcode;
+  };
+  const std::string fetches =
+    "  FATAL_ERROR: The build needs LLVM <llvm> or newer, and this one is 1.0.0. To install it:\n  scfa fetch\n";
   EXPECT_EQ(
     Case("xcodes"),
-    "<the active one of two>\n" + takes(old, "") + "<the other one of two>\n" + changes(old) +
-      "<both but not the active tools>\n" + changes(recent) + "<none of two>\n" + stops + takes(recent, "") +
-      "<a newer one is active>\n" + takes(recent, "") + "<a newer one beside one that is too old>\n" + changes(recent) +
-      "<one>\n" + takes(recent, "") + "<only Apple's tools>\n" + takes(tools, "") +
-      "<only Apple's tools, another version>\n" + stops + takes(tools, "")
+    "<the active one of two>\n" + takes("") + "<the other one of two>\n" + changes(old) +
+      "<both but not the active tools>\n" + changes(recent) + "<none of two>\n" + stops + takes("") +
+      "<a newer one is active>\n" + takes("") + "<a newer one beside one that is too old>\n" + changes(recent) +
+      "<a release, and a newer one is active>\n  NOTICE: NOTE: This build uses " + old +
+      ": the active Xcode has the macOS SDK 99.0.0, and the build needs <pin>.\n" + takes(old) +
+      "<a release, and only a newer one>\n" + stopsRelease("99.0.0") + takes("") +
+      "<a release, and only an older one>\n"
+      "  FATAL_ERROR: The build needs a macOS SDK <pin> or newer, and this one is 1.0.0." +
+      itsXcode + stopsRelease("1.0.0") + takes("") + "<one>\n" + takes("") + "<only Apple's tools>\n" + takes("") +
+      "<only Apple's tools, another version>\n" + stops + takes("") + "<an LLVM that is too old>\n" + fetches +
+      takes("")
   );
 }
 
-// CMake names an option that nobody reads only once in a folder. The compiler keeps its place in the cache.
+/**
+ * CMake keeps the compiler of a build folder for good: https://github.com/Draiget/scfa-re/issues/1090
+ */
+TEST(
+  Programs,
+  ABuildFolderKeepsOneCompiler
+)
+{
+  EXPECT_EQ(
+    Case("compilers"),
+    "the same: \na raise: --fresh\nthe system's, and one was fetched: --fresh\nthe system's: \n"
+    "an own LLVM, in one of Xcode: --fresh\nan own LLVM: \n"
+  );
+}
+
+TEST(
+  Programs,
+  ABuildFolderGetsTheNewNinja
+)
+{
+  EXPECT_EQ(
+    Case("ninjas"),
+    "/right/ninja, Ninja: \n/right/ninja, Visual Studio 17 2022: \n"
+    "/old/ninja, Ninja: -DCMAKE_MAKE_PROGRAM=/right/ninja\n/old/ninja, Visual Studio 17 2022: \n"
+    "/gone/ninja, Ninja: -DCMAKE_MAKE_PROGRAM=/right/ninja\n/gone/ninja, Visual Studio 17 2022: \n"
+  );
+}
+
+/**
+ * CMake names an option that nobody reads only once in a folder. The compiler keeps its place in the cache.
+ */
 TEST(
   Programs,
   AMisspeltOptionIsRefusedEachTime
@@ -1240,11 +1310,33 @@ TEST(
     "macos-arm64-test-configure: cmake;--preset;macos-arm64-test;-DOF_PLAY=mine;-Werror=unused-cli;-UOTHER;"
     "-DOTHER:BOOL=a=b;-DCMAKE_CXX_COMPILER=c\n"
     "release-linux-x64-configure: cmake;--fresh;--preset;release-linux-x64;-Werror=unused-cli;-DSCFA_MISSPELT=ON;"
-    "-DSCFA_PROCESSOR=v3\nrelease-linux-x64-build: \n"
+    "-DSCFA_PROCESSOR=v3\n"
+    "release-linux-x64-plan: cmake;-DBUILD=build/never-there/release-linux-x64;-P;cmake/ScfaCheckPlanPaths.cmake\n"
+    "release-linux-x64-build: \n"
   );
 }
 
-// Only Ninja's files say in which order a program is linked, and without them nobody can compare.
+/**
+ * Each build of the Mac app compiled the whole game again: https://github.com/Draiget/scfa-re/issues/848
+ */
+TEST(
+  Programs,
+  APackageKeepsTheObjectsOfTheSameCompiler
+)
+{
+  EXPECT_EQ(
+    Case("objects"),
+    "the first: --fresh, the settings go\nthe same again: , the settings go\n"
+    "with another setting: , the settings go\nanother compiler, and configure stops: --fresh, the settings go\n"
+    "the first compiler, after that: --fresh, the settings go\nthe same: , the settings go\n"
+    "a release: --fresh, the settings go\nthe same after a release: --fresh, the settings go\n"
+    "it cannot be asked: --fresh, the settings go\nagain: --fresh, the settings go\n"
+  );
+}
+
+/**
+ * Only Ninja's files say in which order a program is linked, and without them nobody can compare.
+ */
 TEST(
   Programs,
   NoReleaseGoesWithoutTheLookAtTheOrder
@@ -1275,8 +1367,10 @@ TEST(
   ) << "a game would be built without optimization after the second configure on Windows";
 }
 
-// A clone in WSL, used from Windows by its \\wsl.localhost path: CMake asked for the lock without an end, and the
-// command stood there for hours with a processor core at work.
+/**
+ * A clone in WSL, used from Windows by its \\wsl.localhost path: CMake asked for the lock without an end, and the
+ * command stood there for hours with a processor core at work.
+ */
 TEST(
   Programs,
   ADiskWithoutLocksIsRefusedAndNotAskedForever
@@ -1292,8 +1386,10 @@ TEST(
   EXPECT_FALSE(said.contains("never come back")) << said;
 }
 
-// Windows has no ThreadSanitizer, so `test races` hands itself over to the Linux in WSL. Where that lacks something it
-// starts nothing, says what to do and does not count as passed; a race found there fails it here.
+/**
+ * Windows has no ThreadSanitizer, so `test races` hands itself over to the Linux in WSL. Where that lacks something it
+ * starts nothing, says what to do and does not count as passed; a race found there fails it here.
+ */
 TEST(
   Programs,
   WhatWindowsCannotDoRunsInWslOrSaysWhy
@@ -1371,8 +1467,10 @@ TEST(
   EXPECT_EQ(of("the build of another command"), "  \"\"\n");
 }
 
-// It ended well without a word, as if it had looked at something. The list of files that are not clean is looked at in
-// any case: it can name a script that this change deletes.
+/**
+ * It ended well without a word, as if it had looked at something. The list of files that are not clean is looked at in
+ * any case: it can name a script that this change deletes.
+ */
 TEST(
   Programs,
   ScriptsSaysWhenNoneIsChanged
@@ -1391,8 +1489,10 @@ TEST(
   );
 }
 
-// Nobody can read tmp/logs while a workflow runs: its own log says how far a step is, and what runs when nothing moves
-// on.
+/**
+ * Nobody can read tmp/logs while a workflow runs: its own log says how far a step is, and what runs when nothing moves
+ * on.
+ */
 TEST(
   Programs,
   AWorkflowTellsAStepThatStandsFromOneThatWorks
@@ -1406,16 +1506,18 @@ TEST(
     );
   };
   const std::string working = log("ON");
-  const std::regex later("step: [2-5] of 9"); // a busy machine misses a second, and with it one of the steps
-  EXPECT_TRUE(std::regex_search(working, later) && working.contains("status 1")) << working;
+  EXPECT_TRUE(working.contains("step: 2 of 9, ") && working.contains("step: 3 of 9, ")) << working;
+  EXPECT_TRUE(working.contains("status 1")) << working;
   EXPECT_FALSE(working.contains("a_test_that_waits")) << working;
   const std::string standing = log("OFF");
   EXPECT_TRUE(standing.contains("step: 1 of 9, the same for ")) << standing;
   EXPECT_TRUE(standing.contains("what runs: a_test_that_waits") && standing.contains("status 1")) << standing;
 }
 
-// GitHub answers 504 for a while now and then. What is not there, or is another file, is not there the next time
-// either.
+/**
+ * GitHub answers 504 for a while now and then. What is not there, or is another file, is not there the next time
+ * either.
+ */
 TEST(
   Programs,
   AskAServerAgainThatRefusesForTheMoment
@@ -1430,6 +1532,11 @@ TEST(
     " a other, b 404, failure:  a: SHA256 other, expected 200  b: HTTP response code said error\n"
     " a 504, b 404, 1 s, a 504, 2 s, a 504, 4 s, a 504, 8 s, a 504, 16 s, a 504, failure:"
     "  b: HTTP response code said error  a: HTTP response code said error\n"
+    " newest: a 200, \"branch.lua\"\n"
+    " newest: a 503, 1 s, a broken, 2 s, a 200, \"branch.lua\"\n"
+    " newest: a 404, \"\"\n"
+    " newest: a 403, \"unset\"\n"
+    " newest: a 503, 1 s, a 503, 2 s, a 503, 4 s, a 503, 8 s, a 503, 16 s, a 503, \"unset\"\n"
     " 503 without a reason: ON\n"
     " 404 with 503 in a header: OFF\n"
     " a proxy's 403, which curl calls a broken connection: OFF\n"

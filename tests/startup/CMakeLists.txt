@@ -12,3 +12,15 @@ target_link_libraries(scfa_startup_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_startup_tests PROPERTIES FOLDER "Tests/Startup")
 add_test(NAME startup COMMAND scfa_startup_tests)
 set_tests_properties(startup PROPERTIES LABELS "Startup")
+
+# How a simulating PC's part starts on threads of the game (headless/SimulateInGame.cpp, issue #720), with a stand-in for
+# the game it plays. Linux and macOS build it in cmake/ScfaPosixClient.cmake.
+add_executable(scfa_simulate_in_game_tests EXCLUDE_FROM_ALL
+  SimulateInGameTests.cpp
+  ${CMAKE_SOURCE_DIR}/src/headless/LiveOptions.cpp
+)
+target_compile_definitions(scfa_simulate_in_game_tests PRIVATE SCFA_HEADLESS_LIVE=1)
+target_link_libraries(scfa_simulate_in_game_tests PRIVATE scfa_engine gtest_main)
+set_target_properties(scfa_simulate_in_game_tests PROPERTIES FOLDER "Tests/Startup")
+add_test(NAME simulate_in_game COMMAND scfa_simulate_in_game_tests)
+set_tests_properties(simulate_in_game PROPERTIES LABELS "Startup")

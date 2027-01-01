@@ -2,6 +2,8 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -9,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 const setonsScenario = `version = 3
@@ -196,7 +199,7 @@ func TestContentPolicy(t *testing.T) {
 
 func TestObservers(t *testing.T) {
 	m := testManager(t)
-	req := CreateRequest{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, Observers: []Observer{{Name: "Caster"}, {Referee: true}}, ObserverDelay: 120}
+	req := CreateRequest{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, Observers: []Observer{{Name: "Caster"}, {Referee: true}}}
 	mp, err := m.validate(&req)
 	if err != nil {
 		t.Fatal(err)
@@ -204,13 +207,18 @@ func TestObservers(t *testing.T) {
 	if req.Observers[1].Name != "Observer 2" || req.Observers[0].token == "" || req.Observers[0].token == req.Observers[1].token {
 		t.Fatalf("observers %+v", req.Observers)
 	}
-	l := &Lobby{ID: "l1", Control: "organiser", Seats: req.Seats, Observers: req.Observers, ObserverDelay: req.ObserverDelay, Hint: hintFor(1, 20)}
+	l := &Lobby{ID: "l1", Control: "organiser", Seats: req.Seats, Observers: req.Observers, ObserverDelay: 120, DelayFixed: true, Hint: hintFor(1, 20)}
 	text := matchFile(l, mp.File)
 	for _, want := range []string{"MatchObservers = { '" + req.Observers[0].token + "' }", "MatchReferees = { '" + req.Observers[1].token + "' }",
 		"MatchRules = { MinConnectionKBps = 165, ObserverDelaySeconds = 120 }"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("match file lacks %q:\n%s", want, text)
 		}
+	}
+	// Without a delay in the request the lobby option decides, so the match has no rule for it.
+	l.DelayFixed = false
+	if strings.Contains(matchFile(l, mp.File), "ObserverDelaySeconds") {
+		t.Error("a delay nobody asked for written as a rule")
 	}
 	if strings.Contains(matchFile(&Lobby{ID: "l2", Control: "player", Seats: req.Seats}, mp.File), "MatchObservers") {
 		t.Error("observers written for a lobby without any")
@@ -223,13 +231,178 @@ func TestObservers(t *testing.T) {
 		t.Errorf("an operator lobby with MinPlayers:\n%s", text)
 	}
 	for _, bad := range []CreateRequest{
-		{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, ObserverDelay: -1},
+		{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, ObserverDelay: new(float64)},
 		{Map: "scmp_009", Seats: []Seat{{Kind: "human"}}, Observers: make([]Observer, 33)},
 	} {
 		b := bad
+		if b.ObserverDelay != nil {
+			*b.ObserverDelay = -1
+		}
 		if _, err := m.validate(&b); err == nil {
 			t.Errorf("accepted %+v", bad)
 		}
+	}
+}
+
+func TestSpectatorDelay(t *testing.T) {
+	exact := 45.0
+	live := 0.0
+	for _, c := range []struct {
+		name    string
+		request *float64
+		option  any
+		delay   float64
+		fixed   bool
+	}{
+		{"nothing says", nil, nil, 600, false},
+		{"the option", nil, "300", 300, false},
+		{"live by the option", nil, "0", 0, false},
+		{"a number", nil, 120.0, 120, false},
+		{"not a delay", nil, "soon", 600, false},
+		{"not a number", nil, "NaN", 600, false},
+		{"below zero", nil, "-5", 600, false},
+		{"the request over the option", &exact, "300", 45, true},
+		{"live by the request", &live, "300", 0, true},
+	} {
+		options := map[string]any{}
+		if c.option != nil {
+			options[spectatorDelayOption] = c.option
+		}
+		delay, fixed := spectatorDelay(c.request, options)
+		if delay != c.delay || fixed != c.fixed {
+			t.Errorf("%s: %v, %v", c.name, delay, fixed)
+		}
+		if want := strconv.FormatFloat(c.delay, 'f', 0, 64); fixed && options[spectatorDelayOption] != want {
+			t.Errorf("%s: the lobby's options show %v", c.name, options[spectatorDelayOption])
+		}
+	}
+}
+
+// An organiser changes options in the lobby through the host, whose record of the lobby follows what its server took.
+func TestSetOptionsUpdatesTheLobby(t *testing.T) {
+	refuse := false
+	child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		if r.URL.Path != "/api/v1/ops/set_options" || !strings.Contains(string(body), "ScfaSpectatorDelay=") {
+			t.Errorf("the lobby's server got %s %s", r.URL.Path, body)
+		}
+		if refuse {
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	defer child.Close()
+	port, _ := strconv.Atoi(child.URL[strings.LastIndex(child.URL, ":")+1:])
+	m := testManager(t)
+	l := &Lobby{ID: "l1", State: "lobby", Options: map[string]any{"Victory": "sandbox"}, ObserverDelay: 600, restPort: port, restToken: "x"}
+	m.lobbies["l1"] = l
+	a := &api{token: "0123456789abcdef0123", m: m, maps: m.maps, procDir: t.TempDir(), hostName: "h"}
+	set := func(options string) {
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/lobbies/l1/api/v1/ops/set_options", strings.NewReader(`{"options": "`+options+`"}`))
+		a.proxy(httptest.NewRecorder(), r, "l1", "/api/v1/ops/set_options")
+	}
+	set("ScfaSpectatorDelay=0,Victory=demoralization")
+	if l.ObserverDelay != 0 || l.Options["Victory"] != "demoralization" {
+		t.Errorf("after the change: %v s, %v", l.ObserverDelay, l.Options)
+	}
+	refuse = true
+	set("ScfaSpectatorDelay=300")
+	if l.ObserverDelay != 0 || l.Options[spectatorDelayOption] != "0" {
+		t.Errorf("a refused change was taken: %v s, %v", l.ObserverDelay, l.Options)
+	}
+}
+
+// A player who runs the lobby changes its options in the game's own lobby: the host reads the delay in use from the
+// game's status, except where the request fixed it.
+func TestWatchFollowsTheGamesSpectatorDelay(t *testing.T) {
+	child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"phase": "game", "beat": 7, "observer_delay_seconds": 0, "seats": []}`)
+	}))
+	defer child.Close()
+	port, _ := strconv.Atoi(child.URL[strings.LastIndex(child.URL, ":")+1:])
+	m := testManager(t)
+	m.client = child.Client()
+	for _, c := range []struct {
+		fixed bool
+		want  float64
+	}{{false, 0}, {true, 600}} {
+		l := &Lobby{ID: "l1", State: "lobby", ObserverDelay: 600, DelayFixed: c.fixed, restPort: port, restToken: "x", done: make(chan struct{})}
+		go m.watch(l)
+		for i := 0; i < 100; i++ {
+			time.Sleep(50 * time.Millisecond)
+			m.mu.Lock()
+			beat := l.Beat
+			m.mu.Unlock()
+			if beat == 7 {
+				break
+			}
+		}
+		close(l.done)
+		m.mu.Lock()
+		if l.Beat != 7 || l.ObserverDelay != c.want {
+			t.Errorf("fixed %v: beat %d, %v s behind, want %v", c.fixed, l.Beat, l.ObserverDelay, c.want)
+		}
+		m.mu.Unlock()
+	}
+}
+
+func TestSettingsHaveTheSpectatorDelay(t *testing.T) {
+	const faf = `{"key": "Victory", "label": "Victory", "default": 1, "values": [{"key": "demoralization", "text": "Assassination"}]}`
+	const own = `{"key": "ScfaSpectatorDelay", "label": "Its own", "default": 2, "values": [{"key": "0", "text": "Off"}, {"key": "60", "text": "1 minute"}]}`
+	for name, c := range map[string]struct{ global, label, def string }{
+		"a server that doesn't describe it": {faf, "Spectator Delay", "600"},
+		"a server that does":                {faf + "," + own, "Its own", "60"},
+	} {
+		s, err := parseSettings([]byte(`{"lobby": {"globalOpts": [` + c.global + `]}}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, o := range s.Options {
+			if o.Key != spectatorDelayOption {
+				continue
+			}
+			n++
+			known := false
+			for _, v := range o.Values {
+				known = known || v.Key == o.Default
+			}
+			if o.Label != c.label || o.Default != c.def || !known {
+				t.Errorf("%s: %+v", name, o)
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s: %d times in the settings", name, n)
+		}
+	}
+}
+
+func TestAHostSaysItsGameVersionAndRefusesAnother(t *testing.T) {
+	s, err := parseSettings([]byte(`{"game_version": 3841, "lobby": {"globalOpts": [{"key": "Victory", "label": "Victory", "default": 1, "values": [{"key": "demoralization", "text": "Assassination"}]}]}}`))
+	if err != nil || s.GameVersion != 3841 {
+		t.Fatalf("the settings' game version: %d %v", s.GameVersion, err)
+	}
+	m := testManager(t)
+	m.pool = Pool{Enabled: true, Access: "open", CPUs: []int{0, 1}, MaxGames: 2, MaxPlayers: 8, LobbyMinutes: 5}
+	m.settings = &settingsSource{base: &s}
+	m.settings.version.Store(3841)
+	a := &api{token: "0123456789abcdef0123", m: m, maps: m.maps, procDir: t.TempDir(), hostName: "h", settings: m.settings}
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/host", nil)
+	req.Header.Set("Authorization", "Bearer "+a.token)
+	rec := httptest.NewRecorder()
+	a.ServeHTTP(rec, req)
+	if !strings.Contains(rec.Body.String(), `"game_version":3841`) {
+		t.Errorf("the host's answer: %s", rec.Body)
+	}
+	body := RequestBody{Player: "Ann", Map: "scmp_009", GameVersion: 3840}
+	if _, status, err := m.submitRequest(body, "198.51.100.1"); status != http.StatusConflict || !strings.Contains(fmt.Sprint(err), "3841") {
+		t.Errorf("players with other game data: %d %v", status, err)
+	}
+	seats := []Seat{{Seat: 1, Kind: "human", Name: "Ann", UID: 1}}
+	if text := matchFile(&Lobby{ID: "l1", Control: "player", Seats: seats, GameVersion: 3841}, "x"); !strings.Contains(text, "GameVersion = 3841") {
+		t.Errorf("the match doesn't hold its server to the version:\n%s", text)
+	}
+	if text := matchFile(&Lobby{ID: "l2", Control: "player", Seats: seats}, "x"); strings.Contains(text, "GameVersion") {
+		t.Errorf("a match that asks for no version:\n%s", text)
 	}
 }
 
@@ -315,5 +488,44 @@ func TestCORSOriginList(t *testing.T) {
 		if got := w.Header().Get("Access-Control-Allow-Origin"); got != want {
 			t.Errorf("origin %s: allowed %q, want %q", origin, got, want)
 		}
+	}
+}
+
+// Beats go on in a pause and the sim's ticks don't: the lobby carries the tick its server reports, and no tick at all
+// for a server that reports none.
+func TestWatchTakesTheGamesTick(t *testing.T) {
+	for _, c := range []struct {
+		status string
+		want   int
+	}{{`{"phase": "game", "beat": 7, "tick": 5}`, 5}, {`{"phase": "game", "beat": 7}`, 0}} {
+		child := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, c.status)
+		}))
+		port, _ := strconv.Atoi(child.URL[strings.LastIndex(child.URL, ":")+1:])
+		m := testManager(t)
+		m.client = child.Client()
+		l := &Lobby{ID: "l1", State: "lobby", restPort: port, restToken: "x", done: make(chan struct{})}
+		go m.watch(l)
+		for i := 0; i < 100; i++ {
+			time.Sleep(50 * time.Millisecond)
+			m.mu.Lock()
+			beat := l.Beat
+			m.mu.Unlock()
+			if beat == 7 {
+				break
+			}
+		}
+		close(l.done)
+		child.Close()
+		m.mu.Lock()
+		for name, v := range map[string]any{"lobby": l, "claim": claimLobbyOf(l)} {
+			var out map[string]any
+			b, _ := json.Marshal(v)
+			_ = json.Unmarshal(b, &out)
+			if tick, has := out["tick"]; has != (c.want != 0) || has && tick != float64(c.want) || out["beat"] != float64(7) {
+				t.Errorf("%s from %s: beat %v, tick %v", name, c.status, out["beat"], out["tick"])
+			}
+		}
+		m.mu.Unlock()
 	}
 }

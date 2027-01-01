@@ -12,15 +12,16 @@
 #
 # docs/development/BUILDING.md, "Settings", explains how to add a setting, a system, a processor and a mode.
 include_guard(GLOBAL)
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 
 # Who gets an option: everything that is compiled or linked, third-party code too; the engine and its libraries (engine);
 # the engine's own sources (own); every source of this repository, also of the libraries and tools without the engine
-# (ours); a few of the engine's (the event tables of the window code, Microsoft's Effects 11, FFmpeg, the software x87); the
-# programs and libraries that the engine is linked into (programs); the program that compares the software x87 (x87-digest).
-set(SCFA_compile_FOR everything engine own ours event-tables effects11 ffmpeg x87)
+# (ours); a few of the engine's (the event tables of the window code, the Lua interpreter, Microsoft's Effects 11, FFmpeg,
+# the software x87); the programs and libraries that the engine is linked into (programs); the program that compares the
+# software x87 (x87-digest).
+set(SCFA_compile_FOR everything engine own ours event-tables interpreter effects11 ffmpeg x87)
 set(SCFA_link_FOR everything programs x87-digest)
 
 function(_scfa_settings_wrong what why)
@@ -369,7 +370,21 @@ in scfa_played, or say why the pair goes without")
   endforeach()
 endfunction()
 
+function(_scfa_look_at_profiles)
+  scfa_glob_pattern(folder "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/pgo")
+  foreach(name IN LISTS ARGN)
+    if(name MATCHES "^(.*)\\.profdata$")
+      file(GLOB there "${folder}/${CMAKE_MATCH_1}*.profdata") # a compiler's name may stand behind it
+      if(NOT there)
+        _scfa_settings_wrong("fast.cmake" "cmake/pgo has no ${name}. To get it back: git checkout -- cmake/pgo. To go \
+without one, write \"-- <reason>\" in its place")
+      endif()
+    endif()
+  endforeach()
+endfunction()
+
 function(scfa_stored_profile)
+  _scfa_look_at_profiles(${ARGN})
   _scfa_keep_answers(stored-profile ${ARGN})
   _scfa_look_at_answers(stored-profile)
 endfunction()
@@ -499,7 +514,7 @@ function(scfa_processor_to_play out system architecture)
 endfunction()
 
 # Sets <out> to the name that the profile of a row has in cmake/pgo, whether it is there or not. The floor's is that of
-# the architecture, which every row above it takes when it has none of its own. The compiler, as appleclang-21, may stand
+# the architecture, which every row above it takes when it has none of its own. The compiler, as clang-<major>, may stand
 # behind the system: another one gives a function other counters, and finds none of its counts.
 function(scfa_processor_profile_name out name system)
   get_property(architecture GLOBAL PROPERTY "SCFA_PROCESSOR_${name}_ARCH")

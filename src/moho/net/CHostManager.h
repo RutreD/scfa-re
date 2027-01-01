@@ -17,8 +17,10 @@ namespace moho
   {
     fa::string mName;
 
-    // FA/Moho keep a back-link to a map node/iterator for O(1) erase from the tree.
-    // In lifted C++ we keep this as an opaque slot for parity/documentation.
+    /**
+     * FA/Moho keep a back-link to a map node/iterator for O(1) erase from the tree.
+     * In lifted C++ we keep this as an opaque slot for parity/documentation.
+     */
     void* mMapNodeBackLink{nullptr};
 
     /**
@@ -72,8 +74,10 @@ namespace moho
     fa::string& GetHostName(std::uint32_t host, fa::string& out);
 
   private:
-    // Forged Alliance uses 0x4C entries (Supreme Commander used 0x0C); FAF
-    // follows Forged Alliance.
+    /**
+     * Forged Alliance uses 0x4C entries (Supreme Commander used 0x0C); FAF
+     * follows Forged Alliance.
+     */
     static constexpr std::size_t kMaxEntriesFA = 0x4C;
     static constexpr std::size_t kMaxEntriesMoho = 0x0C;
     static constexpr std::size_t kMaxEntries = kMaxEntriesFA;

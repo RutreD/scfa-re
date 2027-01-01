@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <filesystem>
 #include <map>
 #include <set>
 #include <string>
@@ -50,13 +51,19 @@ namespace scfa::headless
     CReplayMoments(const CReplayMoments&) = delete;
     CReplayMoments& operator=(const CReplayMoments&) = delete;
 
-    /** Starts the file at `path`, replacing one there. False when it can't be written. */
-    [[nodiscard]] bool Open(const std::string& path);
+    /**
+     * Starts the file at `path`, replacing one there. False when it can't be written.
+     */
+    [[nodiscard]] bool Open(const std::filesystem::path& path);
 
-    /** Main thread, for each beat's packet: its finished units, and its score and nuclear launches when it has them. */
+    /**
+     * Main thread, for each beat's packet: its finished units, and its score and nuclear launches when it has them.
+     */
     void OnPacket(moho::SSyncData& packet, LuaPlus::LuaState* state);
 
-    /** The last line, at the replay's end. */
+    /**
+     * The last line, at the replay's end.
+     */
     void Finish();
 
   private:

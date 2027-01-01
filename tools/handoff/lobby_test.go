@@ -158,7 +158,8 @@ func TestLobbyHostAndJoin(t *testing.T) {
 	host := signedIn(t, l, hp)
 	joiner := signedIn(t, l, jp)
 
-	if err := host.Send(map[string]any{"command": "game_host", "title": "mpemu", "mod": "mpemu_localvault",
+	if err := host.Send(map[string]any{"command": "game_host", "access": "public", "options": []any{}, "version": 0,
+		"title": "mpemu", "mod": "mpemu_localvault",
 		"mapname": "SCMP_009", "visibility": "public", "enforce_rating_range": false}); err != nil {
 		t.Fatal(err)
 	}
@@ -371,6 +372,127 @@ func TestLobbyIceSessionAndReplay(t *testing.T) {
 		}
 		if value != "" && !strings.Contains(value, "127.0.0.1:") && name != "SCFA_ONLINE_TEST_UNIQUE_ID" {
 			t.Errorf("%s points off this machine's loopback: %q", name, value)
+		}
+	}
+}
+
+// A running game keeps the seat of a player whose connection is lost; restore_game_session gives it back without a
+// word, and the game's messages reach the new connection. Told that the player's game ended, the seat is gone for
+// good and the others drop their link.
+func TestLobbyRunningGameGivesASeatBack(t *testing.T) {
+	l := newLobby(t, LobbyOptions{FirstGameUID: 51})
+	var hostLog, joinLog seatLog
+	host := signedIn(t, l, hostLog.player(1, "Host"))
+	tokens, err := l.AddPlayer(joinLog.player(2, "Joiner"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	signIn := func() *FakeEngine {
+		t.Helper()
+		e := NewFakeEngine(tokens())
+		if err := e.SignIn(l.WebSocketURL()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(e.Close)
+		return e
+	}
+	restore := func(e *FakeEngine, uid int) {
+		t.Helper()
+		if err := e.Send(map[string]any{"command": "restore_game_session", "request_id": "r", "game_id": uid}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused := func(e *FakeEngine, reason string) {
+		t.Helper()
+		m, err := e.Next(wait, func(m map[string]any) bool { return m["command"] == "game_restore_failed" })
+		if err != nil || m["reason"] != reason {
+			t.Fatalf("game_restore_failed %v, want %s: %v", m, reason, err)
+		}
+	}
+	joiner := signIn()
+
+	_ = host.Send(map[string]any{"command": "game_host", "access": "public", "options": []any{}, "version": 0,
+		"title": "mpemu", "mod": "faf", "mapname": "SCMP_009", "visibility": "public", "enforce_rating_range": false})
+	_ = host.SendGame("GameState", "Lobby")
+	waitFor(t, "the host's lobby", func() bool { return len(hostLog.games()) == 1 })
+	restore(joiner, 51)
+	refused(joiner, "not_in_game")
+	_ = joiner.Send(map[string]any{"command": "game_join", "uid": 51})
+	if _, err := joiner.Next(wait, func(m map[string]any) bool { return m["command"] == "game_launch" }); err != nil {
+		t.Fatal(err)
+	}
+	_ = host.SendGame("GameState", "Launching")
+	playing, err := host.Next(wait, func(m map[string]any) bool { return m["state"] == "playing" })
+	if err != nil || playing["launched_at"] == nil {
+		t.Fatalf("the launched game is listed as %v: %v", playing, err)
+	}
+
+	// The joiner's game crashes: the game goes on, listed as playing to the next sign-in.
+	joiner.Close()
+	waitFor(t, "the lost connection", func() bool { return strings.Contains(joinLog.eventsText(), "keeps the player's seat") })
+	joiner = signIn()
+	list, err := joiner.Next(wait, func(m map[string]any) bool { return m["command"] == "game_info" && m["games"] != nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if games := list["games"].([]any); len(games) != 1 || games[0].(map[string]any)["state"] != "playing" {
+		t.Fatalf("game list %v", list)
+	}
+	restore(joiner, 50)
+	refused(joiner, "game_not_found")
+	restore(joiner, 51)
+	waitFor(t, "the seat", func() bool { return strings.Contains(joinLog.eventsText(), "has its seat in game 51 back") })
+	_ = joiner.SendGame("IceMsg", 1, "a new offer")
+	if ice, err := host.NextGame(wait, "IceMsg"); err != nil || args(ice)[1] != "a new offer" {
+		t.Fatalf("IceMsg after the return %v %v", ice, err)
+	}
+
+	// The host's crash ends nothing either.
+	host.Close()
+	waitFor(t, "the host's lost connection", func() bool { return strings.Contains(hostLog.eventsText(), "keeps the player's seat") })
+
+	// The end of the joiner's game is its own: no way back after it. The host is away, so the game goes on empty.
+	_ = joiner.SendGame("GameState", "Ended")
+	waitFor(t, "the end", func() bool {
+		games := joinLog.games()
+		return len(games) > 0 && games[len(games)-1].Str(0) == "Ended"
+	})
+	restore(joiner, 51)
+	refused(joiner, "not_in_game")
+}
+
+// A player whose game ended leaves the running game's others: they are told to drop the link, and the last one out
+// closes it.
+func TestLobbyEndOfAPlayersGame(t *testing.T) {
+	l := newLobby(t, LobbyOptions{FirstGameUID: 51})
+	var hostLog, joinLog seatLog
+	host := signedIn(t, l, hostLog.player(1, "Host"))
+	joiner := signedIn(t, l, joinLog.player(2, "Joiner"))
+	_ = host.Send(map[string]any{"command": "game_host", "access": "public", "options": []any{}, "version": 0,
+		"title": "mpemu", "mod": "faf", "mapname": "SCMP_009", "visibility": "public", "enforce_rating_range": false})
+	_ = host.SendGame("GameState", "Lobby")
+	waitFor(t, "the host's lobby", func() bool { return len(hostLog.games()) == 1 })
+	_ = joiner.Send(map[string]any{"command": "game_join", "uid": 51})
+	if _, err := joiner.Next(wait, func(m map[string]any) bool { return m["command"] == "game_launch" }); err != nil {
+		t.Fatal(err)
+	}
+	_ = host.SendGame("GameState", "Launching")
+	_ = host.SendGame("GameState", "Ended")
+	gone, err := joiner.NextGame(wait, "DisconnectFromPeer")
+	if err != nil || number(args(gone)[0]) != 1 {
+		t.Fatalf("DisconnectFromPeer %v %v", gone, err)
+	}
+	_ = joiner.SendGame("GameState", "Ended")
+	if _, err := joiner.Next(wait, func(m map[string]any) bool { return m["state"] == "closed" }); err != nil {
+		t.Fatalf("the empty game wasn't closed: %v", err)
+	}
+}
+
+// Every replay stream of a player is kept: a game that came back sends its own.
+func TestReplayFileOf(t *testing.T) {
+	for n, want := range map[int]string{1: "replay-2.scfareplay", 2: "replay-2-2.scfareplay", 3: "replay-2-3.scfareplay"} {
+		if got := replayFileOf("replay-2.scfareplay", n); got != want {
+			t.Fatalf("stream %d goes to %s, want %s", n, got, want)
 		}
 	}
 }

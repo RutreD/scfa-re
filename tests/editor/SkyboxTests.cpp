@@ -10,7 +10,9 @@ namespace
 {
   using scfa::editor::SkyboxState;
 
-  // As FAFME's ExportProceduralSkybox writes it (JsonUtility, pretty): one planet, two cirrus layers.
+  /**
+   * As FAFME's ExportProceduralSkybox writes it (JsonUtility, pretty): one planet, two cirrus layers.
+   */
   const char* const kFafme = R"({
     "Data": {
         "Position": {

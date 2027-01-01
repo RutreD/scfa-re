@@ -19,7 +19,9 @@
 
 namespace
 {
-  // "a", "é" (2 bytes), "€" (3 bytes), U+1F600 (4 bytes).
+  /**
+   * "a", "é" (2 bytes), "€" (3 bytes), U+1F600 (4 bytes).
+   */
   constexpr const char kMixed[] = "a\xC3\xA9\xE2\x82\xAC\xF0\x9F\x98\x80";
 
   [[nodiscard]] char Fold(
@@ -29,7 +31,9 @@ namespace
     return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
   }
 
-  /** '*' matches any run, '?' one character. */
+  /**
+   * '*' matches any run, '?' one character.
+   */
   [[nodiscard]] bool ReferenceMatch(
     const char* const t,
     const char* const p,
@@ -84,7 +88,9 @@ namespace
     }
   }
 
-  /** Some continuation of `t` matches `p`. */
+  /**
+   * Some continuation of `t` matches `p`.
+   */
   [[nodiscard]] bool ReferenceValidPrefix(
     const char* const t,
     const char* const p,
@@ -165,22 +171,105 @@ TEST(
   EXPECT_THROW((void)scfa::STR_Utf8SubString("abc", 4, 1), std::out_of_range);
 }
 
+/**
+ * Fixed bytes for the first and the last code point of each length: going there and back alone would hide two faults
+ * that cancel out.
+ */
 TEST(
   ScfaString,
-  EncodeDecodeRoundTripsEveryBmpUnit
+  EncodesAndDecodesTheEdgesOfEachLength
 )
 {
-  for (unsigned int code = 1; code <= 0xFFFFu; ++code) {
-    const wchar_t c = static_cast<wchar_t>(code);
-    char buffer[4]{};
-    char* const end = scfa::STR_EncodeUtf8Char(buffer, c, buffer + sizeof(buffer));
-    const std::ptrdiff_t length = end - buffer;
-    ASSERT_EQ(length, code < 0x80u ? 1 : (code < 0x800u ? 2 : 3)) << code;
-    wchar_t decoded = 0;
-    const char* const next = scfa::STR_DecodeUtf8Char(buffer, decoded);
-    ASSERT_EQ(static_cast<unsigned int>(decoded), code);
-    ASSERT_EQ(next, end) << code;
+  constexpr struct
+  {
+    char32_t codePoint;
+    const char* utf8;
+  } kEdges[] = {
+    {0x1, "\x01"},
+    {0x7F, "\x7F"},
+    {0x80, "\xC2\x80"},
+    {0x7FF, "\xDF\xBF"},
+    {0x800, "\xE0\xA0\x80"},
+    {0xD7FF, "\xED\x9F\xBF"},
+    {0xE000, "\xEE\x80\x80"},
+    {0xFFFF, "\xEF\xBF\xBF"},
+    {0x10000, "\xF0\x90\x80\x80"},
+    {0x1F600, "\xF0\x9F\x98\x80"},
+    {0x4E000, "\xF1\x8E\x80\x80"},
+    {0x10FFFF, "\xF4\x8F\xBF\xBF"},
+  };
+  for (const auto& [codePoint, utf8] : kEdges) {
+    SCOPED_TRACE(static_cast<unsigned int>(codePoint));
+    char buffer[5]{};
+    EXPECT_EQ(scfa::STR_EncodeUtf8Char(buffer, codePoint, buffer + 4), buffer + std::strlen(utf8));
+    EXPECT_STREQ(buffer, utf8);
+    char32_t decoded = 0;
+    EXPECT_EQ(scfa::STR_DecodeUtf8Char(utf8, decoded), utf8 + std::strlen(utf8));
+    EXPECT_EQ(static_cast<unsigned int>(decoded), static_cast<unsigned int>(codePoint));
   }
+}
+
+/**
+ * Halves of a surrogate pair included: one alone keeps its three bytes, as in a file name of Windows.
+ */
+template <class Unit>
+void EveryCodePointComesBack()
+{
+  for (char32_t codePoint = 1; codePoint <= 0x10FFFF; ++codePoint) {
+    const scfa::CodePointUnits<Unit> units{codePoint};
+    ASSERT_EQ(units.count, sizeof(Unit) == 2 && codePoint > 0xFFFF ? 2 : 1);
+    const Unit text[] = {units.data[0], units.data[1], Unit{}};
+    const fa::string utf8 = scfa::STR_UnitsToUtf8(text);
+    const std::size_t size = codePoint < 0x80 ? 1 : (codePoint < 0x800 ? 2 : (codePoint < 0x10000 ? 3 : 4));
+    ASSERT_EQ(utf8.size(), size) << static_cast<unsigned int>(codePoint);
+    ASSERT_TRUE(scfa::STR_Utf8ToUnits<Unit>(utf8.c_str()) == text) << static_cast<unsigned int>(codePoint);
+  }
+}
+
+TEST(
+  ScfaString,
+  EveryCodePointComesBackThroughUnitsOf16And32Bits
+)
+{
+  EveryCodePointComesBack<char16_t>();
+  EveryCodePointComesBack<char32_t>();
+  EveryCodePointComesBack<wchar_t>();
+}
+
+TEST(
+  ScfaString,
+  HalvesOfAPairJoinOnlyInTheirOrder
+)
+{
+  const auto throughUtf8 = [](const std::u16string& text) {
+    return std::string(scfa::STR_UnitsToUtf8(text.c_str()).view());
+  };
+  EXPECT_EQ(throughUtf8({0xD83D, 0xDE00}), "\xF0\x9F\x98\x80");
+  EXPECT_EQ(throughUtf8({0xD83D}), "\xED\xA0\xBD");
+  EXPECT_EQ(throughUtf8({0xDE00, 0xD83D}), "\xED\xB8\x80\xED\xA0\xBD");
+  EXPECT_EQ(
+    throughUtf8({0xD83D, 'a', 0xDE00}),
+    "\xED\xA0\xBD"
+    "a\xED\xB8\x80"
+  );
+  EXPECT_EQ(throughUtf8({0xD83D, 0xD83D, 0xDE00}), "\xED\xA0\xBD\xF0\x9F\x98\x80");
+}
+
+TEST(
+  ScfaString,
+  AValueThatIsNoCodePointBecomesTheReplacementCharacter
+)
+{
+  const char32_t text[] = {0x110000, 'a', 0xFFFFFFFF, 0};
+  EXPECT_EQ(
+    scfa::STR_UnitsToUtf8(text).view(),
+    "\xEF\xBF\xBD"
+    "a\xEF\xBF\xBD"
+  );
+  char32_t decoded = 0;
+  const char beyond[] = "\xF7\xBF\xBF\xBF";
+  EXPECT_EQ(scfa::STR_DecodeUtf8Char(beyond, decoded), beyond + 4);
+  EXPECT_EQ(static_cast<unsigned int>(decoded), 0xFFFDu);
 }
 
 TEST(
@@ -188,11 +277,13 @@ TEST(
   EncodeStopsAtTheLimit
 )
 {
-  char buffer[3]{};
-  EXPECT_EQ(scfa::STR_EncodeUtf8Char(buffer, L'\x20AC', buffer + 2), buffer);
-  EXPECT_EQ(scfa::STR_EncodeUtf8Char(buffer, L'\xE9', buffer + 1), buffer);
-  EXPECT_EQ(scfa::STR_EncodeUtf8Char(buffer, L'a', buffer), buffer);
-  EXPECT_EQ(scfa::STR_EncodeUtf8Char(buffer, L'a', nullptr), buffer + 1);
+  char buffer[4]{};
+  EXPECT_EQ(scfa::STR_EncodeUtf8Char(buffer, 0x1F600, buffer + 3), buffer);
+  EXPECT_EQ(scfa::STR_EncodeUtf8Char(buffer, 0x20AC, buffer + 2), buffer);
+  EXPECT_EQ(scfa::STR_EncodeUtf8Char(buffer, 0xE9, buffer + 1), buffer);
+  EXPECT_EQ(scfa::STR_EncodeUtf8Char(buffer, 'a', buffer), buffer);
+  EXPECT_EQ(buffer[0], '\0');
+  EXPECT_EQ(scfa::STR_EncodeUtf8Char(buffer, 'a', nullptr), buffer + 1);
 }
 
 TEST(
@@ -200,14 +291,28 @@ TEST(
   DecodeStopsAtATruncatedSequence
 )
 {
-  wchar_t c = 0;
-  const char truncated[] = "\xC3";
-  EXPECT_EQ(scfa::STR_DecodeUtf8Char(truncated, c), truncated + 1);
-  const char fourBytes[] = "\xF0\x9F\x98\x80";
-  EXPECT_EQ(scfa::STR_DecodeUtf8Char(fourBytes, c), fourBytes + 4);
-  const char plain[] = "z";
-  EXPECT_EQ(scfa::STR_DecodeUtf8Char(plain, c), plain + 1);
-  EXPECT_EQ(c, L'z');
+  constexpr struct
+  {
+    const char* text;
+    int taken;
+    unsigned int value;
+  } kCut[] = {
+    {"\xC3", 1, 0xC0},
+    {"\xE2", 1, 0x2000},
+    {"\xE2\x82", 2, 0x2080},
+    {"\xF0\x9F", 2, 0x1F000},
+    {"\xF0\x9F\x98", 3, 0x1F600},
+    {"\xF1", 1, 0x40000},
+    {"\xE2z", 1, 0x2000},
+    {"\x80", 1, 0xFF80}, // no first byte of a character
+    {"z", 1, 'z'},
+  };
+  for (const auto& [text, taken, value] : kCut) {
+    SCOPED_TRACE(value);
+    char32_t c = 0;
+    EXPECT_EQ(scfa::STR_DecodeUtf8Char(text, c), text + taken);
+    EXPECT_EQ(static_cast<unsigned int>(c), value);
+  }
 }
 
 TEST(
@@ -224,7 +329,9 @@ TEST(
 }
 
 #if SCFA_PLATFORM_WINDOWS
-// Added in our engine implementation (issue #833): a path's text is UTF-8; text that isn't is read in the code page.
+/**
+ * Added in our engine implementation (issue #833): a path's text is UTF-8; text that isn't is read in the code page.
+ */
 TEST(
   ScfaString,
   PathTextReadsUtf8ElseTheCodePage
@@ -232,6 +339,11 @@ TEST(
 {
   EXPECT_EQ(scfa::STR_PathTextToWide("C:/J\xC3\xBCrgen/\xD1\x8F"), std::wstring(L"C:/J\x00FCrgen/\x044F"));
   EXPECT_EQ(scfa::STR_PathTextToWide("C:/plain"), std::wstring(L"C:/plain"));
+  EXPECT_EQ(scfa::STR_PathTextToWide("C:/\xF0\x9F\x98\x80/a"), std::wstring(L"C:/\xD83D\xDE00/a"));
+  EXPECT_EQ(scfa::STR_PathTextToWide("C:/\xED\xA0\xBD\xED\xB8\x80/a"), std::wstring(L"C:/\xD83D\xDE00/a"))
+    << "a pair as versions before #1462 wrote it";
+  EXPECT_EQ(scfa::STR_PathTextToWide("C:/\xED\xA0\xBD/\xF0\x9F\x98\x80"), std::wstring(L"C:/\xD83D/\xD83D\xDE00"))
+    << "half of a pair alone, beside a whole one";
   EXPECT_TRUE(scfa::STR_PathTextToWide("").empty());
   EXPECT_TRUE(scfa::STR_PathTextToWide(nullptr).empty());
   const char* const codePageText = "C:/J\xFCrgen"; // not UTF-8: "ü" as code page 1252 writes it
@@ -504,10 +616,12 @@ TEST(
   EXPECT_EQ(scfa::STR_Replace(none, "x", "y", 1u), 0);
 }
 
-// Bug: STR_Replace calls a string replace that grows the buffer. fa::string::replace returns
-// false instead when the result does not fit the current capacity, and STR_Replace ignores
-// that: the text stays and the count still goes up. Minimal input: "xx" with "x" ->
-// "yyyyyyyyyy" gives "yyyyyyyyyyx" and 2.
+/**
+ * Bug: STR_Replace calls a string replace that grows the buffer. fa::string::replace returns
+ * false instead when the result does not fit the current capacity, and STR_Replace ignores
+ * that: the text stays and the count still goes up. Minimal input: "xx" with "x" ->
+ * "yyyyyyyyyy" gives "yyyyyyyyyyx" and 2.
+ */
 TEST(
   ScfaString,
   DISABLED_ReplaceGrowsPastTheCapacity

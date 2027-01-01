@@ -4,19 +4,24 @@
 
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <new>
 #include <string>
 #include <stdexcept>
 #include <typeinfo>
 
+#include "legacy/math/X87Math.h"
 #include "scfa/core/containers/ArchiveSerialization.h"
 #include "scfa/core/containers/String.h"
 #include "scfa/core/reflection/Reflection.h"
 #include "scfa/core/utils/Global.h"
+#include "scfa/core/utils/Logging.h"
 #include "moho/ai/CAiSiloBuildImpl.h"
+#include "moho/console/CConCommand.h"
 #include "moho/misc/StatItem.h"
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/script/CScriptObject.h"
+#include "moho/task/CTaskThread.h"
 #include "moho/unit/core/CWeaponAttributes.h"
 #include "moho/unit/core/UnitWeapon.h"
 #include "moho/unit/core/Unit.h"
@@ -32,21 +37,6 @@ namespace moho
 namespace
 {
   constexpr std::int32_t kHoldFireState = 1;
-
-  /**
-   * x87 `fld`/`fistp` conversion under the default control word: round to nearest-even, and the integer-indefinite
-   * value 0x80000000 for NaN or any value outside the int32 range (+inf included).
-   */
-  [[nodiscard]] std::int32_t RoundToFireClockTicks(
-    const float ticks
-  ) noexcept
-  {
-    constexpr float kInt32Bound = 2147483648.0f;
-    if (!(ticks >= -kInt32Bound && ticks < kInt32Bound)) {
-      return static_cast<std::int32_t>(0x80000000u);
-    }
-    return static_cast<std::int32_t>(std::nearbyint(ticks));
-  }
 
   template <class T>
   scfa::RRef MakeTrackedRef(
@@ -196,6 +186,83 @@ namespace moho
    */
   CFireWeaponTask::~CFireWeaponTask() {}
 
+  std::int32_t CFireWeaponTask::FireClock() const noexcept
+  {
+    if (const CTaskThread* const thread = mOwnerThread; thread != nullptr) {
+      int left = thread->mPendingFrames; // also on 32-bit, which begins no such wait but loads one from a saved game
+#if SCFA_ARCH_64BIT                      // sim_FireSleep
+      if (thread->mAsleep && thread->mSleepDue != 0u && thread->mStage != nullptr) {
+        left = thread->mStage->TimedPendingNow(thread);
+      }
+#endif
+      if (left > 1) {
+        return left; // only a wait for the next shot leaves this thread more than one frame
+      }
+    }
+    return mFireClock;
+  }
+
+  void CFireWeaponTask::RunNextStep()
+  {
+    mFireClock = FireClock();
+    mOwnerThread->SetPendingFrames(0);
+    if (mOwnerThread->mStaged) {
+      mOwnerThread->Unstage();
+    }
+  }
+
+#if SCFA_ARCH_64BIT // sim_FireSleep
+  bool sim_FireSleep = true;
+  namespace
+  {
+    TConVar<bool> gTConVar_sim_FireSleep(
+      "sim_FireSleep",
+      "A weapon's fire task leaves its unit's walk while it counts the steps to its next shot (sim_SubsetTimedWaits), "
+      "and while a loaded weapon has no target (sim_TaskSleep), until it gets one or is switched (same order, same "
+      "results).",
+      &sim_FireSleep
+    );
+
+    /**
+     * Whether a run of the task would change nothing until `UnitWeapon::SetTarget` or a switch of the weapon.
+     */
+    [[nodiscard]] bool WaitsForATarget(
+      const CFireWeaponTask& task
+    ) noexcept
+    {
+      const UnitWeapon* const weapon = task.mWeapon;
+      if (
+        task.mFireClock != 0 || weapon == nullptr || weapon->mEnabled == 0u ||
+        (weapon->mWeaponBlueprint && weapon->mWeaponBlueprint->ManualFire != 0u)
+      ) {
+        return false;
+      }
+      return weapon->mTarget.targetType == EAiTargetType::AITARGET_None ||
+        (weapon->mTarget.targetType == EAiTargetType::AITARGET_Entity && !weapon->mTarget.targetEntity.HasValue());
+    }
+
+    /**
+     * sim_TaskSleepCheck: a task that asked to sleep runs on, and must still have nothing to do unless it was woken.
+     */
+    [[gnu::noinline]] void CheckFireTaskAsleep(
+      const CFireWeaponTask& task
+    ) noexcept
+    {
+      if (WaitsForATarget(task)) {
+        return;
+      }
+      static int sReported = 0;
+      if (++sReported <= 20) {
+        scfa::Warnf(
+          "TASKSLEEP-CHECK: a fire task of unit 0x%08x has something to do without a wake",
+          task.mUnit != nullptr ? static_cast<unsigned>(task.mUnit->GetEntityId()) : 0u
+        );
+      }
+      task.mOwnerThread->mCheckAsleep = false;
+    }
+  } // namespace
+#endif
+
   /**
    * Services weapon-fire cooldown, checks target/weapon gates, and triggers a
    * weapon fire when the task is ready.
@@ -206,7 +273,39 @@ namespace moho
       mFireClock = static_cast<std::int32_t>(static_cast<std::uint32_t>(mFireClock) - 1u);
     }
 
+#if SCFA_ARCH_64BIT // sim_FireSleep
+    if (sim_FireSleep) {
+      // Until the clock has run out every run would only count it down: one wait, which ends with the clock's last
+      // step.
+      if (mFireClock > 1 && mFireClock < std::numeric_limits<std::int32_t>::max()) {
+        const std::int32_t steps = mFireClock;
+        mFireClock = 1;
+        return steps + 1;
+      }
+      if (mOwnerThread != nullptr && mOwnerThread->mCheckAsleep) {
+        CheckFireTaskAsleep(*this);
+      }
+    }
+#endif
+
     UnitWeapon* const weapon = mWeapon;
+#if SCFA_ARCH_64BIT
+    // Added in our engine implementation (task_WalkAheadNested): what the tests below read of the weapon, and of its
+    // target when the next step tests it.
+    if (weapon != nullptr && task_WalkAheadNested) {
+      const Entity* const target = mFireClock <= 1 && weapon->mTarget.targetType == EAiTargetType::AITARGET_Entity
+        ? weapon->mTarget.targetEntity.GetObjectPtr()
+        : nullptr;
+      const void* const notes[] = {
+        &weapon->mEnabled,
+        &weapon->mTarget.targetEntity,
+        &weapon->mWeaponBlueprint,
+        target,
+        target != nullptr ? &target->mVarDat.mIsDead : nullptr,
+      };
+      TaskWalkNote(notes);
+    }
+#endif
     if (!weapon || weapon->mEnabled == 0u) {
       return mFireClock != 0 ? 1 : -2;
     }
@@ -253,11 +352,16 @@ namespace moho
           // owner's mShotsAtTarget past AttackGroundTries and letting
           // CAcquireTargetTask report AAS_OverShotCount, which ends the attack
           // order before the Bomb weapon (slot 1) gets its run.
-          mFireClock = RoundToFireClockTicks(10.0f / rateOfFire);
+          mFireClock = fa::RoundToInt(10.0f / rateOfFire);
         }
       }
     }
 
+#if SCFA_ARCH_64BIT // sim_FireSleep
+    if (sim_FireSleep && WaitsForATarget(*this)) {
+      TaskSleepRequest(mOwnerThread);
+    }
+#endif
     return 1;
   }
 

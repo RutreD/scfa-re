@@ -38,15 +38,21 @@ namespace scfa::headless
     CReplayEffectOps();
     ~CReplayEffectOps();
 
-    /** Installs the hook; either path may be empty. The error when a file can't be written. */
+    /**
+     * Installs the hook; either path may be empty. The error when a file can't be written.
+     */
     [[nodiscard]] std::expected<void, std::string> Open(const std::string& countsPath, const std::string& recordPath);
     void OnBeat(int beat);
-    /** Removes the hook, closes the files and prints the summaries with `label`. */
+    /**
+     * Removes the hook, closes the files and prints the summaries with `label`.
+     */
     void Finish(const char* label);
 
   private:
     void FinishRecord(const char* label);
-    /** The recorder's next beat as one view's lane: its op count, its bytes. */
+    /**
+     * The recorder's next beat as one view's lane: its op count, its bytes.
+     */
     std::pair<std::uint32_t, std::uint32_t> TakeLane();
 
     std::FILE* mFile = nullptr;

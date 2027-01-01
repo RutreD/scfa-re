@@ -8,7 +8,10 @@ name: Check files
 # runs for each pull request, without a list of paths: a list would have to name every file that a rule reads, and a rule
 # whose file is missing there never says anything (https://github.com/Draiget/scfa-re/issues/825). The two jobs guard each
 # other: each fails when the other no longer runs for each pull request.
+# It runs for each push to master as well: a change that lands without a pull request would otherwise break the next one.
 on:
+  push:
+    branches: [master]
   pull_request:
   workflow_dispatch:
 
@@ -22,25 +25,50 @@ concurrency:
 cache-mode: read
 jobs:
   files:
-    if: github.repository == 'Draiget/scfa-re'
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: $/.github/actions/tools
+        with:
+          more: node
       - run: cmake -P cmake/launch/check-files.cmake
       # The real files with a mistake for each file, command and need, in memory: every one has to be found.
       - run: cmake -DPROVE=ON -P cmake/launch/check-files.cmake
+      # Each place where a platform could change a result has its mark, and docs/platforms the tables of the marks.
+      - uses: $/.github/actions/python
+      # A run by hand has no commit before it in its event. It is where this state left the default branch, and for a
+      # state of that branch itself the commit under it.
+      - id: before
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          COMPARED: repos/${{ github.repository }}/compare/${{ github.event.repository.default_branch }}...${{ github.sha }}
+          STATE: repos/${{ github.repository }}/commits/${{ github.sha }}
+        run: |-
+          if [ -z "$BEFORE" ]; then BEFORE=$(gh api "$COMPARED" --jq .merge_base_commit.sha); fi
+          if [ "$BEFORE" = "$GITHUB_SHA" ]; then BEFORE=$(gh api "$STATE" --jq '.parents[0].sha'); fi
+          echo "commit=$BEFORE" >> "$GITHUB_OUTPUT"
+      - run: python tools/docs/platforms.py check
+        env:
+          # No branch without a mark may come to those that this commit has. Without a commit here the check fails.
+          BASE_COMMIT: ${{ steps.before.outputs.commit }}
       # Changes that weaken a check, and ordinary ones: pr-guards.yml has to decide each rightly.
       - run: node .github/scripts/pr-guards.js
       # Comments that spread malware, and ordinary ones: scam-comments.yml has to tell them apart.
       - run: node .github/scripts/scam-comments.js
+      # The form for FAF Develop reports: playtest-labels.yml has to know each answer that gives a label.
+      - run: node .github/scripts/playtest-labels.js
+      # Which changes wait for the form of the game that people get, and the issue about master's builds of it.
+      - run: node .github/scripts/shipped-form.js
 
   # Their program alone, in the container of the Linux client: some of them ask the compiler and the shell of a build.
   rules:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
-    container: ubuntu:22.04@sha256:076e7bf82319619f28dd0aa9c02ab34b055ad37100395b4f49a2ffba04fb5e11
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
     steps:
       # git for the checkout, zstd for the caches the runner's own jobs compress with it.
       - run: apt-get update && apt-get install -y --no-install-recommends git ca-certificates zstd

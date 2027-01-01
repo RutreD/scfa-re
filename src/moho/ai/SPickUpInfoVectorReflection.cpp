@@ -181,8 +181,10 @@ void moho::register_VectorSPickUpInfoType()
   (void)preregister_VectorSPickUpInfoType();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   preregister_VectorSPickUpInfoType_37b846,
   moho::preregister_VectorSPickUpInfoType

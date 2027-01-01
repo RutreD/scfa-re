@@ -14,7 +14,9 @@ namespace scfa::editor
   {
     namespace field = scfa::editor::field;
 
-    /** The op's mode for a symmetry (its group and the order of its parts). */
+    /**
+     * The op's mode for a symmetry (its group and the order of its parts).
+     */
     [[nodiscard]] const char* OpMode(
       const Symmetry symmetry
     )
@@ -96,7 +98,9 @@ namespace scfa::editor
       return {};
     }
 
-    /** A grid over the map of `n x m` cells whose middles lie where they cover. */
+    /**
+     * A grid over the map of `n x m` cells whose middles lie where they cover.
+     */
     [[nodiscard]] field::Grid CellGrid(
       const int cellWidth,
       const int cellHeight,

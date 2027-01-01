@@ -122,6 +122,7 @@
   X(vkCreateComputePipelines)                                                                                          \
   X(vkCmdDispatch)                                                                                                     \
   X(vkCmdDrawIndirect)                                                                                                 \
+  X(vkCmdDrawIndexedIndirect)                                                                                          \
   X(vkCreateQueryPool)                                                                                                 \
   X(vkDestroyQueryPool)                                                                                                \
   X(vkCmdResetQueryPool)                                                                                               \
@@ -164,7 +165,9 @@
 
 namespace scfa::gal::vulkan
 {
-  /** The loaded entry points. One instance per process (the backend is a singleton). */
+  /**
+   * The loaded entry points. One instance per process (the backend is a singleton).
+   */
   struct Functions
   {
     HMODULE module = nullptr;
@@ -196,20 +199,28 @@ namespace scfa::gal::vulkan
     )
 #undef SCFA_VK_DECLARE
 
-    /** Loads vulkan-1.dll and the global functions; false when there is no Vulkan. */
+    /**
+     * Loads vulkan-1.dll and the global functions; false when there is no Vulkan.
+     */
     [[nodiscard]] bool LoadGlobal();
-    /** False when a required instance function is missing. */
+    /**
+     * False when a required instance function is missing.
+     */
     [[nodiscard]] bool LoadInstance(VkInstance instance);
     /**
      * The functions of a device that has Vulkan `version`, below 1.3 with stand-ins for what it lacks (Vulkan11.h);
      * false when a required one is missing.
      */
     [[nodiscard]] bool LoadDevice(VkDevice device, std::uint32_t version);
-    /** Added in our engine implementation (ren_RayTracing): false when a ray function is missing. */
+    /**
+     * Added in our engine implementation (ren_RayTracing): false when a ray function is missing.
+     */
     [[nodiscard]] bool LoadRay(VkDevice device);
     void Unload() noexcept;
   };
 
-  /** The process's Vulkan functions. */
+  /**
+   * The process's Vulkan functions.
+   */
   [[nodiscard]] Functions& Vk();
 } // namespace scfa::gal::vulkan

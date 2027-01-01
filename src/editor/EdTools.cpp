@@ -68,7 +68,9 @@ namespace scfa::editor
       {"N-way turn", 0, true},
     };
 
-    /** The symmetry mode's copies of the point (u, v) in [0, 1]; `n` for the N-way turn. */
+    /**
+     * The symmetry mode's copies of the point (u, v) in [0, 1]; `n` for the N-way turn.
+     */
     int SymmetryCopies(
       const int mode,
       const float u,
@@ -131,7 +133,9 @@ namespace scfa::editor
       }
     }
 
-    /** The mode's diagram: the map square, its mirror lines or turn centre, and one sample point's copies. */
+    /**
+     * The mode's diagram: the map square, its mirror lines or turn centre, and one sample point's copies.
+     */
     void DrawSymmetryIcon(
       ImDrawList* const draw,
       const int mode,
@@ -178,7 +182,9 @@ namespace scfa::editor
       }
     }
 
-    /** The panel's help: one line with the rest on hover (ui/EdHelp.cpp). */
+    /**
+     * The panel's help: one line with the rest on hover (ui/EdHelp.cpp).
+     */
     void Note(
       const char* const text
     )
@@ -186,7 +192,9 @@ namespace scfa::editor
       HelpNote(text);
     }
 
-    /** A title inside a section (the folding ones are Section, ui/EdControls): small dimmed capitals. */
+    /**
+     * A title inside a section (the folding ones are Section, ui/EdControls): small dimmed capitals.
+     */
     void SectionHeader(
       const char* const text
     )
@@ -203,7 +211,9 @@ namespace scfa::editor
       ImGui::PopStyleColor();
     }
 
-    /** A row of buttons, the chosen one marked, like the mockup's segmented buttons. */
+    /**
+     * A row of buttons, the chosen one marked, like the mockup's segmented buttons.
+     */
     void Segmented(
       const char* const* labels,
       const int count,
@@ -2189,7 +2199,7 @@ namespace scfa::editor
         ImVec2(points[i].x, end.y - 1.0f), points[i], points[i + 1], ImVec2(points[i + 1].x, end.y - 1.0f), fill
       );
     }
-    draw->AddPolyline(points, kSamples + 1, line, ImDrawFlags_None, 2.0f);
+    draw->AddPolyline(points, kSamples + 1, line, 2.0f);
     draw->AddRect(at, end, ImGui::GetColorU32(ImGuiCol_Border), rounding);
     if (ImGui::IsItemHovered()) {
       EdSetTooltip("The brush's strength across its middle: full in the middle, fading by the falloff to its edge.");
@@ -2578,7 +2588,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** "grass001" from "/env/evergreen/layers/grass001_albedo.dds"; "(empty)" for none. */
+    /**
+     * "grass001" from "/env/evergreen/layers/grass001_albedo.dds"; "(empty)" for none.
+     */
     std::string LayerLabel(
       const std::string& path
     )

@@ -3,23 +3,10 @@
 #pragma once
 
 /**
- * MSVC8-era `std::sort` (Dinkumware introsort), from the Forged Alliance binary.
+ * MSVC8's `std::sort` (introsort), because the order of elements that compare equal is part of the game: the AI's build
+ * placement, for one, walks the sorted result, and today's `std::sort` orders equal elements otherwise.
  *
- * This is not a convenience wrapper over the modern `std::sort`. Two sequences
- * that compare equal can therefore come out in a different order than `std::sort`
- * would produce, and the engine's AI build placement iterates the sorted result,
- * so the ordering is load-bearing.
- *
- * from the `SDepositCandidate` instantiation
- *
- * The driver's recursion picks the smaller partition to recurse into and loops
- * on the larger, which is what keeps stack depth logarithmic.
- *
- * A third instantiation, `scfa::RField` (20 bytes, `{const char* mName; ...}`,
- * sorted by `mName` via `strcmp`), is what `scfa::RType::Finish()` (Reflection.cpp)
- * uses to index reflected fields, and is the one that actually exercises the
- * `_Median` ninther upgrade the `SBuildTemplateInfo` instantiation's own citation
- * already flagged but this file didn't yet model (see `select_ninther` below):
+ * The driver recurses into the smaller partition and loops on the larger one, which keeps the stack depth logarithmic.
  */
 
 #include <cstddef>
@@ -30,7 +17,9 @@ namespace fa
 {
   namespace detail
   {
-    /** Below this many elements the sort switches to insertion sort. */
+    /**
+     * Below this many elements the sort switches to insertion sort.
+     */
     inline constexpr std::ptrdiff_t kInsertionSortMax = 32;
 
     /**
@@ -53,11 +42,8 @@ namespace fa
     }
 
     /**
-     * Orders `*a`, `*b`, `*c` so the median ends up in `*b`.
-     */
-    /**
-     * All of these, like VC8's `_Med3`, make the third compare-and-swap unconditionally, so this member does too. The
-     * predicate is called exactly three times.
+     * Orders `*a`, `*b`, `*c` so that the median ends up in `*b`. The third compare-and-swap is unconditional, as in
+     * VC8's `_Med3`: the predicate is called exactly three times.
      */
     template <class T, class Compare>
     void median3(
@@ -134,8 +120,7 @@ namespace fa
     }
 
     /**
-     * `std::rotate(first, middle, last)`: VC8 inlines this `first != middle && middle != last` guard at every call site
-     * and only then calls the out-of-line `_Rotate` above.
+     * `std::rotate(first, middle, last)`: nothing to do when either side is empty.
      */
     template <class T>
     void rotate(
@@ -150,18 +135,9 @@ namespace fa
     }
 
     /**
-     * VC8's `_Insertion_sort`: walks forward from the second element and
-     * rotates each one back over the run of predecessors that compare
-     * greater. An element that compares less than `*first` is rotated
-     * straight to the front; otherwise the scan back from the element
-     * stops at the first predecessor that does not compare greater and
-     * rotates the element into that hole. Both moves are `std::rotate`
-     * (`rotate` above), which is how VC8 wrote it: the compiler emits one
-     * out-of-line `_Rotate` per element type beside every one of these.
-     */
-    /**
-     * `.c`-confirmed classic GCD-cycle ("juggling") rotate: computes `gcd(range length, rotation amount)` via Euclid's
-     * algorithm, then walks that many independent element cycles.
+     * VC8's `_Insertion_sort`: walks forward from the second element and rotates each one back over the run of
+     * predecessors that compare greater. An element that compares less than `*first` goes straight to the front; for
+     * any other, the scan back stops at the first predecessor that does not compare greater.
      */
     template <class T, class Compare>
     void insertion_sort(
@@ -188,13 +164,8 @@ namespace fa
     }
 
     /**
-     * Sifts the value at `hole` down over `count` elements, then settles it
-     * upward - the classic Dinkumware two-phase form, which does one
+     * Sifts the value at `hole` down over `count` elements, then settles it upward: the two-phase form, which does one
      * comparison per level on the way down instead of two.
-     */
-    /**
-     * ("all-external-callees thunk") -- neither has any third-party callee at
-     * all; corrected to skip/cited-here
      */
     template <class T, class Compare>
     void adjust_heap(
@@ -386,13 +357,16 @@ namespace fa
   } // namespace detail
 
   /**
-   * MSVC8 `std::sort(first, last, comp)`.
+   * MSVC8's `std::sort(first, last, comp)`. The recursion budget starts at `last - first`.
    *
-   * The initial recursion budget is `last - first`.
-   */
-  /**
-   * For the `moho::SBuildTemplateInfo` instantiation this entry point is inlined into its caller --
-   * `CWldSession::GenerateBuildTemplates` calls the driver directly.
+   * GUARDED(sim-parity): items that compare equal come out in one order.
+   * - **Place:**
+   *   https://github.com/Draiget/scfa-re/blob/master/docs/platforms/order/containers-and-sorting.md#equal-items
+   * - **Differs:** each C++ library sorts them in its own.
+   * - **Right:** the order of the original game's library.
+   * - **Use:** fa::sort
+   * - **Never:** std::sort in the simulation, unless no two items can be equal.
+   * - **Test:** FaSort.KeyedSortIsAPermutationInKeyOrder; which equal item comes first only recorded games show
    */
   template <class T, class Compare>
   void sort(

@@ -12,7 +12,9 @@ namespace platform::touch
   class GriffHandle
   {
   public:
-    /// A stroke is drawn (`drawn`), or gone. Whether a new one began: it has a new number.
+    /**
+     * A stroke is drawn (`drawn`), or gone. Whether a new one began: it has a new number.
+     */
     bool Stroke(
       const bool drawn
     )
@@ -25,14 +27,18 @@ namespace platform::touch
       return began;
     }
 
-    /// The number of the stroke drawn now, or of the last.
+    /**
+     * The number of the stroke drawn now, or of the last.
+     */
     [[nodiscard]] int StrokeNumber() const
     {
       return mStroke;
     }
 
-    /// The handle of this frame of the screen's: `reading` whether a game's frames are read at all, `placed` whether
-    /// the game shows a handle, at `x`, `y`.
+    /**
+     * The handle of this frame of the screen's: `reading` whether a game's frames are read at all, `placed` whether
+     * the game shows a handle, at `x`, `y`.
+     */
     bool Place(
       const bool reading,
       const bool placed,
@@ -51,8 +57,10 @@ namespace platform::touch
       return true;
     }
 
-    /// The selection the handle was for is another one now, before a frame of the game's says so: there is none, also
-    /// for a stroke that begins at once.
+    /**
+     * The selection the handle was for is another one now, before a frame of the game's says so: there is none, also
+     * for a stroke that begins at once.
+     */
     void Drop()
     {
       mShown = false;
@@ -77,7 +85,9 @@ namespace platform::touch
     bool mShown = false;
     float mX = 0;
     float mY = 0;
-    /// A stroke is drawn, and its number, which the game's answers for it carry, in the 16 bits of its task.
+    /**
+     * A stroke is drawn, and its number, which the game's answers for it carry, in the 16 bits of its task.
+     */
     bool mStroking = false;
     int mStroke = 0;
   };

@@ -256,13 +256,17 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
       std::shared_ptr<GpuBuffer> result;
       std::shared_ptr<RenderTarget> atlas;
       bool failed = false;
-      // the spectrum the buffer holds
+      /**
+       * the spectrum the buffer holds
+       */
       float spectrumSeed = -1.0f;
       float spectrumWind = -100.0f;
       int spectrumHeight = -1;
       int spectrumLength = -1;
-      // the open-water field: one B8G8R8A8 texel per 2 x 2 unit block (red: how much of the open sea's waves the place
-      // has), made on the CPU with the shore field and turned into a texture when the ocean runs
+      /**
+       * the open-water field: one B8G8R8A8 texel per 2 x 2 unit block (red: how much of the open sea's waves the place
+       * has), made on the CPU with the shore field and turned into a texture when the ocean runs
+       */
       std::vector<std::uint32_t> fieldTexels;
       std::uint32_t fieldW = 0U;
       std::uint32_t fieldH = 0U;
@@ -299,8 +303,10 @@ float4 OceanCopyPS(float4 position : SV_Position) : SV_Target
       return t * t * (3.0f - 2.0f * t);
     }
 
-    // The wind sea as a directional JONSWAP spectrum, a Gaussian draw per wave number, scaled so that the significant
-    // height (four standard deviations of the surface) is the one asked for.
+    /**
+     * The wind sea as a directional JONSWAP spectrum, a Gaussian draw per wave number, scaled so that the significant
+     * height (four standard deviations of the surface) is the one asked for.
+     */
     std::vector<float> BuildSpectrum(
       const float seed,
       const float windAngle,
@@ -864,8 +870,10 @@ float4 ScfaOceanSurface(float2 xz, float footprint)
 
 )HLSL";
 
-    // The normal and whitecaps of the ocean, in a water pixel shader that has `N` (y up) and the grid's uv of the
-    // undisplaced surface (the vertex shader sets it before the ocean moves the vertex).
+    /**
+     * The normal and whitecaps of the ocean, in a water pixel shader that has `N` (y up) and the grid's uv of the
+     * undisplaced surface (the vertex shader sets it before the ocean moves the vertex).
+     */
     constexpr const char* kOceanPixelHlsl =
       "\n    float4 scfaOcean = float4(0.0, 0.0, 0.0, 0.0);"
       "\n    float2 scfaOceanXz = inV.mTexUV * waterGridParams.zw;"

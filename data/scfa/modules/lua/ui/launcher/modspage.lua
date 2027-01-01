@@ -8,6 +8,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
@@ -15,6 +16,11 @@ local C = Theme.Colors
 local Scale = Theme.Scale
 
 local kPageSize = 36
+-- The vault's orders (FafVault.cpp ModSearchUrl). A new mod has no reviews yet, so it is among the last of the best rated.
+local kVaultSorts = {
+    { '-reviewsSummary.lowerBound', Mark('Best rated') },
+    { '-latestVersion.createTime', Mark('Newest') },
+}
 
 local function Mods()
     return import('/lua/mods.lua')
@@ -191,7 +197,7 @@ end
 --- The page. Returns its view; view:Refresh() runs while the page shows.
 function Build(launcher, page)
     local view = { tab = 'local', vaultItems = {}, vaultPage = 1, vaultPages = 0, vaultTotal = 0,
-        typeByTab = { ['local'] = '', vault = '' }, localRows = {}, active = {}, installed = {},
+        typeByTab = { ['local'] = '', vault = '' }, vaultSort = kVaultSorts[1][1], localRows = {}, active = {}, installed = {},
         status = '', statusColor = C.subtle }
     launcher.modsView = view
 
@@ -202,7 +208,7 @@ function Build(launcher, page)
     local low = Theme.Low()
 
     -- Installed filters immediately. The vault sends its own type with Search.
-    view.search = Theme.TextField(page, low and 220 or 300, T('Search mods by name'), 'search', 60)
+    view.search = Theme.TextField(page, low and 220 or 300, T('Search mods by name or author'), 'search', 60)
     LayoutHelpers.AtLeftIn(view.search, page, 0)
     view.search.Top:Set(top)
     view.search:OnChange(function()
@@ -245,6 +251,26 @@ function Build(launcher, page)
     end, 'secondary', { icon = 'search', width = 120 })
     view.searchButton.Left:Set(function() return view.recommended.Right() + Scale(18) end)
     view.searchButton.Top:Set(view.search.Top)
+    -- The vault's order at the right of the tabs: a phone's row below has no room left.
+    view.sorts = {}
+    local afterSort = false
+    for index = table.getn(kVaultSorts), 1, -1 do
+        local value = kVaultSorts[index][1]
+        local choice = Theme.Choice(page, T(kVaultSorts[index][2]), low and 96 or 120, function()
+            if not view.searchJob then
+                view.vaultSort = value
+                view:SearchVault(1)
+            end
+        end)
+        choice.value = value
+        choice.selected = value == view.vaultSort
+        choice:Paint(false)
+        local after = afterSort
+        choice.Right:Set(function() return after and after.Left() - Scale(6) or page.Right() end)
+        LayoutHelpers.AtVerticalCenterIn(choice, view.tabs)
+        table.insert(view.sorts, choice)
+        afterSort = choice
+    end
 
     -- The list on the left, the details on the right.
     local listArea, details = Widgets.ListAndDetails(page, top, view.search, low and 340 or 400,
@@ -455,7 +481,8 @@ function Build(launcher, page)
         self.vaultSearched = true
         self.searchJob = FafLibrary_SearchMods({
             name = self.search.edit:GetText(), type = self.typeByTab.vault,
-            recommended = self.recommended.on and true or false, page = number, pageSize = kPageSize,
+            recommended = self.recommended.on and true or false, sort = self.vaultSort, page = number,
+            pageSize = kPageSize,
         })
         self.searchPage = number
         self.status, self.statusColor = T('Searching FAF\'s mod vault...'), C.accent
@@ -476,7 +503,7 @@ function Build(launcher, page)
             end
             local job, why = FafLibrary_InstallMod({ url = item.downloadUrl, uid = item.uid, name = item.name })
             if not job then
-                self.status, self.statusColor = T("Can't install it: %s", tostring(why)), C.bad
+                self.status, self.statusColor = T("Can't install it: %s", EngineSays(why)), C.bad
             else
                 self.installJob = job
                 self.installing = item
@@ -509,7 +536,7 @@ function Build(launcher, page)
                 self.selected = nil
             end
         else
-            self.status, self.statusColor = T("Can't remove it: %s", tostring(why)), C.bad
+            self.status, self.statusColor = T("Can't remove it: %s", EngineSays(why)), C.bad
         end
         self:Refresh()
     end
@@ -548,7 +575,7 @@ function Build(launcher, page)
                     LOG('LAUNCHER: mod vault page ' .. self.vaultPage .. ' of ' .. self.vaultPages .. ', ' ..
                         table.getn(job.items) .. ' mods')
                 else
-                    self.status = T('The search failed: %s', tostring(job and job.message or T('no answer')))
+                    self.status = T('The search failed: %s', EngineSays(job and job.message or T('no answer')))
                     self.statusColor = C.bad
                     WARN('LAUNCHER: ' .. self.status)
                 end
@@ -571,7 +598,7 @@ function Build(launcher, page)
                         C.good
                     LOG('LAUNCHER: mod installed: ' .. item.name .. ' in ' .. tostring(job.path))
                 else
-                    self.status = T('The install failed: %s', tostring(job and job.message or T('no answer')))
+                    self.status = T('The install failed: %s', EngineSays(job and job.message or T('no answer')))
                     self.statusColor = C.bad
                     WARN('LAUNCHER: ' .. self.status)
                 end
@@ -678,6 +705,14 @@ function Build(launcher, page)
                 choice.selected = selected
                 choice:Paint(false)
             end
+        end
+        for _, choice in self.sorts do
+            local selected = choice.value == self.vaultSort
+            if choice.selected ~= selected then
+                choice.selected = selected
+                choice:Paint(false)
+            end
+            Theme.SetVisible(choice, vault)
         end
         Theme.SetVisible(self.recommended, vault)
         Theme.SetVisible(self.searchButton, vault)

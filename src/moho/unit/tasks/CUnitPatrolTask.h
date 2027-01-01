@@ -72,13 +72,13 @@ namespace moho
      * Allocates one patrol-task object and forwards constructor arguments into
      * in-place construction.
      */
-    [[nodiscard]] static CUnitPatrolTask* Create(CCommandTask* dispatchTask, const void* goalPayload, bool inFormation);
+    static void Create(CCommandTask* dispatchTask, const void* goalPayload, bool inFormation);
 
     /**
      * Formation-instance allocation overload. Called by `IAiCommandDispatchImpl::DispatchTask` when the task dispatch
      * lane has an existing `IFormationInstance` to bind rather than a simple "in-formation" flag.
      */
-    [[nodiscard]] static CUnitPatrolTask*
+    static void
     CreateWithFormation(CCommandTask* dispatchTask, const void* goalPayload, IFormationInstance* formationInstance);
 
     /**
@@ -135,34 +135,48 @@ namespace moho
      */
     [[nodiscard]] Entity* EvaluatePatrolReclaimAttack();
 
-    /** Rebuilds the oriented world-space `mSearchBox` (moho::math::Box3f) covering the patrol leg. */
+    /**
+     * Rebuilds the oriented world-space `mSearchBox` (moho::math::Box3f) covering the patrol leg.
+     */
     void RecomputePatrolSearchBox();
 
   public:
-    // Navigator goal rectangle payload (copied from ctor goal argument).
+    /**
+     * Navigator goal rectangle payload (copied from ctor goal argument).
+     */
     SNavGoal mGoal;
     bool mMoving;      // task has an active navigator move in flight
     bool mNavStalled;  // navigator reported a stall on the current move
     bool mInFormation; // task is operating in formation-follow mode
     // World-space search box used for the patrol reclaim/attack query.
     moho::math::Box3f mSearchBox;
-    // Per-tick counter (incremented every tick; patrol-arrival gate uses > 3).
+    /**
+     * Per-tick counter (incremented every tick; patrol-arrival gate uses > 3).
+     */
     std::int32_t mTickCounter;
-    // Dispatch owner used to issue refuel/reclaim/attack/repair sub-tasks.
+    /**
+     * Dispatch owner used to issue refuel/reclaim/attack/repair sub-tasks.
+     */
     IAiCommandDispatchImpl* mDispatch;
 
-    // The patrol command this task is bound to - the queue-head command at
-    // construction time, and the leg-start reference every search-box rebuild
-    // resolves through `CUnitCommand::GetPosition`.
+    /**
+     * The patrol command this task is bound to - the queue-head command at
+     * construction time, and the leg-start reference every search-box rebuild
+     * resolves through `CUnitCommand::GetPosition`.
+     */
     CUnitCommand* mBoundCommand;
 
-    // Bound formation instance (null when patrolling without a formation).
+    /**
+     * Bound formation instance (null when patrolling without a formation).
+     */
     IFormationInstance* mFormationInstance;
 
-    // Per-army entity-membership node: an intrusive
-    // `EntitySetTemplate<Entity>` linked into `mUnit->mSim->mEntityDB`.
-    // The default ctor self-links this node and the arg ctor links it into the
-    // sim entity DB; it is NOT a goal-payload copy (the goal lives in mGoal).
+    /**
+     * Per-army entity-membership node: an intrusive
+     * `EntitySetTemplate<Entity>` linked into `mUnit->mSim->mEntityDB`.
+     * The default ctor self-links this node and the arg ctor links it into the
+     * sim entity DB; it is NOT a goal-payload copy (the goal lives in mGoal).
+     */
     EntitySetTemplate<Entity> mMembership;
   };
 } // namespace moho

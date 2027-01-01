@@ -15,7 +15,9 @@ namespace
   constexpr u128 kTop = u128{1} << 127;
   constexpr u128 kLowWord = ~u64{0};
 
-  /// Whether q * d + r = n * 2^128 and r < d. One pair (q, r) satisfies this, so it proves the division.
+  /**
+   * Whether q * d + r = n * 2^128 and r < d. One pair (q, r) satisfies this, so it proves the division.
+   */
   [[nodiscard]] constexpr bool IsExact(
     const u128 n,
     const u128 d
@@ -40,7 +42,9 @@ namespace
   static_assert(IsExact(~u128{0} - 1, ~u128{0}));
 } // namespace
 
-/// Words at every edge the algorithm branches on: zeros, ones, single bits and their neighbours.
+/**
+ * Words at every edge the algorithm branches on: zeros, ones, single bits and their neighbours.
+ */
 TEST(
   X87Division,
   EdgeWordsDivideExactly

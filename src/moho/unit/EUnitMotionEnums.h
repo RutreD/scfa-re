@@ -22,6 +22,20 @@ namespace moho
   enum EUnitMotionHorzEvent : std::int32_t;
 
   /**
+   * Vertical-motion event, reported to Lua as `OnMotionVertEventChange`.
+   *
+   * The Lua name table has exactly five entries.
+   */
+  enum EUnitMotionVertEvent : std::int32_t
+  {
+    UMVE_Top = 0,
+    UMVE_Bottom = 1,
+    UMVE_Up = 2,
+    UMVE_Down = 3,
+    UMVE_Hover = 4,
+  };
+
+  /**
    * Turn-sharpness hint computed by `CUnitMotion::CalcMoveAir` from the dot
    * product between the current heading and the desired-velocity direction,
    * and reported to Lua as `OnMotionTurnEventChange`.

@@ -15,7 +15,9 @@ namespace
 
   constexpr float kLeast = 30;
 
-  /// A part of a circle's line, from its right-most place on, clockwise on the screen or the other way.
+  /**
+   * A part of a circle's line, from its right-most place on, clockwise on the screen or the other way.
+   */
   [[nodiscard]] Line Arc(
     const float part,
     const float turn = 1,
@@ -67,7 +69,9 @@ TEST(
   EXPECT_TRUE(Through({{100, 100}, {500, 500}, {460, 560}, {60, 160}, {90, 110}}).Loops());
 }
 
-// The camera moved over the map it was drawn on: the same line elsewhere, with nothing left of the old one.
+/**
+ * The camera moved over the map it was drawn on: the same line elsewhere, with nothing left of the old one.
+ */
 TEST(
   GriffLasso,
   ALineDrawnAgainElsewhereIsTheSameLasso
@@ -87,7 +91,9 @@ TEST(
   EXPECT_NEAR(moved.Box().right, drawn.Box().right - 3000, 0.01f);
 }
 
-// A line to a place beside or behind the camera is on the screen only up to near the camera's plane.
+/**
+ * A line to a place beside or behind the camera is on the screen only up to near the camera's plane.
+ */
 TEST(
   GriffLasso,
   APlaceBehindTheCameraIsSeenAsFarAsTheCameraSees
@@ -106,7 +112,9 @@ TEST(
   EXPECT_FALSE(InSight(100, -50));
 }
 
-// What a finger does that draws a box: straight, around a corner, and back to make it smaller.
+/**
+ * What a finger does that draws a box: straight, around a corner, and back to make it smaller.
+ */
 TEST(
   GriffLasso,
   ABoxsDragIsNone

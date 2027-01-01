@@ -22,7 +22,9 @@
 #include "platform/sdl/TouchSdl.h"
 #include "platform/touch/HeldTip.h"
 
-// The window system's touch host (src/platform/sdl/TouchSdl.h).
+/**
+ * The window system's touch host (src/platform/sdl/TouchSdl.h).
+ */
 namespace host = platform::window::touch;
 
 namespace
@@ -51,8 +53,10 @@ namespace
     host::MouseButton(Coordinate(press, 2), Coordinate(press, 3) != 0, Coordinate(press, 0), Coordinate(press, 1));
   }
 
-  /// A hover tip that a finger held on the screen, which keeps the pointer where it is until the next finger, and whose
-  /// reading clicks nothing (on the game's thread).
+  /**
+   * A hover tip that a finger held on the screen, which keeps the pointer where it is until the next finger, and whose
+   * reading clicks nothing (on the game's thread).
+   */
   platform::touch::HeldTip gTip;
 
   void PressTouchButton(
@@ -91,8 +95,10 @@ namespace
     host::MouseWheel(moho::touch::task::SignedCoordinate(turn, 2), Coordinate(turn, 0), Coordinate(turn, 1));
   }
 
-  /// On the game's thread, which knows what is under the finger and the ghost: a tap on the UI is the UI's, and a ghost
-  /// under the UI is not there to be tapped. A mouse's click places the building, and a finger's only puts the ghost.
+  /**
+   * On the game's thread, which knows what is under the finger and the ghost: a tap on the UI is the UI's, and a ghost
+   * under the UI is not there to be tapped. A mouse's click places the building, and a finger's only puts the ghost.
+   */
   void TapNearGhost(
     const Argument places
   )
@@ -123,7 +129,9 @@ namespace
     moho::UI_CancelBuildDrag();
   }
 
-  /// Press and release in one task, so that they stay together.
+  /**
+   * Press and release in one task, so that they stay together.
+   */
   void ClickNear(
     const Argument places,
     const int button
@@ -148,17 +156,28 @@ namespace
     ClickNear(places, host::kButtonLeft);
   }
 
+  void MenuTap(
+    const Argument places
+  )
+  {
+    if (!moho::touch::menus::FingerStoppedList()) {
+      ClickNear(places, host::kButtonLeft);
+    }
+  }
+
   void RightClickNear(
     const Argument places
   )
   {
-    if (!gTip.ReadsTip()) {
+    if (!gTip.ReadsTip() && !moho::touch::menus::FingerStoppedList()) {
       ClickNear(places, host::kButtonRight);
     }
   }
 
-  /// On the game's thread: a finger's press that starts a drag goes where a tap's click would. Where a tap would click
-  /// nothing, a window's title, it stays where it landed: the title takes a drag.
+  /**
+   * On the game's thread: a finger's press that starts a drag goes where a tap's click would. Where a tap would click
+   * nothing, a window's title, it stays where it landed: the title takes a drag.
+   */
   void PressNear(
     const Argument places
   )
@@ -182,17 +201,25 @@ namespace
     host::TouchButton(host::kButtonLeft, true, static_cast<int>(targetX), static_cast<int>(targetY));
   }
 
-  /// Off every control, where the pointer goes when no finger is on the glass.
+  /**
+   * Off every control, where the pointer goes when no finger is on the glass.
+   */
   constexpr int kPointerAway = -1000;
 
-  /// How many fingers have come down: a leave that was given before the last of them has come too late.
+  /**
+   * How many fingers have come down: a leave that was given before the last of them has come too late.
+   */
   std::atomic<Argument> gFingersDown{0};
 
-  /// Whether the pointer's leave comes, and the one that waits while Griff holds the cursor (on the game's thread).
+  /**
+   * Whether the pointer's leave comes, and the one that waits while Griff holds the cursor (on the game's thread).
+   */
   moho::griff::tap::Leave gLeave;
 
-  /// The pointer leaves what it is over, as a mouse that leaves the window does, so that rollovers and tooltips go. A
-  /// building's ghost follows the pointer over the world, and stays with it.
+  /**
+   * The pointer leaves what it is over, as a mouse that leaves the window does, so that rollovers and tooltips go. A
+   * building's ghost follows the pointer over the world, and stays with it.
+   */
   void LeaveNow()
   {
     int x = 0;
@@ -203,8 +230,10 @@ namespace
     }
   }
 
-  /// On the game's thread, unless a finger has come since: whether the pointer leaves. It stays with the cursor Griff's
-  /// own clicks aim with while they run, which a finger lifted before they began would take away.
+  /**
+   * On the game's thread, unless a finger has come since: whether the pointer leaves. It stays with the cursor Griff's
+   * own clicks aim with while they run, which a finger lifted before they began would take away.
+   */
   [[nodiscard]] bool LeaveAsked(
     const Argument fingersDownThen
   )
@@ -226,10 +255,14 @@ namespace
     }
   }
 
-  /// When the last finger lifted, for the leave that its lift asked for.
+  /**
+   * When the last finger lifted, for the leave that its lift asked for.
+   */
   std::atomic<platform::touch::Millis> gLiftedAt{0};
 
-  /// The leave the last finger's lift asked for (PointerLeave), which a tip the finger held keeps back.
+  /**
+   * The leave the last finger's lift asked for (PointerLeave), which a tip the finger held keeps back.
+   */
   void PointerLeaveAfterLift(
     const Argument fingersDownThen
   )
@@ -239,8 +272,10 @@ namespace
     }
   }
 
-  /// A finger came: the pointer that stayed for a tip leaves first, ahead of what the finger sends. Griff's own clicks
-  /// move it themselves.
+  /**
+   * A finger came: the pointer that stayed for a tip leaves first, ahead of what the finger sends. Griff's own clicks
+   * move it themselves.
+   */
   void LetTipGo(
     const Argument /*unused*/
   )
@@ -258,7 +293,9 @@ void moho::touch::clicks::CursorFreed()
   }
 }
 
-/// On the game's thread, which knows the controls around the place.
+/**
+ * On the game's thread, which knows the controls around the place.
+ */
 void moho::touch::clicks::ClickNear(
   const float x,
   const float y,
@@ -348,6 +385,16 @@ void moho::touch::mouse::Tap(
 )
 {
   host::RunOnGameThread(&::Tap, Places(x, y, reach, smallSide));
+}
+
+void moho::touch::mouse::MenuTap(
+  const int x,
+  const int y,
+  const int reach,
+  const int smallSide
+)
+{
+  host::RunOnGameThread(&::MenuTap, Places(x, y, reach, smallSide));
 }
 
 void moho::touch::mouse::PressNear(

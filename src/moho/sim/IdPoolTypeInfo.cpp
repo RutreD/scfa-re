@@ -8,6 +8,7 @@
 
 #include "scfa/core/utils/Global.h"
 #include "moho/sim/IdPool.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace moho
@@ -90,8 +91,7 @@ namespace moho
 
   scfa::RRef IdPoolTypeInfo::NewRef()
   {
-    IdPool* const object = new (std::nothrow) IdPool();
-    return MakeReflectionRef(object, scfa::CachedLookup<moho::IdPool>(moho::IdPool::sType));
+    return scfa::NewObjectRef<IdPool>();
   }
 
   scfa::RRef IdPoolTypeInfo::CtrRef(

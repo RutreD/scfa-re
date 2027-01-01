@@ -12,8 +12,10 @@
 
 namespace
 {
-  // FAF's file as far as the hook sees it: its locals, and a panel 104 wide it puts where the player had it. A window
-  // `wide` units across at `scale`, with the tabs, 180 by 72 units, at its top centre.
+  /**
+   * FAF's file as far as the hook sees it: its locals, and a panel 104 wide it puts where the player had it. A window
+   * `wide` units across at `scale`, with the tabs, 180 by 72 units, at its top centre.
+   */
   constexpr const char* kFafsFile = R"(
     local function Value(first)
       local value = { [1] = first }
@@ -52,8 +54,10 @@ namespace
   class LuaMassFabs : public scfa_lua_tests::LuaFixture
   {
   protected:
-    /// Makes the panel in a window so wide at UI Scale `scale`, dragged to `saved` before; `left` and `top` are its
-    /// edges in units.
+    /**
+     * Makes the panel in a window so wide at UI Scale `scale`, dragged to `saved` before; `left` and `top` are its
+     * edges in units.
+     */
     void Panel(
       const std::string& wide,
       const std::string& scale,

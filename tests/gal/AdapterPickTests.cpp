@@ -10,7 +10,9 @@ namespace
   using scfa::gal::AdapterCandidate;
   using scfa::gal::PickAdapter;
 
-  // A laptop as the Vulkan loader often lists it: the integrated GPU first.
+  /**
+   * A laptop as the Vulkan loader often lists it: the integrated GPU first.
+   */
   std::vector<AdapterCandidate> Laptop()
   {
     return {

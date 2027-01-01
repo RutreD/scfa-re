@@ -12,14 +12,19 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.PrintWriter;
+import java.io.StringWriter;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -34,8 +39,36 @@ import java.util.zip.ZipOutputStream;
 final class Logs {
     private static final String TAG = "scfa";
     private static final int CRASH_REPORTS = 6;
+    private static final long MAX_JAVA_ERRORS_BYTES = 256L * 1024;
 
     private Logs() {}
+
+    private static File javaErrors(Context context) {
+        return new File(context.getFilesDir(), "java_errors.log");
+    }
+
+    static synchronized void recordError(Context context, String where, Throwable error) {
+        if (context == null || error == null) {
+            return;
+        }
+        try {
+            File file = javaErrors(context);
+            File parent = file.getParentFile();
+            if (parent != null && !parent.isDirectory()) {
+                parent.mkdirs();
+            }
+            boolean append = file.isFile() && file.length() < MAX_JAVA_ERRORS_BYTES;
+            String stamp = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.ROOT).format(new Date());
+            StringWriter sw = new StringWriter();
+            error.printStackTrace(new PrintWriter(sw));
+            String entry = "\n=== " + stamp + " [" + where + "] ===\n" + sw + "\n";
+            try (FileOutputStream out = new FileOutputStream(file, append)) {
+                out.write(entry.getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Throwable ignored) {
+            // Never throw while recording a diagnostic error.
+        }
+    }
 
     static File current(Context context) {
         return new File(new File(GameFiles.home(context), "logs"), "game.log");
@@ -53,7 +86,9 @@ final class Logs {
         return new File(context.getFilesDir(), "shared-logs");
     }
 
-    /** Before the engine starts: the last run's log becomes the previous one, which a start after a crash still has. */
+    /**
+     * Before the engine starts: the last run's log becomes the previous one, which a start after a crash still has.
+     */
     static synchronized void keepPrevious(Context context) {
         File current = current(context);
         File folder = current.getParentFile();
@@ -75,18 +110,27 @@ final class Logs {
             String failed = null;
             try {
                 zip = zipLogs(activity);
-            } catch (IOException e) {
-                Log.w(TAG, "the logs couldn't be zipped", e);
-                failed = String.valueOf(e.getMessage());
+            } catch (Exception t) {
+                Log.e(TAG, "the logs couldn't be zipped", t);
+                recordError(activity, "Logs.share", t);
+                failed = t.getClass().getSimpleName() + ": " + t.getMessage();
             }
             File shared = zip;
             String why = failed;
             activity.runOnUiThread(() -> {
-                if (activity.isDestroyed()) {
+                if (activity.isFinishing() || activity.isDestroyed()) {
                     return; // the player left meanwhile
                 }
                 if (shared != null) {
-                    activity.startActivity(Intent.createChooser(send(activity, shared), null));
+                    try {
+                        activity.startActivity(Intent.createChooser(send(activity, shared), null));
+                    } catch (Exception t) {
+                        Log.e(TAG, "couldn't open share sheet", t);
+                        recordError(activity, "Logs.startActivity", t);
+                        Toast.makeText(activity,
+                            activity.getString(R.string.logs_failed, t.getClass().getSimpleName() + ": " + t.getMessage()),
+                            Toast.LENGTH_LONG).show();
+                    }
                 } else {
                     Toast.makeText(activity, why != null ? activity.getString(R.string.logs_failed, why)
                         : activity.getString(R.string.no_logs), Toast.LENGTH_LONG).show();
@@ -98,7 +142,9 @@ final class Logs {
         }, "share logs").start();
     }
 
-    /** Keep client grants separate from Share log. Crash dumps and exit reports stay in the manual share. */
+    /**
+     * Keep client grants separate from Share log. Crash dumps and exit reports stay in the manual share.
+     */
     static File clientFolder(Context context) {
         return new File(context.getFilesDir(), "client-logs");
     }
@@ -127,7 +173,9 @@ final class Logs {
         return null;
     }
 
-    /** A zip of the logs and the ends there are, in place of the earlier ones; null when there are none. */
+    /**
+     * A zip of the logs and the ends there are, in place of the earlier ones; null when there are none.
+     */
     private static File zipLogs(Context context) throws IOException {
         File folder = shared(context);
         File[] earlier = folder.listFiles();
@@ -140,7 +188,7 @@ final class Logs {
             throw new IOException("can't make " + folder);
         }
         File engine = GameFiles.program(context).getParentFile();
-        List<File> files = new ArrayList<>(List.of(current(context), previous(context)));
+        List<File> files = new ArrayList<>(List.of(current(context), previous(context), javaErrors(context)));
         files.addAll(crashReports(engine));
         files.add(new File(engine, "scfa_diag.log"));
         files.addAll(lastDesync(current(context).getParentFile()));
@@ -153,28 +201,65 @@ final class Logs {
         return null;
     }
 
+    static String uniqueEntryName(String name, Set<String> usedNames) {
+        if (usedNames.add(name)) {
+            return name;
+        }
+        int dot = name.lastIndexOf('.');
+        String base = dot >= 0 ? name.substring(0, dot) : name;
+        String ext = dot >= 0 ? name.substring(dot) : "";
+        for (int n = 2; ; n++) {
+            String candidate = base + "_" + n + ext;
+            if (usedNames.add(candidate)) {
+                return candidate;
+            }
+        }
+    }
+
     private static boolean writeLogs(File zip, List<File> files, Context exits) throws IOException {
         int added = 0;
         byte[] buffer = new byte[64 * 1024];
+        Set<String> usedNames = new HashSet<>();
+        usedNames.add("exits.txt");
         try (ZipOutputStream out = new ZipOutputStream(new FileOutputStream(zip))) {
             for (File file : files) {
                 if (!file.isFile()) {
                     continue;
                 }
-                ZipEntry entry = new ZipEntry(file.getName());
-                entry.setTime(file.lastModified()); // its last line's: finds the run's end in exits.txt
-                // The engine may still write this run's log: the zip takes what is there now.
-                out.putNextEntry(entry);
-                try (InputStream in = new FileInputStream(file)) {
-                    for (int read; (read = in.read(buffer)) > 0; ) {
-                        out.write(buffer, 0, read);
-                    }
+                InputStream in;
+                try {
+                    in = new FileInputStream(file);
+                } catch (IOException e) {
+                    Log.w(TAG, "skipping unreadable log " + file, e);
+                    continue;
                 }
-                out.closeEntry();
-                ++added;
+                try (InputStream opened = in) {
+                    ZipEntry entry = new ZipEntry(uniqueEntryName(file.getName(), usedNames));
+                    entry.setTime(file.lastModified()); // its last line's: finds the run's end in exits.txt
+                    // The engine may still write this run's log: the zip takes what is there now.
+                    out.putNextEntry(entry);
+                    try {
+                        for (;;) {
+                            int read;
+                            try {
+                                read = opened.read(buffer);
+                            } catch (IOException e) {
+                                Log.w(TAG, "stopped reading log " + file, e);
+                                break;
+                            }
+                            if (read <= 0) {
+                                break;
+                            }
+                            out.write(buffer, 0, read);
+                        }
+                    } finally {
+                        out.closeEntry();
+                    }
+                    ++added;
+                }
             }
             if (exits != null) {
-                added += Exits.addTo(out, exits);
+                added += Exits.addTo(out, exits, usedNames);
             }
         }
         return added > 0;

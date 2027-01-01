@@ -35,7 +35,9 @@ namespace scfa::editor
       return a.contains(b);
     }
 
-    /** The grid as grey cells (its lowest black, its highest white), filling `size` x `size` pixels. */
+    /**
+     * The grid as grey cells (its lowest black, its highest white), filling `size` x `size` pixels.
+     */
     void DrawGrid(
       const field::Grid& grid,
       const float size

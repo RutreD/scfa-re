@@ -15,7 +15,9 @@ namespace
 {
   constexpr int kEndPlace = 15;
 
-  /// How many waypoints a straight part of a stroke has, its end's among them.
+  /**
+   * How many waypoints a straight part of a stroke has, its end's among them.
+   */
   [[nodiscard]] int Pieces(
     const float dx,
     const float dy,

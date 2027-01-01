@@ -16,7 +16,7 @@
 // - error numbers: LastError reports Winsock's (platform::net::error), per thread;
 // - a non-blocking connect under way fails with error::kWouldBlock (BSD: EINPROGRESS);
 // - an accepted socket inherits the listener's non-blocking mode and event selection;
-// - send never raises SIGPIPE (MSG_NOSIGNAL; SO_NOSIGPIPE on macOS).
+// - send never raises SIGPIPE (MSG_NOSIGNAL; on macOS SO_NOSIGPIPE too).
 
 #include "platform/Net.h"
 
@@ -149,7 +149,9 @@ namespace platform::net
       }
     }
 
-    /// Records errno as the thread's socket error and returns what a failed call returns.
+    /**
+     * Records errno as the thread's socket error and returns what a failed call returns.
+     */
     int Fail() noexcept
     {
       tLastError = WinsockErrorFromErrno(errno);
@@ -192,7 +194,9 @@ namespace platform::net
         return *sPoller;
       }
 
-      /// Whether any socket is selected: the re-arm calls skip the lock while none is.
+      /**
+       * Whether any socket is selected: the re-arm calls skip the lock while none is.
+       */
       [[nodiscard]] bool Active() const noexcept
       {
         return mCount.load(std::memory_order_acquire) != 0;
@@ -224,7 +228,9 @@ namespace platform::net
         return true;
       }
 
-      /// The accepted socket takes the listener's event and conditions, as in Winsock.
+      /**
+       * The accepted socket takes the listener's event and conditions, as in Winsock.
+       */
       void Inherit(
         const Socket listener,
         const Socket accepted
@@ -254,7 +260,9 @@ namespace platform::net
         }
       }
 
-      /// Ends every selection that signals `event`, before the event is closed.
+      /**
+       * Ends every selection that signals `event`, before the event is closed.
+       */
       void ForgetEvent(
         const EventHandle event
       )
@@ -275,7 +283,9 @@ namespace platform::net
         }
       }
 
-      /// Re-enables the selected conditions among `conditions` on `socket`.
+      /**
+       * Re-enables the selected conditions among `conditions` on `socket`.
+       */
       void Rearm(
         const Socket socket,
         const long conditions
@@ -437,12 +447,8 @@ namespace platform::net
       }
     }
 
-    constexpr int kSendFlags =
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket
-      MSG_NOSIGNAL;
-#else
-      0; // macOS: SO_NOSIGPIPE, set by OpenSocket and Accept
-#endif
+    // On macOS beside SO_NOSIGPIPE (OpenSocket, Accept), which it refuses once the other side has closed.
+    constexpr int kSendFlags = MSG_NOSIGNAL;
 
     void NoSigPipe(
       [[maybe_unused]] const Socket socket

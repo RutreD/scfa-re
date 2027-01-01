@@ -55,7 +55,9 @@ namespace scfa::remote::client
     return "?";
   }
 
-  /** Plan WP10.9, WPR.14: the view buffer (InterpBuffer.h) as the network driver last left it. */
+  /**
+   * Plan WP10.9, WPR.14: the view buffer (InterpBuffer.h) as the network driver last left it.
+   */
   struct SServerInterpSnapshot
   {
     bool on = false;         // `net_ClientInterp`
@@ -71,7 +73,9 @@ namespace scfa::remote::client
     std::uint64_t catchUps = 0;
   };
 
-  /** Added in our engine implementation: the own-unit predictor's counts (OwnUnitPredictor.h SPredictStats). */
+  /**
+   * Added in our engine implementation: the own-unit predictor's counts (OwnUnitPredictor.h SPredictStats).
+   */
   struct SServerPredictSnapshot
   {
     bool on = false;
@@ -109,14 +113,18 @@ namespace scfa::remote::client
     using Clock = std::chrono::steady_clock;
     static constexpr int kWindowSeconds = 5;
 
-    /** The process's meter. */
+    /**
+     * The process's meter.
+     */
     [[nodiscard]] static CServerLaneMeter& Get()
     {
       static CServerLaneMeter meter;
       return meter;
     }
 
-    /** A new game: everything from zero. */
+    /**
+     * A new game: everything from zero.
+     */
     void Reset()
     {
       const std::lock_guard lock(mMutex);
@@ -133,7 +141,9 @@ namespace scfa::remote::client
       mPredict = {};
     }
 
-    /** Plan WP10.9: the view buffer's state, after each view and each beat the session takes. */
+    /**
+     * Plan WP10.9: the view buffer's state, after each view and each beat the session takes.
+     */
     void RecordInterp(
       const SServerInterpSnapshot& interp
     )
@@ -142,7 +152,9 @@ namespace scfa::remote::client
       mInterp = interp;
     }
 
-    /** The own-unit predictor's counts, after each view and each beat the session takes. */
+    /**
+     * The own-unit predictor's counts, after each view and each beat the session takes.
+     */
     void RecordPredict(
       const SServerPredictSnapshot& predict
     )
@@ -151,7 +163,9 @@ namespace scfa::remote::client
       mPredict = predict;
     }
 
-    /** Plan WP9.3: the effects the client holds after a view, and its effect ops applied and skipped so far. */
+    /**
+     * Plan WP9.3: the effects the client holds after a view, and its effect ops applied and skipped so far.
+     */
     void RecordEffects(
       const std::uint64_t held,
       const std::uint64_t applied,
@@ -164,7 +178,9 @@ namespace scfa::remote::client
       mEffectsSkipped = skipped;
     }
 
-    /** One view's bytes by lane, as taken at `now`. */
+    /**
+     * One view's bytes by lane, as taken at `now`.
+     */
     void Record(
       const std::array<std::uint64_t, kServerLaneCount>& bytes,
       const Clock::time_point now = Clock::now()
@@ -184,7 +200,9 @@ namespace scfa::remote::client
       }
     }
 
-    /** The totals, and the rate over the last whole seconds (the one under way left out). */
+    /**
+     * The totals, and the rate over the last whole seconds (the one under way left out).
+     */
     [[nodiscard]] SServerLaneSnapshot Snapshot(
       const Clock::time_point now = Clock::now()
     )
@@ -225,7 +243,9 @@ namespace scfa::remote::client
     CServerLaneMeter(const CServerLaneMeter&) = delete;
     CServerLaneMeter& operator=(const CServerLaneMeter&) = delete;
 
-    /** Empties the buckets of the seconds since the last one seen (a bucket is reused every kWindowSeconds + 1). */
+    /**
+     * Empties the buckets of the seconds since the last one seen (a bucket is reused every kWindowSeconds + 1).
+     */
     void Roll(
       const std::int64_t second
     )

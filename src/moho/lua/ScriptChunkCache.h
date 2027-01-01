@@ -6,6 +6,7 @@
 
 #include "legacy/containers/String.h"
 #include "legacy/containers/Vector.h"
+#include "scfa/core/streams/MemBufferStream.h"
 
 struct lua_State;
 
@@ -28,7 +29,9 @@ namespace moho
     ScriptChunkCacheBatch& operator=(const ScriptChunkCacheBatch&) = delete;
   };
 
-  /** Whether this thread is in a ScriptChunkCacheBatch and the cache is on. */
+  /**
+   * Whether this thread is in a ScriptChunkCacheBatch and the cache is on.
+   */
   [[nodiscard]] bool SCR_ScriptChunkCacheActive();
 
   /**
@@ -44,12 +47,21 @@ namespace moho
   void SCR_PrecompileScripts(const fa::vector<fa::string>& mountedPaths);
 
   /**
+   * Added in our engine implementation (`res_PrecompileScripts`): the text of the script at `diskPath`, ended with a
+   * newline, when a helper has read it for this thread's batch and it wasn't taken before; else an empty buffer, and
+   * the caller reads the file.
+   */
+  [[nodiscard]] scfa::MemBuffer<const char> SCR_TakePrecompiledText(std::string_view diskPath);
+
+  /**
    * Added in our engine implementation (res_UiScriptChunkCache): opens a batch on this thread (the main thread, which
    * runs the user interface's scripts) that stays open, on a cache file of its own.
    */
   void SCR_BeginUiScriptChunkCache();
 
-  /** Writes what the main thread's batch compiled, once it has compiled nothing for a few seconds, or at once with
-   * `now`. */
+  /**
+   * Writes what the main thread's batch compiled, once it has compiled nothing for a few seconds, or at once with
+   * `now`.
+   */
   void SCR_FlushUiScriptChunkCache(bool now);
 } // namespace moho

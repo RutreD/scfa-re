@@ -10,16 +10,24 @@ namespace moho::environment
   namespace
   {
     constexpr float kPi = 3.14159265358979f;
-    /** A light is fading out under this height, taken against the sun's height at noon. */
+    /**
+     * A light is fading out under this height, taken against the sun's height at noon.
+     */
     constexpr float kHorizonBand = 0.3f;
-    /** The lowest the light's direction goes, as a sine: lower and shadows run across the whole map. */
+    /**
+     * The lowest the light's direction goes, as a sine: lower and shadows run across the whole map.
+     */
     constexpr float kLowestLight = 0.17f;
-    // How bright level ground stays against noon, as the eye sees it: with the sun at the horizon, and with the
-    // sun a good way up. The sky makes up what the sun loses down to these.
+    /**
+     * How bright level ground stays against noon, as the eye sees it: with the sun at the horizon, and with the
+     * sun a good way up. The sky makes up what the sun loses down to these.
+     */
     constexpr float kDuskLight = 0.6f;
     constexpr float kLowSunLight = 0.85f;
-    // How much of the hour's colour that made-up sky light carries: the rest is white, as a sky's light is paler
-    // than the low sun's or the moon's.
+    /**
+     * How much of the hour's colour that made-up sky light carries: the rest is white, as a sky's light is paler
+     * than the low sun's or the moon's.
+     */
     constexpr float kSkyTint = 0.6f;
 
     [[nodiscard]] float Smooth(
@@ -60,7 +68,9 @@ namespace moho::environment
       return x;
     }
 
-    /** 0 to 1 from a hash. */
+    /**
+     * 0 to 1 from a hash.
+     */
     [[nodiscard]] float Unit(
       const std::uint32_t x
     ) noexcept
@@ -85,15 +95,17 @@ namespace moho::environment
 
   namespace
   {
-    // The film curve of the HDR pass and the modern lighting, and the level its shares are worked out at: the
-    // brightness automatic exposure brings a frame to.
-    constexpr float kFilmLevel = 0.1f;
+    /**
+     * The film curve of the HDR pass (HdrShader.h), and the level its shares are worked out at: the brightness
+     * automatic exposure brings a frame to (ren_HdrAutoKey).
+     */
+    constexpr float kFilmLevel = 0.065f;
 
     [[nodiscard]] float Film(
       const float x
     ) noexcept
     {
-      return std::min((x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f), 1.0f);
+      return std::min(x * (8.7364f * x + 0.6491f) / (x * (8.4619f * x + 2.0395f) + 1.0f), 1.0f);
     }
   } // namespace
 
@@ -109,9 +121,9 @@ namespace moho::environment
     if (film) {
       // the level the curve maps to that part of what it makes of the reference level: one root of a quadratic
       const float target = std::min(Film(kFilmLevel) * linear, 0.98f);
-      const float a = 2.51f - 2.43f * target;
-      const float b = 0.03f - 0.59f * target;
-      const float c = -0.14f * target;
+      const float a = 8.7364f - 8.4619f * target;
+      const float b = 0.6491f - 2.0395f * target;
+      const float c = -target;
       linear = (-b + std::sqrt(std::max(b * b - 4.0f * a * c, 0.0f))) / (2.0f * a) / kFilmLevel;
     }
     return std::pow(linear, power / 2.2f);
@@ -140,6 +152,53 @@ namespace moho::environment
     };
     return sums.sun * linear(Luminance(light.colour)) * std::max(height, 0.0f) +
       sums.ambience * linear(Luminance(light.ambience)) + sums.fill * linear(Luminance(light.shadowFill));
+  }
+
+  HourLook HourLookAt(
+    const Light& map,
+    const Light& now,
+    const LightSums& sums,
+    const float strength
+  ) noexcept
+  {
+    HourLook look;
+    const auto linear = [&sums](const float colour) {
+      return std::pow(std::max(colour, 0.0f), sums.power);
+    };
+    // Open level ground under the hour's light against the same under the map's own, added up the same way.
+    const auto level = [&](const Light& light, const float height, const int k) {
+      return sums.sun * linear(light.colour[k]) * height + sums.ambience * linear(light.ambience[k]) +
+        sums.fill * linear(light.shadowFill[k]);
+    };
+    const float mapLength = std::sqrt(
+      map.direction[0] * map.direction[0] + map.direction[1] * map.direction[1] + map.direction[2] * map.direction[2]
+    );
+    const float mapHeight = mapLength > 1.0e-4f ? std::max(map.direction[1] / mapLength, 0.0f) : 1.0f;
+    const float hourHeight = std::max(now.direction[1], 0.0f);
+    for (int k = 0; k < 3; ++k) {
+      const float noon = level(map, mapHeight, k);
+      look.groundShare[k] = std::clamp(level(now, hourHeight, k) / std::max(noon, 1.0e-4f), 0.02f, 4.0f);
+      look.displayTint[k] = std::clamp(PictureShare(look.groundShare[k], sums.power, sums.film), 0.02f, 1.5f);
+    }
+    // A surface that takes this as its whole light would show the hour's colour harder than lit ground does.
+    const float grey = Luminance(look.displayTint);
+    for (int k = 0; k < 3; ++k) {
+      look.displayTint[k] = grey + (look.displayTint[k] - grey) * 0.7f;
+      look.lightTint[k] = LightShare(look.displayTint[k], 2.2f, sums.film);
+    }
+    look.nightShare = std::clamp(2.0f - 2.0f * grey, 0.0f, 1.0f);
+    for (int k = 0; k < 3; ++k) {
+      const float light = map.colour[k] * mapHeight + map.ambience[k];
+      look.nightGround[k] = std::max(strength * light + map.shadowFill[k] * (1.0f - light), 0.0f) * look.nightShare;
+    }
+    return look;
+  }
+
+  float NoonGain(
+    const float displayTint
+  ) noexcept
+  {
+    return std::max(1.0f / std::clamp(displayTint, 0.1f, 1.0f) - 1.0f, 0.0f);
   }
 
   Sky SkyAt(

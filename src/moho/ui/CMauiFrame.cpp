@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "lua/LuaMemAccounting.h"
+#include "lua/LuaScriptWatch.h"
 #include "moho/render/d3d/CD3DPrimBatcher.h"
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "scfa/gal/RenderProfiler.h"
@@ -96,7 +97,9 @@ namespace
     }
   }
 
-  /** The key and name of the script function `control` runs as OnFrame. */
+  /**
+   * The key and name of the script function `control` runs as OnFrame.
+   */
   OnFrameSite& FindOnFrameSite(
     moho::CMauiControl* const control
   )
@@ -154,7 +157,9 @@ namespace
     return sites.emplace(key, std::move(site)).first->second;
   }
 
-  /** Runs one control's frame call under the profiler and returns the ticks the call itself took. */
+  /**
+   * Runs one control's frame call under the profiler and returns the ticks the call itself took.
+   */
   std::int64_t ProfiledControlFrame(
     moho::CMauiControl* const control,
     const float deltaSeconds
@@ -172,8 +177,10 @@ namespace
     return took;
   }
 
-  // Added in our engine implementation (ui_RenderSites): the draw walk's time by control class, logged with each
-  // profile block.
+  /**
+   * Added in our engine implementation (ui_RenderSites): the draw walk's time by control class, logged with each
+   * profile block.
+   */
   struct RenderSite
   {
     std::string name;
@@ -587,8 +594,10 @@ namespace moho
     return true;
   }
 
-  // Added in our engine implementation: names the controls that still draw through the batcher, each of which
-  // splits the interface's instanced draw in two.
+  /**
+   * Added in our engine implementation: names the controls that still draw through the batcher, each of which
+   * splits the interface's instanced draw in two.
+   */
   int ui_BatcherWho = 0;
 
   TConVar<int> gTConVar_ui_BatcherWho(
@@ -598,7 +607,9 @@ namespace moho
     &ui_BatcherWho
   );
 
-  // Added in our engine implementation: says which controls a draw pass still visits one by one, and why.
+  /**
+   * Added in our engine implementation: says which controls a draw pass still visits one by one, and why.
+   */
   int ui_KeptWho = 0;
 
   TConVar<int> gTConVar_ui_KeptWho(
@@ -607,6 +618,16 @@ namespace moho
     "makes them (ui_KeptBlocks): the block of each, whether the visit was recorded for a block, whether it draws "
     "from its state alone, whether its piece was kept, and the frames since it last changed. 0 (default) off.",
     &ui_KeptWho
+  );
+
+  bool ui_DrawApart = true;
+
+  TConVar<bool> gTConVar_ui_DrawApart(
+    "ui_DrawApart",
+    "Interface: 1 (default) begins a new draw at a control that asks for it (Control:SetDrawApart), so what is "
+    "drawn before it is still the last frame's and comes from its layer (ui_DrawLayers); 0 draws "
+    "them together, and all of it is drawn anew each time the control changes. The same pixels.",
+    &ui_DrawApart
   );
 
   bool ui_RenderSites = false;
@@ -689,7 +710,9 @@ namespace moho
 
   namespace
   {
-    /** Records and draws a pass's kept blocks (UiKeptBlocks.h) with the instanced interface renderer. */
+    /**
+     * Records and draws a pass's kept blocks (UiKeptBlocks.h) with the instanced interface renderer.
+     */
     class KeptBlockClient final : public UiKeptClient
     {
     public:
@@ -749,7 +772,9 @@ namespace moho
       UiEffectBatch& mEffects;
     };
 
-    /** Its layout is read here, also when it drew nothing, so a later change is reported (LookChanged). */
+    /**
+     * Its layout is read here, also when it drew nothing, so a later change is reported (LookChanged).
+     */
     [[nodiscard]] bool LayoutWatched(
       CMauiControl& control
     )
@@ -758,7 +783,9 @@ namespace moho
       return control.mLayoutValid && !control.mLayoutObserverFailed;
     }
 
-    /** The control's class draws from its members and layout alone, so it draws the same until one changes. */
+    /**
+     * The control's class draws from its members and layout alone, so it draws the same until one changes.
+     */
     [[nodiscard]] bool DrawsFromItsState(
       CMauiControl& control
     )
@@ -787,7 +814,9 @@ namespace moho
       return LayoutWatched(control);
     }
 
-    /** A plain group: it draws nothing, so nothing it is told changes a block it lies in. */
+    /**
+     * A plain group: it draws nothing, so nothing it is told changes a block it lies in.
+     */
     [[nodiscard]] bool DrawsNothing(
       const CMauiControl& control
     )
@@ -823,8 +852,10 @@ namespace moho
 
     constexpr std::uint32_t kCoverRescanFrames = 30u;
 
-    // The last cover search of a pass: the shown list's generation and the frame it ran on, how many frames since,
-    // and the index of the cover it found (none: npos). Only the index is kept, so a destroyed control is never read.
+    /**
+     * The last cover search of a pass: the shown list's generation and the frame it ran on, how many frames since,
+     * and the index of the cover it found (none: npos). Only the index is kept, so a destroyed control is never read.
+     */
     struct CoverMemo
     {
       const void* root = nullptr;
@@ -992,6 +1023,7 @@ void moho::CMauiFrame::RenderChildControls(
       const UiKeptKey key{
         UI_ShownListGeneration(this),
         MsdfTextGpuRenderer::KeptSwitches() ^ (ui_CoverCull ? 1u : 0u) ^ (ui_PassLists ? 2u : 0u) ^
+          (ui_DrawApart ? 8u : 0u) ^
           (anyClipped ? 4u : 0u), // a running transition makes hidden clipping controls count
         firstShown,
         UI_KeptEpoch()
@@ -1127,6 +1159,11 @@ void moho::CMauiFrame::RenderChildControls(
       }
     }
 
+    const bool apart = ui_DrawApart && childControl->mDrawApart;
+    if (apart) {
+      MSDF_FlushPendingText();
+    }
+
     SCFA_PROFILE_COUNT("ui.rendered", 1);
     const std::size_t batchedBefore = primBatcher != nullptr ? primBatcher->mVertices.size() : 0uz;
     const std::uint32_t flushesBefore = gPrimBatcherFlushes;
@@ -1183,14 +1220,14 @@ void moho::CMauiFrame::RenderChildControls(
     const bool empty = records && DrawsNothing(*childControl);
     const bool fromState = records && !empty && DrawsFromItsState(*childControl);
     const bool pieceKept = fromState && renderer.PieceKept();
-    const bool keepable = (empty || pieceKept) && !underTransition;
+    const bool keepable = (empty || pieceKept) && !underTransition && !apart;
     renderer.EndPiece();
     kept->Visited(
       childIndex,
       // a control that draws nothing has no drawing a block could hold, yet a transition starting on it must end the
       // block it lies in (UI_MarkTransitionSubtrees), so it remembers that block apart
       empty ? childControl->mSpanBlock : childControl->mKeptBlock,
-      empty ? 0u : childControl->mLookFrame,
+      apart ? kept->Frame() : (empty ? 0u : childControl->mLookFrame), // a block never reaches over its draw's start
       keepable,
       *keptClient
     );
@@ -1323,18 +1360,18 @@ void moho::CMauiFrame::Dump()
 }
 
 /**
- * Resets frame origin to `(0,0)` and stores integer client-size bounds into
+ * Resets frame origin to `(0,0)` and stores the size, in units, into the
  * width/height lazy-var lanes.
  */
 void moho::CMauiFrame::SetBounds(
-  const int width,
-  const int height
+  const float width,
+  const float height
 )
 {
   CScriptLazyVar_float::SetValue(&mLeftLV, 0.0f);
   CScriptLazyVar_float::SetValue(&mTopLV, 0.0f);
-  CScriptLazyVar_float::SetValue(&mWidthLV, static_cast<float>(width));
-  CScriptLazyVar_float::SetValue(&mHeightLV, static_cast<float>(height));
+  CScriptLazyVar_float::SetValue(&mWidthLV, width);
+  CScriptLazyVar_float::SetValue(&mHeightLV, height);
 }
 
 /**
@@ -1391,6 +1428,7 @@ void moho::CMauiFrame::Frame(
       return;
     }
     ++ticked;
+    const std::uint32_t stopsBefore = lua::script_watch::Stops();
     if (profiling) {
       const std::int64_t before = scfa::gal::RenderProfiler::NowTicks();
       const std::int64_t took = ProfiledControlFrame(control, seconds);
@@ -1398,6 +1436,11 @@ void moho::CMauiFrame::Frame(
       probeTicks += scfa::gal::RenderProfiler::NowTicks() - before - took;
     } else {
       control->Frame(seconds);
+    }
+    // Added in our engine implementation (ui_ScriptSeconds): it would hold up every frame from here on.
+    if (lua::script_watch::Stops() != stopsBefore) {
+      control->SetNeedsFrameUpdate(false);
+      scfa::Warnf("The control whose OnFrame was stopped gets no more frames.");
     }
   };
 
@@ -1493,7 +1536,7 @@ void moho::CMauiFrame::DumpControlsUnder(
 )
 {
   for (CMauiControl* control = frame; control != nullptr; control = control->DepthFirstSuccessor(frame)) {
-    if (control->HitTest(x, y)) {
+    if (UI_HitsOnScreen(control, x, y)) {
       control->Dump();
     }
   }

@@ -11,6 +11,7 @@
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "platform/NanSign.h"
+#include "platform/NumberText.h"
 
 /**
  * Parses the incoming null-terminated string using the CRT `atof` lane and
@@ -20,7 +21,7 @@ extern "C" double __cdecl EngineAtofForward(
   const char* text
 )
 {
-  return std::atof(text != nullptr ? text : "0");
+  return platform::ReadNumber(text != nullptr ? text : "0");
 }
 
 // ---------------------------------------------------------------------------
@@ -28,22 +29,13 @@ extern "C" double __cdecl EngineAtofForward(
 // ---------------------------------------------------------------------------
 
 /**
- * Pre-allocates a 30-character buffer in the result string, formats the float value at `ref.mObj` using
- * `sprintf("%f", ...)` into the buffer, then trims the string to the actual printed character count before returning.
+ * The float at `ref.mObj` as `%f` writes it.
  */
 fa::string RFloatType::GetLexical(
   const scfa::RRef& ref
 ) const
 {
-  const float value = platform::NanToPc(*static_cast<const float*>(ref.mObj));
-
-  // "%f" of a large float runs past 30 characters (3.4e38 is 46): measure, then format.
-  const int n = std::snprintf(nullptr, 0, "%f", value);
-  fa::string result;
-  result.resize(static_cast<std::size_t>(n) + 1u, '\0');
-  (void)std::snprintf(result.raw_data_mut_unsafe(), static_cast<std::size_t>(n) + 1u, "%f", value);
-  result.resize(static_cast<std::size_t>(n));
-  return result;
+  return platform::NumberText("%f", *static_cast<const float*>(ref.mObj)).c_str();
 }
 
 /**
@@ -117,8 +109,10 @@ void register_floatTypeInfoStartup()
   (void)Acquire();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_floatTypeInfoStartup_f1479a,
   register_floatTypeInfoStartup

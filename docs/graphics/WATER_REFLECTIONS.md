@@ -10,6 +10,10 @@ them change in a running game. With every switch at 0 the shipped look is what i
 |---|---|---|
 | Screen-space reflections of the scene | `ren_WaterSSR`, `ren_WaterSSRStrength`, `ren_WaterSSRDistance`, `ren_WaterSSRTilt` | 1, 100, 800, 20 |
 | Thickness from the real scene depth | `ren_WaterAbsorb`, `ren_WaterAbsorbDepth` | 1, 10 |
+| Water by depth | `ren_WaterDepthLook` | -1: with `ren_ModernLighting` |
+| Units under deep water | `ren_WaterUnitShapes` | -1: 55 with water by depth |
+| The mirror image seen from above | `ren_WaterMirror` | -1: 100 with `ren_ModernLighting` |
+| Size of the wind's waves | `ren_WaterWaveSize` | -1: 35 with `ren_ModernLighting`, else 100 |
 | Caustics on the bed seen through shallow water | `ren_WaterCaustics` | 50 |
 | Sheen: the physical Fresnel term and a tinted sky | `ren_WaterSheen` | 55 |
 | The sun shadow map on the water | `ren_WaterUnitShadows` | 45 |
@@ -18,7 +22,7 @@ them change in a running game. With every switch at 0 the shipped look is what i
 Options > Video has an entry for the reflections and one for the caustics (shown only by an engine that has the command, like Water Quality). Files in
 `src/moho/terrain/water/`: `WaterReflectionPatch.{h,cpp}` (pure text: the HLSL and the patch of `water2.fx`, no engine headers, host tested) and
 `WaterReflections.{h,cpp}` (console variables, the copy of the scene depth, the per-frame binding). The effect chain is the simulation patch, then the Water
-Quality filter, then this one (`CD3DEffectTechnique.cpp`; the cache name carries `.waterssr2`); a source a patch does not recognise is left without it, and a patched
+Quality filter, then this one (`CD3DEffectTechnique.cpp`; the cache name carries `.waterssr10`); a source a patch does not recognise is left without it, and a patched
 source the backend rejects falls back to the shipped effect.
 
 The detailed water (`ren_WaterDetail`, the default on Direct3D 12 and Vulkan at high fidelity, `data/scfa/effects/water_hd.fx`) has its own depth tint, caustics and sheen. It takes the reflections of the scene and the shade of units from the same functions and the strength of its caustics from `ren_WaterCaustics` (`PatchWaterDetailReflections`); the thickness and sheen switches act on FAF's water only. A detailed water that does not compile with these additions is built without them. While `ren_WaterSSRDebug` is on, FAF's water draws, which has the debug views.
@@ -32,10 +36,26 @@ The detailed water (`ren_WaterDetail`, the default on Direct3D 12 and Vulkan at 
   steps, so foreground objects do not smear. The reflection fades in from 30 degrees of view over the surface down to 17, and the march runs only there: from higher up the reflected ray goes up past nearly everything and the Fresnel term leaves 8 to 11 % of what it meets. Over the usual game camera the march changed 0.01 to 0.03 % of the pixels (a channel by more than 8 levels) and cost up to 0.8 ms (TITAN RTX, Direct3D 12, 1920x1080). With the fade, a camera at 18 degrees pays 0.7 ms for 6.6 % of the pixels, one at 26 degrees 0.5 ms for 1.8 %, one at 40 degrees 0.14 ms for 0.01 %. The march is a **fixed unrolled loop with a latched hit**: a dynamic loop with a `break` hung the GPU (a device
   hang with a page fault in the water draw, reproduced in every real game on Direct3D 12 and an RX 7900 XTX). The ray uses the wave normal with its tilt scaled by
   `ren_WaterSSRTilt`: with the full per-pixel tilt a forest or a dark hill reflects as pixel-scale speckle (the sky cube map is smooth, a scene is not).
+- **The mirror image from above.** Water seen from the usual camera mirrors 2 to 8 percent, too little to see a ship's own image. With `ren_WaterMirror` what stands on or
+  beside the water (the mirrored units, a hit of the march, a traced hit) takes at least 35 percent of the picture there; the sky keeps the share the angle gives. The
+  march still runs only below 30 degrees: 8 steps from above looked the same as the mirrored units alone and cost 2.3 ms (GTX 1060, 1920x1080).
+- **Size of the waves.** `ren_WaterWaveSize` scales the wind's swell: its height in the wave simulation, the length and the steepness of the detailed water's swell.
 - **Thickness.** The map's baked half resolution depth map is replaced by the distance the view ray travels through the water before it meets the scene depth:
   `(sceneZ - surfaceZ) * |eye| / surfaceZ`, turned into the same 0..1 quantity the shader always used, `1 - exp(-path / ren_WaterAbsorbDepth)`, so `waterLerp`,
   `waterColor` and `refractionScale` keep their meaning and old maps stay in their authored range. A refracted lookup that lands on something in front of the water
   (a unit, a bridge, the shore) falls back to the straight view. 2 also multiplies the refracted picture by `exp(-(1, 0.4, 0.15) * path / (4 * depth))`.
+- **Water by depth.** With `ren_WaterDepthLook` the map's one tint, which stops at the limit the map sets (`waterLerp`), gives way to `ScfaWaterByDepth`, in FAF's
+  shader and in the detailed one. The picture behind the surface loses light with the way through the water, the colours the map's water has least of first
+  (`exp(-way * (0.9 - 0.75 * hue))`), and the water's own colour takes its place (`1 - exp(-0.55 * way)`), from the map's colour over the shallows to a darker one in the
+  deep. `way` is the mean of the view ray's path and the depth under it, over `ren_WaterAbsorbDepth`: clear at the waterline, closed where it is deep. The path ends at
+  what the scene drew, so a submarine is darkened by its own depth, not the bed's.
+- **Other liquids.** Water whose colour is not blue (`ScfaIsSea`: swamps, acid, lava) keeps the map's own look: such maps store a glaring colour and let only a little of it through.
+- **Units under deep water.** The deep closes over their colours too, so `ScfaStandsOnBed` compares what the scene drew behind the surface with the height of the bed (a texture that follows changes of the ground,
+  at most 1025 samples across; on a larger map each is the highest ground around it). Each reading becomes its own point in the world. What is more than half a unit above the bed (more from 100 units away on, where the terrain is drawn coarser) and under the surface, a unit, a wreck, a rock or a submarine, makes the water over it darker by up to `ren_WaterUnitShapes` percent, the more
+  the less of its own colour comes through: a dark shape at any depth, nothing in the shallows (where its colours show).
+  Deeper than 3 units four more readings beside the first soften its outline, and below 8 units the shape fades towards 60 % of it.
+  Before its water is drawn, a view goes through its meshes (`NoteMeshesUnderWater`): when none of them reaches below the water where it stands, no pixel looks for a shape. A unit whose shape is missing:
+  `ren_WaterUnitShapesSkip 0` looks always.
 - **Caustics.** For the bed point seen through the water (rebuilt from the thickness) `ScfaCaustic` takes the sun ray's entry point on the surface (the bed point
   shifted up-sun by the refracted sun direction times the depth), shifts it by the wave simulation's slope there (refraction), multiplies a smooth analytic web
   (`ScfaCausticWeb`: an iterated sine warp of two layers of different scale and heading, a slow noise warp, no texture lookups, mean 1) by a focus term from the

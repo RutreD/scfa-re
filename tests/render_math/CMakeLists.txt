@@ -7,11 +7,14 @@
 #   ctest --test-dir build/clang-x64-release -L Render --output-on-failure
 add_executable(scfa_render_math_tests EXCLUDE_FROM_ALL
   MathTests.cpp
+  SpringDamperTests.cpp
   GeomCameraTests.cpp
+  CameraMoveTests.cpp
   SpatialDbTests.cpp
   MeshPoseTests.cpp
   CartographicTests.cpp
   TesselatorTests.cpp
+  StrategicIconGroupTests.cpp
 )
 target_link_libraries(scfa_render_math_tests PRIVATE scfa_engine gtest_main)
 set_target_properties(scfa_render_math_tests PROPERTIES FOLDER "Tests/Render")

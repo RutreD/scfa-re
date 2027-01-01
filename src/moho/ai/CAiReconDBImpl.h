@@ -13,6 +13,7 @@
 #include "scfa/core/utils/SharedPtrUtils.h"
 #include "legacy/containers/Vector.h"
 #include "moho/ai/IAiReconDB.h"
+#include "moho/ai/ReconBlipIndex.h"
 #include "moho/entity/EntityCategoryLookupResolver.h"
 #include "moho/entity/Entity.h"
 #include "moho/misc/WeakPtr.h"
@@ -48,9 +49,11 @@ namespace moho
     [[nodiscard]] static bool operator()(const SReconKey& lhs, const SReconKey& rhs) noexcept;
   };
 
-  // The value is `pair<const SReconKey, ReconBlip*>`, and the size guard is that
-  // value type's `max_size`. The insert links at the leaf without an
-  // equivalence probe, so this is a multimap, not a map.
+  /**
+   * The value is `pair<const SReconKey, ReconBlip*>`, and the size guard is that
+   * value type's `max_size`. The insert links at the leaf without an
+   * equivalence probe, so this is a multimap, not a map.
+   */
   using ReconBlipMap = fa::multimap<SReconKey, ReconBlip*, SReconKeyLess>;
 
   /**
@@ -126,7 +129,9 @@ namespace moho
       static constexpr std::size_t kCapacity = 8192u;
       static constexpr std::size_t kChunk = 128u; // blips of one RefreshByBlip call
 
-      /// One blip's displaced handles; empty where the handle did not change.
+      /**
+       * One blip's displaced handles; empty where the handle did not change.
+       */
       struct SReleasedHandles
       {
         std::uint32_t mSourceEntityId; // RefreshByBlip: the blip's place in map order
@@ -143,8 +148,10 @@ namespace moho
       bool mByBlip;   // RefreshByBlip filled it
     };
 
-    /// Added in our engine implementation (`sim_ReconRefreshByBlip`): one army
-    /// RefreshByBlip refreshes.
+    /**
+     * Added in our engine implementation (`sim_ReconRefreshByBlip`): one army
+     * RefreshByBlip refreshes.
+     */
     struct SRefreshTarget
     {
       std::int32_t mArmyIndex;
@@ -157,7 +164,9 @@ namespace moho
      */
     static void RefreshByBlip(std::size_t chunk, std::span<const SRefreshTarget> targets);
 
-    /// The blips of this step, in entity-id order; `Sim::RefreshBlips` fills it (sim thread).
+    /**
+     * The blips of this step, in entity-id order; `Sim::RefreshBlips` fills it (sim thread).
+     */
     [[nodiscard]] static std::vector<ReconBlip*>& RefreshWalk();
 
     /**
@@ -400,11 +409,8 @@ namespace moho
     std::shared_ptr<CIntelGrid> mVCIGrid;
     EntityCategorySet mVisibleToReconCategory;
     std::uint8_t mFogOfWar;
+    mutable ReconBlipIndex mBlipIndex; // Added in our engine implementation, sim_ReconBlipIndex
   };
-
-  /// Added in our engine implementation (`sim_ReconBlipIndex`): forgets `db`'s blip id index
-  /// (rebuilt on next use).
-  void RECON_DropBlipIndex(const CAiReconDBImpl* db);
 
   /**
    * Added in our engine implementation (`sim_ReconQueryCache`): the detection query of each unit in
@@ -419,18 +425,26 @@ namespace moho
    * - `RECON_StopQueryCache` (sim thread) stops serving; the caller still waits for its fills.
    */
   extern bool sim_ReconQueryCache;
-  /// Added in our engine implementation: a tick refreshes the armies' recon records blip by blip
-  /// (CAiReconDBImpl::RefreshByBlip).
+  /**
+   * Added in our engine implementation: a tick refreshes the armies' recon records blip by blip
+   * (CAiReconDBImpl::RefreshByBlip).
+   */
   extern bool sim_ReconRefreshByBlip;
   extern bool sim_ReconRefreshSkip;
-  /// Added in our engine implementation (64-bit): the by-blip refresh reads a record's pose handles only when
-  /// ReconBlip::PoseMay says.
+  /**
+   * Added in our engine implementation (64-bit): the by-blip refresh reads a record's pose handles only when
+   * ReconBlip::PoseMay says.
+   */
   extern bool sim_BlipPoseHint;
-  /// Added in our engine implementation (64-bit): the recon tick walks the units through EntityDB's flat list
-  /// (CAiReconDBImpl.cpp).
+  /**
+   * Added in our engine implementation (64-bit): the recon tick walks the units through EntityDB's flat list
+   * (CAiReconDBImpl.cpp).
+   */
   extern bool sim_ReconUnitFlatWalk;
-  /// sim_ReconRefreshSkip: a blip's summary counts only if made in this generation (raised when the switch is
-  /// turned on again, as the records may have changed while it was off).
+  /**
+   * sim_ReconRefreshSkip: a blip's summary counts only if made in this generation (raised when the switch is
+   * turned on again, as the records may have changed while it was off).
+   */
   extern std::uint32_t gReconSkipGeneration;
   [[nodiscard]] std::size_t RECON_StartQueryCache(const CAiReconDBImpl* db);
   void RECON_FillQueryCache(std::size_t firstChunk, std::size_t lastChunk);

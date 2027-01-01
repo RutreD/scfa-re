@@ -30,19 +30,35 @@ namespace moho
   public:
     static constexpr int kLevels = 4;
 
-    /** The renderer for `head` (0 or 1). */
+    /**
+     * The renderer for `head` (0 or 1).
+     */
     [[nodiscard]] static WideBloomRenderer& Get(int head);
 
-    /** On for this frame: `ren_BloomWide`, the renderer and the programs allow it. */
+    /**
+     * On for this frame: `ren_BloomWide`, the renderer and the programs allow it.
+     */
     [[nodiscard]] bool IsActive();
+
+    /**
+     * Added in our engine implementation (`ren_BloomLean` 2): whether `Render` can add the original bloom (`glow`) in
+     * its last pass, so that one doesn't draw onto the head itself. Asked before the bloom is made.
+     */
+    [[nodiscard]] bool Joins(int glowWidth, int glowHeight, float room);
 
     /**
      * Adds the wide glow made from `glow` (the original bloom's result, `glowWidth` by `glowHeight`) onto `head`'s back
      * buffer, and leaves that back buffer bound with the viewport it found. `room` above 0: the glow fills at most that
-     * share of the room left up to white.
+     * share of the room left up to white. `joined`: `glow` itself is added as well (`Joins`).
      */
-    void
-    Render(int head, const std::shared_ptr<ID3DRenderTarget>& glow, int glowWidth, int glowHeight, float room = 0.0f);
+    void Render(
+      int head,
+      const std::shared_ptr<ID3DRenderTarget>& glow,
+      int glowWidth,
+      int glowHeight,
+      float room,
+      bool joined
+    );
 
   private:
     struct Level
@@ -59,6 +75,12 @@ namespace moho
     std::shared_ptr<scfa::gal::GpuProgram> mDown;
     std::shared_ptr<scfa::gal::GpuProgram> mUp;
     std::shared_ptr<scfa::gal::GpuProgram> mRoom;
+    /**
+     * ren_BloomLean 2: the last pass with the original bloom in it, plain and into the room. Made when first asked for.
+     */
+    std::shared_ptr<scfa::gal::GpuProgram> mJoinedUp;
+    std::shared_ptr<scfa::gal::GpuProgram> mJoinedRoom;
+    bool mJoinedTried = false;
     Level mLevels[kLevels];
     int mGlowWidth = 0;
     int mGlowHeight = 0;

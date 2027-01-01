@@ -41,7 +41,9 @@ bool ScfaDecalQuadClear(float weight)
       return std::string(text);
     }
 
-    /** The components a swizzle names, as a mask over x y z w (r g b a are the same four); 0 when it isn't one. */
+    /**
+     * The components a swizzle names, as a mask over x y z w (r g b a are the same four); 0 when it isn't one.
+     */
     unsigned SwizzleMask(
       const std::string_view swizzle
     )
@@ -75,7 +77,9 @@ bool ScfaDecalQuadClear(float weight)
       return mask;
     }
 
-    /** Index of the bracket closing the one at `open`, or npos. */
+    /**
+     * Index of the bracket closing the one at `open`, or npos.
+     */
     std::size_t MatchClose(
       const std::string& text,
       const std::size_t open,
@@ -136,7 +140,9 @@ bool ScfaDecalQuadClear(float weight)
       Unrecognised,
     };
 
-    /** Puts the early-out into one function; `why` says what didn't match. */
+    /**
+     * Puts the early-out into one function; `why` says what didn't match.
+     */
     Outcome PatchFunction(
       std::string& source,
       const std::string& name,

@@ -18,7 +18,9 @@
 
 namespace
 {
-  /// The Windows locks of the engine, which are pthread ones on macOS and Linux (src/platform/posix).
+  /**
+   * The Windows locks of the engine, which are pthread ones on macOS and Linux (src/platform/posix).
+   */
   class SlimLock
   {
   public:
@@ -58,7 +60,9 @@ namespace
     CRITICAL_SECTION mSection{};
   };
 
-  /// Takes both locks in one order, then in the other. Never at the same time, so this ends in every build.
+  /**
+   * Takes both locks in one order, then in the other. Never at the same time, so this ends in every build.
+   */
   template <class Lock>
   [[noreturn]] void TakeInBothOrders()
   {
@@ -79,8 +83,10 @@ namespace
   class LockOrder : public testing::Test
   {};
 
-  // Not std::shared_mutex: libc++ builds it from a mutex that is free again while the lock is held, so the runtime sees
-  // no order. src/platform/posix gives SRWLOCK as a reader and writer lock that it does see.
+  /**
+   * Not std::shared_mutex: libc++ builds it from a mutex that is free again while the lock is held, so the runtime sees
+   * no order. src/platform/posix gives SRWLOCK as a reader and writer lock that it does see.
+   */
   using Locks = testing::Types<std::mutex, std::recursive_mutex, fa::mutex, fa::recursive_mutex, SlimLock, Section>;
   TYPED_TEST_SUITE(LockOrder, Locks);
 } // namespace

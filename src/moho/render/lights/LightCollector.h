@@ -9,11 +9,13 @@
 
 #include "moho/render/lights/LightModel.h"
 
-// Pure data and arithmetic, no engine headers and no GPU: compiled on its own by the host test (tests/lights). Render
-// only; nothing here reads or writes sim state. Single-threaded: the feeds and Update run on the thread that renders.
-//
-// Times are sim ticks as floats (tick + sub-tick fraction); the caller supplies the same clock the particle shaders use
-// (REN_GetGameTick() + frame alpha).
+/**
+ * Pure data and arithmetic, no engine headers and no GPU: compiled on its own by the host test (tests/lights). Render
+ * only; nothing here reads or writes sim state. Single-threaded: the feeds and Update run on the thread that renders.
+ *
+ * Times are sim ticks as floats (tick + sub-tick fraction); the caller supplies the same clock the particle shaders use
+ * (REN_GetGameTick() + frame alpha).
+ */
 namespace moho::lights
 {
   enum class Kind : std::uint8_t
@@ -27,8 +29,10 @@ namespace moho::lights
     Count
   };
 
-  // One glowing thing, as a feed measured it. Moves as pos + dir*t + 0.5*accel*t^2 with t in ticks since birth (the
-  // particle shader's rule).
+  /**
+   * One glowing thing, as a feed measured it. Moves as pos + dir*t + 0.5*accel*t^2 with t in ticks since birth (the
+   * particle shader's rule).
+   */
   struct Emission
   {
     Kind kind = Kind::Flash;
@@ -48,22 +52,30 @@ namespace moho::lights
     // already multiplied by the ramp alpha (so it carries the brightness too). Used instead of `rgb` when `hasCurve`.
     float curve[4][3] = {{1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 1.0f, 1.0f}};
     bool hasCurve = false;
-    // Explicit strength, for lights whose author states it (a Lua light, a measured beam): when radius > 0 the model is
-    // not asked.
+    /**
+     * Explicit strength, for lights whose author states it (a Lua light, a measured beam): when radius > 0 the model is
+     * not asked.
+     */
     float radius = 0.0f;
     float intensity = 0.0f;
-    // Multiplies the intensity the model gives (energy of several merged sprites, brightness of the texture). 1 = as
-    // modelled.
+    /**
+     * Multiplies the intensity the model gives (energy of several merged sprites, brightness of the texture). 1 = as
+     * modelled.
+     */
     float gain = 1.0f;
-    // Velocity in world units per tick, for a tracked light whose owner knows it (a beam: current minus last
-    // transform). When `hasVel` is false Track() derives it from the last two refreshes. `endVel` is the same for the
-    // other end of a capsule.
+    /**
+     * Velocity in world units per tick, for a tracked light whose owner knows it (a beam: current minus last
+     * transform). When `hasVel` is false Track() derives it from the last two refreshes. `endVel` is the same for the
+     * other end of a capsule.
+     */
     float vel[3] = {0.0f, 0.0f, 0.0f};
     float endVel[3] = {0.0f, 0.0f, 0.0f};
     bool hasVel = false;
   };
 
-  // One light for this frame.
+  /**
+   * One light for this frame.
+   */
   struct Light
   {
     float pos[3];
@@ -91,36 +103,50 @@ namespace moho::lights
   class LightCollector
   {
   public:
-    // Lights the pool holds at once. The first patch had 16 on units and 28 on the ground; the pool no longer is the
-    // limit.
+    /**
+     * Lights the pool holds at once. The first patch had 16 on units and 28 on the ground; the pool no longer is the
+     * limit.
+     */
     static constexpr std::size_t kPoolCapacity = 16384;
 
-    // How far past its last refresh a tracked light is carried along its velocity, in ticks.
+    /**
+     * How far past its last refresh a tracked light is carried along its velocity, in ticks.
+     */
     static constexpr float kMaxCarryTicks = 1.0f; // one tick: the gap to the next refresh; a projectile that hit
                                                   // something must not carry its light on past the impact
 
-    // Quality: model::kOff..model::kUltra. Lowering it also drops stored lights the new level no longer admits.
+    /**
+     * Quality: model::kOff..model::kUltra. Lowering it also drops stored lights the new level no longer admits.
+     */
     void SetQuality(int quality);
     [[nodiscard]] int Quality() const
     {
       return quality_;
     }
 
-    // Seconds per tick at the current game speed (0.1 at speed 1); sets the envelope length in ticks.
+    /**
+     * Seconds per tick at the current game speed (0.1 at speed 1); sets the envelope length in ticks.
+     */
     void SetSecondsPerTick(float secondsPerTick);
 
-    // Returns true when it was stored.
+    /**
+     * Returns true when it was stored.
+     */
     bool Add(const Emission& emission);
 
-    // A tracked light: one that lives as long as its owner keeps refreshing it (a Lua light on a bone, a headlight, a
-    // beam that is re-sent every tick).
+    /**
+     * A tracked light: one that lives as long as its owner keeps refreshing it (a Lua light on a bone, a headlight, a
+     * beam that is re-sent every tick).
+     */
     bool Track(std::uint64_t key, const Emission& emission, float nowTick, float holdTicks);
     void Untrack(std::uint64_t key, float nowTick);
 
-    // Evaluates the stored lights at `nowTick`, prunes the expired ones, and fills `out` with at most `maxLights`,
-    // strongest first (ties broken by birth time then by order of arrival, so the result does not depend on the sort
-    // implementation).
-    // `visible`, when given, leaves out the lights it refuses before they take a slot (a light in the fog of war).
+    /**
+     * Evaluates the stored lights at `nowTick`, prunes the expired ones, and fills `out` with at most `maxLights`,
+     * strongest first (ties broken by birth time then by order of arrival, so the result does not depend on the sort
+     * implementation).
+     * `visible`, when given, leaves out the lights it refuses before they take a slot (a light in the fog of war).
+     */
     using VisibleFn = bool (*)(const Light& light);
     void Update(float nowTick, std::size_t maxLights, std::vector<Light>& out, VisibleFn visible = nullptr);
 
@@ -138,9 +164,11 @@ namespace moho::lights
   private:
     struct Entry
     {
-      // A tracked light is sent once per sim tick but drawn every frame: between two refreshes it is carried on by the
-      // velocity of the last two samples (dead reckoning, at most kMaxCarryTicks), so it moves smoothly instead of
-      // stepping with the tick.
+      /**
+       * A tracked light is sent once per sim tick but drawn every frame: between two refreshes it is carried on by the
+       * velocity of the last two samples (dead reckoning, at most kMaxCarryTicks), so it moves smoothly instead of
+       * stepping with the tick.
+       */
       float sampleTick = 0.0f; // tick of the last refresh
       float vel[3] = {0.0f, 0.0f, 0.0f};
       float endVel[3] = {0.0f, 0.0f, 0.0f};

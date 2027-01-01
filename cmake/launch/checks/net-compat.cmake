@@ -2,4 +2,4 @@
 scfa_check_needs(SYSTEM windows)
 scfa_check_configure(clang-x64-release)
 scfa_check_build(clang-x64-release --target scfa_netlink_tests)
-scfa_check_run("${SCFA_CHECK_BUILD}/tests/scfa_netlink_tests.exe")
+scfa_check_run(ctest --test-dir "${SCFA_CHECK_BUILD}" --output-on-failure --no-tests=error -R "^netlink")

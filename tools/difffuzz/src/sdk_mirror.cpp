@@ -4,7 +4,7 @@
 // src files too entangled to compile standalone. Each one is a verbatim
 // copy of the engine source it names; keep them in sync (a stale mirror tests
 // nothing). Everything else the harness exercises is compiled straight from
-// src (see build.bat: QuaternionMath.cpp, Vector3f.cpp, X87Math.cpp).
+// src (see difffuzz.cmake: QuaternionMath.cpp, Vector3f.cpp, X87Math.cpp).
 
 #include "moho/math/QuaternionMath.h"
 #include "moho/math/Vector3f.h"
@@ -78,12 +78,16 @@ namespace mirror
     constexpr std::uint8_t kTrackingResultOutsideTolerance = 0x01;
     constexpr std::uint8_t kTrackingResultHeadingMotion = 0x02;
 
-    // CBuilderArmManipulator.cpp anonymous-namespace constants.
+    /**
+     * CBuilderArmManipulator.cpp anonymous-namespace constants.
+     */
     constexpr float kClampAngleLimit = 3.1405928f;
     constexpr float kHeadingMotionEpsilon = 9.999999747378752e-06f;
     constexpr float kHeadingOnTargetTolerance = 0.2617993950843811f;
 
-    // CAimManipulator.cpp anonymous-namespace constants.
+    /**
+     * CAimManipulator.cpp anonymous-namespace constants.
+     */
     constexpr float kAngleNormalizationClamp = 3.1405928f;
     constexpr float kTrackingMotionEpsilon = 0.001f;
   } // namespace
@@ -105,7 +109,9 @@ namespace mirror
     return (rootTerm * polynomial) - kHalfPi;
   }
 
-  /// Mirrors src\moho\ai\CAimManipulator.cpp moho::CAimManipulator::SetFiringArc (0x00630CB0).
+  /**
+   * Mirrors src\moho\ai\CAimManipulator.cpp moho::CAimManipulator::SetFiringArc (0x00630CB0).
+   */
   void AimSetFiringArc(
     AimArcLanes& self,
     const AimFiringArc arc
@@ -120,8 +126,10 @@ namespace mirror
     self.mMaxPitch = fa::HalfAbsDifferenceX87(arc.mMaxPitch, arc.mMinPitch);
   }
 
-  /// Mirrors src\moho\ai\CBuilderArmManipulator.cpp
-  /// moho::CBuilderArmManipulator::SetAimingArc (0x00636490).
+  /**
+   * Mirrors src\moho\ai\CBuilderArmManipulator.cpp
+   * moho::CBuilderArmManipulator::SetAimingArc (0x00636490).
+   */
   void BuilderArmSetAimingArc(
     BuilderArmArcLanes& self,
     const float minHeading,
@@ -141,8 +149,10 @@ namespace mirror
     self.mPitchHalfArc = fa::HalfAbsDifferenceX87(maxPitch, minPitch);
   }
 
-  /// Mirrors src\moho\ai\CBuilderArmManipulator.cpp
-  /// moho::CBuilderArmManipulator::UpdateTrackingAxis (0x00636220), world-space path.
+  /**
+   * Mirrors src\moho\ai\CBuilderArmManipulator.cpp
+   * moho::CBuilderArmManipulator::UpdateTrackingAxis (0x00636220), world-space path.
+   */
   std::uint8_t BuilderArmUpdateTrackingAxis(
     TrackLanes& self,
     const moho::math::Vector3f& targetDirection,
@@ -211,9 +221,11 @@ namespace mirror
     return trackingResult;
   }
 
-  /// Mirrors src\moho\ai\CAimManipulator.cpp moho::CAimManipulator::CheckTracking
-  /// (0x006309F0), world-space path with a null weapon blueprint (so the
-  /// pitch-only tolerance skip never applies).
+  /**
+   * Mirrors src\moho\ai\CAimManipulator.cpp moho::CAimManipulator::CheckTracking
+   * (0x006309F0), world-space path with a null weapon blueprint (so the
+   * pitch-only tolerance skip never applies).
+   */
   std::uint8_t AimCheckTracking(
     TrackLanes& self,
     const moho::math::Vector3f& targetDirection,
@@ -281,7 +293,9 @@ namespace mirror
     return trackingResult;
   }
 
-  /// Mirrors src\moho\animation\CAnimTexture.cpp moho::WrapPositiveModulo (0x00422940).
+  /**
+   * Mirrors src\moho\animation\CAnimTexture.cpp moho::WrapPositiveModulo (0x00422940).
+   */
   float WrapPositiveModulo(
     const float value,
     const float range
@@ -296,7 +310,9 @@ namespace mirror
 
   // ---- fourth wave ----------------------------------------------------------
 
-  /// Mirrors src\moho\sim\SimDriver.cpp moho::RATE_GameRateToSpeed (0x0055AE10).
+  /**
+   * Mirrors src\moho\sim\SimDriver.cpp moho::RATE_GameRateToSpeed (0x0055AE10).
+   */
   int RATE_GameRateToSpeed(
     const float rate
   )
@@ -308,7 +324,9 @@ namespace mirror
     return static_cast<int>(whole - borrow);
   }
 
-  /// Mirrors src\scfa\core\algorithms\Cluster.cpp scfa::HaStar::Cluster::QuantizeEdgeCost (0x0092D8B0).
+  /**
+   * Mirrors src\scfa\core\algorithms\Cluster.cpp scfa::HaStar::Cluster::QuantizeEdgeCost (0x0092D8B0).
+   */
   float QuantizeEdgeCost(
     const float a,
     const float b
@@ -327,7 +345,9 @@ namespace mirror
     return static_cast<float>(quantized);
   }
 
-  /// Mirrors src\moho\entity\Entity.cpp moho::COORDS_ToGridRect (0x0050AFA0).
+  /**
+   * Mirrors src\moho\entity\Entity.cpp moho::COORDS_ToGridRect (0x0050AFA0).
+   */
   void COORDS_ToGridRect(
     int* const outRect,
     const float centerX,
@@ -346,7 +366,9 @@ namespace mirror
     outRect[3] = sizeZ + halfSizeZ;
   }
 
-  /// Mirrors src\moho\collision\CColPrimitiveBase.cpp ProjectBoxOntoAxis (0x00475550), anonymous namespace.
+  /**
+   * Mirrors src\moho\collision\CColPrimitiveBase.cpp ProjectBoxOntoAxis (0x00475550), anonymous namespace.
+   */
   void ProjectBoxOntoAxis(
     const float* const box,
     const float* const axis,
@@ -360,7 +382,9 @@ namespace mirror
     *outMax = centerProjection + radius;
   }
 
-  /// Mirrors src\moho\math\MathReflection.cpp moho::VAxes3::VAxes3(const Quaternionf&) (0x004EC590).
+  /**
+   * Mirrors src\moho\math\MathReflection.cpp moho::VAxes3::VAxes3(const Quaternionf&) (0x004EC590).
+   */
   void VAxes3FromQuat(
     float* const outAxes,
     const moho::math::Quaternionf& orientation
@@ -394,7 +418,9 @@ namespace mirror
     outAxes[8] = 1.0f - (yy + xx);
   }
 
-  /// Mirrors src\moho\math\MathReflection.cpp moho::VMatrix4::Set(quat, vec) (0x004EE980).
+  /**
+   * Mirrors src\moho\math\MathReflection.cpp moho::VMatrix4::Set(quat, vec) (0x004EE980).
+   */
   void VMatrix4Set(
     float* const outRows,
     const moho::math::Quaternionf& quat,
@@ -434,10 +460,12 @@ namespace mirror
     outRows[15] = 1.0f;
   }
 
-  /// Mirrors src\moho\math\AxisAlignedBounds.cpp moho::AxisAlignedBoundsFromBox
-  /// (0x004FE2D0) with Wild Magic's ContAlignedBox (Containment\Wm3ContBox3.cpp:24-127, no
-  /// validity mask) inlined: that TU needs half of Wild Magic. Its box has identity axes,
-  /// and the radius still multiplies them in, as both the engine and retail do.
+  /**
+   * Mirrors src\moho\math\AxisAlignedBounds.cpp moho::AxisAlignedBoundsFromBox
+   * (0x004FE2D0) with Wild Magic's ContAlignedBox (Containment\Wm3ContBox3.cpp:24-127, no
+   * validity mask) inlined: that TU needs half of Wild Magic. Its box has identity axes,
+   * and the radius still multiplies them in, as both the engine and retail do.
+   */
   void AxisAlignedBoundsFromBox(
     const moho::math::Box3f& box,
     float* const outMin,
@@ -473,7 +501,9 @@ namespace mirror
 
   namespace
   {
-    /// Mirrors src\moho\sim\STIMap.cpp ClampIndex (anonymous namespace).
+    /**
+     * Mirrors src\moho\sim\STIMap.cpp ClampIndex (anonymous namespace).
+     */
     [[nodiscard]] int ClampIndex(
       const int value,
       const int limitInclusive
@@ -492,7 +522,9 @@ namespace mirror
     }
   } // namespace
 
-  /// Mirrors src\moho\sim\STIMap.cpp moho::CHeightField::GetElevation (0x0044FB90).
+  /**
+   * Mirrors src\moho\sim\STIMap.cpp moho::CHeightField::GetElevation (0x0044FB90).
+   */
   float HeightFieldElevation(
     const std::uint16_t* const data,
     const int width,
@@ -525,8 +557,10 @@ namespace mirror
     return fa::BilinearHeight(h00, h01, h10, h11, fracX, fracZ);
   }
 
-  /// Mirrors src\moho\sim\CRandomStream.cpp CMersenneTwister::ShuffleState (0x0040EBB0),
-  /// NextUInt32 (0x0040E9F0) and CRandomStream::FRand(lower, upper) (0x0051B5C0).
+  /**
+   * Mirrors src\moho\sim\CRandomStream.cpp CMersenneTwister::ShuffleState (0x0040EBB0),
+   * NextUInt32 (0x0040E9F0) and CRandomStream::FRand(lower, upper) (0x0051B5C0).
+   */
   float RandomStreamFRand(
     std::uint32_t* const state,
     std::uint32_t& k,
@@ -565,7 +599,9 @@ namespace mirror
     return fa::TwisterWordInRange(lower, upper, word);
   }
 
-  /// Mirrors src\moho\render\camera\VTransform.cpp moho::VTransform::Inverse (0x0046FBF0).
+  /**
+   * Mirrors src\moho\render\camera\VTransform.cpp moho::VTransform::Inverse (0x0046FBF0).
+   */
   void VTransformInverse(
     const float* const transform,
     float* const outTransform

@@ -27,33 +27,54 @@ namespace scfa_lua_tests
       return state.GetCState();
     }
 
-    /** Compiles and runs `source`, returning its first result (nil when it returns nothing). A load or run error fails
-     * the test. */
+    /**
+     * Compiles and runs `source`, returning its first result (nil when it returns nothing). A load or run error fails
+     * the test.
+     */
     LuaPlus::LuaObject Run(const std::string& source);
 
-    /** Runs `source` and returns its first result, which must be a string. */
+    /**
+     * Runs `source` and returns its first result, which must be a string.
+     */
     std::string Str(const std::string& source);
 
-    /** Runs `source` and returns its first result, which must be a number. */
+    /**
+     * Runs `source` and returns its first result, which must be a number.
+     */
     double Num(const std::string& source);
 
-    /** Runs `source` and returns its first result, which must be a boolean. */
+    /**
+     * Runs `source` and returns its first result, which must be a boolean.
+     */
     bool Bool(const std::string& source);
 
-    /** The message `source` fails with, from loading or from running it. Empty, and a test failure, when it succeeds.
+    /**
+     * The message `source` fails with, from loading or from running it. Empty, and a test failure, when it succeeds.
      */
     std::string ErrorOf(const std::string& source);
 
-    /** Only compiles `source`: 0 when it loads, else the status, with the message in `message`. */
+    /**
+     * Only compiles `source`: 0 when it loads, else the status, with the message in `message`.
+     */
     int Load(const std::string& source, std::string* message = nullptr);
 
-    /** Loads the Lua file `path` as the global table `module`, for a test's import to give: its own globals over the
-     * test's, as the game's import makes one. */
+    /**
+     * Loads the Lua file `path` as the global table `module`, for a test's import to give: its own globals over the
+     * test's, as the game's import makes one.
+     */
     void LoadModule(const std::string& module, const std::string& path);
 
-    /** Loads the launcher's text lookup (data/scfa/modules/lua/ui/launcher/lang.lua) as the module `launcherLang`, for
-     * a test's import to give the launcher's Lua. The game's language is unset, so its texts stay in English. */
+    /**
+     * Loads the launcher's text lookup (data/scfa/modules/lua/ui/launcher/lang.lua) as the module `launcherLang`, for
+     * a test's import to give the launcher's Lua. The game's language is unset, so its texts stay in English.
+     */
     void LoadLauncherLang();
+
+    /**
+     * Loads the launcher's names of FAF's servers (servers.lua) as the module `launcherServers`; after
+     * LoadLauncherLang.
+     */
+    void LoadLauncherServers();
   };
 
   /**
@@ -67,7 +88,9 @@ namespace scfa_lua_tests
     return text.substr(0, text.find('\n'));
   }
 
-  /** True when `text` contains `part`. */
+  /**
+   * True when `text` contains `part`.
+   */
   [[nodiscard]] inline bool Contains(
     const std::string& text,
     const std::string& part

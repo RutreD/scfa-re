@@ -26,11 +26,15 @@ namespace scfa::gal
     std::uint32_t drawCalls = 0;
     std::uint32_t primitives = 0;
     std::uint32_t vertices = 0;
-    /// Bytes the CPU handed to the GPU: buffer locks/updates and texture uploads
-    /// (backends that count them; effect constant buffers are not included).
+    /**
+     * Bytes the CPU handed to the GPU: buffer locks/updates and texture uploads
+     * (backends that count them; effect constant buffers are not included).
+     */
     std::uint64_t uploadBytes = 0;
-    /// Pipeline state changes: effect passes applied, input layouts, vertex and
-    /// index buffers, textures and GPU-driven programs bound.
+    /**
+     * Pipeline state changes: effect passes applied, input layouts, vertex and
+     * index buffers, textures and GPU-driven programs bound.
+     */
     std::uint32_t stateChanges = 0;
   };
 
@@ -40,7 +44,9 @@ namespace scfa::gal
     return sPending;
   }
 
-  /** Called by a backend after each successful draw submission. */
+  /**
+   * Called by a backend after each successful draw submission.
+   */
   inline void RecordDraw(
     const std::uint32_t primitiveCount,
     const std::uint32_t vertexCount
@@ -52,7 +58,9 @@ namespace scfa::gal
     pending.vertices += vertexCount;
   }
 
-  /** Called by a backend for every upload from the CPU (see `DrawStatistics::uploadBytes`). */
+  /**
+   * Called by a backend for every upload from the CPU (see `DrawStatistics::uploadBytes`).
+   */
   inline void RecordUpload(
     const std::uint64_t bytes
   ) noexcept
@@ -60,7 +68,9 @@ namespace scfa::gal
     PendingDrawStatistics().uploadBytes += bytes;
   }
 
-  /** Called by a backend for every pipeline state change (see `DrawStatistics::stateChanges`). */
+  /**
+   * Called by a backend for every pipeline state change (see `DrawStatistics::stateChanges`).
+   */
   inline void RecordStateChange(
     const std::uint32_t count = 1U
   ) noexcept
@@ -68,7 +78,9 @@ namespace scfa::gal
     PendingDrawStatistics().stateChanges += count;
   }
 
-  /** Returns everything recorded since the previous call and starts a new tally. */
+  /**
+   * Returns everything recorded since the previous call and starts a new tally.
+   */
   [[nodiscard]] inline DrawStatistics TakeDrawStatistics() noexcept
   {
     DrawStatistics& pending = PendingDrawStatistics();

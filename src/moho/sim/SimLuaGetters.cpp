@@ -1,6 +1,8 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
+#include "legacy/math/X87Math.h"
 #include "moho/sim/SimLuaPrivate.h"
+#include "platform/NumberText.h"
 
 namespace
 {
@@ -504,6 +506,14 @@ moho::CScrLuaInitForm* moho::func_GetSystemTimeSecondsOnlyForProfileUse_LuaFuncD
 
 /**
  * Validates no Lua args and returns system timer elapsed seconds.
+ *
+ * GUARDED(sim-parity): a script of the simulation can read the clock, to measure.
+ * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/time.md#clock-in-a-script
+ * - **Differs:** every computer, at every run.
+ * - **Right:** nothing of the game follows from it.
+ * - **Use:** it to print how long something took.
+ * - **Never:** a decision by it: GetGameTick has the time of the game.
+ * - **Test:** ClockRules.NoScriptOfOursReadsTheClockInTheSimulation
  */
 int moho::cfunc_GetSystemTimeSecondsOnlyForProfileUseL(
   LuaPlus::LuaState* const state
@@ -1117,7 +1127,7 @@ int moho::cfunc_GetTerrainTypeL(
   if (lua_type(rawState, 1) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&xArg, "integer");
   }
-  const std::uint32_t x = static_cast<std::uint32_t>(static_cast<std::int64_t>(lua_tonumber(rawState, 1)));
+  const std::uint32_t x = static_cast<std::uint32_t>(fa::TruncateToInt64(lua_tonumber(rawState, 1)));
 
   LuaPlus::LuaStackObject zArg{};
   zArg.m_state = state;
@@ -1125,7 +1135,7 @@ int moho::cfunc_GetTerrainTypeL(
   if (lua_type(rawState, 2) != LUA_TNUMBER) {
     LuaPlus::LuaStackObject::TypeError(&zArg, "integer");
   }
-  const std::uint32_t z = static_cast<std::uint32_t>(static_cast<std::int64_t>(lua_tonumber(rawState, 2)));
+  const std::uint32_t z = static_cast<std::uint32_t>(fa::TruncateToInt64(lua_tonumber(rawState, 2)));
 
   Sim* const sim = lua_getglobaluserdata(rawState);
   STIMap* const map = sim ? sim->mMapData : nullptr;
@@ -1293,6 +1303,7 @@ int moho::cfunc_GetTimeForProfileSim(
   lua_State* const luaContext
 )
 {
+  // GUARDED(sim-parity): https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/time.md#clock-in-a-script
   LARGE_INTEGER performanceCount{};
   LARGE_INTEGER frequency{};
   ::QueryPerformanceCounter(&performanceCount);
@@ -1345,7 +1356,8 @@ int moho::cfunc_GetMouseWorldPosL(
     LuaPlus::LuaState::Error(state, kGetMouseWorldPosArgsWarning, kGetMouseWorldPosHelpText, 0, argumentCount);
   }
 
-  const CWldSession* const session = WLD_GetActiveSession();
+  // Added in our engine implementation (issue #720): the window's session isn't the embedded player's.
+  const CWldSession* const session = SIM_IsEmbeddedSimThread() ? nullptr : WLD_GetActiveSession();
   if (session == nullptr) {
     LuaPlus::LuaState::Error(state, kGetMouseWorldPosNoSessionText);
   }
@@ -1704,7 +1716,7 @@ int moho::cfunc_GetEntityByIdL(
     entityIdText = "";
   }
 
-  const EntId entityId = static_cast<EntId>(std::atoi(entityIdText));
+  const EntId entityId = static_cast<EntId>(platform::ReadInt(entityIdText));
   Entity* const entity = FindEntityById(sim ? sim->mEntityDB : nullptr, entityId);
   if (entity == nullptr) {
     lua_pushnil(rawState);
@@ -1760,7 +1772,7 @@ int moho::cfunc_GetUnitByIdSimL(
     entityIdText = "";
   }
 
-  const EntId entityId = static_cast<EntId>(std::atoi(entityIdText));
+  const EntId entityId = static_cast<EntId>(platform::ReadInt(entityIdText));
   Entity* const entity = FindEntityById(sim ? sim->mEntityDB : nullptr, entityId);
   Unit* const unit = entity ? entity->IsUnit() : nullptr;
   if (unit == nullptr) {

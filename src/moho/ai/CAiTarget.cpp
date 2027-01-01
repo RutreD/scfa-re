@@ -22,6 +22,7 @@
 #include "moho/sim/Sim.h"
 #include "moho/unit/core/Unit.h"
 #include "scfa/core/reflection/Reflection.h"
+#include "platform/NumberText.h"
 
 using namespace moho;
 
@@ -29,8 +30,10 @@ namespace
 {
   constexpr std::uint32_t kMissingTargetEntityId = 0xF0000000u;
 
-  // `CAiTarget::DecodeFromSSTITarget` resolves an id with `std::map<EntId, Entity*>::find` over `EntityDB::mAllUnits`,
-  // collapsing a miss onto the head node -- which is exactly `EntityDB::FindEntityById`.
+  /**
+   * `CAiTarget::DecodeFromSSTITarget` resolves an id with `std::map<EntId, Entity*>::find` over `EntityDB::mAllUnits`,
+   * collapsing a miss onto the head node -- which is exactly `EntityDB::FindEntityById`.
+   */
   [[nodiscard]] Entity* FindEntityById(
     EntityDB* entityDb,
     const EntId entityId
@@ -225,7 +228,7 @@ CAiTarget* CAiTarget::GetLuaTarget(
   const char* const typeLexical = typeObject.GetString();
   if (_stricmp(typeLexical, "entity") == 0) {
     const LuaPlus::LuaObject entityIdObject = object.GetByName("EntityId");
-    const EntId entityId = static_cast<EntId>(std::atoi(entityIdObject.GetString()));
+    const EntId entityId = static_cast<EntId>(platform::ReadInt(entityIdObject.GetString()));
     Entity* const entity = FindEntityById(sim ? sim->mEntityDB : nullptr, entityId);
     (void)UpdateTarget(entity);
     return this;
@@ -368,7 +371,9 @@ moho::math::Vector3f CAiTarget::GetTargetPosGun(
   return entity->GetBoneWorldTransform(-1).pos_;
 }
 
-/** Tests this target's entity against the simulation map bounds; false when the weak target link no longer resolves. */
+/**
+ * Tests this target's entity against the simulation map bounds; false when the weak target link no longer resolves.
+ */
 bool CAiTarget::IsInBounds(
   const bool wholeMap,
   const float border

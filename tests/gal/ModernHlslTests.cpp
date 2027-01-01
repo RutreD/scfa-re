@@ -13,6 +13,7 @@
 
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "GalTestSupport.h"
@@ -63,7 +64,9 @@ namespace
     return false;
   }
 
-  /** The slot of the parameter named `name`. */
+  /**
+   * The slot of the parameter named `name`.
+   */
   const ConstantSlot* Slot(
     const EffectDescription& description,
     const ConstantLayout& layout,
@@ -439,9 +442,11 @@ float4 PSCube( float3 dir : TEXCOORD0 ) : COLOR0 { return texCUBE( AnySampler, d
   EXPECT_TRUE(Contains(hlsl, "SamplerState scfa_smp_Unbound : register(s2);"));
 }
 
-// Added in our engine implementation (ren_ShadowCascades): the lighting shadow samplers read through the
-// cascade atlas, the blur samplers on the same texture don't, and a sampler passed on whole keeps the
-// plain type.
+/**
+ * Added in our engine implementation (ren_ShadowCascades): the lighting shadow samplers read through the
+ * cascade atlas, the blur samplers on the same texture don't, and a sampler passed on whole keeps the
+ * plain type.
+ */
 TEST(
   GalModernHlsl,
   ShadowLookupSamplersReadThroughTheCascadeAtlas
@@ -493,8 +498,10 @@ float4 PassPS( float2 uv : TEXCOORD0 ) : COLOR0 { return Look( shadowSampler, uv
   gShadowCascadesBlocked.store(false);
 }
 
-// Added in our engine implementation (tessellation): a pass naming a hull and a domain function gets attributed
-// entry points around them, with the vertex shader's output as the patch's control point.
+/**
+ * Added in our engine implementation (tessellation): a pass naming a hull and a domain function gets attributed
+ * entry points around them, with the vertex shader's output as the patch's control point.
+ */
 TEST(
   GalModernHlsl,
   TessellatedPassesGetHullAndDomainEntries
@@ -523,8 +530,10 @@ TEST(
   EXPECT_TRUE(Contains(hlsl, "Factors(scfa_patch[0], scfa_patch[1], scfa_patch[2])"));
 }
 
-// A hull shader without its domain shader (or the reverse) is not a tessellated pass: the pass keeps neither
-// and is marked, so the engine's load check refuses it rather than drawing patch points as triangles.
+/**
+ * A hull shader without its domain shader (or the reverse) is not a tessellated pass: the pass keeps neither
+ * and is marked, so the engine's load check refuses it rather than drawing patch points as triangles.
+ */
 TEST(
   GalModernHlsl,
   AHullShaderWithoutItsDomainShaderDropsBoth
@@ -545,7 +554,9 @@ TEST(
   ));
 }
 
-// A domain function that doesn't take the weights and three points can't be wrapped: both stages go.
+/**
+ * A domain function that doesn't take the weights and three points can't be wrapped: both stages go.
+ */
 TEST(
   GalModernHlsl,
   ADomainFunctionWithTheWrongParametersDropsTheTessellation
@@ -571,8 +582,10 @@ TEST(
   EXPECT_TRUE(HasNote(generated.modern.notes, "technique Tessellated: Place needs 4 varying parameters"));
 }
 
-// Added in our engine implementation (ren_TextureAnisotropy): only a trilinear sampler that wraps both ways
-// turns anisotropic.
+/**
+ * Added in our engine implementation (ren_TextureAnisotropy): only a trilinear sampler that wraps both ways
+ * turns anisotropic.
+ */
 TEST(
   GalTextureFiltering,
   OnlyTiledTrilinearSamplersTurnAnisotropic
@@ -611,7 +624,41 @@ TEST(
   gTextureAnisotropy = saved;
 }
 
-// The same rule on the numbers a Direct3D 11 sampler state carries (Effects 11 samplers take it, EffectSamplersD3D11).
+/**
+ * ren_TaaSharp: while the world is drawn smaller than it is shown, the same textures are read finer, and no others.
+ */
+TEST(
+  GalTextureFiltering,
+  ASmallerWorldReadsItsTiledTexturesFiner
+)
+{
+  EXPECT_EQ(TextureDetailOf(1.0f), 0);
+  EXPECT_EQ(TextureDetailOf(0.99f), 0);
+  EXPECT_EQ(TextureDetailOf(0.75f), 2);
+  EXPECT_EQ(TextureDetailOf(0.5f), 3);
+  EXPECT_EQ(TextureDetailOf(1.0f / 3.0f), 3) << "two whole levels finer is further from the full picture";
+  EXPECT_EQ(TextureDetailOf(0.0f), kTextureDetails - 1);
+
+  const int anisotropy = std::exchange(gTextureAnisotropy, 8);
+  SamplerDesc tiled{};
+  tiled.filter = 0x15U;
+  tiled.addressU = 1U;
+  tiled.addressV = 1U;
+  tiled.mipLodBias = 0.25f;
+  SamplerDesc clamped = tiled;
+  clamped.addressV = 3U;
+  gTextureDetail = 3;
+  EXPECT_EQ(WithTextureFiltering(tiled).mipLodBias, 0.25f - 1.5f);
+  EXPECT_EQ(WithTextureFiltering(tiled).filter, 0x55U) << "the anisotropy stays";
+  EXPECT_EQ(WithTextureFiltering(clamped).mipLodBias, 0.25f);
+  gTextureDetail = 0;
+  EXPECT_EQ(WithTextureFiltering(tiled).mipLodBias, 0.25f);
+  gTextureAnisotropy = anisotropy;
+}
+
+/**
+ * The same rule on the numbers a Direct3D 11 sampler state carries (Effects 11 samplers take it, EffectSamplersD3D11).
+ */
 TEST(
   GalTextureFiltering,
   RuleIsDecidedOnTheSamplerDescriptionAlone
@@ -733,6 +780,26 @@ technique10 T { pass P0 { PixelShader = compile ps_4_0 PS(); } }
   EXPECT_TRUE(Contains(hlsl, "float scfa_local_Total = Total;"));
   EXPECT_TRUE(Contains(hlsl, "float4 scfa_local_Palette[2] = Palette;"));
   EXPECT_EQ(Count(hlsl, "scfa_local_ReadOnly"), 0U);
+}
+
+TEST(
+  GalModernHlsl,
+  ATextureArrayIsAListBehindTheOtherViews
+)
+{
+  Generated generated = Generate(R"fx(
+texture One;
+texture Many[48];
+sampler2D S = sampler_state { Texture = <One>; };
+float4 PS( float2 uv : TEXCOORD0 ) : COLOR0
+{
+    return tex2D(S, uv) + Many[NonUniformResourceIndex((uint)uv.x)].Sample(scfa_smp_S, uv);
+}
+technique10 T { pass P0 { PixelShader = compile ps_4_0 PS(); } }
+)fx");
+  EXPECT_EQ(generated.modern.textureList, kTextureListSize);
+  EXPECT_TRUE(Contains(generated.modern.hlsl, "Texture2D Many[48] : register(t16);"));
+  EXPECT_EQ(generated.modern.textures.size(), 1U) << "the list has no parameter to set";
 }
 
 TEST(

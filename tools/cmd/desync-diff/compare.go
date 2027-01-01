@@ -109,7 +109,7 @@ func readArchive(path string, data []byte) (map[string][]byte, error) {
 			if err != nil {
 				return nil, err
 			}
-			if member.Typeflag != tar.TypeReg && member.Typeflag != tar.TypeRegA {
+			if member.Typeflag != tar.TypeReg {
 				continue
 			}
 			body, err := io.ReadAll(reader)

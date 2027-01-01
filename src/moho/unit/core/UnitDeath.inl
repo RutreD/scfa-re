@@ -185,6 +185,7 @@ void Unit::OnDestroy()
 
     RunScriptUnit("SetDead", this);
     mVarDat.mIsDead = 1u;
+    UNIT_NoteGone(*this);
 
     if (Unit* const transportOwner = GetTransportedBy(); transportOwner != nullptr && !transportOwner->IsDead()) {
       (void)transportOwner->AiTransport->TransportDetachUnit(this);

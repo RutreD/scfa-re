@@ -63,7 +63,9 @@ namespace moho::water
 
   namespace
   {
-    // gal format 2: A8R8G8B8 (a texel is the 32-bit word PackRiverFlowTexel makes)
+    /**
+     * gal format 2: A8R8G8B8 (a texel is the 32-bit word PackRiverFlowTexel makes)
+     */
     constexpr int kFlowTextureFormat = 2;
 
     struct Vars
@@ -85,13 +87,17 @@ namespace moho::water
       std::shared_ptr<CD3DDynamicTextureSheet> texture;
       const STIMap* map{nullptr};
       std::uint32_t generation{0};
-      // what the effect holds: x 1 = a river's mesh is drawn, y flow scale, z white water scale, w phase ticks (0 off)
+      /**
+       * what the effect holds: x 1 = a river's mesh is drawn, y flow scale, z white water scale, w phase ticks (0 off)
+       */
       float params[4]{0.0f, 0.0f, 0.0f, 0.0f};
       bool bound{false};
     };
 
-    /// Never destroyed: the effect unlinks its shader vars on its own schedule, and the sheet must not outlive the
-    /// device at exit.
+    /**
+     * Never destroyed: the effect unlinks its shader vars on its own schedule, and the sheet must not outlive the
+     * device at exit.
+     */
     State& GetState()
     {
       static State* const state = new State();
@@ -111,7 +117,9 @@ namespace moho::water
       }
     }
 
-    // The 2 x 2 block whose first corner is vertex (x, z): what the shader reads.
+    /**
+     * The 2 x 2 block whose first corner is vertex (x, z): what the shader reads.
+     */
     SRiverFlowTexel BlockTexel(
       const STIMap& map,
       const CWaterBodies& bodies,

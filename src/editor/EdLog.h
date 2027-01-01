@@ -38,28 +38,48 @@ namespace scfa::editor
       int previousDepth
     ) override;
 
-    /** Draws the lines into the current ImGui window, with a filter box. */
+    /**
+     * Draws the lines into the current ImGui window, with a filter box.
+     */
     void Draw();
 
-    /** How many warnings arrived since the start. */
+    /**
+     * How many warnings arrived since the start.
+     */
     [[nodiscard]] int WarningCount() const;
-    /** The warnings still kept (the log keeps its newest lines), oldest first: the Problems panel's log rows. */
+    /**
+     * The warnings still kept (the log keeps its newest lines), oldest first: the Problems panel's log rows.
+     */
     [[nodiscard]] std::vector<std::string> Warnings() const;
-    /** The newest `count` lines, oldest first, each with its seconds and level (the diagnostics file). */
+    /**
+     * The newest `count` lines, oldest first, each with its seconds and level (the diagnostics file).
+     */
     [[nodiscard]] std::vector<std::string> Tail(std::size_t count) const;
-    /** The filter box's text (the Problems panel shows a warning's lines). */
+    /**
+     * The filter box's text (the Problems panel shows a warning's lines).
+     */
     void SetFilter(const std::string& text);
 
-    /** From now until EndCapture the warnings (where the game's Lua errors arrive) are also kept apart. */
+    /**
+     * From now until EndCapture the warnings (where the game's Lua errors arrive) are also kept apart.
+     */
     void BeginCapture();
     [[nodiscard]] std::vector<std::string> EndCapture();
-    /** The mission trace ids (`EDMISSION trace <id>` lines of a test play) that arrived since the last take. */
+    /**
+     * The mission trace ids (`EDMISSION trace <id>` lines of a test play) that arrived since the last take.
+     */
     [[nodiscard]] std::vector<std::string> TakeMissionTrace();
-    /** The newest `EDMISSION live ...` state line since the last take (false: none); those lines aren't shown. */
+    /**
+     * The newest `EDMISSION live ...` state line since the last take (false: none); those lines aren't shown.
+     */
     bool TakeMissionLive(std::string& out);
-    /** The newest `EDUNITTEST live ...` line (the Unit lab's Test in game) since the last take; not shown. */
+    /**
+     * The newest `EDUNITTEST live ...` line (the Unit lab's Test in game) since the last take; not shown.
+     */
     bool TakeUnitTestLive(std::string& out);
-    /** The newest `EDUNITTEST note ...` line (also shown). */
+    /**
+     * The newest `EDUNITTEST note ...` line (also shown).
+     */
     bool TakeUnitTestNote(std::string& out);
     /**
      * The console line under the lines (FAF Studio's console): what was typed and Entered, taken once a frame by the
@@ -76,7 +96,9 @@ namespace scfa::editor
       mCommands.pop_front();
       return true;
     }
-    /** Test runs: a line as if typed and Entered. */
+    /**
+     * Test runs: a line as if typed and Entered.
+     */
     void QueueCommand(
       std::string command
     )
@@ -89,7 +111,9 @@ namespace scfa::editor
     {
       scfa::LogSeverity level;
       std::string text;
-      /** Seconds since the editor started. */
+      /**
+       * Seconds since the editor started.
+       */
       double seconds;
     };
 
@@ -106,7 +130,9 @@ namespace scfa::editor
     std::string mUnitTestNote;
     bool mAutoScroll = true;
     bool mShowTimes = false;
-    /** Whether a line passes the filter and the level toggles. */
+    /**
+     * Whether a line passes the filter and the level toggles.
+     */
     [[nodiscard]] bool Shown(const Line& line) const;
     bool mShowInfo = true;
     bool mShowWarnings = true;

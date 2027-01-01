@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="165 103 52 37" preserveAspectRatio="none">
+<defs>
+<linearGradient id="btnFace" x2="0" y2="1">
+<stop offset="0" stop-color="#1c2529"/>
+<stop offset="0.48" stop-color="#0c1114"/>
+<stop offset="0.5" stop-color="#05080a"/>
+<stop offset="1" stop-color="#0b1114"/>
+</linearGradient>
+<linearGradient id="metalV" x2="0" y2="1">
+<stop offset="0" stop-color="#7b858c"/>
+<stop offset="0.32" stop-color="#343a3f"/>
+<stop offset="0.7" stop-color="#14171a"/>
+<stop offset="1" stop-color="#07090a"/>
+</linearGradient>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<path d="M176.5 108.5L203.5 108.5L208.5 113.5L208.5 131.1L203.5 136.1L176.5 136.1L171.5 131.1L171.5 113.5L176.5 108.5Z" fill="#000000" stroke="none" opacity="0.6"/>
+<path d="M177.5 108.5L202.5 108.5L207.5 113.5L207.5 129.5L202.5 134.5L177.5 134.5L172.5 129.5L172.5 113.5L177.5 108.5Z" fill="url(#metalV)" stroke="none"/>
+<path d="M178.3 110.9L201.7 110.9L205.1 114.3L205.1 128.7L201.7 132.1L178.3 132.1L174.9 128.7L174.9 114.3L178.3 110.9Z" stroke-width="1" stroke-opacity="0.8" fill="url(#btnFace)" stroke="#f2f6f7"/>
+<path d="M178.5 112.1H201.5" stroke-width="1" fill="#000000" stroke="#ffffff" opacity="0.26"/>
+<g transform="translate(174.16 111.4) scale(.72)">
+<g >
+<g opacity="0.75" style="filter:blur(2.4)">
+<g opacity="0.7">
+<path d="M2 2L12.400 8.400M42 2L31.600 8.400M2 26L12.400 19.600M42 26L31.600 19.600M22 0V2.400M22 28V25.600M3.400 14H8.400M40.600 14H35.600" stroke-width="1.3" fill="none" stroke="#f2f6f7"/>
+</g>
+<path d="M14.500 7.400H29.500V18.400H25L22 22.400L19 18.400H14.500Z" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke="#f2f6f7"/>
+<path d="M17.600 11.200H26.400M17.600 14.800H23.600" stroke-width="1.8" fill="none" stroke="#f2f6f7"/>
+</g>
+<g opacity="0.7">
+<path d="M2 2L12.400 8.400M42 2L31.600 8.400M2 26L12.400 19.600M42 26L31.600 19.600M22 0V2.400M22 28V25.600M3.400 14H8.400M40.600 14H35.600" stroke-width="1.3" fill="none" stroke="#f2f6f7"/>
+</g>
+<path d="M14.500 7.400H29.500V18.400H25L22 22.400L19 18.400H14.500Z" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke="#f2f6f7"/>
+<path d="M17.600 11.200H26.400M17.600 14.800H23.600" stroke-width="1.8" fill="none" stroke="#f2f6f7"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

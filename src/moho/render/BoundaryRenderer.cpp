@@ -13,6 +13,7 @@
 #include "scfa/gal/EffectTechnique.hpp"
 #include "scfa/gal/EffectVariable.hpp"
 #include "legacy/containers/String.h"
+#include "moho/render/ScreenCover.h"
 #include "moho/render/VisionRenderer.h"
 #include "moho/render/camera/GeomCamera3.h"
 #include "moho/sim/CWldSession.h"
@@ -35,7 +36,9 @@ namespace
    */
   constexpr float kBoundaryEdgeMatchToleranceSq = 0.001f;
 
-  /** Corner count and index count of the unit box the boundary shader casts. */
+  /**
+   * Corner count and index count of the unit box the boundary shader casts.
+   */
   constexpr int kBoundaryBoxVertexCount = 8;
   constexpr int kBoundaryBoxIndexCount = 36;
 
@@ -46,6 +49,42 @@ namespace
   {
     const float delta = mapEdge - playableEdge;
     return (delta * delta) >= kBoundaryEdgeMatchToleranceSq;
+  }
+
+  /**
+   * The playable area and the map, both extruded over the wall's height, and whether they differ at any edge.
+   */
+  struct BoundaryVolumes
+  {
+    moho::math::AxisAlignedBox3f playable;
+    moho::math::AxisAlignedBox3f map;
+    float highestGround = 0.0f;
+    bool differ = false;
+  };
+
+  [[nodiscard]] BoundaryVolumes BoundaryVolumesOf(
+    const moho::STIMap& map
+  )
+  {
+    const scfa::Rect2i& playableRect = map.mPlayableRect;
+    BoundaryVolumes volumes{};
+    volumes.playable = moho::math::AxisAlignedBox3f{
+      moho::math::Vector3f{
+        static_cast<float>(playableRect.x0), kBoundaryVolumeFloor, static_cast<float>(playableRect.z0)
+      },
+      moho::math::Vector3f{
+        static_cast<float>(playableRect.x1), kBoundaryVolumeCeiling, static_cast<float>(playableRect.z1)
+      }
+    };
+    volumes.map = map.GetBounds3D();
+    volumes.highestGround = volumes.map.Max.y;
+    volumes.map.Min.y = kBoundaryVolumeFloor;
+    volumes.map.Max.y = kBoundaryVolumeCeiling;
+    volumes.differ = BoundaryEdgesDiffer(volumes.map.Min.x, volumes.playable.Min.x) ||
+      BoundaryEdgesDiffer(volumes.map.Max.x, volumes.playable.Max.x) ||
+      BoundaryEdgesDiffer(volumes.map.Min.z, volumes.playable.Min.z) ||
+      BoundaryEdgesDiffer(volumes.map.Max.z, volumes.playable.Max.z);
+    return volumes;
   }
 
   /**
@@ -142,29 +181,8 @@ namespace moho
     auto* const device = scfa::gal::Device::GetInstance();
     const scfa::gal::Head& head = device->GetDeviceContext()->GetHead(headIndex);
 
-    const STIMap* const map = session.GetSTIMap();
-    const scfa::Rect2i& playableRect = map->mPlayableRect;
-
-    const float playableMinX = static_cast<float>(playableRect.x0);
-    const float playableMinZ = static_cast<float>(playableRect.z0);
-    const float playableMaxX = static_cast<float>(playableRect.x1);
-    const float playableMaxZ = static_cast<float>(playableRect.z1);
-
-    // The playable volume is the playable rect extruded over the fixed vertical
-    // span; the outer volume is the terrain's own bounds extruded the same way.
-    const moho::math::AxisAlignedBox3f playableVolume{
-      moho::math::Vector3f{playableMinX, kBoundaryVolumeFloor, playableMinZ},
-      moho::math::Vector3f{playableMaxX, kBoundaryVolumeCeiling, playableMaxZ}
-    };
-
-    moho::math::AxisAlignedBox3f mapVolume = map->GetBounds3D();
-    mapVolume.Min.y = kBoundaryVolumeFloor;
-    mapVolume.Max.y = kBoundaryVolumeCeiling;
-
-    const bool boundaryIsVisible = BoundaryEdgesDiffer(mapVolume.Min.x, playableMinX) ||
-      BoundaryEdgesDiffer(mapVolume.Max.x, playableMaxX) || BoundaryEdgesDiffer(mapVolume.Min.z, playableMinZ) ||
-      BoundaryEdgesDiffer(mapVolume.Max.z, playableMaxZ);
-    if (!boundaryIsVisible) {
+    const BoundaryVolumes volumes = BoundaryVolumesOf(*session.GetSTIMap());
+    if (!volumes.differ) {
       return;
     }
 
@@ -173,10 +191,10 @@ namespace moho
     // Outer shell clockwise, playable shell counter-clockwise: the two casts
     // leave exactly the ring between them marked in the stencil buffer.
     const fa::string outerTechnique{"CastBoundaryCW"};
-    CastBoundaryVolume(boundary.mBoundaryRendererBody, mapVolume, headIndex, camera, outerTechnique);
+    CastBoundaryVolume(boundary.mBoundaryRendererBody, volumes.map, headIndex, camera, outerTechnique);
 
     const fa::string innerTechnique{"CastBoundaryCCW"};
-    CastBoundaryVolume(boundary.mBoundaryRendererBody, playableVolume, headIndex, camera, innerTechnique);
+    CastBoundaryVolume(boundary.mBoundaryRendererBody, volumes.playable, headIndex, camera, innerTechnique);
 
     const auto headWidth = static_cast<std::int32_t>(head.mWidth);
     const auto headHeight = static_cast<std::int32_t>(head.mHeight);
@@ -184,5 +202,21 @@ namespace moho
     boundary.mFrame.InitTransformedVerts(static_cast<float>(headWidth), static_cast<float>(headHeight));
     boundary.mFrame.mName = "Boundary";
     boundary.mFrame.Render(headWidth, headHeight);
+  }
+
+  void CoverPlayableBoundary(
+    const CWldSession& session,
+    ScreenCover& cover
+  )
+  {
+    const BoundaryVolumes volumes = BoundaryVolumesOf(*session.GetSTIMap());
+    // The two volumes end at the same height, with opposite depth biases: ground that reaches up to there could be
+    // marked anywhere.
+    constexpr float kClearBelowCeiling = 50.0f;
+    if (volumes.differ && volumes.highestGround > kBoundaryVolumeCeiling - kClearBelowCeiling) {
+      cover.AddWholeView();
+    } else if (volumes.differ) {
+      CoverBoxAround(cover, &volumes.map.Min.x, &volumes.map.Max.x, &volumes.playable.Min.x, &volumes.playable.Max.x);
+    }
   }
 } // namespace moho

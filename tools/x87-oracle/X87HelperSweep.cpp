@@ -41,7 +41,9 @@ namespace
 
   constexpr std::size_t kKept = 8;
 
-  /// What a thread found: the lowest cases that differ.
+  /**
+   * What a thread found: the lowest cases that differ.
+   */
   struct Tally
   {
     u64 differences = 0;
@@ -103,7 +105,9 @@ namespace
 
   constexpr u64 kPatterns = u64{1} << 29;
 
-  /// Upper halves whose last kept bit is even or odd, a power of two, and a carry through every bit; both signs.
+  /**
+   * Upper halves whose last kept bit is even or odd, a power of two, and a carry through every bit; both signs.
+   */
   constexpr u64 kHeads[] = {
     0x3FF0000000000000,
     0x3FF0000020000000,
@@ -115,7 +119,9 @@ namespace
     0xC005555540000000,
   };
 
-  /// A double whose dropped 29 bits are the case number's: every rounding and every decision on it.
+  /**
+   * A double whose dropped 29 bits are the case number's: every rounding and every decision on it.
+   */
   [[nodiscard]] bool Round24Agrees(
     const u64 index
   ) noexcept

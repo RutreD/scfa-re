@@ -3,7 +3,7 @@ AB_PRESETS = {
     near = { 9, 0.7, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'warm', { 'ren_CloudShadows 0', 'ren_Grass 1', 'ren_WeatherRampSeconds 0', 'ren_Weather 2' }, 'near' },
+    { 'warm', { 'ren_CloudShadows 0', 'ren_Grass 1', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 2' }, 'near' },
     { 'base', {}, 'near' },
     { 'noshadow', { 'ren_Shadows 0' }, 'near' },
     { 'notess', { 'ren_Shadows 1', 'ren_TerrainTessellation 0' }, 'near' },

@@ -60,6 +60,11 @@ class Blocks(unittest.TestCase):
         )
         self.assertIn('<pre class="mermaid">graph TD</pre>', html("```mermaid\ngraph TD\n```"))
 
+    def test_a_fence_ends_at_a_mark_of_its_kind_at_least_as_long(self):
+        made = html("~~~~\n~~~\n```\n<b>\n~~~~~\nafter")
+        self.assertEqual(made, "<pre><code>~~~\n```\n&lt;b&gt;</code></pre>\n<p>after</p>")
+        self.assertEqual(html("```\nx\n``` y\n```"), "<pre><code>x\n``` y</code></pre>")
+
     def test_a_table_has_its_sides_and_a_bar_inside_code_stays_in_its_cell(self):
         made = html("| Name | Cost |\n|---|--:|\n| `a\\|b` | 4 % |\n| only |\n")
         self.assertIn('<th>Name</th><th style="text-align:right">Cost</th>', made)

@@ -40,8 +40,8 @@ concurrency:
 cache-mode: read
 jobs:
   build:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -60,28 +60,48 @@ jobs:
       - run: cmake --preset android-${{ matrix.abi }}-release -DSCFA_ANDROID_STATIC_EXECUTABLES=ON
       # The preset's targets: headless, which for arm64 also checks its machine code (cmake/ScfaCheckX87Shape.cmake,
       # ScfaCheckNanSign.cmake), scfa_sim_math_tests, the four scfa_x87_*_tests, scfa_jobstream_tests,
-      # scfa_nan_sign_tests, scfa_path_reached_nodes_tests, scfa_task_stage_tests, scfa_lua_tests,
-      # scfa-sim-link and the toolchain check.
-      - run: cmake --build --preset android-${{ matrix.abi }}-release
+      # scfa_nan_sign_tests, scfa_path_reached_nodes_tests, scfa_sim_block_lane_tests, scfa_task_stage_tests,
+      # scfa_sync_walk_chunks_tests, scfa_navigators_ahead_tests, scfa_steering_ahead_tests, scfa_target_gathers_tests,
+      # scfa_unit_tick_split_tests, scfa_unit_ticks_ahead_tests,
+      # scfa_recon_tick_ahead_tests, scfa_lua_tests, scfa-sim-link and the toolchain check.
+      - name: Build
+        env:
+          FOLDER: build/android-${{ matrix.abi }}-release
+          PRESET: android-${{ matrix.abi }}-release
+        shell: bash # stops at a command that fails before a pipe, too
+        run: |
+          mkdir -p "$FOLDER/red"
+          cmake --build --preset "$PRESET" |& tee "$FOLDER/red/build.txt"
       # Fails when the profile, which was recorded on macOS, fits too few functions here: docs/reference/SWITCHES.md, "Your own
       # profile".
       - name: The stored profile fits
         if: matrix.abi == 'arm64'
         run: cmake -DBUILD=build/android-arm64-release -P cmake/ScfaPgoShare.cmake
       - if: matrix.abi == 'x64'
+        shell: bash
         run: |
-          build/android-x64-release/scfa-linux-toolchain-check
-          build/android-x64-release/scfa_sim_math_tests tests/sim_math/golden.txt
-          build/android-x64-release/scfa_x87_soft_tests
-          build/android-x64-release/scfa_x87_fast_tests
-          build/android-x64-release/scfa_x87_visible_tests
-          build/android-x64-release/scfa_x87_thinlto_tests
-          build/android-x64-release/scfa_jobstream_tests
-          build/android-x64-release/scfa_nan_sign_tests
-          build/android-x64-release/scfa_path_reached_nodes_tests
-          build/android-x64-release/scfa_task_stage_tests
-          sudo install -d -m 1777 /data/local/tmp # Android's folder for temporary files
-          build/android-x64-release/scfa_lua_tests
+          {
+            sudo install -d -m 1777 /data/local/tmp # Android's folder for temporary files
+            build/android-x64-release/scfa-linux-toolchain-check
+            build/android-x64-release/scfa_sim_math_tests tests/sim_math/golden.txt
+            build/android-x64-release/scfa_x87_soft_tests
+            build/android-x64-release/scfa_x87_fast_tests
+            build/android-x64-release/scfa_x87_visible_tests
+            build/android-x64-release/scfa_x87_thinlto_tests
+            build/android-x64-release/scfa_jobstream_tests
+            build/android-x64-release/scfa_nan_sign_tests
+            build/android-x64-release/scfa_path_reached_nodes_tests
+            build/android-x64-release/scfa_sim_block_lane_tests
+            build/android-x64-release/scfa_task_stage_tests
+            build/android-x64-release/scfa_sync_walk_chunks_tests
+            build/android-x64-release/scfa_navigators_ahead_tests
+            build/android-x64-release/scfa_steering_ahead_tests
+            build/android-x64-release/scfa_target_gathers_tests
+            build/android-x64-release/scfa_unit_tick_split_tests
+            build/android-x64-release/scfa_unit_ticks_ahead_tests
+            build/android-x64-release/scfa_recon_tick_ahead_tests
+            build/android-x64-release/scfa_lua_tests
+          } |& tee build/android-x64-release/red/tests.txt
       - if: matrix.abi == 'arm64'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -95,36 +115,79 @@ jobs:
             build/android-arm64-release/scfa_jobstream_tests
             build/android-arm64-release/scfa_nan_sign_tests
             build/android-arm64-release/scfa_path_reached_nodes_tests
+            build/android-arm64-release/scfa_sim_block_lane_tests
             build/android-arm64-release/scfa_task_stage_tests
+            build/android-arm64-release/scfa_sync_walk_chunks_tests
+            build/android-arm64-release/scfa_navigators_ahead_tests
+            build/android-arm64-release/scfa_steering_ahead_tests
+            build/android-arm64-release/scfa_target_gathers_tests
+            build/android-arm64-release/scfa_unit_tick_split_tests
+            build/android-arm64-release/scfa_unit_ticks_ahead_tests
+            build/android-arm64-release/scfa_recon_tick_ahead_tests
             build/android-arm64-release/scfa_lua_tests
             build/android-arm64-release/scfa-linux-toolchain-check
-          retention-days: 7
+          retention-days: 1 # a hand-over: test-arm64 of this run starts them
+      - if: failure()
+        uses: $/.github/actions/red-job
+        with:
+          build: build/android-${{ matrix.abi }}-release
+          name: android-sim-${{ matrix.abi }}
+          again: cmake --preset android-${{ matrix.abi }}-release -DSCFA_ANDROID_STATIC_EXECUTABLES=ON && cmake --build --preset android-${{ matrix.abi }}-release
 
   test-arm64:
-    if: github.repository == 'Draiget/scfa-re'
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
     needs: build
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: tests/sim_math
+          sparse-checkout: |
+            tests/sim_math
+            cmake/
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: android-arm64-tests
           path: bin
-      - run: |-
+      - name: Tests
+        shell: bash
+        run: |
           chmod +x bin/*
-          bin/scfa-linux-toolchain-check
-          bin/scfa_sim_math_tests tests/sim_math/golden.txt
-          bin/scfa_x87_soft_tests
-          bin/scfa_x87_fast_tests
-          bin/scfa_x87_visible_tests
-          bin/scfa_x87_thinlto_tests
-          # The job stream's atomics on a weakly ordered CPU: every job runs once, many rounds over.
-          bin/scfa_jobstream_tests --gtest_repeat=20
-          bin/scfa_nan_sign_tests
-          bin/scfa_path_reached_nodes_tests
-          bin/scfa_task_stage_tests
-          bin/scfa_lua_tests --gtest_fail_if_no_test_selected --gtest_filter='*LuaNanSign*' # the others read the game's Lua files, which are not here
+          mkdir -p bin/red
+          sudo install -d -m 1777 /data/local/tmp # Android's folder for temporary files
+          {
+            bin/scfa-linux-toolchain-check
+            bin/scfa_sim_math_tests tests/sim_math/golden.txt
+            bin/scfa_x87_soft_tests
+            bin/scfa_x87_fast_tests
+            bin/scfa_x87_visible_tests
+            bin/scfa_x87_thinlto_tests
+            # The job stream's atomics on a weakly ordered CPU: every job runs once, many rounds over.
+            bin/scfa_jobstream_tests --gtest_repeat=20
+            bin/scfa_nan_sign_tests
+            # Path searches run on workers while the armies tick: the same weakly ordered CPU.
+            bin/scfa_path_reached_nodes_tests --gtest_repeat=3
+            bin/scfa_sim_block_lane_tests
+            bin/scfa_task_stage_tests
+            # Workers fill one packet together: the same weakly ordered CPU, many rounds over.
+            bin/scfa_sync_walk_chunks_tests --gtest_repeat=20
+            bin/scfa_navigators_ahead_tests --gtest_repeat=5
+            bin/scfa_steering_ahead_tests --gtest_repeat=5
+            bin/scfa_target_gathers_tests --gtest_repeat=20
+            bin/scfa_unit_tick_split_tests
+            # Workers compute the units' ticks, the sim thread takes them over: the same.
+            bin/scfa_unit_ticks_ahead_tests --gtest_repeat=20
+            bin/scfa_recon_tick_ahead_tests --gtest_repeat=20
+            # Of the Lua tests, those that need none of the game's Lua files. The collector's threads share marks and lists:
+            # the same weakly ordered CPU.
+            bin/scfa_lua_tests --gtest_fail_if_no_test_selected --gtest_filter='*LuaNanSign*:LuaGcUpdate.*:LuaGcDroppedCoroutines.*:LuaFastBuiltins.*:LuaTailDispatch.*:LuaJoinedOps.*:LuaKeyframe.*:LuaNameRecords.*:LuaProfile.*:LuaQuickCategories.*:LuaQuickTables.*:LuaTableSort.*:LuaSortByKeys.*:LuaBaseLib*:LuaStringLib.*'
+          } |& tee bin/red/tests.txt
+      - if: failure()
+        uses: $/.github/actions/tools
+      - if: failure()
+        uses: $/.github/actions/red-job
+        with:
+          build: bin
+          name: android-sim-arm64-tests
+          again: cmake --preset android-arm64-release -DSCFA_ANDROID_STATIC_EXECUTABLES=ON && cmake --build --preset android-arm64-release # its programs run on an arm64 Linux

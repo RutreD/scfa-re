@@ -18,7 +18,9 @@ namespace scfa::remote::net
     constexpr std::uint32_t kReorderTimeEighths = 9; // the start: ChannelStats::reorderTimeEighths
     // Redundant messages kept for repeats at most; older ones are given up.
     constexpr std::size_t kMaxLaneMessages = 512;
-    // Consecutive timeouts double the retransmission timeout up to 2^this.
+    /**
+     * Consecutive timeouts double the retransmission timeout up to 2^this.
+     */
     constexpr std::uint32_t kMaxBackoff = 6;
   } // namespace
 

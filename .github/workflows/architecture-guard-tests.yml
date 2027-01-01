@@ -1,0 +1,79 @@
+name: Architecture guard tests
+
+# Whether the program that holds modules to their architecture still finds each fault, and finds the same on each system:
+# its tests plant every include and every call by hand from one of its parts to another. Windows and macOS also start the
+# check as a contributor there does; on Linux architecture-guard.yml does so for every pull request. This program
+# runs only where the project is built, and nobody builds it on Android or a 32-bit Windows. A pull request's code runs
+# here with a read-only token and no secrets.
+on:
+  push:
+    branches: [master]
+    paths: &paths
+      - "tools/architecture-guard/**"
+      - "tests/architecture-guard/**"
+      - "docs/development/architecture-guard/**" # its page of rules is compared with the program
+      - "cmake/**"
+      - ".github/actions/**"
+      - ".github/workflows/architecture-guard-tests.yml"
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: architecture-guard-tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+cache-mode: read
+jobs:
+  # Check locally: cmake -P tests/architecture-guard/RunTests.cmake
+  # Why: docs/development/architecture-guard/README.md#what-holds-the-checker-itself
+  linux:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/tools
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
+          restore-keys: deps-
+      - run: cmake -P tests/architecture-guard/RunTests.cmake
+
+  windows:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/windows-build
+      - run: cmake -P tests/architecture-guard/RunTests.cmake
+      - run: cmake -P tools/architecture-guard/Check.cmake
+
+  macos:
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    # Its Xcode has the SDK that cmake/toolchains/macos-clang-arm64.cmake asks for.
+    runs-on: xcode-27
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/tools
+        with:
+          more: llvm
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dependencies/.downloads
+          key: deps-${{ hashFiles('cmake/settings/tools.cmake') }}
+          restore-keys: deps-
+      - run: cmake -P tests/architecture-guard/RunTests.cmake
+      - run: cmake -P tools/architecture-guard/Check.cmake

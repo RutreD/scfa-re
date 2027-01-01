@@ -12,7 +12,6 @@
 
 #include <atomic>
 
-#include "scfa/core/utils/Logging.h"
 #include "platform/Window.h"
 #include "platform/sdl/WindowSdlPlatform.h"
 
@@ -25,7 +24,9 @@ namespace
   platform::touch::host_queue::Queue gQueue;
   touch::FingerHandler gFingerHandler = nullptr;
 
-  // The input the host gives, on the main thread.
+  /**
+   * The input the host gives, on the main thread.
+   */
   platform::touch::host_queue::DoubleClicks gDoubleClicks;
   SDL_Window* gWindow = nullptr;               // the window of the fingers, where the host's input goes
   std::uint32_t gButtonsDown = 0;              // platform::window::ButtonsDown of the buttons the host holds
@@ -34,14 +35,18 @@ namespace
   int gCursorX = 0;
   int gCursorY = 0;
 
-  // The type of the host's wakes in SDL's queue.
+  /**
+   * The type of the host's wakes in SDL's queue.
+   */
   [[nodiscard]] Uint32 WakeType()
   {
     static const Uint32 type = SDL_RegisterEvents(1);
     return type;
   }
 
-  // A wake in SDL's queue for the task just given; false while SDL's events are not there.
+  /**
+   * A wake in SDL's queue for a task; false while the queue is full or SDL's events are not there.
+   */
   [[nodiscard]] bool Wake()
   {
     const Uint32 type = WakeType();
@@ -54,11 +59,32 @@ namespace
     return SDL_PushEvent(&event);
   }
 
-  // The system marks its moves (touch::MarkMoveDone). Any thread.
+  /**
+   * The player left, and SDL's queue has no room for it yet (touch::PlayerLeft). Main thread.
+   */
+  bool gLeftOwed = false;
+
+  /**
+   * Into SDL's queue past its watchers, one of which this comes from; false while the queue is full. As no task: a
+   * watcher runs under SDL's lock of the watchers, which a wake takes under the tasks' lock (HostQueue.h).
+   */
+  [[nodiscard]] bool GiveLeft()
+  {
+    SDL_Event event;
+    SDL_zero(event);
+    event.type = SDL_EVENT_DID_ENTER_BACKGROUND;
+    return SDL_PeepEvents(&event, 1, SDL_ADDEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) == 1;
+  }
+
+  /**
+   * The system marks its moves (touch::MarkMoveDone). Any thread.
+   */
   std::atomic<bool> gMovesMarked{false};
 
-  // A mark of the system's into SDL's queue, behind SDL's events of the same touch event; false where SDL's events are
-  // not there.
+  /**
+   * A mark of the system's into SDL's queue, behind SDL's events of the same touch event; false where SDL's events are
+   * not there.
+   */
   bool PushMark(
     const int mark,
     const std::uint64_t finger
@@ -76,7 +102,9 @@ namespace
     return SDL_PushEvent(&event);
   }
 
-  // The keys a keyboard holds and the host's, as the engine's events name them.
+  /**
+   * The keys a keyboard holds and the host's, as the engine's events name them.
+   */
   [[nodiscard]] std::uint32_t Modifiers()
   {
     const SDL_Keymod keyboard = SDL_GetModState();
@@ -96,7 +124,9 @@ namespace
     return modifiers;
   }
 
-  // To the engine, next.
+  /**
+   * To the engine, next.
+   */
   void Deliver(
     Event event
   )
@@ -134,7 +164,9 @@ namespace
     }
   }
 
-  // The virtual key of a button, which the engine's key state holds while it is down (GetKeyState).
+  /**
+   * The virtual key of a button, which the engine's key state holds while it is down (GetKeyState).
+   */
   [[nodiscard]] int ButtonKey(
     const int button
   )
@@ -177,7 +209,9 @@ namespace
     Deliver(event);
   }
 
-  // The modifier a key holds, as the engine's events name them (0: none).
+  /**
+   * The modifier a key holds, as the engine's events name them (0: none).
+   */
   [[nodiscard]] std::uint32_t ModifierOf(
     const unsigned virtualKey
   )
@@ -194,7 +228,9 @@ namespace
     }
   }
 
-  // The key of the left side for a modifier, which the engine's key state has beside it, as a keyboard's gives it.
+  /**
+   * The key of the left side for a modifier, which the engine's key state has beside it, as a keyboard's gives it.
+   */
   [[nodiscard]] unsigned SidedKeyOf(
     const unsigned virtualKey
   )
@@ -219,9 +255,7 @@ namespace platform::window::touch
     const std::uint64_t argument
   )
   {
-    if (!gQueue.Push(task, argument, &Wake)) {
-      scfa::Warnf("Touch: a task was given before SDL's events, and is dropped");
-    }
+    gQueue.Push(task, argument, &Wake);
   }
 
   void RunNewestOnGameThread(
@@ -229,9 +263,7 @@ namespace platform::window::touch
     const std::uint64_t argument
   )
   {
-    if (!gQueue.PushNewest(task, argument, &Wake)) {
-      scfa::Warnf("Touch: a task was given before SDL's events, and is dropped");
-    }
+    gQueue.PushNewest(task, argument, &Wake);
   }
 
   void RunWhenIdle(
@@ -239,9 +271,7 @@ namespace platform::window::touch
     const std::uint64_t argument
   )
   {
-    if (!gQueue.PushIdle(task, argument, &Wake)) {
-      scfa::Warnf("Touch: an idle task was given before SDL's events, and is dropped");
-    }
+    gQueue.PushIdle(task, argument, &Wake);
   }
 
   void MouseMove(
@@ -345,6 +375,10 @@ namespace platform::window::touch
   )
   {
     const SDL_Event& event = *static_cast<const SDL_Event*>(sdlEvent);
+    gQueue.GiveOwedWakes(&Wake);
+    if (gLeftOwed) {
+      gLeftOwed = !GiveLeft();
+    }
     if (event.type == WakeType()) {
       platform::touch::host_queue::Entry entry;
       if (gQueue.Take(entry, &Wake)) {
@@ -364,6 +398,11 @@ namespace platform::window::touch
       gPress = Press::kSystem; // a mouse's own, which SDL translates
     }
     return false;
+  }
+
+  void PlayerLeft()
+  {
+    gLeftOwed = !GiveLeft();
   }
 
   void MarkMoveDone()

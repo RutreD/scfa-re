@@ -11,12 +11,14 @@
 #include <exception>
 #include <new>
 #include <optional>
+#include <system_error>
 #include <thread>
 
 #include "scfa/core/containers/String.h"
 #include "scfa/core/utils/Global.h"
 #include "lua/LuaGcIncremental.h"
 #include "lua/LuaObject.h"
+#include "lua/LuaScriptWatch.h"
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaInitForm.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -28,7 +30,9 @@
 #include "moho/sim/RRuleGameRules.h"
 #include "moho/misc/CZipFile.h"
 #include "moho/sim/Sim.h"
+#include "moho/sim/SimWorkerPool.h"
 #include "lua/LuaCrashDump.h"
+#include "platform/SimulationThread.h"
 
 namespace moho
 {
@@ -56,25 +60,27 @@ namespace moho
       &wld_StartSimEarly
     );
 
-    /// The scenario whose rules and map are ready for its sim (wld_StartSimEarly); one load runs at a time.
+    /**
+     * The scenario whose rules and map are ready for its sim (wld_StartSimEarly); one load runs at a time.
+     */
     std::atomic<const SWldScenarioInfo*> gEarlySimScenario{nullptr};
 
-    /// Set while a load began before the app has its UI frames (WLD_HoldSessionScripts).
+    /**
+     * Set while a load began before the app has its UI frames (WLD_HoldSessionScripts).
+     */
     std::atomic<bool> gSessionScriptsHeld{false};
 
-    /// Set while a load began before the app has its graphics device (WLD_HoldDeviceUse), and the
-    /// thread that holds it, which never waits for itself.
+    /**
+     * Set while a load began before the app has its graphics device (WLD_HoldDeviceUse), and the
+     * thread that holds it, which never waits for itself.
+     */
     std::atomic<bool> gDeviceUseHeld{false};
     std::atomic<std::thread::id> gDeviceUseHolder{};
 
     bool IsInterlockedLoadingEnabled()
     {
-#if SCFA_PLATFORM_WINDOWS
-      const char* const cmdLine = GetCommandLineA();
+      const char* const cmdLine = ::GetCommandLineA();
       return cmdLine && std::strstr(cmdLine, "/interlocked") != nullptr;
-#else
-      return false;
-#endif
     }
 
     /**
@@ -162,14 +168,16 @@ namespace moho
       )
         : mMap(new CWldMap())
       {
-        mThread = std::thread([this, scenario, loadControl] {
-          scfa::SetThreadName(0xFFFFFFFFu, "Map load");
-          platform::SetX87PrecisionControl(_PC_24); // as the loader thread, see WorldSessionUserLoad
-          try {
-            mLoaded = mMap->MapLoad(scenario->mMapName.c_str(), scenario->mState, false, *loadControl);
-          } catch (...) {
-            mError = std::current_exception();
-          }
+        CSimWorkerPool::StartNeededThread(ENeededThread::MapLoad, [this, scenario, loadControl] {
+          mThread = std::thread([this, scenario, loadControl] {
+            scfa::SetThreadName(0xFFFFFFFFu, "Map load");
+            platform::SetUpSimulationThread();
+            try {
+              mLoaded = mMap->MapLoad(scenario->mMapName.c_str(), scenario->mState, false, *loadControl);
+            } catch (...) {
+              mError = std::current_exception();
+            }
+          });
         });
       }
 
@@ -183,7 +191,9 @@ namespace moho
       EarlyMapLoad(const EarlyMapLoad&) = delete;
       EarlyMapLoad& operator=(const EarlyMapLoad&) = delete;
 
-      /** Waits for the helper; the map when it loaded, else null. */
+      /**
+       * Waits for the helper; the map when it loaded, else null.
+       */
       [[nodiscard]] CWldMap* Finish()
       {
         mThread.join();
@@ -200,7 +210,9 @@ namespace moho
       bool mLoaded = false;
     };
 
-    /// The scenario takes the loaded map, dropping one it had.
+    /**
+     * The scenario takes the loaded map, dropping one it had.
+     */
     void AcceptMap(
       SWldScenarioInfo* const scenario,
       CWldMap* const acceptedMap
@@ -227,8 +239,8 @@ namespace moho
         return;
       }
 
-      // Loader threads run with the same reduced x87 precision the sim uses, so
-      // map geometry loaded here rounds identically to the way it is simulated.
+      // The same reduced x87 precision the sim uses, so map geometry loaded here rounds identically to the way it is
+      // simulated. A loader thread has it already; the main thread of an interlocked load has it from here.
       platform::SetX87PrecisionControl(_PC_24);
       if (!background) {
         gEarlySimScenario.store(nullptr, std::memory_order_release); // a scenario at a freed one's address isn't ready
@@ -248,9 +260,14 @@ namespace moho
       // Added in our engine implementation (wld_LoadMapEarly): the session's state first, and
       // the map loading in it on a helper thread while the rules are built.
       std::optional<EarlyMapLoad> earlyMap;
-      if (wld_LoadMapEarly) {
+      const bool stateMade = wld_LoadMapEarly; // a changed setting must not make a second one
+      if (stateMade) {
         CreateSessionLuaState(scenario, loadControl);
-        earlyMap.emplace(scenario, loadControl);
+        try {
+          earlyMap.emplace(scenario, loadControl);
+        } catch (const std::system_error& error) {
+          scfa::Warnf("The system gave no thread for the map's load, it comes after the rules: %s", error.what());
+        }
       }
 
       // Added in our engine implementation (RULE_SetKeepBetweenSessions): the last session's rules when the
@@ -268,7 +285,7 @@ namespace moho
       CWldMap* loadedEarly = nullptr;
       if (earlyMap) {
         loadedEarly = earlyMap->Finish();
-      } else {
+      } else if (!stateMade) {
         CreateSessionLuaState(scenario, loadControl);
       }
 
@@ -316,6 +333,7 @@ namespace moho
           AdvanceLoadingProgress(loadControl); // the abort point, for a game that quits while it waits
           std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
+        const lua::script_watch::LoadingScope watched(scenario->mState->m_state); // ui_ScriptSeconds
         (void)SCR_LuaDoScript(scenario->mState, "/lua/SessionInit.lua", nullptr);
       }
       AdvanceLoadingProgress(loadControl);
@@ -354,7 +372,9 @@ namespace moho
       LoadScenario(scenario, loadControl, false);
     }
 
-    /** Added in our engine implementation (issue #779): the load of a background loader (`mBackground`). */
+    /**
+     * Added in our engine implementation (issue #779): the load of a background loader (`mBackground`).
+     */
     void LoadScenarioInBackground(
       SWldScenarioInfo* const scenario,
       CBackgroundTaskControl* const loadControl
@@ -598,7 +618,7 @@ namespace moho
             shouldDelete = true;
           } else {
             control->RequestStop();
-            shouldDelete = control->mState == EWldScenarioLoadControlState::kReadyForDestroy;
+            shouldDelete = control->State() == EWldScenarioLoadControlState::kReadyForDestroy;
           }
         }
 
@@ -619,7 +639,7 @@ namespace moho
     }
 
     if (mActiveLoadScenario && mActiveLoadScenario->mLoadTask && mActiveLoadScenario->mLoadTask->mControl) {
-      if (mActiveLoadScenario->mLoadTask->mControl->mState != EWldScenarioLoadControlState::kRunning) {
+      if (mActiveLoadScenario->mLoadTask->mControl->State() != EWldScenarioLoadControlState::kRunning) {
         mActiveLoadScenario = nullptr;
       }
     }
@@ -638,7 +658,7 @@ namespace moho
       if (scenario->mUnloadRequested) {
         if (scenario->mLoadTask && scenario->mLoadTask->mControl) {
           scenario->mLoadTask->mControl->RequestStop();
-          if (scenario->mLoadTask->mControl->mState == EWldScenarioLoadControlState::kReadyForDestroy) {
+          if (scenario->mLoadTask->mControl->State() == EWldScenarioLoadControlState::kReadyForDestroy) {
             scenario->ResetAndUnlink();
             delete scenario;
             if (scenario == mActiveLoadScenario) {
@@ -674,7 +694,7 @@ namespace moho
 
           if (scenario->mLoadTask && scenario->mLoadTask->mControl) {
             SWldScenarioLoadControl* const control = scenario->mLoadTask->mControl;
-            switch (control->mState) {
+            switch (control->State()) {
             case EWldScenarioLoadControlState::kNotStarted:
             case EWldScenarioLoadControlState::kPaused:
               mActiveLoadScenario = scenario;
@@ -745,6 +765,34 @@ namespace moho
     }
 
     mFinalized = true;
+  }
+
+  // GUARDED(platform):
+  // https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/time.md#clock-of-the-engine
+  bool CWldSessionLoaderImpl::StopWithin(
+    const std::chrono::milliseconds limit
+  )
+  {
+    const auto giveUp = std::chrono::steady_clock::now() + limit;
+    for (auto* node = mScenarioHead.mNext; node != &mScenarioHead; node = node->mNext) {
+      auto* const scenario = static_cast<SWldScenarioInfo*>(node);
+      if (scenario->mLoadTask && scenario->mLoadTask->mControl) {
+        scenario->mLoadTask->mControl->RequestStop();
+      }
+    }
+    for (auto* node = mScenarioHead.mNext; node != &mScenarioHead; node = node->mNext) {
+      auto* const scenario = static_cast<SWldScenarioInfo*>(node);
+      if (!scenario->mLoadTask || !scenario->mLoadTask->mControl) {
+        continue;
+      }
+      while (scenario->mLoadTask->mControl->State() == EWldScenarioLoadControlState::kRunning) {
+        if (std::chrono::steady_clock::now() > giveUp) {
+          return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+    }
+    return true;
   }
 
   void CWldSessionLoaderImpl::ForgetScenarios()

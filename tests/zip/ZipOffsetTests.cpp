@@ -58,7 +58,9 @@ namespace
     return ~crc;
   }
 
-  // One stored entry whose data starts at `dataOffset`, then the central directory and its end record.
+  /**
+   * One stored entry whose data starts at `dataOffset`, then the central directory and its end record.
+   */
   [[nodiscard]] std::string ArchiveTail(
     const std::uint32_t dataOffset,
     const std::string& name,
@@ -139,7 +141,9 @@ namespace
       std::filesystem::remove(mPath, error);
     }
 
-    // False when the file system can't hold a sparse file: the test is skipped rather than writing gigabytes.
+    /**
+     * False when the file system can't hold a sparse file: the test is skipped rather than writing gigabytes.
+     */
     [[nodiscard]] bool WriteSparse(
       const std::uint64_t offset,
       const std::string& bytes
@@ -213,7 +217,9 @@ namespace
   );
 #pragma clang diagnostic pop
 
-  // One entry whose sizes, in both of its headers, aren't those of its bytes.
+  /**
+   * One entry whose sizes, in both of its headers, aren't those of its bytes.
+   */
   class ZipDamaged : public ::testing::Test
   {
   protected:
@@ -229,7 +235,9 @@ namespace
       std::filesystem::remove(mPath, error);
     }
 
-    // What the entry reads as, or "none".
+    /**
+     * What the entry reads as, or "none".
+     */
     [[nodiscard]] std::string Read(
       const std::uint16_t method,
       const std::string& payload,

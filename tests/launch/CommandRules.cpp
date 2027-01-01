@@ -6,6 +6,8 @@
 #include "Rules.h"
 
 #include <array>
+#include <iterator>
+#include <sstream>
 
 namespace
 {
@@ -16,7 +18,9 @@ namespace
   constexpr const char* kSteps = "cmake/launch/steps.cmake";
   constexpr const char* kCheck = "cmake/launch/commands/check.cmake";
 
-  /** The commands by their files: "test races" is cmake/launch/commands/test/races.cmake. */
+  /**
+   * The commands by their files: "test races" is cmake/launch/commands/test/races.cmake.
+   */
   std::map<std::string, std::string> CommandFiles(
     const Texts& texts
   )
@@ -33,13 +37,15 @@ namespace
     return commands;
   }
 
-  /// The words of a command as one types them, for a regular expression. A file in commands/test/ is a way to test, as
-  /// `test races`, or a part, which stands behind the way: `test release replays`.
+  /**
+   * The words of a command as one types them, for a regular expression. A file in commands/test/ is a way to test, as
+   * `test races`, or a part, which stands behind the way: `test release replays`.
+   */
   std::string Typed(
     const std::string& command
   )
   {
-    static const std::regex part("test (?!memory$|races$|coverage$)([a-z]+)");
+    static const std::regex part("test (?!memory$|races$|coverage$|shipped$)([a-z]+)");
     return std::regex_replace(command, part, "test (?:<how>|[a-z|]+) $1");
   }
 
@@ -57,7 +63,9 @@ namespace
     return systems;
   }
 
-  /** `scfa help <command>` prints the comment at the head of the command's file. */
+  /**
+   * `scfa help <command>` prints the comment at the head of the command's file.
+   */
   Breaches CommandsWithoutHelp(
     const Texts& texts
   )
@@ -329,7 +337,9 @@ namespace
     ExpectFound(StretchFormsThatDiffer, Planted(Checkout(), parser, "SCFA_STRETCH_FORMS", "OTHER"), parser, "no form");
   }
 
-  /** The ways to build that a command asks for, as its first line names them: "release|debug". Most ask for none. */
+  /**
+   * The ways to build that a command asks for, as its first line names them: "release|debug". Most ask for none.
+   */
   std::vector<std::string> KindsOf(
     const std::string& command,
     const std::string& text
@@ -348,7 +358,9 @@ namespace
     return kinds;
   }
 
-  /** Each command has a file to double-click for each system, one for each way to build, and its row in README.md. */
+  /**
+   * Each command has a file to double-click for each system, one for each way to build, and its row in README.md.
+   */
   Breaches CommandsWithoutTheirFiles(
     const Texts& texts
   )
@@ -708,40 +720,25 @@ namespace
      {"NOT", "verdict", "STREQUAL", "stretch"},
      "a game that differs in the stretch, or was never compared, would count as one that matches"},
     {"cmake/launch/replays.cmake",
-     "scfa_play_replays",
+     "scfa_ready_replays",
      "file",
      {"SHA256", "${file}", "digest"},
      "the recorded games would be played on old files of the game: a changed one can keep its size and its second"},
-    {"tools/coverage/report.sh",
+    {"tools/coverage/Report.cmake",
      "",
-     "sh",
-     {"merge", "-sparse", "-input-files=$OUT/profiles.txt"},
+     "run_llvm",
+     {"${PROFDATA}", "merge", "-input-files=${OUT}/profiles.txt"},
      "every test leaves a file of counters, and Windows starts no program with more than 32,767 characters"},
-    {"tools/coverage/report.sh",
+    {"tools/coverage/Report.cmake",
      "",
-     "sh",
-     {"report", "@$OUT/objects.txt"},
-     "with some more test programs LLVM would not start on Windows"},
-    {"tools/coverage/report.sh",
-     "",
-     "sh",
-     {"export", "@$OUT/objects.txt"},
-     "with some more test programs LLVM would not start on Windows"},
-    {"tools/coverage/report.sh",
-     "",
-     "sh",
-     {"show", "@$OUT/objects.txt"},
+     "set",
+     {"words", "@${OUT}/objects.txt"},
      "with some more test programs LLVM would not start on Windows"},
     {"cmake/launch/systems/windows.cmake",
      "scfa_system_health",
      "if",
      {"length", "GREATER", "125"},
      "in a checkout with a longer path CMake's own trials of the compiler fail, and nothing tells the reason"},
-    {"cmake/launch/systems/windows.cmake",
-     "scfa_system_health",
-     "if",
-     {"largest", "STREQUAL", "2147483647"},
-     "`perf` builds the game for minutes and only then says that it needs a 64-bit Python"},
     {"tools/release/windows/scfa-launch.cmake",
      "",
      "string",
@@ -757,7 +754,7 @@ namespace
      "",
      "set",
      {"SCFA_PROGRAM_${_name}", "${_git}/bin/${_name}.exe"},
-     "a script of `coverage` finds sed, find and wc only when Git's shell for other programs starts it"},
+     "`clean` would ask through a shell that is not on PATH, and a script that a command starts would run in WSL"},
     {kSteps,
      "scfa_start_game",
      "list",
@@ -766,7 +763,7 @@ namespace
     {"tools/release/linux/scfa-launch",
      "",
      "sh",
-     {"$program", "/init", "$init/bin/init_faf.lua", "$@"},
+     {"$program", "/init", "$init/bin/init_$mod.lua", "$@"},
      "the game would start without FAF's files, which hold the rules that the other players have"},
     {"tools/release/linux/scfa-launch",
      "",
@@ -925,7 +922,9 @@ namespace
     ExpectEveryWordCounts(kNeeds);
   }
 
-  /** The builds that look for errors have what they look with. */
+  /**
+   * The builds that look for errors have what they look with.
+   */
   Breaches PresetsThatFindNothing(
     const Texts& texts
   )
@@ -942,6 +941,9 @@ namespace
       {"memory", "ASAN", "`test memory` would pass whatever the code reads and writes"},
       {"memory", "LINE_TABLES", "a report would name no line of the source"},
       {"coverage", "LINE_COUNTS", "`coverage` would show no line as reached"},
+      {"test", "ORDER_CHECK", "the tests of sim_WorkerOrderCheck would be left out, and nothing would say so"},
+      {"races", "ORDER_CHECK", "the tests of sim_WorkerOrderCheck would be left out, and nothing would say so"},
+      {"memory", "ORDER_CHECK", "the tests of sim_WorkerOrderCheck would be left out, and nothing would say so"},
     };
     const Presets presets(texts);
     Breaches breaches;
@@ -975,15 +977,31 @@ namespace
     TheBuildsThatLookForErrorsFindThem_FindsEachThatDoesNot
   )
   {
-    for (const std::string what : {"TSAN", "ASAN", "LINE_COUNTS", "LINE_TABLES"}) {
+    for (const std::string what : {"TSAN", "ASAN", "LINE_COUNTS", "LINE_TABLES", "ORDER_CHECK"}) {
       Texts planted = Checkout();
       std::string& text = planted[kModes];
       text = std::regex_replace(text, std::regex("(\nscfa_mode[^\n]*) " + what + "\\b"), "$1");
       ExpectFound(PresetsThatFindNothing, planted, kPresets, what);
     }
+    struct Mode
+    {
+      const char* name;
+      const char* preset;
+      std::size_t presets; ///< with this mode
+    };
+    for (const Mode& mode : {Mode{"TEST", "-test", 3u}, Mode{"RACES", "-races", 2u}, Mode{"MEMORY", "-memory", 3u}}) {
+      Texts planted = Checkout();
+      std::string& text = planted[kModes];
+      const std::string row = std::string(R"((\nscfa_mode\()") + mode.name + R"( [^\n]*) ORDER_CHECK\b)";
+      text = std::regex_replace(text, std::regex(row), "$1");
+      ExpectFound(PresetsThatFindNothing, planted, kPresets, std::string(mode.preset) + " has no ORDER_CHECK");
+      EXPECT_EQ(PresetsThatFindNothing(planted).size(), mode.presets) << mode.name << " alone lost it";
+    }
   }
 
-  /** `check` reads the files of these two labels and those of the simulation from the scripts of the workflows. */
+  /**
+   * `check` reads the files of these two labels and those of the simulation from the scripts of the workflows.
+   */
   Breaches ListsThatCheckCannotRead(
     const Texts& texts
   )
@@ -1038,7 +1056,9 @@ namespace
 
   // ---- They run: only what reads and prints ----
 
-  /** What `scfa <arguments>` prints. */
+  /**
+   * What `scfa <arguments>` prints.
+   */
   std::string Says(
     const std::string& arguments
   )
@@ -1048,7 +1068,9 @@ namespace
 
   constexpr const char* kReference = "docs/reference/COMMAND-REFERENCE.md";
 
-  /** The comment at the head of a command's file, as `help` prints it. */
+  /**
+   * The comment at the head of a command's file, as `help` prints it.
+   */
   std::string HelpOf(
     const std::string& text
   )
@@ -1061,7 +1083,9 @@ namespace
     return help;
   }
 
-  /** Commands that docs/reference/COMMAND-REFERENCE.md lacks or says otherwise than `help`, and those that are gone. */
+  /**
+   * Commands that docs/reference/COMMAND-REFERENCE.md lacks or says otherwise than `help`, and those that are gone.
+   */
   Breaches ReferenceThatIsNotTheHelp(
     const Texts& texts
   )
@@ -1151,7 +1175,33 @@ namespace
     ExpectFound(ReferenceThatIsNotTheHelp, texts, kReference, "it is gone");
   }
 
-  /** Options that a command takes and its help does not name, and those that it names and nothing reads. */
+  /**
+   * The flags of a command in cmake/settings/flags.cmake. The reader of the line refuses each other option of ours.
+   */
+  std::set<std::string> FlagsOf(
+    const std::string& command,
+    const std::string& table
+  )
+  {
+    static const std::regex row(R"(\nscfa_flags\(([^)]*?)\s+FLAGS\s([^)]*)\))");
+    std::set<std::string> flags;
+    for (std::sregex_iterator it(table.begin(), table.end(), row), end; it != end; ++it) {
+      std::istringstream commands((*it)[1].str());
+      const std::vector<std::string> named{std::istream_iterator<std::string>(commands), {}};
+      if (std::ranges::find(named, command) != named.end()) {
+        std::istringstream words((*it)[2].str());
+        for (std::string word; words >> word;) {
+          flags.insert(word.substr(0, word.find('=')));
+        }
+      }
+    }
+    return flags;
+  }
+
+  /**
+   * Options that a command takes and its help does not name, those that it names and nothing reads, and those that the
+   * reader of the line refuses before the command sees them.
+   */
   Breaches OptionsThatHelpDoesNotName(
     const Texts& texts
   )
@@ -1228,6 +1278,8 @@ namespace
           );
         }
       }
+      const std::string command = name.substr(0, name.find(' '));
+      const std::set<std::string> flags = FlagsOf(command, texts.at("cmake/settings/flags.cmake"));
       for (const std::string& option : named) {
         if (!accepted.contains(option) && !general.contains(option) && !others.contains(option)) {
           breaches.push_back(
@@ -1238,12 +1290,23 @@ namespace
              "Take it out of the help, or let the command read it"}
           );
         }
+        if (!general.contains(option) && !flags.contains(option)) {
+          breaches.push_back(
+            {file,
+             1,
+             "its help names " + option + ", which is no flag of " + command,
+             "the line is refused before the command sees it",
+             "Add it to the flags of the command in cmake/settings/flags.cmake"}
+          );
+        }
       }
     }
     return breaches;
   }
 
-  /** Ways to build that `build` and `clean` take, as CMakePresets.json has them, and their help does not name. */
+  /**
+   * Ways to build that `build` and `clean` take, as CMakePresets.json has them, and their help does not name.
+   */
   Breaches ProfilesThatHelpDoesNotName(
     const Texts& texts
   )
@@ -1300,6 +1363,12 @@ namespace
       Planted(Checkout(), path, "# Arguments: ", "# Arguments: --undo, "),
       path,
       "names --undo"
+    );
+    ExpectFound(
+      OptionsThatHelpDoesNotName,
+      Planted(Checkout(), "cmake/settings/flags.cmake", "scfa_flags(path FLAGS --remove)", ""),
+      path,
+      "--remove, which is no flag of path"
     );
     ExpectFound(
       ProfilesThatHelpDoesNotName,
@@ -1391,7 +1460,9 @@ namespace
   constexpr const char* kGuide = "docs/development/COMMANDS.md";
   constexpr const char* kSupport = "cmake/settings/support.cmake";
 
-  /** A system and a processor's architecture, as cmake/settings/support.cmake has them. */
+  /**
+   * A system and a processor's architecture, as cmake/settings/support.cmake has them.
+   */
   struct Pair
   {
     std::string system; ///< WINDOWS
@@ -1535,7 +1606,9 @@ namespace
     return calls;
   }
 
-  /** The builds behind the kinds of each command that asks for one, by cmake/launch/parts.cmake: "play" to "dev"... */
+  /**
+   * The builds behind the kinds of each command that asks for one, by cmake/launch/parts.cmake: "play" to "dev"...
+   */
   std::map<std::string, std::vector<std::string>> BuildsOfTheKinds(
     const Texts& texts
   )
@@ -1556,7 +1629,9 @@ namespace
     return builds;
   }
 
-  /** The options that the setting `name` of cmake/settings gives `system`, in one line. */
+  /**
+   * The options that the setting `name` of cmake/settings gives `system`, in one line.
+   */
   std::string OptionsOf(
     const Texts& texts,
     const std::string& name,
@@ -1580,7 +1655,9 @@ namespace
     return options;
   }
 
-  /** Whether the build `preset` for `pair` takes its compiled code from the cache, as the build decides it. */
+  /**
+   * Whether the build `preset` for `pair` takes its compiled code from the cache, as the build decides it.
+   */
   bool CompilesThroughTheCache(
     const Texts& texts,
     const Presets& presets,
@@ -1605,7 +1682,9 @@ namespace
     return mode != "RECORD" || OptionsOf(texts, "record", pair.system).contains("-fcoverage-compilation-dir=. ");
   }
 
-  /** What each pair has of the commands and caches, by name: "yes", "no", or "-" where no command builds for it. */
+  /**
+   * What each pair has of the commands and caches, by name: "yes", "no", or "-" where no command builds for it.
+   */
   std::map<std::string, std::vector<std::string>> WhatEachPairHas(
     const Texts& texts,
     const std::vector<Pair>& pairs
@@ -1642,6 +1721,8 @@ namespace
           preset = "release-" + pair.preset;
         } else if (command == "profile") {
           preset = pair.preset + "-profile";
+        } else if (command == "test" && part == "shipped") { // with --target also for a system without `play`
+          preset = pair.preset + "-shipped";
         }
         const auto own = texts.find("cmake/launch/systems/" + InLowerCase(pair.system) + ".cmake");
         const std::string lacks = "set(SCFA_NOT_HERE_" + command;
@@ -1687,9 +1768,7 @@ namespace
     }
 
     // What the shared cache holds besides. A step that somebody adds has no name here and is asked for by its target's.
-    const std::map<std::string, std::string> names{
-      {"scfa_ffmpeg_build", "FFmpeg"}, {"scfa_dxc_build", "DXC"}, {"scfa_ui_archive", "interface pictures"}
-    };
+    const std::map<std::string, std::string> names{{"scfa_ffmpeg_build", "FFmpeg"}, {"scfa_dxc_build", "DXC"}};
     for (const auto& [target, where] : SystemsOfCalls(texts, systems, "scfa_build_once")) {
       const auto name = names.find(target);
       std::vector<std::string>& row = has[name == names.end() ? "`" + target + "`" : name->second];
@@ -1709,6 +1788,7 @@ namespace
     // All that is in the shared cache is asked for with scfa_cache_use. A file that does so is known here with the row
     // that answers for it; one that somebody adds gets a row by its own name, which the table does not have.
     const std::map<std::string, std::string> rowsOfFiles{
+      {"cmake/ScfaBringTools.cmake", "downloads"},
       {"cmake/ScfaBuildOnceRun.cmake", "each step above"},
       {"cmake/ScfaDependencies.cmake", "downloads"},
       {"cmake/ScfaDownloads.cmake", "downloads"},
@@ -1751,7 +1831,9 @@ namespace
     return has;
   }
 
-  /** The cells of a row of a Markdown table, without the spaces around them. */
+  /**
+   * The cells of a row of a Markdown table, without the spaces around them.
+   */
   std::vector<std::string> CellsOf(
     const std::string& row
   )
@@ -1767,7 +1849,9 @@ namespace
     return cells;
   }
 
-  /** The names in a cell, which commas part. */
+  /**
+   * The names in a cell, which commas part.
+   */
   std::vector<std::string> NamesIn(
     const std::string& cell
   )
@@ -1960,7 +2044,7 @@ namespace
     plant(kSupport, "scfa_support(LINUX ARM64 \"-- ", "scfa_support(LINUX ARM64 CLANG \"", "no column for Linux ARM64");
     plant(kSupport, "", "\nscfa_support(HAIKU X64 CLANG)\n", "no column for HAIKU x64");
     plant(kPresets, "\"linux-x64-play\"", "\"linux-x64-start\"", "`play` on Linux x64");
-    plant("cmake/settings/modes.cmake", " LINKER_CACHE)", ")", "linker cache on Linux x64");
+    plant("cmake/settings/modes.cmake", " THINLTO VTABLES LINKER_CACHE)", ")", "linker cache on Linux x64");
     // A way to build that one system does not have, and the cache left out for one system or one way.
     plant(
       kPresets,
@@ -1985,8 +2069,6 @@ namespace
     plant(fast, "  LINUX -fprofile-generate -fcov", "  LINUX -fprofile-generate -fold", "`profile` on Linux x64");
     plant(fast, "  MACOS -fprofile-generate -fcov", "  MACOS -fprofile-generate -fold", "`profile` on macOS ARM64");
     // The shared step for some systems only, and something in the cache that nobody has written down.
-    const char* const pictures = "cmake/ScfaUiTextures.cmake";
-    plant(pictures, "  scfa_build_once(", "  if(NOT WIN32)\n  scfa_build_once(", "interface pictures on Windows x64");
     const char* const points = "cmake/launch/stretch.cmake";
     const std::string start = "function(scfa_store_points folder)\n";
     plant(points, start, start + "  if(CMAKE_HOST_WIN32)\n    return()\n  endif()\n", "saved points on Windows x64");
@@ -1998,8 +2080,8 @@ namespace
     plant(client, "", "\nscfa_build_once(scfa_mesa_build NAME mesa)\n", "no row for `scfa_mesa_build`");
     plant(
       client,
-      "if(SCFA_PLATFORM_MACOS)\n  set(_scfa_ffmpeg_prefix",
-      "if(TRUE)\n  set(_scfa_ffmpeg_prefix",
+      "elseif(SCFA_PLATFORM_ANDROID)\n  set(_scfa_ffmpeg_prefix",
+      "elseif(SCFA_PLATFORM_MACOS)\n  set(_scfa_ffmpeg_prefix",
       "FFmpeg on Android ARM64"
     );
     plant(client, "  scfa_launcher_for_make(_scfa_ffmpeg", "  scfa_no_launcher(_scfa_ffmpeg", "FFmpeg on Linux x64");
@@ -2008,7 +2090,8 @@ namespace
     ExpectFound(SystemsThatDiffer, more, kGuide, "no row for `measure`");
   }
 
-  /** The places in cmake/launch/commands that ask which system this is. The table reads what a system lacks elsewhere.
+  /**
+   * The places in cmake/launch/commands that ask which system this is. The table reads what a system lacks elsewhere.
    */
   Breaches CommandsThatAskForTheSystem(
     const Texts& texts

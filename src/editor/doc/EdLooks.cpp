@@ -32,7 +32,9 @@ namespace scfa::editor
       }
     }
 
-    /** The file as a cursor: little-endian values, NUL-ended strings, every read checked. */
+    /**
+     * The file as a cursor: little-endian values, NUL-ended strings, every read checked.
+     */
     class Cursor
     {
     public:
@@ -81,7 +83,9 @@ namespace scfa::editor
         std::string scratch;
         return String(scratch);
       }
-      /** A count: non-negative and not more than the file could hold. */
+      /**
+       * A count: non-negative and not more than the file could hold.
+       */
       bool Count(
         std::int32_t& out,
         const std::int32_t most
@@ -89,7 +93,9 @@ namespace scfa::editor
       {
         return Take(out) && out >= 0 && out <= most;
       }
-      /** A size-prefixed payload skipped. */
+      /**
+       * A size-prefixed payload skipped.
+       */
       bool SkipSized()
       {
         std::uint32_t size = 0;

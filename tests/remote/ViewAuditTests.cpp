@@ -20,7 +20,9 @@ namespace
   using scfa::remote::SAuditEntity;
   using scfa::remote::SViewAuditLuaFacts;
 
-  /** `LuaObject::ToByteStream`'s encoding, by hand. */
+  /**
+   * `LuaObject::ToByteStream`'s encoding, by hand.
+   */
   class CTable
   {
   public:
@@ -70,12 +72,16 @@ namespace
     std::vector<std::uint8_t> mBytes;
   };
 
-  // Army 0's units are 0x000xxxxx, army 1's 0x001xxxxx (`EntityId.h`), army 2's 0x002xxxxx.
+  /**
+   * Army 0's units are 0x000xxxxx, army 1's 0x001xxxxx (`EntityId.h`), army 2's 0x002xxxxx.
+   */
   constexpr std::uint32_t kOwnUnit = 0x00000005u;
   constexpr std::uint32_t kAllyUnit = 0x00100007u;
   constexpr std::uint32_t kEnemyUnit = 0x00200009u;
 
-  /** A view of army 0, allied with army 1, against army 2; `focusKeys` were written under its focus. */
+  /**
+   * A view of army 0, allied with army 1, against army 2; `focusKeys` were written under its focus.
+   */
   SViewAuditLuaFacts Facts(
     std::vector<std::string> focusKeys = {}
   )

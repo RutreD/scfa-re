@@ -15,32 +15,50 @@ function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string,
 export interface ChartSeries {
   name: string;
   values: (number | null)[];
-  /** A CSS colour, usually `var(--series-n)`. */
+  /**
+   * A CSS colour, usually `var(--series-n)`.
+   */
   color: string;
 }
 
 export interface ChartData {
-  /** Unix seconds, one per sample. */
+  /**
+   * Unix seconds, one per sample.
+   */
   t: number[];
   series: ChartSeries[];
 }
 
 export interface ChartOptions {
-  /** What the chart shows, for screen readers and the empty state. */
+  /**
+   * What the chart shows, for screen readers and the empty state.
+   */
   label: string;
-  /** A value for people, e.g. "42%". */
+  /**
+   * A value for people, e.g. "42%".
+   */
   format(value: number): string;
-  /** The y axis starts here (default 0). */
+  /**
+   * The y axis starts here (default 0).
+   */
   min?: number;
-  /** A fixed top (100 for percentages); else from the data. */
+  /**
+   * A fixed top (100 for percentages); else from the data.
+   */
   max?: number;
-  /** Plot height in px (default 170). */
+  /**
+   * Plot height in px (default 170).
+   */
   height?: number;
-  /** The top is a round number in this unit (1024 for MB shown as GB); default 1. */
+  /**
+   * The top is a round number in this unit (1024 for MB shown as GB); default 1.
+   */
   unit?: number;
 }
 
-/** A round number at or above `value`: 1, 2, 2.5, 5 times a power of ten. */
+/**
+ * A round number at or above `value`: 1, 2, 2.5, 5 times a power of ten.
+ */
 function niceCeil(value: number): number {
   if (value <= 0) return 1;
   const power = 10 ** Math.floor(Math.log10(value));
@@ -52,7 +70,9 @@ function clockText(seconds: number, withSeconds: boolean): string {
   return new Date(seconds * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: withSeconds ? "2-digit" : undefined });
 }
 
-/** A line chart that redraws to its box's width; `update` gives it new data. */
+/**
+ * A line chart that redraws to its box's width; `update` gives it new data.
+ */
 export class LineChart {
   readonly root: HTMLElement;
   private readonly legend: HTMLElement;
@@ -216,7 +236,9 @@ export class LineChart {
   }
 }
 
-/** A small trend line for a tile: the values as a line with a soft area under it; `max` fixes the top. */
+/**
+ * A small trend line for a tile: the values as a line with a soft area under it; `max` fixes the top.
+ */
 export function sparkline(values: (number | null)[], color: string, max?: number): SVGSVGElement {
   const width = 120;
   const height = 32;
@@ -241,7 +263,9 @@ export function sparkline(values: (number | null)[], color: string, max?: number
   return root;
 }
 
-/** The categorical colours, in their fixed order. */
+/**
+ * The categorical colours, in their fixed order.
+ */
 export function seriesColor(index: number): string {
   return `var(--series-${(index % 8) + 1})`;
 }

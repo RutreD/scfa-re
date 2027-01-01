@@ -53,9 +53,11 @@ namespace difffuzz
 
     constexpr int kMaxSpecWords = 32; // argument words one auto row may take
 
-    /// A row selected for direct calls. `in` holds one dword per argument word
-    /// in declaration order; the stub built from the row (spec_stub.h) moves
-    /// them into the ABI the spec describes and stores the result words.
+    /**
+     * A row selected for direct calls. `in` holds one dword per argument word
+     * in declaration order; the stub built from the row (spec_stub.h) moves
+     * them into the ABI the spec describes and stores the result words.
+     */
     struct Row
     {
       const Entry* entry = nullptr;
@@ -66,16 +68,20 @@ namespace difffuzz
       char name[16] = {};    // "spec_0091A510"
     };
 
-    /// The entries worth calling automatically: every argument a scalar the
-    /// prototype and the asm agree on (a pointer Hex-Rays typed int stays in,
-    /// and the call crashes on it - the run reports it), register arguments
-    /// single-word only, and a non-void result. `skippedWhy` counts the rest.
+    /**
+     * The entries worth calling automatically: every argument a scalar the
+     * prototype and the asm agree on (a pointer Hex-Rays typed int stays in,
+     * and the call crashes on it - the run reports it), register arguments
+     * single-word only, and a non-void result. `skippedWhy` counts the rest.
+     */
     void
     SelectValueRows(const File& file, std::vector<Row>& rows, std::vector<std::pair<std::string, int>>& skippedWhy);
 
-    /// Fills the input words of one spec row (spec_rows.cpp): integers on the
-    /// sizes and limits the engine's sizing and clamp code lives on, floats
-    /// otherwise.
+    /**
+     * Fills the input words of one spec row (spec_rows.cpp): integers on the
+     * sizes and limits the engine's sizing and clamp code lives on, floats
+     * otherwise.
+     */
     void GenSpecInputs(Rng& rng, std::uint32_t* in, const int words);
   } // namespace spec
 } // namespace difffuzz

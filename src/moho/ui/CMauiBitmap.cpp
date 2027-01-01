@@ -6,9 +6,9 @@
 #include "moho/render/font/MsdfTextGpuRenderer.h"
 #include "moho/ui/UiShape.h"
 #include "moho/ui/UiShapeFallback.h"
+#include "moho/ui/UiDrawings.h"
 #include "moho/ui/UiVecLuaPictures.h"
 #include "moho/ui/UiVecPack.h"
-#include "moho/misc/FileWaitHandleSet.h"
 #include "scfa/core/utils/Logging.h"
 
 #include <algorithm>
@@ -1059,8 +1059,10 @@ namespace
 {
   using RetainInputs = std::uint32_t[12];
 
-  // Added in our engine implementation: queues the bitmap's record again when `inputs` made it, else runs `queue`
-  // (which queues the pieces anew) recording into it. True when the pieces were drawn either way.
+  /**
+   * Added in our engine implementation: queues the bitmap's record again when `inputs` made it, else runs `queue`
+   * (which queues the pieces anew) recording into it. True when the pieces were drawn either way.
+   */
   template <class Queue>
   bool QueueRetained(
     moho::CD3DPrimBatcher& batcher,
@@ -1236,45 +1238,6 @@ void moho::UI_RunShapeFallbacks()
   }
 }
 
-namespace
-{
-  // Added in our engine implementation: the interface's vector picture pack, read once from the mounted data on the
-  // first SetPicture (tools/ui-vec/vecpack.py makes it); false when it isn't there or doesn't load.
-  bool EnsureVecPack()
-  {
-    static bool sTried = false;
-    if (moho::UI_GetVecPack() || sTried) {
-      return moho::UI_GetVecPack() != nullptr;
-    }
-    sTried = true;
-    moho::FILE_EnsureWaitHandleSet();
-    moho::FWaitHandleSet* const waitHandleSet = moho::FILE_GetWaitHandleSet();
-    if (waitHandleSet == nullptr || waitHandleSet->mHandle == nullptr) {
-      return false;
-    }
-    fa::string mountedPath{};
-    moho::SDiskFileInfo info{};
-    (void)waitHandleSet->mHandle->FindFile(&mountedPath, "/scfa/vec/scfa-vec.bin", &info);
-    if (mountedPath.empty()) {
-      scfa::Logf("UI vector pictures: no /scfa/vec/scfa-vec.bin, pictures keep their textures");
-      return false;
-    }
-    const scfa::MemBuffer<char> bytes = moho::DISK_ReadFile(mountedPath.c_str());
-    if (bytes.mBegin == nullptr) {
-      return false;
-    }
-    auto pack = std::make_shared<moho::UiVecPack>();
-    std::string why;
-    if (!pack->Load(std::vector<std::uint8_t>(bytes.mBegin, bytes.mEnd), why)) {
-      scfa::Warnf("UI vector pictures: /scfa/vec/scfa-vec.bin not loaded: %s", why.c_str());
-      return false;
-    }
-    scfa::Logf("UI vector pictures: %zu pictures, %zu segments", pack->Pictures().size(), pack->Segments().size());
-    moho::UI_SetVecPack(std::move(pack));
-    return true;
-  }
-} // namespace
-
 bool moho::CMauiBitmap::DrawPicture(
   CD3DPrimBatcher* const primBatcher
 )
@@ -1347,7 +1310,7 @@ int moho::cfunc_CMauiBitmapSetPicture(
   }
   // true when the picture will be drawn by the GPU; false: the caller keeps its texture
   int index = -1;
-  if (EnsureVecPack()) {
+  if (UI_EnsureVecPack()) {
     const std::shared_ptr<const UiVecPack> pack = UI_GetVecPack();
     if (const UiVecPicture* const picture = pack->Find(lua_tostring(L, 2)); picture != nullptr) {
       index = static_cast<int>(picture - pack->Pictures().data());
@@ -1891,7 +1854,7 @@ void moho::CMauiBitmap::DoRender(
   const float uv[4] = {mU0, mV0, mU1, mV1};
   if (
     ren_UiSvgPictures && !texture->mVecSource.empty() && !mIsTiled && (vertexColor & 0x00ffffffu) == 0x00ffffffu &&
-    (whole || part) && EnsureVecPack()
+    (whole || part) && UI_EnsureVecPack()
   ) {
     bool drawn = false;
     if (texture->mVecSource.front() == '#') {

@@ -25,11 +25,14 @@
 #else
 #include <fcntl.h>
 #include <spawn.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <csignal>
+#include <filesystem>
+#include <system_error>
 
 extern char** environ; // NOLINT(readability-redundant-declaration): no header of macOS has it
 #endif
@@ -63,8 +66,10 @@ namespace
     return text;
   }
 
-  /** One word of a command line, as programs take it apart again:
-   * https://learn.microsoft.com/cpp/c-language/parsing-c-command-line-arguments */
+  /**
+   * One word of a command line, as programs take it apart again:
+   * https://learn.microsoft.com/cpp/c-language/parsing-c-command-line-arguments
+   */
   std::string Quoted(
     const std::string& word
   )
@@ -108,7 +113,9 @@ namespace
     return true;
   }
 
-  /** How many bytes came; 0 at the end, and after a fault, which <whole> tells. */
+  /**
+   * How many bytes came; 0 at the end, and after a fault, which <whole> tells.
+   */
   std::size_t ReadSome(
     Handle from,
     std::vector<char>& into,
@@ -149,9 +156,11 @@ namespace
     SetEnvironmentVariableW(Wide(name).c_str(), Wide(value).c_str());
   }
 
-  /** <path> as Windows takes it when it is longer than 260 letters: whole, and with this mark. clang does the same, so
+  /**
+   * <path> as Windows takes it when it is longer than 260 letters: whole, and with this mark. clang does the same, so
    * a name that it finds can be looked at here too:
-   * https://github.com/llvm/llvm-project/blob/llvmorg-22.1.7/llvm/lib/Support/Windows/Path.inc#L86-L143 */
+   * https://github.com/llvm/llvm-project/blob/llvmorg-22.1.7/llvm/lib/Support/Windows/Path.inc#L86-L143
+   */
   std::wstring Extended(
     const std::string& path
   )
@@ -198,7 +207,9 @@ namespace
     return true;
   }
 
-  /** How many bytes came; 0 at the end, and after a fault, which <whole> tells. */
+  /**
+   * How many bytes came; 0 at the end, and after a fault, which <whole> tells.
+   */
   std::size_t ReadSome(
     Handle from,
     std::vector<char>& into,
@@ -252,7 +263,9 @@ namespace
     All,  // one pipe for both
   };
 
-  /** A program that runs. Its pipes are closed with it. */
+  /**
+   * A program that runs. Its pipes are closed with it.
+   */
   class Program
   {
   public:
@@ -282,7 +295,9 @@ namespace
       }
     }
 
-    /** Hands on all that the program prints. */
+    /**
+     * Hands on all that the program prints.
+     */
     void ReadAll(
       const Take& take
     )
@@ -293,7 +308,9 @@ namespace
       }
     }
 
-    /** Its status when it ended, or 1 when it did not start or a signal ended it. */
+    /**
+     * Its status when it ended, or 1 when it did not start or a signal ended it.
+     */
     int Wait();
 
   private:
@@ -423,7 +440,9 @@ namespace
   }
 #endif
 
-  /** The state of <path>. A folder is no file here. */
+  /**
+   * The state of <path>. A folder is no file here.
+   */
   FileState StateOfEntry(
     const std::string& path,
     bool folder
@@ -523,8 +542,72 @@ namespace
       const std::string& path
     ) override
     {
-      std::fstream from = OpenFile(path, std::ios::in);
-      return {std::istreambuf_iterator<char>(from), {}};
+      std::fstream from = OpenFile(path, std::ios::in | std::ios::ate);
+      const std::streamoff size = from ? static_cast<std::streamoff>(from.tellg()) : 0;
+      std::string bytes(static_cast<std::size_t>(std::max<std::streamoff>(size, 0)), '\0');
+      from.seekg(0);
+      from.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+      bytes.resize(static_cast<std::size_t>(from.gcount()));
+      return bytes;
+    }
+
+    Words ConfigurationsIn(
+      const std::string& folder
+    ) override
+    {
+      Words files;
+#ifdef _WIN32
+      WIN32_FIND_DATAW found{};
+      const HANDLE search = FindFirstFileW(Extended(folder + "\\*.cfg").c_str(), &found);
+      if (search != INVALID_HANDLE_VALUE) {
+        do {
+          files.push_back(folder + '\\' + Narrow(found.cFileName));
+        } while (FindNextFileW(search, &found));
+        FindClose(search);
+      }
+#else
+      std::error_code ignored;
+      for (const auto& entry : std::filesystem::directory_iterator(folder, ignored)) {
+        if (entry.path().extension() == ".cfg") {
+          files.push_back(entry.path().string());
+        }
+      }
+#endif
+      std::ranges::sort(files);
+      return files;
+    }
+
+    bool Lock(
+      const std::string& path
+    ) override
+    {
+#ifdef _WIN32
+      // Windows deletes the file with its last handle, however this process ends. No child gets the handle.
+      for (int refused = 0; refused < 250;) {
+        const HANDLE file = CreateFileW(
+          Extended(path).c_str(),
+          GENERIC_WRITE | DELETE,
+          0,
+          nullptr,
+          OPEN_ALWAYS,
+          FILE_ATTRIBUTE_TEMPORARY | FILE_FLAG_DELETE_ON_CLOSE,
+          nullptr
+        );
+        if (file != INVALID_HANDLE_VALUE) {
+          return true;
+        }
+        if (const DWORD why = GetLastError(); why == ERROR_ACCESS_DENIED) { // so it is said while the file goes, too
+          ++refused;
+        } else if (why != ERROR_SHARING_VIOLATION) {
+          return false;
+        }
+        Sleep(20);
+      }
+      return false;
+#else
+      const int file = open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC, 0666);
+      return file >= 0 && flock(file, LOCK_EX) == 0;
+#endif
     }
 
     bool Save(

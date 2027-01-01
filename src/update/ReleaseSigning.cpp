@@ -16,7 +16,9 @@ namespace moho
 {
   namespace
   {
-    /** The bytes of the PEM block labelled `label` (base64 between its BEGIN and END lines), or why there is none. */
+    /**
+     * The bytes of the PEM block labelled `label` (base64 between its BEGIN and END lines), or why there is none.
+     */
     std::expected<std::string, std::string> PemBlock(
       const std::string_view text,
       const std::string_view label
@@ -59,7 +61,9 @@ namespace moho
       return out;
     }
 
-    /** The 32 bytes after `prefix` when `der` is `prefix` and 32 bytes (RFC 8410's fixed encodings). */
+    /**
+     * The 32 bytes after `prefix` when `der` is `prefix` and 32 bytes (RFC 8410's fixed encodings).
+     */
     std::expected<Ed25519Key, std::string> AfterPrefix(
       const std::string& der,
       const std::string_view prefix,

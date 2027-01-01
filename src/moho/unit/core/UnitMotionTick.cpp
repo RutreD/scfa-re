@@ -1,7 +1,13 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
 #include "moho/unit/core/UnitPrivate2.h"
+#include "moho/sim/PassableCells.h"
+#include "moho/task/CTaskThread.h"
+#include "platform/NanSign.h"
 #include <utility>
 
 namespace
@@ -47,6 +53,86 @@ namespace
 
     return IsMeleeCandidateCellNavigable(unit, nullptr, footprint, moveLayer, *sim->mOGrid, *sim->mMapData, cell);
   }
+
+  /**
+   * Added in our engine implementation (sim_MoveSearchTable): `IsPrepareMoveCandidateValid` for the cells of one
+   * search. The table refuses most of them, and the unit's own reserved cells are freed once, not for every cell.
+   */
+  class CMovePlaces
+  {
+  public:
+    CMovePlaces(
+      Unit& unit,
+      const SFootprint& footprint,
+      const ELayer moveLayer,
+      const scfa::Rect2f& skirtRect,
+      const bool useWholeMap
+    )
+      : mUnit(unit)
+      , mFootprint(footprint)
+      , mSkirtRect(skirtRect)
+      , mBorder(static_cast<float>(FootprintMaxSide(footprint)))
+      , mMoveLayer(moveLayer)
+      , mUseWholeMap(useWholeMap)
+      , mCells(*unit.SimulationRef->mOGrid, footprint, moveLayer == LAYER_Water, gMoveSearchCells)
+    {}
+    ~CMovePlaces()
+    {
+      if (mFreed) {
+        mUnit.SimulationRef->mOGrid->OccupyRect(mUnit.mReservedOgridRect);
+      }
+    }
+    CMovePlaces(const CMovePlaces&) = delete;
+    CMovePlaces& operator=(const CMovePlaces&) = delete;
+
+    /**
+     * Whether the table knows that no cell up to `reach` cells from `from` is valid.
+     */
+    [[nodiscard]] bool NoneAround(
+      const SOCellPos& from,
+      const int reach
+    )
+    {
+      const scfa::Rect2i cells{from.x - reach, from.z - reach, from.x + reach + 1, from.z + reach + 1};
+      // A cell past the range of a cell's numbers would be another one.
+      constexpr int kLast = std::numeric_limits<std::int16_t>::max();
+      return cells.x0 >= -kLast && cells.z0 >= -kLast && cells.x1 <= kLast && cells.z1 <= kLast && mCells.NoneIn(cells);
+    }
+
+    [[nodiscard]] bool IsValid(
+      const SOCellPos& cell,
+      const moho::math::Vector3f& worldPos
+    )
+    {
+      if (!mCells.UsesTable()) {
+        return IsPrepareMoveCandidateValid(mUnit, mFootprint, mMoveLayer, cell, worldPos, mSkirtRect, mUseWholeMap);
+      }
+      const Sim& sim = *mUnit.SimulationRef;
+      if (
+        !ShouldTestPrepareMoveCellAgainstSkirt(cell, mSkirtRect) ||
+        !sim.mMapData->IsWithin(worldPos, mBorder, mUseWholeMap) || !mCells.Passable(cell)
+      ) {
+        return false;
+      }
+      if (!mFreed && !IsCollisionRectEquivalentToZero(mUnit.mReservedOgridRect)) {
+        sim.mOGrid->VacateRect(mUnit.mReservedOgridRect);
+        mFreed = true;
+      }
+      const scfa::Rect2i place{cell.x, cell.z, cell.x + mFootprint.mSizeX, cell.z + mFootprint.mSizeZ};
+      SOCellPos moveCell = cell;
+      return !sim.mOGrid->IsRectOccupied(place) && COORDS_CanMoveAt(&moveCell, sim.mOGrid, &mUnit, true, nullptr);
+    }
+
+  private:
+    Unit& mUnit;
+    const SFootprint& mFootprint;
+    const scfa::Rect2f& mSkirtRect;
+    float mBorder;
+    ELayer mMoveLayer;
+    bool mUseWholeMap;
+    bool mFreed = false;
+    CPassableCells mCells;
+  };
 } // namespace
 
 /**
@@ -109,6 +195,21 @@ moho::TConVar<bool> gTConVar_sim_EconomyEventHint(
   "list was last seen empty (same results).",
   &sim_EconomyEventHint
 );
+
+/**
+ * Added in our engine implementation (task_WalkAheadUnits): what nearly every tick reads besides the lines of its
+ * notes. Each entry stands for the whole line its member lies in.
+ */
+constinit const STaskWalkUnitLine moho::kTaskWalkUnitLines[8] = {
+  {0u, offsetof(Unit, ResourceConsumed) - offsetof(Unit, UnitMotion)},
+  {0u, offsetof(Unit, mUnitVarDat.mStunTicks) - offsetof(Unit, UnitMotion)},
+  {0u, offsetof(Unit, mUnitVarDat.mProduced) - offsetof(Unit, UnitMotion)},
+  {0u, offsetof(Unit, mUnitVarDat.mAttributes.productionPerSecondEnergy) - offsetof(Unit, UnitMotion)},
+  {0u, offsetof(Unit, GuardedUnitRef) - offsetof(Unit, UnitMotion)},
+  {1u, offsetof(CAniActor, mPoseWatched)},
+  {1u, offsetof(CAniActor, mPoseInBinaryLane)},
+  {1u, offsetof(CAniActor, mPoseSleepInputs) + sizeof(SPoseSleepInputs) - 1u},
+};
 #endif
 
 int Unit::MotionTick()
@@ -128,6 +229,15 @@ int Unit::MotionTick()
   if (sim_MotionLoadEarly && UnitMotion != nullptr) {
     UnitMotion->LoadForStep();
   }
+  // Added in our engine implementation (task_WalkAheadUnits): what this tick reads first of its own far lines, its
+  // actor and its motion. The walk also asks for the lines at kTaskWalkUnitLines from the first two.
+  const void* const notes[] = {
+    &UnitMotion,
+    AniActor,
+    UnitMotion,
+    UnitMotion != nullptr ? &UnitMotion->mVelocity : nullptr,
+  };
+  TaskWalkNoteMore(notes);
 #endif
 
   {
@@ -237,12 +347,15 @@ int Unit::MotionTick()
     HandleResourceManagement();
   }
 
-#if SCFA_ARCH_64BIT
-  const bool queueEmpty = CommandQueue == nullptr || !QueueMayHaveCommands() || CommandQueue->mCommandVec.empty();
+  // Changed in our engine implementation: the queue's own line is read only for the few units whose answer counts.
+  const auto queueEmpty = [this]() {
+#if SCFA_ARCH_64BIT // sim_QueueHint
+    return CommandQueue == nullptr || !QueueMayHaveCommands() || CommandQueue->mCommandVec.empty();
 #else
-  const bool queueEmpty = CommandQueue == nullptr || CommandQueue->mCommandVec.empty();
+    return CommandQueue == nullptr || CommandQueue->mCommandVec.empty();
 #endif
-  if (mIsNotPod && queueEmpty) {
+  };
+  if (mIsNotPod && queueEmpty()) {
     EntitySetTemplate<Unit> selectedUnits{};
     (void)selectedUnits.Add(this);
     SSTICommandIssueData commandData(EUnitCommandType::UNITCOMMAND_AssistCommander);
@@ -382,8 +495,7 @@ VTransform Unit::GetBoneLocalTransform(
 }
 
 /**
- * Returns true when both units are not attacking and share the same non-null
- * formation-layer pointer.
+ * Returns true when both units are not attacking and share a formation.
  */
 bool Unit::IsSameFormationLayerWith(
   const Unit* const other
@@ -397,7 +509,7 @@ bool Unit::IsSameFormationLayerWith(
     return false;
   }
 
-  return mInfoCache.mFormationLayer != nullptr && mInfoCache.mFormationLayer == other->mInfoCache.mFormationLayer;
+  return mInfoCache.HasFormation() && mInfoCache.FormationKey() == other->mInfoCache.FormationKey();
 }
 
 /**
@@ -468,8 +580,16 @@ bool Unit::PrepareMove(
     static_cast<std::int16_t>(rawStartZ),
   };
 
-  if (IsPrepareMoveCandidateValid(*this, footprint, moveLayer, startCell, *inOutPos, *skirtRect, useWholeMap)) {
+  CMovePlaces places(*this, footprint, moveLayer, *skirtRect, useWholeMap);
+  if (places.IsValid(startCell, *inOutPos)) {
     return true;
+  }
+
+  constexpr int kPrepareMoveMaxCheckedCells = 900;
+  constexpr int kPrepareMoveLastRing = 15; // rings 1 to 15 have 960 cells, rings 1 to 14 have 840
+  const bool noneAround = places.NoneAround(startCell, kPrepareMoveLastRing * searchStep);
+  if (noneAround && !gMoveSearchCells.mCheck) {
+    return false;
   }
 
   std::vector<moho::math::Vector3f> candidatePositions{};
@@ -478,7 +598,6 @@ bool Unit::PrepareMove(
   int minRing = -1;
   int maxRing = 1;
   int checkedCellCount = 0;
-  constexpr int kPrepareMoveMaxCheckedCells = 900;
   while (true) {
     candidatePositions.clear();
 
@@ -500,9 +619,7 @@ bool Unit::PrepareMove(
           static_cast<float>(cellZ) + halfSizeZ,
         };
 
-        if (!IsPrepareMoveCandidateValid(
-              *this, footprint, moveLayer, candidateCell, candidateWorldPos, *skirtRect, useWholeMap
-            )) {
+        if (!places.IsValid(candidateCell, candidateWorldPos)) {
           continue;
         }
 
@@ -511,6 +628,9 @@ bool Unit::PrepareMove(
     }
 
     if (!candidatePositions.empty()) {
+      if (noneAround) { // sim_MoveSearchTableCheck
+        gMoveSearchCells.Mismatch(startCell, "it fits nowhere around it");
+      }
       break;
     }
 
@@ -539,6 +659,47 @@ bool Unit::PrepareMove(
   inOutPos->x = bestCandidatePos.x;
   inOutPos->y = bestCandidatePos.y;
   inOutPos->z = bestCandidatePos.z;
+  return true;
+}
+
+/**
+ * Added in our engine implementation (Unit.h).
+ */
+bool Unit::CanBuildFromCell(
+  const SOCellPos& cell,
+  const float toX,
+  const float toZ,
+  const bool useWholeMap
+)
+{
+  Sim* const sim = SimulationRef;
+  if (sim == nullptr || sim->mMapData == nullptr) {
+    return false;
+  }
+  const SFootprint& footprint = GetFootprint();
+  const float halfX = static_cast<float>(footprint.mSizeX) * 0.5f;
+  const float halfZ = static_cast<float>(footprint.mSizeZ) * 0.5f;
+  const moho::math::Vector3f from{static_cast<float>(cell.x) + halfX, 0.0f, static_cast<float>(cell.z) + halfZ};
+  const scfa::Rect2f noSkirt{};
+  if (!IsPrepareMoveCandidateValid(*this, footprint, mVarDat.mLayerMask, cell, from, noSkirt, useWholeMap)) {
+    return false;
+  }
+  const float dx = toX - from.x;
+  const float dz = toZ - from.z;
+  const int steps = fa::CeilToIntX87(std::max(platform::Abs(dx), platform::Abs(dz)));
+  if (steps < 0) { // further than an int counts, so the way leaves the map
+    return false;
+  }
+  for (int step = 1; step <= steps; ++step) {
+    const float along = static_cast<float>(step) / static_cast<float>(steps);
+    const SOCellPos on{
+      static_cast<std::int16_t>(fa::RoundToInt(from.x + (dx * along) - halfX)),
+      static_cast<std::int16_t>(fa::RoundToInt(from.z + (dz * along) - halfZ)),
+    };
+    if (std::to_underlying(OCCUPY_MobileCheck(footprint, *sim->mMapData, on)) == 0u) {
+      return false;
+    }
+  }
   return true;
 }
 

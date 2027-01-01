@@ -46,8 +46,9 @@ namespace
 {
   constexpr const char* kCMauiLuaDraggerDestroyHelpText = "Dragger:Destroy() -- destroy this dragger";
   constexpr const char* kPostDraggerHelpText =
-    "PostDragger(originFrame, keycode, dragger)\n"
-    "Make 'dragger' the active dragger from a particular frame. You can pass nil to cancel the current dragger.";
+    "PostDragger(originFrame, keycode, dragger, [owner])\n"
+    "Make 'dragger' the active dragger from a particular frame. You can pass nil to cancel the current dragger. "
+    "The drag ends without a callback when the control 'owner' is destroyed.";
   constexpr const char* kPostDraggerInvalidKeyError = "Key not valid. It has to be LBUTTON, RBUTTON or MBUTTON";
 } // namespace
 
@@ -364,8 +365,10 @@ void func_OnCommandDragEnd(
   );
 }
 
-// EVT_MOUSE_EVENTS is the thirteen mouse rows, all bound to
-// OnMouseMove, in the order that macro lists them.
+/**
+ * EVT_MOUSE_EVENTS is the thirteen mouse rows, all bound to
+ * OnMouseMove, in the order that macro lists them.
+ */
 BEGIN_EVENT_TABLE(
   moho::CMauiEventMapper,
   ShellEvtHandler
@@ -434,7 +437,11 @@ int moho::cfunc_PostDraggerL(
   LuaPlus::LuaState* const state
 )
 {
-  moho::SCR_ExpectExactArgs(state, 3, kPostDraggerHelpText);
+  // Changed in our engine implementation: the fourth argument, the control that owns the drag.
+  const int argumentCount = lua_gettop(state->m_state);
+  if (argumentCount != 3 && argumentCount != 4) {
+    moho::SCR_ExpectExactArgs(state, 3, kPostDraggerHelpText);
+  }
 
   CMauiFrame* originFrame = nullptr;
   if (lua_type(state->m_state, 1) != LUA_TNIL) {
@@ -479,7 +486,14 @@ int moho::cfunc_PostDraggerL(
   (void)func_InitUnknownMauiEventData(&eventData);
   eventData.mKeyCode = keyCode;
 
+  CMauiControl* owner = nullptr;
+  if (argumentCount == 4 && lua_type(state->m_state, 4) != LUA_TNIL) {
+    LuaPlus::LuaObject ownerObject(LuaPlus::LuaStackObject(state, 4));
+    owner = SCR_FromLua_CMauiControl(ownerObject, state);
+  }
+
   func_PostDragger(originFrame, dragger, &eventData);
+  sCurrentDraggerOwner.ResetFromObject(func_GetCurrentDragger() != nullptr ? owner : nullptr);
   return 0;
 }
 
@@ -534,4 +548,5 @@ void moho::UI_ClearCurrentDragger()
   }
   sCurrentDragger.UnlinkFromOwnerChain();
   sCurrentDraggerKeycode = 0;
+  sCurrentDraggerOwner.ResetFromObject(nullptr);
 }

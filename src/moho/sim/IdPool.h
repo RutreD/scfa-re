@@ -43,8 +43,10 @@ namespace moho
      */
     SimSubRes2& operator=(const SimSubRes2& other);
 
-    // Spelled out because operator= above is user-provided; both stay what the
-    // compiler generated (`IdPool`'s implicit copy relies on this one).
+    /**
+     * Spelled out because operator= above is user-provided; both stay what the
+     * compiler generated (`IdPool`'s implicit copy relies on this one).
+     */
     SimSubRes2() = default;
     SimSubRes2(const SimSubRes2&) = default;
   };

@@ -10,8 +10,10 @@
 
 namespace moho
 {
-  // Added in our engine implementation: the factor the sun's shadow puts on the frame's colour of open level ground
-  // (0..1 per colour), as the terrain shaders light it: FAF's way, or the modern lighting's while that is on.
+  /**
+   * Added in our engine implementation: the factor the sun's shadow puts on the frame's colour of open level ground
+   * (0..1 per colour), as the terrain shaders light it: FAF's way, or the modern lighting's while that is on.
+   */
   [[nodiscard]] inline std::array<float, 3> GroundLightInShadow(
     const IWldTerrainRes& terrain
   )

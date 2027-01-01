@@ -11,7 +11,9 @@ namespace scfa::remote
 {
   namespace
   {
-    // The sim thread writes, the frame builder reads (in loopback on another thread).
+    /**
+     * The sim thread writes, the frame builder reads (in loopback on another thread).
+     */
     std::mutex gLock;
     std::unordered_map<std::uint32_t, std::string> gPaths;
     std::atomic<std::uint64_t> gVersion{0}; // counts the changes, written under the lock

@@ -31,14 +31,20 @@ namespace scfa::editor
     int newWidth = 512;
     int newDepth = 512;
     ResizeMode mode = ResizeMode::Canvas;
-    /** 0..8, row by row from the top left (4: the centre): where the old map sits in the new. */
+    /**
+     * 0..8, row by row from the top left (4: the centre): where the old map sits in the new.
+     */
     int anchor = 4;
-    /** Canvas padding: the edge heights repeated (else the level below). */
+    /**
+     * Canvas padding: the edge heights repeated (else the level below).
+     */
     bool padEdge = true;
     float padLevel = 20.0f;
   };
 
-  /** A position's mapping: x' = x * fx + ox, z' = z * fz + oz, inside [0, width] x [0, depth]. */
+  /**
+   * A position's mapping: x' = x * fx + ox, z' = z * fz + oz, inside [0, width] x [0, depth].
+   */
   struct ResizeGeometry
   {
     ResizeMode mode = ResizeMode::Canvas;
@@ -52,7 +58,9 @@ namespace scfa::editor
     float depth = 512.0f;
   };
   [[nodiscard]] ResizeGeometry MakeResizeGeometry(const ResizeOptions& options);
-  /** Where a point goes; false when it falls outside the new map (canvas). */
+  /**
+   * Where a point goes; false when it falls outside the new map (canvas).
+   */
   bool ResizePoint(const ResizeGeometry& g, float x, float z, float& nx, float& nz);
   /**
    * An image over the whole map (heights, a mask) for the new map, `width` x `height` samples: each new sample the old
@@ -67,7 +75,9 @@ namespace scfa::editor
     std::uint16_t pad
   );
 
-  /** What a resize kept and dropped, for its report. */
+  /**
+   * What a resize kept and dropped, for its report.
+   */
   struct ResizeReport
   {
     int markersKept = 0;
@@ -89,6 +99,8 @@ namespace scfa::editor
    */
   [[nodiscard]] std::expected<std::string, std::string>
   ResizeSaveText(const std::string& saveText, const ResizeGeometry& g, ResizeReport& report);
-  /** The scenario's `size = {w, d}` set. */
+  /**
+   * The scenario's `size = {w, d}` set.
+   */
   [[nodiscard]] std::string WithScenarioSize(const std::string& scenario, int width, int depth);
 } // namespace scfa::editor

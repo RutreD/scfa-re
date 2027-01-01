@@ -8,13 +8,17 @@ import { ageSeconds, cpuLoad, displayName, duration, RUNNING, store } from "./st
 export interface Alert {
   tone: "bad" | "warn";
   text: string;
-  /** Where to look: a hash route. */
+  /**
+   * Where to look: a hash route.
+   */
   href?: string;
 }
 
 const LONG_WAIT_S = 15 * 60;
 
-/** Through the control service: hosts that don't answer or run short, failed lobbies, lobbies of a silent host. */
+/**
+ * Through the control service: hosts that don't answer or run short, failed lobbies, lobbies of a silent host.
+ */
 function serviceAlerts(): Alert[] {
   const out: Alert[] = [];
   for (const host of service.hosts) {
@@ -79,7 +83,9 @@ export function currentAlerts(): Alert[] {
   return out;
 }
 
-/** What a queued item waits for, in plain words. */
+/**
+ * What a queued item waits for, in plain words.
+ */
 export function waitingText(reason: string | null | undefined): string {
   switch (reason) {
     case "cores":

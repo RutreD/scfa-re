@@ -22,7 +22,9 @@ namespace moho
 
 namespace moho::environment
 {
-  // The help lines of the Lua functions, shared by the sim's and the interface's registrations.
+  /**
+   * The help lines of the Lua functions, shared by the sim's and the interface's registrations.
+   */
   inline constexpr const char* kSetEnvironmentHelp =
     "SetEnvironment(table) - asks for a time of day, weather, fog and exposure, laid over what was asked before: "
     "{ time = { cycle, hour, dayMinutes, dayShare, nightLight, nightColor, duskColor }, weather = { kind, amount, "
@@ -40,18 +42,30 @@ namespace moho::environment
    */
   bool ReadSpec(lua_State* L, int index, Spec& out, std::string& problems);
 
-  /** Reads argument 1 as an environment table for `side`'s SetEnvironment; warns about what it could not use. */
+  /**
+   * Reads argument 1 as an environment table for `side`'s SetEnvironment; warns about what it could not use.
+   */
   [[nodiscard]] bool ReadSpecArgument(lua_State* L, const char* side, Spec& out);
 
-  /** Pushes a table with `spec`'s given fields, as `ReadSpec` reads them. */
+  /**
+   * Pushes a table with `spec`'s given fields, as `ReadSpec` reads them.
+   */
   void PushSpec(lua_State* L, const Spec& spec);
 
-  /** The sim's scripts lay `spec` over what they asked before. Sim thread. */
+  /**
+   * The sim's scripts lay `spec` over what they asked before. Sim thread.
+   */
   void SimSet(Sim* sim, const Spec& spec);
-  /** The sim's scripts take back everything they asked. Sim thread. */
+  /**
+   * The sim's scripts take back everything they asked. Sim thread.
+   */
   void SimReset(Sim* sim);
-  /** Writes what the sim's scripts ask into this tick's effect buffer, once they asked anything. Sim thread. */
+  /**
+   * Writes what the sim's scripts ask into this tick's effect buffer, once they asked anything. Sim thread.
+   */
   void SimTick(Sim* sim);
-  /** The sim is going away: forget what its scripts asked. */
+  /**
+   * The sim is going away: forget what its scripts asked.
+   */
   void SimOnDestroyed(Sim* sim);
 } // namespace moho::environment

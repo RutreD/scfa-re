@@ -16,7 +16,9 @@ namespace scfa::editor
   class EdSelfTests
   {
   public:
-    /** A test: "" when it passed, else what went wrong; "skip: <why>" when it couldn't run here. */
+    /**
+     * A test: "" when it passed, else what went wrong; "skip: <why>" when it couldn't run here.
+     */
     struct Test
     {
       std::string name;
@@ -25,9 +27,13 @@ namespace scfa::editor
       bool ran = false;
     };
     void Add(const std::string& name, std::function<std::string()> run);
-    /** Runs every test, one a frame, then the frame budget (`frames` frames: mean and worst against the budget). */
+    /**
+     * Runs every test, one a frame, then the frame budget (`frames` frames: mean and worst against the budget).
+     */
     void RunAll(int budgetFrames = 120);
-    /** Each frame: the next test, or a frame of the budget. */
+    /**
+     * Each frame: the next test, or a frame of the budget.
+     */
     void Frame(float frameSeconds);
     void Draw(bool& open);
     [[nodiscard]] bool Running() const noexcept
@@ -39,15 +45,21 @@ namespace scfa::editor
       return mFinished;
     }
     [[nodiscard]] int Failed() const noexcept;
-    /** The last click sweep's or layout check's lines (EdUiQa), shown under the tests; and asks for them. */
+    /**
+     * The last click sweep's or layout check's lines (EdUiQa), shown under the tests; and asks for them.
+     */
     std::vector<std::string> qaReport;
     bool askClickSweep = false;
     bool askLayoutCheck = false;
-    /** The stress the budget is measured under (Studio's perfstress: thousands of markers), put on before and taken off
-     * after; set by the app. */
+    /**
+     * The stress the budget is measured under (Studio's perfstress: thousands of markers), put on before and taken off
+     * after; set by the app.
+     */
     std::function<void()> stressOn;
     std::function<void()> stressOff;
-    /** The budget: mean and worst frame (ms) the editor should stay under. */
+    /**
+     * The budget: mean and worst frame (ms) the editor should stay under.
+     */
     float meanBudgetMs = 33.0f;
     float worstBudgetMs = 150.0f;
 

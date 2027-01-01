@@ -118,17 +118,23 @@ namespace moho
 
     void InitializeBoneMask(std::uint32_t boneCount);
 
-    /// Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
-    /// codes of this type.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
+     * codes of this type.
+     */
     static constexpr std::uint8_t kPoseWriteNone = 0u;
     static constexpr std::uint8_t kPoseWriteKeys = 1u;
 
-    /// Added in our engine implementation (sim_PoseSteadySkip): whether the update that just ran blended
-    /// keys into the pose.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): whether the update that just ran blended
+     * keys into the pose.
+     */
     [[nodiscard]] std::uint8_t PoseWriteKindOfLastUpdate() const;
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseSteadySkip): this tick's update would change nothing and blend
-    /// the keys of the last one (see the definition). Writes nothing.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): this tick's update would change nothing and blend
+     * the keys of the last one (see the definition). Writes nothing.
+     */
     [[nodiscard]] bool IsPoseSteady() const;
 #endif
 
@@ -326,7 +332,9 @@ namespace moho
    */
   int cfunc_CAnimationManipulatorSetBoneEnabled(lua_State* luaContext);
 
-  /** Publishes the `CAnimationManipulator:SetBoneEnabled(bone, value, include_decscendants=true)` Lua binder. */
+  /**
+   * Publishes the `CAnimationManipulator:SetBoneEnabled(bone, value, include_decscendants=true)` Lua binder.
+   */
   CScrLuaInitForm* func_CAnimationManipulatorSetBoneEnabled_LuaFuncDef();
 
   /**

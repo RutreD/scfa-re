@@ -15,7 +15,9 @@
 
 namespace
 {
-  /** A texture whose right half is opaque; it keeps the last texel asked for. */
+  /**
+   * A texture whose right half is opaque; it keeps the last texel asked for.
+   */
   class RightHalfTexture final : public moho::CD3DBatchTexture
   {
   public:
@@ -63,7 +65,9 @@ namespace
       mBitmap->mUseAlphaHitTest = true;
     }
 
-    /** Gives the bitmap a texture of its own and draws it over `width` x `height` pixels. */
+    /**
+     * Gives the bitmap a texture of its own and draws it over `width` x `height` pixels.
+     */
     std::shared_ptr<RightHalfTexture> Show(
       const std::uint32_t textureWidth,
       const std::uint32_t textureHeight,

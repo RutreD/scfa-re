@@ -419,8 +419,10 @@ namespace scfa::editor::gpu
 {
   namespace
   {
-    // d3dcompiler is loaded at run time (d3dcompiler_47.dll, else _43): no link dependency. The flags are written out
-    // so the old d3dcompiler.h of the June 2010 SDK is not needed.
+    /**
+     * d3dcompiler is loaded at run time (d3dcompiler_47.dll, else _43): no link dependency. The flags are written out
+     * so the old d3dcompiler.h of the June 2010 SDK is not needed.
+     */
     constexpr UINT kCompileOptimizationLevel3 = 1u << 15;
     constexpr UINT kCompileEnableStrictness = 1u << 11;
     using PFN_D3DCompile_ = HRESULT(WINAPI*)(
@@ -445,7 +447,9 @@ namespace scfa::editor::gpu
     constexpr std::uint64_t kPoolCapBytes = 512ull << 20;
     constexpr double kPoolMaxIdleSeconds = 30.0;
 
-    /** Minimal COM smart pointer. */
+    /**
+     * Minimal COM smart pointer.
+     */
     template <class T>
     class Com
     {
@@ -681,7 +685,9 @@ namespace scfa::editor::gpu
         return std::unexpected(std::move(err));
       }
 
-      /** After any failure: a removed device marks the executor lost (the backend then stays off). */
+      /**
+       * After any failure: a removed device marks the executor lost (the backend then stays off).
+       */
       void CheckRemoved(
         std::string& err
       )
@@ -1203,14 +1209,18 @@ namespace scfa::editor::gpu
         return {};
       }
 
-      /** Called by the backend at the start of a lease: gives back device objects idle for a long time. */
+      /**
+       * Called by the backend at the start of a lease: gives back device objects idle for a long time.
+       */
       void Housekeeping()
       {
         pool->Purge(kPoolMaxIdleSeconds);
       }
 
-      /** Creates what every dispatch needs (constant buffer, samplers, queries) and finds out whether R32_FLOAT
-       * textures can be sampled and written. */
+      /**
+       * Creates what every dispatch needs (constant buffer, samplers, queries) and finds out whether R32_FLOAT
+       * textures can be sampled and written.
+       */
       std::expected<void, std::string> Prepare(
         const PFN_D3DCompile_ compileFn
       )
@@ -1564,7 +1574,9 @@ namespace scfa::editor::gpu
 #if !SCFA_PLATFORM_WINDOWS
   namespace
   {
-    /** Built without Direct3D 11 (the tests on other systems): never available. */
+    /**
+     * Built without Direct3D 11 (the tests on other systems): never available.
+     */
     class NullBackend final : public Backend
     {
     public:

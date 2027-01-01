@@ -7,6 +7,7 @@
 #include "moho/ui/UiDisplayScale.h"
 #include "moho/ui/UiRuntimeTypes.h"
 #include "moho/sim/FafGameVersion.h"
+#include "moho/app/OnlineLauncher.h"
 #include "moho/misc/StartupHelpers.h"
 
 #include <algorithm>
@@ -161,8 +162,7 @@ int moho::cfunc_WorldIsLoadingL(
 {
   moho::SCR_ExpectExactArgs(state, 0, kWorldIsLoadingHelpText);
 
-  const EWldFrameAction frameAction = WLD_GetFrameAction();
-  lua_pushboolean(state->m_state, frameAction == EWldFrameAction::Loading || frameAction == EWldFrameAction::Preload);
+  lua_pushboolean(state->m_state, WLD_IsLoading());
   (void)lua_gettop(state->m_state);
   return 1;
 }
@@ -968,16 +968,7 @@ int moho::cfunc_SessionIsPausedL(
     LuaPlus::LuaState::Error(state, kSessionIsPausedNoActiveSessionText);
   }
 
-  std::uint8_t isPaused = 0;
-  if (session->IsReplay) {
-    isPaused = session->mReplayIsPaused;
-  } else if (session->mRequestingPauseState != 0u) {
-    isPaused = session->mRequestingPause;
-  } else {
-    isPaused = session->mSessionPauseStateA;
-  }
-
-  lua_pushboolean(state->m_state, isPaused != 0u ? 1 : 0);
+  lua_pushboolean(state->m_state, session->IsPausedOrPausing() ? 1 : 0);
   return 1;
 }
 
@@ -1964,6 +1955,9 @@ namespace
     lua_pushstring(rawState, "LatestGameVersion");
     lua_pushnumber(rawState, static_cast<lua_Number>(moho::kFafGameVersionLatest));
     lua_rawset(rawState, -3);
+    lua_pushstring(rawState, "CanReturnToLauncher");
+    lua_pushboolean(rawState, moho::ONLINE_CanReturnToLauncher() ? 1 : 0);
+    lua_rawset(rawState, -3);
     lua_pushstring(rawState, "FafClientStart");
     lua_pushboolean(rawState, moho::CFG_FafClientStart() ? 1 : 0);
     lua_rawset(rawState, -3);
@@ -2005,6 +1999,16 @@ namespace
       "number GetDisplayScale() - the system's scale of the display the game window is on: 1.0 at 100 %, 1.5 at "
       "150 %. Absent on the original executable."
     );
+    static CScrLuaBinder interfaceSize(
+      moho::SCR_UserLuaInitSet(),
+      "ScfaUi_InterfaceSize",
+      &ReplayTimelineBinding<&moho::UI_InterfaceSizeForLua>,
+      nullptr,
+      "<global>",
+      "number|nil ScfaUi_InterfaceSize([pixels]) - a unit of the interface is so many pixels of the picture from here "
+      "on, 1 by default: root frames, layouts, events and the world view's functions count in units. Nil where Lua "
+      "enlarges the interface itself (ui_EngineUnits 0). Absent on the original executable."
+    );
     static CScrLuaBinder reclaimZoomThreshold(
       moho::SCR_UserLuaInitSet(),
       "GetReclaimZoomThreshold",
@@ -2022,7 +2026,8 @@ namespace
       "<global>",
       "table GetEngineInfo() - the engine running the UI: Name 'faf-re', Version (release or nightly tag), Commit, "
       "TestedGameVersions (the FAF game versions its replay checks play), OldestGameVersion and LatestGameVersion "
-      "(the FAF game versions whose engine patches it carries), FafClientStart (FAF's client started this game or "
+      "(the FAF game versions whose engine patches it carries), CanReturnToLauncher (active launcher match), "
+      "FafClientStart (FAF's client started this game or "
       "replay). Absent on the original executable."
     );
     static CScrLuaBinder total(

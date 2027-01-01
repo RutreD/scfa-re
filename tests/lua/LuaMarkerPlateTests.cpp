@@ -12,7 +12,9 @@ namespace
   class LuaMarkerPlate : public scfa_lua_tests::LuaFixture
   {
   protected:
-    // A marker as the game makes it: five pieces, their middle one higher than the others.
+    /**
+     * A marker as the game makes it: five pieces, their middle one higher than the others.
+     */
     void SetUp() override
     {
       LuaFixture::SetUp();
@@ -125,7 +127,9 @@ namespace
     EXPECT_TRUE(Bool("return plates[1].hidden == true"));
   }
 
-  // On by default with the look on; never without the look, whatever is chosen.
+  /**
+   * On by default with the look on; never without the look, whatever is chosen.
+   */
   TEST_F(
     LuaMarkerPlate,
     TheUpdatedPingsNeedTheLook
@@ -150,7 +154,9 @@ namespace
     EXPECT_FALSE(Bool("return Chosen.MapPings()"));
   }
 
-  // The option takes the pings' own pictures back, and nothing else the same module draws.
+  /**
+   * The option takes the pings' own pictures back, and nothing else the same module draws.
+   */
   TEST_F(
     LuaMarkerPlate,
     OnlyThePingsAreTheOptions

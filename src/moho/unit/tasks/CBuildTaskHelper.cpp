@@ -22,6 +22,7 @@
 #include "moho/script/CScriptObject.h"
 #include "moho/sim/FafGameVersion.h"
 #include "moho/sim/Sim.h"
+#include "moho/task/CTask.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/Unit.h"
 
@@ -42,14 +43,6 @@ namespace
     return focusLink.GetObjectPtr();
   }
 
-  /// `flag` is a task's `mDestroyFlag`: null while no task thread runs the task.
-  [[nodiscard]] bool IsTaskDestroyed(
-    const bool* const flag
-  ) noexcept
-  {
-    return flag != nullptr && *flag;
-  }
-
   [[nodiscard]] bool DidCrossBuildProgressBand(
     const float previous,
     const float current
@@ -60,8 +53,10 @@ namespace
       (previous < kThreeQuarterProgress && current >= kThreeQuarterProgress);
   }
 
-  // 1.0 / (BuildTime / buildRate) * consumed * 0.1, unguarded (the caller only
-  // skips this when ResourceConsumed == 0).
+  /**
+   * 1.0 / (BuildTime / buildRate) * consumed * 0.1, unguarded (the caller only
+   * skips this when ResourceConsumed == 0).
+   */
   [[nodiscard]] float ComputeBuildProgressDelta(
     const moho::RUnitBlueprint* const blueprint,
     const moho::UnitAttributes& builderAttributes,
@@ -125,7 +120,7 @@ namespace moho
 
   CBuildTaskHelper::~CBuildTaskHelper()
   {
-    OnStopBuild(false);
+    OnStopBuild(false, nullptr);
     if (mUnit != nullptr) {
       mUnit->mUnitVarDat.mWorkProgress = 0.0f;
     }
@@ -133,7 +128,8 @@ namespace moho
   }
 
   void CBuildTaskHelper::OnStopBuild(
-    const bool failed
+    const bool failed,
+    const bool* const taskDestroyed
   )
   {
     Unit* const ownerUnit = mUnit;
@@ -142,13 +138,23 @@ namespace moho
     if (mBeingBuilt && ownerUnit != nullptr && !ownerUnit->IsDead()) {
       if (!failed) {
         ownerUnit->RunScript("OnFailedToBuild");
+        // Added in our engine implementation, here and below: the deleted task's own OnStopBuild did the rest.
+        if (IsTaskDestroyed(taskDestroyed)) {
+          return;
+        }
         if (focusUnit != nullptr) {
           focusUnit->RunScript("OnFailedToBeBuilt");
+          if (IsTaskDestroyed(taskDestroyed)) {
+            return;
+          }
         }
       }
 
       const std::string actionName = mActionName.to_std();
       ownerUnit->OnStopBuild(mFocus, actionName);
+      if (IsTaskDestroyed(taskDestroyed)) {
+        return;
+      }
     }
 
     if (ownerUnit != nullptr) {
@@ -164,7 +170,8 @@ namespace moho
   }
 
   void CBuildTaskHelper::SetFocus(
-    Unit* const focusUnit
+    Unit* const focusUnit,
+    const bool* const taskDestroyed
   )
   {
     if (focusUnit == nullptr) {
@@ -175,13 +182,19 @@ namespace moho
       if (currentFocus == focusUnit) {
         return;
       }
-      OnStopBuild(false);
+      OnStopBuild(false, taskDestroyed);
+      if (IsTaskDestroyed(taskDestroyed)) {
+        return;
+      }
     }
 
     if (mUnit != nullptr) {
       mUnit->FocusEntityRef.ResetFromObject(focusUnit);
       if (mUnit->FocusEntityRef.GetObjectPtr() != nullptr) {
         mUnit->RunScript(kOnAssignedFocusEntity);
+        if (IsTaskDestroyed(taskDestroyed)) {
+          return;
+        }
       }
       mUnit->NeedSyncGameData = true;
     }
@@ -192,6 +205,10 @@ namespace moho
     if (mUnit != nullptr) {
       const std::string actionName = mActionName.to_std();
       mUnit->RunScriptOnStartBuild(focusUnit, actionName);
+      // Added in our engine implementation: a script that refuses the build ends the order.
+      if (IsTaskDestroyed(taskDestroyed)) {
+        return;
+      }
     }
 
     if (mDelta > 0.0f) {
@@ -308,16 +325,18 @@ namespace moho
           // disabled shields), for game versions that carry it.
           const bool shieldRepairFix = SCFA_IsSimFixActive(EScfaSimFix::ShieldRepair);
 
+          // Added in our engine implementation: true tells the caller that its task goes on. The script can have ended
+          // the order, which deletes the task.
           bool regenerateShield = true;
           if (shieldRepairFix) {
             if (!focusUnit->RunScriptBool("ShieldIsOn")) {
               if (!focusUnitIsDamaged) {
-                return true;
+                return !IsTaskDestroyed(taskDestroyed);
               }
               regenerateShield = false;
             }
           } else if (!focusUnitIsDamaged && !focusUnit->RunScriptBool("ShieldIsOn")) {
-            return true;
+            return !IsTaskDestroyed(taskDestroyed);
           }
 
           if (regenerateShield && shieldEntity->mVarDat.mMaxHealth > shieldEntity->mVarDat.mHealth) {

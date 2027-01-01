@@ -101,8 +101,4 @@ namespace moho
     lua_Debug* mDebugFrame;
   };
 
-#if INTPTR_MAX == INT32_MAX
-
-#else
-#endif
 } // namespace moho

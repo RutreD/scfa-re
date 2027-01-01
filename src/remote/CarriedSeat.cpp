@@ -11,7 +11,9 @@ namespace scfa::remote
 {
   namespace
   {
-    // Each refused op is logged this many times per seat, as a player can send them at will.
+    /**
+     * Each refused op is logged this many times per seat, as a player can send them at will.
+     */
     constexpr std::uint64_t kRefusalsLoggedPerOp = 3u;
   } // namespace
 
@@ -52,6 +54,17 @@ namespace scfa::remote
     return true;
   }
 
+  bool CCarriedSeat::TakesCommands()
+  {
+    return !mManager.CarriedElsewhere(static_cast<moho::CommandSourceId>(mSource));
+  }
+
+  void CCarriedSeat::SkipCommand()
+  {
+    moho::CClientManagerImpl::CarriedOrders orders(mManager, static_cast<moho::CommandSourceId>(mSource));
+    orders.Skip();
+  }
+
   void CCarriedSeat::LeaveGame()
   {
     moho::CClientManagerImpl::CarriedOrders orders(mManager, static_cast<moho::CommandSourceId>(mSource));
@@ -80,6 +93,7 @@ namespace scfa::remote
       return false;
     }
     mManager.ProcessClients(message);
+    mManager.RequestBeat();
     if (beat != nullptr && mManager.mLocalClient != nullptr) {
       *beat = static_cast<std::int32_t>(mManager.mLocalClient->mQueuedBeat);
     }

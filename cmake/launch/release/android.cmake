@@ -14,5 +14,6 @@ function(scfa_release_pack package build folder version suffix)
   scfa_release_has("${folder}" lib/arm64-v8a/libscfa_client.so lib/arm64-v8a/libdxcompiler.so
     assets/engine/scfa-lua.nx2)
   scfa_release_has_typeface("${folder}" assets/engine/scfa-ui.nx2)
+  scfa_release_has_licences("${folder}/assets/licenses" android)
   scfa_release_made("${name}")
 endfunction()

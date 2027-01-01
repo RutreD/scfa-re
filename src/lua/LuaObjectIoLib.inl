@@ -16,14 +16,14 @@ public:
   explicit LuaIoPath(
     const char* const path
   )
-#if SCFA_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX // system/files-and-paths#text-of-a-path
     : mPath(platform::posix::NativePath(path))
 #else
     : mPath(scfa::STR_PathTextToWide(path))
 #endif
   {}
 
-#if SCFA_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX // system/files-and-paths#text-of-a-path
   [[nodiscard]] const char* c_str() const noexcept
   {
     return mPath.c_str();
@@ -35,12 +35,14 @@ public:
   }
 #endif
 
-  /** The C library's fopen of this path. */
+  /**
+   * The C library's fopen of this path.
+   */
   [[nodiscard]] std::FILE* Open(
     const char* const mode
   ) const
   {
-#if SCFA_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX // system/files-and-paths#text-of-a-path
     return std::fopen(mPath.c_str(), mode);
 #else
     const std::wstring wideMode(mode, mode + std::strlen(mode));
@@ -49,7 +51,7 @@ public:
   }
 
 private:
-#if SCFA_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX // system/files-and-paths#text-of-a-path
   std::string mPath;
 #else
   std::wstring mPath;
@@ -96,7 +98,7 @@ int LuaIoDir(
   lua_newtable(state);
 
   std::vector<std::string> names{};
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
   // The names as UTF-8, as io.open reads them (issue #833).
   _wfinddata64_t findData{};
   const intptr_t findHandle = ::_wfindfirst64(scfa::STR_PathTextToWide(wildcard).c_str(), &findData);
@@ -412,11 +414,9 @@ void FinalizeWrapFileStorage(
  */
 scfa::RRef NewWrapFileStorageRef()
 {
-  auto* const wrapFile = static_cast<WrapFile*>(::operator new(sizeof(WrapFile), std::nothrow));
-  if (wrapFile != nullptr) {
-    wrapFile->stream = nullptr;
-    wrapFile->closeEnabled = 1u;
-  }
+  auto* const wrapFile = static_cast<WrapFile*>(::operator new(sizeof(WrapFile)));
+  wrapFile->stream = nullptr;
+  wrapFile->closeEnabled = 1u;
 
   // Returned by value, as `RType::new_ref_func_t` declares it: each ABI then passes the
   // result as its callers expect (MSVC through a hidden pointer, System V x64 in
@@ -617,14 +617,21 @@ int io_difftime(
   return 1;
 }
 
-constexpr int kLuaLocaleCategories[] = {LC_ALL, LC_COLLATE, LC_CTYPE, LC_MONETARY, LC_NUMERIC, LC_TIME};
-
 constexpr const char* const kLuaLocaleCategoryNames[] =
   {"all", "collate", "ctype", "monetary", "numeric", "time", nullptr};
 
 /**
- * Applies/query one locale category from optional arg-2 selector and pushes
- * the CRT `setlocale` result string.
+ * Added in our engine implementation: the locale stays "C", so only that one, "POSIX" and "" (this computer's own) are
+ * taken, and any other gives nil, as one that is not installed. Only the game's start-up file has this function.
+ *
+ * GUARDED(sim-parity): the locale of the program is the C locale.
+ * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/data/text-and-numbers.md#locale
+ * - **Differs:** each system has its own locales and names for them. The one that is set decides the decimal point of
+ *   every number and the order of letters, in the simulation too.
+ * - **Right:** the C locale, in which every program starts.
+ * - **Use:** platform::SetUpSimulationThread for a new thread that loads or computes for the simulation.
+ * - **Never:** setlocale; strcoll, which follows it.
+ * - **Test:** LuaBaseLibOsio.TheLocaleStaysThatOfC, NumberText.AThreadOfTheSimulationHasTheCLocale
  */
 int io_setloc(
   lua_State* const state
@@ -643,8 +650,9 @@ int io_setloc(
     luaL_argerror(state, 2, "invalid option");
   }
 
-  const char* const localeResult = std::setlocale(kLuaLocaleCategories[categoryIndex], locale);
-  lua_pushstring(state, localeResult);
+  const bool taken =
+    locale == nullptr || *locale == '\0' || std::strcmp(locale, "C") == 0 || std::strcmp(locale, "POSIX") == 0;
+  lua_pushstring(state, taken ? "C" : nullptr);
   return 1;
 }
 
@@ -764,7 +772,7 @@ int io_execute(
  * Removes one filesystem path from Lua arg-1 and returns standard
  * io-library success/error tuple via `pushresult`.
  */
-#if SCFA_PLATFORM_POSIX
+#if SCFA_PLATFORM_POSIX // system/files-and-paths#text-of-a-path
 /**
  * Added in our engine implementation (issue #255): os.remove and os.rename as the MSVC CRT runs them. Its remove()
  * deletes files only (DeleteFile), where POSIX remove() also deletes an empty folder.
@@ -856,7 +864,7 @@ int io_tmpname(
   lua_State* const state
 )
 {
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
   char tempName[L_tmpnam]{};
   if (std::tmpnam(tempName) != tempName) {
     return luaL_error(state, "unable to generate a unique filename in `tmpname'");
@@ -885,7 +893,7 @@ int io_getenv(
 )
 {
   const char* const variableName = luaL_checklstring(state, 1, nullptr);
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
   // UTF-8, as the engine's other paths (issue #833).
   const wchar_t* const wideValue = ::_wgetenv(scfa::STR_Utf8ToWide(variableName).c_str());
   if (wideValue == nullptr) {
@@ -946,9 +954,9 @@ int LuaWriteToFile(
     if (lua_type(state, firstArgumentIndex) == LUA_TNUMBER) {
       if (writeSucceeded != 0) {
         const double value = platform::NanToPc(static_cast<double>(lua_tonumber(state, firstArgumentIndex)));
-        // Plan WPL.17: the Windows CRT's NaN text (LuaNumberText.h).
+        // The NaN text of Windows (platform/NumberText.h).
         char rendered[64];
-        (void)lua::FormatNumberLikeWindowsCrt(rendered, sizeof(rendered), "%.14g", value);
+        (void)platform::WriteNumber(rendered, sizeof(rendered), "%.14g", value);
         writeSucceeded = std::fputs(rendered, stream) >= 0 ? 1 : 0;
       }
     } else if (lua_type(state, firstArgumentIndex) == LUA_TSTRING) {

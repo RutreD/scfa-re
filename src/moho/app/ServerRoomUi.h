@@ -36,6 +36,11 @@ namespace moho
   void SERVERROOM_End();
 
   /**
+   * Added in our engine implementation: the server has launched the session's game here; the map may still load.
+   */
+  [[nodiscard]] bool SERVERROOM_Launched();
+
+  /**
    * Added in our engine implementation (in-game launcher): `SERVERROOM_Start` for a game the launcher started: a
    * channel lost before the lobby is the launcher's to tell (no message box).
    */

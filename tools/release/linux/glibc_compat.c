@@ -5,7 +5,7 @@
  * built on Ubuntu 24.04) calls, so the Linux download runs on glibc 2.34 (issue #394; from Julian
  * Cooper's faf-re fork, tools/linux-build/glibc-compat). tools/release/linux/package.sh builds it as
  * libfaf-glibc-compat.so, adds it to the DXC libraries' DT_NEEDED and marks their GLIBC_2.35+ version
- * requirements weak (elf_glibc_versions.py), so they load on glibc 2.34.
+ * requirements weak (tools/release/Release.cmake), so they load on glibc 2.34.
  *
  * The definitions are unversioned. The engine loads DXC with dlopen (platform/posix/dxc/DxcGlue.cpp),
  * and the dynamic linker searches the global scope (the program, libc, libm) before a dlopen'ed

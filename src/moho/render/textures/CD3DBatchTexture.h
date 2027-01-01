@@ -104,19 +104,27 @@ namespace moho
     std::uint32_t mHeight;
     std::uint32_t mBorder;
     DynamicTextureSheetHandle mTextureSheet;
-    // Added in our engine implementation: 32-bit texels on a sheet of its own (format 2) instead of BC3 in the atlas.
+    /**
+     * Added in our engine implementation: 32-bit texels on a sheet of its own (format 2) instead of BC3 in the atlas.
+     */
     bool mUncompressed = false;
-    // Added in our engine implementation: texels inside the border on the sheet, when finer than mWidth x mHeight
-    // (the layout size); 0 when they are the same.
+    /**
+     * Added in our engine implementation: texels inside the border on the sheet, when finer than mWidth x mHeight
+     * (the layout size); 0 when they are the same.
+     */
     std::uint32_t mPixelWidth = 0;
     std::uint32_t mPixelHeight = 0;
-    // Added in our engine implementation: the vector pack picture this texture was drawn from (uiart::FindVecSource),
-    // which a bitmap draws on the GPU instead; its index once looked up, for pack generation mVecGeneration.
+    /**
+     * Added in our engine implementation: the vector pack picture this texture was drawn from (uiart::FindVecSource),
+     * which a bitmap draws on the GPU instead; its index once looked up, for pack generation mVecGeneration.
+     */
     std::string mVecSource;
     std::int32_t mVecPicture = -1;
     std::uint32_t mVecGeneration = 0;
-    // Added in our engine implementation: a texture of one colour (FromSolidColor) and that colour (ARGB), so a bitmap
-    // can tell without a type check that it draws nothing or hides what lies under it.
+    /**
+     * Added in our engine implementation: a texture of one colour (FromSolidColor) and that colour (ARGB), so a bitmap
+     * can tell without a type check that it draws nothing or hides what lies under it.
+     */
     bool mSolid = false;
     std::uint32_t mSolidColor = 0;
   };

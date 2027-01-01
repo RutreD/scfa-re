@@ -23,7 +23,9 @@ namespace
   constexpr std::uint64_t kBytesPerSecond = 48000u * 2u * 2u;
   constexpr std::uint64_t kCapacity = kBytesPerSecond * 2u;
 
-  // Any non-null address will do: the movie player only tests the device for null.
+  /**
+   * Any non-null address will do: the movie player only tests the device for null.
+   */
   unsigned char gMovieSoundToken = 0;
 } // namespace
 
@@ -42,7 +44,9 @@ namespace moho::sfd
     bool paused = true;
     bool running = false;
 
-    // What the device has taken: everything written that the stream no longer holds.
+    /**
+     * What the device has taken: everything written that the stream no longer holds.
+     */
     void Refresh()
     {
       const int queued = SDL_GetAudioStreamQueued(stream);

@@ -26,7 +26,9 @@ namespace
   constexpr int kMapCells = 256;
   constexpr unsigned int kLevels = 3u;
 
-  /// Random open and closed cells, the same for the same seed and place.
+  /**
+   * Random open and closed cells, the same for the same seed and place.
+   */
   class RandomSource final : public scfa::HaStar::IOccupationSource
   {
   public:
@@ -85,7 +87,9 @@ namespace
     }
   };
 
-  /// One A* search over the cluster graph of one level, offering every edge or only those `PathReachedNodes` leaves.
+  /**
+   * One A* search over the cluster graph of one level, offering every edge or only those `PathReachedNodes` leaves.
+   */
   class GraphSearch : public scfa::AStarSearch<Cell, GraphSearch, fa::hash_compare<Cell, CellLess>, true>
   {
   public:
@@ -189,7 +193,9 @@ namespace
       return 0;
     }
 
-    /// Runs to the end in passes of `stepsPerPass` expansions.
+    /**
+     * Runs to the end in passes of `stepsPerPass` expansions.
+     */
     int Run(
       const Cell start,
       const int stepsPerPass,
@@ -210,7 +216,9 @@ namespace
 
     using NodeRecord = std::tuple<std::uint32_t, int, std::uint32_t, std::uint32_t, std::uint32_t, std::int32_t>;
 
-    /// Every node in the order it was made, then the open list slot by slot.
+    /**
+     * Every node in the order it was made, then the open list slot by slot.
+     */
     [[nodiscard]] std::vector<NodeRecord> State()
     {
       std::vector<NodeRecord> out;
@@ -266,7 +274,9 @@ namespace
     moho::PathReachedNodes mReached;
   };
 
-  /// A node of some cluster of `level`, so that a search has somewhere to start from and to go to.
+  /**
+   * A node of some cluster of `level`, so that a search has somewhere to start from and to go to.
+   */
   Cell PickNode(
     scfa::HaStar::ClusterMap& map,
     const int level,
@@ -348,8 +358,10 @@ TEST(
   RecordProperty("kept", std::to_string(keptOffers));
 }
 
-// The bound that leaves an edge out without reading its cost, for every offset two nodes of a cluster can have and
-// every cost bucket: the four-lane distance is the scalar one bit for bit, and no edge is cheaper than it.
+/**
+ * The bound that leaves an edge out without reading its cost, for every offset two nodes of a cluster can have and
+ * every cost bucket: the four-lane distance is the scalar one bit for bit, and no edge is cheaper than it.
+ */
 TEST(
   PathReachedNodes,
   NoEdgeCostsLessThanTheFourLaneBound
@@ -407,8 +419,10 @@ TEST(
   EXPECT_EQ(wrong, 0u);
 }
 
-// A cluster that comes back in the same pass with another number of nodes has nothing reached and its own positions;
-// one with the same number keeps what was reached.
+/**
+ * A cluster that comes back in the same pass with another number of nodes has nothing reached and its own positions;
+ * one with the same number keeps what was reached.
+ */
 TEST(
   PathReachedNodes,
   AnotherNodeCountStartsTheClusterAfresh
@@ -453,7 +467,9 @@ TEST(
   }
 }
 
-// Emptying the memory keeps its room, so passes after the largest one allocate nothing.
+/**
+ * Emptying the memory keeps its room, so passes after the largest one allocate nothing.
+ */
 TEST(
   PathReachedNodes,
   ClearKeepsTheRoom

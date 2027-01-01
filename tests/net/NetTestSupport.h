@@ -8,6 +8,7 @@
 
 #include "moho/net/CNetUDPConnection.h"
 #include "moho/net/CNetUDPConnector.h"
+#include "moho/net/Common.h"
 #include "moho/net/INetConnection.h"
 #include "moho/net/INetConnector.h"
 
@@ -16,16 +17,47 @@
 
 #include <chrono>
 #include <cstdint>
+#include <cstdlib>
 #include <thread>
 
 namespace net_test
 {
   using Clock = std::chrono::steady_clock;
 
-  /// A connection's goodbye takes a round trip; one that hears nothing gives up after 10 s.
+  /**
+   * Puts every connector of this program on `address`; before the first one, as the engine reads it once
+   * (NET_TestLocalAddress).
+   */
+  inline void ListenOn(
+    const char* const address
+  )
+  {
+#if SCFA_PLATFORM_WINDOWS
+    (void)_putenv_s("SCFA_NET_LOCAL_ADDRESS", address);
+#else
+    (void)setenv("SCFA_NET_LOCAL_ADDRESS", address, 1);
+#endif
+  }
+
+  /**
+   * This computer alone, if nothing else is set: about a program that listens on every address Windows asks whoever is
+   * at the screen, anew for each build folder.
+   */
+  inline const bool kListensHere = [] {
+    if (std::getenv("SCFA_NET_LOCAL_ADDRESS") == nullptr) {
+      ListenOn("127.0.0.1");
+    }
+    return true;
+  }();
+
+  /**
+   * A connection's goodbye takes a round trip; one that hears nothing gives up after 10 s.
+   */
   constexpr Clock::duration kConnectorGoneWithin = std::chrono::seconds(15);
 
-  /// Pulls and pushes both connectors, as a lobby's frame does, until `done` holds or 5 s pass; whether it holds.
+  /**
+   * Pulls and pushes both connectors, as a lobby's frame does, until `done` holds or 5 s pass; whether it holds.
+   */
   template <class Done>
   bool Pump(
     moho::INetConnector* const a,
@@ -47,8 +79,10 @@ namespace net_test
     return true;
   }
 
-  /// Whether `port` can be bound as NET_MakeUDPConnector binds it, at once or before `wait` is over: the connector that
-  /// held it is gone.
+  /**
+   * Whether `port` can be bound as NET_MakeUDPConnector binds it, at once or before `wait` is over: the connector that
+   * held it is gone.
+   */
   inline bool PortFree(
     const std::uint16_t port,
     const Clock::duration wait = Clock::duration::zero()
@@ -60,7 +94,7 @@ namespace net_test
       sockaddr_in name{};
       name.sin_family = AF_INET;
       name.sin_port = htons(port);
-      name.sin_addr.s_addr = htonl(0);
+      name.sin_addr.s_addr = moho::NET_TestLocalAddress();
       const bool bound = probe != platform::net::kInvalidSocket && platform::net::Bind(probe, name) == 0;
       if (probe != platform::net::kInvalidSocket) {
         platform::net::CloseSocket(probe);
@@ -72,7 +106,9 @@ namespace net_test
     }
   }
 
-  /// Whether `connection`'s stream has gone out to its end and the other side has acknowledged all of it.
+  /**
+   * Whether `connection`'s stream has gone out to its end and the other side has acknowledged all of it.
+   */
   inline bool StreamAcknowledged(
     moho::CNetUDPConnector* const connector,
     moho::INetConnection* const connection
@@ -83,8 +119,10 @@ namespace net_test
     return udp->mSentShutdown && udp->mUnAckedPayloads.empty();
   }
 
-  /// Ends two connectors joined by `ab` (a's) and `ba` (b's); true when both are gone. Both streams are closed and
-  /// acknowledged first: a connection says goodbye once what it sent is acknowledged, its goodbye acknowledges nothing.
+  /**
+   * Ends two connectors joined by `ab` (a's) and `ba` (b's); true when both are gone. Both streams are closed and
+   * acknowledged first: a connection says goodbye once what it sent is acknowledged, its goodbye acknowledges nothing.
+   */
   inline bool EndConnected(
     moho::CNetUDPConnector* const a,
     moho::INetConnection* const ab,

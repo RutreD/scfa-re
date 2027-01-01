@@ -1,13 +1,19 @@
 name: Tool updates
 
-# Each week: which tools of cmake/settings/tools.cmake have a newer stable release. It keeps one issue with the answer and
-# changes no version. Actions and packages with a lock file are Dependabot's (.github/dependabot.yml).
+# Each night: which releases in cmake/settings/tools.cmake have a newer one, and which known vulnerabilities they have.
+# One issue has the answer. Two pull requests raise the rows, one for those that are free to go up and one for those that
+# need a proof first, and somebody merges them: nothing here merges, and nothing here stops a build. Actions and packages
+# with a lock file are Dependabot's (.github/dependabot.yml), which cannot read that file.
+# docs/development/TOOLCHAINS.md#changing-a-version
 on:
   schedule:
-    - cron: "17 6 * * 1"
+    - cron: "17 2 * * *"
   workflow_dispatch:
 
 permissions: {}
+
+env:
+  TOOL_ISSUE_TITLE: "Build: newer releases of the tools are out"
 
 concurrency:
   group: tool-updates
@@ -15,36 +21,129 @@ concurrency:
 
 cache-mode: none
 jobs:
+  # It meets the answers of foreign servers, so it can only read.
   look:
-    if: github.repository == 'Draiget/scfa-re'
+    # A run by hand from another branch would write with the code of that branch.
+    if: github.repository == 'Draiget/scfa-re' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      issues: write # the one issue
+      issues: read # the previous report
+    outputs:
+      raises: ${{ steps.tell.outputs.raises }}
+      answers: ${{ steps.releases.outcome }} # success: every source of a release answered
+      report: ${{ steps.tell.outputs.report }}
+      whole: ${{ steps.tell.outputs.whole }} # yes: the text of before was read, and each script has written its part
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - id: look
+      - uses: $/.github/actions/tools
+      - id: before
         env:
           GH_TOKEN: ${{ github.token }}
-        run: cmake "-DREPORT=$RUNNER_TEMP/report.md" -P cmake/ScfaToolUpdates.cmake
-      # Also when a source gave no answer: the others did, and the step above stays red.
-      - if: "!cancelled()"
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TITLE: "Build: newer releases of the tools are out"
+          GH_REPO: ${{ github.repository }}
         run: |-
-          report="$RUNNER_TEMP/report.md"
-          test -e "$report"
-          issue=$(gh issue list --state open --author app/github-actions --limit 100 --json number,title \
-            --jq "[.[] | select(.title == \"$TITLE\")][0].number // empty")
-          if [ -s "$report" ]; then
-            if [ -n "$issue" ]; then
-              gh issue edit "$issue" --body-file "$report"
-            else
-              gh issue create --title "$TITLE" --body-file "$report"
+          before="$RUNNER_TEMP/before.md"
+          gh issue list --state open --author "github-actions[bot]" --limit 100 --json title,body \
+            --jq "[.[] | select(.title == \"$TOOL_ISSUE_TITLE\")][0].body // empty" > "$before" || rm "$before"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          cmake "-DBEFORE=$RUNNER_TEMP/before.md" "-DREPORT=$RUNNER_TEMP/advisories.md" "-DNOTES=$RUNNER_TEMP/notes.md"
+          -P cmake/ScfaToolAdvisories.cmake
+      # Also when a source gave no answer: the others did, and the step before stays red.
+      - id: releases
+        if: "!cancelled()"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          cmake "-DBEFORE=$RUNNER_TEMP/before.md" "-DREPORT=$RUNNER_TEMP/releases.md" "-DRAISES=$RUNNER_TEMP/raises.txt"
+          -P cmake/ScfaToolUpdates.cmake
+      - id: tell
+        if: "!cancelled()"
+        run: |-
+          end=$(openssl rand -hex 16)
+          missing=0
+          {
+            printf 'raises<<%s\n' "$end"
+            cat "$RUNNER_TEMP/raises.txt" || missing=1
+            printf '\n%s\nreport<<%s\n' "$end" "$end"
+            cat "$RUNNER_TEMP/advisories.md" "$RUNNER_TEMP/releases.md" || missing=1
+            # What is judged or not asked for keeps no issue open: it stands behind what there is to do, and in the log.
+            if [ -s "$RUNNER_TEMP/advisories.md" ] || [ -s "$RUNNER_TEMP/releases.md" ]; then
+              cat "$RUNNER_TEMP/notes.md" || missing=1
             fi
-          elif [ -n "$issue" ]; then
-            gh issue close "$issue" --comment "Every tool is the newest one."
-          fi
+            printf '\n%s\n' "$end"
+            [ "$missing" = 1 ] || [ ! -e "$RUNNER_TEMP/before.md" ] || echo whole=yes
+          } >> "$GITHUB_OUTPUT"
+          cat "$RUNNER_TEMP/notes.md" || missing=1
+          exit "$missing"
+
+  # It runs the code of master alone, and takes from the job before nothing but lines that ScfaToolRaise.cmake checks one
+  # by one. GitHub starts the checks of its pull requests when a maintainer approves the workflows to run.
+  # When every source answered it runs for an empty list too: a pull request of before has nothing left then, and is closed.
+  raise:
+    needs: look
+    if: >-
+      github.repository == 'Draiget/scfa-re' && !cancelled()
+      && (needs.look.outputs.raises != '' || needs.look.outputs.answers == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the two branches bot/tools-*
+      pull-requests: write # their pull requests
+    # Each leg of the matrix sets only its own name, and the outputs of the legs combine, so neither empties the other:
+    # https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/pass-job-outputs
+    outputs:
+      free: ${{ steps.raise.outputs.free }}
+      proof: ${{ steps.raise.outputs.proof }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - kind: FREE
+            outcome: free
+            branch: bot/tools-free
+            title: "build(deps): raise tools and libraries to their newest releases"
+          - kind: PROOF
+            outcome: proof
+            branch: bot/tools-proof
+            title: "build(deps): raise tools and libraries that need a proof before the merge"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/tools
+      - id: raise
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RAISES: ${{ needs.look.outputs.raises }}
+          ANSWERS: ${{ needs.look.outputs.answers }}
+          KIND: ${{ matrix.kind }}
+          BRANCH: ${{ matrix.branch }}
+          TITLE: ${{ matrix.title }}
+          OUTCOME: ${{ matrix.outcome }}
+        run: bash .github/scripts/raise-tools.sh
+
+  tell:
+    needs: [look, raise]
+    if: github.repository == 'Draiget/scfa-re' && !cancelled() && needs.look.result != 'skipped'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write # the one issue
+      pull-requests: read # whether the branches have theirs
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          REPORT: ${{ needs.look.outputs.report }}
+          LOOKED: ${{ needs.look.result }}
+          WHOLE: ${{ needs.look.outputs.whole }}
+          FREE: ${{ needs.raise.outputs.free }}
+          PROOF: ${{ needs.raise.outputs.proof }}
+          RAISE_RESULT: ${{ needs.raise.result }}
+        run: bash .github/scripts/tool-updates-report.sh

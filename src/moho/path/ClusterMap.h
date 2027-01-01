@@ -6,7 +6,9 @@
 
 namespace moho
 {
-  // Compatibility shim: path-layer names map directly to HaStar types.
+  /**
+   * Compatibility shim: path-layer names map directly to HaStar types.
+   */
   using Cluster = scfa::HaStar::Cluster;
   using SubCluster = scfa::HaStar::Subcluster;
   using ClusterMap = scfa::HaStar::ClusterMap;

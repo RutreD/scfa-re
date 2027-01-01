@@ -9,6 +9,8 @@
 #include <gtest/gtest.h>
 
 #include "LuaTestSupport.h"
+#include "lua/LuaArena.h"
+#include "lua/LuaMemAccounting.h"
 
 namespace
 {
@@ -37,8 +39,10 @@ namespace
     EXPECT_LT(afterCollect, withGarbage / 2) << withGarbage << " KB -> " << afterCollect << " KB";
   }
 
-  // 5.0 weak tables: a weak entry goes when its object is collected; strings, numbers and booleans
-  // are values, never weak.
+  /**
+   * 5.0 weak tables: a weak entry goes when its object is collected; strings, numbers and booleans
+   * are values, never weak.
+   */
   TEST_F(
     LuaGc,
     WeakTables
@@ -93,6 +97,54 @@ namespace
     Run("collectgarbage(0)");
     EXPECT_TRUE(Bool("local count, threshold = gcinfo() return threshold >= count"));
   }
+
+  /**
+   * When a collection starts follows from this count, so it is the same on every system. A 32-bit build allocates
+   * these very sizes (the assertions of LuaMemAccounting.h).
+   */
+  TEST_F(
+    LuaGc,
+    MemoryIsCountedInTheSizesOf32Bits
+  )
+  {
+    Run("collectgarbage(1000000)");
+    const auto counted = [this] {
+      return static_cast<std::uint32_t>(L()->l_G->nblocks);
+    };
+    std::uint32_t before = counted();
+    lua_newtable(L());
+    EXPECT_EQ(counted() - before, 36u);
+    before = counted();
+    Run(R"(
+      kept = {}
+      for i = 1, 1000 do
+        local held = {i, name = 'name' .. i, call = function() return kept, i end}
+        kept[i] = setmetatable({next = held}, held)
+      end)");
+    EXPECT_EQ(counted() - before, 308543u);
+  }
+
+#if INTPTR_MAX != INT32_MAX
+  TEST_F(
+    LuaGc,
+    APointerIsTheSame32BitsBothWays
+  )
+  {
+    EXPECT_EQ(lua::PointerBits(nullptr), 0u);
+    EXPECT_EQ(lua::PointerFromBits(0u), nullptr);
+    for (int at = 0; at < 1000; ++at) {
+      lua_newtable(L());
+      const void* const table = lua_topointer(L(), -1);
+      const std::uint32_t bits = lua::PointerBits(table);
+      ASSERT_EQ(lua::PointerFromBits(bits), table);
+      ASSERT_GE(bits, 0x01000000u); // where the range starts on Windows and Linux
+#if !SCFA_PLATFORM_MACOS            // __PAGEZERO, see LuaArena.h
+      ASSERT_EQ(bits, reinterpret_cast<std::uintptr_t>(table));
+#endif
+      lua_setglobal(L(), ("kept" + std::to_string(at)).c_str());
+    }
+  }
+#endif
 
   TEST_F(
     LuaGc,

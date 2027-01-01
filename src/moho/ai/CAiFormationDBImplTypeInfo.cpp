@@ -4,7 +4,6 @@
 
 #include <cstdint>
 #include <cstdlib>
-#include <new>
 #include <typeinfo>
 
 #include "scfa/core/containers/ArchiveSerialization.h"
@@ -15,6 +14,7 @@
 #include "moho/ai/IAiFormationDB.h"
 #include "moho/ai/IFormationInstance.h"
 #include "moho/misc/Stats.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 using namespace moho;
@@ -107,8 +107,7 @@ scfa::RType* CAiFormationDBImplTypeInfo::InitializeAllocationCallbacks(
  */
 scfa::RRef CAiFormationDBImplTypeInfo::NewRef()
 {
-  CAiFormationDBImpl* const object = new (std::nothrow) CAiFormationDBImpl();
-  return MakeCAiFormationDBImplRef(object);
+  return scfa::NewObjectRef<CAiFormationDBImpl>();
 }
 
 /**

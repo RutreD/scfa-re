@@ -5,7 +5,10 @@
 
 #include "online/GameLink.h"
 
+#include <algorithm>
 #include <cmath>
+
+#include "online/ReturnPlan.h"
 
 namespace scfa::online
 {
@@ -14,7 +17,9 @@ namespace scfa::online
 
   namespace
   {
-    /** The game writes a tab as "/t" and a newline as "/n" (faf-netbridge Bridge.cpp GameString). */
+    /**
+     * The game writes a tab as "/t" and a newline as "/n" (faf-netbridge Bridge.cpp GameString).
+     */
     std::string GameString(
       std::string text
     )
@@ -107,9 +112,123 @@ namespace scfa::online
       mToGame = std::move(toGame);
       mGameState.clear();
       mInLobby = false;
+      mReturning = false;
       mHeld.clear();
+      mNotes = {};
+      mPlaces.clear();
     }
     mConnected = true;
+  }
+
+  void GameLink::StartReturn(
+    GameLinkSettings settings,
+    const RunningMatch& match,
+    ToLobby toLobby,
+    ToGame toGame
+  )
+  {
+    Start(std::move(settings), std::move(toLobby), std::move(toGame));
+    std::lock_guard<std::mutex> lock(mLock);
+    mReturning = true;
+    mNotes.launched = true;
+    mNotes.source = match.source;
+    mNotes.peers = match.peers;
+    for (const RunningMatchPeer& peer : match.peers) {
+      mPlaces.emplace_back(peer.id, peer.source);
+    }
+  }
+
+  void GameLink::SendReturn(
+    const RunningMatch& match,
+    const std::string& iceServersJson
+  )
+  {
+    for (const LinkMessage& message : ReturnLinkMessages(match, iceServersJson)) {
+      Write(message);
+    }
+    std::vector<LinkMessage> held;
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      mInLobby = true;
+      held.swap(mHeld);
+    }
+    for (const LinkMessage& message : held) {
+      Write(message);
+    }
+  }
+
+  GameLinkNotes GameLink::Notes() const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    return mNotes;
+  }
+
+  std::uint64_t GameLink::NotesRevision() const
+  {
+    std::lock_guard<std::mutex> lock(mLock);
+    return mNotes.revision;
+  }
+
+  void GameLink::NoteLobbyMessage(
+    const LinkMessage& message
+  )
+  {
+    const bool join = message.command == "JoinGame" && message.args.size() == 2;
+    const bool connect = message.command == "ConnectToPeer" && message.args.size() == 3;
+    const bool leaves = message.command == "DisconnectFromPeer" && !message.args.empty();
+    if (!join && !connect && !leaves) {
+      return;
+    }
+    RunningMatchPeer peer;
+    peer.id = message.args[leaves ? 0 : 1].number;
+    const std::size_t before = mNotes.peers.size();
+    std::erase_if(mNotes.peers, [&peer](const RunningMatchPeer& known) {
+      return known.id == peer.id;
+    });
+    if (!leaves) {
+      peer.login = message.args[0].text;
+      peer.offer = connect && message.args[2].number != 0;
+      peer.host = join;
+      for (const auto& [id, place] : mPlaces) {
+        if (id == peer.id) {
+          peer.source = place;
+        }
+      }
+      mNotes.peers.push_back(std::move(peer));
+    } else if (mNotes.peers.size() == before) {
+      return;
+    }
+    ++mNotes.revision;
+  }
+
+  void GameLink::NoteGameMessage(
+    const LinkMessage& message
+  )
+  {
+    if (message.command == "GameState" && !message.args.empty() && message.args[0].text == "Launching") {
+      mNotes.launched = true;
+      ++mNotes.revision;
+    } else if (message.command == "GameEnded") {
+      mNotes.over = true;
+      ++mNotes.revision;
+    } else if (const auto places = ReadRejoinOffer(message)) {
+      mNotes.source = places->own;
+      mPlaces = places->players;
+      // The lobby server says nothing about a player who leaves a running match, but the game does.
+      if (!mPlaces.empty()) {
+        std::erase_if(mNotes.peers, [this](const RunningMatchPeer& peer) {
+          return !std::ranges::contains(mPlaces, peer.id, &std::pair<std::int64_t, int>::first);
+        });
+      }
+      for (RunningMatchPeer& peer : mNotes.peers) {
+        for (const auto& [id, place] : mPlaces) {
+          if (id == peer.id) {
+            peer.source = place;
+          }
+        }
+      }
+      ++mNotes.revision;
+    }
   }
 
   void GameLink::Stop()
@@ -118,6 +237,7 @@ namespace scfa::online
     mToLobby = nullptr;
     mToGame = nullptr;
     mInLobby = false;
+    mReturning = false;
     mHeld.clear();
     mConnected = false;
   }
@@ -126,12 +246,22 @@ namespace scfa::online
     const LinkMessage& message
   )
   {
+    {
+      std::lock_guard<std::mutex> lock(mLock);
+      NoteGameMessage(message);
+    }
+    if (message.command == "RejoinOffer") {
+      return; // for this launcher; FAF has no such message
+    }
     if (message.command == "GameState" && !message.args.empty()) {
       const std::string state = message.args[0].text;
       std::vector<LinkMessage> held;
       {
         std::lock_guard<std::mutex> lock(mLock);
         mGameState = state;
+        if (mReturning && state != "Ended") {
+          return;
+        }
         if (state == "Lobby") {
           mInLobby = true;
           held.swap(mHeld);
@@ -169,6 +299,7 @@ namespace scfa::online
     LinkMessage out = LobbyToLink(message);
     {
       std::lock_guard<std::mutex> lock(mLock);
+      NoteLobbyMessage(out);
       if (!mInLobby) {
         mHeld.push_back(std::move(out));
         return;

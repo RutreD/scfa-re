@@ -23,6 +23,7 @@
 namespace moho
 {
   class CWldSession;
+  class ScreenCover;
   class CameraImpl;
 
   struct RangeRingColor
@@ -124,6 +125,12 @@ namespace moho
      */
     [[nodiscard]] bool
     GatherInView(CWldSession* worldSession, CameraImpl* camera, unsigned int viewportHeadIndex, float alpha);
+
+    /**
+     * Added in our engine implementation (`ren_HdrUiRect`): adds what the next `RenderInView` can colour to `cover`,
+     * the whole view when `GatherInView` didn't look at the rings.
+     */
+    void CoverInView(ScreenCover& cover) const;
 
     /**
      * Rebuilds the visible-profile vector from category-name keys using the

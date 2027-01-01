@@ -9,8 +9,10 @@ local Bitmap = import('/lua/maui/bitmap.lua').Bitmap
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
+local GameCards = import('/scfa/modules/lua/ui/launcher/gamecards.lua')
 local News = import('/scfa/modules/lua/ui/launcher/newspage.lua')
 local C = Theme.Colors
 local Scale = Theme.Scale
@@ -144,7 +146,7 @@ function Build(launcher, page)
         local id, why = FafLibrary_Api('/data/tutorialCategory', {
             include = 'tutorials,tutorials.mapVersion,tutorials.mapVersion.map', ['page[size]'] = '1000' })
         if not id then
-            self.failure = tostring(why)
+            self.failure = EngineSays(why)
             return
         end
         self.jobs.list = { id = id, done = function(doc)
@@ -215,8 +217,8 @@ function Build(launcher, page)
         end
         if rawget(_G, 'FafOnline_FeaturedModFiles') then
             local ok, why = FafOnline_FeaturedModFiles('tutorials')
-            if not ok then
-                return nil, T("FAF's tutorials can't start here: %s", tostring(why))
+            if not ok and not GameCards.CanInstallMod('tutorials', status) then
+                return nil, T("FAF's tutorials can't start here: %s", EngineSays(why))
             end
         end
         return 'restart'
@@ -239,9 +241,9 @@ function Build(launcher, page)
             end
         elseif plan then
             local ok, failure = launcher:StartTutorial(tutorial.technicalName)
-            self.statusText = ok and T('Starting %s...', tutorial.title) or tostring(failure)
+            self.statusText = ok and T('Starting %s...', tutorial.title) or EngineSays(failure)
         else
-            self.statusText = why
+            self.statusText = EngineSays(why)
         end
         self:Paint()
     end
@@ -257,9 +259,9 @@ function Build(launcher, page)
                         WARN('LAUNCHER: training: ' .. tostring(err))
                     end
                 elseif key == 'list' then
-                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
+                    self.failure = (state and state.message ~= '' and EngineSays(state.message)) or T("FAF's API didn't answer.")
                 else
-                    self.statusText = T("The map didn't download: %s", tostring(state and state.message))
+                    self.statusText = T("The map didn't download: %s", EngineSays(state and state.message))
                 end
             end
         end

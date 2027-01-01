@@ -8,6 +8,7 @@
 
 #include "moho/ai/LAiAttackerImpl.h"
 #include "moho/task/CTask.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -77,10 +78,7 @@ void __stdcall LAiAttackerImplTypeInfo::AddBase_CTask(
  */
 scfa::RRef LAiAttackerImplTypeInfo::NewRef()
 {
-  auto* const task = new (std::nothrow) LAiAttackerImpl(nullptr);
-  scfa::RRef out{};
-  out = scfa::MakeRRef<moho::LAiAttackerImpl>(task);
-  return out;
+  return scfa::NewObjectRef<LAiAttackerImpl>(nullptr);
 }
 
 /**
@@ -124,8 +122,10 @@ void moho::register_LAiAttackerImplTypeInfo()
   (void)AcquireLAiAttackerImplTypeInfo();
 }
 
-// Phase-1 pre-registration: run these descriptor registrations ahead of
-// every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+/**
+ * Phase-1 pre-registration: run these descriptor registrations ahead of
+ * every consumer that calls scfa::LookupRType. See StaticInitPhase.h.
+ */
 SCFA_PREREGISTER_INIT(
   register_LAiAttackerImplTypeInfo_f0cee0,
   moho::register_LAiAttackerImplTypeInfo

@@ -179,7 +179,8 @@ namespace scfa::remote
     const bool everything,
     const bool whole,
     const STranslate& translate,
-    wire::SCommandLane& lane
+    wire::SCommandLane& lane,
+    const std::span<const std::uint32_t> renumbered
   )
   {
     lane.Clear();
@@ -274,6 +275,29 @@ namespace scfa::remote
           ++mCounts.ownReleases;
         }
         break;
+      }
+    }
+
+    if (renumbered.empty()) {
+      return;
+    }
+    const auto named = [renumbered](const wire::SCommandTarget& target) {
+      return target.entity != wire::kNoCommandEntity &&
+        std::find(renumbered.begin(), renumbered.end(), target.entity) != renumbered.end();
+    };
+    std::vector<std::uint32_t> again;
+    for (const auto& [id, held] : mHeld) {
+      const CCommandBook::SCommand* const command = held.shown ? book.Find(id) : nullptr;
+      if (command != nullptr && (named(command->data.target1) || named(command->data.target2))) {
+        again.push_back(id);
+      }
+    }
+    std::sort(again.begin(), again.end()); // the map's order isn't the same on every host
+    for (const std::uint32_t id : again) {
+      Cut(*book.Find(id), army, everything, translate, data);
+      SHeld& held = mHeld[id];
+      if (!data.units.empty() && wire::CommandFieldsChanged(held.sent, data) != 0u) {
+        update(held);
       }
     }
   }

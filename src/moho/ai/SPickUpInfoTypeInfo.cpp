@@ -9,9 +9,11 @@
 #include "moho/ai/SPickUpInfo.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// SPickUpInfo registration runs from the earliest C++ initializer segment (binary
-// __xc_a) so the descriptor is preregistered before default-segment bootstrap
-// objects query SPickUpInfo RTTI during static initialization.
+/**
+ * SPickUpInfo registration runs from the earliest C++ initializer segment (binary
+ * __xc_a) so the descriptor is preregistered before default-segment bootstrap
+ * objects query SPickUpInfo RTTI during static initialization.
+ */
 namespace
 {
   [[nodiscard]] moho::SPickUpInfoTypeInfo* AcquireSPickUpInfoTypeInfo()

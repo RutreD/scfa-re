@@ -73,7 +73,9 @@ namespace
     p[3] = a;
   }
 
-  // for temporaries: AnalyseMeshGlow takes the specular map by pointer
+  /**
+   * for temporaries: AnalyseMeshGlow takes the specular map by pointer
+   */
   MeshGlow GlowOf(
     const Rgba8Image& albedo,
     const Rgba8Image& spec,

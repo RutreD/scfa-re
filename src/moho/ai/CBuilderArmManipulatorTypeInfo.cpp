@@ -3,11 +3,11 @@
 #include "moho/ai/CBuilderArmManipulatorTypeInfo.h"
 
 #include <cstdlib>
-#include <new>
 #include <typeinfo>
 
 #include "moho/ai/CBuilderArmManipulator.h"
 #include "moho/animation/IAniManipulator.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
 namespace moho
@@ -43,7 +43,9 @@ namespace
     return scfa::CachedLookup<moho::IAniManipulator>(moho::IAniManipulator::sType);
   }
 
-  /** Builds one reflected reference for `moho::CBuilderArmManipulator`. */
+  /**
+   * Builds one reflected reference for `moho::CBuilderArmManipulator`.
+   */
   [[nodiscard]] scfa::RRef MakeBuilderArmManipulatorRef(
     moho::CBuilderArmManipulator* const object
   )
@@ -155,8 +157,7 @@ namespace moho
    */
   scfa::RRef CBuilderArmManipulatorTypeInfo::NewRef()
   {
-    auto* const manipulator = new (std::nothrow) CBuilderArmManipulator();
-    return MakeBuilderArmManipulatorRef(manipulator);
+    return scfa::NewObjectRef<CBuilderArmManipulator>();
   }
 
   /**

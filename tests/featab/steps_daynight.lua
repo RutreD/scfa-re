@@ -7,7 +7,7 @@ AB_PRESETS = {
 }
 AB_STEPS = {
     -- with the exposure fixed, so each hour shows the light it has
-    { 'own_sun', { 'ren_DayNight 0', 'ren_DayNightHour -1', 'ren_Weather 0', 'ren_WeatherRampSeconds 0',
+    { 'own_sun', { 'ren_DayNight 0', 'ren_DayNightHour -1', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0',
         'ren_HdrAutoExposure 0' }, 'close' },
     { 'noon', { 'ren_DayNight 2', 'ren_DayNightHour 12' }, 'close' },
     { 'morning', { 'ren_DayNightHour 8' }, 'close' },

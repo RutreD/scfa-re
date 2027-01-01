@@ -28,7 +28,9 @@ namespace scfa::editor
     int decimals = 0;
   };
 
-  /** A unit's values as the lab reads them: blueprint paths, and each weapon's fields by label. */
+  /**
+   * A unit's values as the lab reads them: blueprint paths, and each weapon's fields by label.
+   */
   struct UnitLabSource
   {
     std::map<std::string, double> values;
@@ -40,9 +42,13 @@ namespace scfa::editor
     std::vector<Weapon> weapons;
   };
 
-  /** The unit's fields in the lab's order (economy, defence, movement, intel, then each weapon). */
+  /**
+   * The unit's fields in the lab's order (economy, defence, movement, intel, then each weapon).
+   */
   [[nodiscard]] std::vector<UnitLabField> UnitLabFields(const UnitLabSource& source);
-  /** The field paths the lab reads (for the native reader and its tests). */
+  /**
+   * The field paths the lab reads (for the native reader and its tests).
+   */
   [[nodiscard]] std::vector<std::string> UnitLabPaths();
   [[nodiscard]] std::vector<std::string> UnitLabWeaponFields();
 
@@ -55,7 +61,9 @@ namespace scfa::editor
   public:
     using Edits = ModChanges;
 
-    /** Records a change already made; false when before and after are the same. */
+    /**
+     * Records a change already made; false when before and after are the same.
+     */
     bool Record(
       const std::string& label,
       const ModChanges& before,
@@ -63,10 +71,14 @@ namespace scfa::editor
       const std::string& mergeKey,
       double now
     );
-    /** Puts the changes back a step; false when there's none. */
+    /**
+     * Puts the changes back a step; false when there's none.
+     */
     bool Undo(ModChanges& changes);
     bool Redo(ModChanges& changes);
-    /** The same on a project's changes and derived units. */
+    /**
+     * The same on a project's changes and derived units.
+     */
     bool Undo(ModProject& project);
     bool Redo(ModProject& project);
     [[nodiscard]] const std::string* UndoName() const;

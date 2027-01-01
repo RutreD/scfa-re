@@ -11,8 +11,10 @@
 #include "moho/render/textures/CD3DRawBatchTexture.h"
 #include "moho/render/textures/SBatchTextureData.h"
 
-// Added in our engine implementation: the 32-bit atlas the interface's uncompressed pictures share (ren_UiRgbaAtlas).
-// No device runs here, so the atlas has no sheet; its CPU pixels are what a draw would upload.
+/**
+ * Added in our engine implementation: the 32-bit atlas the interface's uncompressed pictures share (ren_UiRgbaAtlas).
+ * No device runs here, so the atlas has no sheet; its CPU pixels are what a draw would upload.
+ */
 namespace
 {
   constexpr int kAtlas = 64;
@@ -28,7 +30,9 @@ namespace
       (static_cast<std::uint32_t>(b) << 16u) | (static_cast<std::uint32_t>(a) << 24u);
   }
 
-  // A w x h picture of straight RGBA texels, `texel(x, y)` each.
+  /**
+   * A w x h picture of straight RGBA texels, `texel(x, y)` each.
+   */
   template <typename F>
   std::shared_ptr<moho::CD3DRawBatchTexture> Picture(
     std::uint32_t w,
@@ -49,7 +53,9 @@ namespace
     return std::make_shared<moho::CD3DRawBatchTexture>(data, 0u);
   }
 
-  // The atlas texel at x, y as it holds it: blue, green, red, alpha.
+  /**
+   * The atlas texel at x, y as it holds it: blue, green, red, alpha.
+   */
   std::array<std::uint8_t, 4> AtlasBgra(
     const moho::CD3DTextureBatcher& atlas,
     int x,

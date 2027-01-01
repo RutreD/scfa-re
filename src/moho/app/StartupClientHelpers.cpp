@@ -15,9 +15,11 @@
 #include "platform/PictureSizes.h"
 #include "platform/Window.h"
 #include "moho/movie/sfd/IndependentSfdBackend.h"
+#include "moho/misc/CommandLineWords.h"
 #include "moho/misc/StartupHelpers.h"
 #include "moho/app/CScApp.h"
 #include "moho/app/DefaultSize.h"
+#include "moho/app/LauncherPaths.h"
 #include "legacy/containers/AutoPtr.h"
 #include "legacy/containers/Set.h"
 #include <algorithm>
@@ -67,7 +69,6 @@
 #include "lua/LuaTableIterator.h"
 #include "moho/app/WinApp.h"
 #include "moho/app/AppRuntimeTypes.h"
-#include "moho/client/Localization.h"
 #include "moho/console/CConCommand.h"
 #include "moho/lua/CScrLuaBinder.h"
 #include "moho/lua/CScrLuaObjectFactory.h"
@@ -91,8 +92,10 @@ extern char** __argv;
 
 using namespace moho;
 
-// Added in our engine implementation: helpers shared with the file these
-// functions came from.
+/**
+ * Added in our engine implementation: helpers shared with the file these
+ * functions came from.
+ */
 namespace
 {
   constexpr char kApplyMethodName[] = "Apply";
@@ -128,17 +131,19 @@ namespace
     return kScreenshotDir;
   }
   /**
-   * Out-of-line specialization of `std::map<std::string, std::vector<std::string>>::operator[]`. Calls
-   * `_Tree::lower_bound` on the key.
+   * Added in our engine implementation: MakeFolder for those who can go on without the folder. Windows' controlled
+   * folder access, its protection against ransomware, keeps the programs it doesn't know out of the documents.
    */
-  fa::vector<fa::string>& SubscriptStringToStringVectorMap(
-    fa::map<fa::string, fa::vector<fa::string>>& map,
-    const fa::string& key
+  void TryMakeFolder(
+    const std::string& engineFolder
   )
   {
-    return map[key];
+    try {
+      moho::MakeFolder(engineFolder);
+    } catch (const std::runtime_error& error) {
+      scfa::Warnf("%s", error.what());
+    }
   }
-
   /**
    * Ordering for the adapter-mode dedup tree: width, then height, then refresh
    * rate.
@@ -160,10 +165,12 @@ namespace
     }
   };
 
-  // The dedup is an RB-tree of `Resolution`, built on the stack by
-  // `SetupPrimaryAdapterSettings` and `SetupSecondaryAdapterSettings` and torn
-  // down when they return. The tree only suppresses repeats -- the option
-  // states are published in the adapter's own order as the scan walks it.
+  /**
+   * The dedup is an RB-tree of `Resolution`, built on the stack by
+   * `SetupPrimaryAdapterSettings` and `SetupSecondaryAdapterSettings` and torn
+   * down when they return. The tree only suppresses repeats -- the option
+   * states are published in the adapter's own order as the scan walks it.
+   */
   using AdapterModeDedup = fa::set<moho::Resolution, ResolutionLess>;
 
   [[nodiscard]] bool IsModeAboveWindowMinimum(
@@ -218,16 +225,17 @@ namespace
   }
   /**
    * Formats one adapter mode label as `"<width>x<height>(<refresh>)"` for
-   * startup option state text.
+   * startup option state text. `switches`: the display switches to the mode, whose rate then counts.
    */
   [[nodiscard]] fa::string BuildModeLabel(
-    const scfa::gal::HeadAdapterMode& mode
+    const scfa::gal::HeadAdapterMode& mode,
+    const bool switches
   )
   {
     std::ostringstream stream;
     stream << mode.width << 'x' << mode.height;
-    // Without a rate: a size of the 3D picture, which sets none, or a rate the system does not tell.
-    if (platform::window::ChangesDisplayMode() && mode.refreshRate != 0U) {
+    // Without a rate: a size of the picture, which sets none, or a rate the system does not tell.
+    if (switches && mode.refreshRate != 0U) {
       stream << '(' << mode.refreshRate << ')';
     }
     return fa::string(stream.str().c_str());
@@ -251,6 +259,14 @@ namespace
    * the one reading `SC_PrimaryAdapter` acts on (`moho::OneHeadMade` in ResolutionCommands.cpp).
    */
   [[nodiscard]] bool OneHeadMadeNow();
+
+  /**
+   * Whether full screen at a resolution switches the display to it, or the display keeps its mode.
+   */
+  [[nodiscard]] bool FullscreenSwitchesDisplay()
+  {
+    return platform::window::ChangesDisplayMode() && !moho::APP_FitsResolution();
+  }
 
   /**
    * The list both adapter option builders publish: the device's display modes for `adapterIndex` (gal::Device slot 5),
@@ -283,14 +299,17 @@ namespace
       moho::ResolutionTriple held{};
       (void)moho::CFG_ParseResolutionTriple(moho::OPTIONS_GetString("primary_adapter").c_str(), &held);
       const platform::window::DisplayMode chosen{held.width, held.height, held.framesPerSecond};
-      if (platform::window::ChangesDisplayMode()) {
+      if (FullscreenSwitchesDisplay()) {
         choices = platform::window::WithHeldMode(std::move(choices), chosen);
       } else {
-        choices = platform::window::PictureSizes(choices, chosen);
+        const bool mayBeSwitchedTo = platform::window::ChangesDisplayMode();
+        choices = platform::window::PictureSizes(choices, chosen, mayBeSwitchedTo);
         // Where the old default key means borderless (one head, `OneHeadMadeNow`), the real 1024x768 stays
-        // selectable under `1024,768,0`; the old key gets its own row only where the profile holds it.
-        if (OneHeadMadeNow()) {
-          const bool legacyHeld = moho::OPTIONS_GetString("primary_adapter").view() == moho::kLegacyPictureDefaultKey;
+        // selectable under `1024,768,0`; the old key gets its own row only where the profile holds it. On Windows and
+        // Linux the old key still is that size, so its row is the size's own. A profile without it gets `1024,768,0`
+        // for the size there too: it tells a player's choice from the default that FAF writes into each new profile.
+        const bool legacyHeld = moho::OPTIONS_GetString("primary_adapter").view() == moho::kLegacyPictureDefaultKey;
+        if (OneHeadMadeNow() && !(legacyHeld && mayBeSwitchedTo)) {
           choices = platform::window::WithSizeRowRate(
             std::move(choices),
             moho::kSmallestScreen.width,
@@ -349,7 +368,9 @@ namespace
     return 0;
   }
 
-  /** SCFA_HRTIMER=0 turns the 1 ms timer off; without it the number after /hrtimer decides, and the default is on. */
+  /**
+   * SCFA_HRTIMER=0 turns the 1 ms timer off; without it the number after /hrtimer decides, and the default is on.
+   */
   [[nodiscard]] bool FineTimerWanted()
   {
     const char* const variable = std::getenv(SCFA_ENV("HRTIMER"));
@@ -362,7 +383,9 @@ namespace
     return !given || values.empty() || std::atoi(values[0].c_str()) != 0;
   }
 
-  /** Asks Windows for 1 ms waits, once per process; our movie backend's ADXM_SetupThrd leaves that to its caller. */
+  /**
+   * Asks Windows for 1 ms waits, once per process; our movie backend's ADXM_SetupThrd leaves that to its caller.
+   */
   void UseFineTimer()
   {
     static std::once_flag sAsked;
@@ -390,7 +413,9 @@ namespace
   constexpr char kHasCommandLineArgHelpText[] = "HasCommandLineArg(option)";
   constexpr char kLuaExpectedArgRangeWarning[] = "%s\n  accepts %d to %d arguments, but received %d";
   constexpr float kMovieSofdecVideoRefreshHz = 59.939999f;
-  /** The top of `SetMovieVolume`'s "0.0 - 2.0" range. */
+  /**
+   * The top of `SetMovieVolume`'s "0.0 - 2.0" range.
+   */
   constexpr float kMovieVolumeScriptMax = 2.0f;
   constexpr char kPrimaryAdapterKey[] = "primary_adapter";
   constexpr char kSavePreferencesHelpText[] = "SavePreferences()";
@@ -451,13 +476,17 @@ std::int32_t moho::wnd_MinCmdLineWidth = 1024;
 std::int32_t moho::wnd_MinCmdLineHeight = 720;
 std::int32_t moho::wnd_MinDragWidth = 1024;
 std::int32_t moho::wnd_MinDragHeight = 768;
-// Changed in our engine implementation: 1024x768 in the original game, which used the pair as the smallest size of a
-// full screen too (kSmallestScreen).
+/**
+ * Changed in our engine implementation: 1024x768 in the original game, which used the pair as the smallest size of a
+ * full screen too (kSmallestScreen).
+ */
 std::int32_t moho::wnd_DefaultCreateWidth = moho::kDefaultScreen.width;
 std::int32_t moho::wnd_DefaultCreateHeight = moho::kDefaultScreen.height;
 
-// graphics_Fidelity: moho/misc/StartupHelpers.cpp (CEffectManagerImpl reads it).
-// Device caps and the options apply later.
+/**
+ * graphics_Fidelity: moho/misc/StartupHelpers.cpp (CEffectManagerImpl reads it).
+ * Device caps and the options apply later.
+ */
 std::int32_t moho::graphics_FidelitySupported = 2;
 std::int32_t moho::shadow_Fidelity = 2;
 std::int32_t moho::shadow_FidelitySupported = 3;
@@ -508,7 +537,9 @@ int moho::cfunc_GetCommandLineArgL(
   }
 
   fa::vector<fa::string> optionValues;
-  const bool foundOption = CFG_GetArgOption(optionText, static_cast<std::uint32_t>(requestedArgCount), &optionValues);
+  // Changed in our engine implementation: the next option is no value, so `/clan /country` has no clan.
+  const bool foundOption = CFG_GetArgOption(optionText, static_cast<std::uint32_t>(requestedArgCount), &optionValues) &&
+    (requestedArgCount != 1 || optionValues.empty() || !IsOptionWord(optionValues[0].c_str()));
 
   LuaPlus::LuaObject result(state);
   if (foundOption) {
@@ -1296,7 +1327,7 @@ void moho::SetupPrimaryAdapterSettings()
     if (begin != nullptr && end != nullptr) {
       for (const scfa::gal::HeadAdapterMode* it = begin; it != end; ++it) {
         const fa::string value = BuildModeKey(*it);
-        fa::string label = BuildModeLabel(*it);
+        fa::string label = BuildModeLabel(*it, FullscreenSwitchesDisplay());
         const std::string_view oldDefaultLabel =
           moho::LegacyPictureDefaultLabel(value.view(), oneHeadMade, !platform::window::ChangesDisplayMode());
         if (!oldDefaultLabel.empty()) {
@@ -1343,7 +1374,7 @@ void moho::SetupDisplayAndCardSettings()
       const platform::window::DisplayInfo& display = displays[index];
       // What a bug report needs: the displays the game sees, and how many full-screen modes each lists.
       scfa::Logf(
-        "display %u: %s, %dx%d at %d Hz, %u full-screen modes%s",
+        "display %u: %s, %dx%d at %.5g Hz, %u full-screen modes%s",
         static_cast<unsigned>(index + 1U),
         display.name.c_str(),
         display.pixelWidth,
@@ -1427,7 +1458,7 @@ void moho::SetupSecondaryAdapterSettings(
     const scfa::gal::HeadAdapterMode* const end = modes.end();
     if (begin != nullptr && end != nullptr) {
       for (const scfa::gal::HeadAdapterMode* it = begin; it != end; ++it) {
-        const fa::string label = BuildModeLabel(*it);
+        const fa::string label = BuildModeLabel(*it, platform::window::ChangesDisplayMode());
         const fa::string value = BuildModeKey(*it);
         AddOptionStateString(state, &statesTable, nextStateIndex, label.c_str(), value.c_str());
         ++nextStateIndex;
@@ -1543,9 +1574,11 @@ void moho::SetupAntiAliasingSettings()
  */
 namespace moho
 {
-  // Declared in StartupHelpers.h. Derived by Sim::Create_exxt from the loaded
-  // heightmap's sample range and read by RangeRenderer::Init and
-  // VisionRenderer::Init when they build their ring geometry.
+  /**
+   * Declared in StartupHelpers.h. Derived by Sim::Create_exxt from the loaded
+   * heightmap's sample range and read by RangeRenderer::Init and
+   * VisionRenderer::Init when they build their ring geometry.
+   */
   float patch_maxMapHeight = 0.0f;
   float patch_minMapHeight = 0.0f;
 
@@ -1648,7 +1681,9 @@ namespace
      moho::sMapHeightsRenderHook = &InitRenderersForMapHeights,
      true);
 
-  /** MOV_GetDuration's `sMovieManager.get() != nullptr` (StartupHelpers.cpp). */
+  /**
+   * MOV_GetDuration's `sMovieManager.get() != nullptr` (StartupHelpers.cpp).
+   */
   bool MovieManagerPresent()
   {
     return sMovieManager.get() != nullptr;
@@ -1748,40 +1783,17 @@ void moho::USER_SetCurrentProfile(
  */
 void moho::USER_EnsureDocumentDirectories()
 {
-  wchar_t documentsPath[MAX_PATH]{};
-  if (::SHGetFolderPathW(nullptr, CSIDL_PERSONAL, nullptr, 0, documentsPath) < 0) {
+  const fa::string folder = USER_GetAppDocDir();
+  if (folder.empty()) {
     scfa::Warnf("Could not get the My Documents root");
     return;
   }
-
-  std::wstring documentPath(documentsPath);
-
-  const std::wstring myGamesName =
-    scfa::STR_Utf8ToWide(moho::Loc(moho::USER_GetLuaState(), "<LOC Engine0020>My Games").c_str());
-  documentPath.append(L"\\");
-  documentPath.append(myGamesName);
-  if (::CreateDirectoryW(documentPath.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    scfa::Warnf("Could not create document path: %s", reinterpret_cast<const char*>(documentPath.c_str()));
-  }
-
-  const std::wstring companyNameWide = scfa::STR_Utf8ToWide(APP_GetCompanyName().c_str());
-  documentPath.append(L"\\");
-  documentPath.append(companyNameWide);
-  if (::CreateDirectoryW(documentPath.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    scfa::Warnf("Could not create document path: %s", reinterpret_cast<const char*>(documentPath.c_str()));
-  }
-
-  const std::wstring productNameWide = scfa::STR_Utf8ToWide(APP_GetProductName().c_str());
-  documentPath.append(L"\\");
-  documentPath.append(productNameWide);
-  if (::CreateDirectoryW(documentPath.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    scfa::Warnf("Could not create document path: %s", reinterpret_cast<const char*>(documentPath.c_str()));
-  }
+  TryMakeFolder(folder.to_std());
 }
 
 /**
- * Returns user documents path suffix:
- * `<Documents>\\My Games\\<Company>\\<Product>\\`.
+ * `<Documents>\\My Games\\<Company>\\<Product>\\`; nothing without a Documents folder. Changed in our engine
+ * implementation: "My Games" in every language, where a name in the game's own made another folder for each.
  */
 fa::string moho::USER_GetAppDocDir()
 {
@@ -1793,12 +1805,10 @@ fa::string moho::USER_GetAppDocDir()
   }
 
   outDir = scfa::STR_WideToUtf8(documentsPath);
+  (void)outDir.append("\\My Games\\");
+  (void)outDir.append(moho::APP_GetCompanyName().view());
   outDir.push_back('\\');
-  (void)outDir.append(moho::Loc(moho::USER_GetLuaState(), "<LOC Engine0020>My Games").view());
-  outDir.push_back('\\');
-  (void)outDir.append(APP_GetCompanyName().view());
-  outDir.push_back('\\');
-  (void)outDir.append(APP_GetProductName().view());
+  (void)outDir.append(moho::APP_GetProductName().view());
   outDir.push_back('\\');
   return outDir;
 }
@@ -1821,27 +1831,24 @@ fa::string moho::USER_GetReplayDir()
 
 /**
  * Returns `<USER_GetAppDocDir()> + "screenshots\\"` and ensures the
- * screenshot directory exists.
+ * screenshot directory exists. Changed in our engine implementation: without the folder the game goes
+ * on without the picture; the key for it ended the program.
  */
 fa::string moho::USER_GetScreenshotDir()
 {
   fa::string outDir = USER_GetAppDocDir() + ScreenshotDirName() + "\\";
-  const std::wstring widePath = scfa::STR_Utf8ToWide(outDir.c_str());
-  if (::CreateDirectoryW(widePath.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    throw std::runtime_error(scfa::STR_Printf("Could not create directory %s", outDir.c_str()).to_std());
-  }
+  TryMakeFolder(outDir.to_std());
   return outDir;
 }
 
 /**
- * ESpecialFileType, std::string &, std::string &, std::map<std::string,std::vector<std::string>> & Resolves the
- * special-file directory/extension pair, ensures the root folder exists.
+ * Resolves the special-file directory/extension pair, ensures the root folder exists and lists its files by profile.
  */
 void moho::USER_GetSpecialFiles(
   const ESpecialFileType specialFileType,
   std::string& outDirectory,
   std::string& outExtension,
-  fa::map<fa::string, fa::vector<fa::string>>& outFilesByProfile
+  fa::map<fa::string, fa::vector<SSpecialFile>>& outFilesByProfile
 )
 {
   switch (specialFileType) {
@@ -1867,52 +1874,8 @@ void moho::USER_GetSpecialFiles(
   }
   }
 
-  const std::wstring wideDirectory = scfa::STR_Utf8ToWide(outDirectory.c_str());
-  if (::CreateDirectoryW(wideDirectory.c_str(), nullptr) == FALSE && ::GetLastError() != ERROR_ALREADY_EXISTS) {
-    throw std::runtime_error(scfa::STR_Printf("Could not create directory %s", outDirectory.c_str()).to_std());
-  }
-
-  const std::wstring profilePattern = scfa::STR_Utf8ToWide((outDirectory + "*").c_str());
-  WIN32_FIND_DATAW profileFindData{};
-  const HANDLE profileFindHandle = ::FindFirstFileW(profilePattern.c_str(), &profileFindData);
-  if (profileFindHandle == INVALID_HANDLE_VALUE) {
-    return;
-  }
-
-  do {
-    if ((profileFindData.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0u) {
-      continue;
-    }
-
-    const std::string profileName = scfa::STR_WideToUtf8(profileFindData.cFileName).to_std();
-    const std::string filePattern = outDirectory + profileName + "\\*." + outExtension;
-    const std::wstring wideFilePattern = scfa::STR_Utf8ToWide(filePattern.c_str());
-
-    WIN32_FIND_DATAW fileFindData{};
-    const HANDLE fileFindHandle = ::FindFirstFileW(wideFilePattern.c_str(), &fileFindData);
-    if (fileFindHandle == INVALID_HANDLE_VALUE) {
-      continue;
-    }
-
-    do {
-      const std::string fileName = scfa::STR_WideToUtf8(fileFindData.cFileName).to_std();
-      SubscriptStringToStringVectorMap(outFilesByProfile, profileName.c_str()).push_back(fileName.c_str());
-    } while (::FindNextFileW(fileFindHandle, &fileFindData) != FALSE);
-
-    if (::GetLastError() != ERROR_NO_MORE_FILES) {
-      ::FindClose(fileFindHandle);
-      throw std::runtime_error("Failed while finding files");
-    }
-
-    ::FindClose(fileFindHandle);
-  } while (::FindNextFileW(profileFindHandle, &profileFindData) != FALSE);
-
-  if (::GetLastError() != ERROR_NO_MORE_FILES) {
-    ::FindClose(profileFindHandle);
-    throw std::runtime_error("Failed while finding prefs directories");
-  }
-
-  ::FindClose(profileFindHandle);
+  TryMakeFolder(outDirectory); // without it there are no files in it, which is no error
+  USER_ListSpecialFiles(outDirectory, outExtension, outFilesByProfile);
 }
 
 /**
@@ -2111,10 +2074,12 @@ bool moho::StartCommandLineSession(
     const fa::string message = scfa::STR_Printf(
       "Could not launch %s:\n%s", effectiveMapName, exception.what() != nullptr ? exception.what() : ""
     );
+    scfa::Warnf("%s", message.c_str());
     WIN_OkBox("Ack!", message.c_str());
     return false;
   } catch (...) {
     const fa::string message = scfa::STR_Printf("Unable to launch %s:\nunknown error", effectiveMapName);
+    scfa::Warnf("%s", message.c_str());
     WIN_OkBox("Ack!", message.c_str());
     return false;
   }

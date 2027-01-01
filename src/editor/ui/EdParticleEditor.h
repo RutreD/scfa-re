@@ -30,9 +30,12 @@ namespace scfa::editor
   {
   public:
     void Draw(bool& open);
-    /** The Particle Browser (View > Particle Browser): every game effect in a grid; a click plays it in the preview. */
+    /**
+     * The Particle Browser (View > Particle Browser): every game effect in a grid; a click plays it in the preview.
+     */
     void DrawBrowserWindow(bool& open);
-    /** The browser asked to show the Particle Editor (Edit in the Particle Editor, File > Browse in it the other way).
+    /**
+     * The browser asked to show the Particle Editor (Edit in the Particle Editor, File > Browse in it the other way).
      */
     [[nodiscard]] bool TakeOpenEditorAsk() noexcept
     {
@@ -42,7 +45,9 @@ namespace scfa::editor
     {
       return std::exchange(mOpenBrowserAsk, false);
     }
-    /** "Place on the map": the effect's game path for a decoration at the view's centre; taken once. */
+    /**
+     * "Place on the map": the effect's game path for a decoration at the view's centre; taken once.
+     */
     [[nodiscard]] bool TakePlaceAsk(
       std::string& path
     )
@@ -53,23 +58,34 @@ namespace scfa::editor
       path = std::exchange(mPlaceAsk, std::string());
       return true;
     }
-    /** The open effect's path in the game's files: a game effect's own, or the map's copy once saved there; else empty.
+    /**
+     * The open effect's path in the game's files: a game effect's own, or the map's copy once saved there; else empty.
      */
     [[nodiscard]] std::string GamePath() const;
 
-    /** Where a vault map keeps its effects (`<map>`), empty without one: the editor's own folder then. */
+    /**
+     * Where a vault map keeps its effects (`<map>`), empty without one: the editor's own folder then.
+     */
     void SetMapFolder(const std::filesystem::path& folder, const std::string& mapFolderName);
-    /** The particle view (its own 3D view of the effect alone), rendered by the app at the start of each frame. */
+    /**
+     * The particle view (its own 3D view of the effect alone), rendered by the app at the start of each frame.
+     */
     [[nodiscard]] EdParticleViewport& Viewport() noexcept
     {
       return mViewport;
     }
-    /** Emits the preview's particles for this frame (also while the window is closed: false stops it). */
+    /**
+     * Emits the preview's particles for this frame (also while the window is closed: false stops it).
+     */
     void Frame(bool showing);
 
-    /** Test runs (`/particlebrowser <search>`): the browser's search set, its first match played. */
+    /**
+     * Test runs (`/particlebrowser <search>`): the browser's search set, its first match played.
+     */
     void TestBrowse(const std::string& search);
-    /** Test runs (`/particlenew beam|trail`): a new beam or trail. */
+    /**
+     * Test runs (`/particlenew beam|trail`): a new beam or trail.
+     */
     void TestNew(
       const std::string& kind
     )
@@ -87,12 +103,18 @@ namespace scfa::editor
     {
       mStaged = staged;
     }
-    /** File > New effect, and the start screen's New Effect: an effect with one emitter (asks first if edited). */
+    /**
+     * File > New effect, and the start screen's New Effect: an effect with one emitter (asks first if edited).
+     */
     void NewEffect();
-    /** Test runs (`/particleopen <game path>`): opens a game emitter. */
+    /**
+     * Test runs (`/particleopen <game path>`): opens a game emitter.
+     */
     bool OpenGameEmitter(const std::string& path);
-    /** Test runs (`/particleswitch <game path>`): the open effect marked edited, then that one opened through the
-     * question. */
+    /**
+     * Test runs (`/particleswitch <game path>`): the open effect marked edited, then that one opened through the
+     * question.
+     */
     void TestOpenEdited(
       const std::string& path
     )
@@ -103,12 +125,16 @@ namespace scfa::editor
         (void)OpenGameEmitter(path);
       });
     }
-    /** Test runs (`/texturepicker`): the next texture input drawn opens its browser. */
+    /**
+     * Test runs (`/texturepicker`): the next texture input drawn opens its browser.
+     */
     void TestTexturePicker() noexcept
     {
       mTexturePicker.AskOpen();
     }
-    /** The open mod project (the Units workspace's): Save to mod project writes there; empty when none is open. */
+    /**
+     * The open mod project (the Units workspace's): Save to mod project writes there; empty when none is open.
+     */
     void SetModProject(
       const std::filesystem::path& folder,
       const std::string& name
@@ -122,7 +148,9 @@ namespace scfa::editor
      * replacement when a merge can't say the change), a beam or trail the same.
      */
     bool SaveToMod();
-    /** The same for given emitters (test runs edit a copy); `paths` the game files they came from (';' between). */
+    /**
+     * The same for given emitters (test runs edit a copy); `paths` the game files they came from (';' between).
+     */
     bool
     SaveEmittersToMod(const std::vector<std::pair<std::string, EmitterBlueprint>>& emitters, const std::string& paths);
     [[nodiscard]] const std::string& Status() const noexcept
@@ -137,14 +165,20 @@ namespace scfa::editor
     {
       return mOpenedPaths;
     }
-    /** Opens one of FAF's effect templates (its emitters played together) as a graph. */
+    /**
+     * Opens one of FAF's effect templates (its emitters played together) as a graph.
+     */
     bool OpenTemplate(const EffectTemplate& effect);
-    /** Test runs (`/particletemplate <name>`): opens that template. */
+    /**
+     * Test runs (`/particletemplate <name>`): opens that template.
+     */
     bool TestTemplate(const std::string& name);
 
   private:
     void DrawToolbar();
-    /** A beam's or trail's keys (they have no curves). */
+    /**
+     * A beam's or trail's keys (they have no curves).
+     */
     void DrawFlat();
     void NewFlat(const char* kind);
     void DrawBrowser();
@@ -154,19 +188,27 @@ namespace scfa::editor
      * edits, else after the "Unsaved changes" question (Save, Don't save, Cancel).
      */
     void OpenOther(std::function<void()> open);
-    /** The question, in whichever window (editor or browser) draws first; both call it. */
+    /**
+     * The question, in whichever window (editor or browser) draws first; both call it.
+     */
     void DrawUnsavedModal();
     std::function<void()> mPendingOpen;
     bool mAskUnsaved = false;
-    /** The graph emptied and its previews stopped, before a beam or trail opens instead (no old nodes left behind). */
+    /**
+     * The graph emptied and its previews stopped, before a beam or trail opens instead (no old nodes left behind).
+     */
     void ClearGraph();
-    /** Plays the effect from its start at the view's next spot, leaving the last particles out of sight. */
+    /**
+     * Plays the effect from its start at the view's next spot, leaving the last particles out of sight.
+     */
     void RestartPreview();
     bool Save(const std::filesystem::path& file);
     [[nodiscard]] std::filesystem::path Folder() const;
 
     EmitterBlueprint mEmitter = NewEmitter();
-    /** A beam or trail is open instead of an emitter. */
+    /**
+     * A beam or trail is open instead of an emitter.
+     */
     bool mFlatMode = false;
     FlatBlueprint mFlat;
     std::string mName = "new_emitter";
@@ -177,45 +219,62 @@ namespace scfa::editor
     std::filesystem::path mMapFolder;
     std::filesystem::path mModFolder;
     std::string mModName;
-    /** The game files the open effect was opened from (';' between), kept when it is saved elsewhere. */
+    /**
+     * The game files the open effect was opened from (';' between), kept when it is saved elsewhere.
+     */
     std::string mOpenedPaths;
     std::string mMapFolderName;
     std::string mStatus;
     EdParticlePreview mPreview;
     bool mPreviewStarted = false;
 
-    // The game's emitters, for the browser.
+    /**
+     * The game's emitters, for the browser.
+     */
     std::vector<std::string> mGameEmitters;
     bool mListed = false;
     bool mOpenBrowser = false;
     char mBrowserFilter[96] = {};
     std::vector<std::string> mParticleTextures;
-    /** The texture inputs' browser (a grid of the particle textures' pictures). */
+    /**
+     * The texture inputs' browser (a grid of the particle textures' pictures).
+     */
     EdTexturePicker mTexturePicker;
     char mSaveName[96] = {};
     bool mOpenSave = false;
-    /** The Preview pane: the middle of the 3D view, where the effect plays, magnified. */
+    /**
+     * The Preview pane: the middle of the 3D view, where the effect plays, magnified.
+     */
     void DrawPreviewPane();
-    /** The preview's controls (play, restart, loop, background, ground, grid, turn, height, cameras), one wrapping row.
+    /**
+     * The preview's controls (play, restart, loop, background, ground, grid, turn, height, cameras), one wrapping row.
      */
     void DrawPreviewOptions();
     bool mStaged = false;
     EdParticleViewport mViewport;
-    /** The view comes to the effect's size when one opens. */
+    /**
+     * The view comes to the effect's size when one opens.
+     */
     bool mFrameAsk = true;
 
-    // The node graph (ui/EdParticleGraph.cpp): the effect's emitters as nodes, a preview per emitter.
+    /**
+     * The node graph (ui/EdParticleGraph.cpp): the effect's emitters as nodes, a preview per emitter.
+     */
     void SetGraph(
       const std::string& effectName,
       const std::vector<std::pair<std::string, EmitterBlueprint>>& emitters,
       const std::string& gamePaths
     );
-    /** The emitters again from the graph when it changed (the previews follow). */
+    /**
+     * The emitters again from the graph when it changed (the previews follow).
+     */
     void SyncGraph();
     void DrawGraphMode();
     void DrawNodeDetails();
     void DrawGraphPalette();
-    /** A curve's keys edited on a graph (drag, double-click adds, right-click removes); true when they changed. */
+    /**
+     * A curve's keys edited on a graph (drag, double-click adds, right-click removes); true when they changed.
+     */
     bool DrawCurveKeys(std::vector<EmitterKey>& keys, float& range, const EmitterCurveInfo* info);
     void GraphSnapshot();
     void GraphUndo(bool redo);
@@ -240,7 +299,9 @@ namespace scfa::editor
     std::vector<std::string> mGraphUndo;
     std::size_t mGraphUndoAt = 0;
     std::uint64_t mGraphSnap = 0;
-    /** The open effect's paths in the game's files (';' between), as opened or as saved; empty for a new one. */
+    /**
+     * The open effect's paths in the game's files (';' between), as opened or as saved; empty for a new one.
+     */
     std::string mEffectPaths;
     int mKeyDrag = -1;
     int mKeySelected = -1;
@@ -249,7 +310,9 @@ namespace scfa::editor
     bool mTemplatesListed = false;
     bool mBrowseTemplates = false;
 
-    // The Particle Browser (ui/EdParticleBrowser.cpp).
+    /**
+     * The Particle Browser (ui/EdParticleBrowser.cpp).
+     */
     struct EffectInfo
     {
       std::string path;
@@ -274,7 +337,9 @@ namespace scfa::editor
     bool mOpenEditorAsk = false;
     bool mOpenBrowserAsk = false;
     std::string mPlaceAsk;
-    /** The game effect last opened (its own path), empty for a new one. */
+    /**
+     * The game effect last opened (its own path), empty for a new one.
+     */
     std::string mGamePath;
     EdTextureLibrary mLibrary;
   };

@@ -33,7 +33,9 @@ namespace
     }
   }
 
-  // An uncompressed 32-bit cube map, `side` texels a face, one mip, each face one grey level (0..255).
+  /**
+   * An uncompressed 32-bit cube map, `side` texels a face, one mip, each face one grey level (0..255).
+   */
   std::vector<std::uint8_t> Cube(
     const std::uint32_t side,
     const std::array<std::uint8_t, 6>& faces,
@@ -140,9 +142,11 @@ TEST(
   EXPECT_EQ(rgb[0], 0.0f);
 }
 
-// With SCFA_STOCK_CUBE_DIR (a folder of the game's environment cubes, extracted from gamedata/textures.scd): every cube
-// gives a sky light and each reads quickly (most stock cubes are 512 a face with no mip chain, so each is decoded at
-// full size). SCFA_STOCK_CUBE_VERBOSE prints every face's mean: the mipless cubes have the same top and bottom face.
+/**
+ * With SCFA_STOCK_CUBE_DIR (a folder of the game's environment cubes, extracted from gamedata/textures.scd): every cube
+ * gives a sky light and each reads quickly (most stock cubes are 512 a face with no mip chain, so each is decoded at
+ * full size). SCFA_STOCK_CUBE_VERBOSE prints every face's mean: the mipless cubes have the same top and bottom face.
+ */
 TEST(
   SkyIrradiance,
   StockCubes

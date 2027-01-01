@@ -1,14 +1,13 @@
 
 -- Remastered UI look (Options > Interface): the design's bars are cut in quarters by lines that stay where they are
--- while the bar fills. With the option on, a left-to-right bar whose fill is one of the option's pictures (a cut
--- texture under /remaster/, or the design's drawing in its place) shows the left part of it, cropped to the value,
--- instead of stretching it or showing its right end, so the lines keep their places. Other fills are drawn as before.
+-- while the bar fills. With the option on, a left-to-right bar whose fill is drawn from the design shows
+-- the left part of it, cropped to the value, instead of stretching it or showing its right end, so the lines keep their
+-- places. Other fills are drawn as before.
 do
     local init = StatusBar.__init
     local remaster = nil
     local function Sectioned(fill)
-        local texture = rawget(fill, '_scfaTexture')
-        if not rawget(fill, '_scfaDrawn') and not (texture and string.find(texture, '/remaster/', 1, true)) then
+        if not rawget(fill, '_scfaDrawn') then
             return false
         end
         if remaster == nil then

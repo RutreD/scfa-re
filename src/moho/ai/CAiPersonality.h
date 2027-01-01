@@ -36,7 +36,9 @@ namespace moho
   class CAiPersonality : public CScriptObject, public InstanceCounter<CAiPersonality>
   {
   public:
-    /** Parameterless (no-Sim) constructor used by the reflection construct callback. */
+    /**
+     * Parameterless (no-Sim) constructor used by the reflection construct callback.
+     */
     CAiPersonality();
 
     /**

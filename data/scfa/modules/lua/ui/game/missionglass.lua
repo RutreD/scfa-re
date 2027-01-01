@@ -36,7 +36,7 @@ end
 --- Takes down a window that failed while it was built, so the original one can stand in for it.
 function Abandon()
     if current then
-        current.root:Destroy()
+        current.Abandon()
         current = false
     end
 end

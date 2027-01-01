@@ -24,9 +24,11 @@
 #include "moho/resource/blueprints/RUnitBlueprint.h"
 #include "moho/unit/core/IUnit.h"
 #include "moho/unit/core/Unit.h"
+#include "moho/unit/UnitTickStamps.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 #include "scfa/core/utils/Logging.h"
 #include "moho/math/Vector3f.h"
+#include "moho/sim/FafGameVersion.h"
 #include "moho/sim/Sim.h"
 #include "moho/sim/STIMap.h"
 #include "scfa/core/reflection/Reflection.h"
@@ -79,7 +81,7 @@ SteeringParams::SteeringParams(
   , mTurnRate(0.0f)
   , mTurnFacingRate(0.0f)
   , mDeltaX(destinationPosition.x - sourcePosition.x)
-  , mDeltaZ(-(destinationPosition.z - sourcePosition.z))
+  , mDeltaZ(platform::Minus(destinationPosition.z - sourcePosition.z))
   , mForwardXZ{forwardVector.x, platform::Minus(forwardVector.z)}
   , mDistance(0.0f)
   , mDistanceSq(0.0f)
@@ -113,17 +115,22 @@ SteeringParams::SteeringParams(
   const float speedMult = attributes.moveSpeedMult;
   const float accMult = attributes.accelerationMult;
 
-  float maxSpeed = physics.MaxSpeed;
+  // Added in our engine implementation: the limit has the unit's speed multiplier in it already.
+  const bool multiplyOnce = SCFA_IsSimFixActive(EScfaSimFix::BalanceFixes);
+  const float limitMult = multiplyOnce ? 1.0f : speedMult;
+  const float ownMult = multiplyOnce ? speedMult : 1.0f;
+
+  float maxSpeed = physics.MaxSpeed * ownMult;
   if (!(speedLimit > maxSpeed)) {
     maxSpeed = speedLimit;
   }
-  mMaxSpeed = (maxSpeed * speedMult) * kSpeedScalePerTick;
+  mMaxSpeed = (maxSpeed * limitMult) * kSpeedScalePerTick;
 
-  float maxReverseSpeed = physics.MaxSpeedReverse;
+  float maxReverseSpeed = physics.MaxSpeedReverse * ownMult;
   if (!(speedLimit > maxReverseSpeed)) {
     maxReverseSpeed = speedLimit;
   }
-  mMaxReverseSpeed = (maxReverseSpeed * speedMult) * kSpeedScalePerTick;
+  mMaxReverseSpeed = (maxReverseSpeed * limitMult) * kSpeedScalePerTick;
 
   float maxAcceleration = (physics.MaxAcceleration * accMult) * kAccelerationScalePerTick;
   mMaxAcceleration = maxAcceleration;
@@ -149,10 +156,35 @@ SteeringParams::SteeringParams(
   mRotateOnSpotThreshold = physics.RotateOnSpotThreshold;
 }
 
+SteeringParams::SteeringParams(
+  const RUnitBlueprintPhysics& physics,
+  const float turnMult,
+  const moho::math::Vector3f& sourcePosition,
+  const moho::math::Vector3f& destinationPosition,
+  const moho::math::Vector3f& forwardVector
+) noexcept
+  : SteeringParams(nullptr, sourcePosition, destinationPosition, forwardVector, 0.0f, true)
+{
+  mTurnRate = (physics.TurnRate * turnMult) * kDegreesToSteeringRadiansPerTick;
+  mTurnFacingRate = (physics.TurnFacingRate * turnMult) * kDegreesToSteeringRadiansPerTick;
+}
+
 namespace moho
 {
   SteeringParams BuildSteeringParamsFromTransform(
     Unit* const unit,
+    const VTransform& transform,
+    const moho::math::Vector3f& destination
+  ) noexcept
+  {
+    return BuildSteeringParamsFromTransform(
+      unit->GetBlueprint()->Physics, std::as_const(*unit).GetAttributes().turnMult, transform, destination
+    );
+  }
+
+  SteeringParams BuildSteeringParamsFromTransform(
+    const RUnitBlueprintPhysics& physics,
+    const float turnMult,
     const VTransform& transform,
     const moho::math::Vector3f& destination
   ) noexcept
@@ -168,7 +200,7 @@ namespace moho
     source.y = 0.0f;
     source.z = transform.pos_.z;
 
-    return SteeringParams(unit, source, destination, forward, 0.0f, true);
+    return SteeringParams(physics, turnMult, source, destination, forward);
   }
 } // namespace moho
 
@@ -285,12 +317,12 @@ namespace moho
   ) noexcept
   {
     const float directionX = direction ? direction->x : 0.0f;
-    const float negDirectionY = direction ? -direction->y : 0.0f;
+    const float negDirectionY = direction ? platform::Minus(direction->y) : 0.0f;
 
     moho::math::Vector3f matrixRows[3]{};
     matrixRows[0].x = negDirectionY;
     matrixRows[0].y = 0.0f;
-    matrixRows[0].z = -directionX;
+    matrixRows[0].z = platform::Minus(directionX);
     matrixRows[1].x = 0.0f;
     matrixRows[1].y = 1.0f;
     matrixRows[1].z = 0.0f;
@@ -336,28 +368,20 @@ namespace
 
 namespace
 {
-  // singleton (self-registering via `__xc_a`; see the class Doxygen above for
-  // the real-ctor/atexit-target/dead-writer evidence).
   /**
-   * A separate `scfa::SerSaveLoadHelper<moho::ECollisionType>` writer -- the same dead
-   * sibling-writer pattern documented for other enums on the `PrimitiveSerHelper` template
-   * (see `Reflection.h`). It is the canonical template alias, whose own destructor covers
-   * the unlink.
+   * Registers itself at start-up, and the template's own destructor takes it out of its list.
    */
   scfa::PrimitiveSerHelper<moho::ECollisionType, int> gECollisionTypePrimitiveSerializer;
 
-  // singleton (self-registering via `__xc_a`; see CAiPathSpline.h for the
-  // real-ctor/atexit-target/dead-writer evidence).
   /**
-   * A third writer for the same global's storage address -- the same dead sibling-writer
-   * pattern documented for `EAlliance`/`ELayer`/`EVisibilityMode`/`ESquadClass`/`EThreatType`/
-   * `ESiloType` on the `PrimitiveSerHelper` template itself (see `Reflection.h`). It is the
-   * canonical template alias, whose own destructor covers the unlink.
+   * Registers itself at start-up, and the template's own destructor takes it out of its list.
    */
   scfa::PrimitiveSerHelper<moho::EPathPointState, int> gEPathPointStatePrimitiveSerializer;
 
-  // Constructing it runs MSVC's compiler-generated dynamic initializer for this
-  // global (__xc_a-reachable).
+  /**
+   * Constructing it runs MSVC's compiler-generated dynamic initializer for this
+   * global (__xc_a-reachable).
+   */
   moho::CPathPointSerializer gCPathPointSerializer;
 
   scfa::RType* gFastVectorCPathPointType = nullptr;
@@ -689,6 +713,7 @@ int CAiPathSpline::Update(
   const int updateMode
 )
 {
+  UNIT_NoteOwnInput(*unit); // its motion points to the nodes, and new ones come to the same place
   ResetNodesToInline();
   nodes.Clear();
   mPathType = static_cast<EPathType>(updateMode);
@@ -735,7 +760,7 @@ int CAiPathSpline::Update(
   const float facingAlignment =
     (travelDirection.y * forward.y) + (travelDirection.z * forward.z) + (travelDirection.x * forward.x);
   if (facingAlignment < 0.0f) {
-    step = moho::math::Vector3f{-step.x, -step.y, -step.z};
+    step = moho::math::Vector3f{platform::Minus(step.x), platform::Minus(step.y), platform::Minus(step.z)};
     point.mState = PPS_2;
   }
 
@@ -763,8 +788,8 @@ int CAiPathSpline::Update(
     // Planar frame: x as-is, z negated. The negation is undone when the
     // result is written back to the position and the stored velocity.
     const float planarX = step.x;
-    const float planarZ = -step.z;
-    float brakeX = -step.x;
+    const float planarZ = platform::Minus(step.z);
+    float brakeX = platform::Minus(step.x);
     float brakeZ = step.z;
 
     float planarSpeedSq = (planarZ * planarZ) + (planarX * planarX);
@@ -795,8 +820,8 @@ int CAiPathSpline::Update(
         planarSpeedSq = 0.0f;
       } else {
         point.mPosition.x = newVelocityX + point.mPosition.x;
-        point.mPosition.z = -newVelocityZ + point.mPosition.z;
-        step = moho::math::Vector3f{newVelocityX, 0.0f, -newVelocityZ};
+        point.mPosition.z = platform::Minus(newVelocityZ) + point.mPosition.z;
+        step = moho::math::Vector3f{newVelocityX, 0.0f, platform::Minus(newVelocityZ)};
       }
     }
 
@@ -949,6 +974,7 @@ void CAiPathSpline::Generate(
     return;
   }
 
+  UNIT_NoteOwnInput(*unit); // as in `Update`
   ResetNodesToInline();
   mPathType = static_cast<EPathType>(pathType);
   mCurrentNodeIndex = 0;
@@ -1051,7 +1077,7 @@ void CAiPathSpline::Generate(
 
     // Steering works in the (x, -z) plane.
     const float velocityX = oldVelocity.x;
-    const float velocityZ = -0.0f - oldVelocity.z;
+    const float velocityZ = platform::Minus(oldVelocity.z);
     float speedPerTick = std::sqrt((velocityZ * velocityZ) + (velocityX * velocityX));
     float turnLimit = speedPerTick / params.mInvTurnRadius;
     if (params.mTurnRate > turnLimit) {
@@ -1071,21 +1097,26 @@ void CAiPathSpline::Generate(
     if (doBackup) {
       moho::math::Vector2f reversed{};
       (void)RotateDirectionTowardTargetLimited(
-        &reversed, turnLimit, -0.0f - params.mForwardXZ.x, -0.0f - params.mForwardXZ.y, params.mDeltaX, params.mDeltaZ
+        &reversed,
+        turnLimit,
+        platform::Minus(params.mForwardXZ.x),
+        platform::Minus(params.mForwardXZ.y),
+        params.mDeltaX,
+        params.mDeltaZ
       );
-      heading.x = -0.0f - reversed.x;
-      heading.y = -0.0f - reversed.y;
+      heading.x = platform::Minus(reversed.x);
+      heading.y = platform::Minus(reversed.y);
     } else {
       (void)RotateDirectionTowardTargetLimited(
         &heading, turnLimit, params.mForwardXZ.x, params.mForwardXZ.y, params.mDeltaX, params.mDeltaZ
       );
     }
-    forward = moho::math::Vector3f{heading.x, 0.0f, -0.0f - heading.y};
+    forward = moho::math::Vector3f{heading.x, 0.0f, platform::Minus(heading.y)};
 
     moho::math::Vector2f driveHeading = heading;
     if (state == PPS_5 || state == PPS_6 || state == PPS_2) {
-      driveHeading.x = -0.0f - heading.x;
-      driveHeading.y = -0.0f - heading.y;
+      driveHeading.x = platform::Minus(heading.x);
+      driveHeading.y = platform::Minus(heading.y);
     }
     const float driveHeadingLenSq = (driveHeading.x * driveHeading.x) + (driveHeading.y * driveHeading.y);
 
@@ -1131,7 +1162,7 @@ void CAiPathSpline::Generate(
         }
       }
       if (turnRadiusDominant) {
-        float facing = doBackup ? (-0.0f - alignment) : alignment;
+        float facing = doBackup ? platform::Minus(alignment) : alignment;
         if (facing < -0.5f) {
           facing = -0.5f;
         }
@@ -1173,9 +1204,9 @@ void CAiPathSpline::Generate(
     }
 
     point.mPosition.x = moveX + point.mPosition.x;
-    point.mPosition.z = (-0.0f - moveZ) + point.mPosition.z;
+    point.mPosition.z = platform::Minus(moveZ) + point.mPosition.z;
     point.mDirection = forward;
-    moho::math::Vector3f moveVec{moveX, 0.0f, -0.0f - moveZ};
+    moho::math::Vector3f moveVec{moveX, 0.0f, platform::Minus(moveZ)};
     oldVelocity = moveVec;
     speedPerTick = std::sqrt((moveX * moveX) + (moveVec.z * moveVec.z));
     speedRatio = speedPerTick / params.mMaxSpeed;
@@ -1460,7 +1491,9 @@ const scfa::RIndexed* FastVectorCPathPointTypeInfo::IsIndexed() const
   return this;
 }
 
-/** Records the element byte-size (16 = `sizeof(scfa::fastvector< moho::CPathPoint>)`), version 1. */
+/**
+ * Records the element byte-size (16 = `sizeof(scfa::fastvector< moho::CPathPoint>)`), version 1.
+ */
 void FastVectorCPathPointTypeInfo::Init()
 {
   size_ = sizeof(scfa::core::FastVectorInline<moho::CPathPoint>);
@@ -1616,11 +1649,13 @@ void moho::register_FastVectorCPathPointType()
 
 namespace
 {
-  // `ECollisionTypePrimitiveSerializer`, `SCollisionInfoSerializer`,
-  // `EPathPointStatePrimitiveSerializer`, and `CPathPointSerializer` are now
-  // genuine namespace-scope globals (declared above), so their constructors
-  // already run unconditionally at static-init time; this bootstrap no
-  // longer needs to force them.
+  /**
+   * `ECollisionTypePrimitiveSerializer`, `SCollisionInfoSerializer`,
+   * `EPathPointStatePrimitiveSerializer`, and `CPathPointSerializer` are now
+   * genuine namespace-scope globals (declared above), so their constructors
+   * already run unconditionally at static-init time; this bootstrap no
+   * longer needs to force them.
+   */
   struct CPathPointReflectionBootstrap
   {
     CPathPointReflectionBootstrap()

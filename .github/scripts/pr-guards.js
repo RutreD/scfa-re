@@ -7,7 +7,8 @@
 //
 // GUARDED(checks): two things need a maintainer's word when somebody without write access brings them.
 //   1. A change to an existing file of GUARDS: the checks themselves, the settings that decide speed and equal results,
-//      the references that results are compared with, the workflows.
+//      the references that results are compared with, the workflows. A new one too, but below tests/, where only those of
+//      SHOWN_WHEN_NEW count.
 //   2. An added line of SILENCERS anywhere: it switches a check off for one place.
 //   Why: https://github.com/Draiget/scfa-re/blob/master/docs/rules/a-change-to-a-check-needs-a-maintainer.md
 //   To accept: read those changes, then set the label `guards: accepted`. Only people who may triage can set it. A new
@@ -17,6 +18,9 @@ const ACCEPTED = 'guards: accepted';
 const TRUSTED = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 
 // Whole folders, so that a file which comes later is guarded without an edit here.
+/**
+ * @type {[RegExp, string][]}
+ */
 const GUARDS = [
   [/^\.github\//, 'a workflow or a script of one'],
   [/^(cmake|launch)\/|^CMake(Presets\.json|Lists\.txt)$|^scfa(\.cmd)?$/, 'how the engine is built, checked and released'],
@@ -24,15 +28,23 @@ const GUARDS = [
   [/^tests\/((math_dump|replay_sets|x87_reference)\/|(?!.*(CMakeLists|README)\.txt$).*\.(txt|tsv|csv|json|sets|dat|bin)$)/, 'results that others are compared with'],
   [/^docs\/rules\//, 'a rule of the project'],
   [/^(tools|tests)\/plan\//, 'what says which checks a change needs'],
-  [/^tools\/(parity-data|replay-parity|sync-routing|linux)\//, 'what plays the recorded games, and with which compiler'],
+  [/^(tools|tests)\/architecture-guard\//, 'what holds the modules to their architecture'],
+  [/(^|\/)architecture\.module$/, 'the architecture that a module declares'],
+  [/^tools\/(parity-data|replay-parity|replays|sync-routing|linux)\//, 'what plays the recorded games, and with which compiler'],
   [/(^|\/)(\.clang-tidy|[._]clang-format|\.shellcheckrc|\.editorconfig|\.gitattributes|\.?ruff\.toml|pyproject\.toml)$/, 'the settings of a linter'],
 ];
 
+// Of these a new file below tests/ is shown too: it permits something, or stands in for a test that finds a fault.
+const SHOWN_WHEN_NEW = /^tests\/architecture-guard\/|(^|\/)architecture\.module$/;
+
 const NEVER_SILENT = 'docs/rules/every-program-fails-early-loudly-and-never-stalls.md';
+/**
+ * @type {[RegExp, string, RegExp?][]}
+ */
 const SILENCERS = [
   [/continue-on-error:\s*true/, `goes on after a failure, against ${NEVER_SILENT}`],
   [/\|\|\s*(true|:)(\s|$)/, `hides a failure, against ${NEVER_SILENT}`],
-  [/(shellcheck disable=|NOLINT|noqa|zizmor: *ignore|clang-format off|diagnostic ignored|SuppressMessage)/, 'switches a linter off'],
+  [/(shellcheck disable=|NOLINT|noqa|zizmor: *ignore|clang-format off|diagnostic ignored|SuppressMessage|@ts-(nocheck|ignore|expect-error))/, 'switches a linter off'],
   [/(^|[\s"'=;(])-Wno-[a-z]|(^|\s)\/wd\d+/, 'switches a warning off'],
   [/(^|[\s"'=;(])\/W0\b/, 'switches all warnings off'],
   [/(^|[\s"'=;(])-w($|[\s"');])/, 'switches all warnings off', /(^|\/)CMakeLists\.txt$|\.(cmake|json|gradle|kts)$/], // elsewhere it is an option of grep and test
@@ -68,13 +80,23 @@ const NARROWS = [
 const LISTS = /(^|\/)CMakeLists\.txt$/;
 const SOURCE = /^\s*"?[\w./${}+-]+\.(c|cc|cpp|cxx|m|mm|h|hpp|inl|inc|rc|manifest|asm|S)"?\s*\)?\s*$/;
 
-/** The lines of <file>, a list of what is built, that change more than its sources. */
+/**
+ * @typedef {ChangedFile & { patch: string }} ShownFile one whose changes GitHub shows
+ */
+
+/**
+ * The lines of <file>, a list of what is built, that change more than its sources.
+ * @param {ShownFile} file
+ */
 function rebuilt(file) {
   return file.patch.split('\n').filter((line) => /^[+-]/.test(line) && !/^\s*(#|\)?\s*$)/.test(line.slice(1)) && !SOURCE.test(line.slice(1)))
     .map((line) => `${file.filename}: how something is built: ${line.slice(0, 120)}`);
 }
 
-/** Whether each block of CMake that <lines> open ends in them, and none that was there before. */
+/**
+ * Whether each block of CMake that <lines> open ends in them, and none that was there before.
+ * @param {string[]} lines
+ */
 function balanced(lines) {
   let open = 0;
   for (const line of lines) {
@@ -86,12 +108,25 @@ function balanced(lines) {
   return open === 0;
 }
 
-/** What <file>, one that names tests, loses by its change. */
+/**
+ * What <file>, one that names tests, loses by its change.
+ * @param {ShownFile} file
+ */
 function narrowed(file) {
+  /**
+   * @type {string[]}
+   */
   const found = [];
-  const say = (why, line) => found.push(`${file.filename}: ${why}: ${line.trim().slice(0, 120)}`);
+  /**
+   * @param {string} why
+   * @param {string | undefined} line
+   */
+  const say = (why, line) => found.push(`${file.filename}: ${why}: ${(line ?? '').trim().slice(0, 120)}`);
   const lines = file.patch.split('\n');
   // The bracket that ends a list moves down when a name is added below.
+  /**
+   * @param {string} line
+   */
   const bare = (line) => line.slice(1).replace(/\)\s*$/, '').trim();
   const added = new Set(lines.filter((line) => line.startsWith('+')).map(bare));
   for (const line of lines) {
@@ -114,19 +149,36 @@ function narrowed(file) {
   return found;
 }
 
-/** The tests that <text> declares. */
+/**
+ * The tests that <text> declares.
+ * @param {string} text
+ */
 function testsIn(text) {
   return TESTS.flatMap((pattern) => [...text.matchAll(pattern)].map((found) => found.slice(1).join('.')));
 }
 
-/** The lines of <patch> that begin with one of <marks>, without the mark. */
+/**
+ * The lines of <patch> that begin with one of <marks>, without the mark.
+ * @param {string} patch
+ * @param {string} marks
+ */
 function linesOf(patch, marks) {
   return patch.split('\n').filter((line) => marks.includes(line[0])).map((line) => line.slice(1)).join('\n');
 }
 
-/** One text for each test that <files> take out. One that moved to another file is still there. */
+/**
+ * Whether GitHub shows the changes of <file>.
+ * @param {ChangedFile} file
+ * @returns {file is ShownFile}
+ */
+const isShown = (file) => file.patch !== undefined;
+
+/**
+ * One text for each test that <files> take out. One that moved to another file is still there.
+ * @param {ChangedFile[]} files
+ */
 function lostTests(files) {
-  const read = files.filter((file) => file.patch !== undefined);
+  const read = files.filter(isShown);
   const left = new Set(read.flatMap((file) => testsIn(linesOf(file.patch, ' +'))));
   return read.flatMap((file) => [...new Set(testsIn(linesOf(file.patch, '-')))].filter((test) => !left.has(test))
     .map((test) => `${file.filename}: takes out the test ${test}`));
@@ -136,7 +188,11 @@ function lostTests(files) {
 const TEST_FILE = /^tests\/|(^|\/)(test_[^/]*\.py|[^/]*(_test\.go|\.(test|spec)\.[jt]sx?|Tests?\.(cpp|h)))$/;
 const ASSERTION = /\b(?:(?:EXPECT|ASSERT)_\w+|Expect[A-Z]\w*|(?:static_)?assert\w*|expect|t\.(?:Error|Fatal)f?)\s*\(|^\s*assert\s+[^(\s].*/gm;
 
-/** The end of the bracket that opens at <at> in <text>, or the text's end when a hunk cuts it. */
+/**
+ * The end of the bracket that opens at <at> in <text>, or the text's end when a hunk cuts it.
+ * @param {string} text
+ * @param {number} at
+ */
 function closed(text, at) {
   let open = 0;
   for (let i = at; i < text.length; i += 1) {
@@ -146,7 +202,10 @@ function closed(text, at) {
   return text.length;
 }
 
-/** The assertions of <text>, each in one line without spaces, so that a new line break changes none. */
+/**
+ * The assertions of <code>, each in one line without spaces, so that a new line break changes none.
+ * @param {string} code
+ */
 function assertionsIn(code) {
   const text = code.replace(/(^|\s)(\/\/|#).*$/gm, '$1'); // one in a comment asserts nothing
   const found = [];
@@ -163,9 +222,16 @@ function assertionsIn(code) {
   return found;
 }
 
-/** One text for each assertion that <files> take out or change. One that moved is still there. */
+/**
+ * One text for each assertion that <files> take out or change. One that moved is still there.
+ * @param {ChangedFile[]} files
+ */
 function lostAssertions(files) {
-  const tests = files.filter((file) => file.patch !== undefined && [file.previous_filename, file.filename].some((name) => name && TEST_FILE.test(name)));
+  const tests = files.filter(isShown).filter((file) => [file.previous_filename, file.filename].some((name) => name && TEST_FILE.test(name)));
+  /**
+   * @param {ShownFile} file
+   * @param {string} marks
+   */
   const hunks = (file, marks) => file.patch.split(/^@@.*$/m).flatMap((hunk) => assertionsIn(linesOf(hunk, marks)));
   const left = new Map();
   for (const assertion of tests.flatMap((file) => hunks(file, ' +'))) left.set(assertion, (left.get(assertion) ?? 0) + 1);
@@ -183,17 +249,19 @@ function lostAssertions(files) {
 /**
  * What needs a maintainer's word in <files>, as GitHub lists them: `filename`, `previous_filename`, `status` and
  * `patch`, which GitHub leaves out when it is long. Returns one text for each.
+ * @param {ChangedFile[]} files
  */
 function weakened(files) {
   const found = [...lostTests(files), ...lostAssertions(files)];
   for (const file of files) {
-    const names = [file.previous_filename, file.filename].filter(Boolean);
+    const names = [file.previous_filename, file.filename].filter((name) => name !== undefined);
     const guard = GUARDS.find(([path]) => names.some((name) => path.test(name)));
     // A new test takes nothing away. A new file elsewhere can: CMake, the linters and GitHub find theirs by themselves.
-    if (guard && !(file.status === 'added' && file.filename.startsWith('tests/'))) {
+    const isNewTest = file.status === 'added' && file.filename.startsWith('tests/') && !SHOWN_WHEN_NEW.test(file.filename);
+    if (guard && !isNewTest) {
       found.push(`${names.join(' -> ')} (${file.status}): ${guard[1]}`);
     }
-    if (file.patch === undefined) {
+    if (!isShown(file)) {
       if (!guard && file.changes > 0) {
         found.push(`${file.filename}: GitHub shows no changes of it, as there are too many`);
       }
@@ -225,14 +293,20 @@ function weakened(files) {
   return found;
 }
 
-/** The state of one pull request: what was found, and whether it stops the merge. */
+/**
+ * The state of one pull request: what was found, and whether it stops the merge.
+ * @param {{ association: string, labels: string[], action: string, files: ChangedFile[] }} pull
+ */
 function decide({ association, labels, action, files }) {
   const found = weakened(files);
   const accepted = labels.includes(ACCEPTED) && action !== 'synchronize';
   return { found, stops: found.length > 0 && !TRUSTED.has(association) && !accepted, dropLabel: action === 'synchronize' && labels.includes(ACCEPTED) };
 }
 
-module.exports = async ({ github, context, core }) => {
+/**
+ * @param {Run<PullRequestContext>} run
+ */
+async function run({ github, context, core }) {
   const pull = context.payload.pull_request;
   const where = { owner: context.repo.owner, repo: context.repo.repo };
   const files = await github.paginate(github.rest.pulls.listFiles, { ...where, pull_number: pull.number, per_page: 100 });
@@ -256,14 +330,31 @@ module.exports = async ({ github, context, core }) => {
   } else {
     core.notice(text);
   }
-};
-module.exports.decide = decide;
+}
+module.exports = Object.assign(run, { decide });
 
 // ---- Proof ----
 if (require.main === module) {
+  /**
+   * @param {string} filename
+   * @param {string} status
+   * @param {string[]} added
+   */
   const from = (filename, status, ...added) => ({ filename, status, changes: added.length, patch: ['@@ -1,0 +1 @@', ...added.map((a) => `+${a}`)].join('\n') });
+  /**
+   * @param {ChangedFile[]} files
+   * @param {{ association?: string, labels?: string[], action?: string }} more
+   */
   const stranger = (files, more = {}) => decide({ association: 'CONTRIBUTOR', labels: [], action: 'opened', files, ...more }).stops;
+  /**
+   * @type {string[]}
+   */
   const wrong = [];
+  /**
+   * @param {string} what
+   * @param {boolean} is
+   * @param {boolean} should
+   */
   const expect = (what, is, should) => { if (is !== should) wrong.push(`${what}: ${is ? 'stops' : 'passes'}`); };
   for (const path of ['.github/workflows/linux-client.yml', '.github/CODEOWNERS', 'CMakePresets.json', 'cmake/ScfaCheckSettings.cmake',
     'cmake/ScfaCodegen.cmake', 'cmake/ScfaSettings.cmake', 'cmake/ScfaApplySettings.cmake', 'cmake/ScfaTools.cmake', '.github/actions/tools/action.yml', 'cmake/settings/exact.cmake', 'cmake/settings/a-new-one.cmake', 'cmake/toolchains/linux-clang-x64.cmake', 'cmake/pgo/headless-linux-x64.profdata',
@@ -278,16 +369,32 @@ if (require.main === module) {
   for (const path of ['cmake/ScfaNew.cmake', 'cmake/ScfaCompile.sh', 'cmake/launch/commands/new.cmake', 'cmake/launch/systems/linux.cmake', 'launch/linux/new.sh',
     'cmake/settings/new.cmake', 'CMakeLists.txt', 'tests/launch/new.sh', 'tests/linux/ToolchainCheck.cpp', 'tests/sim_math/known_macos-arm64.txt',
     'tests/sim_math/golden.txt', 'tests/math_types/golden.txt', 'tests/math_dump/retail_values.txt', 'tests/linux/libm_allowlist.txt', 'tests/replay/zoo/golden_26930624.txt',
-    'tests/replay_sets/26881085.tsv', 'tools/parity-data/desynced/3841.txt', 'tools/sync-routing/policy/3841.tsv', 'tools/linux/toolchain.sh', 'cmake/ScfaCompilerCache.cmake',
-    'tools/plan/policy.json', 'tools/plan/Plan.cpp', 'tests/plan/PlanTests.cpp']) {
+    'tests/replay_sets/26881085.tsv', 'tools/parity-data/desynced/3841.txt', 'tools/replays/Shard.cpp', 'tools/sync-routing/policy/3841.tsv', 'tools/linux/toolchain.sh', 'cmake/ScfaCompilerCache.cmake',
+    'tools/plan/policy.json', 'tools/plan/Plan.cpp', 'tests/plan/PlanTests.cpp',
+    'tools/architecture-guard/core/checks/structure/place/FileLiesInAPart.cpp', 'tools/architecture-guard/architecture.module',
+    'tools/architecture-guard/CMakeLists.txt', 'tests/architecture-guard/itself/OwnTreeTests.cpp', 'tools/another/architecture.module', 'architecture.module']) {
     expect(`${path} modified`, stranger([from(path, 'modified', 'x')]), true);
   }
   for (const path of ['scfa', 'scfa.cmd', 'tests/launch/EntryRules.cpp', '.github/workflows/command.yml', 'docs/rules/one-command-does-each-task.md']) {
     expect(`${path} modified`, stranger([from(path, 'modified', 'x')]), true);
   }
+  for (const path of ['tests/architecture-guard/growth/New.h', 'tests/architecture-guard/CMakeLists.txt', 'tools/architecture-guard/core/New.cpp',
+    'architecture.module', 'src/new/architecture.module', 'tests/new/architecture.module']) {
+    expect(`${path} added`, stranger([from(path, 'added', 'x')]), true);
+    expect(`${path} removed`, stranger([{ filename: path, status: 'removed', changes: 1, patch: '-x' }]), true);
+    expect(`${path} renamed away`, stranger([{ filename: 'x.md', previous_filename: path, status: 'renamed', changes: 0 }]), true);
+    expect(`${path} renamed to`, stranger([{ filename: path, previous_filename: 'x.md', status: 'renamed', changes: 0 }]), true);
+  }
+  for (const path of ['tests/launch/New.cpp', 'tests/architecture-guards.md', 'tests/new/architecture.module.md']) {
+    expect(`${path} added`, stranger([from(path, 'added', 'x')]), false);
+  }
   for (const path of ['cmake/settings/new.cmake', '.github/workflows/new.yml']) expect(`${path} added`, stranger([from(path, 'added', 'x')]), true);
-  for (const [path, line, should] of [['tools/a/CMakeLists.txt', 'target_compile_options(a PRIVATE -w)', true], ['tools/a.sh', 'if [ -w "$folder" ]; then', false],
-    ['tools/a.sh', 'grep -w main', false], ['tools/a/CMakeLists.txt', 'add_compile_options(/W0)', true], ['tools/a.yml', '    if: ${{ false }}', true], ['tools/a.yml', '    if: false', true]]) {
+  /**
+   * @type {[string, string, boolean][]}
+   */
+  const lines = [['tools/a/CMakeLists.txt', 'target_compile_options(a PRIVATE -w)', true], ['tools/a.sh', 'if [ -w "$folder" ]; then', false],
+    ['tools/a.sh', 'grep -w main', false], ['tools/a/CMakeLists.txt', 'add_compile_options(/W0)', true], ['tools/a.yml', '    if: ${{ false }}', true], ['tools/a.yml', '    if: false', true]];
+  for (const [path, line, should] of lines) {
     expect(`added to ${path}: ${line}`, stranger([from(path, 'modified', line)]), should);
   }
   for (const line of ['    continue-on-error: true', 'ctest || true', '# shellcheck disable=SC2312', 'int x; // NOLINT', 'x = 1  # noqa: E501',
@@ -305,6 +412,10 @@ if (require.main === module) {
   for (const path of ['tools/ruff.toml', 'src/moho/.clang-tidy', 'launch/.shellcheckrc', 'tools/pyproject.toml']) {
     expect(`${path} added`, stranger([from(path, 'added', 'x')]), true);
   }
+  /**
+   * @param {string} path
+   * @param {string[]} lines
+   */
   const change = (path, ...lines) => stranger([{ filename: path, status: 'modified', changes: lines.length, patch: ['@@ -1,9 +1,9 @@', ...lines].join('\n') }]);
   expect('no check of the settings', change('CMakeLists.txt', '-scfa_check_settings()'), true);
   expect('no options for equal results', change('src/netlink/CMakeLists.txt', '-target_link_libraries(scfa_netlink PRIVATE scfa_codegen)', '+target_link_libraries(scfa_netlink PRIVATE)'), true);
@@ -342,6 +453,10 @@ if (require.main === module) {
     expect(`${path} added`, stranger([from(path, 'added', 'add_test(NAME a COMMAND a)')]), false);
   }
   // Each kind of test, taken out, and moved to another file.
+  /**
+   * @param {string} filename
+   * @param {string[]} lines
+   */
   const takes = (filename, ...lines) => ({ filename, status: 'modified', changes: lines.length, patch: ['@@ -1,9 +1 @@', ...lines].join('\n') });
   for (const lines of [['TEST(', '  Water,', '  IsWet', ')', '{', '}'], ['  Water,', '  IsWet', ')', '{', '}', 'TEST('], ['TEST_F(Water, IsWet)', '{}'],
     ['    def test_water(self):'], ['func TestWater(t *testing.T) {'], ['add_test(NAME water COMMAND scfa_water_tests)'], ["  it('is wet', () => {"]]) {

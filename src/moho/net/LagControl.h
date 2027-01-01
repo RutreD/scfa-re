@@ -18,12 +18,18 @@
 
 namespace moho
 {
-  /// The slowest round trip to a peer right now, in ms (0: no peer); once per newly available beat.
+  /**
+   * The slowest round trip to a peer right now, in ms (0: no peer); once per newly available beat.
+   */
   void NET_LagNotePing(float maxPingMs);
 
-  /// The order delay to pace with now, in ms: net_Lag when net_LagAuto is 0 or nothing was measured yet.
+  /**
+   * The order delay to pace with now, in ms: net_Lag when net_LagAuto is 0 or nothing was measured yet.
+   */
   [[nodiscard]] float NET_LagCurrentMs();
 
-  /// Forget everything (a new game).
+  /**
+   * Forget everything (a new game).
+   */
   void NET_LagReset();
 } // namespace moho

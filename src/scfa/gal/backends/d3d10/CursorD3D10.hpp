@@ -41,7 +41,9 @@ namespace scfa::gal
      */
     HCURSOR InitCursor();
 
-    /** bool Validates icon initialization and drives native `ShowCursor` count loops for hide/show transitions. */
+    /**
+     * bool Validates icon initialization and drives native `ShowCursor` count loops for hide/show transitions.
+     */
     int ShowCursor(bool show);
 
   public:

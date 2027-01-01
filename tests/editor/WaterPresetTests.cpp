@@ -9,7 +9,9 @@
 
 namespace
 {
-  // As FAForeverMapEditor's ExportWater writes it (JsonUtility, pretty), cut to two wave layers' worth of detail.
+  /**
+   * As FAForeverMapEditor's ExportWater writes it (JsonUtility, pretty), cut to two wave layers' worth of detail.
+   */
   const char* const kFafme = R"({
     "HasWater": true,
     "Elevation": 17.5,

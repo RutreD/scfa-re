@@ -29,11 +29,13 @@ namespace moho
   {
     const char* mBoneName;
     std::int32_t mParentBoneIndex;
-    // The bone's rest transform in parent space. CAnimationManipulator::
-    // MoveManipulator inverts it, and CAniDefaultSkel seeds the orientation's
-    // scalar lane with 1.0f, the identity quaternion. Layout is orient_
-    // (w,x,y,z) then pos_, exactly the SCM bone record's rotation lanes followed
-    // by its position lanes, which CAniSkel's loader copies verbatim.
+    /**
+     * The bone's rest transform in parent space. CAnimationManipulator::
+     * MoveManipulator inverts it, and CAniDefaultSkel seeds the orientation's
+     * scalar lane with 1.0f, the identity quaternion. Layout is orient_
+     * (w,x,y,z) then pos_, exactly the SCM bone record's rotation lanes followed
+     * by its position lanes, which CAniSkel's loader copies verbatim.
+     */
     VTransform mLocalTransform;
     VTransform mBoneTransform;
     float mBoundsMinX;
@@ -95,22 +97,30 @@ namespace moho
     void CollectChildBoneIndices(std::int32_t parentBoneIndex, fa::vector<std::int32_t>& outIndices) const;
 
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseDeltaRest): fills `mSubtreeMasks` from the bones' parent
-    /// indices. Both constructors call it after the bones are set.
+    /**
+     * Added in our engine implementation (sim_PoseDeltaRest): fills `mSubtreeMasks` from the bones' parent
+     * indices. Both constructors call it after the bones are set.
+     */
     void BuildSubtreeMasks();
 
-    /// Added in our engine implementation (sim_PoseDeltaRest): per bone, the bits of the bone itself and of every
-    /// bone below it. Empty when the skeleton has more than 64 bones or a bone whose parent does not come before
-    /// it.
+    /**
+     * Added in our engine implementation (sim_PoseDeltaRest): per bone, the bits of the bone itself and of every
+     * bone below it. Empty when the skeleton has more than 64 bones or a bone whose parent does not come before
+     * it.
+     */
     fa::vector<std::uint64_t> mSubtreeMasks;
 
-    /// Added in our engine implementation (sim_AnimRestCache): per bone, `mLocalTransform.Inverse()`, made with
-    /// the subtree masks. The rest transforms never change after the bones are set, so each entry is the value the
-    /// update would compute.
+    /**
+     * Added in our engine implementation (sim_AnimRestCache): per bone, `mLocalTransform.Inverse()`, made with
+     * the subtree masks. The rest transforms never change after the bones are set, so each entry is the value the
+     * update would compute.
+     */
     fa::vector<VTransform> mRestInverses;
 
-    /// Added in our engine implementation (sim_AnimRestCache): bone `boneIndex`'s rest inverse, or
-    /// null when out of range.
+    /**
+     * Added in our engine implementation (sim_AnimRestCache): bone `boneIndex`'s rest inverse, or
+     * null when out of range.
+     */
     [[nodiscard]] const VTransform* RestInverse(
       const std::uint32_t boneIndex
     ) const noexcept

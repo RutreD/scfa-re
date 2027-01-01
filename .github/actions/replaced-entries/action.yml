@@ -1,0 +1,25 @@
+name: Delete the entries of the cache that a newer one replaced
+description: >-
+  Deletes what a newer entry of GitHub's cache replaced, by the rows of cmake/settings/cache.cmake, and says in the summary how
+  full it is. Behind the checkout, in a job with `actions: write` that runs nothing of a pull request.
+inputs:
+  token:
+    description: The token of the job
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: $/.github/actions/tools
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+      run: |-
+        caches="repos/$GITHUB_REPOSITORY/actions/caches"
+        gh api --paginate "$caches?ref=$GITHUB_REF&per_page=100" \
+          --jq '.actions_caches[] | "\(.created_at) \(.id) \(.size_in_bytes) \(.key)"' > "$RUNNER_TEMP/entries.txt"
+        cmake "-DENTRIES=$RUNNER_TEMP/entries.txt" "-DDELETE=$RUNNER_TEMP/delete.txt" "-DSUMMARY=$GITHUB_STEP_SUMMARY" \
+          -P cmake/ScfaCacheEntries.cmake
+        while read -r id key; do
+          # Another run may have deleted it meanwhile.
+          if gh api --method DELETE "$caches/$id" > /dev/null; then echo "deleted $key"; else echo "$key stays"; fi
+        done < "$RUNNER_TEMP/delete.txt"

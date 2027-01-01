@@ -97,9 +97,10 @@ namespace moho
     /**
      * Copies the glowing part of the head's back buffer into the extract target, blurs it `ren_BloomBlurCount` times
      * between the two targets, and adds the result back onto the back buffer. `room` above 0: the result fills at most
-     * that share of the room left up to white.
+     * that share of the room left up to white. `leaveOnto`: the result stays in the first target and is not added
+     * (ren_BloomLean 2: the wide glow's last pass adds it).
      */
-    void DoBloom(float amount, float room = 0.0f);
+    void DoBloom(float amount, float room = 0.0f, bool leaveOnto = false);
 
   private:
     /**
@@ -114,7 +115,9 @@ namespace moho
     void RenderToBackBuffer(std::shared_ptr<ID3DRenderTarget> texture, float room);
 
   public:
-    // Half the head's extent.
+    /**
+     * Half the head's extent.
+     */
     std::uint32_t mWidth;
     std::uint32_t mHeight;
     std::shared_ptr<ID3DRenderTarget> mRenderTargets[2];
@@ -248,6 +251,11 @@ namespace moho
     void RenderHitMarks(bool onSnow);
 
     /**
+     * Added in our engine implementation (ren_GroundSunOnce): stores the ground's sun term for the passes over it.
+     */
+    void RenderGroundSun(TerrainCommon* terrain, Shadow* shadowContext);
+
+    /**
      * Binds the sky target for the head and draws the terrain's sky dome. The symbol names SkyDome::Render, but `this`
      * is the viewport: it reads mHead, mScreenPos, mScreenSize and mCam.
      */
@@ -261,6 +269,12 @@ namespace moho
      */
     void RenderCopyForRefraction(bool clampToViewportRect);
 
+    /**
+     * Added in our engine implementation (`ren_RefractionCopyRect`): copies only the part of the frame the refracting
+     * particles can read. False when the whole view has to be copied.
+     */
+    [[nodiscard]] bool CopyAroundRefractingEffects();
+
     void RenderMeshes(int meshFlags, bool mirrored);
 
     void RenderEffects(bool renderWaterSurface);
@@ -271,12 +285,16 @@ namespace moho
 
     void RenderReflections();
 
-    /// Added in our engine implementation (water bodies): the lake reflection after the sea's; `meshes` false when
-    /// reflections are off, which still clears the target lakes sample.
+    /**
+     * Added in our engine implementation (water bodies): the lake reflection after the sea's; `meshes` false when
+     * reflections are off, which still clears the target lakes sample.
+     */
     void RenderWaterBodyReflection(bool meshes);
 
-    /// Added in our engine implementation (water bodies): drops the lake reflection
-    /// targets with the device.
+    /**
+     * Added in our engine implementation (water bodies): drops the lake reflection
+     * targets with the device.
+     */
     static void ReleaseWaterBodyReflections();
 
     void SetViewportToLocalScreen();
@@ -320,14 +338,18 @@ namespace moho
     Shadow mShadowRenderer;
     Clutter mClutter;
     Silhouette mSilhouetteRenderer;
-    // The session Render is drawing: stored, read and cleared. The fog-of-war
-    // guard reads `CWldSession::FocusArmy` from it, which pins the type.
+    /**
+     * The session Render is drawing: stored, read and cleared. The fog-of-war
+     * guard reads `CWldSession::FocusArmy` from it, which pins the type.
+     */
     CWldSession* mSession;
     fa::vector<SWorldViewInfo> mWorldViews;
     std::shared_ptr<CD3DTextureBatcher> mTexBatcher;
     std::shared_ptr<CD3DPrimBatcher> mPrimBatcher;
-    // Concrete types, not the interfaces: D3DWindowOnDeviceInit fills them
-    // from ID3DDeviceResources::CreateRenderTarget / CreateDepthStencil.
+    /**
+     * Concrete types, not the interfaces: D3DWindowOnDeviceInit fills them
+     * from ID3DDeviceResources::CreateRenderTarget / CreateDepthStencil.
+     */
     std::shared_ptr<CD3DRenderTarget> mPrimaryTargetLocks[2];
     std::shared_ptr<CD3DRenderTarget> mSecondaryTargetLocks[2];
     std::shared_ptr<CD3DDepthStencil> mDepthStencilLocks[2];

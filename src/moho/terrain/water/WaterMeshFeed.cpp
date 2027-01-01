@@ -27,8 +27,10 @@
 #include "moho/terrain/water/WaterSimParams.h"
 #include "moho/terrain/water/WaterSimulation.h"
 
-// What the meshes of the frame do to the water (docs/graphics/WATER_SIMULATION.md, "Sources"): the hulls under way
-// leave wakes, every body with a volume pushes the water by it. Render only: nothing here reads or changes game state.
+/**
+ * What the meshes of the frame do to the water (docs/graphics/WATER_SIMULATION.md, "Sources"): the hulls under way
+ * leave wakes, every body with a volume pushes the water by it. Render only: nothing here reads or changes game state.
+ */
 namespace moho::water
 {
   static int ren_WaterBodyHold = 5;
@@ -48,7 +50,9 @@ namespace moho::water
 
   namespace
   {
-    // Wreckage is a crowd of small low boxes after a fight: no body worth the room in the simulation's source list.
+    /**
+     * Wreckage is a crowd of small low boxes after a fight: no body worth the room in the simulation's source list.
+     */
     bool IsWreckage(
       const MeshLOD& lod
     )
@@ -67,8 +71,10 @@ namespace moho::water
       return std::strstr(shader, "wreck") != nullptr;
     }
 
-    // Units and buildings are what a body in the water is: the material of a bucket that draws into the sun shadow map
-    // (the render stage has the depth bit and a depth technique is defined, the gate of MeshRenderer::RenderDepth).
+    /**
+     * Units and buildings are what a body in the water is: the material of a bucket that draws into the sun shadow map
+     * (the render stage has the depth bit and a depth technique is defined, the gate of MeshRenderer::RenderDepth).
+     */
     bool IsSolidBody(
       MeshLOD& lod
     )
@@ -83,8 +89,10 @@ namespace moho::water
         material.mDepthTechnique.size() != 0;
     }
 
-    // The wake of every hull under way (what it does to the water is the shared model of WaterHull.h; the arms of the V
-    // are points it leaves in the water, so the state lives here, per mesh instance).
+    /**
+     * The wake of every hull under way (what it does to the water is the shared model of WaterHull.h; the arms of the V
+     * are points it leaves in the water, so the state lives here, per mesh instance).
+     */
     std::unordered_map<const MeshInstance*, water::HullWake> gHulls;
     float gWakePurge = 0.0f;
 
@@ -110,8 +118,10 @@ namespace moho::water
       water::SimAddSource(x, z, radius, push, foam, true);
     }
 
-    // The waterline outline of the hull of a mesh LOD (HullOutline.h), once per model file: the wake is drawn from
-    // where the hull meets the water.
+    /**
+     * The waterline outline of the hull of a mesh LOD (HullOutline.h), once per model file: the wake is drawn from
+     * where the hull meets the water.
+     */
     const water::HullProfile& OutlineOf(
       const MeshLOD& lod
     )
@@ -143,10 +153,86 @@ namespace moho::water
       return (sCache[file] = entry).profile;
     }
 
+    struct Waterline
+    {
+      bool alongZ = true;
+      float lo = 0.f;
+      float hi = 0.f;
+      float half[32]{};
+    };
+
+    /**
+     * Intersect the model triangles once, including the span between their two
+     * crossing edges. Deck, aerials and guns tell little about the waterline.
+     */
+    Waterline SliceWaterline(
+      const SScmFile& mesh,
+      const HullFoot& foot
+    )
+    {
+      Waterline result;
+      const auto* v = scm_file::GetVertices(mesh);
+      const auto* ix = scm_file::GetIndices(mesh);
+      if (!v || !ix)
+        return result;
+      result.alongZ = foot.nz * foot.cellZ >= foot.nx * foot.cellX;
+      const auto edges = [&](auto visit) {
+        for (std::size_t k = 0; k + 2 < mesh.mIndexCount; k += 3) {
+          float a[2]{}, b[2]{};
+          int count = 0;
+          for (std::uint32_t i = 0; i < 3 && count < 2; ++i) {
+            const auto j0 = ix[k + i], j1 = ix[k + (i + 1) % 3];
+            if (j0 >= mesh.mVertexCount || j1 >= mesh.mVertexCount)
+              continue;
+            const auto& p = v[j0];
+            const auto& q = v[j1];
+            if ((p.mLocalPositionY < 0.f) == (q.mLocalPositionY < 0.f))
+              continue;
+            const float mix = p.mLocalPositionY / (p.mLocalPositionY - q.mLocalPositionY);
+            const float x = p.mLocalPositionX + mix * (q.mLocalPositionX - p.mLocalPositionX);
+            const float z = p.mLocalPositionZ + mix * (q.mLocalPositionZ - p.mLocalPositionZ);
+            if (!std::isfinite(x + z))
+              continue;
+            a[count] = result.alongZ ? z : x;
+            b[count] = result.alongZ ? x : z;
+            ++count;
+          }
+          if (count == 2)
+            visit(a[0], b[0], a[1], b[1]);
+        }
+      };
+      float lo = 1.e25f, hi = -1.e25f;
+      edges([&](float a, float, float b, float) {
+        lo = std::min(lo, std::min(a, b));
+        hi = std::max(hi, std::max(a, b));
+      });
+      if (!(hi - lo > 0.001f))
+        return result;
+      result.lo = lo;
+      result.hi = hi;
+      edges([&](float a, float p, float b, float q) {
+        if (a > b) {
+          std::swap(a, b);
+          std::swap(p, q);
+        }
+        const auto cell = [&](float x) {
+          return std::clamp(static_cast<int>((x - lo) * 32.f / (hi - lo)), 0, 31);
+        };
+        for (int i = cell(a), end = cell(b); i <= end; ++i) {
+          const float x = lo + (i + 0.5f) * (hi - lo) / 32.f;
+          const float f = std::clamp((x - a) / std::max(b - a, 0.00001f), 0.f, 1.f);
+          result.half[i] = std::max(result.half[i], std::fabs(p + (q - p) * f));
+        }
+      });
+      return result;
+    }
+
     struct FootEntry
     {
       std::uint32_t vertexCount = 0;
       water::HullFoot foot;
+      bool sliced = false;
+      Waterline waterline{};
     };
 
     std::unordered_map<const SScmFile*, FootEntry>& Feet()
@@ -155,7 +241,9 @@ namespace moho::water
       return sCache;
     }
 
-    // The model file of a mesh LOD that can have a foot, else null.
+    /**
+     * The model file of a mesh LOD that can have a foot, else null.
+     */
     const SScmFile* FootFile(
       const MeshLOD& lod
     )
@@ -167,7 +255,9 @@ namespace moho::water
       return file;
     }
 
-    // The foot of a model file if it was worked out already, else null.
+    /**
+     * The foot of a model file if it was worked out already, else null.
+     */
     const water::HullFoot* KnownFoot(
       const SScmFile* const file
     )
@@ -176,7 +266,9 @@ namespace moho::water
       return found != Feet().end() && found->second.vertexCount == file->mVertexCount ? &found->second.foot : nullptr;
     }
 
-    // The volume of the columns of a model file (HullFoot.h), worked out once.
+    /**
+     * The volume of the columns of a model file (HullFoot.h), worked out once.
+     */
     const water::HullFoot& FootOf(
       const SScmFile* const file
     )
@@ -228,7 +320,9 @@ namespace moho::water
       return (Feet()[file] = entry).foot;
     }
 
-    // The bins of the body in this pose, in the order BodyBins makes them.
+    /**
+     * The bins of the body in this pose, in the order BodyBins makes them.
+     */
     void BinsOf(
       const water::HullFoot& foot,
       const water::BodyPose& pose,
@@ -270,10 +364,134 @@ namespace moho::water
       return sMoves;
     }
 
+    /**
+     * Keep water touching a visible hull even at a standstill. The stern
+     * responds to an earlier, slower history of pressure than the bow.
+     */
+    struct Flow
+    {
+      const SScmFile* file = nullptr;
+      float last = 0, x = 0, z = 0, sign = 1;
+      float pressure = 0, bow = 0, slip = 0, yaw = 0, contact = 0;
+      bool seen = false;
+    };
+
+    auto& Flows()
+    {
+      static std::unordered_map<const MeshInstance*, Flow> sFlows;
+      return sFlows;
+    }
+
+    /**
+     * Rotation changes the normal velocity at a shoulder. It must not turn
+     * the hull's length into its apparent beam when the heading changes.
+     */
+    void RegisterBow(
+      const MeshInstance& instance,
+      const SScmFile* file,
+      const BodyMove& move
+    )
+    {
+      const auto& q = move.pose.values;
+      const float speed2 = move.vx * move.vx + move.vz * move.vz;
+      if (!(speed2 >= 0.f && speed2 < 1600.f && std::fabs(q[1] - q[10]) < 0.27f && InBowView(q[0], q[2])))
+        return;
+      const auto found = Feet().find(file);
+      if (found == Feet().end())
+        return;
+      auto& entry = found->second;
+      if (!entry.sliced) {
+        entry.waterline = SliceWaterline(*file, entry.foot);
+        entry.sliced = true;
+      }
+      const auto& shape = entry.waterline;
+      const float length = (shape.hi - shape.lo) * (shape.alongZ ? q[9] : q[7]);
+      if (!(length > 1.2f && length < 46.f))
+        return;
+      const moho::math::Vector3f axis = shape.alongZ ? moho::math::Vector3f{0, 0, 1} : moho::math::Vector3f{1, 0, 0};
+      moho::math::Vector3f heading{}, now{}, was{};
+      MultQuadVec(&heading, &axis, &instance.curOrientation);
+      MultQuadVec(&now, &axis, &instance.startTransform.orient_);
+      MultQuadVec(&was, &axis, &instance.endTransform.orient_);
+      const float axial = move.vx * heading.x + move.vz * heading.z;
+      const float norm2 = heading.x * heading.x + heading.z * heading.z;
+      if (!(norm2 > 0.92f))
+        return;
+      const float time = SimTime();
+      auto& flow = Flows()[&instance];
+      const float dx = flow.x - q[0], dz = flow.z - q[2];
+      if (flow.file != file || flow.last > time || time - flow.last > 0.55f || dx * dx + dz * dz > 9.f) {
+        flow = Flow{};
+        flow.last = time;
+        flow.file = file;
+      }
+      const float dt = std::clamp(time - flow.last, 0.f, 0.13f);
+      flow.seen = true;
+      flow.last = time;
+      flow.x = q[0];
+      flow.z = q[2];
+      if (std::fabs(axial) > 0.30f)
+        flow.sign = std::copysign(1.f, axial);
+      const float factor = flow.sign / std::sqrt(norm2);
+      const float hx = factor * heading.x, hz = factor * heading.z;
+      const float lead = (flow.sign > 0.f ? shape.hi : -shape.lo) * (shape.alongZ ? q[9] : q[7]);
+      const auto width = [&](int i) {
+        return shape.half[flow.sign > 0.f ? 31 - i : i] * (shape.alongZ ? q[7] : q[9]);
+      };
+      float beam = 0.f;
+      for (int i = 0; i < 19; ++i)
+        beam = std::max(beam, width(i));
+      if (!(lead > 0.f && beam > 0.09f && beam < length * 0.40f))
+        return;
+      const float fore = (width(2) + 2.f * width(3) + width(4)) * 0.25f;
+      const float shoulder = (width(8) + 2.f * width(9) + width(10)) * 0.25f;
+      const float turn = 10.f * (was.x * now.z - was.z * now.x);
+      const float speed = std::max(std::sqrt(speed2), 0.55f);
+      const float lateral = -hz * move.vx + hx * move.vz;
+      if (!std::isfinite(turn + lateral))
+        return;
+      const float run = (axial * axial) / (speed2 + 0.76f * length);
+      const float slip = std::clamp((lateral + turn * lead) / speed, -0.82f, 0.82f);
+      const float yaw = std::clamp(turn * length / speed, -1.5f, 1.5f);
+      const auto follow = [dt](float& v, float goal, float interval) {
+        v += (goal - v) * (-std::expm1(-dt / interval));
+      };
+      follow(flow.pressure, run, run > flow.pressure ? 0.17f : 0.27f);
+      follow(flow.bow, flow.pressure, flow.pressure > flow.bow ? 0.12f : 0.24f);
+      follow(flow.slip, slip, 0.17f);
+      follow(flow.yaw, yaw, 0.21f);
+      follow(flow.contact, 1.f, 0.14f);
+      const float mid = (width(15) + width(17) + width(19)) / 3.f;
+      const float aft = (width(24) + width(25) + width(26)) / 3.f;
+      const float end = (width(29) + width(30) + width(31)) / 3.f;
+      NoteWetBow(
+        WetBow{
+          q[0] + lead * hx,
+          q[2] + lead * hz,
+          hx,
+          hz,
+          length,
+          fore,
+          shoulder,
+          beam,
+          flow.bow,
+          flow.slip,
+          flow.yaw,
+          q[10],
+          mid,
+          aft,
+          end,
+          flow.contact
+        }
+      );
+    }
+
     bool Displace(const water::BodyMove& move, std::size_t room);
 
-    // Every body with a mesh pushes the water by its volume (HullFoot.h, WaterBody.h): the volume of its columns below
-    // the surface is put into the bins of the world and what changed since the last frame goes to the simulation: a.
+    /**
+     * Every body with a mesh pushes the water by its volume (HullFoot.h, WaterBody.h): the volume of its columns below
+     * the surface is put into the bins of the world and what changed since the last frame goes to the simulation: a.
+     */
     bool AddWaterBody(
       const MeshInstance& instance,
       const MeshLOD& lod,
@@ -341,17 +559,28 @@ namespace moho::water
       pose.values[9] = sz;
       pose.values[10] = waterElevation;
       pose.shape = file;
+      const water::HullFoot& foot = FootOf(file);
+      if (!foot.valid) {
+        return false;
+      }
+      water::BodyMove move{&instance, &foot, pose, radius, cy - waterElevation};
+      // A tick of travel, independent of the frame rate and the number of steps a ship waited in the queue.
+      // Leave sinking bodies and impacts on the ordinary displacement path.
+      if (
+        std::fabs(position.y - waterElevation) < 0.5f &&
+        std::fabs(instance.startTransform.pos_.y - instance.endTransform.pos_.y) < 0.05f
+      ) {
+        move.vx = 10.f * (instance.startTransform.pos_.x - instance.endTransform.pos_.x);
+        move.vz = 10.f * (instance.startTransform.pos_.z - instance.endTransform.pos_.z);
+      }
+      RegisterBow(instance, file, move);
       if (ren_WaterBodyHold != 0 && Bodies().Hold(&instance, pose)) {
         return true;
       }
       if (ren_WaterBodyHold >= 2 && Bodies().SeeFirst(&instance, pose)) {
         return true;
       }
-      const water::HullFoot& foot = FootOf(file);
-      if (!foot.valid) {
-        return false;
-      }
-      const water::BodyMove move{&instance, &foot, pose, radius, cy - waterElevation};
+
       if (ren_WaterBodyHold >= 4) {
         Moves().Add(move);
         return true;
@@ -392,14 +621,17 @@ namespace moho::water
           );
         }
       }
-      const float wash = water::WakeWashFoam(foot, pose.values[7], pose.values[9]);
-      const float push = water::kBodyPush * water::SimBodyScale();
+      const auto wake = water::HullWakeResponse(foot, pose.values[7], pose.values[9], move.vx, move.vz);
+      const float push = water::kBodyPush * water::SimBodyScale() * wake.push;
       const float foamScale = water::SimBodyFoamScale();
       const auto emit = [&](const float x, const float z, const float delta) {
         // (a bin of the world is a unit of ground: the volume that came or went is the height of the water it raises
         // there)
-        const float foam = water::BodyFoam(delta, wash) * foamScale;
-        water::SimAddSource(x, z, water::kBodyRadius, push * delta, foam, true);
+        const float dx = x - pose.values[0];
+        const float dz = z - pose.values[2];
+        const float out = wake.Offset(dx, dz);
+        const float foam = wake.Foam(dx, dz, delta) * foamScale;
+        water::SimAddSource(x + out * wake.sideX, z + out * wake.sideZ, water::kBodyRadius, push * delta, foam, true);
       };
       if (!Bodies().Update(move.id, bins, emit, false, ren_WaterBodyHold >= 3, room)) {
         return false;
@@ -408,8 +640,10 @@ namespace moho::water
       return true;
     }
 
-    // Units standing in the water leave a wake: a disc at the unit that pushes the water in proportion to how fast it
-    // moves (docs/graphics/LIGHTING_V2.md).
+    /**
+     * Units standing in the water leave a wake: a disc at the unit that pushes the water in proportion to how fast it
+     * moves (docs/graphics/LIGHTING_V2.md).
+     */
     void AddWaterSource(
       const MeshInstance& instance,
       const MeshLOD& lod,
@@ -558,16 +792,21 @@ namespace moho::water
   )
   {
     Moves().BeginFrame();
+    for (auto& item : Flows())
+      item.second.seen = false;
     float seaLevel = 0.0f;
-    if (!SimWaterLevel(seaLevel)) {
+    // Water that comes to rest forgets the hulls too: back in view, they are taken as they stand then.
+    if (!SimWaterLevel(seaLevel) || !SimTakesPushes()) {
       Bodies().Clear();
       gHulls.clear();
+      Flows().clear();
       return;
     }
     const bool wakes = SimHullWaves();
     if (!wakes) {
       // Forget the old wake arms. EndFrame drops the unvisited body poses so switching back on starts fresh.
       gHulls.clear();
+      Flows().clear();
     }
     Bodies().BeginFrame();
     for (const MeshBatchBucket& bucket : renderer.meshes) {
@@ -607,6 +846,12 @@ namespace moho::water
       }
     }
     Bodies().EndFrame();
+    for (auto it = Flows().begin(); it != Flows().end();) {
+      if (!it->second.seen)
+        it = Flows().erase(it);
+      else
+        ++it;
+    }
   }
 
   void FeedWaterBodyStep()

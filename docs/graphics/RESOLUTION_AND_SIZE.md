@@ -30,7 +30,7 @@ No option is called "scale": that word has meant both.
 - **Above 100 % is only a higher 3D resolution.** No option is called "super resolution": the [product of that name](https://github.com/GPUOpen-Effects/FidelityFX-FSR2) does the opposite, it enlarges a picture of fewer pixels.
 - **Resolution is the picture in all three display modes,** with the same list. Borderless window and Full screen look alike; they differ in what happens [when another program takes the keyboard](#states-and-events).
 - **Display and Graphics card stay as they are.**
-- **This table is the source of the terms until [part 3](#the-way-in-parts) lands.** From then on it is the option registry, [`Feature`](../../src/moho/render/RenderFeatures.h), and this table links there.
+- **The code holds the terms:** [`TitleFault`](../../src/moho/render/OptionNames.h) says what is wrong with a title, and a row names what it changes, in the registry ([`Feature::quantity`](../../src/moho/render/RenderFeatures.h)) or in [`options.lua`](../../data/scfa/lua/options/options.lua) (`quantity`). FAF's own rows keep the titles of the game's translations.
 
 ## How it works
 
@@ -50,7 +50,7 @@ flowchart TB
 ```
 
 1. **Choice.** What the player set, or Auto. Only this is saved, and only the player changes it.
-2. **Plan.** One pure function, `ResolveScreen(choices, display record, card)`, gives the values in effect, each with its reason. The options show both: "Auto (now 150 %: the display's own scale)".
+2. **Plan.** One pure function, `ResolveScreen(choices, display record, card)`, gives the values in effect, each with its reason. The log has them in one line ("display: window 3840x2160; picture 1920x1080 (the resolution chosen) ..."), and the options show what Auto comes to: "On (150%)".
 3. **Spaces.** `ScreenSpaces`, made once at the start of a frame and never changed in it, holds every size and the only conversions between them.
 4. **Frame.** The world is drawn into the picture, the picture is fitted into the window, and the interface is drawn after that in the window's own pixels.
 5. **Adaptive** moves the 3D resolution, and later the Interface resolution, inside the plan's bounds. It never moves a choice, and never a size: buttons would slip away under the cursor.
@@ -88,7 +88,7 @@ Projection, mouse, touch, text entry, cursor, screenshots and levels of detail a
 
 ## Every system
 
-**One rule: the display keeps its mode. The game draws a picture of the chosen Resolution, fits it into the window itself, and draws the interface in the window's own pixels.** Direct3D 9 is the one exception, and Direct3D 10 with it once that renderer starts: their full screen knows no other way, so there the mode is switched whatever the setting below says. A player who wants the display to switch asks for it with "Switch the display's mode", which is off by default.
+**One rule: the display keeps its mode. The game draws a picture of the chosen Resolution, fits it into the window itself, and draws the interface in the window's own pixels.** Direct3D 9 is the one exception, and Direct3D 10 with it once that renderer starts: their full screen knows no other way, so there the mode is switched whatever the setting below says. Direct3D 11 on a card of feature level 10 goes the same way, as such a card can't run the programs that the picture is fitted with. A player who wants the display to switch asks for it with "Switch the display's mode", which is off by default.
 
 | System | Who owns the display's mode | What is special there |
 |---|---|---|
@@ -122,11 +122,11 @@ The last two columns count a [public collection of EDIDs](https://github.com/lin
 | The system runs on a television | - | - | - | `SDL_IsTV` | not counted | not counted |
 | Built in | [output technology](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ne-wingdi-displayconfig_video_output_technology) | connector `eDP`, `LVDS`, `DSI` | `CGDisplayIsBuiltin` | [`DeviceProductInfo`](https://developer.android.com/reference/android/hardware/display/DeviceProductInfo) | not counted | not counted |
 | The name contains "TV" | `SDL_GetDisplayName` | the same | the same | `DeviceProductInfo` | 195 (53 %) | 0 |
-| DisplayPort up to the display | output technology | connector `DP` and its `subconnector` | an undocumented entry in the system's registry | not told | not in the collection | not in the collection |
-| Short side of 500 mm or more | [`PhysicalSizeInInches`](https://learn.microsoft.com/en-us/uwp/api/windows.devices.display.displaymonitor) | `wl_output`, RandR | [`CGDisplayScreenSize`](https://developer.apple.com/documentation/coregraphics/cgdisplayscreensize(_:)) | `xdpi`, `ydpi` | 175 (48 %) | 2 |
+| DisplayPort up to the display | output technology | connector `DP` | an undocumented entry in the system's registry | not told | not in the collection | not in the collection |
+| Short side of 500 mm or more | the EDID that Windows keeps in its registry | the EDID in `/sys/class/drm` | [`CGDisplayScreenSize`](https://developer.apple.com/documentation/coregraphics/cgdisplayscreensize(_:)) | `xdpi`, `ydpi` | 175 (48 %) | 2 |
 | No true size: 0 x 0, or a bare ratio such as 160 x 90 | the same | the same | the same | the same | 60 (16 %) | 0 |
 
-- **HDMI is no sign.** 335 of the televisions (92 %) describe an HDMI input, and so do 191 of the monitors (51 %). A 55 inch monitor that was looked at describes one while it runs on DisplayPort. So the game asks the system for the connection, and does not read the EDID itself.
+- **HDMI is no sign.** 335 of the televisions (92 %) describe an HDMI input, and so do 191 of the monitors (51 %). A 55 inch monitor that was looked at describes one while it runs on DisplayPort. So the game asks the system for the connection, and takes only the size and the name from an EDID.
 - **DisplayPort speaks against a television:** of 209 displays with "TV" in the name, 5 describe such an input.
 - **The diagonal is not used.** Of the 2,919 displays of 40 inches and more in the collection, 301 (10 %) have a short side under 500 mm: wide monitors.
 - **The display's own word for its kind (DisplayID) is not used.** None of the same 209 calls itself a television there.
@@ -156,7 +156,7 @@ The kind only chooses a start. A size that the player has set for that kind alwa
 
 ### Real cases
 
-They are the test's table. Two of them no sign can tell right.
+They are the table of [`DisplayKindTests`](../../tests/view/DisplayKindTests.cpp). Two of them no sign can tell right.
 
 | Display | Told by | Kind | Starts at |
 |---|---|---|---|
@@ -191,7 +191,7 @@ They are the test's table. Two of them no sign can tell right.
 | The window moves to the television | it covers that display; the display record is read again; what stands on Auto follows |
 | The lid is closed | the built-in screen leaves the list, the system moves the window: the same event |
 | The cable is pulled | the window is back on the built-in screen, with that screen's sizes; what the player set for televisions stays saved |
-| Both show the same picture | the farther viewer counts: television, if one of the two is one |
+| Both show the same picture | the farther viewer counts: television, if one of the two is one. Windows and macOS tell both |
 | 120 Hz on the laptop, 60 Hz on the television | "the display's rate" is a rule and not a number, so the limit follows |
 | macOS runs a 4K television at "1920x1080", which is 200 % | Interface size takes the larger value: 300 % |
 
@@ -202,7 +202,7 @@ They are the test's table. Two of them no sign can tell right.
 | Question | Decision | Why |
 |---|---|---|
 | Who enlarges a smaller picture? | the game's own fit, as everywhere | [`setFixedSize`](https://developer.android.com/reference/android/view/SurfaceHolder#setFixedSize(int,%20int)) enlarges the whole surface, so the interface gets soft; and [SDL](https://github.com/libsdl-org/SDL/blob/release-3.4.18/android-project/app/src/main/java/org/libsdl/app/SDLSurface.java#L238-L243) divides a finger's place by the surface's width |
-| What does that cost? | not measured yet; measured before part 7 lands | the system's way comes ["without any additional cost"](https://android-developers.googleblog.com/2013/09/using-hardware-scaler-for-performance.html). If ours costs too much: two surfaces, a fixed one for the picture and one above it for the interface |
+| What does that cost? | not measured yet; measured before Android offers Resolution | the system's way comes ["without any additional cost"](https://android-developers.googleblog.com/2013/09/using-hardware-scaler-for-performance.html). If ours costs too much: two surfaces, a fixed one for the picture and one above it for the interface |
 | How small may a button get? | a build button (48 units) at least 6 mm, by the screen's real millimetres | [Google](https://support.google.com/accessibility/android/answer/7101858) advises 9 mm. The match needs 410 units of height. With buttons of 9 mm that is 77 mm of glass, more than a phone has; with 6 mm it is 51 mm |
 | Cut-outs, rounded corners, the system's bars | the picture fills the window, the interface keeps to the safe area (`SDL_GetWindowSafeArea`) | the same holds for a laptop's camera housing. A 3D view that touches the interface's edge is drawn to the window's edge |
 | Folding, split screen, another display | the window has a new size or a new display: the same event as on a computer | the activity has to be resizable and to handle `density`, `colorMode` and `touchscreen` itself, as [Android asks of games](https://developer.android.com/guide/practices/device-compatibility-mode) |
@@ -223,14 +223,19 @@ It works with every kind of anti-aliasing. With an unlimited frame rate it never
 
 | Piece | On `master` | In an open pull request |
 |---|---|---|
-| Full screen at a smaller size | switches the display's mode on Windows and X11: [`SetFullscreenMode`](../../src/platform/sdl/WindowSdl.cpp); no switch on macOS, where the size is that of the 3D picture alone and the interface stays sharp ([#947](https://github.com/Draiget/scfa-re/pull/947)) | - |
-| Another program changes the display's mode | borderless full screen covers its display again: [`FollowDisplay`](../../src/moho/app/WSupComFrame.cpp) | - |
-| 3D resolution | Render resolution: 50 to 100 %, or Automatic; Hold frame rate follows a target on Direct3D 12 and Vulkan: [`DynamicResolution`](../../src/scfa/gal/backends/common/DynamicResolution.h) | [#949](https://github.com/Draiget/scfa-re/pull/949): starts at 75 % above Full HD |
-| Interface size | in Lua, 80 to 200 %, on touch screens to 400 %; sizes set through FAF's layout helpers follow, sizes that a mod writes into a control itself do not: [`uiscale.lua`](../../data/scfa/modules/lua/ui/uiscale.lua) | - |
-| Interface size at Auto | the system's scale of the display the window is on, also when it changes: [`UI_NoteDisplayScale`](../../src/moho/ui/UiDisplayScale.cpp) | - |
-| Frame rate limit | fixed numbers and Off | - |
+| Full screen at another size | the display keeps its mode on Windows with Direct3D 11, 12 or Vulkan and on Linux: the picture is drawn at that size and fitted into the window by [`FitPass`](../../src/scfa/gal/FitPass.h), and the interface is drawn after that in the window's own pixels: [`InterfaceInWindow`](../../src/moho/render/InterfaceInWindow.h). Direct3D 9 switches the mode: [`SetFullscreenMode`](../../src/platform/sdl/WindowSdl.cpp). On macOS the size is that of the 3D picture alone and the interface stays sharp ([#947](https://github.com/Draiget/scfa-re/pull/947)) | - |
+| Switch the display's mode | the console variable `wnd_SwitchDisplayMode`, off; no option yet and not saved | - |
+| Window, area and picture of a frame | [`ScreenSpaces`](../../src/scfa/view/ScreenSpaces.h), asked by mouse, touch, text entry, the cursor and its lock: [`FrameSpaces`](../../src/moho/app/FrameSpaces.h) | - |
+| Alt+Tab in Full screen | SDL and the window manager handle focus loss on Linux. On Windows [`APP_GiveWayToOtherPrograms`](../../src/moho/app/ResolutionCommands.cpp) minimizes the game on a single display | - |
+| Another program changes the display's mode, or puts the game on another display | borderless full screen covers its display again, and the picture is fitted anew: [`FollowDisplay`](../../src/moho/app/WSupComFrame.cpp) | - |
+| 3D resolution | 33 to 200 %, or Adaptive, which holds Target frame rate on Direct3D 12 and Vulkan, from 960x540 pixels (33 % of a 4K window, 50 % of Full HD) up to Highest 3D resolution, and is Default on Direct3D 11, or about 1.5 million pixels on a weak graphics chip. Computers start on Default, 75 % above Full HD, phones and weak graphics chips on Adaptive with at most about 1.5 million pixels: [`DynamicResolution`](../../src/scfa/gal/backends/common/DynamicResolution.h). Above 100 % the larger world is averaged into the view and takes at most a quarter of the graphics memory: `LargestRenderShareFor` in [`RenderScale.h`](../../src/scfa/gal/backends/common/RenderScale.h) | - |
+| Interface size | 80 to 200 %, on touch screens to 400 %, chosen in [`uiscale.lua`](../../data/scfa/modules/lua/ui/uiscale.lua). With a mouse the engine enlarges: Lua sees units alone, and [`UiPlacement.h`](../../src/moho/ui/UiPlacement.h) says how many pixels each has. On touch screens Lua does it: sizes set through FAF's layout helpers follow, sizes that a mod writes into a control itself do not | - |
+| Interface size at Auto | the system's scale of the display the window is on, also when it changes, whatever the resolution is: [`UI_NoteDisplayScale`](../../src/moho/ui/UiDisplayScale.cpp) | - |
+| Frame rate limit | the display's rate and its parts, fixed numbers, Unlimited; any other number with `/maxfps`. A profile without one starts at the display's rate: [`FrameLimitRule.h`](../../src/moho/render/FrameLimitRule.h) | - |
 | Phones and tablets | the whole screen; [`SC_PrimaryAdapter`](../../src/moho/app/ResolutionCommands.cpp) ignores the size; the match at two thirds of the system's scale; no safe area; the activity is [not resizable](../../android/app/src/main/AndroidManifest.xml) | - |
-| Kind of display, own fit, `ResolveScreen`, `ScreenSpaces`, Interface resolution, 3D above 100 % | nothing | - |
+| The display the game is on, and its kind | [`APP_MainDisplay`](../../src/moho/app/MainDisplay.h): what Windows, Linux, macOS and Android tell of it goes through the port [`Display.h`](../../src/platform/Display.h) into a [`DisplayRecord`](../../src/scfa/view/DisplayRecord.h), and [`JudgeDisplay`](../../src/scfa/view/DisplayKind.h) gives the kind. The log names both ("display: the game is on ..."). No size depends on the kind yet | - |
+| The plan: what the choices come to on this display and card | [`ResolveScreen`](../../src/scfa/view/ResolveScreen.h), asked through [`APP_ScreenPlan`](../../src/moho/app/FrameSpaces.h). Who brings a resolution to the display, where Interface size starts and what Default 3D resolution comes to are decided there; the sizes of a frame's 3D targets still in [`RenderScale.cpp`](../../src/moho/render/RenderScale.cpp), by the same [`RenderShare.h`](../../src/scfa/view/RenderShare.h), since the menu's battle and each view have sizes of their own | - |
+| The spaces 3D, interface units and interface pixels, Interface resolution | nothing | - |
 
 ## States and events
 
@@ -239,23 +244,26 @@ It works with every kind of anti-aliasing. With an unlimited frame rate it never
 | State or event | What happens | What proves it |
 |---|---|---|
 | First start | everything on Auto, by the display the window is on | the plan, over [Real cases](#real-cases) |
-| Older profile | a saved frame rate limit stays, Off too, only a profile without one starts at the display's rate; `1024,768,60`, which FAF writes into each new profile, means the display's; 100, Default and Automatic of `render_scale` become Adaptive; other values stay | pieces of old profiles |
-| A saved smaller size, first start with part 7 | its enlargement moves into Interface size once: the player sees the same layout | panel edges before and after |
-| The size is larger than the window, or has another shape | the largest picture of that shape that fits; bars beside it | the fit, over all pairs |
+| A saved resolution with a refresh rate above the display's | the resolution stays, the rate no longer counts: the display keeps the one it has. "Switch the display's mode" brings both back, also for a resolution chosen meanwhile, which is saved with the display's highest rate for it | exists: the saved keys, [`DefaultSizeTests`](../../tests/shell/DefaultSizeTests.cpp); by hand on a display |
+| Older profile | a saved frame rate limit stays, Off too, only a profile without one starts at the display's rate; `1024,768,60`, which FAF writes into each new profile, means the display's, and `1024,768,0`, which the list has since part 5, is a player's own choice; 100, Default and Automatic of `render_scale` become Adaptive; other values stay | pieces of old profiles |
+| A place of a window saved in pixels, before the engine drew in units | places stay saved in pixels, as FAF's own game and older builds read them; an open window keeps its place on the screen when the size changes | exists: [`LuaUiScaleTests`](../../tests/lua/LuaUiScaleTests.cpp) |
+| A saved smaller size, first start with part 7 | its enlargement moves once into an Interface size that the player chose, to the nearest step, at most 200 %, and the saved places of the windows move with it: about the same layout as before. At Auto the interface gets the system's scale, as at every resolution | exists: [`LuaUiScaleTests`](../../tests/lua/LuaUiScaleTests.cpp) |
+| The size is larger than the window, or has another shape | the largest picture of that shape that fits; bars beside it | exists: the fit over all pairs, [`ScreenSpacesTests`](../../tests/view/ScreenSpacesTests.cpp), and on each renderer, [`FitPassTests`](../../tests/gal/FitPassTests.cpp) |
 | A setting is changed, also in a match | its own quantity changes at once, no other | independence, below |
-| The window is resized, unfolded or moved to another display | new display record, new plan, the interface is laid out again | made-up display lists |
+| The window is resized, unfolded or moved to another display | new display record, new plan, the interface is laid out again | made-up display lists; exists for full screen on another display: [`FullscreenWindowTests`](../../tests/shell/FullscreenWindowTests.cpp) |
 | Another program changes the display's mode | the window covers the display again | exists: [`FullscreenWindowTests`](../../tests/shell/FullscreenWindowTests.cpp) |
 | The window's display disappears | the system moves the window, then as above | made-up lists; by hand on a laptop |
 | The system's scale changes | Interface size at Auto follows | exists: [`LuaUiScaleTests`](../../tests/lua/LuaUiScaleTests.cpp) |
-| Another program takes the keyboard (Alt+Tab), Full screen | with one display the game is minimized, with a second one it stays; on macOS the system changes the space and nothing is minimized | made-up display lists; by hand on one and on two displays |
+| Another program takes the keyboard (Alt+Tab), Full screen | on Windows the game is minimized with one display and stays with a second one; on Linux and macOS the system decides, and the game minimizes nothing | exists: made-up display lists, [`FullscreenWindowTests`](../../tests/shell/FullscreenWindowTests.cpp); by hand on one and on two displays |
 | The same, Borderless window or Windowed | the game stays in sight on every system | the same |
-| Minimized, or a window without a size | the last plan stays | the plan with zero sizes |
+| Minimized, or a window without a size | the last plan stays; menus and lobbies go on, with nothing drawn | the plan with zero sizes; by hand in a lobby |
 | Processor late, stalls, a card that measures nothing | no pixel is given up for it | exists: [`DynamicResolutionTests`](../../tests/gal/DynamicResolutionTests.cpp) |
 | Device lost, or a change to Direct3D 9 or 10 | images are made again; with 9 and 10 the plan takes the display's mode as the picture | the plan for each renderer |
-| Mouse or finger on a bar | scrolls as at the nearest edge; a click does nothing | there and back, all spaces |
-| Text entry, screenshot | in the window's pixels, as the player sees them | the same |
+| Mouse or finger on a bar | scrolls as at the nearest edge; a click does nothing | exists: there and back for window and picture, [`ScreenSpacesTests`](../../tests/view/ScreenSpacesTests.cpp), and the game's events, [`FullscreenWindowTests`](../../tests/shell/FullscreenWindowTests.cpp) |
+| Text entry | where the player sees it, in the window's pixels | exists: [`FullscreenWindowTests`](../../tests/shell/FullscreenWindowTests.cpp) |
+| Screenshot (`dump_Frame`) | the window's pixels with the bars, as the player sees them | by hand, in the trial of part 7 |
 | Second window ([#1043](https://github.com/Draiget/scfa-re/issues/1043)) | a display record, a plan and spaces of its own; two windows on the same kind of display share its saved size, the last change counts | the plan with two windows |
-| A mod with fixed pixels; one that multiplies by `ui_scale` | the first grows; the second reads 1 and does not grow twice | two small mods |
+| A mod with fixed pixels; one that multiplies by `ui_scale` | the first grows; the second reads 1 when it asks for `options.ui_scale`, and does not grow twice. One that takes the number out of the whole `options` table still gets the player's choice, as the options window does | two small mods |
 | Players with different settings, a recorded game | the simulation gets none of it: orders carry places in the world | one game under two plans, equal checksums |
 
 ## Decisions
@@ -279,11 +287,10 @@ It works with every kind of anti-aliasing. With an unlimited frame rate it never
 | No sign tells where the player sits | a television on a desk starts too large, a small one across the room too small | one change, kept for that kind |
 | macOS has no documented call for the connection | a large DisplayPort monitor is taken for a television | the entry in the registry was seen on one Mac with an Apple chip: read if there, never required |
 | A USB-C to HDMI adapter may look like DisplayPort on Windows; not tried | a television without "TV" in its name starts as today | one change |
-| Mirroring cannot be told on Wayland and Android; wireless displays were not examined | a start as at a desk | one change |
+| Mirroring cannot be told on Linux and Android; wireless displays were not examined | a start as at a desk | one change |
 | Android on a television: the app has no entry for a television's start screen; not tried there | not known | the rule's first line covers the size |
 | Android may letterbox or rescale the game after folding and offer a restart, which ends the match | a lost match; read in Android's documents, not tried | nothing, until part 8 |
-| Our own code and mods that mix pixels and units | panels in wrong places | the trial before part 6 |
-| Glass and layers that expect one image | wrong blur behind panels | the trial before part 7 |
+| Mods that mix pixels and units | panels in wrong places | the trial before part 6 found none in our own code, FAF's and four interface mods. Sizes that the engine draws on the map in pixels, as the economy overlay and painted lines, take the number of pixels from a hook of FAF's file |
 | A smaller Resolution and 3D below 100 % together | the world is enlarged twice, softer than once | never at the defaults |
 
 ## The way in parts
@@ -293,28 +300,28 @@ Each part is useful alone. "On `master`" names what is merged, "open" the pull r
 | Part | State | Needs | Issues |
 |---|---|---|---|
 | 1. Full screen covers its display again after another program changed the mode | on `master` | - | [#879](https://github.com/Draiget/scfa-re/issues/879) |
-| 2. macOS keeps its mode; Adaptive with a target; the display's real rates | in part on `master`: [#947](https://github.com/Draiget/scfa-re/pull/947); open: [#949](https://github.com/Draiget/scfa-re/pull/949) | - | [#876](https://github.com/Draiget/scfa-re/issues/876), [#877](https://github.com/Draiget/scfa-re/issues/877), [#962](https://github.com/Draiget/scfa-re/issues/962) |
-| 3. The names: registry, titles, texts, tests | not begun | - | [#1074](https://github.com/Draiget/scfa-re/issues/1074) |
-| 4. One holder of the sizes: display record, `ResolveScreen`, `ScreenSpaces` with fit, mouse and cursor | not begun; the branch has the last three | - | [#880](https://github.com/Draiget/scfa-re/issues/880), [#1043](https://github.com/Draiget/scfa-re/issues/1043) |
-| 5. The picture at Resolution on Windows and Linux: the display keeps its mode, the layout stays as it is | not begun; the branch has it | 4 | [#879](https://github.com/Draiget/scfa-re/issues/879) |
-| 6. Interface size in the engine, its start by the kind of display | not begun | 4, and its trial | [#455](https://github.com/Draiget/scfa-re/issues/455), [#667](https://github.com/Draiget/scfa-re/issues/667) |
-| 7. The interface after the fit, on every system at once | not begun | 5, 6, and its trial | - |
+| 2. macOS keeps its mode; Adaptive with a target; the display's real rates | on `master`, except that a computer does not start on Adaptive yet | - | [#876](https://github.com/Draiget/scfa-re/issues/876), [#877](https://github.com/Draiget/scfa-re/issues/877), [#962](https://github.com/Draiget/scfa-re/issues/962) |
+| 3. The names: registry, titles, texts, tests | on `master`; Resolution and Display mode are one row, Primary Adapter | - | [#1074](https://github.com/Draiget/scfa-re/issues/1074) |
+| 4. One holder of the sizes: display record, `ResolveScreen`, `ScreenSpaces` with fit, mouse and cursor | on `master`, except that Resolution and Display mode are one row, Primary Adapter | - | [#880](https://github.com/Draiget/scfa-re/issues/880), [#1043](https://github.com/Draiget/scfa-re/issues/1043) |
+| 5. The picture at Resolution on Windows and Linux: the display keeps its mode, the layout stays as it is | on `master` | 4 | [#879](https://github.com/Draiget/scfa-re/issues/879) |
+| 6. Interface size in the engine, its start by the kind of display | in part on `master`: the engine enlarges, except on touch screens; the start is the system's scale | 4 | [#455](https://github.com/Draiget/scfa-re/issues/455), [#667](https://github.com/Draiget/scfa-re/issues/667) |
+| 7. The interface after the fit | on `master` for Windows and Linux. macOS keeps the path of its own that #947 gave it, where a resolution is that of the 3D picture alone: there too the interface is sharp, and as large at every resolution. Android does not offer Resolution yet | 5, 6, and its trial | [#1113](https://github.com/Draiget/scfa-re/issues/1113) |
 | 8. Android: a window that may change, the safe area | not begun | 4 | - |
-| 9. 3D resolution above 100 %, with its ceiling | not begun | 2 | - |
+| 9. 3D resolution above 100 %, with its ceiling | on `master` | 2 | - |
 | 10. Interface resolution | not begun | 7, and its measured cost | - |
 
-**Resolution means the same everywhere from part 7 on.** Until then a smaller one also enlarges the interface on Windows and Linux, as the switched display does today, and on macOS it does not. Part 7 takes macOS off the path of its own that #947 gave it, and Android starts to offer Resolution.
+**A resolution no longer changes the size of the interface.** It did on Windows and Linux before part 7, as a switched display does. Two steps of that part are left: macOS off its own path, so that a smaller resolution saves the work of its effects too, and Resolution on Android, once its cost is measured.
 
 **Two trials come first, because each can stop a part:**
 
-- **Before part 6:** interface units of the window divided by 1.5, Lua's factor at 1. The edges of all controls must equal those of 2560x1440 at 100 %, with the most used mods.
-- **Before part 7:** a 2560x1440 picture on a 4K display, the fit called before stage 6 of the frame. Expected: the same layout, with sharp text. If the glass or the layers break beyond repair, part 5 stays as it is.
+- **Before part 6:** interface units of the window divided by 1.5, Lua's factor at 1. The edges of all controls must equal those of 2560x1440 at 100 %, with the most used mods. **It holds:** in the menus no edge differs (3,054 to 4,858 controls a page). In a match, also with four interface mods, no size differs, and only the windows a player places (chat, minimap), which stay at their saved pixels, and rows sorted by the computer players' random names are elsewhere.
+- **Before part 7:** a 2560x1440 picture on a 4K display, the fit called before stage 6 of the frame. Expected: the same layout, with sharp text. **It holds**, tried with a picture of half the window's size in a window 3840 pixels wide: in the menus (3,107 controls) and in a match (862) every control stands where it does without a smaller picture, except rows with the computer players' random names, and text is as sharp. The glass look, a picture with bars beside it, Direct3D 11 and Vulkan give the same. What is drawn on the map stays a part of the picture, the minimap's map too: strategic icons and life bars are enlarged with it. Drawing the interface in the window's pixels costs a GTX 1060 0.37 ms a frame there.
 
 ## What keeps it so
 
 | Check | Turns red when |
 |---|---|
-| Names, over all options | a title disagrees with its row's quantity, or says "scale" |
+| Names, over all rows of ours, in every language: `OptionNames` in [`VisualPresetRegistryTests.cpp`](../../tests/render/VisualPresetRegistryTests.cpp), `EveryRowBuiltInLuaSaysWhatItChanges`, `NoTitleSaysScaleInAnyLanguage` | a title disagrees with its row's quantity, or says "scale" |
 | Independence: each setting through all its values, the others fixed, on every real case | the plan changes in more than that one quantity |
 | Real effect: a panel and a line of text drawn unseen and read back | another Resolution moves an edge on the display, or another Interface size changes the 3D image |
 | There and back: each pair of spaces | a unit comes back as another |

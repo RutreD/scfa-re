@@ -17,7 +17,9 @@ namespace
 {
   using scfa::headless::DigestSyncValue;
 
-  /** `LuaObject::ToByteStream`'s encoding, by hand. */
+  /**
+   * `LuaObject::ToByteStream`'s encoding, by hand.
+   */
   class CValue
   {
   public:
@@ -79,7 +81,9 @@ namespace
     std::vector<std::uint8_t> mBytes;
   };
 
-  /** `Sync.ChatMessages` of a resource transfer, as FAF's sim writes one, with `address` in its arguments. */
+  /**
+   * `Sync.ChatMessages` of a resource transfer, as FAF's sim writes one, with `address` in its arguments.
+   */
   [[nodiscard]] std::uint64_t TransferChat(
     const std::string_view address
   )
@@ -141,7 +145,9 @@ TEST(
   differ("table: 21399C08", "function: 21399C08");
 }
 
-// Lua writes a table's entries in hash order, and a key holding an address is ordered by its digits.
+/**
+ * Lua writes a table's entries in hash order, and a key holding an address is ordered by its digits.
+ */
 TEST(
   StateDigest,
   EntriesCountInAnyOrder
@@ -184,7 +190,9 @@ TEST(
   );
 }
 
-// Bytes that are not one value are digested as they are, so they still tell two streams apart.
+/**
+ * Bytes that are not one value are digested as they are, so they still tell two streams apart.
+ */
 TEST(
   StateDigest,
   MalformedAndTrailingBytesStillCount

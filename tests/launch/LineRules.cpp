@@ -89,7 +89,9 @@ namespace
     return command == "file" && !std::regex_search(text, changes) ? "" : text;
   }
 
-  /** Whether a program only answers a question: what is not named here may do more. */
+  /**
+   * Whether a program only answers a question: what is not named here may do more.
+   */
   bool Asks(
     const std::string& deed
   )
@@ -103,14 +105,23 @@ namespace
     ) {
       return true;
     }
+    // The file on which _scfa_no_locks tried it.
+    if (std::regex_search(deed, std::regex(R"(^file REMOVE_RECURSE \S*/scfa-lock-[0-9a-f]{12}\])"))) {
+      return true;
+    }
     static const std::regex questions(
       R"(^execute_process COMMAND (\S*cmake(\.exe)? -E env (\w+=\S* )+)?()"
       R"(\S*cmake(\.exe)? -E (echo|cat|sleep) )"
       R"(|(\S*/)?(nproc|id|ps|df|du|stat|lsof|uname|getconf|sysctl|vm_stat|sw_vers|tasklist|xcode-select)(\.exe)? )"
       R"(|sh \S*linux-programs\.sh )" // reads /proc
       R"(|powershell (?!.*(SetValue|Start-|Stop-|Remove-|Set-)).*(Get-CimInstance Win32_Process|::IsProcessorFeaturePresent))"
+      // scfa_program_in of cmake/launch/systems/windows.cmake gives a folder its own name, which fails while someone
+      // works in it
+      R"(|cmd /d /v:on /c ren !SCFA_FROM! !SCFA_TO! )"
       R"(|xcrun .*--(find|show-))"
-      R"(|find (?!.*( -delete| rm )))"
+      R"(|(/\S*/)?find(\.exe)? (?!.*( -delete| rm )))"
+      // _scfa_no_locks of cmake/ScfaLock.cmake: whether Windows has locks in a folder, tried on a file of a random name
+      R"(|\S*cmake(\.exe)? -P \S*/cmake/ScfaLock\.cmake -- \S*/scfa-lock-[0-9a-f]{12} RESULT_VARIABLE )"
       R"(|git (-[cC] \S+ )*(--exec-path|rev-parse|remote --verbose|merge-base|ls-files|diff|describe|show|status|log|check-attr|ls-tree|cat-file|rev-list) )"
       R"(|\S+ --version )"
       R"(|.*scfa-launch(\.cmake)?( --)? --show ))"
@@ -120,7 +131,9 @@ namespace
     return std::regex_search(std::regex_replace(deed, folders, "/"), questions);
   }
 
-  /** What a dry run of <words> starts or writes that is no question. */
+  /**
+   * What a dry run of <words> starts or writes that is no question.
+   */
   std::set<std::string> Starts(
     const std::string& words
   )
@@ -189,8 +202,10 @@ TEST(
   EXPECT_TRUE(Read("near").contains("is not refused with `Is it --dry-run?`"));
 }
 
-// `with <pull requests>` is read in one place for every command. One that cannot take it has to say what to type, else
-// the reader hands the words on and the command makes something else of them.
+/**
+ * `with <pull requests>` is read in one place for every command. One that cannot take it has to say what to type, else
+ * the reader hands the words on and the command makes something else of them.
+ */
 namespace
 {
   std::set<std::string> CommandsWithoutAnAnswer(
@@ -218,7 +233,9 @@ namespace
 
 namespace
 {
-  // Behind `with 947` a hint is typed with it again, so one that names a command without it would be refused.
+  /**
+   * Behind `with 947` a hint is typed with it again, so one that names a command without it would be refused.
+   */
   std::set<std::string> HintsThatWouldBeRefused(
     const rules::Texts& texts
   )
@@ -283,7 +300,9 @@ TEST(
   EXPECT_EQ(CommandsWithoutAnAnswer(table + "\nset(SCFA_WITHOUT_play \"\")\n"), std::set<std::string>{"play"});
 }
 
-// The reader keeps the flags in the order in which they stand, so a command could make something of that.
+/**
+ * The reader keeps the flags in the order in which they stand, so a command could make something of that.
+ */
 TEST(
   LineRules,
   TheOrderOfFlagsChangesNoStep
@@ -299,7 +318,9 @@ TEST(
     {"build dev game", {"--target linux-x64", "-DONE=1", "-DTWO=2"}, "cmake --build"},
     {"test dev server", {"--target linux-x64", "-R lua", "-j 3", "-LE slow"}, "ctest"},
     {"test release replays 28013263", {"--target linux-x64", "--from 1325", "--to 1345"}, "28013263"},
+    {"test release replays 28013263", {"--target linux-x64", "--views packets"}, "--compare packets"},
     {"play release game", {"--target linux-x64", "--processor any"}, "scfa_client"},
+    {"play dev server", {"--map scmp_009", "--ais 3", "--target linux-x64"}, "/ownserver scmp_009 3"},
     {"package game", {"--target linux-x64", "--version 1.2.3", "--processor x86-64"}, "cmake --build"},
   };
   for (const Case& one : cases) {
@@ -349,6 +370,7 @@ TEST(
     "test memory",
     "test races",
     "test coverage",
+    "test shipped",
     "play release",
     "debug debug",
     "perf",
@@ -387,6 +409,8 @@ TEST(
         R"("git","-c;a=b","fetch;--quiet")",
         R"("git","checkout","x")",
         R"("find","tmp","-delete")",
+        R"("C:/Program Files/Git//usr/bin/find.exe","tmp","-delete")",
+        R"("C:/x/cmake.exe","-P","C:/x/cmake/ScfaLock.cmake","--","C:/x/locks/dev")",
         R"("cmake","-E","rm","-rf","x")",
         R"("cmake","-E","env","LC_ALL=C","ninja","all")",
         R"("powershell","-Command","Get-CimInstance Win32_Process | Stop-Process")",
@@ -400,6 +424,16 @@ TEST(
   EXPECT_TRUE(Asks(run(R"("C:/Program Files/CMake/bin/cmake.exe","-E","echo","x")")));
   EXPECT_FALSE(Asks(run(R"("C:/Program Files/CMake/bin/cmake.exe","--build","x")")));
   EXPECT_TRUE(Asks(run(R"("C:/Program Files/Git//usr/bin/stat.exe","-c","%h","x")")));
+  EXPECT_TRUE(Asks(run(R"("C:/Program Files/Git//usr/bin/find.exe","C:/x/downloads","-links","1")")));
+  EXPECT_TRUE(
+    Asks(run(R"("C:/x/cmake.exe","-P","C:/x/cmake/ScfaLock.cmake","--","C:/x/locks/scfa-lock-0123456789ab")"))
+  );
+  for (const auto& [name, asks] :
+       {std::pair{"scfa-lock-0123456789ab", true}, {"dev", false}, {"scfa-lock-1/dev", false}}) {
+    const std::string removed =
+      Deed(R"({"args":["REMOVE_RECURSE","C:/x/locks/)" + std::string(name) + R"("],"cmd":"file","file":"x"})");
+    EXPECT_TRUE(!removed.empty() && Asks(removed) == asks) << removed;
+  }
   // `clean` asks which programs run out of a build folder, on each system in its way.
   EXPECT_TRUE(Asks(run(R"("cmake","-E","env","LC_ALL=en_US.UTF-8","/usr/sbin/lsof","-w")")));
   EXPECT_TRUE(Asks(run(R"("sh","cmake/launch/systems/linux-programs.sh","build/x")")));

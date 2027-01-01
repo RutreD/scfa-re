@@ -10,33 +10,41 @@ namespace moho
    * The engine exposes the whole range-ring pass through seven console
    * variables that are bound to these globals by the static-initialiser
    * registrations in `RangeRendererStartupRegistrations.cpp`.
-   *
-   * Reader map:
    */
 
-  /** Draw range rings for the current selection. */
+  /**
+   * Draw range rings for the current selection.
+   */
   extern bool range_RenderSelected;
 
-  /** Draw range rings for the hovered/highlighted unit. */
+  /**
+   * Draw range rings for the hovered/highlighted unit.
+   */
   extern bool range_RenderHighlighted;
 
-  /** Draw range rings for the pending build placement. */
+  /**
+   * Draw range rings for the pending build placement.
+   */
   extern bool range_RenderBuild;
 
-  /** Fill ring interiors instead of drawing outlines only. */
+  /**
+   * Fill ring interiors instead of drawing outlines only.
+   */
   extern bool range_Fill;
 
-  /** Inner ring thickness coefficient (default 1/1024). */
+  /**
+   * Inner ring thickness coefficient (default 1/1024).
+   */
   extern float range_InnerThicknessCoeff;
 
-  /** Outer ring thickness coefficient (default 1/1024). */
+  /**
+   * Outer ring thickness coefficient (default 1/1024).
+   */
   extern float range_OuterThicknessCoeff;
 
-  /** Master enable for the range-ring viewport pass. */
   /**
-   * It exists so a UI mod can ask for the engine's real ring geometry to be
-   * drawn at the cursor for the current selection, which the original only ever
-   * does for a building being placed (`range_RenderBuild`).
+   * Draws the current selection's rings at the cursor, so that a UI mod can ask for the engine's real ring geometry
+   * there, as `range_RenderBuild` gives it for a building being placed.
    */
   extern bool range_RenderSelectedAtCursor;
 
@@ -92,8 +100,10 @@ namespace moho
    */
   extern bool range_ViewCull;
 
-  /** Merge allied Radar, Sonar, Omni, and CounterIntel range rings into active overlays (0=off, 1=buildings,
-   * 2=all). */
+  /**
+   * Merge allied Radar, Sonar, Omni, and CounterIntel range rings into active overlays (0=off, 1=buildings,
+   * 2=all).
+   */
   extern int range_RenderAlliedIntel;
 
   extern bool ren_Ranges;

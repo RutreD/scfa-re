@@ -13,11 +13,15 @@ namespace fa::x87::detail
   {
     constexpr Reg kLog2E = Rom(0x5, 0xc551d94ae0bf85de, 0);
 
-    /// The terms after v log2(e) of log2(m / c), v = 2 (m - c) / (m + c).
+    /**
+     * The terms after v log2(e) of log2(m / c), v = 2 (m - c) / (m + c).
+     */
     constexpr Reg kLogNear[3] =
       {Rom(0x7, 0xb1c2770e81287c11, -4), Rom(0x4, 0x9ddb14064a5d30bd, -6), Rom(0x6, 0x98879b87934f12e0, -9)};
 
-    /// The terms after z of log2(x), z = 2 log2(e) (x - 1) / (x + 1), relative to z: 7/8 < x < 9/8.
+    /**
+     * The terms after z of log2(x), z = 2 log2(e) (x - 1) / (x + 1), relative to z: 7/8 < x < 9/8.
+     */
     constexpr Reg kLogSeries[6] = {
       Rom(0x5, 0x1ff4ffeb20ed1749, -5),
       Rom(0x5, 0xe8cd07eb1827434a, -9),
@@ -27,7 +31,9 @@ namespace fa::x87::detail
       Rom(0x7, 0xdadd4ea3c3fee620, -23)
     };
 
-    /// log2(c) for c = 65/64, 67/64, ..., 127/64: 40 bits, then what they leave.
+    /**
+     * log2(c) for c = 65/64, 67/64, ..., 127/64: 40 bits, then what they leave.
+     */
     constexpr Reg kLogLeading[32] = {
       Rom(0x5, 0xb9e5a170b8000000, -6), Rom(0x4, 0x3ace27e8a8000000, -4), Rom(0x6, 0xf210902b68000000, -4),
       Rom(0x4, 0xcaba789e28000000, -3), Rom(0x6, 0x130af40bc0000000, -3), Rom(0x7, 0x527b930c98000000, -3),
@@ -58,7 +64,9 @@ namespace fa::x87::detail
                                       Rom(0x5, 0x077f1f5f0cc82aab, -42),       Rom(0x5, 0x007eeaa99f8ef14d, -45),
                                       Rom(0x4, 0xa83eb6e0f93f7a44, -42),       Rom(0x4, 0x66c525173dae9cf5, -44)};
 
-    /// log2(x) for finite positive x other than 1, truncated to 67 bits.
+    /**
+     * log2(x) for finite positive x other than 1, truncated to 67 bits.
+     */
     [[nodiscard]] inline Reg Log2(
       const Reg& x
     ) noexcept
@@ -85,7 +93,9 @@ namespace fa::x87::detail
       return AddTruncate(AddTruncate(exponent, kLogLeading[index]), AddTruncate(kLogTrailing[index], series));
     }
 
-    /// y * log2(x) for finite nonzero y and finite positive x other than 1.
+    /**
+     * y * log2(x) for finite nonzero y and finite positive x other than 1.
+     */
     [[nodiscard]] inline Ext TimesLog2(
       const Ext& y,
       const Ext& x
@@ -95,7 +105,9 @@ namespace fa::x87::detail
     }
   } // namespace microcode
 
-  /// fyl2x: y * log2(x) as one operation, with Intel's values for the special operands.
+  /**
+   * fyl2x: y * log2(x) as one operation, with Intel's values for the special operands.
+   */
   [[nodiscard]] inline Ext Fyl2x(
     const Ext& y,
     const Ext& x

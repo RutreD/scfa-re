@@ -41,5 +41,5 @@ expect:
     - { uids: [1, 2, 3], pattern: 'SAVE: multiplayer save vote \d+ ended: A player said no' }
   logsAbsent:
     - { uids: [1, 2, 3], pattern: 'SAVE: multiplayer save [0-9a-f]+ at beat' }
-    - { uids: [1, 2, 3], pattern: 'checksum does not match|mismatched' }
+    - { uids: [1, 2, 3], pattern: 'checksum does not match|[1-9][0-9]* mismatched' }
     - { uids: [1, 2, 3], pattern: '(Error running|Failure while running|Failed to run) .*savevote|Evaluating LazyVar failed|Could not evaluate LazyVar' }

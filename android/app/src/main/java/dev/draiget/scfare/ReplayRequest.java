@@ -7,7 +7,9 @@ import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The subset of the Android launcher protocol that can start a replay. */
+/**
+ * The subset of the Android launcher protocol that can start a replay.
+ */
 final class ReplayRequest {
     static final String CLIENT = "com.faforever.rustclient";
     static final String EXTRA = "dev.draiget.scfare.extra.";
@@ -19,7 +21,17 @@ final class ReplayRequest {
 
     private ReplayRequest() {}
 
-    /** Read the assignment GameFiles.writeFaPath wrote, without executing Lua. */
+    /**
+     * The released client always. A debug build of this app also takes a client signed with its own key, so that a
+     * developer can try both together; a release build never does, whichever key it is signed with.
+     */
+    static boolean trusted(boolean releasedClient, boolean debugBuild, boolean sameSigner) {
+        return releasedClient || (debugBuild && sameSigner);
+    }
+
+    /**
+     * Read the assignment GameFiles.writeFaPath wrote, without executing Lua.
+     */
     static String version(String faPath) {
         Matcher match = VERSION.matcher(faPath);
         return match.find() ? match.group(1) : "";
@@ -48,7 +60,9 @@ final class ReplayRequest {
         return port > 0 && port <= 65535;
     }
 
-    /** Copies at most `limit` bytes and returns the first one, which tells FAF's format from the game's. */
+    /**
+     * Copies at most `limit` bytes and returns the first one, which tells FAF's format from the game's.
+     */
     static int copy(InputStream input, OutputStream output, int limit) throws IOException {
         byte[] buffer = new byte[65536];
         int total = 0;
@@ -69,12 +83,16 @@ final class ReplayRequest {
         return first;
     }
 
-    /** FAF's vault replays start with a JSON header line, and the engine decodes them only by their .fafreplay name. */
+    /**
+     * FAF's vault replays start with a JSON header line, and the engine decodes them only by their .fafreplay name.
+     */
     static String cacheName(int firstByte) {
         return firstByte == '{' ? "client.fafreplay" : "client.scfareplay";
     }
 
-    /** Only the most recent request from the signed client can start a game. */
+    /**
+     * Only the most recent request from the signed client can start a game.
+     */
     static final class Token {
         private String token;
         private long issued;

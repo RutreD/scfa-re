@@ -4,11 +4,11 @@
 
 #include <cstddef>
 #include <memory>
-#include <new>
 #include <typeinfo>
 
 #include "moho/task/CCommandTask.h"
 #include "moho/unit/tasks/CUnitPodAssist.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -69,8 +69,7 @@ namespace moho
 
   scfa::RRef CUnitPodAssistTypeInfo::NewRef()
   {
-    auto* const object = new (std::nothrow) moho::CUnitPodAssist();
-    return MakeCUnitPodAssistRef(object);
+    return scfa::NewObjectRef<moho::CUnitPodAssist>();
   }
 
   scfa::RRef CUnitPodAssistTypeInfo::CtrRef(

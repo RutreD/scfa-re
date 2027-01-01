@@ -48,7 +48,9 @@ namespace moho
     fa::string mType;
     float mDamageRadius;
     float mDamage;
-    // Saved and loaded with the object; nothing else reads them.
+    /**
+     * Saved and loaded with the object; nothing else reads them.
+     */
     float mUnusedSaveFloat0;
     float mUnusedSaveFloat1;
 

@@ -11,8 +11,10 @@
 
 namespace fa::x87::detail
 {
-  /// Rounds m (bit 127 the leading position) to its top `bits` bits, nearest-even; `sticky` stands for nonzero bits
-  /// below m. Returns true when rounding up carried out of bit 127 (m is then 2^127, one binade up).
+  /**
+   * Rounds m (bit 127 the leading position) to its top `bits` bits, nearest-even; `sticky` stands for nonzero bits
+   * below m. Returns true when rounding up carried out of bit 127 (m is then 2^127, one binade up).
+   */
   [[nodiscard]] constexpr bool RoundTopBits(
     u128& m,
     const int bits,
@@ -35,8 +37,10 @@ namespace fa::x87::detail
     return false;
   }
 
-  /// The register value sign * m * 2^(exp - 127) (plus a sticky remainder below m), rounded to `bits` significant
-  /// bits within the extended exponent range: an arithmetic result under precision control.
+  /**
+   * The register value sign * m * 2^(exp - 127) (plus a sticky remainder below m), rounded to `bits` significant
+   * bits within the extended exponent range: an arithmetic result under precision control.
+   */
   [[nodiscard]] inline Ext Round(
     const bool negative,
     std::int32_t exp,
@@ -68,7 +72,9 @@ namespace fa::x87::detail
     return Finite(negative, exp, sig);
   }
 
-  /// frndint under round-to-nearest: the nearest integer, ties to even; exact.
+  /**
+   * frndint under round-to-nearest: the nearest integer, ties to even; exact.
+   */
   [[nodiscard]] inline Ext RoundToInteger(
     const Ext& a
   ) noexcept

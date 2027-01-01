@@ -3,6 +3,7 @@
 #include "remote/wire/Roster.h"
 #include "remote/wire/WireFloat.h"
 
+#include <algorithm>
 #include <bit>
 
 // Added in our engine implementation, server mode: see Roster.h.
@@ -11,6 +12,8 @@ namespace scfa::remote::wire
 {
   namespace
   {
+    constexpr std::uint32_t kMaxAwaySeconds = 24u * 3600u;
+
     [[nodiscard]] std::uint32_t ZigZag(
       const std::int32_t value
     ) noexcept
@@ -62,7 +65,8 @@ namespace scfa::remote::wire
     return index == other.index && name == other.name && ownerId == other.ownerId && sources == other.sources &&
       simRate == other.simRate && FloatToWire(ping) == FloatToWire(other.ping) &&
       FloatToWire(quiet) == FloatToWire(other.quiet) && FloatToWire(behind) == FloatToWire(other.behind) &&
-      connected == other.connected && ejectedBy == other.ejectedBy;
+      connected == other.connected && ejectedBy == other.ejectedBy && away == other.away &&
+      awaySeconds == other.awaySeconds;
   }
 
   bool SRoster::operator==(
@@ -96,6 +100,15 @@ namespace scfa::remote::wire
     writer.WriteVarUint(static_cast<std::uint32_t>(entries.size()));
     for (const SRosterEntry& entry : entries) {
       writer.WriteFloatExact(entry.behind);
+    }
+    // Who is away, the same way after the lags: 0, or 1 + twice the seconds left + 1 more on the way back.
+    writer.WriteVarUint(static_cast<std::uint32_t>(entries.size()));
+    for (const SRosterEntry& entry : entries) {
+      const std::uint32_t returning = entry.away == SRosterEntry::EAway::Returning ? 1u : 0u;
+      writer.WriteVarUint(
+        entry.away == SRosterEntry::EAway::None ? 0u
+                                                : 1u + 2u * std::min(entry.awaySeconds, kMaxAwaySeconds) + returning
+      );
     }
   }
 
@@ -146,6 +159,21 @@ namespace scfa::remote::wire
       }
       for (SRosterEntry& entry : roster.entries) {
         entry.behind = reader.ReadFloatExact();
+      }
+      if (!reader.Ok()) {
+        return std::nullopt;
+      }
+    }
+    if (reader.BitsLeft() >= 8u) {
+      const std::uint32_t aways = reader.ReadVarUint();
+      if (!reader.Ok() || aways != roster.entries.size()) {
+        return std::nullopt;
+      }
+      for (SRosterEntry& entry : roster.entries) {
+        if (const std::uint32_t value = reader.ReadVarUint(); value != 0u) {
+          entry.away = (value - 1u) % 2u != 0u ? SRosterEntry::EAway::Returning : SRosterEntry::EAway::Lost;
+          entry.awaySeconds = std::min((value - 1u) / 2u, kMaxAwaySeconds);
+        }
       }
       if (!reader.Ok()) {
         return std::nullopt;

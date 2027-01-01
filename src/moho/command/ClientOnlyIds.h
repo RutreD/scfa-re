@@ -33,8 +33,10 @@ namespace moho
     return target.mType == EAiTargetType::AITARGET_Entity && IsClientOnlyUnitId(target.mEnt);
   }
 
-  /// `entities` without its client-only unit ids: `entities` itself when it has none, else a filtered copy in
-  /// `storage`.
+  /**
+   * `entities` without its client-only unit ids: `entities` itself when it has none, else a filtered copy in
+   * `storage`.
+   */
   [[nodiscard]] inline const BVSet<EntId, EntIdUniverse>& WithoutClientOnlyUnits(
     const BVSet<EntId, EntIdUniverse>& entities,
     BVSet<EntId, EntIdUniverse>& storage
@@ -69,7 +71,9 @@ namespace moho
     {
       std::mutex mutex;
       std::vector<std::int32_t> ids;
-      /// Client-only units alive now (their ids are in the client-only range).
+      /**
+       * Client-only units alive now (their ids are in the client-only range).
+       */
       std::vector<std::uint32_t> units;
     };
 
@@ -100,7 +104,9 @@ namespace moho
     std::erase(registry.ids, commandId);
   }
 
-  /// A client-only unit made (its id named in Lua arguments is then dropped with the callback) or gone.
+  /**
+   * A client-only unit made (its id named in Lua arguments is then dropped with the callback) or gone.
+   */
   inline void RegisterClientOnlyUnit(
     const std::uint32_t unitId
   )
@@ -121,8 +127,10 @@ namespace moho
     std::erase(registry.units, unitId);
   }
 
-  /// Whether `unitId` is a client-only unit alive now: the test for ids read out of Lua arguments, where a
-  /// number in the client-only range may be anything else.
+  /**
+   * Whether `unitId` is a client-only unit alive now: the test for ids read out of Lua arguments, where a
+   * number in the client-only range may be anything else.
+   */
   [[nodiscard]] inline bool IsLiveClientOnlyUnit(
     const std::uint32_t unitId
   )

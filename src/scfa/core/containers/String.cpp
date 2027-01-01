@@ -1,13 +1,15 @@
 // scfa-re: Supreme Commander: Forged Alliance engine reconstruction.
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "String.h"
+#include "platform/NumberText.h"
 
 #include <utility>
 #include <cstdarg>
+#include <algorithm>
 #include <cstring>
 #include <string_view>
 
-#if SCFA_PLATFORM_WINDOWS
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
 #include <Windows.h>
 #endif
 using namespace scfa;
@@ -116,133 +118,171 @@ fa::string scfa::STR_Utf8SubString(
   return fa::string{start, static_cast<std::size_t>(str - start)};
 }
 
+namespace
+{
+  constexpr char32_t kLastCodePoint = 0x10FFFF;
+  constexpr char32_t kNoCodePoint = 0xFFFD; // what stands for a value that is no code point
+} // namespace
+
 /**
- * Encodes one wide character to UTF-8 (1-3 bytes) when `limit` permits and
- * returns the next write position; otherwise returns the original `dest`.
+ * Changed in our engine implementation: up to four bytes, for every code point. Half of a surrogate pair keeps its
+ * three-byte form, as a file name of Windows can have one alone.
  */
 char* scfa::STR_EncodeUtf8Char(
   char* dest,
-  const wchar_t chr,
+  char32_t chr,
   const char* limit
 )
 {
-  if (chr >= 0x80) {
-    if (chr >= 0x800) {
-      if (!limit || dest + 3 <= limit) {
-        dest[0] = (chr >> 12) | 0xE0;
-        dest[1] = ((chr >> 6) & 0x3F) | 0x80;
-        dest[2] = (chr & 0x3F) | 0x80;
-        return dest + 3;
-      }
-    } else if (!limit || dest + 2 <= limit) {
-      dest[0] = (chr >> 6) | 0xC0;
-      dest[1] = (chr & 0x3F) | 0x80;
-      return dest + 2;
+  if (chr < 0x80) {
+    if (!limit || dest + 1 <= limit) {
+      dest[0] = static_cast<char>(chr);
+      return dest + 1;
     }
-  } else if (!limit || dest + 1 <= limit) {
-    dest[0] = chr;
-    return dest + 1;
+    return dest;
   }
-  return dest;
+  if (chr > kLastCodePoint) {
+    chr = kNoCodePoint;
+  }
+  const int size = chr < 0x800 ? 2 : (chr < 0x10000 ? 3 : 4);
+  if (limit && dest + size > limit) {
+    return dest;
+  }
+  for (int byte = size - 1; byte > 0; --byte) {
+    dest[byte] = static_cast<char>((chr & 0x3F) | 0x80);
+    chr >>= 6;
+  }
+  dest[0] = static_cast<char>(chr | (0xF00u >> size)); // 110x xxxx, 1110 xxxx, 1111 0xxx
+  return dest + size;
 }
 
 /**
- * Decodes one UTF-8 sequence and returns the pointer advanced past consumed
- * bytes, preserving binary continuation-byte validation behavior.
+ * Changed in our engine implementation: every code point, where a character of four bytes lost its first three bits.
+ * A sequence that is cut short gives what was read of it, and the next one starts at the byte that did not fit.
  */
 const char* scfa::STR_DecodeUtf8Char(
   const char* str,
-  wchar_t& dest
+  char32_t& dest
 )
 {
-  const char* cursor = str + 1;
-  const signed char leadSigned = static_cast<signed char>(*str);
-  const unsigned char lead = static_cast<unsigned char>(*str);
-
-  wchar_t codepoint = static_cast<wchar_t>(leadSigned);
-  if ((lead & 0x80u) != 0u) {
-    if ((lead & 0xE0u) == 0xC0u) {
-      codepoint = static_cast<wchar_t>((lead & 0x1Fu) << 6);
-    } else {
-      if ((lead & 0xF0u) == 0xE0u) {
-        codepoint = static_cast<wchar_t>((lead & 0x0Fu) << 12);
-      } else {
-        if ((lead & 0xF8u) != 0xF0u) {
-          dest = codepoint;
-          return cursor;
-        }
-
-        codepoint = 0;
-        const unsigned char c2 = static_cast<unsigned char>(*cursor);
-        if ((c2 & 0xC0u) != 0x80u) {
-          dest = codepoint;
-          return cursor;
-        }
-
-        codepoint = static_cast<wchar_t>((c2 & 0x3Fu) << 12);
-        cursor = str + 2;
-      }
-
-      const unsigned char c3 = static_cast<unsigned char>(*cursor);
-      if ((c3 & 0xC0u) != 0x80u) {
-        dest = codepoint;
-        return cursor;
-      }
-
-      codepoint = static_cast<wchar_t>(codepoint | ((c3 & 0x3Fu) << 6));
-      ++cursor;
-    }
-
-    const unsigned char c4 = static_cast<unsigned char>(*cursor);
-    if ((c4 & 0xC0u) == 0x80u) {
-      codepoint = static_cast<wchar_t>(codepoint | (c4 & 0x3Fu));
-      ++cursor;
-    }
+  const unsigned char lead = static_cast<unsigned char>(*str++);
+  if (lead < 0x80) {
+    dest = lead;
+    return str;
   }
 
-  dest = codepoint;
-  return cursor;
+  char32_t codePoint = 0;
+  const auto takes = [&](const int shift) {
+    const unsigned char next = static_cast<unsigned char>(*str);
+    if ((next & 0xC0) != 0x80) {
+      return false;
+    }
+    codePoint |= static_cast<char32_t>(next & 0x3F) << shift;
+    ++str;
+    return true;
+  };
+  if ((lead & 0xE0) == 0xC0) {
+    codePoint = static_cast<char32_t>(lead & 0x1F) << 6;
+    (void)takes(0);
+  } else if ((lead & 0xF0) == 0xE0) {
+    codePoint = static_cast<char32_t>(lead & 0x0F) << 12;
+    (void)(takes(6) && takes(0));
+  } else if ((lead & 0xF8) == 0xF0) {
+    codePoint = static_cast<char32_t>(lead & 0x07) << 18;
+    (void)(takes(12) && takes(6) && takes(0));
+  } else {
+    dest = 0xFF00u | lead; // no first byte of a character; the letter that a 16-bit build has always made of it
+    return str;
+  }
+  dest = codePoint > kLastCodePoint ? kNoCodePoint : codePoint;
+  return str;
 }
 
-/**
- * Encodes one wide-character string as UTF-8 via `STR_EncodeUtf8Char`,
- * appending each codepoint until the terminating NUL.
- */
-fa::string scfa::STR_WideToUtf8(
-  const wchar_t* str
+template <class Unit>
+fa::string scfa::STR_UnitsToUtf8(
+  const Unit* str
 )
 {
   fa::string builder{};
   if (str != nullptr) {
     char buff[4];
-    for (wchar_t c = *str; c; c = *++str) {
-      const char* end = STR_EncodeUtf8Char(buff, c, &buff[sizeof(buff)]);
+    while (*str) {
+      char32_t codePoint = static_cast<char32_t>(*str++);
+      if constexpr (sizeof(Unit) == sizeof(char16_t)) {
+        if ((codePoint & 0xFC00) == 0xD800 && (*str & 0xFC00) == 0xDC00) {
+          codePoint = 0x10000 + ((codePoint & 0x3FF) << 10) + (static_cast<char32_t>(*str++) & 0x3FF);
+        }
+      }
+      const char* const end = STR_EncodeUtf8Char(buff, codePoint, buff + sizeof(buff));
       builder.append(buff, end - buff);
     }
   }
   return builder;
 }
 
-/**
- * Decodes a UTF-8 byte string into a wide-character string via `STR_DecodeUtf8Char`, appending each codepoint until the
- * terminating NUL.
- */
-std::wstring scfa::STR_Utf8ToWide(
+template <class Unit>
+std::basic_string<Unit> scfa::STR_Utf8ToUnits(
   StrArg str
 )
 {
-  std::wstring builder{};
+  std::basic_string<Unit> builder{};
   if (str == nullptr) {
     return builder;
   }
-  wchar_t c;
-  for (str = STR_DecodeUtf8Char(str, c); c; str = STR_DecodeUtf8Char(str, c)) {
-    builder.append(1, c);
+  char32_t codePoint = 0;
+  for (str = STR_DecodeUtf8Char(str, codePoint); codePoint; str = STR_DecodeUtf8Char(str, codePoint)) {
+    const CodePointUnits<Unit> units{codePoint};
+    builder.append(units.data, units.count);
   }
   return builder;
 }
 
-#if SCFA_PLATFORM_WINDOWS
+/**
+ * wchar_t has one of the two sizes on each system, and the tests run both on every one.
+ */
+template fa::string scfa::STR_UnitsToUtf8(const char16_t*);
+template fa::string scfa::STR_UnitsToUtf8(const char32_t*);
+template std::u16string scfa::STR_Utf8ToUnits<char16_t>(StrArg);
+template std::u32string scfa::STR_Utf8ToUnits<char32_t>(StrArg);
+
+fa::string scfa::STR_WideToUtf8(
+  const wchar_t* str
+)
+{
+  return STR_UnitsToUtf8(str);
+}
+
+std::wstring scfa::STR_Utf8ToWide(
+  StrArg str
+)
+{
+  return STR_Utf8ToUnits<wchar_t>(str);
+}
+
+#if SCFA_PLATFORM_WINDOWS // system/files-and-paths#text-of-a-path
+namespace
+{
+  /**
+   * Whether each character of the text is as STR_EncodeUtf8Char writes it.
+   */
+  bool IsOurUtf8(
+    const char* str
+  )
+  {
+    while (*str != '\0') {
+      char32_t codePoint = 0;
+      const char* const next = scfa::STR_DecodeUtf8Char(str, codePoint);
+      char bytes[4];
+      const char* const end = scfa::STR_EncodeUtf8Char(bytes, codePoint, bytes + sizeof(bytes));
+      if (!std::equal(str, next, static_cast<const char*>(bytes), end)) {
+        return false;
+      }
+      str = next;
+    }
+    return true;
+  }
+} // namespace
+
 std::wstring scfa::STR_PathTextToWide(
   StrArg str
 )
@@ -255,6 +295,11 @@ std::wstring scfa::STR_PathTextToWide(
   DWORD flags = MB_ERR_INVALID_CHARS;
   int count = ::MultiByteToWideChar(codePage, flags, str, bytes, nullptr, 0);
   if (count <= 0) {
+    // Halves of a surrogate pair, each in three bytes, are no UTF-8 for Windows. STR_WideToUtf8 writes a lone one so,
+    // as Windows allows it in a name, and wrote both of a pair so before.
+    if (IsOurUtf8(str)) {
+      return STR_Utf8ToWide(str);
+    }
     codePage = CP_ACP;
     flags = 0;
     count = ::MultiByteToWideChar(codePage, flags, str, bytes, nullptr, 0);
@@ -496,6 +541,16 @@ int scfa::STR_CompareNoCase(
   return _stricmp(lhs, rhs);
 }
 
+/**
+ * GUARDED(sim-parity): the files of a folder come in one order.
+ * - **Place:**
+ *   https://github.com/Draiget/scfa-re/blob/master/docs/platforms/system/files-and-paths.md#order-of-a-folder
+ * - **Differs:** NTFS sorts them without regard to case, other file systems give them in any order.
+ * - **Right:** that of NTFS.
+ * - **Use:** scfa::STR_FileNameOrderLess on each list of files.
+ * - **Never:** a list of files as the system gives it.
+ * - **Test:** ScfaString.FileNameOrderIsCaseInsensitiveWithACaseTieBreak
+ */
 bool scfa::STR_FileNameOrderLess(
   const StrArg lhs,
   const StrArg rhs
@@ -600,7 +655,7 @@ int scfa::STR_ParseUInt32(
   if (_strnicmp(str, "0x", 2) == 0) {
     return STR_Xtoi(&str[2]);
   }
-  return atoi(str);
+  return platform::ReadInt(str);
 }
 
 int scfa::STR_Xtoi(
@@ -897,8 +952,10 @@ fa::string scfa::STR_Chop(
   }
 }
 
-/// Added in our engine implementation (`res_LowerInPlace`, String.h): STR_ToLower and STR_CanonizeFilename
-/// edit one copy in place.
+/**
+ * Added in our engine implementation (`res_LowerInPlace`, String.h): STR_ToLower and STR_CanonizeFilename
+ * edit one copy in place.
+ */
 bool scfa::str_LowerInPlace = true;
 
 /**

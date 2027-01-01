@@ -3,7 +3,7 @@
 // Peer transports of the game's UDP connector (issue #232).
 //
 // Two real CNetUDPConnectors in this process. First over their sockets on
-// 127.0.0.1 (or --host <ip>), as a game does; then a second pair connected to addresses that
+// 127.0.0.1 (or --host <this computer's ip>), as a game does; then a second pair connected to addresses that
 // exist only in the transport tables (198.51.100.1:1 and 198.51.100.2:2), so
 // every datagram goes through NET_SendThroughPeerTransport and
 // NET_DeliverFromPeerTransport and none could have used the network. Both
@@ -47,8 +47,10 @@ namespace
     std::println("{} {}", ok ? "ok  " : "FAIL", what);
   }
 
-  // Any type outside 200..209: those are connection events the receiving
-  // side makes up, and DispatchFromInput drops them from the stream.
+  /**
+   * Any type outside 200..209: those are connection events the receiving
+   * side makes up, and DispatchFromInput drops them from the stream.
+   */
   constexpr unsigned kMessageType = 100;
   constexpr int kMessages = 300;
 
@@ -70,7 +72,9 @@ namespace
     }
   };
 
-  // Hands every datagram to the other connector as if it came from `from`.
+  /**
+   * Hands every datagram to the other connector as if it came from `from`.
+   */
   struct Pipe final : INetPeerTransport
   {
     CNetUDPConnector* to = nullptr;
@@ -96,8 +100,10 @@ namespace
     return std::string(side) + " message " + std::to_string(i) + std::string(static_cast<std::size_t>(i % 200), 'x');
   }
 
-  // Connects a (Connect) and b (Accept) at the given addresses, sends
-  // kMessages each way, and ends both connectors.
+  /**
+   * Connects a (Connect) and b (Accept) at the given addresses, sends
+   * kMessages each way, and ends both connectors.
+   */
   bool Exchange(
     CNetUDPConnector* a,
     CNetUDPConnector* b,
@@ -166,6 +172,9 @@ TEST(
   auto* b = static_cast<CNetUDPConnector*>(NET_MakeUDPConnector(0, {}));
   Check(a != nullptr && b != nullptr, "two connectors bound");
   Check(!NET_PeerTransportsActive(), "no transport registered");
+  sockaddr_in local{};
+  platform::net::GetLocalAddress(a->socket_, &local);
+  Check(ntohl(local.sin_addr.s_addr) == gSocketHost, "listening on that address alone");
   Exchange(
     a, b, gSocketHost, b->GetLocalPort(), gSocketHost, a->GetLocalPort(), "socket path, both directions in order"
   );
@@ -211,6 +220,7 @@ int main(
         return 2;
       }
       gSocketHost = ntohl(address.s_addr); // no ::, as ntohl is a macro on macOS
+      net_test::ListenOn(argv[i + 1]);
     }
   }
   return RUN_ALL_TESTS();

@@ -159,7 +159,9 @@ namespace
     );
   }
 
-  // The menus were built anew while the map came, as on another featured mod's files: this page asked for it no more.
+  /**
+   * The menus were built anew while the map came, as on another featured mod's files: this page asked for it no more.
+   */
   TEST_F(
     LuaCoopHost,
     ADownloadOfAPageThatIsGoneHostsNothing

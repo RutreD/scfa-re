@@ -54,7 +54,9 @@ namespace moho
      */
     CThrustManipulator();
 
-    /** Builds a thrust manipulator bound to `unit`'s actor and sim, watching `thrustBoneIndex`. */
+    /**
+     * Builds a thrust manipulator bound to `unit`'s actor and sim, watching `thrustBoneIndex`.
+     */
     CThrustManipulator(const char* label, Unit* unit, int thrustBoneIndex);
 
     /**
@@ -68,8 +70,10 @@ namespace moho
      */
     bool ManipulatorUpdate() override;
 
-    /// Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
-    /// codes of this type.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip): `mPoseWriteKind`
+     * codes of this type.
+     */
     static constexpr std::uint8_t kPoseWriteNone = 0u;
     static constexpr std::uint8_t kPoseWriteTurn = 1u;
 
@@ -80,8 +84,10 @@ namespace moho
     [[nodiscard]] std::uint8_t EvaluatePoseStep(bool& outSteady) const;
 
   private:
-    /// Engine refactor: the turn of `ManipulatorUpdate` without its stores, from the thrust bone's world
-    /// position and the watched bone's composite orientation as the update reads them from the pose.
+    /**
+     * Engine refactor: the turn of `ManipulatorUpdate` without its stores, from the thrust bone's world
+     * position and the watched bone's composite orientation as the update reads them from the pose.
+     */
     [[nodiscard]] moho::math::Quaternionf NextThrustOrientation(
       const Unit& unit,
       const moho::math::Vector3f& boneWorldPos,
@@ -113,12 +119,16 @@ namespace moho
      */
     scfa::RRef GetDerivedObjectRef() override;
 
-    /// Cached reflected type descriptor, filled from `scfa::LookupRType`.
+    /**
+     * Cached reflected type descriptor, filled from `scfa::LookupRType`.
+     */
     static scfa::RType* sType;
 
-    /// The unit whose motion drives the thrust direction. Null on an instance
-    /// built by the reflection construction paths, until deserialization
-    /// binds one.
+    /**
+     * The unit whose motion drives the thrust direction. Null on an instance
+     * built by the reflection construction paths, until deserialization
+     * binds one.
+     */
     WeakPtr<Unit> mUnit;
     std::int32_t mThrustBoneIndex;
     bool mThrusting;
@@ -128,25 +138,31 @@ namespace moho
     float mTurnSpeed;
     moho::math::Vector3f mRestDirection;
     moho::math::Quaternionf mOrientation;
-    /// Name this manipulator was created under. Written by both constructors
-    /// and carried through save/load.
+    /**
+     * Name this manipulator was created under. Written by both constructors
+     * and carried through save/load.
+     */
     fa::string mLabel;
-    /// Bone this manipulator swivels, and the bone whose world transform the
-    /// roll correction is measured at.
-    /// Written `false` by both constructors and carried through save/load. Like
-    /// `mLabel` -- no code path outside the two serializers touches it.
-    /// Per-axis lower bound on the bone-local thrust direction.
-    /// Per-axis upper bound on the bone-local thrust direction.
-    /// Scales how much the roll-induced bone displacement adds to the thrust.
-    /// Largest orientation change allowed per tick, in radians.
-    /// The watched bone's local +Z axis at construction -- the direction the
-    /// nozzle points before any thrust is applied, and the `currentUp` every
-    /// shortest-arc delta is measured from.
-    /// The delta rotation applied to the watched bone last tick.
+    /**
+     * Bone this manipulator swivels, and the bone whose world transform the
+     * roll correction is measured at.
+     * Written `false` by both constructors and carried through save/load. Like
+     * `mLabel` -- no code path outside the two serializers touches it.
+     * Per-axis lower bound on the bone-local thrust direction.
+     * Per-axis upper bound on the bone-local thrust direction.
+     * Scales how much the roll-induced bone displacement adds to the thrust.
+     * Largest orientation change allowed per tick, in radians.
+     * The watched bone's local +Z axis at construction -- the direction the
+     * nozzle points before any thrust is applied, and the `currentUp` every
+     * shortest-arc delta is measured from.
+     * The delta rotation applied to the watched bone last tick.
+     */
 #if SCFA_ARCH_64BIT
-    /// Added in our engine implementation (sim_PoseSteadySkip), never saved: what the last update read from the
-    /// pose -- the thrust bone's world position and the watched bone's composite orientation; `mSteadyValid`
-    /// false when it returned before reading them.
+    /**
+     * Added in our engine implementation (sim_PoseSteadySkip), never saved: what the last update read from the
+     * pose -- the thrust bone's world position and the watched bone's composite orientation; `mSteadyValid`
+     * false when it returned before reading them.
+     */
     moho::math::Vector3f mSteadyBoneWorldPos{};
     moho::math::Quaternionf mSteadyCompositeOrient{};
     bool mSteadyValid = false;

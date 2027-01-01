@@ -9,6 +9,7 @@
 #include <cmath>
 #include <cstring>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -23,9 +24,10 @@
 #include "moho/render/BoundDepthSupport.h"
 #include "moho/render/CDecalTypes.h"
 #include "moho/render/GroundHeights.h"
-#include "moho/render/GroundPatchShader.h"
 #include "moho/render/HitMarkOverlaps.h"
 #include "moho/render/HitMarksShader.h"
+#include "moho/render/ShadingRate.h"
+#include "moho/render/SnowBlocks.h"
 #include "moho/render/WRenViewport.h"
 #include "moho/render/Weather.h"
 #include "moho/render/camera/EyeRelative.h"
@@ -33,6 +35,7 @@
 #include "moho/sim/CWldMap.h"
 #include "moho/sim/CWldSession.h"
 #include "moho/sim/STIMap.h"
+#include "platform/GiveWay.h"
 
 namespace moho
 {
@@ -59,6 +62,22 @@ namespace moho
       "ren_HitMarksDepth",
       "ren_HitMarks: how deep a crater's bowl looks as the view moves over it, 0 (flat) to 1; 0.5 the default",
       &ren_HitMarksDepth
+    );
+    int ren_HitMarksLean = 1;
+    TConVar<int> gTConVar_ren_HitMarksLean(
+      "ren_HitMarksLean",
+      "ren_HitMarks with less work: 1 (default) the frame and the depth are read in place, not from copies, and a "
+      "pixel of a deeper crater is given up first, with the same picture; 0 as before",
+      &ren_HitMarksLean
+    );
+    int ren_HitMarksRate = 1;
+    TConVar<int> gTConVar_ren_HitMarksRate(
+      "ren_HitMarksRate",
+      "ren_HitMarks with ren_WeatherSnowRate at work (Direct3D 12): 1 (default) marks on lying snow are worked out for "
+      "one pixel of each block of 2x2, the one whose snow is, and marks under the snow as coarsely as the ground "
+      "there; "
+      "0 for every pixel",
+      &ren_HitMarksRate
     );
     TConVar<int> gTConVar_ren_HitMarksGrass(
       "ren_HitMarksGrass",
@@ -116,7 +135,9 @@ namespace moho
 
     std::vector<MarkInstance> gInView; // Collect's, for Render
 
-    /** A destroyed unit's scorch stays over 200 seconds; a hit's at most 8 seconds and 17 more for each unit across. */
+    /**
+     * A destroyed unit's scorch stays over 200 seconds; a hit's at most 8 seconds and 17 more for each unit across.
+     */
     [[nodiscard]] bool IsDeath(
       const SDecalInfo& decal,
       const float across,
@@ -124,13 +145,17 @@ namespace moho
     )
     {
       if (decal.mStartTick == 0U) {
-        return decal.mIsSplat == 0U; // a game on our server sends no end: hits lay splats, larger units decals
+        // No end: a game on our server leaves it out when this client's clock is past it. Hits lay splats, larger
+        // units decals.
+        return decal.mIsSplat == 0U;
       }
       const auto ticks = static_cast<float>(static_cast<std::int32_t>(decal.mStartTick) - tick);
       return ticks > 100.0f + 170.0f * across;
     }
 
-    /** Whether a texture's name holds `word` (lower case), whatever the name's case. */
+    /**
+     * Whether a texture's name holds `word` (lower case), whatever the name's case.
+     */
     [[nodiscard]] bool Names(
       const std::string_view texture,
       const std::string_view word
@@ -179,36 +204,85 @@ namespace moho
     if (device == nullptr) {
       return false;
     }
-    if (device != mDevice) {
+    const bool isNew = device != mDevice;
+    if (isNew) {
       mDevice = device;
       mMarks.reset();
       mDepth.reset();
       mDepthCapacity = 0U;
-      mProgram.reset();
-      mDepthProgram.reset();
+      mPrograms = {};
       constexpr std::uint32_t kNeeded = scfa::gal::kGpuFeatureVertexPulling | scfa::gal::kGpuFeatureCompute;
-      if (BackendReadsBoundDepth(*device) && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded) {
-        const std::string source = std::string(kGroundPatchShaderSource) + kHitMarksShaderSource;
-        scfa::gal::GpuProgramDesc draw{};
-        draw.source = source.c_str();
-        draw.sourceBytes = source.size();
-        draw.colorWriteMask = 0x07U; // alpha is the glow amount and the water mask
-        draw.name = "HitMarks";
-        draw.vertexEntry = "MarkVS";
-        draw.pixelEntry = "MarkPS";
-        draw.blend = scfa::gal::GpuBlend::MultiplyDouble;
-        mProgram = device->CreateGpuProgram(draw);
-        scfa::gal::GpuProgramDesc copy{};
-        copy.source = source.c_str();
-        copy.sourceBytes = source.size();
-        copy.name = "HitMarksDepth";
-        copy.computeEntry = "MarkDepthCS";
-        mDepthProgram = device->CreateGpuProgram(copy);
-      }
-      mSupported = mProgram != nullptr && mDepthProgram != nullptr;
-      scfa::Logf("Hit marks: %s on this renderer", mSupported ? "drawn" : "not");
+      mSupported = BackendReadsBoundDepth(*device) && (device->GetGpuDrivenFeatures() & kNeeded) == kNeeded;
     }
-    return mSupported;
+    const bool drawn = mSupported && ChoosePrograms();
+    if (isNew) {
+      scfa::Logf("Hit marks: %s on this renderer", drawn ? "drawn" : "not");
+    }
+    return drawn;
+  }
+
+  bool HitMarks::ReadsFrame()
+  {
+    return ren_HitMarksLean > 0;
+  }
+
+  bool HitMarks::ChoosePrograms()
+  {
+    std::size_t index = static_cast<std::size_t>(HitMarkShaders::Plain);
+    if (ren_HitMarksLean > 0) {
+      index = static_cast<std::size_t>(
+        mDevice->SamplesBoundDepth() ? HitMarkShaders::DepthInTheDraw : HitMarkShaders::OwnerFirst
+      );
+    }
+    for (;; --index) {
+      const auto shaders = static_cast<HitMarkShaders>(index);
+      if (Build(shaders)) {
+        mShaders = shaders;
+        if (
+          ren_HitMarksRate > 0 && shaders == HitMarkShaders::DepthInTheDraw &&
+          (mDevice->GetGpuDrivenFeatures() & scfa::gal::kGpuFeatureShadingRates) != 0U
+        ) {
+          (void)Build(HitMarkShaders::InBlocks); // now, not at the first hit on snow
+        }
+        return true;
+      }
+      if (index == 0U) {
+        return false;
+      }
+    }
+  }
+
+  bool HitMarks::Build(
+    const HitMarkShaders shaders
+  )
+  {
+    Programs& programs = mPrograms[static_cast<std::size_t>(shaders)];
+    if (!programs.tried) {
+      programs.tried = true;
+      const std::string source = HitMarksSource(shaders);
+      scfa::gal::GpuProgramDesc draw{};
+      draw.source = source.c_str();
+      draw.sourceBytes = source.size();
+      draw.colorWriteMask = 0x07U; // alpha is the glow amount and the water mask
+      draw.name = shaders == HitMarkShaders::InBlocks ? "HitMarksBlocks" : "HitMarks";
+      draw.vertexEntry = "MarkVS";
+      draw.pixelEntry = "MarkPS";
+      draw.blend = scfa::gal::GpuBlend::MultiplyDouble;
+      // Like the scraps, the first impact can arrive with a whole wave of wrecks.
+      draw.prepareForBoundTargets = true;
+      programs.draw = mDevice->CreateGpuProgram(draw);
+      if (shaders == HitMarkShaders::InBlocks) {
+        programs.fill = mPrograms[static_cast<std::size_t>(HitMarkShaders::DepthInTheDraw)].fill; // the same pass
+      } else {
+        scfa::gal::GpuProgramDesc fill{};
+        fill.source = source.c_str();
+        fill.sourceBytes = source.size();
+        fill.name = "HitMarksDepth";
+        fill.computeEntry = HitMarksFillEntry(shaders);
+        programs.fill = mDevice->CreateGpuProgram(fill);
+      }
+    }
+    return programs.draw != nullptr && programs.fill != nullptr;
   }
 
   void HitMarks::Tidy()
@@ -334,6 +408,7 @@ namespace moho
           if (wide.radius > record.radius) {
             record.radius = wide.radius;
             record.high = record.low - 1.0f;
+            mListsStale = true;
           }
           record.goneAt = std::max(record.goneAt, wide.goneAt);
           record.freshAt = tick;
@@ -415,6 +490,37 @@ namespace moho
     mListsStale = true;
   }
 
+  bool HitMarks::MayShowOnGround(
+    const GeomCamera3& camera,
+    const STIMap& map,
+    const int height
+  ) const
+  {
+    if (ren_HitMarks <= 0 || mLive == 0U || map.mHeightField == nullptr) {
+      return false;
+    }
+    const bool snowLies = Weather::Get().SnowCover() >= kHitMarkSnowLies;
+    const auto& eye = camera.inverseView.r[3];
+    const float pixelsPerUnit = camera.projection.r[1].y * static_cast<float>(height) * 0.5f;
+    for (const Record& record : mRecords) {
+      if (!record.live || (snowLies && HitMarkOnSnow(record.snowAt))) {
+        continue;
+      }
+      // by the way over the ground alone first: it needs no height, and most marks of a battle elsewhere end here
+      const float aside = std::hypot(record.at[0] - eye.x, record.at[1] - eye.z);
+      if (record.radius * pixelsPerUnit < kSmallestPixels * aside) {
+        continue;
+      }
+      moho::math::Sphere3f around{};
+      around.Center = {record.at[0], map.mHeightField->GetElevation(record.at[0], record.at[1]), record.at[1]};
+      around.Radius = record.radius * kReach + 1.0f;
+      if (camera.solid2.Intersects(around)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   bool HitMarks::Collect(
     const Layer layer,
     const GeomCamera3& camera,
@@ -459,19 +565,22 @@ namespace moho
       mLists = mListsComing.get();
     }
     if (mListsStale && !mListsComing.valid()) {
-      // Which craters' ground overlaps, among all of them, is found on another thread from a copy of the marks, and
-      // only after one was added, widened or taken out: a shelled field's craters overlap by the hundred. Burnt ground
-      // with no crater takes no part (the craters in it are dug into it), nor does a mark under water, never drawn.
+      // Find neighbours on another thread only after a change. Craters join other craters. The wider patches of
+      // burnt ground share their soot separately so a blast's own crater still shows through it.
       std::vector<HitMarkDisc> discs(mRecords.size());
       std::vector<std::uint32_t> born(mRecords.size());
       for (std::size_t index = 0U; index < mRecords.size(); ++index) {
         const Record& record = mRecords[index];
-        const bool takesPart = record.live && record.pit > 0.0f &&
+        const bool takesPart = record.live &&
           field.GetElevation(record.at[0], record.at[1]) >= map.GetWaterElevationAt(record.at[0], record.at[1]);
-        discs[index] = {record.at[0], record.at[1], record.radius, takesPart ? record.radius * kReach : 0.0f};
+        discs[index] = {
+          record.at[0], record.at[1], record.radius, takesPart ? record.radius * kReach : 0.0f, record.pit <= 0.0f
+        };
         born[index] = record.born;
       }
       mListsComing = std::async(std::launch::async, [discs = std::move(discs), born = std::move(born)]() mutable {
+        // A dense field takes over 100 ms, and no frame waits for it.
+        const auto giveWay = platform::GiveWay(platform::GiveWay::Thread::OfThisAsync);
         Lists lists;
         lists.born = std::move(born);
         HitMarkOverlaps(discs, kMostKept, lists.starts, lists.listed);
@@ -640,34 +749,46 @@ namespace moho
     constants.late[2] = std::clamp(ren_HitMarksDepth, 0.0f, 1.0f);
     constants.late[3] = 1.0f;
 
-    // The view's depth as a buffer, a value per pixel, and after those the colour of the ground per block of pixels:
-    // a draw can read neither the depth nor the colour target it is bound with.
+    // The view's depth as a buffer, a value per pixel, unless the draw can read the bound depth target; after those the
+    // colour of the ground per block of pixels, as no draw can read the colour target it is bound with.
+    const bool depthInDraw = mShaders == HitMarkShaders::DepthInTheDraw;
+    // Added in our engine implementation (ren_HitMarksRate): as coarsely as what the marks lie on, or under.
+    const ShadingRate& rates = ShadingRate::Get();
+    const HitMarkShading shading =
+      HitMarkShadingOf(ren_HitMarksRate, mLayer == Layer::Snow, rates.Ready(), rates.SnowBlocksDrawn());
+    const bool inBlocks = shading == HitMarkShading::InBlocks && depthInDraw && Build(HitMarkShaders::InBlocks);
+    if (inBlocks) {
+      constants.field[3] = snowblocks::Packed(rates.SnowPlace());
+    }
+    const Programs& programs = mPrograms[static_cast<std::size_t>(inBlocks ? HitMarkShaders::InBlocks : mShaders)];
     const auto across = static_cast<std::uint32_t>(width);
     const auto down = static_cast<std::uint32_t>(height);
-    const std::uint32_t pixels =
-      across * down + ((across + kGroundBlock - 1U) / kGroundBlock) * ((down + kGroundBlock - 1U) / kGroundBlock);
-    if (mDepth == nullptr || pixels > mDepthCapacity) {
+    const std::uint32_t blocksAcross = (across + kGroundBlock - 1U) / kGroundBlock;
+    const std::uint32_t blocksDown = (down + kGroundBlock - 1U) / kGroundBlock;
+    const std::uint32_t values = (depthInDraw ? 0U : across * down) + blocksAcross * blocksDown;
+    if (mDepth == nullptr || values > mDepthCapacity) {
       scfa::gal::GpuBufferDesc desc{};
       desc.name = "HitMarksDepth";
       desc.stride = sizeof(float);
-      desc.capacity = pixels;
+      desc.capacity = values;
       desc.shaderWrite = true;
       mDepth = mDevice->CreateGpuBuffer(desc);
-      mDepthCapacity = mDepth != nullptr ? pixels : 0U;
+      mDepthCapacity = mDepth != nullptr ? values : 0U;
       if (mDepth == nullptr) {
         return;
       }
     }
-    scfa::gal::GpuDispatch copy{};
-    copy.program = mDepthProgram.get();
-    copy.bindings.constants = &constants;
-    copy.bindings.constantBytes = sizeof(constants);
-    copy.bindings.writeBuffers[0] = mDepth.get();
-    copy.bindings.targets[0] = &frame;
-    copy.bindings.readBoundDepth = true;
-    copy.groupsX = (across + 7U) / 8U;
-    copy.groupsY = (down + 7U) / 8U;
-    mDevice->DispatchGpuProgram(copy);
+    scfa::gal::GpuDispatch fill{};
+    fill.program = programs.fill.get();
+    fill.bindings.constants = &constants;
+    fill.bindings.constantBytes = sizeof(constants);
+    fill.bindings.writeBuffers[0] = mDepth.get();
+    fill.bindings.targets[0] = &frame;
+    fill.bindings.readBoundDepth = !depthInDraw;
+    // groups of 8x8 threads: one a pixel, or one a block
+    fill.groupsX = ((depthInDraw ? blocksAcross : across) + 7U) / 8U;
+    fill.groupsY = ((depthInDraw ? blocksDown : down) + 7U) / 8U;
+    mDevice->DispatchGpuProgram(fill);
 
     scfa::gal::GpuDrawCall draw{};
     draw.bindings.constants = &constants;
@@ -676,9 +797,14 @@ namespace moho
     draw.bindings.readBuffers[1] = heights.Buffer();
     draw.bindings.readBuffers[2] = mMarks.get();
     draw.bindings.readBuffers[3] = sunOnGround != nullptr ? sunOnGround : heights.Buffer();
-    draw.program = mProgram.get();
+    draw.bindings.readBoundDepth = depthInDraw;
+    draw.program = programs.draw.get();
     draw.vertexCountPerInstance = 36U; // the six sides of a mark's box
     draw.instanceCount = static_cast<std::uint32_t>(mInView);
+    std::optional<ShadingRateScope> coarse;
+    if (inBlocks || shading == HitMarkShading::AsTheGround) {
+      coarse.emplace(inBlocks);
+    }
     mDevice->DrawGpuProgram(draw);
   }
 } // namespace moho

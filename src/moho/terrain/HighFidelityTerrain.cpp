@@ -10,6 +10,7 @@
 #include "moho/terrain/TerrainTessellation.h"
 #include <utility>
 #include <cstdio>
+#include <optional>
 
 #include <algorithm>
 #include "moho/animation/CAnimTexture.h"
@@ -58,7 +59,12 @@
 #include "moho/terrain/water/WaterFactory.h"
 #include "moho/terrain/water/WaterShaderVars.h"
 #include "moho/terrain/water/WaterSurface.h"
+#include "moho/render/ShadingRate.h"
 #include "moho/render/Shadow.h"
+#include "moho/render/shadow/GroundSunOnce.h"
+#include "scfa/gal/EffectVariable.hpp"
+#include "moho/render/Weather.h"
+#include "moho/terrain/TerrainNormalsBlocks.h"
 #include "moho/render/lights/LightField.h"
 
 namespace
@@ -143,15 +149,21 @@ namespace
     indexSheet->Unlock();
   }
 
-  /// Fixed-point scale of the 16-bit terrain height grid (1/128).
+  /**
+   * Fixed-point scale of the 16-bit terrain height grid (1/128).
+   */
   constexpr float kHeightWordScale = 0.0078125f;
 
-  /// Vertex colour of the dirty-terrain overlay quads (opaque white; the tint
-  /// comes from the batch texture). `mov ..., -1`.
+  /**
+   * Vertex colour of the dirty-terrain overlay quads (opaque white; the tint
+   * comes from the batch texture). `mov ..., -1`.
+   */
   constexpr std::uint32_t kDirtyRectVertexColor = 0xFFFFFFFFu;
 
-  /// Solid-colour batch texture the dirty-terrain overlay is drawn with:
-  /// half-transparent magenta (0x8000FFFF).
+  /**
+   * Solid-colour batch texture the dirty-terrain overlay is drawn with:
+   * half-transparent magenta (0x8000FFFF).
+   */
   constexpr std::uint32_t kDirtyRectOverlayColor = 0x8000FFFFu;
 
   /**
@@ -215,11 +227,13 @@ namespace moho
    */
   extern bool ren_ShowDirtyTerrain;
 
-  // The decal passes queue into `mDecalDrawCommands`
-  // (`FastVectorN<TerrainDecalDrawCommand, 500>`, 0x10 + 500 * 0x18 == 0x2EF0)
-  // and the splat pass copies each `CWldSplat`'s four vertices into
-  // `mSplatVertices` (`FastVectorN<CWldSplat::SplatVertex, 10000>`), as low
-  // fidelity does.
+  /**
+   * The decal passes queue into `mDecalDrawCommands`
+   * (`FastVectorN<TerrainDecalDrawCommand, 500>`, 0x10 + 500 * 0x18 == 0x2EF0)
+   * and the splat pass copies each `CWldSplat`'s four vertices into
+   * `mSplatVertices` (`FastVectorN<CWldSplat::SplatVertex, 10000>`), as low
+   * fidelity does.
+   */
   extern bool ren_Decals;
   extern bool ren_DecalOverDraw;
   extern bool ren_bicubicnormals;
@@ -227,8 +241,10 @@ namespace moho
   extern bool ren_ShowNormals;
   extern bool ren_GenerateMesh;
 
-  /// Added in our engine implementation: a frame whose only change is the decals keeps the
-  /// terrain mesh. Live.
+  /**
+   * Added in our engine implementation: a frame whose only change is the decals keeps the
+   * terrain mesh. Live.
+   */
   bool ren_TerrainDecalRefresh = true;
   TConVar<bool> gTConVar_ren_TerrainDecalRefresh(
     "ren_TerrainDecalRefresh",
@@ -320,6 +336,11 @@ namespace moho
    * cells, and lazily initializes shared terrain texture helpers.
    */
   bool ren_TerrainGpuBuffers = true;
+  /**
+   * Added in our engine implementation: see TerrainNormalsBlocks.h.
+   */
+  int ren_WeatherSnowRateNormals = 1;
+
   namespace
   {
     TConVar<bool> gTConVar_ren_TerrainGpuBuffers(
@@ -329,6 +350,27 @@ namespace moho
       "default), or are copied each frame (0). Read when a terrain is created.",
       &ren_TerrainGpuBuffers
     );
+
+    TConVar<int> gTConVar_ren_WeatherSnowRateNormals(
+      "ren_WeatherSnowRateNormals",
+      "With ren_WeatherSnowRate at work: the ground's normals under the snow are worked out for the same pixel of each "
+      "block of 2x2 as the snow: 1 on (default), 0 for every pixel.",
+      &ren_WeatherSnowRateNormals
+    );
+
+    /**
+     * Which pixel of a block the ground's normals are worked out for (TerrainNormalsBlocks.h).
+     */
+    ShaderVar& NormalsPlace()
+    {
+      static ShaderVar sPlace;
+      static const bool sRegistered = [] {
+        RegisterShaderVar("ScfaNormalsPlace", &sPlace, "terrain");
+        return true;
+      }();
+      (void)sRegistered;
+      return sPlace;
+    }
   } // namespace
 
   bool HighFidelityTerrain::Init()
@@ -587,8 +629,7 @@ namespace moho
       shaderVars.shadowTexture.SetRenderTargetTexture(shadowTexture);
 
     } else {
-      const std::uint32_t shadowsDisabledBlob = 0U;
-      SetShaderVarPtr(shaderVars.shadowsEnabled, &shadowsDisabledBlob, 4U);
+      BindTerrainWithoutShadows(shaderVars);
     }
 
     shaderVars.noiseTexture.GetTexture(sHighFidelityNoiseFillTexture);
@@ -774,6 +815,12 @@ namespace moho
                 &minRectIndex,
                 &maxRectIndex
               );
+              addedIndexCount = mTesselator->DropTrianglesOutsideDecal(
+                baselineIndexCount, decal->mTexMatrix, decal->mType == WldTerrainDecalType_WaterAlbedo
+              );
+              if (addedIndexCount == 0U) {
+                continue;
+              }
 
               if (TerrainIndexRangeFits(baselineIndexCount, static_cast<std::int32_t>(addedIndexCount))) {
                 command.startIndex = baselineIndexCount;
@@ -998,6 +1045,18 @@ namespace moho
     LoadShaderVars({});
     {
       const scfa::gal::RenderProfileScope profileTriangles("TNormalsGround"); // render profile: the ground's normals
+      // Added in our engine implementation (ren_WeatherSnowRateNormals): under the snow a normal for the pixel of each
+      // block whose snow is worked out.
+      std::optional<ShadingRateScope> coarse;
+      if (
+        ShaderVar& place = NormalsPlace(); ren_WeatherSnowRateNormals != 0 &&
+        terrain::NormalsTechniqueTakesBlocks(technique.c_str()) && place.Exists() && SnowInBlocks()
+      ) {
+        const snowblocks::Place pixel = ShadingRate::Get().SnowPlace();
+        const float from[] = {snowblocks::FromMiddle(pixel.x), snowblocks::FromMiddle(pixel.y), 0.0f, 0.0f};
+        place.mEffectVariable->SetFloatArray(4U, from);
+        coarse.emplace(true);
+      }
       DrawTriangles();
     }
     if (!ren_DecalOverDraw) {
@@ -1243,21 +1302,36 @@ namespace moho
     (void)terrainRes->IsInEditMode();
 
     LoadShaderVars(terrainNormalTexture);
+    // Added in our engine implementation (ren_GroundSunOnce): from here the lookups take the ground's stored sun term,
+    // when this frame has one.
+    groundsun::Reuse(true);
     {
       const scfa::gal::RenderProfileScope profileStrata("TerrainStrata"); // render profile: the stratum layers
+      const ShadingRateScope coarse;
       DrawTriangles();
     }
 
     // Added in our engine implementation (ren_Grass): the ground before its decals, so the grass can keep off them.
     {
       const scfa::gal::RenderProfileScope profileGrass("TerrainGrassCopy"); // render profile: the grass's copy
-      GrassCover::Get().CaptureBeforeDecals();
+      const bool decals = ren_DecalOverDraw || !mSplatVertices.empty() ||
+        (ren_Decals && std::ranges::any_of(mDecalDrawCommands, [](const TerrainDecalDrawCommand& command) {
+        return command.decal->mType != WldTerrainDecalType_Normals &&
+          command.decal->mType != WldTerrainDecalType_NormalsAlpha;
+      }));
+      GrassCover::Get().CaptureBeforeDecals(decals);
     }
     {
       const scfa::gal::RenderProfileScope profileDecals("TerrainDecals"); // render profile: albedo decals
+      const ShadingRateScope coarse;
       DrawDecalPass(gameTick, deltaSeconds, WldTerrainDecalType_GlowMask, "TDecalGlowMask");
       DrawDecalPass(gameTick, deltaSeconds, WldTerrainDecalType_Albedo, "TDecals");
       DrawDecalPass(gameTick, deltaSeconds, WldTerrainDecalType_AlbedoXp, "TDecalsXP");
+    }
+    if (ShadingRate::Get().Ready() && !groundsun::StoredFine()) {
+      // the term was stored as coarsely as the ground's colour is shaded; the splats and glowing decals shade every
+      // pixel and look it up as before
+      groundsun::Reuse(false);
     }
     {
       const scfa::gal::RenderProfileScope profileSplat("TerrainSplat"); // render profile: splats
@@ -1267,11 +1341,36 @@ namespace moho
       const scfa::gal::RenderProfileScope profileGlow("TerrainGlowDecals"); // render profile: glowing decals
       DrawGlowingDecals(gameTick, deltaSeconds);
     }
+    groundsun::Reuse(false); // the skirt and the passes that follow lie on other points than the ground's pixels
 
     if (ren_DecalOverDraw) {
       OverDrawDecals(gameTick, deltaSeconds);
     }
 
+    return true;
+  }
+
+  /**
+   * Added in our engine implementation (ren_GroundSunOnce): the ground's sun term for every pixel of the ground. The
+   * caller bound the target whose alpha takes it and the ground's depth.
+   */
+  bool HighFidelityTerrain::DrawGroundSun(
+    Shadow* const shadowContext
+  )
+  {
+    if (!ren_Terrain || ren_ShowNormals || shadowContext == nullptr) {
+      return false;
+    }
+    LoadTerrainLighting(shadowContext);
+    D3D_GetDevice()->SelectTechnique("TScfaGroundSun");
+    LoadShaderVars({}); // no picture of the normals: it is the target
+    groundsun::Reuse(false);
+    // as coarsely as the ground's colour is shaded, unless the snow, which shades every pixel, takes the term too
+    std::optional<ShadingRateScope> coarse;
+    if (!groundsun::StoredFine()) {
+      coarse.emplace();
+    }
+    DrawTriangles();
     return true;
   }
 

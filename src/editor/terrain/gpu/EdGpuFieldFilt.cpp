@@ -35,7 +35,9 @@ namespace scfa::editor::gpu
 
   namespace
   {
-    /** Window size in samples from world units (EdFieldFilt.cpp SamplesOf). */
+    /**
+     * Window size in samples from world units (EdFieldFilt.cpp SamplesOf).
+     */
     inline int SamplesOf(
       const double units,
       const Grid& g,
@@ -56,8 +58,10 @@ namespace scfa::editor::gpu
       int w = 0, h = 0, r = 0, shape = 0; // shape as the CPU op: 0 square, 1 disc, 2 cross, 3 diamond
       double unitsPerCell = 1.0;
 
-      /** One dilation (isMax) or erosion of `in` into `out`; the square element takes `tmp` as the in-between field
-       * (two separable passes). */
+      /**
+       * One dilation (isMax) or erosion of `in` into `out`; the square element takes `tmp` as the in-between field
+       * (two separable passes).
+       */
       std::expected<void, std::string> Pass(
         const Resource& in,
         Resource& out,
@@ -244,8 +248,10 @@ namespace scfa::editor::gpu
     // ---- unsharp, edge, blur_slope (a gaussian blur on the device and a point pass)
     // ---------------------------------------------------------------------------
 
-    /** Source, mask and output shape of the blur based ops: false = Unsupported (a mask of another size, a bad `like`:
-     * the CPU op reports it). */
+    /**
+     * Source, mask and output shape of the blur based ops: false = Unsupported (a mask of another size, a bad `like`:
+     * the CPU op reports it).
+     */
     bool BlurOpInputs(
       const OpArgs& a,
       const Grid*& src,

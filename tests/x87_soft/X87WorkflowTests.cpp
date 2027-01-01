@@ -24,6 +24,7 @@
 #include <iterator>
 #include <map>
 #include <optional>
+#include <regex>
 #include <set>
 #include <sstream>
 #include <string>
@@ -37,7 +38,9 @@ namespace
 {
   const fs::path kSource = SCFA_SOURCE_DIR;
   constexpr std::string_view kWorkflow = ".github/workflows/x87-reference.yml";
-  /// The workflow that builds and runs all tests, these too.
+  /**
+   * The workflow that builds and runs all tests, these too.
+   */
   constexpr std::string_view kAllTestsWorkflow = ".github/workflows/linux-client.yml";
 
   std::string Read(
@@ -47,6 +50,19 @@ namespace
     std::ifstream file(path, std::ios::binary);
     EXPECT_TRUE(file) << "cannot read " << path;
     return {std::istreambuf_iterator<char>(file), {}};
+  }
+
+  /**
+   * The condition of each job that checks a pull request: cmake/launch/workflows.cmake. tests/launch looks at its
+   * words.
+   */
+  std::string CheckCondition()
+  {
+    static const std::regex row(R"re(function\(scfa_check_condition out\)\n  set\(\$\{out\} "([^"]+)")re");
+    const std::string text = Read(kSource / "cmake/launch/workflows.cmake");
+    std::smatch found;
+    EXPECT_TRUE(std::regex_search(text, found, row));
+    return found[1];
   }
 
   std::vector<std::string> Lines(
@@ -68,14 +84,18 @@ namespace
     return path.lexically_normal().lexically_relative(kSource).generic_string();
   }
 
-  /// The build whose checks are compared with Intel's results, or this one.
+  /**
+   * The build whose checks are compared with Intel's results, or this one.
+   */
   fs::path CheckedBuild()
   {
     const char* const other = std::getenv("SCFA_X87_CHECKED_BUILD");
     return other != nullptr ? fs::absolute(other).lexically_normal() : fs::path(SCFA_BUILD_DIR);
   }
 
-  /// The files of cmake/toolchains a build was configured with. Ninja's rule for build.ninja names all that CMake read.
+  /**
+   * The files of cmake/toolchains a build was configured with. Ninja's rule for build.ninja names all that CMake read.
+   */
   std::set<std::string> ToolchainFiles(
     const fs::path& build
   )
@@ -98,8 +118,10 @@ namespace
     return files;
   }
 
-  /// The project's files the checks are built from: those cmake/ScfaX87.cmake names, all the compiler read for them,
-  /// and the toolchain files.
+  /**
+   * The project's files the checks are built from: those cmake/ScfaX87.cmake names, all the compiler read for them,
+   * and the toolchain files.
+   */
   std::set<std::string> BuildInputs()
   {
     std::set<std::string> read;
@@ -138,14 +160,18 @@ namespace
 
   // ---- the workflow's text ---------------------------------------------------------------------
 
-  /// A YAML node: a scalar, or a mapping's fields, or a sequence's items.
+  /**
+   * A YAML node: a scalar, or a mapping's fields, or a sequence's items.
+   */
   struct Node
   {
     std::string value;
     std::vector<std::pair<std::string, Node>> fields{};
     std::vector<Node> items{};
 
-    /// The field of that name, or an empty node.
+    /**
+     * The field of that name, or an empty node.
+     */
     [[nodiscard]] const Node& operator[](
       const std::string_view name
     ) const
@@ -164,7 +190,9 @@ namespace
       return keys;
     }
 
-    /// The items' scalars.
+    /**
+     * The items' scalars.
+     */
     [[nodiscard]] std::vector<std::string> Values() const
     {
       std::vector<std::string> values;
@@ -206,7 +234,9 @@ namespace
       return line.find_first_not_of(' ');
     }
 
-    /// Moves past empty lines and comments. @return The next line's indentation, npos at the end.
+    /**
+     * Moves past empty lines and comments. @return The next line's indentation, npos at the end.
+     */
     std::size_t Skip()
     {
       while (mNext < mLines.size()) {
@@ -219,7 +249,9 @@ namespace
       return std::string::npos;
     }
 
-    /// Where the key of `key: value` or `key:` ends; npos for another line.
+    /**
+     * Where the key of `key: value` or `key:` ends; npos for another line.
+     */
     [[nodiscard]] static std::size_t KeyEnd(
       const std::string_view text
     )
@@ -228,7 +260,9 @@ namespace
       return colon != std::string_view::npos ? colon : text.ends_with(':') ? text.size() - 1 : colon;
     }
 
-    /// The mapping or sequence whose lines start at `indent`.
+    /**
+     * The mapping or sequence whose lines start at `indent`.
+     */
     Node Block(
       const std::size_t indent
     )
@@ -259,7 +293,9 @@ namespace
       return node;
     }
 
-    /// What follows a key at `indent`, whose line goes on with `text`.
+    /**
+     * What follows a key at `indent`, whose line goes on with `text`.
+     */
     Node Value(
       const std::size_t indent,
       const std::string& text
@@ -283,7 +319,9 @@ namespace
       return node;
     }
 
-    /// The deeper lines of a block scalar, joined by `separator`.
+    /**
+     * The deeper lines of a block scalar, joined by `separator`.
+     */
     std::string Folded(
       const std::size_t indent,
       const char separator
@@ -303,8 +341,10 @@ namespace
       return text;
     }
 
-    /// A scalar on one line, without the spaces around it, a comment behind it and its quotes. A text keeps them that
-    /// would be something else without: `"[master]"` a list, `"*paths"` another list's name.
+    /**
+     * A scalar on one line, without the spaces around it, a comment behind it and its quotes. A text keeps them that
+     * would be something else without: `"[master]"` a list, `"*paths"` another list's name.
+     */
     [[nodiscard]] static std::string Scalar(
       std::string text
     )
@@ -331,7 +371,9 @@ namespace
     return workflow;
   }
 
-  /// The `on` of a workflow, read alone: the rest of another file may use forms the reader does not know.
+  /**
+   * The `on` of a workflow, read alone: the rest of another file may use forms the reader does not know.
+   */
   Node Triggers(
     const std::string_view file
   )
@@ -396,8 +438,10 @@ namespace
     }
   }
 
-  /// A change that takes the workflow's own file out of its list does not start it, so the workflow of all tests must
-  /// start on that file, and this must run there: in every build.
+  /**
+   * A change that takes the workflow's own file out of its list does not start it, so the workflow of all tests must
+   * start on that file, and this must run there: in every build.
+   */
   TEST(
     X87Workflow,
     AChangeOfItsOwnFileIsChecked
@@ -429,8 +473,10 @@ namespace
 
   // ---- completeness ----------------------------------------------------------------------------
 
-  /// Only settings that cannot leave a comparison out or hide its failure. `exclude`, `include`, `if`,
-  /// `continue-on-error`, `shell`, `defaults` and `env` could. The one condition: `parts` is not empty.
+  /**
+   * Only settings that cannot leave a comparison out or hide its failure. `exclude`, `include`, `if`,
+   * `continue-on-error`, `shell`, `defaults` and `env` could. The one condition: `parts` is not empty.
+   */
   TEST(
     X87Workflow,
     NothingSkipsAJobOrAStep
@@ -448,10 +494,8 @@ namespace
     EXPECT_EQ(jobs["compare"].Keys(), (Keys{"if", "needs", "runs-on", "strategy", "steps"}));
     EXPECT_EQ(jobs["compare"]["strategy"].Keys(), (Keys{"fail-fast", "matrix"}));
     EXPECT_EQ(jobs["compare"]["strategy"]["matrix"].Keys(), Keys{"part"});
-    EXPECT_EQ(jobs["build"]["if"].value, "github.repository == 'Draiget/scfa-re'");
-    EXPECT_EQ(
-      jobs["compare"]["if"].value, "github.repository == 'Draiget/scfa-re' && needs.build.outputs.parts != '[]'"
-    );
+    EXPECT_EQ(jobs["build"]["if"].value, CheckCondition());
+    EXPECT_EQ(jobs["compare"]["if"].value, "(" + CheckCondition() + ") && needs.build.outputs.parts != '[]'");
     // A push compares only its own change. In a group with others, a later one would cancel it while it waits.
     EXPECT_EQ(
       Workflow()["concurrency"]["group"].value, "x87-reference-${{ github.event.pull_request.number || github.run_id }}"
@@ -472,7 +516,9 @@ namespace
     }
   }
 
-  /// The commands of a job, in order.
+  /**
+   * The commands of a job, in order.
+   */
   std::vector<std::string> Commands(
     const std::string_view job
   )
@@ -493,13 +539,18 @@ namespace
   {
     const Node& jobs = Workflow()["jobs"];
     // The list goes from the program to a step's output, the job's, and the matrix. It is empty only when the base has
-    // the same program and the same digests; every failure on the way there leaves the whole list.
+    // the same program, digests and NDK; every failure on the way there leaves the whole list.
     const std::vector<Node>& steps = jobs["build"]["steps"].items;
     ASSERT_FALSE(steps.empty());
     EXPECT_EQ(steps.back()["id"].value, "parts")
       << "it replaces the sources and the build, so it must be the last step";
     EXPECT_EQ(steps.back()["env"]["BEFORE"].value, "${{ github.event.before }}");
-    EXPECT_EQ(steps.back()["run"].value, R"(parts=$("$X64/scfa_x87_soft_digest" --parts)
+    EXPECT_EQ(steps.back()["run"].value, R"sh(parts=$("$X64/scfa_x87_soft_digest" --parts)
+ndk() {
+cmake "-DTOOL=ANDROID ndk RELEASE" -P cmake/ScfaTools.cmake
+cmake "-DTOOL=ANDROID ndk SHA256 linux-x64" -P cmake/ScfaTools.cmake
+}
+ours=$(ndk)
 base=
 case "$GITHUB_EVENT_NAME" in
 pull_request) git rev-parse --verify HEAD^2 && base=$(git rev-parse --verify HEAD^1) || base= ;;
@@ -509,12 +560,13 @@ if [ -n "$base" ] &&
 git show "$base:tests/x87_reference/digests.txt" | cmp - tests/x87_reference/digests.txt &&
 mv "$ARM64" build/head &&
 git checkout --force --detach "$base" &&
+[ "$(ndk)" = "$ours" ] &&
 ./scfa check x87-reference &&
 cmp "$ARM64/scfa_x87_soft_digest" build/head/scfa_x87_soft_digest
 then
 parts='[]'
 fi
-echo "parts=$parts" | tee -a "$GITHUB_OUTPUT")");
+echo "parts=$parts" | tee -a "$GITHUB_OUTPUT")sh");
     EXPECT_EQ(jobs["build"]["outputs"]["parts"].value, "${{ steps.parts.outputs.parts }}");
     EXPECT_EQ(jobs["compare"]["needs"].value, "build");
     EXPECT_EQ(jobs["compare"]["strategy"]["matrix"]["part"].value, "${{ fromJSON(needs.build.outputs.parts) }}");
@@ -603,7 +655,9 @@ echo "parts=$parts" | tee -a "$GITHUB_OUTPUT")");
     }
   }
 
-  /// The fewest parts whose largest share is within a machine's cases.
+  /**
+   * The fewest parts whose largest share is within a machine's cases.
+   */
   TEST(
     X87Workflow,
     ThePartsFollowFromTheNumberOfCases
@@ -647,7 +701,9 @@ echo "parts=$parts" | tee -a "$GITHUB_OUTPUT")");
 
   // ---- the compiler settings -------------------------------------------------------------------
 
-  /// The compile commands of a file of legacy/math in the checked build, for a target or for all of them.
+  /**
+   * The compile commands of a file of legacy/math in the checked build, for a target or for all of them.
+   */
   std::vector<std::string> CompileCommands(
     const std::string_view file,
     const std::string_view target = {}
@@ -666,7 +722,9 @@ echo "parts=$parts" | tee -a "$GITHUB_OUTPUT")");
     return commands;
   }
 
-  /// The files of the software in the checked build, below legacy/math: those of the library the simulation links.
+  /**
+   * The files of the software in the checked build, below legacy/math: those of the library the simulation links.
+   */
   std::vector<std::string> SoftwareFiles()
   {
     constexpr std::string_view kFolder = "/legacy/math/";

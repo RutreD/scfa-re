@@ -27,7 +27,9 @@ namespace fa::x87::fast
     kTableAlignment
   ) AngleConstants
   {
-    /// What turns the angle of (|y|, |x|) into that of (y, x): by the signs of y (1) and x (2).
+    /**
+     * What turns the angle of (|y|, |x|) into that of (y, x): by the signs of y (1) and x (2).
+     */
     struct Side
     {
       double offset;
@@ -48,7 +50,9 @@ namespace fa::x87::fast
     0.5
   };
 
-  /// (atan t - t) / t^3 for the arctangent rounded to a double.
+  /**
+   * (atan t - t) / t^3 for the arctangent rounded to a double.
+   */
   constexpr Constants kAtan53P =
     {-0x1.5555555555555p-2, 0x1.999999999999ap-3, -0x1.2492492492492p-3, 0x1.c71c71c71c71cp-4};
 
@@ -57,7 +61,9 @@ namespace fa::x87::fast
     "Each kernel's constants must fill cache lines of their own (docs/development/X87_MATH.md, Compiler settings)"
   );
 
-  /// Which of the tables' four offsets applies: the quotient inverted (|y| > |x|), and x negative.
+  /**
+   * Which of the tables' four offsets applies: the quotient inverted (|y| > |x|), and x negative.
+   */
   [[nodiscard, gnu::always_inline]] inline int ArctangentCase(
     const bool inverted,
     const double x
@@ -66,7 +72,9 @@ namespace fa::x87::fast
     return (x < 0 ? 2 : 0) + (inverted ? 1 : 0);
   }
 
-  /// Whether the case subtracts the reduced angle from its offset.
+  /**
+   * Whether the case subtracts the reduced angle from its offset.
+   */
   [[nodiscard, gnu::always_inline]] inline bool ArctangentSubtracts(
     const int which
   ) noexcept
@@ -74,7 +82,9 @@ namespace fa::x87::fast
     return which == 1 || which == 2;
   }
 
-  /// The turn for a logarithm of the ratio in units of 2^-`kShift` quarter octaves.
+  /**
+   * The turn for a logarithm of the ratio in units of 2^-`kShift` quarter octaves.
+   */
   template <int kShift>
   [[nodiscard, gnu::always_inline]] inline const Turn& TurnFor(
     const i64 logarithm
@@ -86,7 +96,9 @@ namespace fa::x87::fast
     return Loaded(kTurns)[index - kFirstTurn];
   }
 
-  /// How exactly Atan2() evaluates: enough for the angle's own store, or for a sum with it that may cancel.
+  /**
+   * How exactly Atan2() evaluates: enough for the angle's own store, or for a sum with it that may cancel.
+   */
   enum class AngleFor
   {
     Store,

@@ -21,10 +21,14 @@ namespace moho
   class AudioOutputWatch
   {
   public:
-    /** Registers with Windows' device enumerator; null (logged) when that fails. */
+    /**
+     * Registers with Windows' device enumerator; null (logged) when that fails.
+     */
     static AudioOutputWatch* Start();
 
-    /** How many output changes Windows has reported so far. */
+    /**
+     * How many output changes Windows has reported so far.
+     */
     [[nodiscard]] virtual std::uint32_t Changes() const = 0;
 
   protected:

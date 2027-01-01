@@ -37,7 +37,9 @@
 #include "moho/ui/UiShownList.h"
 #include "moho/ui/UiTransition.h"
 #include "moho/ui/UiArt.h"
+#include "moho/ui/UiDrawings.h"
 #include "moho/ui/UiVecLuaPictures.h"
+#include "moho/ui/UiPlacement.h"
 #include "moho/ui/UiVecRaster.h"
 #include "moho/ui/UiVecSvg.h"
 #include "scfa/core/utils/Logging.h"
@@ -51,7 +53,9 @@ namespace
 {
   using namespace moho::uiart;
 
-  /** FNV-1a over the request, as the picture's name: the same request finds the same picture. */
+  /**
+   * FNV-1a over the request, as the picture's name: the same request finds the same picture.
+   */
   std::string NameFor(
     const std::string_view kind,
     const std::string_view request
@@ -118,7 +122,48 @@ namespace
     return 1;
   }
 
-  /** string|nil, why = ScfaUi_Icon(svgElements, sizePixels, color[, strokeWidth=2[, viewBox=24]]) */
+  /**
+   * The size on the screen of a picture that Lua asks for in units of the interface.
+   */
+  int OnScreen(
+    const int units
+  )
+  {
+    return std::clamp(
+      static_cast<int>(std::lround(static_cast<float>(units) * moho::UI_WindowPixelsPerUnit())), 1, 4096
+    );
+  }
+
+  /**
+   * As PushPicture, for a picture drawn at its size on the screen, which Lua still finds `width` by `height` units with
+   * the texture's border.
+   */
+  int PushSizedPicture(
+    lua_State* const L,
+    const std::string_view kind,
+    std::string request,
+    const int width,
+    const int height,
+    const auto& draw
+  )
+  {
+    const float pixels = moho::UI_WindowPixelsPerUnit();
+    if (pixels != 1.0f) {
+      request += "@" + std::to_string(pixels);
+    }
+    return PushPicture(L, NameFor(kind, request), [&]() -> std::expected<Image, std::string> {
+      std::expected<Image, std::string> image = draw(pixels);
+      if (image && pixels != 1.0f) {
+        image->logicalWidth = std::max(width - 2, 1);
+        image->logicalHeight = std::max(height - 2, 1);
+      }
+      return image;
+    });
+  }
+
+  /**
+   * string|nil, why = ScfaUi_Icon(svgElements, sizePixels, color[, strokeWidth=2[, viewBox=24]])
+   */
   int IconBody(
     lua_State* const L
   )
@@ -136,12 +181,14 @@ namespace
     const Rgba color = ColorArg(L, 3, Rgba{});
     char spec[96];
     std::snprintf(spec, sizeof(spec), "|%d|%s|%g|%g", size, colorText != nullptr ? colorText : "", stroke, viewBox);
-    return PushPicture(L, NameFor("icon", std::string(svg) + spec), [&] {
-      return DrawIcon(svg, size, color, static_cast<float>(stroke), static_cast<float>(viewBox));
+    return PushSizedPicture(L, "icon", std::string(svg) + spec, size, size, [&](float) {
+      return DrawIcon(svg, OnScreen(size), color, static_cast<float>(stroke), static_cast<float>(viewBox));
     });
   }
 
-  /** string = ScfaUi_Corner(corner 0-3, radiusPixels, fill[, border[, borderWidth=0]]) */
+  /**
+   * string = ScfaUi_Corner(corner 0-3, radiusPixels, fill[, border[, borderWidth=0]])
+   */
   int CornerBody(
     lua_State* const L
   )
@@ -168,12 +215,16 @@ namespace
       border.b,
       width
     );
-    return PushPicture(L, NameFor("corner", spec), [&] {
-      return std::expected<Image, std::string>(DrawCorner(corner, radius, fill, border, static_cast<float>(width)));
+    return PushSizedPicture(L, "corner", spec, radius, radius, [&](const float pixels) {
+      return std::expected<Image, std::string>(
+        DrawCorner(corner, OnScreen(radius), fill, border, static_cast<float>(width) * pixels)
+      );
     });
   }
 
-  /** string = ScfaUi_Box(widthPixels, heightPixels, radiusPixels, fill[, border[, borderWidth=0]]) */
+  /**
+   * string = ScfaUi_Box(widthPixels, heightPixels, radiusPixels, fill[, border[, borderWidth=0]])
+   */
   int BoxBody(
     lua_State* const L
   )
@@ -202,14 +253,21 @@ namespace
       border.b,
       borderWidth
     );
-    return PushPicture(L, NameFor("box", spec), [&] {
-      return std::expected<Image, std::string>(
-        DrawRoundedRect(width, height, static_cast<float>(radius), fill, border, static_cast<float>(borderWidth))
-      );
+    return PushSizedPicture(L, "box", spec, width, height, [&](const float pixels) {
+      return std::expected<Image, std::string>(DrawRoundedRect(
+        OnScreen(width),
+        OnScreen(height),
+        static_cast<float>(radius) * pixels,
+        fill,
+        border,
+        static_cast<float>(borderWidth) * pixels
+      ));
     });
   }
 
-  /** The string or number under `key` of the table at the stack's top, pushed nowhere. */
+  /**
+   * The string or number under `key` of the table at the stack's top, pushed nowhere.
+   */
   std::string FieldText(
     lua_State* const L,
     const char* const key
@@ -235,7 +293,9 @@ namespace
     return value;
   }
 
-  // The text of a file in the mounted folders and archives (/scfa/...), or nothing when there is no such file.
+  /**
+   * The text of a file in the mounted folders and archives (/scfa/...), or nothing when there is no such file.
+   */
   std::optional<std::string> ReadMountedText(
     const std::string& path
   )
@@ -258,7 +318,10 @@ namespace
     return std::string(bytes.mBegin, bytes.mEnd);
   }
 
-  // A game texture (a mounted path) as a PNG data URL, decoded once; empty when it can't be read.
+  /**
+   * A game texture (a mounted path) as a PNG data URL, decoded once; empty when it can't be read. `path#64` is scaled
+   * to 64 x 64 pixels first, as the drawing itself would only pick texels out of a larger one.
+   */
   std::string TextureDataUrl(
     const std::string& path
   )
@@ -272,11 +335,16 @@ namespace
       }
     }
     std::string url;
-    if (const std::optional<std::string> bytes = ReadMountedText(path)) {
+    const std::size_t mark = path.find('#');
+    if (const std::optional<std::string> bytes = ReadMountedText(path.substr(0, mark))) {
       scfa::gal::imaging::DecodeOptions options{};
       options.format = DXGI_FORMAT_R8G8B8A8_UNORM;
       options.mipLevels = 1;
       options.filter = scfa::gal::imaging::ResizeFilter::None;
+      if (mark != std::string::npos) {
+        options.width = options.height = std::clamp(std::atoi(path.c_str() + mark + 1), 1, 4096);
+        options.filter = scfa::gal::imaging::ResizeFilter::Default;
+      }
       scfa::gal::imaging::Image decoded;
       scfa::gal::imaging::ImageCodec* const codec = scfa::gal::imaging::ImageCodec::Instance();
       if (
@@ -303,8 +371,10 @@ namespace
     return url;
   }
 
-  // `document` with each href that names a mounted file (href="/textures/...") swapped for the picture's data URL, so
-  // an SVG layer can mask and colour the game's own textures (a faction's sign in a player's colour).
+  /**
+   * `document` with each href that names a mounted file (href="/textures/...") swapped for the picture's data URL, so
+   * an SVG layer can mask and colour the game's own textures (a faction's sign in a player's colour).
+   */
   std::string LinkTextures(
     std::string document
   )
@@ -327,8 +397,10 @@ namespace
     return document;
   }
 
-  /** Added in our engine implementation: `layers` as one vector picture in the texture's pixels, its view box the
-   *  part inside the texture's 1-pixel border; nothing when a layer isn't SVG the vector format holds. */
+  /**
+   * Added in our engine implementation: `layers` as one vector picture in the texture's pixels, its view box the
+   * part inside the texture's 1-pixel border; nothing when a layer isn't SVG the vector format holds.
+   */
   std::optional<moho::UiVecCompiled> CompileLayers(
     const int width,
     const int height,
@@ -408,9 +480,9 @@ namespace
     return out;
   }
 
-  /** string|nil, why = ScfaUi_Svg(widthPixels, heightPixels, layers[, layoutWidth, layoutHeight]): each layer an SVG
-   *  document, or a table { svg = document, blur = pixels, opacity = 0..1 }, the first at the bottom. */
-  // Added in our engine implementation: `picture` alone in a pack, for the CPU rasterizer; null when it won't pack.
+  /**
+   * Added in our engine implementation: `picture` alone in a pack, for the CPU rasterizer; null when it won't pack.
+   */
   std::shared_ptr<const moho::UiVecPack> OnePicturePack(
     const moho::UiVecCompiled& picture
   )
@@ -425,14 +497,61 @@ namespace
     return pack->Load(std::move(*bytes), why) && pack->Pictures().size() == 1u ? pack : nullptr;
   }
 
+  /**
+   * A layer of ScfaUi_Svg that is a mounted file.
+   */
+  struct SvgFile
+  {
+    std::size_t layer = 0;
+    std::string path;
+    std::string faction; ///< "" for a file that names no colour
+
+    [[nodiscard]] std::expected<std::string, std::string> Read() const
+    {
+      std::optional<std::string> text = ReadMountedText(path);
+      if (!text) {
+        return std::unexpected("no such SVG file: " + path);
+      }
+      return faction.empty() ? std::expected<std::string, std::string>(std::move(*text))
+                             : moho::UiDrawingInColors(*text, faction);
+    }
+  };
+
+  /**
+   * nil = ScfaUi_SetIcons({ name = svgElements, ... }): the launcher's icons, which Bitmap:SetPicture then draws by
+   * the name icon_<name>.
+   */
+  int SetIconsBody(
+    lua_State* const L
+  )
+  {
+    std::vector<std::pair<std::string, std::string>> icons;
+    if (lua_istable(L, 1)) {
+      lua_pushnil(L);
+      while (lua_next(L, 1) != 0) {
+        if (lua_type(L, -2) == LUA_TSTRING && lua_type(L, -1) == LUA_TSTRING) {
+          icons.emplace_back(lua_tostring(L, -2), lua_tostring(L, -1));
+        }
+        lua_pop(L, 1);
+      }
+    }
+    std::ranges::sort(icons);
+    moho::UI_SetPackIcons(icons);
+    return 0;
+  }
+
+  /**
+   * string|nil, why = ScfaUi_Svg(widthPixels, heightPixels, layers[, layoutWidth, layoutHeight]): each layer an SVG
+   * document, or a table { svg = document, blur = pixels, opacity = 0..1 }, the first at the bottom.
+   */
   int SvgBody(
     lua_State* const L
   )
   {
     const int width = static_cast<int>(NumberArg(L, 1, 0));
     const int height = static_cast<int>(NumberArg(L, 2, 0));
-    const int layoutWidth = static_cast<int>(NumberArg(L, 4, 0));
-    const int layoutHeight = static_cast<int>(NumberArg(L, 5, 0));
+    int layoutWidth = static_cast<int>(NumberArg(L, 4, 0));
+    int layoutHeight = static_cast<int>(NumberArg(L, 5, 0));
     if (
       width <= 0 || height <= 0 || !lua_istable(L, 3) || layoutWidth < 0 || layoutHeight < 0 ||
       (layoutWidth > 0) != (layoutHeight > 0)
@@ -442,7 +561,7 @@ namespace
       return 2;
     }
     std::vector<SvgLayer> layers;
-    std::vector<std::pair<std::size_t, std::string>> files;
+    std::vector<SvgFile> files;
     std::string request = std::to_string(width) + "x" + std::to_string(height);
     if (layoutWidth > 0) {
       request += "@" + std::to_string(layoutWidth) + "x" + std::to_string(layoutHeight);
@@ -464,8 +583,9 @@ namespace
         // a document in a mounted file (/scfa/...): its path stands in the request, the text is read once drawn
         if (const std::string file = FieldText(L, "file"); !file.empty()) {
           layer.document.clear();
-          request += "|file:" + file;
-          files.push_back({layers.size(), file});
+          const std::string faction = FieldText(L, "faction"); // whose colours the drawing's names stand for
+          request += "|file:" + file + "|" + faction;
+          files.push_back({layers.size(), file, faction});
         }
       }
       lua_pop(L, 1);
@@ -475,6 +595,17 @@ namespace
       request += layer.document;
       layers.push_back(std::move(layer));
     }
+    // Where the texels are read, they are as many as the picture covers on the screen.
+    const float pixels = moho::UI_WindowPixelsPerUnit();
+    if (pixels != 1.0f) {
+      request += "@" + std::to_string(pixels);
+      if (layoutWidth == 0) { // inside the texture's border, as without a layout size
+        layoutWidth = std::max(width - 2, 1);
+        layoutHeight = std::max(height - 2, 1);
+      }
+    }
+    const int texelsWide = TexelsOnScreen(width, pixels);
+    const int texelsHigh = TexelsOnScreen(height, pixels);
     const std::string path = NameFor("svg", request);
     std::shared_ptr<const moho::UiVecPack> raster; // the picture compiled, when it is
     // Added in our engine implementation: one design file filling the picture (inset 1, the texture's border) is
@@ -483,26 +614,33 @@ namespace
       layers.size() == 1u && files.size() == 1u && layers[0].blur == 0.0f && layers[0].opacity == 1.0f &&
       layers[0].inset == 1
     ) {
-      std::string name = files[0].second;
+      std::string name = files[0].path;
       std::transform(name.begin(), name.end(), name.begin(), [](const unsigned char c) {
         return c == '\\' ? '/' : static_cast<char>(std::tolower(c));
       });
-      constexpr std::string_view kMount = "/scfa/";
-      if (name.starts_with(kMount)) {
-        RegisterVecSource(path, name.substr(kMount.size()));
+      constexpr std::string_view kDrawings = "/scfa/svg/";
+      if (name.starts_with(kDrawings) && !files[0].faction.empty()) {
+        const std::string drawing = "svg/" + files[0].faction + "/" + name.substr(kDrawings.size());
+        moho::UI_AddFactionDrawings(files[0].faction);
+        if (moho::UI_DrawingFailed(drawing)) { // the log says why; the control keeps the game's picture
+          lua_pushnil(L);
+          lua_pushstring(L, (drawing + " cannot be drawn").c_str());
+          return 2;
+        }
+        RegisterVecSource(path, drawing);
       }
     } else if (moho::ren_UiSvgPictures && FindVecSource(path).empty()) {
       // Added in our engine implementation: any other picture of SVG the vector format holds is compiled for the GPU
       // too, which draws it in place of the texture (a Lua-made picture, named by its serial)
       std::vector<SvgLayer> documents = layers;
       bool read = true;
-      for (const auto& [index, file] : files) {
-        std::optional<std::string> text = ReadMountedText(file);
+      for (const SvgFile& file : files) {
+        std::expected<std::string, std::string> text = file.Read();
         if (!text) {
           read = false;
           break;
         }
-        documents[index].document = std::move(*text);
+        documents[file.layer].document = std::move(*text);
       }
       if (std::optional<moho::UiVecCompiled> picture = read ? CompileLayers(width, height, documents) : std::nullopt) {
         raster = OnePicturePack(*picture);
@@ -515,18 +653,18 @@ namespace
     // its texels are read (a tinted or tiled bitmap, the GPU route off); its files are read and linked now.
     if (moho::ren_UiSvgPictures && !FindVecSource(path).empty()) {
       if (FindImage(path) == nullptr && FindDeferred(path) == nullptr) {
-        for (const auto& [index, file] : files) {
-          std::optional<std::string> text = ReadMountedText(file);
+        for (const SvgFile& file : files) {
+          std::expected<std::string, std::string> text = file.Read();
           if (!text) {
             lua_pushnil(L);
-            lua_pushstring(L, ("no such SVG file: " + file).c_str());
+            lua_pushstring(L, text.error().c_str());
             return 2;
           }
-          layers[index].document = std::move(*text);
+          layers[file.layer].document = std::move(*text);
         }
         auto picture = std::make_shared<DeferredPicture>();
-        picture->width = width;
-        picture->height = height;
+        picture->width = texelsWide;
+        picture->height = texelsHigh;
         picture->logicalWidth = layoutWidth;
         picture->logicalHeight = layoutHeight;
         if (!raster) {
@@ -537,14 +675,19 @@ namespace
         if (raster) {
           // drawn as the GPU draws it, from the same layers (UiVecRaster.h)
           picture->bytes = raster->Bytes().size();
-          picture->draw = [raster, width, height, layoutWidth, layoutHeight]() -> std::expected<Image, std::string> {
+          picture->draw =
+            [raster, texelsWide, texelsHigh, layoutWidth, layoutHeight, pixels]() -> std::expected<Image, std::string> {
             Image image;
-            image.width = width;
-            image.height = height;
+            image.width = texelsWide;
+            image.height = texelsHigh;
             image.logicalWidth = layoutWidth;
             image.logicalHeight = layoutHeight;
-            image.rgba.resize(static_cast<std::size_t>(width) * height * 4u);
-            moho::UiVecRasterize(*raster, raster->Pictures()[0], width, height, 0.0f, 0.0f, 1.0f, image.rgba);
+            image.rgba.resize(static_cast<std::size_t>(texelsWide) * texelsHigh * 4u);
+            const float unit = 1.0f / pixels;
+            const float corner = 1.0f - unit; // the border stays one texel wide
+            moho::UiVecRasterize(
+              *raster, raster->Pictures()[0], texelsWide, texelsHigh, corner, corner, unit, image.rgba
+            );
             return image;
           };
           RegisterDeferred(path, std::move(picture));
@@ -556,8 +699,8 @@ namespace
           layer.document = LinkTextures(std::move(layer.document));
           picture->bytes += layer.document.size();
         }
-        picture->draw = [width, height, layoutWidth, layoutHeight, layers = std::move(layers)] {
-          auto image = DrawSvgLayers(width, height, layers);
+        picture->draw = [width, height, layoutWidth, layoutHeight, pixels, layers = std::move(layers)] {
+          auto image = DrawSvgLayers(width, height, layers, pixels);
           if (image) {
             image->logicalWidth = layoutWidth;
             image->logicalHeight = layoutHeight;
@@ -571,17 +714,17 @@ namespace
       return 1;
     }
     return PushPicture(L, path, [&]() -> std::expected<Image, std::string> {
-      for (const auto& [index, file] : files) {
-        std::optional<std::string> text = ReadMountedText(file);
+      for (const SvgFile& file : files) {
+        std::expected<std::string, std::string> text = file.Read();
         if (!text) {
-          return std::unexpected("no such SVG file: " + file);
+          return std::unexpected(text.error());
         }
-        layers[index].document = std::move(*text);
+        layers[file.layer].document = std::move(*text);
       }
       for (SvgLayer& layer : layers) {
         layer.document = LinkTextures(std::move(layer.document));
       }
-      auto image = DrawSvgLayers(width, height, layers);
+      auto image = DrawSvgLayers(width, height, layers, pixels);
       if (image) {
         image->logicalWidth = layoutWidth;
         image->logicalHeight = layoutHeight;
@@ -590,8 +733,10 @@ namespace
     });
   }
 
-  // Added in our engine implementation: the glass as Lua told it last, at rest, with the control each piece belongs
-  // to; UI_MoveBackdropAreas gives it the transitions of that control.
+  /**
+   * Added in our engine implementation: the glass as Lua told it last, at rest, with the control each piece belongs
+   * to; UI_MoveBackdropAreas gives it the transitions of that control.
+   */
   struct RestingGlass
   {
     moho::UiBackdropArea area;
@@ -601,10 +746,16 @@ namespace
   [[clang::no_destroy]] std::vector<RestingGlass> gRestingGlass;
   bool gGlassMoved = false; // the renderer has it somewhere else than at rest
 
-  /** Tells the renderer where the glass is now, with the transitions that run. */
+  /**
+   * Tells the renderer where the glass is now, with the transitions that run.
+   */
   void SendGlass()
   {
     const bool moving = moho::UI_TransitionsRunning();
+    const float pixels = moho::UI_PixelsPerUnit(); // Lua tells it in units of the interface
+    const auto onScreen = [pixels](const moho::UiBackdropArea& area) {
+      return moho::UI_MovedBackdropArea(area, pixels, pixels, 0.0f, 0.0f);
+    };
     std::vector<moho::UiBackdropArea> areas;
     areas.reserve(gRestingGlass.size());
     for (const RestingGlass& glass : gRestingGlass) {
@@ -613,22 +764,27 @@ namespace
         continue;
       }
       if (!moving || control == nullptr) {
-        areas.push_back(glass.area);
+        areas.push_back(onScreen(glass.area));
         continue;
       }
       // the blur can't be translucent: it comes and goes when its panel is half there
       const moho::UiDrawEffect effect = moho::UI_TransitionEffect(control);
       if (effect.mAlpha >= 0.5f) {
-        areas.push_back(moho::UI_MovedBackdropArea(glass.area, effect.mScaleX, effect.mScaleY, effect.mX, effect.mY));
+        areas.push_back(
+          onScreen(moho::UI_MovedBackdropArea(glass.area, effect.mScaleX, effect.mScaleY, effect.mX, effect.mY))
+        );
       }
     }
     gGlassMoved = moving;
     moho::UI_SetBackdropAreas(std::move(areas));
   }
 
-  /** world = ScfaUi_Backdrop(areas[, controls]): the glass panels whose world is blurred, each { left, top, right,
-   *  bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels at rest; nil or an empty table
-   *  for none. `controls` has the control of each, whose transitions the blur follows. */
+  /**
+   * world = ScfaUi_Backdrop(areas[, controls]): the glass panels whose world is blurred, each { left, top, right,
+   * bottom, cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in units at rest, `gentle` 1 for
+   * a weaker blur of all the glass; nil or an empty table for none. `controls` has the control of each, whose
+   * transitions the blur follows.
+   */
   int BackdropBody(
     lua_State* const L
   )
@@ -643,8 +799,8 @@ namespace
           lua_pop(L, 1);
           break;
         }
-        float values[8] = {};
-        for (int k = 0; k < 8; ++k) {
+        float values[9] = {};
+        for (int k = 0; k < 9; ++k) {
           lua_rawgeti(L, -1, k + 1);
           values[k] = lua_isnumber(L, -1) ? static_cast<float>(lua_tonumber(L, -1)) : 0.0f;
           lua_pop(L, 1);
@@ -659,6 +815,7 @@ namespace
         for (int k = 0; k < 4; ++k) {
           area.cut[k] = values[4 + k];
         }
+        area.gentle = values[8] != 0.0f;
         if (controls) {
           lua_rawgeti(L, 2, i);
           if (lua_istable(L, -1)) {
@@ -712,8 +869,10 @@ namespace
     return ok;
   }
 
-  // Added in our engine implementation: the control each entry of a list (by the list's table) was found to be last
-  // call, so a list read every frame skips the `_c_object` lookup and type checks for an entry still on the same table.
+  /**
+   * Added in our engine implementation: the control each entry of a list (by the list's table) was found to be last
+   * call, so a list read every frame skips the `_c_object` lookup and type checks for an entry still on the same table.
+   */
   bool ui_EdgesMemo = true;
   moho::TConVar<bool> gTConVar_ui_EdgesMemo(
     "ui_EdgesMemo",
@@ -722,8 +881,10 @@ namespace
     &ui_EdgesMemo
   );
 
-  // Added in our engine implementation (ui_EdgesKeep): 1 keeps the values a list's call last wrote to `out` and
-  // writes only those that differ, instead of reading every one back from `out`.
+  /**
+   * Added in our engine implementation (ui_EdgesKeep): 1 keeps the values a list's call last wrote to `out` and
+   * writes only those that differ, instead of reading every one back from `out`.
+   */
   bool ui_EdgesKeep = true;
   moho::TConVar<bool> gTConVar_ui_EdgesKeep(
     "ui_EdgesKeep",
@@ -732,11 +893,15 @@ namespace
     &ui_EdgesKeep
   );
 
-  // ui_EdgesCopy hands Lua a control's float layout copy where it read the lazy var's number: the two must be one type
+  /**
+   * ui_EdgesCopy hands Lua a control's float layout copy where it read the lazy var's number: the two must be one type
+   */
   static_assert(std::is_same_v<lua_Number, float>, "ui_EdgesCopy needs Lua numbers to be floats");
 
-  // Added in our engine implementation (ui_EdgesCopy): 1 reads a control's edges and depth from its own copy of its
-  // layout while that copy is current, instead of from the five lazy vars' tables.
+  /**
+   * Added in our engine implementation (ui_EdgesCopy): 1 reads a control's edges and depth from its own copy of its
+   * layout while that copy is current, instead of from the five lazy vars' tables.
+   */
   bool ui_EdgesCopy = true;
   moho::TConVar<bool> gTConVar_ui_EdgesCopy(
     "ui_EdgesCopy",
@@ -746,7 +911,9 @@ namespace
     &ui_EdgesCopy
   );
 
-  // Added in our engine implementation: the check for ui_EdgesKeep
+  /**
+   * Added in our engine implementation: the check for ui_EdgesKeep
+   */
   bool ui_EdgesKeepVerify = false;
   int gEdgesKeepWarnings = 0;
   moho::TConVar<bool> gTConVar_ui_EdgesKeepVerify(
@@ -762,8 +929,10 @@ namespace
     std::vector<const void*> items;
     std::vector<moho::WeakPtr<moho::CMauiControl>> controls;
     std::uint64_t used = 0;
-    // ui_EdgesKeep: the `out` table last written, the call that wrote it and, per shown entry, its item table and six
-    // numbers as written there
+    /**
+     * ui_EdgesKeep: the `out` table last written, the call that wrote it and, per shown entry, its item table and six
+     * numbers as written there
+     */
     const void* out = nullptr;
     std::uint64_t stamp = 0;
     std::vector<const void*> keptItems;
@@ -771,8 +940,10 @@ namespace
   };
   [[clang::no_destroy]] std::unordered_map<const void*, EdgesMemo> gEdgesMemos;
   std::uint64_t gEdgesCalls = 0;
-  // every call's number by the `out` table it wrote, whatever the switches: a list's kept values hold only while no
-  // other call (another list on the same table, or one with the switches off) wrote that table since
+  /**
+   * every call's number by the `out` table it wrote, whatever the switches: a list's kept values hold only while no
+   * other call (another list on the same table, or one with the switches off) wrote that table since
+   */
   [[clang::no_destroy]] std::unordered_map<const void*, std::uint64_t> gEdgesOutStamps;
   std::uint64_t gEdgesStamp = 0;
 
@@ -987,18 +1158,21 @@ namespace
     return 3;
   }
 
-  /** bool = ScfaUi_ShapesActive(): Bitmap:SetShapes layers are drawn by the GPU on this renderer. */
-  // Added in our engine implementation: the net graph's bars as one GPU shape list per lane (Bitmap:SetBars)
+  /**
+   * Added in our engine implementation: Bitmap:SetBars bars as one GPU shape list per lane
+   */
   bool ui_GraphBars = true;
 
   moho::TConVar<bool> gTConVar_ui_GraphBars(
     "ui_GraphBars",
-    "Interface: 1 draws the net graph's bars as one GPU shape list per lane where the renderer draws shapes (the "
-    "default); 0 keeps a bitmap per bar. Taken when the graph is next built (open it again).",
+    "Interface: 1 draws Bitmap:SetBars bars as one GPU shape list per lane where the renderer draws shapes (the "
+    "default); 0 keeps a bitmap per bar. Taken when the bars are next set.",
     &ui_GraphBars
   );
 
-  /** bool ScfaUi_GraphBars(): whether ui_GraphBars is on. */
+  /**
+   * bool ScfaUi_GraphBars(): whether ui_GraphBars is on.
+   */
   int GraphBarsBody(
     lua_State* const L
   )
@@ -1040,6 +1214,9 @@ namespace
     return 1;
   }
 
+  /**
+   * bool = ScfaUi_ShapesActive(): Bitmap:SetShapes layers are drawn by the GPU on this renderer.
+   */
   int ShapesActiveBody(
     lua_State* const L
   )
@@ -1048,7 +1225,9 @@ namespace
     return 1;
   }
 
-  /** ScfaUi_ShapeScale([scale]) -> scale: screen pixels per design unit for every Bitmap:SetShapes layer. */
+  /**
+   * ScfaUi_ShapeScale([scale]) -> scale: units of the interface per design unit for every Bitmap:SetShapes layer.
+   */
   int ShapeScaleBody(
     lua_State* const L
   )
@@ -1098,6 +1277,14 @@ namespace
       "<global>",
       "string ScfaUi_Svg(widthPixels, heightPixels, layers) - SVG documents drawn at that size, each blurred and faded "
       "on its own and laid over each other, as a texture path."
+    );
+    static CScrLuaBinder icons(
+      moho::SCR_UserLuaInitSet(),
+      "ScfaUi_SetIcons",
+      &Binding<&SetIconsBody>,
+      nullptr,
+      "<global>",
+      "ScfaUi_SetIcons(icons) - the launcher's icons, SVG elements by name, for Bitmap:SetPicture('icon_<name>')."
     );
     static CScrLuaBinder box(
       moho::SCR_UserLuaInitSet(),
@@ -1151,8 +1338,8 @@ namespace
       &Binding<&GraphBarsBody>,
       nullptr,
       "<global>",
-      "bool ScfaUi_GraphBars() - whether ui_GraphBars is on: the net graph draws its bars as one GPU shape list per "
-      "lane."
+      "bool ScfaUi_GraphBars() - whether ui_GraphBars is on: Bitmap:SetBars bars are drawn as one GPU shape list "
+      "per lane."
     );
     static CScrLuaBinder shapeScale(
       moho::SCR_UserLuaInitSet(),
@@ -1160,8 +1347,8 @@ namespace
       &Binding<&ShapeScaleBody>,
       nullptr,
       "<global>",
-      "number ScfaUi_ShapeScale([scale]) - screen pixels per design unit for every Bitmap:SetShapes layer (the "
-      "interface's scale), set when given."
+      "number ScfaUi_ShapeScale([scale]) - units of the interface per design unit for every Bitmap:SetShapes layer "
+      "(the scale that Lua multiplies by), set when given."
     );
     static CScrLuaBinder backdrop(
       moho::SCR_UserLuaInitSet(),
@@ -1171,8 +1358,10 @@ namespace
       "<global>",
       "ScfaUi_Backdrop(areas[, controls]) - the glass panels whose world is drawn blurred, each { left, top, right, "
       "bottom, "
-      "cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft } in screen pixels, and the control of each, whose "
-      "transitions the blur follows; returns whether the last frame drew a world behind the interface."
+      "cutTopLeft, cutTopRight, cutBottomRight, cutBottomLeft, gentle } in units of the interface (gentle 1: a weaker "
+      "blur, for all of them), and the control of each, whose transitions the blur follows; returns whether the last "
+      "frame drew "
+      "a world behind the interface."
     );
   }
 

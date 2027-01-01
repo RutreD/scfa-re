@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" preserveAspectRatio="xMidYMid meet">
+<defs>
+</defs>
+<g transform="matrix(1 0 0 1 0 0)">
+<g fill="#000000" stroke="none">
+<g >
+<g transform="translate(-0.3 -2.3)">
+<path d="M12.500 24.500L16 16.500H27L29.500 19H46.500V21.600H31L32.500 24.500Z" fill="#dfe8ea" stroke="none"/>
+<path fill-rule="evenodd" d="M4.500 26.300H41L43.500 29.500L39.500 36H8L2 30.500ZM10 30.200V32.400H37V30.200Z" fill="#dfe8ea" stroke="none"/>
+</g>
+</g>
+</g>
+</g>
+</svg>

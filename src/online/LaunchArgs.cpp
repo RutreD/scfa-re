@@ -14,7 +14,9 @@ namespace scfa::online
 {
   namespace
   {
-    // The TrueSkill starting pair, which describes an unrated player (launcher.rs DEFAULT_MEAN, DEFAULT_DEVIATION).
+    /**
+     * The TrueSkill starting pair, which describes an unrated player (launcher.rs DEFAULT_MEAN, DEFAULT_DEVIATION).
+     */
     constexpr double kDefaultMean = 1500.0;
     constexpr double kDefaultDeviation = 500.0;
 
@@ -50,7 +52,9 @@ namespace scfa::online
       }
     }
 
-    /** A rating as the clients write it: whole numbers without decimals (launcher.rs keeps them as i32). */
+    /**
+     * A rating as the clients write it: whole numbers without decimals (launcher.rs keeps them as i32).
+     */
     std::string RatingText(
       const double value
     )
@@ -70,6 +74,24 @@ namespace scfa::online
         return std::nullopt;
       }
       return static_cast<int>(value->number);
+    }
+
+    /**
+     * The faction of a matchmaker game: a number from FAF's lobby server, a name from its game service.
+     */
+    std::optional<int> ReadFaction(
+      const JsonNode& node
+    )
+    {
+      const std::string name = node.String("faction");
+      int number = 1;
+      for (const char* const known : {"uef", "aeon", "cybran", "seraphim", "random"}) {
+        if (name == known) {
+          return number;
+        }
+        ++number;
+      }
+      return OptionalInt(node, "faction");
     }
 
     const char* FactionSwitch(
@@ -149,7 +171,7 @@ namespace scfa::online
     launch.gameType = message.String("game_type");
     launch.ratingType = message.String("rating_type");
     launch.initMode = static_cast<int>(message.Number("init_mode"));
-    launch.faction = OptionalInt(message, "faction");
+    launch.faction = ReadFaction(message);
     launch.team = OptionalInt(message, "team");
     launch.expectedPlayers = OptionalInt(message, "expected_players");
     launch.mapPosition = OptionalInt(message, "map_position");
@@ -166,6 +188,15 @@ namespace scfa::online
       }
     }
     return launch;
+  }
+
+  bool CancelsLaunch(
+    const JsonNode& message,
+    const GameLaunch& launch
+  )
+  {
+    const JsonNode* const id = message.Get("game_id");
+    return id != nullptr && !launch.uid.empty() && id->text == launch.uid;
   }
 
   std::vector<std::string> BuildPlayerArgs(
@@ -276,6 +307,11 @@ namespace scfa::online
       if (!local.bindAddress.empty()) {
         args.push_back("/nativenetbind");
         args.push_back(local.bindAddress);
+      }
+      if (!local.seatKeyFile.empty()) {
+        args.push_back("/rejoinoffer");
+        args.push_back("/rejoinkeyfile");
+        args.push_back(local.seatKeyFile);
       }
     }
     return args;

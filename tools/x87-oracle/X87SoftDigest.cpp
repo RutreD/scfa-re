@@ -35,18 +35,24 @@ using namespace x87_reference;
 
 namespace
 {
-  /// The blocks of a set that this run evaluates, and their results in the same order.
+  /**
+   * The blocks of a set that this run evaluates, and their results in the same order.
+   */
   struct Evaluation
   {
     const CaseSet* set = nullptr;
-    /// Intel's digests of the whole set.
+    /**
+     * Intel's digests of the whole set.
+     */
     const std::vector<std::uint64_t>* stored = nullptr;
     std::vector<std::uint32_t> blocks;
     std::vector<BlockResult> results;
   };
 
-  /// Prints the blocks where the software's digest is not the stored one.
-  /// @return Whether every digest is the stored one.
+  /**
+   * Prints the blocks where the software's digest is not the stored one.
+   * @return Whether every digest is the stored one.
+   */
   bool Report(
     const Evaluation& evaluation
   )

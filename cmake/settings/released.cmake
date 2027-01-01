@@ -13,9 +13,7 @@ scfa_released(OPTIMIZED "the optimized configuration"
 # That a warning stops the build is not demanded here: it changes nothing in the game, and who has a newer compiler can
 # switch it off (docs/development/BUILDING.md, "Settings"). `scfa package` demands it (release-base in CMakePresets.json).
 scfa_released(PROFILE "optimized for what recorded games ran"
-  WINDOWS yes
-  WINDOWS+X86 "-- none is recorded, and the 64-bit one does not fit (cmake/settings/fast.cmake)"
-  LINUX yes MACOS yes ANDROID yes ANDROID+X64 "-- only emulators run it")
+  WINDOWS yes LINUX yes MACOS yes ANDROID yes ANDROID+X64 "-- only emulators run it")
 scfa_released(THINLTO "optimized across files"
   WINDOWS yes LINUX yes MACOS yes ANDROID yes ANDROID+X64 "-- only emulators run it")
 scfa_released(VTABLES "a virtual call with one target is a direct one"

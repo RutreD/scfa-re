@@ -8,6 +8,7 @@
 #include "platform/PlatformDefines.h"
 
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <system_error>
@@ -67,7 +68,9 @@ namespace scfa::online
       return wide;
     }
 
-    /** A path as UTF-8 in a plain string, as SteamClientFiles keeps it (Wide reads it back). */
+    /**
+     * A path as UTF-8 in a plain string, as SteamClientFiles keeps it (Wide reads it back).
+     */
     std::string Utf8(
       const std::filesystem::path& path
     )
@@ -122,9 +125,38 @@ namespace scfa::online
       return number;
     }
 
-    /** A process of that id runs; one of another user (no access) counts as running. */
+    /**
+     * False when the process is known to run under another account; one that can't be told counts as ours.
+     */
+    bool RunsAsThisUser(
+      const HANDLE process
+    )
+    {
+      const auto user = [](const HANDLE of, std::vector<std::uint8_t>& out) -> PSID {
+        HANDLE token = nullptr;
+        if (!::OpenProcessToken(of, TOKEN_QUERY, &token)) {
+          return nullptr;
+        }
+        DWORD bytes = 0;
+        (void)::GetTokenInformation(token, TokenUser, nullptr, 0, &bytes);
+        out.resize(bytes);
+        const bool read = bytes != 0 && ::GetTokenInformation(token, TokenUser, out.data(), bytes, &bytes) != FALSE;
+        (void)::CloseHandle(token);
+        return read ? reinterpret_cast<const TOKEN_USER*>(out.data())->User.Sid : nullptr;
+      };
+      std::vector<std::uint8_t> theirBytes;
+      std::vector<std::uint8_t> ourBytes;
+      const PSID theirs = user(process, theirBytes);
+      const PSID ours = user(::GetCurrentProcess(), ourBytes);
+      return theirs == nullptr || ours == nullptr || ::EqualSid(theirs, ours) != FALSE;
+    }
+
+    /**
+     * A process of that id runs. With `ownOnly`, one under this account: another's (mostly no access) counts as none.
+     */
     bool ProcessRuns(
-      const DWORD pid
+      const DWORD pid,
+      const bool ownOnly
     )
     {
       if (pid == 0) {
@@ -132,10 +164,11 @@ namespace scfa::online
       }
       const HANDLE process = ::OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
       if (process == nullptr) {
-        return ::GetLastError() == ERROR_ACCESS_DENIED;
+        return !ownOnly && ::GetLastError() == ERROR_ACCESS_DENIED;
       }
       DWORD code = 0;
-      const bool runs = ::GetExitCodeProcess(process, &code) != FALSE && code == STILL_ACTIVE;
+      const bool runs =
+        ::GetExitCodeProcess(process, &code) != FALSE && code == STILL_ACTIVE && (!ownOnly || RunsAsThisUser(process));
       (void)::CloseHandle(process);
       return runs;
     }
@@ -207,7 +240,8 @@ namespace scfa::online
     ) {
       folder = std::filesystem::path(*client).parent_path();
     }
-    // Else the install's own key (the 32-bit view, where Steam's installer writes it).
+    const bool told = pid != 0; // by this account's own key: ours, also when it runs as administrator
+    // Else the install's own key (the 32-bit view, where Steam's installer writes it), for every account's Steam.
     if (pid == 0 || folder.empty()) {
       const wchar_t* const install = L"SOFTWARE\\Valve\\Steam";
       if (pid == 0) {
@@ -219,7 +253,7 @@ namespace scfa::online
         }
       }
     }
-    if (folder.empty() || !ProcessRuns(pid)) {
+    if (folder.empty() || !ProcessRuns(pid, !told)) {
       return std::nullopt;
     }
     SteamClientFiles files;
@@ -228,6 +262,7 @@ namespace scfa::online
       return std::nullopt;
     }
     files.clientLibrary = Utf8(client);
+    files.process = pid;
     if (const std::filesystem::path overlay = folder / overlayName; IsFile(overlay)) {
       files.overlayLibrary = Utf8(overlay);
     }
@@ -322,6 +357,34 @@ namespace scfa::online
     log_ = std::move(log);
   }
 
+  void SteamLink::SetBeforeRelease(
+    std::function<void()> beforeRelease
+  )
+  {
+    beforeRelease_ = std::move(beforeRelease);
+  }
+
+  void SteamLink::SetOnJoin(
+    std::function<void(std::uint64_t person, std::string text)> onJoin
+  )
+  {
+    onJoin_ = std::move(onJoin);
+  }
+
+  void* SteamLink::Interface(
+    const char* const version
+  )
+  {
+    if (state_ != State::Connected) {
+      return nullptr;
+    }
+    auto* const client = static_cast<steamapi::ISteamClient*>(client_);
+    if (void* const found = client->GetISteamGenericInterface(user_, pipe_, version)) {
+      return found;
+    }
+    return client->GetISteamGenericInterface(0, pipe_, version); // one that belongs to no user
+  }
+
   void SteamLink::Log(
     const std::string& line
   ) const
@@ -407,6 +470,9 @@ namespace scfa::online
     if (state_ == State::Connected) {
       return state_;
     }
+    if (GaveUpOn(files)) {
+      return state_ = State::NoSteam;
+    }
     // A failure is logged when it differs from the last attempt's, so retries stay quiet.
     const State before = state_;
     const auto fail = [&](const State state, const std::string& line) {
@@ -422,7 +488,13 @@ namespace scfa::online
     auto* const client = static_cast<steamapi::ISteamClient*>(client_);
     pipe_ = client->CreateSteamPipe();
     if (pipe_ == 0) {
-      return fail(State::NoSteam, "steam: no pipe to the Steam client");
+      refusedPipes_ = files.process == refusingProcess_ ? refusedPipes_ + 1 : 1;
+      refusingProcess_ = files.process;
+      (void)fail(State::NoSteam, "steam: no pipe to the Steam client");
+      if (GaveUpOn(files)) {
+        Log("steam: this Steam client can't be reached; not tried again until it restarts");
+      }
+      return state_;
     }
     user_ = client->ConnectToGlobalUser(pipe_);
     if (user_ == 0) {
@@ -431,12 +503,15 @@ namespace scfa::online
       return fail(State::NoAccount, "steam: no account signed in to Steam");
     }
     auto* const apps = static_cast<steamapi::ISteamApps*>(client->GetISteamApps(user_, pipe_, steamapi::kAppsVersion));
-    if (apps != nullptr && !apps->BIsSubscribedApp(appId_)) {
+    if (apps == nullptr || !apps->BIsSubscribedApp(appId_)) {
       client->ReleaseUser(pipe_, user_);
       (void)client->BReleaseSteamPipe(pipe_);
       (void)client->BShutdownIfAllPipesClosed();
       user_ = 0;
       pipe_ = 0;
+      if (apps == nullptr) { // not a yes, and it may answer later, such as after its start
+        return fail(State::NoSteam, "steam: Steam doesn't say whether the account owns the game");
+      }
       return fail(State::NotOwned, "steam: the account signed in to Steam doesn't own app " + std::to_string(appId_));
     }
     state_ = State::Connected;
@@ -466,6 +541,16 @@ namespace scfa::online
           overlayOpen_ = open;
           Log(open ? "steam: overlay opened" : "steam: overlay closed");
         }
+      } else if (
+        message.callback == steamapi::kGameJoinRequested && message.param != nullptr &&
+        message.paramSize >= static_cast<int>(sizeof(steamapi::GameJoinRequested))
+      ) {
+        steamapi::GameJoinRequested asked;
+        std::memcpy(&asked, message.param, sizeof(asked));
+        asked.text[sizeof(asked.text) - 1] = '\0';
+        if (onJoin_) {
+          onJoin_(asked.person, asked.text);
+        }
       } else if (message.callback == steamapi::kSteamShutdown) {
         closing = true;
       }
@@ -473,6 +558,9 @@ namespace scfa::online
     }
     if (closing) {
       Log("steam: Steam is closing");
+      if (beforeRelease_) {
+        beforeRelease_();
+      }
       // The user's session ends with Steam; the pipe is given back so the library holds nothing of it.
       (void)static_cast<steamapi::ISteamClient*>(client_)->BReleaseSteamPipe(pipe_);
       pipe_ = 0;
@@ -486,6 +574,9 @@ namespace scfa::online
   {
     if (state_ != State::Connected) {
       return;
+    }
+    if (beforeRelease_) {
+      beforeRelease_();
     }
     auto* const client = static_cast<steamapi::ISteamClient*>(client_);
     client->ReleaseUser(pipe_, user_);

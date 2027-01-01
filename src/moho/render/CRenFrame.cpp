@@ -206,8 +206,10 @@ namespace moho
 
     [[maybe_unused]] UnconsumedFrameShaderVarBootstrap gUnconsumedFrameShaderVarBootstrap;
 
-    // It takes the shared_ptr<ID3DRenderTarget> as-is - no cast, and nothing to
-    // lock.
+    /**
+     * It takes the shared_ptr<ID3DRenderTarget> as-is - no cast, and nothing to
+     * lock.
+     */
     void BindFrameTexture(
       ShaderVar& shaderVar,
       const std::shared_ptr<ID3DRenderTarget>& renderTarget

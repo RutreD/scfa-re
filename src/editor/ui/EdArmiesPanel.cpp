@@ -27,7 +27,9 @@ namespace scfa::editor
   {
     constexpr const char* kMapWindow = "Map";
     constexpr const char* kArmiesWindow = "Armies";
-    // The factions as the save numbers them, with their usual colours (the UI's accents only).
+    /**
+     * The factions as the save numbers them, with their usual colours (the UI's accents only).
+     */
     const char* const kFactions[4] = {"UEF", "Aeon", "Cybran", "Seraphim"};
     const ImVec4 kFactionColours[4] = {
       ImVec4(0.25f, 0.45f, 0.90f, 1.0f),

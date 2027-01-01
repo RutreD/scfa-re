@@ -23,12 +23,15 @@
 
 namespace scfa::remote::client
 {
-  /** One view as it came: its beat, the server's stamp of it and this side's clock, in seconds. */
+  /**
+   * One view as it came: its beat, the server's stamp of it and this side's clock, in seconds.
+   */
   struct SViewArrival
   {
     std::int32_t beat = 0;
     double serverSeconds = 0.0;
     double localSeconds = 0.0;
+    bool ticked = true; // the sim ticked in the beat (not in a pause)
   };
 
   enum class EDisplayPolicy : std::uint8_t
@@ -37,7 +40,9 @@ namespace scfa::remote::client
     Buffered, // `CInterpBuffer` with the given config
   };
 
-  /** Issue #529: when the display started showing one real beat. */
+  /**
+   * Issue #529: when the display started showing one real beat.
+   */
   struct SBeatShown
   {
     std::int32_t beat = 0;
@@ -62,18 +67,36 @@ namespace scfa::remote::client
     double meanTarget = 0.0; // the buffer's target depth over the frames
     std::int32_t mostTarget = 0;
     SInterpStats buffer;           // the buffer's own counts at the end
-    std::vector<SBeatShown> shown; // every real beat taken with display time, in order
+    std::vector<SBeatShown> shown; // every real beat the display took, in order
   };
 
-  /** Plays `arrivals` (in beat order) through the driver and the session's clock; frames from the first to the last. */
+  /**
+   * Issue #717: one long frame of the game's thread: the first that starts at `atSeconds` (arrivals' clock) or later.
+   */
+  struct SLongFrame
+  {
+    double atSeconds = 0.0;
+    double seconds = 0.0;
+  };
+
+  /**
+   * Plays `arrivals` (in beat order) through the driver and the session's clock; frames from the first to the last. The
+   * driver gets to a view on the first frame after it came. `linkThread` false: the link is read there too
+   * (`net_ServerLinkThread` 0), so that frame is all the driver knows of the view's arrival. The session's clock runs
+   * on the mean frame, as a server game's does (`wld_FrameClock` 1): a long one is made up for over the next few.
+   */
   [[nodiscard]] SDisplayRun RunDisplayModel(
     std::span<const SViewArrival> arrivals,
     EDisplayPolicy policy,
     const SInterpConfig& config,
     double frameSeconds = 1.0 / 60.0,
-    bool followPace = true // the display runs at `CInterpBuffer::ServerPace`; off: at the game speed's own
+    bool followPace = true, // the display runs at `CInterpBuffer::ServerPace`; off: at the game speed's own
+    std::span<const SLongFrame> longFrames = {}, // in time order
+    bool linkThread = true
   );
 
-  /** One line of a run's counts, for logs: `label: stalls ..., jumps ..., ...`. */
+  /**
+   * One line of a run's counts, for logs: `label: stalls ..., jumps ..., ...`.
+   */
   [[nodiscard]] std::string DescribeDisplayRun(const char* label, const SDisplayRun& run);
 } // namespace scfa::remote::client

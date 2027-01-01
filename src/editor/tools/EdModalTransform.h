@@ -32,15 +32,23 @@ namespace scfa::editor
     float turn = 0.0f; // radians, the heading's change (positive turns +z towards +x, as a heading)
   };
 
-  /** The move or turn the input asks for. */
+  /**
+   * The move or turn the input asks for.
+   */
   [[nodiscard]] ModalDelta ModalDeltaFor(const ModalInput& input);
 
-  /** `start` moved by `delta`, or turned by it about (cx, cz) with every heading turned as much. */
+  /**
+   * `start` moved by `delta`, or turned by it about (cx, cz) with every heading turned as much.
+   */
   [[nodiscard]] ArrangePlaces ApplyModalDelta(const ArrangePlaces& start, float cx, float cz, const ModalDelta& delta);
 
-  /** A key typed into the number: digits, '.', '-' (first only) and Backspace (8); false for any other key. */
+  /**
+   * A key typed into the number: digits, '.', '-' (first only) and Backspace (8); false for any other key.
+   */
   bool TypeIntoNumber(std::string& typed, int key);
 
-  /** The HUD's words: "Move  X  12.5" / "Turn  45 degrees". */
+  /**
+   * The HUD's words: "Move  X  12.5" / "Turn  45 degrees".
+   */
   [[nodiscard]] std::string ModalHudText(const ModalInput& input, const ModalDelta& delta);
 } // namespace scfa::editor

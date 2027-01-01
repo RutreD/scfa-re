@@ -18,6 +18,7 @@
 #endif
 
 #include "scfa/core/utils/Logging.h"
+#include "scfa/gal/LongFrameLog.h"
 #include "scfa/gal/Device.hpp"
 
 namespace scfa::gal
@@ -43,8 +44,10 @@ namespace scfa::gal
 
   namespace
   {
-    // Added in our engine implementation: the calling thread's processor time so far, exact per frame: cycles of the
-    // time-stamp counter on Windows (its own times move only once per scheduler tick), nanoseconds elsewhere
+    /**
+     * Added in our engine implementation: the calling thread's processor time so far, exact per frame: cycles of the
+     * time-stamp counter on Windows (its own times move only once per scheduler tick), nanoseconds elsewhere
+     */
     std::uint64_t ThreadWorkUnits() noexcept
     {
 #if SCFA_PLATFORM_WINDOWS
@@ -59,7 +62,9 @@ namespace scfa::gal
 #endif
     }
 
-    // what ThreadWorkUnits counts in, read now: the time-stamp counter on Windows, nanoseconds elsewhere
+    /**
+     * what ThreadWorkUnits counts in, read now: the time-stamp counter on Windows, nanoseconds elsewhere
+     */
     std::uint64_t WorkStamp() noexcept
     {
 #if SCFA_PLATFORM_WINDOWS
@@ -92,8 +97,15 @@ namespace scfa::gal
     const char* const name
   ) noexcept
   {
+    // The same literal nearly always, so texts are compared only for a name met at another address: a frame asks
+    // hundreds of times.
     for (std::uint32_t index = 0U; index < mRegionCount; ++index) {
-      if (mRegions[index].name == name || std::strcmp(mRegions[index].name, name) == 0) {
+      if (mRegions[index].name == name) {
+        return index;
+      }
+    }
+    for (std::uint32_t index = 0U; index < mRegionCount; ++index) {
+      if (std::strcmp(mRegions[index].name, name) == 0) {
         return index;
       }
     }
@@ -120,7 +132,12 @@ namespace scfa::gal
   ) noexcept
   {
     for (std::uint32_t index = 0U; index < mCounterCount; ++index) {
-      if (mCounters[index].name == name || std::strcmp(mCounters[index].name, name) == 0) {
+      if (mCounters[index].name == name) {
+        return index;
+      }
+    }
+    for (std::uint32_t index = 0U; index < mCounterCount; ++index) {
+      if (std::strcmp(mCounters[index].name, name) == 0) {
         return index;
       }
     }
@@ -208,6 +225,7 @@ namespace scfa::gal
     if (region < mRegionCount) {
       mRegions[region].gpuMilliseconds += milliseconds;
       mRegions[region].maxGpuMilliseconds = std::max(mRegions[region].maxGpuMilliseconds, milliseconds);
+      mRegions[region].gpuFrameTimes.Add(mGpuFramesSeen, milliseconds);
       ++mRegions[region].gpuSamples;
     }
   }
@@ -242,6 +260,11 @@ namespace scfa::gal
   {
     mGpuFrameMilliseconds += milliseconds;
     ++mGpuFrames;
+    ++mGpuFramesSeen;
+    if (gFrameCounters.on) {
+      gFrameCounters.gpuMs += milliseconds;
+      ++gFrameCounters.gpuFrames;
+    }
   }
 
   void RenderProfiler::EndFrame(
@@ -249,6 +272,7 @@ namespace scfa::gal
   ) noexcept
   {
     SCFA_PROFILE_FRAME_DEFAULT();
+    EndLongFrame(); // Added in our engine implementation (ren_LongFrameLog)
     const std::int64_t now = NowTicks();
     ++mSummary.frames;
     mSummary.lastFrame = frame;
@@ -265,8 +289,11 @@ namespace scfa::gal
     if (mFrames != 0U) {
       // The first frame of an interval also holds the time the last one's log took.
       mFrameWalls.push_back(static_cast<float>(mSummary.lastFrameWallMilliseconds));
-      mFrameWork.push_back({static_cast<float>(mSummary.lastFrameWallMilliseconds), threadWork - mLastThreadWork});
+      mFrameWork.push_back(
+        {static_cast<float>(mSummary.lastFrameWallMilliseconds), threadWork - mLastThreadWork, mFrameBeats}
+      );
     }
+    mFrameBeats = 0U;
     mLastThreadWork = threadWork;
     mUploadBytes += frame.uploadBytes;
     mStateChanges += frame.stateChanges;
@@ -328,11 +355,19 @@ namespace scfa::gal
       double allWork = 0.0;
       double mostWork = 0.0;
       std::size_t overLimit = 0U;
+      double beatWork = 0.0;
+      std::size_t beatFrames = 0U;
+      std::size_t beatOverLimit = 0U;
       for (const FrameWork& frameWork : mFrameWork) {
         const double own = static_cast<double>(frameWork.work) / unitsPerMillisecond;
         allWork += own;
         mostWork = std::max(mostWork, own);
         overLimit += own > kOwnWorkLimit ? 1U : 0U;
+        if (frameWork.beats != 0U) {
+          beatWork += own;
+          ++beatFrames;
+          beatOverLimit += own > kOwnWorkLimit ? 1U : 0U;
+        }
       }
       scfa::Logf(
         "  frame thread worked %.2f ms a frame; in the slowest %zu frames %.2f of %.2f ms",
@@ -348,6 +383,19 @@ namespace scfa::gal
         mFrameWork.size(),
         mostWork
       );
+      if (beatFrames != 0U && beatFrames != mFrameWork.size()) {
+        const std::size_t otherFrames = mFrameWork.size() - beatFrames;
+        scfa::Logf(
+          "  frames with a sim beat: %zu worked %.2f ms, %zu over %.1f ms; without: %zu worked %.2f ms, %zu over",
+          beatFrames,
+          beatWork / static_cast<double>(beatFrames),
+          beatOverLimit,
+          kOwnWorkLimit,
+          otherFrames,
+          (allWork - beatWork) / static_cast<double>(otherFrames),
+          overLimit - beatOverLimit
+        );
+      }
       mFrameWork.clear();
     }
     mSummary.intervalFrames = mFrames;
@@ -374,7 +422,7 @@ namespace scfa::gal
         scfa::Logf(
           "  pass %-22s %6.2f calls  CPU %7.3f ms  GPU %7.3f ms per frame, %7.1f draws, %8.1f KB, slowest GPU %7.3f "
           "ms, "
-          "CPU %7.3f ms",
+          "CPU %7.3f ms, middle GPU %7.3f ms",
           totals.name,
           static_cast<double>(totals.calls) / frames,
           TicksToMilliseconds(totals.cpuTicks) / frames,
@@ -382,7 +430,8 @@ namespace scfa::gal
           static_cast<double>(totals.draws) / frames,
           static_cast<double>(totals.uploadBytes) / frames / 1024.0,
           totals.maxGpuMilliseconds,
-          TicksToMilliseconds(totals.maxCallTicks)
+          TicksToMilliseconds(totals.maxCallTicks),
+          totals.gpuFrameTimes.Middle()
         );
         if (totals.statisticsSamples != 0U) {
           // Averaged over the calls measured, then per frame like the GPU time.
@@ -401,6 +450,7 @@ namespace scfa::gal
       totals.gpuMilliseconds = 0.0;
       totals.maxGpuMilliseconds = 0.0;
       totals.gpuSamples = 0U;
+      totals.gpuFrameTimes.Clear();
       totals.draws = 0U;
       totals.uploadBytes = 0U;
       totals.pixels = 0U;

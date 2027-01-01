@@ -314,7 +314,7 @@ func (l *Lobby) startSession(ctx context.Context, p Player, a Adapter) (*Session
 	})
 	go func() {
 		err := s.rpc.Serve(conn, func(m Message) { l.onCallback(s, m) })
-		if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) {
+		if !errors.Is(err, io.EOF) && !errors.Is(err, net.ErrClosed) { // Serve ends only with an error
 			l.note(p.ID, "rpc read: "+err.Error(), nil)
 		}
 	}()

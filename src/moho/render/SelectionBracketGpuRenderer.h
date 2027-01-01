@@ -32,7 +32,9 @@ namespace moho
   class CD3DBatchTexture;
   class CD3DPrimBatcher;
 
-  /// `ren_GpuSelectBrackets`: draw selection brackets through SelectionBracketGpuRenderer when the backend can.
+  /**
+   * `ren_GpuSelectBrackets`: draw selection brackets through SelectionBracketGpuRenderer when the backend can.
+   */
   extern int ren_GpuSelectBrackets;
 
   class SelectionBracketGpuRenderer
@@ -40,7 +42,9 @@ namespace moho
   public:
     [[nodiscard]] static SelectionBracketGpuRenderer& Get();
 
-    /** `ren_GpuSelectBrackets` is on and the backend can draw this path (creates it on first use). */
+    /**
+     * `ren_GpuSelectBrackets` is on and the backend can draw this path (creates it on first use).
+     */
     [[nodiscard]] bool IsActive();
 
     /**

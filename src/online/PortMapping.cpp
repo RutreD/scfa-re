@@ -2,12 +2,14 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #include "online/PortMapping.h"
 
-#include <array>
+#include <algorithm>
 #include <atomic>
-#include <charconv>
-#include <cstring>
 #include <cstdint>
+#include <cstring>
 #include <map>
+#include <span>
+
+#include "remote/net/UdpSocket.h"
 
 #if defined(SCFA_PORT_MAPPING)
 #include <plum/plum.h>
@@ -21,30 +23,28 @@ namespace scfa::online
   {
     std::atomic<PortMappingLog> gLog{nullptr};
 
-    [[nodiscard]] bool ParseIpv4(
-      const std::string_view text,
-      std::array<std::uint8_t, 4>& out
+    /**
+     * The kind of an address that is no IPv4 one.
+     */
+    [[nodiscard]] EAddressKind ClassifyIpv6(
+      const remote::net::IpAddress& ip
     )
     {
-      std::size_t at = 0;
-      for (std::size_t part = 0; part < 4; ++part) {
-        if (part > 0) {
-          if (at >= text.size() || text[at] != '.') {
-            return false;
-          }
-          ++at;
-        }
-        unsigned value = 0;
-        const char* const begin = text.data() + at;
-        const char* const end = text.data() + text.size();
-        const auto [next, error] = std::from_chars(begin, end, value);
-        if (error != std::errc{} || next == begin || next - begin > 3 || value > 255u) {
-          return false;
-        }
-        out[part] = static_cast<std::uint8_t>(value);
-        at += static_cast<std::size_t>(next - begin);
+      if (ip == remote::net::IpAddress{} || ip[0] == 0xFFu) {
+        return EAddressKind::Invalid; // `::` and multicast
       }
-      return at == text.size();
+      if (std::ranges::all_of(ip.begin(), ip.end() - 1, [](const std::uint8_t byte) {
+        return byte == 0u;
+      })) {
+        return ip[15] == 1u ? EAddressKind::Loopback : EAddressKind::Invalid;
+      }
+      if ((ip[0] & 0xFEu) == 0xFCu) {
+        return EAddressKind::Private;
+      }
+      if (ip[0] == 0xFEu && (ip[1] & 0xC0u) == 0x80u) {
+        return EAddressKind::LinkLocal;
+      }
+      return EAddressKind::Ipv6;
     }
   } // namespace
 
@@ -59,13 +59,14 @@ namespace scfa::online
     const std::string_view address
   )
   {
-    if (address.find(':') != std::string_view::npos) {
-      return EAddressKind::Ipv6;
-    }
-    std::array<std::uint8_t, 4> ip{};
-    if (!ParseIpv4(address, ip)) {
+    remote::net::IpAddress whole{};
+    if (!remote::net::ParseAddress(address, whole)) {
       return EAddressKind::Invalid;
     }
+    if (!remote::net::IsIpv4(whole)) {
+      return ClassifyIpv6(whole);
+    }
+    const std::span<const std::uint8_t> ip = std::span(whole).last(4); // an IPv4 address in IPv6's form too
     if (ip[0] == 0u || ip[0] >= 224u) {
       return EAddressKind::Invalid; // "this network", multicast and reserved
     }
@@ -109,9 +110,11 @@ namespace scfa::online
 #if defined(SCFA_PORT_MAPPING)
   namespace
   {
-    // libplum has one client per process: it starts with the first mapping and ends with the last, after the router
-    // was asked to remove it. Its callback finds the mapping by the token it was created with, so a mapping destroyed
-    // here is never reached from a late callback.
+    /**
+     * libplum has one client per process: it starts with the first mapping and ends with the last, after the router
+     * was asked to remove it. Its callback finds the mapping by the token it was created with, so a mapping destroyed
+     * here is never reached from a late callback.
+     */
     std::mutex gPlumLock;
     int gPlumUsers = 0;
     std::mutex gRegistryLock;

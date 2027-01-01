@@ -68,14 +68,18 @@ using LPSTR = char*;
 using LPCSTR = const char*;
 using LPWSTR = wchar_t*;
 using PWSTR = wchar_t*;
-struct _GUID
+/**
+ * Not a struct _GUID: with -fms-extensions clang declares one itself, and up to clang 21 (the NDK's) one that a
+ * precompiled header defines is an incomplete type for the sources that take the header.
+ */
+struct ScfaGuid
 {
   std::uint32_t Data1;
   std::uint16_t Data2;
   std::uint16_t Data3;
   std::uint8_t Data4[8];
 };
-using GUID = _GUID;
+using GUID = ScfaGuid;
 using LPCWSTR = const wchar_t*;
 using DWORD64 = std::uint64_t;
 using ULONGLONG = std::uint64_t;
@@ -90,6 +94,7 @@ using LONGLONG = std::int64_t;
 
 #define S_OK (static_cast<HRESULT>(0))
 #define E_FAIL (static_cast<HRESULT>(0x80004005u))
+#define E_OUTOFMEMORY (static_cast<HRESULT>(0x8007000eu))
 #define E_INVALIDARG (static_cast<HRESULT>(0x80070057u))
 #define E_NOTIMPL (static_cast<HRESULT>(0x80004001u))
 #define E_NOINTERFACE (static_cast<HRESULT>(0x80004002u))
@@ -168,7 +173,9 @@ union ULARGE_INTEGER
   std::uint64_t QuadPart;
 };
 
-// -1, 0 or 1 as the first time is earlier than, equal to or later than the second.
+/**
+ * -1, 0 or 1 as the first time is earlier than, equal to or later than the second.
+ */
 inline LONG CompareFileTime(
   const FILETIME* const first,
   const FILETIME* const second
@@ -224,7 +231,9 @@ DWORD WaitForSingleObjectEx(HANDLE handle, DWORD milliseconds, BOOL alertable);
 DWORD WaitForMultipleObjects(DWORD count, const HANDLE* handles, BOOL waitAll, DWORD milliseconds);
 BOOL CloseHandle(HANDLE handle);
 
-/// A recursive lock, as Windows' critical section.
+/**
+ * A recursive lock, as Windows' critical section.
+ */
 struct CRITICAL_SECTION
 {
   alignas(16) unsigned char storage[64];
@@ -239,7 +248,9 @@ void DeleteCriticalSection(CRITICAL_SECTION* section);
 
 using PVOID = void*;
 
-/// One-time initialisation (InitOnceExecuteOnce's synchronous form).
+/**
+ * One-time initialisation (InitOnceExecuteOnce's synchronous form).
+ */
 struct INIT_ONCE
 {
   int state; // 0 not run, 1 running, 2 done
@@ -249,11 +260,15 @@ using PINIT_ONCE = INIT_ONCE*;
 using PINIT_ONCE_FN = BOOL (*)(PINIT_ONCE initOnce, PVOID parameter, PVOID* context);
 BOOL InitOnceExecuteOnce(PINIT_ONCE initOnce, PINIT_ONCE_FN function, PVOID parameter, PVOID* context);
 
-/// The process's command line (/proc/self/cmdline, arguments joined by spaces).
+/**
+ * The process's command line (/proc/self/cmdline, arguments joined by spaces).
+ */
 const wchar_t* GetCommandLineW();
 const char* GetCommandLineA();
 
-/// A slim reader/writer lock, as a POSIX rwlock (statically initialisable as SRWLOCK_INIT).
+/**
+ * A slim reader/writer lock, as a POSIX rwlock (statically initialisable as SRWLOCK_INIT).
+ */
 struct SRWLOCK
 {
   pthread_rwlock_t lock;
@@ -295,7 +310,9 @@ DWORD GetCurrentThreadId();
 HANDLE GetCurrentThread();
 HANDLE GetCurrentProcess();
 DWORD GetCurrentProcessId();
-// Ends this process at once with `exitCode` (std::_Exit); other processes fail with ERROR_INVALID_HANDLE.
+/**
+ * Ends this process at once with `exitCode` (std::_Exit); other processes fail with ERROR_INVALID_HANDLE.
+ */
 BOOL TerminateProcess(HANDLE process, UINT exitCode);
 void Sleep(DWORD milliseconds);
 DWORD SleepEx(DWORD milliseconds, BOOL alertable);
@@ -310,7 +327,9 @@ using PAPCFUNC = void (*)(ULONG_PTR parameter);
 HANDLE OpenThread(DWORD desiredAccess, BOOL inheritHandle, DWORD threadId);
 DWORD QueueUserAPC(PAPCFUNC function, HANDLE thread, ULONG_PTR data);
 
-// Shared objects, through the dynamic loader.
+/**
+ * Shared objects, through the dynamic loader.
+ */
 HMODULE GetModuleHandleA(const char* moduleName);
 HMODULE GetModuleHandleW(const wchar_t* moduleName); // null: the executable's load address
 HMODULE LoadLibraryA(const char* fileName);
@@ -348,8 +367,10 @@ enum LOGICAL_PROCESSOR_RELATIONSHIP
   RelationAll = 0xFFFF,
 };
 struct SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX;
-/// Physical cores and NUMA nodes from sysfs, as fixed-size records in group 0. With no topology to
-/// report: FALSE with ERROR_NOT_SUPPORTED and a length of 0.
+/**
+ * Physical cores and NUMA nodes from sysfs, as fixed-size records in group 0. With no topology to
+ * report: FALSE with ERROR_NOT_SUPPORTED and a length of 0.
+ */
 BOOL GetLogicalProcessorInformationEx(
   LOGICAL_PROCESSOR_RELATIONSHIP relation,
   SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX* buffer,
@@ -425,8 +446,10 @@ struct MEMORY_BASIC_INFORMATION
   DWORD Protect;
   DWORD Type;
 };
-/// Describes the page holding `address` from /proc/self/maps: committed private
-/// read-write memory, read-only, or free.
+/**
+ * Describes the page holding `address` from /proc/self/maps: committed private
+ * read-write memory, read-only, or free.
+ */
 SIZE_T VirtualQuery(LPCVOID address, MEMORY_BASIC_INFORMATION* info, SIZE_T length);
 
 HLOCAL LocalFree(HLOCAL memory);
@@ -471,7 +494,9 @@ inline UINT timeEndPeriod(
   return TIMERR_NOERROR;
 }
 
-// A Win32 error as an HRESULT (FACILITY_WIN32).
+/**
+ * A Win32 error as an HRESULT (FACILITY_WIN32).
+ */
 inline HRESULT HRESULT_FROM_WIN32(
   const unsigned long error
 ) noexcept
@@ -509,9 +534,11 @@ struct BITMAPINFOHEADER
 static_assert(sizeof(BITMAPFILEHEADER) == 14, "BITMAPFILEHEADER has its Windows size");
 static_assert(sizeof(BITMAPINFOHEADER) == 40, "BITMAPINFOHEADER has its Windows size");
 
-// GetFileInformationByHandleEx(FileStorageInfo): the sector sizes unbuffered reads align to. The
-// POSIX files read through the page cache, so there is no sector size to report: it fails, and
-// callers keep their defaults.
+/**
+ * GetFileInformationByHandleEx(FileStorageInfo): the sector sizes unbuffered reads align to. The
+ * POSIX files read through the page cache, so there is no sector size to report: it fails, and
+ * callers keep their defaults.
+ */
 enum FILE_INFO_BY_HANDLE_CLASS
 {
   FileStorageInfo = 16
@@ -562,10 +589,14 @@ void* HeapAlloc(HANDLE heap, DWORD flags, SIZE_T bytes);
 BOOL HeapFree(HANDLE heap, DWORD flags, void* memory);
 SIZE_T HeapSize(HANDLE heap, DWORD flags, const void* memory);
 BOOL CreateDirectoryA(const char* path, void* attributes);
-/// `_fullpath`: the absolute, lexically normalised form of `path` (which need not exist).
+/**
+ * `_fullpath`: the absolute, lexically normalised form of `path` (which need not exist).
+ */
 char* _fullpath(char* absolutePath, const char* relativePath, std::size_t maxLength);
-/// Plan WPR.23 (headless `--path-spelling`): from now on `file` gets one `requested<TAB>on disk` line
-/// for each path found on disk only by ignoring case, each once.
+/**
+ * Plan WPR.23 (headless `--path-spelling`): from now on `file` gets one `requested<TAB>on disk` line
+ * for each path found on disk only by ignoring case, each once.
+ */
 void SCFA_SetPathSpellingTrace(std::FILE* file);
 
 // Code pages: the ANSI and OEM code pages are UTF-8 here.
@@ -709,8 +740,10 @@ BOOL DosDateTimeToFileTime(WORD fatDate, WORD fatTime, FILETIME* fileTime);
 #define LANG_NEUTRAL 0x00
 #define SUBLANG_DEFAULT 0x01
 #define MAKELANGID(p, s) ((static_cast<WORD>(s) << 10) | static_cast<WORD>(p))
-/// FORMAT_MESSAGE_FROM_SYSTEM: the text of `messageId` read as an errno value (strerror),
-/// the only source the engine formats from.
+/**
+ * FORMAT_MESSAGE_FROM_SYSTEM: the text of `messageId` read as an errno value (strerror),
+ * the only source the engine formats from.
+ */
 DWORD FormatMessageW(
   DWORD flags,
   const void* source,
@@ -848,8 +881,10 @@ inline wint_t _towlower_l(
 #define _MCW_RC 0x00000300u
 #define _RC_NEAR 0x00000000u
 #define _MCW_EM 0x0008001Fu
-/// The x87 and SSE control state in the CRT's encoding; changes the x87 precision and
-/// rounding fields of the calling thread's control word.
+/**
+ * The x87 and SSE control state in the CRT's encoding; changes the x87 precision and
+ * rounding fields of the calling thread's control word.
+ */
 unsigned int _controlfp(unsigned int newValue, unsigned int mask) noexcept;
 
 // --- More of the same, found by the Linux build ----------------------------------------
@@ -902,8 +937,10 @@ struct WIN32_FILE_ATTRIBUTE_DATA
 BOOL GetFileAttributesExW(const wchar_t* path, GET_FILEEX_INFO_LEVELS level, void* information);
 BOOL GetFileAttributesExA(const char* path, GET_FILEEX_INFO_LEVELS level, void* information);
 
-// Directory search: the last component of the name is a '*'/'?' wildcard, matched without regard
-// to case as on Windows; the folder part goes through the shim's case resolution.
+/**
+ * Directory search: the last component of the name is a '*'/'?' wildcard, matched without regard
+ * to case as on Windows; the folder part goes through the shim's case resolution.
+ */
 struct WIN32_FIND_DATAA
 {
   DWORD dwFileAttributes;
@@ -932,7 +969,9 @@ struct WIN32_FIND_DATAW
   wchar_t cFileName[MAX_PATH];
   wchar_t cAlternateFileName[14];
 };
-// The A search with UTF-8 names, widened (wchar_t is UTF-32 here).
+/**
+ * The A search with UTF-8 names, widened (wchar_t is UTF-32 here).
+ */
 HANDLE FindFirstFileW(const wchar_t* fileName, WIN32_FIND_DATAW* found);
 BOOL FindNextFileW(HANDLE search, WIN32_FIND_DATAW* found);
 BOOL FindClose(HANDLE search);
@@ -966,6 +1005,28 @@ struct NUMA_NODE_RELATIONSHIP
   WORD GroupCount;
   GROUP_AFFINITY GroupMask;
 };
+enum PROCESSOR_CACHE_TYPE
+{
+  CacheUnified,
+  CacheInstruction,
+  CacheData,
+  CacheTrace,
+};
+struct CACHE_RELATIONSHIP
+{
+  BYTE Level;
+  BYTE Associativity;
+  WORD LineSize;
+  DWORD CacheSize;
+  PROCESSOR_CACHE_TYPE Type;
+  BYTE Reserved[18];
+  WORD GroupCount;
+  union
+  {
+    GROUP_AFFINITY GroupMask;
+    GROUP_AFFINITY GroupMasks[1];
+  };
+};
 struct SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX
 {
   LOGICAL_PROCESSOR_RELATIONSHIP Relationship;
@@ -974,11 +1035,14 @@ struct SYSTEM_LOGICAL_PROCESSOR_INFORMATION_EX
   {
     PROCESSOR_RELATIONSHIP Processor;
     NUMA_NODE_RELATIONSHIP NumaNode;
+    CACHE_RELATIONSHIP Cache;
   };
 };
 void GetCurrentProcessorNumberEx(PROCESSOR_NUMBER* number);
-// One processor group (group 0, the CPUs the kernel numbers 0..63): the group affinity is
-// the thread's affinity mask, and the ideal processor is a hint Linux has no call for.
+/**
+ * One processor group (group 0, the CPUs the kernel numbers 0..63): the group affinity is
+ * the thread's affinity mask, and the ideal processor is a hint Linux has no call for.
+ */
 BOOL SetThreadGroupAffinity(HANDLE thread, const GROUP_AFFINITY* affinity, GROUP_AFFINITY* previous);
 BOOL SetThreadIdealProcessorEx(HANDLE thread, PROCESSOR_NUMBER* ideal, PROCESSOR_NUMBER* previous);
 BOOL GetNumaProcessorNode(UCHAR processor, UCHAR* nodeNumber);
@@ -1025,12 +1089,16 @@ inline int* _errno() noexcept
   return &errno;
 }
 
-// The calling thread's return addresses, skipping the innermost `skip` frames (this function's
-// own frame not counted), as Windows' RtlCaptureStackBackTrace; no hash.
+/**
+ * The calling thread's return addresses, skipping the innermost `skip` frames (this function's
+ * own frame not counted), as Windows' RtlCaptureStackBackTrace; no hash.
+ */
 USHORT RtlCaptureStackBackTrace(DWORD skip, DWORD count, void** frames, DWORD* hash);
 
-// The MSVC CRT's getenv_s: *required is the value's length with its terminator, 0 when the variable is unset (the
-// buffer then holds ""); ERANGE when the buffer is too small for it.
+/**
+ * The MSVC CRT's getenv_s: *required is the value's length with its terminator, 0 when the variable is unset (the
+ * buffer then holds ""); ERANGE when the buffer is too small for it.
+ */
 inline int getenv_s(
   std::size_t* const required,
   char* const buffer,
@@ -1087,9 +1155,13 @@ BOOL ReleaseCapture();
 HWND GetCapture();
 HWND SetFocus(HWND window);
 HWND GetFocus();
-// The window that has the user's input: the focused one, as the window system reports it.
+/**
+ * The window that has the user's input: the focused one, as the window system reports it.
+ */
 HWND GetForegroundWindow();
-// A debugger (ptrace tracer) is attached; TracerPid in /proc/self/status.
+/**
+ * A debugger (ptrace tracer) is attached; TracerPid in /proc/self/status.
+ */
 BOOL IsDebuggerPresent();
 void DebugBreak();
 BOOL ShowWindow(HWND window, int command);
@@ -1112,19 +1184,27 @@ BOOL SetWindowPos(HWND window, HWND insertAfter, int x, int y, int width, int he
 #define SW_SHOW 5
 #define SW_MINIMIZE 6
 #define SW_RESTORE 9
-// Waits for the handles or for window-system events, as Windows waits for them or for window messages: WAIT_OBJECT_0 +
-// count means the window system has events (it calls platform::posix::WakeMessageWait, Win32WindowPosix.h).
+/**
+ * Waits for the handles or for window-system events, as Windows waits for them or for window messages: WAIT_OBJECT_0 +
+ * count means the window system has events (it calls platform::posix::WakeMessageWait, Win32WindowPosix.h).
+ */
 DWORD MsgWaitForMultipleObjectsEx(DWORD count, const HANDLE* handles, DWORD milliseconds, DWORD wakeMask, DWORD flags);
 SHORT GetKeyState(int virtualKey);
 SHORT GetAsyncKeyState(int virtualKey);
 HCURSOR SetCursor(HCURSOR cursor);
 int ShowCursor(BOOL show);
-// Frees a cursor the window system made (platform::posix::gCreateCursorHook).
+/**
+ * Frees a cursor the window system made (platform::posix::gCreateCursorHook).
+ */
 BOOL DestroyIcon(HICON icon);
-// Confines the cursor to `rect` (screen coordinates), or frees it for null.
+/**
+ * Confines the cursor to `rect` (screen coordinates), or frees it for null.
+ */
 BOOL ClipCursor(const RECT* rect);
-// Monitors, as the window system reports them (platform::posix::SetMonitors, Win32WindowPosix.h);
-// MonitorFromPoint fails while none is known.
+/**
+ * Monitors, as the window system reports them (platform::posix::SetMonitors, Win32WindowPosix.h);
+ * MonitorFromPoint fails while none is known.
+ */
 struct MONITORINFO
 {
   DWORD cbSize;
@@ -1139,12 +1219,16 @@ struct MONITORINFO
 HMONITOR MonitorFromPoint(POINT point, DWORD flags);
 HMONITOR MonitorFromWindow(HWND window, DWORD flags);
 BOOL GetMonitorInfoW(HMONITOR monitor, MONITORINFO* info);
-// Window state the main loop and the title bar use, answered from the window system's reports.
+/**
+ * Window state the main loop and the title bar use, answered from the window system's reports.
+ */
 BOOL IsIconic(HWND window);
 #define GA_PARENT 1u
 #define GA_ROOT 2u
 #define GA_ROOTOWNER 3u
-// The window system's windows are top-level: the root of a window is the window itself.
+/**
+ * The window system's windows are top-level: the root of a window is the window itself.
+ */
 HWND GetAncestor(HWND window, UINT flags);
 BOOL SetWindowTextA(HWND window, const char* text);
 BOOL SetWindowTextW(HWND window, const wchar_t* text);

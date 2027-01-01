@@ -14,15 +14,23 @@ namespace scfa::editor
 {
   struct PathEditState
   {
-    /** The view's clicks edit paths (a click adds a point, a drag moves one, Shift+click inserts, Del deletes). */
+    /**
+     * The view's clicks edit paths (a click adds a point, a drag moves one, Shift+click inserts, Del deletes).
+     */
     bool editing = false;
-    /** The path that clicks edit; empty: the next click starts a new one with `newMode` / `newBezier`. */
+    /**
+     * The path that clicks edit; empty: the next click starts a new one with `newMode` / `newBezier`.
+     */
     std::string current;
     int newMode = 0;
     bool newBezier = false;
-    /** Selected control points of the current path (0-based). */
+    /**
+     * Selected control points of the current path (0-based).
+     */
     std::vector<int> selected;
-    /** Grid snap of new and moved points (0: none). */
+    /**
+     * Grid snap of new and moved points (0: none).
+     */
     float snap = 0.0f;
 
     enum class Ask
@@ -33,9 +41,13 @@ namespace scfa::editor
       Apply,
       Unapply,
       Bake,
-      /** Several paths applied in order as one undo step. */
+      /**
+       * Several paths applied in order as one undo step.
+       */
       ApplyMany,
-      /** The map skeleton (`skeleton` settings): new skeleton paths, Apply all, Clear. */
+      /**
+       * The map skeleton (`skeleton` settings): new skeleton paths, Apply all, Clear.
+       */
       SkeletonGenerate,
       SkeletonApply,
       SkeletonClear,
@@ -43,10 +55,14 @@ namespace scfa::editor
     SkeletonSettings skeleton;
     Ask ask = Ask::None;
     std::vector<std::string> askIds;
-    /** Live preview: the view previews the current path again after each change (when it isn't busy). */
+    /**
+     * Live preview: the view previews the current path again after each change (when it isn't busy).
+     */
     bool livePreview = false;
 
-    /** What the view said about the last ask. */
+    /**
+     * What the view said about the last ask.
+     */
     std::string status;
     bool previewShown = false;
   };

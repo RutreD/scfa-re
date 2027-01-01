@@ -31,7 +31,9 @@ namespace scfa::headless
   class CReplayWireStats
   {
   public:
-    /** `path`: one CSV line per beat; `mapSizeX/Z` fix the position quantiser. */
+    /**
+     * `path`: one CSV line per beat; `mapSizeX/Z` fix the position quantiser.
+     */
     CReplayWireStats(
       const std::string& path,
       const scfa::remote::wire::SContentTables& tables,
@@ -48,10 +50,14 @@ namespace scfa::headless
       return mFile != nullptr;
     }
 
-    /** Applies one packet's entity lanes and measures the resulting frame. */
+    /**
+     * Applies one packet's entity lanes and measures the resulting frame.
+     */
     void OnPacket(const moho::SSyncData& packet);
 
-    /** One summary line for the run's output. */
+    /**
+     * One summary line for the run's output.
+     */
     [[nodiscard]] std::string Summary() const;
 
   private:
@@ -62,14 +68,18 @@ namespace scfa::headless
     scfa::remote::wire::SFrameCodec mCodec;
     scfa::remote::CViewFrameBuilder mBuilder;
     scfa::remote::wire::SViewFrame mPrevious;
-    // The same frames without the yaw form and without the unit block, for comparison.
+    /**
+     * The same frames without the yaw form and without the unit block, for comparison.
+     */
     scfa::remote::wire::SViewFrame mPreviousNoYaw;
     scfa::remote::wire::SViewFrame mPreviousNoUnits;
     std::uint64_t mDeltaBytesNoYaw = 0;
     std::uint64_t mDeltaBytesNoUnits = 0;
     std::uint64_t mYawOnlyRecords = 0;
     std::uint64_t mUnitRecords = 0;
-    /** The same frames dead-reckoned with one scheme, with their own codec, state and baseline. */
+    /**
+     * The same frames dead-reckoned with one scheme, with their own codec, state and baseline.
+     */
     struct SDeadReckoningVariant
     {
       const char* name;
@@ -86,7 +96,9 @@ namespace scfa::headless
 
     scfa::remote::CHeightFieldGround mGround; // the sim's terrain, for ground following (WP7.8)
 
-    /** Bits of changed records by field class, summed over the run (creations and ids apart). */
+    /**
+     * Bits of changed records by field class, summed over the run (creations and ids apart).
+     */
     struct SFieldBits
     {
       std::uint64_t transform = 0;   // position, orientation
@@ -94,9 +106,13 @@ namespace scfa::headless
       std::uint64_t scalars = 0;     // health, max health, build progress
       std::uint64_t flags = 0;       // entity flags, kind, blueprint, army
       std::uint64_t unit = 0;        // unit block
-      /** Appearance block: mesh, scale, attachments, visual flags, impact, scroll, intel radii. */
+      /**
+       * Appearance block: mesh, scale, attachments, visual flags, impact, scroll, intel radii.
+       */
       std::array<std::uint64_t, 7> appearance{};
-      /** Unit block beyond the basics: stats tree, constants, detail ids, economy, queues, weapons, attributes. */
+      /**
+       * Unit block beyond the basics: stats tree, constants, detail ids, economy, queues, weapons, attributes.
+       */
       std::array<std::uint64_t, 7> unitParts{};
       std::uint64_t overhead = 0;  // id gaps and masks of changed records
       std::uint64_t creations = 0; // whole created records with their ids

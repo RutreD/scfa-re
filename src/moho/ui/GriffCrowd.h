@@ -15,7 +15,9 @@
 
 namespace moho::griff::crowd
 {
-  /// One of one's own units under a finger: its id, what stands for its kind, and its middle from the finger's place.
+  /**
+   * One of one's own units under a finger: its id, what stands for its kind, and its middle from the finger's place.
+   */
   struct Unit
   {
     int id = 0;
@@ -24,15 +26,19 @@ namespace moho::griff::crowd
     float y = 0;
   };
 
-  /// Where a further tap comes down while `unit` is the one selected, from its middle.
+  /**
+   * Where a further tap comes down while `unit` is the one selected, from its middle.
+   */
   struct FurtherTap
   {
     int unit = 0;
     float x = 0;
     float y = 0;
 
-    /// The unit's box on the screen (`units`, its middle at `middleX`, `middleY`) with that place and `reach` around
-    /// it, for the handle, which stands beside the box: there it would take the tap.
+    /**
+     * The unit's box on the screen (`units`, its middle at `middleX`, `middleY`) with that place and `reach` around
+     * it, for the handle, which stands beside the box: there it would take the tap.
+     */
     [[nodiscard]] place::Box KeptClear(
       const place::Box& units,
       const float middleX,
@@ -49,7 +55,9 @@ namespace moho::griff::crowd
     }
   };
 
-  /// The further tap after one that selected `unit` of those under it; none where they are all of its kind.
+  /**
+   * The further tap after one that selected `unit` of those under it; none where they are all of its kind.
+   */
   [[nodiscard]] inline std::optional<FurtherTap> FurtherTapFor(
     const std::vector<Unit>& under,
     const int unit
@@ -66,13 +74,17 @@ namespace moho::griff::crowd
     return FurtherTap{unit, -at->x, -at->y};
   }
 
-  /// The kinds that the taps on one crowd have had.
+  /**
+   * The kinds that the taps on one crowd have had.
+   */
   class Choice
   {
   public:
-    /// What a tap selects instead of what FAF's cursor is on, with the units under it (the nearest first) and the only
-    /// unit selected, if it is one alone. Nothing where it is no further tap, which is one on that unit, or one after
-    /// another that selected it here; nor where no unit of another kind is under it.
+    /**
+     * What a tap selects instead of what FAF's cursor is on, with the units under it (the nearest first) and the only
+     * unit selected, if it is one alone. Nothing where it is no further tap, which is one on that unit, or one after
+     * another that selected it here; nor where no unit of another kind is under it.
+     */
     [[nodiscard]] std::optional<int> Next(
       const std::vector<Unit>& under,
       const std::optional<int> selected
@@ -113,7 +125,9 @@ namespace moho::griff::crowd
     }
 
     std::vector<const void*> mHad;
-    /// What the last such tap selected.
+    /**
+     * What the last such tap selected.
+     */
     std::optional<int> mLast;
   };
 } // namespace moho::griff::crowd

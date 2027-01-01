@@ -2,7 +2,7 @@
 
 Direct3D 12 and Vulkan on GPUs with inline ray queries (DXR 1.1 / `VK_KHR_ray_query`). Direct3D 11 cannot trace and the rows are not listed there. Every ray-traced option is off until the player turns it on.
 A phone or tablet (the Lowest and the Low class, `ren_DeviceClass`) doesn't set ray tracing up (`ren_RayTracing -1`), even where its graphics card can trace, and doesn't list the rows.
-Switches: [SWITCHES.md](../reference/SWITCHES.md) (`ren_RayTracing`, `ren_RayAlphaMeshes`, `ren_RayTerrainStep`, `ren_RayBuildBudget`, `ren_RayAo*`, `ren_RayBounce*`, `ren_RayPoints`, `ren_RayPointsMax`, `ren_RayWaterReflections`).
+Switches: [SWITCHES.md](../reference/SWITCHES.md) (`ren_RayTracing`, `ren_RayAlphaMeshes`, `ren_RayTerrainStep`, `ren_RayBuildBudget`, `ren_RayRefit`, `ren_RayAo*`, `ren_RayBounce*`, `ren_RayPoints`, `ren_RayPointsMax`, `ren_RayRoofs`, `ren_AoReadOnce`, `ren_RayWaterReflections`).
 AO background: [AMBIENT_OCCLUSION.md](AMBIENT_OCCLUSION.md).
 
 **Sun shadows always come from the shadow map.** Ray-traced sun shadows (`ren_RayTracedShadows`, the soft variant `ren_RaySunAngle`) were removed on 2026-12-21. They traced from every lit pixel of ground and units, cost 1 to 5 ms a frame hard and 5 to 21 ms soft on a Radeon RX 7900 XTX (the measurements below), and were not clearly better than the cascaded shadow map. The rays' coarse scene (the traced ground is sampled more sparsely than the drawn one far away) also made dark patches the shadow map doesn't have. The sections below are kept as the record of why.
@@ -25,7 +25,21 @@ Ray AO, the lamps (`ren_DynamicLights`) and bounce light are three calls of a vi
 
 The pass does what the separate ones do, in the same order: ambient light, the lamps within the room left up to white, bounce light on both. With lamps in view it reads a copy of the frame, which the rays of bounce light read too; without lamps it is a blend, the rays read the frame itself and no copy is made (`ren_LightCopySkip`). The rays now read the frame before ambient light and lamps are on it, so the kernel adds those of the point nearest to where a ray hits.
 
+With `ren_LightFuse 1` the pass also takes over the blend that follows it. The clouds' shadows are computed before the lights are drawn, and the pass multiplies its factor with theirs, so they need no full-size blend of their own; where it doesn't draw, they are drawn as before. With `ren_LightFuse 2`, the default, a compute pass over the points (`LayerOpenCS`) marks every cell between four points whose sixteen points take and give no light, one bit a cell. The weights of a pixel's points add up to one, so on such a cell the light changes nothing, and the pass skips its sixteen reads there. Neighbouring cells need mostly the same points, so a thread group reads those of 32 by 16 cells once (`ren_LightOpenShared`).
+
 An effect that is on alone, and ambient light from the screen's depth (Standard, GTAO), draw as with `ren_LightLayer 0`. `tests/render/LightLayerTests.cpp` compares the pass with the separate ones on a software device, `LightLayerPlanTests.cpp` checks which call draws for every set of effects.
+
+## Rays that can meet nothing (`ren_RayRoofs`)
+
+Most points lie on open ground, where every ray of ray AO and bounce light ends in the air. `RayRoofs` (`src/moho/render/RayRoofs.h`) keeps how high the scene reaches in cells over the map: the ground from the same samples its tiles are built from, written when a tile is rebuilt, and the meshes from the boxes around their placed pieces, written every frame they change. Heights are rounded up. The kernels (`RayRoofsShader.h`) cut a ray into parts no wider than a cell and leave it out when each part stays above its cells; the rest are traced as before. Where the map knows nothing (a tile not built yet, a traced ground finer than its 1280 cells) every ray is traced. `tests/render/RayRoofsTests.cpp` follows each ray it leaves out through every triangle of a scene.
+
+A cell as wide as a unit is still too coarse at the foot of a slope or beside a building, where most of the rays that are traced meet nothing after all. `ren_RayRoofsCloser` looks at such a ray again in cells half as wide, and only a ray that both looks let through is traced. For bounce light, whose first look takes cells of two squares, those are the single squares of the traced ground and cells of one unit for the meshes; for ambient light they are half a unit for the meshes, kept while the scene's meshes lie within 128 units each way, and the ground has none finer.
+
+A smaller cut belongs to it. `ren_AoReadOnce`: the four depths around a point serve its normal and its roughness. `RayKernels` (`src/moho/render/RayKernels.h`) builds a kernel for each choice of the two when it is first needed.
+
+## The scene fitted to moved pieces (`ren_RayRefit`)
+
+The top-level structure is kept while nothing changes and was built anew for every other frame. Units and tree bones move every frame, but mostly the list stays the same and each piece goes a small step. `SetRayInstances` (`src/scfa/gal/RaySceneRefit.h` decides) then has the graphics card fit the boxes of the last structure to the new places, in place, and leaves the records and the textures as they are. After 15 fitted frames in a row, and at once when a piece comes, goes, jumps by more than 2 units or changes its model, the structure is built anew. A ray's nearest hit doesn't depend on the boxes; looser boxes only cost it more steps. Units that come into the view change the list, so a moving camera has the scene built as before. `tests/render/RaySceneRefitTests.cpp` tests the decision.
 
 ## What was measured here (2026-11-12, the removed ray-traced shadows)
 
@@ -183,6 +197,6 @@ D3D12: 17 steps, 283 profile windows (about 34000 frames), 12 nukes, 6.5 minutes
 
 Since 2026-12-21 the two ray-traced shadow rows are gone, and the ambient light, water reflection and bounce rows act on their own. The record below is from before that.
 
-`GetOptionsData()` from the running game: D3D12 and Vulkan list, in this order after the shadow rows: Ray-traced shadows (`ray_traced_shadows_optin`, default Off), Ray-traced ambient light (`ray_traced_ao_optin`, default Off since 2026-11-13, like every ray option; it acts only while ray-traced shadows trace; the key was `ray_traced_ao` with default On), Soft ray-traced shadows (`ray_soft_shadows_optin`, Off), Ray-traced water reflections (`ray_water_optin`, Off), Ray-traced bounce light (`ray_bounce_optin`, Off). That makes 44 video rows.
+`GetOptionsData()` from the running game: D3D12 and Vulkan list, in this order after the shadow rows: Ray-traced shadows (`ray_traced_shadows_optin`, default Off), Ray-traced ambient light (`ray_traced_ao_optin`, default Off since 2026-11-13, like every ray option; it acts only while ray-traced shadows trace; the key was `ray_traced_ao` with default On), Soft ray-traced shadows (`ray_soft_shadows_optin`, Off), Ray-traced water reflections (`ray_water_optin`, Off), Ray-traced bounce light (`ray_bounce_optin`, Off). That makes 44 video rows. (Since 2027-01 the ambient light and the water reflections are the state Ray traced of Ambient Occlusion and Water Reflections, and the shadow rows are gone.)
 
 D3D11 lists none of them (36 rows, `rayTracing=false`), and its frames with `ren_RayTracedShadows 1`, `ren_RayBounce 1`, `ren_RayWaterReflections 1` equal the frames with them off (0.01 levels, the noise of two identical frames). The registry move of the bounce and water rows kept their keys and defaults. Tips: the ray-traced shadows tip already says "within the range the shadow map covers" (the wrong text was replaced in 7dc5b77f0); the other four tips match what the rows do, and the soft row states its cost.

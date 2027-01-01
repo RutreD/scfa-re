@@ -32,7 +32,9 @@ namespace
   constexpr VkImageUsageFlags kAllCopies =
     VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
 
-  /** A surface whose current transform is `current` (the identity allowed too), of `currentExtent`. */
+  /**
+   * A surface whose current transform is `current` (the identity allowed too), of `currentExtent`.
+   */
   VkSurfaceCapabilitiesKHR Sized(
     const VkSurfaceTransformFlagBitsKHR current,
     const VkExtent2D currentExtent
@@ -228,6 +230,88 @@ TEST(
   EXPECT_TRUE(RemakeSuboptimalSwapChain(ownTransform, turned, size));
   ownTransform.currentTransform = VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR;
   EXPECT_TRUE(RemakeSuboptimalSwapChain(ownTransform, turned, size)) << "turned since the swap chain was made";
+}
+
+TEST(
+  VulkanSwapChain,
+  ARefusedModeIsAskedForOnceMoreAfterFifo
+)
+{
+  const std::vector<VkPresentModeKHR> noVsync = {
+    VK_PRESENT_MODE_MAILBOX_KHR, VK_PRESENT_MODE_IMMEDIATE_KHR, VK_PRESENT_MODE_FIFO_KHR
+  };
+  std::vector<VkPresentModeKHR> asked;
+  int alive = 0;
+  bool hadFifo = false;
+  bool fifoOnly = false;
+  bool nothing = false;
+  bool atOnce = false;
+  bool noMailbox = false;
+  bool nothingAfterFifo = false;
+  const auto create = [&](const VkPresentModeKHR mode) {
+    asked.push_back(mode);
+    if (
+      nothing || (nothingAfterFifo && hadFifo) || (noMailbox && mode == VK_PRESENT_MODE_MAILBOX_KHR) ||
+      (mode != VK_PRESENT_MODE_FIFO_KHR && !atOnce && (fifoOnly || !hadFifo))
+    ) {
+      return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+    }
+    hadFifo = hadFifo || mode == VK_PRESENT_MODE_FIFO_KHR;
+    ++alive;
+    return VK_SUCCESS;
+  };
+  const auto destroy = [&] {
+    --alive;
+  };
+  VkPresentModeKHR granted = VK_PRESENT_MODE_MAX_ENUM_KHR;
+  const auto run = [&](const std::vector<VkPresentModeKHR>& modes, const bool surfaceHadFifo = false) {
+    asked.clear();
+    alive = 0;
+    hadFifo = surfaceHadFifo;
+    granted = VK_PRESENT_MODE_MAX_ENUM_KHR;
+    return CreateInFirstGrantedMode(modes, create, destroy, surfaceHadFifo, granted);
+  };
+
+  EXPECT_EQ(run(noVsync), VK_SUCCESS);
+  EXPECT_EQ(granted, VK_PRESENT_MODE_MAILBOX_KHR) << "refused until the surface has had a FIFO swap chain";
+  EXPECT_EQ(asked.size(), 4U);
+  EXPECT_EQ(alive, 1);
+
+  fifoOnly = true;
+  EXPECT_EQ(run(noVsync), VK_SUCCESS);
+  EXPECT_EQ(granted, VK_PRESENT_MODE_FIFO_KHR) << "refused for good: vsync, and no third round";
+  EXPECT_EQ(asked.size(), 6U);
+  EXPECT_EQ(alive, 1);
+
+  EXPECT_EQ(run(noVsync, true), VK_SUCCESS);
+  EXPECT_EQ(granted, VK_PRESENT_MODE_FIFO_KHR);
+  EXPECT_EQ(asked.size(), 3U) << "a surface that has had a FIFO swap chain is not asked again";
+
+  fifoOnly = false;
+  nothingAfterFifo = true;
+  EXPECT_EQ(run(noVsync), VK_ERROR_OUT_OF_DEVICE_MEMORY)
+    << "the second round fails: the caller tries without the old one";
+  EXPECT_EQ(alive, 0);
+  nothingAfterFifo = false;
+
+  EXPECT_EQ(run({VK_PRESENT_MODE_FIFO_KHR}), VK_SUCCESS);
+  EXPECT_EQ(asked.size(), 1U) << "vsync on";
+  EXPECT_EQ(alive, 1);
+
+  atOnce = true;
+  EXPECT_EQ(run(noVsync), VK_SUCCESS);
+  EXPECT_EQ(granted, VK_PRESENT_MODE_MAILBOX_KHR);
+  EXPECT_EQ(asked.size(), 1U);
+
+  noMailbox = true;
+  EXPECT_EQ(run(noVsync), VK_SUCCESS);
+  EXPECT_EQ(granted, VK_PRESENT_MODE_IMMEDIATE_KHR) << "doesn't wait either: kept";
+  EXPECT_EQ(asked.size(), 2U);
+
+  nothing = true;
+  EXPECT_EQ(run(noVsync), VK_ERROR_OUT_OF_DEVICE_MEMORY);
+  EXPECT_EQ(asked.size(), 3U) << "nothing granted: the caller drops the old swap chain and asks again";
+  EXPECT_EQ(alive, 0);
 }
 
 TEST(

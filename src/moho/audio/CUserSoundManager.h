@@ -42,7 +42,9 @@ namespace moho
     std::uint32_t mNextId;
   };
 
-  // The tracked-entity set the record carries.
+  /**
+   * The tracked-entity set the record carries.
+   */
   using TrackedEntitySet = fa::set<std::int32_t>;
 
   /**
@@ -67,6 +69,11 @@ namespace moho
     float mPlayingSeconds;
   };
 
+  /**
+   * Added in our engine implementation: seconds the world's sounds take to fade out once the game is over. 0 lets them
+   * play on, as the original does.
+   */
+  extern float snd_GameOverFade;
 
   class CUserSoundManager final : public IUserSoundManager
   {
@@ -229,6 +236,17 @@ namespace moho
     void UpdateDuck(float deltaSeconds);
 
     /**
+     * Added in our engine implementation: fades the world's sounds out once the active session is over, then stops
+     * them. `seconds` is the real time since the last frame.
+     */
+    void UpdateGameOverFade(float seconds);
+
+    /**
+     * Ends the fade wherever it is and gives the world its volume back.
+     */
+    void ResetGameOverFade();
+
+    /**
      * Returns pass/cull reason based on distance and LOS checks.
      */
     EFilterType FilterSound(const CSndParams* params, ELayer layer, const moho::math::Vector3f* worldPos) const;
@@ -257,6 +275,16 @@ namespace moho
     std::int32_t mDuckMode;
     float mDuckElapsedSeconds;
     std::int32_t mActiveDuckingSounds;
+
+    enum class EGameOverFade : std::uint8_t
+    {
+      None,
+      Fading,
+      Stopped, ///< silent for one more frame, so the stopped sounds aren't heard at the volume that returns
+      Done,
+    };
+    EGameOverFade mGameOverFade = EGameOverFade::None;
+    float mGameOverFadeSeconds = 0.0f;
   };
 
   static_assert(std::is_polymorphic<CUserSoundManager>::value, "CUserSoundManager must remain polymorphic");

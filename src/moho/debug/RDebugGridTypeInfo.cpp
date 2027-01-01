@@ -45,7 +45,7 @@ namespace moho
 
   scfa::RRef RDebugGridTypeInfo::NewRef()
   {
-    return debug_reflection::NewRef<RDebugGrid>(RDebugGrid::sType);
+    return debug_reflection::NewRef<RDebugGrid>();
   }
 
   scfa::RRef RDebugGridTypeInfo::CtrRef(

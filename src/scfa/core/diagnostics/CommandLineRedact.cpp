@@ -6,7 +6,9 @@ namespace scfa::diag
 {
   namespace
   {
-    /// An option whose values hold a secret: `hidden` has bit N set when value N (from 0) is hidden.
+    /**
+     * An option whose values hold a secret: `hidden` has bit N set when value N (from 0) is hidden.
+     */
     struct SSecretOption
     {
       std::string_view name;
@@ -17,6 +19,7 @@ namespace scfa::diag
       {"/telemetrytoken", 0b1u},
       {"/servertoken", 0b1u},
       {"/scfahandoff", 0b10u}, // the address stays, the nonce goes
+      {"+scfa_join", 0b1u},    // a Steam invite: may carry the lobby's password (online/SteamInvites.h)
     };
 
     [[nodiscard]] bool IsSpace(
@@ -33,7 +36,9 @@ namespace scfa::diag
       return (c >= 'A' && c <= 'Z') ? static_cast<char>(c - 'A' + 'a') : c;
     }
 
-    /// The word without its quotes equals `name`, in any case.
+    /**
+     * The word without its quotes equals `name`, in any case.
+     */
     [[nodiscard]] bool WordIs(
       const std::string_view word,
       const std::string_view name

@@ -34,13 +34,19 @@ namespace moho
     explicit CMatchLobbyPeerFeatures(const CMatchLobby& lobby);
     ~CMatchLobbyPeerFeatures();
 
-    /// Makes the lobby script's slots show proven styles. Nothing when it isn't loaded.
+    /**
+     * Makes the lobby script's slots show proven styles. Nothing when it isn't loaded.
+     */
     void InstallSlotStyles(lua_State* state);
 
-    /// Shows `uid`'s style on their slot, when they have one and a slot is drawn.
+    /**
+     * Shows `uid`'s style on their slot, when they have one and a slot is drawn.
+     */
     void PaintPeer(lua_State* state, std::int32_t uid) const;
 
-    /// A link to `peer` was just established: forget its old state and announce.
+    /**
+     * A link to `peer` was just established: forget its old state and announce.
+     */
     void PeerEstablished(const SPeer& peer);
 
     /**
@@ -49,13 +55,19 @@ namespace moho
      */
     [[nodiscard]] bool Receive(const SPeer& peer, std::int32_t localUid, CMessage& message);
 
-    /// "rrggbb" for a proven style, empty for none. The local player's comes from their key.
+    /**
+     * "rrggbb" for a proven style, empty for none. The local player's comes from their key.
+     */
     [[nodiscard]] std::string StyleOf(std::int32_t uid) const;
 
-    /** StyleOf in the lobby that exists now (rrggbb), or empty when there is none or the player has none. */
+    /**
+     * StyleOf in the lobby that exists now (rrggbb), or empty when there is none or the player has none.
+     */
     [[nodiscard]] static std::string CurrentStyleOf(std::int32_t uid);
 
-    /// Whether a player plays with the same flow-field choice as this client (`EPeerFeature::FlowFieldPathing`).
+    /**
+     * Whether a player plays with the same flow-field choice as this client (`EPeerFeature::FlowFieldPathing`).
+     */
     enum class EFlowFieldAgreement : std::uint8_t
     {
       Unknown, ///< nothing announced yet; a retail client or a build without announcements never does
@@ -63,7 +75,9 @@ namespace moho
       Differs,
     };
 
-    /// This client's choice, read once when the lobby was made (`path_FlowField`), so every player sees one value.
+    /**
+     * This client's choice, read once when the lobby was made (`path_FlowField`), so every player sees one value.
+     */
     [[nodiscard]] bool FlowField() const noexcept
     {
       return mFlowField;
@@ -71,14 +85,20 @@ namespace moho
 
     [[nodiscard]] EFlowFieldAgreement FlowFieldAgreement(std::int32_t uid) const;
 
-    /// The features `uid` announced (`PeerFeatureBit`s); 0 for a player that
-    /// announced nothing.
+    /**
+     * The features `uid` announced (`PeerFeatureBit`s); 0 for a player that
+     * announced nothing.
+     */
     [[nodiscard]] std::uint64_t AnnouncedMask(std::int32_t uid) const;
 
-    /// How long ago `uid`'s link was established; zero for a player this client has no link to.
+    /**
+     * How long ago `uid`'s link was established; zero for a player this client has no link to.
+     */
     [[nodiscard]] std::chrono::steady_clock::duration SinceEstablished(std::int32_t uid) const;
 
-    /// True once for `uid`: the first time its flow-field disagreement is reported.
+    /**
+     * True once for `uid`: the first time its flow-field disagreement is reported.
+     */
     [[nodiscard]] bool TakeFlowFieldReport(std::int32_t uid);
 
   private:

@@ -38,6 +38,10 @@ if(SCFA_NO_CCACHE)
   return()
 endif()
 
+# The engine keeps its precompiled header (cmake/ScfaPrecompiledHeaders.cmake). Only ScfaCompile.h proves what is in one,
+# so no other system may have this.
+set(SCFA_PCH_WITH_CACHE ON)
+
 # How clang-cl gets the folder of the checkout, for the names in the stored profile.
 set(SCFA_CHECKOUT_AS_COMPILED "${_scfa_from_build}")
 

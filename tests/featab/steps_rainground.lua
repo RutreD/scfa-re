@@ -14,7 +14,7 @@ AB_PRESETS = {
     wide = { 420, 1.35, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'warm', { 'ren_CloudShadows 0', 'ren_HdrAutoExposure 0', 'ren_WeatherRampSeconds 0', 'ren_Weather 0', 'ren_DayNight 2',
+    { 'warm', { 'ren_CloudShadows 0', 'ren_HdrAutoExposure 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 0', 'ren_DayNight 2',
         'ren_DayNightHour 12', "UI_Lua import('/lua/ui/game/gamemain.lua').HideGameUI('on')" }, 'play' },
     { 'dry_low', {}, 'low' }, { 'dry_west', {}, 'west' }, { 'dry_play', {}, 'play' }, { 'dry_far', {}, 'far' },
     { 'dry_wide', {}, 'wide' },

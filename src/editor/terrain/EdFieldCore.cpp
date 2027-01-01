@@ -240,7 +240,9 @@ namespace scfa::editor::field
     constexpr float kPi = 3.14159265358979f;
     constexpr int kRowChunk = 8;
 
-    /** f(z0, z1) for fixed chunks of rows. */
+    /**
+     * f(z0, z1) for fixed chunks of rows.
+     */
     template <class F>
     void Rows(
       const int h,
@@ -254,7 +256,9 @@ namespace scfa::editor::field
       });
     }
 
-    /** g(x, z) for every sample of out. */
+    /**
+     * g(x, z) for every sample of out.
+     */
     template <class F>
     void Cells(
       Grid& out,
@@ -325,7 +329,9 @@ namespace scfa::editor::field
       return g;
     }
 
-    /** The output takes its shape from `like`, else `a`, else width / height / cell / ox / oz. */
+    /**
+     * The output takes its shape from `like`, else `a`, else width / height / cell / ox / oz.
+     */
     std::expected<void, std::string> MakeOut(
       const OpArgs& a,
       Grid& out
@@ -451,7 +457,9 @@ namespace scfa::editor::field
       return g.At(ix, iz);
     }
 
-    /** Bilinear sample at fractional sample coordinates. */
+    /**
+     * Bilinear sample at fractional sample coordinates.
+     */
     inline float Bilinear(
       const Grid& g,
       const double gx,
@@ -530,8 +538,10 @@ namespace scfa::editor::field
       return g[0] * x + g[1] * z;
     }
 
-    /** The same with a chosen gradient set: the classic eight (mask 7) or the 64 evenly spread directions of `rotate`
-     * noise (mask 63). */
+    /**
+     * The same with a chosen gradient set: the classic eight (mask 7) or the 64 evenly spread directions of `rotate`
+     * noise (mask 63).
+     */
     inline float GradDotT(
       const float (*G)[2],
       const std::uint32_t mask,
@@ -551,7 +561,9 @@ namespace scfa::editor::field
       return t * t * t * (t * (t * 6.0f - 15.0f) + 10.0f);
     }
 
-    /** Gradient noise, about -1..1. `fine`: 64 gradient directions instead of eight (no preferred axis). */
+    /**
+     * Gradient noise, about -1..1. `fine`: 64 gradient directions instead of eight (no preferred axis).
+     */
     float Perlin(
       const double x,
       const double z,
@@ -580,7 +592,9 @@ namespace scfa::editor::field
 
     constexpr float kSimplexScale = 99.2f; // calibrated so the extremes of the 8 direction gradient set reach about +-1
 
-    /** 2D simplex noise, about -1..1. `fine`: 64 gradient directions instead of eight. */
+    /**
+     * 2D simplex noise, about -1..1. `fine`: 64 gradient directions instead of eight.
+     */
     float Simplex(
       const double x,
       const double z,
@@ -657,7 +671,9 @@ namespace scfa::editor::field
       return n;
     }
 
-    /** kind 0 fbm (rolling), 1 ridged, 2 billow. Result 0..1. */
+    /**
+     * kind 0 fbm (rolling), 1 ridged, 2 billow. Result 0..1.
+     */
     float Fbm(
       const int kind,
       const NoiseParams& n,
@@ -775,7 +791,9 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Voronoi / cellular: mode f1, f2, edge, id, crack. */
+    /**
+     * Voronoi / cellular: mode f1, f2, edge, id, crack.
+     */
     std::expected<void, std::string> OpVoronoi(
       const OpArgs& a,
       Grid& out
@@ -834,7 +852,9 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Linear gradient: angle in degrees (0 = towards +x), lo at the start, hi at the end, spanning the field. */
+    /**
+     * Linear gradient: angle in degrees (0 = towards +x), lo at the start, hi at the end, spanning the field.
+     */
     std::expected<void, std::string> OpGradient(
       const OpArgs& a,
       Grid& out
@@ -859,8 +879,10 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Radial distance from a centre (default the middle) in units of `radius` (default half the smaller extent), 0 at
-     * the centre, clamped to 0..1 unless clamp = 0. */
+    /**
+     * Radial distance from a centre (default the middle) in units of `radius` (default half the smaller extent), 0 at
+     * the centre, clamped to 0..1 unless clamp = 0.
+     */
     std::expected<void, std::string> OpRadial(
       const OpArgs& a,
       Grid& out
@@ -953,7 +975,9 @@ namespace scfa::editor::field
       });
     }
 
-    /** v * mul + add */
+    /**
+     * v * mul + add
+     */
     std::expected<void, std::string> OpAffine(
       const OpArgs& a,
       Grid& o
@@ -1008,7 +1032,9 @@ namespace scfa::editor::field
       });
     }
 
-    /** Rounds to a multiple of `step` (default 1/128: the height word grid). */
+    /**
+     * Rounds to a multiple of `step` (default 1/128: the height word grid).
+     */
     std::expected<void, std::string> OpQuantize(
       const OpArgs& a,
       Grid& o
@@ -1108,7 +1134,9 @@ namespace scfa::editor::field
       }
     };
 
-    /** points = {x1, y1, x2, y2, ...}; smooth = 1 for a monotone cubic through them, else straight segments. */
+    /**
+     * points = {x1, y1, x2, y2, ...}; smooth = 1 for a monotone cubic through them, else straight segments.
+     */
     std::expected<void, std::string> OpRemap(
       const OpArgs& a,
       Grid& o
@@ -1147,7 +1175,9 @@ namespace scfa::editor::field
       });
     }
 
-    /** `steps` plateaus over 0..1 (or over lo..hi); sharpness 0 = smooth ramps, 1 = hard steps. */
+    /**
+     * `steps` plateaus over 0..1 (or over lo..hi); sharpness 0 = smooth ramps, 1 = hard steps.
+     */
     std::expected<void, std::string> OpTerrace(
       const OpArgs& a,
       Grid& o
@@ -1236,7 +1266,9 @@ namespace scfa::editor::field
       });
     }
 
-    /** One-sided kernel k[0..r] of a symmetric normalised kernel; gauss (sigma in samples) or box. */
+    /**
+     * One-sided kernel k[0..r] of a symmetric normalised kernel; gauss (sigma in samples) or box.
+     */
     std::vector<float> MakeKernel(
       const bool gauss,
       const double sigmaOrRadius,
@@ -1295,7 +1327,9 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** radius = sigma in world units. */
+    /**
+     * radius = sigma in world units.
+     */
     std::expected<void, std::string> OpBlur(
       const OpArgs& a,
       Grid& o
@@ -1303,7 +1337,9 @@ namespace scfa::editor::field
     {
       return OpBlurImpl(a, o, true);
     }
-    /** radius = half width in world units. */
+    /**
+     * radius = half width in world units.
+     */
     std::expected<void, std::string> OpBox(
       const OpArgs& a,
       Grid& o
@@ -1315,7 +1351,9 @@ namespace scfa::editor::field
     // ---- geometry
     // --------------------------------------------------------------------------------------------------------------------------------
 
-    /** Displaces lookups of `a` by the fields dx / dz (0..1, 0.5 = no move) times `strength` world units. */
+    /**
+     * Displaces lookups of `a` by the fields dx / dz (0..1, 0.5 = no move) times `strength` world units.
+     */
     std::expected<void, std::string> OpWarp(
       const OpArgs& a,
       Grid& out
@@ -1347,7 +1385,9 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Moves the content by (move_x, move_z) world units; default wraps around. */
+    /**
+     * Moves the content by (move_x, move_z) world units; default wraps around.
+     */
     std::expected<void, std::string> OpOffset(
       const OpArgs& a,
       Grid& out
@@ -1375,7 +1415,9 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Rotates by `angle` degrees (counter-clockwise seen with +z down) about (cx, cz) (default the middle). */
+    /**
+     * Rotates by `angle` degrees (counter-clockwise seen with +z down) about (cx, cz) (default the middle).
+     */
     std::expected<void, std::string> OpRotate(
       const OpArgs& a,
       Grid& out
@@ -1404,7 +1446,9 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Zooms by `factor` (2 = twice as big) about (cx, cz) (default the middle). */
+    /**
+     * Zooms by `factor` (2 = twice as big) about (cx, cz) (default the middle).
+     */
     std::expected<void, std::string> OpScale(
       const OpArgs& a,
       Grid& out
@@ -1530,7 +1574,9 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Sub rectangle x0..x1 / z0..z1 (sample indices, inclusive). */
+    /**
+     * Sub rectangle x0..x1 / z0..z1 (sample indices, inclusive).
+     */
     std::expected<void, std::string> OpCrop(
       const OpArgs& a,
       Grid& out
@@ -1561,7 +1607,9 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** New sample count over the same world extent (first and last samples map onto first and last), bilinear. */
+    /**
+     * New sample count over the same world extent (first and last samples map onto first and last), bilinear.
+     */
     std::expected<void, std::string> OpResize(
       const OpArgs& a,
       Grid& out
@@ -1667,7 +1715,9 @@ namespace scfa::editor::field
       });
     }
 
-    /** lerp(a, f(a, b), opacity * mask): mode normal, add, sub, mul, screen, overlay, min, max, diff. */
+    /**
+     * lerp(a, f(a, b), opacity * mask): mode normal, add, sub, mul, screen, overlay, min, max, diff.
+     */
     std::expected<void, std::string> OpBlend(
       const OpArgs& a,
       Grid& out
@@ -1722,7 +1772,9 @@ namespace scfa::editor::field
     // ---- analysis
     // --------------------------------------------------------------------------------------------------------------------------------
 
-    /** mode degrees (angle of the central-difference gradient), gradient (its rise per run). */
+    /**
+     * mode degrees (angle of the central-difference gradient), gradient (its rise per run).
+     */
     std::expected<void, std::string> OpSlope(
       const OpArgs& a,
       Grid& out
@@ -1789,7 +1841,9 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** 1 inside lo..hi, falling to 0 over `soft` height units outside. */
+    /**
+     * 1 inside lo..hi, falling to 0 over `soft` height units outside.
+     */
     std::expected<void, std::string> OpHeightBand(
       const OpArgs& a,
       Grid& o
@@ -1864,7 +1918,9 @@ namespace scfa::editor::field
       });
     }
 
-    /** Depth of water over the ground (level minus height, 0 on land). */
+    /**
+     * Depth of water over the ground (level minus height, 0 on land).
+     */
     std::expected<void, std::string> OpWaterDepth(
       const OpArgs& a,
       Grid& o
@@ -1876,7 +1932,9 @@ namespace scfa::editor::field
       });
     }
 
-    /** 1 within `width` height units of the water level (a beach band), soft edges over `soft`. */
+    /**
+     * 1 within `width` height units of the water level (a beach band), soft edges over `soft`.
+     */
     std::expected<void, std::string> OpShore(
       const OpArgs& a,
       Grid& o
@@ -1893,7 +1951,9 @@ namespace scfa::editor::field
       });
     }
 
-    // exact Euclidean distance transform (Felzenszwalb and Huttenlocher), squared distances in samples
+    /**
+     * exact Euclidean distance transform (Felzenszwalb and Huttenlocher), squared distances in samples
+     */
     constexpr double kFar = 1e20;
 
     void Edt1D(
@@ -1930,8 +1990,10 @@ namespace scfa::editor::field
       }
     }
 
-    /** Squared distance (samples) of every sample to the nearest sample where feature(x, z) holds; kFar when there is
-     * none. */
+    /**
+     * Squared distance (samples) of every sample to the nearest sample where feature(x, z) holds; kFar when there is
+     * none.
+     */
     void Edt2D(
       const int w,
       const int h,
@@ -2259,8 +2321,10 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Reads `a` at the world positions of the samples of `like` (bilinear, clamped at the borders): puts a field of
-     * another resolution onto this grid (a paint mask onto the height grid). */
+    /**
+     * Reads `a` at the world positions of the samples of `like` (bilinear, clamped at the borders): puts a field of
+     * another resolution onto this grid (a paint mask onto the height grid).
+     */
     std::expected<void, std::string> OpResample(
       const OpArgs& a,
       Grid& out
@@ -2281,8 +2345,10 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Catmull-Rom (C1) value at fractional sample coordinates: a height put on a finer grid keeps smooth slopes
-     * (bilinear would make flat facets, and the normals of a 4x grid blocks). */
+    /**
+     * Catmull-Rom (C1) value at fractional sample coordinates: a height put on a finer grid keeps smooth slopes
+     * (bilinear would make flat facets, and the normals of a 4x grid blocks).
+     */
     inline float Bicubic(
       const Grid& g,
       const double gx,
@@ -2318,8 +2384,10 @@ namespace scfa::editor::field
       return sum;
     }
 
-    /** Reads `a` at the world positions of the samples of `like`, smoothly (Catmull-Rom; `linear` = 1 for masks that
-     * must not overshoot): puts a field on a finer grid. */
+    /**
+     * Reads `a` at the world positions of the samples of `like`, smoothly (Catmull-Rom; `linear` = 1 for masks that
+     * must not overshoot): puts a field on a finer grid.
+     */
     std::expected<void, std::string> OpUpsample(
       const OpArgs& a,
       Grid& out
@@ -2357,8 +2425,10 @@ namespace scfa::editor::field
       return {};
     }
 
-    /** Brings a finer field onto the grid of `like` with a tent (triangle) filter as wide as the sample ratio: every
-     * coarse sample is the weighted mean of the fine samples around it (no aliasing, unlike resample). */
+    /**
+     * Brings a finer field onto the grid of `like` with a tent (triangle) filter as wide as the sample ratio: every
+     * coarse sample is the weighted mean of the fine samples around it (no aliasing, unlike resample).
+     */
     std::expected<void, std::string> OpDownsample(
       const OpArgs& a,
       Grid& out
@@ -2426,8 +2496,10 @@ namespace scfa::editor::field
     // ---- height from gradients (Poisson solve by FFT)
     // -----------------------------------------------------------------------------------------------
 
-    /** A discrete Fourier transform of any length n: radix-2 when n is a power of two, else Bluestein (chirp-z through
-     * a power-of-two convolution). Immutable after construction, so threads share it. */
+    /**
+     * A discrete Fourier transform of any length n: radix-2 when n is a power of two, else Bluestein (chirp-z through
+     * a power-of-two convolution). Immutable after construction, so threads share it.
+     */
     class FftPlan
     {
     public:
@@ -2467,7 +2539,9 @@ namespace scfa::editor::field
         }
       }
 
-      /** In place, a.size() == n. inverse = true gives the unnormalised inverse (the caller divides by n). */
+      /**
+       * In place, a.size() == n. inverse = true gives the unnormalised inverse (the caller divides by n).
+       */
       void Run(
         std::vector<std::complex<double>>& a,
         const bool inverse
@@ -2536,8 +2610,10 @@ namespace scfa::editor::field
           }
         }
       }
-      /** exp(-2 pi i idx / n) for the plan's own power-of-two size m_ (the table), computed directly for the other
-       * sizes Radix2 meets (never: n == m_ always). */
+      /**
+       * exp(-2 pi i idx / n) for the plan's own power-of-two size m_ (the table), computed directly for the other
+       * sizes Radix2 meets (never: n == m_ always).
+       */
       [[nodiscard]] std::complex<double> twiddle(
         const std::size_t idx,
         const int n
@@ -2558,7 +2634,9 @@ namespace scfa::editor::field
       std::vector<std::complex<double>> tw_;
     };
 
-    /** The 2D transform of a w x h array (row-major), rows then columns, on the worker threads. */
+    /**
+     * The 2D transform of a w x h array (row-major), rows then columns, on the worker threads.
+     */
     void Fft2D(
       std::vector<std::complex<double>>& d,
       const int w,

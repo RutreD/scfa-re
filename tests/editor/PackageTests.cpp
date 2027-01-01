@@ -86,7 +86,9 @@ ScenarioInfo = {
     );
   }
 
-  // Reads a stored or deflated entry back by its local header.
+  /**
+   * Reads a stored or deflated entry back by its local header.
+   */
   std::string ReadEntry(
     const std::string& zip,
     std::size_t at,

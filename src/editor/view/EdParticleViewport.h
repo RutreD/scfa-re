@@ -51,23 +51,35 @@ namespace scfa::editor
       return mOptions;
     }
 
-    /** The size the panels show it at; the target follows it. */
+    /**
+     * The size the panels show it at; the target follows it.
+     */
     void SetSize(int width, int height);
-    /** Orbit: a drag turns (pixels), the wheel moves closer or farther, a preset looks from the front, side or top. */
+    /**
+     * Orbit: a drag turns (pixels), the wheel moves closer or farther, a preset looks from the front, side or top.
+     */
     void Turn(float dx, float dy);
     void Zoom(float steps);
     void Look(float heading, float pitch);
-    /** Back to the default angle and distance (`size`: about how big the effect is). */
+    /**
+     * Back to the default angle and distance (`size`: about how big the effect is).
+     */
     void Reset(float size = 12.0f);
 
-    /** Renders it (the engine's frame hook, head 0 only; the caller restores the head's target). */
+    /**
+     * Renders it (the engine's frame hook, head 0 only; the caller restores the head's target).
+     */
     void Render(int headWidth, int headHeight, float frameSeconds);
-    /** The image for ImGui::Image (0 before the first render). */
+    /**
+     * The image for ImGui::Image (0 before the first render).
+     */
     [[nodiscard]] std::uint64_t Image() const noexcept
     {
       return mImage;
     }
-    /** Shown this frame: rendered only while some panel draws it. */
+    /**
+     * Shown this frame: rendered only while some panel draws it.
+     */
     void MarkShown() noexcept
     {
       mShown = true;
@@ -101,7 +113,9 @@ namespace scfa::editor
     std::uint64_t mImage = 0;
     moho::ID3DDeviceResources::RenderTargetHandle mTarget;
     moho::ID3DDeviceResources::DepthStencilHandle mDepth;
-    // The targets a resize replaced: the frame's panels were built with their image, so they live one frame more.
+    /**
+     * The targets a resize replaced: the frame's panels were built with their image, so they live one frame more.
+     */
     moho::ID3DDeviceResources::RenderTargetHandle mRetired;
     moho::ID3DDeviceResources::DepthStencilHandle mRetiredDepth;
   };

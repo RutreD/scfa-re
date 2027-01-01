@@ -95,7 +95,9 @@ namespace scfa::gal
       1, 1, 2, 2, 3, 3, 3, 2, 3, 7, 1, 6, 3, 4, 17, 17, 18, 3, 8, 4, 6, 4, 0, 0,
     };
 
-    // The per-format input layouts handed to `ID3D10Device::CreateInputLayout`.
+    /**
+     * The per-format input layouts handed to `ID3D10Device::CreateInputLayout`.
+     */
     constexpr D3D10_INPUT_ELEMENT_DESC kVertexLayoutElements_Format0[1] = {
       {"POSITION", 0U, DXGI_FORMAT_R32G32_FLOAT, 0U, 0U, D3D10_INPUT_PER_VERTEX_DATA, 0U},
     };
@@ -334,7 +336,11 @@ namespace scfa::gal
       const HRESULT code
     )
     {
-      throw Error(MakeShortString(file), line, MakeShortString(::scfa::D3DErrorToString(static_cast<long>(code))));
+      const auto message = MakeShortString(::scfa::D3DErrorToString(static_cast<long>(code)));
+      if (code == E_OUTOFMEMORY) {
+        throw OutOfMemory(MakeShortString(file), line, message);
+      }
+      throw Error(MakeShortString(file), line, message);
     }
 
     [[maybe_unused]] fa::string MakeD3DErrorString(

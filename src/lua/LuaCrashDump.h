@@ -10,7 +10,9 @@ struct lua_State;
 namespace lua
 {
 
-  /** Added in our engine implementation: the open Lua states, for the crash report. Any thread may call these. */
+  /**
+   * Added in our engine implementation: the open Lua states, for the crash report. Any thread may call these.
+   */
   void RegisterLuaVm(lua_State* state);
   void UnregisterLuaVm(lua_State* state);
 
@@ -26,7 +28,9 @@ namespace lua
    */
   void RecordLuaError(lua_State* state, const char* message);
 
-  /** Crash-report section writer: dumps every registered VM. */
+  /**
+   * Crash-report section writer: dumps every registered VM.
+   */
   void WriteLuaCrashSection(std::FILE* sink, const void* faultAddress, const void* accessTarget);
 
   /**

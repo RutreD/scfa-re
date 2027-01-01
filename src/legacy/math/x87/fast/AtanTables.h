@@ -12,7 +12,9 @@
 
 namespace fa::x87::fast
 {
-  /// An angle g the fast arctangent turns its operands back by.
+  /**
+   * An angle g the fast arctangent turns its operands back by.
+   */
   struct alignas(
     32
   ) Turn
@@ -69,7 +71,9 @@ namespace fa::x87::fast
     {0.0, 1.0, 0x1.921fb54442d18p+0, 0.0},
   };
 
-  /// The same offsets in steps of 1/64, for the arctangent rounded to a double.
+  /**
+   * The same offsets in steps of 1/64, for the arctangent rounded to a double.
+   */
   alignas(kTableAlignment) constexpr double kAtan64[4][65][2] = {
     {
       {0x0.0p+0, 0x0.0p+0},

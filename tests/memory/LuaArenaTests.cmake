@@ -46,5 +46,5 @@ if(CMAKE_SIZEOF_VOID_P EQUAL 8)
   scfa_lua_arena_host_test(scfa_lua_arena_pressure_tests LuaArenaPressureTests.cpp LuaArenaPressure
     RandomizedOccupancyOracle)
   scfa_lua_arena_host_test(scfa_lua_arena_reuse_tests LuaArenaReuseTests.cpp LuaArenaReuse
-    FullCapacity MixedSizes OversizedRejected ConcurrentReuse)
+    FullCapacity MixedSizes OversizedRejected ConcurrentReuse GatheredFreesKeepTheOrder)
 endif()

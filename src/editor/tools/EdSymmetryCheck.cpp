@@ -214,7 +214,9 @@ namespace scfa::editor
 
   namespace
   {
-    /** What one mode about one centre showed. */
+    /**
+     * What one mode about one centre showed.
+     */
     struct Evidence
     {
       int startTested = 0;
@@ -223,12 +225,16 @@ namespace scfa::editor
       int resourceTested = 0;
       int resourceMatched = 0;
       int resourceMissed = 0;
-      // How far the partners lie from the exact copies, for a centre a little off the middle.
+      /**
+       * How far the partners lie from the exact copies, for a centre a little off the middle.
+       */
       double sumX = 0.0;
       int countX = 0;
       double sumZ = 0.0;
       int countZ = 0;
-      // The heights: points compared and matched (none when flat).
+      /**
+       * The heights: points compared and matched (none when flat).
+       */
       int compared = 0;
       int matched = 0;
     };

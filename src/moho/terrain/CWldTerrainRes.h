@@ -609,8 +609,10 @@ namespace moho
     TerrainEnvironmentLookupMap mEnvLookup;
     TerrainEditWordBuffer mEditWordBuffer;
     ID3DDeviceResources::DynamicTextureSheetHandle mWaterMapTexture;
-    // The water map as the map file has it, until `Finalize` copies it into `mWaterMapTexture`. Not a dynamic sheet: a
-    // call through that type would go to the wrong class where the linker calls a class's only override directly.
+    /**
+     * The water map as the map file has it, until `Finalize` copies it into `mWaterMapTexture`. Not a dynamic sheet: a
+     * call through that type would go to the wrong class where the linker calls a class's only override directly.
+     */
     std::shared_ptr<ID3DTextureSheet> mLoadedWaterMap;
     std::uint8_t* mWaterFoam;
     std::uint8_t* mWaterFlatness;

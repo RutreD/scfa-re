@@ -20,7 +20,9 @@ namespace
 {
   using namespace std::chrono_literals;
 
-  // Waits up to `limit` for `done`; the tests use it so a broken lock fails instead of hanging the run.
+  /**
+   * Waits up to `limit` for `done`; the tests use it so a broken lock fails instead of hanging the run.
+   */
   bool WaitFor(
     const std::atomic<bool>& done,
     const std::chrono::milliseconds limit = 5000ms
@@ -50,8 +52,10 @@ TEST(
   EXPECT_TRUE(inner.owns_lock());
 }
 
-// A wait on a recursive mutex held twice releases both levels, so another thread can take it, and restores both
-// after waking: one unlock later the mutex is still held.
+/**
+ * A wait on a recursive mutex held twice releases both levels, so another thread can take it, and restores both
+ * after waking: one unlock later the mutex is still held.
+ */
 TEST(
   LegacyThread,
   RecursiveWaitReleasesEveryLevelAndRestoresThem
@@ -101,8 +105,10 @@ TEST(
   EXPECT_TRUE(otherLocked.load());
 }
 
-// boost's Win32 condition never wakes a waiter without a notify, and a notify with nobody waiting is not kept for a
-// later waiter: the waiter below wakes once, for the notify that sets the flag.
+/**
+ * boost's Win32 condition never wakes a waiter without a notify, and a notify with nobody waiting is not kept for a
+ * later waiter: the waiter below wakes once, for the notify that sets the flag.
+ */
 TEST(
   LegacyThread,
   ConditionWakesOnceForOneNotifyAndForgetsEarlierOnes
@@ -114,21 +120,28 @@ TEST(
   condition.notify_all();
 
   bool ready = false;
+  bool waiting = false;
   int wakes = 0;
   std::atomic<bool> done{false};
   std::thread waiter([&] {
     fa::mutex::scoped_lock lock(mutex);
     while (!ready) {
+      waiting = true;
       condition.wait(lock);
       ++wakes;
     }
     done = true;
   });
-  std::this_thread::sleep_for(50ms);
-  {
-    fa::mutex::scoped_lock lock(mutex);
-    ready = true;
-    condition.notify_all();
+  // Only the wait releases the mutex after `waiting` is set, so seeing it under the mutex proves the waiter waits.
+  // try_lock: a wait that keeps the mutex must fail the test, not hang it.
+  const auto until = std::chrono::steady_clock::now() + 5000ms;
+  while (!ready && std::chrono::steady_clock::now() < until) {
+    std::this_thread::sleep_for(1ms);
+    fa::mutex::scoped_lock lock(mutex, std::try_to_lock);
+    if (lock.owns_lock() && waiting) {
+      ready = true;
+      condition.notify_all();
+    }
   }
   ASSERT_TRUE(WaitFor(done));
   waiter.join();
@@ -139,7 +152,9 @@ TEST(
 #endif
 }
 
-// notify_all wakes every thread waiting at the time, round after round (the gate and the counters reset each time).
+/**
+ * notify_all wakes every thread waiting at the time, round after round (the gate and the counters reset each time).
+ */
 TEST(
   LegacyThread,
   NotifyAllWakesEveryWaiterEveryRound
@@ -186,7 +201,9 @@ TEST(
   EXPECT_EQ(round, kRounds);
 }
 
-// A thread object destroyed while its thread runs lets the thread go on (boost 1.34), instead of ending the program.
+/**
+ * A thread object destroyed while its thread runs lets the thread go on (boost 1.34), instead of ending the program.
+ */
 TEST(
   LegacyThread,
   DestroyedRunningThreadDetaches
@@ -241,7 +258,9 @@ TEST(
   delete worker;
 }
 
-// Added in our engine implementation: try_lock takes a free mutex and refuses one another thread holds.
+/**
+ * Added in our engine implementation: try_lock takes a free mutex and refuses one another thread holds.
+ */
 TEST(
   LegacyThread,
   TryLockTakesAFreeMutexAndNeverWaits

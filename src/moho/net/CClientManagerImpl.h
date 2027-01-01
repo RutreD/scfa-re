@@ -3,7 +3,9 @@
 #pragma once
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <vector>
 
 #include "legacy/thread/Mutex.h"
@@ -322,30 +324,40 @@ namespace moho
     scfa::time::Timer mTimer3;
     SSendStampBuffer mStampBuffer;
     scfa::PipeStream mStream;
-    // The command source `CClientBase::UpdateState` last announced in
-    // `mStream`. It is shared by every client and kept across beats, so a
-    // `CMDST_SetCommandSource` is written only when the sender changes. 0xFF
-    // means none yet.
+    /**
+     * The command source `CClientBase::UpdateState` last announced in
+     * `mStream`. It is shared by every client and kept across beats, so a
+     * `CMDST_SetCommandSource` is written only when the sender changes. 0xFF
+     * means none yet.
+     */
     CommandSourceId mLastEmittedCommandSource{0xFF};
-    // True while `DoBeat` runs. Clients that receive data while it is set skip
-    // `SetEvent`, because `DoBeat` is already draining. Read by
-    // `CLocalClient::Process`, `CReplayClient::Process` and the replay thread.
+    /**
+     * True while `DoBeat` runs. Clients that receive data while it is set skip
+     * `SetEvent`, because `DoBeat` is already draining. Read by
+     * `CLocalClient::Process`, `CReplayClient::Process` and the replay thread.
+     */
     bool mInDoBeat{false};
     scfa::time::Timer mDispatchedTimer;
     scfa::time::Timer mTimer2;
 
-    // Added in our engine implementation: compares every player's command
-    // stream as each client received it (CommandStreamCheck.h). Null when
-    // net_CheckOrderStreams was off as the game began.
+    /**
+     * Added in our engine implementation: compares every player's command
+     * stream as each client received it (CommandStreamCheck.h). Null when
+     * net_CheckOrderStreams was off as the game began.
+     */
     std::unique_ptr<CommandStreamCheck> mStreamCheck;
 
-    // Added in our engine implementation (issue #285): what this client and the
-    // others support. Ask this, and add features to it (docs/modding/PEER_FEATURES.md).
+    /**
+     * Added in our engine implementation (issue #285): what this client and the
+     * others support. Ask this, and add features to it (docs/modding/PEER_FEATURES.md).
+     */
     std::unique_ptr<CPeerFeatures> mPeerFeatures;
 
-    // Added in our engine implementation (issue #275): set when this session
-    // catches up from a recorded command stream, before the driver exists. Null
-    // in every other session.
+    /**
+     * Added in our engine implementation (issue #275): set when this session
+     * catches up from a recorded command stream, before the driver exists. Null
+     * in every other session.
+     */
     std::unique_ptr<CRejoinFeed> mRejoinFeed;
 
     /**
@@ -354,12 +366,16 @@ namespace moho
      */
     [[nodiscard]] bool RejoinHoldsIssue(int& nextIssueBeat);
 
-    /// Added in our engine implementation (issue #275): this session still plays the
-    /// recording. Takes `mLock`.
+    /**
+     * Added in our engine implementation (issue #275): this session still plays the
+     * recording. Takes `mLock`.
+     */
     [[nodiscard]] bool RejoinCatchingUp();
 
-    /// Added in our engine implementation (issue #275): beats a sim loaded from a save starts
-    /// past. Takes `mLock`.
+    /**
+     * Added in our engine implementation (issue #275): beats a sim loaded from a save starts
+     * past. Takes `mLock`.
+     */
     [[nodiscard]] int RejoinSkippedBeats();
 
     /**
@@ -367,6 +383,26 @@ namespace moho
      * differently). Logs each and tells the user. With net_CheckOrderStreams 2 no later beat is made available.
      */
     void NoteDivergentOrders();
+
+    /**
+     * Added in our engine implementation (issue #717): something waits for a beat and didn't come through the driver,
+     * a seat's order for example. The issue thread then issues one while the game stands, as after a driver's order.
+     */
+    void RequestBeat();
+
+    /**
+     * Added in our engine implementation (issue #717): puts a player out and asks for the beat that ends its orders, so
+     * a game that stands hears of it too.
+     */
+    void EjectWithBeat(IClient& client);
+
+    /**
+     * Added in our engine implementation (issue #717): whether a beat was asked for since the last call.
+     */
+    [[nodiscard]] bool TakeBeatRequest() noexcept
+    {
+      return mBeatRequested.exchange(false);
+    }
 
     /**
      * Added in our engine implementation (wld_PreciseSharedStart): a client's ready message was handled here (the local
@@ -386,41 +422,116 @@ namespace moho
      */
     [[nodiscard]] bool OrdersAlteredFrom(CommandSourceId source);
 
-    // Added in our engine implementation (issue #719): the command sources of the players who take no part in lockstep.
-    // A simulating player sends their orders in its own stream, so every client may speak for them, and a client that
-    // is ejected doesn't end them. A source leaves the set when its own end is merged into the stream. Empty in every
-    // other game.
+    /**
+     * Added in our engine implementation (issue #719): the command sources of the players who take no part in lockstep.
+     * A simulating player sends their orders in its own stream, so every client may speak for them, and a client that
+     * is ejected doesn't end them. A source leaves the set when its own end is merged into the stream. Empty in every
+     * other game.
+     */
     BVIntSet mCarriedSources;
 
-    // Added in our engine implementation (issue #720): the client that last spoke for each carried source in the merged
-    // stream, -1 before anyone did. The simulating player that serves a carried player speaks for it, so this says who
-    // serves whom, to every player. Read from any thread.
+    /**
+     * Added in our engine implementation (issue #720): the client that last spoke for each carried source in the merged
+     * stream, -1 before anyone did. The simulating player that serves a carried player speaks for it, so this says who
+     * serves whom, to every player. Read from any thread.
+     */
     std::array<std::atomic<std::int8_t>, 256> mCarriedSpeaker;
 
-    // Added in our engine implementation (issue #723): when set, a client that is ejected keeps its armies: its command
-    // sources join `mCarriedSources` at the point of the stream where they would have ended, so the player can come
-    // back as a carried one. Set before the game starts, on every player alike.
+    /**
+     * Added in our engine implementation (issue #723): when set, a client that is ejected keeps its armies: its command
+     * sources join `mCarriedSources` at the point of the stream where they would have ended, so the player can come
+     * back as a carried one. Set before the game starts, on every player alike.
+     */
     bool mEjectedStayCarried = false;
 
-    // Added in our engine implementation (issue #723): the beat at whose dispatch a source became carried that way, 0
-    // for none. The same on every player. Read from any thread.
+    /**
+     * Added in our engine implementation (issue #723): the beat at whose dispatch a source became carried that way, 0
+     * for none. The same on every player. Read from any thread.
+     */
     std::array<std::atomic<std::int32_t>, 256> mBecameCarriedAtBeat;
 
-    // Added in our engine implementation (issue #719): the source the local player's own messages go out under, as the
-    // marshaller last announced it. `CarriedOrders` returns the stream to it.
+    /**
+     * Added in our engine implementation (issue #719): the source the local player's own messages go out under, as the
+     * marshaller last announced it. `CarriedOrders` returns the stream to it.
+     */
     CommandSourceId mLocalStreamSource{0xFF};
 
-    // Added in our engine implementation (issue #719): the carried sources this player has ended itself. Their end is
-    // merged some beats later, and until then nothing more is sent for them from here.
+    /**
+     * Added in our engine implementation (issue #717): `RequestBeat`, for the issue thread.
+     */
+    std::atomic<bool> mBeatRequested{false};
+
+    /**
+     * Added in our engine implementation (issue #719): the carried sources this player has ended itself. Their end is
+     * merged some beats later, and until then nothing more is sent for them from here.
+     */
     BVIntSet mCarriedEndedHere;
 
-    /** Added in our engine implementation (issue #719): sets `mCarriedSources`, before the game starts. Takes `mLock`.
+    /**
+     * Added in our engine implementation (issue #721): how many of a carried player's orders are in the game at the
+     * last dispatched beat, the same on every simulating player; -1 when this one doesn't know. Outside the sim's own
+     * state: a player that starts to simulate later gets it with the roster. Read from any thread.
+     */
+    std::array<std::atomic<std::int64_t>, 256> mCarriedOrdersIn;
+
+    /**
+     * Added in our engine implementation (issue #721), with `mLock` held: the carried sources whose player has come to
+     * another simulating player last. What it had sent here before is that player's to send again.
+     */
+    BVIntSet mCarriedElsewhere;
+
+    /**
+     * Added in our engine implementation (issue #721), with `mLock` held: how many times this player has said in the
+     * stream that a carried player came to it, and hasn't played that yet. An earlier player's word is no news then.
+     */
+    std::array<std::int32_t, 256> mCarriedArriving{};
+
+    /**
+     * Issue #721, with `mLock` held: `client`'s stream had an empty turn under carried `source`.
+     */
+    void NoteCarriedArrival(const CClientBase& client, CommandSourceId source);
+
+    /**
+     * Issue #721: one more of carried `source`'s orders is in the game, or never will be.
+     */
+    void CountCarriedOrder(CommandSourceId source);
+
+    /**
+     * Issue #721: what `CarriedOrdersSettled` waits for: this player's beat, then each other player's.
+     */
+    struct SOrdersSettling
+    {
+      std::int32_t ownBeat = 0;
+      std::vector<std::int32_t> peerBeats; // per client, -1 until it has played this player's beat
+    };
+
+    /**
+     * Issue #721: the game's stream has carried player `source` at another simulating player. Takes `mLock`.
+     */
+    [[nodiscard]] bool CarriedElsewhere(CommandSourceId source);
+
+    /**
+     * Issue #721, once this player has said in the stream that a carried player came to it. Takes `mLock`.
+     */
+    [[nodiscard]] SOrdersSettling BeginOrdersSettling();
+
+    /**
+     * Issue #721: how many of carried player `source`'s orders are in the game, once no other simulating player can
+     * put one in any more. Nothing before that, and a beat is asked for; -1 when this player doesn't know. Takes
+     * `mLock`.
+     */
+    [[nodiscard]] std::optional<std::int64_t> CarriedOrdersSettled(CommandSourceId source, SOrdersSettling& settling);
+
+    /**
+     * Added in our engine implementation (issue #719): sets `mCarriedSources`, before the game starts. Takes `mLock`.
      */
     void SetCarriedSources(const BVIntSet& sources);
 
-    // Added in our engine implementation (issue #725): a carried player that is being admitted as a simulating one.
-    // Its kept seat is live again with no command source, and from `beat` on the seat's own stream carries `source`,
-    // which then stops being a carried one. One at a time; seat -1 for none.
+    /**
+     * Added in our engine implementation (issue #725): a carried player that is being admitted as a simulating one.
+     * Its kept seat is live again with no command source, and from `beat` on the seat's own stream carries `source`,
+     * which then stops being a carried one. One at a time; seat -1 for none.
+     */
     struct SSeatAdmission
     {
       std::int32_t seat = -1;
@@ -429,8 +540,10 @@ namespace moho
     };
     SSeatAdmission mAdmission;
 
-    // Added in our engine implementation (issue #725): the beat from which a source that was carried has been its own
-    // seat's, 0 for none. The same on every player. Read from any thread.
+    /**
+     * Added in our engine implementation (issue #725): the beat from which a source that was carried has been its own
+     * seat's, 0 for none. The same on every player. Read from any thread.
+     */
     std::array<std::atomic<std::int32_t>, 256> mBecameSimulatingAtBeat;
 
     /**
@@ -440,14 +553,20 @@ namespace moho
      */
     [[nodiscard]] bool AdmitSeat(std::int32_t seat, CommandSourceId source, std::int32_t beat);
 
-    // Added in our engine implementation (issue #725): per seat, the carried command source it is kept for; -1 for a
-    // simulating player's seat.
+    /**
+     * Added in our engine implementation (issue #725): per seat, the carried command source it is kept for; -1 for a
+     * simulating player's seat.
+     */
     std::vector<std::int16_t> mSeatSource;
 
-    /// Issue #725, with `mLock` held: `seat` is kept for a player who is still carried, and may be asked for.
+    /**
+     * Issue #725, with `mLock` held: `seat` is kept for a player who is still carried, and may be asked for.
+     */
     [[nodiscard]] bool TakeoverSeatOpen(std::int32_t seat) const;
 
-    /// Issue #725. Takes `mLock`: carried player `source` is being admitted to its seat, so nobody ends it as gone.
+    /**
+     * Issue #725. Takes `mLock`: carried player `source` is being admitted to its seat, so nobody ends it as gone.
+     */
     [[nodiscard]] bool TakeoverPending(CommandSourceId source);
 
     /**
@@ -477,7 +596,16 @@ namespace moho
     class CarriedOrders
     {
     public:
-      CarriedOrders(CClientManagerImpl& manager, CommandSourceId source);
+      enum class EPurpose
+      {
+        Orders,
+        /**
+         * The player came to this simulating player: an empty turn, which tells the others.
+         */
+        Arrival,
+      };
+
+      CarriedOrders(CClientManagerImpl& manager, CommandSourceId source, EPurpose purpose = EPurpose::Orders);
       ~CarriedOrders();
       CarriedOrders(const CarriedOrders&) = delete;
       CarriedOrders& operator=(const CarriedOrders&) = delete;
@@ -491,7 +619,14 @@ namespace moho
         return mActive;
       }
 
-      /** The carried player has left the game: ends its source, as an ejected client's own source is ended. */
+      /**
+       * Issue #721: one order of the player's that doesn't go into the game; it counts all the same.
+       */
+      void Skip();
+
+      /**
+       * The carried player has left the game: ends its source, as an ejected client's own source is ended.
+       */
       void Terminate();
 
     private:

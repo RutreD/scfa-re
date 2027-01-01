@@ -5,7 +5,7 @@ AB_PRESETS = {
     far = { 260, 1.2, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'full', { 'ren_CloudShadows 0', 'ren_WeatherRampSeconds 0', 'ren_Weather 2' }, 'close' },
+    { 'full', { 'ren_CloudShadows 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_Weather 2' }, 'close' },
     { 'full_far', {}, 'far' },
     { 'melt1', { 'ren_WeatherRampSeconds 20', 'ren_Weather 0' }, 'close' },
     { 'melt2', {}, 'close' },

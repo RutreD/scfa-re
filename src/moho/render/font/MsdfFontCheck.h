@@ -10,7 +10,9 @@
 
 namespace moho
 {
-  /** The largest mod font. The game's biggest font is 367 KB. */
+  /**
+   * The largest mod font. The game's biggest font is 367 KB.
+   */
   constexpr std::size_t kMsdfMaxFontBytes = 32u * 1024u * 1024u;
 
   /**
@@ -31,4 +33,10 @@ namespace moho
    */
   [[nodiscard]] std::expected<void, std::string>
   MSDF_CheckCookedAtlas(const SMsdfFontAtlas& atlas, const SMsdfCookOptions& options);
+
+  /**
+   * Decode a stored atlas and check it against the options that requested it.
+   */
+  [[nodiscard]] bool
+  MSDF_LoadCookedAtlas(const void* bytes, std::size_t byteCount, const SMsdfCookOptions& options, SMsdfFontAtlas& out);
 } // namespace moho

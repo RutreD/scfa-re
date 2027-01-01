@@ -1,6 +1,7 @@
 name: License header
 
-# Reads the sources and builds nothing. A pull request's code runs here with a read-only token and no secrets.
+# Reads the sources and builds only the program that reads them. A pull request's code runs here with a read-only
+# token and no secrets.
 on:
   push:
     branches: [master]
@@ -18,11 +19,14 @@ on:
       - "**.m"
       - "**.mm"
       - ".github/workflows/license-header.yml"
-      - ".github/scripts/license_header.py"
-      - ".github/scripts/test_license_header.py"
+      - "cmake/gates/**"
+      - "cmake/ScfaNetwork.cmake" # what the check loads beside its own folder
+      - "cmake/ScfaPolicy.cmake"
+      - "cmake/ScfaSmallTool.cmake"
+      - "cmake/toolchains/**"
       - ".github/actions/**"
       - "cmake/ScfaTools.cmake"
-      - "cmake/settings/tools.cmake" # the Python of our action comes from it, through cmake/ScfaTools.cmake
+      - "cmake/settings/tools.cmake" # the CMake and the Ninja of our action come from it, through cmake/ScfaTools.cmake
   pull_request:
     paths: *paths
   workflow_dispatch:
@@ -37,16 +41,14 @@ concurrency:
 cache-mode: none
 jobs:
   # Every C and C++ file of the project's own carries the license line (AGPL-3.0-or-later) among its first lines.
-  # Check locally: python .github/scripts/license_header.py --all
+  # Check locally: cmake -P cmake/gates/Check.cmake license-line
   license-header:
-    if: github.repository == 'Draiget/scfa-re'
-    runs-on: ubuntu-24.04
+    if: github.repository == 'Draiget/scfa-re' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-26.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: $/.github/actions/python
-      - run: |-
-          python -m unittest discover -s .github/scripts -p "test_license_header.py"
-          python .github/scripts/license_header.py --all
+      - uses: $/.github/actions/tools
+      - run: cmake -P cmake/gates/Check.cmake license-line

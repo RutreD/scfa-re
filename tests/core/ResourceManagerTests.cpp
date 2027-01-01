@@ -20,7 +20,9 @@
 
 namespace
 {
-  /** The resource types of the test factories: each factory is found by its type. */
+  /**
+   * The resource types of the test factories: each factory is found by its type.
+   */
   template <class T>
   class ProbeTypeInfo final : public scfa::RType
   {
@@ -83,7 +85,9 @@ namespace
   ProbeTypeInfo<NamedProbe> gNamedProbeType("scfa::ResourceManagerTestsNamedProbe");
   ProbeTypeInfo<OtherNamedProbe> gOtherNamedProbeType("scfa::ResourceManagerTestsOtherNamedProbe");
 
-  /** Every load and preload throws, as the texture factory does for a file its decoder refuses. */
+  /**
+   * Every load and preload throws, as the texture factory does for a file its decoder refuses.
+   */
   class ThrowingFactory final : public moho::ResourceFactory<ThrowingProbe>
   {
   public:
@@ -107,7 +111,9 @@ namespace
     std::atomic<int> preloads{0};
   };
 
-  /** As the texture factory: the preload reads the bytes, and decoding them (`LoadFrom`) throws. */
+  /**
+   * As the texture factory: the preload reads the bytes, and decoding them (`LoadFrom`) throws.
+   */
   class DecodeFactory final : public moho::ResourceFactoryPreload<DecodeProbe, DecodeBytes>
   {
   public:
@@ -141,7 +147,9 @@ namespace
     std::atomic<int> decodes{0};
   };
 
-  /** The load waits for the test's go, then throws: another request can be waiting on it meanwhile. */
+  /**
+   * The load waits for the test's go, then throws: another request can be waiting on it meanwhile.
+   */
   class BlockingFactory final : public moho::ResourceFactory<BlockingProbe>
   {
   public:
@@ -161,7 +169,9 @@ namespace
     std::shared_future<void> go = release.get_future().share();
   };
 
-  /** Every load succeeds and is counted. */
+  /**
+   * Every load succeeds and is counted.
+   */
   template <class T>
   class CountingFactory final : public moho::ResourceFactory<T>
   {
@@ -186,7 +196,9 @@ namespace
     std::atomic<int> preloads{0};
   };
 
-  // Built before main, as the engine's factories are: they wait in the manager's pending list until activation.
+  /**
+   * Built before main, as the engine's factories are: they wait in the manager's pending list until activation.
+   */
   CountingFactory<NamedProbe> gNamedFactory;
   CountingFactory<OtherNamedProbe> gOtherNamedFactory;
   ThrowingFactory gThrowingFactory;
@@ -199,7 +211,9 @@ namespace
     bool threw = false;
   };
 
-  /** `RES_GetResource` on its own thread, detached: a request that hangs is reported instead of hanging the test. */
+  /**
+   * `RES_GetResource` on its own thread, detached: a request that hangs is reported instead of hanging the test.
+   */
   template <class T>
   std::future<SRequest> Request(
     const char* const path
@@ -236,7 +250,9 @@ namespace
     return true;
   }
 
-  /** The game stops the prefetch thread on its way out (`RES_Exit`); a test that started it does the same. */
+  /**
+   * The game stops the prefetch thread on its way out (`RES_Exit`); a test that started it does the same.
+   */
   class StopPrefetchThread final : public ::testing::Environment
   {
   public:
@@ -385,8 +401,10 @@ TEST_F(
   EXPECT_EQ(gDecodeFactory.loads, 0) << "the failed decode is kept; the file isn't read again without its bytes";
 }
 
-// One record for a name, whatever the case of its letters, and its type: the manager's index by name finds the record
-// its ordered set holds, and no other.
+/**
+ * One record for a name, whatever the case of its letters, and its type: the manager's index by name finds the record
+ * its ordered set holds, and no other.
+ */
 TEST_F(
   ResourceManagerThrowingLoad,
   ANameInAnotherCaseIsTheSameResourceAndAnotherTypeIsAnother
@@ -414,7 +432,9 @@ TEST_F(
   EXPECT_EQ(gNamedFactory.loads, 2);
 }
 
-// The two prefetch entries find the same record as a request does, in whatever case each spells the name.
+/**
+ * The two prefetch entries find the same record as a request does, in whatever case each spells the name.
+ */
 TEST_F(
   ResourceManagerThrowingLoad,
   APrefetchAndARequestInAnotherCaseAreOfOneRecord

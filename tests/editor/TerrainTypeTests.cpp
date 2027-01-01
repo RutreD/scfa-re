@@ -9,7 +9,9 @@
 
 namespace
 {
-  // The shape of the game's TerrainTypes.lua entries (fields in varying order, effect tables between them).
+  /**
+   * The shape of the game's TerrainTypes.lua entries (fields in varying order, effect tables between them).
+   */
   const char* const kLua = R"(
 TerrainTypes = {
     {

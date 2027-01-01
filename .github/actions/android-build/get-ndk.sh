@@ -17,7 +17,7 @@ name="android-ndk-r$major${letters[minor]}"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-curl --retry 5 --retry-all-errors -fsSL -o "$work/ndk.zip" "https://dl.google.com/android/repository/$name-linux.zip"
+curl --retry 5 --retry-all-errors --speed-limit 1 --speed-time 300 -fsSL -o "$work/ndk.zip" "https://dl.google.com/android/repository/$name-linux.zip"
 echo "$NDK_SHA256  $work/ndk.zip" | sha256sum --check --strict -
 unzip -q "$work/ndk.zip" -d "$work"
 if ! grep -qx "Pkg.Revision = $NDK_VERSION" "$work/$name/source.properties"; then

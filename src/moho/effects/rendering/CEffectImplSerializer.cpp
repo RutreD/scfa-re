@@ -64,6 +64,7 @@ namespace moho
       return;
     }
 
+    NeedInputs(); // sim_EffectInputsOnDemand: a save holds the textures and curves
     archive->Write(moho::IEffect::StaticGetClass(), this, scfa::RRef{});
     archive->Write(scfa::RTypeOf<scfa::fastvector<float>>(), &mParams, scfa::RRef{});
     archive->Write(ResolveFastVectorCountedParticleTextureType(), &mParticleTextures, scfa::RRef{});

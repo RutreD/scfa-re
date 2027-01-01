@@ -6,7 +6,9 @@
 
 namespace
 {
-  /** What cmake/launch/failures.cmake prints for tests/launch/logs/`log`. */
+  /**
+   * What cmake/launch/failures.cmake prints for tests/launch/logs/`log`.
+   */
   std::string Failures(
     const std::string& log,
     const std::string& settings = ""
@@ -43,8 +45,65 @@ clang++: error: linker command failed with exit code 1 (use -v to see invocation
 )text");
 }
 
-// Of a program with a failed test only that one, of a crash the test it came in, and everything of a program that
-// failed though its tests passed: there a sanitizer has spoken. A skipped test did not fail.
+/**
+ * The error itself stays, also between more lines than the output shows
+ * (https://github.com/Draiget/scfa-re/issues/1340).
+ */
+TEST(
+  Failures,
+  OfALongFailureKeepTheError
+)
+{
+  const auto lines = [](const std::string& before, const std::string& behind, const int from, const int to) {
+    std::string text;
+    for (int number = from; number <= to; ++number) {
+      const std::string name = std::to_string(number);
+      text += before + (behind.contains('[') ? name + behind + name + "]\n" : name + behind + '\n');
+    }
+    return text;
+  };
+  const std::string army = "src/moho/sim/Army.cpp:";
+  EXPECT_EQ(
+    Failures("long.txt"),
+    "FAILED: CMakeFiles/scfa_sim.dir/src/moho/sim/Army.cpp.o\n" + lines(army, ":7: warning: unused variable [", 1, 35) +
+      "(5 lines left out)\n" + army + "90:9: error: unknown type name 'Strng'\n(6 lines left out)\n" +
+      lines(army, ":3: note: here [", 97, 110) + "1 error generated.\n\nFAILED: scfa_lua_tests\n" +
+      lines("ld.lld: warning: symbol ", " is defined twice", 1, 35) +
+      "ld.lld: error: undefined symbol: Entity::Destroy()\n(5 lines left out)\n" +
+      lines(">>> referenced by main.o:(", ")", 6, 20)
+  );
+}
+
+/**
+ * The check that failed stays too, with what it found, between the lines that the test printed.
+ */
+TEST(
+  Failures,
+  OfALongTestKeepTheCheckThatFailed
+)
+{
+  const auto drawn = [](const int from, const int to) {
+    std::string text;
+    for (int number = from; number <= to; ++number) {
+      text += std::to_string(number) + " buckets: 100 pixels drawn, 0 differ\n";
+    }
+    return text;
+  };
+  const std::string check =
+    R"(tests\particles\MergeTests.cpp(168): error: Expected: (largest) < (1.0F / 1024.0F), actual: 0.25 vs 0.0009765625)";
+  EXPECT_EQ(
+    Failures("long-test.txt"),
+    "FAILED: test merge (Failed)\n[ RUN      ] Merge.SamePicture\n" + drawn(1, 34) + "(16 lines left out)\n" + check +
+      "\nGoogle Test trace:\ntests\\particles\\MergeTests.cpp(254): soft particles\n" + drawn(51, 55) +
+      "(23 lines left out)\n" + drawn(79, 90) +
+      "[  FAILED  ] Merge.SamePicture (4535 ms)\n[  FAILED  ] 1 test, listed below:\n[  FAILED  ] Merge.SamePicture\n"
+  );
+}
+
+/**
+ * Of a program with a failed test only that one, of a crash the test it came in, and everything of a program that
+ * failed though its tests passed: there a sanitizer has spoken. A skipped test did not fail.
+ */
 TEST(
   Failures,
   OfTestsAreTheOutputOfThoseThatFailed
@@ -73,8 +132,10 @@ WARNING: ThreadSanitizer: data race (pid=1)
 )text");
 }
 
-// Each way in which ctest writes the end of a program that did not pass, on each system: with the seconds right behind
-// the word from 100 on, and on Windows with the code of an abort on a line of its own.
+/**
+ * Each way in which ctest writes the end of a program that did not pass, on each system: with the seconds right behind
+ * the word from 100 on, and on Windows with the code of an abort on a line of its own.
+ */
 TEST(
   Failures,
   NameEveryWayInWhichAProgramEnds
@@ -97,8 +158,10 @@ FAILED: test abort_windows_late (Exit code 0xc0000374)
 )text");
 }
 
-// After a build that failed, the tests of what did not build are named with it already. One that did not run for
-// another reason is still a failure of its own.
+/**
+ * After a build that failed, the tests of what did not build are named with it already. One that did not run for
+ * another reason is still a failure of its own.
+ */
 TEST(
   Failures,
   ATestThatDidNotRunSaysWhy

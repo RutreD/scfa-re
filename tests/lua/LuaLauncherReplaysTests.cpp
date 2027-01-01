@@ -18,6 +18,7 @@ namespace
       std::ifstream in(path, std::ios::binary);
       ASSERT_TRUE(in.good()) << path;
       LoadLauncherLang();
+      LoadLauncherServers();
       Run(
         R"(
         ui = { Colors = {}, Scale = function(n) return n end, Upper = launcherLang.Upper, Clicks = launcherLang.T,
@@ -28,6 +29,7 @@ namespace
             if path == '/scfa/modules/lua/ui/launcher/lang.lua' then return launcherLang end
             if path == '/scfa/modules/lua/ui/launcher/widgets.lua' then return widgets end
             if path == '/scfa/modules/lua/ui/launcher/downloads.lua' then return downloads or ui end
+            if path == '/scfa/modules/lua/ui/launcher/servers.lua' then return launcherServers end
             return ui
         end
         function ui.Group() return Control() end
@@ -89,6 +91,9 @@ namespace
     Run("item = { id = '28261612', available = true }");
     EXPECT_EQ(Str("return VaultReplayLink(item, 'main')"), "https://replay.faforever.com/28261612");
     EXPECT_EQ(Str("return VaultReplayLink(item, 'test')"), "https://replay.faforever.xyz/28261612");
+    // A link is for everybody: the usual address, also from a game that reaches the server at its other ones.
+    EXPECT_EQ(Str("return VaultReplayLink(item, 'main-ru')"), "https://replay.faforever.com/28261612");
+    EXPECT_EQ(Str("return VaultReplayLink(item, 'test-ru')"), "https://replay.faforever.xyz/28261612");
     EXPECT_TRUE(Bool("return VaultReplayLink({ id = '1', available = false }) == nil"));
     EXPECT_TRUE(Bool("return VaultReplayLink({ available = true }) == nil"));
     for (const std::string id : {"", "0", "-1", "1.5", "123/456", "1?test"}) {
@@ -258,7 +263,9 @@ namespace
     EXPECT_EQ(Num("return prepared"), 1);
   }
 
-  // One an earlier replay left in the app's cache isn't asked for again, and one that downloads goes there (forGame).
+  /**
+   * One an earlier replay left in the app's cache isn't asked for again, and one that downloads goes there (forGame).
+   */
   TEST_F(
     LuaLauncherReplays,
     AReplaysMissingModsComeFromTheCacheOrGoThere
@@ -305,7 +312,9 @@ namespace
     EXPECT_EQ(Str("return installed"), "cached zip nil");
   }
 
-  // The game has the cache's mods from the launch on, and not at all when the replay can't start.
+  /**
+   * The game has the cache's mods from the launch on, and not at all when the replay can't start.
+   */
   TEST_F(
     LuaLauncherReplays,
     AReplayTakesItsModsFromTheCacheOnceItIsLaunched
@@ -338,7 +347,9 @@ namespace
     EXPECT_EQ(Str("return done"), "good") << "all its mods are installed";
   }
 
-  // Nobody chose a replay's map: it goes into the app's cache (forGame).
+  /**
+   * Nobody chose a replay's map: it goes into the app's cache (forGame).
+   */
   TEST_F(
     LuaLauncherReplays,
     AReplaysMissingMapIsFetchedForTheGame
@@ -374,7 +385,9 @@ namespace
     EXPECT_EQ(Str("return installed"), "seton.v0003 nil true") << "by its folder's name, as a match's map";
   }
 
-  // Nor the maps of a matchmaker queue, which come before the search starts.
+  /**
+   * Nor the maps of a matchmaker queue, which come before the search starts.
+   */
   TEST_F(
     LuaLauncherReplays,
     AQueuesMissingMapsAreFetchedForTheGame

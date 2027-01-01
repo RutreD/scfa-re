@@ -42,6 +42,7 @@
 
 #include "platform/PlatformDefines.h"
 
+#include "moho/animation/AnimKernel.h"
 #include "moho/math/AxisAlignedBounds.h"
 #include "moho/math/AxisAlignedBox3.h"
 #include "moho/math/Box2.h"
@@ -58,10 +59,15 @@
 #include "moho/math/Segment3.h"
 #include "moho/math/Simd.h"
 #include "moho/math/Sphere3.h"
+#include "moho/sim/STIMap.h"
 #include "moho/math/Vector2.h"
 #include "moho/math/Vector3.h"
+#include "moho/math/VMatrix4.h"
+#include "moho/render/camera/VTransform.h"
 
-// The cases are written against these names.
+/**
+ * The cases are written against these names.
+ */
 namespace mt = moho::math;
 namespace scalar
 {
@@ -180,7 +186,10 @@ namespace
   }
 
   // ------------------------------------------------------------------- inputs
-  /** splitmix64 seeded from the case name: the same inputs on every platform. */
+
+  /**
+   * splitmix64 seeded from the case name: the same inputs on every platform.
+   */
   struct Inputs
   {
     std::uint64_t state;
@@ -215,7 +224,9 @@ namespace
       return lo + (hi - lo) * Unit();
     }
 
-    /** One float: edge values, several magnitudes, raw bit patterns (quiet NaNs only) and exact halves. */
+    /**
+     * One float: edge values, several magnitudes, raw bit patterns (quiet NaNs only) and exact halves.
+     */
     float F()
     {
       static const std::uint32_t kEdge[] = {
@@ -252,7 +263,9 @@ namespace
       }
     }
 
-    /** A finite float in [-lo, lo]: geometry inputs that are mostly well formed. */
+    /**
+     * A finite float in [-lo, lo]: geometry inputs that are mostly well formed.
+     */
     float G(
       const float lo = 1000.0f
     )
@@ -267,8 +280,10 @@ namespace
       return Range(-lo, lo);
     }
 
-    // Each component is drawn into a named local, last component first: the order clang-cl evaluated
-    // `V3(F(), F(), F())` in when the golden file was written.
+    /**
+     * Each component is drawn into a named local, last component first: the order clang-cl evaluated
+     * `V3(F(), F(), F())` in when the golden file was written.
+     */
     V2 Vec2()
     {
       const float y = F();
@@ -308,7 +323,9 @@ namespace
       return Q(w, x, y, z);
     }
 
-    /** A unit vector normalised with the test's own arithmetic, so neither type set computes the input. */
+    /**
+     * A unit vector normalised with the test's own arithmetic, so neither type set computes the input.
+     */
     V3 Unit3()
     {
       for (;;) {
@@ -349,7 +366,9 @@ namespace
       }
     }
 
-    /** An oriented box with an orthonormal frame from the test's own arithmetic. */
+    /**
+     * An oriented box with an orthonormal frame from the test's own arithmetic.
+     */
     B3 Box3()
     {
       const V3 a = Unit3();
@@ -438,7 +457,9 @@ namespace
     );
   }
 
-  /// MakeSegment3fFromEndpoints (src/moho/math/Segment3.cpp), whose sums name the values that each part comes from.
+  /**
+   * MakeSegment3fFromEndpoints (src/moho/math/Segment3.cpp), whose sums name the values that each part comes from.
+   */
   mt::Segment3f SegmentBetween(
     const V3& a,
     const V3& b
@@ -874,13 +895,13 @@ namespace
     });
     c.Run("B3.ContainsPoint", [](Inputs& in) {
       const B3 b = in.Box3();
-      const auto near = [&] {
+      const auto closeBy = [&] {
         const float gz = in.G(25.0f);
         const float gy = in.G(25.0f);
         const float gx = in.G(25.0f);
         return Moved(b.Center, V3(gx, gy, gz));
       };
-      const V3 p = in.Next() % 3 ? near() : in.Vec3();
+      const V3 p = in.Next() % 3 ? closeBy() : in.Vec3();
       return Arrow(Join(b, p), Join(b.ContainsPoint(p), mt::PointInBox3(p, b)));
     });
     c.Run("B2.Vertices", [](Inputs& in) {
@@ -963,7 +984,9 @@ namespace
     return SegmentBetween(a, b);
   }
 
-  /** A point near `centre`: about half the query cases then touch the shape around it. */
+  /**
+   * A point near `centre`: about half the query cases then touch the shape around it.
+   */
   V3 Near(
     Inputs& in,
     const V3& centre,
@@ -1232,7 +1255,7 @@ namespace
       check("scale", sbNaN);
       simd::Store4(wide, simd::Neg(simd::Load4(a)));
       for (int k = 0; k < 4; ++k)
-        ref[k] = -a[k];
+        ref[k] = platform::Minus(a[k]); // as the minus of the vector types has it
       check("neg");
       simd::Store4(wide, simd::Min(simd::Load4(a), simd::Load4(b)));
       for (int k = 0; k < 4; ++k)
@@ -1254,7 +1277,9 @@ namespace
     return failures;
   }
 
-  // Constant evaluation takes the scalar path of the same functions.
+  /**
+   * Constant evaluation takes the scalar path of the same functions.
+   */
   static_assert((moho::math::Vector3f(1.0f, 2.0f, 3.0f) + moho::math::Vector3f(0.5f, 0.25f, 0.125f)).z == 3.125f);
   static_assert((moho::math::Vector3f(1.0f, 2.0f, 3.0f) * 2.0f).y == 4.0f);
   static_assert(moho::math::Vector3f(1.0f, 2.0f, 3.0f).Dot(moho::math::Vector3f(4.0f, 5.0f, 6.0f)) == 32.0f);
@@ -1281,7 +1306,9 @@ namespace
 {
   std::string gGoldenPath;
 
-  /** Compares every case with the golden file; returns the number of differences and prints the first ones. */
+  /**
+   * Compares every case with the golden file; returns the number of differences and prints the first ones.
+   */
   int CompareWithGolden(
     const std::vector<std::string>& lines,
     int& checked,
@@ -1411,9 +1438,174 @@ TEST(
   EXPECT_EQ(CheckSimdAgainstScalar(), 0);
 }
 
-// The simulation steers units with these four, so their bits are those that the axis and the angle give through the C
-// library, as the original computes them. The sines and cosines lie millions of double ulps from where a float rounds
-// the other way, so the library of any system on which this runs has to give the same floats.
+namespace moho
+{
+  extern bool map_HeightErrorWide;
+}
+
+/**
+ * How far each square of the terrain's detail levels is from the ground, four samples at a time (x64) and one at a
+ * time, and the same on every system: the simulation finds what a shot hits with it.
+ */
+TEST(
+  MathTypes,
+  TheTerrainsErrorHasOneResult
+)
+{
+  const bool before = moho::map_HeightErrorWide;
+  std::array<std::uint32_t, 2> digests{};
+  for (const bool wide : {false, true}) {
+    moho::map_HeightErrorWide = wide;
+    moho::CHeightField field(64, 64);
+    std::uint32_t random = 20261230u;
+    for (int at = 0; at < field.Width() * field.Height(); ++at) {
+      random = random * 1664525u + 1013904223u;
+      field.data[at] = static_cast<std::uint16_t>(random >> (at % 3 == 0 ? 16u : 22u)); // steep and flat ground
+    }
+    field.UpdateError(scfa::Rect2i{0, 0, field.Width(), field.Height()});
+    std::uint32_t digest = 2166136261u;
+    for (int tier = 1; tier <= 6; ++tier) {
+      for (int z = 0; z < (64 >> tier); ++z) {
+        for (int x = 0; x < (64 >> tier); ++x) {
+          digest = (digest ^ std::bit_cast<std::uint32_t>(field.GetTierMaxError(tier, x, z))) * 16777619u;
+        }
+      }
+    }
+    digests[wide ? 1 : 0] = digest;
+  }
+  moho::map_HeightErrorWide = before;
+  EXPECT_EQ(digests[0], digests[1]) << "one sample at a time and four";
+  EXPECT_EQ(digests[0], 3778524623u) << "another system";
+}
+
+namespace
+{
+  /**
+   * A number that a simulation can have: small and large ones of both signs, and zeros of both.
+   */
+  float Number(
+    std::uint32_t& random
+  )
+  {
+    random = random * 1664525u + 1013904223u;
+    const std::uint32_t kind = (random >> 24) & 15u;
+    if (kind < 2u) {
+      return kind == 0u ? 0.0f : -0.0f;
+    }
+    const float part = static_cast<float>(static_cast<std::int32_t>(random << 8) >> 8) / 8388608.0f;
+    return kind < 12u ? part : (kind < 14u ? part * 4096.0f : part * 1.0e-6f);
+  }
+
+  template <class T>
+  std::array<std::uint32_t, sizeof(T) / sizeof(float)> BitsOf(
+    const T& value
+  )
+  {
+    std::array<std::uint32_t, sizeof(T) / sizeof(float)> bits{};
+    std::memcpy(bits.data(), static_cast<const void*>(&value), sizeof(value));
+    return bits;
+  }
+} // namespace
+
+// SSE2 on x86-64 and the plain sums elsewhere: here both are compared with the sums written out, in their order.
+TEST(
+  MathTypes,
+  AMatrixProductIsItsSumsInOrder
+)
+{
+  std::uint32_t random = 20261231u;
+  for (int round = 0; round < 20000; ++round) {
+    float a[4][4];
+    float b[4][4];
+    for (int at = 0; at < 16; ++at) {
+      a[at / 4][at % 4] = Number(random);
+      b[at / 4][at % 4] = Number(random);
+    }
+    moho::VMatrix4 left{};
+    moho::VMatrix4 right{};
+    std::memcpy(static_cast<void*>(&left), a, sizeof(a));
+    std::memcpy(static_cast<void*>(&right), b, sizeof(b));
+    float product[4][4];
+    float turned[4][4];
+    for (int row = 0; row < 4; ++row) {
+      for (int column = 0; column < 4; ++column) {
+        product[row][column] =
+          a[row][0] * b[0][column] + a[row][1] * b[1][column] + a[row][2] * b[2][column] + a[row][3] * b[3][column];
+        turned[row][column] = a[column][row];
+      }
+    }
+    ASSERT_EQ(BitsOf(moho::VMatrix4::Multiply(left, right)), BitsOf(product)) << round;
+    ASSERT_EQ(BitsOf(moho::VMatrix4::Transpose(left)), BitsOf(turned)) << round;
+    ASSERT_EQ(BitsOf(left.r[1] * right), BitsOf(product[1])) << round;
+  }
+}
+
+#if SCFA_ARCH_X64
+/**
+ * x64 moves four bones of an animation at a time, every other processor one.
+ */
+TEST(
+  MathTypes,
+  FourBonesMoveAsEachAlone
+)
+{
+  namespace kernel = moho::anim_kernel;
+  std::uint32_t random = 20270101u;
+  const auto transform = [&random] {
+    moho::VTransform one{};
+    const moho::math::Quaternionf turn(Number(random), Number(random), Number(random), Number(random));
+    const float length = std::sqrt(turn.w * turn.w + turn.x * turn.x + turn.y * turn.y + turn.z * turn.z);
+    one.orient_ = length > 0.0f
+      ? moho::math::Quaternionf(turn.w / length, turn.x / length, turn.y / length, turn.z / length)
+      : turn;
+    one.pos_ = V3(Number(random), Number(random), Number(random));
+    return one;
+  };
+  const auto load = [](const std::array<moho::VTransform, 4>& each) {
+    float lanes[7][4];
+    for (int lane = 0; lane < 4; ++lane) {
+      const moho::VTransform& one = each[static_cast<std::size_t>(lane)];
+      const float turn[4] = {one.orient_.w, one.orient_.x, one.orient_.y, one.orient_.z};
+      const float place[3] = {one.pos_.x, one.pos_.y, one.pos_.z};
+      kernel::SetLane(lanes, lane, turn, place);
+    }
+    return kernel::Load4(lanes);
+  };
+  const auto lane = [](const kernel::STransform4& four, const int at) {
+    float lanes[7][4];
+    kernel::Store4(four, lanes);
+    moho::VTransform one{};
+    one.orient_ = moho::math::Quaternionf(lanes[0][at], lanes[1][at], lanes[2][at], lanes[3][at]);
+    one.pos_ = V3(lanes[4][at], lanes[5][at], lanes[6][at]);
+    return one;
+  };
+  for (int round = 0; round < 20000; ++round) {
+    std::array<moho::VTransform, 4> left{transform(), transform(), transform(), transform()};
+    const std::array<moho::VTransform, 4> right{transform(), transform(), transform(), transform()};
+    if (round % 3 == 0) {
+      left[1].orient_ = right[1].orient_; // equal ends take another way through the blend
+    }
+    const float amount = static_cast<float>(round % 101) / 100.0f;
+    const kernel::STransform4 composed = kernel::Compose4(load(left), load(right));
+    kernel::STransform4 blended = load(left);
+    kernel::Lerp4(load(left), load(right), amount, blended);
+    for (int at = 0; at < 4; ++at) {
+      const auto index = static_cast<std::size_t>(at);
+      ASSERT_EQ(BitsOf(lane(composed, at)), BitsOf(moho::VTransform::Compose(left[index], right[index])))
+        << "composed, round " << round << ", bone " << at;
+      moho::VTransform one = left[index];
+      (void)moho::QuatLERP(&left[index].orient_, &right[index].orient_, &one.orient_, amount);
+      ASSERT_EQ(BitsOf(lane(blended, at)), BitsOf(one)) << "blended by " << amount << ", round " << round;
+    }
+  }
+}
+#endif
+
+/**
+ * The simulation steers units with these four, so their bits are those that the axis and the angle give through the C
+ * library, as the original computes them. The sines and cosines lie millions of double ulps from where a float rounds
+ * the other way, so the library of any system on which this runs has to give the same floats.
+ */
 TEST(
   MathTypes,
   YawConstantsAreTheRotationsTheyName

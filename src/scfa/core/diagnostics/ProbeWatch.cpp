@@ -10,12 +10,19 @@
 
 #include <tlhelp32.h>
 
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <charconv>
 #include <cinttypes>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
+#include <string_view>
+#include <utility>
 
 #include "scfa/core/diagnostics/CrashHooks.h"
 #include "scfa/core/diagnostics/CrashReport.h"
@@ -26,8 +33,10 @@ namespace scfa::diag
   namespace
   {
 
-    // The Watch section is always registered (it writes nothing when no
-    // probe or watch was ever armed).
+    /**
+     * The Watch section is always registered (it writes nothing when no
+     * probe or watch was ever armed).
+     */
     void WriteProbeWatchSectionAdapter(
       std::FILE* const sink,
       const CrashSectionInfo& info
@@ -48,11 +57,15 @@ namespace scfa::diag
     constexpr int kMaxLogLines = 512;
     constexpr int kMaxReportsPerWatch = 8;
 
-    /** What one watch covers: the debug register, the rounding of its address and the report go by this width. */
+    /**
+     * What one watch covers: the debug register, the rounding of its address and the report go by this width.
+     */
     using Watched = std::uint32_t;
     static_assert(sizeof(Watched) <= 4, "DR7 takes the size less one for 1, 2 and 4 bytes, and another value for 8");
 
-    /** The start of what a watch on <address> covers: the debug registers take whole, aligned widths only. */
+    /**
+     * The start of what a watch on <address> covers: the debug registers take whole, aligned widths only.
+     */
     constexpr std::uintptr_t WatchedStart(
       const std::uintptr_t address
     )
@@ -60,7 +73,9 @@ namespace scfa::diag
       return address & ~static_cast<std::uintptr_t>(sizeof(Watched) - 1);
     }
 
-    /** Copies the value at <address>; false when it can't be read, also when another thread frees it meanwhile. */
+    /**
+     * Copies the value at <address>; false when it can't be read, also when another thread frees it meanwhile.
+     */
     template <class T>
     bool CopyFrom(
       const std::uintptr_t address,
@@ -74,13 +89,29 @@ namespace scfa::diag
       return read != FALSE && copied == sizeof(value);
     }
 
+    /**
+     * All of <text> as a hex number, "0x" or not; false for no digit, anything behind it or a number too large.
+     */
+    bool ReadHex(
+      std::string_view text,
+      std::uintptr_t& value
+    )
+    {
+      if (text.starts_with("0x") || text.starts_with("0X")) {
+        text.remove_prefix(2);
+      }
+      const char* const end = text.data() + text.size();
+      const auto [rest, error] = std::from_chars(text.data(), end, value, 16);
+      return error == std::errc{} && rest == end;
+    }
+
     struct Watch
     {
-      std::uintptr_t address = 0;     // dword-rounded
-      std::uintptr_t baseAddress = 0; // spec base before "+offset" (0 if none)
+      std::uintptr_t address = 0; // dword-rounded
       bool armed = false;
-      int reportCount = 0;
+      LONG reportCount = 0; // writes seen; threads that write at once count it together
     };
+    using Watches = std::array<Watch, kMaxWatches>;
 
     struct Probe
     {
@@ -88,29 +119,38 @@ namespace scfa::diag
       unsigned char originalByte = 0;
       char watchExpr[64] = {}; // optional "ecx+474", armed on next hit
       bool armed = false;
-      bool waitingStepOver = false; // single-stepping over the probe
       int hitCount = 0;
     };
 
-    // All state lives here. The dormant fast path is one relaxed load of
-    // sAnythingArmed inside the debug-exception branch of the vectored
-    // handler - zero cost on any non-debug exception.
+    /**
+     * All state lives here. The dormant fast path is one relaxed load of
+     * sAnythingArmed inside the debug-exception branch of the vectored
+     * handler - zero cost on any non-debug exception.
+     */
     struct ProbeWatchState
     {
-      Watch watches[kMaxWatches] = {};
+      Watches watches = {};
       Probe probes[kMaxProbes] = {};
 
-      // Ring log, mirrored into the crash report and scfa_diag.log.
+      /**
+       * Ring log, mirrored into the crash report and scfa_diag.log.
+       */
       char log[kMaxLogLines][160] = {};
-      int logCount = 0;
-      int logHead = 0;
+      std::uint32_t logLines = 0; // ever written; each takes its place in the ring from this
 
       volatile LONG anythingArmed = 0;
     };
 
+    /**
+     * For a line and for a whole report, in the ring and in scfa_diag.log: DiagLine opens the file for one at a time
+     * and dbghelp is not thread-safe. Recursive: a report may itself hit a watch. Outside the state, which is
+     * constinit.
+     */
+    std::recursive_mutex gLogLock;
+
     ProbeWatchState& PwState()
     {
-      static ProbeWatchState state;
+      constinit static ProbeWatchState state;
       return state;
     }
 
@@ -120,22 +160,19 @@ namespace scfa::diag
     )
     {
       ProbeWatchState& s = PwState();
+      const std::lock_guard lock(gLogLock);
       va_list args;
       va_start(args, format);
-      char* const slot = s.log[s.logHead];
+      char* const slot = s.log[s.logLines++ % kMaxLogLines];
       (void)::vsnprintf_s(slot, sizeof(s.log[0]), _TRUNCATE, format, args);
       va_end(args);
-      s.logHead = (s.logHead + 1) % kMaxLogLines;
-      if (s.logCount < kMaxLogLines) {
-        ++s.logCount;
-      }
       DiagLine("[WATCH] %s", slot);
     }
 
     // ---- DR7 computation ----
 
     std::uintptr_t ComputeDr7(
-      const Watch watches[kMaxWatches]
+      const Watches& watches
     )
     {
       std::uintptr_t dr7 = 0;
@@ -149,90 +186,129 @@ namespace scfa::diag
       return dr7;
     }
 
-    void ApplyDebugRegsToThread(
-      HANDLE thread,
-      const Watch watches[kMaxWatches]
+    /**
+     * False when the thread lives on without the registers; one that has ended needs none.
+     */
+    bool ApplyDebugRegsToThread(
+      const DWORD threadId,
+      const Watches& watches
     )
     {
-      CONTEXT context{};
-      context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
-      if (::GetThreadContext(thread, &context) == FALSE) {
-        return;
+      const HANDLE thread =
+        ::OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT | SYNCHRONIZE, FALSE, threadId);
+      if (thread == nullptr) {
+        return ::GetLastError() == ERROR_INVALID_PARAMETER; // no such thread any more
       }
-      context.Dr0 = watches[0].armed ? watches[0].address : 0;
-      context.Dr1 = watches[1].armed ? watches[1].address : 0;
-      context.Dr2 = watches[2].armed ? watches[2].address : 0;
-      context.Dr3 = watches[3].armed ? watches[3].address : 0;
-      context.Dr6 = 0;
-      context.Dr7 = ComputeDr7(watches);
-      context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
-      (void)::SetThreadContext(thread, &context);
+      bool applied = false;
+      if (::SuspendThread(thread) != static_cast<DWORD>(-1)) {
+        CONTEXT context{};
+        context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+        if (::GetThreadContext(thread, &context) != FALSE) {
+          context.Dr0 = watches[0].armed ? watches[0].address : 0;
+          context.Dr1 = watches[1].armed ? watches[1].address : 0;
+          context.Dr2 = watches[2].armed ? watches[2].address : 0;
+          context.Dr3 = watches[3].armed ? watches[3].address : 0;
+          context.Dr6 = 0;
+          context.Dr7 = ComputeDr7(watches);
+          context.ContextFlags = CONTEXT_DEBUG_REGISTERS;
+          applied = ::SetThreadContext(thread, &context) != FALSE;
+        }
+        (void)::ResumeThread(thread);
+      }
+      applied = applied || ::WaitForSingleObject(thread, 0) == WAIT_OBJECT_0;
+      (void)::CloseHandle(thread);
+      return applied;
     }
 
-    // Arguments for the arming helper thread (namespace scope so the helper
-    // function can reach them; single armer at a time - arming is a rare,
-    // operator-driven event).
+    /**
+     * What the asking thread and its helper share; whoever is done with it last deletes it.
+     */
     struct HelperArgs
     {
-      DWORD targetTid = 0;
-      Watch watches[kMaxWatches] = {};
-      HANDLE done = nullptr;
+      enum class State
+      {
+        Asked,    // the helper has not begun
+        Working,  // the helper has it, and the asker waits for its end
+        Abandoned // the asker is gone, and the helper changes nothing
+      };
+      DWORD targetTid;
+      Watches watches;
+      HANDLE done;
+      std::atomic<State> state = State::Asked;
+      bool applied = false;
     };
-    HelperArgs gArmingHelperArgs;
 
     DWORD WINAPI ArmingHelperThread(
-      LPVOID
+      LPVOID parameter
     )
     {
-      HelperArgs& a = gArmingHelperArgs;
-      HANDLE target = ::OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, a.targetTid);
-      if (target == nullptr) {
-        (void)::SetEvent(a.done);
+      auto* const args = static_cast<HelperArgs*>(parameter);
+      if (args->state.exchange(HelperArgs::State::Working) == HelperArgs::State::Abandoned) {
+        (void)::CloseHandle(args->done);
+        delete args;
         return 0;
       }
-      if (::SuspendThread(target) != static_cast<DWORD>(-1)) {
-        ApplyDebugRegsToThread(target, a.watches);
-        (void)::ResumeThread(target);
-      }
-      (void)::CloseHandle(target);
-      (void)::SetEvent(a.done);
+      args->applied = ApplyDebugRegsToThread(args->targetTid, args->watches);
+      (void)::SetEvent(args->done); // the asker deletes <args>
       return 0;
     }
 
-    void WriteDebugRegsCurrent(
-      const Watch watches[kMaxWatches]
+    bool WriteDebugRegsCurrent(
+      const Watches& watches
     )
     {
       // `mov drX` is privileged (ring 0); the only user-mode route is
       // SuspendThread + SetThreadContext, and a thread cannot suspend
       // itself. A short-lived helper suspends us, writes the registers and
       // resumes - the standard in-process arming dance.
-      HelperArgs& args = gArmingHelperArgs;
-      args.targetTid = ::GetCurrentThreadId();
-      for (int i = 0; i < kMaxWatches; ++i) {
-        args.watches[i] = watches[i];
+      const HANDLE done = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
+      if (done == nullptr) {
+        return false;
       }
-      args.done = ::CreateEventW(nullptr, TRUE, FALSE, nullptr);
-      if (args.done == nullptr) {
-        return;
-      }
-
-      HANDLE thread = ::CreateThread(nullptr, 0, &ArmingHelperThread, nullptr, 0, nullptr);
+      auto* const args = new HelperArgs{::GetCurrentThreadId(), watches, done};
+      HANDLE thread = ::CreateThread(nullptr, 0, &ArmingHelperThread, args, 0, nullptr);
+      bool applied = false;
       if (thread != nullptr) {
-        (void)::WaitForSingleObject(args.done, 2000);
+        // No new thread begins while this one holds the loader's lock (a probe in a DLL's start code), so not for ever.
+        if (
+          ::WaitForSingleObject(done, 2000) != WAIT_OBJECT_0 &&
+          args->state.exchange(HelperArgs::State::Abandoned) == HelperArgs::State::Asked
+        ) {
+          (void)::CloseHandle(thread);
+          return false; // the helper deletes <args> when it begins
+        }
+        (void)::WaitForSingleObject(done, INFINITE); // begun: it ends by itself
+        applied = args->applied;
+        (void)::WaitForSingleObject(thread, 100); // off the list of threads that ArmWatches walks
         (void)::CloseHandle(thread);
       }
-      (void)::CloseHandle(args.done);
+      (void)::CloseHandle(done);
+      delete args;
+      return applied;
     }
 
-    void BroadcastDebugRegs()
+    /**
+     * Makes <watches> the set, in the list and in the registers of every thread. False, with both as they were, when
+     * this thread's registers can't be written.
+     */
+    bool ArmWatches(
+      const Watches& watches
+    )
     {
       ProbeWatchState& s = PwState();
-      WriteDebugRegsCurrent(s.watches);
+      // Before the registers: a write on another thread reaches the handler at once.
+      const Watches before = std::exchange(s.watches, watches);
+      ::InterlockedExchange(&s.anythingArmed, 1);
+      if (!WriteDebugRegsCurrent(s.watches)) {
+        s.watches = before;
+        PwLog("watches not set: this thread's debug registers can't be written");
+        return false;
+      }
 
       const HANDLE snapshot = ::CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
       if (snapshot == INVALID_HANDLE_VALUE) {
-        return;
+        PwLog("no list of the threads: only thread %lu has the watches", ::GetCurrentThreadId());
+        return true;
       }
       THREADENTRY32 entry{};
       entry.dwSize = sizeof(entry);
@@ -243,19 +319,13 @@ namespace scfa::diag
           if (entry.th32OwnerProcessID != pid || entry.th32ThreadID == currentTid) {
             continue;
           }
-          HANDLE thread =
-            ::OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_SET_CONTEXT, FALSE, entry.th32ThreadID);
-          if (thread == nullptr) {
-            continue;
+          if (!ApplyDebugRegsToThread(entry.th32ThreadID, s.watches)) {
+            PwLog("thread %lu refused the debug registers", entry.th32ThreadID);
           }
-          if (::SuspendThread(thread) != static_cast<DWORD>(-1)) {
-            ApplyDebugRegsToThread(thread, s.watches);
-            (void)::ResumeThread(thread);
-          }
-          (void)::CloseHandle(thread);
         } while (::Thread32Next(snapshot, &entry) != FALSE);
       }
       (void)::CloseHandle(snapshot);
+      return true;
     }
 
     // ---- software breakpoints ----
@@ -290,20 +360,20 @@ namespace scfa::diag
       FlushInstructionCache(::GetCurrentProcess(), reinterpret_cast<void*>(address), 1);
     }
 
+    /**
+     * The probe this thread is stepping over; DR6 does not say that a step is ours when no watch is armed.
+     */
+    thread_local const Probe* tSteppingOver = nullptr;
+
     void StepOverProbe(
-      Probe& probe,
+      const Probe& probe,
       CONTEXT& context
     )
     {
-      // Restore the original byte, rewind to the instruction, trap after it.
+      // Restore the original byte and trap after its instruction: the program counter is still on it.
       RestoreInt3(probe.address, probe.originalByte);
-#if SCFA_ARCH_X86
-      context.Eip = static_cast<DWORD>(probe.address);
-#elif SCFA_ARCH_X64
-      context.Rip = probe.address;
-#endif
       context.EFlags |= 0x100; // TF
-      probe.waitingStepOver = true;
+      tSteppingOver = &probe;
     }
 
     // ---- expression evaluation in a register context ----
@@ -405,10 +475,11 @@ namespace scfa::diag
         char* const plus = std::strchr(inner, '+');
         if (plus != nullptr) {
           *plus = '\0';
-          if (!regValue(inner, base)) {
+          std::uintptr_t offset = 0;
+          if (!regValue(inner, base) || !ReadHex(plus + 1, offset)) {
             return false;
           }
-          base += std::strtoull(plus + 1, nullptr, 16);
+          base += offset;
         } else if (!regValue(inner, base)) {
           return false;
         }
@@ -421,10 +492,11 @@ namespace scfa::diag
         char* const plus = std::strchr(buffer, '+');
         if (plus != nullptr) {
           (void)::strncpy_s(regCopy, sizeof(regCopy), buffer, plus - buffer);
-          if (!regValue(regCopy, address)) {
+          std::uintptr_t offset = 0;
+          if (!regValue(regCopy, address) || !ReadHex(plus + 1, offset)) {
             return false;
           }
-          address += std::strtoull(plus + 1, nullptr, 16);
+          address += offset;
           index = length;
         } else {
           if (!regValue(buffer, address)) {
@@ -435,7 +507,11 @@ namespace scfa::diag
       }
 
       if (buffer[index] == '+') {
-        address += std::strtoull(buffer + index + 1, nullptr, 16);
+        std::uintptr_t offset = 0;
+        if (!ReadHex(buffer + index + 1, offset)) {
+          return false;
+        }
+        address += offset;
       } else if (buffer[index] != '\0') {
         return false;
       }
@@ -447,29 +523,15 @@ namespace scfa::diag
     // ---- reports ----
 
     void EmitWatchReport(
-      const int watchIndex,
-      CONTEXT& context
+      const std::uintptr_t address,
+      const LONG report,
+      const CONTEXT& context
     )
     {
-      ProbeWatchState& s = PwState();
-      const Watch& watch = s.watches[watchIndex];
-
-      char addressText[40] = {};
-      if (watch.baseAddress != 0 && watch.address != watch.baseAddress) {
-        (void)::sprintf_s(
-          addressText,
-          sizeof(addressText),
-          "%llX+%llX",
-          static_cast<unsigned long long>(watch.baseAddress),
-          static_cast<unsigned long long>(watch.address - watch.baseAddress)
-        );
-      } else {
-        (void)::sprintf_s(addressText, sizeof(addressText), "%llX", static_cast<unsigned long long>(watch.address));
-      }
-
+      char valueText[24] = "unavailable";
       Watched writtenValue = 0;
-      if (!CopyFrom(watch.address, writtenValue)) {
-        writtenValue = 0;
+      if (CopyFrom(address, writtenValue)) {
+        (void)::sprintf_s(valueText, sizeof(valueText), "%llX", static_cast<unsigned long long>(writtenValue));
       }
 
 #if SCFA_ARCH_X86
@@ -480,12 +542,14 @@ namespace scfa::diag
       const std::uintptr_t pc = 0;
 #endif
 
+      // The processor reports a watched write when it is done: <pc> is not the instruction that wrote.
+      const std::lock_guard lock(gLogLock);
       PwLog(
-        "%s write by %llX, value %llX, report %d",
-        addressText,
+        "%llX written, next instruction %llX, value %s, report %ld",
+        static_cast<unsigned long long>(address),
         static_cast<unsigned long long>(pc),
-        static_cast<unsigned long long>(writtenValue),
-        watch.reportCount
+        valueText,
+        report
       );
       DiagLogStack("watch-write");
     }
@@ -498,8 +562,8 @@ namespace scfa::diag
     //    report, then set RF (resume flag) so the faulting instruction
     //    executes without re-triggering; RF self-clears after one
     //    instruction, which re-arms the watchpoint exactly.
-    //  * EXCEPTION_SINGLE_STEP with DR6 BS (bit 14): our step-over finished.
-    //    Rewrite the int3, clear TF.
+    //  * EXCEPTION_SINGLE_STEP on a thread that steps over a probe (DR6 may
+    //    be 0): rewrite the int3, clear TF.
     //  * EXCEPTION_BREAKPOINT whose site is one of ours: count the hit,
     //    evaluate any pending probe watch expression, step over.
     //  * anything else: continue search.
@@ -530,10 +594,9 @@ namespace scfa::diag
             if ((dr6 & (1ull << i)) == 0 || !s.watches[i].armed) {
               continue;
             }
-            Watch& watch = s.watches[i];
-            if (watch.reportCount < kMaxReportsPerWatch) {
-              ++watch.reportCount;
-              EmitWatchReport(i, context);
+            const LONG report = ::InterlockedIncrement(&s.watches[i].reportCount);
+            if (report <= kMaxReportsPerWatch) {
+              EmitWatchReport(s.watches[i].address, report, context);
             }
           }
           context.Dr6 = 0;
@@ -541,18 +604,13 @@ namespace scfa::diag
           handled = true;
         }
 
-        // Our step-over trap (BS, bit 14)?
-        if ((dr6 & 0x4000) != 0) {
-          for (int i = 0; i < kMaxProbes; ++i) {
-            if (s.probes[i].armed && s.probes[i].waitingStepOver) {
-              s.probes[i].waitingStepOver = false;
-              // The original byte was restored before the step; re-trap.
-              if (InstallInt3(s.probes[i].address, &s.probes[i].originalByte)) {
-                // keep originalByte accurate for future restores
-              }
-              break;
-            }
-          }
+        // Our step-over trap?
+        if (tSteppingOver != nullptr) {
+          // The original byte was restored before the step; re-trap. originalByte stays as it was taken when the probe
+          // was armed: now the site may already hold another thread's int3.
+          unsigned char ignored = 0;
+          (void)InstallInt3(tSteppingOver->address, &ignored);
+          tSteppingOver = nullptr;
           context.Dr6 = 0;
           context.EFlags &= ~0x100u; // clear TF
           handled = true;
@@ -563,9 +621,9 @@ namespace scfa::diag
 
       if (code == EXCEPTION_BREAKPOINT) {
 #if SCFA_ARCH_X86
-        const std::uintptr_t site = context.Eip - 1;
+        const std::uintptr_t site = context.Eip; // Windows gives the int3's own address
 #elif SCFA_ARCH_X64
-        const std::uintptr_t site = context.Rip - 1;
+        const std::uintptr_t site = context.Rip;
 #else
         const std::uintptr_t site = 0;
 #endif
@@ -575,14 +633,19 @@ namespace scfa::diag
           }
           Probe& probe = s.probes[i];
           ++probe.hitCount;
-          PwLog("probe %llX hit %d", static_cast<unsigned long long>(site), probe.hitCount);
-          DiagLogStack("probe-hit");
+          {
+            const std::lock_guard lock(gLogLock);
+            PwLog("probe %llX hit %d", static_cast<unsigned long long>(site), probe.hitCount);
+            DiagLogStack("probe-hit");
+          }
 
           // Arm the probe's watch expression now, in this register context -
           // this reaches objects whose address only exists at this callsite.
           if (probe.watchExpr[0] != '\0') {
             std::uintptr_t watched = 0;
-            if (EvalWatchExpr(probe.watchExpr, context, &watched)) {
+            if (!EvalWatchExpr(probe.watchExpr, context, &watched)) {
+              PwLog("probe %llX: no watch, can't read \"%s\"", static_cast<unsigned long long>(site), probe.watchExpr);
+            } else {
               // Take the first free watch slot (or 0).
               int slot = -1;
               for (int w = 0; w < kMaxWatches; ++w) {
@@ -594,17 +657,19 @@ namespace scfa::diag
               if (slot < 0) {
                 slot = 0;
               }
-              s.watches[slot] = Watch{};
-              s.watches[slot].armed = true;
-              s.watches[slot].address = watched;
-              s.watches[slot].baseAddress = 0;
-              BroadcastDebugRegs();
-              PwLog(
-                "%llX armed by probe %llX (%s)",
-                static_cast<unsigned long long>(watched),
-                static_cast<unsigned long long>(site),
-                probe.watchExpr
-              );
+              Watches watches = s.watches;
+              watches[slot] = Watch{watched, true};
+              if (ArmWatches(watches)) {
+                // Going on would put back the context's debug registers, which are those from before. The low bits
+                // alone: the architecture's bit stays.
+                context.ContextFlags &= ~(CONTEXT_DEBUG_REGISTERS & 0xFFFF);
+                PwLog(
+                  "%llX armed by probe %llX (%s)",
+                  static_cast<unsigned long long>(watched),
+                  static_cast<unsigned long long>(site),
+                  probe.watchExpr
+                );
+              }
             }
             probe.watchExpr[0] = '\0';
           }
@@ -620,6 +685,11 @@ namespace scfa::diag
 
   } // namespace
 
+  void ClearWatches()
+  {
+    (void)ArmWatches(Watches{});
+  }
+
   bool ParseWatchSpec(
     const char* const spec
   )
@@ -627,52 +697,34 @@ namespace scfa::diag
     if (spec == nullptr || spec[0] == '\0') {
       return false;
     }
-    ProbeWatchState& s = PwState();
-
-    // A request replaces the whole watch set (FADeepProbe semantics).
-    for (int i = 0; i < kMaxWatches; ++i) {
-      s.watches[i] = Watch{};
-    }
-
-    int armedCount = 0;
-    const char* p = spec;
-    while (*p != '\0' && armedCount < kMaxWatches) {
-      const char* const comma = std::strchr(p, ',');
-      char one[64] = {};
-      const std::size_t length = (comma != nullptr) ? static_cast<std::size_t>(comma - p) : std::strlen(p);
-      if (length == 0 || length >= sizeof(one)) {
+    // A request replaces the whole watch set (FADeepProbe semantics), and only once all of it has been read.
+    Watches watches = {};
+    int count = 0;
+    for (const char* p = spec;; ++count) {
+      const std::size_t length = std::strcspn(p, ",");
+      const std::string_view one(p, length);
+      const std::size_t plus = one.find('+');
+      std::uintptr_t address = 0;
+      std::uintptr_t offset = 0;
+      if (
+        count == kMaxWatches || !ReadHex(one.substr(0, plus), address) ||
+        (plus != std::string_view::npos && !ReadHex(one.substr(plus + 1), offset))
+      ) {
+        PwLog("refused watches \"%s\": not 1 to %d of address[+offset] in hex, with commas", spec, kMaxWatches);
+        return false;
+      }
+      watches[count] = Watch{WatchedStart(address + offset), true};
+      if (p[length] == '\0') {
         break;
       }
-      (void)::strncpy_s(one, sizeof(one), p, length);
-
-      const std::uintptr_t base = std::strtoull(one, nullptr, 16);
-      std::uintptr_t address = base;
-      const char* const plus = std::strchr(one, '+');
-      if (plus != nullptr) {
-        address += std::strtoull(plus + 1, nullptr, 16);
-      }
-      address = WatchedStart(address);
-
-      s.watches[armedCount].armed = true;
-      s.watches[armedCount].address = address;
-      // Rounding can put the start before the base: the report then names the address alone, not a negative offset.
-      s.watches[armedCount].baseAddress = (plus != nullptr && address >= base) ? base : 0;
-      ++armedCount;
-
-      if (comma == nullptr) {
-        break;
-      }
-      p = comma + 1;
+      p += length + 1;
     }
 
-    if (armedCount == 0) {
+    if (!ArmWatches(watches)) {
       return false;
     }
-
-    BroadcastDebugRegs();
-    ::InterlockedExchange(&s.anythingArmed, 1);
-    for (int i = 0; i < armedCount; ++i) {
-      PwLog("%llX armed (watch %d)", static_cast<unsigned long long>(s.watches[i].address), i);
+    for (int i = 0; i <= count; ++i) {
+      PwLog("%llX armed (watch %d)", static_cast<unsigned long long>(watches[i].address), i);
     }
     return true;
   }
@@ -686,28 +738,31 @@ namespace scfa::diag
     }
     ProbeWatchState& s = PwState();
 
-    char addressText[32] = {};
     const char* const colon = std::strchr(spec, ':');
     const std::size_t addressLength = (colon != nullptr) ? static_cast<std::size_t>(colon - spec) : std::strlen(spec);
-    if (addressLength == 0 || addressLength >= sizeof(addressText)) {
-      return false;
-    }
-    (void)::strncpy_s(addressText, sizeof(addressText), spec, addressLength);
-    const std::uintptr_t address = std::strtoull(addressText, nullptr, 16);
-    if (address == 0) {
+    std::uintptr_t address = 0;
+    // A cut expression could still read as another one.
+    if (
+      !ReadHex(std::string_view(spec, addressLength), address) || address == 0 ||
+      (colon != nullptr && std::strlen(colon + 1) >= sizeof(Probe::watchExpr))
+    ) {
+      PwLog("refused probe \"%s\": not address[:expression] in hex, or the expression is too long", spec);
       return false;
     }
 
+    // No probe is ever taken off, so the first slot that is free or has the address is the one.
     for (int i = 0; i < kMaxProbes; ++i) {
-      if (s.probes[i].armed) {
+      if (s.probes[i].armed && s.probes[i].address != address) {
         continue;
       }
+      const bool inPlace = s.probes[i].armed; // a second int3 would save the first as the original byte
       s.probes[i].armed = true;
       s.probes[i].address = address;
-      if (colon != nullptr) {
-        (void)::strncpy_s(s.probes[i].watchExpr, sizeof(s.probes[i].watchExpr), colon + 1, _TRUNCATE);
-      }
-      if (InstallInt3(address, &s.probes[i].originalByte)) {
+      s.probes[i].hitCount = 0;
+      (void)::strncpy_s(
+        s.probes[i].watchExpr, sizeof(s.probes[i].watchExpr), (colon != nullptr) ? colon + 1 : "", _TRUNCATE
+      );
+      if (inPlace || InstallInt3(address, &s.probes[i].originalByte)) {
         ::InterlockedExchange(&s.anythingArmed, 1);
         PwLog(
           "probe %llX armed%s",
@@ -754,10 +809,11 @@ namespace scfa::diag
       return;
     }
 
-    (void)std::fprintf(sink, "probe/watch log (%d events):\n", s.logCount);
-    for (int i = 0; i < s.logCount && i < kMaxLogLines; ++i) {
-      const int index = (s.logHead + kMaxLogLines - s.logCount + i) % kMaxLogLines;
-      (void)std::fprintf(sink, "%s\n", s.log[index]);
+    const std::uint32_t lines = s.logLines;
+    const std::uint32_t kept = std::min<std::uint32_t>(lines, kMaxLogLines);
+    (void)std::fprintf(sink, "probe/watch log (%u events):\n", kept);
+    for (std::uint32_t i = lines - kept; i != lines; ++i) {
+      (void)std::fprintf(sink, "%s\n", s.log[i % kMaxLogLines]);
     }
 
     for (int i = 0; i < kMaxProbes; ++i) {
@@ -771,9 +827,9 @@ namespace scfa::diag
       if (s.watches[i].armed) {
         (void)std::fprintf(
           sink,
-          "watch %llX: %d report(s)\n",
+          "watch %llX: %ld report(s)\n",
           static_cast<unsigned long long>(s.watches[i].address),
-          s.watches[i].reportCount
+          std::min<LONG>(s.watches[i].reportCount, kMaxReportsPerWatch)
         );
       }
     }
@@ -789,6 +845,7 @@ namespace scfa::diag
     (void)::sprintf_s(
       spec, sizeof(spec), "%llX", static_cast<unsigned long long>(reinterpret_cast<std::uintptr_t>(&scratch))
     );
+    const Watches before = PwState().watches;
     PwLog("selftest: arming watch on %s", spec);
     if (!ParseWatchSpec(spec)) {
       PwLog("selftest: arm failed");
@@ -797,6 +854,8 @@ namespace scfa::diag
     PwLog("selftest: writing 0x42");
     scratch = 0x42; // must produce one watch-write report
     PwLog("selftest: wrote, scratch=%X", static_cast<unsigned>(scratch));
+    // the local dies here: a watch left on its stack slot traps later writes and fails system calls that write there
+    (void)ArmWatches(before);
   }
 
 } // namespace scfa::diag

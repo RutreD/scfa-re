@@ -18,7 +18,9 @@ namespace scfa::online
 {
   namespace
   {
-    /** A finite double as JSON writes it: an integer below 1e15 as its digits, else the shortest exact form. */
+    /**
+     * A finite double as JSON writes it: an integer below 1e15 as its digits, else the shortest exact form.
+     */
     std::string NumberText(
       const double n
     )
@@ -92,7 +94,9 @@ namespace scfa::online
         }
       }
 
-      /** The length of the RFC 8259 number at `from` (`-? int frac? exp?`), or 0 if none starts there. */
+      /**
+       * The length of the RFC 8259 number at `from` (`-? int frac? exp?`), or 0 if none starts there.
+       */
       [[nodiscard]] std::size_t NumberLength(
         const std::size_t from
       ) const
@@ -520,7 +524,9 @@ namespace scfa::online
       out += '"';
     }
 
-    /** Digits a number may be written with as they are: an optional '-', digits, '.', exponent. */
+    /**
+     * Digits a number may be written with as they are: an optional '-', digits, '.', exponent.
+     */
     bool LooksLikeNumber(
       const std::string& digits
     )

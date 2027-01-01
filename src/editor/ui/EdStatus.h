@@ -14,17 +14,27 @@ namespace scfa::editor
    */
   void PostStatusMessage(std::string text);
   [[nodiscard]] const std::string& StatusMessage();
-  /** Seconds since the first call: the clock the messages are timed by. */
+  /**
+   * Seconds since the first call: the clock the messages are timed by.
+   */
   [[nodiscard]] double StatusClock();
-  /** When it was posted, by StatusClock; negative when there is none. */
+  /**
+   * When it was posted, by StatusClock; negative when there is none.
+   */
   [[nodiscard]] double StatusMessageTime();
-  /** Posts with a time given (tests). */
+  /**
+   * Posts with a time given (tests).
+   */
   void PostStatusMessageAt(std::string text, double time);
 
-  /** How long ago, short: "now" under 5 s, "12 s ago", "3 min ago", "2 h ago". */
+  /**
+   * How long ago, short: "now" under 5 s, "12 s ago", "3 min ago", "2 h ago".
+   */
   [[nodiscard]] std::string AgoText(double seconds);
 
-  /** The count from the scene's selection text ("3 markers: a, ..." gives "3 markers"); empty when nothing is. */
+  /**
+   * The count from the scene's selection text ("3 markers: a, ..." gives "3 markers"); empty when nothing is.
+   */
   [[nodiscard]] std::string SelectionCountText(std::string_view selectionText);
 
   /**

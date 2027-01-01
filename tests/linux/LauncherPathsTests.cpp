@@ -20,7 +20,9 @@ namespace
 {
   namespace fs = std::filesystem;
 
-  /** A fresh home folder, HOME pointing at it, restored afterwards. */
+  /**
+   * A fresh home folder, HOME pointing at it, restored afterwards.
+   */
   class LauncherPaths : public ::testing::Test
   {
   protected:

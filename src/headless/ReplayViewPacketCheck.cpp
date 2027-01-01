@@ -21,7 +21,9 @@ namespace scfa::headless
 {
   namespace
   {
-    /** 64-bit FNV-1a, field by field. */
+    /**
+     * 64-bit FNV-1a, field by field.
+     */
     class CDigest
     {
     public:

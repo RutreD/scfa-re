@@ -6,6 +6,7 @@
 #include <typeinfo>
 
 #include "moho/render/CDecalBuffer.h"
+#include "scfa/core/reflection/NewObjectRef.h"
 
 #include "scfa/core/reflection/StaticInitPhase.h"
 
@@ -13,10 +14,7 @@ namespace
 {
   scfa::RRef NewRef_CDecalBuffer()
   {
-    scfa::RRef out{};
-    out.mObj = new (std::nothrow) moho::CDecalBuffer(nullptr);
-    out.mType = moho::CDecalBuffer::StaticGetClass();
-    return out;
+    return scfa::NewObjectRef<moho::CDecalBuffer>(nullptr);
   }
 
   scfa::RRef CtrRef_CDecalBuffer(

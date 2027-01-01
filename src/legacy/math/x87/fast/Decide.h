@@ -51,7 +51,9 @@ namespace fa::x87::fast
     return margin == 0 || (bits & kDropped) - (kMidpoint - margin) > 2 * margin;
   }
 
-  /// Whether a double with this exponent field stores as a normal float: [2^-126, 2^127).
+  /**
+   * Whether a double with this exponent field stores as a normal float: [2^-126, 2^127).
+   */
   [[nodiscard, gnu::always_inline]] inline bool IsNormalFloat(
     const u64 biased
   ) noexcept
@@ -59,7 +61,9 @@ namespace fa::x87::fast
     return biased - 897 <= 252;
   }
 
-  /// Q as `fstp m32` stores it, |v - Q| < `margin` ulps of v.
+  /**
+   * Q as `fstp m32` stores it, |v - Q| < `margin` ulps of v.
+   */
   [[nodiscard, gnu::always_inline]] inline bool DecideFloat(
     const double v,
     const u64 margin,
@@ -74,7 +78,9 @@ namespace fa::x87::fast
     return true;
   }
 
-  /// DecideFloat() of a v that is a float already or stores as a normal one.
+  /**
+   * DecideFloat() of a v that is a float already or stores as a normal one.
+   */
   [[nodiscard, gnu::always_inline]] inline bool DecideFloatInRange(
     const double v,
     const u64 margin,
@@ -106,8 +112,10 @@ namespace fa::x87::fast
       size < __builtin_inff();
   }
 
-  /// Q rounded to 24 bits in a register, |v - Q| < `margin` ulps of v. Declines a v outside the normal floats,
-  /// which a register holds and Round24AsFloat() doesn't.
+  /**
+   * Q rounded to 24 bits in a register, |v - Q| < `margin` ulps of v. Declines a v outside the normal floats,
+   * which a register holds and Round24AsFloat() doesn't.
+   */
   [[nodiscard, gnu::always_inline]] inline bool Decide24(
     const double v,
     const u64 margin,
@@ -122,7 +130,9 @@ namespace fa::x87::fast
     return true;
   }
 
-  /// Q rounded to 24 bits in a register with an absolute margin, as DecideFloatWithin().
+  /**
+   * Q rounded to 24 bits in a register with an absolute margin, as DecideFloatWithin().
+   */
   [[nodiscard, gnu::always_inline]] inline bool Decide24Within(
     const double v,
     const double margin,
@@ -135,9 +145,11 @@ namespace fa::x87::fast
     return decided;
   }
 
-  /// Q as `fstp m64` stores it, |(hi + lo) - Q| <= `margin` |hi| and hi the double nearest hi + lo. From 2^-969 on
-  /// half an ulp of hi is a normal double. Declines a smaller hi.
-  /// @pre margin < 2^-54.
+  /**
+   * Q as `fstp m64` stores it, |(hi + lo) - Q| <= `margin` |hi| and hi the double nearest hi + lo. From 2^-969 on
+   * half an ulp of hi is a normal double. Declines a smaller hi.
+   * @pre margin < 2^-54.
+   */
   [[nodiscard, gnu::always_inline]] inline bool DecideDouble(
     const double hi,
     const double lo,

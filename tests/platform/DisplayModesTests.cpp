@@ -3,16 +3,20 @@
 
 // The display's modes as the options list them (platform/DisplayModes.h), with displays that are only numbers here.
 
+#include <limits>
 #include <vector>
 
 #include <gtest/gtest.h>
 
 #include "platform/DisplayModes.h"
 #include "platform/PictureSizes.h"
+#include "platform/RefreshRate.h"
 
 namespace
 {
   using platform::window::DisplayMode;
+  using platform::window::ShownRate;
+  using platform::window::WholeHz;
   using platform::window::WithModeInUse;
 
   const std::vector<DisplayMode> kListed = {{3840, 2160, 60}, {2560, 1440, 60}, {1920, 1080, 165}};
@@ -65,7 +69,9 @@ namespace
     EXPECT_TRUE(Has(WithModeInUse(kListed, {1512, 982, 0}), {1512, 982, 0}));
   }
 
-  // A profile's 1920,1080,0 from a display that told no rate, on a display that lists 1920x1080 at 165 Hz.
+  /**
+   * A profile's 1920,1080,0 from a display that told no rate, on a display that lists 1920x1080 at 165 Hz.
+   */
   TEST(
     DisplayModes,
     TheProfilesModeIsListedUnderItsOwnKey
@@ -86,7 +92,9 @@ namespace
     EXPECT_TRUE(Has(WithModeInUse(kListed, {1920, 1080, 165, 2.0f}), {1920, 1080, 165, 2.0f}));
   }
 
-  // The list on macOS has sizes in pixels: a scaled mode of the player's own arrives there as the picture it is.
+  /**
+   * The list on macOS has sizes in pixels: a scaled mode of the player's own arrives there as the picture it is.
+   */
   TEST(
     DisplayModes,
     AScaledModeOfThePlayersOwnGivesItsPictureSize
@@ -121,7 +129,9 @@ namespace
     EXPECT_TRUE(early.Take(2u, 1, &menu)); // changes between the start's lists and the first frame
   }
 
-  // With Display on Automatic the list is that of the display the window is on, and no display event tells of a move.
+  /**
+   * With Display on Automatic the list is that of the display the window is on, and no display event tells of a move.
+   */
   TEST(
     DisplayModes,
     TheListsAreMadeAnewWhenTheWindowMovesToAnotherDisplay
@@ -142,5 +152,39 @@ namespace
     EXPECT_TRUE(inMatch.Take(0u, 2, &match)); // the window moves during the match
     EXPECT_TRUE(inMatch.Take(0u, 2, &menu));  // the menu comes back and has not seen it
     EXPECT_FALSE(inMatch.Take(0u, 2, &menu));
+  }
+
+  /**
+   * On macOS a tool such as BetterDisplay runs a display at 120 or 164.99 Hz while its mode goes on saying 60 (issue
+   * #1190). The rate of the mode counted then.
+   */
+  TEST(
+    RefreshRate,
+    TheScreenIsBelievedAndNotItsMode
+  )
+  {
+    EXPECT_DOUBLE_EQ(ShownRate(1.0 / 120.0, 60.0), 120.0);
+    EXPECT_DOUBLE_EQ(ShownRate(1.0 / 164.99, 60.0), 164.99);
+    EXPECT_DOUBLE_EQ(ShownRate(1.0 / 60.0, 120.0), 60.0);
+  }
+
+  TEST(
+    RefreshRate,
+    TheModeStandsInWhereTheScreenSaysNothing
+  )
+  {
+    EXPECT_DOUBLE_EQ(ShownRate(0.0, 59.94), 59.94);
+    EXPECT_DOUBLE_EQ(ShownRate(0.0, 0.0), 0.0);
+    EXPECT_DOUBLE_EQ(ShownRate(std::numeric_limits<double>::infinity(), 60.0), 60.0);
+  }
+
+  TEST(
+    RefreshRate,
+    ADeviceTakesAWholeNumber
+  )
+  {
+    EXPECT_EQ(WholeHz(59.94), 60U);
+    EXPECT_EQ(WholeHz(164.99), 165U);
+    EXPECT_EQ(WholeHz(0.0), 0U);
   }
 } // namespace

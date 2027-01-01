@@ -47,7 +47,9 @@ namespace moho
 
 namespace scfa::remote
 {
-  /** What a lockstep client focused on one army holds for one entity this beat. */
+  /**
+   * What a lockstep client focused on one army holds for one entity this beat.
+   */
   struct SViewVisibility
   {
     bool published = false; // the client has the entity at all (`Entity::Sync` keeps its interface)
@@ -97,15 +99,21 @@ namespace scfa::remote
     bool gone = false;       // the blip leaves the sim
   };
 
-  /** A view that shows blips: its slot, and the armies whose intel it shows (its own, or a team's). */
+  /**
+   * A view that shows blips: its slot, and the armies whose intel it shows (its own, or a team's).
+   */
   struct SBlipViewer
   {
     std::uint32_t slot = 0;
     std::uint32_t armies = 0; // a bit each
   };
-  /** The army whose recon record a view with the intel of `armies` shows the blip of `facts` by: -1, none holds it. */
+  /**
+   * The army whose recon record a view with the intel of `armies` shows the blip of `facts` by: -1, none holds it.
+   */
   [[nodiscard]] std::int32_t BlipRecordArmy(const SEntityFacts& facts, std::uint32_t armies) noexcept;
-  /** `SBlipSight::views` among `viewers`, from the blip's facts and its recon record for each army (`mReconDat`). */
+  /**
+   * `SBlipSight::views` among `viewers`, from the blip's facts and its recon record for each army (`mReconDat`).
+   */
   [[nodiscard]] std::uint32_t ViewsSeeingUnit(
     const SEntityFacts& facts,
     bool decoy,
@@ -113,7 +121,9 @@ namespace scfa::remote
     std::span<const SBlipViewer> viewers
   ) noexcept;
 
-  /** Reads `entity`'s facts for this beat. */
+  /**
+   * Reads `entity`'s facts for this beat.
+   */
   [[nodiscard]] SEntityFacts ReadEntityFacts(moho::Entity& entity);
 
   /**
@@ -122,7 +132,9 @@ namespace scfa::remote
    */
   [[nodiscard]] SViewVisibility
   ResolveViewVisibility(const moho::Sim& sim, std::int32_t viewArmy, moho::Entity& entity);
-  /** Stage 1 from facts read this beat. */
+  /**
+   * Stage 1 from facts read this beat.
+   */
   [[nodiscard]] SViewVisibility
   ResolveViewVisibility(const moho::Sim& sim, std::int32_t viewArmy, const SEntityFacts& facts);
 
@@ -145,11 +157,17 @@ namespace scfa::remote
    * inside the view's sight (plan §6).
    */
   [[nodiscard]] bool CanViewSee(const moho::Sim& sim, std::int32_t viewArmy, moho::Entity& entity);
-  /** `CanViewSee` from facts read this beat. */
+  /**
+   * `CanViewSee` from facts read this beat.
+   */
   [[nodiscard]] bool CanViewSee(const moho::Sim& sim, std::int32_t viewArmy, const SEntityFacts& facts);
-  /** `CanViewSee` for views 0 up to `viewCount` (at most 32), a bit each. */
+  /**
+   * `CanViewSee` for views 0 up to `viewCount` (at most 32), a bit each.
+   */
   [[nodiscard]] std::uint32_t ViewsThatSee(const moho::Sim& sim, std::size_t viewCount, const SEntityFacts& facts);
-  /** Whether `ViewsThatSee` reads nothing but `facts`: no grid, and no alliance between armies. */
+  /**
+   * Whether `ViewsThatSee` reads nothing but `facts`: no grid, and no alliance between armies.
+   */
   [[nodiscard]] bool ViewsFollowFactsAlone(const SEntityFacts& facts) noexcept;
 
   /**
@@ -157,7 +175,9 @@ namespace scfa::remote
    * `UserEntity::UpdateVisibility` or `UserUnit::UpdateVisibility`).
    */
   [[nodiscard]] bool ViewShowsMesh(const moho::Sim& sim, std::int32_t viewArmy, moho::Entity& entity);
-  /** `ViewShowsMesh` with `entity`'s facts read this beat. */
+  /**
+   * `ViewShowsMesh` with `entity`'s facts read this beat.
+   */
   [[nodiscard]] bool
   ViewShowsMesh(const moho::Sim& sim, std::int32_t viewArmy, moho::Entity& entity, const SEntityFacts& facts);
 

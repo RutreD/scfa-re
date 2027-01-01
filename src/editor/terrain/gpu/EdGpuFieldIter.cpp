@@ -156,7 +156,9 @@ namespace scfa::editor::gpu
         return r != nullptr ? *r : *dummy;
       }
 
-      /** One slide step: `loose` -> `next`. */
+      /**
+       * One slide step: `loose` -> `next`.
+       */
       std::expected<void, std::string> Step(
         Executor& ex,
         const Resource& loose,

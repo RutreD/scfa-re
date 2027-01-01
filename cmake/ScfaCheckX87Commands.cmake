@@ -14,7 +14,7 @@
 #   cmake -DROOT=<sources> -DBUILD=<build folder> -DPLATFORM=<Apple|Android|Linux> -DARCH=<arm64|x86_64>
 #         -DCONFIG=<configuration> -DMULTI_CONFIG=<bool> -P ScfaCheckX87Commands.cmake
 
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 set(_doc "docs/development/X87_MATH.md, Compiler settings")
 set(_commands "${BUILD}/compile_commands.json")
 if(NOT EXISTS "${_commands}")
@@ -50,6 +50,9 @@ endif()
 
 # The software's files. X87SoftTesting.cpp is the routines too: it holds the exact model for the tests and tools.
 set(_library X87SoftAngles.cpp X87SoftArithmetic.cpp X87SoftLogExp.cpp X87SoftTrig.cpp)
+if(ARCH STREQUAL "x86_64")
+  list(APPEND _library X87SoftFma.cpp) # sim_FmaMath
+endif()
 set(_software ${_library} X87SoftTesting.cpp)
 # Options that may change a stored bit, or that need a newer processor than the build supports.
 string(CONCAT _forbidden "-ffast-math|-Ofast|-funsafe-math-optimizations|-fassociative-math|-freciprocal-math"
@@ -139,7 +142,7 @@ list(JOIN _software "|" _kernels)
 string(REPLACE "." "\\." _kernels "${_kernels}")
 # The kernels are compiled as part of these files alone (cmake/ScfaCheckX87Layers.cmake).
 string(APPEND _kernels "|x87_soft/[^/ ]*\\.cpp|x87-oracle/[^/ ]*\\.cpp")
-file(STRINGS "${_commands}" _lines REGEX "\"command\": .*(${_kernels})")
+file(STRINGS "${_commands}" _lines ENCODING UTF-8 REGEX "\"command\": .*(${_kernels})")
 set(_compiled "")
 foreach(_line IN LISTS _lines)
   command_words("${_line}" _words)
@@ -232,7 +235,7 @@ endforeach()
 # An option set before cmake/ScfaCodegen.cmake is read is in its list too, so a file that starts the comparison must
 # name each. The -fno-builtin-* ones are formed there from the list of calls.
 if(NOT MULTI_CONFIG)
-  file(STRINGS "${BUILD}/x87-inputs.txt" _files REGEX "\\.cmake$")
+  file(STRINGS "${BUILD}/x87-inputs.txt" _files ENCODING UTF-8 REGEX "\\.cmake$")
   set(_named "")
   foreach(_file IN LISTS _files)
     file(READ "${_file}" _text)
@@ -254,7 +257,7 @@ endif()
 
 # SCFA_SOFT_X87 marks every file that sees X87MathSoft.h, whose sum of squares is compiled into its callers. The
 # header's own pragma beats -ffp-contract=on, not =fast, which acts after the pragmas.
-file(STRINGS "${_commands}" _lines REGEX "\"command\": .*-DSCFA_SOFT_X87=1")
+file(STRINGS "${_commands}" _lines ENCODING UTF-8 REGEX "\"command\": .*-DSCFA_SOFT_X87=1")
 # The contract has its own check below: `on` may come first, never last.
 string(REPLACE "|-ffp-contract=(on|fast.*)" "" _unsafe "${_forbidden}")
 set(_unsafe "[ \"=](${_unsafe})([ \"]|$)")

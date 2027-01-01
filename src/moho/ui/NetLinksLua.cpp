@@ -33,7 +33,9 @@ namespace
     return 1;
   }
 
-  /** string|nil ScfaNet_PeerStyle(id): the lobby player's own name colour (rrggbb), when they have a proven one. */
+  /**
+   * string|nil ScfaNet_PeerStyle(id): the lobby player's own name colour (rrggbb), when they have a proven one.
+   */
   int PeerStyleBody(
     lua_State* const L
   )

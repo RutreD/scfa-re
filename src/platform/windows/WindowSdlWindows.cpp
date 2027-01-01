@@ -16,9 +16,12 @@
 #include <commctrl.h>
 
 #include "platform/Window.h"
+#include "platform/windows/WindowsKeyMessageRepeat.h"
 
 namespace
 {
+  namespace windows_repeat = platform::window::sdl::windows_key_message_repeat;
+
   constexpr UINT_PTR kSubclassId = 0x46414653u; // 'FAFS'
   constexpr wchar_t kChildWindowClass[] = L"ScfaChildWindow";
 
@@ -58,8 +61,10 @@ namespace
   LRESULT CALLBACK
   SubclassProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam, UINT_PTR subclassId, DWORD_PTR referenceData);
 
-  // The SDL child window of ours (the viewport) at a screen point in `window`'s client area, or null. Only `window`'s
-  // own children are looked at, so another program's window in front (an overlay) doesn't hide the viewport.
+  /**
+   * The SDL child window of ours (the viewport) at a screen point in `window`'s client area, or null. Only `window`'s
+   * own children are looked at, so another program's window in front (an overlay) doesn't hide the viewport.
+   */
   [[nodiscard]] HWND OwnChildAt(
     HWND const window,
     const POINT screenPoint
@@ -78,8 +83,10 @@ namespace
     return ::GetWindowSubclass(child, &SubclassProc, kSubclassId, &reference) != FALSE ? child : nullptr;
   }
 
-  // The child windows' class procedure. SDL reports a child's wheel itself and then calls this; DefWindowProc passed
-  // the wheel on to the frame, which SDL reported again for the frame.
+  /**
+   * The child windows' class procedure. SDL reports a child's wheel itself and then calls this; DefWindowProc passed
+   * the wheel on to the frame, which SDL reported again for the frame.
+   */
   LRESULT CALLBACK ChildWindowProc(
     HWND const window,
     UINT const message,
@@ -140,6 +147,13 @@ namespace
         return 0;
       }
       break;
+    case WM_DISPLAYCHANGE:
+    case WM_DEVICECHANGE:
+      // SDL keeps quiet when another display shows the same picture: one that duplicates it, or took its cable.
+      if (!IsChildHwnd(window)) {
+        platform::window::sdl::NoteOtherDisplays();
+      }
+      break;
     case WM_NCDESTROY:
       (void)::RemoveWindowSubclass(window, &SubclassProc, kSubclassId);
       break;
@@ -149,42 +163,37 @@ namespace
     return ::DefSubclassProc(window, message, wParam, lParam);
   }
 
-  // Whether the message SDL gives a window now is of a key that was down before it, as Windows says.
-  bool gKeyWasDown = false;
-
-  // SDL's look at each message before the window gets it.
-  bool SDLCALL NoteKeyMessage(
+  /**
+   * @brief Record Windows' repeat scan code before SDL dispatches the message on this thread.
+   */
+  bool SDLCALL NoteWindowsKeyMessage(
     void*,
     MSG* const message
   )
   {
     const bool down = message->message == WM_KEYDOWN || message->message == WM_SYSKEYDOWN;
-    gKeyWasDown = down && (HIWORD(message->lParam) & KF_REPEAT) != 0;
-    return true;
-  }
-
-  // SDL's look at each event before it is queued. SDL tells a repeat by the keys it saw go down, and it lets go of all
-  // keys as a window loses the keyboard: a key held since then would repeat in the next window as one just pressed. The
-  // game's key handler leaves such a repeat out (CUIKeyHandler::OnKeyDown), and so does the log window
-  // (ToolWindow.cpp).
-  bool SDLCALL MarkRepeat(
-    void*,
-    SDL_Event* const event
-  )
-  {
-    if (gKeyWasDown && event->type == SDL_EVENT_KEY_DOWN) {
-      event->key.repeat = true;
+    const WORD keyFlags = HIWORD(message->lParam);
+    Uint16 rawScancode = 0;
+    if (down && (keyFlags & KF_REPEAT) != 0) {
+      rawScancode = windows_repeat::RawScancodeFromMessage(LOBYTE(keyFlags), (keyFlags & KF_EXTENDED) != 0);
+      if (rawScancode == 0) {
+        const WORD mappedScancode = LOWORD(::MapVirtualKeyW(LOWORD(message->wParam), MAPVK_VK_TO_VSC_EX));
+        rawScancode = windows_repeat::RawScancodeFromMessage(0, false, mappedScancode);
+      }
     }
+    windows_repeat::RememberRepeatScancode(rawScancode);
     return true;
   }
 } // namespace
 
 namespace platform::window::sdl
 {
+  void BeforeInit() {} // a window's icon and name on the taskbar come from the program's file
+
   void OnInit()
   {
-    SDL_SetWindowsMessageHook(&NoteKeyMessage, nullptr);
-    SDL_SetEventFilter(&MarkRepeat, nullptr);
+    SDL_SetWindowsMessageHook(&NoteWindowsKeyMessage, nullptr);
+    SDL_SetEventFilter(&windows_repeat::MarkRepeat, nullptr);
     // The window library's full-screen frame stayed up when another program took the keyboard, and so does the
     // borderless frame: SDL minimises only a window in a display mode of its own (full screen below the display's
     // resolution, platform::window::SetFullscreenMode), which gives the desktop its mode back on Alt+Tab and takes
@@ -207,6 +216,13 @@ namespace platform::window::sdl
   }
 
   void OnShutdown() {}
+
+  double ShortestRefreshInterval(
+    const SDL_Rect& /*bounds*/
+  )
+  {
+    return 0.0;
+  }
 
   void OnCreateProperties(
     const unsigned int properties
@@ -303,6 +319,18 @@ namespace platform::window::sdl
 
   void Buzz() {}
 
+  void ClearTextInput() {}
+
+  void PrepareTextInput(
+    bool,
+    int,
+    int,
+    int,
+    int,
+    int
+  )
+  {}
+
   float ScreenMillimetres()
   {
     return 0.0f; // the touch host runs where the system half takes SDL's mouse from the fingers, not on Windows
@@ -350,8 +378,10 @@ namespace platform::window::sdl
     return HwndOf(window);
   }
 
-  // A Win32 child window, as the 2.4.2 window library made the engine's child windows (the viewport), handed to SDL to
-  // report its input (SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER).
+  /**
+   * A Win32 child window, as the 2.4.2 window library made the engine's child windows (the viewport), handed to SDL to
+   * report its input (SDL_PROP_WINDOW_CREATE_WIN32_HWND_POINTER).
+   */
   SDL_Window* CreateChild(
     SDL_Window* const parent,
     const int x,
@@ -424,6 +454,33 @@ namespace platform::window::sdl
     const LONG_PTR wanted = clip ? (style | WS_CLIPCHILDREN) : (style & ~static_cast<LONG_PTR>(WS_CLIPCHILDREN));
     if (wanted != style) {
       (void)::SetWindowLongPtrW(hwnd, GWL_STYLE, wanted);
+    }
+  }
+
+  void EnsureFrameStyle(
+    SDL_Window* const window,
+    const bool bordered,
+    const bool resizable
+  )
+  {
+    HWND const hwnd = HwndOf(window);
+    if (hwnd == nullptr || IsChildHwnd(hwnd) || !bordered) {
+      return;
+    }
+    constexpr LONG_PTR kFramedBits = WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX;
+    constexpr LONG_PTR kResizableBits = WS_THICKFRAME | WS_MAXIMIZEBOX;
+    const LONG_PTR style = ::GetWindowLongPtrW(hwnd, GWL_STYLE);
+    LONG_PTR wanted = (style & ~static_cast<LONG_PTR>(WS_POPUP)) | kFramedBits;
+    if (resizable) {
+      wanted |= kResizableBits;
+    } else {
+      wanted &= ~kResizableBits;
+    }
+    if (wanted != style) {
+      (void)::SetWindowLongPtrW(hwnd, GWL_STYLE, wanted);
+      (void)::SetWindowPos(
+        hwnd, nullptr, 0, 0, 0, 0, SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE
+      );
     }
   }
 

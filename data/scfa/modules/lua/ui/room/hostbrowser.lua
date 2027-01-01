@@ -16,11 +16,11 @@ local function CheckSwitch(target)
     local status = FafOnline_Status()
     -- A lobby on our server needs no FAF lobby connection; a FAF game to switch to does.
     if status.match ~= 'running' or (status.lobby ~= 'signedin' and not (status.serverGame and target.server)) then
-        return 'Disconnected from FAF. Your room may no longer be listed.'
+        return T('Disconnected from FAF. Your room may no longer be listed.')
     end
     local game = Launcher.FindListedGame(target.uid, target.server)
-    if not game or (not target.server and game.uid == status.matchGame) or (target.server and game.seated) then
-        return 'That game is no longer available.'
+    if not game or (not target.server and not status.serverGame and game.uid == status.matchGame) or (target.server and game.seated) then
+        return T('That game is no longer available.')
     end
     return Cards.WhyNotJoinable(game, status)
 end
@@ -29,7 +29,7 @@ function Open(view)
     local api = view.api
     if api.IsSinglePlayer() or view.browser then return end
     local hosting = api.IsHost()
-    local leaveLabel = hosting and 'Close lobby' or 'Leave lobby'
+    local leaveLabel = hosting and T('Close lobby') or T('Leave lobby')
     Theme.ReleaseTextFields()
     local cover = Theme.Rect(view.root, C.rail)
     L.FillParent(cover, view.root)
@@ -72,10 +72,12 @@ function Open(view)
     Escape.PushEscapeHandler(OnEscape)
     -- A UI scale change can rebuild the room without a click on Return.
     cover.OnDestroy = Detach
-    local function Confirm(game)
+    local function Confirm(game, password)
         if confirmation then return end
         local width = Widgets.FrameUnits()
-        local action = hosting and 'Close your lobby' or 'Leave this lobby'
+        local question = game
+            and (hosting and T('Close your lobby and switch games?') or T('Leave this lobby and switch games?'))
+            or (hosting and T('Close your lobby?') or T('Leave this lobby?'))
         local function Leave()
             if view.browser ~= cover or api.IsHost() ~= hosting then return end
             if game then
@@ -83,10 +85,11 @@ function Open(view)
                 local why = CheckSwitch(target)
                 if why then
                     Cancel()
-                    Widgets.Message(cover, hosting and 'Still hosting' or 'Still in the lobby', why)
+                    Widgets.Message(cover, hosting and T('Still hosting') or T('Still in the lobby'), why)
                     return
                 end
                 target.at = GetSystemTimeSeconds()
+                target.password = password -- an invite's
                 SetFrontEndData('scfaHostedRoomJoin', target)
             end
             Back()
@@ -103,13 +106,13 @@ function Open(view)
             return { 'text', text = text, size = size, color = color, bold = true, at = { left = 24, top = top, right = 24 } }
         end
         confirmation = UI.Dialog(cover, { width = math.min(540, width - 24), height = 186, children = {
-            Said(20, 17, C.text, action .. (game and ' and switch games?' or '?')),
-            Said(54, 13, C.warn, hosting and 'Everyone in your room will be disconnected.' or
-                'Only you will leave. The host and other players will stay.'),
-            Said(78, 13, C.text, game and ('Join ' .. game.title .. ' hosted by ' .. game.host) or
-                'You will return to the main menu.'),
-            { 'button', label = 'Cancel', kind = 'ghost', width = 110, at = { left = 24, bottom = 20 }, onClick = Cancel },
-            { 'button', label = game and (hosting and 'Close and join' or 'Leave and join') or leaveLabel, kind = 'danger',
+            Said(20, 17, C.text, question),
+            Said(54, 13, C.warn, hosting and T('Everyone in your room will be disconnected.') or
+                T('Only you will leave. The host and other players will stay.')),
+            Said(78, 13, C.text, game and T('Join %s hosted by %s', game.title, game.host) or
+                T('You will return to the main menu.')),
+            { 'button', label = T('Cancel'), kind = 'ghost', width = 110, at = { left = 24, bottom = 20 }, onClick = Cancel },
+            { 'button', label = game and (hosting and T('Close and join') or T('Leave and join')) or leaveLabel, kind = 'danger',
                 width = 165, at = { right = 24, bottom = 20 }, onClick = Leave },
         } })
         -- Esc reaches Widgets.CloseNewest first, which calls this instead of destroying the dialog behind our back.
@@ -189,9 +192,42 @@ function Open(view)
     if not ok then
         Back()
         WARN('Hosted launcher: ' .. tostring(menu))
-        Widgets.Message(view.root, 'Main menu unavailable', 'Your lobby is still open.')
+        Widgets.Message(view.root, T('Main menu unavailable'), T('Your lobby is still open.'))
         return
     end
     cover.menu = menu -- its notices tell who joined and left meanwhile (roomalerts.lua)
+    cover.Busy = function() return confirmation and true or false end
+    cover.Switch = Confirm
     Refresh()
+end
+
+--- An invite the player accepted in Steam while in this lobby: asks before leaving it, as a switch in the menu does.
+function TakeSteamInvite(view)
+    if view.api.IsSinglePlayer() or view.browser and not (view.browser.Busy and not view.browser.Busy()) then
+        return
+    end
+    local asked, game = Launcher.NextSteamJoin()
+    if not asked then
+        return
+    end
+    local status = FafOnline_Status()
+    if game and (asked.server and game.seated or
+        not asked.server and not status.serverGame and game.uid == status.matchGame) then
+        return -- this lobby's own
+    end
+    -- A lobby another program runs (FAF's client) isn't ours to leave for a game.
+    local why = asked.late and T('The invite is too old. Ask your friend for a new one.') or
+        status.match ~= 'running' and T('Leave the lobby before starting another session or changing accounts.') or
+        CheckSwitch({ uid = asked.uid, server = asked.server })
+    if why then
+        LOG('LOBBY: an invite from Steam to game ' .. asked.uid .. ' refused: ' .. why)
+        Widgets.Message(view.root, T('Could not join from %s', 'Steam'), why)
+        return
+    end
+    if not view.browser then
+        Open(view)
+    end
+    if view.browser and view.browser.Switch then
+        view.browser.Switch(game, asked.password ~= '' and asked.password or nil)
+    end
 end

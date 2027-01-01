@@ -10,7 +10,7 @@
 table ScfaProfile_Answer()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherProfile.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/LauncherProfile.cpp)*
 
 What became of the last file dialog, once: {chosen=, why=, data=}; nil until then.
 
@@ -35,7 +35,7 @@ end
 boolean, string ScfaProfile_Export( string name, table table )
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherProfile.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/LauncherProfile.cpp)*
 
 Asks where to save a profile; ScfaProfile_Answer() says when it is.
 
@@ -55,7 +55,7 @@ Asks where to save a profile; ScfaProfile_Answer() says when it is.
 boolean, string ScfaProfile_Import()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherProfile.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/LauncherProfile.cpp)*
 
 Asks for a saved profile; ScfaProfile_Answer() has it then.
 
@@ -70,7 +70,7 @@ Asks for a saved profile; ScfaProfile_Answer() has it then.
 string ScfaProfile_Platform()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherProfile.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/LauncherProfile.cpp)*
 
 'windows', 'linux', 'macos' or 'android'.
 

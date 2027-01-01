@@ -2,8 +2,10 @@
 // Copyright (c) 2025-2026 Draiget and contributors. SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 
+#include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <type_traits>
 
 #include "lua/LuaPrimitives.h"
@@ -95,10 +97,10 @@ struct TString
 
 struct Node
 {
-#if INTPTR_MAX == INT32_MAX
-  LuaPlus::TObject i_key; // Hash key.
-  LuaPlus::TObject i_val; // Hash value.
-  Node* next;             // Collision chain link.
+#if INTPTR_MAX == INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
+  LuaPlus::TObject i_key;   // Hash key.
+  LuaPlus::TObject i_val;   // Hash value.
+  Node* next;               // Collision chain link.
 
   [[nodiscard]] Node* Next() const noexcept
   {
@@ -142,10 +144,12 @@ struct Node
     i_key = key;
   }
 #else
-  // Changed in our engine implementation on x64: the key's type tag and the chain link share one word,
-  // as a key's type needs 4 bits and the link is a distance within the table's node array (at most 2^24
-  // nodes, setnodevector), so a node takes 16 bytes rather than 20. Lookups return the address of
-  // `i_val`, so the value stays a whole TObject. nblocks still counts the x86 20 (LuaMemAccounting.h).
+  /**
+   * Changed in our engine implementation on x64: the key's type tag and the chain link share one word,
+   * as a key's type needs 4 bits and the link is a distance within the table's node array (at most 2^24
+   * nodes, setnodevector), so a node takes 16 bytes rather than 20. Lookups return the address of
+   * `i_val`, so the value stays a whole TObject. nblocks still counts the x86 20 (LuaMemAccounting.h).
+   */
   LuaPlus::TObject i_val;      // Hash value.
   LuaPlus::Value keyValue;     // Hash key's value.
   std::uint32_t keyTagAndLink; // Low 4 bits: key type, kDeadKeyTag for LUA_TNONE. The rest: signed distance, 0: the end
@@ -173,7 +177,9 @@ struct Node
     const std::uint32_t tag = keyTagAndLink & kKeyTagMask;
     return tag == kDeadKeyTag ? LUA_TNONE : static_cast<int>(tag);
   }
-  /// `tag` is a live type, never LUA_TNONE.
+  /**
+   * `tag` is a live type, never LUA_TNONE.
+   */
   [[nodiscard]] bool KeyIs(
     const int tag
   ) const noexcept
@@ -212,9 +218,12 @@ struct Table
   GCObject* next;
   lu_byte tt;
   lu_byte marked;
-  // Added in our engine implementation (lua_GcCleanLists, LuaGcCleanLists.inl): `gcFlags` says
-  // whether the table was written since its last traversal, and `gcListLow`/`gcListHigh` where
-  // that traversal's child list is.
+  /**
+   * Added in our engine implementation (lua_GcCleanLists, LuaGcCleanLists.inl): `gcFlags` says
+   * whether the table was written since its last traversal, and `gcListLow`/`gcListHigh` where
+   * that traversal's child list is.
+   * Its bit 7 (lua_GlobalCache): `global_State::globalEpoch` counts this table's new keys.
+   */
   lu_byte gcFlags;
   lu_byte gcListLow;
   int8_t flags;      // Cached "missing TM" bitset.
@@ -279,7 +288,157 @@ inline void LuaTableWritten(
   }
 }
 
-/// luaH_new: a new table is written and has no list (LuaGcSideMarks.inl).
+/**
+ * The table in which `luaL_setn` notes how long a table is, while the collector knows its keys (`gc_update::Lengths`),
+ * null else.
+ */
+extern std::atomic<const Table*> gLuaLengthsFollowed;
+extern "C" void LuaNewLength(Table* lengths, const LuaPlus::TObject* key) noexcept;
+
+/**
+ * Added in our engine implementation (lua_GcUpdate): `luaL_setn` stored a number at `key`, `isNew` where none was. The
+ * number names nothing and the key is weak, so while the collector follows the table only a new key is news.
+ */
+inline void LuaLengthWritten(
+  Table* const lengths,
+  const LuaPlus::TObject* const key,
+  const bool isNew
+) noexcept
+{
+  if (gLuaLengthsFollowed.load(std::memory_order_relaxed) != lengths) {
+    LuaTableWritten(lengths);
+  } else if (isNew) {
+    LuaNewLength(lengths, key);
+  }
+}
+
+/**
+ * Added in our engine implementation (lua_GcUpdate): `luaL_setn`'s store, through functions that report each of theirs,
+ * as a rehash does. Without memory for that one the table is reported.
+ */
+class LuaLengthStore
+{
+public:
+  explicit LuaLengthStore(
+    Table* const lengths
+  ) noexcept
+    : mLengths(lengths)
+    , mFlags(lengths->gcFlags)
+    , mFollowed(gLuaLengthsFollowed.load(std::memory_order_relaxed) == lengths)
+  {
+    if (mFollowed) {
+      lengths->gcFlags |= 1u; // written: nothing is reported
+    }
+  }
+
+  void Done(
+    const LuaPlus::TObject* const key,
+    const bool isNew
+  ) noexcept
+  {
+    if (mFollowed) {
+      mLengths->gcFlags = mFlags;
+      mFollowed = false;
+      LuaLengthWritten(mLengths, key, isNew);
+    }
+  }
+
+  ~LuaLengthStore()
+  {
+    if (mFollowed) { // thrown
+      mLengths->gcFlags = mFlags;
+      LuaTableWritten(mLengths);
+    }
+  }
+
+  LuaLengthStore(const LuaLengthStore&) = delete;
+  LuaLengthStore& operator=(const LuaLengthStore&) = delete;
+
+private:
+  Table* mLengths;
+  lu_byte mFlags;
+  bool mFollowed;
+};
+
+/**
+ * Added in our engine implementation: a tag and its value in one write. A copy of the whole value soon after two
+ * halves were written waits until both have reached the cache.
+ */
+inline void LuaSetWhole(
+  LuaPlus::TObject* const slot,
+  const int tag,
+  const std::uint32_t valueBits
+) noexcept
+{
+  static_assert(sizeof(LuaPlus::TObject) == 2 * sizeof(std::uint32_t) && offsetof(LuaPlus::TObject, value) == 4);
+  const std::uint32_t halves[2] = {static_cast<std::uint32_t>(tag), valueBits};
+  std::memcpy(static_cast<void*>(slot), halves, sizeof(halves));
+}
+inline std::uint32_t LuaPointerWord(
+  const void* const pointer
+) noexcept
+{
+#if INTPTR_MAX == INT32_MAX // order/containers-and-sorting#pointers-as-keys-of-a-script
+  return static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(pointer));
+#else
+  return lua::PointerBits(pointer);
+#endif
+}
+inline void LuaSetWholeNumber(
+  LuaPlus::TObject* const slot,
+  const float number
+) noexcept
+{
+  LuaSetWhole(slot, LUA_TNUMBER, std::bit_cast<std::uint32_t>(number));
+}
+
+/**
+ * Added in our engine implementation: nil in [slot, end), two at a time; an odd one is met twice. The value beside the
+ * tag becomes 0, which nothing reads of a nil.
+ */
+inline void LuaClearSlots(
+  LuaPlus::TObject* slot,
+  LuaPlus::TObject* const end
+) noexcept
+{
+  static_assert(LUA_TNIL == 0);
+  const std::ptrdiff_t count = end - slot;
+  if (count >= 2) {
+    std::memset(static_cast<void*>(end - 2), 0, 2 * sizeof(LuaPlus::TObject));
+#pragma clang loop vectorize(disable) unroll(disable)
+    for (; end - slot > 2; slot += 2) {
+      std::memset(static_cast<void*>(slot), 0, 2 * sizeof(LuaPlus::TObject));
+      __asm__ volatile("" : : : "memory"); // else the compiler makes the loop a call of memset, which costs more
+    }
+  } else if (count == 1) {
+    std::memset(static_cast<void*>(slot), 0, sizeof(LuaPlus::TObject));
+  }
+}
+
+/**
+ * Added in our engine implementation (lua_QuickCalls): `CClosure::builtinKind`, the built-ins that the interpreter
+ * does in place.
+ */
+enum LuaBuiltinKind : lu_byte
+{
+  kBuiltinNone,
+  kBuiltinType,
+  kBuiltinNext,
+  kBuiltinPairs,
+  kBuiltinFloor,
+  kBuiltinAbs,
+  kBuiltinSin,
+  kBuiltinCos,
+  kBuiltinAtan,
+  kBuiltinSqrt,
+  kBuiltinMin,
+  kBuiltinMax,
+  kBuiltinKinds,
+};
+
+/**
+ * luaH_new: a new table is written and has no list (LuaGcSideMarks.inl).
+ */
 inline void LuaTableInitGcList(
   Table* const table
 ) noexcept
@@ -289,18 +448,33 @@ inline void LuaTableInitGcList(
   table->gcListHigh = 0xFFFFu;
 }
 
+/**
+ * Added in our engine implementation (lua_GcCleanLists): the highest number of a list buffer, in bits 1 to 6 of
+ * `Table::gcFlags`. The next one is 1 again.
+ */
+constexpr lu_byte kTableListBuffers = 63u;
+
+/**
+ * Added in our engine implementation (lua_GlobalCache, LuaGlobalCache.inl): `Table::gcFlags`' bit 7.
+ */
+constexpr lu_byte kTableReadByCache = 0x80u;
+
 struct Udata
 {
   GCObject* next;
   lu_byte tt;
   lu_byte marked;
   Table* metatable;
-  /// The payload's reflected type. Stock Lua keeps a byte count here; this fork
-  /// keeps the type - see LuaObject::GetUserData, which reads it and takes the
-  /// payload from right after the header.
+  /**
+   * The payload's reflected type. Stock Lua keeps a byte count here; this fork
+   * keeps the type - see LuaObject::GetUserData, which reads it and takes the
+   * payload from right after the header.
+   */
   scfa::RType* type;
 
-  /** The payload object, which directly follows this header. */
+  /**
+   * The payload object, which directly follows this header.
+   */
   [[nodiscard]] void* Payload() noexcept
   {
     return this + 1;
@@ -348,7 +522,8 @@ struct CClosure
   GCObject* next;
   lu_byte tt;
   lu_byte marked;
-  int8_t reservedHeader[2];
+  lu_byte builtinKind; // Added in our engine implementation: LuaBuiltinKind, set with `f`
+  int8_t reservedHeader;
   lu_byte nupvalues;
   lu_byte isC;
   GCObject* gclist;
@@ -371,21 +546,23 @@ struct LocVar
   int endpc;
 };
 
-// Proto's `int64_t reserved8` forces a natural 8-byte alignment, so any
-// `align(4)` here would be silently ignored (C4359). Don't add an alignment
-// specifier.
+/**
+ * Its 8-byte fields force a natural 8-byte alignment, so any `align(4)` here would be silently ignored (C4359). Don't
+ * add an alignment specifier.
+ */
 struct Proto
 {
   GCObject* next;
   lu_byte tt;
   lu_byte marked;
-  LuaPlus::TObject* k; // Constant table.
-  Instruction* code;   // Bytecode stream.
-  Proto** p;           // Nested function prototypes.
-  int* lineinfo;       // PC -> source line map.
-  LocVar* locvars;     // Local debug names/ranges.
-  TString** upvalues;  // Upvalue names.
-  TString* source;     // Defining chunk name.
+#if INTPTR_MAX == INT32_MAX // lua_NameRecords
+  LuaPlus::TObject* k;      // Constant table.
+  Instruction* code;        // Bytecode stream.
+  Proto** p;                // Nested function prototypes.
+  int* lineinfo;            // PC -> source line map.
+  LocVar* locvars;          // Local debug names/ranges.
+  TString** upvalues;       // Upvalue names.
+  TString* source;          // Defining chunk name.
   int sizeupvalues;
   int sizek;
   int sizecode;
@@ -407,6 +584,49 @@ struct Proto
   int32_t reserved6;
   int32_t reserved7;
   int64_t reserved8;
+#else
+  /**
+   * Changed in our engine implementation on 64-bit: what a call and the reads of globals need lies in the first 64
+   * bytes, and what only the compiler, the collector and errors read after it.
+   */
+  lu_byte nups;
+  lu_byte numparams;
+  lu_byte is_vararg;
+  lu_byte maxstacksize;
+  Instruction* code;              // Bytecode stream.
+  LuaPlus::TObject* runConstants; // The constants as the interpreter reads them (LuaNameRecords.h), not saved.
+  // Added in our engine implementation (lua_GlobalCache, LuaGlobalCache.inl), not saved: where this function's reads of
+  // globals found their values, for one environment, while `global_State::globalEpoch` is `globalEpoch`.
+  std::uint32_t* globalSlots;                    // per constant: the value's place as arena bits, 0 or 1: none
+  LuaPlus::ObjectPointer<const Table> globalEnv; // null: nothing is known
+  std::uint32_t globalEpoch;
+  LuaPlus::ObjectPointer<const LuaPlus::TObject> globalIndex; // the metatable's `__index`; null: not used
+  LuaPlus::ObjectPointer<const Table> globalHandler;          // the table that was there
+  std::uint32_t globalWait;                          // so many more reads without an answer here until it is filled
+  LuaPlus::ObjectPointer<const Table> globalChecked; // lua_GlobalCacheCheck: the environment, with globalEnv null
+  LuaPlus::TObject* k;                               // Constant table.
+  Proto** p;                                         // Nested function prototypes.
+  int* lineinfo;                                     // PC -> source line map.
+  LocVar* locvars;                                   // Local debug names/ranges.
+  TString** upvalues;                                // Upvalue names.
+  TString* source;                                   // Defining chunk name.
+  int sizeupvalues;
+  int sizek;
+  int sizecode;
+  int sizelineinfo;
+  int sizep;
+  int sizelocvars;
+  int lineDefined;
+  std::uint32_t globalStarts; // times it was begun since the last collection
+  GCObject* gclist;
+  /**
+   * Added in our engine implementation (lua_QuickCalls): the string `next` as arena bits and its hash, for the loops
+   * over a table in this function. Without them the size stays the same: the address of every later object follows
+   * from it.
+   */
+  std::uint32_t nextName;
+  std::uint32_t nextHash;
+#endif
 
   /**
    * Serializes proto scalar metadata, constants/code/nested-proto lanes, and
@@ -444,6 +664,10 @@ struct Proto
 
   static scfa::RType* sType;
 };
+
+#if INTPTR_MAX != INT32_MAX
+static_assert(sizeof(Proto) == 160 && offsetof(Proto, k) == 64);
+#endif
 
 // `traverseproto` marks the whole object (source, k, upvalues, p, locvars), and
 // `singlevaraux` resolves a local through `fs->f->locvars` with a 12-byte
@@ -499,8 +723,10 @@ struct UpVal
 
 // luaF_newupval points `v` at the upvalue's own `value`.
 
-// Shares its header with CClosure: tt/marked are single bytes like every other
-// collectable, followed by nupvalues/isC.
+/**
+ * Shares its header with CClosure: tt/marked are single bytes like every other
+ * collectable, followed by nupvalues/isC.
+ */
 struct LClosure
 {
   GCObject* next;
@@ -585,6 +811,8 @@ struct stringtable
   int size;
 };
 
+struct NamedUpvalues; // LuaGcNamedUpvalues.inl
+
 struct GCState
 {
   GCObject* tmark;
@@ -593,11 +821,14 @@ struct GCState
   GCObject* wkv;
   global_State* g;
   lua_State* L;
+  NamedUpvalues* named; // Added in our engine implementation: this mark's
 };
 
-// The struct previously modelled the head region four bytes short (no
-// `tmudata` lane), which pushed `buff` through `_defaultmetatypes` onto the
-// wrong slots and made `_registry`/`_defaultmeta` alias each other's halves.
+/**
+ * The struct previously modelled the head region four bytes short (no
+ * `tmudata` lane), which pushed `buff` through `_defaultmetatypes` onto the
+ * wrong slots and made `_registry`/`_defaultmeta` alias each other's halves.
+ */
 struct global_State
 {
   stringtable strt;                        // Interned string table.
@@ -630,7 +861,12 @@ struct global_State
   lu_byte incrementalGc;                   // Added in our engine implementation: LuaGcIncremental.h's state bits.
   int32_t basehookcount;                   // Hook countdown reset value.
   int32_t hookcount;                       // Current hook countdown.
-  Hook hook;                               // Active debug hook callback.
+#if INTPTR_MAX != INT32_MAX                // lua_GlobalCache
+  std::uint32_t globalEpoch;               // Added in our engine implementation: lua_GlobalCache, LuaGlobalCache.inl
+  std::uint32_t globalCollected;           // Added in our engine implementation: the epoch the last collection began
+  std::uint32_t globalAgain;               // Added in our engine implementation: the last wait after a read in vain
+#endif
+  Hook hook; // Active debug hook callback.
 };
 
 struct alignas(
@@ -733,4 +969,3 @@ template <class T>
     return reinterpret_cast<GCObject*>(object);
   }
 }
-

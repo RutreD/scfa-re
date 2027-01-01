@@ -82,13 +82,17 @@ namespace moho
     std::uint8_t byte0{0};
     std::uint8_t byte1{0};
     fa::string mShaderName{};
-    /// The stratum-mask textures' own dimensions, half the chart size:
-    /// `CWldTerrainRes::Reset` halves each axis and stores them here right
-    /// before creating the two masks below at that size.
+    /**
+     * The stratum-mask textures' own dimensions, half the chart size:
+     * `CWldTerrainRes::Reset` halves each axis and stores them here right
+     * before creating the two masks below at that size.
+     */
     std::uint32_t mStratumMaskWidth{0};
     std::uint32_t mStratumMaskHeight{0};
-    /// Map load stores the `_utilitya/b_mask.dds` texture resources here; `CWldTerrainRes::Reset` stores dynamic
-    /// sheets. Both are `ID3DTextureSheet`s, which is all the shader binding needs.
+    /**
+     * Map load stores the `_utilitya/b_mask.dds` texture resources here; `CWldTerrainRes::Reset` stores dynamic
+     * sheets. Both are `ID3DTextureSheet`s, which is all the shader binding needs.
+     */
     std::shared_ptr<ID3DTextureSheet> mStratumMask0{};
     std::shared_ptr<ID3DTextureSheet> mStratumMask1{};
     CStratumMaterial mLowerAlbedoTexture{};

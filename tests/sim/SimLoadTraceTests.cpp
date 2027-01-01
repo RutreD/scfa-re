@@ -65,7 +65,9 @@ TEST(
   EXPECT_EQ(records[2].dispatchNanoseconds, 2'500'000u);
 }
 
-// Added in our engine implementation (/simspeedtrace): a drain hands over what was recorded and recording goes on.
+/**
+ * Added in our engine implementation (/simspeedtrace): a drain hands over what was recorded and recording goes on.
+ */
 TEST(
   SimLoadTrace,
   DrainKeepsRecording

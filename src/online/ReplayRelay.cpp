@@ -15,14 +15,20 @@ namespace scfa::online
   namespace
   {
     constexpr std::size_t kChunk = 16384;
-    /** How long the end of a game keeps trying to get its last bytes out (the Rust client's UPLOAD_FLUSH_TIMEOUT). */
+    /**
+     * How long the end of a game keeps trying to get its last bytes out (the Rust client's UPLOAD_FLUSH_TIMEOUT).
+     */
     constexpr auto kFlushTime = std::chrono::seconds(60);
-    /** How long a stopped relay waits for more from a game that is still sending. */
+    /**
+     * How long a stopped relay waits for more from a game that is still sending.
+     */
     constexpr auto kDrainTime = std::chrono::seconds(1);
     constexpr auto kFirstBackoff = std::chrono::seconds(2);
     constexpr auto kMaxBackoff = std::chrono::seconds(30);
 
-    /** Each upload or live viewer needs its own single-use address. Never log the returned URL. */
+    /**
+     * Each upload or live viewer needs its own single-use address. Never log the returned URL.
+     */
     std::expected<std::string, std::string> ReplayAddress(
       const ReplayRelaySettings& settings,
       const ReplayRelay::TokenSource& tokens
@@ -51,7 +57,8 @@ namespace scfa::online
       if (status != 200 || !answer || answer->String("accessUrl").empty()) {
         return std::unexpected("The FAF user service answered " + std::to_string(status) + " without a replay link.");
       }
-      return answer->String("accessUrl");
+      const std::string url = answer->String("accessUrl");
+      return settings.reachAt ? settings.reachAt(url) : url;
     }
   } // namespace
 

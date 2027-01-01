@@ -167,11 +167,19 @@ if not rawget(getfenv(1), 'UpdateRejoinScreen') then
 end
 
 -- Remastered UI look: the same screen on the design's glass (/scfa/modules/lua/ui/game/rejoinglass.lua), whoever's Lua
--- carries it.
+-- carries it. One more stage is ours: 'spectating', a live game opened with /replay whose first bytes, which come the
+-- spectators' delay late, aren't here yet.
 do
     local OldUpdateRejoinScreen = UpdateRejoinScreen
+    local function Classic(stage, progress)
+        OldUpdateRejoinScreen(stage, progress)
+        local screen = stage == 'spectating' and rawget(getfenv(1), 'RejoinScreen')
+        if screen and screen.text then
+            screen.text:SetText(LOC("<LOC rejoin_0014>Waiting for the game: spectators watch it with a delay"))
+        end
+    end
     function UpdateRejoinScreen(stage, progress)
-        import('/scfa/modules/lua/ui/game/rejoinglass.lua').Show(stage, progress, OldUpdateRejoinScreen)
+        import('/scfa/modules/lua/ui/game/rejoinglass.lua').Show(stage, progress, Classic)
     end
 end
 
@@ -188,6 +196,7 @@ do
         end)
         if head == 0 or head == nil then
             UiScale.OnWindowResized()
+            import('/scfa/modules/lua/ui/launcher/optionspage.lua').OnWindowResized()
             import('/scfa/modules/lua/ui/launcher/battle.lua').KeepHudHidden()
         end
     end
@@ -199,6 +208,17 @@ if not rawget(getfenv(1), 'OnDisplayScaleChanged') then
     function OnDisplayScaleChanged(scale)
         import('/scfa/modules/lua/ui/uiscale.lua').OnDisplayScaleChanged(scale)
     end
+end
+
+-- The engine calls this when its switch for who enlarges the interface changed, also from the command line, whose
+-- commands run after the menus were made.
+function OnEngineUnitsChanged()
+    import('/scfa/modules/lua/ui/uiscale.lua').OnEngineUnitsChanged()
+end
+
+-- The engine calls this when the game's picture has another size, `enlargement` times smaller than the window shows it.
+function OnPictureFitted(width, height, enlargement)
+    import('/scfa/modules/lua/ui/uiscale.lua').OnPictureFitted(width, height, enlargement)
 end
 
 if not DiskGetFileInfo('/lua/ui/game/replay_timeline.lua') then
@@ -251,6 +271,71 @@ if not rawget(getfenv(1), 'OnServerFocusRefused') then
     end
 end
 
+-- Added in our engine implementation (issue #721): a player who doesn't simulate plays from one player's PC, and a
+-- second PC that runs the same game checks what the first one shows. The engine calls this once for a pair of them that
+-- differs: host is the player whose PC the view comes from, other the one whose PC says otherwise.
+if not rawget(getfenv(1), 'OnServerHostsDiffer') then
+    function OnServerHostsDiffer(host, other)
+        LOG('Server game: the view from ' .. tostring(host) .. ' differs from what ' .. tostring(other) .. ' holds')
+        import('/lua/ui/game/textdisplay.lua').PrintToScreen({
+            text = LOCF("<LOC server_game_0003>You see the game of %s's PC. The one on %s's PC differs: one of the two is out of sync.", host, other),
+            size = 18,
+            color = 'ffffd700',
+            duration = 12,
+            location = 'centertop',
+        })
+    end
+end
+
+-- In a game on a game server the match goes on without a player who fell out of it, so no dialog opens: the others read
+-- an announcement about it. `what` is 'lost' (the seat is kept for `seconds`; 0: no
+-- time is told, as the host's own server starts their game again), 'returning', 'back' or 'gone'.
+if not rawget(getfenv(1), 'OnServerPlayerAway') then
+    function OnServerPlayerAway(name, what, seconds)
+        local T = import('/scfa/modules/lua/ui/launcher/lang.lua').T
+        local title, body
+        if what == 'lost' then
+            title = T('%s lost the connection.', name)
+            body = seconds > 0 and T('The match goes on, and the seat is kept for %s.',
+                string.format('%d:%02d', math.floor(seconds / 60), math.mod(seconds, 60)))
+                or T('The match goes on without them.')
+        elseif what == 'returning' then
+            title = T('%s is on the way back.', name)
+        elseif what == 'back' then
+            title = T('%s is back in the game!', name)
+        else
+            title = T('%s didn\'t come back in time.', name)
+            body = T('The match goes on without them.')
+        end
+        LOG('Server game: told the player: ' .. title .. (body and ' ' .. body or ''))
+        import('/lua/ui/game/announcement.lua').CreateAnnouncement(title, nil, body)
+    end
+end
+
+-- The score screen is open, or the server sent the player's score history and it opens now. `stopped`: the match was
+-- ended before it had a result, so an army that still stood hasn't won: the title is "Score".
+local function ScoreScreenTakesOver(stopped)
+    local data = import('/lua/ui/dialogs/hotstats.lua').scoreData
+    local score = import('/lua/ui/dialogs/score.lua')
+    if score.scoreScreenActive then
+        return true
+    end
+    if data and data.interval and data.current and data.history then
+        local army = GetArmiesTable().armiesTable[GetFocusArmy()]
+        LOG('Server game: the server has gone quiet after sending the score; opening the score screen')
+        local result = import('/lua/ui/game/gameresult.lua').ScfaResultOf(GetFocusArmy())
+        local victory = army ~= nil and not army.outOfGame
+        if result == 'victory' or result == 'defeat' then
+            victory = result == 'victory'
+        elseif result == 'draw' or (stopped and not (army and army.outOfGame)) then
+            victory = nil
+        end
+        score.CreateDialog(victory)
+        return true
+    end
+    return false
+end
+
 -- Issue #190: in a game on a game server, the engine calls this with true once the server has sent nothing for 3 s,
 -- and with false when it is heard from again. A server sends a player's score history (Sync.ScoreAccum) when that
 -- player's game is over: their defeat in a game whose defeated players leave, or the game's end. Then the score screen
@@ -266,15 +351,7 @@ if not rawget(getfenv(1), 'OnServerGameQuiet') then
             end
             return
         end
-        local data = import('/lua/ui/dialogs/hotstats.lua').scoreData
-        local score = import('/lua/ui/dialogs/score.lua')
-        if score.scoreScreenActive then
-            return
-        end
-        if data and data.interval and data.current and data.history then
-            local army = GetArmiesTable().armiesTable[GetFocusArmy()]
-            LOG('Server game: the server has gone quiet after sending the score; opening the score screen')
-            score.CreateDialog(army ~= nil and not army.outOfGame)
+        if ScoreScreenTakesOver() then
             return
         end
         for _, client in GetSessionClients() do
@@ -288,6 +365,67 @@ if not rawget(getfenv(1), 'OnServerGameQuiet') then
                 "<LOC server_game_0001>No answer from the game server. The game goes on when it answers again.",
                 "<LOC _Exit>Exit", function() quietDialog = false ExitGame() end,
                 nil, nil, nil, nil, true, nil)
+        end
+    end
+end
+
+-- In a game on a game server, the engine calls this once, when that server is gone for good: it closed the game (`why`,
+-- in its own words) or the link to it couldn't be won back (`why` is empty). `wayBack`: the launcher keeps the match, as
+-- the server may still run it. The match stands still from here on, so all there is left is to leave it.
+if not rawget(getfenv(1), 'OnServerGameLost') then
+    local function WhatHappened(T, why, wayBack)
+        if why == '' then
+            local text = T('The connection to the game server is lost. This match can\'t go on here.')
+            if wayBack then
+                text = text .. ' ' .. T('If it is still running, the launcher shows you the way back.')
+            end
+            return text
+        elseif why == 'the game is done' then
+            return T('The match is over.')
+        end
+        local found, _, organiser = string.find(why, '^stopped by the organiser(.*)$')
+        if found then
+            local _, _, reason = string.find(organiser, '^: (.+)$')
+            return reason and T('The organiser has ended this match: %s', reason)
+                or T('The organiser has ended this match.')
+        end
+        return T('The game server is gone. This match can\'t go on.')
+    end
+    function OnServerGameLost(why, wayBack)
+        OnServerGameQuiet(false) -- its message says that the game goes on when the server answers
+        import('/lua/ui/dialogs/disconnect.lua').DestroyDialog()
+        local stopped = why ~= '' and why ~= 'the game is done'
+        local withScore = ScoreScreenTakesOver(stopped)
+        if withScore and not stopped then
+            return -- the match ended as matches do
+        end
+        local text = WhatHappened(import('/scfa/modules/lua/ui/launcher/lang.lua').T, why, wayBack)
+        LOG('Server game: told the player: ' .. text)
+        local QuickDialog = import('/lua/ui/uiutil.lua').QuickDialog
+        if withScore then
+            -- Over the score screen, which opens in the next frames and has its own way out.
+            ForkThread(function()
+                WaitSeconds(1)
+                QuickDialog(GetFrame(0), text, "<LOC _Ok>OK", nil, nil, nil, nil, nil, true, nil)
+            end)
+            return
+        end
+        QuickDialog(GetFrame(0), text, "<LOC _Exit>Exit", function() ExitGame() end, nil, nil, nil, nil, true, nil)
+    end
+end
+
+-- Escape while a game loads asks whether to leave it (/scfa/modules/lua/ui/game/leaveload.lua).
+do
+    local OldEscapeHandler = EscapeHandler
+    function EscapeHandler()
+        local ok, took = pcall(function()
+            return import('/scfa/modules/lua/ui/game/leaveload.lua').OnEscape()
+        end)
+        if not ok then
+            WARN('LOADING: Escape: ' .. tostring(took))
+        end
+        if not (ok and took) then
+            OldEscapeHandler()
         end
     end
 end

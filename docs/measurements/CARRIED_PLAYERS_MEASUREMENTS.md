@@ -7,6 +7,7 @@ What a game gains when its slow PC doesn't simulate (issue #724), measured on 20
 - **A slow PC no longer sets the game's speed.** Eight players in plain lockstep with one PC that needs 250 ms for a beat ran at 3.99 beats a second for everyone (normal speed is 10). The same players with that PC carried ran at 10.00 beats a second for everyone, with three simulating players and with two.
 - **Orders.** In the slowed-down lockstep game an order showed after 1.7 s (median); with the slow PC carried, a simulating player's order showed after 0.54 s, as in a game of fast PCs, and a carried player's after 0.27 s. The carried figure is lower only because nothing here has a network delay: see "Reading the order delay".
 - **Upload.** In plain lockstep each of the eight players sent 26-30 KB/s. With three simulating players each sent 4.6-5.3 KB/s to the other two, plus about 3 KB/s of views for each carried player it serves; a carried player sent 0.8 KB/s. The game here is light (commanders walking), so the view figure is a floor: [SERVER_NETWORK_MEASUREMENTS.md](SERVER_NETWORK_MEASUREMENTS.md) has what views cost in real games.
+- **What a carried player costs the PC that serves it** (issue #720): the same upload as a server needs, about 53 KB/s in a 30-minute 4v4, and time on the simulation's thread. With about 5,000 units the first carried player adds 66 ms to a beat on a busy server processor of 2017: from 61 to 127 ms, over the 100 ms a beat has at normal speed. With 2,575 units and three carried players a beat takes 67 ms: see "What carrying costs the simulating PC".
 - **Every game stayed in step**: no simulating player reported a checksum mismatch, and the recording of each game played back with none.
 
 ## What ran
@@ -63,6 +64,79 @@ Checked on one Windows PC, x64, with both simulating programs bound to its LAN a
 `tools/netcompare/takeover_windows.py` plays the takeover of [CARRIED_PLAYERS_TAKEOVER.md](../network/CARRIED_PLAYERS_TAKEOVER.md) with this program and no test players. On a Windows server, x64: the seat was taken, the two recordings were the same file and played back with no mismatch; the pause was 12.4 s on a machine that other jobs shared.
 
 Not built yet: the game starting this program by itself, and a lobby that picks who simulates. The programs were started by hand from a match file, as the lab does.
+
+## What carrying costs the simulating PC
+
+Issue #720 asks three things of a PC that simulates for others: how long its beats take with 0, 1, 2 and 3 carried players, whether those players see what a player who simulates sees, and whether its upload per carried player is what a server sends for the same game. Measured on 2026-12-30, a plain build without a stored profile. What the players see and the upload were measured on master as of `f7b04a806`, the simulation's thread on master as of `e4e0076e2`.
+
+### The simulation's thread, beat by beat
+
+**With about 5,000 units one carried player doubles a beat of the PC that simulates: 61 ms on the clock without one, 127 ms with one, so the first adds 66 ms.** A beat has 100 ms at normal speed, so on this processor such a game runs slower for everyone. The second and the third player add little: 5 and 2 ms.
+
+The time is spent on the thread the simulation runs on. Reading the simulation for the views, the units' poses, building the frames, the effects, decals, sounds and paths run there one step after another, after the simulation's own part of the beat (`CViewFrames::OnViewPackets` and `CServerViews::OnViewFrames`). Compressing and sending run on other threads.
+
+A recorded eight-player game with 4,822 to 5,120 units was played from the same point with 0, 1, 2 and 3 connected test players, 3 rounds each. The tables below are the program that a simulating PC starts for its carried players as it starts by default, with no simulation workers (`sim_Workers`), on a Linux server with a Xeon Gold 6144 at 3.5 GHz that other jobs kept busy; a quiet machine was not measured. Every case counts the same 1,181 beats a round, and every run ended with no checksum mismatch.
+
+| Carried players | A beat on the clock, mean ms (each round) | Processor time of the thread, ms | of it the simulation's own part | of it after that part | Beats that need over 100 ms of processor time |
+|---|---|---|---|---|---|
+| 0 | 61 (60, 62, 61) | 56.3 / 66.1 | 51.9 / 60.7 | 4.3 / 5.8 | 51 of 3,543 (1 %) |
+| 1 | 127 (120, 131, 129) | 117.5 / 131.8 | 60.2 / 69.4 | 57.2 / 64.4 | 3,360 (95 %) |
+| 2 | 132 (125, 134, 136) | 122.5 / 137.5 | 60.3 / 69.5 | 62.3 / 69.7 | 3,468 (98 %) |
+| 3 | 134 (128, 135, 138) | 126.8 / 141.5 | 60.2 / 69.2 | 66.8 / 74.8 | 3,481 (98 %) |
+
+Processor time is median and 95 %. It leaves out waits, also the wait for a CPU that another job has, so it is a little below the clock. The simulation's own part takes 8 ms more as soon as one player is carried; why is not traced.
+
+**The limit on this processor lies between 2,600 and 5,000 units.** The same game at an earlier point, with 2,575 units at its start and three carried players, on four logical CPUs of the same busy machine: a beat took 66.6 ms on the clock (median; 95 % under 85.4 ms), and 20 of 880 beats took over 100 ms. That is one round. Unit counts in between were not measured, and no desktop processor was.
+
+Where the time after the simulation's own part goes, mean ms of processor time a beat:
+
+| Step | 1 carried | 2 | 3 |
+|---|---|---|---|
+| changed units and radar contacts, their records | 13.1 | 15.4 | 16.1 |
+| poses of the units | 11.2 | 11.1 | 10.8 |
+| building each view's frame | 4.7 | 7.9 | 11.2 |
+| effects | 6.0 | 5.8 | 5.7 |
+| facts and tables of the units | 4.4 | 4.3 | 4.2 |
+| values all views share, index | 3.1 | 3.2 | 3.2 |
+| paths, decals, orders, the rest | 4.2 | 4.2 | 4.4 |
+| all of them | 46.6 | 51.9 | 55.6 |
+
+About 10 ms of the part after the simulation's own are in none of these steps.
+
+Only building the frames grows clearly with each player. It has to stay in order on one thread, because it gives new units their numbers, and every simulating PC must give the same ones, so that a player can go on with another PC when its own is gone.
+
+**Sharing the other steps among threads is written but not in the game.** With two simulation workers for the changed units, the shared values, the facts and the poses, the thread's processor time fell from 126.8 to 96.3 ms a beat with three carried players, and that of all threads together rose from 171 to 216 ms. Whether a beat gets shorter on the clock was not measured on a quiet machine, so it stays out until it is.
+
+**The dedicated server needs less for the same views.** It spreads this work over its simulation workers, because no player changes away from it. In an earlier series of the same beats, with three workers in both programs (a setting no player's program has), the part after the simulation's own took 31.7 ms on the server and 51.4 ms on a simulating player's PC, for three players with a view each.
+
+A second example with fewer units: the 30-minute game of the next section, with three carried players, one simulation worker and up to about 1,500 units, on the same busy machine. On the clock the simulation's own part took 24.8 ms (median) and the part after it 17.9 ms. With 1,000 units and more, 151 of 7,425 beats took over 100 ms (2 %).
+
+### What the carried players see
+
+One 30-minute 4v4 game on Seton's Clutch, 18,000 beats, with a computer player in each of the four other seats. The simulating player is a `headless --live-match --live-host-listen` process, the three carried players are test players on the same Linux machine. No player gives orders, so the armies that move are the computer players'.
+
+The simulating process kept a copy of the poses each carried player holds and compared them on every beat with those of its own simulation (`--pose-check`): **28,021,740 poses of units compared over 18,000 beats and three players, 0 differ.** No change came for a unit the player had no pose of. Each carried player also checked its whole view 2,551 times against the figure the simulating process sent with it, and none was wrong.
+
+The poses are compared with the simulating PC's own simulation, not with a second game client that runs beside it. A game's simulating PCs all have the same simulation, or the game would report a checksum mismatch.
+
+### Upload per carried player, against the server's
+
+The same game from the same match file, once with the carrying player above and twice with the dedicated server. The simulation was the same in all of them: a digest of its state was equal on each of the 18,001 beats. The match file names the three simulation fixes a server turns on by itself (`ScfaSimFixes`: `SiloLoadsWhilePaused`, `UnitRuleFixes`, `OrderChecks`); without them the two games differ from beat 365 on, because a player's program takes the fixes from the match.
+
+Mean of the same three players, in KB/s at 10 beats a second: the bytes of a beat times ten, since the machine was busy and the games ran a little slower than that.
+
+| Who sends the views | Beats counted | Sent for the first time, compressed | All datagrams | Before compression | Beats a second |
+|---|---|---|---|---|---|
+| simulating player, three carried | 18,000 | 50.0 | 53.0 | 89.1 | 9.94 |
+| server, a view for each player (`--per-player-views`) | 17,997 | 50.1 | 53.5 | 89.1 | 9.71 |
+| server as it starts by default, one view for a team | 17,994 | 50.1 | 53.7 | 89.3 | 9.81 |
+
+**A carried player costs the simulating PC what it costs a server.** Counting what was sent for the first time, the difference is 0.0 % from the server that builds the same kind of view, and 0.2 % from the server's default. So three carried players need about 1.3 Mbit/s of upload on average in this game.
+
+- "All datagrams" adds packet headers, acknowledgements and whatever was sent again. What was sent again is not counted apart; it can't be more than the 3 to 4 KB/s between the two columns.
+- The simulating player sends a figure to check the view with every 2 beats while the view has up to 8,000 records, and every 8 beats after that, as the server does at any size. In this game the views were small for the first 400 beats only: 26 bytes a second for the checks against the server's 23. With small views all the time it is 95 against 24.
+
+What this doesn't show: it is one game, without orders, on one machine with no loss and no delay. A connection that loses packets needs more upload for what is sent again.
 
 ## Over the lobby's links
 

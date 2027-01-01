@@ -91,7 +91,11 @@ namespace scfa::gal
       const HRESULT code
     )
     {
-      throw Error(MakeShortString(file), line, MakeShortString(::scfa::D3DErrorToString(static_cast<long>(code))));
+      const auto message = MakeShortString(::scfa::D3DErrorToString(static_cast<long>(code)));
+      if (code == E_OUTOFMEMORY || code == D3DERR_OUTOFVIDEOMEMORY) {
+        throw OutOfMemory(MakeShortString(file), line, message);
+      }
+      throw Error(MakeShortString(file), line, message);
     }
 
     /**

@@ -87,7 +87,9 @@ final class Tombstone {
         text.append(frame == 0 ? "\n" : "");
     }
 
-    /** As Android prints one: the address in its file, the file, the function, and the file's build. */
+    /**
+     * As Android prints one: the address in its file, the file, the function, and the file's build.
+     */
     private static void frame(ByteBuffer message, StringBuilder text) throws IOException {
         long address = 0;
         String function = "";
@@ -114,7 +116,9 @@ final class Tombstone {
         text.append('\n');
     }
 
-    /** A message's fields, one after another. */
+    /**
+     * A message's fields, one after another.
+     */
     private static final class Fields {
         private final ByteBuffer in;
         int number;

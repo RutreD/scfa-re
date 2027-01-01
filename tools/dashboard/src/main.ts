@@ -36,9 +36,13 @@ const STORE_TOKEN = "scfa-dashboard.token";
 const STORE_THEME = "scfa-dashboard.theme";
 const CONNECT_TIME_MS = 5000;
 const PROBE_MS = 3000;
-/** server-host's port unless its --listen says otherwise. */
+/**
+ * server-host's port unless its --listen says otherwise.
+ */
 const HOST_PORT = 27180;
-/** The control service's port unless its listen says otherwise. */
+/**
+ * The control service's port unless its listen says otherwise.
+ */
 const SERVICE_PORT = 27190;
 
 function readStore(storage: () => Storage, key: string): string {
@@ -133,7 +137,9 @@ function setConnected(on: boolean): void {
   if (!on) brandSub.textContent = BRAND_SUB;
 }
 
-/** Shows the mode on the page: what the navigation and the top bar offer follows it, and the viewer's role. */
+/**
+ * Shows the mode on the page: what the navigation and the top bar offer follows it, and the viewer's role.
+ */
 function showMode(): void {
   document.body.dataset.mode = store.mode;
   document.body.dataset.role = store.mode === "service" ? topRole(service.me) : "admin";
@@ -150,7 +156,9 @@ function defaultUrl(): string {
   return `${location.protocol === "https:" ? "https" : "http"}://${name}:${HOST_PORT}`;
 }
 
-/** Where the control service is when nothing is stored: `VITE_SERVICE_URL`, else this page's machine on its port. */
+/**
+ * Where the control service is when nothing is stored: `VITE_SERVICE_URL`, else this page's machine on its port.
+ */
 function defaultServiceUrl(): string {
   const fromEnv = (import.meta.env.VITE_SERVICE_URL ?? "").trim();
   if (fromEnv !== "") return fromEnv;
@@ -158,7 +166,9 @@ function defaultServiceUrl(): string {
   return `${location.protocol === "https:" ? "https" : "http"}://${name}:${SERVICE_PORT}`;
 }
 
-/** `VITE_HOST_TOKEN`, in the dev server only: a build never carries a token. */
+/**
+ * `VITE_HOST_TOKEN`, in the dev server only: a build never carries a token.
+ */
 function defaultToken(): string {
   return import.meta.env.DEV ? (import.meta.env.VITE_HOST_TOKEN ?? "").trim() : "";
 }
@@ -167,7 +177,9 @@ let kind: Mode = readStore(local, STORE_MODE) === "service" ? "service" : "host"
 const hostUrl = (): string => readStore(local, STORE_URL) || readStore(session, STORE_URL) || defaultUrl();
 const serviceUrl = (): string => readStore(local, STORE_SERVICE_URL) || defaultServiceUrl();
 
-/** The connect form for one kind: its address, and the token only for a host. */
+/**
+ * The connect form for one kind: its address, and the token only for a host.
+ */
 function showKind(next: Mode, fillUrl: boolean): void {
   kind = next;
   for (const input of kindInputs) input.checked = input.value === next;
@@ -244,7 +256,9 @@ const views: Record<string, View> = {
 };
 let current = "";
 const TITLES: Record<string, string> = { overview: "Overview", service: "Overview", lobbies: "Lobbies", create: "Create lobby", queue: "Queue", hosting: "Player hosting", logs: "Logs", metrics: "Metrics", games: "My games", connect: "Connect" };
-/** Views of one host only; through the service they go to the overview. */
+/**
+ * Views of one host only; through the service they go to the overview.
+ */
 const HOST_ONLY = new Set(["queue", "hosting", "logs", "metrics"]);
 
 const connected = (): boolean => (store.mode === "service" ? control !== null && service.me !== null : hostApi !== null);
@@ -260,7 +274,9 @@ function showSection(name: string): void {
   }
 }
 
-/** `#/<view>[/<arg>]`, `#/lobby/<id>[/log|/metrics]`; anything else is the overview. Not connected: the connect view. */
+/**
+ * `#/<view>[/<arg>]`, `#/lobby/<id>[/log|/metrics]`; anything else is the overview. Not connected: the connect view.
+ */
 function route(): void {
   const parts = location.hash.replace(/^#\/?/, "").split("/").map((part) => decodeURIComponent(part));
   const head = parts[0] ?? "";
@@ -325,7 +341,9 @@ function renderHealth(): void {
   );
 }
 
-/** Through the service: the hosts answering, their mean load (organisers see it), the lobbies running. */
+/**
+ * Through the service: the hosts answering, their mean load (organisers see it), the lobbies running.
+ */
 function renderServiceHealth(): void {
   const hosts = service.hosts;
   if (service.me === null) {
@@ -386,7 +404,9 @@ function renderNav(): void {
   );
 }
 
-/** Who is signed in to the service, their role, and signing out. */
+/**
+ * Who is signed in to the service, their role, and signing out.
+ */
 function renderUser(): void {
   const me = service.me;
   topUser.hidden = store.mode !== "service" || me === null;
@@ -479,7 +499,9 @@ function disconnect(): void {
   renderHealth();
 }
 
-/** Why `url` didn't answer as a server-host, for people. */
+/**
+ * Why `url` didn't answer as a server-host, for people.
+ */
 function failure(url: string, error: unknown): { short: string; why: string } {
   if (error instanceof ApiError && error.status === 401) {
     return { short: "Token refused", why: `server-host at ${url} refused the admin token: it is the content of the file its --token-file names.` };
@@ -539,7 +561,9 @@ async function connect(): Promise<void> {
   }
 }
 
-/** Why the control service at `url` didn't answer, for people. */
+/**
+ * Why the control service at `url` didn't answer, for people.
+ */
 function serviceFailure(url: string, error: unknown): string {
   if (error instanceof ApiError && error.status === 404) return `${url} answered, but not as a control service (no /api/v1/health). For one machine's server-host, pick One host above.`;
   if (error instanceof ApiError) return `${url}: ${error.message}`;

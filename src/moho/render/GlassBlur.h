@@ -14,10 +14,14 @@
 
 namespace moho::glass
 {
-  /// frame.fx's BlurWeight, from the middle outwards.
+  /**
+   * frame.fx's BlurWeight, from the middle outwards.
+   */
   constexpr std::array<double, 4> kFrameBlurWeights{0.199471, 0.176033, 0.120985, 0.102734};
 
-  /// The reads of the blur's pass on one side of the middle, in texels from it, and their weights.
+  /**
+   * The reads of the blur's pass on one side of the middle, in texels from it, and their weights.
+   */
   struct Reads
   {
     double middle = 0;
@@ -25,7 +29,9 @@ namespace moho::glass
     std::array<double, 3> weight{};
   };
 
-  /// frame.fx's kernel blurred by itself, two neighbouring texels to a read.
+  /**
+   * frame.fx's kernel blurred by itself, two neighbouring texels to a read.
+   */
   [[nodiscard]] constexpr Reads BlurReads()
   {
     const auto weightAt = [](const int texel) {
@@ -50,15 +56,19 @@ namespace moho::glass
     return reads;
   }
 
-  /// The part of a picture that `GlassQuarterPS` reads: its share of the picture's width and height, and the last place
-  /// in it, the middle of its last pixels. The whole picture ends with the sampler's own clamp.
+  /**
+   * The part of a picture that `GlassQuarterPS` reads: its share of the picture's width and height, and the last place
+   * in it, the middle of its last pixels. The whole picture ends with the sampler's own clamp.
+   */
   struct PicturePart
   {
     std::array<float, 2> share{1.0f, 1.0f};
     std::array<float, 2> last{1.0f, 1.0f};
   };
 
-  /// The top left `width` x `height` pixels of a picture of `fullWidth` x `fullHeight`.
+  /**
+   * The top left `width` x `height` pixels of a picture of `fullWidth` x `fullHeight`.
+   */
   [[nodiscard]] constexpr PicturePart TopLeftPart(
     const int width,
     const int height,
@@ -76,7 +86,9 @@ namespace moho::glass
     };
   }
 
-  /// Entry points: `GlassVS` (one full-screen triangle), `GlassQuarterPS` and `GlassBlurPS`.
+  /**
+   * Entry points: `GlassVS` (one full-screen triangle), `GlassQuarterPS` and `GlassBlurPS`.
+   */
   inline constexpr char kGlassSource[] = R"hlsl(
 cbuffer GlassConstants : register(b0)
 {

@@ -17,14 +17,18 @@
  */
 namespace moho::kept
 {
-  /** What the file's header says of a game beside what its recording holds. */
+  /**
+   * What the file's header says of a game beside what its recording holds.
+   */
   struct Game
   {
     std::string uid;         ///< FAF's game number, digits only
     std::string login;       ///< the player who recorded it
     std::string featuredMod; ///< FAF's name for it, as "fafdevelop": it chooses the files the replay plays on
     bool whole = true;       ///< false when the launcher stopped reading before the game had closed the recording
-    /** The game as FAF's lobby last described it, with its age at the end of the recording (WatchedGame::Get). */
+    /**
+     * The game as FAF's lobby last described it, with its age at the end of the recording (WatchedGame::Get).
+     */
     std::optional<scfa::online::FafGame> listed;
   };
 

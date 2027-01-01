@@ -24,7 +24,9 @@
 
 namespace platform::posix::xact_detail
 {
-  // The pointee of a two-argument C function's second parameter.
+  /**
+   * The pointee of a two-argument C function's second parameter.
+   */
   template <typename Function>
   struct SecondParameter;
   template <typename Result, typename First, typename Second>
@@ -36,13 +38,17 @@ namespace platform::posix::xact_detail
 
 using XACT_FILEIO_CALLBACKS = FACTFileIOCallbacks;
 using XACT_NOTIFICATION_CALLBACK = FACTNotificationCallback;
-// The structure FACTAudioEngine_Initialize takes (XACT's own name for it is the alias).
+/**
+ * The structure FACTAudioEngine_Initialize takes (XACT's own name for it is the alias).
+ */
 using XACT_RUNTIME_PARAMETERS =
   platform::posix::xact_detail::SecondParameter<decltype(&FACTAudioEngine_Initialize)>::type;
 using XACT_STREAMING_PARAMETERS = FACTStreamingParameters;
 using XACT_NOTIFICATION_DESCRIPTION = FACTNotificationDescription;
 using XACT_NOTIFICATION = FACTNotification;
-// XACT 3's interface types, which the engine names only as opaque identities in notifications.
+/**
+ * XACT 3's interface types, which the engine names only as opaque identities in notifications.
+ */
 using IXACT3SoundBank = FACTSoundBank;
 using IXACT3WaveBank = FACTWaveBank;
 using IXACT3Cue = FACTCue;

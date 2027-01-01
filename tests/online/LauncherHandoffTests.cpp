@@ -8,6 +8,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -29,7 +30,9 @@ namespace
     return parsed ? *parsed : scfa::online::JsonNode{};
   }
 
-  /** A stand-in launcher: listens on 127.0.0.1, takes one game, reads and writes whole lines. */
+  /**
+   * A stand-in launcher: listens on 127.0.0.1, takes one game, reads and writes whole lines.
+   */
   class FakeLauncher
   {
   public:
@@ -55,7 +58,9 @@ namespace
       return mGame != net::kInvalidSocket;
     }
 
-    /** The next line the game sent; empty after 5 s or when it closed. */
+    /**
+     * The next line the game sent; empty after 5 s or when it closed.
+     */
     std::string Line()
     {
       const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
@@ -245,6 +250,65 @@ TEST(
   EXPECT_FALSE(handoff.Connected());
   EXPECT_FALSE(handoff.FreshToken(std::chrono::milliseconds(100)).has_value());
   handoff.Stop();
+}
+
+/**
+ * The handoff that tools/handoff is tested with too (tests/samples/README.md).
+ */
+TEST(
+  LauncherHandoff,
+  TheSampleOfTheToolsIsWhatTheGameSendsAndTakes
+)
+{
+  std::vector<std::string> fromGame;
+  std::vector<std::string> fromLauncher;
+  std::ifstream sample(std::string(SCFA_SAMPLES_DIR) + "/launcher-handoff.txt");
+  for (std::string line; std::getline(sample, line);) {
+    if (line.starts_with("> ")) {
+      fromGame.push_back(line.substr(2));
+    } else if (line.starts_with("< ")) {
+      fromLauncher.push_back(line.substr(2));
+    }
+  }
+  ASSERT_EQ(fromGame.size(), 3u);
+  ASSERT_EQ(fromLauncher.size(), 2u);
+
+  FakeLauncher launcher;
+  ASSERT_NE(launcher.port, 0);
+  std::vector<std::string> sent;
+  std::thread side([&] {
+    ASSERT_TRUE(launcher.Accept());
+    for (const std::string& answer : fromLauncher) {
+      sent.push_back(launcher.Line());
+      launcher.Send(answer);
+    }
+    sent.push_back(launcher.Line());
+  });
+  scfa::online::LauncherHandoff handoff;
+  const auto intent = handoff.Start(
+    launcher.port,
+    Parse(fromGame[0].c_str()).String("nonce"),
+    Parse(fromGame[0].c_str()).String("version"),
+    std::chrono::seconds(5)
+  );
+  const std::string first = handoff.Token();
+  const auto fresh = intent ? handoff.FreshToken(std::chrono::seconds(5)) : std::unexpected(intent.error());
+  handoff.Report("signed_in", "Alpha");
+  if (!intent || !fresh) {
+    handoff.Stop(); // the launcher's side then reads the end
+  }
+  side.join();
+  ASSERT_TRUE(intent.has_value()) << intent.error();
+  EXPECT_EQ(sent, fromGame);
+  EXPECT_EQ(first, "first-token");
+  EXPECT_EQ(fresh.value_or(""), "second-token");
+  EXPECT_EQ(intent->kind, HandoffIntent::Kind::Host);
+  EXPECT_EQ(intent->title, "1v1 no rush");
+  EXPECT_EQ(intent->map, "scmp_009");
+  EXPECT_EQ(intent->mod, "faf");
+  EXPECT_EQ(intent->visibility, "friends");
+  EXPECT_EQ(intent->password, "secret");
+  EXPECT_EQ(intent->files, "fafdevelop");
 }
 
 TEST(

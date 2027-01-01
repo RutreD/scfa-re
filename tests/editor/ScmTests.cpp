@@ -11,7 +11,9 @@ namespace scfa::editor
 {
   namespace
   {
-    // A unit cube: 8 positions, 4 texture corners, 6 normals, 6 quads.
+    /**
+     * A unit cube: 8 positions, 4 texture corners, 6 normals, 6 quads.
+     */
     const char* const kCube = "# a cube\n"
                               "v -1 -1 -1\nv 1 -1 -1\nv 1 1 -1\nv -1 1 -1\nv -1 -1 1\nv 1 -1 1\nv 1 1 1\nv -1 1 1\n"
                               "vt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\n"

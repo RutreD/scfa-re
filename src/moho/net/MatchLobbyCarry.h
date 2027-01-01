@@ -23,7 +23,9 @@ namespace moho
   struct CMessage;
   struct SSimulateLaunch;
 
-  /** What a lobby's launch is for this PC. */
+  /**
+   * What a lobby's launch is for this PC.
+   */
   enum class ECarryLaunch : std::uint8_t
   {
     Plain,   ///< every PC simulates, as in any P2P game; `why` says so when the players should read it
@@ -44,16 +46,24 @@ namespace moho
   public:
     explicit CMatchLobbyCarry(CMatchLobby& lobby);
 
-    /// A link to `peer` was just established: this game tells it its offer.
+    /**
+     * A link to `peer` was just established: this game tells it its offer.
+     */
     void PeerEstablished(const SPeer& peer);
 
-    /// Takes a peer's `LOBMSG_PeerFeatures` when it is an offer or the host's plan. @return Whether it was one.
+    /**
+     * Takes a peer's `LOBMSG_PeerFeatures` when it is an offer or the host's plan. @return Whether it was one.
+     */
     [[nodiscard]] bool Receive(const SPeer& peer, CMessage& message);
 
-    /// Each pull of the lobby: the host's game plans anew when its players or what they told changed.
+    /**
+     * Each pull of the lobby: the host's game plans anew when its players or what they told changed.
+     */
     void Frame();
 
-    /** At launch, with the lobby's game config: this PC's part in a game with carried players, if it is one. */
+    /**
+     * At launch, with the lobby's game config: this PC's part in a game with carried players, if it is one.
+     */
     [[nodiscard]] ECarryLaunch TakeLaunch(const LuaPlus::LuaObject& config, SSimulateLaunch& out, std::string& why);
 
     [[nodiscard]] const SCarryPlan& Plan() const noexcept
@@ -61,8 +71,10 @@ namespace moho
       return mPlan;
     }
 
-    /// The host's choice in the lobby's game options: on turns the mode on for this lobby, as `net_CarriedPlayers`
-    /// does for every lobby this PC hosts.
+    /**
+     * The host's choice in the lobby's game options: on turns the mode on for this lobby, as `net_CarriedPlayers`
+     * does for every lobby this PC hosts.
+     */
     void SetHostChoice(
       bool on
     ) noexcept
@@ -70,8 +82,21 @@ namespace moho
       mHostChoice = on;
     }
 
-    /// The plan as the lobby's script reads it (`CLobby:GetCarryPlan`): `on`, `active`, `text`, `reason`, `overLinks`
-    /// and `players`, by player id: `simulates` with the ids it `carries`, or `carriedBy`.
+    /**
+     * The host's game option Crash Protection: every PC simulates in a program of its own, also when nobody is
+     * carried.
+     */
+    void SetHostChoiceOwnPrograms(
+      const bool on
+    ) noexcept
+    {
+      mHostChoiceOwnPrograms = on;
+    }
+
+    /**
+     * The plan as the lobby's script reads it (`CLobby:GetCarryPlan`): `on`, `active`, `text`, `reason`, `overLinks`
+     * and `players`, by player id: `simulates` with the ids it `carries`, or `carriedBy`.
+     */
     [[nodiscard]] LuaPlus::LuaObject PlanToLua(LuaPlus::LuaState* state) const;
 
   private:
@@ -82,6 +107,7 @@ namespace moho
     [[nodiscard]] std::string AddressOf(std::int32_t uid) const;
     [[nodiscard]] bool LinksRelayed() const;
     void RefreshOwnOffer();
+    void TellWithoutProgram();
 
     CMatchLobby& mLobby;
     bool mOff = false; // a game server's lobby
@@ -89,11 +115,21 @@ namespace moho
     std::map<std::int32_t, SCarryOffer> mOffers; // by player, as each one's game told this game
     std::vector<SCarryLobbyPlayer> mPlannedFor;  // the host: what the last plan was made from
     bool mPlannedEnabled = false;
-    bool mHostChoice = false; // the host: the lobby's game option turned the mode on
+    bool mPlannedOwnPrograms = false;
+    bool mHostChoice = false;            // the host: the lobby's game option turned the mode on
+    bool mHostChoiceOwnPrograms = false; // the host: the game option Crash Protection, as net_OwnPrograms
     bool mPlanned = false;
+    /**
+     * The host: players whose games can't run the Crash Protection it asked for, since when, and whom it told of.
+     */
+    std::vector<std::int32_t> mWithoutProgram;
+    std::chrono::steady_clock::time_point mWithoutProgramSince{};
+    std::vector<std::int32_t> mToldWithoutProgram;
     SCarryPlan mPlan;
-    /// Link offers of other PCs' simulating programs that came while this game was still in its lobby: (from,
-    /// number and text). The game takes them over at its own launch.
+    /**
+     * Link offers of other PCs' simulating programs that came while this game was still in its lobby: (from,
+     * number and text). The game takes them over at its own launch.
+     */
     std::vector<std::pair<std::int32_t, std::vector<char>>> mEarlySignals;
     std::chrono::steady_clock::time_point mOfferCheckedAt{}; // when this PC's own offer was last read again
   };

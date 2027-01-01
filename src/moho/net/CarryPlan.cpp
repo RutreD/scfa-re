@@ -34,7 +34,9 @@ namespace moho
       out.insert(out.end(), text.begin(), text.begin() + static_cast<std::ptrdiff_t>(size));
     }
 
-    /** Reads from a payload; `ok` stays false once a read went past its end. */
+    /**
+     * Reads from a payload; `ok` stays false once a read went past its end.
+     */
     struct SReader
     {
       const char* at;
@@ -134,7 +136,10 @@ namespace moho
     return 0;
   }
 
-  SCarryPlan MakeCarryPlan(
+  /**
+   * The plan with somebody carried, or the plain one with the reason why nobody is.
+   */
+  [[nodiscard]] static SCarryPlan PlanCarried(
     const std::span<const SCarryLobbyPlayer> players,
     const SCarryRules& rules,
     const std::uint32_t id,
@@ -186,10 +191,67 @@ namespace moho
     return plan;
   }
 
-  // The bits of an offer's last byte.
+  /**
+   * Whether a game that carries nobody travels over the lobby's links. Alone there is nobody to link to.
+   */
+  [[nodiscard]] static bool ProgramsOverLinks(
+    const std::span<const SCarryLobbyPlayer> players,
+    const SCarryRules& rules
+  )
+  {
+    return players.size() > 1u &&
+      (rules.tunnel == 2 || std::ranges::any_of(players, [](const SCarryLobbyPlayer& player) {
+      return player.offer.relayed;
+    }));
+  }
+
+  std::vector<std::int32_t> WithoutOwnProgram(
+    const std::span<const SCarryLobbyPlayer> players,
+    const SCarryRules& rules
+  )
+  {
+    // The lobby's links end with the window. A game over them outlives it only by links of the programs' own.
+    const bool overLinks = ProgramsOverLinks(players, rules);
+    std::vector<std::int32_t> without;
+    for (const SCarryLobbyPlayer& player : players) {
+      const SCarryOffer& offer = player.offer;
+      const bool can = player.announced && offer.ownPrograms && offer.canSimulate && offer.port != 0u &&
+        (!overLinks || (rules.tunnel != 0 && offer.overLinks && offer.programLinks));
+      if (!can) {
+        without.push_back(player.uid);
+      }
+    }
+    return without;
+  }
+
+  SCarryPlan MakeCarryPlan(
+    const std::span<const SCarryLobbyPlayer> players,
+    const SCarryRules& rules,
+    const std::uint32_t id,
+    std::string (*const makeToken)()
+  )
+  {
+    SCarryPlan plan = PlanCarried(players, rules, id, makeToken);
+    if (plan.Active() || !rules.ownPrograms || !WithoutOwnProgram(players, rules).empty()) {
+      return plan;
+    }
+    plan.reason = ECarryReason::OwnPrograms;
+    plan.tunnel = ProgramsOverLinks(players, rules);
+    for (const SCarryLobbyPlayer& player : players) {
+      plan.simulating.push_back({player.uid, player.offer.port});
+      plan.tokens[player.uid] = makeToken();
+    }
+    return plan;
+  }
+
+  /**
+   * The bits of an offer's last byte.
+   */
   constexpr std::uint8_t kOfferCanSimulate = 1u;
   constexpr std::uint8_t kOfferRelayed = 2u;
   constexpr std::uint8_t kOfferOverLinks = 4u;
+  constexpr std::uint8_t kOfferOwnPrograms = 8u;
+  constexpr std::uint8_t kOfferProgramLinks = 16u;
 
   std::vector<char> WriteCarryOffer(
     const SCarryOffer& offer
@@ -203,7 +265,8 @@ namespace moho
       out,
       static_cast<std::uint8_t>(
         (offer.canSimulate ? kOfferCanSimulate : 0u) | (offer.relayed ? kOfferRelayed : 0u) |
-        (offer.overLinks ? kOfferOverLinks : 0u)
+        (offer.overLinks ? kOfferOverLinks : 0u) | (offer.ownPrograms ? kOfferOwnPrograms : 0u) |
+        (offer.programLinks ? kOfferProgramLinks : 0u)
       )
     );
     return out;
@@ -224,6 +287,8 @@ namespace moho
     offer.canSimulate = (flags & kOfferCanSimulate) != 0u;
     offer.relayed = (flags & kOfferRelayed) != 0u;
     offer.overLinks = (flags & kOfferOverLinks) != 0u;
+    offer.ownPrograms = (flags & kOfferOwnPrograms) != 0u;
+    offer.programLinks = (flags & kOfferProgramLinks) != 0u;
     if (!reader.ok) {
       return false;
     }
@@ -275,7 +340,7 @@ namespace moho
     SCarryPlan plan;
     plan.id = reader.Take<std::uint32_t>();
     const std::uint8_t reason = reader.Take<std::uint8_t>();
-    if (reason > static_cast<std::uint8_t>(ECarryReason::LinksRelayed)) {
+    if (reason > static_cast<std::uint8_t>(ECarryReason::OwnPrograms)) {
       return false;
     }
     plan.reason = static_cast<ECarryReason>(reason);
@@ -305,8 +370,12 @@ namespace moho
     if (reader.left > 0u) {
       plan.tunnel = (reader.Take<std::uint8_t>() & 1u) != 0u;
     }
-    // A plan with carried players names a simulating host for each, and at least two simulating players with ports.
-    if (plan.Active()) {
+    // A plan with programs names at least two simulating players with ports (a host alone tells nobody), carries
+    // somebody or says that it doesn't, and has a simulating host for each carried player.
+    if (plan.Active() || plan.Carries()) {
+      if (plan.Carries() == (plan.reason == ECarryReason::OwnPrograms)) {
+        return false;
+      }
       if (plan.simulating.size() < 2u) {
         return false;
       }
@@ -331,7 +400,7 @@ namespace moho
     void* const context
   )
   {
-    if (!plan.Active()) {
+    if (!plan.Carries()) {
       return std::string("Every PC simulates this game: ") + CarryReasonText(plan.reason) + ".";
     }
     std::string text = "Simulating:";

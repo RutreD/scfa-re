@@ -10,6 +10,15 @@
 #include <pthread.h>
 #endif
 
+/**
+ * GUARDED(platform): all of this file: a lock lets one thread through at a time.
+ * - **Place:** https://github.com/Draiget/scfa-re/blob/master/docs/platforms/order/threads-and-memory.md#locks
+ * - **Differs:** Windows has the critical section, Linux, macOS and Android have the mutex of pthread.
+ * - **Right:** the thread that holds a lock may take it again, and a wait gives back all that it holds.
+ * - **Use:** fa::mutex, fa::recursive_mutex and fa::condition in what the original game locks, std::mutex elsewhere.
+ * - **Never:** a CRITICAL_SECTION or a pthread_mutex_t of its own.
+ * - **Test:** LegacyThread.MutexOwnerMayLockAgain, LegacyThread.RecursiveWaitReleasesEveryLevelAndRestoresThem
+ */
 namespace fa
 {
   /**
@@ -26,7 +35,9 @@ namespace fa
   public:
     using scoped_lock = std::unique_lock<mutex>;
 
-    /** What a condition wait keeps of the lock while it sleeps: nothing for a plain mutex. */
+    /**
+     * What a condition wait keeps of the lock while it sleeps: nothing for a plain mutex.
+     */
     struct cv_state
     {};
 
@@ -38,12 +49,18 @@ namespace fa
 
     void lock();
     void unlock();
-    /** Takes the lock when it is free and says so; never waits. Added in our engine implementation. */
+    /**
+     * Takes the lock when it is free and says so; never waits. Added in our engine implementation.
+     */
     [[nodiscard]] bool try_lock();
 
-    /** Before a condition wait: on Windows the lock is released here; on POSIX pthread_cond_wait releases it. */
+    /**
+     * Before a condition wait: on Windows the lock is released here; on POSIX pthread_cond_wait releases it.
+     */
     void begin_wait(cv_state& state);
-    /** After a condition wait: takes the lock back where begin_wait released it. */
+    /**
+     * After a condition wait: takes the lock back where begin_wait released it.
+     */
     void end_wait(cv_state& state);
 
 #if !SCFA_PLATFORM_WINDOWS
@@ -74,7 +91,9 @@ namespace fa
   public:
     using scoped_lock = std::unique_lock<recursive_mutex>;
 
-    /** The owner's lock count, kept across a condition wait. */
+    /**
+     * The owner's lock count, kept across a condition wait.
+     */
     struct cv_state
     {
       unsigned long count = 0;

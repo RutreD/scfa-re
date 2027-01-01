@@ -19,13 +19,17 @@
 
 #include "NanSignRule.h"
 #include "platform/NanSign.h"
+#include "moho/math/Quaternion.h"
 #include "moho/math/Simd.h"
+#include "moho/math/Vector3.h"
 
 namespace
 {
   using namespace nan_sign_tests;
 
-  // Each is a call, so that the processor computes and takes the operands in this order.
+  /**
+   * Each is a call, so that the processor computes and takes the operands in this order.
+   */
   [[nodiscard, gnu::noinline]] float Sum(
     float a,
     float b
@@ -107,7 +111,9 @@ namespace
 
   constexpr std::uint32_t kSign = 0x80000000u;
 
-  /// What each gives on x86, in the bits.
+  /**
+   * What each gives on x86, in the bits.
+   */
   struct Operation
   {
     const char* name;
@@ -146,8 +152,10 @@ namespace
     {"(-0 - a) * b", ProductOfMinus, OnPc},
   }};
 
-  /// Of two NaNs the first operand goes on, and a compiler may swap the operands: so which one it is differs from build
-  /// to build, on PCs too, and no test can say it.
+  /**
+   * Of two NaNs the first operand goes on, and a compiler may swap the operands: so which one it is differs from build
+   * to build, on PCs too, and no test can say it.
+   */
   [[nodiscard]] bool TwoNaNs(
     const std::uint32_t a,
     const std::uint32_t b
@@ -177,8 +185,10 @@ namespace
     }
   }
 
-  // The engine computes on with a NaN for many operations before a gate, and one wrong sign on the way would show
-  // there. The last sum of all bits is the one of an x86-64 processor.
+  /**
+   * The engine computes on with a NaN for many operations before a gate, and one wrong sign on the way would show
+   * there. The last sum of all bits is the one of an x86-64 processor.
+   */
   TEST(
     NanSign,
     LongChainsOfOperationsLeaveWithTheBitsOfAPc
@@ -221,7 +231,9 @@ namespace
     EXPECT_EQ(sum, 0x4DD396E46D6B6CA5u) << std::format("the sum is {:016X}", sum);
   }
 
-  // Four lanes at once give what platform::Abs gives for each.
+  /**
+   * Four lanes at once give what platform::Abs gives for each.
+   */
   TEST(
     NanSign,
     TheSizesOfFourLanesAreThoseOfOne
@@ -237,7 +249,48 @@ namespace
     }
   }
 
-  // For a number platform::Minus is the minus, a zero's sign included.
+  /**
+   * The minus of a vector is the original's subtraction in each lane, which leaves a NaN its sign.
+   */
+  TEST(
+    NanSign,
+    TheMinusOfAVectorIsThatOfEachLane
+  )
+  {
+    for (const std::uint32_t a : kNumbers) {
+      const float x = std::bit_cast<float>(a);
+      const float lanes[4] = {x, 1.0f, std::bit_cast<float>(a ^ kSign), -2.0f};
+      float turned[4];
+      moho::math::simd::Store4(turned, moho::math::simd::Neg(moho::math::simd::Load4(lanes)));
+      const moho::math::Vector3f vector = -moho::math::Vector3f(lanes[0], lanes[1], lanes[2]);
+      const moho::math::Quaternionf quaternion = -moho::math::Quaternionf(lanes[0], lanes[1], lanes[2], lanes[3]);
+      const float all[] = {
+        turned[0],
+        turned[1],
+        turned[2],
+        turned[3],
+        vector.x,
+        vector.y,
+        vector.z,
+        lanes[3],
+        quaternion.w,
+        quaternion.x,
+        quaternion.y,
+        quaternion.z
+      };
+      for (int i = 0; i < 12; ++i) {
+        const float expected = i == 7 ? lanes[3] : platform::Minus(lanes[i % 4]);
+        EXPECT_EQ(Bits(all[i]), Bits(expected)) << std::format("{:08X} value {}", a, i);
+      }
+      if (std::isnan(x)) {
+        EXPECT_EQ(Bits(turned[0]), a);
+      }
+    }
+  }
+
+  /**
+   * For a number platform::Minus is the minus, a zero's sign included.
+   */
   TEST(
     NanSign,
     MinusTurnsEveryNumber
@@ -253,7 +306,9 @@ namespace
     }
   }
 
-  // Each number comes back from a gate as it went in, one by one and in a structure.
+  /**
+   * Each number comes back from a gate as it went in, one by one and in a structure.
+   */
   TEST(
     NanSign,
     TheGatesGiveBackWhatTheyTook
@@ -274,7 +329,9 @@ namespace
     EXPECT_EQ(Bits(platform::NanToPc(static_cast<float>(platform::kInvalidResult))), 0xFFC00000u);
   }
 
-  /** The tests that read the source, for a program that runs away from it (android-sim.yml). */
+  /**
+   * The tests that read the source, for a program that runs away from it (android-sim.yml).
+   */
   class NanSignSource : public ::testing::Test
   {
   protected:
@@ -286,7 +343,9 @@ namespace
     }
   };
 
-  /** The lines of the files below `folders` that `wrong` finds and `right` does not, comments left out. */
+  /**
+   * The lines of the files below `folders` that `wrong` finds and `right` does not, comments left out.
+   */
   [[nodiscard]] std::string LinesWith(
     const std::initializer_list<const char*> folders,
     const std::regex& wrong,
@@ -403,6 +462,73 @@ namespace
     ) << "Use Abs, CopySign or SignBit of src/platform/NanSign.h: on ARM64 a NaN has the opposite sign of a PC's.";
   }
 
+  /**
+   * The compiler makes a turned sign of `-0.0f - x` and of `x * -1.0f`, where the original computes and a NaN keeps its
+   * sign (https://github.com/Draiget/scfa-re/issues/986). A plain `-x` stays where the original turns the sign itself.
+   */
+  TEST_F(
+    NanSignSource,
+    TheSimulationWritesTheOriginalsMinus
+  )
+  {
+    EXPECT_EQ(
+      LinesWith(
+        {"src/moho", "src/scfa/core", "src/lua", "src/legacy", "src/server", "src/remote"},
+        std::regex(R"((-0\.0f? *- *[A-Za-z_(])|([*/]=? *-1\.0f?\b)|(-1\.0f? *\*))"),
+        std::regex("^$"),
+        {"-0.0", "-1.0"},
+        {"/moho/app/", "/moho/mesh/", "/moho/render/", "/moho/terrain/", "/moho/ui/"} // what is only drawn
+      ),
+      ""
+    ) << "Use platform::Minus (src/platform/NanSign.h), or the minus of the vector types, which does the same.";
+  }
+
+  /**
+   * A plain `-x` turns the sign of a NaN too. It is right where the original turns the sign itself, which takes a look
+   * at its code: each of those is in the list, beside whole numbers, whose names are there as well.
+   */
+  TEST_F(
+    NanSignSource,
+    EachPlainMinusOfTheSimulationIsKnown
+  )
+  {
+    const std::regex wrong(
+      R"((^|[=(,?:{<>|&*/+[]|return) *-(?!k[A-Z]|std::numeric_limits|scfa::pInf|FLT_MAX|MAX_WBITS)[A-Za-z_(])"
+    );
+    const std::regex known(
+      // the sign turned by the original
+      R"(-(pitch|mPitch)\) \* kHalfScale|= -fa::atan2|= -fa::sin\(pitch\)|^ *-fa::sin\(elevationAngle\),|, -thighRoll\))"
+      R"(|CopySign\(mAccel, -speed\)|atan2\(-boneAxis\.x|FRand\(-(jitter|maxZigZag|halfRange[XYZ]),)"
+      R"(|\{-sh, 0\.0f, ch\}|cp, -sp\}|\{cr, -sr,|-(zLane|xLane);)"
+      // the minus of a vector, which is the original's
+      R"(|bestAxis = -bestAxis;|Direction\((lhs|rhs), -bestAxis\)|relativeOrientation = -relativeOrientation;)"
+      // compared, drawn, printed or made a whole number: the sign of a NaN goes no further
+      R"(|< -Extent\[i\]|\? -[xz][12] : |-gravity\.y\)|step\.x, -step\.z\)|-direction\.x \* kCommand|-finalWidth)"
+      R"(|return -static_cast<double>\(gSkewClock|, -simDriver->GetSimSpeed\(\)|^ *return -\(?t[xyz]|, -x\);)"
+      R"(|r\.r\[3\]\.[xyz] = -\()"
+      // whole numbers, and a text
+      R"(|-(radius|step|newStep|ring|border|amount|bitDelta|retCount)\b|-\((resumeArgCount|signedSeconds|totalSeconds) \+ 1|\(-below\))"
+    );
+    EXPECT_EQ(
+      LinesWith(
+        {"src/moho/ai",      "src/moho/animation",     "src/moho/collision",
+         "src/moho/command", "src/moho/console",       "src/moho/containers",
+         "src/moho/debug",   "src/moho/effects",       "src/moho/entity",
+         "src/moho/math",    "src/moho/misc",          "src/moho/net",
+         "src/moho/path",    "src/moho/projectile",    "src/moho/resource",
+         "src/moho/script",  "src/moho/serialization", "src/moho/sim",
+         "src/moho/task",    "src/moho/unit"},
+        wrong,
+        known,
+        {"-"},
+        {"/math/x87/", "/math/X87", "/math/Libm", "/math/GeomQueries.cpp"}
+        // the x87 processor and libraries, checked apart
+      ),
+      ""
+    ) << "Look at what the original does here. Where it subtracts from -0.0 or multiplies by -1.0: platform::Minus "
+         "(src/platform/NanSign.h). Where it turns the sign: a row in this list.";
+  }
+
   TEST_F(
     NanSignSource,
     EachNumberOfAScriptComesThroughAGate
@@ -419,7 +545,9 @@ namespace
       << "A number that is read from a script needs platform::NanFromPc, best through the functions of Lua.";
   }
 
-  // The server's messages and the sums of its records.
+  /**
+   * The server's messages and the sums of its records.
+   */
   TEST_F(
     NanSignSource,
     EachFloatOfAServersMessageComesThroughAGate
@@ -447,8 +575,10 @@ namespace
     ) << "Use FloatToWire and FloatFromWire of src/remote/wire/WireFloat.h.";
   }
 
-  // Files that are used in place or copied whole. BinaryReader and BinaryWriter need no rule: they take no float and no
-  // structure by its bytes (tests/core/BinaryIoTests.cpp).
+  /**
+   * Files that are used in place or copied whole. BinaryReader and BinaryWriter need no rule: they take no float and no
+   * structure by its bytes (tests/core/BinaryIoTests.cpp).
+   */
   TEST_F(
     NanSignSource,
     EachFloatOfAFileComesThroughAGate

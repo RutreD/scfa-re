@@ -18,9 +18,11 @@ namespace scfa::remote
 {
   namespace
   {
-    // The SCA header fields `CAnimationManipulator` reads (its `AnimationClipHeader`, CAnimationManipulator.cpp):
-    // the frame count, the length, the track count and the bone name table's offset, read out of the loaded file's
-    // bytes.
+    /**
+     * The SCA header fields `CAnimationManipulator` reads (its `AnimationClipHeader`, CAnimationManipulator.cpp):
+     * the frame count, the length, the track count and the bone name table's offset, read out of the loaded file's
+     * bytes.
+     */
     struct SClip
     {
       std::uint32_t frames = 0;
@@ -44,8 +46,10 @@ namespace scfa::remote
       return clip;
     }
 
-    // Frame `index`'s keys, as `CAnimationManipulator`'s `AnimationFrameKeys`: after the 28-byte root transform,
-    // each frame is an 8-byte prefix and one 28-byte key per track.
+    /**
+     * Frame `index`'s keys, as `CAnimationManipulator`'s `AnimationFrameKeys`: after the 28-byte root transform,
+     * each frame is an 8-byte prefix and one 28-byte key per track.
+     */
     [[nodiscard]] const moho::SScaAnimKey* FrameKeys(
       const moho::RScaResource& resource,
       const std::uint32_t tracks,
@@ -57,8 +61,10 @@ namespace scfa::remote
         resource.mEnd + sizeof(moho::SScaAnimDataHeader) + static_cast<std::size_t>(index) * stride;
       return reinterpret_cast<const moho::SScaAnimKey*>(frame + 8);
     }
-    // The two frames around `time` and the blend between them, as
-    // `ManipulatorUpdate` picks them.
+    /**
+     * The two frames around `time` and the blend between them, as
+     * `ManipulatorUpdate` picks them.
+     */
     struct SFramePick
     {
       const moho::SScaAnimKey* keys0 = nullptr;
@@ -94,8 +100,10 @@ namespace scfa::remote
       return pick;
     }
 
-    // One track's key between the picked frames: either frame within 0.001 of it, else the
-    // blend.
+    /**
+     * One track's key between the picked frames: either frame within 0.001 of it, else the
+     * blend.
+     */
     [[nodiscard]] moho::VTransform KeyAt(
       const SFramePick& pick,
       const std::uint32_t t
@@ -125,7 +133,9 @@ namespace scfa::remote
       return key;
     }
 
-    // A relative track's key against the bone's rest transform, its offset at the pose's scale.
+    /**
+     * A relative track's key against the bone's rest transform, its offset at the pose's scale.
+     */
     [[nodiscard]] moho::VTransform RelativeKey(
       const moho::SAniSkelBone& skeletonBone,
       const moho::VTransform& key,

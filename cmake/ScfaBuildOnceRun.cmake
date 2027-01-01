@@ -7,7 +7,7 @@
 # the environment that the recipe names, and what all of them print goes to one place.
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/641
-cmake_minimum_required(VERSION 3.25)
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaGlob.cmake")
 include("${CMAKE_CURRENT_LIST_DIR}/ScfaCache.cmake")
 
@@ -79,6 +79,8 @@ function(content_digest out path)
     file(GLOB_RECURSE names RELATIVE "${path}" "${pattern}/*")
     # Not what git, Python and the Finder keep there.
     list(FILTER names EXCLUDE REGEX "(^|/)(\\.git|__pycache__|\\.DS_Store)(/|$)")
+    # Sort so filesystem directory order cannot change the digest between machines.
+    list(SORT names)
     set(digests "")
     foreach(name IN LISTS names)
       if(IS_SYMLINK "${path}/${name}" AND (IS_DIRECTORY "${path}/${name}" OR NOT EXISTS "${path}/${name}"))
@@ -102,6 +104,11 @@ function(make_key out)
     message(FATAL_ERROR "${TITLE}: failed, because a program did not answer")
   endif()
   cmake_host_system_information(RESULT system QUERY OS_NAME OS_RELEASE OS_VERSION OS_PLATFORM)
+  if(CROSS)
+    # Cross-compiled outputs depend on the target toolchain (INPUTS/ASK), not the host kernel release/build
+    # (which differs across cloud runners such as Azure vs AWS and patch updates).
+    cmake_host_system_information(RESULT system QUERY OS_NAME OS_PLATFORM)
+  endif()
   set(key "${recipe}\n# The answers\n${answers}\n# The system\n${system}\n\n")
   string(APPEND key "# The content of the inputs and of the step\n")
   foreach(input IN LISTS INPUTS ITEMS "${STEP}")

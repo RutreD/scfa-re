@@ -21,15 +21,15 @@ flowchart LR
   app["src/moho/app: puts it together"] --> core
   passes["src/moho/render: the world's passes"] --> gpu
   passes --> up
-  core["Core: src/scfa/view, planned"] --> passes
+  core["Core: src/scfa/view, begun"] --> passes
   gpu(["Port: Device"]) --- cards["d3d9, d3d10, d3d11, d3d12, vulkan; planned: metal"]
   up(["Port: Upscaler, planned"]) --- scalers["own, FSR, DLSS, XeSS, MetalFX"]
-  show(["Port: Display, planned"]) --- systems["SDL, Windows, macOS, Android"]
+  show(["Port: Display"]) --- systems["SDL, Windows, macOS, Android"]
   show --> core
 ```
 
 1. **The core decides, with numbers alone.** Choices, display and card go in, a plan of the frame comes out: which stages, at which sizes, by which upscaler. No call into a card or a system, so each case is a test without a window.
-2. **A port is what the game needs, in the game's words.** `Device` (today) is the graphics card. `Upscaler` will make a large picture from a small one, and `Display` will tell what displays there are.
+2. **A port is what the game needs, in the game's words.** `Device` (today) is the graphics card. `Upscaler` will make a large picture from a small one, and `Display` tells what there is to know of the display that a window is on.
 3. **An adapter speaks one maker's language.** Only it includes that maker's headers. It may be as clever inside as it likes.
 4. **One place puts them together,** when the game starts: `src/moho/app`.
 
@@ -38,19 +38,21 @@ flowchart LR
 ```text
 src/scfa/
   view/                     CORE. Knows no card, no system, no class of the original game
-    DisplayRecord.h           pixels, millimetres, scale, rate of one display
-    DisplayKind.{h,cpp}       monitor, television or hand
-    ResolveScreen.{h,cpp}     choices + display + card -> plan
-    ScreenSpaces.{h,cpp}      the sizes of one frame, and the only conversions
+    DisplayRecord.h           today: name, pixels, millimetres, scale, rate and connection of one display
+    DisplayKind.{h,cpp}       today: monitor, television or hand
+    ResolveScreen.{h,cpp}     today: choices + display + card -> the sizes in effect, each with its reason
+    RenderShare.h             today: what each 3D resolution comes to in a window
+    ScreenSpaces.{h,cpp}      the sizes of one frame, and the only conversions; today: window, area and picture
     FramePlan.{h,cpp}         the stages of one frame, as data
     ChooseUpscaler.{h,cpp}    which upscaler: a pure function of card, system and choice
     DynamicResolution.h       the share of pixels by the frame's time; today in gal/backends/common
   gal/
     Device.hpp, ...         PORT, today: the graphics card
+    FitPass.{h,cpp}         adapter on Device, today: the finished picture into the window
     upscale/
-      Upscaler.h            PORT: from the drawn picture to the wanted one
-      SharpUpscaler         adapter on Device, today RenderScalePass
-      TemporalUpscaler      adapter on Device, today a part of moho/render/TemporalAA
+      Upscaler.h            PORT, today: from the drawn picture of a view to the wanted one
+      TemporalUpscaler      adapter on Device, today; moho/render/TemporalAA moves the camera and fills its input
+    RenderScalePass         the own sharp one, today: every frame that no other upscaler makes
     backends/               ADAPTERS
       common/                 shared by adapters; decides nothing for the game
       d3d9/ d3d10/ d3d11/ d3d12/ dxgi/ vulkan/     today
@@ -58,7 +60,7 @@ src/scfa/
       metal/ metal/upscale/                        planned
 src/platform/
   Window.h                  PORT, today: window and events
-  Display.h                 PORT: the displays, as DisplayRecord
+  Display.h                 PORT, today: a window's display, as DisplayRecord
   sdl/ windows/ posix/ touch/                      ADAPTERS, today
 src/moho/render/            the world's passes: users of the ports, stay where they are
 src/moho/app/               puts everything together at the start
@@ -121,7 +123,7 @@ The plan names stages, not passes. An adapter may do several stages in one pass 
 
 ## 3D resolution and its upscalers
 
-"3D resolution" says how many pixels are drawn. **Who makes the full picture of them is exchangeable,** and the player's setting does not change with it.
+"3D resolution" says how many pixels are drawn. **Who makes the full picture of them is exchangeable,** and the player's setting does not change with it. The port is [`Upscaler.h`](../../src/scfa/gal/upscale/Upscaler.h); it holds what the own temporal one needs, and the rest of this comes with the first upscaler that asks for it: the facts, the motion picture, the near and far plane, the exposure, the frame's time.
 
 ```cpp
 struct UpscalerFacts      // what an adapter says of itself on this card, once at the start
@@ -159,13 +161,13 @@ public:
 |---|---|---|---|---|
 | Own, sharp | Direct3D 11, 12, Vulkan | colour | ours | **today** |
 | Own, temporal | Direct3D 12, Vulkan | colour, depth, jitter, camera | ours | **today** |
-| [FSR 3.1](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/v1.1.4), from source | AMD's code comes for Direct3D 12 and Vulkan; its shaders would run through `Device` | + motion | [MIT](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v1.1.4/LICENSE.txt) | the first to add |
+| [FSR 3.1](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/tree/v1.1.4), from source | Direct3D 12, Vulkan: its shaders run through `Device`, on cards of any maker that can write and read the kinds of textures it keeps | + motion | [MIT](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v1.1.4/LICENSE.txt) | **today**, chosen with `ren_Upscaler 1` |
 | [FSR 4](https://gpuopen.com/manuals/fsr_sdk/techniques/super-resolution-ml/) | listed Radeon cards and Ryzen chips; Windows; Direct3D 12, Vulkan | + motion | [AMD's binaries, under conditions](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/v2.4.0/docs/license.md) | terms first |
 | [DLSS](https://github.com/NVIDIA/DLSS) | NVIDIA RTX; Direct3D 11, 12, Vulkan; Windows, Linux | + motion | [NVIDIA's binaries, under conditions](https://github.com/NVIDIA/DLSS/blob/main/LICENSE.txt) | terms first |
 | [XeSS](https://github.com/intel/xess/blob/main/doc/xess_sr_developer_guide_english.md) | Windows x64; Direct3D 11, 12, Vulkan, cards differ by interface | + motion | [Intel's binaries, unmodified](https://github.com/intel/xess/blob/main/LICENSE.txt) | terms first |
 | [MetalFX](https://developer.apple.com/documentation/metalfx/mtlfxtemporalscaler) | macOS on cards that it supports, with Metal | + motion | part of the system | with Metal |
 
-**All that come from outside ask for colour, depth, motion and jitter.** So one port serves them, and the work that opens the door to every one of them is the same: **a motion picture.** Today the history follows the camera only; a unit's own movement is not recorded.
+**All that come from outside ask for colour, depth, motion and jitter.** So one port serves them, and the work that opens the door to every one of them is the same: **a motion picture.** The movement of units is a list of boxes (`ren_TaaMotion`, [`UnitMotionGrid.h`](../../src/moho/render/UnitMotionGrid.h)). The own temporal upscaler works out from them, for each pixel it asks about, where the pixel was. For FSR a pass before it writes that down for every drawn pixel ([`Fsr3Upscaler.h`](../../src/scfa/gal/upscale/Fsr3Upscaler.h)); the next one from outside takes the same picture.
 
 **Windows, with cards of three makers:** the own upscalers run on all of them and stay the start. A maker's upscaler is offered where its adapter says that the card can do it. The choice is `ChooseUpscaler`, a pure function, tested over cards that do not have to be there.
 
@@ -207,8 +209,8 @@ public:
 
 | Hole | What could happen | Meanwhile |
 |---|---|---|
-| No motion of units | FSR, DLSS, XeSS and MetalFX would smear moving units | not offered before the motion picture stands |
-| Particles and water have no depth or motion | trails behind smoke | the makers' masks for such pixels, tried with the first adapter |
+| The movement within a unit (turrets, legs) is not known | they follow the unit's body, and smear a little where they move against it | as with the own temporal upscaler |
+| Particles and water have no depth or motion | trails behind smoke | FSR gets no mask of such pixels yet, and the own one has none either |
 | `Device` speaks Direct3D 9 in places | Metal would have to translate it | cleaned call by call, before Metal |
 | Microsoft's [DirectSR](https://devblogs.microsoft.com/directx/directsr-preview/) promised one interface for all makers | could replace three adapters on Direct3D 12 | known to us only as a preview of 2024; looked up again before the first maker's adapter |
 | MetalFX over MoltenVK, by sharing its Metal textures | could come before our own Metal renderer | not tried |
@@ -218,10 +220,10 @@ public:
 Each part leaves the game drawing as before, and can go out alone.
 
 1. **The rule on includes,** with each of today's exceptions named in a list that only gets shorter.
-2. **The core:** `scfa/view`, with `DynamicResolution` moved in. The same as part 4 of [Resolution and size](RESOLUTION_AND_SIZE.md#the-way-in-parts).
-3. **The port `Upscaler`** with today's two behind it. Both also work before the world is drawn, so three pieces are cut apart first: the targets of the drawn size, the jitter before drawing, the enlarging after it. The same pictures, byte for byte.
-4. **The motion picture:** first the camera, then units. The own temporal upscaler can use it at once.
-5. **FSR 3.1 from source,** as the first upscaler from outside, compared with the own one in picture and time.
+2. **The core:** `scfa/view`, begun with `ScreenSpaces`, with `DynamicResolution` moved in. The same as part 4 of [Resolution and size](RESOLUTION_AND_SIZE.md#the-way-in-parts).
+3. **The port `Upscaler`** (today) with the own temporal one behind it, and the own sharp one for the frames that it refuses. The jitter before drawing stays with the camera, in `TemporalAA`; the enlarging after it is the upscaler's. The same pictures as before.
+4. **The motion picture** (today): the camera and units, written for the upscalers that ask for one.
+5. **FSR 3.1 from source** (today), as the first upscaler from outside: its shaders as they came ([`dependencies/fsr3`](../../dependencies/fsr3/README.md)), run through `Device`, in the place of the SDK's own C++. `Device` has a second kind of compute program for it, with many textures (`GpuTextureDispatch`).
 6. **`Device` without Direct3D types.**
 7. **Metal,** then MetalFX.
 8. **FSR 4, DLSS, XeSS:** once their terms fit.

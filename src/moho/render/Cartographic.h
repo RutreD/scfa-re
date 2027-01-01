@@ -252,7 +252,9 @@ namespace moho
       std::int32_t topographicSamples
     );
 
-    /** Paints the cartographic terrain into the currently bound offscreen frame: clears it to opaque black. */
+    /**
+     * Paints the cartographic terrain into the currently bound offscreen frame: clears it to opaque black.
+     */
     void RenderTerrainStage0(const GeomCamera3& camera, bool mirrored);
 
     /**
@@ -268,47 +270,67 @@ namespace moho
     void RenderMeshes(std::int32_t gameTick, float deltaFrame, const GeomCamera3& camera);
 
   public:
-    // Runtime-initialized flag. Cleared by the ctor and Shutdown, set by
-    // Initialize once terrain textures/buffers exist.
+    /**
+     * Runtime-initialized flag. Cleared by the ctor and Shutdown, set by
+     * Initialize once terrain textures/buffers exist.
+     */
     bool mInitialized;
 
-    // Reciprocal grid dimensions used by the cartographic shader, bound to the
-    // "gridSizeCoeff" effect variable. InitializeTerrain writes
-    // {1/(w>>1), 1/(h>>1), 0, 1}.
+    /**
+     * Reciprocal grid dimensions used by the cartographic shader, bound to the
+     * "gridSizeCoeff" effect variable. InitializeTerrain writes
+     * {1/(w>>1), 1/(h>>1), 0, 1}.
+     */
     float mGridSizeCoeff[4];
 
-    // Reciprocal terrain dimensions bound to the "terrainSizeCoeff" effect
-    // variable. InitializeTerrain writes {(w>>1)/(width-1), (h>>1)/(height-1), 0, 1}.
+    /**
+     * Reciprocal terrain dimensions bound to the "terrainSizeCoeff" effect
+     * variable. InitializeTerrain writes {(w>>1)/(width-1), (h>>1)/(height-1), 0, 1}.
+     */
     float mTerrainSizeCoeff[4];
 
-    // Height-word-to-world scale for elevation sampling ("terrainHeightScale").
+    /**
+     * Height-word-to-world scale for elevation sampling ("terrainHeightScale").
+     */
     float mTerrainHeightScale;
 
-    // Elevation bounds of the tier box ("elevMaximum"/"elevMinimum"). Passed to
-    // MeshRenderer::RenderCartographic (max = 3rd arg, min = 2nd arg).
+    /**
+     * Elevation bounds of the tier box ("elevMaximum"/"elevMinimum"). Passed to
+     * MeshRenderer::RenderCartographic (max = 3rd arg, min = 2nd arg).
+     */
     float mElevMaximum;
     float mElevMinimum;
 
-    // Whether the heightfield supplies explicit surface/water elevation bounds.
-    // Gates the elevation-ramp texture build.
+    /**
+     * Whether the heightfield supplies explicit surface/water elevation bounds.
+     * Gates the elevation-ramp texture build.
+     */
     bool mHasElevationBounds;
 
-    // Surface/water/default elevations. Surface is the RenderCartographic 1st
-    // arg; Shutdown zeros all three.
+    /**
+     * Surface/water/default elevations. Surface is the RenderCartographic 1st
+     * arg; Shutdown zeros all three.
+     */
     float mSurfaceElevation;
     float mWaterElevation;
     float mDefaultElevation;
 
-    // Hypsometric tint palette (ARGB), initialized to opaque black (0xFF000000)
-    // by the ctor and filled from GetHypsometricColor(0..4) in InitializeTerrain.
+    /**
+     * Hypsometric tint palette (ARGB), initialized to opaque black (0xFF000000)
+     * by the ctor and filled from GetHypsometricColor(0..4) in InitializeTerrain.
+     */
     std::int32_t mHypsometricColors[5];
 
-    // Intrusive decal-batch list sentinel + node count.
+    /**
+     * Intrusive decal-batch list sentinel + node count.
+     */
     CartographicListNode* mListSentinel;
     std::int32_t mBatchCount;
 
-    // GPU resource handles, all lazily created by InitializeTerrain /
-    // InitializeTerrainTextures and released by Shutdown / the dtor.
+    /**
+     * GPU resource handles, all lazily created by InitializeTerrain /
+     * InitializeTerrainTextures and released by Shutdown / the dtor.
+     */
     std::shared_ptr<scfa::gal::Texture> mTopographicTexture;
     std::shared_ptr<scfa::gal::Texture> mHypsometricTexture;
     std::shared_ptr<scfa::gal::Texture> mElevTexture;
@@ -325,7 +347,9 @@ namespace moho
    */
   std::int32_t InsertCartographicDecalBatchCopy(const CartographicDecalBatch& sourceBatch, Cartographic& owner);
 
-  /// Added in our engine implementation (water bodies): whether the cartographic textures were
-  /// built for other water bodies than `map` has now, so the view initializes them again.
+  /**
+   * Added in our engine implementation (water bodies): whether the cartographic textures were
+   * built for other water bodies than `map` has now, so the view initializes them again.
+   */
   [[nodiscard]] bool CartographicWaterBodiesStale(const STIMap& map) noexcept;
 } // namespace moho

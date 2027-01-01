@@ -31,22 +31,30 @@ namespace scfa::remote::net
   inline constexpr std::uint8_t kChunkAcks = 3;
   inline constexpr std::uint8_t kChunkRedundant = 4;
 
-  /** Stream bytes [begin, end). */
+  /**
+   * Stream bytes [begin, end).
+   */
   struct StreamRange
   {
     std::uint64_t begin = 0;
     std::uint64_t end = 0;
   };
 
-  /** A set of stream offsets kept as merged, non-touching ranges. */
+  /**
+   * A set of stream offsets kept as merged, non-touching ranges.
+   */
   class RangeSet
   {
   public:
     void Add(std::uint64_t begin, std::uint64_t end);
     void Remove(std::uint64_t begin, std::uint64_t end);
-    /** The parts of [begin, end) the set does not hold, in order. */
+    /**
+     * The parts of [begin, end) the set does not hold, in order.
+     */
     void Missing(std::uint64_t begin, std::uint64_t end, std::vector<StreamRange>& out) const;
-    /** End of the range that starts at 0, or 0. */
+    /**
+     * End of the range that starts at 0, or 0.
+     */
     [[nodiscard]] std::uint64_t PrefixEnd() const noexcept;
     [[nodiscard]] bool Empty() const noexcept
     {
@@ -73,7 +81,9 @@ namespace scfa::remote::net
       , mMaxMessage(maxMessage)
     {}
 
-    /** False when the message is larger than the channel's limit. */
+    /**
+     * False when the message is larger than the channel's limit.
+     */
     bool Queue(const std::uint8_t* data, std::size_t size);
 
     /**
@@ -82,18 +92,25 @@ namespace scfa::remote::net
      */
     void Write(ByteWriter& out, std::size_t budget, std::vector<StreamRange>& sent);
 
-    /** Something to write now (lost ranges, or new bytes the in-flight limit allows). */
+    /**
+     * Something to write now (lost ranges, or new bytes the in-flight limit allows).
+     */
     [[nodiscard]] bool HasPending() const noexcept;
     void OnAcked(const std::vector<StreamRange>& ranges);
-    /** `timedOut`: counted lost by the resend timeout (SetTimeoutCopy copies their resends). */
+    /**
+     * `timedOut`: counted lost by the resend timeout (SetTimeoutCopy copies their resends).
+     */
     void OnLost(const std::vector<StreamRange>& ranges, bool timedOut = false);
 
-    /** Bytes sent past the acked prefix (acked ranges above it included). */
+    /**
+     * Bytes sent past the acked prefix (acked ranges above it included).
+     */
     [[nodiscard]] std::uint64_t InFlight() const noexcept
     {
       return mNextNew - mAcked.PrefixEnd();
     }
-    /** Plan WP10.7: unacked bytes past the acked prefix at most, under maxInFlight (the channel's congestion window).
+    /**
+     * Plan WP10.7: unacked bytes past the acked prefix at most, under maxInFlight (the channel's congestion window).
      */
     void SetWindow(
       const std::uint64_t bytes
@@ -101,14 +118,18 @@ namespace scfa::remote::net
     {
       mCongestionWindow = bytes;
     }
-    /** Bytes Write may put on the wire now, resends and new ranges together; unlimited unless set. */
+    /**
+     * Bytes Write may put on the wire now, resends and new ranges together; unlimited unless set.
+     */
     void SetRoom(
       const std::uint64_t bytes
     ) noexcept
     {
       mRoom = bytes;
     }
-    /** Queued bytes not yet acked. */
+    /**
+     * Queued bytes not yet acked.
+     */
     [[nodiscard]] std::uint64_t Unacked() const noexcept
     {
       return mEnd - mAcked.PrefixEnd();
@@ -132,7 +153,9 @@ namespace scfa::remote::net
       mRepeatFirstGapUs = firstGapUs;
       mRepeatMaxInFlight = maxInFlight;
     }
-    /** Repeats on or off for now (ChannelConfig::reliableRepeatHoldUs); off forgets the ranges waiting for one. */
+    /**
+     * Repeats on or off for now (ChannelConfig::reliableRepeatHoldUs); off forgets the ranges waiting for one.
+     */
     void SetRepeatsActive(
       const bool active
     ) noexcept
@@ -142,16 +165,22 @@ namespace scfa::remote::net
         mRepeatQueue.clear();
       }
     }
-    /** The time Write stamps on new ranges (the channel's Poll sets it first). */
+    /**
+     * The time Write stamps on new ranges (the channel's Poll sets it first).
+     */
     void SetNow(
       const std::uint64_t nowUs
     ) noexcept
     {
       mNowUs = nowUs;
     }
-    /** Some range is due for a repeat at `nowUs`. */
+    /**
+     * Some range is due for a repeat at `nowUs`.
+     */
     [[nodiscard]] bool RepeatDue(std::uint64_t nowUs) const noexcept;
-    /** Appends the repeats due at `nowUs`, oldest first, until `budget` is used; `sent` receives the ranges written. */
+    /**
+     * Appends the repeats due at `nowUs`, oldest first, until `budget` is used; `sent` receives the ranges written.
+     */
     void WriteRepeats(ByteWriter& out, std::size_t budget, std::vector<StreamRange>& sent, std::uint64_t nowUs);
     [[nodiscard]] std::uint64_t BytesRepeated() const noexcept
     {
@@ -172,9 +201,13 @@ namespace scfa::remote::net
         mLostTimedOut = RangeSet{};
       }
     }
-    /** Some timeout copy is due at `nowUs`. */
+    /**
+     * Some timeout copy is due at `nowUs`.
+     */
     [[nodiscard]] bool CopyDue(std::uint64_t nowUs) const noexcept;
-    /** Appends the timeout copies due at `nowUs` until `budget` is used; `sent` receives the ranges written. */
+    /**
+     * Appends the timeout copies due at `nowUs` until `budget` is used; `sent` receives the ranges written.
+     */
     void WriteCopies(ByteWriter& out, std::size_t budget, std::vector<StreamRange>& sent, std::uint64_t nowUs);
     [[nodiscard]] std::uint64_t BytesCopied() const noexcept
     {
@@ -196,13 +229,17 @@ namespace scfa::remote::net
     std::uint64_t mRepeatFirstGapUs = 30'000;
     std::uint64_t mNowUs = 0;
     bool mRepeatsActive = true;
-    // Repeats only while this little is in flight: game beats are tens of bytes; a large order or a save would be
-    // sent several times over on an uplink it already fills.
+    /**
+     * Repeats only while this little is in flight: game beats are tens of bytes; a large order or a save would be
+     * sent several times over on an uplink it already fills.
+     */
     std::uint64_t mRepeatMaxInFlight = 0;
     std::deque<Repeat> mRepeatQueue;
     std::uint64_t mBytesRepeated = 0;
-    // Issue #529, timeout copies (SetTimeoutCopy): lost ranges counted by the timeout and not yet resent, and the
-    // resent ones waiting for their copy.
+    /**
+     * Issue #529, timeout copies (SetTimeoutCopy): lost ranges counted by the timeout and not yet resent, and the
+     * resent ones waiting for their copy.
+     */
     struct Copy
     {
       std::uint64_t begin = 0;
@@ -245,10 +282,14 @@ namespace scfa::remote::net
      */
     [[nodiscard]] bool OnFragment(std::uint64_t offset, const std::uint8_t* data, std::size_t size);
 
-    /** The next whole message in order, if any. */
+    /**
+     * The next whole message in order, if any.
+     */
     bool Take(std::vector<std::uint8_t>& out);
 
-    /** Out-of-order bytes held back for a gap. */
+    /**
+     * Out-of-order bytes held back for a gap.
+     */
     [[nodiscard]] std::size_t Held() const noexcept
     {
       return mHeldBytes;

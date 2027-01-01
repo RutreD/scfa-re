@@ -60,7 +60,9 @@ namespace moho
     return static_cast<float>(std::floor(static_cast<double>(rawMin) / texel) * texel);
   }
 
-  /** Fits the box. The raw values are the exact fit of this frame's volume in a world-anchored light space. */
+  /**
+   * Fits the box. The raw values are the exact fit of this frame's volume in a world-anchored light space.
+   */
   [[nodiscard]] inline ShadowStableBox FitShadowStableBox(
     const float rawMinX,
     const float rawMaxX,

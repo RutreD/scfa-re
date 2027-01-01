@@ -50,15 +50,16 @@ namespace moho
     ~CBuildTaskHelper();
 
     /**
-     * Stops current build focus/script state and clears linked focus weak lanes.
+     * Stops current build focus/script state and clears linked focus weak lanes. A script can end the order and delete
+     * the task that holds this helper: `taskDestroyed` (the task's `mDestroyFlag`) says so afterwards.
      */
-    void OnStopBuild(bool failed);
+    void OnStopBuild(bool failed, const bool* taskDestroyed);
 
     /**
      * Switches helper focus to `focusUnit`, updates owner focus-link state,
-     * and dispatches start-build script callbacks.
+     * and dispatches start-build script callbacks, which can delete the task as in `OnStopBuild`.
      */
-    void SetFocus(Unit* focusUnit);
+    void SetFocus(Unit* focusUnit, const bool* taskDestroyed);
 
     /**
      * Advances build/repair/enhance work-progress lanes and returns true when
@@ -93,7 +94,9 @@ namespace moho
     bool mIsSilo;
     Sim* mSim;
     bool mBeingBuilt;
-    // Saved and loaded with the object; nothing else reads them.
+    /**
+     * Saved and loaded with the object; nothing else reads them.
+     */
     float mUnusedSaveFloat0;
     float mUnusedSaveFloat1;
     float mDelta;

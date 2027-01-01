@@ -17,6 +17,9 @@
 // only the points of a pixel's own surface. With `SCFA_LIGHT_LAYER` too, and LightLayerShader.h's helpers, `BounceCS`
 // adds its light to the points of the light layer (`ren_LightLayer`), which draws them.
 //
+// `SCFA_RAY_ROOFS` (`ren_RayRoofs`, RayRoofsShader.h's helpers in front) traces only the rays that can meet something.
+// The picture is the same.
+//
 // The frame is read at t4, the scene depth at t6 (Vulkan binding 10), the ray scene at t0 space1 (Vulkan
 // set 2, binding 0), as ren_RayAo's pass does.
 
@@ -33,13 +36,25 @@ cbuffer BounceConstants : register(b0)
     float4 Params;     // ray length, strength, rays per point, lift per unit of camera distance
     float4 Params2;    // how far under the traced ground a drawn point can lie (RayTracedShadows.h [7].y), the water's
                        // surface height (-1e9: no water), unused, unused
-#ifdef SCFA_RAY_POINTS
+#if defined(SCFA_RAY_POINTS) || defined(SCFA_RAY_ROOFS)
     float4 RayGrid;    // the coarser grid (RayPoints.h): pixels between two points, a point's place in its block of
                        // pixels (x, y), world units between two points at camera distance 1
 #endif
-#ifdef SCFA_LIGHT_LAYER
+#if defined(SCFA_LIGHT_LAYER) || defined(SCFA_RAY_ROOFS)
     float4 Lamps;      // how the lamps' light goes over the frame (LayerLampsOver)
-    float4 LampsBright; // its falloff on bright pixels, unused, unused, unused
+    float4 LampsBright; // its falloff on bright pixels, and how much more light open ground has at noon
+#endif
+#ifdef SCFA_RAY_ROOFS
+    float4 GroundRoofs; // RayRoofs.h's maps for rays of Params.x: the ground's place and size, then the meshes'
+    float4 GroundRoofsSize;
+    float4 MeshRoofs;
+    float4 MeshRoofsSize;
+#endif
+#ifdef SCFA_RAY_ROOFS_CLOSER
+    float4 GroundRoofsCloser; // the same with cells half as wide, for a second look
+    float4 GroundRoofsCloserSize;
+    float4 MeshRoofsCloser;
+    float4 MeshRoofsCloserSize;
 #endif
 };
 
@@ -125,6 +140,15 @@ float UnderGround(float3 p)
     return (query.CommittedStatus() == COMMITTED_TRIANGLE_HIT) ? query.CommittedRayT() : 0.0;
 }
 
+// Ray `i` of `count` around `normal`, cosine-weighted.
+float3 BounceDirection(int i, int count, float3 tangent, float3 bitangent, float3 normal, float spin)
+{
+    const float u = (i + 0.5) / count;
+    const float angle = i * 2.39996323 + spin;
+    const float r = sqrt(u);
+    return normalize(tangent * (r * cos(angle)) + bitangent * (r * sin(angle)) + normal * sqrt(max(1.0 - u, 0.0)));
+}
+
 // The light a hit point sends back: the frame's colour there when it is on the screen and not hidden behind
 // something nearer the camera; none otherwise.
 float3 Bounced(float3 hit)
@@ -157,7 +181,7 @@ float3 Bounced(float3 hit)
     const int2 cell = min((pixel - low) / (int)RayGrid.x, int2(BufferSize.xy) - 1);
     const uint2 stored = BounceTerms[cell.y * (int)BufferSize.x + cell.x].xw;
     const float3 lit = Frame.Load(int3(pixel, 0)).rgb * LayerAmbient(stored.x);
-    return LayerLampsOver(lit, LayerLight(stored.y), Lamps, LampsBright.x);
+    return LayerLampsOver(lit, LayerLight(stored.y), Lamps, LampsBright);
 #else
     return Frame.Load(int3(pixel, 0)).rgb;
 #endif
@@ -268,17 +292,46 @@ void BounceCS(uint3 id : SV_DispatchThreadID)
     const float spin = frac(52.9829189 * frac(dot(float2(id.xy), float2(0.06711056, 0.00583715)))) * 6.2831853;
 #endif
     const float lift = 0.05 + Params.w * distance;
-    const float3 origin = center + float3(0, UnderGround(center), 0) + normal * lift;
     const int count = clamp((int)Params.z, 1, 16);
     float3 light = 0.0;
+#ifdef SCFA_RAY_ROOFS
+    // The rays that can meet a mesh, and the ground, one bit each. They are asked from where the point is before it
+    // moves up onto the traced ground: from higher up they meet no more.
+    uint toMeshes = 0u;
+    uint toGround = 0u;
+    for (int ray = 0; ray < count; ++ray) {
+        const float3 way = BounceDirection(ray, count, tangent, bitangent, normal, spin);
+        const float past = Params2.x / max(way.y, 0.2) + 0.05;
+        if (!RAY_MISSES_ROOFS(center + normal * lift, way, 0.01, Params.x, Mesh)) {
+            toMeshes |= 1u << ray;
+        }
+        if (past < Params.x) {
+            if (!RAY_MISSES_ROOFS(center + normal * lift, way, past, Params.x, Ground)) {
+                toGround |= 1u << ray;
+            }
+        }
+    }
+    float3 origin = 0.0;
+    if ((toMeshes | toGround) != 0u) {
+        origin = center + float3(0, UnderGround(center), 0) + normal * lift;
+    }
+    for (uint left = toMeshes | toGround; left != 0u; left &= left - 1u) {
+        const int i = (int)firstbitlow(left);
+        const bool meetsMeshes = ((toMeshes >> i) & 1u) != 0u;
+        const bool meetsGround = ((toGround >> i) & 1u) != 0u;
+#else
+    const float3 origin = center + float3(0, UnderGround(center), 0) + normal * lift;
     for (int i = 0; i < count; ++i) {
-        const float u = (i + 0.5) / count;
-        const float angle = i * 2.39996323 + spin;
-        const float r = sqrt(u);
-        const float3 direction = normalize(tangent * (r * cos(angle)) + bitangent * (r * sin(angle)) + normal * sqrt(max(1.0 - u, 0.0)));
+        const bool meetsMeshes = true;
+        const bool meetsGround = true;
+#endif
+        const float3 direction = BounceDirection(i, count, tangent, bitangent, normal, spin);
         // Meshes from the surface; the traced ground only past the depth a drawn point can lie under it.
-        float t = Hit(origin, direction, 0.01, 2);
-        if (t < 0.0) {
+        float t = -1.0;
+        if (meetsMeshes) {
+            t = Hit(origin, direction, 0.01, 2);
+        }
+        if (t < 0.0 && meetsGround) {
             t = Hit(origin, direction, Params2.x / max(direction.y, 0.2) + 0.05, 1);
         }
         if (t >= 0.0) {

@@ -7,6 +7,7 @@ local UI = import('/scfa/modules/lua/ui/core/ui.lua')
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local N = Lang.N
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
@@ -125,7 +126,7 @@ function Open(launcher, subject)
         local id, why = FafLibrary_Api('/data/' .. subject.kind .. '/' .. subject.id .. '/versions', {
             include = 'reviews,reviews.player', ['page[size]'] = '100' })
         if not id then
-            self.failure = tostring(why)
+            self.failure = EngineSays(why)
             return
         end
         self.reviews = nil
@@ -204,7 +205,7 @@ function Open(launcher, subject)
                     view:Load()
                 end }
             else
-                self.statusText = T('Not saved: %s', tostring(why))
+                self.statusText = T('Not saved: %s', EngineSays(why))
             end
         end
         self:Paint()
@@ -225,7 +226,7 @@ function Open(launcher, subject)
                 view:Load()
             end }
         else
-            self.statusText = T('Not deleted: %s', tostring(why))
+            self.statusText = T('Not deleted: %s', EngineSays(why))
         end
         self:Paint()
     end
@@ -241,9 +242,9 @@ function Open(launcher, subject)
                         WARN('LAUNCHER: reviews: ' .. tostring(err))
                     end
                 elseif key == 'load' then
-                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
+                    self.failure = (state and state.message ~= '' and EngineSays(state.message)) or T("FAF's API didn't answer.")
                 else
-                    self.statusText = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
+                    self.statusText = (state and state.message ~= '' and EngineSays(state.message)) or T("FAF's API didn't answer.")
                 end
                 self:Paint()
                 break

@@ -11,9 +11,11 @@
 #include "moho/unit/core/UserUnit.h"
 #include "scfa/core/reflection/StaticInitPhase.h"
 
-// UserUnit registration runs from the earliest C++ initializer segment (binary
-// __xc_a) so the descriptor is preregistered before default-segment bootstrap
-// objects query UserUnit RTTI during static initialization.
+/**
+ * UserUnit registration runs from the earliest C++ initializer segment (binary
+ * __xc_a) so the descriptor is preregistered before default-segment bootstrap
+ * objects query UserUnit RTTI during static initialization.
+ */
 namespace
 {
   [[nodiscard]] moho::UserUnitTypeInfo* AcquireUserUnitTypeInfo()

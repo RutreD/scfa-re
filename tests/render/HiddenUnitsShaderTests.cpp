@@ -50,7 +50,9 @@ namespace
     float r, g, b, a;
   };
 
-  // The view depth of the nearest unit on each pixel; 0 where there is none.
+  /**
+   * The view depth of the nearest unit on each pixel; 0 where there is none.
+   */
   using Units = std::vector<float>;
 
   void PutUnit(
@@ -120,9 +122,11 @@ namespace
       ready = vertexShader != nullptr && pixelShader != nullptr;
     }
 
-    // Draws the pass over a grey frame whose depth holds ground at `groundZ` everywhere. With `groundHeight` at 0
-    // or more the map's ground is that high everywhere, and a pixel's place in the world is (x, y, depth) of the
-    // view: left and up of the middle are the positive x and y.
+    /**
+     * Draws the pass over a grey frame whose depth holds ground at `groundZ` everywhere. With `groundHeight` at 0
+     * or more the map's ground is that high everywhere, and a pixel's place in the world is (x, y, depth) of the
+     * view: left and up of the middle are the positive x and y.
+     */
     [[nodiscard]] std::vector<Pixel> Draw(
       const Units& units,
       const float groundZ,
@@ -291,7 +295,9 @@ namespace
     Other,
   };
 
-  // What the pass drew on a pixel at level 2, from the blend of the grey frame with the fill or the line.
+  /**
+   * What the pass drew on a pixel at level 2, from the blend of the grey frame with the fill or the line.
+   */
   [[nodiscard]] Drawn Classify(
     const Pixel& pixel
   )
@@ -363,7 +369,9 @@ TEST(
   EXPECT_FLOAT_EQ(pixels[static_cast<std::size_t>(8 * kSize + 8)].a, kBackgroundAlpha);
 }
 
-// The outline level draws the line alone.
+/**
+ * The outline level draws the line alone.
+ */
 TEST(
   HiddenUnitsShader,
   TheOutlineLevelDrawsNoFill
@@ -387,8 +395,10 @@ TEST(
   );
 }
 
-// A part of a unit under the ground of its own place (a foundation on a slope) is not behind a hill: it is left out,
-// and the rest of the unit is drawn.
+/**
+ * A part of a unit under the ground of its own place (a foundation on a slope) is not behind a hill: it is left out,
+ * and the rest of the unit is drawn.
+ */
 TEST(
   HiddenUnitsShader,
   APartUnderItsOwnGroundIsLeftOut
@@ -415,8 +425,10 @@ TEST(
   EXPECT_EQ(At(above, 8, 10), Drawn::Fill);
 }
 
-// A unit whose foundation reaches into the ground is not behind it: the margin keeps it out, and a unit farther
-// behind than the margin is drawn.
+/**
+ * A unit whose foundation reaches into the ground is not behind it: the margin keeps it out, and a unit farther
+ * behind than the margin is drawn.
+ */
 TEST(
   HiddenUnitsShader,
   AUnitJustUnderTheSurfaceIsNotHidden
@@ -436,8 +448,10 @@ TEST(
   EXPECT_EQ(At(pixels, 18, 22), Drawn::Line);
 }
 
-// Where two hidden units overlap, the nearer one keeps its outline against the farther one; a unit that goes on
-// above the ground's edge has no line there.
+/**
+ * Where two hidden units overlap, the nearer one keeps its outline against the farther one; a unit that goes on
+ * above the ground's edge has no line there.
+ */
 TEST(
   HiddenUnitsShader,
   ANearerUnitIsOutlinedAgainstAFartherOne
@@ -465,7 +479,9 @@ TEST(
   EXPECT_EQ(At(above, 14, 14), Drawn::Nothing);
 }
 
-// The view's own edge is no outline: a unit cut by it has no line along it.
+/**
+ * The view's own edge is no outline: a unit cut by it has no line along it.
+ */
 TEST(
   HiddenUnitsShader,
   TheViewsEdgeIsNoOutline

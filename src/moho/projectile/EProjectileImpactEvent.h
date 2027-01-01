@@ -21,8 +21,10 @@ namespace moho
   enum EProjectileImpactEvent : int
   {
     ProjectileImpactEvent_HitTarget = 0,
-    // Retained 0-value alias for reflection/serializer startup lanes that
-    // referenced the pre-reconstruction "none" enumerator.
+    /**
+     * Retained 0-value alias for reflection/serializer startup lanes that
+     * referenced the pre-reconstruction "none" enumerator.
+     */
     ProjectileImpactEvent_None = ProjectileImpactEvent_HitTarget,
     ProjectileImpactEvent_Other = 1,
     ProjectileImpactEvent_SelfOrProjectile = 2

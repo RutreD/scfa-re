@@ -5,7 +5,7 @@ AB_PRESETS = {
     mid = { 90, 1.0, 0, 0, 0 },
 }
 AB_STEPS = {
-    { 'classic_bare', { 'ren_CloudShadows 0', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_ModernLighting 0', 'ren_Hdr 0' }, 'mid' },
+    { 'classic_bare', { 'ren_CloudShadows 0', 'ren_Weather 0', 'ren_WeatherRampSeconds 0', 'ren_WeatherChangeSeconds 0', 'ren_ModernLighting 0', 'ren_Hdr 0' }, 'mid' },
     { 'classic_snow', { 'ren_Weather 2' }, 'mid' },
     { 'modern_wait1', { 'ren_ModernLighting 1' }, 'mid' },
     { 'modern_wait2', {}, 'mid' },

@@ -123,22 +123,34 @@ do
     Tooltips.options_scfa_launcher_menus = OwnHelp('scfa_launcher_menus', "Launcher-style menus")
     -- FAF's text names three choices; the options hook offers two (MSDF fonts, Original) and the remastered look's rule.
     Tooltips.options_interface_text = OwnHelp('interface_text', "<LOC OPTIONS_INTERFACE_TEXT_TITLE>Interface text")
-    Tooltips.options_menu_scale = {
-        title = "Pre-game menu scale",
-        description = "Resizes the game browser, menus and lobby. Text follows this size by default.",
-    }
-    Tooltips.options_menu_text_scale = {
-        title = "Pre-game text size",
-        description = "Sets the text size in menus and the lobby, up to 150% of the menu scale to fit the rows.",
-    }
-    Tooltips.options_ui_scale = {
-        title = "In-game UI scale",
-        description = "Resizes the interface in matches and replays. Choosing a different size overrides display scaling.",
-    }
+    local function LangTip(title, description)
+        return setmetatable({}, {
+            __index = function(_, field)
+                if field ~= 'title' and field ~= 'description' then
+                    return nil
+                end
+                local ok, Lang = pcall(import, '/scfa/modules/lua/ui/launcher/lang.lua')
+                local value = field == 'title' and title or description
+                return (ok and type(Lang) == 'table' and Lang.T) and Lang.T(value) or value
+            end,
+        })
+    end
+    Tooltips.options_menu_scale = LangTip(
+        "Pre-game menu size",
+        "Resizes the game browser, menus and lobby. Text follows this size by default."
+    )
+    Tooltips.options_menu_text_scale = LangTip(
+        "Pre-game text size",
+        "Sets the text size in menus and the lobby, up to 150% of the menu size to fit the rows."
+    )
+    Tooltips.options_ui_scale = LangTip(
+        "Interface size",
+        "Resizes the interface in matches and replays. Choosing a different size overrides display scaling."
+    )
     if not Tooltips.options_ui_scale_auto then
-        Tooltips.options_ui_scale_auto = {
-            title = "Match in-game UI to display scale",
-            description = "The in-game interface follows the display scale when you move between monitors.",
-        }
+        Tooltips.options_ui_scale_auto = LangTip(
+            "Interface size follows the display",
+            "The in-game interface follows the display scale when you move between monitors."
+        )
     end
 end

@@ -13,8 +13,10 @@ namespace scfa::gal
 {
   namespace
   {
-    // IID_ID3DXEffectStateManager, {79AAB587-6DBC-4FA7-82DE-37FA1781C5CE}
-    // (d3dx9effect.h).
+    /**
+     * IID_ID3DXEffectStateManager, {79AAB587-6DBC-4FA7-82DE-37FA1781C5CE}
+     * (d3dx9effect.h).
+     */
     constexpr GUID kIIDEffectStateManager =
       {0x79AAB587, 0x6DBC, 0x4FA7, {0x82, 0xDE, 0x37, 0xFA, 0x17, 0x81, 0xC5, 0xCE}};
   } // namespace

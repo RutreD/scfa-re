@@ -19,7 +19,9 @@ namespace
 {
   using scfa::editor::WaterBody;
 
-  // A scenario in the shape the game's maps have, with bodies the way tools/scenarios/water-levels writes them.
+  /**
+   * A scenario in the shape the game's maps have, with bodies the way tools/scenarios/water-levels writes them.
+   */
   const char* const kScenario = R"lua(version = 3 -- Lua Version. Dont touch this
 ScenarioInfo = {
     name = "Lakes",
@@ -146,7 +148,9 @@ string]],
     EXPECT_NE(log[0].find("can't read"), std::string::npos);
   }
 
-  // A river (the editor has no view of it yet) keeps its text when another body is edited.
+  /**
+   * A river (the editor has no view of it yet) keeps its text when another body is edited.
+   */
   TEST(
     WaterBodiesEdit,
     RiverIsKeptAsItsText

@@ -28,9 +28,13 @@ namespace moho
   public:
     virtual ~ILuaThreadRouting() = default;
 
-    /** `ForkThread`'s arguments are still on `parent`'s stack. */
+    /**
+     * `ForkThread`'s arguments are still on `parent`'s stack.
+     */
     virtual void OnThreadForked(lua_State* parent, lua_State* thread) = 0;
-    /** `thread` is about to run: true if `LeaveThread` must follow. */
+    /**
+     * `thread` is about to run: true if `LeaveThread` must follow.
+     */
     virtual bool EnterThread(lua_State* thread) = 0;
     virtual void LeaveThread() = 0;
     virtual void OnThreadEnded(lua_State* thread) = 0;

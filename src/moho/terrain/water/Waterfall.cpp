@@ -32,7 +32,9 @@ namespace moho::water::falls
   int ren_Waterfalls = 2;
   static int ren_WaterfallFoam = 100;
   static int ren_WaterfallLog = 0;
-  // The shape of the curtain (WaterfallPlan.h `Shape`, `Emitter::arc`).
+  /**
+   * The shape of the curtain (WaterfallPlan.h `Shape`, `Emitter::arc`).
+   */
   static float ren_WaterfallArc = 1.0f;
   static float ren_WaterfallBulge = 1.0f;
   static float ren_WaterfallFray = 1.0f;
@@ -81,7 +83,9 @@ namespace moho::water::falls
 
   namespace
   {
-    // Where the textures are: the shipped particle set for the splash and the mist, our own streak for the curtain.
+    /**
+     * Where the textures are: the shipped particle set for the splash and the mist, our own streak for the curtain.
+     */
     constexpr const char* kSplashTexture = "/textures/particles/water_splash_alpha_03.dds";
     constexpr const char* kSprayTexture = "/textures/particles/water_splash_alpha_04.dds";
     constexpr const char* kSplashRamp = "/textures/particles/ramp_water_01.dds";
@@ -89,13 +93,17 @@ namespace moho::water::falls
     constexpr const char* kMistRamp = "/textures/particles/ramp_white_04.dds";
     constexpr const char* kStreakTexture = "/scfa/textures/particles/waterfall_streak_01.dds";
 
-    // The particle renderer sorts its buckets by this and draws the ones at or above the water surface sort order
-    // (efx_ParticleWaterSurface, -101) after the water: ours stand over the water.
+    /**
+     * The particle renderer sorts its buckets by this and draws the ones at or above the water surface sort order
+     * (efx_ParticleWaterSurface, -101) after the water: ours stand over the water.
+     */
     constexpr float kSplashSort = -95.0f;
     constexpr float kMistSort = -94.0f;
 
-    // The curtain: water colour (a little blue, nearly white) from the lip to the foot, the alphas are the plan's.
-    // How many repeats of the streak texture to a unit of the beam's length (one repeat every 4 units).
+    /**
+     * The curtain: water colour (a little blue, nearly white) from the lip to the foot, the alphas are the plan's.
+     * How many repeats of the streak texture to a unit of the beam's length (one repeat every 4 units).
+     */
     constexpr float kCurtainRepeat = 0.25f;
 
     CParticleTexture* Hold(
@@ -116,7 +124,9 @@ namespace moho::water::falls
       CParticleTexture* mistRamp{nullptr};
       CParticleTexture* streak{nullptr};
 
-      // Made on first use and kept for the life of the process, as the wave generators keep theirs.
+      /**
+       * Made on first use and kept for the life of the process, as the wave generators keep theirs.
+       */
       void Ensure()
       {
         if (splash == nullptr) {
@@ -135,7 +145,9 @@ namespace moho::water::falls
       const STIMap* map{nullptr};
       std::uint32_t generation{0};
       std::vector<Emitter> emitters;
-      // Per emitter, the part of a particle owed to each layer.
+      /**
+       * Per emitter, the part of a particle owed to each layer.
+       */
       std::vector<float> carry;
       GameClock clock;
       LiveCounter live;
@@ -148,22 +160,28 @@ namespace moho::water::falls
       std::vector<Strip> strips;
     };
 
-    /// Never destroyed: its textures belong to a device that is gone by then.
+    /**
+     * Never destroyed: its textures belong to a device that is gone by then.
+     */
     State& GetState()
     {
       static State* const state = new State();
       return *state;
     }
 
-    // The map the renderer draws: the session's map in a game.
+    /**
+     * The map the renderer draws: the session's map in a game.
+     */
     const STIMap* RenderMap()
     {
       IWldTerrainRes* const terrainRes = REN_GetTerrainRes();
       return terrainRes != nullptr ? terrainRes->mMap : nullptr;
     }
 
-    // Rebuilds the emitters when the map or its water bodies changed; false when the map has no rivers with anything
-    // to throw.
+    /**
+     * Rebuilds the emitters when the map or its water bodies changed; false when the map has no rivers with anything
+     * to throw.
+     */
     bool Refresh(
       State& s,
       const STIMap* const map
@@ -215,7 +233,9 @@ namespace moho::water::falls
       return ren_Waterfalls > 0 && !ParticleAdditionsDisabled();
     }
 
-    // The shape cvars as the plan wants them (clamped: they are typed by hand).
+    /**
+     * The shape cvars as the plan wants them (clamped: they are typed by hand).
+     */
     [[nodiscard]] float Tuning(
       const float value
     ) noexcept
@@ -223,8 +243,10 @@ namespace moho::water::falls
       return std::min(std::max(value, 0.0f), 3.0f);
     }
 
-    // The arc is a property of the emitter: the splash, the mist and the foam at the foot follow where the curtain
-    // lands.
+    /**
+     * The arc is a property of the emitter: the splash, the mist and the foam at the foot follow where the curtain
+     * lands.
+     */
     void ApplyArc(
       State& s
     )
@@ -249,7 +271,9 @@ namespace moho::water::falls
       }
     }
 
-    // The sphere a fall or a rapid fills: its mist and spray reach a few units beyond its width.
+    /**
+     * The sphere a fall or a rapid fills: its mist and spray reach a few units beyond its width.
+     */
     void Bounds(
       const Emitter& e,
       float& cx,
@@ -280,7 +304,9 @@ namespace moho::water::falls
       return std::sqrt(dx * dx + dy * dy + dz * dz);
     }
 
-    // The emitters of `kind` (or both) that are within range and in view, nearest first, within `budget`.
+    /**
+     * The emitters of `kind` (or both) that are within range and in view, nearest first, within `budget`.
+     */
     std::vector<Candidate> Pick(
       const State& s,
       const GeomCamera3& camera,
@@ -335,7 +361,9 @@ namespace moho::water::falls
       }
     }
 
-    // One particle of `layer`; false (nothing made) when `maxLive` particles are alive already.
+    /**
+     * One particle of `layer`; false (nothing made) when `maxLive` particles are alive already.
+     */
     bool Emit(
       State& s,
       const Layer layer,
@@ -396,7 +424,9 @@ namespace moho::water::falls
 
   namespace
   {
-    // The work of one frame; `dt` is the game time since the last one (0 while the game is paused).
+    /**
+     * The work of one frame; `dt` is the game time since the last one (0 while the game is paused).
+     */
     void RunFrame(
       State& s,
       const GeomCamera3& camera,

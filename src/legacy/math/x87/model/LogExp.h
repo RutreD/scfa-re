@@ -16,7 +16,9 @@ namespace fa::x87::exact
 {
   using namespace detail;
 
-  /// The exp/pow tail: n = frndint(t); 2^(t - n) via f2xm1 and 1 + ., scaled by n.
+  /**
+   * The exp/pow tail: n = frndint(t); 2^(t - n) via f2xm1 and 1 + ., scaled by n.
+   */
   [[nodiscard]] inline Ext TwoToThe(
     const Ext& t,
     const bool fromPow

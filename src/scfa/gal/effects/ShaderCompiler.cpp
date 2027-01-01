@@ -42,7 +42,9 @@ namespace scfa::gal::effects
     ComPtr<IDxcCompiler3> dxc;
   };
 #else
-  // DxcGlue holds the library; this only marks that it loaded.
+  /**
+   * DxcGlue holds the library; this only marks that it loaded.
+   */
   struct ShaderCompiler::Library
   {};
 #endif
@@ -273,6 +275,8 @@ namespace scfa::gal::effects
       rayProfile = profile;
       rayProfile.replace(rayProfile.size() - 1U, 1U, L"5");
       profile = rayProfile.c_str();
+    } else if (entry.stage == ShaderStage::Vertex && hlsl.contains("SV_ShadingRate")) {
+      profile = L"vs_6_4"; // ren_ParticleCoarse: the first model whose vertex shaders give a shading rate
     }
     std::vector<std::wstring> arguments{
       L"-E",
@@ -354,8 +358,10 @@ namespace scfa::gal::effects
     return result;
   }
 
-  // DXIL reflection is the Direct3D 12 backend's; the Linux client compiles SPIR-V, whose
-  // reflection is SpirvReflect. The answers are the ones for an unreadable reflection.
+  /**
+   * DXIL reflection is the Direct3D 12 backend's; the Linux client compiles SPIR-V, whose
+   * reflection is SpirvReflect. The answers are the ones for an unreadable reflection.
+   */
   std::uint64_t ShaderCompiler::ReflectTextureSlots(
     const std::vector<std::uint8_t>& dxil
   ) const
@@ -369,6 +375,16 @@ namespace scfa::gal::effects
   ) const
   {
     (void)dxil;
+    return {};
+  }
+
+  std::vector<ConstantVector> ShaderCompiler::ReflectConstants(
+    const std::vector<std::uint8_t>& dxil,
+    std::string& buffer
+  ) const
+  {
+    (void)dxil;
+    buffer.clear();
     return {};
   }
 #else
@@ -510,6 +526,79 @@ namespace scfa::gal::effects
       inputs.push_back(std::move(input));
     }
     return inputs;
+  }
+
+  std::vector<ConstantVector> ShaderCompiler::ReflectConstants(
+    const std::vector<std::uint8_t>& dxil,
+    std::string& buffer
+  ) const
+  {
+    std::vector<ConstantVector> vectors;
+    buffer.clear();
+    ThreadDxc* const dxc = (mLibrary != nullptr && !dxil.empty()) ? ThisThreadDxc(mLibrary->create) : nullptr;
+    if (dxc == nullptr) {
+      return vectors;
+    }
+    DxcBuffer code{};
+    code.Ptr = dxil.data();
+    code.Size = dxil.size();
+    ComPtr<ID3D12ShaderReflection> reflection;
+    D3D12_SHADER_DESC desc{};
+    if (FAILED(dxc->utils->CreateReflection(&code, IID_PPV_ARGS(&reflection))) || FAILED(reflection->GetDesc(&desc))) {
+      return vectors;
+    }
+    const char* name = nullptr;
+    for (UINT index = 0U; index < desc.BoundResources && name == nullptr; ++index) {
+      D3D12_SHADER_INPUT_BIND_DESC binding{};
+      if (
+        SUCCEEDED(reflection->GetResourceBindingDesc(index, &binding)) && binding.Type == D3D_SIT_CBUFFER &&
+        binding.BindPoint == 0U && binding.Space == 0U
+      ) {
+        name = binding.Name;
+      }
+    }
+    ID3D12ShaderReflectionConstantBuffer* const constants =
+      (name != nullptr) ? reflection->GetConstantBufferByName(name) : nullptr;
+    D3D12_SHADER_BUFFER_DESC block{};
+    if (constants == nullptr || FAILED(constants->GetDesc(&block))) {
+      return vectors;
+    }
+    for (UINT index = 0U; index < block.Variables; ++index) {
+      ID3D12ShaderReflectionVariable* const variable = constants->GetVariableByIndex(index);
+      D3D12_SHADER_VARIABLE_DESC value{};
+      D3D12_SHADER_TYPE_DESC type{};
+      if (
+        FAILED(variable->GetDesc(&value)) || FAILED(variable->GetType()->GetDesc(&type)) ||
+        (value.uFlags & D3D_SVF_USED) == 0U || type.Elements != 0U || type.Rows != 1U || type.Columns == 0U ||
+        type.Columns > 4U || value.Size != type.Columns * 4U ||
+        (type.Class != D3D_SVC_SCALAR && type.Class != D3D_SVC_VECTOR)
+      ) {
+        continue;
+      }
+      ConstantVector vector;
+      switch (type.Type) {
+      case D3D_SVT_FLOAT:
+        vector.kind = ConstantVector::Kind::Float;
+        break;
+      case D3D_SVT_UINT:
+        vector.kind = ConstantVector::Kind::Uint;
+        break;
+      case D3D_SVT_INT:
+        vector.kind = ConstantVector::Kind::Int;
+        break;
+      case D3D_SVT_BOOL:
+        vector.kind = ConstantVector::Kind::Bool;
+        break;
+      default:
+        continue;
+      }
+      vector.name = value.Name;
+      vector.offset = value.StartOffset;
+      vector.columns = type.Columns;
+      vectors.push_back(std::move(vector));
+    }
+    buffer = (std::string_view(name) == "$Globals") ? std::string() : std::string(name);
+    return vectors;
   }
 #endif
 } // namespace scfa::gal::effects

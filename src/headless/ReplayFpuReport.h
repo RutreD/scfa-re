@@ -13,6 +13,8 @@
 
 namespace scfa::headless
 {
-  /** Samples every thread but the caller's `samples` times, `intervalMs` apart; one text block. */
+  /**
+   * Samples every thread but the caller's `samples` times, `intervalMs` apart; one text block.
+   */
   [[nodiscard]] std::string ReportThreadFloatingPointState(int samples, int intervalMs);
 } // namespace scfa::headless

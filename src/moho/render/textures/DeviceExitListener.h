@@ -19,8 +19,10 @@ namespace moho
     bool mShouldReleaseTextures;
   };
 
-  // `final`: nothing derives from it, and sDeviceExitListener (std::unique_ptr) deletes it without a virtual
-  // destructor.
+  /**
+   * `final`: nothing derives from it, and sDeviceExitListener (std::unique_ptr) deletes it without a virtual
+   * destructor.
+   */
   class DeviceExitListener final : public Listener<const SD3DDeviceEvent&>
   {
   public:

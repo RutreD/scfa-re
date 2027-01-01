@@ -230,8 +230,10 @@ namespace scfa::editor::gpu
     // ---- musgrave, fbm_damped
     // ----------------------------------------------------------------------------------------------------------------------
 
-    /** The octave table of a plain octave stack: octave o at frequency 1 / scale * lacunarity^o, in its own frame when
-     * `rotate` (field 8 is left to the caller). false: Unsupported. */
+    /**
+     * The octave table of a plain octave stack: octave o at frequency 1 / scale * lacunarity^o, in its own frame when
+     * `rotate` (field 8 is left to the caller). false: Unsupported.
+     */
     bool FillOctaves(
       std::vector<float>& tab,
       std::vector<std::uint32_t>& seeds,
@@ -360,8 +362,10 @@ namespace scfa::editor::gpu
     // ---- voronoi, cells, cracks
     // -------------------------------------------------------------------------------------------------------------------
 
-    /** Record `rec` of the table: the map of a lattice at `scale` world units per cell, shifted by (sx, sz) world
-     * units; field 8 = scale. */
+    /**
+     * Record `rec` of the table: the map of a lattice at `scale` world units per cell, shifted by (sx, sz) world
+     * units; field 8 = scale.
+     */
     bool PutCellMap(
       std::vector<float>& tab,
       const int rec,
@@ -381,8 +385,10 @@ namespace scfa::editor::gpu
       return true;
     }
 
-    /** The two warp noises of cells / cracks: records 3 and 4 (maps of Fbm01's octave 0 at `size` world units, the
-     * second shifted by (sx, sz)). */
+    /**
+     * The two warp noises of cells / cracks: records 3 and 4 (maps of Fbm01's octave 0 at `size` world units, the
+     * second shifted by (sx, sz)).
+     */
     bool PutCellWarp(
       std::vector<float>& tab,
       const Shape& sh,

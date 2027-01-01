@@ -56,7 +56,9 @@ namespace
     const GdiKind mKind;
   };
 
-  /// One face of a registered font file.
+  /**
+   * One face of a registered font file.
+   */
   struct RegisteredFace
   {
     const void* mRegistration = nullptr; // the AddFontMemResourceEx handle it came from
@@ -67,6 +69,13 @@ namespace
     bool mStyled = false;            // bold or italic
   };
 
+  struct FallbackFace
+  {
+    std::shared_ptr<const std::vector<unsigned char>> mBytes;
+    FT_Long mIndex = 0;
+    FT_Face mFace = nullptr;
+  };
+
   struct FontObject final : GdiObject
   {
     FontObject()
@@ -74,6 +83,11 @@ namespace
     {}
     ~FontObject() override
     {
+      for (FallbackFace& fallback : mFallbackFaces) {
+        if (fallback.mFace != nullptr) {
+          FT_Done_Face(fallback.mFace);
+        }
+      }
       if (mFace != nullptr) {
         FT_Done_Face(mFace);
       }
@@ -81,10 +95,14 @@ namespace
 
     std::shared_ptr<const std::vector<unsigned char>> mBytes; // FreeType reads the face from these
     FT_Face mFace = nullptr;
+    int mEmPixels = 12;
+    bool mPreferBold = false;
     std::wstring mFamily;
     TEXTMETRICW mMetrics{};
     bool mKerningRead = false;
     std::vector<KERNINGPAIR> mKerning;
+    std::vector<FallbackFace> mFallbackFaces;
+    std::unordered_map<wchar_t, FT_Face> mGlyphFaces;
   };
 
   struct BitmapObject final : GdiObject
@@ -154,7 +172,9 @@ namespace
     return text;
   }
 
-  /// A 'name' table string: UTF-16BE for the Windows and Unicode platforms, single bytes otherwise.
+  /**
+   * A 'name' table string: UTF-16BE for the Windows and Unicode platforms, single bytes otherwise.
+   */
   [[nodiscard]] std::wstring DecodeName(
     const FT_SfntName& name
   )
@@ -209,7 +229,9 @@ namespace
     return face;
   }
 
-  /// Registers every face in `bytes`; returns how many.
+  /**
+   * Registers every face in `bytes`; returns how many.
+   */
   DWORD RegisterFaces(
     const void* const registration,
     std::shared_ptr<const std::vector<unsigned char>> bytes
@@ -249,6 +271,8 @@ namespace
           ) {
             entry.mFamily = decoded;
           }
+        } else if (name.name_id == TT_NAME_ID_FULL_NAME) {
+          AddName(entry.mNames, Narrow(DecodeName(name))); // GDI finds a face by it too: "Arial Bold"
         }
       }
       if (face->family_name != nullptr) {
@@ -266,7 +290,9 @@ namespace
     return registered;
   }
 
-  /// A registered face of `family`, upright and regular when there is one.
+  /**
+   * A registered face of `family`, upright and regular when there is one.
+   */
   [[nodiscard]] const RegisteredFace* FindFace(
     const std::string& family
   )
@@ -287,12 +313,35 @@ namespace
     return styled;
   }
 
-  /// Windows' core fonts are not on Linux: their metric-compatible stand-ins, then any sans face.
-  [[nodiscard]] const RegisteredFace* FindSystemFace(
-    const std::string& family
+  const int kGeneralSystemRegistrationTag = 0;
+  const int kCjkSystemRegistrationTag = 0;
+  const void* const kSystemRegistration = &kGeneralSystemRegistrationTag;
+  const void* const kCjkSystemRegistration = &kCjkSystemRegistrationTag;
+
+  bool LoadFontFile(
+    const void* const registration,
+    const char* const path
   )
   {
+    std::FILE* const file = std::fopen(path, "rb");
+    if (file == nullptr) {
+      return false;
+    }
+    auto bytes = std::make_shared<std::vector<unsigned char>>();
+    unsigned char chunk[65536];
+    std::size_t read = 0;
+    while ((read = std::fread(chunk, 1, sizeof(chunk), file)) > 0) {
+      bytes->insert(bytes->end(), chunk, chunk + read);
+    }
+    std::fclose(file);
+    return !bytes->empty() && RegisterFaces(registration, std::move(bytes)) != 0;
+  }
+
+  void EnsureGeneralSystemFonts()
+  {
     static const char* const kCandidates[] = {
+      "/system/fonts/Roboto-Regular.ttf",
+      "/system/fonts/Roboto-Bold.ttf",
       "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
       "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
       "/usr/share/fonts/liberation-sans/LiberationSans-Regular.ttf",
@@ -300,28 +349,59 @@ namespace
       "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
       "/usr/share/fonts/TTF/DejaVuSans.ttf",
       "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+      "/System/Library/Fonts/Supplemental/Arial.ttf",
+      "/System/Library/Fonts/Helvetica.ttc",
     };
-    static const void* const kSystemRegistration = &kCandidates;
     static bool sLoaded = false;
-    if (!sLoaded) {
-      sLoaded = true;
-      for (const char* const path : kCandidates) {
-        std::FILE* const file = std::fopen(path, "rb");
-        if (file == nullptr) {
-          continue;
-        }
-        auto bytes = std::make_shared<std::vector<unsigned char>>();
-        unsigned char chunk[65536];
-        std::size_t read = 0;
-        while ((read = std::fread(chunk, 1, sizeof(chunk), file)) > 0) {
-          bytes->insert(bytes->end(), chunk, chunk + read);
-        }
-        std::fclose(file);
-        if (RegisterFaces(kSystemRegistration, std::move(bytes)) != 0) {
-          break; // the first one found is enough
-        }
+    if (sLoaded) {
+      return;
+    }
+    sLoaded = true;
+    for (const char* const path : kCandidates) {
+      if (LoadFontFile(kSystemRegistration, path)) {
+        break; // the first one found is enough
       }
     }
+  }
+
+  void EnsureCjkSystemFonts()
+  {
+    static const char* const kCombined[] = {
+      "/system/fonts/NotoSansCJK-Regular.ttc",
+      "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
+      "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+      "/System/Library/Fonts/PingFang.ttc",
+      "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+    };
+    static const char* const kSplit[] = {
+      "/system/fonts/NotoSansSC-Regular.otf",
+      "/system/fonts/NotoSansTC-Regular.otf",
+      "/system/fonts/NotoSansKR-Regular.otf",
+      "/system/fonts/DroidSansFallback.ttf",
+    };
+    static bool sLoaded = false;
+    if (sLoaded) {
+      return;
+    }
+    sLoaded = true;
+    for (const char* const path : kCombined) {
+      if (LoadFontFile(kCjkSystemRegistration, path)) {
+        return;
+      }
+    }
+    for (const char* const path : kSplit) {
+      (void)LoadFontFile(kCjkSystemRegistration, path);
+    }
+  }
+
+  /**
+   * Windows' core fonts are not on Linux/Android/macOS: their metric-compatible stand-ins, then any sans face.
+   */
+  [[nodiscard]] const RegisteredFace* FindSystemFace(
+    const std::string& family
+  )
+  {
+    EnsureGeneralSystemFonts();
     (void)family;
     for (const RegisteredFace& face : gFaces) {
       if (face.mRegistration == kSystemRegistration) {
@@ -329,6 +409,101 @@ namespace
       }
     }
     return gFaces.empty() ? nullptr : &gFaces.front();
+  }
+
+  [[nodiscard]] FT_Face EnsureFallbackFace(
+    FontObject& font,
+    const RegisteredFace& candidate
+  )
+  {
+    if (candidate.mBytes == font.mBytes && candidate.mIndex == font.mFace->face_index) {
+      return nullptr;
+    }
+    for (const FallbackFace& existing : font.mFallbackFaces) {
+      if (existing.mBytes == candidate.mBytes && existing.mIndex == candidate.mIndex) {
+        return existing.mFace;
+      }
+    }
+    FT_Face opened = OpenFace(*candidate.mBytes, candidate.mIndex);
+    if (opened == nullptr) {
+      font.mFallbackFaces.push_back(FallbackFace{candidate.mBytes, candidate.mIndex, nullptr});
+      return nullptr;
+    }
+    if (FT_Set_Pixel_Sizes(opened, 0, static_cast<FT_UInt>((std::max)(1, font.mEmPixels))) != 0) {
+      FT_Done_Face(opened);
+      font.mFallbackFaces.push_back(FallbackFace{candidate.mBytes, candidate.mIndex, nullptr});
+      return nullptr;
+    }
+    font.mFallbackFaces.push_back(FallbackFace{candidate.mBytes, candidate.mIndex, opened});
+    return opened;
+  }
+
+  [[nodiscard]] FT_Face TryFallbackForChar(
+    FontObject& font,
+    const RegisteredFace& candidate,
+    const FT_ULong codepoint
+  )
+  {
+    const FT_Face face = EnsureFallbackFace(font, candidate);
+    if (face != nullptr && FT_Get_Char_Index(face, codepoint) != 0) {
+      return face;
+    }
+    return nullptr;
+  }
+
+  /**
+   * Resolves a face that contains `character`, falling back to game fonts, system sans, and CJK fonts.
+   */
+  [[nodiscard]] FT_Face ResolveFace(
+    FontObject& font,
+    const wchar_t character
+  )
+  {
+    const auto codepoint = static_cast<FT_ULong>(character);
+    if (codepoint <= 0x20u || FT_Get_Char_Index(font.mFace, codepoint) != 0) {
+      return font.mFace;
+    }
+    const auto cached = font.mGlyphFaces.find(character);
+    if (cached != font.mGlyphFaces.end()) {
+      return cached->second;
+    }
+    for (const FallbackFace& existing : font.mFallbackFaces) {
+      if (existing.mFace != nullptr && FT_Get_Char_Index(existing.mFace, codepoint) != 0) {
+        font.mGlyphFaces.emplace(character, existing.mFace);
+        return existing.mFace;
+      }
+    }
+    const char* const kBoldOrder[] = {"exo 2 bold", "exo 2 semibold", "arial"};
+    const char* const kRegularOrder[] = {"exo 2 semibold", "exo 2 bold", "arial"};
+    const char* const* const preferred = font.mPreferBold ? kBoldOrder : kRegularOrder;
+    for (std::size_t i = 0; i < 3; ++i) {
+      if (const RegisteredFace* const found = FindFace(preferred[i])) {
+        if (const FT_Face face = TryFallbackForChar(font, *found, codepoint)) {
+          font.mGlyphFaces.emplace(character, face);
+          return face;
+        }
+      }
+    }
+    EnsureGeneralSystemFonts();
+    for (const RegisteredFace& candidate : gFaces) {
+      if (candidate.mRegistration == kSystemRegistration) {
+        if (const FT_Face face = TryFallbackForChar(font, candidate, codepoint)) {
+          font.mGlyphFaces.emplace(character, face);
+          return face;
+        }
+      }
+    }
+    EnsureCjkSystemFonts();
+    for (const RegisteredFace& candidate : gFaces) {
+      if (candidate.mRegistration == kCjkSystemRegistration) {
+        if (const FT_Face face = TryFallbackForChar(font, candidate, codepoint)) {
+          font.mGlyphFaces.emplace(character, face);
+          return face;
+        }
+      }
+    }
+    font.mGlyphFaces.emplace(character, font.mFace);
+    return font.mFace;
   }
 
   [[nodiscard]] LONG Scaled(
@@ -339,7 +514,9 @@ namespace
     return static_cast<LONG>(std::lround(units * scale));
   }
 
-  /// GDI's TEXTMETRIC for a TrueType face at `emPixels`.
+  /**
+   * GDI's TEXTMETRIC for a TrueType face at `emPixels`.
+   */
   void ComputeMetrics(
     FontObject& font,
     const int emPixels
@@ -396,7 +573,9 @@ namespace
     return static_cast<std::uint16_t>((bytes[0] << 8) | bytes[1]);
   }
 
-  /// The 'kern' table's horizontal format-0 pairs, per character, scaled to pixels.
+  /**
+   * The 'kern' table's horizontal format-0 pairs, per character, scaled to pixels.
+   */
   void ReadKerning(
     FontObject& font
   )
@@ -453,7 +632,9 @@ namespace
 
   constexpr FT_Int32 kLoadFlags = FT_LOAD_TARGET_LIGHT;
 
-  /// A character's advance in whole pixels, as GDI reports it.
+  /**
+   * A character's advance in whole pixels, as GDI reports it.
+   */
   [[nodiscard]] int Advance(
     const FT_Face face,
     const wchar_t character
@@ -492,16 +673,18 @@ namespace
     }
   }
 
-  /// Draws `character` with its origin at (penX, baseline): coverage blends the text colour over the background.
+  /**
+   * Draws `character` with its origin at (penX, baseline): coverage blends the text colour over the background.
+   */
   void DrawGlyph(
     DcObject& dc,
+    const FT_Face face,
     const int penX,
     const int baseline,
     const wchar_t character
   )
   {
     BitmapObject& bitmap = *dc.mBitmap;
-    const FT_Face face = dc.mFont->mFace;
     if (FT_Load_Char(face, static_cast<FT_ULong>(character), kLoadFlags | FT_LOAD_RENDER) != 0) {
       return;
     }
@@ -632,6 +815,9 @@ HFONT CreateFontA(
   if (FT_Set_Pixel_Sizes(font->mFace, 0, static_cast<FT_UInt>(emPixels)) != 0) {
     return nullptr;
   }
+  const std::string lowerFamily = Lower(family);
+  font->mEmPixels = emPixels;
+  font->mPreferBold = weight >= 600 || lowerFamily.find("bold") != std::string::npos || lowerFamily == "zeroes three";
   ComputeMetrics(*font, emPixels);
   return font.release();
 }
@@ -916,12 +1102,12 @@ int DrawTextW(
     return 0;
   }
   const std::size_t length = count < 0 ? std::wcslen(text) : static_cast<std::size_t>(count);
-  const FT_Face face = dc->mFont->mFace;
   const TEXTMETRICW& metrics = dc->mFont->mMetrics;
 
   int width = 0;
   for (std::size_t index = 0; index < length; ++index) {
-    width += Advance(face, text[index]);
+    const FT_Face glyphFace = ResolveFace(*dc->mFont, text[index]);
+    width += Advance(glyphFace, text[index]);
   }
   if ((format & DT_CALCRECT) != 0u) {
     rect->right = rect->left + width;
@@ -946,8 +1132,9 @@ int DrawTextW(
   );
   int penX = rect->left;
   for (std::size_t index = 0; index < length; ++index) {
-    DrawGlyph(*dc, penX, baseline, text[index]);
-    penX += Advance(face, text[index]);
+    const FT_Face glyphFace = ResolveFace(*dc->mFont, text[index]);
+    DrawGlyph(*dc, glyphFace, penX, baseline, text[index]);
+    penX += Advance(glyphFace, text[index]);
   }
   return metrics.tmHeight;
 }

@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <ctime>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -22,16 +23,28 @@
 
 #include "platform/Process.h"
 #include "platform/Window.h"
+#if SCFA_PLATFORM_LINUX && !SCFA_PLATFORM_ANDROID // the desktop's entry of the game, its picture, and /sys/class/drm
+#include "platform/ProgramFolder.h"
+#include "platform/linux/DrmConnectors.h"
+#include "platform/posix/Freedesktop.h"
+#endif
+#if SCFA_PLATFORM_MACOS // Cocoa's terminate: and its screens
+#include "platform/macos/DisplayFacts.h"
+#include "platform/macos/Quit.h"
+#include "platform/macos/RefreshRate.h"
+#endif
+#include "platform/posix/SystemPosix.h"
 #include "platform/posix/Win32WindowPosix.h"
 #include "platform/sdl/SetFocusRaise.h"
 #if SCFA_PLATFORM_MACOS // the Vulkan library
 #include "platform/posix/SystemPosix.h"
 #endif
+#include "scfa/core/utils/Logging.h"
+#include "scfa/view/DisplayRecord.h"
 #if SCFA_PLATFORM_ANDROID // the activity's numbers for the touch layer's millimetre, the player's leaving the app
 #include "platform/Background.h"
 #include "platform/sdl/TouchSdl.h"
 #include "platform/touch/ScreenSize.h"
-#include "scfa/core/utils/Logging.h"
 #endif
 
 namespace
@@ -114,7 +127,9 @@ namespace
     }
   }
 
-  // The first window made is the main one, the cursor clip's window.
+  /**
+   * The first window made is the main one, the cursor clip's window.
+   */
   SDL_Window* gMainWindow = nullptr;
 
   void ClipCursor(
@@ -156,20 +171,21 @@ namespace
 
   void* CreateCursor(
     const unsigned int* const bgraBottomUp,
+    const int size,
     const int hotspotX,
     const int hotspotY
   )
   {
-    SDL_Surface* const surface = SDL_CreateSurface(32, 32, SDL_PIXELFORMAT_ARGB8888);
+    SDL_Surface* const surface = SDL_CreateSurface(size, size, SDL_PIXELFORMAT_ARGB8888);
     if (surface == nullptr) {
       return nullptr;
     }
     // B,G,R,A bytes are ARGB8888 words on a little-endian machine; rows arrive bottom-up.
-    for (int row = 0; row < 32; ++row) {
+    for (int row = 0; row < size; ++row) {
       auto* const destination =
         reinterpret_cast<std::uint32_t*>(static_cast<std::uint8_t*>(surface->pixels) + row * surface->pitch);
-      const unsigned int* const source = bgraBottomUp + (31 - row) * 32;
-      for (int column = 0; column < 32; ++column) {
+      const unsigned int* const source = bgraBottomUp + (size - 1 - row) * size;
+      for (int column = 0; column < size; ++column) {
         destination[column] = source[column];
       }
     }
@@ -248,7 +264,80 @@ namespace
     return called && taken;
   }
 
-  /** The launcher's worker owns the Java Process until it exits, even when the game closes during generation. */
+  bool OpenGameFilesHook()
+  {
+    bool taken = false;
+    const bool called =
+      CallActivity("openGameFiles", "()Z", [&taken](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      taken = env->CallBooleanMethod(activity, method) == JNI_TRUE;
+    });
+    return called && taken;
+  }
+
+  bool StartupLanguageHook(
+    std::string& code,
+    bool& forced
+  )
+  {
+    code.clear();
+    forced = false;
+    bool got = false;
+    const bool called = CallActivity(
+      "startupLanguage",
+      "()Ljava/lang/String;",
+      [&](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      auto* const value = static_cast<jstring>(env->CallObjectMethod(activity, method));
+      if (value == nullptr || env->ExceptionCheck() == JNI_TRUE) {
+        if (value != nullptr) {
+          env->DeleteLocalRef(value);
+        }
+        return;
+      }
+      const char* const utf = env->GetStringUTFChars(value, nullptr);
+      if (utf != nullptr) {
+        std::string text(utf);
+        env->ReleaseStringUTFChars(value, utf);
+        if (!text.empty() && text[0] == '!') {
+          forced = true;
+          text.erase(0, 1);
+        }
+        if (!text.empty()) {
+          code = std::move(text);
+          got = true;
+        }
+      }
+      env->DeleteLocalRef(value);
+    }
+    );
+    return called && got;
+  }
+
+  bool SetAppLanguageHook(
+    const char* const code
+  )
+  {
+    bool taken = false;
+    const bool called = CallActivity(
+      "setAppLanguage",
+      "(Ljava/lang/String;)Z",
+      [&taken, code](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      jstring value = env->NewStringUTF(code != nullptr ? code : "");
+      if (value == nullptr || env->ExceptionCheck() == JNI_TRUE) {
+        if (value != nullptr) {
+          env->DeleteLocalRef(value);
+        }
+        return;
+      }
+      taken = env->CallBooleanMethod(activity, method, value) == JNI_TRUE;
+      env->DeleteLocalRef(value);
+    }
+    );
+    return called && taken;
+  }
+
+  /**
+   * The launcher's worker owns the Java Process until it exits, even when the game closes during generation.
+   */
   std::expected<int, std::string> GenerateMapHook(
     const std::string& jar,
     const std::string& name,
@@ -300,7 +389,9 @@ namespace
     return result;
   }
 
-  /// What goes on once the player has left the app (platform::background::Set), and whether they are in it.
+  /**
+   * What goes on once the player has left the app (platform::background::Set), and whether they are in it.
+   */
   platform::background::Need gGoesOn = platform::background::Need::Nothing;
   bool gPlayerIsHere = true;
   bool gPlayerCameBack = false; ///< since TakeGraphicsReset asked last
@@ -322,9 +413,11 @@ namespace
     }
   }
 
-  // The player leaves the app or comes back. The engine's log says when, with the phone's time: a game Android ended in
-  // between stops in the middle of whatever it did. SDL gives these events to its watchers alone, on the game's thread,
-  // before it holds that thread.
+  /**
+   * The player leaves the app or comes back. The engine's log says when, with the phone's time: a game Android ended in
+   * between stops in the middle of whatever it did. SDL gives these events to its watchers alone, on the game's thread,
+   * before it holds that thread.
+   */
   bool SDLCALL OnLeaving(
     void*,
     SDL_Event* const event
@@ -342,6 +435,10 @@ namespace
         scfa::Logf("The player is back in the app at %s", clock);
       } else {
         scfa::Logf("The player left the app at %s: %s", clock, GoesOnText());
+        platform::window::touch::PlayerLeft();
+        if (platform::background::gPlayerLeft != nullptr) {
+          platform::background::gPlayerLeft();
+        }
       }
     }
     return true;
@@ -356,6 +453,14 @@ namespace
 
 namespace platform::window::sdl
 {
+  void BeforeInit()
+  {
+#if SCFA_PLATFORM_LINUX && !SCFA_PLATFORM_ANDROID // macOS and Android know an app by its bundle or package
+    // Without this SDL calls the windows after the program's file, and no desktop finds setup's entry by that name.
+    (void)SDL_SetHint(SDL_HINT_APP_ID, platform::posix::kDesktopAppId);
+#endif
+  }
+
   void OnInit()
   {
     // Issue #478: a second press counts as a double click only within 2 of the first, Windows'
@@ -372,6 +477,15 @@ namespace platform::window::sdl
     // SDL's mouse of the first finger has no right button and no camera: the touch host and its
     // layer make the fingers the mouse or the touch scheme Griff instead (src/platform/sdl/TouchSdl.h).
     (void)SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+#endif
+#if SCFA_PLATFORM_MACOS // Cocoa's terminate: Cmd+Q asks in a match, and a logout must not wait for an answer
+    platform::window::mac::TakeOverTerminate(&QueueQuitRequest);
+#endif
+#if SCFA_PLATFORM_MACOS // the role of a process
+    // Only where there is a screen to draw on: SDL's drivers without one leave the program out of the Dock.
+    if (std::string_view(SDL_GetCurrentVideoDriver()) == "cocoa" && !platform::posix::TakeApplicationRole()) {
+      scfa::Warnf("macOS gave the game no application's role: loading in the background can slow the battle down");
+    }
 #endif
     platform::posix::gWarpCursorHook = &WarpCursor;
     platform::posix::gFocusHook = &Focus;
@@ -390,9 +504,39 @@ namespace platform::window::sdl
 #if SCFA_PLATFORM_ANDROID // an app starts no programs: the system opens pages and takes the logs
     platform::process::gOpenInBrowserHook = &OpenInBrowserHook;
     platform::process::gShareLogsHook = &ShareLogsHook;
+    platform::process::gOpenGameFilesHook = &OpenGameFilesHook;
+    platform::process::gStartupLanguageHook = &StartupLanguageHook;
+    platform::process::gSetAppLanguageHook = &SetAppLanguageHook;
     platform::process::gGenerateMapHook = &GenerateMapHook;
     (void)SDL_AddEventWatch(&OnLeaving, nullptr);
     platform::background::Set(platform::background::Need::Moment); // the engine's own start, until its first frame
+#endif
+  }
+
+  double ShortestRefreshInterval(
+    const SDL_Rect& bounds
+  )
+  {
+#if SCFA_PLATFORM_MACOS // NSScreen's refresh interval
+    return mac::ShortestRefreshInterval({bounds.x, bounds.y, bounds.w, bounds.h});
+#else
+    (void)bounds;
+    return 0.0;
+#endif
+  }
+
+  void AddToDisplayRecord(
+    [[maybe_unused]] const SDL_Rect& bounds,
+    scfa::view::DisplayRecord& display
+  )
+  {
+#if SCFA_PLATFORM_MACOS // CoreGraphics
+    mac::AddDisplayFacts({bounds.x, bounds.y, bounds.w, bounds.h}, display);
+#elif SCFA_PLATFORM_ANDROID // SDL_IsTV; the system names no display that is not the device's own
+    display.systemRunsOnTelevision = SDL_IsTV();
+    display.connection = scfa::view::Connection::BuiltIn;
+#elif SCFA_PLATFORM_LINUX   // /sys/class/drm
+    AddFromConnectors("/sys/class/drm", display);
 #endif
   }
 
@@ -407,7 +551,11 @@ namespace platform::window::sdl
   )
   {
     // The Vulkan backend makes its surface from the SDL window here (VulkanSurface.cpp).
-    (void)SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_VULKAN_BOOLEAN, true);
+    // SDL's dummy driver, which the tests take, has no Vulkan and would give no window.
+    const char* const driver = SDL_GetCurrentVideoDriver();
+    if (driver == nullptr || SDL_strcmp(driver, "dummy") != 0) {
+      (void)SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_VULKAN_BOOLEAN, true);
+    }
 #if SCFA_PLATFORM_ANDROID // an app's one window is the whole screen
     // Full screen hides the system's bars over it; the game's head has the display's size (CScApp's SetUpHeads).
     (void)SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, true);
@@ -421,6 +569,16 @@ namespace platform::window::sdl
     if (gMainWindow == nullptr) {
       gMainWindow = window;
     }
+#if SCFA_PLATFORM_LINUX && !SCFA_PLATFORM_ANDROID // macOS and Android have the picture in the bundle or package
+    // For a start without setup's entry, from an unpacked download. Not every desktop takes it from the program
+    // (Wayland needs xdg-toplevel-icon for it), and a build that isn't packed has none beside it.
+    const std::string picture =
+      std::string(platform::ProgramFolder(platform::posix::ExecutablePath())) + platform::posix::kDesktopIcon;
+    if (SDL_Surface* const image = SDL_LoadPNG(picture.c_str()); image != nullptr) {
+      (void)SDL_SetWindowIcon(window, image);
+      SDL_DestroySurface(image);
+    }
+#endif
   }
 
   void OnWindowDestroyed(
@@ -433,7 +591,9 @@ namespace platform::window::sdl
     platform::posix::ForgetWindow(window);
   }
 
-  // What GetWindowRect, GetClientRect and the cursor's screen position answer from.
+  /**
+   * What GetWindowRect, GetClientRect and the cursor's screen position answer from.
+   */
   void OnWindowRectChanged(
     SDL_Window* const window
   )
@@ -519,6 +679,51 @@ namespace platform::window::sdl
 #endif
   }
 
+  void ClearTextInput()
+  {
+#if SCFA_PLATFORM_ANDROID // detaches SDL's hidden editor (GameActivity.clearTextInput)
+    (void)CallActivity("clearTextInput", "()V", [](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      env->CallVoidMethod(activity, method);
+    });
+#endif
+  }
+
+  void PrepareTextInput(
+    const bool showNow,
+    const int inputType,
+    const int x,
+    const int y,
+    const int width,
+    const int height
+  )
+  {
+#if SCFA_PLATFORM_ANDROID // installs a fresh ScfaTextEdit session (GameActivity.prepareTextInput)
+    (void)CallActivity(
+      "prepareTextInput",
+      "(ZIIIII)V",
+      [showNow, inputType, x, y, width, height](JNIEnv* const env, const jobject activity, const jmethodID method) {
+      env->CallVoidMethod(
+        activity,
+        method,
+        showNow ? JNI_TRUE : JNI_FALSE,
+        static_cast<jint>(inputType),
+        static_cast<jint>(x),
+        static_cast<jint>(y),
+        static_cast<jint>(width),
+        static_cast<jint>(height)
+      );
+    }
+    );
+#else
+    (void)showNow;
+    (void)inputType;
+    (void)x;
+    (void)y;
+    (void)width;
+    (void)height;
+#endif
+  }
+
   float ScreenMillimetres()
   {
 #if SCFA_PLATFORM_ANDROID // the display's numbers are the app's to say (GameActivity.screenNumbers)
@@ -583,7 +788,9 @@ namespace platform::window::sdl
     return window;
   }
 
-  // No child windows: the engine's child windows share their parent's (Shell.cpp).
+  /**
+   * No child windows: the engine's child windows share their parent's (Shell.cpp).
+   */
   SDL_Window* CreateChild(
     SDL_Window* const parent,
     const int x,
@@ -615,6 +822,17 @@ namespace platform::window::sdl
   {
     (void)window;
     (void)clip;
+  }
+
+  void EnsureFrameStyle(
+    SDL_Window* const window,
+    const bool bordered,
+    const bool resizable
+  )
+  {
+    (void)window;
+    (void)bordered;
+    (void)resizable;
   }
 
   void SetDialogFrame(
@@ -697,8 +915,10 @@ namespace platform::window::sdl
 } // namespace platform::window::sdl
 
 #if SCFA_PLATFORM_ANDROID // the app's Java side: the surface marks its touch events (GameSurface.java), KeepRunning
-// The game's surface (android/app's GameSurface) marks what SDL does not pass on of its touch events, on the thread
-// that gives SDL the fingers, around SDL's own events of that touch event (platform/sdl/TouchSdl.h).
+/**
+ * The game's surface (android/app's GameSurface) marks what SDL does not pass on of its touch events, on the thread
+ * that gives SDL the fingers, around SDL's own events of that touch event (platform/sdl/TouchSdl.h).
+ */
 extern "C" JNIEXPORT void JNICALL Java_dev_draiget_scfare_GameSurface_moveDone(
   JNIEnv*,
   jclass
@@ -737,6 +957,8 @@ void platform::background::Set(
     env->CallVoidMethod(activity, method, static_cast<jint>(need));
   });
 }
+
+void (*platform::background::gPlayerLeft)() = nullptr;
 
 bool platform::background::PlayerIsHere() noexcept
 {

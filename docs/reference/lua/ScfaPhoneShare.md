@@ -10,7 +10,7 @@
 table ScfaPhoneShare_ApkState()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherPhoneShare.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/LauncherPhoneShare.cpp)*
 
 {state, path, name, source, error, received, total}.
 
@@ -24,7 +24,7 @@ table ScfaPhoneShare_ApkState()
 ScfaPhoneShare_CancelApk()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherPhoneShare.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/LauncherPhoneShare.cpp)*
 
 Stops an active APK download, keeping the .part file for resume.
 
@@ -34,7 +34,7 @@ Stops an active APK download, keeping the .part file for resume.
 boolean ScfaPhoneShare_PrepareApk()
 ```
 
-*Interface · since next release · [source](../../../src/moho/app/LauncherPhoneShare.cpp)*
+*Interface · since 2026.12.005 · [source](../../../src/moho/app/LauncherPhoneShare.cpp)*
 
 Finds a local/cached APK or downloads the latest release APK from GitHub.
 
@@ -102,11 +102,11 @@ table ScfaPhoneShare_State()
 
 *Interface · since 2026.12.004 · [source](../../../src/moho/app/LauncherPhoneShare.cpp)*
 
-{running, apkOnly, stopped, port, pin, phone, sent, filesSent, total, files, hasApk, apkSize, apkSent, apkDownloaded, announcing, addresses}.
+{running, apkOnly, stopped, port, pin, phone, sent, filesSent, total, files, hasApk, apkSize, apkSent, apkDownloaded, activeDownloads, idleSeconds, finished, cancelled, hasPlan, plannedTotal, plannedSent, plannedFiles, announcing, addresses}.
 
 **Returns**
 
-1. `table`: `running`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `announcing` and `addresses`
+1. `table`: `running`, `apkOnly`, `stopped`, `port`, `pin`, `phone`, `sent`, `filesSent`, `total`, `files`, `hasApk`, `apkSize`, `apkSent`, `apkDownloaded`, `activeDownloads`, `idleSeconds`, `finished`, `cancelled`, `hasPlan`, `plannedTotal`, `plannedSent`, `plannedFiles`, `announcing` and `addresses`
 
 ## ScfaPhoneShare_Stop
 

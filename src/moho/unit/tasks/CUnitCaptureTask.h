@@ -49,9 +49,10 @@ namespace moho
 
     /**
      * Resolves one capture target from command payload, writes dispatch failure
-     * result when absent, and allocates/constructs one capture-task object.
+     * result when absent, and constructs one capture-task object. Returns nothing: a script of the constructor can end
+     * the order, which deletes the new task at once.
      */
-    [[nodiscard]] static CUnitCaptureTask* Create(CCommandTask* parentTask, CAiTarget* commandTarget);
+    static void Create(CCommandTask* parentTask, CAiTarget* commandTarget);
 
     /**
      * Runs capture-task state transitions from range/setup through capture-cost

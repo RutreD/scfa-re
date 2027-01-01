@@ -54,14 +54,18 @@ namespace
 
   constexpr std::size_t kKept = 4096;
 
-  /// What a routine's runs found.
+  /**
+   * What a routine's runs found.
+   */
   struct Outcome
   {
     Word compared = 0;
     Word differences = 0;
   };
 
-  /// The whole text as a decimal count, or nothing.
+  /**
+   * The whole text as a decimal count, or nothing.
+   */
   [[nodiscard]] std::optional<Word> ParseCount(
     const std::string_view text
   ) noexcept
@@ -72,7 +76,9 @@ namespace
     return error == std::errc{} && parsed == end ? std::optional{value} : std::nullopt;
   }
 
-  /// Runs body(index, tally) for every index below `count`; the sum does not depend on the threads.
+  /**
+   * Runs body(index, tally) for every index below `count`; the sum does not depend on the threads.
+   */
   template <class Body>
   [[nodiscard]] Tally Run(
     const Word count,
@@ -118,7 +124,9 @@ namespace
     return sum;
   }
 
-  /// Operand values at the routines' edges.
+  /**
+   * Operand values at the routines' edges.
+   */
   constexpr float kEdges[] = {
     0.0f,
     -0.0f,
@@ -151,7 +159,9 @@ namespace
     0x1p63f,
   };
 
-  /// A float: an edge, any bit pattern, small, or in a world's range.
+  /**
+   * A float: an edge, any bit pattern, small, or in a world's range.
+   */
   [[nodiscard]] float AnyFloat(
     const Word random
   ) noexcept
@@ -179,7 +189,9 @@ namespace
     }
   }
 
-  /// A double: a float, any bit pattern, near one, or small.
+  /**
+   * A double: a float, any bit pattern, near one, or small.
+   */
   [[nodiscard]] double AnyDouble(
     const Word random
   ) noexcept
@@ -204,8 +216,10 @@ namespace
     }
   }
 
-  /// Case `index`: half of them over the game's ranges, half over everything. A quarter of the angle
-  /// sums and differences cancel.
+  /**
+   * Case `index`: half of them over the game's ranges, half over everything. A quarter of the angle
+   * sums and differences cancel.
+   */
   [[nodiscard]] Operands CorpusCase(
     const Routine& routine,
     const Word index
@@ -233,7 +247,9 @@ namespace
     return in;
   }
 
-  /// Every float in turn, widened where the routine takes a double.
+  /**
+   * Every float in turn, widened where the routine takes a double.
+   */
   [[nodiscard]] Operands FloatCase(
     const Routine& routine,
     const Word index
@@ -281,7 +297,9 @@ namespace
 
   using MakeCase = Operands (*)(const Routine&, Word) noexcept;
 
-  /// Prints one run and adds it to `outcome`.
+  /**
+   * Prints one run and adds it to `outcome`.
+   */
   void Report(
     const Routine& routine,
     const char* const what,

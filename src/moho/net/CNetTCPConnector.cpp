@@ -5,7 +5,6 @@
 #include <atomic>
 #include <cstddef>
 #include <cstring>
-#include <new>
 
 #include "CMessageStream.h"
 #include "CNetTCPConnection.h"
@@ -19,7 +18,9 @@ using namespace moho;
 
 namespace
 {
-  // Added in our engine implementation: NET_TCPConnectorOpen's count.
+  /**
+   * Added in our engine implementation: NET_TCPConnectorOpen's count.
+   */
   std::atomic<int> gOpenConnectors{0};
 } // namespace
 
@@ -77,7 +78,9 @@ namespace moho
       int received = platform::net::Recv(mSocket, buffer, static_cast<int>(sizeof(buffer)));
       while (received >= 0) {
         if (received == 0) {
-          scfa::Logf("SPartialConnection<%s:%d>::Pull(): stream has ended.", NET_GetHostName(mAddr).c_str(), mPort);
+          scfa::Logf(
+            "SPartialConnection<%s:%d>::Pull(): stream has ended.", NET_GetDottedOctetFromUInt32(mAddr).c_str(), mPort
+          );
           delete this;
           return;
         }
@@ -106,7 +109,9 @@ namespace moho
         // A header claiming under 3 bytes never completes; without this the
         // partial would sit on its socket buffering whatever follows.
         if (mMessage.HasInvalidLength()) {
-          scfa::Logf("SPartialConnection<%s:%d>::Pull(): corrupt handshake.", NET_GetHostName(mAddr).c_str(), mPort);
+          scfa::Logf(
+            "SPartialConnection<%s:%d>::Pull(): corrupt handshake.", NET_GetDottedOctetFromUInt32(mAddr).c_str(), mPort
+          );
           delete this;
           return;
         }
@@ -120,7 +125,7 @@ namespace moho
 
       scfa::Logf(
         "SPartialConnection<%s:%d>::Pull(): recv() errors: %s",
-        NET_GetHostName(mAddr).c_str(),
+        NET_GetDottedOctetFromUInt32(mAddr).c_str(),
         mPort,
         NET_GetWinsockErrorString()
       );
@@ -183,7 +188,7 @@ INetConnection* CNetTCPConnector::Connect(
   if (socket == platform::net::kInvalidSocket) {
     scfa::Logf(
       "CNetTCPConnector::Connect(%s:%d): socket() errors: %s",
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       port,
       NET_GetWinsockErrorString()
     );
@@ -193,7 +198,7 @@ INetConnection* CNetTCPConnector::Connect(
   if (platform::net::SetNonBlocking(socket) == platform::net::kSocketError) {
     scfa::Logf(
       "CNetTCPConnector::Connect(%s:%d): ioctlsocket(FIONBIO) errors: %s",
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       port,
       NET_GetWinsockErrorString()
     );
@@ -211,7 +216,7 @@ INetConnection* CNetTCPConnector::Connect(
   ) {
     scfa::Logf(
       "CNetTCPConnector::Connect(%s:%d): connect() errors: %s",
-      NET_GetHostName(address).c_str(),
+      NET_GetDottedOctetFromUInt32(address).c_str(),
       port,
       NET_GetWinsockErrorString()
     );
@@ -219,14 +224,9 @@ INetConnection* CNetTCPConnector::Connect(
     return nullptr;
   }
 
-  scfa::Logf("CNetTCPConnector::Connect(%s:%d)...", NET_GetHostName(address).c_str(), port);
+  scfa::Logf("CNetTCPConnector::Connect(%s:%d)...", NET_GetDottedOctetFromUInt32(address).c_str(), port);
 
-  auto* const connection = new (std::nothrow) CNetTCPConnection(this, socket, address, port, kNetStateConnecting);
-  if (!connection) {
-    // FA/Moho behavior: allocation failure returns null without closing opened socket.
-    return nullptr;
-  }
-  return connection;
+  return new CNetTCPConnection(this, socket, address, port, kNetStateConnecting);
 }
 
 /**
@@ -255,7 +255,7 @@ INetConnection* CNetTCPConnector::Accept(
   const u_short port
 )
 {
-  scfa::Logf("CNetTCPConnector::Accept(%s:%d)", NET_GetHostName(address).c_str(), port);
+  scfa::Logf("CNetTCPConnector::Accept(%s:%d)", NET_GetDottedOctetFromUInt32(address).c_str(), port);
 
   for (CNetTCPConnection* const connection : mConnections) {
     if (connection->GetAddr() == address && connection->GetPort() == port && connection->mState == kNetStatePending) {
@@ -264,7 +264,7 @@ INetConnection* CNetTCPConnector::Accept(
     }
   }
 
-  return new (std::nothrow) CNetTCPConnection(this, platform::net::kInvalidSocket, address, port, kNetStateAnswering);
+  return new CNetTCPConnection(this, platform::net::kInvalidSocket, address, port, kNetStateAnswering);
 }
 
 /**
@@ -275,7 +275,7 @@ void CNetTCPConnector::Reject(
   const u_short port
 )
 {
-  scfa::Logf("CNetTCPConnector::Reject(%s:%d)", NET_GetHostName(address).c_str(), port);
+  scfa::Logf("CNetTCPConnector::Reject(%s:%d)", NET_GetDottedOctetFromUInt32(address).c_str(), port);
 
   for (CNetTCPConnection* const connection : mConnections) {
     if (connection->GetAddr() == address && connection->GetPort() == port && connection->mState == kNetStatePending) {
@@ -284,7 +284,9 @@ void CNetTCPConnector::Reject(
     }
   }
 
-  scfa::Warnf("CNetTCPConnector::Reject(%s:%d): No such connection waiting.", NET_GetHostName(address).c_str(), port);
+  scfa::Warnf(
+    "CNetTCPConnector::Reject(%s:%d): No such connection waiting.", NET_GetDottedOctetFromUInt32(address).c_str(), port
+  );
 }
 
 /**
@@ -302,7 +304,9 @@ void CNetTCPConnector::Pull()
     const u_long hostAddress = ntohl(address.sin_addr.s_addr);
     const u_short hostPort = ntohs(address.sin_port);
     scfa::Logf(
-      "CNetTCPConnector::Pull(): admitted connection from %s:%d", NET_GetHostName(hostAddress).c_str(), hostPort
+      "CNetTCPConnector::Pull(): admitted connection from %s:%d",
+      NET_GetDottedOctetFromUInt32(hostAddress).c_str(),
+      hostPort
     );
 
     mPartials.push_back(new SPartialConnection(this, accepted, hostAddress, hostPort));

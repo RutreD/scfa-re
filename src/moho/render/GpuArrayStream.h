@@ -26,7 +26,9 @@ namespace moho
   class GpuArrayStream
   {
   public:
-    /** `stride`: bytes per element; `blockBytes`: the compare/upload granularity. */
+    /**
+     * `stride`: bytes per element; `blockBytes`: the compare/upload granularity.
+     */
     GpuArrayStream(const char* name, std::uint32_t stride, std::uint32_t blockBytes = 4096U) noexcept;
 
     /**
@@ -35,7 +37,9 @@ namespace moho
      */
     scfa::gal::GpuBuffer* Update(const void* data, std::size_t count);
 
-    /** Forgets the GPU copy (a new device). */
+    /**
+     * Forgets the GPU copy (a new device).
+     */
     void Reset() noexcept;
 
     [[nodiscard]] scfa::gal::GpuBuffer* Buffer() const noexcept

@@ -285,7 +285,9 @@ if not rawget(_G, '__EditorLoadingView') then
 end
 )lua";
 
-    /** "AI: Easy" for "<LOC lobui_0347>AI: Easy". */
+    /**
+     * "AI: Easy" for "<LOC lobui_0347>AI: Easy".
+     */
     std::string WithoutLocTag(
       std::string text
     )
@@ -862,8 +864,10 @@ end
     WriteSetups();
   }
 
-  // play_setups.ini: a [last] section and a [map <key>] section per map that keeps its own setup, each with
-  // opponents=solo|ai, ai=<key>, faction=<key>|random, fog=0|1, slot=<n from 1>, aicount=<n, 0 all>, prebuilt=0|1.
+  /**
+   * play_setups.ini: a [last] section and a [map <key>] section per map that keeps its own setup, each with
+   * opponents=solo|ai, ai=<key>, faction=<key>|random, fog=0|1, slot=<n from 1>, aicount=<n, 0 all>, prebuilt=0|1.
+   */
   void EdPlay::ReadSetups()
   {
     mMapSetups.clear();
@@ -989,7 +993,9 @@ end
 
   namespace
   {
-    /** The built-in profiles, in the menu's order. */
+    /**
+     * The built-in profiles, in the menu's order.
+     */
     const char* const kBuiltInProfiles[] =
       {"Solo sandbox", "You vs 1 AI", "2 v 2 with AI", "Free for all with AI", "Watch 4 AI"};
   } // namespace

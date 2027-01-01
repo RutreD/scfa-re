@@ -6,13 +6,14 @@
 #   scfa_download_error(text "${status}")
 #   scfa_passes(passes "${status}" "${log}")
 #   scfa_git_passes(passes "${error}")
+#   scfa_newest_file(out "${url}" "${file}")
 #   execute_process(COMMAND git ${SCFA_GIT_SILENCE} fetch ...)
 #
 # tests/launch/ScriptRules.cpp fails when a call goes without it, and when anything else gets a limit.
 
 # Engine addition: https://github.com/Draiget/scfa-re/issues/610
 include_guard(GLOBAL)
-cmake_policy(VERSION 3.25) # `cmake -P` has no project that says so, and functions keep the policies of their file
+include("${CMAKE_CURRENT_LIST_DIR}/ScfaPolicy.cmake" NO_POLICY_SCOPE)
 
 # In seconds. Only tests/launch/programs.cmake sets it to less.
 if(NOT DEFINED SCFA_SILENCE)
@@ -68,4 +69,28 @@ function(scfa_git_passes out error)
   elseif(error MATCHES "RPC failed|early EOF|hung up unexpectedly|reset by peer|timed out")
     set(${out} ON PARENT_SCOPE)
   endif()
+endfunction()
+
+# Sets <out> to the file that <url> was written to, "" when the server has none there. No digest: the check asks what
+# stands there today.
+function(scfa_newest_file out url file)
+  foreach(wait IN LISTS SCFA_WAITS ITEMS "")
+    file(DOWNLOAD "${url}" "${file}" INACTIVITY_TIMEOUT ${SCFA_SILENCE} STATUS status LOG log TLS_VERIFY ON)
+    list(GET status 0 number)
+    if(number EQUAL 0)
+      set(${out} "${file}" PARENT_SCOPE)
+      return()
+    endif()
+    if("${log}" MATCHES "HTTP/[0-9.]+ 404")
+      set(${out} "" PARENT_SCOPE)
+      return()
+    endif()
+    scfa_passes(passes "${status}" "${log}")
+    if(NOT passes OR wait STREQUAL "")
+      break()
+    endif()
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E sleep ${wait})
+  endforeach()
+  scfa_download_error(text "${status}")
+  message(FATAL_ERROR "${url}: ${text}")
 endfunction()

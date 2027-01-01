@@ -28,6 +28,9 @@ const STARTER = String.raw`(?:sudo|start|start-process|run|open|launch|execute|i
 const START = String.raw`(?:[;&|\n]|\b(?:then|and)\b)\s*(?:(?:[^\s"'\x60;&|]{0,100}/)?${STARTER}\s+["'\x60]?){0,3}["'\x60]?(?:[^\s"'\x60;&|]{0,100}[\\/])?`;
 const ARCHIVE = String.raw`https?:\S{1,300}\.(?:zip|rar|7z|exe|msi|scr)\b`;
 const PASSWORD = String.raw`(?<!\b(?:lobby|game|server)\s)\bpass(?:word|code)?\b\s*(?:is\b|[:=-])`;
+/**
+ * @type {[string, RegExp][]}
+ */
 const SCAMS = [
   ['PowerShell runs what it fetches', `${EVAL}(?:${LINE}|[\\s("'&{$]{1,50})${FETCH}|${FETCH}${TEXT}\\|[\\s&.("']{0,20}${EVAL}|${FETCH}${TEXT}${EVAL}\\s+["'(]{0,5}\\$`],
   ['PowerShell runs what it fetches', String.raw`\[scriptblock\]::create\s*\(${LINE}${FETCH}|${FETCH}${TEXT}\[scriptblock\]::create\s*\(`],
@@ -44,44 +47,65 @@ const SCAMS = [
 
 // What hides a word from a search: invisible characters, an escape of PowerShell or cmd in the middle of it, pieces that
 // are put together, wide and styled letters, and curly quotes, which PowerShell takes as straight ones.
+/**
+ * @param {string} text
+ */
 const plain = (text) => text.normalize('NFKC').replace(/[\u2018-\u201B]/g, "'").replace(/[\u201C-\u201E]/g, '"').replace(/[\u00AD\u200B-\u200F\u2060-\u2064\uFEFF]/g, '').replace(/(?<=\w)[`^](?=\w)/g, '').replace(/(['"])\s*\+\s*\1/g, '')
   .replace(/[^\S\n]+/g, ' ');
 
 // The text as GitHub shows it, which is what people copy: HTML's comments, tags and entities, Markdown's escapes, and the
 // marks of bold and struck text can all stand in the middle of a word.
+/**
+ * @type {Record<string, string>}
+ */
 const NAMED = { amp: '&', apos: "'", colon: ':', dollar: '$', gt: '>', lbrace: '{', lpar: '(', lt: '<', nbsp: ' ', period: '.', quot: '"', rbrace: '}', rpar: ')', shy: '', sol: '/', verbar: '|', vert: '|', zwj: '', zwnj: '' };
+/**
+ * @param {string} text
+ */
 const shown = (text) => text.replace(/<!--[^]{0,2000}?-->/g, '').replace(/<\/?(?!https?:)[a-z][^<>]{0,300}>/gi, '')
   .replace(/&(?:#(\d{1,6})|#x([\da-f]{1,5})|([a-z]{2,8}));/gi, (entity, decimal, hex, name) => (name ? NAMED[name.toLowerCase()] ?? entity : String.fromCodePoint(decimal ?? parseInt(hex, 16))))
   .replace(/\\(?=[!-/:-@[-`{-~])/g, '').replace(/\*+|~~/g, '');
 
-/** Why <text> looks like a scam, or an empty text. */
+/**
+ * Why <text> looks like a scam, or an empty text.
+ * @param {string} text
+ */
 function scam(text) {
   // A shell joins a line that ends in a backslash with the next one, but after a Windows path or a comment none is meant.
   const read = [text, text.replace(/\\\r?\n/g, '')].flatMap((lines) => [plain(lines), plain(shown(lines))]);
   return SCAMS.find(([, pattern]) => read.some((one) => pattern.test(one)))?.[0] ?? '';
 }
 
-module.exports = async ({ github, context, core }) => {
+/**
+ * @param {Run<CommentContext>} run
+ */
+async function run({ github, context, core }) {
   // Read again: a run that had to wait must not judge what stood there before an edit.
   const answer = await github.rest.issues.getComment({ ...context.repo, comment_id: context.payload.comment.id }).catch((error) => {
     if (error.status !== 404) throw error; // it was deleted meanwhile
   });
   const comment = answer?.data;
-  const why = STRANGERS.has(comment?.author_association) ? scam(comment.body) : '';
-  if (!why) return;
+  const why = comment && STRANGERS.has(comment.author_association ?? '') ? scam(comment.body ?? '') : '';
+  if (!comment || !why) return;
   await github.graphql('mutation($id: ID!) { minimizeComment(input: { subjectId: $id, classifier: SPAM }) { minimizedComment { isMinimized } } }', { id: comment.node_id });
-  core.notice(`Hid ${comment.html_url} of ${comment.user.login}: ${why}. If that is wrong, "Unhide" in the comment's menu shows it again. If it is right, the account can be blocked and reported.`);
-};
-module.exports.scam = scam;
+  core.notice(`Hid ${comment.html_url} of ${comment.user?.login ?? 'a deleted account'}: ${why}. If that is wrong, "Unhide" in the comment's menu shows it again. If it is right, the account can be blocked and reported.`);
+}
+module.exports = Object.assign(run, { scam });
 
 // ---- Proof ----
 if (require.main === module) {
   // Put together here, so that no file holds a working command: virus scanners look for them, and people copy them.
+  /**
+   * @type {Record<string, string[]>}
+   */
   const words = {
     RUN: ['ie', 'x'], RUNS: ['Invoke-', 'Expression'], GET: ['ir', 'm'], WEB: ['iw', 'r'], REST: ['Invoke-', 'RestMethod'], GETS: ['Invoke-', 'WebRequest'], BITS: ['Start-', 'BitsTransfer'], TEXT: ['Download', 'String'],
     ASYNC: ['GetString', 'Async'], BLOCK: ['[script', 'block]::Create'], HTA: ['msh', 'ta'], REG: ['regsv', 'r32'], DLL: ['rundl', 'l32'], CERT: ['certu', 'til'], CODE: ['QUJDQUJD', 'QUJDQUJDQUJD'], FROM: ['FromBase', '64String'],
     URL: ['https://', 'example.invalid/x'],
   };
+  /**
+   * @param {string} text
+   */
   const fill = (text) => text.replace(/<([A-Z]+)>/g, (_, word) => words[word].join(''));
   // One for each way to write it, so that a rule which loses one is noticed.
   const scams = {
@@ -119,26 +143,65 @@ if (require.main === module) {
   const samples = Object.entries(scams).flatMap(([why, texts]) => texts.map((text) => [why, text]));
   const wrong = [...samples, ...others.map((text) => ['', text])].filter(([why, text]) => scam(fill(text)) !== why).map(([why, text]) => `"${scam(fill(text))}" instead of "${why}": ${text}`);
 
-  // The greatest length that GitHub takes, made to be slow. The first took hours before the gaps had their limits.
-  for (const slow of ['curl '.repeat(4400) + '|'.repeat(43500), 'curl '.repeat(200) + '|'.repeat(1000) + '\u3316'.repeat(63500), `${fill('<GET> a ')}`.repeat(10900), 'sudo -a '.repeat(8000), 'curl a.sh '.repeat(6500), 'curl a.sh; '.repeat(5900), 'https://a.zip '.repeat(4600), 'pass: '.repeat(10900)]) {
-    const start = Date.now();
-    scam(slow);
-    if (Date.now() - start > 20000) wrong.push(`takes ${Date.now() - start} ms: ${slow.slice(0, 20)}...`);
+  /**
+   * The milliseconds that the processor works on <text>. The clock would also count what a busy computer does for others.
+   * @param {string} text
+   */
+  const work = (text) => {
+    const start = process.cpuUsage();
+    scam(text);
+    const { user, system } = process.cpuUsage(start);
+    return (user + system) / 1000;
+  };
+  // The greatest length that GitHub takes, made to be slow. The first took hours before the gaps had their limits. With
+  // them four times the text is about four times the work, on a fast computer and on a slow one; without one it is eight
+  // times and more, which a part of the text shows already.
+  texts: for (const slow of ['curl '.repeat(4400) + '|'.repeat(43500), 'curl '.repeat(200) + '|'.repeat(1000) + '\u3316'.repeat(63500), `${fill('<GET> a ')}`.repeat(10900), 'sudo -a '.repeat(8000), 'curl a.sh '.repeat(6500), 'curl a.sh; '.repeat(5900), 'https://a.zip '.repeat(4600), 'pass: '.repeat(10900)]) {
+    let before = Infinity;
+    for (const share of [16, 4, 1]) {
+      const part = slow.slice(0, slow.length / share);
+      let took = work(part);
+      // A busy computer disturbs either of the two, so both are measured again, one right after the other.
+      for (let again = 0; again < 4 && took > Math.max(500, before * 6.5); again++) {
+        before = work(part.slice(0, part.length / 4));
+        took = work(part);
+      }
+      if (took > Math.max(500, before * 6.5)) {
+        wrong.push(`1/${share} of "${slow.slice(0, 12)}..." is ${Math.round(took)} ms of work, and a quarter of that was ${Math.round(before)}`);
+        break texts; // the others may take hours with the same gap
+      }
+      before = took;
+    }
   }
 
   // Only strangers are judged, and only a scam is hidden, as spam. What the event brought is old and must not count.
+  /**
+   * @param {string} association
+   * @param {string} body
+   */
   const hides = async (association, body) => {
     let hidden = false;
     const comment = { author_association: association, body: fill(body), node_id: 'N', html_url: 'H', user: { login: 'L' } };
     const gone = Object.assign(new Error('gone'), { status: 404 });
+    /**
+     * @param {Repo & { comment_id: number }} ask
+     */
     const getComment = ({ owner, repo, comment_id: id }) => (body && `${owner}/${repo}/${id}` === 'o/r/7' ? Promise.resolve({ data: comment }) : Promise.reject(gone));
+    /**
+     * @param {string} query
+     * @param {{ id: string }} values
+     */
     const graphql = async (query, { id }) => { hidden = id === 'N' && query.includes('minimizeComment(input: { subjectId: $id, classifier: SPAM })'); };
     const context = { repo: { owner: 'o', repo: 'r' }, payload: { comment: { id: 7, author_association: 'NONE', body: 'old' } } };
-    await module.exports({ github: { graphql, rest: { issues: { getComment } } }, context, core: { notice() {} } });
+    await run(/** @type {any} */ ({ github: { graphql, rest: { issues: { getComment } } }, context, core: { notice() {} } }));
     return hidden;
   };
   const bad = samples[0][1];
-  Promise.all([['NONE', bad, true], ['FIRST_TIMER', bad, true], ['FIRST_TIME_CONTRIBUTOR', bad, true], ['NONE', others[0], false], ['CONTRIBUTOR', bad, false], ['COLLABORATOR', bad, false], ['OWNER', bad, false], ['NONE', '', false]].map(async ([who, body, should]) => {
+  /**
+   * @type {[string, string, boolean][]}
+   */
+  const comments = [['NONE', bad, true], ['FIRST_TIMER', bad, true], ['FIRST_TIME_CONTRIBUTOR', bad, true], ['NONE', others[0], false], ['CONTRIBUTOR', bad, false], ['COLLABORATOR', bad, false], ['OWNER', bad, false], ['NONE', '', false]];
+  Promise.all(comments.map(async ([who, body, should]) => {
     if (await hides(who, body) !== should) wrong.push(`${who}: ${body}`);
   })).then(() => {
     if (wrong.length) throw new Error(`Judged wrongly:\n${wrong.join('\n')}`);

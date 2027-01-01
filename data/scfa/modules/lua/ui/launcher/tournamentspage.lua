@@ -7,6 +7,7 @@ local Group = import('/lua/maui/group.lua').Group
 local Theme = import('/scfa/modules/lua/ui/launcher/theme.lua')
 local Lang = import('/scfa/modules/lua/ui/launcher/lang.lua')
 local T = Lang.T
+EngineSays = Lang.EngineSays
 local Mark = Lang.Mark
 local Widgets = import('/scfa/modules/lua/ui/launcher/widgets.lua')
 local C = Theme.Colors
@@ -188,7 +189,7 @@ function Build(launcher, page)
         end
         local id, why = FafLibrary_Api('/challonge/v1/tournaments.json', { ['page[size]'] = '100', ['page[number]'] = '1' })
         if not id then
-            self.failure = tostring(why)
+            self.failure = EngineSays(why)
             return
         end
         self.failure = nil
@@ -240,7 +241,7 @@ function Build(launcher, page)
                         WARN('LAUNCHER: tournaments: ' .. tostring(err))
                     end
                 else
-                    self.failure = (state and state.message ~= '' and state.message) or T("FAF's API didn't answer.")
+                    self.failure = (state and state.message ~= '' and EngineSays(state.message)) or T("FAF's API didn't answer.")
                 end
             end
         end

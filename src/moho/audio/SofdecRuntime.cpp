@@ -26,7 +26,9 @@ namespace moho
     sfd::Player player;
     int outputPitch{}, outputHeight{};
     std::shared_ptr<sfd::DecodedVideoFrame> borrowedFrame;
-    // The frame the texture has (mwPlyFxCnvFrmARGB8888), held so that no new frame can take its address.
+    /**
+     * The frame the texture has (mwPlyFxCnvFrmARGB8888), held so that no new frame can take its address.
+     */
     std::shared_ptr<sfd::DecodedVideoFrame> uploadedFrame;
   };
   void ForgetUploadedMovieFrame(

@@ -13,7 +13,9 @@
 
 namespace scfa::headless
 {
-  /** One sim mod a replay was recorded with, as its header names it. */
+  /**
+   * One sim mod a replay was recorded with, as its header names it.
+   */
   struct SReplayMod
   {
     std::string name;
@@ -22,12 +24,18 @@ namespace scfa::headless
     std::string location; // the mod's folder in the game's file tree
   };
 
-  /** Gives the text of `<location>/mod_info.lua`; false when that folder has none. */
+  /**
+   * Gives the text of `<location>/mod_info.lua`; false when that folder has none.
+   */
   using ModInfoReader = std::function<bool(const std::string& location, std::string& text)>;
 
-  /** The uid a mod_info.lua assigns at its top level, or empty when it assigns none as a quoted string. */
+  /**
+   * The uid a mod_info.lua assigns at its top level, or empty when it assigns none as a quoted string.
+   */
   [[nodiscard]] std::string MODCHECK_UidOf(std::string_view modInfo);
 
-  /** One line per mod whose folder is missing or holds another uid than recorded; empty when none does. */
+  /**
+   * One line per mod whose folder is missing or holds another uid than recorded; empty when none does.
+   */
   [[nodiscard]] std::string MODCHECK_Differences(const std::vector<SReplayMod>& mods, const ModInfoReader& read);
 } // namespace scfa::headless

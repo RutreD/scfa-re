@@ -23,19 +23,23 @@
 
 namespace
 {
-  // Air-staging-call uses four 64-bit state-vector lanes on the owning unit:
-  //   bit  7  (0x0000000000000080) = UNITSTATE_WaitingForTransport
-  //   bit  8  (0x0000000000000100) = UNITSTATE_TransportLoading
-  //   bit 32  (0x0000000100000000) = UNITSTATE_ForceSpeedThrough
-  //   bit 35  (0x0000000800000000) = UNITSTATE_LandingOnPlatform
-  // The ctor and Execute() previously referred to bit 8 as `TaskPending` and
-  // bit 35 as `AirStagingPending`; the canonical enum names are kept as the
-  // primary constants below to match the rest of the unit-task subsystem.
+  /**
+   * Air-staging-call uses four 64-bit state-vector lanes on the owning unit:
+   *   bit  7  (0x0000000000000080) = UNITSTATE_WaitingForTransport
+   *   bit  8  (0x0000000000000100) = UNITSTATE_TransportLoading
+   *   bit 32  (0x0000000100000000) = UNITSTATE_ForceSpeedThrough
+   *   bit 35  (0x0000000800000000) = UNITSTATE_LandingOnPlatform
+   * The ctor and Execute() previously referred to bit 8 as `TaskPending` and
+   * bit 35 as `AirStagingPending`; the canonical enum names are kept as the
+   * primary constants below to match the rest of the unit-task subsystem.
+   */
   constexpr std::uint64_t kUnitStateMaskWaitingForTransport = 0x0000000000000080ull;
   constexpr std::uint64_t kUnitStateMaskTransportLoading = 0x0000000000000100ull;
   constexpr std::uint64_t kUnitStateMaskForceSpeedThrough = 0x0000000100000000ull;
   constexpr std::uint64_t kUnitStateMaskLandingOnPlatform = 0x0000000800000000ull;
-  // Back-compat aliases retained for unchanged ctor/Execute() bodies.
+  /**
+   * Back-compat aliases retained for unchanged ctor/Execute() bodies.
+   */
   constexpr std::uint64_t kUnitStateMaskTaskPending = kUnitStateMaskTransportLoading;
   constexpr std::uint64_t kUnitStateMaskAirStagingPending = kUnitStateMaskLandingOnPlatform;
 
@@ -75,12 +79,12 @@ namespace
     return goal;
   }
 
-  void QueueMoveGoal(
+  [[nodiscard]] bool QueueMoveGoal(
     moho::CCommandTask* const ownerTask,
     const moho::SNavGoal& goal
   )
   {
-    moho::NewMoveTask(goal, ownerTask, 0, nullptr, 0);
+    return moho::NewMoveTask(goal, ownerTask, 0, nullptr, 0);
   }
 
   [[nodiscard]] bool CommandHeadsMatch(
@@ -183,7 +187,7 @@ namespace moho
       SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates | kUnitStateMaskForceSpeedThrough);
       const SOCellPos goalCell = ToCellPos(platformUnit->GetPosition(), unit->GetFootprint());
       const SNavGoal goal = BuildSingleCellGoal(goalCell, LAYER_Air);
-      QueueMoveGoal(this, goal);
+      (void)QueueMoveGoal(this, goal);
       return 10;
     }
 
@@ -201,7 +205,9 @@ namespace moho
 
       const SOCellPos goalCell = ToCellPos(attachPosition, unit->GetFootprint());
       const SNavGoal goal = BuildSingleCellGoal(goalCell, LAYER_Land);
-      QueueMoveGoal(this, goal);
+      if (!QueueMoveGoal(this, goal)) {
+        return 1;
+      }
       mTaskState = NextTaskState(mTaskState);
 
       if (unit->UnitMotion) {
@@ -217,10 +223,13 @@ namespace moho
         return -1;
       }
 
-      if (transport->TransportAttachUnit(unit)) {
-        mDone = true;
+      const bool* const destroyed = mDestroyFlag;
+      const bool attached = transport->TransportAttachUnit(unit);
+      // Added in our engine implementation: a script of the attaching can end the order and delete this task.
+      if (!IsTaskDestroyed(destroyed)) {
+        mDone = mDone || attached;
+        mTaskState = NextTaskState(mTaskState);
       }
-      mTaskState = NextTaskState(mTaskState);
       SIM_SharedWrite(unit->mUnitVarDat.mUnitStates, unit->mUnitVarDat.mUnitStates & ~kUnitStateMaskAirStagingPending);
       return 1;
     }

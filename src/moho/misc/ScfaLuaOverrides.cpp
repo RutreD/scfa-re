@@ -44,7 +44,9 @@ namespace
     return lowered;
   }
 
-  /** The next space-separated word of `rest`, which keeps what follows it. */
+  /**
+   * The next space-separated word of `rest`, which keeps what follows it.
+   */
   [[nodiscard]] std::string_view NextWord(
     std::string_view& rest
   )

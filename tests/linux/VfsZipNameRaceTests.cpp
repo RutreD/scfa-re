@@ -42,7 +42,9 @@ namespace
     Put16(out, static_cast<std::uint16_t>(value >> 16));
   }
 
-  /** Mixed case, so the cache lowers every name. */
+  /**
+   * Mixed case, so the cache lowers every name.
+   */
   [[nodiscard]] std::string EntryName(
     const std::size_t index
   )
@@ -50,7 +52,9 @@ namespace
     return "Units/Unit_" + std::to_string(index) + ".BP";
   }
 
-  /** A zip of empty stored entries: only its central directory and end record, which is all a listing reads. */
+  /**
+   * A zip of empty stored entries: only its central directory and end record, which is all a listing reads.
+   */
   void WriteZip(
     const std::filesystem::path& path
   )

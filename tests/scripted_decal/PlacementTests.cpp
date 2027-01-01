@@ -14,7 +14,9 @@ namespace
 {
   constexpr float kTolerance = 1e-4f;
 
-  // ComputeCorner: position + u * sx * (cos h, sin h) + v * sz * (-sin h, cos h).
+  /**
+   * ComputeCorner: position + u * sx * (cos h, sin h) + v * sz * (-sin h, cos h).
+   */
   void Corner(
     const moho::ScriptedDecalCorner& at,
     const float sx,
@@ -60,7 +62,9 @@ TEST(
   EXPECT_EQ(corner.z, 45.0f);
 }
 
-// The middle of the quad is the centre at every heading, for square and long decals.
+/**
+ * The middle of the quad is the centre at every heading, for square and long decals.
+ */
 TEST(
   ScriptedDecalPlacement,
   CentreStaysAtEveryHeading
@@ -74,7 +78,9 @@ TEST(
   }
 }
 
-// A quarter turn swaps the extents: the x edge runs along +z, the z edge along -x.
+/**
+ * A quarter turn swaps the extents: the x edge runs along +z, the z edge along -x.
+ */
 TEST(
   ScriptedDecalPlacement,
   QuarterTurnSwapsExtents

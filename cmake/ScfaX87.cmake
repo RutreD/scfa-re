@@ -22,6 +22,12 @@ target_compile_options(scfa_x87_soft PRIVATE "SHELL:-include platform/PlatformDe
 target_link_libraries(scfa_x87_soft PUBLIC scfa_codegen)
 if(SCFA_ARCH_X87 AND NOT SCFA_SOFT_X87)
   target_sources(scfa_sim PRIVATE "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math64.S")
+  if(SCFA_ARCH_X64)
+    # sim_FmaMath: on a processor with a fused multiply-add X87Math.cpp takes the software's fast paths
+    # (legacy/math/x87/X87SoftFma.cpp), and the software's model for what they leave undecided.
+    target_link_libraries(scfa_sim PUBLIC scfa_x87_soft)
+    target_compile_definitions(scfa_sim_settings INTERFACE SCFA_X87_KERNELS=1)
+  endif()
 else()
   target_link_libraries(scfa_sim PUBLIC scfa_x87_soft)
   # It defines the routines' msvc8_x87_* names, which X87Math64.S has otherwise.
@@ -52,8 +58,8 @@ add_executable(scfa_x87_soft_tests EXCLUDE_FROM_ALL
   "${PROJECT_SOURCE_DIR}/tests/x87_soft/X87SoftTests.cpp"
   "${PROJECT_SOURCE_DIR}/tests/x87_soft/X87HardCaseTests.cpp")
 target_link_libraries(scfa_x87_soft_tests PRIVATE scfa_x87_cases gtest_main)
-# The hard cases go into the program, which CI also runs on machines without the sources. A header CMake writes:
-# the Linux builds' clang 18 has no #embed.
+# The hard cases go into the program, which CI also runs on machines without the sources. CMake writes
+# the header: the oldest compilers of cmake/settings/tools.cmake have no #embed.
 set(_scfa_x87_hard_cases "${PROJECT_SOURCE_DIR}/tests/x87_reference/hard-cases.txt")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_scfa_x87_hard_cases}")
 file(READ "${_scfa_x87_hard_cases}" _text)
@@ -96,6 +102,22 @@ foreach(_target scfa_x87_fast_tests scfa_x87_helper_sweep)
     "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math.cpp" "${PROJECT_SOURCE_DIR}/src/legacy/math/Libm.cpp")
   target_compile_definitions(${_target} PRIVATE SCFA_SOFT_X87=1)
 endforeach()
+
+# sim_FmaMath, x86-64: the routines of legacy/math/X87Fma.h.
+# - scfa_x87_fma_tests, in every build: the hard cases with Intel's outputs, and a sample of every set against the model.
+# - scfa_x87_fma_check, a tool: every case of every set against Intel's digests, or against this processor's x87 unit.
+if(SCFA_ARCH_X64)
+  add_executable(scfa_x87_fma_tests EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tests/x87_soft/X87FmaTests.cpp")
+  target_link_libraries(scfa_x87_fma_tests PRIVATE scfa_x87_cases gtest_main)
+  target_include_directories(scfa_x87_fma_tests PRIVATE "${CMAKE_BINARY_DIR}/x87-generated")
+  add_test(NAME x87_fma COMMAND scfa_x87_fma_tests)
+  set_tests_properties(x87_fma PROPERTIES LABELS "Sim")
+  set_target_properties(scfa_x87_fma_tests PROPERTIES FOLDER "Tests/Sim")
+  add_executable(scfa_x87_fma_check EXCLUDE_FROM_ALL
+    "${PROJECT_SOURCE_DIR}/tools/x87-oracle/X87FmaCheck.cpp"
+    "${PROJECT_SOURCE_DIR}/src/legacy/math/X87Math64.S")
+  target_link_libraries(scfa_x87_fma_check PRIVATE scfa_x87_cases)
+endif()
 
 # On any CPU: every input against the digests an Intel CPU gave.
 add_executable(scfa_x87_soft_digest EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/tools/x87-oracle/X87SoftDigest.cpp")
@@ -161,6 +183,7 @@ list(APPEND _scfa_x87_inputs
   # What the workflow builds, and with which NDK, and which row of cmake/settings a build gets. The rest of the command
   # (cmake/launch) can stop the workflow and not change its programs.
   "${PROJECT_SOURCE_DIR}/cmake/launch/checks/x87-reference.cmake"
+  "${PROJECT_SOURCE_DIR}/cmake/launch/workflows.cmake"
   "${PROJECT_SOURCE_DIR}/cmake/launch/commands/check.cmake"
   "${PROJECT_SOURCE_DIR}/.github/actions/**"
   "${PROJECT_SOURCE_DIR}/cmake/ScfaSettings.cmake"
@@ -170,9 +193,8 @@ list(APPEND _scfa_x87_inputs
   "${PROJECT_SOURCE_DIR}/.gitmodules"
   "${PROJECT_SOURCE_DIR}/CMakeLists.txt"
   "${PROJECT_SOURCE_DIR}/CMakePresets.json"
-  "${PROJECT_SOURCE_DIR}/dependencies/ffmpeg"
   "${PROJECT_SOURCE_DIR}/dependencies/patches/**"
-  "${PROJECT_SOURCE_DIR}/dependencies/zlib-1.2.3"
+  "${PROJECT_SOURCE_DIR}/dependencies/zlib"
   "${PROJECT_SOURCE_DIR}/docs/reference/SWITCHES.md")
 list(JOIN _scfa_x87_inputs "\n" _scfa_x87_inputs)
 file(CONFIGURE OUTPUT "${CMAKE_BINARY_DIR}/x87-inputs.txt" CONTENT "${_scfa_x87_inputs}\n" @ONLY)

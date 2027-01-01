@@ -210,7 +210,7 @@ namespace platform::http
           return std::unexpected("no answer from " + target.host + " (" + why + ")");
         }
 #if SCFA_PLATFORM_MACOS // SO_NOSIGPIPE, the socket option only macOS has
-        // A write to a closed socket is an error, not a signal (Linux uses MSG_NOSIGNAL below).
+        // A write to a closed socket is an error, not a signal, as MSG_NOSIGNAL says below for each one.
         int on = 1;
         (void)::setsockopt(mFd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof(on));
 #endif
@@ -277,7 +277,8 @@ namespace platform::http
         return {};
       }
 
-      /** Sends `data` when that takes no waiting at all: no other write is under way and there is room. Else nothing.
+      /**
+       * Sends `data` when that takes no waiting at all: no other write is under way and there is room. Else nothing.
        */
       void WriteNow(
         const std::string& data
@@ -289,7 +290,9 @@ namespace platform::http
         }
       }
 
-      /** Writes all of `data`; waits up to 30 s for room. One caller at a time, so frames never interleave. */
+      /**
+       * Writes all of `data`; waits up to 30 s for room. One caller at a time, so frames never interleave.
+       */
       bool WriteAll(
         const char* data,
         std::size_t size
@@ -311,7 +314,9 @@ namespace platform::http
         return true;
       }
 
-      /// The bytes written; 0: no room now; -1: the connection has ended. Under mWriteLock.
+      /**
+       * The bytes written; 0: no room now; -1: the connection has ended. Under mWriteLock.
+       */
       std::ptrdiff_t WriteSome(
         const char* data,
         const std::size_t size
@@ -325,11 +330,7 @@ namespace platform::http
           const int n = mbedtls_ssl_write(&mSsl, reinterpret_cast<const unsigned char*>(data), size);
           return n >= 0 ? n : (n == MBEDTLS_ERR_SSL_WANT_READ || n == MBEDTLS_ERR_SSL_WANT_WRITE ? 0 : -1);
         } else {
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket
           const ssize_t n = ::send(mFd, data, size, MSG_NOSIGNAL);
-#else
-          const ssize_t n = ::send(mFd, data, size, 0);
-#endif
           return n >= 0 ? n : (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? 0 : -1);
         }
       }
@@ -415,7 +416,9 @@ namespace platform::http
       }
 
     private:
-      /** Connects to one address without blocking, giving up after 10 s or when Close is called. */
+      /**
+       * Connects to one address without blocking, giving up after 10 s or when Close is called.
+       */
       std::expected<void, std::string> Connect(
         const addrinfo& address
       )
@@ -473,7 +476,9 @@ namespace platform::http
         return {};
       }
 
-      /// The bytes that the other system has not confirmed yet; 0 when the system can't say.
+      /**
+       * The bytes that the other system has not confirmed yet; 0 when the system can't say.
+       */
       static int Unsent(
         const int fd
       )
@@ -528,18 +533,16 @@ namespace platform::http
         return false;
       }
 
-      // Mbed TLS calls these only from inside a call made under mLock.
+      /**
+       * Mbed TLS calls these only from inside a call made under mLock.
+       */
       static int BioSend(
         void* self,
         const unsigned char* data,
         std::size_t size
       )
       {
-#if SCFA_PLATFORM_LINUX // MSG_NOSIGNAL; macOS has the flag too, but sets SO_NOSIGPIPE on the socket
         const ssize_t n = ::send(static_cast<Connection*>(self)->mFd, data, size, MSG_NOSIGNAL);
-#else
-        const ssize_t n = ::send(static_cast<Connection*>(self)->mFd, data, size, 0);
-#endif
         if (n < 0) {
           return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_WRITE : -1;
         }
@@ -609,7 +612,7 @@ namespace platform::http
       }
       text += "\r\nUser-Agent: " + Agent(call.userAgent) + "\r\n";
       if (upgradeHeaders.empty()) {
-        text += "Connection: close\r\n";
+        text += call.keepConnection ? "Connection: keep-alive\r\n" : "Connection: close\r\n";
       } else {
         text += upgradeHeaders;
       }
@@ -707,7 +710,9 @@ namespace platform::http
       return {};
     }
 
-    /** Takes the decoded body bytes out of `raw` as chunked encoding allows; true once the last chunk was seen. */
+    /**
+     * Takes the decoded body bytes out of `raw` as chunked encoding allows; true once the last chunk was seen.
+     */
     struct ChunkDecoder
     {
       enum class Step
@@ -722,7 +727,9 @@ namespace platform::http
       long long left = 0;
       bool bad = false; ///< a size line that isn't one (RFC 9112 7.1): the body can't be trusted
 
-      /** The chunk size at the start of `line`: hex digits, then nothing or `;` extensions. -1 if it isn't one. */
+      /**
+       * The chunk size at the start of `line`: hex digits, then nothing or `;` extensions. -1 if it isn't one.
+       */
       static long long ParseSize(
         const std::string_view line
       )
@@ -757,7 +764,9 @@ namespace platform::http
         return size;
       }
 
-      /** True once the last chunk was seen, or when the encoding is broken (`bad`). */
+      /**
+       * True once the last chunk was seen, or when the encoding is broken (`bad`).
+       */
       bool Take(
         std::string& out
       )
@@ -814,7 +823,9 @@ namespace platform::http
     gDefaultAgent = std::move(agent);
   }
 
-  /** The rest of an answer once its head is read: the body, as its length or chunks say. */
+  /**
+   * The rest of an answer once its head is read: the body, as its length or chunks say.
+   */
   static std::expected<void, std::string> ReadAnswer(
     Connection& connection,
     const Target& target,
@@ -847,8 +858,15 @@ namespace platform::http
         return std::unexpected(opened.error());
       }
       const std::string request = RequestText(current, target, {}) + current.body;
-      if (!connection.WriteAll(request.data(), request.size())) {
-        return std::unexpected("sending to " + target.host + " failed");
+      // In pieces, so that a caller can give up a large body on its way (Call::stop).
+      constexpr std::size_t kPiece = 64u << 10;
+      for (std::size_t at = 0; at < request.size(); at += kPiece) {
+        if (current.stop != nullptr && *current.stop) {
+          return std::unexpected(std::string("given up"));
+        }
+        if (!connection.WriteAll(request.data() + at, std::min(kPiece, request.size() - at))) {
+          return std::unexpected("sending to " + target.host + " failed");
+        }
       }
       auto head = ReadHead(connection, target.host);
       if (!head) {
@@ -856,7 +874,7 @@ namespace platform::http
       }
       const bool redirect =
         head->status == 301 || head->status == 302 || head->status == 303 || head->status == 307 || head->status == 308;
-      if (redirect && !head->location.empty() && hop < 5) {
+      if (redirect && call.followRedirects && !head->location.empty() && hop < 5) {
         if (auto followed = Follow(current, target, *head); !followed) {
           return std::unexpected(followed.error());
         }
@@ -933,6 +951,16 @@ namespace platform::http
     long long left = -1;
     std::string pending; ///< body bytes read with the head, handed out first
     int idleTimeoutMs = -1;
+    bool keeps = false; ///< the connection stays after the answer (Call::keepConnection)
+    std::string server; ///< whom the connection goes to
+
+    /**
+     * Whether the answer's body has come to its end, as its own length says it.
+     */
+    [[nodiscard]] bool Ended() const
+    {
+      return pending.empty() && (head.chunked ? chunks.step == ChunkDecoder::Step::Done : left == 0);
+    }
   };
 
   Stream::Stream()
@@ -948,34 +976,63 @@ namespace platform::http
     const Call& call
   )
   {
-    Close();
     // Redirects are followed, up to 5, as Request does (a GitHub release's file answers with one to its storage).
     Call current = call;
+    bool mayReuse = call.keepConnection && call.body.empty();
     for (int hop = 0;; ++hop) {
       Target target;
       if (!Crack(current.url, target)) {
+        Close();
         return std::unexpected("not a link: " + current.url);
       }
-      auto connection = std::make_shared<Connection>();
+      const std::string server = (target.secure ? "https://" : "http://") + target.host + ":" + target.port;
+      std::shared_ptr<Connection> connection;
+      if (mayReuse) {
+        std::lock_guard<std::mutex> lock(mState->lock);
+        if (mState->connection && mState->keeps && mState->server == server && mState->Ended()) {
+          connection = mState->connection;
+        }
+      }
+      const bool reused = connection != nullptr;
+      if (!reused) {
+        Close();
+        connection = std::make_shared<Connection>();
+      }
       {
         std::lock_guard<std::mutex> lock(mState->lock);
+        if (reused && mState->connection != connection) {
+          return std::unexpected("closed");
+        }
         mState->connection = connection; // published first, so Close from another thread can end a slow answer
         mState->idleTimeoutMs = call.idleTimeoutMs > 0 ? call.idleTimeoutMs : -1;
+        mState->keeps = call.keepConnection;
+        mState->server = server;
       }
-      if (auto opened = connection->Open(target); !opened) {
-        return std::unexpected(opened.error());
+      if (!reused) {
+        if (auto opened = connection->Open(target); !opened) {
+          return std::unexpected(opened.error());
+        }
       }
       const std::string request = RequestText(current, target, {}) + current.body;
-      if (!connection->WriteAll(request.data(), request.size())) {
-        return std::unexpected("sending to " + target.host + " failed");
-      }
-      auto head = ReadHead(*connection, target.host);
+      const bool sent = connection->WriteAll(request.data(), request.size());
+      auto head = sent
+        ? ReadHead(*connection, target.host)
+        : std::expected<ResponseHead, std::string>(std::unexpected("sending to " + target.host + " failed"));
       if (!head) {
+        if (reused) {
+          // The server may have closed it while nobody asked for anything: once more, on a new one. Not when Close
+          // ended it.
+          std::lock_guard<std::mutex> lock(mState->lock);
+          if (mState->connection == connection) {
+            mayReuse = false;
+            continue;
+          }
+        }
         return std::unexpected(head.error());
       }
       const bool redirect =
         head->status == 301 || head->status == 302 || head->status == 303 || head->status == 307 || head->status == 308;
-      if (redirect && !head->location.empty() && hop < 5) {
+      if (redirect && call.followRedirects && !head->location.empty() && hop < 5) {
         if (auto followed = Follow(current, target, *head); !followed) {
           return std::unexpected(followed.error());
         }
@@ -999,6 +1056,9 @@ namespace platform::http
       std::lock_guard<std::mutex> lock(mState->lock);
       connection = mState->connection;
       idle = mState->idleTimeoutMs;
+      if (connection && mState->Ended()) {
+        return std::string(); // a server needn't close to say so
+      }
     }
     if (!connection) {
       return std::unexpected("not open");
@@ -1092,9 +1152,13 @@ namespace platform::http
 
   namespace
   {
-    /// The largest message Receive takes; FAF's lobby sends far less, even its whole game list.
+    /**
+     * The largest message Receive takes; FAF's lobby sends far less, even its whole game list.
+     */
     constexpr std::uint64_t kMaxMessageBytes = 64ull << 20;
-    /// What a close frame says: 1000, a normal close.
+    /**
+     * What a close frame says: 1000, a normal close.
+     */
     constexpr std::string_view kNormalClose = "\x03\xE8";
   } // namespace
 
@@ -1115,7 +1179,9 @@ namespace platform::http
       End,     ///< the stream ended without one
     };
 
-    /** One whole frame of the client's, with a mask of its own as RFC 6455 5.3 wants it. */
+    /**
+     * One whole frame of the client's, with a mask of its own as RFC 6455 5.3 wants it.
+     */
     [[nodiscard]] std::string Frame(int opcode, std::string_view bytes);
     /**
      * Waits for the next whole message, the goodbye or the end. `buffer` has what came from the server and was not used

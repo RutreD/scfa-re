@@ -69,7 +69,9 @@ namespace
     return std::make_shared<effects::EffectProgram>("tests/draw.fx", source, effects::ShaderTarget::Dxil);
   }
 
-  /** kDrawEffect with an alpha test in its first pass, as the original source of one of FAF's effects has it. */
+  /**
+   * kDrawEffect with an alpha test in its first pass, as the original source of one of FAF's effects has it.
+   */
   std::shared_ptr<effects::EffectProgram> MakeAlphaTestedProgram()
   {
     return std::make_shared<effects::EffectProgram>(
@@ -104,7 +106,9 @@ namespace
     return "<no error>";
   }
 
-  /** Lets every preparation call `fault` first, as long as it lives. */
+  /**
+   * Lets every preparation call `fault` first, as long as it lives.
+   */
   class PrepareFault
   {
   public:
@@ -130,7 +134,9 @@ namespace
 
   using EntryFuture = std::future<const effects::CompiledEntry*>;
 
-  /** Shader(entry) on a thread nobody joins, so that one that waits for ever fails the test instead of holding it. */
+  /**
+   * Shader(entry) on a thread nobody joins, so that one that waits for ever fails the test instead of holding it.
+   */
   EntryFuture ShaderOnAnotherThread(
     const std::shared_ptr<effects::EffectProgram>& program,
     const std::uint32_t entry
@@ -148,7 +154,9 @@ namespace
     return future;
   }
 
-  /** The entry, or null when the thread doesn't come back or an exception does. */
+  /**
+   * The entry, or null when the thread doesn't come back or an exception does.
+   */
   const effects::CompiledEntry* Answer(
     EntryFuture& future
   )
@@ -165,7 +173,9 @@ namespace
     }
   }
 
-  /** The entry once the workers are done with it; null when that takes too long. */
+  /**
+   * The entry once the workers are done with it; null when that takes too long.
+   */
   const effects::CompiledEntry* WaitForWorkers(
     effects::EffectProgram& program,
     const std::uint32_t entry
@@ -267,7 +277,9 @@ TEST(
   EXPECT_EQ(program->Entries(0U, 1U).pixel, program->Entries(0U, 2U).pixel);
 }
 
-// ren_PipelineList writes an entry down by its call and looks for it in a later start.
+/**
+ * ren_PipelineList writes an entry down by its call and looks for it in a later start.
+ */
 TEST(
   GalEffectProgram,
   AnEntryIsFoundByItsCall

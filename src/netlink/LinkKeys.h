@@ -28,7 +28,9 @@ namespace scfa::netlink
   inline constexpr std::size_t kLinkPublicKeySize = 32;
   using LinkPublicKey = std::array<std::uint8_t, kLinkPublicKeySize>;
 
-  // The mark that offers keys, before the hex public key.
+  /**
+   * The mark that offers keys, before the hex public key.
+   */
   inline constexpr const char* kKeyMark = "k+";
 
   class LinkKeyPair
@@ -39,7 +41,9 @@ namespace scfa::netlink
     LinkKeyPair(const LinkKeyPair&) = delete;
     LinkKeyPair& operator=(const LinkKeyPair&) = delete;
 
-    // A new pair from the system's random source; false when it has none.
+    /**
+     * A new pair from the system's random source; false when it has none.
+     */
     [[nodiscard]] bool Generate();
     [[nodiscard]] bool IsSet() const
     {
@@ -49,11 +53,15 @@ namespace scfa::netlink
     {
       return mPublic;
     }
-    // Wipes the secret.
+    /**
+     * Wipes the secret.
+     */
     void Clear();
 
-    // The lane keys for this end, from the peer's public key. None when the
-    // X25519 result is all zeros (a low-order point, never an honest peer's).
+    /**
+     * The lane keys for this end, from the peer's public key. None when the
+     * X25519 result is all zeros (a low-order point, never an honest peer's).
+     */
     [[nodiscard]] std::optional<remote::net::ChannelKeys> Derive(const LinkPublicKey& peer, bool offerer) const;
 
   private:
@@ -62,10 +70,14 @@ namespace scfa::netlink
     bool mSet = false;
   };
 
-  // "k+" and the key as 64 lowercase hex digits.
+  /**
+   * "k+" and the key as 64 lowercase hex digits.
+   */
   std::string KeyMarkFor(const LinkPublicKey& key);
 
-  // The key a marked ufrag offers: `prefix`, then "w+", "c+" and "s+" if present, then "k+" and exactly 64 lowercase
-  // hex digits to the end. None otherwise, which is how a Java adapter's, an older build's or a garbled ufrag reads.
+  /**
+   * The key a marked ufrag offers: `prefix`, then "w+", "c+" and "s+" if present, then "k+" and exactly 64 lowercase
+   * hex digits to the end. None otherwise, which is how a Java adapter's, an older build's or a garbled ufrag reads.
+   */
   std::optional<LinkPublicKey> KeyFromUfrag(std::string_view ufrag, std::string_view prefix);
 } // namespace scfa::netlink

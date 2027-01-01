@@ -17,27 +17,41 @@
 
 namespace moho
 {
-  /** What a block's drawing is held in; the renderer's (MsdfKeptQuads), or a test's. */
+  /**
+   * What a block's drawing is held in; the renderer's (MsdfKeptQuads), or a test's.
+   */
   struct UiKeptContent
   {
     virtual ~UiKeptContent() = default;
   };
 
-  /** Draws and records for UiKeptPlan. The control in question is the one last visited. */
+  /**
+   * Draws and records for UiKeptPlan. The control in question is the one last visited.
+   */
   class UiKeptClient
   {
   public:
     virtual ~UiKeptClient() = default;
     [[nodiscard]] virtual std::unique_ptr<UiKeptContent> Make() = 0;
-    /** Adds the control's drawing; false when it can't follow what `content` holds in one draw. */
+    /**
+     * Adds the control's drawing; false when it can't follow what `content` holds in one draw.
+     */
     [[nodiscard]] virtual bool Append(UiKeptContent& content) = 0;
-    /** Whether what a block reads is still there; Draw is only asked for a block that is Usable. */
+    /**
+     * Whether what a block reads is still there; Draw is only asked for a block that is Usable.
+     */
     [[nodiscard]] virtual bool Usable(const UiKeptContent& content) = 0;
-    /** Draws a block again. */
+    /**
+     * Draws a block again.
+     */
     virtual void Draw(const UiKeptContent& content) = 0;
-    /** ui_KeptBlocksVerify: the control drew what `content` holds from its place `at` on, which moves past it. */
+    /**
+     * ui_KeptBlocksVerify: the control drew what `content` holds from its place `at` on, which moves past it.
+     */
     [[nodiscard]] virtual bool Matches(const UiKeptContent& content, std::size_t& at) = 0;
-    /** ui_KeptBlocksVerify: `content` holds nothing from its place `at` on, which the controls should have drawn. */
+    /**
+     * ui_KeptBlocksVerify: `content` holds nothing from its place `at` on, which the controls should have drawn.
+     */
     [[nodiscard]] virtual bool Complete(const UiKeptContent& content, std::size_t at) = 0;
   };
 
@@ -50,15 +64,23 @@ namespace moho
     [[nodiscard]] bool operator==(const UiKeptKey&) const = default;
   };
 
-  /** The blocks of one root's draw pass. */
+  /**
+   * The blocks of one root's draw pass.
+   */
   class UiKeptPlan
   {
   public:
-    /** Frames a control must have looked the same to be kept: what changes each second stays out for its frames. */
+    /**
+     * Frames a control must have looked the same to be kept: what changes each second stays out for its frames.
+     */
     static constexpr std::uint32_t kSettledFrames = 60u;
-    /** Fewer controls than this aren't worth a block. */
+    /**
+     * Fewer controls than this aren't worth a block.
+     */
     static constexpr std::size_t kLeastControls = 4u;
-    /** Frames between two tries at keeping the controls that were visited one by one. */
+    /**
+     * Frames between two tries at keeping the controls that were visited one by one.
+     */
     static constexpr std::uint32_t kRebuildFrames = 120u;
 
     UiKeptPlan() = default;
@@ -66,21 +88,31 @@ namespace moho
     UiKeptPlan(const UiKeptPlan&) = delete;
     UiKeptPlan& operator=(const UiKeptPlan&) = delete;
 
-    /** Starts a pass over the shown controls. With `verify` every block's controls are visited and compared. */
+    /**
+     * Starts a pass over the shown controls. With `verify` every block's controls are visited and compared.
+     */
     void Begin(const UiKeptKey& key, std::uint32_t frame, bool verify);
-    /** Before control `index`: draws the block that starts there and returns the index after it, else `index`. */
+    /**
+     * Before control `index`: draws the block that starts there and returns the index after it, else `index`.
+     */
     [[nodiscard]] std::size_t Next(std::size_t index, UiKeptClient& client);
-    /** Whether Visited wants the drawing of control `index` recorded. */
+    /**
+     * Whether Visited wants the drawing of control `index` recorded.
+     */
     [[nodiscard]] bool Records(
       const std::size_t index
     ) const noexcept
     {
       return index < mRecordUntil || mChecked != nullptr;
     }
-    /** After control `index` was drawn. `block` is the control's block id, `changed` the frame it last changed. */
+    /**
+     * After control `index` was drawn. `block` is the control's block id, `changed` the frame it last changed.
+     */
     void Visited(std::size_t index, std::uint32_t& block, std::uint32_t changed, bool keepable, UiKeptClient& client);
     void End(UiKeptClient& client);
-    /** The frame Begin was given. */
+    /**
+     * The frame Begin was given.
+     */
     [[nodiscard]] std::uint32_t Frame() const noexcept
     {
       return mFrame;
@@ -91,12 +123,16 @@ namespace moho
     {
       return mBlocks.size();
     }
-    /** Verify mode: controls whose drawing equalled their block's since Begin. */
+    /**
+     * Verify mode: controls whose drawing equalled their block's since Begin.
+     */
     [[nodiscard]] std::uint32_t Compared() const noexcept
     {
       return mCompared;
     }
-    /** Blocks that did not match their controls (`verify`). */
+    /**
+     * Blocks that did not match their controls (`verify`).
+     */
     [[nodiscard]] std::uint32_t Mismatches() const noexcept
     {
       return mMismatches;
@@ -137,16 +173,24 @@ namespace moho
     std::uint32_t mCompared = 0u;
   };
 
-  /** The frame count starts here, so a control that never changed (0) is settled in the first frame. */
+  /**
+   * The frame count starts here, so a control that never changed (0) is settled in the first frame.
+   */
   inline constexpr std::uint32_t kUiKeptFirstFrame = UiKeptPlan::kSettledFrames;
 
-  /** Interface frames counted so far; what CMauiControl::LookChanged notes. */
+  /**
+   * Interface frames counted so far; what CMauiControl::LookChanged notes.
+   */
   extern std::uint32_t gUiKeptFrame;
 
-  /** A control of block `id` changed; ids of blocks gone since are ignored or cost another block one rebuild. */
+  /**
+   * A control of block `id` changed; ids of blocks gone since are ignored or cost another block one rebuild.
+   */
   void UI_KeptBlockStale(std::uint32_t id) noexcept;
 
-  /** Something every block depends on changed (a clip, a texture atlas started over). */
+  /**
+   * Something every block depends on changed (a clip, a texture atlas started over).
+   */
   void UI_KeptBlocksStale() noexcept;
   [[nodiscard]] std::uint32_t UI_KeptEpoch() noexcept;
 } // namespace moho
